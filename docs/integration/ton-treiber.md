@@ -1,0 +1,85 @@
+# Ton-Controller als Prozess (`ultar-tontreiber`)
+
+Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+
+## Zweck
+
+Der HDA-Treiber des Kerns (`kernel/ultar-kern/src/drivers/gen_hda.rs` samt `gen_hda/strom.rs` und `irq.rs`) spricht in
+Ring 0 mit dem Codec, durchsucht dessen Knotengraph nach dem Weg Pin ← DAC und schreibt Pufferlisten, die der
+Controller per DMA liest. Ein Fehler dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-tontreiber` treibt den
+Controller stattdessen als Prozess über das Geräte-Handle `/dev/ultar/pci` (`pci-griff.md`): Register, DMA-Puffer
+in der Domäne des Controllers und seine Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
+
+Die Programme merken davon nichts: `/dev/ultar/pcm` bleibt der Knoten des Kerns (Recht `sound`, ein Öffner,
+48 kHz / 16 Bit / Stereo, `pcm-mono`), nur liegen hinter ihm jetzt die Ringe des Prozesses statt die des Kerntreibers.
+
+## Aufbau
+
+| Teil | Ort | Aufgabe |
+|---|---|---|
+| Regeln ohne `unsafe` | `system/services/ultar-tontreiber/src/lib.rs` | Befehlswort, Verbindungslisten (Bereiche aufgelöst, höchstens 64 Einträge), Rang der Ausgabe-Pins (Lautsprecher, Kopfhörer, Line-Out), Größe der Befehlsringe, Lage von Karte und Programm im Ring (`Pos`: 50 ms Stille nach Rückstand, höchstens 120 ms Vorlauf, beim Lesen geht das Älteste verloren) |
+| Controller | `src/hda.rs` | BAR 0, Reset (CRST), CORB/RIRB in einer DMA-Seite, Befehle mit Frist 100 ms, ein Ausgabe- und ein Eingabestrom als Ring von 64 KiB mit acht Teilen (eine Meldung je 8 KiB ≈ 43 ms), Quittung der Ströme |
+| Codec | `src/codec.rs` | Audio-Funktionsblock, Weg Pin ← … ← DAC und ADC ← … ← Pin (Mikrofon vor Line-In) mit Tiefe 5 und ohne Kreise, Verstärker auf 0 dB, EAPD; dieselbe Wahl wie `gen-hda` |
+| Schleife | `src/main.rs` | Binden (Klasse 04/03), eine MSI, Brücke anmelden; je Weckruf: Ströme starten/stoppen nach `UPCI_SND_STATE`, Ausgabe aus der Brücke holen, Aufnahme abgeben |
+| HAL | `system/hal/ultar-hal-pci/src/ton.rs` | `snd_attach`, `snd_open`, `snd_fetch`, `snd_deliver`, Bit `SND_PENDING` (1<<62) der Weckmaske |
+| Kern | `svcdev/pci/ton.rs` (Tonbrücke), `svcdev/pcm.rs` (Brücke vor `gen-hda`/`gen-ac97`), `svcdev/pci.rs` (Weiterleitung, Abbau), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_SOUND` | Abgabe des Controllers, Warteschlangen zwischen Knoten und Prozess |
+| Dienst | `rootfs/etc/ultar/services/tontreiber.toml` | uid 863, nur Recht `device_handle`, Fenster `8086:fffd` |
+
+**Abgabe:** wie beim USB-Controller nur, wenn der Inhaber den Controller in `\ultar\treiberprozess` nennt
+(`vvvv:dddd`) **und** der Kern ihn abschotten kann (eigene VT-d-Domäne und Interrupt Remapping). Fehlt die
+Abschottung, bindet `gen-hda` wie bisher – ein Rechner verliert seinen Ton nicht. Der Geräteteil `fffd` im
+Gerätefenster steht für jeden HDA-Controller (Klasse 04, Unterklasse 03) des Herstellers.
+
+**Tonbrücke** (`ioctl` am gebundenen Handle):
+
+| Aufruf | Nummer | Inhalt |
+|---|---|---|
+| `UPCI_SND_ATTACH` | `0x5550_430c` | Karte anmelden; Bit 0: sie nimmt auf. Nur ein HDA-Controller (sonst `EACCES`), nur eine Karte (`EBUSY`) |
+| `UPCI_SND_FETCH` | `0x5550_430d` | `puffer \| kapazität << 48`: was ein Programm geschrieben hat (ganze Rahmen), `EAGAIN` wenn nichts wartet |
+| `UPCI_SND_DELIVER` | `0x5550_430e` | `puffer \| länge << 48`: Aufnahme (ganze Rahmen, höchstens 64 KiB) |
+| `UPCI_SND_STATE` | `0x5550_430f` | Bit 0: ein Programm hält `/dev/ultar/pcm` – nur dann laufen die Ströme |
+
+Bit 62 der `read`-Maske weckt den Prozess, wenn ein Programm öffnet, schließt oder schreibt; die Meldungen der Ströme
+wecken ihn über die MSI. Die Warteschlange vor dem Prozess fasst 80 ms, der Prozess läuft höchstens 120 ms vor der
+Karte – zusammen die 200 ms, die der Knoten vorher zusagte (`pcmtest` misst dieselbe Rate wie mit `gen-hda`). Die
+Aufnahme fasst ≈ 341 ms; ein Leser, der weiter zurückfällt, verliert das Älteste (gezählt als `verworfen`).
+
+## Verhalten und Grenzen
+
+* Die Karte überlebt ihren Prozess: ohne Treiber bleibt `/dev/ultar/pcm`, `open` gibt `ENODEV`; der neu gestartete
+  Prozess meldet sich an und startet die Ströme, wenn ein Programm den Knoten noch hält (dessen Schreiben wartet so
+  lange – nicht in QEMU geprüft, siehe Offen).
+* Was über die Brücke geht, sind Abtastwerte: der Kern prüft nur Längen und ganze Rahmen. Der Prozess sieht, was
+  Programme abspielen, und liefert, was das Mikrofon aufnimmt – wie jeder Tontreiber; mehr Rechte als `device_handle`
+  braucht er nicht, und die Brücke nimmt nur ein HDA-Controller an.
+* Antworten des Codecs sind begrenzt: Suchtiefe 5, keine Kreise, Verbindungslisten höchstens 64 Einträge, Knotenbereich
+  aus dem Funktionsblock. Ein Controller, der alle Bits gesetzt liest oder sein CRST verliert, beendet den Prozess.
+* Der Konsolenbefehl `ton` (Prüfton im Kern) gilt nur für `gen-hda`; mit Treiberprozess meldet er „keine Tonausgabe“ –
+  Prüfton dann über `/dev/ultar/pcm` (`pcmtest`).
+* Ein Controller, ein Codec (der erste mit Ausgabeweg), ein Ausgabe- und ein Eingabestrom, nur 48 kHz / 16 Bit /
+  Stereo – wie `gen-hda`. HDMI-Ton der Grafik und mehrere Karten fehlen auch dort.
+
+## Prüfung
+
+`IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/ton-treiber.sh` (in `tools/kern-test/ci.sh` als 5o7):
+QEMU `intel-hda` + `hda-duplex` hinter `intel-iommu` mit Remapping; `/bin/tonproz` prüft im Gast die Brücke und den
+Absturz, `pcmtest` (`ultar-call`) den Ton.
+
+| Was | Ergebnis 17.12.2026 (QEMU/TCG lokal) |
+|---|---|
+| Abgabe und Start mit nur `device_handle` | Controller gebunden, Brücke „ausgabe und eingabe“, Codec 0 `1af4:0022`: Pin 3 ← DAC 2, Pin 5 → ADC 4 |
+| `pcmtest` (2 s 440 Hz, Aufnahme zugleich) | 51 923 Rahmen/s geschrieben (Kerntreiber: 52 144), 380 424 Byte aufgenommen: `PCM: ALLES OK` |
+| zweiter Binder | `EBUSY`, solange der Prozess hält |
+| `SIGKILL` an den Treiber | Karte „ohne-treiber“, Controller frei („bus-master aus, meldungen aus“), `open` → `ENODEV`; Neustart übernimmt, `pcmtest` wieder grün |
+| QEMU-Ausgabe als WAV | 440 Hz in dem, was die Karte gespielt hat (72 577 laute Rahmen) |
+| Gegenprobe ohne IOMMU, Schalter gesetzt | `gen-hda` behält den Controller, Prozess endet mit „nichts zu tun“, `pcmtest` über den Kerntreiber grün |
+
+Rechner-Tests: `cargo test -p ultar-tontreiber` (Befehlswort, Verbindungslisten auch bei feindlicher Länge,
+Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke).
+
+## Offen
+
+* CI-Lauf unter KVM; echte Hardware (Intel-HDA am Beelink) – dort mit Abbild, `ultar-init` und Dienst
+  `tontreiber`, Lautsprecher und Mikrofon, Klinke ein/aus (Pin-Sense ist auch in `gen-hda` nicht gebaut).
+* Neustart des Treibers, während ein Programm spielt (Knoten bleibt offen), nicht automatisch geprüft.
+* Erst nach dem Gerät kann der Prozess Vorgabe werden (`USER_MODE_ISOLATED` für Ton); bis dahin Schalter des Inhabers.

@@ -10444,6 +10444,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-tontreiber"
+version = "0.9.8"
+dependencies = [
+ "ultar-hal-pci",
+]
+
+[[package]]
 name = "ultar-tor"
 version = "0.9.8"
 dependencies = [

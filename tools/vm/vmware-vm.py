@@ -154,8 +154,8 @@ def windows_on(path):
 ONE_TIME_DONE = re.compile(rb"\] exit (?:[\w.-]+ pid=\d+ code=0 ran_ms=\d+ one-time step done(?:$|:)|app-[a-z]+ pid=\d+ code=0 )")
 # driver processes for a card QEMU does not have (rootfs/etc/ultar/services/netztreiber-e610*.toml)
 # and for one the kernel keeps where it cannot isolate it (netztreiber-e1000.toml) or where no
-# switch names it (usbtreiber.toml)
-NO_DEVICE = ("netztreiber-e610", "netztreiber-e610-b", "netztreiber-e1000", "usbtreiber")
+# switch names it (usbtreiber.toml, tontreiber.toml)
+NO_DEVICE = ("netztreiber-e610", "netztreiber-e610-b", "netztreiber-e1000", "usbtreiber", "tontreiber")
 NO_DEVICE_DONE = re.compile(rb"\] exit (?:" + "|".join(NO_DEVICE).encode() + rb") pid=\d+ code=0 ")
 
 
