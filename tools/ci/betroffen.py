@@ -6,6 +6,8 @@ can see a change there. A file in no area runs every job, so a new folder is tes
 adds it here. The job `gate` (format, ultar-check, doku-check) runs for every change and is not listed.
 
   betroffen.py --basis <rev>          jobs for the change <rev>..HEAD (pull request: HEAD^1 of the merge commit)
+  betroffen.py --basis <rev> --basen <json>   per job against its own base ({job: sha}, tools/ci/letzter_erfolg.py;
+                                      a job missing there: <rev>) - push to main
   betroffen.py --nur <job> <reason>   only <job> (nightly run on an unchanged main: advisories only)
   betroffen.py --basis <rev> --grob   coarse: only documentation changed -> no job, otherwise every job
   betroffen.py --alles <reason>       every job (nightly run, manual run)
@@ -17,6 +19,7 @@ a base that git cannot read, or any error in here, runs every job.
 """
 
 import fnmatch
+import json
 import os
 import re
 import subprocess
@@ -47,7 +50,8 @@ RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible"}) | Q
 # members in Cargo.toml. Who reads what was checked against the code on 2026-12-10 (docs/integration/ci.md).
 AREAS = (
     # the selection itself and what every build reads
-    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py", "tools/ci/bestanden.sh"], EVERY),
+    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py", "tools/ci/bestanden.sh",
+                  "tools/ci/letzter_erfolg.py"], EVERY),
     ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
                "tools/release/VERSION"], EVERY),
     # copied into the image and read by crates (include_str!) - also its README files
@@ -324,6 +328,7 @@ CASES = (
     ("README in a fuzzed crate", ["drivers/kernel/ntfs/testdata/README.md"], set()),
     ("test volume of a fuzz target", ["drivers/kernel/ntfs/testdata/testfs1"], QEMU | {"test", "reproducible", "fuzz"}),
     ("result cache of the QEMU jobs", ["tools/ci/bestanden.sh"], EVERY),
+    ("base per job", ["tools/ci/letzter_erfolg.py"], EVERY),
     ("spelling dictionaries", ["tools/rechtschreibung/hole-woerterbuecher.sh"], {"vmware", "repro_image"}),
 )
 
@@ -403,10 +408,38 @@ def main(argv):
         return 0
     base = argv[argv.index("--basis") + 1]
     try:
-        paths = changed_since(base)
+        partial = partial_closures(crates)
+    except Exception as e:                        # fail open: the partial QEMU jobs run like the others
+        print(f"betroffen.py: partial QEMU jobs not narrowed ({type(e).__name__}: {e})", file=sys.stderr)
+        partial = None
+    if "--basen" in argv:                         # push to main: every job against its own last pass
+        bases = json.loads(Path(argv[argv.index("--basen") + 1]).read_text())
+        why, seen = {}, {}
+        for job in JOBS:
+            b = bases.get(job) or base
+            if b not in seen:
+                try:
+                    seen[b] = selection(b, crates, fuzzed, partial)[0]
+                except (subprocess.CalledProcessError, OSError) as e:
+                    seen[b] = everything(f"no diff against {b[:12]} ({type(e).__name__})")
+            if job in seen[b]:
+                why[job] = seen[b][job] + [f"since {b[:7]}" + (" (its last pass)" if bases.get(job) else "")]
+        report(why, f"Per job since its last pass on main ({len(bases)} of {len(JOBS)} jobs known; else {base[:12]})")
+        return 0
+    try:
+        why, headline = selection(base, crates, fuzzed, partial)
     except (subprocess.CalledProcessError, OSError) as e:
         report(everything(f"no diff against {base[:12]} ({type(e).__name__})"), "Every job (base not readable)")
         return 0
+    if "--grob" in argv and why:
+        why = everything(f"main: not only documentation")
+    report(why, headline)
+    return 0
+
+
+def selection(base, crates, fuzzed, partial):
+    """({job: [why]}, headline) for the change base..HEAD; raises when git cannot read the base."""
+    paths = changed_since(base)
     headline = f"{len(paths)} changed file(s) since {base[:12]}"
     extra = {}
     if "Cargo.lock" in paths:
@@ -418,19 +451,10 @@ def main(argv):
             paths = [p for p in paths if p != "Cargo.lock"] + [m + "Cargo.toml" for m in members]
             extra["supply_chain"] = ["cargo: Cargo.lock"]
             headline += f"; Cargo.lock reaches {len(members)} crate(s)"
-    try:
-        partial = partial_closures(crates)
-    except Exception as e:                        # fail open: the partial QEMU jobs run like the others
-        print(f"betroffen.py: partial QEMU jobs not narrowed ({type(e).__name__}: {e})", file=sys.stderr)
-        partial = None
     why = choose(paths, crates, fuzzed, partial)
     for job, reasons in extra.items():
         why.setdefault(job, []).extend(reasons)
-    if "--grob" in argv and why:
-        why = everything(f"main: {len(paths)} file(s), not only documentation")
-    report(why, headline)
-    return 0
-
+    return why, headline
 
 if __name__ == "__main__":
     try:
