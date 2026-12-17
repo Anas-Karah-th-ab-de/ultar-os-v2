@@ -190,6 +190,14 @@ fn spawn_conn(
     false
 }
 
+/// `ULTAR_WEB_GATE_TRACE=1` (lab and `shot` only, never set by the browser): one stderr line per
+/// connection with the site, the answer and the bytes – the addresses are the person's history,
+/// so they never reach the log otherwise.
+fn tracing() -> bool {
+    static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *ON.get_or_init(|| std::env::var("ULTAR_WEB_GATE_TRACE").is_ok_and(|v| v == "1"))
+}
+
 /// Whether the other end of `client` belongs to the user the gate runs as.
 fn own_user(client: &TcpStream, gate: SocketAddrV4) -> bool {
     let Ok(SocketAddr::V4(peer)) = client.peer_addr() else {
@@ -252,9 +260,16 @@ fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
         Some(socks) => reach_via(socks, host, port),
         None => reach(host, port),
     };
+    let started = std::time::Instant::now();
+    let target = format!("{host}:{port}");
     let mut site = match reached {
         Ok(site) => site,
-        Err(refusal) => return answer(&mut client, &refusal),
+        Err(refusal) => {
+            if tracing() {
+                let _ = writeln!(io::stderr(), "gate-trace: {target} refused {}", refusal.status());
+            }
+            return answer(&mut client, &refusal);
+        }
     };
     client.set_read_timeout(None)?;
     let _ = client.set_nodelay(true);
@@ -264,7 +279,12 @@ fn serve(mut client: TcpStream, via: Option<&Socks>) -> io::Result<()> {
         Ask::Plain { head, .. } => site.write_all(&head)?,
     }
     site.write_all(&rest)?;
-    splice(client, site)
+    let (up, down) = splice(client, site)?;
+    if tracing() {
+        let ms = started.elapsed().as_millis();
+        let _ = writeln!(io::stderr(), "gate-trace: {target} up {up} down {down} ms {ms}");
+    }
+    Ok(())
 }
 
 /// The request head (up to the empty line) and what came after it.
@@ -494,31 +514,40 @@ fn answer(client: &mut TcpStream, refusal: &Refusal) -> io::Result<()> {
 /// Copies both ways. Either end closing ends the connection: the engine closing its side ends
 /// the tunnel at once (else a site keeping an idle HTTP/2 connection open held two threads and
 /// a place of [`MAX_CONNECTIONS`] for minutes, until new connections were refused).
-fn splice(client: TcpStream, site: TcpStream) -> io::Result<()> {
+fn splice(client: TcpStream, site: TcpStream) -> io::Result<(u64, u64)> {
     let (mut client_in, mut site_out) = (client.try_clone()?, site.try_clone()?);
     let up = std::thread::Builder::new()
         .name("gate-up".into())
         .stack_size(STACK)
         .spawn(move || {
-            let _ = pump(&mut client_in, &mut site_out);
+            let sent = pump(&mut client_in, &mut site_out);
             let _ = site_out.shutdown(Shutdown::Both);
+            sent
         })?;
     let (mut site_in, mut client_out) = (site, client);
-    let _ = pump(&mut site_in, &mut client_out);
+    let down = pump(&mut site_in, &mut client_out);
     let _ = client_out.shutdown(Shutdown::Both);
     let _ = site_in.shutdown(Shutdown::Both);
-    let _ = up.join();
-    Ok(())
+    let up = up.join().unwrap_or(0);
+    Ok((up, down))
 }
 
-fn pump(from: &mut TcpStream, to: &mut TcpStream) -> io::Result<()> {
+/// Copies until the end or an error; returns the bytes copied.
+fn pump(from: &mut TcpStream, to: &mut TcpStream) -> u64 {
     let mut buf = vec![0u8; CHUNK];
+    let mut copied = 0u64;
     loop {
-        let n = from.read(&mut buf)?;
-        if n == 0 {
-            return Ok(());
+        let n = match from.read(&mut buf) {
+            Ok(0) => return copied,
+            Ok(n) => n,
+            // a signal is no end of the connection
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            Err(_) => return copied,
+        };
+        if to.write_all(&buf[..n]).is_err() {
+            return copied;
         }
-        to.write_all(&buf[..n])?;
+        copied += n as u64;
     }
 }
 
