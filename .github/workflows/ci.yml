@@ -6,9 +6,11 @@
 #
 # Only what a change can reach runs (docs/integration/ci.md): the job `changes` sorts the changed files into the
 # areas of tools/ci/betroffen.py and every other job runs only when its area changed; `gate` runs always. A pull
-# request is judged by its whole change against main; a push to main runs every job unless it changed only
-# documentation; the nightly run and "Run workflow" run every job. A skipped job counts as passed, `CI result`
-# fails when a job that ran did not pass – it is the one check to require for main.
+# request is judged by its whole change against main; a push to main by everything since the last main run that
+# passed (a newer push cancels an older run, the newer one then covers both); the nightly run runs every job when main
+# changed since the last nightly run that passed, else only the advisories; "Run workflow" runs every job. The QEMU
+# jobs on the owner's runners skip a source tree that already passed there with the same tools
+# (tools/ci/bestanden.sh). A skipped job counts as passed, `CI result` fails when a job that ran did not pass.
 name: CI
 
 on:
@@ -23,11 +25,12 @@ on:
 permissions:
   contents: read
 
-# A newer push to a branch cancels its older run; runs on main always finish (each commit of main
-# keeps its own complete result).
+# A newer push cancels the older run of the same branch, on main too: the job `changes` of the newer run compares
+# against the last main run that passed, so nothing of the cancelled push goes untested. The nightly run has its own
+# group (a push does not cancel it).
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.ref == 'refs/heads/main' && github.sha || 'latest' }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ci-${{ github.ref }}-${{ github.event_name == 'schedule' && 'nacht' || 'lauf' }}
+  cancel-in-progress: true
 
 env:
   CARGO_TERM_COLOR: always
@@ -112,6 +115,9 @@ jobs:
     name: Choose the jobs from the change
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read   # the last CI runs that passed (gh run list)
     outputs:
       test: ${{ steps.choose.outputs.test }}
       design: ${{ steps.choose.outputs.design }}
@@ -135,14 +141,28 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           BEFORE: ${{ github.event.before }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          # head commit of the last CI run of <event> on main that passed (empty when none or not readable)
+          last_green() {
+            gh run list -R "$GITHUB_REPOSITORY" -w ci.yml -b main -e "$1" -s success -L 1 --json headSha \
+              --jq '.[0].headSha // empty' 2>/dev/null || true
+          }
           case "$EVENT" in
             pull_request)
               python3 -I tools/ci/betroffen.py --basis HEAD^1 ;;
             push)
-              # main before this push (several commits, or a new branch: 000…, then every job runs)
-              git fetch -q --depth=1 origin "$BEFORE" 2>/dev/null || true
-              python3 -I tools/ci/betroffen.py --basis "$BEFORE" --grob ;;
+              # everything since the last main run that passed (a cancelled run's push included); without one main
+              # before this push (a new branch: 000…, then every job runs)
+              base=$(last_green push); base=${base:-$BEFORE}
+              git fetch -q --depth=1 origin "$base" 2>/dev/null || true
+              python3 -I tools/ci/betroffen.py --basis "$base" ;;
+            schedule)
+              if [ "$(last_green schedule)" = "$GITHUB_SHA" ]; then
+                python3 -I tools/ci/betroffen.py --nur supply_chain "nightly: main unchanged since the last nightly run that passed"
+              else
+                python3 -I tools/ci/betroffen.py --alles schedule
+              fi ;;
             *)
               python3 -I tools/ci/betroffen.py --alles "$EVENT" ;;
           esac
@@ -641,6 +661,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false   # keep target/ between runs; runner-prep.sh removes the rest
+      - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
+        id: bestanden
+        run: bash tools/ci/bestanden.sh pruefen kernel
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -650,9 +673,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
+        if: steps.bestanden.outputs.treffer != 'true'
         # no packages named: the kernel job's list in runner-prep.sh (one place, also the device check list's A3)
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
       - name: Build, boot and test
+        if: steps.bestanden.outputs.treffer != 'true'
         # the graphical installation, the VMware input gate and the system apps run in their own jobs (below):
         # the whole chain in one job passed the 120 minutes of a hosted runner
         run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh
@@ -660,7 +685,7 @@ jobs:
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
       # each cut to its last 4 MiB, no images)
       - name: Collect the protocols
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         run: |
           rm -rf out/ci-logs; mkdir -p out/ci-logs
           find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
@@ -670,12 +695,15 @@ jobs:
             done || true
           du -sh out/ci-logs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         with:
           name: kernel-logs
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
+      - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
+        if: success() && steps.bestanden.outputs.treffer != 'true'
+        run: bash tools/ci/bestanden.sh merken kernel
 
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
@@ -690,6 +718,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
+      - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
+        id: bestanden
+        run: bash tools/ci/bestanden.sh pruefen installer
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -699,8 +730,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
+        if: steps.bestanden.outputs.treffer != 'true'
         run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential acl swtpm
       - name: Install from the medium, restart, first start of the installed disk
+        if: steps.bestanden.outputs.treffer != 'true'
         run: |
           mkdir -p out/installer-logs
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs \
@@ -710,7 +743,7 @@ jobs:
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
       # each cut to its last 4 MiB, no images)
       - name: Collect the protocols
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         run: |
           rm -rf out/ci-logs; mkdir -p out/ci-logs
           find out -path out/ci-logs -prune -o -type f -size -64M \( -name '*.log' -o -name 'tmp.*' -o -name 'installer-e2e*' \) -print |
@@ -720,12 +753,15 @@ jobs:
             done || true
           du -sh out/ci-logs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         with:
           name: installer-logs
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
+      - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
+        if: success() && steps.bestanden.outputs.treffer != 'true'
+        run: bash tools/ci/bestanden.sh merken installer
 
   vmware-input:
     name: VMware disk driven by emulated input (QEMU, lock screen to apps)
@@ -740,6 +776,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
+      - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
+        id: bestanden
+        run: bash tools/ci/bestanden.sh pruefen vmware
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -749,8 +788,10 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
+        if: steps.bestanden.outputs.treffer != 'true'
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Lock screen, unlock, start menu, system apps, settings pages
+        if: steps.bestanden.outputs.treffer != 'true'
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
           grep -q "^VMWARE-INPUT-E2E: ALLES OK" out/vmware-input.log
@@ -758,7 +799,7 @@ jobs:
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text cut to its
       # last 4 MiB); the screenshots of the gate only when the job did not succeed
       - name: Collect the protocols
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         env:
           JOB_STATUS: ${{ job.status }}
         run: |
@@ -775,12 +816,15 @@ jobs:
           fi
           du -sh out/ci-logs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         with:
           name: vmware-input-logs
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
+      - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
+        if: success() && steps.bestanden.outputs.treffer != 'true'
+        run: bash tools/ci/bestanden.sh merken vmware
 
   apps-kern:
     name: Every system app on the Ultar kernel (QEMU, launcher to window)
@@ -796,6 +840,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           clean: false
+      - name: Already passed with this tree and these tools on this runner? (tools/ci/bestanden.sh)
+        id: bestanden
+        run: bash tools/ci/bestanden.sh pruefen apps_kern
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -805,9 +852,11 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
       - name: Runner check (tools, KVM, packages, leftovers)
+        if: steps.bestanden.outputs.treffer != 'true'
         # runner-prep.sh checks every tool of the QEMU jobs (qemu-img and mke2fs among them): their packages too
         run: bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs build-essential
       - name: Each system app through the launcher, its window on the screen
+        if: steps.bestanden.outputs.treffer != 'true'
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH LOG=$PWD/out/apps-kern.log SHOTS=out/apps-kern/shot \
             bash tools/kern-test/apps-e2e.sh | tee out/apps-kern-summary.log
@@ -815,7 +864,7 @@ jobs:
 
       # The protocol and the screenshot of every app's window (the evidence), kept for every run
       - name: Collect the protocols and the windows
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         run: |
           rm -rf out/ci-logs; mkdir -p out/ci-logs
           find out -path out/ci-logs -prune -o -type f -size -64M -name '*.log' -print |
@@ -828,12 +877,15 @@ jobs:
           done || true
           du -sh out/ci-logs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: (always()) && steps.bestanden.outputs.treffer != 'true'
         with:
           name: apps-kern-logs
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
+      - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
+        if: success() && steps.bestanden.outputs.treffer != 'true'
+        run: bash tools/ci/bestanden.sh merken apps_kern
 
   # Coverage-guided fuzzing (PRE-PRODUCTION-REMEDIATION-PLAN 6.1, SECURITY-AUDIT K-10): libFuzzer through cargo-fuzz on
   # the parsers of hostile bytes (tools/fuzz: the kernel's ext4 code, exFAT, NTFS, LVM, the loader's GPT and slot
