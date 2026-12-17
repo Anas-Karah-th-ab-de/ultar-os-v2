@@ -171,8 +171,14 @@ mod tests {
         assert_eq!(source_of(b"", "a.deb"), Source::Unknown);
         // GNU ar (Google Chrome's package) ends the member name with a slash
         let gnu = b"!<arch>\ndebian-binary/  1797289774  0     0     100644  4         `\n2.0\n";
-        assert_eq!(source_of(gnu, "google-chrome-stable_current_amd64.deb"), Source::Deb);
-        assert_eq!(source_of(b"!<arch>\ndebian-binaryX  ", "a.deb"), Source::Unknown);
+        assert_eq!(
+            source_of(gnu, "google-chrome-stable_current_amd64.deb"),
+            Source::Deb
+        );
+        assert_eq!(
+            source_of(b"!<arch>\ndebian-binaryX  ", "a.deb"),
+            Source::Unknown
+        );
         assert_eq!(source_of(b"!<arch>\ndebian-bin", "a.deb"), Source::Unknown);
     }
 
