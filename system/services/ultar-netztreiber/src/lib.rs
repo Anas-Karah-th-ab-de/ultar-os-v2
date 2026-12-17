@@ -256,11 +256,178 @@ pub mod e1000 {
         let mac = [b(0)[0], b(0)[1], b(1)[0], b(1)[1], b(2)[0], b(2)[1]];
         super::own_address(mac).then_some(mac)
     }
+
+    /// Intel 8254x (PCI/PCI-X e1000: 82540–82547, QEMU's `e1000` is the 82540EM `100e`). They have
+    /// no MSI: the driver takes the card's line interrupt (`Device::interrupt_line`). The kernel
+    /// hands them to a process only where the owner's switch names them – its tests use QEMU's
+    /// e1000 as a device of the kernel driver.
+    pub const DEVICES_8254X: [u16; 13] = [
+        0x100e, 0x100f, 0x1004, 0x1008, 0x1010, 0x1015, 0x1019, 0x101e, 0x1026, 0x1075, 0x1076,
+        0x1079, 0x107c,
+    ];
+
+    /// Whether `device` is an 8254x (line interrupt, the older NVM read).
+    pub fn is_8254x(device: u16) -> bool {
+        DEVICES_8254X.contains(&device)
+    }
+
+    /// `EERD` value that starts reading NVM word `i` on an 82540/82545/82546 (address from bit 8);
+    /// the 82541/82547 use the e1000e layout ([`eerd_start`]).
+    pub fn eerd_start_8254x(i: u32) -> u32 {
+        1 | i << 8
+    }
+
+    /// The word of a finished 8254x `EERD` read (done: bit 4), else `None`.
+    pub fn eerd_word_8254x(v: u32) -> Option<u16> {
+        (v != u32::MAX && v & 1 << 4 != 0).then_some((v >> 16) as u16)
+    }
+}
+
+/// Realtek RTL8139 (10/100, PCI) and its clones: what `rtl8139.rs` computes without the card. The
+/// rules of the kernel driver `gen-rtl8139` (`ultar_ringe::rtl8139`, a workspace of its own, hence
+/// here again): the receive ring holds frame after frame, each behind a 4-byte head – a wrong head
+/// shifts everything after it, so an unusable head restarts the receiver instead of being skipped.
+pub mod rtl8139 {
+    /// (vendor, device): Realtek 8139/8138, SMC 1211TX, D-Link DFE-538TX/DFE-690TXD, Accton.
+    pub const DEVICES: [(u16, u16); 6] = [
+        (0x10ec, 0x8139),
+        (0x10ec, 0x8138),
+        (0x1113, 0x1211),
+        (0x1186, 0x1300),
+        (0x1186, 0x1340),
+        (0x1259, 0xa117),
+    ];
+    /// Receive ring of 8 KiB (RBLEN 0); with WRAP the card writes a frame past the end – the overhang.
+    pub const RING: usize = 8192;
+    /// Pages of the receive buffer: 8 KiB + 16 + 1536 fit in 12 KiB.
+    pub const RX_PAGES: usize = 3;
+    /// The four fixed transmit slots of 2 KiB.
+    pub const TX_SLOTS: usize = 4;
+    pub const TX_BUF: usize = 2048;
+    /// Head status: received fine; error bits FAE, CRC, LONG, RUNT, ISE.
+    const ROK: u16 = 1;
+    const ERRORS: u16 = 0x02 | 0x04 | 0x08 | 0x10 | 0x20;
+    /// Length the card writes while it still receives.
+    const UNFINISHED: u16 = 0xfff0;
+    const CRC: usize = 4;
+    /// Longest frame taken (1518 with VLAN tag) plus its checksum.
+    const MAX: usize = 1518 + CRC;
+    /// TSD: OWN (data fetched), TUN (underrun), TOK (sent), TABT (aborted).
+    pub const TSD_DONE: u32 = 1 << 13 | 1 << 14 | 1 << 15 | 1 << 30;
+
+    /// What a head in the receive ring says.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum Head {
+        /// The card still writes the frame: look again later.
+        Wait,
+        /// A frame of `len` bytes without checksum; the next head lies `step` bytes further.
+        Frame { len: usize, step: usize },
+        /// Unusable: restart the receiver at the start of the ring.
+        Restart,
+    }
+
+    /// Classifies the head at the read position.
+    pub fn head(status: u16, len: u16) -> Head {
+        if len == UNFINISHED {
+            return Head::Wait;
+        }
+        let n = len as usize;
+        if status & ROK == 0 || status & ERRORS != 0 || !(14 + CRC..=MAX).contains(&n) {
+            return Head::Restart;
+        }
+        Head::Frame {
+            len: n - CRC,
+            step: (4 + n + 3) & !3,
+        }
+    }
+
+    /// The next read position after a frame of `step` bytes at `cur` (always inside the ring).
+    pub fn advance(cur: usize, step: usize) -> usize {
+        (cur + step) % RING
+    }
+
+    /// CAPR for read position `cur`: 16 bytes behind it (a quirk of the chip).
+    pub fn capr(cur: usize) -> u16 {
+        (cur as u16).wrapping_sub(16)
+    }
+
+    /// Whether slot `tsd` is free again (the card is done with what it was given).
+    pub fn tx_done(tsd: u32) -> bool {
+        tsd != u32::MAX && tsd & TSD_DONE != 0
+    }
+
+    /// Link and speed from BMSR (bit 2) and MSR (SPEED_10, bit 3).
+    pub fn link(bmsr: u16, msr: u8) -> (bool, u32) {
+        if bmsr == u16::MAX || bmsr & 1 << 2 == 0 {
+            return (false, 0);
+        }
+        (true, if msr & 1 << 3 != 0 { 10 } else { 100 })
+    }
+
+    /// The MAC from IDR0–5; `None` for none or a group address.
+    pub fn mac(lo: u32, hi: u32) -> Option<[u8; 6]> {
+        let (l, h) = (lo.to_le_bytes(), hi.to_le_bytes());
+        let mac = [l[0], l[1], l[2], l[3], h[0], h[1]];
+        super::own_address(mac).then_some(mac)
+    }
+
+    /// Whether a buffer of `len` bytes at device address `addr` lies below 4 GiB (the card
+    /// addresses 32 bits).
+    pub fn below_4g(addr: u64, len: usize) -> bool {
+        addr.checked_add(len as u64)
+            .is_some_and(|end| end <= 1 << 32)
+    }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rtl8139_heads_are_checked_like_the_kernel_driver() {
+        use rtl8139::*;
+        assert_eq!(head(1, 0xfff0), Head::Wait);
+        assert_eq!(head(1, 64), Head::Frame { len: 60, step: 68 });
+        assert_eq!(head(1, 65), Head::Frame { len: 61, step: 72 });
+        // no ROK, an error bit, too short, too long: restart
+        for (st, len) in [(0, 64), (1 | 4, 64), (1, 17), (1, 1523), (1, 0)] {
+            assert_eq!(head(st, len), Head::Restart, "{st:#x} {len}");
+        }
+        assert_eq!(
+            head(1, 1522),
+            Head::Frame {
+                len: 1518,
+                step: 1528
+            }
+        );
+        assert_eq!(advance(8180, 68), 56);
+        assert_eq!(capr(0), 0xfff0);
+        assert_eq!(capr(68), 52);
+        assert!(tx_done(1 << 15) && tx_done(1 << 13) && !tx_done(0) && !tx_done(u32::MAX));
+        assert_eq!(link(1 << 2, 0), (true, 100));
+        assert_eq!(link(1 << 2, 1 << 3), (true, 10));
+        assert_eq!(link(0, 0), (false, 0));
+        assert_eq!(link(u16::MAX, 0), (false, 0));
+        assert_eq!(
+            mac(0x5634_1252, 0x0000_9a78),
+            Some([0x52, 0x12, 0x34, 0x56, 0x78, 0x9a])
+        );
+        assert_eq!(mac(0x0000_0001, 0), None);
+        assert!(below_4g(0xffff_d000, 0x3000) && !below_4g(0xffff_e000, 0x3000));
+        // the overhang holds the longest frame that starts at the ring's last head
+        const { assert!(RING - 4 + 4 + 1522 <= RX_PAGES * 4096) };
+    }
+
+    #[test]
+    fn e8254x_nvm_reads_use_their_layout() {
+        assert_eq!(e1000::eerd_start_8254x(2), 0x201);
+        assert_eq!(e1000::eerd_word_8254x(0x1234_0010), Some(0x1234));
+        assert_eq!(e1000::eerd_word_8254x(0x1234_0002), None);
+        assert!(e1000::is_8254x(0x100e) && !e1000::is_8254x(0x10d3));
+        assert!(e1000::DEVICES_8254X
+            .iter()
+            .all(|d| !e1000::DEVICES.contains(d)));
+    }
 
     #[test]
     fn frames_of_the_device_are_bounded() {
