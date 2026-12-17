@@ -31,6 +31,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | TR-5 | USB-Netzadapter (CDC-ECM) im USB-Treiberprozess über die Rahmenbrücke (Fortsetzung TR-4, V-07) | Treiber-Sitzung 17.12. (claude.ai/code/session_01NBpLeCeDP2eGYQB8qYUGKy) | `claude/project-thread-cb11up` | 17.12.2026 |
 | OF-1 | Neues Ultar Office (ibisOffice) im Abbild statt der alten Apps Dokumente/Tabellen; Bau von ibisOffice und Laufzeit in der Lieferung | Office-Abbild 17.12. (claude.ai/code/session_01NBpLeA3W1tveN5fGvJkJb1) | `claude/project-thread-fg4me2` | 17.12.2026 |
 | 4.22 | Treiber für weitere Geräte außer den Testrechnern (Realtek RTL8111/8168/8101, RTL8139, IDE/PATA, AC97; Quelle: Redox-Treiber, MIT) | Treiber-Ergänzung 16.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/4.22-treiber-weitere-geraete` | 16.12.2026 |
+| TR-7 | Ton (Intel HDA) als Treiberprozess über `/dev/ultar/pci` mit Tonbrücke zum Kern (`svcdev/pci/ton.rs`, V-07) | Ton-Treiber 17.12. (claude.ai/code/session_01NBpLeDjCnURvLFn41wagyb) | `claude/project-thread-03egpq` | 17.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
