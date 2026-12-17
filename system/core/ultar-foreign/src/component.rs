@@ -310,6 +310,12 @@ pub fn clear(ctx: &Ctx, area: &Path) -> Result<(), Failure> {
     if std::fs::symlink_metadata(area).is_err() {
         return Ok(());
     }
+    // a `linux.new` the service made itself and left 0700 (before 17.12.2026): the cell's root
+    // could not read it, the area stayed for ever; an area of root is not the service's to change
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(area, std::fs::Permissions::from_mode(0o755));
+    }
     let cell = CellJob {
         mode: Mode::Clear,
         runtime: area.to_owned(),
@@ -436,6 +442,12 @@ pub fn put_in_place(
     let new = layout.root.join("linux.new");
     clear(ctx, &new)?;
     std::fs::create_dir(&new).map_err(|_| Failure::Internal)?;
+    // the cell's root unpacks into it (the service's umask would leave 0700)
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
+            .map_err(|_| Failure::Internal)?;
+    }
     let cell = CellJob {
         mode: Mode::Unpack,
         runtime: new.clone(),
