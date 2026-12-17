@@ -23,22 +23,31 @@ use ultar_i18n::Lang;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::tokens::ThemeKind;
 
+/// The launcher id of Ultar Office (`external/ibis-office/host/ultar-app.toml`).
+const OFFICE_SUITE: &str = "office-suite";
+
 fn repo(path: &str) -> String {
     let full = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
     std::fs::read_to_string(&full).unwrap_or_else(|e| panic!("{full}: {e}"))
 }
 
-/// The launcher ids of the apps the VMware image installs (`tools/vm/system-apps.sh`, the one
-/// list of `make-vmware.sh` and the kernel test `apps-e2e.sh`: `SYSTEM_APPS="id:binary:args|…"`).
+/// The launcher ids of the apps the desktop image installs (`tools/vm/system-apps.sh`, the one
+/// list of `make-vmware.sh` and the kernel test `apps-e2e.sh`: `SYSTEM_APPS="id:binary:args|…"`),
+/// and Ultar Office, the package `office-suite` that `make-vmware.sh` adds (`OFFICE_STAGING`).
 fn vmware_apps() -> BTreeSet<String> {
     let script = repo("tools/vm/system-apps.sh");
     let list = script
         .lines()
         .find_map(|l| l.trim_start().strip_prefix("SYSTEM_APPS=\""))
         .expect("SYSTEM_APPS= in system-apps.sh");
+    assert!(
+        repo("tools/vm/make-vmware.sh").contains("/usr/lib/ultar/apps/office-suite.uap"),
+        "the desktop image carries Ultar Office"
+    );
     list.split('|')
         .filter_map(|entry| entry.split(':').next())
         .map(str::to_owned)
+        .chain([OFFICE_SUITE.to_owned()])
         .collect()
 }
 
@@ -51,12 +60,12 @@ fn release_apps() -> BTreeSet<String> {
         .filter(|l| !l.trim_start().starts_with('#'))
         .filter_map(|l| l.split_whitespace().next());
     for name in crates {
-        let path = format!("apps/{name}/ultar-app.toml");
-        let full = format!("{}/../../{path}", env!("CARGO_MANIFEST_DIR"));
-        // a package built outside `apps/` (the office suite) is no app of the base system
-        let Ok(manifest) = std::fs::read_to_string(full) else {
-            continue;
+        // the office suite is built outside `apps/` (external/ibis-office)
+        let path = match name {
+            "ultar-office-suite" => "external/ibis-office/host/ultar-app.toml".to_owned(),
+            _ => format!("apps/{name}/ultar-app.toml"),
         };
+        let manifest = repo(&path);
         let id = manifest.lines().find_map(|l| {
             let (key, value) = l.split_once('=')?;
             (key.trim() == "id").then(|| value.trim().trim_matches('"').to_owned())
@@ -121,7 +130,7 @@ fn reveal(h: &mut Harness, target: &Target) {
 #[test]
 fn every_base_app_is_a_package_of_the_launcher_or_the_shells_assistant() {
     let (image, packages) = (vmware_apps(), release_apps());
-    assert_eq!(ids().len(), 17);
+    assert_eq!(ids().len(), 16);
     let catalog: Vec<String> = session().catalog.into_iter().map(|a| a.id).collect();
     for app in ids() {
         let id = launcher_id(&app);

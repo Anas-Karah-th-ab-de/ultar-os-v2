@@ -37,7 +37,7 @@
 # Galaxy A30 build (tools/release/build-a30.sh, removed 14.12.2026) and stays for the next device on a Linux kernel.
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
-# WEB_BUNDLE (the browser's full engine, see step 2), DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
+# WEB_BUNDLE (the browser's full engine, see step 2), OFFICE_STAGING (Ultar Office, see step 2), DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
 # SYSTEM_KEY_PUB (the system signing key, hex files; default: a key made for this build only); for the QEMU runs
 # SMP (4), MEM (1024), WAIT, ACCEL (tcg | kvm), see tools/vm/vmware-vm.py.
 # Needs: rustc/cargo 1.97 (+ rust-src), gcc, make, qemu-system-x86, qemu-utils (qemu-img), ovmf, mtools,
@@ -150,7 +150,9 @@ PROGRAMS="$PROGRAMS ultar-ident"
 # first driver in user mode (docs/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
 PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber"
 # the system apps (installed as signed packages through the launcher, step 2)
-PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-doc ultar-sheet ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks"
+PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks"
+# the small office apps only on the phone: the desktop has Ultar Office (OFFICE_STAGING, step 2; system-apps.sh)
+[ "$EDITION" = phone ] && PROGRAMS="$PROGRAMS ultar-doc ultar-sheet"
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
 SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend taskd agentd voiced llmbus modeld llmcloud llm foreign camerad"
@@ -170,7 +172,7 @@ fi
 # launcher id : program : manifest arguments of the system apps (tools/vm/system-apps.sh, one source with
 # tools/kern-test/apps-e2e.sh, which starts each of them through the launcher on the Ultar kernel)
 source tools/vm/system-apps.sh
-system_apps "$LANG_CODE"
+system_apps "$LANG_CODE" "$EDITION"
 APPS=$SYSTEM_APPS
 if [ -z "${BIN:-}" ]; then
   # ULTAR_BAUPFAD_TARGET=<dir>: these programs in a target directory of their own. On a runner that keeps target/
@@ -290,6 +292,37 @@ rights = ["file_admin"]
 "pids.max" = "8"
 SERVICE
 done
+# Ultar Office, the desktop's office suite (external/ibis-office: ibisOffice with its own runtime, in a cell without
+# network): OFFICE_STAGING=<a staging of tools/release/build-apps.sh holding the package office-suite>
+# (tools/release/office-teile.sh builds what it needs). Signed with the system key like the apps above and installed
+# the same way at every start; it opens .docx/.xlsx/.pptx (and the OpenDocument formats) before the small apps
+# (launcher: office_suite_of_uri). Without it the desktop image has no app for documents and workbooks: a release
+# (tools/release/build-release.sh) does not go on without it.
+if [ "$EDITION" = desktop ] && [ -n "${OFFICE_STAGING:-}" ]; then
+  office=$(awk -F'\t' '$1 == "office-suite" { print $4 }' "$OFFICE_STAGING/apps.tsv" 2>/dev/null)
+  [ -n "$office" ] && [ -f "$OFFICE_STAGING/$office.payload.tar.gz" ] || fail "OFFICE_STAGING: no package office-suite in $OFFICE_STAGING"
+  rm -rf "$W/office"; mkdir -p "$W/office"
+  tar -xzf "$OFFICE_STAGING/$office.payload.tar.gz" -C "$W/office" || fail "OFFICE_STAGING: unpacking"
+  [ -x "$W/office/ultar-office-suite" ] && [ -x "$W/office/assets/libexec/ibisOffice" ] || fail "OFFICE_STAGING: not the office package"
+  "$TOOL_BIN/upkg-sign" "$OFFICE_STAGING/$office.manifest.toml" "$W/office" "$R/usr/lib/ultar/apps/office-suite.uap" "$KEY" >/dev/null \
+    || fail "package office-suite"
+  sed -e 's/@ID@/office-suite/g' >"$R/etc/ultar/services/app-office-suite.toml" <<'SERVICE'
+# Installs (or confirms) Ultar Office (@ID@) with the launcher at every start: a registration step that ends at
+# once (not the app itself; the app starts when a document is opened).
+description = "registers Ultar Office (@ID@) with the launcher (signed package; the app starts when opened)"
+exec = "/usr/bin/ulaunch"
+args = ["--bus", "/run/ultar/bus/system.sock", "install", "/usr/lib/ultar/apps/@ID@.uap"]
+oneshot = true
+after = ["launcher"]
+rights = ["file_admin"]
+
+[cgroup]
+"memory.max" = "32M"
+"pids.max" = "8"
+SERVICE
+  rm -rf "$W/office"
+  echo "   Ultar Office: $office ($(stat -c %s "$R/usr/lib/ultar/apps/office-suite.uap") bytes)"
+fi
 # The shipped session services are not started by the ordinary system (`manual = true`, or
 # `[profiles] system = "manual"`) because the legacy ultar-shell would drive the same display; this image
 # has no ultar-shell, so they start with the system. Nothing else of the files changes.

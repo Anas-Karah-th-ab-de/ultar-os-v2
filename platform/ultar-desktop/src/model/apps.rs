@@ -123,16 +123,12 @@ fn more_base_apps() -> Vec<AppInfo> {
             IconId::Monitor,
             Category::Tools,
         ),
+        // Ultar Office (external/ibis-office, package office-suite): documents, workbooks and presentations;
+        // the small apps doc and sheet are the phone's only (tools/vm/system-apps.sh)
         base(
-            "org.ultar.doc",
-            "desk.app.doc",
-            IconId::KindText,
-            Category::Tools,
-        ),
-        base(
-            "org.ultar.sheet",
-            "desk.app.sheet",
-            IconId::KindSheet,
+            "org.ultar.office-suite",
+            "desk.app.office",
+            IconId::Office,
             Category::Tools,
         ),
         base(
@@ -185,7 +181,7 @@ pub const ASSISTANT: &str = "org.ultar.assistant";
 /// not offered as buttons.
 pub const CALENDAR: &str = "org.ultar.calendar";
 
-/// Every app of the base system the shell names (17): the pinned ones of the bar, the
+/// Every app of the base system the shell names (16): the pinned ones of the bar, the
 /// further ones, the media and drive apps.
 pub fn all_base_apps() -> Vec<AppInfo> {
     base_apps()
@@ -494,7 +490,7 @@ mod tests {
         // bounded, the assistant included
         let many: Vec<String> = (0..400).map(|i| format!("x.app{i}")).collect();
         assert_eq!(from_launcher(&many).len(), MAX_APPS);
-        assert_eq!(all_base_apps().len(), 17);
+        assert_eq!(all_base_apps().len(), 16);
     }
 
     #[test]
