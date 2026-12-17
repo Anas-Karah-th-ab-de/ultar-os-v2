@@ -13,7 +13,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.0x Zweig `claude/project-thread-0y2sxz` (TR-7), 17.12.2026 – LAN-Karten ohne MSI als Prozess (8254x, RTL8139)
+### 1.0x Zweig `claude/project-thread-0y2sxz` (TR-8), 17.12.2026 – LAN-Karten ohne MSI als Prozess (8254x, RTL8139)
 
 Belegstufe **QEMU/TCG lokal** gegen `main` d2ea4c8b, nichts am Gerät, CI-Lauf offen. Einzelheiten: `integration/pci-griff.md`.
 

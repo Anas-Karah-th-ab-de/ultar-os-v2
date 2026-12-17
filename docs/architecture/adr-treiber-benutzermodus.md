@@ -59,7 +59,7 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Interrupt-Remapping für das Gerät stehen, sonst bleibt der Kerntreiber: kein Gerät fällt aus, weil die Maschine nicht
   abschotten kann; Schalterwort `kern` hält den Kerntreiber) oder dem Schalter `\ultar\treiberprozess` des Inhabers;
   Geräte eines Kerntreibers nie.
-* **Geräte ohne MSI** (seit 17.12.2026, TR-7): keine IOAPIC-Leitung für Prozesse – die Leitung bleibt am Gerät aus
+* **Geräte ohne MSI** (seit 17.12.2026, TR-8): keine IOAPIC-Leitung für Prozesse – die Leitung bleibt am Gerät aus
   (Befehlsbit 10), der Kern sieht das Status-Bit „Unterbrechung steht an“ auf seinem Abfrageweg nach und meldet es dem
   Halter, eine Meldung je Warten (`svcdev/pci/leitung.rs`). Gewählt statt echter INTx-Zustellung: der Kern treibt keine
   IOAPIC-Leitung, eine geteilte Leitung bräuchte Maskierung über alle Teilnehmer, und ein Sturm erreicht so nie den Kern.
@@ -90,7 +90,7 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   `tools/kern-test/netz-treiber.sh`); WLAN, USB-Klassentreiber, Blockgeräte offen.
 * Intel-LAN der e1000e-Familie als Prozess (`ultar-netztreiber --e1000`, eine MSI) – gebaut 17.12.2026, QEMU/TCG
   lokal (`KARTE=e1000e netz-treiber.sh` mit Gegenproben ohne IOMMU und mit Schalterwort `kern`); echte Karte offen.
-* Karten ohne MSI über die Leitungsunterbrechung – gebaut 17.12.2026 (TR-7): Intel 8254x (`--e1000`, nur mit
+* Karten ohne MSI über die Leitungsunterbrechung – gebaut 17.12.2026 (TR-8): Intel 8254x (`--e1000`, nur mit
   Schalter, weil Kern-Prüfungen QEMUs e1000 als Kerngerät nutzen) und Realtek RTL8139 (`--rtl8139`, abgeschottet ohne
   Schalter); QEMU/TCG lokal (`KARTE=e1000`/`KARTE=rtl8139 netz-treiber.sh` mit Gegenproben); echte Karten und CI offen.
   Im Kern bleiben vom LAN: I210/I211/I225/I226 (`gen-intel-eth`, anderes Schema), RTL8111/8168, ixgbe (außer E610),

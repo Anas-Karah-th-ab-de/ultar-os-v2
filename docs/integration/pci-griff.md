@@ -1,6 +1,6 @@
 # Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-7): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; CI offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; CI offen
 
 ## Zweck
 
@@ -26,7 +26,7 @@ Treibers, nicht den Kern. Entscheidung und Reihenfolge: `architecture/adr-treibe
 | Konfigurationsraum | lesen frei; schreiben nur Befehlsregister-Bits 1 (Speicher), 2 (Bus-Master), 10 (INTx aus) |
 | Abbau | letzter Bezug weg (Schließen, Ende, Absturz): Bus-Master aus, MSI/MSI-X aus, Vektoren frei, Puffer aus der Domäne (IOTLB geleert, Quarantäne wie `dma_free`), Gerät frei für den nächsten Treiber; `/proc/ultar/pci-griffe` |
 
-**Leitungsunterbrechung** (`svcdev/pci/leitung.rs`, TR-7): der Kern treibt keine IOAPIC-Leitung (INTx wird
+**Leitungsunterbrechung** (`svcdev/pci/leitung.rs`, TR-8): der Kern treibt keine IOAPIC-Leitung (INTx wird
 abgefragt, `iommu/ir.rs`). Für ein Gerät ohne MSI bleibt deshalb die Leitung **am Gerät** aus (Befehlsbit 10, „INTx
 disable“, PCI 2.3), solange der Handle sie nutzt – `UPCI_CFG_WRITE` kann sie dann nicht einschalten (`EPERM`). Der
 Kern sieht statt dessen das Bit „Unterbrechung steht an“ des Geräts (Status-Bit 3, das das Gerät auch bei
@@ -108,14 +108,14 @@ was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (unten, nu
 (anderes Unterbrechungsschema, in QEMU nicht belegbar). Der Konsolenbefehl `treiberprozess` reicht, was auf `--`
 folgt, an das Programm weiter.
 
-**Intel 8254x (TR-7, 17.12.2026):** 82540–82547 (13 Kennungen, `lib.rs` `e1000::DEVICES_8254X`; QEMU `e1000` = 82540EM
+**Intel 8254x (TR-8, 17.12.2026):** 82540–82547 (13 Kennungen, `lib.rs` `e1000::DEVICES_8254X`; QEMU `e1000` = 82540EM
 `8086:100e`) treibt derselbe Prozess `--e1000` (Dienst `netztreiber-e1000`, Fenster `8086:ffff` umfasst sie) mit der
 **Leitungsunterbrechung** statt der MSI und dem älteren NVM-Lesen (`EERD` Adresse ab Bit 8, fertig = Bit 4). Der Kern gibt
 eine 8254x **nur ab, wenn der Schalter `\ultar\treiberprozess` sie nennt** (selbst entschieden: viele Kern-Prüfungen –
 `pci-griff.sh`, `iommu-fehler.sh`, `devd-qemu.sh`, `angriff-test.sh` – nutzen QEMUs e1000 als Gerät des Kerntreibers;
 die Karte ist zudem praktisch nur noch in VMs verbreitet).
 
-**Realtek RTL8139 (TR-7, 17.12.2026):** `10ec:8139`/`10ec:8138` stehen in `USER_MODE_ISOLATED` – abgegeben nur, wo der
+**Realtek RTL8139 (TR-8, 17.12.2026):** `10ec:8139`/`10ec:8138` stehen in `USER_MODE_ISOLATED` – abgegeben nur, wo der
 Kern abschottet, sonst behält `gen-rtl8139` die Karte; `kern` im Schalter hält überall den Kerntreiber (Klone SMC/D-Link/
 Accton bleiben beim Kern). `ultar-netztreiber --rtl8139` (`src/rtl8139.rs`, Regeln `lib.rs` `rtl8139`, dieselben wie
 `ultar_ringe::rtl8139`): 256-Byte-Register über die Kleinseiten-Regel oben, Rücksetzen, MAC aus IDR0–5, Empfangsring
@@ -163,7 +163,7 @@ virtio-rng `disable-legacy=on,iommu_platform=on`, e1000 als Gerät des Kerns; Sc
 BAR-Schreiben und IO-Bit `EPERM`; MSI-X-Seite `EACCES`; ausführbar/außerhalb `EINVAL`; DMA-Puffer genullt,
 Freigeben unter Abbildung `EBUSY`; Schließen gibt frei; der Treiber liefert zwei Runden (Unterbrechungen 0 → 2,
 1024 Byte in den Vorrat); nach `SIGKILL` ist das Gerät frei (Kern meldet „2 dma-seiten zurueck“) und der Neustart
-läuft; ohne Recht `EACCES`; das Fenster wird nur enger. Lokal 13.12.2026 unter TCG: 35/35; 17.12.2026 nach TR-7
+läuft; ohne Recht `EACCES`; das Fenster wird nur enger. Lokal 13.12.2026 unter TCG: 35/35; 17.12.2026 nach TR-8
 wiederholt: `PCI-GRIFF: ALLES OK`.
 
 `bash tools/kern-test/netz-treiber.sh` (Schritt der Kern-CI danach; virtio-net `disable-legacy=on,iommu_platform=on`
@@ -180,7 +180,7 @@ und `--e1000`; dazu zwei Gegenproben: ohne IOMMU bindet `gen-intel-eth`, der Pro
 `nettest gen-intel-eth` grün; mit IOMMU und Schalterwort `kern` ebenso. Lokal 17.12.2026 unter TCG grün (Lauf mit
 `netz-treiber.sh` virtio und `pci-griff.sh` auf demselben Kern: grün). Echte Karte (I219 eines Notebooks): nicht geprüft.
 
-`KARTE=e1000 …` und `KARTE=rtl8139 …` (TR-7, Schritt 5o5b der Kern-CI): dieselbe Folge über eine 82540EM (Schalter
+`KARTE=e1000 …` und `KARTE=rtl8139 …` (TR-8, Schritt 5o5b der Kern-CI): dieselbe Folge über eine 82540EM (Schalter
 `8086:100e`) bzw. eine RTL8139 (ohne Schalter), beide nur mit der Leitungsunterbrechung; zusätzlich muss
 `leitungsmeldungen:` in `/proc/ultar/pci-griffe` über 0 stehen. Gegenproben: e1000 ohne Schalter → `gen-intel-eth`,
 Prozess „behaelt der kern“; RTL8139 ohne IOMMU und mit `kern` → `gen-rtl8139`, `nettest gen-rtl8139` grün. Lokal
