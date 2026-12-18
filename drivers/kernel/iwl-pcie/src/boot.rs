@@ -218,7 +218,7 @@ fn wait_alive(t: &mut Trans, log: &mut String) -> Result<[u32; 3], String> {
 }
 
 /// Die zur Karte passenden PNVM-Nutzlasten (SKU aus ALIVE, MAC-/RF-Typ) aus der `.pnvm`-Datei.
-fn pnvm_chunks<'a>(p: &'a [u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&'a [u8]> {
+fn pnvm_chunks(p: &[u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&[u8]> {
     let le = |o: usize| p.get(o..o + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]]));
     let (mut o, mut mine, mut hw_ok, mut out) = (0usize, false, false, Vec::new());
     while let (Some(t), Some(l)) = (le(o), le(o + 4)) {

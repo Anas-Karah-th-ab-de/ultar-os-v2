@@ -200,12 +200,6 @@ pub fn restart() {
     bring_up(bar, dma, &fw, pnvm.as_deref().map(|p| p.as_slice()), true);
 }
 
-/// CSR_HW_RF_ID der Karte an `bar`.
-pub fn rf_id(bar: u64) -> u32 {
-    // SAFETY: BAR0 of a probed Intel WLAN card, identity-mapped uncached; 0x09c lies in its CSR window.
-    unsafe { core::ptr::read_volatile((bar + CSR_HW_RF_ID) as *const u32) }
-}
-
 /// Namen unter `/lib/firmware`, die mit `prefix` beginnen und auf `suffix` enden.
 fn list_firmware(prefix: &str, suffix: &str) -> Vec<String> {
     let Some(crate::fs::Node::Dir(v)) = crate::fs::open("/lib/firmware") else {

@@ -314,7 +314,7 @@ impl Wlan {
 
     /// Einen fertigen Rahmen einreihen: Sendebefehl (`len`, `flags`, `offload`), Kopf, Auffüllung, Rumpf.
     fn tx(&mut self, data: bool, header: &[u8], body: &[u8], flags: u16) -> Result<(), String> {
-        let pad = if header.len() % 4 != 0 { 2 } else { 0 };
+        let pad = if !header.len().is_multiple_of(4) { 2 } else { 0 };
         let len = (header.len() + body.len()) as u16;
         let mut offload = ((header.len() / 2) as u32) << 8;
         if pad != 0 {
