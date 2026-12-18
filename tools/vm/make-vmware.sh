@@ -200,6 +200,12 @@ if [ -z "${BIN:-}" ]; then
 fi
 TOOL_BIN=${TOOL_BIN:-$BIN}
 for p in $PROGRAMS; do [ -x "$BIN/$p" ] || fail "program missing: $BIN/$p"; done
+# the programs run without a dynamic loader: a shared library the linker pulled in (NEEDED) crashes them at start
+for p in $PROGRAMS; do
+  if readelf -dW "$BIN/$p" 2>/dev/null | grep -q '(NEEDED)'; then
+    fail "program not static: $BIN/$p needs $(readelf -dW "$BIN/$p" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+  fi
+done
 [ -x "$BIN/ultar-wayland" ] || fail "program missing: $BIN/ultar-wayland"
 for p in upkg-keygen upkg-sign; do [ -x "$TOOL_BIN/$p" ] || fail "program missing: $TOOL_BIN/$p"; done
 # step 3 runs these two on the build computer (package ultar-installer-ui)
