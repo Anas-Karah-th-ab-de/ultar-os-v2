@@ -25,6 +25,7 @@ term.help.env = env | بيئة                 environment variables
 term.help.exit = exit | خروج               close the terminal
 term.help.programs = Any program of the system by its name too, like ulog. Ctrl+C stops it.
 term.unknown = Unknown command: “{name}”. Type help.
+term.operator = “{op}” is not supported here: the terminal runs one command per line.
 term.missing = Not found: {path}
 term.denied = Not allowed: {path}
 term.exists = Already exists: {path}

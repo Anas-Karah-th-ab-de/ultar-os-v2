@@ -121,3 +121,17 @@ fn dates() {
     assert_eq!(utc(1_795_623_663), "2026-11-25 16:21:03 UTC");
     assert_eq!(utc(951_782_400), "2000-02-29 00:00:00 UTC");
 }
+
+#[test]
+fn operators_are_refused_not_passed_on() {
+    let mut sh = Shell::new(home("ops"));
+    for line in ["uname; id", "ls | head", "echo a > b", "a && b"] {
+        let (out, next) = run(&mut sh, line, Lang::En);
+        assert_eq!(next, Next::Done, "{line}");
+        assert!(out.iter().any(|l| l.contains("one command per line")), "{line}: {out:?}");
+    }
+    // quoted or escaped they are text
+    assert_eq!(operator("echo 'a;b' \\| \"x&y\""), None);
+    let (out, _) = run(&mut sh, "echo 'a;b'", Lang::En);
+    assert_eq!(out, ["a;b"]);
+}

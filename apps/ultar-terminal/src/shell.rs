@@ -117,6 +117,27 @@ pub fn words(line: &str) -> Option<Vec<String>> {
     Some(out)
 }
 
+/// The first shell operator outside quotes (`;`, `|`, `&`, `<`, `>`): the terminal runs one
+/// command per line and says so instead of handing the operator on as a word (G1 18.12.:
+/// `uname; id` printed only `uname`).
+pub fn operator(line: &str) -> Option<char> {
+    let mut quote = None;
+    let mut chars = line.chars();
+    while let Some(c) = chars.next() {
+        match (quote, c) {
+            (Some(q), c) if c == q => quote = None,
+            (Some(_), _) => {}
+            (None, '"' | '\'') => quote = Some(c),
+            (None, '\\') => {
+                chars.next();
+            }
+            (None, ';' | '|' | '&' | '<' | '>') => return Some(c),
+            _ => {}
+        }
+    }
+    None
+}
+
 /// What a command line asks the terminal to do besides printing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Next {
@@ -210,6 +231,10 @@ impl Shell {
             out.push(tr.t_args("term.usage", &[("usage", Arg::Str("\"…\""))]));
             return Next::Done;
         };
+        if let Some(op) = operator(line) {
+            out.push(tr.t_args("term.operator", &[("op", Arg::Str(&op.to_string()))]));
+            return Next::Done;
+        }
         let Some((name, args)) = words.split_first() else {
             return Next::Done;
         };

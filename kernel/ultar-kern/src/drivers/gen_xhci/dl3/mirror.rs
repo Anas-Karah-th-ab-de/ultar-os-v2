@@ -304,7 +304,11 @@ fn pictures(now: u64) {
         SAID.store(now, core::sync::atomic::Ordering::Relaxed);
         let n = |i: usize| WHY[i].swap(0, core::sync::atomic::Ordering::Relaxed);
         let p = |i: usize| super::super::pointer::REPORTS[i].swap(0, core::sync::atomic::Ordering::Relaxed);
-        crate::kprintln!("[dl3] mirror in 10 s: docks busy {}, no screen {}, no picture memory {}, controller busy {}, frames {}; pointer reports {} (errors {})", n(0), n(1), n(2), n(3), n(4), p(0), p(1));
+        let (busy, none, nomem, ctrl, frames, reports, errors) = (n(0), n(1), n(2), n(3), n(4), p(0), p(1));
+        // without a dock screen only "no screen" counts: nothing to say (G1 18.12.: a line every 10 s)
+        if busy | nomem | ctrl | frames | errors != 0 {
+            crate::kprintln!("[dl3] mirror in 10 s: docks busy {busy}, no screen {none}, no picture memory {nomem}, controller busy {ctrl}, frames {frames}; pointer reports {reports} (errors {errors})");
+        }
     }
     let Some(mut docks) = super::DOCKS.try_lock() else { return why(0) };
     let targets: Vec<(usize, u8)> = docks.iter().enumerate().filter(|(_, d)| !d.dead).flat_map(|(i, d)| (0..2u8).filter(move |c| d.lit[usize::from(*c)]).map(move |c| (i, c))).take(TARGETS).collect();

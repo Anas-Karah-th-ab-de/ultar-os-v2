@@ -58,6 +58,7 @@ Grenzen:
 
 - Kein Pseudo-Terminal: Programme sehen Pipes, Vollbildprogramme (Editoren im Terminal) gehen nicht.
 - Keine Farben aus der Ausgabe (ANSI-Folgen werden nicht gedeutet).
+- Ein Befehl je Zeile: `;`, `|`, `&`, `<` und `>` außerhalb von Anführungszeichen lehnt das Terminal mit einer Meldung ab (vorher führte `uname; id` still nur `uname` aus, G1 18.12.2026; Test `operators_are_refused_not_passed_on`).
 - Profile sind Farbschemata und Schriftgröße, keine eigenen Startbefehle oder Umgebungen.
 - Das Fenster ist nur für Tablet, Laptop und Rechner (`form.modes = ["desktop"]`).
 

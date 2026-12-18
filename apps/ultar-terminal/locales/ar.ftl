@@ -25,6 +25,7 @@ term.help.env = بيئة | env                متغيرات البيئة
 term.help.exit = خروج | exit              إغلاق الطرفية
 term.help.programs = وأي برنامج في النظام باسمه، مثل ulog. Ctrl+C يوقف البرنامج.
 term.unknown = أمر غير معروف: «{name}». اكتب «مساعدة».
+term.operator = «{op}» غير مدعوم هنا: تنفّذ الطرفية أمرًا واحدًا في كل سطر.
 term.missing = غير موجود: {path}
 term.denied = لا يُسمح: {path}
 term.exists = موجود من قبل: {path}

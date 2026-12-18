@@ -25,6 +25,7 @@ term.help.env = env | بيئة                 Umgebungsvariablen
 term.help.exit = exit | خروج               Terminal schließen
 term.help.programs = Auch jedes Programm des Systems mit seinem Namen, z. B. ulog. Strg+C hält es an.
 term.unknown = Unbekannter Befehl: „{name}“. Tippe help.
+term.operator = „{op}“ gibt es hier nicht: das Terminal führt einen Befehl je Zeile aus.
 term.missing = Nicht gefunden: {path}
 term.denied = Nicht erlaubt: {path}
 term.exists = Gibt es schon: {path}
