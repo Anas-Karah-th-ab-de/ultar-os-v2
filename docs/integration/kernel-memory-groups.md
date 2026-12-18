@@ -555,7 +555,7 @@ because the group reached its `memory.max` (`ENOMEM`) switches the file to piece
 failing; the pieces are then at most a quarter of the group's room (`groups::room`). Found on G1 17.12.2026:
 the Store (cell of 120 MiB) failed downloading the Linux component of 254 MB with „file not readable/writable“;
 afterwards the download finished (G1, laboratory image).
-A file written at its end while the group has less than 32 MiB left goes to its disk right away
+A file of 32 MiB or more written at its end while the group has less than 32 MiB left goes to its disk right away (small files stay in memory)
 (`ROOM_KEEP`, `syscall.rs::write_file`), not only once the group is full: otherwise the file took the last of the
 group and the writer's next read failed with `ENOMEM`. Found on G1 18.12.2026: the Store downloaded the Windows
 component (659 MB) in 8-MiB pieces at 2.3–3.3 MB/s and failed joining them with „file not readable/writable“.

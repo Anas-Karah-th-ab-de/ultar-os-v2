@@ -1138,10 +1138,11 @@ fn write_file(of: &crate::ofile::OpenFile, append: bool, path: &str, data: &[u8]
     if let Some(r) = of.spool_write(append, data, max_file_bytes()) {
         return r;
     }
-    // a writer whose group is nearly full goes to the disk before the group is: otherwise the
-    // file took the last of the group, and the writer's next read failed with ENOMEM (the Store
-    // joining the pieces of the Windows component, 659 MB, G1 18.12.2026)
-    if crate::groups::room(crate::heap::context()) < ROOM_KEEP.saturating_add(data.len() as u64) {
+    // a large file whose writer's group is nearly full goes to the disk before the group is:
+    // otherwise the file took the last of the group, and the writer's next read failed with
+    // ENOMEM (the Store joining the pieces of the Windows component, 659 MB, G1 18.12.2026);
+    // small files (settings, state) stay in memory as before
+    if of.len() >= ROOM_KEEP && crate::groups::room(crate::heap::context()) < ROOM_KEEP.saturating_add(data.len() as u64) {
         if let Some(r) = of.spool_write(append, data, 0) {
             return r;
         }
