@@ -41,17 +41,5 @@ baupfad_umgebung() {
   [ "$real" = "$home" ] || map="$map -ffile-prefix-map=$real=/cargo"
   export RUSTC_BOOTSTRAP=1 CARGO_UNSTABLE_TRIM_PATHS=true CARGO_PROFILE_RELEASE_TRIM_PATHS=all
   export CFLAGS="${CFLAGS:+$CFLAGS }$map" CXXFLAGS="${CXXFLAGS:+$CXXFLAGS }$map"
-  # C++ of the -sys crates (openh264, ???): the cc crate asks for libstdc++ as a plain (dylib) link. In a static-pie
-  # rustc may put that -lstdc++ after its closing -Wl,-Bdynamic (it did once ring joined ultar-web's graph): ld then
-  # took libstdc++.so, the program carried NEEDED libstdc++.so.6 and TLS relocations against errno, and glibc's start
-  # crashed before main (fs:0x8f8, "cannot allocate memory in static TLS block"). static=stdc++ bundles libstdc++.a
-  # into the rlib instead (static:-bundle would be nicer, but openh264 names the library four times and rustc refuses
-  # repeated link modifiers); -L native: where rustc finds libstdc++.a, the directory the C++ compiler links it from.
-  local stdcxx
-  stdcxx=$(${CXX:-c++} -print-file-name=libstdc++.a 2>/dev/null)
   BAUPFAD_RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-Wl,--strip-all"
-  case $stdcxx in
-    /*) export CXXSTDLIB_x86_64_unknown_linux_gnu=static=stdc++
-        BAUPFAD_RUSTFLAGS="$BAUPFAD_RUSTFLAGS -L native=${stdcxx%/*}" ;;
-  esac
 }
