@@ -1,8 +1,8 @@
 //! # ultar-blocktreiber – a disk driven by a process
 //!
 //! virtio-blk (virtio 1.2 §5.2, PCI `1af4:1042`, or `1af4:1001` with its modern interface) and NVMe
-//! (module [`nvme`], option `--nvme`) and a SATA disk of an AHCI controller (module [`ahci`], option
-//! `--ahci`) driven
+//! (module [`nvme`], option `--nvme`) a SATA disk of an AHCI controller (module [`ahci`], option
+//! `--ahci`) and the card of an SD host controller (module [`sdhci`], option `--sdhci`) driven
 //! through the Ultar kernel's device handle (`ultar-hal-pci`, ADR `adr-treiber-benutzermodus`,
 //! docs/integration/block-bruecke.md). The block layer and the file systems stay in the kernel;
 //! their requests cross the block bridge of the handle one at a time. The disk's DMA reaches only
@@ -13,6 +13,7 @@
 
 pub mod ahci;
 pub mod nvme;
+pub mod sdhci;
 
 use ultar_hal_pci::{BlockRequest, BLK_MAX};
 

@@ -251,9 +251,9 @@ fn word(b: &[u8], i: usize) -> u64 {
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
-    // a mass-storage controller (class 01) or a USB host controller (a stick or disk behind it):
-    // no other device becomes a disk of the block layer
-    if b.dev.class != 0x01 && (b.dev.class, b.dev.subclass) != (0x0c, 0x03) {
+    // a mass-storage controller (class 01), a USB host controller (a stick or disk behind it) or an
+    // SD host controller (08/05, the card in its slot): no other device becomes a disk of the block layer
+    if b.dev.class != 0x01 && !matches!((b.dev.class, b.dev.subclass), (0x0c, 0x03) | (0x08, 0x05)) {
         return -EACCES;
     }
     // a process with threads cannot be run by the waiting processor (`proc::lend`)

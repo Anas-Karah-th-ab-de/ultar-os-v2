@@ -1,6 +1,6 @@
 //! `ultar-blocktreiber`: drives a disk from user mode (see the crate's documentation): a virtio
 //! disk, with `--nvme` the first NVMe controller, with `--ahci` the first SATA disk of an AHCI
-//! controller. Without such a disk, or when the kernel
+//! controller, with `--sdhci` the card in the slot of an SD host controller. Without such a disk, or when the kernel
 //! keeps every one (`\ultar\treiberprozess` does not name it, or the kernel cannot isolate it),
 //! it ends with success: there is nothing to drive.
 //!
@@ -11,6 +11,7 @@
 
 mod ahci_disk;
 mod nvme_disk;
+mod sdhci_disk;
 mod virtio_disk;
 
 use std::io;
@@ -25,6 +26,9 @@ const VIRTIO_DISKS: [u16; 2] = [0x1042, 0x1001];
 const CLASS_NVME: u32 = 0x01_08_02;
 /// Mass storage, Serial ATA, AHCI.
 const CLASS_AHCI: u32 = 0x01_06_01;
+/// Base system peripheral, SD host controller: without DMA, with SDHCI DMA, vendor specific (the
+/// driver uses none of them: the data goes through the buffer register).
+const CLASS_SDHCI: [u32; 3] = [0x08_05_00, 0x08_05_01, 0x08_05_02];
 
 fn say(text: &str) {
     eprintln!("blocktreiber: {text}");
@@ -175,6 +179,11 @@ fn run() -> io::Result<()> {
         ("nvme", ultar_hal_pci::find_class(CLASS_NVME))
     } else if has("--ahci") {
         ("ahci", ultar_hal_pci::find_class(CLASS_AHCI))
+    } else if has("--sdhci") {
+        let all = CLASS_SDHCI
+            .iter()
+            .flat_map(|&c| ultar_hal_pci::find_class(c));
+        ("sdhci", all.collect())
     } else {
         let all = VIRTIO_DISKS
             .iter()
@@ -200,6 +209,13 @@ fn run() -> io::Result<()> {
             at,
             &mut ahci_disk::Disk::open(&dev).map_err(|e| fail("ahci", e))?,
         ),
+        "sdhci" => match sdhci_disk::Disk::open(&dev).map_err(|e| fail("sdhci", e))? {
+            Some(mut card) => drive(&dev, at, &mut card),
+            None => {
+                say("keine karte im leser - nichts zu tun");
+                Ok(())
+            }
+        },
         _ => drive(&dev, at, &mut virtio_disk::Disk::open(&dev)?),
     }
 }

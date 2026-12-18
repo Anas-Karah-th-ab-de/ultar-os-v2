@@ -15,7 +15,8 @@
 #    the request fails after its time, the kernel goes on;
 #  - all of it with one processor and with two; counter-check without IOMMU: the kernel keeps the disk;
 #  - the same with an NVMe controller (1b36:0010) as the second disk: `ultar-blocktreiber --nvme`,
-#    and with a SATA disk at the AHCI controller of the q35 machine (8086:2922): `--ahci`.
+#    with a SATA disk at the AHCI controller of the q35 machine (8086:2922): `--ahci`, and with an SD
+#    card in the slot of QEMU's SD host controller (1b36:0007, class 08/05): `--sdhci`.
 # Result: PLATTEN-TREIBER: ALLES OK
 set -u
 cd "$(dirname "$0")/../.."
@@ -32,7 +33,7 @@ mcopy -i "$SCRATCH/esp.img" "$TARGET/x86_64-unknown-linux-gnu/release/ultar-bloc
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 # the owner's switch names the one disk of the run (nothing else of the machine leaves the kernel)
 schalter() {
-  case "$1" in nvme) echo 1b36:0010 ;; ahci) echo 8086:2922 ;; *) echo 1af4:1042 ;; esac > "$SCRATCH/treiberprozess"
+  case "$1" in nvme) echo 1b36:0010 ;; ahci) echo 8086:2922 ;; sdhci) echo 1b36:0007 ;; *) echo 1af4:1042 ;; esac > "$SCRATCH/treiberprozess"
   mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
 }
 # the second disk: ext4 on the whole disk with three files of known content
@@ -62,6 +63,7 @@ start_of() {
   case "$1" in
     nvme) echo "treiberprozess /bin/ultar-blocktreiber 1b36:0010 -- --nvme" ;;
     ahci) echo "treiberprozess /bin/ultar-blocktreiber 8086:2922 -- --ahci" ;;
+    sdhci) echo "treiberprozess /bin/ultar-blocktreiber 1b36:0007 -- --sdhci" ;;
     *) echo "treiberprozess /bin/ultar-blocktreiber 1af4:1042" ;;
   esac
 }
@@ -69,6 +71,7 @@ device_of() {
   case "$1" in
     nvme) echo "nvme,drive=c,serial=ultarzwei" ;;
     ahci) echo "ide-hd,drive=c,bus=ide.0" ;;
+    sdhci) echo "sdhci-pci -device sd-card,drive=c" ;;
     *) echo "virtio-blk-pci,drive=c,disable-legacy=on$2" ;;
   esac
 }
@@ -80,7 +83,7 @@ want() { # <log> <count> <text>
   local n; n=$(count "$1" "$3")
   if [ "$n" = "$2" ]; then echo "ok    platten-treiber $RUN: $3 (x$n)"; else echo "FAIL  platten-treiber $RUN: $3 (x$n, erwartet $2)"; fail=1; fi
 }
-for KIND in ${PLATTEN_ARTEN:-virtio nvme ahci}; do
+for KIND in ${PLATTEN_ARTEN:-virtio nvme ahci sdhci}; do
 START=$(start_of "$KIND")
 schalter "$KIND"
 for CORES in ${PLATTEN_KERNE:-1 2}; do
@@ -119,6 +122,21 @@ case " ${PLATTEN_ARTEN:-nvme} " in *" nvme "*)
     "$(start_of nvme)" "/bin/plattenproz warte" "lesen 1 2" "einhaengen" "$LIES" "$DREI" > "$LOG.$RUN" 2>&1 || true
   want "$LOG.$RUN" 1 "hoechstens 8 KiB je befehl"
   want "$LOG.$RUN" 1 "PLATTENPROZ-WARTE: ALLES OK"
+  want "$LOG.$RUN" 2 "PLATTENPROZ-LIES: ALLES OK"
+  if grep -aqiE "kernel panic|PANIK" "$LOG.$RUN"; then echo "FAIL  platten-treiber $RUN: panic"; fail=1; fi
+;; esac
+# an SD card of 4 GiB: QEMU makes it an SDHC card (addressed in blocks, CSD version 2), the smaller one
+# of the runs above is an SDSC card (addressed in bytes, CSD version 1)
+case " ${PLATTEN_ARTEN:-sdhci} " in *" sdhci "*)
+  RUN="sdhci-hc"
+  schalter sdhci
+  cp "$SCRATCH/platte.img" "$SCRATCH/karte-hc.img"; truncate -s 4G "$SCRATCH/karte-hc.img"
+  MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
+    QARGS="-drive file=$SCRATCH/karte-hc.img,if=none,id=c,format=raw -device $(device_of sdhci)" \
+    SMP=2 WAIT="${WAIT:-180}" timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
+    "$(start_of sdhci)" "/bin/plattenproz warte" "platten probe 1" "einhaengen" "$LIES" "$DREI" > "$LOG.$RUN" 2>&1 || true
+  want "$LOG.$RUN" 1 "4096 MB, sd-karte (sdhc/sdxc)"
+  want "$LOG.$RUN" 1 "PLATTEN-PROBE: ALLES OK"
   want "$LOG.$RUN" 2 "PLATTENPROZ-LIES: ALLES OK"
   if grep -aqiE "kernel panic|PANIK" "$LOG.$RUN"; then echo "FAIL  platten-treiber $RUN: panic"; fail=1; fi
 ;; esac
@@ -162,7 +180,7 @@ for CORES in ${PLATTEN_KERNE:-1 2}; do
 done
 # counter-check: without VT-d the kernel cannot isolate the disk and keeps its own driver although
 # the switch names it; the driver process finds nothing to take and ends
-for KIND in ${PLATTEN_ARTEN:-virtio nvme ahci}; do
+for KIND in ${PLATTEN_ARTEN:-virtio nvme ahci sdhci}; do
   RUN="$KIND-ohne-iommu"
   schalter "$KIND"
   MACHINE="q35" QARGS="-drive file=$SCRATCH/leer.img,if=none,id=c,format=raw -device $(device_of "$KIND" "")" \
@@ -170,6 +188,7 @@ for KIND in ${PLATTEN_ARTEN:-virtio nvme ahci}; do
   [ "$KIND" = virtio ] && want "$LOG.$RUN" 1 "1af4:1042 -> virtio-blk"
   [ "$KIND" = nvme ] && want "$LOG.$RUN" 1 "[nvme] nvme0n1:"
   [ "$KIND" = ahci ] && want "$LOG.$RUN" 1 "[ahci] sata0:"
+  [ "$KIND" = sdhci ] && want "$LOG.$RUN" 1 "[sdhci] sd"
   want "$LOG.$RUN" 1 "behaelt der kern) - nichts zu tun"
   want "$LOG.$RUN" 0 "-> benutzermodus"
   want "$LOG.$RUN" 0 "(treiberprozess, blockbruecke)"
