@@ -24,13 +24,12 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 | Ruckeln im Browser | Engine-Host bestätigt Bilder sofort – unverändert ruckelig (Person); offen (2.5c) |
 | Baustein für den Dienst lesbar | Store-Zelle schrieb mit umask 077 (0600); jetzt 0644 – **Gerät** G1: Dienst findet den Baustein, Bestätigung erscheint |
 | Entpackzelle | „unpack: PermissionDenied“ (Protokoll G1): `linux.new` und `run/` 0700 (umask des Dienstes); jetzt 0755 – Linux-Test grün, am Gerät noch nicht |
-| Kern-CI | `CI-KERN: ALLES OK` (175) auf `fc0f383` (G2, 17.12.); auf `63d4a88` (18.12.) FDTEST rot: die Verteilung über mehrere Wege nahm auch 127.0.0.1 – jetzt nur Ziele außerhalb von Schleife und eigenen Adressen; DEVD-QEMU „Disk full“ (ESP-Kopie voll mit Testprogrammen, auch auf `main`) – die Kopie lässt drei unbenutzte weg; AMD-VI rot auch auf `main` (GitHub-CI 55b7f09); auf `b69231e` (G2, 18.12.): 183 ok, einzig AMD-VI rot (wie `main`), FDTEST und DEVD-QEMU grün, Laborabbild gebaut |
+| Kern-CI | `CI-KERN: ALLES OK` (175) auf `fc0f383` (G2, 17.12.); auf `63d4a88` (18.12.) FDTEST rot: die Verteilung über mehrere Wege nahm auch 127.0.0.1 – jetzt nur Ziele außerhalb von Schleife und eigenen Adressen; DEVD-QEMU „Disk full“ (ESP-Kopie voll mit Testprogrammen, auch auf `main`) – die Kopie lässt drei unbenutzte weg; AMD-VI rot auch auf `main` (GitHub-CI 55b7f09); auf `b69231e` (G2, 18.12.): 183 ok, einzig AMD-VI rot (wie `main`), FDTEST und DEVD-QEMU grün, Laborabbild gebaut; auf `315efa8` zusätzlich PLATTEN-TREIBER rot (ENOENT statt EIO nach dem Treiberabsturz) – auf G2 genauso mit `main` 43627e1, also nicht aus diesem Zweig |
 | Netz | LAN (HTTP, G2→G1) 14 MB/s wie Ubuntu; Internet über HTTPS 0,9 MB/s gegen 3,2 MB/s unter Ubuntu/PC – offen |
 | Store in Stücken, Mehrweg | Store lädt große Dateien in 8-MiB-Stücken über vier Verbindungen; neue TCP-Verbindungen wechseln zwischen WLAN und Kabel – Linux-Test grün, am Gerät noch nicht |
 | Nicht geprüft | Installation des Bausteins bis zum Ende (Admin-Bestätigung am Gerät, 17.12. ausgelaufen), Chrome starten, Windows-Baustein |
 
-
-### 1.1a Zweig `claude/project-thread-cb11up` (TR-9), 17.12.2026 – Platte als Prozess (virtio-blk, NVMe und SATA/AHCI an zweiter Platte)
+### 1.1a Zweig `claude/project-thread-cb11up` (TR-9), 17.12.2026 – Platte als Prozess (virtio-blk, NVMe und SATA/AHCI; zweite Platte und Startplatte)
 
 Belegstufe **QEMU/TCG lokal**, nichts am Gerät, CI-Lauf unter KVM offen. Einzelheiten: `integration/block-bruecke.md`.
 
@@ -41,8 +40,9 @@ Belegstufe **QEMU/TCG lokal**, nichts am Gerät, CI-Lauf unter KVM offen. Einzel
 | Gegenprobe im selben Skript | ohne IOMMU behält `virtio-blk` des Kerns die Platte trotz Schalter |
 | Dasselbe mit NVMe (`ultar-blocktreiber --nvme`, QEMU `nvme` `1b36:0010`), ein und zwei Kerne | Probe 17–21 ms, Dateien lesen, Absturz und Neustart, Gegenprobe ohne IOMMU grün; mit `mdts=1` gehen Aufträge in Stücken zu 8 KiB, Summen stimmen |
 | Dasselbe mit SATA (`--ahci`, AHCI der q35-Maschine `8086:2922`), ein und zwei Kerne | Probe 6–19 ms, Dateien lesen, Absturz und Neustart (Controller ohne FLR: Treiber setzt ihn selbst zurück), Gegenprobe ohne IOMMU grün |
-| Nach den Kernänderungen wiederholt | `usb-treiber.sh`, `netz-treiber.sh` (virtio, e1000e), `pci-griff.sh`, `ton-treiber.sh` grün |
-| Nicht geprüft | CI unter KVM (Zustand der CPU nach dem Leihen), Gerät, Startplatte, echter NVMe- oder AHCI-Controller, 4-KiB-Blöcke, mehrere Laufwerke an einem AHCI-Controller, Schreiben aus einem Systemaufruf, mehr als zwei Kerne, Durchsatz |
+| **Startplatte als Prozess** (`tools/kern-test/start-platte.sh`, Kern mit `KERN_FEATURES=startplatte` trägt `ultar-blocktreiber` im Abbild): Start von virtio-blk, NVMe und AHCI hinter VT-d, je ein und zwei Kerne | `/` und `/data` über die Brücke, `kerntest` und `zelltest` laufen von der Platte; Treiber zweimal mit `SIGKILL` beendet, während ein Programm schreibt: der Ersatzprozess übernimmt, kein Aufruf scheitert, Dateien auf dem Host wie geschrieben, `e2fsck` sauber; Rückfall auf den Kerntreiber (NVMe mit 4-KiB-Blöcken); ohne IOMMU behält der Kern die Platte: `START-PLATTE: ALLES OK` (85 Prüfungen). Nicht im Auslieferungskern |
+| Nach den Kernänderungen wiederholt | `platten-treiber.sh`, `usb-treiber.sh`, `netz-treiber.sh` (virtio, e1000e), `pci-griff.sh`, `ton-treiber.sh` grün |
+| Nicht geprüft | CI unter KVM (Zustand der CPU nach dem Leihen), Gerät, Startplatte über A/B-Slot, verity und verschlüsselte Daten, weitere Stellen mit Dateisystemarbeit unter `PROCS`, echter NVMe- oder AHCI-Controller, 4-KiB-Blöcke, mehrere Laufwerke an einem AHCI-Controller, Schreiben aus einem Systemaufruf, mehr als zwei Kerne, Durchsatz |
 ### 1.0z Zweig `claude/project-thread-mnz37q` (4.3), 17.12.2026 – AMD-Vi (AMD IOMMU)
 
 Belegstufe **QEMU 8.2/TCG lokal**, kein AMD-Gerät, CI-Lauf offen. Einzelheiten: `integration/iommu.md` „AMD-Vi“.

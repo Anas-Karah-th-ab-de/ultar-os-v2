@@ -16,6 +16,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+pub mod carried;
 pub mod lend;
 pub mod nap;
 
@@ -967,6 +968,18 @@ pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: c
     Ok(pid)
 }
 
+/// [`spawn_treiber`] for a driver program the kernel carries in its own image (`data`, a static
+/// program: nothing is read from a disk - it is the driver of one, `proc/carried.rs`).
+pub fn spawn_treiber_image(data: &[u8], name: &str, argv: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
+    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(data, name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
+    let mut p = made?;
+    p.g.iso.devices = Some(window);
+    let pid = p.pid;
+    PROCS.lock().push(p);
+    crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
+    Ok(pid)
+}
+
 /// Gruppen-Kennungen der Hintergrund-Dienste (Wurzeln; Nachkommen zählen mit)
 static HINTERGRUND: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
@@ -1051,7 +1064,12 @@ fn spawn_as(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
 
 fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
     let data = fs::read_all(path).ok_or_else(|| alloc::format!("{path}: nicht gefunden"))?;
-    let img = load_elf(&data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
+    spawn_data(&data, path, argv, envp, want, res, rights)
+}
+
+/// [`spawn_in`] for a program whose file content is `data` (`path` is only its name).
+fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
+    let img = load_elf(data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
     let kstack = crate::kstack::KStack::new(KSTACK).ok_or_else(|| alloc::format!("{path}: {NO_MEMORY}"))?;
     let pids = crate::groups::PidCharge::new(res).ok_or_else(|| alloc::format!("{path}: zu viele Prozesse"))?;
     let pid = want.unwrap_or_else(|| NEXT_PID.fetch_add(1, Ordering::Relaxed));
@@ -1140,6 +1158,7 @@ static PICKS: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; c
 /// Threads of one group run on several cores at once; inside the kernel only one of them works at
 /// a time (the address space's mark, `paging/mark.rs`).
 fn run_one() -> Option<bool> {
+    carried::watch();
     crate::oom::watch();
     crate::groups::freeze::look();
     let cpu = crate::percpu::id();

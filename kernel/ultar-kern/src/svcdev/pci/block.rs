@@ -47,6 +47,8 @@ const MAX_BYTES: usize = 128 * 1024;
 const SECTOR: usize = 512;
 /// Time the driver has for one request.
 const ANSWER_MS: u64 = 10_000;
+/// Time a request waits for the driver that stands by to take the disk over (`proc/carried.rs`).
+const REVIVE_MS: u64 = 5_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -83,6 +85,8 @@ struct Shared {
     waiter: AtomicU32,
     served: AtomicU64,
     failed: AtomicU64,
+    /// Requests asked a second time because their driver ended under them.
+    again: AtomicU64,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
@@ -90,10 +94,36 @@ static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
 struct Platte(Arc<Shared>);
 
 impl Platte {
-    /// One request to the driver; for a read the answer is copied to `back`.
-    fn ask(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
+    /// One request to the driver; for a read the answer is copied to `back`. A request whose
+    /// driver ended under it is asked once more of the driver that took over (reads, writes and
+    /// flushes can be repeated).
+    fn ask(&self, op: u64, lba: u64, out: &[u8], mut back: Option<&mut [u8]>) -> Result<()> {
+        let first = self.ask_once(op, lba, out, back.as_deref_mut());
+        let lost = self.0.holder.load(Ordering::Acquire) == 0 && !proc::carried::own() && proc::carried::successors(self.0.addr).is_some();
+        if first.is_ok() || !lost {
+            return first;
+        }
+        self.0.again.fetch_add(1, Ordering::Relaxed);
+        self.ask_once(op, lba, out, back)
+    }
+
+    fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
         let s = &self.0;
-        let holder = s.holder.load(Ordering::Acquire);
+        let mut holder = s.holder.load(Ordering::Acquire);
+        if holder == 0 && !proc::carried::own() {
+            if let Some(next) = proc::carried::successors(s.addr) {
+                // the kernel keeps a driver that stands by for this disk: it binds the device and
+                // announces the disk with calls on its handle alone - run here until it has
+                // (a process that is gone ends its turn at once)
+                proc::carried::lost(s.addr);
+                for pid in next.into_iter().filter(|p| *p != 0) {
+                    if proc::lend::until(pid, REVIVE_MS, &mut || s.holder.load(Ordering::Acquire) != 0, &|| {}) {
+                        break;
+                    }
+                }
+                holder = s.holder.load(Ordering::Acquire);
+            }
+        }
         if holder == 0 {
             return Err("kein treiberprozess".into());
         }
@@ -181,6 +211,11 @@ impl Shared {
     }
 }
 
+/// Whether the disk of the controller at `addr` has a driver process right now.
+pub fn attached(addr: u16) -> bool {
+    BRIDGES.lock().iter().any(|s| s.addr == addr && s.holder.load(Ordering::Acquire) != 0)
+}
+
 /// The disk the handle `b` drives.
 fn of(b: &Bound) -> Option<Arc<Shared>> {
     BRIDGES.lock().iter().find(|s| s.holder.load(Ordering::Acquire) == b.slot + 1).cloned()
@@ -227,6 +262,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
                 waiter: AtomicU32::new(0),
                 served: AtomicU64::new(0),
                 failed: AtomicU64::new(0),
+                again: AtomicU64::new(0),
             });
             bl.push(Box::new(Platte(s.clone())));
             list.push(s.clone());
@@ -312,6 +348,7 @@ pub fn detach(slot: usize) {
             }
             drop(j);
             s.wake_waiter();
+            proc::carried::lost(s.addr);
         }
     }
 }
@@ -322,7 +359,8 @@ pub fn text(out: &mut String) {
     let (loans, vain) = proc::lend::counts();
     for s in BRIDGES.lock().iter() {
         let state = if s.holder.load(Ordering::Acquire) == 0 { "ohne-treiber" } else { "bedient" };
-        let _ = writeln!(out, "platte {} {state} auftraege:{} fehler:{} leihen:{loans} vergeblich:{vain}", s.name, s.served.load(Ordering::Relaxed), s.failed.load(Ordering::Relaxed));
+        let (again, pid) = (s.again.load(Ordering::Relaxed), s.pid.load(Ordering::Relaxed));
+        let _ = writeln!(out, "platte {} {state} auftraege:{} fehler:{} leihen:{loans} vergeblich:{vain} wiederholt:{again} prozess:{pid}", s.name, s.served.load(Ordering::Relaxed), s.failed.load(Ordering::Relaxed));
     }
 }
 
