@@ -7,8 +7,17 @@
 //   usbproz tablett        the driver's tablet is an input node; a position and a click arrive
 //                          ("(tablett)": the host places the pointer at 12345/23456 and clicks)
 //   usbproz absturz        SIGKILL the driver: its input nodes go, the controller is bound to nobody
+//   usbproz geber          (started with `treiberprozess /bin/usbproz 1b36:000d -- geber`, instead of the
+//                          driver) a camera behind the controller over the camera bridge: binds it,
+//                          announces a camera, hands over a made-up JPEG every 50 ms while a program
+//                          holds /dev/ultar/kamera (byte 2: 1 small, 2 full picture); once both were
+//                          served and the node is closed it takes the camera away and ends
+//   usbproz kamera         the program's side of it: /dev/ultar/kamera and kamera-voll give the
+//                          pictures of the right size, a second opener gets EBUSY, the node goes
+//                          when the camera is taken away
 //
-// Verdict lines: "USBPROZ-PRUEFE: ALLES OK" / "USBPROZ-TABLETT: ALLES OK" / "USBPROZ-ABSTURZ: ALLES OK".
+// Verdict lines: "USBPROZ-PRUEFE: ALLES OK" / "USBPROZ-TABLETT: ALLES OK" / "USBPROZ-ABSTURZ: ALLES OK" /
+// "USBPROZ-KAMERA: ALLES OK" (and "USBPROZ-GEBER: FERTIG" from the made-up driver).
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -19,6 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define KEYBOARD "USB-Tastatur (Treiberprozess)"
@@ -166,10 +176,111 @@ static int tablett(void) {
     return fails != 0;
 }
 
+#define UPCI_BIND 0x55504301UL
+#define UPCI_CAM_ATTACH 0x55504317UL
+#define UPCI_CAM_STATE 0x55504318UL
+#define UPCI_CAM_DELIVER 0x55504319UL
+#define UPCI_CAM_DETACH 0x5550431aUL
+
+/* bus << 8 | dev << 3 | func of the first xHCI controller (1b36:000d), or -1 */
+static long find_xhci(void) {
+    DIR *d = opendir("/sys/bus/pci/devices");
+    struct dirent *e;
+    long found = -1;
+    while (d && found < 0 && (e = readdir(d))) {
+        unsigned b, s, f;
+        char p[300], id[2][16] = {"", ""};
+        if (sscanf(e->d_name, "0000:%x:%x.%u", &b, &s, &f) != 3) continue;
+        for (int i = 0; i < 2; i++) {
+            snprintf(p, sizeof p, "/sys/bus/pci/devices/%s/%s", e->d_name, i ? "device" : "vendor");
+            if (readf(p, id[i], sizeof id[i]) < 0) id[i][0] = 0;
+        }
+        if (strtoul(id[0], 0, 16) == 0x1b36 && strtoul(id[1], 0, 16) == 0x000d) found = (long)(b << 8 | s << 3 | f);
+    }
+    if (d) closedir(d);
+    return found;
+}
+
+/* The made-up camera driver. */
+static int geber(void) {
+    int fd = open("/dev/ultar/pci", O_RDWR);
+    long at = find_xhci();
+    unsigned long sizes = 320UL | 240UL << 16 | 1280UL << 32 | 720UL << 48;
+    if (fd < 0 || at < 0 || syscall(SYS_ioctl, fd, UPCI_BIND, at) != 0 || syscall(SYS_ioctl, fd, UPCI_CAM_ATTACH, sizes) != 0) {
+        printf("USBPROZ-GEBER: FEHLER (fd %d, geraet %ld, errno %d)\n", fd, at, errno);
+        return 1;
+    }
+    /* a bad picture first: not a JPEG, too large */
+    static unsigned char pic[4096];
+    unsigned long head[2] = {(unsigned long)pic, 64};
+    printf("USBPROZ-GEBER: BEREIT\n");
+    int served = 0;
+    for (int round = 0; round < 3000; round++) {
+        long want = syscall(SYS_ioctl, fd, UPCI_CAM_STATE, 0);
+        if (want < 0) break;
+        if (want == 0 && served == 3) {
+            long r = syscall(SYS_ioctl, fd, UPCI_CAM_DETACH, 0);
+            printf("USBPROZ-GEBER: FERTIG (abgemeldet: %ld)\n", r);
+            return r != 0;
+        }
+        if (want > 0) {
+            memset(pic, 0x5a, sizeof pic);
+            head[1] = 64;
+            int bad = syscall(SYS_ioctl, fd, UPCI_CAM_DELIVER, head) == -1 && errno == EINVAL;
+            head[1] = 2UL << 20;
+            bad += syscall(SYS_ioctl, fd, UPCI_CAM_DELIVER, head) == -1 && errno == EINVAL;
+            pic[0] = 0xff, pic[1] = 0xd8, pic[2] = (unsigned char)want, pic[62] = 0xff, pic[63] = 0xd9;
+            head[1] = 64;
+            if (bad == 2 && syscall(SYS_ioctl, fd, UPCI_CAM_DELIVER, head) == 64) served |= want;
+        }
+        usleep(50000);
+    }
+    printf("USBPROZ-GEBER: FEHLER (served %d)\n", served);
+    return 1;
+}
+
+/* One picture of the node `path`: its byte 2, or -1. */
+static int picture(const char *path, int *busy) {
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) return -1;
+    int second = open("/dev/ultar/kamera", O_RDONLY);
+    *busy = second < 0 && errno == EBUSY;
+    if (second >= 0) close(second);
+    static unsigned char buf[1 << 20];
+    struct pollfd p = {fd, POLLIN, 0};
+    long n = -1;
+    if (poll(&p, 1, 5000) == 1) n = read(fd, buf, sizeof buf);
+    close(fd);
+    return n == 64 && buf[0] == 0xff && buf[1] == 0xd8 && buf[63] == 0xd9 ? buf[2] : -1;
+}
+
+static int kamera(void) {
+    int there = 0, busy = 0;
+    for (int i = 0; i < 50 && !there; i++) {
+        there = access("/dev/ultar/kamera", F_OK) == 0;
+        if (!there) usleep(100000);
+    }
+    CHECK(there, "/dev/ultar/kamera is there (the camera behind the driver process)");
+    CHECK(picture("/dev/ultar/kamera", &busy) == 1, "kamera: a whole picture of the small size");
+    CHECK(busy, "a second opener gets EBUSY");
+    CHECK(picture("/dev/ultar/kamera-voll", &busy) == 2, "kamera-voll: a whole picture of the full size");
+    int gone = 0;
+    for (int i = 0; i < 50 && !gone; i++) {
+        gone = access("/dev/ultar/kamera", F_OK) != 0;
+        if (!gone) usleep(100000);
+    }
+    CHECK(gone, "taken away: the node is gone");
+    CHECK(open("/dev/ultar/kamera", O_RDONLY) < 0 && errno == ENOENT, "open after that: ENOENT");
+    printf(fails ? "USBPROZ-KAMERA: %d FEHLER\n" : "USBPROZ-KAMERA: ALLES OK\n", fails);
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc >= 2 && !strcmp(argv[1], "pruefe")) return pruefe(argc >= 3 && !strcmp(argv[2], "voll"));
     if (argc >= 2 && !strcmp(argv[1], "tablett")) return tablett();
+    if (argc >= 2 && !strcmp(argv[1], "geber")) return geber();
+    if (argc >= 2 && !strcmp(argv[1], "kamera")) return kamera();
     if (argc >= 2 && !strcmp(argv[1], "absturz")) {
         pid_t pid = driver_pid();
         CHECK(pid > 1 && wait_node(KEYBOARD, 1, 1), "driver %d drives the keyboard", (int)pid);
@@ -183,6 +294,6 @@ int main(int argc, char **argv) {
         printf(fails ? "USBPROZ-ABSTURZ: %d FEHLER\n" : "USBPROZ-ABSTURZ: ALLES OK\n", fails);
         return fails != 0;
     }
-    fprintf(stderr, "usbproz pruefe [voll] | tablett | absturz\n");
+    fprintf(stderr, "usbproz pruefe [voll] | tablett | absturz | geber | kamera\n");
     return 2;
 }

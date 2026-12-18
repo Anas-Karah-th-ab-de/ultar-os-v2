@@ -9,6 +9,7 @@ mod arena;
 mod eingabe;
 mod geraete;
 mod hubs;
+mod kamera;
 mod netz;
 mod speicher;
 mod tablett;
@@ -90,6 +91,7 @@ fn run() -> io::Result<()> {
         usb.hubs();
         usb.net_send();
         usb.sound();
+        usb.camera();
         usb.store_serve(&mut block);
     };
     let (rx, tx) = usb.net_frames();

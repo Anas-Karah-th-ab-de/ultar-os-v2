@@ -16,6 +16,7 @@
 
 mod block;
 mod find;
+mod kamera;
 mod netz;
 mod port;
 mod small_bar;
@@ -25,6 +26,7 @@ pub use block::{BlockRequest, BLK_MAX, BLK_PENDING};
 #[cfg(test)]
 use find::{all_in, find_in};
 pub use find::{find, find_all, find_class, find_subclass};
+pub use kamera::{Wanted, CAM_PENDING, MAX_PICTURE};
 pub use netz::{MAX_FRAME, NET_PENDING};
 pub use port::PORT_WORDS;
 pub use ton::{MAX_SOUND_IO, SND_PENDING};
@@ -177,7 +179,7 @@ impl Device {
 
     fn ioctl(&self, req: u64, arg: u64) -> io::Result<u64> {
         // SAFETY: `ioctl` on our own descriptor; requests take a plain integer except `UPCI_INFO` and
-        // the bridges' (`netz.rs`, `ton.rs`, `block.rs`) and `port.rs`'s word string, whose callers pass a live buffer of the size the kernel
+        // the bridges' (`netz.rs`, `ton.rs`, `block.rs`, `kamera.rs`) and `port.rs`'s word string, whose callers pass a live buffer of the size the kernel
         // reads or writes.
         errno(unsafe { libc::syscall(libc::SYS_ioctl, self.file.as_raw_fd(), req, arg) })
     }

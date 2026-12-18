@@ -19,6 +19,7 @@ pub fn text() -> alloc::string::String {
     let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
     netz::text(&mut s);
     ton::text(&mut s);
+    super::kamera::text(&mut s);
     block::text(&mut s);
     s
 }

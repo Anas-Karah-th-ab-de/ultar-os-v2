@@ -159,7 +159,9 @@ USB-Netzadapter (CDC-ECM oder RNDIS) über die Rahmenbrücke an.
 `fffd` im Gerätefenster steht für jeden HDA-Controller des Herstellers (`window.rs` `ANY_SOUND`); wie beim USB-Controller
 wird ein vom Schalter genannter HDA-Controller nur abgegeben, wenn der Kern ihn abschotten kann. Seit 18.12.2026 hat
 die Brücke einen zweiten Platz für die USB-Tonkarte hinter einem USB-Controller als Prozess (`/dev/ultar/pcm-usb0`,
-Abmelden beim Abziehen mit `UPCI_SND_DETACH` 0x5550_4316; `usb-treiber.md`).
+Abmelden beim Abziehen mit `UPCI_SND_DETACH` 0x5550_4316; `usb-treiber.md`). Ebenso neu die Kamerabrücke
+`svcdev/pci/kamera.rs` (`UPCI_CAM_ATTACH/STATE/DELIVER/DETACH` 0x5550_4317–1a, Bit 60 der `read`-Maske) für die
+Kamera hinter einem USB-Controller als Prozess vor `/dev/ultar/kamera`; nur ein USB-Host-Controller darf sie anmelden.
 
 **Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
 Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der

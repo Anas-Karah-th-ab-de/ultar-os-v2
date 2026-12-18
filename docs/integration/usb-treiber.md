@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton und Kamera 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -11,7 +11,7 @@ dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-usbtreiber` treibt den
 Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
 
 Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelanschlüssen und **hinter Hubs**
-(TR-4, bis fünf Ebenen), **Tabletts** und andere Zeiger mit absoluten Koordinaten (TR-6), **Netzadapter** der Standardklasse CDC-ECM und mit RNDIS (TR-5), **Sticks und Platten** (TR-9) und **Tonkarten** der Audio-Klasse 1.0 (18.12.). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
+(TR-4, bis fünf Ebenen), **Tabletts** und andere Zeiger mit absoluten Koordinaten (TR-6), **Netzadapter** der Standardklasse CDC-ECM und mit RNDIS (TR-5), **Sticks und Platten** (TR-9), **Tonkarten** der Audio-Klasse 1.0 und **Kameras** der Video-Klasse mit MJPEG (18.12.). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
 
 ## Aufbau
 
@@ -24,7 +24,8 @@ Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelansch
 | Hubs | `src/hub.rs` (Regeln ohne `unsafe`: Lage im Baum, Hub-Deskriptor, Statuswörter), `src/hubs.rs` | Hub dem Controller melden, Anschlüsse einschalten, Geräte zurücksetzen und anbinden; der Status-Endpunkt des Hubs meldet Änderungen, kein Abfragen im Takt |
 | Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/rndis.rs` (Regeln ohne `unsafe`: Nachrichten, Antworten, Rahmenkopf), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
 | Tonkarte | `drivers/kernel/uac` (Regeln ohne `unsafe`, dieselben wie im Kerntreiber: Deskriptoren, Wahl von Einstellung und Rate, Paketgrößen, Umrechnung auf 48 kHz Stereo), `src/ton.rs` | isochrone Endpunkte nur, solange ein Programm den Knoten hält; Ton über die Tonbrücke des Handles (`UPCI_SND_*`) zum Knoten `/dev/ultar/pcm-usb0` des Kerns und zurück |
-| Kern | `svcdev/pci.rs`, `svcdev/pci/ton.rs` (zweiter Platz für eine USB-Tonkarte, `UPCI_SND_DETACH`), `svcdev/pcm.rs` (`pcm-usb0` zur Brücke, solange der Kerntreiber keine Karte 0 hat), `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/pci/block.rs` (Anmelden einer Platte auch für einen USB-Host-Controller), `svcdev/uinput.rs` (`is_node` für `proc::lend`), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
+| Kamera | `src/uvc.rs` (Regeln ohne `unsafe`, wie im Kerntreiber: Deskriptoren, Bildgröße, Einstellung, Probe/Commit, Bilder aus den Nutzlasten zusammensetzen), `src/kamera.rs` | Strom nur, solange ein Programm den Knoten hält; jedes fertige Bild über die Kamerabrücke (`UPCI_CAM_*`) zum Knoten `/dev/ultar/kamera` des Kerns |
+| Kern | `svcdev/pci/kamera.rs` (Kamerabrücke), `svcdev/kamera.rs` (Knoten zur Brücke, solange der Kerntreiber keine Kamera hat), `svcdev/pci.rs`, `svcdev/pci/ton.rs` (zweiter Platz für eine USB-Tonkarte, `UPCI_SND_DETACH`), `svcdev/pcm.rs` (`pcm-usb0` zur Brücke, solange der Kerntreiber keine Karte 0 hat), `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/pci/block.rs` (Anmelden einer Platte auch für einen USB-Host-Controller), `svcdev/uinput.rs` (`is_node` für `proc::lend`), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
 | Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
 
 **Abgabe:** Der Kern überlässt einen USB-Controller nur dann einem Prozess, wenn der Inhaber ihn in
@@ -63,6 +64,16 @@ wählt der Prozess Einstellung 0 und gibt Endpunkte und Seiten frei. Abgezogen: 
 (`UPCI_SND_DETACH`), der Knoten verschwindet, ein Programm daran liest `ENODEV`. Stürzt der Prozess ab, bleibt der
 Knoten ohne Treiber; der neue Prozess übernimmt ihn. Eine Karte je Controller.
 
+**Kamera (18.12.):** Eine Kamera der Video-Klasse 1.1/1.5 mit MJPEG meldet der Prozess über die Kamerabrücke an
+(`UPCI_CAM_ATTACH/STATE/DELIVER/DETACH` 0x5550_4317–1a, Bit 60 der `read`-Maske). Der Knoten bleibt im Kern:
+`/dev/ultar/kamera` (320×240 für Gespräche) und `kamera-voll` (bis 1280×720), Recht `camera`, ein Öffner, je
+Lesen ein ganzes Bild, nur das neueste. Erst wenn ein Programm öffnet, handelt der Prozess den Strom aus
+(15 Bilder je Sekunde), wählt die Einstellung, die die verlangte Nutzlast trägt und die der Controller gewährt,
+und hält 64 Übertragungen bereit; nur jede achte meldet sich mit einer Unterbrechung. Ein Bild entsteht aus den
+Nutzlasten bis zum Ende-Bit oder Wechsel der Bildkennung; ein verlorenes Stück, das Fehlerbit, mehr als 1 MiB oder
+kein JPEG-Anfang verwerfen es. Der Kern prüft nur Länge und JPEG-Anfang; das Bild entschlüsselt das Programm, das
+es liest. Abgezogen: abgemeldet, der Knoten verschwindet. Eine Kamera je Controller; der Kerntreiber geht vor.
+
 **Laborstart ohne init:** `treiberprozess /bin/ultar-usbtreiber <vvvv:dddd> +eingabe` an der Kernkonsole; `+eingabe`
 gibt zusätzlich `input_inject` (`Rights::INPUT_DRIVER`).
 
@@ -95,12 +106,12 @@ beim nächsten Anmelden wieder übernommen.
 
 ## Verhalten und Grenzen
 
-* Mit Schalter gehen am betroffenen Controller verloren: **Kamera** (auch ihr Mikrofon, wenn es an der Kamera hängt: es wird als Tonkarte bedient, das Bild nicht), **Bluetooth**, USB-Netz über CDC-NCM, Tastaturen ohne Boot-Protokoll und Berührungsbildschirme mit mehreren Fingern. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
+* Mit Schalter gehen am betroffenen Controller verloren: **Bluetooth**, USB-Netz über CDC-NCM, Tastaturen ohne Boot-Protokoll und Berührungsbildschirme mit mehreren Fingern. Der Prozess adressiert ein solches Gerät, nennt es im Protokoll („kein treiber in diesem prozess“)
   und lässt es in Ruhe.
 * Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
 * Stürzt der Prozess ab, verschwinden seine Eingabegeräte, der Kern schaltet Bus-Master und Meldungen des Controllers
   ab; der neu gestartete Prozess übernimmt ihn und findet die Geräte erneut.
-* Kein USB3-Streams-Transfer, isochron nur für Tonkarten, kein Energiesparen der Anschlüsse.
+* Kein USB3-Streams-Transfer, isochron nur für Tonkarten und Kameras, kein Energiesparen der Anschlüsse.
 * Mit dem Netzadapter kann der Prozess Rahmen in den Netzstapel geben und dessen Rahmen sehen – wie jeder
   Netztreiber als Prozess; die Firewall und der Stapel des Kerns stehen dahinter. Dafür braucht er kein weiteres Recht
   als `device_handle`, aber der Kern nimmt eine Schnittstelle nur von einem Netz- oder USB-Host-Controller an.
@@ -125,6 +136,7 @@ QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
 | USB-Tablett (`TABLETT=1`, QEMU `usb-tablet`) | Eingabeknoten „USB-Tablett (Treiberprozess)“; die über QMP gesetzte Lage 12345/23456 kommt als absolutes X/Y an, linke Taste gedrückt und gelöst; Abziehen entfernt das Gerät |
 | USB-Stick (QEMU `usb-storage`, 64 MiB ext4), je mit einem und zwei Kernen | Platte 1 über die Blockbrücke; `platten probe` (lesen, schreiben, leeren, zurücklesen) 15–106 ms; ext4 eingehängt, zwei Fäden lesen 1 MB mit richtigen Summen; Tastatur und Maus arbeiten daneben; abgezogen: Lesen endet sofort mit Fehler; wieder eingesteckt: Probe grün; `SIGKILL` und Neustart: Datei liest; kein Auftrag lief in die Frist; Abbild danach unverändert |
 | USB-Tonkarte (QEMU `usb-audio`, Audio-Klasse 1.0, Full Speed, nur Ausgabe; 18.12.2026) | `/dev/ultar/pcm-usb0` über die Tonbrücke; `pcmtest` spielt 2 s 440 Hz im Takt der Karte (≈ 52 000 Rahmen/s, 0 verlorene Übertragungen), der Ton steht in der WAV-Datei von QEMU; abgezogen: Knoten weg; eingesteckt: wieder da, `pcmtest` grün; `SIGKILL` und Neustart: übernommen, `pcmtest` grün |
+| Kamerabrücke (QEMU hat keine USB-Kamera; an Stelle des Treibers meldet `usbproz geber` eine erfundene Kamera an; 18.12.2026) | `/dev/ultar/kamera` liefert das kleine, `kamera-voll` das volle Bild, ganz; ein zweiter Öffner bekommt `EBUSY`; kein JPEG und mehr als 1 MiB weist der Kern ab; abgemeldet: Knoten weg, `open` gibt `ENOENT` |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“; die USB-Tonkarte spielt über den Kerntreiber `uac` hinter demselben Knoten |
 
 Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte, Lage im
@@ -141,7 +153,10 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden).
 * Netzadapter: echter CDC-ECM-Adapter (High/Super Speed, Meldungen über den Interrupt-Endpunkt – QEMUs Adapter
   schickt keine) und echtes Handy über RNDIS; Durchsatz ungemessen; Zustandsmeldungen eines RNDIS-Geräts (Verbindung
   weg) werden nicht ausgewertet; CDC-NCM fehlt.
-* Kamera, Bluetooth im Prozess – erst danach kann der Prozess Vorgabe werden.
+* Bluetooth im Prozess – erst danach kann der Prozess Vorgabe werden.
+* Kamera: der Strom im Prozess (Probe/Commit, isochroner Empfang, Bildzusammenbau am Gerät) ist geschrieben, aber
+  nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keine USB-Kamera; am Beelink mit
+  C920 zu prüfen. Zwei Kameras an einem Controller: die zweite bleibt unbedient.
 * Tonkarte: Aufnahme nur im Rechner-Test der Umrechnung belegt (QEMUs `usb-audio` hat keinen Eingang); echtes Headset
   am Gerät; nur eine Karte je Controller (`pcm-usb0`; der Kerntreiber bedient bis vier); High-Speed-Karten mit mehreren
   Paketen je Mikrorahmen geschrieben, nicht geprüft; Audio-Klasse 2.0 fehlt wie im Kern (4.1b); ein Knoten ohne

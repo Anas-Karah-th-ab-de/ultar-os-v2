@@ -270,6 +270,7 @@ pub mod hid;
 pub mod hub;
 pub mod input;
 pub mod rndis;
+pub mod uvc;
 
 #[cfg(test)]
 mod tests {

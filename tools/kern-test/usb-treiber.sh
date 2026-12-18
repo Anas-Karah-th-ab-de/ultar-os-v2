@@ -23,6 +23,10 @@
 #    over the sound bridge as /dev/ultar/pcm-usb0; pcmtest plays 2 s of 440 Hz through it at the
 #    card's pace (the tone is in what QEMU wrote into a WAV file), again after pulling and plugging
 #    the card (its node goes and comes) and after killing and restarting the driver;
+#  - the camera bridge (QEMU has no USB camera): in place of the driver a made-up one
+#    (`usbproz geber`) announces a camera behind the controller and hands over pictures; a program
+#    reads the small and the full picture from /dev/ultar/kamera(-voll), a second opener gets
+#    EBUSY, the node goes when the camera is taken away (`usbproz kamera`);
 #  - a USB stick (SPEICHER=<image>, QEMU's `usb-storage`): the driver announces it over the block
 #    bridge as a disk of the kernel's block layer (docs/integration/block-bruecke.md); probe from the
 #    console, its ext4 mounted and read by a program while keyboard and mouse go on working, the
@@ -170,6 +174,13 @@ if power(440) < 50 * power(300):
     sys.exit("FAIL  usb-treiber ton: no 440 Hz in what the card played")
 print("ok    usb-treiber ton: 440 Hz in what the card played (%d loud frames)" % len(loud))
 PY
+# the camera bridge with a made-up driver: the kernel's side of a camera behind the driver process
+SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+  "treiberprozess /bin/usbproz 1b36:000d -- geber" "?USBPROZ-GEBER: BEREIT" "/bin/usbproz kamera" "?USBPROZ-GEBER: FERTIG" > "$LOG.kamera" 2>&1 || true
+for expect in "-> /dev/ultar/kamera (320x240, voll 1280x720, treiberprozess, kamerabruecke)" "USBPROZ-KAMERA: ALLES OK" \
+    "-> kamera abgemeldet" "USBPROZ-GEBER: FERTIG (abgemeldet: 0)"; do
+  if grep -aqF -- "$expect" "$LOG.kamera"; then echo "ok    usb-treiber kamera: $expect"; else echo "FAIL  usb-treiber kamera: $expect"; fail=1; fi
+done
 # a USB stick as a disk of the kernel's block layer, driven by the same process over the block bridge
 mkdir "$SCRATCH/inhalt"
 python3 - "$SCRATCH/inhalt" > "$SCRATCH/summen" <<'PY'
@@ -217,6 +228,6 @@ for expect in "behaelt der kern) - nichts zu tun" "gen-xhci" "PCM: ALLES OK"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
-if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ton" "$LOG.speicher1" "$LOG.speicher2" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ton" "$LOG.kamera" "$LOG.speicher1" "$LOG.speicher2" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
 grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.tablett" | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

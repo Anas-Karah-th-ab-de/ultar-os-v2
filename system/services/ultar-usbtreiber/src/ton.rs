@@ -264,6 +264,23 @@ impl Sound {
     }
 }
 
+/// Whether endpoint `dci` of `d` is one of its isochronous streams (sound card or camera).
+pub(crate) fn streams(d: &UsbDevice, dci: u32) -> bool {
+    d.sound.as_ref().is_some_and(|s| s.has(dci)) || d.camera.as_ref().is_some_and(|c| c.has(dci))
+}
+
+/// Passes a completed transfer of an isochronous stream of `d` on; `false` if it is none of them.
+pub(crate) fn stream_done(d: &mut UsbDevice, c: &Controller, e: &Event) -> bool {
+    if let Some(s) = d.sound.as_mut().filter(|s| s.has(e.ep())) {
+        s.done(c, d.slot, e);
+    } else if let Some(cam) = d.camera.as_mut().filter(|cam| cam.has(e.ep())) {
+        cam.done(c, d.slot, e);
+    } else {
+        return false;
+    }
+    true
+}
+
 impl Usb<'_> {
     /// Announces the sound card of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn sound_attach(&mut self, d: &mut UsbDevice, cd: &[u8]) -> Option<String> {
@@ -412,7 +429,7 @@ impl Usb<'_> {
     }
 
     /// Configure Endpoint with only the drop flag of `dci`.
-    fn drop_endpoint(&mut self, d: &UsbDevice, dci: u32) {
+    pub(crate) fn drop_endpoint(&mut self, d: &UsbDevice, dci: u32) {
         let a = &self.c.a;
         a.zero(d.inp);
         a.w32(d.inp, 1 << dci);

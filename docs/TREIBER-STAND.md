@@ -54,7 +54,7 @@ Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehl
 | NVMe | lesen, schreiben, Flush; große Lesevorgänge als bis zu 8 Befehle zu 128 KiB gleichzeitig (15.12., 256 → ~1000 MB/s am Beelink, SHA-256 der gelesenen Dateien gleich) | CI (q35-nvme, ext4-Prüfungen) · Gerät: Schreiben über das Dateisystem 02.12. (B6), MSI-X 05.12., Lesen mit mehreren Befehlen 15.12. (Fernprüfkern) |
 | AHCI (SATA) | lesen, schreiben, Flush | CI (q35-ahci) – echte SATA-Platte nie |
 | xHCI (USB) | Tastatur, Maus/Tablet, Hubs bis 5 Ebenen, Sticks/Platten, Ein-/Ausstecken | CI (VMWARE-INPUT usb, GERAETETEST-USB) · Gerät: Tastatur/Maus/Dock am Beelink (Doku 30.11.) |
-| USB-Kamera (UVC) | 320×240 und 1280×720 MJPEG, wiederholtes Öffnen | Gerät: Logitech C920, 14,5 Bilder/s (diese Sitzung, 02.12.) |
+| USB-Kamera (UVC) | 320×240 und 1280×720 MJPEG, wiederholtes Öffnen; hinter einem USB-Controller als Prozess bedient `ultar-usbtreiber` sie über die Kamerabrücke (nur mit Schalter und VT-d, 18.12.) | Gerät: Logitech C920, 14,5 Bilder/s (diese Sitzung, 02.12.); als Prozess: Brücke QEMU/TCG lokal 18.12. mit erfundenem Treiber, Strom ohne Gerätebeleg (`integration/usb-treiber.md`) |
 | USB-Netz RNDIS | DHCP, TCP, Aus-/Einstecken | CI (USBNET) – echter Dongle nie |
 | PS/2-Tastatur und -Maus | – | CI (VMWARE-INPUT ps2) |
 | Bochs-/Standard-VGA | Auflösungen, Firmware-Modus zuerst | CI (VMWARE-INPUT usb-hd, usb-xga) |
