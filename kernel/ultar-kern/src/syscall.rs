@@ -1125,6 +1125,9 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
     Some(v)
 }
 
+/// Room a resource group keeps for reading when one of its processes writes a file (`write_file`).
+const ROOM_KEEP: u64 = 32 << 20;
+
 /// A write into the open file `of` at host path `path` (`append`: at its end, else at the
 /// description's position); `Ok((at, end))`. A file larger than memory holds goes to its disk
 /// piece by piece (ofile.rs). So does a file written at its end whose buffer cannot grow because
@@ -1134,6 +1137,15 @@ fn file_room(data: &mut Arc<Vec<u8>>, len: usize) -> Option<&mut Vec<u8>> {
 fn write_file(of: &crate::ofile::OpenFile, append: bool, path: &str, data: &[u8]) -> Result<(u64, u64), i64> {
     if let Some(r) = of.spool_write(append, data, max_file_bytes()) {
         return r;
+    }
+    // a large file whose writer's group is nearly full goes to the disk before the group is:
+    // otherwise the file took the last of the group, and the writer's next read failed with
+    // ENOMEM (the Store joining the pieces of the Windows component, 659 MB, G1 18.12.2026);
+    // small files (settings, state) stay in memory as before
+    if of.len() >= ROOM_KEEP && crate::groups::room(crate::heap::context()) < ROOM_KEEP.saturating_add(data.len() as u64) {
+        if let Some(r) = of.spool_write(append, data, 0) {
+            return r;
+        }
     }
     let r = of.change(|bytes| {
         let mut pos = if append { bytes.len() as u64 } else { of.pos() };

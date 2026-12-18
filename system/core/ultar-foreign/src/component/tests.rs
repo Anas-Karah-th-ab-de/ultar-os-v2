@@ -295,3 +295,24 @@ fn a_named_component_is_the_one_taken_and_an_unknown_signer_never_is() {
     assert_eq!(std::fs::read_dir(&inbox).unwrap().count(), 0);
     let _ = std::fs::remove_dir_all(&work);
 }
+
+#[test]
+fn a_copy_in_the_inbox_is_readable_by_the_cell_whatever_the_umask() {
+    use std::os::unix::fs::PermissionsExt;
+    let work = std::env::temp_dir().join(format!("ultar-inbox-mode-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    std::fs::create_dir_all(&work).unwrap();
+    std::fs::write(work.join("src"), b"archive").unwrap();
+    let old = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
+    let mut from = std::fs::File::open(work.join("src")).unwrap();
+    let copied = copy_limited(&mut from, &work.join("copy"), 100);
+    rustix::process::umask(old);
+    assert_eq!(copied.unwrap(), 7);
+    let mode = std::fs::metadata(work.join("copy"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o644);
+    let _ = std::fs::remove_dir_all(&work);
+}

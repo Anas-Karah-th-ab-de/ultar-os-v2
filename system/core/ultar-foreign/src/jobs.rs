@@ -97,7 +97,10 @@ pub(crate) fn copy_in(
 /// Reads the fields of the opened `.deb` in the inspection cell.
 fn read_deb(ctx: &Ctx, mut opened: detect::Opened, job: u64) -> Result<Copied, Failure> {
     let file = "package.deb".to_owned();
-    let dir = copy_in(ctx, &mut opened.file, job, &file).map_err(|_| Failure::Space)?;
+    let dir = copy_in(ctx, &mut opened.file, job, &file).map_err(|e| {
+        eprintln!("foreign: inspect: copy into the inbox: {:?}: {e}", e.kind());
+        Failure::Space
+    })?;
     let cell = CellJob {
         mode: Mode::Inspect,
         runtime: ctx.layout.runtime(),
@@ -120,15 +123,36 @@ fn read_deb(ctx: &Ctx, mut opened: detect::Opened, job: u64) -> Result<Copied, F
     };
     let ran = cellrun::run(&ctx.helper, &cell, INSPECT_LIMIT).map_err(|_| Failure::Internal);
     let control = ran
+        .as_ref()
         .ok()
         .filter(|r| r.code == Some(0))
         .and_then(|r| desktop::parse_control(&String::from_utf8_lossy(&r.output)));
+    if control.is_none() {
+        say_unread(&ran);
+    }
     match control {
         Some(c) => Ok(copied(c)),
         None => {
             drop(copied(desktop::Control::default()));
             Err(Failure::Damaged)
         }
+    }
+}
+
+/// Says in the system log why the inspection cell read no fields from a `.deb` (code and
+/// output of `dpkg-deb`; the app shows only „cannot read the file“, G1 18.12.2026).
+fn say_unread(ran: &Result<cellrun::Ran, Failure>) {
+    match ran {
+        Ok(r) => eprintln!(
+            "foreign: inspect: dpkg-deb code {:?}: {}",
+            r.code,
+            String::from_utf8_lossy(&r.output)
+                .chars()
+                .take(300)
+                .collect::<String>()
+                .trim()
+        ),
+        Err(_) => eprintln!("foreign: inspect: cell not started"),
     }
 }
 

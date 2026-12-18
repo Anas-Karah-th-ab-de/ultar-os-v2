@@ -75,6 +75,17 @@ fn parse() -> Option<Args> {
     Some(a)
 }
 
+/// Where downloads go without `--downloads`: the person's downloads area when the cell has it
+/// (`$ULTAR_AREAS/downloads`, the files app's „Downloads“ – before 18.12.2026 a file stayed in
+/// the browser's own `/data/Downloads`, where neither the files app nor the store found it),
+/// else `$HOME/Downloads`.
+fn default_downloads() -> PathBuf {
+    std::env::var_os("ULTAR_AREAS")
+        .map(|areas| PathBuf::from(areas).join("downloads"))
+        .filter(|dir| dir.is_dir())
+        .unwrap_or_else(|| home().join("Downloads"))
+}
+
 fn home() -> PathBuf {
     std::env::var_os("HOME").map_or_else(|| PathBuf::from("/data/ultar"), PathBuf::from)
 }
@@ -164,10 +175,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
         .profile
         .clone()
         .unwrap_or_else(|| home().join(".local/share/ultar-web"));
-    let downloads = a
-        .downloads
-        .clone()
-        .unwrap_or_else(|| home().join("Downloads"));
+    let downloads = a.downloads.clone().unwrap_or_else(default_downloads);
     std::fs::create_dir_all(&profile)?;
     std::fs::create_dir_all(&downloads)?;
     // The way out: straight to the internet (default), or through Tor when the browser's

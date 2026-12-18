@@ -96,8 +96,11 @@ impl crate::component::fetch::FileSource for SourceFiles<'_> {
         self.0.read_file(name, from, max, sink)
     }
 
+    // Pieces over several connections stay off until they pass on a device: on G1 (18.12.2026)
+    // joining the 659-MB Windows component failed twice with „could not read or write the
+    // file“, the one stream before had brought the 254-MB Linux component in whole.
     fn parallel(&self) -> Option<&(dyn crate::component::fetch::FileSource + Sync)> {
-        Some(self)
+        None
     }
 }
 
