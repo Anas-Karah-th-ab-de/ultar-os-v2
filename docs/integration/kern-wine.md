@@ -143,6 +143,21 @@ direct map in the upper half (OFFEN-PLAN 3.16).
 * ART: the Android runtime runs on the Ultar kernel with its JIT code area (QEMU, `foreign-e2e.sh`, check
   `android-art`; `docs/STAND.md`). A test with a real app on the Ultar kernel is missing.
 
+### `WINE-KERN` without KVM (2026-12-18)
+
+* Under QEMU 8.2 with TCG the wow64 check died with `SIGSEGV`: QEMU reads the stack of the far return
+  (`lretq` into the 32-bit code selector `0x23`) as a kernel access, so with SMAP the guest gets a page fault with
+  error code `0x1` (present, read, supervisor) on the user page it has just written. The same `winetest` passes
+  natively on Linux 6.18, and under TCG with SMAP off (`CPU=max,+smep,-smap`): `WINE-KERN: ALLES OK` (local TCG,
+  18.12.2026). `wine-kern.sh` therefore turns SMAP off for its guest when it has no usable `/dev/kvm`;
+  `schutztest` and the kernel gate keep checking SMAP.
+* In the CI the runner lost its `/dev/kvm` ACL during the job (main `da17f2ad`: `WINE-KERN` ran with TCG,
+  `FOREIGN-APP-KERN` failed with „Could not access KVM kernel module: Permission denied“). The KVM wrapper
+  (`tools/kern-test/kvm-shim`) sets the ACL again before each VM (`sudo -n setfacl`) and says so; `ci.sh` ends with
+  a line when that happened; the QEMU scripts of foreign-app/foreign-gtk/office ask for KVM only when they may open
+  it. The lasting fix is on the runner: `sudo usermod -aG kvm ak`, then restart the runner service.
+  Unproven: why the ACL disappears (assumption: udev applies the node's rule again on KVM's change events).
+
 ## Open
 
 * OFFEN-PLAN 3.1 – Android: a test with a real app on the Ultar kernel.

@@ -40,7 +40,9 @@ OUT=../../out; mkdir -p "$OUT"
 # KERN_ESP: another name for the test image (a kernel built with other features beside the usual one)
 ESP="$OUT/${KERN_ESP:-ultar-kern-esp.img}"
 if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
-  rm -f "$ESP"; truncate -s 64M "$ESP"
+  # 128 MiB: the gates copy their own programs into a copy of this image (driver processes, pcmtest, devd);
+  # with the compositor and busybox of the CI the former 64 MiB ran full ("Disk full", 17.12.2026)
+  rm -f "$ESP"; truncate -s 128M "$ESP"
   # mtools: file times from SOURCE_DATE_EPOCH, stored as local time – in UTC
   export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)} TZ=UTC
   mkfs.vfat --invariant -F 32 -n ULTAR-KERN "$ESP" >/dev/null

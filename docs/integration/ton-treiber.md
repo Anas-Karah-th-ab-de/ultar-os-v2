@@ -79,12 +79,17 @@ Absturz, `pcmtest` (`ultar-call`) den Ton.
 | Gegenprobe ohne IOMMU, Schalter gesetzt | `gen-hda` behält den Controller, Prozess endet mit „nichts zu tun“, `pcmtest` über den Kerntreiber grün |
 | AC'97 (QEMU `AC97` 8086:2415 hinter VT-d, 18.12.2026) | Brücke „nur ausgabe“, Leitungsunterbrechung; `pcmtest --output-only` zweimal grün, 440 Hz in der WAV-Datei von QEMU; zweiter Binder `EBUSY`; `SIGKILL`: Karte ohne Treiber, Neustart übernimmt; ohne IOMMU behält `gen-ac97` den Controller |
 
+CI unter KVM (main-Läufe 17.12.2026 bis `55b7f091`): `TON-TREIBER: ALLES OK`. Mit TR-9 (#168, CI-Lauf von PR #170) rot, weil das
+64-MiB-Startabbild der CI (dort mit Compositor und busybox) voll war: `mcopy` brach mit „Disk full“ vor `pcmtest` ab,
+auch `devd-qemu.sh` traf es. Seit dem Nachzug baut `scripts/build-kern.sh` das Abbild mit 128 MiB, und das Tor meldet
+einen gescheiterten Kopiervorgang als eigenen Fehler (17.12.2026 lokal: Ton-Tor und `DEVD-QEMU: ALLES OK`).
+
 Rechner-Tests: `cargo test -p ultar-tontreiber` (Befehlswort, Verbindungslisten auch bei feindlicher Länge,
 Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke, AC'97-Lage aus CIV/PICB und LVI).
 
 ## Offen
 
-* CI-Lauf unter KVM; echte Hardware (Intel-HDA am Beelink) – dort mit Abbild, `ultar-init` und Dienst
+* CI-Lauf unter KVM mit dem 128-MiB-Abbild; echte Hardware (Intel-HDA am Beelink) – dort mit Abbild, `ultar-init` und Dienst
   `tontreiber`, Lautsprecher und Mikrofon, Klinke ein/aus (Pin-Sense ist auch in `gen-hda` nicht gebaut).
 * USB-Tonkarten hinter einem USB-Controller als Prozess nutzen dieselbe Brücke (zweiter Platz, `usb-treiber.md`).
 * Neustart des Treibers, während ein Programm spielt (Knoten bleibt offen), nicht automatisch geprüft.

@@ -34,9 +34,10 @@ RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p u
 BIN="$TARGET/x86_64-unknown-linux-gnu/release"
 cp "$IMG" "$SCRATCH/esp.img"
 # room for the driver: the CI image also carries the compositor (static, large), which this gate does
-# not use - without this the 64 MiB image of the CI runner is full ("Disk full" at mcopy)
+# not use - the image of the CI runner ran full ("Disk full" at mcopy) before it had 128 MiB
 mdel -i "$SCRATCH/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
-mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-tontreiber" "$BIN/examples/pcmtest" ::/bin/
+mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-tontreiber" "$BIN/examples/pcmtest" ::/bin/ \
+  || { echo "FAIL  ton-treiber: driver and pcmtest not copied into the image (full?)"; exit 1; }
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '8086:2668\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
