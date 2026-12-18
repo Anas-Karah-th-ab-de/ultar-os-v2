@@ -90,6 +90,9 @@
 #   5o7. the HDA sound card driven by a process (ton-treiber.sh, TON-TREIBER: ALLES OK): ultar-tontreiber drives
 #       intel-hda behind VT-d, /dev/ultar/pcm plays and records over the sound bridge (440 Hz in QEMU's WAV),
 #       SIGKILL and restart; without VT-d the kernel driver gen-hda keeps the card,
+#   5o7b. the virtio-gpu screen driven by a process (anzeige-treiber.sh, ANZEIGE-TREIBER: ALLES OK):
+#       ultar-anzeigetreiber shows the console's picture memory (display bridge), a mode change, SIGKILL and
+#       restart with the console kept, virtio-gpu-pci and virtio-vga; without VT-d the kernel's virtio-gpu,
 #   5o8. a disk driven by a process (platten-treiber.sh, PLATTEN-TREIBER: ALLES OK): ultar-blocktreiber drives a
 #       second virtio disk behind VT-d over the block bridge; the kernel path waits in place and lends its
 #       processor to the driver (proc::lend) – probe from the console, ext4 mounted and read by a program,
@@ -389,6 +392,14 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/ton-treiber.sh > "${TON_TREIB
   echo "ok    $(tail -1 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}")"
 else
   echo "FAIL  TON-TREIBER"; tail -40 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}" || true; gate_failed
+fi
+# The virtio-gpu screen driven by a process (ultar-anzeigetreiber): the console on the kernel's picture memory
+# over the display bridge, a mode change, crash and restart, virtio-gpu-pci and virtio-vga, and the
+# counter-check without VT-d (tools/kern-test/anzeige-treiber.sh).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/anzeige-treiber.sh > "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}")"
+else
+  echo "FAIL  ANZEIGE-TREIBER"; grep -aE "^FAIL|FEHLER" "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}" | head -40 || true; gate_failed
 fi
 # A disk driven by a process (ultar-blocktreiber): the block bridge and the processor on loan, with one
 # processor and with two, crash and restart, counter-check without VT-d; virtio-blk, NVMe and AHCI

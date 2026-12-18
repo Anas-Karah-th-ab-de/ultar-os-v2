@@ -134,6 +134,10 @@ netztreiber_vmxnet3 = 868
 # process of ultar-netztreiber (netztreiber-igb.toml) wherever the kernel can isolate the card; the
 # kernel has no driver of its own for 82576/I350. Same rights as above.
 netztreiber_igb = 869
+# The virtio-gpu screen by a process (ultar-anzeigetreiber, anzeigetreiber.toml,
+# docs/integration/anzeige-treiber.md), only where the owner's switch names it and the kernel can isolate
+# it. Right device_handle only: the picture memory is the kernel's (display bridge). No bus, no folder.
+anzeigetreiber = 870
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

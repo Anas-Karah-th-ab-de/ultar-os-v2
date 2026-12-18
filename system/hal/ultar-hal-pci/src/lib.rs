@@ -14,6 +14,7 @@
 //! command register's decode, bus-master and INTx-off bits), and the teardown when the process
 //! ends. This is the only crate with `unsafe` for it; drivers above it have none.
 
+mod anzeige;
 mod block;
 mod find;
 mod hci;
@@ -23,6 +24,7 @@ mod port;
 mod small_bar;
 mod ton;
 pub mod virtio;
+pub use anzeige::{decode_want, modes_record, split_attach, FB_EDID_MAX, FB_MODES_MAX};
 pub use block::{BlockRequest, BLK_MAX, BLK_PENDING};
 #[cfg(test)]
 use find::{all_in, find_in};

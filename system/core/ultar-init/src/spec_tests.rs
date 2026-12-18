@@ -247,7 +247,8 @@ fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
             "netztreiber-rtl8139",
             "tontreiber",
             "netztreiber-vmxnet3",
-            "netztreiber-igb"
+            "netztreiber-igb",
+            "anzeigetreiber"
         ]
     );
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();

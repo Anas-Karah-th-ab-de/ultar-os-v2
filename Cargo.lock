@@ -9016,6 +9016,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-anzeigetreiber"
+version = "0.9.8"
+dependencies = [
+ "ultar-hal-pci",
+]
+
+[[package]]
 name = "ultar-appbuilder"
 version = "0.9.8"
 dependencies = [

@@ -165,6 +165,10 @@ Kamera hinter einem USB-Controller als Prozess vor `/dev/ultar/kamera`; nur ein 
 die Bluetooth-Brücke `svcdev/pci/hci.rs` (`UPCI_HCI_ATTACH/DELIVER/FETCH/DETACH` 0x5550_431b–1e, Bit 59 der
 `read`-Maske) für einen Bluetooth-Controller hinter einem USB-Controller vor `/dev/ultar/hciN`; nur ein
 USB-Host-Controller darf ihn anmelden, der Kern prüft jede Aufzeichnung in beiden Richtungen (`usb-treiber.md`).
+Ebenso die Anzeigebrücke `svcdev/pci/anzeige.rs` (`UPCI_FB_ATTACH/MODES/WANT/SHOWN` 0x5550_431f–22, ohne Bit der
+`read`-Maske: der Prozess schaut alle 16 ms) für ein Anzeigegerät (Klasse 03, zuerst virtio-gpu): der Bildspeicher
+der Konsole gehört dem Kern und bleibt über das Ende des Prozesses, der Prozess bildet ihn nur ab
+(`anzeige-treiber.md`). Eine vom Schalter genannte Anzeige wird nur abgegeben, wenn der Kern sie abschotten kann.
 
 **Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
 Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der

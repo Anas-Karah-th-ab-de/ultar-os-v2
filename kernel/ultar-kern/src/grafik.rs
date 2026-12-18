@@ -290,6 +290,9 @@ pub fn text() -> String {
     if let Some(t) = crate::drivers::virtio_gpu::text() {
         s += &format!("virtio-gpu={t}\n");
     }
+    if let Some(t) = crate::svcdev::pci::anzeige::line() {
+        s += &format!("anzeigebruecke={t}\n");
+    }
     if let Some(t) = crate::drivers::intel_npu::text() {
         s += &format!("intel-npu={t}\n");
     }

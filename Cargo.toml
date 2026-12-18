@@ -21,6 +21,7 @@ members = [
     "system/services/ultar-netztreiber",
     "system/services/ultar-usbtreiber",
     "system/services/ultar-tontreiber",
+    "system/services/ultar-anzeigetreiber",
     "system/core/ultar-busd",
     "system/services/ultar-logd",
     "system/core/ultar-profile",

@@ -6,8 +6,13 @@
 //                     sound bridge; nobody else gets the controller meanwhile
 //   tonproz absturz   SIGKILL the driver: the node stays, without driver (/proc/ultar/pci-griffe),
 //                     opening it gives ENODEV, and the controller is free again
+//   tonproz anzeige-warte [WxH]   wait until the display driver (ultar-anzeigetreiber) shows WxH (or
+//                     any mode) and has sent pictures over the display bridge
+//   tonproz anzeige-absturz   the same as absturz for the display driver (ultar-anzeigetreiber): its picture
+//                     memory stays without driver, the device is free again
 //
-// Verdict lines: "TONPROZ-WARTE: ALLES OK" / "TONPROZ-ABSTURZ: ALLES OK".
+// Verdict lines: "TONPROZ-WARTE: ALLES OK" / "TONPROZ-ABSTURZ: ALLES OK" / "TONPROZ-ANZEIGE-WARTE: ALLES OK" /
+// "TONPROZ-ANZEIGE: ALLES OK".
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -47,8 +52,8 @@ static int griffe(const char *needle) {
     return readf("/proc/ultar/pci-griffe", b, sizeof b) > 0 && strstr(b, needle) != NULL;
 }
 
-/* The pid of the driver process; 0: none. */
-static pid_t driver_pid(void) {
+/* The pid of the process whose command line holds `name`; 0: none. */
+static pid_t pid_of(const char *name) {
     DIR *d = opendir("/proc");
     struct dirent *e;
     pid_t found = 0;
@@ -57,11 +62,14 @@ static pid_t driver_pid(void) {
         int pid = atoi(e->d_name);
         if (pid <= 0) continue;
         snprintf(p, sizeof p, "/proc/%d/cmdline", pid);
-        if (readf(p, c, sizeof c) > 0 && strstr(c, "ultar-tontreiber")) found = pid;
+        if (readf(p, c, sizeof c) > 0 && strstr(c, name)) found = pid;
     }
     if (d) closedir(d);
     return found;
 }
+
+/* The pid of the sound driver process; 0: none. */
+static pid_t driver_pid(void) { return pid_of("ultar-tontreiber"); }
 
 /* A second binder of every HDA controller of Intel: EBUSY while the driver holds it. */
 static long second_bind(void) {
@@ -111,6 +119,35 @@ int main(int argc, char **argv) {
         printf(fails ? "TONPROZ-ABSTURZ: %d FEHLER\n" : "TONPROZ-ABSTURZ: ALLES OK\n", fails);
         return fails != 0;
     }
-    fprintf(stderr, "tonproz warte | absturz\n");
+    if (argc >= 2 && !strcmp(argv[1], "anzeige-warte")) {
+        /* the display driver shows the mode argv[2] (or any) and has sent a picture */
+        char want[64], b[1024];
+        snprintf(want, sizeof want, "gezeigt %s,", argc >= 3 ? argv[2] : "");
+        int up = 0;
+        for (int i = 0; i < 150 && !up; i++) {
+            const char *a = readf("/proc/ultar/pci-griffe", b, sizeof b) > 0 ? strstr(b, "anzeige ") : NULL;
+            const char *f = a ? strstr(a, "bilder ") : NULL;
+            up = a && strstr(a, " treiber da") && (argc < 3 || strstr(a, want)) && !strstr(a, "gezeigt 0x0") && f && atoi(f + 7) > 0;
+            if (!up) usleep(200000);
+        }
+        CHECK(up, "the display driver shows %s and sent pictures (/proc/ultar/pci-griffe)", argc >= 3 ? argv[2] : "a mode");
+        CHECK(pid_of("ultar-anzeigetreiber") > 0, "the display driver process runs");
+        printf(fails ? "TONPROZ-ANZEIGE-WARTE: %d FEHLER\n" : "TONPROZ-ANZEIGE-WARTE: ALLES OK\n", fails);
+        return fails != 0;
+    }
+    if (argc >= 2 && !strcmp(argv[1], "anzeige-absturz")) {
+        pid_t pid = pid_of("ultar-anzeigetreiber");
+        CHECK(pid > 1 && griffe("anzeige ") && griffe(" treiber da"), "display driver %d drives the screen", (int)pid);
+        CHECK(kill(pid, SIGKILL) == 0, "SIGKILL to the display driver process");
+        int gone = 0;
+        for (int i = 0; i < 50 && !gone; i++) {
+            gone = griffe("ohne treiber") && griffe("keine");
+            if (!gone) usleep(100000);
+        }
+        CHECK(gone, "after the crash: the picture memory stays without driver, the device is bound to nobody");
+        printf(fails ? "TONPROZ-ANZEIGE: %d FEHLER\n" : "TONPROZ-ANZEIGE: ALLES OK\n", fails);
+        return fails != 0;
+    }
+    fprintf(stderr, "tonproz warte | absturz | anzeige-absturz\n");
     return 2;
 }

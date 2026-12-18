@@ -1,0 +1,14 @@
+[package]
+name = "ultar-anzeigetreiber"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Display driver in user mode: virtio-gpu through the Ultar kernel's device handle, the console's picture memory over the display bridge (system services)"
+
+[[bin]]
+name = "ultar-anzeigetreiber"
+path = "src/main.rs"
+
+[dependencies]
+ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }
