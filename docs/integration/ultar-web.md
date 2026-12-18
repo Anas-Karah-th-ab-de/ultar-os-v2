@@ -233,3 +233,5 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
   as it is sent (WebKit draws the next one while the browser shows the last); the stutter on G1 is unchanged by
   it (CPU drawing without GPU, OFFEN-PLAN 2.5c).
 - 2026-12-17: password vault from a KeePass file (GH-1, `keepass` crate), typed only into the page's own fields.
+- 2026-12-18: downloads go to the person's downloads area (`$ULTAR_AREAS/downloads`) – on G1 the Chrome `.deb`
+  stayed in the browser's own `/data/Downloads`, and the files app showed „Downloads“ empty.
