@@ -15,15 +15,39 @@ Netzsuche, Anmeldung mit WPA2 und WPA3, Schlüssel in der Karte, 802.11n. Der Ha
 Einstellungen ──bus net.join──▶ ultar-netd ──nl80211 (Generic Netlink)──▶ Kern genl.rs
                                  (SAE, WPA2/WPA3-Handschlag,              │
                                   gespeicherte Netze)                     ▼
-                                                     drivers/iwl_dev.rs  (Zustand, Rahmenweg, Ereignisse)
-                                                     drivers/iwl_link.rs (Verbinden, Schlüssel, Abbau)
-                                                     drivers/iwl_keys.rs (Gruppenschlüssel, TKIP-Empfang: Wiederholschutz, Zähler)
-                                                     drivers/iwl_ht.rs   (802.11n nach der Assoziation)
-                                                     drivers/iwl_ba.rs   (Datenweg: Sendebestätigungen, Block Ack im Empfang)
-                                                     drivers/iwl_trans.rs (Ringe, DMA, Befehle)
-                                                     drivers/iwl_boot.rs  (Firmware-Start)
+                                                     drivers/wlan.rs (Kern- oder Prozesstreiber)
+                                                       │                         │
+                                       gen-iwl (Ring 0)│                         │ WLAN-Brücke svcdev/pci/wlan.rs
+                                                       ▼                         ▼
+                                     drivers/kernel/iwl-pcie (ultar-iwl-pcie – derselbe Code an beiden Orten):
+                                                     dev.rs   (Zustand, Rahmenweg, Ereignisse)
+                                                     link.rs  (Verbinden, Schlüssel, Abbau)
+                                                     keys.rs  (Gruppenschlüssel, TKIP-Empfang: Wiederholschutz, Zähler)
+                                                     ht.rs    (802.11n/ac nach der Assoziation)
+                                                     ba.rs    (Datenweg: Sendebestätigungen, Block Ack im Empfang)
+                                                     trans.rs (Ringe, DMA, Befehle)
+                                                     boot.rs  (Firmware-Start)
+                                                     wire.rs  (Aufträge, Antworten, Ereignisse der WLAN-Brücke)
                                                      drivers/kernel/iwl   (ultar-iwl: Befehle, 802.11, RX – rein, getestet)
 ```
+
+**Treiberprozess (seit 18.12.2026, OFFEN-PLAN 7.24 b, Zweig `offen/7.24-ring0-rest`).** Die Hardwarehälfte des
+Treibers (früher `kernel/ultar-kern/src/drivers/iwl_*.rs`) liegt im Crate `ultar-iwl-pcie` (`no_std`, ohne
+`unsafe`): Register, DMA-Speicher, Zeit, Protokoll und Wiederanlauf kommen über eine `Platform`, die der Ort
+setzt, an dem der Treiber läuft. Im Kern ist das `drivers/iwl_os.rs` (BAR 0 identisch abgebildet, `iommu::dma_alloc`);
+im Prozess `ultar-wlantreiber` das Geräte-Handle (`/dev/ultar/pci`: BAR 0, DMA-Puffer in der Domäne der Karte, nach
+Geräteadresse nachgeschlagen – eine Adresse außerhalb wird verworfen). Nennt der Schalter `\ultar\treiberprozess`
+die Karte (`8086:272b`) und kann der Kern sie abschotten, bindet der Kern `gen-iwl` nicht; der Prozess liest die
+Firmware aus `/lib/firmware`, startet sie, meldet `wlan0` an (`UPCI_WLAN_ATTACH`, Rahmen dann über die Rahmenbrücke)
+und beantwortet die Aufträge von nl80211 (`UPCI_WLAN_NEXT`/`DONE`, Ereignisse `UPCI_WLAN_EVENT`, 0x5550_4323–26,
+Bit 58 der `read`-Maske). `genl.rs` und die Entwickler-Steuerung sprechen über `drivers/wlan.rs` mit dem einen oder
+dem anderen. Der Kern wartet auf eine Antwort wie die Blockbrücke (`proc::lend`, 3 s; Verbinden/Assoziieren 12 s)
+und prüft jede Antwort und jedes Ereignis mit dem Decoder aus `wire.rs` (was nicht bis zum Ende passt, gilt als keine
+Antwort). Ein Firmware-Absturz beendet den Prozess (Code 3); der Kern setzt die Karte beim Ende des Handles zurück
+(FLR), init startet den Treiber neu. Ohne Schalter oder ohne Abschottung bleibt alles wie zuvor (`gen-iwl`).
+Belege: Rechner-Tests `ultar-iwl-pcie` 7 (Format der Brücke in beiden Richtungen, abgeschnittene und überlange
+Sätze, Ausführung ohne Karte, Wahl der Firmware), Kernbau, Clippy der Prozessseite – G2 18.12.2026. Gerät: offen
+(QEMU hat kein Modell der Karte).
 
 * **ultar-iwl** (`drivers/kernel/iwl`): Nutzlasten der Firmware-Befehle (MAC/Link/Station/PHY/Ratensteuerung/
   Warteschlangen/Schlüssel/Suche v18), 802.11-Rahmen (Bakeninhalt, Authentisierung, Assoziation,
@@ -281,6 +305,8 @@ Gegenstelle .68 im selben Netz; Kabel abziehen, damit alles über `wlan0` geht:
 
 ## Offen
 
+* siehe OFFEN-PLAN 7.24 b – WLAN als Treiberprozess: Beleg am Gerät (Suche, Beitritt, Durchsatz, Absturz und
+  Neustart des Prozesses), danach Vorgabe statt Schalter.
 * siehe OFFEN-PLAN 4.3b – „4 von 48“ fehlgeschlagene Beitritte nachmessen.
 * siehe OFFEN-PLAN 4.3c – 5 GHz bevorzugen, 802.11ac mit 80 MHz (auf `main` seit 05.12., am Gerät ungetestet).
 * siehe OFFEN-PLAN 4.3d – gebündelte Rahmen (A-MPDU).

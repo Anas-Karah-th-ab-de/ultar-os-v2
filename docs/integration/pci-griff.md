@@ -190,6 +190,12 @@ Ebenso die Anzeigebrücke `svcdev/pci/anzeige.rs` (`UPCI_FB_ATTACH/MODES/WANT/SH
 der Konsole gehört dem Kern und bleibt über das Ende des Prozesses, der Prozess bildet ihn nur ab
 (`anzeige-treiber.md`). Eine vom Schalter genannte Anzeige wird nur abgegeben, wenn der Kern sie abschotten kann.
 
+**WLAN (18.12.2026, 7.24 b):** `ultar-wlantreiber` treibt die Intel-WLAN-Karte (BE200 und Verwandte) mit dem Code
+des Kerntreibers (`ultar-iwl-pcie`). Dafür im Kern die WLAN-Brücke `svcdev/pci/wlan.rs` (`UPCI_WLAN_ATTACH/NEXT/DONE/EVENT`
+0x5550_4323–26, Bit 58 der `read`-Maske): `wlan0` über die Rahmenbrücke (`netz::attach_named`), Suche, Verbinden und
+Schlüssel als Aufträge von nl80211, die der Prozess beantwortet (`wlan.md` „Treiberprozess“). Nur mit Schalter und
+Abschottung; nur ein Netz-Controller (Klasse 02) darf eine Karte anmelden.
+
 **Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
 Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der
 `read`-Maske) und `proc/lend.rs`: der Kern, der auf die Antwort wartet, lässt den Treiberfaden auf sich selbst laufen.
