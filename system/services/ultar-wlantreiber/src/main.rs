@@ -136,6 +136,18 @@ fn firmware(prefix: &str) -> io::Result<(String, Vec<u8>, Option<Vec<u8>>)> {
     Ok((best, fw, pnvm))
 }
 
+/// A record the kernel refused (`EINVAL`: it did not parse there) is named and dropped; any other
+/// error ends the driver.
+fn refused(r: io::Result<()>, what: &str) -> io::Result<()> {
+    match r {
+        Err(e) if e.raw_os_error() == Some(22) => {
+            say(&format!("{what} vom kern abgelehnt: {e}"));
+            Ok(())
+        }
+        r => r,
+    }
+}
+
 /// Frames, requests and events between the card and the kernel until the handle fails.
 fn serve(dev: &Device) -> io::Result<()> {
     let mut frame = vec![0u8; MAX_FRAME];
@@ -168,12 +180,12 @@ fn serve(dev: &Device) -> io::Result<()> {
                 Some((id, req)) => wire::encode_answer(id, &wire::execute(req)),
                 None => continue,
             };
-            dev.wlan_done(&answer)?;
+            refused(dev.wlan_done(&answer), "antwort")?;
             busy = true;
         }
         // what the card reported
         while let Some(e) = station::try_next_event() {
-            dev.wlan_event(&wire::encode_event(&e))?;
+            refused(dev.wlan_event(&wire::encode_event(&e)), "ereignis")?;
             busy = true;
         }
         let link = station::with(|w| {

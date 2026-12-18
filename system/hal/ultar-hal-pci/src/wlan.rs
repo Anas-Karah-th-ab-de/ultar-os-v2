@@ -15,8 +15,8 @@ const UPCI_REG_WRITE: u64 = 0x5550_4328;
 
 /// Bit of [`Device::wait`]'s mask: a request waits ([`Device::wlan_next`]).
 pub const WLAN_PENDING: u64 = 1 << 58;
-/// Longest record the bridge carries.
-pub const WLAN_MAX_RECORD: usize = 64 * 1024;
+/// Longest record the bridge carries (its length travels in 16 bits of the argument).
+pub const WLAN_MAX_RECORD: usize = 0xffff;
 
 impl Device {
     /// Announces the Wi-Fi card with the address `mac` as `wlan0`; the interface number.

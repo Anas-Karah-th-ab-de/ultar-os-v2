@@ -101,3 +101,20 @@ fn without_a_card_the_process_answers_with_an_error_not_a_crash() {
     assert_eq!(execute(Request::ScanResults), Ok(Answer::Bss(Vec::new())));
     assert_eq!(execute(Request::Link), Ok(Answer::Link(None)));
 }
+
+#[test]
+fn a_long_scan_list_is_cut_to_the_strongest_that_fit_one_record() {
+    let mut list = Vec::new();
+    for i in 0..200u8 {
+        let mut b = bss(i);
+        b.ies = vec![0; 1000];
+        b.signal_dbm = -(i as i8 % 90) - 10;
+        list.push(b);
+    }
+    let kept = fitting(list);
+    let rec = encode_answer(9, &Ok(Answer::Bss(kept.clone())));
+    assert!(rec.len() <= MAX_RECORD, "{}", rec.len());
+    assert!(kept.len() > 50);
+    assert!(kept.windows(2).all(|w| w[0].signal_dbm >= w[1].signal_dbm));
+    assert_eq!(decode_answer(&rec).map(|(_, a)| a), Some(Ok(Answer::Bss(kept))));
+}

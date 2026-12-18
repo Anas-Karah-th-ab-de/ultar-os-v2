@@ -144,7 +144,8 @@ pub(super) fn attach_named(b: &Bound, arg: u64, name: &str) -> i64 {
             let s = Arc::new(Shared {
                 addr,
                 nic,
-                name: if name.is_empty() { alloc::format!("eth{nic}") } else { String::from(name) },
+                // a Wi-Fi card announced before does not shift the cards' numbers (`eth0` stays the first)
+                name: if name.is_empty() { alloc::format!("eth{}", nl.iter().filter(|d| !d.name().starts_with("wlan")).count()) } else { String::from(name) },
                 mac: AtomicU64::new(0),
                 holder: AtomicUsize::new(0),
                 up: AtomicBool::new(false),

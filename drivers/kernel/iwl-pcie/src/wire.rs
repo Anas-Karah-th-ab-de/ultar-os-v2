@@ -14,8 +14,9 @@ use alloc::vec::Vec;
 use ultar_iwl::frame::Bss;
 use ultar_iwl::Mac;
 
-/// Longest request, answer or event either side takes (a scan list of about 40 access points).
-pub const MAX_RECORD: usize = 64 * 1024;
+/// Longest request, answer or event either side takes (a scan list of about 40 access points): the
+/// length travels in the 16 bits above the buffer address of an `ioctl` argument.
+pub const MAX_RECORD: usize = 0xffff;
 
 /// What nl80211 asks of the card.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -257,6 +258,21 @@ pub fn decode_event(b: &[u8]) -> Option<Event> {
     r.end(e)
 }
 
+/// The strongest access points whose answer fits into one record.
+pub fn fitting(mut list: Vec<Bss>) -> Vec<Bss> {
+    list.sort_by_key(|b| core::cmp::Reverse(b.signal_dbm));
+    let mut room = MAX_RECORD - 16;
+    list.retain(|b| {
+        let n = 14 + b.ies.len().min(u16::MAX as usize);
+        let keep = n <= room;
+        if keep {
+            room -= n;
+        }
+        keep
+    });
+    list
+}
+
 /// Carries out a request on the card of this process (`dev`'s functions, as in the kernel).
 pub fn execute(req: Request) -> Result<Answer, String> {
     use crate::dev;
@@ -264,7 +280,7 @@ pub fn execute(req: Request) -> Result<Answer, String> {
     match req {
         Request::Mac => dev::mac().map(Answer::Mac).ok_or_else(no_wifi),
         Request::Scan => dev::scan().map(|_| Answer::Done),
-        Request::ScanResults => Ok(Answer::Bss(dev::scan_results())),
+        Request::ScanResults => Ok(Answer::Bss(fitting(dev::scan_results()))),
         Request::Connect { bssid, ssid, rsn } => dev::connect(bssid, &ssid, rsn.as_deref()).map(|_| Answer::Done),
         Request::Authenticate { bssid, algorithm, transaction, status, body } => {
             dev::authenticate(bssid, algorithm, transaction, status, &body).map(|_| Answer::Done)
