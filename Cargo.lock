@@ -9986,6 +9986,7 @@ name = "ultar-netztreiber"
 version = "0.9.8"
 dependencies = [
  "ultar-hal-pci",
+ "ultar-ringe",
 ]
 
 [[package]]
@@ -10176,6 +10177,10 @@ dependencies = [
  "ultar-ident",
  "ultar-radio",
 ]
+
+[[package]]
+name = "ultar-ringe"
+version = "0.9.8"
 
 [[package]]
 name = "ultar-sb-sign"

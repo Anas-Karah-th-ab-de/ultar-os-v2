@@ -248,7 +248,8 @@ fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
             "tontreiber",
             "netztreiber-vmxnet3",
             "netztreiber-igb",
-            "anzeigetreiber"
+            "anzeigetreiber",
+            "netztreiber-rtl8168"
         ]
     );
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();

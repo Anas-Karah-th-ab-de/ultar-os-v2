@@ -97,6 +97,8 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Im Kern bleiben vom LAN: I210/I211 (ohne Schalter) und I225/I226 (`gen-intel-eth`), RTL8111/8168, ixgbe (außer E610).
 * VMware vmxnet3 – gebaut 18.12.2026 (`--vmxnet3`, MSI-X, abgeschottet ohne Schalter; ohne virtuelle IOMMU behält der
   Kerntreiber die Karte); QEMU/TCG lokal (`KARTE=vmxnet3 netz-treiber.sh` mit Gegenproben); echtes VMware und CI offen.
+* Realtek RTL8168/8111/8169/8101 – gebaut 18.12.2026 (`--rtl8168`, MSI, nur mit Schalter und Abschottung); QEMU hat kein
+  Modell, belegt nur mit Rechner-Tests. Seit 18.12.2026 gibt der Kern eine Netzkarte (Klasse 02) nur abgeschottet ab.
 * Intel igb 82576/I350 – gebaut 18.12.2026 (`--igb`, MSI, abgeschottet ohne Schalter; der Kern hat keinen Treiber für
   sie), I210/I211 nur mit Schalter; QEMU/TCG lokal (`KARTE=igb netz-treiber.sh`); echte Karte und CI offen.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
@@ -158,4 +160,11 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      hier zeigen sich erst unter KVM (Zustand der CPU), nicht unter TCG – Beleg nur mit dem CI-Kern-Job. Erster
      Abnehmer: virtio-blk als Prozess an einer **zweiten** Platte; die Startplatte bleibt beim Kerntreiber.
   3. WLAN (`iwl_*`) über die Rahmenbrücke – nur am Gerät prüfbar.
-  4. Grafik, NPU, PS/2 – je eine Brücke (Ton: gebaut, s. o.); übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
+  4. Grafik, NPU, PS/2 – je eine Brücke (Ton: gebaut, s. o.; Grafik: virtio-gpu und Standard-VGA gebaut 18.12.2026 über
+     die Anzeigebrücke); übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
+     **Entscheidung 18.12.2026: PS/2 und SMBus bleiben im Kern.** PS/2 (`ps2kbd`, `ps2maus`) hat kein DMA und keine
+     Unterbrechung (Abfrage), sein Parser liest wenige Bytes einer eingebauten Tastatur oder Maus. Als Prozess bräuchte
+     er die i8042-Ports 0x60/0x64, über die auch Neustart (0xFE) und das A20-Tor gehen; ein Portfilter dafür wäre mehr
+     angreifbare Fläche als der Parser, und die Notfallkonsole verlöre ihre Tastatur, sobald der Prozess fehlt. SMBus
+     (`gen_smbus`) hat keinen Abnehmer außerhalb des Kerns; ein Prozess könnte die SPD-EEPROMs der Speicherriegel
+     beschreiben, verhindern ließe es nur ein eigener Lesefilter. Beides wird neu bewertet, wenn ein Befund es verlangt.

@@ -138,6 +138,9 @@ netztreiber_igb = 869
 # docs/integration/anzeige-treiber.md), only where the owner's switch names it and the kernel can isolate
 # it. Right device_handle only: the picture memory is the kernel's (display bridge). No bus, no folder.
 anzeigetreiber = 870
+# Realtek RTL8168/8111/8169/8101 by a process of ultar-netztreiber (netztreiber-rtl8168.toml), only where the
+# owner's switch names the card and the kernel can isolate it; elsewhere gen-rtl8168. Same rights as above.
+netztreiber_rtl8168 = 871
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

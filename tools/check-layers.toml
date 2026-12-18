@@ -136,11 +136,12 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # ultar-uac: the pure rules of USB Audio Class 1.0 (descriptors, choice of setting and rate, packet
 # sizes, conversion to 48 kHz stereo; no_std, no unsafe, no hardware access). The kernel's class
 # driver and the USB driver process (ultar-usbtreiber, docs/integration/usb-treiber.md) read a
-# card's descriptors with the same tested code; only this crate of the driver area.
+# card's descriptors with the same tested code. ultar-ringe: the checks of what devices report over
+# DMA rings (no_std, no unsafe); the RTL8168 driver process checks its receive descriptors with them.
 [[allow]]
 from = "system-services"
 to = "drivers"
-crates = ["drivers/kernel/uac"]
+crates = ["drivers/kernel/uac", "drivers/kernel/ringe"]
 
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).

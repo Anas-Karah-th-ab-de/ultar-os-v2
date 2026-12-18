@@ -4,11 +4,13 @@
 //! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named
 //! port, `--e1000` the first free card of the Intel e1000e family (or an 8254x the owner's switch
 //! names), `--rtl8139` the first free Realtek RTL8139, `--vmxnet3` the first free VMware vmxnet3,
-//! `--igb` the first free card of the Intel igb family.
+//! `--igb` the first free card of the Intel igb family, `--rtl8168` the first free Realtek
+//! RTL8168/8111/8169/8101 (only where the owner's switch names it).
 
 mod e1000;
 mod e610;
 mod rtl8139;
+mod rtl8168;
 mod vmxnet3;
 
 use std::io;
@@ -361,6 +363,39 @@ fn run_rtl8139() -> io::Result<()> {
     r
 }
 
+/// Binds the first RTL8168/8111/8169/8101 no other driver process holds (the kernel keeps it where
+/// the owner's switch does not name it or it cannot isolate it: then `gen-rtl8168` runs it).
+fn run_rtl8168() -> io::Result<()> {
+    let cards: Vec<_> = rtl8168::DEVICES
+        .iter()
+        .flat_map(|&(v, d)| {
+            ultar_hal_pci::find_all(v, d)
+                .into_iter()
+                .map(move |a| (a, d))
+        })
+        .collect();
+    let addrs: Vec<_> = cards.iter().map(|c| c.0).collect();
+    let Some((dev, at)) = bind_first("rtl8168", &addrs)? else {
+        return Ok(());
+    };
+    let device = cards.iter().find(|c| c.0 == at).map_or(0, |c| c.1);
+    let mut card = rtl8168::Card::open(&dev, device).map_err(|e| fail("rtl8168", e))?;
+    let nic = dev
+        .net_attach(card.mac)
+        .map_err(|e| fail("schnittstelle anmelden", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} rtl8168 ({device:04x}) gebunden, schnittstelle eth{nic}, mac {:02x?}",
+        at.bus, at.dev, at.func, card.mac
+    ));
+    let r = card.run();
+    say(&format!(
+        "ende nach {} empfangenen und {} gesendeten rahmen ({} verworfen)",
+        card.frames_in, card.frames_out, card.dropped
+    ));
+    card.stop();
+    r
+}
+
 /// Binds the first VMware vmxnet3 no other driver process holds (the kernel keeps it where it cannot
 /// isolate it – VMware without a virtual IOMMU: then its driver `vmxnet3` runs it).
 fn run_vmxnet3() -> io::Result<()> {
@@ -409,6 +444,9 @@ fn run() -> io::Result<()> {
     }
     if std::env::args().any(|a| a == "--e1000") {
         return run_e1000();
+    }
+    if std::env::args().any(|a| a == "--rtl8168") {
+        return run_rtl8168();
     }
     if std::env::args().any(|a| a == "--rtl8139") {
         return run_rtl8139();
