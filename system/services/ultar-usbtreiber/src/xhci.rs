@@ -293,6 +293,18 @@ impl<'a> Controller<'a> {
         }
     }
 
+    /// Moves the transfer events waiting for nobody that `is_report` now knows to the reports (an
+    /// endpoint whose device was out of the list while a command ran).
+    pub fn reclaim(&mut self, is_report: &dyn Fn(u32, u32) -> bool) {
+        let (mine, rest) = self
+            .pending
+            .drain(..)
+            .partition(|e| e.typ() == trb::EV_TRANSFER && is_report(e.slot(), e.ep()));
+        self.pending = rest;
+        let mine: VecDeque<Event> = mine;
+        self.reports.extend(mine);
+    }
+
     pub(crate) fn wait_for(
         &mut self,
         is_report: &dyn Fn(u32, u32) -> bool,

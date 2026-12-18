@@ -3,11 +3,15 @@
 //! does not name it and it is not in the kernel's `USER_MODE`), it ends with success: there is
 //! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named
 //! port, `--e1000` the first free card of the Intel e1000e family (or an 8254x the owner's switch
-//! names), `--rtl8139` the first free Realtek RTL8139.
+//! names), `--rtl8139` the first free Realtek RTL8139, `--vmxnet3` the first free VMware vmxnet3,
+//! `--igb` the first free card of the Intel igb family, `--ixgbe` the first free 82599/X540/X550, `--rtl8168` the first free Realtek
+//! RTL8168/8111/8169/8101 (only where the owner's switch names it).
 
 mod e1000;
 mod e610;
 mod rtl8139;
+mod rtl8168;
+mod vmxnet3;
 
 use std::io;
 use std::process::ExitCode;
@@ -258,13 +262,43 @@ fn run_e610(named: Option<ultar_hal_pci::Address>) -> io::Result<()> {
     let Some((dev, at)) = bind_e610(named)? else {
         return Ok(());
     };
-    let mut card = e610::Card::open(&dev).map_err(|e| fail("e610", e))?;
+    let device = dev.info().map_err(|e| fail("e610", e))?.device;
+    drive_ixgbe(&dev, at, device, "e610")
+}
+
+/// Binds the first older ixgbe card (82599, X540, X550, X552, X553) no other driver process holds;
+/// the kernel keeps it where it cannot isolate it (then `gen-ixgbe` runs it).
+fn run_ixgbe() -> io::Result<()> {
+    let cards: Vec<_> = ultar_netztreiber::e610::DEVICES_LINKS
+        .iter()
+        .flat_map(|&d| {
+            ultar_hal_pci::find_all(0x8086, d)
+                .into_iter()
+                .map(move |a| (a, d))
+        })
+        .collect();
+    let addrs: Vec<_> = cards.iter().map(|c| c.0).collect();
+    let Some((dev, at)) = bind_first("ixgbe", &addrs)? else {
+        return Ok(());
+    };
+    let device = cards.iter().find(|c| c.0 == at).map_or(0, |c| c.1);
+    drive_ixgbe(&dev, at, device, "ixgbe")
+}
+
+/// Sets up the bound ixgbe-family card (E610 or older) and drives it until it ends.
+fn drive_ixgbe(
+    dev: &Device,
+    at: ultar_hal_pci::Address,
+    device: u16,
+    what: &str,
+) -> io::Result<()> {
+    let mut card = e610::Card::open(dev, device).map_err(|e| fail(what, e))?;
     let nic = dev
         .net_attach(card.mac)
         .map_err(|e| fail("schnittstelle anmelden", e))?;
     say(&format!(
-        "{:02x}:{:02x}.{} e610 gebunden, schnittstelle eth{nic}, mac {:02x?}, {}",
-        at.bus, at.dev, at.func, card.mac, card.firmware
+        "{:02x}:{:02x}.{} {what} ({device:04x}) gebunden, schnittstelle eth{nic}, mac {:02x?}, {}",
+        at.bus, at.dev, at.func, card.mac, card.kind
     ));
     let r = card.run();
     say(&format!(
@@ -288,12 +322,17 @@ fn run_e1000() -> io::Result<()> {
     let Some((dev, at)) = bind_first("e1000", &cards)? else {
         return Ok(());
     };
-    let mut card = e1000::Card::open(&dev).map_err(|e| fail("e1000", e))?;
+    drive_e1000(&dev, at, "e1000")
+}
+
+/// Sets up the bound card of the e1000 or igb family and drives it until it ends.
+fn drive_e1000(dev: &Device, at: ultar_hal_pci::Address, what: &str) -> io::Result<()> {
+    let mut card = e1000::Card::open(dev).map_err(|e| fail(what, e))?;
     let nic = dev
         .net_attach(card.mac)
         .map_err(|e| fail("schnittstelle anmelden", e))?;
     say(&format!(
-        "{:02x}:{:02x}.{} e1000 gebunden, schnittstelle eth{nic}, mac {:02x?}",
+        "{:02x}:{:02x}.{} {what} gebunden, schnittstelle eth{nic}, mac {:02x?}",
         at.bus, at.dev, at.func, card.mac
     ));
     let r = card.run();
@@ -354,9 +393,93 @@ fn run_rtl8139() -> io::Result<()> {
     r
 }
 
+/// Binds the first RTL8168/8111/8169/8101 no other driver process holds (the kernel keeps it where
+/// the owner's switch does not name it or it cannot isolate it: then `gen-rtl8168` runs it).
+fn run_rtl8168() -> io::Result<()> {
+    let cards: Vec<_> = rtl8168::DEVICES
+        .iter()
+        .flat_map(|&(v, d)| {
+            ultar_hal_pci::find_all(v, d)
+                .into_iter()
+                .map(move |a| (a, d))
+        })
+        .collect();
+    let addrs: Vec<_> = cards.iter().map(|c| c.0).collect();
+    let Some((dev, at)) = bind_first("rtl8168", &addrs)? else {
+        return Ok(());
+    };
+    let device = cards.iter().find(|c| c.0 == at).map_or(0, |c| c.1);
+    let mut card = rtl8168::Card::open(&dev, device).map_err(|e| fail("rtl8168", e))?;
+    let nic = dev
+        .net_attach(card.mac)
+        .map_err(|e| fail("schnittstelle anmelden", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} rtl8168 ({device:04x}) gebunden, schnittstelle eth{nic}, mac {:02x?}",
+        at.bus, at.dev, at.func, card.mac
+    ));
+    let r = card.run();
+    say(&format!(
+        "ende nach {} empfangenen und {} gesendeten rahmen ({} verworfen)",
+        card.frames_in, card.frames_out, card.dropped
+    ));
+    card.stop();
+    r
+}
+
+/// Binds the first VMware vmxnet3 no other driver process holds (the kernel keeps it where it cannot
+/// isolate it – VMware without a virtual IOMMU: then its driver `vmxnet3` runs it).
+fn run_vmxnet3() -> io::Result<()> {
+    let cards = ultar_hal_pci::find_all(0x15ad, 0x07b0);
+    let Some((dev, at)) = bind_first("vmxnet3", &cards)? else {
+        return Ok(());
+    };
+    let mut card = vmxnet3::Card::open(&dev).map_err(|e| fail("vmxnet3", e))?;
+    let nic = dev
+        .net_attach(card.mac)
+        .map_err(|e| fail("schnittstelle anmelden", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} vmxnet3 gebunden, schnittstelle eth{nic}, mac {:02x?}",
+        at.bus, at.dev, at.func, card.mac
+    ));
+    let r = card.run();
+    say(&format!(
+        "ende nach {} empfangenen und {} gesendeten rahmen",
+        card.frames.received, card.frames.sent
+    ));
+    card.stop();
+    r
+}
+
+/// Binds the first card of the igb family (82576, I350; I210/I211 where the owner's switch names
+/// them) no other driver process holds – the e1000 register sequence with the igb queue steps.
+fn run_igb() -> io::Result<()> {
+    let family = &ultar_netztreiber::e1000::DEVICES_IGB;
+    let cards: Vec<_> = family
+        .iter()
+        .chain(&ultar_netztreiber::e1000::DEVICES_I210)
+        .flat_map(|&d| ultar_hal_pci::find_all(0x8086, d))
+        .collect();
+    let Some((dev, at)) = bind_first("igb", &cards)? else {
+        return Ok(());
+    };
+    drive_e1000(&dev, at, "igb")
+}
+
 fn run() -> io::Result<()> {
+    if std::env::args().any(|a| a == "--igb") {
+        return run_igb();
+    }
+    if std::env::args().any(|a| a == "--vmxnet3") {
+        return run_vmxnet3();
+    }
     if std::env::args().any(|a| a == "--e1000") {
         return run_e1000();
+    }
+    if std::env::args().any(|a| a == "--ixgbe") {
+        return run_ixgbe();
+    }
+    if std::env::args().any(|a| a == "--rtl8168") {
+        return run_rtl8168();
     }
     if std::env::args().any(|a| a == "--rtl8139") {
         return run_rtl8139();

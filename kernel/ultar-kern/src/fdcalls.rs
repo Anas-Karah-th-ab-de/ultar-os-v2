@@ -68,7 +68,7 @@ pub fn msync(addr: u64, len: u64, flags: u64) -> i64 {
         return -EINVAL;
     }
     // shared file mappings in the range are written to their files (filemap.rs)
-    with(|p| crate::filemap::sync_range(p, addr, (len + 4095) & !4095));
+    crate::filemap::sync_range(addr, (len + 4095) & !4095);
     0
 }
 

@@ -47,6 +47,10 @@ const MAX_BYTES: usize = 128 * 1024;
 const SECTOR: usize = 512;
 /// Time the driver has for one request.
 const ANSWER_MS: u64 = 10_000;
+/// Time a request waits for the driver that stands by to take the disk over (`proc/carried.rs`).
+const REVIVE_MS: u64 = 5_000;
+/// How long a failed request to a disk with a driver standing by waits for the holder to change.
+const SETTLE_MS: u64 = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -83,6 +87,10 @@ struct Shared {
     waiter: AtomicU32,
     served: AtomicU64,
     failed: AtomicU64,
+    /// Requests asked a second time because their driver ended under them.
+    again: AtomicU64,
+    /// Its number in the block layer (`driver::BLOCK` only grows, so the number stays).
+    nr: usize,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
@@ -90,10 +98,57 @@ static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
 struct Platte(Arc<Shared>);
 
 impl Platte {
-    /// One request to the driver; for a read the answer is copied to `back`.
-    fn ask(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
+    /// One request to the driver; for a read the answer is copied to `back`. A request whose
+    /// driver ended under it is asked once more of the driver that took over (reads, writes and
+    /// flushes can be repeated).
+    fn ask(&self, op: u64, lba: u64, out: &[u8], mut back: Option<&mut [u8]>) -> Result<()> {
+        let before = self.0.holder.load(Ordering::Acquire);
+        let first = self.ask_once(op, lba, out, back.as_deref_mut());
+        if first.is_ok() || before == 0 || proc::carried::own() {
+            return first;
+        }
+        let Some(next) = proc::carried::successors(self.0.addr) else { return first };
+        // A disk the kernel keeps a driver for: the request may have failed because its driver ended.
+        // The disk loses its holder only when the handle of that process closes (`detach`), which
+        // another core does a moment after the request has seen the process gone - and the process that
+        // stood by may hold the disk already. So: asked once more as soon as the holder is another one
+        // than the one this request went to; a driver that is still there after SETTLE_MS reported
+        // the error itself.
+        // Meanwhile this core runs the processes that may take over (their sleeps let interrupts in).
         let s = &self.0;
-        let holder = s.holder.load(Ordering::Acquire);
+        let mut moved = || s.holder.load(Ordering::Acquire) != before;
+        let end = crate::arch::uptime_ms() + SETTLE_MS;
+        while !moved() && crate::arch::uptime_ms() <= end {
+            for pid in next.into_iter().filter(|p| *p != 0) {
+                if proc::lend::until(pid, SETTLE_MS / 10, &mut moved, &|| {}) {
+                    break;
+                }
+            }
+        }
+        if !moved() {
+            return first;
+        }
+        self.0.again.fetch_add(1, Ordering::Relaxed);
+        self.ask_once(op, lba, out, back)
+    }
+
+    fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
+        let s = &self.0;
+        let mut holder = s.holder.load(Ordering::Acquire);
+        if holder == 0 && !proc::carried::own() {
+            if let Some(next) = proc::carried::successors(s.addr) {
+                // the kernel keeps a driver that stands by for this disk: it binds the device and
+                // announces the disk with calls on its handle alone - run here until it has
+                // (a process that is gone ends its turn at once)
+                proc::carried::lost(s.addr);
+                for pid in next.into_iter().filter(|p| *p != 0) {
+                    if proc::lend::until(pid, REVIVE_MS, &mut || s.holder.load(Ordering::Acquire) != 0, &|| {}) {
+                        break;
+                    }
+                }
+                holder = s.holder.load(Ordering::Acquire);
+            }
+        }
         if holder == 0 {
             return Err("kein treiberprozess".into());
         }
@@ -181,6 +236,17 @@ impl Shared {
     }
 }
 
+/// Whether the disk of the controller at `addr` has a driver process right now.
+pub fn attached(addr: u16) -> bool {
+    BRIDGES.lock().iter().any(|s| s.addr == addr && s.holder.load(Ordering::Acquire) != 0)
+}
+
+/// Whether the handle `b` drives a disk: its `read` then waits for requests even without an
+/// interrupt of its own (a controller driven by polling, the IDE channels).
+pub fn holds(b: &Bound) -> bool {
+    of(b).is_some()
+}
+
 /// The disk the handle `b` drives.
 fn of(b: &Bound) -> Option<Arc<Shared>> {
     BRIDGES.lock().iter().find(|s| s.holder.load(Ordering::Acquire) == b.slot + 1).cloned()
@@ -193,9 +259,9 @@ fn word(b: &[u8], i: usize) -> u64 {
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
-    // a mass-storage controller (class 01) or a USB host controller (a stick or disk behind it):
-    // no other device becomes a disk of the block layer
-    if b.dev.class != 0x01 && (b.dev.class, b.dev.subclass) != (0x0c, 0x03) {
+    // a mass-storage controller (class 01), a USB host controller (a stick or disk behind it) or an
+    // SD host controller (08/05, the card in its slot): no other device becomes a disk of the block layer
+    if b.dev.class != 0x01 && !matches!((b.dev.class, b.dev.subclass), (0x0c, 0x03) | (0x08, 0x05)) {
         return -EACCES;
     }
     // a process with threads cannot be run by the waiting processor (`proc::lend`)
@@ -210,12 +276,14 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     let addr = (b.dev.bus as u16) << 8 | (b.dev.dev as u16) << 3 | b.dev.func as u16;
     let mut list = BRIDGES.lock();
     let s = match list.iter().find(|s| s.addr == addr) {
-        // the disk of this controller is known: the same disk, or none (its numbers are in use)
+        // the disk of this controller is known: the same disk, or none (its numbers are in use).
+        // The block layer's lock is not taken: a request to this very disk may hold it while it
+        // waits for this driver (the successor of one that ended under it)
         Some(s) if s.sectors != sectors => return -EINVAL,
         Some(s) => s.clone(),
         None => {
-            // the block layer's lock is not waited for: its holder may be waiting for this very
-            // process (a request to another disk of it) – the process tries again
+            // not waited for: its holder may be waiting for this very process (a request to another
+            // disk of it) – the process tries again; nothing changed before
             let Some(mut bl) = BLOCK.try_lock() else { return -EAGAIN };
             let s = Arc::new(Shared {
                 addr,
@@ -227,18 +295,19 @@ fn attach(b: &Bound, arg: u64) -> i64 {
                 waiter: AtomicU32::new(0),
                 served: AtomicU64::new(0),
                 failed: AtomicU64::new(0),
+                again: AtomicU64::new(0),
+                nr: bl.len(),
             });
             bl.push(Box::new(Platte(s.clone())));
             list.push(s.clone());
             s
         }
     };
-    let nr = BLOCK.try_lock().and_then(|bl| bl.iter().position(|d| d.name() == s.name));
     drop(list);
     s.pid.store(proc::current(), Ordering::Release);
     s.holder.store(b.slot + 1, Ordering::Release);
     crate::kprintln!("[pci-griff] {} -> platte {}: {} MB (treiberprozess, blockbruecke)", b.dev.id(), s.name, sectors * SECTOR as u64 >> 20);
-    nr.map_or(0, |n| n as i64)
+    s.nr as i64
 }
 
 fn next(s: &Shared, arg: u64) -> i64 {
@@ -305,13 +374,17 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
 /// The handle in `slot` is gone: its disk has no driver, a request under way fails.
 pub fn detach(slot: usize) {
     for s in BRIDGES.lock().iter() {
+        // The request is failed under the same lock the holder is given up under: a request that is
+        // asked once more goes to the next holder only after this one is gone, and must not be the
+        // one that is failed here (seen with two processors: the repeated request "failed" too).
+        let mut j = s.job.lock();
         if s.holder.compare_exchange(slot + 1, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
-            let mut j = s.job.lock();
             if matches!(j.stage, Stage::Posted | Stage::Taken) {
                 j.stage = Stage::Failed;
             }
             drop(j);
             s.wake_waiter();
+            proc::carried::lost(s.addr);
         }
     }
 }
@@ -322,7 +395,8 @@ pub fn text(out: &mut String) {
     let (loans, vain) = proc::lend::counts();
     for s in BRIDGES.lock().iter() {
         let state = if s.holder.load(Ordering::Acquire) == 0 { "ohne-treiber" } else { "bedient" };
-        let _ = writeln!(out, "platte {} {state} auftraege:{} fehler:{} leihen:{loans} vergeblich:{vain}", s.name, s.served.load(Ordering::Relaxed), s.failed.load(Ordering::Relaxed));
+        let (again, pid) = (s.again.load(Ordering::Relaxed), s.pid.load(Ordering::Relaxed));
+        let _ = writeln!(out, "platte {} {state} auftraege:{} fehler:{} leihen:{loans} vergeblich:{vain} wiederholt:{again} prozess:{pid}", s.name, s.served.load(Ordering::Relaxed), s.failed.load(Ordering::Relaxed));
     }
 }
 

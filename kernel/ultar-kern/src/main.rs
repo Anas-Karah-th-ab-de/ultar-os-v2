@@ -307,6 +307,9 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         iommu::init(boot.rsdp, &boot, &devs);
     }
     driver::bind_all(devs);
+    // disk controllers handed to a driver process: the driver the kernel carries starts now,
+    // before the disks are read (proc/carried.rs)
+    proc::carried::start_disks();
     kernspeed::mark("treiber gebunden");
     iommu::report();
     kernspeed::mark("netz");

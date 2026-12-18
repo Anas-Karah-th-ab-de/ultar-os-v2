@@ -14,19 +14,30 @@
 //! command register's decode, bus-master and INTx-off bits), and the teardown when the process
 //! ends. This is the only crate with `unsafe` for it; drivers above it have none.
 
+mod anzeige;
 mod block;
+mod find;
+mod hci;
+mod kamera;
 mod netz;
+mod port;
 mod small_bar;
 mod ton;
 pub mod virtio;
+pub use anzeige::{decode_want, modes_record, split_attach, FB_EDID_MAX, FB_MODES_MAX};
 pub use block::{BlockRequest, BLK_MAX, BLK_PENDING};
+#[cfg(test)]
+use find::{all_in, find_in};
+pub use find::{find, find_all, find_class, find_subclass};
+pub use hci::{HCI_PENDING, MAX_RECORD};
+pub use kamera::{Wanted, CAM_PENDING, MAX_PICTURE};
 pub use netz::{MAX_FRAME, NET_PENDING};
+pub use port::PORT_WORDS;
 pub use ton::{MAX_SOUND_IO, SND_PENDING};
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
 use std::os::fd::AsRawFd;
-use std::path::Path;
 use std::sync::atomic::{fence, Ordering};
 
 /// The node.
@@ -78,68 +89,6 @@ impl Address {
             func: func.parse().ok().filter(|f| *f < 8)?,
         })
     }
-}
-
-/// The first device `vendor:device` in `/sys/bus/pci/devices`.
-pub fn find(vendor: u16, device: u16) -> Option<Address> {
-    find_in(Path::new("/sys/bus/pci/devices"), vendor, device)
-}
-
-/// Every device `vendor:device` in `/sys/bus/pci/devices`, in address order (the ports of a card
-/// with several functions).
-pub fn find_all(vendor: u16, device: u16) -> Vec<Address> {
-    all_in(Path::new("/sys/bus/pci/devices"), vendor, device)
-}
-
-/// Every device of class `class` (`class << 16 | subclass << 8 | interface`, the sysfs file
-/// `class`) in `/sys/bus/pci/devices`, in address order.
-pub fn find_class(class: u32) -> Vec<Address> {
-    class_in(Path::new("/sys/bus/pci/devices"), class)
-}
-
-fn class_in(dir: &Path, class: u32) -> Vec<Address> {
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .collect();
-    names.sort();
-    names
-        .into_iter()
-        .filter_map(|name| {
-            let text = std::fs::read_to_string(dir.join(&name).join("class")).ok()?;
-            let found = u32::from_str_radix(text.trim().trim_start_matches("0x"), 16).ok()?;
-            (found == class).then(|| Address::parse(&name)).flatten()
-        })
-        .collect()
-}
-
-fn find_in(dir: &Path, vendor: u16, device: u16) -> Option<Address> {
-    all_in(dir, vendor, device).into_iter().next()
-}
-
-fn all_in(dir: &Path, vendor: u16, device: u16) -> Vec<Address> {
-    let hex = |p: &Path| -> Option<u16> {
-        let text = std::fs::read_to_string(p).ok()?;
-        u16::from_str_radix(text.trim().trim_start_matches("0x"), 16).ok()
-    };
-    let Ok(entries) = std::fs::read_dir(dir) else {
-        return Vec::new();
-    };
-    let mut names: Vec<String> = entries
-        .filter_map(|e| e.ok()?.file_name().into_string().ok())
-        .collect();
-    names.sort();
-    names
-        .into_iter()
-        .filter_map(|name| {
-            let at = dir.join(&name);
-            (hex(&at.join("vendor"))? == vendor && hex(&at.join("device"))? == device)
-                .then(|| Address::parse(&name))
-                .flatten()
-        })
-        .collect()
 }
 
 /// One BAR as the kernel reports it.
@@ -215,15 +164,26 @@ impl Device {
     /// Opens the node and binds `at`. `EACCES`: not in the window or no right; `EPERM`: the kernel
     /// keeps the device (or its DMA is not isolated); `EBUSY`: another holder.
     pub fn bind(at: Address) -> io::Result<Device> {
-        let file = OpenOptions::new().read(true).write(true).open(NODE)?;
-        let device = Device { file };
-        device.ioctl(UPCI_BIND, at.packed())?;
+        let device = Device::node()?;
+        device.try_bind(at)?;
         Ok(device)
+    }
+
+    /// Opens the node without a device: [`Device::try_bind`] gives it one. A driver that stands
+    /// by for another one opens early and binds when the device is free - without a path lookup.
+    pub fn node() -> io::Result<Device> {
+        let file = OpenOptions::new().read(true).write(true).open(NODE)?;
+        Ok(Device { file })
+    }
+
+    /// Binds `at` to a handle from [`Device::node`]; errors as [`Device::bind`].
+    pub fn try_bind(&self, at: Address) -> io::Result<()> {
+        self.ioctl(UPCI_BIND, at.packed()).map(|_| ())
     }
 
     fn ioctl(&self, req: u64, arg: u64) -> io::Result<u64> {
         // SAFETY: `ioctl` on our own descriptor; requests take a plain integer except `UPCI_INFO` and
-        // the bridges' (`netz.rs`, `ton.rs`, `block.rs`), whose callers pass a live buffer of the size the kernel
+        // the bridges' (`netz.rs`, `ton.rs`, `block.rs`, `kamera.rs`, `hci.rs`) and `port.rs`'s word string, whose callers pass a live buffer of the size the kernel
         // reads or writes.
         errno(unsafe { libc::syscall(libc::SYS_ioctl, self.file.as_raw_fd(), req, arg) })
     }

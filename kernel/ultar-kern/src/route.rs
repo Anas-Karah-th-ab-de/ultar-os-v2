@@ -102,6 +102,64 @@ pub fn lookup_from(src: [u8; 4], dst: [u8; 4]) -> Option<Hop> {
     mine.and_then(|n| pick(&t, dst, Some(n))).or_else(|| pick(&t, dst, None)).and_then(|r| hop(r, dst))
 }
 
+/// Die Verteilung neuer TCP-Verbindungen über die Standardwege (zuletzt vergebene Stelle).
+static SPREAD: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
+/// Karten, über die ein Verbindungsaufbau unbeantwortet blieb, mit dem Zeitpunkt (ms seit Start),
+/// bis zu dem sie aus der Verteilung bleiben.
+static NO_WAY: Mutex<Vec<(usize, u64)>> = Mutex::new(Vec::new());
+/// So lange setzt eine Karte nach einem unbeantworteten Verbindungsaufbau aus.
+const NO_WAY_MS: u64 = 60_000;
+
+/// Abstand zur besten Metrik, bis zu dem ein Standardweg mitverteilt wird: der Netzdienst schlägt
+/// „kein Internet hinter dem Router“ (+1000) und getaktete Netze (+100) auf – die bleiben außen vor.
+const SPREAD_METRIC: u32 = 100;
+
+/// Die Karten mit Standardweg, die gerade an der Verteilung teilnehmen (aufsteigend).
+fn spread_nics(t: &[Route], now: u64) -> Vec<usize> {
+    let blocked = NO_WAY.lock().iter().filter(|b| b.1 > now).map(|b| b.0).collect::<Vec<usize>>();
+    let defaults = || t.iter().filter(|r| r.mask == [0; 4] && r.gw != [0; 4]);
+    let Some(best) = defaults().map(|r| r.metric).min() else { return Vec::new() };
+    let mut nics = defaults().filter(|r| r.metric < best.saturating_add(SPREAD_METRIC)).map(|r| r.nic).filter(|n| !blocked.contains(n)).collect::<Vec<usize>>();
+    nics.sort_unstable();
+    nics.dedup();
+    nics
+}
+
+/// Absender einer neuen TCP-Verbindung zu `dst`, wenn mehrere Wege ins Internet bestehen: führt der
+/// beste Weg über einen Standardweg und haben mehrere Karten einen (WLAN und Kabel), wechseln neue
+/// Verbindungen reihum zwischen ihnen – mehrere Verbindungen zugleich (Store-Stücke, Browser)
+/// nutzen so alle Wege zusammen. `None`: nur ein Weg, oder das Ziel liegt im eigenen Netz.
+pub fn spread_from(dst: [u8; 4]) -> Option<[u8; 4]> {
+    // die Schleife (127/8) und die eigenen Adressen gehen nie hinaus, auch wenn kein Netz sie abdeckt
+    if dst[0] == 127 || own(dst) {
+        return None;
+    }
+    let t = table();
+    if pick(&t, dst, None)?.mask != [0; 4] {
+        return None;
+    }
+    let nics = spread_nics(&t, crate::arch::uptime_ms());
+    if nics.len() < 2 {
+        return None;
+    }
+    let i = SPREAD.fetch_add(1, core::sync::atomic::Ordering::Relaxed) % nics.len();
+    crate::dhcp::if_config(nics[i]).map(|c| c.ip)
+}
+
+/// Ein Verbindungsaufbau von `src` blieb unbeantwortet: dessen Karte setzt eine Minute aus der
+/// Verteilung aus (ein WLAN ohne Internet hält dann nicht jede zweite Verbindung auf).
+pub fn no_way(src: [u8; 4]) {
+    let Some(nic) = crate::dhcp::configs().into_iter().find(|i| i.1.ip == src).map(|i| i.0) else { return };
+    let until = crate::arch::uptime_ms() + NO_WAY_MS;
+    crate::heap::kernel(|| {
+        let mut b = NO_WAY.lock();
+        b.retain(|x| x.0 != nic);
+        if crate::mem::try_reserve(&mut *b, 1) {
+            b.push((nic, until));
+        }
+    });
+}
+
 /// Gehört `ip` einer der Karten?
 pub fn own(ip: [u8; 4]) -> bool {
     crate::dhcp::configs().iter().any(|i| i.1.ip == ip)

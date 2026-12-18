@@ -95,6 +95,10 @@ impl crate::component::fetch::FileSource for SourceFiles<'_> {
     ) -> Result<u64, crate::online::FetchError> {
         self.0.read_file(name, from, max, sink)
     }
+
+    fn parallel(&self) -> Option<&(dyn crate::component::fetch::FileSource + Sync)> {
+        Some(self)
+    }
 }
 
 /// The shared file source is one of the Store's catalogue sources (local files are already

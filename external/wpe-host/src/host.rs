@@ -1,7 +1,7 @@
 //! The host: carries the browser's commands to the engine and what the engine reports to the
 //! browser. A picture goes out as the changed rows of the tab's shared memory; the engine
-//! renders the next one only when the browser has read it (`FrameDone`), so a slow browser
-//! never makes pictures pile up.
+//! renders the next one while the browser shows it, and that one waits until the browser has
+//! read the last (`FrameDone`): a slow browser never makes more than one picture pile up.
 
 use crate::downloads;
 use crate::engine::{Engine, Happened, Picture as _};
@@ -97,8 +97,9 @@ impl<E: Engine> Host<E> {
         Ok(())
     }
 
-    /// The browser has read the picture of `tab`: the engine may render the next one – unless a
-    /// newer one came meanwhile, which goes out first.
+    /// The browser has read the picture of `tab`: a newer one that waited goes out now (and the
+    /// engine may render the one after it). The engine was told about the last one already when
+    /// it was copied (`picture`).
     fn frame_done(&mut self, tab: TabId) -> Result<(), LinkError> {
         let Some(t) = self.tabs.get_mut(&tab) else {
             return Ok(());
@@ -109,7 +110,6 @@ impl<E: Engine> Host<E> {
         if std::mem::take(&mut t.again) {
             return self.picture(tab);
         }
-        self.engine.picture_done(tab);
         Ok(())
     }
 
@@ -203,6 +203,12 @@ impl<E: Engine> Host<E> {
                 if let Some(t) = self.tabs.get_mut(&tab) {
                     t.waiting = true;
                 }
+                // the pixels are in the shared memory now: the engine renders the next picture
+                // while the browser shows this one (before, painting waited for the browser's
+                // FrameDone – painting, copying and showing one after another let far fewer
+                // pictures through than a video has: video stuttered on G1, 17.12.2026). At most
+                // one rendered picture waits for the browser.
+                self.engine.picture_done(tab);
             }
             // a hidden tab, an unchanged picture, a closed tab: the engine may go on
             _ => self.engine.picture_done(tab),

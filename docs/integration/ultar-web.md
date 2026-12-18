@@ -228,4 +228,8 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
   was planned as WPE WebKit in a host of its own.
 - 2026-11-28: owner's decision for Servo as the full engine (`external/servo-host`); the WPE plan is no
   longer followed (its text is in the Git history of this file).
+- 2026-12-17: the browser's cell had no sound – `/run/ultar/audio` is now shared read-only into every cell
+  (`launcher.toml` `shares`), G1: sound in the browser (person). The engine host acknowledges a picture as soon
+  as it is sent (WebKit draws the next one while the browser shows the last); the stutter on G1 is unchanged by
+  it (CPU drawing without GPU, OFFEN-PLAN 2.5c).
 - 2026-12-17: password vault from a KeePass file (GH-1, `keepass` crate), typed only into the page's own fields.

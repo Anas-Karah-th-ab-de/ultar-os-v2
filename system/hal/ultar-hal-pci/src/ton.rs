@@ -1,5 +1,5 @@
 //! The sound bridge of a device handle (kernel: `svcdev/pci/ton.rs`): the driver process of an HDA
-//! sound controller announces the card, learns whether a program holds `/dev/ultar/pcm`, fetches
+//! sound controller (or of a USB host controller, for the USB sound card behind it) announces the card, learns whether a program holds `/dev/ultar/pcm`, fetches
 //! the sound that program wrote and hands over what the card recorded (48 kHz, 16 bit, stereo
 //! interleaved, little endian – whole frames of 4 bytes).
 
@@ -10,6 +10,9 @@ const UPCI_SND_ATTACH: u64 = 0x5550_430c;
 const UPCI_SND_FETCH: u64 = 0x5550_430d;
 const UPCI_SND_DELIVER: u64 = 0x5550_430e;
 const UPCI_SND_STATE: u64 = 0x5550_430f;
+const UPCI_SND_DETACH: u64 = 0x5550_4316;
+/// `snd_attach_usb` argument bit: the card has no output (only a microphone).
+const NO_OUTPUT: u64 = 2;
 
 /// Bit of [`Device::wait`]'s mask: a program opened, closed or wrote sound.
 pub const SND_PENDING: u64 = 1 << 62;
@@ -20,6 +23,18 @@ impl Device {
     /// Announces the device as the sound card; `records`: it has a way in (microphone, line in).
     pub fn snd_attach(&self, records: bool) -> io::Result<()> {
         self.ioctl(UPCI_SND_ATTACH, records as u64).map(|_| ())
+    }
+
+    /// Announces the USB sound card behind this host controller (node `/dev/ultar/pcm-usb0`, or
+    /// `mic-usb0` without `plays`); `records`: it has a microphone.
+    pub fn snd_attach_usb(&self, plays: bool, records: bool) -> io::Result<()> {
+        let arg = records as u64 | if plays { 0 } else { NO_OUTPUT };
+        self.ioctl(UPCI_SND_ATTACH, arg).map(|_| ())
+    }
+
+    /// The card is gone (a USB sound card unplugged): its node goes.
+    pub fn snd_detach(&self) -> io::Result<()> {
+        self.ioctl(UPCI_SND_DETACH, 0).map(|_| ())
     }
 
     /// Whether a program holds the streams now.

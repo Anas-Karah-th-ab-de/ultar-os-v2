@@ -187,6 +187,12 @@ pub fn interval(speed: u32, b_interval: u8) -> u32 {
     31 - units.max(1).leading_zeros()
 }
 
+/// Interval field of an isochronous endpoint's context from `bInterval` (2^(n-1) frames at full
+/// speed, microframes at high speed; the field counts 125-µs steps as 2^n).
+pub fn iso_interval(speed: u32, b_interval: u8) -> u32 {
+    (b_interval.clamp(1, 16) as u32 - 1) + if speed <= 2 { 3 } else { 0 }
+}
+
 /// An interface of a configuration with its endpoints `(address, attributes, packet, interval)`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Interface {
@@ -260,10 +266,12 @@ pub fn boot_device(i: &Interface) -> Option<(Boot, u8, u16, u8)> {
 
 pub mod bot;
 pub mod ecm;
+pub mod hci;
 pub mod hid;
 pub mod hub;
 pub mod input;
 pub mod rndis;
+pub mod uvc;
 
 #[cfg(test)]
 mod tests {
@@ -348,6 +356,12 @@ mod tests {
         assert_eq!(interval(3, 4), 3);
         assert_eq!(interval(3, 0), 0);
         assert_eq!(interval(3, 255), 15);
+        // isochronous: 1 ms at full speed = 8 units -> 2^3; 125 µs at high speed -> 2^0
+        assert_eq!(iso_interval(1, 1), 3);
+        assert_eq!(iso_interval(1, 4), 6);
+        assert_eq!(iso_interval(3, 1), 0);
+        assert_eq!(iso_interval(3, 0), 0);
+        assert_eq!(iso_interval(3, 200), 15);
     }
 
     fn keyboard_config() -> Vec<u8> {

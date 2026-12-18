@@ -1,6 +1,7 @@
 //! `ultar-blocktreiber`: drives a disk from user mode (see the crate's documentation): a virtio
 //! disk, with `--nvme` the first NVMe controller, with `--ahci` the first SATA disk of an AHCI
-//! controller. Without such a disk, or when the kernel
+//! controller, with `--sdhci` the card in the slot of an SD host controller, with `--ide` the first
+//! ATA drive of an IDE controller. Without such a disk, or when the kernel
 //! keeps every one (`\ultar\treiberprozess` does not name it, or the kernel cannot isolate it),
 //! it ends with success: there is nothing to drive.
 //!
@@ -10,7 +11,9 @@
 //! between a request and its answer.
 
 mod ahci_disk;
+mod ide_disk;
 mod nvme_disk;
+mod sdhci_disk;
 mod virtio_disk;
 
 use std::io;
@@ -25,6 +28,12 @@ const VIRTIO_DISKS: [u16; 2] = [0x1042, 0x1001];
 const CLASS_NVME: u32 = 0x01_08_02;
 /// Mass storage, Serial ATA, AHCI.
 const CLASS_AHCI: u32 = 0x01_06_01;
+/// Base system peripheral, SD host controller: without DMA, with SDHCI DMA, vendor specific (the
+/// driver uses none of them: the data goes through the buffer register).
+/// Mass storage, IDE, with any interface byte (compatibility or native channels, with or without
+/// bus-master DMA, which the driver does not use).
+const CLASS_IDE: u16 = 0x01_01;
+const CLASS_SDHCI: [u32; 3] = [0x08_05_00, 0x08_05_01, 0x08_05_02];
 
 fn say(text: &str) {
     eprintln!("blocktreiber: {text}");
@@ -81,6 +90,9 @@ fn serve(dev: &Device, disk: &mut dyn Backend, buf: &mut [u8], n: &mut Counts) -
     }
     Ok(())
 }
+
+/// Time between two looks of a driver that stands by (`--ersatz`).
+const STAND_BY_MS: u64 = 250;
 
 /// Binds the first of `disks` the kernel hands out: it keeps (EPERM) what the switch file does
 /// not name, hands nobody (EACCES) what it cannot isolate; another driver process may hold one
@@ -143,32 +155,83 @@ fn drive(dev: &Device, at: Address, disk: &mut dyn Backend) -> io::Result<()> {
     r
 }
 
+/// Stands by for the driver of one of `disks` (`--ersatz`): everything a start needs from the
+/// file system is done, the node is open. Binds as soon as a disk is free - at once if no driver
+/// holds it - with nothing but calls on the handle, so the kernel can run this process from a
+/// request that waits for the disk (docs/integration/block-bruecke.md "Startplatte").
+fn stand_by(disks: &[Address]) -> io::Result<Option<(Device, Address)>> {
+    let dev = Device::node().map_err(|e| fail("knoten oeffnen", e))?;
+    loop {
+        let mut kept = 0;
+        for at in disks {
+            match dev.try_bind(*at) {
+                Ok(()) => return Ok(Some((dev, *at))),
+                Err(e) if matches!(e.raw_os_error(), Some(1 | 13)) => kept += 1,
+                Err(e) if e.raw_os_error() == Some(16) => {}
+                Err(e) => return Err(fail("binden", e)),
+            }
+        }
+        if kept == disks.len() {
+            return Ok(None);
+        }
+        std::thread::sleep(std::time::Duration::from_millis(STAND_BY_MS));
+    }
+}
+
 fn run() -> io::Result<()> {
-    if std::env::args().any(|a| a == "--nvme") {
-        let found = ultar_hal_pci::find_class(CLASS_NVME);
-        let Some((dev, at)) = bind("nvme", &found)? else {
-            return Ok(());
-        };
-        let mut disk = nvme_disk::Disk::open(&dev).map_err(|e| fail("nvme", e))?;
-        return drive(&dev, at, &mut disk);
-    }
-    if std::env::args().any(|a| a == "--ahci") {
-        let found = ultar_hal_pci::find_class(CLASS_AHCI);
-        let Some((dev, at)) = bind("ahci", &found)? else {
-            return Ok(());
-        };
-        let mut disk = ahci_disk::Disk::open(&dev).map_err(|e| fail("ahci", e))?;
-        return drive(&dev, at, &mut disk);
-    }
-    let found: Vec<_> = VIRTIO_DISKS
-        .iter()
-        .flat_map(|&d| ultar_hal_pci::find_all(VIRTIO, d))
-        .collect();
-    let Some((dev, at)) = bind("virtio", &found)? else {
+    let has = |o: &str| std::env::args().any(|a| a == o);
+    let (what, found) = if has("--nvme") {
+        ("nvme", ultar_hal_pci::find_class(CLASS_NVME))
+    } else if has("--ahci") {
+        ("ahci", ultar_hal_pci::find_class(CLASS_AHCI))
+    } else if has("--ide") {
+        ("ide", ultar_hal_pci::find_subclass(CLASS_IDE))
+    } else if has("--sdhci") {
+        let all = CLASS_SDHCI
+            .iter()
+            .flat_map(|&c| ultar_hal_pci::find_class(c));
+        ("sdhci", all.collect())
+    } else {
+        let all = VIRTIO_DISKS
+            .iter()
+            .flat_map(|&d| ultar_hal_pci::find_all(VIRTIO, d));
+        ("virtio", all.collect())
+    };
+    let bound = if has("--ersatz") {
+        stand_by(&found)?
+    } else {
+        bind(what, &found)?
+    };
+    let Some((dev, at)) = bound else {
         return Ok(());
     };
-    let mut disk = virtio_disk::Disk::open(&dev)?;
-    drive(&dev, at, &mut disk)
+    match what {
+        "nvme" => drive(
+            &dev,
+            at,
+            &mut nvme_disk::Disk::open(&dev).map_err(|e| fail("nvme", e))?,
+        ),
+        "ahci" => drive(
+            &dev,
+            at,
+            &mut ahci_disk::Disk::open(&dev).map_err(|e| fail("ahci", e))?,
+        ),
+        "ide" => match ide_disk::Disk::open(&dev).map_err(|e| fail("ide", e))? {
+            Some(mut ata) => drive(&dev, at, &mut ata),
+            None => {
+                say("kein ata-laufwerk am controller - nichts zu tun");
+                Ok(())
+            }
+        },
+        "sdhci" => match sdhci_disk::Disk::open(&dev).map_err(|e| fail("sdhci", e))? {
+            Some(mut card) => drive(&dev, at, &mut card),
+            None => {
+                say("keine karte im leser - nichts zu tun");
+                Ok(())
+            }
+        },
+        _ => drive(&dev, at, &mut virtio_disk::Disk::open(&dev)?),
+    }
 }
 
 fn main() -> ExitCode {

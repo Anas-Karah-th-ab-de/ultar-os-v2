@@ -79,16 +79,29 @@
 #       an Intel 82540EM (KARTE=e1000, only where the switch names 8086:100e; without it the kernel driver keeps it)
 #       and a Realtek RTL8139 (KARTE=rtl8139, 256-byte register BAR in a page of its own; handed over because the
 #       kernel isolates it, without VT-d and with `kern` gen-rtl8139 keeps it),
+#   5o5c. the same over VMware's vmxnet3 (KARTE=vmxnet3, `ultar-netztreiber --vmxnet3`, MSI-X entry 0 for the
+#       queues and the link events): handed over because the kernel isolates it; without VT-d and with `kern`
+#       the kernel driver vmxnet3 keeps it,
+#   5o5d. the same over an Intel 82576 (KARTE=igb, `ultar-netztreiber --igb`, MSI, queue 0 enabled in RXDCTL/TXDCTL):
+#       handed over because the kernel isolates it; without VT-d nobody takes it (the kernel has no driver for it),
 #   5o6. the USB host controller driven by a process (usb-treiber.sh, USB-TREIBER: ALLES OK): ultar-usbtreiber
 #       drives the xHCI controller behind VT-d, its keyboard and mouse are virtual input devices – key, pointer,
 #       unplug and plug, SIGKILL and restart; without VT-d the kernel driver keeps the controller,
 #   5o7. the HDA sound card driven by a process (ton-treiber.sh, TON-TREIBER: ALLES OK): ultar-tontreiber drives
 #       intel-hda behind VT-d, /dev/ultar/pcm plays and records over the sound bridge (440 Hz in QEMU's WAV),
 #       SIGKILL and restart; without VT-d the kernel driver gen-hda keeps the card,
+#   5o7b. the virtio-gpu screen driven by a process (anzeige-treiber.sh, ANZEIGE-TREIBER: ALLES OK):
+#       ultar-anzeigetreiber shows the console's picture memory (display bridge), a mode change, SIGKILL and
+#       restart with the console kept, virtio-gpu-pci and virtio-vga; without VT-d the kernel's virtio-gpu,
 #   5o8. a disk driven by a process (platten-treiber.sh, PLATTEN-TREIBER: ALLES OK): ultar-blocktreiber drives a
 #       second virtio disk behind VT-d over the block bridge; the kernel path waits in place and lends its
 #       processor to the driver (proc::lend) – probe from the console, ext4 mounted and read by a program,
 #       SIGKILL and restart, with one processor and with two; without VT-d the kernel driver keeps the disk,
+#   5o9. the boot disk driven by a process (start-platte.sh, START-PLATTE: ALLES OK): a second kernel image built
+#       with KERN_FEATURES=startplatte carries ultar-blocktreiber; the system starts from virtio-blk, NVMe and
+#       AHCI behind VT-d through the block bridge, the driver is killed while a program writes and the process
+#       that stands by takes over, the ext4 is clean on the host; fallback to the kernel driver; without VT-d
+#       the kernel keeps the disk,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -358,8 +371,9 @@ if IMG=out/ultar-kern-esp.img KARTE=e1000e NETZ_TREIBER_LOG=out/netz-treiber-e10
 else
   echo "FAIL  NETZ-TREIBER (e1000e)"; tail -40 "${NETZ_E1000_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber-e1000e.txt"}" || true; gate_failed
 fi
-# Cards without MSI (line interrupt): an Intel 82540EM by the switch, a Realtek RTL8139 by isolation.
-for KARTE_LINE in e1000 rtl8139; do
+# Cards without MSI (line interrupt): an Intel 82540EM by the switch, a Realtek RTL8139 by isolation;
+# VMware's vmxnet3 (MSI-X) and an Intel 82576 (igb, MSI) by isolation.
+for KARTE_LINE in e1000 rtl8139 vmxnet3 igb; do
   SUM="${TMPDIR:-/tmp}/netz-treiber-$KARTE_LINE.txt"
   if IMG=out/ultar-kern-esp.img KARTE=$KARTE_LINE NETZ_TREIBER_LOG=out/netz-treiber-$KARTE_LINE.log bash tools/kern-test/netz-treiber.sh > "$SUM" 2>&1; then
     echo "ok    $(tail -1 "$SUM") ($KARTE_LINE)"
@@ -381,13 +395,29 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/ton-treiber.sh > "${TON_TREIB
 else
   echo "FAIL  TON-TREIBER"; tail -40 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}" || true; gate_failed
 fi
+# The virtio-gpu screen driven by a process (ultar-anzeigetreiber): the console on the kernel's picture memory
+# over the display bridge, a mode change, crash and restart, virtio-gpu-pci and virtio-vga, and the
+# counter-check without VT-d (tools/kern-test/anzeige-treiber.sh).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/anzeige-treiber.sh > "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}")"
+else
+  echo "FAIL  ANZEIGE-TREIBER"; grep -aE "^FAIL|FEHLER" "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}" | head -40 || true; gate_failed
+fi
 # A disk driven by a process (ultar-blocktreiber): the block bridge and the processor on loan, with one
 # processor and with two, crash and restart, counter-check without VT-d; virtio-blk, NVMe and AHCI
 # (tools/kern-test/platten-treiber.sh).
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/platten-treiber.sh > "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}")"
 else
-  echo "FAIL  PLATTEN-TREIBER"; tail -40 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" || true; gate_failed
+  echo "FAIL  PLATTEN-TREIBER"; grep -aE "^FAIL|FEHLER" "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" | head -80 || true; gate_failed
+fi
+# The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
+# block driver inside the image); the script builds it under its own name, the image of the other gates stays
+# as it is (tools/kern-test/start-platte.sh).
+if bash tools/kern-test/start-platte.sh > "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}")"
+else
+  echo "FAIL  START-PLATTE"; grep -aE "^FAIL|FEHLER" "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" | head -80 || true; gate_failed
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then

@@ -6,8 +6,9 @@ use ultar_hal_pci::{Device, DmaBuffer};
 use ultar_usbtreiber::{trb, RingPos};
 
 pub const PAGE: usize = 4096;
-/// Pages of the arena (512 KiB): contexts, rings and buffers of the controller and its devices.
-const PAGES: usize = 128;
+/// Pages of the arena (1 MiB, the most one buffer of the device handle holds): contexts, rings and
+/// buffers of the controller and its devices; a streaming camera takes up to 65 of them.
+const PAGES: usize = 256;
 
 pub struct Arena<'a> {
     buf: DmaBuffer<'a>,

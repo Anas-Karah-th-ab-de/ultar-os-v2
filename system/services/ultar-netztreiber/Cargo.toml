@@ -12,3 +12,4 @@ path = "src/main.rs"
 
 [dependencies]
 ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }
+ultar-ringe = { path = "../../../drivers/kernel/ringe" }

@@ -122,28 +122,33 @@ fn content(obj: &MemObj) -> Option<Arc<Vec<u8>>> {
     }
 }
 
-/// Write the file objects mapped in `[va, va + len)` of `p` to their files (`msync`, `munmap`); the
-/// descriptors of `p` that hold such a file take the stored bytes.
-pub fn sync_range(p: &mut Proc, va: u64, len: u64) {
+/// Write the file objects mapped in `[va, va + len)` of the caller to their files (`msync`, `munmap`); the
+/// descriptors of the caller that hold such a file take the stored bytes.
+pub fn sync_range(va: u64, len: u64) {
     if FILES.lock().is_empty() {
         return;
     }
-    let objs: Vec<Arc<MemObj>> = p
-        .space()
-        .shared
-        .lock()
-        .iter()
-        .filter(|r| r.0 < va + len && r.1 > va)
-        .filter_map(|r| match &r.2 {
-            crate::memfd::Backing::Obj(o, true, _) => Some(o.clone()),
-            _ => None,
-        })
-        .collect();
+    // the objects are looked up under the process lock, stored without it (the file system may wait
+    // for a disk that a driver process serves - that wait needs the process lock, proc::lend), and
+    // the caller's descriptors learn the stored content under the lock again
+    let objs: Vec<Arc<MemObj>> = crate::syscall::with(|p| {
+        p.space()
+            .shared
+            .lock()
+            .iter()
+            .filter(|r| r.0 < va + len && r.1 > va)
+            .filter_map(|r| match &r.2 {
+                crate::memfd::Backing::Obj(o, true, _) => Some(o.clone()),
+                _ => None,
+            })
+            .collect()
+    })
+    .unwrap_or_default();
     for o in objs {
         let Some((path, _)) = path_of(&o) else { continue };
         let Some(bytes) = content(&o) else { continue };
         if crate::fs::store_file(&path, bytes.clone()) {
-            refresh_fds(p, &path, &bytes);
+            crate::syscall::with(|p| refresh_fds(p, &path, &bytes));
         }
     }
 }

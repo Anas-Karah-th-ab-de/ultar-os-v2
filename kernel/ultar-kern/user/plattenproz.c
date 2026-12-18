@@ -9,6 +9,10 @@
 //                                     kernel while the waiting processor runs the driver
 //   plattenproz absturz <datei>       SIGKILL the driver: the disk stays, without driver; reading
 //                                     a file not read before fails in time instead of hanging
+//   plattenproz wechsel <datei> <mb>  the disk under / hangs on a driver the kernel carries and keeps
+//                                     (tools/kern-test/start-platte.sh): write <mb> MB with syncs while
+//                                     the driver is killed - the process that stands by takes over,
+//                                     no call fails, the file reads back as written
 //   plattenproz ruhe <s>              wait (a program in the background gets its say)
 //   plattenproz ende                  SIGKILL the driver and wait until its disk has none
 //   plattenproz treiber frech|haengt  (started by `treiberprozess /bin/plattenproz 1af4:1042 -- treiber ...`)
@@ -18,7 +22,7 @@
 //                                     The request fails after its time; the kernel goes on.
 //
 // Verdict lines: "PLATTENPROZ-WARTE: ALLES OK" / "PLATTENPROZ-LIES: ALLES OK" /
-// "PLATTENPROZ-ABSTURZ: ALLES OK" / "PLATTENPROZ-ENDE: ALLES OK".
+// "PLATTENPROZ-ABSTURZ: ALLES OK" / "PLATTENPROZ-ENDE: ALLES OK" / "PLATTENPROZ-WECHSEL: ALLES OK".
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -28,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -60,6 +65,69 @@ static int griffe(const char *needle) {
     if (k < 0) return 0;
     b[k] = 0;
     return strstr(b, needle) != NULL;
+}
+
+/* The pid of the process that serves the disk right now (" bedient ... prozess:N"); 0: none. */
+static pid_t serving_pid(void) {
+    char b[2048];
+    int fd = open("/proc/ultar/pci-griffe", O_RDONLY);
+    if (fd < 0) return 0;
+    ssize_t k = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (k < 0) return 0;
+    b[k] = 0;
+    char *l = strstr(b, " bedient ");
+    char *p = l ? strstr(l, " prozess:") : NULL;
+    return p ? (pid_t)atoi(p + 9) : 0;
+}
+
+static unsigned char pattern(unsigned long i) { return (unsigned char)((i * 2654435761UL) >> 13); }
+
+/* The driver of the disk under `/` ends in the middle of a write: the kernel keeps a second
+ * process that stands by, it takes the disk over, and nothing the program does fails. */
+static int change(const char *path, unsigned long mb) {
+    static unsigned char buf[65536];
+    pid_t before = serving_pid();
+    CHECK(before > 1, "a process serves the disk (%d)", (int)before);
+    pid_t killer = fork();
+    if (killer == 0) {
+        usleep(150000);
+        _exit(kill(before, SIGKILL) != 0);
+    }
+    int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    CHECK(fd >= 0, "open %s for writing", path);
+    unsigned long total = mb << 20, done = 0, s = 0;
+    int bad = 0;
+    double t0 = now();
+    while (fd >= 0 && done < total && !bad) {
+        for (unsigned long i = 0; i < sizeof buf; i++) buf[i] = pattern(done + i);
+        bad = write(fd, buf, sizeof buf) != (ssize_t)sizeof buf || ((done >> 16) % 8 == 7 && fsync(fd) != 0);
+        done += sizeof buf;
+    }
+    CHECK(!bad && done == total, "%lu MB written and synced while the driver ended (%.1f s)", mb, now() - t0);
+    if (fd >= 0) CHECK(fsync(fd) == 0 && close(fd) == 0, "last sync and close");
+    int st = -1;
+    waitpid(killer, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "SIGKILL to the driver process %d", (int)before);
+    pid_t after = 0;
+    for (int i = 0; i < 50 && (after <= 1 || after == before); i++) {
+        after = serving_pid();
+        if (after <= 1 || after == before) usleep(100000);
+    }
+    CHECK(after > 1 && after != before, "another process serves the disk now (%d)", (int)after);
+    fd = open(path, O_RDONLY);
+    done = 0;
+    bad = fd < 0;
+    for (ssize_t k; !bad && (k = read(fd, buf, sizeof buf)) > 0; done += (unsigned long)k)
+        for (ssize_t i = 0; i < k; i++) {
+            bad |= buf[i] != pattern(done + (unsigned long)i);
+            s = (s * 31 + buf[i]) & 0xffffffffUL;
+        }
+    if (fd >= 0) close(fd);
+    CHECK(!bad && done == total, "read back: %lu bytes as written", done);
+    printf("PLATTENPROZ-WECHSEL: summe %lu\n", (s + done) & 0xffffffffUL);
+    printf(fails ? "PLATTENPROZ-WECHSEL: %d FEHLER\n" : "PLATTENPROZ-WECHSEL: ALLES OK\n", fails);
+    return fails != 0;
 }
 
 /* The pid of the driver process (the kernel console started it: `treiberprozess`); 0: none. */
@@ -131,8 +199,12 @@ static void *sum(void *arg) {
 #define UPCI_BLK_NEXT 0x55504311UL
 #define UPCI_BLK_DONE 0x55504312UL
 
-/* bus << 8 | dev << 3 | func of the first virtio disk (1af4:1042), or -1 */
-static long find_disk(void) {
+/* bus << 8 | dev << 3 | func of the first device vendor:device, or -1 */
+static long find_dev(unsigned vendor, unsigned device);
+/* the first virtio disk (1af4:1042) */
+static long find_disk(void) { return find_dev(0x1af4, 0x1042); }
+
+static long find_dev(unsigned vendor, unsigned device) {
     DIR *d = opendir("/sys/bus/pci/devices");
     struct dirent *e;
     long found = -1;
@@ -146,7 +218,7 @@ static long find_disk(void) {
             if (fd >= 0 && read(fd, id[i], 15) < 0) id[i][0] = 0;
             if (fd >= 0) close(fd);
         }
-        if (strtoul(id[0], 0, 16) == 0x1af4 && strtoul(id[1], 0, 16) == 0x1042) found = (long)(b << 8 | s << 3 | f);
+        if (strtoul(id[0], 0, 16) == vendor && strtoul(id[1], 0, 16) == device) found = (long)(b << 8 | s << 3 | f);
     }
     if (d) closedir(d);
     return found;
@@ -183,9 +255,76 @@ static int bad_driver(const char *how) {
     }
 }
 
+#define UPCI_PORT_IN 0x55504313UL
+#define UPCI_PORT_OUT 0x55504314UL
+#define UPCI_PORT_STR 0x55504315UL
+
+/* one port call: its result, or -errno */
+static long port_call(int fd, unsigned long req, unsigned long arg) {
+    long r = syscall(SYS_ioctl, fd, req, arg);
+    return r < 0 ? -errno : r;
+}
+
+static void port_want(const char *what, long got, int ok) {
+    printf("%s %s (%ld)\n", ok ? "ok   " : "FEHLER", what, got);
+    if (!ok) fails++;
+}
+
+/* The ports of an IDE controller in compatibility mode (8086:7010): its channels are reachable,
+   nothing else of the machine - not the keyboard controller, not the PCI configuration ports. */
+static int ports(void) {
+    static unsigned char sector[1024];
+    int fd = open("/dev/ultar/pci", O_RDWR);
+    long at = find_dev(0x8086, 0x7010), r;
+    if (fd < 0 || at < 0) {
+        printf("PLATTENPROZ-PORTS: FEHLER (fd %d, geraet %ld)\n", fd, at);
+        return 1;
+    }
+    port_want("ungebunden: kein port", port_call(fd, UPCI_PORT_IN, 0x1f7 | 1UL << 16), port_call(fd, UPCI_PORT_IN, 0x1f7 | 1UL << 16) == -EINVAL);
+    if (syscall(SYS_ioctl, fd, UPCI_BIND, at) != 0) {
+        printf("PLATTENPROZ-PORTS: FEHLER (binden, errno %d)\n", errno);
+        return 1;
+    }
+    r = port_call(fd, UPCI_PORT_IN, 0x1f7 | 1UL << 16);
+    port_want("status des ersten kanals lesbar", r, r >= 0 && r <= 0xff);
+    r = port_call(fd, UPCI_PORT_IN, 0x376 | 1UL << 16);
+    port_want("steuerport des zweiten kanals lesbar", r, r >= 0);
+    r = port_call(fd, UPCI_PORT_OUT, 0x3f6 | 1UL << 16 | 2UL << 32);
+    port_want("steuerport des ersten kanals schreibbar", r, r == 0);
+    r = port_call(fd, UPCI_PORT_IN, 0x60 | 1UL << 16);
+    port_want("tastatur-controller 0x60 abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_OUT, 0xcf8 | 4UL << 16 | 0x80000000UL << 32);
+    port_want("pci-konfiguration 0xcf8 abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_OUT, 0x64 | 1UL << 16 | 0xfeUL << 32);
+    port_want("neustart ueber 0x64 abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f8 | 1UL << 16);
+    port_want("gleich hinter dem kanal abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x3f7 | 1UL << 16);
+    port_want("neben dem steuerport (diskette) abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f6 | 4UL << 16);
+    port_want("breite ueber das kanalende hinaus abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f1 | 2UL << 16);
+    port_want("ungerade breite adresse abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f0 | 3UL << 16);
+    port_want("breite 3 abgewiesen", r, r == -EPERM);
+    unsigned long str[3] = {0x60, 4, (unsigned long)sector};
+    r = port_call(fd, UPCI_PORT_STR, (unsigned long)str);
+    port_want("wortfolge an 0x60 abgewiesen", r, r == -EPERM);
+    unsigned long big[3] = {0x1f0, 257, (unsigned long)sector};
+    r = port_call(fd, UPCI_PORT_STR, (unsigned long)big);
+    port_want("wortfolge ueber einen sektor abgewiesen", r, r == -EINVAL);
+    unsigned long wild[3] = {0x1f0, 4, 0x10};
+    r = port_call(fd, UPCI_PORT_STR, (unsigned long)wild);
+    port_want("wortfolge in fremden speicher abgewiesen", r, r == -EFAULT);
+    printf("PLATTENPROZ-PORTS: %s\n", fails ? "FEHLER" : "ALLES OK");
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc >= 3 && !strcmp(argv[1], "treiber")) return bad_driver(argv[2]);
+    if (argc >= 2 && !strcmp(argv[1], "ports")) return ports();
+    if (argc >= 4 && !strcmp(argv[1], "wechsel")) return change(argv[2], strtoul(argv[3], NULL, 10));
     if (argc >= 3 && !strcmp(argv[1], "ruhe")) return sleep((unsigned)atoi(argv[2])) != 0;
     if (argc >= 2 && !strcmp(argv[1], "ende")) {
         pid_t pid = driver_pid();

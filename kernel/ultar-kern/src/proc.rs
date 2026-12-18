@@ -16,6 +16,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
+pub mod carried;
 pub mod lend;
 pub mod nap;
 
@@ -967,6 +968,18 @@ pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: c
     Ok(pid)
 }
 
+/// [`spawn_treiber`] for a driver program the kernel carries in its own image (`data`, a static
+/// program: nothing is read from a disk - it is the driver of one, `proc/carried.rs`).
+pub fn spawn_treiber_image(data: &[u8], name: &str, argv: Vec<String>, window: crate::svcdev::pci::DeviceWindow) -> Result<u64, String> {
+    let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(data, name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
+    let mut p = made?;
+    p.g.iso.devices = Some(window);
+    let pid = p.pid;
+    PROCS.lock().push(p);
+    crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
+    Ok(pid)
+}
+
 /// Gruppen-Kennungen der Hintergrund-Dienste (Wurzeln; Nachkommen zählen mit)
 static HINTERGRUND: Mutex<Vec<u64>> = Mutex::new(Vec::new());
 
@@ -1051,7 +1064,12 @@ fn spawn_as(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>,
 
 fn spawn_in(path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
     let data = fs::read_all(path).ok_or_else(|| alloc::format!("{path}: nicht gefunden"))?;
-    let img = load_elf(&data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
+    spawn_data(&data, path, argv, envp, want, res, rights)
+}
+
+/// [`spawn_in`] for a program whose file content is `data` (`path` is only its name).
+fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, want: Option<u64>, res: u16, rights: Rights) -> Result<Box<Proc>, String> {
+    let img = load_elf(data, &argv, &envp, path, &|p| fs::read_all(p)).map_err(|e| alloc::format!("{path}: {e}"))?;
     let kstack = crate::kstack::KStack::new(KSTACK).ok_or_else(|| alloc::format!("{path}: {NO_MEMORY}"))?;
     let pids = crate::groups::PidCharge::new(res).ok_or_else(|| alloc::format!("{path}: zu viele Prozesse"))?;
     let pid = want.unwrap_or_else(|| NEXT_PID.fetch_add(1, Ordering::Relaxed));
@@ -1140,6 +1158,8 @@ static PICKS: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; c
 /// Threads of one group run on several cores at once; inside the kernel only one of them works at
 /// a time (the address space's mark, `paging/mark.rs`).
 fn run_one() -> Option<bool> {
+    bury();
+    carried::watch();
     crate::oom::watch();
     crate::groups::freeze::look();
     let cpu = crate::percpu::id();
@@ -1671,6 +1691,21 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
+/// Files of groups that ended, to be closed without the process lock (`end_group`, `bury`).
+static GRAVE: Mutex<Vec<Fd>> = Mutex::new(Vec::new());
+static GRAVE_SET: AtomicBool = AtomicBool::new(false);
+
+/// Closes the files that ended groups left behind: written ones are stored. Called by the scheduler
+/// of every core before it picks a thread, and before the machine is switched off - never under the
+/// process lock and never on a processor on loan (its owner holds locks of the file system).
+pub fn bury() {
+    if !GRAVE_SET.swap(false, Ordering::AcqRel) {
+        return;
+    }
+    let files = core::mem::take(&mut *GRAVE.lock());
+    drop(files);
+}
+
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
 fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
@@ -1696,7 +1731,17 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         crate::acct::note_rss(&mut g);
         let fds = core::mem::take(&mut g.fds);
         let space = g.space.take();
-        drop(fds);
+        // Files leave after the process lock is released (`bury`): the last close of a written file
+        // stores it, and the file system may wait for a disk behind a driver process - a wait that
+        // needs this lock (proc::lend). Until then the descriptions keep the content, so an open of
+        // the same path reads what was written (ofile.rs). Everything else goes at once: pipes and
+        // sockets tell their peers, the memory is free when the parent's `wait` returns.
+        let (files, rest): (Vec<Fd>, Vec<Fd>) = fds.into_iter().flatten().partition(|d| matches!(d.kind, FdKind::File { .. }));
+        drop(rest);
+        if !files.is_empty() {
+            GRAVE.lock().extend(files);
+            GRAVE_SET.store(true, Ordering::Release);
+        }
         drop(space);
     }
     let orphans: Vec<(u64, u64, u8)> = ps.iter().filter(|c| c.ppid == tgid && c.tgid != tgid).map(|c| (c.tgid, c.pid, c.pdeathsig)).collect();

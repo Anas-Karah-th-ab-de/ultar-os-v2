@@ -57,8 +57,8 @@ pub fn may(f: &TrapFrame) -> bool {
         1 => matches!(f.rdi, 1 | 2) || crate::svcdev::uinput::is_node(f.rdi),
         // close: only such an input device (the device was pulled)
         3 => crate::svcdev::uinput::is_node(f.rdi),
-        // mmap: only memory of its own (no file)
-        9 => f.r8 as i64 == -1,
+        // mmap: memory of its own (no file), or registers of its device (the handle)
+        9 => f.r8 as i32 == -1 || crate::svcdev::pci::is_handle(f.r8),
         // mprotect, munmap, brk, signal mask and return, sched_yield, madvise, nanosleep, getpid,
         // exit, gettid, futex, clock_gettime, clock_nanosleep, exit_group, getrandom
         10 | 11 | 12 | 13 | 14 | 15 | 24 | 28 | 35 | 39 | 60 | 186 | 202 | 228 | 230 | 231 | 318 => true,

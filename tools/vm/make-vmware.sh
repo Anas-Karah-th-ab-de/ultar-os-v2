@@ -148,7 +148,7 @@ PROGRAMS="$PROGRAMS ultar-sshd"
 # and publishes the device code before the launcher starts (each app gets its per-app id from the launcher)
 PROGRAMS="$PROGRAMS ultar-ident"
 # first driver in user mode (docs/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
-PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber ultar-tontreiber"
+PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber ultar-tontreiber ultar-anzeigetreiber"
 # the system apps (installed as signed packages through the launcher, step 2)
 PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks"
 # the small office apps only on the phone: the desktop has Ultar Office (OFFICE_STAGING, step 2; system-apps.sh)
@@ -165,12 +165,18 @@ SERVICES_UP="$SERVICES_UP netztreiber-e610 netztreiber-e610-b"
 SERVICES_UP="$SERVICES_UP netztreiber-e1000"
 # Realtek RTL8139 likewise (its line interrupt watched by the kernel, svcdev/pci/leitung.rs)
 SERVICES_UP="$SERVICES_UP netztreiber-rtl8139"
+# VMware's vmxnet3 likewise (MSI-X); VMware without a virtual IOMMU cannot isolate it: there the kernel driver
+# vmxnet3 keeps the card and the service ends with code 0
+SERVICES_UP="$SERVICES_UP netztreiber-vmxnet3"
+# Intel LAN of the igb family (82576, I350): a process where the kernel isolates the card, else the service ends with
+# code 0 (the kernel has no driver of its own for these cards)
+SERVICES_UP="$SERVICES_UP netztreiber-igb netztreiber-rtl8168 netztreiber-ixgbe"
 # a USB host controller as a process (docs/integration/usb-treiber.md): only where the owner's switch
 # \ultar\treiberprozess names it and the kernel isolates it, else the service ends with code 0
 SERVICES_UP="$SERVICES_UP usbtreiber"
 # the HDA sound card as a process (docs/integration/ton-treiber.md): only where the switch names it and the kernel
 # isolates it, else the service ends with code 0 and gen-hda keeps the card
-SERVICES_UP="$SERVICES_UP tontreiber"
+SERVICES_UP="$SERVICES_UP tontreiber anzeigetreiber"
 # the developer access's switch (ultar-sshd schalter): follows sharing.ssh, asks an administrator in the system dialog;
 # without it the switch in Settings does nothing (G1 14.12.2026)
 SERVICES_UP="$SERVICES_UP sshd"
@@ -193,13 +199,19 @@ if [ -z "${BIN:-}" ]; then
   RUSTFLAGS=$BAUPFAD_RUSTFLAGS "${TD[@]}" cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
     -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-docsign -p ultar-print -p ultar-audiod -p ultar-mediad \
-    -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-modeld -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-taskd \
+    -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-modeld -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-taskd \
     -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-tasks -p ultar-update -p ultar-installer-ui --features ultar-store/gui --bins \
     >"$W/build-programs.log" 2>&1 || { tail -20 "$W/build-programs.log"; fail "program build"; }
   BIN="${ULTAR_BAUPFAD_TARGET:-${CARGO_TARGET_DIR:-target}}/x86_64-unknown-linux-gnu/release"
 fi
 TOOL_BIN=${TOOL_BIN:-$BIN}
 for p in $PROGRAMS; do [ -x "$BIN/$p" ] || fail "program missing: $BIN/$p"; done
+# the programs run without a dynamic loader: a shared library the linker pulled in (NEEDED) crashes them at start
+for p in $PROGRAMS; do
+  if readelf -dW "$BIN/$p" 2>/dev/null | grep -q '(NEEDED)'; then
+    fail "program not static: $BIN/$p needs $(readelf -dW "$BIN/$p" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p' | tr '\n' ' ')"
+  fi
+done
 [ -x "$BIN/ultar-wayland" ] || fail "program missing: $BIN/ultar-wayland"
 for p in upkg-keygen upkg-sign; do [ -x "$TOOL_BIN/$p" ] || fail "program missing: $TOOL_BIN/$p"; done
 # step 3 runs these two on the build computer (package ultar-installer-ui)

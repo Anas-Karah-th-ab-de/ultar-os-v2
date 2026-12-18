@@ -28,7 +28,7 @@ const INIT_RIGHTS: [(&str, &str); 17] = [
     ("cell_chown", "foreign keeps it for the install cell of foreign packages"),
     ("compute", "llm keeps it for the graphics unit's compute node"),
     ("device_nodes", "seat keeps it for the input and display nodes"),
-    ("device_handle", "zufallsquelle, netztreiber, usbtreiber and tontreiber keep it to drive their PCI device from user mode (svcdev/pci.rs)"),
+    ("device_handle", "zufallsquelle, netztreiber, usbtreiber, tontreiber and anzeigetreiber keep it to drive their PCI device from user mode (svcdev/pci.rs)"),
 ];
 
 /// What init does with its rights itself, beside handing them on. Not `load_driver`: the kernel

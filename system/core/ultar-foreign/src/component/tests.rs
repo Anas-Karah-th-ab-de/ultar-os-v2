@@ -155,6 +155,27 @@ fn components_are_found_below_the_sources_and_links_are_not_followed() {
 }
 
 #[test]
+fn a_full_drive_does_not_hide_the_downloads() {
+    let work = std::env::temp_dir().join(format!("ultar-foreign-full-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&work);
+    let downloads = work.join("areas/downloads");
+    std::fs::create_dir_all(&downloads).unwrap();
+    std::fs::write(downloads.join("foreign.linux-runtime-1-x86_64.uap"), b"x").unwrap();
+    // a mounted disk with more entries than are looked at
+    let disk = work.join("media/disk/usr");
+    std::fs::create_dir_all(&disk).unwrap();
+    for i in 0..=MAX_ENTRIES {
+        std::fs::write(disk.join(format!("f{i}")), b"").unwrap();
+    }
+    let found = candidates(&[work.join("areas"), work.join("media")]);
+    assert_eq!(
+        found,
+        vec![downloads.join("foreign.linux-runtime-1-x86_64.uap")]
+    );
+    let _ = std::fs::remove_dir_all(&work);
+}
+
+#[test]
 fn a_named_component_adds_a_part_and_never_takes_one_away() {
     use choose::{decide, Area, Decision};
     let good = "foreign.linux-runtime-26.04-20261128-x86_64.tar.gz";
