@@ -10474,6 +10474,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-uac"
+version = "0.9.8"
+
+[[package]]
 name = "ultar-ui"
 version = "0.9.8"
 dependencies = [
@@ -10534,6 +10538,7 @@ version = "0.9.8"
 dependencies = [
  "ultar-hal-linux",
  "ultar-hal-pci",
+ "ultar-uac",
 ]
 
 [[package]]

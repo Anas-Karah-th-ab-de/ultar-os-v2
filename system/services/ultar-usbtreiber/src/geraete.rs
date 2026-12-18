@@ -7,6 +7,7 @@ use crate::arena::Ring;
 use crate::eingabe::{Inputs, Out};
 use crate::netz::Net;
 use crate::speicher::Store;
+use crate::ton::Sound;
 use crate::xhci::Controller;
 use std::io;
 use std::time::Duration;
@@ -66,6 +67,8 @@ pub(crate) struct UsbDevice {
     pub(crate) net: Option<Net>,
     /// Its storage function, if this process drives it as a disk of the kernel.
     pub(crate) store: Option<Store>,
+    /// Its sound card, if this process serves it behind the kernel's node.
+    pub(crate) sound: Option<Sound>,
     /// Configurations it offers.
     pub(crate) configs: u8,
 }
@@ -123,8 +126,9 @@ impl Endpoint {
 
 pub(crate) fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
     let net = |d: &UsbDevice| d.net.as_ref().is_some_and(|n| n.has(dci));
+    let sound = |d: &UsbDevice| d.sound.as_ref().is_some_and(|s| s.has(dci));
     devs.iter()
-        .any(|d| d.slot == slot && (net(d) || d.eps.iter().any(|e| e.dci == dci)))
+        .any(|d| d.slot == slot && (net(d) || sound(d) || d.eps.iter().any(|e| e.dci == dci)))
 }
 
 impl<'a> Usb<'a> {
@@ -232,6 +236,7 @@ impl<'a> Usb<'a> {
             hub: None,
             net: None,
             store: None,
+            sound: None,
             configs: 1,
         };
         match self.enumerate(&mut d, speed) {
@@ -325,7 +330,10 @@ impl<'a> Usb<'a> {
         if let Some(store) = self.store_start(d, &ifs)? {
             what = format!("{store} {what}");
         }
-        if d.eps.is_empty() && d.net.is_none() && d.store.is_none() {
+        if let Some(sound) = self.sound_attach(d, &cd) {
+            what = format!("{sound} {what}");
+        }
+        if d.eps.is_empty() && d.net.is_none() && d.store.is_none() && d.sound.is_none() {
             what = format!(
                 "{what} (klasse {:02x?}, kein treiber in diesem prozess)",
                 ifs.iter().map(|i| i.class).collect::<Vec<_>>()
@@ -392,8 +400,16 @@ impl<'a> Usb<'a> {
         }
         let ec = self.ictx(d.inp, dci as usize + 1);
         a.w32(ec, interval << 16);
-        a.w32(ec + 4, 3 << 1 | kind << 3 | mp << 16);
         a.w64(ec + 8, a.addr(ring) | 1);
+        if kind == 1 || kind == 5 {
+            // isochronous: no error retries, high-speed packets per microframe as Max Burst, the
+            // payload of one service interval (without it some controllers grant no bandwidth)
+            let (packet, mult) = (mp & 0x7ff, mp >> 11 & 3);
+            a.w32(ec + 4, kind << 3 | mult << 8 | packet << 16);
+            let esit = packet * (mult + 1);
+            return a.w32(ec + 16, esit << 16 | esit);
+        }
+        a.w32(ec + 4, 3 << 1 | kind << 3 | mp << 16);
         // periodic: payload per interval and a short report; bulk: an average frame
         a.w32(
             ec + 16,
@@ -492,6 +508,10 @@ impl<'a> Usb<'a> {
                 net.done(&mut self.c, slot, &e);
                 continue;
             }
+            if let Some(sound) = d.sound.as_mut().filter(|s| s.has(e.ep())) {
+                sound.done(&self.c, slot, &e);
+                continue;
+            }
             let Some(ep) = d.eps.iter_mut().find(|p| p.dci == e.ep()) else {
                 continue;
             };
@@ -538,6 +558,9 @@ impl<'a> Usb<'a> {
         if d.net.is_some() {
             let _ = self.c.dev.net_link(false, 0);
         }
+        if d.sound.is_some() {
+            let _ = self.c.dev.snd_detach();
+        }
         self.command(0, trb::DISABLE_SLOT << 10 | d.slot << 24);
         self.c.a.w64(self.c.dcbaa + d.slot as usize * 8, 0);
         for page in [d.out, d.inp, d.buf, d.ep0.page]
@@ -545,6 +568,7 @@ impl<'a> Usb<'a> {
             .chain(d.eps.iter().flat_map(|e| [e.ring.page, e.buf]))
             .chain(d.net.iter().flat_map(|n| n.pages()))
             .chain(d.store.iter().flat_map(|s| s.pages()))
+            .chain(d.sound.iter().flat_map(|s| s.pages()))
         {
             self.c.a.release(page);
         }

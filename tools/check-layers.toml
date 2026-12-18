@@ -133,6 +133,15 @@ from = "system-services"
 to = "system-hal"
 crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ultar-hal-linux", "system/hal/ultar-hal-netlink", "system/hal/ultar-hal-pci"]
 
+# ultar-uac: the pure rules of USB Audio Class 1.0 (descriptors, choice of setting and rate, packet
+# sizes, conversion to 48 kHz stereo; no_std, no unsafe, no hardware access). The kernel's class
+# driver and the USB driver process (ultar-usbtreiber, docs/integration/usb-treiber.md) read a
+# card's descriptors with the same tested code; only this crate of the driver area.
+[[allow]]
+from = "system-services"
+to = "drivers"
+crates = ["drivers/kernel/uac"]
+
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).
 [[allow]]

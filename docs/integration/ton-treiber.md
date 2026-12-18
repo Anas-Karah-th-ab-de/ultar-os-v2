@@ -34,10 +34,11 @@ Gerätefenster steht für jeden HDA-Controller (Klasse 04, Unterklasse 03) des H
 
 | Aufruf | Nummer | Inhalt |
 |---|---|---|
-| `UPCI_SND_ATTACH` | `0x5550_430c` | Karte anmelden; Bit 0: sie nimmt auf. Nur ein HDA-Controller (sonst `EACCES`), nur eine Karte (`EBUSY`) |
+| `UPCI_SND_ATTACH` | `0x5550_430c` | Karte anmelden; Bit 0: sie nimmt auf. Ein HDA-Controller (Klasse 04/03) wird `/dev/ultar/pcm`; ein USB-Host-Controller (0c/03) die USB-Karte hinter ihm, `/dev/ultar/pcm-usb0` (Bit 1: sie hat keine Ausgabe, dann `mic-usb0`; 18.12.); sonst `EACCES`, je Platz eine Karte (`EBUSY`) |
 | `UPCI_SND_FETCH` | `0x5550_430d` | `puffer \| kapazität << 48`: was ein Programm geschrieben hat (ganze Rahmen), `EAGAIN` wenn nichts wartet |
 | `UPCI_SND_DELIVER` | `0x5550_430e` | `puffer \| länge << 48`: Aufnahme (ganze Rahmen, höchstens 64 KiB) |
-| `UPCI_SND_STATE` | `0x5550_430f` | Bit 0: ein Programm hält `/dev/ultar/pcm` – nur dann laufen die Ströme |
+| `UPCI_SND_STATE` | `0x5550_430f` | Bit 0: ein Programm hält den Knoten – nur dann laufen die Ströme |
+| `UPCI_SND_DETACH` | `0x5550_4316` | die Karte ist weg (USB-Karte abgezogen, 18.12.): ihr Knoten verschwindet, ein Programm daran liest `ENODEV` |
 
 Bit 62 der `read`-Maske weckt den Prozess, wenn ein Programm öffnet, schließt oder schreibt; die Meldungen der Ströme
 wecken ihn über die MSI. Die Warteschlange vor dem Prozess fasst 80 ms, der Prozess läuft höchstens 120 ms vor der
@@ -81,5 +82,6 @@ Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke).
 
 * CI-Lauf unter KVM; echte Hardware (Intel-HDA am Beelink) – dort mit Abbild, `ultar-init` und Dienst
   `tontreiber`, Lautsprecher und Mikrofon, Klinke ein/aus (Pin-Sense ist auch in `gen-hda` nicht gebaut).
+* USB-Tonkarten hinter einem USB-Controller als Prozess nutzen dieselbe Brücke (zweiter Platz, `usb-treiber.md`).
 * Neustart des Treibers, während ein Programm spielt (Knoten bleibt offen), nicht automatisch geprüft.
 * Erst nach dem Gerät kann der Prozess Vorgabe werden (`USER_MODE_ISOLATED` für Ton); bis dahin Schalter des Inhabers.
