@@ -1,7 +1,7 @@
 //! What the engine reports.
 
 use super::{AppError, Browser, Pending, MAX_PENDING_PROMPTS};
-use crate::engine::{EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
+use crate::engine::{DownloadId, EngineEvent, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::permissions::Decision;
 use std::time::Duration;
 
@@ -50,7 +50,10 @@ impl<E: WebEngine> Browser<E> {
                 total,
             } => self.state.downloads.progress(download, received, total),
             EngineEvent::DownloadFinished { download, ok } => {
-                self.state.downloads.finish(download, ok)
+                self.state.downloads.finish(download, ok);
+                if ok {
+                    self.readable_download(download);
+                }
             }
             EngineEvent::NewTab { opener, url } => self.open_from(opener, &url)?,
             EngineEvent::TextField { tab, field } => self.page_text_field(tab, field),
@@ -66,6 +69,20 @@ impl<E: WebEngine> Browser<E> {
             }
         }
         Ok(())
+    }
+
+    /// A finished download readable for the system services that open it (the service for
+    /// programs of other systems installs a `.deb` from the downloads area): the engine writes
+    /// under the cell's umask 077, which left 0600 and „cannot install this file from here“
+    /// (G1, 18.12.2026).
+    fn readable_download(&self, download: DownloadId) {
+        use std::os::unix::fs::PermissionsExt;
+        let Some(paths) = self.paths.as_ref() else {
+            return;
+        };
+        if let Some(path) = self.state.downloads.path(&paths.downloads, download) {
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644));
+        }
     }
 
     /// Title, progress, connection state and blocked count of a tab.
