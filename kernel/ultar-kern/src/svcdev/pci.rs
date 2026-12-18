@@ -544,7 +544,7 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
         Ok(b) => b,
         Err(e) => return Some(Io::Val(e)),
     };
-    if n < 8 || !b.inner.lock().interrupts() && !block::holds(&b) {
+    if n < 8 || !b.inner.lock().interrupts() && !block::holds(&b) && !npu::holds(&b) {
         return Some(Io::Val(-EINVAL));
     }
     // the holder looks again: its line too (it took the last cause from its device)

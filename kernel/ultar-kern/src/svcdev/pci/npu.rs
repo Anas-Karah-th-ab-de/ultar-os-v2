@@ -169,6 +169,12 @@ fn done(s: &Shared, arg: u64) -> i64 {
     0
 }
 
+/// Whether the handle `b` serves the NPU bridge (it may wait in `read` for requests without
+/// interrupts of its own).
+pub fn holds(b: &Bound) -> bool {
+    BRIDGE.lock().as_ref().is_some_and(|s| s.holder.load(Ordering::Acquire) == b.slot + 1)
+}
+
 /// The bridge's `ioctl`s of a bound handle; `None` for any other request.
 pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
     if req == UPCI_NPU_ATTACH {
