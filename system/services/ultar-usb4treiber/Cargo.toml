@@ -1,0 +1,20 @@
+[package]
+name = "ultar-usb4treiber"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "USB4/Thunderbolt host interface (NHI) driver in user mode: the kernel's connection manager (ultar-usb4) over the Ultar kernel's device handle, USB3 and DisplayPort tunnels, no PCIe tunnels (system services)"
+
+[lib]
+name = "ultar_usb4treiber"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-usb4treiber"
+path = "src/main.rs"
+
+[dependencies]
+ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }
+# the kernel driver's pure logic (no_std, own workspace): the same connection manager as in Ring 0
+ultar-usb4 = { path = "../../../drivers/kernel/usb4" }

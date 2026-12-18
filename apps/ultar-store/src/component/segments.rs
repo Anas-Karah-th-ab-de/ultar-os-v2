@@ -214,38 +214,50 @@ pub fn fetch_pieces(
                 })
             })
             .collect();
-        let mut shown = u64::MAX;
-        while ended.load(Ordering::Relaxed) < WORKERS {
-            let percent = total.load(Ordering::Relaxed) * 100 / want.size.max(1);
-            if percent != shown {
-                shown = percent;
-                progress(percent.min(100) as f32 / 100.0);
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        watch(&ended, &total, want.size, progress);
         handles
             .into_iter()
             .map(|h| h.join().unwrap_or(Pieces::Io))
             .collect()
     });
-    if cancel.load(Ordering::Relaxed) || results.contains(&Pieces::Cancelled) {
-        return Pieces::Cancelled;
+    if let Some(worst) = worst(&results, cancel, dir, want) {
+        return worst;
     }
-    for worst in [
+    progress(1.0);
+    join(dir, part, want)
+}
+
+/// Shows the share fetched every 100 ms until every worker ended.
+fn watch(ended: &AtomicU64, total: &AtomicU64, size: u64, progress: &mut dyn FnMut(f32)) {
+    let mut shown = u64::MAX;
+    while ended.load(Ordering::Relaxed) < WORKERS {
+        let percent = total.load(Ordering::Relaxed) * 100 / size.max(1);
+        if percent != shown {
+            shown = percent;
+            progress(percent.min(100) as f32 / 100.0);
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The worst of the workers' results (`None`: every piece is there); pieces that do not match
+/// the file are removed.
+fn worst(results: &[Pieces], cancel: &AtomicBool, dir: &Path, want: &Wanted<'_>) -> Option<Pieces> {
+    if cancel.load(Ordering::Relaxed) || results.contains(&Pieces::Cancelled) {
+        return Some(Pieces::Cancelled);
+    }
+    let worst = [
         Pieces::Io,
         Pieces::NoRanges,
         Pieces::Mismatch,
         Pieces::Broken,
-    ] {
-        if results.contains(&worst) {
-            if worst == Pieces::Mismatch {
-                remove_pieces(dir, want.name);
-            }
-            return worst;
-        }
+    ]
+    .into_iter()
+    .find(|w| results.contains(w))?;
+    if worst == Pieces::Mismatch {
+        remove_pieces(dir, want.name);
     }
-    progress(1.0);
-    join(dir, part, want)
+    Some(worst)
 }
 
 /// Joins the pieces into `part` (in order) while the digest is counted; the pieces go.

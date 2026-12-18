@@ -250,7 +250,8 @@ fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
             "netztreiber-igb",
             "anzeigetreiber",
             "netztreiber-rtl8168",
-            "netztreiber-ixgbe"
+            "netztreiber-ixgbe",
+            "usb4treiber"
         ]
     );
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();

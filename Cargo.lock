@@ -10545,6 +10545,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-usb4"
+version = "0.9.8"
+
+[[package]]
+name = "ultar-usb4treiber"
+version = "0.9.8"
+dependencies = [
+ "ultar-hal-pci",
+ "ultar-usb4",
+]
+
+[[package]]
 name = "ultar-usbtreiber"
 version = "0.9.8"
 dependencies = [

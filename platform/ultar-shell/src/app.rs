@@ -6249,7 +6249,11 @@ mod flow_tests {
         );
         // sehen (Bild) – Bildschirmfoto geht als Bild an das Modell
         reply(&mut app, r#"{"tool":"look_screen","args":{}}"#);
-        assert!(crate::agent::has_image(app.history.last().unwrap()));
+        assert!(
+            crate::agent::has_image(app.history.last().unwrap()),
+            "{}",
+            last(&app)
+        );
         // nach der Antwort ist das Bild aus dem Verlauf genommen
         reply(&mut app, r#"{"answer":"You are using the calculator."}"#);
         assert!(!app.history.iter().any(crate::agent::has_image));

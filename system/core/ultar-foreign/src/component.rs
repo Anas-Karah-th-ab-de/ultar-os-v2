@@ -463,24 +463,7 @@ pub fn put_in_place(
         && field_in(&new, "components") == part.components
         && field_in(&new, "android") == part.android;
     if !ok {
-        // the service's standard error goes to the system log: why the area was refused
-        let (code, said) = match &unpacked {
-            Ok(r) => (
-                r.code,
-                String::from_utf8_lossy(&r.output)
-                    .chars()
-                    .take(300)
-                    .collect(),
-            ),
-            Err(e) => (None, format!("cell not started: {:?}", e.kind())),
-        };
-        eprintln!(
-            "foreign: component refused: cell code {code:?}, area {fresh}, version {:?}, \
-             components {:?}; {}",
-            field_in(&new, "version"),
-            field_in(&new, "components"),
-            said.trim()
-        );
+        refused(&unpacked, fresh, &new);
         let _ = clear(ctx, &new);
         return Err(Failure::Damaged);
     }
@@ -493,6 +476,27 @@ pub fn put_in_place(
     }
     std::fs::rename(&new, &current).map_err(|_| Failure::Internal)?;
     Ok(found.manifest.version.clone())
+}
+
+/// Why an unpacked area was refused, for the system log (the service's standard error).
+fn refused(unpacked: &std::io::Result<cellrun::Ran>, fresh: bool, new: &Path) {
+    let (code, said) = match unpacked {
+        Ok(r) => (
+            r.code,
+            String::from_utf8_lossy(&r.output)
+                .chars()
+                .take(300)
+                .collect(),
+        ),
+        Err(e) => (None, format!("cell not started: {:?}", e.kind())),
+    };
+    eprintln!(
+        "foreign: component refused: cell code {code:?}, area {fresh}, version {:?}, \
+         components {:?}; {}",
+        field_in(new, "version"),
+        field_in(new, "components"),
+        said.trim()
+    );
 }
 
 /// Whether `path` (an entry of an archive) is unpacked: relative, normal, not the

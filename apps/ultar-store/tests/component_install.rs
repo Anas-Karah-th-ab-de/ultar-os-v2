@@ -79,6 +79,7 @@ fn the_files_are_complete_and_exact_when_the_service_is_asked() {
         std::fs::create_dir_all(&w.downloads).unwrap();
         let mut part = std::fs::OpenOptions::new()
             .create(true)
+            .truncate(true)
             .write(true)
             .mode(0o600)
             .open(w.downloads.join(format!("{ARCHIVE}.part")))

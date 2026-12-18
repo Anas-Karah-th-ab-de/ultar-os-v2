@@ -22,6 +22,7 @@ members = [
     "system/services/ultar-usbtreiber",
     "system/services/ultar-tontreiber",
     "system/services/ultar-anzeigetreiber",
+    "system/services/ultar-usb4treiber",
     "system/core/ultar-busd",
     "system/services/ultar-logd",
     "system/core/ultar-profile",
@@ -159,7 +160,7 @@ members = [
 # ultar-netztreiber (RTL8168 receive descriptors).
 # drivers/kernel/uac: USB Audio Class rules of the kernel (its own workspace), also a dependency of
 # ultar-usbtreiber
-exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe"]
+exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4"]
 
 [workspace.package]
 version = "0.9.8"

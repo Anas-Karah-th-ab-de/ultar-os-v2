@@ -1101,6 +1101,32 @@ fn learn_path_mss(ip: [u8; 4], mss: u32) {
     });
 }
 
+/// The timer of `s` ran out: send what is unanswered again (SYN, SYN-ACK, the first segment or the FIN).
+fn resend(s: &mut Sock) {
+    match s.st {
+        Tcp::SynSent => tcp_out(s, s.snd_una, SYN, &[]),
+        Tcp::SynRcvd => tcp_out(s, s.snd_una, SYN | ACK, &[]),
+        _ => {
+            if !s.unacked.is_empty() {
+                // a timeout: the path is congested – unless the peer's window is closed and this is a probe
+                if s.peer_win != 0 {
+                    s.cong.timeout(s.unacked.len() as u32, s.snd_nxt);
+                }
+                // a full-size segment unanswered twice: maybe a path-MTU black hole
+                if s.tries >= 2 && s.smss > BLACKHOLE_MSS && s.unacked.len() > BLACKHOLE_MSS as usize {
+                    s.smss = BLACKHOLE_MSS;
+                    learn_path_mss(s.rip, BLACKHOLE_MSS);
+                    // no address in the log: where the person connects is theirs
+                    crate::kprintln!("[tcp] segments of a connection lowered to {BLACKHOLE_MSS} bytes (no answer to full-size segments)");
+                }
+                s.resend_first();
+            } else if s.fin_sent {
+                tcp_out(s, s.snd_nxt.wrapping_sub(1), FIN | ACK, &[]);
+            }
+        }
+    }
+}
+
 fn retransmit() {
     let now = crate::arch::uptime_ms();
     let mut ss = SOCKS.lock();
@@ -1135,28 +1161,7 @@ fn retransmit() {
                 s.lip = best;
             }
         }
-        match s.st {
-            Tcp::SynSent => tcp_out(s, s.snd_una, SYN, &[]),
-            Tcp::SynRcvd => tcp_out(s, s.snd_una, SYN | ACK, &[]),
-            _ => {
-                if !s.unacked.is_empty() {
-                    // a timeout: the path is congested – unless the peer's window is closed and this is a probe
-                    if s.peer_win != 0 {
-                        s.cong.timeout(s.unacked.len() as u32, s.snd_nxt);
-                    }
-                    // a full-size segment unanswered twice: maybe a path-MTU black hole
-                    if s.tries >= 2 && s.smss > BLACKHOLE_MSS && s.unacked.len() > BLACKHOLE_MSS as usize {
-                        s.smss = BLACKHOLE_MSS;
-                        learn_path_mss(s.rip, BLACKHOLE_MSS);
-                        // no address in the log: where the person connects is theirs
-                        crate::kprintln!("[tcp] segments of a connection lowered to {BLACKHOLE_MSS} bytes (no answer to full-size segments)");
-                    }
-                    s.resend_first();
-                } else if s.fin_sent {
-                    tcp_out(s, s.snd_nxt.wrapping_sub(1), FIN | ACK, &[]);
-                }
-            }
-        }
+        resend(s);
     }
     // geschlossene Sockets ohne Besitzer entfernen
     for (id, s) in ss.iter() {
