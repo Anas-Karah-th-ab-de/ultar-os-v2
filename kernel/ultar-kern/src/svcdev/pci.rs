@@ -60,7 +60,7 @@ pub const UPCI_CFG_READ: u64 = 0x5550_4303;
 /// decode, for a device with ports; the ports themselves only through `port.rs`), 1 (memory decode), 2 (bus mastering) and
 /// 10 (INTx off) may differ from the current value.
 pub const UPCI_CFG_WRITE: u64 = 0x5550_4304;
-/// `ioctl`: `n` (1..=[`MAX_BUF_PAGES`]) zeroed pages of DMA memory; returns their device address.
+/// `ioctl`: `n` (1..=[`MAX_BUF_PAGES`], an accelerator more) zeroed pages of DMA memory; returns their device address.
 pub const UPCI_DMA_ALLOC: u64 = 0x5550_4305;
 /// `ioctl`: give a buffer back (argument: its device address); `EBUSY` while it is mapped.
 pub const UPCI_DMA_FREE: u64 = 0x5550_4306;
@@ -87,6 +87,10 @@ pub const DMA_TAG: u64 = 1 << 46;
 /// Largest single buffer (1 MiB) and the most pages one handle holds (16 MiB).
 pub const MAX_BUF_PAGES: u64 = 256;
 const MAX_HANDLE_PAGES: u64 = 4096;
+/// An accelerator (class 12, the NPU) runs its firmware from memory of its own: runs of 2 MiB and
+/// a SHAVE region in one piece (8 MiB at most), 192 MiB in all (G1 18.12.2026: 512 pages refused).
+const ACCEL_BUF_PAGES: u64 = 2048;
+const ACCEL_HANDLE_PAGES: u64 = 49_152;
 /// Most message vectors of one handle (bits of the `read` mask).
 pub const MAX_VECTORS: usize = 8;
 /// Most handles bound at the same time.
@@ -398,11 +402,12 @@ pub fn mmap_region(h: &PciFd, off: u64, len: u64) -> Result<Mapping, i64> {
 }
 
 fn dma_alloc(b: &Bound, n: u64) -> i64 {
-    if n == 0 || n > MAX_BUF_PAGES {
+    let (buf_max, handle_max) = if b.dev.class == 0x12 { (ACCEL_BUF_PAGES, ACCEL_HANDLE_PAGES) } else { (MAX_BUF_PAGES, MAX_HANDLE_PAGES) };
+    if n == 0 || n > buf_max {
         return -EINVAL;
     }
     let mut inner = b.inner.lock();
-    if inner.pages + n > MAX_HANDLE_PAGES || !crate::mem::try_reserve(&mut inner.bufs, 1) {
+    if inner.pages + n > handle_max || !crate::mem::try_reserve(&mut inner.bufs, 1) {
         return -ENOMEM;
     }
     let Some(addr) = crate::iommu::dma_alloc(b.dma(), n as usize) else { return -ENOMEM };

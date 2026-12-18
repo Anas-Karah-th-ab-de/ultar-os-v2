@@ -19,7 +19,8 @@ syscalls = "app"
 restart = "on-failure"
 
 [cgroup]
-# firmware (about 4 MiB read, about 32 MiB prepared for the NPU) and its MMU tables
-"memory.max" = "96M"
+# firmware (about 4 MiB read), its run-time memory and the MMU tables (DMA buffers of the handle,
+# at most 192 MiB)
+"memory.max" = "256M"
 "pids.max" = "4"
 "cpu.weight" = "100"
