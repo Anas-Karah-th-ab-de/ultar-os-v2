@@ -128,9 +128,15 @@ pub fn send(req: Request) {
     }
 }
 
-/// The next event for nl80211.
+/// The next event for nl80211 – also after the driver ended: the `Disconnected` that [`detach`]
+/// queued must still reach netd, or it keeps a link that is gone (G1, 18.12.2026).
 pub fn next_event() -> Option<Event> {
-    shared()?.events.lock().pop_front()
+    BRIDGE.lock().clone()?.events.lock().pop_front()
+}
+
+/// Whether events wait (also without a driver).
+pub fn events_waiting() -> bool {
+    BRIDGE.lock().as_ref().is_some_and(|s| !s.events.lock().is_empty())
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
@@ -145,6 +151,8 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     }
     let mut m = [0u8; 8];
     m[..6].copy_from_slice(&mac);
+    // a driver that starts again takes over the events its predecessor left (its `Disconnected`)
+    let left = BRIDGE.lock().take().map(|old| core::mem::take(&mut *old.events.lock())).unwrap_or_default();
     let s = Arc::new(Shared {
         holder: AtomicUsize::new(b.slot + 1),
         pid: AtomicU64::new(proc::current()),
@@ -152,7 +160,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
         next_id: AtomicU32::new(1),
         requests: Mutex::new(VecDeque::new()),
         answers: Mutex::new(BTreeMap::new()),
-        events: Mutex::new(VecDeque::new()),
+        events: Mutex::new(left),
         dropped: AtomicU64::new(0),
     });
     *BRIDGE.lock() = Some(s);

@@ -94,6 +94,8 @@ pub struct Air {
     pub rsn_sent: Vec<Vec<u8>>,
     /// The names the last scan probed for.
     pub probed: Vec<Vec<u8>>,
+    /// The kernel has no station (its driver started again and lost the link silently).
+    pub station_gone: bool,
 }
 
 pub struct FakeAir(pub Arc<Mutex<Air>>);
@@ -389,6 +391,9 @@ impl WifiDriver for FakeAir {
         Ok(())
     }
     fn signal(&mut self, _: u32, _: [u8; 6]) -> Result<Option<i8>, NetError> {
+        if self.0.lock().unwrap().station_gone {
+            return Err(NetError::Kernel(107));
+        }
         Ok(Some(-45))
     }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {

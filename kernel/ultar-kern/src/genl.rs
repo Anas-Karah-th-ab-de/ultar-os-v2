@@ -195,7 +195,7 @@ fn error(out: &mut Vec<u8>, err: i32, req: &[u8], seq: u32, port: u32) {
 
 /// Schnittstellen-Index von `wlan0` (wie in den Route-Dumps: Platz in der Liste + 2).
 fn wlan_index() -> Option<u32> {
-    if !iwl_dev::present() {
+    if !iwl_dev::present() && !iwl_dev::events_waiting() {
         return None;
     }
     crate::driver::NET.lock().iter().position(|d| d.name() == "wlan0").map(|i| i as u32 + 2)

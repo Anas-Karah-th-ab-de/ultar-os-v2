@@ -217,6 +217,33 @@ fn a_saved_network_comes_back_by_itself_until_disconnect() {
     std::mem::forget(r);
 }
 
+/// The kernel lost the link without telling (its Wi-Fi driver process started again, the
+/// `Disconnected` did not arrive): the signal reading finds no station, the link is dropped and the
+/// saved network joined again (G1, 18.12.2026: netd showed "connected" with no carrier for minutes).
+#[test]
+fn a_link_the_kernel_lost_silently_is_dropped_and_joined_again() {
+    let mut r = Rig::new("silent");
+    assert_eq!(
+        r.join("home", Some("correct horse battery"), true),
+        JoinOutcome::Connected
+    );
+    r.run(500);
+    let connects = r.air.lock().unwrap().connects;
+    r.air.lock().unwrap().station_gone = true;
+    // one reading without a station is not yet a lost link
+    r.run(link::SIGNAL_MS + 100);
+    assert_eq!(r.air.lock().unwrap().connects, connects);
+    r.air.lock().unwrap().station_gone = false;
+    r.run(link::SIGNAL_MS);
+    r.air.lock().unwrap().station_gone = true;
+    r.run(u64::from(link::GONE_CHECKS) * link::SIGNAL_MS + 100);
+    r.air.lock().unwrap().station_gone = false;
+    r.run(5_000);
+    assert_eq!(r.air.lock().unwrap().connects, connects + 1);
+    assert_eq!(r.core.status().phase, WifiPhase::Connected);
+    std::mem::forget(r);
+}
+
 /// Review security S-2: an open access point named like a secured network ("evil twin",
 /// stronger signal) is never joined, neither with the password nor automatically later.
 #[test]

@@ -6,11 +6,18 @@ use super::join::Join;
 use std::net::Ipv4Addr;
 use ultar_bus::messages::net::{JoinOutcome, WifiLink, WifiPhase};
 use ultar_hal_netlink::nl80211::Bss;
+use ultar_hal_netlink::NetError;
 use ultar_netproto::dhcp::{Action, Client, Lease};
 use ultar_netproto::wpa::{KeyMgmt, Pmk, Step, Supplicant};
 
 /// How often the signal is read while connected.
 pub const SIGNAL_MS: u64 = 10_000;
+/// Signal checks in a row without a station after which the link counts as lost.
+pub const GONE_CHECKS: u8 = 2;
+/// errno: no such station.
+const ENOENT: i32 = 2;
+/// errno: not connected.
+const ENOTCONN: i32 = 107;
 /// How often the kernel's lease is read back while the address is still missing (Ultar: the
 /// kernel runs DHCP itself and sends no event when it has an address).
 pub const KERNEL_LEASE_MS: u64 = 250;
@@ -29,6 +36,8 @@ pub(super) struct Link {
     ///
     /// [`IpLayer::kernel_dhcp`]: super::driver::IpLayer::kernel_dhcp
     pub lease_at: u64,
+    /// Signal checks in a row that found no station: the link is gone without a `Disconnected`.
+    pub gone_checks: u8,
 }
 
 impl Link {
@@ -160,6 +169,7 @@ impl WifiCore {
             signal: Some(WifiCore::percent(bss.signal_mbm)),
             signal_at: now,
             lease_at: now,
+            gone_checks: 0,
         });
         self.reset_backoff();
         j.finish(JoinOutcome::Connected);
@@ -227,9 +237,22 @@ impl WifiCore {
         if now >= link.signal_at + SIGNAL_MS {
             link.signal_at = now;
             if let Some(d) = self.driver.as_mut() {
-                if let Ok(Some(dbm)) = d.signal(iface.index, link.bssid) {
-                    link.signal = Some(WifiCore::percent(i32::from(dbm) * 100));
+                match d.signal(iface.index, link.bssid) {
+                    Ok(Some(dbm)) => {
+                        link.gone_checks = 0;
+                        link.signal = Some(WifiCore::percent(i32::from(dbm) * 100));
+                    }
+                    Err(NetError::Kernel(ENOTCONN | ENOENT) | NetError::NoDevice) => {
+                        link.gone_checks = link.gone_checks.saturating_add(1);
+                    }
+                    _ => {}
                 }
+            }
+            // the kernel has no station any more (a driver that started again, a lost event):
+            // the link is gone even though no `Disconnected` came (G1, 18.12.2026)
+            if link.gone_checks >= GONE_CHECKS {
+                self.drop_link();
+                self.reconnect_soon(now);
             }
         }
     }

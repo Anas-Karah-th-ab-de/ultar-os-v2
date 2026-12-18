@@ -25,6 +25,10 @@ fn done(a: Result<Answer, String>) -> Result<(), String> {
 pub fn present() -> bool {
     in_kernel() || bridge::present()
 }
+/// Ereignisse warten auf nl80211, auch wenn der Treiberprozess gerade fehlt (sein Trennen).
+pub fn events_waiting() -> bool {
+    !in_kernel() && bridge::events_waiting()
+}
 pub fn mac() -> Option<Mac> {
     if in_kernel() {
         kern::mac()
