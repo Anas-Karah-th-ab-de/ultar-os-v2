@@ -19,14 +19,14 @@ cd "$(dirname "$0")/../.."
 [ "$(id -u)" = 0 ] || { echo "run as root"; exit 1; }
 for f in "$IMG" "$BINS/ultar-npu-treiber" "$BINS/acceltest"; do [ -r "$f" ] || { echo "$f missing"; exit 1; }; done
 for c in qemu-system-x86_64 mcopy python3; do command -v "$c" >/dev/null || { echo "$c missing"; exit 1; }; done
-DEV=""
+NPU=""
 for d in /sys/bus/pci/devices/*; do
-  [ "$(cat "$d/vendor")" = 0x8086 ] && [ "$(cat "$d/device")" = 0x7d1d ] && { DEV=$(basename "$d"); break; }
+  [ "$(cat "$d/vendor")" = 0x8086 ] && [ "$(cat "$d/device")" = 0x7d1d ] && { NPU=$(basename "$d"); break; }
 done
-[ -n "$DEV" ] || { echo "no Intel NPU 8086:7d1d on this machine"; exit 1; }
-SYS=/sys/bus/pci/devices/$DEV
-others=$(ls "$SYS/iommu_group/devices" | grep -v "^$DEV$" || true)
-[ -z "$others" ] || { echo "IOMMU group of $DEV has other devices ($others) - refusing"; exit 1; }
+[ -n "$NPU" ] || { echo "no Intel NPU 8086:7d1d on this machine"; exit 1; }
+SYS=/sys/bus/pci/devices/$NPU
+others=$(ls "$SYS/iommu_group/devices" | grep -v "^$NPU$" || true)
+[ -z "$others" ] || { echo "IOMMU group of $NPU has other devices ($others) - refusing"; exit 1; }
 for n in "$SYS"/accel/accel*; do
   [ -e "$n" ] || continue
   node=/dev/accel/$(basename "$n")
@@ -40,19 +40,19 @@ for f in /lib/firmware/intel/vpu/vpu_37xx_v1.bin /lib/firmware/intel/vpu/vpu_37x
 W="$(mktemp -d /tmp/npu-proz.XXXXXX)"
 drv_of() { basename "$(readlink -f "$SYS/driver" 2>/dev/null)" 2>/dev/null || echo none; }
 ORIG=$(drv_of)
-echo "NPU $DEV, driver before: $ORIG"
+echo "NPU $NPU, driver before: $ORIG"
 
 give_back() {
   set +e
-  pkill -f "qemu-system-x86_64.*$DEV" 2>/dev/null
+  pkill -f "qemu-system-x86_64.*$NPU" 2>/dev/null
   sleep 1
   if [ "$(drv_of)" != "$ORIG" ]; then
-    [ "$(drv_of)" = none ] || echo "$DEV" > "$SYS/driver/unbind"
+    [ "$(drv_of)" = none ] || echo "$NPU" > "$SYS/driver/unbind"
     echo > "$SYS/driver_override"
     if [ "$ORIG" != none ]; then
-      echo "$DEV" > /sys/bus/pci/drivers_probe
+      echo "$NPU" > /sys/bus/pci/drivers_probe
       sleep 2
-      [ "$(drv_of)" = "$ORIG" ] || { modprobe "$ORIG"; echo "$DEV" > "/sys/bus/pci/drivers/$ORIG/bind" 2>/dev/null; sleep 2; }
+      [ "$(drv_of)" = "$ORIG" ] || { modprobe "$ORIG"; echo "$NPU" > "/sys/bus/pci/drivers/$ORIG/bind" 2>/dev/null; sleep 2; }
     fi
   fi
   echo "driver after the test: $(drv_of) (was $ORIG)"
@@ -71,10 +71,10 @@ printf '8086:7d1d\n' > "$W/treiberprozess"
 mcopy -o -i "$W/esp.img" "$W/treiberprozess" ::/ultar/treiberprozess
 
 modprobe vfio-pci
-[ "$ORIG" = none ] || echo "$DEV" > "$SYS/driver/unbind"
+[ "$ORIG" = none ] || echo "$NPU" > "$SYS/driver/unbind"
 echo vfio-pci > "$SYS/driver_override"
-echo "$DEV" > /sys/bus/pci/drivers_probe
-[ "$(drv_of)" = vfio-pci ] || { echo "vfio-pci did not take $DEV"; exit 1; }
+echo "$NPU" > /sys/bus/pci/drivers_probe
+[ "$(drv_of)" = vfio-pci ] || { echo "vfio-pci did not take $NPU"; exit 1; }
 
 START="treiberprozess /bin/ultar-npu-treiber 8086:7d1d"
 LOG="${NPU_PROZESS_LOG:-out/npu-prozess.log}"
@@ -84,7 +84,7 @@ mkdir -p "$(dirname "$LOG")"
 MACHINE="q35,kernel-irqchip=split" CPU=host MEM=2048 SMP=4 WAIT="${LIMIT:-240}" \
   PREARGS="-enable-kvm -device intel-iommu,intremap=on,eim=off,caching-mode=on" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" \
-  QARGS="-device vfio-pci,host=$DEV,id=npu,addr=0b.0" \
+  QARGS="-device vfio-pci,host=$NPU,id=npu,addr=0b.0" \
   timeout 1200 python3 tools/kern-test/qtest.py "$W/esp.img" "$START" \
     "?accel/accel0: npu ueber die npu-bruecke" "/bin/acceltest" "zeige /proc/ultar/pci-griffe" > "$LOG" 2>&1 || true
 fail=0
