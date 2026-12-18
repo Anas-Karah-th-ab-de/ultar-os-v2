@@ -13,6 +13,22 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.1d Zweig `offen/7.24-ring0-rest`, 18.12.2026 – Intel-WLAN als Treiberprozess (G1, ohne Person)
+
+Belegstufe **Gerät G1** (Beelink GTi15 Ultra, BE200 `8086:272b`), Laborabbild aus dem Zweig (`f5696ebad`), Schalter
+`\ultar\treiberprozess` = `8086:272b`. Einzelheiten: `integration/wlan.md` „Treiberprozess“, `integration/pci-griff.md`.
+
+| Was | Ergebnis |
+|---|---|
+| Kern gibt die Karte ab | `[treiber] ac:00.0 8086:272b -> benutzermodus`, 30 IOMMU-Domänen, Remapping an |
+| Prozess `ultar-wlantreiber` (Dienst `wlantreiber`, uid 874) | bindet die Karte, liest `iwlwifi-gl-c0-fm-c0-c107.ucode`, Firmware ALIVE nach 172 ms, PNVM, `INIT_COMPLETE`, NVM, MAC; 980 DMA-Puffer in der Domäne der Karte; `wlan0` über Rahmen- und WLAN-Brücke angemeldet |
+| Erster Lauf (Abbild `c9768e741`) | Prozess endete mit `Permission denied`: BAR 0 enthält die MSI-X-Tabelle (0x2000), der Kern bildet sie nicht ab → `UPCI_REG_READ/WRITE` für Register neben der Tabelle (`svcdev/pci/reg.rs`) |
+| Zweiter Lauf (`587de81bd`) | Auftrag scheiterte („driver gone“), Prozess endete mit `EINVAL`: Satzlänge 64 KiB passte nicht in die 16 Bit des Arguments → 0xffff; init startete den Prozess neu, der Kern setzte die Karte zurück (FLR), der neue Prozess meldete `wlan0` wieder an |
+| Dritter Lauf (`4759ae95b`) | `/proc/ultar/wlan` beantwortet der Prozess über die Brücke („driver process (ultar-wlantreiber)“, Zähler) |
+| Vierter Lauf (`f5696ebad`) | Einstellungen → WLAN: Schnittstelle `wlan0 (wlantreiber)`, MAC der Karte, WLAN einschaltbar, Suche liefert die Netze der Umgebung (u. a. 6 mit Signalstärke 43–100 %) – Suche über nl80211 → Kern → WLAN-Brücke → Prozess → Karte und zurück |
+| Rechner-Tests `ultar-iwl-pcie` 8, `ultar-hal-pci`, `ultar-init` 61; Kernbau; `ultar-check` 0 Befunde; clippy der Prozessseite | grün (G2) |
+| Nicht geprüft | Beitritt (braucht das WLAN-Kennwort des Inhabers), Durchsatz, Absturz/Neustart unter Verbindung, Kern-CI des Zweigs (G2 war mit einem CI-Lauf von `main` belegt), Vorgabe ohne Schalter |
+
 ### 1.1c Zweig `claude/project-thread-cb11up`, 18.12.2026 – weitere LAN-Karten als Prozess (vmxnet3, igb), AC'97, Bildschirm (virtio-gpu), USB-Tonkarte, Kamera und Bluetooth im USB-Prozess
 
 Belegstufe **QEMU/TCG lokal** gegen `main` 77fe1061, nichts am Gerät, CI offen. Einzelheiten: `integration/pci-griff.md`, `integration/usb-treiber.md`.

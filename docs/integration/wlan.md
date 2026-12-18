@@ -46,8 +46,12 @@ und prüft jede Antwort und jedes Ereignis mit dem Decoder aus `wire.rs` (was ni
 Antwort). Ein Firmware-Absturz beendet den Prozess (Code 3); der Kern setzt die Karte beim Ende des Handles zurück
 (FLR), init startet den Treiber neu. Ohne Schalter oder ohne Abschottung bleibt alles wie zuvor (`gen-iwl`).
 Belege: Rechner-Tests `ultar-iwl-pcie` 7 (Format der Brücke in beiden Richtungen, abgeschnittene und überlange
-Sätze, Ausführung ohne Karte, Wahl der Firmware), Kernbau, Clippy der Prozessseite – G2 18.12.2026. Gerät: offen
-(QEMU hat kein Modell der Karte).
+Sätze, Ausführung ohne Karte, Wahl der Firmware, Kürzen der Suchliste), Kernbau, Clippy der Prozessseite – G2
+18.12.2026. Gerät G1 18.12.2026 (Schalter `8086:272b`, `STAND.md` 1.1d): Firmware startet im Prozess (ALIVE 172 ms,
+980 DMA-Puffer), `wlan0 (wlantreiber)` in den Einstellungen, Suche liefert die Netze der Umgebung; nach einem Ende des
+Prozesses setzt der Kern die Karte zurück und der neue Prozess übernimmt `wlan0`. Offen: Beitritt, Durchsatz (QEMU hat
+kein Modell der Karte). Zwei Befunde des Geräts sind behoben: die Unterbrechungsursachen (0x2808) liegen in der Seite der
+MSI-X-Tabelle, die nie abgebildet wird (jetzt `UPCI_REG_READ/WRITE`), und die Satzlänge muss in 16 Bit passen (0xffff).
 
 * **ultar-iwl** (`drivers/kernel/iwl`): Nutzlasten der Firmware-Befehle (MAC/Link/Station/PHY/Ratensteuerung/
   Warteschlangen/Schlüssel/Suche v18), 802.11-Rahmen (Bakeninhalt, Authentisierung, Assoziation,
