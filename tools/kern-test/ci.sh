@@ -146,6 +146,8 @@ export PATH="$PWD/tools/kern-test/kvm-shim:$PATH"
 if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
   export SMP="${SMP:-$(( $(nproc) / 2 > 8 ? 8 : $(nproc) / 2 < 2 ? 2 : $(nproc) / 2 ))}"
   echo "ci: KVM, SMP=$SMP"
+  # the shim notes here each time it had to set the runner's KVM ACL again or could not (summary at the end)
+  export ULTAR_KVM_NOTE="${ULTAR_KVM_NOTE:-$(mktemp)}"
 else
   echo "ci: TCG (no usable /dev/kvm), SMP=${SMP:-2}"
 fi
@@ -692,6 +694,9 @@ else
   else
     echo "FAIL  PANIK-TEST"; { grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; } || true; tail -40 "$PLOG" || true; gate_failed
   fi
+fi
+if [ -s "${ULTAR_KVM_NOTE:-/nonexistent}" ]; then
+  echo "ci: KVM lost during the run – ACL set again $(grep -c restored "$ULTAR_KVM_NOTE" || true)x, VMs with TCG instead $(grep -c lost "$ULTAR_KVM_NOTE" || true)x (lasting: sudo usermod -aG kvm $(id -un), restart the runner)"
 fi
 if [ "$GATES_FAILED" != 0 ]; then echo "FAIL  ci.sh: $GATES_FAILED gate(s) failed (every FAIL line above)"; exit 1; fi
 echo "CI-KERN: ALLES OK (every gate ran)"
