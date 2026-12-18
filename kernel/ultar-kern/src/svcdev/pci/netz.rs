@@ -35,8 +35,10 @@ pub const UPCI_NET_LINK: u64 = 0x5550_430b;
 /// Bit of the `read` mask: frames wait in the send queue.
 pub const NET_BIT: u64 = 1 << 63;
 
-/// Frames either queue holds at most; more are dropped like on a full ring.
-const QUEUE: usize = 256;
+/// Frames either queue holds at most; more are dropped like on a full ring. 1024: a Wi-Fi card
+/// hands over a whole aggregate (A-MPDU, up to 64 frames per TID) per round of its process; with 256 the
+/// WLAN process lost 123 frames of 211 000 at full load on G1 (18.12.2026). At most 2 MiB per queue.
+const QUEUE: usize = 1024;
 /// Smallest and largest frame taken from a process (Ethernet header .. the stack's buffer).
 const MIN_FRAME: usize = 14;
 const MAX_FRAME: usize = 2048;
