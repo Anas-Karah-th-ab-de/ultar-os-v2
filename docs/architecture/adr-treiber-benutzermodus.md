@@ -123,6 +123,24 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Seriennummer, der Prozess schaut alle 16 ms). Nur mit Schalter und Abschottung, sonst `virtio-gpu` im Kern
   (`integration/anzeige-treiber.md`); Gerät und CI offen. Ebenso QEMUs Standard-VGA (Bochs, kein DMA: der Prozess
   kopiert in BAR 0). Intel-, NVIDIA-Anzeige und DisplayLink folgen.
+* Intel-WLAN als Prozess (`ultar-wlantreiber`) – gebaut und am Gerät G1 belegt 18.12.2026: derselbe Code wie der
+  Kerntreiber (Crate `ultar-iwl-pcie`, Register und DMA über eine `Platform`), WLAN-Brücke für nl80211, Register neben der
+  MSI-X-Tabelle über `UPCI_REG_READ/WRITE`; Beitritt WPA2, 11 MB/s (`integration/wlan.md`, `STAND.md` 1.1d). Nur mit
+  Schalter und Abschottung.
+* **Intel-Grafik und Intel-NPU – Entwurf (18.12.2026, nicht gebaut).** Anders als Netz, Ton oder Platten haben beide eine
+  eigene Programmschnittstelle im Kern: `/dev/dri` (GEM-Puffer, PPGTT-Binden fremder Programmpuffer, Ausführung auf GuC)
+  und `/dev/accel` (Linux-`ivpu`-Anfragen für Level Zero, Programmpuffer über `hw::map_foreign` in die NPU-Domäne).
+  Entscheidung für den Schritt: die **Knoten und ihre Prüfung bleiben im Kern** (Rechte `COMPUTE`/`RAW_DEVICE`,
+  Ablehnung falscher Anfragen, Eigentum an Puffern und Kontexten je Öffnung), ebenso das **Eintragen fremder
+  Programmseiten in die Domäne des Geräts** – ein Treiberprozess darf nie die Seiten eines anderen Programms abbilden.
+  In den Prozess wandert, was Firmware und Gerätespeicher berührt: Firmware-Start (GuC/NPU-Firmware), Ringe,
+  Doorbells, Leistungs- und Fehlerzustände, Seitentabellen des Geräts (PPGTT, NPU-MMU) aus den Geräteadressen, die der
+  Kern nennt. Brücke wie Block/WLAN: der Kern legt einen Auftrag (Kontext anlegen, Puffer binden mit Geräteadressen,
+  Auftrag einreichen, warten, Kontext beenden) in eine Schlange, der Prozess antwortet; Unterbrechungen bekommt der
+  Prozess über das Handle (MSI). Reihenfolge: zuerst die NPU (≈900 Zeilen im Kern, reine Logik schon in
+  `drivers/kernel/intel-npu`), dann die GT-Ausführung, zuletzt die Anzeige (Konsole und `/dev/fb0` bleiben wie bei
+  virtio-gpu beim Kern). NVIDIA: im Kern nur Erkennung (ohne Schalter nur lesend); `drivers/nvidia/` hat keinen
+  Aufrufer – kein Ring-0-Code, der Geräte steuert.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
   1. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
      eigene Domäne, eine Unterbrechung genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst
