@@ -10,6 +10,19 @@ for d in "${dirs[@]}"; do
   if [ -x "$d/qemu-system-x86_64" ]; then real="$d/qemu-system-x86_64"; break; fi
 done
 [ -n "$real" ] || { echo "kvm-shim: qemu-system-x86_64 not found" >&2; exit 127; }
+# The runner reaches /dev/kvm through a file ACL that runner-prep.sh sets (its user is not in group kvm). That ACL
+# does not hold for a whole job: on the owner's runner it was gone within minutes (CI 17.12.2026: the shim fell back
+# to TCG without a word, "Could not access KVM kernel module" for an explicit -enable-kvm, WINE-KERN red because of
+# a QEMU 8.2 TCG fault, timing checks red). So: before each VM set it again when sudo allows it, and say so either way.
+if [ "${ULTAR_KVM:-1}" != 0 ] && [ -e /dev/kvm ] && { [ ! -r /dev/kvm ] || [ ! -w /dev/kvm ]; }; then
+  if sudo -n setfacl -m "u:$(id -un):rw" /dev/kvm 2>/dev/null && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+    echo "kvm-shim: /dev/kvm had lost its ACL for $(id -un), set again (lasting: sudo usermod -aG kvm $(id -un))" >&2
+    [ -n "${ULTAR_KVM_NOTE:-}" ] && echo "restored" >> "$ULTAR_KVM_NOTE"
+  else
+    echo "kvm-shim: /dev/kvm not usable for $(id -un): this VM runs with TCG" >&2
+    [ -n "${ULTAR_KVM_NOTE:-}" ] && echo "lost" >> "$ULTAR_KVM_NOTE"
+  fi
+fi
 if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
   for a in "$@"; do
     case "$a" in -enable-kvm|kvm|kvm,*|*accel=kvm*) exec "$real" "$@" ;; esac

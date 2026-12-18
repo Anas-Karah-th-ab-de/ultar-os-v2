@@ -1,6 +1,6 @@
-# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139)
+# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, RTL8168, ixgbe, vmxnet3, igb)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; CI offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
 
 ## Zweck
 
@@ -23,7 +23,8 @@ Treibers, nicht den Kern. Entscheidung und Reihenfolge: `architecture/adr-treibe
 | Register | `mmap` Versatz `bar << 40`: nur Speicher-BARs, seitenausgerichtet, ≥ 4 KiB, ungepuffert (PCD/PWT), nie ausführbar, nie die Seiten der MSI-X-Tabelle oder -PBA (`EACCES`); ein Speicher-BAR **kleiner als eine Seite** (RTL8139: 256 Byte) nur, wenn in seiner Seite kein BAR eines anderen Geräts (oder ein anderer BAR desselben) liegt und die Seite außerhalb 0xfec0_0000–0xfeff_ffff (IOAPIC, HPET, LAPIC) – dann diese eine Seite; `UPCI_INFO` meldet in Bits 12–23 der Merkmale, wo der BAR in ihr beginnt (`svcdev/pci/bar.rs`) |
 | DMA | `UPCI_DMA_ALLOC` (≤ 256 Seiten je Puffer, ≤ 16 MiB je Halter) über `iommu::dma_alloc` in die Domäne des Geräts; `mmap` Versatz `1 << 46 \| Adresse`; Freigeben nur ohne Abbildung (`EBUSY`) |
 | Unterbrechungen | `UPCI_IRQ n` (≤ 8): MSI-X-Einträge `0..n` oder ein MSI, vom Kern programmiert (Remapping-Eintrag mit Quellprüfung); `read` liefert 8 Byte Maske, wartet per `waitkey`, `poll` meldet `POLLIN`. Geräte ohne MSI: `UPCI_IRQ 1 \| IRQ_LINE` (Bit 9) – Leitungsunterbrechung (INTx), unten |
-| Konfigurationsraum | lesen frei; schreiben nur Befehlsregister-Bits 1 (Speicher), 2 (Bus-Master), 10 (INTx aus) |
+| Konfigurationsraum | lesen frei; schreiben nur Befehlsregister-Bits 0 (Ports, nur bei einem Gerät mit Ports), 1 (Speicher), 2 (Bus-Master), 10 (INTx aus) |
+| I/O-Ports (18.12.2026) | `UPCI_PORT_IN`/`UPCI_PORT_OUT` (0x5550_4313/14, Breite 1, 2, 4, ausgerichtet) und `UPCI_PORT_STR` (0x5550_4315, bis 256 Wörter durch einen 16-Bit-Port), `svcdev/pci/port.rs`: nur die I/O-BARs des gebundenen Geräts und bei einem IDE-Controller (01/01) mit Kanal im Kompatibilitätsmodus dessen feste Ports (`0x1f0–0x1f7`/`0x3f6`, `0x170–0x177`/`0x376`); alles andere `EPERM`. Der Prozess bekommt keine eigenen Portrechte (kein `iopl`, keine I/O-Bitmap): jeder Zugriff ist ein geprüfter Aufruf |
 | Abbau | letzter Bezug weg (Schließen, Ende, Absturz): Bus-Master aus, MSI/MSI-X aus, Vektoren frei, Puffer aus der Domäne (IOTLB geleert, Quarantäne wie `dma_free`), Gerät frei für den nächsten Treiber; `/proc/ultar/pci-griffe` |
 
 **Leitungsunterbrechung** (`svcdev/pci/leitung.rs`, TR-8): der Kern treibt keine IOAPIC-Leitung (INTx wird
@@ -104,8 +105,8 @@ Verbindungswechsel (`UPCI_IRQ` mit `IRQ_MSI`, auch wo die Karte MSI-X hat – ei
 Familie, die PCH-Karten haben kein MSI-X), ICR gelesen und zurückgeschrieben, kurze Rahmen mit Nullen aufgefüllt.
 Dienst `netztreiber-e1000.toml` (uid 861), Fenster `8086:ffff`: der Geräteteil `ffff` steht im Gerätefenster für jeden
 Netz-Controller (Klasse 02) des Herstellers – die Familie passt in keine zwei Plätze; gebunden wird trotzdem nur,
-was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (unten, nur mit Schalter) und I210/I211/I225/I226
-(anderes Unterbrechungsschema, in QEMU nicht belegbar). Der Konsolenbefehl `treiberprozess` reicht, was auf `--`
+was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (unten, nur mit Schalter), I210/I211 (igb, unten,
+nur mit Schalter) und I225/I226 (anderer Registersatz, in QEMU nicht belegbar). Der Konsolenbefehl `treiberprozess` reicht, was auf `--`
 folgt, an das Programm weiter.
 
 **Intel 8254x (TR-8, 17.12.2026):** 82540–82547 (13 Kennungen, `lib.rs` `e1000::DEVICES_8254X`; QEMU `e1000` = 82540EM
@@ -124,6 +125,47 @@ Accton bleiben beim Kern). `ultar-netztreiber --rtl8139` (`src/rtl8139.rs`, Rege
 Leitungsunterbrechung. Dienst `netztreiber-rtl8139.toml` (uid 867), Fenster `10ec:8139`, `10ec:8138`; im Abbild
 (`make-vmware.sh`), endet ohne Karte mit 0.
 
+**VMware vmxnet3 (18.12.2026):** `15ad:07b0` steht in `USER_MODE_ISOLATED` – abgegeben nur, wo der Kern abschottet
+(VMware mit virtueller IOMMU, QEMU mit VT-d), sonst behält der Kerntreiber `vmxnet3` die Karte; `kern` im Schalter hält
+ihn überall. `ultar-netztreiber --vmxnet3` (`src/vmxnet3.rs`, Regeln `src/vmxnet3_regeln.rs` = `lib` `vmxnet3`): die
+Folge des Kerntreibers (Revision 1, Rücksetzen, eine Sende- und eine Empfangsschlange mit zwei Ringen, Aktivieren),
+aber eine Steuerseite für gemeinsamen Bereich, Schlangenbeschreibungen und Ringe, geweckt von MSI-X-Eintrag 0
+(Schlangen und Ereignisse; Kabel ab/an über das Ereignisregister, Schlangenfehler beendet den Prozess). Jede
+Abschlussmeldung geprüft: Ring 0/1 und Platz im Ring, sonst Ende („nicht vertrauenswürdig“); eine Sendemeldung für einen
+Platz, den die Karte nicht hält, ebenso. Dienst `netztreiber-vmxnet3.toml` (uid 868), Fenster `15ad:07b0`; im Abbild
+(`make-vmware.sh`), endet ohne Abschottung mit 0.
+
+**Intel igb (18.12.2026):** 82576 und I350 (12 Kennungen, `lib.rs` `e1000::DEVICES_IGB`; QEMU `igb` = 82576 `10c9`)
+stehen in `USER_MODE_ISOLATED` – der Kern hat für sie keinen eigenen Treiber, ohne Abschottung bleibt die Karte
+ungenutzt. I210/I211 (`e1000::DEVICES_I210`) treibt weiter `gen-intel-eth`, der Prozess nur, wo der Schalter sie
+nennt (an solcher Karte unbelegt). `ultar-netztreiber --igb` nimmt die Folge von `--e1000` (`src/e1000.rs`) mit den
+igb-Schritten: PHY-Neuverhandlung über `MDIC` nach dem Rücksetzen (ohne sie meldet QEMUs 82576 nie eine Verbindung),
+Pufferlänge und erweiterte Ein-Puffer-Deskriptoren in `SRRCTL` (QEMUs 82576 kennt keine Legacy-Deskriptoren),
+Schlange 0 in `RXDCTL`/`TXDCTL` eingeschaltet und abgewartet, bevor das Ende des Empfangsrings vorrückt; Status,
+Fehlerbyte und Länge des zurückgeschriebenen Empfangsdeskriptors stehen an anderen Stellen (8, 11, 12) und gehen durch
+dieselbe Prüfung `e610::RxCheck`. Eine MSI. Dienst `netztreiber-igb.toml` (uid 869), Fenster `8086:ffff`; im Abbild
+(`make-vmware.sh`), endet ohne Karte mit 0.
+
+**Realtek RTL8168/8111, RTL8169, RTL8101 (18.12.2026):** nur wo der Schalter die Karte nennt **und** der Kern sie
+abschotten kann, sonst `gen-rtl8168`. `ultar-netztreiber --rtl8168` (`src/rtl8168.rs`) nimmt die Folge des Kerntreibers
+(Rücksetzen, MAC, je ein Ring zu 128 Deskriptoren mit 2-KiB-Puffern, C+-Modus, Autonegotiation), geweckt von der MSI
+(RTL8169 nur PCI: Leitung); jeder Empfangsdeskriptor geht durch dieselbe Prüfung wie im Kern (`ultar_ringe::rtl8169`,
+dafür nimmt der Netztreiber `drivers/kernel/ringe` als Abhängigkeit, `tools/check-layers.toml`). Puffer über 4 GiB
+lehnt er für die RTL8101-Reihe ab. Dienst `netztreiber-rtl8168.toml` (uid 871), Fenster `10ec:ffff`. **QEMU hat kein
+Modell dieser Karte:** belegt nur mit Rechner-Tests der Regeln, an einer Karte offen.
+
+**Intel 82599, X540, X550/X550EM, X552, X553 (ixgbe ohne E610, 18.12.2026):** nur wo der Schalter die Karte nennt
+**und** der Kern sie abschotten kann, sonst `gen-ixgbe`. `ultar-netztreiber --ixgbe` nutzt dieselbe Folge wie der
+E610-Prozess (`src/e610.rs`: Rücksetzen, MAC aus Empfangsadresse 0, Legacy-Ringe, MSI-X-Eintrag 0); nur die Verbindung
+kommt aus dem Register LINKS statt über ACI (`e610::links`, Geräteliste `e610::DEVICES_LINKS` = Liste von `gen-ixgbe`).
+Dienst `netztreiber-ixgbe.toml` (uid 872), Fenster `8086:ffff`. **QEMU hat kein Modell dieser Karten:** belegt nur mit
+Rechner-Tests, an einer Karte offen.
+
+**Abgabe einer Netzkarte nur abgeschottet (18.12.2026):** Klasse 02 steht jetzt wie Platten, Ton, USB und Anzeige unter
+`needs_isolation` (`drivers/mod.rs` `user_mode`). Vorher gab der Kern eine vom Schalter genannte Karte auch ohne VT-d
+ab; der Prozess konnte sie dann nicht binden (fail-closed) und der Rechner stand ohne LAN da. Jetzt behält dort der
+Kerntreiber die Karte.
+
 **USB-Controller (17.12.2026):** `ultar-usbtreiber` treibt einen xHCI über dasselbe Handle (`usb-treiber.md`). Dafür
 im Kern: der Geräteteil `fffe` im Gerätefenster steht für jeden USB-Host-Controller des Herstellers (`window.rs`
 `ANY_USB`); ein vom Schalter `\ultar\treiberprozess` genannter USB-Controller wird nur abgegeben, wenn der Kern ihn
@@ -134,8 +176,19 @@ USB-Netzadapter (CDC-ECM oder RNDIS) über die Rahmenbrücke an.
 **Ton-Controller (17.12.2026, TR-7):** `ultar-tontreiber` treibt einen Intel-HDA über dasselbe Handle
 (`ton-treiber.md`). Dafür im Kern die Tonbrücke `svcdev/pci/ton.rs` (`UPCI_SND_ATTACH/FETCH/DELIVER/STATE`
 0x5550_430c–0f, Bit 62 der `read`-Maske), vor die `svcdev/pcm.rs` den Knoten `/dev/ultar/pcm` legt; der Geräteteil
-`fffd` im Gerätefenster steht für jeden HDA-Controller des Herstellers (`window.rs` `ANY_SOUND`); wie beim USB-Controller
-wird ein vom Schalter genannter HDA-Controller nur abgegeben, wenn der Kern ihn abschotten kann.
+`fffd` im Gerätefenster steht für jeden HDA-Controller des Herstellers und seit 18.12.2026 auch für jeden AC'97-Controller
+(Klasse 04/01; `window.rs` `ANY_SOUND`); wie beim USB-Controller wird ein vom Schalter genannter Ton-Controller nur abgegeben, wenn der Kern ihn abschotten kann. Seit 18.12.2026 hat
+die Brücke einen zweiten Platz für die USB-Tonkarte hinter einem USB-Controller als Prozess (`/dev/ultar/pcm-usb0`,
+Abmelden beim Abziehen mit `UPCI_SND_DETACH` 0x5550_4316; `usb-treiber.md`). Ebenso neu die Kamerabrücke
+`svcdev/pci/kamera.rs` (`UPCI_CAM_ATTACH/STATE/DELIVER/DETACH` 0x5550_4317–1a, Bit 60 der `read`-Maske) für die
+Kamera hinter einem USB-Controller als Prozess vor `/dev/ultar/kamera`; nur ein USB-Host-Controller darf sie anmelden. Ebenso
+die Bluetooth-Brücke `svcdev/pci/hci.rs` (`UPCI_HCI_ATTACH/DELIVER/FETCH/DETACH` 0x5550_431b–1e, Bit 59 der
+`read`-Maske) für einen Bluetooth-Controller hinter einem USB-Controller vor `/dev/ultar/hciN`; nur ein
+USB-Host-Controller darf ihn anmelden, der Kern prüft jede Aufzeichnung in beiden Richtungen (`usb-treiber.md`).
+Ebenso die Anzeigebrücke `svcdev/pci/anzeige.rs` (`UPCI_FB_ATTACH/MODES/WANT/SHOWN` 0x5550_431f–22, ohne Bit der
+`read`-Maske: der Prozess schaut alle 16 ms) für ein Anzeigegerät (Klasse 03, zuerst virtio-gpu): der Bildspeicher
+der Konsole gehört dem Kern und bleibt über das Ende des Prozesses, der Prozess bildet ihn nur ab
+(`anzeige-treiber.md`). Eine vom Schalter genannte Anzeige wird nur abgegeben, wenn der Kern sie abschotten kann.
 
 **Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
 Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der
@@ -159,7 +212,10 @@ Eine vom Schalter genannte Platte (Klasse 01) wird nur abgegeben, wenn der Kern 
   kennt damit physische Adressen seiner eigenen Puffer, erreicht aber nichts außerhalb der Domäne.
 * Ein Treiber, der seine Registerseiten einem Systemaufruf als Puffer gibt, lässt den Kern sein eigenes Gerät lesen –
   nur sein Gerät; die GPU nimmt solche Seiten nicht an (`gt_userptr`).
-* INTx nur als nachgesehenes Bit (oben), nie als Leitung; kein I/O-Port-Zugriff.
+* INTx nur als nachgesehenes Bit (oben), nie als Leitung. I/O-Ports nur über die drei Aufrufe (oben), einer je
+  Zugriff – für Geräte mit wenigen Zugriffen (IDE im PIO-Betrieb: ein Aufruf je Sektor für die Daten); eine Karte,
+  die viel über Ports spricht, wäre so langsam. Ein `read` am Handle wartet auch ohne eigene Unterbrechung, solange
+  der Handle eine Platte der Blockbrücke treibt (Aufträge wecken ihn).
 * Abbau (SA-3 N-05): Bus-Master und Meldungen aus, DMA-Seiten zurück, dann Function Level Reset, wo das Gerät ihn kann
   (PCIe DevCap Bit 28). FLR löscht auch BARs und Device Control: der Kern sichert Kopf 0x0c–0x3c, Command, Device
   Control und Device Control 2 vorher und schreibt sie nach 100 ms zurück, Bus-Master bleibt aus (wie Linux
@@ -210,4 +266,4 @@ und endet mit 0, nach `kill` nimmt der Neustart wieder `ad:00.1` (100 MB).
 
 ## Offen
 
-`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I210/I225/RTL8111/8168/ixgbe/vmxnet3 und WLAN als Prozess, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.
+`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I225/RTL8111/8168/ixgbe und WLAN als Prozess, vmxnet3 in echtem VMware, igb an echter Karte, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.

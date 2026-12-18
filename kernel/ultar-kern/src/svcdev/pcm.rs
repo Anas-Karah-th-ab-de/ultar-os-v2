@@ -12,7 +12,9 @@
 //!
 //! `/dev/ultar/pcm-usb<N>`: the same for USB sound card N (drivers/gen_xhci/uac.rs: headsets,
 //! microphones, a camera's microphone). A card without an output takes what is written and
-//! plays nothing; one without a microphone records nothing. The card left: `ENODEV`.
+//! plays nothing; one without a microphone records nothing. The card left: `ENODEV`. Card 0 may
+//! also be the one of a USB host controller's driver process (sound bridge, `pci/ton.rs` place
+//! `USB`) where the kernel's own USB driver has no card 0.
 //!
 //! `/dev/ultar/pcm-mono`: the switch that sums both channels into each before they reach the
 //! card (accessibility, "mono audio"); for every writer of the streams at once.
@@ -41,46 +43,59 @@ pub struct PcmFd {
     switch: bool,
     /// Serial number of the USB sound card, if the node is one's.
     usb: Option<u64>,
-    /// The streams are the driver process's (sound bridge), not the kernel driver's.
-    bridge: bool,
+    /// The streams are a driver process's (sound bridge place), not the kernel driver's.
+    bridge: Option<usize>,
 }
 
 impl Drop for PcmFd {
     fn drop(&mut self) {
-        match self.usb {
-            Some(id) => uac::close(id),
-            None if self.bridge => ton::close(),
-            None if !self.switch => gen_hda::pcm_close(),
-            None => {}
+        match (self.usb, self.bridge) {
+            (Some(id), _) => uac::close(id),
+            (None, Some(i)) => ton::close(i),
+            (None, None) if !self.switch => gen_hda::pcm_close(),
+            _ => {}
         }
     }
 }
 
 /// Whether the node exists (a sound card with output is there).
 pub fn present() -> bool {
-    ton::present() || gen_hda::pcm_present()
+    ton::present(ton::HDA) || gen_hda::pcm_present()
 }
 
 /// Opens the node (the caller holds the right).
 pub fn open() -> Result<FdKind, i64> {
-    if ton::present() {
-        return match ton::open() {
-            Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: None, bridge: true }))),
-            Err(ton::Refused::Gone) => Err(-ENODEV),
-            Err(ton::Refused::Busy) => Err(-EBUSY),
-        };
+    if ton::present(ton::HDA) {
+        return open_bridge(ton::HDA);
     }
     match gen_hda::pcm_open() {
-        Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: None, bridge: false }))),
+        Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: None, bridge: None }))),
         Err(PcmError::Gone) => Err(-ENODEV),
         Err(PcmError::Busy) => Err(-EBUSY),
     }
 }
 
+/// The streams of sound bridge place `i`.
+fn open_bridge(i: usize) -> Result<FdKind, i64> {
+    match ton::open(i) {
+        Ok(()) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: None, bridge: Some(i) }))),
+        Err(ton::Refused::Gone) => Err(-ENODEV),
+        Err(ton::Refused::Busy) => Err(-EBUSY),
+    }
+}
+
+/// Whether USB card 0 is the one behind the sound bridge (the kernel's USB driver has none).
+pub fn usb0_bridged() -> bool {
+    ton::present(ton::USB) && !uac::nodes().iter().any(|n| n.0 == 0)
+}
+
 /// Opens the node of USB sound card `index` (the caller holds the right).
 pub fn open_usb(index: usize) -> Result<FdKind, i64> {
+    if index == 0 && usb0_bridged() {
+        return open_bridge(ton::USB);
+    }
     match uac::open(index) {
-        Ok(id) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: Some(id), bridge: false }))),
+        Ok(id) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: Some(id), bridge: None }))),
         Err(UacError::Gone) => Err(-ENODEV),
         Err(UacError::Busy) => Err(-EBUSY),
         Err(UacError::Io) => Err(-super::EIO),
@@ -92,7 +107,7 @@ pub fn open_mono() -> Result<FdKind, i64> {
     if !present() {
         return Err(-ENODEV);
     }
-    Ok(FdKind::Pcm(Arc::new(PcmFd { switch: true, usb: None, bridge: false })))
+    Ok(FdKind::Pcm(Arc::new(PcmFd { switch: true, usb: None, bridge: None })))
 }
 
 /// Sums the two channels of every whole frame (16 bit little endian, left then right) into both.
@@ -120,8 +135,8 @@ enum Card {
     Switch,
     /// USB sound card (serial number).
     Usb(u64),
-    /// The driver process behind the sound bridge.
-    Bridge,
+    /// A driver process behind the sound bridge (its place).
+    Bridge(usize),
     /// The kernel driver (gen-hda, else gen-ac97).
     Kernel,
 }
@@ -142,8 +157,8 @@ fn card_of(f: &PcmFd) -> Card {
     match (f.switch, f.usb, f.bridge) {
         (true, _, _) => Card::Switch,
         (_, Some(id), _) => Card::Usb(id),
-        (_, None, true) => Card::Bridge,
-        (_, None, false) => Card::Kernel,
+        (_, None, Some(i)) => Card::Bridge(i),
+        (_, None, None) => Card::Kernel,
     }
 }
 
@@ -163,7 +178,7 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
             Some(n) => n,
             None => return Some(Io::Val(-ENODEV)),
         },
-        Card::Bridge => ton::read(&mut data),
+        Card::Bridge(i) => ton::read(i, &mut data),
         _ => gen_hda::pcm_read(&mut data),
     };
     if got == 0 {
@@ -196,7 +211,7 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<Io> {
             Some(n) => n,
             None => return Some(Io::Val(-ENODEV)),
         },
-        Card::Bridge => ton::write(&data),
+        Card::Bridge(i) => ton::write(i, &data),
         _ => gen_hda::pcm_write(&data),
     };
     if taken == 0 {
@@ -240,7 +255,7 @@ pub fn ready(f: &PcmFd) -> (bool, bool) {
             uac::poll();
             uac::ready(id)
         }
-        Card::Bridge => (ton::readable(), ton::writable()),
+        Card::Bridge(i) => (ton::readable(i), ton::writable(i)),
         _ => (gen_hda::pcm_readable(), gen_hda::pcm_writable()),
     }
 }

@@ -20,7 +20,7 @@ pub const ANY_SOUND: u32 = 0xfffd;
 /// that vendor: a driver for a family of sixty ids fits no two slots. It widens nothing by itself –
 /// a bind still needs the device to be one the kernel leaves to user mode. [`ANY_USB`] does the
 /// same for the vendor's USB host controllers (class 0c, subclass 03), [`ANY_SOUND`] for its HDA
-/// sound controllers (class 04, subclass 03).
+/// sound controllers (class 04, subclass 03) and AC'97 controllers (class 04, subclass 01).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DeviceWindow {
     ids: [u32; 2],
@@ -36,7 +36,7 @@ impl DeviceWindow {
         let id = (d.vendor as u32) << 16 | d.device as u32;
         let family = |part: u32| d.vendor != 0 && self.ids.contains(&((d.vendor as u32) << 16 | part));
         let usb = d.class == 0x0c && d.subclass == 0x03;
-        let sound = d.class == 0x04 && d.subclass == 0x03;
+        let sound = d.class == 0x04 && matches!(d.subclass, 0x01 | 0x03);
         id != 0 && (self.ids.contains(&id) || d.class == 0x02 && family(ANY_NETWORK) || usb && family(ANY_USB) || sound && family(ANY_SOUND))
     }
 

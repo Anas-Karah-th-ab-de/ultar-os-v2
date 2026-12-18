@@ -89,6 +89,13 @@ impl Free {
 pub mod e610 {
     /// Device ids of the E610 family.
     pub const DEVICES: [u16; 5] = [0x57ae, 0x57af, 0x57b0, 0x57b1, 0x57b2];
+    /// Device ids of the older ixgbe cards (82599, X540, X550/X550EM, X552, X553), the list of the
+    /// kernel driver `gen-ixgbe`: same rings, the link in the LINKS register.
+    pub const DEVICES_LINKS: [u16; 31] = [
+        0x10f7, 0x10f8, 0x10f9, 0x10fb, 0x10fc, 0x1507, 0x1514, 0x1517, 0x151c, 0x1528, 0x154a,
+        0x154d, 0x1557, 0x1558, 0x1560, 0x1563, 0x15aa, 0x15ab, 0x15ac, 0x15ad, 0x15ae, 0x15c2,
+        0x15c3, 0x15c4, 0x15c6, 0x15c7, 0x15c8, 0x15ce, 0x15d1, 0x15e4, 0x15e5,
+    ];
     /// ACI: firmware version.
     pub const GET_VER: u16 = 0x0001;
     /// ACI: restart auto-negotiation (link enable + restart in byte 2 of the parameters).
@@ -158,6 +165,18 @@ pub mod e610 {
         (up, mbit)
     }
 
+    /// Link up and speed in Mbit/s from the LINKS register of the older cards (bit 30 up, bits 29:28
+    /// speed: 1 = 100 Mbit/s, 2 = 1 Gbit/s, 3 = 10 Gbit/s).
+    pub fn links(v: u32) -> (bool, u32) {
+        let mbit = match (v >> 28) & 3 {
+            1 => 100,
+            2 => 1_000,
+            3 => 10_000,
+            _ => 0,
+        };
+        (v & 1 << 30 != 0, mbit)
+    }
+
     /// What a legacy receive descriptor reports (same rules as the kernel's `ultar_ringe::e1000::Rx`):
     /// a frame counts only when it ends in one buffer (EOP), carries no receive error and has a length
     /// `1..=BUF`; a frame over several descriptors is dropped whole, its rest with EOP included.
@@ -208,80 +227,11 @@ pub mod e610 {
     }
 }
 
-/// Intel e1000e family (82571–82574, 82583, I217–I219): what `e1000.rs` computes without the card.
-pub mod e1000 {
-    /// Device ids this driver takes – the kernel's `drivers::USER_MODE_ISOLATED` (a test compares).
-    pub const DEVICES: [u16; 36] = [
-        0x105e, 0x105f, 0x10a4, 0x10b9, 0x10d3, 0x10f6, 0x150c, 0x153a, 0x153b, 0x155a, 0x1559,
-        0x15a0, 0x15a1, 0x15a2, 0x15a3, 0x156f, 0x1570, 0x15b7, 0x15b8, 0x15b9, 0x15bb, 0x15bc,
-        0x15bd, 0x15be, 0x15d6, 0x15d7, 0x15d8, 0x15e3, 0x0d4e, 0x0d4f, 0x0d4c, 0x0d4d, 0x15fb,
-        0x15fc, 0x1a1e, 0x1a1f,
-    ];
-    /// Interrupt causes (ICR/IMS): link change, receive ring low, receive overrun, frame received.
-    pub const LSC: u32 = 1 << 2;
-    pub const RXDMT0: u32 = 1 << 4;
-    pub const RXO: u32 = 1 << 6;
-    pub const RXT0: u32 = 1 << 7;
-    /// The causes the driver lets through.
-    pub const CAUSES: u32 = LSC | RXDMT0 | RXO | RXT0;
+#[path = "e1000_regeln.rs"]
+pub mod e1000;
 
-    /// Link and speed (Mbit/s) from `STATUS` (LU, bits 7:6).
-    pub fn link(status: u32) -> (bool, u32) {
-        if status == u32::MAX || status & 2 == 0 {
-            return (false, 0);
-        }
-        (
-            true,
-            match (status >> 6) & 3 {
-                0 => 10,
-                1 => 100,
-                _ => 1000,
-            },
-        )
-    }
-
-    /// `EERD` value that starts reading NVM word `i` (e1000e layout: address from bit 2).
-    pub fn eerd_start(i: u32) -> u32 {
-        1 | i << 2
-    }
-
-    /// The word of a finished `EERD` read (done: bit 1), else `None`.
-    pub fn eerd_word(v: u32) -> Option<u16> {
-        (v != u32::MAX && v & 2 != 0).then_some((v >> 16) as u16)
-    }
-
-    /// The MAC of NVM words 0–2.
-    pub fn mac_of_words(w: [u16; 3]) -> Option<[u8; 6]> {
-        let b = |i: usize| w[i].to_le_bytes();
-        let mac = [b(0)[0], b(0)[1], b(1)[0], b(1)[1], b(2)[0], b(2)[1]];
-        super::own_address(mac).then_some(mac)
-    }
-
-    /// Intel 8254x (PCI/PCI-X e1000: 82540–82547, QEMU's `e1000` is the 82540EM `100e`). They have
-    /// no MSI: the driver takes the card's line interrupt (`Device::interrupt_line`). The kernel
-    /// hands them to a process only where the owner's switch names them – its tests use QEMU's
-    /// e1000 as a device of the kernel driver.
-    pub const DEVICES_8254X: [u16; 13] = [
-        0x100e, 0x100f, 0x1004, 0x1008, 0x1010, 0x1015, 0x1019, 0x101e, 0x1026, 0x1075, 0x1076,
-        0x1079, 0x107c,
-    ];
-
-    /// Whether `device` is an 8254x (line interrupt, the older NVM read).
-    pub fn is_8254x(device: u16) -> bool {
-        DEVICES_8254X.contains(&device)
-    }
-
-    /// `EERD` value that starts reading NVM word `i` on an 82540/82545/82546 (address from bit 8);
-    /// the 82541/82547 use the e1000e layout ([`eerd_start`]).
-    pub fn eerd_start_8254x(i: u32) -> u32 {
-        1 | i << 8
-    }
-
-    /// The word of a finished 8254x `EERD` read (done: bit 4), else `None`.
-    pub fn eerd_word_8254x(v: u32) -> Option<u16> {
-        (v != u32::MAX && v & 1 << 4 != 0).then_some((v >> 16) as u16)
-    }
-}
+#[path = "vmxnet3_regeln.rs"]
+pub mod vmxnet3;
 
 /// Realtek RTL8139 (10/100, PCI) and its clones: what `rtl8139.rs` computes without the card. The
 /// rules of the kernel driver `gen-rtl8139` (`ultar_ringe::rtl8139`, a workspace of its own, hence
@@ -490,6 +440,11 @@ mod tests {
         assert_eq!(link(&l), (true, 10_000));
         l[10] = 1 << 2;
         assert_eq!(link(&l), (true, 1_000));
+        assert_eq!(links(0), (false, 0));
+        assert_eq!(links(1 << 30 | 3 << 28), (true, 10_000));
+        assert_eq!(links(1 << 30 | 2 << 28), (true, 1_000));
+        assert_eq!(links(1 << 28), (false, 100));
+        assert!(!DEVICES_LINKS.iter().any(|d| DEVICES.contains(d)));
         assert_eq!(
             mac(0x0436_5578, 0x0000_95b2),
             Some([0x78, 0x55, 0x36, 0x04, 0xb2, 0x95])
@@ -515,9 +470,31 @@ mod tests {
             .and_then(|(_, rest)| rest.split_once("];"))
             .map(|(list, _)| list)
             .expect("kernel list");
-        assert_eq!(list.matches("(0x8086, 0x").count(), e1000::DEVICES.len());
-        for d in e1000::DEVICES {
+        assert_eq!(
+            list.matches("(0x8086, 0x").count(),
+            e1000::DEVICES.len() + e1000::DEVICES_IGB.len()
+        );
+        for d in e1000::DEVICES.iter().chain(&e1000::DEVICES_IGB) {
             assert!(list.contains(&format!("(0x8086, {d:#06x})")), "{d:#06x}");
+        }
+    }
+
+    #[test]
+    fn igb_phy_access_and_ids() {
+        assert_eq!(e1000::mdic_write(0, e1000::BMCR_AUTONEG), 0x0420_1340);
+        assert_eq!(e1000::mdic_done(0x0420_1340), None);
+        assert_eq!(e1000::mdic_done(0x1420_1340), Some(true));
+        assert_eq!(e1000::mdic_done(0x5420_1340), Some(false));
+        assert_eq!(e1000::mdic_done(u32::MAX), Some(false));
+        // 60 bytes: DTYP data, EOP | IFCS | RS | DEXT, PAYLEN 60
+        assert_eq!(e1000::adv_tx(60), 0x2b30_003c | (60u64 << 14) << 32);
+        assert_eq!(e1000::adv_tx(60) as u32 & 0xff00, 0);
+        assert!(e1000::is_igb(0x10c9) && e1000::is_igb(0x1533) && !e1000::is_igb(0x10d3));
+        for d in e1000::DEVICES_IGB.iter().chain(&e1000::DEVICES_I210) {
+            assert!(
+                !e1000::DEVICES.contains(d) && !e1000::is_8254x(*d),
+                "{d:#06x}"
+            );
         }
     }
 

@@ -1,16 +1,21 @@
 //! `ultar-usbtreiber`: drives a USB host controller (xHCI) from user mode through the Ultar kernel's
 //! device handle, hands boot keyboards and mice to the kernel as virtual input devices and carries
-//! the frames of a CDC-ECM network adapter between it and the kernel's network stack. Without
+//! the frames of a CDC-ECM network adapter between it and the kernel's network stack and the sound
+//! of a USB sound card between it and the kernel's sound node. Without
 //! a controller the kernel leaves to user mode (`\ultar\treiberprozess` names none) it ends with
 //! success: there is nothing to drive.
 
 mod arena;
+mod bluetooth;
 mod eingabe;
+mod funktionen;
 mod geraete;
 mod hubs;
+mod kamera;
 mod netz;
 mod speicher;
 mod tablett;
+mod ton;
 mod xhci;
 
 use std::io;
@@ -87,6 +92,9 @@ fn run() -> io::Result<()> {
         usb.reports();
         usb.hubs();
         usb.net_send();
+        usb.sound();
+        usb.camera();
+        usb.bluetooth();
         usb.store_serve(&mut block);
     };
     let (rx, tx) = usb.net_frames();

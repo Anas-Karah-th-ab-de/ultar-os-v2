@@ -1,4 +1,4 @@
-//! # ultar-tontreiber – the HDA sound card as a process
+//! # ultar-tontreiber – the HDA (and AC'97) sound card as a process
 //!
 //! **Area:** system services. Drives an Intel High Definition Audio controller (PCI class 04/03)
 //! through the Ultar kernel's device handle `/dev/ultar/pci` (crate `ultar-hal-pci`) instead of the
@@ -135,6 +135,25 @@ impl Pos {
     pub fn at(&self) -> usize {
         (self.sw % RING as u64) as usize
     }
+}
+
+/// AC'97 (Intel "I/O Controller Hub AC '97 Programmer's Reference Manual"): entries of the bus
+/// master's buffer list (fixed) and bytes per entry; the ring is [`RING`] like an HDA stream's.
+pub const AC97_ENTRIES: usize = 32;
+pub const AC97_PART: usize = RING / AC97_ENTRIES;
+
+/// AC'97: the bus master's byte position in the ring from the current entry (CIV) and the
+/// samples left in it (PICB, 16-bit values); a broken value stays inside the ring.
+pub fn ac97_position(civ: u8, picb: u16) -> u32 {
+    let civ = civ as usize % AC97_ENTRIES;
+    let rest = (picb as usize * 2).min(AC97_PART);
+    ((civ * AC97_PART + AC97_PART - rest) % RING) as u32
+}
+
+/// AC'97: the last valid entry (LVI) one behind the current one, so the bus master never reaches
+/// the end of the list and stops.
+pub fn ac97_last(civ: u8) -> u8 {
+    ((civ as usize % AC97_ENTRIES + AC97_ENTRIES - 1) % AC97_ENTRIES) as u8
 }
 
 /// The one or two pieces of `n` bytes from `at` in a ring: `(offset, length)`.

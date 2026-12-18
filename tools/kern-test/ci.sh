@@ -79,12 +79,20 @@
 #       an Intel 82540EM (KARTE=e1000, only where the switch names 8086:100e; without it the kernel driver keeps it)
 #       and a Realtek RTL8139 (KARTE=rtl8139, 256-byte register BAR in a page of its own; handed over because the
 #       kernel isolates it, without VT-d and with `kern` gen-rtl8139 keeps it),
+#   5o5c. the same over VMware's vmxnet3 (KARTE=vmxnet3, `ultar-netztreiber --vmxnet3`, MSI-X entry 0 for the
+#       queues and the link events): handed over because the kernel isolates it; without VT-d and with `kern`
+#       the kernel driver vmxnet3 keeps it,
+#   5o5d. the same over an Intel 82576 (KARTE=igb, `ultar-netztreiber --igb`, MSI, queue 0 enabled in RXDCTL/TXDCTL):
+#       handed over because the kernel isolates it; without VT-d nobody takes it (the kernel has no driver for it),
 #   5o6. the USB host controller driven by a process (usb-treiber.sh, USB-TREIBER: ALLES OK): ultar-usbtreiber
 #       drives the xHCI controller behind VT-d, its keyboard and mouse are virtual input devices – key, pointer,
 #       unplug and plug, SIGKILL and restart; without VT-d the kernel driver keeps the controller,
 #   5o7. the HDA sound card driven by a process (ton-treiber.sh, TON-TREIBER: ALLES OK): ultar-tontreiber drives
 #       intel-hda behind VT-d, /dev/ultar/pcm plays and records over the sound bridge (440 Hz in QEMU's WAV),
 #       SIGKILL and restart; without VT-d the kernel driver gen-hda keeps the card,
+#   5o7b. the virtio-gpu screen driven by a process (anzeige-treiber.sh, ANZEIGE-TREIBER: ALLES OK):
+#       ultar-anzeigetreiber shows the console's picture memory (display bridge), a mode change, SIGKILL and
+#       restart with the console kept, virtio-gpu-pci and virtio-vga; without VT-d the kernel's virtio-gpu,
 #   5o8. a disk driven by a process (platten-treiber.sh, PLATTEN-TREIBER: ALLES OK): ultar-blocktreiber drives a
 #       second virtio disk behind VT-d over the block bridge; the kernel path waits in place and lends its
 #       processor to the driver (proc::lend) – probe from the console, ext4 mounted and read by a program,
@@ -151,6 +159,8 @@ export PATH="$PWD/tools/kern-test/kvm-shim:$PATH"
 if [ "${ULTAR_KVM:-1}" != 0 ] && [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
   export SMP="${SMP:-$(( $(nproc) / 2 > 8 ? 8 : $(nproc) / 2 < 2 ? 2 : $(nproc) / 2 ))}"
   echo "ci: KVM, SMP=$SMP"
+  # the shim notes here each time it had to set the runner's KVM ACL again or could not (summary at the end)
+  export ULTAR_KVM_NOTE="${ULTAR_KVM_NOTE:-$(mktemp)}"
 else
   echo "ci: TCG (no usable /dev/kvm), SMP=${SMP:-2}"
 fi
@@ -361,8 +371,9 @@ if IMG=out/ultar-kern-esp.img KARTE=e1000e NETZ_TREIBER_LOG=out/netz-treiber-e10
 else
   echo "FAIL  NETZ-TREIBER (e1000e)"; tail -40 "${NETZ_E1000_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber-e1000e.txt"}" || true; gate_failed
 fi
-# Cards without MSI (line interrupt): an Intel 82540EM by the switch, a Realtek RTL8139 by isolation.
-for KARTE_LINE in e1000 rtl8139; do
+# Cards without MSI (line interrupt): an Intel 82540EM by the switch, a Realtek RTL8139 by isolation;
+# VMware's vmxnet3 (MSI-X) and an Intel 82576 (igb, MSI) by isolation.
+for KARTE_LINE in e1000 rtl8139 vmxnet3 igb; do
   SUM="${TMPDIR:-/tmp}/netz-treiber-$KARTE_LINE.txt"
   if IMG=out/ultar-kern-esp.img KARTE=$KARTE_LINE NETZ_TREIBER_LOG=out/netz-treiber-$KARTE_LINE.log bash tools/kern-test/netz-treiber.sh > "$SUM" 2>&1; then
     echo "ok    $(tail -1 "$SUM") ($KARTE_LINE)"
@@ -383,6 +394,14 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/ton-treiber.sh > "${TON_TREIB
   echo "ok    $(tail -1 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}")"
 else
   echo "FAIL  TON-TREIBER"; tail -40 "${TON_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/ton-treiber.txt"}" || true; gate_failed
+fi
+# The virtio-gpu screen driven by a process (ultar-anzeigetreiber): the console on the kernel's picture memory
+# over the display bridge, a mode change, crash and restart, virtio-gpu-pci and virtio-vga, and the
+# counter-check without VT-d (tools/kern-test/anzeige-treiber.sh).
+if IMG=out/ultar-kern-esp.img bash tools/kern-test/anzeige-treiber.sh > "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}")"
+else
+  echo "FAIL  ANZEIGE-TREIBER"; grep -aE "^FAIL|FEHLER" "${ANZEIGE_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/anzeige-treiber.txt"}" | head -40 || true; gate_failed
 fi
 # A disk driven by a process (ultar-blocktreiber): the block bridge and the processor on loan, with one
 # processor and with two, crash and restart, counter-check without VT-d; virtio-blk, NVMe and AHCI
@@ -705,6 +724,9 @@ else
   else
     echo "FAIL  PANIK-TEST"; { grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; } || true; tail -40 "$PLOG" || true; gate_failed
   fi
+fi
+if [ -s "${ULTAR_KVM_NOTE:-/nonexistent}" ]; then
+  echo "ci: KVM lost during the run – ACL set again $(grep -c restored "$ULTAR_KVM_NOTE" || true)x, VMs with TCG instead $(grep -c lost "$ULTAR_KVM_NOTE" || true)x (lasting: sudo usermod -aG kvm $(id -un), restart the runner)"
 fi
 if [ "$GATES_FAILED" != 0 ]; then echo "FAIL  ci.sh: $GATES_FAILED gate(s) failed (every FAIL line above)"; exit 1; fi
 echo "CI-KERN: ALLES OK (every gate ran)"

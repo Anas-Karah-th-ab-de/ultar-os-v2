@@ -7,7 +7,8 @@
    UNTIL=<Text>: nicht auf die Eingabeaufforderung warten, sondern auf diesen Text in der Ausgabe - danach wird QEMU
    hart beendet, während das Programm noch läuft (harter Stopp mitten in der Arbeit, tools/kern-test/ext4-gross.sh).
    "!befehl" geht an den QEMU-Monitor (MONITOR=<unix-socket>, z. B. "!set_link nic0 off"); QARGS braucht dann
-   "-monitor unix:<socket>,server,nowait"."""
+   "-monitor unix:<socket>,server,nowait".
+   "?text" sendet nichts und wartet höchstens WAIT s, bis der Text in der Ausgabe steht (Zeile eines Hintergrundprozesses)."""
 import atexit, codecs, os, re, socket, subprocess, sys, tempfile, time, select
 
 img = sys.argv[1]
@@ -57,6 +58,10 @@ for c in cmds:
         m = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         m.connect(os.environ["MONITOR"]); m.sendall(c[1:].encode() + b"\n"); time.sleep(0.5); m.close()
         print(f"\n[qtest] Monitor: {c[1:]}", flush=True)
+        continue
+    if c.startswith("?"):  # auf einen Text warten (Ausgabe eines Hintergrundprozesses), höchstens WAIT s
+        if not read_until(c[1:], float(os.environ.get("WAIT", "40"))):
+            print(f"\n[qtest] nicht erschienen: {c[1:]}", flush=True)
         continue
     if c.startswith("@"):  # Eingabe ohne auf Bereitschaft zu warten
         time.sleep(1.0)

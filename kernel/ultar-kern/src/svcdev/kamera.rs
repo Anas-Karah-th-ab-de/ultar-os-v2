@@ -1,5 +1,6 @@
 //! `/dev/ultar/kamera`: the pictures of the first USB camera for the call service
-//! (drivers/gen_xhci/uvc.rs): one JPEG (MJPEG frame, maybe without Huffman tables) per read.
+//! (drivers/gen_xhci/uvc.rs; while the kernel has none, the camera behind a USB driver process,
+//! `svcdev/pci/kamera.rs`): one JPEG (MJPEG frame, maybe without Huffman tables) per read.
 //!
 //! * open: right `CAMERA` only; one descriptor at a time (`EBUSY`); no camera: `ENODEV`; the
 //!   camera refuses the stream: `EIO`. Opening starts the stream, the last close stops it;
@@ -9,6 +10,7 @@
 //! * `poll`: `POLLIN` when a new picture waits; `write` is not offered.
 
 use super::{EAGAIN, EBUSY, EFAULT, EINVAL, EIO, ENODEV, ENOSPC};
+use super::pci::kamera as bridge;
 use crate::drivers::gen_xhci::uvc::{self, CamError};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
@@ -20,24 +22,36 @@ pub const NODE: &str = "ultar/kamera";
 /// share the one opener.
 pub const FULL_NODE: &str = "ultar/kamera-voll";
 
-/// The open node: the camera's serial number.
-pub struct KameraFd(pub u64);
+/// The open node: the camera's serial number, and whether it is the camera behind a driver
+/// process.
+pub struct KameraFd(pub u64, pub bool);
 
 impl Drop for KameraFd {
     fn drop(&mut self) {
-        uvc::close(self.0);
+        if self.1 {
+            bridge::close(self.0);
+        } else {
+            uvc::close(self.0);
+        }
     }
 }
 
 /// Whether the node exists (a camera is there).
 pub fn present() -> bool {
-    uvc::present()
+    uvc::present() || bridge::present()
 }
 
 /// Opens the node (the caller holds the right); `full`: the node of the full picture.
 pub fn open(full: bool) -> Result<FdKind, i64> {
+    if !uvc::present() && bridge::present() {
+        return match bridge::open(full) {
+            Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, true)))),
+            Err(bridge::Refused::Gone) => Err(-ENODEV),
+            Err(bridge::Refused::Busy) => Err(-EBUSY),
+        };
+    }
     match uvc::open(full) {
-        Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id)))),
+        Ok(id) => Ok(FdKind::Kamera(Arc::new(KameraFd(id, false)))),
         Err(CamError::Gone) => Err(-ENODEV),
         Err(CamError::Busy) => Err(-EBUSY),
         Err(CamError::Io) => Err(-EIO),
@@ -52,10 +66,10 @@ pub enum Io {
     Block,
 }
 
-fn handle(fd: u64) -> Option<(u64, bool)> {
+fn handle(fd: u64) -> Option<(u64, bool, bool)> {
     with(|p| match p.fd(fd) {
         Some(d) => match &d.kind {
-            FdKind::Kamera(k) => Some((k.0, d.flags & 0x800 != 0)),
+            FdKind::Kamera(k) => Some((k.0, k.1, d.flags & 0x800 != 0)),
             _ => None,
         },
         None => None,
@@ -65,15 +79,20 @@ fn handle(fd: u64) -> Option<(u64, bool)> {
 
 /// `read` on the node; `None` if `fd` is not it.
 pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
-    let (id, nonblock) = handle(fd)?;
+    let (id, bridged, nonblock) = handle(fd)?;
     if n == 0 {
         return Some(Io::Val(-EINVAL));
     }
-    uvc::poll();
-    let pic = match uvc::take(id) {
+    let taken = if bridged {
+        bridge::take(id).map_err(|_| ())
+    } else {
+        uvc::poll();
+        uvc::take(id).map_err(|_| ())
+    };
+    let pic = match taken {
         Ok(Some(p)) => p,
         Ok(None) => return Some(if nonblock { Io::Val(-EAGAIN) } else { Io::Block }),
-        Err(_) => return Some(Io::Val(-ENODEV)),
+        Err(()) => return Some(Io::Val(-ENODEV)),
     };
     if pic.len() as u64 > n {
         return Some(Io::Val(-ENOSPC));
@@ -86,6 +105,9 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
 
 /// `poll` bit: a new picture is there.
 pub fn ready(k: &KameraFd) -> bool {
+    if k.1 {
+        return bridge::ready(k.0);
+    }
     uvc::poll();
     uvc::ready(k.0)
 }

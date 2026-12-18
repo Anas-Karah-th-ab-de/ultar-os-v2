@@ -84,3 +84,22 @@ fn ring_pieces_wrap_once() {
     assert_eq!(pieces(RING - 4, 12), [(RING - 4, 4), (0, 8)]);
     assert_eq!(pieces(RING + 8, 4), [(8, 4), (0, 0)]);
 }
+
+#[test]
+fn ac97_position_and_last_entry() {
+    use crate::{ac97_last, ac97_position, AC97_PART};
+    // entry 0, nothing played yet
+    assert_eq!(ac97_position(0, (AC97_PART / 2) as u16), 0);
+    // entry 3, a quarter of it played
+    assert_eq!(
+        ac97_position(3, (AC97_PART * 3 / 8) as u16),
+        (3 * AC97_PART + AC97_PART / 4) as u32
+    );
+    // the last entry, all of it played: back at the start of the ring
+    assert_eq!(ac97_position(31, 0), 0);
+    // broken values stay in the ring
+    assert!(ac97_position(200, u16::MAX) < crate::RING as u32);
+    assert_eq!(ac97_last(0), 31);
+    assert_eq!(ac97_last(5), 4);
+    assert_eq!(ac97_last(37), 4);
+}

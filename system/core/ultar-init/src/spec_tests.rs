@@ -245,7 +245,12 @@ fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
             "netztreiber-e1000",
             "usbtreiber",
             "netztreiber-rtl8139",
-            "tontreiber"
+            "tontreiber",
+            "netztreiber-vmxnet3",
+            "netztreiber-igb",
+            "anzeigetreiber",
+            "netztreiber-rtl8168",
+            "netztreiber-ixgbe"
         ]
     );
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();
