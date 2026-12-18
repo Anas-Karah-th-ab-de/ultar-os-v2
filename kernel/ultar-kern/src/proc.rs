@@ -1699,11 +1699,12 @@ static GRAVE_SET: AtomicBool = AtomicBool::new(false);
 /// of every core before it picks a thread, and before the machine is switched off - never under the
 /// process lock and never on a processor on loan (its owner holds locks of the file system).
 pub fn bury() {
-    if !GRAVE_SET.swap(false, Ordering::AcqRel) {
-        return;
+    if GRAVE_SET.swap(false, Ordering::AcqRel) {
+        let files = core::mem::take(&mut *GRAVE.lock());
+        drop(files);
     }
-    let files = core::mem::take(&mut *GRAVE.lock());
-    drop(files);
+    // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
+    crate::filemap::settle();
 }
 
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie

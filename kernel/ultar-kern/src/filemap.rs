@@ -164,18 +164,40 @@ fn refresh_fds(p: &mut Proc, path: &str, bytes: &Arc<Vec<u8>>) {
     }
 }
 
+/// Set when a file object lost its last mapping: `settle` stores and forgets it.
+static ENDED: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
 /// A mapping of `obj` went away (`Backing` dropped). With the last mapping a written file object is
-/// stored once more and forgotten.
+/// stored once more and forgotten - not here: this runs under the process lock when a process ends
+/// (`proc::end_group` drops the address space), and storing may wait for a disk behind a driver
+/// process, a wait that needs that lock (proc::lend). The object stays the file's content (`live`,
+/// `read` sees it) until `settle` has stored it.
 pub fn unmapped(obj: &Arc<MemObj>) {
-    if obj.map_count() != 0 || FILES.lock().is_empty() {
+    if obj.map_count() == 0 && !FILES.lock().is_empty() {
+        ENDED.store(true, core::sync::atomic::Ordering::Release);
+    }
+}
+
+/// Stores the written file objects that no mapping holds any more and forgets them. Called by the
+/// scheduler without the process lock (`proc::bury`) and before the machine is switched off.
+pub fn settle() {
+    if !ENDED.swap(false, core::sync::atomic::Ordering::AcqRel) {
         return;
     }
-    let taken = {
+    let ended: Vec<(String, Arc<MemObj>, bool)> =
+        FILES.lock().iter().filter(|e| e.obj.map_count() == 0).map(|e| (e.path.clone(), e.obj.clone(), e.written)).collect();
+    for (path, obj, written) in ended {
+        // stored first, forgotten after: in between a `read` of the path still sees the object
+        if written {
+            if let Some(bytes) = content(&obj) {
+                crate::fs::store_file(&path, bytes);
+            }
+        }
         let mut l = FILES.lock();
-        l.iter().position(|e| Arc::ptr_eq(&e.obj, obj)).map(|i| l.swap_remove(i))
-    };
-    if let Some(bytes) = taken.filter(|e| e.written).and_then(|e| content(&e.obj).map(|b| (e.path, b))) {
-        crate::fs::store_file(&bytes.0, bytes.1);
+        // mapped again meanwhile: the entry stays, its new last mapping stores it
+        if let Some(i) = l.iter().position(|e| Arc::ptr_eq(&e.obj, &obj) && e.obj.map_count() == 0) {
+            l.swap_remove(i);
+        }
     }
 }
 

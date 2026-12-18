@@ -7,6 +7,8 @@
 #  - the system starts from virtio-blk (1af4:1042), from NVMe (1b36:0010) and from the AHCI controller of
 #    the q35 machine (8086:2922), each behind VT-d with interrupt remapping, with one processor and with two;
 #  - kerntest and zelltest run from that disk;
+#  - plattenproz abbild: a file written through a shared mapping is stored when its process ends
+#    (the last mapping goes under the process lock; the store waits for the scheduler, filemap settle)
 #  - plattenproz wechsel: the driver is killed while a program writes and syncs - the process that stands by
 #    takes the disk over, no call fails, the file reads back as written; twice in a row;
 #  - the files lie on an ext4 (ultar-data, /data) of the same disk; afterwards it is read on the host: both
@@ -28,6 +30,10 @@ EFI=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 # is removed first), or the copy would overwrite the kept result of this build and the next run with unchanged
 # sources would test the usual kernel under this name. A kept result that was overwritten that way by an older
 # version of this script is recognised (the kernel lacks the line of proc/carried.rs) and built anew.
+# a kept image older than a source of the kernel or of its guest programs is built anew
+if [ -s "$IMG" ] && [ -n "$(find kernel/ultar-kern/src kernel/ultar-kern/user system/services/ultar-blocktreiber -newer "$IMG" \( -name '*.rs' -o -name '*.c' \) -print -quit)" ]; then
+  rm -f "$IMG"
+fi
 if [ ! -s "$IMG" ]; then
   [ -s "$EFI" ] && cp -p "$EFI" "$SCRATCH/kern.efi"
   bau() { KERN_FEATURES=startplatte KERN_ESP="$(basename "$IMG")" IMG=1 bash scripts/build-kern.sh >"$SCRATCH/bau.log" 2>&1; }
@@ -109,7 +115,7 @@ for CORES in ${START_KERNE:-1 2}; do
   MACHINE="q35,kernel-irqchip=split" PREARGS="$IOMMU" DEV="$(dev_of "$KIND")" SMP="$CORES" WAIT="${WAIT:-180}" \
     timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/$RUN.img" \
     "/bin/kerntest" "/bin/plattenproz wechsel /data/w.bin 16" "/bin/zelltest" "/bin/plattenproz wechsel /data/v.bin 8" \
-    "zeige /proc/ultar/pci-griffe" > "$LOG.$RUN" 2>&1 || true
+    "/bin/plattenproz abbild /data/m.bin 4" "zeige /proc/ultar/pci-griffe" > "$LOG.$RUN" 2>&1 || true
   want "$LOG.$RUN" 1 "-> benutzermodus (treiberprozess, /dev/ultar/pci)"
   want "$LOG.$RUN" 1 "-> ultar-blocktreiber aus dem kernabbild"
   has "$LOG.$RUN" "interrupt remapping on at"
@@ -118,13 +124,14 @@ for CORES in ${START_KERNE:-1 2}; do
   want "$LOG.$RUN" 1 "ZELLTEST: ALLES OK"
   want "$LOG.$RUN" 2 "PLATTENPROZ-WECHSEL: ALLES OK"
   want "$LOG.$RUN" 2 ": treiber ist prozess "
+  want "$LOG.$RUN" 1 "PLATTENPROZ-ABBILD: ALLES OK"
   has "$LOG.$RUN" " bedient auftraege:"
   if grep -aqiE "kernel panic|PANIK|kerntreiber .* uebernimmt|meldet keine platte" "$LOG.$RUN"; then echo "FAIL  start-platte $RUN: panic or fallback"; fail=1; fi
   has "$LOG.$RUN" "als /data"
   # the data partition as the machine left it: both files as written, the file system clean
   # shellcheck disable=SC2086
   dd if="$SCRATCH/$RUN.img" of="$SCRATCH/nachher.img" bs=512 skip=${WHERE% *} count=${WHERE#* } status=none
-  for f in "w.bin 16" "v.bin 8"; do
+  for f in "w.bin 16" "v.bin 8" "m.bin 4"; do
     # shellcheck disable=SC2086
     if written "$SCRATCH/nachher.img" $f; then echo "ok    start-platte $RUN: ${f% *} on the disk as written"; else echo "FAIL  start-platte $RUN: ${f% *} on the disk"; fail=1; fi
   done

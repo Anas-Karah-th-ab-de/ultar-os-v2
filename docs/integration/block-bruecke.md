@@ -247,6 +247,22 @@ Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLAT
 Der Wettlauf aus 1 und 2 hängt an echter Gleichzeitigkeit; der Lauf 50210328042 (KVM, sechs Kerne) ist der erste
 Beleg, dass er weg ist. Ursache 4 ist lokal belegt, unter KVM erst mit dem nächsten CI-Lauf.
 
+### Letzte Abbildung einer beschriebenen Datei beim Prozessende (18.12.2026)
+
+Der Adressraum eines endenden Prozesses wird unter `PROCS` freigegeben. Fiel dabei die letzte gemeinsame
+Abbildung einer beschriebenen Datei weg (`Backing::drop` → `filemap::unmapped`), wurde die Datei dort
+gespeichert, also unter der Sperre, die ein Plattenauftrag an einen Treiberprozess zum Leihen braucht. Jetzt
+merkt `unmapped` nur vor; `filemap::settle` speichert ohne Sperre, aufgerufen von `proc::bury` im Planer jedes
+Kerns (wie die Dateien aus `GRAVE`) und vor dem Ausschalten. Bis dahin bleibt das Objekt der Inhalt der Datei
+(`read` sieht es über `filemap::live`); erst nach dem Speichern wird es vergessen, und nur wenn es niemand neu
+abgebildet hat. Nebenbei: die Abbildung wird jetzt nach den Dateibeschreibungen des Prozesses gespeichert,
+gewinnt also gegen eine ältere Kopie in einem gleichzeitig offenen Deskriptor.
+
+Prüfung: `plattenproz abbild /data/m.bin 4` (ein Kind schreibt 4 MB über `MAP_SHARED` und endet ohne `msync`
+und `munmap`) in `start-platte.sh`; die Datei muss gelesen und auf der Platte wie geschrieben stehen.
+Lokal unter TCG grün (18.12.2026, virtio und AHCI, je ein und zwei Kerne). Das Skript baut ein behaltenes
+Startplatten-Abbild neu, wenn eine Quelle des Kerns oder der Gastprogramme jünger ist.
+
 ## Offen
 
 * **Startplatte nur mit eigenem Kernbau, nicht ausgeliefert.** Der Auslieferungskern ist ohne `startplatte`
@@ -254,10 +270,6 @@ Beleg, dass er weg ist. Ursache 4 ist lokal belegt, unter KVM erst mit dem näch
   Daten durch die Brücke, mehr als zwei Kerne, Durchsatz (zwei Kopien je Auftrag), Wiederholungsläufe gegen
   seltene Wettläufe. Der Ersatzprozess wacht viermal je Sekunde auf. Fällt der Treiber aus, bevor ein Ersatz
   steht, endet der Auftrag nach der Wiederholung mit Fehler.
-* **Letzte Abbildung einer beschriebenen Datei beim Prozessende:** der Adressraum wird weiter unter `PROCS`
-  freigegeben; fällt dabei die letzte gemeinsame Abbildung einer beschriebenen Datei weg (`Backing::drop`,
-  `filemap::unmapped`), wird sie dort gespeichert. Mit der Startplatte als Prozess und zwei Kernen kann das die
-  Frist eines wartenden Auftrags kosten. Dateien (auch große auf dem Weg zur Platte) sind seit 18.12. heraus.
 * **Einhängen** einer späten Platte nur von Hand (`einhaengen`), nur lesen, kein Dienst.
 * **virtio-blk, NVMe, AHCI, SD-Karten und IDE.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt
   der Treiber ab), ein Befehl zur Zeit. AHCI: nur das erste ATA-Laufwerk eines Controllers (die Brücke kennt eine
