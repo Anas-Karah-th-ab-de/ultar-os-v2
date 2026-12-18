@@ -34,21 +34,33 @@ pub const RIGHT: Rights = Rights::RAW_DEVICE;
 /// A wait counts as "now" for this long (keeps the fast timer between two polls).
 const WAIT_FRESH_NS: u64 = 20_000_000;
 
-static UNIQUE: AtomicU64 = AtomicU64::new(0);
+pub(super) static UNIQUE: AtomicU64 = AtomicU64::new(0);
 /// The programs' buffers the NPU may reach, per context and NPU address: the runs of memory pages
 /// entered into its IOMMU domain (`hw::map_foreign`), taken out again when the NPU lets go of the
 /// buffer or the context ends.
-static FOREIGN: Mutex<alloc::collections::BTreeMap<(u32, u64), Vec<(u64, u64)>>> = Mutex::new(alloc::collections::BTreeMap::new());
+/// With a driver process (`svcdev/pci/npu.rs`) the domain is that of the device its handle holds.
+pub(super) static FOREIGN: Mutex<alloc::collections::BTreeMap<(u32, u64), Entered>> = Mutex::new(alloc::collections::BTreeMap::new());
+
+/// A buffer's runs in the NPU's domain: of the kernel driver (`None`) or of the process' device.
+pub(super) type Entered = (Option<crate::iommu::DmaDev>, Vec<(u64, u64)>);
+
+/// Takes runs entered for the NPU out of its domain again; `false`: not confirmed (DMA off).
+pub(super) fn leave(entered: &Entered) -> bool {
+    match entered.0 {
+        None => crate::drivers::intel_npu::hw::unmap_foreign(&entered.1),
+        Some(dev) => crate::iommu::dma_unmap(dev, &entered.1).is_ok(),
+    }
+}
 
 /// Takes the buffers of context `ssid` (all, or the one at `va`) out of the NPU's domain.
-fn forget(ssid: u32, va: Option<u64>) {
-    let gone: Vec<Vec<(u64, u64)>> = {
+pub(super) fn forget(ssid: u32, va: Option<u64>) {
+    let gone: Vec<Entered> = {
         let mut map = FOREIGN.lock();
         let keys: Vec<(u32, u64)> = map.keys().filter(|k| k.0 == ssid && va.is_none_or(|v| k.1 == v)).copied().collect();
         keys.iter().filter_map(|k| map.remove(k)).collect()
     };
-    for runs in gone {
-        if !crate::drivers::intel_npu::hw::unmap_foreign(&runs) {
+    for e in gone {
+        if !leave(&e) {
             crate::kprintln!("[intel-npu] buffer of context {ssid} left the IOMMU domain without a confirmed invalidation - NPU DMA off");
         }
     }
@@ -56,9 +68,9 @@ fn forget(ssid: u32, va: Option<u64>) {
 /// When a thread last had to wait for a job (uptime ns; 0: never).
 static LAST_WAIT: AtomicU64 = AtomicU64::new(0);
 
-/// Whether the node exists.
+/// Whether the node exists: the kernel drives an NPU, or a driver process does.
 pub fn present() -> bool {
-    crate::drivers::intel_npu::bound()
+    crate::drivers::intel_npu::bound() || super::pci::npu::present()
 }
 
 /// Whether threads wait for a job right now and must be woken by the fast timer (idle cores
@@ -72,10 +84,16 @@ pub fn waiting() -> bool {
 pub struct AccelFd {
     file: Mutex<File<Arc<MemObj>>>,
     facts: Facts,
+    /// Served by the driver process (`accel_proc.rs`), not by the kernel driver.
+    by_process: bool,
 }
 
 impl Drop for AccelFd {
     fn drop(&mut self) {
+        if self.by_process {
+            self.file.lock().close(&mut super::accel_proc::Proc);
+            return;
+        }
         let mut g = crate::drivers::intel_npu::DEVICE.lock();
         if let Some(npu) = g.as_mut() {
             self.file.lock().close(&mut Live(npu));
@@ -146,8 +164,8 @@ impl Engine<Arc<MemObj>> for Live<'_> {
             Ok(va) => {
                 // an entry still there for this address (the NPU reused it without an unmap
                 // reaching here): its memory must not stay reachable for the NPU
-                if let Some(old) = crate::heap::kernel(|| FOREIGN.lock().insert((ssid, va), runs)) {
-                    if !crate::drivers::intel_npu::hw::unmap_foreign(&old) {
+                if let Some(old) = crate::heap::kernel(|| FOREIGN.lock().insert((ssid, va), (None, runs))) {
+                    if !leave(&old) {
                         crate::kprintln!("[intel-npu] stale buffer of context {ssid} left the IOMMU domain unconfirmed - NPU DMA off");
                     }
                 }
@@ -237,10 +255,14 @@ fn facts(npu: &mut Npu) -> Option<Facts> {
 
 /// Opens the node (the firmware is read and started with the first open).
 pub fn open() -> Result<FdKind, i64> {
+    if super::pci::npu::present() {
+        let facts = super::accel_proc::facts().ok_or(-ENODEV)?;
+        return Ok(FdKind::Accel(Arc::new(AccelFd { file: Mutex::new(File::default()), facts, by_process: true })));
+    }
     let mut g = crate::drivers::intel_npu::DEVICE.lock();
     let npu = g.as_mut().ok_or(-ENODEV)?;
     let facts = facts(npu).ok_or(-ENODEV)?;
-    Ok(FdKind::Accel(Arc::new(AccelFd { file: Mutex::new(File::default()), facts })))
+    Ok(FdKind::Accel(Arc::new(AccelFd { file: Mutex::new(File::default()), facts, by_process: false })))
 }
 
 /// The calling process' memory.
@@ -279,7 +301,10 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         },
     };
     super::dri::begin_request();
-    let ret = {
+    let ret = if node.by_process {
+        let mut file = node.file.lock();
+        uapi::ioctl(&node.facts, &mut file, &mut super::accel_proc::Proc, req as u32, &mut buf, &mut user)
+    } else {
         let mut g = crate::drivers::intel_npu::DEVICE.lock();
         let Some(npu) = g.as_mut() else { return Some(-ENODEV) };
         npu.last_use = crate::arch::uptime_ns();

@@ -54,6 +54,7 @@ pub mod regs;
 pub mod space;
 pub mod state;
 pub mod uapi;
+pub mod wire;
 
 #[cfg(test)]
 pub mod sim;

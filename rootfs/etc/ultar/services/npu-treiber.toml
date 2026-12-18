@@ -1,0 +1,25 @@
+# The Intel NPU (AI Boost, NPU 3720 of Meteor Lake / Arrow Lake) driven by a process instead of by
+# the kernel (ADR docs/architecture/adr-treiber-benutzermodus.md, OFFEN-PLAN 7.24 e,
+# docs/integration/intel-npu.md "Treiberprozess"). Only where the owner names the NPU in
+# \ultar\treiberprozess and the kernel can isolate it (its own VT-d domain and interrupt remapping):
+# elsewhere the kernel driver intel-npu keeps it and this process ends with success. The same logic
+# as the kernel driver (drivers/kernel/intel-npu); /dev/accel/accel0, the checks of the programs'
+# requests and their buffers stay in the kernel and reach the NPU over the NPU bridge. QEMU has no
+# model of the NPU: proven on the device only.
+#
+# Its own user (876), the one right device_handle, only the NPUs of Meteor Lake and Arrow Lake;
+# reads its firmware from /lib/firmware/intel/vpu; no bus, no socket.
+exec = "/usr/bin/ultar-npu-treiber"
+user = 876
+# right device_handle: binds the NPU of its window through /dev/ultar/pci (svcdev/pci.rs)
+rights = ["device_handle"]
+geraete = ["8086:7d1d", "8086:ad1d"]
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
+syscalls = "app"
+restart = "on-failure"
+
+[cgroup]
+# firmware (about 4 MiB read, about 32 MiB prepared for the NPU) and its MMU tables
+"memory.max" = "96M"
+"pids.max" = "4"
+"cpu.weight" = "100"

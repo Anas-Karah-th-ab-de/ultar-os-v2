@@ -161,7 +161,7 @@ pub trait User {
 }
 
 /// What the requests answer from without touching the NPU.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Facts {
     /// PCI device id.
     pub device_id: u32,

@@ -253,7 +253,8 @@ fn the_device_handle_goes_only_with_its_devices_and_only_to_driver_processes() {
             "netztreiber-ixgbe",
             "usb4treiber",
             "wlantreiber",
-            "usbtreiber-b"
+            "usbtreiber-b",
+            "npu-treiber"
         ]
     );
     let none = ServiceSpec::parse("exec = \"/usr/bin/a\"\n", "a").unwrap();

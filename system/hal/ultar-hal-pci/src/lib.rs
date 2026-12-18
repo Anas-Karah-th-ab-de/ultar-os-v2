@@ -25,6 +25,7 @@ mod small_bar;
 mod ton;
 pub mod virtio;
 mod wlan;
+mod npu;
 pub use anzeige::{decode_want, modes_record, split_attach, FB_EDID_MAX, FB_MODES_MAX};
 pub use block::{BlockRequest, BLK_MAX, BLK_PENDING};
 #[cfg(test)]
@@ -35,6 +36,7 @@ pub use kamera::{Wanted, CAM_PENDING, MAX_PICTURE};
 pub use netz::{MAX_FRAME, NET_PENDING};
 pub use port::PORT_WORDS;
 pub use ton::{MAX_SOUND_IO, SND_PENDING};
+pub use npu::NPU_PENDING;
 pub use wlan::{WLAN_MAX_RECORD, WLAN_PENDING};
 
 use std::fs::{File, OpenOptions};
@@ -420,6 +422,30 @@ impl DmaBuffer<'_> {
             // SAFETY: inside the mapping (checked above).
             *b = unsafe { std::ptr::read_volatile(self.base.add(offset + i)) };
         }
+        true
+    }
+
+    /// Writes back and drops the cache lines of `offset..offset + len`: for a device that does not
+    /// snoop the processor's caches (the Intel NPU) after writing and before reading.
+    pub fn flush(&self, offset: usize, len: usize) -> bool {
+        if offset.checked_add(len).is_none_or(|end| end > self.len) {
+            return false;
+        }
+        #[cfg(target_arch = "x86_64")]
+        {
+            let end = self.base as usize + offset + len;
+            let mut a = (self.base as usize + offset) & !63;
+            while a < end {
+                // SAFETY: the line lies in this buffer's mapping (checked above, rounded down to a
+                // line inside the page); clflush only writes the line back and invalidates it.
+                unsafe { std::arch::x86_64::_mm_clflush(a as *const u8) };
+                a += 64;
+            }
+            // SAFETY: a fence without memory operands.
+            unsafe { std::arch::x86_64::_mm_mfence() };
+        }
+        #[cfg(not(target_arch = "x86_64"))]
+        fence(Ordering::SeqCst);
         true
     }
 

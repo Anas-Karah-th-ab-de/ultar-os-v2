@@ -1,0 +1,16 @@
+[package]
+name = "ultar-npu-treiber"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Intel NPU (AI Boost, NPU 3720) driver in user mode: the kernel driver's logic (ultar-intel-npu) over the Ultar kernel's device handle; /dev/accel/accel0 stays in the kernel and reaches the NPU over the NPU bridge (system services)"
+
+[[bin]]
+name = "ultar-npu-treiber"
+path = "src/main.rs"
+
+[dependencies]
+ultar-hal-pci = { path = "../../hal/ultar-hal-pci" }
+# the kernel driver's logic (no_std, own workspace): the same code as in Ring 0
+ultar-intel-npu = { path = "../../../drivers/kernel/intel-npu" }

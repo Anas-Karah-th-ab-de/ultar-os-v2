@@ -157,7 +157,8 @@ ONE_TIME_DONE = re.compile(rb"\] exit (?:[\w.-]+ pid=\d+ code=0 ran_ms=\d+ one-t
 # switch names it (usbtreiber.toml, tontreiber.toml, anzeigetreiber.toml)
 NO_DEVICE = ("netztreiber-e610", "netztreiber-e610-b", "netztreiber-e1000", "usbtreiber", "netztreiber-rtl8139", "tontreiber",
              "netztreiber-vmxnet3", "netztreiber-igb", "anzeigetreiber", "netztreiber-rtl8168",
-             "netztreiber-ixgbe", "usb4treiber", "usbtreiber-b", "wlantreiber")
+             "netztreiber-ixgbe", "usb4treiber", "usbtreiber-b", "wlantreiber",
+             "npu-treiber")
 NO_DEVICE_DONE = re.compile(rb"\] exit (?:" + "|".join(NO_DEVICE).encode() + rb") pid=\d+ code=0 ")
 
 

@@ -111,6 +111,7 @@ pub mod hci;
 pub mod kamera;
 pub mod ton;
 pub mod wlan;
+pub mod npu;
 mod reg;
 pub use leitung::poll as poll_lines;
 mod window;
@@ -220,6 +221,7 @@ impl Drop for Bound {
         kamera::detach(self.slot);
         hci::detach(self.slot);
         wlan::detach(self.slot);
+        npu::detach(self.slot);
         anzeige::detach(self.slot);
         block::detach(self.slot);
         PENDING[self.slot].store(0, Ordering::Release);
@@ -518,7 +520,7 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
-        _ => ton::ioctl(&b, req, arg).or_else(|| kamera::ioctl(&b, req, arg)).or_else(|| hci::ioctl(&b, req, arg)).or_else(|| wlan::ioctl(&b, req, arg)).or_else(|| reg::ioctl(&b, req, arg)).or_else(|| anzeige::ioctl(&b, req, arg)).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
+        _ => ton::ioctl(&b, req, arg).or_else(|| kamera::ioctl(&b, req, arg)).or_else(|| hci::ioctl(&b, req, arg)).or_else(|| wlan::ioctl(&b, req, arg)).or_else(|| npu::ioctl(&b, req, arg)).or_else(|| reg::ioctl(&b, req, arg)).or_else(|| anzeige::ioctl(&b, req, arg)).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
     })
 }
 

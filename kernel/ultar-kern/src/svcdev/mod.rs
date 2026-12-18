@@ -33,6 +33,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 pub mod accel;
+mod accel_proc;
 pub mod dri;
 pub mod hci;
 pub mod kamera;

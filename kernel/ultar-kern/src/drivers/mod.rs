@@ -137,9 +137,10 @@ pub const USER_MODE_NAME: &str = "benutzermodus";
 pub fn user_mode(d: &crate::pci::PciDev) -> bool {
     let id = (d.vendor as u32) << 16 | d.device as u32;
     let named = SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id);
-    // (a disk, a network card and a display too: without isolation the kernel's driver keeps it, else it
-    // would be gone – a named card the process cannot bind left the machine without LAN)
-    let needs_isolation = matches!((d.class, d.subclass), (0x0c, 0x03) | (0x04, 0x01) | (0x04, 0x03) | (0x08, 0x05)) || matches!(d.class, 0x01 | 0x02 | 0x03);
+    // (a disk, a network card, a display and an accelerator (NPU, class 12) too: without isolation the
+    // kernel's driver keeps it, else it would be gone – a named card the process cannot bind left the
+    // machine without LAN)
+    let needs_isolation = matches!((d.class, d.subclass), (0x0c, 0x03) | (0x04, 0x01) | (0x04, 0x03) | (0x08, 0x05)) || matches!(d.class, 0x01 | 0x02 | 0x03 | 0x12);
     USER_MODE.contains(&(d.vendor, d.device)) || named && (!needs_isolation || isolated(d)) || when_isolated(d)
 }
 
