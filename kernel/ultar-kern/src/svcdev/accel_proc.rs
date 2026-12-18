@@ -69,6 +69,8 @@ impl Engine<Arc<MemObj>> for Proc {
             return Err(Errno::NoMem);
         }
         let entered = (Some(dev), runs.clone());
+        // the IOMMU's runs are page numbers `(first, last)`; the bridge carries `(address, pages)`
+        let runs = runs.iter().map(|&(first, last)| (first << 12, last - first + 1)).collect();
         match npu::call(&Request::Map { ssid, kind, read_only, coherent, runs }) {
             Some(Answer::U64(va)) => {
                 if let Some(old) = crate::heap::kernel(|| FOREIGN.lock().insert((ssid, va), entered)) {
