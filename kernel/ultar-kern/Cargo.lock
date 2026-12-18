@@ -550,6 +550,14 @@ name = "ultar-iwl"
 version = "0.9.8"
 
 [[package]]
+name = "ultar-iwl-pcie"
+version = "0.9.8"
+dependencies = [
+ "spin",
+ "ultar-iwl",
+]
+
+[[package]]
 name = "ultar-kern"
 version = "0.9.8"
 dependencies = [
@@ -569,6 +577,7 @@ dependencies = [
  "ultar-intel-npu",
  "ultar-iommu",
  "ultar-iwl",
+ "ultar-iwl-pcie",
  "ultar-lvm",
  "ultar-ntfs",
  "ultar-ringe",

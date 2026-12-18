@@ -46,6 +46,7 @@ impl Device {
         if record.is_empty() || record.len() > WLAN_MAX_RECORD {
             return Err(io::Error::from_raw_os_error(libc::EINVAL));
         }
-        self.ioctl(req, record.as_ptr() as u64 | (record.len() as u64) << 48).map(|_| ())
+        self.ioctl(req, record.as_ptr() as u64 | (record.len() as u64) << 48)
+            .map(|_| ())
     }
 }

@@ -62,14 +62,21 @@ impl Platform for Card {
         let _ = self.regs.write32(off as usize, v);
     }
     fn dma(&self, pages: usize) -> Option<u64> {
-        let b = self.dev.dma(pages).map_err(|e| say(&format!("dma {pages} pages: {e}"))).ok()?;
+        let b = self
+            .dev
+            .dma(pages)
+            .map_err(|e| say(&format!("dma {pages} pages: {e}")))
+            .ok()?;
         let addr = b.device_address(0);
         self.bufs.lock().ok()?.insert(addr, b);
         Some(addr)
     }
     fn dma_write(&self, addr: u64, bytes: &[u8]) {
         if self.with(addr, bytes.len(), |b, off| b.write_bytes(off, bytes)) != Some(true) {
-            say(&format!("dma write outside the buffers ({} bytes)", bytes.len()));
+            say(&format!(
+                "dma write outside the buffers ({} bytes)",
+                bytes.len()
+            ));
         }
     }
     fn dma_read(&self, addr: u64, out: &mut [u8]) {
@@ -102,16 +109,22 @@ fn bind() -> io::Result<Option<(Device, Address, &'static str, &'static str)>> {
             }
         }
     }
-    say(&format!("keine wlan-karte frei ({seen} gefunden) - nichts zu tun"));
+    say(&format!(
+        "keine wlan-karte frei ({seen} gefunden) - nichts zu tun"
+    ));
     Ok(None)
 }
 
 /// The newest firmware for `prefix` and the PNVM file, from `/lib/firmware`.
 fn firmware(prefix: &str) -> io::Result<(String, Vec<u8>, Option<Vec<u8>>)> {
-    let names: Vec<String> = std::fs::read_dir("/lib/firmware")?.filter_map(|e| e.ok()?.file_name().into_string().ok()).collect();
-    let best = cards::newest(names.iter().map(String::as_str), prefix).ok_or_else(|| io::Error::other(format!("keine firmware {prefix}*.ucode")))?;
+    let names: Vec<String> = std::fs::read_dir("/lib/firmware")?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .collect();
+    let best = cards::newest(names.iter().map(String::as_str), prefix)
+        .ok_or_else(|| io::Error::other(format!("keine firmware {prefix}*.ucode")))?;
     let fw = std::fs::read(format!("/lib/firmware/{best}"))?;
-    let pnvm = cards::pnvm(names.iter().map(String::as_str), prefix).and_then(|n| std::fs::read(format!("/lib/firmware/{n}")).ok());
+    let pnvm = cards::pnvm(names.iter().map(String::as_str), prefix)
+        .and_then(|n| std::fs::read(format!("/lib/firmware/{n}")).ok());
     Ok((best, fw, pnvm))
 }
 
@@ -124,14 +137,18 @@ fn serve(dev: &Device) -> io::Result<()> {
         let mut busy = false;
         station::poll();
         // received frames to the kernel
-        let rx: Vec<Vec<u8>> = station::with(|w| (0..RX_BATCH).map_while(|_| w.rx_eth.pop_front()).collect()).unwrap_or_default();
+        let rx: Vec<Vec<u8>> =
+            station::with(|w| (0..RX_BATCH).map_while(|_| w.rx_eth.pop_front()).collect())
+                .unwrap_or_default();
         for (i, f) in rx.iter().enumerate() {
             dev.net_deliver(f, i + 1 < rx.len())?;
             busy = true;
         }
         // frames of the kernel to the card (while its data queue has room)
         while station::with(|w| !w.data_q.full()).unwrap_or(false) {
-            let Some(n) = dev.net_fetch(&mut frame)? else { break };
+            let Some(n) = dev.net_fetch(&mut frame)? else {
+                break;
+            };
             if let Some(Err(e)) = station::with(|w| w.send_eth(&frame[..n], true)) {
                 station::with(|w| w.note(&format!("tx refused: {e}")));
             }
@@ -151,7 +168,12 @@ fn serve(dev: &Device) -> io::Result<()> {
             dev.wlan_event(&wire::encode_event(&e))?;
             busy = true;
         }
-        let link = station::with(|w| w.ap.as_ref().filter(|a| a.authorized).map(|a| ht::mode(&a.radio).2)).flatten();
+        let link = station::with(|w| {
+            w.ap.as_ref()
+                .filter(|a| a.authorized)
+                .map(|a| ht::mode(&a.radio).2)
+        })
+        .flatten();
         if link != last_link {
             dev.net_link(link.is_some(), link.unwrap_or(0))?;
             last_link = link;
@@ -163,25 +185,42 @@ fn serve(dev: &Device) -> io::Result<()> {
 }
 
 fn run() -> io::Result<()> {
-    let Some((d, at, name, prefix)) = bind()? else { return Ok(()) };
+    let Some((d, at, name, prefix)) = bind()? else {
+        return Ok(());
+    };
     let dev: &'static Device = Box::leak(Box::new(d));
     let info = dev.info()?;
     let bar = info.bars[0];
     if bar.io || !bar.mappable || bar.size < 0x4000 {
-        return Err(io::Error::other(format!("BAR 0 nicht nutzbar ({} bytes)", bar.size)));
+        return Err(io::Error::other(format!(
+            "BAR 0 nicht nutzbar ({} bytes)",
+            bar.size
+        )));
     }
     dev.set_command(dev.config_read(0x04, 2)? as u16 | 0b110)?;
     let regs = dev.map_bar(0, 0, bar.size as usize)?;
-    let card: &'static Card = Box::leak(Box::new(Card { dev, regs, bufs: Mutex::new(BTreeMap::new()), start: Instant::now() }));
+    let card: &'static Card = Box::leak(Box::new(Card {
+        dev,
+        regs,
+        bufs: Mutex::new(BTreeMap::new()),
+        start: Instant::now(),
+    }));
     ultar_iwl_pcie::set_platform(card);
     let (file, fw, pnvm) = firmware(prefix)?;
-    say(&format!("{:02x}:{:02x}.{} {name}: start mit /lib/firmware/{file}", at.bus, at.dev, at.func));
+    say(&format!(
+        "{:02x}:{:02x}.{} {name}: start mit /lib/firmware/{file}",
+        at.bus, at.dev, at.func
+    ));
     let (report, live) = boot::start(&fw, pnvm.as_deref());
     report.lines().for_each(say);
     let t = live.ok_or_else(|| io::Error::other("firmware startet nicht"))?;
-    let mac = station::install(t).map_err(|e| io::Error::other(format!("grundeinstellungen: {e}")))?;
+    let mac =
+        station::install(t).map_err(|e| io::Error::other(format!("grundeinstellungen: {e}")))?;
     let nic = dev.wlan_attach(mac)?;
-    say(&format!("wlan0 bereit (schnittstelle {nic}, {} dma-puffer)", card.bufs.lock().map(|b| b.len()).unwrap_or(0)));
+    say(&format!(
+        "wlan0 bereit (schnittstelle {nic}, {} dma-puffer)",
+        card.bufs.lock().map(|b| b.len()).unwrap_or(0)
+    ));
     serve(dev)
 }
 

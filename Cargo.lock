@@ -9707,6 +9707,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-iwl"
+version = "0.9.8"
+
+[[package]]
+name = "ultar-iwl-pcie"
+version = "0.9.8"
+dependencies = [
+ "spin",
+ "ultar-iwl",
+]
+
+[[package]]
 name = "ultar-launcher"
 version = "0.9.8"
 dependencies = [
@@ -10678,6 +10690,14 @@ dependencies = [
  "ureq 3.5.2",
  "uuid",
  "zeroize",
+]
+
+[[package]]
+name = "ultar-wlantreiber"
+version = "0.9.8"
+dependencies = [
+ "ultar-hal-pci",
+ "ultar-iwl-pcie",
 ]
 
 [[package]]

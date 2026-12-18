@@ -1,0 +1,4 @@
+# Kernel code: written in the kernel's own layout (long lines, as kernel/ultar-kern), not rustfmt's.
+# `cargo fmt --all` of the main workspace reaches this crate as a path dependency of
+# ultar-wlantreiber and leaves it as it is.
+disable_all_formatting = true
