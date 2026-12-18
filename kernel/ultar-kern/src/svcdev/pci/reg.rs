@@ -37,7 +37,11 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
         UPCI_REG_READ => Some(match register(b, arg) {
             // SAFETY: a register of a memory BAR of the bound device, inside the BAR (checked), outside
             // its MSI-X structures; BARs are identity-mapped uncached by the PCI scan.
-            Ok(a) => unsafe { core::ptr::read_volatile(a as *const u32) } as i64,
+            Ok(a) => {
+                // SAFETY: as above.
+                let v = unsafe { core::ptr::read_volatile(a as *const u32) };
+                v as i64
+            }
             Err(e) => e,
         }),
         UPCI_REG_WRITE => {
