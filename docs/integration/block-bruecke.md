@@ -215,6 +215,14 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    ausging und dabei gelesen werden musste. Lokal nachgestellt mit `mkfs.ext4 -b 1024 -I 256` (vorher rot, danach
    grün); `platten-treiber.sh` prüft dieses Layout seitdem in jedem Lauf (`virtio-layout`).
 
+5. *Prüfskript, nicht Kern:* `start-platte.sh` legte den üblichen Kern nach seinem Bau über die Datei zurück, die
+   cargo als harten Verweis auf sein aufbewahrtes Ergebnis führt, und überschrieb damit dieses Ergebnis. Der nächste
+   Lauf mit unveränderten Quellen (CI-Neustart des Laufs 50215954279) prüfte so den üblichen Kern unter dem Namen
+   des Startplatten-Kerns: alle 63 Prüfungen rot. Jetzt wird der Verweis vor dem Zurücklegen entfernt; ein so
+   überschriebenes Ergebnis erkennt das Skript (dem Kern fehlt die Zeile aus `proc/carried.rs`) und baut neu.
+
+Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLATTE`, Ton, AMD-Vi, USB grün.
+
 Der Wettlauf aus 1 und 2 hängt an echter Gleichzeitigkeit; der Lauf 50210328042 (KVM, sechs Kerne) ist der erste
 Beleg, dass er weg ist. Ursache 4 ist lokal belegt, unter KVM erst mit dem nächsten CI-Lauf.
 
