@@ -80,7 +80,7 @@ impl State {
             return Err(e);
         }
         say(&format!(
-            "firmware läuft nach {} µs ({})",
+            "firmware laeuft nach {} µs ({})",
             t0.elapsed().as_micros(),
             dev.firmware_version().split('*').next().unwrap_or("")
         ));
@@ -144,7 +144,7 @@ impl State {
         let faults = dev.faults(regs, card);
         if !faults.is_empty() {
             say(&format!(
-                "MMU-fehler {faults:x?} - aufträge abgebrochen, neuer start mit dem nächsten auftrag"
+                "MMU-fehler {faults:x?} - auftraege abgebrochen, neuer start mit dem naechsten auftrag"
             ));
             self.stop();
             return Answer::Done(None);
@@ -207,7 +207,7 @@ impl State {
 
     fn text(&mut self) -> String {
         let running = match &self.dev {
-            Some(d) if d.powered() => format!("firmware läuft, {} kontext(e)", d.contexts()),
+            Some(d) if d.powered() => format!("firmware laeuft, {} kontext(e)", d.contexts()),
             Some(d) => format!("aus, {} kontext(e) behalten", d.contexts()),
             None => String::from("aus bis zur ersten nutzung"),
         };
@@ -320,7 +320,7 @@ fn run() -> io::Result<()> {
         last_use: Instant::now(),
     };
     dev.npu_attach()?;
-    say("accel/accel0 über die npu-brücke bereit");
+    say("accel/accel0 ueber die npu-bruecke bereit");
     serve(dev, &mut st)
 }
 

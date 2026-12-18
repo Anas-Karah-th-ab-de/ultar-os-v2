@@ -143,7 +143,7 @@ impl Mem for Card {
                 b.flush(off, data.len());
             }
             None => eprintln!(
-                "ultar-npu-treiber: schreiben außerhalb der puffer ({} bytes)",
+                "ultar-npu-treiber: schreiben ausserhalb der puffer ({} bytes)",
                 data.len()
             ),
         }

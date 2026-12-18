@@ -425,8 +425,7 @@ impl DmaBuffer<'_> {
         true
     }
 
-    /// Writes back and drops the cache lines of `offset..offset + len`: for a device that does not
-    /// snoop the processor's caches (the Intel NPU) after writing and before reading.
+    /// Writes back and drops the cache lines of `offset..offset + len` (device does not snoop).
     pub fn flush(&self, offset: usize, len: usize) -> bool {
         if offset.checked_add(len).is_none_or(|end| end > self.len) {
             return false;
