@@ -9,6 +9,10 @@
 //                                     kernel while the waiting processor runs the driver
 //   plattenproz absturz <datei>       SIGKILL the driver: the disk stays, without driver; reading
 //                                     a file not read before fails in time instead of hanging
+//   plattenproz wechsel <datei> <mb>  the disk under / hangs on a driver the kernel carries and keeps
+//                                     (tools/kern-test/start-platte.sh): write <mb> MB with syncs while
+//                                     the driver is killed - the process that stands by takes over,
+//                                     no call fails, the file reads back as written
 //   plattenproz ruhe <s>              wait (a program in the background gets its say)
 //   plattenproz ende                  SIGKILL the driver and wait until its disk has none
 //   plattenproz treiber frech|haengt  (started by `treiberprozess /bin/plattenproz 1af4:1042 -- treiber ...`)
@@ -18,7 +22,7 @@
 //                                     The request fails after its time; the kernel goes on.
 //
 // Verdict lines: "PLATTENPROZ-WARTE: ALLES OK" / "PLATTENPROZ-LIES: ALLES OK" /
-// "PLATTENPROZ-ABSTURZ: ALLES OK" / "PLATTENPROZ-ENDE: ALLES OK".
+// "PLATTENPROZ-ABSTURZ: ALLES OK" / "PLATTENPROZ-ENDE: ALLES OK" / "PLATTENPROZ-WECHSEL: ALLES OK".
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -28,6 +32,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/syscall.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -60,6 +65,69 @@ static int griffe(const char *needle) {
     if (k < 0) return 0;
     b[k] = 0;
     return strstr(b, needle) != NULL;
+}
+
+/* The pid of the process that serves the disk right now (" bedient ... prozess:N"); 0: none. */
+static pid_t serving_pid(void) {
+    char b[2048];
+    int fd = open("/proc/ultar/pci-griffe", O_RDONLY);
+    if (fd < 0) return 0;
+    ssize_t k = read(fd, b, sizeof b - 1);
+    close(fd);
+    if (k < 0) return 0;
+    b[k] = 0;
+    char *l = strstr(b, " bedient ");
+    char *p = l ? strstr(l, " prozess:") : NULL;
+    return p ? (pid_t)atoi(p + 9) : 0;
+}
+
+static unsigned char pattern(unsigned long i) { return (unsigned char)((i * 2654435761UL) >> 13); }
+
+/* The driver of the disk under `/` ends in the middle of a write: the kernel keeps a second
+ * process that stands by, it takes the disk over, and nothing the program does fails. */
+static int change(const char *path, unsigned long mb) {
+    static unsigned char buf[65536];
+    pid_t before = serving_pid();
+    CHECK(before > 1, "a process serves the disk (%d)", (int)before);
+    pid_t killer = fork();
+    if (killer == 0) {
+        usleep(150000);
+        _exit(kill(before, SIGKILL) != 0);
+    }
+    int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    CHECK(fd >= 0, "open %s for writing", path);
+    unsigned long total = mb << 20, done = 0, s = 0;
+    int bad = 0;
+    double t0 = now();
+    while (fd >= 0 && done < total && !bad) {
+        for (unsigned long i = 0; i < sizeof buf; i++) buf[i] = pattern(done + i);
+        bad = write(fd, buf, sizeof buf) != (ssize_t)sizeof buf || ((done >> 16) % 8 == 7 && fsync(fd) != 0);
+        done += sizeof buf;
+    }
+    CHECK(!bad && done == total, "%lu MB written and synced while the driver ended (%.1f s)", mb, now() - t0);
+    if (fd >= 0) CHECK(fsync(fd) == 0 && close(fd) == 0, "last sync and close");
+    int st = -1;
+    waitpid(killer, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "SIGKILL to the driver process %d", (int)before);
+    pid_t after = 0;
+    for (int i = 0; i < 50 && (after <= 1 || after == before); i++) {
+        after = serving_pid();
+        if (after <= 1 || after == before) usleep(100000);
+    }
+    CHECK(after > 1 && after != before, "another process serves the disk now (%d)", (int)after);
+    fd = open(path, O_RDONLY);
+    done = 0;
+    bad = fd < 0;
+    for (ssize_t k; !bad && (k = read(fd, buf, sizeof buf)) > 0; done += (unsigned long)k)
+        for (ssize_t i = 0; i < k; i++) {
+            bad |= buf[i] != pattern(done + (unsigned long)i);
+            s = (s * 31 + buf[i]) & 0xffffffffUL;
+        }
+    if (fd >= 0) close(fd);
+    CHECK(!bad && done == total, "read back: %lu bytes as written", done);
+    printf("PLATTENPROZ-WECHSEL: summe %lu\n", (s + done) & 0xffffffffUL);
+    printf(fails ? "PLATTENPROZ-WECHSEL: %d FEHLER\n" : "PLATTENPROZ-WECHSEL: ALLES OK\n", fails);
+    return fails != 0;
 }
 
 /* The pid of the driver process (the kernel console started it: `treiberprozess`); 0: none. */
@@ -186,6 +254,7 @@ static int bad_driver(const char *how) {
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc >= 3 && !strcmp(argv[1], "treiber")) return bad_driver(argv[2]);
+    if (argc >= 4 && !strcmp(argv[1], "wechsel")) return change(argv[2], strtoul(argv[3], NULL, 10));
     if (argc >= 3 && !strcmp(argv[1], "ruhe")) return sleep((unsigned)atoi(argv[2])) != 0;
     if (argc >= 2 && !strcmp(argv[1], "ende")) {
         pid_t pid = driver_pid();

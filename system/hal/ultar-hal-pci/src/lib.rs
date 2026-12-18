@@ -215,10 +215,21 @@ impl Device {
     /// Opens the node and binds `at`. `EACCES`: not in the window or no right; `EPERM`: the kernel
     /// keeps the device (or its DMA is not isolated); `EBUSY`: another holder.
     pub fn bind(at: Address) -> io::Result<Device> {
-        let file = OpenOptions::new().read(true).write(true).open(NODE)?;
-        let device = Device { file };
-        device.ioctl(UPCI_BIND, at.packed())?;
+        let device = Device::node()?;
+        device.try_bind(at)?;
         Ok(device)
+    }
+
+    /// Opens the node without a device: [`Device::try_bind`] gives it one. A driver that stands
+    /// by for another one opens early and binds when the device is free - without a path lookup.
+    pub fn node() -> io::Result<Device> {
+        let file = OpenOptions::new().read(true).write(true).open(NODE)?;
+        Ok(Device { file })
+    }
+
+    /// Binds `at` to a handle from [`Device::node`]; errors as [`Device::bind`].
+    pub fn try_bind(&self, at: Address) -> io::Result<()> {
+        self.ioctl(UPCI_BIND, at.packed()).map(|_| ())
     }
 
     fn ioctl(&self, req: u64, arg: u64) -> io::Result<u64> {

@@ -89,6 +89,11 @@
 #       second virtio disk behind VT-d over the block bridge; the kernel path waits in place and lends its
 #       processor to the driver (proc::lend) – probe from the console, ext4 mounted and read by a program,
 #       SIGKILL and restart, with one processor and with two; without VT-d the kernel driver keeps the disk,
+#   5o9. the boot disk driven by a process (start-platte.sh, START-PLATTE: ALLES OK): a second kernel image built
+#       with KERN_FEATURES=startplatte carries ultar-blocktreiber; the system starts from virtio-blk, NVMe and
+#       AHCI behind VT-d through the block bridge, the driver is killed while a program writes and the process
+#       that stands by takes over, the ext4 is clean on the host; fallback to the kernel driver; without VT-d
+#       the kernel keeps the disk,
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
@@ -385,7 +390,15 @@ fi
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/platten-treiber.sh > "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" 2>&1; then
   echo "ok    $(tail -1 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}")"
 else
-  echo "FAIL  PLATTEN-TREIBER"; tail -40 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" || true; gate_failed
+  echo "FAIL  PLATTEN-TREIBER"; grep -aE "^FAIL|FEHLER" "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" | head -80 || true; gate_failed
+fi
+# The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
+# block driver inside the image); the script builds it under its own name, the image of the other gates stays
+# as it is (tools/kern-test/start-platte.sh).
+if bash tools/kern-test/start-platte.sh > "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" 2>&1; then
+  echo "ok    $(tail -1 "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}")"
+else
+  echo "FAIL  START-PLATTE"; grep -aE "^FAIL|FEHLER" "${START_PLATTE_SUMMARY:-"${TMPDIR:-/tmp}/start-platte.txt"}" | head -80 || true; gate_failed
 fi
 # Power off and restart from a process end the machine (ACPI first, UEFI ResetSystem as fallback), no exception.
 if bash tools/kern-test/ausschalten.sh > "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" 2>&1; then

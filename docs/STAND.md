@@ -13,7 +13,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.1a Zweig `claude/project-thread-cb11up` (TR-9), 17.12.2026 – Platte als Prozess (virtio-blk, NVMe und SATA/AHCI an zweiter Platte)
+### 1.1a Zweig `claude/project-thread-cb11up` (TR-9), 17.12.2026 – Platte als Prozess (virtio-blk, NVMe und SATA/AHCI; zweite Platte und Startplatte)
 
 Belegstufe **QEMU/TCG lokal**, nichts am Gerät, CI-Lauf unter KVM offen. Einzelheiten: `integration/block-bruecke.md`.
 
@@ -24,8 +24,9 @@ Belegstufe **QEMU/TCG lokal**, nichts am Gerät, CI-Lauf unter KVM offen. Einzel
 | Gegenprobe im selben Skript | ohne IOMMU behält `virtio-blk` des Kerns die Platte trotz Schalter |
 | Dasselbe mit NVMe (`ultar-blocktreiber --nvme`, QEMU `nvme` `1b36:0010`), ein und zwei Kerne | Probe 17–21 ms, Dateien lesen, Absturz und Neustart, Gegenprobe ohne IOMMU grün; mit `mdts=1` gehen Aufträge in Stücken zu 8 KiB, Summen stimmen |
 | Dasselbe mit SATA (`--ahci`, AHCI der q35-Maschine `8086:2922`), ein und zwei Kerne | Probe 6–19 ms, Dateien lesen, Absturz und Neustart (Controller ohne FLR: Treiber setzt ihn selbst zurück), Gegenprobe ohne IOMMU grün |
-| Nach den Kernänderungen wiederholt | `usb-treiber.sh`, `netz-treiber.sh` (virtio, e1000e), `pci-griff.sh`, `ton-treiber.sh` grün |
-| Nicht geprüft | CI unter KVM (Zustand der CPU nach dem Leihen), Gerät, Startplatte, echter NVMe- oder AHCI-Controller, 4-KiB-Blöcke, mehrere Laufwerke an einem AHCI-Controller, Schreiben aus einem Systemaufruf, mehr als zwei Kerne, Durchsatz |
+| **Startplatte als Prozess** (`tools/kern-test/start-platte.sh`, Kern mit `KERN_FEATURES=startplatte` trägt `ultar-blocktreiber` im Abbild): Start von virtio-blk, NVMe und AHCI hinter VT-d, je ein und zwei Kerne | `/` und `/data` über die Brücke, `kerntest` und `zelltest` laufen von der Platte; Treiber zweimal mit `SIGKILL` beendet, während ein Programm schreibt: der Ersatzprozess übernimmt, kein Aufruf scheitert, Dateien auf dem Host wie geschrieben, `e2fsck` sauber; Rückfall auf den Kerntreiber (NVMe mit 4-KiB-Blöcken); ohne IOMMU behält der Kern die Platte: `START-PLATTE: ALLES OK` (85 Prüfungen). Nicht im Auslieferungskern |
+| Nach den Kernänderungen wiederholt | `platten-treiber.sh`, `usb-treiber.sh`, `netz-treiber.sh` (virtio, e1000e), `pci-griff.sh`, `ton-treiber.sh` grün |
+| Nicht geprüft | CI unter KVM (Zustand der CPU nach dem Leihen), Gerät, Startplatte über A/B-Slot, verity und verschlüsselte Daten, weitere Stellen mit Dateisystemarbeit unter `PROCS`, echter NVMe- oder AHCI-Controller, 4-KiB-Blöcke, mehrere Laufwerke an einem AHCI-Controller, Schreiben aus einem Systemaufruf, mehr als zwei Kerne, Durchsatz |
 ### 1.0z Zweig `claude/project-thread-mnz37q` (4.3), 17.12.2026 – AMD-Vi (AMD IOMMU)
 
 Belegstufe **QEMU 8.2/TCG lokal**, kein AMD-Gerät, CI-Lauf offen. Einzelheiten: `integration/iommu.md` „AMD-Vi“.
