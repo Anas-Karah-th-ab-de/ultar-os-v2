@@ -109,6 +109,13 @@ impl Write for PieceSink<'_> {
     }
 }
 
+/// An I/O failure of the pieces, said in the log with its step (the Store shows only "could not
+/// read or write the file"; the step and the error say where, G1 18.12.2026).
+fn io_failed(step: &str, path: &Path, e: &dyn std::fmt::Display) -> Pieces {
+    eprintln!("store: pieces: {step} {}: {e}", path.display());
+    Pieces::Io
+}
+
 /// One piece fetched (or continued) to its end; a broken connection is tried again.
 fn fetch_piece(
     source: &(dyn FileSource + Sync),
@@ -129,12 +136,13 @@ fn fetch_piece(
         if have == len {
             return Pieces::Joined;
         }
-        let Ok(file) = std::fs::OpenOptions::new()
+        let file = match std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(path)
-        else {
-            return Pieces::Io;
+        {
+            Ok(file) => file,
+            Err(e) => return io_failed("open", path, &e),
         };
         let mut sink = PieceSink {
             file,
@@ -156,7 +164,7 @@ fn fetch_piece(
             Ok(_) | Err(FetchError::TooLarge) => Pieces::Mismatch,
             Err(FetchError::Status(_)) => Pieces::NoRanges,
             Err(FetchError::Unreachable) => Pieces::Broken,
-            Err(FetchError::Io) => Pieces::Io,
+            Err(FetchError::Io) => io_failed("write", path, &"the piece could not be written"),
         };
         tries += 1;
         if outcome != Pieces::Broken || tries >= TRIES {
@@ -251,35 +259,38 @@ pub fn fetch_pieces(
 /// Joins the pieces into `part` (in order) while the digest is counted; the pieces go.
 fn join(dir: &Path, part: &Path, want: &Wanted<'_>) -> Pieces {
     let _ = std::fs::remove_file(part);
-    let Ok(mut out) = std::fs::OpenOptions::new()
+    let mut out = match std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(part)
-    else {
-        return Pieces::Io;
+    {
+        Ok(out) => out,
+        Err(e) => return io_failed("open", part, &e),
     };
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     let mut done = 0u64;
     for i in 0..pieces(want.size) {
-        let Ok(mut piece) = std::fs::File::open(piece_path(dir, want.name, i)) else {
-            return Pieces::Io;
+        let path = piece_path(dir, want.name, i);
+        let mut piece = match std::fs::File::open(&path) {
+            Ok(piece) => piece,
+            Err(e) => return io_failed("open", &path, &e),
         };
         loop {
             let n = match piece.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => n,
-                Err(_) => return Pieces::Io,
+                Err(e) => return io_failed("read", &path, &e),
             };
             hash.update(&buf[..n]);
-            if out.write_all(&buf[..n]).is_err() {
-                return Pieces::Io;
+            if let Err(e) = out.write_all(&buf[..n]) {
+                return io_failed("join", part, &e);
             }
             done += n as u64;
         }
     }
-    if out.sync_all().is_err() {
-        return Pieces::Io;
+    if let Err(e) = out.sync_all() {
+        return io_failed("sync", part, &e);
     }
     drop(out);
     let digest = hex::encode(hash.finalize());
