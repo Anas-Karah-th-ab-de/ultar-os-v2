@@ -30,6 +30,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | 2.5c | Browser am PC wie auf der TV-Box: Reader-Engine direkt (Tor als Schalter), volle Engine WPE WebKit für x86_64 im Abbild; Release 1 | Release-1-Sitzung 15.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `offen/2.5c-browser-wpe` | 15.12.2026 |
 | OF-1 | Neues Ultar Office (ibisOffice) im Abbild statt der alten Apps Dokumente/Tabellen; Bau von ibisOffice und Laufzeit in der Lieferung | Office-Abbild 17.12. (claude.ai/code/session_01NBpLeA3W1tveN5fGvJkJb1) | `claude/project-thread-fg4me2` | 17.12.2026 |
 | 4.22 | Treiber für weitere Geräte außer den Testrechnern (Realtek RTL8111/8168/8101, RTL8139, IDE/PATA, AC97; Quelle: Redox-Treiber, MIT) | Treiber-Ergänzung 16.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/4.22-treiber-weitere-geraete` | 16.12.2026 |
+| 7.24b/e | WLAN `iwl_*`, Intel-Grafik, NVIDIA-Grafik und Intel-NPU aus Ring 0 in Treiberprozesse, danach Gerätebelege an G1 | Ring-0-Rest 18.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `offen/7.24-ring0-rest` | 18.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
