@@ -17,7 +17,8 @@ ppm = f"/tmp/ultar-fg-{os.getpid()}.ppm"
 code = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 vars_ = f"/tmp/ultar-fg-vars-{os.getpid()}.fd"
 subprocess.run(["cp", "/usr/share/OVMF/OVMF_VARS_4M.fd", vars_], check=True)
-accel = ["-enable-kvm"] if os.path.exists("/dev/kvm") else []
+# only a /dev/kvm this user may open: a node without access (the runner's ACL lost) made QEMU fail outright
+accel = ["-enable-kvm"] if os.access("/dev/kvm", os.R_OK | os.W_OK) else []
 args = ["qemu-system-x86_64", *accel, "-machine", "q35", "-m", os.environ.get("MEM", "2048"),
         "-smp", os.environ.get("SMP", "2"), "-cpu", "max", "-display", "none", "-no-reboot", "-vga", "std",
         "-drive", f"if=pflash,format=raw,readonly=on,file={code}", "-drive", f"if=pflash,format=raw,file={vars_}",
