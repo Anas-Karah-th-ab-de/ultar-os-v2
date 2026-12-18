@@ -62,8 +62,12 @@ static void spawn_checks(void) {
     long t0 = ms();
     int r = posix_spawn(&pid, self, NULL, NULL, argv, environ);
     long took = ms() - t0;
-    check("posix_spawn: kehrt zurück, sobald das Kind execve gemacht hat (nicht erst an seinem Ende)", r == 0 && took < 2000);
     int st = -1;
+    /* the child sleeps 3 s: still there means the parent came back at its execve, not at its end. No time bound -
+       loading the program from a slow disk (IDE through the disk driver process, pc-ide-rtl8139) took ~2 s alone */
+    (void)took;
+    check("posix_spawn: kehrt zurück, sobald das Kind execve gemacht hat (nicht erst an seinem Ende)",
+          r == 0 && waitpid(pid, &st, WNOHANG) == 0);
     check("posix_spawn: das Kind läuft weiter und endet mit 0", r == 0 && waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
     char *bad[] = {"/bin/gibt-es-nicht", NULL};
     r = posix_spawn(&pid, bad[0], NULL, NULL, bad, environ);
@@ -83,7 +87,9 @@ static void spawn_checks(void) {
         _exit(127);
     }
     took = ms() - t0;
-    check("vfork + execve: Elternprozess läuft weiter, während das Kind noch schläft", pid > 0 && took < 2000);
+    (void)took;
+    check("vfork + execve: Elternprozess läuft weiter, während das Kind noch schläft",
+          pid > 0 && waitpid(pid, &st, WNOHANG) == 0);
     check("vfork + execve: Kind endet später mit 0", waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0);
 }
 

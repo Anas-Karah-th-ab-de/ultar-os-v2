@@ -139,11 +139,18 @@ fn absent_device(check: &recipe::Check, no_device: bool) -> Option<String> {
         return Some(missing.clone());
     }
     let vendor = check.vendor.as_deref()?;
-    let found = std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten().any(|e| {
-        e.file_name().to_string_lossy().starts_with("renderD")
-            && std::fs::read_to_string(e.path().join("device/vendor"))
-                .is_ok_and(|v| v.trim().eq_ignore_ascii_case(vendor))
-    });
+    // the render nodes as the kernel's device description the check shares (its /sys) lists them
+    let found = check
+        .share
+        .iter()
+        .filter_map(|d| std::fs::read_dir(Path::new(d).join("class/drm")).ok())
+        .flatten()
+        .flatten()
+        .any(|e| {
+            e.file_name().to_string_lossy().starts_with("renderD")
+                && std::fs::read_to_string(e.path().join("device/vendor"))
+                    .is_ok_and(|v| v.trim().eq_ignore_ascii_case(vendor))
+        });
     (!found).then(|| format!("GPU of vendor {vendor}"))
 }
 
