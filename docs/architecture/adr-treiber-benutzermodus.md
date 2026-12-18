@@ -99,6 +99,9 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Kerntreiber die Karte); QEMU/TCG lokal (`KARTE=vmxnet3 netz-treiber.sh` mit Gegenproben); echtes VMware und CI offen.
 * Realtek RTL8168/8111/8169/8101 – gebaut 18.12.2026 (`--rtl8168`, MSI, nur mit Schalter und Abschottung); QEMU hat kein
   Modell, belegt nur mit Rechner-Tests. Seit 18.12.2026 gibt der Kern eine Netzkarte (Klasse 02) nur abgeschottet ab.
+* USB4/Thunderbolt-Host-Anschlüsse – gebaut 18.12.2026 (`ultar-usb4treiber`, Verbindungsverwalter des Kerntreibers,
+  nur USB3- und DP-Tunnel, PCIe-Tunnel bleiben beim Kern; nur mit Schalter und Abschottung). Für den Firmware-Handschlag
+  erlaubt der Geräte-Handle genau das Register 0xdc eines Intel-USB4-Anschlusses. QEMU hat kein Modell, nur Rechner-Tests.
 * Intel ixgbe 82599/X540/X550/X552/X553 – gebaut 18.12.2026 (`--ixgbe`, Folge des E610-Prozesses, Verbindung aus
   LINKS, MSI-X, nur mit Schalter und Abschottung); QEMU hat kein Modell, belegt nur mit Rechner-Tests.
 * Intel igb 82576/I350 – gebaut 18.12.2026 (`--igb`, MSI, abgeschottet ohne Schalter; der Kern hat keinen Treiber für

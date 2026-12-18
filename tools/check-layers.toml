@@ -141,7 +141,7 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 [[allow]]
 from = "system-services"
 to = "drivers"
-crates = ["drivers/kernel/uac", "drivers/kernel/ringe"]
+crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4"]
 
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).

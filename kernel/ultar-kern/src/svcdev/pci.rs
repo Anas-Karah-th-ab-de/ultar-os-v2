@@ -96,6 +96,7 @@ const EPERM: i64 = 1;
 const EACCES: i64 = 13;
 
 mod bar;
+mod cfg;
 mod leitung;
 mod port;
 pub mod block;
@@ -391,44 +392,6 @@ pub fn mmap_region(h: &PciFd, off: u64, len: u64) -> Result<Mapping, i64> {
     Ok(Mapping { _holder: b, region: Region::Bar(base + first * 4096, pages) })
 }
 
-fn cfg_read(b: &Bound, arg: u64) -> i64 {
-    let (off, width) = ((arg & 0xffff) as u16, (arg >> 16 & 0xff) as u16);
-    let limit = if crate::pci::ecam_available() { 4096 } else { 256 };
-    if !matches!(width, 1 | 2 | 4) || off % width != 0 || off + width > limit {
-        return -EINVAL;
-    }
-    let word = if off < 256 { Some(b.dev.r32(off as u8 & 0xfc)) } else { b.dev.r32x(off & !3) };
-    let Some(word) = word else { return -EINVAL };
-    let shift = (off & 3) * 8;
-    let mask = if width == 4 { u32::MAX } else { (1u32 << (width * 8)) - 1 };
-    ((word >> shift) & mask) as i64
-}
-
-/// Bits of the command register a driver process may change.
-const CMD_ALLOWED: u32 = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 10;
-
-fn cfg_write(b: &Bound, arg: u64) -> i64 {
-    if arg & 0xffff_ffff != (4 | 2 << 16) {
-        return -EPERM;
-    }
-    let want = (arg >> 32) as u32 & 0xffff;
-    let cmd = b.dev.r32(0x04) & 0xffff;
-    if (want ^ cmd) & !CMD_ALLOWED != 0 {
-        return -EPERM;
-    }
-    // port decoding only for a device with ports (they stay reachable only through `port.rs`)
-    if (want ^ cmd) & 1 != 0 && !port::any(b) {
-        return -EPERM;
-    }
-    // a line the kernel watches stays off at the device: switched on it would assert an IOAPIC pin
-    if leitung::used(b.slot) && want & leitung::INTX_OFF == 0 {
-        return -EPERM;
-    }
-    // the upper half is the status register (write 1 to clear): zeroes there
-    b.dev.w32(0x04, want);
-    0
-}
-
 fn dma_alloc(b: &Bound, n: u64) -> i64 {
     if n == 0 || n > MAX_BUF_PAGES {
         return -EINVAL;
@@ -547,8 +510,8 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
                 -EFAULT
             }
         }
-        UPCI_CFG_READ => cfg_read(&b, arg),
-        UPCI_CFG_WRITE => cfg_write(&b, arg),
+        UPCI_CFG_READ => cfg::read(&b, arg),
+        UPCI_CFG_WRITE => cfg::write(&b, arg),
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),

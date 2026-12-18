@@ -215,6 +215,17 @@ impl Device {
             .map(|_| ())
     }
 
+    /// Writes the 32-bit configuration register at `offset`: the kernel allows only the force-power
+    /// register (0xdc) of an Intel USB4 host interface, and there only its force-power bit and DMA
+    /// delay (`EPERM` otherwise).
+    pub fn config_write32(&self, offset: u16, value: u32) -> io::Result<()> {
+        self.ioctl(
+            UPCI_CFG_WRITE,
+            offset as u64 | 4 << 16 | (value as u64) << 32,
+        )
+        .map(|_| ())
+    }
+
     /// The capability list: `(offset, id)`.
     pub fn capabilities(&self) -> io::Result<Vec<(u8, u8)>> {
         let mut out = Vec::new();
