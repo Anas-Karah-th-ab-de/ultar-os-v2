@@ -20,6 +20,9 @@
 # kernel watches for it (svcdev/pci/leitung.rs); without the switch the kernel driver keeps the card.
 # KARTE=rtl8139: the same over a Realtek RTL8139 (no MSI, 256-byte register BAR): handed over without a
 # switch because the kernel isolates it; without VT-d, and with the switch word `kern`, gen-rtl8139 keeps it.
+# KARTE=vmxnet3: the same over VMware's vmxnet3 (QEMU vmxnet3, MSI-X) and `ultar-netztreiber --vmxnet3`:
+# handed over without a switch where the kernel isolates it; without VT-d, and with `kern`, the kernel
+# driver vmxnet3 keeps it.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: NETZ-TREIBER: ALLES OK.
 # Log: $NETZ_TREIBER_LOG (default out/netz-treiber.log).
 set -u
@@ -61,6 +64,7 @@ mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 KARTE="${KARTE:-virtio}"
 MON="$SCRATCH/mon"
 KERN_DRIVER=
+KERN_ORIGIN=werkstatt
 if [ "$KARTE" = e1000e ]; then
   START="treiberprozess /bin/ultar-netztreiber 8086:ffff -- --e1000"
   NIC_DEV="e1000e,id=nic0"
@@ -78,6 +82,12 @@ elif [ "$KARTE" = rtl8139 ]; then
   NIC_DEV="rtl8139,id=nic0"
   WARTE="/bin/netzproz warte 10ec:8139"
   KERN_DRIVER=gen-rtl8139
+elif [ "$KARTE" = vmxnet3 ]; then
+  START="treiberprozess /bin/ultar-netztreiber 15ad:07b0 -- --vmxnet3"
+  NIC_DEV="vmxnet3,id=nic0"
+  WARTE="/bin/netzproz warte 15ad:07b0"
+  KERN_DRIVER=vmxnet3
+  KERN_ORIGIN=hand
 else
   WARTE="/bin/netzproz warte"
   printf '1af4:1041\n' > "$SCRATCH/treiberprozess"
@@ -124,12 +134,12 @@ if [ "$KARTE" = e1000 ]; then
   done
   if grep -aqF -- "-> benutzermodus" "$LOG.ohne"; then echo "FAIL  netz-treiber ohne schalter: card handed over without the switch"; fail=1; fi
 fi
-if [ "$KARTE" = e1000e ] || [ "$KARTE" = rtl8139 ]; then
+if [ "$KARTE" = e1000e ] || [ "$KARTE" = rtl8139 ] || [ "$KARTE" = vmxnet3 ]; then
   # counter-check: without VT-d the kernel cannot isolate the card and keeps its own driver; the
   # driver process finds nothing to take and ends
   MACHINE="q35" DEV="virtio-blk-pci" NIC="$KARTE" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
     python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/nettest $KERN_DRIVER $PORT" > "$LOG.ohne" 2>&1 || true
-  for expect in "-> $KERN_DRIVER (werkstatt) ok" "behaelt der kern) - nichts zu tun" "NETTEST: ALLES OK"; do
+  for expect in "-> $KERN_DRIVER ($KERN_ORIGIN) ok" "behaelt der kern) - nichts zu tun" "NETTEST: ALLES OK"; do
     if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    netz-treiber ohne iommu: $expect"; else echo "FAIL  netz-treiber ohne iommu: $expect"; fail=1; fi
   done
   if grep -aqF -- "-> benutzermodus" "$LOG.ohne"; then echo "FAIL  netz-treiber ohne iommu: card handed over without isolation"; fail=1; fi
@@ -139,7 +149,7 @@ if [ "$KARTE" = e1000e ] || [ "$KARTE" = rtl8139 ]; then
   MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
     DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="$KARTE" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
     python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "/bin/nettest $KERN_DRIVER $PORT" > "$LOG.kern" 2>&1 || true
-  for expect in "interrupt remapping on at" "-> $KERN_DRIVER (werkstatt) ok" "NETTEST: ALLES OK"; do
+  for expect in "interrupt remapping on at" "-> $KERN_DRIVER ($KERN_ORIGIN) ok" "NETTEST: ALLES OK"; do
     if grep -aqF -- "$expect" "$LOG.kern"; then echo "ok    netz-treiber schalter kern: $expect"; else echo "FAIL  netz-treiber schalter kern: $expect"; fail=1; fi
   done
 fi

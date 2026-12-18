@@ -78,8 +78,9 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Das Fuzzing in `ultar-ringe` ist zufallsbasiert (eigener Generator, `FUZZ_ITERS`, `FUZZ_SEED`), nicht
   abdeckungsgeführt; abdeckungsgeführtes Fuzzing mit cargo-fuzz ist PRE-PRODUCTION-REMEDIATION-PLAN 6.1.
 * Nicht geprüft bleiben Deskriptoren, die Klassentreiber aus Steuerübertragungen lesen (USB-Konfigurations-,
-  HID-Berichts-, UVC-Formatdeskriptoren), und die Ringe von AHCI, vmxnet3, WLAN und virtio-gpu; sie sind Kandidaten
-  für dieselbe Prüfung, bevor ihr Treiber auszieht.
+  HID-Berichts-, UVC-Formatdeskriptoren), und die Ringe von AHCI, WLAN und virtio-gpu; sie sind Kandidaten
+  für dieselbe Prüfung, bevor ihr Treiber auszieht. Die Abschlussmeldungen von vmxnet3 prüft der Treiberprozess
+  (`ultar-netztreiber` `vmxnet3::rx_done`/`tx_done`, Host-Tests, 18.12.2026).
 * Leistung: ein Treiberprozess kostet je Unterbrechung einen Wechsel; für Netz und Speicher ist das der Grund, sie
   zuletzt oder nicht umzuziehen.
 
@@ -93,8 +94,9 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Karten ohne MSI über die Leitungsunterbrechung – gebaut 17.12.2026 (TR-8): Intel 8254x (`--e1000`, nur mit
   Schalter, weil Kern-Prüfungen QEMUs e1000 als Kerngerät nutzen) und Realtek RTL8139 (`--rtl8139`, abgeschottet ohne
   Schalter); QEMU/TCG lokal (`KARTE=e1000`/`KARTE=rtl8139 netz-treiber.sh` mit Gegenproben); echte Karten und CI offen.
-  Im Kern bleiben vom LAN: I210/I211/I225/I226 (`gen-intel-eth`, anderes Schema), RTL8111/8168, ixgbe (außer E610),
-  vmxnet3.
+  Im Kern bleiben vom LAN: I210/I211/I225/I226 (`gen-intel-eth`, anderes Schema), RTL8111/8168, ixgbe (außer E610).
+* VMware vmxnet3 – gebaut 18.12.2026 (`--vmxnet3`, MSI-X, abgeschottet ohne Schalter; ohne virtuelle IOMMU behält der
+  Kerntreiber die Karte); QEMU/TCG lokal (`KARTE=vmxnet3 netz-treiber.sh` mit Gegenproben); echtes VMware und CI offen.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
 * Erster Treiber auf echter Hardware – E610 (`ultar-netztreiber --e610`, zwei Dienste), fest in `USER_MODE`; am Gerät
   mit Laborkern belegt 13.12.2026, unter init im Abbild am Gerät offen.

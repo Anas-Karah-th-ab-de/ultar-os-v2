@@ -1,6 +1,6 @@
-# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139)
+# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, vmxnet3)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; CI offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3 netz-treiber.sh` grün mit Gegenproben), echtes VMware und CI offen; CI offen
 
 ## Zweck
 
@@ -125,6 +125,16 @@ Accton bleiben beim Kern). `ultar-netztreiber --rtl8139` (`src/rtl8139.rs`, Rege
 Leitungsunterbrechung. Dienst `netztreiber-rtl8139.toml` (uid 867), Fenster `10ec:8139`, `10ec:8138`; im Abbild
 (`make-vmware.sh`), endet ohne Karte mit 0.
 
+**VMware vmxnet3 (18.12.2026):** `15ad:07b0` steht in `USER_MODE_ISOLATED` – abgegeben nur, wo der Kern abschottet
+(VMware mit virtueller IOMMU, QEMU mit VT-d), sonst behält der Kerntreiber `vmxnet3` die Karte; `kern` im Schalter hält
+ihn überall. `ultar-netztreiber --vmxnet3` (`src/vmxnet3.rs`, Regeln `src/vmxnet3_regeln.rs` = `lib` `vmxnet3`): die
+Folge des Kerntreibers (Revision 1, Rücksetzen, eine Sende- und eine Empfangsschlange mit zwei Ringen, Aktivieren),
+aber eine Steuerseite für gemeinsamen Bereich, Schlangenbeschreibungen und Ringe, geweckt von MSI-X-Eintrag 0
+(Schlangen und Ereignisse; Kabel ab/an über das Ereignisregister, Schlangenfehler beendet den Prozess). Jede
+Abschlussmeldung geprüft: Ring 0/1 und Platz im Ring, sonst Ende („nicht vertrauenswürdig“); eine Sendemeldung für einen
+Platz, den die Karte nicht hält, ebenso. Dienst `netztreiber-vmxnet3.toml` (uid 868), Fenster `15ad:07b0`; im Abbild
+(`make-vmware.sh`), endet ohne Abschottung mit 0.
+
 **USB-Controller (17.12.2026):** `ultar-usbtreiber` treibt einen xHCI über dasselbe Handle (`usb-treiber.md`). Dafür
 im Kern: der Geräteteil `fffe` im Gerätefenster steht für jeden USB-Host-Controller des Herstellers (`window.rs`
 `ANY_USB`); ein vom Schalter `\ultar\treiberprozess` genannter USB-Controller wird nur abgegeben, wenn der Kern ihn
@@ -214,4 +224,4 @@ und endet mit 0, nach `kill` nimmt der Neustart wieder `ad:00.1` (100 MB).
 
 ## Offen
 
-`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I210/I225/RTL8111/8168/ixgbe/vmxnet3 und WLAN als Prozess, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.
+`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I210/I225/RTL8111/8168/ixgbe und WLAN als Prozess, vmxnet3 in echtem VMware, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.

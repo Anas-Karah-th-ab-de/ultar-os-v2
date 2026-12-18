@@ -283,6 +283,9 @@ pub mod e1000 {
     }
 }
 
+#[path = "vmxnet3_regeln.rs"]
+pub mod vmxnet3;
+
 /// Realtek RTL8139 (10/100, PCI) and its clones: what `rtl8139.rs` computes without the card. The
 /// rules of the kernel driver `gen-rtl8139` (`ultar_ringe::rtl8139`, a workspace of its own, hence
 /// here again): the receive ring holds frame after frame, each behind a 4-byte head – a wrong head

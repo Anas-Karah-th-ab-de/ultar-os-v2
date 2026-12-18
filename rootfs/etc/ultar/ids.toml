@@ -126,6 +126,10 @@ netztreiber_rtl8139 = 867
 # only where the owner's switch names it and the kernel can isolate it. Right device_handle only: the
 # running streams of /dev/ultar/pcm reach it over the handle's sound bridge. No bus, no folder, no socket.
 tontreiber = 863
+# VMware's vmxnet3 by a process of ultar-netztreiber (netztreiber-vmxnet3.toml) wherever the kernel can
+# isolate the card (drivers::USER_MODE_ISOLATED: VMware with a virtual IOMMU, QEMU with VT-d); elsewhere
+# the kernel driver vmxnet3 keeps it and this process ends at once. Same rights as above.
+netztreiber_vmxnet3 = 868
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

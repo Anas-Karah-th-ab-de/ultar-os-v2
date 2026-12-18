@@ -3,11 +3,12 @@
 //! does not name it and it is not in the kernel's `USER_MODE`), it ends with success: there is
 //! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named
 //! port, `--e1000` the first free card of the Intel e1000e family (or an 8254x the owner's switch
-//! names), `--rtl8139` the first free Realtek RTL8139.
+//! names), `--rtl8139` the first free Realtek RTL8139, `--vmxnet3` the first free VMware vmxnet3.
 
 mod e1000;
 mod e610;
 mod rtl8139;
+mod vmxnet3;
 
 use std::io;
 use std::process::ExitCode;
@@ -354,7 +355,34 @@ fn run_rtl8139() -> io::Result<()> {
     r
 }
 
+/// Binds the first VMware vmxnet3 no other driver process holds (the kernel keeps it where it cannot
+/// isolate it – VMware without a virtual IOMMU: then its driver `vmxnet3` runs it).
+fn run_vmxnet3() -> io::Result<()> {
+    let cards = ultar_hal_pci::find_all(0x15ad, 0x07b0);
+    let Some((dev, at)) = bind_first("vmxnet3", &cards)? else {
+        return Ok(());
+    };
+    let mut card = vmxnet3::Card::open(&dev).map_err(|e| fail("vmxnet3", e))?;
+    let nic = dev
+        .net_attach(card.mac)
+        .map_err(|e| fail("schnittstelle anmelden", e))?;
+    say(&format!(
+        "{:02x}:{:02x}.{} vmxnet3 gebunden, schnittstelle eth{nic}, mac {:02x?}",
+        at.bus, at.dev, at.func, card.mac
+    ));
+    let r = card.run();
+    say(&format!(
+        "ende nach {} empfangenen und {} gesendeten rahmen",
+        card.frames.received, card.frames.sent
+    ));
+    card.stop();
+    r
+}
+
 fn run() -> io::Result<()> {
+    if std::env::args().any(|a| a == "--vmxnet3") {
+        return run_vmxnet3();
+    }
     if std::env::args().any(|a| a == "--e1000") {
         return run_e1000();
     }
