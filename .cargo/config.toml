@@ -1,2 +1,8 @@
+# Static programs (-C target-feature=+crt-static, a static-pie): scripts/statisch-linken.sh drops rustc's
+# -Wl,-Bdynamic, so a library named after it (the cc crate's -lstdc++ of OpenH264) is linked from its static archive
+# and not from libstdc++.so ??? which a static program cannot load (glibc's start crashed, signal 11, Dec 2026).
+[target.x86_64-unknown-linux-gnu]
+linker = "scripts/statisch-linken.sh"
+
 [target.aarch64-unknown-linux-gnu]
-linker = "aarch64-linux-gnu-gcc"
+linker = "scripts/statisch-linken-aarch64.sh"
