@@ -89,6 +89,8 @@ struct Shared {
     failed: AtomicU64,
     /// Requests asked a second time because their driver ended under them.
     again: AtomicU64,
+    /// Its number in the block layer (`driver::BLOCK` only grows, so the number stays).
+    nr: usize,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
@@ -239,6 +241,12 @@ pub fn attached(addr: u16) -> bool {
     BRIDGES.lock().iter().any(|s| s.addr == addr && s.holder.load(Ordering::Acquire) != 0)
 }
 
+/// Whether the handle `b` drives a disk: its `read` then waits for requests even without an
+/// interrupt of its own (a controller driven by polling, the IDE channels).
+pub fn holds(b: &Bound) -> bool {
+    of(b).is_some()
+}
+
 /// The disk the handle `b` drives.
 fn of(b: &Bound) -> Option<Arc<Shared>> {
     BRIDGES.lock().iter().find(|s| s.holder.load(Ordering::Acquire) == b.slot + 1).cloned()
@@ -251,9 +259,9 @@ fn word(b: &[u8], i: usize) -> u64 {
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
-    // a mass-storage controller (class 01) or a USB host controller (a stick or disk behind it):
-    // no other device becomes a disk of the block layer
-    if b.dev.class != 0x01 && (b.dev.class, b.dev.subclass) != (0x0c, 0x03) {
+    // a mass-storage controller (class 01), a USB host controller (a stick or disk behind it) or an
+    // SD host controller (08/05, the card in its slot): no other device becomes a disk of the block layer
+    if b.dev.class != 0x01 && !matches!((b.dev.class, b.dev.subclass), (0x0c, 0x03) | (0x08, 0x05)) {
         return -EACCES;
     }
     // a process with threads cannot be run by the waiting processor (`proc::lend`)
@@ -268,12 +276,14 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     let addr = (b.dev.bus as u16) << 8 | (b.dev.dev as u16) << 3 | b.dev.func as u16;
     let mut list = BRIDGES.lock();
     let s = match list.iter().find(|s| s.addr == addr) {
-        // the disk of this controller is known: the same disk, or none (its numbers are in use)
+        // the disk of this controller is known: the same disk, or none (its numbers are in use).
+        // The block layer's lock is not taken: a request to this very disk may hold it while it
+        // waits for this driver (the successor of one that ended under it)
         Some(s) if s.sectors != sectors => return -EINVAL,
         Some(s) => s.clone(),
         None => {
-            // the block layer's lock is not waited for: its holder may be waiting for this very
-            // process (a request to another disk of it) – the process tries again
+            // not waited for: its holder may be waiting for this very process (a request to another
+            // disk of it) – the process tries again; nothing changed before
             let Some(mut bl) = BLOCK.try_lock() else { return -EAGAIN };
             let s = Arc::new(Shared {
                 addr,
@@ -286,18 +296,18 @@ fn attach(b: &Bound, arg: u64) -> i64 {
                 served: AtomicU64::new(0),
                 failed: AtomicU64::new(0),
                 again: AtomicU64::new(0),
+                nr: bl.len(),
             });
             bl.push(Box::new(Platte(s.clone())));
             list.push(s.clone());
             s
         }
     };
-    let nr = BLOCK.try_lock().and_then(|bl| bl.iter().position(|d| d.name() == s.name));
     drop(list);
     s.pid.store(proc::current(), Ordering::Release);
     s.holder.store(b.slot + 1, Ordering::Release);
     crate::kprintln!("[pci-griff] {} -> platte {}: {} MB (treiberprozess, blockbruecke)", b.dev.id(), s.name, sectors * SECTOR as u64 >> 20);
-    nr.map_or(0, |n| n as i64)
+    s.nr as i64
 }
 
 fn next(s: &Shared, arg: u64) -> i64 {

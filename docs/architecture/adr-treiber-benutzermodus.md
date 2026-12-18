@@ -78,8 +78,9 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Das Fuzzing in `ultar-ringe` ist zufallsbasiert (eigener Generator, `FUZZ_ITERS`, `FUZZ_SEED`), nicht
   abdeckungsgeführt; abdeckungsgeführtes Fuzzing mit cargo-fuzz ist PRE-PRODUCTION-REMEDIATION-PLAN 6.1.
 * Nicht geprüft bleiben Deskriptoren, die Klassentreiber aus Steuerübertragungen lesen (USB-Konfigurations-,
-  HID-Berichts-, UVC-Formatdeskriptoren), und die Ringe von AHCI, vmxnet3, WLAN und virtio-gpu; sie sind Kandidaten
-  für dieselbe Prüfung, bevor ihr Treiber auszieht.
+  HID-Berichts-, UVC-Formatdeskriptoren), und die Ringe von AHCI, WLAN und virtio-gpu; sie sind Kandidaten
+  für dieselbe Prüfung, bevor ihr Treiber auszieht. Die Abschlussmeldungen von vmxnet3 prüft der Treiberprozess
+  (`ultar-netztreiber` `vmxnet3::rx_done`/`tx_done`, Host-Tests, 18.12.2026).
 * Leistung: ein Treiberprozess kostet je Unterbrechung einen Wechsel; für Netz und Speicher ist das der Grund, sie
   zuletzt oder nicht umzuziehen.
 
@@ -93,8 +94,15 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Karten ohne MSI über die Leitungsunterbrechung – gebaut 17.12.2026 (TR-8): Intel 8254x (`--e1000`, nur mit
   Schalter, weil Kern-Prüfungen QEMUs e1000 als Kerngerät nutzen) und Realtek RTL8139 (`--rtl8139`, abgeschottet ohne
   Schalter); QEMU/TCG lokal (`KARTE=e1000`/`KARTE=rtl8139 netz-treiber.sh` mit Gegenproben); echte Karten und CI offen.
-  Im Kern bleiben vom LAN: I210/I211/I225/I226 (`gen-intel-eth`, anderes Schema), RTL8111/8168, ixgbe (außer E610),
-  vmxnet3.
+  Im Kern bleiben vom LAN: I210/I211 (ohne Schalter) und I225/I226 (`gen-intel-eth`), RTL8111/8168 und ixgbe ohne Schalter.
+* VMware vmxnet3 – gebaut 18.12.2026 (`--vmxnet3`, MSI-X, abgeschottet ohne Schalter; ohne virtuelle IOMMU behält der
+  Kerntreiber die Karte); QEMU/TCG lokal (`KARTE=vmxnet3 netz-treiber.sh` mit Gegenproben); echtes VMware und CI offen.
+* Realtek RTL8168/8111/8169/8101 – gebaut 18.12.2026 (`--rtl8168`, MSI, nur mit Schalter und Abschottung); QEMU hat kein
+  Modell, belegt nur mit Rechner-Tests. Seit 18.12.2026 gibt der Kern eine Netzkarte (Klasse 02) nur abgeschottet ab.
+* Intel ixgbe 82599/X540/X550/X552/X553 – gebaut 18.12.2026 (`--ixgbe`, Folge des E610-Prozesses, Verbindung aus
+  LINKS, MSI-X, nur mit Schalter und Abschottung); QEMU hat kein Modell, belegt nur mit Rechner-Tests.
+* Intel igb 82576/I350 – gebaut 18.12.2026 (`--igb`, MSI, abgeschottet ohne Schalter; der Kern hat keinen Treiber für
+  sie), I210/I211 nur mit Schalter; QEMU/TCG lokal (`KARTE=igb netz-treiber.sh`); echte Karte und CI offen.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.
 * Erster Treiber auf echter Hardware – E610 (`ultar-netztreiber --e610`, zwei Dienste), fest in `USER_MODE`; am Gerät
   mit Laborkern belegt 13.12.2026, unter init im Abbild am Gerät offen.
@@ -105,11 +113,21 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   `/dev/ultar/pcm`) – gebaut 17.12.2026, QEMU/TCG lokal (`ton-treiber.sh`: Ausgabe und Aufnahme, 440 Hz im WAV,
   Absturz und Neustart, Gegenprobe ohne IOMMU); nur mit Schalter des Inhabers und Abschottung, sonst `gen-hda`
   (`integration/ton-treiber.md`); Gerät und CI offen.
+* Bildschirm als Prozess (`ultar-anzeigetreiber`: virtio-gpu über das Handle, Anzeigebrücke `svcdev/pci/anzeige.rs`)
+  – gebaut 18.12.2026, QEMU/TCG lokal (`anzeige-treiber.sh`: virtio-gpu-pci und virtio-vga, Moduswechsel, Absturz und
+  Neustart mit erhaltener Konsole, Gegenprobe ohne IOMMU). Entscheidung: der Bildspeicher bleibt beim Kern (Konsole
+  und `/dev/fb0`-Abbildungen überleben den Prozess), ein Moduswechsel wartet nicht auf den Prozess (Wunsch mit
+  Seriennummer, der Prozess schaut alle 16 ms). Nur mit Schalter und Abschottung, sonst `virtio-gpu` im Kern
+  (`integration/anzeige-treiber.md`); Gerät und CI offen. Ebenso QEMUs Standard-VGA (Bochs, kein DMA: der Prozess
+  kopiert in BAR 0). Intel-, NVIDIA-Anzeige und DisplayLink folgen.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
   1. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
      eigene Domäne, eine Unterbrechung genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst
      verarbeitet (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil). Eingabe samt Tablett, Hubs und Netzadapter (CDC-ECM und RNDIS
-     über die Rahmenbrücke, 17.12.2026) stehen; es fehlen Ton, Kamera, Bluetooth und Speicher (Punkt 2). Solange sie fehlen, gingen
+     über die Rahmenbrücke, 17.12.2026), Speicher (Blockbrücke, 17.12.2026) und Tonkarten der Audio-Klasse 1.0
+     (Tonbrücke, 18.12.2026), Kameras (Kamerabrücke, 18.12.2026, ohne Gerätebeleg des Stroms) und Bluetooth
+     (Bluetooth-Brücke, 18.12.2026, ohne Gerätebeleg) stehen; es fehlt DisplayLink (`gen_xhci/dl3`, Dock-Bildschirme;
+     CDC-NCM hat auch der Kern nicht). Solange etwas fehlt, gingen
      Funktionen verloren – deshalb Schalter des Inhabers, keine Vorgabe.
   2. **Blockschicht, die auf einen Prozess warten kann.** `BlockDev::read/write` laufen heute synchron unter
      `BLOCK.lock()` (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`, rund 48 Stellen), und ein Systemaufruf wartet
@@ -144,4 +162,11 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      hier zeigen sich erst unter KVM (Zustand der CPU), nicht unter TCG – Beleg nur mit dem CI-Kern-Job. Erster
      Abnehmer: virtio-blk als Prozess an einer **zweiten** Platte; die Startplatte bleibt beim Kerntreiber.
   3. WLAN (`iwl_*`) über die Rahmenbrücke – nur am Gerät prüfbar.
-  4. Grafik, NPU, PS/2 – je eine Brücke (Ton: gebaut, s. o.); übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
+  4. Grafik, NPU, PS/2 – je eine Brücke (Ton: gebaut, s. o.; Grafik: virtio-gpu und Standard-VGA gebaut 18.12.2026 über
+     die Anzeigebrücke); übrige LAN-Treiber, soweit ihre Karte MSI hat und abschottbar ist.
+     **Entscheidung 18.12.2026: PS/2 und SMBus bleiben im Kern.** PS/2 (`ps2kbd`, `ps2maus`) hat kein DMA und keine
+     Unterbrechung (Abfrage), sein Parser liest wenige Bytes einer eingebauten Tastatur oder Maus. Als Prozess bräuchte
+     er die i8042-Ports 0x60/0x64, über die auch Neustart (0xFE) und das A20-Tor gehen; ein Portfilter dafür wäre mehr
+     angreifbare Fläche als der Parser, und die Notfallkonsole verlöre ihre Tastatur, sobald der Prozess fehlt. SMBus
+     (`gen_smbus`) hat keinen Abnehmer außerhalb des Kerns; ein Prozess könnte die SPD-EEPROMs der Speicherriegel
+     beschreiben, verhindern ließe es nur ein eigener Lesefilter. Beides wird neu bewertet, wenn ein Befund es verlangt.

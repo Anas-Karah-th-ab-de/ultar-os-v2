@@ -77,22 +77,28 @@ pub fn node(d: &str) -> Option<&'static str> {
     }
     if let Some(i) = usb_pcm_index(d) {
         let plays = USB_PCM_NODES[i] == d;
-        return crate::drivers::gen_xhci::uac::nodes().contains(&(i, plays)).then_some(if plays { USB_PCM_NODES[i] } else { USB_MIC_NODES[i] });
+        let bridged = i == 0 && pcm::usb0_bridged() && pci::ton::usb_plays() == Some(plays);
+        let there = bridged || crate::drivers::gen_xhci::uac::nodes().contains(&(i, plays));
+        return there.then_some(if plays { USB_PCM_NODES[i] } else { USB_MIC_NODES[i] });
     }
     let i = HCI_NODES.iter().position(|n| *n == d)?;
-    crate::drivers::gen_xhci::bt::nodes().contains(&(i as u8)).then_some(HCI_NODES[i])
+    hci_nodes().contains(&(i as u8)).then_some(HCI_NODES[i])
 }
 
 /// The names in `/dev/ultar` that belong to this module.
 pub fn names() -> Vec<String> {
-    let mut v: Vec<String> = crate::drivers::gen_xhci::bt::nodes().into_iter().map(|i| alloc::format!("hci{i}")).collect();
+    let mut v: Vec<String> = hci_nodes().into_iter().map(|i| alloc::format!("hci{i}")).collect();
     v.push(String::from("uinput"));
     v.push(String::from("pci"));
     if pcm::present() {
         v.push(String::from("pcm"));
         v.push(String::from("pcm-mono"));
     }
-    v.extend(crate::drivers::gen_xhci::uac::nodes().into_iter().map(|(i, plays)| alloc::format!("{}-usb{i}", if plays { "pcm" } else { "mic" })));
+    let mut usb = crate::drivers::gen_xhci::uac::nodes();
+    if pcm::usb0_bridged() {
+        usb.push((0, pci::ton::usb_plays().unwrap_or(true)));
+    }
+    v.extend(usb.into_iter().map(|(i, plays)| alloc::format!("{}-usb{i}", if plays { "pcm" } else { "mic" })));
     if kamera::present() {
         v.push(String::from("kamera"));
         v.push(String::from("kamera-voll"));
@@ -134,6 +140,14 @@ pub fn opens(path: &str, rights: Rights) -> Option<bool> {
     let need = right_for(path)?;
     let compute = matches!(path.strip_prefix("/dev/"), Some(dri::NODE | accel::NODE)) && rights.has(Rights::COMPUTE);
     Some(rights.has(need) || compute)
+}
+
+/// Bluetooth controller nodes that exist: the kernel driver's and the one behind a driver process.
+fn hci_nodes() -> Vec<u8> {
+    let mut v = crate::drivers::gen_xhci::bt::nodes();
+    v.extend(pci::hci::index());
+    v.sort_unstable();
+    v
 }
 
 /// Number of controller node `d` (`ultar/hciN`).

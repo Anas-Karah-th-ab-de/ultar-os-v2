@@ -12,12 +12,19 @@
 //!   smaller than the record: `EINVAL` (the record stays); nothing there: waits, or `EAGAIN` with
 //!   `O_NONBLOCK`; `poll` reports `POLLIN`;
 //! * the controller left: `read`/`write` answer `ENODEV`.
+//!
+//! A controller behind a USB driver process (`svcdev/pci/hci.rs`) has a node of the same kind:
+//! the same checks here, the records go through the bridge instead of the kernel's driver, and a
+//! write only queues the record (`EAGAIN` while the queue is full, `EIO` while no process drives
+//! the controller).
 
+use super::pci::hci as bridge;
 use super::{EAGAIN, EBUSY, EFAULT, EINVAL, EIO, ENODEV};
 use crate::drivers::gen_xhci::bt::{self, BtError};
 use crate::proc::{self, FdKind};
 use crate::syscall::with;
 use alloc::sync::Arc;
+use alloc::vec::Vec;
 
 /// Longest record accepted by `write`: type, ACL header, data.
 const MAX_WRITE: usize = 1 + 4 + bt::MAX_ACL_DATA;
@@ -35,11 +42,17 @@ fn is_vendor_command(rec: &[u8]) -> bool {
 /// An open controller node.
 pub struct HciFd {
     id: u64,
+    /// The controller is behind a driver process (`id` is the bridge's serial number).
+    bridged: bool,
 }
 
 impl Drop for HciFd {
     fn drop(&mut self) {
-        bt::close(self.id);
+        if self.bridged {
+            bridge::close(self.id);
+        } else {
+            bt::close(self.id);
+        }
     }
 }
 
@@ -62,8 +75,29 @@ fn errno(e: BtError) -> i64 {
 
 /// Open controller node `index` (the caller holds the right).
 pub fn open(index: u8) -> Result<FdKind, i64> {
+    if let Some(r) = bridge::open(index) {
+        return Ok(FdKind::Hci(Arc::new(HciFd { id: r?, bridged: true })));
+    }
     let id = bt::open(index).map_err(errno)?;
-    Ok(FdKind::Hci(Arc::new(HciFd { id })))
+    Ok(FdKind::Hci(Arc::new(HciFd { id, bridged: false })))
+}
+
+/// The next record of the node; `Err`: the controller left.
+fn take(h: &HciFd) -> Result<Option<Vec<u8>>, i64> {
+    if h.bridged {
+        return bridge::take(h.id).map_err(|()| -ENODEV);
+    }
+    bt::recover();
+    bt::poll();
+    bt::take(h.id).map_err(errno)
+}
+
+fn untake(h: &HciFd, rec: Vec<u8>) {
+    if h.bridged {
+        bridge::untake(h.id, rec);
+    } else {
+        bt::untake(h.id, rec);
+    }
 }
 
 /// The node behind descriptor `fd` and whether it is non-blocking.
@@ -81,20 +115,18 @@ fn handle(fd: u64) -> Option<(Arc<HciFd>, bool)> {
 /// `read` on a node; `None` if `fd` is not one.
 pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     let (h, nonblock) = handle(fd)?;
-    bt::recover();
-    bt::poll();
-    let rec = match bt::take(h.id) {
+    let rec = match take(&h) {
         Ok(Some(r)) => r,
         Ok(None) if nonblock => return Some(Io::Val(-EAGAIN)),
         Ok(None) => return Some(Io::Block),
-        Err(e) => return Some(Io::Val(errno(e))),
+        Err(e) => return Some(Io::Val(e)),
     };
     if rec.len() as u64 > n {
-        bt::untake(h.id, rec);
+        untake(&h, rec);
         return Some(Io::Val(-EINVAL));
     }
     if !with(|p| proc::write_user(p.space(), buf, &rec)).unwrap_or(false) {
-        bt::untake(h.id, rec);
+        untake(&h, rec);
         return Some(Io::Val(-EFAULT));
     }
     Some(Io::Val(rec.len() as i64))
@@ -110,6 +142,12 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<i64> {
     if is_vendor_command(&rec) {
         return Some(-EPERM);
     }
+    if h.bridged {
+        if !bt::valid(&rec) {
+            return Some(-EINVAL);
+        }
+        return Some(bridge::send(h.id, rec).map_or_else(|e| e, |()| n as i64));
+    }
     Some(match bt::send(h.id, &rec) {
         Ok(()) => n as i64,
         Err(e) => errno(e),
@@ -118,6 +156,9 @@ pub fn sys_write(fd: u64, buf: u64, n: u64) -> Option<i64> {
 
 /// Whether a read on the node would not wait (`poll`).
 pub fn ready(h: &HciFd) -> bool {
+    if h.bridged {
+        return bridge::ready(h.id);
+    }
     bt::poll();
     bt::ready(h.id)
 }

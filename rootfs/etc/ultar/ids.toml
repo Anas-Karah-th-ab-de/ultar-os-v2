@@ -126,6 +126,25 @@ netztreiber_rtl8139 = 867
 # only where the owner's switch names it and the kernel can isolate it. Right device_handle only: the
 # running streams of /dev/ultar/pcm reach it over the handle's sound bridge. No bus, no folder, no socket.
 tontreiber = 863
+# VMware's vmxnet3 by a process of ultar-netztreiber (netztreiber-vmxnet3.toml) wherever the kernel can
+# isolate the card (drivers::USER_MODE_ISOLATED: VMware with a virtual IOMMU, QEMU with VT-d); elsewhere
+# the kernel driver vmxnet3 keeps it and this process ends at once. Same rights as above.
+netztreiber_vmxnet3 = 868
+# Intel LAN of the igb family (82576, I350; I210/I211 only where the owner's switch names them) by a
+# process of ultar-netztreiber (netztreiber-igb.toml) wherever the kernel can isolate the card; the
+# kernel has no driver of its own for 82576/I350. Same rights as above.
+netztreiber_igb = 869
+# The virtio-gpu screen by a process (ultar-anzeigetreiber, anzeigetreiber.toml,
+# docs/integration/anzeige-treiber.md), only where the owner's switch names it and the kernel can isolate
+# it. Right device_handle only: the picture memory is the kernel's (display bridge). No bus, no folder.
+anzeigetreiber = 870
+# Realtek RTL8168/8111/8169/8101 by a process of ultar-netztreiber (netztreiber-rtl8168.toml), only where the
+# owner's switch names the card and the kernel can isolate it; elsewhere gen-rtl8168. Same rights as above.
+netztreiber_rtl8168 = 871
+# Intel 82599/X540/X550/X552/X553 (ixgbe without E610) by a process of ultar-netztreiber
+# (netztreiber-ixgbe.toml), only where the owner's switch names the card and the kernel can isolate it;
+# elsewhere gen-ixgbe. Same rights as above.
+netztreiber_ixgbe = 872
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

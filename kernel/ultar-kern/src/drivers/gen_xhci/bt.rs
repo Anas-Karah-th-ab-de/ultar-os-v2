@@ -234,7 +234,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, vid
         if list.len() >= MAX_CONTROLLERS {
             return Err("Bluetooth: too many controllers");
         }
-        (0..MAX_CONTROLLERS as u8).find(|i| !list.iter().any(|b| b.index == *i)).ok_or("Bluetooth: no node")?
+        free(&list).ok_or("Bluetooth: no node")?
     };
     let (ev_dci, in_dci, out_dci) = ((ev.0 as u32 & 0xf) * 2 + 1, (bin.0 as u32 & 0xf) * 2 + 1, (bout.0 as u32 & 0xf) * 2);
     config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(ev_dci, 7, ev.2 as u32, ev.3), (in_dci, 6, bin.2 as u32, 0), (out_dci, 2, bout.2 as u32, 0)]).map_err(|_| "Bluetooth: endpoints not configured")?;
@@ -406,6 +406,32 @@ pub enum BtError {
     Invalid,
     /// The controller did not take it.
     Io,
+}
+
+/// Node number a driver process holds for its controller (`svcdev/pci/hci.rs`); `u8::MAX`: none.
+static RESERVED: core::sync::atomic::AtomicU8 = core::sync::atomic::AtomicU8::new(u8::MAX);
+
+/// The lowest node number neither a controller of this driver nor the bridge uses.
+fn free(list: &[Bt]) -> Option<u8> {
+    let held = RESERVED.load(core::sync::atomic::Ordering::Acquire);
+    (0..MAX_CONTROLLERS as u8).find(|i| *i != held && !list.iter().any(|b| b.index == *i))
+}
+
+/// Takes a node number for the controller behind a driver process (one at a time).
+pub fn reserve() -> Option<u8> {
+    let list = BTS.lock();
+    if RESERVED.load(core::sync::atomic::Ordering::Acquire) != u8::MAX || list.len() >= MAX_CONTROLLERS {
+        return None;
+    }
+    let i = free(&list)?;
+    RESERVED.store(i, core::sync::atomic::Ordering::Release);
+    Some(i)
+}
+
+/// Gives the node number of the driver process's controller back.
+pub fn unreserve(i: u8) {
+    let _list = BTS.lock();
+    let _ = RESERVED.compare_exchange(i, u8::MAX, core::sync::atomic::Ordering::AcqRel, core::sync::atomic::Ordering::Acquire);
 }
 
 /// Node numbers of the controllers that are present, ascending.

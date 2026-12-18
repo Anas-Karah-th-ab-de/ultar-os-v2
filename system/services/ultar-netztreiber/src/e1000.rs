@@ -3,7 +3,9 @@
 //! receive address 0, legacy descriptor rings), but woken by the card's MSI instead of polled – one
 //! interrupt scheme for the e1000e family (the PCH cards have no MSI-X). An 8254x has no MSI: it is
 //! woken by its line interrupt, which the kernel watches for it (`Device::interrupt_line`); its NVM
-//! read has the older layout. The card's DMA reaches only the four buffers
+//! read has the older layout. The igb family (82576, I350, I210/I211; `--igb`) has the same registers
+//! for queue 0, but its receive buffer size is set in `SRRCTL` and both queues must be enabled
+//! (`RXDCTL`/`TXDCTL`) before the tail moves. The card's DMA reaches only the four buffers
 //! below (its own IOMMU domain); what it reports in a receive descriptor is checked by
 //! `e610::RxCheck` (the rules of the kernel's `ultar_ringe::e1000::Rx`) before a byte goes on.
 
@@ -17,6 +19,7 @@ use ultar_netztreiber::sendable;
 const CTRL: usize = 0x0000;
 const STATUS: usize = 0x0008;
 const EERD: usize = 0x0014;
+const MDIC: usize = 0x0020;
 const ICR: usize = 0x00c0;
 const ITR: usize = 0x00c4;
 const IMS: usize = 0x00d0;
@@ -29,11 +32,14 @@ const RDBAH: usize = 0x2804;
 const RDLEN: usize = 0x2808;
 const RDH: usize = 0x2810;
 const RDT: usize = 0x2818;
+const SRRCTL: usize = 0x280c;
+const RXDCTL: usize = 0x2828;
 const TDBAL: usize = 0x3800;
 const TDBAH: usize = 0x3804;
 const TDLEN: usize = 0x3808;
 const TDH: usize = 0x3810;
 const TDT: usize = 0x3818;
+const TXDCTL: usize = 0x3828;
 const MTA: usize = 0x5200;
 const RAL: usize = 0x5400;
 const RAH: usize = 0x5404;
@@ -57,6 +63,8 @@ pub struct Card<'a> {
     tx_bufs: DmaBuffer<'a>,
     /// An 8254x (line interrupt, older NVM read).
     old: bool,
+    /// The igb family (queues to enable, buffer size in `SRRCTL`).
+    igb: bool,
     rx_next: usize,
     rx_check: RxCheck,
     tx_next: usize,
@@ -90,7 +98,8 @@ impl<'a> Card<'a> {
         // what the firmware left (I/O decoding, error reporting)
         dev.set_command(dev.config_read(0x04, 2)? as u16 | 0b110)?;
         let m = dev.map_bar(0, 0, MAP)?;
-        let old = e1000::is_8254x(dev.info()?.device);
+        let device = dev.info()?.device;
+        let old = e1000::is_8254x(device);
         let page = |n| dev.dma(n);
         let mut card = Card {
             dev,
@@ -101,6 +110,7 @@ impl<'a> Card<'a> {
             tx_ring: page(1)?,
             tx_bufs: page(RING * BUF / 4096)?,
             old,
+            igb: e1000::is_igb(device),
             rx_next: 0,
             rx_check: RxCheck::default(),
             tx_next: 0,
@@ -118,7 +128,7 @@ impl<'a> Card<'a> {
         for i in 0..128 {
             card.w(MTA + i * 4, 0);
         }
-        card.rings();
+        card.rings()?;
         // one MSI for everything (an 8254x: its line); at most one per ~200 µs (ITR counts 256 ns)
         if old {
             dev.interrupt_line()?;
@@ -148,7 +158,22 @@ impl<'a> Card<'a> {
             CTRL,
             (self.r(CTRL) | 1 << 6 | 1 << 5) & !(1 << 3) & !(1 << 31) & !(1 << 7),
         );
+        if self.igb {
+            self.restart_autoneg()?;
+        }
         Ok(())
+    }
+
+    /// igb: the internal PHY negotiates the link anew (its control register over `MDIC`); the card
+    /// reports the link with a link-change interrupt when it is done.
+    fn restart_autoneg(&self) -> io::Result<()> {
+        self.w(MDIC, e1000::mdic_write(0, e1000::BMCR_AUTONEG));
+        self.until(10, |c| e1000::mdic_done(c.r(MDIC)).is_some());
+        match e1000::mdic_done(self.r(MDIC)) {
+            Some(true) => Ok(()),
+            Some(false) => Err(io::Error::other("PHY lehnt den Zugriff ab")),
+            None => Err(io::Error::other("PHY antwortet nicht")),
+        }
     }
 
     /// The address the card loaded into receive address 0, else NVM words 0–2 (then written there).
@@ -177,7 +202,7 @@ impl<'a> Card<'a> {
         Ok(mac)
     }
 
-    fn rings(&self) {
+    fn rings(&self) -> io::Result<()> {
         for i in 0..RING {
             self.rx_ring
                 .write64(i * 16, self.rx_bufs.device_address(i * BUF));
@@ -190,6 +215,11 @@ impl<'a> Card<'a> {
         self.w(RDBAH, hi);
         self.w(RDLEN, (RING * 16) as u32);
         self.w(RDH, 0);
+        self.w(RDT, 0);
+        if self.igb {
+            self.w(SRRCTL, e1000::SRRCTL_ADV_2K);
+            self.enable_queue(RXDCTL)?;
+        }
         self.w(RDT, (RING - 1) as u32);
         // EN, BAM (broadcast), SECRC (strip the checksum), 2-KB buffers
         self.w(RCTL, 1 << 1 | 1 << 15 | 1 << 26);
@@ -199,9 +229,25 @@ impl<'a> Card<'a> {
         self.w(TDLEN, (RING * 16) as u32);
         self.w(TDH, 0);
         self.w(TDT, 0);
+        if self.igb {
+            self.enable_queue(TXDCTL)?;
+        }
         // EN, PSP (pad short frames), collision threshold 15, collision distance 0x40
         self.w(TCTL, 1 << 1 | 1 << 3 | 15 << 4 | 0x40 << 12);
         self.w(TIPG, 0x0060_200a);
+        Ok(())
+    }
+
+    /// igb: queue 0 on (`RXDCTL`/`TXDCTL` at `reg`), waited for until the card reports it on.
+    fn enable_queue(&self, reg: usize) -> io::Result<()> {
+        self.w(reg, self.r(reg) | e1000::QUEUE_ENABLE);
+        if self.until(10, |c| c.r(reg) & e1000::QUEUE_ENABLE != 0) {
+            Ok(())
+        } else {
+            Err(io::Error::other(format!(
+                "warteschlange {reg:#x} geht nicht an"
+            )))
+        }
     }
 
     /// Frames the card received go to the kernel; their descriptors go back to the card.
@@ -210,9 +256,11 @@ impl<'a> Card<'a> {
         let mut last = None;
         for _ in 0..RING {
             let d = self.rx_next * 16;
-            let status = self.rx_ring.read8(d + 12).unwrap_or(0);
-            let errors = self.rx_ring.read8(d + 13).unwrap_or(0xff);
-            let len = self.rx_ring.read16(d + 8).unwrap_or(0);
+            // legacy: status 12, errors 13, length 8; igb (advanced write-back): 8, 11, 12
+            let (st, er, ln) = if self.igb { e1000::ADV_RX } else { (12, 13, 8) };
+            let status = self.rx_ring.read8(d + st).unwrap_or(0);
+            let errors = self.rx_ring.read8(d + er).unwrap_or(0xff);
+            let len = self.rx_ring.read16(d + ln).unwrap_or(0);
             let n = match self.rx_check.classify(status, errors, len) {
                 Rx::Empty => break,
                 Rx::Frame(n) => n,
@@ -263,9 +311,13 @@ impl<'a> Card<'a> {
             self.tx_bufs.write_bytes(self.tx_next * BUF, &frame[..len]);
             self.tx_ring
                 .write64(d, self.tx_bufs.device_address(self.tx_next * BUF));
-            // legacy: length, CMD = EOP | IFCS | RS (status cleared with it)
-            self.tx_ring
-                .write64(d + 8, len as u64 | (1u64 | 2 | 8) << 24);
+            // legacy: length, CMD = EOP | IFCS | RS (status cleared with it); igb: advanced
+            let word = if self.igb {
+                e1000::adv_tx(len)
+            } else {
+                len as u64 | (1u64 | 2 | 8) << 24
+            };
+            self.tx_ring.write64(d + 8, word);
             self.tx_next = (self.tx_next + 1) % RING;
             self.frames_out += 1;
             sent = true;
