@@ -1,6 +1,7 @@
-//! Intel E610 (10GBASE-T) driven by this process through the device handle: the register sequence of
-//! the kernel driver `gen-ixgbe` (reset, receive address 0, legacy descriptor rings, MSI-X entry 0 for
-//! receive queue 0), the link from the firmware's Admin Command Interface. The card's DMA reaches only
+//! Intel E610 (10GBASE-T) and the older ixgbe cards (82599, X540, X550, X552, X553) driven by this
+//! process through the device handle: the register sequence of the kernel driver `gen-ixgbe` (reset,
+//! receive address 0, legacy descriptor rings, MSI-X entry 0 for receive queue 0). The E610 reports
+//! its link through the firmware's Admin Command Interface, the older cards in the LINKS register. The card's DMA reaches only
 //! the four buffers below (its own IOMMU domain); what it reports in a receive descriptor is checked by
 //! `e610::RxCheck` (the rules of the kernel's `ultar_ringe::e1000::Rx`) before a byte goes to the kernel.
 
@@ -33,6 +34,7 @@ const SRRCTL: usize = 0x02100;
 const RDRXCTL: usize = 0x02f00;
 const RXCTRL: usize = 0x03000;
 const HLREG0: usize = 0x04240;
+const LINKS: usize = 0x042a4;
 const DMATXCTL: usize = 0x04a80;
 const FCTRL: usize = 0x05080;
 const MTA: usize = 0x05200;
@@ -63,6 +65,23 @@ fn hiba(i: usize) -> usize {
     0x84000 + i * 4
 }
 
+/// How the card reports its link.
+pub enum Kind {
+    /// E610: the firmware answers over ACI; its version (or why it did not answer).
+    Aci(String),
+    /// 82599, X540, X550, X552, X553: the LINKS register.
+    Links,
+}
+
+impl std::fmt::Display for Kind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Kind::Aci(firmware) => f.write_str(firmware),
+            Kind::Links => f.write_str("verbindung ueber LINKS"),
+        }
+    }
+}
+
 fn untrusted(what: &str) -> io::Error {
     io::Error::other(format!("geraet nicht vertrauenswuerdig: {what}"))
 }
@@ -83,7 +102,7 @@ pub struct Card<'a> {
     link_asked: Instant,
     pub frames_in: u64,
     pub frames_out: u64,
-    pub firmware: String,
+    pub kind: Kind,
 }
 
 impl<'a> Card<'a> {
@@ -105,8 +124,9 @@ impl<'a> Card<'a> {
         f(self)
     }
 
-    /// Reset, rings, interrupts, link – as the kernel driver did it in `probe`.
-    pub fn open(dev: &'a Device) -> io::Result<Card<'a>> {
+    /// Reset, rings, interrupts, link – as the kernel driver did it in `probe`. `device`: the device
+    /// id (an E610 is asked over ACI, every other card reads LINKS).
+    pub fn open(dev: &'a Device, device: u16) -> io::Result<Card<'a>> {
         // memory decoding and bus mastering (the only command bits a process may set)
         dev.set_command(0b110)?;
         let m = dev.map_bar(0, 0, MAP)?;
@@ -126,7 +146,7 @@ impl<'a> Card<'a> {
             link_asked: Instant::now(),
             frames_in: 0,
             frames_out: 0,
-            firmware: String::new(),
+            kind: Kind::Links,
         };
         if card.r(STATUS) == u32::MAX {
             return Err(io::Error::other(
@@ -147,7 +167,20 @@ impl<'a> Card<'a> {
         card.w(FCTRL, (card.r(FCTRL) | 1 << 10) & !(1 << 8 | 1 << 9));
         card.rings()?;
         card.interrupts()?;
-        card.firmware = match card.aci(e610::GET_VER, [0; 4], None) {
+        if !e610::DEVICES.contains(&device) {
+            // the older cards negotiate by themselves; the kernel driver waited up to 3 s as well
+            card.until(3000, |c| c.ask_link_now().0);
+            card.ask_link();
+            return Ok(card);
+        }
+        card.start_aci();
+        Ok(card)
+    }
+
+    /// E610: the firmware's version, and the link it may have set up already is kept (a restart would
+    /// cut it for seconds); without one, negotiation is restarted.
+    fn start_aci(&mut self) {
+        self.kind = Kind::Aci(match self.aci(e610::GET_VER, [0; 4], None) {
             Ok(a) => {
                 let (fw, api) = (a[6].to_le_bytes(), a[7].to_le_bytes());
                 format!(
@@ -156,14 +189,13 @@ impl<'a> Card<'a> {
                 )
             }
             Err(e) => e,
-        };
+        });
         // the link the firmware may have set up already is kept (a restart would cut it for seconds)
-        card.link = card.ask_link();
-        if !card.link.0 {
-            let _ = card.aci(e610::RESTART_AN, [0x06 << 16, 0, 0, 0], None);
-            card.until(300, |c| c.ask_link_now().0);
+        self.link = self.ask_link();
+        if !self.link.0 {
+            let _ = self.aci(e610::RESTART_AN, [0x06 << 16, 0, 0, 0], None);
+            self.until(300, |c| c.ask_link_now().0);
         }
-        Ok(card)
     }
 
     fn reset(&self) -> io::Result<()> {
@@ -287,6 +319,9 @@ impl<'a> Card<'a> {
     }
 
     fn ask_link_now(&self) -> (bool, u32) {
+        if let Kind::Links = self.kind {
+            return e610::links(self.r(LINKS));
+        }
         let mut b = [0u8; LINK_LEN];
         match self.aci(e610::GET_LINK, [0; 4], Some(&mut b)) {
             Ok(_) => e610::link(&b),

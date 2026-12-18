@@ -94,11 +94,13 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
 * Karten ohne MSI über die Leitungsunterbrechung – gebaut 17.12.2026 (TR-8): Intel 8254x (`--e1000`, nur mit
   Schalter, weil Kern-Prüfungen QEMUs e1000 als Kerngerät nutzen) und Realtek RTL8139 (`--rtl8139`, abgeschottet ohne
   Schalter); QEMU/TCG lokal (`KARTE=e1000`/`KARTE=rtl8139 netz-treiber.sh` mit Gegenproben); echte Karten und CI offen.
-  Im Kern bleiben vom LAN: I210/I211 (ohne Schalter) und I225/I226 (`gen-intel-eth`), RTL8111/8168, ixgbe (außer E610).
+  Im Kern bleiben vom LAN: I210/I211 (ohne Schalter) und I225/I226 (`gen-intel-eth`), RTL8111/8168 und ixgbe ohne Schalter.
 * VMware vmxnet3 – gebaut 18.12.2026 (`--vmxnet3`, MSI-X, abgeschottet ohne Schalter; ohne virtuelle IOMMU behält der
   Kerntreiber die Karte); QEMU/TCG lokal (`KARTE=vmxnet3 netz-treiber.sh` mit Gegenproben); echtes VMware und CI offen.
 * Realtek RTL8168/8111/8169/8101 – gebaut 18.12.2026 (`--rtl8168`, MSI, nur mit Schalter und Abschottung); QEMU hat kein
   Modell, belegt nur mit Rechner-Tests. Seit 18.12.2026 gibt der Kern eine Netzkarte (Klasse 02) nur abgeschottet ab.
+* Intel ixgbe 82599/X540/X550/X552/X553 – gebaut 18.12.2026 (`--ixgbe`, Folge des E610-Prozesses, Verbindung aus
+  LINKS, MSI-X, nur mit Schalter und Abschottung); QEMU hat kein Modell, belegt nur mit Rechner-Tests.
 * Intel igb 82576/I350 – gebaut 18.12.2026 (`--igb`, MSI, abgeschottet ohne Schalter; der Kern hat keinen Treiber für
   sie), I210/I211 nur mit Schalter; QEMU/TCG lokal (`KARTE=igb netz-treiber.sh`); echte Karte und CI offen.
 * Erster Treiber im Benutzermodus – `ultar-zufallsquelle` (virtio-rng), QEMU 13.12.2026.

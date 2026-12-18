@@ -89,6 +89,13 @@ impl Free {
 pub mod e610 {
     /// Device ids of the E610 family.
     pub const DEVICES: [u16; 5] = [0x57ae, 0x57af, 0x57b0, 0x57b1, 0x57b2];
+    /// Device ids of the older ixgbe cards (82599, X540, X550/X550EM, X552, X553), the list of the
+    /// kernel driver `gen-ixgbe`: same rings, the link in the LINKS register.
+    pub const DEVICES_LINKS: [u16; 31] = [
+        0x10f7, 0x10f8, 0x10f9, 0x10fb, 0x10fc, 0x1507, 0x1514, 0x1517, 0x151c, 0x1528, 0x154a,
+        0x154d, 0x1557, 0x1558, 0x1560, 0x1563, 0x15aa, 0x15ab, 0x15ac, 0x15ad, 0x15ae, 0x15c2,
+        0x15c3, 0x15c4, 0x15c6, 0x15c7, 0x15c8, 0x15ce, 0x15d1, 0x15e4, 0x15e5,
+    ];
     /// ACI: firmware version.
     pub const GET_VER: u16 = 0x0001;
     /// ACI: restart auto-negotiation (link enable + restart in byte 2 of the parameters).
@@ -156,6 +163,18 @@ pub mod e610 {
         .find(|(bit, _)| sp & 1 << bit != 0)
         .map_or(0, |(_, m)| *m);
         (up, mbit)
+    }
+
+    /// Link up and speed in Mbit/s from the LINKS register of the older cards (bit 30 up, bits 29:28
+    /// speed: 1 = 100 Mbit/s, 2 = 1 Gbit/s, 3 = 10 Gbit/s).
+    pub fn links(v: u32) -> (bool, u32) {
+        let mbit = match (v >> 28) & 3 {
+            1 => 100,
+            2 => 1_000,
+            3 => 10_000,
+            _ => 0,
+        };
+        (v & 1 << 30 != 0, mbit)
     }
 
     /// What a legacy receive descriptor reports (same rules as the kernel's `ultar_ringe::e1000::Rx`):
@@ -421,6 +440,11 @@ mod tests {
         assert_eq!(link(&l), (true, 10_000));
         l[10] = 1 << 2;
         assert_eq!(link(&l), (true, 1_000));
+        assert_eq!(links(0), (false, 0));
+        assert_eq!(links(1 << 30 | 3 << 28), (true, 10_000));
+        assert_eq!(links(1 << 30 | 2 << 28), (true, 1_000));
+        assert_eq!(links(1 << 28), (false, 100));
+        assert!(!DEVICES_LINKS.iter().any(|d| DEVICES.contains(d)));
         assert_eq!(
             mac(0x0436_5578, 0x0000_95b2),
             Some([0x78, 0x55, 0x36, 0x04, 0xb2, 0x95])

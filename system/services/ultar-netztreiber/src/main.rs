@@ -4,7 +4,7 @@
 //! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named
 //! port, `--e1000` the first free card of the Intel e1000e family (or an 8254x the owner's switch
 //! names), `--rtl8139` the first free Realtek RTL8139, `--vmxnet3` the first free VMware vmxnet3,
-//! `--igb` the first free card of the Intel igb family, `--rtl8168` the first free Realtek
+//! `--igb` the first free card of the Intel igb family, `--ixgbe` the first free 82599/X540/X550, `--rtl8168` the first free Realtek
 //! RTL8168/8111/8169/8101 (only where the owner's switch names it).
 
 mod e1000;
@@ -262,13 +262,43 @@ fn run_e610(named: Option<ultar_hal_pci::Address>) -> io::Result<()> {
     let Some((dev, at)) = bind_e610(named)? else {
         return Ok(());
     };
-    let mut card = e610::Card::open(&dev).map_err(|e| fail("e610", e))?;
+    let device = dev.info().map_err(|e| fail("e610", e))?.device;
+    drive_ixgbe(&dev, at, device, "e610")
+}
+
+/// Binds the first older ixgbe card (82599, X540, X550, X552, X553) no other driver process holds;
+/// the kernel keeps it where it cannot isolate it (then `gen-ixgbe` runs it).
+fn run_ixgbe() -> io::Result<()> {
+    let cards: Vec<_> = ultar_netztreiber::e610::DEVICES_LINKS
+        .iter()
+        .flat_map(|&d| {
+            ultar_hal_pci::find_all(0x8086, d)
+                .into_iter()
+                .map(move |a| (a, d))
+        })
+        .collect();
+    let addrs: Vec<_> = cards.iter().map(|c| c.0).collect();
+    let Some((dev, at)) = bind_first("ixgbe", &addrs)? else {
+        return Ok(());
+    };
+    let device = cards.iter().find(|c| c.0 == at).map_or(0, |c| c.1);
+    drive_ixgbe(&dev, at, device, "ixgbe")
+}
+
+/// Sets up the bound ixgbe-family card (E610 or older) and drives it until it ends.
+fn drive_ixgbe(
+    dev: &Device,
+    at: ultar_hal_pci::Address,
+    device: u16,
+    what: &str,
+) -> io::Result<()> {
+    let mut card = e610::Card::open(dev, device).map_err(|e| fail(what, e))?;
     let nic = dev
         .net_attach(card.mac)
         .map_err(|e| fail("schnittstelle anmelden", e))?;
     say(&format!(
-        "{:02x}:{:02x}.{} e610 gebunden, schnittstelle eth{nic}, mac {:02x?}, {}",
-        at.bus, at.dev, at.func, card.mac, card.firmware
+        "{:02x}:{:02x}.{} {what} ({device:04x}) gebunden, schnittstelle eth{nic}, mac {:02x?}, {}",
+        at.bus, at.dev, at.func, card.mac, card.kind
     ));
     let r = card.run();
     say(&format!(
@@ -444,6 +474,9 @@ fn run() -> io::Result<()> {
     }
     if std::env::args().any(|a| a == "--e1000") {
         return run_e1000();
+    }
+    if std::env::args().any(|a| a == "--ixgbe") {
+        return run_ixgbe();
     }
     if std::env::args().any(|a| a == "--rtl8168") {
         return run_rtl8168();

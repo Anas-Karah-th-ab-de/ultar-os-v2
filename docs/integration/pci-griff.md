@@ -1,4 +1,4 @@
-# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, RTL8168, vmxnet3, igb)
+# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, RTL8168, ixgbe, vmxnet3, igb)
 
 Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
 
@@ -153,6 +153,13 @@ abschotten kann, sonst `gen-rtl8168`. `ultar-netztreiber --rtl8168` (`src/rtl816
 dafür nimmt der Netztreiber `drivers/kernel/ringe` als Abhängigkeit, `tools/check-layers.toml`). Puffer über 4 GiB
 lehnt er für die RTL8101-Reihe ab. Dienst `netztreiber-rtl8168.toml` (uid 871), Fenster `10ec:ffff`. **QEMU hat kein
 Modell dieser Karte:** belegt nur mit Rechner-Tests der Regeln, an einer Karte offen.
+
+**Intel 82599, X540, X550/X550EM, X552, X553 (ixgbe ohne E610, 18.12.2026):** nur wo der Schalter die Karte nennt
+**und** der Kern sie abschotten kann, sonst `gen-ixgbe`. `ultar-netztreiber --ixgbe` nutzt dieselbe Folge wie der
+E610-Prozess (`src/e610.rs`: Rücksetzen, MAC aus Empfangsadresse 0, Legacy-Ringe, MSI-X-Eintrag 0); nur die Verbindung
+kommt aus dem Register LINKS statt über ACI (`e610::links`, Geräteliste `e610::DEVICES_LINKS` = Liste von `gen-ixgbe`).
+Dienst `netztreiber-ixgbe.toml` (uid 872), Fenster `8086:ffff`. **QEMU hat kein Modell dieser Karten:** belegt nur mit
+Rechner-Tests, an einer Karte offen.
 
 **Abgabe einer Netzkarte nur abgeschottet (18.12.2026):** Klasse 02 steht jetzt wie Platten, Ton, USB und Anzeige unter
 `needs_isolation` (`drivers/mod.rs` `user_mode`). Vorher gab der Kern eine vom Schalter genannte Karte auch ohne VT-d

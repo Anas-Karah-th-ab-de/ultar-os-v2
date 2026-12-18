@@ -170,7 +170,7 @@ SERVICES_UP="$SERVICES_UP netztreiber-rtl8139"
 SERVICES_UP="$SERVICES_UP netztreiber-vmxnet3"
 # Intel LAN of the igb family (82576, I350): a process where the kernel isolates the card, else the service ends with
 # code 0 (the kernel has no driver of its own for these cards)
-SERVICES_UP="$SERVICES_UP netztreiber-igb netztreiber-rtl8168"
+SERVICES_UP="$SERVICES_UP netztreiber-igb netztreiber-rtl8168 netztreiber-ixgbe"
 # a USB host controller as a process (docs/integration/usb-treiber.md): only where the owner's switch
 # \ultar\treiberprozess names it and the kernel isolates it, else the service ends with code 0
 SERVICES_UP="$SERVICES_UP usbtreiber"

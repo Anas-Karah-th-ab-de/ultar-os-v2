@@ -141,6 +141,10 @@ anzeigetreiber = 870
 # Realtek RTL8168/8111/8169/8101 by a process of ultar-netztreiber (netztreiber-rtl8168.toml), only where the
 # owner's switch names the card and the kernel can isolate it; elsewhere gen-rtl8168. Same rights as above.
 netztreiber_rtl8168 = 871
+# Intel 82599/X540/X550/X552/X553 (ixgbe without E610) by a process of ultar-netztreiber
+# (netztreiber-ixgbe.toml), only where the owner's switch names the card and the kernel can isolate it;
+# elsewhere gen-ixgbe. Same rights as above.
+netztreiber_ixgbe = 872
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859
