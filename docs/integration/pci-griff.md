@@ -200,6 +200,14 @@ Pending-Bits liegt (solche Seiten bildet der Kern nie ab) – der Kern greift se
 MSI-X-Strukturen selbst (`EPERM`). Die WLAN-Karte hat ihre Unterbrechungsursachen bei 0x2808 von BAR 0, in der Seite
 ihrer Tabelle (0x2000): Gerät G1 18.12. – ohne diesen Weg beendete sich der Prozess beim Abbilden von BAR 0.
 
+**NPU (19.12.2026, OFFEN-PLAN 7.24 e):** `ultar-npu-treiber` treibt die Intel-NPU über das Handle; im Kern die
+NPU-Brücke `svcdev/pci/npu.rs` (`UPCI_NPU_ATTACH/NEXT/DONE` 0x5550_4329–2b, Bit 57 der `read`-Maske, Satz über einen
+Deskriptor `{puffer, länge}` bis 4 MiB, weil eine Abbildung die Läufe eines ganzen Puffers trägt). `/dev/accel/accel0`
+bleibt beim Kern (`svcdev/accel_proc.rs`); die Seiten der Programme trägt der Kern in die Domäne des gehaltenen Geräts
+ein. Ein Beschleuniger (Klasse 12) wird nur abgeschottet abgegeben und bekommt größere DMA-Puffer (bis 2048 Seiten,
+zusammen 49 152); wer die NPU-Brücke hält, darf ohne eigene Unterbrechungen in `read` auf Aufträge warten (`intel-npu.md`
+„Driver process“, Gerät G1 über VFIO 19.12.).
+
 **Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
 Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der
 `read`-Maske) und `proc/lend.rs`: der Kern, der auf die Antwort wartet, lässt den Treiberfaden auf sich selbst laufen.

@@ -127,7 +127,11 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Kerntreiber (Crate `ultar-iwl-pcie`, Register und DMA über eine `Platform`), WLAN-Brücke für nl80211, Register neben der
   MSI-X-Tabelle über `UPCI_REG_READ/WRITE`; Beitritt WPA2, 11 MB/s (`integration/wlan.md`, `STAND.md` 1.1d). Nur mit
   Schalter und Abschottung.
-* **Intel-Grafik und Intel-NPU – Entwurf (18.12.2026, nicht gebaut).** Anders als Netz, Ton oder Platten haben beide eine
+* **Intel-NPU als Prozess (19.12.2026, gebaut nach dem Entwurf unten).** `ultar-npu-treiber` über das Handle, die
+  NPU-Brücke `svcdev/pci/npu.rs`; Knoten, Prüfung, Programmpuffer und das Eintragen fremder Seiten bleiben im Kern
+  (`svcdev/accel_proc.rs`). Gerät G1 über VFIO hinter emulierter VT-d: `ACCELTEST: ALLES OK` (`intel-npu.md` „Driver
+  process“). Offen: unter `ultar-init` im Abbild, Unterbrechung der NPU an den Prozess, dann Vorgabe.
+* **Intel-Grafik und Intel-NPU – Entwurf (18.12.2026, für die NPU gebaut 19.12.).** Anders als Netz, Ton oder Platten haben beide eine
   eigene Programmschnittstelle im Kern: `/dev/dri` (GEM-Puffer, PPGTT-Binden fremder Programmpuffer, Ausführung auf GuC)
   und `/dev/accel` (Linux-`ivpu`-Anfragen für Level Zero, Programmpuffer über `hw::map_foreign` in die NPU-Domäne).
   Entscheidung für den Schritt: die **Knoten und ihre Prüfung bleiben im Kern** (Rechte `COMPUTE`/`RAW_DEVICE`,

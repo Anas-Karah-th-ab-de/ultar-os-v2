@@ -261,6 +261,30 @@ on the build side).
   (`ultar_hal_npu::handover`, same arguments, `ULTAR_NPU_BAU=0` turns it off) – the same pattern as `ultar-llm`'s
   GPU build. Checked on server1: `strace -e execve` shows the switch, with the switch at 0 none.
 
+### Driver process (OFFEN-PLAN 7.24 e, 19.12.2026)
+
+Where the switch `\ultar\treiberprozess` names the NPU (`8086:7d1d`) and the kernel can isolate it (own VT-d
+domain, interrupt remapping; accelerators of class 12 are handed out only so), the kernel binds no driver and the
+process `ultar-npu-treiber` (service `npu-treiber`, uid 876, right `device_handle`) drives the NPU with the same logic
+(`ultar_intel_npu`): BAR 0 and BAR 4 over the device handle, firmware, MMU tables and job queue in DMA buffers of the
+NPU's own domain (an accelerator gets buffers of up to 8 MiB, 192 MiB in all; every write and read flushes the cache
+lines – the NPU does not snoop), firmware from `/lib/firmware/intel/vpu`, power-up on first use, power-down after
+30 s without a request. `/dev/accel/accel0` stays in the kernel: `svcdev/accel.rs` with the request logic of
+`ultar_intel_npu::uapi`, the programs' buffers and their pages; `svcdev/accel_proc.rs` is the engine that asks the
+process over the NPU bridge (`svcdev/pci/npu.rs`, `UPCI_NPU_ATTACH/NEXT/DONE` 0x5550_4329–2b, bit 57 of the
+`read` mask, records of `ultar_intel_npu::wire`). A program's pages enter the NPU's IOMMU domain in the kernel
+(`iommu::dma_map` on the device the process holds); the process only learns their device addresses and maps them in
+the NPU's MMU. Faults of the NPU's MMU end the running jobs (fresh firmware with the next job), a driver that does
+not answer in 3 s (15 s for start-up requests) fails the request with `ENODEV`.
+Evidence: **Beelink G1 19.12.2026** (NPU through VFIO into the Ultar kernel under KVM behind an emulated VT-d with
+interrupt remapping, `tools/kern-test/npu-prozess.sh`): firmware boots in the process in 0.44–0.45 s, `acceltest`
+`ACCELTEST: ALLES OK` (contexts, buffers in every range, fill/copy/fence through the program's own mappings, a
+faulting job aborted and the next one working, second context, power-down after 32 s and restart); 50 jobs in a
+row 994 µs each against 128 µs with the kernel driver (the program waits for the kernel's next timer step, the NPU's
+interrupt does not reach it yet). Counter-check with the same kernel and no switch (`npu-passthrough.sh`):
+`NPUTEST` and `ACCELTEST: ALLES OK`. Host tests: `ultar-intel-npu` 46 (bridge format both ways, cut and over-long
+records, runs to pages).
+
 ## Verification
 
 What is proven, by level – each line is a separate claim:
@@ -278,6 +302,9 @@ What is proven, by level – each line is a separate claim:
 
 ## Open
 
+* OFFEN-PLAN 7.24 e – NPU as a driver process: on the installed system under `ultar-init` (only through VFIO so
+  far), the NPU's interrupt to the process and a completion event to the kernel (jobs then as fast as with the
+  kernel driver), the driver's end and restart while a program holds a context, then the default without the switch.
 * OFFEN-PLAN 4.5c – NPU inference: the whole service with the hand-over in the laboratory (so far the example
   `npu_transcribe` under the Ultar kernel); delivery of `npu-laufzeit` to `/data/pkg` (as for every `/pkg` package, 5.1f) and of the
   signed pack (5.14d, built where a NPU compiler is); OCR networks in the release image (`OCR_NPU`) (built where a NPU compiler is); the HAL on the Ultar kernel (N4
