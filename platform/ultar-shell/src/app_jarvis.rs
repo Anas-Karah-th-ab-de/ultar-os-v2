@@ -17,21 +17,34 @@ use ultar_llm::models;
 
 /// Ordner für Bilder an den Assistenten (privat, im Speicher)
 fn img_dir() -> String {
-    let d = if std::path::Path::new("/run/ultar").is_dir() {
-        "/run/ultar/agent".to_string()
-    } else {
-        std::env::temp_dir()
-            .join("ultar-agent")
-            .to_string_lossy()
-            .into_owned()
-    };
-    let _ = std::fs::create_dir_all(&d);
+    let tmp = std::env::temp_dir()
+        .join("ultar-agent")
+        .to_string_lossy()
+        .into_owned();
+    let mut dirs = vec![tmp];
+    if std::path::Path::new("/run/ultar").is_dir() {
+        dirs.insert(0, "/run/ultar/agent".to_string());
+    }
+    // a screenshot goes only into a folder of this user, kept private (0700): a folder that
+    // cannot be made or not be made private (another user's) is passed over
+    dirs.iter()
+        .find(|d| private_dir(d))
+        .cloned()
+        .unwrap_or_else(|| dirs[dirs.len() - 1].clone())
+}
+
+/// Makes `dir` (if missing) and keeps it to its owner; `false`: not possible here.
+fn private_dir(dir: &str) -> bool {
+    if std::fs::create_dir_all(dir).is_err() {
+        return false;
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700));
+        std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).is_ok()
     }
-    d
+    #[cfg(not(unix))]
+    true
 }
 
 /// Ordner der Modelle (wie Vorgabe von ultar-llm)
