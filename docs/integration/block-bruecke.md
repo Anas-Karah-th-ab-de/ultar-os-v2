@@ -9,7 +9,8 @@ meldet (SECURITY-AUDIT V-07). Netzkarten, USB und Ton laufen seit TR-1 bis TR-8 
 `/dev/ultar/pci` (`pci-griff.md`); bei Platten ging das bisher nicht, weil die Blockschicht des Kerns nicht auf einen
 Prozess warten konnte. Dieser Schritt baut die zwei fehlenden Teile und belegt sie an einer
 **zweiten** Platte: `ultar-blocktreiber` treibt virtio-blk, mit `--nvme` einen NVMe-Controller, mit `--ahci` die erste
-SATA-Platte eines AHCI-Controllers und mit `--sdhci` die Karte in einem SD-Leser. Auch die **Startplatte** kann so laufen, mit einem Kern, der den Treiber in
+SATA-Platte eines AHCI-Controllers, mit `--sdhci` die Karte in einem SD-Leser und mit `--ide` das erste
+ATA-Laufwerk eines IDE-Controllers. Auch die **Startplatte** kann so laufen, mit einem Kern, der den Treiber in
 seinem eigenen Abbild mitbringt (Abschnitt „Startplatte“); im ausgelieferten Kern bleibt sie beim Kerntreiber.
 
 **Warum die Blockschicht nicht einfach warten kann:** `BlockDev::read/write/flush` laufen synchron unter der Sperre `driver::BLOCK`, aufgerufen aus Pfaden, die weitere
@@ -30,7 +31,9 @@ dieser Kern selbst auf `BLOCK` wartet, und auf einem Rechner mit einem Kern gibt
 | NVMe-Regeln ohne `unsafe` | `system/services/ultar-blocktreiber/src/nvme.rs` | `CAP` entschlüsseln und ablehnen (`caps`), Identify (`controller`, `namespace`), Auftrag in Stücke nach `MDTS` (`pieces`), Befehl und Seitenliste (`io`, `page_list`), Abschluss gegen den einen Befehl prüfen (`verdict`) – 7 Tests |
 | AHCI-Regeln ohne `unsafe` | `system/services/ultar-blocktreiber/src/ahci.rs` | Befehlstabelle mit Register-FIS und einem Datenbereich (`table`), Befehlskopf (`header`), IDENTIFY entschlüsseln und ablehnen (`identity`), Ende des Befehls gegen die bewegten Bytes prüfen (`state`) – 5 Tests |
 | SD-Regeln ohne `unsafe` | `system/services/ultar-blocktreiber/src/sdhci.rs` | Befehlswort (`command`), Takt nach Version des Controllers (`clock`), Betriebsbedingungen (`powered`, `in_blocks`), Größe aus dem CSD Version 1 und 2 und ablehnen (`sectors`), Kartenstatus (`accepted`), Auftrag in Befehle zu höchstens 128 Blöcken, Block- oder Byteadresse (`pieces`), Fehler vor Ereignis (`state`) – 7 Tests |
-| Treiber | `system/services/ultar-blocktreiber/src/main.rs` (Schleife, `Backend`), `virtio_disk.rs`, `nvme_disk.rs`, `ahci_disk.rs`, `sdhci_disk.rs` | virtio 1.x über PCI (`1af4:1042`, `1af4:1001` über die moderne Schnittstelle), eine Warteschlange; mit `--nvme` der erste freie NVMe-Controller (Klasse 01/08/02): Admin- und ein E/A-Schlangenpaar, Namensraum 1, nur 512-Byte-Blöcke, Meldung 0 (MSI-X oder MSI); mit `--ahci` der erste freie AHCI-Controller (Klasse 01/06/01): Controller-Reset beim Start, erster Anschluss mit ATA-Laufwerk, Befehlsplatz 0, 48-Bit-Adressen, nur 512-Byte-Sektoren, eine Meldung (MSI) oder die Leitung; je ein Auftrag zur Zeit |
+| IDE-Regeln ohne `unsafe` | `system/services/ultar-blocktreiber/src/ide.rs` | Kanäle nach Schnittstellenbyte und I/O-BARs (`channels`), IDENTIFY entschlüsseln und ablehnen (ATAPI, ohne LBA, große logische Sektoren; `identity`, `text`), Taskfile für LBA28/LBA48 (`task`, `job_task`), Statusbyte (`state`) – 6 Tests |
+| Portaufrufe | `kernel/ultar-kern/src/svcdev/pci/port.rs`, HAL `port.rs` | I/O-Ports nur des gebundenen Geräts, je Zugriff ein geprüfter Aufruf (`pci-griff.md`) |
+| Treiber | `system/services/ultar-blocktreiber/src/main.rs` (Schleife, `Backend`), `virtio_disk.rs`, `nvme_disk.rs`, `ahci_disk.rs`, `sdhci_disk.rs`, `ide_disk.rs` | virtio 1.x über PCI (`1af4:1042`, `1af4:1001` über die moderne Schnittstelle), eine Warteschlange; mit `--nvme` der erste freie NVMe-Controller (Klasse 01/08/02): Admin- und ein E/A-Schlangenpaar, Namensraum 1, nur 512-Byte-Blöcke, Meldung 0 (MSI-X oder MSI); mit `--ahci` der erste freie AHCI-Controller (Klasse 01/06/01): Controller-Reset beim Start, erster Anschluss mit ATA-Laufwerk, Befehlsplatz 0, 48-Bit-Adressen, nur 512-Byte-Sektoren, eine Meldung (MSI) oder die Leitung; je ein Auftrag zur Zeit |
 
 ### Die Brücke
 
@@ -171,6 +174,15 @@ Byteadressen, CSD 1) mit einem und zwei Kernen: Probe 93–97 ms, Dateien lesen,
 (SDHC, Blockadressen, CSD 2) mit zwei Kernen: Probe und Dateien; Gegenprobe ohne IOMMU (`[sdhci] sd…` beim
 Kerntreiber) grün.
 
+Und mit einem ATA-Laufwerk am IDE-Controller PIIX3 von QEMU im Kompatibilitätsmodus (`8086:7010`, Ports
+`0x1f0`/`0x3f6`, Start mit `treiberprozess /bin/ultar-blocktreiber 8086:7010 -- --ide`, 18.12.2026): kein DMA, keine
+Unterbrechung, jeder Portzugriff ein geprüfter Aufruf. Probe 30–40 ms, Dateien lesen, Absturz und Neustart, ein und
+zwei Kerne, Gegenprobe ohne IOMMU (`[ide] ide0` beim Kerntreiber) grün. Lauf `ide-ports` (`plattenproz ports`):
+ungebunden kein Port; Status und Steuerports beider Kanäle erreichbar; Tastatur-Controller `0x60`, Neustart über
+`0x64`, PCI-Konfiguration `0xcf8`, `0x1f8` gleich hinter dem Kanal, `0x3f7` neben dem Steuerport, über das Kanalende
+reichende, ungerade und dreibreite Zugriffe, eine Wortfolge an `0x60` abgewiesen (`EPERM`), mehr als ein Sektor
+(`EINVAL`), Ziel in fremdem Speicher (`EFAULT`).
+
 **Startplatte:** `tools/kern-test/start-platte.sh` (in `ci.sh` als 5o9) baut den Kern mit `startplatte` als zweites
 Abbild (`out/ultar-kern-startplatte-esp.img`) und eine GPT-Platte mit der Startpartition und einem ext4 `ultar-data`
 (`/data`). Je mit virtio-blk (`1af4:1042`), NVMe (`1b36:0010`) und AHCI (`8086:2922`), je mit einem und zwei Kernen,
@@ -247,12 +259,14 @@ Beleg, dass er weg ist. Ursache 4 ist lokal belegt, unter KVM erst mit dem näch
   `filemap::unmapped`), wird sie dort gespeichert. Mit der Startplatte als Prozess und zwei Kernen kann das die
   Frist eines wartenden Auftrags kosten. Dateien (auch große auf dem Weg zur Platte) sind seit 18.12. heraus.
 * **Einhängen** einer späten Platte nur von Hand (`einhaengen`), nur lesen, kein Dienst.
-* **Nur virtio-blk, NVMe, AHCI und SD-Karten.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt
+* **virtio-blk, NVMe, AHCI, SD-Karten und IDE.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt
   der Treiber ab), ein Befehl zur Zeit. AHCI: nur das erste ATA-Laufwerk eines Controllers (die Brücke kennt eine
   Platte je Controller), kein NCQ, kein ATAPI, kein An- und Abstecken im Betrieb. Kein echter Controller geprüft.
   SD: nur die Karte im ersten Steckplatz, 3,3 V und 25 MHz (keine schnelleren Modi, kein 1,8 V), Daten über das
   Pufferregister statt DMA, SDUC (über 2 TiB) abgelehnt, kein Wechsel der Karte im Betrieb (der Treiber endet,
-  wenn sie entnommen wird). Nur QEMUs `sdhci-pci` geprüft, nicht der O2-Micro-Leser des Beelink. IDE bleibt im Kern. USB-Speicher treibt der USB-Prozess über dieselbe Brücke (`usb-treiber.md`).
+  wenn sie entnommen wird). Nur QEMUs `sdhci-pci` geprüft, nicht der O2-Micro-Leser des Beelink. IDE: nur das erste ATA-Laufwerk (Master vor
+  Slave, erster Kanal vor dem zweiten), PIO ohne Unterbrechung und ohne Bus-Master-DMA, ein Portaufruf je Register
+  und je Sektor (Durchsatz nicht gemessen); ATAPI übergangen. Nur QEMUs PIIX3 im Kompatibilitätsmodus geprüft. USB-Speicher treibt der USB-Prozess über dieselbe Brücke (`usb-treiber.md`).
 * **Ein Auftrag zur Zeit, zwei Kopien je Auftrag** (Kern ↔ Prozess ↔ DMA-Puffer); Durchsatz nicht gemessen.
 * **Schreiben aus einem Systemaufruf** ist nicht geprüft (spät eingehängte Dateisysteme sind nur lesbar); Schreiben
   und Leeren nur über `platten probe`.

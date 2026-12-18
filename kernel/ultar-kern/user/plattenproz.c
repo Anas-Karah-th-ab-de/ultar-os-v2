@@ -199,8 +199,12 @@ static void *sum(void *arg) {
 #define UPCI_BLK_NEXT 0x55504311UL
 #define UPCI_BLK_DONE 0x55504312UL
 
-/* bus << 8 | dev << 3 | func of the first virtio disk (1af4:1042), or -1 */
-static long find_disk(void) {
+/* bus << 8 | dev << 3 | func of the first device vendor:device, or -1 */
+static long find_dev(unsigned vendor, unsigned device);
+/* the first virtio disk (1af4:1042) */
+static long find_disk(void) { return find_dev(0x1af4, 0x1042); }
+
+static long find_dev(unsigned vendor, unsigned device) {
     DIR *d = opendir("/sys/bus/pci/devices");
     struct dirent *e;
     long found = -1;
@@ -214,7 +218,7 @@ static long find_disk(void) {
             if (fd >= 0 && read(fd, id[i], 15) < 0) id[i][0] = 0;
             if (fd >= 0) close(fd);
         }
-        if (strtoul(id[0], 0, 16) == 0x1af4 && strtoul(id[1], 0, 16) == 0x1042) found = (long)(b << 8 | s << 3 | f);
+        if (strtoul(id[0], 0, 16) == vendor && strtoul(id[1], 0, 16) == device) found = (long)(b << 8 | s << 3 | f);
     }
     if (d) closedir(d);
     return found;
@@ -251,9 +255,75 @@ static int bad_driver(const char *how) {
     }
 }
 
+#define UPCI_PORT_IN 0x55504313UL
+#define UPCI_PORT_OUT 0x55504314UL
+#define UPCI_PORT_STR 0x55504315UL
+
+/* one port call: its result, or -errno */
+static long port_call(int fd, unsigned long req, unsigned long arg) {
+    long r = syscall(SYS_ioctl, fd, req, arg);
+    return r < 0 ? -errno : r;
+}
+
+static void port_want(const char *what, long got, int ok) {
+    printf("%s %s (%ld)\n", ok ? "ok   " : "FEHLER", what, got);
+    if (!ok) fails++;
+}
+
+/* The ports of an IDE controller in compatibility mode (8086:7010): its channels are reachable,
+   nothing else of the machine - not the keyboard controller, not the PCI configuration ports. */
+static int ports(void) {
+    static unsigned char sector[1024];
+    int fd = open("/dev/ultar/pci", O_RDWR);
+    long at = find_dev(0x8086, 0x7010), r;
+    if (fd < 0 || at < 0) {
+        printf("PLATTENPROZ-PORTS: FEHLER (fd %d, geraet %ld)\n", fd, at);
+        return 1;
+    }
+    port_want("ungebunden: kein port", port_call(fd, UPCI_PORT_IN, 0x1f7 | 1UL << 16), port_call(fd, UPCI_PORT_IN, 0x1f7 | 1UL << 16) == -EINVAL);
+    if (syscall(SYS_ioctl, fd, UPCI_BIND, at) != 0) {
+        printf("PLATTENPROZ-PORTS: FEHLER (binden, errno %d)\n", errno);
+        return 1;
+    }
+    r = port_call(fd, UPCI_PORT_IN, 0x1f7 | 1UL << 16);
+    port_want("status des ersten kanals lesbar", r, r >= 0 && r <= 0xff);
+    r = port_call(fd, UPCI_PORT_IN, 0x376 | 1UL << 16);
+    port_want("steuerport des zweiten kanals lesbar", r, r >= 0);
+    r = port_call(fd, UPCI_PORT_OUT, 0x3f6 | 1UL << 16 | 2UL << 32);
+    port_want("steuerport des ersten kanals schreibbar", r, r == 0);
+    r = port_call(fd, UPCI_PORT_IN, 0x60 | 1UL << 16);
+    port_want("tastatur-controller 0x60 abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_OUT, 0xcf8 | 4UL << 16 | 0x80000000UL << 32);
+    port_want("pci-konfiguration 0xcf8 abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_OUT, 0x64 | 1UL << 16 | 0xfeUL << 32);
+    port_want("neustart ueber 0x64 abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f8 | 1UL << 16);
+    port_want("gleich hinter dem kanal abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x3f7 | 1UL << 16);
+    port_want("neben dem steuerport (diskette) abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f6 | 4UL << 16);
+    port_want("breite ueber das kanalende hinaus abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f1 | 2UL << 16);
+    port_want("ungerade breite adresse abgewiesen", r, r == -EPERM);
+    r = port_call(fd, UPCI_PORT_IN, 0x1f0 | 3UL << 16);
+    port_want("breite 3 abgewiesen", r, r == -EPERM);
+    unsigned long str[3] = {0x60, 4, (unsigned long)sector};
+    r = port_call(fd, UPCI_PORT_STR, (unsigned long)str);
+    port_want("wortfolge an 0x60 abgewiesen", r, r == -EPERM);
+    unsigned long big[3] = {0x1f0, 257, (unsigned long)sector};
+    r = port_call(fd, UPCI_PORT_STR, (unsigned long)big);
+    port_want("wortfolge ueber einen sektor abgewiesen", r, r == -EINVAL);
+    unsigned long wild[3] = {0x1f0, 4, 0x10};
+    r = port_call(fd, UPCI_PORT_STR, (unsigned long)wild);
+    port_want("wortfolge in fremden speicher abgewiesen", r, r == -EFAULT);
+    printf("PLATTENPROZ-PORTS: %s\n", fails ? "FEHLER" : "ALLES OK");
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IONBF, 0);
     if (argc >= 3 && !strcmp(argv[1], "treiber")) return bad_driver(argv[2]);
+    if (argc >= 2 && !strcmp(argv[1], "ports")) return ports();
     if (argc >= 4 && !strcmp(argv[1], "wechsel")) return change(argv[2], strtoul(argv[3], NULL, 10));
     if (argc >= 3 && !strcmp(argv[1], "ruhe")) return sleep((unsigned)atoi(argv[2])) != 0;
     if (argc >= 2 && !strcmp(argv[1], "ende")) {

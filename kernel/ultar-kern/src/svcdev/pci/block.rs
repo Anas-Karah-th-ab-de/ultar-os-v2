@@ -239,6 +239,12 @@ pub fn attached(addr: u16) -> bool {
     BRIDGES.lock().iter().any(|s| s.addr == addr && s.holder.load(Ordering::Acquire) != 0)
 }
 
+/// Whether the handle `b` drives a disk: its `read` then waits for requests even without an
+/// interrupt of its own (a controller driven by polling, the IDE channels).
+pub fn holds(b: &Bound) -> bool {
+    of(b).is_some()
+}
+
 /// The disk the handle `b` drives.
 fn of(b: &Bound) -> Option<Arc<Shared>> {
     BRIDGES.lock().iter().find(|s| s.holder.load(Ordering::Acquire) == b.slot + 1).cloned()

@@ -56,8 +56,9 @@ pub const UPCI_INFO: u64 = 0x5550_4302;
 /// `ioctl`: read configuration space; argument `offset | width << 16` (width 1, 2 or 4, offset
 /// aligned to it, below 4096 with ECAM and below 256 without); returns the value.
 pub const UPCI_CFG_READ: u64 = 0x5550_4303;
-/// `ioctl`: write the command register; argument `4 | 2 << 16 | value << 32`. Only bits 1 (memory
-/// decode), 2 (bus mastering) and 10 (INTx off) may differ from the current value.
+/// `ioctl`: write the command register; argument `4 | 2 << 16 | value << 32`. Only bits 0 (port
+/// decode, for a device with ports; the ports themselves only through `port.rs`), 1 (memory decode), 2 (bus mastering) and
+/// 10 (INTx off) may differ from the current value.
 pub const UPCI_CFG_WRITE: u64 = 0x5550_4304;
 /// `ioctl`: `n` (1..=[`MAX_BUF_PAGES`]) zeroed pages of DMA memory; returns their device address.
 pub const UPCI_DMA_ALLOC: u64 = 0x5550_4305;
@@ -96,6 +97,7 @@ const EACCES: i64 = 13;
 
 mod bar;
 mod leitung;
+mod port;
 pub mod block;
 mod text;
 pub use block::probe as block_probe;
@@ -397,7 +399,7 @@ fn cfg_read(b: &Bound, arg: u64) -> i64 {
 }
 
 /// Bits of the command register a driver process may change.
-const CMD_ALLOWED: u32 = 1 << 1 | 1 << 2 | 1 << 10;
+const CMD_ALLOWED: u32 = 1 << 0 | 1 << 1 | 1 << 2 | 1 << 10;
 
 fn cfg_write(b: &Bound, arg: u64) -> i64 {
     if arg & 0xffff_ffff != (4 | 2 << 16) {
@@ -406,6 +408,10 @@ fn cfg_write(b: &Bound, arg: u64) -> i64 {
     let want = (arg >> 32) as u32 & 0xffff;
     let cmd = b.dev.r32(0x04) & 0xffff;
     if (want ^ cmd) & !CMD_ALLOWED != 0 {
+        return -EPERM;
+    }
+    // port decoding only for a device with ports (they stay reachable only through `port.rs`)
+    if (want ^ cmd) & 1 != 0 && !port::any(b) {
         return -EPERM;
     }
     // a line the kernel watches stays off at the device: switched on it would assert an IOAPIC pin
@@ -540,7 +546,7 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         UPCI_DMA_ALLOC => dma_alloc(&b, arg),
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
-        _ => ton::ioctl(&b, req, arg).or_else(|| block::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
+        _ => ton::ioctl(&b, req, arg).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
     })
 }
 
@@ -559,7 +565,7 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
         Ok(b) => b,
         Err(e) => return Some(Io::Val(e)),
     };
-    if n < 8 || !b.inner.lock().interrupts() {
+    if n < 8 || !b.inner.lock().interrupts() && !block::holds(&b) {
         return Some(Io::Val(-EINVAL));
     }
     // the holder looks again: its line too (it took the last cause from its device)

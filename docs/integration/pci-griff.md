@@ -23,7 +23,8 @@ Treibers, nicht den Kern. Entscheidung und Reihenfolge: `architecture/adr-treibe
 | Register | `mmap` Versatz `bar << 40`: nur Speicher-BARs, seitenausgerichtet, ≥ 4 KiB, ungepuffert (PCD/PWT), nie ausführbar, nie die Seiten der MSI-X-Tabelle oder -PBA (`EACCES`); ein Speicher-BAR **kleiner als eine Seite** (RTL8139: 256 Byte) nur, wenn in seiner Seite kein BAR eines anderen Geräts (oder ein anderer BAR desselben) liegt und die Seite außerhalb 0xfec0_0000–0xfeff_ffff (IOAPIC, HPET, LAPIC) – dann diese eine Seite; `UPCI_INFO` meldet in Bits 12–23 der Merkmale, wo der BAR in ihr beginnt (`svcdev/pci/bar.rs`) |
 | DMA | `UPCI_DMA_ALLOC` (≤ 256 Seiten je Puffer, ≤ 16 MiB je Halter) über `iommu::dma_alloc` in die Domäne des Geräts; `mmap` Versatz `1 << 46 \| Adresse`; Freigeben nur ohne Abbildung (`EBUSY`) |
 | Unterbrechungen | `UPCI_IRQ n` (≤ 8): MSI-X-Einträge `0..n` oder ein MSI, vom Kern programmiert (Remapping-Eintrag mit Quellprüfung); `read` liefert 8 Byte Maske, wartet per `waitkey`, `poll` meldet `POLLIN`. Geräte ohne MSI: `UPCI_IRQ 1 \| IRQ_LINE` (Bit 9) – Leitungsunterbrechung (INTx), unten |
-| Konfigurationsraum | lesen frei; schreiben nur Befehlsregister-Bits 1 (Speicher), 2 (Bus-Master), 10 (INTx aus) |
+| Konfigurationsraum | lesen frei; schreiben nur Befehlsregister-Bits 0 (Ports, nur bei einem Gerät mit Ports), 1 (Speicher), 2 (Bus-Master), 10 (INTx aus) |
+| I/O-Ports (18.12.2026) | `UPCI_PORT_IN`/`UPCI_PORT_OUT` (0x5550_4313/14, Breite 1, 2, 4, ausgerichtet) und `UPCI_PORT_STR` (0x5550_4315, bis 256 Wörter durch einen 16-Bit-Port), `svcdev/pci/port.rs`: nur die I/O-BARs des gebundenen Geräts und bei einem IDE-Controller (01/01) mit Kanal im Kompatibilitätsmodus dessen feste Ports (`0x1f0–0x1f7`/`0x3f6`, `0x170–0x177`/`0x376`); alles andere `EPERM`. Der Prozess bekommt keine eigenen Portrechte (kein `iopl`, keine I/O-Bitmap): jeder Zugriff ist ein geprüfter Aufruf |
 | Abbau | letzter Bezug weg (Schließen, Ende, Absturz): Bus-Master aus, MSI/MSI-X aus, Vektoren frei, Puffer aus der Domäne (IOTLB geleert, Quarantäne wie `dma_free`), Gerät frei für den nächsten Treiber; `/proc/ultar/pci-griffe` |
 
 **Leitungsunterbrechung** (`svcdev/pci/leitung.rs`, TR-8): der Kern treibt keine IOAPIC-Leitung (INTx wird
@@ -159,7 +160,10 @@ Eine vom Schalter genannte Platte (Klasse 01) wird nur abgegeben, wenn der Kern 
   kennt damit physische Adressen seiner eigenen Puffer, erreicht aber nichts außerhalb der Domäne.
 * Ein Treiber, der seine Registerseiten einem Systemaufruf als Puffer gibt, lässt den Kern sein eigenes Gerät lesen –
   nur sein Gerät; die GPU nimmt solche Seiten nicht an (`gt_userptr`).
-* INTx nur als nachgesehenes Bit (oben), nie als Leitung; kein I/O-Port-Zugriff.
+* INTx nur als nachgesehenes Bit (oben), nie als Leitung. I/O-Ports nur über die drei Aufrufe (oben), einer je
+  Zugriff – für Geräte mit wenigen Zugriffen (IDE im PIO-Betrieb: ein Aufruf je Sektor für die Daten); eine Karte,
+  die viel über Ports spricht, wäre so langsam. Ein `read` am Handle wartet auch ohne eigene Unterbrechung, solange
+  der Handle eine Platte der Blockbrücke treibt (Aufträge wecken ihn).
 * Abbau (SA-3 N-05): Bus-Master und Meldungen aus, DMA-Seiten zurück, dann Function Level Reset, wo das Gerät ihn kann
   (PCIe DevCap Bit 28). FLR löscht auch BARs und Device Control: der Kern sichert Kopf 0x0c–0x3c, Command, Device
   Control und Device Control 2 vorher und schreibt sie nach 100 ms zurück, Bus-Master bleibt aus (wie Linux
