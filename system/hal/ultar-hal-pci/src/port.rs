@@ -37,6 +37,11 @@ impl Device {
         self.port_in(port, 2).map(|v| v as u16)
     }
 
+    /// Writes a 16-bit port of the device.
+    pub fn outw(&self, port: u16, v: u16) -> io::Result<()> {
+        self.port_out(port, 2, v as u32)
+    }
+
     /// Reads a 32-bit port of the device.
     pub fn inl(&self, port: u16) -> io::Result<u32> {
         self.port_in(port, 4)

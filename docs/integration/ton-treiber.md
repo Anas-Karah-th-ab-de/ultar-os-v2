@@ -1,6 +1,6 @@
 # Ton-Controller als Prozess (`ultar-tontreiber`)
 
-Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -18,9 +18,10 @@ Die Programme merken davon nichts: `/dev/ultar/pcm` bleibt der Knoten des Kerns 
 | Teil | Ort | Aufgabe |
 |---|---|---|
 | Regeln ohne `unsafe` | `system/services/ultar-tontreiber/src/lib.rs` | Befehlswort, Verbindungslisten (Bereiche aufgelöst, höchstens 64 Einträge), Rang der Ausgabe-Pins (Lautsprecher, Kopfhörer, Line-Out), Größe der Befehlsringe, Lage von Karte und Programm im Ring (`Pos`: 50 ms Stille nach Rückstand, höchstens 120 ms Vorlauf, beim Lesen geht das Älteste verloren) |
+| AC'97 (18.12.) | `src/ac97.rs`, Regeln `ac97_position`/`ac97_last` in `lib.rs` | Klasse 04/01 (Intel-ICH-Busmaster, QEMU `AC97`), nur Ausgabe 48 kHz wie `gen-ac97`: AC-Link aus dem Kaltstart, Codec auf 0 dB, Pufferliste 32 × 2 KiB über denselben Ring von 64 KiB; Register über die Portaufrufe des Handles (`UPCI_PORT_IN/OUT`), Meldung je Eintrag über die Leitungsunterbrechung (ohne sie schaut der Prozess alle 5 ms); Puffer über 4 GiB abgelehnt (der Busmaster adressiert 32 Bit) |
 | Controller | `src/hda.rs` | BAR 0, Reset (CRST), CORB/RIRB in einer DMA-Seite, Befehle mit Frist 100 ms, ein Ausgabe- und ein Eingabestrom als Ring von 64 KiB mit acht Teilen (eine Meldung je 8 KiB ≈ 43 ms), Quittung der Ströme |
 | Codec | `src/codec.rs` | Audio-Funktionsblock, Weg Pin ← … ← DAC und ADC ← … ← Pin (Mikrofon vor Line-In) mit Tiefe 5 und ohne Kreise, Verstärker auf 0 dB, EAPD; dieselbe Wahl wie `gen-hda` |
-| Schleife | `src/main.rs` | Binden (Klasse 04/03), eine MSI, Brücke anmelden; je Weckruf: Ströme starten/stoppen nach `UPCI_SND_STATE`, Ausgabe aus der Brücke holen, Aufnahme abgeben |
+| Schleife | `src/main.rs` (gemeinsam über `Card` für HDA und AC'97) | Binden (Klasse 04/03, sonst 04/01), eine MSI, Brücke anmelden; je Weckruf: Ströme starten/stoppen nach `UPCI_SND_STATE`, Ausgabe aus der Brücke holen, Aufnahme abgeben |
 | HAL | `system/hal/ultar-hal-pci/src/ton.rs` | `snd_attach`, `snd_open`, `snd_fetch`, `snd_deliver`, Bit `SND_PENDING` (1<<62) der Weckmaske |
 | Kern | `svcdev/pci/ton.rs` (Tonbrücke), `svcdev/pcm.rs` (Brücke vor `gen-hda`/`gen-ac97`), `svcdev/pci.rs` (Weiterleitung, Abbau), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_SOUND` | Abgabe des Controllers, Warteschlangen zwischen Knoten und Prozess |
 | Dienst | `rootfs/etc/ultar/services/tontreiber.toml` | uid 863, nur Recht `device_handle`, Fenster `8086:fffd` |
@@ -28,7 +29,9 @@ Die Programme merken davon nichts: `/dev/ultar/pcm` bleibt der Knoten des Kerns 
 **Abgabe:** wie beim USB-Controller nur, wenn der Inhaber den Controller in `\ultar\treiberprozess` nennt
 (`vvvv:dddd`) **und** der Kern ihn abschotten kann (eigene VT-d-Domäne und Interrupt Remapping). Fehlt die
 Abschottung, bindet `gen-hda` wie bisher – ein Rechner verliert seinen Ton nicht. Der Geräteteil `fffd` im
-Gerätefenster steht für jeden HDA-Controller (Klasse 04, Unterklasse 03) des Herstellers.
+Gerätefenster steht für jeden HDA-Controller (Klasse 04, Unterklasse 03) und seit 18.12. jeden AC'97-Controller
+(04/01) des Herstellers; AC'97 gibt der Kern ebenfalls nur abgeschottet ab, sonst bindet `gen-ac97`. Die Brücke
+nimmt einen AC'97-Controller nur ohne Aufnahme an (`UPCI_SND_ATTACH` mit Argument 0).
 
 **Tonbrücke** (`ioctl` am gebundenen Handle):
 
@@ -74,9 +77,10 @@ Absturz, `pcmtest` (`ultar-call`) den Ton.
 | `SIGKILL` an den Treiber | Karte „ohne-treiber“, Controller frei („bus-master aus, meldungen aus“), `open` → `ENODEV`; Neustart übernimmt, `pcmtest` wieder grün |
 | QEMU-Ausgabe als WAV | 440 Hz in dem, was die Karte gespielt hat (72 577 laute Rahmen) |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | `gen-hda` behält den Controller, Prozess endet mit „nichts zu tun“, `pcmtest` über den Kerntreiber grün |
+| AC'97 (QEMU `AC97` 8086:2415 hinter VT-d, 18.12.2026) | Brücke „nur ausgabe“, Leitungsunterbrechung; `pcmtest --output-only` zweimal grün, 440 Hz in der WAV-Datei von QEMU; zweiter Binder `EBUSY`; `SIGKILL`: Karte ohne Treiber, Neustart übernimmt; ohne IOMMU behält `gen-ac97` den Controller |
 
 Rechner-Tests: `cargo test -p ultar-tontreiber` (Befehlswort, Verbindungslisten auch bei feindlicher Länge,
-Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke).
+Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke, AC'97-Lage aus CIV/PICB und LVI).
 
 ## Offen
 
@@ -84,4 +88,7 @@ Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke).
   `tontreiber`, Lautsprecher und Mikrofon, Klinke ein/aus (Pin-Sense ist auch in `gen-hda` nicht gebaut).
 * USB-Tonkarten hinter einem USB-Controller als Prozess nutzen dieselbe Brücke (zweiter Platz, `usb-treiber.md`).
 * Neustart des Treibers, während ein Programm spielt (Knoten bleibt offen), nicht automatisch geprüft.
+* AC'97: nur in QEMU belegt; echte ICH-Controller vor PCI 2.3 kennen das Abschalten der Leitung nicht, dann schaut
+  der Prozess alle 5 ms (geschrieben, nicht geprüft). AC'97 anderer Hersteller (SiS, nVidia, AMD) liegt nicht im
+  Fenster `8086:fffd` des Dienstes; die Konsole (`treiberprozess`) nimmt sie mit ihrer Kennung.
 * Erst nach dem Gerät kann der Prozess Vorgabe werden (`USER_MODE_ISOLATED` für Ton); bis dahin Schalter des Inhabers.

@@ -115,7 +115,8 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
      verarbeitet (Ereignisring, Deskriptoren, 45 `unsafe` im USB-Teil). Eingabe samt Tablett, Hubs und Netzadapter (CDC-ECM und RNDIS
      über die Rahmenbrücke, 17.12.2026), Speicher (Blockbrücke, 17.12.2026) und Tonkarten der Audio-Klasse 1.0
      (Tonbrücke, 18.12.2026), Kameras (Kamerabrücke, 18.12.2026, ohne Gerätebeleg des Stroms) und Bluetooth
-     (Bluetooth-Brücke, 18.12.2026, ohne Gerätebeleg) stehen; es fehlt CDC-NCM. Solange etwas fehlt, gingen
+     (Bluetooth-Brücke, 18.12.2026, ohne Gerätebeleg) stehen; es fehlt DisplayLink (`gen_xhci/dl3`, Dock-Bildschirme;
+     CDC-NCM hat auch der Kern nicht). Solange etwas fehlt, gingen
      Funktionen verloren – deshalb Schalter des Inhabers, keine Vorgabe.
   2. **Blockschicht, die auf einen Prozess warten kann.** `BlockDev::read/write` laufen heute synchron unter
      `BLOCK.lock()` (Dateisysteme, `rawpart`, `verity`, `crypt`, `lvm`, rund 48 Stellen), und ein Systemaufruf wartet

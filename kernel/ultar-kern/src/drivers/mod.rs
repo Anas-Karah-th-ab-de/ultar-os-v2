@@ -142,7 +142,7 @@ pub fn user_mode(d: &crate::pci::PciDev) -> bool {
     let id = (d.vendor as u32) << 16 | d.device as u32;
     let named = SWITCH.iter().any(|s| s.load(core::sync::atomic::Ordering::Relaxed) == id);
     // (a disk too: without isolation the kernel's driver keeps it, else the disk would be gone)
-    let needs_isolation = matches!((d.class, d.subclass), (0x0c, 0x03) | (0x04, 0x03) | (0x08, 0x05)) || d.class == 0x01;
+    let needs_isolation = matches!((d.class, d.subclass), (0x0c, 0x03) | (0x04, 0x01) | (0x04, 0x03) | (0x08, 0x05)) || d.class == 0x01;
     USER_MODE.contains(&(d.vendor, d.device)) || named && (!needs_isolation || isolated(d)) || when_isolated(d)
 }
 

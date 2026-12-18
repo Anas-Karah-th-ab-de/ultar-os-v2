@@ -170,8 +170,9 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden; Bluetooth: Schnittst
   weg) werden nicht ausgewertet; CDC-NCM fehlt.
 * Bluetooth: der Weg im Prozess (Endpunkte, Zusammensetzen, Befehle auf Endpunkt 0, ACL auf Bulk) ist geschrieben,
   aber nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keinen USB-Bluetooth-
-  Controller; am Beelink (Intel AX/BE, Firmware nötig) zu prüfen. Ein zweiter Controller bleibt unbedient. NCM fehlt
-  noch; erst danach kann der Prozess Vorgabe werden.
+  Controller; am Beelink (Intel AX/BE, Firmware nötig) zu prüfen. Ein zweiter Controller bleibt unbedient. Es fehlt noch
+  DisplayLink (`gen_xhci/dl3`, Dock-Bildschirme); erst danach kann der Prozess Vorgabe werden. CDC-NCM hat auch der
+  Kern nicht.
 * Kamera: der Strom im Prozess (Probe/Commit, isochroner Empfang, Bildzusammenbau am Gerät) ist geschrieben, aber
   nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keine USB-Kamera; am Beelink mit
   C920 zu prüfen. Zwei Kameras an einem Controller: die zweite bleibt unbedient.

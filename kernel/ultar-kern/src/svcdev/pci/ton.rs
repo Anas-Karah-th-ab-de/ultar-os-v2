@@ -183,10 +183,10 @@ fn of(b: &Bound) -> Option<(usize, Arc<Card>)> {
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
-    // an HDA controller (class 04, subclass 03) becomes the sound node, a USB host controller
-    // (0c/03) the node of the USB card behind it; nothing else
+    // HDA (04/03) and AC'97 (04/01, output only): the sound node; USB host (0c/03): its USB card
     let (i, most) = match (b.dev.class, b.dev.subclass) {
         (0x04, 0x03) => (HDA, ATTACH_RECORDS),
+        (0x04, 0x01) => (HDA, 0),
         (0x0c, 0x03) => (USB, ATTACH_RECORDS | ATTACH_NO_OUTPUT),
         _ => return -EACCES,
     };
