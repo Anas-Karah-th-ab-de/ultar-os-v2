@@ -1126,6 +1126,15 @@ fn retransmit() {
             }
             continue;
         }
+        // a connection that took another way than the best one (spread) and got no answer to two
+        // SYNs: that way does not reach the peer – it pauses, the SYN goes the best way
+        if s.st == Tcp::SynSent && s.tries == 2 {
+            let best = src_for(s.rip);
+            if s.lip != best && crate::route::own(s.lip) {
+                crate::route::no_way(s.lip);
+                s.lip = best;
+            }
+        }
         match s.st {
             Tcp::SynSent => tcp_out(s, s.snd_una, SYN, &[]),
             Tcp::SynRcvd => tcp_out(s, s.snd_una, SYN | ACK, &[]),
@@ -1242,7 +1251,9 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
     s.tries = 0;
     s.timed = Some((s.snd_nxt, s.last_tx));
     if s.lip == [0; 4] {
-        s.lip = src_for(ip); // the connection stays on this interface
+        // the connection stays on this interface; with several ways to the internet new
+        // connections take them in turn (route::spread_from)
+        s.lip = crate::route::spread_from(ip).unwrap_or_else(|| src_for(ip));
     }
     tcp_out(s, iss, SYN, &[]);
     drop(ss);

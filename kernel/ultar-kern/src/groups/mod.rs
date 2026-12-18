@@ -323,6 +323,23 @@ fn release_if_done(g: u16) {
     }
 }
 
+/// Bytes `g` may still be charged before it or an ancestor reaches its explicit `memory.max`
+/// (`NO_LIMIT`: no explicit limit on the way).
+pub fn room(g: u16) -> u64 {
+    chain(g)
+        .map(|x| {
+            let s = slot(x);
+            let max = s.mem_max.load(Ordering::Relaxed);
+            if max == NO_LIMIT {
+                NO_LIMIT
+            } else {
+                max.saturating_sub(s.mem.load(Ordering::Relaxed))
+            }
+        })
+        .min()
+        .unwrap_or(NO_LIMIT)
+}
+
 /// Bytes charged to the group (with descendants).
 pub fn memory(g: u16) -> u64 {
     slot(g).mem.load(Ordering::Relaxed)

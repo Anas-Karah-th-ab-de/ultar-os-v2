@@ -113,9 +113,10 @@ fn a_picture_reaches_the_browser_as_its_changed_rows() {
     let tab = b.shown_tab();
     // rows of 20 bytes: 4 pixels and 4 bytes the browser must never see
     let mut shot = Shot::plain(4, 3, 20, 0x40);
-    assert!(
-        b.paint(tab, shot.clone()).is_empty(),
-        "the engine waits for the browser"
+    assert_eq!(
+        b.paint(tab, shot.clone()),
+        ["picture_done 1"],
+        "copied: the engine paints on while the browser reads"
     );
     let whole = FrameDamage {
         x0: 0,
@@ -127,10 +128,13 @@ fn a_picture_reaches_the_browser_as_its_changed_rows() {
     let view = b.browser.frame(tab).unwrap();
     assert_eq!((view.width, view.height, view.stride), (4, 3, 16));
     assert_eq!(b.pixels(tab), [0x40; 48]);
-    assert_eq!(b.turn(), ["picture_done 1"], "the browser has read it");
+    assert!(
+        b.turn().is_empty(),
+        "the engine was told when it was copied"
+    );
     // one row changes: only that row is reported and read
     shot.pixels[20..24].copy_from_slice(&[1, 2, 3, 255]);
-    assert!(b.paint(tab, shot.clone()).is_empty());
+    assert_eq!(b.paint(tab, shot.clone()), ["picture_done 1"]);
     let row = FrameDamage {
         x0: 0,
         y0: 1,
@@ -139,12 +143,12 @@ fn a_picture_reaches_the_browser_as_its_changed_rows() {
     };
     assert_eq!(b.seen(), [EngineEvent::Frame { tab, damage: row }]);
     assert_eq!(b.pixels(tab)[16..20], [1, 2, 3, 255]);
-    assert_eq!(b.turn(), ["picture_done 1"]);
+    assert!(b.turn().is_empty());
     // the same picture again: nothing for the browser, the engine goes on at once
     assert_eq!(b.paint(tab, shot), ["picture_done 1"]);
     assert!(b.seen().is_empty());
     // another size: a new buffer, reported whole
-    assert!(b.paint(tab, Shot::plain(2, 2, 8, 0)).is_empty());
+    assert_eq!(b.paint(tab, Shot::plain(2, 2, 8, 0)), ["picture_done 1"]);
     let small = FrameDamage {
         x0: 0,
         y0: 0,
@@ -156,20 +160,21 @@ fn a_picture_reaches_the_browser_as_its_changed_rows() {
 }
 
 #[test]
-fn the_engine_renders_on_only_when_the_browser_has_read_the_last_picture() {
+fn the_engine_renders_ahead_by_one_picture_at_most() {
     let mut b = Bench::new(None);
     let tab = b.shown_tab();
-    assert!(b.paint(tab, Shot::plain(2, 2, 8, 1)).is_empty());
-    // a second picture before the browser read the first: held back
+    // copied into the shared memory: the engine may render the next one at once
+    assert_eq!(b.paint(tab, Shot::plain(2, 2, 8, 1)), ["picture_done 1"]);
+    // a second picture before the browser read the first: held back, no go for the engine
     assert!(b.paint(tab, Shot::plain(2, 2, 8, 2)).is_empty());
     let seen = b.seen();
     assert_eq!(seen.len(), 1, "one picture on the way: {seen:?}");
     assert_eq!(b.pixels(tab), [1; 16]);
-    // the browser's FrameDone lets the newer one out, still without a go for the engine
-    assert!(b.turn().is_empty());
+    // the browser's FrameDone lets the newer one out, and the engine on
+    assert_eq!(b.turn(), ["picture_done 1"]);
     assert_eq!(b.seen().len(), 1);
     assert_eq!(b.pixels(tab), [2; 16]);
-    assert_eq!(b.turn(), ["picture_done 1"]);
+    assert!(b.turn().is_empty());
     // a FrameDone nobody waits for changes nothing
     b.send_raw(&Command::FrameDone(tab));
     assert!(b.turn().is_empty());

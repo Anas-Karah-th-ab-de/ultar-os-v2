@@ -54,6 +54,16 @@ impl Drop for Spooled {
 
 /// Bytes kept in memory before whole blocks of a spooled file go to the disk.
 const SPOOL_CHUNK: usize = 32 << 20;
+/// The smallest piece, whatever room the writer's group has left.
+const SPOOL_CHUNK_MIN: usize = 1 << 20;
+
+/// Bytes of a spooled file kept in memory before whole blocks go to the disk: [`SPOOL_CHUNK`],
+/// at most a quarter of what the writer's resource group may still use (the tail's vector can
+/// double its room while it grows).
+fn spool_chunk() -> usize {
+    let room = crate::groups::room(crate::heap::context()) / 4;
+    SPOOL_CHUNK.min(usize::try_from(room).unwrap_or(usize::MAX)).max(SPOOL_CHUNK_MIN)
+}
 const ESPIPE: i64 = 29;
 const ENOSPC: i64 = 28;
 const ENOMEM: i64 = 12;
@@ -187,7 +197,9 @@ impl OpenFile {
         // tail is the whole in-memory file (up to `limit`, 256 MiB on large machines), and growing a
         // vector that size doubles its room – more than the largest piece the page allocator hands
         // out, so every file stopped at 256 MiB with ENOMEM (OFFEN-PLAN 3.23, Beelink 10.12.2026)
-        if c.data.len().saturating_add(data.len()) > SPOOL_CHUNK && !c.spool_out(false) {
+        // in a resource group with little room left the pieces are smaller (`spool_chunk`)
+        let chunk = spool_chunk();
+        if c.data.len().saturating_add(data.len()) > chunk && !c.spool_out(false) {
             return Some(Err(-ENOSPC));
         }
         // the tail grows in place; a copy only when a reader still holds the old bytes
@@ -204,7 +216,7 @@ impl OpenFile {
         }
         tail.extend_from_slice(data);
         c.dirty = true;
-        if c.data.len() >= SPOOL_CHUNK && !c.spool_out(false) {
+        if c.data.len() >= chunk && !c.spool_out(false) {
             return Some(Err(-ENOSPC));
         }
         Some(Ok((pos, end)))

@@ -53,7 +53,7 @@ pub const PREFIX: &str = "foreign.linux-runtime-";
 pub const MAX_UAP: u64 = 4 << 20;
 /// How deep below a source the service looks (a drive's top, `Downloads` of an area).
 const DEPTH: usize = 3;
-/// How many entries it looks at in all.
+/// How many entries it looks at below each source.
 const MAX_ENTRIES: usize = 8192;
 /// Room left over after the copy and the unpacked tree.
 const SPARE: u64 = 256 << 20;
@@ -139,26 +139,32 @@ pub fn version_key(v: &str) -> Vec<u64> {
 }
 
 /// The `.uap` files of components below the sources (plain files only, links never
-/// followed, at most [`DEPTH`] levels and [`MAX_ENTRIES`] entries).
+/// followed, at most [`DEPTH`] levels and [`MAX_ENTRIES`] entries per source). The sources
+/// are looked at in their order, each level by level: the person's areas (where the Store
+/// puts its downloads) come before the drives. Before, the walk began with the last source and
+/// went deep first: a mounted Linux disk used up the entries before `Downloads` was reached,
+/// and the Store's component was „not accepted“ (G1, 17.12.2026).
 pub fn candidates(sources: &[PathBuf]) -> Vec<PathBuf> {
     let mut found = Vec::new();
-    let mut seen = 0usize;
-    let mut stack: Vec<(PathBuf, usize)> = sources.iter().map(|s| (s.clone(), 0)).collect();
-    while let Some((dir, depth)) = stack.pop() {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for e in entries.flatten() {
-            seen += 1;
-            if seen > MAX_ENTRIES {
-                return found;
-            }
-            let Ok(kind) = e.file_type() else { continue };
-            let name = e.file_name().to_string_lossy().into_owned();
-            if kind.is_dir() && depth + 1 < DEPTH && !name.starts_with('.') {
-                stack.push((e.path(), depth + 1));
-            } else if kind.is_file() && name.starts_with(PREFIX) && name.ends_with(".uap") {
-                found.push(e.path());
+    for source in sources {
+        let mut seen = 0usize;
+        let mut queue = std::collections::VecDeque::from([(source.clone(), 0usize)]);
+        'walk: while let Some((dir, depth)) = queue.pop_front() {
+            let Ok(entries) = std::fs::read_dir(&dir) else {
+                continue;
+            };
+            for e in entries.flatten() {
+                seen += 1;
+                if seen > MAX_ENTRIES {
+                    break 'walk;
+                }
+                let Ok(kind) = e.file_type() else { continue };
+                let name = e.file_name().to_string_lossy().into_owned();
+                if kind.is_dir() && depth + 1 < DEPTH && !name.starts_with('.') {
+                    queue.push_back((e.path(), depth + 1));
+                } else if kind.is_file() && name.starts_with(PREFIX) && name.ends_with(".uap") {
+                    found.push(e.path());
+                }
             }
         }
     }
@@ -304,6 +310,12 @@ pub fn clear(ctx: &Ctx, area: &Path) -> Result<(), Failure> {
     if std::fs::symlink_metadata(area).is_err() {
         return Ok(());
     }
+    // a `linux.new` the service made itself and left 0700 (before 17.12.2026): the cell's root
+    // could not read it, the area stayed for ever; an area of root is not the service's to change
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(area, std::fs::Permissions::from_mode(0o755));
+    }
     let cell = CellJob {
         mode: Mode::Clear,
         runtime: area.to_owned(),
@@ -430,6 +442,12 @@ pub fn put_in_place(
     let new = layout.root.join("linux.new");
     clear(ctx, &new)?;
     std::fs::create_dir(&new).map_err(|_| Failure::Internal)?;
+    // the cell's root unpacks into it (the service's umask would leave 0700)
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&new, std::fs::Permissions::from_mode(0o755))
+            .map_err(|_| Failure::Internal)?;
+    }
     let cell = CellJob {
         mode: Mode::Unpack,
         runtime: new.clone(),
@@ -445,6 +463,24 @@ pub fn put_in_place(
         && field_in(&new, "components") == part.components
         && field_in(&new, "android") == part.android;
     if !ok {
+        // the service's standard error goes to the system log: why the area was refused
+        let (code, said) = match &unpacked {
+            Ok(r) => (
+                r.code,
+                String::from_utf8_lossy(&r.output)
+                    .chars()
+                    .take(300)
+                    .collect(),
+            ),
+            Err(e) => (None, format!("cell not started: {:?}", e.kind())),
+        };
+        eprintln!(
+            "foreign: component refused: cell code {code:?}, area {fresh}, version {:?}, \
+             components {:?}; {}",
+            field_in(&new, "version"),
+            field_in(&new, "components"),
+            said.trim()
+        );
         let _ = clear(ctx, &new);
         return Err(Failure::Damaged);
     }

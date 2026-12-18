@@ -136,7 +136,8 @@ on a USB drive; the Store, or Settings → Apps from other systems → „Instal
 „Aktualisieren“), calls `foreign.runtime_update`, and the service
 (`system/core/ultar-foreign/src/component.rs`, the choice in `component/choose.rs`):
 
-1. looks below its sources (the person's areas, mounted drives; three levels, no links followed) for
+1. looks below its sources (the person's areas first, then mounted drives; level by level, three levels,
+   at most 8192 entries per source, no links followed – a full Linux disk no longer hides `Downloads`) for
    `foreign.linux-runtime-*.uap`, copies each into its inbox (opened without following links) and checks
    its signature against the device's **built-in keys** (`/etc/ultar/trusted-keys`); a component of an
    unknown publisher, another architecture or with an odd archive name is not taken, the newest valid
@@ -1009,3 +1010,8 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
 - 2026-12-02: two further causes found and closed – no room below 2 GiB for ART's heap (now `-Xmx64m` on the
   Ultar kernel) and the JIT's code heap (`sys_mprotect`: a read-only mapping of the process's own `memfd`
   object may become executable). Since then `FOREIGN: android-art ok`.
+- 2026-12-17: G1 (Laborabbild, Store online): the Store's component was „not accepted“ – the walk began with the
+  mounted drives and went deep first, a mounted Ubuntu disk used up the 8192 entries before `Downloads`; now in
+  the order of the sources, level by level, a limit per source (test `a_full_drive_does_not_hide_the_downloads`).
+  Google's Chrome package is built with GNU `ar` (member name `debian-binary/`) and was „not a package“ in
+  Files; both spellings count now (`detect.rs`).

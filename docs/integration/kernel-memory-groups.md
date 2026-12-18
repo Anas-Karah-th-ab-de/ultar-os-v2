@@ -549,6 +549,13 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
     the last part, or what it delivered when the last part failed, and the count is 0 afterwards. QEMU TCG
     2026-12-11: before 2 of 6 ZUTEILTEST verdicts wrong, after `ZUTEILFEHLER: ALLES OK`.
 
+**Written files and the group's room.** A file's bytes are held in kernel memory charged to the writer's group
+until the file goes to its disk piece by piece (ext4, `ofile.rs`). A write at the end whose buffer cannot grow
+because the group reached its `memory.max` (`ENOMEM`) switches the file to piece-by-piece writing instead of
+failing; the pieces are then at most a quarter of the group's room (`groups::room`). Found on G1 17.12.2026:
+the Store (cell of 120 MiB) failed downloading the Linux component of 254 MB with „file not readable/writable“;
+afterwards the download finished (G1, laboratory image).
+
 ## Open
 
 * A pipe or Unix-socket `read` takes the bytes out of the buffer before it copies them to the caller; if the

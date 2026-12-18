@@ -56,6 +56,16 @@ fn the_files_are_complete_and_exact_when_the_service_is_asked() {
             let w = self.0;
             assert_eq!(in_downloads(w), [ARCHIVE.to_string(), package.to_string()]);
             assert_eq!(std::fs::read(w.downloads.join(ARCHIVE)).unwrap(), w.archive);
+            // the service (its own user, the areas' group) can read both, whatever the
+            // Store's umask (077 in its cell) gave the files
+            use std::os::unix::fs::PermissionsExt;
+            for name in [ARCHIVE, package] {
+                let mode = std::fs::metadata(w.downloads.join(name))
+                    .unwrap()
+                    .permissions()
+                    .mode();
+                assert_eq!(mode & 0o777, 0o644, "{name}");
+            }
             Ok(Started::Busy)
         }
         fn next(&self, _job: u64) -> Option<JobStep> {
@@ -63,6 +73,18 @@ fn the_files_are_complete_and_exact_when_the_service_is_asked() {
         }
     }
     let w = world();
+    // a part left by an earlier try, written with the cell's umask 077
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::create_dir_all(&w.downloads).unwrap();
+        let mut part = std::fs::OpenOptions::new()
+            .create(true)
+            .write(true)
+            .mode(0o600)
+            .open(w.downloads.join(format!("{ARCHIVE}.part")))
+            .unwrap();
+        part.write_all(&w.archive[..1000]).unwrap();
+    }
     let run = Run {
         source: &FolderSource(&w.server),
         foreign: &Looking(&w),
