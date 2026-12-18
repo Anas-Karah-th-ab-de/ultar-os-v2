@@ -40,14 +40,16 @@ static void vfork_exec(const char *self) {
     long start = now_ms();
     pid_t pid = vfork();
     if (pid == 0) {
-        execl(self, self, "sleep", "3000", (char *)0);
+        execl(self, self, "sleep", "6000", (char *)0);
         _exit(127);
     }
     long back = now_ms() - start;
     check(pid > 0, "vfork");
     char msg[96];
-    snprintf(msg, sizeof msg, "parent continues after the child's exec (%ld ms, child sleeps 3000 ms)", back);
-    check(back < 1500, msg);
+    // the exec itself may take a while (the program read over a slow disk, e.g. IDE PIO under KVM in the
+    // CI: 1.6 s on 18.12.2026); a parent that waited for the child's end would come back after 6 s
+    snprintf(msg, sizeof msg, "parent continues after the child's exec (%ld ms, child sleeps 6000 ms)", back);
+    check(back < 4000, msg);
     int st = 0;
     check(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0, "child ran to its end");
 }
