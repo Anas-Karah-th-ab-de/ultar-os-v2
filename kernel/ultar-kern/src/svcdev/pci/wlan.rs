@@ -89,14 +89,28 @@ pub fn call(req: Request) -> Result<Answer, String> {
         }
     };
     poke();
-    let answered = proc::lend::until(s.pid.load(Ordering::Acquire), ms, &mut || s.answers.lock().contains_key(&id) || s.holder.load(Ordering::Acquire) != holder, &poke);
+    let pid = s.pid.load(Ordering::Acquire);
+    let end = crate::arch::uptime_ms() + ms;
+    let mut answered = false;
+    while !answered && crate::arch::uptime_ms() < end {
+        // lend this core to the driver where that works; a driver the loan refuses (several
+        // threads) runs on another core meanwhile
+        answered = proc::lend::until(pid, 5, &mut || s.answers.lock().contains_key(&id) || s.holder.load(Ordering::Acquire) != holder, &poke)
+            || s.answers.lock().contains_key(&id)
+            || s.holder.load(Ordering::Acquire) != holder;
+        if !answered {
+            crate::arch::sleep_us(200);
+        }
+    }
     let a = s.answers.lock().remove(&id);
     match a {
         Some(a) => a,
         None => {
             // not answered: the request must not be carried out later
             s.requests.lock().retain(|r| r.get(..4) != Some(&id.to_le_bytes()[..]));
-            Err(String::from(if answered { "wifi driver gone" } else { "wifi driver did not answer" }))
+            let why = if answered { "wifi driver gone" } else { "wifi driver did not answer" };
+            crate::kprintln!("[wlan-bruecke] auftrag {id}: {why}");
+            Err(String::from(why))
         }
     }
 }
