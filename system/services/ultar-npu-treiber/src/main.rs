@@ -262,6 +262,7 @@ fn serve(dev: &Device, st: &mut State) -> io::Result<()> {
         let mut busy = false;
         while let Some(n) = dev.npu_next(&mut record)? {
             let Some((id, req)) = wire::decode_request(&record[..n]) else {
+                say(&format!("auftrag nicht lesbar ({n} bytes) - verworfen"));
                 continue;
             };
             let answer = wire::encode_answer(id, &st.execute(req));
