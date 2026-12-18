@@ -48,6 +48,7 @@ Offen: `gen_smbus::lies` gibt die Bus-Sperre vor dem Zugriff frei (Funktionsfehl
 |---|---|---|
 | virtio-blk, virtio-net, virtio-rng | Platte (lesen/schreiben), Netz, Zufall in VMs | CI (Start, NETZ virtio) |
 | `gen-intel-eth` (e1000/e1000e) | DHCP, DNS, TCP, statisch, Kabel raus/rein | CI (NETZ e1000, e1000e) – echter I219 (ThinkPad) nie |
+| igb 82576/I350 nur als Prozess (`ultar-netztreiber --igb`, Dienst `netztreiber-igb`; I210/I211 nur mit Schalter) | DHCP, DNS, TCP, Kabel raus/rein, Absturz und Neustart | QEMU/TCG lokal 18.12. (`KARTE=igb netz-treiber.sh`, QEMU `igb` = 82576) – echte Karte nie, `integration/pci-griff.md` |
 | `vmxnet3` | wie oben | CI (NETZ vmxnet3, von QEMU nachgebildet) – in echtem VMware nicht von mir belegt. Als Prozess (`ultar-netztreiber --vmxnet3`, Dienst `netztreiber-vmxnet3`, nur wo der Kern abschottet, 18.12.): QEMU/TCG lokal `KARTE=vmxnet3 netz-treiber.sh` grün, `integration/pci-griff.md` |
 | Zwei Netzkarten zugleich | Metrik, Routenwechsel, Kabel raus/rein | CI (NETZ-ZWEI) |
 | NVMe | lesen, schreiben, Flush; große Lesevorgänge als bis zu 8 Befehle zu 128 KiB gleichzeitig (15.12., 256 → ~1000 MB/s am Beelink, SHA-256 der gelesenen Dateien gleich) | CI (q35-nvme, ext4-Prüfungen) · Gerät: Schreiben über das Dateisystem 02.12. (B6), MSI-X 05.12., Lesen mit mehreren Befehlen 15.12. (Fernprüfkern) |

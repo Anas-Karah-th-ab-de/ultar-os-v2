@@ -23,6 +23,9 @@
 # KARTE=vmxnet3: the same over VMware's vmxnet3 (QEMU vmxnet3, MSI-X) and `ultar-netztreiber --vmxnet3`:
 # handed over without a switch where the kernel isolates it; without VT-d, and with `kern`, the kernel
 # driver vmxnet3 keeps it.
+# KARTE=igb: the same over an Intel 82576 (QEMU igb, MSI) and `ultar-netztreiber --igb`: handed over without a
+# switch where the kernel isolates it; the kernel has no driver of its own for it, so without VT-d the card
+# stays without a driver and the driver process finds nothing to take.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: NETZ-TREIBER: ALLES OK.
 # Log: $NETZ_TREIBER_LOG (default out/netz-treiber.log).
 set -u
@@ -88,6 +91,10 @@ elif [ "$KARTE" = vmxnet3 ]; then
   WARTE="/bin/netzproz warte 15ad:07b0"
   KERN_DRIVER=vmxnet3
   KERN_ORIGIN=hand
+elif [ "$KARTE" = igb ]; then
+  START="treiberprozess /bin/ultar-netztreiber 8086:ffff -- --igb"
+  NIC_DEV="igb,id=nic0"
+  WARTE="/bin/netzproz warte 8086:ffff"
 else
   WARTE="/bin/netzproz warte"
   printf '1af4:1041\n' > "$SCRATCH/treiberprozess"
@@ -152,6 +159,15 @@ if [ "$KARTE" = e1000e ] || [ "$KARTE" = rtl8139 ] || [ "$KARTE" = vmxnet3 ]; th
   for expect in "interrupt remapping on at" "-> $KERN_DRIVER ($KERN_ORIGIN) ok" "NETTEST: ALLES OK"; do
     if grep -aqF -- "$expect" "$LOG.kern"; then echo "ok    netz-treiber schalter kern: $expect"; else echo "FAIL  netz-treiber schalter kern: $expect"; fail=1; fi
   done
+fi
+if [ "$KARTE" = igb ]; then
+  # counter-check: without VT-d the kernel cannot isolate the card and does not hand it over (it has no
+  # driver of its own for it); the driver process finds nothing to take and ends
+  MACHINE="q35" DEV="virtio-blk-pci" NIC="igb" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
+    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/nettest link 1 treiberprozess" > "$LOG.ohne" 2>&1 || true
+  # (the 20 s wait for a carrier that never comes gives the driver time to look and end)
+  if grep -aqF -- "behaelt der kern) - nichts zu tun" "$LOG.ohne"; then echo "ok    netz-treiber ohne iommu: behaelt der kern"; else echo "FAIL  netz-treiber ohne iommu: behaelt der kern"; fail=1; fi
+  if grep -aqF -- "-> benutzermodus" "$LOG.ohne"; then echo "FAIL  netz-treiber ohne iommu: card handed over without isolation"; fail=1; fi
 fi
 if grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  netz-treiber: panic"; fail=1; fi
 grep -aE "^(FEHLER) " "$LOG" | sed 's/^/      /'

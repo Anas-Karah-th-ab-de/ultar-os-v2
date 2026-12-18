@@ -130,6 +130,10 @@ tontreiber = 863
 # isolate the card (drivers::USER_MODE_ISOLATED: VMware with a virtual IOMMU, QEMU with VT-d); elsewhere
 # the kernel driver vmxnet3 keeps it and this process ends at once. Same rights as above.
 netztreiber_vmxnet3 = 868
+# Intel LAN of the igb family (82576, I350; I210/I211 only where the owner's switch names them) by a
+# process of ultar-netztreiber (netztreiber-igb.toml) wherever the kernel can isolate the card; the
+# kernel has no driver of its own for 82576/I350. Same rights as above.
+netztreiber_igb = 869
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

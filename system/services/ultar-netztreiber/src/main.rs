@@ -3,7 +3,8 @@
 //! does not name it and it is not in the kernel's `USER_MODE`), it ends with success: there is
 //! nothing to drive. `--e610` drives the first free E610 port, `--adresse 0000:bb:dd.f` one named
 //! port, `--e1000` the first free card of the Intel e1000e family (or an 8254x the owner's switch
-//! names), `--rtl8139` the first free Realtek RTL8139, `--vmxnet3` the first free VMware vmxnet3.
+//! names), `--rtl8139` the first free Realtek RTL8139, `--vmxnet3` the first free VMware vmxnet3,
+//! `--igb` the first free card of the Intel igb family.
 
 mod e1000;
 mod e610;
@@ -289,12 +290,17 @@ fn run_e1000() -> io::Result<()> {
     let Some((dev, at)) = bind_first("e1000", &cards)? else {
         return Ok(());
     };
-    let mut card = e1000::Card::open(&dev).map_err(|e| fail("e1000", e))?;
+    drive_e1000(&dev, at, "e1000")
+}
+
+/// Sets up the bound card of the e1000 or igb family and drives it until it ends.
+fn drive_e1000(dev: &Device, at: ultar_hal_pci::Address, what: &str) -> io::Result<()> {
+    let mut card = e1000::Card::open(dev).map_err(|e| fail(what, e))?;
     let nic = dev
         .net_attach(card.mac)
         .map_err(|e| fail("schnittstelle anmelden", e))?;
     say(&format!(
-        "{:02x}:{:02x}.{} e1000 gebunden, schnittstelle eth{nic}, mac {:02x?}",
+        "{:02x}:{:02x}.{} {what} gebunden, schnittstelle eth{nic}, mac {:02x?}",
         at.bus, at.dev, at.func, card.mac
     ));
     let r = card.run();
@@ -379,7 +385,25 @@ fn run_vmxnet3() -> io::Result<()> {
     r
 }
 
+/// Binds the first card of the igb family (82576, I350; I210/I211 where the owner's switch names
+/// them) no other driver process holds – the e1000 register sequence with the igb queue steps.
+fn run_igb() -> io::Result<()> {
+    let family = &ultar_netztreiber::e1000::DEVICES_IGB;
+    let cards: Vec<_> = family
+        .iter()
+        .chain(&ultar_netztreiber::e1000::DEVICES_I210)
+        .flat_map(|&d| ultar_hal_pci::find_all(0x8086, d))
+        .collect();
+    let Some((dev, at)) = bind_first("igb", &cards)? else {
+        return Ok(());
+    };
+    drive_e1000(&dev, at, "igb")
+}
+
 fn run() -> io::Result<()> {
+    if std::env::args().any(|a| a == "--igb") {
+        return run_igb();
+    }
     if std::env::args().any(|a| a == "--vmxnet3") {
         return run_vmxnet3();
     }

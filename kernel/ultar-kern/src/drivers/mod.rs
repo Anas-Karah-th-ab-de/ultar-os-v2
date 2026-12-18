@@ -61,9 +61,11 @@ pub const USER_MODE: &[(u16, u16)] = &[(0x8086, 0x57ae), (0x8086, 0x57af), (0x80
 /// Realtek RTL8139 (`ultar-netztreiber --rtl8139`, woken by its line interrupt, which the kernel
 /// watches: `svcdev/pci/leitung.rs`), and VMware's vmxnet3 (`ultar-netztreiber --vmxnet3`, MSI-X;
 /// VMware without a virtual IOMMU cannot isolate it, so there the kernel driver `vmxnet3` keeps
-/// it). Not here: 8254x (QEMU's `e1000` is the kernel driver's test
-/// device in many checks – a process only where the switch names it) and I210/I211/I225/I226 (other
-/// interrupt scheme, not provable in QEMU).
+/// it), and the igb family 82576/I350 (`ultar-netztreiber --igb`, MSI; the kernel has no driver for
+/// them, QEMU's `igb` is the 82576). Not here: 8254x (QEMU's `e1000` is the kernel driver's test
+/// device in many checks – a process only where the switch names it), I210/I211 (`--igb` only where the
+/// switch names them: `gen-intel-eth` drives them today, the process is not proven on such a card)
+/// and I225/I226 (other register map, not provable in QEMU).
 pub const USER_MODE_ISOLATED: &[(u16, u16)] = &[
     (0x8086, 0x105e), (0x8086, 0x105f), (0x8086, 0x10a4), (0x8086, 0x10b9), (0x8086, 0x10d3), (0x8086, 0x10f6), (0x8086, 0x150c),
     (0x8086, 0x153a), (0x8086, 0x153b), (0x8086, 0x155a), (0x8086, 0x1559), (0x8086, 0x15a0), (0x8086, 0x15a1), (0x8086, 0x15a2),
@@ -71,6 +73,8 @@ pub const USER_MODE_ISOLATED: &[(u16, u16)] = &[
     (0x8086, 0x15bc), (0x8086, 0x15bd), (0x8086, 0x15be), (0x8086, 0x15d6), (0x8086, 0x15d7), (0x8086, 0x15d8), (0x8086, 0x15e3),
     (0x8086, 0x0d4e), (0x8086, 0x0d4f), (0x8086, 0x0d4c), (0x8086, 0x0d4d), (0x8086, 0x15fb), (0x8086, 0x15fc), (0x8086, 0x1a1e),
     (0x8086, 0x1a1f), (0x10ec, 0x8139), (0x10ec, 0x8138), (0x15ad, 0x07b0),
+    (0x8086, 0x10c9), (0x8086, 0x10e6), (0x8086, 0x10e7), (0x8086, 0x10e8), (0x8086, 0x150a), (0x8086, 0x150d), (0x8086, 0x1518),
+    (0x8086, 0x1526), (0x8086, 0x1521), (0x8086, 0x1522), (0x8086, 0x1523), (0x8086, 0x1524),
 ];
 /// The switch's word that keeps the kernel driver for every device of [`USER_MODE_ISOLATED`].
 pub const SWITCH_KEEP: &str = "kern";

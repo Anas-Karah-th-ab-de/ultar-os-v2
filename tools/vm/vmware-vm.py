@@ -156,7 +156,7 @@ ONE_TIME_DONE = re.compile(rb"\] exit (?:[\w.-]+ pid=\d+ code=0 ran_ms=\d+ one-t
 # and for one the kernel keeps where it cannot isolate it (netztreiber-e1000.toml) or where no
 # switch names it (usbtreiber.toml, tontreiber.toml)
 NO_DEVICE = ("netztreiber-e610", "netztreiber-e610-b", "netztreiber-e1000", "usbtreiber", "netztreiber-rtl8139", "tontreiber",
-             "netztreiber-vmxnet3")
+             "netztreiber-vmxnet3", "netztreiber-igb")
 NO_DEVICE_DONE = re.compile(rb"\] exit (?:" + "|".join(NO_DEVICE).encode() + rb") pid=\d+ code=0 ")
 
 

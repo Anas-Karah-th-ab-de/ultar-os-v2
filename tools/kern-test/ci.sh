@@ -82,6 +82,8 @@
 #   5o5c. the same over VMware's vmxnet3 (KARTE=vmxnet3, `ultar-netztreiber --vmxnet3`, MSI-X entry 0 for the
 #       queues and the link events): handed over because the kernel isolates it; without VT-d and with `kern`
 #       the kernel driver vmxnet3 keeps it,
+#   5o5d. the same over an Intel 82576 (KARTE=igb, `ultar-netztreiber --igb`, MSI, queue 0 enabled in RXDCTL/TXDCTL):
+#       handed over because the kernel isolates it; without VT-d nobody takes it (the kernel has no driver for it),
 #   5o6. the USB host controller driven by a process (usb-treiber.sh, USB-TREIBER: ALLES OK): ultar-usbtreiber
 #       drives the xHCI controller behind VT-d, its keyboard and mouse are virtual input devices – key, pointer,
 #       unplug and plug, SIGKILL and restart; without VT-d the kernel driver keeps the controller,
@@ -365,8 +367,8 @@ else
   echo "FAIL  NETZ-TREIBER (e1000e)"; tail -40 "${NETZ_E1000_SUMMARY:-"${TMPDIR:-/tmp}/netz-treiber-e1000e.txt"}" || true; gate_failed
 fi
 # Cards without MSI (line interrupt): an Intel 82540EM by the switch, a Realtek RTL8139 by isolation;
-# VMware's vmxnet3 (MSI-X) by isolation.
-for KARTE_LINE in e1000 rtl8139 vmxnet3; do
+# VMware's vmxnet3 (MSI-X) and an Intel 82576 (igb, MSI) by isolation.
+for KARTE_LINE in e1000 rtl8139 vmxnet3 igb; do
   SUM="${TMPDIR:-/tmp}/netz-treiber-$KARTE_LINE.txt"
   if IMG=out/ultar-kern-esp.img KARTE=$KARTE_LINE NETZ_TREIBER_LOG=out/netz-treiber-$KARTE_LINE.log bash tools/kern-test/netz-treiber.sh > "$SUM" 2>&1; then
     echo "ok    $(tail -1 "$SUM") ($KARTE_LINE)"

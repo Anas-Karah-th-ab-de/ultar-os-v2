@@ -1,6 +1,6 @@
-# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, vmxnet3)
+# Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, vmxnet3, igb)
 
-Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3 netz-treiber.sh` grün mit Gegenproben), echtes VMware und CI offen; CI offen
+Stand: 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
 
 ## Zweck
 
@@ -105,8 +105,8 @@ Verbindungswechsel (`UPCI_IRQ` mit `IRQ_MSI`, auch wo die Karte MSI-X hat – ei
 Familie, die PCH-Karten haben kein MSI-X), ICR gelesen und zurückgeschrieben, kurze Rahmen mit Nullen aufgefüllt.
 Dienst `netztreiber-e1000.toml` (uid 861), Fenster `8086:ffff`: der Geräteteil `ffff` steht im Gerätefenster für jeden
 Netz-Controller (Klasse 02) des Herstellers – die Familie passt in keine zwei Plätze; gebunden wird trotzdem nur,
-was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (unten, nur mit Schalter) und I210/I211/I225/I226
-(anderes Unterbrechungsschema, in QEMU nicht belegbar). Der Konsolenbefehl `treiberprozess` reicht, was auf `--`
+was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (unten, nur mit Schalter), I210/I211 (igb, unten,
+nur mit Schalter) und I225/I226 (anderer Registersatz, in QEMU nicht belegbar). Der Konsolenbefehl `treiberprozess` reicht, was auf `--`
 folgt, an das Programm weiter.
 
 **Intel 8254x (TR-8, 17.12.2026):** 82540–82547 (13 Kennungen, `lib.rs` `e1000::DEVICES_8254X`; QEMU `e1000` = 82540EM
@@ -134,6 +134,17 @@ aber eine Steuerseite für gemeinsamen Bereich, Schlangenbeschreibungen und Ring
 Abschlussmeldung geprüft: Ring 0/1 und Platz im Ring, sonst Ende („nicht vertrauenswürdig“); eine Sendemeldung für einen
 Platz, den die Karte nicht hält, ebenso. Dienst `netztreiber-vmxnet3.toml` (uid 868), Fenster `15ad:07b0`; im Abbild
 (`make-vmware.sh`), endet ohne Abschottung mit 0.
+
+**Intel igb (18.12.2026):** 82576 und I350 (12 Kennungen, `lib.rs` `e1000::DEVICES_IGB`; QEMU `igb` = 82576 `10c9`)
+stehen in `USER_MODE_ISOLATED` – der Kern hat für sie keinen eigenen Treiber, ohne Abschottung bleibt die Karte
+ungenutzt. I210/I211 (`e1000::DEVICES_I210`) treibt weiter `gen-intel-eth`, der Prozess nur, wo der Schalter sie
+nennt (an solcher Karte unbelegt). `ultar-netztreiber --igb` nimmt die Folge von `--e1000` (`src/e1000.rs`) mit den
+igb-Schritten: PHY-Neuverhandlung über `MDIC` nach dem Rücksetzen (ohne sie meldet QEMUs 82576 nie eine Verbindung),
+Pufferlänge und erweiterte Ein-Puffer-Deskriptoren in `SRRCTL` (QEMUs 82576 kennt keine Legacy-Deskriptoren),
+Schlange 0 in `RXDCTL`/`TXDCTL` eingeschaltet und abgewartet, bevor das Ende des Empfangsrings vorrückt; Status,
+Fehlerbyte und Länge des zurückgeschriebenen Empfangsdeskriptors stehen an anderen Stellen (8, 11, 12) und gehen durch
+dieselbe Prüfung `e610::RxCheck`. Eine MSI. Dienst `netztreiber-igb.toml` (uid 869), Fenster `8086:ffff`; im Abbild
+(`make-vmware.sh`), endet ohne Karte mit 0.
 
 **USB-Controller (17.12.2026):** `ultar-usbtreiber` treibt einen xHCI über dasselbe Handle (`usb-treiber.md`). Dafür
 im Kern: der Geräteteil `fffe` im Gerätefenster steht für jeden USB-Host-Controller des Herstellers (`window.rs`
@@ -224,4 +235,4 @@ und endet mit 0, nach `kill` nimmt der Neustart wieder `ad:00.1` (100 MB).
 
 ## Offen
 
-`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I210/I225/RTL8111/8168/ixgbe und WLAN als Prozess, vmxnet3 in echtem VMware, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.
+`OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I225/RTL8111/8168/ixgbe und WLAN als Prozess, vmxnet3 in echtem VMware, igb an echter Karte, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.
