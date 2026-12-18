@@ -1,0 +1,28 @@
+# The second USB host controller (xHCI) of a machine – the first one nobody holds after usbtreiber –
+# driven by its own process of the same program (usbtreiber.toml). A USB host controller (xHCI) driven by a process instead of by the kernel (ADR
+# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, docs/integration/usb-treiber.md).
+# Only where the owner names the controller in \ultar\treiberprozess and the kernel can isolate it
+# (the controller's own VT-d domain and interrupt remapping): elsewhere the kernel's driver keeps it
+# and this process ends with success. Register pages, DMA buffers in the controller's domain and its
+# interrupt come through /dev/ultar/pci; boot keyboards and mice at the root ports reach the kernel
+# as virtual input devices (/dev/ultar/uinput). Hubs, storage, sound, cameras and Bluetooth are not
+# driven by this process yet - with the switch on, such a device is named in the log and left alone.
+# When the process ends the kernel resets the controller and init starts it again.
+#
+# Its own user (875), the rights device_handle and input_inject, only USB host controllers of Intel
+# (8086:fffe = every one of the vendor the kernel leaves to user mode) and the one of QEMU; no bus,
+# no folder, no socket.
+exec = "/usr/bin/ultar-usbtreiber"
+user = 875
+# right device_handle: binds one controller of its window through /dev/ultar/pci (svcdev/pci.rs)
+# right input_inject: its keyboards and mice as virtual input devices (svcdev/uinput.rs)
+rights = ["device_handle", "input_inject"]
+geraete = ["8086:fffe", "1b36:000d"]
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
+syscalls = "app"
+restart = "on-failure"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "4"
+"cpu.weight" = "100"

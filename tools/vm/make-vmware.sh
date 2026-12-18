@@ -173,7 +173,7 @@ SERVICES_UP="$SERVICES_UP netztreiber-vmxnet3"
 SERVICES_UP="$SERVICES_UP netztreiber-igb netztreiber-rtl8168 netztreiber-ixgbe usb4treiber wlantreiber"
 # a USB host controller as a process (docs/integration/usb-treiber.md): only where the owner's switch
 # \ultar\treiberprozess names it and the kernel isolates it, else the service ends with code 0
-SERVICES_UP="$SERVICES_UP usbtreiber"
+SERVICES_UP="$SERVICES_UP usbtreiber usbtreiber-b"
 # the HDA sound card as a process (docs/integration/ton-treiber.md): only where the switch names it and the kernel
 # isolates it, else the service ends with code 0 and gen-hda keeps the card
 SERVICES_UP="$SERVICES_UP tontreiber anzeigetreiber"

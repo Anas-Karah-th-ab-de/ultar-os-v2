@@ -62,7 +62,7 @@ pub const DEVICE_NODE_SERVICES: [&str; 1] = ["seat"];
 pub const ALL_RIGHTS: u64 = 0x3ffff;
 /// The services that may keep the right `device_handle` (drive a PCI device from user mode, ADR
 /// `adr-treiber-benutzermodus`): the driver processes, fixed here like [`COMPUTE_SERVICES`].
-pub const DEVICE_HANDLE_SERVICES: [&str; 15] = [
+pub const DEVICE_HANDLE_SERVICES: [&str; 16] = [
     "zufallsquelle",
     "netztreiber",
     "netztreiber-e610",
@@ -78,6 +78,7 @@ pub const DEVICE_HANDLE_SERVICES: [&str; 15] = [
     "netztreiber-ixgbe",
     "usb4treiber",
     "wlantreiber",
+    "usbtreiber-b",
 ];
 /// Most devices in a service's device window (`geraete`).
 pub const MAX_DEVICES: usize = 2;
