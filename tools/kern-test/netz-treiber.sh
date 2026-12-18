@@ -164,8 +164,8 @@ if [ "$KARTE" = igb ]; then
   # counter-check: without VT-d the kernel cannot isolate the card and does not hand it over (it has no
   # driver of its own for it); the driver process finds nothing to take and ends
   MACHINE="q35" DEV="virtio-blk-pci" NIC="igb" SMP="${SMP:-2}" WAIT="${WAIT:-120}" timeout 600 \
-    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "/bin/nettest link 1 treiberprozess" > "$LOG.ohne" 2>&1 || true
-  # (the 20 s wait for a carrier that never comes gives the driver time to look and end)
+    python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "$START" "?behaelt der kern) - nichts zu tun" > "$LOG.ohne" 2>&1 || true
+  # (wait for the driver's own line: under KVM a command after the start ends before the process looked)
   if grep -aqF -- "behaelt der kern) - nichts zu tun" "$LOG.ohne"; then echo "ok    netz-treiber ohne iommu: behaelt der kern"; else echo "FAIL  netz-treiber ohne iommu: behaelt der kern"; fail=1; fi
   if grep -aqF -- "-> benutzermodus" "$LOG.ohne"; then echo "FAIL  netz-treiber ohne iommu: card handed over without isolation"; fail=1; fi
 fi

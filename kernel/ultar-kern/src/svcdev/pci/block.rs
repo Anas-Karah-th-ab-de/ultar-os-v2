@@ -89,6 +89,8 @@ struct Shared {
     failed: AtomicU64,
     /// Requests asked a second time because their driver ended under them.
     again: AtomicU64,
+    /// Its number in the block layer (`driver::BLOCK` only grows, so the number stays).
+    nr: usize,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
@@ -273,16 +275,15 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     }
     let addr = (b.dev.bus as u16) << 8 | (b.dev.dev as u16) << 3 | b.dev.func as u16;
     let mut list = BRIDGES.lock();
-    // the block layer's lock is not waited for: its holder may be waiting for this very process
-    // (a request to another disk of it) – the process tries again; nothing changed before
-    let (s, nr) = match list.iter().find(|s| s.addr == addr) {
-        // the disk of this controller is known: the same disk, or none (its numbers are in use)
+    let s = match list.iter().find(|s| s.addr == addr) {
+        // the disk of this controller is known: the same disk, or none (its numbers are in use).
+        // The block layer's lock is not taken: a request to this very disk may hold it while it
+        // waits for this driver (the successor of one that ended under it)
         Some(s) if s.sectors != sectors => return -EINVAL,
-        Some(s) => {
-            let Some(bl) = BLOCK.try_lock() else { return -EAGAIN };
-            (s.clone(), bl.iter().position(|d| d.name() == s.name))
-        }
+        Some(s) => s.clone(),
         None => {
+            // not waited for: its holder may be waiting for this very process (a request to another
+            // disk of it) – the process tries again; nothing changed before
             let Some(mut bl) = BLOCK.try_lock() else { return -EAGAIN };
             let s = Arc::new(Shared {
                 addr,
@@ -295,17 +296,18 @@ fn attach(b: &Bound, arg: u64) -> i64 {
                 served: AtomicU64::new(0),
                 failed: AtomicU64::new(0),
                 again: AtomicU64::new(0),
+                nr: bl.len(),
             });
             bl.push(Box::new(Platte(s.clone())));
             list.push(s.clone());
-            (s, Some(bl.len() - 1))
+            s
         }
     };
     drop(list);
     s.pid.store(proc::current(), Ordering::Release);
     s.holder.store(b.slot + 1, Ordering::Release);
     crate::kprintln!("[pci-griff] {} -> platte {}: {} MB (treiberprozess, blockbruecke)", b.dev.id(), s.name, sectors * SECTOR as u64 >> 20);
-    nr.map_or(0, |n| n as i64)
+    s.nr as i64
 }
 
 fn next(s: &Shared, arg: u64) -> i64 {

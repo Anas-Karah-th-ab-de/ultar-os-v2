@@ -78,6 +78,9 @@ RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --release --locked -p u
   --target x86_64-unknown-linux-gnu --target-dir "${USB_TREIBER_TARGET:-$SCRATCH/target}" || { echo "FAIL  usb-treiber: pcmtest build"; exit 1; }
 BIN="${USB_TREIBER_TARGET:-$SCRATCH/target}/x86_64-unknown-linux-gnu/release"
 cp "$IMG" "$SCRATCH/esp.img"
+# room for the driver: the CI image also carries the compositor (static, large), which this gate does
+# not use - without this the 64 MiB image of the CI runner is full ("Disk full" at mcopy)
+mdel -i "$SCRATCH/esp.img" ::/bin/ultar-compositor ::/bin/ultar-compositor-testclient 2>/dev/null || true
 mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-usbtreiber" "$BIN/examples/pcmtest" ::/bin/ || { echo "FAIL  usb-treiber: copy into the image"; exit 1; }
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '1b36:000d\n' > "$SCRATCH/treiberprozess"
