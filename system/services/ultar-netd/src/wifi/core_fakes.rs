@@ -391,10 +391,8 @@ impl WifiDriver for FakeAir {
         Ok(())
     }
     fn signal(&mut self, _: u32, _: [u8; 6]) -> Result<Option<i8>, NetError> {
-        if self.0.lock().unwrap().station_gone {
-            return Err(NetError::Kernel(107));
-        }
-        Ok(Some(-45))
+        let gone = self.0.lock().unwrap().station_gone;
+        (!gone).then_some(Some(-45)).ok_or(NetError::Kernel(107))
     }
     fn next_event(&mut self) -> Result<Option<WifiEvent>, NetError> {
         Ok(self.0.lock().unwrap().events.pop_front())

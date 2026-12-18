@@ -48,7 +48,8 @@ impl Device {
     /// page that also holds the MSI-X table or pending bits (never mapped into a process); the
     /// kernel refuses the structures themselves.
     pub fn reg_read32(&self, bar: usize, offset: u64) -> io::Result<u32> {
-        self.ioctl(UPCI_REG_READ, (bar as u64) << 56 | offset).map(|v| v as u32)
+        self.ioctl(UPCI_REG_READ, (bar as u64) << 56 | offset)
+            .map(|v| v as u32)
     }
 
     /// Writes one such register.
