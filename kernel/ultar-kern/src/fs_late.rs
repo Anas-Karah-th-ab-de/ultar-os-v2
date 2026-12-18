@@ -19,10 +19,14 @@ pub fn seen_at_start() {
     SEEN.store(BLOCK.lock().len(), Ordering::Relaxed);
 }
 
-/// First sectors of the partitions of `disk` (GPT), and 0 for a file system on the whole disk.
+/// First sectors of the partitions of `disk` (GPT, else an MBR table: most USB sticks), and 0 for a
+/// file system on the whole disk.
 fn starts(disk: usize) -> Vec<(u64, u64)> {
     let mut out = vec![(0, 0)];
-    let Some(h) = rd(disk, 1, 1).filter(|h| &h[0..8] == b"EFI PART") else { return out };
+    let Some(h) = rd(disk, 1, 1).filter(|h| &h[0..8] == b"EFI PART") else {
+        out.extend(mbr(disk));
+        return out;
+    };
     let (lba, cnt, esz) = (le32(&h, 72) | le32(&h, 76) << 32, le32(&h, 80).min(128) as usize, le32(&h, 84) as usize);
     let Some(table) = Some(esz).filter(|e| gpt_entry_size_ok(*e)).and_then(|e| rd(disk, lba, (cnt * e).div_ceil(512))) else { return out };
     for e in table.chunks_exact(esz).take(cnt).filter(|e| e[..16].iter().any(|&x| x != 0)) {
@@ -30,6 +34,37 @@ fn starts(disk: usize) -> Vec<(u64, u64)> {
         out.push((first, (last + 1).saturating_sub(first)));
     }
     out
+}
+
+/// The primary partitions of an MBR in sector 0 (`0x55aa`), without empty, protective (`0xee`) and
+/// extended (`0x05`, `0x0f`, `0x85`) entries.
+fn mbr(disk: usize) -> Vec<(u64, u64)> {
+    let Some(s) = rd(disk, 0, 1).filter(|s| s.len() >= 512 && s[510] == 0x55 && s[511] == 0xaa) else { return Vec::new() };
+    mbr_entries(&s[446..510])
+}
+
+/// `(first sector, sectors)` of the four entries of an MBR table (64 bytes).
+pub fn mbr_entries(table: &[u8]) -> Vec<(u64, u64)> {
+    table
+        .chunks_exact(16)
+        .filter(|e| !matches!(e[4], 0x00 | 0xee | 0x05 | 0x0f | 0x85))
+        .map(|e| (le32(e, 8), le32(e, 12)))
+        .filter(|&(first, n)| first != 0 && n != 0)
+        .collect()
+}
+
+/// From the kernel's polling path: mounts the file systems of a disk that a driver process announced
+/// (a USB stick behind `ultar-usbtreiber`) – not on a thread of such a driver, whose own read would
+/// wait for itself. Lines go to the kernel log.
+pub fn poll() {
+    let n = BLOCK.try_lock().map(|b| b.len());
+    let seen = SEEN.load(Ordering::Relaxed);
+    if seen == usize::MAX || n.is_none_or(|n| n <= seen) || crate::svcdev::pci::block::serves(crate::proc::current()) {
+        return;
+    }
+    for l in mount_late() {
+        crate::kprintln!("{l}");
+    }
 }
 
 /// Mounts the file systems of the disks that appeared since the last look; the lines to show.

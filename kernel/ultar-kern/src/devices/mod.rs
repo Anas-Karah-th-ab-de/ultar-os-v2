@@ -353,6 +353,8 @@ fn media(k: usize) -> &'static str {
 /// plugged into the Intel display (at most every 500 ms).
 pub fn poll() {
     usb::poll();
+    // file systems of a disk a driver process announced since (a USB stick behind ultar-usbtreiber)
+    crate::fs::late_poll();
     crate::drivers::intel_display::second::hotplug_poll();
     // USB4 hot plug (docks, monitors) and the opt-in start, at most every 20 ms
     crate::drivers::usb4::poll();
