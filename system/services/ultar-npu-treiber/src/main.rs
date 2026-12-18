@@ -30,8 +30,8 @@ const FIRMWARE: &str = "/lib/firmware/intel/vpu/vpu_37xx_v1.bin";
 const IDLE_OFF: Duration = Duration::from_secs(30);
 /// … unless a job still runs, then after this long.
 const BUSY_OFF: Duration = Duration::from_secs(150);
-/// A round of the loop without work waits this long.
-const IDLE_US: u64 = 500;
+/// Without a request the loop looks at least this often whether the NPU may be powered down.
+const IDLE_LOOK_MS: i32 = 1000;
 
 fn say(s: &str) {
     eprintln!("ultar-npu-treiber: {s}");
@@ -277,9 +277,9 @@ fn serve(dev: &Device, st: &mut State) -> io::Result<()> {
         }
         st.idle();
         if !busy {
-            // the kernel lends the waiting caller's core to this thread (`proc::lend`); between
-            // requests a short sleep keeps the answers to status questions quick
-            std::thread::sleep(Duration::from_micros(IDLE_US));
+            // the next request wakes this thread at once (bit 57 of the handle); the time out only
+            // lets an idle NPU be powered down
+            dev.npu_wait(IDLE_LOOK_MS)?;
         }
     }
 }

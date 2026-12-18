@@ -6,6 +6,7 @@
 
 use crate::Device;
 use std::io;
+use std::os::fd::AsRawFd;
 
 const UPCI_NPU_ATTACH: u64 = 0x5550_4329;
 const UPCI_NPU_NEXT: u64 = 0x5550_432a;
@@ -27,6 +28,29 @@ impl Device {
             Ok(n) => Ok(Some(n as usize)),
             Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => Ok(None),
             Err(e) => Err(e),
+        }
+    }
+
+    /// Waits at most `ms` milliseconds for a request ([`NPU_PENDING`]) or another event of the
+    /// handle: the mask of [`Device::wait`], `0` when the time ran out.
+    pub fn npu_wait(&self, ms: i32) -> io::Result<u64> {
+        let mut p = libc::pollfd {
+            fd: self.file.as_raw_fd(),
+            events: libc::POLLIN,
+            revents: 0,
+        };
+        // SAFETY: one pollfd that lives through the call.
+        let n = unsafe { libc::poll(&mut p, 1, ms) };
+        match n {
+            0 => Ok(0),
+            n if n < 0 => {
+                let e = io::Error::last_os_error();
+                match e.raw_os_error() {
+                    Some(libc::EINTR) => Ok(0),
+                    _ => Err(e),
+                }
+            }
+            _ => self.wait(),
         }
     }
 
