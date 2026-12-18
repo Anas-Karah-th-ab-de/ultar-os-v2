@@ -80,9 +80,10 @@ START="treiberprozess /bin/ultar-npu-treiber 8086:7d1d"
 LOG="${NPU_PROZESS_LOG:-out/npu-prozess.log}"
 mkdir -p "$(dirname "$LOG")"
 # KVM with the host's processor, an emulated VT-d with interrupt remapping and the cache mode VFIO
-# needs, the NPU at the address it has under the kernel driver's tests
+# needs (39-bit addresses: the Beelink's IOMMU has 41, QEMU's default 48 is refused), the NPU at the
+# address it has under the kernel driver's tests
 MACHINE="q35,kernel-irqchip=split" CPU=host MEM=2048 SMP=4 WAIT="${LIMIT:-240}" \
-  PREARGS="-enable-kvm -device intel-iommu,intremap=on,eim=off,caching-mode=on" \
+  PREARGS="-enable-kvm -device intel-iommu,intremap=on,eim=off,caching-mode=on,aw-bits=39" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" \
   QARGS="-device vfio-pci,host=$NPU,id=npu,addr=0b.0" \
   timeout 1200 python3 tools/kern-test/qtest.py "$W/esp.img" "$START" \
