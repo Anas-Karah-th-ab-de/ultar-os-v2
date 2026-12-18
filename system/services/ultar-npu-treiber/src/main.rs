@@ -106,9 +106,11 @@ impl State {
         }
     }
 
-    fn running(&mut self) -> Result<&mut Npu, Errno> {
+    /// The running NPU with its registers and memory (started if needed).
+    fn running(&mut self) -> Result<(&mut Npu, &mut Regs, &mut Card), Errno> {
         self.start().map_err(|_| Errno::NoDev)?;
-        self.dev.as_mut().ok_or(Errno::NoDev)
+        let dev = self.dev.as_mut().ok_or(Errno::NoDev)?;
+        Ok((dev, &mut self.regs, &mut self.card))
     }
 
     fn facts(&mut self) -> Answer {
@@ -155,9 +157,7 @@ impl State {
         let u32_or = |r: Result<u32, Errno>| r.map_or_else(Answer::Err, Answer::U32);
         match req {
             Request::Facts => self.facts(),
-            Request::Open => u32_or(self.running().and_then(|_| {
-                let (regs, card) = (&mut self.regs, &mut self.card);
-                let dev = self.dev.as_mut().ok_or(Errno::NoDev)?;
+            Request::Open => u32_or(self.running().and_then(|(dev, regs, card)| {
                 dev.context_open(regs, card).map_err(|_| Errno::Busy)
             })),
             Request::Close(ssid) => {
@@ -183,9 +183,7 @@ impl State {
                 }
                 Answer::Ok
             }
-            Request::Submit { ssid, cmd } => u32_or(self.running().and_then(|_| {
-                let (regs, card) = (&mut self.regs, &mut self.card);
-                let dev = self.dev.as_mut().ok_or(Errno::NoDev)?;
+            Request::Submit { ssid, cmd } => u32_or(self.running().and_then(|(dev, regs, card)| {
                 dev.submit_at(regs, card, ssid, cmd).map_err(|e| {
                     say(&format!("auftrag: {e}"));
                     Errno::Busy
@@ -198,13 +196,9 @@ impl State {
                 Answer::Ok
             }
             Request::Heartbeat => match self.running() {
-                Ok(_) => {
-                    let (regs, card) = (&mut self.regs, &mut self.card);
-                    match self.dev.as_mut().map(|d| d.heartbeat(regs, card)) {
-                        Some(Ok(h)) => Answer::U64(h),
-                        _ => Answer::Err(Errno::NoDev),
-                    }
-                }
+                Ok((dev, regs, card)) => dev
+                    .heartbeat(regs, card)
+                    .map_or(Answer::Err(Errno::NoDev), Answer::U64),
                 Err(e) => Answer::Err(e),
             },
             Request::Text => Answer::Text(self.text()),
