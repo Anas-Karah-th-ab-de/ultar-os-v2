@@ -128,7 +128,10 @@ fn operators_are_refused_not_passed_on() {
     for line in ["uname; id", "ls | head", "echo a > b", "a && b"] {
         let (out, next) = run(&mut sh, line, Lang::En);
         assert_eq!(next, Next::Done, "{line}");
-        assert!(out.iter().any(|l| l.contains("one command per line")), "{line}: {out:?}");
+        assert!(
+            out.iter().any(|l| l.contains("one command per line")),
+            "{line}: {out:?}"
+        );
     }
     // quoted or escaped they are text
     assert_eq!(operator("echo 'a;b' \\| \"x&y\""), None);
