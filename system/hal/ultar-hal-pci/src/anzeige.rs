@@ -3,7 +3,7 @@
 //! into it), hands over the modes and the EDID, learns which mode the console wants and reports what
 //! it shows.
 
-use crate::{Device, DmaBuffer, DMA_TAG, PAGE};
+use crate::{Device, DmaBuffer, Registers, DMA_TAG, PAGE};
 use std::io;
 
 const UPCI_FB_ATTACH: u64 = 0x5550_431f;
@@ -109,6 +109,29 @@ impl DmaBuffer<'_> {
             }));
         }
         Some(hash)
+    }
+}
+
+impl DmaBuffer<'_> {
+    /// Copies `len` bytes from `offset` to the same offset of the device memory `dst` (a picture
+    /// memory into a BAR's framebuffer of the same layout; 8-byte volatile accesses). `false`
+    /// outside either or unaligned.
+    pub fn copy_to(&self, dst: &Registers, offset: usize, len: usize) -> bool {
+        let end = offset.checked_add(len);
+        if !offset.is_multiple_of(8)
+            || !len.is_multiple_of(8)
+            || end.is_none_or(|e| e > self.len || e > dst.len)
+        {
+            return false;
+        }
+        for i in (0..len).step_by(8) {
+            // SAFETY: inside both mappings (checked above), 8-byte aligned (page-aligned starts).
+            unsafe {
+                let v = std::ptr::read_volatile(self.base.add(offset + i).cast::<u64>());
+                std::ptr::write_volatile(dst.base.add(dst.skip + offset + i).cast::<u64>(), v);
+            }
+        }
+        true
     }
 }
 

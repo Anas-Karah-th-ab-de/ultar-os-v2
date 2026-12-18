@@ -8,12 +8,12 @@
 # console keeps its picture memory and init starts the driver again, which shows the console's mode.
 #
 # Its own user (870), the one right device_handle, only the modern virtio-gpu (1af4:1050: virtio-gpu-pci
-# and virtio-vga); no bus, no folder, no socket.
+# and virtio-vga) and QEMU's standard VGA (1234:1111, no DMA); no bus, no folder, no socket.
 exec = "/usr/bin/ultar-anzeigetreiber"
 user = 870
 # right device_handle: binds the display device of its window through /dev/ultar/pci (svcdev/pci.rs)
 rights = ["device_handle"]
-geraete = ["1af4:1050"]
+geraete = ["1af4:1050", "1234:1111"]
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
 syscalls = "app"
 restart = "on-failure"

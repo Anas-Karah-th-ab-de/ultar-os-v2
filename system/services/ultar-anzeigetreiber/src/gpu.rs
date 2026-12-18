@@ -1,6 +1,7 @@
 //! The virtio-gpu behind the handle: one control queue, answered synchronously (no interrupt: the
 //! driver waits at most [`TIMEOUT`] for each answer), a 2D resource on the kernel's picture memory.
 
+use crate::Screen;
 use std::io;
 use std::time::{Duration, Instant};
 use ultar_anzeigetreiber as rules;
@@ -157,7 +158,7 @@ impl<'a> Gpu<'a> {
 
     /// Shows `mode` from the picture memory `pic` (a new resource; the old one goes once the new
     /// one is shown).
-    pub fn set_mode(&mut self, pic: &DmaBuffer<'_>, mode: (u32, u32)) -> io::Result<()> {
+    fn show(&mut self, pic: &DmaBuffer<'_>, mode: (u32, u32)) -> io::Result<()> {
         if !rules::fits(mode, pic.len() as u64) {
             return Err(other(format!(
                 "{}x{} passt nicht in den bildspeicher",
@@ -183,14 +184,14 @@ impl<'a> Gpu<'a> {
     }
 
     /// Lines `y..y + rows` to the host and onto the screen.
-    pub fn present(&mut self, y: u32, rows: u32) -> io::Result<()> {
+    fn send(&mut self, y: u32, rows: u32) -> io::Result<()> {
         let (id, width) = (self.resource, self.mode.0);
         self.plain(&rules::transfer(id, width, y, rows))?;
         self.plain(&rules::flush(id, width, y, rows))
     }
 
     /// The device's "display changed" event: the wish and the EDID are read again. `true`: it came.
-    pub fn display_event(&mut self) -> io::Result<bool> {
+    fn display_event(&mut self) -> io::Result<bool> {
         let Some(c) = self.config.as_ref() else {
             return Ok(false);
         };
@@ -201,5 +202,35 @@ impl<'a> Gpu<'a> {
         self.read_display(false)?;
         self.read_edid()?;
         Ok(true)
+    }
+}
+
+impl Screen for Gpu<'_> {
+    fn name(&self) -> String {
+        format!("virtio-gpu, scanout {} von {}", self.scanout, self.scanouts)
+    }
+    fn wish(&self) -> (u32, u32) {
+        self.preferred
+    }
+    fn edid(&self) -> &[u8] {
+        &self.edid
+    }
+    fn limit(&self) -> u64 {
+        u64::MAX
+    }
+    fn mode(&self) -> (u32, u32) {
+        self.mode
+    }
+    fn set_mode(&mut self, pic: &DmaBuffer<'_>, mode: (u32, u32)) -> io::Result<()> {
+        self.show(pic, mode)
+    }
+    fn present(&mut self, _pic: &DmaBuffer<'_>, y: u32, rows: u32) -> io::Result<()> {
+        if self.resource == 0 {
+            return Ok(());
+        }
+        self.send(y, rows)
+    }
+    fn changed(&mut self) -> io::Result<bool> {
+        self.display_event()
     }
 }

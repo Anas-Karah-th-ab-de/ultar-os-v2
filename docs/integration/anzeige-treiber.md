@@ -8,8 +8,8 @@ Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (PR #17
 Der virtio-gpu-Treiber des Kerns (`kernel/ultar-kern/src/drivers/virtio_gpu.rs`) liest in Ring 0 Antworten des
 Geräts (Anzeigeliste, EDID) und schreibt Befehle in eine Warteschlange, die das Gerät per DMA liest (SECURITY-AUDIT
 V-07). `ultar-anzeigetreiber` treibt das Gerät stattdessen als Prozess über das Geräte-Handle `/dev/ultar/pci`
-(`pci-griff.md`); ein Fehler beendet den Prozess, nicht den Kern. Erste Anzeige als Prozess; Bochs-VGA, Intel- und
-NVIDIA-Anzeige sowie DisplayLink bleiben vorerst im Kern.
+(`pci-griff.md`); ein Fehler beendet den Prozess, nicht den Kern. Ebenso QEMUs Standard-VGA (`gen-bochs-vga`,
+`1234:1111`). Intel- und NVIDIA-Anzeige sowie DisplayLink bleiben vorerst im Kern.
 
 ## Aufbau
 
@@ -35,18 +35,24 @@ ab. Ginge er mit dem Prozess, zeigte jede Abbildung nach einem Absturz auf freig
   Neustart steht das Bild still; der neue Prozess bekommt denselben Bildspeicher und zeigt den Modus der Konsole
   samt dem, was sie inzwischen gezeichnet hat.
 
-**Abgabe:** wie USB, Ton und Platten nur, wenn der Inhaber das Gerät in `\ultar\treiberprozess` nennt (`1af4:1050`)
-**und** der Kern es abschotten kann (eigene VT-d-Domäne und Interrupt Remapping; `drivers/mod.rs` `user_mode`, Klasse
-03). Sonst bindet der Kerntreiber `virtio-gpu` – eine VM verliert ihr Bild nicht.
+**Standard-VGA (Bochs, 18.12.):** kein DMA; das Bild liegt in BAR 0, der Modus in den VBE-DISPI-Registern ab BAR 2 +
+0x500. Der Prozess setzt den Modus dort und kopiert geänderte Bänder aus dem Bildspeicher des Kerns nach BAR 0
+(`DmaBuffer::copy_to`, 8-Byte-Zugriffe). Busmaster bleibt aus. Ein Gerät ohne Registerfenster (VirtualBox
+`80ee:beef` kennt nur die Ports 0x1CE/0x1CF, die das Handle nicht herausgibt) treibt der Prozess nicht.
+
+**Abgabe:** wie USB, Ton und Platten nur, wenn der Inhaber das Gerät in `\ultar\treiberprozess` nennt (`1af4:1050`,
+`1234:1111`) **und** der Kern es abschotten kann (eigene VT-d-Domäne und Interrupt Remapping; `drivers/mod.rs`
+`user_mode`, Klasse 03). Sonst bindet der Kerntreiber (`virtio-gpu`, `gen-bochs-vga`) – eine VM verliert ihr Bild nicht.
 
 | Teil | Ort | Aufgabe |
 |---|---|---|
 | Regeln ohne `unsafe` | `system/services/ultar-anzeigetreiber/src/lib.rs` (+ `tests.rs`) | Befehle als Bytes, Prüfung der Antworten (Anzeigeliste, EDID nur ganze Blöcke mit Kopf), Modusliste, Seiten des Bildspeichers, Läufe geänderter Bänder |
-| Gerät | `src/gpu.rs` | Merkmale (EDID), eine Steuerwarteschlange ohne Unterbrechung, Ressource anlegen/anhängen/zeigen/freigeben, Übertragen, „display changed“ |
-| Schleife | `src/main.rs` | Binden (`1af4:1050`), Bildspeicher, Modi melden, je Blick Wunsch lesen und Bänder senden, alle 16 Blicke Ereignisse und Bericht |
-| HAL | `system/hal/ultar-hal-pci/src/anzeige.rs` | `fb_attach`, `fb_modes`, `fb_want`, `fb_shown`, `DmaBuffer::hash` |
+| Gerät virtio-gpu | `src/gpu.rs` | Merkmale (EDID), eine Steuerwarteschlange ohne Unterbrechung, Ressource anlegen/anhängen/zeigen/freigeben, Übertragen, „display changed“ |
+| Gerät Standard-VGA | `src/bochs.rs` | BAR 0 und DISPI-Register abbilden, Kennung 0xB0C0–0xB0CF prüfen, Modus setzen und zurücklesen, Bänder kopieren |
+| Schleife | `src/main.rs` (über `Screen` für beide Geräte) | Binden (`1af4:1050`, sonst `1234:1111`), Bildspeicher, Modi melden, je Blick Wunsch lesen und Bänder senden, alle 16 Blicke Ereignisse und Bericht |
+| HAL | `system/hal/ultar-hal-pci/src/anzeige.rs` | `fb_attach`, `fb_modes`, `fb_want`, `fb_shown`, `DmaBuffer::hash`, `DmaBuffer::copy_to` |
 | Kern | `svcdev/pci/anzeige.rs` (Brücke, Anzeige `treiberprozess`), `svcdev/pci.rs` (Weiterleitung, Abbau), `drivers/mod.rs` `user_mode` | Bildspeicher, Modi, Wunsch, Zeilen in `/proc/ultar/pci-griffe` und `/proc/ultar/anzeige` (`anzeigebruecke=`) |
-| Dienst | `rootfs/etc/ultar/services/anzeigetreiber.toml` | uid 870, nur Recht `device_handle`, Fenster `1af4:1050` |
+| Dienst | `rootfs/etc/ultar/services/anzeigetreiber.toml` | uid 870, nur Recht `device_handle`, Fenster `1af4:1050`, `1234:1111` |
 
 **Anzeigebrücke** (`ioctl` am gebundenen Handle; nur Klasse 03, sonst `EACCES`; ein Gerät, `EBUSY` für ein zweites):
 
@@ -78,12 +84,12 @@ Goldlinie und Titelleiste der Konsole.
 | `virtio-gpu-pci` (Bild nur über den Treiber) | gebunden mit nur `device_handle`, Bildspeicher 7 MB, EDID 256 Byte, Konsole auf `treiberprozess 1280x800`, Foto 1280×800 mit Konsole; `anzeige 1024x768` → Foto 1024×768 |
 | `SIGKILL` an den Treiber | Brücke „ohne treiber“, Gerät frei; Neustart übernimmt denselben Bildspeicher, zeigt 1024×768, Foto mit der Konsole von vorher |
 | `virtio-vga` (Firmwarebild wird ersetzt) | dieselbe Folge grün |
-| Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `virtio-gpu` behält das Gerät, Prozess endet mit „nichts zu tun“, keine Brücke |
+| Standard-VGA (`-device VGA`, Kopie nach BAR 0) | dieselbe Folge grün: Foto 1280×800, 1024×768 nach Wechsel und nach Neustart |
+| Gegenprobe ohne IOMMU, Schalter gesetzt (virtio-gpu und Standard-VGA) | `virtio-gpu` und `gen-bochs-vga` im Kern behalten die Geräte, Prozess endet mit „nichts zu tun“, keine Brücke |
 | Rechner-Tests | `cargo test -p ultar-anzeigetreiber` (4), `-p ultar-hal-pci` (7), clippy `-D warnings` |
 
 ## Offen
 
 * CI unter KVM, ein echter Wirt mit virtio-gpu.
 * Abbild mit `ultar-init` und Dienst `anzeigetreiber` (Neustart durch init statt Konsolenbefehl).
-* Weitere Anzeigen über dieselbe Brücke: Bochs-VGA (kein DMA, nur BAR-Bildspeicher – eigener Zuschnitt), Intel-,
-  NVIDIA-Anzeige, DisplayLink im USB-Prozess.
+* Weitere Anzeigen über dieselbe Brücke: Intel-, NVIDIA-Anzeige, DisplayLink im USB-Prozess; VirtualBox-VGA (nur Ports).

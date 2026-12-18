@@ -114,7 +114,8 @@ Gebaut wie oben, mit diesen Festlegungen (nach Sicherheit vor Bequemlichkeit, An
   Neustart mit erhaltener Konsole, Gegenprobe ohne IOMMU). Entscheidung: der Bildspeicher bleibt beim Kern (Konsole
   und `/dev/fb0`-Abbildungen überleben den Prozess), ein Moduswechsel wartet nicht auf den Prozess (Wunsch mit
   Seriennummer, der Prozess schaut alle 16 ms). Nur mit Schalter und Abschottung, sonst `virtio-gpu` im Kern
-  (`integration/anzeige-treiber.md`); Gerät und CI offen. Bochs-VGA, Intel-, NVIDIA-Anzeige und DisplayLink folgen.
+  (`integration/anzeige-treiber.md`); Gerät und CI offen. Ebenso QEMUs Standard-VGA (Bochs, kein DMA: der Prozess
+  kopiert in BAR 0). Intel-, NVIDIA-Anzeige und DisplayLink folgen.
 * Nächste Schritte (`OFFEN-PLAN.md` 7.24), Reihenfolge nach Abhängigkeit (Befund 17.12.2026 am Code):
   1. **USB als ganzer Controller-Prozess**, nicht als Endpunkt-Schnittstelle: der xHCI ist ein PCI-Gerät (Handle,
      eigene Domäne, eine Unterbrechung genügen), und was fremde Geräte liefern, wird vor allem in `gen_xhci.rs` selbst

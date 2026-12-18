@@ -10,12 +10,15 @@
 #     (title bar colours and text); a mode change from the console (`anzeige 1024x768`) reaches the
 #     driver and the screen; SIGKILL to the driver: the picture memory and the console stay, the device
 #     is free; the driver started again shows the console's mode with what the console drew before;
-#  2. virtio-vga (the firmware's VGA picture is replaced by the driver's scanout): the same first part;
-#  3. counter-check without the IOMMU: the kernel cannot isolate the device and keeps its own virtio-gpu,
+#  2. virtio-vga (the firmware's VGA picture is replaced by the driver's scanout): the same sequence;
+#     QEMU's standard VGA (1234:1111, no DMA: the driver copies the picture memory into BAR 0 and sets
+#     the mode in the DISPI registers of BAR 2): the same sequence;
+#  3. counter-check without the IOMMU: the kernel cannot isolate the devices and keeps its own virtio-gpu
+#     and gen-bochs-vga,
 #     the driver process finds nothing to take.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: ANZEIGE-TREIBER: ALLES OK.
 # Log: $ANZEIGE_TREIBER_LOG (default out/anzeige-treiber.log), screenshots next to it (*.ppm) when
-# ANZEIGE_TREIBER_KEEP is set. RUNS="pci vga ohne" limits the runs.
+# ANZEIGE_TREIBER_KEEP is set. RUNS="pci vga bochs ohne" limits the runs.
 set -u
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-out/ultar-kern-esp.img}"
@@ -32,9 +35,9 @@ BIN="$TARGET/x86_64-unknown-linux-gnu/release"
 cp "$IMG" "$SCRATCH/esp.img"
 mcopy -i "$SCRATCH/esp.img" "$BIN/ultar-anzeigetreiber" ::/bin/ || { echo "FAIL  anzeige-treiber: driver not copied into the image"; exit 1; }
 mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
-printf '1af4:1050\n' > "$SCRATCH/treiberprozess"
+printf '1af4:1050 1234:1111\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
-START="treiberprozess /bin/ultar-anzeigetreiber 1af4:1050"
+START="treiberprozess /bin/ultar-anzeigetreiber 1af4:1050 1234:1111"
 SWITCH=1024x768
 IOMMU=(MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on"
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on")
@@ -107,15 +110,17 @@ full() { # <name> <device>: driver, picture, mode change, crash, restart
   shot "$SHOTS/$name-2.ppm" "$SWITCH" "$name: the console after the mode change"
   shot "$SHOTS/$name-3.ppm" "$SWITCH" "$name: the console again after the driver's crash and restart"
 }
-for r in ${RUNS:-pci vga ohne}; do
+for r in ${RUNS:-pci vga bochs ohne}; do
   case "$r" in
     pci) full pci virtio-gpu-pci,iommu_platform=on ;;
     vga) full vga virtio-vga,iommu_platform=on ;;
+    bochs) full bochs VGA ;;
     ohne)
       # 3. without the IOMMU: the kernel keeps its own driver, the process ends with nothing to do
-      qrun "$LOG.ohne" virtio-gpu-pci no "$START" "$pause" "$pause" "$pause" "$pause" "zeige /proc/ultar/anzeige"
+      qrun "$LOG.ohne" "virtio-gpu-pci -device VGA" no "$START" "$pause" "$pause" "$pause" "$pause" "zeige /proc/ultar/anzeige"
       want "$LOG.ohne" 0 "-> benutzermodus (treiberprozess, /dev/ultar/pci)"
       want "$LOG.ohne" 1 "[virtio-gpu] scanout"
+      want "$LOG.ohne" 1 "[bochs-vga] DISPI"
       want "$LOG.ohne" 1 "der kern behaelt das geraet"
       want "$LOG.ohne" 0 "anzeigebruecke"
       ;;
