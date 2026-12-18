@@ -35,6 +35,10 @@ use ultar_service::log::{Level, LogTarget, Logger, LoggerConfig, Record};
 
 /// Longest wait until `logd` stored the record of a change (a sync of the disk included).
 pub const DELIVER_TIME: Duration = Duration::from_secs(5);
+
+/// How long a record that must stand before the records of a change waits for `logd`
+/// ([`Audit::write_ordered`]) before it goes the buffered way.
+const ORDERED_WAIT: Duration = Duration::from_secs(1);
 /// A position of the log and its link (`ulog verify --anchor SEQ:LINK`).
 pub type Anchor = (u64, [u8; LINK_LEN]);
 /// What a change tells when its record could not be written: nothing was changed.
@@ -144,6 +148,27 @@ impl Audit {
                 true
             }
             Some(Reply::Refused) | None => false,
+        }
+    }
+
+    /// Writes `record` so that a record of a change delivered later comes after it in the log:
+    /// over the confirmed connection, waiting at most a second for `logd` (the two connections
+    /// are read by threads of their own in `logd`, so a record that only went into the buffered
+    /// one may be stored after a later confirmed one). Not confirmed in time: it goes the
+    /// buffered way and waits there while `logd` is away (it may then be in the log twice).
+    pub fn write_ordered(&self, record: Record) {
+        let Sink::Logd { gate, .. } = &*self.0 else {
+            return;
+        };
+        let stored = {
+            let mut confirmed = gate.lock().unwrap_or_else(PoisonError::into_inner);
+            matches!(
+                confirmed.link.send(&record, ORDERED_WAIT),
+                Some(Reply::Stored { .. })
+            )
+        };
+        if !stored {
+            self.write(record);
         }
     }
 

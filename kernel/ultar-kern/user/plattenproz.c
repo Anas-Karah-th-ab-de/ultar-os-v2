@@ -13,6 +13,10 @@
 //                                     (tools/kern-test/start-platte.sh): write <mb> MB with syncs while
 //                                     the driver is killed - the process that stands by takes over,
 //                                     no call fails, the file reads back as written
+//   plattenproz abbild <datei> <mb>   a child maps <mb> MB of a new file shared, writes them through the
+//                                     mapping and ends without munmap: the kernel stores the file when
+//                                     the ended address space goes, without the process lock (filemap
+//                                     settle) - the parent reads it back as written
 //   plattenproz ruhe <s>              wait (a program in the background gets its say)
 //   plattenproz ende                  SIGKILL the driver and wait until its disk has none
 //   plattenproz treiber frech|haengt  (started by `treiberprozess /bin/plattenproz 1af4:1042 -- treiber ...`)
@@ -22,7 +26,7 @@
 //                                     The request fails after its time; the kernel goes on.
 //
 // Verdict lines: "PLATTENPROZ-WARTE: ALLES OK" / "PLATTENPROZ-LIES: ALLES OK" /
-// "PLATTENPROZ-ABSTURZ: ALLES OK" / "PLATTENPROZ-ENDE: ALLES OK" / "PLATTENPROZ-WECHSEL: ALLES OK".
+// "PLATTENPROZ-ABSTURZ: ALLES OK" / "PLATTENPROZ-ENDE: ALLES OK" / "PLATTENPROZ-WECHSEL: ALLES OK" / "PLATTENPROZ-ABBILD: ALLES OK".
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -31,6 +35,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -127,6 +132,33 @@ static int change(const char *path, unsigned long mb) {
     CHECK(!bad && done == total, "read back: %lu bytes as written", done);
     printf("PLATTENPROZ-WECHSEL: summe %lu\n", (s + done) & 0xffffffffUL);
     printf(fails ? "PLATTENPROZ-WECHSEL: %d FEHLER\n" : "PLATTENPROZ-WECHSEL: ALLES OK\n", fails);
+    return fails != 0;
+}
+
+/* The last mapping of a written file goes with the end of its process: the kernel stores the file
+ * then, without the process lock (a disk behind a driver process needs it to be served). */
+static int mapped_end(const char *path, unsigned long mb) {
+    static unsigned char buf[65536];
+    unsigned long total = mb << 20, done = 0;
+    pid_t child = fork();
+    if (child == 0) {
+        int fd = open(path, O_CREAT | O_TRUNC | O_RDWR, 0644);
+        if (fd < 0 || ftruncate(fd, (off_t)total) != 0) _exit(3);
+        unsigned char *m = mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+        if (m == MAP_FAILED) _exit(4);
+        close(fd);
+        for (unsigned long i = 0; i < total; i++) m[i] = pattern(i);
+        _exit(0); /* no msync, no munmap: the end of the process drops the mapping */
+    }
+    int st = -1;
+    double t0 = now();
+    CHECK(waitpid(child, &st, 0) == child && WIFEXITED(st) && WEXITSTATUS(st) == 0, "child wrote %lu MB through a shared mapping and ended (%.1f s, status %d)", mb, now() - t0, st);
+    int fd = open(path, O_RDONLY), bad = fd < 0;
+    for (ssize_t k; !bad && (k = read(fd, buf, sizeof buf)) > 0; done += (unsigned long)k)
+        for (ssize_t i = 0; i < k; i++) bad |= buf[i] != pattern(done + (unsigned long)i);
+    if (fd >= 0) close(fd);
+    CHECK(!bad && done == total, "read back after the end: %lu bytes as written", done);
+    printf(fails ? "PLATTENPROZ-ABBILD: %d FEHLER\n" : "PLATTENPROZ-ABBILD: ALLES OK\n", fails);
     return fails != 0;
 }
 
@@ -325,6 +357,7 @@ int main(int argc, char **argv) {
     if (argc >= 3 && !strcmp(argv[1], "treiber")) return bad_driver(argv[2]);
     if (argc >= 2 && !strcmp(argv[1], "ports")) return ports();
     if (argc >= 4 && !strcmp(argv[1], "wechsel")) return change(argv[2], strtoul(argv[3], NULL, 10));
+    if (argc >= 4 && !strcmp(argv[1], "abbild")) return mapped_end(argv[2], strtoul(argv[3], NULL, 10));
     if (argc >= 3 && !strcmp(argv[1], "ruhe")) return sleep((unsigned)atoi(argv[2])) != 0;
     if (argc >= 2 && !strcmp(argv[1], "ende")) {
         pid_t pid = driver_pid();
@@ -379,6 +412,6 @@ int main(int argc, char **argv) {
         printf(fails ? "PLATTENPROZ-ABSTURZ: %d FEHLER\n" : "PLATTENPROZ-ABSTURZ: ALLES OK\n", fails);
         return fails != 0;
     }
-    fprintf(stderr, "plattenproz warte | lies <datei> <summe> [<datei> <summe>] | absturz <datei> | ruhe <s> | ende | treiber frech|haengt\n");
+    fprintf(stderr, "plattenproz warte | lies <datei> <summe> [<datei> <summe>] | absturz <datei> | abbild <datei> <mb> | ruhe <s> | ende | treiber frech|haengt\n");
     return 2;
 }

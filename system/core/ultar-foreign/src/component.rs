@@ -474,7 +474,7 @@ pub fn put_in_place(
         && field_in(&new, "components") == part.components
         && field_in(&new, "android") == part.android;
     if !ok {
-        say_refused(&unpacked, fresh, &new);
+        refused(&unpacked, fresh, &new);
         let _ = clear(ctx, &new);
         return Err(Failure::Damaged);
     }
@@ -489,9 +489,8 @@ pub fn put_in_place(
     Ok(found.manifest.version.clone())
 }
 
-/// Says in the system log (the service's standard error) why the unpacked area `new` was
-/// refused: the cell's code and output, and what the area says of itself.
-fn say_refused(unpacked: &std::io::Result<cellrun::Ran>, fresh: bool, new: &Path) {
+/// Why an unpacked area was refused, for the system log (the service's standard error).
+fn refused(unpacked: &std::io::Result<cellrun::Ran>, fresh: bool, new: &Path) {
     let (code, said) = match unpacked {
         Ok(r) => (
             r.code,

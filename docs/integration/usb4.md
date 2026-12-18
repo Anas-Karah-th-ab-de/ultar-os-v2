@@ -66,6 +66,20 @@ These values are the simulation's host router (`drivers/kernel/usb4/src/sim/buil
 
 ## Behaviour and limits
 
+### As a driver process (18.12.2026)
+
+Where the owner names a host interface in `\ultar\treiberprozess` and the kernel can isolate it, the kernel
+binds no driver and hands it over through `/dev/ultar/pci`; `ultar-usb4treiber` (service `usb4treiber.toml`,
+uid 873, window `8086:fffe`) drives it with the same connection manager (`drivers/kernel/usb4` as a path
+dependency): BAR 0 mapped, ring 0 in DMA buffers of the host interface's own IOMMU domain, polled every 20 ms.
+The firmware handshake of the integrated host interfaces needs one write to PCI `0xdc`; the device handle
+allows exactly that register of an Intel USB4 host interface and there only force power and the DMA delay
+(`svcdev/pci/cfg.rs`). The process sets up USB3 and DisplayPort tunnels and **never PCIe tunnels**: those give
+a device behind the cable DMA into the machine and need the kernel's PCI scan, so they stay with the kernel
+driver (`usb4 pcie an`). The console command `usb4` and `/proc/ultar/usb4` show only the kernel's domains; the
+process writes its connection manager's log to its standard output. Proven by host tests only (QEMU has no
+USB4 host interface).
+
 ### Stages
 
 | Stage | What | State |
@@ -96,3 +110,4 @@ device router, USB3, PCIe and DisplayPort tunnels are proven in the simulation o
 * OFFEN-PLAN B5 – hardware: a USB4 dock or monitor at the test machine (enumeration, USB3 tunnel, then DP and
   PCIe).
 * see OFFEN-PLAN 4.10.
+* The driver process at the device: firmware handshake through the handle, a dock with USB3 and DP tunnels.

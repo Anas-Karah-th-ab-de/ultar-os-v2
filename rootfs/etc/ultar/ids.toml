@@ -145,6 +145,9 @@ netztreiber_rtl8168 = 871
 # (netztreiber-ixgbe.toml), only where the owner's switch names the card and the kernel can isolate it;
 # elsewhere gen-ixgbe. Same rights as above.
 netztreiber_ixgbe = 872
+# USB4/Thunderbolt host interfaces by ultar-usb4treiber (usb4treiber.toml), only where the owner's switch
+# names them and the kernel can isolate them; elsewhere the kernel driver usb4. Same rights as above.
+usb4treiber = 873
 # The model packs of the helper (ultar-modeld, ADR adr-modellpakete): reads the drives, writes only
 # /data/ultar/models; no kernel right, no network.
 modeld = 859

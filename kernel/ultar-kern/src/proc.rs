@@ -1699,11 +1699,12 @@ static GRAVE_SET: AtomicBool = AtomicBool::new(false);
 /// of every core before it picks a thread, and before the machine is switched off - never under the
 /// process lock and never on a processor on loan (its owner holds locks of the file system).
 pub fn bury() {
-    if !GRAVE_SET.swap(false, Ordering::AcqRel) {
-        return;
+    if GRAVE_SET.swap(false, Ordering::AcqRel) {
+        let files = core::mem::take(&mut *GRAVE.lock());
+        drop(files);
     }
-    let files = core::mem::take(&mut *GRAVE.lock());
-    drop(files);
+    // file objects whose last mapping went (with an ended address space): stored now (filemap.rs)
+    crate::filemap::settle();
 }
 
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
@@ -2056,21 +2057,33 @@ fn window_fault(v: u64, f: &TrapFrame, cr2: u64) -> Option<bool> {
     Some(kernel_page)
 }
 
-/// The kernel log line of a fatal exception; one without a page also tells its error code and the
-/// instruction's bytes (what the program did).
+/// The kernel log line of a fatal exception, with its error code, the instruction's bytes (what the
+/// program did) and the thread's %fs base.
 fn fatal_log(f: &TrapFrame, v: u64, cr2: u64) {
     // built and freed in an inner scope: nothing on this stack is dropped once the process is gone
     crate::heap::kernel(|| {
-        let (name, code) = PROCS
+        let (name, code, saved, tgid) = PROCS
             .lock()
             .iter()
             .find(|p| p.pid == current())
-            .map(|p| (p.name.clone(), p.g.space.as_ref().and_then(|s| read_user(s, f.rip, 8))))
+            .map(|p| (p.name.clone(), p.g.space.as_ref().and_then(|s| read_user(s, f.rip, 8)), p.fs_base, p.tgid))
             .unwrap_or_default();
         crate::kprintln!("[proc] {} (pid {}): {} {} {:#x}, {} {:#x} – {}", name, current(), crate::trap::name(v), crate::sprache::t("bei"), f.rip, crate::sprache::t("adresse"), cr2, crate::sprache::t("beendet"));
-        if v != 14 {
-            crate::kprintln!("[proc]   {} {:#x}, {:02x?}", crate::sprache::t("code"), f.err, code.unwrap_or_default());
-        }
+        // SAFETY: reads the FS base MSR (still the program's thread pointer); no memory is touched.
+        let fs = unsafe { crate::paging::rdmsr(0xC000_0100) };
+        // a page fault too: a read near 0 with %fs at 0 is a thread without its TLS (CI 18.12.2026)
+        // what the scheduler last kept for it, its %fs selector and core: tells a lost MSR from bookkeeping
+        crate::kprintln!(
+            "[proc]   {} {:#x}, {:02x?}, fs {:#x} (gemerkt {:#x}, selektor {:#x}), tgid {}, kern {}",
+            crate::sprache::t("code"),
+            f.err,
+            code.unwrap_or_default(),
+            fs,
+            saved,
+            crate::arch::user_segs()[2],
+            tgid,
+            crate::percpu::id()
+        );
     });
 }
 

@@ -109,13 +109,6 @@ impl Write for PieceSink<'_> {
     }
 }
 
-/// An I/O failure of the pieces, said in the log with its step (the Store shows only "could not
-/// read or write the file"; the step and the error say where, G1 18.12.2026).
-fn io_failed(step: &str, path: &Path, e: &dyn std::fmt::Display) -> Pieces {
-    eprintln!("store: pieces: {step} {}: {e}", path.display());
-    Pieces::Io
-}
-
 /// One piece fetched (or continued) to its end; a broken connection is tried again.
 fn fetch_piece(
     source: &(dyn FileSource + Sync),
@@ -136,13 +129,12 @@ fn fetch_piece(
         if have == len {
             return Pieces::Joined;
         }
-        let file = match std::fs::OpenOptions::new()
+        let Ok(file) = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
             .open(path)
-        {
-            Ok(file) => file,
-            Err(e) => return io_failed("open", path, &e),
+        else {
+            return Pieces::Io;
         };
         let mut sink = PieceSink {
             file,
@@ -164,7 +156,7 @@ fn fetch_piece(
             Ok(_) | Err(FetchError::TooLarge) => Pieces::Mismatch,
             Err(FetchError::Status(_)) => Pieces::NoRanges,
             Err(FetchError::Unreachable) => Pieces::Broken,
-            Err(FetchError::Io) => io_failed("write", path, &"the piece could not be written"),
+            Err(FetchError::Io) => Pieces::Io,
         };
         tries += 1;
         if outcome != Pieces::Broken || tries >= TRIES {
@@ -185,86 +177,72 @@ pub fn fetch_pieces(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(f32),
 ) -> Pieces {
-    let shared = Shared {
-        count: pieces(want.size),
-        total: AtomicU64::new(0),
-        next: AtomicU64::new(0),
-        ended: AtomicU64::new(0),
-        failed: AtomicBool::new(false),
-    };
+    let count = pieces(want.size);
+    let total = AtomicU64::new(0);
+    let next = AtomicU64::new(0);
+    let ended = AtomicU64::new(0);
+    // the first failure stops the workers from taking further pieces
+    let failed = AtomicBool::new(false);
     let results: Vec<Pieces> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..WORKERS)
             .map(|_| {
-                let shared = &shared;
-                s.spawn(move || work(source, dir, want, cancel, shared))
+                let (total, next, ended, failed) = (&total, &next, &ended, &failed);
+                s.spawn(move || {
+                    let mut worst = Pieces::Joined;
+                    while !failed.load(Ordering::Relaxed) {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= count {
+                            break;
+                        }
+                        let path = piece_path(dir, want.name, i);
+                        let r = fetch_piece(
+                            source,
+                            &path,
+                            want.name,
+                            bounds(want.size, i),
+                            total,
+                            cancel,
+                        );
+                        if r != Pieces::Joined {
+                            failed.store(true, Ordering::Relaxed);
+                            worst = r;
+                            break;
+                        }
+                    }
+                    ended.fetch_add(1, Ordering::Relaxed);
+                    worst
+                })
             })
             .collect();
-        let mut shown = u64::MAX;
-        while shared.ended.load(Ordering::Relaxed) < WORKERS {
-            let percent = shared.total.load(Ordering::Relaxed) * 100 / want.size.max(1);
-            if percent != shown {
-                shown = percent;
-                progress(percent.min(100) as f32 / 100.0);
-            }
-            std::thread::sleep(Duration::from_millis(100));
-        }
+        watch(&ended, &total, want.size, progress);
         handles
             .into_iter()
             .map(|h| h.join().unwrap_or(Pieces::Io))
             .collect()
     });
-    if let Some(worst) = worst_of(&results, cancel, dir, want.name) {
+    if let Some(worst) = worst(&results, cancel, dir, want) {
         return worst;
     }
     progress(1.0);
     join(dir, part, want)
 }
 
-/// What the workers share: the number of pieces, the bytes so far, the next piece to take,
-/// the workers that ended, and whether one failed (then the others take no further piece).
-struct Shared {
-    count: u64,
-    total: AtomicU64,
-    next: AtomicU64,
-    ended: AtomicU64,
-    failed: AtomicBool,
-}
-
-/// One worker: takes pieces until none is left or one failed; its worst outcome.
-fn work(
-    source: &(dyn FileSource + Sync),
-    dir: &Path,
-    want: &Wanted<'_>,
-    cancel: &AtomicBool,
-    shared: &Shared,
-) -> Pieces {
-    let mut worst = Pieces::Joined;
-    while !shared.failed.load(Ordering::Relaxed) {
-        let i = shared.next.fetch_add(1, Ordering::Relaxed);
-        if i >= shared.count {
-            break;
+/// Shows the share fetched every 100 ms until every worker ended.
+fn watch(ended: &AtomicU64, total: &AtomicU64, size: u64, progress: &mut dyn FnMut(f32)) {
+    let mut shown = u64::MAX;
+    while ended.load(Ordering::Relaxed) < WORKERS {
+        let percent = total.load(Ordering::Relaxed) * 100 / size.max(1);
+        if percent != shown {
+            shown = percent;
+            progress(percent.min(100) as f32 / 100.0);
         }
-        let path = piece_path(dir, want.name, i);
-        let r = fetch_piece(
-            source,
-            &path,
-            want.name,
-            bounds(want.size, i),
-            &shared.total,
-            cancel,
-        );
-        if r != Pieces::Joined {
-            shared.failed.store(true, Ordering::Relaxed);
-            worst = r;
-            break;
-        }
+        std::thread::sleep(Duration::from_millis(100));
     }
-    shared.ended.fetch_add(1, Ordering::Relaxed);
-    worst
 }
 
-/// The outcome that stops the download, if any (a wrong digest also takes the pieces away).
-fn worst_of(results: &[Pieces], cancel: &AtomicBool, dir: &Path, name: &str) -> Option<Pieces> {
+/// The worst of the workers' results (`None`: every piece is there); pieces that do not match
+/// the file are removed.
+fn worst(results: &[Pieces], cancel: &AtomicBool, dir: &Path, want: &Wanted<'_>) -> Option<Pieces> {
     if cancel.load(Ordering::Relaxed) || results.contains(&Pieces::Cancelled) {
         return Some(Pieces::Cancelled);
     }
@@ -277,7 +255,7 @@ fn worst_of(results: &[Pieces], cancel: &AtomicBool, dir: &Path, name: &str) -> 
     .into_iter()
     .find(|w| results.contains(w))?;
     if worst == Pieces::Mismatch {
-        remove_pieces(dir, name);
+        remove_pieces(dir, want.name);
     }
     Some(worst)
 }
@@ -285,38 +263,35 @@ fn worst_of(results: &[Pieces], cancel: &AtomicBool, dir: &Path, name: &str) -> 
 /// Joins the pieces into `part` (in order) while the digest is counted; the pieces go.
 fn join(dir: &Path, part: &Path, want: &Wanted<'_>) -> Pieces {
     let _ = std::fs::remove_file(part);
-    let mut out = match std::fs::OpenOptions::new()
+    let Ok(mut out) = std::fs::OpenOptions::new()
         .create(true)
         .append(true)
         .open(part)
-    {
-        Ok(out) => out,
-        Err(e) => return io_failed("open", part, &e),
+    else {
+        return Pieces::Io;
     };
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     let mut done = 0u64;
     for i in 0..pieces(want.size) {
-        let path = piece_path(dir, want.name, i);
-        let mut piece = match std::fs::File::open(&path) {
-            Ok(piece) => piece,
-            Err(e) => return io_failed("open", &path, &e),
+        let Ok(mut piece) = std::fs::File::open(piece_path(dir, want.name, i)) else {
+            return Pieces::Io;
         };
         loop {
             let n = match piece.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => n,
-                Err(e) => return io_failed("read", &path, &e),
+                Err(_) => return Pieces::Io,
             };
             hash.update(&buf[..n]);
-            if let Err(e) = out.write_all(&buf[..n]) {
-                return io_failed("join", part, &e);
+            if out.write_all(&buf[..n]).is_err() {
+                return Pieces::Io;
             }
             done += n as u64;
         }
     }
-    if let Err(e) = out.sync_all() {
-        return io_failed("sync", part, &e);
+    if out.sync_all().is_err() {
+        return Pieces::Io;
     }
     drop(out);
     let digest = hex::encode(hash.finalize());

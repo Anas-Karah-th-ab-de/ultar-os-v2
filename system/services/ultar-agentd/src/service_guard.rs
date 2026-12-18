@@ -69,7 +69,12 @@ impl AgentService {
         let record = audit::request_record(self.next, origin.word(), &brain, mode, acts, quiet)
             .flag("locked", limits.locked)
             .flag("outside", limits.from_outside);
-        self.guard.audit.write(record);
+        // a request that may change something: its record stands before its steps' records
+        if acts {
+            self.guard.audit.write_ordered(record);
+        } else {
+            self.guard.audit.write(record);
+        }
         (self.next, limits)
     }
 
