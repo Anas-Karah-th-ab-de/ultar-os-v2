@@ -1,0 +1,27 @@
+# Intel Wi-Fi (BE200 and relatives) driven by a process instead of by the kernel (ADR
+# docs/architecture/adr-treiber-benutzermodus.md, SECURITY-AUDIT V-07, OFFEN-PLAN 7.24 b,
+# docs/integration/wlan.md "Treiberprozess"). Only where the owner names the card in
+# \ultar\treiberprozess and the kernel can isolate it (its own VT-d domain and interrupt remapping):
+# elsewhere the kernel driver gen-iwl keeps it and this process ends with success. The same code as
+# the kernel driver (drivers/kernel/iwl-pcie); frames of wlan0 over the frame bridge, scan, connect
+# and keys over the WLAN bridge, nl80211 stays in the kernel. A firmware crash ends the process; the
+# kernel resets the card and init starts it again. QEMU has no model of the card: proven on the
+# device only.
+#
+# Its own user (874), the one right device_handle, only Intel network controllers (8086:ffff = every
+# one of the vendor the kernel leaves to user mode; the program binds only the Wi-Fi cards it knows);
+# reads its firmware from /lib/firmware; no bus, no socket.
+exec = "/usr/bin/ultar-wlantreiber"
+user = 874
+# right device_handle: binds the Wi-Fi card of its window through /dev/ultar/pci (svcdev/pci.rs)
+rights = ["device_handle"]
+geraete = ["8086:ffff"]
+# Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
+syscalls = "app"
+restart = "on-failure"
+
+[cgroup]
+# firmware (about 2 MiB) and the DMA buffers of the rings (about 8 MiB)
+"memory.max" = "48M"
+"pids.max" = "4"
+"cpu.weight" = "100"

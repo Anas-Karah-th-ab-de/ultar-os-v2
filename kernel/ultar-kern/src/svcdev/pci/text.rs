@@ -21,6 +21,7 @@ pub fn text() -> alloc::string::String {
     ton::text(&mut s);
     super::kamera::text(&mut s);
     super::hci::text(&mut s);
+    super::wlan::text(&mut s);
     block::text(&mut s);
     if let Some(l) = super::anzeige::line() {
         let _ = writeln!(s, "{l}");

@@ -5,7 +5,7 @@
 //! Ohne Unterbrechungen: der Kern fragt `CSR_INT` und den RX-Status ab. Nur auf Wunsch
 //! (`/data/ultar/entwickler/wlan-start`), weil die Karte danach bis zum Neustart „läuft“.
 
-use super::iwl_trans::{dma, get16, put, put16, put32, put64, Hw, Rx, Trans, CMD_SLOTS, RX_SLOTS};
+use crate::trans::{dma, get16, put, put16, put32, put64, Hw, Rx, Trans, CMD_SLOTS, RX_SLOTS};
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -46,7 +46,7 @@ const INT_FH_RX: u32 = 1 << 31;
 const RB_SIZE_4K: u32 = 1 << 16;
 const EDBG_DEST_DRAM: u32 = 1 << 8;
 const EARLY_DEBUG_EN: u32 = 1 << 4;
-const CSR_MSIX_HW_CAUSE: u64 = super::iwl_trans::CSR_MSIX_HW_CAUSE;
+const CSR_MSIX_HW_CAUSE: u64 = crate::trans::CSR_MSIX_HW_CAUSE;
 const UREG_CHICK: u32 = 0xa0_5c00;
 const UREG_CHICK_MSIX_ENABLE: u32 = 0x0200_0000;
 const MONITOR_BYTES: usize = 1 << 20;
@@ -55,12 +55,12 @@ const MTR_FORMAT_256B: u32 = 0xc_0000;
 
 /// Die Abschnitte der Laufzeit-Firmware: LMAC (vor dem CPU-Trenner), UMAC, ausgelagerte.
 fn sections(fw: &[u8]) -> Result<[Vec<&[u8]>; 3], String> {
-    let (_, tlvs) = super::iwl_fw::parse(fw).ok_or("ucode invalid")?;
+    let (_, tlvs) = crate::fw::parse(fw).ok_or("ucode invalid")?;
     let mut out: [Vec<&[u8]>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     let mut part = 0;
     for t in tlvs.iter().filter(|t| t.typ == 19 && t.data.len() >= 4) {
         let off = u32::from_le_bytes([t.data[0], t.data[1], t.data[2], t.data[3]]);
-        if off == super::iwl_fw::SEP_CPU || off == super::iwl_fw::SEP_PAGING {
+        if off == crate::fw::SEP_CPU || off == crate::fw::SEP_PAGING {
             part = (part + 1).min(2);
             continue;
         }
@@ -70,7 +70,7 @@ fn sections(fw: &[u8]) -> Result<[Vec<&[u8]>; 3], String> {
 }
 
 fn iml(fw: &[u8]) -> Option<&[u8]> {
-    super::iwl_fw::parse(fw)?.1.into_iter().find(|t| t.typ == 52).map(|t| t.data)
+    crate::fw::parse(fw)?.1.into_iter().find(|t| t.typ == 52).map(|t| t.data)
 }
 
 /// Karte bereit machen und einschalten (prepare_card_hw + apm_init der Familie BZ).
@@ -88,7 +88,7 @@ fn power_up(h: &Hw, log: &mut String) -> Result<(), String> {
     }
     h.w(CSR_GP_CNTRL, h.r(CSR_GP_CNTRL) & !GP_BZ_MAC_ACCESS_REQ);
     h.set(CSR_GP_CNTRL, GP_SW_RESET);
-    crate::arch::sleep_us(15_000);
+    crate::platform().sleep_us(15_000);
     h.set(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET);
     if !h.poll(CSR_HW_IF_CONFIG, IF_PCI_OWN_SET, 50) {
         return Err(format!("not ready after reset (hw_if_config {:#x})", h.r(CSR_HW_IF_CONFIG)));
@@ -187,10 +187,10 @@ fn context(h: &Hw, fw: &[u8], rx: &Rx, log: &mut String) -> Result<(u64, u64), S
 
 /// Wartet auf ALIVE, gibt die Empfangspuffer frei und liest die ALIVE-Meldung: SKU, Fehlertabellen.
 fn wait_alive(t: &mut Trans, log: &mut String) -> Result<[u32; 3], String> {
-    let t0 = crate::arch::uptime_ms();
+    let t0 = crate::platform().now_ms();
     let end = t0 + 2000;
-    while t.h.ints() & INT_ALIVE == 0 && crate::arch::uptime_ms() < end {
-        crate::arch::pause();
+    while t.h.ints() & INT_ALIVE == 0 && crate::platform().now_ms() < end {
+        crate::platform().pause();
     }
     if t.h.ints() & INT_ALIVE == 0 {
         return Err(format!(
@@ -201,7 +201,7 @@ fn wait_alive(t: &mut Trans, log: &mut String) -> Result<[u32; 3], String> {
             t.h.r(CSR_FUNC_SCRATCH)
         ));
     }
-    *log += &format!("ALIVE interrupt after {} ms\n", crate::arch::uptime_ms() - t0);
+    *log += &format!("ALIVE interrupt after {} ms\n", crate::platform().now_ms() - t0);
     t.h.w(CSR_INT, INT_ALIVE);
     t.h.w(CSR_MSIX_HW_CAUSE, INT_ALIVE);
     t.rx.restock(&t.h);
@@ -243,7 +243,7 @@ fn pnvm_chunks<'a>(p: &'a [u8], sku: [u32; 3], mac: u32, rf: u32) -> Vec<&'a [u8
 /// Bereich, Türklingel, auf PNVM_INIT_COMPLETE warten.
 fn pnvm(t: &mut Trans, scratch: u64, file: &[u8], sku: [u32; 3], fragmented: bool, log: &mut String) -> Result<(), String> {
     let rev = t.h.r(CSR_HW_REV);
-    let rf = super::gen_iwl::rf_id(t.h.bar);
+    let rf = t.h.r(0x09c);
     let chunks = pnvm_chunks(file, sku, (rev >> 4) & 0xfff, (rf >> 12) & 0xfff);
     if chunks.is_empty() {
         return Err(String::from("no PNVM section for this SKU/HW"));
@@ -280,7 +280,7 @@ fn pnvm(t: &mut Trans, scratch: u64, file: &[u8], sku: [u32; 3], fragmented: boo
 fn commands(t: &mut Trans, fw: &[u8], log: &mut String) -> Result<(), String> {
     let a = t.send((0x2, 0x03), &4u32.to_le_bytes())?;
     *log += &format!("INIT_EXTENDED_CFG answered ({} bytes)\n", a.len());
-    let (phy, flow, event) = super::iwl_fw::phy_defaults(fw);
+    let (phy, flow, event) = crate::fw::phy_defaults(fw);
     let mut p = Vec::with_capacity(28);
     for v in [phy, flow, event, 0, 0, 0, 0] {
         p.extend_from_slice(&v.to_le_bytes());
@@ -307,7 +307,7 @@ fn commands(t: &mut Trans, fw: &[u8], log: &mut String) -> Result<(), String> {
 }
 
 /// MAC-Adresse aus den CSR (BZ: ab 0x30; zuerst die vom Hersteller gesetzte, sonst die aus dem OTP).
-pub(super) fn mac(h: &Hw) -> [u8; 6] {
+pub fn mac(h: &Hw) -> [u8; 6] {
     let flip = |a: u32, b: u32| {
         let (x, y) = (a.to_le_bytes(), b.to_le_bytes());
         [x[3], x[2], x[1], x[0], y[1], y[0]]
@@ -319,29 +319,29 @@ pub(super) fn mac(h: &Hw) -> [u8; 6] {
     m
 }
 
-pub(super) fn fmt_mac(m: &[u8; 6]) -> String {
+pub fn fmt_mac(m: &[u8; 6]) -> String {
     m.iter().map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(":")
 }
 
 /// Stufe W1b/W2 für die Karte an `bar` mit der Firmware `fw`: Bericht für `/proc/ultar/wlan` und –
 /// wenn alles lief – die Karte im Betrieb.
-pub fn start(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm_file: Option<&[u8]>) -> (String, Option<Trans>) {
-    let h = Hw { bar, dma };
+pub fn start(fw: &[u8], pnvm_file: Option<&[u8]>) -> (String, Option<Trans>) {
+    let h = Hw::new();
     let mut log = String::new();
     let r = power_up(&h, &mut log).and_then(|_| Rx::alloc(&h)).and_then(|rx| {
         let (q, scratch) = context(&h, fw, &rx, &mut log)?;
-        let mut t = Trans::new(Hw { bar, dma }, rx, q)?;
+        let mut t = Trans::new(Hw::new(), rx, q)?;
         let sku = wait_alive(&mut t, &mut log)?;
         // BZ: das in der Firmware eingebettete PNVM hat Vorrang (passt zur Firmware-Version).
-        let embedded = super::iwl_fw::embedded_pnvm(fw);
+        let embedded = crate::fw::embedded_pnvm(fw);
         if let Some(p) = embedded.or(pnvm_file) {
             log += if embedded.is_some() { "pnvm embedded\n" } else { "pnvm file\n" };
-            pnvm(&mut t, scratch, p, sku, super::iwl_fw::has_capa(fw, 32), &mut log)?;
+            pnvm(&mut t, scratch, p, sku, crate::fw::has_capa(fw, 32), &mut log)?;
         }
         commands(&mut t, fw, &mut log)?;
         // die Fassung des Energiebefehls, den die Verbindung nach der Assoziation sendet
-        let power = super::iwl_fw::cmd_version(fw, ultar_iwl::power::MAC_POWER_OPCODE);
-        super::iwl_fw::MAC_POWER_VERSION.store(power.unwrap_or(0), core::sync::atomic::Ordering::Relaxed);
+        let power = crate::fw::cmd_version(fw, ultar_iwl::power::MAC_POWER_OPCODE);
+        crate::fw::MAC_POWER_VERSION.store(power.unwrap_or(0), core::sync::atomic::Ordering::Relaxed);
         log += &format!("MAC_PM_POWER_TABLE version {}\n", power.map_or(alloc::string::String::from("unnamed"), |v| format!("{v}")));
         Ok(t)
     });

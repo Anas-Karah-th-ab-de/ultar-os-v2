@@ -1,0 +1,18 @@
+[package]
+name = "ultar-iwl-pcie"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Intel Wi-Fi (BZ family, BE200) on PCIe: transport rings, firmware start, station and link management - no_std, generic over register and DMA access, shared by the Ultar kernel driver and its driver process"
+
+[lib]
+name = "ultar_iwl_pcie"
+path = "src/lib.rs"
+
+[dependencies]
+ultar-iwl = { path = "../iwl" }
+spin = { version = "0.9", default-features = false, features = ["mutex", "spin_mutex", "once"] }
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

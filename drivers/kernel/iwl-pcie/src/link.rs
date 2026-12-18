@@ -3,8 +3,8 @@
 //! der Abbau in der Reihenfolge des Linux-Treibers (`iwlmld`). Zustand und Rahmenweg liegen in
 //! `iwl_dev.rs`.
 
-use super::iwl_dev::{Ap, Event, Wlan};
-use super::iwl_keys::GroupKey;
+use crate::dev::{Ap, Event, Wlan};
+use crate::keys::GroupKey;
 use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
@@ -40,7 +40,7 @@ const ON_CHANNEL_WAIT_MS: u64 = 300;
 impl Wlan {
     /// Mit dem Zugangspunkt `bssid` verbinden (er muss in der letzten Suche vorkommen), mit offener
     /// Authentisierung.
-    pub(super) fn connect(&mut self, bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String> {
+    pub fn connect(&mut self, bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>) -> Result<(), String> {
         self.begin(bssid)?;
         let r = self.authenticate(bssid).and_then(|()| {
             self.note("authenticated");
@@ -58,13 +58,13 @@ impl Wlan {
         // dem Verbinden an und sähe wie das Ende der neuen Verbindung aus
         self.events.retain(|e| !matches!(e, Event::Disconnected { .. }));
         let bss = self.scan.iter().find(|b| b.bssid == bssid).cloned().ok_or("network not in the scan results")?;
-        let s = format!("connect {} channel {} ssid {:?}", super::iwl_boot::fmt_mac(&bssid), bss.channel, core::str::from_utf8(bss.ssid()).unwrap_or("?"));
+        let s = format!("connect {} channel {} ssid {:?}", crate::boot::fmt_mac(&bssid), bss.channel, core::str::from_utf8(bss.ssid()).unwrap_or("?"));
         self.note(&s);
-        let ht = super::iwl_ht::offered(&bss);
-        let (vht, vht_skipped) = super::iwl_ht::offered_vht(&bss, ht.as_ref());
+        let ht = crate::ht::offered(&bss);
+        let (vht, vht_skipped) = crate::ht::offered_vht(&bss, ht.as_ref());
         let phy = ht.map_or((0, 0), |h| (h.width() as u8, h.ctrl_pos()));
         self.send(cmd::PHY_CONTEXT, &cmd::phy_context(cmd::ADD, bss.channel, Band::of_channel(bss.channel), phy.0, phy.1))?;
-        self.ap = Some(Ap { radio: super::iwl_dev::Radio { ht, vht, vht_skipped, phy, ..Default::default() }, ..Ap::new(&bss) });
+        self.ap = Some(Ap { radio: crate::dev::Radio { ht, vht, vht_skipped, phy, ..Default::default() }, ..Ap::new(&bss) });
         let r = self.prepare(&bss);
         self.or_teardown(r)
     }
@@ -98,7 +98,7 @@ impl Wlan {
 
     /// Einen Authentisierungsrahmen senden, den `netd` gebaut hat (SAE). Der erste für einen
     /// Zugangspunkt richtet die Verbindung ein; die Antworten gehen als Ereignis hinauf.
-    pub(super) fn auth_frame(&mut self, bssid: Mac, algorithm: u16, transaction: u16, status: u16, body: &[u8]) -> Result<(), String> {
+    pub fn auth_frame(&mut self, bssid: Mac, algorithm: u16, transaction: u16, status: u16, body: &[u8]) -> Result<(), String> {
         if !self.ap.as_ref().is_some_and(|a| a.bssid == bssid && a.external_auth && !a.authorized) {
             self.begin(bssid)?;
             if let Some(a) = self.ap.as_mut() {
@@ -113,7 +113,7 @@ impl Wlan {
     }
 
     /// Nach der Authentisierung durch `netd`: assoziieren. `mfp`: Verwaltungsrahmen werden geschützt.
-    pub(super) fn associate_after_auth(&mut self, bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>, mfp: bool) -> Result<(), String> {
+    pub fn associate_after_auth(&mut self, bssid: Mac, ssid: &[u8], rsn: Option<&[u8]>, mfp: bool) -> Result<(), String> {
         match self.ap.as_mut().filter(|a| a.bssid == bssid && a.external_auth) {
             Some(a) => a.mfp.on = mfp,
             None => return Err(String::from("not authenticated with this access point")),
@@ -123,7 +123,7 @@ impl Wlan {
     }
 
     /// Ein Verwaltungsrahmen (kein Bakeninhalt) an uns: Antworten der Anmeldung, Abmeldung, SA Query.
-    pub(super) fn mgmt_frame(&mut self, m: &rx::Mpdu<'_>) {
+    pub fn mgmt_frame(&mut self, m: &rx::Mpdu<'_>) {
         if m.header.get(4..10) != Some(&self.mac[..]) {
             return;
         }
@@ -213,10 +213,10 @@ impl Wlan {
                     a.session = true;
                 }
             }
-            let end = crate::arch::uptime_ms() + ON_CHANNEL_WAIT_MS;
-            while self.ap.as_ref().is_some_and(|a| a.session && !a.on_channel) && crate::arch::uptime_ms() < end {
+            let end = crate::platform().now_ms() + ON_CHANNEL_WAIT_MS;
+            while self.ap.as_ref().is_some_and(|a| a.session && !a.on_channel) && crate::platform().now_ms() < end {
                 self.pump();
-                crate::arch::pause();
+                crate::platform().pause();
             }
         }
         self.note("no air time on the channel yet");
@@ -291,7 +291,7 @@ impl Wlan {
     /// Abstand der Lebenszeichen nach dem Bakentakt. Lehnt die Firmware ab, bleibt die Verbindung.
     fn stay_awake(&mut self, bss: &Bss) {
         let keep_alive = ultar_iwl::power::keep_alive_s(bss.beacon_interval, bss.dtim_period());
-        let version = match super::iwl_fw::MAC_POWER_VERSION.load(core::sync::atomic::Ordering::Relaxed) {
+        let version = match crate::fw::MAC_POWER_VERSION.load(core::sync::atomic::Ordering::Relaxed) {
             0 => None,
             v => Some(v),
         };
@@ -312,14 +312,14 @@ impl Wlan {
         let id = seq.to_le_bytes();
         if self.tx_mgmt(&frame::sa_query_ask(bssid, self.mac, seq, id)).is_ok() {
             if let Some(a) = self.ap.as_mut() {
-                a.mfp.sa_query = Some((id, crate::arch::uptime_ms() + SA_QUERY_MS));
+                a.mfp.sa_query = Some((id, crate::platform().now_ms() + SA_QUERY_MS));
             }
         }
     }
 
     /// Blieb die Antwort auf die eigene SA Query aus, ist die Verbindung zu Ende.
-    pub(super) fn sa_query_tick(&mut self) {
-        let due = self.ap.as_ref().and_then(|a| a.mfp.sa_query).is_some_and(|q| crate::arch::uptime_ms() >= q.1);
+    pub fn sa_query_tick(&mut self) {
+        let due = self.ap.as_ref().and_then(|a| a.mfp.sa_query).is_some_and(|q| crate::platform().now_ms() >= q.1);
         if due {
             self.note("access point no longer knows this station");
             self.teardown();
@@ -329,10 +329,10 @@ impl Wlan {
 
     /// Eine Zeit lang nur empfangen.
     fn idle(&mut self, ms: u64) {
-        let end = crate::arch::uptime_ms() + ms;
-        while crate::arch::uptime_ms() < end {
+        let end = crate::platform().now_ms() + ms;
+        while crate::platform().now_ms() < end {
             self.pump();
-            crate::arch::pause();
+            crate::platform().pause();
         }
     }
 
@@ -350,15 +350,15 @@ impl Wlan {
     }
 
     /// Den Port öffnen: Datenverkehr frei (bei WPA nach dem Handschlag).
-    pub(super) fn authorize(&mut self) -> Result<(), String> {
+    pub fn authorize(&mut self) -> Result<(), String> {
         let (bssid, pmf, ht) = self.ap.as_ref().map(|a| (a.bssid, a.mfp.on, a.radio.ht)).ok_or("not connected")?;
         self.send(cmd::STA_CONFIG, &cmd::sta_config(bssid, pmf, ht.as_ref()))?;
         self.end_session()?;
         if let Some(a) = self.ap.as_mut() {
             a.authorized = true;
-            a.radio.opened_at = Some(crate::arch::uptime_ms());
+            a.radio.opened_at = Some(crate::platform().now_ms());
         }
-        super::iwl_dev::healthy();
+        crate::dev::healthy();
         self.note("port open");
         Ok(())
     }
@@ -367,7 +367,7 @@ impl Wlan {
     /// den Integritäts-Gruppenschlüssel der geschützten Verwaltungsrahmen (Index 4/5).
     /// A 32-byte key is the TKIP group key of a WPA/WPA2 mixed network (nl80211 order, receive
     /// only); a pairwise key is never TKIP.
-    pub(super) fn install_key(&mut self, group: bool, idx: u8, key: &[u8], rsc: u64) -> Result<(), String> {
+    pub fn install_key(&mut self, group: bool, idx: u8, key: &[u8], rsc: u64) -> Result<(), String> {
         let pmf = self.ap.as_ref().map(|a| a.mfp.on).ok_or("not connected")?;
         let (id, kind, name) = match (group, idx, key.len()) {
             (false, _, 16) => (0, KeyKind::Pairwise { mfp: pmf }, "pairwise"),
@@ -417,7 +417,7 @@ impl Wlan {
     /// Zugangspunkt) – in der Reihenfolge des Linux-Treibers: Warteschlangen leeren, MAC nicht mehr
     /// assoziiert, Schlüssel, Warteschlangen und Station entfernen, Link stilllegen, entfernen und neu
     /// anlegen, Kanal entfernen. Danach ist die Karte wie nach `configure`.
-    pub(super) fn teardown(&mut self) {
+    pub fn teardown(&mut self) {
         let Some(ap) = self.ap.take() else { return };
         self.vht_verdict(&ap.radio);
         // Empfangssitzungen gebündelter Rahmen zuerst (wie Linux vor dem Entfernen der Station);
@@ -438,7 +438,7 @@ impl Wlan {
     }
 
     /// Verbindung trennen: Abmeldung an den Zugangspunkt, dann abbauen.
-    pub(super) fn disconnect(&mut self, reason: u16) {
+    pub fn disconnect(&mut self, reason: u16) {
         let Some(bssid) = self.ap.as_ref().map(|a| a.bssid) else { return };
         let protected = self.ap.as_ref().is_some_and(|a| a.mfp.on && a.pairwise);
         if let Some(a) = self.ap.as_mut() {
@@ -446,8 +446,8 @@ impl Wlan {
         }
         let seq = self.next_seq();
         let _ = self.tx_mgmt(&frame::deauth(bssid, self.mac, seq, reason, protected));
-        let end = crate::arch::uptime_ms() + 30;
-        while crate::arch::uptime_ms() < end {
+        let end = crate::platform().now_ms() + 30;
+        while crate::platform().now_ms() < end {
             self.pump();
         }
         self.teardown();

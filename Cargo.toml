@@ -23,6 +23,7 @@ members = [
     "system/services/ultar-tontreiber",
     "system/services/ultar-anzeigetreiber",
     "system/services/ultar-usb4treiber",
+    "system/services/ultar-wlantreiber",
     "system/core/ultar-busd",
     "system/services/ultar-logd",
     "system/core/ultar-profile",
@@ -160,7 +161,9 @@ members = [
 # ultar-netztreiber (RTL8168 receive descriptors).
 # drivers/kernel/uac: USB Audio Class rules of the kernel (its own workspace), also a dependency of
 # ultar-usbtreiber
-exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4"]
+# drivers/kernel/iwl, drivers/kernel/iwl-pcie: the Wi-Fi driver of the kernel (own workspaces), also
+# the code of ultar-wlantreiber
+exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie"]
 
 [workspace.package]
 version = "0.9.8"

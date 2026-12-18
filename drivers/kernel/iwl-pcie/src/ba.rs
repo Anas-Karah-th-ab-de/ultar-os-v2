@@ -8,7 +8,7 @@
 //! Unterlage: `iwl_mld_ampdu_rx_start`/`iwl_mld_reorder`/`iwl_mld_is_dup`/`iwl_mld_check_pn` des
 //! Linux-Treibers (beschrieben, eigener Code).
 
-use super::iwl_dev::Wlan;
+use crate::dev::Wlan;
 use alloc::format;
 use alloc::vec::Vec;
 use ultar_iwl::ba::{self, AddbaRequest, Mark, Reorder, Verdict};
@@ -18,23 +18,23 @@ use ultar_iwl::{cmd, rx, Mac};
 /// Eine Empfangssitzung: Verkehrsklasse, Sitzung der Firmware, Umordnungspuffer (ganze
 /// Empfangspakete, wie sie die Firmware lieferte, mit dem Befund der Wiederholprüfung: darf die
 /// Paketnummer die des vorigen Teilrahmens sein).
-pub(super) struct RxSession {
-    pub(super) tid: u8,
-    pub(super) baid: u8,
+pub struct RxSession {
+    pub tid: u8,
+    pub baid: u8,
     token: u8,
     buf: Reorder<(Vec<u8>, bool)>,
 }
 
 /// Der Datenweg einer Karte: Folgenummern, Empfangssitzungen und Zähler (seit dem Start der Firmware).
 #[derive(Default)]
-pub(super) struct DataPath {
+pub struct DataPath {
     /// Folgenummer der Verwaltungsrahmen …
-    pub(super) seq: u16,
+    pub seq: u16,
     /// … und eigene der QoS-Datenrahmen (TID 0): ein Empfänger mit Block-Ack-Sitzung wartet sonst
     /// auf Nummern, die als Verwaltungsrahmen hinausgingen.
     data_seq: u16,
     /// Empfangssitzungen gebündelter Rahmen.
-    pub(super) rx: Vec<RxSession>,
+    pub rx: Vec<RxSession>,
     /// Angenommene und abgelehnte ADDBA-Anfragen, beendete Sitzungen.
     accepted: u32,
     declined: u32,
@@ -45,15 +45,15 @@ pub(super) struct DataPath {
     /// Einzeln gesendete Datenrahmen, die der Zugangspunkt nicht bestätigt hat.
     tx_failed: u32,
     /// Wiederholte Unicast-Datenrahmen des Zugangspunkts (je TID) …
-    pub(super) repeats: Repeats,
+    pub repeats: Repeats,
     /// … und die Paketnummern des paarweisen Schlüssels (je TID; neu mit jedem Schlüssel).
-    pub(super) pn: PnTrack,
+    pub pn: PnTrack,
     /// Verworfene Rahmen mit alter Paketnummer (paarweise und Gruppe).
     replays: u32,
     /// Dieselben, nach Art (HW-3 K5: „replayed 431“ ohne Hinweis auf die Ursache).
     replay_kinds: ReplayKinds,
     /// Datenrahmen des Zugangspunkts, die weitergingen oder fehlten (für die Fehlersuche am Gerät).
-    pub(super) rx_count: RxCount,
+    pub rx_count: RxCount,
 }
 
 /// Verworfene Paketnummern nach Art: an eine Gruppe, mit unbekanntem Gruppenschlüssel, gleich der
@@ -73,16 +73,16 @@ struct ReplayKinds {
 const ETH_P_ARP: u16 = 0x0806;
 
 #[derive(Default)]
-pub(super) struct RxCount {
-    pub(super) unicast: u64,
-    pub(super) group: u64,
-    pub(super) arp: u64,
-    pub(super) undecrypted: u32,
+pub struct RxCount {
+    pub unicast: u64,
+    pub group: u64,
+    pub arp: u64,
+    pub undecrypted: u32,
 }
 
 impl DataPath {
     /// Nächste Folgenummer der QoS-Datenrahmen (TID 0).
-    pub(super) fn next_data_seq(&mut self) -> u16 {
+    pub fn next_data_seq(&mut self) -> u16 {
         self.data_seq = (self.data_seq + 1) & 0x0fff;
         self.data_seq
     }
@@ -91,7 +91,7 @@ impl DataPath {
 impl Wlan {
     /// Meldungen des Datenwegs: Sendeergebnis, Block-Ack-Meldung, Freigaben des Umordnens.
     /// `true`: die Meldung war eine davon.
-    pub(super) fn datapath_notif(&mut self, p: &rx::Packet<'_>) -> bool {
+    pub fn datapath_notif(&mut self, p: &rx::Packet<'_>) -> bool {
         if p.is(cmd::notif::TX_RESP) {
             // ein einzeln gesendeter Rahmen: frei bis zum gemeldeten Index (wie Linux, nicht gezählt)
             let Some(r) = rx::tx_result(p.payload) else { return true };
@@ -139,7 +139,7 @@ impl Wlan {
 
     /// Ein Block-Ack-Aktionsrahmen des Zugangspunkts: ADDBA-Anfrage annehmen oder ablehnen,
     /// DELBA beendet die Sitzung. `protected`: Verwaltungsrahmen sind geschützt.
-    pub(super) fn block_ack_action(&mut self, bssid: Mac, body: &[u8], protected: bool) {
+    pub fn block_ack_action(&mut self, bssid: Mac, body: &[u8], protected: bool) {
         if let Some(req) = ba::addba_request(body) {
             let status = match self.ba_start(&req) {
                 Ok(()) => ba::SUCCESS,
@@ -192,7 +192,7 @@ impl Wlan {
     }
 
     /// Die Empfangssitzung der Klasse `tid` beenden: Firmware, dann alles Wartende hinauf.
-    pub(super) fn ba_stop(&mut self, tid: u8) -> bool {
+    pub fn ba_stop(&mut self, tid: u8) -> bool {
         let Some(i) = self.dp.rx.iter().position(|s| s.tid == tid) else { return false };
         let mut s = self.dp.rx.remove(i);
         let _ = self.send(cmd::RX_BAID_CONFIG, &cmd::baid_remove(tid));
@@ -208,7 +208,7 @@ impl Wlan {
     /// Ein empfangener Rahmen einer Sitzung: `true`, wenn der Puffer ihn übernommen, verworfen
     /// oder schon weitergegeben hat; `false`: er gehört zu keiner Sitzung und geht direkt hinauf.
     /// Umgeordnet werden nur Unicast-QoS-Datenrahmen mit Inhalt (wie Linux).
-    pub(super) fn ba_rx_frame(&mut self, raw: &[u8], m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
+    pub fn ba_rx_frame(&mut self, raw: &[u8], m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
         let r = m.reorder;
         if r.baid == rx::NO_BAID || m.frame_control() & 0x00fc != 0x0088 || m.header.get(4).is_some_and(|b| b & 1 != 0) {
             return false;
@@ -230,7 +230,7 @@ impl Wlan {
     }
 
     /// Die Firmware lässt die Rahmen der Sitzung `baid` vor `nssn` frei (Zeitablauf oder BAR).
-    pub(super) fn ba_release(&mut self, baid: u8, nssn: u16) {
+    pub fn ba_release(&mut self, baid: u8, nssn: u16) {
         let mut out = Vec::new();
         if let Some(s) = self.dp.rx.iter_mut().find(|s| s.baid == baid) {
             s.buf.release(nssn, &mut out);
@@ -250,7 +250,7 @@ impl Wlan {
     /// Ankunft eines Rahmens (vor dem Umordnen): Unicast-Daten des Zugangspunkts, die er
     /// wiederholt gesendet hat, fallen weg (`None`). `Some(true)`: ein späterer Teilrahmen des
     /// zuletzt gesehenen A-MSDU, der dessen Paketnummer tragen darf.
-    pub(super) fn rx_arrive(&mut self, m: &rx::Mpdu<'_>) -> Option<bool> {
+    pub fn rx_arrive(&mut self, m: &rx::Mpdu<'_>) -> Option<bool> {
         let fc = m.frame_control();
         // Daten mit Inhalt (keine Null-Rahmen), an uns allein, vom verbundenen Zugangspunkt
         let unicast_data = fc & 0x000c == 0x0008 && fc & 0x0040 == 0 && m.header.get(4).is_some_and(|b| b & 1 == 0);
@@ -264,7 +264,7 @@ impl Wlan {
     /// Paketnummer eines mit CCMP entschlüsselten Datenrahmens (nach dem Umordnen): Unicast gegen
     /// den paarweisen Schlüssel, Gruppenrahmen gegen ihren Gruppenschlüssel, je TID. `false`:
     /// eine alte oder wiederholte Nummer (oder ein Gruppenschlüssel, den der Treiber nicht kennt).
-    pub(super) fn rx_fresh(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
+    pub fn rx_fresh(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) -> bool {
         let Some((key, pn)) = m.ccmp else { return true };
         let Some(place) = guard::place(m.header) else { return false };
         let group = m.header.get(4).is_some_and(|b| b & 1 != 0);
@@ -299,7 +299,7 @@ impl Wlan {
 
     /// Ein Datenrahmen des Zugangspunkts geht nach oben: an uns allein oder an eine Gruppe, ARP
     /// eigens (Anzeige `rx data …`: kommen Rundrufe wie ARP-Fragen anderer Geräte an?).
-    pub(super) fn count_rx(&mut self, m: &rx::Mpdu<'_>) {
+    pub fn count_rx(&mut self, m: &rx::Mpdu<'_>) {
         let c = &mut self.dp.rx_count;
         if m.header.get(4).is_some_and(|b| b & 1 != 0) {
             c.group += 1;
@@ -312,13 +312,13 @@ impl Wlan {
     }
 
     /// Neuer paarweiser Schlüssel oder neue Verbindung: Paketnummern und Folgenummern zählen neu.
-    pub(super) fn rx_guard_reset(&mut self) {
+    pub fn rx_guard_reset(&mut self) {
         self.dp.repeats = Repeats::default();
         self.dp.pn = PnTrack::default();
     }
 
     /// Datenweg für `/sys/kernel/ultar/wlan`: zurückgegebene Senderahmen, Sitzungen.
-    pub(super) fn ba_text(&self) -> alloc::string::String {
+    pub fn ba_text(&self) -> alloc::string::String {
         let (d, dp) = (&self.data_q, &self.dp);
         let mut t = format!(
             "tx data done {} single {} aggregated, failed {}, bad index {}\nblock ack tx sent {} acked {}; rx sessions {} accepted {} declined {} ended {}\nrx repeated {} replayed {} (group {} unknown key {} equal {} retry {})\nrx data unicast {} group {} arp {}, not decrypted {}\n",

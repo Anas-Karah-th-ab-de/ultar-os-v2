@@ -6,7 +6,7 @@
 //! Die Nutzlasten der Firmware-Befehle und die 802.11-Rahmen baut `ultar-iwl` (rein, getestet);
 //! hier liegen Ablauf und Zustand. Raten: 802.11a/g, 802.11n und 802.11ac (`iwl_ht.rs`); HE folgt.
 
-use super::iwl_trans::{Trans, TxQ};
+use crate::trans::{Trans, TxQ};
 use alloc::collections::VecDeque;
 use alloc::format;
 use alloc::string::String;
@@ -17,7 +17,7 @@ use ultar_iwl::frame::{self, Bss, Mgmt};
 use ultar_iwl::{rx, Mac};
 
 /// Die eine WLAN-Karte im Betrieb (`None`: keine oder nicht gestartet).
-pub(super) static WLAN: Mutex<Option<Wlan>> = Mutex::new(None);
+pub static WLAN: Mutex<Option<Wlan>> = Mutex::new(None);
 
 /// Sendebefehl-Flags (`IWL_TX_FLAGS_*`).
 const TX_ENCRYPT_DIS: u16 = 1 << 1;
@@ -36,7 +36,7 @@ const MISSED_SINCE_RX: u32 = 6;
 const RX_QUEUE: usize = 256;
 
 /// Was `nl80211` an Ereignissen weitergibt.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
     /// Die Netzsuche ist fertig.
     ScanDone,
@@ -49,67 +49,67 @@ pub enum Event {
 }
 
 /// Der verbundene Zugangspunkt.
-pub(super) struct Ap {
-    pub(super) bssid: Mac,
-    pub(super) channel: u8,
+pub struct Ap {
+    pub bssid: Mac,
+    pub channel: u8,
     /// Schlüssel für Unicast liegt in der Karte: Datenrahmen gehen verschlüsselt.
-    pub(super) pairwise: bool,
+    pub pairwise: bool,
     /// Gruppenschlüssel in der Karte (Index).
-    pub(super) group_keys: Vec<super::iwl_keys::GroupKey>,
+    pub group_keys: Vec<crate::keys::GroupKey>,
     /// Station und Warteschlangen des Zugangspunkts sind in der Firmware angelegt.
-    pub(super) station: bool,
+    pub station: bool,
     /// Der Sitzungsschutz (Funk bleibt auf dem Kanal) läuft; ein zweites Entfernen lässt die
     /// Firmware abstürzen (UMAC 0x201010a3).
-    pub(super) session: bool,
+    pub session: bool,
     /// Der Sitzungsschutz hat begonnen: der Funk steht auf dem Kanal des Zugangspunkts.
-    pub(super) on_channel: bool,
+    pub on_channel: bool,
     /// Die Assoziation steht.
-    pub(super) associated: bool,
+    pub associated: bool,
     /// Der Port ist offen (nach dem Handschlag oder bei einem offenen Netz).
-    pub(super) authorized: bool,
-    pub(super) signal_dbm: i8,
+    pub authorized: bool,
+    pub signal_dbm: i8,
     /// Der Link, wie er zuletzt in der Firmware eingestellt wurde (der Abbau nennt dieselben Werte).
-    pub(super) link: Option<Link>,
+    pub link: Option<Link>,
     /// Der Zugangspunkt, wie die Suche ihn sah.
-    pub(super) bss: Bss,
+    pub bss: Bss,
     /// Die Authentisierung führt `netd` (SAE): Authentisierungsrahmen gehen als Ereignis hinauf.
-    pub(super) external_auth: bool,
+    pub external_auth: bool,
     /// Schutz der Verwaltungsrahmen.
-    pub(super) mfp: Mfp,
+    pub mfp: Mfp,
     /// Funkkanal und 802.11n.
-    pub(super) radio: Radio,
+    pub radio: Radio,
 }
 
 /// Schutz der Verwaltungsrahmen einer Verbindung (WPA3).
 #[derive(Default)]
-pub(super) struct Mfp {
+pub struct Mfp {
     /// Der Schutz ist ausgehandelt.
-    pub(super) on: bool,
+    pub on: bool,
     /// Integritäts-Gruppenschlüssel in der Karte (Index 4/5).
-    pub(super) igtks: Vec<u8>,
+    pub igtks: Vec<u8>,
     /// Eigene SA Query (Kennung, Frist): läuft sie ohne Antwort ab, kennt der Zugangspunkt uns nicht mehr.
-    pub(super) sa_query: Option<([u8; 2], u64)>,
+    pub sa_query: Option<([u8; 2], u64)>,
 }
 
 /// Funkkanal einer Verbindung.
 #[derive(Default)]
-pub(super) struct Radio {
+pub struct Radio {
     /// 802.11n: was der Zugangspunkt bietet (`None`: nur die alten Raten).
-    pub(super) ht: Option<ultar_iwl::ht::HtPeer>,
+    pub ht: Option<ultar_iwl::ht::HtPeer>,
     /// 802.11ac: was der Zugangspunkt bietet (`None`: höchstens 802.11n).
-    pub(super) vht: Option<ultar_iwl::vht::VhtPeer>,
+    pub vht: Option<ultar_iwl::vht::VhtPeer>,
     /// Der Zugangspunkt bietet 802.11ac, es blieb nach einem gescheiterten Versuch aber aus.
-    pub(super) vht_skipped: bool,
+    pub vht_skipped: bool,
     /// Wann der Port geöffnet wurde (`None`: nie).
-    pub(super) opened_at: Option<u64>,
+    pub opened_at: Option<u64>,
     /// Empfangene Datenrahmen seit dem Öffnen des Ports.
-    pub(super) rx_open: u32,
+    pub rx_open: u32,
     /// Breite und Lage des Hauptkanals, mit denen der Funkkanal angelegt wurde.
-    pub(super) phy: (u8, u8),
+    pub phy: (u8, u8),
 }
 
 impl Ap {
-    pub(super) fn new(bss: &Bss) -> Ap {
+    pub fn new(bss: &Bss) -> Ap {
         Ap {
             bssid: bss.bssid,
             channel: bss.channel,
@@ -131,37 +131,37 @@ impl Ap {
 }
 
 pub struct Wlan {
-    pub(super) t: Trans,
+    pub t: Trans,
     pub mac: Mac,
-    pub(super) scan: Vec<Bss>,
-    pub(super) scanning: bool,
-    pub(super) scan_uid: u32,
-    pub(super) ap: Option<Ap>,
-    pub(super) mgmt_q: TxQ,
-    pub(super) data_q: TxQ,
+    pub scan: Vec<Bss>,
+    pub scanning: bool,
+    pub scan_uid: u32,
+    pub ap: Option<Ap>,
+    pub mgmt_q: TxQ,
+    pub data_q: TxQ,
     /// Folgenummern, gebündelte Rahmen, Zähler des Datenwegs (`iwl_ba.rs`).
-    pub(super) dp: super::iwl_ba::DataPath,
-    pub(super) mgmt_in: VecDeque<Mgmt>,
-    pub(super) rx_eth: VecDeque<Vec<u8>>,
-    pub(super) events: VecDeque<Event>,
-    pub(super) log: String,
+    pub dp: crate::ba::DataPath,
+    pub mgmt_in: VecDeque<Mgmt>,
+    pub rx_eth: VecDeque<Vec<u8>>,
+    pub events: VecDeque<Event>,
+    pub log: String,
     /// Die Firmware ist abgestürzt; `poll` startet sie neu.
-    pub(super) dead: bool,
+    pub dead: bool,
     /// Abgelehnte Senderahmen (Port zu, Warteschlange voll).
-    pub(super) tx_errors: u32,
+    pub tx_errors: u32,
 }
 
 impl Wlan {
-    pub(super) fn note(&mut self, s: &str) {
+    pub fn note(&mut self, s: &str) {
         if self.log.len() > 8192 {
             let cut = self.log.len() - 4096;
             let at = self.log[cut..].find('\n').map_or(cut, |i| cut + i + 1);
             self.log.drain(..at);
         }
-        self.log += &format!("[{}] {s}\n", crate::arch::uptime_ms());
+        self.log += &format!("[{}] {s}\n", crate::platform().now_ms());
     }
 
-    pub(super) fn send(&mut self, id: cmd::Id, payload: &[u8]) -> Result<Vec<u8>, String> {
+    pub fn send(&mut self, id: cmd::Id, payload: &[u8]) -> Result<Vec<u8>, String> {
         if self.dead {
             return Err(String::from("firmware stopped, restart pending"));
         }
@@ -177,7 +177,7 @@ impl Wlan {
         if !self.dead && self.t.h.fw_failed() {
             self.dead = true;
             let s = format!("firmware error{}", self.t.fw_error());
-            crate::kprintln!("[wlan] {s}");
+            crate::platform().log(&s);
             self.note(&s);
         }
     }
@@ -203,7 +203,7 @@ impl Wlan {
     }
 
     /// Alles Eingetroffene verarbeiten.
-    pub(super) fn pump(&mut self) {
+    pub fn pump(&mut self) {
         if self.dead {
             return;
         }
@@ -222,7 +222,7 @@ impl Wlan {
         if p.is(cmd::notif::RX_MPDU) {
             if let Some(m) = rx::mpdu(p.payload) {
                 // TKIP-Gruppenrahmen, dann wiederholte Rahmen (vor dem Umordnen), dann Block Ack
-                let same_pn = if super::iwl_keys::admit(self.ap.as_mut(), &m) { self.rx_arrive(&m) } else { None };
+                let same_pn = if crate::keys::admit(self.ap.as_mut(), &m) { self.rx_arrive(&m) } else { None };
                 if let Some(same) = same_pn.filter(|&same| !self.ba_rx_frame(raw, &m, same)) {
                     self.frame_in(&m, same);
                 }
@@ -258,7 +258,7 @@ impl Wlan {
     }
 
     /// `same_pn`: ein späterer A-MSDU-Teilrahmen, der die Paketnummer des vorigen tragen darf.
-    pub(super) fn frame_in(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) {
+    pub fn frame_in(&mut self, m: &rx::Mpdu<'_>, same_pn: bool) {
         let fc = m.frame_control();
         if fc & 0x000c == 0 {
             // Verwaltung
@@ -333,13 +333,13 @@ impl Wlan {
     }
 
     /// Einen Verwaltungsrahmen senden; mit gesetztem Schutz-Bit verschlüsselt ihn die Karte.
-    pub(super) fn tx_mgmt(&mut self, f: &[u8]) -> Result<(), String> {
+    pub fn tx_mgmt(&mut self, f: &[u8]) -> Result<(), String> {
         let (h, b) = f.split_at(24.min(f.len()));
         let protected = f.len() > 1 && u16::from_le_bytes([f[0], f[1]]) & frame::FC_PROTECTED != 0;
         self.tx(false, h, b, if protected { TX_HIGH_PRI } else { TX_ENCRYPT_DIS | TX_HIGH_PRI })
     }
 
-    pub(super) fn next_seq(&mut self) -> u16 {
+    pub fn next_seq(&mut self) -> u16 {
         self.dp.seq = (self.dp.seq + 1) & 0x0fff;
         self.dp.seq
     }
@@ -363,22 +363,22 @@ impl Wlan {
     }
 
     /// Wartet bis `ms` auf eine Verwaltungsantwort, die `want` erfüllt.
-    pub(super) fn await_mgmt(&mut self, ms: u64, want: impl Fn(&Mgmt) -> bool) -> Option<Mgmt> {
-        let end = crate::arch::uptime_ms() + ms;
+    pub fn await_mgmt(&mut self, ms: u64, want: impl Fn(&Mgmt) -> bool) -> Option<Mgmt> {
+        let end = crate::platform().now_ms() + ms;
         loop {
             self.pump();
             if let Some(i) = self.mgmt_in.iter().position(&want) {
                 return self.mgmt_in.remove(i);
             }
-            if crate::arch::uptime_ms() >= end {
+            if crate::platform().now_ms() >= end {
                 return None;
             }
-            crate::arch::pause();
+            crate::platform().pause();
         }
     }
 
     /// Sende-Warteschlange `tid` für die Station des Zugangspunkts in der Firmware anlegen.
-    pub(super) fn add_queue(&mut self, data: bool) -> Result<(), String> {
+    pub fn add_queue(&mut self, data: bool) -> Result<(), String> {
         let tid = if data { 0 } else { cmd::MGMT_TID };
         let q = if data { &self.data_q } else { &self.mgmt_q };
         let payload = cmd::scd_queue_add(1 << cmd::AP_STA_ID, tid, q.slots(), q.bc_addr(), q.tfd_addr());
@@ -391,7 +391,7 @@ impl Wlan {
     }
 
     /// Ein Ethernet-Rahmen ins WLAN (nach dem Öffnen des Ports; EAPOL auch davor).
-    pub(super) fn send_eth(&mut self, eth: &[u8], encrypt: bool) -> Result<(), String> {
+    pub fn send_eth(&mut self, eth: &[u8], encrypt: bool) -> Result<(), String> {
         let ap = self.ap.as_ref().ok_or("not connected")?;
         let eapol = eth.len() >= 14 && u16::from_be_bytes([eth[12], eth[13]]) == ETH_P_PAE;
         if !ap.authorized && !eapol {
@@ -411,26 +411,26 @@ impl Wlan {
     }
 
     fn text(&self) -> String {
-        let mut t = format!("mac {}\n", super::iwl_boot::fmt_mac(&self.mac));
+        let mut t = format!("mac {}\n", crate::boot::fmt_mac(&self.mac));
         match &self.ap {
             Some(a) => {
                 t += &format!(
                     "state {} bssid {} channel {} signal {} dBm\n",
                     if a.authorized { "connected" } else { "associated" },
-                    super::iwl_boot::fmt_mac(&a.bssid),
+                    crate::boot::fmt_mac(&a.bssid),
                     a.channel,
                     a.signal_dbm
                 );
-                let (standard, width, mbit) = super::iwl_ht::mode(&a.radio);
+                let (standard, width, mbit) = crate::ht::mode(&a.radio);
                 t += &format!("mode 802.11{standard} {width} MHz, up to {mbit} Mbit/s\n");
-                t += &super::iwl_keys::text(a);
+                t += &crate::keys::text(a);
             }
             None => t += if self.scanning { "state scanning\n" } else { "state idle\n" },
         }
         for b in &self.scan {
             let ssid = core::str::from_utf8(b.ssid()).unwrap_or("?");
             let sec = if b.rsn().is_some() { "rsn" } else if b.capability & 0x10 != 0 { "wep" } else { "open" };
-            t += &format!("bss {} ch {} {} dBm {} {:?}\n", super::iwl_boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
+            t += &format!("bss {} ch {} {} dBm {} {:?}\n", crate::boot::fmt_mac(&b.bssid), b.channel, b.signal_dbm, sec, ssid);
         }
         t += &format!("tx refused {} busy drops {} inflight {}/{}\n", self.tx_errors, BUSY_DROPS.load(core::sync::atomic::Ordering::Relaxed), self.mgmt_q.inflight(), self.data_q.inflight());
         t += &self.ba_text();
@@ -441,7 +441,7 @@ impl Wlan {
 
 /// Nach dem Start der Firmware (`iwl_boot::start`): Grundeinstellungen, dann ist die Karte bereit.
 pub fn install(t: Trans) -> Result<Mac, String> {
-    let mac = super::iwl_boot::mac(&t.h);
+    let mac = crate::boot::mac(&t.h);
     let (mgmt_q, data_q) = (TxQ::alloc(&t.h)?, TxQ::alloc(&t.h)?);
     let mut w = Wlan {
         t,
@@ -494,22 +494,22 @@ pub fn poll() {
 /// Folge ohne eine gelungene Verbindung dazwischen (dann bleibt die Karte aus).
 fn restart() {
     use core::sync::atomic::Ordering;
-    let now = crate::arch::uptime_ms();
+    let now = crate::platform().now_ms();
     if now < NEXT_RESTART.load(Ordering::Relaxed) || RESTARTS.load(Ordering::Relaxed) >= MAX_RESTARTS {
         return;
     }
     NEXT_RESTART.store(now + 3000, Ordering::Relaxed);
     RESTARTS.fetch_add(1, Ordering::Relaxed);
-    super::gen_iwl::restart();
+    crate::platform().restart();
 }
 
 /// Eine Verbindung steht: die Zählung der Wiederanläufe beginnt neu.
-pub(super) fn healthy() {
+pub fn healthy() {
     RESTARTS.store(0, core::sync::atomic::Ordering::Relaxed);
 }
 
 /// Senderahmen, die verloren gingen, weil die Karte belegt war.
-pub(super) static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+pub static BUSY_DROPS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 static NEXT_RESTART: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 static RESTARTS: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
 const MAX_RESTARTS: u32 = 5;

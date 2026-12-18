@@ -8,7 +8,7 @@
 //! Warteschlangen der Sockets, die der Gruppe beigetreten sind bzw. – EAPOL – des Besitzers der
 //! Verbindung.
 
-use crate::drivers::iwl_dev::{self, Event};
+use crate::drivers::wlan::{self as iwl_dev, Event};
 use crate::pipe::Pipe;
 use alloc::string::String;
 use alloc::sync::Weak;

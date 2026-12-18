@@ -2,7 +2,8 @@
 //! `netd`, Trennen, Ping über `wlan0`). Für Prüfungen am Gerät; im Betrieb steuert `netd` über
 //! nl80211 (`genl.rs`).
 
-use super::iwl_dev::{connect, disconnect, scan, with};
+use super::iwl_dev::with;
+use super::wlan::{connect, disconnect, scan};
 use alloc::format;
 use alloc::string::String;
 use ultar_iwl::Mac;

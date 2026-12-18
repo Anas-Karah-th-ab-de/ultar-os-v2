@@ -9,17 +9,17 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
-pub(super) const CSR_INT: u64 = 0x008;
+pub const CSR_INT: u64 = 0x008;
 const HBUS_TARG_WRPTR: u64 = 0x460;
 /// MSI-X-Ursachen der Hardware (ALIVE Bit 0, SW_ERR Bit 25).
-pub(super) const CSR_MSIX_HW_CAUSE: u64 = 0x2808;
+pub const CSR_MSIX_HW_CAUSE: u64 = 0x2808;
 
 /// Empfangsring: Plätze (Zweierpotenz) und davon mit 4-KiB-Puffern belegt.
-pub(super) const RX_SLOTS: usize = 512;
+pub const RX_SLOTS: usize = 512;
 const RX_BUFS: usize = 256;
 /// Befehlsring (MTR): Plätze à 256 Byte. 128 wie Linux (`min_txq_size`): mit 32 stürzte die Firmware
 /// beim ersten Umlauf des Schreibzeigers ab (sie rechnet mit mindestens 128 Plätzen).
-pub(super) const CMD_SLOTS: usize = 128;
+pub const CMD_SLOTS: usize = 128;
 /// Die Schreibzeiger der Sendeseite laufen wie bei Linux (BZ: `max_tfd_queue_size`) bis 65536 um,
 /// nicht an der Ringgröße; der Platz im Ring ist der Zeiger modulo Ringgröße.
 const PTR_WRAP: usize = 65536;
@@ -30,106 +30,104 @@ const BC_ENTRIES: usize = 4096;
 /// Erster Teil eines Rahmens (`IWL_FIRST_TB_SIZE`): Kopf des Sendebefehls.
 const FIRST_TB: usize = 20;
 
-pub(super) struct Hw {
-    pub(super) bar: u64,
-    /// The card for the IOMMU: every buffer of [`dma`] goes into its domain only.
-    pub(super) dma: crate::iommu::DmaDev,
-}
+#[derive(Default)]
+pub struct Hw {}
 
 impl Hw {
-    pub(super) fn r(&self, o: u64) -> u32 {
-        // SAFETY: BAR0 is identity-mapped uncached by the PCI scan; every offset used lies in the
-        // CSR/HBUS window or the MSI-X cause registers of the 16-KiB BAR.
-        unsafe { core::ptr::read_volatile((self.bar + o) as *const u32) }
+    /// The card of this driver: registers and DMA go through [`crate::platform`].
+    pub fn new() -> Hw {
+        Hw {}
     }
-    pub(super) fn w(&self, o: u64, v: u32) {
-        // SAFETY: as in `r`; writes go to documented CSR/HBUS registers only.
-        unsafe { core::ptr::write_volatile((self.bar + o) as *mut u32, v) }
+    pub fn r(&self, o: u64) -> u32 {
+        crate::platform().read32(o)
     }
-    pub(super) fn w64(&self, o: u64, v: u64) {
+    pub fn w(&self, o: u64, v: u32) {
+        crate::platform().write32(o, v)
+    }
+    pub fn w64(&self, o: u64, v: u64) {
         self.w(o, v as u32);
         self.w(o + 4, (v >> 32) as u32);
     }
-    pub(super) fn set(&self, o: u64, bits: u32) {
+    pub fn set(&self, o: u64, bits: u32) {
         self.w(o, self.r(o) | bits);
     }
-    pub(super) fn poll(&self, o: u64, bits: u32, ms: u64) -> bool {
-        let end = crate::arch::uptime_ms() + ms;
-        while crate::arch::uptime_ms() < end {
+    pub fn poll(&self, o: u64, bits: u32, ms: u64) -> bool {
+        let end = crate::platform().now_ms() + ms;
+        while crate::platform().now_ms() < end {
             if self.r(o) & bits == bits {
                 return true;
             }
-            crate::arch::pause();
+            crate::platform().pause();
         }
         self.r(o) & bits == bits
     }
     /// Unterbrechungsursachen: alter Weg (CSR_INT) und MSI-X-Hardwareursachen zusammen.
-    pub(super) fn ints(&self) -> u32 {
+    pub fn ints(&self) -> u32 {
         self.r(CSR_INT) | self.r(CSR_MSIX_HW_CAUSE)
     }
     /// Die Firmware meldet einen Fehler (BZ: MSI-X-Ursache Bit 5; bleibt bis zum Löschen stehen).
-    pub(super) fn fw_failed(&self) -> bool {
+    pub fn fw_failed(&self) -> bool {
         self.r(CSR_MSIX_HW_CAUSE) & (1 << 5) != 0
     }
     /// Peripherie-Register lesen (UMAC-Bereich bei BZ ab 0x300000), bei gehaltenem MAC-Zugang.
-    pub(super) fn read_umac_prph(&self, addr: u32) -> u32 {
+    pub fn read_umac_prph(&self, addr: u32) -> u32 {
         self.w(0x448, ((addr + 0x30_0000) & 0x00ff_ffff) | (3 << 24));
         self.r(0x450)
     }
     /// Peripherie-Register schreiben (UMAC-Bereich bei BZ ab 0x300000), bei gehaltenem MAC-Zugang.
-    pub(super) fn write_umac_prph(&self, addr: u32, v: u32) {
+    pub fn write_umac_prph(&self, addr: u32, v: u32) {
         self.w(0x444, ((addr + 0x30_0000) & 0x00ff_ffff) | (3 << 24));
         self.w(0x44c, v);
     }
     /// Wörter ab `addr` aus dem Gerätespeicher (HBUS_TARG_MEM, bei gehaltenem MAC-Zugang).
-    pub(super) fn sram(&self, addr: u32, n: usize) -> Vec<u32> {
+    pub fn sram(&self, addr: u32, n: usize) -> Vec<u32> {
         self.w(0x40c, addr);
         (0..n).map(|_| self.r(0x41c)).collect()
     }
 }
 
-/// Zusammenhängende, genullte Kern-Seiten für DMA (identisch abgebildet: Adresse = Gerätadresse),
-/// eingetragen in die IOMMU-Domäne der Karte `h` – nur sie erreicht sie (`iommu::dma_alloc`). Sie
-/// bleiben bis zum nächsten Start (wie bisher; ein Wiederanlauf teilt neu zu).
-pub(super) fn dma(h: &Hw, bytes: usize) -> Result<u64, String> {
-    crate::iommu::dma_alloc(h.dma, bytes.div_ceil(4096).max(1)).ok_or_else(|| String::from("no memory"))
+/// Zusammenhängende, genullte DMA-Seiten in der IOMMU-Domäne der Karte – nur sie erreicht sie. Die
+/// Zahl ist die Geräteadresse; gelesen und geschrieben wird über [`crate::platform`] (im Kern
+/// identisch abgebildet, im Treiberprozess in seinem DMA-Bereich). Sie bleiben bis zum nächsten
+/// Start (ein Wiederanlauf teilt neu zu).
+pub fn dma(_h: &Hw, bytes: usize) -> Result<u64, String> {
+    crate::platform().dma(bytes.div_ceil(4096).max(1)).ok_or_else(|| String::from("no memory"))
 }
 
-pub(super) fn put(base: u64, off: usize, bytes: &[u8]) {
-    // SAFETY: `base` is a buffer from `dma` large enough for every offset written by this driver.
-    unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), (base + off as u64) as *mut u8, bytes.len()) }
+pub fn put(base: u64, off: usize, bytes: &[u8]) {
+    crate::platform().dma_write(base + off as u64, bytes)
 }
-pub(super) fn put16(base: u64, off: usize, v: u16) {
+pub fn put16(base: u64, off: usize, v: u16) {
     put(base, off, &v.to_le_bytes());
 }
-pub(super) fn put32(base: u64, off: usize, v: u32) {
+pub fn put32(base: u64, off: usize, v: u32) {
     put(base, off, &v.to_le_bytes());
 }
-pub(super) fn put64(base: u64, off: usize, v: u64) {
+pub fn put64(base: u64, off: usize, v: u64) {
     put(base, off, &v.to_le_bytes());
 }
-pub(super) fn get16(base: u64, off: usize) -> u16 {
-    // SAFETY: as in `put`; the device writes these buffers, read volatile.
-    unsafe { core::ptr::read_volatile((base + off as u64) as *const u16) }
+pub fn get16(base: u64, off: usize) -> u16 {
+    let mut b = [0u8; 2];
+    crate::platform().dma_read(base + off as u64, &mut b);
+    u16::from_le_bytes(b)
 }
 fn get32(base: u64, off: usize) -> u32 {
-    // SAFETY: as in `get16`.
-    unsafe { core::ptr::read_volatile((base + off as u64) as *const u32) }
+    let mut b = [0u8; 4];
+    crate::platform().dma_read(base + off as u64, &mut b);
+    u32::from_le_bytes(b)
 }
 /// `n` Bytes ab `base + off` kopieren (der Empfangspuffer ist eine Seite, `off + n` ≤ 4096).
 fn copy_out(base: u64, off: usize, n: usize) -> Vec<u8> {
     let mut v = alloc::vec![0u8; n];
-    // SAFETY: `base` is a 4-KiB receive buffer from `dma`; the caller keeps `off + n` within it and
-    // the device has finished writing it (the slot is closed).
-    unsafe { core::ptr::copy_nonoverlapping((base + off as u64) as *const u8, v.as_mut_ptr(), n) };
+    crate::platform().dma_read(base + off as u64, &mut v);
     v
 }
 
 /// Empfang: freie Puffer (16 B je Eintrag), fertige (4 B, BZ), Status (2 B) und die Puffer selbst.
-pub(super) struct Rx {
-    pub(super) bd: u64,
-    pub(super) used: u64,
-    pub(super) stts: u64,
+pub struct Rx {
+    pub bd: u64,
+    pub used: u64,
+    pub stts: u64,
     bufs: Vec<u64>,
     /// Nächster gelesener Platz im Ring der fertigen Puffer.
     read: u16,
@@ -138,7 +136,7 @@ pub(super) struct Rx {
 }
 
 impl Rx {
-    pub(super) fn alloc(h: &Hw) -> Result<Rx, String> {
+    pub fn alloc(h: &Hw) -> Result<Rx, String> {
         Ok(Rx {
             bd: dma(h, RX_SLOTS * 16)?,
             used: dma(h, RX_SLOTS * 4)?,
@@ -150,7 +148,7 @@ impl Rx {
     }
 
     /// Alle Puffer in den Ring der freien (nach ALIVE: die Firmware hat den Empfang eingerichtet).
-    pub(super) fn restock(&mut self, h: &Hw) {
+    pub fn restock(&mut self, h: &Hw) {
         for rbid in 1..=self.bufs.len() {
             self.give(rbid as u16);
         }
@@ -172,7 +170,7 @@ impl Rx {
     }
 
     /// Fertige Pakete abholen (je Puffer eins), Puffer gleich wieder freigeben.
-    pub(super) fn take(&mut self, h: &Hw, out: &mut VecDeque<Vec<u8>>) -> usize {
+    pub fn take(&mut self, h: &Hw, out: &mut VecDeque<Vec<u8>>) -> usize {
         let closed = (get16(self.stts, 0) & 0xfff) % RX_SLOTS as u16;
         let mut n = 0;
         while self.read != closed {
@@ -196,9 +194,9 @@ impl Rx {
 /// zu welchem Index sie fertig ist – im Sendeergebnis (`TX_RSP`, ein Rahmen) und in der
 /// Block-Ack-Meldung (`BA_NOTIF`) für Rahmen, die sie gebündelt (A-MPDU) gesendet hat. Diese
 /// bekommen kein Sendeergebnis: wer nur `TX_RSP` zählt, sieht die Warteschlange volllaufen.
-pub(super) struct TxQ {
+pub struct TxQ {
     /// Nummer der Warteschlange in der Firmware.
-    pub(super) id: u16,
+    pub id: u16,
     tfd: u64,
     bc: u64,
     bufs: Vec<u64>,
@@ -206,15 +204,15 @@ pub(super) struct TxQ {
     /// Erster Platz, den die Firmware noch nicht zurückgegeben hat.
     read: usize,
     /// Zurückgegebene Rahmen: nach einem Sendeergebnis, nach einer Block-Ack-Meldung.
-    pub(super) done_single: u64,
-    pub(super) done_ba: u64,
+    pub done_single: u64,
+    pub done_ba: u64,
     /// Meldungen mit einem Index außerhalb der belegten Plätze (verworfen, wie Linux).
-    pub(super) bad_index: u32,
+    pub bad_index: u32,
 }
 
 impl TxQ {
     /// Speicher für eine Warteschlange; die Firmware erfährt die Adressen über `SCD_QUEUE_CONFIG_CMD`.
-    pub(super) fn alloc(h: &Hw) -> Result<TxQ, String> {
+    pub fn alloc(h: &Hw) -> Result<TxQ, String> {
         Ok(TxQ {
             id: 0,
             tfd: dma(h, TX_SLOTS * 256)?,
@@ -229,31 +227,31 @@ impl TxQ {
     }
 
     /// Nach dem Anlegen in der Firmware: Nummer und Schreibzeiger übernehmen; nichts ist belegt.
-    pub(super) fn reset(&mut self, id: u16, write: usize) {
+    pub fn reset(&mut self, id: u16, write: usize) {
         self.id = id;
         self.write = write;
         self.read = write;
     }
 
     /// Gesendet, aber von der Firmware noch nicht zurückgegeben.
-    pub(super) fn inflight(&self) -> usize {
+    pub fn inflight(&self) -> usize {
         self.write.wrapping_sub(self.read)
     }
 
     /// No slot is free until the firmware reports frames as sent (`BA_NOTIF`, taken in `pump`).
-    pub(super) fn full(&self) -> bool {
+    pub fn full(&self) -> bool {
         self.inflight() + 2 >= TX_SLOTS
     }
 
     /// Ein Sendeergebnis ohne Index (zu kurz): der älteste belegte Platz wird frei.
-    pub(super) fn reclaim_one(&mut self) -> usize {
+    pub fn reclaim_one(&mut self) -> usize {
         let next = (self.read.wrapping_add(1) % PTR_WRAP) as u16;
         self.reclaim(next, false)
     }
 
     /// Die Firmware ist mit den Plätzen bis `index` (ausschließlich) fertig: sie werden frei.
     /// `ba`: aus einer Block-Ack-Meldung. Gibt die Zahl der frei gewordenen Plätze.
-    pub(super) fn reclaim(&mut self, index: u16, ba: bool) -> usize {
+    pub fn reclaim(&mut self, index: u16, ba: bool) -> usize {
         match ultar_iwl::ba::reclaimed(self.read, self.inflight(), index, TX_SLOTS) {
             Some(n) => {
                 self.read = self.read.wrapping_add(n);
@@ -271,19 +269,19 @@ impl TxQ {
         }
     }
 
-    pub(super) fn slots(&self) -> u32 {
+    pub fn slots(&self) -> u32 {
         TX_SLOTS as u32
     }
-    pub(super) fn tfd_addr(&self) -> u64 {
+    pub fn tfd_addr(&self) -> u64 {
         self.tfd
     }
-    pub(super) fn bc_addr(&self) -> u64 {
+    pub fn bc_addr(&self) -> u64 {
         self.bc
     }
 
     /// Einen Sendebefehl (`TX_CMD` mit Rahmen, `cmd` ohne Kopf) einreihen. `frame_len` ist die
     /// Rahmenlänge, die der Bytezähler trägt.
-    pub(super) fn push(&mut self, h: &Hw, cmd: &[u8], frame_len: u16) -> Result<(), String> {
+    pub fn push(&mut self, h: &Hw, cmd: &[u8], frame_len: u16) -> Result<(), String> {
         if self.full() {
             return Err(String::from("tx queue full"));
         }
@@ -314,37 +312,37 @@ impl TxQ {
 }
 
 /// Der Befehlsring und die laufende Folgenummer.
-pub(super) struct Cmd {
+pub struct Cmd {
     q: u64,
     /// Je Platz ein Puffer für Kopf und Nutzlast (größter Befehl: die Suche, knapp 2 KiB).
     bufs: Vec<u64>,
     write: usize,
     /// Fehlertabellen im Gerätespeicher: LMAC0, UMAC (aus ALIVE).
-    pub(super) errs: [u32; 2],
+    pub errs: [u32; 2],
 }
 
 /// Die Karte im Betrieb: Register, Empfang, Befehle; eingetroffene Pakete, die keine erwartete
 /// Antwort waren, warten in `pending` auf den Verteiler.
 pub struct Trans {
-    pub(super) h: Hw,
-    pub(super) rx: Rx,
-    pub(super) cmd: Cmd,
-    pub(super) pending: VecDeque<Vec<u8>>,
+    pub h: Hw,
+    pub rx: Rx,
+    pub cmd: Cmd,
+    pub pending: VecDeque<Vec<u8>>,
 }
 
 impl Trans {
-    pub(super) fn new(h: Hw, rx: Rx, cmdq: u64) -> Result<Trans, String> {
+    pub fn new(h: Hw, rx: Rx, cmdq: u64) -> Result<Trans, String> {
         let bufs = (0..CMD_SLOTS).map(|_| dma(&h, 4096)).collect::<Result<_, _>>()?;
         Ok(Trans { h, rx, cmd: Cmd { q: cmdq, bufs, write: 0, errs: [0, 0] }, pending: VecDeque::new() })
     }
 
     /// Fertige Pakete in `pending` holen.
-    pub(super) fn poll(&mut self) -> usize {
+    pub fn poll(&mut self) -> usize {
         self.rx.take(&self.h, &mut self.pending)
     }
 
     /// Nach einem Firmware-Fehler (CSR_INT.SW_ERR): Kennung und Daten aus beiden Fehlertabellen.
-    pub(super) fn fw_error(&self) -> String {
+    pub fn fw_error(&self) -> String {
         if !self.h.fw_failed() {
             return String::new();
         }
@@ -357,7 +355,7 @@ impl Trans {
     }
 
     /// Einen Befehl in den Befehlsring legen, ohne auf die Antwort zu warten; gibt die Folgenummer.
-    pub(super) fn post(&mut self, (group, id): ultar_iwl::cmd::Id, payload: &[u8]) -> Result<u16, String> {
+    pub fn post(&mut self, (group, id): ultar_iwl::cmd::Id, payload: &[u8]) -> Result<u16, String> {
         // Mit breitem Kopf tragen Befehle ohne Gruppe die Gruppe 1 (LONG_GROUP); Gruppe 0 lässt die Firmware abstürzen.
         let group = if group == 0 { 1 } else { group };
         let idx = self.cmd.write % CMD_SLOTS;
@@ -384,7 +382,7 @@ impl Trans {
     }
 
     /// Einen Befehl senden und auf die Antwort mit derselben Folgenummer warten (ihre Nutzlast).
-    pub(super) fn send(&mut self, id: ultar_iwl::cmd::Id, payload: &[u8]) -> Result<Vec<u8>, String> {
+    pub fn send(&mut self, id: ultar_iwl::cmd::Id, payload: &[u8]) -> Result<Vec<u8>, String> {
         let seq = self.post(id, payload)?;
         let want = id;
         self.wait(1000, |p| p.answers(seq) && p.cmd == want.1)
@@ -392,8 +390,8 @@ impl Trans {
     }
 
     /// Wartet bis `ms` auf ein Paket, das `want` erfüllt (seine Nutzlast); andere bleiben in `pending`.
-    pub(super) fn wait(&mut self, ms: u64, want: impl Fn(&ultar_iwl::rx::Packet<'_>) -> bool) -> Option<Vec<u8>> {
-        let end = crate::arch::uptime_ms() + ms;
+    pub fn wait(&mut self, ms: u64, want: impl Fn(&ultar_iwl::rx::Packet<'_>) -> bool) -> Option<Vec<u8>> {
+        let end = crate::platform().now_ms() + ms;
         let mut seen = 0usize;
         loop {
             self.poll();
@@ -405,10 +403,10 @@ impl Trans {
                 }
                 seen += 1;
             }
-            if crate::arch::uptime_ms() >= end {
+            if crate::platform().now_ms() >= end {
                 return None;
             }
-            crate::arch::pause();
+            crate::platform().pause();
         }
     }
 }

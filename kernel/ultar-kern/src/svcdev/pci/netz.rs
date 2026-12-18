@@ -116,6 +116,12 @@ fn of(b: &Bound) -> Option<Arc<Shared>> {
 }
 
 fn attach(b: &Bound, arg: u64) -> i64 {
+    attach_named(b, arg, "")
+}
+
+/// Announces the interface of the handle `b` under `name` (empty: `eth<number>`); the WLAN bridge
+/// names its card `wlan0`.
+pub(super) fn attach_named(b: &Bound, arg: u64, name: &str) -> i64 {
     // a network card (class 02) or a USB host controller (0c/03) whose driver found a network
     // adapter behind it: no other device becomes an interface of the stack
     if b.dev.class != 0x02 && (b.dev.class, b.dev.subclass) != (0x0c, 0x03) {
@@ -138,7 +144,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
             let s = Arc::new(Shared {
                 addr,
                 nic,
-                name: alloc::format!("eth{nic}"),
+                name: if name.is_empty() { alloc::format!("eth{nic}") } else { String::from(name) },
                 mac: AtomicU64::new(0),
                 holder: AtomicUsize::new(0),
                 up: AtomicBool::new(false),

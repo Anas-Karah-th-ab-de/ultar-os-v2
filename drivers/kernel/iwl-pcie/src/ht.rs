@@ -4,7 +4,7 @@
 //! verbreitert, wenn die Assoziationsantwort 802.11ac bestätigt (so auch Linux in der Aufzeichnung).
 //! 802.11ax (HE) wird nicht angekündigt. Gebündelte Rahmen (Block Ack): `iwl_ba.rs`.
 
-use super::iwl_dev::{Radio, Wlan};
+use crate::dev::{Radio, Wlan};
 use alloc::format;
 use alloc::string::String;
 use spin::Mutex;
@@ -24,10 +24,10 @@ const SILENT_MS: u64 = 8000;
 /// 40 MHz gilt im 5-GHz-Band (am Gerät geprüft, Kanal 36); im 2,4-GHz-Band, wo sich breite Kanäle
 /// mit den Nachbarn überlappen und es an keinem Zugangspunkt geprüft ist, nur mit der
 /// Entwickler-Datei `wlan-40mhz`.
-pub(super) fn offered(bss: &Bss) -> Option<HtPeer> {
+pub fn offered(bss: &Bss) -> Option<HtPeer> {
     frame::wmm_parameters(&bss.ies)?;
     let mut p = HtPeer::parse(&bss.ies)?;
-    let forced = super::gen_iwl::WIDE.load(core::sync::atomic::Ordering::Relaxed);
+    let forced = crate::platform().wide();
     if !forced && Band::of_channel(bss.channel) != Band::B5 {
         p.secondary = 0;
     }
@@ -36,7 +36,7 @@ pub(super) fn offered(bss: &Bss) -> Option<HtPeer> {
 
 /// 802.11ac eines Zugangspunkts aus der Suche: nur im 5-GHz-Band und nur zusammen mit 802.11n.
 /// Der zweite Wert: geboten, aber nach einem gescheiterten Versuch zurückgehalten.
-pub(super) fn offered_vht(bss: &Bss, ht: Option<&HtPeer>) -> (Option<VhtPeer>, bool) {
+pub fn offered_vht(bss: &Bss, ht: Option<&HtPeer>) -> (Option<VhtPeer>, bool) {
     let found = ht.filter(|_| Band::of_channel(bss.channel) == Band::B5).and_then(|_| VhtPeer::parse(&bss.ies, bss.channel));
     match (found, *VHT.lock()) {
         (Some(v), Trust::Try) => (Some(v), false),
@@ -55,7 +55,7 @@ fn mhz(w: Width) -> u32 {
 
 /// Standard der Verbindung („ac“, „n“, „legacy“ für 802.11a/g), Kanalbreite in MHz und höchste
 /// Rate in Mbit/s.
-pub(super) fn mode(r: &Radio) -> (&'static str, u32, u32) {
+pub fn mode(r: &Radio) -> (&'static str, u32, u32) {
     match (r.ht, r.vht) {
         (Some(h), Some(v)) => ("ac", mhz(v.width(&h)), v.max_mbit(&h)),
         (Some(h), None) => ("n", mhz(h.width()), h.max_mbit()),
@@ -68,7 +68,7 @@ impl Wlan {
     /// die HT-Raten; bestätigt sie auch 802.11ac, wird der Funkkanal auf 80 MHz verbreitert (wenn
     /// der Zugangspunkt so breit sendet) und die Ratensteuerung nimmt die VHT-Raten. Sonst bleibt
     /// es bei den alten Raten; die Breite 20/40 MHz bleibt die des Funkkanals.
-    pub(super) fn ht_associated(&mut self, ies: &[u8]) -> Result<Option<HtPeer>, String> {
+    pub fn ht_associated(&mut self, ies: &[u8]) -> Result<Option<HtPeer>, String> {
         let Some(ap) = self.ap.as_mut() else { return Ok(None) };
         let Some(planned) = ap.radio.ht else { return Ok(None) };
         let Some(mut p) = HtPeer::parse(ies) else {
@@ -108,11 +108,11 @@ impl Wlan {
 
     /// Am Ende einer Verbindung: hat sie mit 802.11ac nie Daten getragen, geht der nächste Versuch
     /// ohne; trägt der, bleibt 802.11ac bis zum nächsten Start aus (`Trust`).
-    pub(super) fn vht_verdict(&mut self, r: &Radio) {
+    pub fn vht_verdict(&mut self, r: &Radio) {
         let worked = match r.opened_at {
             None => Some(false),
             Some(_) if r.rx_open > 0 => Some(true),
-            Some(t) if crate::arch::uptime_ms() >= t + SILENT_MS => Some(false),
+            Some(t) if crate::platform().now_ms() >= t + SILENT_MS => Some(false),
             Some(_) => None,
         };
         let (old, new) = {

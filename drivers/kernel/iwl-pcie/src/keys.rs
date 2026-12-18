@@ -4,7 +4,7 @@
 //! frame is held to what TKIP may be used for (group-addressed data of the connected access
 //! point, never unicast, never sent) and its sequence counter is checked against replays.
 
-use super::iwl_dev::Ap;
+use crate::dev::Ap;
 use alloc::format;
 use alloc::string::String;
 use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -13,24 +13,24 @@ use ultar_iwl::guard::PnTrack;
 use ultar_iwl::rx::{self, Replay};
 
 /// A group key in the card.
-pub(super) struct GroupKey {
+pub struct GroupKey {
     /// Key index (1-3).
-    pub(super) idx: u8,
+    pub idx: u8,
     /// A TKIP key: the replay protection of what it decrypts (`None`: a CCMP key).
-    pub(super) tkip: Option<Replay>,
+    pub tkip: Option<Replay>,
     /// A CCMP key: the packet numbers taken with it, per TID (`iwl_ba.rs:rx_fresh`).
-    pub(super) ccmp: Option<PnTrack>,
+    pub ccmp: Option<PnTrack>,
 }
 
 impl GroupKey {
     /// A key with index `idx` as `kind` (TKIP: the first frame taken is the one after `rsc`).
-    pub(super) fn new(idx: u8, kind: KeyKind, rsc: u64) -> GroupKey {
+    pub fn new(idx: u8, kind: KeyKind, rsc: u64) -> GroupKey {
         let tkip = kind == KeyKind::GroupTkip;
         GroupKey { idx, tkip: tkip.then(|| Replay::after(rsc)), ccmp: (!tkip).then(|| PnTrack::after(rsc)) }
     }
 
     /// What the firmware was told the key is (the removal names the same).
-    pub(super) fn kind(&self) -> KeyKind {
+    pub fn kind(&self) -> KeyKind {
         if self.tkip.is_some() {
             KeyKind::GroupTkip
         } else {
@@ -50,7 +50,7 @@ static TKIP_MISUSED: AtomicU32 = AtomicU32::new(0);
 /// the connected access point sent to a group address under a TKIP group key in the card, be
 /// newer than every frame taken with that key, and carry the right Michael MIC; a frame that
 /// fails is dropped and counted, never reported to the access point.
-pub(super) fn admit(ap: Option<&mut Ap>, m: &rx::Mpdu<'_>) -> bool {
+pub fn admit(ap: Option<&mut Ap>, m: &rx::Mpdu<'_>) -> bool {
     let Some(t) = m.tkip else { return m.ok };
     let group_data = m.frame_control() & 0x000c == 0x0008 && m.header.get(4).is_some_and(|b| b & 1 != 0);
     let replay = ap
@@ -79,7 +79,7 @@ pub(super) fn admit(ap: Option<&mut Ap>, m: &rx::Mpdu<'_>) -> bool {
 
 /// The line of `/sys/kernel/ultar/wlan` about the group cipher of the connection `ap` (empty
 /// without group keys).
-pub(super) fn text(ap: &Ap) -> String {
+pub fn text(ap: &Ap) -> String {
     match ap.group_keys.iter().find(|k| k.tkip.is_some()) {
         Some(k) => format!(
             "group cipher tkip key {} frames {} michael failures {} replays {} refused {}\n",

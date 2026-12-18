@@ -24,6 +24,7 @@ mod port;
 mod small_bar;
 mod ton;
 pub mod virtio;
+mod wlan;
 pub use anzeige::{decode_want, modes_record, split_attach, FB_EDID_MAX, FB_MODES_MAX};
 pub use block::{BlockRequest, BLK_MAX, BLK_PENDING};
 #[cfg(test)]
@@ -34,6 +35,7 @@ pub use kamera::{Wanted, CAM_PENDING, MAX_PICTURE};
 pub use netz::{MAX_FRAME, NET_PENDING};
 pub use port::PORT_WORDS;
 pub use ton::{MAX_SOUND_IO, SND_PENDING};
+pub use wlan::{WLAN_MAX_RECORD, WLAN_PENDING};
 
 use std::fs::{File, OpenOptions};
 use std::io::{self, Read};
@@ -183,7 +185,7 @@ impl Device {
 
     fn ioctl(&self, req: u64, arg: u64) -> io::Result<u64> {
         // SAFETY: `ioctl` on our own descriptor; requests take a plain integer except `UPCI_INFO` and
-        // the bridges' (`netz.rs`, `ton.rs`, `block.rs`, `kamera.rs`, `hci.rs`) and `port.rs`'s word string, whose callers pass a live buffer of the size the kernel
+        // the bridges' (`netz.rs`, `ton.rs`, `block.rs`, `kamera.rs`, `hci.rs`, `wlan.rs`) and `port.rs`'s word string, whose callers pass a live buffer of the size the kernel
         // reads or writes.
         errno(unsafe { libc::syscall(libc::SYS_ioctl, self.file.as_raw_fd(), req, arg) })
     }
@@ -366,6 +368,13 @@ impl Registers {
     }
 }
 
+// SAFETY: the mapping belongs to this process for the life of the value and has no state of its
+// own; every access is bounds-checked and volatile, so threads may share and move it (a driver
+// shares its card's registers with the thread that answers the kernel's requests).
+unsafe impl Send for Registers {}
+// SAFETY: as above.
+unsafe impl Sync for Registers {}
+
 impl Drop for Registers {
     fn drop(&mut self) {
         // SAFETY: our own mapping, never used after this.
@@ -440,6 +449,12 @@ impl DmaBuffer<'_> {
         self.len == 0
     }
 }
+
+// SAFETY: as for `Registers`: the pages are this process's own mapping, without state of their
+// own; every access is bounds-checked and volatile.
+unsafe impl Send for DmaBuffer<'_> {}
+// SAFETY: as above.
+unsafe impl Sync for DmaBuffer<'_> {}
 
 impl Drop for DmaBuffer<'_> {
     fn drop(&mut self) {

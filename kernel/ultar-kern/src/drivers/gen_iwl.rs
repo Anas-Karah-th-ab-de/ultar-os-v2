@@ -19,16 +19,8 @@ use spin::Mutex;
 pub struct Drv;
 pub static DRV: Drv = Drv;
 
-/// Intel-WLAN der Familien 22000/AX210/BZ, die dieser Treiber kennt: Kennung, Name, Firmware-Vorsilbe.
-const KNOWN: &[(u16, &str, &str)] = &[
-    (0x272b, "Wi-Fi 7 BE200", "iwlwifi-gl-"),
-    (0x2725, "Wi-Fi 6E AX210", "iwlwifi-ty-a0-gf-a0-"),
-    (0x2723, "Wi-Fi 6 AX200", "iwlwifi-cc-a0-"),
-    (0x7af0, "Wi-Fi 6E AX211 (CNVi)", "iwlwifi-so-a0-gf-a0-"),
-    (0x51f0, "Wi-Fi 6E AX211 (CNVi)", "iwlwifi-so-a0-gf-a0-"),
-    (0x7e40, "Wi-Fi 7 BE201 (CNVi)", "iwlwifi-ma-b0-fm-c0-"),
-    (0xa840, "Wi-Fi 7 BE201 (CNVi)", "iwlwifi-bz-b0-fm-c0-"),
-];
+// Intel-WLAN der Familien 22000/AX210/BZ, die dieser Treiber kennt: Kennung, Name, Firmware-Vorsilbe.
+use ultar_iwl_pcie::cards::{AUTO_START, KNOWN};
 
 // CSR-Register (Offsets ab BAR0)
 const CSR_HW_IF_CONFIG: u64 = 0x000;
@@ -102,7 +94,9 @@ impl Driver for Drv {
 pub fn text() -> String {
     let found = FOUND.lock().clone();
     if found.is_empty() {
-        return String::from("none\n");
+        // the card may be driven by its process (`ultar-wlantreiber`): the kernel did not probe it
+        let t = crate::drivers::wlan::text();
+        return if t.is_empty() { String::from("none\n") } else { t };
     }
     let mut t = String::new();
     for f in &found {
@@ -131,16 +125,13 @@ pub fn text() -> String {
         let pnvm = list_firmware(f.prefix, ".pnvm");
         t += &format!("pnvm {}\n", if pnvm.is_empty() { String::from("none") } else { pnvm.join(" ") });
     }
-    t += &crate::drivers::iwl_dev::text();
+    t += &crate::drivers::wlan::text();
     t
 }
 
 /// Karte, Firmware und PNVM der laufenden Karte – für den Wiederanlauf nach einem Firmware-Absturz.
 type Live = (u64, crate::iommu::DmaDev, alloc::sync::Arc<Vec<u8>>, Option<alloc::sync::Arc<Vec<u8>>>);
 static LIVE: Mutex<Option<Live>> = Mutex::new(None);
-
-/// Karten, die ohne Entwickler-Datei starten (am Gerät geprüft).
-const AUTO_START: &[&str] = &["Wi-Fi 7 BE200"];
 
 /// 40-MHz-Kanäle auch im 2,4-GHz-Band nutzen (Entwickler-Datei `/data/ultar/entwickler/wlan-40mhz`;
 /// dort ungeprüft – im 5-GHz-Band gelten sie ohne die Datei).
@@ -188,7 +179,8 @@ pub fn after_mount() {
 
 /// Firmware starten und – für die Karte im Betrieb (`install`) – die Grundeinstellungen setzen.
 fn bring_up(bar: u64, dma: crate::iommu::DmaDev, fw: &[u8], pnvm: Option<&[u8]>, install: bool) -> String {
-    let (mut r, live) = crate::drivers::iwl_boot::start(bar, dma, fw, pnvm);
+    super::iwl_os::install(bar, dma);
+    let (mut r, live) = crate::drivers::iwl_boot::start(fw, pnvm);
     for l in r.lines() {
         crate::kprintln!("[wlan] {l}");
     }
@@ -224,20 +216,10 @@ fn list_firmware(prefix: &str, suffix: &str) -> Vec<String> {
     n
 }
 
-/// Newest core release (`-cNNN.ucode`) the driver is built and checked against; a newer one is
-/// not taken (`tools/vm/intel-firmware.sh` IWL_CORE_MAX, docs/integration/wlan.md).
-const IWL_CORE_MAX: u32 = 107;
-
-/// Die neueste passende `.ucode` (Kernversion `cNNN` bis [`IWL_CORE_MAX`] vor API-Nummer) und ihr Inhalt.
+/// Die neueste passende `.ucode` (`ultar_iwl_pcie::cards::newest`) und ihr Inhalt.
 fn firmware(prefix: &str) -> Option<(String, alloc::sync::Arc<Vec<u8>>)> {
-    let api = |n: &String| -> Option<u32> {
-        let v = n.rsplit('-').next().unwrap_or("").trim_end_matches(".ucode");
-        match v.strip_prefix('c') {
-            Some(core) => core.parse::<u32>().ok().filter(|c| *c <= IWL_CORE_MAX).map(|c| c + 1000),
-            None => v.parse().ok(),
-        }
-    };
-    let best = list_firmware(prefix, ".ucode").into_iter().filter(|n| api(n).is_some()).max_by_key(|n| api(n))?;
+    let names = list_firmware(prefix, ".ucode");
+    let best = ultar_iwl_pcie::cards::newest(names.iter().map(String::as_str), prefix)?;
     let path = format!("/lib/firmware/{best}");
     crate::fs::read_all(&path).map(|d| (path, d))
 }
