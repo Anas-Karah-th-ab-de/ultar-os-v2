@@ -131,15 +131,20 @@ fn build(recipe: &Recipe, site: &Site) -> Result<(), String> {
 /// The directory a check shares (`share`: the GPU's or NPU's device files) that this machine lacks – only asked
 /// when the builder said so (`ULTAR_PAKETBAU_NO_DEVICE=1`, a build machine without that device, e.g. a CI runner).
 /// Every other check still runs; without the switch a missing device fails the check as before.
-fn absent_device(check: &recipe::Check, no_device: bool) -> Option<&str> {
+fn absent_device(check: &recipe::Check, no_device: bool) -> Option<String> {
     if !no_device {
         return None;
     }
-    check
-        .share
-        .iter()
-        .find(|d| !Path::new(d.as_str()).exists())
-        .map(String::as_str)
+    if let Some(missing) = check.share.iter().find(|d| !Path::new(d.as_str()).exists()) {
+        return Some(missing.clone());
+    }
+    let vendor = check.vendor.as_deref()?;
+    let found = std::fs::read_dir("/sys/class/drm").into_iter().flatten().flatten().any(|e| {
+        e.file_name().to_string_lossy().starts_with("renderD")
+            && std::fs::read_to_string(e.path().join("device/vendor"))
+                .is_ok_and(|v| v.trim().eq_ignore_ascii_case(vendor))
+    });
+    (!found).then(|| format!("GPU of vendor {vendor}"))
 }
 
 fn pack(recipe: &Recipe, site: &Site) -> Result<(), String> {

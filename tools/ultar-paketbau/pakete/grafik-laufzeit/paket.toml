@@ -380,6 +380,7 @@ build = [
 run = "{prefix}/share/ultar/pruefung/vk-probe"
 expect = "vulkan: instance ok"
 share = ["/dev/dri", "/sys"]
+vendor = "0x8086"   # the package has the Intel Vulkan driver only
 
 [[check]]
 name = "A compute shader through Vulkan with nothing but the package (GPU of the build machine)"
@@ -390,3 +391,4 @@ build = [
 run = "{prefix}/share/ultar/pruefung/vk-rechnen"
 expect = "VKRECHNEN: ALLES OK"
 share = ["/dev/dri", "/sys"]
+vendor = "0x8086"   # the package has the Intel Vulkan driver only

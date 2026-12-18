@@ -105,6 +105,11 @@ pub struct Check {
     /// the GPU: its device files and the kernel's description of the devices).
     #[serde(default)]
     pub share: Vec<String>,
+    /// The PCI vendor of the GPU the check needs (e.g. "0x8086"): with ULTAR_PAKETBAU_NO_DEVICE=1 the check is
+    /// skipped on a machine whose render nodes all belong to another vendor (a CI runner's virtual GPU has
+    /// /dev/dri too, but the package's driver finds no device there).
+    #[serde(default)]
+    pub vendor: Option<String>,
 }
 
 /// `/usr/lib/ultar/<name>`: the place of a bundle that is part of the system image.
