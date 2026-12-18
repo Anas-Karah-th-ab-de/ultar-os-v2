@@ -577,7 +577,12 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
             (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
         },
         Mnt::Ext4(x, _) => {
-            let (_, ino) = x.lookup(rel)?;
+            // a name that was not found because a directory or an inode could not be read (a disk
+            // whose driver process is gone, a failing disk) is an I/O error, not a missing file
+            let refused = crate::ext4::read_errors(x.disk);
+            let Some((_, ino)) = x.lookup(rel) else {
+                return (crate::ext4::read_errors(x.disk) != refused).then_some(Node::Dev(EIO_NODE));
+            };
             if ino.is_dir() {
                 Some(Node::Dir(
                     x.list(&ino)

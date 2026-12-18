@@ -158,6 +158,10 @@ Und mit einer SATA-Platte am AHCI-Controller der q35-Maschine (`8086:2922`, `ide
 (der Controller kann kein FLR, der Treiber setzt ihn beim Start selbst zurück), Gegenprobe ohne IOMMU
 (`[ahci] sata0` beim Kerntreiber) grün.
 
+Zusatzlauf `virtio-layout` (18.12.2026): dasselbe ext4 mit 1-KiB-Blöcken und 256-Byte-Inodes, wie es ein älteres
+`mkfs.ext4` anlegt (CI-Runner 1). Lesen, Absturz, `open` einer nie gelesenen Datei endet mit `EIO` (nicht `ENOENT`),
+Neustart, Datei liest.
+
 **Startplatte:** `tools/kern-test/start-platte.sh` (in `ci.sh` als 5o9) baut den Kern mit `startplatte` als zweites
 Abbild (`out/ultar-kern-startplatte-esp.img`) und eine GPT-Platte mit der Startpartition und einem ext4 `ultar-data`
 (`/data`). Je mit virtio-blk (`1af4:1042`), NVMe (`1b36:0010`) und AHCI (`8086:2922`), je mit einem und zwei Kernen,
@@ -181,7 +185,7 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
 |---|---|
 | `main` da17f2ad, Lauf 50178591091, Runner 2, KVM | `PLATTEN-TREIBER: ALLES OK` (virtio-blk, NVMe, AHCI, ein und zwei Kerne) – erster Beleg des geliehenen Prozessors unter KVM |
 | `main` 43627e1b, Lauf 50189830374, Runner 2, KVM | `PLATTEN-TREIBER: ALLES OK`; `START-PLATTE`: virtio-blk, NVMe je ein und zwei Kerne und AHCI mit einem Kern grün, Rückfall und Gegenprobe grün; **AHCI mit zwei Kernen rot**: der erste Treiberwechsel ließ `open` scheitern (`fehler:2 wiederholt:1`), der zweite gelang |
-| PR-Lauf 50162423136 (abc5fe8b), Runner 1, KVM | Platten-, Ton- und AMD-Vi-Tor zugleich rot; die Laufprotokolle fehlten im Artefakt (seit 43627e1b werden sie hochgeladen). Auf Runner 2 ist derselbe Stand grün. Ursache offen |
+| PR-Läufe 50162423136 (abc5fe8b) und 50210328042 (db35c8aa), Runner 1, KVM | `START-PLATTE: ALLES OK` auf db35c8aa (erster KVM-Beleg nach den drei Berichtigungen unten). `PLATTEN-TREIBER` rot, in allen sechs Läufen dieselbe Prüfung: nach dem Ende des Treibers meldet `open` einer noch nie gelesenen Datei „nicht vorhanden“ statt E/A-Fehler (Ursache 4). Ton- und AMD-Vi-Tor auf diesem Runner ebenfalls rot (nicht Blockbrücke: das Tonprogramm passt nicht ins Testabbild, „Disk full“) |
 
 **Ursachen, behoben (`block.rs`, `proc.rs`):**
 
@@ -203,7 +207,16 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    `reboot` vor dem Ausschalten. Bis dahin halten die Beschreibungen den Inhalt: ein `open` desselben Pfads liest,
    was geschrieben wurde. Pipes, Sockets und der Speicher gehen wie bisher sofort.
 
-Der Wettlauf aus 1 und 2 hängt an echter Gleichzeitigkeit – ob er unter KVM weg ist, belegt erst der nächste CI-Lauf.
+4. *Lesefehler bei der Namensauflösung galt als „nicht vorhanden“.* Runner 1 hat ein älteres `mkfs.ext4`: 1-KiB-Blöcke
+   und 256-Byte-Inodes. Dort liegt der Inode einer noch nie gelesenen Datei nicht im Speicher; fehlt der Treiber,
+   scheitert das Lesen, und `ext4`-`lookup` gab das als „kein Eintrag“ weiter (`ENOENT`). Ein Programm kann so nicht
+   unterscheiden, ob eine Datei fehlt oder die Platte ausfällt, und legt sie womöglich neu an. Jetzt zählt `ext4.rs`
+   abgewiesene Lesezugriffe je Platte (`read_errors`), und `fs::mnt_open` meldet `EIO`, wenn die Auflösung leer
+   ausging und dabei gelesen werden musste. Lokal nachgestellt mit `mkfs.ext4 -b 1024 -I 256` (vorher rot, danach
+   grün); `platten-treiber.sh` prüft dieses Layout seitdem in jedem Lauf (`virtio-layout`).
+
+Der Wettlauf aus 1 und 2 hängt an echter Gleichzeitigkeit; der Lauf 50210328042 (KVM, sechs Kerne) ist der erste
+Beleg, dass er weg ist. Ursache 4 ist lokal belegt, unter KVM erst mit dem nächsten CI-Lauf.
 
 ## Offen
 

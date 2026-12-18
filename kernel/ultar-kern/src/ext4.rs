@@ -181,10 +181,22 @@ fn buffer(n: usize) -> Option<Vec<u8>> {
     }
 }
 
+/// Reads that the disk refused, counted per disk (`read_errors`).
+static READ_ERRORS: [core::sync::atomic::AtomicU64; 16] = [const { core::sync::atomic::AtomicU64::new(0) }; 16];
+
+/// How many reads disk `disk` has refused so far. A lookup that found nothing while this number
+/// grew did not learn that the name is missing - it could not read (fs.rs: `EIO`, not `ENOENT`).
+pub fn read_errors(disk: usize) -> u64 {
+    READ_ERRORS[disk % READ_ERRORS.len()].load(core::sync::atomic::Ordering::Relaxed)
+}
+
 fn rd(disk: usize, lba: u64, bytes: usize) -> Option<Vec<u8>> {
     let mut b = buffer(bytes.div_ceil(512) * 512)?;
     let mut bl = crate::driver::BLOCK.lock();
-    crate::driver::read_dev(&mut bl, disk, lba, &mut b).ok()?;
+    if crate::driver::read_dev(&mut bl, disk, lba, &mut b).is_err() {
+        READ_ERRORS[disk % READ_ERRORS.len()].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+        return None;
+    }
     Some(b)
 }
 
@@ -245,7 +257,10 @@ impl Ext4 {
         }
         let mut buf = buffer(total.div_ceil(512) * 512)?;
         let mut bl = crate::driver::BLOCK.lock();
-        crate::driver::read_dev(&mut bl, self.disk, lba, &mut buf).ok()?;
+        if crate::driver::read_dev(&mut bl, self.disk, lba, &mut buf).is_err() {
+            READ_ERRORS[self.disk % READ_ERRORS.len()].fetch_add(1, core::sync::atomic::Ordering::Relaxed);
+            return None;
+        }
         if cacheable {
             // the cached blocks outlive the reader: they are the kernel's, not the group of the process
             // that happened to read first (HW-9 E3: a cell that read the ext4 root left 4112 bytes =
