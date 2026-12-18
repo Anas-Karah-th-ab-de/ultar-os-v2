@@ -185,46 +185,23 @@ pub fn fetch_pieces(
     cancel: &AtomicBool,
     progress: &mut dyn FnMut(f32),
 ) -> Pieces {
-    let count = pieces(want.size);
-    let total = AtomicU64::new(0);
-    let next = AtomicU64::new(0);
-    let ended = AtomicU64::new(0);
-    // the first failure stops the workers from taking further pieces
-    let failed = AtomicBool::new(false);
+    let shared = Shared {
+        count: pieces(want.size),
+        total: AtomicU64::new(0),
+        next: AtomicU64::new(0),
+        ended: AtomicU64::new(0),
+        failed: AtomicBool::new(false),
+    };
     let results: Vec<Pieces> = std::thread::scope(|s| {
         let handles: Vec<_> = (0..WORKERS)
             .map(|_| {
-                let (total, next, ended, failed) = (&total, &next, &ended, &failed);
-                s.spawn(move || {
-                    let mut worst = Pieces::Joined;
-                    while !failed.load(Ordering::Relaxed) {
-                        let i = next.fetch_add(1, Ordering::Relaxed);
-                        if i >= count {
-                            break;
-                        }
-                        let path = piece_path(dir, want.name, i);
-                        let r = fetch_piece(
-                            source,
-                            &path,
-                            want.name,
-                            bounds(want.size, i),
-                            total,
-                            cancel,
-                        );
-                        if r != Pieces::Joined {
-                            failed.store(true, Ordering::Relaxed);
-                            worst = r;
-                            break;
-                        }
-                    }
-                    ended.fetch_add(1, Ordering::Relaxed);
-                    worst
-                })
+                let shared = &shared;
+                s.spawn(move || work(source, dir, want, cancel, shared))
             })
             .collect();
         let mut shown = u64::MAX;
-        while ended.load(Ordering::Relaxed) < WORKERS {
-            let percent = total.load(Ordering::Relaxed) * 100 / want.size.max(1);
+        while shared.ended.load(Ordering::Relaxed) < WORKERS {
+            let percent = shared.total.load(Ordering::Relaxed) * 100 / want.size.max(1);
             if percent != shown {
                 shown = percent;
                 progress(percent.min(100) as f32 / 100.0);
@@ -236,24 +213,73 @@ pub fn fetch_pieces(
             .map(|h| h.join().unwrap_or(Pieces::Io))
             .collect()
     });
-    if cancel.load(Ordering::Relaxed) || results.contains(&Pieces::Cancelled) {
-        return Pieces::Cancelled;
+    if let Some(worst) = worst_of(&results, cancel, dir, want.name) {
+        return worst;
     }
-    for worst in [
+    progress(1.0);
+    join(dir, part, want)
+}
+
+/// What the workers share: the number of pieces, the bytes so far, the next piece to take,
+/// the workers that ended, and whether one failed (then the others take no further piece).
+struct Shared {
+    count: u64,
+    total: AtomicU64,
+    next: AtomicU64,
+    ended: AtomicU64,
+    failed: AtomicBool,
+}
+
+/// One worker: takes pieces until none is left or one failed; its worst outcome.
+fn work(
+    source: &(dyn FileSource + Sync),
+    dir: &Path,
+    want: &Wanted<'_>,
+    cancel: &AtomicBool,
+    shared: &Shared,
+) -> Pieces {
+    let mut worst = Pieces::Joined;
+    while !shared.failed.load(Ordering::Relaxed) {
+        let i = shared.next.fetch_add(1, Ordering::Relaxed);
+        if i >= shared.count {
+            break;
+        }
+        let path = piece_path(dir, want.name, i);
+        let r = fetch_piece(
+            source,
+            &path,
+            want.name,
+            bounds(want.size, i),
+            &shared.total,
+            cancel,
+        );
+        if r != Pieces::Joined {
+            shared.failed.store(true, Ordering::Relaxed);
+            worst = r;
+            break;
+        }
+    }
+    shared.ended.fetch_add(1, Ordering::Relaxed);
+    worst
+}
+
+/// The outcome that stops the download, if any (a wrong digest also takes the pieces away).
+fn worst_of(results: &[Pieces], cancel: &AtomicBool, dir: &Path, name: &str) -> Option<Pieces> {
+    if cancel.load(Ordering::Relaxed) || results.contains(&Pieces::Cancelled) {
+        return Some(Pieces::Cancelled);
+    }
+    let worst = [
         Pieces::Io,
         Pieces::NoRanges,
         Pieces::Mismatch,
         Pieces::Broken,
-    ] {
-        if results.contains(&worst) {
-            if worst == Pieces::Mismatch {
-                remove_pieces(dir, want.name);
-            }
-            return worst;
-        }
+    ]
+    .into_iter()
+    .find(|w| results.contains(w))?;
+    if worst == Pieces::Mismatch {
+        remove_pieces(dir, name);
     }
-    progress(1.0);
-    join(dir, part, want)
+    Some(worst)
 }
 
 /// Joins the pieces into `part` (in order) while the digest is counted; the pieces go.

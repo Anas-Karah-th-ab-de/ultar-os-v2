@@ -1101,6 +1101,18 @@ fn learn_path_mss(ip: [u8; 4], mss: u32) {
     });
 }
 
+/// A connection that took another way than the best one (spread) and got no answer to two SYNs:
+/// that way does not reach the peer – it pauses, the SYN goes the best way.
+fn back_to_the_best_way(s: &mut Sock) {
+    if s.st == Tcp::SynSent && s.tries == 2 {
+        let best = src_for(s.rip);
+        if s.lip != best && crate::route::own(s.lip) {
+            crate::route::no_way(s.lip);
+            s.lip = best;
+        }
+    }
+}
+
 fn retransmit() {
     let now = crate::arch::uptime_ms();
     let mut ss = SOCKS.lock();
@@ -1126,15 +1138,7 @@ fn retransmit() {
             }
             continue;
         }
-        // a connection that took another way than the best one (spread) and got no answer to two
-        // SYNs: that way does not reach the peer – it pauses, the SYN goes the best way
-        if s.st == Tcp::SynSent && s.tries == 2 {
-            let best = src_for(s.rip);
-            if s.lip != best && crate::route::own(s.lip) {
-                crate::route::no_way(s.lip);
-                s.lip = best;
-            }
-        }
+        back_to_the_best_way(s);
         match s.st {
             Tcp::SynSent => tcp_out(s, s.snd_una, SYN, &[]),
             Tcp::SynRcvd => tcp_out(s, s.snd_una, SYN | ACK, &[]),
