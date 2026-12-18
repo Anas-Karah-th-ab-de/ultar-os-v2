@@ -3405,6 +3405,8 @@ fn sys_reboot(cmd: u64, arg: u64) -> i64 {
     if !calls::holds(Rights::REBOOT) {
         return -EPERM;
     }
+    // files of processes that ended are closed (and stored) before the machine goes
+    proc::bury();
     match cmd {
         0 | 0x89AB_CDEF => 0,
         0x0123_4567 => {

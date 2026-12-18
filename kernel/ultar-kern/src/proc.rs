@@ -1158,6 +1158,7 @@ static PICKS: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; c
 /// Threads of one group run on several cores at once; inside the kernel only one of them works at
 /// a time (the address space's mark, `paging/mark.rs`).
 fn run_one() -> Option<bool> {
+    bury();
     carried::watch();
     crate::oom::watch();
     crate::groups::freeze::look();
@@ -1690,6 +1691,21 @@ pub fn switch_out(f: &TrapFrame, state: Option<State>) -> ! {
     unsafe { ultar_back(sched_ctx(), R_SWITCH) }
 }
 
+/// Files of groups that ended, to be closed without the process lock (`end_group`, `bury`).
+static GRAVE: Mutex<Vec<Fd>> = Mutex::new(Vec::new());
+static GRAVE_SET: AtomicBool = AtomicBool::new(false);
+
+/// Closes the files that ended groups left behind: written ones are stored. Called by the scheduler
+/// of every core before it picks a thread, and before the machine is switched off - never under the
+/// process lock and never on a processor on loan (its owner holds locks of the file system).
+pub fn bury() {
+    if !GRAVE_SET.swap(false, Ordering::AcqRel) {
+        return;
+    }
+    let files = core::mem::take(&mut *GRAVE.lock());
+    drop(files);
+}
+
 /// Fadengruppe beenden: alle Fäden, Speicher und Dateien freigeben, Gruppenführer wird Zombie
 fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     let cpu = crate::percpu::id();
@@ -1715,7 +1731,17 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         crate::acct::note_rss(&mut g);
         let fds = core::mem::take(&mut g.fds);
         let space = g.space.take();
-        drop(fds);
+        // Files leave after the process lock is released (`bury`): the last close of a written file
+        // stores it, and the file system may wait for a disk behind a driver process - a wait that
+        // needs this lock (proc::lend). Until then the descriptions keep the content, so an open of
+        // the same path reads what was written (ofile.rs). Everything else goes at once: pipes and
+        // sockets tell their peers, the memory is free when the parent's `wait` returns.
+        let (files, rest): (Vec<Fd>, Vec<Fd>) = fds.into_iter().flatten().partition(|d| matches!(d.kind, FdKind::File { .. }));
+        drop(rest);
+        if !files.is_empty() {
+            GRAVE.lock().extend(files);
+            GRAVE_SET.store(true, Ordering::Release);
+        }
         drop(space);
     }
     let orphans: Vec<(u64, u64, u8)> = ps.iter().filter(|c| c.ppid == tgid && c.tgid != tgid).map(|c| (c.tgid, c.pid, c.pdeathsig)).collect();

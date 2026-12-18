@@ -12,12 +12,13 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 /// The kernel's calls that start a program (`kernel/ultar-kern/src/proc.rs`).
-const START_CALLS: [&str; 5] = [
+const START_CALLS: [&str; 6] = [
     "spawn",
     "spawn_hintergrund",
     "spawn_hintergrund_als",
     "spawn_init",
     "spawn_treiber",
+    "spawn_treiber_image",
 ];
 
 /// One place in the kernel that starts programs.
@@ -36,7 +37,7 @@ struct Started {
     why: &'static str,
 }
 
-const KERNEL_STARTED: [Started; 6] = [
+const KERNEL_STARTED: [Started; 7] = [
     Started {
         file: "shell.rs",
         call: "spawn_init",
@@ -68,6 +69,14 @@ const KERNEL_STARTED: [Started; 6] = [
         program: "a driver in user mode named at the kernel console (console command treiberprozess, e.g. ultar-netztreiber on a kernel without init)",
         when: "only while the console is open (test image, installation medium, or developer access on: console_open), typed there with the program and one or two PCI ids (and `+eingabe` for a driver of keyboards and mice)",
         why: "the opposite of every right: it starts with the one right device_handle (with `+eingabe` also input_inject, as the service usbtreiber has it) and a device window of the ids named, as init gives a service with geraete (docs/integration/pci-griff.md); the console command start beside it already runs any program with every right, so this adds no way in",
+    },
+    Started {
+        file: "proc/carried.rs",
+        call: "spawn_treiber_image",
+        times: 1,
+        program: "ultar-blocktreiber from the kernel's own image, as the driver of the boot disk and as the process that stands by for it",
+        when: "only in a kernel built with the feature startplatte (not the shipped one), for a storage controller the owner named in the switch file treiberprozess and the kernel shut off behind the IOMMU with interrupt remapping",
+        why: "the opposite of every right: the one right device_handle and a device window of that one controller; the program is no file of the disk but part of the kernel image, covered by Secure Boot and the measurement of the kernel (docs/integration/block-bruecke.md)",
     },
     Started {
         file: "ferntest.rs",
@@ -164,7 +173,14 @@ fn the_kernel_has_no_other_way_to_start_a_program() {
     public.sort_unstable();
     assert_eq!(
         public,
-        ["", "_hintergrund", "_hintergrund_als", "_init", "_treiber"],
+        [
+            "",
+            "_hintergrund",
+            "_hintergrund_als",
+            "_init",
+            "_treiber",
+            "_treiber_image"
+        ],
         "pub fn spawn* in proc.rs"
     );
     // what the list says about every one of them: root with every right

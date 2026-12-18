@@ -122,6 +122,24 @@ case " ${PLATTEN_ARTEN:-nvme} " in *" nvme "*)
   want "$LOG.$RUN" 2 "PLATTENPROZ-LIES: ALLES OK"
   if grep -aqiE "kernel panic|PANIK" "$LOG.$RUN"; then echo "FAIL  platten-treiber $RUN: panic"; fail=1; fi
 ;; esac
+# an ext4 as an older mkfs lays it out (1 KiB blocks, 256-byte inodes: the inodes of the three files lie
+# in two blocks, the one of the file never read is not in memory): without a driver its name cannot be
+# looked up - that is an I/O error, not a missing file (seen on the CI runner whose mkfs makes this layout)
+case " ${PLATTEN_ARTEN:-virtio} " in *" virtio "*)
+  RUN="virtio-layout"
+  schalter virtio
+  truncate -s 64M "$SCRATCH/platte-1k.img"
+  mkfs.ext4 -q -F -b 1024 -I 256 -O ^metadata_csum_seed,^orphan_file -d "$SCRATCH/inhalt" "$SCRATCH/platte-1k.img" || { echo "FAIL  platten-treiber: mkfs.ext4 (1k)"; exit 1; }
+  MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
+    QARGS="-drive file=$SCRATCH/platte-1k.img,if=none,id=c,format=raw -device $(device_of virtio ,iommu_platform=on)" \
+    SMP=2 WAIT="${WAIT:-180}" timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
+    "$(start_of virtio)" "/bin/plattenproz warte" "einhaengen" "$LIES" "/bin/plattenproz absturz @/drei.bin" \
+    "$(start_of virtio)" "/bin/plattenproz warte" "$DREI" > "$LOG.$RUN" 2>&1 || true
+  want "$LOG.$RUN" 2 "PLATTENPROZ-WARTE: ALLES OK"
+  want "$LOG.$RUN" 2 "PLATTENPROZ-LIES: ALLES OK"
+  want "$LOG.$RUN" 1 "PLATTENPROZ-ABSTURZ: ALLES OK"
+  if grep -aqiE "kernel panic|PANIK" "$LOG.$RUN"; then echo "FAIL  platten-treiber $RUN: panic"; fail=1; fi
+;; esac
 # a driver that breaks the bridge's rule with a request in hand (plattenproz treiber): a system call
 # that is not made on loan, then one that computes past the request's time without answering. With one processor nobody else can run
 # the driver: each request fails after its time, the console is back and programs run on.

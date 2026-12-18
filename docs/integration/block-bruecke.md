@@ -1,6 +1,6 @@
 # Platte als Prozess: Blockbrücke und geliehener Prozessor (`ultar-blocktreiber`)
 
-Stand: 17.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-9, NVMe, AHCI und Startplatte nachgezogen) auf `main` 55b7f091 · Beleg: **QEMU/TCG lokal** 17.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); CI-Lauf unter KVM und Gerät offen.
+Stand: 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
 
 ## Zweck
 
@@ -158,6 +158,10 @@ Und mit einer SATA-Platte am AHCI-Controller der q35-Maschine (`8086:2922`, `ide
 (der Controller kann kein FLR, der Treiber setzt ihn beim Start selbst zurück), Gegenprobe ohne IOMMU
 (`[ahci] sata0` beim Kerntreiber) grün.
 
+Zusatzlauf `virtio-layout` (18.12.2026): dasselbe ext4 mit 1-KiB-Blöcken und 256-Byte-Inodes, wie es ein älteres
+`mkfs.ext4` anlegt (CI-Runner 1). Lesen, Absturz, `open` einer nie gelesenen Datei endet mit `EIO` (nicht `ENOENT`),
+Neustart, Datei liest.
+
 **Startplatte:** `tools/kern-test/start-platte.sh` (in `ci.sh` als 5o9) baut den Kern mit `startplatte` als zweites
 Abbild (`out/ultar-kern-startplatte-esp.img`) und eine GPT-Platte mit der Startpartition und einem ext4 `ultar-data`
 (`/data`). Je mit virtio-blk (`1af4:1042`), NVMe (`1b36:0010`) und AHCI (`8086:2922`), je mit einem und zwei Kernen,
@@ -175,6 +179,53 @@ Dazu nach den Kernänderungen wiederholt: `usb-treiber.sh`, `netz-treiber.sh` (v
 `ton-treiber.sh`, `platten-treiber.sh`. Befund aus dem Bau: unter TCG kommt im Fenster `sti; pause; cli` keine Unterbrechung an (jeder
 Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli`.
 
+### CI unter KVM (18.12.2026)
+
+| Lauf | Ergebnis |
+|---|---|
+| `main` da17f2ad, Lauf 50178591091, Runner 2, KVM | `PLATTEN-TREIBER: ALLES OK` (virtio-blk, NVMe, AHCI, ein und zwei Kerne) – erster Beleg des geliehenen Prozessors unter KVM |
+| `main` 43627e1b, Lauf 50189830374, Runner 2, KVM | `PLATTEN-TREIBER: ALLES OK`; `START-PLATTE`: virtio-blk, NVMe je ein und zwei Kerne und AHCI mit einem Kern grün, Rückfall und Gegenprobe grün; **AHCI mit zwei Kernen rot**: der erste Treiberwechsel ließ `open` scheitern (`fehler:2 wiederholt:1`), der zweite gelang |
+| PR-Läufe 50162423136 (abc5fe8b) und 50210328042 (db35c8aa), Runner 1, KVM | `START-PLATTE: ALLES OK` auf db35c8aa (erster KVM-Beleg nach den drei Berichtigungen unten). `PLATTEN-TREIBER` rot, in allen sechs Läufen dieselbe Prüfung: nach dem Ende des Treibers meldet `open` einer noch nie gelesenen Datei „nicht vorhanden“ statt E/A-Fehler (Ursache 4). Ton- und AMD-Vi-Tor auf diesem Runner ebenfalls rot (nicht Blockbrücke: das Tonprogramm passt nicht ins Testabbild, „Disk full“) |
+
+**Ursachen, behoben (`block.rs`, `proc.rs`):**
+
+1. *Abmelden und Fehlschlagen waren zwei Schritte.* `detach` nahm der Platte erst den Halter und schlug danach den
+   laufenden Auftrag fehl. Dazwischen konnte ein wiederholter Auftrag schon beim nächsten Treiber liegen und wurde
+   an seiner Stelle fehlgeschlagen („treiberprozess meldet einen fehler“, `fehler:2 wiederholt:1` – das Bild des
+   roten KVM-Laufs; lokal in einem von sechs Wiederholungsläufen nachgestellt). Beides geschieht jetzt unter der
+   Sperre des Auftrags.
+2. *Wiederholt wurde nur, wenn die Platte gerade ohne Halter war.* Ein Auftrag sieht den Treiber enden, bevor ein
+   anderer Kern dessen Handle schließt; war der alte Halter noch eingetragen oder der Ersatz schon gebunden, ging der
+   Fehler an den Aufrufer. Jetzt merkt sich der Auftrag den Halter, an den er ging, lässt bis zu 500 ms die
+   Nachfolger auf seinem Kern laufen und wird wiederholt, sobald ein anderer Halter eingetragen ist; bleibt
+   derselbe Treiber, hat er den Fehler selbst gemeldet.
+3. *Prozessende unter der Prozesssperre.* `end_group` schloss die Dateien des beendeten Prozesses unter `PROCS`; eine
+   geschriebene Datei wird dabei gespeichert. Endet ein Prozess, während ein anderer auf die Platte wartet (im
+   Prüfprogramm das Kind, das den Treiber beendet und die offene Datei geerbt hat), stehen beide bis zur Frist von
+   10 s („treiberprozess antwortet nicht“, lokal in einem von sieben Läufen). Jetzt legt `end_group` die Dateien
+   beiseite; der Scheduler jedes Kerns schließt sie ohne Sperre, bevor er einen Faden wählt (`proc::bury`), und
+   `reboot` vor dem Ausschalten. Bis dahin halten die Beschreibungen den Inhalt: ein `open` desselben Pfads liest,
+   was geschrieben wurde. Pipes, Sockets und der Speicher gehen wie bisher sofort.
+
+4. *Lesefehler bei der Namensauflösung galt als „nicht vorhanden“.* Runner 1 hat ein älteres `mkfs.ext4`: 1-KiB-Blöcke
+   und 256-Byte-Inodes. Dort liegt der Inode einer noch nie gelesenen Datei nicht im Speicher; fehlt der Treiber,
+   scheitert das Lesen, und `ext4`-`lookup` gab das als „kein Eintrag“ weiter (`ENOENT`). Ein Programm kann so nicht
+   unterscheiden, ob eine Datei fehlt oder die Platte ausfällt, und legt sie womöglich neu an. Jetzt zählt `ext4.rs`
+   abgewiesene Lesezugriffe je Platte (`read_errors`), und `fs::mnt_open` meldet `EIO`, wenn die Auflösung leer
+   ausging und dabei gelesen werden musste. Lokal nachgestellt mit `mkfs.ext4 -b 1024 -I 256` (vorher rot, danach
+   grün); `platten-treiber.sh` prüft dieses Layout seitdem in jedem Lauf (`virtio-layout`).
+
+5. *Prüfskript, nicht Kern:* `start-platte.sh` legte den üblichen Kern nach seinem Bau über die Datei zurück, die
+   cargo als harten Verweis auf sein aufbewahrtes Ergebnis führt, und überschrieb damit dieses Ergebnis. Der nächste
+   Lauf mit unveränderten Quellen (CI-Neustart des Laufs 50215954279) prüfte so den üblichen Kern unter dem Namen
+   des Startplatten-Kerns: alle 63 Prüfungen rot. Jetzt wird der Verweis vor dem Zurücklegen entfernt; ein so
+   überschriebenes Ergebnis erkennt das Skript (dem Kern fehlt die Zeile aus `proc/carried.rs`) und baut neu.
+
+Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLATTE`, Ton, AMD-Vi, USB grün.
+
+Der Wettlauf aus 1 und 2 hängt an echter Gleichzeitigkeit; der Lauf 50210328042 (KVM, sechs Kerne) ist der erste
+Beleg, dass er weg ist. Ursache 4 ist lokal belegt, unter KVM erst mit dem nächsten CI-Lauf.
+
 ## Offen
 
 * **Startplatte nur mit eigenem Kernbau, nicht ausgeliefert.** Der Auslieferungskern ist ohne `startplatte`
@@ -182,13 +233,10 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
   Daten durch die Brücke, mehr als zwei Kerne, Durchsatz (zwei Kopien je Auftrag), Wiederholungsläufe gegen
   seltene Wettläufe. Der Ersatzprozess wacht viermal je Sekunde auf. Fällt der Treiber aus, bevor ein Ersatz
   steht, endet der Auftrag nach der Wiederholung mit Fehler.
-* **Dateisystemarbeit unter `PROCS` beim Abbau eines Prozesses:** `proc::end_group` gibt Deskriptoren und
-  Adressraum unter der Prozesssperre frei. Eine geschriebene, nicht geschlossene Datei (`Fd::drop`), eine große Datei
-  auf dem Weg zur Platte (`finish_spool`) und die letzte Abbildung einer beschriebenen Datei (`Backing::drop`,
-  `filemap::unmapped`) werden dabei gespeichert – mit der Startplatte als Prozess und zwei Kernen kann das
-  verklemmen. Nötig ist ein Abbau in zwei Schritten: unter der Sperre herausnehmen, ohne Sperre speichern, und
-  `wait` erst danach den Zombie sehen lassen (sonst liest der Elternprozess alten Inhalt). Das greift in den
-  Pfad jedes Prozessendes ein und ist ein eigener Schritt; bis dahin wird die Startplatte als Prozess nicht Vorgabe.
+* **Letzte Abbildung einer beschriebenen Datei beim Prozessende:** der Adressraum wird weiter unter `PROCS`
+  freigegeben; fällt dabei die letzte gemeinsame Abbildung einer beschriebenen Datei weg (`Backing::drop`,
+  `filemap::unmapped`), wird sie dort gespeichert. Mit der Startplatte als Prozess und zwei Kernen kann das die
+  Frist eines wartenden Auftrags kosten. Dateien (auch große auf dem Weg zur Platte) sind seit 18.12. heraus.
 * **Einhängen** einer späten Platte nur von Hand (`einhaengen`), nur lesen, kein Dienst.
 * **Nur virtio-blk, NVMe und AHCI.** NVMe: nur Namensraum 1, nur 512-Byte-Blöcke (eine Platte mit 4-KiB-Blöcken lehnt
   der Treiber ab), ein Befehl zur Zeit. AHCI: nur das erste ATA-Laufwerk eines Controllers (die Brücke kennt eine

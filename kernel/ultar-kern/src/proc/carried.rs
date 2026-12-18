@@ -76,7 +76,7 @@ fn kind(d: &crate::pci::PciDev) -> Option<Option<&'static str>> {
 /// A process of the carried driver that binds the controller `id` as soon as it is free.
 fn spawn(id: u32, arg: Option<&'static str>) -> core::result::Result<u64, String> {
     let argv = [NAME, "--ersatz"].into_iter().chain(arg).map(String::from).collect();
-    spawn_treiber_image(BLOCK_DRIVER, EXE, argv, crate::svcdev::pci::DeviceWindow::of([id, 0]))
+    crate::proc::spawn_treiber_image(BLOCK_DRIVER, EXE, argv, crate::svcdev::pci::DeviceWindow::of([id, 0]))
 }
 
 /// Ends the process `pid` and lets the scheduler clear it away (its handle frees the device).

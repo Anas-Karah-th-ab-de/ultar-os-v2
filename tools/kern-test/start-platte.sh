@@ -24,11 +24,22 @@ trap 'rm -rf "$SCRATCH"' EXIT
 # the build leaves its kernel where the usual one lies; gates that take the .efi itself (secureboot.sh,
 # ab-test.sh, ...) must find the usual kernel again, so it is put back
 EFI=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
+# cargo's .efi is a hard link to the file in deps/: the usual kernel is put back as a file of its own (the link
+# is removed first), or the copy would overwrite the kept result of this build and the next run with unchanged
+# sources would test the usual kernel under this name. A kept result that was overwritten that way by an older
+# version of this script is recognised (the kernel lacks the line of proc/carried.rs) and built anew.
 if [ ! -s "$IMG" ]; then
   [ -s "$EFI" ] && cp -p "$EFI" "$SCRATCH/kern.efi"
-  KERN_FEATURES=startplatte KERN_ESP="$(basename "$IMG")" IMG=1 bash scripts/build-kern.sh >"$SCRATCH/bau.log" 2>&1; built=$?
+  bau() { KERN_FEATURES=startplatte KERN_ESP="$(basename "$IMG")" IMG=1 bash scripts/build-kern.sh >"$SCRATCH/bau.log" 2>&1; }
+  bau; built=$?
+  if [ "$built" = 0 ] && ! grep -aqF "aus dem kernabbild" "$EFI"; then
+    rm -f "$EFI" "$(dirname "$EFI")"/deps/ultar_kern-*.efi "$IMG"
+    bau; built=$?
+    grep -aqF "aus dem kernabbild" "$EFI" || built=1
+  fi
+  rm -f "$EFI"
   [ -s "$SCRATCH/kern.efi" ] && cp -p "$SCRATCH/kern.efi" "$EFI"
-  [ "$built" = 0 ] || { tail -20 "$SCRATCH/bau.log"; echo "FAIL  start-platte: kernel build"; exit 1; }
+  [ "$built" = 0 ] || { rm -f "$IMG"; tail -20 "$SCRATCH/bau.log"; echo "FAIL  start-platte: kernel build"; exit 1; }
 fi
 fail=0
 count() { grep -acF -- "$2" "$1" || true; }
