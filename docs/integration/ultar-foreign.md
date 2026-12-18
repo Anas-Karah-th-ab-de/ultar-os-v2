@@ -1015,3 +1015,7 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
   the order of the sources, level by level, a limit per source (test `a_full_drive_does_not_hide_the_downloads`).
   Google's Chrome package is built with GNU `ar` (member name `debian-binary/`) and was „not a package“ in
   Files; both spellings count now (`detect.rs`).
+- 2026-12-18: G1: the Linux component still left only `linux.new/run` – the copy of the archive in the inbox was
+  0600 (`OpenOptions::mode(0o644)` is cut by the service's umask 077), and the unpacking cell's root, not its
+  owner, could not open it; copies in the inbox are now set to 0644 (test
+  `a_copy_in_the_inbox_is_readable_by_the_cell_whatever_the_umask`).

@@ -183,6 +183,13 @@ pub struct Found {
     pub signer: String,
 }
 
+/// Sets a copy in the inbox to `0644`: `OpenOptions::mode` is cut by the umask (077 in the
+/// service), and a cell reads the inbox as nobody.
+fn open_to_cells(file: &std::fs::File) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    file.set_permissions(std::fs::Permissions::from_mode(0o644))
+}
+
 /// Copies at most `limit` bytes of an opened file to `to` (`0644`).
 fn copy_limited(from: &mut std::fs::File, to: &Path, limit: u64) -> std::io::Result<u64> {
     use std::os::unix::fs::OpenOptionsExt;
@@ -191,6 +198,7 @@ fn copy_limited(from: &mut std::fs::File, to: &Path, limit: u64) -> std::io::Res
         .create_new(true)
         .mode(0o644)
         .open(to)?;
+    open_to_cells(&out)?;
     let n = std::io::copy(&mut from.take(limit + 1), &mut out)?;
     if n > limit {
         return Err(std::io::Error::from(std::io::ErrorKind::FileTooLarge));
@@ -273,6 +281,9 @@ fn fetch(ctx: &Ctx, found: &Found, to: &Path, progress: &dyn Fn(Step, u8)) -> Re
         .mode(0o644)
         .open(to)
         .map_err(|_| Failure::Internal)?;
+    // readable for the unpacking cell whatever the service's umask (077 left 0600: the cell's
+    // root counts as nobody outside its own mounts and could not open the archive, G1 18.12.2026)
+    open_to_cells(&out).map_err(|_| Failure::Internal)?;
     let mut hash = Sha256::new();
     let mut buf = vec![0u8; 1 << 20];
     let (mut done, mut shown) = (0u64, 0u8);
