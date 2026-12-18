@@ -2062,17 +2062,28 @@ fn window_fault(v: u64, f: &TrapFrame, cr2: u64) -> Option<bool> {
 fn fatal_log(f: &TrapFrame, v: u64, cr2: u64) {
     // built and freed in an inner scope: nothing on this stack is dropped once the process is gone
     crate::heap::kernel(|| {
-        let (name, code) = PROCS
+        let (name, code, saved, tgid) = PROCS
             .lock()
             .iter()
             .find(|p| p.pid == current())
-            .map(|p| (p.name.clone(), p.g.space.as_ref().and_then(|s| read_user(s, f.rip, 8))))
+            .map(|p| (p.name.clone(), p.g.space.as_ref().and_then(|s| read_user(s, f.rip, 8)), p.fs_base, p.tgid))
             .unwrap_or_default();
         crate::kprintln!("[proc] {} (pid {}): {} {} {:#x}, {} {:#x} – {}", name, current(), crate::trap::name(v), crate::sprache::t("bei"), f.rip, crate::sprache::t("adresse"), cr2, crate::sprache::t("beendet"));
         // SAFETY: reads the FS base MSR (still the program's thread pointer); no memory is touched.
         let fs = unsafe { crate::paging::rdmsr(0xC000_0100) };
         // a page fault too: a read near 0 with %fs at 0 is a thread without its TLS (CI 18.12.2026)
-        crate::kprintln!("[proc]   {} {:#x}, {:02x?}, fs {:#x}", crate::sprache::t("code"), f.err, code.unwrap_or_default(), fs);
+        // what the scheduler last kept for it, its %fs selector and core: tells a lost MSR from bookkeeping
+        crate::kprintln!(
+            "[proc]   {} {:#x}, {:02x?}, fs {:#x} (gemerkt {:#x}, selektor {:#x}), tgid {}, kern {}",
+            crate::sprache::t("code"),
+            f.err,
+            code.unwrap_or_default(),
+            fs,
+            saved,
+            crate::arch::user_segs()[2],
+            tgid,
+            crate::percpu::id()
+        );
     });
 }
 
