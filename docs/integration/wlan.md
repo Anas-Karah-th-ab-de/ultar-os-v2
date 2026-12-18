@@ -49,8 +49,9 @@ Belege: Rechner-Tests `ultar-iwl-pcie` 7 (Format der Brücke in beiden Richtunge
 Sätze, Ausführung ohne Karte, Wahl der Firmware, Kürzen der Suchliste), Kernbau, Clippy der Prozessseite – G2
 18.12.2026. Gerät G1 18.12.2026 (Schalter `8086:272b`, `STAND.md` 1.1d): Firmware startet im Prozess (ALIVE 172 ms,
 980 DMA-Puffer), `wlan0 (wlantreiber)` in den Einstellungen, Suche liefert die Netze der Umgebung; nach einem Ende des
-Prozesses setzt der Kern die Karte zurück und der neue Prozess übernimmt `wlan0`. Offen: Beitritt, Durchsatz (QEMU hat
-kein Modell der Karte). Zwei Befunde des Geräts sind behoben: die Unterbrechungsursachen (0x2808) liegen in der Seite der
+Prozesses setzt der Kern die Karte zurück und der neue Prozess übernimmt `wlan0`. Beitritt WPA2-Personal (5 GHz, Kanal 36,
+866 Mbit/s) und Durchsatz über `wlan0`: 11,0 MB/s senden, 10,5 MB/s empfangen (Kerntreiber 10.12.: 8,1 MB/s empfangen).
+Offen: die Rahmenbrücke verwarf unter Volllast 123 Empfangsrahmen (Schlange 256) – größere Schlange oder Rückstau prüfen. Zwei Befunde des Geräts sind behoben: die Unterbrechungsursachen (0x2808) liegen in der Seite der
 MSI-X-Tabelle, die nie abgebildet wird (jetzt `UPCI_REG_READ/WRITE`), und die Satzlänge muss in 16 Bit passen (0xffff).
 
 * **ultar-iwl** (`drivers/kernel/iwl`): Nutzlasten der Firmware-Befehle (MAC/Link/Station/PHY/Ratensteuerung/

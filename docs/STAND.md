@@ -27,7 +27,9 @@ Belegstufe **Gerät G1** (Beelink GTi15 Ultra, BE200 `8086:272b`), Laborabbild a
 | Dritter Lauf (`4759ae95b`) | `/proc/ultar/wlan` beantwortet der Prozess über die Brücke („driver process (ultar-wlantreiber)“, Zähler) |
 | Vierter Lauf (`f5696ebad`) | Einstellungen → WLAN: Schnittstelle `wlan0 (wlantreiber)`, MAC der Karte, WLAN einschaltbar, Suche liefert die Netze der Umgebung (u. a. 6 mit Signalstärke 43–100 %) – Suche über nl80211 → Kern → WLAN-Brücke → Prozess → Karte und zurück |
 | Rechner-Tests `ultar-iwl-pcie` 8, `ultar-hal-pci`, `ultar-init` 61; Kernbau; `ultar-check` 0 Befunde; clippy der Prozessseite | grün (G2) |
-| Nicht geprüft | Beitritt (braucht das WLAN-Kennwort des Inhabers), Durchsatz, Absturz/Neustart unter Verbindung, Kern-CI des Zweigs (G2 war mit einem CI-Lauf von `main` belegt), Vorgabe ohne Schalter |
+| Beitritt (Kennwort vom Inhaber freigegeben, 18.12. 22:31) | „Code-Craft-tech-EXT5G“, WPA2-Personal, 5 GHz Kanal 36, 866 Mbit/s, Signal 100 %, DHCP-Adresse im Netz 192.168.10.x – Handschlag über nl80211 → WLAN-Brücke → Prozess |
+| Durchsatz über die WLAN-Adresse (SSH zu `:2222`, PC im selben Netz) | Senden G1 → PC 200 MB in 18,2 s = **11,0 MB/s**; Empfang PC → G1 100 MB in 9,5 s = **10,5 MB/s** (Kerntreiber am 10.12.: 8,1 MB/s Empfang); Zähler: 159 145 gebündelte Senderahmen, 0 fehlgeschlagen, Block-Ack-Empfangssitzung TID 0 (Fenster 64) angenommen, 211 136 Unicast-Rahmen empfangen; Rahmenbrücke 123 Rahmen verworfen (Empfangsschlange voll), Prozess lief durch |
+| Nicht geprüft | Absturz/Neustart unter Verbindung, Ping (für die SSH-Sitzung nicht erlaubt), Kern-CI des Zweigs, Vorgabe ohne Schalter |
 
 ### 1.1c Zweig `claude/project-thread-cb11up`, 18.12.2026 – weitere LAN-Karten als Prozess (vmxnet3, igb), AC'97, Bildschirm (virtio-gpu), USB-Tonkarte, Kamera und Bluetooth im USB-Prozess
 
