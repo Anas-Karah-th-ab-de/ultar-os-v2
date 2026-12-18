@@ -161,7 +161,10 @@ wird ein vom Schalter genannter HDA-Controller nur abgegeben, wenn der Kern ihn 
 die Brücke einen zweiten Platz für die USB-Tonkarte hinter einem USB-Controller als Prozess (`/dev/ultar/pcm-usb0`,
 Abmelden beim Abziehen mit `UPCI_SND_DETACH` 0x5550_4316; `usb-treiber.md`). Ebenso neu die Kamerabrücke
 `svcdev/pci/kamera.rs` (`UPCI_CAM_ATTACH/STATE/DELIVER/DETACH` 0x5550_4317–1a, Bit 60 der `read`-Maske) für die
-Kamera hinter einem USB-Controller als Prozess vor `/dev/ultar/kamera`; nur ein USB-Host-Controller darf sie anmelden.
+Kamera hinter einem USB-Controller als Prozess vor `/dev/ultar/kamera`; nur ein USB-Host-Controller darf sie anmelden. Ebenso
+die Bluetooth-Brücke `svcdev/pci/hci.rs` (`UPCI_HCI_ATTACH/DELIVER/FETCH/DETACH` 0x5550_431b–1e, Bit 59 der
+`read`-Maske) für einen Bluetooth-Controller hinter einem USB-Controller vor `/dev/ultar/hciN`; nur ein
+USB-Host-Controller darf ihn anmelden, der Kern prüft jede Aufzeichnung in beiden Richtungen (`usb-treiber.md`).
 
 **Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
 Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der

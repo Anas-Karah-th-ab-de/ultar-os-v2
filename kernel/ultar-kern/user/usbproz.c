@@ -15,9 +15,18 @@
 //   usbproz kamera         the program's side of it: /dev/ultar/kamera and kamera-voll give the
 //                          pictures of the right size, a second opener gets EBUSY, the node goes
 //                          when the camera is taken away
+//   usbproz bt-geber       (started with `treiberprozess /bin/usbproz 1b36:000d -- bt-geber`) a made-up
+//                          Bluetooth controller over the Bluetooth bridge: answers HCI_Reset with
+//                          Command Complete, echoes ACL data; on Read_Local_Name it drops its handle
+//                          and binds again (as a restarted driver), on Read_Local_Version it takes the
+//                          controller away and ends
+//   usbproz bt             the program's side of it: /dev/ultar/hciN answers, vendor commands EPERM,
+//                          a second opener EBUSY, the restart reads ENODEV and the node opens again,
+//                          the node goes when the controller is taken away
 //
 // Verdict lines: "USBPROZ-PRUEFE: ALLES OK" / "USBPROZ-TABLETT: ALLES OK" / "USBPROZ-ABSTURZ: ALLES OK" /
-// "USBPROZ-KAMERA: ALLES OK" (and "USBPROZ-GEBER: FERTIG" from the made-up driver).
+// "USBPROZ-KAMERA: ALLES OK" / "USBPROZ-BT: ALLES OK" (and "USBPROZ-GEBER: FERTIG" /
+// "USBPROZ-BTGEBER: FERTIG" from the made-up drivers).
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -275,12 +284,141 @@ static int kamera(void) {
     return fails != 0;
 }
 
+#define UPCI_HCI_ATTACH 0x5550431bUL
+#define UPCI_HCI_DELIVER 0x5550431cUL
+#define UPCI_HCI_FETCH 0x5550431dUL
+#define UPCI_HCI_DETACH 0x5550431eUL
+
+/* Binds the xHCI controller and announces a Bluetooth controller: the handle, -1 on failure. */
+static int bt_bind(long *node) {
+    int fd = open("/dev/ultar/pci", O_RDWR);
+    long at = find_xhci();
+    if (fd < 0 || at < 0 || syscall(SYS_ioctl, fd, UPCI_BIND, at) != 0) return -1;
+    *node = syscall(SYS_ioctl, fd, UPCI_HCI_ATTACH, 0);
+    return *node >= 0 ? fd : -1;
+}
+
+static long bt_deliver(int fd, const unsigned char *rec, unsigned long n) {
+    unsigned long head[2] = {(unsigned long)rec, n};
+    return syscall(SYS_ioctl, fd, UPCI_HCI_DELIVER, head);
+}
+
+/* The made-up Bluetooth controller. */
+static int bt_geber(void) {
+    long node = -1, again = -1;
+    int fd = bt_bind(&node);
+    if (fd < 0) {
+        printf("USBPROZ-BTGEBER: FEHLER (errno %d)\n", errno);
+        return 1;
+    }
+    /* what a controller must not hand over: a cut event, a command */
+    static const unsigned char cut[] = {0x04, 0x0e, 0x04, 0x01, 0x03}, cmd[] = {0x01, 0x03, 0x0c, 0x00};
+    int bad = bt_deliver(fd, cut, sizeof cut) == -1 && errno == EINVAL;
+    bad += bt_deliver(fd, cmd, sizeof cmd) == -1 && errno == EINVAL;
+    printf("USBPROZ-BTGEBER: BEREIT hci%ld (abgelehnt %d von 2)\n", node, bad);
+    static unsigned char rec[1100];
+    unsigned long head[2] = {(unsigned long)rec, sizeof rec};
+    for (int round = 0; round < 12000; round++) {
+        long n = syscall(SYS_ioctl, fd, UPCI_HCI_FETCH, head);
+        if (n < 0 && errno != EAGAIN) break;
+        if (n <= 0) {
+            usleep(10000);
+            continue;
+        }
+        unsigned op = rec[0] == 0x01 && n >= 4 ? (unsigned)(rec[1] | rec[2] << 8) : 0;
+        if (rec[0] == 0x02) {
+            bt_deliver(fd, rec, (unsigned long)n);
+        } else if (op == 0x0c03) {
+            static const unsigned char done[] = {0x04, 0x0e, 0x04, 0x01, 0x03, 0x0c, 0x00};
+            bt_deliver(fd, done, sizeof done);
+        } else if (op == 0x0c14) {
+            /* as a driver that died and was started again */
+            close(fd);
+            fd = bt_bind(&again);
+            printf("USBPROZ-BTGEBER: NEU GEBUNDEN hci%ld\n", again);
+            if (fd < 0) break;
+        } else if (op == 0x1001) {
+            long r = syscall(SYS_ioctl, fd, UPCI_HCI_DETACH, 0);
+            printf("USBPROZ-BTGEBER: FERTIG (abgemeldet: %ld, gleicher knoten: %d, abgelehnt: %d)\n", r, again == node, bad);
+            return r != 0 || again != node || bad != 2;
+        }
+    }
+    printf("USBPROZ-BTGEBER: FEHLER (errno %d)\n", errno);
+    return 1;
+}
+
+/* The first /dev/ultar/hciN there within `s` seconds, into `path`. */
+static int bt_node(char *path, size_t n, int s) {
+    for (int i = 0; i < s * 10; i++) {
+        DIR *d = opendir("/dev/ultar");
+        struct dirent *e;
+        int found = 0;
+        while (d && !found && (e = readdir(d)))
+            if (!strncmp(e->d_name, "hci", 3)) found = snprintf(path, n, "/dev/ultar/%s", e->d_name) > 0;
+        if (d) closedir(d);
+        if (found) return 1;
+        usleep(100000);
+    }
+    return 0;
+}
+
+/* Waits up to 5 s for one record of `fd`: its length, or -errno. */
+static long bt_read(int fd, unsigned char *buf, size_t n) {
+    struct pollfd p = {fd, POLLIN, 0};
+    if (poll(&p, 1, 5000) != 1) return -ETIMEDOUT;
+    long r = read(fd, buf, n);
+    return r < 0 ? -errno : r;
+}
+
+/* HCI_Reset written, its Command Complete read. */
+static int bt_reset(int fd) {
+    static const unsigned char reset[] = {0x01, 0x03, 0x0c, 0x00}, done[] = {0x04, 0x0e, 0x04, 0x01, 0x03, 0x0c, 0x00};
+    unsigned char got[300];
+    return write(fd, reset, sizeof reset) == (long)sizeof reset && bt_read(fd, got, sizeof got) == (long)sizeof done &&
+           !memcmp(got, done, sizeof done);
+}
+
+static int bt(void) {
+    char path[64] = "";
+    CHECK(bt_node(path, sizeof path, 10), "a Bluetooth node is there (%s, behind the driver process)", path);
+    int fd = open(path, O_RDWR);
+    CHECK(fd >= 0, "the node opens");
+    int second = open(path, O_RDWR);
+    CHECK(second < 0 && errno == EBUSY, "a second opener gets EBUSY");
+    CHECK(bt_reset(fd), "HCI_Reset: Command Complete comes back");
+    static const unsigned char vendor[] = {0x01, 0x01, 0xfc, 0x00}, broken[] = {0x01, 0x03, 0x0c, 0x05};
+    CHECK(write(fd, vendor, sizeof vendor) < 0 && errno == EPERM, "a vendor command: EPERM");
+    CHECK(write(fd, broken, sizeof broken) < 0 && errno == EINVAL, "a cut command: EINVAL");
+    static const unsigned char acl[] = {0x02, 0x01, 0x20, 0x05, 0x00, 'h', 'a', 'l', 'l', 'o'};
+    unsigned char got[1100];
+    CHECK(write(fd, acl, sizeof acl) == (long)sizeof acl && bt_read(fd, got, sizeof got) == (long)sizeof acl && !memcmp(got, acl, sizeof acl),
+          "ACL data comes back whole");
+    static const unsigned char restart[] = {0x01, 0x14, 0x0c, 0x00}, end[] = {0x01, 0x01, 0x10, 0x00};
+    CHECK(write(fd, restart, sizeof restart) == (long)sizeof restart && bt_read(fd, got, sizeof got) == -ENODEV,
+          "the driver restarts: the open node reads ENODEV");
+    close(fd);
+    fd = -1;
+    for (int i = 0; i < 100 && fd < 0; i++) {
+        fd = open(path, O_RDWR);
+        if (fd < 0) usleep(100000);
+    }
+    CHECK(fd >= 0 && bt_reset(fd), "opened again behind the new driver: HCI_Reset answers");
+    CHECK(fd >= 0 && write(fd, end, sizeof end) == (long)sizeof end && bt_read(fd, got, sizeof got) == -ENODEV,
+          "taken away: the open node reads ENODEV");
+    if (fd >= 0) close(fd);
+    CHECK(open(path, O_RDWR) < 0 && errno == ENOENT, "the node is gone (ENOENT)");
+    printf(fails ? "USBPROZ-BT: %d FEHLER\n" : "USBPROZ-BT: ALLES OK\n", fails);
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
     setvbuf(stdout, NULL, _IOLBF, 0);
     if (argc >= 2 && !strcmp(argv[1], "pruefe")) return pruefe(argc >= 3 && !strcmp(argv[2], "voll"));
     if (argc >= 2 && !strcmp(argv[1], "tablett")) return tablett();
     if (argc >= 2 && !strcmp(argv[1], "geber")) return geber();
     if (argc >= 2 && !strcmp(argv[1], "kamera")) return kamera();
+    if (argc >= 2 && !strcmp(argv[1], "bt-geber")) return bt_geber();
+    if (argc >= 2 && !strcmp(argv[1], "bt")) return bt();
     if (argc >= 2 && !strcmp(argv[1], "absturz")) {
         pid_t pid = driver_pid();
         CHECK(pid > 1 && wait_node(KEYBOARD, 1, 1), "driver %d drives the keyboard", (int)pid);
@@ -294,6 +432,6 @@ int main(int argc, char **argv) {
         printf(fails ? "USBPROZ-ABSTURZ: %d FEHLER\n" : "USBPROZ-ABSTURZ: ALLES OK\n", fails);
         return fails != 0;
     }
-    fprintf(stderr, "usbproz pruefe [voll] | tablett | absturz | geber | kamera\n");
+    fprintf(stderr, "usbproz pruefe [voll] | tablett | absturz | geber | kamera | bt-geber | bt\n");
     return 2;
 }

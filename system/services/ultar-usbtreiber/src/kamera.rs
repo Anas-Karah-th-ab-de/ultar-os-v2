@@ -58,7 +58,11 @@ impl Stream {
 
     fn arm(&mut self, c: &Controller, i: usize) {
         let burst = u32::from(self.alt.mps >> 11 & 3);
-        let quiet = if (i + 1).is_multiple_of(IRQ_EVERY) { 0 } else { BEI };
+        let quiet = if (i + 1).is_multiple_of(IRQ_EVERY) {
+            0
+        } else {
+            BEI
+        };
         let control = TRB_ISOCH << 10 | IOC | ISP | quiet | burst << 16 | SIA;
         let at = c.a.addr(self.place(i));
         let t = self.ring.push(&c.a, (at, self.td as u32, control));

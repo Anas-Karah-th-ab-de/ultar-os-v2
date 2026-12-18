@@ -27,6 +27,10 @@
 #    (`usbproz geber`) announces a camera behind the controller and hands over pictures; a program
 #    reads the small and the full picture from /dev/ultar/kamera(-voll), a second opener gets
 #    EBUSY, the node goes when the camera is taken away (`usbproz kamera`);
+#  - the Bluetooth bridge, again with a made-up driver (`usbproz bt-geber`, QEMU has no USB
+#    Bluetooth controller): HCI_Reset answers, ACL data comes back, vendor commands EPERM, a
+#    restarted driver serves the same node, the node goes when the controller is taken away
+#    (`usbproz bt`);
 #  - a USB stick (SPEICHER=<image>, QEMU's `usb-storage`): the driver announces it over the block
 #    bridge as a disk of the kernel's block layer (docs/integration/block-bruecke.md); probe from the
 #    console, its ext4 mounted and read by a program while keyboard and mouse go on working, the
@@ -181,6 +185,13 @@ for expect in "-> /dev/ultar/kamera (320x240, voll 1280x720, treiberprozess, kam
     "-> kamera abgemeldet" "USBPROZ-GEBER: FERTIG (abgemeldet: 0)"; do
   if grep -aqF -- "$expect" "$LOG.kamera"; then echo "ok    usb-treiber kamera: $expect"; else echo "FAIL  usb-treiber kamera: $expect"; fail=1; fi
 done
+# the Bluetooth bridge with a made-up driver
+SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/usb-treiber.py "$SCRATCH/esp.img" \
+  "treiberprozess /bin/usbproz 1b36:000d -- bt-geber" "?USBPROZ-BTGEBER: BEREIT" "/bin/usbproz bt" "?USBPROZ-BTGEBER: FERTIG" "zeige /proc/ultar/pci-griffe" > "$LOG.bt" 2>&1 || true
+for expect in "USBPROZ-BTGEBER: BEREIT hci0 (abgelehnt 2 von 2)" "-> /dev/ultar/hci0 (treiberprozess, bluetoothbruecke)" "USBPROZ-BT: ALLES OK" \
+    "USBPROZ-BTGEBER: NEU GEBUNDEN hci0" "-> bluetooth hci0 abgemeldet" "USBPROZ-BTGEBER: FERTIG (abgemeldet: 0, gleicher knoten: 1, abgelehnt: 2)"; do
+  if grep -aqF -- "$expect" "$LOG.bt"; then echo "ok    usb-treiber bluetooth: $expect"; else echo "FAIL  usb-treiber bluetooth: $expect"; fail=1; fi
+done
 # a USB stick as a disk of the kernel's block layer, driven by the same process over the block bridge
 mkdir "$SCRATCH/inhalt"
 python3 - "$SCRATCH/inhalt" > "$SCRATCH/summen" <<'PY'
@@ -228,6 +239,6 @@ for expect in "behaelt der kern) - nichts zu tun" "gen-xhci" "PCM: ALLES OK"; do
   if grep -aqF -- "$expect" "$LOG.ohne"; then echo "ok    usb-treiber ohne iommu: $expect"; else echo "FAIL  usb-treiber ohne iommu: $expect"; fail=1; fi
 done
 if grep -aqF -- "xhci gebunden" "$LOG.ohne"; then echo "FAIL  usb-treiber ohne iommu: controller handed over without isolation"; fail=1; fi
-if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ton" "$LOG.kamera" "$LOG.speicher1" "$LOG.speicher2" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
+if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.rndis" "$LOG.tablett" "$LOG.ton" "$LOG.kamera" "$LOG.bt" "$LOG.speicher1" "$LOG.speicher2" "$LOG.ohne"; then echo "FAIL  usb-treiber: panic"; fail=1; fi
 grep -aE "^(FEHLER) " "$LOG" "$LOG.hub" "$LOG.netz" "$LOG.tablett" | sed 's/^/      /'
 if [ "$fail" = 0 ]; then echo "USB-TREIBER: ALLES OK"; else echo "USB-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

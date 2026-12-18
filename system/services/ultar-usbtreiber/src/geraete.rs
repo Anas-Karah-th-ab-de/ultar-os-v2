@@ -1,9 +1,10 @@
 //! The devices at the controller's root ports: address, descriptors, and boot keyboards and mice
-//! whose reports go to the kernel as virtual input devices (`/dev/ultar/uinput`). Hubs, storage,
-//! sound and cameras are not driven here yet – such a device is addressed, named
-//! in the log and left alone. Hubs are served by `hubs.rs`, network adapters by `netz.rs`.
+//! whose reports go to the kernel as virtual input devices (`/dev/ultar/uinput`). Hubs: `hubs.rs`,
+//! network: `netz.rs`, storage: `speicher.rs`, sound, cameras and Bluetooth: `funktionen.rs`;
+//! any other device is addressed, named in the log and left alone.
 
 use crate::arena::Ring;
+use crate::bluetooth::Bluetooth;
 use crate::eingabe::{Inputs, Out};
 use crate::kamera::Camera;
 use crate::netz::Net;
@@ -72,6 +73,8 @@ pub(crate) struct UsbDevice {
     pub(crate) sound: Option<Sound>,
     /// Its camera, if this process serves it behind the kernel's node.
     pub(crate) camera: Option<Camera>,
+    /// Its Bluetooth controller, if this process serves it behind the kernel's node.
+    pub(crate) bt: Option<Bluetooth>,
     /// Configurations it offers.
     pub(crate) configs: u8,
 }
@@ -129,7 +132,7 @@ impl Endpoint {
 
 pub(crate) fn known(devs: &[UsbDevice], slot: u32, dci: u32) -> bool {
     let net = |d: &UsbDevice| d.net.as_ref().is_some_and(|n| n.has(dci));
-    let iso = |d: &UsbDevice| crate::ton::streams(d, dci);
+    let iso = |d: &UsbDevice| crate::funktionen::owns(d, dci);
     devs.iter()
         .any(|d| d.slot == slot && (net(d) || iso(d) || d.eps.iter().any(|e| e.dci == dci)))
 }
@@ -241,6 +244,7 @@ impl<'a> Usb<'a> {
             store: None,
             sound: None,
             camera: None,
+            bt: None,
             configs: 1,
         };
         match self.enumerate(&mut d, speed) {
@@ -340,8 +344,10 @@ impl<'a> Usb<'a> {
         if let Some(camera) = self.camera_attach(d, &cd) {
             what = format!("{camera} {what}");
         }
-        let served =
-            d.net.is_some() || d.store.is_some() || d.sound.is_some() || d.camera.is_some();
+        if let Some(bt) = self.bt_start(d, &cd)? {
+            what = format!("{bt} {what}");
+        }
+        let served = d.net.is_some() || d.store.is_some() || crate::funktionen::any(d);
         if d.eps.is_empty() && !served {
             what = format!(
                 "{what} (klasse {:02x?}, kein treiber in diesem prozess)",
@@ -517,7 +523,7 @@ impl<'a> Usb<'a> {
                 net.done(&mut self.c, slot, &e);
                 continue;
             }
-            if crate::ton::stream_done(d, &self.c, &e) {
+            if crate::funktionen::done(d, &mut self.c, &e) {
                 continue;
             }
             let Some(ep) = d.eps.iter_mut().find(|p| p.dci == e.ep()) else {
@@ -566,12 +572,7 @@ impl<'a> Usb<'a> {
         if d.net.is_some() {
             let _ = self.c.dev.net_link(false, 0);
         }
-        if d.sound.is_some() {
-            let _ = self.c.dev.snd_detach();
-        }
-        if d.camera.is_some() {
-            let _ = self.c.dev.cam_detach();
-        }
+        let functions = self.functions_gone(&d);
         self.command(0, trb::DISABLE_SLOT << 10 | d.slot << 24);
         self.c.a.w64(self.c.dcbaa + d.slot as usize * 8, 0);
         for page in [d.out, d.inp, d.buf, d.ep0.page]
@@ -579,8 +580,7 @@ impl<'a> Usb<'a> {
             .chain(d.eps.iter().flat_map(|e| [e.ring.page, e.buf]))
             .chain(d.net.iter().flat_map(|n| n.pages()))
             .chain(d.store.iter().flat_map(|s| s.pages()))
-            .chain(d.sound.iter().flat_map(|s| s.pages()))
-            .chain(d.camera.iter().flat_map(|c| c.pages()))
+            .chain(functions)
         {
             self.c.a.release(page);
         }

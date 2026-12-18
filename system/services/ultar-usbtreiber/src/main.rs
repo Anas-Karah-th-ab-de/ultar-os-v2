@@ -6,7 +6,9 @@
 //! success: there is nothing to drive.
 
 mod arena;
+mod bluetooth;
 mod eingabe;
+mod funktionen;
 mod geraete;
 mod hubs;
 mod kamera;
@@ -92,6 +94,7 @@ fn run() -> io::Result<()> {
         usb.net_send();
         usb.sound();
         usb.camera();
+        usb.bluetooth();
         usb.store_serve(&mut block);
     };
     let (rx, tx) = usb.net_frames();

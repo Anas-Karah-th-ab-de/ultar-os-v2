@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton und Kamera 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -11,7 +11,7 @@ dort trifft den ganzen Kern (SECURITY-AUDIT V-07). `ultar-usbtreiber` treibt den
 Unterbrechung; ein Fehler beendet den Prozess, nicht den Kern.
 
 Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelanschlüssen und **hinter Hubs**
-(TR-4, bis fünf Ebenen), **Tabletts** und andere Zeiger mit absoluten Koordinaten (TR-6), **Netzadapter** der Standardklasse CDC-ECM und mit RNDIS (TR-5), **Sticks und Platten** (TR-9), **Tonkarten** der Audio-Klasse 1.0 und **Kameras** der Video-Klasse mit MJPEG (18.12.). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
+(TR-4, bis fünf Ebenen), **Tabletts** und andere Zeiger mit absoluten Koordinaten (TR-6), **Netzadapter** der Standardklasse CDC-ECM und mit RNDIS (TR-5), **Sticks und Platten** (TR-9), **Tonkarten** der Audio-Klasse 1.0, **Kameras** der Video-Klasse mit MJPEG und **Bluetooth-Controller** (18.12.). Alles andere bleibt beim Kerntreiber – deshalb ist der Prozess **keine Vorgabe**, sondern ein Schalter des Inhabers.
 
 ## Aufbau
 
@@ -25,7 +25,8 @@ Bisher im Prozess: **Tastatur und Maus** (HID-Boot-Protokoll) an den Wurzelansch
 | Netzadapter | `src/ecm.rs` (Regeln ohne `unsafe`: Funktion im Konfigurationsdeskriptor, Adresse, Meldungen, Rahmenlängen), `src/rndis.rs` (Regeln ohne `unsafe`: Nachrichten, Antworten, Rahmenkopf), `src/netz.rs` | Daten-Alternative wählen, zwei Bulk-Endpunkte, je acht Puffer für Empfang und Senden; Rahmen über die Rahmenbrücke des Handles (`UPCI_NET_*`) zum Netzstapel des Kerns und zurück |
 | Tonkarte | `drivers/kernel/uac` (Regeln ohne `unsafe`, dieselben wie im Kerntreiber: Deskriptoren, Wahl von Einstellung und Rate, Paketgrößen, Umrechnung auf 48 kHz Stereo), `src/ton.rs` | isochrone Endpunkte nur, solange ein Programm den Knoten hält; Ton über die Tonbrücke des Handles (`UPCI_SND_*`) zum Knoten `/dev/ultar/pcm-usb0` des Kerns und zurück |
 | Kamera | `src/uvc.rs` (Regeln ohne `unsafe`, wie im Kerntreiber: Deskriptoren, Bildgröße, Einstellung, Probe/Commit, Bilder aus den Nutzlasten zusammensetzen), `src/kamera.rs` | Strom nur, solange ein Programm den Knoten hält; jedes fertige Bild über die Kamerabrücke (`UPCI_CAM_*`) zum Knoten `/dev/ultar/kamera` des Kerns |
-| Kern | `svcdev/pci/kamera.rs` (Kamerabrücke), `svcdev/kamera.rs` (Knoten zur Brücke, solange der Kerntreiber keine Kamera hat), `svcdev/pci.rs`, `svcdev/pci/ton.rs` (zweiter Platz für eine USB-Tonkarte, `UPCI_SND_DETACH`), `svcdev/pcm.rs` (`pcm-usb0` zur Brücke, solange der Kerntreiber keine Karte 0 hat), `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/pci/block.rs` (Anmelden einer Platte auch für einen USB-Host-Controller), `svcdev/uinput.rs` (`is_node` für `proc::lend`), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
+| Bluetooth | `src/hci.rs` (Regeln ohne `unsafe`: Schnittstelle e0/01/01 und ihre drei Endpunkte, Ereignisse und ACL-Daten aus den Übertragungen zu ganzen Paketen schneiden, Aufzeichnungen zum Gerät prüfen), `src/bluetooth.rs`, `src/funktionen.rs` (Verteilung der Übertragungen an Ton, Kamera, Bluetooth) | Ereignisse (16 Übertragungen zu je einem Paket) und ACL-Daten (4 × 1 KiB) laufen, solange der Controller steckt; Befehle als Klassenanfrage auf Endpunkt 0, ACL-Daten mit vier Puffern auf Bulk OUT; alles über die Bluetooth-Brücke (`UPCI_HCI_*`) zum Knoten `/dev/ultar/hciN` des Kerns |
+| Kern | `svcdev/pci/hci.rs` (Bluetooth-Brücke), `svcdev/hci.rs` (Knoten zur Brücke), `drivers/gen_xhci/bt.rs` (`reserve`: die Knotennummer des Prozesses nimmt der Kerntreiber nicht), `svcdev/pci/kamera.rs` (Kamerabrücke), `svcdev/kamera.rs` (Knoten zur Brücke, solange der Kerntreiber keine Kamera hat), `svcdev/pci.rs`, `svcdev/pci/ton.rs` (zweiter Platz für eine USB-Tonkarte, `UPCI_SND_DETACH`), `svcdev/pcm.rs` (`pcm-usb0` zur Brücke, solange der Kerntreiber keine Karte 0 hat), `svcdev/pci/netz.rs` (Anmelden einer Schnittstelle auch für einen USB-Host-Controller), `svcdev/pci/block.rs` (Anmelden einer Platte auch für einen USB-Host-Controller), `svcdev/uinput.rs` (`is_node` für `proc::lend`), `drivers/mod.rs` `user_mode`, `svcdev/pci/window.rs` `ANY_USB` | Abgabe des Controllers, Eingabe über `/dev/ultar/uinput` |
 | Dienst | `rootfs/etc/ultar/services/usbtreiber.toml` | uid 862, Rechte `device_handle` und `input_inject`, Fenster `8086:fffe` und `1b36:000d` |
 
 **Abgabe:** Der Kern überlässt einen USB-Controller nur dann einem Prozess, wenn der Inhaber ihn in
@@ -74,6 +75,19 @@ Nutzlasten bis zum Ende-Bit oder Wechsel der Bildkennung; ein verlorenes Stück,
 kein JPEG-Anfang verwerfen es. Der Kern prüft nur Länge und JPEG-Anfang; das Bild entschlüsselt das Programm, das
 es liest. Abgezogen: abgemeldet, der Knoten verschwindet. Eine Kamera je Controller; der Kerntreiber geht vor.
 
+**Bluetooth (18.12.):** Einen Bluetooth-Controller (Klasse e0/01/01) meldet der Prozess über die Bluetooth-Brücke
+an (`UPCI_HCI_ATTACH/DELIVER/FETCH/DETACH` 0x5550_431b–1e, Bit 59 der `read`-Maske); der Kern gibt ihm eine
+Knotennummer, die sein eigener Treiber nicht belegt. Der Knoten `/dev/ultar/hciN` bleibt im Kern mit Recht
+`bluetooth`, einem Öffner, einer H4-Aufzeichnung je Aufruf und dem Verbot der Herstellerbefehle (OGF 0x3F, `EPERM`,
+S-11). Der Kern prüft beide Richtungen: vom Prozess nur ganze Ereignisse und ACL-Daten bis 1021 Byte (sonst
+`EINVAL`), zum Prozess nur, was der Knoten zuließ; beide Warteschlangen sind begrenzt (256 Aufzeichnungen und
+128 KiB zum Programm, Überzähliges verworfen und gezählt; 64 zum Gerät, darüber `EAGAIN`). Anders als beim
+Kerntreiber reiht `write` nur ein: einen Fehler des Geräts sieht das Programm nicht am Schreiben, sondern am
+ausbleibenden Ereignis. Stirbt der Prozess, bleibt die Knotennummer; ein offener Knoten liest `ENODEV` (neue
+Seriennummer), weil der nächste Prozess den Controller neu beginnt; ohne Treiber gibt `open` `ENODEV`, `write`
+`EIO`. Abgezogen: abgemeldet, der Knoten verschwindet. Ein Controller je Host-Controller; Intel-Firmware lädt der
+Prozess wie der Kerntreiber nicht.
+
 **Laborstart ohne init:** `treiberprozess /bin/ultar-usbtreiber <vvvv:dddd> +eingabe` an der Kernkonsole; `+eingabe`
 gibt zusätzlich `input_inject` (`Rights::INPUT_DRIVER`).
 
@@ -111,7 +125,7 @@ beim nächsten Anmelden wieder übernommen.
 * Der Controller wird als ganzer abgegeben; ein Teilen zwischen Kern und Prozess gibt es nicht.
 * Stürzt der Prozess ab, verschwinden seine Eingabegeräte, der Kern schaltet Bus-Master und Meldungen des Controllers
   ab; der neu gestartete Prozess übernimmt ihn und findet die Geräte erneut.
-* Kein USB3-Streams-Transfer, isochron nur für Tonkarten und Kameras, kein Energiesparen der Anschlüsse.
+* Kein USB3-Streams-Transfer, isochron nur für Tonkarten und Kameras (Bluetooth-Sprache über SCO fehlt wie im Kern), kein Energiesparen der Anschlüsse.
 * Mit dem Netzadapter kann der Prozess Rahmen in den Netzstapel geben und dessen Rahmen sehen – wie jeder
   Netztreiber als Prozess; die Firewall und der Stapel des Kerns stehen dahinter. Dafür braucht er kein weiteres Recht
   als `device_handle`, aber der Kern nimmt eine Schnittstelle nur von einem Netz- oder USB-Host-Controller an.
@@ -137,13 +151,14 @@ QEMU-Monitor den Nutzer, `/bin/usbproz` prüft im Gast.
 | USB-Stick (QEMU `usb-storage`, 64 MiB ext4), je mit einem und zwei Kernen | Platte 1 über die Blockbrücke; `platten probe` (lesen, schreiben, leeren, zurücklesen) 15–106 ms; ext4 eingehängt, zwei Fäden lesen 1 MB mit richtigen Summen; Tastatur und Maus arbeiten daneben; abgezogen: Lesen endet sofort mit Fehler; wieder eingesteckt: Probe grün; `SIGKILL` und Neustart: Datei liest; kein Auftrag lief in die Frist; Abbild danach unverändert |
 | USB-Tonkarte (QEMU `usb-audio`, Audio-Klasse 1.0, Full Speed, nur Ausgabe; 18.12.2026) | `/dev/ultar/pcm-usb0` über die Tonbrücke; `pcmtest` spielt 2 s 440 Hz im Takt der Karte (≈ 52 000 Rahmen/s, 0 verlorene Übertragungen), der Ton steht in der WAV-Datei von QEMU; abgezogen: Knoten weg; eingesteckt: wieder da, `pcmtest` grün; `SIGKILL` und Neustart: übernommen, `pcmtest` grün |
 | Kamerabrücke (QEMU hat keine USB-Kamera; an Stelle des Treibers meldet `usbproz geber` eine erfundene Kamera an; 18.12.2026) | `/dev/ultar/kamera` liefert das kleine, `kamera-voll` das volle Bild, ganz; ein zweiter Öffner bekommt `EBUSY`; kein JPEG und mehr als 1 MiB weist der Kern ab; abgemeldet: Knoten weg, `open` gibt `ENOENT` |
+| Bluetooth-Brücke (QEMU hat keinen USB-Bluetooth-Controller; an Stelle des Treibers meldet `usbproz bt-geber` einen erfundenen an; 18.12.2026) | `/dev/ultar/hci0`; HCI_Reset bekommt Command Complete, ACL-Daten kommen ganz zurück; Herstellerbefehl `EPERM`, abgeschnittener Befehl `EINVAL`, zweiter Öffner `EBUSY`; abgeschnittenes Ereignis und ein Befehl vom Treiber weist der Kern ab; Treiber-Neustart: offener Knoten liest `ENODEV`, derselbe Knoten öffnet wieder und antwortet; abgemeldet: Knoten weg, `open` gibt `ENOENT` |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | Kerntreiber `gen-xhci` behält den Controller, Prozess endet mit „nichts zu tun“; die USB-Tonkarte spielt über den Kerntreiber `uac` hinter demselben Knoten |
 
 Rechner-Tests: `cargo test -p ultar-usbtreiber` (TRB, Ereignisse, Deskriptoren, Tastatur- und Mausberichte, Lage im
 Baum, Hub-Deskriptor, Statuswörter, CDC-ECM: Funktion finden auch bei abgeschnittenem Deskriptor, Adresse,
 Meldungen, Längen, Wahl der Konfiguration; RNDIS: Nachrichten, Antworten, Adresse und Rahmen in ihren Grenzen; HID: Deskriptor von QEMUs Tablett,
 Berichtskennungen, abgeschnittene und überlaufende Deskriptoren; Speicher: Funktion finden, Hüllen CBW/CSW,
-Größe, Sense, Aufträge prüfen und in Befehle schneiden).
+Größe, Sense, Aufträge prüfen und in Befehle schneiden; Bluetooth: Schnittstelle finden, Ereignisse über Übertragungsgrenzen, ACL-Daten, kaputte Längen, Aufzeichnungen zum Gerät).
 
 ## Offen
 
@@ -153,7 +168,10 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden).
 * Netzadapter: echter CDC-ECM-Adapter (High/Super Speed, Meldungen über den Interrupt-Endpunkt – QEMUs Adapter
   schickt keine) und echtes Handy über RNDIS; Durchsatz ungemessen; Zustandsmeldungen eines RNDIS-Geräts (Verbindung
   weg) werden nicht ausgewertet; CDC-NCM fehlt.
-* Bluetooth im Prozess – erst danach kann der Prozess Vorgabe werden.
+* Bluetooth: der Weg im Prozess (Endpunkte, Zusammensetzen, Befehle auf Endpunkt 0, ACL auf Bulk) ist geschrieben,
+  aber nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keinen USB-Bluetooth-
+  Controller; am Beelink (Intel AX/BE, Firmware nötig) zu prüfen. Ein zweiter Controller bleibt unbedient. NCM fehlt
+  noch; erst danach kann der Prozess Vorgabe werden.
 * Kamera: der Strom im Prozess (Probe/Commit, isochroner Empfang, Bildzusammenbau am Gerät) ist geschrieben, aber
   nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keine USB-Kamera; am Beelink mit
   C920 zu prüfen. Zwei Kameras an einem Controller: die zweite bleibt unbedient.

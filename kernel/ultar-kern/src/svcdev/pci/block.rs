@@ -273,13 +273,16 @@ fn attach(b: &Bound, arg: u64) -> i64 {
     }
     let addr = (b.dev.bus as u16) << 8 | (b.dev.dev as u16) << 3 | b.dev.func as u16;
     let mut list = BRIDGES.lock();
-    let s = match list.iter().find(|s| s.addr == addr) {
+    // the block layer's lock is not waited for: its holder may be waiting for this very process
+    // (a request to another disk of it) – the process tries again; nothing changed before
+    let (s, nr) = match list.iter().find(|s| s.addr == addr) {
         // the disk of this controller is known: the same disk, or none (its numbers are in use)
         Some(s) if s.sectors != sectors => return -EINVAL,
-        Some(s) => s.clone(),
+        Some(s) => {
+            let Some(bl) = BLOCK.try_lock() else { return -EAGAIN };
+            (s.clone(), bl.iter().position(|d| d.name() == s.name))
+        }
         None => {
-            // the block layer's lock is not waited for: its holder may be waiting for this very
-            // process (a request to another disk of it) – the process tries again
             let Some(mut bl) = BLOCK.try_lock() else { return -EAGAIN };
             let s = Arc::new(Shared {
                 addr,
@@ -295,10 +298,9 @@ fn attach(b: &Bound, arg: u64) -> i64 {
             });
             bl.push(Box::new(Platte(s.clone())));
             list.push(s.clone());
-            s
+            (s, Some(bl.len() - 1))
         }
     };
-    let nr = BLOCK.try_lock().and_then(|bl| bl.iter().position(|d| d.name() == s.name));
     drop(list);
     s.pid.store(proc::current(), Ordering::Release);
     s.holder.store(b.slot + 1, Ordering::Release);
