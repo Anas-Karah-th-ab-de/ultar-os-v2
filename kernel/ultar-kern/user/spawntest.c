@@ -45,10 +45,13 @@ static void vfork_exec(const char *self) {
     }
     long back = now_ms() - start;
     check(pid > 0, "vfork");
-    char msg[96];
-    snprintf(msg, sizeof msg, "parent continues after the child's exec (%ld ms, child sleeps 3000 ms)", back);
-    check(back < 1500, msg);
     int st = 0;
+    // The parent must go on once the child has exec'd, not once it has ended: the child (sleeping 3000 ms) is
+    // still there. No time bound ??? loading the program from a slow disk (IDE, PIO through the disk driver
+    // process) took 1.6 s on its own and failed the former "< 1500 ms".
+    char msg[112];
+    snprintf(msg, sizeof msg, "parent continues after the child's exec, child still running (%ld ms)", back);
+    check(pid > 0 && waitpid(pid, &st, WNOHANG) == 0, msg);
     check(waitpid(pid, &st, 0) == pid && WIFEXITED(st) && WEXITSTATUS(st) == 0, "child ran to its end");
 }
 

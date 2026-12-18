@@ -118,6 +118,11 @@ fn retained_values_return_after_an_in_process_broker_restart() {
     assert_eq!(modes.recv_timeout(WAIT).unwrap(), Mode { night: false });
     let others = reader.subscribe_pattern("test.other").unwrap();
     assert_eq!(others.recv_timeout(WAIT).unwrap().payload, vec![1, 2, 3]);
+    // The session counts a value after the broker took it; the reader may get it before that count.
+    let until = std::time::Instant::now() + WAIT;
+    while session.republished() < 2 && std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(5));
+    }
     assert!(session.republished() >= 2);
     assert_eq!(broker.stats().retained, 2);
     session.close();
