@@ -15,7 +15,7 @@ pub const PFAD: &str = "/proc/ultar/ident";
 
 /// Treiber, deren MAC-Adresse aus der Hardware selbst kommt (EEPROM/NVM der Karte). Nicht dabei:
 /// virtuelle Karten (virtio, vmxnet3) und USB-Tethering (RNDIS/ECM; Handys würfeln die Adresse).
-const FESTE_MAC: [&str; 3] = ["gen-intel-eth", "gen-ixgbe", "gen-iwl"];
+const FESTE_MAC: [&str; 4] = ["gen-intel-eth", "gen-ixgbe", "gen-iwl", "wlantreiber"];
 
 /// Inhalt der Datei
 pub fn text() -> String {

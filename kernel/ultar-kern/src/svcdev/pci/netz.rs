@@ -62,6 +62,13 @@ static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
 
 struct Bruecke(Arc<Shared>);
 
+impl Bruecke {
+    /// The Wi-Fi card of the WLAN bridge (`wlan.rs`).
+    fn wifi(&self) -> bool {
+        self.0.name.starts_with("wlan")
+    }
+}
+
 impl NetDev for Bruecke {
     fn name(&self) -> String {
         self.0.name.clone()
@@ -78,7 +85,21 @@ impl NetDev for Bruecke {
         (s != 0 && self.link() == Some(true)).then_some(s)
     }
     fn driver(&self) -> &'static str {
-        "treiberprozess"
+        if self.wifi() {
+            "wlantreiber"
+        } else {
+            "treiberprozess"
+        }
+    }
+    /// As the kernel's Wi-Fi interface (`iwl_net.rs`): what goes through without aggregation counts
+    /// for the choice of the default route, not the rate on the air.
+    fn metric_mbit(&self) -> Option<u32> {
+        let m = self.speed_mbit()?;
+        Some(if self.wifi() { m.min(54) } else { m })
+    }
+    fn wifi_text(&self) -> Option<String> {
+        // from what the process reported (no question to it: the caller holds the card list)
+        self.wifi().then(|| self.speed_mbit().map(|m| alloc::format!("rate={m}\n")).unwrap_or_default())
     }
     fn send(&mut self, frame: &[u8]) -> crate::driver::Result<()> {
         let holder = self.0.holder.load(Ordering::Acquire);

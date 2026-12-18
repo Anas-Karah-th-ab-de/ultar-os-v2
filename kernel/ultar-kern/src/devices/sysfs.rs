@@ -161,7 +161,7 @@ fn net_class(name: &str, rest: &[&str]) -> Option<Node> {
     let up = link.unwrap_or(true);
     let pci = DEVICES.lock().iter().find(|b| b.driver.is_some() && b.slots.net.contains(&n)).map(|b| super::pci_name(&b.dev));
     // a Wi-Fi interface has the `wireless` directory as on Linux (how `netd` tells it apart)
-    let wireless = driver == "gen-iwl";
+    let wireless = matches!(driver, "gen-iwl" | "wlantreiber");
     let text = match rest {
         [] => {
             let mut v: Vec<DirEnt> = NET_FILES.iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect();
