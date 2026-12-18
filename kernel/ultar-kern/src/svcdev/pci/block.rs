@@ -49,6 +49,8 @@ const SECTOR: usize = 512;
 const ANSWER_MS: u64 = 10_000;
 /// Time a request waits for the driver that stands by to take the disk over (`proc/carried.rs`).
 const REVIVE_MS: u64 = 5_000;
+/// How long a failed request to a disk with a driver standing by waits for the holder to change.
+const SETTLE_MS: u64 = 500;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
@@ -98,9 +100,30 @@ impl Platte {
     /// driver ended under it is asked once more of the driver that took over (reads, writes and
     /// flushes can be repeated).
     fn ask(&self, op: u64, lba: u64, out: &[u8], mut back: Option<&mut [u8]>) -> Result<()> {
+        let before = self.0.holder.load(Ordering::Acquire);
         let first = self.ask_once(op, lba, out, back.as_deref_mut());
-        let lost = self.0.holder.load(Ordering::Acquire) == 0 && !proc::carried::own() && proc::carried::successors(self.0.addr).is_some();
-        if first.is_ok() || !lost {
+        if first.is_ok() || before == 0 || proc::carried::own() {
+            return first;
+        }
+        let Some(next) = proc::carried::successors(self.0.addr) else { return first };
+        // A disk the kernel keeps a driver for: the request may have failed because its driver ended.
+        // The disk loses its holder only when the handle of that process closes (`detach`), which
+        // another core does a moment after the request has seen the process gone - and the process that
+        // stood by may hold the disk already. So: asked once more as soon as the holder is another one
+        // than the one this request went to; a driver that is still there after SETTLE_MS reported
+        // the error itself.
+        // Meanwhile this core runs the processes that may take over (their sleeps let interrupts in).
+        let s = &self.0;
+        let mut moved = || s.holder.load(Ordering::Acquire) != before;
+        let end = crate::arch::uptime_ms() + SETTLE_MS;
+        while !moved() && crate::arch::uptime_ms() <= end {
+            for pid in next.into_iter().filter(|p| *p != 0) {
+                if proc::lend::until(pid, SETTLE_MS / 10, &mut moved, &|| {}) {
+                    break;
+                }
+            }
+        }
+        if !moved() {
             return first;
         }
         self.0.again.fetch_add(1, Ordering::Relaxed);
@@ -341,8 +364,11 @@ pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
 /// The handle in `slot` is gone: its disk has no driver, a request under way fails.
 pub fn detach(slot: usize) {
     for s in BRIDGES.lock().iter() {
+        // The request is failed under the same lock the holder is given up under: a request that is
+        // asked once more goes to the next holder only after this one is gone, and must not be the
+        // one that is failed here (seen with two processors: the repeated request "failed" too).
+        let mut j = s.job.lock();
         if s.holder.compare_exchange(slot + 1, 0, Ordering::AcqRel, Ordering::Acquire).is_ok() {
-            let mut j = s.job.lock();
             if matches!(j.stage, Stage::Posted | Stage::Taken) {
                 j.stage = Stage::Failed;
             }
