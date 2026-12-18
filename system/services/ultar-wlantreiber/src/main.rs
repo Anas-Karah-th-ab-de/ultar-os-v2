@@ -56,10 +56,18 @@ impl Platform for Card {
         say(line)
     }
     fn read32(&self, off: u64) -> u32 {
-        self.regs.read32(off as usize).unwrap_or(u32::MAX)
+        if (off as usize) < self.regs.len() {
+            return self.regs.read32(off as usize).unwrap_or(u32::MAX);
+        }
+        // beside the MSI-X table (interrupt causes at 0x2800): through the kernel
+        self.dev.reg_read32(0, off).unwrap_or(u32::MAX)
     }
     fn write32(&self, off: u64, v: u32) {
-        let _ = self.regs.write32(off as usize, v);
+        if (off as usize) < self.regs.len() {
+            let _ = self.regs.write32(off as usize, v);
+        } else {
+            let _ = self.dev.reg_write32(0, off, v);
+        }
     }
     fn dma(&self, pages: usize) -> Option<u64> {
         let b = self
@@ -184,6 +192,19 @@ fn serve(dev: &Device) -> io::Result<()> {
     }
 }
 
+/// The front pages of BAR 0 up to the first page with MSI-X structures (the kernel maps none of
+/// those; the registers beside them go through `reg_read32`/`reg_write32`).
+fn map_front(dev: &Device, size: usize) -> io::Result<Registers> {
+    let mut len = size;
+    loop {
+        match dev.map_bar(0, 0, len) {
+            Ok(r) => return Ok(r),
+            Err(e) if len > 0x1000 && e.raw_os_error() == Some(13) => len = (len / 2).max(0x1000),
+            Err(e) => return Err(io::Error::other(format!("BAR 0 ({len} bytes): {e}"))),
+        }
+    }
+}
+
 fn run() -> io::Result<()> {
     let Some((d, at, name, prefix)) = bind()? else {
         return Ok(());
@@ -198,7 +219,7 @@ fn run() -> io::Result<()> {
         )));
     }
     dev.set_command(dev.config_read(0x04, 2)? as u16 | 0b110)?;
-    let regs = dev.map_bar(0, 0, bar.size as usize)?;
+    let regs = map_front(dev, bar.size as usize)?;
     let card: &'static Card = Box::leak(Box::new(Card {
         dev,
         regs,

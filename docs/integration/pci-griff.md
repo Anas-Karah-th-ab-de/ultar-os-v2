@@ -194,7 +194,11 @@ der Konsole gehört dem Kern und bleibt über das Ende des Prozesses, der Prozes
 des Kerntreibers (`ultar-iwl-pcie`). Dafür im Kern die WLAN-Brücke `svcdev/pci/wlan.rs` (`UPCI_WLAN_ATTACH/NEXT/DONE/EVENT`
 0x5550_4323–26, Bit 58 der `read`-Maske): `wlan0` über die Rahmenbrücke (`netz::attach_named`), Suche, Verbinden und
 Schlüssel als Aufträge von nl80211, die der Prozess beantwortet (`wlan.md` „Treiberprozess“). Nur mit Schalter und
-Abschottung; nur ein Netz-Controller (Klasse 02) darf eine Karte anmelden.
+Abschottung; nur ein Netz-Controller (Klasse 02) darf eine Karte anmelden. Neu dafür `svcdev/pci/reg.rs` (`UPCI_REG_READ/WRITE`
+0x5550_4327–28): ein einzelnes 32-Bit-Register einer Speicher-BAR, das in einer Seite mit der MSI-X-Tabelle oder den
+Pending-Bits liegt (solche Seiten bildet der Kern nie ab) – der Kern greift selbst zu und verweigert die
+MSI-X-Strukturen selbst (`EPERM`). Die WLAN-Karte hat ihre Unterbrechungsursachen bei 0x2808 von BAR 0, in der Seite
+ihrer Tabelle (0x2000): Gerät G1 18.12. – ohne diesen Weg beendete sich der Prozess beim Abbilden von BAR 0.
 
 **Platten (17.12.2026, TR-9):** `ultar-blocktreiber` treibt virtio-blk über dasselbe Handle (`block-bruecke.md`).
 Dafür im Kern die Blockbrücke `svcdev/pci/block.rs` (`UPCI_BLK_ATTACH/NEXT/DONE` 0x5550_4310–12, Bit 61 der

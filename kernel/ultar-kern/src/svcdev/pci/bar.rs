@@ -34,8 +34,8 @@ pub(super) fn info(b: &Bound) -> Vec<u8> {
 /// Where a device's MSI-X table and pending bits lie.
 pub(super) struct MsixLayout {
     pub(super) entries: u16,
-    table: (usize, u64),
-    pba: (usize, u64),
+    pub(super) table: (usize, u64),
+    pub(super) pba: (usize, u64),
 }
 
 pub(super) fn msix_layout(d: &PciDev) -> Option<MsixLayout> {

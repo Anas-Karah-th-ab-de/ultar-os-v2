@@ -10,6 +10,8 @@ const UPCI_WLAN_ATTACH: u64 = 0x5550_4323;
 const UPCI_WLAN_NEXT: u64 = 0x5550_4324;
 const UPCI_WLAN_DONE: u64 = 0x5550_4325;
 const UPCI_WLAN_EVENT: u64 = 0x5550_4326;
+const UPCI_REG_READ: u64 = 0x5550_4327;
+const UPCI_REG_WRITE: u64 = 0x5550_4328;
 
 /// Bit of [`Device::wait`]'s mask: a request waits ([`Device::wlan_next`]).
 pub const WLAN_PENDING: u64 = 1 << 58;
@@ -40,6 +42,19 @@ impl Device {
     /// Something the card reported without being asked.
     pub fn wlan_event(&self, record: &[u8]) -> io::Result<()> {
         self.record(UPCI_WLAN_EVENT, record)
+    }
+
+    /// One 32-bit register of memory BAR `bar` at `offset` through the kernel – for registers in a
+    /// page that also holds the MSI-X table or pending bits (never mapped into a process); the
+    /// kernel refuses the structures themselves.
+    pub fn reg_read32(&self, bar: usize, offset: u64) -> io::Result<u32> {
+        self.ioctl(UPCI_REG_READ, (bar as u64) << 56 | offset).map(|v| v as u32)
+    }
+
+    /// Writes one such register.
+    pub fn reg_write32(&self, bar: usize, offset: u64, value: u32) -> io::Result<()> {
+        let arg = [(bar as u64) << 56 | offset, value as u64];
+        self.ioctl(UPCI_REG_WRITE, arg.as_ptr() as u64).map(|_| ())
     }
 
     fn record(&self, req: u64, record: &[u8]) -> io::Result<()> {
