@@ -308,7 +308,11 @@ fn a_copy_in_the_inbox_is_readable_by_the_cell_whatever_the_umask() {
     let copied = copy_limited(&mut from, &work.join("copy"), 100);
     rustix::process::umask(old);
     assert_eq!(copied.unwrap(), 7);
-    let mode = std::fs::metadata(work.join("copy")).unwrap().permissions().mode() & 0o777;
+    let mode = std::fs::metadata(work.join("copy"))
+        .unwrap()
+        .permissions()
+        .mode()
+        & 0o777;
     assert_eq!(mode, 0o644);
     let _ = std::fs::remove_dir_all(&work);
 }
