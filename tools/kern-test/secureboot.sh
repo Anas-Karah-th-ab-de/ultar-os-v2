@@ -27,12 +27,12 @@
 #   under Secure Boot with that test db enrolled: the db-signed RELEASE loader starts (and refuses the development-
 #   signed kernel itself), an unsigned and a foreign-db-signed release loader are refused by the firmware, the signed
 #   medium starts its kernel, the medium as built (no Authenticode) is refused.
-# KERN=<ultar-kern.efi> takes a kernel already built. SB_NUR=<part,…> (secure_boot, release_chain, rollback,
+# KERN=<ultar-kern.efi> takes a kernel already built. SB_NUR=<part,…> (secure_boot, sb_lebenszyklus, release_chain, rollback,
 # system_floor, tpm, tpm_fault, tpm_anchor) runs only these parts – for a local run; the CI runs all. SB_KEYS=<dir>: laboratory keys (default
 # target/secureboot-lab, sb.sh lab-keys, made on first use, never committed). SB_WORK=<dir>, SB_KEEP=1 as in startbild-signatur.sh.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
-for tool in qemu-system-x86_64 mkfs.vfat mcopy mmd mke2fs python3 cargo openssl sbsign sbverify virt-fw-vars; do
+for tool in qemu-system-x86_64 mkfs.vfat mcopy mmd mke2fs python3 cargo openssl sbsign sbverify virt-fw-vars hash-to-efi-sig-list sign-efi-sig-list; do
   command -v "$tool" >/dev/null || { echo "SECUREBOOT: FEHLER (tool missing: $tool)"; exit 1; }
 done
 for f in /usr/share/OVMF/OVMF_CODE_4M.fd /usr/share/OVMF/OVMF_CODE_4M.secboot.fd /usr/share/OVMF/OVMF_VARS_4M.fd; do
