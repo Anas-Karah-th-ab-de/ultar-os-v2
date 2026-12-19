@@ -25,6 +25,8 @@ const RINTCNT: usize = 0x5a;
 const RIRBCTL: usize = 0x5c;
 const RIRBSTS: usize = 0x5d;
 const RIRBSIZE: usize = 0x5e;
+/// DMA position buffer base (bit 0: on).
+const DPLBASE: usize = 0x70;
 /// Stream control bit: interrupt when a part of the buffer list ends; status bit: one ended.
 const IOCE: u8 = 1 << 2;
 const BCIS: u8 = 1 << 2;
@@ -83,10 +85,16 @@ impl<'a> Controller<'a> {
         if bar.io || !bar.mappable || bar.size < 0x100 {
             return Err(untrusted("BAR 0 fehlt oder ist nicht abbildbar"));
         }
-        // memory decode and bus mastering on, nothing else of the command register changes
-        dev.set_command((dev.config_read(4, 2)? as u16) | 0b110)?;
+        // memory decode on, bus mastering still off: a controller left running by an ended driver
+        // process (HDA has no FLR, the kernel's teardown cannot reset it) would go on with its DMA to
+        // the old, now unmapped buffers the moment bus mastering comes on (G1, 19.12.2026: IOMMU
+        // fault and no driver after the restart). So: engines stopped, controller reset, then bus master.
+        let command = dev.config_read(4, 2)? as u16;
+        dev.set_command((command | 0b010) & !0b100)?;
         let regs = dev.map_bar(0, 0, bar.size.min(0x4000) as usize)?;
+        quiesce(&regs);
         reset(&regs)?;
+        dev.set_command(command | 0b110)?;
         let gcap = regs.read16(GCAP).unwrap_or(0);
         let streams = ((gcap >> 8) & 0xf, (gcap >> 12) & 0xf);
         if streams.1 == 0 {
@@ -264,6 +272,26 @@ impl<'a> Controller<'a> {
         s.pos.sw += n as u64;
         n
     }
+}
+
+/// Stops what a previous driver process may have left running before the reset (section 4.2.2:
+/// the DMA engines are stopped before CRST is cleared): every stream's RUN bit, the command rings
+/// and the DMA position buffer.
+fn quiesce(r: &Registers) {
+    let gcap = r.read16(GCAP).unwrap_or(0);
+    let streams = ((gcap >> 8) & 0xf) + ((gcap >> 12) & 0xf) + ((gcap >> 3) & 0x1f);
+    for n in 0..streams as usize {
+        let ctl = 0x80 + n * 0x20;
+        r.write8(ctl, r.read8(ctl).unwrap_or(0) & !0b10);
+    }
+    r.write8(CORBCTL, 0);
+    r.write8(RIRBCTL, 0);
+    r.write32(DPLBASE, 0);
+    for n in 0..streams as usize {
+        let ctl = 0x80 + n * 0x20;
+        wait(10, || r.read8(ctl).unwrap_or(0) & 0b10 == 0);
+    }
+    wait(20, || r.read8(CORBCTL).unwrap_or(0) & 2 == 0 && r.read8(RIRBCTL).unwrap_or(0) & 2 == 0);
 }
 
 /// Controller reset (section 4.2.2): CRST 0, then 1; codecs need 521 µs after it.
