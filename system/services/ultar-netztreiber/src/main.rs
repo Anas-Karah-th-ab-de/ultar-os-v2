@@ -248,6 +248,8 @@ fn bind_e610(
             // EPERM: the kernel keeps it; EBUSY: the other port's driver process holds it
             Err(e) if e.raw_os_error() == Some(1) => kept += 1,
             Err(e) if e.raw_os_error() == Some(16) && named.is_none() => {}
+            // EIO: the kernel stopped this port's DMA until the restart (HW-11) - try the next port
+            Err(e) if e.raw_os_error() == Some(5) => stopped(*at),
             Err(e) => return Err(fail("binden", e)),
         }
     }
@@ -344,6 +346,15 @@ fn drive_e1000(dev: &Device, at: ultar_hal_pci::Address, what: &str) -> io::Resu
     r
 }
 
+/// A card whose DMA the kernel stopped (`EIO` on binding, HW-11): said, then the next one is tried,
+/// so a stopped port does not keep the other port of the same card without a driver.
+fn stopped(at: ultar_hal_pci::Address) {
+    say(&format!(
+        "{:02x}:{:02x}.{}: dma vom kern gestoppt (EIO) - kein binden bis zum neustart, naechste karte",
+        at.bus, at.dev, at.func
+    ));
+}
+
 /// Binds the first of `cards` no other driver process holds; `None` (said why) when there is none.
 fn bind_first(
     what: &str,
@@ -356,6 +367,8 @@ fn bind_first(
             // EPERM: the kernel keeps it; EBUSY: another driver process holds it
             Err(e) if e.raw_os_error() == Some(1) => kept += 1,
             Err(e) if e.raw_os_error() == Some(16) => {}
+            // EIO: the kernel stopped this card's DMA until the restart (HW-11) - try the next card
+            Err(e) if e.raw_os_error() == Some(5) => stopped(*at),
             Err(e) => return Err(fail("binden", e)),
         }
     }
