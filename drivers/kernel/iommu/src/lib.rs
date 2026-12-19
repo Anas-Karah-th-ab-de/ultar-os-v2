@@ -29,6 +29,8 @@
 //! * [`amd`]: AMD-Vi – the device table entries, commands, interrupt remapping entries and event
 //!   log of an AMD IOMMU, and the IVRS parser (which unit translates which device, aliases, unity
 //!   regions). The page tables are [`table`] with [`table::Format::AmdVi`].
+//! * [`stop`]: devices whose DMA the kernel stopped and why, and what a device handle's teardown
+//!   decides (buffers freed or kept, the device stopped as hung) – fail-closed.
 //! * [`policy`]: whether a driver may bind on a machine **without** VT-d – locked on real
 //!   hardware unless the owner allowed it on purpose, bound inside a virtual machine.
 //!
@@ -36,7 +38,7 @@
 //! (public): context entry (9.3), second-level paging entries (9.8), capability register (11.4.2),
 //! fault recording registers (11.4.14).
 //!
-//! Everything is `no_std` and without `unsafe`; only [`space`], [`inval`] and [`fault`] use `alloc`.
+//! Everything is `no_std` and without `unsafe`; only [`space`], [`inval`], [`fault`] and [`stop`] use `alloc`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -51,6 +53,7 @@ pub mod irte;
 pub mod policy;
 pub mod qi;
 pub mod space;
+pub mod stop;
 pub mod table;
 
 /// Size of a level-1 page (second-level page table entry).

@@ -269,7 +269,9 @@ int main(int argc, char **argv) {
         _exit(127);
     }
     waitpid(p, &st, 0);
-    check("dma-fehlersturm: der kern beendet den treiber (SIGKILL)", WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
+    /* the kernel stops the device first (the driver's next wait or bus-master write gets EIO, HW-11) and then
+     * ends the process: either may come first */
+    check("dma-fehlersturm: der kern beendet den treiber (SIGKILL oder EIO)", (WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL) || (WIFEXITED(st) && WEXITSTATUS(st) != 0));
     for (int i = 0; i < 20 && griffe_gebunden() != 0; i++) usleep(100000);
     check("nach dem dma-fehlersturm: geraet frei", griffe_gebunden() == 0);
     int gestoppt = iommu_gestoppt(rng);
@@ -282,14 +284,12 @@ int main(int argc, char **argv) {
         check("nach flr: neustart des treibers, ende 0", neu);
         printf("STURM: neustart nach flr ok\n");
     } else {
-        /* no reset possible: bus mastering stays off, the next driver is refused */
+        /* no reset possible: the device stays stopped, a new binding is refused with EIO (HW-11) */
         check("ohne flr: geraet bleibt gestoppt, neustart scheitert", !neu);
         int f = open("/dev/ultar/pci", O_RDWR);
-        int ok = f >= 0 && uioctl(f, UPCI_BIND, rng) == 0;
-        long c = ok ? cfg(f, 4, 2) : -1;
-        ok = ok && uioctl(f, UPCI_CFG_WRITE, 4 | 2UL << 16 | (unsigned long)((c | 4) & 0xffff) << 32) == -1 && errno == EPERM;
+        int ok = f >= 0 && uioctl(f, UPCI_BIND, rng) == -1 && errno == EIO;
         if (f >= 0) close(f);
-        check("ohne flr: bus-master einschalten EPERM", ok);
+        check("ohne flr: binden EIO", ok);
         printf("STURM: geraet bleibt gestoppt (kein flr)\n");
     }
 

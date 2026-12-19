@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand: 16.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2a: Zweig `offen/4.22-treiber-weitere-geraete` auf `main` ff46699, QEMU 16.12.; Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends mit PR #87, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
+Stand: 19.12.2026 (Abschnitt 0: Treiber-Matrix, HW-11, Zweig `offen/hw11-treiber-recovery`) / 16.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2a: Zweig `offen/4.22-treiber-weitere-geraete` auf `main` ff46699, QEMU 16.12.; Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends mit PR #87, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
 
 **Am Gerät gelesen am 05.12.2026** (Beelink .70, Abbild 0.9.0 `634cfaa4`; Code `main` 5f80fbb1 – Prüfung der Abschnitte 4
 und 8 von `OFFEN-PLAN.md`): belegt sind der Start, NVMe mit MSI-X samt Startwächter (114
@@ -21,6 +21,49 @@ gelaufen ist. Was zu tun bleibt, steht nach Wichtigkeit in `docs/OFFEN-PLAN.md` 
 Belege: **CI** = in QEMU im CI-Lauf vom 02.12. grün · **Gerät** = am Beelink beobachtet (von wem/wann steht dabei) ·
 **Doku** = steht im Fachdokument, am 02.12. nicht nachgeprüft · **Code** = nur im Quelltext gesehen.
 Beim Abgleich am 02.12. war server3 unter Ultar nicht erreichbar; am 05.12. wurde am Gerät gelesen (Absatz oben).
+
+## 0. Treiber-Matrix mit fünf Stufen (HW-11, 19.12.2026)
+
+Stufen: **1** implementiert · **2** QEMU getestet · **3** am Gerät getestet · **4** Fehler-Recovery getestet
+(Absturz/Abbau und Neustart, wo nicht anders gesagt in QEMU) · **5** langzeitvalidiert. `ja` = belegt (Quelle in der
+letzten Spalte), `–` = nicht belegt, `teilw.` = nur ein Teil. „Prozess“ = Treiber als eigener Prozess am Gerätegriff
+(`integration/pci-griff.md`), „Kern“ = Kerntreiber. Nichts in dieser Tabelle ist neu am Gerät gemessen; Stufe 3/5
+übernimmt nur, was STAND.md mit Datum belegt.
+
+| Treiber | Wo | 1 | 2 | 3 | 4 | 5 | Beleg / was fehlt |
+|---|---|---|---|---|---|---|---|
+| virtio-rng | Prozess `ultar-zufallsquelle` | ja | ja | – | ja | – | CI `pci-griff.sh`: SIGKILL + Neustart; seit HW-11 DMA-Stopp → `EIO`, Abbau mit FLR hebt Sturm auf, Stopp ohne Reset/„fest“ bleibt (G2 19.12.); am Gerät gibt es kein virtio-rng |
+| virtio-net | Prozess `ultar-netztreiber` | ja | ja | – | ja | – | CI `netz-treiber.sh` (Absturz, Kabel) |
+| e1000e-Familie (82571–82574, I217–I219) | Prozess (abgeschottet), sonst Kern | ja | ja | – | ja | – | CI `KARTE=e1000e`; echte I219 nie |
+| 8254x, RTL8139 | Prozess (Leitungsunterbrechung) | ja | ja | – | ja | – | CI `KARTE=e1000/rtl8139`; echte Karten nie |
+| igb (82576/I350), vmxnet3 | Prozess | ja | ja | – | ja | – | QEMU/TCG lokal 18.12. und G2/KVM 19.12. (`KARTE=igb/vmxnet3`, nicht in der CI); echte Karte/echtes VMware nie |
+| RTL8168/8111, RTL8169 | Kern `gen-rtl8168` (Prozess gebaut) | ja | – | – | – | – | QEMU hat kein Modell; nur Rechner-Tests |
+| E610 (ixgbe) | Prozess `--e610` (fest) | ja | – | ja | ja (Gerät) | – | Gerät G1 13.12.: `kill` → FLR → Neustart mit 100 MB (Läufe 54/56/59); QEMU hat kein Modell |
+| übrige ixgbe (82599, X5xx) | Kern | ja | – | – | – | – | kein Modell, keine Karte |
+| xHCI (USB) | Prozess `ultar-usbtreiber`, sonst Kern | ja | ja | ja | teilw. | teilw. | CI `usb-treiber.sh` (Absturz/Neustart); Gerät G1 18.12. beide Controller als Prozess, Dauerlauf 2 h mit Stick (STAND 1.1d); Neustart am Gerät nicht ausgelöst; Kerntreiber-Unterbrechung aus (`USE_INTERRUPT = false`) |
+| USB-Klassen hinter xHCI (HID, Hub, Speicher, ECM/RNDIS, UAC, UVC, BT) | Prozess/Kern | ja | ja | teilw. | teilw. | – | QEMU; am Gerät Tastatur/Maus/Stick/Kamera/Headset (Kern), Stick (Prozess) |
+| NVMe | Prozess `--nvme` (zweite Platte), Kern (Startplatte) | ja | ja | ja (Kern) | ja (QEMU, Prozess) | – | CI `platten-treiber.sh`; Gerät nur Kerntreiber (02./05./15.12.) |
+| AHCI, virtio-blk, SDHCI, IDE | Prozess (zweite Platte), Kern | ja | ja | – | ja | – | CI `platten-treiber.sh`; G1 hat kein AHCI; SD am Gerät nur Kern |
+| Intel HDA | Prozess `ultar-tontreiber`, sonst Kern | ja | ja | ja | teilw. | – | CI `ton-treiber.sh`; Gerät G1 18.12. als Prozess (Aufnahme), Neustart am Gerät nicht ausgelöst; hörbar nicht geprüft |
+| AC'97 | Prozess/Kern | ja | ja | – | ja | – | CI `ton-treiber.sh` |
+| virtio-gpu, Standard-VGA | Prozess `ultar-anzeigetreiber`, sonst Kern | ja | ja | – | ja | – | CI `anzeige-treiber.sh` |
+| Intel-Anzeige (Arc 140T) | Kern | ja | – | ja | – | – | Gerät (Übernahme, Modi); HDMI/2. Bildschirm/Hotplug ohne Beleg; als Prozess nicht gebaut |
+| Intel-Grafik rechnen (`intel-gt`, GuC) | Kern | ja | teilw. (VFIO) | ja | – | – | Gerät: GuC, Vulkan/llama.cpp, `ultar-infer` 17–26 Token/s; Abbau/Neustart der GPU nicht gebaut; als Prozess nicht gebaut (OFFEN-PLAN 7.24 e) |
+| Intel NPU | Prozess `ultar-npu-treiber`, sonst Kern | ja | ja (VFIO) | ja (VFIO, Ubuntu als Wirt) | – | – | `NPU-PROZESS: ALLES OK`, `ACCELTEST` (G1 19.12.); Prozessende mit offenem Kontext, Unterbrechung an den Prozess, Inferenz über den Prozess offen |
+| WLAN Intel BE200 (`iwl`) | Prozess `ultar-wlantreiber`, sonst Kern | ja | – | ja | teilw. (Gerät) | teilw. | Gerät G1 18.12.: WPA2 5 GHz, 11 MB/s, Dauerlauf 30 Runden/2 h, ein Prozessende → FLR → Neustart → `wlan0` wieder angemeldet; Wiederbeitritt von netd seit 7.24 gebaut, am Gerät nicht erneut ausgelöst; WPA3/gemischt nur Kerntreiber (01./02.12.) |
+| Bluetooth BE200 | `ultar-btd` über xHCI | ja | teilw. | teilw. | – | – | Firmware, Kopplung im Protokoll; HID über Funk unbelegt |
+| USB4/Thunderbolt | Prozess `ultar-usb4treiber`, sonst Kern | ja | – | teilw. (VFIO, Router gelesen) | – | – | Dock/Tunnel nie; QEMU hat kein Modell |
+| NVIDIA RTX 4000 | Kern (nur Erkennung) | teilw. | – | – | – | – | schreibt kein Register |
+| VT-d | Kern | ja | ja | ja | ja (QEMU: Quarantäne, Grenze, Fehlertest, Stopp mit Grund) | – | CI `iommu-fehler.sh`, Gerät 10.12. (2/2 Einheiten, 31 Domänen) |
+| AMD-Vi | Kern | ja | ja (lokal) | – | teilw. | – | `amd-vi.sh` auf G2 rot (Umgebung, auch auf `main`); `pci-griff.sh` mit `IOMMU=amd` grün (G2 19.12.) |
+
+**Fehler-Recovery im gemeinsamen Pfad (alle Prozess-Treiber, HW-11):** Abbau mit Warten auf ausstehende
+Transaktionen, FLR oder PM-Reset, Prüfung der Rückmeldung, Puffer eines hängenden Geräts behalten, DMA-Stopp mit
+Grund, `EIO` an den Prozess, Aufheben nur eines Sturms nach vollständigem Reset (`integration/pci-griff.md`). Belegt
+in QEMU mit virtio-rng (FLR hinter einem Wurzelport, ohne Reset am Wurzelbus); die anderen Prozess-Treiber laufen mit
+demselben Abbau ihre bisherigen Prüfungen grün (G2 19.12.: `netz-treiber.sh` mit virtio, e1000e, e1000, rtl8139, igb, vmxnet3; `usb-treiber.sh`, `ton-treiber.sh`, `anzeige-treiber.sh`, `platten-treiber.sh`, `iommu-fehler.sh`, `pci-griff.sh` auch mit AMD-Vi; `STAND.md` 1.1g). **Nicht belegt:** ein echtes Gerät, das nach dem Reset
+nicht antwortet oder Transaktionen aussteht (in QEMU nicht nachzubilden); PM-Reset an echter Hardware; ein echter
+Fehlersturm am Gerät.
 
 ## Fehlerpfade und `unsafe` in den Kern-Treibern (09.12.2026)
 

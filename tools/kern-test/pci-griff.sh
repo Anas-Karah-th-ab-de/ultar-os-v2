@@ -10,6 +10,10 @@
 #    (SIGKILL) that leaves the device free for the restart, a DMA fault storm that ends the driver
 #    (OFFEN-PLAN 7.27; FLR=1 puts the device behind a root port, where a reset gives it back);
 #  - the kernel log: the device's bus mastering and messages go off at each teardown.
+#  - recovery (HW-11), a second start without FLR=1: virtio-rng behind a PCIe root port, the kernel stops its
+#    DMA from the console (`iommu stopp … sturm`): the driver gets EIO and ends, the teardown resets the device
+#    (FLR), lifts the storm stop, the restarted driver works; then a stop that is never lifted (`fest`,
+#    unconfirmed invalidation): the teardown resets the device, the next binding is refused (EIO).
 # IOMMU=amd runs the same with an AMD IOMMU (AMD-Vi, `-device amd-iommu,intremap=on`): the driver's
 # interrupt then goes through the device's own AMD interrupt table.
 # Needs the image of `IMG=1 bash scripts/build-kern.sh`. Verdict line: PCI-GRIFF: ALLES OK.
@@ -51,11 +55,33 @@ done
 # after the storm: with a reset the next driver works, without one the device stays stopped (7.27)
 STURM=("] fault storm: device" "dma-fehlersturm - treiberprozess")
 if [ -n "$PCIARGS" ]; then STURM=("STURM: uebersprungen (ohne-sturm)")
-elif [ "${FLR:-0}" = 1 ]; then STURM+=("STURM: neustart nach flr ok" "flr erfolgt, bus-master fuer den naechsten treiber wieder erlaubt")
+elif [ "${FLR:-0}" = 1 ]; then STURM+=("STURM: neustart nach flr ok" "dma-stopp aufgehoben nach reset" "freigegeben: bus-master aus, meldungen aus, flr")
 else STURM+=("STURM: geraet bleibt gestoppt (kein flr)"); fi
 for expect in "${STURM[@]}"; do
   if grep -aqF -- "$expect" "$LOG"; then echo "ok    pci: $expect"; else echo "FAIL  pci: $expect"; fail=1; fi
 done
+# recovery after a DMA stop from the console (HW-11; once, in the run without FLR=1)
+if [ "${FLR:-0}" = 0 ]; then
+  LOG2="${LOG%.log}-stopp.log"
+  TP="treiberprozess /bin/ultar-zufallsquelle 1af4:1044 --"
+  MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" \
+    DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000" \
+    QARGS="-device pcie-root-port,id=rp1,bus=pcie.0,chassis=1 -device virtio-rng-pci,bus=rp1,disable-legacy=on,iommu_platform=on" \
+    SMP="${SMP:-2}" timeout 900 python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" \
+    "$TP --runden 0 --pause-ms 300" "?runde 1:" "iommu stopp 1af4:1044 sturm" "?freigegeben:" \
+    "$TP --runden 1 --pause-ms 0" "?runde 1:" \
+    "$TP --runden 0 --pause-ms 300" "?runde 1:" "iommu stopp 1af4:1044 fest" "?freigegeben:" \
+    "$TP --runden 1 --pause-ms 0" "?FEHLER: binden" "iommu" > "$LOG2" 2>&1 || true
+  for expect in "dma gestoppt: fehlersturm" "FEHLER: warten" "dma-stopp aufgehoben nach reset" \
+    "freigegeben: bus-master aus, meldungen aus, flr" "dma gestoppt: invalidierung unbestaetigt" \
+    "dma gestoppt (invalidierung unbestaetigt) - kein neues binden bis zum neustart" \
+    "abgelehnt: dma gestoppt (invalidierung unbestaetigt)" "FEHLER: binden"; do
+    if grep -aqF -- "$expect" "$LOG2"; then echo "ok    stopp: $expect"; else echo "FAIL  stopp: $expect"; fail=1; fi
+  done
+  # "runde 1:" three times: first driver, restart after the storm stop, third driver
+  n=$(grep -ac "runde 1:" "$LOG2")
+  if [ "$n" -ge 3 ]; then echo "ok    stopp: neustart nach dem sturm arbeitet ($n x runde 1)"; else echo "FAIL  stopp: neustart nach dem sturm ($n x runde 1)"; fail=1; fi
+fi
 # the kernel keeps the e1000 (no handle for a device a kernel driver owns)
 if grep -aqE "\[treiber\] [0-9a-f:.]+ -> e1000" "$LOG" || grep -aqE "\[treiber\] .*8086:100e.* ok" "$LOG"; then
   echo "ok    pci: e1000 stays with the kernel"
@@ -63,4 +89,4 @@ else
   echo "FAIL  pci: e1000 not bound by the kernel"; fail=1
 fi
 grep -aE "^(ok  |FAIL) " "$LOG" | sed 's/^/      /'
-if [ "$fail" = 0 ]; then echo "PCI-GRIFF: ALLES OK"; else echo "PCI-GRIFF: FEHLER (log: $LOG)"; exit 1; fi
+if [ "$fail" = 0 ]; then echo "PCI-GRIFF: ALLES OK"; else echo "PCI-GRIFF: FEHLER (log: $LOG ${LOG2:-})"; exit 1; fi

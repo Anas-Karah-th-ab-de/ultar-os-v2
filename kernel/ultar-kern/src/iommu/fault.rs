@@ -4,7 +4,7 @@
 //! und legt sie in einen festen Ring ([`ultar_iommu::fault::Ring`]). Ausgewertet wird außerhalb
 //! der Unterbrechung ([`work`]: Leerlauf von Kern 0, `report`, `/proc/ultar/iommu`): jeder Fehler
 //! ins Protokoll (die ersten je Gerät ganz), ein Gerät mit einem Fehlersturm verliert den
-//! Bus-Master ([`super::dma::stop_device`]). Den Zugriff selbst hat die Einheit schon verhindert.
+//! Bus-Master ([`super::stopp::stop_device`]). Den Zugriff selbst hat die Einheit schon verhindert.
 //! Ohne freien Vektor bleibt es bei der Abfrage (`report`). AMD-Vi: die Einheiten schreiben ihre
 //! Ereignisse in ein Protokoll im Speicher und melden sie über die MSI ihrer eigenen PCI-Funktion
 //! ([`arm_with`]); `take_all` liest es in denselben Ring.
@@ -198,7 +198,7 @@ fn handle(f: Fault, action: Action) {
                 ultar_iommu::fault::STORM,
                 ultar_iommu::fault::WINDOW_MS
             );
-            super::dma::stop_device(super::dma::DmaDev::at(b, d, func));
+            super::stopp::stop_device(super::dma::DmaDev::at(b, d, func), ultar_iommu::stop::Why::Storm);
             // a driver process holds it: it ends, its handle resets the device, init starts it again
             crate::svcdev::pci::dma_sturm(b, d, func);
         }

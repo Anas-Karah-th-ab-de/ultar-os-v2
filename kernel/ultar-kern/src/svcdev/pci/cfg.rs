@@ -44,7 +44,7 @@ pub(super) fn write(b: &Bound, arg: u64) -> i64 {
     }
     // bus mastering the kernel stopped (DMA fault storm, unconfirmed invalidation) stays off until the
     // device was reset (`sturm.rs`): the process cannot switch it back on
-    if want & 1 << 2 != 0 && cmd & 1 << 2 == 0 && crate::iommu::stopped(b.dma()) {
+    if want & 1 << 2 != 0 && cmd & 1 << 2 == 0 && crate::iommu::stopped(b.dma()).is_some() {
         return -EPERM;
     }
     // the upper half is the status register (write 1 to clear): zeroes there

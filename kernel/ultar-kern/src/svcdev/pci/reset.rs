@@ -1,7 +1,12 @@
-//! What the release of a device handle does to the device itself (see `svcdev/pci.rs`, `Drop for Bound`):
-//! its messages off and, where the function has it, a function-level reset (SA-3 N-05).
+//! What the release of a device handle does to the device itself (see `svcdev/pci/abbau.rs`): its
+//! messages off, the wait until it has no transaction outstanding, a reset where the function has
+//! one (function-level, else power management) and the check that it answers again (SA-3 N-05).
 
 use crate::pci::PciDev;
+use ultar_iommu::stop::Reset;
+
+/// How long the teardown waits for outstanding transactions and for the device after its reset.
+pub(super) const WAIT_MS: u64 = 1000;
 
 /// MSI and MSI-X of `d` off (capability bits only; vectors are freed by the caller).
 pub(super) fn messages_off(d: &PciDev) {
@@ -15,35 +20,133 @@ pub(super) fn messages_off(d: &PciDev) {
     }
 }
 
-/// PCIe function-level reset (PCIe Base 6.x §6.6.2): the PCI Express capability (id 0x10) says in Device
-/// Capabilities bit 28 whether the function has it; bit 15 of Device Control starts it, and the
-/// function is ready again after 100 ms. `false`: the function has no FLR (nothing was done).
-///
-/// The reset clears the function's configuration as well (BARs, Device Control): like Linux
-/// (`pci_save_state`/`pci_restore_state`) the header and the PCIe Device Control registers are kept
-/// and written back, the command register last with bus mastering off – otherwise the next binding
-/// found BAR 0 at address 0 and read only `0xffffffff` (device G1, E610, 13.12.2026).
-pub(super) fn function_level_reset(d: &PciDev) -> bool {
-    let Some((at, _)) = d.caps().into_iter().find(|&(_, id)| id == 0x10) else { return false };
-    if d.r32(at + 4) >> 28 & 1 == 0 {
-        return false;
-    }
-    // header dwords 0x0c..=0x3c (cache line, BARs, subsystem, ROM, interrupt line), the command word,
-    // Device Control (+0x08) and Device Control 2 (+0x28) of the PCIe capability
-    let header: [u32; 13] = core::array::from_fn(|i| d.r32(0x0c + i as u8 * 4));
-    let cmd = d.r32(0x04) & 0xffff;
-    let (devctl, devctl2) = (d.r32(at + 8) & 0xffff, d.r32(at + 0x28) & 0xffff);
-    d.w32(at + 8, devctl | 1 << 15);
-    let end = crate::arch::uptime_ms() + 100;
+/// The PCI Express capability of `d`, if it has one.
+fn pcie(d: &PciDev) -> Option<u8> {
+    d.caps().into_iter().find(|&(_, id)| id == 0x10).map(|(at, _)| at)
+}
+
+fn pause(ms: u64) {
+    let end = crate::arch::uptime_ms() + ms;
     while crate::arch::uptime_ms() < end {
         core::hint::spin_loop();
     }
-    for (i, v) in header.iter().enumerate() {
+}
+
+/// Waits (at most [`WAIT_MS`]) until the PCIe Device Status of `d` reports no transaction pending
+/// (bit 5, PCIe Base 6.x §7.5.3.5) – after bus mastering went off, a request the device already
+/// issued may still be in flight. `true`: still pending after the wait. A device without the
+/// capability has nothing to report (`false`).
+pub(super) fn still_pending(d: &PciDev) -> bool {
+    let Some(at) = pcie(d) else { return false };
+    let end = crate::arch::uptime_ms() + WAIT_MS;
+    loop {
+        if d.r32(at + 8) >> 16 & 1 << 5 == 0 {
+            return false;
+        }
+        if crate::arch::uptime_ms() >= end {
+            return true;
+        }
+        pause(1);
+    }
+}
+
+/// The header dwords 0x0c..=0x3c (cache line, BARs, subsystem, ROM, interrupt line) and the
+/// command word – what a reset clears and the next binding needs back (like Linux'
+/// `pci_save_state`/`pci_restore_state`; without it BAR 0 read `0xffffffff` after an FLR: device G1,
+/// E610, 13.12.2026).
+struct Saved {
+    header: [u32; 13],
+    cmd: u32,
+}
+
+fn save(d: &PciDev) -> Saved {
+    Saved { header: core::array::from_fn(|i| d.r32(0x0c + i as u8 * 4)), cmd: d.r32(0x04) & 0xffff }
+}
+
+/// Writes the header back, the command register last with bus mastering off.
+fn restore(d: &PciDev, s: &Saved) {
+    for (i, v) in s.header.iter().enumerate() {
         d.w32(0x0c + i as u8 * 4, *v);
     }
-    // (the status halves are RW1C: writing 0 there leaves them)
+    // (the status half is RW1C: writing 0 there leaves it)
+    d.w32(0x04, s.cmd & !(1 << 2));
+}
+
+/// PCIe function-level reset (PCIe Base 6.x §6.6.2): Device Capabilities bit 28 says whether the
+/// function has it; bit 15 of Device Control starts it, and the function is ready again after
+/// 100 ms. Device Control and Device Control 2 are kept and written back with the header.
+/// `false`: the function has no FLR (nothing was done).
+fn function_level_reset(d: &PciDev) -> bool {
+    let Some(at) = pcie(d) else { return false };
+    if d.r32(at + 4) >> 28 & 1 == 0 {
+        return false;
+    }
+    let saved = save(d);
+    let (devctl, devctl2) = (d.r32(at + 8) & 0xffff, d.r32(at + 0x28) & 0xffff);
+    d.w32(at + 8, devctl | 1 << 15);
+    pause(100);
+    restore(d, &saved);
     d.w32(at + 8, devctl & !(1 << 15));
     d.w32(at + 0x28, devctl2);
-    d.w32(0x04, cmd & !(1 << 2));
+    d.w32(0x04, saved.cmd & !(1 << 2));
     true
+}
+
+/// Power-management reset (PCI Power Management 1.2 §5.4, Linux `pci_pm_reset`): D3hot and back to
+/// D0 resets a function that says it does not keep its state (PMCSR bit 3 `No_Soft_Reset` = 0);
+/// 10 ms after each transition. `false`: no PM capability, or the function keeps its state.
+fn pm_reset(d: &PciDev) -> bool {
+    let Some((at, _)) = d.caps().into_iter().find(|&(_, id)| id == 0x01) else { return false };
+    let csr = d.r32(at + 4);
+    if csr & 1 << 3 != 0 {
+        return false;
+    }
+    let saved = save(d);
+    // PME status (bit 15) is RW1C: written as 0; the power state is bits 1:0
+    let keep = csr & !(3 | 1 << 15);
+    d.w32(at + 4, keep | 3);
+    pause(10);
+    d.w32(at + 4, keep);
+    pause(10);
+    restore(d, &saved);
+    true
+}
+
+/// Resets `d`: function-level reset where it has one (every teardown, as before HW-11); the
+/// power-management reset only when `needed` (transactions still pending, or the kernel stopped
+/// the device's DMA) – a normal teardown of a device without FLR stays as it was, D3hot is not
+/// tried on hardware where it was never needed.
+pub(super) fn reset(d: &PciDev, needed: bool) -> Reset {
+    if function_level_reset(d) {
+        Reset::Flr
+    } else if needed && pm_reset(d) {
+        Reset::Pm
+    } else {
+        Reset::None
+    }
+}
+
+/// Whether `d` answers again after a reset (at most [`WAIT_MS`]): its vendor id is neither all
+/// ones (no answer) nor 0x0001 (configuration request retry status).
+pub(super) fn back(d: &PciDev) -> bool {
+    let end = crate::arch::uptime_ms() + WAIT_MS;
+    loop {
+        let vendor = d.r32(0) & 0xffff;
+        if vendor != 0xffff && vendor != 0x0001 {
+            return true;
+        }
+        if crate::arch::uptime_ms() >= end {
+            return false;
+        }
+        pause(1);
+    }
+}
+
+/// The word for the log.
+pub(super) fn text(r: Reset) -> &'static str {
+    match r {
+        Reset::Flr => "flr",
+        Reset::Pm => "pm-reset",
+        Reset::None => "ohne reset (geraet kann es nicht)",
+    }
 }
