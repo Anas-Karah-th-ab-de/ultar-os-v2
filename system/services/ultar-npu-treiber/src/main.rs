@@ -166,7 +166,13 @@ impl State {
                 }
                 Answer::Ok
             }
-            Request::Map { ssid, kind, read_only, coherent, runs } => {
+            Request::Map {
+                ssid,
+                kind,
+                read_only,
+                coherent,
+                runs,
+            } => {
                 let Some(dev) = self.dev.as_mut() else {
                     return Answer::Err(Errno::NoDev);
                 };
@@ -177,18 +183,25 @@ impl State {
                     Err(_) => Answer::Err(Errno::NoSpc),
                 }
             }
-            Request::Unmap { ssid, kind, va, pages } => {
+            Request::Unmap {
+                ssid,
+                kind,
+                va,
+                pages,
+            } => {
                 if let Some(dev) = self.dev.as_mut() {
                     let _ = dev.unmap(&mut self.regs, &mut self.card, ssid, kind, va, pages);
                 }
                 Answer::Ok
             }
-            Request::Submit { ssid, cmd } => u32_or(self.running().and_then(|(dev, regs, card)| {
-                dev.submit_at(regs, card, ssid, cmd).map_err(|e| {
-                    say(&format!("auftrag: {e}"));
-                    Errno::Busy
-                })
-            })),
+            Request::Submit { ssid, cmd } => {
+                u32_or(self.running().and_then(|(dev, regs, card)| {
+                    dev.submit_at(regs, card, ssid, cmd).map_err(|e| {
+                        say(&format!("auftrag: {e}"));
+                        Errno::Busy
+                    })
+                }))
+            }
             Request::Done(id) => self.done(id),
             Request::Generation => Answer::U64(self.generation),
             Request::Reset => {
@@ -211,7 +224,10 @@ impl State {
             Some(d) => format!("aus, {} kontext(e) behalten", d.contexts()),
             None => String::from("aus bis zur ersten nutzung"),
         };
-        format!("{}: {running}; neustarts {}", self.model.name, self.generation)
+        format!(
+            "{}: {running}; neustarts {}",
+            self.model.name, self.generation
+        )
     }
 
     /// Powers down after a while without a request (a job still running keeps it on, not for ever).
@@ -306,8 +322,8 @@ fn run() -> io::Result<()> {
             regs.read(regs::TELEMETRY_ENABLE),
         ),
     };
-    let firmware = std::fs::read(FIRMWARE)
-        .map_err(|e| io::Error::other(format!("{FIRMWARE}: {e}")))?;
+    let firmware =
+        std::fs::read(FIRMWARE).map_err(|e| io::Error::other(format!("{FIRMWARE}: {e}")))?;
     say(&format!("{}: {facts}; firmware {FIRMWARE}", model.name));
     let mut st = State {
         regs,

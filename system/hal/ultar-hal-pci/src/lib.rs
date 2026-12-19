@@ -20,12 +20,12 @@ mod find;
 mod hci;
 mod kamera;
 mod netz;
+mod npu;
 mod port;
 mod small_bar;
 mod ton;
 pub mod virtio;
 mod wlan;
-mod npu;
 pub use anzeige::{decode_want, modes_record, split_attach, FB_EDID_MAX, FB_MODES_MAX};
 pub use block::{BlockRequest, BLK_MAX, BLK_PENDING};
 #[cfg(test)]
@@ -34,9 +34,9 @@ pub use find::{find, find_all, find_class, find_subclass};
 pub use hci::{HCI_PENDING, MAX_RECORD};
 pub use kamera::{Wanted, CAM_PENDING, MAX_PICTURE};
 pub use netz::{MAX_FRAME, NET_PENDING};
+pub use npu::NPU_PENDING;
 pub use port::PORT_WORDS;
 pub use ton::{MAX_SOUND_IO, SND_PENDING};
-pub use npu::NPU_PENDING;
 pub use wlan::{WLAN_MAX_RECORD, WLAN_PENDING};
 
 use std::fs::{File, OpenOptions};

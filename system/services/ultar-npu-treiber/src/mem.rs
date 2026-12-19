@@ -27,7 +27,10 @@ pub struct Regs {
 fn map(dev: &Device, info: &Info, bar: usize) -> io::Result<Option<Registers>> {
     let b = info.bars[bar];
     if b.io || b.size < 0x1000 {
-        return Err(io::Error::other(format!("BAR {bar} fehlt ({} bytes)", b.size)));
+        return Err(io::Error::other(format!(
+            "BAR {bar} fehlt ({} bytes)",
+            b.size
+        )));
     }
     if !b.mappable {
         return Ok(None);
