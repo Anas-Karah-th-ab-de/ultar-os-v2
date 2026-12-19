@@ -572,7 +572,7 @@ def llms():
     lines = ["# Ultar OS", "", f"> {tx(P.T['desc'], 'en')}", "",
              "Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Mohamad Anas Kara Mohamad "
              "(محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). "
-             "Every claim on /why/ and /status/ carries an evidence mark (on the device, emulator CI, lab test, built, "
+             "Every claim on /why/ carries an evidence mark (on the device, emulator CI, lab test, built, "
              "publicly checkable, or planned goal); planned goals are not features yet.", "",
              "## Security testing by AI agents", "",
              "KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack Ultar OS - only a test "

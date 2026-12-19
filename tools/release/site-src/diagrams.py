@@ -155,9 +155,9 @@ def d_chain(lang):
     c.text(ax + 3 * aw / 4, ty + 24, L("النسخة B", "Copy B", "Kopie B"), "t")
     c.text(ax + 3 * aw / 4, ty + 44, L("التحديث + إقلاع تجريبي", "update + trial start", "Update + Probestart"), "s")
     c.text(ax + aw / 2, ty + 82, L("إن فشل الإقلاع التجريبي ← عودة تلقائية إلى A", "trial start fails → back to A by itself", "Probestart scheitert → von selbst zurück zu A"), "s g")
-    c.text(W / 2, H - 22, L("مثبَت في المحاكي (CI، ‏2026-12-09): Secure Boot ‏45 فحصاً · صورة الإقلاع 21 · تحديث A/B ‏58 · على الجهاز: لم يُختبر بعد",
-                           "Proven in the emulator (CI, 2026-12-09): Secure Boot 45 checks · boot image 21 · A/B update 58 · on the device: not yet",
-                           "In QEMU-CI belegt (09.12.2026): Secure Boot 45 Prüfungen · Startabbild 21 · A/B-Update 58 · am Gerät: noch nicht"), "s")
+    c.text(W / 2, H - 22, L("مثبَت في المحاكي (CI، ‏2026-12-09): Secure Boot ‏45 فحصاً · صورة الإقلاع 21 · تحديث A/B ‏58 · على الجهاز: Secure Boot بمفاتيحنا (2026-12-19)",
+                           "Proven in the emulator (CI, 2026-12-09): Secure Boot 45 checks · boot image 21 · A/B update 58 · on the device: Secure Boot with our keys (2026-12-19)",
+                           "In QEMU-CI belegt (09.12.2026): Secure Boot 45 Prüfungen · Startabbild 21 · A/B-Update 58 · am Gerät: Secure Boot mit eigenen Schlüsseln (19.12.2026)"), "s")
     return c.svg()
 
 
@@ -193,7 +193,7 @@ def d_mesh(lang):
     c.text(480, 290, L("① الاقتران مرة واحدة برمز من 6 أرقام", "① pair once with a 6-digit code", "① einmal koppeln mit 6-stelligem Code"), "s", "start")
     c.text(480, 316, L("② «تابع على جهاز آخر» – الجهاز الهدف يسأل", "② “continue on another device” – the target asks", "② „Auf anderem Gerät weitermachen“ – das Ziel fragt"), "s", "start")
     c.text(480, 342, L("③ لكل جهاز صلاحياته: ملفات، حافظة، تحكّم، نموذج المساعد", "③ rights per device: files, clipboard, control, helper model", "③ Rechte je Gerät: Dateien, Zwischenablage, Steuerung, Helfer-Modell"), "s", "start")
-    c.text(W / 2, H - 6, L("مبني ومختبَر على Linux؛ بجهازين حقيقيين لم يُجرَّب بعد", "Built and tested on Linux; not yet tried with two real devices", "Gebaut, unter Linux getestet; mit zwei echten Geräten noch nicht erprobt"), "s mu")
+    c.text(W / 2, H - 6, L("مبني ومختبَر على Linux", "Built and tested on Linux", "Gebaut und unter Linux getestet"), "s mu")
     return c.svg()
 
 
@@ -233,7 +233,7 @@ def d_helper(lang):
     c.box(12, 222, W - 24, 56, "mu", r=12)
     c.text(W / 2, 246, L("كل خطوة مرئية: تمّ · لم تؤكَّد · فشلت · غير مسموح · بانتظارك", "Every step visible: done · not confirmed · failed · not allowed · waiting for you", "Jeder Schritt sichtbar: erledigt · nicht bestätigt · gescheitert · nicht erlaubt · wartet auf Sie"), "t")
     c.text(W / 2, 268, L("وضع «خفيّ» لا يحفظ شيئاً · زر «إيقاف» في كل لحظة", "Incognito keeps nothing · “Stop” at any moment", "Inkognito speichert nichts · „Stopp“ jederzeit"), "s")
-    c.text(W / 2, H - 14, L("مبني ومختبَر آلياً (اختبارات الوحدات في CI)؛ على الجهاز: لم يُختبر بعد", "Built and tested automatically (unit tests in CI); on the device: not yet", "Gebaut und automatisch getestet (Unit-Tests in der CI); am Gerät: noch nicht"), "s mu")
+    c.text(W / 2, H - 14, L("مبني ومختبَر آلياً (اختبارات الوحدات في CI)", "Built and tested automatically (unit tests in CI)", "Gebaut und automatisch getestet (Unit-Tests in der CI)"), "s mu")
     return c.svg()
 
 

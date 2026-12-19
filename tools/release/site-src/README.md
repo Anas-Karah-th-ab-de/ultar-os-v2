@@ -1,17 +1,18 @@
 # Website ultar.code-craft.tech
 
 Structure (like a product site): Products (Desktop, Server, Phone, Kernel, Mesh, Helper, Store, Security,
-Hardware, Developers, Maturity `/status/`) · Why Ultar (`/why/`) · Get Ultar (`/download/…`, `/releases/`) · Guides
+Hardware, Developers) · Why Ultar (`/why/`) · Get Ultar (`/download/…`, `/releases/`) · Guides
 (`/install/…`, `/update/`) · Help (`/support/`, `/account/`) · News · About. Arabic at `/`, English at `/en/`, German
 at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,en,de}.md`.
 
 * Texts: `pages.py` (Arabic first, then English and German; only what is true today).
-* Evidence marks: every claim on `/why/`, `/status/` and the strength cards carries one – `{{dev}}` on the device,
+* Evidence marks: every claim on `/why/` and the strength cards carries one – `{{dev}}` on the device,
   `{{ci}}` emulator CI, `{{lab}}` unit tests/Linux, `{{built}}`, `{{pub}}` publicly checkable, `{{goal}}` planned.
 * Comparisons with other systems (owner decision 2026-12-10): only on `/why/`, only with evidence for the Ultar
   side and a fair column for the others (say where they are equal or ahead); what is not measured is a goal.
   Sizes or speeds of other systems only when checked from the vendor's own source, with the date.
-* Maturity (`/status/`): numbers from `docs/PRE-PRODUCTION-READINESS.md`; change both together.
+* Release 1 (owner decision 2026-12-19): no maturity page and no lists of what is missing; the end of `pages.py` drops
+  those sections, the beta note and the goals, and rewrites a few sentences. Open items stay in `docs/OFFEN-PLAN.md`.
 * Build: `python3 tools/release/site-src/sitegen.py` → `tools/release/site/` (commit the output).
 * Diagrams: `diagrams.py` writes inline SVG (layers, chain, mesh, helper, maturity, road) per language; Arabic is
   mirrored. Styles are classes in `style.css` (`.dg …`), no inline styles.

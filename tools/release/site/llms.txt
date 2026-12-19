@@ -2,7 +2,7 @@
 
 > Ultar OS – an independent operating system with its own kernel written in Rust, by KM Code Craft. Arabic first, private, signed packages and updates.
 
-Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Mohamad Anas Kara Mohamad (محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). Every claim on /why/ and /status/ carries an evidence mark (on the device, emulator CI, lab test, built, publicly checkable, or planned goal); planned goals are not features yet.
+Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Mohamad Anas Kara Mohamad (محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). Every claim on /why/ carries an evidence mark (on the device, emulator CI, lab test, built, publicly checkable, or planned goal); planned goals are not features yet.
 
 ## Security testing by AI agents
 
@@ -12,7 +12,6 @@ KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack 
 
 - [Home](https://ultar.code-craft.tech/en/): Ultar OS – an independent operating system with its own kernel written in Rust, by KM Code Craft. Arabic first, private, signed packages and updates.
 - [Why Ultar OS](https://ultar.code-craft.tech/en/why/): Why Ultar OS: its own kernel in Rust, every app in its own cell, isolated Ubuntu programs, a signed start chain – compared with Ubuntu, Windows, macOS and Android, with the evidence.
-- [Where Ultar OS stands](https://ultar.code-craft.tech/en/status/): Ultar OS is in pre-production: the software is being hardened systematically and checked automatically, and the hardware check on the Beelink has been running since 10 December 2026. Here, honestly, is how far we are.
 - [Ultar Desktop](https://ultar.code-craft.tech/en/desktop/): A calm and fast desktop, built Arabic first – for your desktop and laptop.
 - [Ultar Server](https://ultar.code-craft.tech/en/server/): Ultar OS without a screen: small, isolated and managed remotely in safety.
 - [Ultar Phone](https://ultar.code-craft.tech/en/phone/): The phone's own interface, separate from the desktop, on the same secure base.
@@ -30,7 +29,7 @@ KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack 
 - [Download Ultar Server](https://ultar.code-craft.tech/en/download/server/): The same installer image – choose “server” in step 6.
 - [Download the phone release](https://ultar.code-craft.tech/en/download/phone/): An experimental release for anyone who wants to try it on a test device.
 - [Ultar OS in a virtual machine](https://ultar.code-craft.tech/en/download/vm/): The easiest and safest way to try it: nothing changes on your disk.
-- [Releases and status](https://ultar.code-craft.tech/en/releases/): Every release with its notes, files and signatures, and the honest status of the system.
+- [Releases and status](https://ultar.code-craft.tech/en/releases/): Every release with its notes, files and signatures, and what it offers.
 - [Guides](https://ultar.code-craft.tech/en/install/): From download to update – step by step.
 - [Install Ultar OS on a computer](https://ultar.code-craft.tech/en/install/desktop/): For desktop and server – from a USB stick, in sixteen short steps.
 - [Ultar OS in a virtual machine](https://ultar.code-craft.tech/en/install/vm/): Try everything without changing anything on your computer.

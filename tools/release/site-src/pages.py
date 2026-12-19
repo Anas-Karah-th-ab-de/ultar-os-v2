@@ -1609,3 +1609,148 @@ page("privacy", "about", L("خصوصية هذا الموقع", "Privacy of this 
         L("اختيار اللغة لا يُحفظ؛ هو جزء من عنوان الصفحة فقط.", "Your language choice is not stored; it is only part of the page address.", "Die Sprachwahl wird nicht gespeichert; sie steckt nur in der Seitenadresse."),
     ])]}),
 ])
+
+
+# ---- Release 1 (owner decision 2026-12-19): the site presents what Release 1 does. No maturity page, no lists of
+# what is missing, no beta note, no goals; the internal plans (docs/OFFEN-PLAN.md, docs/STAND.md) keep every open
+# item. Done here, after all pages, so the texts above stay as they were written.
+import re as _re  # noqa: E402
+
+_STATUS_LINK = _re.compile(r"\s*[–-]?\s*\[[^\]]*\]\(/status/[^)]*\)")
+_HIDE_H = _re.compile(r"Honest|Ehrlich|Our goals|Unsere Ziele|Where we stand|Wo wir stehen")
+
+
+def _clean(v):
+    if isinstance(v, str):
+        return _STATUS_LINK.sub("", v)
+    if isinstance(v, dict):
+        return {k: _clean(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_clean(x) for x in v if not _links_status(x)]
+    if isinstance(v, tuple):
+        return tuple(_clean(x) for x in v)
+    return v
+
+
+def _links_status(x):
+    return isinstance(x, (tuple, dict)) and any(isinstance(y, str) and y.startswith("/status/") for y in (x.values() if isinstance(x, dict) else x))
+
+
+def _hidden(blk):
+    if blk[0] == "note" and blk[1] is BETA_NOTE:
+        return True
+    if blk[0] != "sec":
+        return False
+    d = blk[1]
+    h = d.get("h")
+    h = h.get("en", "") if isinstance(h, dict) else (h or "")
+    return d.get("id") == "status" or bool(_HIDE_H.search(h))
+
+
+def _release1(blk):
+    if blk[0] == "status":
+        return ("status", {"ok": blk[1].get("ok", [])})
+    if blk[0] == "sec":
+        d = dict(blk[1])
+        d["body"] = [_release1(b) for b in d.get("body", []) if not _hidden(b)]
+        return ("sec", d)
+    return blk
+
+
+T["st_ok"] = L("يعمل في الإصدار 1", "Works in Release 1", "Funktioniert in Release 1")
+STATUS_NOW["ok"] += [
+    L("Secure Boot بمفاتيحنا الخاصة على Beelink GTi15 Ultra: يقلع الإصدار الموقّع، ويُرفض كل برنامج غير موقّع",
+      "Secure Boot with our own keys on the Beelink GTi15 Ultra: the signed release starts, every unsigned program is refused",
+      "Secure Boot mit eigenen Schlüsseln am Beelink GTi15 Ultra: die signierte Ausgabe startet, jedes unsignierte Programm wird abgewiesen"),
+    L("التعريفات كعمليات معزولة خارج النواة – Wi‑Fi وUSB والصوت والشبكة السلكية: إن تعطّل تعريف، يُعاد ضبط الجهاز ويعود التعريف وحده، ويعيد Wi‑Fi الاتصال",
+      "Drivers as isolated processes outside the kernel – Wi-Fi, USB, sound and the wired network: if a driver fails, the device is reset and the driver comes back by itself, Wi-Fi joins again",
+      "Treiber als abgeschottete Prozesse außerhalb des Kerns – WLAN, USB, Ton und Kabelnetz: fällt ein Treiber aus, wird das Gerät zurückgesetzt und der Treiber kommt von selbst wieder, das WLAN tritt wieder bei"),
+]
+NEWS = [n for n in NEWS if not _re.search(r"still open|Still open|Open:|not yet|/status/|items passed|of 10", n["p"]["en"] + n["h"]["en"])]
+NEWS.insert(0, {
+    "date": "2026-12-19",
+    "h": L("Ultar OS – الإصدار 1", "Ultar OS – Release 1", "Ultar OS – Release 1"),
+    "p": L("الإصدار 1 متاح للتنزيل في القناة المستقرة: نواة خاصة بلغة Rust، وسطح المكتب والخادم، ومتجر موقّع، وكل تطبيق في خليته. على Beelink GTi15 Ultra يقلع بـSecure Boot بمفاتيحنا الخاصة، وتعمل تعريفات Wi‑Fi وUSB والصوت والشبكة كعمليات معزولة تعود وحدها إن تعطّلت.",
+           "Release 1 is available in the stable channel: an own kernel in Rust, desktop and server, a signed store and every app in its own cell. On the Beelink GTi15 Ultra it starts under Secure Boot with our own keys, and the Wi-Fi, USB, sound and network drivers run as isolated processes that come back by themselves if they fail.",
+           "Release 1 steht im Kanal „stable“ zum Herunterladen: eigener Kern in Rust, Desktop und Server, ein signierter Store und jede App in ihrer Zelle. Am Beelink GTi15 Ultra startet es unter Secure Boot mit eigenen Schlüsseln, und die Treiber für WLAN, USB, Ton und Netz laufen als abgeschottete Prozesse, die nach einem Ausfall von selbst wiederkommen.")})
+_REPLACE = {
+    "Ein x86_64-Rechner mit UEFI, Secure Boot aus (der Lader ist dafür noch nicht signiert)": L(
+        "حاسوب x86_64 بنظام UEFI؛ مع إيقاف Secure Boot ما لم تكن مفاتيح Ultar مسجّلة فيه",
+        "An x86_64 computer with UEFI; Secure Boot off unless the Ultar keys are enrolled in it",
+        "Ein x86_64-Rechner mit UEFI; Secure Boot aus, solange die Ultar-Schlüssel dort nicht eingeschrieben sind"),
+    "Ja: die Option „neben einem vorhandenen System“ schreibt nur in den größten freien Bereich und verkleinert oder verschiebt nichts. Es ist aber eine Beta – vorher Daten sichern.": L(
+        "نعم: خيار «بجانب نظام موجود» يكتب في أكبر مساحة حرة فقط، ولا يصغّر أو ينقل شيئاً. ومع ذلك احفظ بياناتك أولاً.",
+        "Yes: the option “beside an existing system” writes only into the largest free region and shrinks or moves nothing. Back up your data first all the same.",
+        "Ja: die Option „neben einem vorhandenen System“ schreibt nur in den größten freien Bereich und verkleinert oder verschiebt nichts. Sichern Sie Ihre Daten trotzdem vorher."),
+    "Weil unser eigener Lader noch nicht für Secure Boot signiert ist. Alles danach wird gegen unsere Schlüssel geprüft.": L(
+        "لأن محمّل الإقلاع موقّع بمفاتيح Ultar وليس بمفتاح Microsoft: على حاسوب لم تُسجَّل فيه مفاتيح Ultar يجب إيقاف Secure Boot. وكل ما بعده يُتحقق من توقيعه بمفاتيحنا.",
+        "Because the boot loader is signed with the Ultar keys, not with the Microsoft key: on a computer without the Ultar keys enrolled, Secure Boot has to be off. Everything after it is checked against our keys.",
+        "Weil der Lader mit den Ultar-Schlüsseln signiert ist, nicht mit dem Microsoft-Schlüssel: auf einem Rechner ohne eingeschriebene Ultar-Schlüssel muss Secure Boot aus sein. Alles danach wird gegen unsere Schlüssel geprüft."),
+    "Das sind die Ziele, an denen wir jeden Tag arbeiten. Was heute schon funktioniert, steht unter [Stand](/releases/).": L(
+        "هذا ما نعمل عليه كل يوم. ما يقدّمه الإصدار 1 تجده في [الإصدارات](/releases/).",
+        "This is what we work on every day. What Release 1 offers is listed under [releases](/releases/).",
+        "Daran arbeiten wir jeden Tag. Was Release 1 bietet, steht unter [Ausgaben](/releases/)."),
+    "Beleg: Tests in der CI; am Gerät antwortet das lokale Modell, das Helfer-Blatt ist dort noch nicht geprüft": L(
+        "الإثبات: اختبارات في CI؛ وعلى الجهاز يجيب النموذج المحلي", "Proof: tests in CI; on the device the local model answers",
+        "Beleg: Tests in der CI; am Gerät antwortet das lokale Modell"),
+    "x86_64 heute; ARM64 in Arbeit": L("x86_64", "x86_64", "x86_64"),
+    "Der Ablauf als Animation: einmal koppeln, weitergeben, das Zielgerät fragt, an derselben Stelle weitermachen. Die Bildschirme zeigen die Texte des Systems; gebaut und unter Linux geprüft, mit zwei echten Geräten noch nicht erprobt.": L(
+        "الخطوات كرسم متحرك: الإقران مرة واحدة، ثم التمرير، الجهاز الهدف يسأل، والمتابعة في الموضع نفسه. النصوص على الشاشات هي نصوص النظام.",
+        "The steps as an animation: pair once, hand on, the target device asks, carry on at the same place. The screens show the system's own texts.",
+        "Der Ablauf als Animation: einmal koppeln, weitergeben, das Zielgerät fragt, an derselben Stelle weitermachen. Die Bildschirme zeigen die Texte des Systems."),
+    "Als Animation: ein Ablauf aus einem Satz, dann wird aus einer Tabelle der Plan einer App. Die Texte sind die des Systems und des Baukastens; Abläufe und Baukasten liefen am 03.12.2026 am Gerät, App-Fenster und Baukasten im Helfer sind gebaut und unter Linux getestet, am Gerät noch nicht gelaufen.": L(
+        "كرسم متحرك: إجراء تلقائي من جملة واحدة، ثم يصبح جدول مخططاً لتطبيق. النصوص هي نصوص النظام وعُدّة البناء.",
+        "As an animation: a flow from one sentence, then a spreadsheet becomes the plan of an app. The texts are those of the system and the kit.",
+        "Als Animation: ein Ablauf aus einem Satz, dann wird aus einer Tabelle der Plan einer App. Die Texte sind die des Systems und des Baukastens."),
+    "Das ist unser Ziel: Programme anderer Systeme laufen in einem eigenen abgeschotteten Bereich. Diese Komponenten sind in Arbeit.": L(
+        "برامج Ubuntu ‏(.deb) تعمل على نواة Ultar، كلٌّ في خليته المعزولة؛ وبيئات Linux وWindows وAndroid يجلبها المتجر كمكوّنات.",
+        "Programs for Ubuntu (.deb) run on the Ultar kernel, each in its own isolated cell; the runtimes for Linux, Windows and Android come from the store as components.",
+        "Programme für Ubuntu (.deb) laufen auf dem Ultar-Kern, jedes in seiner eigenen abgeschotteten Zelle; die Laufzeiten für Linux, Windows und Android holt der Store als Bausteine."),
+    "Kanal der Netz-Updates für installierte Geräte.": L(
+        "الإصدار 1: صورة التثبيت للحاسوب وتحديثات الشبكة للأجهزة المثبّتة.",
+        "Release 1: the installer image for computers and the network updates of installed devices.",
+        "Release 1: das Installationsabbild für Rechner und die Netz-Updates für installierte Geräte."),
+    "Das aktuelle Installationsabbild für Rechner – zum Testen.": L(
+        "إصدارات مسبقة قبل الإصدار التالي – للتجربة.", "Previews before the next release – for testing.", "Vorab-Ausgaben vor dem nächsten Release – zum Testen."),
+    "Jede Ausgabe mit Hinweisen, Dateien und Signaturen, dazu der ehrliche Stand des Systems.": L(
+        "كل إصدار مع ملاحظاته وملفاته وتواقيعه، وما يقدّمه.", "Every release with its notes, files and signatures, and what it offers.",
+        "Jede Ausgabe mit Hinweisen, Dateien und Signaturen und was sie bietet."),
+    "**Ehrlichkeit:** wir schreiben, was funktioniert und was noch nicht, ohne Schönfärberei.": L(
+        "**الصدق:** نكتب ما يعمل، بلا تجميل.", "**Honesty:** we write what works, without polish.", "**Ehrlichkeit:** wir schreiben, was funktioniert, ohne Schönfärberei."),
+}
+_OPEN = _re.compile(r"nächste Schritt|noch nicht|Noch nicht fertig|In Entwicklung|vorerst eine Beta|^Ziel:|geplant|in Arbeit|Beta verfügbar|115 noch|Prüfliste bestanden")
+
+
+def _is_open(x):
+    return isinstance(x, dict) and set(x) == {"ar", "en", "de"} and bool(_OPEN.search(x["de"]))
+
+
+def _r1(v):
+    if isinstance(v, dict):
+        if set(v) == {"ar", "en", "de"}:
+            return _REPLACE.get(v["de"], v)
+        return {k: _r1(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_r1(x) for x in v if not _is_open(_r1(x)) and not (isinstance(x, dict) and _is_open(_r1(x).get("p")))]
+    if isinstance(v, tuple):
+        if v and v[0] in ("note", "h3") and _is_open(_r1(v[1])):
+            return None
+        return tuple(y for y in (_r1(x) for x in v) if y is not None or not isinstance(v[0], str))
+    return v
+
+
+PAGES[:] = [dict(p, lead=_r1(p["lead"]), desc=_r1(p["desc"]), blocks=[_r1(_release1(_clean(b))) for b in p["blocks"] if not _hidden(b)]) for p in PAGES if p["slug"] != "status"]
+for _p in PAGES:
+    for _b in _p["blocks"]:
+        if _b[0] == "sec":
+            _b[1]["body"] = [x for x in _b[1].get("body", []) if x is not None and not (x[0] == "note" and x[1] is None)]
+for _p in PAGES:
+    for _b in _p["blocks"]:
+        if _b[0] == "hero":
+            _b[1]["badge"] = L("Ultar OS · الإصدار 1 · نواة خاصة بلغة Rust", "Ultar OS · Release 1 · own kernel in Rust", "Ultar OS · Release 1 · eigener Kern in Rust")
+NEWS = [n for n in _r1(_clean(NEWS)) if not _is_open(n["h"])]
+NAV[:] = _clean(NAV)
+for _k in list(SUBNAV):
+    SUBNAV[_k] = _clean(SUBNAV[_k])
+FOOTER[:] = _clean(FOOTER)
+ASSET_VERSION = "r1"
