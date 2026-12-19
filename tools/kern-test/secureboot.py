@@ -205,6 +205,61 @@ def secure_boot(vars_sb, loader_sb):
           sb.refused(log, "kernel-a", "unknown-root") and "[boot]" not in log, log[-400:])
 
 
+# --- EFI signature lists and authenticated updates without efitools (the runners have openssl, not always efitools)
+CERT_SHA256 = "c1c41626-504c-4092-aca9-41f936934328"
+CERT_X509 = "a5c059a1-94e4-4aa7-87b5-ab155c2bf072"
+CERT_PKCS7 = "4aafd29d-68df-49ee-8aa9-347d375665a7"
+IMAGE_SECURITY_DB = "d719b2cb-3d3a-4596-a3bc-dad00e67656f"
+
+
+def guid_bin(g):
+    import uuid
+    return uuid.UUID(g).bytes_le
+
+
+def authenticode_sha256(path):
+    """The Authenticode digest of a PE image (what a dbx entry names): headers without the checksum and the
+    certificate table entry, the sections in file order, the rest before the certificate table."""
+    d = open(path, "rb").read()
+    pe = struct.unpack_from("<I", d, 0x3c)[0]
+    nsec, optsize = struct.unpack_from("<H", d, pe + 6)[0], struct.unpack_from("<H", d, pe + 20)[0]
+    opt = pe + 24
+    csum = opt + 64
+    cert = opt + (112 if struct.unpack_from("<H", d, opt)[0] == 0x20b else 96) + 4 * 8
+    hdrs = struct.unpack_from("<I", d, opt + 60)[0]
+    csz = struct.unpack_from("<II", d, cert)[1]
+    h = hashlib.sha256(d[:csum] + d[csum + 4:cert] + d[cert + 8:hdrs])
+    total = hdrs
+    for ptr, size in sorted((struct.unpack_from("<II", d, opt + optsize + 40 * i + 16)[::-1]) for i in range(nsec)):
+        if size:
+            h.update(d[ptr:ptr + size])
+            total += size
+    if len(d) - csz > total:
+        h.update(d[total:len(d) - csz])
+    return h.digest()
+
+
+def esl(kind, owner, data):
+    """One EFI_SIGNATURE_LIST with one entry."""
+    return guid_bin(kind) + struct.pack("<III", 28 + 16 + len(data), 0, 16 + len(data)) + guid_bin(owner) + data
+
+
+def auth(name, vendor, attrs, body, key, crt):
+    """EFI_VARIABLE_AUTHENTICATION_2 + body: PKCS#7 (detached, SHA-256, no attributes) of name (UTF-16) ||
+    vendor GUID || attributes || time stamp || body, signed with key/crt."""
+    stamp = struct.pack("<HBBBBBBIhBB", 2026, 12, 19, 0, 0, 0, 0, 0, 0, 0, 0)
+    data = name.encode("utf-16-le") + guid_bin(vendor) + struct.pack("<I", attrs) + stamp + body
+    sig = subprocess.run(["openssl", "cms", "-sign", "-binary", "-noattr", "-md", "sha256", "-outform", "DER",
+                          "-signer", crt, "-inkey", key], input=data, capture_output=True, check=True).stdout
+    # the signature verifies over exactly these bytes with the signer's certificate (else the test is void)
+    dat, sg = os.path.join(W, f"{name}.signed-data"), os.path.join(W, f"{name}.p7")
+    open(dat, "wb").write(data)
+    open(sg, "wb").write(sig)
+    subprocess.run(["openssl", "cms", "-verify", "-binary", "-inform", "DER", "-CAfile", crt, "-content", dat,
+                    "-in", sg, "-out", os.devnull], check=True, capture_output=True)
+    return stamp + struct.pack("<IHH", 24 + len(sig), 0x0200, 0x0EF1) + guid_bin(CERT_PKCS7) + sig + body
+
+
 def sb_lebenszyklus(loader_sb):
     """OFFEN-PLAN 7.26 b: the key life cycle a device goes through after the enrolment. A dbx entry (an update
     signed by KEK, as a revocation is shipped) blocks the db-signed loader; a second db key added beside the first
@@ -226,12 +281,12 @@ def sb_lebenszyklus(loader_sb):
         img = sb.build(name, loader, kern, sb.KERNEL, sb.table())
         return boot(img, v, r"Access Denied|Security Violation|\[boot\] slot a", code=CODE_SB, secure=True, timeout=240)
 
-    # dbx: the hash of the signed loader, as an update signed by KEK (sign-efi-sig-list, efitools)
-    esl, auth = os.path.join(W, "dbx.esl"), os.path.join(W, "dbx.auth")
-    subprocess.run(["hash-to-efi-sig-list", loader_sb, esl], check=True, stdout=subprocess.DEVNULL)
-    subprocess.run(["sign-efi-sig-list", "-g", g, "-k", kek[0], "-c", kek[1], "dbx", esl, auth],
-                   check=True, stdout=subprocess.DEVNULL)
-    v = vars_with("sbl-dbx.fd", [os.path.join(KEYS, "db.crt")], ["--set-dbx", auth])
+    # dbx: the Authenticode digest of the signed loader, as an update signed by KEK (time-based, as a device takes it)
+    attrs = 0x27  # NV | BS | RT | TIME_BASED_AUTHENTICATED_WRITE_ACCESS
+    dbx = os.path.join(W, "dbx.auth")
+    open(dbx, "wb").write(auth("dbx", IMAGE_SECURITY_DB, attrs, esl(CERT_SHA256, g, authenticode_sha256(loader_sb)),
+                               *kek))
+    v = vars_with("sbl-dbx.fd", [os.path.join(KEYS, "db.crt")], ["--set-dbx", dbx])
     log = starts("sbl1-dbx", loader_sb, v)
     check("SB life cycle: dbx update (signed by KEK) blocks the db-signed loader",
           firmware_refused(log) and "[boot]" not in log, log[-400:])
@@ -244,12 +299,11 @@ def sb_lebenszyklus(loader_sb):
     neu = os.path.join(W, "loader-db2.efi")
     subprocess.run(["sbsign", "--key", os.path.join(d2, "db.key"), "--cert", os.path.join(d2, "db.crt"),
                     "--output", neu, os.path.join(W, "loader-labor.efi")], check=True, stderr=subprocess.DEVNULL)
-    add_esl, add_auth = os.path.join(W, "db2.esl"), os.path.join(W, "db2.auth")
-    subprocess.run(["cert-to-efi-sig-list", "-g", g, os.path.join(d2, "db.crt"), add_esl], check=True)
-    r = subprocess.run(["sign-efi-sig-list", "-a", "-g", g, "-k", kek[0], "-c", kek[1], "db", add_esl, add_auth],
-                       stdout=subprocess.DEVNULL)
-    check("SB life cycle: the append of the new db key is signed by KEK (.auth)", r.returncode == 0
-          and os.path.getsize(add_auth) > os.path.getsize(add_esl))
+    der = subprocess.run(["openssl", "x509", "-in", os.path.join(d2, "db.crt"), "-outform", "DER"],
+                         capture_output=True, check=True).stdout
+    add = auth("db", IMAGE_SECURITY_DB, attrs | 0x40, esl(CERT_X509, g, der), *kek)  # 0x40: APPEND_WRITE
+    check("SB life cycle: the append of the new db key is an authenticated update signed by KEK",
+          len(add) > len(der) + 44 and add.endswith(der))
     both = vars_with("sbl-both.fd", [os.path.join(KEYS, "db.crt"), os.path.join(d2, "db.crt")])
     log = starts("sbl2-new", neu, both)
     check("SB life cycle: with both db keys the loader signed by the new one starts", "[boot] slot a" in log, log[-400:])
