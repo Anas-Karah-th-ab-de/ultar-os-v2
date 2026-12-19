@@ -35,8 +35,7 @@ jobs:
       - name: Ultar Flash bauen (MSI, ZIP, Prüfsummen nach dist/)
         run: |
           VER=$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)
-          FVER=$(grep -o 'Version = "[0-9.]*"' tools/ultar-flash/Update.cs | cut -d'"' -f2)
-          [ "$VER" = "$FVER" ] || { echo "Version uneinheitlich: Cargo.toml $VER, Ultar Flash $FVER"; exit 1; }
+          python3 -I tools/release/versionen.py   # VERSION, Cargo.toml, eigene Kisten, Ultar Flash: eine Nummer
           rm -rf dist; mkdir -p dist
           tools/ultar-flash/build.sh
           cp "tools/ultar-flash/UltarFlash-$VER.msi" dist/

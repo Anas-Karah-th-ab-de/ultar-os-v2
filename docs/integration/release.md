@@ -37,7 +37,9 @@ owner has switched over (OFFEN-PLAN 2.21, B31); until then this document describ
 `tools/release/VERSION` is the one source of the version (`0.9.5` since 2026-12-10, after #67). The workspace
 version in `Cargo.toml` (read by `build-release.sh`, `make-vmware.sh`, `apps-e2e.sh`) and every own crate that is not
 on its own version line carry the same number; the kernel, `ultar-init` and the updater show it at run time. Ultar
-Flash (`tools/ultar-flash/Update.cs`, 0.6.0) has its own version, so `release.yml` refuses a tag until the two agree.
+Flash (`tools/ultar-flash/Update.cs`) carries it too since 2026-12-19 (it had 0.6.0, and `release.yml` refused v0.9.8
+on 2026-12-18). `tools/release/versionen.py` checks all of these in every CI run (job „Format and repository rules“)
+and in `release.yml`; `versionen.py --set X.Y.Z` raises the version everywhere at once.
 
 ### Keys and device trust
 

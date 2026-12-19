@@ -92,6 +92,9 @@ jobs:
       - name: Document rules (doku-check)
         run: python3 tools/doku-check.py
 
+      - name: One version for everything shipped (OFFEN-PLAN 7.29 a)
+        run: python3 -I tools/release/versionen.py --selbsttest && python3 -I tools/release/versionen.py
+
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         run: python3 -I tools/ci/binaerdateien.py
 
