@@ -57,6 +57,13 @@ want() { # <log> <count> <text>
   local n; n=$(grep -acF -- "$3" "$1" || true)
   if [ "$n" = "$2" ]; then echo "ok    anzeige-treiber: $3 (x$n)"; else echo "FAIL  anzeige-treiber: $3 (x$n, erwartet $2)"; fail=1; fi
 }
+# the driver's "zeigt <mode>" lines: the console echoes the next typed command into the same serial output and
+# can tear such a line ("anzeigetreiber:  zeigt 1024x7681", bochs, 19.12.2026) ??? counted when torn only by spaces
+# or by a character after the mode
+want_zeigt() { # <log> <count> <mode>
+  local n; n=$(grep -acE -- "anzeigetreiber: +zeigt +$3" "$1" || true)
+  if [ "$n" = "$2" ]; then echo "ok    anzeige-treiber: anzeigetreiber: zeigt $3 (x$n)"; else echo "FAIL  anzeige-treiber: anzeigetreiber: zeigt $3 (x$n, erwartet $2)"; fail=1; fi
+}
 # shot.ppm width height: the size, the gold line and the dark bar of the console's title, and text pixels
 picture() {
   python3 - "$1" "$2" "$3" <<'PY'
@@ -103,7 +110,7 @@ full() { # <name> <device>: driver, picture, mode change, crash, restart
   want "$log" 1 "anzeige=treiberprozess $mode"
   want "$log" 1 "[anzeige] $SWITCH über treiberprozess"
   want "$log" 1 "anzeige=treiberprozess $SWITCH"
-  want "$log" 2 "anzeigetreiber: zeigt $SWITCH"
+  want_zeigt "$log" 2 "$SWITCH"
   want "$log" 1 "ohne treiber, bildspeicher"
   want "$log" 3 "treiber da, bildspeicher"
   want "$log" 0 "[virtio-gpu] scanout"
