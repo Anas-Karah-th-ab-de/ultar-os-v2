@@ -34,7 +34,10 @@
 # Order for a start image under Secure Boot: first `sign` (Authenticode for the firmware), then
 # `uverity-mk kern-sign` (the 256-byte start-image trailer behind the signed PE image, for the loader).
 # Needs: openssl, sbsigntool (sbsign, sbverify), python3-virt-firmware (virt-fw-vars), efitools (auth).
+# Windows: `keys` and `enrol` also run in Git Bash (native openssl and python; tools/secureboot/sb-pc.sh).
 set -euo pipefail
+# Git Bash: keep "/CN=…" of `openssl -subj` as it is (MSYS would turn it into a Windows path); no effect elsewhere
+export MSYS2_ARG_CONV_EXCL="${MSYS2_ARG_CONV_EXCL:-/CN=}"
 die() { echo "SB: FEHLER ($*)" >&2; exit 1; }
 need() { command -v "$1" >/dev/null || die "tool missing: $1"; }
 
@@ -44,7 +47,10 @@ private() {
   if [ -z "$PRIV" ]; then
     local base=${TMPDIR:-/tmp}
     [ -d /dev/shm ] && [ -w /dev/shm ] && base=/dev/shm
-    PRIV=$(mktemp -d "$base/ultar-sb.XXXXXX"); chmod 0700 "$PRIV"
+    PRIV=$(mktemp -d "$base/ultar-sb.XXXXXX" 2>/dev/null || mktemp -d "${TMPDIR:-/tmp}/ultar-sb.XXXXXX")
+    chmod 0700 "$PRIV"
+    # Git Bash: a native openssl reads "file:C:/…", not the MSYS path "/tmp/…"
+    if command -v cygpath >/dev/null; then PRIV=$(cygpath -m "$PRIV"); fi
     trap 'rm -rf "$PRIV"' EXIT
   fi
 }
@@ -88,7 +94,7 @@ make_keys() { # make_keys <dir> <lab 0|1>
       fi
     done )
   chmod 0644 "$d"/*.crt
-  python3 -c 'import uuid; print(uuid.uuid4())' >"$d/owner.guid"
+  python3 -c 'import uuid; print(uuid.uuid4())' | tr -d '\r' >"$d/owner.guid"
   if [ "$lab" = 1 ]; then
     echo "laboratory keys (unencrypted) - never for a release" >"$d/LABOR"
     echo "SB: laboratory keys PK, KEK, db in $d (unencrypted, owner $(cat "$d/owner.guid"))"
@@ -150,7 +156,7 @@ vars() {
 auth() {
   local d=$1 o=$2 g n signer
   need cert-to-efi-sig-list; need sign-efi-sig-list
-  g=$(cat "$d/owner.guid"); mkdir -p "$o"
+  g=$(tr -d '\r' <"$d/owner.guid"); mkdir -p "$o"
   for n in PK KEK db; do cert-to-efi-sig-list -g "$g" "$d/$n.crt" "$o/$n.esl" >/dev/null || die "esl $n"; done
   # db is signed by KEK, KEK by PK, PK by itself (the order of enrolment: db, KEK, PK last – PK ends setup mode)
   for n in db KEK PK; do
@@ -182,7 +188,7 @@ enrol() {
   [ -f "$d/LABOR" ] && die "$d holds laboratory keys; a device gets release keys (sb.sh keys)"
   [ -r "$dbc" ] || die "no db certificate $dbc"
   openssl x509 -in "$dbc" -noout -subject 2>/dev/null | grep -qi aborator && die "$dbc is a laboratory certificate"
-  g=$(cat "$d/owner.guid"); mkdir -p "$o"
+  g=$(tr -d '\r' <"$d/owner.guid"); mkdir -p "$o"
   cp "$d/PK.crt" "$d/KEK.crt" "$o/"; cp "$dbc" "$o/db.crt"
   for n in PK KEK db; do
     openssl x509 -in "$o/$n.crt" -outform DER -out "$o/$n.cer" || die "cer $n"
