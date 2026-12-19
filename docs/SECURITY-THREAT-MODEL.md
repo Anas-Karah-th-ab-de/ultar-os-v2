@@ -98,7 +98,7 @@ eine Bedrohungsmodell, Abweichungen gelten als Fehler dieses Abschnitts.
 | Medien | `medien-fuzz.sh` | – |
 | Pakete, Store | Fuzzer `pkg`; Store-Tests (manipulierte und unsignierte Antworten, Widerruf) | – |
 | Update, Lieferung | Fuzzer `verity`, `loader`; `ab-test.sh` (Stromausfall, Rückfall, Teil H: manipuliertes, fremd signiertes, älteres Bündel abgelehnt); `ultar-update`-Tests (`protection.rs`, `verify_failures.rs`); `sign-chain-staging.sh` | Wurzel = Online-Schlüssel bis zur Zeremonie (7.26 a, B32) |
-| Start, Schlüssel | `secureboot.sh` (auch dbx-Sperre und db-Rotation), `startbild-signatur.sh`, `seal-e2e.sh` (TIS und CRB, geordnetes Ende per `TPM2_Shutdown`), `panik-test.sh` | Secure Boot am Gerät (V-04) |
+| Start, Schlüssel | `secureboot.sh` (auch dbx-Sperre und db-Rotation), `startbild-signatur.sh`, `seal-e2e.sh` (TIS und CRB, geordnetes Ende per `TPM2_Shutdown`), `panik-test.sh`; Secure Boot mit eigenen Schlüsseln am Beelink G1 (19.12.2026, `STAND.md` 1.1f) | Versiegelung und `TPM2_Shutdown` mit dem TPM des Geräts (7.26 c) |
 | Helfer-Agent | `ultar-agentd`-Tests (`grant.rs`, `injection.rs`), `ultar-settingsd`-Tests (keine Selbsterweiterung) | Täuschung der Person in den Worten des Modells (Restrisiko) |
 | Entwicklerzugang SSH | `ssh-e2e.sh` | Vor-Anmelde-Teil von `russh` mit Rechten (Abschnitt 6) |
 | Fremd-Apps (Windows, Android, Linux) | `wine-kern.sh`, `foreign-e2e.sh`, `zell-netz-e2e.sh`, `launcher-e2e.sh` | – |

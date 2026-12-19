@@ -54,7 +54,7 @@ Einzelne Tore mit Verdiktzeile „ALLES OK“: `pci-griff.sh` (auch `FLR=1`, `IO
 
 - Bekannte Restrisiken, die eine Prüfung nicht als neuen Befund melden muss, aber bewerten soll: die Wurzel der
   Startkette ist bis zur Zeremonie des Inhabers der Online-Update-Schlüssel (7.26 a, B32; Releases bis dahin nur als
-  Vorabversion); Secure Boot und TPM sind nur in QEMU/OVMF/swtpm belegt, nicht am Gerät; QEMU 8.2 meldet unter
+  Vorabversion); Secure Boot mit eigenen Schlüsseln ist seit 19.12.2026 am Beelink G1 eingeschrieben (`STAND.md` 1.1f), Versiegelung und `TPM2_Shutdown` sind nur mit swtpm belegt, nicht mit dem TPM des Geräts; QEMU 8.2 meldet unter
   AMD-Vi keine DMA-Fehler (der Fehlersturm ist nur hinter VT-d geprüft); Firmware, Mikrocode und Seitenkanäle
   (Bedrohungsmodell Abschnitt 5).
 - Geräte-Belege (Beelink) liegen nicht im Repository; `docs/STAND.md` nennt sie mit Datum.
