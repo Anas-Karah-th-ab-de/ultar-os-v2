@@ -2,7 +2,8 @@
 
 Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja
 
-Der **einzige Einstieg**. Wer neu ist (Mensch oder Agent), liest in dieser Reihenfolge:
+Der **einzige Einstieg**. Wer das System noch nicht kennt, liest zuerst die Einführung `docs/EINFUEHRUNG.md`
+(Aufbau, Start, Bedienung mit Bildern, wichtige Pfade; auch englisch `EINFUEHRUNG.en.md` und arabisch `EINFUEHRUNG.ar.md`). Wer neu ist (Mensch oder Agent), liest in dieser Reihenfolge:
 
 1. `docs/STAND.md` – was läuft und womit es belegt ist (Gerät / QEMU / Linux / gebaut / unbelegt).
 2. `docs/OFFEN-PLAN.md` – die einzige Liste offener Punkte, nach Wichtigkeit.
@@ -48,7 +49,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 
 - **Kopfzeile jedes Hauptdokuments** (alles direkt unter `docs/`, `docs/review/`, `docs/ui/`, Wurzel-`README.md`):
   `# <Titel>`, Leerzeile, dann
-  `Stand: TT.MM.JJJJ · geprüft gegen `main` <Commit> · Art: <Regel|Plan|Entscheidung|Stand|Verlauf> · Gilt: <ja|teilweise – siehe …|nein, ersetzt durch …>`;
+  `Stand: TT.MM.JJJJ · geprüft gegen `main` <Commit> · Art: <Regel|Plan|Entscheidung|Stand|Verlauf|Einleitung> · Gilt: <ja|teilweise – siehe …|nein, ersetzt durch …>`;
   englische Dokumente: `Status: YYYY-MM-DD · checked against `main` <commit> · Kind: <rule|plan|decision|status|history> · In force: <yes|partly – see …|no, replaced by …>`.
   „Verlauf“ heißt: beschreibt einen früheren Zeitpunkt und wird nicht fortgeschrieben.
 - **Form der Fachdokumente** (`integration/`, `architecture/`): Kopfzeile
@@ -56,7 +57,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
   Abschnitte **Zweck / Aufbau / Verhalten und Grenzen / Prüfung / Offen / Verlauf** (englisch: **Purpose /
   Structure / Behaviour and limits / Verification / Open / History**). „Offen“ enthält nur Verweise auf Nummern in
   `OFFEN-PLAN.md`, keinen eigenen Text.
-- Ein Dokument, eine Sprache (deutsch oder englisch); keine Mischung innerhalb eines Dokuments.
+- Ein Dokument, eine Sprache (deutsch oder englisch; die Einführung zusätzlich arabisch, je Sprache eine eigene Datei); keine Mischung innerhalb eines Dokuments.
 - Pläne (`*-PLAN.md`, `FREMD-APPS.md`, `ROADMAP-SECURITY.md`) führen je Schritt „gebaut / teilweise / offen“ mit der
   Nummer aus `OFFEN-PLAN.md`; die Einzelheiten des Offenen stehen dort.
 - Stand steht **nur** in `STAND.md`, Offenes **nur** in `OFFEN-PLAN.md`. Fachdokumente beschreiben, wie etwas
@@ -68,6 +69,12 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 - Verweise der Form `claude/NAME.md` meinen die Projektablage des Inhabers **außerhalb** dieses Repositories.
 - Namen wie `CHANGES.patch`, `FIX1.patch`, `work/` oder `/home/claude/…` (Lieferdateien früherer Sitzungen, nie Teil des
   Repositories) kommen in den Fachdokumenten seit dem 05.12.2026 nicht mehr vor und dürfen nicht wieder hinein.
+
+## Einleitung
+
+| Datei | Inhalt |
+|---|---|
+| `EINFUEHRUNG.md`, `EINFUEHRUNG.en.md`, `EINFUEHRUNG.ar.md` | Einführung in das ganze System, je eine vollständige Fassung auf Deutsch, Englisch und Arabisch: Aufbau, Startkette, Installation, Bedienung mit beschrifteten Bildern in der Sprache der Fassung (`einfuehrung/<de|en|ar>/`, erzeugt von `tools/doku-bilder/einfuehrung.py`), Apps, Sicherheit, Update, wichtige Pfade, Einstieg für Entwickler |
 
 ## Stand und Planung
 
