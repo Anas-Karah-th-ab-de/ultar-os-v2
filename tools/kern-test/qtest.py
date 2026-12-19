@@ -53,13 +53,17 @@ def read_until(pat, timeout):
 
 ok = read_until("PROMPT", 60)
 for c in cmds:
-    buf = b""
+    # the output of the step before: a background line may arrive before that step's prompt ("?text")
+    prev, buf = buf, b""
     if c.startswith("!"):  # QEMU-Monitor (Kabel ziehen/stecken, Geräte)
         m = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         m.connect(os.environ["MONITOR"]); m.sendall(c[1:].encode() + b"\n"); time.sleep(0.5); m.close()
         print(f"\n[qtest] Monitor: {c[1:]}", flush=True)
         continue
     if c.startswith("?"):  # auf einen Text warten (Ausgabe eines Hintergrundprozesses), höchstens WAIT s
+        if c[1:].encode() in prev:  # schon mit dem Schritt davor gekommen
+            buf = prev[prev.index(c[1:].encode()) + len(c[1:].encode()):]  # der Rest für ein weiteres "?"
+            continue
         if not read_until(c[1:], float(os.environ.get("WAIT", "40"))):
             print(f"\n[qtest] nicht erschienen: {c[1:]}", flush=True)
         continue
