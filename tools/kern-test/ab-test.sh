@@ -4,7 +4,8 @@
 #   .uup from a stick) → restart into B (trial) → confirm → C: kernel panics, given up after its 3 attempts →
 #   D: never confirms, given up after its 3 attempts → E: power loss while staging and applying (several
 #   points), then confirmed → F: power loss while the loader writes the slot table (6 cuts) → the device
-#   starts the slot the table names. Loader time: median over all starts < 50 ms.
+#   starts the slot the table names → H: a bundle changed after signing, one signed by an untrusted key and an older
+#   one (below the floor) are refused and leave the slot table as it was. Loader time: median over all starts < 50 ms.
 #   The updater runs as ultar-init starts it from the shipped updated.toml (ab-agent: user 841, only the right
 #   raw_device, system call filter app; SECURITY-AUDIT S-09, plan 5.6).
 #   Verified start (OFFEN-PLAN 7.3/7.5): every system image carries a verity area signed with the open development
@@ -222,6 +223,16 @@ bundle() { # name version index kernel
 }
 bundle b 0.8.0 2 "$W/kernel.efi"; bundle c 0.9.0 3 "$W/kernel-panic.efi"
 bundle d 0.10.0 4 "$W/kernel.efi"; bundle e 0.11.0 5 "$W/kernel.efi"; bundle f 0.12.0 6 "$W/kernel.efi"; bundle g 0.13.0 7 "$W/kernel.efi"
+# H (OFFEN-PLAN 7.26 d): bundles the updater must refuse – x: g with one byte of its payload changed after signing;
+# y: g's manifest signed by a key the device does not trust; the older b again (below the floor) needs no file of its own
+cp "$W/g.uup" "$W/x.uup"
+python3 - "$W/x.uup" <<'PY3'
+import os, sys
+f = open(sys.argv[1], "r+b"); n = os.path.getsize(sys.argv[1]); f.seek(n - 4096); b = f.read(1); f.seek(n - 4096); f.write(bytes([b[0] ^ 0x01]))
+PY3
+"$SIGN" keygen --secret "$W/fremd.secret" --public "$W/fremd.ed25519" --lang en >/dev/null
+"$SIGN" sign --manifest "$W/m-g.txt" --key "$W/fremd.secret" --out "$W/m-y.sig" --lang en >/dev/null
+"$SIGN" bundle --signed "$W/m-y.sig" --out "$W/y.uup" --payload "kernel=$W/kernel.efi" --payload "system=$W/sys-g.ext4" --lang en >/dev/null
 
 # 3) Installation medium (GPT): installer, start partition with the loader, kernel, system, data
 truncate -s 16M "$W/install.fat"; mkfs.vfat -n ULTAR-INST "$W/install.fat" >/dev/null
@@ -238,7 +249,7 @@ python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.
 python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 # 4) The stick with the offline bundles (FAT32, no partition table)
 rm -f "$W/stick.img"; truncate -s 512M "$W/stick.img"; mkfs.vfat -F 32 -n UPDATES "$W/stick.img" >/dev/null
-mcopy -i "$W/stick.img" "$W/b.uup" "$W/c.uup" "$W/d.uup" "$W/e.uup" "$W/f.uup" "$W/g.uup" ::/
+mcopy -i "$W/stick.img" "$W/b.uup" "$W/c.uup" "$W/d.uup" "$W/e.uup" "$W/f.uup" "$W/g.uup" "$W/x.uup" "$W/y.uup" ::/
 rm -f "$W"/sys-*.ext4 "$W"/*.fat "$W/data.ext4"
 
 # 5) The runs in QEMU
