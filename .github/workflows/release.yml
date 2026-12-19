@@ -61,12 +61,28 @@ jobs:
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
+      - name: Wurzel der Startkette offline? (OFFEN-PLAN 7.26 a, SECURITY-AUDIT V-02)
+        # Ist die Wurzel zugleich ein Online-Schlüssel (Update-Anker), wird das Release als Vorabversion mit dem
+        # Vermerk "nicht für den Produktivbetrieb" veröffentlicht – nie als normales Release.
+        run: |
+          if bash tools/release/freigabe.sh wurzel; then echo "PRODUKTION=ja" >> "$GITHUB_ENV"
+          else
+            echo "PRODUKTION=nein" >> "$GITHUB_ENV"
+            echo "::warning::Wurzel der Startkette ist ein Online-Schlüssel: Release nur als Vorabversion (Inhaber-Schritt B32)"
+          fi
       - name: Release veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          VORAB=()
+          if [ "$PRODUKTION" != ja ]; then
+            VORAB=(--prerelease --notes "Nicht für den Produktivbetrieb: die Wurzel der Startkette ist noch der Online-Update-Schlüssel (OFFEN-PLAN 7.26 a, B32).")
+          fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
-          else
+            [ "$PRODUKTION" = ja ] || gh release edit "$TAG" --prerelease
+          elif [ "$PRODUKTION" = ja ]; then
             gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" --generate-notes
+          else
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" "${VORAB[@]}"
           fi

@@ -23,6 +23,12 @@
 #       new start without the old update key (the owner's decision 2026-12-12): the new update key becomes the root
 #       of the start chain (boot-root.ed25519) and the only update anchor; no rotation. Installed devices do not
 #       take it – they are installed again with a medium of the delivery.
+#   key-ceremony.sh wurzel <offline-dir>
+#       the OFFLINE root of the start chain (OFFEN-PLAN 7.26 a, B32): a new Ed25519 secret in <offline-dir>/boot-root.secret
+#       (0600, refuses to overwrite; on a computer without a network, the directory on an encrypted stick that never
+#       goes online), its public half into boot-root.ed25519. Then `files <dir> <offline-dir>/boot-root.secret <from>
+#       <until>` certifies the start subkeys with it and `tools/release/freigabe.sh wurzel` passes: the Release
+#       workflow publishes normal releases again (with root = update key only pre-releases "not for production").
 #
 # The roots stay offline as before: the start-chain root (system/core/ultar-secure/keys/boot-root.ed25519 holds its
 # public half) and Secure Boot's PK and KEK (tools/secureboot/sb.sh keys).
@@ -74,5 +80,24 @@ fresh)
   BR=$REPO/system/core/ultar-secure/keys/boot-root.ed25519
   { grep -E '^[[:space:]]*(#|$)' "$BR" || true; printf '%s\n' "$NEW"; } >"$BR.new" && mv "$BR.new" "$BR"
   echo "KEY-CEREMONY: OK (fresh: root of the start chain and update anchor = new update key)" ;;
-*) sed -n '4,27p' "$0" >&2; exit 2 ;;
+wurzel)
+  D=${2:?offline directory}
+  [ ! -e "$D/boot-root.secret" ] || fail "$D/boot-root.secret exists"
+  if ! bash "$REPO/tools/release/freigabe.sh" offline >/dev/null 2>&1; then
+    [ "${WURZEL_MIT_NETZ:-0}" = 1 ] || fail "network up: the root is made offline (WURZEL_MIT_NETZ=1 only for tests)"
+  fi
+  mkdir -p "$D"; chmod 0700 "$D"
+  MK=${UVERITY_MK:-$REPO/target/release/uverity-mk}
+  [ -x "$MK" ] || cargo build -q --release --locked -p ultar-verity --features werkzeug --bin uverity-mk --manifest-path "$REPO/Cargo.toml" || fail "uverity-mk"
+  OUT=$("$MK" kern-keygen --out "$D/boot-root.secret") || fail "keygen"
+  PUB=$(printf '%s\n' "$OUT" | sed -n 's/^public \([0-9a-f]\{64\}\) .*/\1/p')
+  [[ $PUB =~ ^[0-9a-f]{64}$ ]] || fail "public key"
+  for k in "$REPO"/rootfs/etc/ultar/update-keys/*.ed25519 "$REPO"/tools/release/keys/*.ed25519; do
+    [ -e "$k" ] || continue
+    ! grep -qi "$PUB" "$k" || fail "new root equals $k"
+  done
+  BR=$REPO/system/core/ultar-secure/keys/boot-root.ed25519
+  { grep -E '^[[:space:]]*(#|$)' "$BR" || true; printf '%s\n' "$PUB"; } >"$BR.new" && mv "$BR.new" "$BR"
+  echo "KEY-CEREMONY: OK (offline root $PUB; next: key-ceremony.sh files <dir> $D/boot-root.secret <from> <until>)" ;;
+*) sed -n '4,34p' "$0" >&2; exit 2 ;;
 esac

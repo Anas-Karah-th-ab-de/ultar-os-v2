@@ -12,6 +12,8 @@
 #                                             digests and at least two approvals of different people in
 #                                             FREIGABE_SIGNERS verify
 #   freigabe.sh offline                       exit 0 only without a network: no interface but lo up, no route
+#   freigabe.sh wurzel                        exit 0 only if the start chain's root is no online key (OFFEN-PLAN 7.26 a;
+#                                             the Release workflow marks a release "not for production" otherwise)
 #
 # FREIGABE_SIGNERS (default tools/release/keys/freigabe-signers): who may approve, OpenSSH allowed-signers format
 # ("<name> namespaces=\"ultar-freigabe\" <key>"); the owner keeps it, each line one person.
@@ -73,9 +75,16 @@ pruefen() {
 }
 
 offline() {
-  local up
-  up=$(ip -o link show up 2>/dev/null | awk -F': ' '{print $2}' | grep -v '^lo$' || true)
-  [ -z "$up" ] || fail "Netz ist an ($up): Signieren nur ohne Netz"
+  local up="" n flags
+  # from the kernel's own list, not from a tool that may be missing (without `ip` this said "offline")
+  [ -d /sys/class/net ] || fail "/sys/class/net fehlt: Netzzustand unbekannt"
+  for n in /sys/class/net/*; do
+    [ "${n##*/}" = lo ] && continue
+    flags=$(cat "$n/flags" 2>/dev/null || echo 0x1)
+    (( flags & 1 )) && up="$up ${n##*/}"
+  done
+  [ -z "$up" ] || fail "Netz ist an ($up ): Signieren nur ohne Netz"
+  command -v ip >/dev/null || fail "ip fehlt: Routen nicht pruefbar"
   [ -z "$(ip route show 2>/dev/null)" ] || fail "es gibt Routen: Signieren nur ohne Netz"
   echo "FREIGABE: ohne Netz"
 }
@@ -120,5 +129,6 @@ case "${1:-}" in
   zeichnen) [ $# = 4 ] || fail "zeichnen <freigabe.txt> <ssh-key> <name>"; zeichnen "$2" "$3" "$4" ;;
   pruefen) [ $# = 3 ] || fail "pruefen <freigabe.txt> <dir>"; pruefen "$2" "$3" ;;
   offline) offline ;;
+  wurzel) cd "$ROOT" && wurzel_getrennt ;;
   *) sed -n '2,20p' "$0"; exit 2 ;;
 esac
