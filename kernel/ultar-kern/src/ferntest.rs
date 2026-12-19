@@ -252,6 +252,7 @@ pub fn tick() {
     let now = crate::arch::uptime_ms();
     if now.saturating_sub(LAST.load(Ordering::Relaxed)) >= 10_000 {
         log_now();
+        befehl();
     }
     if now > deadline {
         LAST_EFI.store(0, Ordering::Relaxed);
@@ -260,5 +261,24 @@ pub fn tick() {
         }
         log_now();
         ende();
+    }
+}
+
+/// A command of the check script for the kernel (`/data/ultar/ferntest/befehl`, written by
+/// `pruefung.sh` as root): read every 10 s with the log, removed when taken. Only what the console
+/// offers to check a recovery path on real hardware – `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`
+/// (HW-11, OFFEN-PLAN 7.31 H2); anything else is logged and dropped. Laboratory kernel only.
+fn befehl() {
+    const DATEI: &str = "/data/ultar/ferntest/befehl";
+    let Some(text) = crate::fs::read_all(DATEI) else { return };
+    crate::fs::unlink(DATEI);
+    let line = core::str::from_utf8(&text).unwrap_or("").trim();
+    let words: Vec<&str> = line.split_whitespace().collect();
+    match words.as_slice() {
+        ["iommu", "stopp", dev, rest @ ..] if rest.len() <= 1 => {
+            crate::kprintln!("[ferntest] befehl: {line}");
+            crate::shell::iommu_stopp(dev, rest.first().copied().unwrap_or("sturm"));
+        }
+        _ => crate::kprintln!("[ferntest] befehl verworfen (nur `iommu stopp`): {line}"),
     }
 }
