@@ -183,6 +183,11 @@ pub fn take_handoff(handoff: Option<&[u8]>, tpm: bool) {
     }
 }
 
+/// Whether the firmware offered a TPM to the loader (EFI_TCG2_PROTOCOL found at start).
+pub fn tpm_present() -> bool {
+    SEALED.lock().tpm
+}
+
 /// Contents of `/sys/kernel/ultar/seal`: the loader's word (`none`, `key`, `changed`, `tpm-locked`,
 /// `wrong-pin`, `tpm-failed`, `rejected` when the sealed key did not open the partition) and `tpm` or
 /// `no-tpm`.

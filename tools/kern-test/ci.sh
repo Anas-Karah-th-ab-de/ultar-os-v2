@@ -233,6 +233,17 @@ else
   else
     echo "FAIL  SEAL-E2E"; { grep -E "^(FAIL|SEAL-E2E)" "$SEALLOG" | tail -20; } || true; tail -15 "$SEALLOG" || true; gate_failed
   fi
+  # the same with a CRB TPM (start method 7, as most firmware TPMs): TPM2_Shutdown at power-off over the
+  # command buffer interface (OFFEN-PLAN 7.25/7.26 c). SEAL_CRB=0 skips it.
+  if [ "${SEAL_CRB:-1}" = 1 ]; then
+    SEAL_TPM_DEVICE=tpm-crb KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1500 \
+      bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
+    if grep -q "^SEAL-E2E: ALLES OK" "$SEALLOG"; then
+      echo "ok    $(grep '^SEAL-E2E:' "$SEALLOG") (tpm-crb)"
+    else
+      echo "FAIL  SEAL-E2E (tpm-crb)"; { grep -E "^(FAIL|SEAL-E2E)" "$SEALLOG" | tail -20; } || true; gate_failed
+    fi
+  fi
 fi
 # pure display-driver logic (Intel: register layout, takeover, DP/AUX/EDID, link training, C20 PLL, mode set)
 if ! idout=$(cargo test -q --manifest-path drivers/kernel/intel-display/Cargo.toml 2>&1); then
@@ -342,6 +353,16 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/pci-griff.sh > "${PCI_SUMMARY
   echo "ok    $(tail -1 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}")"
 else
   echo "FAIL  PCI-GRIFF"; tail -40 "${PCI_SUMMARY:-"${TMPDIR:-/tmp}/pci-griff.txt"}" || true; gate_failed
+fi
+# A DMA fault storm with the device behind a root port: the reset gives the device back to the next driver
+# (OFFEN-PLAN 7.27; on the root bus above it stays stopped). FLR_GRIFF=0 skips it.
+if [ "${FLR_GRIFF:-1}" = 1 ]; then
+  if FLR=1 PCI_LOG=out/pci-griff-flr.log IMG=out/ultar-kern-esp.img bash tools/kern-test/pci-griff.sh \
+    > "${TMPDIR:-/tmp}/pci-griff-flr.txt" 2>&1; then
+    echo "ok    $(tail -1 "${TMPDIR:-/tmp}/pci-griff-flr.txt") (flr)"
+  else
+    echo "FAIL  PCI-GRIFF (flr)"; tail -40 "${TMPDIR:-/tmp}/pci-griff-flr.txt" || true; gate_failed
+  fi
 fi
 # AMD-Vi (plan 4.3): QEMU's AMD IOMMU instead of VT-d (tools/kern-test/amd-vi.sh, log out/amd-vi.log), and on
 # main/nightly the driver in user mode behind it (pci-griff.sh with IOMMU=amd, log out/pci-griff-amd.log).

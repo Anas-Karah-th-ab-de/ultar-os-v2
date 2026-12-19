@@ -1,8 +1,9 @@
-//! `ultar-zufallsquelle [--runden N] [--pause-ms MS]`: drives the virtio random source from user
+//! `ultar-zufallsquelle [--runden N] [--pause-ms MS] [--dma-fehler N]`: drives the virtio random source from user
 //! mode (see the crate's documentation) and hands its bytes to the kernel's random pool. `N` rounds of the
 //! queue (0, the default: until it ends), with `MS` milliseconds between them (default 30 000).
 //! Without the device, or when the kernel keeps it (`\ultar\treiberprozess` does not name it), it
-//! ends with success: there is nothing to drive.
+//! ends with success: there is nothing to drive. `--dma-fehler N` is the fault injection of the recovery
+//! gate (`dma_fehler`): DMA outside the device's domain until the kernel ends the process.
 
 use std::io::{self, Write};
 use std::process::ExitCode;
@@ -255,7 +256,53 @@ fn rounds(
     }
 }
 
-fn run(n: u64, pause: Duration) -> io::Result<()> {
+/// Fault injection for the recovery gate (`--dma-fehler N`, OFFEN-PLAN 7.27): N times the queue's buffers
+/// point at an address outside this device's IOMMU domain; the device's writes there are blocked and
+/// reported, and after a reset of the device the next try follows. The kernel stops bus mastering at its
+/// fault storm limit and ends this process (`svcdev/pci/sturm.rs`); returning means it did not.
+fn dma_fehler(c: &Registers, q: &mut Queue, n: u64) -> io::Result<()> {
+    let outside = q.bufs.device_address(0) + (1 << 30);
+    for round in 0..n {
+        for i in 0..q.ring.size {
+            q.mem
+                .write64(q.ring.desc(i), outside + i as u64 * CHUNK as u64);
+        }
+        q.kick();
+        std::thread::sleep(Duration::from_millis(5));
+        // the device gave up on the queue (virtio: NEEDS_RESET): reset, the same queue again
+        negotiate(c)?;
+        for (field, offset) in [
+            (common::QUEUE_DESC, 0),
+            (common::QUEUE_DRIVER, q.ring.avail),
+            (common::QUEUE_DEVICE, q.ring.used),
+        ] {
+            let a = q.mem.device_address(offset);
+            c.write32(field, a as u32);
+            c.write32(field + 4, (a >> 32) as u32);
+        }
+        c.write16(common::QUEUE_SIZE, q.ring.size);
+        c.write16(common::QUEUE_MSIX, 0);
+        c.write16(common::QUEUE_ENABLE, 1);
+        c.write8(
+            common::STATUS,
+            status::ACKNOWLEDGE | status::DRIVER | status::FEATURES_OK | status::DRIVER_OK,
+        );
+        q.mem.write16(q.ring.used + 2, 0);
+        q.avail_idx = 0;
+        q.used_seen = 0;
+        for i in 0..q.ring.size {
+            q.offer(i);
+        }
+        if round % 16 == 15 {
+            say(&format!("dma-fehler: {} runden", round + 1));
+        }
+    }
+    Err(io::Error::other(
+        "dma-fehler: der kern hat den treiber nicht beendet",
+    ))
+}
+
+fn run(n: u64, pause: Duration, fehler: Option<u64>) -> io::Result<()> {
     let Some(at) = ultar_hal_pci::find(VENDOR, DEVICE) else {
         say("kein virtio-rng 1af4:1044 - nichts zu tun");
         return Ok(());
@@ -289,7 +336,13 @@ fn run(n: u64, pause: Duration) -> io::Result<()> {
         q.ring.size,
         q.mem.device_address(0)
     ));
-    rounds(&dev, &c, q, n, pause)
+    match fehler {
+        Some(f) => {
+            let mut q = q;
+            dma_fehler(&c, &mut q, f)
+        }
+        None => rounds(&dev, &c, q, n, pause),
+    }
 }
 
 fn main() -> ExitCode {
@@ -302,7 +355,7 @@ fn main() -> ExitCode {
     };
     let rounds = value("--runden").unwrap_or(0);
     let pause = Duration::from_millis(value("--pause-ms").unwrap_or(30_000));
-    match run(rounds, pause) {
+    match run(rounds, pause, value("--dma-fehler")) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             say(&format!("FEHLER: {e}"));

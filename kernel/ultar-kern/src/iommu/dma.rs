@@ -423,6 +423,22 @@ pub fn stop_device(dev: DmaDev) {
     });
 }
 
+/// Whether `dev`'s bus mastering was stopped (fault storm, unconfirmed invalidation) and stays off.
+pub fn stopped(dev: DmaDev) -> bool {
+    crate::apic::without_interrupts(|| STOPPED.lock().contains(&dev))
+}
+
+/// `dev` was reset (function-level reset after its driver process ended): nothing of the state that led to the
+/// stop survives, its next driver may switch bus mastering on again. Without such a reset it stays stopped.
+pub fn resume(dev: DmaDev) -> bool {
+    crate::apic::without_interrupts(|| {
+        let mut list = STOPPED.lock();
+        let had = list.contains(&dev);
+        list.retain(|d| *d != dev);
+        had
+    })
+}
+
 /// Check of the fail-closed path on a running system (console `iommu quarantaene`): a buffer in
 /// the domain of the first device with a domain of its own, whose invalidation counts as not
 /// confirmed, must be held; the next confirmed invalidation of the domain must release it. The

@@ -85,6 +85,9 @@ unsafe fn vorbereiten() {
     if k != 0 {
         core::arch::asm!("mov cr3, {}", in(reg) k);
     }
+    // the TPM learns that this run ends in order (the PIN's dictionary counter, OFFEN-PLAN 7.25); its
+    // registers are reached through the kernel's identity mapping, so after the switch above
+    crate::tpm::herunterfahren();
     // the SSDs learn that their power goes (as on any orderly power-off or restart)
     crate::drivers::nvme::herunterfahren();
 }

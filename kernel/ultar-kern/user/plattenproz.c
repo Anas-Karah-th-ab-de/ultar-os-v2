@@ -263,7 +263,17 @@ static int bad_driver(const char *how) {
     long at = find_disk();
     unsigned long disk[2] = {2048, 512};
     /* (one message interrupt: the handle's read waits only with one; the device never sends it) */
-    if (fd < 0 || at < 0 || syscall(SYS_ioctl, fd, UPCI_BIND, at) != 0 || syscall(SYS_ioctl, fd, UPCI_IRQ, 1) < 0 || syscall(SYS_ioctl, fd, UPCI_BLK_ATTACH, disk) < 0) {
+    long attached = -1;
+    if (fd >= 0 && at >= 0 && syscall(SYS_ioctl, fd, UPCI_BIND, at) == 0 && syscall(SYS_ioctl, fd, UPCI_IRQ, 1) >= 0) {
+        /* the kernel's block layer may be busy on another processor: EAGAIN means try again, as the
+           shipped drivers do (ultar-blocktreiber, ultar-usbtreiber); at most 5 s */
+        for (int i = 0; i < 250; i++) {
+            attached = syscall(SYS_ioctl, fd, UPCI_BLK_ATTACH, disk);
+            if (attached >= 0 || errno != EAGAIN) break;
+            usleep(20000);
+        }
+    }
+    if (attached < 0) {
         printf("PLATTENPROZ-TREIBER: FEHLER (fd %d, geraet %ld, errno %d)\n", fd, at, errno);
         return 1;
     }

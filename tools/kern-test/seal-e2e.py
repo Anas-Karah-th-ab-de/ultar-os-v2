@@ -30,6 +30,9 @@ PIN = b"482915"
 SEAL_ENV = dict(os.environ, ULTAR_KVM=os.environ.get("SEAL_KVM", "0"))
 PROBE = b"ultar seal probe - nur mit dem TPM lesbar"
 OPENED = r"\[crypt\] ultar-data opened with the key sealed in the TPM"
+TPM_ENDE = "[tpm] TPM2_Shutdown(CLEAR) ok"
+# the TPM's interface: tpm-tis (FIFO, as most firmware TPMs of PCs) or tpm-crb (as Intel PTT, the Beelink's)
+TPM_DEVICE = os.environ.get("SEAL_TPM_DEVICE", "tpm-tis")
 WAITS = r"\[crypt\] ultar-data is encrypted \(LUKS2\): /data waits"
 
 
@@ -84,13 +87,10 @@ def swtpm(st):
     return sw, sock
 
 
-def da_reset(st):
-    """TPM2_DictionaryAttackLockReset with the (empty) lockout authorization on the swtpm state `st`, as the
-    machine's owner would after a lockout. Needed because every start here ends with QEMU killed: the TPM sees
-    a non-orderly shutdown after the PIN was used and counts it as a dictionary-attack strike at the next
-    start (TPM 2.0 Part 1, "Dictionary attack protection"); the Ultar kernel sends no TPM2_Shutdown yet
-    (docs/OFFEN-PLAN.md 7.25), so after start 1, 2 and the wrong PIN of step 2 the TPM is locked out.
-    Returns the response code (0: reset)."""
+def tpm_raw(st, cmd):
+    """One TPM command (bytes) on the swtpm state `st` outside QEMU, as another program of the machine's owner
+    would send it; ended with TPM2_Shutdown(CLEAR) so this session itself leaves nothing to count.
+    Returns the answer (b"" if the TPM did not answer)."""
     import socket
     port = 2521 + os.getpid() % 1000 * 2
     sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--flags",
@@ -104,29 +104,55 @@ def da_reset(st):
             except OSError:
                 time.sleep(0.1)
         else:
-            return -1
-        # TPM_ST_SESSIONS, size, TPM_CC_DictionaryAttackLockReset, TPM_RH_LOCKOUT, password session (empty)
-        auth = struct.pack(">IHBH", 0x4000_0009, 0, 0, 0)
-        body = struct.pack(">II", 0x139, 0x4000_000A) + struct.pack(">I", len(auth)) + auth
-        c.sendall(struct.pack(">HI", 0x8002, 6 + len(body)) + body)
-        answer = c.recv(64)
+            return b""
+        c.sendall(cmd)
+        answer = c.recv(4096)
+        c.sendall(bytes([0x80, 0x01, 0, 0, 0, 12, 0, 0, 0x01, 0x45, 0, 0]))
+        c.recv(64)
         c.close()
-        return struct.unpack(">I", answer[6:10])[0] if len(answer) >= 10 else -1
+        return answer
     finally:
         sw.kill()
         sw.wait()
 
 
-def start(img, vars_, st, until, keys=(), timeout=240):
+def da_reset(st):
+    """TPM2_DictionaryAttackLockReset with the (empty) lockout authorization, as the machine's owner would after
+    a lockout. Returns the response code (0: reset)."""
+    # TPM_ST_SESSIONS, size, TPM_CC_DictionaryAttackLockReset, TPM_RH_LOCKOUT, password session (empty)
+    auth = struct.pack(">IHBH", 0x4000_0009, 0, 0, 0)
+    body = struct.pack(">II", 0x139, 0x4000_000A) + struct.pack(">I", len(auth)) + auth
+    answer = tpm_raw(st, struct.pack(">HI", 0x8002, 6 + len(body)) + body)
+    return struct.unpack(">I", answer[6:10])[0] if len(answer) >= 10 else -1
+
+
+def da_count(st):
+    """The TPM's dictionary-attack counter (TPM2_GetCapability, TPM_PT_LOCKOUT_COUNTER); -1 if unreadable.
+    Reading it starts the TPM: a run before that ended without TPM2_Shutdown after the PIN was used is counted
+    now (TPM 2.0 Part 1, "Dictionary attack protection") – what the next start of the device would see."""
+    body = struct.pack(">IIII", 0x17A, 6, 0x20E, 1)  # TPM_CC_GetCapability, TPM_CAP_TPM_PROPERTIES, PT, 1
+    answer = tpm_raw(st, struct.pack(">HI", 0x8001, 6 + len(body)) + body)
+    # header 10, moreData 1, capability 4, count 4, then (property, value)
+    if len(answer) < 27 or struct.unpack(">I", answer[6:10])[0] != 0:
+        return -1
+    prop, value = struct.unpack(">II", answer[19:27])
+    return value if prop == 0x20E else -1
+
+
+PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
+
+
+def start(img, vars_, st, until, keys=(), timeout=240, aus=False):
     """One start with the swtpm on `st`; `keys`: (pattern, bytes) typed on the serial console when the pattern
-    appears. Returns the serial log."""
+    appears. `aus`: once `until` appeared, switch the machine off on the kernel console (`aus`, an orderly end
+    with TPM2_Shutdown) instead of killing QEMU. Returns the serial log."""
     sw, sock = swtpm(st)
     args = ["qemu-system-x86_64", "-machine", "q35", "-m", "1024", "-smp", "2", "-cpu", "max", "-display", "none",
             "-no-reboot", "-serial", "stdio", "-nic", "none",
             "-drive", f"if=pflash,format=raw,readonly=on,file={CODE}", "-drive", f"if=pflash,format=raw,file={vars_}",
             "-drive", f"file={img},if=none,id=d0,format=raw", "-device", "virtio-blk-pci,drive=d0",
             "-chardev", f"socket,id=chrtpm,path={sock}", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-            "-device", "tpm-tis,tpmdev=tpm0"]
+            "-device", f"{TPM_DEVICE},tpmdev=tpm0"]
     p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=SEAL_ENV)
     os.set_blocking(p.stdout.fileno(), False)
     log, end, todo, pos = b"", time.time() + timeout, list(keys), 0
@@ -146,6 +172,8 @@ def start(img, vars_, st, until, keys=(), timeout=240):
             if pat.search(log):
                 time.sleep(1)
                 log += p.stdout.read(65536) or b""
+                if aus:
+                    log = ende(p, log)
                 break
         elif p.poll() is not None:
             break
@@ -157,6 +185,26 @@ def start(img, vars_, st, until, keys=(), timeout=240):
     sw.wait()
     text = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", log.decode("utf-8", "replace"))
     return text
+
+
+def ende(p, log, timeout=90):
+    """Asks the kernel console for a fresh prompt, types `aus` at it and reads until QEMU ended (-no-reboot:
+    the power-off ends it)."""
+    end, pos, typed = time.time() + timeout, len(log), False
+    p.stdin.write(b"\r")
+    p.stdin.flush()
+    while time.time() < end and p.poll() is None:
+        chunk = p.stdout.read(65536)
+        if chunk:
+            log += chunk
+        else:
+            time.sleep(0.1)
+        if not typed and PROMPT.search(log[pos:]):
+            p.stdin.write(b"aus\r")
+            p.stdin.flush()
+            typed = True
+    log += p.stdout.read(65536) or b""
+    return log
 
 
 def set_loader(img, loader):
@@ -206,7 +254,8 @@ def run():
     check("disk: the probe text is not on the disk in plain form", PROBE not in disk)
 
     # 1) enrolment
-    log = start(img, vars_, st, OPENED + "|" + WAITS)
+    log = start(img, vars_, st, OPENED + "|" + WAITS, aus=True)
+    check("1 enrolment: the kernel ends the run in order (TPM2_Shutdown at power-off)", TPM_ENDE in log, log[-600:])
     check("1 enrolment: the loader sealed the key in the TPM", "data key sealed in the TPM" in log, log[-600:])
     check("1 enrolment: the kernel opened ultar-data with it, no passphrase", re.search(OPENED, log) is not None,
           log[-600:])
@@ -219,10 +268,15 @@ def run():
     check("1 enrolment: the master key is nowhere on the disk", key not in disk and key[:32] not in disk)
 
     # 2) PIN: wrong, then right
-    log = start(img, vars_, st, OPENED + "|" + WAITS, keys=[("PIN: ", b"000000\r"), ("wrong PIN", b"" + PIN + b"\r")])
+    log = start(img, vars_, st, OPENED + "|" + WAITS, keys=[("PIN: ", b"000000\r"), ("wrong PIN", b"" + PIN + b"\r")],
+                aus=True)
     check("2 PIN: the loader asked for the PIN", "Ultar – PIN:" in log or "Ultar - PIN:" in log, log[-600:])
     check("2 PIN: a wrong PIN is refused (2 tries left)", "wrong PIN (2 left)" in log, log[-600:])
     check("2 PIN: the right PIN opens /data", re.search(OPENED, log) is not None, log[-600:])
+    check("2 PIN: the run ends in order (TPM2_Shutdown)", TPM_ENDE in log, log[-600:])
+    # 7.25: the one wrong PIN is the only strike; the orderly ends of start 1 and 2 add none
+    after_pin = da_count(st)
+    check("2 PIN: the TPM's dictionary counter is 1 (the wrong PIN only)", after_pin == 1, f"counter {after_pin}")
 
     # 3) another EFI program first in the chain (other PCR 4): nothing comes out of the TPM
     set_loader(img, rel)
@@ -245,7 +299,7 @@ def run():
 
     # 5) the genuine loader, PIN prompt left with Escape: locked, waits for the recovery key
     set_loader(img, lab)
-    log = start(img, vars_, st, WAITS + "|" + OPENED, keys=[("PIN: ", b"\x1b")])
+    log = start(img, vars_, st, WAITS + "|" + OPENED, keys=[("PIN: ", b"\x1b")], aus=True)
     check("5 Escape at the PIN: /data stays locked (recovery key)", re.search(WAITS, log) is not None
           and re.search(OPENED, log) is None, log[-600:])
 
@@ -258,7 +312,7 @@ def run():
         f.write("ohne-vtd-erlauben\n")
     subprocess.run(["mmd", "-D", "s", "-i", f"{img}@@{off}", "::/ultar"], capture_output=True)
     subprocess.run(["mcopy", "-o", "-i", f"{img}@@{off}", sw, "::/ultar/dma-schutz"], check=True)
-    log = start(img, vars_, st, r"PIN: |" + WAITS + "|" + OPENED, timeout=180)
+    log = start(img, vars_, st, r"PIN: |" + WAITS + "|" + OPENED, timeout=180, aus=True)
     check("6 weakening switch on the start partition: no PIN asked, the key stays sealed",
           "weakens the protection" in log and "PIN:" not in log, log[-600:])
     check("6 weakening switch: /data not opened (recovery key)", re.search(OPENED, log) is None, log[-600:])
@@ -267,14 +321,31 @@ def run():
     with open(sw, "w") as f:
         f.write("ohne-vtd-erlauben\n" + "\n" * 400)
     subprocess.run(["mcopy", "-o", "-i", f"{img}@@{off}", sw, "::/ultar/dma-schutz"], check=True)
-    log = start(img, vars_, st, r"PIN: |" + WAITS + "|" + OPENED, timeout=180)
+    log = start(img, vars_, st, r"PIN: |" + WAITS + "|" + OPENED, timeout=180, aus=True)
     check("6 the switch in a padded file (418 bytes): no PIN asked, the key stays sealed",
           "weakens the protection" in log and "PIN:" not in log, log[-600:])
     subprocess.run(["mdel", "-i", f"{img}@@{off}", "::/ultar/dma-schutz"], check=True)
-    # the starts above left the TPM locked out (killed QEMU = non-orderly shutdown, see da_reset)
-    check("6 lockout of the killed starts cleared (lockout authorization)", da_reset(st) == 0)
+    # no lockout to clear: every start with the kernel above ended in order (before 7.25 they were killed,
+    # and the TPM was locked out here)
+    log = start(img, vars_, st, OPENED + "|" + WAITS, keys=[("PIN: ", b"" + PIN + b"\r")], aus=True)
+    check("6 switch removed: the PIN opens /data again, no lockout reset needed", re.search(OPENED, log) is not None,
+          log[-600:])
+
+    # 7) 7.25: orderly ends add no strike, however often the PIN is used; a run that ends without
+    # TPM2_Shutdown (power cut, kernel stop) is counted once at the next start - the reference behaviour
+    # the device inherits; the owner's lockout authorization clears it
+    before = da_count(st)
+    for i in range(2):
+        log = start(img, vars_, st, OPENED + "|" + WAITS, keys=[("PIN: ", b"" + PIN + b"\r")], aus=True)
+        check(f"7 orderly start {i + 1} with the PIN: /data opened, TPM2_Shutdown sent",
+              re.search(OPENED, log) is not None and TPM_ENDE in log, log[-600:])
+    check("7 orderly starts with the PIN: the dictionary counter stays where it was", da_count(st) == before,
+          f"before {before}, after {da_count(st)}")
     log = start(img, vars_, st, OPENED + "|" + WAITS, keys=[("PIN: ", b"" + PIN + b"\r")])
-    check("6 switch removed: the PIN opens /data again", re.search(OPENED, log) is not None, log[-600:])
+    cut = da_count(st)
+    check("7 a run cut off after the PIN (QEMU killed): counted once at the next start", cut == before + 1,
+          f"before {before}, after {cut}")
+    check("7 the owner's lockout authorization clears the counter", da_reset(st) == 0 and da_count(st) == 0)
 
     n, bad = len(sb.RESULTS), sb.RESULTS.count(False)
     print(f"SEAL-E2E: ALLES OK ({n} checks)" if not bad else f"SEAL-E2E: FEHLER ({bad} of {n})")

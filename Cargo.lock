@@ -9527,7 +9527,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-foreign"
-version = "0.8.1"
+version = "0.9.8"
 dependencies = [
  "ecdsa 0.17.1",
  "flate2",
@@ -10219,7 +10219,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-screend"
-version = "0.8.0"
+version = "0.9.8"
 dependencies = [
  "ultar-bus",
  "ultar-compositor",
@@ -10620,7 +10620,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-voiced"
-version = "0.8.0"
+version = "0.9.8"
 dependencies = [
  "serde",
  "serde_json",
@@ -10667,7 +10667,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-wayland"
-version = "0.8.1"
+version = "0.9.8"
 dependencies = [
  "rustix 1.1.6",
  "ultar-compositor",

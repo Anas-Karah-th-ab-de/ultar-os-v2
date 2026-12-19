@@ -86,10 +86,12 @@ shot() { # <ppm> <mode> <what>
 pause='!info version'
 full() { # <name> <device>: driver, picture, mode change, crash, restart
   local name=$1 log="$LOG.$1" mode
-  qrun "$log" "$2" yes "$START" "/bin/tonproz anzeige-warte" "zeige /proc/ultar/anzeige" "$pause" "$pause" \
-    "!screendump $SHOTS/$name-1.ppm" "anzeige $SWITCH" "/bin/tonproz anzeige-warte $SWITCH" "$pause" "$pause" \
+  # wait for the driver's first line before typing on: the console echoes typed text into the same
+  # serial output, and a line of the driver printed during the echo is torn apart (bochs, 18.12.2026)
+  qrun "$log" "$2" yes "$START" "?anzeigetreiber: zeigt " "/bin/tonproz anzeige-warte" "zeige /proc/ultar/anzeige" "$pause" "$pause" \
+    "!screendump $SHOTS/$name-1.ppm" "anzeige $SWITCH" "?anzeigetreiber: zeigt $SWITCH" "/bin/tonproz anzeige-warte $SWITCH" "$pause" "$pause" \
     "!screendump $SHOTS/$name-2.ppm" "/bin/tonproz anzeige-absturz" "zeige /proc/ultar/pci-griffe" \
-    "$START" "/bin/tonproz anzeige-warte $SWITCH" "$pause" "$pause" "!screendump $SHOTS/$name-3.ppm" \
+    "$START" "?anzeigetreiber: zeigt $SWITCH" "/bin/tonproz anzeige-warte $SWITCH" "$pause" "$pause" "!screendump $SHOTS/$name-3.ppm" \
     "zeige /proc/ultar/pci-griffe" "zeige /proc/ultar/anzeige"
   mode=$(grep -aoE "anzeigetreiber: zeigt [0-9]+x[0-9]+" "$log" | head -1 | grep -oE "[0-9]+x[0-9]+$" || true)
   [ -n "$mode" ] || { echo "FAIL  anzeige-treiber $name: no first mode in the log"; fail=1; mode=0x0; }

@@ -48,6 +48,7 @@ mod iommu;
 mod isolation;
 mod itimer;
 mod power;
+mod tpm;
 mod sprache;
 mod startseite;
 mod svcdev;
@@ -285,6 +286,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     }
     kprintln!("[kern] ACPI-Wurzel {:#x}", boot.rsdp);
     power::init(boot.rsdp);
+    tpm::init(boot.rsdp);
     grafik::init_gop(boot.fb);
     geraet::init(boot.smbios, boot.rsdp);
     shell::info();
