@@ -69,12 +69,15 @@ jobs:
   # Mesa's software driver from tools/ultar-paketbau) are not part of the cargo workspace and take hours the first
   # time (LLVM) – built here, kept in the cache (keyed by their recipes and sources), handed to `build` as an artifact.
   # Needed by the store apps (package office-suite) and by every desktop image/update (tools/release/build-release.sh).
+  # Runs on the owner's runners when ULTAR_OFFICE_RUNNER (or else ULTAR_QEMU_RUNNER) names them (16 processors instead
+  # of 4, sudo there): the work directory then stays on the runner's disk between runs ($HOME/.cache/ultar-office-w),
+  # so a missed cache key rebuilds only what changed and the sources are not fetched again.
   office:
     name: Ultar Office parts (no keys)
     if: >-
       inputs.freigabe == '' && ((inputs.kind == 'apps' && (inputs.apps == '' || contains(inputs.apps, 'office'))) ||
       ((inputs.kind == 'os' || inputs.kind == 'update') && inputs.edition == 'desktop'))
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_OFFICE_RUNNER || vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 350
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -82,12 +85,19 @@ jobs:
           persist-credentials: false
       - name: Room and tools
         run: |
-          # LLVM's build tree and ibisOffice's target directory together need more than the runner leaves free
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -qq
-          sudo apt-get install -y -q --no-install-recommends gcc g++ make python3 git curl tar patch xz-utils zstd \
-            linux-libc-dev clang pkg-config
-          df -h / | tail -1
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
+            # LLVM's build tree and ibisOffice's target directory together need more than the runner leaves free
+            sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+            sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
+            echo "OFFICE_W=$RUNNER_TEMP/office-w" >> "$GITHUB_ENV"
+          else
+            echo "OFFICE_W=$HOME/.cache/ultar-office-w" >> "$GITHUB_ENV"
+          fi
+          pakete="gcc g++ make python3 git curl tar patch xz-utils zstd linux-libc-dev clang pkg-config"
+          # shellcheck disable=SC2086
+          dpkg -s $pakete >/dev/null 2>&1 || { sudo apt-get update -qq
+            sudo apt-get install -y -q --no-install-recommends $pakete; }
+          echo "processors: $(nproc)"; df -h / | tail -1
       - name: Runtime from the cache
         id: laufzeit
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -104,7 +114,7 @@ jobs:
         if: steps.laufzeit.outputs.cache-hit != 'true'
         env:
           ULTAR_PAKETBAU_NO_DEVICE: "1"
-        run: bash tools/release/office-teile.sh laufzeit "$RUNNER_TEMP/office-w" office-teile
+        run: bash tools/release/office-teile.sh laufzeit "$OFFICE_W" office-teile
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.laufzeit.outputs.cache-hit != 'true'
         with:
@@ -113,8 +123,9 @@ jobs:
       - name: Build ibisOffice (external/ibis-office/build.sh)
         if: steps.ibis.outputs.cache-hit != 'true'
         run: |
-          sudo rm -rf "$RUNNER_TEMP/office-w/paketbau"
-          bash tools/release/office-teile.sh office "$RUNNER_TEMP/office-w" office-teile
+          # on a hosted runner the runtime's build tree has to go for the room; the owner's runner keeps it
+          [ "$RUNNER_ENVIRONMENT" != github-hosted ] || sudo rm -rf "$OFFICE_W/paketbau"
+          bash tools/release/office-teile.sh office "$OFFICE_W" office-teile
       - uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.ibis.outputs.cache-hit != 'true'
         with:
