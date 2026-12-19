@@ -199,6 +199,8 @@ fn handle(f: Fault, action: Action) {
                 ultar_iommu::fault::WINDOW_MS
             );
             super::dma::stop_device(super::dma::DmaDev::at(b, d, func));
+            // a driver process holds it: it ends, its handle resets the device, init starts it again
+            crate::svcdev::pci::dma_sturm(b, d, func);
         }
     }
 }

@@ -130,6 +130,23 @@ static int msix_table(int fd, unsigned long *off) {
     return -1;
 }
 
+/* Whether /proc/ultar/iommu lists the device at `at` (bus << 8 | dev << 3 | func) as stopped. */
+static int iommu_gestoppt(long at) {
+    char buf[4096], want[16];
+    int f = open("/proc/ultar/iommu", O_RDONLY);
+    if (f < 0) return -1;
+    long n = read(f, buf, sizeof buf - 1);
+    close(f);
+    if (n <= 0) return -1;
+    buf[n] = 0;
+    char *line = strstr(buf, "dma gestoppt");
+    if (!line) return 0;
+    char *nl = strchr(line, '\n');
+    if (nl) *nl = 0;
+    snprintf(want, sizeof want, " %02lx:%02lx.%lx", (unsigned long)at >> 8 & 0xff, (unsigned long)at >> 3 & 0x1f, (unsigned long)at & 7);
+    return strstr(line, want) != 0;
+}
+
 static int run_driver(const char *rounds, const char *pause) {
     pid_t p = fork();
     if (p == 0) {
@@ -139,7 +156,7 @@ static int run_driver(const char *rounds, const char *pause) {
     return p;
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     long rng = find(RNG), nic = find(NIC);
     check("virtio-rng 1af4:1044 und e1000 8086:100e vorhanden", rng >= 0 && nic >= 0);
     if (rng < 0 || nic < 0) goto end;
@@ -237,6 +254,44 @@ int main(void) {
     }
     waitpid(p, &st, 0);
     check("fenster wird nur enger (kein zurueck)", WIFEXITED(st) && WEXITSTATUS(st) == 0);
+
+    /* OFFEN-PLAN 7.27: a driver whose device writes outside its DMA domain (fault storm). The kernel
+     * stops the device's bus mastering, ends the driver process and releases the device; bus mastering
+     * comes back only after a function level reset, otherwise the device stays stopped (fail closed). */
+    if (argc > 1 && strcmp(argv[1], "ohne-sturm") == 0) {
+        /* QEMU 8.2's AMD IOMMU writes no event log: no fault reaches the kernel there */
+        printf("STURM: uebersprungen (ohne-sturm)\n");
+        goto end;
+    }
+    p = fork();
+    if (p == 0) {
+        execl(DRIVER, DRIVER, "--dma-fehler", "4000", (char *)0);
+        _exit(127);
+    }
+    waitpid(p, &st, 0);
+    check("dma-fehlersturm: der kern beendet den treiber (SIGKILL)", WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL);
+    for (int i = 0; i < 20 && griffe_gebunden() != 0; i++) usleep(100000);
+    check("nach dem dma-fehlersturm: geraet frei", griffe_gebunden() == 0);
+    int gestoppt = iommu_gestoppt(rng);
+    check("/proc/ultar/iommu lesbar", gestoppt >= 0);
+    p = run_driver("1", "0");
+    waitpid(p, &st, 0);
+    int neu = WIFEXITED(st) && WEXITSTATUS(st) == 0;
+    if (gestoppt == 0) {
+        /* reset done: the next driver works as before */
+        check("nach flr: neustart des treibers, ende 0", neu);
+        printf("STURM: neustart nach flr ok\n");
+    } else {
+        /* no reset possible: bus mastering stays off, the next driver is refused */
+        check("ohne flr: geraet bleibt gestoppt, neustart scheitert", !neu);
+        int f = open("/dev/ultar/pci", O_RDWR);
+        int ok = f >= 0 && uioctl(f, UPCI_BIND, rng) == 0;
+        long c = ok ? cfg(f, 4, 2) : -1;
+        ok = ok && uioctl(f, UPCI_CFG_WRITE, 4 | 2UL << 16 | (unsigned long)((c | 4) & 0xffff) << 32) == -1 && errno == EPERM;
+        if (f >= 0) close(f);
+        check("ohne flr: bus-master einschalten EPERM", ok);
+        printf("STURM: geraet bleibt gestoppt (kein flr)\n");
+    }
 
 end:
     printf("PCITEST: %s (%d fehler)\n", fails ? "FEHLER" : "ALLES OK", fails);

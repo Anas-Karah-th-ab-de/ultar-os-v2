@@ -7,7 +7,8 @@
 #  - /bin/pcitest: gates (right device_handle, device window, devices the kernel keeps, one holder),
 #    refused configuration writes and mappings (BAR, MSI-X table, executable), DMA buffers, teardown on
 #    close, the driver end to end (bytes to /dev/random woken by the device's interrupt), a crash
-#    (SIGKILL) that leaves the device free for the restart;
+#    (SIGKILL) that leaves the device free for the restart, a DMA fault storm that ends the driver
+#    (OFFEN-PLAN 7.27; FLR=1 puts the device behind a root port, where a reset gives it back);
 #  - the kernel log: the device's bus mastering and messages go off at each teardown.
 # IOMMU=amd runs the same with an AMD IOMMU (AMD-Vi, `-device amd-iommu,intremap=on`): the driver's
 # interrupt then goes through the device's own AMD interrupt table.
@@ -28,17 +29,31 @@ mmd -i "$SCRATCH/esp.img" ::/ultar 2>/dev/null || true
 printf '1af4:1044\n' > "$SCRATCH/treiberprozess"
 mcopy -o -i "$SCRATCH/esp.img" "$SCRATCH/treiberprozess" ::/ultar/treiberprozess
 UNIT="-device intel-iommu,intremap=on,eim=off,caching-mode=on"
-[ "${IOMMU:-intel}" = amd ] && UNIT="-device amd-iommu,intremap=on"
+# FLR=1: the virtio-rng behind a PCIe root port, where it can do a function level reset - after a DMA
+# fault storm the next driver gets the device back; on the root bus it has none and stays stopped.
+RNG="-device virtio-rng-pci,disable-legacy=on,iommu_platform=on"
+[ "${FLR:-0}" = 1 ] && RNG="-device pcie-root-port,id=rp1,bus=pcie.0,chassis=1 -device virtio-rng-pci,bus=rp1,disable-legacy=on,iommu_platform=on"
+# QEMU 8.2's AMD IOMMU never writes its event log (docs/integration/treiber-sicherheit.md): no DMA fault
+# storm to see there, the storm part runs behind VT-d
+PCIARGS=""
+[ "${IOMMU:-intel}" = amd ] && UNIT="-device amd-iommu,intremap=on" && PCIARGS="ohne-sturm"
 MACHINE="q35,kernel-irqchip=split" PREARGS="$UNIT" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" NIC="e1000" \
-  QARGS="-device virtio-rng-pci,disable-legacy=on,iommu_platform=on" SMP="${SMP:-2}" timeout 900 \
-  python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "/bin/pcitest" > "$LOG" 2>&1 || true
+  QARGS="$RNG" SMP="${SMP:-2}" timeout 900 \
+  python3 tools/kern-test/qtest.py "$SCRATCH/esp.img" "/bin/pcitest $PCIARGS" > "$LOG" 2>&1 || true
 fail=0
 [ "${IOMMU:-intel}" = amd ] && { grep -aqF "AMD-Vi interrupt remapping on at" "$LOG" \
   && echo "ok    pci: amd-vi interrupt remapping" || { echo "FAIL  pci: amd-vi interrupt remapping"; fail=1; }; }
 for expect in "-> benutzermodus (treiberprozess, /dev/ultar/pci)" "interrupt remapping on at" \
-  "PCITEST: ALLES OK" "freigegeben: bus-master aus, meldungen aus" \
-  "zufallsquelle: runde 2:"; do
+  "PCITEST: ALLES OK" "freigegeben: bus-master aus, meldungen aus" "zufallsquelle: runde 2:"; do
+  if grep -aqF -- "$expect" "$LOG"; then echo "ok    pci: $expect"; else echo "FAIL  pci: $expect"; fail=1; fi
+done
+# after the storm: with a reset the next driver works, without one the device stays stopped (7.27)
+STURM=("] fault storm: device" "dma-fehlersturm - treiberprozess")
+if [ -n "$PCIARGS" ]; then STURM=("STURM: uebersprungen (ohne-sturm)")
+elif [ "${FLR:-0}" = 1 ]; then STURM+=("STURM: neustart nach flr ok" "flr erfolgt, bus-master fuer den naechsten treiber wieder erlaubt")
+else STURM+=("STURM: geraet bleibt gestoppt (kein flr)"); fi
+for expect in "${STURM[@]}"; do
   if grep -aqF -- "$expect" "$LOG"; then echo "ok    pci: $expect"; else echo "FAIL  pci: $expect"; fail=1; fi
 done
 # the kernel keeps the e1000 (no handle for a device a kernel driver owns)

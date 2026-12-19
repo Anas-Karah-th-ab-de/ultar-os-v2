@@ -110,6 +110,8 @@ pub use text::text;
 mod netz;
 use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod reset;
+mod sturm;
+pub use sturm::dma_sturm;
 pub mod anzeige;
 pub mod hci;
 pub mod kamera;
@@ -211,6 +213,7 @@ impl Drop for Bound {
         // the device (queues, firmware state, half-done DMA) survives into the next binding or a kernel
         // driver; then bus master stays off as reset leaves it
         let flr = reset::function_level_reset(d);
+        sturm::released(self.slot, self.dma(), flr);
         // 2. its vectors
         let inner = core::mem::take(&mut *self.inner.lock());
         for &v in &inner.vectors {
@@ -368,6 +371,7 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         // bus mastering stays off until the driver asks for it
         let cmd = d.r32(0x04) & 0xffff;
         d.w32(0x04, cmd & !(1 << 2));
+        sturm::bound(slot, tgid, (bus, dev, func));
         crate::kprintln!("[pci-griff] {} -> prozess {tgid} (slot {slot})", d.id());
         *slot_lock = Some(Arc::new(Bound { dev: d, slot, inner: Mutex::new(Inner::default()) }));
     }
