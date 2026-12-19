@@ -26,6 +26,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 |---|---|---|---|---|
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | HW-10 | Gerätebelege zu den Sicherheitspunkten am Beelink (server3), Stand `main` f346c26e: KVM-G1 (D1), Laborlauf mit Laborkern (F, G, H), Rückbau Z1; kein Code | HW-10 15.12. (Claude-Sitzung, Auftrag des Inhabers) | – (nur Bericht) | 15.12.2026 |
+| HW-12 | Hardwaretests H1/H2 aus 7.31 am Beelink (G1): Treiberprozesse beenden/neu starten, `iommu stopp` mit/ohne FLR; Laborkern, Secure Boot dafür kurz aus, Rückbau | HW-12 19.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `offen/hw12-recovery-geraet` | 19.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
