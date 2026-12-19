@@ -27,8 +27,7 @@ Beim Abgleich am 02.12. war server3 unter Ultar nicht erreichbar; am 05.12. wurd
 Stufen: **1** implementiert · **2** QEMU getestet · **3** am Gerät getestet · **4** Fehler-Recovery getestet
 (Absturz/Abbau und Neustart, wo nicht anders gesagt in QEMU) · **5** langzeitvalidiert. `ja` = belegt (Quelle in der
 letzten Spalte), `–` = nicht belegt, `teilw.` = nur ein Teil. „Prozess“ = Treiber als eigener Prozess am Gerätegriff
-(`integration/pci-griff.md`), „Kern“ = Kerntreiber. Nichts in dieser Tabelle ist neu am Gerät gemessen; Stufe 3/5
-übernimmt nur, was STAND.md mit Datum belegt.
+(`integration/pci-griff.md`), „Kern“ = Kerntreiber. Stufe 3/5 übernimmt nur, was STAND.md mit Datum belegt; Stufe 4 „Gerät“ aus HW-12 (G1, 19.12.2026, STAND 1.1h).
 
 | Treiber | Wo | 1 | 2 | 3 | 4 | 5 | Beleg / was fehlt |
 |---|---|---|---|---|---|---|---|
@@ -38,19 +37,19 @@ letzten Spalte), `–` = nicht belegt, `teilw.` = nur ein Teil. „Prozess“ = 
 | 8254x, RTL8139 | Prozess (Leitungsunterbrechung) | ja | ja | – | ja | – | CI `KARTE=e1000/rtl8139`; echte Karten nie |
 | igb (82576/I350), vmxnet3 | Prozess | ja | ja | – | ja | – | QEMU/TCG lokal 18.12. und G2/KVM 19.12. (`KARTE=igb/vmxnet3`, nicht in der CI); echte Karte/echtes VMware nie |
 | RTL8168/8111, RTL8169 | Kern `gen-rtl8168` (Prozess gebaut) | ja | – | – | – | – | QEMU hat kein Modell; nur Rechner-Tests |
-| E610 (ixgbe) | Prozess `--e610` (fest) | ja | – | ja | ja (Gerät) | – | Gerät G1 13.12.: `kill` → FLR → Neustart mit 100 MB (Läufe 54/56/59); QEMU hat kein Modell |
+| E610 (ixgbe) | Prozess `--e610` (fest) | ja | – | ja | ja (Gerät) | – | Gerät G1 13.12.: `kill` → FLR → Neustart mit 100 MB (Läufe 54/56/59); G1 19.12. (HW-12): `kill -9` beider Ports → FLR → `eth0` wieder `bound`, `iommu stopp sturm` → `EIO`, FLR, aufgehoben, Neustart; `fest` → Binden abgelehnt, anderer Port läuft weiter; QEMU hat kein Modell |
 | übrige ixgbe (82599, X5xx) | Kern | ja | – | – | – | – | kein Modell, keine Karte |
-| xHCI (USB) | Prozess `ultar-usbtreiber`, sonst Kern | ja | ja | ja | teilw. | teilw. | CI `usb-treiber.sh` (Absturz/Neustart); Gerät G1 18.12. beide Controller als Prozess, Dauerlauf 2 h mit Stick (STAND 1.1d); Neustart am Gerät nicht ausgelöst; Kerntreiber-Unterbrechung aus (`USE_INTERRUPT = false`) |
+| xHCI (USB) | Prozess `ultar-usbtreiber`, sonst Kern | ja | ja | ja | ja (Gerät) | teilw. | CI `usb-treiber.sh` (Absturz/Neustart); Gerät G1 18.12. beide Controller als Prozess, Dauerlauf 2 h mit Stick (STAND 1.1d); G1 19.12. (HW-12): `kill -9` beider Controller → `ohne reset`, Neustart, Bluetooth/Mikrofon bzw. Stick wieder da; Kerntreiber-Unterbrechung aus (`USE_INTERRUPT = false`) |
 | USB-Klassen hinter xHCI (HID, Hub, Speicher, ECM/RNDIS, UAC, UVC, BT) | Prozess/Kern | ja | ja | teilw. | teilw. | – | QEMU; am Gerät Tastatur/Maus/Stick/Kamera/Headset (Kern), Stick (Prozess) |
 | NVMe | Prozess `--nvme` (zweite Platte), Kern (Startplatte) | ja | ja | ja (Kern) | ja (QEMU, Prozess) | – | CI `platten-treiber.sh`; Gerät nur Kerntreiber (02./05./15.12.) |
 | AHCI, virtio-blk, SDHCI, IDE | Prozess (zweite Platte), Kern | ja | ja | – | ja | – | CI `platten-treiber.sh`; G1 hat kein AHCI; SD am Gerät nur Kern |
-| Intel HDA | Prozess `ultar-tontreiber`, sonst Kern | ja | ja | ja | teilw. | – | CI `ton-treiber.sh`; Gerät G1 18.12. als Prozess (Aufnahme), Neustart am Gerät nicht ausgelöst; hörbar nicht geprüft |
+| Intel HDA | Prozess `ultar-tontreiber`, sonst Kern | ja | ja | ja | ja (Gerät) | – | CI `ton-treiber.sh`; Gerät G1 18.12. als Prozess (Aufnahme); G1 19.12. (HW-12): Neustart nach `kill -9` scheiterte (Controller lief weiter, Bus-Master vor dem Reset) – behoben, danach drei Neustarts gut; `iommu stopp sturm` ohne FLR → Binden abgelehnt; hörbar nicht geprüft |
 | AC'97 | Prozess/Kern | ja | ja | – | ja | – | CI `ton-treiber.sh` |
 | virtio-gpu, Standard-VGA | Prozess `ultar-anzeigetreiber`, sonst Kern | ja | ja | – | ja | – | CI `anzeige-treiber.sh` |
 | Intel-Anzeige (Arc 140T) | Kern | ja | – | ja | – | – | Gerät (Übernahme, Modi); HDMI/2. Bildschirm/Hotplug ohne Beleg; als Prozess nicht gebaut |
 | Intel-Grafik rechnen (`intel-gt`, GuC) | Kern | ja | teilw. (VFIO) | ja | – | – | Gerät: GuC, Vulkan/llama.cpp, `ultar-infer` 17–26 Token/s; Abbau/Neustart der GPU nicht gebaut; als Prozess nicht gebaut (OFFEN-PLAN 7.24 e) |
 | Intel NPU | Prozess `ultar-npu-treiber`, sonst Kern | ja | ja (VFIO) | ja (VFIO, Ubuntu als Wirt) | – | – | `NPU-PROZESS: ALLES OK`, `ACCELTEST` (G1 19.12.); Prozessende mit offenem Kontext, Unterbrechung an den Prozess, Inferenz über den Prozess offen |
-| WLAN Intel BE200 (`iwl`) | Prozess `ultar-wlantreiber`, sonst Kern | ja | – | ja | teilw. (Gerät) | teilw. | Gerät G1 18.12.: WPA2 5 GHz, 11 MB/s, Dauerlauf 30 Runden/2 h, ein Prozessende → FLR → Neustart → `wlan0` wieder angemeldet; Wiederbeitritt von netd seit 7.24 gebaut, am Gerät nicht erneut ausgelöst; WPA3/gemischt nur Kerntreiber (01./02.12.) |
+| WLAN Intel BE200 (`iwl`) | Prozess `ultar-wlantreiber`, sonst Kern | ja | – | ja | teilw. (Gerät) | teilw. | Gerät G1 18.12.: WPA2 5 GHz, 11 MB/s, Dauerlauf 30 Runden/2 h, ein Prozessende → FLR → Neustart → `wlan0` wieder angemeldet; G1 19.12. (HW-12, ohne Verbindung): `kill -9` und `iommu stopp sturm` → FLR, 1658 Seiten zurück, Neustart, `wlan0` wieder da; Wiederbeitritt von netd seit 7.24 gebaut, am Gerät nicht erneut ausgelöst; WPA3/gemischt nur Kerntreiber (01./02.12.) |
 | Bluetooth BE200 | `ultar-btd` über xHCI | ja | teilw. | teilw. | – | – | Firmware, Kopplung im Protokoll; HID über Funk unbelegt |
 | USB4/Thunderbolt | Prozess `ultar-usb4treiber`, sonst Kern | ja | – | teilw. (VFIO, Router gelesen) | – | – | Dock/Tunnel nie; QEMU hat kein Modell |
 | NVIDIA RTX 4000 | Kern (nur Erkennung) | teilw. | – | – | – | – | schreibt kein Register |
