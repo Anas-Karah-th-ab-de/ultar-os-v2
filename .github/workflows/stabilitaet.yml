@@ -1,0 +1,112 @@
+# Stability of the kernel gates (OFFEN-PLAN 7.28 b): every night the whole kernel chain
+# (tools/kern-test/ci.sh, every gate as on main) runs five times side by side on main's head; the last job
+# counts, per gate, how many of the five runs it passed (tools/ci/stabilitaet.py) and puts the table, and
+# the same table over the last 14 nights, into the run's summary. A gate that passes only sometimes
+# ("wackelt") turns this workflow red, even when the main run happened to be green.
+# Hosted runners by default (vars.ULTAR_STABIL_RUNNER overrides): the owner's runners stay free for main and
+# the pull requests.
+name: Stabilitaet
+
+on:
+  schedule:
+    - cron: "41 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stabilitaet
+  cancel-in-progress: false
+
+jobs:
+  lauf:
+    name: Kernel chain, run ${{ matrix.lauf }}
+    runs-on: ${{ fromJSON(vars.ULTAR_STABIL_RUNNER || '"ubuntu-24.04"') }}
+    timeout-minutes: 175
+    strategy:
+      fail-fast: false
+      matrix:
+        lauf: [1, 2, 3, 4, 5]
+    env:
+      TMPDIR: ${{ github.workspace }}/out/tmp
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
+        if: runner.environment == 'github-hosted'
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
+      - name: KVM for every process on a hosted runner
+        if: runner.environment == 'github-hosted'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm && ls -l /dev/kvm
+      - name: Runner check (tools, KVM, packages)
+        run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh
+      - name: The kernel chain, every gate (the run goes on after a failed gate)
+        # the same switches as main's kernel job; the long separate jobs (installer, VMware input, apps) stay out
+        run: |
+          mkdir -p out/tmp
+          PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh 2>&1 | tee out/stabilitaet-${{ matrix.lauf }}.txt || true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: stabilitaet-lauf-${{ matrix.lauf }}
+          path: out/stabilitaet-${{ matrix.lauf }}.txt
+          retention-days: 30
+          if-no-files-found: ignore
+
+  auswertung:
+    name: Pass rate per gate
+    needs: lauf
+    if: always()
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read   # the tables of the last nights
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: stabilitaet-lauf-*
+          path: laeufe
+          merge-multiple: true
+      - name: This night
+        id: nacht
+        run: |
+          python3 -I tools/ci/stabilitaet.py --selbsttest
+          set +e
+          python3 -I tools/ci/stabilitaet.py --json stabilitaet.json laeufe/*.txt > tabelle.md
+          echo "rc=$?" >> "$GITHUB_OUTPUT"
+          { echo "## Diese Nacht"; cat tabelle.md; } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stabilitaet-json
+          path: stabilitaet.json
+          retention-days: 30
+      - name: The last 14 nights (the runs of this workflow whose logs are still kept)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p frueher
+          gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/stabilitaet.yml/runs?per_page=15&status=completed" \
+            --jq '.workflow_runs[] | select(.id != '"$GITHUB_RUN_ID"') | .id' | head -13 | while read -r id; do
+            gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$id/artifacts?per_page=100" \
+              --jq '.artifacts[] | select(.name | startswith("stabilitaet-lauf-")) | "\(.id) \(.name)"' | while read -r aid name; do
+              gh api "repos/${GITHUB_REPOSITORY}/actions/artifacts/$aid/zip" > "frueher/$id-$name.zip" && \
+                unzip -qo "frueher/$id-$name.zip" -d "frueher/$id-$name" || true
+            done
+          done
+          logs=$(find laeufe frueher -name 'stabilitaet-*.txt' 2>/dev/null)
+          if [ -n "$logs" ]; then
+            { echo; echo "## Letzte Nächte zusammen"; python3 -I tools/ci/stabilitaet.py $logs || true; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Red when a gate failed in any run tonight
+        if: steps.nacht.outputs.rc != '0'
+        run: |
+          cat tabelle.md
+          echo "::error::Mindestens ein Kern-Tor ist in dieser Nacht nicht in jedem Lauf bestanden (Tabelle oben)"
+          exit 1
