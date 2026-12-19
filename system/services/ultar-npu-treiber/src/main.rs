@@ -152,6 +152,29 @@ impl State {
         Answer::Done(dev.take_done(id))
     }
 
+    /// A program's pages (device addresses the kernel entered) into a context's NPU addresses.
+    fn map(&mut self, req: Request) -> Answer {
+        let Request::Map {
+            ssid,
+            kind,
+            read_only,
+            coherent,
+            runs,
+        } = req
+        else {
+            return Answer::Err(Errno::Inval);
+        };
+        let Some(dev) = self.dev.as_mut() else {
+            return Answer::Err(Errno::NoDev);
+        };
+        let pages = wire::pages(&runs);
+        match dev.map(&mut self.card, ssid, kind, &pages, read_only, coherent) {
+            Ok(va) => Answer::U64(va),
+            Err(ultar_intel_npu::Error::NoMemory) => Answer::Err(Errno::NoMem),
+            Err(_) => Answer::Err(Errno::NoSpc),
+        }
+    }
+
     fn execute(&mut self, req: Request) -> Answer {
         self.last_use = Instant::now();
         let u32_or = |r: Result<u32, Errno>| r.map_or_else(Answer::Err, Answer::U32);
@@ -166,23 +189,7 @@ impl State {
                 }
                 Answer::Ok
             }
-            Request::Map {
-                ssid,
-                kind,
-                read_only,
-                coherent,
-                runs,
-            } => {
-                let Some(dev) = self.dev.as_mut() else {
-                    return Answer::Err(Errno::NoDev);
-                };
-                let pages = wire::pages(&runs);
-                match dev.map(&mut self.card, ssid, kind, &pages, read_only, coherent) {
-                    Ok(va) => Answer::U64(va),
-                    Err(ultar_intel_npu::Error::NoMemory) => Answer::Err(Errno::NoMem),
-                    Err(_) => Answer::Err(Errno::NoSpc),
-                }
-            }
+            map @ Request::Map { .. } => self.map(map),
             Request::Unmap {
                 ssid,
                 kind,
