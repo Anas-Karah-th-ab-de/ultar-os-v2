@@ -9,15 +9,15 @@ Entwickler, Mensch oder Agent. Sie ersetzt kein anderes Dokument: Was läuft und
 Handbuch ([`rootfs/usr/share/ultar/handbuch/de.md`](../rootfs/usr/share/ultar/handbuch/de.md)). Wo diese
 Einführung eine Fähigkeit nennt, verweist sie auf die Stelle, die den Beleg führt.
 
-**Zu den Bildern.** Alle Bilder stammen aus dem Repository und zeigen keinen nachgestellten Entwurf:
+Diese Einführung gibt es in drei Sprachen mit gleichem Inhalt und Bildern in der jeweiligen Sprache:
+Deutsch (diese Datei), [English](EINFUEHRUNG.en.md), [العربية](EINFUEHRUNG.ar.md).
 
-- Bilder mit „(Test)“ sind die Vergleichsbilder der Oberflächentests (`platform/ultar-desktop/tests/snapshots`),
-  gezeichnet vom echten Code der Hülle unter Linux, englische Oberfläche, Belegstufe **Linux**.
-- Bilder mit „(QEMU)“ sind Bildschirmfotos des laufenden Systems aus dem CI-Lauf `vmware-input`
-  (`tools/release/site/img/shots/qemu-*`), arabische Oberfläche, Belegstufe **QEMU**.
-
-Die roten Nummern mit Pfeil gehören zur Tabelle unter dem Bild. Die Bilder erzeugt
-`python3 tools/doku-bilder/einfuehrung.py` neu (Abschnitt 11).
+**Zu den Bildern.** Die Bilder zeigen keinen nachgestellten Entwurf: Sie sind vom echten Code der Oberfläche
+gezeichnet (Desktop-Hülle, Einstellungen, Dateien), so wie ihn die Oberflächentests unter Linux zeichnen, mit
+deutscher Oberfläche und hellem Aussehen – Belegstufe **Linux**. Die Testdaten (Benutzer „أنس“, arabische
+Dateinamen, die Fragen an den Helfer) sind die der Tests. Wie das laufende System aussieht, zeigt das QEMU-Bild in
+Abschnitt 5.9. Die roten Nummern mit Pfeil gehören zur Tabelle unter dem Bild; erzeugt werden die Bilder mit
+`tools/doku-bilder/einfuehrung.py` (Abschnitt 11).
 
 ## Inhalt
 
@@ -147,17 +147,18 @@ flowchart LR
    starten bei Bedarf ([`architecture/dienste-bei-bedarf.md`](architecture/dienste-bei-bedarf.md)).
 5. **Sperrbildschirm, dann Desktop.** Solange gesperrt ist, erreicht keine Eingabe eine App.
 
-![Sperrbildschirm mit Uhr, Datum und Hidschra-Datum, Benutzer, Entsperren, Notfall und Ausschalten](einfuehrung/07-sperrbildschirm-ar.png)
+![Sperrbildschirm mit Uhr, Datum und Hidschra-Datum, Benutzer, Entsperren, Mitteilungen, Notfall und Notfall-Ausschalten](einfuehrung/de/07-sperrbildschirm.png)
 
-*Sperrbildschirm (QEMU, Arabisch).*
+*Sperrbildschirm.*
 
 | Nr | Was | Hinweis |
 |---|---|---|
-| 1 | Uhrzeit, Datum und darunter das Hidschra-Datum | Kalender kommen aus `ultar-i18n` |
-| 2 | Benutzer, der sich anmeldet | |
-| 3 | „Entsperren“ (فتح القفل) | öffnet die Kennworteingabe; ein falsches Kennwort wird abgelehnt, nach kurzer Wartezeit nimmt derselbe Bildschirm das richtige |
-| 4 | „Notfall“ (طوارئ) | Notfalldaten und Notruf, auch ohne Entsperren ([`integration/settings-wiring.md`](integration/settings-wiring.md)) |
-| 5 | „Not-Aus“ (إيقاف التشغيل الطارئ) | ausschalten, ohne zu entsperren |
+| 1 | Datum und darunter das Hidschra-Datum | Kalender kommen aus `ultar-i18n` |
+| 2 | Person, die sich anmeldet | |
+| 3 | „Entsperren“ | öffnet die Kennworteingabe; ein falsches Kennwort wird abgelehnt, nach kurzer Wartezeit nimmt derselbe Bildschirm das richtige |
+| 4 | Mitteilungen | nur Zahl und App, der Inhalt bleibt bis zum Entsperren verborgen |
+| 5 | „Notfall“ | Notfallkontakt und medizinische Angaben, Notruf, ohne zu entsperren ([`integration/settings-wiring.md`](integration/settings-wiring.md)) |
+| 6 | „Notfall-Ausschalten“ | ausschalten, ohne zu entsperren |
 
 ## 4. Installation in Kürze
 
@@ -179,9 +180,9 @@ Für Prüfer gibt es eine eigene Anleitung mit Prüfliste A bis Z: [`HARDWARE-TE
 
 ### 5.1 Der Desktop
 
-![Desktop mit Leiste, Startknopf, Suche, angehefteten Apps, Papierkorb, Sprache, Status und Uhr](einfuehrung/01-desktop.png)
+![Desktop mit Leiste, Startknopf, Suche, angehefteten Apps, Papierkorb, Sprache, Status und Uhr](einfuehrung/de/01-desktop.png)
 
-*Desktop (Test, Englisch, helles Aussehen).*
+*Desktop.*
 
 | Nr | Was | Bedienung |
 |---|---|---|
@@ -192,15 +193,15 @@ Für Prüfer gibt es eine eigene Anleitung mit Prüfliste A bis Z: [`HARDWARE-TE
 | 5 | Eingabesprache (EN / ع) | Super+Leertaste wechselt |
 | 6 | Statusbereich (Netz, Ton, Akku) | öffnet die Schnelleinstellungen – Abschnitt 5.3 |
 | 7 | Uhr und Datum | öffnet Kalender und Mitteilungen (Super+N) |
-| 8 | Persönlicher Ordner auf dem Schreibtisch | Symbole einstellbar unter Einstellungen › Schreibtisch und Dock |
+| 8 | Persönlicher Ordner auf dem Schreibtisch | Symbole einstellbar unter Einstellungen › Schreibtisch und Dock; die deutsche Beschriftung ist heute abgeschnitten |
 
-In Arabisch ist alles gespiegelt: Startknopf und Suche rechts, Uhr links (Bild in Abschnitt 5.5).
+In Arabisch ist alles gespiegelt: Startknopf und Suche rechts, Uhr links (Bild in Abschnitt 5.9).
 
 ### 5.2 Die Startfläche
 
-![Startfläche mit Suchfeld, angehefteten Apps, Alle Apps, Zuletzt, Benutzer und Ein/Aus](einfuehrung/02-startflaeche.png)
+![Startfläche mit Suchfeld, angehefteten Apps, Alle Apps, Zuletzt, Benutzer und Ein/Aus](einfuehrung/de/02-startflaeche.png)
 
-*Startfläche (Test).*
+*Startfläche.*
 
 | Nr | Was | Bedienung |
 |---|---|---|
@@ -213,9 +214,9 @@ In Arabisch ist alles gespiegelt: Startknopf und Suche rechts, Uhr links (Bild i
 
 ### 5.3 Schnelleinstellungen
 
-![Schnelleinstellungen mit Kacheln, Pfeil zur Liste, Energiemodus, Helligkeit, Sperren und Ein/Aus](einfuehrung/03-schnelleinstellungen.png)
+![Schnelleinstellungen mit Kacheln, Pfeil zur Liste, Energiemodus, Helligkeit, Sperren und Ein/Aus](einfuehrung/de/03-schnelleinstellungen.png)
 
-*Schnelleinstellungen (Test). „Service stopped“ zeigt ehrlich, dass im Test kein Netzdienst läuft.*
+*Schnelleinstellungen. „Dienst gestoppt“ zeigt ehrlich, dass im Test kein Netzdienst läuft.*
 
 | Nr | Was | Bedienung |
 |---|---|---|
@@ -243,38 +244,38 @@ Super ist die Windows-Taste. Vollständige Liste: Handbuch `shortcuts`, Vorgabe 
 
 Bei gesperrtem Bildschirm wirkt keines davon.
 
-### 5.5 Einstellungen (arabische Oberfläche)
+### 5.5 Einstellungen
 
-![Einstellungen auf Arabisch mit Suche, Gruppen, Karten der Startseite, Fensterknöpfen und gespiegelter Leiste](einfuehrung/05-einstellungen-ar.png)
+![Einstellungen mit Suche, Gruppen der Seitenleiste, Karten der Startseite, letzten Änderungen und Alle anzeigen](einfuehrung/de/05-einstellungen.png)
 
-*Einstellungen im laufenden System (QEMU, Arabisch, dunkles Aussehen).*
+*Startseite der Einstellungen (Super+I).*
 
 | Nr | Was | Hinweis |
 |---|---|---|
-| 1 | Suche über alle Seiten der Einstellungen | |
+| 1 | „Einstellungen durchsuchen“ | sucht über alle Seiten |
 | 2 | Gruppen der Seitenleiste (hier „Verbindungen“) | 36 Bereiche in sechs Gruppen: Verbindungen, Gerät, Personalisierung, Apps und Konten, Sicherheit und Schutz, System |
-| 3 | Karten der Startseite | Zustand des Geräts auf einen Blick, Klick öffnet den Bereich; „Problem lösen“ für WLAN, Netz, Ton, Bluetooth, Bildschirme |
-| 4 | Fensterknöpfe Schließen, Maximieren, Minimieren | in Arabisch links |
-| 5 | Startknopf | in Arabisch rechts |
-| 6 | Uhr mit Datum | in Arabisch links |
-| 7 | Schild: Datenschutz und Sicherheit | Hinweis, wenn etwas die Person braucht |
+| 3 | Karten der Startseite | Zustand des Geräts auf einen Blick, Klick öffnet den Bereich; ein Dienst, der nicht läuft, wird mit Grund genannt |
+| 4 | „Letzte Änderungen“ | jede Änderung wirkt sofort und lässt sich hier zurücknehmen |
+| 5 | „Alle anzeigen“ | die ganze Liste der Änderungen |
 
-Jede Änderung wirkt sofort und lässt sich unter „Was hat sich geändert?“ zurücknehmen. Einstellungen, die das System
-noch nicht umsetzt, werden nicht gezeigt ([`integration/settings-wiring.md`](integration/settings-wiring.md)).
+„Problem lösen“ gibt es für WLAN, Netz, Ton, Bluetooth und Bildschirme. Einstellungen, die das System noch nicht
+umsetzt, werden nicht gezeigt ([`integration/settings-wiring.md`](integration/settings-wiring.md)).
 
 ### 5.6 Dateien
 
-![App Dateien auf Arabisch mit Orten, Pfad, Suche, Neu und Papierkorb](einfuehrung/06-dateien-ar.png)
+![App Dateien mit Orten, Pfad, Suche, Neu, Ansicht, Papierkorb und Laufwerk](einfuehrung/de/06-dateien.png)
 
-*Dateien im laufenden System (QEMU, Arabisch).*
+*Dateien (Super+E), Ordner Dokumente.*
 
 | Nr | Was | Hinweis |
 |---|---|---|
 | 1 | Orte: persönlicher Ordner, Dokumente, Downloads, Bilder, Musik, Videos | liegen unter `/data/ultar/areas/` (Abschnitt 9) |
 | 2 | Pfad mit Zurück und Vor, Zahl der Einträge | |
-| 3 | Suche im aktuellen Ordner (Strg+F) | nach Name und Inhalt |
-| 4 | Neu (Ordner) | daneben die Wahl der Ansicht |
-| 5 | Papierkorb | Wiederherstellen, endgültig löschen, leeren |
+| 3 | Suche im aktuellen Ordner (Strg+F) | nach Name und Inhalt, Arabisch tolerant |
+| 4 | Neu (Ordner) | |
+| 5 | Ansicht: Raster, Liste, zwei Seiten | |
+| 6 | Papierkorb | Wiederherstellen, endgültig löschen, leeren |
+| 7 | Laufwerk (hier USB-Speicher) auswerfen | |
 
 Archive (zip, tar, 7z, rar) entpackt Dateien als feindliche Eingabe: geprüfte Namen, keine Verweise, Grenzen für
 Einträge und Größe; rar in einem eigenen Prozess (`ultar-unrar`). `.deb`, `.apk`, `.exe` und `.msi` bietet sie zum
@@ -282,35 +283,35 @@ Installieren an (Abschnitt 6).
 
 ### 5.7 Wenn eine App ein Recht braucht
 
-![Systemdialog: Ablehnen, Einmal erlauben, Immer erlauben](einfuehrung/08-rechtefrage.png)
+![Systemdialog: Ablehnen, Einmal erlauben, Immer erlauben](einfuehrung/de/08-rechtefrage.png)
 
-*Rechtefrage (Test).*
+*Rechtefrage.*
 
 | Nr | Wahl | Wirkung |
 |---|---|---|
 | 1 | Ablehnen | die App bekommt das Recht nicht |
 | 2 | Einmal erlauben | nur für diesen Zugriff |
-| 3 | Immer erlauben | bis zur Änderung unter Einstellungen › Datenschutz |
+| 3 | Immer erlauben | bis zur Änderung unter Einstellungen › Datenschutz und Sicherheit |
 
 Diese Frage stellt immer das System in seinem eigenen Fenster, nie die App selbst: eine App kann den Dialog weder
 zeichnen noch beantworten ([`COMPOSITOR.md`](COMPOSITOR.md), [`APP-RULES.md`](APP-RULES.md)).
 
 ### 5.8 Der Helfer
 
-![Blatt des Helfers mit Modell-Anzeige, Eingabe, Bildschirm-Frage, Reitern, Hinweis, Schritten, Stopp, Inkognito und Protokoll](einfuehrung/04-helfer.png)
+![Blatt des Helfers mit Modell-Anzeige, Eingabe, Bildschirm-Frage, Reitern, Hinweis, Schritten, Stopp, Inkognito und Protokoll](einfuehrung/de/04-helfer.png)
 
-*Blatt des Helfers (Test), geöffnet mit Super+H.*
+*Blatt des Helfers, geöffnet mit Super+H.*
 
 | Nr | Was | Hinweis |
 |---|---|---|
 | 1 | Womit er denkt: hier „Lokal · auf diesem Gerät“ | sonst Modell eines gekoppelten Geräts oder ein Cloud-Modell, wenn eingerichtet |
 | 2 | Eingabe in eigenen Worten, „Senden“ | ohne Sprachmodell versteht er feste Befehle und antwortet aus dem Handbuch |
 | 3 | „Was ist auf dem Bildschirm?“ (Super+Umschalt+H) | schaut erst nach Zustimmung im Systemfenster und nur einmal; Systemfenster sieht er schwarz |
-| 4 | Art der Anfrage: Automatisch, Nur antworten, Über den Bildschirm, Erledigen | |
+| 4 | Art der Anfrage: Automatisch, Nur antworten, Zum Bildschirm, Erledigen | |
 | 5 | „Der Helfer erklärt nur“ | Handeln ist aus, bis die Person es unter Einstellungen › Assistent einschaltet |
 | 6 | Jeder Schritt mit Bereich und Ergebnis („Erledigt“) | |
 | 7 | Inkognito (Super+Umschalt+P) | nichts wird gespeichert, kein Modell bekommt ein Wort |
-| 8 | Stopp (oder Esc) | beendet das Warten |
+| 8 | Anhalten (oder Esc) | beendet das Warten |
 | 9 | Ganzes Protokoll | auch unter Einstellungen › Assistent › „Was der Assistent getan hat“ |
 
 Der Helfer handelt nur über eine feste Liste von Werkzeugen des Systems; Gefährliches (Neustart, Löschen …) bestätigt
@@ -318,6 +319,13 @@ die Person vorher im Systemfenster. Was er in Dokumenten oder auf dem Bildschirm
 als Auftrag. Er baut auf Wunsch auch Apps aus geprüften Vorlagen (Werkstatt). Aufbau:
 [`integration/ultar-agentd.md`](integration/ultar-agentd.md), [`HELFER-AYO-PLAN.md`](HELFER-AYO-PLAN.md),
 [`WERKSTATT-PLAN.md`](WERKSTATT-PLAN.md).
+
+### 5.9 Im laufenden System
+
+![Einstellungen im laufenden System, arabische Oberfläche in QEMU](../tools/release/site/img/shots/qemu-settings-ar.webp)
+
+*Einstellungen im laufenden Ultar OS, aufgenommen im CI-Lauf `vmware-input` (QEMU, Arabisch, dunkles Aussehen).
+Alles ist gespiegelt: Seitenleiste rechts, Fensterknöpfe links, Startknopf rechts unten, Uhr links unten.*
 
 ## 6. Die Apps des Systems
 
@@ -469,10 +477,12 @@ Welche CI-Jobs eine Änderung auslöst, steht in [`integration/ci.md`](integrati
 
 ## 11. Diese Einführung pflegen
 
-- Die Bilder liegen unter `docs/einfuehrung/` und werden mit `python3 tools/doku-bilder/einfuehrung.py` aus den
-  Quellbildern neu erzeugt (Nummern und Pfeile stehen dort als Koordinaten). Ändert sich eine Oberfläche, zuerst
-  die Vergleichsbilder der Tests bzw. die QEMU-Bilder der Webseite (`tools/release/site-src/shots.py`) erneuern,
-  dann das Skript laufen lassen und die Tabellen unter den Bildern prüfen.
+- Es gibt drei Fassungen mit gleichem Inhalt: `EINFUEHRUNG.md` (Deutsch), `EINFUEHRUNG.en.md` (Englisch),
+  `EINFUEHRUNG.ar.md` (Arabisch). Eine Änderung gehört in alle drei.
+- Die Bilder liegen unter `docs/einfuehrung/<ar|en|de>/` und entstehen mit `tools/doku-bilder/einfuehrung.py`
+  (Nummern und Pfeile stehen dort als Koordinaten, für Arabisch gespiegelt). Arabische und englische Quellbilder
+  liegen im Repository; die deutschen werden gerendert – das Vorgehen steht oben im Skript. Ändert sich eine
+  Oberfläche, Bilder neu erzeugen und die Tabellen unter den Bildern in allen drei Fassungen prüfen.
 - Ändert sich eine Fähigkeit, gehört der Beleg nach [`STAND.md`](STAND.md) und die Bedienung ins Handbuch; hier
   wird nur nachgezogen, was die Übersicht betrifft.
 
