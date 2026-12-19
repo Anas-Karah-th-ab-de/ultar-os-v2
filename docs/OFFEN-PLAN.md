@@ -31,6 +31,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | OF-1 | Neues Ultar Office (ibisOffice) im Abbild statt der alten Apps Dokumente/Tabellen; Bau von ibisOffice und Laufzeit in der Lieferung | Office-Abbild 17.12. (claude.ai/code/session_01NBpLeA3W1tveN5fGvJkJb1) | `claude/project-thread-fg4me2` | 17.12.2026 |
 | 4.22 | Treiber für weitere Geräte außer den Testrechnern (Realtek RTL8111/8168/8101, RTL8139, IDE/PATA, AC97; Quelle: Redox-Treiber, MIT) | Treiber-Ergänzung 16.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/4.22-treiber-weitere-geraete` | 16.12.2026 |
 | 7.26–7.30 | Plan Produktionsreife 9/10 für Boot/Update, Recovery, CI, Release, Sicherheitsnachweise (Bewertung des Inhabers 19.12.); nur Planung in OFFEN-PLAN | Plan-9/10 19.12. (claude.ai/code/session_01NBpLeBySVkiXSXhu9XANTw) | `claude/project-thread-8vaxn1` | 19.12.2026 |
+| HW-11 | Hardware-Vervollständigung: Treiber-Recovery (Abbau, Reset, DMA, IOMMU-Quarantäne, veraltete Handles), QEMU-Fehlertests in CI, Treiber-Matrix mit 5 Stufen | HW-11 19.12. (claude.ai/code/session_01NBpLe9b726YkYSegJSLxQb) | `offen/hw11-treiber-recovery` | 19.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
