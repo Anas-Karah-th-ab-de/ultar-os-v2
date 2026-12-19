@@ -234,11 +234,30 @@ Eine vom Schalter genannte Platte (Klasse 01) wird nur abgegeben, wenn der Kern 
   Zugriff – für Geräte mit wenigen Zugriffen (IDE im PIO-Betrieb: ein Aufruf je Sektor für die Daten); eine Karte,
   die viel über Ports spricht, wäre so langsam. Ein `read` am Handle wartet auch ohne eigene Unterbrechung, solange
   der Handle eine Platte der Blockbrücke treibt (Aufträge wecken ihn).
-* Abbau (SA-3 N-05): Bus-Master und Meldungen aus, DMA-Seiten zurück, dann Function Level Reset, wo das Gerät ihn kann
-  (PCIe DevCap Bit 28). FLR löscht auch BARs und Device Control: der Kern sichert Kopf 0x0c–0x3c, Command, Device
-  Control und Device Control 2 vorher und schreibt sie nach 100 ms zurück, Bus-Master bleibt aus (wie Linux
-  `pci_save_state`/`pci_restore_state`). Ohne das Zurückschreiben las der nächste Treiber BAR 0 als `0xffffffff`
-  (Gerät, Lauf 54); seither startet er (Läufe 56/57).
+* Abbau (SA-3 N-05, seit HW-11 19.12.2026 `svcdev/pci/abbau.rs`): Bus-Master aus (zurückgelesen) und Meldungen
+  aus; dann wartet der Kern bis 1 s, bis das Gerät keine Transaktion mehr aussteht (PCIe Device Status Bit 5);
+  danach **Reset**: Function Level Reset, wo das Gerät ihn kann (DevCap Bit 28, wie bisher bei jedem Abbau); ohne FLR
+  nur dann ein Power-Management-Reset (D3hot → D0, je 10 ms, nur bei PMCSR `No_Soft_Reset` = 0; wie Linux
+  `pci_pm_reset`), wenn das Gerät noch Transaktionen aussteht oder der Kern seinen DMA gestoppt hat – ein normaler
+  Abbau eines Geräts ohne FLR bleibt, wie er war (am Gerät nie mit D3hot geprüft). Beide Wege sichern Kopf 0x0c–0x3c und Command vorher und schreiben sie zurück, Bus-Master bleibt
+  aus (wie Linux `pci_save_state`/`pci_restore_state`; ohne das Zurückschreiben las der nächste Treiber BAR 0 als
+  `0xffffffff`, Gerät, Lauf 54). Nach dem Reset muss das Gerät binnen 1 s wieder antworten (Kennung weder
+  `0xffff` noch `0x0001`). Erst dann gehen Vektoren, Brücken und DMA-Puffer. Die Entscheidung ist
+  `ultar_iommu::stop::decide` (host-getestet): ein Gerät, das **ohne Reset** noch Transaktionen aussteht oder **nach
+  dem Reset** nicht antwortet, behält seine Puffer für immer in seiner Domäne (`iommu::keep`, nie wieder vergeben)
+  und gilt als hängend – kein neues Binden bis zum Neustart. Protokoll: `freigegeben: bus-master aus, meldungen aus,
+  flr|pm-reset|ohne reset (geraet kann es nicht)[, transaktionen ausstehend], N dma-seiten zurueck|behalten[, dma
+  gestoppt (…) - kein neues binden bis zum neustart]`.
+* DMA-Stopp mit Grund (`iommu/stopp.rs`, `ultar_iommu::stop`): stoppt der Kern den Bus-Master eines Geräts
+  (Fehlersturm von 32 DMA-Fehlern je Sekunde, unbestätigte Invalidierung, hängendes Gerät), bekommt sein
+  Treiberprozess `EIO` beim Warten (`read`, `poll` meldet bereit) und für alles, was das Gerät wieder arbeiten ließe
+  (Bus-Master, DMA-Puffer, Unterbrechungen, Brücken) – nur `UPCI_INFO` und Lesen des Konfigurationsraums gehen noch.
+  Der Prozess endet, `ultar-init` startet ihn neu; das neue Binden gelingt nur, wenn der Abbau den Stopp aufheben
+  durfte: **nur ein Fehlersturm**, nur nach einem vollständigen Reset (FLR oder PM, Gerät antwortet) und nur ohne
+  zurückgehaltene Puffer der Domäne. Unbestätigte Invalidierung und hängendes Gerät bleiben bis zum Neustart
+  gestoppt (`abgelehnt: dma gestoppt (…) - kein neues binden bis zum neustart`, `EIO`). Sichtbar in
+  `/proc/ultar/iommu` (`dma gestoppt (bus-master aus): bb:dd.f (grund)`, `behalten (haengende geraete)`). Prüfbefehl
+  der Konsole: `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`.
 
 ## Prüfung
 
@@ -250,6 +269,15 @@ Freigeben unter Abbildung `EBUSY`; Schließen gibt frei; der Treiber liefert zwe
 1024 Byte in den Vorrat); nach `SIGKILL` ist das Gerät frei (Kern meldet „2 dma-seiten zurueck“) und der Neustart
 läuft; ohne Recht `EACCES`; das Fenster wird nur enger. Lokal 13.12.2026 unter TCG: 35/35; 17.12.2026 nach TR-8
 wiederholt: `PCI-GRIFF: ALLES OK`.
+
+Recovery (7.27 und HW-11, im selben Skript): `pcitest` lässt `ultar-zufallsquelle --dma-fehler` das Gerät außerhalb
+seiner Domäne schreiben, bis der Kern einen Fehlersturm sieht – Bus-Master aus (`dma gestoppt: fehlersturm`), der
+Treiberprozess endet (`sturm.rs` beendet ihn; kommt `EIO` zuerst, endet er selbst), am Wurzelbus ohne Reset bleibt das
+Gerät gestoppt und neues Binden gibt `EIO`; mit `FLR=1` (Gerät hinter einem PCIe-Wurzelport, eigener Schritt der
+Kern-CI) setzt der Abbau es mit FLR zurück, `dma-stopp aufgehoben nach reset`, der Neustart läuft. Ein zweiter Start
+(nur ohne `FLR=1`, Protokoll `…-stopp.log`) stoppt das Gerät hinter dem Wurzelport über die Konsole: Sturm →
+`FEHLER: warten: Input/output error`, Abbau mit `flr`, aufgehoben, Neustart liefert wieder `runde 1`; dann `fest`
+(unbestätigte Invalidierung): Abbau mit FLR, Stopp bleibt, neuer Treiber `abgelehnt … (EIO)`.
 
 `bash tools/kern-test/netz-treiber.sh` (Schritt der Kern-CI danach; virtio-net `disable-legacy=on,iommu_platform=on`
 hinter VT-d mit Remapping, Schalter `1af4:1041`): die Konsole startet den Treiber nur mit `device_handle`;

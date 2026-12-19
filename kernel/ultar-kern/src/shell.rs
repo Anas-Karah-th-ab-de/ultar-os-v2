@@ -193,6 +193,28 @@ fn treiberprozess(args: &[&str]) {
     }
 }
 
+/// `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`: stops the DMA of a device as the kernel does after a fault
+/// storm or an unconfirmed invalidation (a check of the paths that follow, not a repair).
+fn iommu_stopp(bdf: &str, why: &str) {
+    // bb:dd.f, or vvvv:dddd for the first device with that id
+    let parse = || {
+        let (a, rest) = bdf.split_once(':')?;
+        if let Some((dev, func)) = rest.split_once('.') {
+            return Some((u8::from_str_radix(a, 16).ok()?, u8::from_str_radix(dev, 16).ok()?, func.parse::<u8>().ok()?));
+        }
+        let (v, d) = (u16::from_str_radix(a, 16).ok()?, u16::from_str_radix(rest, 16).ok()?);
+        crate::driver::DEVICES.lock().iter().find(|b| b.dev.vendor == v && b.dev.device == d).map(|b| (b.dev.bus, b.dev.dev, b.dev.func))
+    };
+    let (Some((bus, dev, func)), Some(why)) = (parse(), match why {
+        "sturm" => Some(crate::iommu::Why::Storm),
+        "fest" => Some(crate::iommu::Why::Unconfirmed),
+        _ => None,
+    }) else {
+        return kprintln!("iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]");
+    };
+    crate::iommu::stop_device(crate::iommu::DmaDev::at(bus, dev, func), why);
+}
+
 fn prompt() {
     crate::console::set_color(0xE6C454);
     let ar = crate::drivers::ps2kbd::ARABIC.load(core::sync::atomic::Ordering::Relaxed);
@@ -590,6 +612,12 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
                 // the quarantine's limit: over it, the device stops and its domain is released
                 // (virtio-rng only, stopped until the next start)
                 kprintln!("{}", crate::iommu::check_limit());
+            }
+            if args.first().copied() == Some("stopp") {
+                // what a fault storm (`sturm`, lifted after a completed reset) or an unconfirmed
+                // invalidation (`fest`, until the next start) does to a device: bus mastering off,
+                // its driver process gets EIO (HW-11, tools/kern-test/pci-griff.sh)
+                iommu_stopp(args.get(1).copied().unwrap_or(""), args.get(2).copied().unwrap_or("sturm"));
             }
             if args.first().copied() == Some("fehlertest") {
                 // fail-closed check for foreign memory: unconfirmed removal -> bus mastering off

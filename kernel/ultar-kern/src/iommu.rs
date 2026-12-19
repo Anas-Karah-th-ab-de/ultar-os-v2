@@ -32,8 +32,11 @@ mod domains;
 mod fault;
 pub mod ir;
 mod qi;
+mod stopp;
 mod tables;
-pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, isolates, resume, stopped, text, DmaDev};
+pub use dma::{attach, check_limit, check_quarantine, check_stop, dma_alloc, dma_free, dma_map, dma_unmap, isolates, text, DmaDev};
+pub use stopp::{keep, lift_after_reset, stop_device, stopped};
+pub use ultar_iommu::stop::Why;
 use dmar::{owner, units};
 use domains::{build, print_domains, Built};
 

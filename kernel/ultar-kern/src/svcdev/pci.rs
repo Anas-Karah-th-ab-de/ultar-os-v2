@@ -29,11 +29,17 @@
 //!
 //! One holder per device (`EBUSY`). The handle lives as long as the descriptor or any mapping of
 //! it; when the last one goes (the process closed it, ended or crashed) the kernel switches the
-//! device's bus mastering and messages off, frees its vectors, takes the DMA buffers out of the
-//! domain (IOTLB flushed, fail-closed quarantine as `iommu::dma_free`) and lets the next driver
-//! process (`ultar-init` restarts it) bind the device again.
+//! device's bus mastering and messages off, waits for its outstanding transactions, resets it
+//! (function-level; power management only for a busy or stopped device) and checks that it
+//! answers, frees its vectors, takes the
+//! DMA buffers out of the domain (IOTLB flushed, fail-closed quarantine as `iommu::dma_free`) and lets
+//! the next driver process (`ultar-init` restarts it) bind the device again (`pci/abbau.rs`). A device
+//! that stays busy or does not come back keeps its buffers in its domain for good and is not bound
+//! again until the next start; a device whose DMA the kernel stopped (`iommu::stop_device`: fault
+//! storm, unconfirmed invalidation) gives its process `EIO` for the wait and for everything that
+//! would let it work again.
 
-use super::{EAGAIN, EBUSY, EFAULT, EINVAL, ENODEV, ENOMEM};
+use super::{EAGAIN, EBUSY, EFAULT, EINVAL, EIO, ENODEV, ENOMEM};
 use crate::iommu::DmaDev;
 use crate::isolation::rights::Rights;
 use crate::pci::PciDev;
@@ -109,9 +115,10 @@ pub use block::probe as block_probe;
 pub use text::text;
 mod netz;
 use bar::{bar_mappable, clear_of_msix, info, msix_layout};
+mod abbau;
 mod reset;
 mod sturm;
-pub use sturm::dma_sturm;
+pub use sturm::{dma_stopped, dma_sturm};
 pub mod anzeige;
 pub mod hci;
 pub mod kamera;
@@ -204,42 +211,26 @@ impl Bound {
 
 impl Drop for Bound {
     fn drop(&mut self) {
-        let d = &self.dev;
-        // 1. the device stops: no DMA, no messages (before any buffer leaves the domain)
-        let cmd = d.r32(0x04) & 0xffff;
-        d.w32(0x04, cmd & !(1 << 2));
-        reset::messages_off(d);
-        // 1b. SA-3 N-05: a function-level reset where the device offers it – nothing the process left in
-        // the device (queues, firmware state, half-done DMA) survives into the next binding or a kernel
-        // driver; then bus master stays off as reset leaves it
-        let flr = reset::function_level_reset(d);
-        sturm::released(self.slot, self.dma(), flr);
-        // 2. its vectors
-        let inner = core::mem::take(&mut *self.inner.lock());
-        for &v in &inner.vectors {
-            if let Some(i) = crate::msi::pool_index(v) {
-                VECTOR_OWNER[i].store(0, Ordering::Release);
-            }
-            release_vector(v);
-        }
-        leitung::off(self.slot);
-        netz::detach(self.slot);
-        ton::detach(self.slot);
-        kamera::detach(self.slot);
-        hci::detach(self.slot);
-        wlan::detach(self.slot);
-        npu::detach(self.slot);
-        anzeige::detach(self.slot);
-        block::detach(self.slot);
-        PENDING[self.slot].store(0, Ordering::Release);
-        // 3. the buffers leave the domain (no mapping holds them any more: each holds this handle)
-        let pages = inner.pages;
-        drop(inner);
-        SLOT_USED.lock()[self.slot] = false;
-        HELD.lock().retain(|b| *b != (d.bus, d.dev, d.func));
-        crate::kprintln!("[pci-griff] {} freigegeben: bus-master aus, meldungen aus, {}, {} dma-seiten zurueck", d.id(), if flr { "flr" } else { "ohne flr (geraet kann es nicht)" }, pages);
-        key(self.slot).changed(crate::kernspeed::Src::Geraet);
+        abbau::teardown(self);
     }
+}
+
+/// The bridges of slot `slot` let go of the device (teardown).
+fn detach_bridges(slot: usize) {
+    leitung::off(slot);
+    netz::detach(slot);
+    ton::detach(slot);
+    kamera::detach(slot);
+    hci::detach(slot);
+    wlan::detach(slot);
+    npu::detach(slot);
+    anzeige::detach(slot);
+    block::detach(slot);
+}
+
+/// Whether the kernel stopped the DMA of the device of `b` (its process gets `EIO`).
+fn stopped(b: &Bound) -> bool {
+    crate::iommu::stopped(b.dma()).is_some()
 }
 
 /// Devices bound to a handle now (bus, device, function).
@@ -343,6 +334,11 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
     if !crate::iommu::isolates(DmaDev::of(&d)) || !crate::iommu::ir::active() {
         crate::kprintln!("[pci-griff] {} abgelehnt: dma oder unterbrechungen nicht abgeschottet", d.id());
         return -EPERM;
+    }
+    // a device the kernel stopped is not bound again (a storm stop is lifted by the last teardown's reset)
+    if let Some(why) = crate::iommu::stopped(DmaDev::of(&d)) {
+        crate::kprintln!("[pci-griff] {} abgelehnt: dma gestoppt ({}) - kein neues binden bis zum neustart", d.id(), why.text());
+        return -EIO;
     }
     // (before any lock of this module: a teardown may run under the process table's lock)
     let tgid = with(|p| p.tgid).unwrap_or(0);
@@ -515,6 +511,11 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         Ok(b) => b,
         Err(e) => return Some(e),
     };
+    // a stopped device does nothing more that could let it work again: only its facts and its
+    // configuration space can be read
+    if stopped(&b) && req != UPCI_INFO && req != UPCI_CFG_READ {
+        return Some(-EIO);
+    }
     Some(match req {
         UPCI_INFO => {
             let v = info(&b);
@@ -551,6 +552,9 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     if n < 8 || !b.inner.lock().interrupts() && !block::holds(&b) && !npu::holds(&b) {
         return Some(Io::Val(-EINVAL));
     }
+    if stopped(&b) {
+        return Some(Io::Val(-EIO));
+    }
     // the holder looks again: its line too (it took the last cause from its device)
     leitung::rearm(b.slot);
     // the key before the look: an interrupt between the look and the wait moves it
@@ -568,7 +572,7 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
 
 /// Whether a `read` would not wait (`poll`).
 pub fn ready(h: &PciFd) -> bool {
-    h.bound.lock().as_ref().is_some_and(|b| PENDING[b.slot].load(Ordering::Acquire) != 0)
+    h.bound.lock().as_ref().is_some_and(|b| PENDING[b.slot].load(Ordering::Acquire) != 0 || stopped(b))
 }
 
 /// The wait key of an open node (unbound: none).

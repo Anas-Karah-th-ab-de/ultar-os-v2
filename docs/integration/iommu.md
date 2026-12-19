@@ -212,7 +212,12 @@ Zugriff als Fehler meldet).
   Höchstens 4096 Seiten (16 MiB, `inval::HELD_LIMIT_PAGES`, seit 10.12.2026): wer darüber kommt, verliert den
   Bus-Master (zurückgelesen), danach gehen die Puffer seiner Domäne an die Speicherverwaltung zurück
   (`quarantine over its limit …`); Puffer der gemeinsamen Domäne 1 bleiben gehalten, weil andere Geräte sie
-  erreichen. Ein Gerät mit abgeschaltetem Bus-Master bleibt bis zum Neustart ohne DMA.
+  erreichen. Ein Gerät mit abgeschaltetem Bus-Master bleibt bis zum Neustart ohne DMA – mit einer Ausnahme seit
+  HW-11 (19.12.2026, `iommu/stopp.rs`, `ultar_iommu::stop`): jeder Stopp hat einen Grund (Fehlersturm, unbestätigte
+  Invalidierung, hängendes Gerät); nur ein **Fehlersturm** eines Geräts am Gerätegriff wird aufgehoben, wenn der
+  Abbau des Griffs das Gerät vollständig zurückgesetzt hat (FLR oder PM-Reset, Gerät antwortet wieder) und von
+  seiner Domäne nichts in der Quarantäne liegt. Bis dahin bekommt sein Treiberprozess `EIO`
+  (`integration/pci-griff.md`); ein hängendes Gerät behält seine Puffer für immer in seiner Domäne.
 * Der xHCI ist **ein** Gerät: alle USB-Geräte dahinter (Tastatur, Platte, Netz, Ton, Kamera, Bluetooth, Dock)
   teilen seine Domäne; USB-Geräte sind untereinander nicht getrennt (das geht nur über den Controller).
 * Domäne 1 (Requester-IDs ohne eigene Domäne) bildet keinen RAM mehr ab. Ein Gerät, das DMA unter einer

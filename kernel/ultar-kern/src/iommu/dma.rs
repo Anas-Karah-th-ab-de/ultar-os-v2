@@ -20,14 +20,16 @@ use core::fmt::Write;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use ultar_iommu::inval::{self, Quarantine, Unconfirmed};
 use ultar_iommu::space::{NotMapped, Space};
+use ultar_iommu::stop::Why;
 use ultar_iommu::table;
+use super::stopp::stop_device;
 
 /// The device a DMA buffer is for (its requester id on segment 0).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DmaDev {
-    bus: u8,
-    dev: u8,
-    func: u8,
+    pub(super) bus: u8,
+    pub(super) dev: u8,
+    pub(super) func: u8,
 }
 
 impl DmaDev {
@@ -65,9 +67,6 @@ static ALLOCS: spin::Mutex<Vec<Alloc>> = spin::Mutex::new(Vec::new());
 static QUARANTINE: spin::Mutex<Quarantine> = spin::Mutex::new(Quarantine::new());
 /// Invalidations (context cache or IOTLB) that a unit did not confirm, since the start.
 static UNCONFIRMED: AtomicU64 = AtomicU64::new(0);
-/// Devices whose bus mastering the kernel switched off after an unconfirmed invalidation of
-/// foreign memory ([`stop_device`]).
-static STOPPED: spin::Mutex<Vec<DmaDev>> = spin::Mutex::new(Vec::new());
 /// Check of the fail-closed path ([`check_quarantine`]): the next invalidation counts as not
 /// confirmed. Only ever makes the kernel hold more memory, never less.
 static FORCE_UNCONFIRMED: AtomicBool = AtomicBool::new(false);
@@ -277,7 +276,7 @@ fn over_limit(dev: DmaDev, did: u16) {
             dev.dev,
             dev.func
         );
-        stop_device(dev);
+        stop_device(dev, Why::Unconfirmed);
         return;
     }
     crate::kprintln!(
@@ -287,7 +286,7 @@ fn over_limit(dev: DmaDev, did: u16) {
         dev.dev,
         dev.func
     );
-    stop_device(dev);
+    stop_device(dev, Why::Unconfirmed);
     release_held(did);
 }
 
@@ -384,7 +383,7 @@ pub fn dma_unmap(dev: DmaDev, runs: &[(u64, u64)]) -> Result<(), UnmapError> {
             dev.dev,
             dev.func
         );
-        stop_device(dev);
+        stop_device(dev, Why::Unconfirmed);
         return Err(UnmapError::Unconfirmed);
     }
     match missing {
@@ -398,46 +397,13 @@ pub fn dma_unmap(dev: DmaDev, runs: &[(u64, u64)]) -> Result<(), UnmapError> {
                 dev.dev,
                 dev.func
             );
-            stop_device(dev);
+            stop_device(dev, Why::Unconfirmed);
             Err(UnmapError::NotMapped(p))
         }
         None => Ok(()),
     }
 }
 
-/// Switches bus mastering of `dev` off (PCI command register bit 2): the device issues no DMA
-/// any more. The last resort when foreign memory leaves a domain without a confirmed
-/// invalidation and its owner cannot keep it. Until the next start.
-pub fn stop_device(dev: DmaDev) {
-    let cmd = crate::pci::read32(dev.bus, dev.dev, dev.func, 4) & 0xffff;
-    // the upper half is the status register (write 1 to clear): write zeroes there
-    crate::pci::write32(dev.bus, dev.dev, dev.func, 4, cmd & !(1 << 2));
-    // read back: the write has reached the device
-    let now = crate::pci::read32(dev.bus, dev.dev, dev.func, 4) & 0xffff;
-    crate::kprintln!("[iommu] {:02x}:{:02x}.{}: bus mastering off (command {cmd:#x} -> {now:#x}) - no DMA until the next start", dev.bus, dev.dev, dev.func);
-    crate::apic::without_interrupts(|| {
-        let mut list = STOPPED.lock();
-        if !list.contains(&dev) {
-            list.push(dev);
-        }
-    });
-}
-
-/// Whether `dev`'s bus mastering was stopped (fault storm, unconfirmed invalidation) and stays off.
-pub fn stopped(dev: DmaDev) -> bool {
-    crate::apic::without_interrupts(|| STOPPED.lock().contains(&dev))
-}
-
-/// `dev` was reset (function-level reset after its driver process ended): nothing of the state that led to the
-/// stop survives, its next driver may switch bus mastering on again. Without such a reset it stays stopped.
-pub fn resume(dev: DmaDev) -> bool {
-    crate::apic::without_interrupts(|| {
-        let mut list = STOPPED.lock();
-        let had = list.contains(&dev);
-        list.retain(|d| *d != dev);
-        had
-    })
-}
 
 /// Check of the fail-closed path on a running system (console `iommu quarantaene`): a buffer in
 /// the domain of the first device with a domain of its own, whose invalidation counts as not
@@ -496,7 +462,7 @@ pub fn check_limit() -> String {
     FORCE_UNCONFIRMED.store(false, Ordering::Relaxed);
     let held = crate::apic::without_interrupts(|| QUARANTINE.lock().pages());
     let off = crate::pci::read32(dev.bus, dev.dev, dev.func, 4) & (1 << 2) == 0;
-    let listed = crate::apic::without_interrupts(|| STOPPED.lock().contains(&dev));
+    let listed = super::stopp::stopped(dev).is_some();
     let ok = held == held_before && off && listed;
     alloc::format!(
         "iommu grenze: {n} seiten unbestaetigt -> gehalten {held} seiten (vorher {held_before}), bus-master {}{}",
@@ -523,7 +489,7 @@ pub fn check_stop() -> String {
     FORCE_UNCONFIRMED.store(false, Ordering::Relaxed);
     let refused = matches!(r, Err(UnmapError::Unconfirmed));
     let off = crate::pci::read32(dev.bus, dev.dev, dev.func, 4) & (1 << 2) == 0;
-    let listed = crate::apic::without_interrupts(|| STOPPED.lock().contains(&dev));
+    let listed = super::stopp::stopped(dev).is_some();
     // bus mastering is off: the page may go back
     crate::mem::free_run(page, 1);
     alloc::format!(
@@ -570,15 +536,19 @@ pub fn text() -> String {
         let q = QUARANTINE.lock();
         let _ = writeln!(s, "invalidierung unbestaetigt: {}; zurueckgehalten (nicht freigegeben): {} puffer ({} seiten)", UNCONFIRMED.load(Ordering::Relaxed), q.len(), q.pages());
         drop(q);
-        let stopped = STOPPED.lock();
-        if !stopped.is_empty() {
-            let _ = write!(s, "dma gestoppt (bus-master aus):");
-            for d in stopped.iter() {
-                let _ = write!(s, " {:02x}:{:02x}.{}", d.bus, d.dev, d.func);
-            }
-            let _ = writeln!(s);
-        }
     });
+    super::stopp::text(&mut s);
     let _ = writeln!(s, "{}", super::fault::line());
     s
+}
+
+/// Whether the quarantine holds anything of domain `did` (a stop is lifted only without).
+pub(super) fn holds(did: u16) -> bool {
+    crate::apic::without_interrupts(|| QUARANTINE.lock().holds(did))
+}
+
+/// Takes the buffer `addr` (`pages` pages) out of the bookkeeping without touching the domain or
+/// giving the memory back: a hung device may still reach it (`stopp::keep`).
+pub(super) fn forget(addr: u64, pages: u64) {
+    crate::apic::without_interrupts(|| ALLOCS.lock().retain(|a| !(a.addr == addr && a.pages == pages)));
 }
