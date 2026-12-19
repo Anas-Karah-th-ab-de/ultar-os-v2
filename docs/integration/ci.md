@@ -137,9 +137,17 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
 - `actionlint` 1.7.12 mit shellcheck: keine neuen Befunde (die vier Hinweise SC2086 stehen unverändert in `test`
   und `static-aarch64`).
 
+- Stabilität (OFFEN-PLAN 7.28 b, ab 19.12.2026): Workflow `stabilitaet.yml` fährt nachts (03:41 UTC) die ganze
+  Kern-Kette (`ci.sh`) fünfmal nebeneinander auf dem Kopf von `main`; `tools/ci/stabilitaet.py` zählt je Tor die
+  bestandenen Läufe (Zustand stabil/wackelt/rot) und fasst die letzten Nächte zusammen; ein Tor, das nicht in jedem Lauf
+  besteht, macht den Workflow rot. Selbsttest im Job `gate`. Erster Lauf steht aus.
+- Nachweise (OFFEN-PLAN 7.30 a, ab 19.12.2026): `tools/ci/nachweise.py` im Job `gate` (jede PASS-Zeile von
+  `PRE-PRODUCTION-READINESS.md` nennt ein Tor, das es gibt) und im Kern-Job bei voller Tiefe gegen die eigene Ausgabe
+  (`out/ci-kern.log`): ein PASS, dessen Tor im Lauf rot war, macht den Job rot.
+
 ## Offen
 
-OFFEN-PLAN 1.11.
+OFFEN-PLAN 1.11, 7.28.
 
 ## Verlauf
 

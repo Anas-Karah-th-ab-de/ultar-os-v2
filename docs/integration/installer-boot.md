@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -239,9 +239,12 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
        `tools/kern-test/seal-e2e.sh` (OVMF + swtpm + loader + kernel + LUKS2 made by cryptsetup:
        enrolment, wrong then right PIN, release loader as foreign program → changed, tpm2-tools as other
        OS refused, Escape, a weakening switch on the start partition (no PIN, recovery key; switch removed →
-       PIN opens again, SA-3 N-02); every start ends with QEMU killed, which the TPM counts as a
-       dictionary-attack strike once the PIN was used (non-orderly shutdown) – before the last start the
-       test clears the lockout with the lockout authorization (`da_reset`, OFFEN-PLAN 7.25); its QEMU runs without KVM unless `SEAL_KVM=1` - under `ci.sh`'s KVM wrapper the
+       PIN opens again, SA-3 N-02); since 2026-12-19 (OFFEN-PLAN 7.25/7.26 c) the starts end with `aus` and the
+       kernel sends `TPM2_Shutdown(CLEAR)` (`kernel/ultar-kern/src/tpm.rs`: FIFO/TIS or CRB from the ACPI table
+       TPM2, at power-off and restart, never after a kernel stop); the test checks the dictionary counter: the
+       wrong PIN counts once, orderly starts with the PIN leave it unchanged, a start cut off after the PIN
+       (QEMU killed) counts once, the lockout authorization clears it – 27 checks, with `tpm-tis` and with
+       `SEAL_TPM_DEVICE=tpm-crb` (both in `ci.sh`; QEMU/TCG 19.12.2026); its QEMU runs without KVM unless `SEAL_KVM=1` - under `ci.sh`'s KVM wrapper the
        firmware on .68 often found no TPM, 13.12.2026); installer `installs_with_the_device_chip_and_leaves_the_enrolment_record`;
        `tools/kern-test/installer-e2e.py` installs with swtpm and checks that the first start opens
        `/data` with the sealed key.
@@ -310,8 +313,8 @@ kernel's installer was removed, the whole `ci.sh` and INSTALLER-DISK were not ru
 * OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK and the start of the VMware image were not run after S4.
 * OFFEN-PLAN B3 – installation test in VMware Workstation on the Windows PC.
 * VS-1 – sealed data key proven in QEMU/swtpm (seal-e2e, installer-e2e, 13.12.2026); not on the Beelink; policy session unsalted.
-* OFFEN-PLAN 7.25 – the kernel sends no `TPM2_Shutdown` before power-off or restart: on a TPM that counts a
-  non-orderly shutdown after a PIN as a strike, normal starts with the PIN fill the lockout counter.
+* `TPM2_Shutdown` at power-off is proven with swtpm (TIS and CRB), not yet with Intel PTT on the Beelink
+  (OFFEN-PLAN 7.26 c); a power cut or a kernel stop after the PIN still counts one strike, by design of the TPM.
 
 ## History
 
