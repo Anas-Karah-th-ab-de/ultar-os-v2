@@ -99,7 +99,7 @@ jobs:
         run: python3 -I tools/ci/binaerdateien.py
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
-        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest
+        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py
 
       - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
         run: python3 -I tools/vm/vmware-vm.py selftest
@@ -735,7 +735,13 @@ jobs:
           VMWARE_LIKE: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           GRENZ_MEM: ${{ needs.changes.outputs.tiefe != 'voll' && '512' || '512 2048' }}
           FUZZ_ITERS: ${{ needs.changes.outputs.tiefe != 'voll' && '2000000' || '20000000' }}
-        run: PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh
+        run: |
+          set -o pipefail
+          mkdir -p out
+          PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh 2>&1 | tee out/ci-kern.log
+      - name: Every PASS of the readiness table backed by its gate in this run (OFFEN-PLAN 7.30 a)
+        if: (always()) && steps.bestanden.outputs.treffer != 'true' && needs.changes.outputs.tiefe == 'voll'
+        run: python3 -I tools/ci/nachweise.py --lauf out/ci-kern.log
 
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
       # each cut to its last 4 MiB, no images)
