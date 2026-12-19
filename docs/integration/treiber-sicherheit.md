@@ -1,6 +1,6 @@
 # Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
 
-Stand: 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät nicht belegt
+Stand: 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät nicht belegt
 
 ## Zweck
 
@@ -28,7 +28,11 @@ Regeln für **jeden** PCI-Treiber des Kerns (Schnittstelle `driver.rs` `Driver`)
    Fehler statt zu hängen.
 3. **DMA-Fehler des Geräts** meldet die IOMMU per Unterbrechung (`iommu/fault.rs`, V3): die ersten 8 je Gerät
    stehen im Protokoll, ab 32 in einer Sekunde („Fehlersturm“, seit 10.12.2026 je Zeitfenster) wird der Bus-Master
-   des Geräts abgeschaltet; eine Flut aller Einheiten maskiert das Fehlerereignis für das Fenster.
+   des Geräts abgeschaltet; eine Flut aller Einheiten maskiert das Fehlerereignis für das Fenster. Hält ein
+   **Treiberprozess** das Gerät (`/dev/ultar/pci`), beendet der Kern seit 19.12.2026 diesen Prozess
+   (`svcdev/pci/sturm.rs`, OFFEN-PLAN 7.27); der Prozess kann den Bus-Master danach nicht wieder einschalten
+   (Konfigurationsschreiben EPERM – vorher möglich, also fail-open). Erst ein erfolgreicher FLR beim Freigeben gibt
+   das Gerät dem nächsten Treiber zurück; ohne FLR bleibt es gesperrt.
    Ohne VT-d bindet auf echter Hardware kein PCI-Treiber (fail-closed, Ausnahme bewusst über
    `\ultar\dma-schutz`; `iommu.md`, „Ohne VT-d“).
 4. **Abschalten:** ein Treiber mit `can_remove`/`remove` setzt das Gerät zurück, danach schaltet die Geräteschicht
@@ -117,7 +121,11 @@ cargo test --manifest-path drivers/kernel/ringe/Cargo.toml   # Ring-Prüfungen; 
   QEMU (TCG, lokal) mit dem geprüften Kern: `netz-e2e.sh` (e1000, virtio-net, e1000e, vmxnet3) `NETZ: ALLES OK`,
   `vmware-like.sh` (AHCI/NVMe, xHCI, e1000) ok. Ein bösartiges Gerät wurde nicht nachgestellt (QEMU-Geräte melden
   nur Gültiges) – die Ablehnungspfade sind nur auf dem Host belegt.
-* Nicht belegt: Fehlersturm (32 Fehler/s) und Ereignisflut in QEMU – nur Host-Test; Gerätefehler-Simulation je Treiber (Gerät antwortet
+* 19.12.2026, DMA-Fehlersturm eines Treiberprozesses (QEMU/TCG, Cloud): `ultar-zufallsquelle --dma-fehler N` lässt
+  das Gerät außerhalb seiner Domäne schreiben; `pci-griff.sh` `PCI-GRIFF: ALLES OK` mit VT-d auf dem Wurzelbus (kein
+  FLR: Gerät bleibt gestoppt, Neustart abgelehnt, Bus-Master EPERM), mit `FLR=1` hinter einem Root-Port (Neustart nach
+  FLR) und mit `IOMMU=amd` (ohne Sturmteil: QEMU 8.2 schreibt unter AMD-Vi kein Ereignisprotokoll).
+* Nicht belegt: Ereignisflut in QEMU – nur Host-Test; Gerätefehler-Simulation je Treiber (Gerät antwortet
   nicht, falsche Länge, Endlos-Ring) außer den Host-Tests von GPU, NPU, USB4, WLAN.
 
 ## Offen

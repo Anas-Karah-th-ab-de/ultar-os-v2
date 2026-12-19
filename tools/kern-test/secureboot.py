@@ -205,6 +205,73 @@ def secure_boot(vars_sb, loader_sb):
           sb.refused(log, "kernel-a", "unknown-root") and "[boot]" not in log, log[-400:])
 
 
+def sb_lebenszyklus(loader_sb):
+    """OFFEN-PLAN 7.26 b: the key life cycle a device goes through after the enrolment. A dbx entry (an update
+    signed by KEK, as a revocation is shipped) blocks the db-signed loader; a second db key added beside the first
+    (KEK-signed append, as a rotation starts) signs a loader that starts; with the old db key removed its loader
+    is refused and the new one still starts."""
+    good = image("sbl-k7.efi", 7)
+    g = open(os.path.join(KEYS, "owner.guid")).read().strip()
+    kek = [os.path.join(KEYS, "KEK.key"), os.path.join(KEYS, "KEK.crt")]
+    base = ["virt-fw-vars", "-i", "/usr/share/OVMF/OVMF_VARS_4M.fd", "--no-microsoft",
+            "--set-pk", g, os.path.join(KEYS, "PK.crt"), "--add-kek", g, os.path.join(KEYS, "KEK.crt"), "--secure-boot"]
+
+    def vars_with(name, dbs, extra=()):
+        out = os.path.join(W, name)
+        cmd = base + ["-o", out] + [a for c in dbs for a in ("--add-db", g, c)] + list(extra)
+        subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return out
+
+    def starts(name, loader, v, kern=good):
+        img = sb.build(name, loader, kern, sb.KERNEL, sb.table())
+        return boot(img, v, r"Access Denied|Security Violation|\[boot\] slot a", code=CODE_SB, secure=True, timeout=240)
+
+    # dbx: the hash of the signed loader, as an update signed by KEK (sign-efi-sig-list, efitools)
+    esl, auth = os.path.join(W, "dbx.esl"), os.path.join(W, "dbx.auth")
+    subprocess.run(["hash-to-efi-sig-list", loader_sb, esl], check=True, stdout=subprocess.DEVNULL)
+    subprocess.run(["sign-efi-sig-list", "-g", g, "-k", kek[0], "-c", kek[1], "dbx", esl, auth],
+                   check=True, stdout=subprocess.DEVNULL)
+    v = vars_with("sbl-dbx.fd", [os.path.join(KEYS, "db.crt")], ["--set-dbx", auth])
+    log = starts("sbl1-dbx", loader_sb, v)
+    check("SB life cycle: dbx update (signed by KEK) blocks the db-signed loader",
+          firmware_refused(log) and "[boot]" not in log, log[-400:])
+    # rotation: a new db key beside the old one, then the old one removed
+    d2 = os.path.join(W, "db2")
+    os.makedirs(d2, exist_ok=True)
+    subprocess.run(["openssl", "req", "-new", "-x509", "-newkey", "rsa:2048", "-nodes", "-sha256", "-days", "30",
+                    "-subj", "/CN=Ultar OS db 2 (laboratory)/", "-keyout", os.path.join(d2, "db.key"),
+                    "-out", os.path.join(d2, "db.crt")], check=True, stderr=subprocess.DEVNULL)
+    neu = os.path.join(W, "loader-db2.efi")
+    subprocess.run(["sbsign", "--key", os.path.join(d2, "db.key"), "--cert", os.path.join(d2, "db.crt"),
+                    "--output", neu, os.path.join(W, "loader-labor.efi")], check=True, stderr=subprocess.DEVNULL)
+    add_esl, add_auth = os.path.join(W, "db2.esl"), os.path.join(W, "db2.auth")
+    subprocess.run(["cert-to-efi-sig-list", "-g", g, os.path.join(d2, "db.crt"), add_esl], check=True)
+    r = subprocess.run(["sign-efi-sig-list", "-a", "-g", g, "-k", kek[0], "-c", kek[1], "db", add_esl, add_auth],
+                       stdout=subprocess.DEVNULL)
+    check("SB life cycle: the append of the new db key is signed by KEK (.auth)", r.returncode == 0
+          and os.path.getsize(add_auth) > os.path.getsize(add_esl))
+    both = vars_with("sbl-both.fd", [os.path.join(KEYS, "db.crt"), os.path.join(d2, "db.crt")])
+    log = starts("sbl2-new", neu, both)
+    check("SB life cycle: with both db keys the loader signed by the new one starts", "[boot] slot a" in log, log[-400:])
+    log = starts("sbl3-old", loader_sb, both)
+    check("SB life cycle: ... and the old one still starts (no gap during the rotation)", "[boot] slot a" in log, log[-400:])
+    only_new = vars_with("sbl-new.fd", [os.path.join(d2, "db.crt")])
+    log = starts("sbl4-old-gone", loader_sb, only_new)
+    check("SB life cycle: old db key removed - its loader is refused", firmware_refused(log) and "[boot]" not in log,
+          log[-400:])
+    log = starts("sbl5-new-only", neu, only_new)
+    check("SB life cycle: ... the new loader starts, but a kernel still signed by the old db key is refused "
+          "(a rotation re-signs every start image before the old key goes)",
+          "refused by the firmware" in log or "von der Firmware abgelehnt" in log, log[-400:])
+    k2 = os.path.join(W, "sbl-k7-db2.efi")
+    subprocess.run(["sbsign", "--key", os.path.join(d2, "db.key"), "--cert", os.path.join(d2, "db.crt"),
+                    "--output", k2, sb.KERNEL], check=True, stderr=subprocess.DEVNULL)
+    subprocess.run([MK, "kern-sign", "--image", k2, "--role", "kernel", "--version", "7", "--key", sb.DEV_KEY],
+                   check=True, stdout=subprocess.DEVNULL)
+    log = starts("sbl6-new-chain", neu, only_new, k2)
+    check("SB life cycle: loader and kernel signed by the new db key start", "[boot] slot a" in log, log[-400:])
+
+
 KERNEL_UP = r"Ultar-Kern \d|\[w\^x\]"
 
 
@@ -635,6 +702,7 @@ def run():
     # SB_NUR=<part,…> runs only these parts (a local run; the CI runs all)
     only = [p for p in os.environ.get("SB_NUR", "").split(",") if p]
     for name, part in (("secure_boot", lambda: secure_boot(vars_sb, loader_sb)),
+                       ("sb_lebenszyklus", lambda: sb_lebenszyklus(loader_sb)),
                        ("release_chain", lambda: release_chain(vars_sb)), ("rollback", rollback),
                        ("system_floor", system_floor), ("tpm", lambda: tpm(vars_sb, loader_sb)),
                        ("tpm_fault", lambda: tpm_fault(vars_sb, loader_sb)),

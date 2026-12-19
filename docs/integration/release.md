@@ -315,6 +315,56 @@ run always (estimated 30–60 min per builder). The packages of these images are
 from the commit; the images are never published. Limit: a and b can land on different runner image versions while
 GitHub rolls one out – the "Umgebung a/b" lines then show why; building in a container pinned by digest would remove it.
 
+### Integrity check for recipients (OFFEN-PLAN 7.29 e)
+
+What a recipient (an authority, an integrator) checks **before** a medium touches a device, on a computer of
+their own, offline after the download:
+
+1. **Fingerprint of the release key, out of band.** `ultar-allowed-signers` (from the download page or
+   `tools/release/keys/` of the tagged commit) holds the release key; its fingerprint
+   (`ssh-keygen -lf <(cut -d' ' -f3- ultar-allowed-signers)`) is compared with the one the owner gives on another
+   way (letter, phone, signed contract). Only after that is the file trusted.
+2. **Signature of every release file:**
+   `ssh-keygen -Y verify -f ultar-allowed-signers -I release@ultar.code-craft.tech -n ultar-release -s <file>.sig < <file>`
+   must print `Good "ultar-release" signature`.
+3. **Digests:** `sha256sum -c SHA256SUMS` in the download directory: every line `OK`, no file missing or extra.
+4. **Origin of the GitHub assets** (Ultar Flash, programs, SBOM): `gh attestation verify <file> --repo
+   Anas-Karah-th-ab-de/ultar-os-v2` – the SLSA provenance names the workflow `release.yml`, the tag and the commit.
+   A release marked as pre-release with the note "not for production" (`freigabe.sh wurzel` failed: the start
+   chain's root is still an online key, 7.26 a) is not installed on a production device.
+5. **Version:** the tag, `VERSION`, `Cargo.toml` and Ultar Flash name one number (`tools/release/versionen.py`, a gate
+   of every CI run and of `release.yml`).
+6. **Secure Boot on the device:** enrol PK/KEK/db from `sb.sh enrol` (installation guide,
+   `integration/installer-boot.md`); the firmware then starts only the db-signed loader, the loader only start
+   images of the built-in roots. Recovery after a failed start: the device returns to the other slot by itself,
+   then to `RESCUE.EFI`; the data partition opens with the 48-digit recovery key (`installer-boot.md`, "Sealed data key").
+
+### Release and recall (OFFEN-PLAN 7.29 f)
+
+**Release, in this order** (each step's gate must pass, nothing is skipped):
+
+1. `python3 tools/release/versionen.py --set X.Y.Z`, commit, pull request; merged only with a green `CI result`.
+2. On the commit: `tools/release/freigabe.sh tore` (every gate, also `wurzel-offline`) on the offline release
+   computer; two people approve the file list (`freigabe.sh liste/zeichnen/pruefen`).
+3. Tag `vX.Y.Z` (or `vX.Y.Z-rcN` for a candidate) pushed by the owner: `release.yml` builds, checks the versions,
+   writes SBOM and provenance and publishes (as pre-release while the root is online).
+4. Images signed on the release server (`sign-verity.sh`, `publish-release.sh`; both refuse laboratory parts,
+   `release-guard.sh`), the update bundle published through the portal.
+5. Acceptance against the published files themselves: the integrity check above, then installation and update in
+   QEMU with Secure Boot and swtpm from those files (OFFEN-PLAN 7.29 d).
+
+**Recall of a release** (a fault in a published version), from the mildest to the strongest step:
+
+| Case | Step | Effect on installed devices |
+|---|---|---|
+| fault in the update only | withdraw the bundle from the portal and `releases.json`; publish X.Y.Z+1 with a higher rollback index | devices take the fix; the floor keeps them from going back to the faulty version once the fix is confirmed |
+| unsafe version already installed | publish X.Y.Z+1 with the rollback index above the faulty one; the device's floor (TPM NV + UEFI variable, `boot-ab.md`) refuses the faulty version after the confirmed start of the fix | the faulty version can no longer start, not even from the other slot |
+| start subkey leaked | subkey id into `system/core/ultar-secure/keys/boot-revoked.keyids`, new subkey certified by the offline root (`key-ceremony.sh files`), new loader | only with the new loader (the list is built into it; the updater does not replace the loader, `boot-ab.md`) |
+| loader faulty or Secure Boot db key leaked | dbx update signed by KEK with the loader's hash (`hash-to-efi-sig-list`, `sign-efi-sig-list -k KEK`), new db key: first re-sign loader **and every start image** with the new db key, ship them, then remove the old db certificate – a kernel still signed by the old key is refused afterwards (`secureboot.sh` part `sb_lebenszyklus`, 19.12.2026) | the firmware refuses the old loader; devices need the owner's KEK-signed updates |
+| release key (SSHSIG) leaked | new key in `ultar-allowed-signers` through a signed rotation document (`key-ceremony.sh rotation`), old files re-signed | recipients compare the new fingerprint out of band (step 1 above) |
+
+Each recall is an entry under History here and a line in `STAND.md` with the version, the step and the date.
+
 ## Behaviour and limits
 
 * The public download is the USB installer image built by `tools/release/build-release.sh`

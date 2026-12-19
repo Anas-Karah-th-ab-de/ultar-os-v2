@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: 10.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2; Abschnitte 6 und 7 gegen Zweig `claude/project-thread-xyrk2o`; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
+Stand: 19.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 8 gegen Zweig `claude/project-thread-8vaxn1`, 19.12.; Abschnitt 2; Abschnitte 6 und 7 gegen Zweig `claude/project-thread-xyrk2o`; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fassung vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -17,7 +17,7 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 | App ↔ App, App ↔ System | eigene uid je App, keine Kern-Rechte, Zellen (Namensräume), Bus-Richtlinie, Manifest-Berechtigungen |
 | Dienst ↔ Dienst | eigene uid, nur erklärte Rechte, Speichergruppen; Ausnahme: Root-Dienste (S1) |
 | Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX (SMEP/SMAP in der Kern-CI Pflicht), W^X im Kern ohne Dauer-Ausnahme, KPTI auf betroffenen CPUs, Systemaufruf-Filter für Apps und Dienste, geprüfte Systemaufrufe (QEMU-CI 09.12.2026); fehlt: eigene Filterprofile für die ausgenommenen Dienste, Argumentprüfung (OFFEN-PLAN P1.3, 7.13) |
-| Gerät/Firmware ↔ Speicher | IOMMU V1 (teilweise), V2 (S3) |
+| Gerät/Firmware ↔ Speicher | IOMMU (VT-d und AMD-Vi): Domäne je Gerät, Interrupt-Remapping, fail-closed; Treiber als Prozesse hinter `/dev/ultar/pci`; Fehlersturm → Bus-Master aus, Treiberprozess beendet, erst nach FLR wieder frei (OFFEN-PLAN 7.27, QEMU 19.12.2026) |
 | Herausgeber ↔ Gerät | signierte Pakete und Updates, auf dem Gerät eingebrannte Schlüssel, Startabbilder über Wurzel → Unterschlüssel, Widerrufsliste für Paket-/Store-Schlüssel; fehlt: Offline-Hauptschlüssel – die Wurzel ist bis zur Schlüsselzeremonie des Inhabers der Online-Update-Schlüssel (S6, SECURITY-AUDIT B-01) |
 | Start | A/B mit Rückfall; Ultar-Kern prüft die Systempartition per Verity (signierte `verity.conf`, Wurzel aus dem Slot-Datensatz); Lader prüft Kern und `RESCUE.EFI` (Anhang `UKS2`), Untergrenze in UEFI-Variable mit TPM-Anker, eigene Untergrenze für `RESCUE.EFI`; Secure Boot mit eigenen PK/KEK/db, Authenticode in der Release-Kette; PCR 9 misst Slot, Verity-Wurzel, Kern, Startoptionen (QEMU-CI 09.12.2026, `docs/integration/verity-start.md`, `boot-ab.md`, `secure-boot.md`); fehlt: echte SB-Schlüssel und Einschreiben am Gerät, Versiegeln/Attestierung, Hardware-TPM am Gerät (S7, S8) |
 
@@ -80,3 +80,27 @@ ausstehend), Einzelheiten: `integration/ultar-agentd.md`.
   noch Handarbeit.
 - **Rücknahme:** `agent.undo` nur für Änderungen mit bekanntem Gegenteil, nur im Arbeitsspeicher (30 min), nur wenn der
   Zustand noch so ist, wie der Helfer ihn hinterließ; der Rest steht im Audit als nicht umkehrbar.
+
+## 8. Angriffsflächen-Inventar (OFFEN-PLAN 7.30 b)
+
+Stand 19.12.2026. Je Fläche, was sie prüft: ein Fuzzer (`tools/fuzz/fuzz_targets/`, Job fuzz), ein Tor (QEMU-Skript in
+`tools/kern-test/`, Kern-Job) oder Tests auf dem Linux-Wirt – und was offen bleibt. Die Angreifer im Einzelnen stehen
+in [`security/THREAT-MODEL.md`](security/THREAT-MODEL.md) (SA-1, zehn Angreifermodelle); beide Dateien zusammen sind das
+eine Bedrohungsmodell, Abweichungen gelten als Fehler dieses Abschnitts.
+
+| Fläche | Fuzzer / Tor / Test | Offen (Nummer) |
+|---|---|---|
+| Systemaufrufe (Ring 3 → Kern) | `sysfuzz.sh` (Kern-Fuzzer im QEMU), `rechtetest`, `grenztest`, `schutztest`, Systemaufruf-Filter | Argumentprüfung nicht vollständig (7.13) |
+| Geräte-Handle `/dev/ultar/pci` | `pci-griff.sh` (Rechte, Gerätefenster, Konfigurationsschreiben, Abbildungen, DMA, Absturz, DMA-Fehlersturm mit und ohne FLR), `iommu-fehler.sh`, `amd-vi.sh` | Fehlerklassen je Treiber in einem Tor (7.27 b–d) |
+| Bus-Nachrichten (`ultar-busd`) | Unit- und Dienst-Tests (Richtlinie, Identität) | kein Fuzzer (7.30 b) |
+| Netz eingehend | Brandmauer `drivers/kernel/firewall` (Host-Tests), `angriff-test.sh`, Fuzzer `netproto` | genl/rtnl ohne Fuzzer (7.30 b) |
+| Dateisysteme, Archive | Fuzzer `ext4`, `exfat`, `ntfs`, `lvm`, `rar`; `ext4-durable.sh`, `zell-ext4.sh` | ext4-Abbilder als Ganzes im Kern (nur der Parser ist gefuzzt) |
+| Medien | `medien-fuzz.sh` | – |
+| Pakete, Store | Fuzzer `pkg`; Store-Tests (manipulierte und unsignierte Antworten, Widerruf) | – |
+| Update, Lieferung | Fuzzer `verity`, `loader`; `ab-test.sh` (Stromausfall, Rückfall, Teil H: manipuliertes, fremd signiertes, älteres Bündel abgelehnt); `ultar-update`-Tests (`protection.rs`, `verify_failures.rs`); `sign-chain-staging.sh` | Wurzel = Online-Schlüssel bis zur Zeremonie (7.26 a, B32) |
+| Start, Schlüssel | `secureboot.sh` (auch dbx-Sperre und db-Rotation), `startbild-signatur.sh`, `seal-e2e.sh` (TIS und CRB, geordnetes Ende per `TPM2_Shutdown`), `panik-test.sh`; Secure Boot mit eigenen Schlüsseln am Beelink G1 (19.12.2026, `STAND.md` 1.1f) | Versiegelung und `TPM2_Shutdown` mit dem TPM des Geräts (7.26 c) |
+| Helfer-Agent | `ultar-agentd`-Tests (`grant.rs`, `injection.rs`), `ultar-settingsd`-Tests (keine Selbsterweiterung) | Täuschung der Person in den Worten des Modells (Restrisiko) |
+| Entwicklerzugang SSH | `ssh-e2e.sh` | Vor-Anmelde-Teil von `russh` mit Rechten (Abschnitt 6) |
+| Fremd-Apps (Windows, Android, Linux) | `wine-kern.sh`, `foreign-e2e.sh`, `zell-netz-e2e.sh`, `launcher-e2e.sh` | – |
+| USB-Peripherie | `usb-treiber.sh`, `bt-e2e.sh` | kein Fuzzer für Deskriptoren (7.30 b) |
+| Firmware, Mikrocode, Seitenkanäle | – | Restrisiko (Abschnitt 5) |

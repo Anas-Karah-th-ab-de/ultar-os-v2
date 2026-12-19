@@ -388,6 +388,13 @@ def run():
         return
     out = agent(vm, "status", "history 1")
     check("G given up: history says it went back", "returned to the previous version" in out, out[-400:])
+    # --- H (OFFEN-PLAN 7.26 d): bundles the updater must refuse; the slot table stays as it was
+    before = table()
+    for name, what in (("x", "changed after signing"), ("y", "signed by an untrusted key"), ("b", "older, below the floor")):
+        out = agent(vm, f"offline {BUNDLE}/{name}.uup", "apply")
+        check(f"H: bundle {what} refused, nothing applied", "AGENT EXIT apply 0" not in out and "AGENT EXIT" in out,
+              out[-400:])
+    check("H: slot table unchanged after the refused bundles", before is not None and table() == before, f"{before} {table()}")
     vm.reboot()
     # QEMU without KVM on a shared host: single starts vary a lot; the median is the loader's cost
     times = sorted(loader_us)
