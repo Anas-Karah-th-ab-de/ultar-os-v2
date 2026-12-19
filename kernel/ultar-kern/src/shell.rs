@@ -195,7 +195,7 @@ fn treiberprozess(args: &[&str]) {
 
 /// `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`: stops the DMA of a device as the kernel does after a fault
 /// storm or an unconfirmed invalidation (a check of the paths that follow, not a repair).
-fn iommu_stopp(bdf: &str, why: &str) {
+pub(crate) fn iommu_stopp(bdf: &str, why: &str) {
     // bb:dd.f, or vvvv:dddd for the first device with that id
     let parse = || {
         let (a, rest) = bdf.split_once(':')?;
