@@ -15,7 +15,7 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ### 1.1g Zweig `offen/hw11-treiber-recovery`, 19.12.2026 – Treiber-Recovery am Gerätegriff (QEMU, G2)
 
-Belegstufe **QEMU** (G2, KVM, Kernabbild des Zweigs). Am Gerät G1 ist davon nichts gelaufen. Einzelheiten:
+Belegstufe **QEMU** (G2, KVM, Kernabbild des Zweigs auf `main` c3885a020, mit dem Fehlersturm-Teil aus 7.27 zusammengeführt). Am Gerät G1 ist davon nichts gelaufen. Einzelheiten:
 `integration/pci-griff.md` („Abbau“, „DMA-Stopp mit Grund“), `integration/iommu.md`, Matrix in `TREIBER-STAND.md`
 Abschnitt 0, offene Hardware-Aufträge OFFEN-PLAN 7.31.
 
@@ -23,7 +23,7 @@ Abschnitt 0, offene Hardware-Aufträge OFFEN-PLAN 7.31.
 |---|---|
 | Abbau eines Gerätegriffs | Bus-Master aus (zurückgelesen), Meldungen aus, bis 1 s warten auf ausstehende Transaktionen, FLR (PM-Reset nur bei gestopptem/beschäftigtem Gerät ohne FLR), Gerät muss danach antworten; sonst Puffer für immer in der Domäne behalten und Gerät als hängend gestoppt |
 | DMA-Stopp mit Grund | Sturm / unbestätigte Invalidierung / hängt; Treiberprozess bekommt `EIO` (Warten, Bus-Master, DMA, Unterbrechungen, Brücken); gestopptes Gerät wird nicht neu gebunden; nur ein Sturm wird nach vollständigem Reset aufgehoben |
-| `pci-griff.sh` (Kern-CI) | ERGEBNIS-PCI |
+| `pci-griff.sh` (Kern-CI) | `PCI-GRIFF: ALLES OK` in drei Läufen (VT-d; `FLR=1`; `IOMMU=amd`): echter Fehlersturm (`--dma-fehler`, 32 Fehler in 1 s) → `dma gestoppt: fehlersturm`, Treiber beendet; am Wurzelbus `ohne reset`, Stopp bleibt, Binden `EIO`; mit `FLR=1` Abbau `flr`, `dma-stopp aufgehoben nach reset`, Neustart läuft; Stopp über die Konsole hinter dem Wurzelport: `FEHLER: warten: Input/output error`, FLR, aufgehoben, Neustart; „fest“ → Abbau mit FLR, Binden abgelehnt |
 | Rechner-Tests | `ultar-iommu` 90 (6 neu, `stop`); `ultar-check all` ohne neue Befunde |
 | Übrige Prozess-Treiber auf demselben Kern | grün (G2 19.12.): `netz-treiber.sh` virtio, `KARTE=e1000e/e1000/rtl8139/igb/vmxnet3`, `usb-treiber.sh`, `ton-treiber.sh`, `anzeige-treiber.sh`, `platten-treiber.sh`, `iommu-fehler.sh`; `amd-vi.sh` rot wie auf `main` (G2 ohne AMD-IOMMU-Hardwaremodell, Umgebung). Abbau-Zeilen: virtio-rng hinter dem Wurzelport `flr`, HDA/xHCI/vmxnet3/virtio-rng am Wurzelbus `ohne reset (geraet kann es nicht)` – wie vorher, kein PM-Reset ausgelöst |
 | Nicht geprüft | Gerät G1; PM-Reset (kein QEMU-Gerät dieser Läufe hat ihn ohne FLR gebraucht); echtes hängendes Gerät; echter Fehlersturm |
