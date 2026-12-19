@@ -1,6 +1,6 @@
 # Sicherheitsaudit SA-1 – Bedrohungsmodelle
 
-Stand: 13.12.2026 · geprüft gegen `main` aa9ca905 · Art: Stand · Gilt: ja – ergänzt `SECURITY-THREAT-MODEL.md` um die zehn Angreifer des Audits SA-1
+Stand: 13.12.2026 · geprüft gegen `main` aa9ca905 · Art: Stand · Gilt: ja – Teil des einen Bedrohungsmodells: `SECURITY-THREAT-MODEL.md` (Grenzen, Angriffsflächen-Inventar Abschnitt 8) und diese Datei (die zehn Angreifer des Audits SA-1)
 
 Gilt für Plattform A (Desktop x86-64, eigener Kern), wenn nicht anders gesagt. Für Plattform B (Galaxy A30) siehe Abschnitt 11.
 „Testergebnis“ nennt nur Tests mit Beleg (T…/EV…); „nicht getestet“ heißt nicht „sicher“.
