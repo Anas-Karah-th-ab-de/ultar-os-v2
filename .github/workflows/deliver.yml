@@ -83,6 +83,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          clean: false   # the owner's runner shares its workspace with the QEMU jobs (root-owned out/foreign-linux)
+      - name: Leftovers of the last run on the owner's runner
+        if: runner.environment != 'github-hosted'
+        # as in ci.yml: what the QEMU jobs made as root stays, it is no input here; office-teile/ is rebuilt or restored
+        run: git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
       - name: Room and tools
         run: |
           if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then
