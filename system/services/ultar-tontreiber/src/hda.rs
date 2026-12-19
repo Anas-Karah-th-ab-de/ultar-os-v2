@@ -291,7 +291,9 @@ fn quiesce(r: &Registers) {
         let ctl = 0x80 + n * 0x20;
         wait(10, || r.read8(ctl).unwrap_or(0) & 0b10 == 0);
     }
-    wait(20, || r.read8(CORBCTL).unwrap_or(0) & 2 == 0 && r.read8(RIRBCTL).unwrap_or(0) & 2 == 0);
+    wait(20, || {
+        r.read8(CORBCTL).unwrap_or(0) & 2 == 0 && r.read8(RIRBCTL).unwrap_or(0) & 2 == 0
+    });
 }
 
 /// Controller reset (section 4.2.2): CRST 0, then 1; codecs need 521 µs after it.
