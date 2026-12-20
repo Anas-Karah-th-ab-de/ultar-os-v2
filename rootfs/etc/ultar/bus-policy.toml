@@ -403,8 +403,9 @@ register  = ["notify"]
 publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 # Notifications of the person's other devices (mesh.note, shown with the device named) and
 # what may leave this device (mesh.note_mirror; never a private one). session.state tells
-# whether the device is locked (nobody signed in).
-subscribe = ["mesh.note", "session.state"]
+# whether the device is locked (nobody signed in), lock.state whether the signed-in
+# person's screen is locked (OFFEN-PLAN 6.9).
+subscribe = ["mesh.note", "session.state", "lock.state"]
 call      = ["mesh.note_mirror"]
 
 # Calendar service (822): offers `calendar`, follows who is in front.
