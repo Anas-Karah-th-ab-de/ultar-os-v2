@@ -144,7 +144,10 @@ fn a_refused_large_update_keeps_the_installed_version_whole() {
     std::fs::write(&update, &bytes).unwrap();
     launcher.install(&update).unwrap();
     // the version before stays as the one to go back to (OFFEN-PLAN 2.13)
-    assert_eq!(names(&world.path("programs")), [".prev-store.big", "store.big"]);
+    assert_eq!(
+        names(&world.path("programs")),
+        [".prev-store.big", "store.big"]
+    );
     let version = world.path("programs/store.big/version");
     assert_eq!(std::fs::read_to_string(version).unwrap(), "2.0");
 }
