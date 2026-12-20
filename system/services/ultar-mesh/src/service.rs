@@ -15,8 +15,8 @@ use ultar_bus::messages::launcher::{List, Role, Start};
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::mesh::{
     ClipboardSet, Done, HandoffAnswer, HandoffIncoming, HandoffSend, HandoffTargets, MeshState,
-    OfferCancel, PairBegin, PairJoin, SendFile, SetActivity, SetEnabled, SetRights, TargetList,
-    Unpair, SERVICE,
+    OfferCancel, PairBegin, PairJoin, RelayState, RelayStatus, SendFile, SetActivity, SetEnabled,
+    SetRights, TargetList, Unpair, SERVICE,
 };
 use ultar_bus::messages::mesh_calls::{
     CallAnswer, CallAudioIn, CallEnd, CallOffer, CallOffered, NoteMirror,
@@ -65,6 +65,8 @@ pub struct MeshService {
     /// The folder the person chose for received files ([`crate::inbox`]).
     pub(crate) received_into: Arc<crate::inbox::ChosenFolder>,
     last: Option<MeshState>,
+    /// What was published last on `mesh.relay`.
+    last_relay: Option<RelayStatus>,
     pub(crate) view: crate::viewbus::ViewHost,
     pub(crate) clip: crate::clip_service::ClipHost,
 }
@@ -149,6 +151,7 @@ impl MeshService {
                 &state.join(crate::inbox::FILE),
             )),
             last: None,
+            last_relay: None,
             view: crate::viewbus::ViewHost::default(),
             clip: crate::clip_service::ClipHost::default(),
         })
@@ -321,6 +324,20 @@ impl MeshService {
         if self.last.as_ref() != Some(&now) {
             bus.retain(&now);
             self.last = Some(now);
+        }
+        let relay = self.relay_status();
+        if self.last_relay.as_ref() != Some(&relay) {
+            bus.retain(&relay);
+            self.last_relay = Some(relay);
+        }
+    }
+
+    /// The relay and the refused devices as `mesh.relay` says them.
+    pub fn relay_status(&self) -> RelayStatus {
+        let relay = self.net.as_ref().and_then(Net::relay_state);
+        RelayStatus {
+            relay: relay.map_or(RelayState::None, crate::relay::State::on_bus),
+            refused: self.runtime.node.refused_peers(),
         }
     }
 
