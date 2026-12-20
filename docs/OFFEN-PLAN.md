@@ -27,6 +27,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | HW-10 | Gerätebelege zu den Sicherheitspunkten am Beelink (server3), Stand `main` f346c26e: KVM-G1 (D1), Laborlauf mit Laborkern (F, G, H), Rückbau Z1; kein Code | HW-10 15.12. (Claude-Sitzung, Auftrag des Inhabers) | – (nur Bericht) | 15.12.2026 |
 | DEMO-1 | Demo-Gerät G1 (server3) für Kundenübergabe: neue OS-Lieferung aus `main`, alle Store-Apps, Bausteine Linux/Windows/Android, Gerätetest .deb/.exe/.apk | DEMO-1 19.12. (Claude-Sitzung, Auftrag des Inhabers) | – (Gerät/Lieferung) | 19.12.2026 |
+| HW-13 | Volle Geräteprüfung am Beelink G1 (Laborabbild aus `main`, Angriffstest, Treiber-Recovery, Secure Boot/TPM, Dauerlauf) über SSH, Kamera und ESP32; G1 vom Inhaber freigegeben (DEMO-1 unterbrochen) | HW-13 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/hw13-geraetepruefung` | 20.12.2026 |
 | KM-1 | Basis-Simulation des Handys KM One (Geräteprofil, Mock-Backend mit allen Bauteilen, Gerätedatenblatt) | KM-1 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/km-1-km-one-sim` | 20.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
