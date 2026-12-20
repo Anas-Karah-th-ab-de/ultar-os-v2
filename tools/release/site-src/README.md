@@ -64,3 +64,7 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   (`ground` #0B0D11, `surface` #14171D, `raised` #1B1F27, `line` #262B35, `text` #ECEEF2, `accent` #D4A72C, `info`, `success`,
   `warning`, `danger`), so pages and screenshots look alike; the link previews in `shots.py` and the animations in `video/` use the same values. Change
   them together with the tokens.
+* Source access (owner, 2026-12-20): the repository will become private and access is given on request. `PUBLIC_SOURCE`
+  at the end of `pages.py` (today `True`) switches the site over: GitHub links become text, GitHub buttons a mail
+  request, "public repository" sentences are rewritten. Set it to `False` in the same change that makes the repository
+  private; then also adjust `tools/angriffstest/prompt.md` (it names the public repository and `git clone`).

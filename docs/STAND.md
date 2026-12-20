@@ -34,6 +34,9 @@ nicht erreichbar.
 Farben der Webseite und der Link-Vorschauen auf das Systemthema „Noir“ (`design/tokens.toml`) umgestellt (Grund #0B0D11, Flächen
 #14171D/#1B1F27, Gold #D4A72C); Lighthouse-Barrierefreiheit danach weiter 100 (`/en/security/`, `/`), Playwright ohne Befund.
 Animationen `verbund` und `werkstatt` mit denselben Farben neu gerendert (`video/render.js`, je ar/en/de, mp4 + webm + Poster).
+Vorbereitet (Inhaber 20.12.2026: Repository wird privat, Zugang nur auf Anfrage): Schalter `PUBLIC_SOURCE` am Ende von
+`pages.py`, heute `True` (Seite unverändert); mit `False` gebaut (lokal geprüft): keine GitHub-Links mehr außer im Prompt des
+Angriffstests, Quellcode-Knöpfe werden Anfrage per Mail, Linkprüfung ohne Fehler. Beim Umstellen auch `tools/angriffstest/prompt.md`.
 
 ### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
 

@@ -2085,3 +2085,61 @@ for _k in list(SUBNAV):
     SUBNAV[_k] = _clean(SUBNAV[_k])
 FOOTER[:] = _clean(FOOTER)
 ASSET_VERSION = "r6"
+
+# ---- Source access (owner, 2026-12-20): the repository will be made private; source access and keys are then given
+# only on request. PUBLIC_SOURCE = False turns every GitHub link into plain text, every GitHub button into a request
+# by mail, and rewrites the few sentences that call the source public. Flip it in the same change that makes the
+# repository private, then build and deploy.
+PUBLIC_SOURCE = True
+SOURCE_REQUEST = "mailto:info@code-craft.tech?subject=Ultar%20OS%20%E2%80%93%20Source%20access"
+_GH_LINK = _re.compile(r"\[([^\]]+)\]\(" + _re.escape(REPO) + r"[^)]*\)")
+_GH_TEXT = {
+    "Das öffentliche Repository auf GitHub: Kern, Dienste, Apps, Tests und Stand-Dokumente.": L(
+        "الشيفرة كاملة – النواة والخدمات والتطبيقات والاختبارات – متاحة للجهات المقيِّمة عند الطلب.",
+        "The complete code – kernel, services, apps, tests – is available to evaluators on request.",
+        "Der vollständige Code – Kern, Dienste, Apps, Tests – steht Evaluatoren auf Anfrage zur Verfügung."),
+    "Alles, was eine unabhängige Prüfung von Ultar OS braucht, ist öffentlich.": L(
+        "التواقيع والبصمات وأدلة التحقق منشورة؛ والشيفرة المصدرية متاحة عند الطلب.",
+        "Signatures, fingerprints and verification guides are public; the source code is available on request.",
+        "Signaturen, Prüfsummen und Prüfanleitungen sind öffentlich; der Quellcode ist auf Anfrage verfügbar."),
+    "Gibt es ein öffentliches Repository?": L("هل الشيفرة المصدرية متاحة؟", "Is the source code available?", "Ist der Quellcode verfügbar?"),
+    "Ja: [ultar-os-v2 auf GitHub](" + REPO + ") – Kern, Dienste, Apps, Tests und Stand-Dokumente.": L(
+        "نعم، عند الطلب: نمنح الجهات المقيِّمة وصولاً للقراءة إلى المستودع – النواة والخدمات والتطبيقات والاختبارات ووثائق الحالة. اكتب إلى [info@code-craft.tech](" + SOURCE_REQUEST + ").",
+        "Yes, on request: evaluators get read access to the repository – kernel, services, apps, tests and status documents. Write to [info@code-craft.tech](" + SOURCE_REQUEST + ").",
+        "Ja, auf Anfrage: Evaluatoren erhalten Lesezugriff auf das Repository – Kern, Dienste, Apps, Tests und Stand-Dokumente. Schreiben Sie an [info@code-craft.tech](" + SOURCE_REQUEST + ")."),
+    "Prüfen Sie SHA-256-Prüfsumme und Ed25519-Signatur jeder Datei, lesen Sie den Code und wiederholen Sie die öffentlichen Angriffsskripte in einer Testinstanz auf Ihrem Rechner.": L(
+        "افحص بصمة SHA‑256 وتوقيع Ed25519 لكل ملف؛ وبوصول إلى الشيفرة تقرأها وتعيد تشغيل نصوص الهجوم في نسخة اختبار على حاسوبك.",
+        "Check the SHA-256 fingerprint and the Ed25519 signature of every file; with source access, read the code and run the attack scripts again in a test instance on your own computer.",
+        "Prüfen Sie SHA-256-Prüfsumme und Ed25519-Signatur jeder Datei; mit Quellcode-Zugang lesen Sie den Code und wiederholen die Angriffsskripte in einer Testinstanz auf Ihrem Rechner."),
+    "Der Code ist auf GitHub lesbar: Kern, Dienste, Tests und Angriffsskripte, die Sie selbst wiederholen können.": L(
+        "الشيفرة – النواة والخدمات والاختبارات ونصوص الهجوم – متاحة للقراءة عند الطلب.",
+        "The code – kernel, services, tests and attack scripts – is open to read on request.",
+        "Der Code – Kern, Dienste, Tests und Angriffsskripte – ist auf Anfrage lesbar."),
+}
+
+
+def _private(v):
+    if isinstance(v, dict):
+        if set(v) == {"ar", "en", "de"}:
+            v = _GH_TEXT.get(v["de"], v)
+            return {k: _private(x) for k, x in v.items()}
+        return {k: (SOURCE_REQUEST if k == "href" and isinstance(x, str) and x.startswith(REPO) else _private(x)) for k, x in v.items()}
+    if isinstance(v, str):
+        if v.startswith(REPO):
+            return SOURCE_REQUEST
+        if v == "[GitHub: ultar-os-v2](" + REPO + ")":  # table and fact cells: the way to ask instead
+            return "[info@code-craft.tech](" + SOURCE_REQUEST + ")"
+        if v.startswith("git clone " + REPO):  # the attack test's commands: only with granted access
+            return v.replace("git clone " + REPO, "git clone <repository – access on request: info@code-craft.tech>")
+        return _GH_LINK.sub(r"\1", v)
+    if isinstance(v, list):
+        return [_private(x) for x in v]
+    if isinstance(v, tuple):
+        return tuple(_private(x) for x in v)
+    return v
+
+
+if not PUBLIC_SOURCE:
+    PAGES[:] = [dict(p, blocks=_private(p["blocks"]), lead=_private(p["lead"]), desc=_private(p["desc"])) for p in PAGES]
+    NEWS = _private(NEWS)
+    FOOTER[:] = _private(FOOTER)
