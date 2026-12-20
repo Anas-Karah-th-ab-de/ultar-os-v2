@@ -343,16 +343,21 @@ pub fn verify_manifest_bytes(uap: &Path, trusted_dir: &Path) -> Result<Vec<u8>, 
 /// Like [`verify_manifest_bytes`], and tells which trusted key verified the package (the
 /// app launcher binds an app id to its signer).
 pub fn verify_signed(uap: &Path, trusted_dir: &Path) -> Result<SignedManifest, String> {
-    open_signed(uap, trusted_dir).map(|package| package.manifest)
+    verify_signed_revoked(uap, trusted_dir, &Revocations::none())
 }
 
 /// Like [`verify_signed`], and a key that `revoked` names is refused too ([`revoke::REVOKED`]).
+///
+/// The file is read piece by piece ([`open_stream_revoked`], OFFEN-PLAN 2.4 (b)): checking a
+/// package never holds its payload in memory, whatever its size.
 pub fn verify_signed_revoked(
     uap: &Path,
     trusted_dir: &Path,
     revoked: &Revocations,
 ) -> Result<SignedManifest, String> {
-    open_signed_revoked(uap, trusted_dir, revoked).map(|package| package.manifest)
+    let limits = StreamLimits::up_to(u64::MAX);
+    open_stream_revoked(uap, &[trusted_dir], limits, &mut |_, _| {}, revoked)
+        .map(|(_, package)| package.manifest)
 }
 
 /// A package whose signature was verified: its manifest and the payload the signature
@@ -464,12 +469,14 @@ pub fn valid_id(id: &str) -> bool {
 /// package of a revoked key is refused, and so is every package while that list is damaged.
 pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifest, String> {
     let revoked = revoke::on_device(trusted_dir, root)?;
-    let m = manifest_of(&verify_signed_revoked(uap, trusted_dir, &revoked)?.bytes)?; // harte Sperre
+    // one read: what is unpacked is what was verified (before, the file was read a second
+    // time after the check – a file changed in between was unpacked unverified)
+    let p = open_signed_revoked(uap, trusted_dir, &revoked)?; // harte Sperre
+    let m = manifest_of(&p.manifest.bytes)?;
     if !valid_id(&m.id) {
         return Err("Paketkennung ungültig — Installation abgelehnt".into());
     }
     let live = root == Path::new("/");
-    let p = read_parts(uap)?;
     let stage = root.join("data/ultar/apps").join(&m.id);
 
     match m.kind.as_str() {
