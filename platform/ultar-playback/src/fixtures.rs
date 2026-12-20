@@ -192,9 +192,25 @@ pub fn shade(f: u32, frames: u32) -> [u8; 3] {
 /// ([`shade`]), taken in `micros` microseconds in all. Empty when writing fails: the test using
 /// it then fails on it.
 pub fn camera_avi(frames: u32, w: u16, h: u16, micros: u64) -> Vec<u8> {
+    camera_avi_sound(frames, w, h, micros, false)
+}
+
+/// Like [`camera_avi`]; with `sound` the recording also carries 48 kHz stereo sound between the
+/// pictures (as the camera writes it since 4.1c).
+pub fn camera_avi_sound(frames: u32, w: u16, h: u16, micros: u64, sound: bool) -> Vec<u8> {
     let write = || -> Fallible<Vec<u8>> {
         let size = usize::from(w) * usize::from(h);
-        let mut rec = ultar_mjpeg::avi::Recorder::new(Cursor::new(Vec::new()), w.into(), h.into())?;
+        let out = Cursor::new(Vec::new());
+        let mut rec = if sound {
+            let format = ultar_mjpeg::avi::Sound {
+                rate: 48_000,
+                channels: 2,
+            };
+            ultar_mjpeg::avi::Recorder::with_sound(out, w.into(), h.into(), format)?
+        } else {
+            ultar_mjpeg::avi::Recorder::new(out, w.into(), h.into())?
+        };
+        let tone = vec![1000i16; 2 * 4800];
         for f in 0..frames {
             let rgb: Vec<u8> = (0..size).flat_map(|_| shade(f, frames)).collect();
             let mut jpeg = Vec::new();
@@ -205,6 +221,9 @@ pub fn camera_avi(frames: u32, w: u16, h: u16, micros: u64) -> Vec<u8> {
                 jpeg_encoder::ColorType::Rgb,
             )?;
             rec.frame(&jpeg)?;
+            if sound {
+                rec.sound(&tone)?;
+            }
         }
         Ok(rec.finish(micros)?.into_inner())
     };

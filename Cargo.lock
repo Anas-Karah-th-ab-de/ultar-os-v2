@@ -9214,6 +9214,7 @@ dependencies = [
  "jpeg-encoder",
  "qrcode",
  "rqrr",
+ "ultar-audio-stream",
  "ultar-bus",
  "ultar-camstream",
  "ultar-i18n",
