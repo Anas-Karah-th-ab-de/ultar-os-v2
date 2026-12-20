@@ -434,6 +434,18 @@ mod tests {
         }
     }
 
+    /// Only `privacy.camera` with a flag is the global switch (OFFEN-PLAN 11.12).
+    #[test]
+    fn only_the_privacy_flag_is_the_switch() {
+        assert_eq!(switch_of(SWITCH, &SettingValue::Flag(false)), Some(false));
+        assert_eq!(switch_of(SWITCH, &SettingValue::Flag(true)), Some(true));
+        assert_eq!(
+            switch_of("privacy.microphone", &SettingValue::Flag(false)),
+            None
+        );
+        assert_eq!(switch_of(SWITCH, &SettingValue::Text("off".into())), None);
+    }
+
     #[test]
     fn who_watches_is_followed_per_stream() {
         use crate::proto::{Mode, Status};
@@ -446,6 +458,7 @@ mod tests {
             watching: std::collections::BTreeMap::new(),
             grants: Grants::default(),
             questions: Vec::new(),
+            on: true,
         };
         let mut s = engine_free;
         let started = |app: &str| Event::Started {
