@@ -22,6 +22,10 @@ ultar-sys = { path = "../../hal/ultar-sys" }
 # Arabic and English built in, every other language from its language pack.
 ultar-i18n = { path = "../ultar-i18n", default-features = false }
 
+[features]
+# The routing step for the fuzzer (`tools/fuzz`, target `bus`); no program of the system turns it on.
+fuzzing = []
+
 [dev-dependencies]
 # Only used by tests to prove that policy files are real TOML and that the
 # built-in subset reader agrees with a full TOML implementation.

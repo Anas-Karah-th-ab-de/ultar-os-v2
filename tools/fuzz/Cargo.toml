@@ -8,7 +8,7 @@ edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
 publish = false
-description = "Fuzz targets for the parsers of disks (ext4, exFAT, NTFS, LVM, the loader's GPT and slot table), the verified start, packages and network protocols"
+description = "Fuzz targets for the parsers of disks (ext4, exFAT, NTFS, LVM, the loader's GPT and slot table), the verified start, packages, network protocols, the system bus, USB devices and the kernel's netlink"
 
 [package.metadata]
 cargo-fuzz = true
@@ -31,6 +31,12 @@ ultar-verity = { path = "../../system/core/ultar-verity" }
 # packages and network
 ultar-pkg = { path = "../../system/core/ultar-pkg" }
 ultar-netproto = { path = "../../system/core/ultar-netproto" }
+# the system bus (the broker's routing step, only with this feature) and the USB driver process
+ultar-bus = { path = "../../system/core/ultar-bus", features = ["fuzzing"] }
+ultar-usbtreiber = { path = "../../system/services/ultar-usbtreiber" }
+ultar-uac = { path = "../../drivers/kernel/uac" }
+# netlink: the WLAN scan results the fuzzer hands the kernel's genl.rs
+ultar-iwl = { path = "../../drivers/kernel/iwl" }
 # RAR archives as Files' unpacker process reads them (apps/ultar-files/src/bin/ultar-unrar.rs); pinned alike
 rarchive = "=0.1.2"
 # the access point's side of the WPA handshake (key data wrapped as an access point does)
@@ -102,6 +108,27 @@ bench = false
 [[bin]]
 name = "rar"
 path = "fuzz_targets/rar.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "bus"
+path = "fuzz_targets/bus.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "usb"
+path = "fuzz_targets/usb.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "netlink"
+path = "fuzz_targets/netlink.rs"
 test = false
 doc = false
 bench = false

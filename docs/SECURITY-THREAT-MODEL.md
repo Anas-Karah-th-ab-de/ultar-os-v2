@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: 19.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 8 gegen Zweig `claude/project-thread-8vaxn1`, 19.12.; Abschnitt 2; Abschnitte 6 und 7 gegen Zweig `claude/project-thread-xyrk2o`; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
+Stand: 20.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 8 gegen Zweig `claude/project-thread-8vaxn1`, 19.12., Zeilen Bus, USB und Netz gegen Zweig `offen/7.30-fuzz-bus-usb`, 20.12.; Abschnitt 2; Abschnitte 6 und 7 gegen Zweig `claude/project-thread-xyrk2o`; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fassung vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -92,8 +92,8 @@ eine Bedrohungsmodell, Abweichungen gelten als Fehler dieses Abschnitts.
 |---|---|---|
 | Systemaufrufe (Ring 3 → Kern) | `sysfuzz.sh` (Kern-Fuzzer im QEMU), `rechtetest`, `grenztest`, `schutztest`, Systemaufruf-Filter | Argumentprüfung nicht vollständig (7.13) |
 | Geräte-Handle `/dev/ultar/pci` | `pci-griff.sh` (Rechte, Gerätefenster, Konfigurationsschreiben, Abbildungen, DMA, Absturz, DMA-Fehlersturm mit und ohne FLR), `iommu-fehler.sh`, `amd-vi.sh` | Fehlerklassen je Treiber in einem Tor (7.27 b–d) |
-| Bus-Nachrichten (`ultar-busd`) | Unit- und Dienst-Tests (Richtlinie, Identität) | kein Fuzzer (7.30 b) |
-| Netz eingehend | Brandmauer `drivers/kernel/firewall` (Host-Tests), `angriff-test.sh`, Fuzzer `netproto` | genl/rtnl ohne Fuzzer (7.30 b) |
+| Bus-Nachrichten (`ultar-busd`) | Unit- und Dienst-Tests (Richtlinie, Identität); Fuzzer `bus` (Rahmen, Umschlag, Routing mit Richtlinie; Herkunft, Berechtigung und Empfänger je Schritt geprüft – Linux 20.12.2026, Zweig `offen/7.30-fuzz-bus-usb`) | Sockel, Anmeldung und Deskriptor-Weitergabe nicht im Fuzzer (nur Tests) |
+| Netz eingehend | Brandmauer `drivers/kernel/firewall` (Host-Tests), `angriff-test.sh`, Fuzzer `netproto`; Fuzzer `netlink` (`rtnl.rs`, `genl.rs`/nl80211 des Kerns mit WLAN-Ereignissen; Antworten je Nachricht und Attribut geprüft – Linux 20.12.2026, kein Fund) | Netlink im Fuzzer über Ersatzteile für Prozess, Warteschlange und WLAN-Karte, nicht im laufenden Kern |
 | Dateisysteme, Archive | Fuzzer `ext4`, `exfat`, `ntfs`, `lvm`, `rar`; `ext4-durable.sh`, `zell-ext4.sh` | ext4-Abbilder als Ganzes im Kern (nur der Parser ist gefuzzt) |
 | Medien | `medien-fuzz.sh` | – |
 | Pakete, Store | Fuzzer `pkg`; Store-Tests (manipulierte und unsignierte Antworten, Widerruf) | – |
@@ -102,5 +102,5 @@ eine Bedrohungsmodell, Abweichungen gelten als Fehler dieses Abschnitts.
 | Helfer-Agent | `ultar-agentd`-Tests (`grant.rs`, `injection.rs`), `ultar-settingsd`-Tests (keine Selbsterweiterung) | Täuschung der Person in den Worten des Modells (Restrisiko) |
 | Entwicklerzugang SSH | `ssh-e2e.sh` | Vor-Anmelde-Teil von `russh` mit Rechten (Abschnitt 6) |
 | Fremd-Apps (Windows, Android, Linux) | `wine-kern.sh`, `foreign-e2e.sh`, `zell-netz-e2e.sh`, `launcher-e2e.sh` | – |
-| USB-Peripherie | `usb-treiber.sh`, `bt-e2e.sh` | kein Fuzzer für Deskriptoren (7.30 b) |
+| USB-Peripherie | `usb-treiber.sh`, `bt-e2e.sh`; Fuzzer `usb` (Deskriptoren, HID, Ströme in `ultar-usbtreiber`, `ultar-uac`, HID-Leser des Kerns – Linux 20.12.2026; fand N-11) | übrige Deskriptor-Leser des Kerntreibers `gen_xhci` (`parse_descs`, UVC, CDC-ECM `mac_string_index`, DisplayLink `identity`) hängen an der Hardware-Datei und sind nicht gefuzzt; am 20.12.2026 durchgesehen: jede Länge gegen den Rest des Deskriptors geprüft, Listen durch den 4-KiB-Puffer begrenzt; die gleichen Leser im Treiberprozess sind gefuzzt |
 | Firmware, Mikrocode, Seitenkanäle | – | Restrisiko (Abschnitt 5) |

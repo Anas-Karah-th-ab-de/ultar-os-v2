@@ -15,6 +15,9 @@
 //! | `verity` | `ultar-verity` (area, signature envelope, hash tree, start-image trailer, PE) | system partition, start images |
 //! | `pkg` | `ultar-pkg` (outer archive and signature, payload, revocation list) | app packages from the store or a stick |
 //! | `netproto` | `ultar-netproto` (DHCP, EAPOL 4-way and group handshake, RSN, SAE, IEs) | the network |
+//! | `bus` | `ultar-bus` (reader framing, envelope, the broker's routing step and policy, feature `fuzzing`) | every app: the system bus |
+//! | `usb` | `ultar-usbtreiber` (descriptors, HID, streams), `ultar-uac`, the kernel's `gen_xhci/hid.rs` (via `ultar-fuzz-kern`) | USB devices |
+//! | `netlink` | the kernel's `rtnl.rs` and `genl.rs` (route requests, nlctrl, nl80211) with WLAN events, via `ultar-fuzz-kern` | every process with a netlink socket; the air (EAPOL, authentication frames) |
 //! | `rar` | `rarchive` (RAR 1.5–7: headers, LZ, PPMd, filters, AES), as `ultar-unrar` runs it for Files | archives from downloads, sticks, mail |
 //!
 //! Disk targets read an [`image`]: a few patches over a built-in valid volume or over zeros, so
@@ -22,16 +25,19 @@
 //! ([`seed`]) are made by the same code (and the crates' own builders and signers) when
 //! `ULTAR_FUZZ_SEEDS` names a directory; `tools/fuzz/run.sh` does that before every run.
 
+pub mod bus;
 pub mod exfat;
 pub mod ext4;
 pub mod image;
 pub mod loader;
 pub mod lvm;
+pub mod netlink;
 pub mod netproto;
 pub mod ntfs;
 pub mod pkg;
 pub mod rar;
 pub mod seed;
+pub mod usb;
 pub mod verity;
 
 /// A fixed Ed25519 secret of the fuzzer (never a real key): signs seeds, trusted by the targets.
@@ -44,7 +50,7 @@ mod regressions {
     #[test]
     fn the_inputs_of_fixed_findings_run_clean() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("regressions");
-        let targets: [(&str, fn(&[u8])); 9] = [
+        let targets: [(&str, fn(&[u8])); 12] = [
             ("ext4", crate::ext4::run),
             ("exfat", crate::exfat::run),
             ("ntfs", crate::ntfs::run),
@@ -54,6 +60,9 @@ mod regressions {
             ("pkg", crate::pkg::run),
             ("netproto", crate::netproto::run),
             ("rar", crate::rar::run),
+            ("bus", crate::bus::run),
+            ("usb", crate::usb::run),
+            ("netlink", crate::netlink::run),
         ];
         let mut seen = 0;
         for (name, run) in targets {
