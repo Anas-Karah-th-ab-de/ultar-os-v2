@@ -406,16 +406,28 @@ mod tests {
         let mut s = Sheet::new("setup.exe", "/areas/downloads/setup.exe".into());
         s.inspected(Ok(found(Source::Exe, true)));
         s.started(Ok(InstallOutcome::RuntimeMissing));
-        assert_eq!(s.phase, Phase::Problem("files.foreign.runtime_missing_windows"));
-        assert_eq!(s.store_page.as_deref(), Some("store://app/foreign.windows-programs"));
+        assert_eq!(
+            s.phase,
+            Phase::Problem("files.foreign.runtime_missing_windows")
+        );
+        assert_eq!(
+            s.store_page.as_deref(),
+            Some("store://app/foreign.windows-programs")
+        );
         let mut a = Sheet::new("x.apk", "/areas/downloads/x.apk".into());
         let mut i = found(Source::Apk, false);
         if let InspectOutcome::Found(f) = &mut i {
             f.refusal = Some(Refusal::RuntimeMissing);
         }
         a.inspected(Ok(i));
-        assert_eq!(a.phase, Phase::Problem("files.foreign.runtime_missing_android"));
-        assert_eq!(a.store_page.as_deref(), Some("store://app/foreign.android-apps"));
+        assert_eq!(
+            a.phase,
+            Phase::Problem("files.foreign.runtime_missing_android")
+        );
+        assert_eq!(
+            a.store_page.as_deref(),
+            Some("store://app/foreign.android-apps")
+        );
     }
 
     #[test]

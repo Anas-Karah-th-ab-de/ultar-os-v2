@@ -155,6 +155,10 @@ mod tests {
         assert!(!shown(&d), "no helper service: no figure");
         assert_eq!(mood(&d), FigureMood::Off);
         d.overview.sources.helper = true;
+        assert!(!shown(&d), "no model anywhere: no figure");
+        d.overview.helper.brain = Some(ultar_bus::messages::agent::Brain::Minimal);
+        assert!(!shown(&d), "fixed commands only: no figure");
+        d.overview.helper.brain = Some(ultar_bus::messages::agent::Brain::Local);
         assert!(shown(&d));
         assert_eq!(mood(&d), FigureMood::Rest);
         d.overview.helper.incognito = true;
