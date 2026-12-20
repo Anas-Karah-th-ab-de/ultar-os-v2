@@ -517,7 +517,7 @@ register  = ["ocr"]
 identity  = "system.netd"
 register  = ["net", "vpn"]
 publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial"]
-subscribe = ["vpn.state", "settings.changed"]
+subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
 # Bluetooth service (827): offers `bluetooth`, publishes its state, asks the

@@ -32,6 +32,17 @@ pub struct Mode {
     pub energy_saving: bool,
 }
 
+impl Mode {
+    /// The mode the power service reports (`power.state`): energy saving while its profile is
+    /// "saver" – set by the person or by the automatic saver at low battery
+    /// (`docs/OFFEN-PLAN.md` 8.2a).
+    pub fn of_power(power: &ultar_bus::messages::power::PowerState) -> Self {
+        Self {
+            energy_saving: power.profile == ultar_bus::messages::power::PowerProfile::Saver,
+        }
+    }
+}
+
 /// Surcharge: no internet behind the router.
 pub const NO_INTERNET: u32 = 1000;
 /// Surcharge: metered connection.
@@ -172,6 +183,30 @@ pub fn kernel_metrics(list: &[Candidate], mode: Mode, chosen: Option<&str>) -> V
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_power_saver_makes_wifi_dearer_and_cable_wins() {
+        use ultar_bus::messages::power::{PowerProfile, PowerSource, PowerState, ThermalLevel};
+        let mut power = PowerState {
+            source: PowerSource::Battery,
+            battery_percent: Some(15),
+            charging: false,
+            profile: PowerProfile::Balanced,
+            thermal: ThermalLevel::default(),
+        };
+        assert!(!Mode::of_power(&power).energy_saving);
+        power.profile = PowerProfile::Saver;
+        let saving = Mode::of_power(&power);
+        assert!(saving.energy_saving);
+        // a Wi-Fi link a little faster than the cable: chosen normally, not while saving
+        let wifi = c("wlan0", true, 2_000);
+        let cable = c("eth0", false, 1_000);
+        let normal = Mode::default();
+        assert!(metric(&wifi, normal) <= metric(&cable, normal));
+        assert!(metric(&wifi, saving) > metric(&cable, saving));
+        power.profile = PowerProfile::Performance;
+        assert!(!Mode::of_power(&power).energy_saving);
+    }
 
     fn c(name: &str, wireless: bool, mbit: u32) -> Candidate {
         Candidate {

@@ -70,6 +70,8 @@ pub struct NetService {
     trial: trial::Trials,
     /// The kernel's barrier (`net.firewall`).
     barrier: crate::firewall::Barrier,
+    /// Energy saving as the power service reports it (`power.state`).
+    mode: Mode,
 }
 
 /// How long a failed internet check counts against an interface before it gets another chance.
@@ -105,6 +107,7 @@ impl NetService {
             }),
             prober: None,
             chooser: Chooser::default(),
+            mode: Mode::default(),
             no_internet: Vec::new(),
             started: Instant::now(),
             trial: trial::Trials::default(),
@@ -147,7 +150,7 @@ impl NetService {
         self.no_internet
             .retain(|(_, t)| t.elapsed() < NO_INTERNET_FOR);
         let list = self.candidates();
-        let mode = Mode::default();
+        let mode = self.mode;
         let now = self.started.elapsed().as_millis() as u64;
         let chosen = self.chooser.choose(&list, mode, now).map(str::to_owned);
         let kernel = self.interfaces.list();
@@ -423,6 +426,7 @@ impl Service for NetService {
         vec![
             ultar_bus::messages::vpn::VpnState::TOPIC,
             ultar_bus::messages::settings::Changed::TOPIC,
+            ultar_bus::messages::power::PowerState::TOPIC,
         ]
     }
 
@@ -430,6 +434,13 @@ impl Service for NetService {
         if event.topic == ultar_bus::messages::settings::Changed::TOPIC {
             if let Ok(c) = event.decode::<ultar_bus::messages::settings::Changed>() {
                 crate::time::on_setting(&c.key, &c.value);
+            }
+            return;
+        }
+        if event.topic == ultar_bus::messages::power::PowerState::TOPIC {
+            if let Ok(power) = event.decode::<ultar_bus::messages::power::PowerState>() {
+                // the choice follows at the next look (`tick`)
+                self.mode = Mode::of_power(&power);
             }
             return;
         }
