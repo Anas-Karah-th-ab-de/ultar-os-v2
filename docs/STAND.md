@@ -22,6 +22,11 @@ Treiber-Recovery G1, VS-1 versiegelter Datenschlüssel mit swtpm, OFFEN-PLAN 7.2
 (Chrome) 360/390/768/1024/1440/1920 px in ar/en/de ohne seitliches Scrollen und ohne Skriptfehler, Download-Bereich mit
 einer Kopie von `releases.json` vom 20.12.2026. Nachtrag: Kopf-Logo als WebP (85 → 15 KB); Lighthouse lokal (mobil, ohne Kompression des Testservers) Leistung 98–100,
 Barrierefreiheit 100, Best Practices 100, SEO 92 (einzige Meldung: `Content-Signal` in `robots.txt`, gewollt).
+Ausgerollt 20.12.2026 16:57 UTC auf ultar.code-craft.tech (`deploy-web.sh` aus `main` 87fb214, Sicherung
+`/opt/ultar/web.old-20261220-165758`): `/en/`, `/de/enterprise/`, `/security/` antworten 200, `releases.json` 200, Antworten
+mit Brotli über Cloudflare. Dabei behoben: nginx gab für `/.well-known/security.txt` 404 (Regel `location ~ /\.`); neue
+Regel nur für diese Datei in `/etc/nginx/sites-available/ultar.conf` (Sicherung `/root/ultar.conf.bak-20261220-sectxt`),
+`nginx -t` ok – jetzt 200, andere Punktdateien weiter 404.
 
 ### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
 
