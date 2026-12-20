@@ -13,6 +13,16 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
+
+Lieferlauf 50626293452 (Commit `fcbb7918e`) grün: Office-Teil auf server1, Build, Signieren auf G2. Release `os-v0.9.9`
+in `ultar-lieferung` (Installationsabbild `.img.xz` 220 550 664 Byte, VMware-Zip 322 888 530 Byte, je `.sig`);
+`https://ultar.code-craft.tech/downloads/releases.json` zeigt 0.9.9 im Kanal stable (abgerufen 20.12.2026). Version 0.9.9
+statt 1.0.0: das Zertifikat der Startkern-Unterschlüssel gilt für 9005..9999 (Entscheidung des Inhabers); ab 1.0.0 ist
+ein neues Zertifikat nötig (`docs/integration/release.md`, Zeremonie). Unterwegs behoben: Mesa-Spiegel im Paketbau
+(archive.mesa3d.org nicht erreichbar), Signier-Socket auf G2 nicht mehr in `sockets.target` (Startreihenfolge-Zyklus
+seit 17.12.; `sign-dienst-einrichten.sh`). Webseite `/why/`: Abbildgröße 221 MB (0.9.9).
+
 ### 1.1i Zweig `doku/webseite-r1`, 19.12.2026 – Webseite für Release 1
 
 Entscheidung des Inhabers (19.12.2026): die Webseite stellt Release 1 vor, ohne Reifegrad-Seite und ohne Listen offener
