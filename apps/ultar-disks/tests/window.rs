@@ -232,12 +232,12 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
     assert!(app.drives().is_empty() && app.button(&Target::Cancel).is_none());
 }
 
-/// With five drives on a phone the question before formatting the last one is still inside the
+/// With eight drives on a phone the question before formatting the last one is still inside the
 /// window (it stood below the cards and fell under the edge, OFFEN-PLAN 11.6).
 #[test]
 fn the_format_question_stays_inside_a_phone_with_many_drives() {
     let fake = Rc::new(RefCell::new(Fake::default()));
-    let drives: Vec<Mounted> = (1..=5)
+    let drives: Vec<Mounted> = (1..=8)
         .map(|i| drive(&format!("sd{i}1"), &format!("STICK {i}"), false))
         .collect();
     fake.borrow_mut().states.push_back(state(drives, vec![]));
@@ -254,10 +254,10 @@ fn the_format_question_stays_inside_a_phone_with_many_drives() {
     // counter-check: the last drive's own button lies below the edge (the window scrolls)
     let last = app
         .ui
-        .rect(app.button(&Target::Format("sd51".into())).unwrap())
+        .rect(app.button(&Target::Format("sd81".into())).unwrap())
         .unwrap();
     assert!(last.y + last.h > size.h, "{last:?}");
-    press(&mut app, Target::Format("sd51".into()));
+    press(&mut app, Target::Format("sd81".into()));
     app.ui.layout();
     for target in [Target::Cancel, Target::Quick, Target::Full] {
         let r = app.ui.rect(app.button(&target).unwrap()).unwrap();
@@ -266,7 +266,7 @@ fn the_format_question_stays_inside_a_phone_with_many_drives() {
             "{target:?} {r:?}"
         );
     }
-    assert_eq!(app.asking(), Some("sd51"));
+    assert_eq!(app.asking(), Some("sd81"));
 }
 
 /// The window asks the service every 10 seconds how full the drives are. Before, every such

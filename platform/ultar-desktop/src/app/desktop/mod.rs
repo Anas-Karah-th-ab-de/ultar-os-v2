@@ -7,6 +7,7 @@ mod effects;
 mod figure;
 mod file_scan;
 pub mod link;
+mod locales;
 mod mesh_toasts;
 mod panels;
 mod relaunch;

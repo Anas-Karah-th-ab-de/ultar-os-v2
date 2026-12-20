@@ -78,13 +78,8 @@ fn list(c: &Client) -> Result<ListReply, BusError> {
     c.call(&List {}, WAIT)
 }
 
-#[test]
-fn every_method_reaches_its_handler_and_the_rest_is_refused() {
-    let world = World::new(
-        "foreign-dispatch",
-        POLICY,
-        &["system.foreign", "app.settings", "app.viewer"],
-    );
+/// The real service with one kept app; returns it running (killed when dropped).
+fn start(world: &World) -> ultar_svckit::testkit::Daemon {
     let root = world.subdir("root");
     State {
         apps: vec![record("foreign.apk-game", "Game")],
@@ -92,7 +87,7 @@ fn every_method_reaches_its_handler_and_the_rest_is_refused() {
     .save(&root.join("state.toml"))
     .unwrap();
     let sources = world.subdir("sources");
-    let _service = world.spawn(
+    world.spawn(
         env!("CARGO_BIN_EXE_ultar-foreign"),
         "system.foreign",
         &[
@@ -101,7 +96,17 @@ fn every_method_reaches_its_handler_and_the_rest_is_refused() {
             "--sources",
             sources.to_str().unwrap(),
         ],
+    )
+}
+
+#[test]
+fn every_method_reaches_its_handler_and_the_rest_is_refused() {
+    let world = World::new(
+        "foreign-dispatch",
+        POLICY,
+        &["system.foreign", "app.settings", "app.viewer"],
     );
+    let _service = start(&world);
     let settings = world.client("app.settings");
     assert!(
         wait_until(WAIT, || list(&settings).is_ok()),

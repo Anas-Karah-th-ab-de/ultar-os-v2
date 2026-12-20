@@ -460,7 +460,7 @@ impl Link {
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
                 .map(|_| ()),
             Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
-            Effect::Store { app, remove } => {
+            Effect::Store(app, remove) => {
                 let action = if *remove { "?action=remove" } else { "" };
                 self.start(
                     "org.ultar.store",

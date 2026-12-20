@@ -226,23 +226,11 @@ fn the_menu_opens_the_apps_store_page_and_its_removal() {
         Click::AppMenu("org.ultar.camera".into(), menu::DETAILS),
         &mut effects
     ));
-    assert_eq!(
-        effects,
-        [Effect::Store {
-            app: "org.ultar.camera".into(),
-            remove: false
-        }]
-    );
+    assert_eq!(effects, [Effect::Store("org.ultar.camera".into(), false)]);
     let mut effects = Vec::new();
     a.click(
         Click::AppMenu("org.example.game".into(), menu::REMOVE),
         &mut effects,
     );
-    assert_eq!(
-        effects,
-        [Effect::Store {
-            app: "org.example.game".into(),
-            remove: true
-        }]
-    );
+    assert_eq!(effects, [Effect::Store("org.example.game".into(), true)]);
 }

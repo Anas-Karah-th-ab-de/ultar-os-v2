@@ -92,17 +92,7 @@ fn only_a_system_key_may_bring_a_language_and_its_folder_must_match() {
     assert!(left.is_empty(), "nothing stays: {left:?}");
 }
 
-/// Installing and removing a pack is told on `launcher.locales` (OFFEN-PLAN 1.10), so the
-/// shell leaves a removed language at once; a refused pack says nothing (counter-check).
-#[test]
-fn a_pack_that_comes_or_goes_is_told_on_the_bus() {
-    use std::sync::{Arc, Mutex};
-    use ultar_bus::messages::launcher::List;
-    use ultar_bus::messages::launcher::LocalesChanged;
-    use ultar_bus::{Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity};
-    use ultar_launcher::service::{self, Admins};
-    use ultar_service::{Lifecycle, StopCause};
-    const POLICY: &str = r#"
+const BUS_POLICY: &str = r#"
 [[rule]]
 identity = "system.launcher"
 register = ["launcher"]
@@ -113,25 +103,36 @@ identity = "system.shell"
 call = ["launcher.list"]
 subscribe = ["launcher.locales"]
 "#;
-    let mut world = World::new("locale-bus");
+
+/// The launcher on a real broker, as `ultar-launcher` serves it; returns the shell's
+/// connection once the launcher answers on the bus.
+fn on_the_bus(
+    world: &World,
+    launcher: &std::sync::Arc<ultar_launcher::launcher::Launcher>,
+    life: &ultar_service::Lifecycle,
+) -> (
+    ultar_bus::Broker,
+    ultar_bus::Client,
+    std::thread::JoinHandle<()>,
+) {
+    use std::sync::{Arc, Mutex};
+    use ultar_bus::messages::launcher::List;
+    use ultar_bus::{Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity};
+    use ultar_launcher::service::{self, Admins};
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
-    let broker = Broker::builder(ultar_bus::Policy::from_toml_str(POLICY).unwrap())
+    let broker = Broker::builder(ultar_bus::Policy::from_toml_str(BUS_POLICY).unwrap())
         .listen(&world.path("bus-launcher.sock"), fixed("system.launcher"))
         .listen(&world.path("shell.sock"), fixed("system.shell"))
         .start()
         .unwrap();
-    let launcher = open(&mut world);
-    std::fs::write(world.path("policy.toml"), POLICY).unwrap();
+    std::fs::write(world.path("policy.toml"), BUS_POLICY).unwrap();
     let admins = Arc::new(Mutex::new(Admins::load(Some(&world.path("policy.toml")))));
-    let life = Lifecycle::new();
     let serving = {
-        let (launcher, life) = (Arc::clone(&launcher), life.clone());
+        let (launcher, life) = (Arc::clone(launcher), life.clone());
         let socket = world.path("bus-launcher.sock");
         std::thread::spawn(move || service::serve(socket, launcher, admins, life))
     };
     let shell = Client::connect(&world.path("shell.sock"), ClientOptions::named("t")).unwrap();
-    let heard = shell.subscribe::<LocalesChanged>().unwrap();
-    // wait until the launcher is on the bus
     let deadline = std::time::Instant::now() + common::WAIT;
     loop {
         match shell.call(&List {}, common::WAIT) {
@@ -146,6 +147,20 @@ subscribe = ["launcher.locales"]
             }
         }
     }
+    (broker, shell, serving)
+}
+
+/// Installing and removing a pack is told on `launcher.locales` (OFFEN-PLAN 1.10), so the
+/// shell leaves a removed language at once; a refused pack says nothing (counter-check).
+#[test]
+fn a_pack_that_comes_or_goes_is_told_on_the_bus() {
+    use ultar_bus::messages::launcher::LocalesChanged;
+    use ultar_service::{Lifecycle, StopCause};
+    let mut world = World::new("locale-bus");
+    let launcher = open(&mut world);
+    let life = Lifecycle::new();
+    let (broker, shell, serving) = on_the_bus(&world, &launcher, &life);
+    let heard = shell.subscribe::<LocalesChanged>().unwrap();
     let src = payload(&world, "fa");
     // counter-check: a refused pack (Store key) is not told
     let store = world.sign_dir("fa-store", &manifest("fa", "1.0.0"), &src, false);

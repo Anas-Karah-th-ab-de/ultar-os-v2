@@ -67,7 +67,7 @@ with "Mount" where "Eject" was.
   with the old eject the ejected list stays empty and the test is red).
 - Not run: the app against the real service over the bus, on the Ultar kernel, on a device.
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the format question stands above the drives, so on a phone
-  (360 × 640) it stays inside the window also with five drives (`tests/window.rs`
+  (360 × 640) it stays inside the window also with eight drives (`tests/window.rs`
   `the_format_question_stays_inside_a_phone_with_many_drives`; counter-check: the last drive's own button lies below
   the edge). The volume service counts a built-in partition it mounted itself below its folder as present
   (`ultar-hal-linux` `Drives::fixed_volumes_beside`, test `a_partition_the_service_mounted_itself_stays_present`
