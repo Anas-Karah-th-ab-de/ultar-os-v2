@@ -111,5 +111,18 @@ PY
   printf '%s\t%s\t%s\t%s\n' "$id" "$ver" "$role" "$stem" >>"$OUT/apps.tsv"
   echo "BUILD-APPS: $stem ($role) $(stat -c %s "$OUT/$stem.payload.tar.gz") bytes"
 done < "$LIST"
+# OFFEN-PLAN 2.16: apps this delivery takes out of the store (ULTAR_STORE_REMOVE, ids separated by
+# spaces) – part of the build, so the owner's approval covers them; publish-store.sh carries them no
+# longer. An id that this delivery also builds is refused.
+if [ -n "${ULTAR_STORE_REMOVE:-}" ]; then
+  : >"$W/remove.list"
+  for id in $ULTAR_STORE_REMOVE; do
+    [[ $id =~ ^[a-z0-9][a-z0-9._-]{0,127}$ ]] || fail "remove: '$id' is not an app id"
+    if cut -f1 "$OUT/apps.tsv" | grep -qxF "$id"; then fail "remove: $id is built by this delivery"; fi
+    printf '%s\n' "$id" >>"$W/remove.list"
+  done
+  sort -u "$W/remove.list" >"$OUT/remove.list"
+  echo "BUILD-APPS: removes $(tr '\n' ' ' <"$OUT/remove.list")"
+fi
 (cd "$OUT" && sha256sum ./* >SHA256SUMS)
 echo "BUILD-APPS: OK $(wc -l <"$OUT/apps.tsv") apps in $OUT"
