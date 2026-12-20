@@ -32,7 +32,7 @@ impl Handover {
     /// Opens the regular file at `place` – it must exist – with `access`: `RDONLY`, or
     /// `RDWR` for the file the person chose to edit. No link is followed.
     pub(super) fn existing(&self, place: &Place, access: OFlags) -> Result<(File, u64), Refusal> {
-        let dir = self.folder(&place.area, &place.folders)?;
+        let dir = self.folder_of(place)?;
         // non-blocking: a pipe planted under the name must not hold the launcher
         let flags = access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
         let fd = openat(&dir, place.name.as_str(), flags, Mode::empty())
@@ -59,7 +59,7 @@ impl Handover {
         if !visible {
             return Err(Refusal::Invalid);
         }
-        let dir = self.folder(&place.area, &place.folders)?;
+        let dir = self.folder_of(place)?;
         self.make(&dir, &place.name).map_err(|error| match error {
             Errno::EXIST | Errno::LOOP | Errno::ISDIR => Refusal::Invalid,
             _ => Refusal::Storage,
@@ -190,6 +190,8 @@ impl Handover {
     /// What the person's choice at `place` gives an app that asked with `purpose`.
     pub(super) fn open_for(&self, purpose: Purpose, place: &Place) -> Result<File, Refusal> {
         match purpose {
+            // a drive's file is only read (9.2f): not edited, nothing made there
+            _ if place.drive && purpose != Purpose::File => Err(Refusal::Invalid),
             Purpose::File => self.existing(place, OFlags::RDONLY).map(|(file, _)| file),
             Purpose::Edit => self.existing(place, OFlags::RDWR).map(|(file, _)| file),
             Purpose::Save => self.create(place),

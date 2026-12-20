@@ -103,7 +103,9 @@ pub fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     let connect = |socket: &str| {
         Client::connect(&dir.join(socket), ClientOptions::named("handover-test")).unwrap()
     };
-    let handover = Handover::new(Some(areas.clone()), None);
+    // a stick mounted below the drives root (OFFEN 9.2f)
+    std::fs::create_dir_all(dir.join("drives/stick")).unwrap();
+    let handover = Handover::new(Some(areas.clone()), None).with_drives(Some(dir.join("drives")));
     let handover = Arc::new(match life {
         Some(life) => handover.with_ticket_life(life),
         None => handover,

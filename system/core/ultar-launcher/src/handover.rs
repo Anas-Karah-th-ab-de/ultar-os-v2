@@ -88,12 +88,16 @@ impl Refusal {
     }
 }
 
-/// A file of one of the person's areas: the area and the names below it.
+/// A file of one of the person's areas: the area and the names below it – or a file on a
+/// drive (a stick, a card, the disk of another system): then `area` is the drive's folder
+/// below the drives root and the file is only ever handed over for reading.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Place {
     area: String,
     folders: Vec<String>,
     name: String,
+    /// On a drive below the drives root, not in an area.
+    drive: bool,
 }
 
 fn part_ok(name: &str) -> bool {
@@ -165,7 +169,43 @@ impl Place {
             area,
             folders: names.collect(),
             name,
+            drive: false,
         })
+    }
+
+    /// The file `text` names on a drive: a path below `drives_root` (what the Files window
+    /// answers for a drive), at least the drive's folder and a name, without `.`, `..`,
+    /// empty names or a trailing slash. `None` for anything else.
+    pub fn parse_drive(text: &str, drives_root: &Path) -> Option<Self> {
+        if text.len() > MAX_PLACE || text.chars().any(char::is_control) {
+            return None;
+        }
+        let root = drives_root.to_str()?.trim_end_matches('/');
+        if root.is_empty() {
+            return None;
+        }
+        let rest = text.strip_prefix(root)?.strip_prefix('/')?;
+        let mut names = Vec::new();
+        for name in rest.split('/') {
+            if !part_ok(name) || names.len() > MAX_DEPTH {
+                return None;
+            }
+            names.push(name.to_owned());
+        }
+        let name = names.pop()?;
+        let mut names = names.into_iter();
+        let drive = names.next()?;
+        Some(Self {
+            area: drive,
+            folders: names.collect(),
+            name,
+            drive: true,
+        })
+    }
+
+    /// Whether the file lies on a drive (handed over for reading only).
+    pub fn on_drive(&self) -> bool {
+        self.drive
     }
 
     /// The file's name.
@@ -279,6 +319,8 @@ struct Issued {
 /// The files the launcher hands over.
 pub struct Handover {
     areas: Option<PathBuf>,
+    /// The folder the drives are mounted below (`None`: no file of a drive is handed over).
+    drives: Option<PathBuf>,
     group: Option<u32>,
     receiving: Mutex<Receiving>,
     picks: Mutex<Vec<Waiting>>,
@@ -345,6 +387,7 @@ impl Handover {
     pub fn new(areas_root: Option<PathBuf>, group: Option<u32>) -> Self {
         let handover = Self {
             areas: areas_root,
+            drives: None,
             group,
             receiving: Mutex::default(),
             picks: Mutex::default(),
@@ -364,10 +407,40 @@ impl Handover {
         self
     }
 
+    /// The same with files on the drives below `drives_root` (`[paths] drives_root`): the
+    /// person may choose one in the picker; it is handed over for reading only.
+    pub fn with_drives(mut self, drives_root: Option<PathBuf>) -> Self {
+        self.drives = drives_root;
+        self
+    }
+
+    /// The person's choice `path` (what the Files window answers): a file of the areas, or
+    /// one on a drive.
+    fn place_of(&self, path: &str) -> Option<Place> {
+        let in_area = self.areas.as_ref().and_then(|r| Place::parse(path, r));
+        in_area.or_else(|| {
+            let drives = self.drives.as_ref()?;
+            Place::parse_drive(path, drives)
+        })
+    }
+
+    /// The folder `place` lies in, each name opened without following a link.
+    fn folder_of(&self, place: &Place) -> Result<OwnedFd, Refusal> {
+        let root = match place.drive {
+            true => self.drives.as_ref(),
+            false => self.areas.as_ref(),
+        };
+        Self::below(root, &place.area, &place.folders)
+    }
+
     /// The folder `folders` below `area`, each name opened without following a link.
     fn folder(&self, area: &str, folders: &[String]) -> Result<OwnedFd, Refusal> {
-        let root = self.areas.as_ref().ok_or(Refusal::Invalid)?;
-        // the root is the operator's path; from the area on no link is followed
+        Self::below(self.areas.as_ref(), area, folders)
+    }
+
+    fn below(root: Option<&PathBuf>, area: &str, folders: &[String]) -> Result<OwnedFd, Refusal> {
+        let root = root.ok_or(Refusal::Invalid)?;
+        // the root is the operator's path; from the area (or drive) on no link is followed
         let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
         let mut dir = open(root, flags, Mode::empty()).map_err(|_| Refusal::Storage)?;
         for name in std::iter::once(area).chain(folders.iter().map(String::as_str)) {
@@ -550,7 +623,7 @@ impl Handover {
     /// open on, while it is still empty.
     pub fn discard(&self, caller: &str, fd: &OwnedFd) -> Result<Discarded, Refusal> {
         let place = self.chosen_by(caller, fd, true)?;
-        let dir = self.folder(&place.area, &place.folders)?;
+        let dir = self.folder_of(&place)?;
         let name = place.name.as_str();
         let stat = statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Refusal::Invalid)?;
         if !is_regular(stat.st_mode) || stat.st_size != 0 {
