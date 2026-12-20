@@ -314,7 +314,7 @@ pub fn text() -> String {
     let g = INFO.lock();
     let Some(i) = g.as_ref() else { return String::from("art=pc\nausgabe=desktop\nquelle=standard\n") };
     format!(
-        "art={}\nausgabe={}\nquelle={}\ngehaeuse={} ({})\nacpi_profil={}\nakku={}\nhersteller={}\nmodell={}\n{}",
+        "art={}\nausgabe={}\nquelle={}\ngehaeuse={} ({})\nacpi_profil={}\nakku={}\nhersteller={}\nmodell={}\n{}{}",
         i.art.name(),
         i.art.ausgabe(),
         i.quelle,
@@ -324,6 +324,7 @@ pub fn text() -> String {
         if i.akku { "ja" } else { "nein" },
         i.hersteller,
         i.modell,
-        crate::grafik::text()
+        crate::grafik::text(),
+        crate::drivers::gen_hda::irq::line()
     )
 }
