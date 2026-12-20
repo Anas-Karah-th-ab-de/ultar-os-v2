@@ -1227,7 +1227,7 @@ version = "0.9.10"
 
 [[package]]
 name = "ultar-bus"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "postcard",
  "serde",
@@ -1278,14 +1278,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "ultar-profile",
 ]
 
 [[package]]
 name = "ultar-hal-linux"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "libc",
  "rustix",
@@ -1294,14 +1294,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal-pci"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "ultar-i18n"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "ultar-brand",
 ]
@@ -1373,7 +1373,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-profile"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "serde",
  "toml",
@@ -1389,7 +1389,7 @@ version = "0.9.10"
 
 [[package]]
 name = "ultar-sys"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "rustix",
  "ultar-sysfilter",
@@ -1397,19 +1397,24 @@ dependencies = [
 
 [[package]]
 name = "ultar-sysfilter"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-uac"
 version = "0.9.8"
 
 [[package]]
+name = "ultar-usbnetz"
+version = "0.9.8"
+
+[[package]]
 name = "ultar-usbtreiber"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "ultar-hal-linux",
  "ultar-hal-pci",
  "ultar-uac",
+ "ultar-usbnetz",
 ]
 
 [[package]]
