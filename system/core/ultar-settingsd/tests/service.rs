@@ -9,6 +9,7 @@ use ultar_bus::messages::devices;
 use ultar_bus::messages::settings::{
     code, Changed, Confirm, Get, ListRequest, PendingConfirmation, PendingOutcome, PendingResolved,
     Reset, Revert, Set, SetDisplays, SettingValue, Shutdown, StoreNoticeKind, StoreReport,
+    WriteState,
 };
 use ultar_bus::{BusError, Client, ErrorCode};
 
@@ -314,6 +315,66 @@ fn values_are_written_once_after_the_delay_and_survive_a_restart() {
         get(&app, "appearance.font_size").unwrap(),
         SettingValue::Integer(130)
     );
+}
+
+/// A write that fails after the answer (here: a folder in the way of the file, as with a full
+/// disk) is told on the retained `settings.write_state`, and so is the next write that works
+/// (OFFEN-PLAN 1.6). Counter-check: a normal write publishes nothing there.
+#[test]
+fn a_write_that_fails_after_the_answer_is_announced_and_its_end_too() {
+    let rig = Rig::new("svc-write-state");
+    let failures = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let seen = std::sync::Arc::clone(&failures);
+    let server = rig.start_with(Box::new(move |_| {
+        seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }));
+    let app = rig.client("app.settings");
+    let watcher = rig.client("app.viewer");
+    let states = watcher.subscribe::<WriteState>().unwrap();
+    // counter-check: a write that works says nothing
+    set(&app, "appearance.font_size", SettingValue::Integer(110)).unwrap();
+    rig.clock.advance(DELAY);
+    assert!(server.tick());
+    assert!(states
+        .recv_timeout(std::time::Duration::from_millis(300))
+        .is_err());
+    // the file cannot be replaced: a non-empty folder stands in its place
+    let file = rig.store_dir().join("user-anas.toml");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir_all(file.join("x")).unwrap();
+    assert!(set(&app, "appearance.font_size", SettingValue::Integer(130)).unwrap());
+    rig.clock.advance(DELAY);
+    assert!(server.tick());
+    let failed = states.recv_timeout(WAIT).unwrap();
+    assert!(failed.failed);
+    assert_eq!(failed.code, code::STORE_FAILED);
+    assert_eq!(
+        failed.text.map(|text| text.key),
+        Some("settingsd.error.store_failed".to_owned())
+    );
+    assert_eq!(failures.load(std::sync::atomic::Ordering::SeqCst), 1);
+    // a late subscriber still learns of it (retained)
+    let late = rig.client("app.viewer");
+    assert!(
+        late.subscribe::<WriteState>()
+            .unwrap()
+            .recv_timeout(WAIT)
+            .unwrap()
+            .failed
+    );
+    // the value stays in effect while it waits
+    assert_eq!(
+        get(&app, "appearance.font_size").unwrap(),
+        SettingValue::Integer(130)
+    );
+    // the way is free again: the retry writes and says so once
+    std::fs::remove_dir_all(&file).unwrap();
+    rig.clock.advance(std::time::Duration::from_secs(5));
+    assert!(server.tick());
+    let again = states.recv_timeout(WAIT).unwrap();
+    assert_eq!(again, WriteState::default());
+    assert!(std::fs::read_to_string(&file).unwrap().contains("= 130"));
+    server.stop();
 }
 
 #[test]

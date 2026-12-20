@@ -13,6 +13,7 @@
 //! | `settings.reset` / `list` / `confirm` / `revert` / `set_displays` / `shutdown` | calls | – | `settingsd` |
 //! | `settings.pending` / `settings.pending_resolved` | topics | no | `settingsd` |
 //! | `settings.store_report` | topic | yes | `settingsd` |
+//! | `settings.write_state` | topic | yes | `settingsd` (a write failed after the answer, or works again) |
 //! | `settings.set_accessibility` / `settings.accessibility` | calls (only `accessibility.*`) | – | `settingsd` |
 //! | `power.state` | topic | yes | power service |
 //! | `shell.mode` | topic | yes | shell |

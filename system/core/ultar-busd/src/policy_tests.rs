@@ -33,6 +33,7 @@ fn the_policy_grants_each_identity_exactly_what_it_needs() {
         "settings.pending",
         "settings.pending_resolved",
         "settings.store_report",
+        "settings.write_state",
     ] {
         assert!(policy.may_publish(&settingsd, name), "{name}");
     }
