@@ -19,6 +19,11 @@ mod kern {
     pub mod ext4;
 }
 
+/// The kernel's device numbers and `/proc` owners (`devnum.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/devnum.rs"]
+#[rustfmt::skip]
+pub mod devnum;
+
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]
 #[allow(dead_code)]

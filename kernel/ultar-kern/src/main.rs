@@ -27,6 +27,7 @@ mod console;
 mod cred;
 mod crypt;
 mod devices;
+mod devnum;
 mod input;
 mod memfd;
 mod scm;
