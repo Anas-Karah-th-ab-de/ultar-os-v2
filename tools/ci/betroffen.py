@@ -95,7 +95,8 @@ AREAS = (
 # tools/fuzz (followed through their own), and the kernel sources tools/fuzz/kern/src/lib.rs compiles by #[path].
 FUZZ_DIR = "tools/fuzz"
 FUZZ_INCLUDES = ("kernel/ultar-kern/src/ext4.rs", "kernel/ultar-kern/src/ext4/", "kernel/ultar-kern/src/le.rs",
-                 "kernel/ultar-kern/src/drivers/gen_xhci/hid.rs")
+                 "kernel/ultar-kern/src/drivers/gen_xhci/hid.rs", "kernel/ultar-kern/src/rtnl.rs",
+                 "kernel/ultar-kern/src/genl.rs")
 
 
 # The QEMU jobs that build only a part of the workspace: the packages their script names (`-p <name>`), with the

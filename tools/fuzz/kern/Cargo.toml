@@ -5,7 +5,7 @@ edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
 publish = false
-description = "The kernel's ext4 reader and writer (kernel/ultar-kern/src/ext4.rs) and HID report reader (drivers/gen_xhci/hid.rs) built unchanged on the host, for the fuzzer in tools/fuzz"
+description = "The kernel's ext4 reader and writer (kernel/ultar-kern/src/ext4.rs), HID report reader (drivers/gen_xhci/hid.rs) and netlink (rtnl.rs, genl.rs) built unchanged on the host, for the fuzzer in tools/fuzz"
 
 [lib]
 name = "ultar_fuzz_kern"
@@ -14,4 +14,7 @@ path = "src/lib.rs"
 [dependencies]
 # what ext4.rs takes from outside the kernel: the block cache and run arithmetic, the kernel's locks
 ultar-ext4 = { path = "../../../drivers/kernel/ext4" }
+# what genl.rs takes from the WLAN driver: its events and the scan results (no_std, no hardware)
+ultar-iwl = { path = "../../../drivers/kernel/iwl" }
+ultar-iwl-pcie = { path = "../../../drivers/kernel/iwl-pcie" }
 spin = { version = "0.9", default-features = false, features = ["mutex", "spin_mutex", "once"] }

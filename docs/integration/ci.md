@@ -1,6 +1,6 @@
 # CI – Jobauswahl nach der Änderung
 
-Stand: 20.12.2026 · geprüft gegen `main` b9e718fd5 (Fuzz-Ziele `bus`/`usb`, Zeitgrenze und Kern-Datei `gen_xhci/hid.rs` der Auswahl: Zweig `offen/7.30-fuzz-bus-usb` auf `main` 728cc4b, Linux 20.12.2026; Zweig `claude/project-thread-sda9en`; Jobs `fuzz`, `reproducible-image`, `reproducible-image-compare` und die Bereiche `tools/fuzz/`, `image-tools`: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1/6.2, Selbsttest 33 Fälle 10.12.2026, erster CI-Lauf ausstehend) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
+Stand: 20.12.2026 · geprüft gegen `main` b9e718fd5 (Fuzz-Ziele `bus`/`usb`/`netlink`, Zeitgrenze und Kern-Dateien `gen_xhci/hid.rs`, `rtnl.rs`, `genl.rs` der Auswahl: Zweig `offen/7.30-fuzz-bus-usb` auf `main` 728cc4b, Linux 20.12.2026; Zweig `claude/project-thread-sda9en`; Jobs `fuzz`, `reproducible-image`, `reproducible-image-compare` und die Bereiche `tools/fuzz/`, `image-tools`: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1/6.2, Selbsttest 33 Fälle 10.12.2026, erster CI-Lauf ausstehend) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
 
 ## Zweck
 
@@ -51,18 +51,18 @@ QEMU-Gruppe = `kernel`, `installer`, `vmware-input`, `apps-kern`. Wer welche Dat
 `tools/vm/vmware-vm.py`, baut aber keinen Kern; `reproduzierbar.sh` nutzt `tools/vm` im Teil `abbild`.
 
 Zusätzlich (seit 10.12.2026): eine Änderung an einer Kiste, die die Fuzz-Ziele bauen (Pfadabhängigkeiten von
-`tools/fuzz`, dazu `ext4.rs`, `ext4/`, `le.rs` und `drivers/gen_xhci/hid.rs` des Kerns), wählt in jedem Bereich auch `fuzz`. `repro_image`
+`tools/fuzz`, dazu `ext4.rs`, `ext4/`, `le.rs`, `drivers/gen_xhci/hid.rs`, `rtnl.rs` und `genl.rs` des Kerns), wählt in jedem Bereich auch `fuzz`. `repro_image`
 (Jobs `reproducible-image` auf drei Runnern und `reproducible-image-compare`, `integration/release.md`) läuft im PR
 nur, wenn sich der Bau des Abbilds ändern kann: `tools/vm/`, `gptimg.py`, `reproduzierbar.sh`, Workflow, Cargo-Dateien
 der Wurzel, `Cargo.toml` oder `build.rs` einer Kiste, Unbekanntes – nicht bei Quellcode von Kisten oder `kernel/` (das
 deckt `reproducible` ab) und nicht bei `rootfs/`, `design/`; auf `main`, nachts und von Hand immer.
 
 **Fuzz-Job** (`fuzz`, „Fuzzing (cargo-fuzz, coverage-guided)“, Behebungsplan 6.1, SECURITY-AUDIT K-10): `tools/fuzz`
-ist ein eigenes cargo-fuzz-Projekt (libFuzzer, `nightly-2026-12-01`, cargo-fuzz 0.13.2) mit elf Zielen auf den
+ist ein eigenes cargo-fuzz-Projekt (libFuzzer, `nightly-2026-12-01`, cargo-fuzz 0.13.2) mit zwölf Zielen auf den
 Parsern, die fremde Bytes lesen: ext4 des Kerns (unverändert über `tools/fuzz/kern`), exFAT, NTFS, LVM, Lader (GPT,
 Slot-Tabelle, Startabbild), Verity, App-Pakete, Netzprotokolle, RAR, seit 20.12.2026 (FUZZ-1, OFFEN-PLAN 7.30 b) das
 Routing des Systembusses (`ultar-bus` mit Feature `fuzzing`, nur hier gebaut) und USB (`ultar-usbtreiber`, `ultar-uac`,
-HID-Leser des Kerns) (Tabelle in `tools/fuzz/src/lib.rs`). Zeitgrenze des Jobs 75 min (11 × 300 s nachts). Lokal:
+HID-Leser des Kerns) und Netlink des Kerns (`rtnl.rs`, `genl.rs` mit nl80211, über Ersatzteile in `tools/fuzz/kern`) (Tabelle in `tools/fuzz/src/lib.rs`). Zeitgrenze des Jobs 85 min (12 × 300 s nachts und der Bau). Lokal:
 `rustup toolchain install nightly-2026-12-01 --profile minimal`, `cargo install cargo-fuzz --version 0.13.2 --locked`,
 dann `bash tools/fuzz/run.sh [ziel …]`; Variablen `FUZZ_SECONDS` (Vorgabe 60 s je Ziel), `FUZZ_TIMEOUT`, `FUZZ_OUT`
 (Vorgabe `out/fuzz`: Korpus, Funde, Protokolle, `summary.txt`). Ein Fund beendet das Skript mit 1 und nennt Eingabe und

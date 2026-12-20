@@ -1254,6 +1254,7 @@ dependencies = [
  "ultar-bus",
  "ultar-exfat",
  "ultar-fuzz-kern",
+ "ultar-iwl",
  "ultar-loader",
  "ultar-lvm",
  "ultar-netproto",
@@ -1271,6 +1272,8 @@ version = "0.9.8"
 dependencies = [
  "spin",
  "ultar-ext4",
+ "ultar-iwl",
+ "ultar-iwl-pcie",
 ]
 
 [[package]]
@@ -1301,6 +1304,18 @@ name = "ultar-i18n"
 version = "0.9.9"
 dependencies = [
  "ultar-brand",
+]
+
+[[package]]
+name = "ultar-iwl"
+version = "0.9.8"
+
+[[package]]
+name = "ultar-iwl-pcie"
+version = "0.9.8"
+dependencies = [
+ "spin",
+ "ultar-iwl",
 ]
 
 [[package]]
