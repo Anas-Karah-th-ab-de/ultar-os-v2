@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -203,7 +203,12 @@ answers error 15 (`ERROR_NO_SPACE`) when the device
    files, old updates) are the model's state until the launcher's answer replaces them (a moment);
    nobody frees the trash or temporary files from here. When the disk runs full while a package is
    **downloaded**, the app page says so (`store.error.disk-full`) and offers `store.storage.open`,
-   as before. The Store cannot ask for the free bytes before a download.
+   as before. **Before a download** (OFFEN-PLAN 2.14, since 2026-12-21) the Store asks the launcher for the free bytes
+   (`launcher.free_items`: `available`, `reserve`) when the catalogue entry names `size_installed`
+   (`Command::Install.needs`); less than `size_installed` + reserve opens the `NoSpace` surface at once with both
+   numbers, and nothing is loaded (`backend/install.rs` `room_before_download`). Without a figure, a launcher or an
+   answer nothing is decided there – the launcher's own check stays. The download's own room (the Store's data
+   folder) is not asked for; a full disk while loading stays `store.error.disk-full`.
 
    **The Store's own loaded package files (`src/pkgcache.rs`,
    `src/backend/{install,free}.rs`).** The online source loads a package into
@@ -225,9 +230,12 @@ answers error 15 (`ERROR_NO_SPACE`) when the device
    * Tests: `src/pkgcache.rs` (age, links, bounds, the waiting package), `tests/install_backend.rs`
      (failure keeps the file, the start sweeps, the line without a launcher), `tests/space_bus.rs`
      (real bus: the line next to the launcher's, freeing, the file goes after the installation),
-     `tests/parts.rs` (the line's text ar/en/de). **Open:** the package of an installation the
-     person cancelled in the no-space surface stays until another installation takes its place as
-"waiting" or it is a day old; the background service does not sweep at its start.
+     `tests/parts.rs` (the line's text ar/en/de).
+   * Since 2026-12-21: **Cancel** in the no-space surface (`Command::CancelOp`) removes the package the installation
+     waited with at once – only from the Store's own folder (`backend/install.rs` `drop_blocked_package`;
+     `tests/space_bus.rs` `a_cancelled_installation_that_waited_for_room_leaves_no_package`, with a file on a "stick"
+     that stays). The background service sweeps at its start like the window (`service.rs`; no test of its own: it
+     runs only on the bus).
 
 ### Install progress
 
@@ -257,10 +265,9 @@ The **download** of a package from the store server reports its percent
    limit) while the Store's worker follows the steps; the window never waits. `ultar-bus` is
    unchanged. Tests on a real bus: `tests/space_bus.rs` (progress outlasts the quiet time,
    silence ends it, endless steps stop at the hard limit). **Open:** a Store that may not follow
-   the topic, or a launcher that publishes no steps, keeps the 30 s; the launcher publishes
-   nothing between its last step and its answer (moving the program into place, writing the
-   state) – a device that needs more than 30 s for that is still reported as unreachable although
-   the launcher finishes; the launcher's part cannot be cancelled.
+   the topic, or a launcher that publishes no steps, keeps the 30 s; the launcher's part cannot be cancelled. Since
+   2026-12-21 the launcher reports its last part (moving the program into place, writing the state) every 5 s until
+   it answers (`ultar-launcher.md`, "The last step"), so that part no longer looks like silence.
 
 ### Other limits
 
@@ -276,8 +283,9 @@ The **download** of a package from the store server reports its percent
    from app updates (§7.3) and states that the system slot switch is managed
    by the updater service (`update.*` contract); the Store does not duplicate
    A/B handling. App update history and version rollback (§7.3 "Verlauf,
-   Zurückrollen") are not built yet — they need launcher-side support
-   (keeping the previous `.uap`); noted here rather than faked.
+   Zurückrollen"): the launcher's side is built (2026-12-21, `launcher.history`, `launcher.rollback`, the version
+   before kept by the launcher – `ultar-launcher.md`); the Store has no page for it – no board shows it – and its
+   policy does not grant the two calls yet (OFFEN-PLAN 2.13).
 - **Bus rights of `app.store`.** The policy gives `app.store` `launcher.list`, `start`,
    `install`, `uninstall`, `free_items`, `free` and the pseudo method `launcher.store` – **not**
    `launcher.admin` (OFFEN-PLAN 2.11, 2026-12-05). The launcher asks an administrator in the system
@@ -317,8 +325,9 @@ The **download** of a package from the store server reports its percent
 - An entry of a catalogue that carries no package for it (the image catalogue without a server or a stick)
   shows "Not available from this source yet" instead of an Install button (`MainAction::Unavailable`); the
   "chosen at installation" hint and "update all" only count what the source can deliver.
-- A background service of *another* app keeps running its old version after an update
-  until it ends by itself; the phone shell shows the update notification but has no button for it.
+- A background service of *another* app that runs during its update is renewed by the launcher (ended and started
+  with the new version, 2026-12-21, `ultar-launcher.md`); the phone shell shows the update notification but has no
+  button for it (`ultar-mobile` drops a notification's actions; no board shows one).
 - No cache folder per app in the launcher; nothing of this was looked at on a device.
 
 ## Verification
@@ -361,4 +370,4 @@ Not run: anything of the Store on a device.
 - see OFFEN-PLAN 2.6b – on the device: loading with per cent, cancel, a full device, sizes.
 - see OFFEN-PLAN 2.4 – large packages.
 - see OFFEN-PLAN 2.13.
-- see OFFEN-PLAN 2.14.
+- see OFFEN-PLAN 2.14 – the phone shell's button on the update notification.
