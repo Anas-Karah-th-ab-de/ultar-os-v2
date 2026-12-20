@@ -12,7 +12,7 @@
 //     the loopback only,
 //  4. /proc/net/tcp lists both ends of a loopback TCP connection as established (01), with the
 //     addresses as Linux prints them and the user id of their owner (the browser's gate,
-//     ultar-hal-system tcp_peers),
+//     ultar-hal-system tcp_peers); a new network namespace does not list them,
 //  5. Unix socket pairs as WebKit's processes use them: SOCK_SEQPACKET keeps message boundaries (also
 //     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
@@ -466,6 +466,20 @@ static void tcp_table(void) {
     check(found == 2, "tcp: /proc/net/tcp lists both ends as established");
     if (found != 2) printf("       wanted %s / %s in:\n%s", want_c, want_s, shown);
     check(uid_ok == 2, "tcp: with the owner's user id");
+    // another network namespace does not see the host's connection (OFFEN-PLAN 3.18)
+    pid_t pid = fork();
+    if (pid == 0) {
+        if (unshare(CLONE_NEWNET) != 0) _exit(2);
+        char other[16384];
+        int f = open("/proc/net/tcp", O_RDONLY);
+        ssize_t m = 0, r;
+        while (f >= 0 && m < (ssize_t)sizeof other - 1 && (r = read(f, other + m, sizeof other - 1 - m)) > 0) m += r;
+        other[m < 0 ? 0 : m] = 0;
+        _exit(f >= 0 && m > 0 && !strstr(other, want_c) && !strstr(other, want_s) ? 0 : 1);
+    }
+    int st = -1;
+    waitpid(pid, &st, 0);
+    check(pid > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0, "tcp: a new network namespace does not list the host's connection");
     if (s >= 0) close(s);
     close(c);
     close(l);
