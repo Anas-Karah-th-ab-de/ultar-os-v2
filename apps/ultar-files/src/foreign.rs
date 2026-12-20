@@ -229,7 +229,6 @@ impl Sheet {
     }
 }
 
-/// i18n key of a source's kind ("Linux program").
 /// The Store component that runs apps of this kind (catalogue ids, `tools/release/catalog`).
 pub fn component_of(source: Source) -> &'static str {
     match source {
@@ -248,6 +247,7 @@ pub fn runtime_missing_key(source: Source) -> &'static str {
     }
 }
 
+/// i18n key of a source's kind ("Linux program").
 pub fn kind_key(source: Source) -> &'static str {
     match source {
         Source::Deb => "files.foreign.kind.linux",
