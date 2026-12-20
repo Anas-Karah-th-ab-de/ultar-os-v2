@@ -179,6 +179,15 @@ impl App {
         for e in self.ports.foreign.poll() {
             changed |= update::foreign_event(&mut self.state, e);
         }
+        // a missing component: the Store opens at its page (once), the sheet says why
+        let page = match &mut self.state.dialog {
+            Some(Dialog::Foreign(sheet)) => sheet.store_page.take(),
+            _ => None,
+        };
+        if let Some(page) = page {
+            let _ = self.ports.launcher.open(STORE, &page, None);
+            changed = true;
+        }
         changed
     }
 

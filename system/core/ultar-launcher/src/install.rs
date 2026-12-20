@@ -44,12 +44,20 @@ fn verify(
     }
     let revoked = crate::revoked::current(config)?;
     let paths = &config.paths;
-    let keys = [paths.system_keys.as_path(), paths.store_keys.as_path()];
+    let mut keys = vec![paths.system_keys.as_path()];
+    if let Some(image) = crate::image_keys::image_keys_for(&paths.apps, package) {
+        keys.push(image);
+    }
+    let system_dirs = keys.len();
+    keys.push(paths.store_keys.as_path());
     let limits = StreamLimits::up_to(MAX_PACKAGE);
     ultar_pkg::open_stream_revoked(package, &keys, limits, watch, &revoked)
-        .map(|(index, signed)| match index {
-            0 => (signed, ProfileName::System),
-            _ => (signed, ProfileName::Standard),
+        .map(|(index, signed)| {
+            if index < system_dirs {
+                (signed, ProfileName::System)
+            } else {
+                (signed, ProfileName::Standard)
+            }
         })
         .map_err(|e| match e.as_str() {
             ultar_pkg::revoke::REVOKED => PackageError::Revoked,

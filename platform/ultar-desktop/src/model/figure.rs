@@ -14,7 +14,22 @@ pub const INSET: f32 = 16.0;
 /// The figure shows: the helper runs, the person did not hide it, and the helper's sheet is
 /// closed (open, the sheet stands where the figure would, and shows the same state).
 pub fn shown(d: &Desktop) -> bool {
-    d.overview.sources.helper && !d.overview.helper.figure_hidden && d.open != super::Open::Helper
+    d.overview.sources.helper
+        && !d.overview.helper.figure_hidden
+        && d.open != super::Open::Helper
+        && thinks(&d.overview.helper)
+}
+
+/// The helper can do more than its fixed commands – a model on this device, on a paired one or
+/// in the internet – or a request of the person runs. Without a model the figure stays away:
+/// it promised a helper that was not there (DEMO-1, G1 20.12.2026); the sheet still opens from
+/// the bar and says how to get a model.
+fn thinks(helper: &Helper) -> bool {
+    use ultar_bus::messages::agent::Brain;
+    matches!(
+        helper.brain,
+        Some(Brain::Local | Brain::Mesh(_) | Brain::Cloud)
+    ) || helper.turns.last().and_then(Helper::live).is_some()
 }
 
 /// How the helper is, as the figure shows it.
@@ -140,6 +155,10 @@ mod tests {
         assert!(!shown(&d), "no helper service: no figure");
         assert_eq!(mood(&d), FigureMood::Off);
         d.overview.sources.helper = true;
+        assert!(!shown(&d), "no model anywhere: no figure");
+        d.overview.helper.brain = Some(ultar_bus::messages::agent::Brain::Minimal);
+        assert!(!shown(&d), "fixed commands only: no figure");
+        d.overview.helper.brain = Some(ultar_bus::messages::agent::Brain::Local);
         assert!(shown(&d));
         assert_eq!(mood(&d), FigureMood::Rest);
         d.overview.helper.incognito = true;

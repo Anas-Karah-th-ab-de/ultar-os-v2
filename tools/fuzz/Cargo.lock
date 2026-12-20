@@ -1223,7 +1223,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ultar-brand"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-bus"
@@ -1334,7 +1334,7 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-netproto"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "aes 0.9.4",
  "aes-kw",
@@ -1357,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-pkg"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -1381,11 +1381,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-slots"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-sprache"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-sys"
@@ -1414,7 +1414,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-verity"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "ed25519-dalek",
  "sha2 0.10.9",
