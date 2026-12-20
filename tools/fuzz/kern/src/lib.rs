@@ -27,6 +27,27 @@ mod le;
 
 pub use kern::ext4::{Ext4, Inode, Spool};
 
+/// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
+/// unchanged – every byte a process writes to such a socket is hostile.
+#[path = "../../../../kernel/ultar-kern/src/rtnl.rs"]
+#[allow(dead_code)]
+#[rustfmt::skip]
+pub mod rtnl;
+#[path = "../../../../kernel/ultar-kern/src/genl.rs"]
+#[allow(dead_code)]
+#[rustfmt::skip]
+pub mod genl;
+
+/// What rtnl.rs and genl.rs take from the rest of the kernel.
+pub mod netlink;
+pub use netlink::{dhcp, drivers, isolation, pipe, proc, route};
+
+/// The kernel's HID report reader of pointing devices (`drivers/gen_xhci/hid.rs`), unchanged: its
+/// bytes come from a USB device.
+#[path = "../../../../kernel/ultar-kern/src/drivers/gen_xhci/hid.rs"]
+#[rustfmt::skip]
+pub mod hid;
+
 /// Most bytes one refusable allocation may take (the kernel refuses what it cannot hold).
 pub const MEMORY_LIMIT: usize = 64 << 20;
 
@@ -45,6 +66,16 @@ pub mod driver {
 
     /// A block device's error, as in the kernel.
     pub type Result<T> = core::result::Result<T, String>;
+
+    /// A network card as `rtnl.rs` and `genl.rs` see it (`driver.rs` `NetDev`, the part they use).
+    pub trait NetDev: Send {
+        fn name(&self) -> String;
+        fn mac(&self) -> [u8; 6];
+        fn link(&self) -> Option<bool>;
+    }
+
+    /// The network cards (index + 2 = interface index).
+    pub static NET: spin::Mutex<Vec<alloc::boxed::Box<dyn NetDev>>> = spin::Mutex::new(Vec::new());
 
     /// The disks (index = device number).
     pub static BLOCK: spin::Mutex<Vec<Vec<u8>>> = spin::Mutex::new(Vec::new());
@@ -115,6 +146,7 @@ pub mod syscall {
     pub fn random_u64() -> u64 {
         0x5EED_5EED_5EED_5EED
     }
+    pub use crate::netlink::syscall_proc::{get, with};
 }
 
 /// The kernel's ext4 messages (text does not matter here).

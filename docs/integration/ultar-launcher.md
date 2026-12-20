@@ -42,6 +42,14 @@ permissions grantable, granted at installation; memory ≤ 4 GiB, pids ≤ 1024)
 Kernel rights: none for both (manifest `kernel = [...]` is refused at installation). A manifest that declares
 more than its profile allows is refused at installation.
 
+Image keys (20.12.2026, DEMO-1): a release image signs its own system apps with a key made for that build
+(`tools/vm/make-vmware.sh`, `/usr/lib/ultar/image-keys`). It counts only for a package lying directly in
+`image_apps` (`/usr/lib/ultar/apps`, read-only and covered by the image's verity signature), as `app.system`;
+`system_keys` keeps the real system key, the anchor for system apps from the store. Before, the build key replaced
+it and the store's system apps (Ultar Office, Store, Settings …) were refused as "signature invalid" on G1
+(0.9.9). Store updates of a built-in app are allowed (the build key is not in `system_keys`, L-1); the image's
+own older package is then refused at the next start (signer differs), which keeps the newer one.
+
 Enforced permissions: `network` (cell without own network namespace), `background` (the `[service]` program
 starts only with it), `ui.shell | ui.input-method | ui.lock-screen | ui.capture | ui.overlay | ui.system-dialog |
 ui.client-header`

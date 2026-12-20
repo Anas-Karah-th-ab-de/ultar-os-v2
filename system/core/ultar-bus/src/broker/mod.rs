@@ -11,6 +11,10 @@
 //! program checks it against its descriptor and thread limits.
 
 mod conn;
+// test code by the repository's convention (`testkit.rs`): only the fuzzer builds it
+#[cfg(feature = "fuzzing")]
+#[path = "testkit.rs"]
+pub mod fuzzing;
 mod gate;
 mod observe;
 mod route;

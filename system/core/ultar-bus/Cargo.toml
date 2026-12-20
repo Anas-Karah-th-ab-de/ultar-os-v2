@@ -1,6 +1,6 @@
 [package]
 name = "ultar-bus"
-version = "0.9.9"
+version = "0.9.10"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
@@ -21,6 +21,10 @@ ultar-sys = { path = "../../hal/ultar-sys" }
 # The texts that come with a contract (`locales/agent`, `locales/foreign`) as catalog parts:
 # Arabic and English built in, every other language from its language pack.
 ultar-i18n = { path = "../ultar-i18n", default-features = false }
+
+[features]
+# The routing step for the fuzzer (`tools/fuzz`, target `bus`); no program of the system turns it on.
+fuzzing = []
 
 [dev-dependencies]
 # Only used by tests to prove that policy files are real TOML and that the

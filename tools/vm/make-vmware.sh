@@ -289,8 +289,17 @@ else
   (umask 077; "$TOOL_BIN/upkg-keygen" >"$KEY" 2>"$W/keygen.err") || fail "upkg-keygen"
   tail -1 "$W/keygen.err" >"$W/system.pub"
 fi
-mkdir -p "$R/etc/ultar/trusted-keys/system" "$W/apps/payload"
-cp "$W/system.pub" "$R/etc/ultar/trusted-keys/system/km-code-craft.ed25519"
+mkdir -p "$R/etc/ultar/trusted-keys/system" "$R/usr/lib/ultar/image-keys" "$W/apps/payload"
+if [ -n "${SYSTEM_KEY:-}" ]; then
+  cp "$W/system.pub" "$R/etc/ultar/trusted-keys/system/km-code-craft.ed25519"
+else
+  # A key made for this build only: it signs the image's own apps and is trusted only for packages lying in
+  # /usr/lib/ultar/apps (launcher.toml image_keys/image_apps). The device's anchor for system apps from the
+  # store stays the real system key of rootfs/etc/ultar/trusted-keys/system – before, this build key replaced it
+  # and every system app of the store was refused as "signature invalid" (DEMO-1, G1 20.12.2026).
+  cp rootfs/etc/ultar/trusted-keys/system/km-code-craft.ed25519 "$R/etc/ultar/trusted-keys/system/km-code-craft.ed25519"
+  cp "$W/system.pub" "$R/usr/lib/ultar/image-keys/build.ed25519"
+fi
 printf 'Ultar OS system app (program in /usr/bin)\n' >"$W/apps/payload/README"
 # the apps carry the workspace version (one version for the whole system)
 APP_VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
@@ -415,7 +424,9 @@ fi
 ULTAR_BUILD_ID="$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 printf 'NAME="Ultar OS"\nPRETTY_NAME="Ultar OS %s"\nID=ultar\nVERSION_ID="%s"\nBUILD_ID=%s\nHOME_URL="https://code-craft.tech"\n' "$ULTAR_VERSION" "$ULTAR_VERSION" "$ULTAR_BUILD_ID" >"$R/etc/os-release"
 mkdir -p "$R/usr/lib" && cp "$R/etc/os-release" "$R/usr/lib/os-release"
-printf '%s %s\n' "$(sed -n 's/^version = "\(.*\)"/\1/p' kernel/ultar-kern/Cargo.toml | head -1)" "$ULTAR_BUILD_ID" >"$R/etc/ultar/release"
+# the system's one version (workspace, tools/release/VERSION) – not the kernel crate's, which stayed 0.9.8 in
+# release 0.9.9 and made G1 show 0.9.8 (DEMO-1, 20.12.2026)
+printf '%s %s\n' "$APP_VERSION" "$ULTAR_BUILD_ID" >"$R/etc/ultar/release"
 # users and groups from the fixed ids (rootfs/etc/ultar/ids.toml)
 awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
   /^\[/ { sec = $0; next }

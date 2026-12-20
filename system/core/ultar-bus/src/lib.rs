@@ -75,6 +75,8 @@ mod sync;
 mod topic;
 pub mod wire;
 
+#[cfg(feature = "fuzzing")]
+pub use broker::fuzzing;
 pub use broker::{
     Broker, BrokerBuilder, BrokerConfig, BrokerEvent, BrokerObserver, BrokerStats, Needs,
     Operation, SocketAccess,

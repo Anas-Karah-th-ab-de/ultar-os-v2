@@ -72,17 +72,29 @@ fn value(d: &[u8], signed: bool) -> i32 {
     }
 }
 
+/// Most fields one `Input` item is read for, and most bits of one report – the limits of the driver
+/// process (`ultar-usbtreiber` `hid.rs`). The counts come from the device: without them a Report
+/// Count of 2^32-1 kept the kernel in this loop, and the bit position wrapped (fuzz target `usb`,
+/// OFFEN-PLAN 7.30).
+const FIELDS_MAX: u32 = 64;
+const BITS_MAX: u32 = 64 * 8;
+
 /// Record the fields of one `Input` main item.
 fn input(st: &mut State, flags: u32, found: &mut Layout, have: &mut bool) {
-    let variable = flags & 2 != 0 && flags & 1 == 0;
-    for i in 0..st.count {
+    // only fields of 1 to 32 bits are read (`Field::read` takes `size - 1`)
+    let variable = flags & 2 != 0 && flags & 1 == 0 && (1..=32).contains(&st.size);
+    let Some(end) = st.size.checked_mul(st.count).and_then(|b| b.checked_add(st.bits)).filter(|e| *e <= BITS_MAX) else {
+        // larger than a report: this item and every later one of the report are not read
+        st.bits = BITS_MAX + 1;
+        return;
+    };
+    for i in 0..st.count.min(FIELDS_MAX) {
         let usage = match st.range {
-            Some((lo, hi)) => (lo + i).min(hi),
+            Some((lo, hi)) => lo.saturating_add(i).min(hi),
             None => st.usages.get(i as usize).or(st.usages.last()).copied().unwrap_or(0),
         };
         let usage = if usage > 0xffff { usage } else { st.page << 16 | usage };
-        let f = Field { bit: st.bits, size: st.size.min(32), min: st.min, max: st.max, abs: flags & 4 == 0 };
-        st.bits += st.size;
+        let f = Field { bit: st.bits + i * st.size, size: st.size, min: st.min, max: st.max, abs: flags & 4 == 0 };
         if !variable || (*have && found.id != st.id) {
             continue;
         }
@@ -94,6 +106,7 @@ fn input(st: &mut State, flags: u32, found: &mut Layout, have: &mut bool) {
             _ => {}
         }
     }
+    st.bits = end;
 }
 
 /// The pointer layout described by `desc`; `None` without X and Y.

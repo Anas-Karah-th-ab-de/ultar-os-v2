@@ -13,6 +13,7 @@ mod audio;
 mod cell;
 mod display;
 mod input;
+mod km_one;
 mod media;
 mod misc;
 mod net;
@@ -23,6 +24,10 @@ mod radio;
 pub use audio::MockAudio;
 pub use display::{MockDisplay, MockRenderer};
 pub use input::MockInput;
+pub use km_one::{
+    km_one_dot_id, km_one_dot_name, KmOneBinding, KmOnePart, KmOneSource, KM_ONE_ASSUMED,
+    KM_ONE_DOT_COLUMNS, KM_ONE_DOT_ROWS, KM_ONE_FIELD_KEYS, KM_ONE_MAIN_KEYS, KM_ONE_PARTS,
+};
 pub use media::{MockCamera, MockSensors};
 pub use misc::{MockHaptics, MockLeds, MockStorage, MockTpm};
 pub use net::{MockBluetooth, MockNetwork, MockWifi};

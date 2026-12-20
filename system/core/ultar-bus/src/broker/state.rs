@@ -315,7 +315,9 @@ impl State {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "fuzzing"))]
+// the fuzzer reads the queue itself (a frame it cannot read is a finding, not `None`)
+#[cfg_attr(not(test), allow(dead_code, clippy::unwrap_used))]
 pub(crate) mod testing {
     use super::*;
     use crate::wire::read_envelope;
