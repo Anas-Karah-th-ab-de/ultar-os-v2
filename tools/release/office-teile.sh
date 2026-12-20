@@ -49,6 +49,9 @@ import re, sys, tarfile, tomllib, pathlib
 sources, to = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
 want = re.compile(r"^[^/]+/((llvm|clang)/)?(COPYING|LICEN[CS]E|NOTICE|COPYRIGHT|AUTHORS)[^/]*$"
                   r"|^[^/]+/(LICENSES|licenses)/[^/]+$|^[^/]+/docs/license\.rst$")
+# parts whose release archive carries no licence file: the copyright and permission notice from the head of these
+# files (libdrm: MIT, stated in every source file, no COPYING in the tarball)
+notice_from = {"libdrm": ["xf86drm.c", "xf86drm.h"]}
 done = set()
 for recipe in ("grafik-laufzeit", "buero-laufzeit"):
     parts = tomllib.load(open(f"tools/ultar-paketbau/pakete/{recipe}/paket.toml", "rb"))["part"]
@@ -61,6 +64,20 @@ for recipe in ("grafik-laufzeit", "buero-laufzeit"):
             sys.exit(f"no archive of {name} {part['version']} in {sources}")
         with tarfile.open(archive) as tar:
             members = [m for m in tar.getmembers() if m.isfile() and want.match(m.name)]
+            if not members and name in notice_from:
+                for m in tar.getmembers():
+                    if m.isfile() and pathlib.Path(m.name).name in notice_from[name] and m.name.count("/") == 1:
+                        text = tar.extractfile(m).read().decode("utf-8", "replace")
+                        blocks = [b for b in re.findall(r"/\*.*?\*/", text, re.S)[:3] if "Copyright" in b or "Permission" in b]
+                        if blocks:
+                            dest = to / name / f"NOTICE-{pathlib.Path(m.name).name}"
+                            dest.parent.mkdir(parents=True, exist_ok=True)
+                            dest.write_text("\n\n".join(blocks) + "\n")
+                if (to / name).is_dir():
+                    (to / name / "SOURCE").write_text(f"{part['source']}\nversion {part['version']}\nsha256 {part['sha256']}\n"
+                                                      f"licence {part.get('license', '?')}\n")
+                    done.add(name)
+                    continue
             if not members:
                 sys.exit(f"{name}: no licence text in {archive.name}")
             for m in members:
