@@ -222,7 +222,10 @@ impl State {
 
     fn notify_session(&mut self) {
         let locked = self.session.locked;
-        let wanted = Rights::SHELL.union(Rights::LOCK_SCREEN);
+        // the clipboard bridge too: it holds another device's entry while locked
+        let wanted = Rights::SHELL
+            .union(Rights::LOCK_SCREEN)
+            .union(Rights::CLIPBOARD_BRIDGE);
         let ids: Vec<ClientId> = self
             .clients
             .iter()

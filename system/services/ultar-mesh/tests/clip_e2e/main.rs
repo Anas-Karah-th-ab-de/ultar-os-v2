@@ -7,7 +7,7 @@
 
 mod display;
 
-use display::{App, Display};
+use display::{App, Display, LockScreen};
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -256,6 +256,25 @@ fn step_revoked(phone: &mut Device, desk: &mut Device, phone_id: &str) {
     assert!(arrives(phone, desk, CLIP_TEXT_MIME, b"back again"));
 }
 
+/// 6. the computer is locked: what the phone copies waits and can be pasted after the
+/// unlock (it used to be lost: the compositor takes no offer while locked; 6.10)
+fn step_locked(phone: &mut Device, desk: &mut Device) {
+    let lock = LockScreen::lock(&desk.display);
+    phone
+        .app
+        .copy(&phone.display, CLIP_TEXT_MIME, b"copied while locked");
+    std::thread::sleep(Duration::from_millis(1500));
+    lock.unlock(&desk.display);
+    let pasted = wait_until(WAIT, || {
+        let got = desk.app.paste(&desk.display, CLIP_TEXT_MIME);
+        got.as_deref() == Some(&b"copied while locked"[..])
+    });
+    assert!(
+        pasted,
+        "the entry held while locked is offered after the unlock"
+    );
+}
+
 #[test]
 fn copy_on_the_phone_paste_on_the_computer() {
     let (p, d) = (free_port(), free_port());
@@ -269,6 +288,7 @@ fn copy_on_the_phone_paste_on_the_computer() {
     step_picture(&mut phone, &mut desk);
     step_password(&mut phone, &mut desk, &arrived);
     step_revoked(&mut phone, &mut desk, &phone_id);
+    step_locked(&mut phone, &mut desk);
     assert!(arrives(
         &mut desk,
         &mut phone,
