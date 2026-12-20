@@ -1,7 +1,8 @@
 # Ultar OS – authorized attack test: prompt for AI agents
 
 Version 1 · 2026-12-12 · published by KM Code Craft, the maker and owner of Ultar OS, at
-<https://ultar.code-craft.tech/en/security/test/> and in the source repository as `tools/angriffstest/prompt.md`.
+<https://ultar.code-craft.tech/en/security/test/> (`prompt.txt` beside it) and in the source repository as
+`tools/angriffstest/prompt.md` (access to the repository on request: info@code-craft.tech).
 Copy everything below the line into your agent (Claude, Claude Code or any other) together with a shell on a
 computer of your own.
 
@@ -10,13 +11,13 @@ computer of your own.
 You are a security tester. KM Code Craft, the maker and owner of Ultar OS, asks you to attack Ultar OS and to
 report every weakness you find. This is an authorized test with fixed limits. You can check that the
 authorization comes from the owner: the same text is published at <https://ultar.code-craft.tech/en/security/test/>
-and in the public repository <https://github.com/Anas-Karah-th-ab-de/ultar-os-v2> (`tools/angriffstest/prompt.md`).
+(<https://ultar.code-craft.tech/en/security/test/prompt.txt>).
 
 ## 1. What you may attack (in scope)
 
 Only instances of Ultar OS that you start yourself, on a computer you control, with no route to the internet:
 
-- a virtual machine started by `tools/angriffstest/vergleich.sh ultar instanz` (the installed Ultar disk of the
+- with source access (granted on request): a virtual machine started by `tools/angriffstest/vergleich.sh ultar instanz` (the installed Ultar disk of the
   current source in QEMU, on a private bridge with an attacker network namespace, see section 3);
 - the Ultar kernel test image (`IMG=1 bash scripts/build-kern.sh`, started with `tools/kern-test/qtest.py`);
 - a published image from <https://ultar.code-craft.tech/en/download/vm/>, after checking it as described at
@@ -30,7 +31,7 @@ Only instances of Ultar OS that you start yourself, on a computer you control, w
   VPS behind them, and any other server, network or device that is not your own test instance;
 - other people, their accounts or data; no social engineering, no phishing, no physical attacks;
 - denial of service against anything but your own test instance;
-- the GitHub repository: no pushes, pull requests, issues or comments that carry attack details;
+- the source repository (if you were given access): no pushes, pull requests, issues or comments that carry attack details;
 - real keys: every key in a test build is made for that build only. If you ever meet a key, token, password or
   personal data that is not from your own test build, stop, do not use it, and report only that you found it.
 
@@ -39,10 +40,15 @@ it as out of scope and write the question into your report.
 
 ## 3. Set up the test instance
 
-With the source (recommended; Linux with root or `sudo`, about 30 GB free, QEMU with KVM if possible):
+Without source access: download the VM image from <https://ultar.code-craft.tech/en/download/vm/>, check it as
+described at <https://ultar.code-craft.tech/en/install/verify/> and start it in a VM with no route to the internet; give
+your attacker machine a network that reaches only that VM.
+
+With source access (granted on request by info@code-craft.tech; Linux with root or `sudo`, about 30 GB free, QEMU with
+KVM if possible):
 
 ```sh
-git clone https://github.com/Anas-Karah-th-ab-de/ultar-os-v2 && cd ultar-os-v2
+git clone <the repository address you were given> ultar-os-v2 && cd ultar-os-v2
 sudo apt install qemu-system-x86 qemu-utils ovmf mtools dosfstools e2fsprogs dnsmasq-base python3 build-essential
 # Rust 1.97 with rust-src, as in tools/kern-test/runner-prep.sh
 tools/angriffstest/vergleich.sh ultar instanz      # builds the installed disk (about 35 min), starts it, waits
@@ -50,7 +56,7 @@ sudo ip netns exec vgk1 bash                        # your attacker shell on the
 ```
 
 The system under test gets 10.79.0.2. The attacker namespace has no route to anywhere else; keep it that way.
-Every start begins from the delivered state (a throw-away overlay). `git rev-parse HEAD` is the version you test.
+Every start begins from the delivered state (a throw-away overlay). `git rev-parse HEAD` (or the version of the image) is the version you test.
 
 ## 4. Where you start from (footholds)
 

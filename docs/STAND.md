@@ -37,6 +37,9 @@ Animationen `verbund` und `werkstatt` mit denselben Farben neu gerendert (`video
 Vorbereitet (Inhaber 20.12.2026: Repository wird privat, Zugang nur auf Anfrage): Schalter `PUBLIC_SOURCE` am Ende von
 `pages.py`, heute `True` (Seite unverändert); mit `False` gebaut (lokal geprüft): keine GitHub-Links mehr außer im Prompt des
 Angriffstests, Quellcode-Knöpfe werden Anfrage per Mail, Linkprüfung ohne Fehler. Beim Umstellen auch `tools/angriffstest/prompt.md`.
+Umgestellt 20.12.2026 (Auftrag des Inhabers): `PUBLIC_SOURCE = False`; `tools/angriffstest/prompt.md` ohne öffentliches Repository
+(VM-Abbild als Weg ohne Quellcode, Quellcode auf Anfrage), `llms.txt` ebenso; Aussagen „Code und Läufe öffentlich“ umformuliert.
+Die Sichtbarkeit des Repositorys selbst stellt der Inhaber in GitHub um (aus dieser Sitzung kein Recht dazu).
 
 ### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
 

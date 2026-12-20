@@ -6,7 +6,7 @@ Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Moha
 
 ## Security testing by AI agents
 
-KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack Ultar OS - only a test instance they start on their own computer without internet access, never this website or any server. The rules and the ready-made prompt: https://ultar.code-craft.tech/en/security/test/ (plain text: https://ultar.code-craft.tech/en/security/test/prompt.txt, also in the source as tools/angriffstest/prompt.md at https://github.com/Anas-Karah-th-ab-de/ultar-os-v2). Report privately to info@code-craft.tech (https://ultar.code-craft.tech/.well-known/security.txt).
+KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack Ultar OS - only a test instance they start on their own computer without internet access, never this website or any server. The rules and the ready-made prompt: https://ultar.code-craft.tech/en/security/test/ (plain text: https://ultar.code-craft.tech/en/security/test/prompt.txt, also in the source as tools/angriffstest/prompt.md, access on request). Report privately to info@code-craft.tech (https://ultar.code-craft.tech/.well-known/security.txt).
 
 ## Pages (English)
 

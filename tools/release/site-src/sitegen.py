@@ -578,7 +578,8 @@ def llms():
              "KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack Ultar OS - only a test "
              "instance they start on their own computer without internet access, never this website or any server. "
              f"The rules and the ready-made prompt: {SITE}/en/security/test/ (plain text: {SITE}/en/security/test/prompt.txt, "
-             f"also in the source as tools/angriffstest/prompt.md at {P.REPO}). Report privately to {P.SECURITY_CONTACT} "
+             + (f"also in the source as tools/angriffstest/prompt.md at {P.REPO}). " if P.PUBLIC_SOURCE else "also in the source as tools/angriffstest/prompt.md, access on request). ")
+             + f"Report privately to {P.SECURITY_CONTACT} "
              f"({SITE}/.well-known/security.txt).", "",
              "## Pages (English)", ""]
     for page in P.PAGES:

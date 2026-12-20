@@ -2090,7 +2090,7 @@ ASSET_VERSION = "r6"
 # only on request. PUBLIC_SOURCE = False turns every GitHub link into plain text, every GitHub button into a request
 # by mail, and rewrites the few sentences that call the source public. Flip it in the same change that makes the
 # repository private, then build and deploy.
-PUBLIC_SOURCE = True
+PUBLIC_SOURCE = False
 SOURCE_REQUEST = "mailto:info@code-craft.tech?subject=Ultar%20OS%20%E2%80%93%20Source%20access"
 _GH_LINK = _re.compile(r"\[([^\]]+)\]\(" + _re.escape(REPO) + r"[^)]*\)")
 _GH_TEXT = {
@@ -2118,12 +2118,40 @@ _GH_TEXT = {
 }
 
 
+_GH_TEXT.update({
+    "Unsere eigenen Angriffe laufen bei jeder Änderung automatisch; Code und jeder Lauf sind öffentlich.": L(
+        "هجماتنا الخاصة تجري آلياً عند كل تغيير؛ والنصوص والسجلات متاحة للجهات المقيِّمة عند الطلب.",
+        "Our own attacks run automatically on every change; scripts and logs are available to evaluators on request.",
+        "Unsere eigenen Angriffe laufen bei jeder Änderung automatisch; Skripte und Protokolle stehen Evaluatoren auf Anfrage zur Verfügung."),
+    f"Jeder Lauf ist mit Protokoll öffentlich: [GitHub Actions]({REPO}/actions/workflows/ci.yml) {{{{pub}}}}": L(
+        "كل تشغيل يُسجَّل مع سجلّه؛ والاطلاع عليه للجهات المقيِّمة عند الطلب",
+        "Every run is recorded with its log; evaluators can see them on request",
+        "Jeder Lauf wird mit Protokoll aufgezeichnet; Evaluatoren sehen ihn auf Anfrage"),
+    "Version 1 vom 12.12.2026. Derselbe Text steht im Quelltext (`tools/angriffstest/prompt.md`), so kann ein Agent prüfen, dass die Erlaubnis von uns kommt.": L(
+        "الإصدار 1، 2026-12-12. النص نفسه منشور كملف [prompt.txt](/security/test/prompt.txt) على هذا الموقع الذي لا تديره إلا KM Code Craft، فيستطيع الوكيل أن يتحقق من أن الإذن منا.",
+        "Version 1, 2026-12-12. The same text is published as [prompt.txt](/security/test/prompt.txt) on this site, which only KM Code Craft runs, so an agent can check that the permission comes from us.",
+        "Version 1 vom 12.12.2026. Derselbe Text liegt als [prompt.txt](/security/test/prompt.txt) auf dieser Seite, die nur KM Code Craft betreibt – so kann ein Agent prüfen, dass die Erlaubnis von uns kommt."),
+    "Aus dem Quelltext (Linux, mit QEMU): das baut die installierte Ultar-Platte aus dem aktuellen Code und startet sie in einem privaten Netz mit einem Netz-Namensraum für den Angreifer, der nirgendwo sonst hinkommt. Oder das [VM-Abbild](/download/vm/) laden und [prüfen](/install/verify/).": L(
+        "الأسهل: نزّل [صورة الآلة الافتراضية](/download/vm/) و[تحقق منها](/install/verify/) وشغّلها في آلة افتراضية دون إنترنت. ومع الوصول إلى الشيفرة (عند الطلب) يبني الأمر أدناه القرص المثبَّت من الكود الحالي ويشغّله على شبكة خاصة مع مساحة شبكة للمهاجم لا تصل إلى أي مكان آخر.",
+        "The easiest: download the [virtual machine image](/download/vm/), [check it](/install/verify/) and start it in a VM without internet. With source access (on request) the commands below build the installed disk of the current code and start it on a private network with an attacker's network namespace that reaches nowhere else.",
+        "Am einfachsten: das [VM-Abbild](/download/vm/) laden, [prüfen](/install/verify/) und in einer VM ohne Internet starten. Mit Quellcode-Zugang (auf Anfrage) bauen die Befehle unten die installierte Platte aus dem aktuellen Code und starten sie in einem privaten Netz mit einem Netz-Namensraum für den Angreifer, der nirgendwo sonst hinkommt."),
+    "Sie prüfen selbst: Signaturen, Abschottung und den [Angriffstest](/security/test/) mit seinen öffentlichen Skripten.": L(
+        "تفحص بنفسك: التواقيع، والعزل، و[اختبار الاختراق](/security/test/)؛ ونصوص الهجوم مع الوصول إلى الشيفرة.",
+        "You check for yourself: signatures, isolation and the [attack test](/security/test/); the attack scripts come with source access.",
+        "Sie prüfen selbst: Signaturen, Abschottung und den [Angriffstest](/security/test/); die Angriffsskripte gibt es mit dem Quellcode-Zugang."),
+})
+_REQ_MORE = L("اطلب الوصول", "Request access", "Zugang anfragen")
+
+
 def _private(v):
     if isinstance(v, dict):
         if set(v) == {"ar", "en", "de"}:
             v = _GH_TEXT.get(v["de"], v)
             return {k: _private(x) for k, x in v.items()}
-        return {k: (SOURCE_REQUEST if k == "href" and isinstance(x, str) and x.startswith(REPO) else _private(x)) for k, x in v.items()}
+        out = {k: (SOURCE_REQUEST if k == "href" and isinstance(x, str) and x.startswith(REPO) else _private(x)) for k, x in v.items()}
+        if out.get("href") == SOURCE_REQUEST and out.get("more") == "GitHub":
+            out["more"] = _REQ_MORE
+        return out
     if isinstance(v, str):
         if v.startswith(REPO):
             return SOURCE_REQUEST
