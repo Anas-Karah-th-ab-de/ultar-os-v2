@@ -40,8 +40,12 @@ pub struct Alt {
     pub rates: Vec<u32>,
     /// `rates` is a range.
     pub continuous: bool,
-    /// The endpoint has a sampling frequency control (the rate must be set).
+    /// The endpoint has a sampling frequency control (the rate must be set). Class 2.0: the
+    /// clock is programmable.
     pub rate_control: bool,
+    /// Class 2.0: the clock the setting runs on (the rate is set there, not at the endpoint);
+    /// `None`: class 1.0.
+    pub clock: Option<crate::v2::Clock>,
 }
 
 impl Alt {
@@ -127,6 +131,7 @@ impl Reading {
                 rates: core::mem::take(&mut self.rates),
                 continuous: self.continuous,
                 rate_control: self.rate_control,
+                clock: None,
             });
         }
         *self = Reading::default();
@@ -157,7 +162,8 @@ impl Reading {
     }
 }
 
-/// Every usable alternate setting of the configuration descriptor `cd` (Audio 1.0 only).
+/// Every usable alternate setting of the configuration descriptor `cd` (Audio 1.0 only; 2.0:
+/// [`crate::v2::alts_with`]).
 pub fn alts(cd: &[u8]) -> Vec<Alt> {
     let mut out = Vec::new();
     let mut cur = Reading::default();
@@ -211,9 +217,21 @@ fn choose(alts: &[Alt], records: bool) -> Option<Choice> {
 }
 
 /// The streams the driver runs for the card with configuration descriptor `cd`; `None`: no
-/// usable audio streaming interface.
+/// usable audio streaming interface. Class 1.0 only: [`layout_with`] also takes 2.0 cards.
 pub fn layout(cd: &[u8]) -> Option<Layout> {
-    let all = alts(cd);
+    pick(alts(cd))
+}
+
+/// Like [`layout`], for cards of both classes: `ask` sends the RANGE request of a 2.0 clock
+/// ([`crate::v2::range_request`]) and returns the answer (`None`: no answer).
+pub fn layout_with(
+    cd: &[u8],
+    ask: impl FnMut(&crate::v2::Clock) -> Option<Vec<u8>>,
+) -> Option<Layout> {
+    pick(crate::v2::alts_with(cd, ask))
+}
+
+fn pick(all: Vec<Alt>) -> Option<Layout> {
     let layout = Layout {
         play: choose(&all, false),
         record: choose(&all, true),
@@ -381,10 +399,11 @@ pub(crate) mod tests {
         d.extend(format(2, 16, &[48_000]));
         d.extend(endpoint(0x01, 0x09, 192, false));
         assert!(layout(&d).is_none());
-        // Audio Class 2.0 (protocol 0x20)
+        // Audio Class 2.0 (protocol 0x20) is not read as 1.0 (`v2` reads it)
         let mut v2 = setting(1, 1, 0x01, 2, 16, &[48_000]);
         v2[7] = 0x20;
         assert!(layout(&v2).is_none());
+        assert!(layout_with(&v2, |_| None).is_none());
         // a setting without an endpoint, a feedback endpoint alone
         let mut none = iface(1, 1, 0);
         none.extend(general(FORMAT_PCM));
