@@ -95,6 +95,11 @@ pub struct Sheet {
     pub phase: Phase,
     /// What the person grants (starts with nothing).
     pub choices: Choices,
+    /// What the file is, once the service read it.
+    pub source: Option<Source>,
+    /// The Store page to open once (`store://app/<component>`): the component this file needs
+    /// is not installed, so the Store offers it instead of a dead end (DEMO-1).
+    pub store_page: Option<String>,
 }
 
 impl Sheet {
@@ -105,13 +110,28 @@ impl Sheet {
             path,
             phase: Phase::Reading,
             choices: Choices::default(),
+            source: None,
+            store_page: None,
         }
+    }
+
+    /// The component is missing: say which one and let the Store offer it.
+    fn needs_component(&mut self) -> Phase {
+        let source = self.source.unwrap_or(Source::Deb);
+        self.store_page = Some(format!("store://app/{}", component_of(source)));
+        Phase::Problem(runtime_missing_key(source))
     }
 
     /// The service's answer to `foreign.inspect`.
     pub fn inspected(&mut self, answer: Result<InspectOutcome, PortError>) {
+        if let Ok(InspectOutcome::Found(i)) = &answer {
+            self.source = Some(i.source);
+        }
         self.phase = match answer {
             Ok(InspectOutcome::Found(i)) if i.installable => Phase::Ready(i),
+            Ok(InspectOutcome::Found(i)) if matches!(i.refusal, Some(Refusal::RuntimeMissing)) => {
+                self.needs_component()
+            }
             Ok(InspectOutcome::Found(i)) => Phase::Problem(match i.refusal {
                 Some(r) => refusal_key(r),
                 None => not_installable(i.source),
@@ -172,7 +192,7 @@ impl Sheet {
                 percent: 0,
             },
             Ok(InstallOutcome::NotAvailable) => Phase::Problem("files.foreign.not_yet"),
-            Ok(InstallOutcome::RuntimeMissing) => Phase::Problem("files.foreign.runtime_missing"),
+            Ok(InstallOutcome::RuntimeMissing) => self.needs_component(),
             Ok(InstallOutcome::Busy) => Phase::Problem("files.foreign.busy"),
             Ok(InstallOutcome::Invalid) => Phase::Problem("files.foreign.invalid"),
             Err(e) => Phase::Problem(service_key(e)),
@@ -210,6 +230,24 @@ impl Sheet {
 }
 
 /// i18n key of a source's kind ("Linux program").
+/// The Store component that runs apps of this kind (catalogue ids, `tools/release/catalog`).
+pub fn component_of(source: Source) -> &'static str {
+    match source {
+        Source::Exe | Source::Msi => "foreign.windows-programs",
+        Source::Apk => "foreign.android-apps",
+        Source::Deb | Source::Unknown => "foreign.linux-programs",
+    }
+}
+
+/// What the sheet says when that component is missing (the Store opens beside it).
+pub fn runtime_missing_key(source: Source) -> &'static str {
+    match source {
+        Source::Exe | Source::Msi => "files.foreign.runtime_missing_windows",
+        Source::Apk => "files.foreign.runtime_missing_android",
+        Source::Deb | Source::Unknown => "files.foreign.runtime_missing",
+    }
+}
+
 pub fn kind_key(source: Source) -> &'static str {
     match source {
         Source::Deb => "files.foreign.kind.linux",
@@ -361,6 +399,23 @@ mod tests {
         assert_eq!(s.job(), Some(4));
         assert!(s.progress(&p(4, Step::Done)));
         assert_eq!(s.phase, Phase::Done(vec!["foreign.deb-mousepad".into()]));
+    }
+
+    #[test]
+    fn a_missing_component_opens_its_store_page() {
+        let mut s = Sheet::new("setup.exe", "/areas/downloads/setup.exe".into());
+        s.inspected(Ok(found(Source::Exe, true)));
+        s.started(Ok(InstallOutcome::RuntimeMissing));
+        assert_eq!(s.phase, Phase::Problem("files.foreign.runtime_missing_windows"));
+        assert_eq!(s.store_page.as_deref(), Some("store://app/foreign.windows-programs"));
+        let mut a = Sheet::new("x.apk", "/areas/downloads/x.apk".into());
+        let mut i = found(Source::Apk, false);
+        if let InspectOutcome::Found(f) = &mut i {
+            f.refusal = Some(Refusal::RuntimeMissing);
+        }
+        a.inspected(Ok(i));
+        assert_eq!(a.phase, Phase::Problem("files.foreign.runtime_missing_android"));
+        assert_eq!(a.store_page.as_deref(), Some("store://app/foreign.android-apps"));
     }
 
     #[test]
