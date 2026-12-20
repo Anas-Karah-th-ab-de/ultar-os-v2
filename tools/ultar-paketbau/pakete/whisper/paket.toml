@@ -4,8 +4,8 @@
 # the service starts `whisper-server` on the loopback address only when a spoken request has to
 # be turned into text, and stops it when it has been idle.
 #
-# CPU only. Built for SSE4.2 only, like `llama`: the Ultar kernel does not save the wider registers
-# (AVX) of a program yet, so code using them is stopped there. The multilingual models (tiny, base,
+# CPU only. Built for SSE4.2 only, like `llama`: the Ultar kernel saves the AVX state since
+# 2026-11-26, an AVX2 build waits for a measurement on the Beelink (OFFEN-PLAN 3.17). The multilingual models (tiny, base,
 # small, medium; Arabic, English, German) are data files (ggml-<name>.bin), not part of this package;
 # they come with the offline update.
 #
