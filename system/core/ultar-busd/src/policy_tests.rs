@@ -310,14 +310,19 @@ fn the_camera_service_gets_exactly_its_part() {
     assert!(policy.may_call(&camerad, "launcher", "list"));
     assert!(policy.may_call(&camerad, "foreign", "cameras"));
     assert!(policy.may_subscribe(&camerad, &topic("foreign.changed")));
+    // the global switch `privacy.camera` (OFFEN-PLAN 11.12): read at start, followed after;
+    // it may read settings, never change one
+    assert!(policy.may_call(&camerad, "settings", "get"));
+    assert!(policy.may_subscribe(&camerad, &topic("settings.changed")));
     for (service, method) in [
+        ("settings", "set"),
+        ("settings", "reset"),
         ("foreign", "microphones"),
         ("foreign", "set_android"),
         ("foreign", "list"),
         ("launcher", "start"),
         ("launcher", "grant"),
         ("audio", "capture"),
-        ("settings", "get"),
         ("notify", "post"),
     ] {
         assert!(

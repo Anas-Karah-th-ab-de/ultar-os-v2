@@ -22,7 +22,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed"]
+subscribe = ["foreign.changed", "settings.changed"]
 call = ["launcher.list", "foreign.cameras"]
 publish = ["sensor.camera"]
 
@@ -224,7 +224,7 @@ const NATIVE_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed"]
+subscribe = ["foreign.changed", "settings.changed"]
 call = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
 publish = ["sensor.camera"]
 
