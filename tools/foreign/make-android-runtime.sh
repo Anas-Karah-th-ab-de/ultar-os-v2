@@ -147,6 +147,9 @@ cat >"$BUILD/src/build-inside.sh" <<'INSIDE'
 #!/bin/sh
 # Runs in the build tree: builds and installs everything into / and lists what came new.
 set -eux
+# The caller's JAVA_HOME (sudo -E on a GitHub runner: temurin, not in this tree) made meson's jni
+# dependency point at missing headers: "jni.h: No such file or directory" in libandroid (DEMO-1, 20.12.2026)
+unset JAVA_HOME JDK_HOME
 J=$1
 LIB=lib/$2   # the machine's library directory (x86_64-linux-gnu, aarch64-linux-gnu)
 touch /.stamp
