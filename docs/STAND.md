@@ -31,6 +31,8 @@ Bildschirmfotos neu (20.12.2026): `tools/vm/vmware-input-e2e.sh` (`INPUT_RUNS=us
 f27261d (Ausgabe 0.9.9 + Webseite) – `MAKE-VMWARE: ALLES OK`, `VMWARE-INPUT-E2E: ALLES OK` (QEMU/KVM); daraus `shots.py --qemu` die
 `qemu-*`-Bilder und die Link-Vorschauen `og-*.png` (Text jetzt Release 1 · 0.9.9 statt Pre-Production · 0.9). G1 war per SSH
 nicht erreichbar.
+Farben der Webseite und der Link-Vorschauen auf das Systemthema „Noir“ (`design/tokens.toml`) umgestellt (Grund #0B0D11, Flächen
+#14171D/#1B1F27, Gold #D4A72C); Lighthouse-Barrierefreiheit danach weiter 100 (`/en/security/`, `/`), Playwright ohne Befund.
 
 ### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
 

@@ -1,5 +1,5 @@
 /* ultar.code-craft.tech – one stylesheet for every page (no inline styles: CSP 'self'). */
-:root{--bg:#0B0D12;--bg2:#07080B;--band:#0F1218;--card:#12151C;--card2:#161A23;--line:#232836;--tx:#ECEDEF;--mu:#9AA0AC;--gold:#C9A227;--gold2:#E6C65A;--on:#10100A;--no:#E08A7A;--new:#7FB8E6;--w:1200px}
+:root{/* the system's own theme "Noir" (design/tokens.toml [theme.dark]): ground, surface, raised, line, text, accent */--bg:#0B0D11;--bg2:#090B0E;--band:#101318;--card:#14171D;--card2:#1B1F27;--line:#262B35;--tx:#ECEEF2;--mu:#9AA1AD;--gold:#D4A72C;--gold2:#DDB54A;--on:#14110A;--no:#F06E66;--new:#7FB2FF;--ok:#6FD08C;--warn:#E0A33A;--hover:#232833;--w:1200px}
 *{box-sizing:border-box}
 html{scroll-behavior:smooth;scroll-padding-top:5.5rem}
 body{margin:0;background:var(--bg);color:var(--tx);font:16px/1.7 system-ui,-apple-system,"Segoe UI","Noto Sans Arabic","Noto Naskh Arabic","Noto Sans",Tahoma,sans-serif;-webkit-text-size-adjust:100%}
@@ -15,7 +15,7 @@ code{font-family:ui-monospace,"Cascadia Mono","Noto Sans Mono",Consolas,monospac
 .small{font-size:.88rem}
 
 /* ---- header and navigation */
-.top{position:sticky;top:0;z-index:10;background:rgba(9,11,15,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.top{position:sticky;top:0;z-index:10;background:rgba(11,13,17,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
 .bar{position:relative;max-width:var(--w);margin:0 auto;display:flex;align-items:center;gap:1rem;padding:.55rem clamp(1rem,4vw,2rem);min-height:64px}
 .brand{flex-shrink:0;display:flex;align-items:center;gap:.6rem;text-decoration:none;color:var(--tx);font-weight:700;white-space:nowrap}
 .brand img{height:38px;width:auto}
@@ -64,7 +64,7 @@ code{font-family:ui-monospace,"Cascadia Mono","Noto Sans Mono",Consolas,monospac
 .cta{display:flex;gap:.7rem;flex-wrap:wrap;margin-top:1.6rem}
 
 /* ---- hero and page head */
-.hero{background:radial-gradient(1200px 500px at 50% -10%,rgba(201,162,39,.13),transparent 70%),linear-gradient(180deg,var(--bg),var(--bg2));border-bottom:1px solid var(--line)}
+.hero{background:radial-gradient(1200px 500px at 50% -10%,rgba(212,167,44,.13),transparent 70%),linear-gradient(180deg,var(--bg),var(--bg2));border-bottom:1px solid var(--line)}
 .hero-in{max-width:var(--w);margin:0 auto;padding:clamp(2.5rem,7vw,5.5rem) clamp(1rem,4vw,2rem);display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(1.5rem,4vw,3.5rem);align-items:center}
 .badge{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:.3rem .9rem;color:var(--gold2);font-size:.85rem;margin:0 0 1.1rem}
 h1{font-size:clamp(2rem,5vw,3.4rem);line-height:1.15;margin:.1rem 0 1rem;letter-spacing:-.01em}
@@ -103,7 +103,7 @@ p{margin:0 0 1rem}
 .ladder{list-style:none;counter-reset:l;margin:0;padding:1.2rem;display:grid;gap:.7rem;background:var(--card);border:1px solid var(--line);border-radius:18px}
 .ladder li{counter-increment:l;position:relative;padding:.8rem 1rem;padding-inline-start:3.4rem;border-radius:12px;background:var(--card2);border:1px solid var(--line)}
 .ladder li::before{content:counter(l);position:absolute;inset-inline-start:.9rem;top:.85rem;width:1.8rem;height:1.8rem;border-radius:50%;border:2px solid var(--gold);color:var(--gold2);font-weight:800;display:grid;place-items:center;font-size:.9rem}
-.ladder li:first-child{border-color:rgba(201,162,39,.55)}
+.ladder li:first-child{border-color:rgba(212,167,44,.55)}
 .ladder b{display:block}
 .ladder span{color:var(--mu);font-size:.92rem}
 .tags{display:flex;flex-wrap:wrap;gap:.5rem;margin:1.4rem 0 0}
@@ -166,8 +166,8 @@ td{background:var(--card)}
 .rel{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:1.3rem}
 .rel h3{display:flex;justify-content:space-between;gap:.5rem 1rem;flex-wrap:wrap;align-items:baseline;font-size:1.2rem}
 .chip{display:inline-block;border:1px solid var(--line);border-radius:999px;padding:.1rem .65rem;font-size:.8rem;color:var(--mu);font-weight:600}
-.chip.beta{color:var(--gold2);border-color:rgba(201,162,39,.5)}
-.chip.experimental{color:var(--new);border-color:rgba(127,184,230,.5)}
+.chip.beta{color:var(--gold2);border-color:rgba(212,167,44,.5)}
+.chip.experimental{color:var(--new);border-color:rgba(127,178,255,.5)}
 .rel .notes{color:var(--mu);margin:.6rem 0 .4rem}
 .files{list-style:none;padding:0;margin:.4rem 0 0;display:grid;gap:.7rem}
 .files li{border-top:1px solid var(--line);padding-top:.8rem;display:grid;gap:.45rem}
@@ -194,7 +194,7 @@ td{background:var(--card)}
 /* ---- evidence marks: every claim says how far it is proven (Gerät, Emulator, Linux, gebaut, Ziel) */
 .ev{display:inline-flex;align-items:center;gap:.35rem;font-size:.74rem;font-weight:650;line-height:1.3;padding:.14rem .55rem;border-radius:999px;border:1px solid currentColor;white-space:nowrap;vertical-align:.12em;margin-inline-start:.35rem}
 .ev::before{content:"";width:.42rem;height:.42rem;border-radius:50%;background:currentColor;flex-shrink:0}
-.ev.dev{color:#7FD1A0}.ev.ci{color:var(--new)}.ev.lab{color:#C3B2F0}.ev.built{color:var(--mu)}.ev.pub{color:var(--gold2)}
+.ev.dev{color:var(--ok)}.ev.ci{color:var(--new)}.ev.lab{color:#C3B2F0}.ev.built{color:var(--mu)}.ev.pub{color:var(--gold2)}
 .ev.goal{color:var(--gold2);border-style:dashed}.ev.goal::before{background:none;border:1.5px solid currentColor}
 .evlegend{display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin:.4rem 0 1rem;color:var(--mu);font-size:.88rem;align-items:center}
 .evlegend .ev{margin:0}
@@ -224,7 +224,7 @@ td{background:var(--card)}
 .dg .bx{fill:var(--card2);stroke:var(--line);stroke-width:1.5}
 .dg .bx.hi{fill:#1d1a10;stroke:var(--gold)}
 .dg .bx.mu{fill:var(--bg2)}
-.dg .bx.warn{fill:#20170f;stroke:#C98A3A}
+.dg .bx.warn{fill:#20170f;stroke:var(--warn)}
 .dg .bx.num{fill:var(--bg2)}
 .dg .bx.num.hi{fill:var(--gold);stroke:var(--gold)}
 .dg text{font-family:inherit}
@@ -238,8 +238,8 @@ td{background:var(--card)}
 .dg .ln.dash{stroke-dasharray:6 5}
 .dg .ah{fill:var(--gold)}
 .dg .grid{stroke:var(--line);stroke-width:1}
-.dg .grid.strong{stroke:#3a4152}
-.dg .bar{fill:#7d6a2c}
+.dg .grid.strong{stroke:#323844}
+.dg .bar{fill:#8A6E1F}
 .dg .bar.hi{fill:var(--gold)}
 .dg .track{fill:var(--bg2);stroke:var(--line)}
 

@@ -2084,4 +2084,4 @@ NAV[:] = _clean(NAV)
 for _k in list(SUBNAV):
     SUBNAV[_k] = _clean(SUBNAV[_k])
 FOOTER[:] = _clean(FOOTER)
-ASSET_VERSION = "r4"
+ASSET_VERSION = "r5"
