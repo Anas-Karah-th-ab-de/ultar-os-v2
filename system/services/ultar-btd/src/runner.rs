@@ -141,6 +141,8 @@ pub struct DeviceView {
     pub connected: bool,
     /// Input devices registered from it.
     pub input: bool,
+    /// Battery level the connected device reported (percent; LE HID, 4.2d).
+    pub battery: Option<u8>,
 }
 
 /// What the service reads.
@@ -360,6 +362,7 @@ fn publish(host: &Host, inputs: &[u32], shared: &Mutex<Shared>) {
                 paired: true,
                 connected: host.connected(&b.addr),
                 input: host.connected(&b.addr) && !inputs.is_empty() && host.input_from(&b.addr),
+                battery: host.battery(&b.addr),
             }
         })
         .collect();
@@ -374,6 +377,7 @@ fn publish(host: &Host, inputs: &[u32], shared: &Mutex<Shared>) {
                 paired: false,
                 connected: host.connected(&d.addr),
                 input: false,
+                battery: host.battery(&d.addr),
             });
         }
     }
