@@ -129,6 +129,46 @@ fn cut(text: &str, max: usize) -> &str {
     &text[..end]
 }
 
+/// The time left until `until` (`None`: it is over).
+fn left(until: std::time::Instant) -> Option<Duration> {
+    until.checked_duration_since(std::time::Instant::now())
+}
+
+/// Reads the events of an answer until `[DONE]`; `words` gets each piece. `None` when the
+/// stream failed, ended without `[DONE]` or the time ran out.
+fn read_events(
+    reader: &mut BufReader<std::io::Take<UnixStream>>,
+    until: std::time::Instant,
+    words: &mut dyn FnMut(&str),
+) -> Option<String> {
+    let mut text = String::new();
+    let mut line = String::new();
+    loop {
+        line.clear();
+        reader
+            .get_ref()
+            .get_ref()
+            .set_read_timeout(Some(left(until)?))
+            .ok()?;
+        // the stream ended without [DONE]: the answer is not whole
+        if reader.read_line(&mut line).ok()? == 0 {
+            return None;
+        }
+        match stream_line(&line) {
+            StreamLine::Words(w) => {
+                let w = cut(&w, MAX_ANSWER - text.len());
+                if !w.is_empty() {
+                    text.push_str(w);
+                    words(w);
+                }
+            }
+            StreamLine::End => return (!text.is_empty()).then_some(text),
+            StreamLine::Failed => return None,
+            StreamLine::Nothing => {}
+        }
+    }
+}
+
 /// The model service behind its socket.
 #[derive(Clone, Debug)]
 pub struct Backend {
@@ -280,7 +320,19 @@ impl Backend {
             body["response_format"] = json!({"type": "json_object"});
             body["temperature"] = json!(0);
         }
-        let body = body.to_string();
+        let until = std::time::Instant::now() + wait;
+        let mut reader = self.open_events(&body.to_string(), until)?;
+        read_events(&mut reader, until, words)
+    }
+
+    /// Sends a streaming request and reads the head: the reader stands at the first event
+    /// when the reply is a status 200 with an event stream (`None` otherwise – an error comes
+    /// as JSON).
+    fn open_events(
+        &self,
+        body: &str,
+        until: std::time::Instant,
+    ) -> Option<BufReader<std::io::Take<UnixStream>>> {
         let mut stream = UnixStream::connect(&self.socket).ok()?;
         stream.set_write_timeout(Some(LOOK_TIME)).ok()?;
         let head = format!(
@@ -290,11 +342,8 @@ impl Backend {
         );
         stream.write_all(head.as_bytes()).ok()?;
         stream.write_all(body.as_bytes()).ok()?;
-        let until = std::time::Instant::now() + wait;
-        let left = || until.checked_duration_since(std::time::Instant::now());
-        stream.set_read_timeout(Some(left()?)).ok()?;
+        stream.set_read_timeout(Some(left(until)?)).ok()?;
         let mut reader = BufReader::new(stream.take(LONGEST_REPLY));
-        // the head: a status 200 with an event stream, else nothing (an error comes as JSON)
         let mut line = String::new();
         reader.read_line(&mut line).ok()?;
         if line.split_whitespace().nth(1) != Some("200") {
@@ -309,39 +358,9 @@ impl Backend {
             let lower = line.to_ascii_lowercase();
             events |= lower.starts_with("content-type:") && lower.contains("text/event-stream");
             if line.trim_end().is_empty() {
-                break;
+                return events.then_some(reader);
             }
         }
-        if !events {
-            return None;
-        }
-        let mut text = String::new();
-        loop {
-            line.clear();
-            reader
-                .get_ref()
-                .get_ref()
-                .set_read_timeout(Some(left()?))
-                .ok()?;
-            if reader.read_line(&mut line).ok()? == 0 {
-                // the stream ended without [DONE]: the answer is not whole
-                return None;
-            }
-            match stream_line(&line) {
-                StreamLine::Words(w) => {
-                    let room = MAX_ANSWER - text.len();
-                    let w = cut(&w, room);
-                    if !w.is_empty() {
-                        text.push_str(w);
-                        words(w);
-                    }
-                }
-                StreamLine::End => break,
-                StreamLine::Failed => return None,
-                StreamLine::Nothing => {}
-            }
-        }
-        (!text.is_empty()).then_some(text)
     }
 
     /// Lets an installed model that sees pictures answer about `jpeg`; `None` when there is

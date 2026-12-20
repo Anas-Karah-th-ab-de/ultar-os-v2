@@ -45,19 +45,9 @@ struct Scene {
     cards: Arc<Mutex<Vec<Card>>>,
 }
 
-fn scene(tag: &str) -> Scene {
-    let identities = [
-        "system.launcher",
-        "system.agentd",
-        "system.mesh",
-        "system.shell",
-        "app.files",
-    ];
-    let world = World::new(tag, &policy(), &identities);
-    let areas = world.subdir("areas");
-    std::fs::create_dir_all(areas.join("documents")).unwrap();
-    // the launcher: its hand-over code, the Files window started by the test
-    let handover = Arc::new(Handover::new(Some(areas.clone()), None));
+/// The launcher: its real hand-over code; the Files window is started by the test (the URIs).
+fn launcher(world: &World, areas: &std::path::Path) -> Arc<Mutex<Vec<String>>> {
+    let handover = Arc::new(Handover::new(Some(areas.to_owned()), None));
     let launcher = world.client("system.launcher");
     let picks = launcher.subscribe::<Picked>().unwrap();
     let follower = Arc::clone(&handover);
@@ -78,7 +68,11 @@ fn scene(tag: &str) -> Scene {
             })
         })
     });
-    // the mesh: redeems the ticket at the launcher and offers the file to the device
+    started
+}
+
+/// The mesh: redeems the ticket at the launcher, reads the file, offers it to the device.
+fn mesh(world: &World) -> Got {
     let got = Got::default();
     let mesh = world.client("system.mesh");
     let endpoint = mesh.register("mesh").unwrap();
@@ -97,37 +91,48 @@ fn scene(tag: &str) -> Scene {
                 let mut file = std::fs::File::from(fds.remove(0));
                 file.read_to_end(&mut content).unwrap();
                 seen.lock().unwrap().push((reply.name, content));
-                Ok(SendOutcome::Offered {
-                    offer: 1,
-                    target: Target {
-                        device: call.device,
-                        name: "Phone".into(),
-                        kind: DeviceKind::Phone,
-                        stage: Stage::File,
-                    },
-                })
+                let target = Target {
+                    device: call.device,
+                    name: "Phone".into(),
+                    kind: DeviceKind::Phone,
+                    stage: Stage::File,
+                };
+                Ok(SendOutcome::Offered { offer: 1, target })
             });
         })
     });
-    // the shell watches the helper's progress and cards
+    got
+}
+
+/// Everything of topic `T` the shell sees.
+fn watch<T: ultar_bus::Topic + Send + 'static>(shell: &Client) -> Arc<Mutex<Vec<T>>> {
+    let seen: Arc<Mutex<Vec<T>>> = Arc::default();
+    let watched = shell.subscribe::<T>().unwrap();
+    let (into, keep) = (Arc::clone(&seen), shell.clone());
+    std::thread::spawn(move || {
+        let _keep = keep;
+        while let Ok(t) = watched.recv() {
+            into.lock().unwrap().push(t);
+        }
+    });
+    seen
+}
+
+fn scene(tag: &str) -> Scene {
+    let identities = [
+        "system.launcher",
+        "system.agentd",
+        "system.mesh",
+        "system.shell",
+        "app.files",
+    ];
+    let world = World::new(tag, &policy(), &identities);
+    let areas = world.subdir("areas");
+    std::fs::create_dir_all(areas.join("documents")).unwrap();
+    let started = launcher(&world, &areas);
+    let got = mesh(&world);
     let shell = world.client("system.shell");
-    let (progress, cards): (Arc<Mutex<Vec<Progress>>>, Arc<Mutex<Vec<Card>>>) =
-        (Arc::default(), Arc::default());
-    let watched = shell.subscribe::<Progress>().unwrap();
-    let into = Arc::clone(&progress);
-    std::thread::spawn(move || {
-        while let Ok(p) = watched.recv() {
-            into.lock().unwrap().push(p);
-        }
-    });
-    let watched = shell.subscribe::<Card>().unwrap();
-    let into = Arc::clone(&cards);
-    std::thread::spawn(move || {
-        let _keep = shell;
-        while let Ok(c) = watched.recv() {
-            into.lock().unwrap().push(c);
-        }
-    });
+    let (progress, cards) = (watch::<Progress>(&shell), watch::<Card>(&shell));
     std::thread::sleep(Duration::from_millis(100));
     Scene {
         helper: world.client("system.agentd"),
@@ -141,6 +146,34 @@ fn scene(tag: &str) -> Scene {
 }
 
 impl Scene {
+    /// Waits until the Files window was started and the card says that the helper waits for
+    /// the person; the window's request URI.
+    fn window_open(&self) -> String {
+        let deadline = Instant::now() + WAIT;
+        let uri = loop {
+            if let Some(uri) = self.started.lock().unwrap().first().cloned() {
+                break uri;
+            }
+            assert!(
+                Instant::now() < deadline,
+                "the Files window was not started"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let waits = |cards: &Vec<Card>| {
+            cards
+                .iter()
+                .any(|c| c.id == 7 && c.state == CardState::NeedsYou)
+        };
+        while !waits(&self.cards.lock().unwrap()) {
+            assert!(Instant::now() < deadline, "no card waits for the person");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let waiting = Progress::Waiting("send_file".into());
+        assert!(self.progress.lock().unwrap().contains(&waiting));
+        uri
+    }
+
     /// Runs `send_file` as the helper does (acting allowed); `choose` is the person in the
     /// Files window: it gets the window's ticket and says what was chosen (`None`: cancelled).
     /// `stop` is set before the person chooses.
@@ -164,33 +197,7 @@ impl Scene {
             };
             tools.run(&Call::new("send_file", &[("device", "phone-1")]))
         });
-        let deadline = Instant::now() + WAIT;
-        let uri = loop {
-            if let Some(uri) = self.started.lock().unwrap().first().cloned() {
-                break uri;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "the Files window was not started"
-            );
-            std::thread::sleep(Duration::from_millis(5));
-        };
-        // while the window is open, the card says that the helper waits for the person
-        let waits = |cards: &Vec<Card>| {
-            cards
-                .iter()
-                .any(|c| c.id == 7 && c.state == CardState::NeedsYou)
-        };
-        let deadline = Instant::now() + WAIT;
-        while !waits(&self.cards.lock().unwrap()) {
-            assert!(Instant::now() < deadline, "no card waits for the person");
-            std::thread::sleep(Duration::from_millis(5));
-        }
-        assert!(self
-            .progress
-            .lock()
-            .unwrap()
-            .contains(&Progress::Waiting("send_file".into())));
+        let uri = self.window_open();
         if stop {
             stopped.store(true, std::sync::atomic::Ordering::SeqCst);
         }

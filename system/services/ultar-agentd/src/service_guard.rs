@@ -15,6 +15,10 @@ use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::{ErrorCode, IncomingRequest, RawEvent, Text, TextArg};
 use ultar_svckit::Bus;
 
+// what it keeps for the person: Settings' calls about it, reminders (OFFEN-PLAN 5.3a)
+#[path = "service_memory.rs"]
+mod memory_side;
+
 /// What guards the helper's changes.
 #[derive(Default)]
 pub(super) struct Guard {

@@ -385,9 +385,9 @@ fn the_tools_are_closed_where_the_person_would_expect() {
 }
 
 /// OFFEN-PLAN 5.3a: a task can be due; its reminder comes once, only for an open task whose
-/// time has come; the person changes and removes entries by number.
+/// time has come.
 #[test]
-fn a_due_task_is_reminded_once_and_the_person_edits_and_removes_entries() {
+fn a_due_task_is_reminded_once() {
     let dir = home("due");
     let book = Book::open(&dir);
     // the due time: empty, or whole minutes from now up to a year
@@ -421,6 +421,19 @@ fn a_due_task_is_reminded_once_and_the_person_edits_and_removes_entries() {
         .collect();
     assert_eq!(later, [1]);
     assert!(book.take_due(20_000).is_empty());
+}
+
+/// OFFEN-PLAN 5.3a: the person changes and removes entries by number; a task kept before due
+/// times existed reads as one without a time.
+#[test]
+fn the_person_edits_and_removes_entries_and_old_tasks_have_no_time() {
+    let dir = home("edit");
+    let book = Book::open(&dir);
+    book.task_add_due("call the bank", 100, Some(220)).unwrap();
+    book.take_due(10_000);
+    book.task_add("no time", 100).unwrap();
+    book.task_add("water", 100).unwrap();
+    book.task_add_due("already done", 100, Some(110)).unwrap();
     // a task kept before due times existed reads as one without a time
     std::fs::write(
         dir.join("tasks/9.task"),

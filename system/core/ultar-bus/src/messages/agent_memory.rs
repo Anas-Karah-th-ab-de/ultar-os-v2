@@ -53,6 +53,16 @@ pub struct MemoryList {
     pub tasks: Vec<MemoryTask>,
 }
 
+impl MemoryList {
+    /// The answer of a helper that keeps nothing on this device.
+    pub fn nowhere() -> Self {
+        Self {
+            kept_nowhere: true,
+            ..Self::default()
+        }
+    }
+}
+
 /// Which list an entry is on.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum MemoryKind {

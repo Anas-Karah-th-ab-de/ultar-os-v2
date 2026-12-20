@@ -36,9 +36,6 @@ const CALL_TIME: Duration = Duration::from_secs(2);
 // what a request may, by where it came from, and what the person takes back (S-05, S-13)
 #[path = "service_guard.rs"]
 mod guard;
-// what the person told it to keep: read, changed, removed in Settings; reminders (5.3a)
-#[path = "service_memory.rs"]
-mod memory_side;
 
 /// The helper service.
 #[derive(Default)]
@@ -529,10 +526,9 @@ impl Service for AgentService {
             self.undo(request, bus);
             return;
         }
-        if self.memory_request_of(request.method()) {
-            let _ = self.memory_request(request);
+        let Some(request) = self.memory_request(request) else {
             return;
-        }
+        };
         if request.method() == ClearActivity::METHOD {
             let ok = self.log.clear();
             // the list goes, the audit log keeps every step – and that the list was cleared

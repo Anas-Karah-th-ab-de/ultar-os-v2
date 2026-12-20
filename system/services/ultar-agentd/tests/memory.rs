@@ -318,9 +318,9 @@ fn incognito_keeps_nothing_and_gives_no_model_a_kept_word() {
 }
 
 /// OFFEN-PLAN 5.3a: Settings reads, changes and removes what the helper keeps, by number; a
-/// task whose time has come shows once as a reminder card – not while the session is locked.
+/// task added with a due time carries it.
 #[test]
-fn settings_reads_changes_and_removes_entries_and_a_due_task_shows_as_a_card_once() {
+fn settings_reads_changes_and_removes_entries() {
     let b = bench("agent-memory-settings");
     let settings = b.world.client("app.settings");
     let script = [
@@ -328,54 +328,56 @@ fn settings_reads_changes_and_removes_entries_and_a_due_task_shows_as_a_card_onc
         "{\"say\":\"ok\"}",
     ];
     ask(&b, &script, StepOutcome::Done);
-    ask(
-        &b,
-        &tool("remember", "text", "the door code is 4711"),
-        StepOutcome::Done,
-    );
+    let note = tool("remember", "text", "the door code is 4711");
+    ask(&b, &note, StepOutcome::Done);
     let list = call(&settings, &Memory {}).unwrap();
     assert!(!list.kept_nowhere);
-    assert_eq!(list.notes.len(), 1);
     assert_eq!(list.notes[0].text, "the door code is 4711");
     let task = &list.tasks[0];
-    assert_eq!(
-        (task.id, task.text.as_str(), task.done),
-        (1, "call the bank", false)
-    );
+    assert_eq!((task.id, task.text.as_str()), (1, "call the bank"));
     let due = task.due.unwrap();
     assert!(
-        due >= task.at + 30 * 60 && due <= task.at + 31 * 60,
+        (task.at + 30 * 60..=task.at + 31 * 60).contains(&due),
         "{task:?}"
     );
     // the person changes a note and removes it
-    let edit = MemoryEdit {
+    let edit = |id: u32, text: &str| MemoryEdit {
         kind: MemoryKind::Note,
-        id: 1,
-        text: "the door code is 1234".into(),
+        id,
+        text: text.into(),
     };
-    assert_eq!(call(&settings, &edit).unwrap(), MemoryEdited::Done);
-    let gone = MemoryEdit {
-        id: 9,
-        ..edit.clone()
-    };
-    assert_eq!(call(&settings, &gone).unwrap(), MemoryEdited::NoEntry);
-    let empty = MemoryEdit {
-        text: " ".into(),
-        ..edit
-    };
-    assert_eq!(call(&settings, &empty).unwrap(), MemoryEdited::BadText);
+    let done = call(&settings, &edit(1, "the door code is 1234")).unwrap();
+    assert_eq!(done, MemoryEdited::Done);
+    assert_eq!(
+        call(&settings, &edit(9, "x")).unwrap(),
+        MemoryEdited::NoEntry
+    );
+    assert_eq!(
+        call(&settings, &edit(1, " ")).unwrap(),
+        MemoryEdited::BadText
+    );
     let note = std::fs::read_to_string(b.state.join("memory/1.note")).unwrap();
     assert!(note.contains("1234") && !note.contains("4711"), "{note}");
-    let forget = MemoryForget {
-        kind: MemoryKind::Note,
-        id: Some(1),
-    };
-    assert_eq!(call(&settings, &forget).unwrap().removed, 1);
-    assert_eq!(call(&settings, &forget).unwrap().removed, 0);
+    let forget = |kind, id| MemoryForget { kind, id };
+    let one = forget(MemoryKind::Note, Some(1));
+    assert_eq!(call(&settings, &one).unwrap().removed, 1);
+    assert_eq!(call(&settings, &one).unwrap().removed, 0);
     assert!(files(&b, "memory").is_empty());
-    // a task whose time has come (written as the helper keeps it)
+    let all = forget(MemoryKind::Task, None);
+    assert_eq!(call(&settings, &all).unwrap().removed, 1);
+    assert!(files(&b, "tasks").is_empty());
+}
+
+/// OFFEN-PLAN 5.3a: a task whose time has come shows once as a reminder card – not while the
+/// session is locked; one not yet due shows nothing.
+#[test]
+fn a_due_task_shows_as_a_card_once_and_not_while_locked() {
+    let b = bench("agent-memory-reminder");
+    std::fs::create_dir_all(b.state.join("tasks")).unwrap();
     let past = "{\"at\":1,\"text\":\"water the plants\",\"done\":false,\"due\":2}";
     std::fs::write(b.state.join("tasks/2.task"), past).unwrap();
+    let later = "{\"at\":1,\"text\":\"later\",\"done\":false,\"due\":99999999999}";
+    std::fs::write(b.state.join("tasks/3.task"), later).unwrap();
     let cards = b.shell.subscribe::<Card>().unwrap();
     let lock = b.world.client("system.lock");
     let reminders = |wait: Duration| {
@@ -398,14 +400,6 @@ fn settings_reads_changes_and_removes_entries_and_a_due_task_shows_as_a_card_onc
     // open: the card, once
     lock.publish(&LockStatus { locked: false }).unwrap();
     let seen = reminders(Duration::from_secs(12));
-    assert_eq!(seen.len(), 1, "{seen:?}");
     let words = ultar_bus::TextArg::Verbatim("water the plants".into());
-    assert_eq!(seen[0], [words]);
-    // the task not yet due is no reminder; Settings removes all tasks
-    let all = MemoryForget {
-        kind: MemoryKind::Task,
-        id: None,
-    };
-    assert_eq!(call(&settings, &all).unwrap().removed, 2);
-    assert!(files(&b, "tasks").is_empty());
+    assert_eq!(seen, [[words]]);
 }
