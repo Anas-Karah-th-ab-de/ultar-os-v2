@@ -214,3 +214,93 @@ pub fn extent_levels(
     }
     (levels.iter().sum::<usize>() <= max_nodes).then_some(levels)
 }
+
+/// Where the superblock backups and the group descriptor blocks of an ext4 lie (OFFEN-PLAN 3.14:
+/// `meta_bg`, `sparse_super2`), as Linux (`descriptor_loc`, `ext4_bg_has_super`) and e2fsprogs
+/// (`ext2fs_super_and_bgd_loc2`) find them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Geometry {
+    /// Block size in bytes.
+    pub block_size: u64,
+    /// The first data block (1 with 1-KiB blocks, else 0).
+    pub first_data: u64,
+    /// Blocks per group.
+    pub blocks_per_group: u64,
+    /// Group descriptors per block.
+    pub desc_per_block: u64,
+    /// Blocks of the group descriptor table (all groups).
+    pub desc_blocks: u64,
+    /// Blocks reserved after the table for growing it (`s_reserved_gdt_blocks`).
+    pub reserved_gdt: u64,
+    /// `sparse_super`: backups only in groups 0, 1 and powers of 3, 5 and 7.
+    pub sparse_super: bool,
+    /// `sparse_super2`: backups only in group 0 and these two groups (0: none).
+    pub backups: Option<[u64; 2]>,
+    /// `meta_bg`: `s_first_meta_bg` (descriptor blocks from that one on lie in their meta group).
+    pub first_meta_bg: Option<u64>,
+}
+
+impl Geometry {
+    /// Whether group `g` holds a superblock (the primary or a backup).
+    pub fn has_super(&self, g: u64) -> bool {
+        if g == 0 {
+            return true;
+        }
+        if let Some(b) = self.backups {
+            return g == b[0] || g == b[1];
+        }
+        if !self.sparse_super || g <= 1 {
+            return true;
+        }
+        [3u64, 5, 7].iter().any(|&b| {
+            let mut p = b;
+            while p < g {
+                p = p.saturating_mul(b);
+            }
+            p == g
+        })
+    }
+
+    /// The first block of group `g`.
+    pub fn group_start(&self, g: u64) -> u64 {
+        g.saturating_mul(self.blocks_per_group).saturating_add(self.first_data)
+    }
+
+    /// The disk block of group descriptor block `nr` (the primary copy).
+    pub fn desc_block(&self, nr: u64) -> u64 {
+        match self.first_meta_bg {
+            Some(first) if nr >= first => {
+                let bg = self.desc_per_block.saturating_mul(nr);
+                let mut skip = u64::from(self.has_super(bg));
+                if self.block_size == 1024 && nr == 0 && self.first_data == 0 {
+                    skip += 1;
+                }
+                self.group_start(bg).saturating_add(skip)
+            }
+            _ => self.first_data + 1 + nr,
+        }
+    }
+
+    /// The blocks of group `g` that hold a superblock or descriptors (with the reserved ones):
+    /// `(first block, count)` runs.
+    pub fn overhead(&self, g: u64) -> Vec<(u64, u64)> {
+        let start = self.group_start(g);
+        let sup = self.has_super(g);
+        let mut out = Vec::new();
+        if sup {
+            out.push((start, 1));
+        }
+        match self.first_meta_bg {
+            Some(first) if g / self.desc_per_block.max(1) >= first => {
+                let r = g % self.desc_per_block.max(1);
+                if r == 0 || r == 1 || r == self.desc_per_block.max(1) - 1 {
+                    out.push((start + u64::from(sup), 1));
+                }
+            }
+            Some(first) if sup => out.push((start + 1, first)),
+            None if sup => out.push((start + 1, self.desc_blocks + self.reserved_gdt)),
+            _ => {}
+        }
+        out
+    }
+}

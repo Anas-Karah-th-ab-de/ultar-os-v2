@@ -386,3 +386,59 @@ fn a_spooled_file_is_stored_and_grows_on() {
     });
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// File systems with `meta_bg` (descriptor blocks in their meta group) and `sparse_super2` (two
+/// backups): the writer finds every group's descriptor where mke2fs put it, fills uninitialised
+/// groups and leaves e2fsck nothing to repair (OFFEN-PLAN 3.14; before, it took the classic table
+/// for granted – wrong descriptors from the second meta group on).
+fn other_layout(tag: &str, opts: &[&str]) {
+    let dir = scratch(tag);
+    let img = mkfs(&dir, opts, "64M", None);
+    let data: Vec<u8> = (0..40u32 << 20).map(|i| (i % 249) as u8).collect();
+    on_disk(&img, |fs| {
+        fs.mkdir("ordner").unwrap();
+        for i in 0..200 {
+            fs.write_file(&format!("ordner/f{i}"), &data[i * 1000..i * 1000 + 3000])
+                .unwrap();
+        }
+        fs.write_file("gross.bin", &data).unwrap();
+    });
+    e2fsck(&img, &["-fn"]);
+    on_disk(&img, |fs| {
+        let (_, node) = fs.lookup("gross.bin").unwrap();
+        assert!(fs.read(&node, 64 << 20) == data);
+        assert!((0..200).all(|i| fs.lookup(&format!("ordner/f{i}")).is_some()));
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_meta_bg_file_system_is_written_where_its_descriptors_are() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let opts = ["-b", "1024", "-g", "1024", "-O", "meta_bg,^resize_inode"];
+    // 64 groups, 16 descriptors per block: four meta groups
+    let dir = scratch("metabg-layout");
+    let img = mkfs(&dir, &opts, "64M", None);
+    let text = run(Command::new("dumpe2fs").arg("-h").arg(&img));
+    assert!(text.contains(" meta_bg "), "{text}");
+    let _ = std::fs::remove_dir_all(dir);
+    other_layout("metabg", &opts);
+}
+
+#[test]
+fn a_sparse_super2_file_system_is_written_without_damage() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    other_layout(
+        "ssuper2",
+        &[
+            "-b",
+            "1024",
+            "-g",
+            "1024",
+            "-O",
+            "sparse_super2",
+            "-E",
+            "num_backup_sb=2",
+        ],
+    );
+}

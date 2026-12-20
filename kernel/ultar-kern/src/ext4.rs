@@ -19,7 +19,8 @@ pub struct Ext4 {
     ipg: u64,
     isize: u64,
     dsize: u64,
-    gdt: u64,
+    /// Where superblock backups and descriptor blocks lie (`meta_bg`, `sparse_super2`: OFFEN-PLAN 3.14).
+    geo: ultar_ext4::Geometry,
     /// Blocks of the file system (superblock `s_blocks_count`): no block at or past it is read or
     /// written ([`Ext4::lba`]), so a block number from the disk cannot reach another partition.
     blocks: u64,
@@ -220,7 +221,19 @@ impl Ext4 {
         if blocks <= first {
             return None;
         }
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        let groups = blocks.saturating_sub(first).div_ceil(le32(&sb, 32).max(1));
+        let geo = ultar_ext4::Geometry {
+            block_size: bs,
+            first_data: first,
+            blocks_per_group: le32(&sb, 32),
+            desc_per_block: bs / dsize,
+            desc_blocks: groups.saturating_mul(dsize).div_ceil(bs),
+            reserved_gdt: le16(&sb, 0xCE),
+            sparse_super: le32(&sb, 100) & 1 != 0,
+            backups: (le32(&sb, 92) & 0x200 != 0).then(|| [le32(&sb, 0x24C), le32(&sb, 0x250)]),
+            first_meta_bg: (incompat & 0x10 != 0).then(|| le32(&sb, 0x104)),
+        };
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -328,7 +341,7 @@ impl Ext4 {
         let g = ino.checked_sub(1)? / self.ipg;
         let idx = (ino - 1) % self.ipg;
         let doff = g * self.dsize;
-        let d = self.gd_block(self.gdt + doff / self.bs)?;
+        let d = self.gd_block(self.geo.desc_block(doff / self.bs))?;
         let o = (doff % self.bs) as usize;
         let mut table = le32(&d, o + 8);
         if self.dsize >= 64 {
@@ -669,7 +682,7 @@ impl Ext4 {
     /// Gruppendeskriptor lesen: (Blocknummer, Versatz, Block)
     fn gd(&self, g: u64) -> WResult<(u64, usize, Vec<u8>)> {
         let off = g * self.dsize;
-        let b = self.gdt + off / self.bs;
+        let b = self.geo.desc_block(off / self.bs);
         Ok((b, (off % self.bs) as usize, self.gd_block(b).ok_or("Lesefehler")?))
     }
     fn gd_field(d: &[u8], o: usize, lo: usize, hi: usize, wide: bool, bits: u32) -> u64 {
@@ -693,28 +706,11 @@ impl Ext4 {
     }
 
     /// `n` Blöcke belegen (möglichst zusammenhängend): Liste (Start, Länge)
-    /// Whether group `g` holds a superblock backup (sparse_super: 0, 1 and powers of 3, 5, 7).
-    fn has_super(sb: &[u8], g: u64) -> bool {
-        if le32(sb, 100) & 1 == 0 || g <= 1 {
-            return true;
-        }
-        [3u64, 5, 7].iter().any(|&b| {
-            let mut p = b;
-            while p < g {
-                p *= b;
-            }
-            p == g
-        })
-    }
-
     /// The block bitmap of a group that is still BLOCK_UNINIT, as the kernel and e2fsck derive it:
     /// superblock backup and descriptor blocks (with the reserved ones), every bitmap and inode
     /// table of any group that lies in this group (flex_bg), and the bits past the group's end.
-    /// `None` for layouts this writer does not derive (meta_bg, sparse_super2).
+    /// With `meta_bg` and `sparse_super2` too ([`ultar_ext4::Geometry::overhead`], OFFEN-PLAN 3.14).
     fn init_block_bitmap(&self, sb: &[u8], g: u64) -> WResult<Option<Vec<u8>>> {
-        if le32(sb, 96) & 0x10 != 0 || le32(sb, 92) & 0x200 != 0 {
-            return Ok(None);
-        }
         let ((bpg, first), wide) = (self.bpg_first(sb)?, self.dsize >= 64);
         let groups = self.groups(sb);
         let start = first + g * bpg;
@@ -727,16 +723,15 @@ impl Ext4 {
                 bm[(i / 8) as usize] |= 1 << (i % 8);
             }
         };
-        if Self::has_super(sb, g) {
-            let gdt = (groups * self.dsize).div_ceil(self.bs) + le16(sb, 0xCE);
-            (start..start + 1 + gdt).for_each(&mut mark);
+        for (at, n) in self.geo.overhead(g) {
+            (at..at + n).for_each(&mut mark);
         }
         let itable = (le32(sb, 40) * self.isize).div_ceil(self.bs);
         // every group's bitmaps and inode table, one descriptor block at a time (a copy of the block per
         // group made this a walk of 7442 copies for every new group of a 930-GiB disk)
         let per = self.bs / self.dsize;
         for blk in 0..groups.div_ceil(per) {
-            let d = self.gd_block(self.gdt + blk).ok_or("Lesefehler")?;
+            let d = self.gd_block(self.geo.desc_block(blk)).ok_or("Lesefehler")?;
             for k in 0..per.min(groups - blk * per) {
                 let o = (k * self.dsize) as usize;
                 mark(Self::gd_field(&d, o, 0, 0x20, wide, 32));
