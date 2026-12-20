@@ -159,6 +159,8 @@ pub enum FsError {
     Cancelled,
     /// Another input/output error.
     Io,
+    /// The password of a locked archive is wrong.
+    WrongPassword,
 }
 
 impl FsError {
@@ -180,6 +182,7 @@ impl FsError {
             FsError::Busy => "files.error.busy",
             FsError::Cancelled => "files.error.cancelled",
             FsError::Io => "files.error.io",
+            FsError::WrongPassword => "files.error.wrong_password",
         }
     }
 

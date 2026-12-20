@@ -120,11 +120,28 @@ pub(super) struct Unpack<'a, 'j> {
     seen: u64,
     entries: u64,
     bytes: u64,
+    /// Only this one entry is wanted ([`extract_one`]): it lands in `dest` itself under a free
+    /// name, every other entry is read past, and the walk ends once it is written.
+    only: Option<Only>,
+}
+
+/// The one entry an [`extract_one`] looks for.
+struct Only {
+    parts: Vec<String>,
+    /// Where it was written.
+    written: Option<Loc>,
+    /// Why writing it failed.
+    failed: Option<FsError>,
 }
 
 impl Unpack<'_, '_> {
     /// One more entry (the bound on their number), and the archive bytes read so far.
     pub(super) fn entry(&mut self) -> Result<(), FsError> {
+        // the one wanted entry is out: the rest of the archive is not read
+        // ([`extract_one`] tells this end from a cancel by `written`)
+        if self.only.as_ref().is_some_and(|o| o.written.is_some()) {
+            return Err(FsError::Cancelled);
+        }
         self.job.check()?;
         self.entries += 1;
         if self.entries > MAX_ENTRIES {
@@ -153,6 +170,10 @@ impl Unpack<'_, '_> {
     /// The folder `parts` below the new folder, made where it is missing. Something else of
     /// that name (a file an earlier entry made) refuses the entry.
     pub(super) fn folder(&mut self, parts: &[String]) -> Result<Loc, FsError> {
+        if self.only.is_some() {
+            // one file is taken out: no folder of the archive is made
+            return Ok(self.dest.clone());
+        }
         let mut loc = self.dest.clone();
         for part in parts {
             loc = loc.child(part)?;
@@ -171,15 +192,45 @@ impl Unpack<'_, '_> {
         let Some((name, folders)) = parts.split_last() else {
             return Err(FsError::BadName);
         };
-        let loc = self.folder(folders)?.child(name)?;
+        let loc = match &self.only {
+            Some(only) if only.parts.as_slice() != parts => return self.pass(input),
+            // the wanted entry: beside the archive, under a name not taken yet
+            Some(_) => {
+                let dest = self.dest.clone();
+                let taken = |n: &str| dest.child(n).map_or(true, |l| self.fs.exists(&l));
+                let free = free_name(name, taken).ok_or(FsError::Exists)?;
+                dest.child(&free)?
+            }
+            None => self.folder(folders)?.child(name)?,
+        };
         let (dir, name) = self.fs.parent(&loc)?;
         let mut output = Fs::create_in(&dir, &name, 0o644)?;
         let result = self.pump(input, &mut output);
-        if result.is_err() {
-            drop(output);
-            let _ = self.fs.remove_one(&loc, false);
+        match (&result, &mut self.only) {
+            (Err(e), only) => {
+                drop(output);
+                let _ = self.fs.remove_one(&loc, false);
+                if let Some(only) = only {
+                    only.failed = Some(*e);
+                }
+            }
+            (Ok(()), Some(only)) => only.written = Some(loc),
+            (Ok(()), None) => {}
         }
         result
+    }
+
+    /// Reads past an entry that is not wanted (the stream formats know the next entry only
+    /// behind this one's data).
+    fn pass(&mut self, input: &mut dyn Read) -> Result<(), FsError> {
+        let mut buf = vec![0u8; CHUNK];
+        loop {
+            self.job.check()?;
+            if input.read(&mut buf).map_err(|e| FsError::from_io(&e))? == 0 {
+                return Ok(());
+            }
+            self.progress();
+        }
     }
 
     fn pump(&mut self, input: &mut dyn Read, output: &mut std::fs::File) -> Result<(), FsError> {
@@ -265,21 +316,18 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         seen: 0,
         entries: 0,
         bytes: 0,
+        only: None,
     };
     let mut failed = Vec::new();
-    let end = match format {
-        Format::Zip => unzip(&mut unpack, input, password, &mut failed),
-        Format::Tar => untar(&mut unpack, input, &mut failed),
-        Format::SevenZ => super::archive_more::un7z(&mut unpack, input, password, &mut failed),
-        Format::Rar => {
-            let set = super::rar_set::of(fs, archive);
-            super::rar::unrar(&mut unpack, input.inner, set, password, &mut failed)
-        }
-        packed => match super::archive_more::unpacked(packed, input) {
-            Ok(mut plain) => untar(&mut unpack, &mut plain, &mut failed),
-            Err(e) => Err(e),
-        },
-    };
+    let end = walk(
+        &mut unpack,
+        format,
+        fs,
+        archive,
+        input,
+        password,
+        &mut failed,
+    );
     // an archive of which nothing could be read (damaged, or locked without the right
     // password) leaves no empty folder behind
     let unread = end.is_err() || !failed.is_empty();
@@ -296,6 +344,116 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         Ok(()) => {}
         Err(FsError::Cancelled) => report.cancelled = true,
         Err(e) => report.failed.push((archive.clone(), e)),
+    }
+    report
+}
+
+/// Walks `archive` of `format` through `unpack`.
+fn walk(
+    unpack: &mut Unpack<'_, '_>,
+    format: Format,
+    fs: &Fs,
+    archive: &Loc,
+    input: Counted<std::fs::File>,
+    password: Option<&str>,
+    failed: &mut Vec<FsError>,
+) -> Result<(), FsError> {
+    match format {
+        Format::Zip => unzip(unpack, input, password, failed),
+        Format::Tar => untar(unpack, input, failed),
+        Format::SevenZ => super::archive_more::un7z(unpack, input, password, failed),
+        Format::Rar => {
+            let set = super::rar_set::of(fs, archive);
+            super::rar::unrar(unpack, input.inner, set, password, failed)
+        }
+        packed => match super::archive_more::unpacked(packed, input) {
+            Ok(mut plain) => untar(unpack, &mut plain, failed),
+            Err(e) => Err(e),
+        },
+    }
+}
+
+/// Takes the one file `path` (as a look into the archive lists it,
+/// [`super::archive_more::Listed::path`]) out of `archive`: it lands beside the archive under
+/// its own name (a taken name gets a number); nothing else is written. `done` names the
+/// archive and the new file (undo moves it to the trash). A path that is no file of the
+/// archive (missing, a folder, a link) fails with [`FsError::NotFound`], a path that points
+/// outside with [`FsError::BadName`], a wrong password with [`FsError::WrongPassword`].
+pub fn extract_one(
+    job: &mut Job<'_>,
+    fs: &Fs,
+    archive: &Loc,
+    path: &str,
+    password: Option<&str>,
+) -> Report {
+    let mut report = Report::default();
+    let made = (|| {
+        let (format, _) = archive
+            .name()
+            .and_then(format_of)
+            .ok_or(FsError::BadRecord)?;
+        let parts = parts_of(path.as_bytes())?;
+        if parts.is_empty() {
+            return Err(FsError::BadName);
+        }
+        let dest = archive.parent().ok_or(FsError::BadName)?;
+        let file = fs.open_read(archive)?;
+        Ok((format, parts, dest, file))
+    })();
+    let (format, parts, dest, file) = match made {
+        Ok(made) => made,
+        Err(e) => {
+            report.failed.push((archive.clone(), e));
+            return report;
+        }
+    };
+    job.start(file.metadata().map_or(0, |m| m.len()), 0);
+    let read = Rc::new(Cell::new(0));
+    let input = Counted {
+        inner: file,
+        read: read.clone(),
+    };
+    let mut unpack = Unpack {
+        job,
+        fs,
+        dest,
+        read,
+        seen: 0,
+        entries: 0,
+        bytes: 0,
+        only: Some(Only {
+            parts,
+            written: None,
+            failed: None,
+        }),
+    };
+    // failures of other entries (a bad name, a link) do not concern the one taken out
+    let mut others = Vec::new();
+    let end = walk(
+        &mut unpack,
+        format,
+        fs,
+        archive,
+        input,
+        password,
+        &mut others,
+    );
+    let (written, failed) = unpack.only.map_or((None, None), |o| (o.written, o.failed));
+    match (written, failed, end) {
+        // the end the walk was given once the file was out
+        (Some(file), _, _) => report.done.push((archive.clone(), file)),
+        (None, Some(e), _) => report.failed.push((archive.clone(), e)),
+        (None, None, Err(FsError::Cancelled)) => report.cancelled = true,
+        (None, None, Err(e)) => report.failed.push((archive.clone(), e)),
+        // read through: no file of that path (a locked one counts as unreadable)
+        (None, None, Ok(())) => {
+            let e = if others.contains(&FsError::WrongPassword) {
+                FsError::WrongPassword
+            } else {
+                FsError::NotFound
+            };
+            report.failed.push((archive.clone(), e));
+        }
     }
     report
 }
@@ -327,7 +485,10 @@ fn unzip(
                 Some(p) => zip.by_index_decrypt(index, p.as_bytes()),
                 None => zip.by_index(index),
             };
-            let mut entry = entry.map_err(|_| FsError::BadRecord)?;
+            let mut entry = entry.map_err(|e| match e {
+                zip::result::ZipError::InvalidPassword => FsError::WrongPassword,
+                _ => FsError::BadRecord,
+            })?;
             let parts = parts_of(entry.name_raw())?;
             if entry.is_dir() {
                 return unpack.folder(&parts).map(|_| ());
