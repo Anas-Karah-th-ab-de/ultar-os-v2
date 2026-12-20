@@ -22,7 +22,7 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   and the link previews `site/img/og-{ar,en,de}.png` (1200×630). Test renders come from
   `platform/ultar-desktop/tests/snapshots` and `apps/ultar-settings/tests/snapshots`. `--qemu DIR` adds real
   screens of the system in QEMU (`qemu-*`): DIR is `out/vmware` of the CI artifact `vmware-input-logs`
-  (uploaded only when that job is not green; current pictures from run 48412665751, 2026-12-09).
+  (uploaded only when that job is not green; current pictures: `tools/vm/vmware-input-e2e.sh` with `INPUT_RUNS=usb` on the build machine "server" from `main` f27261d, 2026-12-20, `VMWARE-INPUT-E2E: ALLES OK`).
 * Animations: `video/<name>.html` with `window.render(t)`, `window.DUR` and `window.POSTER`; shared look and
   parts (laptop, captions, end card) in `video/common.css` and `video/common.js`. `verbund` (device mesh: pair,
   hand on, the target asks, relay; 28 s) and `werkstatt` (helper builds: a flow from one sentence, a spreadsheet

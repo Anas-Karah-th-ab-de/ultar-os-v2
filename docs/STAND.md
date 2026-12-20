@@ -27,6 +27,10 @@ Ausgerollt 20.12.2026 16:57 UTC auf ultar.code-craft.tech (`deploy-web.sh` aus `
 mit Brotli über Cloudflare. Dabei behoben: nginx gab für `/.well-known/security.txt` 404 (Regel `location ~ /\.`); neue
 Regel nur für diese Datei in `/etc/nginx/sites-available/ultar.conf` (Sicherung `/root/ultar.conf.bak-20261220-sectxt`),
 `nginx -t` ok – jetzt 200, andere Punktdateien weiter 404.
+Bildschirmfotos neu (20.12.2026): `tools/vm/vmware-input-e2e.sh` (`INPUT_RUNS=usb`) auf dem Baurechner „server“ aus `main`
+f27261d (Ausgabe 0.9.9 + Webseite) – `MAKE-VMWARE: ALLES OK`, `VMWARE-INPUT-E2E: ALLES OK` (QEMU/KVM); daraus `shots.py --qemu` die
+`qemu-*`-Bilder und die Link-Vorschauen `og-*.png` (Text jetzt Release 1 · 0.9.9 statt Pre-Production · 0.9). G1 war per SSH
+nicht erreichbar.
 
 ### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
 

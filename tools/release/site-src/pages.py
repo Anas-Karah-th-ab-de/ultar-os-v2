@@ -583,9 +583,9 @@ page("", "home", L("الرئيسية", "Home", "Start"), hero=True,
                   "href": "/security/#report"},
              ], 3)]}),
     ("sec", {"alt": True, "h": L("صور من النظام", "A look at the system", "Ein Blick ins System"),
-             "lead": L("شاشات حقيقية من النظام وهو يعمل في المحاكي QEMU (CI، ‏2026-12-09، بالعربية)، وصور من برنامج الواجهة نفسه (صور الاختبار الآلي). كل صورة تحمل مصدرها.",
-                       "Real screens of the running system in the QEMU emulator (CI, 2026-12-09, in Arabic), and pictures from the interface software itself (its automatic test images). Every picture names its source.",
-                       "Echte Bildschirme des laufenden Systems im Emulator QEMU (CI, 09.12.2026, auf Arabisch) und Bilder aus der Oberflächen-Software selbst (ihre automatischen Prüfbilder). Jedes Bild nennt seine Quelle."),
+             "lead": L("شاشات حقيقية من النظام وهو يعمل في المحاكي QEMU (بناء من main ‏f27261d بإصدار 0.9.9، ‏2026-12-20، بالعربية)، وصور من برنامج الواجهة نفسه (صور الاختبار الآلي). كل صورة تحمل مصدرها.",
+                       "Real screens of the running system in the QEMU emulator (built from main f27261d, release 0.9.9, 2026-12-20, in Arabic), and pictures from the interface software itself (its automatic test images). Every picture names its source.",
+                       "Echte Bildschirme des laufenden Systems im Emulator QEMU (gebaut aus main f27261d, Ausgabe 0.9.9, 20.12.2026, auf Arabisch) und Bilder aus der Oberflächen-Software selbst (ihre automatischen Prüfbilder). Jedes Bild nennt seine Quelle."),
              "body": [("gal", [
                  ("qemu-lock", L("شاشة القفل مع التاريخ الهجري", "Lock screen with the Hijri date", "Sperrbildschirm mit Hijri-Datum"), "ci"),
                  ("qemu-settings", L("الإعدادات: الصفحة الرئيسية", "Settings: the start page", "Einstellungen: Startseite"), "ci"),
@@ -2084,4 +2084,4 @@ NAV[:] = _clean(NAV)
 for _k in list(SUBNAV):
     SUBNAV[_k] = _clean(SUBNAV[_k])
 FOOTER[:] = _clean(FOOTER)
-ASSET_VERSION = "r3"
+ASSET_VERSION = "r4"

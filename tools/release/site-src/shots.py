@@ -72,9 +72,9 @@ def og_image(lang, shot, out):
     d = ImageDraw.Draw(im)
     rtl = lang == "ar"  # the Arabic fonts have no Latin letters: Arabic lines stay in Arabic script
     texts = {
-        "ar": ("نظام تشغيل مستقل، العربية أولاً", "نواة خاصة، وكل تطبيق في خليته، وتحديثات موقّعة", "ما قبل الإنتاج، الإصدار 0.9"),
-        "en": ("An independent operating system, Arabic first", "Own kernel in Rust · every app in its own cell · signed updates", "Pre-production · 0.9"),
-        "de": ("Ein unabhängiges Betriebssystem, Arabisch zuerst", "Eigener Kern in Rust · jede App in eigener Zelle · signierte Updates", "Pre-Production · 0.9"),
+        "ar": ("نظام تشغيل مستقل، وأمان قابل للتحقق", "نواة خاصة، وتطبيقات وتعريفات معزولة، وإقلاع وتحديثات موقّعة", "الإصدار 1، 0.9.9"),
+        "en": ("Independent operating system. Verifiable security.", "Own kernel in Rust · isolated apps and drivers · signed boot and updates", "Release 1 · 0.9.9"),
+        "de": ("Unabhängiges Betriebssystem. Nachprüfbare Sicherheit.", "Eigener Kern in Rust · abgeschottete Apps und Treiber · signierter Start und Updates", "Release 1 · 0.9.9"),
     }[lang]
     head = font("NotoKufiArabic-Bold.ttf" if rtl else "NotoSans-Bold.ttf", 38 if rtl else 32)
     body = font("NotoSansArabic-Regular.ttf" if rtl else "NotoSans-Regular.ttf", 24)
