@@ -1,6 +1,6 @@
 # Ultar-Kern – ext4 (Lesen, Schreiben, Zwischenspeicher für Metadaten)
 
-Stand: 11.12.2026 · geprüft gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
+Stand: 21.12.2026 · geprüft gegen `main` 93c369e (HTree-Einträge, Extent-Bäume jeder Tiefe, `meta_bg`/`sparse_super2`, `fsync` großer Dateien: Zweig `offen/fn3-kern`, Beleg Linux 21.12.2026, QEMU/Gerät offen) · davor gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
 
 ## Zweck
 
@@ -14,7 +14,8 @@ ohne Plattenzugriff je Pfadteil erlaubt (`OFFEN-PLAN.md` 3.12: am Gerät 33 NVMe
 |---|---|
 | `kernel/ultar-kern/src/ext4.rs` | Superblock, Gruppendeskriptoren, Inodes, Extent-Bäume und Blockzeiger, Verzeichnisse, Verknüpfungen; Schreiben ohne Journal mit allen Prüfsummen; der Zwischenspeicher `CACHE` und seine Anbindung (`meta_blocks`, `disk_written`, `cache_clear`, `cache_text`) |
 | `kernel/ultar-kern/src/ext4/spool.rs` | große Dateien stückweise (siehe 3.9) |
-| `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben) und `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock) |
+| `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben), `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock), `htree` (Namens-Hash `legacy`/`half_md4`/`tea`, Indexblöcke lesen, einfügen, teilen), `extent_levels` (Tiefe eines Extent-Baums), `Geometry` (Superblock-Kopien und Deskriptorblöcke mit `meta_bg`/`sparse_super2`) |
+| `tools/fuzz/kern` (`writer_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs` |
 | `kernel/ultar-kern/src/driver.rs` | `write_dev` meldet jeden Schreibvorgang an `ext4::disk_written` |
 | `kernel/ultar-kern/src/rawpart.rs` | Schreiben über einen Geräteknoten leert den Zwischenspeicher ganz (`ext4::cache_clear`) |
 | `/proc/ultar/ext4` | Zähler des Zwischenspeichers; zweite Zeile: Aufrufe der Blockzuteilung und dabei angesehene Bitmaps |
@@ -49,7 +50,11 @@ Zwei Zwischenspeicher:
    davor – wie ein Lesen, das vor dem Schreiben kam. Nach dem Ende von `write_dev` sieht jeder Leser den neuen
    Stand.
 
-**Extent-Baum bis Tiefe 2.** `extent_tree` legt bis 4 Läufe in die Inode (Tiefe 0), darüber Blätter zu je 340 Läufen (4-KiB-Blöcke) unter der Wurzel (Tiefe 1, bis 4 Blätter) und darüber Indexblöcke zu je 340 Blättern dazwischen (Tiefe 2, bis 4 Indexblöcke). Ein Lauf fasst höchstens 32768 Blöcke (128 MiB); Tiefe 1 allein endete damit bei etwa 170 GiB je Datei – die 193-GiB-Datei des Geräteberichts HW-8d7b36cb (I3) ließ sich nicht abschließen (`Datei zu zerstückelt`). Tiefe 2 reicht für rund 462 000 Läufe; die Grenze ist danach die 32-Bit-Blocknummer der Datei (16 TiB). Lesen, Löschen und Anhängen gingen schon vorher durch Bäume beliebiger Tiefe (`extent_walk`, `data_and_tree`). Beleg: `ext4-gross.sh` schreibt die 300-MiB-Datei in einen Platz mit 2000 einzelnen freien Blöcken (über 2000 Läufe, `debugfs ex` zeigt Tiefe 2), liest sie nach hartem Stopp zurück, `e2fsck -fn` sauber (QEMU/TCG 11.12.2026).
+**Extent-Baum so tief wie nötig (OFFEN-PLAN 3.14).** `extent_tree` legt bis 4 Läufe in die Inode (Tiefe 0), darüber Blätter zu je 340 Läufen (4-KiB-Blöcke; 84 bei 1 KiB) und darüber so viele Ebenen von Indexblöcken, bis die oberste in die Inode passt (`ultar_ext4::extent_levels`; Linux: höchstens Tiefe 5). Grenze ist die Zahl der Baumblöcke, die der eigene Leser abgeht (`EXTENT_NODES_MAX` = 1024 – ein Schutz gegen Bäume, die immer wieder auf denselben Block zeigen): darüber `Datei zu zerstückelt`. Vorher endete der Schreiber bei Tiefe 2 mit 4 Indexblöcken (1 KiB: 28 224 Läufe) und schrieb bei 4 KiB Bäume bis 1364 Blöcke, die er selbst nicht zurücklas. Ein Lauf fasst höchstens 32768 Blöcke (128 MiB); Tiefe 1 allein endete bei etwa 170 GiB je Datei (HW-8d7b36cb I3). Lesen, Löschen und Anhängen gingen schon vorher durch Bäume beliebiger Tiefe (`extent_walk`, `data_and_tree`). Beleg Tiefe 2: `ext4-gross.sh` (QEMU/TCG 11.12.2026); Tiefe 3: `writer_tests` (Linux 21.12.2026, 28 400 einzelne Blöcke, `debugfs ex` zeigt `0/ 3`, `e2fsck -fn` sauber).
+
+**Einträge in indizierte Verzeichnisse (HTree, OFFEN-PLAN 3.15).** Vorher endete jeder neue Name in einem Verzeichnis mit Index-Flag mit `EIO` („Verzeichnis mit HTree-Index“; `mkdir`, Dateien, `link`, Wine-Präfixe). Jetzt (`htree_add`): der Hash des Namens (`ultar_ext4::htree::name_hash`, Art aus `dx_root_info`, Startwert `s_hash_seed`, signed oder unsigned nach `s_flags` – wie Linux `fs/ext4/hash.c`, Werte gegen `debugfs dx_hash` geprüft) wählt über Wurzel und Indexblöcke das Blatt; hat es Platz, kommt der Eintrag dorthin (Prüfsumme des Blatts). Ein volles Blatt wird an einer Hash-Grenze nahe der halben Bytezahl geteilt, der obere Teil kommt in einen neuen Block am Ende, der Indexblock darüber bekommt einen Eintrag (`dx_insert`); ein voller Indexblock unter der Wurzel wird halbiert, eine volle Wurzel bekommt eine Ebene darunter – bis zu den zwei Ebenen eines Verzeichnisses ohne `largedir`, wie Linux. Alles in einer neuen Kopie des Verzeichnisses (`set_data`: erst Blöcke, dann Inode, dann Freigabe); mit neu gerechneten `dx_tail`-Prüfsummen aller Indexblöcke. Geht es so nicht (Ebenen voll, Hash-Art unbekannt, `casefold`, kaputter Index), nimmt `unindex` den Index weg: Wurzel und Indexblöcke werden leere Verzeichnisblöcke mit Prüfsumme, dann fällt das Flag – Linux und e2fsck lesen das Verzeichnis linear, `e2fsck -D` indiziert es wieder. Verschlüsselte Verzeichnisse: abgewiesen. Entfernen aus einem indizierten Verzeichnis nimmt den Namen aus seinem Blatt (die Hash-Bereiche bleiben richtig). `set_data` behält das Index-Flag (es löschte es vorher stillschweigend). Behoben nebenbei: `rename_dir` in ein anderes Verzeichnis änderte `..` in der Wurzel eines indizierten Verzeichnisses, ohne deren Index-Prüfsumme neu zu rechnen („root node fails checksum“ in e2fsck, Gegenprobe 21.12.2026).
+
+**`meta_bg` und `sparse_super2` (OFFEN-PLAN 3.14).** Leser und Schreiber nahmen die Gruppendeskriptoren immer als Tabelle direkt hinter dem Superblock an; mit `meta_bg` liegt der Deskriptorblock *n* (ab `s_first_meta_bg`) in der ersten Gruppe seiner Metagruppe – vorher las der Kern ab der zweiten Metagruppe falsche Deskriptoren. `ultar_ext4::Geometry` rechnet wie Linux (`descriptor_loc`, `ext4_bg_has_super`) und e2fsprogs (`ext2fs_super_and_bgd_loc2`): Deskriptorblock, Superblock-Kopien (`sparse_super`, mit `sparse_super2` nur die zwei aus `s_backup_bgs`) und die Blöcke, die eine Gruppe dafür braucht – auch für die Bitmap einer noch uninitialisierten Gruppe (`init_block_bitmap`, vorher für beide Layouts abgelehnt).
 
 **Die Suche nach freien Blöcken beginnt, wo zuletzt belegt wurde.** `alloc_blocks_mode` ging bei jedem Aufruf alle
 Blockgruppen von vorn durch. Für reservierte Blöcke (große Dateien, siehe unten) ändern sich die Zähler der
@@ -72,6 +77,8 @@ Abbruch (`spool_abort`) gibt nur die Reservierung zurück. Vorher markierte jede
 Neustart mitten im Schreiben ließ sie belegt ohne Besitzer (Gerät 11.12., HW-3 I2: 193 GiB, `e2fsck`
 „Block bitmap differences“, danach `ENOSPC`). Ein Stopp vor dem Abschluss lässt jetzt nichts auf der Platte zurück;
 eine Partition mit altem Rest braucht einmal `e2fsck -fy`.
+
+**`fsync` einer stückweise geschriebenen Datei (OFFEN-PLAN 3.9 (b)).** Vorher speicherte `fsync` nichts (`take_written` gibt bei einem Spool nichts her), die Daten waren erst mit `close` auf der Platte. Jetzt (`ofile/large.rs` `sync_spooled`): der Rest des Puffers und die Stücke werden die Datei (`finish`: Extent-Baum, Inode, Platten-Cache geleert), danach wird sie zum Wachsen am Ende wieder geöffnet (`spool_open`, ihr teilweise gefüllter letzter Block wird weiter gefüllt) – weitere Schreibvorgänge gehen dort weiter. Die Platte wird ohne die Sperre `PROCS` beschrieben.
 
 **Was von der Platte kommt, hält den Kern nicht an (SECURITY-AUDIT K-07).** Satzlängen, Namenslängen, Extents und
 Gruppendeskriptoren sind Fremddaten (ein Stick, eine Karte). Beim Schreiben eines Verzeichnisses sucht
@@ -120,11 +127,21 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
   bestanden, davon 7 für `dirent` (gültige Blöcke wie bisher, Satz hinter dem Blockende, zu kurze Sätze, Name hinter
   dem Blockende); `ext4-durable.sh` mit 1 KiB und `EXT4_BLOCK=4096` – beide „ALLES OK“, `e2fsck` sauber. Ein
   präparierter Verzeichnisblock in QEMU wurde nicht gefahren.
+- Linux (21.12.2026, Zweig `offen/fn3-kern`): `cargo test --manifest-path drivers/kernel/ext4/Cargo.toml` – 34 Tests
+  (neu: Hash-Werte `debugfs dx_hash` für alle drei Arten, Indexblöcke, Teilen an einer Hash-Grenze, `extent_levels`,
+  `Geometry`); `cargo test --manifest-path tools/fuzz/Cargo.toml -p ultar-fuzz-kern` – `writer_tests` (sieben Fälle
+  mit `mke2fs`, `e2fsck -fn`, `debugfs`): indiziertes Verzeichnis mit `half_md4`, `tea` unsigned, `legacy` ohne
+  Prüfsummen bei 4 KiB (je 400 neue Namen mit Umlauten, `mkdir`, `symlink`, `link`, 50 entfernt, `rename_dir` in einen
+  anderen Ordner); zwei Indexebenen (3000 Namen + 300); volle Wurzel bekommt eine Ebene (4000 neue Namen); unbekannte
+  Hash-Art → Index weg; Datei in 28 400 Stücken (Tiefe 3); `meta_bg` mit 64 Gruppen; `sparse_super2`; `fsync`-Folge
+  (fertig, wieder öffnen, weiter). Sechs Läufe hintereinander grün (der Hash-Startwert von `mke2fs` ist jedes Mal
+  anders). Gegenprobe mit dem alten `ext4.rs`: alle diese Fälle rot (`Verzeichnis mit HTree-Index`, `fragmented`,
+  falsche Deskriptoren). QEMU und Gerät: nicht gelaufen.
 - Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12); Spool-Reservierung (HW-3 I2). Eine Datei über 170 GiB: am Gerät 11.12. bis 199 GB ohne `ENOSPC` geschrieben (Tiefe 2, HW-5f70e717 I3); das Tempo mit der neuen Suche und das Vollschreiben bis `ENOSPC` sind am Gerät offen.
 
 ## Offen
 
-- `OFFEN-PLAN.md` 3.12 (Messung am Gerät), 3.9, 3.11.
+- `OFFEN-PLAN.md` 3.12 (Messung am Gerät), 3.9, 3.11, 3.16.
 
 ## Verlauf
 
@@ -134,3 +151,4 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
 - 16.12.2026: Änderungszeit des letzten Schreibens in `stat`, `utimensat`, `F_GETLK` meldet `F_UNLCK`.
 - 11.12.2026: Suche nach freien Blöcken beginnt an der Stelle der letzten Zuteilung (HW-5f70e717 I3); zweite Zeile in `/proc/ultar/ext4`.
 - 11.12.2026: Verzeichnisblöcke, Verzeichnisgröße und Inode-Tabellen aus der Platte ohne Index hinter den Block (`ultar_ext4::dirent`, K-07); `mkdir` weist Namen über 255 Bytes ab.
+- 21.12.2026: Einträge in HTree-Verzeichnisse (3.15), Extent-Bäume jeder Tiefe bis zur Grenze des Lesers, `meta_bg` und `sparse_super2` (3.14), `fsync` großer Dateien (3.9 (b)); `rename_dir` rechnet die Index-Prüfsumme der Wurzel neu.
