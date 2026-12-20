@@ -27,7 +27,7 @@ mod hub;
 pub mod irq;
 
 /// Whether a started controller gets its interrupt (see the note in `Drv::probe`).
-const USE_INTERRUPT: bool = false;
+pub(crate) const USE_INTERRUPT: bool = false;
 mod net_common;
 mod pointer;
 mod rndis;
@@ -1194,8 +1194,10 @@ impl Driver for Drv {
         // interrupt the Beelink stood still: once while the ports were attached (interrupt on
         // before the controller was in `HC`), and - with that moved here - the whole system froze
         // seconds after the start, as soon as the pointer moved (04.12., three starts; with
-        // `USE_INTERRUPT` off the same image runs). The handler takes input reports in interrupt
-        // context (`pump_input`): that path needs its own design before it comes back.
+        // `USE_INTERRUPT` off the same image runs). The handler took input reports in interrupt
+        // context (`pump_input`); since 21.12.2026 it only acknowledges and wakes (`irq.rs`,
+        // second design), but that is not run on the device yet: stays off until it is
+        // (`docs/OFFEN-PLAN.md` 4.7b, line `xhci-irq` in `/proc/ultar/geraet`).
         if USE_INTERRUPT {
             match irq::setup(d, op, rt) {
                 Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),

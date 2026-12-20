@@ -325,6 +325,6 @@ pub fn text() -> String {
         i.hersteller,
         i.modell,
         crate::grafik::text(),
-        crate::drivers::gen_hda::irq::line()
-    )
+        crate::drivers::gen_hda::irq::line(),
+    ) + &crate::drivers::gen_xhci::irq::line(crate::drivers::gen_xhci::USE_INTERRUPT)
 }
