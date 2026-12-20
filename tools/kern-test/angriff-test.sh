@@ -53,11 +53,13 @@ grep -aq "^PHASE2" $T/qemu.txt && echo "WARNUNG: Phase 1 dauerte zu lange" > $T/
 for i in $(seq 300); do grep -aq "^PHASE2" $T/qemu.txt && break; sleep 1; done
 sleep 1
 A hallo 10.79.0.2 8080 8 > $T/hallo2.json
+# before the SYN flood: its half-open connections (from senders that never answer) fill the 64 places per port for
+# minutes, and then the kernel answers statelessly (cookie) – the half-open connections ended by RST need the places
+A synrst 10.79.0.2 e0 3000 8080 > $T/synrst.json
+A hallo 10.79.0.2 8080 8 > $T/hallo4.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn2.json
 A hallo 10.79.0.2 8080 8 > $T/hallo3.json
 A rstflut 10.79.0.2 e0 3000 8080 > $T/rst.json
-A synrst 10.79.0.2 e0 3000 8080 > $T/synrst.json
-A hallo 10.79.0.2 8080 8 > $T/hallo4.json
 A scan 10.79.0.2 > $T/scan2.json
 wait $Q
 
@@ -78,7 +80,7 @@ c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"
 c "Kern lebt und antwortet" "grep -aq KERN-42-LEBT $T/qemu.txt"
-grep -a "verworfen" $T/qemu.txt | tail -1
+grep -a "verworfen" $T/qemu.txt | tail -1; grep -a "^TCP-GESCHLOSSEN" $T/qemu.txt | tail -1
 cat $T/zeiten.txt
 echo "$ok bestanden, $fehl fehlgeschlagen"
 if [ $fehl -eq 0 ]; then echo "ANGRIFF: ALLES OK"; else tail -30 $T/qemu.txt; echo "ANGRIFF: FEHLER"; exit 1; fi
