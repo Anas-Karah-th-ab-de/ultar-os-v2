@@ -223,7 +223,7 @@ fn choices_are_checked_and_a_missing_model_is_said() {
     let file = b.models().join("ggml-small.bin");
     std::fs::write(&file, b"model").unwrap();
     let installed = |s: &VoiceState| s.models.iter().any(|m| m.name == "small" && m.installed);
-    b.until("installed while running", &installed);
+    b.until("installed while running", installed);
     assert_eq!(b.ask(&model("small")).outcome, VoiceOutcome::Done);
     std::fs::remove_file(&file).unwrap();
     b.until("removed while running", |s: &VoiceState| !installed(s));
