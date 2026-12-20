@@ -4,7 +4,7 @@
 //   lauscher <p1> <p2>        die ganze Gastseite des Angriffstests: Port 8080 nur für Benutzer 4242 öffnen (der
 //                             Dienst läuft als root und bleibt dadurch unsichtbar), Dienst starten; nach <p1> s 8080
 //                             für alle öffnen („PHASE2“), nach weiteren <p2> s Speicher, Sicherheit und Brandmauer
-//                             zeigen, Dienst beenden, „KERN-42-LEBT“ – ohne Shell im Abbild
+//                             und die Zahl geschlossener TCP-Verbindungen zeigen, Dienst beenden, „KERN-42-LEBT“ – ohne Shell im Abbild
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <poll.h>
@@ -44,6 +44,19 @@ static void show(const char *path, int lines) {
   fflush(stdout);
 }
 
+// how many TCP connections the kernel keeps in state CLOSE (07): those nobody owns any more must go (N-12)
+static void closed_count(void) {
+  char b[256];
+  int n = 0;
+  FILE *f = fopen("/proc/net/tcp", "r");
+  while (f && fgets(b, sizeof b, f)) {
+    unsigned st;
+    if (sscanf(b, "%*s %*s %*s %x", &st) == 1 && st == 7) n++;
+  }
+  if (f) fclose(f);
+  printf("TCP-GESCHLOSSEN %d\n", n); fflush(stdout);
+}
+
 // a rule for the firewall: the file is written as a whole and applied when it is closed
 static void rule(const char *r) {
   int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
@@ -66,6 +79,7 @@ int main(int argc, char **argv) {
   show("/proc/meminfo", 2);
   show("/proc/ultar/sicherheit", -1);
   show("/proc/ultar/firewall", -1);
+  closed_count();
   kill(d, SIGKILL);
   waitpid(d, 0, 0);
   printf("KERN-%d-LEBT\n", 6 * 7); fflush(stdout);
