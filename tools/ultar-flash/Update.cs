@@ -13,7 +13,7 @@ namespace UltarFlash
 
     public static class Updater
     {
-        public const string Version = "0.9.9";
+        public const string Version = "0.9.10";
         public const string Repo = "Anas-Karah-th-ab-de/ultar-os";
 
         static string Api { get { return Environment.GetEnvironmentVariable("ULTARFLASH_API") ?? "https://api.github.com"; } }

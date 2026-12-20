@@ -501,7 +501,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ultar-brand"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-cpu-schutz"
@@ -610,11 +610,11 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-slots"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-sysfilter"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "ultar-tcp"
@@ -630,7 +630,7 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-verity"
-version = "0.9.9"
+version = "0.9.10"
 dependencies = [
  "ed25519-dalek",
  "sha2",
@@ -642,7 +642,7 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-zufall"
-version = "0.9.9"
+version = "0.9.10"
 
 [[package]]
 name = "unicode-ident"
