@@ -105,6 +105,9 @@
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
+#   5p2. disks of other systems (fremd-platten.sh, FREMD-PLATTEN: ALLES OK; OFFEN 9.10e): an NTFS and an exFAT
+#       partition mounted read-only below /media, an Arabic folder name and a 5 MiB file read back byte for byte;
+#       needs root (loop mounts), mkntfs, ntfs-3g and mkfs.exfat, otherwise skipped,
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
 #       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
 #       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
@@ -629,6 +632,17 @@ if command -v cryptsetup >/dev/null && command -v debugfs >/dev/null && sudo -n 
   bash tools/kern-test/crypt-data.sh || gate_failed
 else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
+fi
+# disks of other systems: NTFS and exFAT mounted read-only below /media (OFFEN 9.10e); the script makes the two
+# file systems through loop mounts, so it needs root and the host's ntfs-3g/exfat tools
+if [ "$(id -u)" = 0 ] && command -v mkntfs >/dev/null && command -v ntfs-3g >/dev/null && command -v mkfs.exfat >/dev/null; then
+  if SMP="${SMP:-2}" bash tools/kern-test/fremd-platten.sh > "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" 2>&1; then
+    echo "ok    FREMD-PLATTEN: NTFS and exFAT read-only below /media"
+  else
+    echo "FAIL  FREMD-PLATTEN"; tail -30 "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" || true; gate_failed
+  fi
+else
+  echo "skip  FREMD-PLATTEN (needs root, mkntfs, ntfs-3g and mkfs.exfat)"
 fi
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).
