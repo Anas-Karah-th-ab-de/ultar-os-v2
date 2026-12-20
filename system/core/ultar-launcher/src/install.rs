@@ -251,6 +251,7 @@ impl Launcher {
             }
             return Err(LaunchError::Package(PackageError::Program));
         }
+        let _finishing = report.finishing();
         self.register(&manifest, &signed, profile_name, staged)
             .map_err(crate::space::of_install)
     }
