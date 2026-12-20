@@ -121,6 +121,8 @@ fn the_helper_sheet_looks_as_designed_in_each_state() {
         // the sheet closed: the figure in its corner, resting and at work
         let mut rest = Harness::new(lang, theme);
         rest.shell.d.overview.sources.helper = true;
+        // the figure only shows with a model (DEMO-1)
+        rest.shell.d.overview.helper.brain = Some(Brain::Local);
         let img = composed(&mut rest);
         check("helper-figure", lang, theme, &img, &mut problems);
         let mut work = Harness::new(lang, theme);
