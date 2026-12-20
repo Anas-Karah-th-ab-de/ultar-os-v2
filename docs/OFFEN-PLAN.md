@@ -28,6 +28,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | HW-10 | Gerätebelege zu den Sicherheitspunkten am Beelink (server3), Stand `main` f346c26e: KVM-G1 (D1), Laborlauf mit Laborkern (F, G, H), Rückbau Z1; kein Code | HW-10 15.12. (Claude-Sitzung, Auftrag des Inhabers) | – (nur Bericht) | 15.12.2026 |
 | DEMO-1 | Demo-Gerät G1 (server3) für Kundenübergabe: neue OS-Lieferung aus `main`, alle Store-Apps, Bausteine Linux/Windows/Android, Gerätetest .deb/.exe/.apk | DEMO-1 19.12. (Claude-Sitzung, Auftrag des Inhabers) | – (Gerät/Lieferung) | 19.12.2026 |
 | 7.30 | Fuzzer für Systembus-Nachrichten (Broker-Routing) und USB-Deskriptoren (Treiberprozess, UAC, Kern-HID) – Teil (b) | FUZZ-1 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/7.30-fuzz-bus-usb` | 20.12.2026 |
+| WEB-1 | Webseite ultar.code-craft.tech: Produkt-, Sicherheits- und Enterprise-Darstellung überarbeiten (nur `tools/release/site-src`, `site/`) | WEB-1 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `doku/web-enterprise` | 20.12.2026 |
 
 ## Meilenstein PRE-PRODUCTION-READY (Ziel des Inhabers, 06.12.2026)
 
