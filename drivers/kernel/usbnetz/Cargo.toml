@@ -1,0 +1,16 @@
+[package]
+name = "ultar-usbnetz"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "USB-Netz als reine Logik: Rahmenbündel (NTB16) von CDC-NCM und die Empfangs-/Sendeköpfe des ASIX AX88179 samt Einrichtungsfolge - no_std, ohne Hardwarezugriff"
+
+[lib]
+name = "ultar_usbnetz"
+path = "src/lib.rs"
+
+[dependencies]
+
+# eigener Arbeitsbereich, solange es allein gebaut wird (der Kern ist auch einer)
+[workspace]

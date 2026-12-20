@@ -757,7 +757,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
                 what = format!("Tonkarte usb{n} ({kind}) {what}");
             }
         } else if cdc_ecm::is_ctrl(d) && !net_bound {
-            // CDC-ECM-Steuer-Schnittstelle (USB-C-zu-Ethernet-Dongles; QEMU usb-net Konfiguration 2)
+            // CDC-ECM- oder CDC-NCM-Steuer-Schnittstelle (USB-C-zu-Ethernet-Dongles; QEMU usb-net Konfiguration 2)
             match cdc_ecm::attach(hc, slot, (inp, out, speed), d, &ifs, &chosen, buf) {
                 Ok(Some(n)) => {
                     net_bound = true;
