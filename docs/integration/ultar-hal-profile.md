@@ -1,6 +1,6 @@
 # ultar-profile and ultar-hal – device profile and hardware traits
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (crate tests with the mock backend)
+Status: 2026-12-20 · checked against `main` f27261d · Evidence: Linux (crate tests with the mock backend)
 
 ## Purpose
 
@@ -63,7 +63,8 @@ Common types: `HalError` (9 variants, `Copy`, `key()`, `is_transient()`), `HalRe
 
 ### Mock backend (`ultar_hal::mock`)
 
-`MockBackend` with presets `phone()`, `laptop()`, `server()`, plus `empty`, `full`,
+`MockBackend` with presets `phone()`, `laptop()`, `server()` and `km_one()` (the planned KM One phone with every
+part, its part list `KM_ONE_PARTS` and assumed values `KM_ONE_ASSUMED`; `devices/km-one/hardware.md`), plus `empty`, `full`,
 `with_classes`, `named`, `set_probe_result`, `probe_count`, `set_class`, `set_system`.
 Devices are public fields: `ui.{display, renderer, input, audio, camera, haptics, leds}`,
 `links.{network, wifi, bluetooth, radio, gnss}`, `base.{power, sensors, storage, tpm}`.

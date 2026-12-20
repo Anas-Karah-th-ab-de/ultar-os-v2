@@ -174,6 +174,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | `README.md` (Wurzel) | Kurzvorstellung, Aufbau in sieben Bereiche, Bauen und Prüfen |
 | `server/ultraos-server/API.md`, `DEPLOY.md`, `server/ultar-signd/SIGNING.md` | Konto-/Store-Server und Signierdienst |
 | `devices/beelink-gti15/hardware.md`, `devices/thinkpad-p1-gen3/hardware.md` | Hardware der Testrechner |
+| `devices/km-one/hardware.md` | KM One (eigenes Handy, in Entwicklung): Bauteile, Basis-Simulation im HAL, Daten vom Hersteller |
 | `tools/*/README.md`, `tools/*/LIESMICH.md` | je Werkzeug |
 | `rootfs/usr/share/ultar/handbuch/{de,en,ar}.md` | Handbuch für Nutzer (je Sprache eine Datei, im Abbild unter `/usr/share/ultar/handbuch/`); der Helfer sucht darin und antwortet daraus (`integration/ultar-agentd.md`, „Handbuch“) |
 
