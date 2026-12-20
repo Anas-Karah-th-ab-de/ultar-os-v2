@@ -9010,6 +9010,7 @@ dependencies = [
  "serde_json",
  "ultar-bus",
  "ultar-i18n",
+ "ultar-launcher",
  "ultar-service",
  "ultar-svckit",
  "ultar-update",
