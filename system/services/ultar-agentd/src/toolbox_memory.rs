@@ -1,6 +1,6 @@
 //! The tools that keep notes and tasks ([`crate::memory`]).
 
-use crate::memory::{id_of, Which};
+use crate::memory::{due_in, id_of, Which};
 use crate::toolbox::{done, BusTools, BAD};
 use crate::tools::{Call, Outcome};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -69,7 +69,11 @@ impl BusTools<'_> {
             "remember" => told(book.remember(call.arg("text"), now())),
             "recall" => done(true, &book.recall(call.arg("about"))),
             "forget" => told(which().and_then(|w| book.forget(w))),
-            "task_add" => told(book.task_add(call.arg("text"), now())),
+            "task_add" => {
+                let now = now();
+                let due = due_in(call.arg("due"), now);
+                told(due.and_then(|due| book.task_add_due(call.arg("text"), now, due)))
+            }
             "tasks" => done(true, &book.tasks_told()),
             "task_done" => told(id().and_then(|n| book.task_done(n))),
             _ => told(which().and_then(|w| book.task_delete(w))),

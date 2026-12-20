@@ -397,6 +397,7 @@ impl BusTools<'_> {
             .or_else(|| self.run_flows(name, call))
             .or_else(|| self.run_memory(name, call))
             .or_else(|| self.run_send(name, call))
+            .or_else(|| self.run_store(name, call))
             .or_else(|| self.run_appbuilder(name, call))
             .or_else(|| self.run_codewerk(name, call));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))

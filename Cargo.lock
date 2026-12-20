@@ -9009,6 +9009,7 @@ dependencies = [
  "serde",
  "serde_json",
  "ultar-bus",
+ "ultar-catalog",
  "ultar-i18n",
  "ultar-launcher",
  "ultar-service",

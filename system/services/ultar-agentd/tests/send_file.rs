@@ -24,7 +24,10 @@ use ultar_svckit::testkit::World;
 const WAIT: Duration = Duration::from_secs(10);
 
 fn policy() -> String {
-    let file = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../rootfs/etc/ultar/bus-policy.toml");
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../../rootfs/etc/ultar/bus-policy.toml"
+    );
     std::fs::read_to_string(file).unwrap()
 }
 
@@ -166,7 +169,10 @@ impl Scene {
             if let Some(uri) = self.started.lock().unwrap().first().cloned() {
                 break uri;
             }
-            assert!(Instant::now() < deadline, "the Files window was not started");
+            assert!(
+                Instant::now() < deadline,
+                "the Files window was not started"
+            );
             std::thread::sleep(Duration::from_millis(5));
         };
         // while the window is open, the card says that the helper waits for the person

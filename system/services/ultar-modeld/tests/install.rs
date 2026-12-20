@@ -134,3 +134,130 @@ fn a_pack_signed_by_another_key_is_refused() {
     assert!(seen.packs.is_empty());
     assert_eq!(seen.refused, 1);
 }
+
+/// OFFEN-PLAN 5.14a: the service removes an installed pack only after an administrator said yes
+/// in the system dialog (pack and size named), then shows it as no longer installed; a no
+/// removes nothing, an unknown pack is refused without a question.
+#[test]
+fn an_installed_pack_is_removed_only_after_the_administrator_said_yes() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+    use ultar_bus::messages::model::{ModelState, Refusal, Remove, CONFIRM_REMOVE};
+    use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
+    use ultar_svckit::testkit::{dialog_answer, wait_until, World, WAIT};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let key = SigningKey::from_bytes(&[5u8; 32]);
+    let trusted = key_dir(tmp.path(), &key);
+    let (stick, chat) = stick_pack(tmp.path(), &key, "klein-r", MIN_PART + 99);
+    let store = Store::new(tmp.path().join("models"));
+    let media = tmp.path().join("media");
+    let first = look(&media, &trusted, &store, &device());
+    job::install(&first.found[0], &store, &Shared::default()).unwrap();
+    let file = tmp.path().join("models/llm/klein-r.gguf");
+    assert_eq!(std::fs::read(&file).unwrap(), chat);
+    // the stick is gone: the pack is listed as installed only
+    std::fs::remove_dir_all(stick).unwrap();
+
+    let policy = r#"
+[[rule]]
+identity = "system.modeld"
+register = ["model"]
+publish = ["model.state"]
+call = ["sysdialog.authenticate"]
+
+[[rule]]
+identity = "system.stand_in"
+register = ["sysdialog"]
+
+[[rule]]
+identity = "app.settings"
+call = ["model.remove", "model.scan"]
+subscribe = ["model.state"]
+"#;
+    let world = World::new(
+        "modeld-remove",
+        policy,
+        &["system.modeld", "system.stand_in", "app.settings"],
+    );
+    let yes = Arc::new(AtomicBool::new(false));
+    let asked: Arc<Mutex<Vec<Authenticate>>> = Arc::default();
+    let (answer, seen) = (yes.clone(), asked.clone());
+    world.serve("system.stand_in", "sysdialog", move |request| {
+        if let Ok(ask) = request.decode::<Authenticate>() {
+            seen.lock().unwrap().push(ask.clone());
+            let result = if answer.load(Ordering::SeqCst) {
+                AuthResult::Authorized
+            } else {
+                AuthResult::Cancelled
+            };
+            let _ = request.reply(&dialog_answer(&ask, result));
+        }
+    });
+    let models = tmp.path().join("models");
+    let _daemon = world.spawn(
+        env!("CARGO_BIN_EXE_ultar-modeld"),
+        "system.modeld",
+        &[
+            "--media",
+            media.to_str().unwrap(),
+            "--trusted",
+            trusted.to_str().unwrap(),
+            "--models",
+            models.to_str().unwrap(),
+        ],
+    );
+    let settings = world.client("app.settings");
+    let states = settings.subscribe::<ModelState>().unwrap();
+    let installed =
+        |state: &ModelState| state.packs.iter().any(|p| p.id == "klein-r" && p.installed);
+    let mut last = ModelState::default();
+    let mut until = |what: &str, wanted: &dyn Fn(&ModelState) -> bool| {
+        let reached = wait_until(WAIT, || {
+            while let Ok(state) = states.recv_timeout(Duration::from_millis(50)) {
+                last = state;
+            }
+            wanted(&last)
+        });
+        assert!(reached, "{what}: {last:?}");
+    };
+    until("installed", &installed);
+    let remove = |id: &str| {
+        let mut reply = None;
+        wait_until(WAIT, || {
+            reply = settings.call(&Remove { id: id.into() }, WAIT).ok();
+            reply.is_some()
+        });
+        reply.unwrap()
+    };
+    // unknown: refused, nobody asked
+    let unknown = remove("klein-x");
+    assert_eq!((unknown.ok, unknown.refusal), (false, Refusal::Unknown));
+    assert!(asked.lock().unwrap().is_empty());
+    // the administrator says no: nothing goes
+    assert!(remove("klein-r").ok);
+    until("declined", &|s: &ModelState| s.failure == Failure::Declined);
+    assert!(file.exists());
+    {
+        let asked = asked.lock().unwrap();
+        assert_eq!(asked.len(), 1);
+        let action = &asked[0].action;
+        assert_eq!(action.key, CONFIRM_REMOVE);
+        let words = format!("{:?}", action.args);
+        assert!(
+            words.contains("Model klein-r") || words.contains("klein-r"),
+            "{words}"
+        );
+        assert!(words.contains("GB"), "{words}");
+    }
+    // yes: the file and its line in the record go, the state says so
+    yes.store(true, Ordering::SeqCst);
+    assert!(remove("klein-r").ok);
+    until("removed", &|s: &ModelState| {
+        !installed(s) && s.phase == Phase::Idle
+    });
+    assert!(!file.exists());
+    assert!(store.record().is_empty());
+    assert_eq!(asked.lock().unwrap().len(), 2);
+}

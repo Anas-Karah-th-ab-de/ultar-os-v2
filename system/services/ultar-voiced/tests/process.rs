@@ -11,7 +11,7 @@ use std::time::Duration;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::voice::{
     EnrollKind, Forget, OwnerConfirmed, Phase, SetEnabled, SetLanguage, SetLocked, SetModel, Test,
-    TestResult, VoiceError, VoiceOutcome,
+    TestResult, VoiceError, VoiceOutcome, VoiceState,
 };
 use ultar_bus::Text;
 use ultar_svckit::testkit::{wait_until, WAIT};
@@ -218,4 +218,13 @@ fn choices_are_checked_and_a_missing_model_is_said() {
     let state = b.until("on without a model", |s| s.enabled);
     assert_eq!(state.error, Some(VoiceError::NoStt));
     assert!(b.seen.capture.lock().unwrap().is_empty());
+    // a model the model-pack service installs meanwhile is seen without a restart
+    // (OFFEN-PLAN 5.14a), and one it removes is gone again
+    let file = b.models().join("ggml-small.bin");
+    std::fs::write(&file, b"model").unwrap();
+    let installed = |s: &VoiceState| s.models.iter().any(|m| m.name == "small" && m.installed);
+    b.until("installed while running", &installed);
+    assert_eq!(b.ask(&model("small")).outcome, VoiceOutcome::Done);
+    std::fs::remove_file(&file).unwrap();
+    b.until("removed while running", |s: &VoiceState| !installed(s));
 }

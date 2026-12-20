@@ -33,6 +33,11 @@ impl Guard {
             ..Self::default()
         }
     }
+
+    /// The lock screen told that the session is open (not locked, not unknown).
+    pub(super) fn session_open(&self) -> bool {
+        self.device_locked == Some(false)
+    }
 }
 
 /// The answer about `request`'s `steps`: how many of them were taken back, of all.

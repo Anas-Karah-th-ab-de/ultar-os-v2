@@ -2,7 +2,7 @@
 //! the service's own interface).
 
 use serde_json::{json, Value};
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -84,6 +84,49 @@ pub fn see_body(model: &str, system: &str, prompt: &str, jpeg: &[u8], max_tokens
         "max_tokens": max_tokens,
         "stream": false,
     })
+}
+
+/// What one line of the model service's event stream (`stream: true`) says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamLine {
+    /// The next words of the answer.
+    Words(String),
+    /// The answer is complete (`data: [DONE]`).
+    End,
+    /// The model service failed in the middle of the answer.
+    Failed,
+    /// Nothing for the answer (an empty line, the role, the finish reason, the usage).
+    Nothing,
+}
+
+/// Reads one line of an event stream in the OpenAI form (`data: {…}`).
+pub fn stream_line(line: &str) -> StreamLine {
+    let Some(data) = line.trim_end().strip_prefix("data:") else {
+        return StreamLine::Nothing;
+    };
+    let data = data.trim();
+    if data == "[DONE]" {
+        return StreamLine::End;
+    }
+    let Ok(value) = serde_json::from_str::<Value>(data) else {
+        return StreamLine::Failed;
+    };
+    if !value["error"].is_null() {
+        return StreamLine::Failed;
+    }
+    match value["choices"][0]["delta"]["content"].as_str() {
+        Some(words) if !words.is_empty() => StreamLine::Words(words.to_owned()),
+        _ => StreamLine::Nothing,
+    }
+}
+
+/// `text` cut to at most `max` bytes at a character boundary.
+fn cut(text: &str, max: usize) -> &str {
+    let mut end = text.len().min(max);
+    while !text.is_char_boundary(end) {
+        end -= 1;
+    }
+    &text[..end]
 }
 
 /// The model service behind its socket.
@@ -208,6 +251,99 @@ impl Backend {
         (end > 0).then(|| text[..end].to_owned())
     }
 
+    /// Like [`Backend::complete_with`], but the model service sends its answer as it writes it
+    /// (`stream: true`); `words` gets each piece as it comes (never more than
+    /// [`MAX_ANSWER`] bytes in all). The whole answer is returned at the end; `None` when the
+    /// model service did not answer, failed in the middle or the time ran out.
+    pub fn complete_stream_with(
+        &self,
+        want: Option<ModelClass>,
+        system: &str,
+        prompt: &str,
+        max_tokens: u32,
+        wait: Duration,
+        words: &mut dyn FnMut(&str),
+    ) -> Option<String> {
+        let model = want.and_then(|c| pick_class(&self.models(), c).map(|(id, _)| id.clone()));
+        let mut body = json!({
+            "messages": [
+                {"role": "system", "content": system},
+                {"role": "user", "content": prompt},
+            ],
+            "max_tokens": max_tokens,
+            "stream": true,
+        });
+        if let Some(m) = model {
+            body["model"] = json!(m);
+        }
+        if wants_json(system) {
+            body["response_format"] = json!({"type": "json_object"});
+            body["temperature"] = json!(0);
+        }
+        let body = body.to_string();
+        let mut stream = UnixStream::connect(&self.socket).ok()?;
+        stream.set_write_timeout(Some(LOOK_TIME)).ok()?;
+        let head = format!(
+            "POST /v1/chat/completions HTTP/1.1\r\nHost: llm\r\nConnection: close\r\n\
+             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
+            body.len()
+        );
+        stream.write_all(head.as_bytes()).ok()?;
+        stream.write_all(body.as_bytes()).ok()?;
+        let until = std::time::Instant::now() + wait;
+        let left = || until.checked_duration_since(std::time::Instant::now());
+        stream.set_read_timeout(Some(left()?)).ok()?;
+        let mut reader = BufReader::new(stream.take(LONGEST_REPLY));
+        // the head: a status 200 with an event stream, else nothing (an error comes as JSON)
+        let mut line = String::new();
+        reader.read_line(&mut line).ok()?;
+        if line.split_whitespace().nth(1) != Some("200") {
+            return None;
+        }
+        let mut events = false;
+        loop {
+            line.clear();
+            if reader.read_line(&mut line).ok()? == 0 {
+                return None;
+            }
+            let lower = line.to_ascii_lowercase();
+            events |= lower.starts_with("content-type:") && lower.contains("text/event-stream");
+            if line.trim_end().is_empty() {
+                break;
+            }
+        }
+        if !events {
+            return None;
+        }
+        let mut text = String::new();
+        loop {
+            line.clear();
+            reader
+                .get_ref()
+                .get_ref()
+                .set_read_timeout(Some(left()?))
+                .ok()?;
+            if reader.read_line(&mut line).ok()? == 0 {
+                // the stream ended without [DONE]: the answer is not whole
+                return None;
+            }
+            match stream_line(&line) {
+                StreamLine::Words(w) => {
+                    let room = MAX_ANSWER - text.len();
+                    let w = cut(&w, room);
+                    if !w.is_empty() {
+                        text.push_str(w);
+                        words(w);
+                    }
+                }
+                StreamLine::End => break,
+                StreamLine::Failed => return None,
+                StreamLine::Nothing => {}
+            }
+        }
+        (!text.is_empty()).then_some(text)
+    }
+
     /// Lets an installed model that sees pictures answer about `jpeg`; `None` when there is
     /// no such model or it did not answer (the caller works with the picture's text alone).
     pub fn see(
@@ -249,6 +385,24 @@ pub fn wants_json(system: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_lines_of_an_event_stream_are_read_as_words_end_or_failure() {
+        let words =
+            r#"data: {"choices":[{"index":0,"delta":{"content":"مرحبا"},"finish_reason":null}]}"#;
+        assert_eq!(stream_line(words), StreamLine::Words("مرحبا".into()));
+        let role = r#"data: {"choices":[{"index":0,"delta":{"role":"assistant","content":""}}]}"#;
+        assert_eq!(stream_line(role), StreamLine::Nothing);
+        let usage = r#"data: {"choices":[],"usage":{"total_tokens":3}}"#;
+        assert_eq!(stream_line(usage), StreamLine::Nothing);
+        assert_eq!(stream_line("data: [DONE]\n"), StreamLine::End);
+        assert_eq!(stream_line("\n"), StreamLine::Nothing);
+        assert_eq!(stream_line(": keep-alive"), StreamLine::Nothing);
+        let failed = r#"data: {"error":{"message":"out of memory","code":500}}"#;
+        assert_eq!(stream_line(failed), StreamLine::Failed);
+        assert_eq!(stream_line("data: {broken"), StreamLine::Failed);
+        assert_eq!(cut("مرحبا", 3), "م");
+    }
 
     #[test]
     fn rules_that_demand_one_json_object_ask_the_model_service_for_it() {
