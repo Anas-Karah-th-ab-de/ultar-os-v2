@@ -24,6 +24,7 @@
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
+//! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |

@@ -122,6 +122,10 @@ impl DesktopApp {
             Effect::History => self.keep_history(),
             Effect::Shortcuts => self.keep_shortcuts(),
             Effect::StartPins => self.keep_start_pins(),
+            Effect::BarPins => {
+                let dir = self.history_dir.as_deref();
+                crate::model::places::save_pins(&self.shell.d.places.pinned, dir, &self.shell.user);
+            }
             Effect::OpenFile { uri, .. } => self.open_file(uri)?,
         }
         Ok(())

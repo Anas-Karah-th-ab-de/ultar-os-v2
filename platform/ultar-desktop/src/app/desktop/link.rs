@@ -7,6 +7,7 @@ use crate::ports::bus::BusPorts;
 use crate::ports::SettingsPort;
 use std::path::Path;
 use ultar_bus::messages::devices::{Availability, Capabilities};
+use ultar_bus::messages::launcher::LocalesChanged;
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::power::PowerState;
 use ultar_bus::messages::settings::{Changed, SettingValue};
@@ -93,6 +94,8 @@ pub struct Link {
     posted: Option<TypedSubscription<Posted>>,
     power: Option<TypedSubscription<PowerState>>,
     caps: Option<TypedSubscription<Capabilities>>,
+    /// `launcher.locales`: a language pack came or went (OFFEN-PLAN 1.10).
+    locales: Option<TypedSubscription<LocalesChanged>>,
     services: super::topics::ServiceTopics,
     /// `shell.windows` as last told: the apps that show a window (the launcher's light sleep).
     shown: Kept<ShellWindows>,
@@ -107,6 +110,7 @@ impl Link {
             posted: client.subscribe::<Posted>().ok(),
             power: client.subscribe::<PowerState>().ok(),
             caps: client.subscribe::<Capabilities>().ok(),
+            locales: client.subscribe::<LocalesChanged>().ok(),
             services: super::topics::ServiceTopics::subscribe(&client),
             ports: BusPorts::new(client),
             shown: Kept::default(),
@@ -183,8 +187,20 @@ impl Link {
             d.presence.bluetooth = present("bluetooth");
             any = true;
         }
+        while let Some(Ok(Some(_))) = self.locales.as_ref().map(|s| s.try_recv()) {
+            // the rebuild switches every text when the language in use is gone
+            d.lang = lang_after_packs_changed(d.lang);
+            any = true;
+        }
         (keys, any, calendar)
     }
+}
+
+/// The language to show after a language pack came or went: the packs are read again, and a
+/// language whose pack is gone falls back to English (Arabic and English are built in).
+pub fn lang_after_packs_changed(lang: ultar_i18n::Lang) -> ultar_i18n::Lang {
+    ultar_i18n::registry::rescan();
+    lang.or_fallback()
 }
 
 /// Puts a setting's value into the state.
@@ -303,6 +319,25 @@ mod tests {
     use super::*;
     use ultar_i18n::Lang;
     use ultar_ui::tokens::ThemeKind;
+
+    /// A removed pack of the language in use: the shell falls back to English at once; a
+    /// pack that is still there keeps its language (counter-check).
+    #[test]
+    fn a_removed_language_pack_falls_back_at_once() {
+        let root = std::env::temp_dir().join(format!("ultar-desk-pack-{}", std::process::id()));
+        let dir = root.join("ps");
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("lang.toml"),
+            "tag = \"ps\"\nname = \"پښتو\"\ndirection = \"rtl\"\nscript = \"Arab\"\nplural = \"en\"\n",
+        )
+        .unwrap();
+        let pashto = ultar_i18n::registry::register_dir(&dir).unwrap();
+        assert_eq!(lang_after_packs_changed(pashto), pashto);
+        assert_eq!(lang_after_packs_changed(Lang::Ar), Lang::Ar);
+        std::fs::remove_dir_all(&root).unwrap();
+        assert_eq!(lang_after_packs_changed(pashto), Lang::En);
+    }
 
     #[test]
     fn language_look_and_clock_reach_the_state() {

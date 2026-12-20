@@ -143,6 +143,9 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
     }
+    if let Some(pins) = crate::model::places::load_pins(state, user) {
+        d.places.pinned = pins;
+    }
     if let Some(dir) = &options.desk_folder {
         d.places.files = crate::model::desk_files::list(dir);
     }

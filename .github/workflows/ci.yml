@@ -830,7 +830,7 @@ jobs:
         run: bash tools/ci/bestanden.sh merken installer${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   vmware-input:
-    name: VMware disk driven by emulated input (QEMU, lock screen to apps)
+    name: VMware disk driven by emulated input (QEMU, lock screen to apps; ${{ matrix.teil.runs }})
     needs: changes
     # the shipped image end to end: main, the nightly run, "Run workflow" and ci-voll – not in the fast lane of a
     # pull request (about 45 minutes of one runner; the app and installer jobs cover the pull request)
@@ -839,7 +839,14 @@ jobs:
     permissions:
       contents: read
       actions: read   # tools/ci/bestanden.sh: is this run still wanted?
-    # builds the VMware disk, then five runs (usb, ps2, usb-hd, usb-xga, bt)
+    # builds the VMware disk, then its share of the five runs (usb, ps2, usb-hd, usb-xga, bt): two jobs side by side
+    # instead of one with all five (OFFEN-PLAN 1.11; one job took 75 minutes, about 35 of them the build)
+    strategy:
+      fail-fast: false
+      matrix:
+        teil:
+          - { nr: 1, runs: "usb ps2 usb-hd" }
+          - { nr: 2, runs: "usb-xga bt" }
     timeout-minutes: 90
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
@@ -851,7 +858,7 @@ jobs:
         id: bestanden
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/bestanden.sh pruefen vmware${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+        run: bash tools/ci/bestanden.sh pruefen vmware-${{ matrix.teil.nr }}${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -865,7 +872,7 @@ jobs:
         run: NEED_SUDO=1 bash tools/kern-test/runner-prep.sh rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf mtools dosfstools qemu-utils e2fsprogs tesseract-ocr tesseract-ocr-ara python3-pil mmdebstrap cryptsetup build-essential acl
       - name: Lock screen, unlock, start menu, system apps, settings pages
         env:
-          INPUT_RUNS: usb ps2 usb-hd usb-xga bt
+          INPUT_RUNS: ${{ matrix.teil.runs }}
         if: steps.bestanden.outputs.treffer != 'true'
         run: |
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH bash tools/vm/vmware-input-e2e.sh | tee out/vmware-input.log
@@ -893,13 +900,13 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: (always()) && steps.bestanden.outputs.treffer != 'true'
         with:
-          name: vmware-input-logs
+          name: vmware-input-logs-${{ matrix.teil.nr }}
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/ci/bestanden.sh merken vmware${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+        run: bash tools/ci/bestanden.sh merken vmware-${{ matrix.teil.nr }}${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
 
   apps-kern:
     name: Every system app on the Ultar kernel (QEMU, launcher to window)

@@ -8,6 +8,7 @@ use ultar_bus::messages::camera::{Prepare, PrepareReply, SERVICE};
 use ultar_bus::messages::foreign::{Cameras, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List};
 use ultar_bus::messages::sensor::CameraUse;
+use ultar_bus::messages::settings::{Changed as SettingChanged, Get, SettingValue};
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest, RawEvent, Topic};
 use ultar_service::log::{Level, Record};
@@ -59,8 +60,25 @@ pub fn services(text: &str) -> Option<Vec<(u32, String)>> {
         .collect()
 }
 
-/// Asks who is allowed (`None`: one of the two did not answer – then nobody is).
-fn ask(client: &Client, grants: &Grants) -> Option<Vec<(u32, String)>> {
+/// The global switch of the settings (`privacy.camera`, Privacy page): off, no app gets
+/// pictures – also one the person allowed – until it is on again (OFFEN-PLAN 11.12).
+pub const SWITCH: &str = "privacy.camera";
+
+/// Whether a `settings.changed` event (or a read value) turns the camera on or off for every
+/// app: `Some(on)` for [`SWITCH`] with a flag, `None` for anything else.
+pub fn switch_of(key: &str, value: &SettingValue) -> Option<bool> {
+    match (key, value) {
+        (SWITCH, SettingValue::Flag(on)) => Some(*on),
+        _ => None,
+    }
+}
+
+/// Asks who is allowed (`None`: one of the two did not answer – then nobody is). With the
+/// global switch off nobody is, without asking.
+fn ask(client: &Client, grants: &Grants, on: bool) -> Option<Vec<(u32, String)>> {
+    if !on {
+        return Some(Vec::new());
+    }
     let apps = client.call(&List {}, CALL_WAIT).ok()?.apps;
     let cameras = client.call(&Cameras {}, CALL_WAIT).ok()?.apps;
     Some(allowed(&apps, &cameras, grants))
@@ -89,6 +107,8 @@ pub struct CameraService {
     grants: Grants,
     /// The apps the person is being asked about right now.
     questions: Vec<String>,
+    /// The global switch `privacy.camera` (on until the settings say otherwise).
+    on: bool,
 }
 
 impl CameraService {
@@ -104,6 +124,7 @@ impl CameraService {
             watching: std::collections::BTreeMap::new(),
             grants: Grants::default(),
             questions: Vec::new(),
+            on: true,
         }
     }
 
@@ -111,6 +132,23 @@ impl CameraService {
     pub fn with_grants(mut self, grants: Grants) -> Self {
         self.grants = grants;
         self
+    }
+
+    /// The global switch changed: off takes the camera from every app at once (the list
+    /// handed to the stream becomes empty), on asks for the list again.
+    fn set_switch(&mut self, on: bool, bus: &Bus<'_, Self>) {
+        if self.on == on {
+            return;
+        }
+        self.on = on;
+        bus.log(Record::new(Level::Info, "camerad.switch").flag("on", on));
+        self.shared.ask();
+        self.refresh(bus);
+    }
+
+    /// Whether the global switch lets apps have pictures.
+    pub fn switched_on(&self) -> bool {
+        self.on
     }
 
     /// Whether the system app `id` may have pictures now (the person said yes).
@@ -179,9 +217,9 @@ impl CameraService {
             return;
         }
         let upto = self.shared.asked();
-        let grants = self.grants.clone();
+        let (grants, on) = (self.grants.clone(), self.on);
         self.asking = bus.later(move |client| {
-            let list = ask(client, &grants);
+            let list = ask(client, &grants, on);
             Box::new(move |s: &mut CameraService, bus: &Bus<'_, CameraService>| {
                 s.refreshed(upto, list, bus);
             })
@@ -214,12 +252,27 @@ impl Service for CameraService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![Changed::TOPIC]
+        vec![Changed::TOPIC, SettingChanged::TOPIC]
     }
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
         // nobody watches yet: a mark left from an earlier run goes
         bus.retain(&self.watching());
+        // the global switch as stored (on a helper: the settings service may be starting);
+        // without an answer it stays on, the person's per-app answers still decide
+        bus.later(|client: &Client| {
+            let get = Get { key: SWITCH.into() };
+            let on = client
+                .call(&get, CALL_WAIT)
+                .ok()
+                .and_then(|r| r.value)
+                .and_then(|v| switch_of(SWITCH, &v));
+            Box::new(move |s: &mut CameraService, bus: &Bus<'_, CameraService>| {
+                if let Some(on) = on {
+                    s.set_switch(on, bus);
+                }
+            })
+        });
         let Some(engine) = self.engine.take() else {
             return;
         };
@@ -257,12 +310,21 @@ impl Service for CameraService {
         // an allowed app is coming: the list is asked for before it connects
         self.shared.ask();
         self.refresh(bus);
+        // with the global switch off the camera is not there for any app
         let _ = request.reply(&PrepareReply {
-            present: (self.present)(),
+            present: self.on && (self.present)(),
         });
     }
 
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
+        if event.topic == SettingChanged::TOPIC {
+            if let Ok(changed) = event.decode::<SettingChanged>() {
+                if let Some(on) = switch_of(&changed.key, &changed.value) {
+                    self.set_switch(on, bus);
+                }
+            }
+            return;
+        }
         // the person changed something: taking the camera back must not wait
         if event.topic == Changed::TOPIC && self.shared.conns() > 0 {
             self.shared.ask();

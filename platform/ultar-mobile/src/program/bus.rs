@@ -460,6 +460,13 @@ impl Link {
                 .call(&mesh::OfferCancel { offer: *offer }, MESH_CALL)
                 .map(|_| ()),
             Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
+            Effect::Store { app, remove } => {
+                let action = if *remove { "?action=remove" } else { "" };
+                self.start(
+                    "org.ultar.store",
+                    Some(format!("store://app/{app}{action}")),
+                )
+            }
             Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
             Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
             Effect::Set(t, on) => self.switch(*t, *on),

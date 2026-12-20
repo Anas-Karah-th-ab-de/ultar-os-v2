@@ -140,3 +140,31 @@ fn lock_screen_and_dialogs_are_named() {
         );
     }
 }
+
+/// What the toolkit draws of the accessibility settings (OFFEN-PLAN 1.9): large text makes the
+/// start surface's content larger, high contrast changes its colours; the same look without
+/// them draws the same picture twice (counter-check).
+#[test]
+fn large_text_and_high_contrast_change_what_is_drawn() {
+    use ultar_ui::geom::Size;
+    let mut h = Harness::new(Lang::En, ThemeKind::Dark);
+    h.click_bar(ultar_desktop::view::Target::Start);
+    let draw = |h: &Harness, look: ultar_desktop::view::Look| {
+        let mut popup = ultar_desktop::shell::build_popup(&h.shell, look, SCREEN)
+            .unwrap()
+            .expect("the start surface is open");
+        let size = popup.view.ui.content_size();
+        let canvas = render(&mut popup.view, Size::new(640.0, 640.0));
+        (size, canvas.data().to_vec())
+    };
+    let plain = h.look;
+    let (size, pixels) = draw(&h, plain);
+    assert_eq!(draw(&h, plain).1, pixels, "the same look draws the same");
+    let (large, _) = draw(&h, plain.with_access(false, true));
+    assert!(
+        large.w * large.h > size.w * size.h,
+        "large text: {large:?} not larger than {size:?}"
+    );
+    let (_, contrast) = draw(&h, plain.with_access(true, false));
+    assert_ne!(contrast, pixels, "high contrast draws other colours");
+}

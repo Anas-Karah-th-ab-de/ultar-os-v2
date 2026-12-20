@@ -52,6 +52,13 @@ pub fn click(m: &mut Mobile, click: Click, per_page: usize, effects: &mut Vec<Ef
         Click::AppMenu(id, menu::OPEN) => {
             return apply_click(m, Click::App(id), per_page, effects);
         }
+        Click::AppMenu(app, item @ (menu::DETAILS | menu::REMOVE)) => {
+            effects.push(Effect::Store {
+                app,
+                remove: item == menu::REMOVE,
+            });
+            return false;
+        }
         Click::AppMenu(id, item) => return m.app_menu(&id, item),
         _ => return false,
     }

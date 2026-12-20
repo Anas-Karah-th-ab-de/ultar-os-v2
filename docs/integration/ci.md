@@ -1,6 +1,6 @@
 # CI – Jobauswahl nach der Änderung
 
-Stand: 20.12.2026 · geprüft gegen `main` b9e718fd5 (Fuzz-Ziele `bus`/`usb`/`netlink`, Zeitgrenze und Kern-Dateien `gen_xhci/hid.rs`, `rtnl.rs`, `genl.rs` der Auswahl: Zweig `offen/7.30-fuzz-bus-usb` auf `main` 728cc4b, Linux 20.12.2026; Zweig `claude/project-thread-sda9en`; Jobs `fuzz`, `reproducible-image`, `reproducible-image-compare` und die Bereiche `tools/fuzz/`, `image-tools`: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1/6.2, Selbsttest 33 Fälle 10.12.2026, erster CI-Lauf ausstehend) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
+Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 20.12.2026 · geprüft gegen `main` b9e718fd5 (Fuzz-Ziele `bus`/`usb`/`netlink`, Zeitgrenze und Kern-Dateien `gen_xhci/hid.rs`, `rtnl.rs`, `genl.rs` der Auswahl: Zweig `offen/7.30-fuzz-bus-usb` auf `main` 728cc4b, Linux 20.12.2026; Zweig `claude/project-thread-sda9en`; Jobs `fuzz`, `reproducible-image`, `reproducible-image-compare` und die Bereiche `tools/fuzz/`, `image-tools`: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1/6.2, Selbsttest 33 Fälle 10.12.2026, erster CI-Lauf ausstehend) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
 
 ## Zweck
 
@@ -124,6 +124,10 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   35, dann vier Durchgänge je rund 10), test 30, installer 14, design 12, reproducible 5, die übrigen je 1–2 min.
   Gewinn heute: Doku- und Webseitenstände (rund 2 statt 80 Minuten), Werkzeug-Änderungen, und je Kern-PR drei bis fünf
   Jobs weniger auf den gemeinsamen Runner-Plätzen. Nächster Hebel: OFFEN-PLAN 1.11.
+- Seit 21.12.2026 (FN-11, OFFEN-PLAN 1.11) ist `vmware-input` eine Matrix aus zwei Jobs: Teil 1 `usb ps2 usb-hd`, Teil 2
+  `usb-xga bt` (`INPUT_RUNS` je Teil); jeder baut das VMware-Abbild selbst, merkt seinen Treffer in `bestanden.sh` unter
+  `vmware-1`/`vmware-2` und lädt `vmware-input-logs-1`/`-2` hoch. Erwartung je Teil rund 50 statt 75 min, dafür mehr
+  Runner-Minuten; ein Lauf mit `tiefe=voll` steht aus (nur gebaut, YAML geprüft).
 - **Grenze – Vertrauen:** die Auswahl trifft das Skript aus dem Pull Request selbst; ein Pull Request kann seine
   eigene CI ändern (wie vorher auch `ci.yml`). Schutz ist die Durchsicht und der volle Lauf auf `main`.
 - **Grenze – neue Lesewege:** liest Code künftig Dateien eines anderen Bereichs (z. B. ein Test unter `apps/` eine
@@ -157,3 +161,5 @@ OFFEN-PLAN 1.11, 7.28.
   erforderlicher Check für `main` gesetzt.
 - 12.12.2026: Bereich „Angriffstest“ (`tools/angriffstest/`, keine Jobs der Haupt-CI); der Vergleich mit Ubuntu
   läuft im eigenen Workflow `vergleich.yml` (`integration/angriffstest.md`).
+- 21.12.2026 (FN-11, Zweig `offen/fn11-apps`): `vmware-input` in zwei Matrix-Jobs (OFFEN-PLAN 1.11); AB-TEST/PANIK-TEST
+  bleiben im Job `kernel`.

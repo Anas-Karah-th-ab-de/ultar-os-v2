@@ -91,3 +91,79 @@ fn only_a_system_key_may_bring_a_language_and_its_folder_must_match() {
         .collect();
     assert!(left.is_empty(), "nothing stays: {left:?}");
 }
+
+/// Installing and removing a pack is told on `launcher.locales` (OFFEN-PLAN 1.10), so the
+/// shell leaves a removed language at once; a refused pack says nothing (counter-check).
+#[test]
+fn a_pack_that_comes_or_goes_is_told_on_the_bus() {
+    use std::sync::{Arc, Mutex};
+    use ultar_bus::messages::launcher::List;
+    use ultar_bus::messages::launcher::LocalesChanged;
+    use ultar_bus::{Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity};
+    use ultar_launcher::service::{self, Admins};
+    use ultar_service::{Lifecycle, StopCause};
+    const POLICY: &str = r#"
+[[rule]]
+identity = "system.launcher"
+register = ["launcher"]
+publish = ["launcher.progress", "launcher.locales"]
+
+[[rule]]
+identity = "system.shell"
+call = ["launcher.list"]
+subscribe = ["launcher.locales"]
+"#;
+    let mut world = World::new("locale-bus");
+    let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
+    let broker = Broker::builder(ultar_bus::Policy::from_toml_str(POLICY).unwrap())
+        .listen(&world.path("bus-launcher.sock"), fixed("system.launcher"))
+        .listen(&world.path("shell.sock"), fixed("system.shell"))
+        .start()
+        .unwrap();
+    let launcher = open(&mut world);
+    std::fs::write(world.path("policy.toml"), POLICY).unwrap();
+    let admins = Arc::new(Mutex::new(Admins::load(Some(&world.path("policy.toml")))));
+    let life = Lifecycle::new();
+    let serving = {
+        let (launcher, life) = (Arc::clone(&launcher), life.clone());
+        let socket = world.path("bus-launcher.sock");
+        std::thread::spawn(move || service::serve(socket, launcher, admins, life))
+    };
+    let shell = Client::connect(&world.path("shell.sock"), ClientOptions::named("t")).unwrap();
+    let heard = shell.subscribe::<LocalesChanged>().unwrap();
+    // wait until the launcher is on the bus
+    let deadline = std::time::Instant::now() + common::WAIT;
+    loop {
+        match shell.call(&List {}, common::WAIT) {
+            Err(BusError::Remote(ErrorCode::UnknownService))
+                if std::time::Instant::now() < deadline =>
+            {
+                std::thread::sleep(std::time::Duration::from_millis(20));
+            }
+            other => {
+                other.unwrap();
+                break;
+            }
+        }
+    }
+    let src = payload(&world, "fa");
+    // counter-check: a refused pack (Store key) is not told
+    let store = world.sign_dir("fa-store", &manifest("fa", "1.0.0"), &src, false);
+    assert!(launcher.install(&store).is_err());
+    let package = world.sign_dir("fa", &manifest("fa", "1.0.0"), &src, true);
+    launcher.install(&package).unwrap();
+    let came = heard.recv_timeout(common::WAIT).unwrap();
+    assert_eq!(
+        came,
+        LocalesChanged {
+            tag: "fa".into(),
+            installed: true
+        }
+    );
+    launcher.uninstall("fa", false).unwrap();
+    let went = heard.recv_timeout(common::WAIT).unwrap();
+    assert_eq!((went.tag.as_str(), went.installed), ("fa", false));
+    life.request_stop(StopCause::Request);
+    drop(broker);
+    serving.join().unwrap();
+}

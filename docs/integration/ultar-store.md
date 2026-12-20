@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -354,6 +354,10 @@ action.
 
 `tools/release/check-staging.sh` installs and starts every staged package through the launcher code.
 Not run: anything of the Store on a device.
+- 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the page of an app that is not installed shows the
+  catalogue's download size (`size_download`) when it names no installed size (`tests/flow.rs`
+  `the_app_page_shows_the_download_size_of_the_catalogue`; without a size the dash stays). The step of the CI with
+  `--features bus,online` is green in run 50672914325 (`main` 8dbafcb, 2026-12-20).
 
 ## Open
 

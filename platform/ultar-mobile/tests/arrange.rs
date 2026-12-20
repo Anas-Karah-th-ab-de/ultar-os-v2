@@ -195,3 +195,54 @@ fn dragging_moves_apps_into_a_folder_and_out_of_the_favourites_row() {
     let at = |id: &str| grid.iter().position(|g| g == id).unwrap();
     assert_eq!(at(&fav) + 1, at(&target), "{grid:?}");
 }
+
+/// The long-press menu also has "Details in the Store" and "Remove app…" (as `apps.app`,
+/// OFFEN-PLAN 11.15): both open the app's page in the Store; an app of the system cannot be
+/// removed (its entry is off), another app can.
+#[test]
+fn the_menu_opens_the_apps_store_page_and_its_removal() {
+    use ultar_mobile::model::home::menu;
+    let mut a = app(Lang::En, ThemeKind::Dark, sample(false));
+    let camera = Click::App("org.ultar.camera".into());
+    long_press(&mut a, &camera);
+    let tr = a.ui().translator().clone();
+    let menu_items: Vec<(String, bool)> = a
+        .ui()
+        .a11y_tree()
+        .iter()
+        .map(|n| (n.describe(&tr), n.state.disabled))
+        .collect();
+    let entry = |name: &str| {
+        menu_items
+            .iter()
+            .find(|(t, _)| t.contains(name))
+            .unwrap_or_else(|| panic!("{name} in {menu_items:?}"))
+            .1
+    };
+    assert!(!entry("Details in the Store"), "details can be chosen");
+    assert!(entry("Remove app"), "a system app cannot be removed");
+    let mut effects = Vec::new();
+    assert!(!a.click(
+        Click::AppMenu("org.ultar.camera".into(), menu::DETAILS),
+        &mut effects
+    ));
+    assert_eq!(
+        effects,
+        [Effect::Store {
+            app: "org.ultar.camera".into(),
+            remove: false
+        }]
+    );
+    let mut effects = Vec::new();
+    a.click(
+        Click::AppMenu("org.example.game".into(), menu::REMOVE),
+        &mut effects,
+    );
+    assert_eq!(
+        effects,
+        [Effect::Store {
+            app: "org.example.game".into(),
+            remove: true
+        }]
+    );
+}
