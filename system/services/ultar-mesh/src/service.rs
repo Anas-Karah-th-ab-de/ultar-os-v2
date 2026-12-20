@@ -496,6 +496,11 @@ impl Service for MeshService {
         if self.launcher_files {
             let gate = crate::file_gate::LauncherGate::new(bus.client().clone())
                 .with_folder(Arc::clone(&self.received_into));
+            // what this service was receiving when it ended last stays hidden no longer
+            use crate::file_gate::FileGate;
+            if !gate.abandon_all() {
+                bus.log(Record::new(Level::Warn, "mesh.parts_left"));
+            }
             self.runtime.node.set_file_gate(Some(Arc::new(gate)));
         }
         // What the network reports comes back to this loop.

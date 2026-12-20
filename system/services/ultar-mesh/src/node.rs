@@ -223,6 +223,8 @@ pub struct Node {
     pub(crate) calls: crate::calls::Calls,
     /// Who opens the person's files for this service ([`Node::set_file_gate`]).
     pub(crate) gate: Option<std::sync::Arc<dyn crate::file_gate::FileGate>>,
+    /// Files larger than this are hashed off the service loop ([`Node::set_hash_at_once`]).
+    pub(crate) hash_at_once: u64,
 }
 
 impl Node {
@@ -245,6 +247,7 @@ impl Node {
             remote: crate::remote::Remote::default(),
             views: Views::default(),
             gate: None,
+            hash_at_once: crate::transfer::HASH_AT_ONCE,
         }
     }
 
@@ -512,7 +515,8 @@ impl Node {
         if self.shown.as_ref().is_some_and(|s| !s.valid(now)) {
             self.shown = None;
         }
-        let mut effects = self.expire_offers(now);
+        let mut effects = self.poll_hashing(now);
+        effects.extend(self.expire_offers(now));
         effects.extend(self.clip_tick(now));
         effects
     }

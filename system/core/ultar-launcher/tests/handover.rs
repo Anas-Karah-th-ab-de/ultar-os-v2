@@ -8,7 +8,8 @@ mod handover_world;
 
 use handover_world::*;
 use ultar_bus::messages::launcher::{
-    PickTicket, ERROR_LIMIT, ERROR_START_FAILED, MAX_FILE_BYTES, MAX_RECEIVING, MAX_TICKETS,
+    PickTicket, ERROR_LIMIT, ERROR_START_FAILED, FILE_KEEP_ALL, MAX_FILE_BYTES, MAX_RECEIVING,
+    MAX_TICKETS,
 };
 use ultar_launcher::handover::PART_PREFIX;
 
@@ -160,6 +161,31 @@ fn a_received_file_shows_whole_under_a_free_name_and_replaces_nothing() {
         assert_eq!(w.keep(ticket, false).unwrap(), None);
     }
     assert_eq!(w.downloads(), before);
+}
+
+/// A mesh that ended while receiving leaves hidden part files; when it starts again it
+/// removes them at once with `file_keep { ticket: FILE_KEEP_ALL, keep: false }` instead of
+/// leaving them until the launcher restarts or 24 hours pass (`OFFEN-PLAN.md` 6.11).
+#[test]
+fn a_restarted_mesh_removes_the_part_files_it_left() {
+    let w = world("receive-left", PASS);
+    let old = w.write("downloads/kept.txt", b"kept");
+    let (first, mut file) = w.receive("a.bin", 10).unwrap();
+    file.write_all(b"12345").unwrap();
+    let (second, _file) = w.receive("b.bin", 10).unwrap();
+    assert_eq!(w.downloads().len(), 3);
+    assert!(
+        refused(w.keep(FILE_KEEP_ALL, true), ERROR_INVALID),
+        "all at once only to remove"
+    );
+    assert_eq!(w.keep(FILE_KEEP_ALL, false).unwrap(), None);
+    assert_eq!(w.downloads(), vec!["kept.txt"]);
+    assert_eq!(std::fs::read(&old).unwrap(), b"kept");
+    // the tickets are gone with them
+    assert!(refused(w.keep(first, true), ERROR_INVALID));
+    assert!(refused(w.keep(second, false), ERROR_INVALID));
+    // nothing open: nothing happens
+    assert_eq!(w.keep(FILE_KEEP_ALL, false).unwrap(), None);
 }
 
 /// The folder the person chose for received files (`mesh.set_inbox`): the part file stays
