@@ -1,6 +1,6 @@
 # Ultar OS
 
-> Ultar OS – an independent operating system with its own kernel written in Rust, by KM Code Craft. Arabic first, private, signed packages and updates.
+> Ultar OS – an independent operating system with its own kernel in Rust, not based on Linux, by KM Code Craft: isolated apps and drivers, a signed boot chain and signed updates, local AI.
 
 Ultar OS is developed by KM Code Craft (https://code-craft.tech), developer Mohamad Anas Kara Mohamad (محمد أنس قرة محمد). The site is in Arabic (default, at /), English (/en/) and German (/de/). Every claim on /why/ carries an evidence mark (on the device, emulator CI, lab test, built, publicly checkable, or planned goal); planned goals are not features yet.
 
@@ -10,7 +10,7 @@ KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack 
 
 ## Pages (English)
 
-- [Home](https://ultar.code-craft.tech/en/): Ultar OS – an independent operating system with its own kernel written in Rust, by KM Code Craft. Arabic first, private, signed packages and updates.
+- [Home](https://ultar.code-craft.tech/en/): Ultar OS: an independent operating system with its own kernel in Rust, not based on Linux. Isolated apps and drivers, a signed boot chain, A/B updates and local AI – with an evidence level for every claim.
 - [Why Ultar OS](https://ultar.code-craft.tech/en/why/): Why Ultar OS: its own kernel in Rust, every app in its own cell, isolated Ubuntu programs, a signed start chain – compared with Ubuntu, Windows, macOS and Android, with the evidence.
 - [Ultar Desktop](https://ultar.code-craft.tech/en/desktop/): A calm and fast desktop, built Arabic first – for your desktop and laptop.
 - [Ultar Server](https://ultar.code-craft.tech/en/server/): Ultar OS without a screen: small, isolated and managed remotely in safety.
@@ -19,7 +19,8 @@ KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack 
 - [Device mesh](https://ultar.code-craft.tech/en/mesh/): Your phone, computer and server – one team. Start on one device and carry on with another.
 - [The helper](https://ultar.code-craft.tech/en/assistant/): A helper that runs on your own device – it understands your words and acts through the system, and does nothing dangerous without your consent.
 - [Store and apps](https://ultar.code-craft.tech/en/apps/): Every app signed, every app in its own cell.
-- [Security and privacy](https://ultar.code-craft.tech/en/security/): Your device does not trust our server: it checks everything it installs itself.
+- [Security architecture](https://ultar.code-craft.tech/en/security/): Ultar OS security architecture: Secure Boot with own keys, a Rust kernel with W^X, SMEP/SMAP and KASLR, app isolation, drivers isolated by IOMMU domains, signed A/B updates and an evidence matrix.
+- [For organizations and authorities](https://ultar.code-craft.tech/en/enterprise/): Ultar OS for organizations: security architecture, requesting a technical evaluation or demo, evidence and verification, tested hardware. An independent operating system with a Rust kernel.
 - [Attack test: try to break Ultar](https://ultar.code-craft.tech/en/security/test/): An authorized attack test of Ultar OS: the rules, a ready-made prompt for Claude and other AI agents, and how to report.
 - [Tested hardware](https://ultar.code-craft.tech/en/hardware/): Which devices Ultar OS runs on today – honestly.
 - [For developers](https://ultar.code-craft.tech/en/developers/): Build apps for Ultar OS and publish them signed in the store.
@@ -43,8 +44,8 @@ KM Code Craft, the owner of Ultar OS, authorizes AI agents and people to attack 
 
 ## Other languages
 
-- [العربية – Arabic](https://ultar.code-craft.tech/): Ultar OS – نظام تشغيل مستقل بنواة خاصة مكتوبة بلغة Rust من KM Code Craft. العربية أولاً، خصوصية، حزم وتحديثات موقّعة.
-- [Deutsch – German](https://ultar.code-craft.tech/de/): Ultar OS – ein unabhängiges Betriebssystem mit eigenem Kern in Rust von KM Code Craft. Arabisch zuerst, privat, signierte Pakete und Updates.
+- [العربية – Arabic](https://ultar.code-craft.tech/): Ultar OS – نظام تشغيل مستقل بنواة خاصة بلغة Rust، ليس مبنياً على Linux، من KM Code Craft: تطبيقات وتعريفات معزولة، وسلسلة إقلاع وتحديثات موقّعة، وذكاء اصطناعي محلي.
+- [Deutsch – German](https://ultar.code-craft.tech/de/): Ultar OS – ein unabhängiges Betriebssystem mit eigenem Kern in Rust, nicht auf Linux aufgebaut, von KM Code Craft: abgeschottete Apps und Treiber, signierte Startkette und Updates, lokale KI.
 
 ## Optional
 

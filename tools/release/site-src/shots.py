@@ -64,17 +64,17 @@ def font(name, size):
 def og_image(lang, shot, out):
     """Link preview: logo, name, one line, a real screen of the system."""
     W, H = 1200, 630
-    im = Image.new("RGB", (W, H), (11, 13, 18))
+    im = Image.new("RGB", (W, H), (11, 13, 17))
     glow = Image.new("L", (W, H), 0)
     ImageDraw.Draw(glow).ellipse((-200, -420, 900, 380), fill=70)
     glow = glow.filter(ImageFilter.GaussianBlur(120))
-    im.paste(Image.new("RGB", (W, H), (201, 162, 39)), (0, 0), glow)
+    im.paste(Image.new("RGB", (W, H), (212, 167, 44)), (0, 0), glow)
     d = ImageDraw.Draw(im)
     rtl = lang == "ar"  # the Arabic fonts have no Latin letters: Arabic lines stay in Arabic script
     texts = {
-        "ar": ("نظام تشغيل مستقل، العربية أولاً", "نواة خاصة، وكل تطبيق في خليته، وتحديثات موقّعة", "ما قبل الإنتاج، الإصدار 0.9"),
-        "en": ("An independent operating system, Arabic first", "Own kernel in Rust · every app in its own cell · signed updates", "Pre-production · 0.9"),
-        "de": ("Ein unabhängiges Betriebssystem, Arabisch zuerst", "Eigener Kern in Rust · jede App in eigener Zelle · signierte Updates", "Pre-Production · 0.9"),
+        "ar": ("نظام تشغيل مستقل، وأمان قابل للتحقق", "نواة خاصة، وتطبيقات وتعريفات معزولة، وإقلاع وتحديثات موقّعة", "الإصدار 1، 0.9.9"),
+        "en": ("Independent operating system. Verifiable security.", "Own kernel in Rust · isolated apps and drivers · signed boot and updates", "Release 1 · 0.9.9"),
+        "de": ("Unabhängiges Betriebssystem. Nachprüfbare Sicherheit.", "Eigener Kern in Rust · abgeschottete Apps und Treiber · signierter Start und Updates", "Release 1 · 0.9.9"),
     }[lang]
     head = font("NotoKufiArabic-Bold.ttf" if rtl else "NotoSans-Bold.ttf", 38 if rtl else 32)
     body = font("NotoSansArabic-Regular.ttf" if rtl else "NotoSans-Regular.ttf", 24)
@@ -91,7 +91,7 @@ def og_image(lang, shot, out):
     mask = Image.new("L", pic.size, 0)
     ImageDraw.Draw(mask).rounded_rectangle((0, 0, pic.width - 1, pic.height - 1), 16, fill=255)
     im.paste(pic, (px, py), mask)
-    d.rounded_rectangle((px - 1, py - 1, px + pic.width, py + pic.height), 16, outline=(35, 40, 54), width=2)
+    d.rounded_rectangle((px - 1, py - 1, px + pic.width, py + pic.height), 16, outline=(38, 43, 53), width=2)
 
     logo = Image.open(ROOT / "assets/brand/logo.png")
     logo = logo.resize((208, int(logo.height * 208 / logo.width)), Image.LANCZOS)
@@ -117,15 +117,15 @@ def og_image(lang, shot, out):
         return y
 
     colw = abs(tx0 - tx1)
-    y = line(170, "Ultar OS", name, (236, 237, 239), colw)
-    y = line(y + 6, texts[0], head, (230, 198, 90), colw)
-    y = line(y + 10, texts[1], body, (154, 160, 172), colw)
+    y = line(170, "Ultar OS", name, (236, 238, 242), colw)
+    y = line(y + 6, texts[0], head, (221, 181, 74), colw)
+    y = line(y + 10, texts[1], body, (154, 161, 173), colw)
     tag = texts[2]
     tw = d.textlength(tag, font=small, **direction)
     bx = tx0 - tw - 36 if rtl else tx0
     by = H - 92
-    d.rounded_rectangle((bx, by, bx + tw + 36, by + 44), 22, outline=(201, 162, 39), width=2)
-    d.text((bx + 18, by + 7), tag, font=small, fill=(230, 198, 90), **direction)
+    d.rounded_rectangle((bx, by, bx + tw + 36, by + 44), 22, outline=(212, 167, 44), width=2)
+    d.text((bx + 18, by + 7), tag, font=small, fill=(221, 181, 74), **direction)
     im.save(out, "PNG", optimize=True)
 
 

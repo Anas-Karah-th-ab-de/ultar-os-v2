@@ -1,7 +1,7 @@
 # Website ultar.code-craft.tech
 
-Structure (like a product site): Products (Desktop, Server, Phone, Kernel, Mesh, Helper, Store, Security,
-Hardware, Developers) · Why Ultar (`/why/`) · Get Ultar (`/download/…`, `/releases/`) · Guides
+Structure (like a product site): Products (Desktop, Server, Kernel, Mesh, Helper, Store, Security architecture,
+Hardware, Developers; Phone only as experimental) · Why Ultar (`/why/`) · Organizations (`/enterprise/`) · Get Ultar (`/download/…`, `/releases/`) · Guides
 (`/install/…`, `/update/`) · Help (`/support/`, `/account/`) · News · About. Arabic at `/`, English at `/en/`, German
 at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,en,de}.md`.
 
@@ -22,7 +22,7 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   and the link previews `site/img/og-{ar,en,de}.png` (1200×630). Test renders come from
   `platform/ultar-desktop/tests/snapshots` and `apps/ultar-settings/tests/snapshots`. `--qemu DIR` adds real
   screens of the system in QEMU (`qemu-*`): DIR is `out/vmware` of the CI artifact `vmware-input-logs`
-  (uploaded only when that job is not green; current pictures from run 48412665751, 2026-12-09).
+  (uploaded only when that job is not green; current pictures: `tools/vm/vmware-input-e2e.sh` with `INPUT_RUNS=usb` on the build machine "server" from `main` f27261d, 2026-12-20, `VMWARE-INPUT-E2E: ALLES OK`).
 * Animations: `video/<name>.html` with `window.render(t)`, `window.DUR` and `window.POSTER`; shared look and
   parts (laptop, captions, end card) in `video/common.css` and `video/common.js`. `verbund` (device mesh: pair,
   hand on, the target asks, relay; 28 s) and `werkstatt` (helper builds: a flow from one sentence, a spreadsheet
@@ -47,3 +47,20 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
   writes `/.well-known/security.txt` (RFC 9116; renew `SECURITY_TXT_EXPIRES` in `pages.py` before it expires).
   `/why/#vergleich` appears only when `vergleich.json` (from the artifact `vergleich` of `.github/workflows/vergleich.yml`)
   lies here – nothing on the page without a measurement behind it.
+* Positioning (owner, master prompt 2026-12-20, WEB-9): independent OS, desktop and server first, secure local AI as
+  the third product line; the phone page stays but is labelled experimental. Message: "Independent operating system.
+  Verifiable security. Full system control." No invented customers, certifications, audits or partners.
+* `/security/` is the security architecture: boot, kernel, isolation, drivers (diagram `drivers`), updates, keys,
+  data, communication, evidence matrix. Every line has its evidence mark; limits stand under the function
+  ("Limits/Grenzen" notes), not on a list of open items. The Release 1 filter at the end of `pages.py` drops German
+  texts that contain "noch nicht", "geplant", "in Arbeit" and the like – write limits as "nicht belegt",
+  "nicht geprüft" or "ausstehend", or they vanish in all three languages.
+* `/enterprise/`: architecture in brief, evaluation (demo, evaluation build, security contact – `mailto:` with subject,
+  only `info@code-craft.tech`), evidence links into the public repository, tested hardware, buyer questions.
+* `app.js` lists stable releases before test channels, hides empty notes (`-`), shows sizes in decimal MB (as the
+  texts do) and links each release to `/install/verify/`.
+* Header: the menu folds into the menu button below 1320 px (German labels need the room).
+* Colours (WEB-9, 2026-12-20): the site uses the system's own dark theme "Noir" from `design/tokens.toml`
+  (`ground` #0B0D11, `surface` #14171D, `raised` #1B1F27, `line` #262B35, `text` #ECEEF2, `accent` #D4A72C, `info`, `success`,
+  `warning`, `danger`), so pages and screenshots look alike; the link previews in `shots.py` use the same values. Change
+  them together with the tokens.

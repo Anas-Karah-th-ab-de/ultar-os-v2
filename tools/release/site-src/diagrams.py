@@ -310,8 +310,68 @@ def d_road(lang):
                            "Bewertung 11.12.2026 gegen main (eaf94e2a), Sicherheitsachsen 13.12.2026; die Hardware-Prüfung läuft seit 10.12.2026 und zählt hier nicht mit"), "s mu")
     return c.svg()
 
+# ------------------------------------------------------------------ 7. drivers outside the kernel (security page)
+def d_drivers(lang):
+    """Driver isolation: driver processes above the kernel, each device behind its own IOMMU domain, and what the
+    kernel does on a fault (STAND 1.1h, device G1, 2026-12-19)."""
+    W, H = 960, 470
+    c = Canvas("drivers", lang, W, H,
+               L("تعريفات خارج النواة", "Drivers outside the kernel", "Treiber außerhalb des Kerns"),
+               L("التطبيقات وتعريفات الأجهزة عمليات منفصلة فوق النواة. كل جهاز خلف نطاق IOMMU خاص به، فلا يصل بـDMA إلا إلى ذاكرته. عند عطل توقف النواة الجهاز، وتعيد ضبطه إن أمكن (FLR)، وتبدأ التعريف من جديد؛ وجهاز لا يمكن إعادة ضبطه يبقى محجوباً حتى إعادة التشغيل.",
+                 "Apps and device drivers are separate processes above the kernel. Every device sits behind its own IOMMU domain and can reach only its own memory by DMA. On a fault the kernel stops the device, resets it where possible (FLR) and starts the driver again; a device that cannot be reset stays blocked until the next restart.",
+                 "Apps und Gerätetreiber sind eigene Prozesse über dem Kern. Jedes Gerät liegt hinter einer eigenen IOMMU-Domäne und erreicht per DMA nur seinen eigenen Speicher. Bei einem Fehler stoppt der Kern das Gerät, setzt es wenn möglich zurück (FLR) und startet den Treiber neu; ein Gerät ohne Reset bleibt bis zum Neustart gesperrt."))
+    # row 1: processes
+    procs = [(L("تطبيق", "App", "App"), L("خلية خاصة", "own cell", "eigene Zelle")),
+             (L("تعريف Wi‑Fi", "Wi-Fi driver", "WLAN-Treiber"), L("عملية خاصة", "own process", "eigener Prozess")),
+             (L("تعريف الشبكة", "Network driver", "Netztreiber"), L("عملية خاصة", "own process", "eigener Prozess")),
+             (L("تعريف USB", "USB driver", "USB-Treiber"), L("عملية خاصة", "own process", "eigener Prozess")),
+             (L("تعريف الصوت", "Sound driver", "Tontreiber"), L("عملية خاصة", "own process", "eigener Prozess"))]
+    bw, gap, y = 168, 18, 18
+    for i, (h, s) in enumerate(procs):
+        x = 12 + i * (bw + gap)
+        c.box(x, y, bw, 70, "" if i == 0 else "hi")
+        c.text(x + bw / 2, y + 30, h, "t")
+        c.text(x + bw / 2, y + 52, s, "s")
+        c.line(x + bw / 2, y + 74, x + bw / 2, y + 108, "ln")
+    # kernel band
+    ky = 114
+    c.box(12, ky, W - 24, 66, "mu", r=12)
+    c.text(W / 2, ky + 28, L("نواة Ultar ‏(Rust)", "Ultar kernel (Rust)", "Ultar-Kern (Rust)"), "t")
+    c.text(W / 2, ky + 50, L("صلاحيات · مقبض الجهاز · المقاطعات · إيقاف DMA عند العطل", "rights · device handle · interrupts · DMA stop on faults", "Rechte · Gerätegriff · Unterbrechungen · DMA-Stopp bei Fehlern"), "s")
+    # IOMMU domains
+    dy = 214
+    for i in range(1, 5):
+        x = 12 + i * (bw + gap)
+        c.line(x + bw / 2, ky + 70, x + bw / 2, dy - 4, "ln gold")
+        c.box(x, dy, bw, 56, "")
+        c.text(x + bw / 2, dy + 24, L("نطاق IOMMU", "IOMMU domain", "IOMMU-Domäne"), "t")
+        c.text(x + bw / 2, dy + 44, L("ذاكرته فقط", "its memory only", "nur eigener Speicher"), "s")
+        c.line(x + bw / 2, dy + 60, x + bw / 2, dy + 88, "ln")
+        c.box(x, dy + 92, bw, 46, "mu", r=10)
+        c.text(x + bw / 2, dy + 121, L("الجهاز", "Device", "Gerät"), "s")
+    c.box(12, dy, bw, 138, "mu", r=12)
+    c.text(12 + bw / 2, dy + 50, L("VT‑d / AMD‑Vi\nإلزامي", "VT-d / AMD-Vi\nrequired", "VT-d / AMD-Vi\nPflicht"), "t")
+    c.text(12 + bw / 2, dy + 104, L("بدونه تُحجب\nالأجهزة", "without it devices\nare blocked", "ohne sie werden\nGeräte gesperrt"), "s")
+    # fault path
+    fy = 378
+    steps = [L("عطل أو سيل أخطاء DMA", "fault or DMA fault storm", "Fehler oder DMA-Fehlersturm"),
+             L("إيقاف DMA للجهاز", "device DMA stopped", "DMA des Geräts gestoppt"),
+             L("إعادة ضبط (FLR) إن وُجدت", "reset (FLR) if available", "Reset (FLR), falls vorhanden"),
+             L("تعريف جديد يرتبط", "new driver binds", "neuer Treiber bindet")]
+    sw, sg = 214, 18
+    for i, s in enumerate(steps):
+        x = 12 + i * (sw + sg)
+        c.box(x, fy, sw, 46, "hi" if i == 3 else "", r=10)
+        c.text(x + sw / 2, fy + 29, s, "s")
+        if i < 3:
+            c.line(x + sw + 2, fy + 23, x + sw + sg - 2, fy + 23, "ln gold")
+    c.text(W / 2, H - 10, L("دون FLR: يبقى الجهاز محجوباً حتى إعادة التشغيل · على Beelink GTi15 Ultra في 2026-12-19",
+                           "without FLR: the device stays blocked until restart · on the Beelink GTi15 Ultra, 2026-12-19",
+                           "ohne FLR: Gerät bleibt bis zum Neustart gesperrt · am Beelink GTi15 Ultra, 19.12.2026"), "s g")
+    return c.svg()
 
-DIAGRAMS = {"layers": d_layers, "chain": d_chain, "mesh": d_mesh, "helper": d_helper, "maturity": d_maturity, "road": d_road}
+
+DIAGRAMS = {"layers": d_layers, "chain": d_chain, "mesh": d_mesh, "helper": d_helper, "maturity": d_maturity, "road": d_road, "drivers": d_drivers}
 
 
 def svg(name, lang):
