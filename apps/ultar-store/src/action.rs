@@ -152,6 +152,10 @@ pub enum Command {
         /// is refused and removed again (OFFEN-PLAN 2.12). `None` = a file the person picked
         /// on the Install-file page: there is no catalogue entry to compare with.
         catalog_permissions: Option<Vec<String>>,
+        /// Bytes the app takes installed, as its signed catalogue entry says
+        /// (`size_installed`); with it the Store asks the launcher for the free bytes before
+        /// it downloads (OFFEN-PLAN 2.14). `None`: no entry or no figure – nothing is asked.
+        needs: Option<u64>,
     },
     /// Install (or update) a runtime component: fetch its two files, check them and hand
     /// them to the service `foreign`.

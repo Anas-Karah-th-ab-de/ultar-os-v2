@@ -93,7 +93,12 @@ pub(crate) fn install(
                 None => launcher.install(&i.package),
             }
             .map_err(code)?;
-            if launcher.service_due(&reply.app) {
+            // a service that runs the version before is renewed – not the caller's own (the
+            // Store's service waits for this answer; it ends by itself after its update)
+            let own = crate::rightsfile::bus_identity(&reply.app) == by;
+            let renewed = !own
+                && crate::appid::AppId::new(&reply.app).is_ok_and(|id| launcher.renew_service(&id));
+            if !renewed && launcher.service_due(&reply.app) {
                 let role = ultar_bus::messages::launcher::Role::Service;
                 let _ = launcher.start(&reply.app, role, None);
             }
