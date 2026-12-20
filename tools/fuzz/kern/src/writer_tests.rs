@@ -153,11 +153,18 @@ fn indexed_folder_takes_entries(tag: &str, opts: &[&str], hash: &str, unsigned: 
         );
         fs.rename_dir("d", "other/d").unwrap();
     });
-    let text = e2fsck(&img, &["-fn"]);
+    moved_folder_is_whole(&img);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+/// After [`indexed_folder_takes_entries`]: e2fsck and debugfs find the moved folder whole, every
+/// name is there or gone as written.
+fn moved_folder_is_whole(img: &Path) {
+    let text = e2fsck(img, &["-fn"]);
     assert!(!text.contains("HTREE"), "{text}");
-    let listing = debugfs(&img, "ls -l /other/d\nhtree /other/d\n", false);
+    let listing = debugfs(img, "ls -l /other/d\nhtree /other/d\n", false);
     assert!(!listing.contains("Corrupt"), "{listing}");
-    on_disk(&img, |fs| {
+    on_disk(img, |fs| {
         for i in 0..400 {
             let (_, node) = fs
                 .lookup(&format!("other/d/{}", new_name(i)))
@@ -178,7 +185,6 @@ fn indexed_folder_takes_entries(tag: &str, opts: &[&str], hash: &str, unsigned: 
             ino(&format!("other/d/{}", old_name(4)))
         );
     });
-    let _ = std::fs::remove_dir_all(dir);
 }
 
 #[test]

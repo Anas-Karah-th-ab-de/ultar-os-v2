@@ -169,6 +169,7 @@ pub mod msg {
     pub const EXT4_NOT_DENSE: &str = "not dense";
     pub const EXT4_CHANGED: &str = "changed";
     pub const EXT4_READ: &str = "read error";
+    pub const EXT4_ENCRYPTED: &str = "encrypted directory";
 
     /// A refused write.
     pub fn ext4_device_write(
