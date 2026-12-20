@@ -45,7 +45,7 @@ fn verify(
     let revoked = crate::revoked::current(config)?;
     let paths = &config.paths;
     let mut keys = vec![paths.system_keys.as_path()];
-    if let Some(image) = image_keys_for(&paths.apps, package) {
+    if let Some(image) = crate::image_keys::image_keys_for(&paths.apps, package) {
         keys.push(image);
     }
     let system_dirs = keys.len();
@@ -63,14 +63,6 @@ fn verify(
             ultar_pkg::revoke::REVOKED => PackageError::Revoked,
             _ => PackageError::Signature,
         })
-}
-
-/// The image's own keys, for a package lying directly in the image's app directory and
-/// nowhere else ([`crate::config::AppPaths::image_keys`]). `package` is normalised and
-/// absolute (checked before), so no `..` leads out of the directory.
-pub fn image_keys_for<'a>(apps: &'a crate::config::AppPaths, package: &Path) -> Option<&'a Path> {
-    let (keys, dir) = (apps.image_keys.as_deref()?, apps.image_apps.as_deref()?);
-    (package.parent() == Some(dir)).then_some(keys)
 }
 
 /// The signer every app from another system is recorded with (`launcher.install_foreign`):
@@ -463,34 +455,6 @@ mod tests {
 
     fn id(text: &str) -> AppId {
         AppId::new(text).unwrap()
-    }
-
-    #[test]
-    fn image_keys_count_only_in_the_image_app_directory() {
-        let apps = crate::config::AppPaths {
-            image_keys: Some("/usr/lib/ultar/image-keys".into()),
-            image_apps: Some("/usr/lib/ultar/apps".into()),
-            ..Default::default()
-        };
-        let keys = Some(Path::new("/usr/lib/ultar/image-keys"));
-        assert_eq!(
-            image_keys_for(&apps, Path::new("/usr/lib/ultar/apps/files.uap")),
-            keys
-        );
-        // a store download, a stick, a sub-directory: never the image's keys
-        for other in [
-            "/data/ultar/store/office-suite.uap",
-            "/media/stick/usr/lib/ultar/apps/x.uap",
-            "/usr/lib/ultar/apps/sub/x.uap",
-            "/usr/lib/ultar/appsx/x.uap",
-        ] {
-            assert_eq!(image_keys_for(&apps, Path::new(other)), None, "{other}");
-        }
-        let none = crate::config::AppPaths::default();
-        assert_eq!(
-            image_keys_for(&none, Path::new("/usr/lib/ultar/apps/files.uap")),
-            None
-        );
     }
 
     #[test]
