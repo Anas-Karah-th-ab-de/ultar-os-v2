@@ -32,6 +32,10 @@ mod le;
 
 pub use kern::ext4::{Ext4, Inode, Spool};
 
+/// The writer on volumes of `mke2fs`, checked by `e2fsck` (needs e2fsprogs).
+#[cfg(test)]
+mod writer_tests;
+
 /// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
 /// unchanged – every byte a process writes to such a socket is hostile.
 #[path = "../../../../kernel/ultar-kern/src/rtnl.rs"]

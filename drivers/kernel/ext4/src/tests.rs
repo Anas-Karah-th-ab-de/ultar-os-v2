@@ -126,3 +126,31 @@ fn a_grown_file_maps_old_and_new_blocks() {
     assert_eq!((first, count, skip), (2, 5, 50));
     assert_eq!(map_blocks(&plan.runs, first, count), Some(vec![(102, 4), (700, 1)]));
 }
+
+#[test]
+fn an_extent_tree_grows_as_deep_as_its_entries_need() {
+    // 4 KiB blocks: 340 entries per block, 4 in the inode
+    assert_eq!(extent_levels(0, 340, 4, 5, 1024), Some(vec![]));
+    assert_eq!(extent_levels(4, 340, 4, 5, 1024), Some(vec![]));
+    assert_eq!(extent_levels(5, 340, 4, 5, 1024), Some(vec![1]));
+    assert_eq!(extent_levels(4 * 340, 340, 4, 5, 1024), Some(vec![4]));
+    assert_eq!(extent_levels(4 * 340 + 1, 340, 4, 5, 1024), Some(vec![5, 1]));
+    // 1 KiB blocks: 84 per block; depth 2 ends at 4 * 84 leaves, depth 3 follows (it was refused)
+    assert_eq!(extent_levels(4 * 84 * 84, 84, 4, 5, 1024), Some(vec![336, 4]));
+    assert_eq!(extent_levels(4 * 84 * 84 + 1, 84, 4, 5, 1024), Some(vec![337, 5, 1]));
+    assert_eq!(extent_levels(30_000, 84, 4, 5, 1024), Some(vec![358, 5, 1]));
+}
+
+#[test]
+fn an_extent_tree_stays_inside_what_the_reader_walks() {
+    // 4 KiB blocks: 1021 leaves need 4 index blocks: 1025 blocks, one more than the reader reads
+    assert_eq!(extent_levels(1020 * 340, 340, 4, 5, 1024), Some(vec![1020, 3]));
+    assert_eq!(extent_levels(1021 * 340, 340, 4, 5, 1024), None);
+    // depth limit: 2 entries per block need many levels
+    assert_eq!(extent_levels(64, 2, 4, 5, 1 << 20), Some(vec![32, 16, 8, 4]));
+    assert_eq!(extent_levels(65, 2, 4, 5, 1 << 20), Some(vec![33, 17, 9, 5, 3]));
+    assert_eq!(extent_levels(129, 2, 4, 5, 1 << 20), None);
+    // nonsense geometry
+    assert_eq!(extent_levels(10, 1, 4, 5, 1024), None);
+    assert_eq!(extent_levels(10, 340, 0, 5, 1024), None);
+}

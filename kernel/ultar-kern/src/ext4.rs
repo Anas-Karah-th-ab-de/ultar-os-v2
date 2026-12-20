@@ -5,7 +5,7 @@
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use ultar_ext4::dirent;
+use ultar_ext4::{dirent, htree};
 
 mod spool;
 pub use spool::Spool;
@@ -1301,30 +1301,31 @@ impl Ext4 {
     }
 
     /// The 60-byte extent root of the inode for `runs`, and the tree blocks it needs. Up to 4
-    /// runs fit in the inode itself (depth 0); more get leaves of `leaf_capacity` runs under the
-    /// root (depth 1, up to 4 leaves), beyond that index blocks of `leaf_capacity` leaves each
-    /// between them (depth 2, up to 4 index blocks: about 56 TiB of 128-MiB extents). Depth 1 alone
-    /// ended at about 170 GiB: the 193-GiB file of the device report HW-8d7b36cb I3 could not be
-    /// finished. The tree blocks are written (with checksum) before returning.
+    /// runs fit in the inode itself (depth 0); more get leaves of `leaf_capacity` runs, and above
+    /// them as many levels of index blocks as it takes until the top level fits in the inode
+    /// (`ultar_ext4::extent_levels`, OFFEN-PLAN 3.14) – up to Linux's depth 5 and as many tree blocks
+    /// as the reader walks ([`EXTENT_NODES_MAX`]: a tree it could not read back again is refused).
+    /// Depth 1 alone ended at about 170 GiB (the 193-GiB file of the device report HW-8d7b36cb I3),
+    /// depth 2 at 4 index blocks (1 KiB blocks: 28 224 extents). The tree blocks are written (with
+    /// checksum) before returning.
     fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Vec<(u64, u64)>)> {
         let mut root = [0u8; 60];
-        if runs.len() <= 4 {
+        let per = self.leaf_capacity();
+        let levels = ultar_ext4::extent_levels(runs.len(), per, 4, EXTENT_DEPTH_MAX as usize, EXTENT_NODES_MAX as usize).ok_or(crate::msg::EXT4_FRAGMENTED)?;
+        if levels.is_empty() {
             Self::extent_node(&mut root, runs, 0, 4, 0);
             return Ok((root, Vec::new()));
         }
-        let per = self.leaf_capacity();
-        let leaves = runs.len().div_ceil(per);
-        let indexes = if leaves <= 4 { 0 } else { leaves.div_ceil(per) };
-        if indexes > 4 {
-            return Err(crate::msg::EXT4_FRAGMENTED);
-        }
         let sb = self.sb().ok_or("Lesefehler")?;
-        let blocks: Vec<u64> = self.alloc_blocks((leaves + indexes) as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
+        let total: usize = levels.iter().sum();
+        let blocks: Vec<u64> = self.alloc_blocks(total as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
         let taken: Vec<(u64, u64)> = blocks.iter().map(|&b| (b, 1)).collect();
+        let mut free = blocks.iter().copied();
         // (block, first logical block) of each node of the level being written, leaves first
         let mut level = Vec::new();
         let mut logical = 0u64;
-        for (chunk, &leaf) in runs.chunks(per).zip(&blocks) {
+        for chunk in runs.chunks(per) {
+            let leaf = free.next().ok_or(NO_SPACE)?;
             level.push((leaf, logical));
             let blk = self.tree_block(&sb, ino, raw, chunk, logical, 0);
             logical += chunk.iter().map(|r| r.1).sum::<u64>();
@@ -1333,18 +1334,19 @@ impl Ext4 {
                 return Err(e);
             }
         }
-        if indexes > 0 {
+        for depth in 1..levels.len() as u64 {
             let mut upper = Vec::new();
-            for (chunk, &node) in level.chunks(per).zip(&blocks[leaves..]) {
+            for chunk in level.chunks(per) {
+                let node = free.next().ok_or(NO_SPACE)?;
                 upper.push((node, chunk[0].1));
-                if let Err(e) = self.put_block(node, &self.tree_block(&sb, ino, raw, chunk, 0, 1)) {
+                if let Err(e) = self.put_block(node, &self.tree_block(&sb, ino, raw, chunk, 0, depth)) {
                     let _ = self.free_runs(&taken);
                     return Err(e);
                 }
             }
             level = upper;
         }
-        Self::index_node(&mut root, &level, 4, if indexes > 0 { 2 } else { 1 });
+        Self::index_node(&mut root, &level, 4, levels.len() as u64);
         Ok((root, taken))
     }
 
@@ -1447,7 +1449,8 @@ impl Ext4 {
             }
         };
         raw[40..100].copy_from_slice(&root);
-        let flags = (le32(raw, 32) | 0x80000) & !0x1000;
+        // the index flag stays: an indexed directory keeps its index blocks byte for byte (3.15)
+        let flags = le32(raw, 32) | 0x80000;
         put32(raw, 32, flags);
         put32(raw, 4, data.len() as u64);
         put32(raw, 108, (data.len() as u64) >> 32);
@@ -1500,7 +1503,8 @@ impl Ext4 {
             }
         };
         raw[40..100].copy_from_slice(&root);
-        let flags = (le32(&raw, 32) | 0x80000) & !0x1000;
+        // the index flag stays: an indexed directory keeps its index blocks byte for byte (3.15)
+        let flags = le32(&raw, 32) | 0x80000;
         put32(&mut raw, 32, flags);
         put32(&mut raw, 4, data.len() as u64);
         put32(&mut raw, 108, (data.len() as u64) >> 32);
@@ -1585,12 +1589,13 @@ impl Ext4 {
     }
 
     /// Eintrag in ein Verzeichnis einfügen
-    /// Whether this writer can add an entry to the directory `dino` (no HTree index, extents) – asked
-    /// before anything is allocated, so a refusal leaves no unattached inode or block behind.
+    /// Whether this writer can add an entry to the directory `dino` (extents; an HTree index is fine
+    /// since OFFEN-PLAN 3.15, an encrypted directory is not) – asked before anything is allocated, so a
+    /// refusal leaves no unattached inode or block behind.
     fn can_add(&self, dino: u64) -> WResult<()> {
         let dir = self.inode(dino).ok_or("Lesefehler")?;
-        if dir.flags & 0x1000 != 0 {
-            return Err("Verzeichnis mit HTree-Index");
+        if dir.flags & 0x800 != 0 {
+            return Err("verschlüsseltes Verzeichnis");
         }
         if dir.flags & 0x80000 == 0 {
             return Err("Verzeichnis ohne Extents");
@@ -1604,9 +1609,17 @@ impl Ext4 {
             return Err(BAD_NAME);
         }
         let sb = self.sb().ok_or("Lesefehler")?;
-        let draw = self.get_raw(dino)?;
+        let mut draw = self.get_raw(dino)?;
         self.can_add(dino)?;
-        let dir = self.inode(dino).ok_or("Lesefehler")?;
+        let mut dir = self.inode(dino).ok_or("Lesefehler")?;
+        if dir.flags & 0x1000 != 0 {
+            if self.htree_add(&sb, dino, &draw, &dir, name, ino, ftype)? {
+                return Ok(());
+            }
+            // the index was taken away: the directory is a linear one now
+            draw = self.get_raw(dino)?;
+            dir = self.inode(dino).ok_or("Lesefehler")?;
+        }
         let need = dirent::entry_len(name.len());
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
@@ -1653,14 +1666,226 @@ impl Ext4 {
         Ok(())
     }
 
+    /// The checksum of an index block whose entries start at `off` (`dx_tail` after `limit`
+    /// entries: crc32c over header and entries in use, the reserved word and a zero checksum).
+    fn dx_csum(&self, sb: &[u8], dino: u64, draw: &[u8], blk: &mut [u8], off: usize) {
+        if !self.csum(sb) {
+            return;
+        }
+        let (limit, count) = (le16(blk, off) as usize, le16(blk, off + 2) as usize);
+        let t = off + limit * 8;
+        if count > limit || t + 8 > blk.len() {
+            return;
+        }
+        let mut c = crc32c(self.inode_seed(sb, dino, draw), &blk[..off + count * 8]);
+        c = crc32c(c, &blk[t..t + 4]);
+        c = crc32c(c, &[0u8; 4]);
+        put32(blk, t + 4, c as u64);
+    }
+
+    /// The checksum tail of a directory block made here (records end before it).
+    fn with_tail(&self, sb: &[u8], dino: u64, draw: &[u8], mut blk: Vec<u8>) -> Vec<u8> {
+        if self.csum(sb) {
+            let t = blk.len() - 12;
+            blk[t..].fill(0);
+            put16(&mut blk, t + 4, 12);
+            blk[t + 7] = 0xDE;
+            self.dir_tail_csum(sb, dino, draw, &mut blk);
+        }
+        blk
+    }
+
+    /// Adds an entry to an indexed (HTree) directory (OFFEN-PLAN 3.15): the name's hash
+    /// (`legacy`/`half_md4`/`tea` with the file system's seed) picks the leaf through the index as
+    /// Linux does. A leaf with room takes the entry in place. A full leaf is split at a hash
+    /// boundary near half its bytes: the upper part goes to a new block at the end of the directory,
+    /// and the index block above gets an entry for it – all in one new copy of the directory
+    /// ([`Ext4::set_data`]: blocks first, then the inode, then the old blocks are freed). Where that
+    /// index block is full (Linux would add a level or split it), the index is case folded or its
+    /// layout unknown, the directory loses its index instead ([`Ext4::unindex`]; Linux and e2fsck
+    /// read it linearly, `e2fsck -D` indexes it again) and `Ok(false)` tells the caller to add the
+    /// entry the linear way.
+    #[allow(clippy::too_many_arguments)]
+    fn htree_add(&self, sb: &[u8], dino: u64, draw: &[u8], dir: &Inode, name: &str, ino: u64, ftype: u8) -> WResult<bool> {
+        let bs = self.bs as usize;
+        let (end, tail) = if self.csum(sb) { (bs - 12, 8) } else { (bs, 0) };
+        let blocks = self.dir_blocks(dir).ok_or(READ_FAILED)?;
+        let first = *blocks.first().ok_or(READ_FAILED)?;
+        let root = self.block(first)?;
+        let unsigned = le32(sb, 0x160) & 2 != 0;
+        let seed = [le32(sb, 0xEC) as u32, le32(sb, 0xF0) as u32, le32(sb, 0xF4) as u32, le32(sb, 0xF8) as u32];
+        let hash_of = |version: u8, n: &[u8]| htree::name_hash(version, unsigned, seed, n);
+        // case folding hashes the folded name: not done here
+        let Some((version, levels, root_off)) = htree::root(&root).filter(|_| dir.flags & 0x4000_0000 == 0) else {
+            self.unindex(sb, dino, draw, dir)?;
+            return Ok(false);
+        };
+        let Some(hash) = hash_of(version, name.as_bytes()) else {
+            self.unindex(sb, dino, draw, dir)?;
+            return Ok(false);
+        };
+        // down the index: (logical block, block, entries' offset, index of the entry taken) per level
+        let mut path: Vec<(u32, Vec<u8>, usize, usize)> = Vec::new();
+        let (mut lblk, mut blk, mut off) = (0u32, root, root_off);
+        let leaf_l = loop {
+            let found = htree::counts(&blk, off, tail).and_then(|(_, count)| {
+                let i = htree::find(&blk, off, count, hash)?;
+                Some((i, htree::entry(&blk, off, i)?.1))
+            });
+            let Some((i, child)) = found.filter(|&(_, c)| (c as usize) < blocks.len()) else {
+                self.unindex(sb, dino, draw, dir)?;
+                return Ok(false);
+            };
+            path.push((lblk, blk, off, i));
+            if path.len() > levels as usize {
+                break child;
+            }
+            let node = self.block(blocks[child as usize])?;
+            if !htree::is_node(&node) {
+                self.unindex(sb, dino, draw, dir)?;
+                return Ok(false);
+            }
+            (lblk, blk, off) = (child, node, 8);
+        };
+        let leaf_p = blocks[leaf_l as usize];
+        let mut leaf = self.block(leaf_p)?;
+        if let Some(s) = dirent::slot(&leaf, end, dirent::entry_len(name.len())) {
+            let (no, nrec) = s.new_entry();
+            if s.used != 0 {
+                put16(&mut leaf, s.at + 4, s.used as u64);
+            }
+            put32(&mut leaf, no, ino);
+            put16(&mut leaf, no + 4, nrec as u64);
+            leaf[no + 6] = name.len() as u8;
+            leaf[no + 7] = ftype;
+            leaf[no + 8..no + 8 + name.len()].copy_from_slice(name.as_bytes());
+            self.dir_tail_csum(sb, dino, draw, &mut leaf);
+            self.put_block(leaf_p, &leaf)?;
+            return Ok(true);
+        }
+        // the leaf is full: split it at a hash boundary, the upper part into a new block
+        let mut items = htree::live(&leaf, end).unwrap_or_default();
+        items.push((ino as u32, ftype, Vec::from(name.as_bytes())));
+        let mut sorted = Vec::with_capacity(items.len());
+        for (k, it) in items.iter().enumerate() {
+            match hash_of(version, &it.2) {
+                Some(h) => sorted.push((h, dirent::entry_len(it.2.len()), k)),
+                None => break,
+            }
+        }
+        sorted.sort_unstable();
+        let pairs: Vec<(u32, usize)> = sorted.iter().map(|e| (e.0, e.1)).collect();
+        let split = (sorted.len() == items.len()).then(|| htree::split_at(&pairs)).flatten();
+        let packed = split.and_then(|k| {
+            let part = |r: &[(u32, usize, usize)]| r.iter().map(|e| (items[e.2].0, items[e.2].1, items[e.2].2.as_slice())).collect::<Vec<_>>();
+            Some((sorted[k].0, htree::pack(&part(&sorted[..k]), end, bs)?, htree::pack(&part(&sorted[k..]), end, bs)?))
+        });
+        let mut data = self.read_res(dir, 64 << 20).ok_or(READ_FAILED)?;
+        if data.len() != blocks.len() * bs {
+            return Err(READ_FAILED);
+        }
+        let path: Vec<(u32, usize, usize)> = path.into_iter().map(|(l, _, off, i)| (l, off, i)).collect();
+        let done = packed.and_then(|(split_hash, lower, upper)| {
+            let new_leaf = (data.len() / bs) as u32;
+            data[leaf_l as usize * bs..][..bs].copy_from_slice(&self.with_tail(sb, dino, draw, lower));
+            data.extend_from_slice(&self.with_tail(sb, dino, draw, upper));
+            Self::dx_insert(&mut data, bs, tail, &path, path.len() - 1, split_hash, new_leaf)
+        });
+        if done.is_none() {
+            self.unindex(sb, dino, draw, dir)?;
+            return Ok(false);
+        }
+        // checksums of every index block (cheap, and a moved entry changes more than one)
+        for l in 0..data.len() / bs {
+            let blk = &mut data[l * bs..][..bs];
+            let off = if l == 0 { htree::root(blk).map(|r| r.2) } else { htree::is_node(blk).then_some(8) };
+            if let Some(off) = off {
+                self.dx_csum(sb, dino, draw, blk, off);
+            }
+        }
+        self.set_data(dino, &data)?;
+        Ok(true)
+    }
+
+    /// Puts the index entry `(hash, block)` after entry `path[depth].2` of the index block
+    /// `path[depth]` (logical block, entries' offset, entry taken) in the directory's bytes `data`.
+    /// A full index block below the root is split, its upper half going to a new block at the end
+    /// (an entry for that in the level above); a full root gets a level below it (all its entries
+    /// move to a new index block, the root keeps one entry for it) – as Linux, up to the two
+    /// levels a directory without `largedir` has. `None` beyond that.
+    fn dx_insert(data: &mut Vec<u8>, bs: usize, tail: usize, path: &[(u32, usize, usize)], depth: usize, hash: u32, block: u32) -> Option<()> {
+        let (lblk, off, at) = path[depth];
+        let range = lblk as usize * bs..(lblk as usize + 1) * bs;
+        let (limit, count) = htree::counts(&data[range.clone()], off, tail)?;
+        if count < limit {
+            return htree::insert(&mut data[range], off, at, hash, block);
+        }
+        let list = htree::entries(&data[range.clone()], off, tail)?;
+        let new_l = (data.len() / bs) as u32;
+        if depth == 0 {
+            // the root is full: a level below it, unless it has one already
+            if data[30] != 0 {
+                return None;
+            }
+            let mut node = htree::node(bs, tail, &list)?;
+            htree::insert(&mut node, 8, at, hash, block)?;
+            data.extend_from_slice(&node);
+            data[30] = 1;
+            return htree::set_entries(&mut data[range], off, &[(0, new_l)]);
+        }
+        // an index block below the root: split in halves, an entry for the upper one above
+        let half = count / 2;
+        let mut upper = htree::node(bs, tail, &list[half..])?;
+        let mut lower = data[range.clone()].to_vec();
+        htree::set_entries(&mut lower, off, &list[..half])?;
+        if at >= half {
+            htree::insert(&mut upper, 8, at - half, hash, block)?;
+        } else {
+            htree::insert(&mut lower, off, at, hash, block)?;
+        }
+        data[range].copy_from_slice(&lower);
+        data.extend_from_slice(&upper);
+        Self::dx_insert(data, bs, tail, path, depth - 1, list[half].0, new_l)
+    }
+
+    /// Takes the index of directory `dino` away (OFFEN-PLAN 3.15): the root keeps `.` and `..` with
+    /// `..` reaching to the end of its records, every index block becomes an empty directory block
+    /// (each with its checksum tail), then the inode loses the index flag. Linux and e2fsck read
+    /// such a directory linearly (Linux also when a stop came between: an index it cannot use is
+    /// searched linearly).
+    fn unindex(&self, sb: &[u8], dino: u64, draw: &[u8], dir: &Inode) -> WResult<()> {
+        let bs = self.bs as usize;
+        let end = if self.csum(sb) { bs - 12 } else { bs };
+        let blocks = self.dir_blocks(dir).ok_or(READ_FAILED)?;
+        let first = *blocks.first().ok_or(READ_FAILED)?;
+        let mut root = self.block(first)?;
+        let dotdot = le16(&root, 16) as usize;
+        if le16(&root, 4) != 12 || root[18] != 2 || &root[20..22] != b".." || dotdot + 12 != bs {
+            return Err("Verzeichnis mit HTree-Index");
+        }
+        put16(&mut root, 16, (end - 12) as u64);
+        root[24..].fill(0);
+        let root = self.with_tail(sb, dino, draw, root);
+        self.put_block(first, &root)?;
+        let empty = htree::pack(&[], end, bs).ok_or(READ_FAILED)?;
+        for &b in &blocks[1..] {
+            if htree::is_node(&self.block(b)?) {
+                self.put_block(b, &self.with_tail(sb, dino, draw, empty.clone()))?;
+            }
+        }
+        let mut raw = self.get_raw(dino)?;
+        let flags = le32(&raw, 32) & !0x1000;
+        put32(&mut raw, 32, flags);
+        self.put_inode(dino, &mut raw)
+    }
+
     /// Eintrag entfernen; liefert die Inode-Nummer
     fn dir_remove(&self, dino: u64, name: &str) -> WResult<u64> {
         let sb = self.sb().ok_or("Lesefehler")?;
         let draw = self.get_raw(dino)?;
         let dir = self.inode(dino).ok_or("Lesefehler")?;
-        if dir.flags & 0x1000 != 0 {
-            return Err("Verzeichnis mit HTree-Index");
-        }
+        // an indexed directory too: a name goes from its leaf, the hash ranges of the index stay right
+        // (index blocks hold no name: their records are empty or `.`/`..`)
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
         for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
@@ -1947,6 +2172,12 @@ impl Ext4 {
         }
         put32(&mut blk, second, parent);
         self.dir_tail_csum(&sb, ino, &raw, &mut blk);
+        // the root of an indexed directory: its index checksum covers `..` (it went stale before 3.15)
+        if dir.flags & 0x1000 != 0 {
+            if let Some((_, _, off)) = htree::root(&blk) {
+                self.dx_csum(&sb, ino, &raw, &mut blk, off);
+            }
+        }
         self.put_block(b0, &blk)
     }
 

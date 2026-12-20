@@ -13,7 +13,9 @@
 //! * [`cache::BlockCache`]: the bounded cache of metadata blocks (inodes, directories) and how a
 //!   write drops what it touched;
 //! * [`dirent`]: where a new entry fits in a directory block and where a name lies, without an
-//!   index past a block that comes broken from the disk.
+//!   index past a block that comes broken from the disk;
+//! * [`htree`]: the name hash and the index blocks of indexed (HTree) directories;
+//! * [`extent_levels`]: how deep an extent tree over a number of extents must be.
 //!
 //! A *run* is `(first disk block, number of blocks)`; the runs of a file are kept in file order
 //! without holes, so the position of a run in the file is the sum of the runs before it.
@@ -33,6 +35,9 @@ mod cache_tests;
 pub mod dirent;
 #[cfg(test)]
 mod dirent_tests;
+pub mod htree;
+#[cfg(test)]
+mod htree_tests;
 #[cfg(test)]
 mod tests;
 
@@ -180,4 +185,32 @@ pub fn new_runs(runs: &[(u64, u64)], kept: u64) -> Vec<(u64, u64)> {
         at += len;
     }
     out
+}
+
+/// The shape of an extent tree over `entries` leaf entries (OFFEN-PLAN 3.14): the number of tree
+/// blocks on each level, leaves first; empty when the entries fit in the inode itself
+/// (`in_inode`, 4 in ext4). `per_block` entries fit in one tree block. Every level above holds an
+/// index entry per block of the level below, until the top level fits in the inode – as deep as it
+/// takes, up to `max_depth` levels (Linux: 5) and `max_nodes` blocks in all (what the reader walks
+/// at most); `None` beyond either, and for `per_block` < 2 or `in_inode` 0.
+pub fn extent_levels(
+    entries: usize,
+    per_block: usize,
+    in_inode: usize,
+    max_depth: usize,
+    max_nodes: usize,
+) -> Option<Vec<usize>> {
+    if per_block < 2 || in_inode == 0 {
+        return None;
+    }
+    let mut levels = Vec::new();
+    let mut n = entries;
+    while n > in_inode {
+        n = n.div_ceil(per_block);
+        levels.push(n);
+        if levels.len() > max_depth {
+            return None;
+        }
+    }
+    (levels.iter().sum::<usize>() <= max_nodes).then_some(levels)
 }
