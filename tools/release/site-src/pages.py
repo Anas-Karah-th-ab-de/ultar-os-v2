@@ -1525,7 +1525,7 @@ page("enterprise", "enterprise", L("للمؤسسات والجهات الحكوم
                      {"h": L("2 · النطاق", "2 · Scope", "2 · Umfang"), "p": L("نحدد معاً: عرض، أو نسخة تقييم، أو كلاهما – وعلى أي عتاد.", "Together we settle: a demonstration, an evaluation build or both – and on which hardware.", "Gemeinsam legen wir fest: Vorführung, Evaluationsbau oder beides – und auf welcher Hardware.")},
                      {"h": L("3 · التقييم", "3 · Evaluation", "3 · Evaluation"), "p": L("تفحص بنفسك: التواقيع، والعزل، و[اختبار الاختراق](/security/test/) بنصوصه العامة.", "You check for yourself: signatures, isolation and the [attack test](/security/test/) with its public scripts.", "Sie prüfen selbst: Signaturen, Abschottung und den [Angriffstest](/security/test/) mit seinen öffentlichen Skripten.")},
                  ]),
-                 ("note", L("**مهم:** العرض أو نسخة التقييم ليسا اعتماداً أمنياً للإنتاج. Ultar OS لا يحمل اليوم أي شهادة، ولم يُجرِ جهة خارجية مستقلة تدقيقاً أمنياً عليه بعد؛ التدقيقات المنشورة داخلية، موثّقة في المستودع.",
+                 ("note", L("**مهم:** العرض أو نسخة التقييم ليسا اعتماداً أمنياً للإنتاج. Ultar OS لا يحمل اليوم أي شهادة، ولم تُجرِ جهةٌ خارجية مستقلة تدقيقاً أمنياً عليه بعد؛ التدقيقات المنشورة داخلية، موثّقة في المستودع.",
                             "**Important:** a demonstration or an evaluation build is not a security approval for production. Ultar OS holds no certification today, and no independent outside party has audited it yet; the published audits are internal and documented in the repository.",
                             "**Wichtig:** Eine Vorführung oder ein Evaluationsbau ist keine Sicherheitsfreigabe für den Produktivbetrieb. Ultar OS hat heute keine Zertifizierung, und eine unabhängige externe Prüfung hat bisher nicht stattgefunden; die veröffentlichten Audits sind intern und im Repository dokumentiert."))]}),
     ("sec", {"id": "evidence", "h": L("الأدلة والتحقق", "Evidence and verification", "Belege und Prüfung"),
@@ -1541,7 +1541,7 @@ page("enterprise", "enterprise", L("للمؤسسات والجهات الحكوم
                  [L("أدلة التثبيت", "Installation guides", "Installationsanleitungen"), L("[حاسوب](/install/desktop/) · [آلة افتراضية](/install/vm/)", "[Computer](/install/desktop/) · [Virtual machine](/install/vm/)", "[Rechner](/install/desktop/) · [Virtuelle Maschine](/install/vm/)")],
              ])]}),
     ("sec", {"alt": True, "id": "hardware", "h": L("العتاد المدعوم", "Supported hardware", "Unterstützte Hardware"),
-             "lead": L("لا نَعِد بالعمل على أي حاسوب. هذا ما جرى اختباره فعلاً:", "We do not promise that it runs on any computer. This is what has actually been tested:", "Wir versprechen nicht, dass es auf jedem Rechner läuft. Das ist tatsächlich geprüft:"),
+             "lead": L("لا نَعِد بأن يعمل على كل حاسوب. هذا ما جرى اختباره فعلاً:", "We do not promise that it runs on any computer. This is what has actually been tested:", "Wir versprechen nicht, dass es auf jedem Rechner läuft. Das ist tatsächlich geprüft:"),
              "body": [("table", [L("المنصة", "Platform", "Plattform"), L("الإثبات", "Evidence", "Beleg"), L("ملاحظة", "Note", "Hinweis")], [
                  ["Beelink GTi15 Ultra (Intel Core Ultra 9 285H)", "{{dev}}", L("الجهاز المرجعي: Secure Boot، وVT‑d، وWi‑Fi ‏BE200، وشبكة E610، وNVMe، وUSB، والصوت، والرسوميات المدمجة، وNPU", "Reference device: Secure Boot, VT-d, Wi-Fi BE200, network E610, NVMe, USB, sound, integrated graphics, NPU", "Referenzgerät: Secure Boot, VT-d, WLAN BE200, Netz E610, NVMe, USB, Ton, integrierte Grafik, NPU")],
                  [L("QEMU وVMware ‏(x86_64، UEFI)", "QEMU and VMware (x86_64, UEFI)", "QEMU und VMware (x86_64, UEFI)"), "{{ci}}", L("في كل تغيير: الإقلاع، والتثبيت، وSecure Boot وTPM المحاكيان، والتحديث A/B", "On every change: start, installation, emulated Secure Boot and TPM, A/B update", "Bei jeder Änderung: Start, Installation, emulierter Secure Boot und TPM, A/B-Update")],
@@ -2084,4 +2084,4 @@ NAV[:] = _clean(NAV)
 for _k in list(SUBNAV):
     SUBNAV[_k] = _clean(SUBNAV[_k])
 FOOTER[:] = _clean(FOOTER)
-ASSET_VERSION = "r2"
+ASSET_VERSION = "r3"

@@ -439,7 +439,7 @@ def header(page, lang):
                f'<div class="panel">{"".join(langs)}</div></details>')
     return (
         '<header class="top" id="top"><div class="bar">'
-        f'<a class="brand" href="{loc("/", lang)}"><img src="/img/logo.png" alt="KM Code Craft" width="130" height="55">'
+        f'<a class="brand" href="{loc("/", lang)}"><img src="/img/logo-260.webp" alt="KM Code Craft" width="130" height="55">'
         f'<span>Ultar OS</span></a>'
         f'<button class="menu-btn" type="button" aria-expanded="false" aria-controls="nav">'
         f'<span class="burger" aria-hidden="true"></span>{html.escape(tx(T["menu"], lang))}</button>'
@@ -628,6 +628,13 @@ def build(out):
         d = out / PREFIX[lang].lstrip("/") / "security" / "test"
         (d / "prompt.txt").write_text(P.PROMPT, encoding="utf-8")
     keep_img.mkdir(exist_ok=True)
+    # the header logo at twice its shown size (130x55) as WebP – the 520 px PNG stays for schema.org and link previews;
+    # written once, so the committed file does not change with the Pillow version
+    small = keep_img / "logo-260.webp"
+    if not small.exists():
+        from PIL import Image
+        with Image.open(HERE.parents[2] / "assets/brand/logo.png") as im:
+            im.convert("RGBA").resize((260, 109), Image.LANCZOS).save(small, "WEBP", quality=90, method=6)
     print(f"SITE: {len(P.PAGES)} pages x {len(LANGS)} languages -> {out}")
 
 

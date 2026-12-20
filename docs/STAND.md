@@ -20,7 +20,8 @@ Nur Webseite (`tools/release/site-src`, `site/`), kein Code des Systems. Startse
 Treiber-Recovery G1, VS-1 versiegelter Datenschlüssel mit swtpm, OFFEN-PLAN 7.26 Offline-Wurzel ausstehend). Belegt
 **lokal** (Cloud-Sitzung): `sitegen.py` baut 31 Seiten × 3 Sprachen, interne Links und Anker ohne Fehler, Playwright
 (Chrome) 360/390/768/1024/1440/1920 px in ar/en/de ohne seitliches Scrollen und ohne Skriptfehler, Download-Bereich mit
-einer Kopie von `releases.json` vom 20.12.2026. Nicht ausgerollt (Freigabe des Inhabers, `deploy-web.sh`).
+einer Kopie von `releases.json` vom 20.12.2026. Nachtrag: Kopf-Logo als WebP (85 → 15 KB); Lighthouse lokal (mobil, ohne Kompression des Testservers) Leistung 98–100,
+Barrierefreiheit 100, Best Practices 100, SEO 92 (einzige Meldung: `Content-Signal` in `robots.txt`, gewollt).
 
 ### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
 
