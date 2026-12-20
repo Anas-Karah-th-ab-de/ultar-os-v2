@@ -33,6 +33,7 @@ f27261d (Ausgabe 0.9.9 + Webseite) – `MAKE-VMWARE: ALLES OK`, `VMWARE-INPUT-E2
 nicht erreichbar.
 Farben der Webseite und der Link-Vorschauen auf das Systemthema „Noir“ (`design/tokens.toml`) umgestellt (Grund #0B0D11, Flächen
 #14171D/#1B1F27, Gold #D4A72C); Lighthouse-Barrierefreiheit danach weiter 100 (`/en/security/`, `/`), Playwright ohne Befund.
+Animationen `verbund` und `werkstatt` mit denselben Farben neu gerendert (`video/render.js`, je ar/en/de, mp4 + webm + Poster).
 
 ### 1.1j 20.12.2026 – Release 1 ausgeliefert als os-v0.9.9 (stable)
 

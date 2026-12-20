@@ -13,47 +13,47 @@
 <link rel="stylesheet" href="common.css">
 <style>
 .code{font-family:UM,monospace;font-weight:700;font-size:30px;letter-spacing:.12em;text-align:center;margin:12px 0 4px;color:#F3E6B8;direction:ltr}
-.win{background:#12151C;border:1px solid #2B3142;border-radius:9px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
-.tbar{height:26px;border-bottom:1px solid #232836;display:flex;align-items:center;padding:0 10px;font-size:10.5px;color:#C9CDD6;gap:8px}
+.win{background:#14171D;border:1px solid #2B3142;border-radius:9px;box-shadow:0 18px 50px rgba(0,0,0,.6);overflow:hidden}
+.tbar{height:26px;border-bottom:1px solid #262B35;display:flex;align-items:center;padding:0 10px;font-size:10.5px;color:#C9CDD6;gap:8px}
 .tbar .dots{margin-inline-start:auto;display:flex;gap:6px}
 .tbar .dots i{width:8px;height:8px;border-radius:50%;background:#2E3546}
 .lines{padding:12px 16px}
 .lines h4{margin:0 0 8px;font-size:13px;font-weight:600}
 .ln{height:7px;border-radius:4px;background:#262C3A;margin:9px 0;position:relative}
 .ln.hl{background:#3A3420}
-.ln .car{position:absolute;top:-4px;width:2px;height:15px;background:#E6C65A}
+.ln .car{position:absolute;top:-4px;width:2px;height:15px;background:#DDB54A}
 /* phone */
 .pscr{border-radius:24px}
 .sbar{left:0;right:0;top:0;height:22px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;font-size:9.5px;color:#C9CDD6;direction:ltr}
 .view{left:0;right:0;top:22px;bottom:0}
 .ph{padding:14px 14px}
 .ph h3{margin:0 0 6px;font-size:14.5px;font-weight:600;line-height:1.35}
-.ph p{margin:0;font-size:10.5px;color:#9AA0AC;line-height:1.55}
+.ph p{margin:0;font-size:10.5px;color:#9AA1AD;line-height:1.55}
 .boxes{display:flex;gap:5px;justify-content:center;margin:18px 0 14px;direction:ltr}
 .boxes i{font-style:normal;width:24px;height:32px;border:1px solid #3A4152;border-radius:6px;display:flex;align-items:center;justify-content:center;font-family:UM,monospace;font-weight:700;font-size:16px;color:#F3E6B8}
 .boxes i.on{border-color:#D4A72C}
 .wide{display:block;text-align:center;padding:8px 0;font-size:12px}
-.appbar{height:34px;display:flex;align-items:center;padding:0 12px;font-size:12px;font-weight:600;border-bottom:1px solid #232836}
-.card{border-radius:16px;overflow:hidden;border:1px solid #2B3142;background:#12151C}
-.sheet{left:0;right:0;bottom:0;background:#151922;border-top:1px solid #2B3142;border-radius:18px 18px 0 0;padding:8px 12px 14px}
+.appbar{height:34px;display:flex;align-items:center;padding:0 12px;font-size:12px;font-weight:600;border-bottom:1px solid #262B35}
+.card{border-radius:16px;overflow:hidden;border:1px solid #2B3142;background:#14171D}
+.sheet{left:0;right:0;bottom:0;background:#14171D;border-top:1px solid #2B3142;border-radius:18px 18px 0 0;padding:8px 12px 14px}
 .grip{width:36px;height:4px;border-radius:2px;background:#3A4152;margin:0 auto 10px}
 .sheet h3{margin:0 0 4px;font-size:13.5px;font-weight:600}
-.sheet p{margin:0 0 8px;font-size:9px;color:#9AA0AC;line-height:1.5}
+.sheet p{margin:0 0 8px;font-size:9px;color:#9AA1AD;line-height:1.5}
 .row{display:flex;align-items:center;gap:8px;border:1px solid #2B3142;border-radius:10px;padding:7px 9px;margin-bottom:7px}
 .row b{display:block;font-size:11.5px;font-weight:600}
-.row small{font-size:9px;color:#9AA0AC}
+.row small{font-size:9px;color:#9AA1AD}
 .row.sel{border-color:#D4A72C;background:rgba(212,167,44,.07)}
-.dev{width:18px;height:12px;border:1.5px solid #9AA0AC;border-radius:2px;flex:none}
-.toast{left:10px;right:10px;bottom:12px;background:#1B202B;border:1px solid #2B3142;border-radius:12px;padding:9px 11px;font-size:10.5px;display:flex;gap:8px;align-items:center}
+.dev{width:18px;height:12px;border:1.5px solid #9AA1AD;border-radius:2px;flex:none}
+.toast{left:10px;right:10px;bottom:12px;background:#1B1F27;border:1px solid #2B3142;border-radius:12px;padding:9px 11px;font-size:10.5px;display:flex;gap:8px;align-items:center}
 /* overlay bits */
 .finger{width:34px;height:34px;border-radius:50%;background:rgba(255,255,255,.28);border:2px solid rgba(255,255,255,.85)}
-.ring{width:34px;height:34px;border-radius:50%;border:2px solid rgba(230,198,90,.9)}
-.lock{width:44px;height:44px;border-radius:50%;background:#151922;border:1.5px solid #C9A227;display:flex;align-items:center;justify-content:center}
-.pkt{width:30px;height:38px;border-radius:5px;background:#1B202B;border:1.5px solid #E6C65A;box-shadow:0 0 22px rgba(230,198,90,.45)}
-.pkt:after{content:"";position:absolute;left:6px;right:6px;top:10px;height:14px;border-top:2px solid #E6C65A;border-bottom:2px solid #E6C65A}
-.cipher{font-family:UM,monospace;font-weight:700;font-size:12px;color:#9AA0AC;background:#11141B;border:1px solid #2B3142;border-radius:6px;padding:3px 7px;direction:ltr;white-space:nowrap}
-.net{font-size:12px;color:#9AA0AC;border:1px solid #2B3142;border-radius:20px;padding:2px 12px;white-space:nowrap}
-.cloud{width:150px;height:62px;border-radius:31px;background:#151922;border:1.5px solid #3A4152;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
+.ring{width:34px;height:34px;border-radius:50%;border:2px solid rgba(221,181,74,.9)}
+.lock{width:44px;height:44px;border-radius:50%;background:#14171D;border:1.5px solid #D4A72C;display:flex;align-items:center;justify-content:center}
+.pkt{width:30px;height:38px;border-radius:5px;background:#1B1F27;border:1.5px solid #DDB54A;box-shadow:0 0 22px rgba(221,181,74,.45)}
+.pkt:after{content:"";position:absolute;left:6px;right:6px;top:10px;height:14px;border-top:2px solid #DDB54A;border-bottom:2px solid #DDB54A}
+.cipher{font-family:UM,monospace;font-weight:700;font-size:12px;color:#9AA1AD;background:#11141B;border:1px solid #2B3142;border-radius:6px;padding:3px 7px;direction:ltr;white-space:nowrap}
+.net{font-size:12px;color:#9AA1AD;border:1px solid #2B3142;border-radius:20px;padding:2px 12px;white-space:nowrap}
+.cloud{width:150px;height:62px;border-radius:31px;background:#14171D;border:1.5px solid #3A4152;display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:600}
 </style>
 </head>
 <body>
@@ -171,7 +171,7 @@ el(pho, 'bezel', '', PX, PY, PW, PH).style.borderRadius = '32px';
 const pscr = el(pho, 'scr pscr', '', PX + 8, PY + 8, PW - 16, PH - 16);
 el(pscr, 'sbar', '<span>16:52</span><span>87%</span>');
 const pv = html => el(pscr, 'view', html);
-const plock = pv(`<div style="text-align:center;margin-top:70px;font-size:46px;font-weight:300;letter-spacing:.02em;direction:ltr">16:52</div><div style="text-align:center;font-size:11px;color:#9AA0AC">KM One</div>`);
+const plock = pv(`<div style="text-align:center;margin-top:70px;font-size:46px;font-weight:300;letter-spacing:.02em;direction:ltr">16:52</div><div style="text-align:center;font-size:11px;color:#9AA1AD">KM One</div>`);
 const pjoin = pv(`<div class="ph"><h3>${esc(S.joinTitle)}</h3><p>${esc(S.joinText)}</p>
   <div class="boxes">${'<i></i>'.repeat(6)}</div><span class="btn y wide" id="pjb">${esc(S.join)}</span></div>`);
 const ppaired = pv(`<div class="ok"><i></i>${esc(S.paired)}</div>`);
@@ -194,17 +194,17 @@ svg.setAttribute('width', W); svg.setAttribute('height', 720);
 svg.style.position = 'absolute'; svg.style.left = '0'; svg.style.top = '0';
 st.insertBefore(svg, pho);
 const mk = (d) => { const e = document.createElementNS(svgNS, 'path'); e.setAttribute('d', d); e.setAttribute('fill', 'none');
-  e.setAttribute('stroke', '#C9A227'); e.setAttribute('stroke-width', '2.5'); e.setAttribute('stroke-linecap', 'round'); svg.appendChild(e); return e; };
+  e.setAttribute('stroke', '#D4A72C'); e.setAttribute('stroke-width', '2.5'); e.setAttribute('stroke-linecap', 'round'); svg.appendChild(e); return e; };
 const A = [X(LX + LW + 14), 368], B = [X(PX - 2), 368];          // laptop right edge, phone left edge
 const R = [X(825), 262];                                           // relay
 const direct = mk(`M${A[0]} ${A[1]} L${B[0]} ${B[1]}`);
 const viaR = mk(`M${B[0]} ${B[1]} Q${X(900)} ${R[1] + 1} ${R[0]} ${R[1] + 1} Q${X(750)} ${R[1] + 1} ${A[0]} ${A[1]}`);
 const dLen = direct.getTotalLength(), rLen = viaR.getTotalLength();
-const lock = el(st, 'lock', `<svg width="18" height="20" viewBox="0 0 18 20"><rect x="2" y="9" width="14" height="10" rx="2" fill="#C9A227"/><path d="M5 9V6a4 4 0 0 1 8 0v3" stroke="#C9A227" stroke-width="2" fill="none"/></svg>`, 825 - 22, 368 - 22, 44, 44);
+const lock = el(st, 'lock', `<svg width="18" height="20" viewBox="0 0 18 20"><rect x="2" y="9" width="14" height="10" rx="2" fill="#D4A72C"/><path d="M5 9V6a4 4 0 0 1 8 0v3" stroke="#D4A72C" stroke-width="2" fill="none"/></svg>`, 825 - 22, 368 - 22, 44, 44);
 const lockTag = el(st, 'tag', esc(S.e2e), 825 - 80, 420, 160);
 const cloud = el(st, 'cloud', esc(S.relay), 825 - 75, 232 - 31, 150, 62);
 const cloudSub = el(st, 'tag', esc(S.relaySub), 825 - 100, 175, 200);
-cloudSub.style.color = '#9AA0AC';
+cloudSub.style.color = '#9AA1AD';
 const cipher = el(st, 'cipher', '9f2c 41ab e07d …', 825 - 62, 306, 124);
 const netL = el(st, 'net', esc(S.home), LX + LW / 2 - 60, LY + LH + 44, 120); netL.style.textAlign = 'center';
 const netP = el(st, 'net', esc(S.away), PX + PW / 2 - 60, PY + PH + 16, 120); netP.style.textAlign = 'center';
@@ -290,7 +290,7 @@ window.render = function (t) {
 
   // 4 same place
   set(ledit, win(t, 15.2, 23.6, .35) , `scale(${.96 + .04 * p(t, 15.2, 15.6)})`);
-  ledit.querySelectorAll('.ln.hl').forEach(e => e.style.background = `rgba(201,162,39,${.12 + .18 * Math.abs(Math.sin((t - 15.2) * 3))})`);
+  ledit.querySelectorAll('.ln.hl').forEach(e => e.style.background = `rgba(212,167,44,${.12 + .18 * Math.abs(Math.sin((t - 15.2) * 3))})`);
 
   // 5 relay
   viaR.style.opacity = win(t, 19.5, 23.6, .3);

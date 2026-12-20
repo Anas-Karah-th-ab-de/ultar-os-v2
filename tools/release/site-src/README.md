@@ -62,5 +62,5 @@ at `/de/`. Short text template of the same content: `docs/homepage/ultar-os.{ar,
 * Header: the menu folds into the menu button below 1320 px (German labels need the room).
 * Colours (WEB-9, 2026-12-20): the site uses the system's own dark theme "Noir" from `design/tokens.toml`
   (`ground` #0B0D11, `surface` #14171D, `raised` #1B1F27, `line` #262B35, `text` #ECEEF2, `accent` #D4A72C, `info`, `success`,
-  `warning`, `danger`), so pages and screenshots look alike; the link previews in `shots.py` use the same values. Change
+  `warning`, `danger`), so pages and screenshots look alike; the link previews in `shots.py` and the animations in `video/` use the same values. Change
   them together with the tokens.
