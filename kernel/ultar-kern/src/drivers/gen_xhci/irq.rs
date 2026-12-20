@@ -32,6 +32,8 @@ static REGS: Mutex<alloc::vec::Vec<(u8, u64, u64)>> = Mutex::new(alloc::vec::Vec
 static COUNT: AtomicU64 = AtomicU64::new(0);
 /// An interrupt came since the last tick took the reports (set by the handler, taken by the tick).
 static ANNOUNCED: AtomicBool = AtomicBool::new(false);
+/// Some controller got its interrupt.
+static SET_UP: AtomicBool = AtomicBool::new(false);
 /// What the interrupts did so far (only the tick touches it).
 static WATCH: Mutex<ultar_zeiger::unterbrechung::Waechter> =
     Mutex::new(ultar_zeiger::unterbrechung::Waechter::new());
@@ -48,7 +50,8 @@ pub fn line(on: bool) -> alloc::string::String {
     if !on {
         return alloc::string::String::from("xhci-irq=aus\n");
     }
-    if REGS.lock().is_empty() {
+    // no lock here: the handler only tries its lock and would leave an interrupt unacknowledged
+    if !SET_UP.load(Ordering::Relaxed) {
         return alloc::string::String::from("xhci-irq=keine\n");
     }
     let (n, delivered, missed) = counts();
@@ -69,6 +72,7 @@ pub(super) fn setup(d: &PciDev, op: u64, rt: u64) -> Result<u8, &'static str> {
         return Err(e);
     }
     REGS.lock().push((vector, op, rt));
+    SET_UP.store(true, Ordering::Relaxed);
     w32(rt + IMOD, IMOD_250US);
     w32(rt + IMAN, r32(rt + IMAN) | 0b11);
     w32(op, r32(op) | CMD_INTE);
