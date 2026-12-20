@@ -20,10 +20,10 @@ code{font-family:ui-monospace,"Cascadia Mono","Noto Sans Mono",Consolas,monospac
 .brand{flex-shrink:0;display:flex;align-items:center;gap:.6rem;text-decoration:none;color:var(--tx);font-weight:700;white-space:nowrap}
 .brand img{height:38px;width:auto}
 .brand span{border-inline-start:1px solid var(--line);padding-inline-start:.6rem;font-size:1.05rem}
-.nav{display:flex;align-items:center;gap:1rem;flex:1}
+.nav{display:flex;align-items:center;gap:.75rem;flex:1}
 .menus{display:flex;align-items:center;gap:.1rem;flex:1;min-width:0}
 .nav-end{display:flex;align-items:center;gap:.8rem}
-.dd summary,.navlink{list-style:none;cursor:pointer;color:var(--tx);text-decoration:none;padding:.5rem .75rem;border-radius:10px;font-weight:600;font-size:.95rem;display:block;white-space:nowrap}
+.dd summary,.navlink{list-style:none;cursor:pointer;color:var(--tx);text-decoration:none;padding:.5rem .6rem;border-radius:10px;font-weight:600;font-size:.95rem;display:block;white-space:nowrap}
 .dd summary::-webkit-details-marker{display:none}
 .dd summary::after{content:"";display:inline-block;width:.45em;height:.45em;border:solid var(--mu);border-width:0 2px 2px 0;transform:rotate(45deg);margin-inline-start:.5em;vertical-align:.2em;transition:transform .15s}
 .dd[open] summary::after{transform:rotate(225deg);vertical-align:-.05em}
@@ -258,7 +258,8 @@ td{background:var(--card)}
 .video figcaption .ev{margin-inline-start:0;margin-top:.35rem}
 
 /* ---- narrow screens */
-@media (max-width:1180px){
+@media (max-width:1560px){.dd summary,.navlink{font-size:.9rem;padding-inline:.5rem}.bar{gap:.75rem}}
+@media (max-width:1320px){
   .menu-btn{display:inline-flex}
   .nav{display:none;position:absolute;inset-inline:0;top:100%;background:var(--card);border-bottom:1px solid var(--line);flex-direction:column;align-items:stretch;padding:.6rem clamp(1rem,4vw,2rem) 1rem;max-height:calc(100vh - 64px);overflow-y:auto;gap:.6rem}
   .top.open .nav{display:flex}

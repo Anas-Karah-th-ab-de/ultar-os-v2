@@ -29,19 +29,19 @@
       installer: "صورة تثبيت USB · x86_64 · UEFI – لسطح المكتب والخادم", phoneimg: "صورة تثبيت USB بواجهة الهاتف · x86_64 · UEFI",
       a30: "حزمة Samsung Galaxy A30 ‏(SM-A305F) – تُكتب بـ Ultar Flash", vm: "آلة VMware جاهزة للتثبيت", other: "",
       g_desktop: "Desktop وServer", g_phone: "الهاتف", g_vm: "آلة افتراضية", upd_none: "لا يوجد حالياً تحديث منشور عبر الشبكة.",
-      upd_err: "تعذّر السؤال الآن.", upd_v: "الإصدار ", ch: "القناة " },
+      upd_err: "تعذّر السؤال الآن.", upd_v: "الإصدار ", ch: "القناة ", verify: "كيف تتحقق من الملف" },
     en: { get: "Download", sig: "Signature", notes: "Release notes", older: "Older releases", none: "No file is published for this choice right now.",
       novm: "No separate VMware file yet; use the installer image as described in the guide.", latest: "Newest release:", read: "Notes",
       installer: "USB installer image · x86_64 · UEFI – for desktop and server", phoneimg: "USB installer image with the phone interface · x86_64 · UEFI",
       a30: "Package for the Samsung Galaxy A30 (SM-A305F) – written with Ultar Flash", vm: "VMware machine ready for installation", other: "",
       g_desktop: "Desktop and server", g_phone: "Phone", g_vm: "Virtual machine", upd_none: "No update is published over the network right now.",
-      upd_err: "Could not ask right now.", upd_v: "Version ", ch: "channel " },
+      upd_err: "Could not ask right now.", upd_v: "Version ", ch: "channel ", verify: "How to verify the file" },
     de: { get: "Herunterladen", sig: "Signatur", notes: "Hinweise zur Ausgabe", older: "Ältere Ausgaben", none: "Für diese Auswahl ist derzeit keine Datei veröffentlicht.",
       novm: "Noch keine eigene VMware-Datei; das Installationsabbild wie in der Anleitung verwenden.", latest: "Neueste Ausgabe:", read: "Hinweise",
       installer: "USB-Installationsabbild · x86_64 · UEFI – für Desktop und Server", phoneimg: "USB-Installationsabbild mit Handy-Oberfläche · x86_64 · UEFI",
       a30: "Paket für das Samsung Galaxy A30 (SM-A305F) – mit Ultar Flash schreiben", vm: "VMware-Maschine zur Installation", other: "",
       g_desktop: "Desktop und Server", g_phone: "Handy", g_vm: "Virtuelle Maschine", upd_none: "Derzeit ist keine Aktualisierung über das Netz veröffentlicht.",
-      upd_err: "Abfrage gerade nicht möglich.", upd_v: "Version ", ch: "Kanal " }
+      upd_err: "Abfrage gerade nicht möglich.", upd_v: "Version ", ch: "Kanal ", verify: "So prüfen Sie die Datei" }
   }[lang];
 
   // ---- navigation: one open menu at a time, Escape and outside click close, phone menu button
@@ -64,7 +64,7 @@
     if (text != null) e.textContent = String(text);
     return e;
   }
-  function size(n) { n = Number(n) || 0; return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.ceil(n / 1024) + " KB"; }
+  function size(n) { n = Number(n) || 0; return n >= 1e6 ? (n / 1e6).toFixed(1) + " MB" : Math.ceil(n / 1000) + " KB"; }
   function safeUrl(u) { return typeof u === "string" && /^\/downloads\/[A-Za-z0-9._\-\/]+$/.test(u) && u.indexOf("..") < 0 ? u : null; }
   function kind(f, r) {
     var n = String(f.name || f.url || "");
@@ -104,6 +104,7 @@
     h.appendChild(meta);
     c.appendChild(h);
     var notes = r.notes && (r.notes[lang] || r.notes.ar || r.notes.en);
+    if (notes && /^[\s\-–]*$/.test(notes)) notes = "";
     if (notes) {
       if (opts && opts.foldNotes) {
         var dn = el("details", "older"); dn.appendChild(el("summary", null, S.notes)); dn.appendChild(el("p", "notes", notes)); c.appendChild(dn);
@@ -112,12 +113,17 @@
     var ul = el("ul", "files");
     files.forEach(function (f) { var li = fileItem(f, r); if (li) ul.appendChild(li); });
     c.appendChild(ul);
+    if (ul.firstChild) { var v = el("a", "small", S.verify); v.href = PRE + "/install/verify/"; c.appendChild(v); }
     return c;
   }
 
+  // stable releases first (newest first within a channel, as releases.json lists them), then the test channels
+  function stableFirst(list) {
+    return list.filter(function (r) { return r.channel === "stable"; }).concat(list.filter(function (r) { return r.channel !== "stable"; }));
+  }
   function pick(list, kinds) {
     var out = [];
-    list.forEach(function (r) {
+    stableFirst(list).forEach(function (r) {
       var fs = (r.files || []).filter(function (f) { return kinds.indexOf(kind(f, r)) >= 0; });
       if (fs.length) out.push({ r: r, files: fs });
     });
