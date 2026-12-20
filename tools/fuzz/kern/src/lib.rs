@@ -27,6 +27,12 @@ mod le;
 
 pub use kern::ext4::{Ext4, Inode, Spool};
 
+/// The kernel's HID report reader of pointing devices (`drivers/gen_xhci/hid.rs`), unchanged: its
+/// bytes come from a USB device.
+#[path = "../../../../kernel/ultar-kern/src/drivers/gen_xhci/hid.rs"]
+#[rustfmt::skip]
+pub mod hid;
+
 /// Most bytes one refusable allocation may take (the kernel refuses what it cannot hold).
 pub const MEMORY_LIMIT: usize = 64 << 20;
 

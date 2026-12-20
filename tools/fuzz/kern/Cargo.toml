@@ -5,7 +5,7 @@ edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]
 publish = false
-description = "The kernel's ext4 reader and writer (kernel/ultar-kern/src/ext4.rs) built unchanged on the host, over a disk in memory, for the fuzzer in tools/fuzz"
+description = "The kernel's ext4 reader and writer (kernel/ultar-kern/src/ext4.rs) and HID report reader (drivers/gen_xhci/hid.rs) built unchanged on the host, for the fuzzer in tools/fuzz"
 
 [lib]
 name = "ultar_fuzz_kern"

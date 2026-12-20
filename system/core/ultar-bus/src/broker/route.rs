@@ -18,7 +18,7 @@ pub(crate) struct Rules<'a> {
 }
 
 /// Handles one envelope from `conn` that came without descriptors.
-#[cfg(test)]
+#[cfg(any(test, feature = "fuzzing"))]
 pub(crate) fn handle(
     state: &mut State,
     rules: &Rules<'_>,
