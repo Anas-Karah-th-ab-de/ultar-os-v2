@@ -486,7 +486,7 @@ Paired devices can continue an app on the other device (Super+K), send files, sh
 
 The helper is the built-in assistant. Super+H opens its sheet: type a request, Enter or "Send". You see every step (which area, what was done, result) and the answer; "Stop" or Esc ends the waiting. The tabs "Automatic · Just answer · Get it done" say how the request is meant.
 
-- It acts only through the system, with a fixed list of tools: open and close apps, read and change settings, Wi-Fi, Bluetooth, airplane mode, sound, screenshot, lock, notifications, storage, other devices, power, documents, routines, notes and tasks, updates and drivers.
+- It acts only through the system, with a fixed list of tools: open and close apps, open the Store at an app (you install and remove it there yourself), read and change settings, Wi-Fi, Bluetooth, airplane mode, sound, screenshot, lock, notifications, storage, other devices, power, documents, routines, notes and tasks, updates and drivers.
 - Dangerous things (restart, power off, sign out, deleting) you confirm first in the system window.
 - It thinks with the language model of this device, with the model of a paired device, or with a cloud model if you set one up. Without a model it understands fixed commands (open an app, volume, mute, Wi-Fi on/off, screenshot, lock, my devices) and answers questions from this handbook.
 - Incognito (switch in the sheet or Super+Shift+P): nothing is stored, no model gets a word, the screen is not seen.
@@ -512,6 +512,7 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 
 - "Acting on this device" is off until you switch it on ("Let the assistant act"). Until then it only looks and explains.
 - One switch per area: Apps, Settings, Network, Sound, Screen, Notifications, Storage, Documents, Other devices, Power.
+- "Set up the helper: language model": shows this device's memory, graphics unit and free space and the signed model packs on a USB stick that is plugged in (folder `ultar-models`), the fitting one highlighted. An administrator confirms "Install" in the system window; every part is checked before it is set up, an unsigned pack is never offered. "Search" looks at the drives again.
 - "See the screen" is off; even when on, it asks at every look. When you ask it about the screen yourself (Super+Shift+H), it looks once even with the switch off – also only after your confirmation.
 - "Show the helper's figure": show or hide the small figure above every window.
 - Check links: suspicious links in its answers get a warning.
@@ -525,7 +526,9 @@ What you need again and again the helper keeps as a routine, for example "every 
 
 Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
 
-> Planned: due dates with a reminder, routines that react to a file, a message or a device, and a page in Settings for routines and notes.
+Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due time. When its time has come, the helper shows a card "Reminder: …" once – not while the screen is locked and not in incognito; then it comes as soon as you unlock or switch incognito off.
+
+> Planned: routines that react to a file, a message or a device, and a page in Settings where you read, change and delete notes and tasks.
 
 ## workshop · Workshop: building your own apps
 <!-- such: workshop, app project, app builder, developer, own app, programming, build package, sign, uap -->
