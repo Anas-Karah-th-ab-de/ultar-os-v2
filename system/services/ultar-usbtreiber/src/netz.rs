@@ -27,15 +27,19 @@ fn err(what: &str) -> io::Error {
     io::Error::other(what.to_owned())
 }
 
+/// The blocks of a CDC-NCM adapter: sequence number of the next one sent, received ones dropped
+/// because their header or table was broken.
+#[derive(Default)]
+pub(crate) struct NcmBlocks {
+    seq: u16,
+    pub(crate) bad: u64,
+}
+
 pub(crate) struct Net {
     control: u8,
     rndis: bool,
     /// CDC-NCM: frames in NTB16 transfer blocks, one frame per block sent.
-    ncm: bool,
-    /// Sequence number of the next block sent (NCM).
-    seq: u16,
-    /// Blocks dropped because their header or table was broken (NCM).
-    pub(crate) bad_blocks: u64,
+    ncm: Option<NcmBlocks>,
     in_dci: u32,
     out_dci: u32,
     rx_ring: Ring,
@@ -58,9 +62,7 @@ impl Net {
         Ok(Net {
             control: e.control,
             rndis: e.rndis,
-            ncm: e.ncm,
-            seq: 0,
-            bad_blocks: 0,
+            ncm: e.ncm.then(NcmBlocks::default),
             in_dci: (e.bulk_in.0 as u32 & 0xf) * 2 + 1,
             out_dci: (e.bulk_out.0 as u32 & 0xf) * 2,
             rx_ring,
@@ -129,7 +131,7 @@ impl Net {
     /// Hands the kernel the frames of one transfer. What the kernel refuses (queue full, no
     /// interface) is dropped, as a card would drop it.
     fn received(&mut self, c: &Controller, mut raw: &[u8]) {
-        if self.ncm {
+        if let Some(ncm) = self.ncm.as_mut() {
             match ultar_usbnetz::ncm::rahmen(raw) {
                 Ok(frames) => {
                     for (at, len) in frames {
@@ -138,7 +140,7 @@ impl Net {
                         }
                     }
                 }
-                Err(_) => self.bad_blocks += 1,
+                Err(_) => ncm.bad += 1,
             }
             return;
         }
@@ -186,10 +188,10 @@ impl Net {
         let Some(buf) = self.tx_free.pop() else {
             return false;
         };
-        let n = if self.ncm {
+        let n = if let Some(ncm) = self.ncm.as_mut() {
             let mut block = [0u8; RX_LEN as usize];
-            self.seq = self.seq.wrapping_add(1);
-            let Some(n) = ultar_usbnetz::ncm::buendel(self.seq, frame, &mut block) else {
+            ncm.seq = ncm.seq.wrapping_add(1);
+            let Some(n) = ultar_usbnetz::ncm::buendel(ncm.seq, frame, &mut block) else {
                 // not an Ethernet length: dropped, the buffer stays free
                 self.tx_free.push(buf);
                 return true;
@@ -211,7 +213,7 @@ impl Net {
         self.tx_busy.push_back((at, buf));
         // a message that ends on a packet boundary is closed by an empty packet (an added byte
         // would count as the start of the next message)
-        if (self.rndis || self.ncm) && ecm::sent_len(n, self.packet_out) != n {
+        if (self.rndis || self.ncm.is_some()) && ecm::sent_len(n, self.packet_out) != n {
             self.tx_ring.push(&c.a, trb::normal(c.a.addr(buf), 0));
         }
         c.doorbell(slot, self.out_dci);

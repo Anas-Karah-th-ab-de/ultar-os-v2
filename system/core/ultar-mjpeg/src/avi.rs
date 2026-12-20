@@ -87,47 +87,53 @@ fn header(
     o.extend_from_slice(b"MJPG");
     le(&mut o, &[w * h * 3, 0, 0, 0, 0]);
     if let Some((s, bytes)) = sound {
-        let block = s.block();
-        o.extend_from_slice(b"LIST");
-        le(&mut o, &[SOUND_LIST - 8]);
-        o.extend_from_slice(b"strlstrh");
-        le(&mut o, &[56]);
-        o.extend_from_slice(b"auds");
-        // handler, flags, priority+language, initial frames; scale = one block, rate = bytes a
-        // second (so rate / scale = samples a second), start, length in samples, buffer,
-        // quality, sample size = one block, frame rectangle
-        le(
-            &mut o,
-            &[
-                0,
-                0,
-                0,
-                0,
-                block,
-                s.rate * block,
-                0,
-                bytes / block,
-                0,
-                u32::MAX,
-                block,
-                0,
-                0,
-            ],
-        );
-        o.extend_from_slice(b"strf");
-        le(&mut o, &[18]);
-        // WAVEFORMATEX: PCM, channels, rate, bytes a second, block, 16 bit, no extra
-        o.extend_from_slice(&1u16.to_le_bytes());
-        o.extend_from_slice(&s.channels.to_le_bytes());
-        le(&mut o, &[s.rate, s.rate * block]);
-        o.extend_from_slice(&(block as u16).to_le_bytes());
-        o.extend_from_slice(&16u16.to_le_bytes());
-        o.extend_from_slice(&0u16.to_le_bytes());
+        sound_list(&mut o, s, bytes);
     }
     o.extend_from_slice(b"LIST");
     le(&mut o, &[movi + 4]);
     o.extend_from_slice(b"movi");
     o
+}
+
+/// The sound stream's list in the head: `strh` (`auds`) and `strf` (WAVEFORMATEX), `bytes` of
+/// sound recorded.
+fn sound_list(o: &mut Vec<u8>, s: Sound, bytes: u32) {
+    let block = s.block();
+    o.extend_from_slice(b"LIST");
+    le(o, &[SOUND_LIST - 8]);
+    o.extend_from_slice(b"strlstrh");
+    le(o, &[56]);
+    o.extend_from_slice(b"auds");
+    // handler, flags, priority+language, initial frames; scale = one block, rate = bytes a
+    // second (so rate / scale = samples a second), start, length in samples, buffer,
+    // quality, sample size = one block, frame rectangle
+    le(
+        o,
+        &[
+            0,
+            0,
+            0,
+            0,
+            block,
+            s.rate * block,
+            0,
+            bytes / block,
+            0,
+            u32::MAX,
+            block,
+            0,
+            0,
+        ],
+    );
+    o.extend_from_slice(b"strf");
+    le(o, &[18]);
+    // WAVEFORMATEX: PCM, channels, rate, bytes a second, block, 16 bit, no extra
+    o.extend_from_slice(&1u16.to_le_bytes());
+    o.extend_from_slice(&s.channels.to_le_bytes());
+    le(o, &[s.rate, s.rate * block]);
+    o.extend_from_slice(&(block as u16).to_le_bytes());
+    o.extend_from_slice(&16u16.to_le_bytes());
+    o.extend_from_slice(&0u16.to_le_bytes());
 }
 
 /// A running recording into `out`.
@@ -344,6 +350,31 @@ mod tests {
         assert_eq!(u32_at(&file, wave + 4), 48_000);
         let movi = movi_start_with_sound() as usize;
         assert_eq!(&file[movi..movi + 4], b"movi");
+        assert_eq!(rec_index(&file), 4);
+    }
+
+    /// Entries of the index of `file`.
+    fn rec_index(file: &[u8]) -> usize {
+        let start = (movi_start_with_sound() + 4) as usize;
+        let movi_len = u32_at(file, start - 8) as usize - 4;
+        u32_at(file, start + movi_len + 4) as usize / 16
+    }
+
+    #[test]
+    fn the_index_leads_to_pictures_and_sound() {
+        let format = Sound {
+            rate: 48_000,
+            channels: 2,
+        };
+        let mut rec = Recorder::with_sound(Cursor::new(Vec::new()), 640, 480, format).unwrap();
+        let jpeg = vec![0xFF, 0xD8, 0xFF, 0xD9];
+        let tone: Vec<i16> = (0..960).map(|i| (i * 7) as i16).collect();
+        rec.frame(&jpeg).unwrap();
+        rec.sound(&tone).unwrap();
+        rec.frame(&jpeg).unwrap();
+        rec.sound(&tone[..480]).unwrap();
+        let file = rec.finish(1_000_000).unwrap().into_inner();
+        let movi = movi_start_with_sound() as usize;
         // the index leads to every chunk, sound included
         let idx = file.len() - 8 - 4 * 16;
         assert_eq!(&file[idx..idx + 4], b"idx1");

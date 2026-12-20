@@ -95,7 +95,7 @@ impl NetDev for EcmHandle {
             // SAFETY: tx ist eine identisch abgebildete DMA-Seite ≥ TX Byte, nur dieser Handle schreibt sie.
             let page = unsafe { core::slice::from_raw_parts_mut(self.tx as *mut u8, TX) };
             self.seq = self.seq.wrapping_add(1);
-            ultar_usbnetz::ncm::buendel(self.seq, frame, page).ok_or("NCM: Rahmen passt nicht in ein Bündel")?
+            ultar_usbnetz::ncm::buendel(self.seq, frame, page).ok_or("NCM: Rahmen passt nicht in ein Buendel")?
         } else {
             let n = frame.len().min(TX);
             // SAFETY: tx ist eine identisch abgebildete DMA-Seite ≥ TX Byte.
@@ -157,22 +157,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         if got > 0 && nic.ncm {
             let base = nic.in_ep.base(part);
             // SAFETY: die Seite `part` ist TD Byte groß, das Gerät schrieb `got` ≤ TD davon.
-            let ntb = unsafe { core::slice::from_raw_parts(base as *const u8, got) };
-            match ultar_usbnetz::ncm::rahmen(ntb) {
-                Ok(list) => {
-                    for (at, len) in list {
-                        if nic.rx.len() >= RX_MAX {
-                            break;
-                        }
-                        let mut f: Vec<u8> = Vec::new();
-                        if !crate::heap::kernel(|| f.try_reserve_exact(len).is_err()) {
-                            f.extend_from_slice(&ntb[at..at + len]);
-                            nic.rx.push_back(f);
-                        }
-                    }
-                }
-                Err(_) => nic.ntb_bad = nic.ntb_bad.saturating_add(1),
-            }
+            take_ntb(nic, unsafe { core::slice::from_raw_parts(base as *const u8, got) });
         } else if got > 0 && nic.rx.len() < RX_MAX {
             let base = nic.in_ep.base(part);
             let mut f: Vec<u8> = Vec::new();
@@ -186,6 +171,24 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
     nic.in_ep.arm(hc, slot, part);
     w32(hc.db + slot as u64 * 4, dci);
     true
+}
+
+/// NCM: die Rahmen eines empfangenen Bündels einzeln in die Warteschlange (ein kaputtes Bündel wird gezählt).
+fn take_ntb(nic: &mut Nic, ntb: &[u8]) {
+    let Ok(list) = ultar_usbnetz::ncm::rahmen(ntb) else {
+        nic.ntb_bad = nic.ntb_bad.saturating_add(1);
+        return;
+    };
+    for (at, len) in list {
+        if nic.rx.len() >= RX_MAX {
+            break;
+        }
+        let mut f: Vec<u8> = Vec::new();
+        if !crate::heap::kernel(|| f.try_reserve_exact(len).is_err()) {
+            f.extend_from_slice(&ntb[at..at + len]);
+            nic.rx.push_back(f);
+        }
+    }
 }
 
 /// Ob die Schnittstelle eine ECM- oder NCM-Steuer-Schnittstelle ist (CDC, Unterklasse 0x06 bzw. 0x0D).
@@ -203,7 +206,7 @@ fn ncm_setup(hc: &mut Hc, slot: u32, ctrl_iface: u16, buf: u64) -> core::result:
         *b = rd8(buf, i);
     }
     let p = ncm::parameter(&a[..n.min(28)]).ok_or("NCM: NTB-Parameter zu kurz")?;
-    let size = ncm::set_input_size(&p, TD).ok_or_else(|| format!("NCM: Bündel {} Byte, NTB16 {}", p.ein_max, p.ntb16))?;
+    let size = ncm::set_input_size(&p, TD).ok_or_else(|| format!("NCM: Buendel {} Byte, NTB16 {}", p.ein_max, p.ntb16))?;
     wr32(buf, 0, size);
     hc.control(slot, 0x21, ncm::SET_NTB_INPUT_SIZE, 0, ctrl_iface, 4, buf).ok_or("NCM: SET_NTB_INPUT_SIZE fehlgeschlagen")?;
     Ok(())
@@ -297,7 +300,7 @@ pub(super) fn remove(hc_index: usize, slot: u32) {
     // erst aus der Netzliste nehmen (unter deren Sperre), dann die DMA-Seiten freigeben.
     for (name, bad) in &names {
         let _ = crate::driver::remove_net(name);
-        crate::kprintln!("[usb-net] {name}: entfernt ({bad} verworfene NCM-Bündel)");
+        crate::kprintln!("[usb-net] {name}: entfernt ({bad} verworfene NCM-Buendel)");
     }
     let mut list = NICS.lock();
     for n in list.iter().filter(|n| n.hc_index == hc_index && n.slot == slot) {
