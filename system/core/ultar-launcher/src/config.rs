@@ -106,6 +106,8 @@ struct RawAppPaths {
     apps_camera: Option<String>,
     locales_root: Option<String>,
     ident_secret: Option<String>,
+    image_keys: Option<String>,
+    image_apps: Option<String>,
 }
 
 /// The keys of `[paths]` for apps from other systems.
@@ -143,6 +145,8 @@ impl RawPaths {
                 locales_root: optional("locales_root", self.apps.locales_root)?,
                 ident_secret: optional("ident_secret", self.apps.ident_secret)?
                     .unwrap_or_else(crate::ident::default_secret),
+                image_keys: optional("image_keys", self.apps.image_keys)?,
+                image_apps: optional("image_apps", self.apps.image_apps)?,
             },
             foreign: ForeignPaths {
                 runtime: optional("foreign_runtime", self.foreign.foreign_runtime)?,
@@ -221,6 +225,14 @@ pub struct AppPaths {
     /// `/data/ultar/ident/secret`): every app gets its per-app id derived from it
     /// ([`crate::ident`]). Read once at start; without it apps start without that id.
     pub ident_secret: PathBuf,
+    /// Keys of the system image's own system apps (`image_keys`): the key a release build makes
+    /// for itself and throws away (tools/vm/make-vmware.sh). It is no trust anchor of the device:
+    /// it counts only for a package lying directly in `image_apps`, the image's read-only app
+    /// directory, which the image's verity signature already covers. Every other package needs a
+    /// key of `system_keys` or `store_keys` (DEMO-1, 20.12.2026).
+    pub image_keys: Option<PathBuf>,
+    /// The image's app directory (`image_apps`, `/usr/lib/ultar/apps`): see `image_keys`.
+    pub image_apps: Option<PathBuf>,
 }
 
 /// Directories for apps from other systems (`foreign.rs`).

@@ -289,8 +289,17 @@ else
   (umask 077; "$TOOL_BIN/upkg-keygen" >"$KEY" 2>"$W/keygen.err") || fail "upkg-keygen"
   tail -1 "$W/keygen.err" >"$W/system.pub"
 fi
-mkdir -p "$R/etc/ultar/trusted-keys/system" "$W/apps/payload"
-cp "$W/system.pub" "$R/etc/ultar/trusted-keys/system/km-code-craft.ed25519"
+mkdir -p "$R/etc/ultar/trusted-keys/system" "$R/usr/lib/ultar/image-keys" "$W/apps/payload"
+if [ -n "${SYSTEM_KEY:-}" ]; then
+  cp "$W/system.pub" "$R/etc/ultar/trusted-keys/system/km-code-craft.ed25519"
+else
+  # A key made for this build only: it signs the image's own apps and is trusted only for packages lying in
+  # /usr/lib/ultar/apps (launcher.toml image_keys/image_apps). The device's anchor for system apps from the
+  # store stays the real system key of rootfs/etc/ultar/trusted-keys/system – before, this build key replaced it
+  # and every system app of the store was refused as "signature invalid" (DEMO-1, G1 20.12.2026).
+  cp rootfs/etc/ultar/trusted-keys/system/km-code-craft.ed25519 "$R/etc/ultar/trusted-keys/system/km-code-craft.ed25519"
+  cp "$W/system.pub" "$R/usr/lib/ultar/image-keys/build.ed25519"
+fi
 printf 'Ultar OS system app (program in /usr/bin)\n' >"$W/apps/payload/README"
 # the apps carry the workspace version (one version for the whole system)
 APP_VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)

@@ -79,6 +79,11 @@ group_root = "/sys/fs/cgroup"
 # store_keys; anything else is refused.
 system_keys = "/etc/ultar/trusted-keys/system"
 store_keys = "/etc/ultar/trusted-keys"
+# The system image's own system apps (/usr/lib/ultar/apps, read-only, covered by the image's verity
+# signature) are signed with a key the build makes for itself (tools/vm/make-vmware.sh); that key counts
+# only for packages lying directly in image_apps, never as a trust anchor for anything else (DEMO-1).
+image_keys = "/usr/lib/ultar/image-keys"
+image_apps = "/usr/lib/ultar/apps"
 # Lines `uid = "ui.…"` for app ids, read by the compositor
 # (--app-rights, compositor.toml).
 compositor_rights = "/run/ultar/launcher/compositor-apps.toml"
