@@ -351,3 +351,38 @@ fn a_file_in_more_pieces_gets_a_deeper_extent_tree() {
     });
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// What `fsync` of a file written piece by piece does (OFFEN-PLAN 3.9 (b), `ofile/large.rs`
+/// `sync_spooled`): the pieces so far become the file, the file is opened again to grow at its
+/// end (onto its partly filled last block), and the next pieces follow – e2fsck is clean after
+/// each step, and the file is what was written.
+#[test]
+fn a_spooled_file_is_stored_and_grows_on() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("sync");
+    let img = mkfs(&dir, &["-b", "4096"], "32M", None);
+    let all: Vec<u8> = (0..3_000_000u32).map(|i| (i % 253) as u8).collect();
+    let first = 1_234_567;
+    on_disk(&img, |fs| {
+        let mut sp = fs.spool_begin("gross.bin").unwrap();
+        fs.spool_append(&mut sp, &all[..first]).unwrap();
+        fs.spool_finish(sp, first as u64).unwrap();
+    });
+    e2fsck(&img, &["-fn"]);
+    on_disk(&img, |fs| {
+        let grown = fs.spool_open("gross.bin").unwrap();
+        assert_eq!(grown.size, first as u64);
+        assert_eq!(grown.tail.as_slice(), &all[first / 4096 * 4096..first]);
+        let mut sp = grown.spool;
+        let mut more = grown.tail.clone();
+        more.extend_from_slice(&all[first..]);
+        fs.spool_append(&mut sp, &more).unwrap();
+        fs.spool_finish(sp, all.len() as u64).unwrap();
+    });
+    e2fsck(&img, &["-fn"]);
+    on_disk(&img, |fs| {
+        let (_, node) = fs.lookup("gross.bin").unwrap();
+        assert!(fs.read(&node, 8 << 20) == all);
+    });
+    let _ = std::fs::remove_dir_all(dir);
+}

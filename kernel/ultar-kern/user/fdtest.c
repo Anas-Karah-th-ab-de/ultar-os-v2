@@ -15,6 +15,8 @@
 //     ultar-hal-system tcp_peers),
 //  5. Unix socket pairs as WebKit's processes use them: SOCK_SEQPACKET keeps message boundaries (also
 //     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
+//  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
+//     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <arpa/inet.h>
@@ -508,7 +510,35 @@ static void seqpacket(void) {
     close(t); close(p2[0]); close(p2[1]); close(sv[0]); close(sv[1]);
 }
 
-int main(void) {
+static int holds(const char *name, const char *text) {
+    char b[32] = {0};
+    int fd = open(name, O_RDONLY);
+    ssize_t n = fd >= 0 ? read(fd, b, sizeof b - 1) : -1;
+    if (fd >= 0) close(fd);
+    return n == (ssize_t)strlen(text) && strcmp(b, text) == 0;
+}
+
+static void stored_when_replaced(void) {
+    int fd = open("ersetzt", O_WRONLY | O_CREAT | O_TRUNC, 0644), null = open("/dev/null", O_WRONLY);
+    check(fd >= 0 && null >= 0 && write(fd, "dup2\n", 5) == 5 && dup2(null, fd) == fd, "dup2 over a written file");
+    check(holds("ersetzt", "dup2\n"), "the file dup2 closed is stored");
+    close(fd);
+    close(null);
+    pid_t c = fork();
+    if (c == 0) {
+        int w = open("beiexec", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+        if (w < 0 || write(w, "exec\n", 5) != 5) _exit(1);
+        execl("/proc/self/exe", "fdtest", "--leer", (char *)NULL);
+        _exit(2);
+    }
+    int st = -1;
+    waitpid(c, &st, 0);
+    check(c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0, "execve of a process with a close-on-exec file");
+    check(holds("beiexec", "exec\n"), "the file execve closed is stored");
+}
+
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "--leer")) return 0;
     char dir[64];
     setvbuf(stdout, NULL, _IONBF, 0);
     umask(0);
@@ -530,7 +560,8 @@ int main(void) {
     network_namespace();
     tcp_table();
     seqpacket();
-    static const char *const made[] = {"sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
+    stored_when_replaced();
+    static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
     rmdir("d");
     rmdir("new");
