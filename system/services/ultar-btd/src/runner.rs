@@ -17,6 +17,7 @@ use std::path::{Path, PathBuf};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+pub use ultar_hal_linux::bluetooth::{Wait, WakeHandle, Waker};
 
 /// Questions waiting for the system dialog at most (more: refused).
 pub const MAX_ASKS: usize = 4;
@@ -25,12 +26,40 @@ pub const MAX_BURST: usize = 64;
 /// Refused commands kept for the service's log at most.
 pub const MAX_FAILURES: usize = 16;
 
+/// Longest sleep of the stack thread when nothing is due (a safety net, not a poll: the
+/// controller's packets and the service's wishes wake it at once).
+pub const IDLE_MAX: Duration = Duration::from_secs(10);
+/// How long a transport without its own way to wait for a wake waits at most.
+pub const FALLBACK_WAIT: Duration = Duration::from_millis(50);
+
 /// A way to the controller (H4 packets).
 pub trait Transport: Send {
     /// One packet, waiting at most `timeout`; `None` if none came.
     fn read(&mut self, timeout: Duration) -> std::io::Result<Option<Vec<u8>>>;
     /// One packet out.
     fn write(&mut self, packet: &[u8]) -> std::io::Result<()>;
+    /// One packet or a wake of `waker`, waiting at most `timeout` (`None`: without end). The
+    /// real transports wait on both at once; this default (test transports) looks at the wake
+    /// and waits for a packet at most [`FALLBACK_WAIT`].
+    fn read_or_wake(&mut self, timeout: Option<Duration>, waker: &Waker) -> std::io::Result<Wait> {
+        if waker.take() {
+            return Ok(Wait::Woken);
+        }
+        let wait = timeout.unwrap_or(FALLBACK_WAIT).min(FALLBACK_WAIT);
+        Ok(match self.read(wait)? {
+            Some(p) => Wait::Packet(p),
+            None => Wait::Timeout,
+        })
+    }
+}
+
+/// How long the stack thread may sleep at `now` (ms): until the host's next due time, at most
+/// [`IDLE_MAX`].
+pub fn sleep_for(next_due: Option<u64>, now: u64) -> Duration {
+    next_due
+        .map(|d| Duration::from_millis(d.saturating_sub(now)))
+        .unwrap_or(IDLE_MAX)
+        .min(IDLE_MAX)
 }
 
 /// The Linux HCI user channel.
@@ -39,6 +68,9 @@ pub struct UserChannel(ultar_hal_linux::bluetooth::UserChannel);
 impl Transport for UserChannel {
     fn read(&mut self, timeout: Duration) -> std::io::Result<Option<Vec<u8>>> {
         self.0.read(timeout)
+    }
+    fn read_or_wake(&mut self, timeout: Option<Duration>, waker: &Waker) -> std::io::Result<Wait> {
+        self.0.read_or_wake(waker, timeout)
     }
     fn write(&mut self, packet: &[u8]) -> std::io::Result<()> {
         self.0.write(packet)
@@ -51,6 +83,9 @@ pub struct RawNode(ultar_hal_linux::bluetooth::RawNode);
 impl Transport for RawNode {
     fn read(&mut self, timeout: Duration) -> std::io::Result<Option<Vec<u8>>> {
         self.0.read(timeout)
+    }
+    fn read_or_wake(&mut self, timeout: Option<Duration>, waker: &Waker) -> std::io::Result<Wait> {
+        self.0.read_or_wake(waker, timeout)
     }
     fn write(&mut self, packet: &[u8]) -> std::io::Result<()> {
         self.0.write(packet)
@@ -137,6 +172,7 @@ type Request = (Cmd, Sender<Result<(), Refusal>>);
 /// The handle of the stack thread.
 pub struct Stack {
     tx: Sender<Request>,
+    wake: WakeHandle,
     /// The snapshot.
     pub shared: Arc<Mutex<Shared>>,
 }
@@ -152,18 +188,21 @@ impl Stack {
         let (tx, rx) = channel();
         let shared = Arc::new(Mutex::new(Shared::default()));
         let s2 = shared.clone();
+        let waker = Waker::new().ok()?;
+        let wake = waker.handle();
         std::thread::Builder::new()
             .name("bt-stack".into())
             .stack_size(256 * 1024)
-            .spawn(move || run(t, bonds_file, sink, cfg, rx, s2))
+            .spawn(move || run(t, bonds_file, sink, cfg, rx, waker, s2))
             .ok()?;
-        Some(Self { tx, shared })
+        Some(Self { tx, wake, shared })
     }
 
     /// A wish; the host's answer within 2 s (else `NotReady`).
     pub fn command(&self, c: Cmd) -> Result<(), Refusal> {
         let (rtx, rrx) = channel();
         self.tx.send((c, rtx)).map_err(|_| Refusal::NotReady)?;
+        self.wake.wake();
         rrx.recv_timeout(Duration::from_secs(2))
             .unwrap_or(Err(Refusal::NotReady))
     }
@@ -199,6 +238,7 @@ fn run(
     mut sink: Box<dyn InputSink>,
     cfg: Config,
     rx: Receiver<Request>,
+    waker: Waker,
     shared: Arc<Mutex<Shared>>,
 ) {
     let start = Instant::now();
@@ -210,16 +250,24 @@ fn run(
                 return end(&shared, &mut sink, &inputs);
             }
         }
-        // Wait for one packet, then take what else is there without waiting.
-        let mut wait = Duration::from_millis(50);
-        for _ in 0..MAX_BURST {
-            match t.read(wait) {
-                Ok(Some(p)) => host.packet(&p),
-                Ok(None) => break,
-                Err(_) => return end(&shared, &mut sink, &inputs),
+        // Sleep until a packet, a wish or the host's next due time (4.2b: no 50 ms poll), then
+        // take what else is there without waiting.
+        let now = start.elapsed().as_millis() as u64;
+        match t.read_or_wake(Some(sleep_for(host.next_due(), now)), &waker) {
+            Ok(Wait::Packet(p)) => {
+                host.packet(&p);
+                for _ in 1..MAX_BURST {
+                    match t.read(Duration::ZERO) {
+                        Ok(Some(p)) => host.packet(&p),
+                        Ok(None) => break,
+                        Err(_) => return end(&shared, &mut sink, &inputs),
+                    }
+                }
             }
-            wait = Duration::ZERO;
+            Ok(Wait::Woken | Wait::Timeout) => {}
+            Err(_) => return end(&shared, &mut sink, &inputs),
         }
+
         while let Ok((c, reply)) = rx.try_recv() {
             let _ = reply.send(host.command(c));
         }
