@@ -1170,7 +1170,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ultar-brand"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-exfat"
@@ -1222,7 +1222,7 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-netproto"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "aes 0.9.4",
  "aes-kw",
@@ -1245,7 +1245,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-pkg"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64",
  "ed25519-dalek",
@@ -1261,15 +1261,15 @@ dependencies = [
 
 [[package]]
 name = "ultar-slots"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-sprache"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-verity"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek",
  "sha2 0.10.9",

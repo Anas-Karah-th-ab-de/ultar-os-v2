@@ -4,7 +4,7 @@ version = 4
 
 [[package]]
 name = "ab-agent"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-hal-system",
@@ -904,7 +904,7 @@ dependencies = [
 
 [[package]]
 name = "calls-e2e"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-call",
@@ -4700,7 +4700,7 @@ dependencies = [
 
 [[package]]
 name = "ocr-e2e"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "png 0.17.16",
  "ultar-bus",
@@ -5153,7 +5153,7 @@ dependencies = [
 
 [[package]]
 name = "phone-e2e"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-call",
@@ -6631,7 +6631,7 @@ dependencies = [
 
 [[package]]
 name = "settings-e2e"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-accountd",
@@ -8967,7 +8967,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ultar-accountd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -8980,7 +8980,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-admin"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "argon2 0.5.3",
  "axum",
@@ -9003,7 +9003,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-agentd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "fend-core",
  "serde",
@@ -9017,14 +9017,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-anzeigetreiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
 ]
 
 [[package]]
 name = "ultar-appbuilder"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
@@ -9042,7 +9042,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-appkit"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -9056,7 +9056,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-apps"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "hex",
  "serde",
@@ -9072,18 +9072,18 @@ dependencies = [
 
 [[package]]
 name = "ultar-audio"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-linux",
 ]
 
 [[package]]
 name = "ultar-audio-stream"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-audiod"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "ultar-audio-stream",
@@ -9096,7 +9096,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-auth"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "argon2 0.5.3",
  "password-hash 0.6.1",
@@ -9107,25 +9107,25 @@ dependencies = [
 
 [[package]]
 name = "ultar-blocktreiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
 ]
 
 [[package]]
 name = "ultar-brand"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-bt"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "nix 0.29.0",
 ]
 
 [[package]]
 name = "ultar-btd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "aes 0.9.4",
  "cmac",
@@ -9148,7 +9148,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-bus"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "postcard",
  "serde",
@@ -9160,7 +9160,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-busd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "toml 0.8.23",
@@ -9171,7 +9171,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-calendard"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "ultar-bus",
@@ -9181,7 +9181,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-call"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "chacha20poly1305 0.10.1",
@@ -9209,7 +9209,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-camera"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "jpeg-encoder",
  "qrcode",
@@ -9225,7 +9225,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-camerad"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-camstream",
@@ -9236,11 +9236,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-camstream"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-captured"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "jpeg-encoder",
  "png 0.17.16",
@@ -9254,7 +9254,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-catalog"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
@@ -9269,7 +9269,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-check"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -9279,7 +9279,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-cloud"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
@@ -9300,7 +9300,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-codewerk"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "hex",
  "serde",
@@ -9316,14 +9316,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-compat"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "nix 0.29.0",
 ]
 
 [[package]]
 name = "ultar-compositor"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-hal",
@@ -9336,7 +9336,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-contactsd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "ultar-bus",
@@ -9346,14 +9346,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-ctl"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-sprache",
 ]
 
 [[package]]
 name = "ultar-desktop"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
@@ -9381,7 +9381,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-devd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "serde",
@@ -9398,7 +9398,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-dialog-core"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "getrandom 0.2.17",
  "ultar-bus",
@@ -9406,7 +9406,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-disks"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
@@ -9416,7 +9416,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-displayd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
@@ -9431,7 +9431,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-doc"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "miniz_oxide 0.9.1",
  "png 0.17.16",
@@ -9446,7 +9446,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-docsign"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "getrandom 0.2.17",
  "p256 0.14.0",
@@ -9460,7 +9460,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-driverpkg"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
@@ -9475,7 +9475,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-editor"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "spellbook",
  "ultar-i18n",
@@ -9488,11 +9488,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-ext4grow"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-face"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "tract-onnx",
  "ultar-hal-npu",
@@ -9500,7 +9500,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-files"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "bzip2",
  "crc32fast",
@@ -9527,7 +9527,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-foreign"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ecdsa 0.17.1",
  "flate2",
@@ -9550,7 +9550,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal",
  "ultar-profile",
@@ -9558,7 +9558,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal-gfx"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "drm",
  "rustix 1.1.6",
@@ -9567,7 +9567,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal-linux"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "libc",
  "rustix 1.1.6",
@@ -9576,7 +9576,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal-netlink"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "libc",
  "rustix 1.1.6",
@@ -9584,21 +9584,21 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal-npu"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "libloading 0.9.1",
 ]
 
 [[package]]
 name = "ultar-hal-pci"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "ultar-hal-system"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "nix 0.29.0",
  "ultar-driverpkg",
@@ -9609,7 +9609,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal-vk"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ash",
  "bytemuck",
@@ -9618,21 +9618,21 @@ dependencies = [
 
 [[package]]
 name = "ultar-hal-wpe"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "cc",
 ]
 
 [[package]]
 name = "ultar-i18n"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-brand",
 ]
 
 [[package]]
 name = "ultar-ident"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "getrandom 0.2.17",
  "hmac 0.13.0",
@@ -9643,7 +9643,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-images"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "image",
  "rustix 1.1.6",
@@ -9656,11 +9656,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-ime"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-infer"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "bytemuck",
  "half",
@@ -9670,7 +9670,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-init"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "nix 0.29.0",
  "serde",
@@ -9685,7 +9685,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-installer-ui"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "argon2 0.5.3",
  "getrandom 0.2.17",
@@ -9724,7 +9724,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-launcher"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "serde",
@@ -9745,7 +9745,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-llm"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "llama-cpp-2",
@@ -9761,7 +9761,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-llm-bus"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "serde_json",
@@ -9772,7 +9772,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-llm-cloud"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "aes-gcm 0.10.3",
  "hmac 0.13.0",
@@ -9788,7 +9788,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-lock-core"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
@@ -9797,7 +9797,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-logd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "getrandom 0.2.17",
  "sha2 0.10.9",
@@ -9808,7 +9808,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-look"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
@@ -9817,7 +9817,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-luks"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "aes 0.9.4",
  "argon2 0.5.3",
@@ -9836,7 +9836,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-media"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-i18n",
  "ultar-place",
@@ -9847,7 +9847,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-mediad"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "tempfile",
@@ -9859,7 +9859,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-mesh"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
@@ -9884,11 +9884,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-mjpeg"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-mobile"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-compositor",
@@ -9909,7 +9909,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-modeld"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
@@ -9925,7 +9925,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-modelpack"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
@@ -9939,7 +9939,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-modem"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "nix 0.29.0",
  "ultar-hal-linux",
@@ -9947,7 +9947,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-net"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "nix 0.29.0",
  "serde",
@@ -9958,7 +9958,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-netd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "aes-kw",
  "getrandom 0.2.17",
@@ -9977,7 +9977,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-netproto"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "aes 0.9.4",
  "aes-kw",
@@ -9992,14 +9992,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-netui"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
 ]
 
 [[package]]
 name = "ultar-netztreiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
  "ultar-ringe",
@@ -10007,11 +10007,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-notify"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-notifyd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-service",
@@ -10020,7 +10020,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-npu-treiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
  "ultar-intel-npu",
@@ -10028,7 +10028,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-ocr"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "jpeg-encoder",
  "png 0.17.16",
@@ -10042,7 +10042,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-office"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "encoding_rs",
  "hayro",
@@ -10059,7 +10059,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-office-pick"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-i18n",
  "ultar-surface",
@@ -10068,7 +10068,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-office-suite"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde_json",
  "ultar-bus",
@@ -10076,7 +10076,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-pdf"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
@@ -10088,7 +10088,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-phone"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "jpeg-encoder",
  "ultar-bus",
@@ -10100,14 +10100,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-pick"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
 ]
 
 [[package]]
 name = "ultar-pkg"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
@@ -10124,14 +10124,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-place"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
 ]
 
 [[package]]
 name = "ultar-playback"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "jpeg-encoder",
  "mp4",
@@ -10146,7 +10146,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-powerd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-bus",
@@ -10160,7 +10160,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-print"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "mdns-sd",
  "serde",
@@ -10171,7 +10171,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-profile"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "toml 0.8.23",
@@ -10179,11 +10179,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-radio"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-remote"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
@@ -10193,7 +10193,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-ril"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "libc",
  "ultar-bus",
@@ -10208,7 +10208,7 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-sb-sign"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.2.17",
@@ -10219,7 +10219,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-screend"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-compositor",
@@ -10232,7 +10232,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-secure"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "hex",
@@ -10244,7 +10244,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-service"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "ultar-bus",
@@ -10253,7 +10253,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-sessiond"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "ultar-bus",
@@ -10263,7 +10263,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-settings"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "jpeg-encoder",
  "png 0.17.16",
@@ -10281,7 +10281,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-settingsd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "toml 0.8.23",
  "ultar-bus",
@@ -10293,7 +10293,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-sheet"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
@@ -10305,7 +10305,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-shell"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "bytemuck",
@@ -10336,7 +10336,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-shell-host"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-i18n",
  "ultar-surface",
@@ -10345,29 +10345,29 @@ dependencies = [
 
 [[package]]
 name = "ultar-signer"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek 2.2.0",
 ]
 
 [[package]]
 name = "ultar-slots"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-sound"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-audio-stream",
 ]
 
 [[package]]
 name = "ultar-sprache"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-sshd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "anyhow",
  "getrandom 0.2.17",
@@ -10383,7 +10383,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-store"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "ed25519-dalek 2.2.0",
@@ -10405,7 +10405,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-surface"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-hal-gfx",
@@ -10416,7 +10416,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-svckit"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "crc32fast",
  "serde",
@@ -10426,7 +10426,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-sys"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-sysfilter",
@@ -10434,11 +10434,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-sysfilter"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-taskd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "toml 0.8.23",
  "ultar-bus",
@@ -10448,7 +10448,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-tasks"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-bus",
  "ultar-i18n",
@@ -10458,7 +10458,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-telegram"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "grammers-client",
  "grammers-session 0.12.0",
@@ -10467,7 +10467,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-terminal"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-brand",
@@ -10480,7 +10480,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-textview"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-i18n",
  "ultar-ui",
@@ -10488,14 +10488,14 @@ dependencies = [
 
 [[package]]
 name = "ultar-tontreiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
 ]
 
 [[package]]
 name = "ultar-tor"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "arti-client",
  "getrandom 0.4.3",
@@ -10515,7 +10515,7 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-ui"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ab_glyph_rasterizer",
  "libm",
@@ -10530,7 +10530,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-unlock"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-brand",
  "ultar-compositor",
@@ -10547,7 +10547,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-update"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "getrandom 0.2.17",
@@ -10574,7 +10574,7 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-usb4treiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
  "ultar-usb4",
@@ -10582,7 +10582,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-usbtreiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-linux",
  "ultar-hal-pci",
@@ -10591,7 +10591,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-verbund"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "hmac 0.13.0",
@@ -10610,7 +10610,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-verity"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek 2.2.0",
  "getrandom 0.2.17",
@@ -10620,7 +10620,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-voiced"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "serde",
  "serde_json",
@@ -10633,7 +10633,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-volumed"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "fatfs",
  "rustix 1.1.6",
@@ -10647,11 +10647,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-vpn"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-vpnd"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "base64 0.22.1",
  "boringtun",
@@ -10667,7 +10667,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-wayland"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "rustix 1.1.6",
  "ultar-compositor",
@@ -10681,7 +10681,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-web"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "encoding_rs",
  "image",
@@ -10706,7 +10706,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-wlantreiber"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
  "ultar-iwl-pcie",
@@ -10714,7 +10714,7 @@ dependencies = [
 
 [[package]]
 name = "ultar-zellen"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "libc",
  "nix 0.29.0",
@@ -10729,11 +10729,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-zufall"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-zufallsquelle"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-hal-pci",
 ]
@@ -11158,7 +11158,7 @@ dependencies = [
 
 [[package]]
 name = "web-e2e"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ultar-audio-stream",
  "ultar-compositor",

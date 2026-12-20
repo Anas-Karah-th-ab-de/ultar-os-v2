@@ -168,7 +168,7 @@ members = [
 exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu"]
 
 [workspace.package]
-version = "1.0.0"
+version = "0.9.9"
 edition = "2021"
 license = "Proprietary"
 authors = ["KM Code Craft <https://code-craft.tech>"]

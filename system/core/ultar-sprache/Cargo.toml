@@ -1,6 +1,6 @@
 [package]
 name = "ultar-sprache"
-version = "1.0.0"
+version = "0.9.9"
 edition.workspace = true
 description = "Sprache der Befehlszeilen-Werkzeuge (Deutsch, Arabisch, Englisch)"
 

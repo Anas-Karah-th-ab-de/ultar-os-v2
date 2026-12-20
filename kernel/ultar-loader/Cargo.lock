@@ -190,7 +190,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 
 [[package]]
 name = "ultar-brand"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-loader"
@@ -204,11 +204,11 @@ dependencies = [
 
 [[package]]
 name = "ultar-slots"
-version = "1.0.0"
+version = "0.9.9"
 
 [[package]]
 name = "ultar-verity"
-version = "1.0.0"
+version = "0.9.9"
 dependencies = [
  "ed25519-dalek",
  "sha2",
