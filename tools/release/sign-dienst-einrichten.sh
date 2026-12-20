@@ -40,6 +40,13 @@ printf 'SIGN_MIN=%s\nSIGN_WINDOW=7200\nSIGN_KEY_DIR=%s/schluessel/keys\n' "$MIN"
 cat > /etc/systemd/system/ultar-sign.socket <<'EOF'
 [Unit]
 Description=Ultar signing service (socket)
+# Not in sockets.target: a key-opening unit (TPM, LUKS) that orders itself Before= this socket
+# runs after basic.target, and sockets.target before basic.target closes a cycle - systemd then
+# drops the socket at boot (seen on G2, 17.12.2026: no signing until started by hand).
+DefaultDependencies=no
+After=sysinit.target ultar-schluessel.service
+Before=shutdown.target
+Conflicts=shutdown.target
 
 [Socket]
 ListenStream=/run/ultar-sign/sock
@@ -50,7 +57,7 @@ Accept=yes
 MaxConnections=8
 
 [Install]
-WantedBy=sockets.target
+WantedBy=multi-user.target
 EOF
 cat > /etc/systemd/system/ultar-sign@.service <<'EOF'
 [Unit]
@@ -80,6 +87,7 @@ ReadWritePaths=/var/lib/ultar-sign /var/log/ultar-sign
 UMask=0077
 EOF
 systemctl daemon-reload
+systemctl disable ultar-sign.socket 2>/dev/null || true   # old install target sockets.target
 systemctl enable --now ultar-sign.socket
 echo "SIGN-DIENST: Dienst eingerichtet (Mindestzahl $MIN, Socket /run/ultar-sign/sock)"
 
