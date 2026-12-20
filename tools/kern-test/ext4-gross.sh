@@ -71,7 +71,7 @@ e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after fsync and the h
 step 9 "/bin/grossdatei verify-sync /data" "GROSSDATEI: ALLES OK" "the file fsync stored, read back after the hard stop"
 # 7: many groups - the search for free blocks does not walk over the file's own full groups again
 truncate -s 0 "$D"; mke2fs -q -t ext4 -g 2048 "$D" 600M
-dumpe2fs -h "$D" 2>/dev/null | grep -q meta_bg && { echo "FAIL  GROSSDATEI (mke2fs chose meta_bg for the small groups, the kernel does not write that layout)"; fail=1; }
+dumpe2fs -h "$D" 2>/dev/null | grep -q meta_bg && { echo "FAIL  GROSSDATEI (mke2fs chose meta_bg for the small groups: this step counts bitmaps of the classic layout)"; fail=1; }
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 step 7 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write onto 76 small groups"
 BITMAPS=$(grep -a "GROSSDATEI: zuteilung" "$LOGS/7" | sed -n 's/.* bitmaps \([0-9]*\).*/\1/p' | tail -1)
