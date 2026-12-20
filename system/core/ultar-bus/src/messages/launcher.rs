@@ -485,6 +485,7 @@ fn kind_of_extension(rest: &str) -> Option<Kind> {
 }
 
 pub use super::launcher_files::*;
+pub use super::launcher_history::*;
 pub use super::launcher_jobs::*;
 pub use super::launcher_own::{office_suite_of_uri, system_app_of_uri, OFFICE_SUITE};
 pub use super::launcher_space::*;

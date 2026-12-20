@@ -65,6 +65,7 @@ pub mod perm;
 pub mod plan;
 pub mod platform;
 pub mod policy;
+pub mod previous;
 pub mod profile;
 pub mod programs;
 mod progress;
