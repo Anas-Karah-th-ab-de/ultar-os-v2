@@ -24,6 +24,21 @@ const PC: (DeviceKind, &[&str]) = (DeviceKind::Desktop, &[]);
 const PASS: &str =
     "pass_fd  = [\"launcher.file_send\", \"launcher.file_receive\", \"launcher.pick\"]";
 
+/// Makes the link `at` → `target` for a test that checks links are refused. Where the
+/// file system forbids links (the device's volatile tree gives `EPERM`), the test does
+/// not pass silently: it stops with „NICHT GEPRÜFT“ and says how to run it on a tree
+/// that allows links (`TMPDIR` on the data disk; `docs/OFFEN-PLAN.md` 6.1b).
+fn link(target: &std::path::Path, at: &std::path::Path) {
+    if let Err(e) = std::os::unix::fs::symlink(target, at) {
+        panic!(
+            "NICHT GEPRÜFT: kein Verweis in {} ({e}) – die Ablehnung von Verweisen ist so nicht \
+             belegt; den Test mit TMPDIR auf der Datenplatte wiederholen (z. B. TMPDIR=/data/tmp)",
+            at.parent()
+                .map_or_else(String::new, |p| p.display().to_string())
+        );
+    }
+}
+
 /// The launcher's side of one device: the person's areas, the broker, and the mesh's
 /// way to the launcher.
 struct Launcher {
@@ -324,8 +339,8 @@ fn what_is_no_file_of_the_persons_areas_is_not_sent() {
     // inside the mesh's own shared folder – which no longer counts
     let outside = w.file("secret.txt", b"secret");
     let documents = phone.areas.join("documents");
-    std::os::unix::fs::symlink(&outside, documents.join("link.txt")).unwrap();
-    std::os::unix::fs::symlink(&w.dir, documents.join("away")).unwrap();
+    link(std::path::Path::new(&outside), &documents.join("link.txt"));
+    link(&w.dir, &documents.join("away"));
     for place in [
         outside.as_str(),
         "/areas/documents/link.txt",

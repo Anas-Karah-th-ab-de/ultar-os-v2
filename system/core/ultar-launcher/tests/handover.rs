@@ -46,9 +46,9 @@ fn links_folders_and_places_outside_the_areas_are_refused() {
     w.write("documents/sub/notes.txt", b"n");
     w.write("trash/gone.txt", b"g");
     let documents = w.areas.join("documents");
-    std::os::unix::fs::symlink(&secret, documents.join("link.txt")).unwrap();
-    std::os::unix::fs::symlink(&w.dir, documents.join("away")).unwrap();
-    std::os::unix::fs::symlink(documents.join("sub"), documents.join("same")).unwrap();
+    link(&secret, &documents.join("link.txt"));
+    link(&w.dir, &documents.join("away"));
+    link(&documents.join("sub"), &documents.join("same"));
     for place in [
         "/areas/documents/link.txt",
         "/areas/documents/away/secret.txt",
@@ -137,7 +137,7 @@ fn a_received_file_shows_whole_under_a_free_name_and_replaces_nothing() {
     assert_eq!(std::fs::read(&arrived).unwrap(), b"hello");
     assert!(refused(w.keep(ticket, true), ERROR_INVALID), "once");
     // a link under the wanted name is not followed and not replaced
-    std::os::unix::fs::symlink(&secret, w.areas.join("downloads/x.txt")).unwrap();
+    link(&secret, &w.areas.join("downloads/x.txt"));
     let (ticket, mut file) = w.receive("x.txt", 3).unwrap();
     file.write_all(b"new").unwrap();
     let uri = w.keep(ticket, true).unwrap();
@@ -212,7 +212,7 @@ fn a_received_file_lies_in_the_folder_the_person_chose() {
     std::fs::remove_dir_all(w.areas.join("documents/Vom Telefon")).unwrap();
     let outside = w.dir.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, w.areas.join("documents/Vom Telefon")).unwrap();
+    link(&outside, &w.areas.join("documents/Vom Telefon"));
     let (ticket, mut file) = w.receive_into("b.txt", 1, into).unwrap();
     file.write_all(b"b").unwrap();
     let uri = w.keep(ticket, true).unwrap();
@@ -294,7 +294,7 @@ fn a_choice_that_is_no_file_of_the_areas_gives_nothing() {
     std::fs::write(&secret, b"s").unwrap();
     w.write("documents/sub/notes.txt", b"n");
     let documents = w.areas.join("documents");
-    std::os::unix::fs::symlink(&secret, documents.join("link.txt")).unwrap();
+    link(&secret, &documents.join("link.txt"));
     for bad in [
         secret.clone(),
         documents.join("link.txt"),

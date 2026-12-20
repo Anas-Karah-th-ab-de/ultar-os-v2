@@ -78,6 +78,21 @@ pub struct World {
     pub broker: Option<Broker>,
 }
 
+/// Makes the link `at` → `target` for a test that checks links are refused. Where the
+/// file system forbids links (the device's volatile tree gives `EPERM`), the test does
+/// not pass silently: it stops with „NICHT GEPRÜFT“ and says how to run it on a tree
+/// that allows links (`TMPDIR` on the data disk; `docs/OFFEN-PLAN.md` 6.1b).
+pub fn link(target: &std::path::Path, at: &std::path::Path) {
+    if let Err(e) = std::os::unix::fs::symlink(target, at) {
+        panic!(
+            "NICHT GEPRÜFT: kein Verweis in {} ({e}) – die Ablehnung von Verweisen ist so nicht \
+             belegt; den Test mit TMPDIR auf der Datenplatte wiederholen (z. B. TMPDIR=/data/tmp)",
+            at.parent()
+                .map_or_else(String::new, |p| p.display().to_string())
+        );
+    }
+}
+
 pub fn world(tag: &str, pass: &str) -> World {
     world_with(tag, pass, None)
 }

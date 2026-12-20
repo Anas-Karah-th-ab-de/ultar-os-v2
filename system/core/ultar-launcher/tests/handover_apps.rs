@@ -40,7 +40,7 @@ fn to_edit_an_app_gets_exactly_the_chosen_existing_file_for_reading_and_writing(
     let secret = w.dir.join("secret.txt");
     std::fs::write(&secret, b"secret").unwrap();
     let link = w.areas.join("documents/link.txt");
-    std::os::unix::fs::symlink(&secret, &link).unwrap();
+    handover_world::link(&secret, &link);
     let missing = w.areas.join("documents/missing.txt");
     let folder = w.areas.join("documents/sub");
     let gone = w.write("trash/gone.txt", b"g");
