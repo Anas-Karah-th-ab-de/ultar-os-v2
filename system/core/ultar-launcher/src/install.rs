@@ -68,10 +68,7 @@ fn verify(
 /// The image's own keys, for a package lying directly in the image's app directory and
 /// nowhere else ([`crate::config::AppPaths::image_keys`]). `package` is normalised and
 /// absolute (checked before), so no `..` leads out of the directory.
-pub fn image_keys_for<'a>(
-    apps: &'a crate::config::AppPaths,
-    package: &Path,
-) -> Option<&'a Path> {
+pub fn image_keys_for<'a>(apps: &'a crate::config::AppPaths, package: &Path) -> Option<&'a Path> {
     let (keys, dir) = (apps.image_keys.as_deref()?, apps.image_apps.as_deref()?);
     (package.parent() == Some(dir)).then_some(keys)
 }
@@ -476,7 +473,10 @@ mod tests {
             ..Default::default()
         };
         let keys = Some(Path::new("/usr/lib/ultar/image-keys"));
-        assert_eq!(image_keys_for(&apps, Path::new("/usr/lib/ultar/apps/files.uap")), keys);
+        assert_eq!(
+            image_keys_for(&apps, Path::new("/usr/lib/ultar/apps/files.uap")),
+            keys
+        );
         // a store download, a stick, a sub-directory: never the image's keys
         for other in [
             "/data/ultar/store/office-suite.uap",
@@ -487,7 +487,10 @@ mod tests {
             assert_eq!(image_keys_for(&apps, Path::new(other)), None, "{other}");
         }
         let none = crate::config::AppPaths::default();
-        assert_eq!(image_keys_for(&none, Path::new("/usr/lib/ultar/apps/files.uap")), None);
+        assert_eq!(
+            image_keys_for(&none, Path::new("/usr/lib/ultar/apps/files.uap")),
+            None
+        );
     }
 
     #[test]

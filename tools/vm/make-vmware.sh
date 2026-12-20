@@ -424,7 +424,9 @@ fi
 ULTAR_BUILD_ID="$(git rev-parse --short=12 HEAD 2>/dev/null || echo unknown)"
 printf 'NAME="Ultar OS"\nPRETTY_NAME="Ultar OS %s"\nID=ultar\nVERSION_ID="%s"\nBUILD_ID=%s\nHOME_URL="https://code-craft.tech"\n' "$ULTAR_VERSION" "$ULTAR_VERSION" "$ULTAR_BUILD_ID" >"$R/etc/os-release"
 mkdir -p "$R/usr/lib" && cp "$R/etc/os-release" "$R/usr/lib/os-release"
-printf '%s %s\n' "$(sed -n 's/^version = "\(.*\)"/\1/p' kernel/ultar-kern/Cargo.toml | head -1)" "$ULTAR_BUILD_ID" >"$R/etc/ultar/release"
+# the system's one version (workspace, tools/release/VERSION) – not the kernel crate's, which stayed 0.9.8 in
+# release 0.9.9 and made G1 show 0.9.8 (DEMO-1, 20.12.2026)
+printf '%s %s\n' "$APP_VERSION" "$ULTAR_BUILD_ID" >"$R/etc/ultar/release"
 # users and groups from the fixed ids (rootfs/etc/ultar/ids.toml)
 awk -v P="$R/etc/passwd" -v G="$R/etc/group" '
   /^\[/ { sec = $0; next }
