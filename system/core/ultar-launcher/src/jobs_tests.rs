@@ -219,3 +219,24 @@ fn the_shipped_table_is_valid_and_only_the_mesh_may_ask() {
         assert!(!admins.allows_jobs(other), "{other}");
     }
 }
+
+/// A job is foreign input: on the Ultar kernel it runs under the system call filter `app` like
+/// every app, with every kernel right dropped (OFFEN-PLAN 7.13 (2), SEC-7 21.12.2026: before, its
+/// cell had no filter). Without the Ultar kernel nothing is set (Linux has no such profile).
+#[test]
+fn a_job_runs_under_the_app_filter_and_without_rights_on_the_ultar_kernel() {
+    let rules = check("programs = \"/data/jobs\"\nuid_first = 60000\n")
+        .unwrap()
+        .unwrap();
+    let ultar = Platform {
+        ultar: true,
+        ..Platform::default()
+    };
+    let l = limits(&rules, &ultar);
+    assert_eq!(l.syscalls, Some(ultar_sys::sysfilter::Profil::App));
+    assert_eq!(l.drop_rights, Some(u64::MAX));
+    assert_eq!(l.nproc, Some(u64::from(rules.pids)));
+    let linux = limits(&rules, &Platform::default());
+    assert_eq!(linux.syscalls, None);
+    assert_eq!(linux.drop_rights, None);
+}

@@ -10,7 +10,9 @@
 //!   (`kpti::ULTAR_KPTI`, Merker auf eigener Seite), `lfence` nach `swapgs` (immer);
 //! * KPTI (getrennte Benutzer-Seitentabellen, `kpti.rs`), wenn die CPU es braucht oder der
 //!   Startschalter es erzwingt;
-//! * beim Wechsel des Adressraums [`wechsel`]: RSB füllen, IBPB bei anderer uid oder anderen Rechten.
+//! * beim Wechsel des Adressraums [`wechsel`]: RSB füllen, IBPB bei anderer uid oder anderen Rechten;
+//! * je Faden SSBD/STIBP auf Anforderung (`prctl` `PR_SET_SPECULATION_CTRL`, Logik in
+//!   `ultar_cpu_schutz::spek`): beim Fortsetzen [`spek_anwenden`], gesetzt über [`spek_prctl`].
 //!
 //! Was die CPU braucht und der Kern nicht hat, steht laut als „UNGESCHUETZT“ in
 //! `/proc/ultar/cpu-schutz` ([`text`]) und im Startprotokoll.
@@ -41,6 +43,10 @@ static WAHL: spin::Once<(Faehigkeiten, Entscheidung, [u8; 12])> = spin::Once::ne
 static LETZTE_GRUPPE: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
 static LETZTER_SCHLUESSEL: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(u64::MAX) }; crate::arch::MAXCPU];
 static IBPB_ZAHL: AtomicU64 = AtomicU64::new(0);
+/// je Kern: der zuletzt geschriebene `SPEC_CTRL`-Wert für Fäden (`u64::MAX`: noch keiner)
+static LETZTER_SPEC: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(u64::MAX) }; crate::arch::MAXCPU];
+/// 1: der Kern schreibt `SPEC_CTRL` je Faden (eine Art ist steuerbar, das MSR gibt es); gesetzt in [`anwenden`]
+static SPEK_JE_FADEN: AtomicU8 = AtomicU8::new(0);
 
 /// Fähigkeiten dieses Kerns messen (CPUID, MSRs nur, wenn CPUID sie meldet).
 fn messen() -> (Faehigkeiten, [u8; 12]) {
@@ -143,7 +149,47 @@ pub unsafe fn anwenden() -> &'static Entscheidung {
     ULTAR_SPEC_USER.store(e.spec_ctrl_benutzer as u32, Relaxed);
     ULTAR_IBRS_EIN.store((e.v2 == V2Modus::IbrsEintritt) as u8, Relaxed);
     crate::kpti::ULTAR_KPTI.0.verw_an.store(e.verw as u8, Relaxed);
+    let (f, _, _) = wahl();
+    SPEK_JE_FADEN.store(ultar_cpu_schutz::spek::je_faden_noetig(f, e) as u8, Relaxed);
     e
+}
+
+/// Vor dem Fortsetzen eines Fadens mit der Wahl `w` (`PR_SET_SPECULATION_CTRL`): `SPEC_CTRL` mit
+/// SSBD/STIBP, wenn der Wert auf diesem Kern ein anderer ist als zuletzt. Nur wo eine Art steuerbar
+/// ist (dann gibt es das MSR, und der Kern schaltet es nicht beim Eintritt um); sonst nichts.
+pub fn spek_anwenden(w: &ultar_cpu_schutz::spek::Wahl) {
+    if SPEK_JE_FADEN.load(Relaxed) == 0 {
+        return;
+    }
+    let (f, e, _) = wahl();
+    let Some(wert) = ultar_cpu_schutz::spek::spec_ctrl_wert(f, e, w) else { return };
+    let cpu = crate::percpu::id() % crate::arch::MAXCPU;
+    if LETZTER_SPEC[cpu].swap(wert, Relaxed) != wert {
+        // SAFETY: SPEK_JE_FADEN is set only when CPUID reports SSBD or STIBP, i.e. IA32_SPEC_CTRL exists.
+        unsafe { crate::paging::wrmsr(IA32_SPEC_CTRL, wert) };
+    }
+}
+
+/// `prctl(PR_GET_SPECULATION_CTRL / PR_SET_SPECULATION_CTRL, art, wert, a4, a5)` für den aufrufenden
+/// Faden; eine gesetzte Wahl gilt sofort auf diesem Kern und bei jedem weiteren Fortsetzen.
+pub fn spek_prctl(option: u64, art: u64, wert: u64, a4: u64, a5: u64) -> i64 {
+    use ultar_cpu_schutz::spek;
+    let (f, e, _) = wahl();
+    let Some(w) = crate::syscall::with(|p| p.spek) else { return -3 };
+    if option == spek::PR_GET_SPECULATION_CTRL {
+        return spek::lesen(f, e, &w, art);
+    }
+    match spek::setzen(f, e, &w, art, wert, a4, a5) {
+        Ok(neu) => {
+            // Kern und Wert gehören zusammen: ohne Unterbrechung, sonst stimmte LETZTER_SPEC nicht
+            crate::apic::without_interrupts(|| {
+                crate::syscall::with(|p| p.spek = neu);
+                spek_anwenden(&neu);
+            });
+            0
+        }
+        Err(e) => e,
+    }
 }
 
 /// CR0.WP: der Kern schreibt auch selbst nicht auf schreibgeschützte Seiten. Nach `paging::init`

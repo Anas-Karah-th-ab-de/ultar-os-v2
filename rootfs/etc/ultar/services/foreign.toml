@@ -37,6 +37,9 @@ id_window = "65534-65534"
 id_window_cell_root = true
 notify = true
 after = ["bus", "launcher"]
+# System call filter of the Ultar kernel (S4): profile cell – app and the four calls that
+# builds the cells of foreign packages: unshare, pivot_root, mount, umount2 (OFFEN-PLAN 7.13); every cell narrows it to app.
+syscalls = "cell"
 restart = "always"
 
 [cgroup]

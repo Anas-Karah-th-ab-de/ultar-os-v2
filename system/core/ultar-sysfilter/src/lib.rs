@@ -18,7 +18,8 @@
 //! Gesetzt wird der Filter über `prctl` mit den Ultar-Optionen [`PR_ULTAR_SYSCALLS_LIMIT`]
 //! (Bitfeld von [`BYTES`] Bytes), [`PR_ULTAR_SYSCALLS_PROFILE`] (Profilnummer) und gelesen mit
 //! [`PR_ULTAR_SYSCALLS_GET`]. Die Profile stehen in [`Profil`] (`app` für Apps und Dienste, `time`
-//! und `mount` für die zwei Dienste, die dazu genau eine Kernaufgabe haben); Starter
+//! und `mount` für die zwei Dienste, die dazu genau eine Kernaufgabe haben, `cell` für die zwei, die
+//! Zellen bauen); Starter
 //! (`ultar-launcher`) und Dienstverwalter (`ultar-init`, Feld `syscalls` der Dienstdatei) nennen sie
 //! beim Wort.
 //!
@@ -272,6 +273,17 @@ pub const EINHAENGEN_DAZU: &[u16] = &[
     166, // umount2
 ];
 
+/// Was das Profil [`Profil::Zelle`] über `app` hinaus erlaubt: Zellen bauen – eigene Namensräume,
+/// eigener Baum der Einhängungen, Wurzel tauschen. Nicht `setns`, `chroot`, die neuen
+/// Einhänge-Aufrufe (`open_tree`, `move_mount`, `fsopen` …) oder die Uhr: Starter und Fremd-Apps
+/// brauchen sie nicht (`ultar_sys::cell`).
+pub const ZELLE_DAZU: &[u16] = &[
+    155, // pivot_root
+    165, // mount
+    166, // umount2
+    272, // unshare
+];
+
 /// Die benannten Profile. Ein Dienstprofil ist `app` und genau die Aufrufe aus [`APP_VERBOTEN`],
 /// die die eine Kernaufgabe des Dienstes braucht – sonst nichts (der Kern prüft dazu das Recht).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -284,11 +296,14 @@ pub enum Profil {
     Zeit,
     /// `app` und [`EINHAENGEN_DAZU`]: der Dienst für Wechseldatenträger (Kern-Recht `mount`).
     Einhaengen,
+    /// `app` und [`ZELLE_DAZU`]: die zwei Dienste, die Zellen bauen (`launcher`, `foreign`; Kern-Recht
+    /// `mount`). Jede Zelle schneidet ihr eigenes Profil (`app`) dazu und hat danach nur noch das.
+    Zelle,
 }
 
 impl Profil {
     /// Alle Profile.
-    pub const ALLE: [Profil; 3] = [Profil::App, Profil::Zeit, Profil::Einhaengen];
+    pub const ALLE: [Profil; 4] = [Profil::App, Profil::Zeit, Profil::Einhaengen, Profil::Zelle];
 
     /// Die Erlaubnisliste des Profils.
     pub const fn filter(self) -> Filter {
@@ -296,6 +311,7 @@ impl Profil {
             Profil::App => APP,
             Profil::Zeit => APP.mit_liste(ZEIT_DAZU),
             Profil::Einhaengen => APP.mit_liste(EINHAENGEN_DAZU),
+            Profil::Zelle => APP.mit_liste(ZELLE_DAZU),
         }
     }
 
@@ -305,6 +321,7 @@ impl Profil {
             Profil::App => &[],
             Profil::Zeit => ZEIT_DAZU,
             Profil::Einhaengen => EINHAENGEN_DAZU,
+            Profil::Zelle => ZELLE_DAZU,
         }
     }
 
@@ -314,6 +331,7 @@ impl Profil {
             Profil::App => 1,
             Profil::Zeit => 2,
             Profil::Einhaengen => 3,
+            Profil::Zelle => 4,
         }
     }
 
@@ -328,6 +346,7 @@ impl Profil {
             Profil::App => "app",
             Profil::Zeit => "time",
             Profil::Einhaengen => "mount",
+            Profil::Zelle => "cell",
         }
     }
 
@@ -454,7 +473,9 @@ mod tests {
         assert_eq!(Profil::aus_nummer(2), Some(Profil::Zeit));
         assert_eq!(Profil::aus_nummer(3), Some(Profil::Einhaengen));
         assert_eq!(Profil::aus_nummer(0), None);
-        assert_eq!(Profil::aus_nummer(4), None);
+        assert_eq!(Profil::aus_wort("cell"), Some(Profil::Zelle));
+        assert_eq!(Profil::aus_nummer(4), Some(Profil::Zelle));
+        assert_eq!(Profil::aus_nummer(5), None);
         // Wort und Nummer je Profil einmal, hin und zurück
         for (i, p) in Profil::ALLE.iter().enumerate() {
             assert_eq!(Profil::aus_wort(p.wort()), Some(*p));
@@ -469,7 +490,7 @@ mod tests {
     fn dienstprofile_sind_app_und_genau_ihre_kernaufgabe() {
         let app = Profil::App.filter();
         assert!(Profil::App.dazu().is_empty());
-        for p in [Profil::Zeit, Profil::Einhaengen] {
+        for p in [Profil::Zeit, Profil::Einhaengen, Profil::Zelle] {
             let f = p.filter();
             assert!(f.teil_von(&LINUX), "{p:?}");
             assert!(app.teil_von(&f), "{p:?} enthält app");
@@ -497,6 +518,28 @@ mod tests {
         for nr in [155u64, 161, 272, 308, 227, 428, 429, 430, 432, 442] {
             assert!(!ein.erlaubt(nr), "{nr}");
         }
+    }
+
+    #[test]
+    fn zellprofil_baut_zellen_und_sonst_nichts() {
+        let z = Profil::Zelle.filter();
+        for nr in [155u64, 165, 166, 272] {
+            assert!(z.erlaubt(nr), "{nr}");
+        }
+        // kein setns, chroot, keine neuen Einhänge-Aufrufe, keine Uhr, kein ptrace, keine Module
+        for nr in [
+            308u64, 161, 428, 429, 430, 431, 432, 433, 442, 467, 227, 164, 101, 175, 313, 169,
+        ] {
+            assert!(!z.erlaubt(nr), "{nr}");
+        }
+        // eine Zelle unter dem Starter: profil app geschnitten mit cell ist genau app
+        assert_eq!(profil_anwenden(Some(&z), Profil::App), Profil::App.filter());
+        // und kein Dienstprofil macht sie wieder weiter
+        let zelle_app = profil_anwenden(Some(&z), Profil::App);
+        assert_eq!(
+            profil_anwenden(Some(&zelle_app), Profil::Zelle),
+            Profil::App.filter()
+        );
     }
 
     #[test]

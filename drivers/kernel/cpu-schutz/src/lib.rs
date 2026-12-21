@@ -344,12 +344,12 @@ fn spec_ctrl_werte(f: &Faehigkeiten, v2: V2Modus) -> (u64, u64) {
     (kern, benutzer)
 }
 
-/// STIBP: mit Intel-eIBRS eingeschlossen; sonst wie Linux nur auf Anforderung (nicht gebaut).
+/// STIBP: mit Intel-eIBRS eingeschlossen; sonst wie Linux nur auf Anforderung je Programm ([`spek`]).
 fn stibp_zeile(f: &Faehigkeiten) -> Zustand {
     if !f.amd() && f.cap(arch_cap::IBRS_ALL) {
         Zustand::NichtNoetig("eIBRS schliesst STIBP ein")
     } else if f.stibp {
-        Zustand::Aus("wie Linux-Voreinstellung; nur Programme auf Geschwister-Threads betroffen")
+        Zustand::Aus("wie Linux-Voreinstellung; je Programm ueber prctl, ausser bei IBRS beim Eintritt")
     } else {
         Zustand::Aus("nicht vorhanden; nur Programme auf Geschwister-Threads betroffen")
     }
@@ -383,7 +383,7 @@ fn ssbd_zeile(f: &Faehigkeiten) -> Zustand {
     if (f.amd() && f.amd_meldet.ssb_no) || (!f.amd() && f.cap(arch_cap::SSB_NO)) {
         Zustand::NichtNoetig("SSB_NO")
     } else {
-        Zustand::Aus("wie Linux-Voreinstellung (Leistung); Anforderung je Programm nicht gebaut")
+        Zustand::Aus("wie Linux-Voreinstellung (Leistung); je Programm ueber prctl, ausser bei IBRS beim Eintritt")
     }
 }
 
@@ -480,6 +480,7 @@ pub fn uebersicht(e: &Entscheidung, kopf: &str, out: &mut dyn core::fmt::Write) 
 }
 
 pub mod kpti;
+pub mod spek;
 
 #[cfg(test)]
 mod tests;

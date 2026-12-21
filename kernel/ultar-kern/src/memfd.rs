@@ -567,6 +567,10 @@ pub fn fallocate(fd: u64, mode: u64, off: u64, len: u64) -> Option<i64> {
         return Some(-95);
     }
     if mode == 0 && end > obj.size() {
+        // RLIMIT_FSIZE as for ftruncate (rlimit::regel)
+        if let Err(e) = crate::rlimit::fsize_laenge(obj.size(), end) {
+            return Some(e);
+        }
         if let Err(e) = obj.set_size(end) {
             return Some(e);
         }

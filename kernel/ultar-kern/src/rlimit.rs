@@ -6,8 +6,13 @@
 //! `mremap`, `ENOMEM`), `RLIMIT_NPROC` (`fork`/`clone`, `EAGAIN`; uid 0 und `MANAGE_GROUPS`
 //! ausgenommen wie bei Linux), `RLIMIT_CPU` (`SIGXCPU` je Sekunde über dem weichen, `SIGKILL` am
 //! harten Wert), `RLIMIT_FSIZE` (Schreiben in Dateien: gekürzt, darüber `EFBIG` + `SIGXFSZ`),
-//! `RLIMIT_STACK` (Wachstum des Hauptstapels, höchstens [`crate::proc::STACK_MAX`]). Die übrigen
-//! werden gespeichert und gemeldet, aber nicht erzwungen (`docs/OFFEN-PLAN.md` 7.15).
+//! `RLIMIT_STACK` (Wachstum des Hauptstapels, höchstens [`crate::proc::STACK_MAX`]), seit SEC-7 auch
+//! `RLIMIT_FSIZE` bei `ftruncate`/`fallocate` (`EFBIG` + `SIGXFSZ`), `RLIMIT_NICE` (`setpriority`
+//! senken, `EACCES`) und `RLIMIT_RTPRIO` (Echtzeit-Klassen, `EPERM`) – die reinen Regeln in
+//! [`regel`]. Die übrigen werden gespeichert und gemeldet, aber nicht erzwungen
+//! (`docs/OFFEN-PLAN.md` 7.15).
+
+pub mod regel;
 
 use crate::isolation::rights::Rights;
 use crate::proc::{State, PROCS};
@@ -15,6 +20,8 @@ use crate::proc::{State, PROCS};
 pub const CPU: usize = 0;
 pub const FSIZE: usize = 1;
 pub const STACK: usize = 3;
+pub const NICE: usize = 13;
+pub const RTPRIO: usize = 14;
 pub const NPROC: usize = 6;
 pub const NOFILE: usize = 7;
 pub const AS: usize = 9;
@@ -52,8 +59,8 @@ impl Default for Grenzen {
         w[NOFILE] = (WEICH_NOFILE, crate::proc::MAX_FDS as u64);
         w[8] = (8 << 20, 8 << 20); // MEMLOCK
         w[12] = (819_200, 819_200); // MSGQUEUE
-        w[13] = (0, 0); // NICE
-        w[14] = (0, 0); // RTPRIO
+        w[NICE] = (0, 0);
+        w[RTPRIO] = (0, 0);
         Grenzen { werte: w, xcpu_bis: 0 }
     }
 }
@@ -185,6 +192,24 @@ pub fn cpu_pruefen(p: &mut crate::proc::Proc) {
     } else if sek >= weich && sek >= p.g.rlim.xcpu_bis {
         p.g.rlim.xcpu_bis = sek + 1;
         p.pending |= 1 << (24 - 1); // SIGXCPU
+    }
+}
+
+/// `RLIMIT_FSIZE` beim Ändern der Länge einer Datei des Aufrufers von `jetzt` auf `neu`
+/// ([`regel::laenge_erlaubt`]): `Err(-EFBIG)` und `SIGXFSZ` an den Aufrufer, wenn sie darüber wüchse.
+pub fn fsize_laenge(jetzt: u64, neu: u64) -> Result<(), i64> {
+    let ok = crate::syscall::with(|p| {
+        let ok = regel::laenge_erlaubt(p.g.rlim.weich(FSIZE), jetzt, neu);
+        if !ok {
+            p.pending |= 1 << (25 - 1); // SIGXFSZ
+        }
+        ok
+    })
+    .unwrap_or(true);
+    if ok {
+        Ok(())
+    } else {
+        Err(-27) // EFBIG
     }
 }
 

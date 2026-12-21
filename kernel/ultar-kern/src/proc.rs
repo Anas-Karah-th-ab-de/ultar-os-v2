@@ -428,6 +428,9 @@ pub struct Proc {
     /// Allocation failure injection for this thread's system calls (`zuteilfehler.rs`): set only by
     /// the kernel console command `zuteilfehler`, inherited by every child, never by a system call.
     pub zuteilfehler: bool,
+    /// `PR_SET_SPECULATION_CTRL`: SSBD/STIBP für diesen Faden (`cpuschutz::spek_anwenden`); ein Kind
+    /// erbt sie, `execve` nimmt nur `PR_SPEC_DISABLE_NOEXEC` zurück.
+    pub spek: ultar_cpu_schutz::spek::Wahl,
 }
 
 impl Proc {
@@ -1123,6 +1126,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
         sysfilter: None, zuteilfehler: false,
+        spek: Default::default(),
     };
     Ok(Box::new(p))
 }
@@ -1266,6 +1270,7 @@ fn run_one() -> Option<bool> {
         }
         // Spectre v2 zwischen Programmen: RSB füllen, IBPB bei anderer uid oder anderen Rechten
         crate::cpuschutz::wechsel(p.tgid, p.g.iso.cred.euid(), p.g.iso.rights.bits());
+        crate::cpuschutz::spek_anwenden(&p.spek);
         p.space().activate();
         crate::percpu::me().current = p.pid;
         crate::heap::set_context(p.g.res);

@@ -616,6 +616,8 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         40 => sys_sendfile(a[0], a[1], a[2], a[3]),
         // prctl: PR_GET_AUXV (Linux 6.4+) gibt es hier nicht – wie ältere Kernel mit EINVAL antworten, damit glibc/Rust
         // ihren Rückfallweg nehmen (sonst lesen Ubuntu-26-Programme eine leere Hilfstabelle und stürzen ab)
+        // PR_GET/SET_SPECULATION_CTRL take five arguments (cpuschutz.rs)
+        157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
         157 => Res::Val(calls::sys_prctl(a[0], a[1])),
         // sync, syncfs: nothing is ever held back – every write to a disk is done when its call returns
         170 | 171 | 203 | 221 | 162 | 306 => Res::Val(0),
@@ -2405,6 +2407,10 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     })
     .flatten();
     if let Some(m) = obj {
+        // RLIMIT_FSIZE: growing beyond the limit is EFBIG + SIGXFSZ (rlimit::regel)
+        if let Err(e) = crate::rlimit::fsize_laenge(m.size(), len) {
+            return e;
+        }
         // the pages are charged to the caller's group (set for this call)
         return m.set_size(len).map_or_else(|e| e, |()| 0);
     }
@@ -2422,6 +2428,9 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
         Ok(f) => f,
         Err(e) => return e,
     };
+    if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
+        return e;
+    }
     let changed = of.change(|data| {
         if len as usize > data.len() && !fs::grow(&path, len) {
             return Err(-ENOSPC);
@@ -4549,6 +4558,8 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             sysfilter: p.sysfilter.clone(),
             // allocation failure injection (tests only, zuteilfehler.rs) goes to the children as well
             zuteilfehler: p.zuteilfehler,
+            // PR_SET_SPECULATION_CTRL goes to every child (as Linux)
+            spek: p.spek,
         }))
         })
         .and_then(|(seen, child)| {
@@ -4756,6 +4767,8 @@ fn reset_at_exec(p: &mut Proc) {
         }
     }
     p.clear_tid = 0;
+    // PR_SPEC_DISABLE_NOEXEC ends with the old program (ultar_cpu_schutz::spek)
+    p.spek = p.spek.nach_exec();
 }
 
 fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {

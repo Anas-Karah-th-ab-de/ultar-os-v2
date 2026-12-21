@@ -429,9 +429,25 @@ fn confine(mode: Mode) -> Result<(), SetupStep> {
         }
     }
     match ultar_sys::set_no_new_privileges() {
-        Ok(()) | Err(ultar_sys::Errno::ENOSYS | ultar_sys::Errno::EINVAL) => Ok(()),
-        Err(_) => Err(S::NoNewPrivileges),
+        Ok(()) | Err(ultar_sys::Errno::ENOSYS | ultar_sys::Errno::EINVAL) => {}
+        Err(_) => return Err(S::NoNewPrivileges),
     }
+    // last: the system call filter of every app (security roadmap S4, OFFEN-PLAN 7.13 (2)) – apt,
+    // dpkg and the maintainer scripts of a foreign package are foreign code; the service's own
+    // profile `cell` is narrowed to `app`, never widened (checked: the cell does not start unfiltered)
+    if let Some(profile) = cell_filter(ultar) {
+        ultar_sys::ultar_syscall_profile(profile).map_err(|_| S::Rights)?;
+        if !matches!(ultar_sys::ultar_syscalls_filtered(), Ok(true)) {
+            return Err(S::Rights);
+        }
+    }
+    Ok(())
+}
+
+/// The system call filter of the cells of foreign packages: `app` on the Ultar kernel, none on Linux
+/// (there the bounding set is cut instead, [`cut_capabilities`]).
+fn cell_filter(ultar: bool) -> Option<ultar_sys::sysfilter::Profil> {
+    ultar.then_some(ultar_sys::sysfilter::Profil::App)
 }
 
 /// The environment of the cell's programs (nothing of the service's own).
@@ -509,6 +525,12 @@ pub fn stage_two(words: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_cells_of_foreign_packages_are_filtered_on_the_ultar_kernel() {
+        assert_eq!(cell_filter(true), Some(ultar_sys::sysfilter::Profil::App));
+        assert_eq!(cell_filter(false), None);
+    }
 
     #[test]
     fn mount_points_are_open_to_the_cell_whatever_the_umask() {
