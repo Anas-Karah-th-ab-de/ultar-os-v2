@@ -77,3 +77,6 @@ pub fn ask_about(m: &mut Mobile, about: AskAbout, tr: &Translator) -> bool {
 
 /// The question's words (`section`: the id as data).
 pub const ASK_ABOUT: &str = "mobile.helper.ask_about";
+
+/// How long the helper may think about the handbook's question.
+pub const HELPER: std::time::Duration = std::time::Duration::from_secs(120);

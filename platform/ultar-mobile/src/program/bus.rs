@@ -37,8 +37,6 @@ const MESH_CALL: Duration = Duration::from_secs(5);
 const SCAN: Duration = Duration::from_secs(10);
 /// Joining a network (association, address) takes longer.
 const JOIN: Duration = Duration::from_secs(40);
-/// How long the helper may think about the handbook's question.
-const HELPER: Duration = Duration::from_secs(120);
 /// Bus name of the shell.
 pub const NAME: &str = "org.ultar.mobile";
 
@@ -435,7 +433,10 @@ impl Link {
         let (client, tx) = (self.client.clone(), self.net_tx.clone());
         let ask = ultar_bus::messages::agent::Ask::new(text.to_owned());
         std::thread::spawn(move || {
-            let answer = client.call(&ask, HELPER).ok().map(|a| a.text);
+            let answer = client
+                .call(&ask, super::bus_topics::HELPER)
+                .ok()
+                .map(|a| a.text);
             let _ = tx.send(NetAnswer::Helper(answer));
         });
     }
