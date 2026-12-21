@@ -133,7 +133,7 @@ opens); reproduced in QEMU with the same disk and only emulated devices (`tools/
 * The screen keeps the firmware's size (no SVGA driver). In QEMU the session fills the firmware's screen at
   1024x768, 1280x800 and 1920x1080.
 * The browser's engine: with no engine bundle the window opens and every page load fails at once
-  (`engine::offline`); the start of the Servo engine by `ultar-web` on the Ultar kernel is open (OFFEN-PLAN 2.5b).
+  (`engine::offline`); the full engine is WPE WebKit (Servo removed on 2026-12-21), its bundle is not in this image (OFFEN-PLAN 2.5c).
 * Files: whether the user's areas are bound into the cell on the Ultar kernel in this image was not checked
   against current `main` (the launcher probes it as `file_binds`, `ultar-launcher/src/platform.rs`).
 * Only the Arabic image was run through the gate; the English catalogue is the same program with other strings.
@@ -249,5 +249,5 @@ in VMware Workstation was not repeated after the kernel's installer was removed 
 * OFFEN-PLAN 3.7d – start of the VMware image in VMware Workstation after S4 not run.
 * OFFEN-PLAN B3 – installation test in VMware on the Windows PC (owner).
 * OFFEN-PLAN 4.7b – xHCI interrupt switched off in the code.
-* OFFEN-PLAN 2.5b – the browser starting its engine on the Ultar kernel.
+* OFFEN-PLAN 2.5c – the browser with its WPE engine in the image and on the device (2.5b, Servo, removed on 2026-12-21).
 * see OFFEN-PLAN 1.2a.

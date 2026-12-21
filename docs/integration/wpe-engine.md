@@ -1,14 +1,14 @@
 # WPE WebKit als volle Engine des Browsers – TV-Box und PC (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
+Stand: 21.12.2026 (Servo aufgegeben, WPE einzige Engine; Zweig `offen/ent1-entscheidungen`) / 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
 
 ## Zweck
 
 Der Browser (`apps/ultar-web`, `ultar-web.md`) zeigt Seiten auf der TV-Box RK3128 (`tv-box-rk3128.md`) bisher nur
-mit der Reader-Engine (kein JavaScript, kein CSS). Die volle Engine von `main`, Servo (`servo-engine.md`), scheidet
+mit der Reader-Engine (kein JavaScript, kein CSS). Die frühere volle Engine Servo (am 21.12.2026 entfernt, `legacy/servo-engine.md`) schied
 auf der Box aus: WebRender verlangt OpenGL ES 3, der Mali-400 kann nur ES 2. Hier steht deshalb **WPE WebKit**
-(2.54.3, über WPEPlatform) als eigener Prozess `ultar-web-engine` hinter demselben Protokoll, das der Browser schon
-mit Servo spricht (`apps/ultar-web/src/ipc`, Version 1). Der Browser selbst ändert sich dafür nicht: er startet den
+(2.54.3, über WPEPlatform) als eigener Prozess `ultar-web-engine` hinter demselben Protokoll, das der Browser zuerst
+mit Servo sprach (`apps/ultar-web/src/ipc`, Version 1). Der Browser selbst ändert sich dafür nicht: er startet den
 Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 
 ## Aufbau
@@ -34,7 +34,9 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
 ### PC (x86_64, OFFEN-PLAN 2.5c, seit 15.12.2026)
 
 Auf `main` ist WPE WebKit auch die volle Engine des PC-Abbilds (Entscheidung des Inhabers 15.12.2026: Browser wie auf
-der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg (`bin/ultar-web.rs`).
+der TV-Box, für Release 1). Seit 21.12.2026 (Entscheidung des Inhabers, OFFEN-PLAN 2.10) ist WPE die **einzige** volle Engine: der Servo-Host,
+seine Bau- und Bündelskripte und sein QEMU-Lauf sind entfernt, `bin/ultar-web.rs` versucht nach WPE nur noch die
+Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
 
 | Schritt | Werkzeug | Ergebnis |
 |---|---|---|
@@ -97,7 +99,7 @@ der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg
     seine Kennung, und das ist die des Browsers (Profil, Downloads). Lücken des Kerns in Aufrufen, die eine
     Engine braucht (`madvise`, `ioctl` eines Geräts, das sie öffnen darf), bleiben offen.
 
-  Der Prozess startet weiter nur mit `--no-cell` und lehnt die Zellen-Optionen des Servo-Hosts ab, statt sie zu
+  Der Prozess startet weiter nur mit `--no-cell` und lehnt die Zellen-Optionen (des früheren Servo-Hosts) ab, statt sie zu
   übergehen. WebKits eigener Sandbox ist im Bau der Laufzeit aus. Der Browser der Box startet die volle Engine
   ohne Entwicklungsschalter, sobald ihr Bündel installiert ist; endet der Prozess vor `Ready`, zeigt der Browser
   die Seiten sofort mit der Reader-Engine.
@@ -170,7 +172,7 @@ der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg
   entfernt und Seiten bleiben stumm. Niemand hält die Seite auf: der Socket blockiert nie, was der Tondienst nicht
   sofort nimmt, wird verworfen (ganze Frames, links und rechts tauschen nie), ohne Tondienst oder bei abgelehntem
   Stream läuft die Seite stumm im Takt weiter und fragt nach einer Sekunde wieder. Auf der Box gibt es keine
-  Zelle, also auch keine Weiterleitung wie beim Servo-Host: die Seitenprozesse laufen unter der Kennung des
+  Zelle, also auch keine Weiterleitung wie beim früheren Servo-Host: die Seitenprozesse laufen unter der Kennung des
   Browsers und erreichen dessen Socket direkt. Lautstärke und Stummschalten einer Seite rechnet GStreamer vor der
   Ausgabe; die Lautstärke des Geräts regelt der Tondienst.
 - **Video der Seiten über die Videoeinheit (12.12.2026).** Das Element `ultarmppdec`

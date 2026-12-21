@@ -1,5 +1,10 @@
 # Servo als volle Engine des Ultar Browsers (`external/servo-host`)
 
+**Entfernt am 21.12.2026** (Entscheidung des Inhabers, OFFEN-PLAN 2.10: Servo wird aufgegeben, WPE WebKit ist die
+einzige Browser-Engine, `integration/wpe-engine.md`). Der beschriebene Code (`external/servo-host`, die Bau- und
+Bündelskripte, `tools/kern-test/servo-run.sh`, das Paket `servo-laufzeit`) ist nicht mehr im Repository; letzter Stand
+im Git-Verlauf vor dem Zweig `offen/ent1-entscheidungen`. Nur noch als Verlauf lesen.
+
 Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (28.11.2026, `tools/kern-test/servo-run.sh`: `SERVO: ALLES OK`, über das Prüfprogramm `shot`; nicht in `ci.sh`)
 
 ## Zweck

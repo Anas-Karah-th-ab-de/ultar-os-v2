@@ -13,6 +13,18 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
+### 1.1m Zweig `offen/ent1-entscheidungen`, 21.12.2026 – Entscheidungen des Inhabers vom 21.12. (ENT-1: 4.1c, 11.24, 2.18, 2.10)
+
+Belegstufe **Linux** (Server 192.168.10.163, `cargo test` und `clippy -D warnings` der betroffenen Pakete) und
+**QEMU** wo genannt; **am Gerät nichts davon**.
+
+| Was | Ergebnis |
+|---|---|
+| 4.1c Kamera-Ton nach Ja im Systemdialog | `ultar-audiod` `tests/camera_mic_process.rs` (echter Dienst): vor dem Ja und nach „Nein“ wird der Aufnahme-Strom der Kamera abgewiesen, „Dieses Mal“ endet mit dem Strom, „Immer“ fragt nicht erneut; Gegenprobe ohne Regel `app.camera.mic`: nie Aufnahme, keine Frage. `ultar-camera` `tests/window.rs` (Ja → AVI mit Ton-Strom, Zurücknehmen → Rest stumm, Nein → stumm ohne zweite Frage), `ultar-mjpeg`, `ultar-playback`, `ultar-busd` (Regeln der ausgelieferten Bus-Policy). Medien-App spielt den Ton der AVI nicht (4.1c Rest) |
+| 11.24 „Kein Internet“ | `ultar-store` `tests/catalogue_rights.rs`: 13 Offline-Apps zeigen `network.none` (ar/en/de), nur Apps ohne Netz im Manifest |
+| 2.18 roter ART-Test stoppt das Packen | `tools/foreign/test-art-selftest.sh` grün, gegen die alte Fassung von `make-android-runtime.sh` 4 Fehler; echter Lauf des Bauskripts steht aus |
+| 2.10 Servo entfernt, WPE einzige Engine | Host, Skripte, QEMU-Lauf, Paket entfernt; `ultar-web` `tests/engine_choice.rs` und alle Tests von `ultar-web`, `ultar-tor`, `ultar-sys` grün |
+
 ### 1.1l Zweig `offen/hw13-geraetepruefung`, 20.12.2026 – Volle Geräteprüfung am Beelink G1 (HW-13, Teil 1)
 
 Belegstufe **Gerät** (G1, Angreifer: Builder 192.168.10.163 im selben Netz, ohne Person; Bilder über die Kamera am PC,
@@ -679,7 +691,7 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 | Indizes aus Systemaufrufen und von der Platte ohne Kernstopp (`offen/produktionsreife`, SECURITY-AUDIT K-07, Nachtrag 11.12.; `integration/kernel-ext4.md`) | 11.12.2026, QEMU TCG: `sysfuzz.sh` SYSFUZZ: ALLES OK (Saaten 4711 und 1797032790, mit Filter und mit Rechten), `ext4-durable.sh` mit 1 KiB und 4 KiB ALLES OK, `e2fsck` sauber; Host: `ultar-ext4` 25 Tests (7 neue für Verzeichnisblöcke) bestanden. Präparierte Verzeichnisblöcke nicht in QEMU gefahren (unbelegt) |
 | `unsafe` im Kern begründet und gebündelt (`offen/p3-unsafe-kern`, Plan 3.2, SECURITY-AUDIT K-05) | 09.12.2026, QEMU TCG (SMP 2, virtio-blk/-net, e1000, AHCI, SMBus, Bochs-VGA): `geraete`, `sicherheit`, `kerntest`, `fdtest`, `schutztest` ALLES OK; `ultar-check all` ohne Befund, `unsafe`-Baseline für `kernel/` 230 → 0. CI 09.12. auf `main` a74941cb0 (Lauf 48379537197, QEMU/KVM, alle zehn Jobs grün): NVMe (VMWARE-LIKE), xHCI (GERAETETEST-USB, USB-TON), HDA (PCM) ALLES OK; ixgbe nur gebaut (kein QEMU-Modell); am Gerät nichts davon (`TREIBER-STAND.md`) |
 | Android-Laufzeit (ART) auf dem Ultar-Kern | startet und lässt `hello.dex` laufen (Prüfung `android-art`, 02.12.); dass der JIT läuft, ist nicht belegt – der Inhaber nennt ART fertig (Aussage, kein Beleg); Test mit einer echten App offen (3.1, 3.22) |
-| Servo-Engine startet und zeichnet eine Seite (Prüfprogramm `shot`) | `servo-run.sh`, 28.11.; Start durch den Browser offen (2.5b) |
+| Servo-Engine startete und zeichnete eine Seite (Prüfprogramm `shot`) | `servo-run.sh`, 28.11.; **Servo am 21.12.2026 entfernt** (Entscheidung des Inhabers, OFFEN-PLAN 2.10) – nur noch Verlauf |
 | Rechenaufgaben in einer Zelle (`jobs`) | 10 von 10 |
 | NVMe/AHCI mit Unterbrechungen, große Dateien, mehrere Kerne, Leichtschlaf, virtio-gpu, USB-Tonkarten, zwei Netzkarten | CI auf .8 |
 | Ganze Kern-CI auf GitHub-Runnern (QEMU/KVM, ubuntu-24.04; `tools/kern-test/ci.sh` von Treibern bis A/B-Update, FOREIGN-APP-KERN, GRENZTEST, SETTINGS, SSH, Secure Boot, PANIK-TEST) und grafischer Installer | 09.12.2026, Lauf 48379537197 (a74941cb0): alle zehn Jobs grün – Format/Regeln (mit Veröffentlichungssperre), Design, aarch64, Clippy/Tests/i18n, Lieferkette, reproduzierbare Bauten, Signier-Staging, Kern (inkl. KPTI-Zweitlauf, SECUREBOOT, STARTBILD, PANIK-TEST), Installer, VMware-Eingabe. Rot auf `main` am 08./09.12. vereinzelt: `3ddb3b43c` Lieferkette (zurückgezogene serde-Fassung), `ba0b7ac65` FOREIGN-APP-KERN, `9a18f65a3` ultar-init-Test `supervisor` (SECURITY-AUDIT S-07) |

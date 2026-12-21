@@ -1,15 +1,15 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-21 (Servo removed, WPE the only engine; branch `offen/ent1-entscheidungen`, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
 The browser of the system (`apps/ultar-web`, in `tools/release/apps.list`): the browser **window** per the
 boards and the browser core (tabs, address field with search, history, downloads, site permissions, tracking
 protection) in pure Rust, `#![forbid(unsafe_code)]`, on the compositor (`ultar-surface`) with the window drawn
-by `ultar-ui`. Pages are rendered by an engine behind `trait WebEngine`: the Servo host `ultar-web-engine`
-in a process and cell of its own (`docs/integration/servo-engine.md`, `servo-cell.md`, `servo-bundle.md`), the
-reader engine when the host is missing or refuses, and a headless test engine.
+by `ultar-ui`. Pages are rendered by an engine behind `trait WebEngine`: the WPE WebKit host `ultar-web-engine`
+in a process of its own that confines itself (`docs/integration/wpe-engine.md`; the only full engine since 2026-12-21,
+Servo was given up, `docs/legacy/servo-engine.md`), the reader engine when the host is missing or refuses, and a headless test engine.
 
 ## Structure
 
@@ -27,9 +27,9 @@ reader engine when the host is missing or refuses, and a headless test engine.
 | `bin/ultar-web` | `ultar-web [ADDRESS] [--socket] [--engine] [--profile] [--downloads] [--filter] [--no-cell] [--lang] [--light] [--private] [--dpad] [--direct]` |
 
 Also in `src/`: `engine/reader` (the reader engine), `engine/offline.rs`, `media` (the browser's sound relay on
-`platform/ultar-playback`), `privacy`, `catalog.rs`. For the page cell as it is built today (`network: false`,
-read-write only the engine folder and the downloads) `docs/integration/servo-cell.md` is the reference, not
-the row above.
+`platform/ultar-playback`), `privacy`, `catalog.rs`. The page cell of `src/cell.rs` (`network: false`, read-write only the engine folder and the downloads) was
+built for the Servo host (`docs/legacy/servo-cell.md`); the WPE host builds no cell and refuses its options, so the
+browser no longer starts a host in it (2026-12-21).
 
 The page is a `Picture` node of the window tree: menus, panels, dialogs and their shadows are
 painted over it by the toolkit, under a dialog it is dimmed with everything else.
@@ -47,8 +47,8 @@ bootstrapped – so the cause is in the device, and the status does not name it.
 Arti's own `tracing` events to standard error as `ultar-tor: why <level> <target>: …` – warnings of every part and the
 details of the channel, circuit and guard managers (why a link to a relay failed: `ConnectionRefused`, a time-out, TLS,
 the link handshake), at most 200 lines per process, addresses replaced by `[addr]` (Arti scrubs its own). **The image `make-vmware.sh` builds has no engine host**
-(`/usr/lib/ultar/web/libexec/ultar-web-engine` is part of the Servo bundle, a package of its own that is not
-published yet – OFFEN-PLAN 2.5a, 2.5b): there `full engine not available: engine host could not start: No such file or
+(`/usr/lib/ultar/web/libexec/ultar-web-engine` is part of the WPE bundle, `tools/release/web-pc.sh`, which the
+image does not carry yet – `wpe-engine.md`, "PC"): there `full engine not available: engine host could not start: No such file or
 directory` followed by `reader engine started` is the expected state, not a finding.
 
 The reader engine (`engine/reader`) shows text, links, pictures (`images.rs`: fetched after the page, decoded
@@ -134,8 +134,8 @@ from the next start. `bin/ultar-web` says which way it took (`ultar-web: route d
 - **Tor** (`tor` on): the Tor client starts in the browser as before. The full engine gets the same gate, but the gate
   reaches every site through Tor's SOCKS port by its name (`Gate::start_via`, SOCKS5 with the name, RFC 1928, user and
   password RFC 1929 – the engine never sees Tor's password, no name is resolved outside Tor; an address or a name of
-  this device or the local network is refused with 403). If the WPE host does not start, the Servo host with its cell
-  is tried, then the reader engine over Tor; if Tor itself does not start, no page goes out (`Offline::NoTor`).
+  this device or the local network is refused with 403). If the WPE host does not start, the reader engine over Tor
+  shows the pages (the Servo host was removed on 2026-12-21); if Tor itself does not start, no page goes out (`Offline::NoTor`).
 
 Why: the cable network of the test bench filters Tor (OFFEN-PLAN 7.20, `Stuck at 8%` also on Ubuntu there), and with
 Tor as the only way the browser showed no page at all in such networks. The gate needs the kernel's table of TCP
@@ -186,7 +186,7 @@ and asks for the master password; while open it lists the logins for the page wi
   no upload through it. The browser reports no activity to the mesh.
 - `scripts/build-ultar-web.sh` still describes the former in-process WPE WebKit build; the PC's engine bundle is
   built by `tools/release/web-pc.sh` (`wpe-engine.md`, "PC").
-- Not tested: on a real display/compositor session with the Servo engine started by the browser, on aarch64,
+- Not tested: on a real display/compositor session with the WPE engine started by the browser on the PC, on aarch64,
   the browser on the Ultar kernel.
 
 ## Verification
@@ -209,14 +209,14 @@ Branch `tv-box`, 2026-12-11 (Linux): `cargo test -p ultar-web` green with `tests
 protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real compositor with an input method
 (`docs/integration/tv-box-rk3128.md`, Prüfung).
 
-Not covered by a test: the choice of engine in `bin/ultar-web` (Servo host → reader engine → offline engine) – each
+The choice of engine in `bin/ultar-web` (WPE host → reader engine → offline engine) is checked in its source only
+(`tests/engine_choice.rs`, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); each
 engine is tested alone; bookmarks, a history page, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9) are not built;
 "Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
 
-- see OFFEN-PLAN 2.5a – the Servo bundle is unsigned and not published.
-- see OFFEN-PLAN 2.5b – the engine started by the browser on the Ultar kernel.
+- see OFFEN-PLAN 2.5c – the WPE engine of the PC in the image and on the device.
 - see OFFEN-PLAN 9.2c – the browser does not use the picker.
 - see OFFEN-PLAN 6.4 – no activity reported for "continue there".
 - see OFFEN-PLAN Abschnitt D.
@@ -228,6 +228,8 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
   was planned as WPE WebKit in a host of its own.
 - 2026-11-28: owner's decision for Servo as the full engine (`external/servo-host`); the WPE plan is no
   longer followed (its text is in the Git history of this file).
+- 2026-12-21: owner's decision: Servo is given up, WPE WebKit is the only engine (OFFEN-PLAN 2.10). The Servo host,
+  its scripts and runs are removed; the browser no longer tries it after WPE.
 - 2026-12-17: the browser's cell had no sound – `/run/ultar/audio` is now shared read-only into every cell
   (`launcher.toml` `shares`), G1: sound in the browser (person). The engine host acknowledges a picture as soon
   as it is sent (WebKit draws the next one while the browser shows the last); the stutter on G1 is unchanged by

@@ -68,8 +68,10 @@ impl Engine {
     /// policy, `audio.prepare_mic`): their id, their user id and who of them may record now.
     pub fn app_mic_slots(&self) -> Vec<(String, Uid, Members)> {
         let with = |l: &Lis| {
-            let none = l.profile.is_none();
-            Some((l.app.clone()?, l.uid.clone(), l.mic.clone()?)).filter(|_| none)
+            if l.profile.is_some() {
+                return None;
+            }
+            Some((l.app.clone()?, l.uid.clone(), l.mic.clone()?))
         };
         self.listeners.iter().filter_map(with).collect()
     }
