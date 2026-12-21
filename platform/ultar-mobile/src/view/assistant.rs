@@ -96,7 +96,7 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
     let heading = TextSpec::title(TypeSize::S20)
         .weight(Weight::Semibold)
         .overflow(Overflow::Wrap);
-    let card = &m.assistant;
+    let card = &m.status.assistant;
     let title = Text::new(Label::key("mobile.model.title")).spec(heading);
     b.add(sheet, title, Sizing::AUTO)?;
     if let Some(state) = &card.state {

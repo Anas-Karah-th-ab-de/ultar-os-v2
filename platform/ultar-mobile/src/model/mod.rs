@@ -51,6 +51,8 @@ pub type Bars = Option<u8>;
 /// What the status bar and the cards show: the system's state as its services reported it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Status {
+    /// The language model of the helper's sheet (`model.state`, board CompactHelperModel).
+    pub assistant: assistant::ModelCard,
     /// Battery level in percent, if there is a battery.
     pub battery: Option<u8>,
     /// The battery is charging.
@@ -158,8 +160,6 @@ pub struct Mobile {
     pub power_menu: bool,
     /// The device mesh.
     pub mesh: mesh::Mesh,
-    /// The language model of the helper's sheet (board CompactHelperModel).
-    pub assistant: assistant::ModelCard,
     /// The apps' windows, bottom to top.
     pub windows: Vec<Window>,
     /// Now in milliseconds since the epoch (notices end by it).
@@ -190,7 +190,6 @@ impl Default for Mobile {
             query: String::new(),
             power_menu: false,
             mesh: mesh::Mesh::default(),
-            assistant: assistant::ModelCard::default(),
             windows: Vec::new(),
             now_ms: 0,
             wifi: ultar_netui::Wifi::default(),

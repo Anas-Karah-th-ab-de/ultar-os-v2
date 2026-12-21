@@ -10,6 +10,7 @@
 
 pub mod bus;
 pub mod bus_map;
+pub mod bus_topics;
 pub mod dialog;
 pub mod dialog_bus;
 pub mod lock;

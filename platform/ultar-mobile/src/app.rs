@@ -329,7 +329,7 @@ pub fn apply_click(
     per_page: usize,
     effects: &mut Vec<Effect>,
 ) -> bool {
-    if let Some(changed) = assistant_click(m, &click, effects) {
+    if let Some(changed) = crate::app_mesh::assistant(m, &click, effects) {
         return changed;
     }
     if let Some(effect) = platform_only(&click) {
@@ -370,72 +370,12 @@ pub fn apply_click(
         }
         c if home::owns(&c) => return home::click(m, c, per_page, effects),
         Click::Power => m.power_menu = true,
-        c @ (Click::ToggleMore(Toggle::Mesh)
-        | Click::MeshSend(_)
-        | Click::MeshChoose(_)
-        | Click::MeshConfirm
-        | Click::MeshCancel
-        | Click::MeshBack
-        | Click::MeshOfferCancel
-        | Click::MeshRetry
-        | Click::MeshOpen
-        | Click::MeshNoticeClose) => mesh_click(m, c, effects),
+        c if crate::app_mesh::owns(&c) => crate::app_mesh::click(m, c, effects),
         Click::PowerCancel => m.power_menu = false,
         c if is_quick(&c) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
     true
-}
-
-/// The device mesh clicks: send the app in front or a recent one, choose a device, confirm.
-fn mesh_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
-    match click {
-        Click::ToggleMore(Toggle::Mesh) => match m
-            .front()
-            .map(|w| w.app.clone())
-            .or_else(|| m.recents.first().cloned())
-        {
-            Some(app) if m.mesh.can_send() => effects.push(Effect::MeshSend { app, device: None }),
-            _ => {}
-        },
-        Click::MeshSend(app) => {
-            if m.mesh.can_send() {
-                effects.push(Effect::MeshSend { app, device: None });
-            }
-        }
-        Click::MeshChoose(i) => {
-            if let Some(c) = m.mesh.choice.as_mut() {
-                c.chosen = i.min(c.targets.len().saturating_sub(1));
-            }
-        }
-        Click::MeshConfirm => {
-            if let Some(c) = m.mesh.choice.take() {
-                let device = c.targets.get(c.chosen).map(|t| t.device.clone());
-                effects.push(Effect::MeshSend { app: c.app, device });
-            }
-            m.go(Screen::Home);
-        }
-        Click::MeshCancel | Click::MeshBack => m.go(Screen::Home),
-        Click::MeshOfferCancel => {
-            if let Some(Act::Cancel(offer)) = m.mesh.take_act() {
-                effects.push(Effect::MeshCancel(offer));
-            }
-        }
-        Click::MeshRetry => {
-            if let (Some(Act::Retry), Some((app, device))) =
-                (m.mesh.take_act(), m.mesh.last.clone())
-            {
-                effects.push(Effect::MeshSend { app, device });
-            }
-        }
-        Click::MeshOpen => {
-            if let Some(Act::Open(uri)) = m.mesh.take_act() {
-                effects.push(Effect::Open(uri));
-            }
-        }
-        Click::MeshNoticeClose => m.mesh.notice = None,
-        _ => {}
-    }
 }
 
 fn switch(m: &mut Mobile, t: Toggle, effects: &mut Vec<Effect>) {
@@ -576,31 +516,6 @@ pub fn drag_click(click: Option<&Click>, delta: Point) -> Option<Click> {
         }
         _ => None,
     }
-}
-
-/// The helper's sheet (board CompactHelperModel): voice search opens it while the helper has no
-/// model of its own; choose a size, install, later. `None` for every other click.
-fn assistant_click(m: &mut Mobile, click: &Click, effects: &mut Vec<Effect>) -> Option<bool> {
-    let card = &mut m.assistant;
-    Some(match click {
-        Click::Voice if card.wanted() => {
-            m.go(Screen::Helper);
-            true
-        }
-        Click::ModelTier(i) => card.choose(*i),
-        Click::ModelInstall => {
-            if let Some(p) = card.choice().filter(|_| !card.busy()) {
-                effects.push(Effect::ModelInstall(p.id.clone()));
-            }
-            false
-        }
-        Click::ModelLater => {
-            card.later = true;
-            m.go(Screen::Home);
-            true
-        }
-        _ => return None,
-    })
 }
 
 /// What a click asks of the platform alone, without changing the shell.

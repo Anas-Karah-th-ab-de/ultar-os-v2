@@ -62,11 +62,8 @@ struct Topics {
     wifi: Option<TypedSubscription<WifiLink>>,
     vpn: Option<TypedSubscription<VpnState>>,
     signs: SignTopics,
-    mesh: Option<TypedSubscription<mesh::MeshState>>,
-    /// The model packs of the helper (`model.state`, board CompactHelperModel).
-    models: Option<TypedSubscription<ultar_bus::messages::model::ModelState>>,
-    progress: Option<TypedSubscription<mesh::HandoffProgress>>,
-    received: Option<TypedSubscription<ultar_bus::messages::mesh_received::FileReceived>>,
+    /// The mesh and the helper's model packs.
+    others: super::bus_topics::Others,
 }
 
 /// What the signs are built from (system services only, rule R8).
@@ -153,10 +150,7 @@ impl Link {
                 view: client.subscribe().ok(),
                 facts: client.subscribe().ok(),
             },
-            mesh: client.subscribe().ok(),
-            models: client.subscribe().ok(),
-            progress: client.subscribe().ok(),
-            received: client.subscribe().ok(),
+            others: super::bus_topics::Others::subscribe(&client),
         };
         let (net_tx, net_rx) = channel();
         Some(Link {
@@ -311,23 +305,7 @@ impl Link {
             apply_modem(m, &s);
             changed = true;
         }
-        while let Some(state) = next(&t.mesh) {
-            m.hardware.mesh = true;
-            m.mesh.state = Some(state);
-            changed = true;
-        }
-        while let Some(state) = next(&t.models) {
-            m.assistant.set(state);
-            changed = true;
-        }
-        while let Some(p) = next(&t.progress) {
-            m.mesh.progress(&p, m.now_ms);
-            changed = true;
-        }
-        while let Some(f) = next(&t.received) {
-            m.mesh.received(f.uri, m.now_ms);
-            changed = true;
-        }
+        changed |= t.others.poll(m);
         changed |= self.poll_notes(m, tr);
         changed |= self.poll_settings(m);
         if next(&self.topics.calendar).is_some() {

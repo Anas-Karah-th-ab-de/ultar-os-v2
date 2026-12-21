@@ -38,7 +38,7 @@ fn packs(installed: bool) -> ModelState {
 #[test]
 fn voice_search_opens_the_model_card_while_the_helper_has_no_model() {
     let mut m = sample(false);
-    m.assistant.set(packs(false));
+    m.status.assistant.set(packs(false));
     let mut effects = Vec::new();
     assert!(apply_click(&mut m, Click::Voice, 16, &mut effects));
     assert!(effects.is_empty(), "the sheet opens, nothing is started");
@@ -49,7 +49,7 @@ fn voice_search_opens_the_model_card_while_the_helper_has_no_model() {
     // the best size is preselected; the one that does not fit cannot be chosen
     let mut effects = Vec::new();
     a.click(Click::ModelTier(1), &mut effects);
-    assert_eq!(a.model.assistant.chosen, None);
+    assert_eq!(a.model.status.assistant.chosen, None);
     assert_eq!(
         tap(&mut a, &Click::ModelInstall),
         vec![Effect::ModelInstall("small".into())]
@@ -57,7 +57,7 @@ fn voice_search_opens_the_model_card_while_the_helper_has_no_model() {
     // while the service asks and copies, Install waits
     let mut busy = packs(false);
     busy.phase = Phase::Copying;
-    a.model.assistant.set(busy);
+    a.model.status.assistant.set(busy);
     a.rebuild().unwrap();
     let mut effects = Vec::new();
     a.click(Click::ModelInstall, &mut effects);
@@ -74,12 +74,12 @@ fn voice_search_opens_the_model_card_while_the_helper_has_no_model() {
 #[test]
 fn with_a_model_installed_voice_search_goes_to_the_assistant_and_back_closes_the_sheet() {
     let mut m = sample(false);
-    m.assistant.set(packs(true));
+    m.status.assistant.set(packs(true));
     let mut effects = Vec::new();
     apply_click(&mut m, Click::Voice, 16, &mut effects);
     assert_eq!(effects, vec![Effect::Voice]);
     let mut m = sample(false);
-    m.assistant.set(packs(false));
+    m.status.assistant.set(packs(false));
     m.go(Screen::Helper);
     let mut a = app(Lang::En, ThemeKind::Light, m);
     tap(&mut a, &Click::Back);
