@@ -259,6 +259,7 @@ mobile.wifi.join.failed = تعذّر الاتصال. حاول مجدداً.
 desk.note.apps.available = تحديثات متاحة للتطبيقات: {arg0}
 desk.note.apps.keep-data = بياناتك في التطبيقات تبقى كما هي.
 desk.note.apps.show = عرض
+desk.note.apps.update = تحديث
 desk.note.apps.later = لاحقاً
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
 mobile.apps.all = كل التطبيقات

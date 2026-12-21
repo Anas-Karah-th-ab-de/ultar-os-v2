@@ -251,6 +251,7 @@ mobile.wifi.join.failed = Could not join. Try again.
 desk.note.apps.available = App updates available: {arg0}
 desk.note.apps.keep-data = Your data in the apps stays.
 desk.note.apps.show = Show
+desk.note.apps.update = Update
 desk.note.apps.later = Later
 desk.note.apps.updated = Apps updated: {arg0}
 mobile.apps.all = All apps

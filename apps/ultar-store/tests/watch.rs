@@ -213,3 +213,66 @@ fn without_a_catalogue_nothing_is_claimed() {
     assert_eq!(looked, Default::default());
     assert!(desk.told.borrow().is_empty());
 }
+
+/// "Update" in the notification (board *CompactUpdateNotice*, OFFEN-PLAN 2.14): the waiting
+/// updates are installed without the window, with the catalogue's permissions as "Update all"
+/// in the Store, also for an app that runs (the person asked for it; the launcher decides), and
+/// "updated" is said. With manual updates and outside the window too – the button is the
+/// person's own decision.
+#[test]
+fn update_in_the_notification_installs_what_waits_as_the_store_does() {
+    let be = backend();
+    let mut desk = FakeDesk::new(&be);
+    desk.running.insert("coder".into());
+    let mut watcher = Watcher::new(String::new());
+    watcher.look(&be, &desk, &manual(), false, true);
+    assert_eq!(*desk.told.borrow(), [Note::Available(2)]);
+    assert!(desk.installs().is_empty(), "counter-check: nothing by itself");
+    let done = watcher.update_now(&be, &desk);
+    assert_eq!(done.updated, ["coder", "km-office"]);
+    assert_eq!(done.waiting, 0);
+    assert_eq!(desk.installs(), ["coder", "km-office"]);
+    assert_eq!(
+        *desk.told.borrow(),
+        [Note::Available(2), Note::Updated(2)],
+        "nothing waits any more"
+    );
+    // the same command as the window's: the catalogue's permissions go to the launcher
+    let with_rights = be.seen().into_iter().all(|c| match c {
+        Command::Install {
+            catalog_permissions,
+            ..
+        } => catalog_permissions.is_some(),
+        _ => true,
+    });
+    assert!(with_rights, "{:?}", be.seen());
+    assert_eq!(watcher.notified(), "");
+}
+
+#[test]
+fn counter_check_a_refused_update_from_the_notification_waits_and_is_said_again() {
+    let be = backend();
+    be.installs(
+        "km-office",
+        Err(StoreError::Backend(BackendError::PackageRefused)),
+    );
+    let mut desk = FakeDesk::new(&be);
+    desk.failing.insert("km-office".into());
+    let mut watcher = Watcher::new(String::new());
+    watcher.look(&be, &desk, &manual(), true, true);
+    let done = watcher.update_now(&be, &desk);
+    assert_eq!(done.updated, ["coder"]);
+    assert_eq!(done.waiting, 1);
+    assert_eq!(
+        *desk.told.borrow(),
+        [Note::Available(2), Note::Updated(1), Note::Available(1)]
+    );
+    // without a catalogue nothing is installed and nothing claimed
+    let empty = ScriptedBackend::empty();
+    let quiet = FakeDesk::new(&empty);
+    assert_eq!(
+        Watcher::new(String::new()).update_now(&empty, &quiet),
+        Default::default()
+    );
+    assert!(quiet.told.borrow().is_empty());
+}
