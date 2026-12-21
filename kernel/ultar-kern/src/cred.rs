@@ -135,6 +135,17 @@ pub struct IdWindow {
 }
 
 impl IdWindow {
+    /// The window a user namespace's maps make (`isolation/userns.rs`): `[lo, hi]` from the ids `base`,
+    /// id 0 inside a cell when the map has it; `FILE_ADMIN` is not bounded by it.
+    pub fn for_userns(lo: u32, hi: u32, base: Cred, root_in_cell: bool) -> IdWindow {
+        IdWindow { lo, hi, base, root_in_cell, files: false }
+    }
+
+    /// This window narrowed to `[lo, hi]` (never wider, the other fields as they are).
+    pub fn narrowed(self, lo: u32, hi: u32) -> IdWindow {
+        IdWindow { lo: self.lo.max(lo), hi: self.hi.min(hi), ..self }
+    }
+
     /// A window for a process the kernel starts with the ids `base` (shell.rs: the SSH listener).
     pub fn new(lo: u32, hi: u32, base: Cred) -> IdWindow {
         IdWindow { lo, hi, base, root_in_cell: false, files: true }

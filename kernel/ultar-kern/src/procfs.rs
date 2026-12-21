@@ -188,7 +188,7 @@ pub fn open(path: &str) -> Option<Node> {
                 // resource group in the Linux form; a reader inside a pid namespace (a cell) only learns
                 // that it is in "its" group, not where that lies in the machine's tree
                 "cgroup" => file(if host_reader { format!("0::{}\n", crate::groups::files::path_of(p.res)) } else { String::from("0::/\n") }),
-                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps"].iter().map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "ns" | "fd"), size: 0 }).collect())),
+                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "ns" | "fd"), size: 0 }).collect())),
                 // the own group's descriptors and address space; other processes keep theirs
                 "fd" if p.global == proc::current_group() => {
                     let n = crate::syscall::with(|q| q.g.fds.iter().enumerate().filter(|(_, d)| d.is_some()).map(|(i, _)| i).collect::<Vec<_>>()).unwrap_or_default();
@@ -196,6 +196,8 @@ pub fn open(path: &str) -> Option<Node> {
                 }
                 "maps" if p.global == proc::current_group() => file(maps()?),
                 "maps" => file(String::new()),
+                // a user namespace's maps (isolation/userns.rs); the identity map of the initial one
+                "uid_map" | "gid_map" | "setgroups" => file(crate::isolation::calls::map_text(p.global, sub)?),
                 // utime stime cutime cstime in 1/100 s (fields 14–17), threads (20)
                 "stat" => file(format!(
                     "{} ({}) {} {} {} {} 0 0 0 0 0 0 0 {} {} {} {} 20 0 {} 0 0 {} {} 0\n",

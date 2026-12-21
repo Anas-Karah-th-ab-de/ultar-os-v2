@@ -334,11 +334,24 @@ pub fn sys_chroot(path: u64) -> i64 {
 /// `unshare(flags)`: `CLONE_NEWNS`, `CLONE_NEWPID` and `CLONE_NEWNET`; `CLONE_FS`/`CLONE_FILES`/`CLONE_SYSVSEM` are
 /// accepted.
 pub fn sys_unshare(flags: u64) -> i64 {
-    const ACCEPTED: u64 = CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | 0x200 | 0x400 | 0x4_0000;
+    const ACCEPTED: u64 = CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET | CLONE_NEWUSER | 0x200 | 0x400 | 0x4_0000;
     if flags & !ACCEPTED != 0 {
         return -EINVAL;
     }
     with_threads(|p, threads| {
+        // a user namespace (userns.rs): the right SET_ID, one thread, once, and a window that allows id 0
+        // inside (none, or one with root_in_cell) – checked before anything else changes
+        if flags & CLONE_NEWUSER != 0 {
+            if !p.g.iso.rights.has(Rights::SET_ID) {
+                return -EPERM;
+            }
+            if threads > 1 || p.g.iso.userns.is_some() {
+                return -EINVAL;
+            }
+            if p.g.iso.ids.is_some_and(|w| !w.root_in_cell) {
+                return -EPERM;
+            }
+        }
         if flags & (CLONE_NEWNS | CLONE_NEWPID | CLONE_NEWNET) != 0 && !p.g.iso.rights.has(Rights::MOUNT) {
             return -EPERM;
         }
@@ -366,9 +379,77 @@ pub fn sys_unshare(flags: u64) -> i64 {
         if let Some(ns) = child_ns {
             p.g.iso.pid_ns_children = ns;
         }
+        if flags & CLONE_NEWUSER != 0 {
+            p.g.iso.userns = Some(super::userns::UserNs::default());
+        }
         0
     })
     .unwrap_or(-ESRCH)
+}
+
+/// `CLONE_NEWUSER`.
+pub const CLONE_NEWUSER: u64 = 0x1000_0000;
+
+/// Whether the caller may open `/proc/<pid>/uid_map|gid_map|setgroups` for writing: its own process
+/// (`pid` as its pid namespace counts, or `self`) in a user namespace of its own.
+pub fn may_write_map(pid: &str) -> bool {
+    let own = proc::current_group();
+    let mine = pid == "self" || proc::infos().into_iter().any(|i| i.global == own && pid.parse() == Ok(i.pid));
+    mine && with(|p| p.g.iso.userns.is_some()).unwrap_or(false)
+}
+
+/// A write to the caller's `uid_map`, `gid_map` or `setgroups` (`userns.rs`).
+pub fn write_map(pid: &str, file: &str, text: &str) -> Result<(), i64> {
+    use super::userns;
+    if !may_write_map(pid) {
+        return Err(-EPERM);
+    }
+    with(|p| {
+        let iso = &mut p.g.iso;
+        let Some(ns) = iso.userns.as_mut() else { return Err(-EPERM) };
+        if file == "setgroups" {
+            return match text.trim() {
+                "deny" => {
+                    ns.setgroups_deny = true;
+                    Ok(())
+                }
+                "allow" if !ns.setgroups_deny => Ok(()),
+                _ => Err(-EPERM),
+            };
+        }
+        let users = file == "uid_map";
+        if (users && ns.uid.is_some()) || (!users && ns.gid.is_some()) {
+            return Err(-EPERM);
+        }
+        let map = userns::parse(text)?;
+        let cred = iso.cred;
+        let own: Vec<u32> = if users { cred.uid.to_vec() } else { cred.gid.iter().copied().chain(cred.groups().iter().copied()).collect() };
+        let (lo, hi, root) = userns::check(&map, &own, iso.ids.map(|w| (w.lo, w.hi)))?;
+        iso.ids = Some(match iso.ids {
+            // only narrower; root_in_cell only where the window had it already (unshare checked it)
+            Some(w) => w.narrowed(lo, hi),
+            None => crate::cred::IdWindow::for_userns(lo, hi, cred, root),
+        });
+        if users {
+            ns.uid = Some(map);
+        } else {
+            ns.gid = Some(map);
+        }
+        Ok(())
+    })
+    .unwrap_or(Err(-ESRCH))
+}
+
+/// The text of `/proc/<pid>/uid_map|gid_map|setgroups` of the group `global`.
+pub fn map_text(global: u64, file: &str) -> Option<String> {
+    let ps = PROCS.lock();
+    let p = ps.iter().find(|p| p.pid == global)?;
+    let ns = p.g.iso.userns.as_ref();
+    Some(match file {
+        "uid_map" => super::userns::text(ns.and_then(|n| n.uid.as_deref())),
+        "gid_map" => super::userns::text(ns.and_then(|n| n.gid.as_deref())),
+        _ => String::from(if ns.is_some_and(|n| n.setgroups_deny) { "deny\n" } else { "allow\n" }),
+    })
 }
 
 /// `setns(fd, nstype)` with a descriptor of `/proc/<pid>/ns/mnt` or `/proc/<pid>/ns/pid`.

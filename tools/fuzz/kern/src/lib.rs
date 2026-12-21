@@ -192,3 +192,12 @@ pub mod rlimit_regel;
 
 #[cfg(test)]
 mod rlimit_tests;
+
+/// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
+/// process writes are hostile input; tested here (`userns_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/isolation/userns.rs"]
+#[rustfmt::skip]
+pub mod userns;
+
+#[cfg(test)]
+mod userns_tests;

@@ -1313,7 +1313,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 if !*write {
                     return Out::Res(Res::Val(-EBADF));
                 }
-                if crate::groups::files::is_inside(path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(path) {
+                if crate::groups::files::is_inside(path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(path) || crate::isolation::userns::map_file(path).is_some() {
                     return Out::Group(path.clone());
                 }
                 // the file's content and its file system are worked on without the process lock
@@ -1408,6 +1408,10 @@ const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 /// kept in the descriptor): the group tree and `/proc/sys/fs/pipe-max-size`.
 fn control_write(path: &str, data: &[u8]) -> i64 {
     let text = core::str::from_utf8(data).unwrap_or("").trim();
+    // the maps of a user namespace (isolation/userns.rs): the process itself, once
+    if let Some((pid, file)) = crate::isolation::userns::map_file(path) {
+        return calls::write_map(pid, file, text).map_or_else(|e| e, |()| data.len() as i64);
+    }
     if crate::devices::sysfs::is_control(path) {
         if !calls::holds(crate::devices::sysfs::right_for(path)) {
             return -EPERM;
@@ -1607,7 +1611,13 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     if acc != 0 && crate::devices::sysfs::is_tree(&path) && !(crate::devices::sysfs::is_control(&path) && rights.has(crate::devices::sysfs::right_for(&path))) {
         return -EACCES;
     }
-    if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
+    // the maps of a user namespace: only the process itself, only while its own namespace is new
+    let map = crate::isolation::userns::map_file(&path).map(|(pid, _)| pid.to_owned());
+    if let (Some(pid), true) = (&map, acc != 0) {
+        if !calls::may_write_map(pid) {
+            return -EACCES;
+        }
+    } else if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
         return e;
     }
     // a file beyond what memory holds, written piece by piece or opened to grow (ofile/large.rs)
