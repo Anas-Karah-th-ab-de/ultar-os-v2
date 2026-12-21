@@ -263,18 +263,21 @@ impl Backend for ScriptedBackend {
                 snap.required,
                 snap.available,
             )),
-            Command::SaveLog { .. } => {
-                if snap.log_error {
-                    io_error(send);
-                } else {
-                    send(StoreEvent::LogSaved {
-                        path: "/data/ultar/apps/store/log/store-error-report.txt".into(),
-                    });
-                }
-            }
+            Command::SaveLog { .. } => log_saved(snap.log_error, send),
             // the question, cancel, a missing package, the storage page: nothing to answer
             _ => {}
         }
+    }
+}
+
+/// `store.log` as scripted: saved, or the failure.
+fn log_saved(fail: bool, send: &mut dyn FnMut(StoreEvent)) {
+    if fail {
+        io_error(send);
+    } else {
+        send(StoreEvent::LogSaved {
+            path: "/data/ultar/apps/store/log/store-error-report.txt".into(),
+        });
     }
 }
 
