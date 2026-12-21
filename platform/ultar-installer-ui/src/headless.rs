@@ -365,7 +365,7 @@ pub fn scrub_spec(path: &Path) -> std::io::Result<usize> {
         .write(true)
         .open(path)?;
     let mut bytes = Vec::new();
-    file.by_ref()
+    Read::by_ref(&mut file)
         .take(MAX_SPEC_BYTES as u64 + 1)
         .read_to_end(&mut bytes)?;
     let (scrubbed, n) = scrub_password_lines(&bytes);

@@ -376,7 +376,7 @@ impl Usb<'_> {
             return;
         }
         if let Some(p) = play.as_mut() {
-            p.feed(&self.c);
+            p.feed(&self.c, s.no);
         }
         for dir in play.iter_mut().chain(record.iter_mut()) {
             for i in 0..dir.tds {
