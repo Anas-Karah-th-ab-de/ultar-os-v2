@@ -25,12 +25,14 @@ use ultar_ui::Size;
 
 const SIZE_TOL: f32 = 2.0;
 const COLOUR_TOL: i32 = 6;
-const SETTINGS_BOARDS: [&str; 5] = [
+const SETTINGS_BOARDS: [&str; 7] = [
     "Installer",
     "InstallerDisk",
     "InstallerDrivers",
     "InstallerSummary",
     "SurfaceStates",
+    "InstallerModelTier",
+    "InstallerModelSource",
 ];
 
 #[derive(Debug, Clone)]
@@ -157,6 +159,9 @@ fn build(board: &str, theme: ThemeKind, lang: Lang, _signed_in: bool) -> Built {
         _ => Step::Components,
     };
     let mut w = wizard_at(&src, vec![disk_info(&tgt, "Samsung SSD 980")], step);
+    if let Some(page) = model_page(board) {
+        w.prefs.assistant = model_setup(page);
+    }
     if board == "InstallerDisk" {
         w.layout.mode = DiskMode::Beside;
         // VS-1: the board's two modes are "none" and "passphrase"; the installer now offers the
@@ -180,6 +185,42 @@ fn build(board: &str, theme: ThemeKind, lang: Lang, _signed_in: bool) -> Built {
     Built { app, canvas, tree }
 }
 
+/// The assistant's page a board shows (boards InstallerModelTier, InstallerModelSource).
+fn model_page(board: &str) -> Option<ultar_installer_ui::assistant::AssistantPage> {
+    use ultar_installer_ui::assistant::AssistantPage;
+    match board {
+        "InstallerModelTier" => Some(AssistantPage::Tier),
+        "InstallerModelSource" => Some(AssistantPage::Source),
+        _ => None,
+    }
+}
+
+/// The board's device: 16 GB, no graphics unit for the largest tier, four packs on the stick.
+fn model_setup(
+    page: ultar_installer_ui::assistant::AssistantPage,
+) -> ultar_installer_ui::assistant::AssistantSetup {
+    use ultar_installer_ui::assistant::{AssistantSetup, Fit, OfferedPack};
+    let pack = |tier: &str, size: u64, fit: Fit| OfferedPack {
+        id: format!("qwen-{tier}"),
+        name: tier.to_owned(),
+        tier: tier.to_owned(),
+        size,
+        fit,
+    };
+    let mut a = AssistantSetup::new(
+        vec![
+            pack("klein", 2_100_000_000, Fit::Fits { best: false }),
+            pack("standard", 5_800_000_000, Fit::Fits { best: true }),
+            pack("gross", 22_600_000_000, Fit::Memory(32_768)),
+            pack("premium", 48_000_000_000, Fit::Graphics),
+        ],
+        16_384,
+        true,
+    );
+    a.page = Some(page);
+    a
+}
+
 fn text(b: &Built, label: &Option<ultar_ui::widgets::Label>) -> String {
     label
         .as_ref()
@@ -196,7 +237,11 @@ fn candidates<'a>(b: &'a Built, act: &str) -> Vec<&'a A11yNode> {
         .map(|(n, _)| *n)
         .collect();
     let part_role = match act {
-        "installer.scope" | "installer.disk.mode" | "installer.enc.mode" => Some(Role::Radio),
+        "installer.scope"
+        | "installer.disk.mode"
+        | "installer.enc.mode"
+        | "installer.model.tier"
+        | "installer.model.source" => Some(Role::Radio),
         _ => None,
     };
     b.tree
