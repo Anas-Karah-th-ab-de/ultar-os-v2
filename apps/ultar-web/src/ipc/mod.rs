@@ -11,7 +11,7 @@ mod messages;
 
 pub use codec::{Reader, Writer, MAX_STRING};
 pub use host::{HostLink, LinkError};
-pub use messages::{Command, HostEvent, PROTOCOL_VERSION};
+pub use messages::{Command, HostEvent, PROTOCOL_VERSION, ZOOM_MAX, ZOOM_MIN};
 
 use std::fmt;
 

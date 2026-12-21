@@ -94,3 +94,7 @@ web.media.unsupported = Format noch nicht unterstützt: {what}
 web.app.name = Browser
 web.app.desc = Webseiten mit Ton und Video.
 web.reader.blocked = Zum Schutz gesperrt: Seiten erreichen weder dieses Gerät noch das lokale Netz noch andere Adressen als http(s).
+web.menu = Browsermenü
+web.menu.zoom_out = Kleiner
+web.menu.zoom_in = Größer
+web.menu.zoom_reset = Zoom {percent} % – zurück auf 100 %

@@ -175,6 +175,10 @@ impl Engine for Fake {
         self.call(format!("protection {} {on}", tab.0));
     }
 
+    fn zoom(&mut self, tab: TabId, percent: u16) {
+        self.call(format!("zoom {} {percent}", tab.0));
+    }
+
     fn picture(&mut self, tab: TabId) -> Option<Shot> {
         self.script().pictures.get(&tab.0).cloned()
     }

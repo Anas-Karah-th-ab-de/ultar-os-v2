@@ -94,3 +94,7 @@ web.media.unsupported = صيغة غير مدعومة بعد: {what}
 web.app.name = المتصفح
 web.app.desc = صفحات الويب مع الصوت والفيديو.
 web.reader.blocked = حُجب للحماية: لا تصل الصفحات إلى هذا الجهاز ولا إلى الشبكة المحلية، ولا إلى عناوين غير http(s).
+web.menu = قائمة المتصفح
+web.menu.zoom_out = أصغر
+web.menu.zoom_in = أكبر
+web.menu.zoom_reset = التكبير {percent} % – العودة إلى 100 %

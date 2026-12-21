@@ -113,6 +113,9 @@ impl WebEngine for OfflineEngine {
     fn set_protection(&mut self, tab: TabId, _on: bool) -> Result<(), EngineError> {
         self.known(tab)
     }
+    fn set_zoom(&mut self, tab: TabId, _percent: u16) -> Result<(), EngineError> {
+        self.known(tab)
+    }
     fn answer_permission(&mut self, _request: RequestId, _allow: bool) -> Result<(), EngineError> {
         Ok(())
     }

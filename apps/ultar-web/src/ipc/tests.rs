@@ -203,12 +203,19 @@ fn every_command_round_trips_through_the_host_side() {
         Command::CancelDownload(DownloadId(5)),
         Command::FrameDone(t),
         Command::Quit,
+        Command::Zoom(t, 30),
+        Command::Zoom(t, 300),
     ];
     for c in all {
         let mut d = Decoder::default();
         d.push(&c.encode());
         let (kind, payload) = d.next_message().unwrap().unwrap();
         assert_eq!(Command::decode(kind, &payload).unwrap(), c);
+    }
+    // a zoom outside 30..=300 % is refused
+    for wrong in [29, 301] {
+        let z = Command::Zoom(t, wrong).encode();
+        assert_eq!(Command::decode(z[4], &z[5..]), Err(DecodeError::BadValue));
     }
     let huge = Command::Resize(t, MAX_SIDE + 1, 1, 1.0).encode();
     assert_eq!(

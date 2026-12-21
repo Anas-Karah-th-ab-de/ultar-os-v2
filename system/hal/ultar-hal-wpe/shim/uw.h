@@ -91,6 +91,8 @@ void uw_tab_pointer(uint32_t tab, int32_t kind, uint32_t button, double x, doubl
 /* keycode: hardware code (evdev + 8); keyval: key symbol; modifiers: 1 Ctrl, 2 Shift, 4 Alt, 8 Meta. */
 void uw_tab_key(uint32_t tab, int32_t pressed, uint32_t keycode, uint32_t keyval, uint32_t modifiers);
 void uw_tab_protection(uint32_t tab, int32_t on);
+/* The zoom of the page in percent (30..300; others are clamped). */
+void uw_tab_zoom(uint32_t tab, uint32_t percent);
 /* The waiting picture of the tab (after UW_EVENT_FRAME); 0 when there is none. */
 int32_t uw_tab_frame(uint32_t tab, UwFrame *frame);
 /* The browser has the picture: WebKit may render the next one. */

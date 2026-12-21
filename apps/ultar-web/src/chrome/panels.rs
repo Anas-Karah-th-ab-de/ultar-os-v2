@@ -29,11 +29,35 @@ pub const MENU_SITE: u32 = 4;
 pub const MENU_SETTINGS: u32 = 5;
 /// Menu item: the password vault.
 pub const MENU_PASSWORDS: u32 = 6;
+/// Menu item: the page smaller (`browser.zoom`).
+pub const MENU_ZOOM_OUT: u32 = 7;
+/// Menu item: the page as it is made, 100 % (`browser.zoom`).
+pub const MENU_ZOOM_RESET: u32 = 8;
+/// Menu item: the page larger (`browser.zoom`).
+pub const MENU_ZOOM_IN: u32 = 9;
 
 /// The browser menu (keyboard: Menu key, Alt+F or F10; pointer: secondary click on the
 /// tab strip or the toolbar).
-pub fn menu(on_page: bool) -> Menu {
+pub fn menu(on_page: bool, zoom: u16) -> Menu {
     let mut site = MenuItem::new(MENU_SITE, Label::key("web.menu.site")).icon(IconId::Shield);
+    // the zoom acts on a page; the start page is drawn by the window itself
+    let zoom_item = |id, label: Label| {
+        let item = MenuItem::new(id, label);
+        if on_page {
+            item
+        } else {
+            item.disabled()
+        }
+    };
+    let percent = zoom.to_string();
+    let mut smaller = zoom_item(MENU_ZOOM_OUT, Label::key("web.menu.zoom_out"));
+    let mut larger = zoom_item(MENU_ZOOM_IN, Label::key("web.menu.zoom_in"));
+    if zoom <= crate::ipc::ZOOM_MIN {
+        smaller = smaller.disabled();
+    }
+    if zoom >= crate::ipc::ZOOM_MAX {
+        larger = larger.disabled();
+    }
     if !on_page {
         site = site.disabled();
     }
@@ -41,6 +65,12 @@ pub fn menu(on_page: bool) -> Menu {
         MenuItem::new(MENU_NEW_TAB, Label::key("web.menu.newtab")).icon(IconId::Plus),
         MenuItem::new(MENU_PRIVATE, Label::key("web.menu.private")).icon(IconId::Eye),
         MenuItem::new(MENU_DOWNLOADS, Label::key("web.menu.downloads")).icon(IconId::Download),
+        smaller.separated(),
+        zoom_item(
+            MENU_ZOOM_RESET,
+            Label::key_with("web.menu.zoom_reset", &[("percent", &percent)]),
+        ),
+        larger,
         site.separated(),
         MenuItem::new(MENU_PASSWORDS, Label::key("web.menu.passwords")).icon(IconId::Lock),
         MenuItem::new(MENU_SETTINGS, Label::key("web.menu.settings")).icon(IconId::Gear),

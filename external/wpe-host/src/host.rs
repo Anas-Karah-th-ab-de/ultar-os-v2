@@ -129,6 +129,7 @@ impl<E: Engine> Host<E> {
             Command::Pointer(tab, pointer) if known(&tab) => self.engine.pointer(tab, pointer),
             Command::Key(tab, key) if known(&tab) => self.engine.key(tab, input::key(key)),
             Command::Protection(tab, on) if known(&tab) => self.engine.protection(tab, on),
+            Command::Zoom(tab, percent) if known(&tab) => self.engine.zoom(tab, percent),
             _ => {}
         }
     }

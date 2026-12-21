@@ -77,6 +77,7 @@ extern "C" {
     );
     fn uw_tab_key(tab: u32, pressed: i32, keycode: u32, keyval: u32, modifiers: u32);
     fn uw_tab_protection(tab: u32, on: i32);
+    fn uw_tab_zoom(tab: u32, percent: u32);
     fn uw_tab_frame(tab: u32, frame: *mut UwFrame) -> i32;
     fn uw_tab_frame_done(tab: u32);
     fn uw_permission_answer(request: u32, allow: i32);
@@ -333,6 +334,12 @@ impl Wpe {
     pub fn tab_protection(&mut self, tab: u32, on: bool) {
         // SAFETY: started, on its thread.
         unsafe { uw_tab_protection(tab, i32::from(on)) }
+    }
+
+    /// The zoom of the tab's page in percent.
+    pub fn tab_zoom(&mut self, tab: u32, percent: u16) {
+        // SAFETY: started, on its thread; a plain number.
+        unsafe { uw_tab_zoom(tab, u32::from(percent)) }
     }
 
     /// The waiting picture of the tab (after `kind::FRAME`).

@@ -3,6 +3,7 @@
 use super::{AppError, Browser};
 use crate::chrome::panels::{
     self, MENU_DOWNLOADS, MENU_NEW_TAB, MENU_PASSWORDS, MENU_PRIVATE, MENU_SETTINGS, MENU_SITE,
+    MENU_ZOOM_IN, MENU_ZOOM_OUT, MENU_ZOOM_RESET,
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
@@ -64,6 +65,7 @@ impl<E: WebEngine> Browser<E> {
             }
             (Act::Shield, ActionKind::Activated) => self.open_shield()?,
             (Act::Downloads, ActionKind::Activated) => self.open_downloads()?,
+            (Act::Menu, ActionKind::Activated) => self.toggle_menu()?,
             _ => {}
         }
         Ok(())
@@ -130,12 +132,45 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
-    /// Opens the browser menu at the downloads button (the end of the toolbar).
+    /// Opens the browser menu below the menu button at the end of the toolbar (board
+    /// BrowserMenu).
     pub fn open_menu(&mut self) -> Result<(), AppError> {
         self.close_overlay()?;
-        let on_page = self.state.tabs.active().is_some_and(|t| !t.on_start_page());
+        let tab = self.state.tabs.active();
+        let on_page = tab.is_some_and(|t| !t.on_start_page());
+        let zoom = tab.map_or(100, |t| t.zoom);
         self.ui
-            .open_menu(self.chrome.downloads, panels::menu(on_page))?;
+            .open_menu(self.chrome.menu, panels::menu(on_page, zoom))?;
+        Ok(())
+    }
+
+    /// The menu button: opens the menu, a second click closes it (`browser.menu`).
+    pub fn toggle_menu(&mut self) -> Result<(), AppError> {
+        if self.ui.menu_owner() == Some(self.chrome.menu) {
+            self.ui.close_menu();
+            return Ok(());
+        }
+        self.open_menu()
+    }
+
+    /// The zoom of the shown page one step (10 %) smaller or larger, or back to 100 %
+    /// (`None`; Ctrl+0); kept per tab (`browser.zoom`).
+    pub fn zoom(&mut self, larger: Option<bool>) -> Result<(), AppError> {
+        let Some(tab) = self.state.tabs.active_mut().filter(|t| !t.on_start_page()) else {
+            return Ok(());
+        };
+        let percent = match larger {
+            None => 100,
+            Some(true) => tab.zoom.saturating_add(10),
+            Some(false) => tab.zoom.saturating_sub(10),
+        }
+        .clamp(crate::ipc::ZOOM_MIN, crate::ipc::ZOOM_MAX);
+        if percent == tab.zoom {
+            return Ok(());
+        }
+        tab.zoom = percent;
+        let id = tab.engine;
+        self.engine.set_zoom(id, percent)?;
         Ok(())
     }
 
@@ -166,6 +201,9 @@ impl<E: WebEngine> Browser<E> {
             MENU_SITE => self.open_shield(),
             MENU_SETTINGS => self.open_settings(),
             MENU_PASSWORDS => self.open_vault(),
+            MENU_ZOOM_OUT => self.zoom(Some(false)),
+            MENU_ZOOM_RESET => self.zoom(None),
+            MENU_ZOOM_IN => self.zoom(Some(true)),
             id if id >= SUGGESTION_BASE => {
                 let typed = self.ui.text(self.chrome.address)?.to_string();
                 let url = self

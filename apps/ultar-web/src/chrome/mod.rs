@@ -53,6 +53,8 @@ pub enum Act {
     Shield,
     /// Downloads (`browser.downloads`).
     Downloads,
+    /// The browser menu (`browser.menu`, board BrowserMenu).
+    Menu,
     /// The page itself.
     Page,
 }
@@ -70,6 +72,7 @@ impl Act {
             Act::Address | Act::StartSearch => "browser.address",
             Act::Shield => "browser.shield",
             Act::Downloads => "browser.downloads",
+            Act::Menu => "browser.menu",
             Act::Page => "browser.page",
         }
     }
@@ -151,6 +154,8 @@ pub struct Chrome {
     pub shield: NodeId,
     /// Downloads button.
     pub downloads: NodeId,
+    /// The menu button at the end of the toolbar.
+    pub menu: NodeId,
     /// The page picture (when a page is shown).
     pub page: Option<NodeId>,
     /// The start page's search field (on the start page).
@@ -247,6 +252,7 @@ impl Chrome {
         let address = ui.add_sized(toolbar, field.max_len(crate::url::MAX_URL), Sizing::grow(1))?;
         let shield = ui.add(toolbar, Chrome::shield_button(view.protection))?;
         let downloads = ui.add(toolbar, icon(IconId::Download, "web.downloads"))?;
+        let menu = ui.add(toolbar, icon(IconId::More, "web.menu"))?;
         Ok(Chrome {
             strip: toolbar,
             toolbar,
@@ -259,6 +265,7 @@ impl Chrome {
             address,
             shield,
             downloads,
+            menu,
             page: None,
             start_search: None,
             structure: Structure::of(view),
@@ -435,6 +442,7 @@ impl Chrome {
             (self.address, Act::Address),
             (self.shield, Act::Shield),
             (self.downloads, Act::Downloads),
+            (self.menu, Act::Menu),
         ];
         if let Some((_, act)) = fixed.iter().find(|(n, _)| *n == node) {
             return Some(*act);
@@ -458,6 +466,7 @@ impl Chrome {
             Act::StartSearch => self.start_search?,
             Act::Shield => self.shield,
             Act::Downloads => self.downloads,
+            Act::Menu => self.menu,
             Act::Page => self.page?,
         })
     }
