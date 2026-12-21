@@ -309,6 +309,7 @@ impl MediaApp {
         let mut options = vec![Label::key("media.list.folder")];
         options.extend(self.listing.saved.iter().map(|n| Label::data(n)));
         let chosen = self
+            .listing
             .chosen
             .as_ref()
             .and_then(|c| self.listing.saved.iter().position(|n| n == c))

@@ -260,9 +260,17 @@ pub fn mode_text(mode: u32) -> String {
         .collect()
 }
 
-fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeId>, UiError> {
-    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-    let (cancel, alt, ok, danger) = match d {
+/// The keys of a dialog's buttons: cancel, the second choice, the main one, and whether the
+/// main one is dangerous.
+type Answers = (
+    Option<&'static str>,
+    Option<&'static str>,
+    Option<&'static str>,
+    bool,
+);
+
+fn answers(d: &D) -> Answers {
+    match d {
         D::Rename(_) => (Some("files.cancel"), None, Some("files.cmd.rename"), false),
         D::Password(..) => (
             Some("files.cancel"),
@@ -303,7 +311,12 @@ fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeI
             let (close, ok) = super::foreign::buttons(sheet);
             (Some(close), None, ok, false)
         }
-    };
+    }
+}
+
+fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeId>, UiError> {
+    let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let (cancel, alt, ok, danger) = answers(d);
     let mut add = |key: &str, target: Target, variant: ButtonVariant| -> Result<NodeId, UiError> {
         let id = ui.add(row, Button::new(Label::key(key)).variant(variant))?;
         Ok(b.mark(id, target))

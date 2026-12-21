@@ -7,7 +7,7 @@ impl DisksApp {
     /// The question before formatting (board DisksFormat): the new name, the file system with
     /// what reads it, format only or erase completely, what is lost; "Cancel" first, the
     /// erase in red.
-    fn question(&mut self, ask: &Ask) -> Result<(), UiError> {
+    pub(super) fn question(&mut self, ask: &Ask) -> Result<(), UiError> {
         let name = self.name_of(&ask.id);
         // a phone: the choices as rows without their second line, the warning without the
         // note on flash drives – the whole question fits the screen
@@ -116,7 +116,7 @@ impl DisksApp {
 
     /// The dialog of a running format (board DisksFormatProgress): the per cent, what is
     /// done, "In the background".
-    fn running(&mut self, f: &Formatting) -> Result<(), UiError> {
+    pub(super) fn running(&mut self, f: &Formatting) -> Result<(), UiError> {
         let name = self.name_of(&f.id);
         let root = self.ui.root();
         let title = Label::key_with("disks.progress.title", &[("name", &name)]);
@@ -170,7 +170,7 @@ impl DisksApp {
 
     /// "Format" of the question: the service erases the drive and gives it the chosen file
     /// system; the dialog with the per cent shows at once.
-    fn go(&mut self) {
+    pub(super) fn go(&mut self) {
         let Some(ask) = self.asking.clone() else {
             return;
         };
