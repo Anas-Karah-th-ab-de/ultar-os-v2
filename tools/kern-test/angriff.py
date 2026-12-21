@@ -6,6 +6,7 @@
   angriff.py arpflut <ziel> <iface> N  N gefälschte ARP-Antworten/-Anfragen
   angriff.py synflut <ziel> <iface> N <port>  N SYN-Pakete von zufälligen Absendern
   angriff.py rstflut <ziel> <iface> N <port>  blind eingeschleuste RST an eine bestehende Verbindung
+  angriff.py synrst  <ziel> <iface> N <port>  N halboffene Verbindungen der eigenen Adresse, je mit RST beendet
   angriff.py hallo   <ziel> <port>      echter Verbindungsversuch (erwartet „hallo“)
 Ausgabe als eine JSON-Zeile."""
 import json, os, random, select, socket, struct, sys, time
@@ -173,6 +174,16 @@ def synflut(ziel, iface, n, port):
         s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, 6, len(seg)) + seg)
     return {"gesendet": n}
 
+def synrst(ziel, iface, n, port):
+    # halboffene Verbindungen von der eigenen Adresse: SYN, die SYN-ACK des Ziels beantwortet der Linux-Stapel des
+    # Angreifers mit RST (wie nmap -sS) – der Kern muss jede halboffene Verbindung danach ganz vergessen (N-12)
+    s = roh(iface); me = mac_von(iface); zm = ziel_mac(ziel); src = eigene_ip(iface)
+    for k in range(n):
+        seg = tcp_seg(src, ziel, 20000 + k % 40000, port, random.getrandbits(32), 0, 0x02)
+        s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, 6, len(seg)) + seg)
+        time.sleep(0.002)   # unter 64 halboffenen je Port bleiben: sonst antwortet der Kern zustandslos (Cookie)
+    return {"gesendet": n}
+
 def hallo(ziel, port, versuche=1):
     t = time.time(); letzt = ""
     for _ in range(versuche):
@@ -205,5 +216,6 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     f = {"scan": lambda: scan(a[1]), "fuzz": lambda: fuzz(a[1], a[2], int(a[3])), "arpflut": lambda: arpflut(a[1], a[2], int(a[3])),
          "synflut": lambda: synflut(a[1], a[2], int(a[3]), int(a[4])), "hallo": lambda: hallo(a[1], int(a[2]), int(a[3]) if len(a) > 3 else 1),
-         "rstflut": lambda: rstflut(a[1], a[2], int(a[3]), int(a[4]))}[a[0]]
+         "rstflut": lambda: rstflut(a[1], a[2], int(a[3]), int(a[4])),
+         "synrst": lambda: synrst(a[1], a[2], int(a[3]), int(a[4]))}[a[0]]
     print(json.dumps(f()))

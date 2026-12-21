@@ -89,10 +89,11 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   Programm, jede Datei verglichen), entfällt der doppelte Bau von Kern, Lader und Programmen auf einem Runner.
 - **Tests auf den eigenen Runnern:** `test` (Clippy, Tests, i18n) läuft auf den Runnern aus `ULTAR_QEMU_RUNNER`;
   `target/` bleibt zwischen den Läufen, kein GitHub-Cache dort. Ohne die Variable wie vorher gehostet.
-- **Höchstens zwei CI-Läufe gleichzeitig** (Gruppen `ci-main` und `ci-pr`): auf `main` (Push, Nacht, „Run workflow“)
-  läuft der aktuelle Lauf zu Ende, nur der neueste wartet – ein neuerer Push ersetzt den wartenden, und weil `changes`
-  gegen den letzten grünen Stand vergleicht, geht nichts verloren. Pull Requests: ein neuer Lauf bricht den laufenden
-  ab, egal welcher Pull Request; ein abgebrochener läuft beim nächsten Push oder mit „Re-run jobs“ erneut.
+- **Gruppen `ci-main` und je Pull Request `ci-pr-<nr>`** (seit 21.12.2026, Inhaber; vorher eine Gruppe `ci-pr` für
+  alle Pull Requests, deren Läufe sich gegenseitig abbrachen): auf `main` (Push, Nacht, „Run workflow“) läuft der
+  aktuelle Lauf zu Ende, nur der neueste wartet – ein neuerer Push ersetzt den wartenden, und weil `changes` gegen den
+  letzten grünen Stand vergleicht, geht nichts verloren. Pull Requests: ein neuer Push bricht nur den Lauf desselben
+  Pull Requests ab; Läufe verschiedener Pull Requests warten auf einen freien Runner.
   QEMU-Jobs eines schon abgebrochenen Laufs beenden sich im ersten Schritt (`bestanden.sh` fragt GitHub).
 - **Basis je Job (Push auf `main`, seit 17.12.2026):** jeder Job vergleicht gegen den Commit seines eigenen letzten
   bestandenen `main`-Laufs (`tools/ci/letzter_erfolg.py`, die neuesten 40 Läufe). Ein Job, der bestanden hat, läuft
