@@ -6,7 +6,9 @@
 //! (at most [`MAX_WAITING`], a page that asks more gets "Cancel").
 
 use super::{AppError, Browser};
-use crate::engine::page_ui::{DialogKind, EditCommand, PageAnswer, PageAsk, PageContext};
+use crate::engine::page_ui::{
+    DialogKind, EditCommand, PageAnswer, PageAsk, PageContext, PageOption,
+};
 use crate::engine::{RequestId, TabId, WebEngine};
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -127,13 +129,13 @@ pub fn safe_name(name: &str) -> String {
 impl<E: WebEngine> Browser<E> {
     /// The system's picker for the file fields of pages.
     pub fn with_files(mut self, files: Box<dyn FileSource>) -> Browser<E> {
-        self.page.files = files;
+        self.state.page.files = files;
         self
     }
 
     /// The page question shown now (tests).
     pub fn page_question(&self) -> Option<&Shown> {
-        self.page.shown.as_ref().map(|(_, _, s)| s)
+        self.state.page.shown.as_ref().map(|(_, _, s)| s)
     }
 
     /// A page asked: it waits for its turn (too many: refused at once).
@@ -143,19 +145,19 @@ impl<E: WebEngine> Browser<E> {
         request: RequestId,
         ask: PageAsk,
     ) -> Result<(), AppError> {
-        if self.page.waiting.len() >= MAX_WAITING {
+        if self.state.page.waiting.len() >= MAX_WAITING {
             return Ok(self.engine.answer_page(request, refusal(&ask))?);
         }
-        self.page.waiting.push_back((tab, request, ask));
+        self.state.page.waiting.push_back((tab, request, ask));
         self.next_page_question()
     }
 
     /// Shows the next waiting question when none is shown.
     fn next_page_question(&mut self) -> Result<(), AppError> {
-        if self.page.shown.is_some() {
+        if self.state.page.shown.is_some() {
             return Ok(());
         }
-        let Some((tab, request, ask)) = self.page.waiting.pop_front() else {
+        let Some((tab, request, ask)) = self.state.page.waiting.pop_front() else {
             return Ok(());
         };
         // a question of a tab that is gone, or not shown now, is answered "no"
@@ -170,47 +172,51 @@ impl<E: WebEngine> Browser<E> {
                 message,
                 default,
             } => self.page_dialog(*kind, message, default)?,
-            PageAsk::Choose { options, .. } => {
-                let dialog = self
-                    .ui
-                    .add(self.ui.root(), Dialog::new(Label::key("web.page.choose")))?;
-                let scroll = self.ui.add_sized(
-                    dialog,
-                    Scroll::new().flex(Flex::column().gap(Space::S4)),
-                    Sizing::AUTO.with_height(12.0 * Space::S32.points()),
-                )?;
-                let mut nodes = Vec::new();
-                for (i, o) in options.iter().enumerate() {
-                    let variant = if o.selected {
-                        ButtonVariant::Primary
-                    } else {
-                        ButtonVariant::Quiet
-                    };
-                    let b = self
-                        .ui
-                        .add(scroll, Button::new(Label::data(&o.label)).variant(variant))?;
-                    if !o.enabled || o.group {
-                        self.ui.set_disabled(b, true)?;
-                    } else {
-                        nodes.push((b, i as u32));
-                    }
-                }
-                self.ui.open_dialog(dialog)?;
-                Shown::Choose {
-                    dialog,
-                    options: nodes,
-                }
-            }
+            PageAsk::Choose { options, .. } => self.page_choose(options)?,
             PageAsk::Files { .. } => {
-                if !self.page.files.ask() {
+                if !self.state.page.files.ask() {
                     self.engine.answer_page(request, refusal(&ask))?;
                     return self.next_page_question();
                 }
                 Shown::Files
             }
         };
-        self.page.shown = Some((tab, request, shown));
+        self.state.page.shown = Some((tab, request, shown));
         Ok(())
+    }
+
+    /// The options of a `<select>` as buttons in a dialog of the browser; a heading or a
+    /// disabled option cannot be chosen.
+    fn page_choose(&mut self, options: &[PageOption]) -> Result<Shown, AppError> {
+        let dialog = self
+            .ui
+            .add(self.ui.root(), Dialog::new(Label::key("web.page.choose")))?;
+        let scroll = self.ui.add_sized(
+            dialog,
+            Scroll::new().flex(Flex::column().gap(Space::S4)),
+            Sizing::AUTO.with_height(12.0 * Space::S32.points()),
+        )?;
+        let mut nodes = Vec::new();
+        for (i, o) in options.iter().enumerate() {
+            let variant = if o.selected {
+                ButtonVariant::Primary
+            } else {
+                ButtonVariant::Quiet
+            };
+            let b = self
+                .ui
+                .add(scroll, Button::new(Label::data(&o.label)).variant(variant))?;
+            if !o.enabled || o.group {
+                self.ui.set_disabled(b, true)?;
+            } else {
+                nodes.push((b, i as u32));
+            }
+        }
+        self.ui.open_dialog(dialog)?;
+        Ok(Shown::Choose {
+            dialog,
+            options: nodes,
+        })
     }
 
     fn page_dialog(
@@ -266,7 +272,7 @@ impl<E: WebEngine> Browser<E> {
 
     /// Answers the shown question and shows the next one.
     fn page_answer(&mut self, answer: PageAnswer) -> Result<(), AppError> {
-        let Some((_, request, shown)) = self.page.shown.take() else {
+        let Some((_, request, shown)) = self.state.page.shown.take() else {
             return Ok(());
         };
         if let Shown::Dialog { dialog, .. } | Shown::Choose { dialog, .. } = shown {
@@ -278,7 +284,7 @@ impl<E: WebEngine> Browser<E> {
 
     /// An action on the shown page question; `false` when it was none.
     pub(super) fn page_action(&mut self, action: &Action) -> Result<bool, AppError> {
-        let Some((_, _, shown)) = self.page.shown.clone() else {
+        let Some((_, _, shown)) = self.state.page.shown.clone() else {
             return Ok(false);
         };
         let node = action.node;
@@ -329,10 +335,10 @@ impl<E: WebEngine> Browser<E> {
     /// Takes the picker's answer: the chosen file is copied into the engine's own folder (the
     /// engine reads it there, never anything else of the person) and its path handed over.
     pub(super) fn take_file(&mut self) -> Result<(), AppError> {
-        if !matches!(self.page.shown, Some((_, _, Shown::Files))) {
+        if !matches!(self.state.page.shown, Some((_, _, Shown::Files))) {
             return Ok(());
         }
-        let Some(picked) = self.page.files.take() else {
+        let Some(picked) = self.state.page.files.take() else {
             return Ok(());
         };
         let path = picked.and_then(|(name, bytes)| self.upload(&name, &bytes));
@@ -404,13 +410,13 @@ impl<E: WebEngine> Browser<E> {
         let s = self.ui.env().scale.max(0.1);
         let pos = Point::new(rect.x + c.x as f32 / s, rect.y + c.y as f32 / s);
         self.ui.open_context_menu(page, pos, Menu::new(items))?;
-        self.page.context = Some(c);
+        self.state.page.context = Some(c);
         Ok(())
     }
 
     /// A choice in the page's context menu.
     pub(super) fn context_chosen(&mut self, id: u32) -> Result<(), AppError> {
-        let Some(c) = self.page.context.take() else {
+        let Some(c) = self.state.page.context.take() else {
             return Ok(());
         };
         let tab = c.tab;
@@ -452,12 +458,12 @@ impl<E: WebEngine> Browser<E> {
             .filter(|(t, _, _)| *t == tab)
             .map(|(_, r, a)| (*r, refusal(a)))
             .collect();
-        self.page.waiting.retain(|(t, _, _)| *t != tab);
+        self.state.page.waiting.retain(|(t, _, _)| *t != tab);
         for (request, answer) in gone {
             self.engine.answer_page(request, answer)?;
         }
-        if matches!(&self.page.shown, Some((t, _, _)) if *t == tab) {
-            let answer = match &self.page.shown {
+        if matches!(&self.state.page.shown, Some((t, _, _)) if *t == tab) {
+            let answer = match &self.state.page.shown {
                 Some((_, _, Shown::Dialog { .. })) => PageAnswer::Dialog {
                     ok: false,
                     text: String::new(),

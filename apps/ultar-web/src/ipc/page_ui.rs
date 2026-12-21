@@ -68,59 +68,12 @@ pub(super) fn encode_context(c: &PageContext) -> Writer {
 pub(super) fn decode_event(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeError> {
     let tab = TabId(r.u32()?);
     if kind == 119 {
-        let (x, y, flags) = (r.u32()?, r.u32()?, r.u8()?);
-        if flags > 3 {
-            return Err(DecodeError::BadValue);
-        }
-        let some = |s: String| (!s.is_empty()).then_some(s);
-        return Ok(EngineEvent::PageContext(PageContext {
-            tab,
-            x,
-            y,
-            editable: flags & 1 != 0,
-            selection: flags & 2 != 0,
-            link: some(r.str()?),
-            image: some(r.str()?),
-        }));
+        return decode_context(tab, r);
     }
     let request = RequestId(r.u32()?);
     let ask = match kind {
-        116 => {
-            let kind = DialogKind::from_code(r.u8()?).ok_or(DecodeError::BadValue)?;
-            let (message, default) = (r.str()?, r.str()?);
-            if message.len() > MAX_DIALOG_TEXT || default.len() > MAX_DIALOG_TEXT {
-                return Err(DecodeError::TooLong);
-            }
-            PageAsk::Dialog {
-                kind,
-                message,
-                default,
-            }
-        }
-        117 => {
-            let (x, y, n) = (r.f32()?, r.f32()?, usize::from(r.u16()?));
-            if n > MAX_OPTIONS {
-                return Err(DecodeError::BadValue);
-            }
-            let mut options = Vec::with_capacity(n);
-            for _ in 0..n {
-                let flags = r.u8()?;
-                if flags > 7 {
-                    return Err(DecodeError::BadValue);
-                }
-                let label = r.str()?;
-                if label.len() > MAX_OPTION_LABEL {
-                    return Err(DecodeError::TooLong);
-                }
-                options.push(PageOption {
-                    label,
-                    enabled: flags & 1 != 0,
-                    selected: flags & 2 != 0,
-                    group: flags & 4 != 0,
-                });
-            }
-            PageAsk::Choose { options, x, y }
-        }
+        116 => decode_dialog(r)?,
+        117 => decode_choose(r)?,
         _ => {
             let (multiple, n) = (r.flag()?, usize::from(r.u8()?));
             if n > MAX_ACCEPT {
@@ -131,6 +84,61 @@ pub(super) fn decode_event(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, 
         }
     };
     Ok(EngineEvent::PageAsk { tab, request, ask })
+}
+
+fn decode_context(tab: TabId, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeError> {
+    let (x, y, flags) = (r.u32()?, r.u32()?, r.u8()?);
+    if flags > 3 {
+        return Err(DecodeError::BadValue);
+    }
+    let some = |s: String| (!s.is_empty()).then_some(s);
+    Ok(EngineEvent::PageContext(PageContext {
+        tab,
+        x,
+        y,
+        editable: flags & 1 != 0,
+        selection: flags & 2 != 0,
+        link: some(r.str()?),
+        image: some(r.str()?),
+    }))
+}
+
+fn decode_dialog(r: &mut Reader<'_>) -> Result<PageAsk, DecodeError> {
+    let kind = DialogKind::from_code(r.u8()?).ok_or(DecodeError::BadValue)?;
+    let (message, default) = (r.str()?, r.str()?);
+    if message.len() > MAX_DIALOG_TEXT || default.len() > MAX_DIALOG_TEXT {
+        return Err(DecodeError::TooLong);
+    }
+    Ok(PageAsk::Dialog {
+        kind,
+        message,
+        default,
+    })
+}
+
+fn decode_choose(r: &mut Reader<'_>) -> Result<PageAsk, DecodeError> {
+    let (x, y, n) = (r.f32()?, r.f32()?, usize::from(r.u16()?));
+    if n > MAX_OPTIONS {
+        return Err(DecodeError::BadValue);
+    }
+    let mut options = Vec::with_capacity(n);
+    for _ in 0..n {
+        let flags = r.u8()?;
+        if flags > 7 {
+            return Err(DecodeError::BadValue);
+        }
+        let label = r.str()?;
+        if label.len() > MAX_OPTION_LABEL {
+            return Err(DecodeError::TooLong);
+        }
+        options.push(PageOption {
+            label,
+            enabled: flags & 1 != 0,
+            selected: flags & 2 != 0,
+            group: flags & 4 != 0,
+        });
+    }
+    Ok(PageAsk::Choose { options, x, y })
 }
 
 /// Command 17: the answer to a page's question.

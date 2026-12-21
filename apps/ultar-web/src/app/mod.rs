@@ -130,6 +130,8 @@ pub struct State {
     pub downloads: Downloads,
     /// Requests waiting for the system dialog.
     pub prompts: VecDeque<Pending>,
+    /// What pages ask: dialogs, `<select>` lists, files, context menus (`page_ui.rs`).
+    page: page_ui::PageQuestions,
     unsaved_visits: u32,
 }
 
@@ -155,8 +157,6 @@ pub struct Browser<E: WebEngine> {
     text: text::PageText,
     /// The password vault (`vault.rs`).
     vault: vault::Passwords,
-    /// What pages ask: dialogs, `<select>` lists, files, context menus (`page_ui.rs`).
-    page: page_ui::PageQuestions,
 }
 
 impl<E: WebEngine> fmt::Debug for Browser<E> {
@@ -217,7 +217,6 @@ impl<E: WebEngine> Browser<E> {
             asking: None,
             text: text::PageText::default(),
             vault: passwords,
-            page: page_ui::PageQuestions::default(),
         };
         browser.new_tab(false)?;
         Ok(browser)

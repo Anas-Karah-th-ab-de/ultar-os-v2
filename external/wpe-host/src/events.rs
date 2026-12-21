@@ -253,6 +253,12 @@ mod tests {
                 ("Plum", false, false, false)
             ]
         );
+    }
+
+    #[test]
+    fn a_file_field_and_the_context_menu_are_read_by_their_kind() {
+        let tab = TabId(3);
+        let request = RequestId(9);
         let mut e = event(kind::FILES);
         (e.a, e.text) = (1, "image/png\nimage/jpeg".into());
         let ask = PageAsk::Files {

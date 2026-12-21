@@ -378,6 +378,14 @@ fn encode_engine(e: &EngineEvent) -> Writer {
         EngineEvent::DownloadFinished { download, ok } => {
             Writer::new(112).u32(download.0).u8(u8::from(*ok))
         }
+        page => encode_page_event(page),
+    }
+}
+
+/// What a page does on its own (kinds 113–119): a new tab, its process ends, a text field, its
+/// questions and its context menu.
+fn encode_page_event(e: &EngineEvent) -> Writer {
+    match e {
         EngineEvent::NewTab { opener, url } => Writer::new(113).u32(opener.0).str(url),
         EngineEvent::Crashed { tab } => Writer::new(114).u32(tab.0),
         EngineEvent::TextField { tab, field } => Writer::new(115)
@@ -388,5 +396,7 @@ fn encode_engine(e: &EngineEvent) -> Writer {
             super::page_ui::encode_ask(*tab, *request, ask)
         }
         EngineEvent::PageContext(c) => super::page_ui::encode_context(c),
+        // every other event has its kind in `encode_engine`
+        _ => Writer::new(0),
     }
 }
