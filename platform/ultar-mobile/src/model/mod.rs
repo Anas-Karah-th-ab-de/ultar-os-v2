@@ -190,6 +190,7 @@ impl Default for Mobile {
             query: String::new(),
             power_menu: false,
             mesh: mesh::Mesh::default(),
+            assistant: assistant::ModelCard::default(),
             windows: Vec::new(),
             now_ms: 0,
             wifi: ultar_netui::Wifi::default(),
