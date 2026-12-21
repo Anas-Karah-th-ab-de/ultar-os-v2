@@ -29,7 +29,7 @@ boot() { # log, until (empty: to the end), command
     "cat /proc/mounts" "$3" > "$1" 2>&1 || true
   unset UNTIL
 }
-SH1='for d in /media/usb*; do echo "ORT $d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
+SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
 boot "$LOG.1" "" "/bin/busybox sh -c '$SH1'"
 fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
@@ -53,14 +53,14 @@ for k in fat exfat ext4; do
   [ $ok = 1 ] && echo "ok    $k: files, folders, renames, removal and the 3 MiB file read back on the host" || { echo "FAIL  $k: content on the host"; fail=1; }
 done
 # the hard stop in the middle of writing
-SH2='i=0; while :; do for d in /media/usb*; do dd if=/dev/urandom of="$d/stop-$i.bin" bs=65536 count=64 2>/dev/null; done; echo "RUNDE $i"; i=$((i+1)); done'
+SH2='i=0; while :; do for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do dd if=/dev/urandom of="$d/stop-$i.bin" bs=65536 count=64 2>/dev/null; done; echo "RUNDE $i"; i=$((i+1)); done'
 boot "$LOG.2" "RUNDE 2" "/bin/busybox sh -c '$SH2'"
 check "RUNDE 2" "the second boot did not write (no hard stop in the middle)" "$LOG.2"
 dirty=0
 fsck.fat -n "$T/fat.img" >/dev/null 2>&1 || dirty=$((dirty+1))
 fsck.exfat -n "$T/exfat.img" >/dev/null 2>&1 || dirty=$((dirty+1))
 echo "note  after the hard stop $dirty of the FAT/exFAT sticks were not clean (the mount repairs them)"
-boot "$LOG.3" "" "/bin/busybox sh -c 'for d in /media/usb*; do ls \$d >/dev/null && echo DA \$d; done; echo FERTIG'"
+boot "$LOG.3" "" "/bin/busybox sh -c 'for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do ls \$d >/dev/null && echo DA \$d; done; echo FERTIG'"
 [ "$(grep -ac '^DA ' "$LOG.3")" = 3 ] && echo "ok    all three mounted again" || { echo "FAIL  mounting after the hard stop"; fail=1; }
 [ "$dirty" = 0 ] || [ "$(grep -ac 'writable, repaired' "$LOG.3")" -ge "$dirty" ] && echo "ok    the dirty sticks were repaired at the mount" || { echo "FAIL  no repair at the mount"; grep -a "\[fs\]" "$LOG.3"; fail=1; }
 fsck_all "after the hard stop and the next mount"
