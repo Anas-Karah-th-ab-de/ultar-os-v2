@@ -10,7 +10,7 @@ use ultar_doc::dialogs::Ask;
 use ultar_doc::state::{Cursor, Doc};
 use ultar_i18n::Lang;
 use ultar_office::doc::Block;
-use ultar_ui::event::{Event, PointerButton};
+use ultar_ui::event::{Event, Key, PointerButton};
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Point;
 
@@ -294,6 +294,13 @@ fn a_file_with_parts_the_model_cannot_keep_warns_and_keeps_the_original() {
     );
     let mut app = app_with(&areas, doc, Lang::En, ThemeKind::Light, (1280.0, 800.0));
     assert_eq!(app.ask, Some(Ask::Lossy), "the warning comes first");
+    // Escape closes the notice like "OK" (it has no other answer, OFFEN-PLAN 11.1)
+    assert!(app.ui.open_dialog_node().is_some());
+    press(&mut app, Key::Escape);
+    assert!(app.ask.is_none(), "no hidden question is left");
+    assert!(app.ui.open_dialog_node().is_none());
+    app.ask = Some(Ask::Lossy);
+    app.rebuild().unwrap();
     {
         let n = app.nodes.ok.unwrap();
         click(&mut app, n);

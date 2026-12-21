@@ -1,6 +1,6 @@
 # Desktop shell, lock screen, system dialogs
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
+Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
 
 ## Purpose
 
@@ -198,11 +198,11 @@ forgotten. `search.file_places` (places to search) is not followed (`settings-wi
 
 ### Limits
 
-- **Not persisted:** the pinned apps of the bar live in memory (the start surface's pins are kept,
-   `start.json`).
-- **Accessibility settings take effect** only where something follows them; what the toolkit renders of them
-  today (large text, high contrast) and whether a screen reader or on-screen keyboard service exists: unchecked
-  at 4eee87dd.
+- **Kept per person beside the shell:** the bar's pinned apps (`bar.json`, since 2026-12-21; no file yet: the
+  standard pins), the start surface's pins (`start.json`) and the desktop's shortcuts (`desktop.json`).
+- **Accessibility settings take effect** only where something follows them; large text and high contrast change
+  what the toolkit draws (test since 2026-12-21); an on-screen keyboard exists (`app/osk.rs`); a screen reader does
+  not (OFFEN-PLAN 1.5).
 - VPN import (`vpn.import {name, config: Secret}`, refusals with `ConfProblem` + line) and Settings > Network >
   VPN belong to the Settings app (`docs/integration/settings-wiring.md`).
 - `qs.vpn`: disabled with the reason without TUN (`NoTun`) – whether the Ultar kernel has TUN today: unchecked.
@@ -251,6 +251,13 @@ Super+L (virtual USB keyboard, `sendkey`) → lock cover → Space, a wrong pass
 the test password → the bar is back: `DESKTOP: ALLES OK`. The VMware image
 (`tools/vm/make-vmware.sh`) runs this session; its account's
 password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.password`).
+- 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the bar's pinned apps are kept per person beside the shell
+  (`<state>/<person>/bar.json`, effect `Effect::BarPins` after every pin change; `model::places`
+  `the_bar_pins_survive_a_restart`, `tests/desk.rs`); a start from the bar goes into "Recent" (`tests/start.rs`
+  `an_app_started_from_the_bar_goes_into_recent`, raising a window is no start); the shell follows `launcher.locales`
+  and leaves a removed language pack at once (`a_removed_language_pack_falls_back_at_once`); large text and high
+  contrast change what the toolkit draws (`tests/access.rs` `large_text_and_high_contrast_change_what_is_drawn`).
+  Not run in QEMU or on the device.
 
 ## Open
 
