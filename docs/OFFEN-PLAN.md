@@ -442,6 +442,24 @@ Welle 3 (APP-3, 10.12.) hat 11.7 und 11.9 geschlossen und 11.3, 11.11, 11.15 und
 
 ## B. Braucht den Inhaber oder Hardware
 
+**Entscheidungen des Inhabers vom 21.12.2026** (Rückfrage im Chat der Arbeitssitzung; gelten für die Zeilen in A):
+- **B1 Release 1:** alle vier Bereiche gehören zu Release 1 – Desktop-Alltag (Windows-Ersatz), Verbund mit dem Handy,
+  Helfer Ayo, Fremd-Apps (Android/Windows).
+- **4.1c:** Kamera-App darf das Mikrofon nutzen – mit Frage im Systemdialog beim ersten Aufnehmen.
+- **9.6b:** Netzlaufwerke (SMB/SFTP/WebDAV) zurückgestellt – der Verbund ersetzt sie vorerst.
+- **1.6:** Einstellungen je Person; gerätweite Werte (WLAN, Updates) bleiben gemeinsam.
+- **11.24:** Recht „Netzwerk“ der Offline-Apps im Store als „Kein Internet“ zeigen.
+- **2.18:** ein roter Selbsttest der Android-Laufzeit stoppt das Packen der Komponente.
+- **2.10:** Servo wird aufgegeben, WPE ist die einzige Browser-Engine.
+- **6.3b:** Gerätebeglaubigung im Verbund gilt 90 Tage.
+- **5.10:** erlaubte Auslöser für Abläufe des Helfers: Uhrzeit/Zeitplan, neue Datei in einem Ordner, Gerät verbunden,
+  neue Nachricht.
+- **5.8 / B16:** Cloud-Modell als Option ja; Anbieter und Schlüssel liefert der Inhaber.
+- **Tafeln:** Entwürfe macht die Arbeitssitzung nach dem Designsystem, der Inhaber gibt je Tafel frei.
+- **Restrisiken:** V-11, N-04, N-06 angenommen; N-13 (BIOS-Kennwort G1) nicht nötig (`security/VULNERABILITY-REGISTER.md`).
+- **G1:** bleibt nach den Tests auf dem Laborabbild (ohne Secure Boot), nicht Release (anders als in 7.32 (c) geplant).
+
+
 Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.
 
 | # | Was der Inhaber tut | Stand im Code / am Server (05.12.) |
