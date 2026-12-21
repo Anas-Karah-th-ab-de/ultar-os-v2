@@ -21,6 +21,46 @@ pub const MESH_BINDING_LABEL: &str = "ultar-device-mesh-v2";
 /// Label of the older statement without an end (nothing signs it any more; the checking sides
 /// accept it only until [`MESH_BINDING_V1_UNTIL`]).
 pub const MESH_BINDING_LABEL_V1: &str = "ultar-device-mesh-v1";
+/// Label of the device key's statement that it takes part in one channel of the mesh (the
+/// channel's Noise handshake hash; OFFEN-PLAN 6.3b).
+pub const MESH_CHANNEL_LABEL: &str = "ultar-device-mesh-channel-v1";
+/// Length of a channel's handshake hash (Noise with BLAKE2s).
+pub const CHANNEL_HASH_BYTES: usize = 32;
+
+/// What the device key signs for one channel: `label ‖ 0 ‖ device key ‖ handshake hash`.
+pub fn mesh_channel_message(
+    device_key: &[u8; PUBLIC_KEY_BYTES],
+    hash: &[u8; CHANNEL_HASH_BYTES],
+) -> Vec<u8> {
+    let label = MESH_CHANNEL_LABEL.as_bytes();
+    let mut out = Vec::with_capacity(label.len() + 1 + PUBLIC_KEY_BYTES + CHANNEL_HASH_BYTES);
+    out.extend_from_slice(label);
+    out.push(0);
+    out.extend_from_slice(device_key);
+    out.extend_from_slice(hash);
+    out
+}
+
+/// Whether `proof` is `device_key`'s signature for the channel with handshake hash `hash`
+/// (strict Ed25519; a weak key is refused).
+pub fn mesh_channel_holds(
+    device_key: &[u8; PUBLIC_KEY_BYTES],
+    hash: &[u8; CHANNEL_HASH_BYTES],
+    proof: &[u8; SIGNATURE_BYTES],
+) -> bool {
+    use ed25519_dalek::{Signature, VerifyingKey};
+    let Ok(key) = VerifyingKey::from_bytes(device_key) else {
+        return false;
+    };
+    !key.is_weak()
+        && key
+            .verify_strict(
+                &mesh_channel_message(device_key, hash),
+                &Signature::from_bytes(proof),
+            )
+            .is_ok()
+}
+
 /// How long a binding holds from its signing: 90 days (decision of the owner, 21.12.2026).
 pub const MESH_BINDING_LIFETIME: u64 = 90 * 24 * 60 * 60;
 /// What a checking side allows beyond [`MESH_BINDING_LIFETIME`] for clocks that differ: a
@@ -329,6 +369,14 @@ mod tests {
         assert!(Transcript { extra: &long, ..t }.bytes().is_none());
     }
 
+    #[test]
+    fn the_channel_statement_layout_is_as_documented() {
+        let mut expected = b"ultar-device-mesh-channel-v1\0".to_vec();
+        expected.extend_from_slice(&[0xD1; 32]);
+        expected.extend_from_slice(&[0x33; 32]);
+        assert_eq!(mesh_channel_message(&[0xD1; 32], &[0x33; 32]), expected);
+    }
+
     /// The reference until of the vectors the checking sides carry: 2027-01-01 00:00 UTC.
     const REFERENCE_UNTIL: u64 = 1_798_761_600;
 
@@ -436,6 +484,7 @@ mod tests {
         // the mesh binding has labels of its own, and none is a prefix of another
         assert!(labels.insert(MESH_BINDING_LABEL));
         assert!(labels.insert(MESH_BINDING_LABEL_V1));
+        assert!(labels.insert(MESH_CHANNEL_LABEL));
         for a in &labels {
             assert!(labels.iter().all(|b| a == b || !b.starts_with(a)), "{a}");
         }

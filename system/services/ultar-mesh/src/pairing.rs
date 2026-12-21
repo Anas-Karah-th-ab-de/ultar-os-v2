@@ -55,6 +55,14 @@ impl Node {
             .into_iter()
             .collect();
         effects.extend(self.bind_frame(peer));
+        // the channel the code vouched for is signed as well (6.3b)
+        let hash = self.links.get(peer).and_then(|l| l.hash);
+        if let (Some(hash), Some(_)) = (hash, self.trust.own.as_ref()) {
+            effects.push(Effect::Prove {
+                peer: peer.to_owned(),
+                hash,
+            });
+        }
         effects.push(Effect::Changed);
         effects
     }

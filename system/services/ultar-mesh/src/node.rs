@@ -192,6 +192,14 @@ pub enum Effect {
     MediaControl(ultar_bus::messages::mesh_media::MediaControl),
     /// A "play there" session ended.
     MediaProgress(ultar_bus::messages::mesh_media::MediaProgress),
+    /// This device presents a binding to `peer`: the host asks the account service to sign the
+    /// channel's handshake hash and sends the answer with [`Node::fresh_frame`] (6.3b).
+    Prove {
+        /// The device.
+        peer: String,
+        /// The channel's handshake hash.
+        hash: [u8; 32],
+    },
     /// The picture of the mesh changed ([`Node::state`]).
     Changed,
 }
@@ -204,6 +212,10 @@ pub(crate) struct Link {
     pub(crate) bound_until: u64,
     /// The other side presented a binding that does not hold (ended, changed, another key).
     pub(crate) bind_refused: bool,
+    /// This channel's handshake hash (set by the runtime).
+    pub(crate) hash: Option<[u8; 32]>,
+    /// The other side's device key signed this channel's handshake hash.
+    pub(crate) fresh: bool,
     pub(crate) device: Option<Device>,
     pub(crate) joiner: Option<Joiner>,
     pub(crate) shower: Option<Shower>,
@@ -293,7 +305,15 @@ impl Node {
     pub(crate) fn paired(&self, peer: &str) -> bool {
         self.links
             .get(peer)
-            .is_some_and(|l| self.trust.accepts(peer, &l.key, self.proof_of(l)))
+            .is_some_and(|l| self.link_paired(peer, l))
+    }
+
+    /// Whether `link` to `peer` counts as paired: paired with this key, the kept device key proved
+    /// while that proof holds, and – once the device showed that it signs its channels – this
+    /// channel signed too (6.3b).
+    pub(crate) fn link_paired(&self, peer: &str, link: &Link) -> bool {
+        self.trust.accepts(peer, &link.key, self.proof_of(link))
+            && (link.fresh || !self.trust.wants_fresh(peer))
     }
 
     /// The device key `link` proved, while that proof holds.
@@ -335,6 +355,8 @@ impl Node {
                 bound: None,
                 bound_until: 0,
                 bind_refused: false,
+                hash: None,
+                fresh: false,
                 device: None,
                 joiner: None,
                 shower: None,
@@ -367,7 +389,7 @@ impl Node {
     pub fn state(&self) -> MeshState {
         let mut peers: Vec<Peer> = Vec::new();
         for (id, link) in &self.links {
-            let paired = self.trust.accepts(id, &link.key, self.proof_of(link));
+            let paired = self.link_paired(id, link);
             let known = link.device.as_ref();
             peers.push(Peer {
                 id: id.clone(),
@@ -467,6 +489,7 @@ impl Node {
                 proof,
                 until,
             } => return self.on_bind(peer, &device, &proof, until),
+            Frame::Fresh { proof } => return self.on_fresh(peer, &proof),
             Frame::PairStart { .. }
             | Frame::PairReply { .. }
             | Frame::PairConfirm { .. }

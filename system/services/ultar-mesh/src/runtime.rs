@@ -124,6 +124,14 @@ impl Runtime {
         self.cell = cell;
     }
 
+    /// The account service signed `hash` for `peer` (6.3b): sent when that channel is still up.
+    pub fn prove(&mut self, peer: &str, hash: &[u8; 32], proof: &str) -> bool {
+        match self.node.fresh_frame(peer, hash, proof) {
+            Some(frame) => self.send(peer, &frame),
+            None => false,
+        }
+    }
+
     /// The clock bindings are checked by (Unix seconds).
     pub fn set_clock(&mut self, clock: fn() -> u64) {
         self.clock = clock;
@@ -366,16 +374,19 @@ impl Runtime {
                 key,
                 link,
                 sender,
+                hash,
             } => {
                 if let Some((_, old)) = self.senders.insert(peer.clone(), (link, sender)) {
                     old.close();
                 }
                 self.read_binding();
-                let effects = self.node.link_up(&peer, &key);
+                let mut effects = self.node.link_up(&peer, &key);
                 if effects.is_empty() {
                     if let Some((_, refused)) = self.senders.remove(&peer) {
                         refused.close();
                     }
+                } else {
+                    effects.extend(self.node.set_link_hash(&peer, hash));
                 }
                 effects
             }

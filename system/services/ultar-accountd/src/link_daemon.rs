@@ -9,7 +9,9 @@ use crate::link_cloud::CloudServer;
 use crate::link_store::Store;
 use crate::mesh_bind::MeshBind;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::account_service::{AccountFeatures, HelperTicket};
+use ultar_bus::messages::account_service::{
+    AccountFeatures, HelperTicket, MeshProof, MeshProofReply,
+};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Text};
@@ -166,6 +168,15 @@ pub(crate) fn serve_link(
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         };
+        if r.method() == MeshProof::METHOD {
+            let _ = match r.decode::<MeshProof>() {
+                Ok(asked) => r.reply(&MeshProofReply {
+                    proof: bind.channel_proof(&asked.hash),
+                }),
+                Err(_) => r.fail(ErrorCode::BadPayload),
+            };
+            continue;
+        }
         if r.method() == HelperTicket::METHOD {
             let _ = r.reply(&link.helper_ticket());
             continue;

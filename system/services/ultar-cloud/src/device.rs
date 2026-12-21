@@ -307,6 +307,22 @@ impl DeviceHome {
         )))
     }
 
+    /// The device key's signature that it takes part in the mesh channel with the handshake hash
+    /// `hash` (`identity::mesh_channel_message`). `None` while the device has no key: asking never
+    /// creates one.
+    pub fn mesh_channel_proof(
+        &self,
+        hash: &[u8; identity::CHANNEL_HASH_BYTES],
+    ) -> Result<Option<[u8; identity::SIGNATURE_BYTES]>, CloudError> {
+        if !self.has_key() {
+            return Ok(None);
+        }
+        let store = FileKeyStore::new(self.file("device.key"));
+        let device_key = store.public_key()?;
+        let message = identity::mesh_channel_message(&device_key, hash);
+        Ok(Some(store.sign(&message)?))
+    }
+
     /// The device key of this device, without creating one (`None`: there is none, or it
     /// cannot be read).
     pub fn device_public_key(&self) -> Option<[u8; identity::PUBLIC_KEY_BYTES]> {
@@ -479,12 +495,24 @@ mod tests {
         assert!(verifies(&mesh, until));
         assert!(!verifies(&[0x43u8; 32], until), "another mesh key");
         assert!(!verifies(&mesh, until + 1), "another end");
+        // the channel statement: signed over exactly that handshake hash
+        let proof = home.mesh_channel_proof(&[0x33; 32]).unwrap().unwrap();
+        let channel = |hash: &[u8; 32]| {
+            key.verify_strict(
+                &identity::mesh_channel_message(&device, hash),
+                &Signature::from_bytes(&proof),
+            )
+            .is_ok()
+        };
+        assert!(channel(&[0x33; 32]));
+        assert!(!channel(&[0x34; 32]), "another channel");
         home.reset().unwrap();
         assert_eq!(
             home.mesh_binding(&mesh, until).unwrap(),
             None,
             "gone with the key"
         );
+        assert_eq!(home.mesh_channel_proof(&[0x33; 32]).unwrap(), None);
     }
 
     #[test]

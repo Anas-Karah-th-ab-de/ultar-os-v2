@@ -136,6 +136,27 @@ impl MeshBind {
         }
     }
 
+    /// The device key's signature for the mesh channel with the handshake hash `hash` (64 hex
+    /// digits; OFFEN-PLAN 6.3b). Empty when there is no device key or the hash is not one.
+    pub fn channel_proof(&self, hash: &str) -> String {
+        let mut bytes = [0u8; ultar_cloud::identity::CHANNEL_HASH_BYTES];
+        let hex_ok = hash.len() == 64
+            && hash
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+        if !hex_ok {
+            return String::new();
+        }
+        for (i, byte) in bytes.iter_mut().enumerate() {
+            *byte = u8::from_str_radix(&hash[2 * i..2 * i + 2], 16).unwrap_or(0);
+        }
+        let home = DeviceHome::new(self.home.clone());
+        match home.mesh_channel_proof(&bytes) {
+            Ok(Some(proof)) => ultar_cloud::identity::encode(&proof),
+            _ => String::new(),
+        }
+    }
+
     /// Makes the binding file say what holds now (see the module documentation). Cheap
     /// enough to run after every call: three small files are read, one is written only
     /// when the statement must be renewed.
@@ -220,6 +241,36 @@ mod tests {
 
     fn mode(p: &Path) -> u32 {
         fs::metadata(p).unwrap().permissions().mode() & 0o777
+    }
+
+    #[test]
+    fn the_channel_proof_is_signed_only_with_a_key_and_for_a_hash() {
+        let t = T::new();
+        let hash = "33".repeat(32);
+        assert_eq!(
+            t.bind().channel_proof(&hash),
+            "",
+            "no device key, none made"
+        );
+        assert!(!t.dir.path().join("link/device/device.key").exists());
+        let device = t.home().key_store().unwrap().public_key().unwrap();
+        let proof = t.bind().channel_proof(&hash);
+        let sig: [u8; 64] = decode_fixed(&proof).unwrap();
+        use ultar_cloud::identity::mesh_channel_holds;
+        assert!(mesh_channel_holds(&device, &[0x33; 32], &sig));
+        assert!(
+            !mesh_channel_holds(&device, &[0x34; 32], &sig),
+            "another channel"
+        );
+        for bad in [
+            "",
+            "33",
+            &"G3".repeat(32),
+            &"33".repeat(33),
+            &"AB".repeat(32),
+        ] {
+            assert_eq!(t.bind().channel_proof(bad), "", "{bad}");
+        }
     }
 
     #[test]

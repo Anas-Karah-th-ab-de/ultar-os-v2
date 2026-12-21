@@ -53,8 +53,17 @@ pub struct Trust {
     file: Option<PathBuf>,
     /// The binding this device presents.
     pub(crate) own: Option<Binding>,
+    /// Paired devices that signed a channel once: from then on each of their channels must be
+    /// signed (`<file>.fresh`).
+    fresh: std::collections::BTreeSet<String>,
     /// The time as last set (Unix seconds, `Node::set_time`); bindings are checked by it.
     pub(crate) wall: u64,
+}
+
+fn fresh_file(file: &Path) -> PathBuf {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".fresh");
+    PathBuf::from(name)
 }
 
 fn bound_file(file: &Path) -> PathBuf {
@@ -68,6 +77,7 @@ impl Trust {
     pub fn open(file: &Path) -> Self {
         use ultar_svckit::store::{load, StoreError};
         let peers: BTreeMap<String, Paired> = load(file).unwrap_or_default();
+        let peers_ids: std::collections::BTreeSet<String> = peers.keys().cloned().collect();
         let bound = match load(&bound_file(file)) {
             Ok(bound) => bound,
             Err(StoreError::Missing) => BTreeMap::new(),
@@ -79,6 +89,12 @@ impl Trust {
             bound,
             file: Some(file.to_owned()),
             own: None,
+            fresh: match load(&fresh_file(file)) {
+                Ok(fresh) => fresh,
+                Err(StoreError::Missing) => std::collections::BTreeSet::new(),
+                // Which devices sign their channels is not known any more: in doubt all must.
+                Err(_) => peers_ids.clone(),
+            },
             wall: 0,
         }
     }
@@ -99,6 +115,23 @@ impl Trust {
         match &self.file {
             Some(file) => ultar_svckit::store::save(&bound_file(file), &self.bound).is_ok(),
             None => true,
+        }
+    }
+
+    /// `true` when every channel of `id` must be signed by its device key.
+    pub fn wants_fresh(&self, id: &str) -> bool {
+        self.fresh.contains(id)
+    }
+
+    /// From now on every channel of the paired device `id` must be signed (it showed it does).
+    pub fn want_fresh(&mut self, id: &str) {
+        if self.peers.contains_key(id) && self.fresh.insert(id.to_owned()) {
+            if let Some(file) = &self.file {
+                if ultar_svckit::store::save(&fresh_file(file), &self.fresh).is_err() {
+                    // not kept on disk: not kept at all, so memory and file say the same
+                    self.fresh.remove(id);
+                }
+            }
         }
     }
 
@@ -180,6 +213,11 @@ impl Trust {
         let was = self.peers.remove(id).is_some() && self.save();
         if self.bound.remove(id).is_some() {
             let _ = self.save_bound();
+        }
+        if self.fresh.remove(id) {
+            if let Some(file) = &self.file {
+                let _ = ultar_svckit::store::save(&fresh_file(file), &self.fresh);
+            }
         }
         was
     }

@@ -242,3 +242,22 @@ fn only_settings_manages_routines_and_watched_folders() {
         assert!(!policy.may_subscribe(&id(other), &added), "{other}");
     }
 }
+
+/// The device key signs a mesh channel only for the mesh (OFFEN-PLAN 6.3b).
+#[test]
+fn only_the_mesh_asks_for_a_channel_proof() {
+    let policy = policy();
+    assert!(policy.may_call(&id("system.mesh"), "account", "mesh_proof"));
+    for other in [
+        "system.agentd",
+        "system.shell",
+        "app.settings",
+        "app.some-other",
+        "system.voiced",
+    ] {
+        assert!(
+            !policy.may_call(&id(other), "account", "mesh_proof"),
+            "{other}"
+        );
+    }
+}

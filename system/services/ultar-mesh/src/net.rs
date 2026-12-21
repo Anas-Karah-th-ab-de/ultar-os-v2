@@ -51,6 +51,8 @@ pub enum NetEvent {
         link: u64,
         /// Sends frames to it.
         sender: Sender,
+        /// The channel's handshake hash ([`secure::Channel::hash`]).
+        hash: [u8; 32],
     },
     /// A frame arrived on channel `link`.
     Frame {
@@ -138,6 +140,7 @@ fn run(shared: &Arc<Shared>, channel: secure::Channel) {
         key: channel.remote,
         link,
         sender: channel.sender,
+        hash: channel.hash,
     };
     let mut receiver = channel.receiver;
     let mut open = shared.events.send(up).is_ok();

@@ -858,6 +858,13 @@ subscribe = ["lock.state"]
 identity  = "system.agentd"
 subscribe = ["notify.posted", "volumes.state", "folders.added"]
 
+# The mesh asks the account service to sign the handshake hash of each of its channels with the
+# device key (OFFEN-PLAN 6.3b, `account.mesh_proof`): a copy of the mesh key and its binding on
+# another machine cannot get it. Nobody else asks.
+[[rule]]
+identity = "system.mesh"
+call     = ["account.mesh_proof"]
+
 # The person's page of the routines (Settings › Assistant › Routines, `agent.flows*`): only
 # Settings lists, keeps (the helper asks the system dialog itself), switches and deletes them.
 [[rule]]

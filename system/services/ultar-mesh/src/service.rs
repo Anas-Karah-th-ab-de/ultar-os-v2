@@ -11,6 +11,7 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
+use ultar_bus::messages::account_service::MeshProof;
 use ultar_bus::messages::launcher::{List, Role, Start};
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::mesh::{
@@ -280,6 +281,24 @@ impl MeshService {
         });
     }
 
+    /// Asks the account service to sign the handshake hash of the channel to `peer` with the
+    /// device key, and sends the signature on that channel (6.3b). Without an answer nothing is
+    /// sent: a device that keeps this device's channels signed then refuses the channel.
+    fn prove(&mut self, peer: String, hash: [u8; 32], bus: &Bus<'_, Self>) {
+        let asked = MeshProof {
+            hash: hash.iter().map(|b| format!("{b:02x}")).collect(),
+        };
+        let _ = bus.later(move |client| {
+            let proof = client
+                .call(&asked, CALL_TIME)
+                .map(|r| r.proof)
+                .unwrap_or_default();
+            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| {
+                let _ = service.runtime.prove(&peer, &hash, &proof);
+            })
+        });
+    }
+
     /// Does what is left for the host: tell the shell, open an app, publish the state.
     fn host(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {
         let mut changed = false;
@@ -303,6 +322,7 @@ impl MeshService {
                 Effect::MediaControl(m) => bus.publish(&m),
                 Effect::MediaProgress(m) => bus.publish(&m),
                 Effect::Open { offer, app, uri } => self.open(offer, app, uri, bus),
+                Effect::Prove { peer, hash } => self.prove(peer, hash, bus),
                 Effect::Changed => changed = true,
                 other => {
                     if let Some(other) = self.clip_effect(other, bus) {

@@ -168,70 +168,82 @@ fn a_flow_without_agreement_or_of_another_folder_does_not_start() {
     assert_eq!(log_sink::word(&records[0], "trigger"), Some("file"));
 }
 
-/// The person's page (Settings): a routine that starts by itself is kept only after the system
-/// dialog; it is listed as agreed, switched off it does not start, deleted it is gone.
-#[test]
-fn the_routines_page_keeps_switches_and_deletes_with_the_dialog() {
-    use std::sync::atomic::Ordering;
-    let b = bench_in("agent-trigger-page", None, None, true);
-    brain(&b, &Brain::Minimal);
-    let settings = b.world.client("app.settings");
+fn settings_with_open_session(b: &Bench) -> ultar_bus::Client {
     b.world
         .client("system.lock")
         .publish(&LockStatus { locked: false })
         .unwrap();
-    let put = FlowPut {
+    b.world.client("app.settings")
+}
+
+fn quiet_on_message() -> FlowPut {
+    FlowPut {
         name: "Quiet on message".into(),
         trigger: FlowTrigger::Message,
         words: "mute on=true".into(),
-    };
-    // no yes in the dialog: nothing kept
-    let reply = call(&settings, &put).unwrap();
+    }
+}
+
+/// Keeps the routine: without a yes nothing, with a yes it is listed as agreed. Its id.
+fn kept_after_the_dialog(b: &Bench, settings: &ultar_bus::Client) -> String {
+    use std::sync::atomic::Ordering;
+    let put = quiet_on_message();
+    let reply = call(settings, &put).unwrap();
     assert_eq!(reply.outcome, FlowPutOutcome::NotConfirmed);
     assert_eq!(*b.seen.dialogs.lock().unwrap(), ["flow_save"]);
-    assert!(call(&settings, &Flows {}).unwrap().flows.is_empty());
-    // yes: kept and agreed
+    assert!(call(settings, &Flows {}).unwrap().flows.is_empty());
     b.seen.confirm.store(true, Ordering::SeqCst);
-    assert_eq!(call(&settings, &put).unwrap().outcome, FlowPutOutcome::Kept);
-    let list = call(&settings, &Flows {}).unwrap();
+    assert_eq!(call(settings, &put).unwrap().outcome, FlowPutOutcome::Kept);
+    let list = call(settings, &Flows {}).unwrap();
     assert_eq!(list.flows.len(), 1);
-    let id = list.flows[0].id.clone();
     assert!(list.flows[0].agreed && list.flows[0].on);
     assert_eq!(list.flows[0].steps, ["mute on=true"]);
-    // words it does not understand: named, nothing kept, no dialog
+    list.flows[0].id.clone()
+}
+
+/// Words the helper does not understand are named; nothing is kept and nobody is asked.
+fn odd_words_are_named(b: &Bench, settings: &ultar_bus::Client) {
     let dialogs = b.seen.dialogs.lock().unwrap().len();
     let odd = FlowPut {
         name: "Odd".into(),
         words: "fly to the moon".into(),
-        ..put.clone()
+        ..quiet_on_message()
     };
-    let reply = call(&settings, &odd).unwrap();
+    let reply = call(settings, &odd).unwrap();
     assert_eq!(reply.not_understood.as_deref(), Some("fly to the moon"));
     assert_eq!(b.seen.dialogs.lock().unwrap().len(), dialogs);
-    // switched off: a message does not start it
+}
+
+/// Switched off a message does not start it; on again it does.
+fn off_does_not_start(b: &Bench, settings: &ultar_bus::Client, id: &str) {
     let off = FlowSwitch {
-        id: id.clone(),
+        id: id.into(),
         on: false,
     };
-    assert!(call(&settings, &off).unwrap().ok);
-    assert!(!call(&settings, &Flows {}).unwrap().flows[0].on);
-    message(&b, "hello");
+    assert!(call(settings, &off).unwrap().ok);
+    assert!(!call(settings, &Flows {}).unwrap().flows[0].on);
+    message(b, "hello");
     quiet_for(6);
-    assert_eq!(muted(&b), 0, "off, but it ran");
-    // on again: it does
-    assert!(
-        call(
-            &settings,
-            &FlowSwitch {
-                id: id.clone(),
-                on: true
-            }
-        )
-        .unwrap()
-        .ok
-    );
-    message(&b, "hello again");
-    assert!(wait_until(WAIT, || muted(&b) == 1), "on, but it never ran");
+    assert_eq!(muted(b), 0, "off, but it ran");
+    let on = FlowSwitch {
+        id: id.into(),
+        on: true,
+    };
+    assert!(call(settings, &on).unwrap().ok);
+    message(b, "hello again");
+    assert!(wait_until(WAIT, || muted(b) == 1), "on, but it never ran");
+}
+
+/// The person's page (Settings): a routine that starts by itself is kept only after the system
+/// dialog; it is listed as agreed, switched off it does not start, deleted it is gone.
+#[test]
+fn the_routines_page_keeps_switches_and_deletes_with_the_dialog() {
+    let b = bench_in("agent-trigger-page", None, None, true);
+    brain(&b, &Brain::Minimal);
+    let settings = settings_with_open_session(&b);
+    let id = kept_after_the_dialog(&b, &settings);
+    odd_words_are_named(&b, &settings);
+    off_does_not_start(&b, &settings, &id);
     // deleted: gone; the audit log has every change, without names
     assert!(call(&settings, &FlowDelete { id: id.clone() }).unwrap().ok);
     assert!(call(&settings, &Flows {}).unwrap().flows.is_empty());
@@ -242,8 +254,7 @@ fn the_routines_page_keeps_switches_and_deletes_with_the_dialog() {
         .filter_map(|r| log_sink::word(r, "what"))
         .collect();
     assert!(whats.contains(&"delete") && whats.contains(&"off"));
-    assert!(changes
-        .iter()
-        .any(|r| log_sink::word(r, "what") == Some("put")
-            && log_sink::flag(r, "agreed") == Some(true)));
+    assert!(changes.iter().any(|r| {
+        log_sink::word(r, "what") == Some("put") && log_sink::flag(r, "agreed") == Some(true)
+    }));
 }

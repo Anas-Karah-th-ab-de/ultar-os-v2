@@ -54,6 +54,12 @@ pub enum Frame {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         until: Option<u64>,
     },
+    /// The sender's device key signed this channel's handshake hash ([`crate::binding`]): the
+    /// channel is the device's own, not one of a copy of its keys. Sent after [`Frame::Bind`].
+    Fresh {
+        /// The signature (base64url).
+        proof: String,
+    },
     /// Pairing, step 1 (the device that typed the code).
     PairStart {
         /// Its key-exchange message.

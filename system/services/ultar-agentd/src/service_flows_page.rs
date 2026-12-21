@@ -132,6 +132,40 @@ fn kept(flow: &Flow, store: &Store) -> FlowPutReply {
     }
 }
 
+/// Asks the person in the system dialog to agree to `flow` starting by itself and keeps it with
+/// that agreement – or keeps nothing. Written to the audit log either way.
+fn agree_and_keep(
+    tools: &BusTools<'_>,
+    mut flow: Flow,
+    store: &Store,
+    audit_log: &crate::audit::Audit,
+) -> FlowPutReply {
+    let action = subject(&flow);
+    let agreed = tools
+        .confirmed_for(&action)
+        .is_some_and(|approval| approval.spend(&action));
+    let reply = if agreed {
+        flow.consent = Some(Consent {
+            trigger: flow.trigger.clone(),
+            at: super::super::now(),
+        });
+        kept(&flow, store)
+    } else {
+        FlowPutReply {
+            outcome: FlowPutOutcome::NotConfirmed,
+            not_understood: None,
+        }
+    };
+    let ok = reply.outcome == FlowPutOutcome::Kept;
+    audit_log.write(
+        Record::new(Level::Notice, crate::audit::KEY_FLOW)
+            .word("what", "put")
+            .flag("agreed", agreed)
+            .flag("ok", ok),
+    );
+    reply
+}
+
 impl AgentService {
     fn audit_flow(&self, what: &'static str, agreed: bool, ok: bool) {
         let record = Record::new(Level::Notice, crate::audit::KEY_FLOW)
@@ -201,7 +235,7 @@ impl AgentService {
             });
             return;
         };
-        let mut flow = match flow_of(&put) {
+        let flow = match flow_of(&put) {
             Ok(flow) => flow,
             Err(reply) => {
                 self.audit_flow("put", false, false);
@@ -218,6 +252,7 @@ impl AgentService {
         let (reach, lately) = (self.reach_words(), self.lately());
         let limits = self.limits.clone();
         let (audit_log, next) = (self.guard.audit.clone(), self.next);
+        let flow = flow;
         let started = bus.later(move |client| {
             let tools = BusTools {
                 client,
@@ -232,29 +267,7 @@ impl AgentService {
                 audit: audit_log.clone(),
                 undo: None,
             };
-            let action = subject(&flow);
-            let agreed = tools
-                .confirmed_for(&action)
-                .is_some_and(|approval| approval.spend(&action));
-            let reply = if agreed {
-                flow.consent = Some(Consent {
-                    trigger: flow.trigger.clone(),
-                    at: super::super::now(),
-                });
-                kept(&flow, &store)
-            } else {
-                FlowPutReply {
-                    outcome: FlowPutOutcome::NotConfirmed,
-                    not_understood: None,
-                }
-            };
-            let ok = reply.outcome == FlowPutOutcome::Kept;
-            audit_log.write(
-                Record::new(Level::Notice, crate::audit::KEY_FLOW)
-                    .word("what", "put")
-                    .flag("agreed", agreed)
-                    .flag("ok", ok),
-            );
+            let reply = agree_and_keep(&tools, flow, &store, &audit_log);
             let _ = request.reply(&reply);
             Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
         });
