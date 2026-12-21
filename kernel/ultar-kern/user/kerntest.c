@@ -170,7 +170,7 @@ int main(void) {
         pid_t c = fork();
         if (c == 0) { execl("/bin/sh", "sh", "-c", arg, (char *)0); _exit(100 + errno % 100); }
         int st = -1;
-        if (c > 0) waitpid(c, &st, 0);
+        if (c > 0) while (waitpid(c, &st, 0) < 0 && errno == EINTR) {}
         exec_ok = c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
         if (!exec_ok) printf("(8 KiB: status %d) ", st);
         arg[big] = 'x';
@@ -178,7 +178,7 @@ int main(void) {
         c = fork();
         if (c == 0) { execl("/bin/sh", "sh", "-c", arg, (char *)0); _exit(errno == E2BIG ? 7 : 100 + errno % 100); }
         st = -1;
-        if (c > 0) waitpid(c, &st, 0);
+        if (c > 0) while (waitpid(c, &st, 0) < 0 && errno == EINTR) {}
         too_big = c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 7;
         if (!too_big) printf("(129 KiB: status %d) ", st);
         free(arg);
