@@ -52,6 +52,76 @@ fn only_the_persons_own_surfaces_take_the_helpers_changes_back() {
     }
 }
 
+/// The words of an answer while the model writes it (`llm.piece`, OFFEN-PLAN 5.1b): only the
+/// model's bridge publishes them, only the helper follows them and asks for them.
+#[test]
+fn only_the_helper_reads_an_answer_while_the_model_writes_it() {
+    let policy = policy();
+    let pattern = Pattern::parse("llm.piece").unwrap();
+    assert!(policy.may_publish(&id("system.llmbus"), "llm.piece"));
+    assert!(policy.may_subscribe(&id("system.agentd"), &pattern));
+    assert!(policy.may_call(&id("system.agentd"), "llm", "complete_stream"));
+    for other in [
+        "system.mesh",
+        "system.shell",
+        "app.settings",
+        "app.some-other",
+    ] {
+        assert!(!policy.may_subscribe(&id(other), &pattern), "{other}");
+        assert!(!policy.may_publish(&id(other), "llm.piece"), "{other}");
+        assert!(
+            !policy.may_call(&id(other), "llm", "complete_stream"),
+            "{other}"
+        );
+    }
+    assert!(!policy.may_publish(&id("system.agentd"), "llm.piece"));
+}
+
+/// Removing a model pack (`model.remove`, OFFEN-PLAN 5.14a): Settings asks, as for an
+/// installation (the service asks an administrator itself); the helper and apps cannot.
+#[test]
+fn only_settings_asks_to_remove_a_model_pack() {
+    let policy = policy();
+    assert!(policy.may_call(&id("app.settings"), "model", "remove"));
+    for other in [
+        "system.agentd",
+        "system.mesh",
+        "system.shell",
+        "app.some-other",
+    ] {
+        assert!(!policy.may_call(&id(other), "model", "remove"), "{other}");
+    }
+}
+
+/// What the person told the helper to keep (`agent.memory*`, OFFEN-PLAN 5.3a): only Settings
+/// reads, changes and removes it – never a paired device, voice control, the shell or an app.
+#[test]
+fn only_settings_reads_and_changes_what_the_helper_keeps() {
+    let policy = policy();
+    let methods = ["memory", "memory_forget", "memory_edit"];
+    for method in methods {
+        assert!(
+            policy.may_call(&id("app.settings"), "agent", method),
+            "{method}"
+        );
+    }
+    for other in [
+        "system.mesh",
+        "system.voiced",
+        "system.agentd",
+        "system.shell",
+        "app.some-other",
+        "app.browser",
+    ] {
+        for method in methods {
+            assert!(
+                !policy.may_call(&id(other), "agent", method),
+                "{other} {method}"
+            );
+        }
+    }
+}
+
 /// The App-Builder's service (`appbuilder`): registered only by the App-Builder's cell,
 /// called only by the helper – its seven methods and nothing else (apps from templates:
 /// `app_templates`, `app_start`, `app_change`, `app_show`).
