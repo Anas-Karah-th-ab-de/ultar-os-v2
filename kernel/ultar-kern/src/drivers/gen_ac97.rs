@@ -207,21 +207,10 @@ impl Ac97 {
     }
 
     /// Lage des Controllers im Ring: Eintrag CIV, darin die schon gespielten Bytes (PICB = Rest in Werten).
-    /// CIV wird vor und nach PICB gelesen und der Blick wiederholt, solange es sich ändert: wechselt der
-    /// Controller zwischen den beiden Lesungen den Eintrag, gehört PICB zu einem anderen Eintrag, die Lage
-    /// fällt hinter den letzten Blick zurück und `advance` zählt einen ganzen Ring (65 KiB) als gespielt
-    /// (QEMU, 21.12.2026; wie Linux `snd-intel8x0`). Steht CIV nie still: Anfang des neueren Eintrags.
     fn pos(&self) -> usize {
-        let mut civ = r8(self.nabm, PO_CIV) as usize % ENTRIES;
-        for _ in 0..8 {
-            let rest = (r16(self.nabm, PO_PICB) as usize * 2).min(PART);
-            let after = r8(self.nabm, PO_CIV) as usize % ENTRIES;
-            if after == civ {
-                return (civ * PART + PART - rest) % RING;
-            }
-            civ = after;
-        }
-        civ * PART
+        let civ = r8(self.nabm, PO_CIV) as usize % ENTRIES;
+        let rest = (r16(self.nabm, PO_PICB) as usize * 2).min(PART);
+        (civ * PART + PART - rest) % RING
     }
 
     /// Folgt dem Controller; gibt den seit dem letzten Blick gespielten Bereich zurück und schiebt das

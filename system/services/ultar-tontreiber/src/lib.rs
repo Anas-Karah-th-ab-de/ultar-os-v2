@@ -150,26 +150,6 @@ pub fn ac97_position(civ: u8, picb: u16) -> u32 {
     ((civ * AC97_PART + AC97_PART - rest) % RING) as u32
 }
 
-/// AC'97: the bus master's position from one consistent look at CIV and PICB. They are two
-/// registers: when the bus master moves to the next entry between the two reads, PICB belongs to
-/// another entry than CIV and the position lands up to one entry off – behind the last look, which
-/// [`Pos::advance`] takes for a whole ring passed (65 KiB counted that the card never played, the
-/// queued sound wiped; seen under QEMU, 21.12.2026). So CIV is read before and after PICB and the
-/// look repeated while it changes (as Linux `snd-intel8x0` does); if it never holds still, the
-/// start of the newer entry, which the bus master has reached for sure.
-pub fn ac97_read_position(mut civ: impl FnMut() -> u8, mut picb: impl FnMut() -> u16) -> u32 {
-    let mut before = civ();
-    for _ in 0..8 {
-        let rest = picb();
-        let after = civ();
-        if after == before {
-            return ac97_position(after, rest);
-        }
-        before = after;
-    }
-    ((before as usize % AC97_ENTRIES * AC97_PART) % RING) as u32
-}
-
 /// AC'97: the last valid entry (LVI) one behind the current one, so the bus master never reaches
 /// the end of the list and stops.
 pub fn ac97_last(civ: u8) -> u8 {

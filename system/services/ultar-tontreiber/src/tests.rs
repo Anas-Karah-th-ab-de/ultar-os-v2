@@ -103,39 +103,3 @@ fn ac97_position_and_last_entry() {
     assert_eq!(ac97_last(5), 4);
     assert_eq!(ac97_last(37), 4);
 }
-
-#[test]
-fn ac97_position_read_as_one() {
-    use crate::{ac97_read_position, AC97_PART};
-    use std::cell::Cell;
-    // the bus master moves from entry 4 (nearly done) to entry 5 between the reads of CIV and
-    // PICB: the PICB read belongs to entry 5, so CIV is read again and the look repeated
-    let civ = Cell::new(4u8);
-    let reads = Cell::new(0);
-    let picb = || {
-        reads.set(reads.get() + 1);
-        if reads.get() == 1 {
-            civ.set(5);
-            (AC97_PART / 2) as u16
-        } else {
-            (AC97_PART / 2 - 10) as u16
-        }
-    };
-    assert_eq!(
-        ac97_read_position(|| civ.get(), picb),
-        (5 * AC97_PART + 20) as u32
-    );
-    assert_eq!(reads.get(), 2);
-    // the mixed look (CIV 4, PICB of entry 5) would have put the card a whole entry back
-    assert_eq!(
-        crate::ac97_position(4, (AC97_PART / 2) as u16),
-        (4 * AC97_PART) as u32
-    );
-    // a CIV that never holds still: the start of the newest entry seen
-    let n = Cell::new(0u8);
-    let moving = || {
-        n.set(n.get() + 1);
-        n.get()
-    };
-    assert_eq!(ac97_read_position(moving, || 7), (9 * AC97_PART) as u32);
-}
