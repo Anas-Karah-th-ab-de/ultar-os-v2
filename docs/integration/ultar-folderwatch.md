@@ -1,6 +1,6 @@
 # ultar-folderwatch: der Ordnerwächter (Auslöser „neue Datei in einem Ordner“ der Helfer-Abläufe)
 
-Stand: 21.12.2026 · geprüft gegen Zweig `offen/ent3-beglaubigung-ausloeser` (PR #204, OFFEN-PLAN 5.10) · Beleg: Linux (.163, 21.12.2026: `cargo test --locked -p ultar-folderwatch` grün, Prozesstest am echten Bus); QEMU (.163, 21.12.2026: `tools/kern-test/dienste-e2e.sh` siehe „Prüfung“); Gerät unbelegt
+Stand: 21.12.2026 · geprüft gegen Zweig `offen/ent3-beglaubigung-ausloeser` (PR #204, OFFEN-PLAN 5.10) · Beleg: Linux (.163, 21.12.2026: `cargo test --locked -p ultar-folderwatch` grün, Prozesstest am echten Bus); QEMU (.163, TCG, Ultar-Kern 0.9.8, 21.12.2026, Zweigstand e3c1c8c: `tools/kern-test/dienste-e2e.sh` „DIENSTE: ALLES OK“); Gerät unbelegt
 
 ## Zweck
 

@@ -565,8 +565,14 @@ SMS/Chat, empfangene Datei nur `file:///`), `tests/flow_triggers.rs` (2, echter 
 sofort wieder `too_soon`; ohne Zustimmung und in falschem Ordner nichts, Gegenprobe im richtigen Ordner läuft),
 `tests/undo.rs` (Gegenprobe: zeitgesteuert ohne Zustimmung läuft nicht, mit Zustimmung wie vorher), `ultar-busd`
 `the_helper_follows_the_events_that_start_flows_and_makes_none`. QEMU (TCG, Ultar-Kern 0.9.8, 21.12.2026, Zweigstand
-b2e93e2): die 14 Unit-Tests der Abläufe (`flows`) statisch auf dem Ultar-Kern grün; der Helfer am Bus im System nicht.
-Nicht am Gerät.
+b2e93e2): die 14 Unit-Tests der Abläufe (`flows`) statisch auf dem Ultar-Kern grün. Seite und Ordner (21.12.2026, Linux .163):
+`tests/flow_triggers.rs` `the_routines_page_keeps_switches_and_deletes_with_the_dialog` (Seite mit Systemdialog,
+nicht verstandene Worte genannt, ausgeschaltet startet nichts), `flows_tests.rs` (Ordner nur mit eigener Kennung),
+`ultar-settings` `tests/flows.rs`. **Im System** (QEMU/TCG, Ultar-Kern 0.9.8, Zweigstand e3c1c8c):
+`tools/kern-test/dienste-e2e.sh` „DIENSTE: ALLES OK“ – der Helfer läuft mit `agentd.toml` unter `ultar-init` am Bus,
+die Einstellungen listen, speichern, schalten aus und löschen einen Ablauf; der Ordnerwächter meldet eine neue Datei als
+Kennung allein. Gegenprobe: mit `pids.max = 16` endete der Helfer beim Start (acht gefolgte Themen = acht Fäden),
+heute 32. Nicht am Gerät.
 
 Tests im Baum (120 Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux,
 auf dem zusammengeführten Stand von Handbuch und App-Builder: 75 Unit-Tests unter `src/`, 45 Integrationstests in zehn Dateien unter `tests/`). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und
