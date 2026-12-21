@@ -11,6 +11,7 @@ members = [
     "system/core/ultar-verity",
     "system/core/ultar-zufall",
     "system/core/ultar-sysfilter",
+    "system/core/ultar-integritaet",
     "system/core/ultar-luks",
     "system/core/ultar-ext4grow",
     "system/core/ultar-service",

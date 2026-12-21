@@ -267,6 +267,10 @@ pub struct Plan {
     /// enrolment record on `ULTAR-BOOTCTL` (`ultar_slots::seal`), which the loader seals in the TPM
     /// at the first start and overwrites at once; [`Plan::encrypt`] then holds the recovery key.
     pub seal_pin: Option<crate::secret::Secret>,
+    /// P3.6 (decision of the owner 2026-12-21): the encrypted data partition carries a checksum per
+    /// block (`ultar-integritaet`: an HMAC mark per sector, the kernel refuses a changed block).
+    /// On by default; only for an encrypted data partition.
+    pub integrity: bool,
 }
 
 /// Whole disk: the data partition (the last one) takes the rest of the disk, MiB aligned
@@ -301,7 +305,12 @@ impl Plan {
             let install::Fill::Copy((first, last)) = self.layout[i].fill else {
                 return Err(EngineError::Gpt);
             };
-            let need = install::align(last - first + 1) + LUKS_RESERVE;
+            let data = if self.integrity {
+                ultar_luks::pruefsumme::segment_bytes((last - first + 1) * 512) / 512
+            } else {
+                last - first + 1
+            };
+            let need = install::align(data) + LUKS_RESERVE;
             if self.keep.is_none() {
                 self.layout[i].sectors = self.layout[i].sectors.max(need);
                 let total = install::needed(&self.layout) * 512;
@@ -346,6 +355,7 @@ impl Plan {
             encrypt: None,
             luks: ultar_luks::Params::INSTALL,
             seal_pin: None,
+            integrity: true,
         })
     }
 
@@ -377,6 +387,7 @@ impl Plan {
             encrypt: None,
             luks: ultar_luks::Params::INSTALL,
             seal_pin: None,
+            integrity: true,
         })
     }
 
@@ -430,6 +441,7 @@ impl Plan {
             encrypt: None,
             luks: ultar_luks::Params::INSTALL,
             seal_pin: None,
+            integrity: true,
         })
     }
 

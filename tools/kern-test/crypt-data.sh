@@ -88,3 +88,61 @@ EOF
 [ "$fail" = 0 ] || { tail -30 "$W/log3"; exit 1; }
 cp "$W/screen.ppm" "${SCREEN_OUT:-/tmp}/ultar-unlock-screen.ppm" 2>/dev/null || true
 echo "ok    ultar-unlock: drawn on the framebuffer, wrong passphrase refused, right one opens /data"
+
+# 4) checksum per block (P3.6, ultar-integritaet): `ultar-luks format --pruefsumme`, the kernel finds the
+# head, reads and writes /data through the marks. Then one byte of the sector that holds probe.txt is
+# changed on the disk: the next start refuses that block (EIO, kernel line "[integritaet] ... Block N",
+# /proc/ultar/integritaet counts it). Throughput with and without checksums (32 MiB written with fsync,
+# read cold after a restart) is printed as "TEMPO"; the busybox of the image times it from /proc/uptime.
+if [ "${PRUEFSUMME:-1}" = 1 ] && mtype -i "$W/esp.img" ::/bin/busybox >/dev/null 2>&1; then
+  mke2fs -q -t ext4 -d "$W/tree" "$W/plain3.img" 96M
+  for v in mit ohne; do
+    truncate -s 128M "$W/v-$v.img"
+    if [ $v = mit ]; then echo "$PASS" | "$TOOL" format "$W/v-$v.img" "$W/plain3.img" --test --pruefsumme
+    else echo "$PASS" | "$TOOL" format "$W/v-$v.img" "$W/plain3.img" --test; fi
+    python3 tools/kern-test/gptimg.py "$W/d-$v.img" "ultar-data:linux:$W/v-$v.img"
+  done
+  OFF=$(echo "$PASS" | "$TOOL" check "$W/v-mit.img" | sed -n 's/^ok offset=//p')
+  BLK3=$(debugfs -R "bmap /probe.txt 0" "$W/plain3.img" 2>/dev/null | tr -d ' \n')
+  BS3=$(dumpe2fs -h "$W/plain3.img" 2>/dev/null | awk -F: '/^Block size/ {gsub(/ /,"",$2); print $2}')
+  cat > "$W/tempo.sh" <<'EOF'
+# TEMPO-SCHREIBEN / TEMPO-LESEN <start> <end> in seconds since boot (/proc/uptime)
+a=$(/bin/busybox cut -d" " -f1 /proc/uptime)
+if [ "$1" = schreiben ]; then /bin/busybox dd if=/dev/zero of=/data/tempo bs=1M count=32 conv=fsync 2>/dev/null
+else /bin/busybox cat /data/tempo > /dev/null; fi
+b=$(/bin/busybox cut -d" " -f1 /proc/uptime)
+echo "TEMPO-$1 $a $b"
+EOF
+  mcopy -o -i "$W/esp.img" "$W/tempo.sh" ::/bin/tempo.sh
+  T="/bin/busybox sh /bin/tempo.sh schreiben"
+  R="/bin/busybox sh /bin/tempo.sh lesen"
+  run4() { # disk, log, commands...
+    local d=$1 l=$2; shift 2
+    QARGS="-drive file=$d,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" SMP=2 MEM=1024 WAIT=15 \
+      timeout 400 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" "$@" > "$l" 2>&1 || true
+  }
+  for v in mit ohne; do
+    run4 "$W/d-$v.img" "$W/log4-$v-a" "/bin/cat /proc/ultar/integritaet" "/bin/cat /data/probe.txt" "$T"
+    run4 "$W/d-$v.img" "$W/log4-$v-b" "$R" "/bin/cat /data/probe.txt"
+    for x in a b; do grep -ao "TEMPO-[a-z]* [0-9.]* [0-9.]*" "$W/log4-$v-$x" | awk -v v=$v '{printf "TEMPO %s %s %.2f s fuer 32 MiB\n", v, $1, $3-$2}'; done
+  done
+  grep -aq "pruefsumme an" "$W/log4-mit-a" || { echo "FAIL  the kernel did not switch the checksums on"; fail=1; }
+  grep -aq "pruefsumme aus" "$W/log4-ohne-a" || { echo "FAIL  a volume without checksums was taken for one with"; fail=1; }
+  for v in mit ohne; do grep -aq "ultar luks probe" "$W/log4-$v-b" || { echo "FAIL  /data ($v) not readable after the restart"; fail=1; }; done
+  # counter-check: one byte of the sector that holds probe.txt (physical sector of logical L: 1 + L/16*17 + L%16)
+  L=$(( BLK3 * BS3 / 512 ))
+  P=$(( 1048576 + OFF + (1 + L / 16 * 17 + L % 16) * 512 + 9 ))
+  python3 - "$W/d-mit.img" "$P" <<'EOF'
+import sys
+p, at = sys.argv[1], int(sys.argv[2])
+with open(p, "r+b") as f:
+    f.seek(at); b = f.read(1); f.seek(at); f.write(bytes([b[0] ^ 0x20]))
+EOF
+  run4 "$W/d-mit.img" "$W/log4-mit-c" "/bin/cat /data/probe.txt" "/bin/cat /proc/ultar/integritaet"
+  grep -aq "\[integritaet\] /data: Block $L veraendert" "$W/log4-mit-c" || { echo "FAIL  the changed block $L was not reported"; grep -a "integritaet\|probe" "$W/log4-mit-c" | tail -8; fail=1; }
+  grep -aq "ultar luks probe" "$W/log4-mit-c" && { echo "FAIL  the changed block was read"; fail=1; }
+  grep -aq "^manipuliert [1-9]" "$W/log4-mit-c" || { echo "FAIL  /proc/ultar/integritaet did not count it"; fail=1; }
+  grep -aqiE "kernel panic|PANIK" "$W"/log4-* && { echo "FAIL  kernel panic"; fail=1; }
+  [ "$fail" = 0 ] || { tail -30 "$W/log4-mit-c"; exit 1; }
+  echo "ok    PRUEFSUMME: head found, /data through the marks, changed block $L refused and counted (QEMU)"
+fi

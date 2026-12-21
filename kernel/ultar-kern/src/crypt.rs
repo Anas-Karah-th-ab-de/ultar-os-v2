@@ -10,6 +10,13 @@
 //! data segment and mounts it as `/data` – only if it holds an ext4 file system, so a wrong
 //! key is refused (`EKEYREJECTED`) instead of being mounted.
 //!
+//! Checksum per block (P3.6, decision of the owner 2026-12-21): a data segment that starts with a valid
+//! `ultar-integritaet` head (`ULTINT01`, MAC with a key derived from the master key) is read and written
+//! through that crate – an HMAC-SHA256 mark per sector in sectors of their own between the data; a
+//! sector whose mark does not match is not handed to the file system (`EIO`), the kernel log names it
+//! and `/proc/ultar/integritaet` counts it. A segment without the head is mapped as before; one with
+//! the mark of a head that does not verify is refused (`EKEYREJECTED`).
+//!
 //! Ciphers: RustCrypto `aes` (software, constant-time fixsliced: the kernel does not save
 //! SSE state, `--cfg aes_force_soft` in `.cargo/config.toml`) and `xts-mode`.
 
@@ -46,6 +53,68 @@ pub struct Mapping {
     sectors: u64,
     /// The key schedule; `None` after [`wipe_keys`] (power off, restart): every access fails.
     xts: Mutex<Option<Xts128<Aes256>>>,
+    /// Checksum per block (`ultar-integritaet`): `sectors` counts the usable sectors then, the data
+    /// segment's own sector numbers are the crate's (head at 0).
+    integ: Option<ultar_integritaet::Integritaet>,
+}
+
+/// Sectors refused because their mark did not match, and the last one (`/proc/ultar/integritaet`).
+static MANIPULIERT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static LETZTER: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(u64::MAX);
+static INTEG_AN: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+
+/// `/proc/ultar/integritaet`: `an`/`aus`, refused sectors, the last one.
+pub fn integritaet_text() -> String {
+    use core::sync::atomic::Ordering::Relaxed;
+    let l = LETZTER.load(Relaxed);
+    alloc::format!(
+        "pruefsumme {}\nmanipuliert {}\nletzter {}\n",
+        if INTEG_AN.load(Relaxed) { "an" } else { "aus" },
+        MANIPULIERT.load(Relaxed),
+        if l == u64::MAX { String::from("-") } else { alloc::format!("{l}") }
+    )
+}
+
+/// The data segment as the crate sees it: sector `n` is sector `first + n` of device `dev`.
+struct Segment<'a> {
+    dev: &'a mut dyn BlockDev,
+    first: u64,
+}
+
+impl ultar_integritaet::Platte for Segment<'_> {
+    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> core::result::Result<(), ()> {
+        self.dev.read(self.first + sektor, buf).map_err(|_| ())
+    }
+    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> core::result::Result<(), ()> {
+        self.dev.write(self.first + sektor, buf).map_err(|_| ())
+    }
+}
+
+/// The data sectors' cipher (tweak = logical sector number, as without marks).
+struct XtsChiffre<'a>(&'a Xts128<Aes256>);
+
+impl ultar_integritaet::Chiffre for XtsChiffre<'_> {
+    fn verschluesseln(&self, lba: u64, buf: &mut [u8]) {
+        self.0.encrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default);
+    }
+    fn entschluesseln(&self, lba: u64, buf: &mut [u8]) {
+        self.0.decrypt_area(buf, SECTOR as usize, u128::from(lba), get_tweak_default);
+    }
+}
+
+fn integ_error(e: ultar_integritaet::Fehler) -> String {
+    use core::sync::atomic::Ordering::Relaxed;
+    match e {
+        ultar_integritaet::Fehler::Manipuliert(lba) => {
+            MANIPULIERT.fetch_add(1, Relaxed);
+            LETZTER.store(lba, Relaxed);
+            crate::kprintln!("[integritaet] /data: Block {lba} veraendert (Pruefsumme stimmt nicht) - nicht gelesen");
+            String::from("integrity: block changed")
+        }
+        ultar_integritaet::Fehler::Platte => String::from("device error"),
+        ultar_integritaet::Fehler::Ausserhalb => String::from("outside the encrypted area"),
+        ultar_integritaet::Fehler::Zwischenspeicher => String::from("no memory"),
+    }
 }
 
 /// Every mapping made, for [`wipe_keys`].
@@ -87,6 +156,12 @@ impl Mapping {
     }
 
     pub fn read(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, buf: &mut [u8]) -> Result<()> {
+        if let Some(integ) = &self.integ {
+            let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+            let xts = self.xts.lock();
+            let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
+            return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, buf).map_err(integ_error);
+        }
         let at = self.place(lba, buf.len())?;
         bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.read(at, buf)?;
         let xts = self.xts.lock();
@@ -96,6 +171,15 @@ impl Mapping {
     }
 
     pub fn write(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, data: &[u8]) -> Result<()> {
+        if let Some(integ) = &self.integ {
+            let mut scratch = crate::mem::try_vec(data.len()).ok_or_else(|| String::from("no memory"))?;
+            let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
+            let xts = self.xts.lock();
+            let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
+            let r = integ.schreiben(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, data, &mut scratch);
+            wipe(&mut scratch);
+            return r.map_err(integ_error);
+        }
         let at = self.place(lba, data.len())?;
         let mut sealed = crate::mem::try_vec(data.len()).ok_or_else(|| String::from("no memory"))?;
         sealed.copy_from_slice(data);
@@ -294,8 +378,31 @@ fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(),
         return Err(-EINVAL);
     }
     let xts = Xts128::new(Aes256::new(GenericArray::from_slice(&key[..32])), Aes256::new(GenericArray::from_slice(&key[32..])));
+    let marken = ultar_integritaet::Schluessel::ableiten(&key[..]);
     wipe(&mut key[..]);
-    let map = Arc::new(Mapping { inner: l.disk, first: l.first + off / SECTOR, sectors: l.sectors - off / SECTOR, xts: Mutex::new(Some(xts)) });
+    let (first, physical) = (l.first + off / SECTOR, l.sectors - off / SECTOR);
+    // checksum per block: a valid head in the segment's first sector switches it on; the mark of a
+    // head that does not verify (changed, or another key) is refused rather than read without checks
+    let integ = {
+        let mut head = [0u8; SECTOR as usize];
+        let mut bl = BLOCK.lock();
+        let dev = bl.get_mut(l.disk).ok_or(-EINVAL)?;
+        dev.read(first, &mut head).map_err(|_| -EINVAL)?;
+        if ultar_integritaet::hat_kennung(&head) {
+            match ultar_integritaet::kopf_pruefen(&marken, &head) {
+                Some(n) if n <= ultar_integritaet::nutzbar(physical) => Some(ultar_integritaet::Integritaet::neu(marken, n)),
+                _ => {
+                    crate::kprintln!("[integritaet] Kopf der Pruefsummen ungueltig (veraendert oder falscher Schluessel) - /data nicht geoeffnet");
+                    return Err(-EKEYREJECTED);
+                }
+            }
+        } else {
+            None
+        }
+    };
+    let sectors = integ.as_ref().map_or(physical, |i| i.sektoren());
+    INTEG_AN.store(integ.is_some(), core::sync::atomic::Ordering::Relaxed);
+    let map = Arc::new(Mapping { inner: l.disk, first, sectors, xts: Mutex::new(Some(xts)), integ });
     let keep = map.clone();
     let index = {
         let mut bl = BLOCK.lock();

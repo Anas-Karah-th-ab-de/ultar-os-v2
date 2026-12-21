@@ -1,0 +1,14 @@
+[package]
+name = "ultar-integritaet"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Prüfsumme je Block für die verschlüsselte Datenpartition (/data): HMAC-SHA256 je 512-Byte-Sektor über Sektornummer und Chiffretext, Marken in eigenen Sektoren zwischen den Daten, zwei Marken je Sektor statt eines Journals – no_std, ohne Hardwarezugriff, auf dem Wirt getestet; benutzt vom Kern (crypt.rs), von ultar-luks und vom Installer"
+
+[lib]
+name = "ultar_integritaet"
+path = "src/lib.rs"
+
+[dependencies]
+sha2 = { version = "0.10", default-features = false }

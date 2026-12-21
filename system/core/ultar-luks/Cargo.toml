@@ -29,3 +29,5 @@ ultar-hal-system = { path = "../../hal/ultar-hal-system" }
 # VS-1: PIN rule of the TPM-sealed key
 ultar-slots = { path = "../ultar-slots" }
 ultar-brand = { path = "../ultar-brand" }
+# P3.6: checksum per block of the data segment
+ultar-integritaet = { path = "../ultar-integritaet" }

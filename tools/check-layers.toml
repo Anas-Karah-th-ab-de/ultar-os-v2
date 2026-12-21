@@ -79,11 +79,12 @@ crates = ["drivers/kernel"]
 # the random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests; no_std,
 # no dependencies, tested on the host);
 # and the system call filter (allow list per process, profiles; no_std, no dependencies, one source
-# for the kernel that enforces it and ultar-sys/the launcher that ask for it)
+# for the kernel that enforces it and ultar-sys/the launcher that ask for it); the checksum per block of
+# the data partition (ultar-integritaet: no_std, only sha2, one layout for kernel, ultar-luks and installer)
 [[allow]]
 from = "kernel"
 to = "system-core"
-crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter", "system/core/ultar-verity"]
+crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter", "system/core/ultar-verity", "system/core/ultar-integritaet"]
 
 # drivers -> driver package format only
 [[allow]]
