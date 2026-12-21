@@ -1,6 +1,6 @@
 # ultar-profile and ultar-hal – device profile and hardware traits
 
-Status: 2026-12-20 · checked against `main` f27261d · Evidence: Linux (crate tests with the mock backend)
+Status: 2026-12-21 (which crates implement the traits, OFFEN-PLAN 4.14) / 2026-12-20 · checked against `main` 93c369e resp. f27261d · Evidence: Linux (crate tests with the mock backend)
 
 ## Purpose
 
@@ -85,6 +85,21 @@ Clocks and "random" numbers are fixed, so runs are reproducible.
 - **Tests of any crate**: `ultar-hal = { ..., features = ["mock"] }` as dev-dependency.
 - **init / service files**: `Edition::matches` for `editions = [...]`.
 
+### Who implements what (code search 2026-12-21, `main` 93c369e)
+
+- `ProfileSource` (`ultar-profile`): `MemorySource` (tests, development) and **`SystemSource`** in `ultar-hal-system`
+  (reads `/proc/ultar/geraet` and the files of the running system; `SystemSource::running()` is used e.g. in
+  `ultar-powerd`'s `examples/dienstetest`). The earlier note "no `ProfileSource` besides `MemorySource`" was wrong.
+- `Backend` (`ultar-hal`): only `BackendSet` (the choice among backends), `MockBackend` and a test type. No real
+  device backend implements the whole trait; services use the single traits directly.
+- `ultar-hal-linux` implements `ultar_hal::Power` (`LinuxPower`, used by `ultar-powerd`) and its own sound trait
+  `CardControls`; its other modules (block, rfkill, Bluetooth, uinput, V4L2, network interfaces, PTY) are wrappers with
+  their own types, not `ultar-hal` traits.
+- `ultar-hal-gfx` implements `ultar_hal::Display` (`fbdev`, `decon`) and `ultar_hal::Input` (`Evdev`).
+- `ultar-hal-netlink` implements no `ultar-hal` trait (rtnetlink/nl80211 for `ultar-netd`).
+- `ultar-hal-system` implements `ProfileSource` and parses the kernel's device files (`hardware::device_info`, since
+  2026-12-21 also the HDA interrupt line `ton-irq`).
+
 ## Behaviour and limits
 
 ### `choose_mode` rules (first match wins)
@@ -128,7 +143,7 @@ Clocks and "random" numbers are fixed, so runs are reproducible.
 
 ## Open
 
-- see OFFEN-PLAN 4.14.
+- see OFFEN-PLAN KM-1.
 
 ## History
 

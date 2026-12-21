@@ -310,3 +310,38 @@ fn an_app_saves_through_the_launcher_and_a_refused_save_leaves_the_file_whole() 
     assert_eq!((name.as_str(), size), ("draft.txt", 14));
     assert!(ultar_pick::offer(&w.editor, stranger.file()).is_none());
 }
+
+#[test]
+fn what_an_app_left_unfinished_is_cleared_when_it_ends() {
+    let w = world("ended", PASS);
+    // "save as" twice: one file the editor never writes, one it writes
+    let never = w.areas.join("documents/never.txt");
+    let written = w.areas.join("documents/written.txt");
+    let (_, mut fds) = w
+        .pick(Purpose::Save, "", |t| vec![World::chose(t, &never)])
+        .unwrap();
+    drop(fds.remove(0));
+    let (_, mut fds) = w
+        .pick(Purpose::Save, "", |t| vec![World::chose(t, &written)])
+        .unwrap();
+    File::from(fds.remove(0)).write_all(b"kept").unwrap();
+    // an existing file it began to save into and never finished
+    let letter = w.write("documents/letter.txt", b"old");
+    let file = w.edit(&letter);
+    let (_, copy) = w.save_begin(&file).unwrap();
+    drop(copy);
+    assert_eq!(w.copies("documents").len(), 1);
+    // another app's empty file stays
+    assert!(never.exists());
+    assert_eq!(w.handover.app_ended("app.pdf"), 0);
+    assert!(never.exists() && w.copies("documents").len() == 1);
+    // the editor ended: the empty new file and the copy go, everything written stays
+    assert_eq!(w.handover.app_ended("app.editor"), 2);
+    assert!(!never.exists());
+    assert_eq!(std::fs::read(&written).unwrap(), b"kept");
+    assert_eq!(std::fs::read(&letter).unwrap(), b"old");
+    assert!(w.copies("documents").is_empty());
+    // and nothing chosen for it is left: its old descriptor saves nothing any more
+    assert!(refused(w.save_begin(&file), ERROR_INVALID));
+    assert_eq!(w.handover.app_ended("app.editor"), 0);
+}

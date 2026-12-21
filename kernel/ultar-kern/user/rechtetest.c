@@ -666,7 +666,26 @@ static int ext4_private(void) {
     check("ext4: die neue Datei gehört dem, der sie anlegte (0600)", mode_is(tmp, S_IFREG | 0600, ALICE, STAFF));
     check("ext4: rename nimmt Modus und Besitzer mit", rename(tmp, fin) == 0 && mode_is(fin, S_IFREG | 0600, ALICE, STAFF));
     check("ext4: der Besitzer darf chmod nach dem rename", chmod(fin, 0400) == 0 && mode_is(fin, S_IFREG | 0400, ALICE, STAFF));
+    /* /proc/<pid> belongs to the process's effective ids (OFFEN-PLAN 3.27: busybox ps named everyone root) */
+    char me[48];
+    snprintf(me, sizeof me, "/proc/%d", (int)getpid());
+    struct stat a, b;
+    check("/proc/<pid> und /proc/self/status gehören der wirksamen Kennung des Prozesses",
+          stat(me, &a) == 0 && a.st_uid == ALICE && a.st_gid == STAFF && stat("/proc/self/status", &b) == 0 && b.st_uid == ALICE);
+    snprintf(me, sizeof me, "/proc/%d", (int)getppid());
+    check("/proc/<pid> des Elternprozesses (root) gehört weiter root", stat(me, &a) == 0 && a.st_uid == 0);
     return fails;
+}
+
+/* one device number per place (OFFEN-PLAN 3.27: st_dev was 1 for everything): the ext4 at `dir`, the RAM
+ * layer (/tmp), /proc and /dev differ; a file and a folder on the ext4 share its number */
+static int devices_differ(const char *dir, const char *file) {
+    struct stat d, f, t, p, v;
+    if (stat(dir, &d) || stat(file, &f) || stat("/tmp", &t) || stat("/proc", &p) || stat("/dev/null", &v)) return 0;
+    if (d.st_dev == t.st_dev || d.st_dev == p.st_dev || d.st_dev == v.st_dev || t.st_dev == p.st_dev || p.st_dev == v.st_dev || f.st_dev != d.st_dev)
+        say("       (st_dev: %s %lx, Datei %lx, /tmp %lx, /proc %lx, /dev/null %lx)\n", dir, (unsigned long)d.st_dev, (unsigned long)f.st_dev,
+            (unsigned long)t.st_dev, (unsigned long)p.st_dev, (unsigned long)v.st_dev);
+    return d.st_dev != t.st_dev && d.st_dev != p.st_dev && d.st_dev != v.st_dev && t.st_dev != p.st_dev && p.st_dev != v.st_dev && f.st_dev == d.st_dev;
 }
 
 /* write below `dir` (a writable ext4), then wait: the host looks at the disk while the file is still open */
@@ -681,6 +700,7 @@ static int ext4_part(const char *dir) {
     check("ext4: fsync", fsync(fd) == 0);
     check("ext4: chmod 0640 und chown 1000:100 stehen im Inode (stat)", chmod(path, 0640) == 0 && chown(path, ALICE, STAFF) == 0 && mode_is(path, S_IFREG | 0640, ALICE, STAFF));
     check("ext4: Verzeichnis 0750 für 2000:200", mkdir(sub, 0750) == 0 && chown(sub, BOB, OTHERS) == 0 && mode_is(sub, S_IFDIR | 0750, BOB, OTHERS));
+    check("st_dev: ext4, RAM-Schicht, /proc und /dev haben je eine eigene Gerätenummer", devices_differ(dir, path));
     char own[128];
     snprintf(own, sizeof own, "%s/rt-eigen", dir);
     ext4_dir = dir;

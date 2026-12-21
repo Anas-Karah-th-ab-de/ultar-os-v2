@@ -269,7 +269,8 @@ impl Launcher {
         }
         public_roots(&config);
         let handover =
-            crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group);
+            crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group)
+                .with_drives(config.paths.apps.drives_root.clone());
         let store = Store::open(&config.paths.state_dir, config.uids)?;
         end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());

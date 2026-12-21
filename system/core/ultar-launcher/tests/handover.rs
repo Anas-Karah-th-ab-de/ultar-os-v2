@@ -382,3 +382,41 @@ fn a_choice_in_the_picker_gives_a_ticket_for_the_sender_and_no_file_to_the_asker
     let asked = w.ask(call(), Purpose::File, |t| vec![World::chose(t, &folder)]);
     assert!(refused(asked, ERROR_INVALID));
 }
+
+#[test]
+fn a_file_on_a_drive_is_handed_over_for_reading_only() {
+    let w = world("drive", PASS);
+    let on_stick = w.dir.join("drives/stick/فيلم.txt");
+    std::fs::write(&on_stick, b"from the stick").unwrap();
+    let (reply, mut fds) = w
+        .pick(Purpose::File, "", |t| vec![World::chose(t, &on_stick)])
+        .unwrap();
+    assert_eq!(reply.name.as_deref(), Some("فيلم.txt"));
+    let mut file = File::from(fds.remove(0));
+    assert_eq!(read(&mut file).unwrap(), b"from the stick");
+    assert!(file.write_all(b"x").is_err(), "read-only");
+    // no edit, no "save as", and no save into it through a copy beside it
+    let edit = w.pick(Purpose::Edit, "", |t| vec![World::chose(t, &on_stick)]);
+    assert!(refused(edit, ERROR_INVALID));
+    let new = w.dir.join("drives/stick/new.txt");
+    let save = w.pick(Purpose::Save, "", |t| vec![World::chose(t, &new)]);
+    assert!(refused(save, ERROR_INVALID));
+    assert!(!new.exists());
+    assert!(w.save_begin(&file).is_err());
+    assert_eq!(std::fs::read(&on_stick).unwrap(), b"from the stick");
+    // the drive itself, a folder on it, a link on it and a place beside the drives root: nothing
+    let outside = w.dir.join("outside.txt");
+    std::fs::write(&outside, b"no").unwrap();
+    std::os::unix::fs::symlink(&outside, w.dir.join("drives/stick/link.txt")).unwrap();
+    std::fs::create_dir_all(w.dir.join("drives/stick/sub")).unwrap();
+    for bad in [
+        w.dir.join("drives/stick"),
+        w.dir.join("drives/stick/sub"),
+        w.dir.join("drives/stick/link.txt"),
+        w.dir.join("drives/stick/missing.txt"),
+        outside.clone(),
+    ] {
+        let got = w.pick(Purpose::File, "", |t| vec![World::chose(t, &bad)]);
+        assert!(refused(got, ERROR_INVALID), "{}", bad.display());
+    }
+}

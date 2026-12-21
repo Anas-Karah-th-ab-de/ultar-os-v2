@@ -1,9 +1,10 @@
-//! A USB sound card (USB Audio Class 1.0, 16-bit PCM: headset, USB speaker, microphone) behind the
+//! A USB sound card (USB Audio Class 1.0 and 2.0, 16-bit PCM: headset, USB speaker, microphone) behind the
 //! controller. Its node stays in the kernel (`/dev/ultar/pcm-usb0`, `mic-usb0` without an output)
 //! behind the sound bridge of the device handle (`UPCI_SND_*`); this process only moves sound. One
 //! card per controller is served (the bridge has one place for a USB card).
 //!
-//! * Plugged in: only the descriptors are read (`ultar_uac::desc`) and the card is announced.
+//! * Plugged in: the descriptors are read (`ultar_uac::desc`), a class 2.0 card is asked for the
+//!   rates of its clocks (RANGE, `ultar_uac::v2`), and the card is announced.
 //! * While a program holds the node: the isochronous endpoints are configured, the alternate
 //!   settings selected, the rate set where the card has a control for it, and [`TDS`] transfers
 //!   per direction stay queued. Without sound to play a packet carries silence.
@@ -21,6 +22,7 @@ use ultar_hal_pci::MAX_SOUND_IO;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
+use ultar_uac::v2;
 use ultar_uac::SYSTEM_RATE;
 use ultar_usbtreiber::{iso_interval, trb, Event};
 
@@ -265,9 +267,18 @@ impl Sound {
 }
 
 impl Usb<'_> {
+    /// RANGE of the sampling frequency control of a class 2.0 clock: the raw answer.
+    fn clock_ranges(&mut self, d: &mut UsbDevice, clock: &v2::Clock) -> Option<Vec<u8>> {
+        let req = v2::range_request(clock);
+        // the answer lands in the device's page (one page; the request asks for less)
+        let got = self.control(d, req)?.min(usize::from(req.4)).min(PAGE);
+        let mut answer = vec![0u8; got];
+        self.c.a.read(d.buf, &mut answer).then_some(answer)
+    }
+
     /// Announces the sound card of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn sound_attach(&mut self, d: &mut UsbDevice, cd: &[u8]) -> Option<String> {
-        let layout = desc::layout(cd)?;
+        let layout = desc::layout_with(cd, |clock| self.clock_ranges(d, clock))?;
         if self.devs.iter().any(|o| o.sound.is_some()) {
             return Some("tonkarte (eine zweite wird nicht bedient)".into());
         }
@@ -385,8 +396,18 @@ impl Usb<'_> {
             self.sound_release(&dir);
             return Err(io::Error::other("einstellung waehlen fehlgeschlagen"));
         }
-        // a card that refuses keeps the rate its descriptor names
-        if ch.alt.rate_control {
+        // class 2.0: the selector on the way, then the clock's rate (a refusal keeps its rate)
+        if let Some(clock) = ch.alt.clock {
+            if let Some((req, pin)) = v2::selector_request(&clock) {
+                self.c.a.write(d.buf, &[pin]);
+                self.control(d, req);
+            }
+            if clock.programmable {
+                self.c.a.write(d.buf, &v2::rate_bytes(ch.rate));
+                self.control(d, v2::set_rate_request(&clock));
+            }
+        } else if ch.alt.rate_control {
+            // a card that refuses keeps the rate its descriptor names
             self.c.a.write(d.buf, &desc::rate_bytes(ch.rate));
             let req = (0x22, SET_CUR, SAMPLING_FREQ, ch.alt.ep as u16, 3);
             self.control(d, req);
