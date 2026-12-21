@@ -1,0 +1,24 @@
+[package]
+name = "ultar-folderwatch"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Folder watch of Ultar OS: tells only the id of a watched folder of the person when something new is in it (system services, area 4)"
+
+[lib]
+name = "ultar_folderwatch"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-folderwatch"
+path = "src/bin/ultar-folderwatch.rs"
+
+[dependencies]
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+serde = { version = "1", features = ["derive"] }
+
+[dev-dependencies]
+ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

@@ -31,7 +31,7 @@ register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card",
            "agent.operating"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
-             "notify.posted", "volumes.state", "mesh.received"]
+             "notify.posted", "volumes.state", "folders.added"]
 call = ["llm.complete", "settings.get", "sysdialog.authenticate", "launcher.start",
         "appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package",
         "appbuilder.app_start", "appbuilder.app_change"]

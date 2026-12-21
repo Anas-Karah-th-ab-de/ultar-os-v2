@@ -19,12 +19,12 @@ use ultar_bus::messages::agent::{
     AgentState, Answer, Area, Ask, AskMode, AskVoice, Cancel, Cancelled, Card, CardState,
     ClearActivity, Cleared, Reach, Undo, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
 };
+use ultar_bus::messages::folder_watch::FolderAdded;
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::llm_cloud::CloudState;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
-use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::messages::notify::Posted;
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
 use ultar_bus::messages::volumes::VolumesState;
@@ -461,7 +461,7 @@ impl Service for AgentService {
             // events that start flows (5.10)
             Posted::TOPIC,
             VolumesState::TOPIC,
-            FileReceived::TOPIC,
+            FolderAdded::TOPIC,
         ]
     }
 
@@ -488,6 +488,9 @@ impl Service for AgentService {
             return;
         }
         let Some(request) = self.memory_request(request) else {
+            return;
+        };
+        let Some(request) = self.flows_request(request, bus) else {
             return;
         };
         if request.method() == ClearActivity::METHOD {
@@ -540,7 +543,7 @@ impl Service for AgentService {
             self.follow_lock(&event);
             // a flow that waited for the person to be back may start now
             self.run_waiting_flow(bus);
-        } else if [Posted::TOPIC, VolumesState::TOPIC, FileReceived::TOPIC]
+        } else if [Posted::TOPIC, VolumesState::TOPIC, FolderAdded::TOPIC]
             .contains(&event.topic.as_str())
         {
             self.flow_event(&event, bus);

@@ -30,7 +30,7 @@ fn flow_of(call: &Call) -> Result<Flow, Outcome> {
     let Some(trigger) = flows::parse_trigger(call.arg("when")) else {
         return Err(done(
             false,
-            "when is manual, every 15m, every 2h, daily 07:30, on message, on device or on file /folder",
+            "when is manual, every 15m, every 2h, daily 07:30, on message or on device (a folder is chosen in Settings)",
         ));
     };
     let Some(steps) = flows::parse_steps(call.arg("steps")) else {
@@ -44,6 +44,7 @@ fn flow_of(call: &Call) -> Result<Flow, Outcome> {
         trigger,
         steps,
         consent: None,
+        enabled: true,
     })
 }
 

@@ -166,6 +166,11 @@ nobody = 65534
 # manager, ends apps and services only through the launcher and the service manager. With it the
 # bus daemon is in one more group.
 taskd = 860
+# Folder watch (ultar-folderwatch, docs/integration/ultar-folderwatch.md, OFFEN-PLAN 5.10): lists the
+# names in folders of the person's file areas that the person chose for the helper's routines and
+# tells only the folder's id when something new is there. Reads names with the files group, never
+# content, never a drive; no kernel right, no network.
+folderwatch = 864
 
 [groups]
 # The seat's device nodes (input events, display): root:seat 0660, set by
@@ -181,7 +186,8 @@ disk = 832
 # declare file areas get this group in their cell (ultar-launcher areas.rs); the launcher
 # cleans the person's downloads folder (storage.clean_downloads); the desktop shell reads
 # the area `desktop` (its items on the background) and, for its search, the names of the
-# files in the areas (search.source.files; names only, never the trash). The volume service does
+# files in the areas (search.source.files; names only, never the trash); the folder watch reads the
+# names in the folders the person chose for the helper's routines (never content). The volume service does
 # not have it: it handles untrusted USB file systems and must not reach the areas.
 userfiles = 836
 # The relay token of the Ultar account (/data/ultar/account-relay, 0750/0640 accountd:accountrelay):
@@ -209,7 +215,7 @@ desktop = ["busd"]
 audio = ["audiod"]
 radio = ["netd", "btd"]
 disk = ["volumed"]
-userfiles = ["launcher", "desktop", "foreign"]
+userfiles = ["launcher", "desktop", "foreign", "folderwatch"]
 # Their sockets at the bus and the log service are open to their own groups.
 displayd = ["busd", "logd"]
 accountd = ["busd", "logd"]
@@ -218,6 +224,7 @@ sessiond = ["busd", "logd"]
 notifyd = ["busd", "logd"]
 calendard = ["busd", "logd"]
 taskd = ["busd", "logd"]
+folderwatch = ["busd", "logd"]
 audiod = ["busd", "logd"]
 mediad = ["busd", "logd"]
 captured = ["busd", "logd"]

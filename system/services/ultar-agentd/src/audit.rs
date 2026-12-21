@@ -61,6 +61,10 @@ pub const KEY_MEMORY: &str = "agent.audit.memory";
 /// the kind of trigger and what came of it (`queued`, `started`, `waiting`, `too_soon`,
 /// `dropped`), whether the session was locked; no name, no words.
 pub const KEY_TRIGGER: &str = "agent.audit.trigger";
+/// Key of the record written when the person keeps, switches or deletes a routine on their page
+/// (`what`: `put`, `on`, `off`, `delete`; whether it was agreed in the system dialog; whether it
+/// went – no name, no words).
+pub const KEY_FLOW: &str = "agent.audit.flow";
 
 /// The connection for the records of changes, and the newest record `logd` confirmed.
 struct Confirmed {

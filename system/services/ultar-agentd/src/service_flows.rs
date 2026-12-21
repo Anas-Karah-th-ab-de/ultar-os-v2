@@ -15,8 +15,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use ultar_bus::messages::agent::{AskMode, Card, CardState};
+use ultar_bus::messages::folder_watch::{is_id, FolderAdded};
 use ultar_bus::messages::mesh::MeshState;
-use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::messages::notify::{Category, Posted};
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{RawEvent, Text, Topic};
@@ -55,7 +55,7 @@ impl Triggers {
 }
 
 /// The event a bus event is, if any: a message notified, a removable drive put in, a paired
-/// device come in reach, a file received.
+/// device come in reach, something new in a watched folder (the folder watch tells its id only).
 pub(super) fn event_of(triggers: &mut Triggers, event: &RawEvent) -> Option<Event> {
     if event.topic == Posted::TOPIC {
         let posted = event.decode::<Posted>().ok()?;
@@ -74,10 +74,9 @@ pub(super) fn event_of(triggers: &mut Triggers, event: &RawEvent) -> Option<Even
         let peers = peers.map(|p| p.id.clone()).collect();
         return Triggers::arrived(&mut triggers.peers, peers).then_some(Event::Device);
     }
-    if event.topic == FileReceived::TOPIC {
-        let received = event.decode::<FileReceived>().ok()?;
-        let path = received.uri.strip_prefix("file://")?;
-        return path.starts_with('/').then(|| Event::File(path.to_owned()));
+    if event.topic == FolderAdded::TOPIC {
+        let added = event.decode::<FolderAdded>().ok()?;
+        return is_id(&added.id).then_some(Event::Folder(added.id));
     }
     None
 }
@@ -216,6 +215,10 @@ impl AgentService {
     }
 }
 
+// the person's page of the routines (agent.flows*, Settings only)
+#[path = "service_flows_page.rs"]
+mod page;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -311,7 +314,7 @@ mod tests {
     }
 
     #[test]
-    fn a_message_or_a_received_file_is_an_event_and_nothing_else_is() {
+    fn a_message_or_a_watched_folder_is_an_event_and_nothing_else_is() {
         use ultar_bus::messages::notify::{Body, Post, Urgency};
         let mut t = Triggers::default();
         let posted = |category| {
@@ -339,19 +342,12 @@ mod tests {
         );
         assert_eq!(event_of(&mut t, &posted(Category::System)), None);
         assert_eq!(event_of(&mut t, &posted(Category::Call)), None);
-        let file = |uri: &str| {
-            raw(&FileReceived {
-                offer: 1,
-                from_name: "phone".into(),
-                title: "a.txt".into(),
-                uri: uri.into(),
-            })
-        };
+        let folder = |id: &str| raw(&FolderAdded { id: id.into() });
         assert_eq!(
-            event_of(&mut t, &file("file:///home/p/Downloads/a.txt")),
-            Some(Event::File("/home/p/Downloads/a.txt".into()))
+            event_of(&mut t, &folder("0123456789abcdef")),
+            Some(Event::Folder("0123456789abcdef".into()))
         );
-        assert_eq!(event_of(&mut t, &file("https://x/a.txt")), None);
-        assert_eq!(event_of(&mut t, &file("file://relative")), None);
+        assert_eq!(event_of(&mut t, &folder("/home/p/Downloads")), None);
+        assert_eq!(event_of(&mut t, &folder("")), None);
     }
 }

@@ -108,6 +108,7 @@ fn a_stored_flow_asks_the_person_before_each_change_and_ends_without_a_yes() {
         trigger: parse_trigger("every 5m").unwrap(),
         steps: parse_steps("mute on=true; open_app app=org.ultar.browser").unwrap(),
         consent: None,
+        enabled: true,
     };
     // the person is at the device (a flow does not start while the session is locked)
     let lock = b.world.client("system.lock");

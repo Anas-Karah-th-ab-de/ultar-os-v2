@@ -42,6 +42,7 @@ fn flow(steps: &str, when: &str) -> Flow {
         trigger: parse_trigger(when).unwrap(),
         steps: parse_steps(steps).unwrap(),
         consent: None,
+        enabled: true,
     }
 }
 
@@ -241,51 +242,63 @@ fn event_triggers_are_read_and_written_the_same_way() {
     for (text, trigger) in [
         ("on message", Trigger::Message),
         ("on device", Trigger::Device),
-        (
-            "on file /home/Anna/Eingang",
-            Trigger::File("/home/Anna/Eingang".into()),
-        ),
     ] {
         assert_eq!(parse_trigger(text), Some(trigger.clone()));
         assert_eq!(trigger_words(&trigger), text);
     }
-    // the folder keeps its letters; file:// and an ending / are dropped
-    assert_eq!(
-        parse_trigger("On File file:///home/Anna/Eingang/"),
-        Some(Trigger::File("/home/Anna/Eingang".into()))
-    );
+    // a folder is never typed (no path from the model or the person): chosen in Settings
     for bad in [
+        "on file /home/p/In",
         "on file",
-        "on file ",
-        "on file relative/dir",
-        "on file /",
-        "on file /home/../etc",
-        "on file /home/./x",
-        "on file /home//x",
-        "on file /home/x\u{7}",
+        "on folder 0123456789abcdef",
         "on messages",
         "on usb",
     ] {
         assert_eq!(parse_trigger(bad), None, "{bad}");
     }
-    let long = format!("on file /{}", "a".repeat(MAX_FOLDER));
-    assert_eq!(parse_trigger(&long), None);
+    let folder = Trigger::Folder {
+        id: "0123456789abcdef".into(),
+        name: "Documents › Invoices".into(),
+    };
+    assert_eq!(
+        trigger_words(&folder),
+        "on new file in Documents › Invoices"
+    );
 }
 
 #[test]
-fn an_event_starts_only_its_kind_and_a_file_only_its_own_folder() {
-    let folder = Trigger::File("/home/p/In".into());
+fn an_event_starts_only_its_kind_and_a_folder_only_its_own_id() {
+    let folder = Trigger::Folder {
+        id: "0123456789abcdef".into(),
+        name: "In".into(),
+    };
     assert!(fires(&Trigger::Message, &Event::Message));
     assert!(fires(&Trigger::Device, &Event::Device));
     assert!(!fires(&Trigger::Message, &Event::Device));
     assert!(!fires(&Trigger::Daily(0), &Event::Message));
     assert!(!fires(&Trigger::Manual, &Event::Message));
-    assert!(fires(&folder, &Event::File("/home/p/In/a.txt".into())));
-    assert!(!fires(&folder, &Event::File("/home/p/In/sub/a.txt".into())));
-    assert!(!fires(&folder, &Event::File("/home/p/Inbox/a.txt".into())));
-    assert!(!fires(&folder, &Event::File("/home/p/In".into())));
+    assert!(fires(&folder, &Event::Folder("0123456789abcdef".into())));
+    assert!(!fires(&folder, &Event::Folder("fedcba9876543210".into())));
+    assert!(!fires(&folder, &Event::Message));
     // events never make a flow due by the clock
     assert!(!due(&Trigger::Message, 0, 1_000_000, 0));
+}
+
+#[test]
+fn steps_come_from_the_persons_words_or_as_tools() {
+    let steps = steps_from_words("set_volume percent=20\nmute on=true ; wifi on=false").unwrap();
+    let tools: Vec<&str> = steps.iter().map(|s| s.tool.as_str()).collect();
+    assert_eq!(tools, ["set_volume", "mute", "wifi"]);
+    assert_eq!(steps[0].args["percent"], "20");
+    // the fixed requests the helper understands without a model, in the person's language
+    let said = steps_from_words("mute").unwrap();
+    assert_eq!(said[0].tool, "mute");
+    assert!(steps_from_words("").unwrap().is_empty());
+    // counter-check: words it does not understand are named, nothing is guessed
+    assert_eq!(
+        steps_from_words("mute on=true; make me a sandwich"),
+        Err("make me a sandwich".to_owned())
+    );
 }
 
 #[test]
@@ -327,5 +340,25 @@ fn only_a_flow_the_person_agreed_to_starts_by_itself() {
     let read = store.get("old").unwrap();
     assert_eq!(read.consent, None);
     assert!(!read.starts_itself());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_flow_switched_off_does_not_start_by_itself() {
+    let dir = folder("switch");
+    let store = Store::open(&dir);
+    let mut f = flow("mute on=true", "on message");
+    f.consent = Some(Consent {
+        trigger: f.trigger.clone(),
+        at: 1,
+    });
+    store.save(&f, 0).unwrap();
+    assert_eq!(store.fired(&Event::Message).len(), 1);
+    assert!(store.switch(&id_of(&f.name), false));
+    assert!(store.fired(&Event::Message).is_empty(), "off");
+    assert!(!store.get(&f.name).unwrap().enabled);
+    assert!(store.switch(&id_of(&f.name), true));
+    assert_eq!(store.fired(&Event::Message).len(), 1, "on again");
+    assert!(!store.switch("no-such-flow", true));
     let _ = std::fs::remove_dir_all(dir);
 }

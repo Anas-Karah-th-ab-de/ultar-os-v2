@@ -183,7 +183,7 @@ fn the_helper_follows_the_events_that_start_flows_and_makes_none() {
     for topic in [
         "notify.posted",
         "volumes.state",
-        "mesh.received",
+        "folders.added",
         "mesh.state",
     ] {
         let pattern = Pattern::parse(topic).unwrap();
@@ -191,8 +191,54 @@ fn the_helper_follows_the_events_that_start_flows_and_makes_none() {
         assert!(!policy.may_publish(&agentd, topic), "{topic}");
     }
     // nothing else of the files or the notifications: no file events of the person's folders
-    for topic in ["notify.invoked", "notify.dismissed", "files.picked"] {
+    for topic in [
+        "notify.invoked",
+        "notify.dismissed",
+        "files.picked",
+        "mesh.received",
+    ] {
         let pattern = Pattern::parse(topic).unwrap();
         assert!(!policy.may_subscribe(&agentd, &pattern), "{topic}");
+    }
+}
+
+/// The routines page and the folder watch (OFFEN-PLAN 5.10): only Settings lists, keeps, switches
+/// and deletes routines and asks for a folder to be watched; only the folder watch tells that
+/// something is new, and only the helper hears it.
+#[test]
+fn only_settings_manages_routines_and_watched_folders() {
+    let policy = policy();
+    let settings = id("app.settings");
+    for method in ["flows", "flow_put", "flow_switch", "flow_delete"] {
+        assert!(policy.may_call(&settings, "agent", method), "{method}");
+    }
+    for method in ["watch", "unwatch"] {
+        assert!(policy.may_call(&settings, "folders", method), "{method}");
+    }
+    for other in [
+        "system.mesh",
+        "system.voiced",
+        "system.agentd",
+        "system.shell",
+        "app.some-other",
+    ] {
+        for method in ["flows", "flow_put", "flow_switch", "flow_delete"] {
+            assert!(
+                !policy.may_call(&id(other), "agent", method),
+                "{other} {method}"
+            );
+        }
+        assert!(!policy.may_call(&id(other), "folders", "watch"), "{other}");
+    }
+    assert!(policy.may_publish(&id("system.folderwatch"), "folders.added"));
+    let added = Pattern::parse("folders.added").unwrap();
+    for other in [
+        "system.mesh",
+        "system.shell",
+        "app.settings",
+        "app.some-other",
+    ] {
+        assert!(!policy.may_publish(&id(other), "folders.added"), "{other}");
+        assert!(!policy.may_subscribe(&id(other), &added), "{other}");
     }
 }
