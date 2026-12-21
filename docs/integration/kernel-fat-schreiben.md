@@ -29,9 +29,9 @@ Startpartition bleiben nur lesbar.
   hinter einem Treiberprozess als USB), `ultar-hal-linux` `Block::kernel_mount_modes`; der Starter bindet
   `/media` für eine System-App mit `removable:rw` beschreibbar (`areas::drives_writable`), sonst nur lesend.
 
-## Harter Stopp
+## Verhalten und Grenzen
 
-Jede Änderung setzt zuerst das Schmutz-Bit (FAT: Bit 0 im Bootsektor, Byte 0x41 bzw. 0x25; exFAT:
+**Harter Stopp.** Jede Änderung setzt zuerst das Schmutz-Bit (FAT: Bit 0 im Bootsektor, Byte 0x41 bzw. 0x25; exFAT:
 `VolumeDirty`) und leert den Schreibcache. Dann in dieser Reihenfolge: Daten, Clusterkette (alle Tabellen;
 exFAT auch Bitmap), der eine Verzeichniseintrag, der sie nennt (bei einer ersetzten Datei derselbe Eintrag an
 derselben Stelle), danach wird die alte Kette frei; am Ende Freizähler (FSInfo, `PercentInUse`), Bit zurück,
