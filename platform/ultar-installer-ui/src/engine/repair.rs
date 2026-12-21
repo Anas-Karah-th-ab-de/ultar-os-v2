@@ -190,51 +190,64 @@ pub fn execute_on(
     }
     let total = plan.copy_bytes().max(1);
     let mut done = 0u64;
-    let mut buf = vec![0u8; CHUNK];
     for (t, e) in &plan.parts {
-        let at = e.first * 512;
-        match t.fill {
-            Fill::Copy((f, l)) => {
-                let bytes = (l - f + 1) * 512;
-                let mut off = 0u64;
-                while off < bytes {
-                    let n = (bytes - off).min(CHUNK as u64) as usize;
-                    src.read_at(f * 512 + off, &mut buf[..n])?;
-                    verified(dst, at + off, &buf[..n], t.name)?;
-                    off += n as u64;
-                    done += n as u64;
-                    progress.step(done, total);
-                }
-                if t.name == layout::EFI_PART {
-                    let mut first = [0u8; 1];
-                    dst.read_at(at, &mut first)?;
-                    if let Some(b) = ultar_slots::park::unpark(first[0]) {
-                        verified(dst, at, &[b], t.name)?;
-                    }
-                }
-            }
-            Fill::Zero => {
-                let n = (t.sectors.min(install::MIB) * 512).min(e.bytes()) as usize;
-                verified(dst, at, &vec![0u8; n], t.name)?;
-            }
-            Fill::BootCtl => {
-                let len = (layout::BOOTCTL_INSTALL_BYTES).min(e.bytes()) as usize;
-                let mut img = vec![0u8; len];
-                if !install::bootctl_image(&mut img) {
-                    return Err(EngineError::TooSmall(layout::BOOTCTL_MIN_BYTES, e.bytes()));
-                }
-                // no answers: accounts and settings stay on /data
-                let record = Answers::default().encode();
-                let end = super::answers::OFFSET + record.len();
-                if end <= img.len() {
-                    img[super::answers::OFFSET..end].copy_from_slice(&record);
-                }
-                verified(dst, at, &img, t.name)?;
-            }
-        }
+        write_part(t, e, src, dst, (&mut done, total), progress)?;
     }
     dst.flush()?;
     progress.step(total, total);
+    Ok(())
+}
+
+/// Writes one partition of the plan at the place of the existing one, read back.
+fn write_part(
+    t: &Target,
+    e: &Existing,
+    src: &mut dyn BlockDevice,
+    dst: &mut dyn BlockDevice,
+    count: (&mut u64, u64),
+    progress: &mut dyn Progress,
+) -> Result<(), EngineError> {
+    let mut buf = vec![0u8; CHUNK];
+    let at = e.first * 512;
+    match t.fill {
+        Fill::Copy((f, l)) => {
+            let bytes = (l - f + 1) * 512;
+            let mut off = 0u64;
+            while off < bytes {
+                let n = (bytes - off).min(CHUNK as u64) as usize;
+                src.read_at(f * 512 + off, &mut buf[..n])?;
+                verified(dst, at + off, &buf[..n], t.name)?;
+                off += n as u64;
+                *count.0 += n as u64;
+                progress.step(*count.0, count.1);
+            }
+            if t.name == layout::EFI_PART {
+                let mut first = [0u8; 1];
+                dst.read_at(at, &mut first)?;
+                if let Some(b) = ultar_slots::park::unpark(first[0]) {
+                    verified(dst, at, &[b], t.name)?;
+                }
+            }
+        }
+        Fill::Zero => {
+            let n = (t.sectors.min(install::MIB) * 512).min(e.bytes()) as usize;
+            verified(dst, at, &vec![0u8; n], t.name)?;
+        }
+        Fill::BootCtl => {
+            let len = (layout::BOOTCTL_INSTALL_BYTES).min(e.bytes()) as usize;
+            let mut img = vec![0u8; len];
+            if !install::bootctl_image(&mut img) {
+                return Err(EngineError::TooSmall(layout::BOOTCTL_MIN_BYTES, e.bytes()));
+            }
+            // no answers: accounts and settings stay on /data
+            let record = Answers::default().encode();
+            let end = super::answers::OFFSET + record.len();
+            if end <= img.len() {
+                img[super::answers::OFFSET..end].copy_from_slice(&record);
+            }
+            verified(dst, at, &img, t.name)?;
+        }
+    }
     Ok(())
 }
 
