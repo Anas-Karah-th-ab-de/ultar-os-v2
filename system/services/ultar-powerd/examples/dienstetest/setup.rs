@@ -16,7 +16,7 @@ macro_rules! shipped {
 }
 
 /// The services of the run (shipped definitions).
-pub const SERVICES: [(&str, &str); 12] = [
+pub const SERVICES: [(&str, &str); 14] = [
     ("logd", shipped!("logd")),
     ("bus", shipped!("bus")),
     ("authd", shipped!("authd")),
@@ -29,6 +29,8 @@ pub const SERVICES: [(&str, &str); 12] = [
     ("netd", shipped!("netd")),
     ("btd", shipped!("btd")),
     ("volumed", shipped!("volumed")),
+    ("agentd", shipped!("agentd")),
+    ("folderwatch", shipped!("folderwatch")),
 ];
 /// Services that sleep until a call wakes them (`wake` in their definition).
 pub const ASLEEP: [&str; 1] = ["calendard"];
@@ -40,16 +42,22 @@ const TEST_RULES: &str = r#"
 [[rule]]
 identity = "system.installer"
 call = ["auth.set_secret", "auth.admin", "auth.users"]
+
+# The test hears what the folder watch tells the helper (OFFEN-PLAN 5.10).
+[[rule]]
+identity = "app.chat"
+subscribe = ["folders.added"]
 "#;
 
 /// The test's own identities: a socket each, root only.
-pub const TEST_IDENTITIES: [&str; 6] = [
+pub const TEST_IDENTITIES: [&str; 7] = [
     "system.shell",
     "system.lock",
     "system.sysdialog",
     "system.installer",
     "app.chat",
     "app.calendar",
+    "app.settings",
 ];
 
 /// Where the run happens.
