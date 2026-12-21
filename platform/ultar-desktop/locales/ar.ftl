@@ -114,6 +114,7 @@ desk.office-suite.error.too-many.body = يفتح Ultar Office عدداً محد�
 desk.office-suite.error.bundle = تثبيت Ultar Office غير مكتمل
 desk.office-suite.error.bundle.body = البرنامج غير موجود في الحزمة. أعد تثبيت Ultar Office من متجر Ultar.
 desk.note.apps.show = عرض
+desk.note.apps.later = لاحقاً
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
 desk.note.important = مهم
 desk.note.now = الآن

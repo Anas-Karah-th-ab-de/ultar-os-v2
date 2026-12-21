@@ -51,16 +51,24 @@ pub fn post_for(note: Note) -> Post {
         Note::Updated(n) => (watch::UPDATED_KEY, n, Urgency::Low),
     };
     let count = i64::try_from(count).unwrap_or(i64::MAX);
+    let mut actions = vec![Action {
+        id: watch::SHOW_ACTION.to_owned(),
+        label: Text::key(watch::SHOW_KEY),
+    }];
+    if matches!(note, Note::Available(_)) {
+        // board CompactUpdateNotice: "Later" next to it (the notification goes, nothing else)
+        actions.push(Action {
+            id: watch::LATER_ACTION.to_owned(),
+            label: Text::key(watch::LATER_KEY),
+        });
+    }
     Post {
         urgency,
         category: Category::System,
         app_id: watch::APP_ID.to_owned(),
         title: Text::key(title).with(TextArg::Number(count)),
         body: Body::Localized(Text::key(watch::KEEP_DATA_KEY)),
-        actions: vec![Action {
-            id: watch::SHOW_ACTION.to_owned(),
-            label: Text::key(watch::SHOW_KEY),
-        }],
+        actions,
     }
 }
 
@@ -286,8 +294,10 @@ mod tests {
         assert_eq!(post.title.args, [TextArg::Number(3)]);
         assert_eq!(post.body, Body::Localized(Text::key(watch::KEEP_DATA_KEY)));
         assert_eq!(post.actions[0].id, watch::SHOW_ACTION);
+        assert_eq!(post.actions[1].id, watch::LATER_ACTION);
         assert_eq!(post.urgency, Urgency::Normal);
         let done = post_for(Note::Updated(1));
+        assert_eq!(done.actions.len(), 1, "nothing waits: no \"later\"");
         assert_eq!(done.title.key, watch::UPDATED_KEY);
         assert_eq!(done.urgency, Urgency::Low);
     }

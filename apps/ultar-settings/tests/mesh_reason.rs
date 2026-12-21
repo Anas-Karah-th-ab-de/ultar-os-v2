@@ -159,3 +159,25 @@ fn the_pairing_dialog_shows_a_real_qr_code_of_its_link_and_the_digits() {
         assert!(texts(&mut app).contains("482 913"), "the digits beside it");
     }
 }
+
+#[test]
+fn mesh_pair_scan_on_a_phone_opens_the_camera_and_pairs_nothing() {
+    let world = board_world(1, true);
+    world.borrow_mut().system.mesh.state = Some(mesh());
+    let mut app = app(&world, Lang::Ar, ThemeKind::Light, content_size(360.0, 800.0), "mesh");
+    let node = app.view.node(Act::MeshPair).expect("pair on the phone");
+    app.ui.scroll_into_view(node).unwrap();
+    click(&mut app, node);
+    // the phone shows the code too, and the way to read the other one
+    assert!(read_qr(&mut app).is_some(), "a readable QR code on the phone");
+    let scan = app.view.node(Act::MeshScan).expect("scan button on the phone");
+    click(&mut app, scan);
+    assert_eq!(last(&world), "launcher.start camera");
+    assert!(app.state.dialog.is_none(), "this device's code is no longer needed");
+    assert!(!log(&world).iter().any(|l| l.starts_with("mesh.pair_join")));
+    // counter-check: the wide dialog has no scan button (board MeshPairQR)
+    let (_, mut wide) = open(None, ThemeKind::Dark, Lang::Ar);
+    let node = wide.view.node(Act::MeshPair).unwrap();
+    click(&mut wide, node);
+    assert!(wide.view.node(Act::MeshScan).is_none());
+}

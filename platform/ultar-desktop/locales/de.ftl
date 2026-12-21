@@ -114,6 +114,7 @@ desk.office-suite.error.too-many.body = Ultar Office öffnet nur eine begrenzte 
 desk.office-suite.error.bundle = Ultar Office ist nicht vollständig installiert
 desk.office-suite.error.bundle.body = Dem Paket fehlt das Programm. Installiere Ultar Office im Ultar Store neu.
 desk.note.apps.show = Anzeigen
+desk.note.apps.later = Später
 desk.note.apps.updated = Apps aktualisiert: {arg0}
 desk.note.important = Wichtig
 desk.note.now = jetzt

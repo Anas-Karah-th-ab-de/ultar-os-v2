@@ -256,8 +256,33 @@ fn notes(b: &mut Builder<'_>, parent: NodeId, m: &Mobile) -> Result<(), UiError>
         let body = Text::new(Label::data(&n.body))
             .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap));
         b.add(col, body, Sizing::AUTO)?;
+        note_actions(b, col, n)?;
         let close = IconButton::new(IconId::Close, Label::key("mobile.qs.dismiss"));
         b.click(card, close, Sizing::AUTO, Click::Dismiss(n.id))?;
+    }
+    Ok(())
+}
+
+/// The buttons of a notification (board *CompactUpdateNotice*): the first one stands out,
+/// the others are quiet; each is named with the notification's title.
+fn note_actions(b: &mut Builder<'_>, col: NodeId, n: &crate::model::Note) -> Result<(), UiError> {
+    if n.actions.is_empty() {
+        return Ok(());
+    }
+    let row = b.flex(col, Flex::row().gap(Space::S8), Sizing::AUTO)?;
+    for (i, (_, label)) in n.actions.iter().enumerate() {
+        let variant = if i == 0 {
+            ButtonVariant::Primary
+        } else {
+            ButtonVariant::Quiet
+        };
+        let button = Button::new(Label::data(label)).variant(variant);
+        let node = b.click(row, button, Sizing::AUTO, Click::NoteAction(n.id, i))?;
+        let name = Label::key_with(
+            "mobile.qs.note_action",
+            &[("title", n.title.as_str()), ("action", label.as_str())],
+        );
+        b.ui.set_accessible_name(node, Some(name))?;
     }
     Ok(())
 }

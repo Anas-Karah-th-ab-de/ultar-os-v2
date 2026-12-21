@@ -37,6 +37,10 @@ pub const KEEP_DATA_KEY: &str = "desk.note.apps.keep-data";
 pub const SHOW_KEY: &str = "desk.note.apps.show";
 /// Id of that button.
 pub const SHOW_ACTION: &str = "show";
+/// Label of the button that puts the notification away until the next set of updates.
+pub const LATER_KEY: &str = "desk.note.apps.later";
+/// Id of that button: the notification goes, nothing else happens.
+pub const LATER_ACTION: &str = "later";
 /// What the button opens.
 pub const UPDATES_URI: &str = "store://updates";
 

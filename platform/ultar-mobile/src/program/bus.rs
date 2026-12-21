@@ -469,6 +469,13 @@ impl Link {
             },
             Effect::Volume(v) => c.call(&audio::SetVolume { percent: *v }, CALL).map(|_| ()),
             Effect::Dismiss(id) => c.call(&notify::Dismiss { id: *id }, CALL).map(|_| ()),
+            Effect::Invoke(id, action) => {
+                let invoke = notify::Invoke {
+                    id: *id,
+                    action: action.clone(),
+                };
+                c.call(&invoke, CALL).map(|_| ())
+            }
             Effect::ClearNotes(ids) => {
                 for id in ids {
                     let _ = c.call(&notify::Dismiss { id: *id }, CALL);

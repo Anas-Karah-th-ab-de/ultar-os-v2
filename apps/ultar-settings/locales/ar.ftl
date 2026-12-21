@@ -528,6 +528,7 @@ app.settings.mesh.pair.show = إقران جهاز
 app.settings.mesh.pair.show.text = امسح الرمز بكاميرا الجهاز الآخر، أو اكتب الرقم هناك: الإعدادات ← الترابط ← إقران جهاز. صالح خمس دقائق وخمس محاولات، ويُقرن الجهاز فقط بعد تأكيدك على الجهاز الآخر.
 app.settings.mesh.pair.qr = رمز QR للإقران
 app.settings.mesh.pair.or = أو اكتب الرقم:
+app.settings.mesh.pair.scan = مسح رمز جهاز آخر
 app.settings.mesh.relay = الطريق عبر الإنترنت
 app.settings.mesh.relay.online = متصل عبر الوسيط
 app.settings.mesh.relay.online.sub = وسيط حساب Ultar · متصل · يرى الوسيط أن جهازين يتحادثان، ولا يرى المحتوى

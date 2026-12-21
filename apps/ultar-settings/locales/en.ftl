@@ -528,6 +528,7 @@ app.settings.mesh.pair.show = Pair a device
 app.settings.mesh.pair.show.text = Scan the code with the other device's camera, or type the number there: Settings › Mesh › Pair a device. Valid for five minutes and five attempts; the device is paired only after you confirm on the other device.
 app.settings.mesh.pair.qr = QR code for pairing
 app.settings.mesh.pair.or = Or type the number:
+app.settings.mesh.pair.scan = Scan another device's code
 app.settings.mesh.relay = Route over the internet
 app.settings.mesh.relay.online = Connected via relay
 app.settings.mesh.relay.online.sub = Relay of the Ultar account · connected · the relay sees that two devices talk, never what they say

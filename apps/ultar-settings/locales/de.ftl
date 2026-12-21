@@ -528,6 +528,7 @@ app.settings.mesh.pair.show = Gerät koppeln
 app.settings.mesh.pair.show.text = Scanne den Code mit der Kamera des anderen Geräts oder tippe die Zahl dort ein: Einstellungen › Verbund › Gerät koppeln. Fünf Minuten gültig, fünf Versuche; gekoppelt wird erst nach deiner Bestätigung am anderen Gerät.
 app.settings.mesh.pair.qr = QR-Code zum Koppeln
 app.settings.mesh.pair.or = Oder die Zahl eintippen:
+app.settings.mesh.pair.scan = Code eines anderen Geräts scannen
 app.settings.mesh.relay = Weg über das Internet
 app.settings.mesh.relay.online = Über Relais verbunden
 app.settings.mesh.relay.online.sub = Relais des Ultar-Kontos · verbunden · das Relais sieht, dass zwei Geräte sprechen, nie was

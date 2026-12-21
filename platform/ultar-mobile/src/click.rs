@@ -48,6 +48,8 @@ pub enum Click {
     Dismiss(u64),
     /// Quick settings: clear all notifications.
     ClearAll,
+    /// Quick settings: a button of a notification (its number, the button's place).
+    NoteAction(u64, usize),
     /// Recents: close one app.
     CloseRecent(String),
     /// Recents: close all.

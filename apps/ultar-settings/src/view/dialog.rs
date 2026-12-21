@@ -341,7 +341,16 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
     if let Some(text) = large(state, dialog.purpose) {
         let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S28));
         match pair_link(state, dialog.purpose) {
-            Some(link) => pair_code(ui, id, &link, big)?,
+            Some(link) => {
+                pair_code(ui, id, &link, big)?;
+                if super::narrow(ui) {
+                    // a phone reads the other device's code instead (board CompactMeshPairQR)
+                    let scan = ultar_ui::widgets::Button::new(k("app.settings.mesh.pair.scan"))
+                        .icon(ultar_ui::icon::IconId::Qr);
+                    let scan = ui.add(id, scan)?;
+                    view.page.add(scan, Act::MeshScan);
+                }
+            }
             None => {
                 ui.add(id, big)?;
             }

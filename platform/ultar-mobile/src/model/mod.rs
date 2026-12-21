@@ -81,7 +81,13 @@ pub struct Note {
     pub body: String,
     /// `16:20`.
     pub time: String,
+    /// Its buttons as the app sent them (action id, label in the person's language), at
+    /// most [`MAX_NOTE_ACTIONS`]; a tap runs the action without opening the app (2.14).
+    pub actions: Vec<(String, String)>,
 }
+
+/// Most buttons a notification shows (boards: two).
+pub const MAX_NOTE_ACTIONS: usize = 3;
 
 /// What the shell does to an app's window (the compositor carries it out).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

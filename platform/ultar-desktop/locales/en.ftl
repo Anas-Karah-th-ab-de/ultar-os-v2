@@ -114,6 +114,7 @@ desk.office-suite.error.too-many.body = Ultar Office opens a limited number of f
 desk.office-suite.error.bundle = Ultar Office is not completely installed
 desk.office-suite.error.bundle.body = The program is missing from the package. Reinstall Ultar Office from the Ultar Store.
 desk.note.apps.show = Show
+desk.note.apps.later = Later
 desk.note.apps.updated = Apps updated: {arg0}
 desk.note.important = Important
 desk.note.now = now

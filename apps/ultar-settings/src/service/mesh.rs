@@ -35,7 +35,13 @@ pub trait MeshPort {
     /// The relay and the paired devices in reach that were refused (`mesh.relay`,
     /// OFFEN-PLAN 6.3c); an error when the mesh says nothing about them.
     fn relay(&mut self) -> PortResult<RelayStatus>;
+    /// Opens the camera, which reads the QR code of another device and hands its pairing
+    /// link back to Settings (`settings://mesh/pair?…`).
+    fn scan(&mut self) -> PortResult<()>;
 }
+
+/// The camera as the launcher knows it (`apps/ultar-camera/ultar-app.toml`).
+pub const CAMERA: &str = "camera";
 
 /// `mesh` over the bus.
 pub struct BusMesh {
@@ -117,6 +123,17 @@ impl MeshPort for BusMesh {
 
     fn relay(&mut self) -> PortResult<RelayStatus> {
         self.relay.get()
+    }
+
+    fn scan(&mut self) -> PortResult<()> {
+        let start = ultar_bus::messages::launcher::Start {
+            app: CAMERA.to_owned(),
+            role: ultar_bus::messages::launcher::Role::Ui,
+            activation_token: None,
+            uri: None,
+            new_window: false,
+        };
+        call(&self.client, &start, CALL_TIMEOUT).map(|_| ())
     }
 }
 
@@ -237,5 +254,9 @@ impl MeshPort for FakeMesh {
         let world = self.0.borrow();
         let mesh = &world.system.mesh;
         mesh.state.as_ref().and(mesh.relay.clone()).ok_or(PortError::Unavailable)
+    }
+
+    fn scan(&mut self) -> PortResult<()> {
+        self.change(format!("launcher.start {CAMERA}"), |_| {})
     }
 }

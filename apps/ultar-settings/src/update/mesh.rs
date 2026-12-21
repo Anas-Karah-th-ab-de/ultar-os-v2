@@ -106,6 +106,7 @@ pub fn owns(act: Act) -> bool {
             | Act::MeshBack
             | Act::MeshGrant(_)
             | Act::MeshUnpair
+            | Act::MeshScan
     )
 }
 
@@ -124,6 +125,19 @@ fn copy(c: &mut Ctl<'_>) -> Outcome {
         Some(Ok(())) => Outcome::toast(Tone::Success, "app.settings.mesh.copied"),
         Some(Err(e)) => Outcome::error(&e),
         None => Outcome::default(),
+    }
+}
+
+/// Opens the camera to read the other device's code: this device's code is not needed any
+/// more. The camera hands the link back ([`offer`]); nothing is paired before the person
+/// confirms in the dialog that then opens.
+fn scan(c: &mut Ctl<'_>) -> Outcome {
+    match c.ports.mesh.scan() {
+        Ok(()) => {
+            c.state.status.mesh.code = None;
+            close(c.state)
+        }
+        Err(e) => Outcome::error(&e),
     }
 }
 
@@ -203,6 +217,7 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         }
         (Act::MeshGrant(n), ActionKind::Toggled(on)) => grant(c, n, on),
         (Act::MeshCopy, ActionKind::Activated) => copy(c),
+        (Act::MeshScan, ActionKind::Activated) => scan(c),
         (Act::MeshInbox, ActionKind::Activated) => choose_inbox(c),
         (Act::MeshPair, ActionKind::Activated) => pair_show(c),
         (Act::MeshDevice(n), ActionKind::Activated) => open_device(c, n),
