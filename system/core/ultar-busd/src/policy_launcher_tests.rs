@@ -121,8 +121,22 @@ fn only_the_mesh_redeems_and_only_the_document_apps_ask_the_picker() {
             );
         }
     }
-    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf"] {
+    // the media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo,
+    // OFFEN-PLAN 9.7c): the picker, and nothing else of the launcher's file calls
+    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf", "app.media"] {
         assert!(policy.may_call(&id(app), "launcher", "pick"), "{app}");
+    }
+    for call in [
+        "file_offer",
+        "save_begin",
+        "save_end",
+        "file_discard",
+        "file_ticket",
+    ] {
+        assert!(
+            !policy.may_call(&id("app.media"), "launcher", call),
+            "app.media {call}"
+        );
     }
     for other in [
         "system.mesh",
@@ -130,7 +144,6 @@ fn only_the_mesh_redeems_and_only_the_document_apps_ask_the_picker() {
         "app.settings",
         "app.files",
         "app.images",
-        "app.media",
         "app.stranger",
     ] {
         assert!(!policy.may_call(&id(other), "launcher", "pick"), "{other}");
