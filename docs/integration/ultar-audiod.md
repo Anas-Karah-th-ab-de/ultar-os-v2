@@ -122,7 +122,10 @@ Engine ihren Aufnahme-Strom nur zu, solange die Person es erlaubt (die Benutzer-
 `Members` ihres Sockets; Zurücknehmen beendet eine laufende Aufnahme wie bei `app.foreign`). Vor einer Aufnahme ruft
 die App `audio.prepare_mic`; beim ersten Mal fragt `audiod` im Systemdialog (`sysdialog.permission`, Mikrofon, auf einem
 Hilfsfaden). „Immer“ steht in `/data/ultar/audio/mic-apps` (eine Kennung je Zeile), „Dieses Mal“ gilt bis zum Ende
-ihrer Ströme, „Nein“ und keine Antwort behalten nichts.
+ihrer Ströme, „Nein“ und keine Antwort behalten nichts. Die Frage trägt den Grund `dialog.permission.video_sound`;
+Desktop und Telefon zeigen dafür zwei Knöpfe („Video ohne Ton“ = Nein, „Erlauben“ = Immer; Tafeln CameraMic,
+CompactCameraMic). Die Einstellungen (`app.settings`) lesen die Liste mit `audio.mic_apps` und nehmen „Immer“ mit
+`audio.forget_mic` zurück; das beendet auch eine laufende Aufnahme (`end_revoked`).
 
 Die **Einstellung Mono** (`accessibility.mono_audio`) wirkt im Mischer von `audiod` (beide Kanäle in jeden
 Lautsprecher, für alle Ströme); `audiod` liest und abonniert sie über den Bus. Der Kernel-Schalter
@@ -295,7 +298,9 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
   Stand-ins): vor dem Ja und nach „Nein“ wird der Aufnahme-Strom von `app.camera.sock` mit `Denied` abgewiesen;
   „Dieses Mal“ lässt aufnehmen (Mikrofon kommt an) und endet mit dem letzten Strom; „Immer“ wird behalten und nicht
   erneut gefragt; Gegenprobe ohne `app.camera.mic` in der Regel: nie Aufnahme, keine Frage. `src/mic_apps.rs`
-  Einheitentests (Datei, „Dieses Mal“, Kennungen).
+  Einheitentests (Datei, „Dieses Mal“, Kennungen). `always_is_taken_back_in_settings_and_a_running_recording_ends`:
+  Einstellungen sehen die Kamera in `audio.mic_apps`, `audio.forget_mic` beendet die laufende Aufnahme, die nächste
+  fragt wieder; die Kamera selbst darf `audio.forget_mic` nicht rufen (Bus-Regel).
 * Browser: der Test mit dem echten Servo-Host (`tests/browser_sound.rs`) ist mit dem Host am 21.12.2026 entfernt
   (Entscheidung des Inhabers: WPE ist die einzige Engine, OFFEN-PLAN 2.10); Ton des WPE-Hosts siehe
   `integration/wpe-engine.md`.

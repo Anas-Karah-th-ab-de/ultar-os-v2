@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
+Stand: 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux; Tafeln CameraMic/CompactCameraMic, Medien-App spielt den Ton, Zurücknehmen in den Einstellungen) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -84,7 +84,7 @@ Bekannte Grenzen:
 * Das Blatt muss heller sein als der Untergrund und ganz im Bild liegen; sonst wird das ganze Bild zur Seite (die Ecken
   lassen sich dann von Hand ziehen).
 * Nur die erste Kamera, Auflösung wie der Kern sie einstellt; kein Wechsel der Kamera, kein Zoom, kein Selbstauslöser.
-* Ton im Video: die Medien-App spielt den Ton einer AVI-Datei nicht (nur die Bilder; andere Spieler spielen ihn).
+* Ton im Video: die Medien-App spielt ihn seit 21.12.2026 (`ultar-playback` `avi_sound.rs`, `ultar-media.md`).
   Lippensynchron nur so gut, wie Bild- und Tonstrom gleichzeitig beginnen (kein Zeitstempel je Block).
   Motion-JPEG ist groß (grob 1 MB je Sekunde bei 720p). Die Medien-App spielt diese AVI-Dateien seit 10.12.2026
   (Bild, Länge, Spulen; Linux mit vom Kamera-Schreiber erzeugten Dateien, `docs/integration/ultar-media.md`); eine echte
@@ -159,7 +159,7 @@ Bus-Policy). QEMU/KVM 21.12.2026: `dienste-e2e.sh` startet `audiod` mit der ausg
 ## Offen
 
 * siehe OFFEN-PLAN 1.2b – Kamera-App am Gerät ansehen (Prüfschritte oben).
-* siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video: Rest (Gerät, Medien-App).
+* siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video: Rest (Lauf am Gerät).
 * siehe OFFEN-PLAN 7.10a – „Immer“ für die Kamera in den Einstellungen zurücknehmen.
 * siehe OFFEN-PLAN 7.10b – Bildstrom in geteiltem Speicher statt Kopie je Leser.
 * siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
@@ -169,6 +169,13 @@ Bus-Policy). QEMU/KVM 21.12.2026: `dienste-e2e.sh` startet `audiod` mit der ausg
 
 * 21.12.2026: Ton im Video nach Ja im Systemdialog (Entscheidung des Inhabers, OFFEN-PLAN 4.1c): Frage über
   `audio.prepare_mic` an `ultar-audiod`, Bus-Regel `app.camera.mic`, zweiter Strom in der AVI-Datei.
+* 21.12.2026: Tafeln CameraMic (Fenster) und CompactCameraMic (Telefon, `design/boards/b12.py`): Systemfrage mit zwei
+  Knöpfen „Ton mit dem Video aufnehmen“ – „Video ohne Ton“ (Nein) / „Erlauben“ (= „Immer“); nach Nein zeigt die
+  Aufnahmezeile „Aufnahme {Zeit} · Video ohne Ton“ (`camera.recording.silent`); Klicks `camera.mode`, `camera.record`,
+  `perm.allow`, `perm.deny` (`docs/ui/CLICKS.md`, `design/conformance/coverage.toml`). Test
+  `the_board_clicks_record_and_name_a_silent_video` (`tests/video_sound.rs`), Desktop `tests/mic_question.rs`,
+  Mobil `the_cameras_microphone_question_has_two_answers`. „Immer“ nimmt Einstellungen › Apps › Kamera › Mikrofon
+  zurück (`audio.forget_mic`, `ultar-audiod.md`); eine laufende Aufnahme läuft dann stumm weiter.
 
 * 11.12.2026: Kopplungscode des Verbunds aus einem QR-Code an die Einstellungen geben.
 * 10.12.2026: Galerie (neueste Aufnahme neben dem Auslöser, Kacheln, Öffnen in Bilder/Medien; App-Welle 3, Erledigt-Zeile APP-3).

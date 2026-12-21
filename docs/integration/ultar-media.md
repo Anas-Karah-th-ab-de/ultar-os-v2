@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server)
+Status: 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
 
 ## Purpose
 
@@ -52,8 +52,12 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 - **Formats**: sound MP3, AAC (MP4/M4A), FLAC, Vorbis (Ogg), Opus (Ogg), WAV/PCM, sound tracks of
   Matroska/WebM; video H.264 in MP4 and Motion JPEG in AVI (the camera's recordings, since
   2026-12-10). Other video formats (WebM, an AVI with another codec, the rest) are named and refused.
-- **AVI**: its sound is not played (the camera records none; the player does not even try the sound
-  decoders on an AVI). An AVI that cannot be read – cut inside its head, no picture among the first
+- **AVI**: its sound is played when it is 16-bit PCM (1–2 channels, 8–192 kHz) – what the camera
+  records after the yes to the microphone since 2026-12-21 (`avi_sound.rs`: the `auds` stream of the
+  head, its `NNwb` chunks in file order, resampled to 48 kHz stereo like every other sound; `audio.rs`
+  `AudioStream` picks it for an AVI). Another sound codec in an AVI (MP3, ADPCM) stays silent, the
+  pictures play. Picture and sound start together; there is no time stamp per block, so the lips are
+  only as close as the recorder kept both streams. An AVI that cannot be read – cut inside its head, no picture among the first
   16 that decodes – is "cannot be played" with its type (`video/x-msvideo`); the window does not
   tell "damaged" from "not supported" (as for other files). A cut recording plays the pictures it
   still holds. An AVI 2.0 file (OpenDML, over 1 GiB, from other cameras) is read in its first part
@@ -109,6 +113,11 @@ counter-check: without the AVI reader red), what cannot be played, links, layout
 and wide),
 `-p ultar-web --lib media` / `reader` (the browser on the shared player; not run on 2026-12-10). Pictures:
 `ULTAR_MEDIA_SHOTS=<dir>`.
+- 2026-12-21 (Linux, server 192.168.10.163, branch `offen/ent1-entscheidungen`): `-p ultar-playback`
+  `avi_sound.rs` (`the_cameras_sound_is_found_and_read_in_order`, `a_silent_recording_or_a_cut_file_has_no_sound`)
+  and `audio.rs` (`the_sound_of_a_camera_video_is_played`: a recording of the camera's own recorder with
+  sound gives the tone it was given, at 48 kHz stereo; counter-check: before `avi_sound.rs` the stream
+  had no sound; `the_sound_goes_on_where_it_is_moved_to`). Not heard: no sound server in the test.
 - Not run: with a real sound server (the tests have none: the sound is decoded and timed, not
 heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,
 variable frame rate, B-frames in bulk, a real camera recording of minutes at 720p – the decoding

@@ -13,16 +13,17 @@ Bau-Rechner (.8) gelaufen · **Linux** = als Test unter Linux gelaufen · **geba
 
 ## 1. Am Gerät belegt
 
-### 1.1m Zweig `offen/ent1-entscheidungen`, 21.12.2026 – Entscheidungen des Inhabers vom 21.12. (ENT-1: 4.1c, 11.24, 2.18, 2.10)
+### 1.1m Zweig `offen/ent1-entscheidungen`, 21.12.2026 – Entscheidungen des Inhabers vom 21.12. (ENT-1: 4.1c, 11.24, 2.18, 2.10, 2.10b)
 
 Belegstufe **Linux** (Server 192.168.10.163, `cargo test` und `clippy -D warnings` der betroffenen Pakete) und
 **QEMU** wo genannt; **am Gerät nichts davon**.
 
 | Was | Ergebnis |
 |---|---|
-| 4.1c Kamera-Ton nach Ja im Systemdialog | `ultar-audiod` `tests/camera_mic_process.rs` (echter Dienst): vor dem Ja und nach „Nein“ wird der Aufnahme-Strom der Kamera abgewiesen, „Dieses Mal“ endet mit dem Strom, „Immer“ fragt nicht erneut; Gegenprobe ohne Regel `app.camera.mic`: nie Aufnahme, keine Frage. `ultar-camera` `tests/video_sound.rs` (Ja → AVI mit Ton-Strom, Zurücknehmen → Rest stumm, Nein → stumm ohne zweite Frage), `ultar-mjpeg`, `ultar-playback`, `ultar-busd` (Regeln der ausgelieferten Bus-Policy). **QEMU/KVM** 21.12.2026: `dienste-e2e.sh` mit der ausgelieferten `audiod.toml` (neu `app.camera:launcher`) und Bus-Policy auf dem Ultar-Kern: `DIENSTE: ALLES OK` (nur Start und Dienste, keine Aufnahme – QEMU hat keine Kamera). Medien-App spielt den Ton der AVI nicht (4.1c Rest) |
+| 4.1c Kamera-Ton nach Ja im Systemdialog | `ultar-audiod` `tests/camera_mic_process.rs` (echter Dienst): vor dem Ja und nach „Nein“ wird der Aufnahme-Strom der Kamera abgewiesen, „Dieses Mal“ endet mit dem Strom, „Immer“ fragt nicht erneut; Gegenprobe ohne Regel `app.camera.mic`: nie Aufnahme, keine Frage. `ultar-camera` `tests/video_sound.rs` (Ja → AVI mit Ton-Strom, Zurücknehmen → Rest stumm, Nein → stumm ohne zweite Frage), `ultar-mjpeg`, `ultar-playback`, `ultar-busd` (Regeln der ausgelieferten Bus-Policy). **QEMU/KVM** 21.12.2026: `dienste-e2e.sh` mit der ausgelieferten `audiod.toml` (neu `app.camera:launcher`) und Bus-Policy auf dem Ultar-Kern: `DIENSTE: ALLES OK` (nur Start und Dienste, keine Aufnahme – QEMU hat keine Kamera). Zweite Runde: Medien-App spielt den PCM-Ton der AVI (`ultar-playback` `the_sound_of_a_camera_video_is_played`), „Immer“ in Einstellungen › Apps zurücknehmen (`ultar-settings`, `ultar-audiod` `always_is_taken_back_in_settings_and_a_running_recording_ends`), Systemfrage mit zwei Knöpfen nach Tafel CameraMic/CompactCameraMic (`ultar-desktop`, `ultar-mobile`, `ultar-camera`); Lauf am Gerät offen (4.1c) |
 | 11.24 „Kein Internet“ | `ultar-store` `tests/catalogue_rights.rs`: 13 Offline-Apps zeigen `network.none` (ar/en/de), nur Apps ohne Netz im Manifest |
 | 2.18 roter ART-Test stoppt das Packen | `tools/foreign/test-art-selftest.sh` grün, gegen die alte Fassung von `make-android-runtime.sh` 4 Fehler; echter Lauf des Bauskripts steht aus |
+| 2.10b Fragen der Seite im WPE-Host | Dialoge, `<select>`, Datei-Feld über die Systemauswahl, Kontextmenü: `ultar-web` `tests/page_ui.rs`, `external/wpe-host` `src/tests/page.rs`, `ultar-hal-wpe` `abi_tests.rs` grün; clippy mit allen Features grün. **Ohne WebKit:** `shim/uw_page.c` auf dem Server nicht übersetzbar (keine WPE-Header), nie mit WebKit gelaufen |
 | 2.10 Servo entfernt, WPE einzige Engine | Host, Skripte, QEMU-Lauf, Paket entfernt; `ultar-web` `tests/engine_choice.rs` und alle Tests von `ultar-web`, `ultar-tor`, `ultar-sys` grün |
 
 ### 1.1l Zweig `offen/hw13-geraetepruefung`, 20.12.2026 – Volle Geräteprüfung am Beelink G1 (HW-13, Teil 1)

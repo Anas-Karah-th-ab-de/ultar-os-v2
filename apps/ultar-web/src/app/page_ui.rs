@@ -421,14 +421,16 @@ impl<E: WebEngine> Browser<E> {
         };
         let tab = c.tab;
         match id - CONTEXT_BASE {
-            1 => match c.link {
-                Some(url) => self.open_from_context(tab, &url)?,
-                None => {}
-            },
-            2 => match c.image {
-                Some(url) => self.open_from_context(tab, &url)?,
-                None => {}
-            },
+            1 => {
+                if let Some(url) = c.link {
+                    self.open_from_context(tab, &url)?;
+                }
+            }
+            2 => {
+                if let Some(url) = c.image {
+                    self.open_from_context(tab, &url)?;
+                }
+            }
             n @ 10..=13 => {
                 let command = EditCommand::ALL[(n - 10) as usize];
                 self.engine.edit(tab, command)?;
@@ -452,6 +454,7 @@ impl<E: WebEngine> Browser<E> {
     /// "no"; the next question comes.
     pub(super) fn page_tab_gone(&mut self, tab: TabId) -> Result<(), AppError> {
         let gone: Vec<_> = self
+            .state
             .page
             .waiting
             .iter()

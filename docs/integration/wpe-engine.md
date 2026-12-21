@@ -1,6 +1,6 @@
 # WPE WebKit als volle Engine des Browsers – TV-Box und PC (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 21.12.2026 (Servo aufgegeben, WPE einzige Engine; Zweig `offen/ent1-entscheidungen`) / 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
+Stand: 21.12.2026 (Servo aufgegeben, WPE einzige Engine; Fragen der Seite 2.10b, ohne WebKit geprüft; Zweig `offen/ent1-entscheidungen`) / 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
 
 ## Zweck
 
@@ -57,6 +57,15 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   Systemaufrufe); am Gerät G1 zu prüfen.
 
 ## Verhalten und Grenzen
+
+- **Fragen der Seite (OFFEN-PLAN 2.10b, gebaut am 21.12.2026).** `shim/uw_page.c` hängt sich an die WebKit-Signale
+  `script-dialog` (alert/confirm/prompt/„Seite verlassen?“), `show-option-menu` (`<select>`), `run-file-chooser`
+  (`<input type=file>`) und `context-menu`; jede Frage bekommt eine Nummer (höchstens 32 offen), wird als Ereignis 14–17
+  (`UW_EVENT_DIALOG`, `_OPTIONS`, `_FILES`, `_CONTEXT`) gemeldet und hält WebKit an, bis `uw_dialog_answer`,
+  `uw_options_answer`, `uw_files_answer` (Pfade durch Zeilenumbruch getrennt) kommt; `uw_tab_edit` schneidet, kopiert,
+  fügt ein, wählt alles. WebKits eigenes Kontextmenü wird nie gezeigt. Der Host (`external/wpe-host` `events.rs`,
+  `host.rs`) reicht Fragen nur für bekannte Tabs weiter (sonst „nein“) und gibt die Antwort des Browsers zurück; den
+  Datei-Pfad liefert der Browser (Kopie aus der Systemauswahl, `ultar-web.md`).
 
 - **Bilder folgen dem Browser (Rückstau).** WebKit zeichnet mit der CPU (`WEBKIT_DISABLE_HARDWARE_ACCELERATION=1`,
   Patch 0002 der Laufzeit) in einen Puffer und übergibt ihn der C-Schicht. Der Engine-Prozess kopiert die geänderten
@@ -287,6 +296,13 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   `the_host_is_marked_to_be_ended_first` (37 und 3 grün), beide als root; als Nutzer 65534 prüft es der Lauf aus
   dem Bündel in `tvbox-web-host`.
 - Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat; der Filter auf dem Kernel 3.10.
+- Fragen der Seite (21.12.2026, Linux, Server 192.168.10.163): `external/wpe-host` `src/tests/page.rs`
+  (`a_page_question_goes_to_the_browser_and_its_answer_to_webkit`, `a_question_of_a_closed_tab_is_answered_no_by_the_host`)
+  und `events.rs` (Ereignisse 14–17 gelesen und begrenzt) mit dem Ersatz-Motor; `ultar-hal-wpe` `abi_tests.rs` (18
+  Ereignisarten, 27 Funktionen in `uw.h` und `ffi.rs` gleich). **Unbelegt:** `uw_page.c` ist auf dem Bauserver nicht
+  übersetzt (keine WPE-Header dort, `gcc -fsyntax-only` scheitert an `wpe/webkit.h`) und hat nie mit WebKit
+  gelaufen – erst der Bau des Bündels (`web-pc.sh`/CI) übersetzt es; ob WebKit die Signale so ruft, wie die Schicht es
+  erwartet, zeigt nur eine Probeseite mit `<select>`, `alert`, `<input type=file>` und Rechtsklick.
 - Unbelegt: mehr als die Probeseite mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
   es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.

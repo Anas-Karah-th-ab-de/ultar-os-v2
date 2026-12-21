@@ -3,7 +3,7 @@
 //! file for `<input type=file>`, and its context menu. The engine host reports them; the browser
 //! draws them as its own dialogs and menus (a page never draws over the browser) and answers.
 
-use super::{RequestId, TabId};
+use super::TabId;
 
 /// Most options of one `<select>` shown (a page with more shows the first ones).
 pub const MAX_OPTIONS: usize = 256;

@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-21 (Servo removed, WPE the only engine; branch `offen/ent1-entscheidungen`, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-21 (Servo removed, WPE the only engine; questions of the page – dialogs, `<select>`, file fields, context menu – OFFEN-PLAN 2.10b; branch `offen/ent1-entscheidungen`, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -96,6 +96,23 @@ Breaking for exhaustive matches in other crates: new variants `Widget::Picture`,
 (none exist outside ultar-ui).
 
 ## Behaviour and limits
+
+### Questions of the page (OFFEN-PLAN 2.10b, 2026-12-21)
+
+A page never draws over the browser: the engine reports what it asks and the browser shows it as its own
+dialog or menu and answers (`src/engine/page_ui.rs` types, `src/ipc/page_ui.rs` events 116–119 and commands 17
+`PageAnswer`, 18 `Edit`, `src/app/page_ui.rs`):
+
+- `alert`/`confirm`/`prompt` and "leave this page?" → the browser's dialog with the site named (`web.page.*`);
+  Esc and closing the tab answer "no"/"stay". Texts are cut (4096 characters).
+- `<select>` → a menu of the options (at most 256, labels cut at 160); disabled options and groups cannot be chosen.
+- `<input type=file>` → the system picker (`launcher.pick`, `ultar_pick::Picker`, feature `bus`; bus rule
+  `app.browser`); the picked file is copied into `<profile>/engine/uploads/` (at most 256 MiB, a safe name) and only
+  that copy goes to the engine – one file per question, also where the page allows several.
+- Context menu (secondary click on the page) → open link / image in a new tab, cut/copy/paste/select all, back,
+  forward, reload. Not built: "copy link address", saving an image, the system clipboard for the page's copy.
+- One question at a time: further questions of the window wait; the question of a closed tab is answered "no",
+  in the browser and in the host.
 
 ### Clicks (`docs/ui/CLICKS.md`) and keys
 
@@ -210,14 +227,19 @@ protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real 
 (`docs/integration/tv-box-rk3128.md`, Prüfung).
 
 The choice of engine in `bin/ultar-web` (WPE host → reader engine → offline engine) is checked in its source only
-(`tests/engine_choice.rs`, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); each
+(`tests/engine_choice.rs`, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); the
+questions of a page (2026-12-21, Linux, server 192.168.10.163): `tests/page_ui.rs` (dialogs answered, `<select>` offers only
+what can be chosen, a file field gets the picked file as a copy, context menu opens links and edits, a closed tab's
+question is answered no) against the test engine, the protocol in `src/ipc` – **not with WebKit** (no WPE bundle on the
+build server); each
 engine is tested alone; bookmarks, a history page, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9) are not built;
 "Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
 
 - see OFFEN-PLAN 2.5c – the WPE engine of the PC in the image and on the device.
-- see OFFEN-PLAN 9.2c – the browser does not use the picker.
+- see OFFEN-PLAN 9.2c – the browser uses the picker only for file fields of a page (2.10b), not for "Save as".
+- see OFFEN-PLAN 2.10b – questions of the page with a built WPE bundle.
 - see OFFEN-PLAN 6.4 – no activity reported for "continue there".
 - see OFFEN-PLAN Abschnitt D.
 - see OFFEN-PLAN 9.16.
