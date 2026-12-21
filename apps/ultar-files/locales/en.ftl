@@ -124,6 +124,7 @@ files.error.bad_record = A trash record is damaged
 files.error.busy = The item is in use
 files.error.cancelled = Stopped
 files.error.io = Reading or writing failed
+files.error.wrong_password = The password is wrong
 files.error.service = The service is not available now
 files.error.refused = The request was refused
 files.error.folder_hint = Choose another place in the sidebar.

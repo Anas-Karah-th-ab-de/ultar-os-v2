@@ -82,6 +82,12 @@ pub fn world(tag: &str, pass: &str) -> World {
     world_with(tag, pass, None)
 }
 
+/// The drives root below `dir`, with a stick mounted in it (OFFEN 9.2f).
+fn drives(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir.join("drives/stick")).unwrap();
+    dir.join("drives")
+}
+
 /// A world whose tickets are good for `life` (`None`: as shipped).
 pub fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     let dir = std::env::temp_dir().join(format!("ultar-handover-{tag}-{}", std::process::id()));
@@ -103,7 +109,7 @@ pub fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     let connect = |socket: &str| {
         Client::connect(&dir.join(socket), ClientOptions::named("handover-test")).unwrap()
     };
-    let handover = Handover::new(Some(areas.clone()), None);
+    let handover = Handover::new(Some(areas.clone()), None).with_drives(Some(drives(&dir)));
     let handover = Arc::new(match life {
         Some(life) => handover.with_ticket_life(life),
         None => handover,

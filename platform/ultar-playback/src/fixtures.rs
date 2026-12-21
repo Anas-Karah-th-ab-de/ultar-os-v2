@@ -91,7 +91,7 @@ fn encode(frames: u32, w: usize, h: usize) -> Fallible<Encoded> {
     Ok(Encoded { sps, pps, samples })
 }
 
-fn write(frames: u32) -> Fallible<Vec<u8>> {
+fn write(frames: u32, text: &[(u64, u32, &str)]) -> Fallible<Vec<u8>> {
     let (w, h) = (64usize, 48usize);
     let Encoded { sps, pps, samples } = encode(frames, w, h)?;
     let config = Mp4Config {
@@ -122,6 +122,26 @@ fn write(frames: u32) -> Fallible<Vec<u8>> {
         };
         writer.write_sample(1, &sample)?;
     }
+    if !text.is_empty() {
+        writer.add_track(&TrackConfig {
+            track_type: TrackType::Subtitle,
+            timescale: 1000,
+            language: "ara".into(),
+            media_conf: MediaConfig::TtxtConfig(mp4::TtxtConfig {}),
+        })?;
+        for (start, duration, line) in text {
+            let mut bytes = (line.len() as u16).to_be_bytes().to_vec();
+            bytes.extend_from_slice(line.as_bytes());
+            let sample = Mp4Sample {
+                start_time: *start,
+                duration: *duration,
+                rendering_offset: 0,
+                is_sync: true,
+                bytes: bytes.into(),
+            };
+            writer.write_sample(2, &sample)?;
+        }
+    }
     writer.write_end()?;
     Ok(writer.into_writer().into_inner())
 }
@@ -129,7 +149,14 @@ fn write(frames: u32) -> Fallible<Vec<u8>> {
 /// An MP4 file with `frames` red-to-blue pictures of 64×48 at 25 per second (only the first
 /// one is a key picture). Empty when the encoder fails: the test using it then fails on it.
 pub fn mp4_file(frames: u32) -> Vec<u8> {
-    write(frames).unwrap_or_default()
+    write(frames, &[]).unwrap_or_default()
+}
+
+/// The same with a timed text track (`tx3g`, language `ara`) of `text`: start and length in
+/// milliseconds, and the line. The samples follow each other (the writer takes their times from
+/// the lengths): a gap is an empty line.
+pub fn mp4_file_with_text(frames: u32, text: &[(u64, u32, &str)]) -> Vec<u8> {
+    write(frames, text).unwrap_or_default()
 }
 
 /// One Ogg page: `kind` 2 starts the stream, 4 ends it; every packet is shorter than 255 bytes.

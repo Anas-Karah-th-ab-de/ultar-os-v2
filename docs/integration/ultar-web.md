@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien`, and FN-11, branch `offen/fn11-apps`, both from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -184,12 +184,14 @@ and asks for the master password; while open it lists the logins for the page wi
   stopped working. Reload to try again", which a reload never cured.
 - Downloads go to the download folder only; the system's picker (`platform/ultar-pick`) is not used, there is
   no upload through it. The browser reports no activity to the mesh.
-- `scripts/build-ultar-web.sh` still describes the former in-process WPE WebKit build; the PC's engine bundle is
-  built by `tools/release/web-pc.sh` (`wpe-engine.md`, "PC").
+- `scripts/build-ultar-web.sh` is replaced (2026-12-21) by a note that points to `tools/release/web-pc.sh` (PC,
+  `wpe-engine.md`, "PC") and `tools/release/web-bundle.sh` (TV box).
 - Not tested: on a real display/compositor session with the Servo engine started by the browser, on aarch64,
   the browser on the Ultar kernel.
 
 ## Verification
+
+- 2026-12-21 (OFFEN 9.16): only comments and the old build script changed; `lib.rs`, `engine/remote.rs` and `cell.rs` name the engine host `ultar-web-engine` (Servo or WPE) in a cell without network; `scripts/build-ultar-web.sh` now only points to `tools/release/web-pc.sh` / `web-bundle.sh`. No test run needed for this.
 
 Run on 2026-12-10 (Linux, `cargo test --locked -p ultar-web`, `main` 1b79a82d with the fixes of that day): 74 tests,
 all green (72 before).

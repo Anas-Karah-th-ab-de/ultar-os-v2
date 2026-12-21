@@ -243,6 +243,15 @@ fn a_locked_rar_opens_only_with_the_right_password() {
         assert!(report.done.is_empty(), "{wrong:?}");
         assert!(!report.failed.is_empty());
         assert!(!root.path("documents/k").exists(), "{wrong:?}");
+        if wrong.is_some() {
+            // a wrong password is named as such, not as a damaged archive
+            assert_eq!(
+                report.failed[0].1,
+                FsError::WrongPassword,
+                "{:?}",
+                report.failed
+            );
+        }
     }
     let report = unpack(&root, "k.rar", Some("şifre 123"));
     assert!(report.failed.is_empty(), "{:?}", report.failed);
@@ -297,4 +306,43 @@ fn the_unpacker_refuses_a_wrong_call() {
         .status()
         .unwrap();
     assert_eq!(status.code(), Some(2));
+}
+
+#[test]
+fn one_file_of_a_rar_is_taken_out_beside_it() {
+    use ultar_files::fs::archive::extract_one;
+    setup();
+    let data = rar5(false, None, |b| {
+        b.add_bytes(b"erst.txt".to_vec(), b"eins".repeat(50), None, None)
+            .unwrap();
+        b.add_bytes(
+            "ordner/زwei.txt".as_bytes().to_vec(),
+            b"zwei".repeat(50),
+            None,
+            None,
+        )
+        .unwrap();
+        b.add_bytes(b"dritt.txt".to_vec(), b"drei".repeat(50), None, None)
+            .unwrap();
+    });
+    let root = Root::new();
+    root.write("documents/m.rar", &data);
+    let fs = root.fs();
+    let mut sink = |_: Progress| {};
+    let mut job = Job::new(&fs, Cancel::default(), &mut sink);
+    let archive = loc(AreaId::Documents, &["m.rar"]);
+    let report = extract_one(&mut job, &fs, &archive, "ordner/زwei.txt", None);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(
+        std::fs::read(root.path("documents/زwei.txt")).unwrap(),
+        b"zwei".repeat(50)
+    );
+    // nothing else: no folder of the set, no other entry
+    assert!(!root.path("documents/m").exists() && !root.path("documents/ordner").exists());
+    assert!(
+        !root.path("documents/erst.txt").exists() && !root.path("documents/dritt.txt").exists()
+    );
+    let mut job = Job::new(&fs, Cancel::default(), &mut sink);
+    let missing = extract_one(&mut job, &fs, &archive, "fehlt.txt", None);
+    assert_eq!(missing.failed[0].1, FsError::NotFound);
 }

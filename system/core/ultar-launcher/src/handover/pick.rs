@@ -105,8 +105,7 @@ impl Handover {
             caller,
             ..
         } = waiting;
-        let root = self.areas.as_ref();
-        let Some(place) = root.and_then(|root| Place::parse(&choice.path, root)) else {
+        let Some(place) = self.place_of(&choice.path) else {
             let _ = request.fail(Refusal::Invalid.code());
             return;
         };
