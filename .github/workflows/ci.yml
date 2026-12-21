@@ -29,13 +29,12 @@ on:
 permissions:
   contents: read
 
-# At most two CI runs at a time (the owner's four runners): one for main and one for all pull requests.
 # main (push, nightly run, "Run workflow" on main): the run in progress finishes, only the newest waits – a newer push
 # replaces the waiting one, and its job `changes` compares against the last main run that passed, so nothing is lost.
-# Pull requests: a newer run cancels the one in progress, whatever the pull request; a cancelled one runs again on its
-# next push or with "Re-run jobs".
+# Pull requests: one group per pull request (owner, 21.12.2026) – a newer push cancels only the run of the same pull
+# request; runs of different pull requests no longer cancel each other and wait for a free runner instead.
 concurrency:
-  group: ci-${{ github.ref == 'refs/heads/main' && 'main' || 'pr' }}
+  group: ci-${{ github.ref == 'refs/heads/main' && 'main' || format('pr-{0}', github.event.pull_request.number || github.ref) }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 env:
