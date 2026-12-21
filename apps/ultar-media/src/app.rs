@@ -193,10 +193,12 @@ impl MediaApp {
                 self.track = (!tracks.is_empty()).then_some(0);
                 (self.tracks, self.lists) = (tracks, lists);
                 // a list followed from another folder ends with the folder
-                if self.place.as_ref().map(|p| &p.folder) != Some(&place.folder) {
+                let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
+                if moved {
                     self.chosen = None;
                 }
-                if self.chosen.is_none() {
+                // the folder's list is kept while it is the same (the round of random order too)
+                if self.chosen.is_none() && (moved || self.list.names != self.siblings) {
                     let names = self.siblings.clone();
                     let (shuffle, repeat) = (self.list.shuffle, self.list.repeat);
                     self.list = crate::playlist::PlayList::of(names);
