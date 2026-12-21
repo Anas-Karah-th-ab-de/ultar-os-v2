@@ -50,8 +50,9 @@ mod stand_in {
             return Some(r#"{"typ":"fehler","text":"beglaubigung","code":"binding_required"}"#);
         };
         let own = unhex(login["pk"].as_str().unwrap_or(""));
-        let vouched = Binding::parse(line)
-            .is_some_and(|b| b.valid_for(&own) && relay.devices.contains(&b.device));
+        let vouched = Binding::parse(line).is_some_and(|b| {
+            b.valid_for(&own, ultar_mesh::binding::now()) && relay.devices.contains(&b.device)
+        });
         (!vouched).then_some(r#"{"typ":"fehler","text":"beglaubigung","code":"binding_invalid"}"#)
     }
 
@@ -171,8 +172,9 @@ fn device_key(seed: u8) -> [u8; 32] {
 fn bind(dir: &Path, name: &str, seed: u8, mesh_key: &[u8]) -> PathBuf {
     let device = SigningKey::from_bytes(&[seed; 32]);
     let public = device.verifying_key().to_bytes();
-    let message = mesh_binding_message(&public, mesh_key.try_into().unwrap());
-    let line = mesh_binding_line(&public, &device.sign(&message).to_bytes());
+    let until = ultar_mesh::binding::now() + 30 * 24 * 60 * 60;
+    let message = mesh_binding_message(&public, mesh_key.try_into().unwrap(), until);
+    let line = mesh_binding_line(&public, until, &device.sign(&message).to_bytes());
     let file = dir.join(format!("{name}.binding"));
     std::fs::write(&file, line).unwrap();
     file

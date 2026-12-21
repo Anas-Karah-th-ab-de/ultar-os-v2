@@ -50,6 +50,9 @@ pub enum Frame {
         device: String,
         /// Its signature over the statement that names the sender's static key.
         proof: String,
+        /// Until when the statement holds (Unix seconds); missing in the older form.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<u64>,
     },
     /// Pairing, step 1 (the device that typed the code).
     PairStart {

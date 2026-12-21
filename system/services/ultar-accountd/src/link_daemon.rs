@@ -145,7 +145,13 @@ pub(crate) fn serve_link(
     link.refresh();
     bind.sync();
     publish(session, &link);
+    // the mesh binding is renewed in time even while nothing else happens (6.3b)
+    let mut bind_due = Instant::now() + crate::mesh_bind::RESYNC;
     loop {
+        if bind_due <= Instant::now() {
+            bind_due = Instant::now() + crate::mesh_bind::RESYNC;
+            bind.sync();
+        }
         // wake up to ask the portal again while a sign-in waits, and for the portal's commands
         if link.next_wake().is_some_and(|at| at <= Instant::now()) {
             if due_work(&mut link, session, Instant::now()) {
@@ -154,16 +160,11 @@ pub(crate) fn serve_link(
             }
             continue;
         }
-        let r = match link.next_wake() {
-            Some(at) => match calls.recv_timeout(at.saturating_duration_since(Instant::now())) {
-                Ok(r) => r,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            },
-            None => match calls.recv() {
-                Ok(r) => r,
-                Err(_) => break,
-            },
+        let wake = link.next_wake().map_or(bind_due, |at| at.min(bind_due));
+        let r = match calls.recv_timeout(wake.saturating_duration_since(Instant::now())) {
+            Ok(r) => r,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         };
         if r.method() == HelperTicket::METHOD {
             let _ = r.reply(&link.helper_ticket());

@@ -855,6 +855,15 @@ publish   = ["lock.state"]
 identity  = "system.agentd"
 subscribe = ["lock.state"]
 
+# Flows of the helper that start by themselves (OFFEN-PLAN 5.10, decision of the owner
+# 21.12.2026): a new message (`notify.posted`, only its kind is used – never its words), a
+# drive put in (`volumes.state`), a file received from a paired device (`mesh.received`, only
+# its path). Only flows whose trigger the person agreed to in the system dialog start, never
+# while the session is locked, and every start is in the audit log.
+[[rule]]
+identity  = "system.agentd"
+subscribe = ["notify.posted", "volumes.state", "mesh.received"]
+
 [[rule]]
 identity  = "system.voiced"
 subscribe = ["lock.state"]

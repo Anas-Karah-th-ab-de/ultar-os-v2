@@ -415,12 +415,17 @@ Missing/invalid token on the three HTTP endpoints: `401` with an empty body (as 
 release).
 
 **Mesh key binding** (`docs/DEVICE-IDENTITY.md` §4.1, `src/mesh_binding.rs`). `beglaubigung` is the
-line `ultar-device-mesh-v1 <device key> <signature>` (base64url without padding, at most 160
-bytes): the Ed25519 device key's signature over `"ultar-device-mesh-v1" ‖ 0x00 ‖ device key ‖ pk`.
-The key `pk` is entered and admitted only if the signature verifies (strict; weak keys refused)
-and the device key belongs to an **active** device of the token's account – with a device token,
-to the token's own device. `binding_required`: the field is missing or empty (a client from
-before; it must be updated). `binding_invalid`: anything else. A refusal stores nothing. Each
+line `ultar-device-mesh-v2 <device key> <until> <signature>` (base64url without padding, `until` decimal
+Unix seconds, at most 180 bytes): the Ed25519 device key's signature over
+`"ultar-device-mesh-v2" ‖ 0x00 ‖ device key ‖ pk ‖ until (u64 big-endian)`. The statement holds 90 days
+from its signing (OFFEN-PLAN 6.3b). The key `pk` is entered and admitted only if the signature
+verifies (strict; weak keys refused), `now < until ≤ now + 91 days`, and the device key belongs to an
+**active** device of the token's account – with a device token, to the token's own device.
+`binding_required`: the field is missing or empty (a client from before; it must be updated).
+`binding_expired`: the end has passed (the older form `ultar-device-mesh-v1 <device key> <signature>`
+without an end counts until 2027-03-21 00:00 UTC, then it is expired). `binding_invalid`: anything else.
+A refusal stores nothing. An admitted relay connection is closed when its statement ends: the relay
+sends `{"typ":"fehler","text":"beglaubigung","code":"binding_expired"}` first. Each
 entry keeps the id of the vouching device; entries without an active one are deleted when a
 device of the account next enters a key. The server is no trust anchor between devices: devices
 that meet through the relay still pair with their code.

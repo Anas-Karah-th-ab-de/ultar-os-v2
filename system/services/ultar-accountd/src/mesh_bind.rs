@@ -11,8 +11,12 @@
 //! * no device key (never signed in, or the key was reset because the device was removed
 //!   or replaced): the statement is **withdrawn** – devices that kept this device's key
 //!   refuse it until it is paired anew;
-//! * device key and mesh key known: the statement for exactly these two (rewritten only
-//!   when it changed);
+//! * device key and mesh key known: the statement for exactly these two, holding 90 days
+//!   from its signing (OFFEN-PLAN 6.3b, decision of the owner 21.12.2026). A statement in
+//!   the file that is for these keys and still holds for more than 60 days is kept as it is;
+//!   otherwise a new one is signed – so the file is renewed about every 30 days, and one
+//!   copied off this device counts 90 days at most. The service calls [`MeshBind::sync`]
+//!   at least every [`RESYNC`];
 //! * mesh key not readable (the mesh service has not started yet): the file stays as it
 //!   is – the mesh service presents a statement only when it holds for its own key.
 //!
@@ -22,7 +26,18 @@ use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use ultar_cloud::identity::{mesh_binding_holds, MESH_BINDING_LIFETIME, MESH_BINDING_RENEW_BELOW};
 use ultar_cloud::DeviceHome;
+
+/// The longest time between two [`MeshBind::sync`] of the service (six hours): a statement
+/// is renewed well before it ends, even while nothing else happens.
+pub const RESYNC: std::time::Duration = std::time::Duration::from_secs(6 * 60 * 60);
+
+/// The time now, Unix seconds.
+pub fn now() -> u64 {
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    since.map_or(0, |d| d.as_secs())
+}
 
 /// Largest mesh key file read (a valid one has 44 bytes).
 const MAX_KEY_FILE: u64 = 128;
@@ -123,8 +138,13 @@ impl MeshBind {
 
     /// Makes the binding file say what holds now (see the module documentation). Cheap
     /// enough to run after every call: three small files are read, one is written only
-    /// when the statement changed.
+    /// when the statement must be renewed.
     pub fn sync(&self) -> Bound {
+        self.sync_at(now())
+    }
+
+    /// [`MeshBind::sync`] at the time `now` (Unix seconds).
+    pub fn sync_at(&self, now: u64) -> Bound {
         let (Some(key_file), Some(out)) = (&self.mesh_key, &self.binding) else {
             return Bound::Off;
         };
@@ -135,10 +155,17 @@ impl MeshBind {
         let Some(mesh) = mesh_key(key_file) else {
             return Bound::Waiting;
         };
-        match home.mesh_binding(&mesh) {
+        // the statement in the file is kept while it is for these keys and holds long enough
+        let kept = fs::read_to_string(out).ok().and_then(|line| {
+            let (device, _) = mesh_binding_holds(&line, &mesh, now, MESH_BINDING_RENEW_BELOW)?;
+            (home.device_public_key() == Some(device)).then_some(())
+        });
+        if kept.is_some() {
+            return Bound::Written;
+        }
+        match home.mesh_binding(&mesh, now.saturating_add(MESH_BINDING_LIFETIME)) {
             Ok(Some(line)) => {
-                let current = fs::read(out).is_ok_and(|now| now == line.as_bytes());
-                if current || write_whole(out, line.as_bytes(), self.group) {
+                if write_whole(out, line.as_bytes(), self.group) {
                     Bound::Written
                 } else {
                     Bound::Failed
@@ -186,7 +213,7 @@ mod tests {
         fn device_of_file(&self) -> [u8; 32] {
             let line = fs::read_to_string(self.out()).unwrap();
             let parts: Vec<&str> = line.trim_end().split(' ').collect();
-            assert_eq!((parts.len(), parts[0]), (3, MESH_BINDING_LABEL));
+            assert_eq!((parts.len(), parts[0]), (4, MESH_BINDING_LABEL));
             decode_fixed(parts[1]).unwrap()
         }
     }
@@ -231,6 +258,52 @@ mod tests {
         fs::remove_file(t.key_file()).unwrap();
         assert_eq!(t.bind().sync(), Bound::Waiting);
         assert!(t.out().exists());
+    }
+
+    /// 6.3b: the statement holds 90 days from its signing, is kept while more than 60 days
+    /// are left and renewed after that; one that ended (or any old one) is replaced.
+    #[test]
+    fn the_binding_ends_after_ninety_days_and_is_renewed_in_time() {
+        let t = T::new();
+        t.publish(&[7; 32]);
+        t.home().key_store().unwrap();
+        let start = 1_800_000_000;
+        let day = 24 * 60 * 60;
+        let until_of = |t: &T| -> u64 {
+            let line = fs::read_to_string(t.out()).unwrap();
+            line.trim_end().split(' ').nth(2).unwrap().parse().unwrap()
+        };
+        assert_eq!(t.bind().sync_at(start), Bound::Written);
+        assert_eq!(until_of(&t), start + 90 * day);
+        let first = fs::read(t.out()).unwrap();
+        // 29 days later: more than 60 days left, kept as it is
+        assert_eq!(t.bind().sync_at(start + 29 * day), Bound::Written);
+        assert_eq!(fs::read(t.out()).unwrap(), first);
+        // counter-check: 30 days later exactly 60 days are left – renewed for 90 days from then
+        assert_eq!(t.bind().sync_at(start + 30 * day), Bound::Written);
+        assert_eq!(until_of(&t), start + 120 * day);
+        // long after its end (the device was off): a fresh one, never the ended one
+        assert_eq!(t.bind().sync_at(start + 400 * day), Bound::Written);
+        assert_eq!(until_of(&t), start + 490 * day);
+        // a statement of the older form without an end is replaced at once
+        let v1 = format!(
+            "ultar-device-mesh-v1 {} {}\n",
+            encode(&[1u8; 32]),
+            encode(&[2u8; 64])
+        );
+        fs::write(t.out(), v1).unwrap();
+        assert_eq!(t.bind().sync_at(start + 400 * day), Bound::Written);
+        assert_eq!(until_of(&t), start + 490 * day);
+        // a statement for another device key in the file is replaced as well
+        let other = DeviceHome::new(t.dir.path().join("other"));
+        other.key_store().unwrap();
+        let foreign = other
+            .mesh_binding(&[7; 32], start + 450 * day)
+            .unwrap()
+            .unwrap();
+        fs::write(t.out(), foreign).unwrap();
+        assert_eq!(t.bind().sync_at(start + 400 * day), Bound::Written);
+        assert_eq!(t.device_of_file(), t.home().device_public_key().unwrap());
     }
 
     #[test]

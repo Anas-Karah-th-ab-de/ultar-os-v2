@@ -57,6 +57,10 @@ pub const KEY_ACTING: &str = "agent.audit.acting";
 pub const KEY_CLEARED: &str = "agent.audit.list_cleared";
 /// Key of the record written when the person changed or removed a note or task in Settings.
 pub const KEY_MEMORY: &str = "agent.audit.memory";
+/// Key of the record written when a trigger starts a flow or would start one (OFFEN-PLAN 5.10):
+/// the kind of trigger and what came of it (`queued`, `started`, `waiting`, `too_soon`,
+/// `dropped`), whether the session was locked; no name, no words.
+pub const KEY_TRIGGER: &str = "agent.audit.trigger";
 
 /// The connection for the records of changes, and the newest record `logd` confirmed.
 struct Confirmed {
