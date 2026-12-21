@@ -292,6 +292,23 @@ impl Worker {
         true
     }
 
+    /// Another person came in front: their own values take effect; what loading their file
+    /// found is published like the report at the start.
+    fn person(&mut self, person: Option<&str>) {
+        match self.core.set_person(person) {
+            Ok(notices) if !notices.is_empty() => {
+                let report = StoreReport {
+                    notices: notices.iter().map(store_notice).collect(),
+                };
+                if self.bus.publish(&report).is_err() {
+                    self.stats.lost_events.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+            Ok(_) => {}
+            Err(error) => (self.on_error)(&error),
+        }
+    }
+
     fn tick(&mut self) {
         if let Err(error) = self.core.tick() {
             (self.on_error)(&error);
@@ -340,18 +357,7 @@ impl Worker {
                     self.core.set_capabilities(updated);
                     self.stats.capability_report_taken();
                 }
-                Input::Person(person) => match self.core.set_person(person.as_deref()) {
-                    Ok(notices) if !notices.is_empty() => {
-                        let report = StoreReport {
-                            notices: notices.iter().map(store_notice).collect(),
-                        };
-                        if self.bus.publish(&report).is_err() {
-                            self.stats.lost_events.fetch_add(1, Ordering::Relaxed);
-                        }
-                    }
-                    Ok(_) => {}
-                    Err(error) => (self.on_error)(&error),
-                },
+                Input::Person(person) => self.person(person.as_deref()),
                 Input::Tick(done) => {
                     self.tick();
                     let _ = done.send(());
