@@ -211,6 +211,52 @@ pub fn split(req: u64) -> Option<(u64, u8)> {
     known.then_some((base, ((req >> CARD_SHIFT) & 0xf) as u8))
 }
 
+/// The card in slot `i`: the one this controller already had, else a new one; `None`: the slot
+/// belongs to another controller or card number.
+fn claim_card(i: usize, addr: u16, local: u8, b: &Bound) -> Option<Arc<Card>> {
+    let mut slot = CARDS[i].lock();
+    match slot.as_ref() {
+        Some(c) if c.addr != addr || c.local != local => None,
+        Some(c) => Some(c.clone()),
+        None => {
+            let c = Arc::new(Card {
+                addr,
+                local,
+                id: b.dev.id(),
+                holder: AtomicUsize::new(0),
+                records: AtomicBool::new(false),
+                plays: AtomicBool::new(true),
+                open: AtomicBool::new(false),
+                out: Mutex::new(VecDeque::new()),
+                inn: Mutex::new(VecDeque::new()),
+                played: AtomicU64::new(0),
+                recorded: AtomicU64::new(0),
+                lost: AtomicU64::new(0),
+            });
+            *slot = Some(c.clone());
+            Some(c)
+        }
+    }
+}
+
+/// Names the node a driver process now serves.
+fn announce(b: &Bound, i: usize, arg: u64) {
+    crate::kprintln!(
+        "[pci-griff] {} -> /dev/ultar/{} ({}, treiberprozess, tonbruecke)",
+        b.dev.id(),
+        match (i, arg & ATTACH_NO_OUTPUT != 0) {
+            (HDA, _) => alloc::format!("pcm"),
+            (_, false) => alloc::format!("pcm-usb{}", i - USB),
+            _ => alloc::format!("mic-usb{}", i - USB),
+        },
+        match (arg & ATTACH_RECORDS != 0, arg & ATTACH_NO_OUTPUT != 0) {
+            (true, false) => "ausgabe und eingabe",
+            (false, _) => "nur ausgabe",
+            (true, true) => "nur eingabe",
+        }
+    );
+}
+
 fn attach(b: &Bound, arg: u64, local: u8) -> i64 {
     // HDA (04/03) and AC'97 (04/01, output only): the sound node; USB host (0c/03): its USB card
     let (i, most) = match (b.dev.class, b.dev.subclass) {
@@ -231,49 +277,16 @@ fn attach(b: &Bound, arg: u64, local: u8) -> i64 {
             None => return -EBUSY,
         },
     };
-    let mut slot = CARDS[i].lock();
-    let c = match slot.as_ref() {
-        Some(c) if c.addr != addr || c.local != local => return -EBUSY,
-        Some(c) => c.clone(),
-        None => {
-            let c = Arc::new(Card {
-                addr,
-                local,
-                id: b.dev.id(),
-                holder: AtomicUsize::new(0),
-                records: AtomicBool::new(false),
-                plays: AtomicBool::new(true),
-                open: AtomicBool::new(false),
-                out: Mutex::new(VecDeque::new()),
-                inn: Mutex::new(VecDeque::new()),
-                played: AtomicU64::new(0),
-                recorded: AtomicU64::new(0),
-                lost: AtomicU64::new(0),
-            });
-            *slot = Some(c.clone());
-            c
-        }
+    let c = match claim_card(i, addr, local, b) {
+        Some(c) => c,
+        None => return -EBUSY,
     };
-    drop(slot);
     if c.holder.compare_exchange(0, b.slot + 1, Ordering::AcqRel, Ordering::Acquire).is_err() {
         return -EBUSY;
     }
     c.records.store(arg & ATTACH_RECORDS != 0, Ordering::Relaxed);
     c.plays.store(arg & ATTACH_NO_OUTPUT == 0, Ordering::Relaxed);
-    crate::kprintln!(
-        "[pci-griff] {} -> /dev/ultar/{} ({}, treiberprozess, tonbruecke)",
-        b.dev.id(),
-        match (i, arg & ATTACH_NO_OUTPUT != 0) {
-            (HDA, _) => alloc::format!("pcm"),
-            (_, false) => alloc::format!("pcm-usb{}", i - USB),
-            _ => alloc::format!("mic-usb{}", i - USB),
-        },
-        match (arg & ATTACH_RECORDS != 0, arg & ATTACH_NO_OUTPUT != 0) {
-            (true, false) => "ausgabe und eingabe",
-            (false, _) => "nur ausgabe",
-            (true, true) => "nur eingabe",
-        }
-    );
+    announce(b, i, arg);
     // a program that held the node across a restart: the new process starts the streams
     if c.open.load(Ordering::Acquire) {
         c.nudge();
