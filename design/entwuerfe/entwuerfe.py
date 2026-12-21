@@ -313,9 +313,9 @@ menu1 = panel(mitem('Open', 'kind-text', chevrons=True) + mitem('Open with', sub
 menu2 = panel(mlabel('Separated areas') + mitem('Linux programs', 'package') + mitem('Signal (Android)', 'android')
               + mlabel('Drives') + mitem('KINGSTON drive', 'usb') + mlabel('My devices (Mesh)') + mitem('KM One', 'phone') + mitem('beelink · not connected', 'server', disabled=True), 'Send to', width=56)
 sbody = (ftools(['Home folder', 'Documents'], 'Search here', compact_search=True)
-         + f'<div style="flex: 1; min-height: 0; padding: {s4}; display: flex; flex-direction: column; gap: {s3}">{h2("Documents")}{card(lst)}{sub("3 items selected · 4.7 MB")}'
-         + note('Send to copies; the receiving device asks its person first. An area receives the files in its folder "Shared". Folders and whole drives can be sent as well.') + '</div>')
-done('Files – Send to', MW, MH, appwindow('Files', f'<div style="flex: 1; display: flex; flex-direction: column; min-width: 0">{sbody}</div>', overlay=popup_at(menu1 + f'<div style="padding-top: {g(12)}">{menu2}</div>', 54, 70)),
+         + f'<div style="flex: 1; min-height: 0; padding: {s4}; display: flex; flex-direction: column; gap: {s3}">{h2("Documents")}' + note('Send to copies; the receiving device asks its person first. An area receives the files in its folder "Shared". Folders and whole drives can be sent as well.')
+         + f'{card(lst)}{sub("3 items selected · 4.7 MB")}</div>')
+done('Files – Send to', MW, MH, appwindow('Files', f'<div style="flex: 1; display: flex; flex-direction: column; min-width: 0">{sbody}</div>', overlay=popup_at(menu1 + f'<div style="padding-top: {g(12)}">{menu2}</div>', 66, 70)),
      '9.3 · 6.1d · B9', 'Explorer · mittel · hell · Englisch: Kontextmenü für mehrere Dateien mit „Senden an ▸“ (Bereiche, Laufwerke, Verbund-Geräte; nicht verbundenes Gerät deaktiviert)')
 
 # --- kompakt, dunkel, Arabisch: Orte als Startseite, Aktionen im Blatt von unten ---
@@ -325,7 +325,7 @@ def cvol(icon, name, pct, free_):
             f'<span style="display: flex; align-items: center; gap: {s3}">{app_symbol(icon, SYMBOL)}<span style="flex: 1; font-weight: {w6}">{tx(name)}</span></span>{progress("المساحة المستعملة في " + name, pct)}<span style="font-size: {f12}; color: {t.mute}">{tx(free_)}</span></button>')
 cbody = (apptitle('الملفات', None, ibtn('بحث في كل مكان', 'search', 'files.search', small=False, big=True))
          + f'<div style="display: grid; grid-template-columns: 1fr 1fr; gap: {s2}">{cvol("disk", "هذا الهاتف", 48, "66 GB متاحة")}{cvol("usb", "KINGSTON", 34, "21 GB متاحة")}</div>'
-         + h2('المستعملة مؤخراً', f14) + card(frow('kind-text', 'تقرير الربع الرابع.docx', 'المستندات', 'اليوم', selected=True) + frow('kind-image', 'مخطط المكتب.png', 'التنزيلات', 'أمس', last=True)))
+         + h2('المستعملة مؤخراً', f14) + card(row('تقرير الربع الرابع.docx', 'المستندات · اليوم', '', icon='kind-text') + row('مخطط المكتب.png', 'التنزيلات · أمس', '', icon='kind-image', last=True)))
 def srowc(icon, label_, sub_=''):
     return f'<button{act("menu.item", label_)} style="width: 100%; min-height: {touch}; padding: 0 {s2}; box-sizing: border-box; border-radius: {r_ctl}; display: flex; align-items: center; gap: {s3}; text-align: start"><span style="display: inline-flex; color: {t.mute}">{ic(icon)}</span><span style="flex: 1; display: block"><span style="display: block">{tx(label_)}</span>{"<span style=\"display: block; font-size: " + f12 + "; color: " + t.mute + "\">" + tx(sub_) + "</span>" if sub_ else ""}</span></button>'
 csheet = bottom_sheet('تقرير الربع الرابع.docx', f'<div style="display: flex; align-items: center; gap: {s3}">{kind_box("kind-text")}<div style="flex: 1">{h2("تقرير الربع الرابع.docx")}{sub("84 KB · اليوم 16:20")}</div></div>'
@@ -589,8 +589,11 @@ done('الهاتف – جهات الاتصال (هاتف)', PW, PH, statusbar() 
 # =====================================================================================================
 # 9.7c/d/e – Medien: Untertitelspur, Lautstärke, Wiedergabeliste mit Zufall und Wiederholen
 # =====================================================================================================
+def bare(sl):
+    """A slider brick without its percent label (position and app volume show their own value)."""
+    return re.sub(r'<span style="width: [^"]*text-align: end[^>]*>.*?</span></div>$', '</div>', sl)
 def seekbar(pos_pct, now_, total):
-    return f'<div style="display: flex; align-items: center; gap: {s3}">{mono(now_)}{slider(L("الموضع", "Position"), pos_pct, "media.seek")}{mono(total)}</div>'
+    return f'<div style="display: flex; align-items: center; gap: {s3}">{mono(now_)}{bare(slider(L("الموضع", "Position"), pos_pct, "media.seek"))}{mono(total)}</div>'
 draft('MediaVideo')
 vid = f'<div aria-hidden="true" style="flex: 1; min-height: 0; position: relative; background: {t.ground}; display: flex; align-items: flex-end; justify-content: center; padding-bottom: {s6}"><div style="padding: {s1} {s3}; border-radius: {r_ctl}; background: {t.scrim}; font-size: {f20}">{tx("— هل وصلت الرسالة؟ — نعم، قبل ساعة.")}</div></div>'
 vol = f'<div style="display: flex; align-items: center; gap: {s1}; width: {g(56)}">{ibtn("كتم صوت الوسائط", "volume", "media.mute")}{slider("صوت الوسائط", 70, "media.volume")}</div>'

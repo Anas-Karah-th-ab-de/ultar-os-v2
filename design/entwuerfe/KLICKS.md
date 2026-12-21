@@ -4,7 +4,7 @@
 Diese Tafeln sind keine Vorgabe: nicht umsetzen, bevor der Inhaber die Tafel freigibt. Freigegebene Tafeln wandern nach `design/boards/`,
 ihre Klicks nach `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml`.
 
-Gesamt: **31 Entwurfstafeln, 721 klickbare Elemente**, davon 87 neue Aktionen.
+Gesamt: **31 Entwurfstafeln, 719 klickbare Elemente**, davon 87 neue Aktionen.
 
 Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).
 
@@ -16,7 +16,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [ExplorerDevice](vorschau/ExplorerDevice.png) | 9.3 | Explorer D2 · weit · hell · Englisch: „Dieses Gerät“ mit Belegungskacheln (intern, Partition, USB, SD, Handy am Kabel) und „Bereiche“ mit Schalter „Alle Daten zeigen“ | 45 | offen |
 | [ExplorerTwoSides](vorschau/ExplorerTwoSides.png) | 9.3 | Explorer D2 · mittel (960×640) · dunkel · Arabisch: zwei Seiten mit eigenen Reitern und Pfaden, aktive Seite mit Goldrand, Tasten F6/Umschalt+F5/F6 (gebaut 9.4, Tafel fehlte) | 30 | offen |
 | [ExplorerSendTo](vorschau/ExplorerSendTo.png) | 9.3 · 6.1d · B9 | Explorer · mittel · hell · Englisch: Kontextmenü für mehrere Dateien mit „Senden an ▸“ (Bereiche, Laufwerke, Verbund-Geräte; nicht verbundenes Gerät deaktiviert) | 29 | offen |
-| [CompactExplorer](vorschau/CompactExplorer.png) | 9.3 | Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten | 13 | offen |
+| [CompactExplorer](vorschau/CompactExplorer.png) | 9.3 | Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten | 11 | offen |
 | [StoreVersions](vorschau/StoreVersions.png) | 2.13 | Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) | 14 | offen |
 | [CompactUpdateNotice](vorschau/CompactUpdateNotice.png) | 2.14 | Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update | 12 | offen |
 | [HelperMemory](vorschau/HelperMemory.png) | 5.3a | Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) | 49 | offen |
@@ -223,23 +223,21 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 28 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 29 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
 
-## CompactExplorer (13)
+## CompactExplorer (11)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | بحث في كل مكان | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
 | 2 | هذا الهاتف | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
 | 3 | KINGSTON | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
-| 4 | تقرير الربع الرابع.docx | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4) |
-| 5 | مخطط المكتب.png | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4) |
-| 6 | فتح | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 7 | إرسال إلى… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 8 | مشاركة مع تطبيق… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 9 | ضغط (zip) | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 10 | الخصائص | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 11 | نقل إلى سلة المحذوفات | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 12 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 13 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
+| 4 | فتح | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 5 | إرسال إلى… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 6 | مشاركة مع تطبيق… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 7 | ضغط (zip) | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 8 | الخصائص | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 9 | نقل إلى سلة المحذوفات | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
+| 10 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
+| 11 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
 ## StoreVersions (14)
 

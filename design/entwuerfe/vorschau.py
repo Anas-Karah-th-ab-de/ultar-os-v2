@@ -16,7 +16,7 @@ BAND_JS = r"""(text) => {
   wrap.style.cssText = 'display:inline-block;background:#11151B';
   const band = document.createElement('div');
   band.textContent = text;
-  band.style.cssText = 'font:600 18px "Noto Sans",sans-serif;color:#11151B;background:#E0B85C;padding:10px 16px;direction:ltr';
+  band.style.cssText = 'font:600 18px "Noto Sans",sans-serif;color:#11151B;background:#E0B85C;padding:10px 16px;direction:ltr;box-sizing:border-box;width:' + root.offsetWidth + 'px';
   root.parentNode.insertBefore(wrap, root); wrap.appendChild(band); wrap.appendChild(root);
 }"""
 
