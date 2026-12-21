@@ -428,19 +428,6 @@ impl Link {
         });
     }
 
-    /// Sends the handbook's question to the helper off the loop (a model thinks for seconds).
-    fn ask(&self, text: &str) {
-        let (client, tx) = (self.client.clone(), self.net_tx.clone());
-        let ask = ultar_bus::messages::agent::Ask::new(text.to_owned());
-        std::thread::spawn(move || {
-            let answer = client
-                .call(&ask, super::bus_topics::HELPER)
-                .ok()
-                .map(|a| a.text);
-            let _ = tx.send(NetAnswer::Helper(answer));
-        });
-    }
-
     /// Carries out one effect (best effort).
     pub fn run(&self, effect: &Effect) {
         let c = &self.client;
@@ -474,7 +461,11 @@ impl Link {
                 )
                 .map(|_| ()),
             Effect::AskHelper(text) => {
-                self.ask(text);
+                let tx = self.net_tx.clone();
+                let done = move |a| {
+                    let _ = tx.send(NetAnswer::Helper(a));
+                };
+                super::bus_topics::ask(c.clone(), text.clone(), done);
                 Ok(())
             }
             Effect::Set(t, on) => self.switch(*t, *on),

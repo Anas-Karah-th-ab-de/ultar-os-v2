@@ -80,3 +80,16 @@ pub const ASK_ABOUT: &str = "mobile.helper.ask_about";
 
 /// How long the helper may think about the handbook's question.
 pub const HELPER: std::time::Duration = std::time::Duration::from_secs(120);
+
+/// Sends the handbook's question to the helper off the loop (a model thinks for seconds);
+/// `done` gets the answer (`None`: it could not be asked).
+pub fn ask(
+    client: Client,
+    text: String,
+    done: impl FnOnce(Option<ultar_bus::Text>) + Send + 'static,
+) {
+    std::thread::spawn(move || {
+        let ask = ultar_bus::messages::agent::Ask::new(text);
+        done(client.call(&ask, HELPER).ok().map(|a| a.text));
+    });
+}
