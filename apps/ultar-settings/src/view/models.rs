@@ -97,6 +97,11 @@ fn pack(cx: &mut Cx<'_>, card: NodeId, i: usize, p: &Pack, idle: bool) -> Result
         Row::new(Label::data(name)).sublabel(Label::data(&about)),
     )?;
     if p.installed {
+        // a row holds one control: the mark and "Remove" sit in one line
+        let line = ultar_ui::layout::Flex::row()
+            .gap(ultar_ui::tokens::Space::S8)
+            .cross(ultar_ui::layout::CrossAlign::Center);
+        let row = cx.ui.add(row, line)?;
         let mark = Badge::new(k("app.settings.models.installed")).tone(Tone::Success);
         cx.ui.add(row, mark.with(IconId::Check))?;
         if idle {

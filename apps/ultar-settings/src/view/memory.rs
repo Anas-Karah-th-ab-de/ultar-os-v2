@@ -130,6 +130,9 @@ fn entry(cx: &mut Cx<'_>, card: NodeId, i: usize, e: &Shown, last: bool) -> Resu
         row = row.last();
     }
     let row = cx.ui.add(card, row)?;
+    // a row holds one control: the state, Change and Forget sit in one line
+    let ctl = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
+    let row = cx.ui.add(row, ctl)?;
     if e.kind == MemoryKind::Task {
         let (word, tone, icon) = if e.done {
             ("app.settings.memory.task.state.done", Tone::Success, IconId::Check)
