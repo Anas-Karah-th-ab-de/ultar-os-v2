@@ -73,7 +73,8 @@ fn every_person_reads_and_changes_only_their_own_values() {
     let server = rig.start();
     let sessiond = rig.client("system.sessiond");
     let app = rig.client("app.settings");
-    let changes = rig.client("app.viewer").subscribe::<Changed>().unwrap();
+    let viewer = rig.client("app.viewer");
+    let changes = viewer.subscribe::<Changed>().unwrap();
 
     in_front(&sessiond, Some("anna"));
     written(&rig, &server, "person-anna.toml");
