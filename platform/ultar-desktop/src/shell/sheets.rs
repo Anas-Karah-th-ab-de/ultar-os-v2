@@ -182,6 +182,10 @@ fn overview_and_apps(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         (Target::HelperMode, ActionKind::Selected(i)) => super::helper::mode(s, *i),
         (Target::HelperIncognito, ActionKind::Activated) => super::helper::incognito(s),
         (Target::HelperLook, ActionKind::Activated) => super::helper::look(s),
+        (Target::ModelTier, ActionKind::Selected(i)) => super::helper::model_tier(s, *i),
+        (Target::ModelInstall, ActionKind::Activated) => super::helper::model_install(s),
+        (Target::ModelRemove, ActionKind::Activated) => super::helper::model_remove(s),
+        (Target::ModelLater, ActionKind::Activated) => super::helper::model_later(s),
         (Target::Assistant, ActionKind::Activated) => super::helper::toggle(s),
         _ => Outcome::none(),
     }

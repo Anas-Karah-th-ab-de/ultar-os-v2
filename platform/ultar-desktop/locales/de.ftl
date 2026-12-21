@@ -676,3 +676,26 @@ desk.wifi.hidden.password_needed = Dieses Netz braucht ein Kennwort.
 desk.wifi.auto = Automatisch verbinden
 desk.wifi.disconnect = Trennen
 desk.cal.group_count = { $count }
+
+# The model card of the helper sheet (board HelperModelSheet, OFFEN-PLAN 5.14b)
+desk.helper.model.title = Der Assistent denkt auf diesem Gerät
+desk.helper.model.device = { $ram } Speicher · keine passende Grafik · { $free } frei
+desk.helper.model.device.gpu = { $ram } Speicher · Grafikeinheit · { $free } frei
+desk.helper.model.tiers = Größe des Modells
+desk.helper.model.fit.best = Am besten für dieses Gerät ★
+desk.helper.model.fit.fits = Passt
+desk.helper.model.fit.memory = Zu wenig Speicher
+desk.helper.model.fit.graphics = Keine passende Grafikeinheit
+desk.helper.model.fit.space = Zu wenig freier Platz
+desk.helper.model.fit.addition = Zusatz zu einem Modell, nie allein
+desk.helper.model.installed = Jetzt installiert: { $name }
+desk.helper.model.installed.sub = { $size } · signiert von KM Code Craft
+desk.helper.model.remove = Entfernen
+desk.helper.model.later = Später
+desk.helper.model.install = { $name } installieren
+desk.helper.model.system = Installieren und Entfernen fragen im Systemdialog · Pakete sind signiert und werden vor Gebrauch geprüft
+desk.helper.model.phase.confirming = Wartet auf Ihre Bestätigung im Systemdialog …
+desk.helper.model.phase.copying = Kopiert und prüft das Paket …
+desk.helper.model.phase.assembling = Richtet das Modell ein …
+desk.helper.model.phase.done = Fertig.
+desk.helper.model.phase.failed = Hat nicht geklappt. Einzelheiten unter Einstellungen › Assistent.

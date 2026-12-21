@@ -368,7 +368,7 @@ impl Act {
             Act::MemorySave => "assistant.memory.save",
             Act::MemoryCancel => "assistant.memory.cancel",
             Act::MemoryForget(_) => "assistant.memory.forget",
-            Act::MemoryForgetAll => "assistant.memory.forget_all",
+            Act::MemoryForgetAll => "assistant.memory.clear",
             Act::MeshToggle => "mesh.toggle",
             Act::MeshCopy => "mesh.copy",
             Act::MeshInbox => "mesh.inbox",

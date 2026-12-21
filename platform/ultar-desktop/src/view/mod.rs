@@ -17,6 +17,7 @@ pub mod helper_steps;
 pub mod menu;
 pub mod mesh_list;
 pub mod mesh_send;
+pub mod helper_model;
 pub mod mesh_toasts;
 pub mod metrics;
 pub mod note;
@@ -57,6 +58,14 @@ pub enum Target {
     HelperIncognito,
     /// Helper sheet: "What is on the screen?" (looks once, after the system dialog).
     HelperLook,
+    /// Helper sheet, model card: the size of the language model (`model.tier`).
+    ModelTier,
+    /// Helper sheet, model card: install the chosen size (`model.install`).
+    ModelInstall,
+    /// Helper sheet, model card: remove the installed model (`model.remove`).
+    ModelRemove,
+    /// Helper sheet, model card: close it for now (`model.later`).
+    ModelLater,
     /// The helper's figure above every window: a click opens the sheet, a drag moves it.
     HelperFigure,
     /// Quick settings: open the helper (`qs.assistant`).

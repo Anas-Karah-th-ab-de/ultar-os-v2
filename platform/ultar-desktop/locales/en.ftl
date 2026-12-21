@@ -676,3 +676,26 @@ desk.wifi.hidden.password_needed = This network needs a password.
 desk.wifi.auto = Connect automatically
 desk.wifi.disconnect = Disconnect
 desk.cal.group_count = { $count }
+
+# The model card of the helper sheet (board HelperModelSheet, OFFEN-PLAN 5.14b)
+desk.helper.model.title = The assistant thinks on this device
+desk.helper.model.device = { $ram } memory · no suitable graphics · { $free } free
+desk.helper.model.device.gpu = { $ram } memory · graphics unit · { $free } free
+desk.helper.model.tiers = Size of the model
+desk.helper.model.fit.best = Best for this device ★
+desk.helper.model.fit.fits = Fits
+desk.helper.model.fit.memory = Not enough memory
+desk.helper.model.fit.graphics = No suitable graphics unit
+desk.helper.model.fit.space = Not enough free space
+desk.helper.model.fit.addition = An addition to a model, never alone
+desk.helper.model.installed = Installed now: { $name }
+desk.helper.model.installed.sub = { $size } · signed by KM Code Craft
+desk.helper.model.remove = Remove
+desk.helper.model.later = Later
+desk.helper.model.install = Install { $name }
+desk.helper.model.system = Installing and removing ask in the system dialog · packs are signed and checked before use
+desk.helper.model.phase.confirming = Waiting for your confirmation in the system dialog …
+desk.helper.model.phase.copying = Copying and checking the pack …
+desk.helper.model.phase.assembling = Setting up the model …
+desk.helper.model.phase.done = Done.
+desk.helper.model.phase.failed = It did not work. Details in Settings › Assistant.

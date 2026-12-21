@@ -376,5 +376,19 @@
   "w": 1440,
   "h": 900,
   "title": "Helfer · Gefährliches wartet auf die Bestätigung der Person (Systemdialog); eigene Schalter bleiben für den Helfer zu"
+ },
+ "HelperMemory.dc.html": {
+  "x": 0,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) · OFFEN-PLAN 5.3a"
+ },
+ "CompactHelperMemory.dc.html": {
+  "x": 1520,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück · OFFEN-PLAN 5.3a"
  }
 }

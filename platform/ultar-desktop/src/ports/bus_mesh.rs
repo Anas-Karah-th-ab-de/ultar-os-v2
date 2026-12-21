@@ -75,6 +75,17 @@ impl BusPorts {
                     .map(|_| Answer::Done)
                     .map_err(|_| PortError::Unavailable)
             }
+            Call::ModelInstall(id) | Call::ModelRemove(id) => {
+                use ultar_bus::messages::model::{Install, Remove};
+                let id = id.clone();
+                let timeout = crate::ports::bus::CALL_TIMEOUT;
+                let started = match call {
+                    Call::ModelInstall(_) => self.client().call(&Install { id }, timeout),
+                    _ => self.client().call(&Remove { id }, timeout),
+                };
+                let ok = started.map_err(|_| PortError::Unavailable)?.ok;
+                Ok(if ok { Answer::Done } else { Answer::NotDone })
+            }
             Call::AskHelper(text, mode) => {
                 let mut ask = ultar_bus::messages::agent::Ask::new(text.clone());
                 ask.mode = *mode;

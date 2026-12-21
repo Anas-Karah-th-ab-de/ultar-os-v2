@@ -108,6 +108,11 @@ pub enum Call {
     AskHelper(String, ultar_bus::messages::agent::AskMode),
     /// `agent.cancel`: the helper stops what it is doing (Esc, "Stop").
     StopHelper,
+    /// `model.install {id}`: install the helper's language model (the model-pack service
+    /// asks an administrator first; board HelperModelSheet).
+    ModelInstall(String),
+    /// `model.remove {id}`: remove the installed model (the service asks first).
+    ModelRemove(String),
     /// `mesh.view_stop`: end the remote view this device takes part in (S34).
     ViewStop,
     /// `mesh.call_answer {id, accept}`: answer or decline a call another device offers.

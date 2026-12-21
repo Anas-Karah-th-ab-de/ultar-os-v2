@@ -169,6 +169,8 @@ pub fn build(
         if !d.overview.sources.helper {
             return off(view, card);
         }
+        // the language model (board HelperModelSheet): while the helper has none of its own
+        super::helper_model::card(view, card, helper)?;
         ask(view, card, helper)?;
         if !helper.may_act() {
             let bar = InfoBar::new(Tone::Neutral, Label::key("desk.helper.acts.off"))

@@ -1,0 +1,44 @@
+# Helper surfaces approved by the owner on 21.12.2026 (TAF-1 drafts, moved here with their code by UI-5):
+# HelperMemory, CompactHelperMemory (5.3a, Settings › Assistant › "What the helper knows").
+# Only bricks of gen.py, only tokens. Contract: system/core/ultar-bus/src/messages/agent_memory.rs ·
+# code: apps/ultar-settings/src/view/memory.rs · notes: docs/integration/ultar-agentd.md
+from gen import *
+from b3 import settings
+from b8 import statusbar, gesturebar, screen, apptitle, PW, PH
+from b9 import big
+W, H = 360, 225
+ROW = 12
+
+
+def crumbhead(back_label, back_act, title, subtext='', end=''):
+    return f'<div style="display: flex; align-items: center; gap: {s2}">{ibtn(back_label, "back", back_act)}<div style="flex: 1">{h1(title)}{sub(subtext) if subtext else ""}</div>{end}</div>'
+
+
+# =====================================================================================================
+# 5.3a – "What the helper knows" (Settings › Assistant)
+# =====================================================================================================
+def mem_row(text, meta, state=None, editing=False, last=False):
+    if editing:
+        ctl = f'<div style="display: flex; align-items: flex-end; gap: {s2}; flex: 1">{field("نص الملاحظة", "assistant.memory.field", value=text, show_label=False)}{button("إلغاء", "assistant.memory.cancel")}{button("حفظ", "assistant.memory.save", "primary")}</div>'
+        return f'<div style="min-height: {ROW_MIN}; padding: {s2} {s4}; box-sizing: border-box; display: flex; align-items: center; gap: {s4}; border-bottom: {"none" if last else HAIR + " solid " + t.line}; background: {t.hover}">{ctl}</div>'
+    end = (state or '') + button('تعديل', 'assistant.memory.edit', 'quiet', name='تعديل: ' + text) + button('نسيان', 'assistant.memory.forget', 'quiet', name='نسيان: ' + text)
+    return row(text, meta, f'<div style="display: flex; align-items: center; gap: {s2}">{end}</div>', last=last)
+begin('HelperMemory.dc.html')
+notes_ = card(cardhead('الملاحظات', 'حفظها المساعد لأنك طلبت «تذكّر …»')
+              + mem_row('رمز باب المكتب يتغيّر كل شهر', 'حُفظت 18 كانون الأول')
+              + mem_row('سامر يفضّل الاتصال بعد الساعة 17:00', 'حُفظت 12 كانون الأول', editing=True)
+              + mem_row('مقاس ورق الطابعة في المكتب A4', 'حُفظت 2 كانون الأول', last=True))
+tasks_ = card(cardhead('المهامّ والتذكيرات', 'التذكير يظهر مرة واحدة، لا والشاشة مقفلة ولا في وضع التخفّي')
+              + mem_row('الاتصال بالبنك', 'مستحقّة اليوم 17:30 · سيُذكّرك المساعد', badge('مفتوحة', 'info', 'clock'))
+              + mem_row('إرسال تقرير الربع الرابع', 'أُنجزت أمس', badge('منجزة', 'ok', 'check'), last=True))
+mem = (crumbhead('رجوع إلى المساعد', 'assistant.back', 'ما يعرفه المساعد', 'لا يحفظ المساعد شيئاً من تلقاء نفسه. كل شيء هنا يبقى على هذا الجهاز.', button('نسيان الكل', 'assistant.memory.clear', 'danger', icon='trash'))
+       + f'<div style="display: flex; gap: {s4}; align-items: flex-start"><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: {s4}">{notes_}{tasks_}</div><div style="width: {g(96)}; flex: none; display: flex; flex-direction: column; gap: {s3}">'
+       + hint('info', 'النسيان يسأل في نافذة النظام', 'لا يستطيع المساعد نفسه أن يغيّر هذه القائمة أو يحذفها دون طلبك.')
+       + hint('warn', 'القائمة مشتركة على هذا الجهاز', 'لا يفرّق المساعد بعد بين الأشخاص الذين يستعملون الجهاز.') + '</div></div>')
+out('Ultar OS – ما يعرفه المساعد', W, H, settings('spark', mem), 'Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) · OFFEN-PLAN 5.3a', ROW)
+
+begin('CompactHelperMemory.dc.html', 'light')
+cmem = (apptitle('ما يعرفه المساعد', 'assistant.back') + sub('لا يحفظ المساعد شيئاً من تلقاء نفسه.')
+        + card(cardhead('الملاحظات') + mem_row('رمز باب المكتب يتغيّر كل شهر', '18 كانون الأول') + mem_row('مقاس ورق الطابعة A4', '2 كانون الأول', last=True))
+        + card(cardhead('المهامّ') + mem_row('الاتصال بالبنك', 'اليوم 17:30', last=True)) + '<div style="flex: 1"></div>' + big('نسيان الكل', 'assistant.memory.clear', 'danger', icon='trash'))
+out('الهاتف – ما يعرفه المساعد', PW, PH, statusbar() + screen(cmem) + gesturebar(), 'Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück · OFFEN-PLAN 5.3a', ROW)

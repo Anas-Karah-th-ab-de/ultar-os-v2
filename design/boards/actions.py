@@ -262,4 +262,11 @@ ACTIONS = {
  'store.more': ('Compact: menu of the Store areas that do not fit as tabs: Install from a file, Offline sources, Account.', N),
  'store.back': ('Returns from the app page to the list it was opened from, at the same scroll position.', N),
  'store.install': ('Install → progress ring with percent on the button, Cancel next to it → "Open" and "Remove". Asks for nothing when the rights are only those shown on the page.', '§7.3'),
+ 'assistant.back': ('Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.edit': ('Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.field': ('The text of the note or task, one line, at most 400 bytes (MAX_ENTRY of agent.memory_edit).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.save': ('Saves the changed line; the list shows it at once.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.cancel': ('Leaves the line unchanged.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.forget': ('Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.clear': ('Asks in the system dialog "Forget all notes and tasks?" and then removes them all.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
 }

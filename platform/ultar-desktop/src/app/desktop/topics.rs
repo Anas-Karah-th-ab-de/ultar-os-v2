@@ -80,6 +80,8 @@ struct AgentTopics {
     helper: Option<TypedSubscription<ultar_bus::messages::agent::AgentState>>,
     progress: Option<TypedSubscription<ultar_bus::messages::agent::Progress>>,
     cards: Option<TypedSubscription<ultar_bus::messages::agent::Card>>,
+    /// The model packs (`model.state`, board HelperModelSheet).
+    models: Option<TypedSubscription<ultar_bus::messages::model::ModelState>>,
 }
 
 /// The calls of the person's other devices.
@@ -133,6 +135,7 @@ impl ServiceTopics {
                 helper: client.subscribe().ok(),
                 progress: client.subscribe().ok(),
                 cards: client.subscribe().ok(),
+                models: client.subscribe().ok(),
             },
             phone: CallTopics {
                 ringing: client.subscribe().ok(),
@@ -193,6 +196,7 @@ impl ServiceTopics {
         any |= drain(&self.agent.progress, |m| {
             helper.progress(m);
         });
+        any |= drain(&self.agent.models, |m| helper.set_models(m));
         let mut cards = Vec::new();
         any |= drain(&self.agent.cards, |m| cards.push(m));
         for card in cards {

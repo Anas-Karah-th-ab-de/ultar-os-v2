@@ -20,7 +20,7 @@ import actions as _actions
 from icons import I as _ICONS
 # The approved board scripts write their boards when imported: send that output to a throw-away folder.
 gen.ROOT = tempfile.mkdtemp(prefix='ultar-entwurf-')
-import b1, b3, b4, b5, b6, b7, b8, b9, b11
+import b1, b3, b4, b5, b6, b7, b8, b9, b11, b12h
 from b2 import notif
 OUT = os.path.join(DRAFTS, 'project')
 gen.ROOT = OUT
@@ -71,13 +71,6 @@ NEW = {
     'store.rollback.confirm': ('Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives.', '2.13'),
     'store.rollback.cancel': ('Closes the question; nothing changes.', '2.13'),
     # Helper (5.3a, 5.10, 5.14b)
-    'assistant.back': ('Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right).', '5.3a'),
-    'assistant.memory.edit': ('Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line).', '5.3a'),
-    'assistant.memory.field': ('The text of the note or task, one line, at most 500 characters.', '5.3a'),
-    'assistant.memory.save': ('Saves the changed line; the list shows it at once.', '5.3a'),
-    'assistant.memory.cancel': ('Leaves the line unchanged.', '5.3a'),
-    'assistant.memory.forget': ('Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget).', '5.3a'),
-    'assistant.memory.forget_all': ('Asks in the system dialog "Forget all notes and tasks?" and then removes them all.', '5.3a'),
     'assistant.flow.new': ('Opens "New routine": first the trigger, then the steps in the person\'s words.', '5.10'),
     'assistant.flow.open': ('Opens the routine: trigger, steps, last runs, Delete.', '5.10'),
     'assistant.flow.toggle': ('Switches the routine on or off; off it never runs by itself.', '5.10'),
@@ -368,35 +361,6 @@ qsheet = (f'<section role="dialog" aria-modal="true" aria-label="الإشعار�
 behind = f'<div aria-hidden="true" style="position: absolute; inset: 0; z-index: 3; background: {t.scrim}"></div>'
 done('الهاتف – إشعار التحديث', PW, PH, statusbar() + behind + qsheet + gesturebar(),
      '2.14', 'Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update')
-
-# =====================================================================================================
-# 5.3a – „Was der Helfer weiß“ (Einstellungen › Assistent)
-# =====================================================================================================
-def mem_row(text, meta, state=None, editing=False, last=False):
-    if editing:
-        ctl = f'<div style="display: flex; align-items: flex-end; gap: {s2}; flex: 1">{field("نص الملاحظة", "assistant.memory.field", value=text, show_label=False)}{button("إلغاء", "assistant.memory.cancel")}{button("حفظ", "assistant.memory.save", "primary")}</div>'
-        return f'<div style="min-height: {ROW_MIN}; padding: {s2} {s4}; box-sizing: border-box; display: flex; align-items: center; gap: {s4}; border-bottom: {"none" if last else HAIR + " solid " + t.line}; background: {t.hover}">{ctl}</div>'
-    end = (state or '') + button('تعديل', 'assistant.memory.edit', 'quiet', name='تعديل: ' + text) + button('نسيان', 'assistant.memory.forget', 'quiet', name='نسيان: ' + text)
-    return row(text, meta, f'<div style="display: flex; align-items: center; gap: {s2}">{end}</div>', last=last)
-draft('HelperMemory')
-notes_ = card(cardhead('الملاحظات', 'حفظها المساعد لأنك طلبت «تذكّر …»')
-              + mem_row('رمز باب المكتب يتغيّر كل شهر', 'حُفظت 18 كانون الأول')
-              + mem_row('سامر يفضّل الاتصال بعد الساعة 17:00', 'حُفظت 12 كانون الأول', editing=True)
-              + mem_row('مقاس ورق الطابعة في المكتب A4', 'حُفظت 2 كانون الأول', last=True))
-tasks_ = card(cardhead('المهامّ والتذكيرات', 'التذكير يظهر مرة واحدة، لا والشاشة مقفلة ولا في وضع التخفّي')
-              + mem_row('الاتصال بالبنك', 'مستحقّة اليوم 17:30 · سيُذكّرك المساعد', badge('مفتوحة', 'info', 'clock'))
-              + mem_row('إرسال تقرير الربع الرابع', 'أُنجزت أمس', badge('منجزة', 'ok', 'check'), last=True))
-mem = (crumbhead('رجوع إلى المساعد', 'assistant.back', 'ما يعرفه المساعد', 'لا يحفظ المساعد شيئاً من تلقاء نفسه. كل شيء هنا يبقى على هذا الجهاز.', button('نسيان الكل', 'assistant.memory.forget_all', 'danger', icon='trash'))
-       + f'<div style="display: flex; gap: {s4}; align-items: flex-start"><div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: {s4}">{notes_}{tasks_}</div><div style="width: {g(96)}; flex: none; display: flex; flex-direction: column; gap: {s3}">'
-       + hint('info', 'النسيان يسأل في نافذة النظام', 'لا يستطيع المساعد نفسه أن يغيّر هذه القائمة أو يحذفها دون طلبك.')
-       + hint('warn', 'القائمة مشتركة على هذا الجهاز', 'لا يفرّق المساعد بعد بين الأشخاص الذين يستعملون الجهاز.') + '</div></div>')
-done('Ultar OS – ما يعرفه المساعد', W, H, settings('spark', mem), '5.3a', 'Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog)')
-
-draft('CompactHelperMemory', 'light')
-cmem = (apptitle('ما يعرفه المساعد', 'assistant.back') + sub('لا يحفظ المساعد شيئاً من تلقاء نفسه.')
-        + card(cardhead('الملاحظات') + mem_row('رمز باب المكتب يتغيّر كل شهر', '18 كانون الأول') + mem_row('مقاس ورق الطابعة A4', '2 كانون الأول', last=True))
-        + card(cardhead('المهامّ') + mem_row('الاتصال بالبنك', 'اليوم 17:30', last=True)) + '<div style="flex: 1"></div>' + big('نسيان الكل', 'assistant.memory.forget_all', 'danger', icon='trash'))
-done('الهاتف – ما يعرفه المساعد', PW, PH, statusbar() + screen(cmem) + gesturebar(), '5.3a', 'Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück')
 
 # =====================================================================================================
 # 5.10 – Auslöser-Seite (Abläufe des Helfers)

@@ -633,6 +633,14 @@ identity  = "app.settings"
 call      = ["model.install", "model.remove", "model.scan"]
 subscribe = ["model.state"]
 
+# The helper's sheet offers the same card (board HelperModelSheet, OFFEN-PLAN 5.14b): it shows the
+# packs and asks for an installation or a removal; the model-pack service asks the administrator
+# in the system dialog itself – the shell only asks for it, as Settings does.
+[[rule]]
+identity  = "system.shell"
+call      = ["model.install", "model.remove"]
+subscribe = ["model.state"]
+
 # The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
 # Settings app may set or clear the person's key, and nobody can read it.
 # The bought helper key (docs/PORTAL-KONTO.md): the cloud model service sees only the account's

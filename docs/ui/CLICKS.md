@@ -2252,6 +2252,75 @@ Total: **1114 clickable elements on 37 boards**, 199 distinct actions, 72 of the
 | 16 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
 | 17 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
 
+## HelperMemory (49)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 2 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 3 | نص الملاحظة | `assistant.memory.field` | The text of the note or task, one line, at most 400 bytes (MAX_ENTRY of agent.memory_edit). | NEW |
+| 4 | إلغاء | `assistant.memory.cancel` | Leaves the line unchanged. | NEW |
+| 5 | حفظ | `assistant.memory.save` | Saves the changed line; the list shows it at once. | NEW |
+| 6 | تعديل: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 7 | نسيان: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 8 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 9 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 10 | تعديل: إرسال تقرير الربع الرابع | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 11 | نسيان: إرسال تقرير الربع الرابع | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 12 | نسيان الكل | `assistant.memory.clear` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEW |
+| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEW |
+| 14 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | §8 |
+| 15 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 16 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 17 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 18 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 19 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 20 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 21 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 22 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 23 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 24 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 25 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 26 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 27 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 28 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 29 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 30 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 31 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 32 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 33 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 34 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 35 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 36 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 37 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 38 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 39 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 40 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 41 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 42 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 43 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 44 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 45 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 46 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 47 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 48 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 49 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## CompactHelperMemory (10)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | رجوع | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEW |
+| 2 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 3 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 4 | تعديل: مقاس ورق الطابعة A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 5 | نسيان: مقاس ورق الطابعة A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 6 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 7 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 8 | نسيان الكل | `assistant.memory.clear` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEW |
+| 9 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 10 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.

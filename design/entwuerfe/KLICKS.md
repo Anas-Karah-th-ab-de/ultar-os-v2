@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **31 Tafeln, 719 klickbare Elemente**, davon 87 neue Aktionen.
+Gesamt: **29 Tafeln, 660 klickbare Elemente**, davon 80 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -21,8 +21,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [CompactExplorer](vorschau/CompactExplorer.png) | 9.3 | Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten | 11 | freigegeben 21.12.2026, Umsetzung offen |
 | [StoreVersions](vorschau/StoreVersions.png) | 2.13 | Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) | 14 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactUpdateNotice](vorschau/CompactUpdateNotice.png) | 2.14 | Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update | 12 | freigegeben 21.12.2026, Umsetzung offen |
-| [HelperMemory](vorschau/HelperMemory.png) | 5.3a | Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) | 49 | freigegeben 21.12.2026, Umsetzung offen |
-| [CompactHelperMemory](vorschau/CompactHelperMemory.png) | 5.3a | Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück | 10 | freigegeben 21.12.2026, Umsetzung offen |
 | [HelperFlows](vorschau/HelperFlows.png) | 5.10 | Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung) | 49 | freigegeben 21.12.2026, Umsetzung offen |
 | [ManualReader](vorschau/ManualReader.png) | 5.13 | Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ | 19 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactManual](vorschau/CompactManual.png) | 5.13 | Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache | 12 | freigegeben 21.12.2026, Umsetzung offen |
@@ -277,75 +275,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
-## HelperMemory (49)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
-| 2 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
-| 3 | نص الملاحظة | `assistant.memory.field` | The text of the note or task, one line, at most 500 characters. | NEU (5.3a, Definition freigegeben) |
-| 4 | إلغاء | `assistant.memory.cancel` | Leaves the line unchanged. | NEU (5.3a, Definition freigegeben) |
-| 5 | حفظ | `assistant.memory.save` | Saves the changed line; the list shows it at once. | NEU (5.3a, Definition freigegeben) |
-| 6 | تعديل: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
-| 7 | نسيان: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
-| 8 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
-| 9 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
-| 10 | تعديل: إرسال تقرير الربع الرابع | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
-| 11 | نسيان: إرسال تقرير الربع الرابع | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
-| 12 | نسيان الكل | `assistant.memory.forget_all` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEU (5.3a, Definition freigegeben) |
-| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a, Definition freigegeben) |
-| 14 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
-| 15 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 16 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 17 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 18 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 19 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 20 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 21 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 22 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 23 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 24 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 25 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 26 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 27 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 28 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 29 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 30 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 31 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 32 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 33 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 34 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 35 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 36 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 37 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 38 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 39 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 40 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 41 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 42 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 43 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 44 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 45 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 46 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 47 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 48 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 49 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-
-## CompactHelperMemory (10)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | رجوع | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a, Definition freigegeben) |
-| 2 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
-| 3 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
-| 4 | تعديل: مقاس ورق الطابعة A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
-| 5 | نسيان: مقاس ورق الطابعة A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
-| 6 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
-| 7 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
-| 8 | نسيان الكل | `assistant.memory.forget_all` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEU (5.3a, Definition freigegeben) |
-| 9 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 10 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
-
 ## HelperFlows (49)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
@@ -362,7 +291,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 10 | رسالة جديدة | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10, Definition freigegeben) |
 | 11 | إلغاء | `assistant.flow.cancel` | Closes the dialog; nothing is saved. | NEU (5.10, Definition freigegeben) |
 | 12 | التالي | `assistant.flow.next` | Goes on to the steps of the routine. | NEU (5.10, Definition freigegeben) |
-| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a, Definition freigegeben) |
+| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | vorhanden |
 | 14 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
 | 15 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
 | 16 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
