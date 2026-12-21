@@ -84,6 +84,7 @@ extern "C" {
     fn uw_options_answer(request: u32, index: i32);
     fn uw_files_answer(request: u32, paths: *const c_char);
     fn uw_tab_edit(tab: u32, command: u32);
+    fn uw_tab_download(tab: u32, address: *const c_char);
     fn uw_download_destination(id: u32, path: *const c_char);
     fn uw_download_cancel(id: u32);
     fn uw_shutdown();
@@ -415,6 +416,15 @@ impl Wpe {
     pub fn tab_edit(&mut self, tab: u32, command: u32) {
         // SAFETY: started, on its thread.
         unsafe { uw_tab_edit(tab, command) }
+    }
+
+    /// Downloads `address` in the tab's session; it is reported like every download (an address
+    /// with a NUL byte is ignored).
+    pub fn tab_download(&mut self, tab: u32, address: &str) {
+        if let Ok(address) = CString::new(address) {
+            // SAFETY: started, on its thread; the string lives until the call returns.
+            unsafe { uw_tab_download(tab, address.as_ptr()) }
+        }
     }
 
     /// Names the file of a download; `None` (or a path with a NUL byte) refuses it.

@@ -364,6 +364,11 @@ pub trait WebEngine {
     fn edit(&mut self, _tab: TabId, _command: page_ui::EditCommand) -> Result<(), EngineError> {
         Ok(())
     }
+    /// Downloads an address of the tab's page (the context menu's "save picture"); it comes
+    /// back as an ordinary download. `false`: this engine cannot.
+    fn download(&mut self, _tab: TabId, _url: &str) -> Result<bool, EngineError> {
+        Ok(false)
+    }
     /// Cancels a running download (the partial file is removed).
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError>;
     /// Waits up to `timeout` for events and returns them (empty on timeout).

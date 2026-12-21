@@ -169,7 +169,7 @@ impl<E: WebEngine> Browser<E> {
             MENU_SITE => self.open_shield(),
             MENU_SETTINGS => self.open_settings(),
             MENU_PASSWORDS => self.open_vault(),
-            id if id >= super::page_ui::CONTEXT_BASE => self.context_chosen(id),
+            id if id >= super::page_context::CONTEXT_BASE => self.context_chosen(id),
             id if id >= SUGGESTION_BASE => {
                 let typed = self.ui.text(self.chrome.address)?.to_string();
                 let url = self

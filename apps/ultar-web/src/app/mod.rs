@@ -11,6 +11,7 @@ pub mod handoff;
 mod input;
 mod overlay;
 mod page;
+pub mod page_context;
 pub mod page_ui;
 mod text;
 mod vault;
@@ -18,7 +19,7 @@ mod vault;
 pub use ask::{Asker, NoDialog, SystemAnswer};
 pub use handoff::{FilesApp, Handoff, HandoffError};
 pub use overlay::Overlay;
-pub use page_ui::{FileSource, NoFiles};
+pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
 use crate::chrome::{Chrome, TabView, View};
 use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};

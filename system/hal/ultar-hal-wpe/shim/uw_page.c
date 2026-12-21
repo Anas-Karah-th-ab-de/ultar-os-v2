@@ -253,6 +253,18 @@ void uw_tab_edit(uint32_t tab, uint32_t command)
     webkit_web_view_execute_editing_command(web_view, commands[command]);
 }
 
+void uw_tab_download(uint32_t tab, const char *address)
+{
+    WebKitWebView *web_view = uw_host_web_view(tab);
+    WebKitDownload *download;
+    if (!web_view || !address || !*address)
+        return;
+    /* the session's download-started names it like every other download (uw.c) */
+    download = webkit_web_view_download_uri(web_view, address);
+    if (download)
+        g_object_unref(download);
+}
+
 void uw_page_connect(WebKitWebView *web_view, uint32_t tab)
 {
     gpointer data = GUINT_TO_POINTER(tab);

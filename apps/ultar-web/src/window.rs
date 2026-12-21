@@ -85,6 +85,9 @@ struct Surface {
     started: Instant,
     /// The kind of the text field the compositor was told is typed in.
     text_input: Option<u8>,
+    /// The serial of the last key or button press (a clipboard offer is tied to it) and the
+    /// text the browser offers on the clipboard ("Copy link address").
+    clip: (u32, Option<String>),
 }
 
 impl Surface {
@@ -135,11 +138,51 @@ impl Surface {
         Ok(())
     }
 
+    /// Offers `text` on the system's clipboard; the compositor asks for it when somebody pastes.
+    fn offer(&mut self, text: String) -> Result<(), WindowError> {
+        self.clip.1 = Some(text);
+        self.client.send(&Request::SetSelection {
+            serial: self.clip.0,
+            mimes: vec![ultar_surface::ui::TEXT_MIME.to_owned()],
+        })?;
+        Ok(())
+    }
+
+    /// The serial of a press, and the compositor's request for the offered text; `true` when
+    /// the event was that request.
+    fn clipboard(&mut self, event: &Event) -> Result<bool, WindowError> {
+        match event {
+            Event::PointerButton {
+                serial,
+                pressed: true,
+                ..
+            } => self.clip.0 = *serial,
+            Event::Key { serial, state, .. } if *state != 0 => self.clip.0 = *serial,
+            Event::SendRequest { transfer, mime } => {
+                let data = match (&self.clip.1, mime.as_str()) {
+                    (Some(text), ultar_surface::ui::TEXT_MIME) => text.as_bytes().to_vec(),
+                    _ => Vec::new(),
+                };
+                self.client.send(&Request::SendData {
+                    transfer: *transfer,
+                    data,
+                    last: true,
+                })?;
+                return Ok(true);
+            }
+            _ => {}
+        }
+        Ok(false)
+    }
+
     fn event<E: WebEngine>(
         &mut self,
         browser: &mut Browser<E>,
         event: Event,
     ) -> Result<(), WindowError> {
+        if self.clipboard(&event)? {
+            return Ok(());
+        }
         if self.window.handle(&event) {
             if let Event::Configure(c) = &event {
                 self.configure(browser, c)?;
@@ -269,6 +312,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         pointer: Point::new(0.0, 0.0),
         started: Instant::now(),
         text_input: None,
+        clip: (0, None),
     };
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser)?;
@@ -289,6 +333,9 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
             .tick(s.started.elapsed().as_millis() as u64)
             .map_err(WindowError::from);
         survive(browser, r)?;
+        if let Some(text) = browser.take_copy() {
+            s.offer(text)?;
+        }
         s.announce(browser)?;
         s.draw(browser)?;
     }

@@ -111,3 +111,14 @@ fn a_question_of_a_closed_tab_is_answered_no_by_the_host() {
     b.send_raw(&ultar_web::ipc::Command::Edit(TabId(9), EditCommand::Paste));
     assert!(b.turn().is_empty());
 }
+
+#[test]
+fn a_picture_is_downloaded_for_a_known_tab_only() {
+    let mut b = Bench::new(None);
+    let tab = b.shown_tab();
+    let url = "https://ultar.example/bild.png";
+    assert!(b.browser.download(tab, url).unwrap());
+    assert_eq!(b.turn(), [format!("download 1 {url}")]);
+    b.send_raw(&ultar_web::ipc::Command::Download(TabId(9), url.into()));
+    assert!(b.turn().is_empty(), "a tab the host does not know");
+}

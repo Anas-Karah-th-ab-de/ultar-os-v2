@@ -133,6 +133,7 @@ impl<E: Engine> Host<E> {
             Command::Key(tab, key) if known(&tab) => self.engine.key(tab, input::key(key)),
             Command::Protection(tab, on) if known(&tab) => self.engine.protection(tab, on),
             Command::Edit(tab, command) if known(&tab) => self.engine.edit(tab, command),
+            Command::Download(tab, url) if known(&tab) => self.engine.download(tab, &url),
             _ => {}
         }
     }

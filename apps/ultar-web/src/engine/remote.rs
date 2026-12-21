@@ -486,6 +486,11 @@ impl WebEngine for RemoteEngine {
         self.tab_command(tab, Command::Edit(tab, command))
     }
 
+    fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {
+        self.tab_command(tab, Command::Download(tab, url.to_owned()))?;
+        Ok(true)
+    }
+
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError> {
         self.command(&Command::CancelDownload(download))
     }

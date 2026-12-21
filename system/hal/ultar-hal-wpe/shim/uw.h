@@ -113,6 +113,9 @@ void uw_options_answer(uint32_t request, int32_t index);
 void uw_files_answer(uint32_t request, const char *paths);
 /* An editing command for the focused field or the selection: 0 cut, 1 copy, 2 paste, 3 select all. */
 void uw_tab_edit(uint32_t tab, uint32_t command);
+/* Downloads `address` in the tab's session (the picture of the context menu's "save picture"); it is
+ * reported as UW_EVENT_DOWNLOAD_ASKED like every download. */
+void uw_tab_download(uint32_t tab, const char *address);
 /* Where a download asked for with UW_EVENT_DOWNLOAD_ASKED is written; NULL refuses it. */
 void uw_download_destination(uint32_t id, const char *path);
 void uw_download_cancel(uint32_t id);

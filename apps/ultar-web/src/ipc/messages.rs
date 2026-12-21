@@ -48,6 +48,8 @@ pub enum Command {
     PageAnswer(RequestId, crate::engine::page_ui::PageAnswer),
     /// An editing command for a tab's focused field or selection.
     Edit(TabId, crate::engine::page_ui::EditCommand),
+    /// Download an address of the tab's page (the context menu's "save picture").
+    Download(TabId, String),
 }
 
 fn pointer_fields(p: PointerInput) -> (u8, u8, f32, f32, f32, f32) {
@@ -89,6 +91,7 @@ impl Command {
             Command::Quit => Writer::new(16),
             Command::PageAnswer(r, a) => super::page_ui::encode_answer(*r, a),
             Command::Edit(t, c) => super::page_ui::encode_edit(*t, *c),
+            Command::Download(t, url) => tab(19, *t).str(url),
         }
         .finish()
     }
@@ -109,6 +112,7 @@ impl Command {
                 let (tab, command) = super::page_ui::decode_edit(&mut r)?;
                 Command::Edit(tab, command)
             }
+            19 => Command::Download(TabId(r.u32()?), r.str()?),
             k => return Err(DecodeError::UnknownKind(k)),
         };
         r.end()?;

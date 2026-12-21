@@ -53,6 +53,8 @@ pub enum Recorded {
     PageAnswer(RequestId, super::page_ui::PageAnswer),
     /// An editing command.
     Edit(TabId, super::page_ui::EditCommand),
+    /// A download asked for by the browser.
+    Download(TabId, String),
 }
 
 /// The headless test engine.
@@ -402,6 +404,12 @@ impl WebEngine for TestEngine {
         self.tab(tab)?;
         self.recorded.push(Recorded::Edit(tab, command));
         Ok(())
+    }
+
+    fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {
+        self.tab(tab)?;
+        self.recorded.push(Recorded::Download(tab, url.to_owned()));
+        Ok(true)
     }
 
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError> {

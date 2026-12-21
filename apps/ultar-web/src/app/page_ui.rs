@@ -1,40 +1,54 @@
 //! What a page asks the person (OFFEN-PLAN 2.10b): its `alert`/`confirm`/`prompt` and the
-//! question before leaving as a dialog of the browser, the list of a `<select>`, the file for
-//! `<input type=file>` through the system's picker (the Files window, `launcher.pick`), and its
-//! context menu as the browser's menu. A page never draws over the browser: the texts of the page
-//! are shown as data, inside the browser's own dialogs. One question at a time; the others wait
-//! (at most [`MAX_WAITING`], a page that asks more gets "Cancel").
+//! question before leaving as a dialog of the browser, the list of a `<select>`, and the files
+//! for `<input type=file>` through the system's picker (the Files window, `launcher.pick`; one
+//! file per choice, "Add another file" for a field that takes several). The context menu is in
+//! `page_context.rs`. A page never draws over the browser: the texts of the page are shown as
+//! data, inside the browser's own dialogs. One question at a time; the others wait (at most
+//! [`MAX_WAITING`], a page that asks more gets "Cancel").
 
 use super::{AppError, Browser};
-use crate::engine::page_ui::{
-    DialogKind, EditCommand, PageAnswer, PageAsk, PageContext, PageOption,
-};
+use crate::engine::page_ui::{DialogKind, PageAnswer, PageAsk, PageContext, PageOption, MAX_FILES};
 use crate::engine::{RequestId, TabId, WebEngine};
 use std::collections::VecDeque;
 use std::path::PathBuf;
 use ultar_ui::event::{Action, ActionKind};
-use ultar_ui::geom::Point;
 use ultar_ui::layout::{Flex, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::NodeId;
-use ultar_ui::widgets::{
-    Button, ButtonVariant, Dialog, Label, Menu, MenuItem, Scroll, Text, TextField,
-};
+use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Scroll, Text, TextField};
 
 /// Most page questions waiting.
 pub const MAX_WAITING: usize = 8;
 /// Largest file handed to a page (bytes); a larger one is refused with a note.
 pub const MAX_UPLOAD: u64 = 256 << 20;
-/// Menu ids of the page's context menu start here.
-pub(super) const CONTEXT_BASE: u32 = 3000;
+/// What the system's picker handed over.
+pub enum FileAnswer {
+    /// A file for the page: its name and what it holds (at most [`MAX_UPLOAD`]).
+    Opened(String, Vec<u8>),
+    /// A new file the person named, to save into (the context menu's "Save image as").
+    SaveTo(Box<dyn SaveTarget>),
+    /// Nothing: cancelled, too large, refused.
+    Nothing,
+}
+
+/// A new file chosen in the picker to save into.
+pub trait SaveTarget {
+    /// Writes `bytes` as the whole file.
+    fn save(&mut self, bytes: &[u8]) -> std::io::Result<()>;
+}
 
 /// The way to the system's file picker.
 pub trait FileSource {
-    /// Starts the choice of a file; `false` when there is no picker.
+    /// Starts the choice of a file to read; `false` when there is no picker.
     fn ask(&mut self) -> bool;
-    /// The chosen file once the person chose: `Some(Some((name, bytes)))`, or `Some(None)`
-    /// for cancelled (or too large).
-    fn take(&mut self) -> Option<Option<(String, Vec<u8>)>>;
+    /// Starts the choice of a place and a name (suggesting `name`) to save into; `false` when
+    /// there is no picker.
+    fn ask_save(&mut self, _name: &str) -> bool {
+        false
+    }
+    /// The picker's answer once the person chose; every question gets exactly one, a cancel
+    /// too ([`FileAnswer::Nothing`]).
+    fn take(&mut self) -> Option<FileAnswer>;
 }
 
 /// No picker (a browser without the system bus): every file field is cancelled.
@@ -45,7 +59,7 @@ impl FileSource for NoFiles {
     fn ask(&mut self) -> bool {
         false
     }
-    fn take(&mut self) -> Option<Option<(String, Vec<u8>)>> {
+    fn take(&mut self) -> Option<FileAnswer> {
         None
     }
 }
@@ -71,17 +85,35 @@ pub enum Shown {
         /// The option buttons with their index.
         options: Vec<(NodeId, u32)>,
     },
-    /// The picker is open.
-    Files,
+    /// The picker is open for a file field (`multiple`: it takes several).
+    Files {
+        /// The field takes several files.
+        multiple: bool,
+    },
+    /// A file was added to a field that takes several: another one, or done.
+    More {
+        /// The dialog.
+        dialog: NodeId,
+        /// "Add another file".
+        add: NodeId,
+        /// "Done".
+        done: NodeId,
+    },
 }
 
 /// The page's questions of the window.
 pub struct PageQuestions {
     waiting: VecDeque<(TabId, RequestId, PageAsk)>,
     shown: Option<(TabId, RequestId, Shown)>,
-    files: Box<dyn FileSource>,
+    pub(super) files: Box<dyn FileSource>,
+    /// The copies of the files chosen so far for the shown file field.
+    chosen: Vec<String>,
     /// What the open context menu acts on.
-    context: Option<PageContext>,
+    pub(super) context: Option<PageContext>,
+    /// A picture being saved through the picker (`page_context.rs`).
+    pub(super) saving: Option<super::page_context::Saving>,
+    /// Text for the clipboard (the context menu's "Copy link address").
+    pub(super) copy: Option<String>,
 }
 
 impl Default for PageQuestions {
@@ -90,7 +122,10 @@ impl Default for PageQuestions {
             waiting: VecDeque::new(),
             shown: None,
             files: Box::new(NoFiles),
+            chosen: Vec::new(),
             context: None,
+            saving: None,
+            copy: None,
         }
     }
 }
@@ -153,13 +188,19 @@ impl<E: WebEngine> Browser<E> {
     }
 
     /// Shows the next waiting question when none is shown.
-    fn next_page_question(&mut self) -> Result<(), AppError> {
+    pub(super) fn next_page_question(&mut self) -> Result<(), AppError> {
         if self.state.page.shown.is_some() {
             return Ok(());
         }
+        // the picker asks one thing at a time: a file field waits for a picture being saved
+        let saving = self.picking_save();
         let Some((tab, request, ask)) = self.state.page.waiting.pop_front() else {
             return Ok(());
         };
+        if saving && matches!(ask, PageAsk::Files { .. }) {
+            self.state.page.waiting.push_front((tab, request, ask));
+            return Ok(());
+        }
         // a question of a tab that is gone, or not shown now, is answered "no"
         let shown_tab = self.state.tabs.active().map(|t| t.engine);
         if shown_tab != Some(tab) {
@@ -173,12 +214,16 @@ impl<E: WebEngine> Browser<E> {
                 default,
             } => self.page_dialog(*kind, message, default)?,
             PageAsk::Choose { options, .. } => self.page_choose(options)?,
-            PageAsk::Files { .. } => {
+            PageAsk::Files { multiple, .. } => {
+                self.state.page.chosen.clear();
+                self.clear_uploads();
                 if !self.state.page.files.ask() {
                     self.engine.answer_page(request, refusal(&ask))?;
                     return self.next_page_question();
                 }
-                Shown::Files
+                Shown::Files {
+                    multiple: *multiple,
+                }
             }
         };
         self.state.page.shown = Some((tab, request, shown));
@@ -275,9 +320,13 @@ impl<E: WebEngine> Browser<E> {
         let Some((_, request, shown)) = self.state.page.shown.take() else {
             return Ok(());
         };
-        if let Shown::Dialog { dialog, .. } | Shown::Choose { dialog, .. } = shown {
+        if let Shown::Dialog { dialog, .. }
+        | Shown::Choose { dialog, .. }
+        | Shown::More { dialog, .. } = shown
+        {
             crate::chrome::panels::close(&mut self.ui, dialog);
         }
+        self.state.page.chosen.clear();
         self.engine.answer_page(request, answer)?;
         self.next_page_question()
     }
@@ -326,128 +375,122 @@ impl<E: WebEngine> Browser<E> {
                     return Ok(false);
                 }
             }
-            (Shown::Files, _) => return Ok(false),
+            (Shown::More { dialog, add, done }, kind) => {
+                return self.more_action(node, kind, (*dialog, *add, *done));
+            }
+            (Shown::Files { .. }, _) => return Ok(false),
         };
         self.page_answer(answer)?;
         Ok(true)
     }
 
     /// Takes the picker's answer: the chosen file is copied into the engine's own folder (the
-    /// engine reads it there, never anything else of the person) and its path handed over.
+    /// engine reads it there, never anything else of the person). A field that takes several
+    /// asks for another one; otherwise (or after a cancel) the copies go to the page.
     pub(super) fn take_file(&mut self) -> Result<(), AppError> {
-        if !matches!(self.state.page.shown, Some((_, _, Shown::Files))) {
-            return Ok(());
-        }
-        let Some(picked) = self.state.page.files.take() else {
+        let multiple = match self.state.page.shown {
+            Some((_, _, Shown::Files { multiple })) => multiple,
+            _ if self.picking_save() => {
+                return match self.state.page.files.take() {
+                    Some(answer) => self.save_target(answer),
+                    None => Ok(()),
+                };
+            }
+            _ => return Ok(()),
+        };
+        let Some(answer) = self.state.page.files.take() else {
             return Ok(());
         };
-        let path = picked.and_then(|(name, bytes)| self.upload(&name, &bytes));
-        let paths = path.map(|p| p.to_string_lossy().into_owned());
-        self.page_answer(PageAnswer::Files(paths.into_iter().collect()))
+        if let FileAnswer::Opened(name, bytes) = answer {
+            if let Some(path) = self.upload(&name, &bytes) {
+                self.state
+                    .page
+                    .chosen
+                    .push(path.to_string_lossy().into_owned());
+                if multiple && self.state.page.chosen.len() < MAX_FILES {
+                    return self.more_files();
+                }
+            }
+        }
+        let chosen = std::mem::take(&mut self.state.page.chosen);
+        self.page_answer(PageAnswer::Files(chosen))
     }
 
-    /// Writes the chosen file into `<profile>/engine/uploads/` (replacing what was there).
+    /// The question after a file of a field that takes several: another one, or done.
+    fn more_files(&mut self) -> Result<(), AppError> {
+        let count = self.state.page.chosen.len().to_string();
+        let dialog = self.ui.add(
+            self.ui.root(),
+            Dialog::new(Label::key_with("web.page.files.more", &[("count", &count)])),
+        )?;
+        let row = self.ui.add(dialog, Flex::row().gap(Space::S8))?;
+        let add = self
+            .ui
+            .add(row, Button::new(Label::key("web.page.files.add")))?;
+        let done = self.ui.add(
+            row,
+            Button::new(Label::key("web.page.files.done")).variant(ButtonVariant::Primary),
+        )?;
+        self.ui.open_dialog(dialog)?;
+        if let Some((_, _, shown)) = self.state.page.shown.as_mut() {
+            *shown = Shown::More { dialog, add, done };
+        }
+        Ok(())
+    }
+
+    /// "Add another file", "Done", or closed (Cancel: no file at all).
+    fn more_action(
+        &mut self,
+        node: NodeId,
+        kind: ActionKind,
+        (dialog, add, done): (NodeId, NodeId, NodeId),
+    ) -> Result<bool, AppError> {
+        let closed = kind == ActionKind::Closed && node == dialog;
+        let activated = kind == ActionKind::Activated;
+        if activated && node == add {
+            crate::chrome::panels::close(&mut self.ui, dialog);
+            if self.state.page.files.ask() {
+                if let Some((_, _, shown)) = self.state.page.shown.as_mut() {
+                    *shown = Shown::Files { multiple: true };
+                }
+                return Ok(true);
+            }
+        } else if closed {
+            self.state.page.chosen.clear();
+        } else if !(activated && node == done) {
+            return Ok(false);
+        }
+        let chosen = std::mem::take(&mut self.state.page.chosen);
+        self.page_answer(PageAnswer::Files(chosen))?;
+        Ok(true)
+    }
+
+    /// The engine's folder for the files of the page's file fields.
+    fn uploads(&self) -> Option<PathBuf> {
+        Some(self.paths.as_ref()?.profile.join("engine").join("uploads"))
+    }
+
+    /// Empties the folder before a new file field (the copies of the last one go).
+    fn clear_uploads(&self) {
+        if let Some(dir) = self.uploads() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// Writes a chosen file into `<profile>/engine/uploads/` under a name of its own (a second
+    /// file of the same name gets a number in front).
     fn upload(&self, name: &str, bytes: &[u8]) -> Option<PathBuf> {
-        let dir = self.paths.as_ref()?.profile.join("engine").join("uploads");
-        let _ = std::fs::remove_dir_all(&dir);
+        let dir = self.uploads()?;
         std::fs::create_dir_all(&dir).ok()?;
-        let path = dir.join(safe_name(name));
+        let name = safe_name(name);
+        let path = (1..=MAX_FILES)
+            .map(|n| match n {
+                1 => dir.join(&name),
+                n => dir.join(format!("{n}-{name}")),
+            })
+            .find(|p| !p.exists())?;
         std::fs::write(&path, bytes).ok()?;
         Some(path)
-    }
-
-    /// The page's context menu: what the browser can do with what is under the pointer.
-    pub(super) fn page_context(&mut self, c: PageContext) -> Result<(), AppError> {
-        let (Some(page), Some(tab)) = (self.chrome.page, self.state.tabs.active()) else {
-            return Ok(());
-        };
-        if tab.engine != c.tab {
-            return Ok(());
-        }
-        let (can_back, can_forward) = (tab.can_back, tab.can_forward);
-        let mut items = Vec::new();
-        let id = |n: u32| CONTEXT_BASE + n;
-        if c.link.is_some() {
-            items.push(MenuItem::new(id(1), Label::key("web.ctx.link_tab")));
-        }
-        if c.image.is_some() {
-            items.push(MenuItem::new(id(2), Label::key("web.ctx.image_tab")));
-        }
-        if c.editable || c.selection {
-            let edits: &[(u32, &str)] = if c.editable {
-                &[
-                    (10, "web.ctx.cut"),
-                    (11, "web.ctx.copy"),
-                    (12, "web.ctx.paste"),
-                    (13, "web.ctx.select_all"),
-                ]
-            } else {
-                &[(11, "web.ctx.copy")]
-            };
-            for (n, key) in edits {
-                items.push(MenuItem::new(id(*n), Label::key(*key)));
-            }
-        }
-        let mut back = MenuItem::new(id(20), Label::key("web.ctx.back"));
-        if !can_back {
-            back = back.disabled();
-        }
-        if !items.is_empty() {
-            back = back.separated();
-        }
-        let mut forward = MenuItem::new(id(21), Label::key("web.ctx.forward"));
-        if !can_forward {
-            forward = forward.disabled();
-        }
-        items.extend([
-            back,
-            forward,
-            MenuItem::new(id(22), Label::key("web.ctx.reload")),
-        ]);
-        let Some(rect) = self.ui.rect(page) else {
-            return Ok(());
-        };
-        let s = self.ui.env().scale.max(0.1);
-        let pos = Point::new(rect.x + c.x as f32 / s, rect.y + c.y as f32 / s);
-        self.ui.open_context_menu(page, pos, Menu::new(items))?;
-        self.state.page.context = Some(c);
-        Ok(())
-    }
-
-    /// A choice in the page's context menu.
-    pub(super) fn context_chosen(&mut self, id: u32) -> Result<(), AppError> {
-        let Some(c) = self.state.page.context.take() else {
-            return Ok(());
-        };
-        let tab = c.tab;
-        match id - CONTEXT_BASE {
-            1 => {
-                if let Some(url) = c.link {
-                    self.open_from_context(tab, &url)?;
-                }
-            }
-            2 => {
-                if let Some(url) = c.image {
-                    self.open_from_context(tab, &url)?;
-                }
-            }
-            n @ 10..=13 => {
-                let command = EditCommand::ALL[(n - 10) as usize];
-                self.engine.edit(tab, command)?;
-            }
-            20 => self.engine.back(tab)?,
-            21 => self.engine.forward(tab)?,
-            22 => self.engine.reload(tab)?,
-            _ => {}
-        }
-        Ok(())
-    }
-
-    fn open_from_context(&mut self, tab: TabId, url: &str) -> Result<(), AppError> {
-        self.engine_event(crate::engine::EngineEvent::NewTab {
-            opener: tab,
-            url: url.to_owned(),
-        })
     }
 
     /// A `<select>` list or dialog of a tab that closes, or a window that loses the tab, gives
@@ -472,7 +515,10 @@ impl<E: WebEngine> Browser<E> {
                     text: String::new(),
                 },
                 Some((_, _, Shown::Choose { .. })) => PageAnswer::Choose(None),
-                _ => PageAnswer::Files(Vec::new()),
+                _ => {
+                    self.state.page.chosen.clear();
+                    PageAnswer::Files(Vec::new())
+                }
             };
             self.page_answer(answer)?;
         }
@@ -485,32 +531,48 @@ pub use picked::PickedFiles;
 
 #[cfg(feature = "bus")]
 mod picked {
-    use super::{FileSource, MAX_UPLOAD};
-    use ultar_pick::{Picked, Picker, Purpose};
+    use super::{FileAnswer, FileSource, SaveTarget, MAX_UPLOAD};
+    use ultar_pick::{Kept, Picked, Picker, Purpose};
 
     /// The system's picker: the Files window, the chosen file handed over open
-    /// (`launcher.pick`); the browser reads it (at most [`MAX_UPLOAD`]).
+    /// (`launcher.pick`); the browser reads it (at most [`MAX_UPLOAD`]) or saves into it.
     pub struct PickedFiles(pub Picker);
+
+    impl SaveTarget for Kept {
+        fn save(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+            Kept::save(self, bytes)
+        }
+    }
 
     impl FileSource for PickedFiles {
         fn ask(&mut self) -> bool {
             if !self.0.available() {
                 return false;
             }
-            self.0.ask(Purpose::File, String::new());
+            self.0.ask_answered(Purpose::File, String::new());
             true
         }
 
-        fn take(&mut self) -> Option<Option<(String, Vec<u8>)>> {
+        fn ask_save(&mut self, name: &str) -> bool {
+            if !self.0.available() {
+                return false;
+            }
+            self.0
+                .ask_answered(Purpose::Save, ultar_pick::save_start(name));
+            true
+        }
+
+        fn take(&mut self) -> Option<FileAnswer> {
             Some(match self.0.take()? {
                 Picked::Open(kept, name) => {
                     let mut file = kept.file();
-                    ultar_pick::read_bounded(&mut file, MAX_UPLOAD)
-                        .ok()
-                        .flatten()
-                        .map(|bytes| (name, bytes))
+                    match ultar_pick::read_bounded(&mut file, MAX_UPLOAD) {
+                        Ok(Some(bytes)) => FileAnswer::Opened(name, bytes),
+                        _ => FileAnswer::Nothing,
+                    }
                 }
-                _ => None,
+                Picked::Save(kept, _) => FileAnswer::SaveTo(Box::new(kept)),
+                Picked::Failed => FileAnswer::Nothing,
             })
         }
     }

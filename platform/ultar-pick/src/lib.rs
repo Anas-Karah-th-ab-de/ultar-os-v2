@@ -244,15 +244,29 @@ impl Picker {
     /// [`Purpose::Save`]) with the window starting at `start` (a `files://` place; empty:
     /// the documents). Returns at once; the answer is taken with [`Picker::take`].
     pub fn ask(&self, purpose: Purpose, start: String) {
+        self.ask_with(purpose, start, false);
+    }
+
+    /// Like [`Picker::ask`], but cancelling answers too, as [`Picked::Failed`]: for an app that
+    /// must answer someone else either way (the browser answers the page's file field).
+    pub fn ask_answered(&self, purpose: Purpose, start: String) {
+        self.ask_with(purpose, start, true);
+    }
+
+    fn ask_with(&self, purpose: Purpose, start: String, cancel_answers: bool) {
         let Some(bus) = self.bus.clone() else {
             let _ = self.answers.send(Picked::Failed);
             return;
         };
         let answers = self.answers.clone();
-        let work = move || {
-            if let Some(picked) = Self::call(&bus, purpose, start) {
+        let work = move || match Self::call(&bus, purpose, start) {
+            Some(picked) => {
                 let _ = answers.send(picked);
             }
+            None if cancel_answers => {
+                let _ = answers.send(Picked::Failed);
+            }
+            None => {}
         };
         let asking = std::thread::Builder::new().name("ultar-pick".into());
         if asking.spawn(work).is_err() {

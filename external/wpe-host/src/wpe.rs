@@ -162,4 +162,8 @@ impl Engine for Wpe {
     fn edit(&mut self, tab: TabId, command: EditCommand) {
         self.tab_edit(tab.0, u32::from(command.code()));
     }
+
+    fn download(&mut self, tab: TabId, url: &str) {
+        self.tab_download(tab.0, url);
+    }
 }

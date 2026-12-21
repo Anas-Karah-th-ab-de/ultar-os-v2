@@ -44,7 +44,10 @@ impl<E: WebEngine> Browser<E> {
                 download,
                 url,
                 name,
-            } => self.state.downloads.start(download, &url, &name),
+            } => {
+                self.state.downloads.start(download, &url, &name);
+                self.save_started(download, &url);
+            }
             EngineEvent::DownloadProgress {
                 download,
                 received,
@@ -52,6 +55,9 @@ impl<E: WebEngine> Browser<E> {
             } => self.state.downloads.progress(download, received, total),
             EngineEvent::DownloadFinished { download, ok } => {
                 self.state.downloads.finish(download, ok);
+                if self.save_finished(download, ok) {
+                    return Ok(());
+                }
                 if ok {
                     self.readable_download(download);
                 }
