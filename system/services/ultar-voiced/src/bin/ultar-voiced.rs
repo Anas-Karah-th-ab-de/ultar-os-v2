@@ -82,18 +82,26 @@ fn main() -> ExitCode {
             path("espeak", ESPEAK)?,
             args.path("espeak-data").map_err(|_| Msg::BadArguments)?,
         );
-        let store = Store::new(&state);
-        // the installer's "Hey KM" (owned by root, written by the first start), read once
-        if let Some(record) = args.path("selection").map_err(|_| Msg::BadArguments)? {
-            store.take_installer_choice(&record, 0);
-        }
         Ok(VoiceService::new(
-            store,
+            store(
+                &state,
+                args.path("selection").map_err(|_| Msg::BadArguments)?,
+            ),
             Arc::new(stt),
             Arc::new(tts),
             models,
         ))
     })
+}
+
+/// The state below `state`; at the first start with the installer's "Hey KM" from `record`
+/// (owned by root, written by the first start, read once).
+fn store(state: &std::path::Path, record: Option<PathBuf>) -> Store {
+    let store = Store::new(state);
+    if let Some(record) = record {
+        store.take_installer_choice(&record, 0);
+    }
+    store
 }
 
 /// Mit den Paketen der NPU rechnet der NPU-Bau dieses Dienstes (`ultar_hal_npu::handover`); kehrt nur zurueck,
