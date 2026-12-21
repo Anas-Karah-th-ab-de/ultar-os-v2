@@ -307,7 +307,9 @@ mod tests {
     #[test]
     #[allow(clippy::zombie_processes)] // reaped by `reap_any` (what is tested)
     fn signals_end_children_and_ended_children_are_reaped() {
-        let _only_one = crate::CHILDREN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let _only_one = crate::CHILDREN
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         assert_eq!(send_signal(0, StopSignal::Terminate), Err(Errno::EINVAL));
         assert_eq!(send_signal(u32::MAX, StopSignal::Kill), Err(Errno::EINVAL));
         assert_eq!(kill_with_parent(), Ok(()));
