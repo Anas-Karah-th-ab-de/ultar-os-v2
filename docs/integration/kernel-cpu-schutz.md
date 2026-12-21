@@ -31,7 +31,14 @@ Prozess (`getrlimit`/`setrlimit`/`prlimit64`), die vorher nur vorgetäuscht ware
   `kpti::ULTAR_KPTI`, damit er auch in der Benutzer-Sicht lesbar ist).
 - `kernel/ultar-kern/src/kpti.rs`: KPTI (Abschnitt „KPTI“ unten); `/proc/ultar/kpti` mit Selbstprüfung.
 - `kernel/ultar-kern/src/rlimit.rs`: `Grenzen` je Fadengruppe (`proc::Group::rlim`), `sys_prlimit` für die
-  Aufrufe 97, 160, 302, und die Prüfstellen.
+  Aufrufe 97, 160, 302, und die Prüfstellen; die reinen Regeln (FSIZE beim Ändern der Länge, NICE, RTPRIO, fremder
+  Prozess) in `rlimit/regel.rs`, auf dem Wirt getestet in `tools/fuzz/kern` (`rlimit_tests.rs`); benutzt von
+  `syscall.rs` (`ftruncate`), `memfd.rs` (`ftruncate`, `fallocate`) und `prio.rs` (`setpriority`,
+  `sched_setscheduler`, `sched_setparam`).
+- Spekulation je Programm: `drivers/kernel/cpu-schutz/src/spek.rs` (`prctl` `PR_GET/SET_SPECULATION_CTRL` als reine
+  Logik: Lage je Art, Lesen, Setzen, `execve`, Wert für `SPEC_CTRL`), im Kern `cpuschutz::spek_prctl` und
+  `cpuschutz::spek_anwenden` (beim Fortsetzen eines Fadens neben `wechsel`, in `proc.rs` und `proc/lend.rs`),
+  `Proc::spek` je Faden (vererbt bei `clone`, `execve` nimmt nur `PR_SPEC_DISABLE_NOEXEC` zurück).
 
 ## Verhalten und Grenzen
 
@@ -57,10 +64,10 @@ Die Übersicht prüft SMEP/SMAP/UMIP/NX/WP am laufenden Kern nach: ein nicht ges
 | `bhi` | eIBRS + `BHI_DIS_S` (SPEC_CTRL Bit 10) | AMD, `BHI_NO`, altes IBRS | UNGESCHUETZT (eIBRS ohne BHI_DIS_S: Löschschleife nicht gebaut) |
 | `ibpb` | IBPB vorhanden: beim Wechsel zu einem Prozess mit anderer uid oder anderen Rechten (nicht bei jedem Wechsel: teuer) | – | UNGESCHUETZT |
 | `rsb-fuellen` | immer bei Wechsel des Adressraums (32 Aufrufe, billig) | – | – |
-| `stibp` | – | eIBRS (Intel) | aus wie Linux-Voreinstellung (nur Geschwister-Threads) |
+| `stibp` | je Programm über `prctl` (`PR_SPEC_INDIRECT_BRANCH`), wo steuerbar | eIBRS (Intel) | aus wie Linux-Voreinstellung (nur Geschwister-Threads) |
 | `swapgs-lfence` | immer (`lfence` nach dem bedingten `swapgs`) | – | – |
 | `verw-mds` | MDS ohne `MDS_NO`, TAA (RTM ohne `TAA_NO`), MMIO (`FB_CLEAR` ohne die drei `*_NO`), RFDS (`RFDS_CLEAR` ohne `RFDS_NO`), wirksam mit MD_CLEAR/FB_CLEAR/RFDS_CLEAR | AMD; alle `*_NO` | UNGESCHUETZT (Mikrocode ohne MD_CLEAR; `verw` wird trotzdem ausgeführt) |
-| `ssbd` | – | `SSB_NO` | aus wie Linux-Voreinstellung (kostet Leistung; Anforderung je Programm nicht gebaut) |
+| `ssbd` | je Programm über `prctl` (`PR_SPEC_STORE_BYPASS`), wo steuerbar | `SSB_NO` | aus wie Linux-Voreinstellung (kostet Leistung) |
 | `gds` | Mikrocode-Schutz (`GDS_CTRL`, `GDS_MITG_DIS` = 0) | AMD, `GDS_NO` | UNGESCHUETZT (abgeschaltet) oder UNGEKLAERT (weder `GDS_NO` noch `GDS_CTRL`) |
 | `amd-retbleed-srso` | – | nicht AMD, `SRSO_NO` | UNGEKLAERT (kein Rücksprung-Training gebaut) |
 
@@ -68,6 +75,22 @@ Arrow Lake H (Core Ultra 9 285H) laut Intels Tabelle: `RDCL_NO`, eIBRS, `MDS_NO`
 MMIO-`*_NO`, `SSB_NO`, `BHI_DIS_S` vorhanden → kein KPTI, kein VERW, kein Umschalten beim Eintritt; nur SPEC_CTRL
 einmal (IBRS, BHI_DIS_S, falls kein `BHI_NO`), IBPB bei Rechtewechsel, RSB-Füllen. Das ist ein Testprofil, am Gerät
 nicht abgelesen.
+
+### Spekulation je Programm (`PR_SET_SPECULATION_CTRL`, seit 21.12.2026)
+
+Wie Linux (`Documentation/userspace-api/spec_ctrl.rst`): ein Faden schaltet für sich und seine späteren Kinder
+Speculative Store Bypass (SSBD) oder indirekte Sprünge über Geschwister-Threads (STIBP) ab; `PR_SPEC_FORCE_DISABLE`
+lässt sich nicht zurücknehmen (`EPERM`), `PR_SPEC_DISABLE_NOEXEC` gilt bis `execve`. Antwort von
+`PR_GET_SPECULATION_CTRL`: 0 nur, wenn der Prozessor sich als nicht betroffen meldet (`SSB_NO`; STIBP bei Intel-eIBRS);
+betroffen, aber nicht steuerbar: `PR_SPEC_ENABLE` ohne `PR_SPEC_PRCTL`, Setzen dann `ENXIO`; `PR_SPEC_L1D_FLUSH` und
+Unbekanntes `ENODEV`. Bis 21.12.2026 antwortete der Kern auf jede unbekannte `prctl`-Option mit 0 – für diese Frage
+hieß das fälschlich „nicht betroffen“.
+
+Steuerbar ist eine Art nur, wenn CPUID das Bit meldet (SSBD bzw. STIBP, dann gibt es `IA32_SPEC_CTRL`) und der Kern
+`SPEC_CTRL` nicht beim Eintritt umschaltet: bei altem IBRS (`IbrsEintritt`) schreibt der Rücksprung einen Wert für
+alle Fäden, dort bleibt es „nicht steuerbar“. Sonst schreibt `spek_anwenden` beim Fortsetzen eines Fadens
+`spec_ctrl_kern | SSBD | STIBP` nach dessen Wahl, nur wenn sich der Wert auf diesem Kern ändert; der Kern läuft bis zum
+nächsten Wechsel mit dem Wert des Fadens (kostet höchstens Leistung).
 
 ### KPTI (getrennte Benutzer-Seitentabellen)
 
@@ -127,8 +150,11 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
 | `AS` | `mmap`, `brk`, `mremap` → `ENOMEM` (Summe der Bereiche nur gebildet, wenn eine Grenze gesetzt ist) |
 | `NPROC` | `fork`/`clone` → `EAGAIN`, gezählt Fäden je realer uid; uid 0 und `manage_groups` ausgenommen (wie Linux) |
 | `CPU` | `SIGXCPU` je Sekunde ab dem weichen, `SIGKILL` am harten Wert (Rechenzeit der Gruppe) |
-| `FSIZE` | Schreiben in Dateien gekürzt; an der Grenze `EFBIG` und `SIGXFSZ` |
+| `FSIZE` | Schreiben in Dateien gekürzt; an der Grenze `EFBIG` und `SIGXFSZ`; seit 21.12.2026 auch `ftruncate` (Datei, memfd) und `fallocate` (memfd) über die Grenze: `EFBIG` und `SIGXFSZ`, Kürzen geht immer (Linux `inode_newsize_ok`) |
 | `STACK` | Wachstum des Hauptstapels, höchstens 8 MiB (der freigehaltene Bereich) |
+| `NICE` | seit 21.12.2026: `setpriority` senkt die Nettigkeit nur bis `20 − weicher Wert`, sonst `EACCES` (Linux `can_nice`); Vorgabe 0 = nur freundlicher werden; `manage_groups` (wie `CAP_SYS_NICE`) ausgenommen |
+| `RTPRIO` | seit 21.12.2026: `SCHED_FIFO`/`SCHED_RR` nur mit weichem Wert > 0 und nicht über ihm, sonst `EPERM`; `manage_groups` ausgenommen |
+| fremder Prozess | seit 21.12.2026: Klasse und Nettigkeit eines anderen Prozesses nur bei gleicher wirksamer oder realer Kennung (nach außen) oder mit `manage_groups`, sonst `EPERM` – vorher ohne jede Prüfung (VULNERABILITY-REGISTER N-14) |
 | übrige | gespeichert und gemeldet, nicht erzwungen – OFFEN-PLAN 7.15 |
 
 ## Prüfung
@@ -141,7 +167,13 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   `smep an` und `smap an` Pflicht), `/proc/ultar/sicherheit` (`w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;`),
   löst die SMAP- und die SMEP-Probe aus (beide 1 = gefangen; dazu SMEP-Probe auf eine nicht ausführbare Seite und eine
   Probe auf eine nicht abgebildete Seite → `EFAULT`; danach läuft ein Kind normal) und
-  prüft die Grenzen NOFILE, AS, NPROC, CPU (weich und hart), FSIZE, STACK, `prlimit` auf einen anderen Prozess.
+  prüft die Grenzen NOFILE, AS, NPROC, CPU (weich und hart), FSIZE, STACK, `prlimit` auf einen anderen Prozess;
+  seit 21.12.2026 auch FSIZE bei `ftruncate`/`fallocate` (mit `SIGXFSZ`), NICE/RTPRIO und fremden Prozess ohne Recht,
+  dasselbe mit Recht, `PR_GET/SET_SPECULATION_CTRL` (steuerbar: abschalten, erzwingen, vererbt; sonst `ENXIO`) und den
+  Zähler `/proc/ultar/sysfilter`.
+- `cargo test --manifest-path drivers/kernel/cpu-schutz/Cargo.toml` (seit 21.12.2026 24 Tests, davon 5 für `spek`) und
+  `cargo test --manifest-path tools/fuzz/Cargo.toml -p ultar-fuzz-kern --lib` (`rlimit_tests`, 5 Tests) – Linux
+  21.12.2026, je mit Gegenprobe (Regel ausgebaut → Test rot).
   05.12.2026 QEMU TCG (vor der SMEP/SMAP-Pflicht): `-cpu max` und `-cpu qemu64` je `SCHUTZTEST: ALLES OK`, `kerntest` `Ergebnis: ALLES OK`;
   `-cpu max`: 3 Lücken (Spectre v2 ohne IBRS, kein IBPB, AMD Retbleed/SRSO – TCG meldet AuthenticAMD ohne
   Spekulations-Bits), `qemu64` zusätzlich SMEP und SMAP; `-cpu Skylake-Client-v2` (GenuineIntel): `kpti UNGESCHUETZT
@@ -184,6 +216,10 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
 OFFEN-PLAN 7.14, 7.15, 7.16.
 
 ## Verlauf
+
+- 21.12.2026: Spekulation je Programm (`PR_SET_SPECULATION_CTRL`, SSBD/STIBP beim Fortsetzen), FSIZE bei
+  `ftruncate`/`fallocate`, NICE/RTPRIO und Prüfung fremder Prozesse bei Klasse und Nettigkeit (Zweig
+  `offen/sec7-reste`, SEC-7; QEMU/KVM auf dem Bauserver, am Gerät offen).
 
 - 09.12.2026: W^X ohne Ausnahmen (Startcode der Kerne, EFI-Laufzeit über MAT), Start ohne NX verweigert, Zählung
   `w+x-seiten`; SMEP/SMAP in der Kern-CI Pflicht mit Verstoß-Proben, zweiter Lauf mit KPTI (Zweig
