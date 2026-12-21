@@ -7,7 +7,8 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::mesh::{
-    DeviceKind, Grant, MeshState, PairJoin, Peer, RelayState, RelayStatus,
+    DeviceKind, Grant, MeshState, PairJoin, Peer, RefusalReason, Refused, RelayState,
+    RelayStatus,
 };
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
@@ -28,7 +29,7 @@ fn peer(id: &str, name: &str, kind: DeviceKind, paired: bool) -> Peer {
     peer
 }
 
-/// The board's devices: KM One paired, ultar-office paired once but refused by the mesh
+/// The board's devices: KM One and beelink paired (beelink over the relay), ultar-office paired once but refused by the mesh
 /// (so not paired in `mesh.state`), lab-board only in reach.
 fn mesh() -> MeshState {
     MeshState {
@@ -37,6 +38,7 @@ fn mesh() -> MeshState {
         name: "ultar-pc".into(),
         peers: vec![
             peer("phone-id", "KM One", DeviceKind::Phone, true),
+            peer("server-id", "beelink", DeviceKind::Server, true),
             peer("office-id", "ultar-office", DeviceKind::Desktop, false),
             peer("board-id", "lab-board", DeviceKind::Board, false),
         ],
@@ -51,11 +53,21 @@ fn open(relay: Option<RelayStatus>, theme: ThemeKind, lang: Lang) -> (Shared, Ap
     (world, app)
 }
 
-fn refused(relay: RelayState) -> Option<RelayStatus> {
+fn refused_for(relay: RelayState, reason: RefusalReason, days: u32) -> Option<RelayStatus> {
     Some(RelayStatus {
         relay,
-        refused: vec!["office-id".into()],
+        refused: vec![Refused {
+            device: "office-id".into(),
+            reason,
+            days,
+        }],
+        relayed: vec!["server-id".into()],
     })
+}
+
+/// The board's case: ultar-office's certificate ended three days ago.
+fn refused(relay: RelayState) -> Option<RelayStatus> {
+    refused_for(relay, RefusalReason::Expired, 3)
 }
 
 fn texts(app: &mut App) -> String {
@@ -81,9 +93,13 @@ fn the_relay_is_a_row_and_a_refused_device_says_why() {
         "the relay sees no content: {t}"
     );
     assert!(
-        t.contains("Refused: the device's key no longer proves the pairing"),
+        t.contains("Refused: the device's certificate expired 3 days ago (it holds 90 days)"),
         "{t}"
     );
+    // the way to a device: beelink over the relay, KM One not (counter-check)
+    assert!(t.contains("Via relay"), "{t}");
+    assert!(t.contains("connected via the relay"), "{t}");
+    assert_eq!(t.matches("Via relay").count(), 1, "only beelink: {t}");
     assert!(t.contains("Pair again with ultar-office"), "{t}");
     // the refused device is not offered again among the devices in reach: one button for it
     let for_office = app
@@ -217,4 +233,78 @@ fn mesh_pair_scan_on_a_phone_opens_the_camera_and_pairs_nothing() {
     let node = wide.view.node(Act::MeshPair).unwrap();
     click(&mut wide, node);
     assert!(wide.view.node(Act::MeshScan).is_none());
+}
+
+/// Each reason the mesh names has its own words in every language (board
+/// *SettingsMeshReason*: expired with the days, withdrawn, another key, signature).
+#[test]
+fn every_reason_has_its_words_and_the_board_text_in_arabic() {
+    let cases = [
+        (RefusalReason::Expired, 3, "انتهت شهادة الجهاز قبل 3 أيام (تصلح 90 يوماً)"),
+        (RefusalReason::Expired, 1, "انتهت شهادة الجهاز قبل يوم واحد"),
+        (RefusalReason::Withdrawn, 0, "أُلغي الإقران على الجهاز الآخر"),
+        (RefusalReason::OtherDevice, 0, "تغيّر مفتاح الجهاز الآخر"),
+        (RefusalReason::Signature, 0, "توقيع شهادة الجهاز غير صالح"),
+    ];
+    for (reason, days, words) in cases {
+        let (_, mut app) = open(
+            refused_for(RelayState::Online, reason, days),
+            ThemeKind::Dark,
+            Lang::Ar,
+        );
+        let t = texts(&mut app);
+        assert!(t.contains(words), "{reason:?}: {t}");
+        assert!(t.contains("عبر الوسيط"), "beelink over the relay: {t}");
+        assert!(!t.contains("app.settings.mesh"), "a key without text: {t}");
+        for lang in [Lang::En, Lang::De] {
+            let (_, mut app) = open(
+                refused_for(RelayState::Online, reason, days),
+                ThemeKind::Light,
+                lang,
+            );
+            let t = texts(&mut app);
+            assert!(!t.contains("app.settings.mesh"), "{lang:?}: {t}");
+        }
+    }
+}
+
+/// A device refused and no longer in reach stays shown with its reason (the mesh keeps it),
+/// not as a paired device; "Pair again" waits until it is in reach.
+#[test]
+fn a_refused_device_out_of_reach_keeps_its_reason_and_is_not_paired() {
+    let world = board_world(1, true);
+    let mut state = mesh();
+    // as the mesh says it after the link ended: paired, not reachable
+    let office = state.peers.iter_mut().find(|p| p.id == "office-id").unwrap();
+    office.paired = true;
+    office.reachable = false;
+    world.borrow_mut().system.mesh.state = Some(state);
+    let relay = refused_for(RelayState::Online, RefusalReason::Withdrawn, 0);
+    world.borrow_mut().system.mesh.relay = relay;
+    let mut app = app(
+        &world,
+        Lang::En,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "mesh",
+    );
+    let t = texts(&mut app);
+    assert!(t.contains("the pairing was removed on the other device"), "{t}");
+    assert!(t.contains("Not in reach now"), "{t}");
+    assert_eq!(app.state.status.mesh.paired().len(), 2, "KM One and beelink");
+    // counter-check: without the reason it is an ordinary paired device again
+    world.borrow_mut().system.mesh.relay = None;
+    let mut plain = app_with(&world, Lang::En);
+    assert_eq!(plain.state.status.mesh.paired().len(), 3);
+    assert!(!texts(&mut plain).contains("Not in reach now"));
+}
+
+fn app_with(world: &Shared, lang: Lang) -> App {
+    app(
+        world,
+        lang,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "mesh",
+    )
 }

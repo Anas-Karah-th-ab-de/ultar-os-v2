@@ -402,12 +402,14 @@ impl Runtime {
                 key,
                 link,
                 sender,
+                relayed,
             } => {
                 if let Some((_, old)) = self.senders.insert(peer.clone(), (link, sender)) {
                     old.close();
                 }
                 self.read_binding();
                 let effects = self.node.link_up(&peer, &key);
+                self.node.set_route(&peer, relayed);
                 if effects.is_empty() {
                     if let Some((_, refused)) = self.senders.remove(&peer) {
                         refused.close();

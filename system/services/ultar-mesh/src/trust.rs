@@ -19,7 +19,7 @@ use spake2::{Ed25519Group, Identity, Password, Spake2};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::mesh::Right;
+use ultar_bus::messages::mesh::{RefusalReason, Right};
 
 /// How long a shown code is valid.
 pub const CODE_SECONDS: u32 = 300;
@@ -55,6 +55,9 @@ pub struct Trust {
     pub(crate) own: Option<Binding>,
     /// The time as last set (Unix seconds, `Node::set_time`); bindings are checked by it.
     pub(crate) wall: u64,
+    /// Why paired devices were refused, with the end their binding named (kept after the
+    /// link ended, so the reason stays shown; [`crate::refusal`]). Not on disk.
+    pub(crate) refused: BTreeMap<String, (RefusalReason, u64)>,
 }
 
 fn bound_file(file: &Path) -> PathBuf {
@@ -80,6 +83,7 @@ impl Trust {
             file: Some(file.to_owned()),
             own: None,
             wall: 0,
+            refused: BTreeMap::new(),
         }
     }
 
@@ -160,6 +164,7 @@ impl Trust {
     /// Pairs `id` with the default rights. A device key kept for an earlier pairing of
     /// `id` is forgotten ([`Trust::pin`] keeps the one of this pairing).
     pub fn add(&mut self, id: &str, key: &[u8], name: &str, kind: &str) -> bool {
+        self.refused.remove(id);
         if self.bound.remove(id).is_some() && !self.save_bound() {
             return false;
         }
@@ -177,6 +182,7 @@ impl Trust {
 
     /// Forgets `id`; `false` when it was not paired.
     pub fn remove(&mut self, id: &str) -> bool {
+        self.refused.remove(id);
         let was = self.peers.remove(id).is_some() && self.save();
         if self.bound.remove(id).is_some() {
             let _ = self.save_bound();

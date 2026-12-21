@@ -51,6 +51,8 @@ pub enum NetEvent {
         link: u64,
         /// Sends frames to it.
         sender: Sender,
+        /// The channel runs through the relay (not in the local network).
+        relayed: bool,
     },
     /// A frame arrived on channel `link`.
     Frame {
@@ -113,17 +115,17 @@ pub struct Net {
 
 fn serve(shared: &Arc<Shared>, stream: TcpStream, initiator: bool) {
     if let Ok(channel) = secure::open(stream, &shared.keys, initiator) {
-        run(shared, channel);
+        run(shared, channel, false);
     }
 }
 
 fn serve_on(shared: &Arc<Shared>, halves: Halves, initiator: bool) {
     if let Ok(channel) = secure::open_on(halves.0, halves.1, &shared.keys, initiator) {
-        run(shared, channel);
+        run(shared, channel, true);
     }
 }
 
-fn run(shared: &Arc<Shared>, channel: secure::Channel) {
+fn run(shared: &Arc<Shared>, channel: secure::Channel, relayed: bool) {
     let peer = device::id_of(&channel.remote);
     if peer == shared.id || shared.stop.load(Ordering::SeqCst) {
         channel.sender.close();
@@ -138,6 +140,7 @@ fn run(shared: &Arc<Shared>, channel: secure::Channel) {
         key: channel.remote,
         link,
         sender: channel.sender,
+        relayed,
     };
     let mut receiver = channel.receiver;
     let mut open = shared.events.send(up).is_ok();

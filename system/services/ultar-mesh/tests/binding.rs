@@ -5,7 +5,7 @@ use common::{key, World};
 use ed25519_dalek::{Signer, SigningKey};
 use std::collections::BTreeMap;
 use std::time::Instant;
-use ultar_bus::messages::mesh::{DeviceKind, Right};
+use ultar_bus::messages::mesh::{DeviceKind, RefusalReason, Right};
 use ultar_cloud::identity::mesh_binding_message;
 use ultar_cloud::{DeviceHome, KeyStore};
 use ultar_mesh::binding::Binding;
@@ -45,6 +45,12 @@ fn binding(seed: u8, mesh_key: &[u8; 32]) -> Binding {
     binding_until(seed, mesh_key, ultar_mesh::binding::now() + MONTH)
 }
 
+/// The devices `node` refuses, with the reason and the days since an ended binding.
+fn refused(node: &Node) -> Vec<(String, RefusalReason, u32)> {
+    let all = node.refused_peers().into_iter();
+    all.map(|r| (r.device, r.reason, r.days)).collect()
+}
+
 fn relink(w: &mut World, a: usize, b: usize) {
     let (ia, ib) = (w.id(a), w.id(b));
     let ea = w.nodes[a].link_down(&ib);
@@ -81,7 +87,7 @@ fn bound_pair(tag: &str) -> World {
 fn a_valid_binding_is_accepted_and_kept_at_pairing() {
     // nobody is refused while the bindings hold
     let w = bound_pair("bind-none-refused");
-    assert!(w.nodes[0].refused_peers().is_empty() && w.nodes[1].refused_peers().is_empty());
+    assert!(refused(&w.nodes[0]).is_empty() && refused(&w.nodes[1]).is_empty());
     let mut w = bound_pair("bind-ok");
     assert!(heard(&mut w, 0, 1) && heard(&mut w, 1, 0));
     // the same device keys again: accepted on every later link
@@ -98,7 +104,8 @@ fn a_missing_binding_is_refused_once_a_device_key_is_kept() {
     relink(&mut w, 0, 1);
     assert!(!w.paired(1, 0), "the PC kept the phone's device key");
     // it is named as refused (`mesh.relay`), not just as "not paired" (6.3c)
-    assert_eq!(w.nodes[1].refused_peers(), vec![w.id(0)]);
+    let withdrawn = (w.id(0), RefusalReason::Withdrawn, 0);
+    assert_eq!(refused(&w.nodes[1]), vec![withdrawn.clone()]);
     assert!(!heard(&mut w, 0, 1));
     // and nothing of the PC goes to it
     assert!(w.nodes[1].targets().is_empty());
@@ -114,7 +121,14 @@ fn another_device_key_is_refused_until_paired_anew() {
     relink(&mut w, 0, 1);
     assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1));
     // pairing anew with the code keeps the new device key
-    assert_eq!(w.nodes[1].refused_peers(), vec![w.id(0)]);
+    let other = (w.id(0), RefusalReason::OtherDevice, 0);
+    assert_eq!(refused(&w.nodes[1]), vec![other.clone()]);
+    // the reason stays after the link ended (Settings keeps showing it)
+    let (phone, pc) = (w.id(0), w.id(1));
+    w.nodes[0].link_down(&pc);
+    w.nodes[1].link_down(&phone);
+    assert_eq!(refused(&w.nodes[1]), vec![other]);
+    w.link(0, 1);
     w.pair(0, 1, None);
     assert!(w.paired(1, 0) && heard(&mut w, 0, 1));
     assert!(
@@ -144,10 +158,16 @@ fn a_binding_for_another_mesh_key_is_refused() {
     let theirs = binding(11, &key(1)).frame();
     w.nodes[1].frame(&phone, theirs, w.now);
     assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1));
-    // the right one is still accepted afterwards
+    assert_eq!(
+        refused(&w.nodes[1]),
+        vec![(phone.clone(), RefusalReason::Signature, 0)],
+        "not signed for this channel"
+    );
+    // the right one is still accepted afterwards, and the reason is gone
     let right = binding(10, &key(0)).frame();
     w.nodes[1].frame(&phone, right, w.now);
     assert!(w.paired(1, 0) && heard(&mut w, 0, 1));
+    assert!(refused(&w.nodes[1]).is_empty());
 }
 
 #[test]
@@ -206,7 +226,51 @@ fn a_cut_or_changed_binding_is_refused_and_ends_what_was_accepted() {
         let effects = w.nodes[1].frame(&phone, frame.clone(), w.now);
         assert!(effects.contains(&Effect::Changed));
         assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1), "{frame:?}");
+        let why = vec![(phone.clone(), RefusalReason::Signature, 0)];
+        assert_eq!(refused(&w.nodes[1]), why, "{frame:?}");
     }
+}
+
+/// 6.3c: a binding signed for this channel whose end passed is named "expired", with the
+/// days since its end; the same with its end changed is a bad signature (counter-check).
+#[test]
+fn an_ended_binding_is_named_expired_with_the_days_since() {
+    let mut w = bound_pair("bind-why-ended");
+    let phone = w.id(0);
+    let now = ultar_mesh::binding::now();
+    let ended = binding_until(10, &key(0), now - 3 * 86_400 - 60);
+    w.nodes[1].frame(&phone, ended.frame(), w.now);
+    assert!(!w.paired(1, 0));
+    let three_days = (phone.clone(), RefusalReason::Expired, 3);
+    assert_eq!(refused(&w.nodes[1]), vec![three_days]);
+    let Frame::Bind { device, proof, .. } = ended.frame() else {
+        panic!("not a bind frame");
+    };
+    let moved = Frame::Bind {
+        device,
+        proof,
+        until: Some(now - 60),
+    };
+    w.nodes[1].frame(&phone, moved, w.now);
+    let signature = (phone.clone(), RefusalReason::Signature, 0);
+    assert_eq!(refused(&w.nodes[1]), vec![signature]);
+}
+
+/// 6.3c: the way to a device: a link through the relay is named for paired devices only.
+#[test]
+fn a_link_over_the_relay_is_named_for_paired_devices() {
+    let mut w = World::new("route", &[PHONE, PC, PC]);
+    w.link(0, 1);
+    w.link(0, 2);
+    w.pair(0, 1, None);
+    let (pc, stranger) = (w.id(1), w.id(2));
+    // counter-check: a direct link is not named
+    assert!(w.nodes[0].relayed_peers().is_empty());
+    w.nodes[0].set_route(&pc, true);
+    w.nodes[0].set_route(&stranger, true);
+    assert_eq!(w.nodes[0].relayed_peers(), vec![pc.clone()], "not the stranger");
+    w.nodes[0].set_route(&pc, false);
+    assert!(w.nodes[0].relayed_peers().is_empty());
 }
 
 #[test]
@@ -437,6 +501,11 @@ fn an_ended_binding_ends_the_link_and_a_renewed_one_holds_it() {
     // at its end: no longer paired, and the PC names the link to close
     assert_eq!(w.nodes[1].set_time(end), vec![phone.clone()]);
     assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1));
+    // named as expired (6.3c), with the days since its end
+    assert_eq!(refused(&w.nodes[1]), vec![(phone.clone(), RefusalReason::Expired, 0)]);
+    w.nodes[1].set_time(end + 2 * 86_400);
+    assert_eq!(refused(&w.nodes[1]), vec![(phone.clone(), RefusalReason::Expired, 2)]);
+    w.nodes[1].set_time(end);
     // a new link with the ended binding is not paired and is named to close as well
     relink(&mut w, 0, 1);
     assert!(!w.paired(1, 0));

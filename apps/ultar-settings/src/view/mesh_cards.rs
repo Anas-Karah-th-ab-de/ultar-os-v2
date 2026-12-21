@@ -7,7 +7,7 @@ use super::mesh::{grant_word, kind_icon, kind_label, name};
 use super::{k, section, Cx};
 use crate::action::Act;
 use crate::state::mesh::end_to_end;
-use ultar_bus::messages::mesh::{Grant, MeshState, Peer, RelayState};
+use ultar_bus::messages::mesh::{Grant, MeshState, Peer, RefusalReason, Refused, RelayState};
 use ultar_bus::messages::mesh_received::inbox_folders;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
@@ -149,44 +149,69 @@ pub(crate) fn paired(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         let one = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
         let list = cx.ui.add(one, List::new().name(name(&p.name)))?;
         let kind = kind_label(cx, p.kind);
+        let relayed = p.reachable && cx.state.status.mesh.is_relayed(&p.id);
+        let sub = if relayed {
+            Label::key_with("app.settings.mesh.relayed.sub", &[("kind", &kind)])
+        } else {
+            Label::data(&kind)
+        };
         let item = ListItem::new(name(&p.name))
             .icon(kind_icon(p.kind))
-            .sublabel(Label::data(&kind))
+            .sublabel(sub)
             .chevron();
         cx.act(list, item, Act::MeshDevice(i))?;
-        badges(cx, one, labels(p))?;
+        let mut all = labels(p);
+        if relayed {
+            // after "connected": the way it is connected (board *SettingsMeshReason*)
+            all.insert(1, ("app.settings.mesh.relayed".to_owned(), Tone::Info));
+        }
+        badges(cx, one, all)?;
     }
     refused(cx, content)
 }
 
 /// The paired devices the mesh refused (board *SettingsMeshReason*, OFFEN-PLAN 6.3c): the
-/// reason instead of "not paired", and "Pair again" – a new code, nothing else changes.
+/// reason the mesh names instead of "not paired", and "Pair again" – a new code, nothing else
+/// changes – while the device is in reach.
 fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let mesh = &cx.state.status.mesh;
-    let refused: Vec<(usize, Peer)> = mesh
-        .near()
+    let refused: Vec<(Peer, Refused, Option<usize>)> = mesh
+        .refused()
         .into_iter()
-        .enumerate()
-        .filter(|(_, p)| mesh.is_refused(p))
-        .map(|(i, p)| (i, p.clone()))
+        .map(|(p, why, place)| (p.clone(), why.clone(), place))
         .collect();
-    for (i, p) in refused.into_iter().take(MAX_CARDS) {
+    for (p, why, place) in refused.into_iter().take(MAX_CARDS) {
         let one = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
-        let row = Row::new(name(&p.name))
-            .sublabel(k("app.settings.mesh.refused.why"))
-            .last();
+        let row = Row::new(name(&p.name)).sublabel(reason(&why)).last();
         let row = cx.ui.add(one, row)?;
         let line = cx
             .ui
             .add(row, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
         let badge = Badge::new(k("app.settings.mesh.refused")).tone(Tone::Danger);
         cx.ui.add(line, badge)?;
+        let Some(i) = place else {
+            let away = Text::new(k("app.settings.mesh.refused.away")).color(ColorRole::TextMuted);
+            cx.ui.add(line, away)?;
+            continue;
+        };
         let again = Button::new(k("app.settings.mesh.refused.pair"));
         let again = cx.act(line, again, Act::MeshNearPair(i))?;
         let who = Label::key_with("app.settings.mesh.refused.pair.name", &[("name", &p.name)]);
         cx.ui.set_accessible_name(again, Some(who))?;
     }
     Ok(())
+}
+
+/// The words for why the mesh refused a device (the days since an ended binding included).
+pub fn reason(why: &Refused) -> Label {
+    match why.reason {
+        RefusalReason::Expired => {
+            Label::key_count("app.settings.mesh.refused.expired", "days", why.days.into())
+        }
+        RefusalReason::Withdrawn => k("app.settings.mesh.refused.withdrawn"),
+        RefusalReason::OtherDevice => k("app.settings.mesh.refused.other_device"),
+        RefusalReason::Signature => k("app.settings.mesh.refused.signature"),
+    }
 }
 
 /// The row of the relay (the way to devices in other networks) under the switch: its state
