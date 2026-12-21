@@ -95,7 +95,8 @@ fn counter_check_only_the_bridge_names_a_device_and_only_for_its_own_offer() {
     // the bridge names nothing while the clipboard holds no offer of its own
     let mut app = Peer::hello(&mut comp);
     app.window(&mut comp, 2, 0x0000ff);
-    let key = comp.state.windows[1].key;
+    // the refused app may be gone with its window: the newest window is this one
+    let key = comp.state.windows.last().unwrap().key;
     comp.state.focus_window(key);
     app.pump(&mut comp);
     app.take();

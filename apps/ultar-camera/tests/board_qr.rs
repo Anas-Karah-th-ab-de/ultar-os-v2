@@ -73,10 +73,11 @@ fn the_boards_show_a_readable_pairing_code() {
 fn counter_check_the_drafts_sample_pattern_is_no_code() {
     // the pattern the drafts drew: finder squares and a formula, no data
     let n = 21;
+    let finders = [(0, 0), (n - 7, 0), (0, n - 7)];
     let mut dark = Vec::new();
     for y in 0..n {
         for x in 0..n {
-            let finder = [(0, 0), (n - 7, 0), (0, n - 7)]
+            let finder = finders
                 .iter()
                 .find(|(x0, y0)| (*x0..x0 + 7).contains(&x) && (*y0..y0 + 7).contains(&y));
             let on = match finder {
