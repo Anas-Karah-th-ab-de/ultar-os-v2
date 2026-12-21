@@ -80,7 +80,10 @@ fn names_and_answers() {
         a.get("components"),
         Some("office,developer,assistant,linux")
     );
-    assert!(a.get("models_source").is_some(), "with the assistant: [models]");
+    assert!(
+        a.get("models_source").is_some(),
+        "with the assistant: [models]"
+    );
     w.step = Step::Account;
     w.account[1] = "X".into();
     assert_eq!(w.blocked(), Some("installer.reason.user"));
