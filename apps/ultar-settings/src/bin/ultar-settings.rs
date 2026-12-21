@@ -108,6 +108,7 @@ fn ports(bus: &Bus, documents: PathBuf, clipboard: ClipboardQueue) -> Ports {
         assistant: ultar_settings::service::AssistantPorts {
             voice: Box::new(ultar_settings::service::voice::BusVoice::new(bus)),
             models: Box::new(ultar_settings::service::models::BusModels::new(bus)),
+            memory: Box::new(ultar_settings::service::memory::BusMemory::new(bus)),
         },
         status: Box::new(BusStatus::new(bus)),
         system: Box::new(ultar_settings::service::system::BusSystem::new(bus.clone())),

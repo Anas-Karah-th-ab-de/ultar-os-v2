@@ -27,6 +27,7 @@ pub use more::has_top;
 pub(crate) mod panel;
 pub mod security;
 pub use panel::{control_of, is_place_format, place_text, Control};
+mod memory;
 mod models;
 mod shell;
 mod sound;
@@ -53,6 +54,7 @@ use ultar_ui::widgets::{BarEdge, Card, Label, Text};
 
 pub use dialog::open as open_dialog;
 pub use display::{format_hz, inches};
+pub use memory::{entries as memory_entries, shown as memory_shown, Shown as MemoryShown};
 
 /// Handles of the shown tree.
 #[derive(Debug, Default)]
@@ -163,10 +165,12 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::Display, _) => display::build(cx, content),
         (PageKind::Drivers, _) => drivers::build(cx, content),
         (PageKind::Account, _) => account::build(cx, content),
+        (PageKind::Panel("assistant"), SubPage::HelperMemory) => memory::build(cx, content),
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;
             if id == "assistant" {
                 helper::build(cx, content)?;
+                memory::entry_section(cx, content)?;
                 models::build(cx, content)?;
                 cloud::build(cx, content)?;
                 voice::build(cx, content)?;

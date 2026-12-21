@@ -30,6 +30,8 @@ pub enum SubPage {
     ForeignApp,
     /// The problem solver of the area (UI plan L6b).
     Troubleshoot,
+    /// Settings › Assistant › "What the helper knows" (notes and tasks).
+    HelperMemory,
 }
 
 /// A row the search led to: shown highlighted for a short while.
@@ -144,6 +146,10 @@ pub enum DialogPurpose {
     CloudClear,
     /// "Forget what the helper did?".
     HelperForget,
+    /// "Forget this?": one note or task of "What the helper knows".
+    MemoryForget(ultar_bus::messages::agent_memory::MemoryKind, u32),
+    /// "Forget all notes and tasks?".
+    MemoryForgetAll,
     /// The address of a provider of the person's own choice is typed.
     CloudAddress,
     /// "Remove this app from another system?".
@@ -209,6 +215,11 @@ pub struct HelperStatus {
     pub brain: Option<ultar_bus::messages::agent::Brain>,
     /// What the helper did lately (`None`: no helper).
     pub activity: Option<ultar_bus::messages::agent::Activity>,
+    /// The notes and tasks the helper keeps (`None`: no helper, or not read yet).
+    pub memory: Option<ultar_bus::messages::agent_memory::MemoryList>,
+    /// The entry being changed on "What the helper knows": its list, number and the words
+    /// typed so far.
+    pub editing: Option<(ultar_bus::messages::agent_memory::MemoryKind, u32, String)>,
 }
 
 /// The whole app.

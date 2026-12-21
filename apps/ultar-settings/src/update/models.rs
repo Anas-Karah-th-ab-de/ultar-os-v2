@@ -1,5 +1,6 @@
-//! Clicks of the section "Set up the helper" on Settings › Assistant: install a pack, look at
-//! the drives again.
+//! Clicks of the section "Set up the helper" on Settings › Assistant: install a pack, remove
+//! an installed one (`model.remove`; the service asks an administrator), look at the drives
+//! again.
 
 use super::{Ctl, Outcome};
 use crate::action::Act;
@@ -16,7 +17,7 @@ pub fn load(state: &mut State, ports: &mut Ports) {
 
 /// `true` for the actions of this section.
 pub fn owns(act: Act) -> bool {
-    matches!(act, Act::ModelInstall(_) | Act::ModelScan)
+    matches!(act, Act::ModelInstall(_) | Act::ModelScan | Act::ModelRemove(_))
 }
 
 /// The packs in the order the section shows them.
@@ -51,6 +52,13 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
                 done(c, result, "app.settings.models.asked")
             }
             None => Outcome::default(),
+        },
+        (Act::ModelRemove(i), ActionKind::Activated) => match shown(c.state).get(i) {
+            Some(pack) if pack.installed => {
+                let result = c.ports.assistant.models.remove(&pack.id);
+                done(c, result, "app.settings.models.remove.asked")
+            }
+            _ => Outcome::default(),
         },
         (Act::ModelScan, ActionKind::Activated) => {
             let result = c.ports.assistant.models.scan();

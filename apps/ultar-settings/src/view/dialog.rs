@@ -125,6 +125,16 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             "app.settings.helper.forget.title",
             "app.settings.helper.forget.text",
         ),
+        DialogPurpose::MemoryForget(..) => forget(
+            "app.settings.memory.forget",
+            "app.settings.memory.forget.title",
+            "app.settings.memory.forget.text",
+        ),
+        DialogPurpose::MemoryForgetAll => forget(
+            "app.settings.memory.forget_all",
+            "app.settings.memory.forget_all.title",
+            "app.settings.memory.forget_all.text",
+        ),
         DialogPurpose::ForeignRemove => foreign_remove(state),
         DialogPurpose::Fix => fix(state),
         other => fixed(other),

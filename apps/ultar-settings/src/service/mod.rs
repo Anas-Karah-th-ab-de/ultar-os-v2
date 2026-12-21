@@ -9,6 +9,7 @@ pub mod fake;
 pub mod foreign;
 pub mod ident;
 pub mod mesh;
+pub mod memory;
 pub mod models;
 pub mod picker;
 pub mod system;
@@ -273,6 +274,8 @@ pub struct AssistantPorts {
     pub voice: Box<dyn voice::VoicePort>,
     /// The model packs of the helper.
     pub models: Box<dyn models::ModelsPort>,
+    /// The notes and tasks the helper keeps.
+    pub memory: Box<dyn memory::MemoryPort>,
 }
 
 impl std::fmt::Debug for Ports {

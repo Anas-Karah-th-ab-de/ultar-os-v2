@@ -99,6 +99,13 @@ fn pack(cx: &mut Cx<'_>, card: NodeId, i: usize, p: &Pack, idle: bool) -> Result
     if p.installed {
         let mark = Badge::new(k("app.settings.models.installed")).tone(Tone::Success);
         cx.ui.add(row, mark.with(IconId::Check))?;
+        if idle {
+            // board HelperModelSheet: the installed model offers "Remove" (model.remove)
+            let remove = Button::new(k("app.settings.models.remove"))
+                .variant(ButtonVariant::Danger)
+                .icon(IconId::Trash);
+            cx.act(row, remove, Act::ModelRemove(i))?;
+        }
     } else if matches!(p.fit, Fit::Best | Fit::Fits) && idle {
         let mut install = Button::new(k("app.settings.models.install"));
         if p.fit == Fit::Best {

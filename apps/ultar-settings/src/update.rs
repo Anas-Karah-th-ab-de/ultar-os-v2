@@ -12,6 +12,7 @@ mod find;
 mod fix;
 mod foreign;
 mod home;
+mod memory;
 mod mesh;
 pub(crate) mod models;
 mod more;
@@ -125,6 +126,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
                 cloud::load(state, ports);
                 voice::load(state, ports);
                 models::load(state, ports);
+                memory::load(state, ports);
             }
         }
         PageKind::Home => home::load(state, ports),
@@ -351,6 +353,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if cloud::owns(a) => cloud::handle(c, a, kind),
         a if voice::owns(a) => voice::handle(c, a, kind),
         a if models::owns(a) => models::handle(c, a, kind),
+        a if memory::owns(a) => memory::handle(c, a, node, kind),
         a if home::owns(a) => home::handle(c, a, kind),
         a if find::owns(a) => find::handle(c, a, kind),
         a if fix::owns(a) => fix::handle(c, a, kind),
@@ -464,6 +467,9 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::CloudClear
         | DialogPurpose::CloudAddress
         | DialogPurpose::HelperForget => cloud::dialog_ok(c, purpose),
+        DialogPurpose::MemoryForget(..) | DialogPurpose::MemoryForgetAll => {
+            memory::dialog_ok(c, purpose)
+        }
         DialogPurpose::ChangePassword
         | DialogPurpose::DeleteAccount
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
