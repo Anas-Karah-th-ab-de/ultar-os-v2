@@ -1612,7 +1612,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
         return -EACCES;
     }
     // the maps of a user namespace: only the process itself, only while its own namespace is new
-    let map = crate::isolation::userns::map_file(&path).map(|(pid, _)| pid.to_owned());
+    let map = crate::isolation::userns::map_file(&path).map(|(pid, _)| String::from(pid));
     if let (Some(pid), true) = (&map, acc != 0) {
         if !calls::may_write_map(pid) {
             return -EACCES;
