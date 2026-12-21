@@ -265,6 +265,52 @@ fn sidebar(bus: &Client, admin: &Client, run: &Run) -> Result<(), String> {
     Ok(())
 }
 
+/// Values per person (OFFEN-PLAN 1.6): the session service says who is in front; each person
+/// reads only their own theme, the default file stays as it was.
+fn persons(bus: &Client, run: &Run) -> Result<(), String> {
+    use ultar_bus::messages::session::SessionState;
+    use ultar_bus::messages::settings::Set;
+    let sessiond = run.client_at("sessiond")?;
+    let front = |user: Option<&str>| {
+        let state = SessionState {
+            user: user.map(str::to_owned),
+            signed_in: user.into_iter().map(str::to_owned).collect(),
+        };
+        sessiond.publish(&state).map_err(|e| format!("session.state {e}"))
+    };
+    let theme = || -> Option<String> {
+        let get = Get {
+            key: "appearance.theme".into(),
+        };
+        match bus.call(&get, Duration::from_secs(5)).ok()?.value? {
+            SettingValue::Text(t) => Some(t),
+            _ => None,
+        }
+    };
+    let start = theme().ok_or("appearance.theme")?;
+    let own = if start == "light" { "auto" } else { "light" };
+    front(Some("anna"))?;
+    let file = run.at("data/settings/person-anna.toml");
+    wait("person-anna.toml", || file.exists().then_some(()))?;
+    let set = Set {
+        key: "appearance.theme".into(),
+        value: SettingValue::Text(own.into()),
+    };
+    bus.call(&set, Duration::from_secs(5))
+        .map_err(|e| format!("set {e}"))?;
+    front(Some("bert"))?;
+    wait("Bert has his own theme", || (theme()? == start).then_some(()))?;
+    front(Some("anna"))?;
+    wait("Anna's theme again", || (theme()? == own).then_some(()))?;
+    front(None)?;
+    wait("the default theme", || (theme()? == start).then_some(()))?;
+    if !run.at("data/settings/person-bert.toml").exists() {
+        return Err("no file of Bert".into());
+    }
+    println!("SETTINGS: values per person (anna {own}, bert and nobody {start})");
+    Ok(())
+}
+
 fn stop(init: &Child) -> Result<(), String> {
     let pid = rustix::process::Pid::from_raw(init.id() as i32).ok_or("pid")?;
     rustix::process::kill_process(pid, rustix::process::Signal::TERM).map_err(|e| e.to_string())
@@ -290,7 +336,8 @@ fn test(run: &Run, group_root: Option<&str>) -> Result<(), String> {
         println!("SETTINGS: settingsd lists {} panels", panels.panels.len());
         every_page(&bus, run)?;
         sidebar(&bus, &admin, run)?;
-        wired::wired(&bus, &admin, run)
+        wired::wired(&bus, &admin, run)?;
+        persons(&bus, run)
     })();
     let stopped = stop(&init);
     let ended = wait("init ended", || init.try_wait().ok().flatten());
