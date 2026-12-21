@@ -136,7 +136,14 @@ fn files_preview_and_files_preview_open() {
     app.rebuild().unwrap();
     assert!(fake.borrow().opened.is_empty());
     press(&mut app, Target::PreviewOpen);
-    assert_eq!(fake.borrow().opened.len(), 1, "opened with its app");
+    assert_eq!(
+        fake.borrow().opened.len(),
+        1,
+        "opened with its app: {:?} {:?} {:?}",
+        app.state.selected,
+        app.state.notice,
+        app.state.dialog
+    );
     press(&mut app, Target::Preview);
     assert!(!app.state.over.preview);
     assert!(app.built().node(&Target::PreviewOpen).is_none());
