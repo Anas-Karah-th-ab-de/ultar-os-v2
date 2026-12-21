@@ -96,7 +96,8 @@ out('الهاتف – المساعد: النموذج', PW, PH, statusbar() + scr
 # 5.14c – installer, step 8 › Assistant: size and source of the model packs
 # =====================================================================================================
 begin('InstallerModelTier.dc.html')
-# Three tiers as in docs/architecture/adr-modellpakete.md §3 (klein, standard, gross; `extra` is never offered alone).
+# Three tiers as in docs/architecture/adr-modellpakete.md §3 (klein, standard, gross; `extra` is never offered alone);
+# the approved draft had a fourth card without a pack format – change approved by the owner on 21.12.2026.
 I_T = 'installer.model.tier'
 itiers = radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', False, 'يناسب', a=I_T) + tier('قياسي · 5.8 GB', 'محادثة، تلخيص، العربية والإنجليزية', True, 'الأنسب لهذا الجهاز ★', a=I_T)
                     + tier('كبير · 36.2 GB', 'نصوص طويلة وبرمجة', False, 'الذاكرة لا تكفي', 'danger', 'disabled', a=I_T), column=True)
@@ -105,7 +106,7 @@ icontent = (f'<div style="display: flex; gap: {s4}; align-items: flex-start"><di
             + card(row('التحكّم الصوتي «Hey KM»', 'يضيف نموذج الصوت · 0.4 GB', switch(True, 'التحكّم الصوتي', 'installer.model.voice'), last=True, icon='mic'))
             + note('يُقترح الحجم من الذاكرة والرسوميات والمساحة. يمكن تغييره لاحقاً في الإعدادات › المساعد.') + '</div></div>')
 out('تثبيت Ultar OS – المساعد: الحجم', 320, 200, frame(7, 'المساعد: حجم النموذج', 'اختر حجم النموذج اللغوي الذي يعمل على هذا الجهاز دون إنترنت.', icontent, foot_info=sub('المجموع مع المكوّنات: 9.4 GB')),
-    'Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ · OFFEN-PLAN 5.14c', ROW)
+    'Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ · drei Stufen nach ADR adr-modellpakete §3 (vom Inhaber am 21.12.2026 freigegeben) · OFFEN-PLAN 5.14c', ROW)
 
 begin('InstallerModelSource.dc.html')
 src = radiogroup('مصدر النموذج', radiocard('من ذاكرة التثبيت', 'وُجد المجلد ultar-models على KINGSTON · قياسي 5.8 GB · لا حاجة إلى الإنترنت', True, 'installer.model.source', grow=False,

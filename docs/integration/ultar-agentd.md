@@ -120,7 +120,7 @@ APP-1 vom 10.12.2026, Beschriftungen aus den `.ftl`-Katalogen).
   abonniert (Test `only_the_handbook_names_a_section_for_the_helper_and_only_the_shell_hears_it`). Belege Linux
   21.12.2026 auf 192.168.10.163: `ultar-manual` `tests/reader.rs` 7 und Unit-Tests (10 gesamt), `ultar-desktop`
   `tests/helper.rs` `the_handbook_asking_about_a_section_fills_the_field_and_sends_nothing`; nicht in QEMU, nicht
-  am Gerät; das Handy-Blatt hört `shell.ask_about` noch nicht.
+  am Gerät. Auf dem Handy (`ultar-mobile`, auch `system.shell`) öffnet `shell.ask_about` das Helfer-Blatt mit der Frage in den Worten der Hülle (`mobile.helper.ask_about`); gesendet wird sie erst auf „Senden“ (`agent.ask` in einem eigenen Faden, die Antwort erscheint im Blatt als Daten), ein Tippen – eine Frage (Linux 21.12.2026: `ultar-mobile` `tests/assistant.rs` `the_handbooks_question_opens_the_sheet_and_waits_for_the_persons_tap`, Gegenprobe `words_of_an_app_never_become_the_question`).
 
 ### Bus-Vertrag (Auswahl)
 

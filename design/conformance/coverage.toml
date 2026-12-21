@@ -1709,7 +1709,7 @@ status = "ok"
 impl = "platform/ultar-installer-ui/src/view/assistant.rs + src/assistant.rs + src/wizard.rs"
 test = "platform/ultar-installer-ui/tests/assistant.rs"
 boards = "InstallerModelTier:3"
-note = "click proven (a size that does not fit cannot be chosen, the best fitting one is preselected); geometry not yet in the board manifests"
+note = "click proven (a size that does not fit cannot be chosen, the best fitting one is preselected); geometry in the board manifest, differences in known-boards.txt; three tiers as in ADR adr-modellpakete §3 instead of the draft's four, change approved by the owner 21.12.2026"
 [action."installer.model.voice"]
 status = "ok"
 impl = "platform/ultar-installer-ui/src/view/assistant.rs + src/assistant.rs + src/wizard.rs"

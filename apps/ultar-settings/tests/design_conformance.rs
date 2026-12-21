@@ -142,6 +142,7 @@ fn build(board: &str, theme: ThemeKind, lang: Lang, signed_in: bool) -> Built {
         _ => "displays",
     };
     let world = board_world(displays, signed_in);
+    stored_theme(&world, theme);
     if area == "assistant" {
         world.borrow_mut().system.helper.memory = Some(board_memory());
     }
@@ -164,6 +165,25 @@ fn build_pairing(theme: ThemeKind, lang: Lang) -> Built {
     }
     let app = app(&world, lang, theme, Size::new(1440.0, 860.0), "accounts");
     finish("Account", true, app)
+}
+
+/// The theme the board shows is the one the person chose (`appearance.theme`): the window
+/// follows the stored choice at its first rebuild (a click), as the app does with settingsd.
+fn stored_theme(world: &ultar_settings::service::fake::Shared, theme: ThemeKind) {
+    let word = if theme == ThemeKind::Light {
+        "light"
+    } else {
+        "dark"
+    };
+    let mut w = world.borrow_mut();
+    let items = w
+        .panels
+        .iter_mut()
+        .flatten()
+        .flat_map(|p| p.items.iter_mut());
+    for item in items.filter(|i| i.key == "appearance.theme") {
+        item.value = ultar_bus::messages::settings::SettingValue::Text(word.into());
+    }
 }
 
 /// What the helper keeps on the boards HelperMemory and CompactHelperMemory (their texts).
