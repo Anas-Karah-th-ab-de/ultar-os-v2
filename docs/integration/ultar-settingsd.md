@@ -251,8 +251,9 @@ resolution, scale, refresh rate.
   (`MAX_PARKED` = 16). A name that cannot be a file name counts as nobody. The history (`history.bin` format 2,
   format 1 still read) notes whose own value a change was; `settings.history` and `undo` show a person only their
   own and the shared changes. Changes kept before 1.6 count as shared. Apps of a person who is signed in but not
-  in front see the values of the person in front (the same model as the other per-person services). Not run in
-  QEMU or on the device.
+  in front see the values of the person in front (the same model as the other per-person services). QEMU 21.12.2026:
+  `tools/kern-test/settings-e2e.sh` step "values per person" (settingstest publishes `session.state` on the session
+  service's socket, Anna/Bert/nobody). Not run on the device.
 - **Display geometry is not stored**: after a restart, until the display service calls `set_displays`, computed
   defaults (element size, resolution, position) of the assumed combination are the plain fallbacks (100 %, `auto`, 0).
   The values are applied again in full once the display service reports.
@@ -276,7 +277,10 @@ resolution, scale, refresh rate.
 `system/core/ultar-settingsd/tests/`: `service.rs` (real broker in process, token identities, manual clock),
 `concurrency.rs` (50 clients, 50 keys; one ignored measurement), `power_loss.rs`, `e2e.rs` (real `ultar-settingsd`
 and `usettings` binaries), `accessibility.rs`, `runtime.rs`, `review3_settingsd.rs`; unit tests in every module.
-Not run again on 2026-12-05.
+Not run again on 2026-12-05. Values per person (21.12.2026): `tests/person.rs` (real broker: Bert does not read Anna's
+theme, Anna's value survives Bert's change and a restart, the history hides the other person's own changes; counter-
+check: an app may not publish `session.state`), `core/tests/person.rs` (own files, migration of the default file,
+provisional own value taken back, unusable names), `history_store` format 2 and format 1, `seed/tests.rs` scopes.
 
 Covered as asked: schema validation · every seed key + choice + panel title in ar/en/de via `ultar_i18n::check_dir`
 and per-key lookups, no stray `settings.*` text · power loss: a 100-odd byte file cut at **every** length, every byte
