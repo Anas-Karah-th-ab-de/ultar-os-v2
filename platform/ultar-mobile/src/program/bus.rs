@@ -460,14 +460,7 @@ impl Link {
                     CALL,
                 )
                 .map(|_| ()),
-            Effect::AskHelper(text) => {
-                let tx = self.net_tx.clone();
-                let done = move |a| {
-                    let _ = tx.send(NetAnswer::Helper(a));
-                };
-                super::bus_topics::ask(c.clone(), text.clone(), done);
-                Ok(())
-            }
+            Effect::AskHelper(text) => self.ask(text),
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),
@@ -556,6 +549,16 @@ impl Link {
             value,
         };
         self.client.call(&set, CALL).map(|_| ())
+    }
+
+    /// The handbook's question to the helper, off the loop; the answer comes as a [`NetAnswer`].
+    fn ask(&self, text: &str) -> Result<(), ultar_bus::BusError> {
+        let tx = self.net_tx.clone();
+        let done = move |a| {
+            let _ = tx.send(NetAnswer::Helper(a));
+        };
+        super::bus_topics::ask(self.client.clone(), text.to_owned(), done);
+        Ok(())
     }
 
     fn switch(&self, t: Toggle, on: bool) -> Result<(), ultar_bus::BusError> {
