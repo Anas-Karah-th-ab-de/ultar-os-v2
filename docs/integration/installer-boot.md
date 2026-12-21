@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec readable after installation (N-14), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -117,9 +117,12 @@ signed with the development key; never published). `LAB_ROLLBACK_INDEX=<n>` (onl
 tree's version) signs kernel, `RESCUE.EFI` and verity area with `<n>`: for a machine whose loader floor stands above the
 tree's version (G1 since 2026-12-20: 9014, `integration/boot-ab.md`). Device G1 2026-12-21: medium with 9014 installed
 unattended in about 1.5 min, `[verity] Untergrenze 9014 vom Lader`, slot a verified.
-The spec stays readable after the installation: the installed system mounts the stick's FAT partitions (`/media/…`,
-files 0755) and any local user reads the password line (G1 2026-12-21, uid 851; `security/VULNERABILITY-REGISTER.md`
-N-14) – remove it (`fern-stick.sh remove`) right after the installation.
+Up to branch `offen/hw13-geraet-teil2` the spec stayed readable after the installation: the installed system mounts the
+stick's FAT partitions (`/media/…`, files 0755) and any local user read the password line (G1 2026-12-21, uid 851;
+`security/VULNERABILITY-REGISTER.md` N-16 – N-16, not N-14, which SEC-7 #203 uses). Since that branch
+`ultar-installer-ui` overwrites every `password = …` line in place with a comment of the same length right after reading
+the spec (`headless::scrub_spec`, synced), so the medium no longer holds the password and does not install twice
+(host tests; device check pending). `fern-stick.sh remove` after the installation stays good practice.
 
 ### Installation without a screen (test tool)
 
