@@ -94,7 +94,9 @@ impl Node {
         self.remote.last_id += 1;
         let id = self.remote.last_id;
         let fetches = &mut self.offers.fetches;
-        fetches.asked.push((device.to_owned(), id, now + FETCH_WAIT));
+        fetches
+            .asked
+            .push((device.to_owned(), id, now + FETCH_WAIT));
         Fetches::keep(&mut fetches.asked, now);
         let frame = Frame::Fetch {
             id,
@@ -141,7 +143,12 @@ impl Node {
         out
     }
 
-    pub(crate) fn on_browse_frame(&mut self, peer: &str, frame: Frame, now: Instant) -> Vec<Effect> {
+    pub(crate) fn on_browse_frame(
+        &mut self,
+        peer: &str,
+        frame: Frame,
+        now: Instant,
+    ) -> Vec<Effect> {
         match frame {
             Frame::Browse { id, path } if path_ok(&path) => vec![Effect::BrowseServe {
                 peer: peer.to_owned(),
@@ -212,6 +219,9 @@ mod tests {
         assert!(f.take_announced("dev", 4, now));
         assert!(!f.take_announced("dev", 4, now));
         f.announced.push(("dev".into(), 5, now));
-        assert!(!f.take_announced("dev", 5, now + Duration::from_secs(1)), "too old");
+        assert!(
+            !f.take_announced("dev", 5, now + Duration::from_secs(1)),
+            "too old"
+        );
     }
 }

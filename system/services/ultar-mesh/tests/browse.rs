@@ -53,7 +53,14 @@ fn a_paired_device_lists_what_it_shares_and_nobody_else_is_asked() {
     let items = vec![listed("a.png", ItemKind::File)];
     let effects = w.nodes[1].browse_reply(&phone, id, Some(items.clone()));
     w.run(1, effects);
-    assert_eq!(w.take(0), [Effect::Browsed { id, ok: true, items }]);
+    assert_eq!(
+        w.take(0),
+        [Effect::Browsed {
+            id,
+            ok: true,
+            items
+        }]
+    );
     // nothing shared there: "no"
     let (id, effects) = w.nodes[0].browse(&pc, &["Privat".into()]).unwrap();
     w.run(0, effects);
@@ -96,7 +103,10 @@ fn a_fetched_file_arrives_without_a_question_and_an_unasked_one_does_not() {
         !seen.iter().any(|e| matches!(e, Effect::Incoming(_))),
         "no question for a file the person asked for: {seen:?}"
     );
-    assert!(seen.iter().any(|e| matches!(e, Effect::Open { .. })), "{seen:?}");
+    assert!(
+        seen.iter().any(|e| matches!(e, Effect::Open { .. })),
+        "{seen:?}"
+    );
     assert_eq!(
         std::fs::read(w.dir.join("inbox0").join("a.png")).unwrap(),
         b"png"
@@ -107,6 +117,8 @@ fn a_fetched_file_arrives_without_a_question_and_an_unasked_one_does_not() {
     assert!(matches!(outcome, SendOutcome::Offered { .. }));
     w.run(1, effects);
     let seen = w.take(0);
-    assert!(!seen.iter().any(|e| matches!(e, Effect::Incoming(_) | Effect::Open { .. })));
+    assert!(!seen
+        .iter()
+        .any(|e| matches!(e, Effect::Incoming(_) | Effect::Open { .. })));
     assert!(!w.dir.join("inbox0").join("b.png").exists());
 }

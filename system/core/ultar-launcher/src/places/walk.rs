@@ -40,8 +40,8 @@ pub(crate) fn descend(mut dir: OwnedFd, names: &[String], rule: Rule) -> Result<
         if !name_admitted(name, rule) {
             return Err(Refusal::Invalid);
         }
-        let next =
-            openat(&dir, name.as_str(), dir_flags(), Mode::empty()).map_err(|_| Refusal::Invalid)?;
+        let next = openat(&dir, name.as_str(), dir_flags(), Mode::empty())
+            .map_err(|_| Refusal::Invalid)?;
         let stat = fstat(&next).map_err(|_| Refusal::Storage)?;
         if !rule.admits(name, &stat) {
             return Err(Refusal::Invalid);
@@ -113,8 +113,7 @@ pub(crate) fn open_file(dir: &OwnedFd, name: &str, rule: Rule) -> Result<(File, 
     let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
     let fd = openat(dir, name, flags, Mode::empty()).map_err(|_| Refusal::Invalid)?;
     let stat = fstat(&fd).map_err(|_| Refusal::Storage)?;
-    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || !rule.admits(name, &stat)
-    {
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile || !rule.admits(name, &stat) {
         return Err(Refusal::Invalid);
     }
     Ok((File::from(fd), u64::try_from(stat.st_size).unwrap_or(0)))
@@ -162,7 +161,10 @@ mod tests {
         let items = listing(&docs, plain).unwrap();
         assert_eq!(items.len(), 2, "a.txt and the link, not .cache");
         assert_eq!(items[1].kind, ItemKind::Link);
-        assert!(open_file(&docs, "link", plain).is_err(), "a link is never opened");
+        assert!(
+            open_file(&docs, "link", plain).is_err(),
+            "a link is never opened"
+        );
         assert!(descend(root(&t), &["Docs".into(), "link".into()], plain).is_err());
         assert!(descend(root(&t), &["Docs".into(), ".cache".into()], plain).is_err());
         let all = Rule {

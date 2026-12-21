@@ -132,7 +132,8 @@ impl PlacesPort for FakePlaces {
         if name.starts_with('.') && !all {
             return Err(PortError::Refused);
         }
-        std::fs::File::open(self.path(app, folders, all)?.join(name)).map_err(|_| PortError::Refused)
+        std::fs::File::open(self.path(app, folders, all)?.join(name))
+            .map_err(|_| PortError::Refused)
     }
 
     fn unlock(&mut self) {
@@ -245,7 +246,10 @@ impl PlacesPort for BusPlaces {
             .bus
             .call_with_fds(&call, &[], super::bus::TIMEOUT)
             .map_err(|e| port_error(&e))?;
-        let fd = fds.pop().filter(|_| fds.is_empty()).ok_or(PortError::Refused)?;
+        let fd = fds
+            .pop()
+            .filter(|_| fds.is_empty())
+            .ok_or(PortError::Refused)?;
         let file = std::fs::File::from(fd);
         let plain = file.metadata().is_ok_and(|m| m.is_file());
         plain.then_some(file).ok_or(PortError::Refused)

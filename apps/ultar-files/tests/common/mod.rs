@@ -172,7 +172,13 @@ impl PlacesPort for SharedPlaces {
     fn list(&mut self, app: &str, f: &[String], all: bool) -> Result<Vec<Listed>, PortError> {
         self.0.borrow_mut().list(app, f, all)
     }
-    fn open(&mut self, app: &str, f: &[String], n: &str, all: bool) -> Result<std::fs::File, PortError> {
+    fn open(
+        &mut self,
+        app: &str,
+        f: &[String],
+        n: &str,
+        all: bool,
+    ) -> Result<std::fs::File, PortError> {
         self.0.borrow_mut().open(app, f, n, all)
     }
     fn unlock(&mut self) {

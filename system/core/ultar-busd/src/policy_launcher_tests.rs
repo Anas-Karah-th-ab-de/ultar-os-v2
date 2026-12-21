@@ -52,7 +52,13 @@ fn open_files_come_from_the_launcher_alone_and_only_with_four_answers() {
     let policy = policy();
     let topic = |name: &str| Pattern::parse(name).unwrap();
     let launcher = id("system.launcher");
-    for answer in ["file_send", "file_receive", "pick", "save_begin", "place_open"] {
+    for answer in [
+        "file_send",
+        "file_receive",
+        "pick",
+        "save_begin",
+        "place_open",
+    ] {
         assert!(
             policy.may_pass_fd(&launcher, "launcher", answer),
             "{answer}"
@@ -352,24 +358,41 @@ fn only_files_reaches_the_areas_and_only_the_mesh_asks_for_a_device() {
     for call in calls {
         assert!(policy.may_call(&files, "launcher", call), "{call}");
         for other in &OTHERS[..2] {
-            assert!(!policy.may_call(&id(other), "launcher", call), "{other} {call}");
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
         }
         for other in &OTHERS[4..] {
-            assert!(!policy.may_call(&id(other), "launcher", call), "{other} {call}");
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
         }
     }
     // Files speaks for the person's choice (share_add needs it besides `places`)
     assert!(policy.may_call(&files, "launcher", "choice"));
     for call in ["peer_list", "peer_ticket"] {
-        assert!(policy.may_call(&id("system.mesh"), "launcher", call), "{call}");
+        assert!(
+            policy.may_call(&id("system.mesh"), "launcher", call),
+            "{call}"
+        );
         for other in &OTHERS[1..] {
-            assert!(!policy.may_call(&id(other), "launcher", call), "{other} {call}");
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
         }
     }
     for call in ["peer_list", "peer_fetch"] {
         assert!(policy.may_call(&files, "mesh", call), "{call}");
         // (the shell and Settings hold `mesh.*`; they are no app that reads files)
-        for other in ["system.agentd", "app.editor", "app.stranger", "app.foreign.x"] {
+        for other in [
+            "system.agentd",
+            "app.editor",
+            "app.stranger",
+            "app.foreign.x",
+        ] {
             assert!(!policy.may_call(&id(other), "mesh", call), "{other} {call}");
         }
     }

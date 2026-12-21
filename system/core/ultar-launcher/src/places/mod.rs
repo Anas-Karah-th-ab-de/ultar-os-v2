@@ -36,8 +36,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{
-    Area, AreaKind, Listed, Opened, PlaceAreasReply, PlaceList, PlaceOpen, ALL_SECONDS,
-    MAX_FOLDERS,
+    Area, AreaKind, Listed, Opened, PlaceAreasReply, PlaceList, PlaceOpen, ALL_SECONDS, MAX_FOLDERS,
 };
 use ultar_service::log::{Level, Record};
 use walk::Rule;
@@ -55,7 +54,11 @@ pub struct Places {
 impl Places {
     /// The broker for the apps' data below `data_root` and the person's areas below
     /// `areas_root`; the shares are kept in `state_dir/shares`.
-    pub fn new(data_root: PathBuf, areas_root: Option<PathBuf>, state_dir: Option<PathBuf>) -> Self {
+    pub fn new(
+        data_root: PathBuf,
+        areas_root: Option<PathBuf>,
+        state_dir: Option<PathBuf>,
+    ) -> Self {
         let file = state_dir.map(|d| d.join(shares::FILE));
         Self {
             data_root,
@@ -137,9 +140,10 @@ impl Launcher {
             .map_or_else(ultar_sys::euid, |o| o.uid);
         drop(core);
         let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
-        let root = open(&self.places.data_root, flags, Mode::empty()).map_err(|_| Refusal::Storage)?;
-        let dir =
-            openat(&root, id.as_str(), walk::dir_flags(), Mode::empty()).map_err(|_| Refusal::Invalid)?;
+        let root =
+            open(&self.places.data_root, flags, Mode::empty()).map_err(|_| Refusal::Storage)?;
+        let dir = openat(&root, id.as_str(), walk::dir_flags(), Mode::empty())
+            .map_err(|_| Refusal::Invalid)?;
         Ok((dir, owner))
     }
 
@@ -169,7 +173,13 @@ impl Launcher {
     /// One folder of a separated area.
     pub fn place_list(&self, caller: &str, call: &PlaceList) -> Result<Vec<Listed>, Refusal> {
         let result = self.place_list_inner(caller, call);
-        self.place_note("launcher.place.list", caller, &call.app, call.all, result.is_ok());
+        self.place_note(
+            "launcher.place.list",
+            caller,
+            &call.app,
+            call.all,
+            result.is_ok(),
+        );
         result
     }
 
@@ -187,7 +197,13 @@ impl Launcher {
     /// One regular file of a separated area, open for reading only.
     pub fn place_open(&self, caller: &str, call: &PlaceOpen) -> Result<(File, Opened), Refusal> {
         let result = self.place_open_inner(caller, call);
-        self.place_note("launcher.place.open", caller, &call.app, call.all, result.is_ok());
+        self.place_note(
+            "launcher.place.open",
+            caller,
+            &call.app,
+            call.all,
+            result.is_ok(),
+        );
         result
     }
 
@@ -205,7 +221,14 @@ impl Launcher {
     }
 
     /// Logs one access of the broker: who, which area, whether all data, whether it was given.
-    pub(crate) fn place_note(&self, key: &'static str, caller: &str, app: &str, all: bool, ok: bool) {
+    pub(crate) fn place_note(
+        &self,
+        key: &'static str,
+        caller: &str,
+        app: &str,
+        all: bool,
+        ok: bool,
+    ) {
         self.logger.emit(
             Record::new(if ok { Level::Info } else { Level::Warn }, key)
                 .id_or_invalid("caller", caller)

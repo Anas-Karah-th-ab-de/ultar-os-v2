@@ -15,8 +15,7 @@ use ultar_ui::text::Weight;
 use ultar_ui::tokens::{typography, ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
-    Card, IconButton, InfoBar, Label, List, ListItem, MenuItem, Scroll,
-    Switch, Text, Tone,
+    Card, IconButton, InfoBar, Label, List, ListItem, MenuItem, Scroll, Switch, Text, Tone,
 };
 
 /// Width of an area tile on "This device" (boards: two in a row).
@@ -171,9 +170,11 @@ pub fn share_entry(s: &State) -> Option<MenuItem> {
         })
         .collect();
     let first = items.len();
-    items.extend(s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
-        MenuItem::new(SHARE_DEVICE + i, Label::data(&d.name)).icon(IconId::Phone)
-    }));
+    items.extend(
+        s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
+            MenuItem::new(SHARE_DEVICE + i, Label::data(&d.name)).icon(IconId::Phone)
+        }),
+    );
     if first > 0 && items.len() > first {
         items[first] = items[first].clone().separated();
     }
@@ -181,7 +182,10 @@ pub fn share_entry(s: &State) -> Option<MenuItem> {
     if items.is_empty() {
         return None;
     }
-    let entry = MenuItem::new(Command::ShareWith.id(), Label::key(Command::ShareWith.key()));
+    let entry = MenuItem::new(
+        Command::ShareWith.id(),
+        Label::key(Command::ShareWith.key()),
+    );
     Some(entry.submenu(ultar_ui::widgets::Menu::new(items)))
 }
 

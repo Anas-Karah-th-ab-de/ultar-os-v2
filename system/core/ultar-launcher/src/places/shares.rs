@@ -299,7 +299,13 @@ impl Launcher {
     /// What is shared with `device` (for its mesh).
     pub fn peer_list(&self, caller: &str, call: &PeerList) -> Result<Vec<Listed>, Refusal> {
         let result = self.peer_list_inner(call);
-        self.place_note("launcher.place.peer_list", caller, &call.device, false, result.is_ok());
+        self.place_note(
+            "launcher.place.peer_list",
+            caller,
+            &call.device,
+            false,
+            result.is_ok(),
+        );
         result
     }
 
@@ -311,7 +317,10 @@ impl Launcher {
                 .filter_map(|(shown, share)| self.listed_share(shown, share))
                 .collect());
         };
-        let (_, share) = shares.iter().find(|(s, _)| s == first).ok_or(Refusal::Invalid)?;
+        let (_, share) = shares
+            .iter()
+            .find(|(s, _)| s == first)
+            .ok_or(Refusal::Invalid)?;
         let (dir, place, kind) = self.shared_source(&share.place)?;
         if kind != ItemKind::Folder || rest.len() > MAX_FOLDERS {
             return Err(Refusal::Invalid);
@@ -345,14 +354,23 @@ impl Launcher {
     /// A ticket for one file shared with `device`, for `caller` (its mesh) to redeem.
     pub fn peer_ticket(&self, caller: &str, call: &PeerTicket) -> Result<Ticket, Refusal> {
         let result = self.peer_ticket_inner(caller, call);
-        self.place_note("launcher.place.peer_open", caller, &call.device, false, result.is_ok());
+        self.place_note(
+            "launcher.place.peer_open",
+            caller,
+            &call.device,
+            false,
+            result.is_ok(),
+        );
         result
     }
 
     fn peer_ticket_inner(&self, caller: &str, call: &PeerTicket) -> Result<Ticket, Refusal> {
         let shares = self.device_shares(&call.device);
         let (first, rest) = call.path.split_first().ok_or(Refusal::Invalid)?;
-        let (_, share) = shares.iter().find(|(s, _)| s == first).ok_or(Refusal::Invalid)?;
+        let (_, share) = shares
+            .iter()
+            .find(|(s, _)| s == first)
+            .ok_or(Refusal::Invalid)?;
         let (dir, place, kind) = self.shared_source(&share.place)?;
         let (file, size, name) = match (kind, rest.split_last()) {
             (ItemKind::File, None) => {
@@ -398,7 +416,10 @@ mod tests {
         };
         assert_eq!(parse_line(&line_of(&kept)), Some(kept));
         assert_eq!(parse_line("zz\tapp:x\t1\t0\t\tfiles://documents/a"), None);
-        assert_eq!(parse_line("0123456789abcdef\tuser:x\t1\t0\t\tfiles://documents/a"), None);
+        assert_eq!(
+            parse_line("0123456789abcdef\tuser:x\t1\t0\t\tfiles://documents/a"),
+            None
+        );
         assert!(Launcher::share_needs_admin("app:foreign.deb-x", true));
         assert!(!Launcher::share_needs_admin("app:foreign.deb-x", false));
         assert!(!Launcher::share_needs_admin("app:org.example.app", true));

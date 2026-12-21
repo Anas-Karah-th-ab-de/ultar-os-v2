@@ -130,7 +130,10 @@ mod tests {
         assert_eq!(AreaId::parse(&d.name()), Some(d));
         assert_eq!(AreaId::parse("removable/.."), None);
         assert_eq!(AreaId::parse("etc"), None);
-        for outer in [AreaId::Separate("foreign.deb-x".into()), AreaId::Peer("abc".into())] {
+        for outer in [
+            AreaId::Separate("foreign.deb-x".into()),
+            AreaId::Peer("abc".into()),
+        ] {
             assert!(outer.is_outer());
             assert_eq!(AreaId::parse(&outer.name()), Some(outer));
         }

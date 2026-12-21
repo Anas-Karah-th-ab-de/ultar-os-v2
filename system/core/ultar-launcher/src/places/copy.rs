@@ -49,7 +49,8 @@ pub(crate) fn shared_folder(data: &OwnedFd, owner: Option<u32>) -> Result<OwnedF
             return Err(Refusal::Storage);
         }
     }
-    let dir = openat(data, SHARED_FOLDER, dir_flags(), Mode::empty()).map_err(|_| Refusal::Invalid)?;
+    let dir =
+        openat(data, SHARED_FOLDER, dir_flags(), Mode::empty()).map_err(|_| Refusal::Invalid)?;
     let stat = fstat(&dir).map_err(|_| Refusal::Storage)?;
     if owner.is_some_and(|o| stat.st_uid != o) {
         give(&dir, owner, 0o700);
@@ -59,9 +60,9 @@ pub(crate) fn shared_folder(data: &OwnedFd, owner: Option<u32>) -> Result<OwnedF
 
 /// A name in `dir` that is free: `name`, `name (2)` …
 pub(crate) fn free_name(dir: &OwnedFd, name: &str) -> Option<String> {
-    (1..1000).map(|n| numbered(name, n)).find(|candidate| {
-        statat(dir, candidate.as_str(), AtFlags::SYMLINK_NOFOLLOW).is_err()
-    })
+    (1..1000)
+        .map(|n| numbered(name, n))
+        .find(|candidate| statat(dir, candidate.as_str(), AtFlags::SYMLINK_NOFOLLOW).is_err())
 }
 
 fn numbered(name: &str, n: u32) -> String {
@@ -93,7 +94,8 @@ fn copy_file(
     budget.files -= 1;
     budget.bytes -= size;
     let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let fd = openat(into, as_name, flags, Mode::from_raw_mode(0o600)).map_err(|_| Refusal::Storage)?;
+    let fd =
+        openat(into, as_name, flags, Mode::from_raw_mode(0o600)).map_err(|_| Refusal::Storage)?;
     let mut out = File::from(fd);
     let mut buf = vec![0u8; 64 * 1024];
     let mut left = size;
@@ -211,16 +213,31 @@ mod tests {
         std::os::unix::fs::symlink("/etc/passwd", t.join("src/Vertrag/pw")).unwrap();
         let shared = shared_folder(&fd(&t.join("app")), None).unwrap();
         let mut budget = Budget::default();
-        copy_item(&fd(&t.join("src")), "Vertrag", &shared, "Vertrag", None, 0, &mut budget).unwrap();
+        copy_item(
+            &fd(&t.join("src")),
+            "Vertrag",
+            &shared,
+            "Vertrag",
+            None,
+            0,
+            &mut budget,
+        )
+        .unwrap();
         let base = t.join("app").join(SHARED_FOLDER).join("Vertrag");
         assert_eq!(std::fs::read(base.join("a.pdf")).unwrap(), b"pdf");
         assert_eq!(std::fs::read(base.join("Anlagen/b.txt")).unwrap(), b"bb");
         assert!(!base.join(".geheim").exists());
         assert!(std::fs::symlink_metadata(base.join("pw")).is_err());
         use std::os::unix::fs::PermissionsExt;
-        let mode = std::fs::metadata(base.join("a.pdf")).unwrap().permissions().mode();
+        let mode = std::fs::metadata(base.join("a.pdf"))
+            .unwrap()
+            .permissions()
+            .mode();
         assert_eq!(mode & 0o7777, 0o400);
-        assert_eq!(free_name(&shared, "Vertrag").as_deref(), Some("Vertrag (2)"));
+        assert_eq!(
+            free_name(&shared, "Vertrag").as_deref(),
+            Some("Vertrag (2)")
+        );
         remove_tree(&shared, "Vertrag", 0);
         assert!(!base.exists());
         let _ = std::fs::remove_dir_all(&t);
@@ -236,15 +253,35 @@ mod tests {
             std::fs::write(t.join(format!("src/many/{i}.txt")), b"1234").unwrap();
         }
         let shared = shared_folder(&fd(&t.join("app")), None).unwrap();
-        let mut budget = Budget { files: 3, bytes: 1000 };
-        copy_item(&fd(&t.join("src")), "many", &shared, "many", None, 0, &mut budget).unwrap();
+        let mut budget = Budget {
+            files: 3,
+            bytes: 1000,
+        };
+        copy_item(
+            &fd(&t.join("src")),
+            "many",
+            &shared,
+            "many",
+            None,
+            0,
+            &mut budget,
+        )
+        .unwrap();
         let n = std::fs::read_dir(t.join("app").join(SHARED_FOLDER).join("many"))
             .unwrap()
             .count();
         assert_eq!(n, 3);
         let mut tiny = Budget { files: 9, bytes: 2 };
         assert_eq!(
-            copy_item(&fd(&t.join("src/many")), "0.txt", &shared, "x", None, 0, &mut tiny),
+            copy_item(
+                &fd(&t.join("src/many")),
+                "0.txt",
+                &shared,
+                "x",
+                None,
+                0,
+                &mut tiny
+            ),
             Err(Refusal::Limit)
         );
         let _ = std::fs::remove_dir_all(&t);

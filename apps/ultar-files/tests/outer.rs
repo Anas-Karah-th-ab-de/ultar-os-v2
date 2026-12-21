@@ -36,8 +36,20 @@ fn world() -> (Root, Places) {
     (r, places)
 }
 
-fn wide(r: &Root, places: &Places) -> (App, std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>) {
-    let (mut app, fake) = app_with(r, Mode::Window, Lang::En, Some("files://documents/"), places);
+fn wide(
+    r: &Root,
+    places: &Places,
+) -> (
+    App,
+    std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>,
+) {
+    let (mut app, fake) = app_with(
+        r,
+        Mode::Window,
+        Lang::En,
+        Some("files://documents/"),
+        places,
+    );
     app.ui.set_size(ultar_ui::Size::new(1440.0, 860.0)).unwrap();
     app.rebuild().unwrap();
     app.ui.layout();
@@ -55,7 +67,12 @@ fn open(app: &mut App, name: &str) {
 }
 
 fn names(app: &App) -> Vec<String> {
-    let mut n: Vec<String> = app.state.items.iter().map(|i| i.entry.name.clone()).collect();
+    let mut n: Vec<String> = app
+        .state
+        .items
+        .iter()
+        .map(|i| i.entry.name.clone())
+        .collect();
     n.sort();
     n
 }
@@ -80,10 +97,15 @@ fn files_area_shows_the_files_of_the_app_and_copies_them_out() {
     // read-only: nothing is moved to the trash or renamed there
     app.state.selected = vec!["notiz.txt".into()];
     menu(&mut app, Command::Trash.id());
-    assert!(exists(&r.path("appdata/foreign.deb-mousepad/Dokumente/notiz.txt")));
+    assert!(exists(
+        &r.path("appdata/foreign.deb-mousepad/Dokumente/notiz.txt")
+    ));
     // opened: a copy in the downloads, opened with its app
     open(&mut app, "notiz.txt");
-    assert_eq!(std::fs::read(r.path("downloads/notiz.txt")).unwrap(), b"hallo");
+    assert_eq!(
+        std::fs::read(r.path("downloads/notiz.txt")).unwrap(),
+        b"hallo"
+    );
     assert_eq!(fake.borrow().opened.len(), 1);
     // Copy here, Paste in the documents: copied out, the original stays
     app.state.selected = vec!["notiz.txt".into()];
@@ -91,8 +113,13 @@ fn files_area_shows_the_files_of_the_app_and_copies_them_out() {
     press(&mut app, Target::Place(1));
     assert_eq!(app.state.folder, Loc::root(AreaId::Documents));
     menu(&mut app, Command::Paste.id());
-    assert_eq!(std::fs::read(r.path("documents/notiz.txt")).unwrap(), b"hallo");
-    assert!(exists(&r.path("appdata/foreign.deb-mousepad/Dokumente/notiz.txt")));
+    assert_eq!(
+        std::fs::read(r.path("documents/notiz.txt")).unwrap(),
+        b"hallo"
+    );
+    assert!(exists(
+        &r.path("appdata/foreign.deb-mousepad/Dokumente/notiz.txt")
+    ));
     assert_eq!(
         app.state.notice.as_ref().map(|n| n.key),
         Some("files.notice.imported")
@@ -172,7 +199,11 @@ fn files_peer_shows_what_a_paired_device_shares_and_fetches_a_file() {
     };
     places.borrow_mut().peers = vec![
         ("km1".into(), vec![], vec![item("Fotos", ItemKind::Folder)]),
-        ("km1".into(), vec!["Fotos".into()], vec![item("a.png", ItemKind::File)]),
+        (
+            "km1".into(),
+            vec!["Fotos".into()],
+            vec![item("a.png", ItemKind::File)],
+        ),
     ];
     let (mut app, fake) = wide(&r, &places);
     fake.borrow_mut().mesh_devices = vec![
@@ -196,7 +227,10 @@ fn files_peer_shows_what_a_paired_device_shares_and_fetches_a_file() {
     open(&mut app, "a.png");
     assert_eq!(
         places.borrow().fetched,
-        [("km1".to_owned(), vec!["Fotos".to_owned(), "a.png".to_owned()])]
+        [(
+            "km1".to_owned(),
+            vec!["Fotos".to_owned(), "a.png".to_owned()]
+        )]
     );
     // a device that is not connected: greyed out, nothing happens
     let before = app.state.folder.clone();

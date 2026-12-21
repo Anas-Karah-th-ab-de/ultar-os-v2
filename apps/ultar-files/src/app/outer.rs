@@ -89,7 +89,11 @@ impl App {
             Want::Import(items, to) => self.import(&items, &to, None),
             Want::Open(loc) => {
                 let to = Loc::root(AreaId::Downloads);
-                self.import(std::slice::from_ref(&loc), &to, loc.name().map(str::to_owned));
+                self.import(
+                    std::slice::from_ref(&loc),
+                    &to,
+                    loc.name().map(str::to_owned),
+                );
             }
             Want::Fetch(loc) => {
                 let AreaId::Peer(device) = &loc.area else {
@@ -165,7 +169,11 @@ impl App {
             Some((name, folders)) => (folders.to_vec(), name.clone()),
             None => return Err(FsError::NotFound),
         };
-        let listed = self.ports.places.list(&app, &folders, all).map_err(|_| FsError::Permission)?;
+        let listed = self
+            .ports
+            .places
+            .list(&app, &folders, all)
+            .map_err(|_| FsError::Permission)?;
         let kind = listed
             .iter()
             .find(|l| l.name == name)
@@ -173,8 +181,10 @@ impl App {
             .ok_or(FsError::NotFound)?;
         let fs = self.fs.clone();
         let target = fs.dir(to)?;
-        let free = free_name(&name, |n| fs.exists(&to.child(n).unwrap_or_else(|_| to.clone())))
-            .ok_or(FsError::Exists)?;
+        let free = free_name(&name, |n| {
+            fs.exists(&to.child(n).unwrap_or_else(|_| to.clone()))
+        })
+        .ok_or(FsError::Exists)?;
         let made = to.child(&free)?;
         let mut path = folders;
         path.push(name);
@@ -198,7 +208,10 @@ impl App {
         as_name: &str,
         depth: usize,
     ) -> Result<(), FsError> {
-        let (folders, name) = path.split_last().map(|(n, f)| (f, n)).ok_or(FsError::NotFound)?;
+        let (folders, name) = path
+            .split_last()
+            .map(|(n, f)| (f, n))
+            .ok_or(FsError::NotFound)?;
         match kind {
             ItemKind::File if t.pairs.len() < MAX_IMPORT => {
                 let from = self

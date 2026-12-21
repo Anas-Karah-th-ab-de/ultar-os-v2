@@ -57,9 +57,13 @@ fn areas_show_the_files_of_the_app_and_all_data_only_when_opened() {
     let apps: Vec<&str> = areas.areas.iter().map(|a| a.app.as_str()).collect();
     assert_eq!(apps, ["store.notes"], "a system app is no separated area");
     assert_eq!(areas.all_seconds, 0);
-    let top = launcher.place_list(FILES, &list("store.notes", &[], false)).unwrap();
+    let top = launcher
+        .place_list(FILES, &list("store.notes", &[], false))
+        .unwrap();
     assert_eq!(names(&top), ["Notes"], "no hidden data by default");
-    let notes = launcher.place_list(FILES, &list("store.notes", &["Notes"], false)).unwrap();
+    let notes = launcher
+        .place_list(FILES, &list("store.notes", &["Notes"], false))
+        .unwrap();
     assert_eq!(names(&notes), ["a.txt", "pw"]);
     assert_eq!(notes[1].kind, ItemKind::Link);
     // all data: refused until an administrator confirmed it
@@ -68,16 +72,28 @@ fn areas_show_the_files_of_the_app_and_all_data_only_when_opened() {
         Err(Refusal::Invalid)
     );
     assert!(launcher.places_all_confirmed(FILES) > 0);
-    let all = launcher.place_list(FILES, &list("store.notes", &[], true)).unwrap();
+    let all = launcher
+        .place_list(FILES, &list("store.notes", &[], true))
+        .unwrap();
     assert_eq!(names(&all), [".config", "Notes"]);
     // only for that caller
-    assert!(launcher.place_list("app.other", &list("store.notes", &[], true)).is_err());
+    assert!(launcher
+        .place_list("app.other", &list("store.notes", &[], true))
+        .is_err());
     launcher.places_all_end(FILES);
-    assert!(launcher.place_list(FILES, &list("store.notes", &[".config"], true)).is_err());
+    assert!(launcher
+        .place_list(FILES, &list("store.notes", &[".config"], true))
+        .is_err());
     // a system app's data and an unknown app are never an area
-    assert!(launcher.place_list(FILES, &list("sysapp", &[], false)).is_err());
-    assert!(launcher.place_list(FILES, &list("nobody", &[], false)).is_err());
-    assert!(launcher.place_list(FILES, &list("store.notes", &[".."], false)).is_err());
+    assert!(launcher
+        .place_list(FILES, &list("sysapp", &[], false))
+        .is_err());
+    assert!(launcher
+        .place_list(FILES, &list("nobody", &[], false))
+        .is_err());
+    assert!(launcher
+        .place_list(FILES, &list("store.notes", &[".."], false))
+        .is_err());
 }
 
 #[test]
@@ -98,9 +114,15 @@ fn a_file_of_an_area_is_handed_over_open_never_through_a_link() {
     let mut text = String::new();
     file.read_to_string(&mut text).unwrap();
     assert_eq!((text.as_str(), reply.size), ("hello", 5));
-    assert!(open("pw", &["Notes"], false).is_err(), "a link is never opened");
+    assert!(
+        open("pw", &["Notes"], false).is_err(),
+        "a link is never opened"
+    );
     assert!(open("secret", &[".config"], false).is_err());
-    assert!(open("Notes", &[], false).is_err(), "a folder is never handed over");
+    assert!(
+        open("Notes", &[], false).is_err(),
+        "a folder is never handed over"
+    );
     launcher.places_all_confirmed(FILES);
     assert!(open("secret", &[".config"], true).is_ok());
 }
@@ -114,8 +136,13 @@ fn a_share_for_an_app_is_a_read_only_copy_that_ends_with_the_share() {
     std::fs::write(src.join("Anlagen/y.txt"), b"y").unwrap();
     std::fs::write(src.join(".hidden"), b"h").unwrap();
     let place = "files://documents/Vertr%C3%A4ge";
-    assert!(launcher.share_add(FILES, place, "app:sysapp").is_err(), "no area");
-    assert!(launcher.share_add(FILES, "files://trash/x", "app:store.notes").is_err());
+    assert!(
+        launcher.share_add(FILES, place, "app:sysapp").is_err(),
+        "no area"
+    );
+    assert!(launcher
+        .share_add(FILES, "files://trash/x", "app:store.notes")
+        .is_err());
     let id = launcher.share_add(FILES, place, "app:store.notes").unwrap();
     let copy = world.path("appdata/store.notes/Freigegeben/Verträge");
     assert_eq!(std::fs::read(copy.join("x.pdf")).unwrap(), b"pdf");
@@ -148,14 +175,25 @@ fn a_paired_device_sees_only_what_is_shared_with_it() {
         device: device.into(),
         path: path.iter().map(|s| (*s).to_owned()).collect(),
     };
-    let top = launcher.peer_list("system.mesh", &peer("dev1", &[])).unwrap();
+    let top = launcher
+        .peer_list("system.mesh", &peer("dev1", &[]))
+        .unwrap();
     assert_eq!(names(&top), ["Fotos"]);
     assert_eq!(top[0].kind, ItemKind::Folder);
-    assert!(launcher.peer_list("system.mesh", &peer("dev2", &[])).unwrap().is_empty());
-    let inside = launcher.peer_list("system.mesh", &peer("dev1", &["Fotos"])).unwrap();
+    assert!(launcher
+        .peer_list("system.mesh", &peer("dev2", &[]))
+        .unwrap()
+        .is_empty());
+    let inside = launcher
+        .peer_list("system.mesh", &peer("dev1", &["Fotos"]))
+        .unwrap();
     assert_eq!(names(&inside), ["a.png"]);
-    assert!(launcher.peer_list("system.mesh", &peer("dev1", &["geheim.txt"])).is_err());
-    assert!(launcher.peer_list("system.mesh", &peer("dev2", &["Fotos"])).is_err());
+    assert!(launcher
+        .peer_list("system.mesh", &peer("dev1", &["geheim.txt"]))
+        .is_err());
+    assert!(launcher
+        .peer_list("system.mesh", &peer("dev2", &["Fotos"]))
+        .is_err());
     let ticket = |device: &str, path: &[&str]| {
         launcher.peer_ticket(
             "system.mesh",
@@ -169,5 +207,8 @@ fn a_paired_device_sees_only_what_is_shared_with_it() {
     assert_eq!((t.ticket.len(), t.name.as_str()), (32, "a.png"));
     assert!(ticket("dev2", &["Fotos", "a.png"]).is_err());
     assert!(ticket("dev1", &["Fotos", "..", "geheim.txt"]).is_err());
-    assert!(ticket("dev1", &["Fotos"]).is_err(), "a folder gets no ticket");
+    assert!(
+        ticket("dev1", &["Fotos"]).is_err(),
+        "a folder gets no ticket"
+    );
 }

@@ -363,7 +363,10 @@ mod tests {
             AreaKind::of("foreign.apk-signal", "app.foreign"),
             Some(AreaKind::Android)
         );
-        assert_eq!(AreaKind::of("org.example.app", "app.standard"), Some(AreaKind::App));
+        assert_eq!(
+            AreaKind::of("org.example.app", "app.standard"),
+            Some(AreaKind::App)
+        );
         assert_eq!(AreaKind::of("files", "app.system"), None);
     }
 
@@ -371,7 +374,9 @@ mod tests {
     fn targets_and_names_are_checked() {
         assert!(target_ok("app:foreign.deb-mousepad"));
         assert!(target_ok("mesh:abc123"));
-        for bad in ["", "app:", "files", "app:../x", "mesh:a/b", "app:.x", "user:x"] {
+        for bad in [
+            "", "app:", "files", "app:../x", "mesh:a/b", "app:.x", "user:x",
+        ] {
             assert!(!target_ok(bad), "{bad}");
         }
         assert!(name_ok("Bericht.pdf") && name_ok(".config"));
