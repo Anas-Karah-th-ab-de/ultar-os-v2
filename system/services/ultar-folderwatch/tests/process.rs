@@ -112,11 +112,9 @@ fn only_folders_of_the_areas(b: &Bench) -> String {
 #[test]
 fn a_new_file_in_a_watched_folder_is_told_by_its_id_alone() {
     let b = bench();
-    let added = b
-        .world
-        .client("system.agentd")
-        .subscribe::<FolderAdded>()
-        .unwrap();
+    // the client stays while its subscription is followed
+    let helper = b.world.client("system.agentd");
+    let added = helper.subscribe::<FolderAdded>().unwrap();
     let id = only_folders_of_the_areas(&b);
     // let it note what is there, then: a file below and a changed file are nothing new
     std::thread::sleep(Duration::from_secs(6));
