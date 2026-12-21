@@ -174,8 +174,13 @@ fn phone_contacts_open_shows_the_card_at_the_end_or_as_a_page() {
     let row = nodes(&a, "phone.contacts.open")[3];
     click(&mut a, row);
     assert_eq!(a.model().book.open, Some(4));
-    assert!(has(&a, Click::ContactSearch), "wide: the list stays beside the card");
-    assert!(plain_names(&mut a).iter().any(|n| n.contains("UOS-4821-7730")));
+    assert!(
+        has(&a, Click::ContactSearch),
+        "wide: the list stays beside the card"
+    );
+    assert!(plain_names(&mut a)
+        .iter()
+        .any(|n| n.contains("UOS-4821-7730")));
     let (mut a, _) = board_app(PHONE);
     opens_contacts(&mut a);
     let row = nodes(&a, "phone.contacts.open")[3];
@@ -244,7 +249,11 @@ fn phone_contacts_remove_asks_first_and_keeps_the_calls() {
     assert!(
         matches!(&a.model().dialog, Some(Dialog::RemoveContact { id: 4, name }) if name == "ليلى حداد")
     );
-    assert_eq!(store.0.borrow().list.len(), 5, "nothing removed before the answer");
+    assert_eq!(
+        store.0.borrow().list.len(),
+        5,
+        "nothing removed before the answer"
+    );
     let body = a
         .ui_ref()
         .translator()

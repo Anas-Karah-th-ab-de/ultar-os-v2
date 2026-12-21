@@ -97,8 +97,14 @@ mod tests {
         let request = Request::BridgeSetOrigin(origin());
         assert_eq!(request.opcode(), REQUEST_OPCODE);
         let frame = request.encode().unwrap();
-        assert_eq!(Request::decode(REQUEST_OPCODE, &frame[8..]).unwrap(), request);
-        for event in [Event::SelectionOrigin(Some(origin())), Event::SelectionOrigin(None)] {
+        assert_eq!(
+            Request::decode(REQUEST_OPCODE, &frame[8..]).unwrap(),
+            request
+        );
+        for event in [
+            Event::SelectionOrigin(Some(origin())),
+            Event::SelectionOrigin(None),
+        ] {
             assert_eq!(event.opcode(), EVENT_OPCODE);
             let frame = event.encode().unwrap();
             assert_eq!(Event::decode(EVENT_OPCODE, &frame[8..]).unwrap(), event);
@@ -107,7 +113,10 @@ mod tests {
             let mut o = origin();
             o.device = bad.into();
             let frame = Request::BridgeSetOrigin(o).encode().unwrap();
-            assert!(Request::decode(REQUEST_OPCODE, &frame[8..]).is_err(), "{bad:?}");
+            assert!(
+                Request::decode(REQUEST_OPCODE, &frame[8..]).is_err(),
+                "{bad:?}"
+            );
         }
     }
 }

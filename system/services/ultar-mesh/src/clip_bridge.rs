@@ -440,7 +440,10 @@ mod tests {
     #[test]
     fn the_origin_names_the_device_kind_and_size() {
         let text = origin_of(&offer(CLIP_TEXT_MIME, "نص قصير".as_bytes(), "KM One")).unwrap();
-        assert_eq!((text.device.as_str(), text.image, text.size), ("KM One", false, 7));
+        assert_eq!(
+            (text.device.as_str(), text.image, text.size),
+            ("KM One", false, 7)
+        );
         let png = origin_of(&offer(CLIP_IMAGE_MIME, &[0u8; 300], "desk")).unwrap();
         assert_eq!((png.image, png.size), (true, 300));
         // counter-check: without a name nothing is named (an unknown device says nothing)

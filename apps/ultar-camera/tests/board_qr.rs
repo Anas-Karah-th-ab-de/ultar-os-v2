@@ -11,15 +11,27 @@ fn repo() -> std::path::PathBuf {
 
 /// The dark modules of the board's QR picture (`<svg data-illus="qr" viewBox="0 0 n n">`).
 fn modules(board: &str) -> (usize, Vec<(usize, usize)>) {
-    let html = std::fs::read_to_string(repo().join(format!("design/boards/project/{board}.dc.html"))).unwrap();
-    let start = html.find("data-illus=\"qr\"").expect("a QR picture on the board");
+    let html =
+        std::fs::read_to_string(repo().join(format!("design/boards/project/{board}.dc.html")))
+            .unwrap();
+    let start = html
+        .find("data-illus=\"qr\"")
+        .expect("a QR picture on the board");
     let svg = &html[start..html[start..].find("</svg>").unwrap() + start];
     let view = svg.split("viewBox=\"0 0 ").nth(1).unwrap();
     let n: usize = view.split(' ').next().unwrap().parse().unwrap();
     let mut dark = Vec::new();
     for rect in svg.split("<rect x=\"").skip(1) {
         let x: usize = rect.split('"').next().unwrap().parse().unwrap();
-        let y: usize = rect.split("y=\"").nth(1).unwrap().split('"').next().unwrap().parse().unwrap();
+        let y: usize = rect
+            .split("y=\"")
+            .nth(1)
+            .unwrap()
+            .split('"')
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
         dark.push((x, y));
     }
     (n, dark)
@@ -50,7 +62,9 @@ fn the_boards_show_a_readable_pairing_code() {
         let text = read(n, &dark).unwrap_or_else(|| panic!("{board}: no readable code"));
         let join = PairJoin::from_link(&text).unwrap_or_else(|| panic!("{board}: {text}"));
         assert_eq!(join.code, "482913", "{board}: the digits beside the code");
-        let html = std::fs::read_to_string(repo().join(format!("design/boards/project/{board}.dc.html"))).unwrap();
+        let html =
+            std::fs::read_to_string(repo().join(format!("design/boards/project/{board}.dc.html")))
+                .unwrap();
         assert!(html.contains("482 913"), "{board} shows the same digits");
     }
 }
@@ -68,7 +82,11 @@ fn counter_check_the_drafts_sample_pattern_is_no_code() {
             let on = match finder {
                 Some((x0, y0)) => {
                     let (fx, fy) = (x - x0, y - y0);
-                    fx == 0 || fx == 6 || fy == 0 || fy == 6 || ((2..=4).contains(&fx) && (2..=4).contains(&fy))
+                    fx == 0
+                        || fx == 6
+                        || fy == 0
+                        || fy == 6
+                        || ((2..=4).contains(&fx) && (2..=4).contains(&fy))
                 }
                 None => (x * 7 + y * 13 + x * y) % 5 < 2,
             };

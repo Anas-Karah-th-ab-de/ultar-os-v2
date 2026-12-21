@@ -253,7 +253,10 @@ impl MeshPort for FakeMesh {
     fn relay(&mut self) -> PortResult<RelayStatus> {
         let world = self.0.borrow();
         let mesh = &world.system.mesh;
-        mesh.state.as_ref().and(mesh.relay.clone()).ok_or(PortError::Unavailable)
+        mesh.state
+            .as_ref()
+            .and(mesh.relay.clone())
+            .ok_or(PortError::Unavailable)
     }
 
     fn scan(&mut self) -> PortResult<()> {

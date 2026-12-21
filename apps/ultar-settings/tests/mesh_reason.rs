@@ -6,7 +6,9 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::mesh::{DeviceKind, Grant, MeshState, PairJoin, Peer, RelayState, RelayStatus};
+use ultar_bus::messages::mesh::{
+    DeviceKind, Grant, MeshState, PairJoin, Peer, RelayState, RelayStatus,
+};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
 use ultar_settings::service::fake::Shared;
@@ -69,9 +71,18 @@ fn texts(app: &mut App) -> String {
 fn the_relay_is_a_row_and_a_refused_device_says_why() {
     let (_, mut app) = open(refused(RelayState::Online), ThemeKind::Dark, Lang::En);
     let t = texts(&mut app);
-    assert!(t.contains("Route over the internet") && t.contains("Connected via relay"), "{t}");
-    assert!(t.contains("never what they say"), "the relay sees no content: {t}");
-    assert!(t.contains("Refused: the device's key no longer proves the pairing"), "{t}");
+    assert!(
+        t.contains("Route over the internet") && t.contains("Connected via relay"),
+        "{t}"
+    );
+    assert!(
+        t.contains("never what they say"),
+        "the relay sees no content: {t}"
+    );
+    assert!(
+        t.contains("Refused: the device's key no longer proves the pairing"),
+        "{t}"
+    );
     assert!(t.contains("Pair again with ultar-office"), "{t}");
     // the refused device is not offered again among the devices in reach: one button for it
     let for_office = app
@@ -81,7 +92,10 @@ fn the_relay_is_a_row_and_a_refused_device_says_why() {
         .filter(|(_, a)| *a == Act::MeshNearPair(0))
         .count();
     assert_eq!(for_office, 1);
-    assert!(app.view.node(Act::MeshNearPair(1)).is_some(), "lab-board in reach");
+    assert!(
+        app.view.node(Act::MeshNearPair(1)).is_some(),
+        "lab-board in reach"
+    );
     // every state of the relay has its words
     for state in [
         RelayState::Offline,
@@ -164,16 +178,31 @@ fn the_pairing_dialog_shows_a_real_qr_code_of_its_link_and_the_digits() {
 fn mesh_pair_scan_on_a_phone_opens_the_camera_and_pairs_nothing() {
     let world = board_world(1, true);
     world.borrow_mut().system.mesh.state = Some(mesh());
-    let mut app = app(&world, Lang::Ar, ThemeKind::Light, content_size(360.0, 800.0), "mesh");
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Light,
+        content_size(360.0, 800.0),
+        "mesh",
+    );
     let node = app.view.node(Act::MeshPair).expect("pair on the phone");
     app.ui.scroll_into_view(node).unwrap();
     click(&mut app, node);
     // the phone shows the code too, and the way to read the other one
-    assert!(read_qr(&mut app).is_some(), "a readable QR code on the phone");
-    let scan = app.view.node(Act::MeshScan).expect("scan button on the phone");
+    assert!(
+        read_qr(&mut app).is_some(),
+        "a readable QR code on the phone"
+    );
+    let scan = app
+        .view
+        .node(Act::MeshScan)
+        .expect("scan button on the phone");
     click(&mut app, scan);
     assert_eq!(last(&world), "launcher.start camera");
-    assert!(app.state.dialog.is_none(), "this device's code is no longer needed");
+    assert!(
+        app.state.dialog.is_none(),
+        "this device's code is no longer needed"
+    );
     assert!(!log(&world).iter().any(|l| l.starts_with("mesh.pair_join")));
     // counter-check: the wide dialog has no scan button (board MeshPairQR)
     let (_, mut wide) = open(None, ThemeKind::Dark, Lang::Ar);

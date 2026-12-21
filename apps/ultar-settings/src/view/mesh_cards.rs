@@ -176,7 +176,9 @@ fn refused(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
             .sublabel(k("app.settings.mesh.refused.why"))
             .last();
         let row = cx.ui.add(one, row)?;
-        let line = cx.ui.add(row, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+        let line = cx
+            .ui
+            .add(row, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
         let badge = Badge::new(k("app.settings.mesh.refused")).tone(Tone::Danger);
         cx.ui.add(line, badge)?;
         let again = Button::new(k("app.settings.mesh.refused.pair"));

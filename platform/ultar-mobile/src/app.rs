@@ -346,7 +346,11 @@ pub fn apply_click(
         }
         Click::NoteAction(id, i) => {
             // the app does the work; the notification goes with the tap
-            let action = m.notes.iter().find(|n| n.id == id).and_then(|n| n.actions.get(i));
+            let action = m
+                .notes
+                .iter()
+                .find(|n| n.id == id)
+                .and_then(|n| n.actions.get(i));
             if let Some((action, _)) = action.cloned() {
                 m.dismiss(id);
                 effects.push(Effect::Invoke(id, action));

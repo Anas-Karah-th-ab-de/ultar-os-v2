@@ -1,7 +1,9 @@
 //! State of the page Settings › Mesh.
 
 use std::time::{Duration, Instant};
-use ultar_bus::messages::mesh::{Grant, MeshState, PairCode, PairJoin, Peer, RelayState, RelayStatus};
+use ultar_bus::messages::mesh::{
+    Grant, MeshState, PairCode, PairJoin, Peer, RelayState, RelayStatus,
+};
 use ultar_bus::Text;
 
 /// The grants of a paired device in the order of the board *MeshDevice*.

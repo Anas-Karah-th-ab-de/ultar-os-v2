@@ -6,8 +6,8 @@
 //! only together with [`Request::CreateShmBuffer`].
 
 mod app_look;
-mod clip_origin;
 mod capture;
+mod clip_origin;
 mod cursor;
 mod event;
 mod event_codec;
@@ -27,8 +27,8 @@ mod visual;
 mod windows;
 
 pub use app_look::{AppLook, FONT_PERCENT, MAX_ACCENT, MAX_PACK_ID};
-pub use clip_origin::{ClipOrigin, MAX_ORIGIN_NAME};
 pub use capture::CAPTURE_MASKED;
+pub use clip_origin::{ClipOrigin, MAX_ORIGIN_NAME};
 pub use cursor::CursorShape;
 pub use event::{Configure, ErrorCode, Event, OutputInfo};
 pub use ime::ImeKey;

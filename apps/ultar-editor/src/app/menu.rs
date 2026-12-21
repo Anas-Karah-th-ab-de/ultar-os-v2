@@ -64,7 +64,8 @@ impl Editor {
         let ctrl = |k: &str| Label::data(&format!("Ctrl+{k}"));
         let selected = self.doc.selection().is_some();
         let mut cut = MenuItem::new(item::CUT, Label::key("editor.menu.cut")).shortcut(ctrl("X"));
-        let mut copy = MenuItem::new(item::COPY, Label::key("editor.menu.copy")).shortcut(ctrl("C"));
+        let mut copy =
+            MenuItem::new(item::COPY, Label::key("editor.menu.copy")).shortcut(ctrl("C"));
         if !selected {
             cut = cut.disabled();
             copy = copy.disabled();
@@ -73,7 +74,11 @@ impl Editor {
         match &self.paste_from {
             Some(from) => {
                 let paste = Label::key_with("editor.menu.paste_from", &[("device", &from.device)]);
-                items.push(MenuItem::new(item::PASTE, paste).icon(IconId::Clipboard).shortcut(ctrl("V")));
+                items.push(
+                    MenuItem::new(item::PASTE, paste)
+                        .icon(IconId::Clipboard)
+                        .shortcut(ctrl("V")),
+                );
                 let key = if from.image {
                     "editor.menu.about.picture"
                 } else {
@@ -88,9 +93,15 @@ impl Editor {
                 let about = Label::key_with(key, &[("size", &size), ("age", &age)]);
                 items.push(MenuItem::new(item::ABOUT, about).disabled());
             }
-            None => items.push(MenuItem::new(item::PASTE, Label::key("editor.menu.paste")).shortcut(ctrl("V"))),
+            None => items.push(
+                MenuItem::new(item::PASTE, Label::key("editor.menu.paste")).shortcut(ctrl("V")),
+            ),
         }
-        items.push(MenuItem::new(item::ALL, Label::key("editor.menu.all")).shortcut(ctrl("A")).separated());
+        items.push(
+            MenuItem::new(item::ALL, Label::key("editor.menu.all"))
+                .shortcut(ctrl("A"))
+                .separated(),
+        );
         Menu::new(items)
     }
 

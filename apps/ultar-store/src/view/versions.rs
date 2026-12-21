@@ -63,7 +63,11 @@ fn version_row(
     let (sub, badge) = match v.kept {
         Kept::Installed => (
             "store.versions.installed.sub",
-            Some(Badge::new(Label::key("store.versions.installed")).tone(Tone::Success).with(IconId::Check)),
+            Some(
+                Badge::new(Label::key("store.versions.installed"))
+                    .tone(Tone::Success)
+                    .with(IconId::Check),
+            ),
         ),
         Kept::Kept => ("store.versions.kept.sub", None),
         Kept::Gone => (
@@ -71,8 +75,11 @@ fn version_row(
             Some(Badge::new(Label::key("store.versions.gone"))),
         ),
     };
-    let mut line = Row::new(Label::key_with("store.versions.version", &[("version", &v.version)]))
-        .sublabel(Label::key_with(sub, &[("date", &date)]));
+    let mut line = Row::new(Label::key_with(
+        "store.versions.version",
+        &[("version", &v.version)],
+    ))
+    .sublabel(Label::key_with(sub, &[("date", &date)]));
     if last {
         line = line.last();
     }
@@ -87,7 +94,13 @@ fn version_row(
         ))
         .icon(IconId::Reload);
         let back = ui.add(line, back)?;
-        super::bind_operation(ui, hits, store, back, StoreAction::Rollback(app.to_string()))?;
+        super::bind_operation(
+            ui,
+            hits,
+            store,
+            back,
+            StoreAction::Rollback(app.to_string()),
+        )?;
     }
     Ok(())
 }
@@ -110,12 +123,20 @@ pub(crate) fn rollback_dialog(
     app: &str,
 ) -> Result<(), UiError> {
     let name = resolved_name(store, app, ui);
-    let back = store.page.rollback_version(app).unwrap_or_default().to_string();
+    let back = store
+        .page
+        .rollback_version(app)
+        .unwrap_or_default()
+        .to_string();
     let now = store
         .installed_app(app)
         .map(|a| a.version.clone())
         .unwrap_or_default();
-    let args = [("name", name.as_str()), ("version", back.as_str()), ("now", now.as_str())];
+    let args = [
+        ("name", name.as_str()),
+        ("version", back.as_str()),
+        ("now", now.as_str()),
+    ];
     let dialog = ui.add(
         ui.root(),
         Dialog::new(Label::key_with("store.rollback.dialog", &args)).alert(),
@@ -131,7 +152,11 @@ pub(crate) fn rollback_dialog(
             .cross(CrossAlign::Center)
             .main(ultar_ui::layout::MainAlign::End),
     )?;
-    let cancel = ui.add_sized(row, Button::new(Label::key("store.rollback.cancel")), Sizing::AUTO)?;
+    let cancel = ui.add_sized(
+        row,
+        Button::new(Label::key("store.rollback.cancel")),
+        Sizing::AUTO,
+    )?;
     hits.bind(cancel, StoreAction::RollbackCancelled);
     let go = ui.add(
         row,

@@ -41,6 +41,13 @@ fn media_installed(version: &str) -> InstalledApp {
     }
 }
 
+/// The accessible texts on screen, without the direction marks around inserted values.
+fn shown(s: &mut Scene) -> String {
+    s.a11y_texts()
+        .join("\n")
+        .replace(['\u{2068}', '\u{2069}'], "")
+}
+
 /// Runs the commands through the scripted launcher and feeds its answers back (what the
 /// window's worker does), until nothing is left.
 fn run(s: &mut Scene, backend: &ScriptedBackend, mut cmds: Vec<Command>) {
@@ -64,7 +71,11 @@ fn page(lang: Lang, wide: bool) -> (Scene, ScriptedBackend) {
     let size = if wide { common::WIDE } else { common::COMPACT };
     let mut s = Scene::new(store, lang, ThemeKind::Light, size);
     let cmds = s.store.act(StoreAction::Open("media".into()));
-    assert_eq!(cmds, vec![Command::History("media".into())], "an installed app asks");
+    assert_eq!(
+        cmds,
+        vec![Command::History("media".into())],
+        "an installed app asks"
+    );
     s.rebuild();
     run(&mut s, &backend, cmds);
     (s, backend)
@@ -74,7 +85,7 @@ fn page(lang: Lang, wide: bool) -> (Scene, ScriptedBackend) {
 fn the_page_of_an_installed_app_shows_its_versions_newest_first() {
     for (lang, wide) in [(Lang::En, true), (Lang::Ar, true), (Lang::Ar, false)] {
         let (mut s, _) = page(lang, wide);
-        let texts = s.a11y_texts().join("\n");
+        let texts = shown(&mut s);
         let p142 = texts.find("1.4.2").expect("installed version");
         let p141 = texts.find("1.4.1").expect("kept version");
         let p130 = texts.find("1.3.0").expect("old version");
@@ -97,8 +108,11 @@ fn store_rollback_asks_first_and_nothing_changes_yet() {
     assert!(cmds.is_empty(), "nothing is sent before the answer");
     assert_eq!(s.store.page.rollback.as_deref(), Some("media"));
     s.rebuild();
-    let texts = s.a11y_texts().join("\n");
-    assert!(texts.contains("Go back to") && texts.contains("1.4.1?"), "{texts}");
+    let texts = shown(&mut s);
+    assert!(
+        texts.contains("Go back to") && texts.contains("1.4.1?"),
+        "{texts}"
+    );
     assert!(texts.contains("Your data and settings stay"), "{texts}");
     assert!(!backend.seen().contains(&Command::Rollback("media".into())));
 }
@@ -112,7 +126,10 @@ fn store_rollback_cancel_closes_the_question() {
     assert!(cmds.is_empty());
     assert!(s.store.page.rollback.is_none());
     s.rebuild();
-    assert!(s.hits.node_for(&StoreAction::RollbackCancelled).is_none(), "dialog closed");
+    assert!(
+        s.hits.node_for(&StoreAction::RollbackCancelled).is_none(),
+        "dialog closed"
+    );
     assert!(!backend
         .seen()
         .iter()
@@ -126,16 +143,25 @@ fn store_rollback_confirm_goes_back_and_the_page_shows_it() {
     s.rebuild();
     let cmds = s.click(&StoreAction::RollbackConfirmed("media".into()));
     assert_eq!(cmds, vec![Command::Rollback("media".into())]);
-    assert_eq!(s.store.operation.as_ref().map(|o| o.kind), Some(OpKind::Rollback));
+    assert_eq!(
+        s.store.operation.as_ref().map(|o| o.kind),
+        Some(OpKind::Rollback)
+    );
     s.rebuild();
     run(&mut s, &backend, cmds);
     // the launcher went back: installed list and history read again
     assert_eq!(s.store.installed_app("media").unwrap().version, "1.4.1");
     assert!(s.store.operation.is_none());
     assert!(backend.seen().contains(&Command::ReloadInstalled));
-    assert!(s.hits.nodes_for_id("store.rollback").is_empty(), "nothing kept any more");
-    let texts = s.a11y_texts().join("\n");
-    assert!(texts.contains("1.4.2") && texts.contains("Not kept"), "{texts}");
+    assert!(
+        s.hits.nodes_for_id("store.rollback").is_empty(),
+        "nothing kept any more"
+    );
+    let texts = shown(&mut s);
+    assert!(
+        texts.contains("1.4.2") && texts.contains("Not kept"),
+        "{texts}"
+    );
 }
 
 #[test]
@@ -201,7 +227,8 @@ mod over_the_bus {
 
     fn shipped() -> String {
         std::fs::read_to_string(
-            PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../rootfs/etc/ultar/bus-policy.toml"),
+            PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("../../rootfs/etc/ultar/bus-policy.toml"),
         )
         .unwrap()
     }
@@ -297,16 +324,26 @@ mod over_the_bus {
     #[test]
     fn without_its_rules_the_store_never_reaches_the_launcher() {
         let policy = shipped().replace("\"launcher.history\", \"launcher.rollback\",", "");
-        assert_ne!(policy, shipped(), "the shipped policy names both calls for the Store");
+        assert_ne!(
+            policy,
+            shipped(),
+            "the shipped policy names both calls for the Store"
+        );
         let (_broker, backend) = world("refused", &policy);
         let got = events(&backend, Command::History("media".into()));
         let [StoreEvent::History(h)] = got.as_slice() else {
             panic!("{got:?}")
         };
-        assert!(h.lines.is_empty() && h.rollback.is_none(), "no versions, no way back");
+        assert!(
+            h.lines.is_empty() && h.rollback.is_none(),
+            "no versions, no way back"
+        );
         let got = events(&backend, Command::Rollback("media".into()));
         assert!(
-            matches!(got.as_slice(), [StoreEvent::OperationDone { result: Err(_), .. }]),
+            matches!(
+                got.as_slice(),
+                [StoreEvent::OperationDone { result: Err(_), .. }]
+            ),
             "{got:?}"
         );
     }

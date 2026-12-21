@@ -5,7 +5,9 @@ use crate::node::Effect;
 use crate::service::MeshService;
 use std::path::PathBuf;
 use std::time::Duration;
-use ultar_bus::messages::notify::{Action, Body, Category, InvokedHint, Post, TakeInvoked, Urgency};
+use ultar_bus::messages::notify::{
+    Action, Body, Category, InvokedHint, Post, TakeInvoked, Urgency,
+};
 use ultar_bus::{Text, TextArg};
 use ultar_svckit::serve::Done;
 use ultar_svckit::Bus;

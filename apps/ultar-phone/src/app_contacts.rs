@@ -114,14 +114,18 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
     fn card_click(&mut self, click: Click, kind: ActionKind) -> Option<bool> {
         let activated = kind == ActionKind::Activated;
         Some(match click {
-            Click::ContactOpen(id) => activated && {
-                self.model.book.open = Some(id);
-                true
-            },
-            Click::ContactClose => activated && {
-                self.model.book.open = None;
-                true
-            },
+            Click::ContactOpen(id) => {
+                activated && {
+                    self.model.book.open = Some(id);
+                    true
+                }
+            }
+            Click::ContactClose => {
+                activated && {
+                    self.model.book.open = None;
+                    true
+                }
+            }
             Click::ContactVideo(id) => activated && self.video_contact(id),
             Click::ContactForget(id) => activated && self.ask_forget(id),
             _ => return None,

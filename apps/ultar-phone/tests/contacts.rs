@@ -71,7 +71,10 @@ fn the_contacts_open_beside_the_dial_pad_and_a_new_one_is_stored() {
     press(&mut a, Click::Contacts);
     assert_eq!(a.model().page, Page::Contacts);
     assert!(has(&a, Click::ContactAdd) && !has(&a, Click::Filter));
-    assert!(!has(&a, Click::Call), "the contacts take the surface (board PhoneContacts)");
+    assert!(
+        !has(&a, Click::Call),
+        "the contacts take the surface (board PhoneContacts)"
+    );
     let empty = a
         .ui_ref()
         .translator()
@@ -191,7 +194,10 @@ fn a_contact_is_changed_and_removed_only_after_the_question() {
     assert_eq!(stored(&store).len(), 1);
     assert_eq!(a.toast_key(), Some("phone.contacts.removed"));
     assert!(!has(&a, Click::ContactOpen(2)) && has(&a, Click::ContactOpen(1)));
-    assert!(!has(&a, Click::ContactEdit(2)), "the card of a removed contact goes");
+    assert!(
+        !has(&a, Click::ContactEdit(2)),
+        "the card of a removed contact goes"
+    );
     press(&mut a, Click::ContactOpen(1));
     // a new contact has no "remove"
     press(&mut a, Click::ContactAdd);
@@ -376,7 +382,10 @@ fn the_phone_sized_surface_has_a_page_for_the_contacts() {
     // a contact opens as a page of its own; Back returns to the list
     press(&mut a, Click::ContactOpen(1));
     assert!(has(&a, Click::ContactEdit(1)) && has(&a, Click::ContactClose));
-    assert!(!has(&a, Click::ContactSearch), "the list is not beside the card");
+    assert!(
+        !has(&a, Click::ContactSearch),
+        "the list is not beside the card"
+    );
     press(&mut a, Click::ContactClose);
     assert!(has(&a, Click::ContactSearch) && a.model().book.open.is_none());
 }

@@ -107,7 +107,8 @@ impl Store {
             }
             StoreAction::RollbackConfirmed(app) => {
                 let asked = self.page.rollback.take();
-                if asked.as_deref() != Some(app.as_str()) || self.page.rollback_version(&app).is_none()
+                if asked.as_deref() != Some(app.as_str())
+                    || self.page.rollback_version(&app).is_none()
                 {
                     return Vec::new();
                 }

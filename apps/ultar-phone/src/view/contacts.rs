@@ -64,7 +64,11 @@ pub(crate) fn wide(b: &mut Builder<'_>, body: NodeId, model: &Model) -> Result<(
         }
         None => {}
     }
-    b.add(detail, small(Label::key("phone.contacts.note")), Sizing::AUTO)?;
+    b.add(
+        detail,
+        small(Label::key("phone.contacts.note")),
+        Sizing::AUTO,
+    )?;
     Ok(())
 }
 
@@ -144,7 +148,12 @@ fn list(b: &mut Builder<'_>, col: NodeId, model: &Model) -> Result<(), UiError> 
 }
 
 /// The rows under their first letter; the list scrolls on its own, as the history does.
-fn rows(b: &mut Builder<'_>, col: NodeId, model: &Model, found: Vec<&Contact>) -> Result<(), UiError> {
+fn rows(
+    b: &mut Builder<'_>,
+    col: NodeId,
+    model: &Model,
+    found: Vec<&Contact>,
+) -> Result<(), UiError> {
     let book = &model.book;
     let scroll = Scroll::new().name(Label::key("phone.contacts.heading"));
     let scroll = b.add(col, scroll, Sizing::grow(1))?;
@@ -210,7 +219,11 @@ fn card(b: &mut Builder<'_>, parent: NodeId, model: &Model, c: &Contact) -> Resu
     b.add(top, picture, Sizing::AUTO)?;
     let name = heading(Label::data(&c.name), TypeSize::S28, Weight::Bold);
     b.add(top, name, Sizing::AUTO)?;
-    b.add(top, mono(Label::data(&c.number), TypeSize::S17), Sizing::AUTO)?;
+    b.add(
+        top,
+        mono(Label::data(&c.number), TypeSize::S17),
+        Sizing::AUTO,
+    )?;
     let ultar = c.number.starts_with(ULTAR_PREFIX);
     if ultar {
         let badge = Badge::new(Label::key("phone.contacts.ultar"))
@@ -271,7 +284,8 @@ fn last_call(b: &mut Builder<'_>, card: NodeId, model: &Model, c: &Contact) -> R
 /// The rows "Change contact" and "Remove" of the card.
 fn change_rows(b: &mut Builder<'_>, card: NodeId, c: &Contact) -> Result<(), UiError> {
     let who = [("name", c.name.as_str())];
-    let row = Row::new(Label::key("phone.contacts.change")).sublabel(Label::key("phone.contacts.change.sub"));
+    let row = Row::new(Label::key("phone.contacts.change"))
+        .sublabel(Label::key("phone.contacts.change.sub"));
     let row = b.add(card, row, Sizing::AUTO)?;
     let edit = Button::new(Label::key("phone.contacts.edit.short"));
     let edit = b.click(row, edit, Sizing::AUTO, Click::ContactEdit(c.id))?;

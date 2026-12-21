@@ -59,13 +59,12 @@ fn items(e: &Editor) -> Vec<(u32, String, bool)> {
 /// A secondary click in the middle of the text, as the window delivers it.
 fn secondary_click(e: &mut Editor) -> Vec<Action> {
     e.ui.layout();
-    let text = e
-        .ui
-        .a11y_tree()
-        .into_iter()
-        .find(|n| n.name == Some(ultar_ui::widgets::Label::key("editor.text")))
-        .map(|n| n.id)
-        .expect("the text");
+    let text =
+        e.ui.a11y_tree()
+            .into_iter()
+            .find(|n| n.name == Some(ultar_ui::widgets::Label::key("editor.text")))
+            .map(|n| n.id)
+            .expect("the text");
     let r = e.ui.rect(text).unwrap();
     let pos = Point::new(r.x + r.w / 2.0, r.y + r.h / 2.0);
     let mut actions = Vec::new();
@@ -102,7 +101,10 @@ fn the_menu_names_the_device_kind_size_and_age() {
         ]
     );
     assert_eq!(got[2].1, "Paste from KM One");
-    assert_eq!(got[3].1, "Text · 214 characters · 20 s ago · from a paired device");
+    assert_eq!(
+        got[3].1,
+        "Text · 214 characters · 20 s ago · from a paired device"
+    );
     assert!(got[0].2 && got[1].2, "no selection: Cut and Copy are off");
     assert!(got[3].2, "the line is no command");
     // Arabic as on the board
@@ -110,7 +112,11 @@ fn the_menu_names_the_device_kind_size_and_age() {
     e.set_paste_from(km_one()).unwrap();
     let got = items(&e);
     assert_eq!(got[2].1, "لصق من KM One");
-    assert!(got[3].1.contains("214") && got[3].1.contains("قبل 20 ثانية"), "{}", got[3].1);
+    assert!(
+        got[3].1.contains("214") && got[3].1.contains("قبل 20 ثانية"),
+        "{}",
+        got[3].1
+    );
 }
 
 #[test]
@@ -156,13 +162,12 @@ fn a_secondary_click_opens_the_menu_and_paste_asks_for_the_clipboard() {
     })
     .unwrap();
     assert!(!items(&e)[1].2, "Copy on with a selection");
-    let node = e
-        .ui
-        .a11y_tree()
-        .into_iter()
-        .find(|n| n.name == Some(ultar_ui::widgets::Label::key("editor.text")))
-        .unwrap()
-        .id;
+    let node =
+        e.ui.a11y_tree()
+            .into_iter()
+            .find(|n| n.name == Some(ultar_ui::widgets::Label::key("editor.text")))
+            .unwrap()
+            .id;
     e.actions(vec![Action {
         node,
         kind: ultar_ui::event::ActionKind::MenuChosen(menu_item::COPY),
