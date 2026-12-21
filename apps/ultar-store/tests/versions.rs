@@ -256,7 +256,14 @@ mod over_the_bus {
             };
             Client::connect(&path, options).unwrap()
         };
-        let launcher = connect("system.launcher");
+        serve(connect("system.launcher"));
+        let backend = SystemBackend::with_client(Arc::new(NoSource), connect("app.store"));
+        (broker, backend)
+    }
+
+    /// The launcher double: answers `history` and `rollback` by the contract of
+    /// `launcher_history.rs` (Media keeps 1.0.0 to go back to).
+    fn serve(launcher: Client) {
         let endpoint = launcher.register("launcher").unwrap();
         std::thread::spawn(move || {
             let _keep = launcher;
@@ -293,8 +300,6 @@ mod over_the_bus {
                 }
             });
         });
-        let backend = SystemBackend::with_client(Arc::new(NoSource), connect("app.store"));
-        (broker, backend)
     }
 
     fn events(backend: &SystemBackend, cmd: Command) -> Vec<StoreEvent> {

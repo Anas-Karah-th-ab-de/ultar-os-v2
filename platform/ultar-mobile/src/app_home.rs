@@ -121,3 +121,26 @@ pub fn rename(m: &mut Mobile, name: &str) -> bool {
     }
     false
 }
+
+/// The notifications of the quick settings: dismiss one, clear all, or a button of one (the
+/// app does the work through `notify.invoke`; the notification goes with the tap).
+pub fn notes_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
+    match click {
+        Click::Dismiss(id) => {
+            m.dismiss(id);
+            effects.push(Effect::Dismiss(id));
+        }
+        Click::NoteAction(id, i) => {
+            let note = m.notes.iter().find(|n| n.id == id);
+            if let Some((action, _)) = note.and_then(|n| n.actions.get(i)).cloned() {
+                m.dismiss(id);
+                effects.push(Effect::Invoke(id, action));
+            }
+        }
+        Click::ClearAll => {
+            let ids = m.notes.drain(..).map(|n| n.id).collect();
+            effects.push(Effect::ClearNotes(ids));
+        }
+        _ => {}
+    }
+}

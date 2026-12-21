@@ -364,14 +364,17 @@ impl Store {
                 self.log_saved = Some(path);
                 Vec::new()
             }
-            StoreEvent::History(history) => {
-                // only for the page still open (an answer for another app is old)
-                if self.open_app.as_deref() == Some(history.app.as_str()) {
-                    self.page.history = Some(history);
-                }
-                Vec::new()
-            }
+            StoreEvent::History(history) => self.history_arrived(history),
         }
+    }
+
+    /// The versions of an app: kept only for the page still open (an answer for another app is
+    /// old).
+    fn history_arrived(&mut self, history: crate::versions::AppHistory) -> Vec<Command> {
+        if self.open_app.as_deref() == Some(history.app.as_str()) {
+            self.page.history = Some(history);
+        }
+        Vec::new()
     }
 
     /// Replaces the free list with the launcher's numbers, keeping the user's

@@ -228,6 +228,32 @@ pub fn pair_link(state: &State, purpose: DialogPurpose) -> Option<String> {
     Some(join.link())
 }
 
+/// What the dialog shows large: the account number, or the pairing code – then with its QR
+/// code, and on a phone with "Scan another device's code" (board *CompactMeshPairQR*).
+fn large_block(
+    ui: &mut Ui,
+    view: &mut View,
+    id: NodeId,
+    state: &State,
+    purpose: DialogPurpose,
+) -> Result<(), UiError> {
+    let Some(text) = large(state, purpose) else {
+        return Ok(());
+    };
+    let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S28));
+    let Some(link) = pair_link(state, purpose) else {
+        return ui.add(id, big).map(|_| ());
+    };
+    pair_code(ui, id, &link, big)?;
+    if super::narrow(ui) {
+        let scan = ultar_ui::widgets::Button::new(k("app.settings.mesh.pair.scan"))
+            .icon(ultar_ui::icon::IconId::Qr);
+        let scan = ui.add(id, scan)?;
+        view.page.add(scan, Act::MeshScan);
+    }
+    Ok(())
+}
+
 /// Edge of the pairing QR code in points (boards *MeshPairQR*: `qr(48)`, 4 points a unit).
 pub const PAIR_QR_EDGE: u16 = 192;
 
@@ -345,24 +371,7 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
     let id = ui.add(parent, widget)?;
     view.dialog = Some(id);
     muted(ui, id, s.message.clone())?;
-    if let Some(text) = large(state, dialog.purpose) {
-        let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S28));
-        match pair_link(state, dialog.purpose) {
-            Some(link) => {
-                pair_code(ui, id, &link, big)?;
-                if super::narrow(ui) {
-                    // a phone reads the other device's code instead (board CompactMeshPairQR)
-                    let scan = ultar_ui::widgets::Button::new(k("app.settings.mesh.pair.scan"))
-                        .icon(ultar_ui::icon::IconId::Qr);
-                    let scan = ui.add(id, scan)?;
-                    view.page.add(scan, Act::MeshScan);
-                }
-            }
-            None => {
-                ui.add(id, big)?;
-            }
-        }
-    }
+    large_block(ui, view, id, state, dialog.purpose)?;
     for (i, (key, secret)) in s.fields.iter().enumerate() {
         let field = match (&s.prefill, i) {
             _ if *secret => TextField::password(k(key)),

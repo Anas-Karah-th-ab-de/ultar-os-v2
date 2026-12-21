@@ -162,7 +162,17 @@ impl ScriptedBackend {
     /// `launcher.history` and `launcher.rollback` as the launcher answers them: going back
     /// installs the kept version, notes it in the history and keeps nothing any more; a
     /// result scripted with [`ScriptedBackend::installs`] for the app wins (a refusal).
-    fn versions(&self, cmd: &Command, send: &mut dyn FnMut(StoreEvent)) {
+    /// `true` when `cmd` was one of them (it is recorded as seen).
+    fn versions(&self, cmd: &Command, send: &mut dyn FnMut(StoreEvent)) -> bool {
+        if !matches!(cmd, Command::History(_) | Command::Rollback(_)) {
+            return false;
+        }
+        self.edit(|s| s.seen.push(cmd.clone()));
+        self.version_answer(cmd, send);
+        true
+    }
+
+    fn version_answer(&self, cmd: &Command, send: &mut dyn FnMut(StoreEvent)) {
         use crate::versions::{AppHistory, HistoryLine, VersionEvent};
         match cmd {
             Command::History(app) => {
@@ -206,9 +216,8 @@ impl ScriptedBackend {
 
 impl Backend for ScriptedBackend {
     fn run(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
-        if matches!(cmd, Command::History(_) | Command::Rollback(_)) {
-            self.edit(|s| s.seen.push(cmd.clone()));
-            return self.versions(&cmd, send);
+        if self.versions(&cmd, send) {
+            return;
         }
         let snap = self.edit(|s| {
             s.seen.push(cmd.clone());
@@ -263,12 +272,8 @@ impl Backend for ScriptedBackend {
                     });
                 }
             }
-            Command::AskRemove(_)
-            | Command::History(_)
-            | Command::Rollback(_)
-            | Command::CancelOp { .. }
-            | Command::PackageMissing(_)
-            | Command::OpenStorage => {}
+            // the question, cancel, a missing package, the storage page: nothing to answer
+            _ => {}
         }
     }
 }
