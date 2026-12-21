@@ -346,21 +346,7 @@ impl Launcher {
                 })?)
             }
         };
-        // the version before, kept to go back to (2.13): an installed app of a package with
-        // programs, never an app of another system
-        let before = core
-            .store
-            .state
-            .get(&manifest.id)
-            .filter(|e| e.installed)
-            .cloned();
-        let kept = before
-            .as_ref()
-            .filter(|e| e.profile != ProfileName::Foreign && e.version != manifest.version)
-            .and_then(|e| {
-                let bytes = core.store.load_manifest(&manifest.id).ok()?;
-                Some(crate::previous::Kept::of(e, bytes))
-            });
+        let (before, kept) = crate::previous::kept_before(&core, manifest);
         let recorded = Self::record(&mut core, manifest, signed, profile_name);
         core.sizes.forget(&manifest.id);
         match (&recorded, swapped) {

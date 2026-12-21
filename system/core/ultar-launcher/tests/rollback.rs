@@ -55,21 +55,27 @@ fn an_app_goes_back_to_the_version_before_its_update_and_keeps_its_data() {
     assert_eq!(launcher.rollback("store.tool"), Err(LaunchError::Busy));
     launcher.stop("store.tool", Role::Ui).unwrap();
     wait_state(&launcher, "store.tool", Role::Ui, &[S::Stopped]);
+    back_and_forth(&world, &launcher, first.uid, &note);
+}
+
+/// Goes back to 1.0.0 once, and forward again by an update; then removes the app.
+fn back_and_forth(
+    world: &World,
+    launcher: &std::sync::Arc<ultar_launcher::launcher::Launcher>,
+    uid: u32,
+    note: &std::path::Path,
+) {
     let back = launcher.rollback("store.tool").unwrap();
     assert_eq!(
         (back.app.as_str(), back.version.as_str()),
         ("store.tool", "1.0.0")
     );
-    assert_eq!(
-        version(&world),
-        "1.0.0",
-        "the program of the version before"
-    );
-    assert_eq!(std::fs::read(&note).unwrap(), b"mine", "the data stays");
+    assert_eq!(version(world), "1.0.0", "the program of the version before");
+    assert_eq!(std::fs::read(note).unwrap(), b"mine", "the data stays");
     let listed = launcher.list();
     let app = listed.iter().find(|a| a.app == "store.tool").unwrap();
     assert_eq!(app.version, "1.0.0");
-    assert_eq!(app.uid, first.uid, "the user id stays");
+    assert_eq!(app.uid, uid, "the user id stays");
     // the version replaced is not kept: once only, and it comes back as an update
     assert_eq!(launcher.rollback("store.tool"), Err(NO_PREVIOUS));
     let history = launcher.history("store.tool").unwrap();
@@ -81,7 +87,7 @@ fn an_app_goes_back_to_the_version_before_its_update_and_keeps_its_data() {
     launcher
         .install(&world.package_own_program("store.tool", "1.1.0", &["run"], false))
         .unwrap();
-    assert_eq!(version(&world), "1.1.0");
+    assert_eq!(version(world), "1.1.0");
     // the app runs from the version it went back to
     launcher.start("store.tool", Role::Ui, None).unwrap();
     launcher.uninstall("store.tool", false).unwrap();

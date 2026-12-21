@@ -469,8 +469,7 @@ pub fn valid_id(id: &str) -> bool {
 /// package of a revoked key is refused, and so is every package while that list is damaged.
 pub fn install_at(uap: &Path, trusted_dir: &Path, root: &Path) -> Result<Manifest, String> {
     let revoked = revoke::on_device(trusted_dir, root)?;
-    // one read: what is unpacked is what was verified (before, the file was read a second
-    // time after the check – a file changed in between was unpacked unverified)
+    // one read: what is unpacked is what was verified (before, a second read followed the check)
     let p = open_signed_revoked(uap, trusted_dir, &revoked)?; // harte Sperre
     let m = manifest_of(&p.manifest.bytes)?;
     if !valid_id(&m.id) {
