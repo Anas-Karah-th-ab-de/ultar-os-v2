@@ -338,6 +338,8 @@ fn look_around() -> Seen {
 
 #[test]
 fn the_kernel_takes_the_filter_and_judges_by_it() {
+    // its thread runs `true`: no other test may reap that child meanwhile
+    let _only_one = crate::CHILDREN.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     // the filter stays on the thread that installs it: a thread of its own
     let seen = std::thread::spawn(|| {
         crate::set_no_new_privileges().expect("no new privileges");

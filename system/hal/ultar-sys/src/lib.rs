@@ -49,6 +49,12 @@ mod raw;
 #[cfg(test)]
 mod tests;
 
+/// Tests that create or reap children of the test process hold this: `cell::reap_any` takes
+/// *any* child, so in parallel it reaped the child `Command::status` of the seccomp test was
+/// waiting for (CI 21.12.2026: `(…, Code(0))` and `a_program_ran: false` in the same run).
+#[cfg(test)]
+pub(crate) static CHILDREN: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 pub mod cell;
 pub mod cellnet;
 pub mod fdpass;
