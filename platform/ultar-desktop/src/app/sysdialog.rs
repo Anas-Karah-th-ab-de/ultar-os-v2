@@ -180,12 +180,7 @@ impl DialogApp {
             } else if let Ok(p) = request.decode::<AskPrint>() {
                 self.ask(Question::Print(p), Some(request));
             } else if let Ok(p) = request.decode::<AskForget>() {
-                // only Settings asks this (bus policy); anyone else is refused here as well
-                if ultar_dialog_core::may_ask_forget(&caller) {
-                    self.ask(Question::Forget(p), Some(request));
-                } else {
-                    let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
-                }
+                self.ask_forget(p, request, &caller);
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
                 let a = ultar_dialog_core::authenticate_from(a, &caller);
@@ -216,6 +211,16 @@ impl DialogApp {
                 let effects = self.dialogs.pairing_over();
                 self.run_effects(effects);
             }
+        }
+    }
+
+    /// `sysdialog.memory_forget`: only Settings asks this (bus policy); anyone else is refused
+    /// here as well.
+    fn ask_forget(&mut self, p: AskForget, request: IncomingRequest, caller: &str) {
+        if ultar_dialog_core::may_ask_forget(caller) {
+            self.ask(Question::Forget(p), Some(request));
+        } else {
+            let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
         }
     }
 
@@ -299,45 +304,9 @@ impl DialogApp {
             Some(Question::Keep { .. })
         );
         let now = self.clock.now_ms();
-        let pairing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::BtPair(_))
-        );
-        let offered = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Handoff(_))
-        );
-        let signing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::DocSign(_))
-        );
-        let printing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Print(_))
-        );
-        let forgetting = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Forget(_))
-        );
+        let yes = accept(self.dialogs.current().map(|e| &e.question));
         match (target, kind) {
-            (Some(Target::AllowOnce), ActionKind::Activated) if pairing => {
-                self.dialogs.answer(Answer::BtPair(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) if offered => {
-                self.dialogs.answer(Answer::Handoff(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) if signing => {
-                self.dialogs.answer(Answer::DocSign(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) if printing => {
-                self.dialogs.answer(Answer::Print(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) if forgetting => {
-                self.dialogs.answer(Answer::Forget(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) => {
-                self.dialogs.answer(Answer::Permission(Decision::AllowOnce))
-            }
+            (Some(Target::AllowOnce), ActionKind::Activated) => self.dialogs.answer(yes),
             (Some(Target::AllowAlways), ActionKind::Activated) => self
                 .dialogs
                 .answer(Answer::Permission(Decision::AllowAlways)),
@@ -435,5 +404,17 @@ mod tests {
     fn auth_results_are_distinct() {
         use ultar_bus::messages::sysdialog::AuthResult;
         assert_ne!(AuthResult::Authorized, AuthResult::Cancelled);
+    }
+}
+
+/// The answer "Allow" / "Pair" / "Accept" / "Sign" / "Print" / "Forget" gives for `question`.
+fn accept(question: Option<&Question>) -> Answer {
+    match question {
+        Some(Question::BtPair(_)) => Answer::BtPair(true),
+        Some(Question::Handoff(_)) => Answer::Handoff(true),
+        Some(Question::DocSign(_)) => Answer::DocSign(true),
+        Some(Question::Print(_)) => Answer::Print(true),
+        Some(Question::Forget(_)) => Answer::Forget(true),
+        _ => Answer::Permission(Decision::AllowOnce),
     }
 }

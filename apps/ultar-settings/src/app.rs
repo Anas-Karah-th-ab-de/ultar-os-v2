@@ -294,6 +294,26 @@ impl App {
         Ok(())
     }
 
+    /// The answers of what runs beside the page: the microphone's level, a Wi-Fi join, the
+    /// question before forgetting what the helper keeps.
+    fn poll_jobs(&mut self) -> Result<(), AppError> {
+        let answers = {
+            let mut c = Ctl {
+                state: &mut self.state,
+                ports: &mut self.ports,
+                ui: &mut self.ui,
+                view: &self.view,
+            };
+            update::poll_level(&mut c);
+            let forgot = update::poll_forget(&mut c);
+            [update::poll_join(&mut c), forgot]
+        };
+        for out in answers.into_iter().flatten() {
+            self.apply(out)?;
+        }
+        Ok(())
+    }
+
     /// Follows the services: settings changed elsewhere (a revert after 15 s, quick
     /// settings), new displays, update progress. Rebuilds only when what is shown changed.
     pub fn poll(&mut self) -> Result<(), AppError> {
@@ -313,20 +333,7 @@ impl App {
         if let Some(out) = update::poll_trial(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
-        let joined = {
-            let mut c = Ctl {
-                state: &mut self.state,
-                ports: &mut self.ports,
-                ui: &mut self.ui,
-                view: &self.view,
-            };
-            update::poll_level(&mut c);
-            let forgot = update::poll_forget(&mut c);
-            (update::poll_join(&mut c), forgot)
-        };
-        for out in [joined.0, joined.1].into_iter().flatten() {
-            self.apply(out)?;
-        }
+        self.poll_jobs()?;
         if let Some(out) = update::poll_summary(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
