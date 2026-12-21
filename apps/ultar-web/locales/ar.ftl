@@ -98,3 +98,5 @@ web.menu = قائمة المتصفح
 web.menu.zoom_out = أصغر
 web.menu.zoom_in = أكبر
 web.menu.zoom_reset = التكبير {percent} % – العودة إلى 100 %
+web.menu.zoom = التكبير
+web.menu.zoom_percent = {percent} %

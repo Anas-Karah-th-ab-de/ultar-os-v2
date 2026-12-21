@@ -7,11 +7,18 @@ use crate::fs::Loc;
 use crate::model::{JobKind, State};
 use ultar_ui::event::ActionKind;
 
-/// "Send to ▸ device" (board ExplorerSendTo, B9): every selected plain file goes to the
-/// paired device `device` (the mesh takes files, a folder is left out). Nothing in the trash,
-/// and never from a picker window, which answers its request and does nothing else.
+/// "Send to ▸ device" (board ExplorerSendTo, B9): every selected file goes to the paired,
+/// connected device `device`; a selected folder sends the files in it (the mesh takes files,
+/// see [`crate::app_effects`]). Nothing in the trash, nothing to a device that is not
+/// connected, and never from a picker window, which answers its request and does nothing
+/// else.
 pub fn send_to_device(s: &State, device: &str) -> Vec<Effect> {
-    if device.is_empty() {
+    let away = s
+        .outside
+        .devices
+        .iter()
+        .any(|d| d.id == device && !d.reachable);
+    if device.is_empty() || away {
         return Vec::new();
     }
     sendable(s)
@@ -23,8 +30,8 @@ pub fn send_to_device(s: &State, device: &str) -> Vec<Effect> {
         .collect()
 }
 
-/// The selected plain files "Send to" offers to a device now (not in the trash, not in a
-/// picker window).
+/// The selected files and folders "Send to" offers to a device now (not in the trash, not in
+/// a picker window; a link or anything else is left out).
 pub fn sendable(s: &State) -> Vec<Loc> {
     if s.in_trash() || s.outside.pick.is_some() {
         return Vec::new();
@@ -32,8 +39,12 @@ pub fn sendable(s: &State) -> Vec<Loc> {
     s.selected
         .iter()
         .filter(|n| {
-            s.item(n)
-                .is_some_and(|i| i.entry.kind == crate::fs::Kind::File)
+            s.item(n).is_some_and(|i| {
+                matches!(
+                    i.entry.kind,
+                    crate::fs::Kind::File | crate::fs::Kind::Folder
+                )
+            })
         })
         .filter_map(|n| s.folder.child(n).ok())
         .collect()
@@ -64,11 +75,12 @@ pub(crate) fn send_drive(s: &State, id: u32) -> Option<Vec<Effect>> {
     ))])
 }
 
-/// The device of the entry `id` of the submenu of "Send to device".
+/// The device of the entry `id` of the submenu of "Send to device" – only a connected one (a
+/// greyed-out entry chooses nothing).
 pub(crate) fn send_target(s: &State, id: u32) -> Option<String> {
     let index = id.checked_sub(crate::action::SEND_TARGET)?;
     let device = s.outside.devices.get(usize::try_from(index).ok()?)?;
-    Some(device.id.clone())
+    device.reachable.then(|| device.id.clone())
 }
 
 /// The clicks of the start page, "This device", the search everywhere and the preview pane

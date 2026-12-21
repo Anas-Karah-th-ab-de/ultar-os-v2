@@ -55,19 +55,8 @@ pub fn job_done(
             offers_undo && n > 0,
         ));
     }
-    let wrong = report
-        .failed
-        .first()
-        .is_some_and(|(_, e)| *e == FsError::WrongPassword);
-    s.dialog = if let (true, JobKind::Unlock(archive, _)) = (wrong, &kind) {
-        // the same question again, "Wrong password" under the field (board ArchivePassword)
-        Some(Dialog::Password(archive.clone(), None, true))
-    } else if let (true, JobKind::ExtractOne(archive, path, _, into)) = (wrong, &kind) {
-        Some(Dialog::Password(
-            archive.clone(),
-            Some((path.clone(), into.clone())),
-            true,
-        ))
+    s.dialog = if let Some(again) = ask_again(report, &kind) {
+        Some(again)
     } else if let Some((_, to)) = report.conflicts.first() {
         let sources = report.conflicts.iter().map(|(f, _)| f.clone()).collect();
         let job = match kind {
@@ -89,6 +78,24 @@ pub fn job_done(
         .filter_map(|(_, to)| to.name().map(str::to_owned))
         .collect();
     vec![Effect::Reload]
+}
+
+/// A wrong password: the same question again, "Wrong password" under the field (board
+/// ArchivePassword) – for the whole archive or the one entry being taken out.
+fn ask_again(report: &Report, kind: &JobKind) -> Option<Dialog> {
+    let wrong = report
+        .failed
+        .first()
+        .is_some_and(|(_, e)| *e == FsError::WrongPassword);
+    match (wrong, kind) {
+        (true, JobKind::Unlock(archive, _)) => Some(Dialog::Password(archive.clone(), None, true)),
+        (true, JobKind::ExtractOne(archive, path, _, into)) => Some(Dialog::Password(
+            archive.clone(),
+            Some((path.clone(), into.clone())),
+            true,
+        )),
+        _ => None,
+    }
 }
 
 /// "Extract" unpacks the one selected archive into a new folder beside it; "Compress" packs

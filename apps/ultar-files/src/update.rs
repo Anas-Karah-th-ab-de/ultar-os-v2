@@ -463,7 +463,7 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
         }
         // the entry opens its submenu of devices; chosen itself (one device), it sends there
         Command::SendToDevice => match s.outside.devices.as_slice() {
-            [one] => send_to_device(s, &one.id),
+            [one] if one.reachable => send_to_device(s, &one.id),
             _ => Vec::new(),
         },
         Command::Eject => match &s.folder.area {

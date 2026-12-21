@@ -94,20 +94,23 @@ pub trait PickPort {
     fn picked(&mut self, answer: ultar_bus::messages::filepick::Picked) -> Result<(), PortError>;
 }
 
-/// A paired device of the person a file can be sent to right now.
+/// A paired device of the person that keeps files (board ExplorerSendTo: a device that is
+/// not connected now is shown greyed out, nothing is sent to it).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Device {
     /// Its id in the mesh.
     pub id: String,
     /// Its name (data).
     pub name: String,
+    /// Connected now: a file can be sent to it.
+    pub reachable: bool,
 }
 
 /// The device mesh, for "Send to device". The mesh reaches no file: the launcher makes a
 /// ticket for the one file the person chose here, and the mesh redeems it
 /// (`launcher.file_ticket`, `mesh.send_file`).
 pub trait MeshPort {
-    /// The paired, connected devices that take files.
+    /// The paired devices that take files, connected or not ([`Device::reachable`]).
     fn devices(&mut self) -> Vec<Device>;
     /// Offers the file at `place` (its path as the device's services see it) to `device`:
     /// `Ok(true)` offered – that device asks its person; `Ok(false)` it cannot take it now.

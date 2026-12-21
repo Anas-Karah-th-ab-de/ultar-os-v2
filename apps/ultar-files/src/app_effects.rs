@@ -48,24 +48,10 @@ impl App {
                 Effect::Picked(loc) => self.picked(loc),
                 Effect::SendToDevice { item, device } => self.send_item(&item, &device),
                 Effect::Peek(archive) => self.peek(archive),
-                Effect::Unpack(archive) => {
-                    if crate::fs::archive_more::locked(&self.fs, &archive) {
-                        self.state.dialog =
-                            Some(crate::model::Dialog::Password(archive, None, false));
-                    } else {
-                        self.apply(vec![Effect::Job(JobKind::Extract(archive))]);
-                    }
-                }
+                Effect::Unpack(archive) => self.unpack(archive, None),
                 Effect::TogglePin => self.toggle_pin(),
                 Effect::ExtractOne(archive, path, into) => {
-                    let entry = (path, Some(into));
-                    if crate::fs::archive_more::locked(&self.fs, &archive) {
-                        let ask = crate::model::Dialog::Password(archive, Some(entry), false);
-                        self.state.dialog = Some(ask);
-                    } else {
-                        let job = JobKind::ExtractOne(archive, entry.0, None, entry.1);
-                        self.apply(vec![Effect::Job(job)]);
-                    }
+                    self.unpack(archive, Some((path, Some(into))));
                 }
                 Effect::Format(id, name, wipe) => {
                     let started = self.ports.volumes.format(&id, &name, wipe).unwrap_or(false);
@@ -169,16 +155,39 @@ impl App {
         }
     }
 
-    /// Hands the open sheet's file and choices to the service.
-    /// Offers `item` – the file the person chose here – to the paired device. The mesh
-    /// gets no place: the launcher makes a ticket for this one file, good once.
+    /// Unpacks `archive` – all of it, or the one `entry` into its folder (boards
+    /// ArchivePeek, ArchivePassword); a locked archive asks for its password first.
+    fn unpack(&mut self, archive: Loc, entry: Option<(String, Option<Loc>)>) {
+        if crate::fs::archive_more::locked(&self.fs, &archive) {
+            self.state.dialog = Some(crate::model::Dialog::Password(archive, entry, false));
+            return;
+        }
+        let job = match entry {
+            None => JobKind::Extract(archive),
+            Some((path, into)) => JobKind::ExtractOne(archive, path, None, into),
+        };
+        self.apply(vec![Effect::Job(job)]);
+    }
+
+    /// Offers `item` – the file the person chose here, or each file in the folder the
+    /// person chose (board ExplorerSendTo) – to the paired device. The mesh gets no place:
+    /// the launcher makes a ticket for each one file, good once.
     fn send_item(&mut self, item: &Loc, device: &str) {
-        let place = crate::pick::host_path(item, &self.state.drives);
-        let sent = place
-            .ok_or(PortError::Refused)
-            .and_then(|place| self.ports.mesh.send(&place, device));
+        let mut files = Vec::new();
+        files_in(&self.fs, item, SEND_DEPTH, &mut files);
+        let mut sent = Ok(!files.is_empty());
+        for file in &files {
+            let place = crate::pick::host_path(file, &self.state.drives);
+            sent = place
+                .ok_or(PortError::Refused)
+                .and_then(|place| self.ports.mesh.send(&place, device));
+            if !matches!(sent, Ok(true)) {
+                break;
+            }
+        }
         let key = match sent {
             Ok(true) => "files.notice.sent",
+            Ok(false) if files.is_empty() => "files.notice.send_failed",
             Ok(false) => "files.notice.send_no_device",
             Err(_) => "files.notice.send_failed",
         };
@@ -186,6 +195,7 @@ impl App {
         self.state.notice = Some(update::notice_of(key, name));
     }
 
+    /// Hands the open sheet's file and choices to the service.
     fn foreign_install(&mut self) {
         if let Some(Dialog::Foreign(sheet)) = &self.state.dialog {
             let (path, choices) = (sheet.path.clone(), sheet.choices.clone());
@@ -511,4 +521,27 @@ fn port_failed(e: PortError) -> Dialog {
         PortError::NotInstalled | PortError::Refused => FsError::Permission,
     };
     Dialog::Failed(fs_error, 1)
+}
+
+/// How deep "Send to ▸ device" goes into a folder, and how many files it sends at most.
+const SEND_DEPTH: usize = 16;
+const SEND_MAX: usize = 1000;
+
+/// The plain files at `loc`: `loc` itself when it is one, else the files in the folder and
+/// its folders (links are never followed; at most [`SEND_MAX`]).
+fn files_in(fs: &Fs, loc: &Loc, depth: usize, out: &mut Vec<Loc>) {
+    let Ok(entry) = fs.stat(loc) else { return };
+    match entry.kind {
+        crate::fs::Kind::File if out.len() < SEND_MAX => out.push(loc.clone()),
+        crate::fs::Kind::Folder if depth > 0 => {
+            let mut entries = fs.list(loc).unwrap_or_default();
+            entries.sort_by(|a, b| a.name.cmp(&b.name));
+            for e in entries {
+                if let Ok(child) = loc.child(&e.name) {
+                    files_in(fs, &child, depth - 1, out);
+                }
+            }
+        }
+        _ => {}
+    }
 }

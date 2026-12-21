@@ -251,8 +251,8 @@ pub fn item_menu(s: &State) -> Menu {
 }
 
 /// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
-/// there) and one entry per paired, connected device that keeps files (the selected files go
-/// there) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
+/// there) and one entry per paired device that keeps files (the selected files and the files
+/// of the selected folders go there; a device not connected now is greyed out) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
 fn send_entry(s: &State) -> Option<MenuItem> {
     let mut items: Vec<MenuItem> = crate::update::send_drives(s)
         .into_iter()
@@ -264,7 +264,14 @@ fn send_entry(s: &State) -> Option<MenuItem> {
     if !crate::update::sendable(s).is_empty() {
         let first = items.len();
         items.extend(s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
-            MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name)).icon(IconId::Phone)
+            let item = MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name));
+            let item = item.icon(IconId::Phone);
+            // not connected now: shown greyed out (board ExplorerSendTo)
+            if d.reachable {
+                item
+            } else {
+                item.disabled()
+            }
         }));
         if first > 0 && items.len() > first {
             items[first] = items[first].clone().separated();

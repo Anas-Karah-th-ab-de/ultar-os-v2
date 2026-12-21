@@ -35,9 +35,18 @@ fn run(app: &mut App, name: &str, cmd: Command) {
     act(app, items, ActionKind::MenuChosen(cmd.id()));
 }
 
-#[test]
-fn files_peek_extract_takes_one_file_out_beside_the_archive() {
-    let root = Root::new();
+/// Opens the contents of `office.zip` and clicks "Extract" of the entry `path`.
+fn extract_entry(app: &mut App, path: &str) {
+    run(app, "office.zip", Command::Peek);
+    let Some(Dialog::Contents(_, listing)) = &app.state.dialog else {
+        panic!("{:?}", app.state.dialog);
+    };
+    let at = listing.entries.iter().position(|e| e.path == path).unwrap();
+    let one = node(app, &Target::PeekEntry(at));
+    click(app, one);
+}
+
+fn office(root: &Root) {
     root.write(
         "documents/office.zip",
         &zip(
@@ -45,24 +54,24 @@ fn files_peek_extract_takes_one_file_out_beside_the_archive() {
             None,
         ),
     );
+}
+
+#[test]
+fn files_peek_extract_takes_one_file_out_beside_the_archive() {
+    let root = Root::new();
+    office(&root);
     let mut app = window(&root, Lang::Ar);
     run(&mut app, "office.zip", Command::Peek);
     let Some(Dialog::Contents(_, listing)) = &app.state.dialog else {
         panic!("{:?}", app.state.dialog);
     };
-    let at = listing
-        .entries
-        .iter()
-        .position(|e| e.path == "contract.docx")
-        .unwrap();
     // every file of the list has its own "Extract", folders have none
     let files = listing.entries.iter().filter(|e| !e.folder).count();
     let buttons = (0..listing.entries.len())
         .filter(|i| app.built().node(&Target::PeekEntry(*i)).is_some())
         .count();
     assert_eq!(buttons, files);
-    let one = node(&app, &Target::PeekEntry(at));
-    click(&mut app, one);
+    extract_entry(&mut app, "contract.docx");
     // the window is the system's folder choice now, at the archive's folder
     let pick = app.state.outside.pick.clone().expect("folder choice");
     assert!(pick.local.is_some());
@@ -90,18 +99,15 @@ fn files_peek_extract_takes_one_file_out_beside_the_archive() {
         app.state.notice.as_ref().map(|n| n.key),
         Some("files.notice.extracted")
     );
-    // another place chosen: the file lands there
-    run(&mut app, "office.zip", Command::Peek);
-    let Some(Dialog::Contents(_, listing)) = &app.state.dialog else {
-        panic!();
-    };
-    let at = listing
-        .entries
-        .iter()
-        .position(|e| e.path == "pictures/front.png")
-        .unwrap();
-    let one = node(&app, &Target::PeekEntry(at));
-    click(&mut app, one);
+}
+
+/// The system's folder choice decides where the one file goes; "Cancel" writes nothing.
+#[test]
+fn files_peek_extract_puts_the_file_where_the_person_chooses() {
+    let root = Root::new();
+    office(&root);
+    let mut app = window(&root, Lang::Ar);
+    extract_entry(&mut app, "pictures/front.png");
     let downloads = app
         .state
         .places
@@ -116,14 +122,14 @@ fn files_peek_extract_takes_one_file_out_beside_the_archive() {
         std::fs::read(root.path("downloads/front.png")).unwrap(),
         b"png"
     );
+    assert!(!exists(&root.path("documents/front.png")), "not beside it");
     // "Cancel" of the choice writes nothing and keeps the window
     let mut app = window(&root, Lang::Ar);
-    run(&mut app, "office.zip", Command::Peek);
-    let one = node(&app, &Target::PeekEntry(1));
-    click(&mut app, one);
+    extract_entry(&mut app, "contract.docx");
     let cancel = node(&app, &Target::PickCancel);
     click(&mut app, cancel);
     assert!(app.state.outside.pick.is_none() && !app.is_done());
+    assert!(!exists(&root.path("documents/contract.docx")));
 }
 
 #[test]

@@ -25,6 +25,7 @@ fn pc() -> Device {
     Device {
         id: "pc".into(),
         name: "PC".into(),
+        reachable: true,
     }
 }
 
@@ -39,13 +40,11 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
     assert!(app.send_targets().is_empty(), "no device: nothing to offer");
     fake.borrow_mut().mesh_devices = vec![pc()];
     assert_eq!(app.send_targets(), vec![pc()]);
-    // nothing selected, a folder: nothing is sent (the mesh takes files)
-    for selected in [vec![], vec!["sub"]] {
-        app.state.selected = selected.into_iter().map(str::to_owned).collect();
-        app.send_to_device("pc");
-        assert!(fake.borrow().sent.is_empty());
-        assert_eq!(notice(&app), None);
-    }
+    // nothing selected: nothing is sent
+    app.state.selected = Vec::new();
+    app.send_to_device("pc");
+    assert!(fake.borrow().sent.is_empty());
+    assert_eq!(notice(&app), None);
     // the one file the person selected, named by its place
     app.state.selected = vec!["b.txt".into()];
     app.send_to_device("");
@@ -64,7 +63,8 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
     app.send_to_device("phone");
     assert_eq!(fake.borrow().sent.len(), 1);
     assert_eq!(notice(&app), Some("files.notice.send_no_device"));
-    // several files (board ExplorerSendTo, B9): each is offered; a folder among them is left out
+    // several files and a folder (board ExplorerSendTo, B9): each file is offered, and each
+    // file in the folder (the mesh takes files)
     app.state.selected = ["b.txt", "c.txt", "sub"].map(str::to_owned).to_vec();
     app.send_to_device("pc");
     let sent: Vec<String> = fake.borrow().sent[1..]
@@ -75,9 +75,59 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
         sent,
         [
             "/data/ultar/areas/documents/b.txt",
-            "/data/ultar/areas/documents/c.txt"
+            "/data/ultar/areas/documents/c.txt",
+            "/data/ultar/areas/documents/sub/x.txt"
         ]
     );
+}
+
+/// Board ExplorerSendTo: a paired device that is not connected now is named greyed out; its
+/// entry chooses nothing and nothing is sent to it. Connected again, it takes files.
+#[test]
+fn a_device_that_is_not_connected_is_greyed_out_and_gets_nothing() {
+    let root = root();
+    let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some("files://documents/"));
+    let entry = Command::SendToDevice.id();
+    let away = Device {
+        reachable: false,
+        ..phone()
+    };
+    fake.borrow_mut().mesh_devices = vec![pc(), away];
+    app.poll().unwrap();
+    app.state.selected = vec!["b.txt".into()];
+    let shown = menu(&app);
+    let send = shown.iter().find(|i| i.id == entry).unwrap();
+    let devices = &send.submenu.as_ref().unwrap().items;
+    let state: Vec<(u32, bool)> = devices.iter().map(|i| (i.id, i.disabled)).collect();
+    assert_eq!(
+        state,
+        [
+            (SEND_DRIVE, false),
+            (SEND_TARGET, false),
+            (SEND_TARGET + 1, true)
+        ]
+    );
+    // the greyed-out entry, chosen anyway, and the call by its id: nothing is sent
+    let items = app.built().items.unwrap();
+    act(
+        &mut app,
+        items,
+        ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET + 1),
+    );
+    app.send_to_device("phone");
+    assert!(fake.borrow().sent.is_empty());
+    // counter-check: the connected PC takes the file
+    act(
+        &mut app,
+        items,
+        ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET),
+    );
+    assert_eq!(fake.borrow().sent.len(), 1);
+    // connected again: the phone takes it too
+    fake.borrow_mut().mesh_devices[1].reachable = true;
+    app.poll().unwrap();
+    app.send_to_device("phone");
+    assert_eq!(fake.borrow().sent.len(), 2);
 }
 
 #[test]
@@ -100,6 +150,7 @@ fn phone() -> Device {
     Device {
         id: "phone".into(),
         name: "KM One".into(),
+        reachable: true,
     }
 }
 
@@ -145,8 +196,8 @@ fn choose_by_keys(app: &mut App, shown: &[MenuItem], entry: u32, down: usize) {
     menu_key(app, Key::Enter);
 }
 
-/// "Send to ▸" (board ExplorerSendTo): the drive first, then the devices; devices only while
-/// a plain file is selected; nowhere to send to: no entry – nothing in the menu that does
+/// "Send to ▸" (board ExplorerSendTo): the drive first, then the devices; devices while a
+/// file or a folder is selected; nowhere to send to: no entry – nothing in the menu that does
 /// nothing.
 #[test]
 fn the_entry_offers_the_drives_and_the_devices() {
@@ -172,9 +223,12 @@ fn the_entry_offers_the_drives_and_the_devices() {
             [SEND_DRIVE, SEND_TARGET, SEND_TARGET + 1]
         );
     }
-    // a folder alone goes to the drive, not to a device
+    // a folder alone goes to the drive and to the devices (its files)
     app.state.selected = vec!["sub".into()];
-    assert_eq!(submenu_ids(&menu(&app), entry), [SEND_DRIVE]);
+    assert_eq!(
+        submenu_ids(&menu(&app), entry),
+        [SEND_DRIVE, SEND_TARGET, SEND_TARGET + 1]
+    );
     // the drive copies the selection to its top
     app.state.selected = ["b.txt", "sub"].map(str::to_owned).to_vec();
     let items = app.built().items.unwrap();

@@ -98,3 +98,5 @@ web.menu = Browsermenü
 web.menu.zoom_out = Kleiner
 web.menu.zoom_in = Größer
 web.menu.zoom_reset = Zoom {percent} % – zurück auf 100 %
+web.menu.zoom = Zoom
+web.menu.zoom_percent = {percent} %
