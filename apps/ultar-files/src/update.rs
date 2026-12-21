@@ -406,7 +406,7 @@ pub fn send_drives(s: &State) -> Vec<usize> {
 /// The entry `id` of "Send to ▸" that names a drive: the selection is copied to its top.
 fn send_drive(s: &State, id: u32) -> Option<Vec<Effect>> {
     let index = usize::try_from(id.checked_sub(crate::action::SEND_DRIVE)?).ok()?;
-    if index >= crate::action::SEND_DRIVE - crate::action::SEND_TARGET {
+    if index >= (crate::action::SEND_DRIVE - crate::action::SEND_TARGET) as usize {
         return None;
     }
     let drive = send_drives(s).into_iter().find(|i| *i == index)?;
