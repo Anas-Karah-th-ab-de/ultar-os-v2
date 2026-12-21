@@ -1,6 +1,6 @@
 # Settings – what takes effect, what waits, what is hidden
 
-Status: 2026-12-10 · checked against `main` 1b79a82d (the Settings app side; the rows of the other services as of 2026-12-05, `main` ddef2a80) · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`; not run on 2026-12-10); Linux (tests named per row; `cargo test -p ultar-settings` 2026-12-10); most rows not seen on a device
+Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d (the Settings app side; the rows of the other services as of 2026-12-05, `main` ddef2a80) · Evidence: QEMU (`tools/kern-test/settings-e2e.sh`, `SETTINGS: ALLES OK`, a step of `ci.sh`; not run on 2026-12-10); Linux (tests named per row; `cargo test -p ultar-settings` 2026-12-10); most rows not seen on a device
 
 ## Purpose
 
@@ -88,7 +88,7 @@ its line from section 2 to section 1.
 | Emergency | `emergency.on_lock_screen`, `.contact_name`, `.contact_phone`, `.medical` | lock screen | the cover's Emergency button opens a panel showing exactly the stored contact and medical details – nothing else – without unlocking; off: the button is disabled with the reason | desktop `lock/emergency.rs`, `lock/view.rs`; settings-e2e |
 | Emergency | `emergency.number` | call service + lock screen | `call.emergency` carries no number: calld reads and validates it itself (digits, optional `+`, 3–16; invalid → 112) and dials it on the mobile network (slot 1, else 2); the lock screen shows the outcome | calld `emergency.rs`, `tests/service.rs`; settings-e2e |
 | Emergency | `emergency.sos_light` | lock screen | while the emergency call is placed or active, the screen flashes SOS (··· −−− ···, 200 ms unit) – the screen is the light the lock screen owns; the flash ends when `call.state` no longer lists the call | desktop `lock/emergency.rs` tests, settings-e2e |
-| Updates | "Check now", "Update from a drive", "Download", "Install", state line | update service | `update.check`, `update.offline`, `update.download`, `update.apply`, `update.progress`; a refusal is said with the updater's text (`update.error.*`) | settings `tests/groups.rs`, `tests/changes.rs` (fake service), `service::update_contract` tests (real bus, updater double) |
+| Updates | "Check now", "Update from a drive", "Download", "Install", state line | update service | `update.check`, `update.offline`, `update.download`, `update.apply`, `update.progress`; a refusal is said with the updater's text (`update.error.*`) | settings `tests/groups.rs`, `tests/changes.rs` (fake service), `service::update_contract_tests` (real bus, updater double) |
 | Updates | `updates.auto_system`, `.window.from`, `.window.until`, `.channel`, `.metered`, `.offline_usb`, `.notify` | update service | reads them at start and on `settings.changed` and maps them onto its policy under the ceiling of `/etc/ultar/update.conf`; `notify` posts through notifyd, `offline_usb` offers a bundle from a plugged-in drive | ultar-update `tests/settings_follow.rs` (real bus), settings-e2e |
 | Updates | `updates.auto_apps` | the Store | `apps/ultar-store` follows it (and the shared `updates.metered`, `updates.window.from`/`.until`) at start and on `settings.changed` (`src/settings.rs`, `src/follow.rs`); installs available app updates by itself under the same window and metered rules as the system updater — off = only offer updates; `net.state` gives the metered flag | store `settings.rs` + `tests/transitions2.rs`, settings-e2e |
 | Assistant | `assistant.model` (small/medium/large) | llm-bus | reads it at start and on `settings.changed`; the largest installed model of the chosen class answers (the `model` field of the completion) and `llm.state` reports it; a class with no installed model leaves the model service's own pick | llm-bus `choice.rs`/`backend.rs` tests, `tests/process.rs` (real bus + stand-in model socket), settings-e2e |
@@ -182,7 +182,10 @@ formats (`region.format.numbers`, `.currency`, `.measurement`, `.paper`, `region
 the other power timeouts and actions (`power.screen_dim_after`, `.suspend_*`, `.lid_action`,
 `.button_action`, `.charge_limit.*`, `.auto_saver.*`), the other `windows.*` and `workspaces.*`, the
 notification schedule, lock-screen and per-app rows, and the privacy switches except the phone's
-location. Each needs its consumer first (a wallpaper picker, a timer in the power service, the
+location and the camera (`privacy.camera` is followed by `ultar-camerad` since 2026-12-21: off, no app gets
+pictures, running streams end and `camera.prepare` says there is no camera; on, the person's per-app answers
+decide again; the service reads the value at start with `settings.get` and follows `settings.changed`;
+`ultar-camerad` `tests/process.rs` `the_privacy_switch_takes_the_camera_from_every_app`). Each needs its consumer first (a wallpaper picker, a timer in the power service, the
 compositor's window rules, the notification service's per-app policy, …).
 
 The wallpaper rows (`appearance.wallpaper.mode`, `.picture`, `.custom_path`, `.slideshow_folder`,
@@ -306,3 +309,5 @@ calls is said with that service's own text (`settings-installer.md`, Settings).
   Ctrl+Shift beside Super+Space.
 - 2026-12-10: `search.source.files` followed by the shell (the names of the person's file areas); `search.file_places`
   still waits.
+- 2026-12-21 (FN-11, branch `offen/fn11-apps`): `privacy.camera` followed by `ultar-camerad` (OFFEN-PLAN 11.12);
+  `privacy.microphone`, `privacy.sensors` and `search.file_places` still wait.

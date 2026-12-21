@@ -10,7 +10,7 @@
 
 use crate::config::Config;
 use crate::error::{LaunchError, PackageError};
-use crate::launcher::Launcher;
+use crate::launcher::{lock, Launcher};
 use crate::profile::ProfileName;
 use crate::version::order as version_order;
 use serde::Deserialize;
@@ -130,6 +130,7 @@ impl Launcher {
         remove(&old);
         ultar_i18n::registry::rescan();
         self.note_locale("launcher.locale_installed", &package.tag);
+        self.tell_locales(&package.tag, true);
         Ok(InstallReply {
             app: package.tag.clone(),
             uid: 0,
@@ -146,6 +147,7 @@ impl Launcher {
         remove(&dir);
         ultar_i18n::registry::rescan();
         self.note_locale("launcher.locale_removed", tag);
+        self.tell_locales(tag, false);
         Some(0)
     }
 
@@ -174,6 +176,17 @@ impl Launcher {
             .collect();
         packs.sort_by(|a, b| a.app.cmp(&b.app));
         packs
+    }
+
+    /// Tells the programs that show text (`launcher.locales`, OFFEN-PLAN 1.10): they read
+    /// their packs again and leave a removed language at once. Without a bus nothing is said.
+    fn tell_locales(&self, tag: &str, installed: bool) {
+        if let Some(bus) = lock(&self.bus).as_ref() {
+            let _ = bus.publish_unconfirmed(&ultar_bus::messages::launcher::LocalesChanged {
+                tag: tag.to_owned(),
+                installed,
+            });
+        }
     }
 
     fn note_locale(&self, key: &'static str, tag: &str) {
