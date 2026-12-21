@@ -1,9 +1,12 @@
 //! Sound bridge of a device handle: the sound card's driver (Intel HDA) runs as a process, the
-//! node `/dev/ultar/pcm` (`svcdev/pcm.rs`) stays in the kernel. A second place serves a USB sound
-//! card of a USB host controller's driver process: its node is `/dev/ultar/pcm-usb0`
-//! (`mic-usb0` for one that only records), so a headset never hides the built-in card; unplugged,
-//! the process takes it away (`UPCI_SND_DETACH`). The node with its rights, its single opener
-//! and its format (48 kHz, 16 bit, stereo interleaved, little endian).
+//! node `/dev/ultar/pcm` (`svcdev/pcm.rs`) stays in the kernel. Up to [`MAX_USB`] more places serve
+//! the USB sound cards of the USB host controllers' driver processes: node `/dev/ultar/pcm-usb<N>`
+//! (`mic-usb<N>` for one that only records), so a headset never hides the built-in card; unplugged,
+//! the process takes it away (`UPCI_SND_DETACH`). A process numbers its own cards (bits 16–19 of
+//! the request, 0 for the first); the place – and with it `<N>` – is chosen here. Before HW-13 part 2
+//! (G1 2026-12-21) there was one USB place: a webcam's microphone took it and a headset behind the
+//! same hub stayed without a driver. The node with its rights, its single opener and its format
+//! (48 kHz, 16 bit, stereo interleaved, little endian).
 //!
 //! The process announces the card (`UPCI_SND_ATTACH`), asks whether a program holds the streams
 //! (`UPCI_SND_STATE`), fetches what that program wrote (`UPCI_SND_FETCH`) into its device's
@@ -39,9 +42,13 @@ pub const UPCI_SND_DELIVER: u64 = 0x5550_430e;
 pub const UPCI_SND_STATE: u64 = 0x5550_430f;
 /// The card of this handle is gone (a USB sound card unplugged): its node goes.
 pub const UPCI_SND_DETACH: u64 = 0x5550_4316;
-/// Places: the HDA card behind `/dev/ultar/pcm`, the USB card behind `/dev/ultar/pcm-usb0`.
+/// Places: the HDA card behind `/dev/ultar/pcm`; place `USB + N` behind `/dev/ultar/pcm-usb<N>`.
 pub const HDA: usize = 0;
 pub const USB: usize = 1;
+/// USB sound cards behind driver processes at most (the node names the kernel has).
+pub const MAX_USB: usize = crate::drivers::gen_xhci::uac::MAX_CARDS;
+/// Bits 16–19 of a bridge request: the process's own number of the card (0 = its first).
+const CARD_SHIFT: u64 = 16;
 /// Argument bits of `UPCI_SND_ATTACH`: the card records; (USB only) it has no output.
 const ATTACH_RECORDS: u64 = 1;
 const ATTACH_NO_OUTPUT: u64 = 2;
@@ -68,6 +75,8 @@ pub enum Refused {
 struct Card {
     /// `bus << 8 | device << 3 | function`.
     addr: u16,
+    /// The driving process's own number of the card (bits 16–19 of its requests).
+    local: u8,
     id: String,
     /// Slot of the handle that drives the card, plus one; 0: nobody.
     holder: AtomicUsize,
@@ -95,7 +104,7 @@ impl Card {
     }
 }
 
-static CARDS: [Mutex<Option<Arc<Card>>>; 2] = [Mutex::new(None), Mutex::new(None)];
+static CARDS: [Mutex<Option<Arc<Card>>>; 1 + MAX_USB] = [const { Mutex::new(None) }; 1 + MAX_USB];
 
 fn card(i: usize) -> Option<Arc<Card>> {
     CARDS.get(i)?.lock().clone()
@@ -108,9 +117,10 @@ pub fn present(i: usize) -> bool {
     card(i).is_some()
 }
 
-/// Whether the USB card's node is `pcm-usb0` (it plays) rather than `mic-usb0`; `None`: no card.
-pub fn usb_plays() -> Option<bool> {
-    card(USB).map(|c| c.plays.load(Ordering::Relaxed))
+/// Whether USB card `index`'s node is `pcm-usb<index>` (it plays) rather than `mic-usb<index>`;
+/// `None`: no such card behind a process.
+pub fn usb_plays(index: usize) -> Option<bool> {
+    card(USB + index).map(|c| c.plays.load(Ordering::Relaxed))
 }
 
 /// Opens the streams of card `i` for one program.
@@ -177,12 +187,31 @@ pub fn writable(i: usize) -> bool {
 
 // ------------------------------------------------------------------ the process's side
 
-/// The place and card the handle `b` drives.
-fn of(b: &Bound) -> Option<(usize, Arc<Card>)> {
-    (0..CARDS.len()).find_map(|i| card(i).filter(|c| c.holder.load(Ordering::Acquire) == b.slot + 1).map(|c| (i, c)))
+/// The place and card `local` the handle `b` drives.
+fn of(b: &Bound, local: u8) -> Option<(usize, Arc<Card>)> {
+    (0..CARDS.len()).find_map(|i| card(i).filter(|c| c.holder.load(Ordering::Acquire) == b.slot + 1 && c.local == local).map(|c| (i, c)))
 }
 
-fn attach(b: &Bound, arg: u64) -> i64 {
+/// The USB place for card `local` of the controller at `addr`: the one it had (a restarted process
+/// finds its node again), else the first free one whose node number the kernel's own USB driver does
+/// not use; `None`: all taken.
+fn usb_place(addr: u16, local: u8) -> Option<usize> {
+    let had = (USB..USB + MAX_USB).find(|&i| card(i).is_some_and(|c| c.addr == addr && c.local == local));
+    had.or_else(|| {
+        let kernel = crate::drivers::gen_xhci::uac::nodes();
+        (USB..USB + MAX_USB).find(|&i| card(i).is_none() && !kernel.iter().any(|n| n.0 == i - USB))
+    })
+}
+
+/// Splits a bridge request into its base and the process's card number; `None`: not a bridge
+/// request.
+pub fn split(req: u64) -> Option<(u64, u8)> {
+    let base = req & !(0xf << CARD_SHIFT);
+    let known = matches!(base, UPCI_SND_ATTACH | UPCI_SND_FETCH | UPCI_SND_DELIVER | UPCI_SND_STATE | UPCI_SND_DETACH);
+    known.then_some((base, ((req >> CARD_SHIFT) & 0xf) as u8))
+}
+
+fn attach(b: &Bound, arg: u64, local: u8) -> i64 {
     // HDA (04/03) and AC'97 (04/01, output only): the sound node; USB host (0c/03): its USB card
     let (i, most) = match (b.dev.class, b.dev.subclass) {
         (0x04, 0x03) => (HDA, ATTACH_RECORDS),
@@ -194,13 +223,22 @@ fn attach(b: &Bound, arg: u64) -> i64 {
         return -EINVAL;
     }
     let addr = (b.dev.bus as u16) << 8 | (b.dev.dev as u16) << 3 | b.dev.func as u16;
+    let i = match i {
+        HDA if local != 0 => return -EINVAL,
+        HDA => HDA,
+        _ => match usb_place(addr, local) {
+            Some(p) => p,
+            None => return -EBUSY,
+        },
+    };
     let mut slot = CARDS[i].lock();
     let c = match slot.as_ref() {
-        Some(c) if c.addr != addr => return -EBUSY,
+        Some(c) if c.addr != addr || c.local != local => return -EBUSY,
         Some(c) => c.clone(),
         None => {
             let c = Arc::new(Card {
                 addr,
+                local,
                 id: b.dev.id(),
                 holder: AtomicUsize::new(0),
                 records: AtomicBool::new(false),
@@ -226,9 +264,9 @@ fn attach(b: &Bound, arg: u64) -> i64 {
         "[pci-griff] {} -> /dev/ultar/{} ({}, treiberprozess, tonbruecke)",
         b.dev.id(),
         match (i, arg & ATTACH_NO_OUTPUT != 0) {
-            (HDA, _) => "pcm",
-            (_, false) => "pcm-usb0",
-            _ => "mic-usb0",
+            (HDA, _) => alloc::format!("pcm"),
+            (_, false) => alloc::format!("pcm-usb{}", i - USB),
+            _ => alloc::format!("mic-usb{}", i - USB),
         },
         match (arg & ATTACH_RECORDS != 0, arg & ATTACH_NO_OUTPUT != 0) {
             (true, false) => "ausgabe und eingabe",
@@ -292,13 +330,11 @@ fn deliver(c: &Card, arg: u64) -> i64 {
 
 /// The bridge's `ioctl`s of a bound handle; `None` for any other request.
 pub fn ioctl(b: &Bound, req: u64, arg: u64) -> Option<i64> {
+    let (req, local) = split(req)?;
     if req == UPCI_SND_ATTACH {
-        return Some(attach(b, arg));
+        return Some(attach(b, arg, local));
     }
-    if !matches!(req, UPCI_SND_FETCH | UPCI_SND_DELIVER | UPCI_SND_STATE | UPCI_SND_DETACH) {
-        return None;
-    }
-    let Some((i, c)) = of(b) else { return Some(-ENODEV) };
+    let Some((i, c)) = of(b, local) else { return Some(-ENODEV) };
     Some(match req {
         UPCI_SND_FETCH => fetch(&c, arg),
         UPCI_SND_DELIVER => deliver(&c, arg),
@@ -348,3 +384,4 @@ pub fn text(out: &mut String) {
         );
     }
 }
+

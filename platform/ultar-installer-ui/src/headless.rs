@@ -352,6 +352,50 @@ pub fn read_spec(path: &Path) -> Result<String, String> {
     Ok(text)
 }
 
+/// Overwrites every `password` line of the spec file at `path` in place (same bytes, same length, then
+/// `fsync`) with a comment: the clear-text password does not stay on the medium after it was read, and a
+/// spec read a second time (the stick started again) is refused (`Missing("password")`) instead of
+/// installing once more. In place rather than a new file, so that the medium's old clusters do not keep
+/// the text (HW-13 part 2, G1 2026-12-21: the spec stayed on the stick, readable for every local user of the
+/// installed system, register N-16). `Ok(n)`: lines overwritten.
+pub fn scrub_spec(path: &Path) -> std::io::Result<usize> {
+    use std::io::{Read, Seek, SeekFrom, Write};
+    let mut file = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let mut bytes = Vec::new();
+    file.by_ref().take(MAX_SPEC_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    let (scrubbed, n) = scrub_password_lines(&bytes);
+    if n > 0 {
+        file.seek(SeekFrom::Start(0))?;
+        file.write_all(&scrubbed)?;
+        file.sync_all()?;
+    }
+    Ok(n)
+}
+
+/// `bytes` with each line whose key is `password` replaced by `#` and spaces up to its old length.
+pub fn scrub_password_lines(bytes: &[u8]) -> (Vec<u8>, usize) {
+    let mut out = bytes.to_vec();
+    let mut n = 0;
+    let mut start = 0;
+    while start < out.len() {
+        let end = out[start..].iter().position(|&b| b == b'\n').map_or(out.len(), |i| start + i);
+        let line = String::from_utf8_lossy(&out[start..end]).into_owned();
+        let is_password = line
+            .split_once('=')
+            .is_some_and(|(k, _)| k.trim() == "password" && !line.trim_start().starts_with('#'));
+        if is_password {
+            let body_end = if end > start && out[end - 1] == b'\r' { end - 1 } else { end };
+            out[start] = b'#';
+            for b in &mut out[start + 1..body_end] {
+                *b = b' ';
+            }
+            n += 1;
+        }
+        start = end + 1;
+    }
+    (out, n)
+}
+
 /// Installs what `spec` says from `source` onto one of `disks` (path, name): confirms through the
 /// wizard, then writes. `say` hears one line per step, per tenth written and the disks offered.
 /// Returns the number of partitions written.
@@ -390,6 +434,33 @@ mod tests {
     use super::*;
 
     const MINIMAL: &str = "disk = nvme0n1\nerase = nvme0n1\nuser = anas\npassword = 24680135792\n";
+
+    #[test]
+    fn the_password_line_is_overwritten_in_place_and_the_spec_no_longer_installs() {
+        let text = "disk = *\nerase = *\nrequire = ultar-data\nuser = anas\npassword = geheim-12345\r\nlang = ar\n";
+        let dir = std::env::temp_dir().join(format!("scrub-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("ultar-fern.conf");
+        std::fs::write(&path, text).unwrap();
+        assert!(Spec::parse(text).is_ok());
+        assert_eq!(scrub_spec(&path).unwrap(), 1);
+        let after = std::fs::read(&path).unwrap();
+        assert_eq!(after.len(), text.len(), "same length: written over in place");
+        let after = String::from_utf8(after).unwrap();
+        assert!(!after.contains("geheim"), "{after}");
+        assert!(after.contains("user = anas") && after.contains("lang = ar"));
+        assert_eq!(Spec::parse(&after).err(), Some(SpecError::Missing("password")));
+        // a second read changes nothing more
+        assert_eq!(scrub_spec(&path).unwrap(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_comment_that_names_the_password_stays() {
+        let (out, n) = scrub_password_lines(b"# password = in a comment\nuser = u\n");
+        assert_eq!(n, 0);
+        assert_eq!(out, b"# password = in a comment\nuser = u\n");
+    }
 
     #[test]
     fn reads_the_required_keys_and_keeps_the_wizards_defaults() {

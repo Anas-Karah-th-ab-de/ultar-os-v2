@@ -120,8 +120,11 @@ impl Gather {
     pub fn event(&mut self, event: &RawEvent) -> bool {
         match event.topic.as_str() {
             FirewallState::TOPIC => {
-                let closed = event.decode::<FirewallState>().ok().map(|f| f.closed());
-                self.set(|f| f.firewall = closed)
+                let state = event.decode::<FirewallState>().ok();
+                self.set(|f| {
+                    f.firewall = state.map(|s| s.closed());
+                    f.firewall_up = state.map(|s| s.up);
+                })
             }
             Progress::TOPIC => {
                 let hint = event

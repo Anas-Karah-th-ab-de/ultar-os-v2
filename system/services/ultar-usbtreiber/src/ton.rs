@@ -1,7 +1,9 @@
 //! A USB sound card (USB Audio Class 1.0, 16-bit PCM: headset, USB speaker, microphone) behind the
 //! controller. Its node stays in the kernel (`/dev/ultar/pcm-usb0`, `mic-usb0` without an output)
-//! behind the sound bridge of the device handle (`UPCI_SND_*`); this process only moves sound. One
-//! card per controller is served (the bridge has one place for a USB card).
+//! behind the sound bridge of the device handle (`UPCI_SND_*`); this process only moves sound. Up to
+//! [`MAX_CARDS`] cards per controller, each under its own number in the bridge's requests (the kernel
+//! names the nodes `pcm-usb<N>`; before HW-13 part 2 only the first card was served and a headset
+//! behind a webcam stayed without a driver).
 //!
 //! * Plugged in: only the descriptors are read (`ultar_uac::desc`) and the card is announced.
 //! * While a program holds the node: the isochronous endpoints are configured, the alternate
@@ -44,6 +46,8 @@ const SAMPLING_FREQ: u16 = 0x0100;
 /// Completion codes: ring underrun (playing), ring overrun (recording).
 const UNDERRUN: u32 = 14;
 const OVERRUN: u32 = 15;
+/// Sound cards served per controller (the kernel's bridge has four USB places in all).
+pub(crate) const MAX_CARDS: u8 = 4;
 
 /// One running direction.
 struct Dir {
@@ -164,12 +168,12 @@ impl Dir {
         out.extend(bytes.iter().take(KEEP));
     }
 
-    /// Fetches what the program wrote until [`AHEAD_MS`] of sound wait.
-    fn feed(&mut self, c: &Controller) {
+    /// Fetches what the program wrote to card `no` until [`AHEAD_MS`] of sound wait.
+    fn feed(&mut self, c: &Controller, no: u8) {
         let want = self.choice.rate as usize * self.choice.alt.frame() * AHEAD_MS / 1000;
         let mut buf = [0u8; PAGE];
         while self.queue.len() < want {
-            let Ok(Some(n)) = c.dev.snd_fetch(&mut buf) else {
+            let Ok(Some(n)) = c.dev.snd_fetch_n(no, &mut buf) else {
                 break;
             };
             let mut card = Vec::new();
@@ -183,6 +187,8 @@ impl Dir {
 }
 
 pub(crate) struct Sound {
+    /// This process's number of the card in the bridge's requests.
+    pub(crate) no: u8,
     layout: Layout,
     play: Option<Dir>,
     record: Option<Dir>,
@@ -253,10 +259,10 @@ impl Sound {
     /// Hands recorded sound to the kernel and fetches sound to play.
     fn pump(&mut self, c: &Controller) {
         if let Some(d) = self.play.as_mut() {
-            d.feed(c);
+            d.feed(c, self.no);
         }
         for piece in self.recorded.chunks(MAX_SOUND_IO) {
-            if c.dev.snd_deliver(piece).is_err() {
+            if c.dev.snd_deliver_n(self.no, piece).is_err() {
                 break;
             }
         }
@@ -268,17 +274,19 @@ impl Usb<'_> {
     /// Announces the sound card of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn sound_attach(&mut self, d: &mut UsbDevice, cd: &[u8]) -> Option<String> {
         let layout = desc::layout(cd)?;
-        if self.devs.iter().any(|o| o.sound.is_some()) {
-            return Some("tonkarte (eine zweite wird nicht bedient)".into());
-        }
+        let taken: Vec<u8> = self.devs.iter().filter_map(|o| o.sound.as_ref().map(|s| s.no)).collect();
+        let Some(no) = free_number(&taken) else {
+            return Some(format!("tonkarte (mehr als {MAX_CARDS} werden nicht bedient)"));
+        };
         let rate = |c: &Option<Choice>| c.as_ref().map_or(0, |c| c.rate);
         let (plays, records) = (rate(&layout.play), rate(&layout.record));
-        if let Err(e) = self.c.dev.snd_attach_usb(plays > 0, records > 0) {
+        if let Err(e) = self.c.dev.snd_attach_usb_n(no, plays > 0, records > 0) {
             return Some(format!("tonkarte (nicht angemeldet: {e})"));
         }
-        let node = if plays > 0 { "pcm-usb0" } else { "mic-usb0" };
-        // the kernel names the node's path; only its name here
+        let node = if plays > 0 { "ausgabe und eingabe" } else { "nur eingabe" };
+        // the kernel chooses the node (`pcm-usb<N>`, `mic-usb<N>`) and names it in its log
         d.sound = Some(Sound {
+            no,
             layout,
             play: None,
             record: None,
@@ -286,17 +294,25 @@ impl Usb<'_> {
             refused: false,
         });
         Some(format!(
-            "tonkarte {node} (ausgabe {plays} hz, eingabe {records} hz, 0: keine)"
+            "tonkarte {no} {node} (ausgabe {plays} hz, eingabe {records} hz, 0: keine)"
         ))
     }
 
     /// Starts or stops the streams as a program opens or closes the node; while they run, moves
     /// sound between the card and the kernel.
     pub fn sound(&mut self) {
-        let Some(i) = self.devs.iter().position(|d| d.sound.is_some()) else {
+        let cards: Vec<u8> = self.devs.iter().filter_map(|d| d.sound.as_ref().map(|s| s.no)).collect();
+        for no in cards {
+            self.sound_card(no);
+        }
+    }
+
+    /// [`Self::sound`] for this process's card `no`.
+    fn sound_card(&mut self, no: u8) {
+        let Some(i) = self.devs.iter().position(|d| d.sound.as_ref().is_some_and(|s| s.no == no)) else {
             return;
         };
-        let want = self.c.dev.snd_open().unwrap_or(false);
+        let want = self.c.dev.snd_open_n(no).unwrap_or(false);
         let (running, refused) = match self.devs[i].sound.as_ref() {
             Some(s) => (s.running(), s.refused),
             None => return,
@@ -313,7 +329,7 @@ impl Usb<'_> {
             let devs = &self.devs;
             self.c.reclaim(&|s, e| known(devs, s, e));
         }
-        if let Some(s) = self.devs.iter_mut().find_map(|d| d.sound.as_mut()) {
+        if let Some(s) = self.devs.iter_mut().find_map(|d| d.sound.as_mut().filter(|s| s.no == no)) {
             if !want {
                 s.refused = false;
             }
@@ -428,5 +444,24 @@ impl Usb<'_> {
         for page in dir.pages.iter().copied().chain([dir.ring.page]) {
             self.c.a.release(page);
         }
+    }
+}
+
+/// The lowest card number not in `taken`, below [`MAX_CARDS`].
+fn free_number(taken: &[u8]) -> Option<u8> {
+    (0..MAX_CARDS).find(|n| !taken.contains(n))
+}
+
+#[cfg(test)]
+mod card_number_tests {
+    use super::*;
+
+    #[test]
+    fn a_second_and_third_card_get_their_own_numbers_up_to_four() {
+        assert_eq!(free_number(&[]), Some(0));
+        assert_eq!(free_number(&[0]), Some(1));
+        assert_eq!(free_number(&[0, 2]), Some(1));
+        assert_eq!(free_number(&[1, 0, 2]), Some(3));
+        assert_eq!(free_number(&[0, 1, 2, 3]), None);
     }
 }

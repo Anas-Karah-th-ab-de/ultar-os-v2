@@ -888,6 +888,7 @@ app.settings.security.encryption.unknown = لم يُبلَّغ عنه
 app.settings.security.firewall = جدار الحماية
 app.settings.security.firewall.proven = كل المنافذ مغلقة
 app.settings.security.firewall.task = جدار الحماية غير مفعّل
+app.settings.security.firewall.ports_open = جدار الحماية يعمل؛ منافذ مفتوحة عمدًا (مثل وصول المطوّر)
 app.settings.security.firewall.unknown = لم يُبلَّغ عنه
 app.settings.security.unsigned = الحزم غير الموقّعة
 app.settings.security.unsigned.proven = ممنوعة

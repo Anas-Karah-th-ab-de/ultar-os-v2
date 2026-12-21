@@ -47,6 +47,10 @@ struct Fat {
     fat32: bool,
     root_start: u64,
     root_secs: u64,
+    /// Data clusters of the volume and the free count of FAT32's FSInfo sector (`None`: not there
+    /// or not valid – then the FAT is counted when someone asks, `statfs`).
+    clusters: u64,
+    free_hint: Option<u64>,
 }
 
 enum Mnt {
@@ -124,7 +128,13 @@ fn try_fat(disk: usize, part: u64) -> Option<Fat> {
         return None; // FAT12 nicht unterstützt
     }
     let fat32 = clusters >= 65525;
-    Some(Fat { disk, part, bps, spc, fat_start, data_start, root_clus: le32(&b, 44) as u32, fat32, root_start, root_secs })
+    // FAT32: FSInfo (lead and struct signatures, free count; 0xffffffff = unknown)
+    let free_hint = if fat32 {
+        rd(disk, part + le16(&b, 48), 1).filter(|i| le32(i, 0) == 0x4161_5252 && le32(i, 484) == 0x6141_7272).map(|i| le32(&i, 488)).filter(|f| *f <= clusters)
+    } else {
+        None
+    };
+    Some(Fat { disk, part, bps, spc, fat_start, data_start, root_clus: le32(&b, 44) as u32, fat32, root_start, root_secs, clusters, free_hint })
 }
 
 /// The running slot's system partition (on the boot disk), taken out of `exts`, mounted through
@@ -341,6 +351,34 @@ pub fn attach_data(x: crate::ext4::Ext4) {
 }
 
 impl Fat {
+    /// `(cluster bytes, data clusters, free clusters)`: FSInfo's count, else the FAT counted.
+    fn space(&self) -> Option<(u64, u64, u64)> {
+        let free = match self.free_hint {
+            Some(f) => f,
+            None => {
+                let per = if self.fat32 { 4 } else { 2 };
+                let mut free = 0u64;
+                let mut entry = 2u64;
+                let end = self.clusters + 2;
+                while entry < end {
+                    let sec = self.fat_start + entry * per / self.bps;
+                    let chunk = crate::heap::kernel(|| rd(self.disk, sec, 64))?;
+                    let first = (entry * per % self.bps) as usize;
+                    for o in (first..chunk.len()).step_by(per as usize) {
+                        if entry >= end {
+                            break;
+                        }
+                        let v = if per == 4 { le32(&chunk, o) & 0x0fff_ffff } else { le16(&chunk, o) };
+                        free += (v == 0) as u64;
+                        entry += 1;
+                    }
+                }
+                free
+            }
+        };
+        Some((self.bps * self.spc, self.clusters, free))
+    }
+
     /// The cluster after `c` in the chain; `None` when the FAT cannot be read (an I/O error or refused
     /// memory – reading it as "end of chain" cut files short).
     fn next(&self, c: u32) -> Option<u32> {
@@ -964,6 +1002,35 @@ pub fn grow(path: &str, len: u64) -> bool {
 /// Used and allowed bytes of the RAM tree that holds `path` (a tmpfs, or the host's RAM layer for a
 /// path that is not on a writable disk); `None` for disk files and the kernel's own trees.
 /// `statfs` of a path on an ext4: (block size, blocks, free, free for everyone, inodes, free inodes).
+/// The mount point of the disk mount `path` lies in (longest match); `None`: no mount at all.
+fn mount_of(path: &str) -> Option<String> {
+    let m = MOUNTS.lock();
+    m.iter().map(|(p, _)| p).filter(|p| p.as_str() == "/" || path == p.as_str() || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|p| p.len()).cloned()
+}
+
+/// `statfs` numbers of the FAT, exFAT or NTFS volume mounted beside "/" that holds `path`:
+/// `(block size, blocks, free, available, files, free files)`. A read-only volume (exFAT, NTFS) has
+/// nothing available to write; NTFS has no free count here (0).
+pub fn mount_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
+    if tmpfs::is_private(path) || nur_ram(path) {
+        return None;
+    }
+    let m = MOUNTS.lock();
+    let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    if p == "/" {
+        return None;
+    }
+    match mnt {
+        Mnt::Fat(f) => f.space().map(|(bs, blocks, free)| (bs, blocks, free, free, 0, 0)),
+        Mnt::Exfat(x) => {
+            let (bs, blocks, free) = x.space();
+            Some((bs, blocks, free, 0, 0, 0))
+        }
+        Mnt::Ntfs(n) => Some((4096, n.bytes() / 4096, 0, 0, 0, 0)),
+        Mnt::Ext4(..) => None,
+    }
+}
+
 pub fn ext4_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
     let (i, _) = ext4_at(path)?;
     with_ext4(i, |x| x.space()).flatten()
@@ -971,6 +1038,12 @@ pub fn ext4_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
 
 pub fn ram_usage(path: &str) -> Option<(u64, u64)> {
     if path.starts_with("/proc") || path.starts_with("/dev") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && ext4_target(path).is_some() {
+        return None;
+    }
+    // a disk mounted beside "/" (a stick, another system's volumes, /boot/efi): its own numbers
+    // (`mount_space`), not the RAM layer's – read-only ones included (HW-13 part 2, G1 2026-12-21: `df`
+    // showed 24.7 GB for every /media volume and the desktop a 57-GB stick as 23.5 GB)
+    if !tmpfs::is_private(path) && !nur_ram(path) && mount_of(path).is_some_and(|m| m != "/") {
         return None;
     }
     // on the FAT test image and without a disk everything written lives in the RAM layer

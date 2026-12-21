@@ -884,6 +884,7 @@ app.settings.security.encryption.unknown = Not reported
 app.settings.security.firewall = Firewall
 app.settings.security.firewall.proven = Every port is closed
 app.settings.security.firewall.task = The firewall is not up
+app.settings.security.firewall.ports_open = The firewall is up; ports are open on purpose (e.g. developer access)
 app.settings.security.firewall.unknown = Not reported
 app.settings.security.unsigned = Unsigned packages
 app.settings.security.unsigned.proven = Forbidden

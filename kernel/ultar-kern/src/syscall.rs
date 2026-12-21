@@ -2130,6 +2130,9 @@ fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
         (0x0102_1994, 4096, quota / 4096, free, free, 1 << 20, 1 << 19)
     } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::ext4_space) {
         (kind, bs, blocks, free, avail, inodes, ifree)
+    } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::mount_space) {
+        // a FAT/exFAT/NTFS volume beside "/": its size, not the machine's memory
+        (0x4d44, bs, blocks, free, avail, inodes, ifree)
     } else {
         (kind, 4096, total / 4096, free / 4096, free / 4096, 1 << 20, 1 << 19)
     };

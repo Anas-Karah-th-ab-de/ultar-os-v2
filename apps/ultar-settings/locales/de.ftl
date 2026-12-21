@@ -884,6 +884,7 @@ app.settings.security.encryption.unknown = Nicht gemeldet
 app.settings.security.firewall = Brandmauer
 app.settings.security.firewall.proven = Alle Ports sind zu
 app.settings.security.firewall.task = Die Brandmauer ist nicht aktiv
+app.settings.security.firewall.ports_open = Die Brandmauer ist aktiv; Ports sind bewusst geöffnet (z. B. Entwicklerzugang)
 app.settings.security.firewall.unknown = Nicht gemeldet
 app.settings.security.unsigned = Unsignierte Pakete
 app.settings.security.unsigned.proven = Verboten
