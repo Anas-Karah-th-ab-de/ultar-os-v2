@@ -554,6 +554,16 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 
 ## Prüfung
 
+Auslöser der Abläufe (OFFEN-PLAN 5.10; 21.12.2026, Linux auf server1, `cargo test -p ultar-agentd` ganz grün, 112
+Unit-Tests): `flows_tests.rs` (Lesen/Schreiben der Auslöser, Ordner genau – nicht darunter, nicht daneben; ohne
+Zustimmung weder Zeit noch Ereignis, Zustimmung zu einem anderen Auslöser zählt nicht, alte Datei ohne Feld liest sich
+und wartet), `service_flows.rs` (Laufwerk/gekoppeltes Gerät als Ereignis erst nach dem ersten Stand, Nachricht nur
+SMS/Chat, empfangene Datei nur `file:///`), `tests/flow_triggers.rs` (2, echter Helfer am Testbus: gesperrt
+`queued`/`locked`, kein Lauf; nach Entsperren läuft er mit seinen Schritten, kein Dialog aus den Worten der Nachricht;
+sofort wieder `too_soon`; ohne Zustimmung und in falschem Ordner nichts, Gegenprobe im richtigen Ordner läuft),
+`tests/undo.rs` (Gegenprobe: zeitgesteuert ohne Zustimmung läuft nicht, mit Zustimmung wie vorher), `ultar-busd`
+`the_helper_follows_the_events_that_start_flows_and_makes_none`. Nicht in QEMU, nicht am Gerät.
+
 Tests im Baum (120 Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux,
 auf dem zusammengeführten Stand von Handbuch und App-Builder: 75 Unit-Tests unter `src/`, 45 Integrationstests in zehn Dateien unter `tests/`). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und
 Installieren nur nach „Ja“, ein Projekt mit Befunden und ein falscher Paketort ohne Frage abgelehnt, ohne App-Builder

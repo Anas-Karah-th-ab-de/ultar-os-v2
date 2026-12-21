@@ -381,10 +381,18 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
 `binding` 11, `calls` 5, `calls_process` 1, `clip` 9, `clip_e2e` 1, `files_gate` 7, `handoff` 10, `job_cell` 2,
 `media` 5, `model` 3, `network` 5, `pairing` 6, `process` 4, `relay` 3, `remote` 2, `view` 11; 137 on 2026-12-04):
 
-- Binding: `src/binding.rs` 3, `src/trust.rs` 2, `tests/binding.rs` 11 (ten with wired nodes, one over real
-  sockets and the real Noise channel with the account service's file); `ultar-cloud` 2 (format, signature),
-  `ultar-accountd` `mesh_bind` 4 (write, follow, withdraw).
-- Relay and server: server `src/mesh_binding.rs` 3, `src/migrate.rs` 1, `tests/verbund_binding.rs` 5 (valid →
+- Binding: `src/binding.rs` 4, `src/trust.rs` 2, `tests/binding.rs` 14 (twelve with wired nodes, two over real
+  sockets and the real Noise channel with the account service's file); `ultar-cloud` 3 (format, signature, end),
+  `ultar-accountd` `mesh_bind` 5 (write, follow, withdraw, 90-day end and renewal).
+- End of a binding (6.3b, Linux on server1 21.12.2026, `cargo test -p ultar-mesh` whole green, library 56): the
+  time is set, so each end is checked from both sides – one second before it the link holds, at it the
+  channel is named to close (`an_ended_binding_ends_the_link_and_a_renewed_one_holds_it`); a renewed binding
+  sent on the open link keeps it; over real sockets `Runtime::check_bindings` closes the channel at the end and
+  every channel when the own file is withdrawn (`an_ended_or_withdrawn_binding_closes_the_channel`); an end
+  beyond 90 days and a day, a moved or dropped end, v1 after 2027-03-21 are refused (unit tests).
+- Relay and server: server `src/mesh_binding.rs` 4, `src/migrate.rs` 1, `tests/verbund_binding.rs` 7 (6.3b: ended →
+  `binding_expired`, further ahead than 90 days → refused, 90 days accepted, v1 by the date of the run; an admitted
+  relay connection ends with its binding after 3 s with `binding_expired`; valid →
   entered; missing, empty, another account, unknown device key, another mesh key, cut, changed, too long,
   another device than the token's → refused without an entry, each over HTTP and relay; removed device; entry
   without a voucher); mesh `src/relay.rs`, `tests/relay.rs` 3 (sends it and meets; without the file no
