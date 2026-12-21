@@ -522,7 +522,10 @@ impl DisksApp {
         self.name_error(field, ask.name_error())?;
         let mut fs = RadioGroup::new(
             Label::key("disks.format.fs"),
-            FILE_SYSTEMS.iter().map(|f| Label::data(fs_name(*f))).collect(),
+            FILE_SYSTEMS
+                .iter()
+                .map(|f| Label::data(fs_name(*f)))
+                .collect(),
         )
         .layout(if compact {
             RadioLayout::List
@@ -563,9 +566,10 @@ impl DisksApp {
             warn = warn.message(Label::key("disks.confirm.flash"));
         }
         self.ui.add(body, warn)?;
-        let row = self
-            .ui
-            .add(dialog, Flex::row().wrap().gap(Space::S8).main(MainAlign::End))?;
+        let row = self.ui.add(
+            dialog,
+            Flex::row().wrap().gap(Space::S8).main(MainAlign::End),
+        )?;
         let cancel = self.ui.add(
             row,
             Button::new(Label::key("disks.confirm.cancel")).variant(ButtonVariant::Plain),
@@ -599,8 +603,10 @@ impl DisksApp {
         } else {
             "disks.progress.making"
         };
-        self.ui
-            .add(dialog, Text::new(Label::key_with(key, &[("percent", &percent)])))?;
+        self.ui.add(
+            dialog,
+            Text::new(Label::key_with(key, &[("percent", &percent)])),
+        )?;
         self.ui.add(
             dialog,
             Progress::new(Label::key("disks.progress.bar")).value(f32::from(f.percent) / 100.0),

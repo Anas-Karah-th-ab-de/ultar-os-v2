@@ -167,7 +167,10 @@ fn media_fullscreen_asks_for_full_screen_and_esc_leaves_it() {
     let root = Root::new();
     std::fs::write(root.folder().join("v.mp4"), mp4_file(50)).unwrap();
     let mut app = open(&root, "v.mp4", Lang::Ar);
-    assert!(until(&mut app, |a| a.enabled(Command::Fullscreen)), "pictures come");
+    assert!(
+        until(&mut app, |a| a.enabled(Command::Fullscreen)),
+        "pictures come"
+    );
     press(&mut app, Command::Fullscreen);
     assert!(app.fullscreen());
     key(&mut app, Key::Escape);
@@ -180,7 +183,10 @@ fn media_fullscreen_asks_for_full_screen_and_esc_leaves_it() {
 fn media_list_shuffle_repeat_and_the_entries() {
     let root = Root::new();
     let mut app = open(&root, "a.wav", Lang::En);
-    assert!(app.list_item("a.wav").is_none(), "the list is hidden at first");
+    assert!(
+        app.list_item("a.wav").is_none(),
+        "the list is hidden at first"
+    );
     press(&mut app, Command::List);
     let c = app.list_item("c.wav").expect("the list shows the folder");
     act(&mut app, c, ActionKind::Activated);
@@ -212,7 +218,10 @@ fn media_list_shuffle_repeat_and_the_entries() {
     }
     seen.sort();
     assert_eq!(seen, ["a.wav", "b.wav", "c.wav", "d.wav"]);
-    assert!(!app.enabled(Command::Next), "the round is over without repeat");
+    assert!(
+        !app.enabled(Command::Next),
+        "the round is over without repeat"
+    );
 }
 
 #[test]

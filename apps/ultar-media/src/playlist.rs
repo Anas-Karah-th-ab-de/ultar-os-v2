@@ -98,7 +98,12 @@ impl PlayList {
                     return None;
                 }
                 self.played = vec![current.to_owned()];
-                left = self.names.iter().filter(|n| *n != current).cloned().collect();
+                left = self
+                    .names
+                    .iter()
+                    .filter(|n| *n != current)
+                    .cloned()
+                    .collect();
             }
             let at = self.random() as usize % left.len().max(1);
             return left.into_iter().nth(at);
@@ -165,7 +170,9 @@ mod tests {
     use super::*;
 
     fn names() -> Vec<String> {
-        ["a.mp3", "b.mp3", "c.mp3", "d.mp3"].map(String::from).to_vec()
+        ["a.mp3", "b.mp3", "c.mp3", "d.mp3"]
+            .map(String::from)
+            .to_vec()
     }
 
     #[test]
@@ -179,7 +186,11 @@ mod tests {
         assert_eq!(l.before("a.mp3").as_deref(), Some("d.mp3"));
         l.repeat = Repeat::One;
         assert_eq!(l.after("b.mp3", true).as_deref(), Some("b.mp3"));
-        assert_eq!(l.after("b.mp3", false).as_deref(), Some("c.mp3"), "next moves on");
+        assert_eq!(
+            l.after("b.mp3", false).as_deref(),
+            Some("c.mp3"),
+            "next moves on"
+        );
         assert_eq!(Repeat::Off.next().next().next(), Repeat::Off);
     }
 
@@ -205,7 +216,8 @@ mod tests {
     fn saved_lists_name_only_files_of_their_folder() {
         let l = PlayList::of(names());
         assert_eq!(from_m3u(&l.to_m3u()), names());
-        let hostile = "#EXTM3U\n../x.mp3\n/etc/passwd\nsub/y.mp3\n.hidden.mp3\nnotes.txt\n ok.ogg \n";
+        let hostile =
+            "#EXTM3U\n../x.mp3\n/etc/passwd\nsub/y.mp3\n.hidden.mp3\nnotes.txt\n ok.ogg \n";
         assert_eq!(from_m3u(hostile), ["ok.ogg"]);
         let taken = vec!["List 1.m3u8".to_owned()];
         assert_eq!(free_name("List", &taken), "List 2.m3u8");

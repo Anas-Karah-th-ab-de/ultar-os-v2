@@ -583,8 +583,14 @@ mod tests {
 
     #[test]
     fn the_volume_of_a_stream_scales_its_sound() {
-        assert_eq!(apply_gain(&[1000, -1000, i16::MAX], FULL), [1000, -1000, i16::MAX]);
-        assert_eq!(apply_gain(&[1000, -1000, i16::MIN], 500), [500, -500, i16::MIN / 2]);
+        assert_eq!(
+            apply_gain(&[1000, -1000, i16::MAX], FULL),
+            [1000, -1000, i16::MAX]
+        );
+        assert_eq!(
+            apply_gain(&[1000, -1000, i16::MIN], 500),
+            [500, -500, i16::MIN / 2]
+        );
         assert_eq!(apply_gain(&[1000, -1000], 0), [0, 0]);
         // the sound that reaches the server is the scaled one
         let dir = std::env::temp_dir().join(format!("ultar-gain-{}", std::process::id()));
@@ -597,13 +603,18 @@ mod tests {
             let (mut s, _) = listener.accept().unwrap();
             let mut hello = [0u8; ultar_audio_stream::HELLO_LEN];
             s.read_exact(&mut hello).unwrap();
-            s.write_all(&ultar_audio_stream::Status::Ok.encode()).unwrap();
+            s.write_all(&ultar_audio_stream::Status::Ok.encode())
+                .unwrap();
             let mut pcm = Vec::new();
             let _ = s.read_to_end(&mut pcm);
             pcm
         });
         let wav = crate::fixtures::wav(48_000, 1.0);
-        let p = Player::start_with(given(wav.clone(), "audio/wav"), None, &path.to_string_lossy());
+        let p = Player::start_with(
+            given(wav.clone(), "audio/wav"),
+            None,
+            &path.to_string_lossy(),
+        );
         p.set_volume(0.25);
         assert_eq!(p.volume(), 0.25);
         p.set_muted(true);

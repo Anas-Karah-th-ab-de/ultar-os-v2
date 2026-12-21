@@ -40,7 +40,10 @@ fn files_peek_extract_takes_one_file_out_beside_the_archive() {
     let root = Root::new();
     root.write(
         "documents/office.zip",
-        &zip(&[("pictures/front.png", b"png"), ("contract.docx", b"docx")], None),
+        &zip(
+            &[("pictures/front.png", b"png"), ("contract.docx", b"docx")],
+            None,
+        ),
     );
     let mut app = window(&root, Lang::Ar);
     run(&mut app, "office.zip", Command::Peek);
@@ -64,7 +67,10 @@ fn files_peek_extract_takes_one_file_out_beside_the_archive() {
         std::fs::read(root.path("documents/contract.docx")).unwrap(),
         b"docx"
     );
-    assert!(!exists(&root.path("documents/front.png")), "only the one file");
+    assert!(
+        !exists(&root.path("documents/front.png")),
+        "only the one file"
+    );
     assert!(!exists(&root.path("documents/office")), "no folder");
     assert_eq!(app.state.dialog, None);
     assert_eq!(
@@ -85,7 +91,10 @@ fn files_peek_extract_all_and_files_peek_close() {
     let close = node(&app, &Target::DialogCancel);
     click(&mut app, close);
     assert_eq!(app.state.dialog, None);
-    assert!(!exists(&root.path("documents/office")), "closing writes nothing");
+    assert!(
+        !exists(&root.path("documents/office")),
+        "closing writes nothing"
+    );
     run(&mut app, "office.zip", Command::Peek);
     let all = node(&app, &Target::DialogOk);
     click(&mut app, all);
@@ -152,7 +161,11 @@ fn one_file_of_a_locked_archive_asks_for_the_password_first() {
         // a locked zip still lists its names
         panic!("{:?}", app.state.dialog);
     };
-    let at = listing.entries.iter().position(|e| e.path == "b.txt").unwrap();
+    let at = listing
+        .entries
+        .iter()
+        .position(|e| e.path == "b.txt")
+        .unwrap();
     let one = node(&app, &Target::PeekEntry(at));
     click(&mut app, one);
     assert!(

@@ -110,15 +110,17 @@ impl MediaApp {
                 let Some(node) = self.button(Command::Subtitles) else {
                     return Ok(true);
                 };
-                let mut items =
-                    vec![MenuItem::new(OFF, Label::key("media.subtitles.off"))
-                        .checked(self.track.is_none())];
+                let mut items = vec![MenuItem::new(OFF, Label::key("media.subtitles.off"))
+                    .checked(self.track.is_none())];
                 for (i, t) in self.tracks.iter().enumerate() {
                     let label = match (&t.language, &t.file) {
-                        (_, Some(file)) => Label::key_with("media.subtitles.beside", &[("name", file.as_str())]),
-                        (Some(lang), None) => {
-                            Label::key_with("media.subtitles.inside", &[("language", lang.as_str())])
+                        (_, Some(file)) => {
+                            Label::key_with("media.subtitles.beside", &[("name", file.as_str())])
                         }
+                        (Some(lang), None) => Label::key_with(
+                            "media.subtitles.inside",
+                            &[("language", lang.as_str())],
+                        ),
                         (None, None) => Label::key("media.subtitles.inside_plain"),
                     };
                     items.push(
@@ -191,8 +193,8 @@ impl MediaApp {
         let (shuffle, repeat) = (self.list.shuffle, self.list.repeat);
         let names = match i.checked_sub(1).and_then(|k| self.lists.get(k)).cloned() {
             Some(list) => {
-                let names = crate::files::read_list(&self.areas, &place.folder, &list)
-                    .unwrap_or_default();
+                let names =
+                    crate::files::read_list(&self.areas, &place.folder, &list).unwrap_or_default();
                 // only files that are there
                 let names: Vec<String> = names
                     .into_iter()
@@ -235,28 +237,46 @@ impl MediaApp {
             .main(MainAlign::Center);
         let bar = self.ui.add_sized(root, flex, Sizing::AUTO)?;
         let toggles = [
-            (Command::Shuffle, IconId::Shuffle, shuffle_key(self.list.shuffle), self.list.shuffle),
+            (
+                Command::Shuffle,
+                IconId::Shuffle,
+                shuffle_key(self.list.shuffle),
+                self.list.shuffle,
+            ),
             (
                 Command::Repeat,
                 IconId::Repeat,
                 repeat_key(self.list.repeat),
                 self.list.repeat != Repeat::Off,
             ),
-            (Command::Mute, IconId::Volume, mute_key(self.muted), self.muted),
+            (
+                Command::Mute,
+                IconId::Volume,
+                mute_key(self.muted),
+                self.muted,
+            ),
         ];
         for (command, icon, key, on) in toggles {
-            let node = self.ui.add(bar, Button::new(Label::key(key)).icon(icon).toggled(on))?;
+            let node = self
+                .ui
+                .add(bar, Button::new(Label::key(key)).icon(icon).toggled(on))?;
             self.nodes.buttons.push((node, command));
         }
         let volume = Slider::new(Label::key("media.volume"), 0.0, 100.0, VOLUME_STEP)
             .value((self.volume * 100.0).round());
-        let volume = self.ui.add_sized(bar, volume, Sizing::width(VOLUME_WIDTH))?;
+        let volume = self
+            .ui
+            .add_sized(bar, volume, Sizing::width(VOLUME_WIDTH))?;
         self.ui.set_disabled(volume, self.muted)?;
         self.nodes.volume = Some(volume);
         let rest = [
             (Command::Subtitles, IconId::Subtitles, "media.subtitles"),
             (Command::List, IconId::Apps, "media.list"),
-            (Command::Fullscreen, IconId::Max, fullscreen_key(self.fullscreen)),
+            (
+                Command::Fullscreen,
+                IconId::Max,
+                fullscreen_key(self.fullscreen),
+            ),
         ];
         for (command, icon, key) in rest {
             let node = self.ui.add(bar, IconButton::new(icon, Label::key(key)))?;

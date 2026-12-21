@@ -16,7 +16,10 @@ fn make(size: usize, fs: FileSystem, label: &str) -> Vec<u8> {
     // old content everywhere
     let mut drive = Cursor::new((0..size).map(|i| (i % 251) as u8 | 1).collect::<Vec<u8>>());
     let mut seen = Vec::new();
-    erase_and_format(&mut drive, size as u64, label, false, fs, &mut |p| seen.push(p)).unwrap();
+    erase_and_format(&mut drive, size as u64, label, false, fs, &mut |p| {
+        seen.push(p)
+    })
+    .unwrap();
     assert_eq!(seen.last(), Some(&100), "{fs:?}: the window sees the end");
     drive.into_inner()
 }
@@ -137,12 +140,22 @@ fn ext4_passes_e2fsck_and_mounts() {
 fn the_names_are_cut_where_the_file_system_ends_them() {
     assert_eq!(kept_label(FileSystem::Fat32, "Reise 2026!"), "REISE 2026");
     assert_eq!(
-        kept_label(FileSystem::ExFat, "صور الرحلة إلى حلب").chars().count(),
+        kept_label(FileSystem::ExFat, "صور الرحلة إلى حلب")
+            .chars()
+            .count(),
         11
     );
     // ext4 keeps 16 bytes of whole characters: 8 Arabic letters
     assert_eq!(kept_label(FileSystem::Ext4, "صورالرحلةإلىحلب"), "صورالرحل");
     let small = (1usize << 20) * 4;
     let mut d = Cursor::new(vec![0u8; small]);
-    assert!(erase_and_format(&mut d, small as u64, "", false, FileSystem::Ext4, &mut |_| {}).is_err());
+    assert!(erase_and_format(
+        &mut d,
+        small as u64,
+        "",
+        false,
+        FileSystem::Ext4,
+        &mut |_| {}
+    )
+    .is_err());
 }

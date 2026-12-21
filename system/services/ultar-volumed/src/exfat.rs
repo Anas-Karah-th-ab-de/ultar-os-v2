@@ -52,9 +52,9 @@ fn upcase() -> Vec<u8> {
 }
 
 fn table_checksum(table: &[u8]) -> u32 {
-    table
-        .iter()
-        .fold(0u32, |sum, b| sum.rotate_right(1).wrapping_add(u32::from(*b)))
+    table.iter().fold(0u32, |sum, b| {
+        sum.rotate_right(1).wrapping_add(u32::from(*b))
+    })
 }
 
 fn put(b: &mut [u8], at: usize, v: &[u8]) {
@@ -164,7 +164,11 @@ pub fn format<D: Write + Seek>(
     let mut fat = vec![0u8; (geo.root as usize + 1) * 4];
     put(&mut fat, 0, &0xFFFF_FFF8u32.to_le_bytes());
     put(&mut fat, 4, &u32::MAX.to_le_bytes());
-    for (first, n) in [(bitmap_at, bitmap_clusters), (table_at, table_clusters), (geo.root, 1)] {
+    for (first, n) in [
+        (bitmap_at, bitmap_clusters),
+        (table_at, table_clusters),
+        (geo.root, 1),
+    ] {
         for c in first..first + n {
             let next = if c + 1 == first + n { u32::MAX } else { c + 1 };
             put(&mut fat, c as usize * 4, &next.to_le_bytes());
@@ -190,7 +194,9 @@ pub fn format<D: Write + Seek>(
     put(&mut root, 88, &(table.len() as u64).to_le_bytes());
     let boot = boot_region(&geo, serial);
     let mut write = |at: u64, bytes: &[u8]| -> Result<(), FormatError> {
-        drive.seek(SeekFrom::Start(at)).map_err(|_| FormatError::Io)?;
+        drive
+            .seek(SeekFrom::Start(at))
+            .map_err(|_| FormatError::Io)?;
         drive.write_all(bytes).map_err(|_| FormatError::Io)
     };
     write(FAT_OFFSET * SECTOR, &fat)?;

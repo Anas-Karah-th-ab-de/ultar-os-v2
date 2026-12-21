@@ -126,7 +126,9 @@ mod tests {
     use super::*;
 
     fn loc(area: AreaId, parts: &[&str]) -> Loc {
-        parts.iter().fold(Loc::root(area), |l, p| l.child(p).unwrap())
+        parts
+            .iter()
+            .fold(Loc::root(area), |l, p| l.child(p).unwrap())
     }
 
     #[test]

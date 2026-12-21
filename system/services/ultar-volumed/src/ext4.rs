@@ -81,7 +81,12 @@ impl Layout {
         let gdt_blocks = (groups * 32).div_ceil(BLOCK);
         // a last group too small for its own bitmaps and inode table is left out
         let last = blocks - (groups - 1) * PER_GROUP;
-        let overhead = if has_super(groups - 1) { 1 + gdt_blocks } else { 0 } + 2 + itable_blocks;
+        let overhead = if has_super(groups - 1) {
+            1 + gdt_blocks
+        } else {
+            0
+        } + 2
+            + itable_blocks;
         if groups > 1 && last < overhead + 64 {
             groups -= 1;
             blocks = groups * PER_GROUP;
@@ -103,12 +108,7 @@ impl Layout {
     }
     /// First block after the superblock copy and the descriptors of group `g`.
     fn meta(&self, g: u64) -> u64 {
-        self.start(g)
-            + if has_super(g) {
-                1 + self.gdt_blocks
-            } else {
-                0
-            }
+        self.start(g) + if has_super(g) { 1 + self.gdt_blocks } else { 0 }
     }
     fn block_bitmap(&self, g: u64) -> u64 {
         self.meta(g)
@@ -136,7 +136,7 @@ fn dir_inode(mode: u16, links: u16, block: u64, now: u32) -> [u8; INODE_SIZE as 
     p16(&mut i, 26, links);
     p32(&mut i, 28, (BLOCK / 512) as u32);
     p32(&mut i, 32, 0x80000); // EXT4_EXTENTS_FL
-    // extent header: magic, 1 entry, room for 4, depth 0; then the extent
+                              // extent header: magic, 1 entry, room for 4, depth 0; then the extent
     p16(&mut i, 40, 0xF30A);
     p16(&mut i, 42, 1);
     p16(&mut i, 44, 4);
@@ -158,7 +158,15 @@ fn dirent(b: &mut [u8], at: usize, inode: u32, name: &[u8], rec: usize) -> usize
 
 /// The superblock (1024 bytes) for group `g`'s copy.
 #[allow(clippy::too_many_arguments)]
-fn superblock(l: &Layout, g: u64, free_blocks: u64, free_inodes: u64, label: &[u8], uuid: &[u8; 16], now: u32) -> Vec<u8> {
+fn superblock(
+    l: &Layout,
+    g: u64,
+    free_blocks: u64,
+    free_inodes: u64,
+    label: &[u8],
+    uuid: &[u8; 16],
+    now: u32,
+) -> Vec<u8> {
     let mut s = vec![0u8; 1024];
     p32(&mut s, 0, (l.groups * l.per_group_inodes) as u32);
     p32(&mut s, 4, l.blocks as u32);

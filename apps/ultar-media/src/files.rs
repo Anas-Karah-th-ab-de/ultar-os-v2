@@ -80,7 +80,7 @@ fn beside(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<SubTrack> {
         .into_iter()
         .filter_map(|n| {
             let cues = read_cues(folder, &n)?;
-            (!cues.is_empty()).then(|| SubTrack {
+            (!cues.is_empty()).then_some(SubTrack {
                 language: None,
                 file: Some(n),
                 cues,
@@ -127,7 +127,11 @@ pub fn save_list(
 ) -> Option<String> {
     use std::io::Write;
     let dir = open_folder(areas, folder).ok()?;
-    let taken = names_in(&dir, |n| has_ending(n, &[crate::playlist::ENDING]), MAX_SIBLINGS);
+    let taken = names_in(
+        &dir,
+        |n| has_ending(n, &[crate::playlist::ENDING]),
+        MAX_SIBLINGS,
+    );
     let name = crate::playlist::free_name(base, &taken);
     let mut file = ultar_place::create_file(&dir, &name).ok()?;
     file.write_all(list.to_m3u().as_bytes()).ok()?;

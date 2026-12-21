@@ -411,7 +411,11 @@ fn send_drive(s: &State, id: u32) -> Option<Vec<Effect>> {
     }
     let drive = send_drives(s).into_iter().find(|i| *i == index)?;
     let to = Loc::root(s.drives[drive].area.clone());
-    Some(vec![Effect::Job(JobKind::Copy(s.selection(), to, Policy::Ask))])
+    Some(vec![Effect::Job(JobKind::Copy(
+        s.selection(),
+        to,
+        Policy::Ask,
+    ))])
 }
 
 /// The device of the entry `id` of the submenu of "Send to device".

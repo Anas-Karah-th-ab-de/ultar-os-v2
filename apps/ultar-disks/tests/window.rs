@@ -156,7 +156,12 @@ fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
     press(&mut app, Target::Go);
     assert_eq!(
         fake.borrow().formatted,
-        [("sdb1".to_owned(), "STICK".to_owned(), true, FileSystem::ExFat)]
+        [(
+            "sdb1".to_owned(),
+            "STICK".to_owned(),
+            true,
+            FileSystem::ExFat
+        )]
     );
     assert_eq!(app.notice().map(|n| n.0), Some("disks.notice.formatting"));
     assert_eq!(
@@ -223,9 +228,7 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
             // must fit; the buttons stay on the screen
             let scrolls = matches!(target, Target::Name | Target::FileSystem | Target::Erase);
             assert!(
-                r.x >= 0.0
-                    && r.x + r.w <= size.w + 0.5
-                    && (scrolls || r.y + r.h <= size.h + 0.5),
+                r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && (scrolls || r.y + r.h <= size.h + 0.5),
                 "{lang:?} {target:?} {r:?}"
             );
         }
@@ -361,7 +364,10 @@ fn the_format_question_takes_name_file_system_and_way() {
     let (mut app, fake) = open(Lang::Ar, WIDE);
     press(&mut app, Target::Format("sdb1".into()));
     let ask = app.ask_state().unwrap().clone();
-    assert_eq!((ask.name.as_str(), ask.fs, ask.wipe), ("STICK", FileSystem::ExFat, false));
+    assert_eq!(
+        (ask.name.as_str(), ask.fs, ask.wipe),
+        ("STICK", FileSystem::ExFat, false)
+    );
     // exFAT keeps 11 characters: a longer name is said under the field and "Format" waits
     name(&mut app, "صور الرحلة إلى حلب");
     let field = app.button(&Target::Name).unwrap();
@@ -385,7 +391,12 @@ fn the_format_question_takes_name_file_system_and_way() {
     press(&mut app, Target::Go);
     assert_eq!(
         fake.borrow().formatted,
-        [("sdb1".to_owned(), "صور الرحلة".to_owned(), true, FileSystem::ExFat)]
+        [(
+            "sdb1".to_owned(),
+            "صور الرحلة".to_owned(),
+            true,
+            FileSystem::ExFat
+        )]
     );
     // "Cancel" writes nothing
     fake.borrow_mut()

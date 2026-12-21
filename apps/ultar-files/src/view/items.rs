@@ -222,7 +222,11 @@ pub fn item_menu(s: &State) -> Menu {
             .first()
             .and_then(|n| s.folder.child(n).ok())
             .is_some_and(|l| s.over.start.pins.contains(&l));
-        let key = if pinned { "files.cmd.unpin" } else { "files.cmd.pin" };
+        let key = if pinned {
+            "files.cmd.unpin"
+        } else {
+            "files.cmd.pin"
+        };
         items.insert(2, MenuItem::new(Command::Pin.id(), Label::key(key)));
     }
     // an archive is unpacked into a new folder; anything can be packed into a zip
@@ -259,16 +263,9 @@ fn send_entry(s: &State) -> Option<MenuItem> {
         .collect();
     if !crate::update::sendable(s).is_empty() {
         let first = items.len();
-        items.extend(
-            s.outside
-                .devices
-                .iter()
-                .zip(0u32..)
-                .map(|(d, i)| {
-                    MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name))
-                        .icon(IconId::Phone)
-                }),
-        );
+        items.extend(s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
+            MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name)).icon(IconId::Phone)
+        }));
         if first > 0 && items.len() > first {
             items[first] = items[first].clone().separated();
         }

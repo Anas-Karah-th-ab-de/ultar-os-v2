@@ -33,7 +33,10 @@ impl App {
     pub(crate) fn toggle_pin(&mut self) {
         let s = &mut self.state;
         let one = match s.selected.as_slice() {
-            [n] if s.item(n).is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder) => {
+            [n] if s
+                .item(n)
+                .is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder) =>
+            {
                 s.folder.child(n).ok()
             }
             [] => Some(s.folder.clone()),
@@ -49,7 +52,9 @@ impl App {
         } else {
             "files.notice.unpinned"
         };
-        let name = folder.name().map_or_else(|| folder.area.name(), str::to_owned);
+        let name = folder
+            .name()
+            .map_or_else(|| folder.area.name(), str::to_owned);
         self.state.notice = Some(crate::update::notice_of(key, &name));
     }
 }

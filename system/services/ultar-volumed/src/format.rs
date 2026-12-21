@@ -115,7 +115,9 @@ pub fn fresh_id() -> [u8; 16] {
 /// 11 characters, ext4 at most 16 bytes of whole characters.
 pub fn kept_label(fs: FileSystem, wanted: &str) -> String {
     match fs {
-        FileSystem::Fat32 => String::from_utf8_lossy(&label_of(wanted)).trim_end().to_owned(),
+        FileSystem::Fat32 => String::from_utf8_lossy(&label_of(wanted))
+            .trim_end()
+            .to_owned(),
         FileSystem::ExFat => {
             let units = crate::exfat::label_units(wanted);
             String::from_utf16_lossy(&units)
@@ -209,9 +211,14 @@ mod tests {
         let size = 40 << 20;
         let mut drive = dirty(size);
         let mut seen = Vec::new();
-        erase_and_format(&mut drive, size as u64, "My stick é", true, FileSystem::Fat32, &mut |p| {
-            seen.push(p)
-        })
+        erase_and_format(
+            &mut drive,
+            size as u64,
+            "My stick é",
+            true,
+            FileSystem::Fat32,
+            &mut |p| seen.push(p),
+        )
         .unwrap();
         assert_eq!(seen.last(), Some(&100));
         assert!(seen.windows(2).all(|w| w[0] < w[1]));
@@ -246,7 +253,15 @@ mod tests {
     fn a_quick_format_replaces_the_file_system_only() {
         let size = 40 << 20;
         let mut drive = dirty(size);
-        erase_and_format(&mut drive, size as u64, "", false, FileSystem::Fat32, &mut |_| {}).unwrap();
+        erase_and_format(
+            &mut drive,
+            size as u64,
+            "",
+            false,
+            FileSystem::Fat32,
+            &mut |_| {},
+        )
+        .unwrap();
         let bytes = drive.into_inner();
         let fs =
             fatfs::FileSystem::new(Cursor::new(bytes.clone()), fatfs::FsOptions::new()).unwrap();
@@ -261,7 +276,14 @@ mod tests {
         assert_eq!(&label_of("  صور  "), b"ULTAR      ");
         assert_eq!(&label_of("a/b\\c:*?d-e_f g h i"), b"ABCD-E_F G ");
         assert_eq!(
-            erase_and_format(&mut dirty(1000), 1000, "", true, FileSystem::Fat32, &mut |_| {}),
+            erase_and_format(
+                &mut dirty(1000),
+                1000,
+                "",
+                true,
+                FileSystem::Fat32,
+                &mut |_| {}
+            ),
             Err(FormatError::TooSmall)
         );
         // a drive that says it is larger than it is: writing fails, nothing panics
@@ -289,7 +311,14 @@ mod tests {
         }
         let mut short = Short(dirty(8 << 20));
         assert_eq!(
-            erase_and_format(&mut short, 8 << 20, "", true, FileSystem::Fat32, &mut |_| {}),
+            erase_and_format(
+                &mut short,
+                8 << 20,
+                "",
+                true,
+                FileSystem::Fat32,
+                &mut |_| {}
+            ),
             Err(FormatError::Io)
         );
     }

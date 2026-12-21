@@ -99,8 +99,7 @@ pub fn everywhere(fs: &Fs, roots: &[AreaId], query: &str) -> Vec<(Loc, bool)> {
         return Vec::new();
     }
     let mut found = Vec::new();
-    let mut queue: std::collections::VecDeque<Loc> =
-        roots.iter().cloned().map(Loc::root).collect();
+    let mut queue: std::collections::VecDeque<Loc> = roots.iter().cloned().map(Loc::root).collect();
     let mut seen = 0;
     while let Some(folder) = queue.pop_front() {
         let Ok(entries) = fs.list(&folder) else {

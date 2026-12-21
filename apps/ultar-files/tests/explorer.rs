@@ -29,7 +29,10 @@ fn wide(r: &Root, lang: Lang) -> App {
 fn wide_with(
     r: &Root,
     lang: Lang,
-) -> (App, std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>) {
+) -> (
+    App,
+    std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>,
+) {
     let (mut app, fake) = app(r, Mode::Window, lang, Some("files://documents/"));
     app.ui.set_size(ultar_ui::Size::new(1440.0, 860.0)).unwrap();
     app.rebuild().unwrap();
@@ -65,7 +68,11 @@ fn files_start_files_pin_and_files_recent() {
     let (mut again, fake2) = app_of(&r);
     press(&mut again, Target::StartPage);
     press(&mut again, Target::Recent(0));
-    assert_eq!(fake2.borrow().opened.len(), 1, "files.recent opens the file with its app");
+    assert_eq!(
+        fake2.borrow().opened.len(),
+        1,
+        "files.recent opens the file with its app"
+    );
     press(&mut again, Target::StartPage);
     press(&mut again, Target::Pin(0));
     assert_eq!(again.state.over.page, Page::Folder);
@@ -81,7 +88,12 @@ fn files_start_files_pin_and_files_recent() {
     assert!(again.state.over.start.pins.is_empty());
 }
 
-fn app_of(r: &Root) -> (App, std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>) {
+fn app_of(
+    r: &Root,
+) -> (
+    App,
+    std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>,
+) {
     app(r, Mode::Window, Lang::En, Some("files://documents/"))
 }
 
@@ -92,9 +104,20 @@ fn files_device_and_files_volume() {
     press(&mut app, Target::DevicePage);
     assert_eq!(app.state.over.page, Page::Device);
     // the device's own storage and the drive, each measured
-    let roots: Vec<AreaId> = app.state.over.storages.iter().map(|s| s.root.clone()).collect();
+    let roots: Vec<AreaId> = app
+        .state
+        .over
+        .storages
+        .iter()
+        .map(|s| s.root.clone())
+        .collect();
     assert_eq!(roots, [AreaId::Home, AreaId::Drive("USB".into())]);
-    assert!(app.state.over.storages.iter().all(|s| s.space.is_some_and(|(t, _)| t > 0)));
+    assert!(app
+        .state
+        .over
+        .storages
+        .iter()
+        .all(|s| s.space.is_some_and(|(t, _)| t > 0)));
     // the drive's tile has "Eject"
     assert!(app.built().node(&Target::Eject(0)).is_some());
     press(&mut app, Target::Volume(1));
@@ -114,7 +137,10 @@ fn files_scope_searches_everywhere() {
     act(&mut app, search, ActionKind::TextChanged);
     assert_eq!(app.state.over.page, Page::Found);
     let hits: Vec<Loc> = app.state.over.found.iter().map(|f| f.0.clone()).collect();
-    assert_eq!(hits, [loc(AreaId::Drive("USB".into()), &["صور", "رحلة.png"])]);
+    assert_eq!(
+        hits,
+        [loc(AreaId::Drive("USB".into()), &["صور", "رحلة.png"])]
+    );
     // a hit shows the item in its folder, selected
     press(&mut app, Target::Hit(0));
     assert_eq!(app.state.folder, loc(AreaId::Drive("USB".into()), &["صور"]));

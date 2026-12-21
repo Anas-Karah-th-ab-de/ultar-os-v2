@@ -152,12 +152,22 @@ fn device(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiE
 }
 
 /// The storage tiles, `columns` in a row.
-fn tiles(ui: &mut Ui, b: &mut Built, body: NodeId, s: &State, columns: usize) -> Result<(), UiError> {
+fn tiles(
+    ui: &mut Ui,
+    b: &mut Built,
+    body: NodeId,
+    s: &State,
+    columns: usize,
+) -> Result<(), UiError> {
     let grid = ui.add(body, Flex::row().wrap().gap(Space::S12))?;
     for (i, st) in s.over.storages.iter().enumerate() {
         let card = ui.add_sized(
             grid,
-            Card::new().flex(Flex::column().gap(Space::S8).padding(Padding::all(Space::S12))),
+            Card::new().flex(
+                Flex::column()
+                    .gap(Space::S8)
+                    .padding(Padding::all(Space::S12)),
+            ),
             Sizing::width(if columns > 2 { TILE } else { TILE_COMPACT }),
         )?;
         let head = ui.add(card, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
@@ -176,7 +186,10 @@ fn tiles(ui: &mut Ui, b: &mut Built, body: NodeId, s: &State, columns: usize) ->
         }
         if let Some((total, free)) = st.space.filter(|(t, _)| *t > 0) {
             let used = total.saturating_sub(free) as f32 / total as f32;
-            ui.add(card, Progress::new(Label::key("files.device.used")).value(used))?;
+            ui.add(
+                card,
+                Progress::new(Label::key("files.device.used")).value(used),
+            )?;
             let tr = ui.translator();
             let (free, total) = (
                 ultar_i18n::units::format_size(free, tr),
@@ -213,7 +226,9 @@ fn found(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiEr
 /// The preview pane at the end side: the selected item's kind, size, date and place, and
 /// "Open"; Space opens the quick look.
 pub fn preview(ui: &mut Ui, b: &mut Built, row: NodeId, s: &State) -> Result<(), UiError> {
-    let flex = Flex::column().gap(Space::S12).padding(Padding::all(Space::S16));
+    let flex = Flex::column()
+        .gap(Space::S12)
+        .padding(Padding::all(Space::S16));
     let pane = ui.add_sized(
         row,
         Card::bar(BarEdge::Start).flex(flex),
@@ -233,7 +248,10 @@ pub fn preview(ui: &mut Ui, b: &mut Built, row: NodeId, s: &State) -> Result<(),
     let kind = tr.t(file_kind(&item.entry).key()).into_owned();
     let mut facts = vec![("files.prop.kind", kind)];
     if item.entry.kind == crate::fs::Kind::File {
-        facts.push(("files.prop.size", ultar_i18n::units::format_size(item.entry.size, tr)));
+        facts.push((
+            "files.prop.size",
+            ultar_i18n::units::format_size(item.entry.size, tr),
+        ));
     }
     facts.push((
         "files.prop.modified",
@@ -247,7 +265,10 @@ pub fn preview(ui: &mut Ui, b: &mut Built, row: NodeId, s: &State) -> Result<(),
         facts.push(("files.prop.place", where_of(ui, &loc)));
     }
     for (key, value) in facts {
-        ui.add(pane, Row::new(Label::key(key)).sublabel(Label::data(&value)))?;
+        ui.add(
+            pane,
+            Row::new(Label::key(key)).sublabel(Label::data(&value)),
+        )?;
     }
     let open = Button::new(Label::key("files.preview.open")).variant(ButtonVariant::Primary);
     let open = ui.add(pane, open)?;

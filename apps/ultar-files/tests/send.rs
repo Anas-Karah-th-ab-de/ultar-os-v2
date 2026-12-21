@@ -67,7 +67,10 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
     // several files (board ExplorerSendTo, B9): each is offered; a folder among them is left out
     app.state.selected = ["b.txt", "c.txt", "sub"].map(str::to_owned).to_vec();
     app.send_to_device("pc");
-    let sent: Vec<String> = fake.borrow().sent[1..].iter().map(|s| s.0.clone()).collect();
+    let sent: Vec<String> = fake.borrow().sent[1..]
+        .iter()
+        .map(|s| s.0.clone())
+        .collect();
     assert_eq!(
         sent,
         [
@@ -233,7 +236,11 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     // a device that went away leaves the menu with the next look at the mesh
     fake.borrow_mut().mesh_devices.clear();
     app.poll().unwrap();
-    assert_eq!(submenu_ids(&menu(&app), entry), [SEND_DRIVE], "the drive stays");
+    assert_eq!(
+        submenu_ids(&menu(&app), entry),
+        [SEND_DRIVE],
+        "the drive stays"
+    );
     let stale = ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET + 1);
     act(&mut app, file, stale);
     assert_eq!(fake.borrow().sent.len(), 1, "an old choice sends nothing");

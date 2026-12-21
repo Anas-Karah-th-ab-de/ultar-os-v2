@@ -264,7 +264,12 @@ fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeI
     let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
     let (cancel, alt, ok, danger) = match d {
         D::Rename(_) => (Some("files.cancel"), None, Some("files.cmd.rename"), false),
-        D::Password(..) => (Some("files.cancel"), None, Some("files.password.open"), false),
+        D::Password(..) => (
+            Some("files.cancel"),
+            None,
+            Some("files.password.open"),
+            false,
+        ),
         D::ConfirmEmpty => (
             Some("files.cancel"),
             None,

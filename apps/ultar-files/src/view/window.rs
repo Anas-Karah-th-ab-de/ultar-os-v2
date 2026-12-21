@@ -121,8 +121,18 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
     if s.outside.pick.is_none() {
         use crate::overview::Page;
         for (key, icon, target, on) in [
-            ("files.start", IconId::Clock, Target::StartPage, page == Page::Start),
-            ("files.device", IconId::Device, Target::DevicePage, page == Page::Device),
+            (
+                "files.start",
+                IconId::Clock,
+                Target::StartPage,
+                page == Page::Start,
+            ),
+            (
+                "files.device",
+                IconId::Device,
+                Target::DevicePage,
+                page == Page::Device,
+            ),
         ] {
             let mut item = ListItem::new(Label::key(key)).icon(icon);
             if on {
@@ -246,7 +256,10 @@ fn toolbar(
         )?;
         b.mark(places, Target::PlacesMenu);
         if s.outside.pick.is_none() {
-            let start = ui.add(bar, IconButton::new(IconId::Clock, Label::key("files.start")))?;
+            let start = ui.add(
+                bar,
+                IconButton::new(IconId::Clock, Label::key("files.start")),
+            )?;
             b.mark(start, Target::StartPage);
         }
     }
@@ -312,7 +325,10 @@ fn tools(
     if !compact && wide && s.outside.pick.is_none() {
         let scope = Select::new(
             Label::key("files.scope"),
-            vec![Label::key("files.scope.here"), Label::key("files.scope.everywhere")],
+            vec![
+                Label::key("files.scope.here"),
+                Label::key("files.scope.everywhere"),
+            ],
         )
         .selected(usize::from(s.over.everywhere));
         let scope = ui.add(bar, scope)?;
