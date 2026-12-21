@@ -78,7 +78,7 @@ ausstehend), Einzelheiten: `integration/ultar-agentd.md`.
   die Geschichte samt Kopfdatei neu schreibt oder kürzt, hilft ein Anker außerhalb des Geräts: `ulog head` liefert
   `SEQ:LINK`, `ulog verify --anchor` erkennt jede Abweichung. **Restrisiko:** der Transport des Ankers nach außen ist
   noch Handarbeit.
-- **Selbst startende Abläufe (OFFEN-PLAN 5.10, 21.12.2026, Linux):** Auslöser Zeit, Nachricht, Gerät, Datei nur mit
+- **Selbst startende Abläufe (OFFEN-PLAN 5.10; Stand 21.12.2026, Linux):** Auslöser Zeit, Nachricht, Gerät, Datei nur mit
   Zustimmung der Person im Systemdialog beim Speichern (gebunden an genau diesen Auslöser), nie bei gesperrter oder
   unbekannter Sperre (der Ablauf wartet), höchstens einmal je Minute je Ablauf durch Ereignisse, jeder Auslöser im
   Audit (`agent.audit.trigger`). Der Auslöser bringt keine Worte in den Ablauf (eine Nachricht kann keine Befehle
