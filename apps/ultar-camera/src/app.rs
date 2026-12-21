@@ -124,6 +124,8 @@ pub(crate) struct Nodes {
 /// A recording that runs.
 pub(crate) struct Recording {
     pub(crate) recorder: Recorder<std::fs::File>,
+    /// The sound of the recording, while the sound server gives it (4.1c).
+    pub(crate) mic: Option<Box<dyn crate::video::Microphone>>,
     pub(crate) part: std::path::PathBuf,
     pub(crate) path: std::path::PathBuf,
     pub(crate) since: std::time::Instant,
