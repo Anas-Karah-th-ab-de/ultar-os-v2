@@ -59,7 +59,27 @@ pub struct InputLevel {
     pub percent: u8,
 }
 
+/// `audio.prepare_mic` – an app of the system that may record only with the person's word
+/// (bus policy: a rule `app.<id>.mic` with `audio.capture`, like the camera app for the sound of
+/// its videos) asks for the microphone before it opens a recording stream. The first time the
+/// sound server asks the person in the system dialog (`sysdialog.permission`, microphone);
+/// "always" is kept, "this time" lasts until the app's streams end, "no" and no answer allow
+/// nothing. Until the answer is yes the sound server refuses the app's recording stream; the
+/// app's own answer here only spares it a refused stream. The call waits as long as the dialog
+/// ([`super::super::sysdialog::CALL_TIMEOUT_MS`]).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PrepareMic {}
+
+/// Answer to [`PrepareMic`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MicAllowed {
+    /// The app may record now.
+    pub allowed: bool,
+}
+
 version_one!(
+    PrepareMic,
+    MicAllowed,
     AppVolume,
     AppStreams,
     AppStreamsReply,
@@ -76,6 +96,7 @@ impl Topic for InputLevel {
 call!(AppStreams, "app_streams", AppStreamsReply);
 call!(SetAppVolume, "set_app_volume", AudioReply);
 call!(WatchLevel, "watch_level", AudioReply);
+call!(PrepareMic, "prepare_mic", MicAllowed);
 
 #[cfg(test)]
 mod tests {
@@ -97,5 +118,8 @@ mod tests {
         assert_eq!(<WatchLevel as Call>::METHOD, "watch_level");
         assert_eq!(<SetAppVolume as Call>::METHOD, "set_app_volume");
         assert_eq!(<AppStreams as Call>::METHOD, "app_streams");
+        assert_eq!(<PrepareMic as Call>::METHOD, "prepare_mic");
+        let m = MicAllowed { allowed: true };
+        assert_eq!(decode::<MicAllowed>(&encode(&m).unwrap()).unwrap(), m);
     }
 }

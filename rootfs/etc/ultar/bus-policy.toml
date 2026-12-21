@@ -477,7 +477,8 @@ publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams", "aud
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
 subscribe = ["settings.changed"]
 # foreign.microphones: which apps from other systems the person allowed the microphone
-call     = ["settings.get", "launcher.list", "foreign.microphones"]
+# sysdialog.permission: asks the person whether a system app (the camera, audio.prepare_mic) may record
+call     = ["settings.get", "launcher.list", "foreign.microphones", "sysdialog.permission"]
 
 # System dialogs (815, shell work): offers `sysdialog` (permission and
 # administrator prompts; the services that ask translate nothing themselves)
@@ -886,9 +887,19 @@ call      = ["history.record"]
 # The camera has one way in (S23): the camera app and a video call wake the camera service
 # before they read its pictures from its socket (camera.prepare); neither opens the camera.
 # The camera app's gallery opens a photo in Images, a video in Media (launcher.start v2).
+# audio.prepare_mic: the sound of a video (OFFEN-PLAN 4.1c, the owner's decision of 21.12.2026).
+# Before its first recording the app asks the sound server for the microphone; the sound server
+# asks the person in the system dialog. `app.camera.mic` is no program: like `app.foreign.mic` it
+# says that the camera app may record at all, and the sound server then lets it record only while
+# the person allows it ("always" kept, "this time" until its streams end). The app itself has no
+# audio.capture: it cannot turn the microphone on over the bus, and no stream records without the yes.
 [[rule]]
 identity  = "app.camera"
-call      = ["camera.prepare", "launcher.start"]
+call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
+
+[[rule]]
+identity  = "app.camera.mic"
+call      = ["audio.capture"]
 
 [[rule]]
 identity  = "system.calld"

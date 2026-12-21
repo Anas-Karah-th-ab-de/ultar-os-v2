@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
-use crate::fixtures::{camera_avi, shade};
+use crate::fixtures::{camera_avi, camera_avi_sound, shade};
 use crate::player::{Player, Status};
 use crate::source::Bytes;
 use crate::video::VideoStream;
@@ -194,4 +194,19 @@ fn the_player_plays_a_camera_recording_and_names_a_damaged_one() {
         until(&p, |s| matches!(s, Status::Unsupported(_))),
         Status::Unsupported("video/x-msvideo".into())
     );
+}
+
+/// A recording with the microphone's sound (OFFEN-PLAN 4.1c): the pictures are the same, in the
+/// same time, the sound chunks between them are passed over.
+#[test]
+fn a_recording_with_sound_gives_the_same_pictures() {
+    let mut v = VideoStream::open(source(camera_avi_sound(10, 64, 48, 1_000_000, true))).unwrap();
+    assert_eq!(v.size, (64, 48));
+    assert_eq!(v.duration(), Some(Duration::from_secs(1)));
+    let shown = all(&mut v);
+    assert_eq!(shown.len(), 10);
+    for (n, (at, rgb)) in shown.iter().enumerate() {
+        assert_eq!(*at, Duration::from_millis(100 * n as u64));
+        assert!(near(*rgb, shade(n as u32, 10)), "{n}: {rgb:?}");
+    }
 }

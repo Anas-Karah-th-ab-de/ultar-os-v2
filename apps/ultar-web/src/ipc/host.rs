@@ -1,7 +1,6 @@
 //! The engine host's end of the browser socket: commands in, events out, the frame buffer
 //! descriptors out with `SCM_RIGHTS`. Reading never blocks; writing waits only for room in the
-//! socket. Used by the WPE WebKit host (`external/wpe-host`); the Servo host carries the same
-//! code as its `link` module.
+//! socket. Used by the WPE WebKit host (`external/wpe-host`).
 
 use super::{Command, DecodeError, Decoder, HostEvent, MAX_MESSAGE};
 use rustix::event::{poll, PollFd, PollFlags};

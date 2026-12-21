@@ -156,8 +156,6 @@ members = [
     "platform/ultar-pick",
 ]
 # own workspaces: kernel (no std), server (x86 only), legacy window manager
-# external/servo-host: the browser's Servo engine host, its own workspace and lock file (Servo
-# pins its own dependency tree; built by scripts/build-servo-engine.sh on a builder)
 # drivers/kernel/ringe: the kernel's checks of DMA rings (its own workspace), also a dependency of
 # ultar-netztreiber (RTL8168 receive descriptors).
 # drivers/kernel/uac: USB Audio Class rules of the kernel (its own workspace), also a dependency of
@@ -165,7 +163,7 @@ members = [
 # drivers/kernel/iwl, drivers/kernel/iwl-pcie: the Wi-Fi driver of the kernel (own workspaces), also
 # the code of ultar-wlantreiber; drivers/kernel/intel-npu: the NPU logic of the kernel (own workspace),
 # also the code of ultar-npu-treiber
-exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu"]
+exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu"]
 
 [workspace.package]
 version = "0.9.10"

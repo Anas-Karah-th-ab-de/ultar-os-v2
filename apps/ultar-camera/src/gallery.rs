@@ -123,10 +123,12 @@ pub fn list(places: &Places) -> Vec<Shot> {
 
 /// The first picture of a recording the camera wrote (`None`: not such a file).
 pub fn first_picture(avi: &[u8]) -> Option<Vec<u8>> {
-    let movi = crate::video::movi_start() as usize;
-    if avi.get(movi..movi + 4)? != b"movi" || avi.get(movi + 4..movi + 8)? != b"00dc" {
-        return None;
-    }
+    // without sound, or with the sound's stream list before the pictures
+    let at = |m: u32| {
+        let m = m as usize;
+        (avi.get(m..m + 4)? == b"movi" && avi.get(m + 4..m + 8)? == b"00dc").then_some(m)
+    };
+    let movi = at(crate::video::movi_start()).or_else(|| at(crate::video::movi_start_with_sound()))?;
     let len = u32::from_le_bytes(avi.get(movi + 8..movi + 12)?.try_into().ok()?) as usize;
     let jpeg = avi.get(movi + 12..movi + 12 + len)?;
     ultar_mjpeg::with_tables(jpeg)

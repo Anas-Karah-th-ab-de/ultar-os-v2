@@ -29,7 +29,7 @@ ar = "يحفظ الصور في صورك والمقاطع في الفيديو و�
 en = "Saves photos to your pictures, videos to your videos and scans to your documents"
 de = "Speichert Fotos in Bilder, Videos in Videos und Scans in Dokumente"
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"

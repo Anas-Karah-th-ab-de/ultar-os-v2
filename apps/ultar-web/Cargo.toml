@@ -17,13 +17,11 @@ required-features = ["tor", "bus"]
 
 [features]
 default = ["tor", "bus"]
-# The browser program runs the Tor client (Arti). The library alone (used by the Servo engine
-# host in external/servo-host) carries no Tor: Arti's derive_more features would otherwise leak
-# into Servo's WebRender through feature unification (derive_more's PartialEq replaces the
-# built-in one there and breaks constants in patterns).
+# The browser program runs the Tor client (Arti). The library alone (used by the WPE engine
+# host in external/wpe-host, `default-features = false`) carries no Tor.
 tor = ["dep:ultar-tor"]
 # Site permissions are asked in the system dialog over the system bus (OFFEN-PLAN 7.11); the
-# library in the Servo engine host does not need it.
+# library in the WPE engine host does not need it.
 bus = ["dep:ultar-bus"]
 
 [[bin]]

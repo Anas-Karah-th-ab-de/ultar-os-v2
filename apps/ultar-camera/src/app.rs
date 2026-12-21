@@ -85,6 +85,8 @@ pub enum Notice {
     Copied,
     /// Settings were asked to pair with the device whose code (in two groups) was read.
     Pairing(String),
+    /// The microphone is being asked for (the system dialog may be open); recording follows.
+    AskingMic,
 }
 
 /// The launcher id of Settings, which pairs after the person confirmed.
@@ -127,6 +129,8 @@ pub(crate) struct Recording {
     pub(crate) part: std::path::PathBuf,
     pub(crate) path: std::path::PathBuf,
     pub(crate) since: std::time::Instant,
+    /// The microphone, while the person allows it and the stream lasts.
+    pub(crate) mic: Option<Box<dyn crate::mic::Mic>>,
 }
 
 /// The newest picture of the camera.
@@ -161,6 +165,12 @@ pub struct CameraApp {
     pub(crate) rec: Option<Recording>,
     pub(crate) wish: Option<Wish>,
     pub(crate) shots: crate::app_gallery::Shots,
+    /// How the microphone is asked for (`None`: videos without sound).
+    pub(crate) mic_ask: Option<crate::mic::MicAsk>,
+    /// The question that runs.
+    pub(crate) asking: Option<crate::mic::Asking>,
+    /// The person said no (or there is no sound): not asked again while the window runs.
+    pub(crate) mic_refused: bool,
 }
 
 /// A bar of controls above or below the picture.
@@ -223,10 +233,25 @@ impl CameraApp {
             rec: None,
             wish: None,
             shots: crate::app_gallery::Shots::default(),
+            mic_ask: None,
+            asking: None,
+            mic_refused: false,
         };
         app.shots.refresh(&app.places, false);
         app.rebuild()?;
         Ok(app)
+    }
+
+    /// Videos with sound: `ask` asks for the microphone before a recording (the sound server
+    /// asks the person in the system dialog the first time).
+    pub fn with_mic(mut self, ask: crate::mic::MicAsk) -> Self {
+        self.mic_ask = Some(ask);
+        self
+    }
+
+    /// Whether the running recording records sound.
+    pub fn recording_sound(&self) -> bool {
+        self.rec.as_ref().is_some_and(|r| r.mic.is_some())
     }
 
     /// What the camera is used for now.
@@ -289,6 +314,7 @@ impl CameraApp {
                 Label::key_with("camera.recording", &[("time", &time)])
             }
             Notice::Copied => Label::key("camera.copied"),
+            Notice::AskingMic => Label::key("camera.mic.asking"),
             Notice::Pairing(code) => Label::key_with("camera.pair.opening", &[("code", code)]),
             Notice::Saved(name) => Label::key_with("camera.saved", &[("name", name)]),
             Notice::Page(n) => Label::key_count("camera.pages", "count", *n as i64),

@@ -452,3 +452,136 @@ fn a_camera_that_goes_away_is_said_and_nothing_recorded_is_lost() {
     assert!(dir.join("documents/Scans").join(pdf).is_file());
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A microphone that gives `chunk` samples at every look, until it is taken back.
+struct FakeMic {
+    chunk: usize,
+    left: Option<usize>,
+}
+
+impl ultar_camera::mic::Mic for FakeMic {
+    fn pull(&mut self, out: &mut Vec<i16>) -> bool {
+        if let Some(left) = self.left.as_mut() {
+            if *left == 0 {
+                return false;
+            }
+            *left -= 1;
+        }
+        out.extend(std::iter::repeat_n(700i16, self.chunk));
+        true
+    }
+}
+
+fn u32_at(b: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
+}
+
+/// Records with the window until the answer about the microphone came and three pictures were
+/// taken; the file's bytes.
+fn record_with(app: &mut CameraApp, feed: &Feed, dir: &std::path::Path, wall: u64) -> Vec<u8> {
+    let start = Instant::now();
+    feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(start).unwrap();
+    app.shoot(wall, start).unwrap();
+    // the question runs on its own thread; the recording starts with its answer
+    let until = Instant::now() + Duration::from_secs(10);
+    while !app.recording() {
+        assert!(Instant::now() < until, "the recording never started");
+        assert_eq!(app.notice(), &Notice::AskingMic);
+        std::thread::sleep(Duration::from_millis(5));
+        app.poll(start).unwrap();
+    }
+    for n in 1..=3 {
+        feed.0.borrow_mut().push_back(sheet_jpeg());
+        app.poll(start + Duration::from_millis(100 * n)).unwrap();
+    }
+    app.shoot(wall, start + Duration::from_millis(400)).unwrap();
+    assert!(!app.recording());
+    let videos = dir.join("media-videos/Kamera");
+    let file = std::fs::read_dir(&videos)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .max()
+        .unwrap();
+    let bytes = std::fs::read(&file).unwrap();
+    std::fs::remove_file(file).unwrap();
+    bytes
+}
+
+/// OFFEN-PLAN 4.1c: with the person's yes the video has the microphone's sound as a second
+/// stream; with no (or no sound server) it is recorded silent as before, and the window does
+/// not ask again while it runs.
+#[test]
+fn a_video_has_sound_only_after_the_yes() {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::Arc;
+    let dir = root("video-sound");
+    // yes: the sound server gives a stream
+    let feed = Feed::default();
+    let asked = Arc::new(AtomicUsize::new(0));
+    let n = asked.clone();
+    let ask: ultar_camera::mic::MicAsk = Arc::new(move || {
+        n.fetch_add(1, Ordering::SeqCst);
+        Some(Box::new(FakeMic {
+            chunk: 480,
+            left: None,
+        }) as Box<dyn ultar_camera::mic::Mic>)
+    });
+    let mut app = app(Ok(feed.clone()), Places::in_areas(&dir)).with_mic(ask);
+    act(&mut app, "camera.mode", ActionKind::Selected(1));
+    let avi = record_with(&mut app, &feed, &dir, 1_796_133_789);
+    assert_eq!(u32_at(&avi, 56), 2, "a video stream and a sound stream");
+    assert_eq!(u32_at(&avi, 48), 3, "pictures");
+    let strh = 224 - 12 + 20;
+    assert_eq!(&avi[strh..strh + 4], b"auds");
+    assert!(u32_at(&avi, strh + 32) >= 480 * 3, "frames of sound");
+    assert!(avi.windows(4).any(|w| w == b"01wb"));
+    assert_eq!(asked.load(Ordering::SeqCst), 1);
+    // the person takes the microphone back mid-way: the rest of the video is silent, it ends well
+    let ask: ultar_camera::mic::MicAsk = Arc::new(|| {
+        Some(Box::new(FakeMic {
+            chunk: 480,
+            left: Some(1),
+        }) as Box<dyn ultar_camera::mic::Mic>)
+    });
+    let mut app2 = self::app(Ok(feed.clone()), Places::in_areas(&dir)).with_mic(ask);
+    act(&mut app2, "camera.mode", ActionKind::Selected(1));
+    let avi = record_with(&mut app2, &feed, &dir, 1_796_133_790);
+    assert_eq!(u32_at(&avi, 56), 2);
+    assert_eq!(u32_at(&avi, 224 - 12 + 20 + 32), 480, "only what came before");
+    // no: silent like before, and not asked again
+    let asked = Arc::new(AtomicUsize::new(0));
+    let n = asked.clone();
+    let ask: ultar_camera::mic::MicAsk = Arc::new(move || {
+        n.fetch_add(1, Ordering::SeqCst);
+        None
+    });
+    let mut app3 = self::app(Ok(feed.clone()), Places::in_areas(&dir)).with_mic(ask);
+    act(&mut app3, "camera.mode", ActionKind::Selected(1));
+    for wall in [1_796_133_791, 1_796_133_792] {
+        let start = Instant::now();
+        feed.0.borrow_mut().push_back(sheet_jpeg());
+        app3.poll(start).unwrap();
+        app3.shoot(wall, start).unwrap();
+        let until = Instant::now() + Duration::from_secs(10);
+        while !app3.recording() {
+            assert!(Instant::now() < until);
+            std::thread::sleep(Duration::from_millis(5));
+            app3.poll(start).unwrap();
+        }
+        assert!(!app3.recording_sound());
+        feed.0.borrow_mut().push_back(sheet_jpeg());
+        app3.poll(start + Duration::from_millis(500)).unwrap();
+        app3.shoot(wall, start + Duration::from_secs(1)).unwrap();
+    }
+    assert_eq!(asked.load(Ordering::SeqCst), 1, "asked again after a no");
+    let silent: Vec<_> = std::fs::read_dir(dir.join("media-videos/Kamera"))
+        .unwrap()
+        .map(|e| std::fs::read(e.unwrap().path()).unwrap())
+        .collect();
+    assert!(!silent.is_empty());
+    for avi in silent {
+        assert_eq!(u32_at(&avi, 56), 1, "one stream: no sound");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

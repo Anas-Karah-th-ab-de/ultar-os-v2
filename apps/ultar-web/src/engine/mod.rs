@@ -1,8 +1,8 @@
 //! The engine interface: the browser core talks to a web engine only through [`WebEngine`].
-//! Engines: [`remote::RemoteEngine`] (WPE WebKit in its own cell),
+//! Engines: [`remote::RemoteEngine`] (WPE WebKit in its own process, the only full engine since
+//! Servo was given up on 21.12.2026),
 //! [`offline::OfflineEngine`] (no engine installed: the window works, pages fail) and
-//! [`test_engine::TestEngine`] (headless tests). A Servo engine (DESKTOP-SPEC §11) can
-//! implement the same trait.
+//! [`test_engine::TestEngine`] (headless tests).
 
 pub mod offline;
 pub mod reader;

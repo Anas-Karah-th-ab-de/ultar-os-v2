@@ -29,7 +29,7 @@ ar = "يفتح صورك في الأماكن التي سمحت بها، للعر�
 en = "Opens your pictures in the places you allowed, to look only"
 de = "Öffnet Ihre Bilder an den freigegebenen Orten, nur zum Ansehen"
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"

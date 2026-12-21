@@ -276,8 +276,8 @@ from = "external"
 to = "system-core"
 crates = ["system/core/ultar-audio-stream"]
 
-# the engine host builds its page cell around itself (external/servo-host, docs/integration/servo-cell.md)
-# with the safe system calls of the HAL (namespaces, mounts, loopback, capabilities): no unsafe in the host
+# the WPE engine host (external/wpe-host) confines itself with the safe system calls of the HAL (no
+# new privileges, system call filter): no unsafe in the host
 [[allow]]
 from = "external"
 to = "system-hal"
@@ -363,7 +363,7 @@ from = "external"
 to = "system-core"
 crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand"]
 
-# the browser's Servo engine host (external/servo-host, its own process of the browser) speaks the
+# the browser's WPE engine host (external/wpe-host, its own process of the browser) speaks the
 # browser's protocol and uses its persona: one definition, in the browser's library
 [[allow]]
 from = "external"
