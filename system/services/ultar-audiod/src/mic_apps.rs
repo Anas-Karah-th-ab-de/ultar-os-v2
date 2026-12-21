@@ -19,7 +19,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use ultar_bus::messages::audio::MicAllowed;
+use ultar_bus::messages::audio::{
+    AudioOutcome, AudioReply, ForgetMic, MicAllowed, MicApps, MicAppsReply,
+};
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
 use ultar_bus::{Client, IncomingRequest};
 use ultar_service::log::{Level, Record};
@@ -75,6 +77,23 @@ impl MicGrants {
             always,
             once: BTreeMap::new(),
         }
+    }
+
+    /// The apps allowed "always" (sorted).
+    pub fn always(&self) -> Vec<String> {
+        self.always.iter().cloned().collect()
+    }
+
+    /// Takes the microphone of `id` back ("always" and "this time"). `false`: not a launcher id.
+    pub fn forget(&mut self, id: &str) -> bool {
+        if !id_ok(id) {
+            return false;
+        }
+        self.once.remove(id);
+        if self.always.remove(id) {
+            let _ = self.save();
+        }
+        true
     }
 
     /// Whether the app `id` may record now.
@@ -184,6 +203,29 @@ impl AudioService {
         }
     }
 
+    /// `audio.mic_apps`: the apps allowed "always" (Settings › Apps).
+    pub(crate) fn mic_apps(&self, request: IncomingRequest) {
+        let apps = self.mic_grants.always();
+        let _ = request.respond::<MicApps>(|_| Ok(MicAppsReply { apps }));
+    }
+
+    /// `audio.forget_mic`: the person takes the microphone back in Settings; a recording that
+    /// runs ends (the engine closes a stream whose app is no member any more).
+    pub(crate) fn forget_mic(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let Ok(c) = request.decode::<ForgetMic>() else {
+            let _ = request.fail(ultar_bus::ErrorCode::BadPayload);
+            return;
+        };
+        let outcome = if self.mic_grants.forget(&c.app) {
+            self.fill_app_mics();
+            bus.log(Record::new(Level::Info, "audiod.mic_forgotten").id_or_invalid("app", &c.app));
+            AudioOutcome::Done
+        } else {
+            AudioOutcome::Invalid
+        };
+        let _ = request.reply(&AudioReply { outcome });
+    }
+
     /// Takes the person's decision about `app`; `true` when it may record now.
     pub fn mic_decided(
         &mut self,
@@ -256,6 +298,12 @@ mod tests {
         assert!(!g.streams(&[]));
         assert!(g.allows("camera"));
         assert!(MicGrants::load(Some(file.clone())).allows("camera"));
+        assert_eq!(g.always(), ["camera"]);
+        // taken back in Settings: gone, also after a restart
+        assert!(g.forget("camera") && !g.allows("camera"));
+        assert!(!MicGrants::load(Some(file.clone())).allows("camera"));
+        assert!(!g.forget("../x"));
+        assert!(g.decide("camera", Some(Decision::AllowAlways)));
         std::fs::write(&file, "camera\n../x\n\nA\n").unwrap();
         let read = MicGrants::load(Some(file));
         assert!(read.allows("camera") && !read.allows("../x") && !read.allows("A"));

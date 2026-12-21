@@ -7,7 +7,7 @@
 //! Two users: the browser (a page's `<audio>`/`<video>`, fetched into memory) and the media
 //! app (a file of a place, read from the disk as it plays: [`source::Source::File`]).
 //!
-//! Not supported yet: WebM video (VP8/VP9/AV1), H.265, the sound of an AVI file, streams
+//! Not supported yet: WebM video (VP8/VP9/AV1), H.265, sound of an AVI file other than 16-bit PCM, streams
 //! (HLS/DASH).
 
 #![forbid(unsafe_code)]
@@ -15,6 +15,7 @@
 
 pub mod audio;
 mod avi;
+mod avi_sound;
 pub mod clock;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;

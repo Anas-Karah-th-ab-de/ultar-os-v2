@@ -1,4 +1,5 @@
-//! The sound of a file, decoded in pure Rust (symphonia) and converted to the sound card's
+//! The sound of a file, decoded in pure Rust (symphonia; the PCM sound of an AVI file by
+//! `avi_sound`) and converted to the sound card's
 //! format: 48 kHz, stereo, 16 bit (linear resampling, mono doubled, more channels mixed down).
 
 pub use crate::source::Bytes;
@@ -34,6 +35,19 @@ enum Codec {
 
 /// The decoded sound, chunk by chunk.
 pub struct AudioStream {
+    inner: Inner,
+}
+
+/// Where the sound comes from.
+enum Inner {
+    /// A file symphonia reads.
+    Coded(Coded),
+    /// The PCM sound of an AVI file (symphonia reads no AVI).
+    Avi(crate::avi_sound::AviSound, Resampler),
+}
+
+/// A file symphonia reads, with its decoder.
+struct Coded {
     format: Box<dyn FormatReader>,
     decoder: Codec,
     track: u32,
@@ -44,8 +58,57 @@ pub struct AudioStream {
 
 impl AudioStream {
     /// The first sound track of `source` that can be decoded; `mime` helps to find the format.
+    /// For an AVI file its 16-bit PCM sound (`AudioError::Unsupported` without one).
     pub fn open(source: impl Into<Source>, mime: &str) -> Result<AudioStream, AudioError> {
-        let reader = Box::new(source.into().reader());
+        let source = source.into();
+        let inner = if crate::avi::is_avi(&source) {
+            let avi = crate::avi_sound::AviSound::open(&source).ok_or(AudioError::Unsupported)?;
+            Inner::Avi(avi, Resampler::default())
+        } else {
+            Inner::Coded(Coded::open(source, mime)?)
+        };
+        Ok(AudioStream { inner })
+    }
+
+    /// Length of the sound, when the file says.
+    pub fn duration(&self) -> Option<Duration> {
+        match &self.inner {
+            Inner::Coded(c) => c.duration,
+            Inner::Avi(a, _) => Some(a.duration()),
+        }
+    }
+
+    /// Goes on at `to`; gives the time the next chunk really starts at (a packet's start at or
+    /// before `to`). `None`: this file cannot be moved in (the sound then plays on unmoved).
+    pub fn seek(&mut self, to: Duration) -> Option<Duration> {
+        match &mut self.inner {
+            Inner::Coded(c) => c.seek(to),
+            Inner::Avi(a, resampler) => {
+                *resampler = Resampler::default();
+                Some(a.seek(to))
+            }
+        }
+    }
+
+    /// The next chunk in the card's format (interleaved stereo samples); `None` at the end.
+    /// A damaged packet is skipped.
+    pub fn next_chunk(&mut self) -> Option<Vec<i16>> {
+        match &mut self.inner {
+            Inner::Coded(c) => c.next_chunk(),
+            Inner::Avi(a, resampler) => loop {
+                let stereo = a.next_stereo()?;
+                let out = resampler.run(&stereo, a.rate());
+                if !out.is_empty() {
+                    return Some(out);
+                }
+            },
+        }
+    }
+}
+
+impl Coded {
+    fn open(source: Source, mime: &str) -> Result<Coded, AudioError> {
+        let reader = Box::new(source.reader());
         let source = MediaSourceStream::new(reader, Default::default());
         let mut hint = Hint::new();
         if !mime.is_empty() {
@@ -70,7 +133,7 @@ impl AudioStream {
             let t = tb.calc_time(n);
             Duration::from_secs(t.seconds) + Duration::from_secs_f64(t.frac)
         });
-        Ok(AudioStream {
+        Ok(Coded {
             format,
             decoder,
             track,
@@ -80,14 +143,7 @@ impl AudioStream {
         })
     }
 
-    /// Length of the sound, when the file says.
-    pub fn duration(&self) -> Option<Duration> {
-        self.duration
-    }
-
-    /// Goes on at `to`; gives the time the next chunk really starts at (a packet's start at or
-    /// before `to`). `None`: this file cannot be moved in (the sound then plays on unmoved).
-    pub fn seek(&mut self, to: Duration) -> Option<Duration> {
+    fn seek(&mut self, to: Duration) -> Option<Duration> {
         let time = Time::new(to.as_secs(), f64::from(to.subsec_nanos()) / 1e9);
         let target = SeekTo::Time {
             time,
@@ -108,9 +164,7 @@ impl AudioStream {
         }))
     }
 
-    /// The next chunk in the card's format (interleaved stereo samples); `None` at the end.
-    /// A damaged packet is skipped.
-    pub fn next_chunk(&mut self) -> Option<Vec<i16>> {
+    fn next_chunk(&mut self) -> Option<Vec<i16>> {
         loop {
             let packet = self.format.next_packet().ok()?;
             if packet.track_id() != self.track {
@@ -246,6 +300,34 @@ mod tests {
     use super::*;
     use crate::fixtures::wav;
     use std::sync::Arc;
+
+    /// The camera's video with the person's yes (OFFEN-PLAN 4.1c): the media app plays its PCM
+    /// sound; a silent recording has none, and its pictures are never taken for sound.
+    #[test]
+    fn the_sound_of_a_camera_video_is_played() {
+        use crate::fixtures::camera_avi_sound;
+        let avi = camera_avi_sound(6, 16, 16, 600_000, true);
+        let mut s = AudioStream::open(Bytes(Arc::new(avi)), "video/x-msvideo").unwrap();
+        assert_eq!(s.duration(), Some(Duration::from_millis(200)));
+        let mut samples = Vec::new();
+        while let Some(chunk) = s.next_chunk() {
+            samples.extend(chunk);
+        }
+        // 9600 mono frames at 48 kHz: as many stereo frames, every one the recorded value
+        assert_eq!(samples.len(), 9600 * 2);
+        let want = (1000.0f32 / 32768.0 * f32::from(i16::MAX)) as i16;
+        assert!(
+            samples.iter().all(|&v| v.abs_diff(want) <= 1),
+            "{:?}",
+            &samples[..4]
+        );
+        assert_eq!(
+            s.seek(Duration::from_millis(50)),
+            Some(Duration::from_secs_f64(1600.0 / 48_000.0))
+        );
+        let silent = camera_avi_sound(6, 16, 16, 600_000, false);
+        assert!(AudioStream::open(Bytes(Arc::new(silent)), "video/x-msvideo").is_err());
+    }
 
     #[test]
     fn a_wav_file_becomes_48k_stereo() {

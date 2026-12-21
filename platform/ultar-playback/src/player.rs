@@ -289,13 +289,9 @@ fn load(s: &Arc<Shared>, origin: Origin) {
         },
     };
     *lock(&s.source) = Some((source.clone(), mime.clone()));
-    // the sound of an AVI file is not played (the camera records none): its pictures are
-    // never mistaken for sound
-    let audio = if crate::avi::is_avi(&source) {
-        None
-    } else {
-        AudioStream::open(source.clone(), &mime).ok()
-    };
+    // an AVI file's sound is its PCM stream (the camera's videos with the person's yes); its
+    // pictures are never mistaken for sound
+    let audio = AudioStream::open(source.clone(), &mime).ok();
     let video = match VideoStream::open(source) {
         Ok(v) => Some(v),
         Err(VideoError::Codec(name)) if audio.is_none() => return s.set(Status::Unsupported(name)),

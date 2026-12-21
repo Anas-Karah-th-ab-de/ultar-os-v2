@@ -6,6 +6,7 @@
 use super::bus::{call, CALL_TIMEOUT, SLOW_TIMEOUT};
 use super::{PortError, PortResult};
 use ultar_bus::messages::account_local as users;
+use ultar_bus::messages::audio;
 use ultar_bus::messages::launcher;
 use ultar_bus::messages::volumes;
 use ultar_bus::Client;
@@ -82,6 +83,11 @@ impl std::fmt::Debug for BusSystem {
         f.write_str("BusSystem")
     }
 }
+
+/// The permission row of a system app the person allowed the microphone "always" in the system
+/// dialog (the camera's sound of videos, OFFEN-PLAN 4.1c): the sound server keeps it, not the
+/// launcher, so taking it back goes there (`audio.forget_mic`).
+pub const MIC_PERMISSION: &str = "microphone";
 
 /// Most apps whose permissions are read for the Apps page.
 pub const MAX_APPS_SHOWN: usize = 128;
@@ -210,6 +216,11 @@ impl SystemPort for BusSystem {
                 permissions: declared.into_iter().map(|p| (p.name, p.granted)).collect(),
             });
         }
+        // the microphone the person allowed "always" in the system dialog: a granted row that
+        // can be taken back (no sound server: no such rows)
+        let mic = call(&self.client, &audio::MicApps {}, CALL_TIMEOUT);
+        let allowed = mic.map(|r| r.apps).unwrap_or_default();
+        add_mic_rows(&mut apps, &allowed);
         Ok(apps)
     }
 
@@ -220,6 +231,16 @@ impl SystemPort for BusSystem {
     }
 
     fn app_revoke(&mut self, app: &str, permission: &str) -> PortResult<bool> {
+        if permission == MIC_PERMISSION {
+            let forget = audio::ForgetMic {
+                app: app.to_owned(),
+            };
+            let reply = call(&self.client, &forget, CALL_TIMEOUT)?;
+            return match reply.outcome {
+                audio::AudioOutcome::Done => Ok(false),
+                _ => Err(PortError::Unavailable),
+            };
+        }
         let revoke = launcher::Revoke {
             app: app.to_owned(),
             permission: permission.to_owned(),
@@ -236,5 +257,17 @@ impl SystemPort for BusSystem {
             free_bytes: s.free_bytes,
         };
         Ok(reply.places.into_iter().map(drive).collect())
+    }
+}
+
+/// Adds the granted microphone row of each app in `allowed` (once; an app the launcher did not
+/// list is left out).
+pub fn add_mic_rows(apps: &mut [AppEntry], allowed: &[String]) {
+    for app in apps.iter_mut().filter(|a| allowed.contains(&a.id)) {
+        let row = app.permissions.iter_mut().find(|p| p.0 == MIC_PERMISSION);
+        match row {
+            Some(row) => row.1 = true,
+            None => app.permissions.push((MIC_PERMISSION.to_owned(), true)),
+        }
     }
 }

@@ -131,7 +131,11 @@ impl SystemPort for Fake {
     }
 
     fn app_revoke(&mut self, app: &str, permission: &str) -> PortResult<bool> {
-        self.call(format!("launcher.revoke {app} {permission}"))?;
+        if permission == super::system::MIC_PERMISSION {
+            self.call(format!("audio.forget_mic {app}"))?;
+        } else {
+            self.call(format!("launcher.revoke {app} {permission}"))?;
+        }
         let mut w = self.0.borrow_mut();
         let apps = w.system.apps.as_mut().ok_or(PortError::Unavailable)?;
         for entry in apps.iter_mut().filter(|a| a.id == app) {

@@ -101,3 +101,48 @@ fn the_default_app_rows_offer_the_launchers_candidates() {
         SettingValue::Text("store.web".into())
     );
 }
+
+/// OFFEN-PLAN 4.1c: "Allow always" for the camera's microphone (asked in the system dialog by the
+/// sound server) is a granted row under Apps and is taken back at the sound server, not at the
+/// launcher; a launcher right of the same app still goes to the launcher.
+#[test]
+fn the_cameras_microphone_is_taken_back_at_the_sound_server() {
+    let world = board_world(3, true);
+    let mut apps = vec![AppEntry {
+        id: "camera".into(),
+        version: "0.2.0".into(),
+        permissions: vec![("network".into(), true)],
+    }];
+    ultar_settings::service::system::add_mic_rows(&mut apps, &["camera".into(), "gone".into()]);
+    assert_eq!(
+        apps.len(),
+        1,
+        "an app the launcher does not list gets no row"
+    );
+    assert_eq!(apps[0].permissions[1], ("microphone".into(), true));
+    // twice is still one row
+    ultar_settings::service::system::add_mic_rows(&mut apps, &["camera".into()]);
+    assert_eq!(apps[0].permissions.len(), 2);
+    world.borrow_mut().system.apps = Some(apps);
+    let mut app = wide(&world, Lang::En, "apps");
+    let mic = app
+        .view
+        .node(Act::AppRevoke(0, 1))
+        .expect("microphone switch");
+    assert!(
+        !app.ui.is_disabled(mic),
+        "a granted microphone can be taken back"
+    );
+    click(&mut app, mic);
+    assert_eq!(
+        log(&world).last().expect("a call"),
+        "audio.forget_mic camera"
+    );
+    assert!(!app.state.more.apps[0].permissions[1].1);
+    let net = app.view.node(Act::AppRevoke(0, 0)).expect("network switch");
+    click(&mut app, net);
+    assert_eq!(
+        log(&world).last().expect("a call"),
+        "launcher.revoke camera network"
+    );
+}

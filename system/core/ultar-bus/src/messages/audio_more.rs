@@ -77,7 +77,30 @@ pub struct MicAllowed {
     pub allowed: bool,
 }
 
+/// `audio.mic_apps` – the system apps the person allowed the microphone "always"
+/// ([`PrepareMic`]); for Settings › Apps, where it can be taken back.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MicApps {}
+
+/// Answer to [`MicApps`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct MicAppsReply {
+    /// Launcher ids, sorted.
+    pub apps: Vec<String>,
+}
+
+/// `audio.forget_mic` – takes the microphone of a system app back ("always" and "this time");
+/// a recording that runs ends. `Invalid`: no such app id.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ForgetMic {
+    /// The launcher's id of the app.
+    pub app: String,
+}
+
 version_one!(
+    MicApps,
+    MicAppsReply,
+    ForgetMic,
     PrepareMic,
     MicAllowed,
     AppVolume,
@@ -97,6 +120,8 @@ call!(AppStreams, "app_streams", AppStreamsReply);
 call!(SetAppVolume, "set_app_volume", AudioReply);
 call!(WatchLevel, "watch_level", AudioReply);
 call!(PrepareMic, "prepare_mic", MicAllowed);
+call!(MicApps, "mic_apps", MicAppsReply);
+call!(ForgetMic, "forget_mic", AudioReply);
 
 #[cfg(test)]
 mod tests {
@@ -119,6 +144,12 @@ mod tests {
         assert_eq!(<SetAppVolume as Call>::METHOD, "set_app_volume");
         assert_eq!(<AppStreams as Call>::METHOD, "app_streams");
         assert_eq!(<PrepareMic as Call>::METHOD, "prepare_mic");
+        assert_eq!(<MicApps as Call>::METHOD, "mic_apps");
+        assert_eq!(<ForgetMic as Call>::METHOD, "forget_mic");
+        let r = MicAppsReply {
+            apps: vec!["camera".into()],
+        };
+        assert_eq!(decode::<MicAppsReply>(&encode(&r).unwrap()).unwrap(), r);
         let m = MicAllowed { allowed: true };
         assert_eq!(decode::<MicAllowed>(&encode(&m).unwrap()).unwrap(), m);
     }

@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_audio_stream::{Class, ConnectError, Direction, Hello, Status, Stream};
-use ultar_bus::messages::audio::PrepareMic;
+use ultar_bus::messages::audio::{AudioOutcome, ForgetMic, MicApps, PrepareMic};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, PermissionReply};
 use ultar_bus::Client;
@@ -36,6 +36,10 @@ register = ["sysdialog"]
 [[rule]]
 identity = "app.camera"
 call = ["audio.prepare_mic"]
+
+[[rule]]
+identity = "app.settings"
+call = ["audio.mic_apps", "audio.forget_mic"]
 "#;
 
 const MIC: &str = r#"
@@ -106,6 +110,7 @@ impl Bench {
                 "system.launcher",
                 "system.sysdialog",
                 "app.camera",
+                "app.settings",
             ],
         );
         let (sockets, card) = (world.subdir("sock"), world.subdir("card"));
@@ -221,4 +226,39 @@ fn without_the_policy_rule_the_camera_never_records() {
         "asked for an app that may not record"
     );
     assert!(b.refused());
+}
+
+/// OFFEN-PLAN 4.1c: "always" is taken back in Settings › Apps – the list names the camera, taking
+/// it back ends a recording that runs, the next recording is refused and asks again.
+#[test]
+fn always_is_taken_back_in_settings_and_a_running_recording_ends() {
+    let b = Bench::start("cammic-back", &format!("{BASE}{MIC}"));
+    assert!(
+        wait_until(WAIT * 2, || b.refused()),
+        "never let in or never refused"
+    );
+    assert!(b.prepare(Decision::AllowAlways));
+    let settings = b.world.client("app.settings");
+    let listed = settings.call(&MicApps {}, Duration::from_secs(5)).unwrap();
+    assert_eq!(listed.apps, ["camera"]);
+    let mut stream = b.record().unwrap();
+    let forget = ForgetMic {
+        app: "camera".into(),
+    };
+    let reply = settings.call(&forget, Duration::from_secs(5)).unwrap();
+    assert_eq!(reply.outcome, AudioOutcome::Done);
+    // the running recording ends: the stream is closed by the sound server
+    let mut got = Vec::new();
+    assert!(
+        wait_until(WAIT, || stream.pull(&mut got).is_err()),
+        "still recording"
+    );
+    assert!(b.refused());
+    let listed = settings.call(&MicApps {}, Duration::from_secs(5)).unwrap();
+    assert!(listed.apps.is_empty());
+    // the next recording asks the person again
+    assert!(!b.prepare(Decision::Deny));
+    assert_eq!(b.asked.load(Ordering::SeqCst), 2);
+    // the camera itself cannot take anybody's microphone back (bus policy)
+    assert!(b.camera().call(&forget, Duration::from_secs(2)).is_err());
 }
