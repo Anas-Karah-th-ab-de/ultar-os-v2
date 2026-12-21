@@ -26,7 +26,7 @@ fn function(d: &Desc) -> Option<&'static str> {
         (0xE0, 1, 1) => Some("btusb"),
         (0x0E, 1, _) => Some("uvcvideo"),
         (0x02, 6, _) => Some("cdc-ecm"), // ECM-Steuerung (USB-Netz)
-        (0x02, 2, 0xFF) => Some("rndis"), // RNDIS-Steuerung (USB-Netz)
+        _ if super::rndis::is_ctrl_iface(d) => Some("rndis"), // RNDIS-Steuerung (USB-Netz, auch Android)
         (0x0A, _, _) => Some("usb-net"),  // CDC-Daten (RNDIS/ECM)
         _ => None,
     }

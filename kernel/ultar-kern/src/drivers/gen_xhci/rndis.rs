@@ -231,7 +231,7 @@ pub(super) fn attach(
     ifs: &[Desc],
     buf: u64,
 ) -> core::result::Result<Option<String>, String> {
-    let Some(ctrl) = ifs.iter().find(|d| d.class == 0x02 && d.sub == 0x02 && d.proto == 0xFF) else {
+    let Some(ctrl) = ifs.iter().find(|d| is_ctrl_iface(d)) else {
         return Ok(None);
     };
     let ctrl_iface = ctrl.iface as u16;
@@ -295,6 +295,13 @@ pub(super) fn remove(hc_index: usize, slot: u32) {
 }
 
 /// Ob die Schnittstelle die Daten-Schnittstelle einer USB-Netzfunktion sein könnte (CDC-Daten 0x0A).
+/// The control interface of an RNDIS function, as Microsoft (02/02/FF), Android tethering and the
+/// "wireless" class (E0/01/03, e.g. Motorola moto g86 `22b8:2e25`, G1 2026-12-21) and the misc
+/// class (EF/04/01) name it – the same three as `ultar-usbtreiber`'s `ecm.rs`.
+pub(super) fn is_ctrl_iface(d: &Desc) -> bool {
+    matches!((d.class, d.sub, d.proto), (0x02, 0x02, 0xFF) | (0xE0, 0x01, 0x03) | (0xEF, 0x04, 0x01))
+}
+
 pub(super) fn is_data_iface(d: &Desc) -> bool {
     d.class == 0x0A
 }
