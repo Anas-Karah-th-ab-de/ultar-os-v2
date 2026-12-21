@@ -39,7 +39,7 @@ fn choose_page(app: &mut App, index: usize) {
     let tabs = app.built().page.expect("page tabs");
     app.ui().focus(tabs).unwrap();
     let rtl = app.ui().env().direction == ultar_ui::Direction::Rtl;
-    let now = match app.model().page {
+    let now: usize = match app.model().page {
         Page::Dial => 0,
         Page::Log => 1,
         Page::Contacts => 2,
