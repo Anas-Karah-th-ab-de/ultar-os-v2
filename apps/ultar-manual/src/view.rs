@@ -195,7 +195,7 @@ fn article(b: &mut B<'_>, parent: NodeId, s: &Shown<'_>, open: usize) -> Result<
     if compact(b.ui) {
         back(b, head, s)?;
     }
-    let spec = TextSpec::title(TypeSize::S24)
+    let spec = TextSpec::title(TypeSize::S20)
         .weight(Weight::Bold)
         .overflow(Overflow::Wrap);
     let title = Text::new(Label::data(section.title)).spec(spec);
@@ -261,7 +261,7 @@ fn narrow(b: &mut B<'_>, root: NodeId, s: &Shown<'_>) -> Result<(), UiError> {
     }
     let head = Flex::row().gap(Space::S8).cross(CrossAlign::Center);
     let head = b.ui.add(page, head)?;
-    let spec = TextSpec::title(TypeSize::S24).weight(Weight::Bold);
+    let spec = TextSpec::title(TypeSize::S20).weight(Weight::Bold);
     let title = Text::new(Label::key("app.manual.name")).spec(spec);
     b.ui.add_sized(head, title, Sizing::grow(1))?;
     search(b, page, s)?;

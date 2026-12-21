@@ -117,7 +117,8 @@ fn only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack() {
 fn only_the_handbook_names_a_section_for_the_helper_and_only_the_shell_hears_it() {
     let policy = policy();
     assert!(policy.may_publish(&id("app.manual"), "shell.ask_about"));
-    assert!(policy.may_subscribe(&id("system.shell"), "shell.ask_about"));
+    let topic = Pattern::parse("shell.ask_about").unwrap();
+    assert!(policy.may_subscribe(&id("system.shell"), &topic));
     for other in ["app.settings", "app.files", "system.agentd", "system.mesh"] {
         assert!(
             !policy.may_publish(&id(other), "shell.ask_about"),

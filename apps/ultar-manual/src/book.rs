@@ -27,7 +27,11 @@ pub const SOURCES: [(&str, &str); 3] = [
 ];
 
 /// The planned marker of each language.
-pub const PLANNED: [(&str, &str); 3] = [("de", "> Ziel:"), ("en", "> Planned:"), ("ar", "> هدف:")];
+pub const PLANNED: [(&str, &str); 3] = [
+    ("de", "> Ziel:"),
+    ("en", "> Planned:"),
+    ("ar", "> \u{647}\u{62f}\u{641}:"),
+];
 
 /// The groups of the list, in order (catalog keys `manual.group.<id>`).
 pub const GROUPS: [&str; 5] = ["start", "apps", "system", "helper", "fix"];
