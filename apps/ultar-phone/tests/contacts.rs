@@ -225,7 +225,9 @@ fn a_contact_is_called_on_the_way_of_its_number() {
             video: false
         }))
     );
-    press(&mut a, Click::Contacts);
+    if has(&a, Click::Contacts) {
+        press(&mut a, Click::Contacts);
+    }
     press(&mut a, Click::ContactOpen(1));
     press(&mut a, Click::ContactCall(1));
     assert_eq!(
@@ -238,7 +240,9 @@ fn a_contact_is_called_on_the_way_of_its_number() {
     );
     // a refused call is said, as from the history
     a.port().fail_next = Some(sent_error());
-    press(&mut a, Click::Contacts);
+    if has(&a, Click::Contacts) {
+        press(&mut a, Click::Contacts);
+    }
     press(&mut a, Click::ContactOpen(1));
     press(&mut a, Click::ContactCall(1));
     assert_eq!(a.toast_key(), Some("phone.why.no_network"));

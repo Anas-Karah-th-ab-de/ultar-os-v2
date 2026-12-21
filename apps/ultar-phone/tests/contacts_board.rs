@@ -119,10 +119,13 @@ fn the_compact_contacts_have_every_element_of_their_board() {
     opens_contacts(&mut a);
     assert_eq!(a.model().page, Page::Contacts);
     check_board("CompactContacts", &mut a);
-    // the list is grouped by the first letter as on the board: ب س ل م
-    let shown = plain_names(&mut a);
+    // the list is grouped by the first letter as on the board: ب س ل م (each a list named so)
+    let tree = a.ui().a11y_tree();
     for letter in ["ب", "س", "ل", "م"] {
-        assert!(shown.iter().any(|n| n == letter), "letter {letter}");
+        let named = tree
+            .iter()
+            .any(|n| n.name == Some(ultar_ui::widgets::Label::data(letter)));
+        assert!(named, "letter {letter}");
     }
 }
 
