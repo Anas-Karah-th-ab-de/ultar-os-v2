@@ -56,10 +56,11 @@ fn km_one() -> PasteFrom {
     }
 }
 
-/// Chooses the item `n` (0 = first) of the open menu by keyboard.
+/// Steps `n` times down the open menu by keyboard (opened by pointer nothing is highlighted:
+/// one step reaches the first item) and chooses.
 fn choose(ui: &mut Ui, n: usize) -> Response {
     for _ in 0..n {
-        key(ui, Key::Down);
+        key(ui, Key::ArrowDown);
     }
     key(ui, Key::Enter)
 }
@@ -72,7 +73,7 @@ fn choose_item(ui: &mut Ui, f: NodeId, item: u32) -> Response {
         if ui.menu_position().and_then(|p| p.1) == Some(at) {
             break;
         }
-        key(ui, Key::Down);
+        key(ui, Key::ArrowDown);
     }
     assert_eq!(ui.menu_position().and_then(|p| p.1), Some(at));
     key(ui, Key::Enter)
@@ -91,11 +92,16 @@ fn a_secondary_click_on_a_field_opens_its_menu_and_it_acts_as_the_keys() {
     for word in ["Cut", "Copy", "Paste", "Select all"] {
         assert!(t.contains(word), "{word}: {t}");
     }
-    assert!(!t.contains("Paste from"), "nothing from another device: {t}");
+    assert!(
+        !t.contains("Paste from"),
+        "nothing from another device: {t}"
+    );
     // Select all (the 4th), then Copy from a new menu: the window gets the text
     let all = choose_item(&mut ui, f, edit_item::ALL);
     assert!(
-        all.actions.iter().all(|a| !matches!(a.kind, ActionKind::MenuChosen(_))),
+        all.actions
+            .iter()
+            .all(|a| !matches!(a.kind, ActionKind::MenuChosen(_))),
         "the toolkit acts itself, the app sees no item"
     );
     assert!(ui.menu_owner().is_none(), "closed");
@@ -109,7 +115,10 @@ fn a_secondary_click_on_a_field_opens_its_menu_and_it_acts_as_the_keys() {
     // Cut takes the text out
     secondary(&mut ui, pos);
     let cut = choose_item(&mut ui, f, edit_item::CUT);
-    assert!(cut.actions.iter().any(|a| a.kind == ActionKind::TextChanged));
+    assert!(cut
+        .actions
+        .iter()
+        .any(|a| a.kind == ActionKind::TextChanged));
     assert_eq!(ui.take_copy().as_deref(), Some("Ultar"));
     assert_eq!(ui.text(f).unwrap(), "");
     // the menu key opens it too
@@ -151,7 +160,10 @@ fn another_devices_entry_is_named_in_every_fields_menu() {
     secondary(&mut ar, pos);
     let t = menu_texts(&mut ar);
     assert!(t.contains("لصق من KM One"), "{t}");
-    assert!(t.contains("نص · 214 حرفاً · قبل 20 ثانية · من جهاز مقترن"), "{t}");
+    assert!(
+        t.contains("نص · 214 حرفاً · قبل 20 ثانية · من جهاز مقترن"),
+        "{t}"
+    );
     // counter-check: the entry withdrawn, a plain Paste again
     ui.close_menu();
     ui.set_paste_from(None);
@@ -169,7 +181,10 @@ fn counter_check_a_fields_own_menu_and_a_password_field() {
     ui.set_context_menu(f, Some(own)).unwrap();
     let pos = center(&mut ui, f);
     secondary(&mut ui, pos);
-    assert_eq!(choose(&mut ui, 0).actions[0].kind, ActionKind::MenuChosen(7));
+    assert_eq!(
+        choose(&mut ui, 1).actions[0].kind,
+        ActionKind::MenuChosen(7)
+    );
     // a password field: the menu is there, but Cut and Copy stay off with all selected
     let mut ui = common::ui(Lang::En, ThemeKind::Dark, Size::new(480.0, 360.0));
     let root = ui.root();

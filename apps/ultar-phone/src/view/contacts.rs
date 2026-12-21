@@ -34,11 +34,14 @@ pub(crate) fn page_tabs(b: &mut Builder<'_>, parent: NodeId, page: Page) -> Resu
         Label::key("phone.tab.log"),
         Label::key("phone.tab.contacts"),
     ];
-    let tabs = Tabs::new(Label::key("phone.tabs"), pages).selected(match page {
-        Page::Dial => 0,
-        Page::Log => 1,
-        Page::Contacts => 2,
-    });
+    // filled pills as on the boards PhoneContacts, CompactContacts (label + 2 × 12, 4 apart)
+    let tabs = Tabs::new(Label::key("phone.tabs"), pages)
+        .pills()
+        .selected(match page {
+            Page::Dial => 0,
+            Page::Log => 1,
+            Page::Contacts => 2,
+        });
     let tabs = b.click(parent, tabs, Sizing::AUTO, Click::Page)?;
     b.built.page = Some(tabs);
     Ok(())

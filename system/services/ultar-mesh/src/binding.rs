@@ -20,13 +20,13 @@
 use crate::device;
 use crate::node::{Effect, Node};
 use crate::wire::Frame;
-use ultar_bus::messages::mesh::RefusalReason;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use ed25519_dalek::{Signature, VerifyingKey};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use ultar_bus::messages::mesh::RefusalReason;
 
 /// Label that starts the signed statement (and the line of the binding file).
 pub const LABEL: &str = "ultar-device-mesh-v2";
@@ -305,7 +305,9 @@ impl Node {
         link.bound_until = proven.map_or(0, |(_, ends)| ends);
         link.refusal = match proven {
             Some(_) => None,
-            None => Some(crate::refusal::why_not(device_key, proof, until, &link.key, now)),
+            None => Some(crate::refusal::why_not(
+                device_key, proof, until, &link.key, now,
+            )),
         };
         if let Some(device) = link.bound {
             let key = link.key.clone();

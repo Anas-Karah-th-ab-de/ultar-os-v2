@@ -7,8 +7,7 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::mesh::{
-    DeviceKind, Grant, MeshState, PairJoin, Peer, RefusalReason, Refused, RelayState,
-    RelayStatus,
+    DeviceKind, Grant, MeshState, PairJoin, Peer, RefusalReason, Refused, RelayState, RelayStatus,
 };
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
@@ -240,7 +239,11 @@ fn mesh_pair_scan_on_a_phone_opens_the_camera_and_pairs_nothing() {
 #[test]
 fn every_reason_has_its_words_and_the_board_text_in_arabic() {
     let cases = [
-        (RefusalReason::Expired, 3, "انتهت شهادة الجهاز قبل 3 أيام (تصلح 90 يوماً)"),
+        (
+            RefusalReason::Expired,
+            3,
+            "انتهت شهادة الجهاز قبل 3 أيام (تصلح 90 يوماً)",
+        ),
         (RefusalReason::Expired, 1, "انتهت شهادة الجهاز قبل يوم واحد"),
         (RefusalReason::Withdrawn, 0, "أُلغي الإقران على الجهاز الآخر"),
         (RefusalReason::OtherDevice, 0, "تغيّر مفتاح الجهاز الآخر"),
@@ -275,7 +278,11 @@ fn a_refused_device_out_of_reach_keeps_its_reason_and_is_not_paired() {
     let world = board_world(1, true);
     let mut state = mesh();
     // as the mesh says it after the link ended: paired, not reachable
-    let office = state.peers.iter_mut().find(|p| p.id == "office-id").unwrap();
+    let office = state
+        .peers
+        .iter_mut()
+        .find(|p| p.id == "office-id")
+        .unwrap();
     office.paired = true;
     office.reachable = false;
     world.borrow_mut().system.mesh.state = Some(state);
@@ -289,9 +296,16 @@ fn a_refused_device_out_of_reach_keeps_its_reason_and_is_not_paired() {
         "mesh",
     );
     let t = texts(&mut app);
-    assert!(t.contains("the pairing was removed on the other device"), "{t}");
+    assert!(
+        t.contains("the pairing was removed on the other device"),
+        "{t}"
+    );
     assert!(t.contains("Not in reach now"), "{t}");
-    assert_eq!(app.state.status.mesh.paired().len(), 2, "KM One and beelink");
+    assert_eq!(
+        app.state.status.mesh.paired().len(),
+        2,
+        "KM One and beelink"
+    );
     // counter-check: without the reason it is an ordinary paired device again
     world.borrow_mut().system.mesh.relay = None;
     let mut plain = app_with(&world, Lang::En);

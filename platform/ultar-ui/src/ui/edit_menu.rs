@@ -45,7 +45,9 @@ pub fn about_entry(from: &PasteFrom, tr: &ultar_i18n::Translator) -> Label {
     } else {
         ("ui.edit.age.min", from.age_s / 60)
     };
-    let age = Label::key_count(key, "n", n.into()).resolve(tr).into_owned();
+    let age = Label::key_count(key, "n", n.into())
+        .resolve(tr)
+        .into_owned();
     if from.image {
         let size = ultar_i18n::units::format_size(u64::from(from.size), tr);
         Label::key_with("ui.edit.about.picture", &[("size", &size), ("age", &age)])
@@ -53,7 +55,10 @@ pub fn about_entry(from: &PasteFrom, tr: &ultar_i18n::Translator) -> Label {
         Label::Key {
             key: "ui.edit.about.text".into(),
             args: vec![
-                ("size".into(), crate::widgets::LabelArg::Int(from.size.into())),
+                (
+                    "size".into(),
+                    crate::widgets::LabelArg::Int(from.size.into()),
+                ),
                 ("age".into(), crate::widgets::LabelArg::Text(age)),
             ],
         }

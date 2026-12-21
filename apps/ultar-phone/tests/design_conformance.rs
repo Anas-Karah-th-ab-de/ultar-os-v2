@@ -191,15 +191,40 @@ fn compare(row: &Row, rect: Option<Rect>, canvas: &Canvas, out: &mut Vec<(String
     }
 }
 
+/// The differences found that are not listed (new) and the listed ones not found (fixed).
+fn judge(known: &str, found: &[(String, String)]) -> (Vec<String>, Vec<String>) {
+    let mut new = Vec::new();
+    for (id, detail) in found {
+        if known.lines().any(|l| l.trim() == id) {
+            eprintln!("known difference {id}: {detail}");
+        } else {
+            new.push(format!("NEW difference {id}: {detail}"));
+        }
+    }
+    let fixed = known
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("phone/") && !found.iter().any(|(id, _)| id == l))
+        .map(str::to_owned)
+        .collect();
+    (new, fixed)
+}
+
 #[test]
 fn phone_boards_match_the_app() {
     let known = std::fs::read_to_string(repo().join("design/conformance/known-differences.txt"))
         .unwrap_or_default();
     let rows = manifest();
-    let dial = rows.iter().filter(|r| r.board.starts_with("PhoneIn") || r.board == "PhoneDial");
+    let dial = rows
+        .iter()
+        .filter(|r| r.board.starts_with("PhoneIn") || r.board == "PhoneDial");
     assert_eq!(dial.count(), 55, "three call boards, 55 clickable elements");
-    let contacts = rows.iter().filter(|r| r.board.ends_with("Contacts")).count();
-    assert!(contacts > 20, "the contacts boards are in the manifest: {contacts}");
+    let contacts = rows.iter().filter(|r| r.board.ends_with("Contacts"));
+    assert_eq!(
+        contacts.count(),
+        28,
+        "the contacts boards, 28 clickable elements"
+    );
     let mut found = Vec::new();
     let mut ok_rows = 0;
     let boards = [
@@ -227,19 +252,7 @@ fn phone_boards_match_the_app() {
             ok_rows += usize::from(found.len() == before);
         }
     }
-    let mut new = Vec::new();
-    for (id, detail) in &found {
-        if known.lines().any(|l| l.trim() == id) {
-            eprintln!("known difference {id}: {detail}");
-        } else {
-            new.push(format!("NEW difference {id}: {detail}"));
-        }
-    }
-    let fixed: Vec<_> = known
-        .lines()
-        .map(str::trim)
-        .filter(|l| l.starts_with("phone/") && !found.iter().any(|(id, _)| id == l))
-        .collect();
+    let (new, fixed) = judge(&known, &found);
     eprintln!(
         "phone conformance: {ok_rows} of {} elements equal, {} differences",
         rows.len(),

@@ -20,8 +20,8 @@ use crate::settings::AppUpdateSettings;
 use crate::state::InstalledApp;
 use crate::watch::{self, Apps, Desk, Note, Watcher};
 use std::path::{Path, PathBuf};
-use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::launcher::{self, Role};
@@ -159,7 +159,11 @@ fn follow_buttons(client: Client, update: Arc<AtomicBool>, wake: mpsc::Sender<()
                 if taken.invoked.iter().any(|i| i.action == watch::SHOW_ACTION) {
                     show_updates(&client);
                 }
-                if taken.invoked.iter().any(|i| i.action == watch::UPDATE_ACTION) {
+                if taken
+                    .invoked
+                    .iter()
+                    .any(|i| i.action == watch::UPDATE_ACTION)
+                {
                     update.store(true, Ordering::SeqCst);
                     let _ = wake.send(());
                 }
@@ -311,11 +315,19 @@ mod tests {
         let ids: Vec<&str> = post.actions.iter().map(|a| a.id.as_str()).collect();
         assert_eq!(
             ids,
-            [watch::UPDATE_ACTION, watch::LATER_ACTION, watch::SHOW_ACTION]
+            [
+                watch::UPDATE_ACTION,
+                watch::LATER_ACTION,
+                watch::SHOW_ACTION
+            ]
         );
         assert_eq!(post.urgency, Urgency::Normal);
         let done = post_for(Note::Updated(1));
-        assert_eq!(done.actions.len(), 1, "nothing waits: no \"update\", no \"later\"");
+        assert_eq!(
+            done.actions.len(),
+            1,
+            "nothing waits: no \"update\", no \"later\""
+        );
         assert_eq!(done.title.key, watch::UPDATED_KEY);
         assert_eq!(done.urgency, Urgency::Low);
     }

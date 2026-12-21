@@ -67,7 +67,12 @@ impl Ui {
         menu.panels.get(level).map(|panel| panel.rect)
     }
 
-    pub(crate) fn start_menu(&mut self, owner: NodeId, origin: MenuOrigin, menu: Menu) -> Result<(), UiError> {
+    pub(crate) fn start_menu(
+        &mut self,
+        owner: NodeId,
+        origin: MenuOrigin,
+        menu: Menu,
+    ) -> Result<(), UiError> {
         self.node(owner)?;
         if !menu.within_limits() {
             return Err(UiError::InvalidMenu);

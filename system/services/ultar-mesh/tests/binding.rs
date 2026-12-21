@@ -268,7 +268,11 @@ fn a_link_over_the_relay_is_named_for_paired_devices() {
     assert!(w.nodes[0].relayed_peers().is_empty());
     w.nodes[0].set_route(&pc, true);
     w.nodes[0].set_route(&stranger, true);
-    assert_eq!(w.nodes[0].relayed_peers(), vec![pc.clone()], "not the stranger");
+    assert_eq!(
+        w.nodes[0].relayed_peers(),
+        vec![pc.clone()],
+        "not the stranger"
+    );
     w.nodes[0].set_route(&pc, false);
     assert!(w.nodes[0].relayed_peers().is_empty());
 }
@@ -502,9 +506,15 @@ fn an_ended_binding_ends_the_link_and_a_renewed_one_holds_it() {
     assert_eq!(w.nodes[1].set_time(end), vec![phone.clone()]);
     assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1));
     // named as expired (6.3c), with the days since its end
-    assert_eq!(refused(&w.nodes[1]), vec![(phone.clone(), RefusalReason::Expired, 0)]);
+    assert_eq!(
+        refused(&w.nodes[1]),
+        vec![(phone.clone(), RefusalReason::Expired, 0)]
+    );
     w.nodes[1].set_time(end + 2 * 86_400);
-    assert_eq!(refused(&w.nodes[1]), vec![(phone.clone(), RefusalReason::Expired, 2)]);
+    assert_eq!(
+        refused(&w.nodes[1]),
+        vec![(phone.clone(), RefusalReason::Expired, 2)]
+    );
     w.nodes[1].set_time(end);
     // a new link with the ended binding is not paired and is named to close as well
     relink(&mut w, 0, 1);

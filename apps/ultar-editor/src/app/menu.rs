@@ -44,8 +44,7 @@ impl Editor {
         let ctrl = |k: &str| Label::data(&format!("Ctrl+{k}"));
         let selected = self.doc.selection().is_some();
         let mut cut = MenuItem::new(item::CUT, Label::key("ui.edit.cut")).shortcut(ctrl("X"));
-        let mut copy =
-            MenuItem::new(item::COPY, Label::key("ui.edit.copy")).shortcut(ctrl("C"));
+        let mut copy = MenuItem::new(item::COPY, Label::key("ui.edit.copy")).shortcut(ctrl("C"));
         if !selected {
             cut = cut.disabled();
             copy = copy.disabled();
@@ -62,9 +61,8 @@ impl Editor {
                 let about = ultar_ui::ui::about_entry(from, tr);
                 items.push(MenuItem::new(item::ABOUT, about).disabled());
             }
-            None => items.push(
-                MenuItem::new(item::PASTE, Label::key("ui.edit.paste")).shortcut(ctrl("V")),
-            ),
+            None => items
+                .push(MenuItem::new(item::PASTE, Label::key("ui.edit.paste")).shortcut(ctrl("V"))),
         }
         items.push(
             MenuItem::new(item::ALL, Label::key("ui.edit.all"))

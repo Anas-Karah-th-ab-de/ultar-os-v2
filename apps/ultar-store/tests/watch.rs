@@ -227,7 +227,10 @@ fn update_in_the_notification_installs_what_waits_as_the_store_does() {
     let mut watcher = Watcher::new(String::new());
     watcher.look(&be, &desk, &manual(), false, true);
     assert_eq!(*desk.told.borrow(), [Note::Available(2)]);
-    assert!(desk.installs().is_empty(), "counter-check: nothing by itself");
+    assert!(
+        desk.installs().is_empty(),
+        "counter-check: nothing by itself"
+    );
     let done = watcher.update_now(&be, &desk);
     assert_eq!(done.updated, ["coder", "km-office"]);
     assert_eq!(done.waiting, 0);

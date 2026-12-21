@@ -170,6 +170,7 @@ pub mod mesh_dialog;
 pub mod mesh_media;
 pub mod mesh_model;
 pub mod mesh_received;
+pub mod mesh_relay;
 pub mod mesh_remote;
 pub mod mesh_view;
 pub mod model;

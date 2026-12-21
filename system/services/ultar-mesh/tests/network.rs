@@ -228,13 +228,16 @@ fn a_withdrawn_binding_ends_the_standing_channel() {
     let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
     // the phone's device key vouches for its mesh key, in the file the account service keeps
     let device = SigningKey::from_bytes(&[10; 32]);
+    let ends = ultar_mesh::binding::now() + 30 * 24 * 60 * 60;
     let message = ultar_cloud::identity::mesh_binding_message(
         &device.verifying_key().to_bytes(),
         &<[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap(),
+        ends,
     );
     let binding = ultar_mesh::binding::Binding {
         device: device.verifying_key().to_bytes(),
         proof: device.sign(&message).to_bytes(),
+        until: Some(ends),
     };
     let file = d.join("binding-phone");
     std::fs::write(&file, format!("{}\n", binding.line())).unwrap();
