@@ -190,8 +190,16 @@ fn arrow_lake_mit_bhi_no() {
 fn eibrs_ohne_bhi_dis_s_ist_luecke() {
     let f = Faehigkeiten { bhi_ctrl: false, ..arrow_lake() };
     let e = entscheiden(&f, KptiSchalter::Auto);
-    assert!(e.zustand("bhi").unwrap().luecke());
+    // seit 21.12.2026: Löschschleife beim Eintritt statt Lücke; SPEC_CTRL bleibt ohne BHI_DIS_S
+    assert_eq!(e.zustand("bhi"), Some(Zustand::An("Loeschschleife beim Eintritt (kein BHI_DIS_S)")));
+    assert!(e.bhi_schleife && !e.ibpb_eintritt);
     assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS);
+    // mit BHI_DIS_S oder BHI_NO keine Schleife; altes IBRS deckt BHI
+    assert!(!entscheiden(&arrow_lake(), KptiSchalter::Auto).bhi_schleife);
+    let mut n = f;
+    n.msr.arch_cap = Some(n.msr.arch_cap.unwrap() | BHI_NO);
+    assert!(!entscheiden(&n, KptiSchalter::Auto).bhi_schleife);
+    assert!(!entscheiden(&skylake(), KptiSchalter::Auto).bhi_schleife);
 }
 
 #[test]
@@ -231,7 +239,9 @@ fn profil_qemu64() {
     assert!(e.zustand("smap").unwrap().luecke());
     assert_eq!(e.v2, V2Modus::Keiner);
     assert!(!e.spec_ctrl_schreiben && !e.ibpb_wechsel && e.rsb_fuellen && !e.verw);
+    // AMD ohne IBPB: kein Schutz möglich, laut gemeldet
     assert!(e.zustand("amd-retbleed-srso").unwrap().luecke());
+    assert!(!e.ibpb_eintritt);
 }
 
 #[test]
@@ -265,9 +275,13 @@ fn amd_zen4_autoibrs() {
     assert_eq!(e.spec_ctrl_kern, 0);
     assert!(!e.spec_ctrl_schreiben, "AutoIBRS über EFER, nicht SPEC_CTRL");
     assert!(!e.verw);
-    assert!(e.zustand("amd-retbleed-srso").unwrap().luecke());
+    // Zen 4 ohne SRSO_NO, mit IBPB: IBPB bei jedem Eintritt, keine Lücke mehr
+    assert_eq!(e.zustand("amd-retbleed-srso"), Some(Zustand::An("IBPB bei jedem Eintritt (teuer)")));
+    assert!(e.ibpb_eintritt && !e.bhi_schleife);
+    assert_eq!(e.luecken(), 0);
     let e = entscheiden(&Faehigkeiten { amd_meldet: AmdMeldungen { srso_no: true, ..f.amd_meldet }, ..f }, KptiSchalter::Auto);
     assert_eq!(e.luecken(), 0);
+    assert!(!e.ibpb_eintritt);
 }
 
 #[test]

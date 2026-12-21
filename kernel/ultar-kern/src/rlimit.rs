@@ -19,6 +19,7 @@ use crate::proc::{State, PROCS};
 
 pub const CPU: usize = 0;
 pub const FSIZE: usize = 1;
+pub const DATA: usize = 2;
 pub const STACK: usize = 3;
 pub const NICE: usize = 13;
 pub const RTPRIO: usize = 14;
@@ -213,7 +214,8 @@ pub fn fsize_laenge(jetzt: u64, neu: u64) -> Result<(), i64> {
     }
 }
 
-/// Größter Hauptstapel nach `RLIMIT_STACK` (nie über den freigehaltenen Bereich hinaus).
+/// Größter Hauptstapel nach `RLIMIT_STACK` (nie über den beim `execve` freigehaltenen Raum hinaus,
+/// `Places::stack_room`).
 pub fn stapel(p: &crate::proc::Proc) -> u64 {
-    p.g.rlim.weich(STACK).clamp(128 << 10, crate::proc::STACK_MAX)
+    p.g.rlim.weich(STACK).clamp(128 << 10, p.g.vm.stack_room.max(128 << 10))
 }

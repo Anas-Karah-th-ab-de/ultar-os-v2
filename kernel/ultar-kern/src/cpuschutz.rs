@@ -30,6 +30,43 @@ pub static ULTAR_IBRS_EIN: AtomicU8 = AtomicU8::new(0);
 pub static ULTAR_SPEC_KERN: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
 pub static ULTAR_SPEC_USER: AtomicU32 = AtomicU32::new(0);
+/// IBPB bei jedem Eintritt aus dem Benutzermodus (`trap.rs`; AMD Retbleed/SRSO ohne `SRSO_NO`).
+#[no_mangle]
+pub static ULTAR_IBPB_EIN: AtomicU8 = AtomicU8::new(0);
+/// BHI-Löschschleife bei jedem Eintritt aus dem Benutzermodus (`trap.rs` ruft [`ultar_bhb_loeschen`];
+/// eIBRS ohne `BHI_DIS_S`).
+#[no_mangle]
+pub static ULTAR_BHI_SCHLEIFE: AtomicU8 = AtomicU8::new(0);
+
+// Überschreibt den Sprungverlauf (Branch History Buffer) mit einer festen Folge von Aufrufen und
+// Sprüngen, bevor der Kern einen indirekten Sprung macht – Intels Software-Folge gegen BHI für CPUs mit
+// eIBRS ohne BHI_DIS_S (Linux `clear_bhb_loop`, „lange“ Folge 12 × 7 für Alder Lake und neuer, deckt die
+// kurze 5 × 5 ein). Ändert nur eax, ecx und die Flags; der Eintritt in trap.rs hat sie gesichert.
+core::arch::global_asm!(
+    ".global ultar_bhb_loeschen",
+    ".balign 64",
+    "ultar_bhb_loeschen:",
+    "push rbp",
+    "mov rbp, rsp",
+    "mov ecx, 12",
+    "call 81f",
+    "jmp 85f",
+    ".balign 64, 0xcc",
+    "81: call 82f",
+    "ret",
+    ".balign 64, 0xcc",
+    "82: mov eax, 7",
+    "83: jmp 84f",
+    "nop",
+    "84: sub eax, 1",
+    "jnz 83b",
+    "sub ecx, 1",
+    "jnz 81b",
+    "ret",
+    "85: lfence",
+    "pop rbp",
+    "ret",
+);
 
 const IA32_SPEC_CTRL: u32 = 0x48;
 const IA32_PRED_CMD: u32 = 0x49;
@@ -148,6 +185,8 @@ pub unsafe fn anwenden() -> &'static Entscheidung {
     ULTAR_SPEC_KERN.store(e.spec_ctrl_kern as u32, Relaxed);
     ULTAR_SPEC_USER.store(e.spec_ctrl_benutzer as u32, Relaxed);
     ULTAR_IBRS_EIN.store((e.v2 == V2Modus::IbrsEintritt) as u8, Relaxed);
+    ULTAR_IBPB_EIN.store(e.ibpb_eintritt as u8, Relaxed);
+    ULTAR_BHI_SCHLEIFE.store(e.bhi_schleife as u8, Relaxed);
     crate::kpti::ULTAR_KPTI.0.verw_an.store(e.verw as u8, Relaxed);
     let (f, _, _) = wahl();
     SPEK_JE_FADEN.store(ultar_cpu_schutz::spek::je_faden_noetig(f, e) as u8, Relaxed);
@@ -295,14 +334,15 @@ pub fn text() -> alloc::string::String {
     let (e, f, name) = geprueft();
     let mut s = alloc::string::String::new();
     let kopf = alloc::format!(
-        "cpu {}{}\narch_capabilities {}\nibpb-ausgefuehrt {}",
+        "cpu {}{}\narch_capabilities {}\nibpb-ausgefuehrt {}\nretpoline {}",
         core::str::from_utf8(name).unwrap_or("?"),
         if f.hypervisor { " (virtuell: Angaben des Hypervisors)" } else { "" },
         match f.msr.arch_cap {
             Some(v) => alloc::format!("{v:#x}"),
             None => alloc::string::String::from("nicht vorhanden"),
         },
-        IBPB_ZAHL.load(Relaxed)
+        IBPB_ZAHL.load(Relaxed),
+        if cfg!(feature = "retpoline") { "an (Bau)" } else { "aus (Bau ohne Retpoline)" }
     );
     let _ = ultar_cpu_schutz::uebersicht(&e, &kopf, &mut s);
     s

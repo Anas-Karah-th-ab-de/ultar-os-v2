@@ -480,6 +480,8 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     let r = match nr {
         // refused by the caller's system call filter
         _ if !allowed => Res::Val(-EPERM),
+        // refused by the argument rules of the profile `app` (ultar_sysfilter::argumente, OFFEN-PLAN 7.13)
+        n if crate::isolation::sysfilter::args_refused(n, &a) => Res::Val(-EPERM),
         // calls guarded by a right the caller does not hold
         n if calls::gate(n).is_some() => Res::Val(-EPERM),
         155 => Res::Val(calls::sys_pivot_root(a[0], a[1])),
@@ -2071,15 +2073,24 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
     // a file is written after the process lock is released, as in `sys_write`: the file system may wait
     // for a disk that a driver process serves, and that wait needs the process lock (proc::lend)
     let mut file = None;
+    let mut xfsz = false;
     let r = with(|p| {
+        let fsize = p.g.rlim.weich(crate::rlimit::FSIZE);
         let Some(d) = p.fd(fd) else { return Err(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
         match &mut d.kind {
             FdKind::Console => Ok(None),
             FdKind::Null => Ok(Some(data.len())),
             FdKind::File { of, write: true, append, path, .. } => {
-                file = Some((of.clone(), *append, path.clone()));
-                Ok(Some(data.len()))
+                // RLIMIT_FSIZE as in `sys_write` (sendfile, sendmsg into a file): cut at the limit, at or
+                // beyond it EFBIG and SIGXFSZ (rlimit::regel)
+                let start = if *append { of.len() } else { of.pos() };
+                let Some(n) = crate::rlimit::regel::schreiben_kuerzen(fsize, start, data.len()) else {
+                    xfsz = true;
+                    return Err(Res::Val(-27));
+                };
+                file = Some((of.clone(), *append, path.clone(), n));
+                Ok(Some(n))
             }
             FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) | FdKind::Pty(_, pp, _) => {
                 if pp.read_closed() {
@@ -2092,12 +2103,15 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
         }
     })
     .unwrap_or(Err(Res::Val(-EBADF)));
-    if let Some((of, append, path)) = file {
-        let written = write_file(&of, append, &path, data).map(|x| x.1);
+    if xfsz {
+        with(|p| p.pending |= 1 << (25 - 1)); // SIGXFSZ
+    }
+    if let Some((of, append, path, n)) = file {
+        let written = write_file(&of, append, &path, &data[..n]).map(|x| x.1);
         return match written {
             Ok(end) => {
                 of.set_pos(end);
-                Res::Val(data.len() as i64)
+                Res::Val(n as i64)
             }
             Err(e) => Res::Val(e),
         };
@@ -4061,7 +4075,9 @@ fn sys_brk(addr: u64) -> i64 {
             return p.g.brk.end as i64;
         }
         let new = (addr + 4095) & !4095;
-        if !crate::rlimit::as_erlaubt(p, new.saturating_sub(p.g.brk.end)) {
+        // RLIMIT_DATA on the break (rlimit::regel::daten_erlaubt; private mappings are not counted)
+        let daten = crate::rlimit::regel::daten_erlaubt(p.g.rlim.weich(crate::rlimit::DATA), p.g.brk.end - p.g.brk.start, new.saturating_sub(p.g.brk.end));
+        if !daten || !crate::rlimit::as_erlaubt(p, new.saturating_sub(p.g.brk.end)) {
             return p.g.brk.end as i64;
         }
         let mut a = p.g.brk.end;
@@ -4556,6 +4572,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)
             sysfilter: p.sysfilter.clone(),
+            sysfilter_args: p.sysfilter_args,
             // allocation failure injection (tests only, zuteilfehler.rs) goes to the children as well
             zuteilfehler: p.zuteilfehler,
             // PR_SET_SPECULATION_CTRL goes to every child (as Linux)
@@ -4702,7 +4719,9 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.g.auxv = img.auxv.clone();
         p.g.space = Some(Arc::new(img.space));
         p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
-        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, stack_top: img.stack_top };
+        // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
+        let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
+        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room };
         p.fs_base = 0;
         p.gs_base = 0;
         p.tls = [0; crate::arch::TLS_COUNT];

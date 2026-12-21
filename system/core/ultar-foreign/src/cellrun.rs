@@ -440,6 +440,8 @@ fn confine(mode: Mode) -> Result<(), SetupStep> {
         if !matches!(ultar_sys::ultar_syscalls_filtered(), Ok(true)) {
             return Err(S::Rights);
         }
+        // the argument rules of `app` as in every app cell (no namespaces, no TIOCSTI, IP/Unix only)
+        ultar_sys::ultar_syscall_args().map_err(|_| S::Rights)?;
     }
     Ok(())
 }

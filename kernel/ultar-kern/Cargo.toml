@@ -86,3 +86,8 @@ verity-labor = []
 # handed to a driver process - before the file systems are mounted, so the boot disk can be such
 # a controller (src/proc/carried.rs, docs/integration/block-bruecke.md).
 startplatte = []
+# Retpoline build (OFFEN-PLAN 7.16): every indirect call and jump of the kernel through a return
+# trampoline (rustc -Zretpoline, set by scripts/build-kern.sh when KERN_FEATURES names this feature).
+# For CPUs without eIBRS/AutoIBRS that should not pay for IBRS at every entry; the default build keeps
+# IBRS at entry there (cpuschutz.rs) and needs no retpoline. /proc/ultar/cpu-schutz names the build.
+retpoline = []

@@ -58,3 +58,21 @@ pub fn echtzeit_erlaubt(weich_rtprio: u64, alt_policy: u8, alt_rt: u8, policy: u
 pub fn fremd_erlaubt(gleiche_gruppe: bool, ich_euid: u32, ziel_uid: u32, ziel_euid: u32, darf: bool) -> bool {
     gleiche_gruppe || darf || ich_euid == ziel_uid || ich_euid == ziel_euid
 }
+
+/// Größter Raum für den Hauptstapel (512 MiB): darunter bleibt die Lücke `vmplace::STACK_GAP`, die
+/// Abbildungen enden 1 GiB unter dem Stapelende (`vmplace`). Linux begrenzt den Abstand ähnlich (5/6 des
+/// Adressraums, mindestens 128 MiB); ein Programm mit unbegrenztem `RLIMIT_STACK` bekommt diesen Raum.
+pub const STAPEL_RAUM_MAX: u64 = 512 << 20;
+
+/// Raum des Hauptstapels für ein neues Programm (`execve`) aus dem weichen `RLIMIT_STACK`: auf ganze
+/// Seiten gerundet, mindestens 128 KiB, höchstens [`STAPEL_RAUM_MAX`]. Wie bei Linux gilt der Wert beim
+/// Start des Programms; ein späteres `setrlimit` kann den Stapel nur innerhalb dieses Raums verkleinern.
+pub fn stapel_raum(weich: u64) -> u64 {
+    (weich.min(STAPEL_RAUM_MAX).saturating_add(0xfff) & !0xfff).clamp(128 << 10, STAPEL_RAUM_MAX)
+}
+
+/// `RLIMIT_DATA` (Linux `may_expand_vm`, Teil Daten): darf der Datenanteil (privat und beschreibbar,
+/// ohne Stapel: `brk` und private beschreibbare Abbildungen) von `jetzt` um `mehr` Bytes wachsen?
+pub fn daten_erlaubt(grenze: u64, jetzt: u64, mehr: u64) -> bool {
+    grenze == INF || mehr == 0 || jetzt.saturating_add(mehr) <= grenze
+}

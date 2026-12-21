@@ -10,11 +10,13 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <sys/sendfile.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -485,6 +487,52 @@ static void g_sysfilter_zaehler(void) {
     if (sscanf(buf, "verweigert %lu", &nach) != 1 || nach <= vor || !strstr(buf, "\nletzter 110\n")) _exit(8);
 }
 
+/* RLIMIT_STACK above 8 MiB (OFFEN-PLAN 7.15): the room is set at execve; 64 MiB carries 32 MiB deep,
+ * the default 8 MiB does not (counter-check) */
+static void g_stack_gross(void) {
+    struct rlimit r = {64u << 20, RLIM_INFINITY};
+    if (setrlimit(RLIMIT_STACK, &r) != 0) _exit(1);
+    execl("/proc/self/exe", "schutztest", "--tief", "8000", (char *)NULL);
+    _exit(2);
+}
+static void g_stack_gross_ohne(void) {
+    execl("/proc/self/exe", "schutztest", "--tief", "8000", (char *)NULL);
+    _exit(2);
+}
+
+/* RLIMIT_DATA on the break */
+static void g_data(void) {
+    void *start = sbrk(0);
+    if (start == (void *)-1) _exit(1);
+    struct rlimit r = {4u << 20, 4u << 20};
+    if (setrlimit(RLIMIT_DATA, &r) != 0) _exit(2);
+    errno = 0;
+    if (sbrk(16u << 20) != (void *)-1 || errno != ENOMEM) _exit(3);
+    if (sbrk(1u << 20) == (void *)-1) _exit(4);
+}
+
+/* RLIMIT_FSIZE also through sendfile into a file */
+static void g_fsize_sendfile(void) {
+    signal(SIGXFSZ, SIG_IGN);
+    static char b[1500];
+    int src = open("/tmp/schutztest-sf-q", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (src < 0 || write(src, b, sizeof b) != (ssize_t)sizeof b) _exit(1);
+    struct rlimit r = {1000, 1000};
+    if (setrlimit(RLIMIT_FSIZE, &r) != 0) _exit(2);
+    int dst = open("/tmp/schutztest-sf-z", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (dst < 0) _exit(3);
+    off_t o = 0;
+    ssize_t n = sendfile(dst, src, &o, sizeof b);
+    errno = 0;
+    o = 0;
+    ssize_t m = sendfile(dst, src, &o, 10);
+    int e = errno;
+    close(src), close(dst);
+    unlink("/tmp/schutztest-sf-q"), unlink("/tmp/schutztest-sf-z");
+    if (n != 1000) _exit(4);
+    if (m != -1 || e != EFBIG) _exit(5);
+}
+
 static void grenzen(void) {
     struct rlimit g;
     check("getrlimit(NOFILE): weich <= hart", getrlimit(RLIMIT_NOFILE, &g) == 0 && g.rlim_cur <= g.rlim_max && g.rlim_cur > 0);
@@ -512,6 +560,16 @@ static void grenzen(void) {
     k = kind(g_spek);
     if (k) printf("       g_spek: %d\n", k);
     check("PR_SET_SPECULATION_CTRL wie Linux (abschalten, erzwingen, vererbt; sonst ENXIO)", k == 0);
+    k = kind(g_stack_gross);
+    if (k) printf("       g_stack_gross: %d\n", k);
+    check("RLIMIT_STACK 64 MiB vor execve: 32 MiB tief geht", k == 0);
+    check("RLIMIT_STACK Voreinstellung: 32 MiB tief -> SIGSEGV (Gegenprobe)", kind(g_stack_gross_ohne) == 1000 + SIGSEGV);
+    k = kind(g_data);
+    if (k) printf("       g_data: %d\n", k);
+    check("RLIMIT_DATA: brk ueber der Grenze -> ENOMEM", k == 0);
+    k = kind(g_fsize_sendfile);
+    if (k) printf("       g_fsize_sendfile: %d\n", k);
+    check("RLIMIT_FSIZE: sendfile gekuerzt, darueber EFBIG", k == 0);
     k = kind(g_sysfilter_zaehler);
     if (k) printf("       g_sysfilter_zaehler: %d\n", k);
     check("/proc/ultar/sysfilter zaehlt verweigerte Aufrufe und nennt den letzten", k == 0);
@@ -567,7 +625,8 @@ static void claim_creds(void *unused) {
     _exit(own == 0 && other_uid == -EPERM && other_pid == -EPERM ? 0 : 1);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 2 && strcmp(argv[1], "--tief") == 0) return tief(atoi(argv[2])) == -1;
     printf("SCHUTZTEST: mprotect\n");
     long pg = 4096;
     char *a = mmap(NULL, 2 * pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

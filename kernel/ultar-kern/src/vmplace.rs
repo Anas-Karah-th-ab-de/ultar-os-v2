@@ -95,7 +95,7 @@ pub const STACK_GAP: u64 = 1 << 20;
 /// mapped or reserved, not the room the stack grows into nor the gap below it, not the break of the program.
 pub fn usable(p: &Proc, va: u64, len: u64) -> bool {
     let end = va.saturating_add(len);
-    let stack = (p.g.vm.stack_top - proc::STACK_MAX - STACK_GAP, p.g.vm.stack_top);
+    let stack = (p.g.vm.stack_top - p.g.vm.stack_room - STACK_GAP, p.g.vm.stack_top);
     let brk = (p.g.brk.start, p.g.brk.limit);
     paging::user_range(va, len) && !overlaps((va, end), stack) && !overlaps((va, end), brk) && p.space().range_free(va, len)
 }

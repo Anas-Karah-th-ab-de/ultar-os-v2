@@ -76,3 +76,27 @@ fn another_owners_thread_is_refused() {
     // with the right
     assert!(fremd_erlaubt(false, 20001, 0, 0, true));
 }
+
+#[test]
+fn stack_room_follows_rlimit_stack_at_exec() {
+    // default 8 MiB, raised 64 MiB, unlimited: the most room; tiny: 128 KiB; pages rounded up
+    assert_eq!(stapel_raum(8 << 20), 8 << 20);
+    assert_eq!(stapel_raum(64 << 20), 64 << 20);
+    assert_eq!(stapel_raum(INF), STAPEL_RAUM_MAX);
+    assert_eq!(stapel_raum(1 << 40), STAPEL_RAUM_MAX);
+    assert_eq!(stapel_raum(4096), 128 << 10);
+    assert_eq!(stapel_raum((1 << 20) + 1), (1 << 20) + 4096);
+    // never more than the mapping area leaves (1 GiB below the stack top, vmplace)
+    const { assert!(STAPEL_RAUM_MAX < 1 << 30) };
+}
+
+#[test]
+fn data_limit_on_the_break() {
+    assert!(daten_erlaubt(INF, 1 << 40, 1 << 40));
+    assert!(daten_erlaubt(1 << 20, 0, 1 << 20));
+    assert!(!daten_erlaubt(1 << 20, 0, (1 << 20) + 1));
+    assert!(!daten_erlaubt(1 << 20, 1 << 19, (1 << 19) + 4096));
+    // shrinking (nothing more) is always allowed, even above the limit
+    assert!(daten_erlaubt(1 << 20, 1 << 30, 0));
+    assert!(!daten_erlaubt(10, u64::MAX, 1));
+}

@@ -46,6 +46,12 @@ pub fn prctl(option: u64, arg: u64) -> Option<i64> {
             let old = with(|p| p.sysfilter.as_deref().copied()).flatten();
             install(profil_anwenden(old.as_ref(), profil))
         }
+        // the argument rules of `app` (ultar_sysfilter::argumente): 1 switches them on for good, 0 reads
+        ultar_sysfilter::PR_ULTAR_SYSCALLS_ARGS => match arg {
+            0 => with(|p| p.sysfilter_args as i64).unwrap_or(0),
+            1 => with(|p| p.sysfilter_args = true).map_or(-EPERM, |_| 0),
+            _ => -EINVAL,
+        },
         PR_ULTAR_SYSCALLS_GET => {
             let now = with(|p| p.sysfilter.as_deref().copied()).flatten();
             if arg != 0 && !put(arg, &now.unwrap_or(Filter::ALLE).als_bytes()) {
@@ -55,6 +61,20 @@ pub fn prctl(option: u64, arg: u64) -> Option<i64> {
         }
         _ => return None,
     })
+}
+
+/// Whether the argument rules of the profile `app` refuse call `nr` with the arguments `a` for the calling
+/// thread (only the few calls in `ultar_sysfilter::argumente::GEPRUEFT` look the thread up). A refusal is
+/// counted and logged like a refused number.
+pub fn args_refused(nr: u64, a: &[u64; 6]) -> bool {
+    if !ultar_sysfilter::argumente::GEPRUEFT.contains(&nr) || ultar_sysfilter::argumente::erlaubt(nr, a) {
+        return false;
+    }
+    let Some((pid, on)) = with(|p| (p.pid, p.sysfilter_args)) else { return false };
+    if on {
+        refused(pid, nr);
+    }
+    on
 }
 
 /// Whether thread `p` may make call `nr` (unfiltered: always).

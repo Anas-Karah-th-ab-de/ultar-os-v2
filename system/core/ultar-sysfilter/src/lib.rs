@@ -28,6 +28,8 @@
 #![forbid(unsafe_code)]
 #![warn(missing_docs)]
 
+pub mod argumente;
+
 /// Anzahl der Nummern, die das Bitfeld abdeckt. Jede höhere Nummer ist unter einem Filter verboten.
 pub const NUMMERN: usize = 512;
 /// 64-Bit-Wörter des Bitfelds.
@@ -44,6 +46,12 @@ pub const PR_ULTAR_SYSCALLS_PROFILE: u64 = 0x554c_5206;
 /// `prctl`-Option: den Filter lesen. Antwort 0 = ungefiltert, 1 = gefiltert; ist das zweite
 /// Argument keine Null, schreibt der Kern dorthin das Bitfeld ([`BYTES`] Bytes; ungefiltert: alle Bits).
 pub const PR_ULTAR_SYSCALLS_GET: u64 = 0x554c_5207;
+
+/// `prctl`-Option: die Argumentregeln von `app` ([`argumente`]) für diesen Faden und alle späteren Kinder
+/// einschalten (zweites Argument 1; nie wieder aus) oder lesen (zweites Argument 0: Antwort 0 oder 1).
+/// Nur Zellen schalten sie ein (Starter, Fremd-Apps): Dienste mit `app` brauchen teils Netlink-Arten,
+/// die eine App nicht braucht (`devd`, `seat`, `compositor` lesen Geräte-Ereignisse).
+pub const PR_ULTAR_SYSCALLS_ARGS: u64 = 0x554c_520f;
 
 /// Eine Erlaubnisliste: Bit `n` gesetzt = Aufruf `n` erlaubt.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

@@ -438,6 +438,20 @@ pub fn ultar_syscall_profile(profile: ultar_sysfilter::Profil) -> Result<(), Err
     .map(|_| ())
 }
 
+/// Switches on the argument rules of the profile `app` for this thread and its later children (Ultar
+/// kernel, `ultar_sysfilter::argumente`); they are never switched off. Then checks they are on: a kernel
+/// that does not know the option answers `Err(EINVAL)`-like or reads 0, both an error here.
+pub fn ultar_syscall_args() -> Result<(), Errno> {
+    let opt = ultar_sysfilter::PR_ULTAR_SYSCALLS_ARGS as usize;
+    // SAFETY: the option takes plain integers, no pointer.
+    check(unsafe { raw(nr::PRCTL, [opt, 1, 0, 0, 0]) })?;
+    // SAFETY: as above.
+    match check(unsafe { raw(nr::PRCTL, [opt, 0, 0, 0, 0]) })? {
+        1 => Ok(()),
+        _ => Err(Errno::EINVAL),
+    }
+}
+
 /// Whether this process has a system call filter on the Ultar kernel.
 pub fn ultar_syscalls_filtered() -> Result<bool, Errno> {
     // SAFETY: with a null second argument the option writes nothing and only returns an integer.
