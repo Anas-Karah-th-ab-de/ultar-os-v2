@@ -72,6 +72,22 @@ fn forget(ok: &'static str, title: &'static str, text: &'static str) -> Spec {
     plain(title, k(text), ok, &[], true)
 }
 
+/// "Forget this?" / "Forget all notes and tasks?" (What the helper knows).
+fn memory(purpose: DialogPurpose) -> Spec {
+    if purpose == DialogPurpose::MemoryForgetAll {
+        return forget(
+            "app.settings.memory.forget_all",
+            "app.settings.memory.forget_all.title",
+            "app.settings.memory.forget_all.text",
+        );
+    }
+    forget(
+        "app.settings.memory.forget",
+        "app.settings.memory.forget.title",
+        "app.settings.memory.forget.text",
+    )
+}
+
 fn spec(state: &State, purpose: DialogPurpose) -> Spec {
     let d = "app.settings.dialog.";
     match purpose {
@@ -125,16 +141,7 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
             "app.settings.helper.forget.title",
             "app.settings.helper.forget.text",
         ),
-        DialogPurpose::MemoryForget(..) => forget(
-            "app.settings.memory.forget",
-            "app.settings.memory.forget.title",
-            "app.settings.memory.forget.text",
-        ),
-        DialogPurpose::MemoryForgetAll => forget(
-            "app.settings.memory.forget_all",
-            "app.settings.memory.forget_all.title",
-            "app.settings.memory.forget_all.text",
-        ),
+        DialogPurpose::MemoryForget(..) | DialogPurpose::MemoryForgetAll => memory(purpose),
         DialogPurpose::ForeignRemove => foreign_remove(state),
         DialogPurpose::Fix => fix(state),
         other => fixed(other),

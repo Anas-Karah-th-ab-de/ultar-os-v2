@@ -7,6 +7,8 @@
 //! `/data/ultar/install/selection.toml` (`[models]`), and the model-pack service sets it up at the
 //! first start, checking the signature of every pack whatever its source.
 
+use crate::engine::answers::Answers;
+use std::fmt::Write as _;
 use std::path::Path;
 pub use ultar_modelpack::Fit;
 
@@ -215,4 +217,35 @@ impl AssistantSetup {
             ("models_voice", self.voice.to_string()),
         ]
     }
+}
+
+/// The `[models]` table (ADR adr-modellpakete §7): the pack chosen for the assistant and where
+/// it comes from; the model-pack service sets it up at the first start (the stick's packs
+/// without network) and checks every signature itself. Only with the component "assistant".
+pub fn selection_models(a: &Answers, out: &mut String) {
+    let chosen = a
+        .get("components")
+        .unwrap_or("")
+        .split(',')
+        .any(|c| c == "assistant");
+    let source = match a.get("models_source") {
+        Some(s @ ("stick" | "net" | "later")) => s,
+        _ => return,
+    };
+    if !chosen {
+        return;
+    }
+    // a pack id is plain (letters, digits, `.`, `-`, `_`): anything else is left out
+    let plain = |id: &str| {
+        id.len() <= 128
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
+    };
+    let pack = a.get("models_pack").filter(|p| plain(p)).unwrap_or("");
+    let voice = a.get("models_voice") == Some("true");
+    let _ = writeln!(out, "\n[models]");
+    let _ = writeln!(out, "pack = \"{pack}\"");
+    let _ = writeln!(out, "source = \"{source}\"");
+    let _ = writeln!(out, "voice = {voice}");
 }

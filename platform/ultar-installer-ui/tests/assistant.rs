@@ -87,7 +87,7 @@ fn at_components(setup: AssistantSetup) -> (std::path::PathBuf, InstallerApp) {
         vec![disk_info(&tgt, "Samsung SSD 980")],
         Step::Components,
     );
-    w.assistant = setup;
+    w.prefs.assistant = setup;
     w.components.insert(Component::Assistant);
     let world = world();
     let app = app_with(
@@ -111,51 +111,80 @@ fn the_assistant_is_offered_and_next_shows_its_size_then_its_source() {
     let next = node(&app, Act::Next);
     click(&mut app, next);
     assert_eq!(app.model.wizard.step, Step::Components, "still step 8");
-    assert_eq!(app.model.wizard.assistant.page, Some(AssistantPage::Tier));
+    assert_eq!(
+        app.model.wizard.prefs.assistant.page,
+        Some(AssistantPage::Tier)
+    );
     // the best that fits is preselected
     assert_eq!(
-        app.model.wizard.assistant.choice().map(|p| p.id.as_str()),
+        app.model
+            .wizard
+            .prefs
+            .assistant
+            .choice()
+            .map(|p| p.id.as_str()),
         Some("qwen-standard")
     );
     // a size that does not fit cannot be chosen
     radio(&mut app, Act::ModelTier, 2);
     assert_eq!(
-        app.model.wizard.assistant.chosen, None,
+        app.model.wizard.prefs.assistant.chosen, None,
         "large does not fit"
     );
     radio(&mut app, Act::ModelTier, 0);
     assert_eq!(
-        app.model.wizard.assistant.chosen.as_deref(),
+        app.model.wizard.prefs.assistant.chosen.as_deref(),
         Some("qwen-klein")
     );
     // voice control is a switch
     let voice = node(&app, Act::ModelVoice);
     click(&mut app, voice);
-    assert!(!app.model.wizard.assistant.voice, "switched off");
+    assert!(!app.model.wizard.prefs.assistant.voice, "switched off");
 
     let next = node(&app, Act::Next);
     click(&mut app, next);
-    assert_eq!(app.model.wizard.assistant.page, Some(AssistantPage::Source));
     assert_eq!(
-        app.model.wizard.assistant.source,
+        app.model.wizard.prefs.assistant.page,
+        Some(AssistantPage::Source)
+    );
+    assert_eq!(
+        app.model.wizard.prefs.assistant.source,
         ModelSource::Stick,
         "the stick holds it"
     );
     radio(&mut app, Act::ModelSource, 2);
-    assert_eq!(app.model.wizard.assistant.source, ModelSource::Later);
+    assert_eq!(app.model.wizard.prefs.assistant.source, ModelSource::Later);
     radio(&mut app, Act::ModelSource, 0);
-    assert_eq!(app.model.wizard.assistant.source, ModelSource::Stick);
+    assert_eq!(app.model.wizard.prefs.assistant.source, ModelSource::Stick);
+}
 
+#[test]
+fn previous_goes_back_page_by_page_and_the_choice_is_recorded() {
+    let (_dir, mut app) = at_components(stick());
+    for _ in 0..2 {
+        let next = node(&app, Act::Next);
+        click(&mut app, next);
+    }
+    assert_eq!(
+        app.model.wizard.prefs.assistant.page,
+        Some(AssistantPage::Source)
+    );
+    radio(&mut app, Act::ModelSource, 0);
+    app.model.wizard.prefs.assistant.chosen = Some("qwen-klein".into());
+    app.model.wizard.prefs.assistant.voice = false;
     // Previous goes back page by page
     let prev = node(&app, Act::Prev);
     click(&mut app, prev);
-    assert_eq!(app.model.wizard.assistant.page, Some(AssistantPage::Tier));
+    assert_eq!(
+        app.model.wizard.prefs.assistant.page,
+        Some(AssistantPage::Tier)
+    );
     let next = node(&app, Act::Next);
     click(&mut app, next);
     let next = node(&app, Act::Next);
     click(&mut app, next);
     assert_eq!(app.model.wizard.step, Step::Extras, "then on to step 9");
-    assert_eq!(app.model.wizard.assistant.page, None);
+    assert_eq!(app.model.wizard.prefs.assistant.page, None);
 
     let a = app.model.wizard.answers();
     assert_eq!(a.get("models_pack"), Some("qwen-klein"));
@@ -173,15 +202,21 @@ fn without_packs_on_the_stick_the_source_page_comes_at_once_and_offers_no_stick(
     let (_dir, mut app) = at_components(AssistantSetup::new(Vec::new(), 8192, false));
     let next = node(&app, Act::Next);
     click(&mut app, next);
-    assert_eq!(app.model.wizard.assistant.page, Some(AssistantPage::Source));
     assert_eq!(
-        app.model.wizard.assistant.sources(),
+        app.model.wizard.prefs.assistant.page,
+        Some(AssistantPage::Source)
+    );
+    assert_eq!(
+        app.model.wizard.prefs.assistant.sources(),
         [ModelSource::Server, ModelSource::Later]
     );
-    assert_eq!(app.model.wizard.assistant.source, ModelSource::Server);
+    assert_eq!(app.model.wizard.prefs.assistant.source, ModelSource::Server);
     let prev = node(&app, Act::Prev);
     click(&mut app, prev);
-    assert_eq!(app.model.wizard.assistant.page, None, "back to the list");
+    assert_eq!(
+        app.model.wizard.prefs.assistant.page, None,
+        "back to the list"
+    );
     assert_eq!(app.model.wizard.step, Step::Components);
 }
 

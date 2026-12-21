@@ -277,39 +277,8 @@ pub fn selection_text(a: &Answers) -> String {
         let on = a.get(key).and_then(flag).unwrap_or(false);
         let _ = writeln!(out, "{key} = {on}");
     }
-    models(a, &mut out);
+    crate::assistant::selection_models(a, &mut out);
     out
-}
-
-/// The `[models]` table (ADR adr-modellpakete §7): the pack chosen for the assistant and where
-/// it comes from; the model-pack service sets it up at the first start (the stick's packs
-/// without network) and checks every signature itself. Only with the component "assistant".
-fn models(a: &Answers, out: &mut String) {
-    let chosen = a
-        .get("components")
-        .unwrap_or("")
-        .split(',')
-        .any(|c| c == "assistant");
-    let source = match a.get("models_source") {
-        Some(s @ ("stick" | "net" | "later")) => s,
-        _ => return,
-    };
-    if !chosen {
-        return;
-    }
-    // a pack id is plain (letters, digits, `.`, `-`, `_`): anything else is left out
-    let plain = |id: &str| {
-        id.len() <= 128
-            && id
-                .bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b".-_".contains(&b))
-    };
-    let pack = a.get("models_pack").filter(|p| plain(p)).unwrap_or("");
-    let voice = a.get("models_voice").and_then(flag).unwrap_or(false);
-    let _ = writeln!(out, "\n[models]");
-    let _ = writeln!(out, "pack = \"{pack}\"");
-    let _ = writeln!(out, "source = \"{source}\"");
-    let _ = writeln!(out, "voice = {voice}");
 }
 
 /// Writes the selection record into `dir` unless one exists.

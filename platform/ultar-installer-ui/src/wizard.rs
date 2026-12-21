@@ -80,6 +80,9 @@ pub struct Prefs {
     /// The first account signs in by itself at every start (`users.auto_login`) – only from the
     /// remote installation's spec (`lock = off`; the account service decides whether it takes effect).
     pub auto_login: bool,
+    /// Step 8 › Assistant: packs on the stick, size, voice control, source and the page of
+    /// step 8 that shows them (boards InstallerModelTier, InstallerModelSource).
+    pub assistant: AssistantSetup,
 }
 
 /// How the chosen disk is used.
@@ -127,9 +130,6 @@ pub struct Wizard {
     pub erase_confirmed: bool,
     /// The plan for the chosen disk, or why there is none.
     pub plan: Option<Result<Plan, EngineError>>,
-    /// The component "Assistant": packs on the stick, size, voice control, source and the page
-    /// of step 8 that shows them (boards InstallerModelTier, InstallerModelSource).
-    pub assistant: AssistantSetup,
 }
 
 /// Time zones offered (IANA ids), Damascus first.
@@ -184,7 +184,7 @@ impl Wizard {
         // the model packs on the installation stick, measured against the largest disk (the data
         // partition is planned later); signed by a trusted key or not offered
         let free = w.disks.iter().map(|d| d.bytes).max().unwrap_or(0);
-        w.assistant = AssistantSetup::discover(
+        w.prefs.assistant = AssistantSetup::discover(
             std::path::Path::new(crate::assistant::MEDIA),
             std::path::Path::new(crate::assistant::TRUSTED_KEYS),
             free,
@@ -311,12 +311,12 @@ impl Wizard {
         }
         if self.step == Step::Components && self.components.contains(&Component::Assistant) {
             // step 8 › Assistant: the size, then the source, then on (boards InstallerModel*)
-            let page = match self.assistant.page {
-                None => Some(self.assistant.first_page()),
+            let page = match self.prefs.assistant.page {
+                None => Some(self.prefs.assistant.first_page()),
                 Some(AssistantPage::Tier) => Some(AssistantPage::Source),
                 Some(AssistantPage::Source) => None,
             };
-            self.assistant.page = page;
+            self.prefs.assistant.page = page;
             if page.is_some() {
                 return Ok(());
             }
@@ -337,9 +337,9 @@ impl Wizard {
     /// "Previous": entries of the shown step stay.
     pub fn prev(&mut self) {
         if self.step == Step::Components {
-            let page = self.assistant.page;
-            let first = self.assistant.first_page();
-            self.assistant.page = match page {
+            let page = self.prefs.assistant.page;
+            let first = self.prefs.assistant.first_page();
+            self.prefs.assistant.page = match page {
                 Some(AssistantPage::Source) if first == AssistantPage::Tier => {
                     Some(AssistantPage::Tier)
                 }
@@ -358,7 +358,7 @@ impl Wizard {
     /// Jumps back to a finished step (later steps cannot be jumped to).
     pub fn jump(&mut self, step: Step) -> bool {
         if step < self.reached && self.step < Step::Install && step < Step::Install {
-            self.assistant.page = None;
+            self.prefs.assistant.page = None;
             self.step = step.page();
             self.editing = false;
             return true;
@@ -490,7 +490,7 @@ impl Wizard {
         let ids: Vec<&str> = self.components.iter().map(|c| c.id()).collect();
         a.set("components", &ids.join(","));
         if self.components.contains(&Component::Assistant) {
-            for (key, value) in self.assistant.record() {
+            for (key, value) in self.prefs.assistant.record() {
                 a.set(key, &value);
             }
         }

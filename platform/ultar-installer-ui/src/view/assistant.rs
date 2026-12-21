@@ -49,7 +49,7 @@ fn tier_label(p: &OfferedPack) -> Label {
 
 fn tiers(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
     let model = cx.model;
-    let a = &model.wizard.assistant;
+    let a = &model.wizard.prefs.assistant;
     let labels = a.packs.iter().map(tier_label).collect();
     let mut group = RadioGroup::new(k("installer.model.tiers"), labels).layout(RadioLayout::Cards);
     let chosen = a.choice().map(|p| p.id.clone());
@@ -68,7 +68,7 @@ fn tiers(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
 
 fn side(cx: &mut Cx<'_>, parent: NodeId) -> Result<(), UiError> {
     let model = cx.model;
-    let a = &model.wizard.assistant;
+    let a = &model.wizard.prefs.assistant;
     let ram = gigabytes(a.ram_mb.saturating_mul(1_048_576));
     let gpu = if a.vulkan {
         "installer.model.device.gpu"
@@ -100,8 +100,8 @@ fn tier_page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     header(cx, content, "tier")?;
     let line = Flex::row().gap(Space::S16).cross(CrossAlign::Start);
     let line = cx.ui.add(content, line)?;
-    let left = cx.ui.add_sized(line, Flex::column(), Sizing::grow(1))?;
-    tiers(cx, left)?;
+    let sizes = cx.ui.add_sized(line, Flex::column(), Sizing::grow(1))?;
+    tiers(cx, sizes)?;
     side(cx, line)
 }
 
@@ -116,7 +116,7 @@ fn source_key(s: ModelSource) -> &'static str {
 fn source_page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     header(cx, content, "source")?;
     let model = cx.model;
-    let a = &model.wizard.assistant;
+    let a = &model.wizard.prefs.assistant;
     let sources = a.sources();
     let tr = cx.tr;
     let pack = a.choice().map(|p| {
