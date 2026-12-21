@@ -153,7 +153,11 @@ pub fn fingerprint(s: &State) -> String {
         .as_ref()
         .map(|d| (&d.pane.folder, d.at_start, &d.pane.selected, d.pane.look));
     // the page, the preview pane and the search scope change the tree too
-    let over = (s.over.page, s.over.preview, s.over.everywhere);
+    let over = (
+        s.sides.over.page,
+        s.sides.over.preview,
+        s.sides.over.everywhere,
+    );
     format!("{:?}{}{:?}{:?}", tab_folders(s), current(s), other, over)
 }
 

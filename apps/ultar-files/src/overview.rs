@@ -59,7 +59,7 @@ const MAX_DEPTH: usize = 12;
 
 /// Shows `page` (the folder stays what back and forward know).
 pub fn show(s: &mut State, page: Page) -> Vec<Effect> {
-    s.over.page = page;
+    s.sides.over.page = page;
     s.selected.clear();
     match page {
         // the storages (on a phone the start page shows them too) and the hits are read anew

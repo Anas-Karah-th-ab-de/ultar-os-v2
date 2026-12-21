@@ -44,22 +44,22 @@ impl MediaApp {
 
     /// The volume of the app (0.0–1.0) and whether it is muted.
     pub fn volume(&self) -> (f32, bool) {
-        (self.volume, self.muted)
+        (self.sound.volume, self.sound.muted)
     }
 
     /// The play list followed.
     pub fn play_list(&self) -> &crate::playlist::PlayList {
-        &self.list
+        &self.listing.list
     }
 
     /// The saved lists of the folder, and the one followed (`None`: the folder).
     pub fn saved_lists(&self) -> (&[String], Option<&str>) {
-        (&self.lists, self.chosen.as_deref())
+        (&self.listing.saved, self.listing.chosen.as_deref())
     }
 
     /// `true` while the window asks for full screen.
     pub fn fullscreen(&self) -> bool {
-        self.fullscreen
+        self.sound.fullscreen
     }
 
     /// The node of an entry of the play list.
@@ -80,9 +80,9 @@ impl MediaApp {
 
     /// Sets the volume (0.0–1.0) of this app.
     pub fn set_volume(&mut self, volume: f32) {
-        self.volume = volume.clamp(0.0, 1.0);
+        self.sound.volume = volume.clamp(0.0, 1.0);
         if let Some(p) = &self.player {
-            p.set_volume(self.volume);
+            p.set_volume(self.sound.volume);
         }
     }
 
@@ -90,9 +90,9 @@ impl MediaApp {
     pub(crate) fn step(&mut self, step: isize) -> Option<Place> {
         let place = self.place.clone()?;
         let name = if step < 0 {
-            self.list.before(&place.name)?
+            self.listing.list.before(&place.name)?
         } else {
-            self.list.after(&place.name, false)?
+            self.listing.list.after(&place.name, false)?
         };
         Some(crate::playlist::place_in(&place, &name))
     }
@@ -101,9 +101,9 @@ impl MediaApp {
     pub(crate) fn extra(&mut self, command: Command) -> Result<bool, UiError> {
         match command {
             Command::Mute => {
-                self.muted = !self.muted;
+                self.sound.muted = !self.sound.muted;
                 if let Some(p) = &self.player {
-                    p.set_muted(self.muted);
+                    p.set_muted(self.sound.muted);
                 }
             }
             Command::Subtitles => {
@@ -130,21 +130,21 @@ impl MediaApp {
                 self.ui.open_menu(node, Menu::new(items))?;
                 return Ok(true);
             }
-            Command::Fullscreen => self.fullscreen = !self.fullscreen,
-            Command::List => self.show_list = !self.show_list,
-            Command::Shuffle => self.list.shuffle = !self.list.shuffle,
-            Command::Repeat => self.list.repeat = self.list.repeat.next(),
+            Command::Fullscreen => self.sound.fullscreen = !self.sound.fullscreen,
+            Command::List => self.listing.shown = !self.listing.shown,
+            Command::Shuffle => self.listing.list.shuffle = !self.listing.list.shuffle,
+            Command::Repeat => self.listing.list.repeat = self.listing.list.repeat.next(),
             Command::Save => {
                 let Some(place) = self.place.clone() else {
                     return Ok(true);
                 };
                 let base = self.ui.translator().t("media.list.base").into_owned();
                 if let Some(name) =
-                    crate::files::save_list(&self.areas, &place.folder, &base, &self.list)
+                    crate::files::save_list(&self.areas, &place.folder, &base, &self.listing.list)
                 {
-                    self.lists.push(name.clone());
-                    self.lists.sort();
-                    self.chosen = Some(name);
+                    self.listing.saved.push(name.clone());
+                    self.listing.saved.sort();
+                    self.listing.chosen = Some(name);
                 }
             }
             _ => return Ok(false),
@@ -190,8 +190,12 @@ impl MediaApp {
         let Some(place) = self.place.clone() else {
             return Ok(());
         };
-        let (shuffle, repeat) = (self.list.shuffle, self.list.repeat);
-        let names = match i.checked_sub(1).and_then(|k| self.lists.get(k)).cloned() {
+        let (shuffle, repeat) = (self.listing.list.shuffle, self.listing.list.repeat);
+        let names = match i
+            .checked_sub(1)
+            .and_then(|k| self.listing.saved.get(k))
+            .cloned()
+        {
             Some(list) => {
                 let names =
                     crate::files::read_list(&self.areas, &place.folder, &list).unwrap_or_default();
@@ -200,18 +204,18 @@ impl MediaApp {
                     .into_iter()
                     .filter(|n| self.siblings.contains(n))
                     .collect();
-                self.chosen = Some(list);
+                self.listing.chosen = Some(list);
                 names
             }
             None => {
-                self.chosen = None;
+                self.listing.chosen = None;
                 self.siblings.clone()
             }
         };
-        self.list = crate::playlist::PlayList::of(names);
-        (self.list.shuffle, self.list.repeat) = (shuffle, repeat);
-        match self.list.names.first().cloned() {
-            Some(first) if !self.list.names.contains(&place.name) => {
+        self.listing.list = crate::playlist::PlayList::of(names);
+        (self.listing.list.shuffle, self.listing.list.repeat) = (shuffle, repeat);
+        match self.listing.list.names.first().cloned() {
+            Some(first) if !self.listing.list.names.contains(&place.name) => {
                 self.open_place(crate::playlist::place_in(&place, &first))
             }
             _ => self.rebuild(),
@@ -219,11 +223,11 @@ impl MediaApp {
     }
 
     fn open_place(&mut self, place: Place) -> Result<(), UiError> {
-        let chosen = self.chosen.clone();
-        let list = self.list.clone();
+        let chosen = self.listing.chosen.clone();
+        let list = self.listing.list.clone();
         self.reopen(place);
         // opening a file of the list keeps the list
-        (self.chosen, self.list) = (chosen, list);
+        (self.listing.chosen, self.listing.list) = (chosen, list);
         self.rebuild()
     }
 
@@ -240,20 +244,20 @@ impl MediaApp {
             (
                 Command::Shuffle,
                 IconId::Shuffle,
-                shuffle_key(self.list.shuffle),
-                self.list.shuffle,
+                shuffle_key(self.listing.list.shuffle),
+                self.listing.list.shuffle,
             ),
             (
                 Command::Repeat,
                 IconId::Repeat,
-                repeat_key(self.list.repeat),
-                self.list.repeat != Repeat::Off,
+                repeat_key(self.listing.list.repeat),
+                self.listing.list.repeat != Repeat::Off,
             ),
             (
                 Command::Mute,
                 IconId::Volume,
-                mute_key(self.muted),
-                self.muted,
+                mute_key(self.sound.muted),
+                self.sound.muted,
             ),
         ];
         for (command, icon, key, on) in toggles {
@@ -263,11 +267,11 @@ impl MediaApp {
             self.nodes.buttons.push((node, command));
         }
         let volume = Slider::new(Label::key("media.volume"), 0.0, 100.0, VOLUME_STEP)
-            .value((self.volume * 100.0).round());
+            .value((self.sound.volume * 100.0).round());
         let volume = self
             .ui
             .add_sized(bar, volume, Sizing::width(VOLUME_WIDTH))?;
-        self.ui.set_disabled(volume, self.muted)?;
+        self.ui.set_disabled(volume, self.sound.muted)?;
         self.nodes.volume = Some(volume);
         let rest = [
             (Command::Subtitles, IconId::Subtitles, "media.subtitles"),
@@ -275,7 +279,7 @@ impl MediaApp {
             (
                 Command::Fullscreen,
                 IconId::Max,
-                fullscreen_key(self.fullscreen),
+                fullscreen_key(self.sound.fullscreen),
             ),
         ];
         for (command, icon, key) in rest {
@@ -283,7 +287,7 @@ impl MediaApp {
             self.ui.set_disabled(node, !self.enabled(command))?;
             self.nodes.buttons.push((node, command));
         }
-        if self.show_list {
+        if self.listing.shown {
             self.entries()?;
         }
         Ok(())
@@ -303,11 +307,11 @@ impl MediaApp {
             .ui
             .add(pane, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
         let mut options = vec![Label::key("media.list.folder")];
-        options.extend(self.lists.iter().map(|n| Label::data(n)));
+        options.extend(self.listing.saved.iter().map(|n| Label::data(n)));
         let chosen = self
             .chosen
             .as_ref()
-            .and_then(|c| self.lists.iter().position(|n| n == c))
+            .and_then(|c| self.listing.saved.iter().position(|n| n == c))
             .map_or(0, |i| i + 1);
         let select = Select::new(Label::key("media.list.choose"), options).selected(chosen);
         self.nodes.lists = Some(self.ui.add_sized(head, select, Sizing::grow(1))?);
@@ -319,7 +323,7 @@ impl MediaApp {
             .ui
             .add(pane, List::navigation().name(Label::key("media.list")))?;
         let now = self.place.as_ref().map(|p| p.name.clone());
-        for name in self.list.names.clone().iter().take(MAX_SHOWN) {
+        for name in self.listing.list.names.clone().iter().take(MAX_SHOWN) {
             let mut item = ListItem::new(Label::data(name));
             if Some(name) == now.as_ref() {
                 item = item.selected().icon(IconId::Play);
@@ -327,7 +331,7 @@ impl MediaApp {
             let node = self.ui.add(list, item)?;
             self.nodes.items.push((node, name.clone()));
         }
-        let count = self.list.names.len().to_string();
+        let count = self.listing.list.names.len().to_string();
         self.ui.add(
             pane,
             Text::new(Label::key_with("media.list.count", &[("count", &count)]))

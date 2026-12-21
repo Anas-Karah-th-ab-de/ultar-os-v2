@@ -333,18 +333,6 @@ mod tests {
         };
         assert_eq!(decode::<VolumesState>(&encode(&s).unwrap()).unwrap(), s);
         assert_eq!(<VolumesState as Message>::VERSION, 5);
-        let f = Format {
-            id: "sdd1".into(),
-            label: "DATA".into(),
-            wipe: false,
-            fs: FileSystem::Ext4,
-        };
-        assert_eq!(decode::<Format>(&encode(&f).unwrap()).unwrap(), f);
-        assert_eq!(<Format as Message>::VERSION, 2);
-        assert_eq!(
-            [FileSystem::Fat32, FileSystem::ExFat, FileSystem::Ext4].map(FileSystem::max_label),
-            [11, 11, 16]
-        );
         let m = MountReply {
             outcome: MountOutcome::Failed,
         };
@@ -365,5 +353,21 @@ mod tests {
             }],
         };
         assert_eq!(decode::<UsageReply>(&encode(&u).unwrap()).unwrap(), u);
+    }
+
+    #[test]
+    fn a_format_names_its_file_system() {
+        let f = Format {
+            id: "sdd1".into(),
+            label: "DATA".into(),
+            wipe: false,
+            fs: FileSystem::Ext4,
+        };
+        assert_eq!(decode::<Format>(&encode(&f).unwrap()).unwrap(), f);
+        assert_eq!(<Format as Message>::VERSION, 2);
+        assert_eq!(
+            [FileSystem::Fat32, FileSystem::ExFat, FileSystem::Ext4].map(FileSystem::max_label),
+            [11, 11, 16]
+        );
     }
 }

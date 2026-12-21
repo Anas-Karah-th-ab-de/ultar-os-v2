@@ -33,6 +33,7 @@ pub mod start;
 pub mod unrar_wire;
 pub mod update;
 mod update_jobs;
+mod update_pages;
 pub mod uri;
 pub mod view;
 

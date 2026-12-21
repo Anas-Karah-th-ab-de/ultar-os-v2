@@ -120,7 +120,7 @@ impl App {
         };
         app.poll_drives();
         app.state.outside.devices = app.ports.mesh.devices();
-        app.state.over.start = crate::start::Start::load(&app.fs);
+        app.state.sides.over.start = crate::start::Start::load(&app.fs);
         let action = uri.and_then(|u| app.take_uri(u));
         app.reload();
         if let Some(action) = action {

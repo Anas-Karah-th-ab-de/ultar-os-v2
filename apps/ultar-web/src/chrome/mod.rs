@@ -160,8 +160,8 @@ pub struct Chrome {
     pub page: Option<NodeId>,
     /// The start page's search field (on the start page).
     pub start_search: Option<NodeId>,
-    structure: Structure,
-    loading: bool,
+    /// What the tree was built for: its structure and whether the page loaded.
+    built: (Structure, bool),
 }
 
 fn tab_label(view: &TabView) -> Label {
@@ -268,8 +268,7 @@ impl Chrome {
             menu,
             page: None,
             start_search: None,
-            structure: Structure::of(view),
-            loading: false,
+            built: (Structure::of(view), false),
         })
     }
 
@@ -370,7 +369,7 @@ impl Chrome {
     /// Brings the window to `view`: rebuilds when the structure changed, else sets states.
     /// Returns `true` after a rebuild (open panels were closed by it).
     pub fn update(&mut self, ui: &mut Ui, view: &View) -> Result<bool, UiError> {
-        if Structure::of(view) != self.structure {
+        if Structure::of(view) != self.built.0 {
             let focus = ui.focused().and_then(|f| self.act(f));
             *self = Chrome::build(ui, view)?;
             if let Some(node) = focus.and_then(|a| self.node(a)) {
@@ -396,7 +395,7 @@ impl Chrome {
         if ui.focused() != Some(self.address) && ui.text(self.address)? != view.address {
             ui.set_text(self.address, &view.address)?;
         }
-        if view.loading != self.loading {
+        if view.loading != self.built.1 {
             self.swap_reload(ui, view.loading)?;
         }
         Ok(())
@@ -414,7 +413,7 @@ impl Chrome {
         self.reload = ui.add(self.toolbar, button)?;
         let last = ui.children(self.toolbar).len().saturating_sub(1);
         ui.move_child(self.toolbar, last, 2)?;
-        self.loading = loading;
+        self.built.1 = loading;
         if focused {
             let _ = ui.focus(self.reload);
         }
@@ -423,7 +422,7 @@ impl Chrome {
 
     /// `true` while the reload place is the stop button.
     pub fn is_loading(&self) -> bool {
-        self.loading
+        self.built.1
     }
 
     /// The element a node is.

@@ -9,11 +9,11 @@ impl App {
     /// the search everywhere.
     pub(crate) fn reload_pages(&mut self) {
         let s = &mut self.state;
-        match s.over.page {
-            Page::Device | Page::Start => s.over.storages = overview::storages(&self.fs, s),
+        match s.sides.over.page {
+            Page::Device | Page::Start => s.sides.over.storages = overview::storages(&self.fs, s),
             Page::Found => {
                 let roots = overview::roots(s);
-                s.over.found = overview::everywhere(&self.fs, &roots, &s.search.query);
+                s.sides.over.found = overview::everywhere(&self.fs, &roots, &s.search.query);
             }
             Page::Folder => {}
         }
@@ -25,8 +25,8 @@ impl App {
             return;
         };
         let now = (self.clock)();
-        self.state.over.start.opened(loc, now);
-        let _ = self.state.over.start.save(&self.fs);
+        self.state.sides.over.start.opened(loc, now);
+        let _ = self.state.sides.over.start.save(&self.fs);
     }
 
     /// Pins the selected folder to the start page or unpins it ("Pin to Start").
@@ -45,8 +45,8 @@ impl App {
         let Some(folder) = one else {
             return;
         };
-        let pinned = s.over.start.toggle_pin(&folder);
-        let _ = s.over.start.save(&self.fs);
+        let pinned = s.sides.over.start.toggle_pin(&folder);
+        let _ = s.sides.over.start.save(&self.fs);
         let key = if pinned {
             "files.notice.pinned"
         } else {

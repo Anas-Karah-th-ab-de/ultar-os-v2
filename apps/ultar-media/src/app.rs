@@ -86,6 +86,27 @@ struct Seen {
     cue: Option<Duration>,
 }
 
+/// The play list the window follows (board MediaMusic).
+#[derive(Default)]
+pub(crate) struct Listing {
+    /// The list.
+    pub(crate) list: crate::playlist::PlayList,
+    /// The saved lists of the folder.
+    pub(crate) saved: Vec<String>,
+    /// The saved list followed (`None`: the folder).
+    pub(crate) chosen: Option<String>,
+    /// The list is shown beside the player.
+    pub(crate) shown: bool,
+}
+
+/// The volume of this app 0.0–1.0, whether it is muted (kept from file to file), and full
+/// screen asked for (the binary passes it on to the compositor).
+pub(crate) struct Sound {
+    pub(crate) volume: f32,
+    pub(crate) muted: bool,
+    pub(crate) fullscreen: bool,
+}
+
 /// The media player's window.
 pub struct MediaApp {
     /// The widget tree (the binary swaps it into its window).
@@ -100,16 +121,10 @@ pub struct MediaApp {
     /// What can be chosen in the subtitle menu, and what is shown (`None`: off).
     pub(crate) tracks: Vec<crate::files::SubTrack>,
     pub(crate) track: Option<usize>,
-    /// The play list, the saved lists of the folder and the one followed (`None`: the folder).
-    pub(crate) list: crate::playlist::PlayList,
-    pub(crate) lists: Vec<String>,
-    pub(crate) chosen: Option<String>,
-    pub(crate) show_list: bool,
-    /// The volume of this app 0.0–1.0 and whether it is muted (kept from file to file).
-    pub(crate) volume: f32,
-    pub(crate) muted: bool,
-    /// Full screen asked for (the binary passes it on to the compositor).
-    pub(crate) fullscreen: bool,
+    /// The play list and the saved lists of the folder.
+    pub(crate) listing: Listing,
+    /// The volume of the app and full screen.
+    pub(crate) sound: Sound,
     pub(crate) nodes: Nodes,
     seen: Seen,
     /// Another sound card node than the system's (tests).
@@ -149,13 +164,12 @@ impl MediaApp {
             cues: Vec::new(),
             tracks: Vec::new(),
             track: None,
-            list: crate::playlist::PlayList::default(),
-            lists: Vec::new(),
-            chosen: None,
-            show_list: false,
-            volume: 1.0,
-            muted: false,
-            fullscreen: false,
+            listing: Listing::default(),
+            sound: Sound {
+                volume: 1.0,
+                muted: false,
+                fullscreen: false,
+            },
             nodes: Nodes::default(),
             seen: Seen::default(),
             pcm: pcm.map(str::to_owned),
@@ -191,25 +205,27 @@ impl MediaApp {
                 let mime = files::mime_of(&place.name);
                 (self.siblings, self.cues) = (siblings, cues);
                 self.track = (!tracks.is_empty()).then_some(0);
-                (self.tracks, self.lists) = (tracks, lists);
+                (self.tracks, self.listing.saved) = (tracks, lists);
                 // a list followed from another folder ends with the folder
                 let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
                 if moved {
-                    self.chosen = None;
+                    self.listing.chosen = None;
                 }
                 // the folder's list is kept while it is the same (the round of random order too)
-                if self.chosen.is_none() && (moved || self.list.names != self.siblings) {
+                if self.listing.chosen.is_none()
+                    && (moved || self.listing.list.names != self.siblings)
+                {
                     let names = self.siblings.clone();
-                    let (shuffle, repeat) = (self.list.shuffle, self.list.repeat);
-                    self.list = crate::playlist::PlayList::of(names);
-                    (self.list.shuffle, self.list.repeat) = (shuffle, repeat);
+                    let (shuffle, repeat) = (self.listing.list.shuffle, self.listing.list.repeat);
+                    self.listing.list = crate::playlist::PlayList::of(names);
+                    (self.listing.list.shuffle, self.listing.list.repeat) = (shuffle, repeat);
                 }
                 let player = match &self.pcm {
                     Some(pcm) => Player::open_with(source, mime, None, pcm),
                     None => Player::open(source, mime, None),
                 };
-                player.set_volume(self.volume);
-                player.set_muted(self.muted);
+                player.set_volume(self.sound.volume);
+                player.set_muted(self.sound.muted);
                 self.player = Some(player);
             }
             Err(e) => self.failed = Some(e),
@@ -263,10 +279,10 @@ impl MediaApp {
     fn sibling(&self, step: isize) -> Option<Place> {
         let place = self.place.as_ref()?;
         let name = if step < 0 {
-            self.list.before(&place.name)?
+            self.listing.list.before(&place.name)?
         } else {
             // a look ahead that does not draw the random order
-            let mut list = self.list.clone();
+            let mut list = self.listing.list.clone();
             list.after(&place.name, false)?
         };
         Some(crate::playlist::place_in(place, &name))
@@ -288,7 +304,7 @@ impl MediaApp {
             Command::Mute | Command::List | Command::Shuffle | Command::Repeat => true,
             Command::Subtitles => !self.tracks.is_empty(),
             Command::Fullscreen => self.seen.has_picture,
-            Command::Save => self.place.is_some() && !self.list.names.is_empty(),
+            Command::Save => self.place.is_some() && !self.listing.list.names.is_empty(),
         }
     }
 
@@ -359,7 +375,7 @@ impl MediaApp {
             Key::Char(' ' | 'k' | 'K') => Command::Toggle,
             Key::Char('m' | 'M') => Command::Mute,
             Key::Char('f' | 'F') => Command::Fullscreen,
-            Key::Escape if self.fullscreen => Command::Fullscreen,
+            Key::Escape if self.sound.fullscreen => Command::Fullscreen,
             Key::ArrowRight if rtl => Command::Back, // physical
             Key::ArrowLeft if rtl => Command::Forward, // physical
             Key::ArrowRight => Command::Forward,     // physical
@@ -376,11 +392,11 @@ impl MediaApp {
     fn follows(&mut self) -> Option<Place> {
         let place = self.place.clone()?;
         let sound = !files::is_video_name(&place.name);
-        let repeat_one = self.list.repeat == crate::playlist::Repeat::One;
+        let repeat_one = self.listing.list.repeat == crate::playlist::Repeat::One;
         if !sound && !repeat_one {
             return None;
         }
-        let name = self.list.after(&place.name, true)?;
+        let name = self.listing.list.after(&place.name, true)?;
         Some(crate::playlist::place_in(&place, &name))
     }
 

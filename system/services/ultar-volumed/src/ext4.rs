@@ -203,6 +203,98 @@ fn superblock(
     s
 }
 
+/// Writes `bytes` at block `block` of `drive`.
+fn put_block(drive: &mut (impl Write + Seek), block: u64, bytes: &[u8]) -> Result<(), FormatError> {
+    drive
+        .seek(SeekFrom::Start(block * BLOCK))
+        .map_err(|_| FormatError::Io)?;
+    drive.write_all(bytes).map_err(|_| FormatError::Io)
+}
+
+/// A bitmap block: bits `0..used` and every bit from `end` on set.
+fn bitmap(used: u64, end: u64) -> Vec<u8> {
+    let mut bits = vec![0u8; BLOCK as usize];
+    for b in (0..used).chain(end..BLOCK * 8) {
+        bits[(b / 8) as usize] |= 1 << (b % 8);
+    }
+    bits
+}
+
+/// The bitmaps of every group and the group descriptors; returns the descriptors and the
+/// free blocks and inodes in all.
+fn groups(
+    drive: &mut (impl Write + Seek),
+    l: &Layout,
+    uuid: &[u8; 16],
+) -> Result<(Vec<u8>, u64, u64), FormatError> {
+    let mut gdt = vec![0u8; (l.gdt_blocks * BLOCK) as usize];
+    let (mut free_blocks, mut free_inodes) = (0, 0);
+    for g in 0..l.groups {
+        // group 0 holds the two folders' blocks and the reserved inodes
+        let (used, inodes_used) = if g == 0 {
+            (l.used(0) + 2, u64::from(LOST))
+        } else {
+            (l.used(g), 0)
+        };
+        let free = l.size_of(g) - used;
+        free_blocks += free;
+        free_inodes += l.per_group_inodes - inodes_used;
+        put_block(drive, l.block_bitmap(g), &bitmap(used, l.size_of(g)))?;
+        put_block(
+            drive,
+            l.inode_bitmap(g),
+            &bitmap(inodes_used, l.per_group_inodes),
+        )?;
+        let d = &mut gdt[(g * 32) as usize..(g * 32 + 32) as usize];
+        p32(d, 0, l.block_bitmap(g) as u32);
+        p32(d, 4, l.inode_bitmap(g) as u32);
+        p32(d, 8, l.itable(g) as u32);
+        p16(d, 12, free as u16);
+        p16(d, 14, (l.per_group_inodes - inodes_used) as u16);
+        p16(d, 16, if g == 0 { 2 } else { 0 });
+        // group 0's inode table is written now (zeroed); the others are left to the kernel
+        p16(d, 18, if g == 0 { 0x4 } else { 0x1 });
+        p16(d, 28, (l.per_group_inodes - inodes_used) as u16);
+        let mut crc = crc16(0xFFFF, uuid);
+        crc = crc16(crc, &(g as u32).to_le_bytes());
+        crc = crc16(crc, &d[..30]);
+        p16(d, 30, crc);
+    }
+    Ok((gdt, free_blocks, free_inodes))
+}
+
+/// Group 0's inode table with the root folder and `lost+found`, and their folder blocks (the
+/// first blocks after the table).
+fn folders(drive: &mut (impl Write + Seek), l: &Layout, now: u32) -> Result<(), FormatError> {
+    let (root_block, lost_block) = (l.used(0), l.used(0) + 1);
+    let mut table = vec![0u8; (l.itable_blocks * BLOCK) as usize];
+    let at = |ino: u32| ((ino - 1) as usize) * INODE_SIZE as usize;
+    put(&mut table, at(ROOT), &dir_inode(0o755, 3, root_block, now));
+    put(&mut table, at(LOST), &dir_inode(0o700, 2, lost_block, now));
+    put_block(drive, l.itable(0), &table)?;
+    let mut root = vec![0u8; BLOCK as usize];
+    let mut o = dirent(&mut root, 0, ROOT, b".", 12);
+    o = dirent(&mut root, o, ROOT, b"..", 12);
+    dirent(&mut root, o, LOST, b"lost+found", BLOCK as usize - o);
+    put_block(drive, root_block, &root)?;
+    let mut lost = vec![0u8; BLOCK as usize];
+    let o = dirent(&mut lost, 0, LOST, b".", 12);
+    dirent(&mut lost, o, ROOT, b"..", BLOCK as usize - o);
+    put_block(drive, lost_block, &lost)
+}
+
+/// The volume name: at most [`MAX_LABEL`] bytes of whole characters.
+fn name_of(label: &str) -> [u8; MAX_LABEL] {
+    let mut name = [0u8; MAX_LABEL];
+    let wanted = label.trim();
+    let mut n = wanted.len().min(MAX_LABEL);
+    while !wanted.is_char_boundary(n) {
+        n -= 1;
+    }
+    name[..n].copy_from_slice(&wanted.as_bytes()[..n]);
+    name
+}
+
 /// Writes an empty ext4 file system named `label` on `drive` (`size` bytes).
 pub fn format<D: Write + Seek>(
     drive: &mut D,
@@ -212,83 +304,17 @@ pub fn format<D: Write + Seek>(
     now: u32,
 ) -> Result<(), FormatError> {
     let l = Layout::of(size)?;
-    let mut write = |block: u64, bytes: &[u8]| -> Result<(), FormatError> {
-        drive
-            .seek(SeekFrom::Start(block * BLOCK))
-            .map_err(|_| FormatError::Io)?;
-        drive.write_all(bytes).map_err(|_| FormatError::Io)
-    };
-    // the two folders take the first blocks after group 0's inode table
-    let (root_block, lost_block) = (l.used(0), l.used(0) + 1);
-    let mut gdt = vec![0u8; (l.gdt_blocks * BLOCK) as usize];
-    let (mut free_blocks, mut free_inodes) = (0, 0);
-    for g in 0..l.groups {
-        let mut used = l.used(g);
-        let inodes_used = if g == 0 { u64::from(LOST) } else { 0 };
-        if g == 0 {
-            used += 2;
-        }
-        let free = l.size_of(g) - used;
-        free_blocks += free;
-        free_inodes += l.per_group_inodes - inodes_used;
-        // block bitmap: the group's own blocks, and every bit past its end
-        let mut bits = vec![0u8; BLOCK as usize];
-        for b in (0..used).chain(l.size_of(g)..BLOCK * 8) {
-            bits[(b / 8) as usize] |= 1 << (b % 8);
-        }
-        write(l.block_bitmap(g), &bits)?;
-        let mut ibits = vec![0u8; BLOCK as usize];
-        for i in (0..inodes_used).chain(l.per_group_inodes..BLOCK * 8) {
-            ibits[(i / 8) as usize] |= 1 << (i % 8);
-        }
-        write(l.inode_bitmap(g), &ibits)?;
-        let d = &mut gdt[(g * 32) as usize..(g * 32 + 32) as usize];
-        p32(d, 0, l.block_bitmap(g) as u32);
-        p32(d, 4, l.inode_bitmap(g) as u32);
-        p32(d, 8, l.itable(g) as u32);
-        p16(d, 12, free as u16);
-        p16(d, 14, (l.per_group_inodes - inodes_used) as u16);
-        p16(d, 16, if g == 0 { 2 } else { 0 });
-        // group 0's inode table is written now (zeroed); the others are left to the kernel
-        let flags: u16 = if g == 0 { 0x4 } else { 0x1 };
-        p16(d, 18, flags);
-        p16(d, 28, (l.per_group_inodes - inodes_used) as u16);
-        let mut crc = crc16(0xFFFF, &uuid);
-        crc = crc16(crc, &(g as u32).to_le_bytes());
-        crc = crc16(crc, &d[..30]);
-        p16(d, 30, crc);
-    }
-    // group 0's inode table: root and lost+found
-    let mut table = vec![0u8; (l.itable_blocks * BLOCK) as usize];
-    let at = |ino: u32| ((ino - 1) as usize) * INODE_SIZE as usize;
-    put(&mut table, at(ROOT), &dir_inode(0o755, 3, root_block, now));
-    put(&mut table, at(LOST), &dir_inode(0o700, 2, lost_block, now));
-    write(l.itable(0), &table)?;
-    let mut root = vec![0u8; BLOCK as usize];
-    let mut o = dirent(&mut root, 0, ROOT, b".", 12);
-    o = dirent(&mut root, o, ROOT, b"..", 12);
-    dirent(&mut root, o, LOST, b"lost+found", BLOCK as usize - o);
-    write(root_block, &root)?;
-    let mut lost = vec![0u8; BLOCK as usize];
-    let o = dirent(&mut lost, 0, LOST, b".", 12);
-    dirent(&mut lost, o, ROOT, b"..", BLOCK as usize - o);
-    write(lost_block, &lost)?;
-    let mut name = [0u8; MAX_LABEL];
-    let wanted = label.trim().as_bytes();
-    // whole characters only
-    let mut n = wanted.len().min(MAX_LABEL);
-    while !label.trim().is_char_boundary(n) {
-        n -= 1;
-    }
-    name[..n].copy_from_slice(&wanted[..n]);
+    let (gdt, free_blocks, free_inodes) = groups(drive, &l, &uuid)?;
+    folders(drive, &l, now)?;
+    let name = name_of(label);
     for g in (0..l.groups).filter(|g| has_super(*g)) {
         let sb = superblock(&l, g, free_blocks, free_inodes, &name, &uuid, now);
         let mut first = vec![0u8; BLOCK as usize];
         // group 0 keeps its superblock 1024 bytes into the block (boot sector before it)
         let off = if g == 0 { 1024 } else { 0 };
         put(&mut first, off, &sb);
-        write(l.start(g), &first)?;
-        write(l.start(g) + 1, &gdt)?;
+        put_block(drive, l.start(g), &first)?;
+        put_block(drive, l.start(g) + 1, &gdt)?;
     }
     drive.flush().map_err(|_| FormatError::Io)
 }

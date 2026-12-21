@@ -63,7 +63,7 @@ fn files_start_files_pin_and_files_recent() {
     act(&mut app, items, ActionKind::MenuChosen(Command::Open.id()));
     assert_eq!(fake.borrow().opened.len(), 1, "opened with its app");
     press(&mut app, Target::StartPage);
-    assert_eq!(app.state.over.page, Page::Start);
+    assert_eq!(app.state.sides.over.page, Page::Start);
     // both survive the window: a new window reads them from the home folder
     let (mut again, fake2) = app_of(&r);
     press(&mut again, Target::StartPage);
@@ -75,17 +75,17 @@ fn files_start_files_pin_and_files_recent() {
     );
     press(&mut again, Target::StartPage);
     press(&mut again, Target::Pin(0));
-    assert_eq!(again.state.over.page, Page::Folder);
+    assert_eq!(again.state.sides.over.page, Page::Folder);
     assert_eq!(again.state.folder, loc(AreaId::Documents, &["مشاريع"]));
     // back from the start page returns to the folder
     press(&mut again, Target::StartPage);
     press(&mut again, Target::Back);
-    assert_eq!(again.state.over.page, Page::Folder);
+    assert_eq!(again.state.sides.over.page, Page::Folder);
     // unpinned again: the start page has no pins
     again.state.selected.clear();
     let items = again.built().items.unwrap();
     act(&mut again, items, ActionKind::MenuChosen(Command::Pin.id()));
-    assert!(again.state.over.start.pins.is_empty());
+    assert!(again.state.sides.over.start.pins.is_empty());
 }
 
 fn app_of(
@@ -102,10 +102,11 @@ fn files_device_and_files_volume() {
     let r = root();
     let mut app = wide(&r, Lang::En);
     press(&mut app, Target::DevicePage);
-    assert_eq!(app.state.over.page, Page::Device);
+    assert_eq!(app.state.sides.over.page, Page::Device);
     // the device's own storage and the drive, each measured
     let roots: Vec<AreaId> = app
         .state
+        .sides
         .over
         .storages
         .iter()
@@ -114,6 +115,7 @@ fn files_device_and_files_volume() {
     assert_eq!(roots, [AreaId::Home, AreaId::Drive("USB".into())]);
     assert!(app
         .state
+        .sides
         .over
         .storages
         .iter()
@@ -122,7 +124,7 @@ fn files_device_and_files_volume() {
     assert!(app.built().node(&Target::Eject(0)).is_some());
     press(&mut app, Target::Volume(1));
     assert_eq!(app.state.folder, Loc::root(AreaId::Drive("USB".into())));
-    assert_eq!(app.state.over.page, Page::Folder);
+    assert_eq!(app.state.sides.over.page, Page::Folder);
 }
 
 #[test]
@@ -131,12 +133,19 @@ fn files_scope_searches_everywhere() {
     let mut app = wide(&r, Lang::Ar);
     let scope = node(&app, &Target::Scope);
     act(&mut app, scope, ActionKind::Selected(1));
-    assert!(app.state.over.everywhere);
+    assert!(app.state.sides.over.everywhere);
     let search = app.built().search.unwrap();
     app.ui.set_text(search, "رحلة").unwrap();
     act(&mut app, search, ActionKind::TextChanged);
-    assert_eq!(app.state.over.page, Page::Found);
-    let hits: Vec<Loc> = app.state.over.found.iter().map(|f| f.0.clone()).collect();
+    assert_eq!(app.state.sides.over.page, Page::Found);
+    let hits: Vec<Loc> = app
+        .state
+        .sides
+        .over
+        .found
+        .iter()
+        .map(|f| f.0.clone())
+        .collect();
     assert_eq!(
         hits,
         [loc(AreaId::Drive("USB".into()), &["صور", "رحلة.png"])]
@@ -148,7 +157,7 @@ fn files_scope_searches_everywhere() {
     // "Here" again: the search stays in the folder
     let scope = node(&app, &Target::Scope);
     act(&mut app, scope, ActionKind::Selected(0));
-    assert!(!app.state.over.everywhere);
+    assert!(!app.state.sides.over.everywhere);
 }
 
 #[test]
@@ -157,7 +166,7 @@ fn files_preview_and_files_preview_open() {
     let (mut app, fake) = wide_with(&r, Lang::En);
     assert!(app.built().node(&Target::PreviewOpen).is_none());
     press(&mut app, Target::Preview);
-    assert!(app.state.over.preview);
+    assert!(app.state.sides.over.preview);
     let file = node(&app, &Target::Item("عقد.docx".into()));
     click(&mut app, file);
     app.rebuild().unwrap();
@@ -172,7 +181,7 @@ fn files_preview_and_files_preview_open() {
         app.state.dialog
     );
     press(&mut app, Target::Preview);
-    assert!(!app.state.over.preview);
+    assert!(!app.state.sides.over.preview);
     assert!(app.built().node(&Target::PreviewOpen).is_none());
 }
 

@@ -7,7 +7,7 @@ use std::path::Path;
 use ultar_bus::messages::volumes::{FileSystem, Format, FormatOutcome, Formatting};
 use ultar_hal::HalError;
 use ultar_service::log::{Level, Record};
-use ultar_svckit::Bus;
+use ultar_svckit::{Bus, Poster};
 
 use crate::format::{erase_and_format, FormatError};
 use crate::jobs;
@@ -35,6 +35,18 @@ fn run(
     }
     erase_and_format(&mut drive, size, label, wipe, fs, progress)?;
     drive.sync_all().map_err(|_| FormatError::Io)
+}
+
+/// Hands the per cent done to the service's loop, which publishes them in `volumes.state`.
+fn tell(poster: &Poster<VolumeService>, percent: u8) {
+    let _ = poster.post(Box::new(
+        move |service: &mut VolumeService, bus: &Bus<'_, VolumeService>| {
+            if let Some(f) = service.formatting.as_mut() {
+                f.percent = percent;
+            }
+            service.publish(bus);
+        },
+    ));
 }
 
 impl VolumeService {
@@ -79,15 +91,7 @@ impl VolumeService {
         // the per cent go to the service's loop, which publishes them in `volumes.state`
         let poster = bus.poster();
         let started = bus.later(move |client| {
-            let mut tell = |percent: u8| {
-                let _ = poster.post(Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                    if let Some(f) = service.formatting.as_mut() {
-                        f.percent = percent;
-                    }
-                    service.publish(bus);
-                }));
-            };
-            let result = run(&node, &name, wipe, fs, &mut tell);
+            let result = run(&node, &name, wipe, fs, &mut |p| tell(&poster, p));
             let _ = client.call(&jobs::format_post(&name, result.is_ok()), CALL_TIME);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 service.formatted(&id, result, bus);

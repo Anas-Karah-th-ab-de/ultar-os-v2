@@ -195,10 +195,8 @@ pub struct State {
     pub edit: Edit,
     /// What the window follows or answers outside itself.
     pub outside: Outside,
-    /// The other tabs and the second side.
+    /// The other tabs, the second side and the pages besides a folder.
     pub sides: Sides,
-    /// The start page, "This device", the search everywhere, the preview pane.
-    pub over: crate::overview::Over,
 }
 
 /// The other tabs of the side in front and the second side of the window.
@@ -208,6 +206,8 @@ pub struct Sides {
     pub tabs: Tabs,
     /// The second side of the window (two folders side by side), when shown.
     pub other: Option<Dual>,
+    /// The start page, "This device", the search everywhere, the preview pane.
+    pub over: crate::overview::Over,
 }
 
 /// The granted fixed areas of the sidebar, in order (without the trash; a slice of them is
@@ -364,7 +364,6 @@ impl State {
             edit: Edit::default(),
             outside: Outside::default(),
             sides: Sides::default(),
-            over: crate::overview::Over::default(),
         }
     }
 

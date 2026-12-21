@@ -81,7 +81,7 @@ pub fn build(
     s: &State,
     compact: bool,
 ) -> Result<(), UiError> {
-    match s.over.page {
+    match s.sides.over.page {
         Page::Start => start(ui, b, main, s, compact),
         Page::Device => device(ui, b, main, s),
         Page::Found => found(ui, b, main, s),
@@ -102,10 +102,10 @@ fn start(
     if compact {
         tiles(ui, b, body, s, 2)?;
     }
-    if !s.over.start.pins.is_empty() {
+    if !s.sides.over.start.pins.is_empty() {
         heading(ui, body, Label::key("files.start.pinned"))?;
         let row = ui.add(body, Flex::row().wrap().gap(Space::S8))?;
-        for (i, pin) in s.over.start.pins.iter().enumerate() {
+        for (i, pin) in s.sides.over.start.pins.iter().enumerate() {
             let name = pin.name().map_or_else(|| pin.area.name(), str::to_owned);
             let button = Button::new(Label::data(&name)).icon(IconId::KindFolder);
             let id = ui.add(row, button)?;
@@ -113,14 +113,14 @@ fn start(
         }
     }
     heading(ui, body, Label::key("files.start.recent"))?;
-    if s.over.start.recent.is_empty() {
+    if s.sides.over.start.recent.is_empty() {
         muted(ui, body, Label::key("files.start.none"))?;
     } else {
         let list = ui.add(
             body,
             List::navigation().name(Label::key("files.start.recent")),
         )?;
-        for (i, (loc, when)) in s.over.start.recent.iter().enumerate() {
+        for (i, (loc, when)) in s.sides.over.start.recent.iter().enumerate() {
             let name = loc.name().unwrap_or_default();
             let tr = ui.translator();
             let sub = format!(
@@ -160,7 +160,7 @@ fn tiles(
     columns: usize,
 ) -> Result<(), UiError> {
     let grid = ui.add(body, Flex::row().wrap().gap(Space::S12))?;
-    for (i, st) in s.over.storages.iter().enumerate() {
+    for (i, st) in s.sides.over.storages.iter().enumerate() {
         let card = ui.add_sized(
             grid,
             Card::new().flex(
@@ -204,16 +204,20 @@ fn tiles(
 
 /// The hits of the search everywhere: name and place; a click shows the item in its folder.
 fn found(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
-    if s.over.found.is_empty() {
+    if s.sides.over.found.is_empty() {
         let empty = EmptyState::new(IconId::Search, Label::key("files.empty.search"));
         ui.add_sized(main, empty, Sizing::grow(1))?;
         return Ok(());
     }
     let body = page(ui, main)?;
-    let count = Label::key_count("files.found.count", "count", s.over.found.len() as i64);
+    let count = Label::key_count(
+        "files.found.count",
+        "count",
+        s.sides.over.found.len() as i64,
+    );
     muted(ui, body, count)?;
     let list = ui.add(body, List::navigation().name(Label::key("files.found")))?;
-    for (i, (loc, folder)) in s.over.found.iter().enumerate() {
+    for (i, (loc, folder)) in s.sides.over.found.iter().enumerate() {
         let item = ListItem::new(Label::data(loc.name().unwrap_or_default()))
             .icon(loc_icon(loc, *folder))
             .sublabel(Label::data(&where_of(ui, loc)));

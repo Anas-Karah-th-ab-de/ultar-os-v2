@@ -221,7 +221,7 @@ pub fn item_menu(s: &State) -> Menu {
             .selected
             .first()
             .and_then(|n| s.folder.child(n).ok())
-            .is_some_and(|l| s.over.start.pins.contains(&l));
+            .is_some_and(|l| s.sides.over.start.pins.contains(&l));
         let key = if pinned {
             "files.cmd.unpin"
         } else {

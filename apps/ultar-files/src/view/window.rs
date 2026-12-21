@@ -36,12 +36,12 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         line,
         Sizing::AUTO.with_height(ultar_ui::tokens::size::BORDER),
     )?;
-    let page = s.over.page != crate::overview::Page::Folder;
+    let page = s.sides.over.page != crate::overview::Page::Folder;
     match &s.sides.other {
         _ if page => super::overview::build(ui, &mut b, main, s, compact)?,
         Some(d) if !compact => two_sides(ui, &mut b, main, s, d)?,
         // the preview pane at the end side of the items (board ExplorerStart)
-        _ if s.over.preview && !compact => {
+        _ if s.sides.over.preview && !compact => {
             let row = ui.add_sized(
                 main,
                 Flex::row().cross(CrossAlign::Stretch),
@@ -77,7 +77,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         List::navigation().name(Label::key("files.places")),
         Sizing::grow(1),
     )?;
-    let page = s.over.page;
+    let page = s.sides.over.page;
     let in_folder = page == crate::overview::Page::Folder;
     let last = s.places.len().saturating_sub(1);
     for (i, area) in s.places.iter().enumerate() {
@@ -105,6 +105,13 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             b.mark(eject, Target::Eject(i));
         }
     }
+    pages(ui, b, list, s)
+}
+
+/// The trash, then the start page and "This device" (boards ExplorerStart, ExplorerDevice)
+/// below the places and drives: the boards "Main" and "DesktopTop" keep their rows.
+fn pages(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<(), UiError> {
+    let page = s.sides.over.page;
     if s.places.trash {
         let mut item = ListItem::new(Label::key("files.place.trash")).icon(IconId::Bin);
         if s.outside.pick.is_none() {
@@ -116,8 +123,6 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         let id = ui.add(list, item)?;
         b.mark(id, Target::TrashPlace);
     }
-    // the start page and "This device" (boards ExplorerStart, ExplorerDevice) below the
-    // places and drives: the boards "Main" and "DesktopTop" keep their rows where they are
     if s.outside.pick.is_none() {
         use crate::overview::Page;
         for (key, icon, target, on) in [
@@ -187,7 +192,7 @@ fn two_sides(
 /// starts with "…"); each part above is a button that goes there.
 fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Result<(), UiError> {
     let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
-    let title = match s.over.page {
+    let title = match s.sides.over.page {
         crate::overview::Page::Start => Some("files.start"),
         crate::overview::Page::Device => Some("files.device"),
         crate::overview::Page::Found => Some("files.found"),
@@ -241,7 +246,7 @@ fn toolbar(
     let bar = ui.add_sized(main, flex, Sizing::AUTO.with_height(TOOLBAR))?;
     let back = ui.add(bar, IconButton::new(IconId::Back, Label::key("files.back")))?;
     b.mark(back, Target::Back);
-    let in_folder = s.over.page == crate::overview::Page::Folder;
+    let in_folder = s.sides.over.page == crate::overview::Page::Folder;
     ui.set_disabled(back, in_folder && s.history.back.is_empty())?;
     let forward = ui.add(
         bar,
@@ -319,35 +324,12 @@ fn tools(
         ui.set_disabled(new, s.error.is_some())?;
         b.mark(new, Target::NewFolder);
     }
-    // where the search looks: here or everywhere (board ExplorerStart, `files.scope`); with the
-    // preview switch only in a wide window (the toolbar of a narrow one keeps its parts inside)
-    let wide = ui.size().w >= super::TOOLBAR_WIDE;
-    if !compact && wide && s.outside.pick.is_none() {
-        let scope = Select::new(
-            Label::key("files.scope"),
-            vec![
-                Label::key("files.scope.here"),
-                Label::key("files.scope.everywhere"),
-            ],
-        )
-        .selected(usize::from(s.over.everywhere));
-        let scope = ui.add(bar, scope)?;
-        b.mark(scope, Target::Scope);
-    }
+    wide_tools(ui, b, bar, s, compact)?;
     let view = ui.add(
         bar,
         IconButton::new(IconId::Grid, Label::key("files.view_mode")),
     )?;
     b.mark(view, Target::ViewMode);
-    if !compact && wide {
-        let key = if s.over.preview {
-            "files.preview.hide"
-        } else {
-            "files.preview.show"
-        };
-        let preview = ui.add(bar, IconButton::new(IconId::Eye, Label::key(key)))?;
-        b.mark(preview, Target::Preview);
-    }
     // two folders side by side (not on a phone, not in a picker; in a narrow window only by
     // Ctrl+Shift+D, the search field keeps its room)
     if !compact && !narrow && s.outside.pick.is_none() {
@@ -358,6 +340,40 @@ fn tools(
         };
         let dual = ui.add(bar, IconButton::new(IconId::Split, Label::key(key)))?;
         b.mark(dual, Target::DualPane);
+    }
+    Ok(())
+}
+
+/// The search scope (`files.scope`) and the preview switch (`files.preview`): only in a wide
+/// window (board ExplorerStart; the toolbar of a narrow one keeps its parts inside).
+fn wide_tools(
+    ui: &mut Ui,
+    b: &mut Built,
+    bar: NodeId,
+    s: &State,
+    compact: bool,
+) -> Result<(), UiError> {
+    let wide = ui.size().w >= super::TOOLBAR_WIDE;
+    if !compact && wide && s.outside.pick.is_none() {
+        let scope = Select::new(
+            Label::key("files.scope"),
+            vec![
+                Label::key("files.scope.here"),
+                Label::key("files.scope.everywhere"),
+            ],
+        )
+        .selected(usize::from(s.sides.over.everywhere));
+        let scope = ui.add(bar, scope)?;
+        b.mark(scope, Target::Scope);
+    }
+    if !compact && wide {
+        let key = if s.sides.over.preview {
+            "files.preview.hide"
+        } else {
+            "files.preview.show"
+        };
+        let preview = ui.add(bar, IconButton::new(IconId::Eye, Label::key(key)))?;
+        b.mark(preview, Target::Preview);
     }
     Ok(())
 }

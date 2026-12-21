@@ -144,6 +144,38 @@ pub fn label_units(wanted: &str) -> Vec<u16> {
     wanted.trim().encode_utf16().take(MAX_LABEL).collect()
 }
 
+/// The FAT: the two first entries, then one chain per part (`(first cluster, clusters)`).
+fn fat_of(last: u32, parts: &[(u32, u32)]) -> Vec<u8> {
+    let mut fat = vec![0u8; (last as usize + 1) * 4];
+    put(&mut fat, 0, &0xFFFF_FFF8u32.to_le_bytes());
+    put(&mut fat, 4, &u32::MAX.to_le_bytes());
+    for &(first, n) in parts {
+        for c in first..first + n {
+            let next = if c + 1 == first + n { u32::MAX } else { c + 1 };
+            put(&mut fat, c as usize * 4, &next.to_le_bytes());
+        }
+    }
+    fat
+}
+
+/// The root folder's entries: the volume label, the allocation bitmap (first cluster, bytes)
+/// and the up-case table (first cluster, the table).
+fn root_entries(root: &mut [u8], label: &str, bitmap: (u32, u64), table: (u32, &[u8])) {
+    let units = label_units(label);
+    root[0] = 0x83;
+    root[1] = units.len() as u8;
+    for (i, u) in units.iter().enumerate() {
+        put(root, 2 + i * 2, &u.to_le_bytes());
+    }
+    root[32] = 0x81;
+    put(root, 52, &bitmap.0.to_le_bytes());
+    put(root, 56, &bitmap.1.to_le_bytes());
+    root[64] = 0x82;
+    put(root, 68, &table_checksum(table.1).to_le_bytes());
+    put(root, 84, &table.0.to_le_bytes());
+    put(root, 88, &(table.1.len() as u64).to_le_bytes());
+}
+
 /// Writes an empty exFAT file system named `label` on `drive` (`size` bytes).
 pub fn format<D: Write + Seek>(
     drive: &mut D,
@@ -160,38 +192,25 @@ pub fn format<D: Write + Seek>(
     let (bitmap_at, table_at) = (2u32, 2 + bitmap_clusters);
     geo.root = table_at + table_clusters;
     let used = geo.root - 2 + 1;
-    // FAT: the two first entries, then one chain per part
-    let mut fat = vec![0u8; (geo.root as usize + 1) * 4];
-    put(&mut fat, 0, &0xFFFF_FFF8u32.to_le_bytes());
-    put(&mut fat, 4, &u32::MAX.to_le_bytes());
-    for (first, n) in [
-        (bitmap_at, bitmap_clusters),
-        (table_at, table_clusters),
-        (geo.root, 1),
-    ] {
-        for c in first..first + n {
-            let next = if c + 1 == first + n { u32::MAX } else { c + 1 };
-            put(&mut fat, c as usize * 4, &next.to_le_bytes());
-        }
-    }
+    let fat = fat_of(
+        geo.root,
+        &[
+            (bitmap_at, bitmap_clusters),
+            (table_at, table_clusters),
+            (geo.root, 1),
+        ],
+    );
     let mut bitmap = vec![0u8; (bitmap_clusters as u64 * cluster) as usize];
     for c in 0..used {
         bitmap[(c / 8) as usize] |= 1 << (c % 8);
     }
     let mut root = vec![0u8; cluster as usize];
-    let units = label_units(label);
-    root[0] = 0x83;
-    root[1] = units.len() as u8;
-    for (i, u) in units.iter().enumerate() {
-        put(&mut root, 2 + i * 2, &u.to_le_bytes());
-    }
-    root[32] = 0x81;
-    put(&mut root, 52, &bitmap_at.to_le_bytes());
-    put(&mut root, 56, &bitmap_len.to_le_bytes());
-    root[64] = 0x82;
-    put(&mut root, 68, &table_checksum(&table).to_le_bytes());
-    put(&mut root, 84, &table_at.to_le_bytes());
-    put(&mut root, 88, &(table.len() as u64).to_le_bytes());
+    root_entries(
+        &mut root,
+        label,
+        (bitmap_at, bitmap_len),
+        (table_at, &table),
+    );
     let boot = boot_region(&geo, serial);
     let mut write = |at: u64, bytes: &[u8]| -> Result<(), FormatError> {
         drive

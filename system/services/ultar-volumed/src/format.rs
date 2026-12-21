@@ -133,6 +133,40 @@ pub fn kept_label(fs: FileSystem, wanted: &str) -> String {
     }
 }
 
+/// The new, empty file system `fs` named `label` on the erased `drive`.
+fn make<D: Read + Write + Seek>(
+    drive: &mut D,
+    size: u64,
+    label: &str,
+    fs: FileSystem,
+) -> Result<(), FormatError> {
+    let id = fresh_id();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as u32);
+    let name = if kept_label(fs, label).is_empty() {
+        DEFAULT_LABEL
+    } else {
+        label
+    };
+    match fs {
+        FileSystem::Fat32 => {
+            drive
+                .seek(SeekFrom::Start(0))
+                .map_err(|_| FormatError::Io)?;
+            let options = fatfs::FormatVolumeOptions::new()
+                .volume_label(label_of(name))
+                .total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));
+            fatfs::format_volume(&mut *drive, options).map_err(|_| FormatError::Format)
+        }
+        FileSystem::ExFat => {
+            let serial = u32::from_le_bytes([id[0], id[1], id[2], id[3]]);
+            crate::exfat::format(drive, size, name, serial)
+        }
+        FileSystem::Ext4 => crate::ext4::format(drive, size, name, id, now),
+    }
+}
+
 /// Erases `drive` (`size` bytes) and makes an empty file system `fs` named `label` on it.
 /// `progress` gets the per cent done (the overwrite is 0–95, the new file system the rest).
 pub fn erase_and_format<D: Read + Write + Seek>(
@@ -167,31 +201,7 @@ pub fn erase_and_format<D: Read + Write + Seek>(
         zero(drive, 0, edge, &mut |_| {})?;
         zero(drive, size - edge, size, &mut |_| {})?;
     }
-    let id = fresh_id();
-    let now = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map_or(0, |d| d.as_secs() as u32);
-    let name = if kept_label(fs, label).is_empty() {
-        DEFAULT_LABEL
-    } else {
-        label
-    };
-    match fs {
-        FileSystem::Fat32 => {
-            drive
-                .seek(SeekFrom::Start(0))
-                .map_err(|_| FormatError::Io)?;
-            let options = fatfs::FormatVolumeOptions::new()
-                .volume_label(label_of(name))
-                .total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));
-            fatfs::format_volume(&mut *drive, options).map_err(|_| FormatError::Format)?;
-        }
-        FileSystem::ExFat => {
-            let serial = u32::from_le_bytes([id[0], id[1], id[2], id[3]]);
-            crate::exfat::format(drive, size, name, serial)?;
-        }
-        FileSystem::Ext4 => crate::ext4::format(drive, size, name, id, now)?,
-    }
+    make(drive, size, label, fs)?;
     drive.flush().map_err(|_| FormatError::Io)?;
     progress(100);
     Ok(())
