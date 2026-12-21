@@ -183,6 +183,7 @@
    "used_in": [
     "BrowserMenu",
     "CompactStore",
+    "DesktopBottom",
     "PhoneDial"
    ]
   },
