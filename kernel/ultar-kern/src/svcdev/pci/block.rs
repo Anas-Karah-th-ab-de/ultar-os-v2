@@ -52,7 +52,7 @@ const REVIVE_MS: u64 = 5_000;
 /// How long a failed request to a disk with a driver standing by waits for the holder to change.
 const SETTLE_MS: u64 = 500;
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 enum Stage {
     Idle,
     /// Waits for the driver to fetch it.
@@ -179,18 +179,8 @@ impl Platte {
         s.waiter.store(0, Ordering::Release);
         let mut j = s.job.lock();
         let ok = answered && j.id == id && j.stage == Stage::Done && j.data.len() >= want;
-        let stage = j.stage;
         j.stage = Stage::Idle;
         if !ok {
-            if !answered {
-                crate::kprintln!(
-                    "[blockbruecke] {}: auftrag {id} ohne antwort: stufe {stage:?}, halter {}, prozess {}, wartet-bit {}",
-                    s.name,
-                    s.holder.load(Ordering::Acquire),
-                    s.pid.load(Ordering::Acquire),
-                    PENDING[holder - 1].load(Ordering::Acquire) & BLK_BIT != 0
-                );
-            }
             s.failed.fetch_add(1, Ordering::Relaxed);
             return Err(if answered { "treiberprozess meldet einen fehler" } else { "treiberprozess antwortet nicht" }.into());
         }
