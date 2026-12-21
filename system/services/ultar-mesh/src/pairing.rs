@@ -41,7 +41,7 @@ impl Node {
             || ("device".to_owned(), "other"),
             |d| (d.name.clone(), device::kind_word(d.kind)),
         );
-        let (key, bound) = (link.key.clone(), link.bound);
+        let (key, bound) = (link.key.clone(), self.proof_of(link).copied());
         // Pairing anew replaces a kept device key: the code is the anchor.
         let added = self.trust.add(peer, &key, &name, kind);
         added && bound.is_none_or(|device| self.trust.pin(peer, &device))

@@ -93,7 +93,11 @@ fn assert_refused(s: &TestServer, key: &str, cases: &[Case<'_>]) {
         );
     }
     assert_eq!(entries(s), Vec::new(), "nothing was entered");
-    assert_eq!(s.get("/v1/verbund/statistik").json()["verbindungen"], 0);
+    let left = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while s.get("/v1/verbund/statistik").json()["verbindungen"] != 0 {
+        assert!(std::time::Instant::now() < left, "the connection stays");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }
 
 #[test]
@@ -106,7 +110,7 @@ fn a_missing_cut_or_changed_binding_enters_nothing() {
     let key = pk(0xa1);
     let good = own.mesh_binding(&key);
     let cut = &good[..good.len() - 3];
-    let label = good.replacen("ultar-device-mesh-v1", "ultar-device-mesh-v2", 1);
+    let label = good.replacen("ultar-device-mesh-v2", "ultar-device-mesh-v1", 1);
     let mut flipped = good.clone().into_bytes();
     let last = flipped.len() - 1;
     flipped[last] = if flipped[last] == b'A' { b'B' } else { b'A' };
@@ -258,4 +262,86 @@ fn an_entry_nobody_vouches_for_does_not_keep_the_key_from_its_device() {
         409
     );
     assert_eq!(entries(&s), vec![(key, 1, dev_a.id())]);
+}
+
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
+/// 6.3b: a binding holds 90 days. An ended one and one further ahead than 90 days and a day
+/// enter nothing; the older form without an end counts until 2027-03-21 00:00 UTC only.
+#[test]
+fn an_ended_or_too_long_binding_enters_nothing() {
+    let s = TestServer::start();
+    let anna = s.register("anna");
+    let own = TestDevice::new(1);
+    own.register(&s, &anna);
+    let token = own.session(&s);
+    let key = pk(0xa1);
+    let day = 24 * 60 * 60;
+    let ended = own.mesh_binding_until(&key, now() - 1);
+    assert_eq!(enter(&s, &token, &key, Some(&ended)), refused("binding_expired"));
+    assert_eq!(
+        relay_login(&s, &token, &key, Some(&ended))["code"],
+        "binding_expired"
+    );
+    let far = own.mesh_binding_until(&key, now() + 92 * day);
+    assert_eq!(enter(&s, &token, &key, Some(&far)), refused("binding_invalid"));
+    assert_eq!(entries(&s), Vec::new(), "nothing was entered");
+    // counter-check: 90 days are accepted
+    let full = own.mesh_binding_until(&key, now() + 90 * day);
+    assert_eq!(enter(&s, &token, &key, Some(&full)), (200, String::new()));
+    // the older form: by the date of the run
+    let v1 = own.mesh_binding_v1(&key);
+    let expected = if now() < ultraos_server::mesh_binding::V1_UNTIL {
+        (200, String::new())
+    } else {
+        refused("binding_expired")
+    };
+    assert_eq!(enter(&s, &token, &key, Some(&v1)), expected);
+}
+
+/// 6.3b: an admitted relay connection ends when its binding ends – with the code, so the
+/// device signs in again with a renewed one.
+#[test]
+fn a_relay_connection_ends_with_its_binding() {
+    let s = TestServer::start();
+    let anna = s.register("anna");
+    let own = TestDevice::new(1);
+    own.register(&s, &anna);
+    let token = own.session(&s);
+    let key = pk(0xa1);
+    let soon = own.mesh_binding_until(&key, now() + 3);
+    let hello = json!({"token": token, "pk": key, "name": "pc", "ausgabe": "laptop",
+        "rolle": "dienst", "beglaubigung": soon});
+    let url = format!("ws://{}/v1/verbund/relais", s.addr);
+    let started = std::time::Instant::now();
+    let (first, last) = runtime().block_on(async {
+        let (mut ws, _) = tokio_tungstenite::connect_async(url).await.unwrap();
+        ws.send(Message::Text(hello.to_string())).await.unwrap();
+        let first = next_json(&mut ws).await;
+        let mut last = json!({});
+        for _ in 0..10 {
+            last = next_json(&mut ws).await;
+            if last["typ"] == "fehler" || last["closed"] == true {
+                break;
+            }
+        }
+        (first, last)
+    });
+    assert_eq!(first["typ"], "bereit");
+    assert_eq!(last["code"], "binding_expired", "{last}");
+    let took = started.elapsed();
+    assert!(
+        took >= std::time::Duration::from_secs(1) && took < std::time::Duration::from_secs(20),
+        "{took:?}"
+    );
+    let left = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while s.get("/v1/verbund/statistik").json()["verbindungen"] != 0 {
+        assert!(std::time::Instant::now() < left, "the connection stays");
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
 }

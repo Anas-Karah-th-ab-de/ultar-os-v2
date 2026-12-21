@@ -284,21 +284,36 @@ impl DeviceHome {
         FileKeyStore::new(self.file("device.key")).exists()
     }
 
-    /// The device key's statement that `mesh_key` is this device's mesh key, as the line the
-    /// mesh service reads (`identity::mesh_binding_line`). `None` while the device has no key:
-    /// asking never creates one, so a device without an account stays without a binding.
+    /// The device key's statement that `mesh_key` is this device's mesh key until `until`
+    /// (Unix seconds), as the line the mesh service reads (`identity::mesh_binding_line`).
+    /// `None` while the device has no key: asking never creates one, so a device without an
+    /// account stays without a binding.
     pub fn mesh_binding(
         &self,
         mesh_key: &[u8; identity::MESH_KEY_BYTES],
+        until: u64,
     ) -> Result<Option<String>, CloudError> {
         if !self.has_key() {
             return Ok(None);
         }
         let store = FileKeyStore::new(self.file("device.key"));
         let device_key = store.public_key()?;
-        let message = identity::mesh_binding_message(&device_key, mesh_key);
+        let message = identity::mesh_binding_message(&device_key, mesh_key, until);
         let signature = store.sign(&message)?;
-        Ok(Some(identity::mesh_binding_line(&device_key, &signature)))
+        Ok(Some(identity::mesh_binding_line(
+            &device_key,
+            until,
+            &signature,
+        )))
+    }
+
+    /// The device key of this device, without creating one (`None`: there is none, or it
+    /// cannot be read).
+    pub fn device_public_key(&self) -> Option<[u8; identity::PUBLIC_KEY_BYTES]> {
+        if !self.has_key() {
+            return None;
+        }
+        FileKeyStore::new(self.file("device.key")).public_key().ok()
     }
 
     /// Deletes key, state and number: the device has no identity until it registers again (new
@@ -437,26 +452,39 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let home = DeviceHome::new(dir.path().join("ultar"));
         let mesh = [0x42u8; 32];
-        assert_eq!(home.mesh_binding(&mesh).unwrap(), None);
+        let until = 1_800_000_000;
+        assert_eq!(home.mesh_binding(&mesh, until).unwrap(), None);
         assert!(!home.has_key(), "no key made");
+        assert_eq!(home.device_public_key(), None);
         let device = home.key_store().unwrap().public_key().unwrap();
         assert!(home.has_key());
-        let line = home.mesh_binding(&mesh).unwrap().unwrap();
-        assert_eq!(home.mesh_binding(&mesh).unwrap().unwrap(), line, "stable");
+        assert_eq!(home.device_public_key(), Some(device));
+        let line = home.mesh_binding(&mesh, until).unwrap().unwrap();
+        assert_eq!(
+            home.mesh_binding(&mesh, until).unwrap().unwrap(),
+            line,
+            "stable"
+        );
         let parts: Vec<&str> = line.trim_end().split(' ').collect();
         assert_eq!(parts[0], identity::MESH_BINDING_LABEL);
         assert_eq!(identity::decode_fixed::<32>(parts[1]), Some(device));
-        let signature = identity::decode_fixed::<64>(parts[2]).unwrap();
+        assert_eq!(parts[2], until.to_string());
+        let signature = identity::decode_fixed::<64>(parts[3]).unwrap();
         let key = VerifyingKey::from_bytes(&device).unwrap();
-        let verifies = |mesh_key: &[u8; 32]| {
-            let message = identity::mesh_binding_message(&device, mesh_key);
+        let verifies = |mesh_key: &[u8; 32], until: u64| {
+            let message = identity::mesh_binding_message(&device, mesh_key, until);
             key.verify_strict(&message, &Signature::from_bytes(&signature))
                 .is_ok()
         };
-        assert!(verifies(&mesh));
-        assert!(!verifies(&[0x43u8; 32]), "another mesh key");
+        assert!(verifies(&mesh, until));
+        assert!(!verifies(&[0x43u8; 32], until), "another mesh key");
+        assert!(!verifies(&mesh, until + 1), "another end");
         home.reset().unwrap();
-        assert_eq!(home.mesh_binding(&mesh).unwrap(), None, "gone with the key");
+        assert_eq!(
+            home.mesh_binding(&mesh, until).unwrap(),
+            None,
+            "gone with the key"
+        );
     }
 
     #[test]

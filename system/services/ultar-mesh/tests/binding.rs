@@ -17,16 +17,25 @@ use ultar_mesh::wire::Frame;
 const PC: (DeviceKind, &[&str]) = (DeviceKind::Desktop, &["editor"]);
 const PHONE: (DeviceKind, &[&str]) = (DeviceKind::Phone, &["editor"]);
 
-/// The binding the device key of `seed` signs for `mesh_key`, made with the signing
-/// side's own layout (`ultar-cloud`).
-fn binding(seed: u8, mesh_key: &[u8; 32]) -> Binding {
+/// Thirty days in seconds.
+const MONTH: u64 = 30 * 24 * 60 * 60;
+
+/// The binding the device key of `seed` signs for `mesh_key` until `until`, made with the
+/// signing side's own layout (`ultar-cloud`).
+fn binding_until(seed: u8, mesh_key: &[u8; 32], until: u64) -> Binding {
     let device = SigningKey::from_bytes(&[seed; 32]);
     let public = device.verifying_key().to_bytes();
-    let message = mesh_binding_message(&public, mesh_key);
+    let message = mesh_binding_message(&public, mesh_key, until);
     Binding {
         device: public,
         proof: device.sign(&message).to_bytes(),
+        until: Some(until),
     }
+}
+
+/// The same, holding for thirty days from now.
+fn binding(seed: u8, mesh_key: &[u8; 32]) -> Binding {
+    binding_until(seed, mesh_key, ultar_mesh::binding::now() + MONTH)
 }
 
 fn relink(w: &mut World, a: usize, b: usize) {
@@ -128,34 +137,54 @@ fn a_binding_for_another_mesh_key_is_refused() {
 fn a_cut_or_changed_binding_is_refused_and_ends_what_was_accepted() {
     let mut w = bound_pair("bind-cut");
     let phone = w.id(0);
-    let Frame::Bind { device, proof } = binding(10, &key(0)).frame() else {
+    let signed = binding(10, &key(0));
+    let Frame::Bind {
+        device,
+        proof,
+        until,
+    } = signed.frame()
+    else {
         panic!("not a bind frame");
     };
-    let mut flipped = binding(10, &key(0));
+    let mut flipped = signed.clone();
     flipped.proof[0] ^= 0x80;
     let bad = [
         Frame::Bind {
             device: device.clone(),
             proof: proof[..proof.len() - 4].to_owned(),
+            until,
         },
         Frame::Bind {
             device: device[..device.len() - 1].to_owned(),
             proof: proof.clone(),
+            until,
         },
         Frame::Bind {
             device: device.clone(),
             proof: String::new(),
+            until,
         },
         Frame::Bind {
             device: "not base64 !".to_owned(),
             proof: proof.clone(),
+            until,
+        },
+        // the end moved (later) or left out: the signature does not cover it
+        Frame::Bind {
+            device: device.clone(),
+            proof: proof.clone(),
+            until: until.map(|u| u + 86_400),
+        },
+        Frame::Bind {
+            device: device.clone(),
+            proof: proof.clone(),
+            until: None,
         },
         flipped.frame(),
     ];
     for frame in bad {
         // accepted before: a bad binding on the same link takes that away
-        let good = binding(10, &key(0)).frame();
-        w.nodes[1].frame(&phone, good, w.now);
+        w.nodes[1].frame(&phone, signed.frame(), w.now);
         assert!(w.paired(1, 0));
         let effects = w.nodes[1].frame(&phone, frame.clone(), w.now);
         assert!(effects.contains(&Effect::Changed));
@@ -290,10 +319,13 @@ fn the_account_services_file_is_what_the_mesh_accepts() {
     let home = DeviceHome::new(dir.join("device"));
     let device = home.key_store().unwrap().public_key().unwrap();
     let file = dir.join("mesh.binding");
-    std::fs::write(&file, home.mesh_binding(&key(0)).unwrap().unwrap()).unwrap();
-    let read = Binding::read(&file, &key(0)).unwrap();
+    let now = ultar_mesh::binding::now();
+    let line = home.mesh_binding(&key(0), now + MONTH).unwrap().unwrap();
+    std::fs::write(&file, line).unwrap();
+    let read = Binding::read(&file, &key(0), now).unwrap();
     assert_eq!(read.device, device);
-    assert_eq!(Binding::read(&file, &key(1)), None);
+    assert_eq!(Binding::read(&file, &key(1), now), None);
+    assert_eq!(Binding::read(&file, &key(0), now + MONTH), None, "ended");
     // a node presents it, and the other side keeps exactly this device key
     let mut w = World::new("bind-file-world", &[PHONE, PC]);
     w.nodes[0].set_binding(Some(read));
@@ -302,7 +334,7 @@ fn the_account_services_file_is_what_the_mesh_accepts() {
     w.nodes[0].set_binding(Some(binding(10, &key(0))));
     relink(&mut w, 0, 1);
     assert!(!w.paired(1, 0));
-    w.nodes[0].set_binding(Binding::read(&file, &key(0)));
+    w.nodes[0].set_binding(Binding::read(&file, &key(0), now));
     relink(&mut w, 0, 1);
     assert!(w.paired(1, 0));
     std::fs::remove_dir_all(dir).unwrap();
@@ -327,7 +359,7 @@ fn the_binding_travels_in_the_encrypted_channel_and_its_withdrawal_is_refused() 
     let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
     let mut phone = dev(&d, "phone", DeviceKind::Phone, None);
     let mesh_key = <[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap();
-    std::fs::write(&file, home.mesh_binding(&mesh_key).unwrap().unwrap()).unwrap();
+    std::fs::write(&file, home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH).unwrap().unwrap()).unwrap();
     phone.rt.set_binding_file(Some(file.clone()));
     pair(&mut phone, &mut pc);
     let keys = hang_up(phone);
@@ -355,12 +387,103 @@ fn the_binding_travels_in_the_encrypted_channel_and_its_withdrawal_is_refused() 
     });
 
     // The same device key again (the file is back): accepted without pairing anew.
-    std::fs::write(&file, home.mesh_binding(&mesh_key).unwrap().unwrap()).unwrap();
+    std::fs::write(&file, home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH).unwrap().unwrap()).unwrap();
     let mut phone = dev(&d, "phone", DeviceKind::Phone, Some(keys));
     phone.rt.set_binding_file(Some(file));
     phone.net.connect(addr(&pc));
     until(&mut [&mut phone, &mut pc], "accepted again", |d| {
         paired(d[1], d[0]) && paired(d[0], d[1])
+    });
+    std::fs::remove_dir_all(d).unwrap();
+}
+
+/// 6.3b: a binding holds 90 days at most. When the one a paired device proved ends, the link
+/// ends (the device is no longer paired here and the channel is to be closed); with a
+/// renewed one sent in time it holds. The time is set, so both sides of the end are checked.
+#[test]
+fn an_ended_binding_ends_the_link_and_a_renewed_one_holds_it() {
+    let mut w = World::new("bind-ends", &[PHONE, PC]);
+    let now = ultar_mesh::binding::now();
+    let end = now + 100;
+    w.nodes[0].set_binding(Some(binding_until(10, &key(0), end)));
+    w.nodes[1].set_binding(Some(binding(11, &key(1))));
+    w.link(0, 1);
+    w.pair(0, 1, None);
+    let phone = w.id(0);
+    // counter-check: a second before its end the binding holds and nothing is closed
+    assert!(w.nodes[1].set_time(end - 1).is_empty());
+    assert!(w.paired(1, 0) && heard(&mut w, 0, 1));
+    // at its end: no longer paired, and the PC names the link to close
+    assert_eq!(w.nodes[1].set_time(end), vec![phone.clone()]);
+    assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1));
+    // a new link with the ended binding is not paired and is named to close as well
+    relink(&mut w, 0, 1);
+    assert!(!w.paired(1, 0));
+    assert_eq!(w.nodes[1].set_time(end), vec![phone.clone()]);
+    // renewed in time (the account service signs a new one): sent again on the open link,
+    // and the link holds past the old end
+    w.nodes[1].set_time(now);
+    relink(&mut w, 0, 1);
+    assert!(w.paired(1, 0));
+    w.nodes[0].set_binding(Some(binding_until(10, &key(0), now + MONTH)));
+    let again = w.nodes[0].rebind();
+    assert_eq!(again.len(), 1, "to the one paired device linked");
+    w.run(0, again);
+    assert!(w.nodes[1].set_time(end).is_empty());
+    assert!(w.paired(1, 0) && heard(&mut w, 0, 1));
+}
+
+/// An end further away than 90 days and a day is refused, and a node does not present a
+/// binding that ended.
+#[test]
+fn a_binding_beyond_ninety_days_or_ended_is_not_presented_or_accepted() {
+    let now = ultar_mesh::binding::now();
+    let far = now + ultar_mesh::binding::LIFETIME + ultar_mesh::binding::SKEW + 60;
+    assert!(!binding_until(10, &key(0), far).valid_for(&key(0), now));
+    assert!(binding_until(10, &key(0), now + ultar_mesh::binding::LIFETIME).valid_for(&key(0), now));
+    let mut w = World::new("bind-far", &[PHONE, PC]);
+    w.nodes[0].set_binding(Some(binding_until(10, &key(0), far)));
+    assert!(w.nodes[0].binding().is_none(), "too far ahead: not kept");
+    w.nodes[0].set_binding(Some(binding_until(10, &key(0), now - 1)));
+    assert!(w.nodes[0].binding().is_none(), "ended: not kept");
+}
+
+/// Over real sockets: when the binding the PC holds for the phone ends, the PC closes the
+/// channel ([`ultar_mesh::runtime::Runtime::check_bindings`], run every 30 s from the tick);
+/// when the phone's own binding is withdrawn, the phone closes every channel.
+#[test]
+fn an_ended_or_withdrawn_binding_closes_the_channel() {
+    use common::net::{dev, dir, linked, pair, paired, until};
+    let d = dir("binding-ends");
+    let file = d.join("phone.binding");
+    let home = DeviceHome::new(d.join("phone-device"));
+    home.key_store().unwrap();
+    let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
+    let mut phone = dev(&d, "phone", DeviceKind::Phone, None);
+    let mesh_key = <[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap();
+    let now = ultar_mesh::binding::now();
+    let end = now + 3600;
+    std::fs::write(&file, home.mesh_binding(&mesh_key, end).unwrap().unwrap()).unwrap();
+    phone.rt.set_binding_file(Some(file.clone()));
+    pair(&mut phone, &mut pc);
+    assert!(paired(&pc, &phone));
+    // counter-check: before the end nothing is closed
+    assert!(pc.rt.check_bindings(end - 1).is_empty());
+    assert!(paired(&pc, &phone) && linked(&pc, &phone));
+    // at the end the PC closes the channel; the phone sees it go
+    pc.rt.check_bindings(end);
+    assert!(!linked(&pc, &phone));
+    until(&mut [&mut phone, &mut pc], "channel closed", |d| !linked(d[0], d[1]));
+
+    // the phone's own binding is withdrawn: it closes its channels itself
+    let mut pc2 = dev(&d, "pc2", DeviceKind::Desktop, None);
+    pair(&mut phone, &mut pc2);
+    assert!(linked(&phone, &pc2));
+    std::fs::remove_file(&file).unwrap();
+    phone.rt.check_bindings(now);
+    assert!(!linked(&phone, &pc2));
+    until(&mut [&mut pc2, &mut phone], "closed at the other end", |d| {
+        !linked(d[0], d[1])
     });
     std::fs::remove_dir_all(d).unwrap();
 }

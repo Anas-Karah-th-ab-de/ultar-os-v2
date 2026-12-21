@@ -171,8 +171,9 @@ fn device_key(seed: u8) -> [u8; 32] {
 fn bind(dir: &Path, name: &str, seed: u8, mesh_key: &[u8]) -> PathBuf {
     let device = SigningKey::from_bytes(&[seed; 32]);
     let public = device.verifying_key().to_bytes();
-    let message = mesh_binding_message(&public, mesh_key.try_into().unwrap());
-    let line = mesh_binding_line(&public, &device.sign(&message).to_bytes());
+    let until = ultar_mesh::binding::now() + 30 * 24 * 60 * 60;
+    let message = mesh_binding_message(&public, mesh_key.try_into().unwrap(), until);
+    let line = mesh_binding_line(&public, until, &device.sign(&message).to_bytes());
     let file = dir.join(format!("{name}.binding"));
     std::fs::write(&file, line).unwrap();
     file

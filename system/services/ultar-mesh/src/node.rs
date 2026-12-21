@@ -200,6 +200,10 @@ pub(crate) struct Link {
     pub(crate) key: Vec<u8>,
     /// The device key the other side proved on this link ([`crate::binding`]).
     pub(crate) bound: Option<crate::binding::DeviceKey>,
+    /// Until when that proof holds (Unix seconds; 0 without one).
+    pub(crate) bound_until: u64,
+    /// The other side presented a binding that does not hold (ended, changed, another key).
+    pub(crate) bind_refused: bool,
     pub(crate) device: Option<Device>,
     pub(crate) joiner: Option<Joiner>,
     pub(crate) shower: Option<Shower>,
@@ -223,6 +227,8 @@ pub struct Node {
     pub(crate) calls: crate::calls::Calls,
     /// Who opens the person's files for this service ([`Node::set_file_gate`]).
     pub(crate) gate: Option<std::sync::Arc<dyn crate::file_gate::FileGate>>,
+    /// The time as last set (Unix seconds, [`Node::set_time`]); bindings are checked by it.
+    pub(crate) wall: u64,
 }
 
 impl Node {
@@ -245,6 +251,7 @@ impl Node {
             remote: crate::remote::Remote::default(),
             views: Views::default(),
             gate: None,
+            wall: crate::binding::now(),
         }
     }
 
@@ -288,7 +295,12 @@ impl Node {
     pub(crate) fn paired(&self, peer: &str) -> bool {
         self.links
             .get(peer)
-            .is_some_and(|l| self.trust.accepts(peer, &l.key, l.bound.as_ref()))
+            .is_some_and(|l| self.trust.accepts(peer, &l.key, self.proof_of(l)))
+    }
+
+    /// The device key `link` proved, while that proof holds.
+    pub(crate) fn proof_of<'a>(&self, link: &'a Link) -> Option<&'a crate::binding::DeviceKey> {
+        link.bound.as_ref().filter(|_| link.bound_until > self.wall)
     }
 
     pub(crate) fn allows(&self, peer: &str, right: Right) -> bool {
@@ -321,6 +333,8 @@ impl Node {
             Link {
                 key: key.to_owned(),
                 bound: None,
+                bound_until: 0,
+                bind_refused: false,
                 device: None,
                 joiner: None,
                 shower: None,
@@ -353,7 +367,7 @@ impl Node {
     pub fn state(&self) -> MeshState {
         let mut peers: Vec<Peer> = Vec::new();
         for (id, link) in &self.links {
-            let paired = self.trust.accepts(id, &link.key, link.bound.as_ref());
+            let paired = self.trust.accepts(id, &link.key, self.proof_of(link));
             let known = link.device.as_ref();
             peers.push(Peer {
                 id: id.clone(),
@@ -448,7 +462,11 @@ impl Node {
         }
         match frame {
             Frame::Hello { .. } => return self.on_hello(peer, frame),
-            Frame::Bind { device, proof } => return self.on_bind(peer, &device, &proof),
+            Frame::Bind {
+                device,
+                proof,
+                until,
+            } => return self.on_bind(peer, &device, &proof, until),
             Frame::PairStart { .. }
             | Frame::PairReply { .. }
             | Frame::PairConfirm { .. }

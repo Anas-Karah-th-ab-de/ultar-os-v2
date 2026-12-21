@@ -125,8 +125,28 @@ impl TestDevice {
     }
 
     /// The statement of this device's key about the mesh key `mesh_key_hex`
-    /// (`docs/DEVICE-IDENTITY.md` §4.1), built by hand: `label device-key signature`.
+    /// (`docs/DEVICE-IDENTITY.md` §4.1), holding 30 days from now.
     pub fn mesh_binding(&self, mesh_key_hex: &str) -> String {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        self.mesh_binding_until(mesh_key_hex, now + 30 * 24 * 60 * 60)
+    }
+
+    /// The statement holding until `until` (Unix seconds), built by hand:
+    /// `label device-key until signature`.
+    pub fn mesh_binding_until(&self, mesh_key_hex: &str, until: u64) -> String {
+        let mut message = b"ultar-device-mesh-v2\0".to_vec();
+        message.extend_from_slice(&self.public());
+        message.extend_from_slice(&hex::decode(mesh_key_hex).unwrap());
+        message.extend_from_slice(&until.to_be_bytes());
+        let proof = B64.encode(self.key.sign(&message).to_bytes());
+        format!("ultar-device-mesh-v2 {} {until} {proof}", self.public_b64())
+    }
+
+    /// The older statement without an end (`ultar-device-mesh-v1`).
+    pub fn mesh_binding_v1(&self, mesh_key_hex: &str) -> String {
         let mut message = b"ultar-device-mesh-v1\0".to_vec();
         message.extend_from_slice(&self.public());
         message.extend_from_slice(&hex::decode(mesh_key_hex).unwrap());
