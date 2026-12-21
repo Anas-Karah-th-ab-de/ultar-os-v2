@@ -128,7 +128,10 @@ fn only_the_handbook_names_a_section_for_the_helper_and_only_the_shell_hears_it(
     for other in ["app.files", "system.agentd", "system.mesh"] {
         assert!(!policy.may_subscribe(&id(other), &topic), "{other}");
     }
+    // the handbook never asks the helper itself; the shell (desktop and phone: both connect
+    // as `system.shell`) sends the question after the person's Enter or tap
     assert!(!policy.may_call(&id("app.manual"), "agent", "ask"));
+    assert!(policy.may_call(&id("system.shell"), "agent", "ask"));
 }
 
 /// What the person told the helper to keep (`agent.memory*`, OFFEN-PLAN 5.3a): only Settings

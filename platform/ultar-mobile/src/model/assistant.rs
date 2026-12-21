@@ -13,6 +13,34 @@ pub struct ModelCard {
     pub chosen: Option<String>,
     /// "Later": the card stays closed while the shell runs.
     pub later: bool,
+    /// The handbook's question about a section, shown above the card.
+    pub question: Question,
+}
+
+/// "Ask the assistant about this" of the handbook (`shell.ask_about`, board CompactManual): the
+/// app names only the section; the shell words the question itself, shows it in the sheet and
+/// sends it only when the person taps "Send".
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Question {
+    /// The section's id (`None`: no question).
+    pub section: Option<String>,
+    /// The question in the shell's words (its catalogue, the id as data).
+    pub text: String,
+    /// The person sent it.
+    pub sent: bool,
+    /// The helper's answer (`Some(None)`: it could not be asked).
+    pub answer: Option<Option<String>>,
+}
+
+impl Question {
+    /// A new question about `section` (an id of the handbook's shape) worded as `text`.
+    pub fn about(section: String, text: String) -> Question {
+        Question {
+            section: Some(section),
+            text,
+            ..Question::default()
+        }
+    }
 }
 
 impl ModelCard {

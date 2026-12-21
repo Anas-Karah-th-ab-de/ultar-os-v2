@@ -26,6 +26,8 @@ pub enum Click {
     ModelInstall,
     /// Helper sheet: close the card for now (`model.later`).
     ModelLater,
+    /// Helper sheet: send the handbook's question (`manual.ask`, the person's tap).
+    AskSend,
     /// An app of the grid, the dock, the search or the recents.
     App(String),
     /// An entry of an app's menu (long press on the grid, the dock, a folder, "All apps"):

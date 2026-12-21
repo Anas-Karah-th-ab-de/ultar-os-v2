@@ -1,11 +1,15 @@
 //! The topics of the phone shell beside its own: the device mesh (state, an offer's progress, a
-//! file that arrived) and the helper's model packs (`model.state`, board CompactHelperModel).
+//! file that arrived), the helper's model packs (`model.state`, board CompactHelperModel) and the
+//! handbook's question about a section (`shell.ask_about`, board CompactManual).
 
-use crate::model::Mobile;
+use crate::model::assistant::Question;
+use crate::model::{Mobile, Screen};
 use ultar_bus::messages::mesh;
 use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::messages::model::ModelState;
+use ultar_bus::messages::shell::AskAbout;
 use ultar_bus::{Client, Topic, TypedSubscription};
+use ultar_i18n::{Arg, Translator};
 
 /// The mesh and the model packs.
 pub struct Others {
@@ -13,6 +17,7 @@ pub struct Others {
     progress: Option<TypedSubscription<mesh::HandoffProgress>>,
     received: Option<TypedSubscription<FileReceived>>,
     models: Option<TypedSubscription<ModelState>>,
+    about: Option<TypedSubscription<AskAbout>>,
 }
 
 fn next<T: Topic>(sub: &Option<TypedSubscription<T>>) -> Option<T> {
@@ -27,11 +32,12 @@ impl Others {
             progress: client.subscribe().ok(),
             received: client.subscribe().ok(),
             models: client.subscribe().ok(),
+            about: client.subscribe().ok(),
         }
     }
 
     /// Takes what arrived; `true` when the model changed.
-    pub fn poll(&self, m: &mut Mobile) -> bool {
+    pub fn poll(&self, m: &mut Mobile, tr: &Translator) -> bool {
         let mut changed = false;
         while let Some(state) = next(&self.mesh) {
             m.hardware.mesh = true;
@@ -50,6 +56,24 @@ impl Others {
             m.status.assistant.set(state);
             changed = true;
         }
+        while let Some(a) = next(&self.about) {
+            changed |= ask_about(m, a, tr);
+        }
         changed
     }
 }
+
+/// The handbook asks about a section: only an id of the handbook's shape opens the helper's
+/// sheet with the question in the shell's own words – nothing is sent until the person taps.
+pub fn ask_about(m: &mut Mobile, about: AskAbout, tr: &Translator) -> bool {
+    if !about.is_valid() {
+        return false;
+    }
+    let text = tr.t_args(ASK_ABOUT, &[("section", Arg::Str(&about.section))]);
+    m.status.assistant.question = Question::about(about.section, text);
+    m.go(Screen::Helper);
+    true
+}
+
+/// The question's words (`section`: the id as data).
+pub const ASK_ABOUT: &str = "mobile.helper.ask_about";

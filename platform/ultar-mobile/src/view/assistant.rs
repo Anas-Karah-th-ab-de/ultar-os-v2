@@ -8,7 +8,7 @@
 use super::home::{small, small_wrap};
 use super::Builder;
 use crate::click::Click;
-use crate::model::assistant::ModelCard;
+use crate::model::assistant::{ModelCard, Question};
 use crate::model::Mobile;
 use ultar_bus::messages::model::{Fit, Pack};
 use ultar_ui::icon::IconId;
@@ -71,6 +71,49 @@ fn tiers(b: &mut Builder<'_>, sheet: NodeId, card: &ModelCard) -> Result<(), UiE
     Ok(())
 }
 
+/// The handbook's question (board CompactManual): its words, "Send", then the answer. The
+/// helper's words are data.
+fn question(b: &mut Builder<'_>, sheet: NodeId, q: &Question) -> Result<(), UiError> {
+    let words = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+    b.add(
+        sheet,
+        Text::new(Label::data(&q.text)).spec(words),
+        Sizing::AUTO,
+    )?;
+    let wide = Sizing::AUTO.with_height(size::TARGET_TOUCH_MIN);
+    match (&q.answer, q.sent) {
+        (_, false) => {
+            let send = Button::new(Label::key("mobile.helper.send"))
+                .variant(ButtonVariant::Primary)
+                .icon(IconId::Spark);
+            b.click(sheet, send, wide, Click::AskSend)?;
+        }
+        (None, true) => {
+            b.add(
+                sheet,
+                small(Label::key("mobile.helper.thinking")),
+                Sizing::AUTO,
+            )?;
+        }
+        (Some(Some(answer)), true) => {
+            let spec = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+            b.add(
+                sheet,
+                Text::new(Label::data(answer)).spec(spec),
+                Sizing::AUTO,
+            )?;
+        }
+        (Some(None), true) => {
+            b.add(
+                sheet,
+                small_wrap(Label::key("mobile.helper.failed")),
+                Sizing::AUTO,
+            )?;
+        }
+    }
+    Ok(())
+}
+
 /// Builds the sheet.
 pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError> {
     let head = Flex::row()
@@ -97,6 +140,9 @@ pub fn body(b: &mut Builder<'_>, root: NodeId, m: &Mobile) -> Result<(), UiError
         .weight(Weight::Semibold)
         .overflow(Overflow::Wrap);
     let card = &m.status.assistant;
+    if card.question.section.is_some() {
+        question(b, sheet, &card.question)?;
+    }
     let title = Text::new(Label::key("mobile.model.title")).spec(heading);
     b.add(sheet, title, Sizing::AUTO)?;
     if let Some(state) = &card.state {

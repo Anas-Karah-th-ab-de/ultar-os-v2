@@ -274,6 +274,10 @@ mobile.dialog.forget.yes = Vergessen
 
 # The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
 mobile.helper.title = Assistent
+mobile.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
+mobile.helper.send = Senden
+mobile.helper.thinking = Der Assistent denkt nach …
+mobile.helper.failed = Der Assistent ist gerade nicht erreichbar.
 mobile.model.title = Der Assistent denkt auf diesem Gerät
 mobile.model.device = { $ram } Speicher · { $free } frei
 mobile.model.tiers = Größe des Modells

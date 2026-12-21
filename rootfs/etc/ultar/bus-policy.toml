@@ -644,7 +644,8 @@ subscribe = ["model.state"]
 # The handbook (board ManualReader, OFFEN-PLAN 5.13): "Ask the helper about this" publishes only
 # the section's id (`shell.ask_about`, at most 40 letters a–z, digits, "-"); the shell writes the
 # question in its own words into the helper's field and the person sends it – no text of an app
-# becomes a request. Only the handbook publishes it, only the shell listens.
+# becomes a request. Only the handbook publishes it, only the shell listens (desktop and phone shell, both
+# `system.shell`; the phone shows the question in its helper sheet and sends it on the person's tap).
 [[rule]]
 identity = "app.manual"
 publish  = ["shell.ask_about"]

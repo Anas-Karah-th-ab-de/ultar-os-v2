@@ -3,7 +3,7 @@
 
 use crate::error::AppError;
 use crate::service::Ports;
-use crate::state::State;
+use crate::state::{State, SubPage};
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
 use ultar_bus::messages::settings::SettingValue;
@@ -45,6 +45,8 @@ pub struct App {
     font: f32,
     /// `accessibility.large_text` as last read.
     large: bool,
+    /// The page shown (area, sub-page): another page starts at its top.
+    shown: (usize, SubPage),
 }
 
 impl std::fmt::Debug for App {
@@ -75,6 +77,7 @@ impl App {
             seen_lang: None,
             font,
             large: false,
+            shown: (usize::MAX, SubPage::None),
         };
         app.built_width = app.ui.size().w;
         app.state.area = area.min(crate::areas::AREAS.len() - 1);
@@ -458,6 +461,7 @@ impl App {
                 view::page_failed(&mut self.ui, &mut self.view)?;
             }
         }
+        self.top_of_a_new_page();
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;
         }
@@ -473,6 +477,20 @@ impl App {
             self.ui.show_toast(Toast::new(self.toast_id, tone, label))?;
         }
         Ok(())
+    }
+
+    /// Another page (area or sub-page) starts at its top: the scroll of the page it was opened
+    /// from stayed in the content container, and a sub-page opened from far down showed its
+    /// middle (board CompactHelperMemory).
+    fn top_of_a_new_page(&mut self) {
+        let page = (self.state.area, self.state.sub);
+        if page == self.shown {
+            return;
+        }
+        self.shown = page;
+        if let Some(main) = self.view.main {
+            let _ = self.ui.set_scroll_offset(main, 0.0);
+        }
     }
 
     /// Number of messages shown so far (tests).

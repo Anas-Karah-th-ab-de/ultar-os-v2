@@ -287,3 +287,24 @@ fn every_text_of_the_page_exists_in_all_three_languages() {
     assert_eq!(keys(&read("ar")), english);
     assert_eq!(keys(&read("de")), english);
 }
+
+#[test]
+fn the_page_opened_from_far_down_starts_at_its_top() {
+    let world = world_with_memory();
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Light,
+        Size::new(360.0, 712.0),
+        "assistant",
+    );
+    let main = app.view.main.expect("content");
+    let open = app.view.node(Act::MemoryOpen).expect("assistant.memory");
+    app.ui.scroll_into_view(open).expect("scroll");
+    // counter-check: the way in lies below the fold, the assistant page is scrolled
+    assert!(app.ui.scroll_offset(main).unwrap() > 0.0);
+    click(&mut app, open);
+    assert_eq!(app.state.sub, SubPage::HelperMemory);
+    let main = app.view.main.expect("content");
+    assert_eq!(app.ui.scroll_offset(main).unwrap(), 0.0);
+}

@@ -37,6 +37,8 @@ const MESH_CALL: Duration = Duration::from_secs(5);
 const SCAN: Duration = Duration::from_secs(10);
 /// Joining a network (association, address) takes longer.
 const JOIN: Duration = Duration::from_secs(40);
+/// How long the helper may think about the handbook's question.
+const HELPER: Duration = Duration::from_secs(120);
 /// Bus name of the shell.
 pub const NAME: &str = "org.ultar.mobile";
 
@@ -103,6 +105,8 @@ enum NetAnswer {
     Networks(Option<Vec<NetworkInfo>>, Vec<String>),
     /// `net.join` for a network (`None`: no answer).
     Joined(String, Option<JoinOutcome>),
+    /// The helper's answer to the handbook's question (`None`: it could not be asked).
+    Helper(Option<ultar_bus::Text>),
 }
 
 /// The shell's bus connection.
@@ -294,7 +298,7 @@ impl Link {
             changed = true;
         }
         changed |= t.signs.poll(&mut m.status.signs);
-        changed |= self.poll_net(m);
+        changed |= self.poll_net(m, tr);
         while let Some(p) = next(&t.power) {
             m.status.battery = p.battery_percent;
             m.status.charging = p.charging;
@@ -305,7 +309,7 @@ impl Link {
             apply_modem(m, &s);
             changed = true;
         }
-        changed |= t.others.poll(m);
+        changed |= t.others.poll(m, tr);
         changed |= self.poll_notes(m, tr);
         changed |= self.poll_settings(m);
         if next(&self.topics.calendar).is_some() {
@@ -316,7 +320,7 @@ impl Link {
     }
 
     /// The answers of `net.networks` / `net.join` that arrived.
-    fn poll_net(&self, m: &mut Mobile) -> bool {
+    fn poll_net(&self, m: &mut Mobile, tr: &Translator) -> bool {
         let mut changed = false;
         while let Ok(answer) = self.net_rx.try_recv() {
             changed = true;
@@ -328,6 +332,10 @@ impl Link {
                 }
                 NetAnswer::Joined(ssid, outcome) => {
                     m.wifi.joined(&ssid, outcome);
+                }
+                NetAnswer::Helper(text) => {
+                    let words = text.and_then(|t| super::bus_map::text_of(&t, tr));
+                    m.status.assistant.question.answer = Some(words);
                 }
             }
         }
@@ -422,6 +430,16 @@ impl Link {
         });
     }
 
+    /// Sends the handbook's question to the helper off the loop (a model thinks for seconds).
+    fn ask(&self, text: &str) {
+        let (client, tx) = (self.client.clone(), self.net_tx.clone());
+        let ask = ultar_bus::messages::agent::Ask::new(text.to_owned());
+        std::thread::spawn(move || {
+            let answer = client.call(&ask, HELPER).ok().map(|a| a.text);
+            let _ = tx.send(NetAnswer::Helper(answer));
+        });
+    }
+
     /// Carries out one effect (best effort).
     pub fn run(&self, effect: &Effect) {
         let c = &self.client;
@@ -454,6 +472,10 @@ impl Link {
                     CALL,
                 )
                 .map(|_| ()),
+            Effect::AskHelper(text) => {
+                self.ask(text);
+                Ok(())
+            }
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),

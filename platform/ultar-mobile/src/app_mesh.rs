@@ -91,6 +91,14 @@ pub fn assistant(m: &mut Mobile, click: &Click, effects: &mut Vec<Effect>) -> Op
             }
             false
         }
+        Click::AskSend => {
+            let q = &mut card.question;
+            if q.section.is_some() && !q.sent {
+                q.sent = true;
+                effects.push(Effect::AskHelper(q.text.clone()));
+            }
+            true
+        }
         Click::ModelLater => {
             card.later = true;
             m.go(Screen::Home);

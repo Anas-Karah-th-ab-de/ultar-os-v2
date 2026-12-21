@@ -58,6 +58,8 @@ pub enum Effect {
     Voice,
     /// Install the helper's language model (`model.install`; the service asks first).
     ModelInstall(String),
+    /// Ask the helper (`agent.ask`): the handbook's question, sent by the person's tap.
+    AskHelper(String),
     /// Switch a radio or mode.
     Set(Toggle, bool),
     /// Screen brightness in percent.
