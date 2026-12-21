@@ -2970,7 +2970,15 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
             }
         }
         // Eingabegeräte werden abgefragt (kein Interrupt): alle 8 ms neu prüfen. A sound stream and a
-        // camera move with time as well (their blocking reads look every 4 to 5 ms).
+        // camera move with time as well (their blocking reads look every 4 to 5 ms). A Bluetooth
+        // controller behind a driver process needs no look: its bridge moves `waitkey::Key::BLUETOOTH`
+        // with every packet (`svcdev/pci/hci.rs` `wake_readers`); the 8-ms look woke `ultar-btd` about
+        // 125 times a second while idle (HW-13 Teil 2, G1 21.12.2026, OFFEN-PLAN 4.2b).
+        if let Some(Fd { kind: FdKind::Hci(h), .. }) = p.fd(fd as u64) {
+            if h.bridged() {
+                continue;
+            }
+        }
         if let Some(Fd { kind: FdKind::Eingabe(_) | FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
             let dl = crate::arch::uptime_ms() + 8;
             if best == 0 || dl < best {
