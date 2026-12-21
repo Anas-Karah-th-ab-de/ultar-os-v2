@@ -10,7 +10,7 @@
 //! (a 64-bit program's image base 0x140000000 starts it), below 4 GiB it finds the low windows.
 
 use crate::paging::{self, BIG_END, BIG_LOW, USER_LOW, USER_LOW_END, WIN_END, WIN_LOW};
-use crate::proc::{self, Proc};
+use crate::proc::Proc;
 
 const EEXIST: i64 = 17;
 const ENOMEM: i64 = 12;
