@@ -40,6 +40,10 @@ impl ExFat {
                 self.drop_set(dev, &l, *s, 1)?;
                 fixed += 1;
             }
+            for s in &l.after_end {
+                crate::common::write_bytes(dev, l.at[*s], &[0u8; 32])?;
+                fixed += 1;
+            }
             for e in &l.ents {
                 fixed += self.check_set(dev, &l, e, &mut reach, &mut todo)?;
             }

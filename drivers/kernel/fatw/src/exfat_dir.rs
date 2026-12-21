@@ -44,6 +44,9 @@ pub(crate) struct XListing {
     pub(crate) orphans: Vec<usize>,
     /// The allocation bitmap's and up-case table's entries (root only): (type, first, length).
     pub(crate) system: Vec<(u8, u32, u64)>,
+    /// Slots behind the end marker that are not empty (a set written from its end that a stop
+    /// cut before its first slot, which was the end marker): the repair empties them.
+    pub(crate) after_end: Vec<usize>,
 }
 
 /// The checksum of an entry set (`set`: its slots one after the other).
@@ -75,12 +78,16 @@ impl XListing {
             ents: Vec::new(),
             orphans: Vec::new(),
             system: Vec::new(),
+            after_end: Vec::new(),
         };
         let n = l.at.len();
         let mut i = 0;
         while i < n {
             let t = l.raw[i * 32];
             if t == 0 {
+                l.after_end = (i + 1..n)
+                    .filter(|k| l.raw[k * 32..k * 32 + 32].iter().any(|b| *b != 0))
+                    .collect();
                 break;
             }
             if t & 0x80 == 0 {
