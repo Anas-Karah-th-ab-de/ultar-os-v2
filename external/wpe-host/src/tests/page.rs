@@ -122,3 +122,14 @@ fn a_picture_is_downloaded_for_a_known_tab_only() {
     b.send_raw(&ultar_web::ipc::Command::Download(TabId(9), url.into()));
     assert!(b.turn().is_empty(), "a tab the host does not know");
 }
+
+#[test]
+fn what_a_page_copied_goes_to_the_browser() {
+    let mut b = Bench::new(None);
+    b.shown_tab();
+    let copied = EngineEvent::Copied {
+        text: "kopiert".into(),
+    };
+    assert!(b.happens(Happened::Page(copied.clone())).is_empty());
+    assert_eq!(b.seen(), [copied]);
+}

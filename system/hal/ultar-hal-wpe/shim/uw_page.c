@@ -265,6 +265,32 @@ void uw_tab_download(uint32_t tab, const char *address)
         g_object_unref(download);
 }
 
+/* Largest copied text handed on (the compositor takes 1 MiB per chunk). */
+#define UW_MAX_COPIED 1000000
+
+void uw_page_clipboard(WPEDisplay *display)
+{
+    static gint64 seen;
+    WPEClipboard *clipboard = wpe_display_get_clipboard(display);
+    WPEClipboardContent *content;
+    const char *text;
+    gint64 count;
+    UwEvent *event;
+    if (!clipboard)
+        return;
+    count = wpe_clipboard_get_change_count(clipboard);
+    if (count == seen)
+        return;
+    seen = count;
+    /* only what WebKit itself put there (local content); the clipboard is never filled from outside */
+    content = wpe_clipboard_get_content(clipboard);
+    text = content ? wpe_clipboard_content_get_text(content) : NULL;
+    if (!text || !*text)
+        return;
+    event = uw_host_event(UW_EVENT_COPIED, 0);
+    event->text = g_strndup(text, UW_MAX_COPIED);
+}
+
 void uw_page_connect(WebKitWebView *web_view, uint32_t tab)
 {
     gpointer data = GUINT_TO_POINTER(tab);

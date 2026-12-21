@@ -63,6 +63,9 @@ pub fn happened(e: Event) -> Option<Happened> {
             field: (e.a != 0).then(|| field_kind(e.b)),
         },
         kind::DIALOG | kind::OPTIONS | kind::FILES | kind::CONTEXT => Happened::Page(page(e)?),
+        kind::COPIED => Happened::Page(EngineEvent::Copied {
+            text: cut(&e.text, ultar_web::engine::page_ui::MAX_COPIED),
+        }),
         _ => return None,
     })
 }
@@ -200,7 +203,7 @@ mod tests {
     #[test]
     fn what_this_host_does_not_know_is_no_event_and_no_right() {
         assert_eq!(happened(event(0)), None);
-        assert_eq!(happened(event(18)), None, "a kind of a newer layer");
+        assert_eq!(happened(event(19)), None, "a kind of a newer layer");
         let mut e = event(kind::PERMISSION);
         (e.a, e.text) = (70_000, "ultar.example".into());
         let asked = Happened::Permission {
@@ -284,5 +287,16 @@ mod tests {
             happened(e),
             Some(Happened::Page(EngineEvent::PageContext(c)))
         );
+    }
+
+    #[test]
+    fn what_a_page_copied_is_read_and_bounded() {
+        use ultar_web::engine::page_ui::MAX_COPIED;
+        let mut e = event(kind::COPIED);
+        e.text = "ก".repeat(MAX_COPIED);
+        let Some(Happened::Page(EngineEvent::Copied { text })) = happened(e) else {
+            panic!("no copied text");
+        };
+        assert!(text.len() <= MAX_COPIED && text.chars().all(|c| c == 'ก'));
     }
 }

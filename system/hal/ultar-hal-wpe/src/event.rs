@@ -45,6 +45,8 @@ pub mod kind {
     /// The context menu of `tab`'s page: `a` 1 editable, 2 selection, `n0`/`n1` where,
     /// `text` the link's address, `text2` the picture's address.
     pub const CONTEXT: u32 = 17;
+    /// What a page copied into WebKit's clipboard ("Copy", Ctrl+C): `text`.
+    pub const COPIED: u32 = 18;
 }
 
 /// One thing that happened; which fields count depends on [`Event::kind`] (see [`kind`]).

@@ -80,6 +80,9 @@ fn other_events() -> Vec<HostEvent> {
             tab: t,
             field: None,
         }),
+        HostEvent::Engine(EngineEvent::Copied {
+            text: "نص منسوخ ".repeat(3000),
+        }),
     ]
 }
 
@@ -203,6 +206,7 @@ fn every_command_round_trips_through_the_host_side() {
         Command::CancelDownload(DownloadId(5)),
         Command::FrameDone(t),
         Command::Quit,
+        Command::Download(t, "https://ultar.example/bild.png".into()),
     ];
     for c in all {
         let mut d = Decoder::default();
@@ -322,4 +326,26 @@ fn fuzzed_bytes_never_panic() {
             let _ = HostEvent::decode(kind, &payload);
         }
     }
+}
+
+#[test]
+fn a_copied_text_is_cut_at_its_bound_and_a_longer_one_is_refused() {
+    use crate::engine::page_ui::MAX_COPIED;
+    let long = "ب".repeat(MAX_COPIED);
+    let bytes = HostEvent::Engine(EngineEvent::Copied { text: long }).encode();
+    assert!(bytes.len() <= super::MAX_MESSAGE);
+    let Ok(HostEvent::Engine(EngineEvent::Copied { text })) =
+        HostEvent::decode(bytes[4], &bytes[5..])
+    else {
+        panic!("not decoded");
+    };
+    assert_eq!(text.len(), MAX_COPIED, "cut on a character boundary");
+    // a host that claims more is refused
+    let mut too_long = vec![120u8];
+    too_long.extend_from_slice(&((MAX_COPIED + 2) as u32).to_le_bytes());
+    too_long.extend(std::iter::repeat_n(b'a', MAX_COPIED + 2));
+    assert_eq!(
+        HostEvent::decode(too_long[0], &too_long[1..]),
+        Err(DecodeError::TooLong)
+    );
 }

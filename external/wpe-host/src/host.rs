@@ -179,6 +179,8 @@ impl<E: Engine> Host<E> {
         let tab = match &event {
             EngineEvent::PageAsk { tab, .. } => *tab,
             EngineEvent::PageContext(c) => c.tab,
+            // what a page copied belongs to no question: it goes to the browser as it is
+            EngineEvent::Copied { .. } => return self.link.send(&HostEvent::Engine(event)),
             _ => return Ok(()),
         };
         if self.tabs.contains_key(&tab) {

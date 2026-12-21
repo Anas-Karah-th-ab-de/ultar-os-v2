@@ -13,6 +13,9 @@ pub const MAX_OPTION_LABEL: usize = 160;
 pub const MAX_ACCEPT: usize = 32;
 /// Most files handed to one file field.
 pub const MAX_FILES: usize = 16;
+/// Longest text a page copies that reaches the system's clipboard (bytes; one message of the
+/// protocol is at most 64 KiB).
+pub const MAX_COPIED: usize = 60_000;
 /// Longest text of a dialog or a prompt's answer in bytes.
 pub const MAX_DIALOG_TEXT: usize = 4096;
 

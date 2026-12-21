@@ -11166,6 +11166,7 @@ version = "0.9.10"
 dependencies = [
  "ultar-audio-stream",
  "ultar-compositor",
+ "ultar-hal",
  "ultar-surface",
  "ultar-ui",
  "ultar-web",

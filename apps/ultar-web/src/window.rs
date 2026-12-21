@@ -85,9 +85,69 @@ struct Surface {
     started: Instant,
     /// The kind of the text field the compositor was told is typed in.
     text_input: Option<u8>,
-    /// The serial of the last key or button press (a clipboard offer is tied to it) and the
-    /// text the browser offers on the clipboard ("Copy link address").
-    clip: (u32, Option<String>),
+    /// The window's side of the system's clipboard.
+    clip: Clip,
+}
+
+/// How long ago a press may be for an offer on the clipboard: the compositor takes an offer
+/// only with a press of the last 10 s while the window has the keyboard, and ends a client
+/// that offers without one.
+const OFFER_AFTER_PRESS: Duration = Duration::from_secs(8);
+
+/// The window's side of the system's clipboard: what the browser offers ("Copy link address",
+/// what a page copied) goes to the compositor tied to the last press, and is sent when somebody
+/// pastes. Without the keyboard or without a recent press the text is dropped (a page that
+/// copies on a timer never puts anything on the clipboard).
+#[derive(Debug, Default)]
+struct Clip {
+    /// Serial and time of the last key or button press.
+    press: Option<(u32, Instant)>,
+    /// The window has the keyboard.
+    focused: bool,
+    /// The offered text.
+    offered: Option<String>,
+}
+
+impl Clip {
+    /// Notes a press or the keyboard focus; the answer to the compositor's request for the
+    /// offered text (`Some`: the event was that request).
+    fn note(&mut self, event: &Event, now: Instant) -> Option<Request> {
+        match event {
+            Event::PointerButton {
+                serial,
+                pressed: true,
+                ..
+            } => self.press = Some((*serial, now)),
+            Event::Key { serial, state, .. } if *state != 0 => self.press = Some((*serial, now)),
+            Event::KeyboardFocus { focused, .. } => self.focused = *focused,
+            Event::SendRequest { transfer, mime } => {
+                let data = match (&self.offered, mime.as_str()) {
+                    (Some(text), ultar_surface::ui::TEXT_MIME) => text.as_bytes().to_vec(),
+                    _ => Vec::new(),
+                };
+                return Some(Request::SendData {
+                    transfer: *transfer,
+                    data,
+                    last: true,
+                });
+            }
+            _ => {}
+        }
+        None
+    }
+
+    /// The offer of `text`, or `None` when the compositor would refuse it.
+    fn offer(&mut self, text: String, now: Instant) -> Option<Request> {
+        let (serial, at) = self.press.filter(|_| self.focused)?;
+        if now.saturating_duration_since(at) > OFFER_AFTER_PRESS {
+            return None;
+        }
+        self.offered = Some(text);
+        Some(Request::SetSelection {
+            serial,
+            mimes: vec![ultar_surface::ui::TEXT_MIME.to_owned()],
+        })
+    }
 }
 
 impl Surface {
@@ -138,41 +198,12 @@ impl Surface {
         Ok(())
     }
 
-    /// Offers `text` on the system's clipboard; the compositor asks for it when somebody pastes.
+    /// Offers `text` on the system's clipboard (dropped when the compositor would refuse it).
     fn offer(&mut self, text: String) -> Result<(), WindowError> {
-        self.clip.1 = Some(text);
-        self.client.send(&Request::SetSelection {
-            serial: self.clip.0,
-            mimes: vec![ultar_surface::ui::TEXT_MIME.to_owned()],
-        })?;
-        Ok(())
-    }
-
-    /// The serial of a press, and the compositor's request for the offered text; `true` when
-    /// the event was that request.
-    fn clipboard(&mut self, event: &Event) -> Result<bool, WindowError> {
-        match event {
-            Event::PointerButton {
-                serial,
-                pressed: true,
-                ..
-            } => self.clip.0 = *serial,
-            Event::Key { serial, state, .. } if *state != 0 => self.clip.0 = *serial,
-            Event::SendRequest { transfer, mime } => {
-                let data = match (&self.clip.1, mime.as_str()) {
-                    (Some(text), ultar_surface::ui::TEXT_MIME) => text.as_bytes().to_vec(),
-                    _ => Vec::new(),
-                };
-                self.client.send(&Request::SendData {
-                    transfer: *transfer,
-                    data,
-                    last: true,
-                })?;
-                return Ok(true);
-            }
-            _ => {}
+        if let Some(request) = self.clip.offer(text, Instant::now()) {
+            self.client.send(&request)?;
         }
-        Ok(false)
+        Ok(())
     }
 
     fn event<E: WebEngine>(
@@ -180,7 +211,8 @@ impl Surface {
         browser: &mut Browser<E>,
         event: Event,
     ) -> Result<(), WindowError> {
-        if self.clipboard(&event)? {
+        if let Some(answer) = self.clip.note(&event, Instant::now()) {
+            self.client.send(&answer)?;
             return Ok(());
         }
         if self.window.handle(&event) {
@@ -312,7 +344,7 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         pointer: Point::new(0.0, 0.0),
         started: Instant::now(),
         text_input: None,
-        clip: (0, None),
+        clip: Clip::default(),
     };
     while !browser.is_closed() && !s.window.close_requested() {
         s.wait(browser)?;
@@ -344,4 +376,50 @@ pub fn run<E: WebEngine>(browser: &mut Browser<E>, mut client: Client) -> Result
         let _ = s.window.destroy(&mut s.client);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod clip_tests {
+    use super::*;
+    use ultar_surface::proto::{SurfaceId, TransferId};
+
+    fn key(serial: u32) -> Event {
+        Event::Key {
+            surface: SurfaceId(1),
+            code: 46,
+            state: 1,
+            modifiers: Default::default(),
+            character: 0,
+            serial,
+        }
+    }
+
+    #[test]
+    fn an_offer_needs_the_keyboard_and_a_recent_press() {
+        let (mut clip, now) = (Clip::default(), Instant::now());
+        assert_eq!(clip.offer("a".into(), now), None, "no press yet");
+        clip.note(&key(7), now);
+        assert_eq!(clip.offer("a".into(), now), None, "no keyboard");
+        let focus = Event::KeyboardFocus {
+            surface: SurfaceId(1),
+            focused: true,
+        };
+        clip.note(&focus, now);
+        let offered = clip.offer("a".into(), now + Duration::from_secs(1));
+        assert!(matches!(
+            offered,
+            Some(Request::SetSelection { serial: 7, .. })
+        ));
+        let late = now + OFFER_AFTER_PRESS + Duration::from_millis(1);
+        assert_eq!(clip.offer("b".into(), late), None, "the press is too old");
+        // the compositor asks for the offered text
+        let asked = Event::SendRequest {
+            transfer: TransferId(3),
+            mime: ultar_surface::ui::TEXT_MIME.into(),
+        };
+        let Some(Request::SendData { data, last, .. }) = clip.note(&asked, now) else {
+            panic!("no answer");
+        };
+        assert_eq!((data.as_slice(), last), (&b"a"[..], true));
+    }
 }

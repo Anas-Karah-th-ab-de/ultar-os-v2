@@ -12,6 +12,8 @@
 //! | `/crash` | the page process ends |
 //! | `/title/<t>` | the page title is `<t>` (else "Page <host>") |
 //! | `/field/<kind>` | the page puts the keyboard into a text field of kind `<kind>` (0 to 9) |
+//!
+//! Ctrl+C on a page copies `copied from <address>`, as WebKit reports what a page copied.
 
 use super::{
     DownloadId, EngineError, EngineEvent, FrameDamage, FrameView, KeyInput, PermissionKind,
@@ -374,6 +376,11 @@ impl WebEngine for TestEngine {
     fn key(&mut self, tab: TabId, input: KeyInput) -> Result<(), EngineError> {
         self.tab(tab)?;
         self.recorded.push(Recorded::Key(tab, input));
+        // Ctrl+C (key code 46 with the Ctrl bit): the page copies, as with WebKit
+        if input.pressed && input.code == 46 && input.modifiers & 2 != 0 {
+            let text = format!("copied from {}", self.url(tab).unwrap_or_default());
+            self.events.push_back(EngineEvent::Copied { text });
+        }
         Ok(())
     }
 

@@ -36,8 +36,9 @@ enum {
                                        text = one option per line: a digit of flags (1 enabled, 2 selected,
                                        4 group heading) and the label (line breaks of labels made spaces) */
     UW_EVENT_FILES = 16,            /* tab, id = request, a = several files, text = the accepted types, one per line */
-    UW_EVENT_CONTEXT = 17           /* tab, a = 1 editable | 2 selection, n0/n1 = where (device pixels),
+    UW_EVENT_CONTEXT = 17,          /* tab, a = 1 editable | 2 selection, n0/n1 = where (device pixels),
                                        text = the link's address, text2 = the picture's address */
+    UW_EVENT_COPIED = 18            /* text = what a page copied ("Copy", Ctrl+C), at most 1000000 bytes */
 };
 
 typedef struct {

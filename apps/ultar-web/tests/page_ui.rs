@@ -483,3 +483,20 @@ fn save_image_as_writes_the_picture_into_the_file_the_person_named() {
     assert!(!copy.exists(), "no copy left in the downloads folder");
     assert!(b.state().downloads.list().is_empty());
 }
+
+#[test]
+fn what_a_page_copied_goes_to_the_clipboard() {
+    let mut b = browser(Lang::En, ThemeKind::Light);
+    open(&mut b, "ultar.example");
+    b.engine_mut().report(EngineEvent::Copied {
+        text: "aus der Seite".into(),
+    });
+    b.pump(None).unwrap();
+    assert_eq!(b.take_copy().as_deref(), Some("aus der Seite"));
+    // an empty copy changes nothing
+    b.engine_mut().report(EngineEvent::Copied {
+        text: String::new(),
+    });
+    b.pump(None).unwrap();
+    assert_eq!(b.take_copy(), None);
+}

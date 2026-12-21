@@ -302,7 +302,7 @@ fn decode_engine(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeErro
             ok: r.flag()?,
         },
         113..=115 => decode_page_event(kind, r)?,
-        116..=119 => super::page_ui::decode_event(kind, r)?,
+        116..=120 => super::page_ui::decode_event(kind, r)?,
         k => return Err(DecodeError::UnknownKind(k)),
     })
 }
@@ -386,7 +386,7 @@ fn encode_engine(e: &EngineEvent) -> Writer {
     }
 }
 
-/// What a page does on its own (kinds 113–119): a new tab, its process ends, a text field, its
+/// What a page does on its own (kinds 113–120): a new tab, its process ends, a text field, its
 /// questions and its context menu.
 fn encode_page_event(e: &EngineEvent) -> Writer {
     match e {
@@ -400,6 +400,7 @@ fn encode_page_event(e: &EngineEvent) -> Writer {
             super::page_ui::encode_ask(*tab, *request, ask)
         }
         EngineEvent::PageContext(c) => super::page_ui::encode_context(c),
+        EngineEvent::Copied { text } => super::page_ui::encode_copied(text),
         // every other event has its kind in `encode_engine`
         _ => Writer::new(0),
     }

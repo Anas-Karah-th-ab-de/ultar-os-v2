@@ -1,11 +1,12 @@
 //! The page's questions on the wire (OFFEN-PLAN 2.10b): events 116 (dialog), 117 (`<select>`),
-//! 118 (file field), 119 (context menu) and commands 17 (the answer) and 18 (an editing command).
+//! 118 (file field), 119 (context menu), 120 (what a page copied) and commands 17 (the answer),
+//! 18 (an editing command) and 19 (a download, `messages.rs`).
 //! Every list and text is bounded; a host that sends more is refused like any other violation.
 
 use super::{DecodeError, Reader, Writer};
 use crate::engine::page_ui::{
     cut, DialogKind, EditCommand, PageAnswer, PageAsk, PageContext, PageOption, MAX_ACCEPT,
-    MAX_DIALOG_TEXT, MAX_FILES, MAX_OPTIONS, MAX_OPTION_LABEL,
+    MAX_COPIED, MAX_DIALOG_TEXT, MAX_FILES, MAX_OPTIONS, MAX_OPTION_LABEL,
 };
 use crate::engine::{EngineEvent, RequestId, TabId};
 
@@ -64,8 +65,17 @@ pub(super) fn encode_context(c: &PageContext) -> Writer {
         .str(c.image.as_deref().unwrap_or(""))
 }
 
-/// Events 116–119.
+/// The event of what a page copied.
+pub(super) fn encode_copied(text: &str) -> Writer {
+    Writer::new(120).long_str(text, MAX_COPIED)
+}
+
+/// Events 116–120.
 pub(super) fn decode_event(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeError> {
+    if kind == 120 {
+        let text = r.long_str(MAX_COPIED)?;
+        return Ok(EngineEvent::Copied { text });
+    }
     let tab = TabId(r.u32()?);
     if kind == 119 {
         return decode_context(tab, r);

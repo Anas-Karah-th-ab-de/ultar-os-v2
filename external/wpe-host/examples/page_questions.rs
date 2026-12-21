@@ -4,7 +4,8 @@
 //! link, a picture and a text field; the program clicks them with the engine's own pointer input,
 //! answers every question over the protocol and reads what the page saw from its title. The
 //! context menu is asked for with a secondary click on the link, the picture and the field; "cut"
-//! in the field and "save picture" (a download of the picture) go back to WebKit.
+//! in the field and "save picture" (a download of the picture) go back to WebKit; what WebKit cut
+//! comes back as the text for the system's clipboard.
 //!
 //! `page_questions <ultar-web-engine>` – prints every step and `WPE-PAGE: OK`, or ends with exit
 //! code 1 naming the step that failed.
@@ -244,6 +245,15 @@ fn context(r: &mut Run) -> Result<(), Failure> {
     println!("step context field: ok");
     r.engine.edit(r.tab, EditCommand::SelectAll)?;
     r.engine.edit(r.tab, EditCommand::Cut)?;
+    // what WebKit cut goes to the browser for the system's clipboard
+    let copied = r.until("cut copied", |e, _| match e {
+        EngineEvent::Copied { text } => Some(text.clone()),
+        _ => None,
+    })?;
+    if copied != "Text" {
+        return Err(format!("step cut copied: {copied:?}").into());
+    }
+    println!("step cut copied: ok");
     r.title_is("cut", "t:")
 }
 

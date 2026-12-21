@@ -275,6 +275,12 @@ pub enum EngineEvent {
     },
     /// The page's context menu is asked for (secondary click, menu key).
     PageContext(page_ui::PageContext),
+    /// What a page copied ("Copy" in its context menu, Ctrl+C): text for the system's
+    /// clipboard, at most [`page_ui::MAX_COPIED`] bytes.
+    Copied {
+        /// The text.
+        text: String,
+    },
 }
 
 /// Number of kinds a text field can have: the codes of `ultar-ime` (`Purpose::code`: 0 text,

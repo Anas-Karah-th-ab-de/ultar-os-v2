@@ -96,6 +96,8 @@ void uw_string_free(char *text)
 void uw_iterate(int32_t may_block)
 {
     g_main_context_iteration(NULL, may_block != 0);
+    if (uw.display)
+        uw_page_clipboard(uw.display);
 }
 
 static gboolean on_socket(gint fd, GIOCondition condition, gpointer data)

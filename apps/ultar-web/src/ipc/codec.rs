@@ -53,6 +53,17 @@ impl Writer {
         w.buf.extend_from_slice(&v.as_bytes()[..end]);
         w
     }
+    /// Appends a long string with a 32-bit length, cut at `max` bytes on a character boundary
+    /// (what a page copied).
+    pub fn long_str(self, v: &str, max: usize) -> Writer {
+        let mut end = v.len().min(max);
+        while !v.is_char_boundary(end) {
+            end -= 1;
+        }
+        let mut w = self.u32(end as u32);
+        w.buf.extend_from_slice(&v.as_bytes()[..end]);
+        w
+    }
     /// The framed message (length prefix filled in).
     pub fn finish(mut self) -> Vec<u8> {
         let len = (self.buf.len() - 4) as u32;
@@ -121,6 +132,15 @@ impl<'a> Reader<'a> {
     pub fn str(&mut self) -> Result<String, DecodeError> {
         let len = usize::from(self.u16()?);
         if len > MAX_STRING {
+            return Err(DecodeError::TooLong);
+        }
+        let bytes = self.take(len)?;
+        String::from_utf8(bytes.to_vec()).map_err(|_| DecodeError::BadUtf8)
+    }
+    /// A UTF-8 string with a 32-bit length of at most `max` bytes.
+    pub fn long_str(&mut self, max: usize) -> Result<String, DecodeError> {
+        let len = self.u32()? as usize;
+        if len > max {
             return Err(DecodeError::TooLong);
         }
         let bytes = self.take(len)?;

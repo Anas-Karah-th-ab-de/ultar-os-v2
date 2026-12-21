@@ -20,6 +20,9 @@ void uw_host_text_field(WPEView *view, gboolean focused, uint32_t kind);
 /* What a page asks (uw_page.c, OFFEN-PLAN 2.10b): dialogs, <select> lists, file fields and the
  * context menu of `web_view`, the tab `tab`, are queued as events and answered by the browser. */
 void uw_page_connect(WebKitWebView *web_view, uint32_t tab);
+/* After each turn of the loop: what WebKit copied into the clipboard of `display` since the last
+ * turn becomes UW_EVENT_COPIED. */
+void uw_page_clipboard(WPEDisplay *display);
 /* Forgets every open question (WebKit gets "cancel" for each). */
 void uw_page_shutdown(void);
 
