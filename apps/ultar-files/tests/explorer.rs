@@ -15,7 +15,7 @@ fn root() -> Root {
     let r = Root::new();
     std::fs::create_dir_all(r.path("documents/مشاريع")).unwrap();
     r.write("documents/مشاريع/تقرير.docx", b"docx");
-    r.write("documents/ميزانية.xlsx", b"xlsx");
+    r.write("documents/عقد.docx", b"docx");
     r.write("downloads/مخطط.png", b"png");
     r.write("removable/USB/صور/رحلة.png", b"png");
     r
@@ -55,7 +55,7 @@ fn files_start_files_pin_and_files_recent() {
         Some("files.notice.pinned")
     );
     // open a file: it heads "recently used"
-    let budget = node(&app, &Target::Item("ميزانية.xlsx".into()));
+    let budget = node(&app, &Target::Item("عقد.docx".into()));
     double_click(&mut app, budget);
     assert_eq!(fake.borrow().opened.len(), 1, "opened with its app");
     press(&mut app, Target::StartPage);
@@ -131,7 +131,7 @@ fn files_preview_and_files_preview_open() {
     assert!(app.built().node(&Target::PreviewOpen).is_none());
     press(&mut app, Target::Preview);
     assert!(app.state.over.preview);
-    let file = node(&app, &Target::Item("ميزانية.xlsx".into()));
+    let file = node(&app, &Target::Item("عقد.docx".into()));
     click(&mut app, file);
     app.rebuild().unwrap();
     assert!(fake.borrow().opened.is_empty());

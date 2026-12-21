@@ -233,7 +233,7 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
     // a device that went away leaves the menu with the next look at the mesh
     fake.borrow_mut().mesh_devices.clear();
     app.poll().unwrap();
-    assert!(!menu(&app).iter().any(|i| i.id == entry));
+    assert_eq!(submenu_ids(&menu(&app), entry), [SEND_DRIVE], "the drive stays");
     let stale = ultar_ui::event::ActionKind::MenuChosen(SEND_TARGET + 1);
     act(&mut app, file, stale);
     assert_eq!(fake.borrow().sent.len(), 1, "an old choice sends nothing");

@@ -62,8 +62,9 @@ pub fn show(s: &mut State, page: Page) -> Vec<Effect> {
     s.over.page = page;
     s.selected.clear();
     match page {
-        Page::Device | Page::Found => vec![Effect::Reload],
-        _ => Vec::new(),
+        // the storages (on a phone the start page shows them too) and the hits are read anew
+        Page::Device | Page::Found | Page::Start => vec![Effect::Reload],
+        Page::Folder => Vec::new(),
     }
 }
 
