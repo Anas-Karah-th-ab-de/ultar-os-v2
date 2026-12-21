@@ -389,7 +389,9 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
   channel is named to close (`an_ended_binding_ends_the_link_and_a_renewed_one_holds_it`); a renewed binding
   sent on the open link keeps it; over real sockets `Runtime::check_bindings` closes the channel at the end and
   every channel when the own file is withdrawn (`an_ended_or_withdrawn_binding_closes_the_channel`); an end
-  beyond 90 days and a day, a moved or dropped end, v1 after 2027-03-21 are refused (unit tests).
+  beyond 90 days and a day, a moved or dropped end, v1 after 2027-03-21 are refused (unit tests). QEMU (TCG,
+  Ultar kernel 0.9.8, 2026-12-21, branch at b2e93e2): the static test program `tests/binding.rs` 14/14 on the
+  Ultar kernel, real sockets included (`tools/kern-test/qtest.py`); not the services in the system image.
 - Relay and server: server `src/mesh_binding.rs` 4, `src/migrate.rs` 1, `tests/verbund_binding.rs` 7 (6.3b: ended →
   `binding_expired`, further ahead than 90 days → refused, 90 days accepted, v1 by the date of the run; an admitted
   relay connection ends with its binding after 3 s with `binding_expired`; valid →

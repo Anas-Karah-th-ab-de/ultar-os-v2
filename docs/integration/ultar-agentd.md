@@ -562,7 +562,9 @@ SMS/Chat, empfangene Datei nur `file:///`), `tests/flow_triggers.rs` (2, echter 
 `queued`/`locked`, kein Lauf; nach Entsperren läuft er mit seinen Schritten, kein Dialog aus den Worten der Nachricht;
 sofort wieder `too_soon`; ohne Zustimmung und in falschem Ordner nichts, Gegenprobe im richtigen Ordner läuft),
 `tests/undo.rs` (Gegenprobe: zeitgesteuert ohne Zustimmung läuft nicht, mit Zustimmung wie vorher), `ultar-busd`
-`the_helper_follows_the_events_that_start_flows_and_makes_none`. Nicht in QEMU, nicht am Gerät.
+`the_helper_follows_the_events_that_start_flows_and_makes_none`. QEMU (TCG, Ultar-Kern 0.9.8, 21.12.2026, Zweigstand
+b2e93e2): die 14 Unit-Tests der Abläufe (`flows`) statisch auf dem Ultar-Kern grün; der Helfer am Bus im System nicht.
+Nicht am Gerät.
 
 Tests im Baum (120 Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux,
 auf dem zusammengeführten Stand von Handbuch und App-Builder: 75 Unit-Tests unter `src/`, 45 Integrationstests in zehn Dateien unter `tests/`). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und

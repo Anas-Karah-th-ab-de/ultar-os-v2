@@ -237,7 +237,7 @@ reference vector in the tests of `ultar-cloud`, `ultar-mesh` and the server, and
 **Open.** (1) The relay check (and the end of 6.3b) is not rolled out to the release server; a relay
 connection that is already up is not closed when its device is removed (only at the end of its
 statement). (2) Not tried on a real pair of devices; in the image only the service files are prepared
-(`services/mesh.toml`, `services/accountd.toml`). Belege of the end: Linux tests (2026-12-21).
+(`services/mesh.toml`, `services/accountd.toml`). Evidence of the end: Linux tests (2026-12-21); QEMU (TCG, Ultar kernel) the static `ultar-mesh` binding tests 14/14.
 (3) A freshness proof (signature over the handshake hash) would need a signing call into the
 account service and was decided against for now (no new bus call).
 
