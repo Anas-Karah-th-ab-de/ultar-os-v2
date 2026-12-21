@@ -1,0 +1,245 @@
+//! The boards MediaVideo and MediaMusic (OFFEN-PLAN 9.7c–e): every `media.*` action of
+//! docs/ui/CLICKS.md that they add, clicked on a real temporary folder.
+#![allow(clippy::unwrap_used)]
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+use ultar_i18n::Lang;
+use ultar_media::app::{Command, MediaApp};
+use ultar_media::playlist::Repeat;
+use ultar_playback::fixtures::{mp4_file, mp4_file_with_text, wav};
+use ultar_playback::player::Status;
+use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
+use ultar_ui::paint::PaintEnv;
+use ultar_ui::tokens::{InputMode, ThemeKind};
+use ultar_ui::ui::Ui;
+use ultar_ui::Size;
+
+static N: AtomicU32 = AtomicU32::new(0);
+const FOLDER: &str = "files://media-music/%D8%A3%D8%BA%D8%A7%D9%86%D9%8A";
+const WIDE: Size = Size::new(1200.0, 800.0);
+
+struct Root(PathBuf);
+
+impl Root {
+    fn new() -> Root {
+        let dir = std::env::temp_dir().join(format!(
+            "ultar-media-boards-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let folder = dir.join("media-music/أغاني");
+        std::fs::create_dir_all(&folder).unwrap();
+        for n in ["a.wav", "b.wav", "c.wav", "d.wav"] {
+            std::fs::write(folder.join(n), wav(48_000, 0.3)).unwrap();
+        }
+        Root(dir)
+    }
+
+    fn folder(&self) -> PathBuf {
+        self.0.join("media-music/أغاني")
+    }
+}
+
+impl Drop for Root {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn open(root: &Root, name: &str, lang: Lang) -> MediaApp {
+    let ui = Ui::new(
+        PaintEnv::new(lang, ThemeKind::Light),
+        InputMode::Pointer,
+        WIDE,
+        ultar_media::i18n::translator(lang),
+    )
+    .unwrap();
+    let uri = format!("{FOLDER}/{name}");
+    let mut app = MediaApp::with(ui, root.0.clone(), Some(&uri), Some("/nonexistent")).unwrap();
+    app.ui.layout();
+    app
+}
+
+fn until(app: &mut MediaApp, done: impl Fn(&MediaApp) -> bool) -> bool {
+    let start = Instant::now();
+    loop {
+        app.poll().unwrap();
+        if done(app) {
+            return true;
+        }
+        if start.elapsed() > Duration::from_secs(20) {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn act(app: &mut MediaApp, node: ultar_ui::ui::NodeId, kind: ActionKind) {
+    app.actions(vec![Action { node, kind }]).unwrap();
+}
+
+fn press(app: &mut MediaApp, command: Command) {
+    let node = app.button(command).unwrap_or_else(|| panic!("{command:?}"));
+    act(app, node, ActionKind::Activated);
+}
+
+fn name(app: &MediaApp) -> String {
+    app.position().unwrap().0.to_owned()
+}
+
+#[test]
+fn media_volume_and_media_mute_are_the_apps_own() {
+    let root = Root::new();
+    let mut app = open(&root, "a.wav", Lang::Ar);
+    assert_eq!(app.volume(), (1.0, false));
+    let slider = app.volume_node().unwrap();
+    act(&mut app, slider, ActionKind::ValueChanged(70.0));
+    assert_eq!(app.volume(), (0.7, false));
+    press(&mut app, Command::Mute);
+    assert_eq!(app.volume(), (0.7, true));
+    let slider = app.volume_node().unwrap();
+    assert!(app.ui.is_disabled(slider), "muted: the slider rests");
+    key(&mut app, Key::Char('m'));
+    assert_eq!(app.volume(), (0.7, false));
+    // the next file keeps the app's volume
+    press(&mut app, Command::Next);
+    assert_eq!(name(&app), "b.wav");
+    assert_eq!(app.volume(), (0.7, false));
+}
+
+fn key(app: &mut MediaApp, key: Key) {
+    let modifiers = Modifiers::default();
+    app.key(Event::Key { key, modifiers }).unwrap();
+}
+
+#[test]
+fn media_subtitles_lists_the_tracks_and_media_subtitle_track_chooses_one() {
+    let root = Root::new();
+    let with_text = mp4_file_with_text(50, &[(0, 900, "من الملف")]);
+    std::fs::write(root.folder().join("v.mp4"), &with_text).unwrap();
+    std::fs::write(
+        root.folder().join("v.srt"),
+        "1\n00:00:00,000 --> 00:00:00,900\nfrom the srt\n",
+    )
+    .unwrap();
+    std::fs::write(
+        root.folder().join("v.vtt"),
+        "WEBVTT\n\n00:00.000 --> 00:00.900\nfrom the vtt\n",
+    )
+    .unwrap();
+    let mut app = open(&root, "v.mp4", Lang::En);
+    assert!(until(&mut app, |a| a.status() == Some(Status::Playing)));
+    press(&mut app, Command::Toggle);
+    // beside the file first, then the track inside it
+    assert_eq!(
+        app.tracks(),
+        [
+            (None, Some("v.srt")),
+            (None, Some("v.vtt")),
+            (Some("ara"), None)
+        ]
+    );
+    assert_eq!(app.track(), Some(0));
+    let seek = |app: &mut MediaApp| {
+        let node = app.slider().unwrap();
+        act(app, node, ActionKind::ValueChanged(0.5));
+        app.poll().unwrap();
+        app.subtitle().map(str::to_owned)
+    };
+    assert_eq!(seek(&mut app).as_deref(), Some("from the srt"));
+    let menu = app.button(Command::Subtitles).unwrap();
+    press(&mut app, Command::Subtitles);
+    assert_eq!(app.ui.menu_owner(), Some(menu), "the list of tracks opens");
+    // the third entry after "No subtitles": the track inside the file (menu id 10 + 2)
+    act(&mut app, menu, ActionKind::MenuChosen(12));
+    assert_eq!(app.track(), Some(2));
+    assert_eq!(seek(&mut app).as_deref(), Some("من الملف"));
+    act(&mut app, menu, ActionKind::MenuChosen(1));
+    assert_eq!(app.track(), None);
+    assert_eq!(seek(&mut app), None, "off");
+}
+
+#[test]
+fn media_fullscreen_asks_for_full_screen_and_esc_leaves_it() {
+    let root = Root::new();
+    std::fs::write(root.folder().join("v.mp4"), mp4_file(50)).unwrap();
+    let mut app = open(&root, "v.mp4", Lang::Ar);
+    assert!(until(&mut app, |a| a.enabled(Command::Fullscreen)), "pictures come");
+    press(&mut app, Command::Fullscreen);
+    assert!(app.fullscreen());
+    key(&mut app, Key::Escape);
+    assert!(!app.fullscreen());
+    key(&mut app, Key::Char('f'));
+    assert!(app.fullscreen());
+}
+
+#[test]
+fn media_list_shuffle_repeat_and_the_entries() {
+    let root = Root::new();
+    let mut app = open(&root, "a.wav", Lang::En);
+    assert!(app.list_item("a.wav").is_none(), "the list is hidden at first");
+    press(&mut app, Command::List);
+    let c = app.list_item("c.wav").expect("the list shows the folder");
+    act(&mut app, c, ActionKind::Activated);
+    assert_eq!(name(&app), "c.wav", "media.list.item plays the entry");
+    // repeat: off → the list → this file
+    press(&mut app, Command::Repeat);
+    assert_eq!(app.play_list().repeat, Repeat::List);
+    press(&mut app, Command::Next);
+    press(&mut app, Command::Next);
+    assert_eq!(name(&app), "a.wav", "after the last the list starts again");
+    press(&mut app, Command::Repeat);
+    assert_eq!(app.play_list().repeat, Repeat::One);
+    // the file plays to its end and again from the start
+    let late = |a: &MediaApp| a.time().is_some_and(|t| t.0 > Duration::from_millis(200));
+    assert!(until(&mut app, late));
+    let again = until(&mut app, |a| {
+        a.time().is_some_and(|t| t.0 < Duration::from_millis(150))
+            && a.status() == Some(Status::Playing)
+    });
+    assert!(again && name(&app) == "a.wav");
+    press(&mut app, Command::Repeat);
+    // random order: every file once
+    press(&mut app, Command::Shuffle);
+    assert!(app.play_list().shuffle);
+    let mut seen = vec![name(&app)];
+    for _ in 0..3 {
+        press(&mut app, Command::Next);
+        seen.push(name(&app));
+    }
+    seen.sort();
+    assert_eq!(seen, ["a.wav", "b.wav", "c.wav", "d.wav"]);
+    assert!(!app.enabled(Command::Next), "the round is over without repeat");
+}
+
+#[test]
+fn media_list_save_and_media_list_choose() {
+    let root = Root::new();
+    let mut app = open(&root, "a.wav", Lang::En);
+    press(&mut app, Command::List);
+    press(&mut app, Command::Save);
+    let saved = std::fs::read_to_string(root.folder().join("List 1.m3u8")).unwrap();
+    assert_eq!(saved, "#EXTM3U\na.wav\nb.wav\nc.wav\nd.wav\n");
+    assert_eq!(app.saved_lists().1, Some("List 1.m3u8"));
+    // a list written by hand: only its files, in its order; one that is gone is left out
+    std::fs::write(
+        root.folder().join("Evening.m3u8"),
+        "#EXTM3U\nd.wav\nmissing.wav\nb.wav\n../x.wav\n",
+    )
+    .unwrap();
+    let mut app = open(&root, "a.wav", Lang::En);
+    press(&mut app, Command::List);
+    assert_eq!(app.saved_lists().0, ["Evening.m3u8", "List 1.m3u8"]);
+    let choose = app.lists_node().unwrap();
+    act(&mut app, choose, ActionKind::Selected(1));
+    assert_eq!(app.play_list().names, ["d.wav", "b.wav"]);
+    assert_eq!(name(&app), "d.wav", "the list starts with its first file");
+    press(&mut app, Command::Next);
+    assert_eq!(name(&app), "b.wav");
+    let choose = app.lists_node().unwrap();
+    act(&mut app, choose, ActionKind::Selected(0));
+    assert_eq!(app.play_list().names.len(), 4, "back to the folder");
+}

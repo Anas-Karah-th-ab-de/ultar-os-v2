@@ -11,6 +11,7 @@ use std::time::Duration;
 use ultar_i18n::Lang;
 use ultar_media::app::MediaApp;
 use ultar_surface::client::{Client, WindowConfig};
+use ultar_surface::proto::{Request, WindowState};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -76,6 +77,7 @@ fn run(o: Options) -> Result<(), String> {
     let mut app = MediaApp::new(tree, o.areas, o.uri.as_deref()).map_err(|e| format!("{e:?}"))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);
+    let mut full = false;
     loop {
         let wait = if app.moving() { POLL_MOVING } else { POLL };
         let actions = window.dispatch(Some(wait)).map_err(|e| e.to_string())?;
@@ -95,6 +97,20 @@ fn run(o: Options) -> Result<(), String> {
         })();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         result.map_err(|e: ultar_ui::ui::UiError| format!("{e:?}"))?;
+        // "Full screen" (board MediaVideo): the compositor decides
+        if app.fullscreen() != full {
+            full = app.fullscreen();
+            let state = if full {
+                WindowState::Fullscreen
+            } else {
+                WindowState::Normal
+            };
+            let surface = window.window().surface();
+            window
+                .client_mut()
+                .send(&Request::SetState { surface, state })
+                .map_err(|e| e.to_string())?;
+        }
         window.draw().map_err(|e| e.to_string())?;
     }
 }

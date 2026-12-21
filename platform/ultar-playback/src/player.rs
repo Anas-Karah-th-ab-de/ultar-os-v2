@@ -72,6 +72,25 @@ struct Shared {
     source: Mutex<Option<(Source, String)>>,
     wake: Option<OwnedFd>,
     pcm: String,
+    /// The volume of this stream in thousandths (1000: as the file is), on top of the system
+    /// volume (`ultar-media` 9.7e, `media.volume`).
+    gain: AtomicU32,
+    /// Muted (`media.mute`): the stream goes on, silent.
+    muted: AtomicBool,
+}
+
+/// The highest volume of a stream (thousandths): as the file is made.
+pub const FULL: u32 = 1000;
+
+/// `chunk` at `gain` thousandths (0: silence), without wrapping.
+pub fn apply_gain(chunk: &[i16], gain: u32) -> Vec<i16> {
+    if gain >= FULL {
+        return chunk.to_vec();
+    }
+    chunk
+        .iter()
+        .map(|v| (i32::from(*v) * gain as i32 / FULL as i32) as i16)
+        .collect()
 }
 
 /// What a thread finds when it looks up from its work.
@@ -198,6 +217,8 @@ impl Player {
             source: Mutex::new(None),
             wake,
             pcm: pcm.to_owned(),
+            gain: AtomicU32::new(FULL),
+            muted: AtomicBool::new(false),
         });
         let s = shared.clone();
         std::thread::spawn(move || load(&s, origin));
@@ -209,6 +230,28 @@ impl Player {
         let (source, mime) = lock(&self.shared.source).clone()?;
         let wake = self.shared.wake.as_ref().and_then(|w| w.try_clone().ok());
         Some(Player::open_with(source, &mime, wake, &self.shared.pcm))
+    }
+
+    /// The volume of this stream, 0.0–1.0 of the file's own level (on top of the system
+    /// volume); it applies to the sound written from now on.
+    pub fn set_volume(&self, volume: f32) {
+        let gain = (volume.clamp(0.0, 1.0) * FULL as f32).round() as u32;
+        self.shared.gain.store(gain, Ordering::Relaxed);
+    }
+
+    /// The volume of this stream, 0.0–1.0.
+    pub fn volume(&self) -> f32 {
+        self.shared.gain.load(Ordering::Relaxed) as f32 / FULL as f32
+    }
+
+    /// Mutes or unmutes this stream (the volume is kept).
+    pub fn set_muted(&self, muted: bool) {
+        self.shared.muted.store(muted, Ordering::Relaxed);
+    }
+
+    /// `true` while this stream is muted.
+    pub fn muted(&self) -> bool {
+        self.shared.muted.load(Ordering::Relaxed)
     }
 
     /// Where it stands.
@@ -331,7 +374,15 @@ fn load(s: &Arc<Shared>, origin: Origin) {
 
 /// Writes `chunk` to the card; `false` when stopped or moved meanwhile.
 fn write(s: &Shared, sink: &mut Sink, chunk: &[i16], seen: u64) -> bool {
-    let bytes: Vec<u8> = chunk.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let gain = if s.muted.load(Ordering::Relaxed) {
+        0
+    } else {
+        s.gain.load(Ordering::Relaxed)
+    };
+    let bytes: Vec<u8> = apply_gain(chunk, gain)
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
     let mut rest = &bytes[..];
     while !rest.is_empty() {
         if s.stop.load(Ordering::Relaxed) || lock(&s.ctl).seeks != seen {
@@ -528,5 +579,45 @@ mod tests {
             at >= Duration::from_millis(990) && at < Duration::from_millis(1300),
             "{at:?}"
         );
+    }
+
+    #[test]
+    fn the_volume_of_a_stream_scales_its_sound() {
+        assert_eq!(apply_gain(&[1000, -1000, i16::MAX], FULL), [1000, -1000, i16::MAX]);
+        assert_eq!(apply_gain(&[1000, -1000, i16::MIN], 500), [500, -500, i16::MIN / 2]);
+        assert_eq!(apply_gain(&[1000, -1000], 0), [0, 0]);
+        // the sound that reaches the server is the scaled one
+        let dir = std::env::temp_dir().join(format!("ultar-gain-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("app.sock");
+        let _ = std::fs::remove_file(&path);
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            use std::io::{Read, Write};
+            let (mut s, _) = listener.accept().unwrap();
+            let mut hello = [0u8; ultar_audio_stream::HELLO_LEN];
+            s.read_exact(&mut hello).unwrap();
+            s.write_all(&ultar_audio_stream::Status::Ok.encode()).unwrap();
+            let mut pcm = Vec::new();
+            let _ = s.read_to_end(&mut pcm);
+            pcm
+        });
+        let wav = crate::fixtures::wav(48_000, 1.0);
+        let p = Player::start_with(given(wav.clone(), "audio/wav"), None, &path.to_string_lossy());
+        p.set_volume(0.25);
+        assert_eq!(p.volume(), 0.25);
+        p.set_muted(true);
+        assert!(p.muted());
+        assert_eq!(until(&p, |s| *s == Status::Ended), Status::Ended);
+        drop(p);
+        let pcm = server.join().unwrap();
+        // what the server took after the first 200 ms ahead of the clock is silence
+        let after = 48_000 * 2 * 2 * 6 / 10;
+        assert!(pcm.len() > after, "{}", pcm.len());
+        assert!(
+            pcm[after..].iter().all(|b| *b == 0),
+            "muted: only silence reached the server"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

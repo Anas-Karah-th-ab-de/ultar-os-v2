@@ -45,6 +45,18 @@ pub fn mime_of(name: &str) -> &'static str {
     }
 }
 
+/// One subtitle track the player can show (board MediaVideo, `media.subtitle.track`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SubTrack {
+    /// Inside the file: its language (ISO 639-2, `und` when it names none); beside the file:
+    /// `None`.
+    pub language: Option<String>,
+    /// Beside the file: the file's name.
+    pub file: Option<String>,
+    /// Its lines.
+    pub cues: Vec<Cue>,
+}
+
 /// What opening a file gives the player.
 pub struct Opened {
     /// The file, open for playing.
@@ -54,19 +66,32 @@ pub struct Opened {
     /// The lines of the subtitle file beside a video (`<name>.srt`, `.vtt`, `.ass`, `.ssa`), or
     /// of the text track inside an MP4 file, when there is one.
     pub cues: Vec<Cue>,
+    /// Every subtitle track: the files beside the video, then the tracks inside it (the first
+    /// one is [`Opened::cues`]).
+    pub tracks: Vec<SubTrack>,
+    /// The saved play lists of the folder (`.m3u8`).
+    pub lists: Vec<String>,
 }
 
-/// The subtitle file beside the video `name` in its open folder, the first of
-/// [`subtitles::ENDINGS`] there is (a link is not followed, a file larger than
-/// [`subtitles::MAX_FILE`] is not read).
-fn cues_of(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<Cue> {
-    use std::io::Read;
-    let found = subtitles::names_for(name)
+/// Every subtitle file beside the video `name` that has lines, in the order of
+/// [`subtitles::ENDINGS`].
+fn beside(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<SubTrack> {
+    subtitles::names_for(name)
         .into_iter()
-        .find_map(|n| open_file(folder, &n).ok().map(|f| (n, f)));
-    let Some((sub_name, file)) = found else {
-        return Vec::new();
-    };
+        .filter_map(|n| {
+            let cues = read_cues(folder, &n)?;
+            (!cues.is_empty()).then(|| SubTrack {
+                language: None,
+                file: Some(n),
+                cues,
+            })
+        })
+        .collect()
+}
+
+fn read_cues(folder: &rustix_fd::OwnedFd, sub_name: &str) -> Option<Vec<Cue>> {
+    use std::io::Read;
+    let file = open_file(folder, sub_name).ok()?;
     let mut bytes = Vec::new();
     if file
         .take(subtitles::MAX_FILE + 1)
@@ -74,9 +99,39 @@ fn cues_of(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<Cue> {
         .is_err()
         || bytes.len() as u64 > subtitles::MAX_FILE
     {
-        return Vec::new();
+        return None;
     }
-    subtitles::parse_named(&sub_name, &String::from_utf8_lossy(&bytes))
+    Some(subtitles::parse_named(
+        sub_name,
+        &String::from_utf8_lossy(&bytes),
+    ))
+}
+
+/// The names of a saved play list (`files://` folder of the list, its name): `None` when it
+/// cannot be read.
+pub fn read_list(areas: &Path, folder: &[String], name: &str) -> Option<Vec<String>> {
+    use std::io::Read;
+    let dir = open_folder(areas, folder).ok()?;
+    let file = open_file(&dir, name).ok()?;
+    let mut text = String::new();
+    file.take(1 << 20).read_to_string(&mut text).ok()?;
+    Some(crate::playlist::from_m3u(&text))
+}
+
+/// Saves `list` as a new play list in `folder`; returns its name.
+pub fn save_list(
+    areas: &Path,
+    folder: &[String],
+    base: &str,
+    list: &crate::playlist::PlayList,
+) -> Option<String> {
+    use std::io::Write;
+    let dir = open_folder(areas, folder).ok()?;
+    let taken = names_in(&dir, |n| has_ending(n, &[crate::playlist::ENDING]), MAX_SIBLINGS);
+    let name = crate::playlist::free_name(base, &taken);
+    let mut file = ultar_place::create_file(&dir, &name).ok()?;
+    file.write_all(list.to_m3u().as_bytes()).ok()?;
+    Some(name)
 }
 
 /// The file at `place`, open for playing, with its folder's media files and its subtitles.
@@ -84,23 +139,33 @@ pub fn open(areas: &Path, place: &Place) -> Result<Opened, OpenError> {
     let folder = open_folder(areas, &place.folder)?;
     let file = open_file(&folder, &place.name)?;
     let source = Source::file(file).map_err(|_| OpenError::Missing)?;
-    let mut cues = if is_video_name(&place.name) {
-        cues_of(&folder, &place.name)
+    let mut tracks = if is_video_name(&place.name) {
+        beside(&folder, &place.name)
     } else {
         Vec::new()
     };
-    // no file beside it: the text track inside an MP4 file (the first one)
-    if cues.is_empty() && mime_of(&place.name) == "video/mp4" {
-        let tracks = ultar_playback::text::mp4_tracks(&source);
-        if let Some(track) = tracks.first() {
-            cues = subtitles::of_track(&track.lines);
-        }
+    // the text tracks inside an MP4 file follow (without a file beside it, the first is shown)
+    if mime_of(&place.name) == "video/mp4" {
+        tracks.extend(
+            ultar_playback::text::mp4_tracks(&source)
+                .into_iter()
+                .map(|t| SubTrack {
+                    language: Some(t.language.clone()),
+                    file: None,
+                    cues: subtitles::of_track(&t.lines),
+                })
+                .filter(|t| !t.cues.is_empty()),
+        );
     }
+    let cues = tracks.first().map(|t| t.cues.clone()).unwrap_or_default();
     let siblings = names_in(&folder, is_media_name, MAX_SIBLINGS);
+    let lists = names_in(&folder, |n| has_ending(n, &[crate::playlist::ENDING]), 64);
     Ok(Opened {
         source,
         siblings,
         cues,
+        tracks,
+        lists,
     })
 }
 
