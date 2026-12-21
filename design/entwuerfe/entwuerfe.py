@@ -438,7 +438,7 @@ done('دليل الاستخدام', W, H, appwindow('دليل الاستخدام
      '5.13', 'Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“')
 
 draft('CompactManual', 'light')
-cman = (apptitle('دليل الاستخدام', None, ibtn('اسأل المساعد عن هذا', 'spark', 'manual.ask', small=False, big=True)) + searchbox('ابحث في الدليل', 'manual.search')
+cman = (apptitle('دليل الاستخدام', None, ibtn('اسأل المساعد عن هذا', 'spark', 'manual.ask', small=False, big=True)) + searchbox('ابحث في الدليل', 'manual.search', width='100%')
         + card(''.join(f'<button{act("manual.section", n)} style="width: 100%; min-height: {ROW_MIN}; padding: {s2} {s4}; box-sizing: border-box; display: flex; align-items: center; gap: {s3}; border-bottom: {HAIR} solid {t.line}; text-align: start"><span style="display: inline-flex; color: {t.mute}">{ic("book", True)}</span><span style="flex: 1">{tx(n)}</span>{ic("forward", True)}</button>' for _, n in SECTIONS[:7]))
         + f'<div style="display: flex; align-items: center; gap: {s2}">{muted("لغة الدليل")}{select("العربية", "لغة الدليل", "manual.language")}</div>')
 done('الهاتف – دليل الاستخدام', PW, PH, statusbar() + screen(cman) + gesturebar(), '5.13', 'Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache')
@@ -583,7 +583,7 @@ done('الهاتف – جهات الاتصال', 320, 200, phone(lpane + detail)
 
 draft('CompactContacts')
 fab = f'<div style="position: absolute; bottom: {g(18)}; inset-inline-end: {s4}; z-index: 4">{button("جهة اتصال جديدة", "phone.contacts.add", "primary", icon="plus")}</div>'
-cct = apptitle('جهات الاتصال', None, '') + ptabs('contacts') + searchbox('ابحث بالاسم أو الرقم', 'phone.contacts.search') + card(clist())
+cct = apptitle('جهات الاتصال', None, '') + ptabs('contacts') + searchbox('ابحث بالاسم أو الرقم', 'phone.contacts.search', width='100%') + card(clist())
 done('الهاتف – جهات الاتصال (هاتف)', PW, PH, statusbar() + screen(cct) + fab + gesturebar(), '1.8 · B24', 'Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten')
 
 # =====================================================================================================
