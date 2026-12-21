@@ -112,7 +112,7 @@ cp "$here/assets/fonts/OFL.txt" "$here/assets/fonts/LIZENZ.txt" "$root/share/lic
 # Chinese, Japanese, Korean and Thai for pages (assets/fonts/web/SOURCES.md): only the engine has them
 mkdir -p "$root/share/fonts/web"
 cp "$here"/assets/fonts/web/*.ttf "$root/share/fonts/web/"
-cp "$here/assets/fonts/web/LICENSE-Apache-2.0.txt" "$root/share/licenses/"
+cp "$here"/assets/fonts/web/LICENSE-*.txt "$root/share/licenses/"
 cp "$here/assets/fonts/web/SOURCES.md" "$root/share/licenses/SOURCES-web-fonts.md"
 [ -d "$rt/usr/share/fonts" ] && { mkdir -p "$root/share/fonts/runtime"; cp -a "$rt/usr/share/fonts/." "$root/share/fonts/runtime/"; }
 if [ -n "$filter" ]; then
