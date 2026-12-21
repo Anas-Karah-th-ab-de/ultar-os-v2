@@ -1,6 +1,6 @@
 # Settings app and graphical installer
 
-Status: 2026-12-17 · checked against `main` 5d2efbb (password strength with zxcvbn, branch `claude/project-thread-4a93zy`, Linux 2026-12-17: `ultar-installer-ui` tests green); before `main` 1b79a82d (the Settings app; the installer as of 2026-12-05, `main` ddef2a80) · Evidence: Linux (Settings app crate tests, 2026-12-10); QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4)
+Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-17 · checked against `main` 5d2efbb (password strength with zxcvbn, branch `claude/project-thread-4a93zy`, Linux 2026-12-17: `ultar-installer-ui` tests green); before `main` 1b79a82d (the Settings app; the installer as of 2026-12-05, `main` ddef2a80) · Evidence: Linux (Settings app crate tests, 2026-12-10); QEMU (`installer-disk.sh`, `installer-e2e.sh` in `tools/kern-test/ci.sh`; not run again after 3.7 S4)
 
 ## Purpose
 
@@ -104,11 +104,12 @@ back, GPT written last, flushed and re-read.
   shows the stored values with a warning bar or an error bar with the reason.
 - The keep-or-revert dialog (`display.keep`, `.revert`) is asked by `ultar-sysdialog`, which follows
   `settings.pending`; the app only sets the risky key and follows `settings.pending_resolved` / `settings.changed`.
-- Updater contract mirror: `apps/ultar-settings/src/service/update_contract.rs` copies `update.check`,
-  `update.download`, `update.apply`, `update.offline`, `update.progress` field by field (apps may not depend on
-  `ultar-update`). A refusal of the updater (`ErrorCode::Service(code)`) is said with the updater's own text:
-  `ERROR_KEYS` there is the copy of `UpdateError::KEYS` (the code is the position), a test compares it with the
-  updater's source; the updater's catalog is built into the app. Before 2026-12-10 the code was read as a code of
+- Updater contract: since 2026-12-21 (OFFEN-PLAN 1.4) the contract itself lives in `ultar_bus::messages::update`
+  (calls, `update.progress`, `ERROR_KEYS`); `ultar_update::contract` re-exports it, the app reaches it as
+  `service::update_contract` (apps may not depend on `ultar-update`). The former field-by-field copy
+  `src/service/update_contract.rs` is gone. A refusal of the updater (`ErrorCode::Service(code)`) is said with the
+  updater's own text: `UpdateError::KEYS` is `ERROR_KEYS` (the code is the position; a test of the updater checks
+  that every key it can give is in the list); the updater's catalog is built into the app. Before 2026-12-10 the code was read as a code of
   the settings service (code 2 read "type of value does not fit", codes from 12 on showed the raw key).
 - Refusals of every service: a code of a service's own (`ErrorCode::Service(code)`) is read with the table of the
   service that answered (`src/service/errors.rs`, used by `call` in `src/service/bus.rs`, through which every call
@@ -189,3 +190,6 @@ an open dialog leaves the modal layer active (worked around by closing first: `v
   hash, branding.
 - 2026-12-05: the kernel's text installer (`install_ab.rs`, command `installieren`) was deleted; the shared pure
   layout source is `ultar_slots::install`.
+- 2026-12-21 (FN-11, branch `offen/fn11-apps`): the update contract moved into `ultar-bus` (1.4); the copy in the app
+  was deleted. Linux: `ultar-update` tests, `ultar-settings` `service::update_contract_tests` (3).
+

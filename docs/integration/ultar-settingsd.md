@@ -1,6 +1,6 @@
 # ultar-settingsd – the settings service
 
-Status: 2026-12-10 · checked against `main` 4eee87dd (the helper's closed settings: branch `claude/project-thread-xyrk2o`, remediation plan 5.2, Linux tests 2026-12-10) · Evidence: device (runs in the booted image as user 803; settings of the desktop session); QEMU (`init-e2e.sh`, `dienste-e2e.sh`); Linux (crate tests)
+Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 4eee87dd (the helper's closed settings: branch `claude/project-thread-xyrk2o`, remediation plan 5.2, Linux tests 2026-12-10) · Evidence: device (runs in the booted image as user 803; settings of the desktop session); QEMU (`init-e2e.sh`, `dienste-e2e.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -78,7 +78,11 @@ Note: `GetReply.value` is always `Some(value in effect)`; an undeclared key is t
    `SetDisplaysReply{combination, ids, first_time}`, `Shutdown`→`()`;
    topics `settings.pending` (`PendingConfirmation{key,value,previous,seconds}`), `settings.pending_resolved`
    (`PendingResolved{key,outcome,value}`, outcomes `Kept, Reverted, TimedOut, RevertedAtStart, DisplaysChanged`),
-   `settings.store_report` (`StoreReport{notices}`, **retained**);
+   `settings.store_report` (`StoreReport{notices}`, **retained**),
+   `settings.write_state` (`WriteState{failed, code, text}`, **retained**, since 2026-12-21: a write that failed
+   after the call was answered – disk full, folder not writable – is `failed: true` with `code::STORE_FAILED` and
+   the text `settingsd.error.store_failed`; the values stay in effect and queued, retried with growing pauses; the
+   next write that works publishes `WriteState::default()` once);
    data types `PanelInfo`, `ItemInfo`, `ItemKind`, `ChoiceInfo`, `RiskInfo`, `ScopeInfo`, `StoreNotice`, `StoreNoticeKind`;
    module `code` with the service error codes 1–11 carried as `ErrorCode::Service(n)`:
    `UNKNOWN_KEY, TYPE_MISMATCH, OUT_OF_RANGE, INVALID_VALUE, UNAVAILABLE, UNKNOWN_INSTANCE, NOT_PENDING, LIMIT,
@@ -235,8 +239,10 @@ resolution, scale, refresh rate.
   `--log-apply`; "revert" therefore means that the old value is announced again.
 - Changes younger than the write delay (250 ms) are lost on SIGKILL; a clean stop (stop signal or
   `settings.shutdown`) writes everything first. Provisional changes survive a kill correctly.
-- **One user per daemon instance** (`--user`); the shipped service file passes none. Switching users at run time
-  is not designed (unchecked on 4eee87dd).
+- **One user per daemon instance** (`--user`); the shipped service file passes none, so every person on the
+  device reads and writes the same `user-default.toml` (checked against the code on 2026-12-21: `DaemonArgs::user`
+  defaults to `default`, nothing else chooses it). Switching users at run time is not designed. Which way it goes
+  is the owner's decision (OFFEN-PLAN 1.6): one instance per signed-in person, or the user scope per caller.
 - **Display geometry is not stored**: after a restart, until the display service calls `set_displays`, computed
   defaults (element size, resolution, position) of the assumed combination are the plain fallbacks (100 %, `auto`, 0).
   The values are applied again in full once the display service reports.
@@ -290,3 +296,6 @@ Measured when written (`cargo test --release --test concurrency -- --ignored --n
   `gold, blue, green, red, purple, teal`; power settings are device-wide but not admin-only; anyone allowed to
   call `settings.confirm` may confirm any pending change.
 - Round 3: `settings.set_accessibility` / `settings.accessibility` for the sign-in screen.
+- 2026-12-21 (FN-11, branch `offen/fn11-apps`): topic `settings.write_state` (OFFEN-PLAN 1.6); Linux:
+  `tests/service.rs` `a_write_that_fails_after_the_answer_is_announced_and_its_end_too` (a folder in the way of the
+  file; counter-check: a write that works says nothing).

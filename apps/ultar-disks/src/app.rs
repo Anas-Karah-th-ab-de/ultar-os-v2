@@ -395,6 +395,11 @@ impl DisksApp {
             self.ui.add_sized(root, empty, Sizing::grow(1))?;
             return Ok(());
         }
+        // the question comes first: below several drives it fell under the window's edge on
+        // a phone (OFFEN-PLAN 11.6)
+        if let Some(id) = self.asking.clone() {
+            self.question(&id)?;
+        }
         self.card(IconId::Device, Label::key("disks.own"), INTERNAL, None)?;
         for drive in self.drives.clone() {
             let icon = if drive.internal {
@@ -407,9 +412,6 @@ impl DisksApp {
         }
         for drive in self.ejected.clone() {
             self.ejected_card(&drive)?;
-        }
-        if let Some(id) = self.asking.clone() {
-            self.question(&id)?;
         }
         if let Some((key, name)) = self.notice.clone() {
             let root = self.ui.root();
