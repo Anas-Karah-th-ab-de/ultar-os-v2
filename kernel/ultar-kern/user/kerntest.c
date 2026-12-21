@@ -1,5 +1,6 @@
 /* Prüfprogramm für den Ultar-Kern: Fäden (pthread, futex), Signale, TCP/UDP über 127.0.0.1. */
 #include <arpa/inet.h>
+#include <errno.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
@@ -157,6 +158,33 @@ int main(void) {
     }
     printf("fcntl: F_GETLK ohne Halter meldet F_UNLCK %s\n", lock_ok ? "OK" : "FEHLER");
     ok &= lock_ok;
+    // execve: one argument of 8 KiB reaches the program (HW-13: over 4096 bytes gave EFAULT, so
+    // `sh -c "<script of 5 KiB>"` did not run); one over 128 KiB is refused with E2BIG, not EFAULT
+    size_t big = 8192, huge = 129 * 1024;
+    char *arg = malloc(huge + 1);
+    int exec_ok = 0, too_big = 0;
+    if (arg) {
+        memset(arg, 'x', huge);
+        memcpy(arg, "exit 0;", 7);
+        arg[big] = 0;
+        pid_t c = fork();
+        if (c == 0) { execl("/bin/sh", "sh", "-c", arg, (char *)0); _exit(100 + errno % 100); }
+        int st = -1;
+        if (c > 0) waitpid(c, &st, 0);
+        exec_ok = c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 0;
+        if (!exec_ok) printf("(8 KiB: status %d) ", st);
+        arg[big] = 'x';
+        arg[huge] = 0;
+        c = fork();
+        if (c == 0) { execl("/bin/sh", "sh", "-c", arg, (char *)0); _exit(errno == E2BIG ? 7 : 100 + errno % 100); }
+        st = -1;
+        if (c > 0) waitpid(c, &st, 0);
+        too_big = c > 0 && WIFEXITED(st) && WEXITSTATUS(st) == 7;
+        if (!too_big) printf("(129 KiB: status %d) ", st);
+        free(arg);
+    }
+    printf("execve: Argument mit 8 KiB kommt an, ueber 128 KiB E2BIG %s\n", exec_ok && too_big ? "OK" : "FEHLER");
+    ok &= exec_ok && too_big;
     printf("Ergebnis: %s\n", ok ? "ALLES OK" : "FEHLER");
     return !ok;
 }
