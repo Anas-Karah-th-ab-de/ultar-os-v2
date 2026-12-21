@@ -366,6 +366,7 @@ fn the_format_question_takes_name_file_system_and_way() {
     // ext4 keeps 16 bytes (8 Arabic letters): still too long; FAT32 refuses Arabic
     choose(&mut app, Target::FileSystem, 2);
     assert_eq!(app.ask_state().unwrap().fs, FileSystem::Ext4);
+    name(&mut app, "صور");
     choose(&mut app, Target::FileSystem, 1);
     assert_eq!(
         app.ask_state().unwrap().name_error(),

@@ -28,7 +28,7 @@ pub mod contract {
     };
     pub use ultar_bus::messages::mesh::{Capability, MeshState, SendFile, SendOutcome};
     pub use ultar_bus::messages::volumes::{
-        Eject, EjectOutcome, Format, FormatOutcome, VolumesState,
+        Eject, EjectOutcome, FileSystem, Format, FormatOutcome, VolumesState,
     };
 }
 

@@ -43,6 +43,9 @@ pub enum Target {
     Background,
 }
 
+/// Below this width the question is laid out for a phone.
+const COMPACT: f32 = 600.0;
+
 /// The file systems in the order of the question (board DisksFormat).
 pub const FILE_SYSTEMS: [FileSystem; 3] = [FileSystem::ExFat, FileSystem::Fat32, FileSystem::Ext4];
 
@@ -482,13 +485,18 @@ impl DisksApp {
     /// erase in red.
     fn question(&mut self, ask: &Ask) -> Result<(), UiError> {
         let name = self.name_of(&ask.id);
+        // a phone: the choices as rows without their second line, the warning without the
+        // note on flash drives – the whole question fits the screen
+        let compact = self.ui.size().w < COMPACT;
         let root = self.ui.root();
         let title = Label::key_with("disks.confirm.title", &[("name", &name)]);
         let dialog = self.ui.add(root, Dialog::new(title).alert())?;
-        self.ui.add(
-            dialog,
-            Text::new(Label::key("disks.format.intro")).color(ColorRole::TextMuted),
-        )?;
+        if !compact {
+            self.ui.add(
+                dialog,
+                Text::new(Label::key("disks.format.intro")).color(ColorRole::TextMuted),
+            )?;
+        }
         let field = TextField::new(Label::key("disks.format.name"))
             .text(&ask.name)
             .labelled();
@@ -506,9 +514,15 @@ impl DisksApp {
             Label::key("disks.format.fs"),
             FILE_SYSTEMS.iter().map(|f| Label::data(fs_name(*f))).collect(),
         )
-        .layout(RadioLayout::Cards);
-        for (i, f) in FILE_SYSTEMS.iter().enumerate() {
-            fs = fs.detail(i, Label::key(fs_what(*f)));
+        .layout(if compact {
+            RadioLayout::List
+        } else {
+            RadioLayout::Cards
+        });
+        if !compact {
+            for (i, f) in FILE_SYSTEMS.iter().enumerate() {
+                fs = fs.detail(i, Label::key(fs_what(*f)));
+            }
         }
         let chosen = FILE_SYSTEMS.iter().position(|f| *f == ask.fs).unwrap_or(0);
         let fs = self.ui.add(dialog, fs.selected(chosen))?;
@@ -520,17 +534,24 @@ impl DisksApp {
                 Label::key("disks.confirm.full"),
             ],
         )
-        .layout(RadioLayout::CardRow)
-        .detail(0, Label::key("disks.format.quick_what"))
-        .detail(1, Label::key("disks.format.full_what"))
         .selected(usize::from(ask.wipe));
+        let erase = if compact {
+            erase.layout(RadioLayout::List)
+        } else {
+            erase
+                .layout(RadioLayout::CardRow)
+                .detail(0, Label::key("disks.format.quick_what"))
+                .detail(1, Label::key("disks.format.full_what"))
+        };
         let erase = self.ui.add(dialog, erase)?;
         self.buttons.push((erase, Target::Erase));
-        let warn = InfoBar::new(
+        let mut warn = InfoBar::new(
             Tone::Danger,
             Label::key_with("disks.format.lost", &[("name", &name)]),
-        )
-        .message(Label::key("disks.confirm.flash"));
+        );
+        if !compact {
+            warn = warn.message(Label::key("disks.confirm.flash"));
+        }
         self.ui.add(dialog, warn)?;
         let row = self
             .ui

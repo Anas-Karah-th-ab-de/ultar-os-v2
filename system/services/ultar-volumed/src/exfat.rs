@@ -219,7 +219,8 @@ mod tests {
         assert_eq!(boot_checksum(&[0u8; 512]), 0);
         let mut one = [0u8; 512];
         one[0] = 7;
-        assert_eq!(boot_checksum(&one), 7u32.rotate_right(511));
+        // 511 bytes follow, three of them left out: 508 turns
+        assert_eq!(boot_checksum(&one), 7u32.rotate_right(508));
         // the left-out bytes do not count
         one = [0u8; 512];
         one[112] = 99;
