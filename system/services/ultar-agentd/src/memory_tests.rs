@@ -343,7 +343,7 @@ fn what_was_read_in_a_request_is_never_kept() {
 #[test]
 fn the_tools_are_closed_where_the_person_would_expect() {
     let risk = |name: &str| tools::find(name).map(|t| (t.area, t.risk));
-    assert_eq!(tools::TOOLS.len(), 73);
+    assert_eq!(tools::TOOLS.len(), 74);
     assert_eq!(risk("remember"), Some((Area::Help, Risk::Changes)));
     assert_eq!(risk("recall"), Some((Area::Help, Risk::Reads)));
     assert_eq!(risk("forget"), Some((Area::Help, Risk::Dangerous)));
@@ -382,4 +382,85 @@ fn the_tools_are_closed_where_the_person_would_expect() {
             );
         }
     }
+}
+
+/// OFFEN-PLAN 5.3a: a task can be due; its reminder comes once, only for an open task whose
+/// time has come.
+#[test]
+fn a_due_task_is_reminded_once() {
+    let dir = home("due");
+    let book = Book::open(&dir);
+    // the due time: empty, or whole minutes from now up to a year
+    assert_eq!(due_in("", 100), Ok(None));
+    assert_eq!(due_in(" 2 ", 100), Ok(Some(220)));
+    for bad in ["0", "-5", "1.5", "soon", "527041"] {
+        assert!(due_in(bad, 100).is_err(), "{bad}");
+    }
+    assert_eq!(
+        book.task_add_due("call the bank", 100, Some(220)).unwrap(),
+        "added as task #1, due in 2 minutes"
+    );
+    book.task_add_due("water the plants", 100, Some(150))
+        .unwrap();
+    book.task_add("no time", 100).unwrap();
+    book.task_add_due("already done", 100, Some(110)).unwrap();
+    book.task_done(4).unwrap();
+    // nothing before its time; then each open one once
+    assert!(book.take_due(149).is_empty());
+    let first: Vec<String> = book
+        .take_due(150)
+        .into_iter()
+        .map(|(_, t)| t.text)
+        .collect();
+    assert_eq!(first, ["water the plants"]);
+    assert!(book.take_due(200).is_empty(), "once");
+    let later: Vec<u32> = book
+        .take_due(10_000)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect();
+    assert_eq!(later, [1]);
+    assert!(book.take_due(20_000).is_empty());
+}
+
+/// OFFEN-PLAN 5.3a: the person changes and removes entries by number; a task kept before due
+/// times existed reads as one without a time.
+#[test]
+fn the_person_edits_and_removes_entries_and_old_tasks_have_no_time() {
+    let dir = home("edit");
+    let book = Book::open(&dir);
+    book.task_add_due("call the bank", 100, Some(220)).unwrap();
+    book.take_due(10_000);
+    book.task_add("no time", 100).unwrap();
+    book.task_add("water", 100).unwrap();
+    book.task_add_due("already done", 100, Some(110)).unwrap();
+    // a task kept before due times existed reads as one without a time
+    std::fs::write(
+        dir.join("tasks/9.task"),
+        "{\"at\":1,\"text\":\"old\",\"done\":false}",
+    )
+    .unwrap();
+    let old = book.tasks().into_iter().find(|(id, _)| *id == 9).unwrap().1;
+    assert_eq!((old.due, old.reminded), (None, false));
+    // editing: one line, as kept; the time and the state stay
+    assert_eq!(book.edit(true, 1, "call  the\nbank today"), Ok(()));
+    let task = book.tasks().into_iter().find(|(id, _)| *id == 1).unwrap().1;
+    assert_eq!(
+        (task.text.as_str(), task.due, task.reminded),
+        ("call the bank today", Some(220), true)
+    );
+    assert_eq!(book.edit(true, 77, "x"), Err(Edit::NoEntry));
+    assert_eq!(book.edit(true, 1, " \n "), Err(Edit::BadText));
+    assert_eq!(
+        book.edit(true, 1, &"x".repeat(MAX_TEXT + 1)),
+        Err(Edit::BadText)
+    );
+    book.remember("the door code is 4711", 5).unwrap();
+    assert_eq!(book.edit(false, 1, "the door code is 1234"), Ok(()));
+    assert_eq!(book.notes()[0].1.text, "the door code is 1234");
+    // removing: one, none, all
+    assert_eq!(book.remove(false, Which::One(1)), 1);
+    assert_eq!(book.remove(false, Which::One(1)), 0);
+    assert_eq!(book.remove(true, Which::All), 5);
+    assert!(book.tasks().is_empty());
 }

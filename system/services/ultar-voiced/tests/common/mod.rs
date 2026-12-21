@@ -135,6 +135,11 @@ pub struct Bench {
 }
 
 impl Bench {
+    /// The folder the service takes its speech models from (`--models`).
+    pub fn models(&self) -> PathBuf {
+        self.dir.join("models")
+    }
+
     /// The lock screen on the bench's bus (it says whether the session is locked).
     pub fn lock_screen(&self) -> Client {
         self._world.client("system.lock")

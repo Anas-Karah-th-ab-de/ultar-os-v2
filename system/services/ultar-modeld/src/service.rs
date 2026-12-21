@@ -1,15 +1,17 @@
-//! The bus side: `model.state` (retained), `model.install` and `model.scan`.
+//! The bus side: `model.state` (retained), `model.install`, `model.remove` and `model.scan`.
 //!
 //! An installation is a question first: an administrator confirms pack, size, licence and
 //! drive in the system dialog (`sysdialog.authenticate` with the subject of exactly that
-//! installation). Only then does the job's thread copy and check.
+//! installation). Only then does the job's thread copy and check. A removal is asked the same
+//! way (pack, size) before a file goes.
 
 use crate::job::{self, Progress, Shared};
 use crate::packs::{self, installable, Look};
 use std::path::PathBuf;
 use std::time::Duration;
 use ultar_bus::messages::model::{
-    Failure, Install, ModelState, Phase, Refusal, Scan, Started, CONFIRM_INSTALL, SERVICE,
+    Failure, Install, ModelState, Phase, Refusal, Remove, Scan, Started, CONFIRM_INSTALL,
+    CONFIRM_REMOVE, SERVICE,
 };
 use ultar_bus::messages::sysdialog::{ActionSubject, AuthResult, Authenticate};
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
@@ -71,6 +73,14 @@ pub fn subject(found: &Found) -> ActionSubject {
             ("licence", &pack.licence),
             ("drive", &drive_of(found)),
         ],
+    )
+}
+
+/// What the administrator confirms before a removal: the pack and its size on the device.
+pub fn removal_subject(name: &str, bytes: u64) -> ActionSubject {
+    ActionSubject::new(
+        CONFIRM_REMOVE,
+        &[("name", name), ("size", &size_text(bytes))],
     )
 }
 
@@ -186,6 +196,65 @@ impl ModelD {
         }
     }
 
+    /// Checks the request; on success the question goes to the system dialog, and only a yes
+    /// removes the pack's files.
+    fn remove(&mut self, ask: &Remove, bus: &Bus<'_, Self>) -> Started {
+        let refused = |refusal| Started { ok: false, refusal };
+        if self.busy() {
+            return refused(Refusal::Busy);
+        }
+        self.look();
+        let Some(pack) = self
+            .state
+            .packs
+            .iter()
+            .find(|p| p.id == ask.id && p.installed)
+            .cloned()
+        else {
+            return refused(Refusal::Unknown);
+        };
+        let name = if pack.name.is_empty() {
+            pack.id.clone()
+        } else {
+            pack.name.clone()
+        };
+        let subject = removal_subject(&name, self.store().installed_bytes(&pack.id));
+        self.set_progress(Phase::Confirming, Failure::None);
+        self.state.job = pack.id.clone();
+        let question = Authenticate {
+            app_id: APP_ID.to_owned(),
+            app_name: name,
+            action: subject.text(),
+            subject: Some(subject),
+        };
+        let (store, id) = (self.store(), pack.id);
+        let asked = bus.later(move |client| {
+            let yes = client
+                .call(&question, CONFIRM_TIME)
+                .is_ok_and(|r| r.result == AuthResult::Authorized);
+            // a few unlinks: done here, before the service hears of it
+            let removed = yes.then(|| store.remove(&id).is_ok_and(|gone| gone));
+            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                match removed {
+                    None => service.set_progress(Phase::Failed, Failure::Declined),
+                    Some(true) => service.set_progress(Phase::Idle, Failure::None),
+                    Some(false) => service.set_progress(Phase::Failed, Failure::Io),
+                }
+                service.look();
+                service.publish(bus);
+            })
+        });
+        if !asked {
+            self.set_progress(Phase::Idle, Failure::None);
+            return refused(Refusal::Busy);
+        }
+        self.publish(bus);
+        Started {
+            ok: true,
+            refusal: Refusal::None,
+        }
+    }
+
     fn confirmed(&mut self, yes: bool, found: Found, bus: &Bus<'_, Self>) {
         if !yes {
             self.set_progress(Phase::Failed, Failure::Declined);
@@ -214,6 +283,13 @@ impl Service for ModelD {
         let reply = match request.method() {
             m if m == Install::METHOD => match request.decode::<Install>() {
                 Ok(ask) => self.install(&ask, bus),
+                Err(_) => {
+                    let _ = request.fail(ErrorCode::BadPayload);
+                    return;
+                }
+            },
+            m if m == Remove::METHOD => match request.decode::<Remove>() {
+                Ok(ask) => self.remove(&ask, bus),
                 Err(_) => {
                     let _ = request.fail(ErrorCode::BadPayload);
                     return;

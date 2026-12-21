@@ -9,8 +9,12 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::agent::{Answer, Ask, StepOutcome, ACT_KEY, INCOGNITO_KEY};
+use ultar_bus::messages::agent::{
+    Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, StepOutcome,
+    ACT_KEY, INCOGNITO_KEY,
+};
 use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
@@ -32,6 +36,15 @@ publish = ["llm.state", "settings.changed"]
 [[rule]]
 identity = "system.shell"
 call = ["agent.ask"]
+subscribe = ["agent.card"]
+
+[[rule]]
+identity = "system.lock"
+publish = ["lock.state"]
+
+[[rule]]
+identity = "app.settings"
+call = ["agent.memory", "agent.memory_forget", "agent.memory_edit"]
 "#;
 
 #[derive(Default)]
@@ -46,7 +59,7 @@ struct Seen {
 }
 
 struct Bench {
-    _world: World,
+    world: World,
     _daemon: Daemon,
     shell: Client,
     stand_in: Client,
@@ -98,7 +111,13 @@ fn serve(world: &World, seen: &Arc<Seen>) {
 }
 
 fn bench(tag: &str) -> Bench {
-    let ids = ["system.agentd", "system.stand_in", "system.shell"];
+    let ids = [
+        "system.agentd",
+        "system.stand_in",
+        "system.shell",
+        "system.lock",
+        "app.settings",
+    ];
     let world = World::new(tag, POLICY, &ids);
     let seen = Arc::new(Seen::default());
     serve(&world, &seen);
@@ -120,7 +139,7 @@ fn bench(tag: &str) -> Bench {
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     Bench {
         shell: world.client("system.shell"),
-        _world: world,
+        world,
         _daemon: daemon,
         stand_in,
         seen,
@@ -296,4 +315,91 @@ fn incognito_keeps_nothing_and_gives_no_model_a_kept_word() {
     incognito(&b, false);
     ask(&b, &tool("recall", "about", ""), StepOutcome::Done);
     assert!(leaked(&b));
+}
+
+/// OFFEN-PLAN 5.3a: Settings reads, changes and removes what the helper keeps, by number; a
+/// task added with a due time carries it.
+#[test]
+fn settings_reads_changes_and_removes_entries() {
+    let b = bench("agent-memory-settings");
+    let settings = b.world.client("app.settings");
+    let script = [
+        "{\"tool\":\"task_add\",\"args\":{\"text\":\"call the bank\",\"due\":\"30\"}}",
+        "{\"say\":\"ok\"}",
+    ];
+    ask(&b, &script, StepOutcome::Done);
+    let note = tool("remember", "text", "the door code is 4711");
+    ask(&b, &note, StepOutcome::Done);
+    let list = call(&settings, &Memory {}).unwrap();
+    assert!(!list.kept_nowhere);
+    assert_eq!(list.notes[0].text, "the door code is 4711");
+    let task = &list.tasks[0];
+    assert_eq!((task.id, task.text.as_str()), (1, "call the bank"));
+    let due = task.due.unwrap();
+    assert!(
+        (task.at + 30 * 60..=task.at + 31 * 60).contains(&due),
+        "{task:?}"
+    );
+    // the person changes a note and removes it
+    let edit = |id: u32, text: &str| MemoryEdit {
+        kind: MemoryKind::Note,
+        id,
+        text: text.into(),
+    };
+    let done = call(&settings, &edit(1, "the door code is 1234")).unwrap();
+    assert_eq!(done, MemoryEdited::Done);
+    assert_eq!(
+        call(&settings, &edit(9, "x")).unwrap(),
+        MemoryEdited::NoEntry
+    );
+    assert_eq!(
+        call(&settings, &edit(1, " ")).unwrap(),
+        MemoryEdited::BadText
+    );
+    let note = std::fs::read_to_string(b.state.join("memory/1.note")).unwrap();
+    assert!(note.contains("1234") && !note.contains("4711"), "{note}");
+    let forget = |kind, id| MemoryForget { kind, id };
+    let one = forget(MemoryKind::Note, Some(1));
+    assert_eq!(call(&settings, &one).unwrap().removed, 1);
+    assert_eq!(call(&settings, &one).unwrap().removed, 0);
+    assert!(files(&b, "memory").is_empty());
+    let all = forget(MemoryKind::Task, None);
+    assert_eq!(call(&settings, &all).unwrap().removed, 1);
+    assert!(files(&b, "tasks").is_empty());
+}
+
+/// OFFEN-PLAN 5.3a: a task whose time has come shows once as a reminder card – not while the
+/// session is locked; one not yet due shows nothing.
+#[test]
+fn a_due_task_shows_as_a_card_once_and_not_while_locked() {
+    let b = bench("agent-memory-reminder");
+    std::fs::create_dir_all(b.state.join("tasks")).unwrap();
+    let past = "{\"at\":1,\"text\":\"water the plants\",\"done\":false,\"due\":2}";
+    std::fs::write(b.state.join("tasks/2.task"), past).unwrap();
+    let later = "{\"at\":1,\"text\":\"later\",\"done\":false,\"due\":99999999999}";
+    std::fs::write(b.state.join("tasks/3.task"), later).unwrap();
+    let cards = b.shell.subscribe::<Card>().unwrap();
+    let lock = b.world.client("system.lock");
+    let reminders = |wait: Duration| {
+        let mut seen = Vec::new();
+        let end = std::time::Instant::now() + wait;
+        while let Some(left) = end.checked_duration_since(std::time::Instant::now()) {
+            if let Ok(card) = cards.recv_timeout(left) {
+                if card.text.key == "agent.reminder" {
+                    seen.push(card.text.args.clone());
+                }
+            }
+        }
+        seen
+    };
+    // locked: no card (the helper ticks every 5 s)
+    lock.publish(&LockStatus { locked: true }).unwrap();
+    assert!(reminders(Duration::from_secs(7)).is_empty());
+    let shown = std::fs::read_to_string(b.state.join("tasks/2.task")).unwrap();
+    assert!(!shown.contains("\"reminded\":true"), "{shown}");
+    // open: the card, once
+    lock.publish(&LockStatus { locked: false }).unwrap();
+    let seen = reminders(Duration::from_secs(12));
+    let words = ultar_bus::TextArg::Verbatim("water the plants".into());
+    assert_eq!(seen, [[words]]);
 }

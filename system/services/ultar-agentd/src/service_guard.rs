@@ -15,6 +15,10 @@ use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::{ErrorCode, IncomingRequest, RawEvent, Text, TextArg};
 use ultar_svckit::Bus;
 
+// what it keeps for the person: Settings' calls about it, reminders (OFFEN-PLAN 5.3a)
+#[path = "service_memory.rs"]
+mod memory_side;
+
 /// What guards the helper's changes.
 #[derive(Default)]
 pub(super) struct Guard {
@@ -32,6 +36,11 @@ impl Guard {
             audit,
             ..Self::default()
         }
+    }
+
+    /// The lock screen told that the session is open (not locked, not unknown).
+    pub(super) fn session_open(&self) -> bool {
+        self.device_locked == Some(false)
     }
 }
 

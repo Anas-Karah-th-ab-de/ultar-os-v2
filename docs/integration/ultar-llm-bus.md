@@ -1,6 +1,6 @@
 # ultar-llm-bus – das Sprachmodell am Systembus
 
-Stand: 13.12.2026 · geprüft gegen `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
+Stand: 21.12.2026 · geprüft gegen `main` 93c369e (Antwort Stück für Stück, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -24,6 +24,8 @@ Crate `system/services/ultar-llm-bus` (`src/backend.rs` Weg zum Modell-Dienst, `
 |---|---|---|
 | `llm.state` | Thema, gehalten | `ready`, `model`, `class` (klein, mittel, groß) |
 | `llm.complete` | Aufruf | `system`, `prompt`, `max_tokens` → `ok`, `text` |
+| `llm.complete_stream` (seit 21.12.2026) | Aufruf | wie `llm.complete`, dazu `stream` (Nummer des Aufrufers) → die ganze Antwort wie bei `llm.complete` |
+| `llm.piece` (seit 21.12.2026) | Thema, nicht gehalten | `stream`, `seq` (ab 0), `text` (ganze Zeichen, höchstens 512 Bytes): die nächsten Worte, solange das Modell schreibt |
 
 ### Im Abbild
 
@@ -40,8 +42,16 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
 - Klasse nach Dateigröße: bis 1,7 GB klein, bis 5,8 GB mittel, darüber groß.
 - `llm.complete` geht als `/v1/chat/completions` weiter; Wartezeit `think_time(max_tokens)`: 110 s, bei vielen erbetenen Token 0,1 s je Token (die Werkstatt des Helfers bittet um 4096 Token → 410 s); Antwort höchstens 32 KiB (seit 13.12.2026, vorher 16 KiB).
 - Läuft der Modell-Dienst nicht, heißt der Zustand „kein Modell“ und jeder Aufruf endet mit `ok = false`.
-- Die Anfrage geht mit `"stream": false` an den Modell-Dienst (`src/backend.rs`): die Antwort kommt als Ganzes,
-  `llm.complete` hat kein Teilstück.
+- `llm.complete` geht mit `"stream": false` an den Modell-Dienst (`src/backend.rs`): die Antwort kommt als Ganzes.
+- `llm.complete_stream` (OFFEN-PLAN 5.1b) geht mit `"stream": true`: der Modell-Dienst schickt Server-Sent Events
+  (`data: {…delta.content…}`, am Ende `data: [DONE]`, `ultar-llm` `src/http.rs`); `Backend::complete_stream_with`
+  liest Zeile für Zeile (`stream_line`), der Dienst sammelt die Worte zu Stücken (`Pieces`: höchstens 512 Bytes oder
+  150 ms) und veröffentlicht sie als `llm.piece` mit der Nummer des Aufrufers, in Reihenfolge. Die Antwort auf den
+  Aufruf ist der ganze Text; bricht der Strom ab (Fehlerzeile, kein `[DONE]`, Zeit um), ist sie `ok = false`, auch wenn
+  schon Stücke kamen. Höchstens 32 KiB wie sonst.
+- Bus-Regel: nur `system.llmbus` veröffentlicht `llm.piece`, nur `system.agentd` folgt dem Thema und ruft
+  `llm.complete_stream` (Test `only_the_helper_reads_an_answer_while_the_model_writes_it`). Der Helfer selbst nutzt den
+  Aufruf noch nicht: seine Antworten sind JSON-Schritte; die Worte auf der Karte fehlen (OFFEN-PLAN 5.1b).
 
 ### Der Modell-Dienst läuft, wenn die Person ihn eingeschaltet hat
 
@@ -84,11 +94,14 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
 Modell-Dienst; `place.rs` 3; `choice.rs` 1; `service.rs` 1) und 5 Tests als echter Prozess am Testbus gegen einen
 Ersatz der Buchse (`tests/process.rs`: Zustand und weitergereichter Aufruf, ohne Modell-Dienst, Schalter,
 Modellgröße, Modellordner). Im Dienst-Verwalter: wer schalten darf und welche Dienstdatei `switch` haben darf.
-Am 10.12.2026 mit `cargo test --locked -p ultar-llm-bus` alle 15 grün (Linux).
+Am 10.12.2026 mit `cargo test --locked -p ultar-llm-bus` alle 15 grün (Linux). Seit 21.12.2026 dazu
+`stream_line` (Zeilen des Stroms), `Pieces` (Stücke aus ganzen Zeichen, in Reihenfolge) und als Prozess
+`an_answer_arrives_piece_by_piece_and_whole` (Stücke ergeben zusammen die Antwort; Abbruch mitten im Strom → keine
+Antwort). Gegen den echten `ultar-llm` nicht gelaufen.
 
 ## Offen
 
-- siehe OFFEN-PLAN 5.1b – Antwort Stück für Stück (Vertrag für Teilstücke am Bus).
+- siehe OFFEN-PLAN 5.1b – Antwort Stück für Stück: der Helfer und seine Karte.
 - siehe OFFEN-PLAN 5.1c – `ultar-llm` und Dienstdatei am Gerät nachsehen.
 - siehe OFFEN-PLAN 5.1a – Modell als Vorgabe.
 - siehe OFFEN-PLAN 5.14 – Modellpakete der Ersteinrichtung (signiert, Netz oder USB-Stick).

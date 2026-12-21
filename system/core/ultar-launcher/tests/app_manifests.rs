@@ -38,8 +38,9 @@ fn base_app_manifests_parse() {
 }
 
 /// Ultar Office (external/ibis-office/host): its manifest declares the helper's door as the
-/// app's `[service]` – a program of the package that the launcher never restarts (it leaves
-/// when nobody needs it and is started on request) – and the bus for it.
+/// app's `[service]` – a program of the package that the launcher never restarts and never starts
+/// with the session (`start = "on-call"`: it leaves when nobody needs it and is started on
+/// request) – and the bus for it.
 #[test]
 fn the_office_suite_declares_its_service_for_the_helper() {
     use ultar_launcher::manifest::Restart;
@@ -56,8 +57,8 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     let manifest = Manifest::parse(with.as_bytes()).unwrap();
     assert_eq!(manifest.id.as_str(), "office-suite");
     let (program, restart, on_call) = manifest.service.unwrap();
-    // not yet "on-call": a launcher from before that key refuses the manifest (ultar-app.toml says so)
-    assert!(!on_call);
+    // started only when the helper asks for it, never with the session (OFFEN-PLAN 5.9)
+    assert!(on_call);
     assert_eq!(program.exec, "/app/ultar-office-agent");
     assert!(program.args.is_empty());
     assert_eq!(restart, Restart::Never);
