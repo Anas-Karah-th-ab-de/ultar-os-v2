@@ -278,3 +278,37 @@ fn log_flow_saves_and_reports_the_path() {
     ));
     assert!(s.store.log_saved.is_some());
 }
+
+/// The page of an app that is not installed names the catalogue's download size instead of the
+/// dash (G1 18.12., OFFEN-PLAN 11.24 (e)); without a size in the catalogue it stays the dash
+/// (counter-check, never a guess).
+#[test]
+fn the_app_page_shows_the_download_size_of_the_catalogue() {
+    use ultar_store::catalog::Catalog;
+    let text = include_str!("fixtures/sample-catalog.toml").replacen(
+        "package = \"media.uap\"",
+        "package = \"media.uap\"\nsize_download = 3145728",
+        1,
+    );
+    let page = |text: &str| {
+        let mut store = ultar_store::state::Store::new();
+        store.event(StoreEvent::CatalogLoaded(Ok(
+            ultar_store::source::LoadedCatalog {
+                catalog: Catalog::parse(text).expect("catalogue"),
+                verified: true,
+                signer: Some("test-key".into()),
+                dir: Some("/stick".into()),
+            },
+        )));
+        let mut s = Scene::new(store, Lang::En, common::dark(), common::COMPACT);
+        s.store.act(StoreAction::Open("media".into()));
+        s.rebuild();
+        s.a11y_texts()
+    };
+    let tr = ultar_store::i18n::full_translator(Lang::En).unwrap();
+    let size = ultar_i18n::units::format_size(3_145_728, &tr);
+    let with = page(&text);
+    assert!(with.iter().any(|t| t.contains(&size)), "{size} in {with:?}");
+    let without = page(include_str!("fixtures/sample-catalog.toml"));
+    assert!(!without.iter().any(|t| t.contains(&size)));
+}

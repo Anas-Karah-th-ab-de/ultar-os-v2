@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -231,6 +231,9 @@ Messung stammt vom Entwicklungsrechner (WSL), nicht vom Handy.
 Nicht gelaufen: auf einem echten Gerät (Handy, Compositor). Alle Prüfungen laufen ohne Bildschirm; die
 Bilder von `tests/window.rs` hat noch niemand angesehen; die
   Tests prüfen nur Inhalt, weißes Papier, Spiegelung und Zustände.
+- 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Linux): Esc schließt die Verlust-Meldung (nur „OK“) wie „OK“, die App
+  behält keine Frage, die niemand sieht (`tests/input.rs`
+  `a_file_with_parts_the_model_cannot_keep_warns_and_keeps_the_original`).
 
 ## Offen
 

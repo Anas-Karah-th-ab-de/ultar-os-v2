@@ -268,6 +268,15 @@ pub fn app_menu(app: &App, m: &Mobile, place: Place) -> Menu {
         Place::Folder => items.push(MenuItem::new(menu::OUT, Label::key("mobile.menu.out"))),
         Place::Dock | Place::List => {}
     }
+    // as `apps.app` of the desktop (CLICKS `mobile.app`): details and removal open the app's
+    // page in the Store, which holds the right to uninstall; an app of the system stays
+    items.push(MenuItem::new(menu::DETAILS, Label::key("mobile.menu.details")).separated());
+    let remove = MenuItem::new(menu::REMOVE, Label::key("mobile.menu.remove")).danger();
+    items.push(if app.key.is_some() {
+        remove.disabled()
+    } else {
+        remove
+    });
     Menu::new(items)
 }
 

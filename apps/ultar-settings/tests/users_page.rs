@@ -83,7 +83,21 @@ fn the_installers_user_is_listed_and_managed_through_the_account_service() {
     // A new password for the installer's user goes to the account service.
     let password = app.view.node(Act::UserPassword(0)).expect("password");
     click(&mut app, password);
-    fill_and_confirm(&mut app, &["new-pass-1", "new-pass-1"]);
+    // a password guessed quickly is refused in the dialog, nothing is sent (OFFEN-PLAN 11.23 (c))
+    let before = log(&world).len();
+    fill_and_confirm(&mut app, &["password1", "password1"]);
+    assert_eq!(log(&world).len(), before, "{:?}", log(&world));
+    assert!(app.state.dialog.as_ref().is_some_and(|d| d.error.is_some()));
+    assert!(
+        shows(&mut app, "too easy to guess"),
+        "{:?}",
+        texts(&mut app)
+    );
+    for field in 0..2 {
+        let node = app.view.node(Act::DialogField(field)).expect("field");
+        app.ui.set_text(node, "").unwrap();
+    }
+    fill_and_confirm(&mut app, &["Zeder-Mond-48!", "Zeder-Mond-48!"]);
     assert_eq!(
         log(&world).last().expect("call"),
         "account.user_password anas"
