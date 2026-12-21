@@ -110,6 +110,9 @@ impl Handover {
 
     /// Ends the receiving of `ticket`: the whole file gets its name, anything else goes.
     pub fn keep(&self, caller: &str, ticket: u64, keep: bool) -> Result<FileKeepReply, Refusal> {
+        if ticket == FILE_KEEP_ALL {
+            return self.drop_all(caller, keep);
+        }
         let part = {
             let mut receiving = lock(&self.receiving);
             let found = receiving
@@ -129,6 +132,29 @@ impl Handover {
             let _ = unlinkat(&dir, hidden.as_str(), AtFlags::empty());
         }
         kept.map(|uri| FileKeepReply { uri })
+    }
+
+    /// [`FILE_KEEP_ALL`]: removes every part file `caller` still has open (its receiving
+    /// ended with it). Only with `keep = false`; other callers' files stay.
+    fn drop_all(&self, caller: &str, keep: bool) -> Result<FileKeepReply, Refusal> {
+        if keep {
+            return Err(Refusal::Invalid);
+        }
+        let gone: Vec<u64> = {
+            let mut receiving = lock(&self.receiving);
+            let (gone, kept): (Vec<Part>, Vec<Part>) = std::mem::take(&mut receiving.open)
+                .into_iter()
+                .partition(|p| p.caller == caller);
+            receiving.open = kept;
+            gone.into_iter().map(|p| p.ticket).collect()
+        };
+        if !gone.is_empty() {
+            let dir = self.folder(RECEIVE_AREA, &[])?;
+            for ticket in gone {
+                let _ = unlinkat(&dir, part_name(ticket).as_str(), AtFlags::empty());
+            }
+        }
+        Ok(FileKeepReply { uri: None })
     }
 
     /// Names the whole part file in the folder the person chose – opened again now, one name
