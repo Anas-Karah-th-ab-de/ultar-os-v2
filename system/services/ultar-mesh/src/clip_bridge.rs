@@ -424,3 +424,27 @@ fn hand_over(done: Reading, deliver: &dyn Fn(Copied) -> bool) -> bool {
     };
     copied.is_none_or(deliver)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offer(mime: &'static str, data: &[u8], from: &str) -> Offer {
+        Offer {
+            mime,
+            data: data.to_vec(),
+            from: from.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_origin_names_the_device_kind_and_size() {
+        let text = origin_of(&offer(CLIP_TEXT_MIME, "نص قصير".as_bytes(), "KM One")).unwrap();
+        assert_eq!((text.device.as_str(), text.image, text.size), ("KM One", false, 7));
+        let png = origin_of(&offer(CLIP_IMAGE_MIME, &[0u8; 300], "desk")).unwrap();
+        assert_eq!((png.image, png.size), (true, 300));
+        // counter-check: without a name nothing is named (an unknown device says nothing)
+        assert_eq!(origin_of(&offer(CLIP_TEXT_MIME, b"x", "")), None);
+        assert_eq!(origin_of(&offer(CLIP_TEXT_MIME, b"x", " \n")), None);
+    }
+}
