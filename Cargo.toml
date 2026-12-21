@@ -165,7 +165,7 @@ members = [
 # drivers/kernel/iwl, drivers/kernel/iwl-pcie: the Wi-Fi driver of the kernel (own workspaces), also
 # the code of ultar-wlantreiber; drivers/kernel/intel-npu: the NPU logic of the kernel (own workspace),
 # also the code of ultar-npu-treiber
-exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu"]
+exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
 
 [workspace.package]
 version = "0.9.10"

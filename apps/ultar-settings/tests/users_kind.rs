@@ -73,7 +73,7 @@ fn the_new_user_kind_follows_the_setting() {
         shown.iter().any(|t| t.contains("administrator rights")),
         "the dialog says the kind: {shown:?}"
     );
-    for (field, text) in [(0, "omar"), (1, "sesame-1"), (2, "sesame-1")] {
+    for (field, text) in [(0, "omar"), (1, "Zeder-Mond-48!"), (2, "Zeder-Mond-48!")] {
         let node = app.view.node(Act::DialogField(field)).expect("field");
         click(&mut app, node);
         type_text(&mut app, text);

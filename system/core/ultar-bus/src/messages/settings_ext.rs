@@ -338,6 +338,20 @@ pub struct StoreReport {
     pub notices: Vec<StoreNotice>,
 }
 
+/// `settings.write_state` – whether the accepted values reached the disk (retained). A write
+/// that fails after the call was answered (disk full, folder not writable) sets `failed`; the
+/// values stay in effect and queued, and the service tries again with growing pauses. The
+/// next successful write publishes `failed: false` once (OFFEN-PLAN 1.6).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct WriteState {
+    /// The last write failed and changes are still waiting.
+    pub failed: bool,
+    /// Bus code of the failure (`code::STORE_FAILED`), 0 when writing works again.
+    pub code: u32,
+    /// Message for the user, when a write failed.
+    pub text: Option<Text>,
+}
+
 message!(
     Reset,
     ResetReply,
@@ -351,7 +365,8 @@ message!(
     Shutdown,
     PendingConfirmation,
     PendingResolved,
-    StoreReport
+    StoreReport,
+    WriteState
 );
 
 call!(Reset, "reset", ResetReply);
@@ -367,6 +382,11 @@ impl Topic for PendingConfirmation {
 
 impl Topic for PendingResolved {
     const TOPIC: &'static str = "settings.pending_resolved";
+}
+
+impl Topic for WriteState {
+    const TOPIC: &'static str = "settings.write_state";
+    const RETAINED: bool = true;
 }
 
 impl Topic for StoreReport {

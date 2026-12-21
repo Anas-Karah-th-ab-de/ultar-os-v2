@@ -290,7 +290,7 @@ fn shortcut_chosen(s: &mut Shell, index: usize, id: u32) -> Outcome {
             } else {
                 pinned.push(app);
             }
-            Outcome::surfaces()
+            Outcome::pins_kept()
         }
         shortcut::REMOVE => {
             s.d.places.remove(index);

@@ -37,7 +37,7 @@ fn a_combo_device_is_found_switched_to_boot_and_enabled() {
     assert_eq!(send, vec![h(&[0x04, 0x19, 0, 0x30, 0])]);
     let (send, _) = c.pdu(&[0x05, 1, 0x19, 0, 0x02, 0x29]);
     assert_eq!(send, vec![h(&[0x12, 0x19, 0, 1, 0])]);
-    let (_, notes) = c.pdu(&[0x13]);
+    let (send, notes) = c.pdu(&[0x13]);
     assert_eq!(
         notes,
         vec![Note::Ready {
@@ -45,6 +45,15 @@ fn a_combo_device_is_found_switched_to_boot_and_enabled() {
             mouse: true
         }]
     );
+    // the battery service (0x000c-0x000f) was listed: its characteristics, then its level
+    assert_eq!(send, vec![h(&[0x08, 0x0c, 0, 0x0f, 0, 0x03, 0x28])]);
+    let (send, _) = c.pdu(&[0x09, 7, 0x0d, 0, 0x12, 0x0e, 0, 0x19, 0x2a]);
+    assert_eq!(send, vec![h(&[0x0A, 0x0e, 0])]);
+    let (send, notes) = c.pdu(&[0x0B, 87]);
+    assert!(send.is_empty());
+    assert_eq!(notes, vec![Note::Battery(87)]);
+    // asked once: a second answer is not taken
+    assert!(c.pdu(&[0x0B, 50]).1.is_empty());
     let (_, notes) = c.pdu(&[0x1B, 0x14, 0, 0, 0, 4, 0, 0, 0, 0, 0]);
     assert_eq!(notes, vec![Note::Keyboard(vec![0, 0, 4, 0, 0, 0, 0, 0])]);
     let (_, notes) = c.pdu(&[0x1B, 0x18, 0, 1, 2, 3]);
@@ -54,6 +63,39 @@ fn a_combo_device_is_found_switched_to_boot_and_enabled() {
     // The peer's requests to our empty server.
     assert_eq!(c.pdu(&[0x02, 0x00, 0x02]).0, vec![h(&[0x03, 23, 0])]);
     assert_eq!(c.pdu(&[0x0A, 3, 0]).0, vec![h(&[0x01, 0x0A, 3, 0, 0x06])]);
+}
+
+#[test]
+fn a_refused_battery_read_leaves_the_input_running() {
+    let (mut c, _) = Hogp::start();
+    c.pdu(&[
+        0x11, 6, 0x0c, 0, 0x0f, 0, 0x0f, 0x18, 0x10, 0, 0x30, 0, 0x12, 0x18,
+    ]);
+    c.pdu(&[0x09, 7, 0x13, 0, 0x12, 0x14, 0, 0x22, 0x2a]);
+    c.pdu(&[0x01, 0x08, 0x15, 0, 0x0A]);
+    c.pdu(&[0x05, 1, 0x15, 0, 0x02, 0x29]);
+    let (send, _) = c.pdu(&[0x13]);
+    assert_eq!(send.len(), 1, "battery asked");
+    // the device needs authentication for it: refused, nothing more asked
+    let (send, notes) = c.pdu(&[0x01, 0x08, 0x0c, 0, 0x05]);
+    assert!(send.is_empty() && notes.is_empty());
+    assert!(c.ready());
+    // the input still comes (gegenprobe to a failure before Ready, which ends everything)
+    let (_, notes) = c.pdu(&[0x1B, 0x14, 0, 0, 0, 4, 0, 0, 0, 0, 0]);
+    assert_eq!(notes.len(), 1);
+    // a level handle outside the battery service is not read
+    let (mut d, _) = Hogp::start();
+    d.pdu(&[
+        0x11, 6, 0x0c, 0, 0x0f, 0, 0x0f, 0x18, 0x10, 0, 0x30, 0, 0x12, 0x18,
+    ]);
+    d.pdu(&[0x09, 7, 0x13, 0, 0x12, 0x14, 0, 0x22, 0x2a]);
+    d.pdu(&[0x01, 0x08, 0x15, 0, 0x0A]);
+    d.pdu(&[0x05, 1, 0x15, 0, 0x02, 0x29]);
+    d.pdu(&[0x13]);
+    assert!(d
+        .pdu(&[0x09, 7, 0x0d, 0, 0x12, 0x40, 0, 0x19, 0x2a])
+        .0
+        .is_empty());
 }
 
 #[test]
@@ -89,7 +131,7 @@ fn hostile_pdus_never_panic() {
             let len = (next() % 40) as usize;
             let mut pdu: Vec<u8> = (0..len).map(|_| next() as u8).collect();
             if let Some(op) = pdu.first_mut() {
-                *op = [0x11, 0x09, 0x05, 0x13, 0x01, 0x1B][(*op % 6) as usize];
+                *op = [0x11, 0x09, 0x05, 0x13, 0x01, 0x1B, 0x0B][(*op % 7) as usize];
             }
             let _ = c.pdu(&pdu);
         }
