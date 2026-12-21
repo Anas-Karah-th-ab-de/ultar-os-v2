@@ -474,9 +474,11 @@ static void g_sysfilter_zaehler(void) {
     bits[110 / 8] &= (unsigned char)~(1u << (110 % 8));
     if (prctl(0x554c5205, (unsigned long)bits, 0, 0, 0) != 0) _exit(5);
     if (syscall(SYS_getppid) != -1 || errno != EPERM) _exit(6);
-    lseek(fd, 0, SEEK_SET);
-    n = read(fd, buf, sizeof buf - 1);
+    /* the file's text is made when it is opened: open it again */
     close(fd);
+    fd = open("/proc/ultar/sysfilter", O_RDONLY);
+    n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
     if (n <= 0) _exit(7);
     buf[n] = 0;
     unsigned long nach = 0;

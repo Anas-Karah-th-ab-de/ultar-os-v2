@@ -94,6 +94,9 @@ jobs:
       - name: One version for everything shipped (OFFEN-PLAN 7.29 a)
         run: python3 -I tools/release/versionen.py --selbsttest && python3 -I tools/release/versionen.py
 
+      - name: Release gate and change log of release.yml (P4.10, P7.11)
+        run: python3 -I tools/release/release-tor.py --selbsttest
+
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         run: python3 -I tools/ci/binaerdateien.py
 
