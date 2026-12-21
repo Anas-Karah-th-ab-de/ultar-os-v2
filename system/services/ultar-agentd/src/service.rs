@@ -526,6 +526,9 @@ impl Service for AgentService {
             self.undo(request, bus);
             return;
         }
+        let Some(request) = self.memory_request(request) else {
+            return;
+        };
         if request.method() == ClearActivity::METHOD {
             let ok = self.log.clear();
             // the list goes, the audit log keeps every step – and that the list was cleared
@@ -591,5 +594,6 @@ impl Service for AgentService {
         self.reset_incognito(bus);
         self.look(bus);
         self.run_due_flow(bus);
+        self.remind_due(bus);
     }
 }

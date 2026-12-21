@@ -1,6 +1,6 @@
 # ultar-modeld – Modellpakete des Helfers einrichten
 
-Stand: 15.12.2026 · Beleg: Linux (Unit-Tests, Bau auf server1); am Gerät noch nicht gelaufen · gehört zu
+Stand: 21.12.2026 · geprüft gegen `main` 93c369e (Entfernen, Zweig `offen/fn5-helfer`) · Beleg: Linux (Unit-Tests, Bau auf server1; Entfernen 21.12.2026 als Prozess am Testbus); am Gerät noch nicht gelaufen · gehört zu
 [../architecture/adr-modellpakete.md](../architecture/adr-modellpakete.md) (Schritte 2 und 3), OFFEN-PLAN 5.14a/5.14b
 
 ## Zweck
@@ -20,16 +20,22 @@ Vertrag `model` (`system/core/ultar-bus/src/messages/model.rs`):
 |---|---|
 | Thema `model.state` (behalten) | Pakete (Id, Version, Name, Stufe, Größe, Lizenz, Speicherbedarf, Passung, Ort, installiert), Zahl der abgelehnten Manifeste, Gerät (Speicher, Vulkan, frei), Auftrag (Phase, Paket, Bytes, Grund eines Fehlers) |
 | `model.install {id}` | prüft Passung und ob schon ein Auftrag läuft, fragt dann `sysdialog.authenticate` mit dem Gegenstand `model.confirm.install` (Name, Größe, Lizenz, Laufwerk – gezeigt und an die Freigabe gebunden); die Antwort kommt sofort (gestartet oder Grund), der Fortschritt im Thema |
+| `model.remove {id}` (seit 21.12.2026) | nur ein installiertes Paket; fragt `sysdialog.authenticate` mit `model.confirm.remove` (Name, Größe auf dem Gerät); erst nach „Ja“ gehen seine Dateien mit ihren Prüfmarken, danach seine Zeile in `installed.toml` (`Store::remove` in `ultar-modelpack`). Dateien, die ein anderes installiertes Paket nennt, bleiben; nur Ordner der Rollen (`llm`, `voice`, `voice/npu`) und schlichte Namen werden angefasst. Danach Phase `Idle`, bei „Nein“ `Failed`/`Declined`, bei einem Fehler `Failed`/`Io` |
 | `model.scan {}` | sieht die Laufwerke sofort neu an |
 
 Phasen: `Confirming` → `Copying` → `Assembling` → `Done` oder `Failed` (`Declined`, `Checksum`, `Missing`, `Space`,
-`Io`). Ein unsigniertes oder fremd signiertes Paket wird nie angeboten, nur gezählt. Entfernen eines Pakets ist noch
-nicht gebaut (offen).
+`Io`). Ein unsigniertes oder fremd signiertes Paket wird nie angeboten, nur gezählt.
+
+Kein Neustart der Modell-Dienste nötig: `ultar-llm` wählt sein Modell beim Laden (`resolve`/`pick_model` in
+`src/service.rs`, `src/config.rs`; ein geladenes Modell bleibt bis zum Entladen im Leerlauf), `ultar-voiced` sieht in
+jedem 1-s-Takt in seinen Modellordner (Test `choices_are_checked_and_a_missing_model_is_said` in
+`ultar-voiced/tests/process.rs`: ein Modell, das während des Laufs kommt, ist wählbar, eines, das geht, verschwindet –
+Linux 21.12.2026).
 
 Rechte: Benutzer `modeld` (859), Gruppe mit `busd` und `logd`, keine Kernrechte, Syscall-Profil `app`, kein Netz. Eigener
 Ordner `/data/ultar/models` mit Modus `0755` (`public_dirs`), damit `ultar-llm` und `ultar-voiced` lesen. Bus-Regeln:
 `system.modeld` bietet `model`, veröffentlicht `model.state`, ruft nur `sysdialog.authenticate`; `app.settings` darf
-`model.install` und `model.scan` rufen und `model.state` lesen. Dienstdatei `rootfs/etc/ultar/services/modeld.toml`.
+`model.install`, `model.remove` und `model.scan` rufen und `model.state` lesen (Test `only_settings_asks_to_remove_a_model_pack`). Dienstdatei `rootfs/etc/ultar/services/modeld.toml`.
 
 Oberfläche: Einstellungen › Assistent, Abschnitt „Helfer einrichten: Sprachmodell“ (`apps/ultar-settings/src/view/models.rs`):
 Speicher, Grafikeinheit, freier Platz; jedes Paket mit Größe, Stufe und Lizenz; „Installieren“ beim passenden (das
@@ -48,9 +54,12 @@ Lieferung fehlt noch – ohne sie bietet der Dienst das Paket nicht an.
 
 `cargo test -p ultar-modeld` (Gerät: Speicher, freier Platz; Passung, Reihenfolge, unsigniertes Manifest abgelehnt;
 Fehlerzuordnung; Größenangabe), `ultar-bus` (Vertrag, Texte), `ultar-busd` (Sockel und Gruppen der Dienste),
-`ultar-settings` (Bau). Nicht geprüft: am Gerät (Systemdialog, Installation von 36 GB, Übernahme durch `ultar-llm`).
+`ultar-settings` (Bau). Entfernen (21.12.2026): `ultar-modelpack` `tests/pack.rs`
+`removing_a_pack_takes_its_own_files_and_leaves_shared_ones`; `ultar-modeld` `tests/install.rs`
+`an_installed_pack_is_removed_only_after_the_administrator_said_yes` (der Dienst als Prozess am Testbus: unbekanntes
+Paket ohne Frage abgelehnt, „Nein“ entfernt nichts, „Ja“ entfernt Datei und Zeile). Nicht geprüft: am Gerät
+(Systemdialog, Installation von 36 GB, Übernahme durch `ultar-llm`); ein Knopf „Entfernen“ in der Tafel fehlt.
 
 ## Offen
 
-Netzquelle zum Store-Server, Entfernen eines Pakets, `voiced` nach einem Sprachpaket neu starten, dieselbe Karte
-im Helfer-Blatt, Lauf am Gerät (OFFEN-PLAN 5.14a/b).
+Siehe OFFEN-PLAN 5.14a/b.
