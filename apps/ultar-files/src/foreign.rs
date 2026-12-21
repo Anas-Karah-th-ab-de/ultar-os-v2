@@ -44,7 +44,7 @@ pub fn is_installable_name(name: &str) -> bool {
 /// `None` for the trash and unknown drives.
 pub fn host_path(loc: &Loc, drives: &[Drive]) -> Option<String> {
     let base = match &loc.area {
-        AreaId::Trash => return None,
+        AreaId::Trash | AreaId::Separate(_) | AreaId::Peer(_) => return None,
         AreaId::Drive(_) => {
             let d = drives.iter().find(|d| d.area == loc.area)?;
             d.uri

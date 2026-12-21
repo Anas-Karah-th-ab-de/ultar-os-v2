@@ -292,3 +292,36 @@ files.cmd.pin = An Start anheften
 files.cmd.unpin = Von Start lösen
 files.notice.pinned = „{name}“ ist an Start angeheftet
 files.notice.unpinned = „{name}“ ist nicht mehr angeheftet
+# Abgetrennte Bereiche, Freigaben und gekoppelte Geräte als Orte (OFFEN-PLAN 9.5, 9.6c)
+files.place.area = Abgetrennter Bereich
+files.place.peer = Gekoppeltes Gerät
+files.areas = Abgetrennte Bereiche
+files.areas.hint = Apps aus anderen Systemen halten ihre Dateien getrennt. Standardmäßig siehst du nur die Dateien jeder App.
+files.areas.none = Keine App mit abgetrenntem Bereich installiert.
+files.areas.origin = Dateien aus einem abgetrennten Bereich tragen ihre Herkunft
+files.areas.origin_hint = Sie laufen nie von hier aus. Kopiere sie mit Kopieren und Einfügen oder öffne sie; eine Kopie landet in deinen Downloads. Jeder Zugriff wird protokolliert.
+files.area.all = Alle Daten zeigen
+files.area.all.name = Alle Daten der Bereiche zeigen
+files.area.asking = Wartet auf einen Administrator im Systemdialog …
+files.area.app_files = Dateien der App
+files.area.all_data = Alle Daten
+files.area.linux = Linux-Programm
+files.area.windows = Windows-Programm
+files.area.android = Android-App
+files.area.app = App
+files.shared = Freigegebene Ordner
+files.shared.hint = Was du für eine App oder ein gekoppeltes Gerät freigegeben hast. Apps bekommen eine Kopie nur zum Lesen; das Ende einer Freigabe entfernt sie sofort.
+files.shared.none = Nichts ist freigegeben.
+files.shared.with = Freigegeben für {target}
+files.shared.stop = Freigabe von „{name}“ beenden
+files.cmd.share = Freigeben für
+files.notice.imported = {count ->
+    [one] Eine Datei kopiert
+   *[other] {count} Dateien kopiert
+}
+files.notice.fetching = „{name}“ wird vom Gerät geholt
+files.notice.fetch_failed = „{name}“ konnte nicht geholt werden
+files.notice.all_refused = Alle Daten werden nicht gezeigt: kein Administrator hat es bestätigt
+files.notice.shared = Freigegeben
+files.notice.unshared = Die Freigabe ist beendet
+files.notice.share_failed = Freigabe nicht möglich

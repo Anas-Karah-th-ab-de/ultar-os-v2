@@ -41,6 +41,35 @@ pub struct Config {
 pub enum Effect {
     /// Send a frame to a linked device.
     Send(String, Frame),
+    /// A paired device asks what is shared with it here: ask the launcher
+    /// (`launcher.peer_list`), then [`Node::browse_reply`].
+    BrowseServe {
+        /// Who asks.
+        peer: String,
+        /// The request.
+        id: u64,
+        /// The share's name and the folders below it.
+        path: Vec<String>,
+    },
+    /// A paired device answered a request of [`Node::browse`].
+    Browsed {
+        /// The request.
+        id: u64,
+        /// It answered.
+        ok: bool,
+        /// What it shares there.
+        items: Vec<ultar_bus::messages::launcher::Listed>,
+    },
+    /// A paired device asks for one shared file: ask the launcher for a ticket
+    /// (`launcher.peer_ticket`), then [`Node::fetch_ready`].
+    FetchServe {
+        /// Who asks.
+        peer: String,
+        /// The request.
+        id: u64,
+        /// The share's name and the names below it.
+        path: Vec<String>,
+    },
     /// Ask the person: another device offers something.
     Incoming(HandoffIncoming),
     /// An offer changed.
@@ -484,6 +513,10 @@ impl Node {
             Frame::MediaOpen { .. } | Frame::MediaPcm { .. } | Frame::MediaCtl { .. } => {
                 self.on_media_frame(peer, frame)
             }
+            Frame::Browse { .. }
+            | Frame::Browsed { .. }
+            | Frame::Fetch { .. }
+            | Frame::Fetched { .. } => self.on_browse_frame(peer, frame, now),
             other => self.on_offer_frame(peer, other, now),
         }
     }

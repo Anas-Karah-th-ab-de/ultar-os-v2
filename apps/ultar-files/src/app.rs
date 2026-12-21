@@ -16,6 +16,7 @@ use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Preview, Toast, Tone};
 
+mod outer;
 mod pages;
 mod selection;
 mod sides;
@@ -44,6 +45,8 @@ pub struct Ports {
     pub pick: Box<dyn PickPort>,
     /// The device mesh ("Send to device").
     pub mesh: Box<dyn crate::service::MeshPort>,
+    /// The file broker and a paired device as a place (separated areas, shares; `crate::outer`).
+    pub places: Box<dyn crate::service::PlacesPort>,
 }
 
 /// One Files surface.
@@ -68,6 +71,8 @@ pub struct App {
     pub(crate) shown: Option<(Loc, crate::model::ViewMode)>,
     /// A picker gave its answer: the window closes.
     pub(crate) done: bool,
+    /// A copy out of a separated area whose bytes are under way (`crate::outer`).
+    pub(crate) imports: outer::Imports,
 }
 
 /// Seconds since 1970 from the system clock.
@@ -117,9 +122,14 @@ impl App {
             builds: 0,
             shown: None,
             done: false,
+            imports: None,
         };
         app.poll_drives();
         app.state.outside.devices = app.ports.mesh.devices();
+        // a picker shows the person's own places only
+        if app.state.outside.pick.is_none() && mode == Mode::Window {
+            app.state.outside.outer.areas = app.ports.places.areas();
+        }
         app.state.sides.over.start = crate::start::Start::load(&app.fs);
         let action = uri.and_then(|u| app.take_uri(u));
         app.reload();
@@ -215,14 +225,16 @@ impl App {
 
     /// Lists the folder again (search and thumbnails included).
     pub fn reload(&mut self) {
-        let s = &mut self.state;
-        let listed = if s.in_trash() {
+        let listed = if self.state.folder.area.is_outer() {
+            self.list_outer().map(|v| v.into_iter().map(item).collect())
+        } else if self.state.in_trash() {
             list_trash(&self.fs)
         } else {
             self.fs
-                .list(&s.folder)
+                .list(&self.state.folder)
                 .map(|v| v.into_iter().map(item).collect())
         };
+        let s = &mut self.state;
         match listed {
             Ok(items) => {
                 // pictures made before stay with their unchanged item: looked up by name (one

@@ -21,6 +21,11 @@ pub enum AreaId {
     Trash,
     /// A mounted removable drive (by its folder name under `removable`).
     Drive(String),
+    /// A separated area: the data of a Store app or an app from another system (by its app
+    /// id), read through the launcher's file broker only (OFFEN-PLAN 9.5).
+    Separate(String),
+    /// What a paired device shares (by its id), read through the mesh (OFFEN-PLAN 9.6c).
+    Peer(String),
 }
 
 /// The fixed areas in sidebar order.
@@ -40,6 +45,8 @@ impl AreaId {
     pub fn name(&self) -> String {
         match self {
             AreaId::Drive(d) => format!("removable/{d}"),
+            AreaId::Separate(a) => format!("separate/{a}"),
+            AreaId::Peer(d) => format!("peer/{d}"),
             other => other.fixed_name().to_owned(),
         }
     }
@@ -55,6 +62,8 @@ impl AreaId {
             AreaId::Desktop => "desktop",
             AreaId::Trash => "trash",
             AreaId::Drive(_) => "removable",
+            AreaId::Separate(_) => "separate",
+            AreaId::Peer(_) => "peer",
         }
     }
 
@@ -69,6 +78,16 @@ impl AreaId {
             return super::check_name(drive)
                 .ok()
                 .map(|_| AreaId::Drive(drive.to_owned()));
+        }
+        if let Some(app) = text.strip_prefix("separate/") {
+            return super::check_name(app)
+                .ok()
+                .map(|_| AreaId::Separate(app.to_owned()));
+        }
+        if let Some(device) = text.strip_prefix("peer/") {
+            return super::check_name(device)
+                .ok()
+                .map(|_| AreaId::Peer(device.to_owned()));
         }
         AREAS.iter().find(|a| a.fixed_name() == text).cloned()
     }
@@ -85,7 +104,15 @@ impl AreaId {
             AreaId::Desktop => "files.place.desktop",
             AreaId::Trash => "files.place.trash",
             AreaId::Drive(_) => "files.place.drive",
+            AreaId::Separate(_) => "files.place.area",
+            AreaId::Peer(_) => "files.place.peer",
         }
+    }
+
+    /// Whether the area lies outside this window's own areas: a separated area or a paired
+    /// device, reached only through a service, read-only.
+    pub fn is_outer(&self) -> bool {
+        matches!(self, AreaId::Separate(_) | AreaId::Peer(_))
     }
 }
 
@@ -103,5 +130,10 @@ mod tests {
         assert_eq!(AreaId::parse(&d.name()), Some(d));
         assert_eq!(AreaId::parse("removable/.."), None);
         assert_eq!(AreaId::parse("etc"), None);
+        for outer in [AreaId::Separate("foreign.deb-x".into()), AreaId::Peer("abc".into())] {
+            assert!(outer.is_outer());
+            assert_eq!(AreaId::parse(&outer.name()), Some(outer));
+        }
+        assert_eq!(AreaId::parse("separate/.."), None);
     }
 }

@@ -47,6 +47,7 @@ impl App {
                 Effect::ForeignInstall => self.foreign_install(),
                 Effect::Picked(loc) => self.picked(loc),
                 Effect::SendToDevice { item, device } => self.send_item(&item, &device),
+                Effect::Outer(want) => self.outer(want),
                 Effect::Peek(archive) => self.peek(archive),
                 Effect::Unpack(archive) => self.unpack(archive, None),
                 Effect::TogglePin => self.toggle_pin(),
@@ -334,6 +335,7 @@ impl App {
         changed |= self.poll_devices();
         changed |= self.poll_job();
         changed |= self.poll_foreign();
+        changed |= self.poll_outer();
         if let Some(rx) = self.thumbs.take() {
             let mut open = true;
             loop {

@@ -5,8 +5,8 @@ use crate::action::{Command, Effect};
 use crate::fs::copy::{Policy, Report};
 use crate::fs::FsError;
 use crate::fs::Loc;
-use crate::model::{Dialog, JobKind, State};
-use crate::update::{go, notice};
+use crate::model::{Dialog, JobKind, Notice, State};
+use crate::update::go;
 
 /// The notice of a finished job and whether it offers Undo.
 fn notice_of_job(kind: &JobKind) -> (&'static str, bool) {
@@ -182,5 +182,19 @@ pub fn ejected(s: &mut State, id: &str, done: Result<bool, FsError>) -> Vec<Effe
             s.dialog = Some(Dialog::Failed(e, 1));
             Vec::new()
         }
+    }
+}
+
+/// A notice about one item (no undo).
+pub fn notice_of(key: &'static str, name: &str) -> Notice {
+    notice(key, 1, name, false)
+}
+
+pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) -> Notice {
+    Notice {
+        key,
+        count: count as i64,
+        name: name.to_owned(),
+        undo,
     }
 }

@@ -4,7 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 use ultar_files::fs::{AreaId, Fs, Loc};
-use ultar_files::service::Fake;
+use ultar_files::service::places::Listed;
+use ultar_files::service::{Fake, FakePlaces, PlacesEvent, PlacesPort, PortError};
 use ultar_files::{App, Mode, Ports};
 use ultar_i18n::Lang;
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers, PointerButton};
@@ -161,12 +162,66 @@ pub fn usb() -> ultar_files::service::Mounted {
     }
 }
 
+/// The broker and mesh of a test, shared with the test.
+pub struct SharedPlaces(pub std::rc::Rc<std::cell::RefCell<FakePlaces>>);
+
+impl PlacesPort for SharedPlaces {
+    fn areas(&mut self) -> Vec<ultar_files::service::places::Area> {
+        self.0.borrow_mut().areas()
+    }
+    fn list(&mut self, app: &str, f: &[String], all: bool) -> Result<Vec<Listed>, PortError> {
+        self.0.borrow_mut().list(app, f, all)
+    }
+    fn open(&mut self, app: &str, f: &[String], n: &str, all: bool) -> Result<std::fs::File, PortError> {
+        self.0.borrow_mut().open(app, f, n, all)
+    }
+    fn unlock(&mut self) {
+        self.0.borrow_mut().unlock()
+    }
+    fn lock(&mut self) {
+        self.0.borrow_mut().lock()
+    }
+    fn share(&mut self, place: &str, target: &str) {
+        self.0.borrow_mut().share(place, target)
+    }
+    fn shares(&mut self) -> Vec<ultar_files::service::places::Share> {
+        self.0.borrow_mut().shares()
+    }
+    fn unshare(&mut self, id: &str) -> bool {
+        self.0.borrow_mut().unshare(id)
+    }
+    fn peer_list(&mut self, d: &str, p: &[String]) -> Result<Vec<Listed>, PortError> {
+        self.0.borrow_mut().peer_list(d, p)
+    }
+    fn peer_fetch(&mut self, d: &str, p: &[String]) -> bool {
+        self.0.borrow_mut().peer_fetch(d, p)
+    }
+    fn poll(&mut self) -> Vec<PlacesEvent> {
+        self.0.borrow_mut().poll()
+    }
+}
+
+pub type Places = std::rc::Rc<std::cell::RefCell<FakePlaces>>;
+
 /// An app on `root` (window size of the board: 832 × 456 below the title bar).
 pub fn app(
     root: &Root,
     mode: Mode,
     lang: Lang,
     uri: Option<&str>,
+) -> (App, std::rc::Rc<std::cell::RefCell<Fake>>) {
+    let places = Places::default();
+    let (app, fake) = app_with(root, mode, lang, uri, &places);
+    (app, fake)
+}
+
+/// The same with the broker and mesh `places` (separated areas, shares, paired devices).
+pub fn app_with(
+    root: &Root,
+    mode: Mode,
+    lang: Lang,
+    uri: Option<&str>,
+    places: &Places,
 ) -> (App, std::rc::Rc<std::cell::RefCell<Fake>>) {
     let fake = std::rc::Rc::new(std::cell::RefCell::new(Fake::default()));
     fake.borrow_mut().drive_states.push_back(vec![usb()]);
@@ -176,6 +231,7 @@ pub fn app(
         foreign: Box::new(Shared(fake.clone())),
         pick: Box::new(Shared(fake.clone())),
         mesh: Box::new(Shared(fake.clone())),
+        places: Box::new(SharedPlaces(places.clone())),
     };
     let size = if mode == Mode::Desk {
         Size::new(1440.0, 844.0)

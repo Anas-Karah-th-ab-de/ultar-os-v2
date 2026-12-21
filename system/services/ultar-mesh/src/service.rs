@@ -53,6 +53,8 @@ pub struct MeshService {
     pub(crate) runtime: Runtime,
     pub(crate) waiting: BTreeMap<u64, (IncomingRequest, Instant)>,
     pub(crate) acting: BTreeMap<u64, (IncomingRequest, Instant)>,
+    /// `mesh.peer_list` calls waiting for the other device ([`crate::browse_service`]).
+    pub(crate) browsing: BTreeMap<u64, (IncomingRequest, Instant)>,
     inbox: Option<mpsc::Receiver<NetEvent>>,
     events: mpsc::Sender<NetEvent>,
     keys: Keys,
@@ -138,6 +140,7 @@ impl MeshService {
             runtime,
             waiting: BTreeMap::new(),
             acting: BTreeMap::new(),
+            browsing: BTreeMap::new(),
             inbox: Some(inbox),
             events,
             keys,
@@ -305,7 +308,8 @@ impl MeshService {
                 Effect::Open { offer, app, uri } => self.open(offer, app, uri, bus),
                 Effect::Changed => changed = true,
                 other => {
-                    if let Some(other) = self.clip_effect(other, bus) {
+                    let other = self.browse_effect(other, bus);
+                    if let Some(other) = other.and_then(|o| self.clip_effect(o, bus)) {
                         self.model_effect(other, bus);
                     }
                 }
@@ -562,6 +566,7 @@ impl Service for MeshService {
         let now = Instant::now();
         self.expire_thinking(now);
         self.expire_acting(now);
+        self.expire_browsing(now);
         self.expire_view(now, bus);
         self.note_relay(bus);
         let left = self.runtime.tick(now);

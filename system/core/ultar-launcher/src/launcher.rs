@@ -336,11 +336,11 @@ impl Launcher {
     pub(crate) fn asked(&self, caller: &str, change: &crate::confirm::Change, confirmed: bool) {
         use crate::confirm::Change;
         let (kind, app) = match change {
-            Change::Install { app, .. } => ("install", app),
-            Change::Widen { app, .. } => ("update", app),
-            Change::Remove { app, .. } => ("uninstall", app),
+            Change::Install { app, .. } => ("install", app.as_str()),
+            Change::Widen { app, .. } => ("update", app.as_str()),
+            Change::Remove { app, .. } => ("uninstall", app.as_str()),
             Change::ShowAll => ("places_all", caller),
-            Change::ShareFolder { app, .. } => ("share_folder", app),
+            Change::ShareFolder { app, .. } => ("share_folder", app.as_str()),
         };
         let key = if confirmed {
             "launcher.confirmed"

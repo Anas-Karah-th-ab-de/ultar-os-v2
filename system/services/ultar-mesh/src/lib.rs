@@ -17,6 +17,8 @@ mod acting;
 pub mod arrived;
 pub mod audio_link;
 pub mod binding;
+pub mod browse;
+mod browse_service;
 pub mod calls;
 pub mod clip_bridge;
 pub mod clip_image;

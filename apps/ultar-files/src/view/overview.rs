@@ -85,6 +85,7 @@ pub fn build(
         Page::Start => start(ui, b, main, s, compact),
         Page::Device => device(ui, b, main, s),
         Page::Found => found(ui, b, main, s),
+        Page::Shared => super::outer::shared(ui, b, main, s),
         Page::Folder => Ok(()),
     }
 }
@@ -148,7 +149,7 @@ fn device(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiE
     heading(ui, body, Label::key("files.device"))?;
     muted(ui, body, Label::key("files.device.hint"))?;
     tiles(ui, b, body, s, 3)?;
-    Ok(())
+    super::outer::device_areas(ui, b, body, s)
 }
 
 /// The storage tiles, `columns` in a row.

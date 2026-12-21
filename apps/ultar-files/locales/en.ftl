@@ -292,3 +292,36 @@ files.cmd.pin = Pin to Start
 files.cmd.unpin = Unpin from Start
 files.notice.pinned = “{name}” is pinned to Start
 files.notice.unpinned = “{name}” is no longer pinned
+# Separated areas, shares and paired devices as places (OFFEN-PLAN 9.5, 9.6c)
+files.place.area = Separated area
+files.place.peer = Paired device
+files.areas = Separated areas
+files.areas.hint = Apps from other systems keep their files apart. By default you see only the files of each app.
+files.areas.none = No app with a separated area is installed.
+files.areas.origin = Files from a separated area carry their origin
+files.areas.origin_hint = They never run from here. Copy them with Copy and Paste or open them; a copy goes to your downloads. Each access is logged.
+files.area.all = Show all data
+files.area.all.name = Show all data of the areas
+files.area.asking = Waiting for an administrator in the system dialog…
+files.area.app_files = Files of the app
+files.area.all_data = All data
+files.area.linux = Linux program
+files.area.windows = Windows program
+files.area.android = Android app
+files.area.app = App
+files.shared = Shared folders
+files.shared.hint = What you shared with an app or a paired device. Apps get a read-only copy; ending a share removes it at once.
+files.shared.none = Nothing is shared.
+files.shared.with = Shared with {target}
+files.shared.stop = Stop sharing “{name}”
+files.cmd.share = Share with
+files.notice.imported = {count ->
+    [one] One file copied
+   *[other] {count} files copied
+}
+files.notice.fetching = “{name}” is being fetched from the device
+files.notice.fetch_failed = “{name}” could not be fetched
+files.notice.all_refused = All data is not shown: no administrator confirmed it
+files.notice.shared = Shared
+files.notice.unshared = The share has ended
+files.notice.share_failed = Could not share

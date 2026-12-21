@@ -39,6 +39,8 @@ pub struct Offers {
     pub(crate) next: u64,
     sent: BTreeMap<u64, Sent>,
     pub(crate) received: BTreeMap<u64, Received>,
+    /// Fetches this device asked for and the offers announced for them ([`crate::browse`]).
+    pub(crate) fetches: crate::browse::Fetches,
 }
 
 /// The activity under the id the launcher knows the app by (surfaces say

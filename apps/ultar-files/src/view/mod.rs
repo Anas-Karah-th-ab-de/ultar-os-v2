@@ -6,6 +6,7 @@ mod dialogs;
 mod foreign;
 mod glance;
 mod items;
+mod outer;
 mod overview;
 mod sides;
 mod window;
@@ -98,6 +99,8 @@ pub fn place_icon(area: &AreaId) -> IconId {
         AreaId::Desktop => IconId::Monitor,
         AreaId::Trash => IconId::Bin,
         AreaId::Drive(_) => IconId::Usb,
+        AreaId::Separate(_) => IconId::Package,
+        AreaId::Peer(_) => IconId::Phone,
     }
 }
 

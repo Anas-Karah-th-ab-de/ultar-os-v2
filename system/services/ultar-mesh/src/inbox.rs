@@ -61,18 +61,20 @@ impl ChosenFolder {
 }
 
 impl MeshService {
-    /// Answers `mesh.inbox` and `mesh.set_inbox`; every other request is given back. The
+    /// Answers `mesh.inbox` and `mesh.set_inbox` (and passes `mesh.peer_list`, `peer_fetch` to
+    /// [`crate::browse_service`]); every other request is given back. The
     /// folder is the launcher's matter: a mesh that keeps received files in a folder of its
     /// own (without `--files launcher`) offers neither call (`UnknownMethod`), so Settings
     /// shows no choice that would change nothing.
     pub(crate) fn inbox_call(
         &mut self,
         request: IncomingRequest,
-        _bus: &Bus<'_, Self>,
+        bus: &Bus<'_, Self>,
     ) -> Option<IncomingRequest> {
         let method = request.method().to_owned();
         if method != Inbox::METHOD && method != SetInbox::METHOD {
-            return Some(request);
+            // a paired device as a place in Files (`crate::browse_service`)
+            return self.browse_call(request, bus);
         }
         if !self.launcher_files {
             let _ = request.fail(ErrorCode::UnknownMethod);

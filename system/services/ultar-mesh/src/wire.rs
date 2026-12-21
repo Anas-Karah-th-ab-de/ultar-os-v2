@@ -317,6 +317,36 @@ pub enum Frame {
         /// What to do.
         ctl: ultar_bus::messages::mesh_media::MediaCtl,
     },
+    /// What do you share with me here? (a paired device as a place in Files, OFFEN-PLAN 9.6c)
+    Browse {
+        /// Id chosen by the asking device.
+        id: u64,
+        /// The share's name, then the folders below it (empty: the shared items).
+        path: Vec<String>,
+    },
+    /// The answer to a [`Frame::Browse`].
+    Browsed {
+        /// The request.
+        id: u64,
+        /// The device answered with what it shares there.
+        ok: bool,
+        /// The items (cut to fit one frame).
+        items: Vec<ultar_bus::messages::launcher::Listed>,
+    },
+    /// Send me this shared file (the person here asked for it).
+    Fetch {
+        /// Id chosen by the asking device.
+        id: u64,
+        /// The share's name, then the folders and the file's name below it.
+        path: Vec<String>,
+    },
+    /// The offer that follows answers fetch `id`: the asking device takes it without asking.
+    Fetched {
+        /// The fetch.
+        id: u64,
+        /// The sender's id of the offer that carries the file.
+        offer: u64,
+    },
     /// Anything this version does not know.
     #[serde(other)]
     Unknown,
