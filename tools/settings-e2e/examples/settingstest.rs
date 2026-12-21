@@ -276,7 +276,9 @@ fn persons(bus: &Client, run: &Run) -> Result<(), String> {
             user: user.map(str::to_owned),
             signed_in: user.into_iter().map(str::to_owned).collect(),
         };
-        sessiond.publish(&state).map_err(|e| format!("session.state {e}"))
+        sessiond
+            .publish(&state)
+            .map_err(|e| format!("session.state {e}"))
     };
     let theme = || -> Option<String> {
         let get = Get {
@@ -299,7 +301,9 @@ fn persons(bus: &Client, run: &Run) -> Result<(), String> {
     bus.call(&set, Duration::from_secs(5))
         .map_err(|e| format!("set {e}"))?;
     front(Some("bert"))?;
-    wait("Bert has his own theme", || (theme()? == start).then_some(()))?;
+    wait("Bert has his own theme", || {
+        (theme()? == start).then_some(())
+    })?;
     front(Some("anna"))?;
     wait("Anna's theme again", || (theme()? == own).then_some(()))?;
     front(None)?;
