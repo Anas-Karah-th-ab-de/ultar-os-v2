@@ -602,6 +602,7 @@ desk.sys.shutdown = إيقاف التشغيل أو تسجيل الخروج
 # The device mesh: an entry of the shared clipboard arrived from another device.
 mesh.clip.title = تم النسخ على {arg0}
 mesh.clip.body = للصق اضغط Ctrl+V
+mesh.clip.ignore = تجاهل
 desk.app.remote = العرض عن بعد
 desk.app.camera = الكاميرا
 desk.app.office = Ultar Office

@@ -413,6 +413,10 @@ pub enum Event {
     },
     /// The person's look changed (every client): an app window takes it at once.
     AppLook(super::AppLook),
+    /// Where the entry of the clipboard came from (sent to the focused client with every
+    /// `SelectionOffer`): another device's (`Some`, named by the clipboard bridge) or this
+    /// device's (`None`). OFFEN-PLAN 6.10.
+    SelectionOrigin(Option<super::ClipOrigin>),
 }
 
 impl Event {
@@ -462,6 +466,7 @@ impl Event {
             Event::OutputSetupDone { .. } => 37,
             Event::OutputsDetected { .. } => 38,
             Event::AppLook(_) => super::app_look::EVENT_OPCODE,
+            Event::SelectionOrigin(_) => super::clip_origin::EVENT_OPCODE,
         }
     }
 

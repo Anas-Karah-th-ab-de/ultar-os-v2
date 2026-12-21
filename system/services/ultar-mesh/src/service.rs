@@ -278,7 +278,7 @@ impl MeshService {
                 Effect::Progress(progress) => bus.publish(&progress),
                 Effect::Clipboard(text) => {
                     bus.publish(&text);
-                    self.clip_text_arrived(text.text);
+                    self.clip_text_arrived(text.text, &text.from);
                 }
                 Effect::CallIncoming(incoming) => bus.publish(&incoming),
                 Effect::CallProgress(progress) => bus.publish(&progress),
@@ -458,7 +458,10 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![LlmState::TOPIC]
+        vec![
+            LlmState::TOPIC,
+            <ultar_bus::messages::notify::InvokedHint as ultar_bus::Topic>::TOPIC,
+        ]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -468,6 +471,8 @@ impl Service for MeshService {
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
         if let Ok(state) = event.decode::<LlmState>() {
             self.model_changed(&state, bus);
+        } else if let Ok(hint) = event.decode::<ultar_bus::messages::notify::InvokedHint>() {
+            self.notice_pressed(&hint, bus);
         }
     }
 

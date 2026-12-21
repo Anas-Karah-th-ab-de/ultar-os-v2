@@ -51,3 +51,14 @@ editor.outside.message = كتب برنامج آخر هذا الملف بعد أ�
 editor.outside.overwrite = استبدال الملف
 editor.outside.copy = حفظ نسخة
 editor.outside.copied = حُفظت نسخة باسم «{name}»، وبقي الملف المتغيّر كما هو
+
+# The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)
+editor.menu.cut = قص
+editor.menu.copy = نسخ
+editor.menu.paste = لصق
+editor.menu.paste_from = لصق من { $device }
+editor.menu.about.text = نص · { $size } حرفاً · { $age } · من جهاز مقترن
+editor.menu.about.picture = صورة · { $size } · { $age } · من جهاز مقترن
+editor.menu.age.s = قبل { $n } ثانية
+editor.menu.age.min = قبل { $n } دقيقة
+editor.menu.all = تحديد الكل

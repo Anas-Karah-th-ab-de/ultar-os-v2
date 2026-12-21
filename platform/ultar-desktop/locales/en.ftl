@@ -602,6 +602,7 @@ desk.sys.shutdown = Shut down or sign out
 # The device mesh: an entry of the shared clipboard arrived from another device.
 mesh.clip.title = Copied on {arg0}
 mesh.clip.body = Paste with Ctrl+V
+mesh.clip.ignore = Ignore
 desk.app.remote = Remote view
 desk.app.camera = Camera
 desk.app.office = Ultar Office

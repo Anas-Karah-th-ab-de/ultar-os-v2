@@ -130,6 +130,12 @@ fn turn(
     let keys = window.take_unhandled_keys();
     let pointer = window.take_pointer_events();
     let pasted = window.take_pasted();
+    let from = window.clipboard_origin().map(|o| ultar_editor::app::PasteFrom {
+        device: o.device,
+        image: o.image,
+        size: o.size,
+        age_s: o.age_s,
+    });
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     let result = (|| {
         if editor.ui.size() != *size {
@@ -137,6 +143,7 @@ fn turn(
             editor.rebuild()?;
         }
         deliver(picker, editor)?;
+        editor.set_paste_from(from)?;
         // the text sees the pointer first: a click that answers a question must not also
         // land on the text below the question once it is gone
         for event in pointer {

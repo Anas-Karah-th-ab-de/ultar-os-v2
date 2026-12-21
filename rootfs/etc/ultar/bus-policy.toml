@@ -592,7 +592,8 @@ call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invok
 # the right "model" think with this device's language model and one with the right
 # "control" ask this device's helper (`agent.ask`). Shared clipboard
 # (docs/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
-# short notice (`notify.post`, at most one in ten seconds, only the device's name inside).
+# short notice (`notify.post`, at most one in ten seconds, only the device's name inside)
+# with the button "Ignore", which takes the entry back (`notify.invoked`, `notify.take_invoked`).
 [[rule]]
 identity  = "system.mesh"
 register  = ["mesh"]
@@ -606,8 +607,8 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # one that is received (launcher.file_send, file_receive, file_keep; launcher.files marks
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
-call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
-subscribe = ["llm.state"]
+call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
+subscribe = ["llm.state", "notify.invoked"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
 [[rule]]

@@ -436,6 +436,9 @@ pub enum Request {
     /// service passes the theme in effect, the accent, the text size and the theme pack of
     /// `ultar-look` on); the compositor tells every client ([`super::Event::AppLook`]).
     ConfigureAppLook(super::AppLook),
+    /// Names the paired device of the entry the clipboard bridge offers (needs
+    /// [`Rights::CLIPBOARD_BRIDGE`]; sent right after `BridgeSetSelection`; OFFEN-PLAN 6.10).
+    BridgeSetOrigin(super::ClipOrigin),
     /// The keyboard helpers of the accessibility page and the compose key (needs
     /// [`Rights::OUTPUT_CONFIG`]: the display service passes the settings
     /// `accessibility.{sticky,slow,bounce,mouse}_keys` and `keyboard.compose_key` on).
@@ -565,6 +568,7 @@ impl Request {
             Request::ConfigureWindows { .. } => 63,
             Request::SetPanelHidden { .. } => 64,
             Request::ConfigureAppLook(_) => super::app_look::REQUEST_OPCODE,
+            Request::BridgeSetOrigin(_) => super::clip_origin::REQUEST_OPCODE,
             Request::MarkWindow { .. } => super::marks::MARK_WINDOW,
             Request::SensorMarks { .. } => super::marks::SENSOR_MARKS,
             Request::CaptureMasked { .. } => super::capture::CAPTURE_MASKED,
@@ -693,6 +697,7 @@ impl Request {
                 w.u32(surface.0).bool(*enabled).u8(*purpose);
             }
             Request::ConfigureAppLook(look) => look.encode(w),
+            Request::BridgeSetOrigin(origin) => super::clip_origin::encode_request(origin, w),
             other => other.encode_session(w),
         }
     }
