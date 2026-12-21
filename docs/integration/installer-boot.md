@@ -122,7 +122,10 @@ stick's FAT partitions (`/media/…`, files 0755) and any local user read the pa
 `security/VULNERABILITY-REGISTER.md` N-16 – N-16, not N-14, which SEC-7 #203 uses). Since that branch
 `ultar-installer-ui` overwrites every `password = …` line in place with a comment of the same length right after reading
 the spec (`headless::scrub_spec`, synced), so the medium no longer holds the password and does not install twice
-(host tests; device check pending). `fern-stick.sh remove` after the installation stays good practice.
+(host tests). Device check G1 2026-12-21: negative at first – the kernel kept every write to a FAT mount in its RAM
+layer, the line stayed on the stick; since then the kernel overwrites a file on the medium's `ULTAR-INSTALL`
+partition in place when the new content has exactly its length (`fs::medium_overwrite`; any other FAT write stays in
+RAM) – device check of that pending. `fern-stick.sh remove` after the installation stays good practice.
 
 ### Installation without a screen (test tool)
 
