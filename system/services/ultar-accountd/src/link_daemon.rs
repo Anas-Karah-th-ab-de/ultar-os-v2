@@ -136,6 +136,16 @@ fn publish(session: &BusSession, link: &Link<CloudServer>) {
     let _ = session.publish_retained(&state);
 }
 
+/// `account.mesh_proof`: the device key signs one channel of the mesh (OFFEN-PLAN 6.3b).
+fn answer_mesh_proof(r: IncomingRequest, bind: &MeshBind) {
+    let _ = match r.decode::<MeshProof>() {
+        Ok(asked) => r.reply(&MeshProofReply {
+            proof: bind.channel_proof(&asked.hash),
+        }),
+        Err(_) => r.fail(ErrorCode::BadPayload),
+    };
+}
+
 /// Runs the link until the calls channel ends (the service loop dropped it).
 pub(crate) fn serve_link(
     args: &Args,
@@ -169,12 +179,7 @@ pub(crate) fn serve_link(
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         };
         if r.method() == MeshProof::METHOD {
-            let _ = match r.decode::<MeshProof>() {
-                Ok(asked) => r.reply(&MeshProofReply {
-                    proof: bind.channel_proof(&asked.hash),
-                }),
-                Err(_) => r.fail(ErrorCode::BadPayload),
-            };
+            answer_mesh_proof(*r, &bind);
             continue;
         }
         if r.method() == HelperTicket::METHOD {

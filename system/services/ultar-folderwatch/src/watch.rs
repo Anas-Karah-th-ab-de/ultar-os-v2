@@ -28,8 +28,14 @@ pub struct Watches {
 /// (not `root` itself), and the folder and every folder between `root` and it is a real folder,
 /// not a link.
 pub fn allowed(path: &str, root: &Path) -> Option<PathBuf> {
+    // the text itself, part by part: `Path` would pass over a `.` in the middle
+    let plain_text = path.starts_with('/')
+        && path
+            .split('/')
+            .skip(1)
+            .all(|part| !part.is_empty() && part != "." && part != "..");
     let path = Path::new(path);
-    let plain = path.is_absolute()
+    let plain = plain_text
         && path
             .components()
             .all(|c| matches!(c, Component::RootDir | Component::Normal(_)));

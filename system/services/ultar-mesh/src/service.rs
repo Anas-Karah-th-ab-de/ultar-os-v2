@@ -11,7 +11,6 @@ use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Arc};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::account_service::MeshProof;
 use ultar_bus::messages::launcher::{List, Role, Start};
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::mesh::{
@@ -277,24 +276,6 @@ impl MeshService {
                     let (_, effects) = service.runtime.node.answer(offer, decision.accept, now);
                     service.act(effects, bus);
                 }
-            })
-        });
-    }
-
-    /// Asks the account service to sign the handshake hash of the channel to `peer` with the
-    /// device key, and sends the signature on that channel (6.3b). Without an answer nothing is
-    /// sent: a device that keeps this device's channels signed then refuses the channel.
-    fn prove(&mut self, peer: String, hash: [u8; 32], bus: &Bus<'_, Self>) {
-        let asked = MeshProof {
-            hash: hash.iter().map(|b| format!("{b:02x}")).collect(),
-        };
-        let _ = bus.later(move |client| {
-            let proof = client
-                .call(&asked, CALL_TIME)
-                .map(|r| r.proof)
-                .unwrap_or_default();
-            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| {
-                let _ = service.runtime.prove(&peer, &hash, &proof);
             })
         });
     }
@@ -613,3 +594,7 @@ impl MeshService {
 pub fn default_inbox(home: &Path) -> PathBuf {
     home.join("Received")
 }
+
+// the device key signs each channel (OFFEN-PLAN 6.3b)
+#[path = "service_proof.rs"]
+mod proof;

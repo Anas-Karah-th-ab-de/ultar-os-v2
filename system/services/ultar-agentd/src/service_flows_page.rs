@@ -252,7 +252,6 @@ impl AgentService {
         let (reach, lately) = (self.reach_words(), self.lately());
         let limits = self.limits.clone();
         let (audit_log, next) = (self.guard.audit.clone(), self.next);
-        let flow = flow;
         let started = bus.later(move |client| {
             let tools = BusTools {
                 client,
