@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -189,6 +189,16 @@ and asks for the master password; while open it lists the logins for the page wi
 - Not tested: on a real display/compositor session with the Servo engine started by the browser, on aarch64,
   the browser on the Ultar kernel.
 
+### Menu button and zoom (UI-9, 2026-12-21)
+
+After the board `BrowserMenu` (B23): a button "Browser menu" at the end of the toolbar opens the menu
+below it (Alt+F, F10 and the Menu key as before), a second click closes it. The menu has "Smaller",
+"Zoom N % – back to 100 %" and "Larger" (also Ctrl+−, Ctrl+= / Ctrl++, Ctrl+0): 10 % steps from 30 to
+300 %, kept per tab (`Tab::zoom`) and sent to the engine (`WebEngine::set_zoom`; engine protocol
+version 2, command 17 `Zoom(tab, percent)`; the WPE host calls `webkit_web_view_set_zoom_level`
+through `uw_tab_zoom`). The reader engine leaves the size of its text to the system. The board
+`DesktopBottom` shows the button too; `tests/design_conformance.rs` checks its place.
+
 ## Verification
 
 - 2026-12-21 (OFFEN 9.16): only comments and the old build script changed; `lib.rs`, `engine/remote.rs` and `cell.rs` name the engine host `ultar-web-engine` (Servo or WPE) in a cell without network; `scripts/build-ultar-web.sh` now only points to `tools/release/web-pc.sh` / `web-bundle.sh`. No test run needed for this.
@@ -222,7 +232,6 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
 - see OFFEN-PLAN 9.2c – the browser does not use the picker.
 - see OFFEN-PLAN 6.4 – no activity reported for "continue there".
 - see OFFEN-PLAN Abschnitt D.
-- see OFFEN-PLAN 9.16.
 
 ## History
 

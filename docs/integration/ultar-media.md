@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server)
+Status: 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server)
 
 ## Purpose
 
@@ -92,6 +92,19 @@ right); whether media controls should rather stay left-to-right is the owner's c
   owner's decision.
 A decoder parses hostile input inside the app's cell; an unreviewed one is not put into the system.
 
+### Boards MediaVideo and MediaMusic (UI-9, 2026-12-21)
+
+- **Volume of the app** (`app_more.rs`, `ultar-playback` `gain.rs`): a slider 0–100 % and Mute (key M)
+  scale the samples of the app's own stream before they reach the sound server (`Player::set_volume`,
+  `set_muted`); the system volume stays on top. Kept from file to file.
+- **Subtitle tracks:** the menu "Subtitles" lists "No subtitles", every file beside the video (`.srt`,
+  `.vtt`, `.ass`, `.ssa`) and every text track inside an MP4 (`files::SubTrack`); the first is shown.
+- **Full screen** (button, F, Esc): the binary asks the compositor with `SetState { Fullscreen }`.
+- **Play list** (`playlist.rs`): shown below the player; "This folder" or a saved list; random order
+  plays every file once per round; repeat off / the list / this file; "Save list" writes
+  `List N.m3u8` beside the music. A saved list names only files of its own folder (no `/`, `\`,
+  leading dot; at most 5000 names); names of files that are not there are left out.
+
 ## Verification
 
 - 2026-12-21 (OFFEN 9.7c): subtitle files `.srt`, `.vtt`, `.ass`/`.ssa` beside the video (first found in that order; `subtitles::parse_named`, `parse_ass`), else the first timed text track (`tx3g`) of an MP4/M4V/MOV file (`ultar_playback::text::mp4_tracks`: samples over 16 KiB, more than 4 MiB or 20 000 lines and fragmented tracks are not read). Tests: `subtitles` unit tests (WebVTT, ASS incl. drawings and hostile input), `ultar-playback` `text::tests`, `tests/window.rs` `a_video_without_a_file_beside_it_shows_its_own_text_track_and_a_vtt_file_wins`; fixture `fixtures::mp4_file_with_text`. Not read: subtitles inside MKV/WebM.
@@ -121,6 +134,5 @@ speed of `zune-jpeg` there is not measured), A/V sync by ear.
 
 - see OFFEN-PLAN 9.7a – start `media` on the device.
 - see OFFEN-PLAN 9.7b – VP9, AV1, H.265.
-- see OFFEN-PLAN 9.7c – subtitles inside the file, `.ass`/`.vtt`.
-- see OFFEN-PLAN 9.7d – saved playlist, shuffle, repeat.
-- see OFFEN-PLAN 9.7e – volume in the app.
+- see OFFEN-PLAN 9.7c – subtitles in MKV/WebM, adding a subtitle file.
+- see OFFEN-PLAN 9.7d – reordering the list by dragging, naming a saved list.
