@@ -278,7 +278,7 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    ([ultar-modeld.md](ultar-modeld.md)); `firstboot` leaves the record owned by root, mode 0644 (the services trust it
    only so). `installer-e2e` puts a small pack signed with a throw-away key on a "stick" below `/media` of its test tree
    and fails unless step 8 showed both pages (the report line names them: `step=ComponentsTier`,
-   `step=ComponentsSource`). The headless
+   `step=ComponentsSource`; QEMU/TCG on 192.168.10.163, 21.12.2026: `INSTALLER: ALLES OK`, both pages shown). The headless
    installer leaves the assistant out, as before. The log line `[firstboot] settings stored=… kept=… refused=[…]
    damaged=[…] selection=…` names keys only, never values. In the installation image authd **and settingsd**
    start after firstboot (`make-vmware.sh`); settingsd adopts the files at its start (init's `dirs`).
