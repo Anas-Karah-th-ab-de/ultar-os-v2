@@ -21,16 +21,16 @@ impl Mem {
 }
 
 impl Platte for Mem {
-    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), ()> {
+    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), Plattenfehler> {
         self.reads += 1;
         let a = sektor as usize * SEKTOR;
-        buf.copy_from_slice(self.s.get(a..a + buf.len()).ok_or(())?);
+        buf.copy_from_slice(self.s.get(a..a + buf.len()).ok_or(Plattenfehler)?);
         Ok(())
     }
-    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), ()> {
+    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), Plattenfehler> {
         if let Some(n) = self.strom.as_mut() {
             if *n == 0 {
-                return Err(());
+                return Err(Plattenfehler);
             }
             *n -= 1;
         }
@@ -38,7 +38,7 @@ impl Platte for Mem {
         let a = sektor as usize * SEKTOR;
         self.s
             .get_mut(a..a + buf.len())
-            .ok_or(())?
+            .ok_or(Plattenfehler)?
             .copy_from_slice(buf);
         Ok(())
     }
@@ -59,7 +59,7 @@ impl Chiffre for Xor {
     }
 }
 
-const PHYS: u64 = 1 + 4 * GRUPPE + 5; // four groups and a partial one of 4 data sectors
+const PHYS: u64 = 1 + 4 * GRUPPE + 5; // four groups and a rest that stays unused
 
 fn neu() -> (Mem, Integritaet) {
     let k = Schluessel::ableiten(&[7u8; 64]);
@@ -84,9 +84,9 @@ fn aufbau_und_nutzbare_sektoren() {
     assert_eq!(marken_sektor(16), 34);
     assert_eq!(nutzbar(0), 0);
     assert_eq!(nutzbar(2), 0);
-    assert_eq!(nutzbar(3), 1);
+    assert_eq!(nutzbar(GRUPPE), 0);
     assert_eq!(nutzbar(1 + GRUPPE), 16);
-    assert_eq!(nutzbar(PHYS), 4 * 16 + 4);
+    assert_eq!(nutzbar(PHYS), 4 * 16);
     // overhead: one sector in 17
     let n = 1 << 21;
     let anteil = (n - nutzbar(n)) as f64 / n as f64;
@@ -95,7 +95,7 @@ fn aufbau_und_nutzbare_sektoren() {
     for l in 0..nutzbar(PHYS) {
         assert!(daten_sektor(l) < PHYS && marken_sektor(l) < PHYS);
         assert_ne!(daten_sektor(l), marken_sektor(l));
-        assert!(daten_sektor(l) % GRUPPE != 0, "{l}");
+        assert!(!daten_sektor(l).is_multiple_of(GRUPPE), "{l}");
     }
 }
 

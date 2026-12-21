@@ -79,15 +79,23 @@ fn format(image: &str, plain: &str, params: &Params, pruefsumme: bool) -> Result
 struct Segment<'a>(&'a File);
 
 impl ultar_integritaet::Platte for Segment<'_> {
-    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), ()> {
+    fn lesen(
+        &mut self,
+        sektor: u64,
+        buf: &mut [u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
         self.0
             .read_exact_at(buf, DATA_OFFSET + sektor * SECTOR)
-            .map_err(|_| ())
+            .map_err(|_| ultar_integritaet::Plattenfehler)
     }
-    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), ()> {
+    fn schreiben(
+        &mut self,
+        sektor: u64,
+        buf: &[u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
         self.0
             .write_all_at(buf, DATA_OFFSET + sektor * SECTOR)
-            .map_err(|_| ())
+            .map_err(|_| ultar_integritaet::Plattenfehler)
     }
 }
 

@@ -34,9 +34,10 @@ fn bytes(path: &Path, first: u64, len: u64) -> Vec<u8> {
 }
 
 fn poke(path: &Path, at: u64, data: &[u8]) {
-    let mut f = FileDevice::open_write(path).unwrap();
-    f.write_at(at, data).unwrap();
-    f.flush().unwrap();
+    use std::os::unix::fs::FileExt;
+    let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+    f.write_all_at(data, at).unwrap();
+    f.sync_all().unwrap();
 }
 
 #[test]

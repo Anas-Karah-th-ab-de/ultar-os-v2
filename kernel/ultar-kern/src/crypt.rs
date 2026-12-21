@@ -82,11 +82,11 @@ struct Segment<'a> {
 }
 
 impl ultar_integritaet::Platte for Segment<'_> {
-    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> core::result::Result<(), ()> {
-        self.dev.read(self.first + sektor, buf).map_err(|_| ())
+    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
+        self.dev.read(self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
     }
-    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> core::result::Result<(), ()> {
-        self.dev.write(self.first + sektor, buf).map_err(|_| ())
+    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
+        self.dev.write(self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
     }
 }
 

@@ -165,15 +165,23 @@ pub(super) struct DevSegment<'a> {
 }
 
 impl ultar_integritaet::Platte for DevSegment<'_> {
-    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), ()> {
+    fn lesen(
+        &mut self,
+        sektor: u64,
+        buf: &mut [u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
         self.dev
             .read_at(self.base + sektor * 512, buf)
-            .map_err(|_| ())
+            .map_err(|_| ultar_integritaet::Plattenfehler)
     }
-    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), ()> {
+    fn schreiben(
+        &mut self,
+        sektor: u64,
+        buf: &[u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
         self.dev
             .write_at(self.base + sektor * 512, buf)
-            .map_err(|_| ())
+            .map_err(|_| ultar_integritaet::Plattenfehler)
     }
 }
 

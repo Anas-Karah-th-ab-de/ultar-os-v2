@@ -35,7 +35,7 @@ pub fn oeffnen(key: &Key, head: &[u8; SEKTOR]) -> Option<Integritaet> {
 pub fn segment_bytes(daten_bytes: u64) -> u64 {
     let s = daten_bytes.div_ceil(SEKTOR as u64);
     let gruppen = s.div_ceil(ultar_integritaet::JE_GRUPPE);
-    (1 + s + gruppen) * SEKTOR as u64
+    (1 + gruppen * ultar_integritaet::GRUPPE) * SEKTOR as u64
 }
 
 #[cfg(test)]
@@ -47,7 +47,8 @@ mod tests {
         for d in [512u64, 8192, 1 << 20, (1 << 20) + 512, 3 << 30] {
             let seg = segment_bytes(d);
             assert!(nutzbar(seg / 512) * 512 >= d, "{d}");
-            assert!(nutzbar(seg / 512 - 1) * 512 < d || nutzbar(seg / 512 - 1) * 512 >= d);
+            // one sector less is one group less (no room is wasted)
+            assert!(nutzbar(seg / 512 - 1) * 512 < d.div_ceil(8192) * 8192);
         }
     }
 

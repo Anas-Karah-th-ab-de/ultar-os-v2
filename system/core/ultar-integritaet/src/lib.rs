@@ -105,14 +105,13 @@ pub const fn marken_sektor(lba: u64) -> u64 {
     1 + lba / JE_GRUPPE * GRUPPE + JE_GRUPPE
 }
 
-/// Nutzbare (logische) Sektoren eines Segments von `physisch` Sektoren.
+/// Nutzbare (logische) Sektoren eines Segments von `physisch` Sektoren: nur ganze Gruppen (der
+/// Markensektor steht am Ende seiner Gruppe; ein Rest unter [`GRUPPE`] Sektoren bleibt ungenutzt).
 pub const fn nutzbar(physisch: u64) -> u64 {
-    if physisch < 3 {
+    if physisch == 0 {
         return 0;
     }
-    let rest = physisch - 1;
-    let teil = rest % GRUPPE;
-    rest / GRUPPE * JE_GRUPPE + if teil >= 2 { teil - 1 } else { 0 }
+    (physisch - 1) / GRUPPE * JE_GRUPPE
 }
 
 /// Der Kopf (Sektor 0) für ein Segment mit `logisch` nutzbaren Sektoren.
@@ -152,12 +151,16 @@ fn gleich(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// Die Platte meldete einen Fehler (Einzelheiten kennt der Aufrufer).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Plattenfehler;
+
 /// Zugriff auf das Datensegment in ganzen Sektoren (physische Nummern ab dem Kopf).
 pub trait Platte {
     /// Liest `buf.len() / 512` Sektoren ab `sektor`.
-    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), ()>;
+    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), Plattenfehler>;
     /// Schreibt `buf.len() / 512` Sektoren ab `sektor`.
-    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), ()>;
+    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), Plattenfehler>;
 }
 
 /// Die Verschlüsselung der Datensektoren (Tweak = logische Sektornummer, wie ohne Marken).
@@ -200,7 +203,7 @@ impl Integritaet {
 
     fn bereich(&self, lba: u64, len: usize) -> Result<u64, Fehler> {
         let n = (len / SEKTOR) as u64;
-        if len % SEKTOR != 0 || lba.checked_add(n).is_none_or(|e| e > self.logisch) {
+        if !len.is_multiple_of(SEKTOR) || lba.checked_add(n).is_none_or(|e| e > self.logisch) {
             return Err(Fehler::Ausserhalb);
         }
         Ok(n)
@@ -222,10 +225,9 @@ impl Integritaet {
             let i = (l % JE_GRUPPE) as usize;
             let lauf = (JE_GRUPPE - l % JE_GRUPPE).min(n - fertig);
             let teil = &mut buf[fertig as usize * SEKTOR..(fertig + lauf) as usize * SEKTOR];
-            p.lesen(daten_sektor(l), teil)
-                .map_err(|()| Fehler::Platte)?;
+            p.lesen(daten_sektor(l), teil).map_err(|_| Fehler::Platte)?;
             p.lesen(marken_sektor(l), &mut marken)
-                .map_err(|()| Fehler::Platte)?;
+                .map_err(|_| Fehler::Platte)?;
             let mut leer = [false; JE_GRUPPE as usize];
             for j in 0..lauf as usize {
                 let e = &marken[(i + j) * EINTRAG..(i + j + 1) * EINTRAG];
@@ -276,7 +278,7 @@ impl Integritaet {
             let lauf = (JE_GRUPPE - l % JE_GRUPPE).min(n - fertig);
             let teil = &ct[fertig as usize * SEKTOR..(fertig + lauf) as usize * SEKTOR];
             p.lesen(marken_sektor(l), &mut marken)
-                .map_err(|()| Fehler::Platte)?;
+                .map_err(|_| Fehler::Platte)?;
             for j in 0..lauf as usize {
                 let e = &mut marken[(i + j) * EINTRAG..(i + j + 1) * EINTRAG];
                 let alt: [u8; MARKE] = e[..MARKE].try_into().unwrap_or([0; MARKE]);
@@ -288,9 +290,9 @@ impl Integritaet {
                 e[MARKE..].copy_from_slice(&alt);
             }
             p.schreiben(marken_sektor(l), &marken)
-                .map_err(|()| Fehler::Platte)?;
+                .map_err(|_| Fehler::Platte)?;
             p.schreiben(daten_sektor(l), teil)
-                .map_err(|()| Fehler::Platte)?;
+                .map_err(|_| Fehler::Platte)?;
             fertig += lauf;
         }
         Ok(())
