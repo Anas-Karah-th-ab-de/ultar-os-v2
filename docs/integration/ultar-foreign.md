@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
+Status: 2026-12-21 (Android component built and delivered: Actions run 50640540844 of 2026-12-20, checked in its log, branch `offen/fn2-store`) · 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
 
 ## Purpose
 
@@ -130,8 +130,10 @@ and ultar-pkg reads packages whole into memory – so a component is **two files
 „Windows-Programme“, the same id with Wine), and `tools/foreign/make-android-runtime.sh` makes
 „Android-Apps“ the same way: the area with the Android runtime as
 `foreign.linux-runtime-<area version>-android-<arch>.uap/.tar.gz`, whose signed manifest also says
-`android = "<runtime version>"` (**this part of the script is written but was not run** – the build
-needs root and the pinned ART sources). The person gets a component from the Ultar Store (below) or
+`android = "<runtime version>"` (run on the GitHub runner on 2026-12-20, `deliver.yml` run 50640540844: component
+`foreign.linux-runtime-26.04.20261220-android-amd64`, 930 MB archive, published as `foreign.android-apps` in
+`store-20261220-152447`; the script's ART self-test said **FAILED** in that run and the component was packed anyway –
+OFFEN-PLAN 2.18). The person gets a component from the Ultar Store (below) or
 on a USB drive; the Store, or Settings → Apps from other systems → „Installieren“ (or
 „Aktualisieren“), calls `foreign.runtime_update`, and the service
 (`system/core/ultar-foreign/src/component.rs`, the choice in `component/choose.rs`):
@@ -795,8 +797,8 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
   `vps/publish-store.sh`) must build them, fill the `[[component]]` entries, sign the catalogue and put
   both files next to it – until then the Store shows no component. The Store's side (above) is built
   and tested without a server or a device; the end to end on a device is still to be done.
-* „Android-Apps“ as a two-file component: `make-android-runtime.sh` writes it, but that part was never
-  run. A person who wants Windows programs **and** Android apps needs one component with both (the
+* „Android-Apps“ as a two-file component: built and delivered 2026-12-20 (above), but with a failed ART self-test;
+  not installed on a device yet. A person who wants Windows programs **and** Android apps needs one component with both (the
   Android runtime built on the area with Wine); the catalogue entry says so with `provides`.
 * The Store does not check the free space before a download (the service checks before unpacking); a
   full disk ends the download with the file error.

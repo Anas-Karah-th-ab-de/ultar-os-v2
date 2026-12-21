@@ -132,6 +132,7 @@ fn install_file_takes_the_path_directly() {
             path: "/usb/tool.uap".into(),
             // a picked file has no catalogue entry to compare with
             catalog_permissions: None,
+            needs: None,
         }]
     );
     assert!(s.operation.is_some());

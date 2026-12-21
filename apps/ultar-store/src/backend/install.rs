@@ -29,9 +29,19 @@ impl SystemBackend {
         app: String,
         path: String,
         catalog_permissions: Option<Vec<String>>,
+        needs: Option<u64>,
         send: &mut dyn FnMut(StoreEvent),
     ) {
         use std::sync::atomic::Ordering;
+        // asked before anything is loaded: a device without room for the app is told at once,
+        // not after the download (OFFEN-PLAN 2.14)
+        if let Some(short) = self.room_before_download(needs) {
+            send(StoreEvent::OperationDone {
+                app,
+                result: Err(StoreError::Backend(short)),
+            });
+            return;
+        }
         let phase = |phase| StoreEvent::Phase {
             app: app.clone(),
             phase,
@@ -127,6 +137,31 @@ impl SystemBackend {
                 *blocked = Some(package.to_path_buf());
             }
             Err(_) => {}
+        }
+    }
+
+    /// The launcher's free bytes where apps are kept, compared with what the app needs
+    /// installed plus the launcher's reserve ([`crate::space::required`]): `Some(NoSpace)`
+    /// when they do not suffice. Without a figure from the catalogue, without a launcher or
+    /// without an answer nothing is decided here – the launcher's own check stays.
+    fn room_before_download(&self, needs: Option<u64>) -> Option<BackendError> {
+        needs?;
+        let reply = self.call(&launcher::FreeItems {}).ok()?;
+        let available = reply.available?;
+        let required = crate::space::required(needs, reply.reserve)?;
+        (available < required).then_some(BackendError::NoSpace {
+            required: Some(required),
+            available: Some(available),
+        })
+    }
+
+    /// The installation that waited for room was cancelled: the package it waited with is
+    /// removed when it lies in the Store's own folder (a file on a stick or in a folder of the
+    /// person stays).
+    pub(super) fn drop_blocked_package(&self) {
+        let waiting = self.blocked_package().take();
+        if let (Some(dir), Some(package)) = (&self.package_cache, waiting) {
+            crate::pkgcache::remove_installed(dir, &package);
         }
     }
 

@@ -193,6 +193,7 @@ impl Watcher {
             app: app.to_owned(),
             path,
             catalog_permissions: self.store.catalog_permissions(app),
+            needs: self.store.entry(app).and_then(|e| e.size_installed),
         };
         backend.run(cmd, &mut |ev| {
             if let StoreEvent::OperationDone { result, .. } = ev {

@@ -334,6 +334,7 @@ mod tests {
                 app: "media".into(),
                 path: "/x/media.uap".into(),
                 catalog_permissions: None,
+                needs: None,
             },
             &mut |e| events.push(e),
         );
