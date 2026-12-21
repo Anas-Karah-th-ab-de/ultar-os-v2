@@ -120,7 +120,8 @@ fn source_page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let sources = a.sources();
     let tr = cx.tr;
     let pack = a.choice().map(|p| {
-        let tier = tr.t(&format!("installer.model.tier.{}", p.tier));
+        let key = format!("installer.model.tier.{}", p.tier);
+        let tier = tr.t(&key);
         // the tier word without its size placeholder, then the size
         let word = tier.split(" · ").next().unwrap_or("").to_owned();
         format!("{word} {}", gigabytes(p.size))
