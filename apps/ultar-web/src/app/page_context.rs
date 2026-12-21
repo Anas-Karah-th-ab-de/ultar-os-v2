@@ -76,51 +76,7 @@ impl<E: WebEngine> Browser<E> {
                 self.page_question(),
                 Some(super::page_ui::Shown::Files { .. } | super::page_ui::Shown::More { .. })
             );
-        let mut items = Vec::new();
-        let id = |n: u32| CONTEXT_BASE + n;
-        if c.link.is_some() {
-            items.push(MenuItem::new(id(1), Label::key("web.ctx.link_tab")));
-            items.push(MenuItem::new(id(3), Label::key("web.ctx.copy_link")));
-        }
-        if c.image.is_some() {
-            items.push(MenuItem::new(id(2), Label::key("web.ctx.image_tab")));
-            let mut save = MenuItem::new(id(4), Label::key("web.ctx.image_save"));
-            if picker_busy {
-                save = save.disabled();
-            }
-            items.push(save);
-        }
-        if c.editable || c.selection {
-            let edits: &[(u32, &str)] = if c.editable {
-                &[
-                    (10, "web.ctx.cut"),
-                    (11, "web.ctx.copy"),
-                    (12, "web.ctx.paste"),
-                    (13, "web.ctx.select_all"),
-                ]
-            } else {
-                &[(11, "web.ctx.copy")]
-            };
-            for (n, key) in edits {
-                items.push(MenuItem::new(id(*n), Label::key(*key)));
-            }
-        }
-        let mut back = MenuItem::new(id(20), Label::key("web.ctx.back"));
-        if !can_back {
-            back = back.disabled();
-        }
-        if !items.is_empty() {
-            back = back.separated();
-        }
-        let mut forward = MenuItem::new(id(21), Label::key("web.ctx.forward"));
-        if !can_forward {
-            forward = forward.disabled();
-        }
-        items.extend([
-            back,
-            forward,
-            MenuItem::new(id(22), Label::key("web.ctx.reload")),
-        ]);
+        let items = context_items(&c, (can_back, can_forward), picker_busy);
         let Some(rect) = self.ui.rect(page) else {
             return Ok(());
         };
@@ -248,6 +204,60 @@ impl<E: WebEngine> Browser<E> {
         });
         true
     }
+}
+
+/// The entries of the page's context menu for what is under the pointer.
+fn context_items(
+    c: &PageContext,
+    (can_back, can_forward): (bool, bool),
+    picker_busy: bool,
+) -> Vec<MenuItem> {
+    let mut items = Vec::new();
+    let id = |n: u32| CONTEXT_BASE + n;
+    if c.link.is_some() {
+        items.push(MenuItem::new(id(1), Label::key("web.ctx.link_tab")));
+        items.push(MenuItem::new(id(3), Label::key("web.ctx.copy_link")));
+    }
+    if c.image.is_some() {
+        items.push(MenuItem::new(id(2), Label::key("web.ctx.image_tab")));
+        let mut save = MenuItem::new(id(4), Label::key("web.ctx.image_save"));
+        if picker_busy {
+            save = save.disabled();
+        }
+        items.push(save);
+    }
+    if c.editable || c.selection {
+        let edits: &[(u32, &str)] = if c.editable {
+            &[
+                (10, "web.ctx.cut"),
+                (11, "web.ctx.copy"),
+                (12, "web.ctx.paste"),
+                (13, "web.ctx.select_all"),
+            ]
+        } else {
+            &[(11, "web.ctx.copy")]
+        };
+        for (n, key) in edits {
+            items.push(MenuItem::new(id(*n), Label::key(*key)));
+        }
+    }
+    let mut back = MenuItem::new(id(20), Label::key("web.ctx.back"));
+    if !can_back {
+        back = back.disabled();
+    }
+    if !items.is_empty() {
+        back = back.separated();
+    }
+    let mut forward = MenuItem::new(id(21), Label::key("web.ctx.forward"));
+    if !can_forward {
+        forward = forward.disabled();
+    }
+    items.extend([
+        back,
+        forward,
+        MenuItem::new(id(22), Label::key("web.ctx.reload")),
+    ]);
+    items
 }
 
 /// What `file` holds, at most [`MAX_UPLOAD`] bytes; `None` for more or on an error.
