@@ -46,7 +46,8 @@ impl Device {
     /// cards and chooses the node number `pcm-usb<N>` itself).
     pub fn snd_attach_usb_n(&self, card: u8, plays: bool, records: bool) -> io::Result<()> {
         let arg = records as u64 | if plays { 0 } else { NO_OUTPUT };
-        self.ioctl(card_req(UPCI_SND_ATTACH, card)?, arg).map(|_| ())
+        self.ioctl(card_req(UPCI_SND_ATTACH, card)?, arg)
+            .map(|_| ())
     }
 
     /// The card is gone (a USB sound card unplugged): its node goes.
@@ -66,7 +67,8 @@ impl Device {
 
     /// The same for the process's card number `card`.
     pub fn snd_open_n(&self, card: u8) -> io::Result<bool> {
-        self.ioctl(card_req(UPCI_SND_STATE, card)?, 0).map(|v| v & 1 != 0)
+        self.ioctl(card_req(UPCI_SND_STATE, card)?, 0)
+            .map(|v| v & 1 != 0)
     }
 
     /// Sound to play, copied into `buf` (whole frames); `None` while none waits.
@@ -80,7 +82,10 @@ impl Device {
         if cap == 0 {
             return Err(io::Error::from_raw_os_error(libc::EINVAL));
         }
-        match self.ioctl(card_req(UPCI_SND_FETCH, card)?, buf.as_mut_ptr() as u64 | cap << 48) {
+        match self.ioctl(
+            card_req(UPCI_SND_FETCH, card)?,
+            buf.as_mut_ptr() as u64 | cap << 48,
+        ) {
             Ok(n) => Ok(Some(n as usize)),
             Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => Ok(None),
             Err(e) => Err(e),

@@ -360,9 +360,14 @@ pub fn read_spec(path: &Path) -> Result<String, String> {
 /// installed system, register N-16). `Ok(n)`: lines overwritten.
 pub fn scrub_spec(path: &Path) -> std::io::Result<usize> {
     use std::io::{Read, Seek, SeekFrom, Write};
-    let mut file = std::fs::OpenOptions::new().read(true).write(true).open(path)?;
+    let mut file = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)?;
     let mut bytes = Vec::new();
-    file.by_ref().take(MAX_SPEC_BYTES as u64 + 1).read_to_end(&mut bytes)?;
+    file.by_ref()
+        .take(MAX_SPEC_BYTES as u64 + 1)
+        .read_to_end(&mut bytes)?;
     let (scrubbed, n) = scrub_password_lines(&bytes);
     if n > 0 {
         file.seek(SeekFrom::Start(0))?;
@@ -378,13 +383,20 @@ pub fn scrub_password_lines(bytes: &[u8]) -> (Vec<u8>, usize) {
     let mut n = 0;
     let mut start = 0;
     while start < out.len() {
-        let end = out[start..].iter().position(|&b| b == b'\n').map_or(out.len(), |i| start + i);
+        let end = out[start..]
+            .iter()
+            .position(|&b| b == b'\n')
+            .map_or(out.len(), |i| start + i);
         let line = String::from_utf8_lossy(&out[start..end]).into_owned();
         let is_password = line
             .split_once('=')
             .is_some_and(|(k, _)| k.trim() == "password" && !line.trim_start().starts_with('#'));
         if is_password {
-            let body_end = if end > start && out[end - 1] == b'\r' { end - 1 } else { end };
+            let body_end = if end > start && out[end - 1] == b'\r' {
+                end - 1
+            } else {
+                end
+            };
             out[start] = b'#';
             for b in &mut out[start + 1..body_end] {
                 *b = b' ';
@@ -445,11 +457,18 @@ mod tests {
         assert!(Spec::parse(text).is_ok());
         assert_eq!(scrub_spec(&path).unwrap(), 1);
         let after = std::fs::read(&path).unwrap();
-        assert_eq!(after.len(), text.len(), "same length: written over in place");
+        assert_eq!(
+            after.len(),
+            text.len(),
+            "same length: written over in place"
+        );
         let after = String::from_utf8(after).unwrap();
         assert!(!after.contains("geheim"), "{after}");
         assert!(after.contains("user = anas") && after.contains("lang = ar"));
-        assert_eq!(Spec::parse(&after).err(), Some(SpecError::Missing("password")));
+        assert_eq!(
+            Spec::parse(&after).err(),
+            Some(SpecError::Missing("password"))
+        );
         // a second read changes nothing more
         assert_eq!(scrub_spec(&path).unwrap(), 0);
         std::fs::remove_dir_all(&dir).unwrap();

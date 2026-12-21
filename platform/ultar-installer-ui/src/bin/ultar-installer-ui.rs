@@ -323,8 +323,13 @@ fn remote(o: &Options) -> Option<bool> {
         .inspect(|_| {
             // the clear-text password leaves the medium as soon as it is in memory (register N-16)
             match ultar_installer_ui::headless::scrub_spec(&path) {
-                Ok(n) => say(&format!("[installer-ui] remote: password line(s) overwritten on the medium: {n}")),
-                Err(e) => say(&format!("[installer-ui] remote: password not overwritten on the medium: {}", e.kind())),
+                Ok(n) => say(&format!(
+                    "[installer-ui] remote: password line(s) overwritten on the medium: {n}"
+                )),
+                Err(e) => say(&format!(
+                    "[installer-ui] remote: password not overwritten on the medium: {}",
+                    e.kind()
+                )),
             }
         })
         .and_then(|text| {

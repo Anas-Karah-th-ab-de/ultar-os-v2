@@ -274,16 +274,26 @@ impl Usb<'_> {
     /// Announces the sound card of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn sound_attach(&mut self, d: &mut UsbDevice, cd: &[u8]) -> Option<String> {
         let layout = desc::layout(cd)?;
-        let taken: Vec<u8> = self.devs.iter().filter_map(|o| o.sound.as_ref().map(|s| s.no)).collect();
+        let taken: Vec<u8> = self
+            .devs
+            .iter()
+            .filter_map(|o| o.sound.as_ref().map(|s| s.no))
+            .collect();
         let Some(no) = free_number(&taken) else {
-            return Some(format!("tonkarte (mehr als {MAX_CARDS} werden nicht bedient)"));
+            return Some(format!(
+                "tonkarte (mehr als {MAX_CARDS} werden nicht bedient)"
+            ));
         };
         let rate = |c: &Option<Choice>| c.as_ref().map_or(0, |c| c.rate);
         let (plays, records) = (rate(&layout.play), rate(&layout.record));
         if let Err(e) = self.c.dev.snd_attach_usb_n(no, plays > 0, records > 0) {
             return Some(format!("tonkarte (nicht angemeldet: {e})"));
         }
-        let node = if plays > 0 { "ausgabe und eingabe" } else { "nur eingabe" };
+        let node = if plays > 0 {
+            "ausgabe und eingabe"
+        } else {
+            "nur eingabe"
+        };
         // the kernel chooses the node (`pcm-usb<N>`, `mic-usb<N>`) and names it in its log
         d.sound = Some(Sound {
             no,
@@ -301,7 +311,11 @@ impl Usb<'_> {
     /// Starts or stops the streams as a program opens or closes the node; while they run, moves
     /// sound between the card and the kernel.
     pub fn sound(&mut self) {
-        let cards: Vec<u8> = self.devs.iter().filter_map(|d| d.sound.as_ref().map(|s| s.no)).collect();
+        let cards: Vec<u8> = self
+            .devs
+            .iter()
+            .filter_map(|d| d.sound.as_ref().map(|s| s.no))
+            .collect();
         for no in cards {
             self.sound_card(no);
         }
@@ -309,7 +323,11 @@ impl Usb<'_> {
 
     /// [`Self::sound`] for this process's card `no`.
     fn sound_card(&mut self, no: u8) {
-        let Some(i) = self.devs.iter().position(|d| d.sound.as_ref().is_some_and(|s| s.no == no)) else {
+        let Some(i) = self
+            .devs
+            .iter()
+            .position(|d| d.sound.as_ref().is_some_and(|s| s.no == no))
+        else {
             return;
         };
         let want = self.c.dev.snd_open_n(no).unwrap_or(false);
@@ -329,7 +347,11 @@ impl Usb<'_> {
             let devs = &self.devs;
             self.c.reclaim(&|s, e| known(devs, s, e));
         }
-        if let Some(s) = self.devs.iter_mut().find_map(|d| d.sound.as_mut().filter(|s| s.no == no)) {
+        if let Some(s) = self
+            .devs
+            .iter_mut()
+            .find_map(|d| d.sound.as_mut().filter(|s| s.no == no))
+        {
             if !want {
                 s.refused = false;
             }

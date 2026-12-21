@@ -221,15 +221,31 @@ mod tests {
     fn a_barrier_with_open_ports_is_not_called_down() {
         let line = |firewall, firewall_up| {
             overview(&SecurityInputs {
-                facts: Some(SecurityFacts { firewall, firewall_up, ..SecurityFacts::default() }),
+                facts: Some(SecurityFacts {
+                    firewall,
+                    firewall_up,
+                    ..SecurityFacts::default()
+                }),
                 ..SecurityInputs::default()
             })[3]
         };
-        assert_eq!(line(Some(true), Some(true)), (Check::Firewall, Verdict::Proven));
+        assert_eq!(
+            line(Some(true), Some(true)),
+            (Check::Firewall, Verdict::Proven)
+        );
         // G1 2026-12-21: up, developer access open – before this said "not up"
-        assert_eq!(line(Some(false), Some(true)), (Check::Firewall, Verdict::Task(Task::PortsOpen)));
-        assert_eq!(line(Some(false), Some(false)), (Check::Firewall, Verdict::Task(Task::Explain)));
-        assert_eq!(line(Some(false), None), (Check::Firewall, Verdict::Task(Task::Explain)));
+        assert_eq!(
+            line(Some(false), Some(true)),
+            (Check::Firewall, Verdict::Task(Task::PortsOpen))
+        );
+        assert_eq!(
+            line(Some(false), Some(false)),
+            (Check::Firewall, Verdict::Task(Task::Explain))
+        );
+        assert_eq!(
+            line(Some(false), None),
+            (Check::Firewall, Verdict::Task(Task::Explain))
+        );
         assert_eq!(line(None, None), (Check::Firewall, Verdict::Unknown));
     }
 
