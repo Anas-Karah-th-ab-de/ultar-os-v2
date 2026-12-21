@@ -66,10 +66,6 @@ NEW = {
     'files.split': ('Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side.', '9.4'),
     'files.side': ('Makes this side the active one (accent edge). Shift+F5 copies, Shift+F6 moves the selection to the other side.', '9.4'),
     'files.select': ('Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items.', '6.1d'),
-    # Store (2.13)
-    'store.rollback': ('Asks "Go back to <version>?" (data stays) and then installs the kept previous package. Only the one previous version is kept.', '2.13'),
-    'store.rollback.confirm': ('Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives.', '2.13'),
-    'store.rollback.cancel': ('Closes the question; nothing changes.', '2.13'),
     # Helper (5.3a, 5.10, 5.14b)
     'assistant.back': ('Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right).', '5.3a'),
     'assistant.memory.edit': ('Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line).', '5.3a'),
@@ -97,16 +93,6 @@ NEW = {
     'manual.search': ('Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper.', '5.13'),
     'manual.ask': ('Opens the helper with this section as the topic ("Ask about this").', '5.13'),
     'manual.language': ('Chooses the language of the handbook: العربية, English, Deutsch.', '5.13'),
-    # Mesh (6.13a)
-    'mesh.pair.scan': ('Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair".', '6.13'),
-    # Phone contacts (1.8)
-    'phone.tab': ('Shows the page: Dial, Calls or Contacts.', '1.8'),
-    'phone.contacts.search': ('Filters the contacts by name or number while typing.', '1.8'),
-    'phone.contacts.add': ('Opens the empty form "New contact" (name and number).', '1.8'),
-    'phone.contacts.open': ('Selects the contact; its card shows at the end side (on a phone: a page).', '1.8'),
-    'phone.contacts.call': ('Calls the number of the contact on the chosen way.', '1.8'),
-    'phone.contacts.edit': ('Opens the form "Edit contact" with name and number.', '1.8'),
-    'phone.contacts.remove': ('Asks "Remove <name>?" (calls stay in the list) and then removes the contact.', '1.8'),
     # Media (9.7c-e)
     'media.play': ('Plays or pauses (Space).', '9.7d'),
     'media.prev': ('Previous file of the list.', '9.7d'),
@@ -154,7 +140,6 @@ NEW_ICONS = {
     'shuffle': ('M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 5l2 2-2 2M18 15l2 2-2 2', 'random order'),
     'repeat': ('M4 11V9a2 2 0 0 1 2-2h13M16 4l3 3-3 3M20 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3', 'repeat'),
     'book': ('M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6', 'handbook'),
-    'clipboard': ('M9 3h6v4H9zM7 5H5v16h14V5h-2', 'clipboard'),
     'split': ('M3 5h18v14H3zM12 5v14', 'two sides next to each other'),
 }
 for k, (d, meaning) in NEW_ICONS.items():
@@ -334,42 +319,6 @@ done('الهاتف – الملفات', PW, PH, statusbar() + screen(cbody) + ge
      '9.3', 'Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten')
 
 # =====================================================================================================
-# 2.13 – Store: Verlauf und Zurückrollen
-# =====================================================================================================
-draft('StoreVersions', 'light', False)
-def vrow(ver, when, state, ctl='', last=False):
-    return row('Version ' + ver, when, state + ctl, last=last)
-versions = card(cardhead('Versions', 'The version before the last update stays on this device, so you can go back.')
-                + vrow('1.4.2', 'Installed 20 Dec 2026 · 38 MB', badge('Installed', 'ok', 'check'))
-                + vrow('1.4.1', 'Kept on this device · 36 MB', '', button('Go back to 1.4.1', 'store.rollback', icon='reload'))
-                + vrow('1.3.0', 'Not kept · 2 Nov 2026', badge('Removed', 'mute'), last=True))
-news = card(cardhead('What is new in 1.4.2') + f'<div style="padding: {s4}; display: flex; flex-direction: column; gap: {s1}">{sub("Subtitles in the file are shown. The volume can be set in the app.")}{sub("Signed by KM Code Craft · checked on 20 Dec 2026")}</div>')
-apphead = (f'<div style="display: flex; align-items: center; gap: {s4}">{ibtn("Back to Installed", "back", "store.back")}{app_symbol("media", SYMBOL)}'
-           f'<div style="flex: 1">{h1("Media")}<div style="font-size: {f12}; color: {t.mute}; display: flex; align-items: center; gap: {s1}">{ic("check", True)}<span>KM Code Craft · verified</span></div></div>{button("Open", "store.launch", "primary", name="Open Media")}</div>')
-rb = dialog('Go back to Media 1.4.1?', 'Version 1.4.2 is removed. Your music, lists and settings stay. Media is updated again only when a version newer than 1.4.2 arrives.',
-            button('Cancel', 'store.rollback.cancel') + button('Go back', 'store.rollback.confirm', 'primary'))
-done('Ultar Store – Media: versions', W, H, appwindow('Ultar Store', store_side('installed') + main_(apphead + f'<div style="display: flex; gap: {s4}; align-items: flex-start"><div style="flex: 1; min-width: 0">{versions}</div><div style="width: {g(110)}; flex: none">{news}</div></div>'), overlay=rb),
-     '2.13', 'Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben)')
-
-# =====================================================================================================
-# 2.14 – Handy: Knopf an der Update-Mitteilung
-# =====================================================================================================
-draft('CompactUpdateNotice')
-nl = (notif('bag', 'متجر Ultar', 'تحديث «الوسائط» جاهز', 'الإصدار 1.4.2 · 38 MB · يُغلق التطبيق قصيراً.', '16:40',
-            button('تحديث', 'note.action', 'primary', name='الوسائط: تحديث') + button('لاحقاً', 'note.action', 'quiet', name='الوسائط: لاحقاً'))
-      + notif('warning', 'متجر Ultar', 'لا توجد مساحة كافية لتحديث «المكتب»', 'المطلوب 210 MB · المتاح 90 MB.', '16:12',
-              button('تحرير مساحة', 'note.action', name='المكتب: تحرير مساحة') + button('تخطّي هذا الإصدار', 'note.action', 'quiet', name='المكتب: تخطّي هذا الإصدار'))
-      + notif('update', 'التحديثات', 'تحديث النظام جاهز', 'يُثبَّت عند إعادة التشغيل التالية.', '15:02', button('إعادة التشغيل الآن', 'note.action', name='تحديث النظام: إعادة التشغيل الآن')))
-handle_lab = 'إغلاق الإشعارات'
-handle = f'<button{act("sheet.close", handle_lab)} aria-label="{handle_lab}" style="height: {tgt}; display: flex; align-items: center; justify-content: center"><span style="width: {g(12)}; height: {s1}; border-radius: {r_round}; background: {t.mute}"></span></button>'
-qsheet = (f'<section role="dialog" aria-modal="true" aria-label="الإشعارات" style="position: absolute; inset-inline: 0; top: 0; z-index: 5; border-radius: 0 0 {r_card} {r_card}; background: {t.surface}; border-bottom: {HAIR} solid {t.line}; box-shadow: {t.shadow}; padding: {s4} {s4} 0; box-sizing: border-box; display: flex; flex-direction: column; gap: {s3}">'
-          f'<div style="display: flex; align-items: center; gap: {s2}">{h2("الإشعارات")}<span style="flex: 1"></span>{button("مسح الكل", "note.clear", "quiet")}</div><ul role="list" style="display: flex; flex-direction: column; gap: {s2}">{nl}</ul>'
-          + note('الزر في الإشعار يعمل دون فتح المتجر. يُسأل قبل التحديث فقط إن كان التطبيق مفتوحاً وفيه عمل غير محفوظ.') + handle + '</section>')
-behind = f'<div aria-hidden="true" style="position: absolute; inset: 0; z-index: 3; background: {t.scrim}"></div>'
-done('الهاتف – إشعار التحديث', PW, PH, statusbar() + behind + qsheet + gesturebar(),
-     '2.14', 'Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update')
-
-# =====================================================================================================
 # 5.3a – „Was der Helfer weiß“ (Einstellungen › Assistent)
 # =====================================================================================================
 def mem_row(text, meta, state=None, editing=False, last=False):
@@ -489,102 +438,6 @@ src = radiogroup('مصدر النموذج', radiocard('من ذاكرة التث�
                  + radiocard('لاحقاً', 'يعمل المساعد من دليل الاستخدام دون نموذج حتى تختار في الإعدادات › المساعد', False, 'installer.model.source', grow=False), column=True)
 done('تثبيت Ultar OS – المساعد: المصدر', 320, 200, frame(7, 'المساعد: من أين يأتي النموذج؟', 'كل حزمة موقَّعة وتُفحص قبل النسخ، مهما كان المصدر.', src + hint('info', 'لا شيء يُرسل عن جهازك', 'يُطلب من الخادم الحزمة المختارة فقط.')),
      '5.14c', 'Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später)')
-
-# =====================================================================================================
-# 6.3c – Einstellungen Verbund: Relais-Zustand und Grund der Abweisung
-# =====================================================================================================
-draft('SettingsMeshReason')
-mon = row('الترابط', 'أجهزتك تجد بعضها وتتبادل العمل والملفات والحافظة. لا شيء يصل دون أن تُسأل.', switch(True, 'الترابط', 'mesh.toggle'), icon='mesh')
-relay = row('الطريق عبر الإنترنت', 'وسيط relay.code-craft.tech · متصل · يرى الوسيط أن جهازين يتحادثان، ولا يرى المحتوى', badge('متصل عبر الوسيط', 'ok', 'cloud'), last=True, icon='cloud')
-paired = card(cardhead('أجهزتي المقترنة', 'أُقرنت مرة واحدة برمز من ستة أرقام', button('إقران جهاز', 'mesh.pair', 'primary', icon='plus')) + '<ul role="list">'
-              + peer('phone', 'KM One', 'هاتف · متصل الآن · في الشبكة المحلية', badge('متصل', 'ok', 'check') + ibtn('الصلاحيات: KM One', 'forward', 'mesh.device'))
-              + peer('server', 'beelink', 'خادم · متصل عبر الوسيط · أبطأ من الشبكة المحلية', badge('عبر الوسيط', 'info', 'cloud') + ibtn('الصلاحيات: beelink', 'forward', 'mesh.device'))
-              + peer('monitor', 'ultar-office', 'رُفض: انتهت شهادة الجهاز قبل 3 أيام (تصلح 90 يوماً). أعد الإقران برمز جديد.', badge('مرفوض', 'danger', 'block') + button('إعادة الإقران', 'mesh.near.pair', name='إعادة الإقران مع ultar-office'), True) + '</ul>')
-reasons = card(cardhead('لماذا يُرفض جهاز؟', 'السبب يظهر في سطر الجهاز بدل «غير مقترن»') + f'<div style="padding: {s4}; display: flex; flex-direction: column; gap: {s2}">'
-               + ''.join(f'<div style="display: flex; gap: {s2}; font-size: {f12}">{ic("block", True, t.danger)}<span>{tx(x)}</span></div>' for x in ('انتهت شهادة الجهاز (90 يوماً)', 'أُلغي الإقران على الجهاز الآخر', 'تغيّر مفتاح الجهاز الآخر', 'الوسيط رفض الاتصال: لا اشتراك فعّال'))
-               + '</div>')
-done('Ultar OS – الترابط: الوسيط والسبب', W, H, settings('mesh', h1('الترابط') + card(mon + relay) + f'<div style="display: flex; gap: {s4}; align-items: flex-start"><div style="flex: 1; min-width: 0">{paired}</div><div style="width: {g(100)}; flex: none">{reasons}</div></div>'),
-     '6.3c', 'Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“')
-
-# =====================================================================================================
-# 6.10 – Zwischenablage „von anderem Gerät“
-# =====================================================================================================
-draft('MeshClipboard')
-ed_lines = ''.join(f'<div style="height: {s2}; width: {w}%; border-radius: {r_round}; background: {t.raised}"></div>' for w in (88, 70, 82, 46, 90))
-editor_ = window(60, 22, 200, 120, 'notes.txt – محرر النصوص', f'<div aria-hidden="true" style="flex: 1; padding: {s5}; display: flex; flex-direction: column; gap: {s3}">{ed_lines}</div>')
-cmenu = panel(mitem('قص', 'copy', 'Ctrl+X', disabled=True, chevrons=True) + mitem('نسخ', 'copy', 'Ctrl+C', disabled=True, chevrons=True)
-              + mitem('لصق من KM One', 'clipboard', 'Ctrl+V', lit=True, chevrons=True) + mlabel('نص · 214 حرفاً · قبل 20 ثانية · من جهاز مقترن') + msep()
-              + mitem('تحديد الكل', None, 'Ctrl+A', chevrons=True), 'قائمة المحرر', width=66)
-ctoast = f'<div style="position: absolute; bottom: {g(18)}; inset-inline-end: {s5}; z-index: 6">{mtoast("info", "clipboard", "وصل نصّ منسوخ من KM One. يلصق Ctrl+V هنا.", "تجاهل", "toast.action")}</div>'
-cnote = f'<div style="position: absolute; top: {g(150)}; inset-inline-start: {g(60)}; width: {g(120)}; z-index: 6">' + note('ما وصل من جهاز آخر يحمل اسم الجهاز في قائمة اللصق وفي إشعار قصير. يُسحب العرض بعد دقيقتين؛ ما يصل والشاشة مقفلة ينتظر حتى فتح القفل. كلمات المرور لا تنتقل أبداً.') + '</div>'
-done('Ultar OS – الحافظة من جهاز آخر', W, H, editor_ + popup_at(cmenu, 60, 120) + b1.desk_icons(6) + bottombar(running=(('editor', 1),), active='editor') + ctoast + cnote,
-     '6.10', 'Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter')
-
-# =====================================================================================================
-# 6.13 (a) – Kopplung über QR-Code
-# =====================================================================================================
-QR_N = 21
-def qr(size_units):
-    """A sample QR picture (not a real code): dark modules on the lightest token of the theme, never mirrored."""
-    bg, fg = (t.text, t.ground) if cx.theme.name == 'dark' else (t.surface, t.text)
-    cells = []
-    for y in range(QR_N):
-        for x in range(QR_N):
-            if any(x0 <= x < x0 + 7 and y0 <= y < y0 + 7 for x0, y0 in ((0, 0), (QR_N - 7, 0), (0, QR_N - 7))):
-                fx = x if x < 7 else x - (QR_N - 7); fy = y if y < 7 else y - (QR_N - 7)
-                on = fx in (0, 6) or fy in (0, 6) or (2 <= fx <= 4 and 2 <= fy <= 4)
-            else:
-                on = ((x * 7 + y * 13 + x * y) % 5) < 2
-            if on:
-                cells.append(f'<rect x="{x}" y="{y}" width="1" height="1"></rect>')
-    inner = size_units * BASE - 2 * gen._sp[2]
-    return (f'<div role="img" aria-label="رمز QR للإقران" dir="ltr" style="width: {g(size_units)}; height: {g(size_units)}; padding: {s3}; box-sizing: border-box; border-radius: {r_card}; background: {bg}; color: {fg}">'
-            f'<svg aria-hidden="true" data-illus="qr-sample" viewBox="0 0 {QR_N} {QR_N}" width="{inner}" height="{inner}" fill="currentColor" stroke="none" stroke-width="{STROKE}" shape-rendering="crispEdges">{"".join(cells)}</svg></div>')
-draft('MeshPairQR')
-qcode = (f'<div role="group" aria-label="رمز الإقران" style="display: flex; align-items: center; gap: {s5}; padding: {s2} 0">{qr(48)}'
-         f'<div style="display: flex; flex-direction: column; gap: {s2}"><div style="font-size: {f12}; color: {t.mute}">{tx("أو اكتب الرقم:")}</div><div style="font-family: {FF_MONO}; font-size: {f32}; font-weight: {w7}">{ltr("482 913")}</div>'
-         f'<div role="timer" style="display: flex; align-items: center; gap: {s2}; font-size: {f12}; color: {t.mute}">{ic("clock", True)}<span>{tx("صالح لمدة")}</span>{mono("04:32")}</div></div></div>')
-show = dialog('إقران جهاز', 'امسح الرمز بكاميرا الجهاز الآخر، أو اكتب الرقم هناك: الإعدادات ← الترابط ← إقران جهاز. يُقرن الجهاز فقط بعد تأكيدك على الجهاز الآخر.', button('إلغاء', 'mesh.pair.cancel', name='إلغاء الإقران الجاري'), width=150, live=qcode)
-done('Ultar OS – الترابط: رمز QR', W, H, settings('mesh', b9.mesh_page(), overlay=show), '6.13 (a)', 'Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`)')
-
-draft('CompactMeshPairQR', 'light')
-cq = bottom_sheet('إقران جهاز', h2('إقران جهاز', f20) + sub('امسح الرمز بالجهاز الآخر، أو اكتب الرقم هناك.')
-                  + f'<div style="display: flex; justify-content: center">{qr(52)}</div>'
-                  + f'<div style="text-align: center; font-family: {FF_MONO}; font-size: {f24}; font-weight: {w7}">{ltr("482 913")}</div>'
-                  + f'<div role="timer" style="display: flex; justify-content: center; align-items: center; gap: {s2}; font-size: {f12}; color: {t.mute}">{ic("clock", True)}<span>{tx("صالح لمدة")}</span>{mono("04:32")}</div>'
-                  + big('مسح رمز جهاز آخر', 'mesh.pair.scan', icon='qr') + big('إلغاء', 'mesh.pair.cancel', name='إلغاء الإقران الجاري'))
-done('الهاتف – الترابط: رمز QR', PW, PH, statusbar() + screen(apptitle('الترابط', 'mesh.back')) + gesturebar() + cq, '6.13 (a)', 'Verbund · Koppeln · kompakt · hell · Arabisch: QR + Ziffern, dazu „Code eines anderen Geräts scannen“ (öffnet die Kamera)')
-
-# =====================================================================================================
-# 1.8 – Kontakte im Telefon
-# =====================================================================================================
-CONTACTS = [('ب', [('بشير الأحمد', 'UOS-2290-1184')]), ('س', [('سامر', 'UOS-7710-0042'), ('سلمى خوري', '+963 944 120 553')]), ('ل', [('ليلى حداد', 'UOS-4821-7730')]), ('م', [('مكتب KM Code Craft', '+963 11 555 0142')])]
-def crow(name, num, sel=False, last=False):
-    return (f'<li style="border-bottom: {"none" if last else HAIR + " solid " + t.line}"><button{act("phone.contacts.open", name)} aria-current="{"true" if sel else "false"}" style="width: 100%; min-height: {ROW_MIN}; padding: {s2} {s4}; box-sizing: border-box; display: flex; align-items: center; gap: {s3}; background: {t.hover if sel else "transparent"}; text-align: start">'
-            f'{avatar()}<span style="flex: 1; min-width: 0; display: block"><span style="display: block; font-weight: {w5}">{tx(name)}</span><span style="display: block; font-family: {FF_MONO}; font-size: {f12}; color: {t.mute}">{ltr(num)}</span></span></button></li>')
-def clist(selected=None):
-    out_ = ''
-    for letter, people in CONTACTS:
-        out_ += f'<li role="presentation" style="padding: {s1} {s4}; font-size: {f12}; font-weight: {w6}; color: {t.mute}; background: {t.bar}">{tx(letter)}</li>'
-        out_ += ''.join(crow(n, m, n == selected, last=(letter == CONTACTS[-1][0] and i == len(people) - 1)) for i, (n, m) in enumerate(people))
-    return f'<ul role="list" aria-label="جهات الاتصال">{out_}</ul>'
-def ptabs(active):
-    return f'<div role="tablist" aria-label="صفحات الهاتف" style="display: flex; gap: {s1}">' + ''.join(f'<button role="tab" aria-selected="{"true" if k == active else "false"}"{act("phone.tab", n)} style="height: {tgt}; padding: 0 {s3}; border-radius: {r_ctl}; background: {t.hover if k == active else "transparent"}; font-weight: {w6 if k == active else w4}">{tx(n)}</button>' for k, n in (('dial', 'اتصال'), ('log', 'السجلّ'), ('contacts', 'جهات الاتصال'))) + '</div>'
-draft('PhoneContacts')
-lpane = (f'<section aria-label="جهات الاتصال" style="width: {g(110)}; flex: none; padding: {s5}; box-sizing: border-box; border-inline-end: {HAIR} solid {t.line}; display: flex; flex-direction: column; gap: {s3}">'
-         f'<div style="display: flex; align-items: center; gap: {s2}">{h1("جهات الاتصال")}<span style="flex: 1"></span>{ibtn("جهة اتصال جديدة", "plus", "phone.contacts.add")}</div>{searchbox("ابحث بالاسم أو الرقم", "phone.contacts.search")}{card(clist("ليلى حداد"))}</section>')
-detail = (f'<section aria-label="ليلى حداد" style="flex: 1; min-width: 0; padding: {s5} {s6}; box-sizing: border-box; display: flex; flex-direction: column; gap: {s4}"><div style="display: flex; align-items: center; gap: {s4}">{ptabs("contacts")}</div>'
-          + card(f'<div style="padding: {s5}; display: flex; flex-direction: column; align-items: center; gap: {s3}">{avatar()}<div style="font-family: {FF_TITLE}; font-size: {f24}; font-weight: {w7}">ليلى حداد</div><div style="font-family: {FF_MONO}; font-size: {f16}">{ltr("UOS-4821-7730")}</div>{badge("رقم Ultar · مشفّرة", "ok", "secure")}'
-                 f'<div style="display: flex; gap: {s2}">{button("اتصال", "phone.contacts.call", "primary", icon="phone", name="اتصال بليلى حداد")}{button("مكالمة فيديو", "phone.call.video", icon="video", name="مكالمة فيديو مع ليلى حداد")}</div></div>'
-                 + row('آخر مكالمة', 'فائتة · اليوم 16:20', '') + row('تعديل جهة الاتصال', 'الاسم والرقم', button('تعديل', 'phone.contacts.edit', name='تعديل ليلى حداد'))
-                 + row('إزالة', 'تبقى المكالمات مع هذا الرقم في السجلّ', button('إزالة', 'phone.contacts.remove', 'danger', icon='trash', name='إزالة ليلى حداد'), last=True))
-          + note('جهات الاتصال على هذا الجهاز فقط، لكل مستخدم على حدة. الاسم والرقم فقط في هذه المرحلة.') + '</section>')
-done('الهاتف – جهات الاتصال', 320, 200, phone(lpane + detail), '1.8 · B24', 'Telefon · Kontakte · dunkel · Arabisch: Reiter Wählen/Anrufe/Kontakte, Liste nach Buchstaben mit Suche, Karte mit Anrufen, Video, Ändern, Entfernen (gebaut, ohne Tafel)')
-
-draft('CompactContacts')
-fab = f'<div style="position: absolute; bottom: {g(18)}; inset-inline-end: {s4}; z-index: 4">{button("جهة اتصال جديدة", "phone.contacts.add", "primary", icon="plus")}</div>'
-cct = apptitle('جهات الاتصال', None, '') + ptabs('contacts') + searchbox('ابحث بالاسم أو الرقم', 'phone.contacts.search', width='100%') + card(clist())
-done('الهاتف – جهات الاتصال (هاتف)', PW, PH, statusbar() + screen(cct) + fab + gesturebar(), '1.8 · B24', 'Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten')
 
 # =====================================================================================================
 # 9.7c/d/e – Medien: Untertitelspur, Lautstärke, Wiedergabeliste mit Zufall und Wiederholen

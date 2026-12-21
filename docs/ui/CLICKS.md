@@ -2252,6 +2252,218 @@ Total: **1114 clickable elements on 37 boards**, 199 distinct actions, 72 of the
 | 16 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
 | 17 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
 
+## StoreVersions (14)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Go back to 1.4.1 | `store.rollback` | Asks "Go back to <version>?" (data stays) and then installs the kept previous package. Only the one previous version is kept. | NEW |
+| 2 | Back to Installed | `store.back` | Returns from the app page to the list it was opened from, at the same scroll position. | NEW |
+| 3 | Open Media | `store.launch` | Starts the installed app. | §7.3 |
+| 4 | Cancel | `store.rollback.cancel` | Closes the question; nothing changes. | NEW |
+| 5 | Go back | `store.rollback.confirm` | Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives. | NEW |
+| 6 | Discover | `store.area` | Opens the Store area. | §7.3 |
+| 7 | Installed | `store.area` | Opens the Store area. | §7.3 |
+| 8 | Updates | `store.area` | Opens the Store area. | §7.3 |
+| 9 | Install from a file | `store.area` | Opens the Store area. | §7.3 |
+| 10 | Offline sources | `store.area` | Opens the Store area. | §7.3 |
+| 11 | Account | `store.area` | Opens the Store area. | §7.3 |
+| 12 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 14 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## CompactUpdateNotice (12)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | الوسائط: تحديث | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | §5.3 |
+| 2 | الوسائط: لاحقاً | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | §5.3 |
+| 3 | إخفاء الإشعار: تحديث «الوسائط» جاهز | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | NEW |
+| 4 | المكتب: تحرير مساحة | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | §5.3 |
+| 5 | المكتب: تخطّي هذا الإصدار | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | §5.3 |
+| 6 | إخفاء الإشعار: لا توجد مساحة كافية لتحديث «المكتب» | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | NEW |
+| 7 | تحديث النظام: إعادة التشغيل الآن | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | §5.3 |
+| 8 | إخفاء الإشعار: تحديث النظام جاهز | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | NEW |
+| 9 | إغلاق الإشعارات | `sheet.close` | Closes the sheet; the focus returns to the control that opened it. A press on the dimmed part or Esc does the same. | §3 |
+| 10 | مسح الكل | `note.clear` | Removes all notifications from the list; a bar "Undo" stays for 5 s. | §5.1 (undo: NEW) |
+| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
+## SettingsMeshReason (41)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | الترابط | `mesh.toggle` | Switches Mesh on or off at once (mesh.set_enabled). Off: no port is open and no device sees this one; paired devices stay paired. The quick-settings tile shows the same state. | NEW |
+| 2 | إقران جهاز | `mesh.pair` | Opens the pairing dialog: this device shows a six-digit code (valid 5 minutes, 5 attempts) for the other device to type. | NEW |
+| 3 | الصلاحيات: KM One | `mesh.device` | Opens the page of this paired device (rights, unpair). | NEW |
+| 4 | الصلاحيات: beelink | `mesh.device` | Opens the page of this paired device (rights, unpair). | NEW |
+| 5 | إعادة الإقران مع ultar-office | `mesh.near.pair` | Opens the dialog to type the code the named nearby device shows. | NEW |
+| 6 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | §8 |
+| 7 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 8 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 9 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 10 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 11 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 12 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 13 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 14 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 15 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 16 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 17 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 18 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 19 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 20 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 21 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 22 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 23 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 24 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 25 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 26 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 27 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 28 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 29 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 30 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 31 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 32 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 33 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 34 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 35 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 36 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 37 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 38 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 39 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 40 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 41 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## MeshClipboard (25)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 2 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 3 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+| 4 | قص | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 5 | نسخ | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 6 | لصق من KM One | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 7 | تحديد الكل | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 8 | تجاهل | `toast.action` | Runs the action of the toast on release over the button (a press can be taken back by moving away; Ctrl+Enter, or Enter on the focused button) and closes it. | §3 |
+| 9 | إغلاق | `toast.close` | Closes the toast at once (Esc closes the newest or the focused one). Otherwise a toast without action closes by itself after motion.toast (4 s); a toast with an action stays motion.toast_action (10 s), its time stands still while the pointer is over it or one of its buttons has the keyboard focus (Tab after the last control reaches it), WCAG 2.2.1. | §3 |
+| 10 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | NEW |
+| 11 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | NEW |
+| 12 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | NEW |
+| 13 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | NEW |
+| 14 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | §5.1 |
+| 15 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | §5.1 |
+| 16 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | NEW |
+| 17 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 18 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 19 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 20 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 21 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 22 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 23 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 24 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
+| 25 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
+
+## MeshPairQR (45)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | إلغاء الإقران الجاري | `mesh.pair.cancel` | Closes the pairing dialog; a shown code is no longer valid. | NEW |
+| 2 | الترابط | `mesh.toggle` | Switches Mesh on or off at once (mesh.set_enabled). Off: no port is open and no device sees this one; paired devices stay paired. The quick-settings tile shows the same state. | NEW |
+| 3 | نسخ معرّف الجهاز | `mesh.copy` | Copies the device id to the clipboard; a toast confirms it. | NEW |
+| 4 | تغيير مجلد الاستلام | `mesh.inbox` | Opens the system folder dialog to choose where accepted files are stored. | NEW |
+| 5 | إقران جهاز | `mesh.pair` | Opens the pairing dialog: this device shows a six-digit code (valid 5 minutes, 5 attempts) for the other device to type. | NEW |
+| 6 | الصلاحيات: KM One | `mesh.device` | Opens the page of this paired device (rights, unpair). | NEW |
+| 7 | الصلاحيات: beelink | `mesh.device` | Opens the page of this paired device (rights, unpair). | NEW |
+| 8 | الصلاحيات: ultar-office | `mesh.device` | Opens the page of this paired device (rights, unpair). | NEW |
+| 9 | إقران مع lab-board | `mesh.near.pair` | Opens the dialog to type the code the named nearby device shows. | NEW |
+| 10 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | §8 |
+| 11 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 12 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 13 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 14 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 15 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 16 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 17 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 18 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 19 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 20 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 21 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 22 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 23 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 24 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 25 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 26 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 27 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 28 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 29 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 30 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 31 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 32 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 33 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 34 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 35 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 36 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 37 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 38 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 39 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 40 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 41 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 42 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | §8 |
+| 43 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 44 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 45 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## CompactMeshPairQR (5)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | مسح رمز جهاز آخر | `mesh.pair.scan` | Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair". | NEW |
+| 2 | إلغاء الإقران الجاري | `mesh.pair.cancel` | Closes the pairing dialog; a shown code is no longer valid. | NEW |
+| 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 4 | رجوع | `mesh.back` | Goes back to the page before (Alt+Left; in Arabic the arrow points right). | NEW |
+| 5 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
+## PhoneContacts (18)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | §12.2 |
+| 2 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | §12.2 |
+| 3 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 4 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 5 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 6 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 7 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 8 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | §12.2 |
+| 9 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | §12.2 |
+| 10 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | §12.2 |
+| 11 | اتصال بليلى حداد | `phone.contacts.call` | Calls the number of the contact on the chosen way. | §12.2 |
+| 12 | مكالمة فيديو مع ليلى حداد | `phone.call.video` | Starts a video call (Ultar number only; disabled for the mobile network). | §12.2 |
+| 13 | تعديل ليلى حداد | `phone.contacts.edit` | Opens the form "Edit contact" with name and number. | §12.2 |
+| 14 | إزالة ليلى حداد | `phone.contacts.remove` | Asks "Remove <name>?" (calls stay in the list) and then removes the contact. | §12.2 |
+| 15 | نسخ رقم Ultar | `account.copy` | Copies the Ultar number to the clipboard and confirms with "Copied". | §12.1 |
+| 16 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 17 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 18 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## CompactContacts (12)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | §12.2 |
+| 2 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | §12.2 |
+| 3 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | §12.2 |
+| 4 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | §12.2 |
+| 5 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | §12.2 |
+| 6 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 7 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 8 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 9 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 10 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | §12.2 |
+| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.
@@ -2328,13 +2540,24 @@ Behaviour the specification does not define yet. Each line is the definition the
 70. `settings.back` [§8] – Compact class: returns from an area page to the list of areas (Back gesture and Esc do the same); the list keeps its scroll position.
 71. `store.more` [§7.3] – Compact: menu of the Store areas that do not fit as tabs: Install from a file, Offline sources, Account.
 72. `store.back` [§7.3] – Returns from the app page to the list it was opened from, at the same scroll position.
+73. `store.rollback` [§7.3] – Asks "Go back to <version>?" (data stays) and then installs the kept previous package. Only the one previous version is kept.
+74. `store.rollback.confirm` [§7.3] – Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives.
+75. `store.rollback.cancel` [§7.3] – Closes the question; nothing changes.
+76. `mesh.pair.scan` [§8 Mesh, §5.5] – Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair".
+77. `phone.tab` [§12.2] – Shows the page: Dial, Calls or Contacts.
+78. `phone.contacts.search` [§12.2] – Filters the contacts by name or number while typing.
+79. `phone.contacts.add` [§12.2] – Opens the empty form "New contact" (name and number).
+80. `phone.contacts.open` [§12.2] – Selects the contact; its card shows at the end side (on a phone: a page).
+81. `phone.contacts.call` [§12.2] – Calls the number of the contact on the chosen way.
+82. `phone.contacts.edit` [§12.2] – Opens the form "Edit contact" with name and number.
+83. `phone.contacts.remove` [§12.2] – Asks "Remove <name>?" (calls stay in the list) and then removes the contact.
 
 Further additions that are not a single click:
 
-73. [§3] State tokens: `[state]` (overlays, disabled opacity, scrim, focus-ring role), `size.border`, `size.row_min`, `size.box` in `design/tokens.toml`; boards and toolkit read the same values (section 3, rows "Fokusrahmen" and "Zustände").
-74. [§4] Icon table: see `ICONS.md` (new and split meanings).
-75. [§5.1] Sheets of the shell (quick settings, calendar) take the focus when they open, keep it inside (Tab cycles) and return it to their trigger when they close.
-76. [§5.2] The three title-bar buttons are not Tab stops; keyboard uses the window menu (Alt+Space) and the shortcuts. In Arabic the start position of new windows is mirrored.
-77. [§8] Row "Main display": the main display shows a badge; every other display shows a button "Make this the main display". There is no "off".
-78. [§3/§10] Units inside Arabic text are written in Latin (GB, MB, Hz, Gbit/s) as a left-to-right island; technical words are transliterated (واي فاي, بلوتوث), acronyms stay Latin (VPN, USB, HDR, PDF, SIM, QR, TPM, PIN).
-79. [§3/§5.5] Compact class (phone, 360 wide): status bar 32 high (time at the start, state icons at the end = quick settings), gesture bar = touch target high at the lower edge, app grids in 4 columns, settings and Store as list → page with a Back button at the start, the Store areas as tabs plus a menu, Store rows open the app page (boards Compact*).
+84. [§3] State tokens: `[state]` (overlays, disabled opacity, scrim, focus-ring role), `size.border`, `size.row_min`, `size.box` in `design/tokens.toml`; boards and toolkit read the same values (section 3, rows "Fokusrahmen" and "Zustände").
+85. [§4] Icon table: see `ICONS.md` (new and split meanings).
+86. [§5.1] Sheets of the shell (quick settings, calendar) take the focus when they open, keep it inside (Tab cycles) and return it to their trigger when they close.
+87. [§5.2] The three title-bar buttons are not Tab stops; keyboard uses the window menu (Alt+Space) and the shortcuts. In Arabic the start position of new windows is mirrored.
+88. [§8] Row "Main display": the main display shows a badge; every other display shows a button "Make this the main display". There is no "off".
+89. [§3/§10] Units inside Arabic text are written in Latin (GB, MB, Hz, Gbit/s) as a left-to-right island; technical words are transliterated (واي فاي, بلوتوث), acronyms stay Latin (VPN, USB, HDR, PDF, SIM, QR, TPM, PIN).
+90. [§3/§5.5] Compact class (phone, 360 wide): status bar 32 high (time at the start, state icons at the end = quick settings), gesture bar = touch target high at the lower edge, app grids in 4 columns, settings and Store as list → page with a Back button at the start, the Store areas as tabs plus a menu, Store rows open the app page (boards Compact*).

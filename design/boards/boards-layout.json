@@ -376,5 +376,61 @@
   "w": 1440,
   "h": 900,
   "title": "Helfer · Gefährliches wartet auf die Bestätigung der Person (Systemdialog); eigene Schalter bleiben für den Helfer zu"
+ },
+ "StoreVersions.dc.html": {
+  "x": 0,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) (OFFEN-PLAN 2.13)"
+ },
+ "CompactUpdateNotice.dc.html": {
+  "x": 1520,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update (OFFEN-PLAN 2.14)"
+ },
+ "SettingsMeshReason.dc.html": {
+  "x": 1960,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“ (OFFEN-PLAN 6.3c)"
+ },
+ "MeshClipboard.dc.html": {
+  "x": 3480,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter (OFFEN-PLAN 6.10)"
+ },
+ "MeshPairQR.dc.html": {
+  "x": 5000,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`) (OFFEN-PLAN 6.13 (a))"
+ },
+ "CompactMeshPairQR.dc.html": {
+  "x": 6520,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Verbund · Koppeln · kompakt · hell · Arabisch: QR + Ziffern, dazu „Code eines anderen Geräts scannen“ (öffnet die Kamera) (OFFEN-PLAN 6.13 (a))"
+ },
+ "PhoneContacts.dc.html": {
+  "x": 6960,
+  "y": 10184,
+  "w": 1280,
+  "h": 800,
+  "title": "Telefon · Kontakte · dunkel · Arabisch: Reiter Wählen/Anrufe/Kontakte, Liste nach Buchstaben mit Suche, Karte mit Anrufen, Video, Ändern, Entfernen (gebaut, ohne Tafel) (OFFEN-PLAN 1.8 · B24)"
+ },
+ "CompactContacts.dc.html": {
+  "x": 8320,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten (OFFEN-PLAN 1.8 · B24)"
  }
 }

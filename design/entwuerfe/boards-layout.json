@@ -34,184 +34,128 @@
   "h": 800,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten"
  },
- "StoreVersions.dc.html": {
-  "x": 0,
-  "y": 1940,
-  "w": 1440,
-  "h": 900,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben)"
- },
- "CompactUpdateNotice.dc.html": {
-  "x": 0,
-  "y": 2960,
-  "w": 360,
-  "h": 800,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update"
- },
  "HelperMemory.dc.html": {
   "x": 0,
-  "y": 3880,
+  "y": 1940,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog)"
  },
  "CompactHelperMemory.dc.html": {
   "x": 1520,
-  "y": 3880,
+  "y": 1940,
   "w": 360,
   "h": 800,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück"
  },
  "HelperFlows.dc.html": {
   "x": 0,
-  "y": 4900,
+  "y": 2960,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung)"
  },
  "ManualReader.dc.html": {
   "x": 0,
-  "y": 5920,
+  "y": 3980,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“"
  },
  "CompactManual.dc.html": {
   "x": 1520,
-  "y": 5920,
+  "y": 3980,
   "w": 360,
   "h": 800,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache"
  },
  "HelperModelSheet.dc.html": {
   "x": 0,
-  "y": 6940,
+  "y": 5000,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“"
  },
  "CompactHelperModel.dc.html": {
   "x": 1520,
-  "y": 6940,
+  "y": 5000,
   "w": 360,
   "h": 800,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten"
  },
  "InstallerModelTier.dc.html": {
   "x": 0,
-  "y": 7960,
+  "y": 6020,
   "w": 1280,
   "h": 800,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“"
  },
  "InstallerModelSource.dc.html": {
   "x": 1360,
-  "y": 7960,
+  "y": 6020,
   "w": 1280,
   "h": 800,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später)"
  },
- "SettingsMeshReason.dc.html": {
-  "x": 0,
-  "y": 8880,
-  "w": 1440,
-  "h": 900,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“"
- },
- "MeshClipboard.dc.html": {
-  "x": 0,
-  "y": 9900,
-  "w": 1440,
-  "h": 900,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter"
- },
- "MeshPairQR.dc.html": {
-  "x": 0,
-  "y": 10920,
-  "w": 1440,
-  "h": 900,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`)"
- },
- "CompactMeshPairQR.dc.html": {
-  "x": 1520,
-  "y": 10920,
-  "w": 360,
-  "h": 800,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Verbund · Koppeln · kompakt · hell · Arabisch: QR + Ziffern, dazu „Code eines anderen Geräts scannen“ (öffnet die Kamera)"
- },
- "PhoneContacts.dc.html": {
-  "x": 0,
-  "y": 11940,
-  "w": 1280,
-  "h": 800,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Telefon · Kontakte · dunkel · Arabisch: Reiter Wählen/Anrufe/Kontakte, Liste nach Buchstaben mit Suche, Karte mit Anrufen, Video, Ändern, Entfernen (gebaut, ohne Tafel)"
- },
- "CompactContacts.dc.html": {
-  "x": 1360,
-  "y": 11940,
-  "w": 360,
-  "h": 800,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten"
- },
  "MediaVideo.dc.html": {
   "x": 0,
-  "y": 12860,
+  "y": 6940,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Medien · Video · dunkel · Arabisch: Spurwahl der Untertitel (in der Datei, daneben .srt/.vtt/.ass, aus, Datei hinzufügen), Lautstärke der App mit Stumm, Bedienleiste"
  },
  "MediaMusic.dc.html": {
   "x": 0,
-  "y": 13880,
+  "y": 7960,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Medien · Musik · hell · Englisch: gespeicherte Listen, Reihenfolge ziehen, Zufall, Wiederholen (aus/Liste/Datei), Lautstärke der App"
  },
  "ArchivePeek.dc.html": {
   "x": 0,
-  "y": 14900,
+  "y": 8980,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Dateien · „Inhalt ansehen“ · dunkel · Arabisch: „Herausziehen“ je Eintrag, „Alles herausziehen“, Ziel über die Systemauswahl"
  },
  "ArchivePassword.dc.html": {
   "x": 1520,
-  "y": 14900,
+  "y": 8980,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Dateien · Archiv mit Kennwort · hell · Englisch: „Falsches Kennwort“ statt „konnte nicht geöffnet werden“"
  },
  "DisksFormat.dc.html": {
   "x": 0,
-  "y": 15920,
+  "y": 10000,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Datenträger · Formatieren · dunkel · Arabisch: Name des neuen Dateisystems, Wahl exFAT/FAT32/ext4 mit Erklärung, „nur formatieren“/„ganz löschen“, Warnung"
  },
  "DisksFormatProgress.dc.html": {
   "x": 1520,
-  "y": 15920,
+  "y": 10000,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Datenträger · Formatieren läuft · dunkel · Arabisch: Fortschritt in Prozent im Fenster (heute nur im Helfer-Faden)"
  },
  "BrowserMenu.dc.html": {
   "x": 0,
-  "y": 16940,
+  "y": 11020,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`)"
  },
  "CompactCameraMic.dc.html": {
   "x": 0,
-  "y": 17960,
+  "y": 12040,
   "w": 360,
   "h": 800,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (Entscheidung 21.12.), Ablehnen = Video ohne Ton"
  },
  "CameraMic.dc.html": {
   "x": 440,
-  "y": 17960,
+  "y": 12040,
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems"

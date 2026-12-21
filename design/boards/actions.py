@@ -262,4 +262,16 @@ ACTIONS = {
  'store.more': ('Compact: menu of the Store areas that do not fit as tabs: Install from a file, Offline sources, Account.', N),
  'store.back': ('Returns from the app page to the list it was opened from, at the same scroll position.', N),
  'store.install': ('Install → progress ring with percent on the button, Cancel next to it → "Open" and "Remove". Asks for nothing when the rights are only those shown on the page.', '§7.3'),
+ # UI-6 (boards of b16.py, approved 21.12.2026): Store versions (2.13), pairing by QR code (6.13a), contacts of the phone (1.8)
+ 'store.rollback': ('Asks "Go back to <version>?" (data stays) and then installs the kept previous package. Only the one previous version is kept.', N),
+ 'store.rollback.confirm': ('Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives.', N),
+ 'store.rollback.cancel': ('Closes the question; nothing changes.', N),
+ 'mesh.pair.scan': ('Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair".', N),
+ 'phone.tab': ('Shows the page: Dial, Calls or Contacts.', '§12.2'),
+ 'phone.contacts.search': ('Filters the contacts by name or number while typing.', '§12.2'),
+ 'phone.contacts.add': ('Opens the empty form "New contact" (name and number).', '§12.2'),
+ 'phone.contacts.open': ('Selects the contact; its card shows at the end side (on a phone: a page).', '§12.2'),
+ 'phone.contacts.call': ('Calls the number of the contact on the chosen way.', '§12.2'),
+ 'phone.contacts.edit': ('Opens the form "Edit contact" with name and number.', '§12.2'),
+ 'phone.contacts.remove': ('Asks "Remove <name>?" (calls stay in the list) and then removes the contact.', '§12.2'),
 }

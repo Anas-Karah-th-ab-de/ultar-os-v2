@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **31 Tafeln, 719 klickbare Elemente**, davon 87 neue Aktionen.
+Gesamt: **23 Tafeln, 547 klickbare Elemente**, davon 76 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -19,8 +19,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [ExplorerTwoSides](vorschau/ExplorerTwoSides.png) | 9.3 | Explorer D2 · mittel (960×640) · dunkel · Arabisch: zwei Seiten mit eigenen Reitern und Pfaden, aktive Seite mit Goldrand, Tasten F6/Umschalt+F5/F6 (gebaut 9.4, Tafel fehlte) | 30 | freigegeben 21.12.2026, Umsetzung offen |
 | [ExplorerSendTo](vorschau/ExplorerSendTo.png) | 9.3 · 6.1d · B9 | Explorer · mittel · hell · Englisch: Kontextmenü für mehrere Dateien mit „Senden an ▸“ (Bereiche, Laufwerke, Verbund-Geräte; nicht verbundenes Gerät deaktiviert) | 29 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactExplorer](vorschau/CompactExplorer.png) | 9.3 | Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten | 11 | freigegeben 21.12.2026, Umsetzung offen |
-| [StoreVersions](vorschau/StoreVersions.png) | 2.13 | Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) | 14 | freigegeben 21.12.2026, Umsetzung offen |
-| [CompactUpdateNotice](vorschau/CompactUpdateNotice.png) | 2.14 | Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update | 12 | freigegeben 21.12.2026, Umsetzung offen |
 | [HelperMemory](vorschau/HelperMemory.png) | 5.3a | Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) | 49 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactHelperMemory](vorschau/CompactHelperMemory.png) | 5.3a | Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück | 10 | freigegeben 21.12.2026, Umsetzung offen |
 | [HelperFlows](vorschau/HelperFlows.png) | 5.10 | Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung) | 49 | freigegeben 21.12.2026, Umsetzung offen |
@@ -30,12 +28,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [CompactHelperModel](vorschau/CompactHelperModel.png) | 5.14b | Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten | 6 | freigegeben 21.12.2026, Umsetzung offen |
 | [InstallerModelTier](vorschau/InstallerModelTier.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ | 15 | freigegeben 21.12.2026, Umsetzung offen |
 | [InstallerModelSource](vorschau/InstallerModelSource.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) | 13 | freigegeben 21.12.2026, Umsetzung offen |
-| [SettingsMeshReason](vorschau/SettingsMeshReason.png) | 6.3c | Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“ | 41 | freigegeben 21.12.2026, Umsetzung offen |
-| [MeshClipboard](vorschau/MeshClipboard.png) | 6.10 | Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter | 25 | freigegeben 21.12.2026, Umsetzung offen |
-| [MeshPairQR](vorschau/MeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`) | 45 | freigegeben 21.12.2026, Umsetzung offen |
-| [CompactMeshPairQR](vorschau/CompactMeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · kompakt · hell · Arabisch: QR + Ziffern, dazu „Code eines anderen Geräts scannen“ (öffnet die Kamera) | 5 | freigegeben 21.12.2026, Umsetzung offen |
-| [PhoneContacts](vorschau/PhoneContacts.png) | 1.8 · B24 | Telefon · Kontakte · dunkel · Arabisch: Reiter Wählen/Anrufe/Kontakte, Liste nach Buchstaben mit Suche, Karte mit Anrufen, Video, Ändern, Entfernen (gebaut, ohne Tafel) | 18 | freigegeben 21.12.2026, Umsetzung offen |
-| [CompactContacts](vorschau/CompactContacts.png) | 1.8 · B24 | Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten | 12 | freigegeben 21.12.2026, Umsetzung offen |
 | [MediaVideo](vorschau/MediaVideo.png) | 9.7c · 9.7e | Medien · Video · dunkel · Arabisch: Spurwahl der Untertitel (in der Datei, daneben .srt/.vtt/.ass, aus, Datei hinzufügen), Lautstärke der App mit Stumm, Bedienleiste | 17 | freigegeben 21.12.2026, Umsetzung offen |
 | [MediaMusic](vorschau/MediaMusic.png) | 9.7d · 9.7e | Medien · Musik · hell · Englisch: gespeicherte Listen, Reihenfolge ziehen, Zufall, Wiederholen (aus/Liste/Datei), Lautstärke der App | 18 | freigegeben 21.12.2026, Umsetzung offen |
 | [ArchivePeek](vorschau/ArchivePeek.png) | 9.8b | Dateien · „Inhalt ansehen“ · dunkel · Arabisch: „Herausziehen“ je Eintrag, „Alles herausziehen“, Ziel über die Systemauswahl | 44 | freigegeben 21.12.2026, Umsetzung offen |
@@ -54,7 +46,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | `shuffle` | random order | `M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 5l2 2-2 2M18 15l2 2-2 2` |
 | `repeat` | repeat | `M4 11V9a2 2 0 0 1 2-2h13M16 4l3 3-3 3M20 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3` |
 | `book` | handbook | `M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6` |
-| `clipboard` | clipboard | `M9 3h6v4H9zM7 5H5v16h14V5h-2` |
 | `split` | two sides next to each other | `M3 5h18v14H3zM12 5v14` |
 
 ## ExplorerStart (44)
@@ -240,42 +231,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 9 | نقل إلى سلة المحذوفات | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
 | 10 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 11 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
-
-## StoreVersions (14)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | Go back to 1.4.1 | `store.rollback` | Asks "Go back to <version>?" (data stays) and then installs the kept previous package. Only the one previous version is kept. | NEU (2.13, Definition freigegeben) |
-| 2 | Back to Installed | `store.back` | Returns from the app page to the list it was opened from, at the same scroll position. | vorhanden |
-| 3 | Open Media | `store.launch` | Starts the installed app. | vorhanden |
-| 4 | Cancel | `store.rollback.cancel` | Closes the question; nothing changes. | NEU (2.13, Definition freigegeben) |
-| 5 | Go back | `store.rollback.confirm` | Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives. | NEU (2.13, Definition freigegeben) |
-| 6 | Discover | `store.area` | Opens the Store area. | vorhanden |
-| 7 | Installed | `store.area` | Opens the Store area. | vorhanden |
-| 8 | Updates | `store.area` | Opens the Store area. | vorhanden |
-| 9 | Install from a file | `store.area` | Opens the Store area. | vorhanden |
-| 10 | Offline sources | `store.area` | Opens the Store area. | vorhanden |
-| 11 | Account | `store.area` | Opens the Store area. | vorhanden |
-| 12 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 13 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 14 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
-
-## CompactUpdateNotice (12)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | الوسائط: تحديث | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | vorhanden |
-| 2 | الوسائط: لاحقاً | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | vorhanden |
-| 3 | إخفاء الإشعار: تحديث «الوسائط» جاهز | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | vorhanden |
-| 4 | المكتب: تحرير مساحة | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | vorhanden |
-| 5 | المكتب: تخطّي هذا الإصدار | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | vorhanden |
-| 6 | إخفاء الإشعار: لا توجد مساحة كافية لتحديث «المكتب» | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | vorhanden |
-| 7 | تحديث النظام: إعادة التشغيل الآن | `note.action` | Runs the action of the notification directly (Open, Eject, Restart now, Later) and removes the notification. | vorhanden |
-| 8 | إخفاء الإشعار: تحديث النظام جاهز | `note.dismiss` | Removes this one notification. The body of a notification is not clickable; only its buttons act. | vorhanden |
-| 9 | إغلاق الإشعارات | `sheet.close` | Closes the sheet; the focus returns to the control that opened it. A press on the dimmed part or Esc does the same. | vorhanden |
-| 10 | مسح الكل | `note.clear` | Removes all notifications from the list; a bar "Undo" stays for 5 s. | vorhanden |
-| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
 ## HelperMemory (49)
 
@@ -538,182 +493,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 11 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | vorhanden |
 | 12 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | vorhanden |
 | 13 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | vorhanden |
-
-## SettingsMeshReason (41)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | الترابط | `mesh.toggle` | Switches Mesh on or off at once (mesh.set_enabled). Off: no port is open and no device sees this one; paired devices stay paired. The quick-settings tile shows the same state. | vorhanden |
-| 2 | إقران جهاز | `mesh.pair` | Opens the pairing dialog: this device shows a six-digit code (valid 5 minutes, 5 attempts) for the other device to type. | vorhanden |
-| 3 | الصلاحيات: KM One | `mesh.device` | Opens the page of this paired device (rights, unpair). | vorhanden |
-| 4 | الصلاحيات: beelink | `mesh.device` | Opens the page of this paired device (rights, unpair). | vorhanden |
-| 5 | إعادة الإقران مع ultar-office | `mesh.near.pair` | Opens the dialog to type the code the named nearby device shows. | vorhanden |
-| 6 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
-| 7 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 8 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 9 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 10 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 11 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 12 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 13 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 14 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 15 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 16 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 17 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 18 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 19 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 20 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 21 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 22 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 23 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 24 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 25 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 26 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 27 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 28 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 29 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 30 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 31 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 32 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 33 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 34 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 35 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 36 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 37 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 38 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 39 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 40 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 41 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-
-## MeshClipboard (25)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 2 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 3 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-| 4 | قص | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 5 | نسخ | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 6 | لصق من KM One | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 7 | تحديد الكل | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
-| 8 | تجاهل | `toast.action` | Runs the action of the toast (Ctrl+Enter from the keyboard) and closes it. | vorhanden |
-| 9 | إغلاق | `toast.close` | Closes the toast at once (Esc closes the newest); otherwise it closes by itself after motion.toast. | vorhanden |
-| 10 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
-| 11 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
-| 12 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
-| 13 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
-| 14 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
-| 15 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
-| 16 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
-| 17 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 18 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 19 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 20 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 21 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 22 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 23 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
-| 24 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
-| 25 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
-
-## MeshPairQR (45)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | إلغاء الإقران الجاري | `mesh.pair.cancel` | Closes the pairing dialog; a shown code is no longer valid. | vorhanden |
-| 2 | الترابط | `mesh.toggle` | Switches Mesh on or off at once (mesh.set_enabled). Off: no port is open and no device sees this one; paired devices stay paired. The quick-settings tile shows the same state. | vorhanden |
-| 3 | نسخ معرّف الجهاز | `mesh.copy` | Copies the device id to the clipboard; a toast confirms it. | vorhanden |
-| 4 | تغيير مجلد الاستلام | `mesh.inbox` | Opens the system folder dialog to choose where accepted files are stored. | vorhanden |
-| 5 | إقران جهاز | `mesh.pair` | Opens the pairing dialog: this device shows a six-digit code (valid 5 minutes, 5 attempts) for the other device to type. | vorhanden |
-| 6 | الصلاحيات: KM One | `mesh.device` | Opens the page of this paired device (rights, unpair). | vorhanden |
-| 7 | الصلاحيات: beelink | `mesh.device` | Opens the page of this paired device (rights, unpair). | vorhanden |
-| 8 | الصلاحيات: ultar-office | `mesh.device` | Opens the page of this paired device (rights, unpair). | vorhanden |
-| 9 | إقران مع lab-board | `mesh.near.pair` | Opens the dialog to type the code the named nearby device shows. | vorhanden |
-| 10 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
-| 11 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 12 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 13 | بلوتوث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 14 | الشاشات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 15 | الصوت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 16 | الطاقة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 17 | سطح المكتب والمرسى | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 18 | النوافذ ومساحات العمل | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 19 | المظهر | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 20 | الإشعارات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 21 | البحث | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 22 | التطبيقات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 23 | الفأرة ولوحة اللمس | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 24 | لوحة المفاتيح | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 25 | الطابعات والماسحات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 26 | الألوان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 27 | تسهيلات الاستخدام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 28 | الخصوصية والأمان | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 29 | المشاركة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 30 | الحسابات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 31 | المستخدمون | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 32 | المنطقة واللغة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 33 | التاريخ والوقت | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 34 | التخزين | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 35 | العتاد والتعريفات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 36 | التحديثات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 37 | النسخ الاحتياطي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 38 | الترابط | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 39 | المساعد | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 40 | الخلايا والحاويات | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 41 | الطوارئ | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 42 | حول النظام | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
-| 43 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 44 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 45 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-
-## CompactMeshPairQR (5)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | مسح رمز جهاز آخر | `mesh.pair.scan` | Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair". | NEU (6.13, Definition freigegeben) |
-| 2 | إلغاء الإقران الجاري | `mesh.pair.cancel` | Closes the pairing dialog; a shown code is no longer valid. | vorhanden |
-| 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 4 | رجوع | `mesh.back` | Goes back to the page before (Alt+Left; in Arabic the arrow points right). | vorhanden |
-| 5 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
-
-## PhoneContacts (18)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | NEU (1.8, Definition freigegeben) |
-| 2 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | NEU (1.8, Definition freigegeben) |
-| 3 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 4 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 5 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 6 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 7 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 8 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
-| 9 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
-| 10 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
-| 11 | اتصال بليلى حداد | `phone.contacts.call` | Calls the number of the contact on the chosen way. | NEU (1.8, Definition freigegeben) |
-| 12 | مكالمة فيديو مع ليلى حداد | `phone.call.video` | Starts a video call (Ultar number only; disabled for the mobile network). | vorhanden |
-| 13 | تعديل ليلى حداد | `phone.contacts.edit` | Opens the form "Edit contact" with name and number. | NEU (1.8, Definition freigegeben) |
-| 14 | إزالة ليلى حداد | `phone.contacts.remove` | Asks "Remove <name>?" (calls stay in the list) and then removes the contact. | NEU (1.8, Definition freigegeben) |
-| 15 | نسخ رقم Ultar | `account.copy` | Copies the Ultar number to the clipboard and confirms with "Copied". | vorhanden |
-| 16 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 17 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 18 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-
-## CompactContacts (12)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | NEU (1.8, Definition freigegeben) |
-| 2 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
-| 3 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
-| 4 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
-| 5 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | NEU (1.8, Definition freigegeben) |
-| 6 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 7 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 8 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 9 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 10 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
-| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
 ## MediaVideo (17)
 
