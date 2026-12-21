@@ -17,7 +17,8 @@ use ultar_settings::state::DialogPurpose;
 use ultar_settings::App;
 use ultar_ui::tokens::ThemeKind;
 
-const OWN_ID: &str = "abcd2345efgh6789ijkl";
+/// A well-formed device id (20 letters a–z and digits 2–7, as `PairJoin::from_link` reads it).
+const OWN_ID: &str = "kmqr7xw4bnd2hz5te3pa";
 
 fn peer(id: &str, name: &str, kind: DeviceKind, paired: bool) -> Peer {
     let mut peer = Peer::new(id, name, kind);
