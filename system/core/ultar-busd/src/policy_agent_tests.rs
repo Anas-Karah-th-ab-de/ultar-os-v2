@@ -126,10 +126,7 @@ fn only_the_handbook_names_a_section_for_the_helper_and_only_the_shell_hears_it(
         );
     }
     for other in ["app.files", "system.agentd", "system.mesh"] {
-        assert!(
-            !policy.may_subscribe(&id(other), "shell.ask_about"),
-            "{other}"
-        );
+        assert!(!policy.may_subscribe(&id(other), &topic), "{other}");
     }
     assert!(!policy.may_call(&id("app.manual"), "agent", "ask"));
 }

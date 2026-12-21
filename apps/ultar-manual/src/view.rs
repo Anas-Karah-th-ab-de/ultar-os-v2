@@ -80,7 +80,7 @@ fn language(b: &mut B<'_>, parent: NodeId, s: &Shown<'_>) -> Result<(), UiError>
     b.ui.add(row, label)?;
     let names = LANGUAGES
         .iter()
-        .map(|l| Label::key(&format!("manual.language.{l}")))
+        .map(|l| Label::key(format!("manual.language.{l}")))
         .collect();
     let at = LANGUAGES.iter().position(|l| *l == s.lang).unwrap_or(1);
     let select = Select::new(Label::key("manual.language"), names).selected(at);
@@ -124,7 +124,7 @@ fn list(b: &mut B<'_>, parent: NodeId, s: &Shown<'_>) -> Result<(), UiError> {
             continue;
         }
         if grouped {
-            let head = Text::new(Label::key(&format!("manual.group.{group}")))
+            let head = Text::new(Label::key(format!("manual.group.{group}")))
                 .spec(TextSpec::new(TypeSize::S13).weight(Weight::Semibold))
                 .color(ColorRole::TextMuted);
             b.ui.add(parent, head)?;
