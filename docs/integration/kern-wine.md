@@ -1,6 +1,6 @@
 # What Wine, ART and other Linux programs need from the Ultar kernel (stage K2)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
+Status: 2026-12-21 (HTree entries: branch `offen/fn3-kern`, Linux) / 2026-12-05 · checked against `main` 93c369e (HTree paragraph) / 4eee87dd · Evidence: QEMU (`wine-kern.sh` in `ci.sh`; Wine through `foreign-e2e.sh` on 2026-11-28; ART check `android-art`)
 
 ## Purpose
 
@@ -116,10 +116,10 @@ direct map in the upper half (OFFEN-PLAN 3.16).
 * `wine cmd` on the kernel: find the exception of the 64-bit `cmd.exe` (`WINEDEBUG=+seh` in the cell).
 * `libc.so.6: file too short` once after several Wine processes (MEM 1536): a file read short under memory
   pressure? To reproduce with `spur fehler` and more memory.
-* Indexed (HTree) directories of an ext4: the writer adds no entry to them (mke2fs `-d` and e2fsck `-D`
-  index large directories – the Linux area has many). `mkdir`, new files and symbolic links there now fail
-  with `EIO` before anything is allocated (before, `mkdir` silently made the directory in memory and files in it
-  failed later with `ENOSPC` – the `COMPONENT` check). Inserting into the HTree is open (OFFEN-PLAN 3.15).
+* Indexed (HTree) directories of an ext4 (mke2fs `-d` and e2fsck `-D` index large directories – the Linux area
+  has many): since 2026-12-21 the writer adds entries to them through the index (leaf split, new index level),
+  or takes the index away where it cannot (`docs/integration/kernel-ext4.md`, OFFEN-PLAN 3.15, done; evidence
+  Linux, QEMU with Wine not run). Before, `mkdir`, new files, links and symbolic links there failed with `EIO`.
 * QEMU with 2 GiB or more keeps the second window closed (firmware tables lie there); tests that need it
   use `MEM=1536`.
 
@@ -161,5 +161,4 @@ direct map in the upper half (OFFEN-PLAN 3.16).
 ## Open
 
 * OFFEN-PLAN 3.1 – Android: a test with a real app on the Ultar kernel.
-* see OFFEN-PLAN 3.15.
 * see OFFEN-PLAN 3.16.
