@@ -1641,11 +1641,11 @@ note = ""
 
 # UI-9 (21.12.2026): boards ExplorerStart, ExplorerDevice, ExplorerTwoSides, ExplorerSendTo, CompactExplorer, MediaVideo, MediaMusic, ArchivePeek, ArchivePassword, DisksFormat, DisksFormatProgress, BrowserMenu
 [action."files.peek.extract"]
-status = "different"
+status = "ok"
 impl = "apps/ultar-files"
 test = "apps/ultar-files/tests/archive_peek.rs"
 boards = "ArchivePeek:5"
-note = "one file lands beside the archive under a free name (extract_one); the system folder dialog to choose another place is not asked yet"
+note = "\"Extract\" opens the system folder choice at the archive's folder (Files' own picker mode); the one file lands in the folder chosen under a free name, a locked archive asks for its password first"
 
 [action."files.peek.extract_all"]
 status = "ok"
@@ -1865,11 +1865,11 @@ boards = "MediaVideo:1"
 note = ""
 
 [action."media.subtitle.track"]
-status = "different"
+status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
 boards = "MediaVideo:5"
-note = "off, files beside (.srt/.vtt/.ass/.ssa), tracks inside an MP4; \"Add a subtitle file…\" not built"
+note = "off, files beside (.srt/.vtt/.ass/.ssa), tracks inside an MP4, \"Add a subtitle file…\" through the system picker (launcher.pick)"
 
 [action."media.fullscreen"]
 status = "ok"
@@ -1907,18 +1907,18 @@ boards = "MediaMusic:1"
 note = "\"This folder\" or a saved .m3u8 of the folder"
 
 [action."media.list.save"]
-status = "different"
+status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
 boards = "MediaMusic:1"
-note = "saved as \"List N.m3u8\" beside the music; no name is asked"
+note = "asks the name of the list (\"List N\" proposed), saved as NAME.m3u8 beside the music under a free name"
 
 [action."media.list.item"]
-status = "different"
+status = "ok"
 impl = "apps/ultar-media"
 test = "apps/ultar-media/tests/boards.rs"
 boards = "MediaMusic:5"
-note = "plays the entry; changing the order by dragging not built"
+note = "plays the entry; dragging an entry onto another one moves it there"
 
 [action."disks.format.name"]
 status = "different"
@@ -1960,11 +1960,11 @@ status = "ok"
 impl = "apps/ultar-web/src/chrome"
 test = "apps/ultar-web/tests/{menu,design_conformance}.rs"
 boards = "BrowserMenu:1, DesktopBottom:1"
-note = "board DesktopBottom updated with the button"
+note = "board DesktopBottom updated with the button; the owner approved this change of DesktopBottom on 21.12.2026"
 
 [action."browser.zoom"]
-status = "different"
+status = "ok"
 impl = "apps/ultar-web + external/wpe-host + system/hal/ultar-hal-wpe"
 test = "apps/ultar-web/tests/menu.rs"
 boards = "BrowserMenu:3"
-note = "three menu entries (smaller, 100 %, larger) instead of one row; engine protocol 2, command 17"
+note = "one row \"Zoom  [−] 100 % [+]\" (menu row of buttons in ultar-ui, MenuItem::row); engine protocol 2, command 17"

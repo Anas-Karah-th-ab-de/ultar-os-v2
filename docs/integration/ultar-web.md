@@ -192,12 +192,15 @@ and asks for the master password; while open it lists the logins for the page wi
 ### Menu button and zoom (UI-9, 2026-12-21)
 
 After the board `BrowserMenu` (B23): a button "Browser menu" at the end of the toolbar opens the menu
-below it (Alt+F, F10 and the Menu key as before), a second click closes it. The menu has "Smaller",
-"Zoom N % – back to 100 %" and "Larger" (also Ctrl+−, Ctrl+= / Ctrl++, Ctrl+0): 10 % steps from 30 to
-300 %, kept per tab (`Tab::zoom`) and sent to the engine (`WebEngine::set_zoom`; engine protocol
+below it (Alt+F, F10 and the Menu key as before), a second click closes it. The menu has one zoom row as on
+the board, "Zoom  [−] N % [+]" (`panels::zoom_row`, a menu row of buttons, `MenuItem::row`; the arrows
+move between the buttons, the middle one goes back to 100 %; also Ctrl+−, Ctrl+= / Ctrl++, Ctrl+0):
+10 % steps from 30 to 300 %, kept per tab (`Tab::zoom`) and sent to the engine (`WebEngine::set_zoom`; engine protocol
 version 2, command 17 `Zoom(tab, percent)`; the WPE host calls `webkit_web_view_set_zoom_level`
 through `uw_tab_zoom`). The reader engine leaves the size of its text to the system. The board
-`DesktopBottom` shows the button too; `tests/design_conformance.rs` checks its place.
+`DesktopBottom` shows the button too (the owner approved this change of the board on
+2026-12-21); `tests/design_conformance.rs` checks its place, `tests/menu.rs`
+`the_zoom_is_one_row_of_buttons` and `the_keys_move_between_the_buttons_of_the_zoom_row` the row.
 
 ## Verification
 

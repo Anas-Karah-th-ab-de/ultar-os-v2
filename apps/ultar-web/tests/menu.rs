@@ -64,13 +64,14 @@ fn menu_button_and_zoom() {
     assert_eq!(b.state().tabs.active().unwrap().zoom, 100);
 }
 
-/// The menu node named `key` (a command, or the group of a row of buttons).
+/// The menu node named by the catalog key `key` (a command, or the group of a row of buttons;
+/// the arguments of the label do not count).
 fn menu_node(b: &mut Browser<TestEngine>, key: &str) -> Option<ultar_ui::ui::A11yNode> {
-    let name = ultar_ui::widgets::Label::key(key);
+    let named = |n: &ultar_ui::ui::A11yNode| matches!(&n.name, Some(ultar_ui::widgets::Label::Key { key: k, .. }) if k == key);
     b.ui_mut()
         .a11y_tree()
         .into_iter()
-        .find(|n| n.part.is_some() && n.name.as_ref() == Some(&name))
+        .find(|n| n.part.is_some() && named(n))
 }
 
 /// A key the menu (the UI) gets: the page has not got the keyboard while a menu is open.

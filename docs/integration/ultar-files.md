@@ -257,9 +257,13 @@ Built after the boards `ExplorerStart`, `ExplorerDevice`, `ExplorerTwoSides`, `E
   preview pane at the end side (kind, size, date, place of the one selected item, "Open"). The
   "two sides" button has the icon `split`; the head of the other side has "Activate".
 - **"Send to ▸"** (`update_pages.rs`, `view/items.rs` `send_entry`): the removable drives other than
-  the one shown (the selection is copied there, a job with Undo) and the paired, connected devices
-  (every selected plain file is offered; folders are left out – the mesh takes files).
-- **Archives:** every file of "Show contents" has "Extract" (`extract_one`, beside the archive),
+  the one shown (the selection is copied there, a job with Undo) and the paired devices that keep
+  files (every selected file is offered, and every file in a selected folder – at most 1000, 16
+  levels deep, links never followed, `app_effects.rs` `files_in`; the mesh takes files). A paired
+  device that is not connected now (`mesh.state` `reachable` false) is greyed out and gets nothing.
+- **Archives:** every file of "Show contents" has "Extract": the window turns into the folder
+  choice of the system picker at the archive's folder (Files' own picker mode, `pick.rs` `Local`),
+  and the file lands in the folder chosen under a free name (`extract_one_into`);
   "Extract all" unpacks into a new folder; a locked archive asks for its password first, a wrong
   one keeps the question open with "Wrong password" under the field (`Dialog::Password(archive,
   entry, wrong)`).
@@ -322,10 +326,10 @@ Not run: the app on a device with its window looked at; archives on a device. On
 
 ## Open
 
-- see OFFEN-PLAN 6.1d – areas as a target of "Send to", folders to a device.
+- see OFFEN-PLAN 6.1d – areas as a target of "Send to".
 - see OFFEN-PLAN 9.1, 9.2a – the picker together with Settings and with `launcher.pick` in a real run.
 - see OFFEN-PLAN 9.3, 9.4, 9.5 – the rest of the new explorer: separated areas, "Show all data",
   check boxes in rows; D3/D4.
 - see OFFEN-PLAN 9.6b, 9.6c – network places, mesh devices as a place.
-- see OFFEN-PLAN 9.8a, 9.8b – a run of `ultar-unrar` under the Ultar kernel; the place of an extracted file by the system picker.
+- see OFFEN-PLAN 9.8a, 9.8b – a run of `ultar-unrar` under the Ultar kernel; packing other than zip.
 - see OFFEN-PLAN Abschnitt D.

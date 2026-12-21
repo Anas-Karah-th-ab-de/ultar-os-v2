@@ -99,10 +99,13 @@ A decoder parses hostile input inside the app's cell; an unreviewed one is not p
   `set_muted`); the system volume stays on top. Kept from file to file.
 - **Subtitle tracks:** the menu "Subtitles" lists "No subtitles", every file beside the video (`.srt`,
   `.vtt`, `.ass`, `.ssa`) and every text track inside an MP4 (`files::SubTrack`); the first is shown.
+  "Add a subtitle file…" asks the system picker (`launcher.pick`, purpose File; the bus rule lets
+  `app.media` call it; `app_list.rs`); a file that cannot be read is named under the menu.
 - **Full screen** (button, F, Esc): the binary asks the compositor with `SetState { Fullscreen }`.
 - **Play list** (`playlist.rs`): shown below the player; "This folder" or a saved list; random order
-  plays every file once per round; repeat off / the list / this file; "Save list" writes
-  `List N.m3u8` beside the music. A saved list names only files of its own folder (no `/`, `\`,
+  plays every file once per round; repeat off / the list / this file; an entry dragged onto
+  another one moves there; "Save list" asks the list's name ("List N" proposed) and writes
+  `NAME.m3u8` beside the music under a free name. A saved list names only files of its own folder (no `/`, `\`,
   leading dot; at most 5000 names); names of files that are not there are left out.
 
 ## Verification
@@ -134,5 +137,5 @@ speed of `zune-jpeg` there is not measured), A/V sync by ear.
 
 - see OFFEN-PLAN 9.7a – start `media` on the device.
 - see OFFEN-PLAN 9.7b – VP9, AV1, H.265.
-- see OFFEN-PLAN 9.7c – subtitles in MKV/WebM, adding a subtitle file.
-- see OFFEN-PLAN 9.7d – reordering the list by dragging, naming a saved list.
+- see OFFEN-PLAN 9.7c – subtitles in MKV/WebM.
+- see OFFEN-PLAN 9.7d – lists over several folders.
