@@ -9700,6 +9700,7 @@ dependencies = [
  "ultar-i18n",
  "ultar-installer-ui",
  "ultar-luks",
+ "ultar-modelpack",
  "ultar-settingsd",
  "ultar-slots",
  "ultar-surface",

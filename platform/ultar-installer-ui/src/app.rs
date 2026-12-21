@@ -197,6 +197,22 @@ impl InstallerApp {
             (Act::DriversAlt(row), ActionKind::Selected(i)) if i > 0 => self.try_driver(row, i - 1),
             (Act::DriversTest(row), Activated) => self.test(row),
             (Act::Component(c), Toggled(on)) => self.component(c, on),
+            (Act::ModelTier, ActionKind::Selected(i)) => {
+                // a size that does not fit cannot be chosen (the group shows it disabled)
+                if w.assistant.choose(i) {
+                    self.rebuild()
+                } else {
+                    Ok(())
+                }
+            }
+            (Act::ModelVoice, Toggled(on)) => {
+                w.assistant.voice = on;
+                Ok(())
+            }
+            (Act::ModelSource, ActionKind::Selected(i)) => {
+                w.assistant.choose_source(i);
+                Ok(())
+            }
             _ => self.entry(act, kind, node),
         }
     }

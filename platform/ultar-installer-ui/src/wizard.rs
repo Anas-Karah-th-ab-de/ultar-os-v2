@@ -2,6 +2,7 @@
 //! entered, which steps are finished, whether "Next" may go on and why not. Nothing here
 //! touches a disk; [`Wizard::confirm_install`] is the only way to an [`EraseConfirmation`].
 
+use crate::assistant::{AssistantPage, AssistantSetup};
 use crate::components::{Component, Scope};
 use crate::engine::{
     answers::Answers, DiskInfo, EngineError, EraseConfirmation, ManualPart, PartRole, Plan,
@@ -126,6 +127,9 @@ pub struct Wizard {
     pub erase_confirmed: bool,
     /// The plan for the chosen disk, or why there is none.
     pub plan: Option<Result<Plan, EngineError>>,
+    /// The component "Assistant": packs on the stick, size, voice control, source and the page
+    /// of step 8 that shows them (boards InstallerModelTier, InstallerModelSource).
+    pub assistant: AssistantSetup,
 }
 
 /// Time zones offered (IANA ids), Damascus first.
@@ -176,7 +180,17 @@ impl Wizard {
     /// A wizard for a medium and the disks the launcher offers; the device chip is offered (and
     /// preselected) when the kernel reports a TPM.
     pub fn new(source: PathBuf, disks: Vec<DiskInfo>) -> Wizard {
-        Wizard::with_tpm(source, disks, ultar_hal_system::crypt::has_tpm())
+        let mut w = Wizard::with_tpm(source, disks, ultar_hal_system::crypt::has_tpm());
+        // the model packs on the installation stick, measured against the largest disk (the data
+        // partition is planned later); signed by a trusted key or not offered
+        let free = w.disks.iter().map(|d| d.bytes).max().unwrap_or(0);
+        w.assistant = AssistantSetup::discover(
+            std::path::Path::new(crate::assistant::MEDIA),
+            std::path::Path::new(crate::assistant::TRUSTED_KEYS),
+            free,
+            "en",
+        );
+        w
     }
 
     /// [`Wizard::new`] with the TPM given (tests, screenshots).
@@ -295,6 +309,18 @@ impl Wizard {
         if self.step == Step::Summary {
             return Err("installer.reason.install_button");
         }
+        if self.step == Step::Components && self.components.contains(&Component::Assistant) {
+            // step 8 › Assistant: the size, then the source, then on (boards InstallerModel*)
+            let page = match self.assistant.page {
+                None => Some(self.assistant.first_page()),
+                Some(AssistantPage::Tier) => Some(AssistantPage::Source),
+                Some(AssistantPage::Source) => None,
+            };
+            self.assistant.page = page;
+            if page.is_some() {
+                return Ok(());
+            }
+        }
         let next = if self.editing {
             Step::Summary
         } else {
@@ -310,6 +336,19 @@ impl Wizard {
 
     /// "Previous": entries of the shown step stay.
     pub fn prev(&mut self) {
+        if self.step == Step::Components {
+            let page = self.assistant.page;
+            let first = self.assistant.first_page();
+            self.assistant.page = match page {
+                Some(AssistantPage::Source) if first == AssistantPage::Tier => {
+                    Some(AssistantPage::Tier)
+                }
+                _ => None,
+            };
+            if page.is_some() {
+                return;
+            }
+        }
         if self.step > Step::Language && self.step < Step::Install {
             self.step = self.step.prev();
             self.editing = false;
@@ -319,6 +358,7 @@ impl Wizard {
     /// Jumps back to a finished step (later steps cannot be jumped to).
     pub fn jump(&mut self, step: Step) -> bool {
         if step < self.reached && self.step < Step::Install && step < Step::Install {
+            self.assistant.page = None;
             self.step = step.page();
             self.editing = false;
             return true;
@@ -449,6 +489,11 @@ impl Wizard {
         );
         let ids: Vec<&str> = self.components.iter().map(|c| c.id()).collect();
         a.set("components", &ids.join(","));
+        if self.components.contains(&Component::Assistant) {
+            for (key, value) in self.assistant.record() {
+                a.set(key, &value);
+            }
+        }
         a.set("updates_during_install", &self.prefs.extras[0].to_string());
         a.set("codecs", &self.prefs.extras[1].to_string());
         a.set("full_name", &self.account[0]);

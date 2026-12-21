@@ -41,6 +41,8 @@ ultar-hal-system = { path = "../../system/hal/ultar-hal-system" }
 # the copied data file system grows to its partition
 ultar-ext4grow = { path = "../../system/core/ultar-ext4grow" }
 ultar-brand = { path = "../../system/core/ultar-brand" }
+# Step 8 › Assistant: the signed model packs on the installation stick and how each fits (ADR adr-modellpakete)
+ultar-modelpack = { path = "../../system/core/ultar-modelpack" }
 # First start: the choices become settings in the settings service's own store format
 ultar-settingsd = { path = "../../system/core/ultar-settingsd" }
 getrandom = "0.2"

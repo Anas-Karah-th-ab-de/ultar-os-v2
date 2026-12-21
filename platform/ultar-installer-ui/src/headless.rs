@@ -258,6 +258,12 @@ fn fill(w: &mut Wizard, step: Step, spec: &Spec) -> Result<(), HeadlessError> {
         Step::Language => w.prefs.lang = spec.lang,
         Step::Keyboard => w.prefs.keyboard = spec.keyboard,
         Step::TimeZone => w.prefs.timezone = spec.timezone,
+        // the spec has no model choice: as before, the assistant is not part of a headless
+        // installation (it is set up later in Settings › Assistant, OFFEN-PLAN 5.14c)
+        Step::Components => {
+            w.components
+                .remove(&crate::components::Component::Assistant);
+        }
         Step::Disk => w.choose_disk(target(&w.disks, spec)?),
         Step::Account => {
             w.account[0].clone_from(&spec.full_name);
