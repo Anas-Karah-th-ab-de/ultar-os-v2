@@ -1,4 +1,5 @@
-//! The bus side: `llm.state` (retained, looked up regularly) and `llm.complete`; and the
+//! The bus side: `llm.state` (retained, looked up regularly), `llm.complete` and
+//! `llm.complete_stream` (the answer piece by piece on `llm.piece`); and the
 //! model service runs exactly while the person has the assistant switched on
 //! (`assistant.enabled` → `init.switch`). The model size the person chose
 //! (`assistant.model`) decides which installed model answers and what the state reports.
@@ -10,7 +11,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 use ultar_bus::messages::init::{Switch, ERROR_UNKNOWN_SERVICE};
 use ultar_bus::messages::llm::{
-    Complete, Completion, LlmState, ModelClass, See, MAX_PROMPT, SERVICE,
+    Complete, CompleteStream, Completion, LlmState, ModelClass, Piece, See, MAX_PIECE, MAX_PROMPT,
+    PIECE_EVERY_MS, SERVICE,
 };
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::Topic;
@@ -211,7 +213,92 @@ impl LlmBus {
     }
 }
 
+/// Gathers the words of an answer into pieces of at most [`MAX_PIECE`] bytes, sent at least
+/// every [`PIECE_EVERY_MS`] (fewer events than one per token, still early enough to read along).
+pub struct Pieces<'a> {
+    stream: u64,
+    seq: u32,
+    held: String,
+    since: std::time::Instant,
+    send: &'a mut dyn FnMut(Piece),
+}
+
+impl<'a> Pieces<'a> {
+    /// Pieces of the answer `stream`, each handed to `send`.
+    pub fn new(stream: u64, send: &'a mut dyn FnMut(Piece)) -> Self {
+        Self {
+            stream,
+            seq: 0,
+            held: String::new(),
+            since: std::time::Instant::now(),
+            send,
+        }
+    }
+
+    /// The next words.
+    pub fn words(&mut self, words: &str) {
+        for c in words.chars() {
+            if self.held.len() + c.len_utf8() > MAX_PIECE {
+                self.flush();
+            }
+            self.held.push(c);
+        }
+        if self.since.elapsed() >= Duration::from_millis(PIECE_EVERY_MS) {
+            self.flush();
+        }
+    }
+
+    /// Sends what is held.
+    pub fn flush(&mut self) {
+        self.since = std::time::Instant::now();
+        if self.held.is_empty() {
+            return;
+        }
+        let piece = Piece {
+            stream: self.stream,
+            seq: self.seq,
+            text: std::mem::take(&mut self.held),
+        };
+        self.seq = self.seq.saturating_add(1);
+        (self.send)(piece);
+    }
+}
+
 impl LlmBus {
+    /// `llm.complete_stream`: as `llm.complete`, and meanwhile the words go out as `llm.piece`.
+    fn complete_stream(
+        &mut self,
+        request: IncomingRequest,
+        ask: CompleteStream,
+        bus: &Bus<'_, Self>,
+    ) {
+        self.next += 1;
+        let id = self.next;
+        let backend = self.backend.clone();
+        let choice = self.choice;
+        let started = bus.later(move |client| {
+            let mut send = |piece: Piece| {
+                let _ = client.publish(&piece);
+            };
+            let mut pieces = Pieces::new(ask.stream, &mut send);
+            let text = backend.complete_stream_with(
+                Some(choice),
+                &ask.system,
+                &ask.prompt,
+                ask.max_tokens,
+                think_time(ask.max_tokens),
+                &mut |words| pieces.words(words),
+            );
+            pieces.flush();
+            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| service.answer(id, text))
+        });
+        if started {
+            self.waiting.push((id, request));
+        } else {
+            let _ = request.fail(ErrorCode::ServiceBusy);
+        }
+    }
+
     /// `llm.see`: a model that sees pictures answers about one; without one the answer is
     /// `ok: false` at once (the model service is asked for its list, nothing is loaded).
     fn see(&mut self, request: IncomingRequest, ask: See, bus: &Bus<'_, Self>) {
@@ -292,6 +379,17 @@ impl Service for LlmBus {
             }
             return;
         }
+        if request.method() == CompleteStream::METHOD {
+            match request.decode::<CompleteStream>() {
+                Ok(ask) if ask.system.len() + ask.prompt.len() <= MAX_PROMPT => {
+                    self.complete_stream(request, ask, bus);
+                }
+                _ => {
+                    let _ = request.fail(ErrorCode::BadPayload);
+                }
+            }
+            return;
+        }
         if request.method() != Complete::METHOD {
             let _ = request.fail(ErrorCode::UnknownMethod);
             return;
@@ -330,6 +428,31 @@ fn settled<T>(answer: &Result<T, ultar_bus::BusError>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn words_are_gathered_into_pieces_of_whole_characters_in_order() {
+        let mut sent: Vec<Piece> = Vec::new();
+        let mut send = |p: Piece| sent.push(p);
+        let mut pieces = Pieces::new(7, &mut send);
+        // 300 Arabic letters (600 bytes) in one go: two pieces, cut between characters
+        pieces.words(&"ب".repeat(300));
+        pieces.words("!");
+        pieces.flush();
+        pieces.flush();
+        // (on a slow machine the time may cut once more: never more than MAX_PIECE, never empty)
+        assert_eq!(sent[0].text.len(), MAX_PIECE);
+        assert!(sent
+            .iter()
+            .all(|p| !p.text.is_empty() && p.text.len() <= MAX_PIECE));
+        assert!(sent.iter().all(|p| p.stream == 7));
+        let seqs: Vec<u32> = sent.iter().map(|p| p.seq).collect();
+        assert_eq!(
+            seqs,
+            (0..u32::try_from(sent.len()).unwrap()).collect::<Vec<_>>()
+        );
+        let whole: String = sent.iter().map(|p| p.text.as_str()).collect();
+        assert_eq!(whole, "ب".repeat(300) + "!");
+    }
     use ultar_bus::BusError;
 
     #[test]

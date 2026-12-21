@@ -8,6 +8,7 @@ agent.act_off = Acting is switched off. Switch on "Let the assistant act" under 
 agent.says = {arg0}
 agent.says_checked = {arg0}
     {arg1}
+agent.reminder = Reminder: {arg0}
 agent.link_warning = Be careful: this answer contains a link that looks suspicious. Check it before you open it.
 agent.too_many_steps = Too many steps. Ask again in a shorter way.
 agent.minimal.help = There is no language model on this device and none on a paired device that lends it. For now I understand fixed commands only: open an app, volume and a number, mute, Wi-Fi on or off, continue on another device, my devices.
@@ -26,6 +27,7 @@ agent.action.see_screen = Show the helper once what the screen shows (system win
 agent.action.office_change = Change the document {arg1} with Ultar Office ({arg0}, arguments {arg2}) and save it
 agent.audit_down = The system log cannot be reached right now, so I change nothing. Looking and explaining still work; ask again in a moment.
 agent.action.open_app = Open the app {arg0}
+agent.action.store_show = Open the Store at {arg0}
 agent.action.flow_save = Keep the flow "{arg0}" ({arg1}) with these steps: {arg2}
 agent.action.flow_run = Run the flow "{arg0}" now
 agent.action.wifi = Switch Wi-Fi on or off (on = {arg0})

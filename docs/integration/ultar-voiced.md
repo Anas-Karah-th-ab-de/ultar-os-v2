@@ -1,6 +1,6 @@
 # ultar-voiced – Sprachsteuerung „Hey KM“ für den Helfer
 
-Stand: 13.12.2026 · geprüft gegen `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
+Stand: 21.12.2026 · geprüft gegen `main` 93c369e (Sperre über `lock.state`, Modelle ohne Neustart, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` ca194da0 (Whisper auf der NPU: Zweig `offen/4.5c-npu-modelle`) · Beleg: Linux (Prozess-Tests mit Fake-Karte und synthetischer Sprache; Whisper auf der NPU server1 .17); am Gerät läuft der Dienst (Leerlauf-Last gemessen 05.12.2026), Sprachsteuerung selbst unbelegt
 
 ## Zweck
 
@@ -41,7 +41,7 @@ der Dienst (`service.rs`) führt aus.
 | `voice.state` | Thema, gehalten | Schalter, Phase, Training (je 3 Aufnahmen), Sprache, Modell(e), Fehler |
 | `voice.set_enabled`, `voice.set_language`, `voice.set_model` | Aufruf | Einstellungen (Einstellungs-App) |
 | `voice.enroll`, `voice.forget`, `voice.test` | Aufruf | Training, Vergessen, Test des Weckworts |
-| `voice.set_locked` | Aufruf | die Sperre meldet den Zustand |
+| `voice.set_locked` | Aufruf | Zustand der Sperre von Hand (Tests); im System folgt der Dienst `lock.state` |
 | `voice.owner_confirmed` | Aufruf | Fingerabdruck/Gesicht hat die Person bestätigt |
 | `audio.capture` | Aufruf an audiod | Mikrofonstrom an/aus |
 | `audio.mic` | Thema (nicht gehalten) | PCM16-Blöcke, 16 kHz mono |
@@ -124,12 +124,16 @@ abgelehnt: mit Fingerabdruck oder Gesicht bestätigen“. Texte in ar/en/de
 
 ### Gesperrter Bildschirm
 
-Die Sperre meldet `voice.set_locked`. Solange gesperrt ist, weckt **nur das Geheimwort**; das
+Die Sperre meldet ihren Zustand (siehe unten). Solange gesperrt ist, weckt **nur das Geheimwort**; das
 Weckwort „Hey KM“ ist taub. Die Anfrage geht als `agent.ask_voice { locked: true }` an den
 Helfer; dieser öffnet dann nur harmlose Lese-Werkzeuge (`Limits.locked`, siehe
 `ultar-agentd/src/tools.rs`, ohne `see_screen`, `notifications`, `settings_list`,
 `setting_get`, `what_did_you_do`, `devices`, `storage`). Nichts wird verändert.
-In `platform/` ruft niemand `voice.set_locked` (kein Treffer): die Sperre meldet ihren Zustand dem Dienst nicht.
+Die Sperre meldet ihren Zustand über das gehaltene Thema `lock.state` (`LockStatus`, veröffentlicht nur von
+`system.lock`: Desktop `platform/ultar-desktop/src/app/lock_follow.rs`, Handy `platform/ultar-mobile/src/program/lock_bus.rs`);
+der Dienst folgt ihm (`src/service.rs`, `event`; Bus-Regel `system.voiced` abonniert `lock.state`). Der Aufruf
+`voice.set_locked` bleibt für Tests; im System ruft ihn niemand, und das ist so gewollt (gelesen 21.12.2026, Test
+`only_the_lock_screen_says_whether_the_session_is_locked` in `ultar-busd`).
 
 ### Fremde Stimme
 
@@ -137,12 +141,15 @@ Passt die Anfrage nicht zum Stimmabdruck, wird nichts weitergegeben. Der Dienst 
 Sprache der Person „Du bist nicht der Standardnutzer.“ (ar/en/de) und bittet um Bestätigung
 mit Fingerabdruck oder Gesicht. Bestätigt die Sperre/Anmeldung (`voice.owner_confirmed`)
 innerhalb von 60 s, gilt die **nächste** Anfrage einmal ohne Stimmprüfung.
-Einen Aufrufer von `voice.owner_confirmed` gibt es in `platform/` nicht (kein Treffer); einen Bus-Dienst für
-Gesicht gibt es nicht.
+Einen Aufrufer von `voice.owner_confirmed` gibt es in `platform/` nicht (kein Treffer, 21.12.2026): einen Dienst für
+Fingerabdruck oder Gesicht gibt es nicht; die Bestätigung kann daher heute nicht eintreffen, die fremde Stimme bleibt
+abgewiesen (sicher, aber ohne Ausweg außer Tippen).
 
 ### Leerlauf
 
-Die Hauptschleife läuft im 1-s-Takt (`TICK` in `src/service.rs`) und prüft dabei die Modelldateien – auch wenn die
+Ein Modell, das der Modellpaket-Dienst während des Laufs installiert oder entfernt, gilt ohne Neustart (Test
+`choices_are_checked_and_a_missing_model_is_said`, Linux 21.12.2026). Die Hauptschleife läuft im 1-s-Takt (`TICK` in
+`src/service.rs`) und prüft dabei die Modelldateien – auch wenn die
 Sprachsteuerung aus ist. Am Gerät (05.12.2026) verbraucht `ultar-voiced` im Leerlauf rund 3 % eines Kerns.
 
 ### Messung der Spracherkennung (Whisper small und base, Arabisch zuerst)
