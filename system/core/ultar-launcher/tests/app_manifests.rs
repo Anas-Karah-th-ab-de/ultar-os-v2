@@ -21,6 +21,7 @@ fn base_app_manifests_parse() {
         "ultar-media",
         "ultar-disks",
         "ultar-tasks",
+        "ultar-manual",
         "ultar-web",
     ] {
         let file = apps.join(app).join("ultar-app.toml");

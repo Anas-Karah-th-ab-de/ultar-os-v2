@@ -706,3 +706,6 @@ dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelöscht. Das 
 dialog.forget.all = Alle Notizen und Aufgaben vergessen?
 dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
 dialog.forget.yes = Vergessen
+
+# The handbook asks about a section (shell.ask_about, board ManualReader)
+desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“

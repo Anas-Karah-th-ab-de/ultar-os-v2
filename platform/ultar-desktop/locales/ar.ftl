@@ -706,3 +706,6 @@ dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الجهاز.
 dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
 dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
 dialog.forget.yes = نسيان
+
+# The handbook asks about a section (shell.ask_about, board ManualReader)
+desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»

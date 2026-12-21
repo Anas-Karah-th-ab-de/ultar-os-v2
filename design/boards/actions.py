@@ -276,4 +276,9 @@ ACTIONS = {
  'installer.model.tier': ('Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space.', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
  'installer.model.voice': ('Switch: voice control "Hey KM" (adds the voice model).', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
  'installer.model.source': ('Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later.', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
+ 'manual.section': ('Opens the section; the list marks the open one.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.search': ('Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.ask': ('Opens the helper with this section as the topic ("Ask about this").', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.language': ('Chooses the language of the handbook: العربية, English, Deutsch.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.back': ('Goes back to the section read before (Alt+Left; in Arabic the arrow points right); disabled at the first one.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026 (the draft used files.back)
 }

@@ -61,7 +61,7 @@ GROUPS = [('Navigation', ['back', 'forward', 'chevron-down', 'home', 'grid', 'se
     ('State', ['check', 'info', 'warning', 'error', 'lock', 'secure', 'shield', 'eye', 'ring', 'block']), ('Connection', ['wifi', 'offline', 'cable', 'cell', 'plane', 'bluetooth', 'vpn', 'mesh', 'cloud', 'network', 'sharing']),
     ('Device', ['volume', 'speaker', 'mic', 'sun', 'moon', 'contrast', 'battery', 'monitor', 'keyboard', 'mouse', 'printer', 'chip', 'video', 'camera-switch', 'screen-share', 'usb', 'disk', 'device']),
     ('Phone', ['phone', 'hangup', 'keypad', 'pause', 'message', 'call-in', 'call-out', 'call-missed', 'qr']),
-    ('System', ['gear', 'power', 'user', 'users', 'bell', 'bell-off', 'clock', 'bag', 'folder', 'access', 'spark', 'update', 'shot', 'palette', 'colour', 'dock', 'workspaces', 'apps', 'language', 'backup', 'cells', 'sos']),
+    ('System', ['gear', 'power', 'user', 'users', 'bell', 'bell-off', 'clock', 'bag', 'folder', 'access', 'spark', 'book', 'update', 'shot', 'palette', 'colour', 'dock', 'workspaces', 'apps', 'language', 'backup', 'cells', 'sos']),
     ('Media transport', ['play', 'prev', 'next']), ('Store', ['compass', 'installed', 'package-file']), ('App family', ['browser', 'firefox', 'terminal', 'editor']),
     ('Components', ['office', 'code', 'media', 'mail', 'package', 'windows', 'android', 'server', 'remote']), ('Places in Files', ['place-documents', 'place-downloads', 'place-pictures', 'place-music', 'bin']), ('File kinds', ['kind-folder', 'kind-text', 'kind-sheet', 'kind-image'])]
 grouped = [n for _, ns in GROUPS for n in ns]

@@ -79,10 +79,6 @@ NEW = {
     'assistant.flow.next': ('Goes on to the steps of the routine.', '5.10'),
     'assistant.flow.cancel': ('Closes the dialog; nothing is saved.', '5.10'),
     # Handbook (5.13)
-    'manual.section': ('Opens the section; the list marks the open one.', '5.13'),
-    'manual.search': ('Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper.', '5.13'),
-    'manual.ask': ('Opens the helper with this section as the topic ("Ask about this").', '5.13'),
-    'manual.language': ('Chooses the language of the handbook: العربية, English, Deutsch.', '5.13'),
     # Mesh (6.13a)
     'mesh.pair.scan': ('Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair".', '6.13'),
     # Phone contacts (1.8)
@@ -139,7 +135,6 @@ NEW_ICONS = {
     'subtitles': ('M3 5h18v14H3zM7 12h4M13 12h4M7 15h10', 'subtitles'),
     'shuffle': ('M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 5l2 2-2 2M18 15l2 2-2 2', 'random order'),
     'repeat': ('M4 11V9a2 2 0 0 1 2-2h13M16 4l3 3-3 3M20 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3', 'repeat'),
-    'book': ('M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6', 'handbook'),
     'clipboard': ('M9 3h6v4H9zM7 5H5v16h14V5h-2', 'clipboard'),
     'split': ('M3 5h18v14H3zM12 5v14', 'two sides next to each other'),
 }
@@ -373,46 +368,6 @@ choice = radiogroup('المشغّل', trig('clock', 'في وقت محدَّد', 
 dlg = dialog('إجراء جديد: متى يعمل؟', 'اختر ما يبدأ الإجراء. في الخطوة التالية تكتب بكلماتك ما يفعله.', button('إلغاء', 'assistant.flow.cancel') + button('التالي', 'assistant.flow.next', 'primary'), width=150, live=choice + folder_pick)
 done('Ultar OS – إجراءات المساعد', W, H, settings('spark', crumbhead('رجوع إلى المساعد', 'assistant.back', 'إجراءات المساعد') + flows, dlg),
      '5.10', 'Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung)')
-
-# =====================================================================================================
-# 5.13 – Leseansicht des Handbuchs
-# =====================================================================================================
-SECTIONS = [('about', 'ما هو Ultar OS؟'), ('desktop', 'سطح المكتب في لمحة'), ('shortcuts', 'اختصارات لوحة المفاتيح'), ('app-files', 'الملفات'), ('app-store', 'متجر Ultar'),
-            ('mesh', 'الترابط: إقران الأجهزة'), ('helper', 'المساعد'), ('helper-flows', 'إجراءات المساعد وملاحظاته ومهامه'), ('updates', 'تحديث النظام'), ('fix-wifi', 'لا يوجد إنترنت أو الواي فاي لا يتصل')]
-draft('ManualReader')
-mside = sidebar('أقسام الدليل', searchbox('ابحث في الدليل', 'manual.search') + label('البداية') + ''.join(navitem('book', n, 'manual.section', k == 'helper-flows') for k, n in SECTIONS[:3])
-                + label('التطبيقات') + ''.join(navitem('book', n, 'manual.section', False) for k, n in SECTIONS[3:5]) + label('المساعد والترابط') + ''.join(navitem('book', n, 'manual.section', k == 'helper-flows') for k, n in SECTIONS[5:8])
-                + label('حين لا يعمل شيء') + ''.join(navitem('book', n, 'manual.section', False) for k, n in SECTIONS[8:]), 76)
-para = lambda s: f'<p style="max-width: {g(150)}">{tx(s)}</p>'
-planned = f'<div style="border-radius: {r_card}; border: {HAIR} solid {t.info}; padding: {s3} {s4}; display: flex; gap: {s3}; background: {t.surface}"><span style="display: inline-flex; color: {t.info}">{ic("info")}</span><div style="flex: 1"><div style="font-weight: {w6}">مخطَّط، لم يُبنَ بعد</div><div>{tx("إجراءات تستجيب لملف أو رسالة أو جهاز، وصفحة في الإعدادات تقرأ فيها الملاحظات والمهام وتغيّرها وتحذفها.")}</div></div></div>'
-article = (f'<article style="display: flex; flex-direction: column; gap: {s4}"><div style="display: flex; align-items: center; gap: {s3}">{h1("إجراءات المساعد وملاحظاته ومهامه")}<span style="flex: 1"></span>{button("اسأل المساعد عن هذا", "manual.ask", icon="spark")}</div>'
-           + para('ما تحتاجه مراراً يحفظه المساعد كإجراء، مثلاً «كل يوم الساعة 7:30 الصوت 20 وشغّل الواي فاي». المشغّلات: يدوياً، أو كل عدد من الدقائق أو الساعات (5 دقائق على الأقل)، أو يومياً في وقت محدد.')
-           + h2('الملاحظات والمهام') + para('«تذكّر …» يحفظ ملاحظة قصيرة، و«ملاحظاتي» و«مهامي» تعرضها. لا يتذكر شيئاً من تلقاء نفسه. الحذف تؤكده في نافذة النظام.')
-           + h2('التذكير') + para('«ذكّرني بعد 30 دقيقة بالاتصال بالبنك» يضيف مهمة لها موعد، ويظهر التذكير مرة واحدة.') + planned
-           + f'<div style="display: flex; gap: {s2}; padding-top: {s2}">{button("السابق: سؤال المساعد عمّا على الشاشة", "manual.section", icon="back")}{button("التالي: الورشة", "manual.section", icon="forward")}</div></article>')
-mhead = f'<div style="display: flex; align-items: center; gap: {s2}">{muted("لغة الدليل")}{select("العربية", "لغة الدليل", "manual.language")}</div>'
-done('دليل الاستخدام', W, H, appwindow('دليل الاستخدام', mside + main_(f'<div style="display: flex; justify-content: flex-end">{mhead}</div>' + article), ibtn('رجوع', 'back', 'files.back')),
-     '5.13', 'Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“')
-
-draft('CompactManual', 'light')
-cman = (apptitle('دليل الاستخدام', None, ibtn('اسأل المساعد عن هذا', 'spark', 'manual.ask', small=False, big=True)) + searchbox('ابحث في الدليل', 'manual.search', width='100%')
-        + card(''.join(f'<button{act("manual.section", n)} style="width: 100%; min-height: {ROW_MIN}; padding: {s2} {s4}; box-sizing: border-box; display: flex; align-items: center; gap: {s3}; border-bottom: {HAIR} solid {t.line}; text-align: start"><span style="display: inline-flex; color: {t.mute}">{ic("book", True)}</span><span style="flex: 1">{tx(n)}</span>{ic("forward", True)}</button>' for _, n in SECTIONS[:7]))
-        + f'<div style="display: flex; align-items: center; gap: {s2}">{muted("لغة الدليل")}{select("العربية", "لغة الدليل", "manual.language")}</div>')
-done('الهاتف – دليل الاستخدام', PW, PH, statusbar() + screen(cman) + gesturebar(), '5.13', 'Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache')
-
-# =====================================================================================================
-# 5.14b – Modellkarte im Helfer-Blatt (mit „Entfernen“)
-# =====================================================================================================
-def tier(title, text, on, fit, role='ok', state='', a='model.tier'):
-    b = f'<span style="display: flex; gap: {s2}; padding-top: {s1}">{badge(fit, role, {"ok": "check", "warn": "warning", "danger": "block", "info": "info"}[role])}</span>'
-    if state == 'disabled':
-        return f'<span style="display: block; {DIM}">{radiocard(title, text, on, a, grow=False, body=b)}</span>'
-    return radiocard(title, text, on, a, grow=False, body=b)
-draft('CompactHelperModel')
-cms = bottom_sheet('المساعد: النموذج', h2('المساعد يفكّر على هذا الجهاز', f20) + sub('8 GB ذاكرة · 41 GB متاحة')
-                   + radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', True, 'الأنسب لهذا الهاتف ★') + tier('قياسي · 5.8 GB', 'محادثة وتلخيص', False, 'بطيء على هذا الهاتف', 'warn'), column=True)
-                   + system_line('يسأل النظام قبل التثبيت · يُحمَّل عبر الواي فاي فقط') + big('تثبيت صغير', 'model.install', 'primary', icon='download') + big('لاحقاً', 'model.later'))
-done('الهاتف – المساعد: النموذج', PW, PH, statusbar() + screen(apptitle('المساعد')) + gesturebar() + cms, '5.14b', 'Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten')
 
 # =====================================================================================================
 # 6.3c – Einstellungen Verbund: Relais-Zustand und Grund der Abweisung

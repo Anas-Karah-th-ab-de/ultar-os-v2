@@ -111,6 +111,28 @@ fn only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack() {
     }
 }
 
+/// "Ask the helper about this" (board ManualReader): only the handbook names a section, only
+/// the shell hears it – no other app can put words in the helper's field.
+#[test]
+fn only_the_handbook_names_a_section_for_the_helper_and_only_the_shell_hears_it() {
+    let policy = policy();
+    assert!(policy.may_publish(&id("app.manual"), "shell.ask_about"));
+    assert!(policy.may_subscribe(&id("system.shell"), "shell.ask_about"));
+    for other in ["app.settings", "app.files", "system.agentd", "system.mesh"] {
+        assert!(
+            !policy.may_publish(&id(other), "shell.ask_about"),
+            "{other}"
+        );
+    }
+    for other in ["app.files", "system.agentd", "system.mesh"] {
+        assert!(
+            !policy.may_subscribe(&id(other), "shell.ask_about"),
+            "{other}"
+        );
+    }
+    assert!(!policy.may_call(&id("app.manual"), "agent", "ask"));
+}
+
 /// What the person told the helper to keep (`agent.memory*`, OFFEN-PLAN 5.3a): only Settings
 /// reads, changes and removes it – never a paired device, voice control, the shell or an app.
 #[test]

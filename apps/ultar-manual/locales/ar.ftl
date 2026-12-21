@@ -1,0 +1,22 @@
+# Ultar handbook (boards ManualReader, CompactManual; OFFEN-PLAN 5.13)
+app.manual.name = دليل الاستخدام
+app.manual.desc = دليل Ultar OS للقراءة: الأقسام، البحث، اللغة، سؤال المساعد.
+manual.sections = أقسام الدليل
+manual.search = ابحث في الدليل
+manual.search.none = لا يوجد قسم بهذه الكلمات.
+manual.group.start = البداية
+manual.group.apps = التطبيقات
+manual.group.system = النظام والإعدادات
+manual.group.helper = المساعد والترابط
+manual.group.fix = حين لا يعمل شيء
+manual.ask = اسأل المساعد عن هذا
+manual.asked = فُتح المساعد وفيه سؤالك عن هذا القسم. أرسله حين تريد.
+manual.ask.failed = تعذّر الوصول إلى المساعد الآن.
+manual.planned = مخطَّط، لم يُبنَ بعد
+manual.prev = السابق: { $title }
+manual.next = التالي: { $title }
+manual.back = رجوع
+manual.language = لغة الدليل
+manual.language.ar = العربية
+manual.language.en = English
+manual.language.de = Deutsch

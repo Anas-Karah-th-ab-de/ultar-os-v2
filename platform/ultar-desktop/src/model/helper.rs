@@ -56,6 +56,9 @@ pub struct Helper {
     pub figure_at: Option<(i32, i32)>,
     /// The language model on the sheet (board HelperModelSheet).
     pub model: ModelCard,
+    /// The handbook asked about this section (`shell.ask_about`): the sheet opens with the
+    /// question in the field, the person sends it.
+    pub about: Option<String>,
 }
 
 /// The model card of the sheet: the packs as the model-pack service reports them, the size

@@ -212,3 +212,20 @@ pub(super) fn model_later(s: &mut Shell) -> Outcome {
     s.d.overview.helper.model.later = true;
     Outcome::surfaces()
 }
+
+/// The text the field holds after the handbook asked about `section` (board ManualReader).
+pub const ASK_ABOUT: &str = "desk.helper.ask_about";
+
+impl Shell {
+    /// The handbook's "Ask the helper about this": the sheet opens with the question about the
+    /// section in the field, in the shell's own words with the section's id – the person reads
+    /// and sends it (nothing is asked by itself).
+    pub fn ask_about(&mut self, section: &str) -> Outcome {
+        let text = self
+            .tr
+            .t_args(ASK_ABOUT, &[("section", ultar_i18n::Arg::Str(section))]);
+        self.d.overview.helper.query = text.chars().take(MAX_ASK).collect();
+        self.d.open = Open::Helper;
+        Outcome::surfaces()
+    }
+}

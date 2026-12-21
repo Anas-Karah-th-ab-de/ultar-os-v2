@@ -398,18 +398,39 @@
   "h": 900,
   "title": "Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ · OFFEN-PLAN 5.14b"
  },
- "InstallerModelTier.dc.html": {
+ "CompactHelperModel.dc.html": {
   "x": 3480,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten · OFFEN-PLAN 5.14b"
+ },
+ "InstallerModelTier.dc.html": {
+  "x": 3920,
   "y": 10184,
   "w": 1280,
   "h": 800,
   "title": "Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ · OFFEN-PLAN 5.14c"
  },
  "InstallerModelSource.dc.html": {
-  "x": 4840,
+  "x": 5280,
   "y": 10184,
   "w": 1280,
   "h": 800,
   "title": "Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) · OFFEN-PLAN 5.14c"
+ },
+ "ManualReader.dc.html": {
+  "x": 6640,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ · OFFEN-PLAN 5.13"
+ },
+ "CompactManual.dc.html": {
+  "x": 8160,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache · OFFEN-PLAN 5.13"
  }
 }

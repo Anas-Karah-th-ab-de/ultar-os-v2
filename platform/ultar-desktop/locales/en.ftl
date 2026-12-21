@@ -706,3 +706,6 @@ dialog.forget.one.text = "{ $entry }" is deleted from this device. This cannot b
 dialog.forget.all = Forget all notes and tasks?
 dialog.forget.all.text = Everything the assistant knows is deleted from this device. This cannot be undone.
 dialog.forget.yes = Forget
+
+# The handbook asks about a section (shell.ask_about, board ManualReader)
+desk.helper.ask_about = Explain the handbook section "{ $section }" to me

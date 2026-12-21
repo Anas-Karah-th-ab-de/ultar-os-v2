@@ -291,6 +291,10 @@ impl DesktopApp {
         let now = self.shell.clock.now_ms();
         let before = wifi_mark(&self.shell.d);
         let (keys, any, calendar) = link.poll(&mut self.shell.d, now);
+        if let Some(section) = self.shell.d.overview.helper.about.take() {
+            let out = self.shell.ask_about(&section);
+            self.rebuild(out)?;
+        }
         self.follow_pages(before, any, calendar, now)?;
         self.react_media()?;
         if keys

@@ -2408,6 +2408,58 @@ Total: **1114 clickable elements on 37 boards**, 199 distinct actions, 72 of the
 | 12 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
 | 13 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 
+## CompactHelperModel (6)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEW |
+| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEW |
+| 3 | تثبيت صغير | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEW |
+| 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEW |
+| 5 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
+## ManualReader (19)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEW |
+| 2 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 3 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 4 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 5 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 6 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 7 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 8 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 9 | إجراءات المساعد وملاحظاته ومهامه | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 10 | تحديث النظام | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 11 | لا يوجد إنترنت أو الواي فاي لا يتصل | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 12 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEW |
+| 13 | السابق: سؤال المساعد عمّا على الشاشة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 14 | التالي: الورشة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 15 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEW |
+| 16 | رجوع | `manual.back` | Goes back to the section read before (Alt+Left; in Arabic the arrow points right); disabled at the first one. | NEW |
+| 17 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 18 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 19 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
+## CompactManual (12)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEW |
+| 2 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEW |
+| 3 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 4 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 5 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 6 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 7 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 8 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 9 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 10 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEW |
+| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.

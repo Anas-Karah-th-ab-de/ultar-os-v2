@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **26 Tafeln, 588 klickbare Elemente**, davon 73 neue Aktionen.
+Gesamt: **23 Tafeln, 551 klickbare Elemente**, davon 69 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -22,9 +22,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [StoreVersions](vorschau/StoreVersions.png) | 2.13 | Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) | 14 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactUpdateNotice](vorschau/CompactUpdateNotice.png) | 2.14 | Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update | 12 | freigegeben 21.12.2026, Umsetzung offen |
 | [HelperFlows](vorschau/HelperFlows.png) | 5.10 | Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung) | 49 | freigegeben 21.12.2026, Umsetzung offen |
-| [ManualReader](vorschau/ManualReader.png) | 5.13 | Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ | 19 | freigegeben 21.12.2026, Umsetzung offen |
-| [CompactManual](vorschau/CompactManual.png) | 5.13 | Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache | 12 | freigegeben 21.12.2026, Umsetzung offen |
-| [CompactHelperModel](vorschau/CompactHelperModel.png) | 5.14b | Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten | 6 | freigegeben 21.12.2026, Umsetzung offen |
 | [SettingsMeshReason](vorschau/SettingsMeshReason.png) | 6.3c | Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“ | 41 | freigegeben 21.12.2026, Umsetzung offen |
 | [MeshClipboard](vorschau/MeshClipboard.png) | 6.10 | Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter | 25 | freigegeben 21.12.2026, Umsetzung offen |
 | [MeshPairQR](vorschau/MeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`) | 45 | freigegeben 21.12.2026, Umsetzung offen |
@@ -48,7 +45,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | `subtitles` | subtitles | `M3 5h18v14H3zM7 12h4M13 12h4M7 15h10` |
 | `shuffle` | random order | `M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 5l2 2-2 2M18 15l2 2-2 2` |
 | `repeat` | repeat | `M4 11V9a2 2 0 0 1 2-2h13M16 4l3 3-3 3M20 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3` |
-| `book` | handbook | `M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6` |
 | `clipboard` | clipboard | `M9 3h6v4H9zM7 5H5v16h14V5h-2` |
 | `split` | two sides next to each other | `M3 5h18v14H3zM12 5v14` |
 
@@ -325,58 +321,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 47 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 48 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 49 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-
-## ManualReader (19)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEU (5.13, Definition freigegeben) |
-| 2 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 3 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 4 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 5 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 6 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 7 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 8 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 9 | إجراءات المساعد وملاحظاته ومهامه | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 10 | تحديث النظام | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 11 | لا يوجد إنترنت أو الواي فاي لا يتصل | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 12 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEU (5.13, Definition freigegeben) |
-| 13 | السابق: سؤال المساعد عمّا على الشاشة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 14 | التالي: الورشة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 15 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEU (5.13, Definition freigegeben) |
-| 16 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
-| 17 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 18 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 19 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-
-## CompactManual (12)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEU (5.13, Definition freigegeben) |
-| 2 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEU (5.13, Definition freigegeben) |
-| 3 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 4 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 5 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 6 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 7 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 8 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 9 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
-| 10 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEU (5.13, Definition freigegeben) |
-| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
-
-## CompactHelperModel (6)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | vorhanden |
-| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | vorhanden |
-| 3 | تثبيت صغير | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | vorhanden |
-| 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | vorhanden |
-| 5 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
 ## SettingsMeshReason (41)
 

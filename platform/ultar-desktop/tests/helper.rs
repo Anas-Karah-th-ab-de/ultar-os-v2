@@ -430,3 +430,18 @@ fn the_model_card_is_gone_while_the_helper_thinks_with_its_own_model() {
     h.apply(out);
     assert!(!h.popup_target(&Target::ModelRemove) && !h.popup_target(&Target::ModelTier));
 }
+
+#[test]
+fn the_handbook_asking_about_a_section_fills_the_field_and_sends_nothing() {
+    let mut h = open(Lang::En);
+    let out = h.shell.ask_about("wifi");
+    h.apply(out);
+    assert_eq!(h.shell.d.open, Open::Helper);
+    let query = h.shell.d.overview.helper.query.clone();
+    assert!(query.contains("wifi"), "{query}");
+    // the person sends it: nothing went to the helper by itself
+    assert!(calls(&h.take()).is_empty());
+    assert!(h.shell.d.overview.helper.turns.is_empty());
+    h.key_popup(Key::Enter);
+    assert!(calls(&h.take()).contains(&Call::AskHelper(query, AskMode::Auto)));
+}

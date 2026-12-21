@@ -1,0 +1,30 @@
+[[app]]
+id = "manual"
+category = "system"
+icon = "book"
+publisher = "KM Code Craft"
+source = "ultar"
+version = "@VERSION@"
+size_download = @SIZE@
+package = "@PACKAGE@"
+sha256 = "@SHA256@"
+file_types = []
+requires = []
+[app.name]
+ar = "دليل الاستخدام"
+en = "Handbook"
+de = "Handbuch"
+[app.summary]
+ar = "دليل Ultar OS للقراءة: الأقسام، البحث، اللغة، سؤال المساعد."
+en = "The Ultar OS handbook to read: sections, search, language, ask the assistant."
+de = "Das Handbuch von Ultar OS zum Lesen: Abschnitte, Suche, Sprache, den Assistenten fragen."
+[app.description]
+ar = "يعرض دليل النظام مقسّماً إلى مجموعات، مع البحث وتغيير اللغة؛ ما هو مخطَّط يظهر كمخطَّط. «اسأل المساعد عن هذا» يفتح المساعد وفيه السؤال، وأنت ترسله."
+en = "Shows the system's handbook in groups, with search and a choice of language; what is planned shows as planned. \"Ask the assistant about this\" opens the assistant with the question in it; you send it."
+de = "Zeigt das Handbuch des Systems in Gruppen, mit Suche und Wahl der Sprache; Geplantes steht als geplant da. „Den Assistenten dazu fragen“ öffnet den Assistenten mit der Frage darin; Sie senden sie."
+[[app.permissions]]
+id = "network"
+[app.permissions.reason]
+ar = "لا يتّصل بالإنترنت"
+en = "Does not connect to the internet"
+de = "Verbindet sich nicht mit dem Internet"

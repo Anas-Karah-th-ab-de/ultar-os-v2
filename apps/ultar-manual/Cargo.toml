@@ -1,0 +1,25 @@
+[package]
+name = "ultar-manual"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Ultar OS handbook: the reader of the system's handbook, by groups of sections, search, language, ask the helper (area 6, apps)"
+
+[lib]
+name = "ultar_manual"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-manual"
+path = "src/bin/ultar-manual.rs"
+
+[dependencies]
+ultar-ui = { path = "../../platform/ultar-ui", default-features = false }
+ultar-surface = { path = "../../platform/ultar-surface" }
+ultar-i18n = { path = "../../system/core/ultar-i18n" }
+# "Ask the helper about this": the topic `shell.ask_about` with the section's id only
+ultar-bus = { path = "../../system/core/ultar-bus" }
+
+[dev-dependencies]
+ultar-ui = { path = "../../platform/ultar-ui" }
