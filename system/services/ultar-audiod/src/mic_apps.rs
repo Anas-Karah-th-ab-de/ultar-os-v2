@@ -20,7 +20,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 use ultar_bus::messages::audio::{
-    AudioOutcome, AudioReply, ForgetMic, MicAllowed, MicApps, MicAppsReply,
+    AudioOutcome, AudioReply, ForgetMic, MicAllowed, MicApps, MicAppsReply, PrepareMic,
 };
 use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
 use ultar_bus::{Client, IncomingRequest};
@@ -201,6 +201,22 @@ impl AudioService {
             self.mic_questions.pop();
             bus.log(Record::new(Level::Warn, "audiod.ask_refused_busy"));
         }
+    }
+
+    /// Answers the microphone calls of system apps and Settings; any other request comes back.
+    pub(crate) fn mic_request(
+        &mut self,
+        request: IncomingRequest,
+        bus: &Bus<'_, Self>,
+    ) -> Option<IncomingRequest> {
+        use ultar_bus::Call;
+        match request.method() {
+            m if m == PrepareMic::METHOD => self.prepare_mic(request, bus),
+            m if m == MicApps::METHOD => self.mic_apps(request),
+            m if m == ForgetMic::METHOD => self.forget_mic(request, bus),
+            _ => return Some(request),
+        }
+        None
     }
 
     /// `audio.mic_apps`: the apps allowed "always" (Settings › Apps).

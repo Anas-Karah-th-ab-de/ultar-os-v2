@@ -6,9 +6,9 @@ use crate::sound::{is_sound_call, Sound};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::audio::{
-    AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, ForgetMic, Inputs,
-    InputsReply, MicApps, Outputs, OutputsReply, PrepareMic, SetAppVolume, SetInput, SetMute,
-    SetOutput, SetVolume, WatchLevel, SERVICE,
+    AppStreams, AppStreamsReply, AudioOutcome, AudioReply, AudioState, Inputs, InputsReply,
+    Outputs, OutputsReply, SetAppVolume, SetInput, SetMute, SetOutput, SetVolume, WatchLevel,
+    SERVICE,
 };
 use ultar_bus::messages::foreign::Microphones;
 use ultar_bus::messages::launcher::List;
@@ -272,12 +272,9 @@ impl Service for AudioService {
             self.sound_call(request);
             return;
         }
-        match request.method() {
-            m if m == PrepareMic::METHOD => return self.prepare_mic(request, bus),
-            m if m == MicApps::METHOD => return self.mic_apps(request),
-            m if m == ForgetMic::METHOD => return self.forget_mic(request, bus),
-            _ => {}
-        }
+        let Some(request) = self.mic_request(request, bus) else {
+            return;
+        };
         let Some(request) = self.settings_request(request, bus) else {
             return;
         };
