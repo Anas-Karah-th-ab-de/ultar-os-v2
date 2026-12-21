@@ -353,8 +353,10 @@ uninstall APP [--keep-data]` (messages ar/en/de; exit 0 / 1 refused / 2 usage).
 * **File areas – system apps** (`areas.rs`): `home documents downloads media-* desktop trash` of a system app's
   manifest are bound at `/areas/<name>` (rw noexec for `:rw`), `ULTAR_AREAS=/areas`, the app gets the group
   `userfiles` (`ids.toml`), the directories below `areas_root` are `0770` launcher:userfiles. Open: store apps (need
-  the user's choice per area), `removable` (volume service), files of one app are `0600` (umask 077) for the
-  others.
+  the user's choice per area), files of one app are `0600` (umask 077) for the others. The drives area
+  `removable` is the kernel's `/media` at `/areas/removable`: writable for `removable:rw`
+  (`areas::drives_writable`, 21.12.2026, OFFEN-PLAN 9.9d; the kernel writes only removable drives,
+  `kernel-fat-schreiben.md`), read-only otherwise.
 
 ### Handing over one open file (`src/handover.rs`, `src/handover/`)
 

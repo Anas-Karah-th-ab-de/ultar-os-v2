@@ -265,7 +265,9 @@ pub fn mount() {
         .iter()
         .position(|e| e.0 == "ultar-compat" && auf_installer(&e.2) == vom_installer)
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data"))
+        // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
+        // with ext4 is their drive below /media (fs_rw::removable), never the system
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::removable(e.1.disk)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();

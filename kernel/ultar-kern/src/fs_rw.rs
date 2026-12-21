@@ -183,14 +183,6 @@ impl Rw {
             Vol::Exfat(x) => x.rename(p, from, to, now),
         })
     }
-
-    /// Free bytes (`statfs`).
-    pub fn free(&self) -> u64 {
-        match &self.vol {
-            Vol::Fat(f) => f.free_bytes(),
-            Vol::Exfat(x) => x.free_bytes(),
-        }
-    }
 }
 
 /// The error number of a refusal.
