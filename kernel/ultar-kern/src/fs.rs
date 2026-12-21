@@ -51,6 +51,10 @@ struct Fat {
     /// or not valid – then the FAT is counted when someone asks, `statfs`).
     clusters: u64,
     free_hint: Option<u64>,
+    /// The installation medium's `ULTAR-INSTALL` partition: a file there may be overwritten in place
+    /// with as many bytes as it has (the remote installation's spec, register N-16); every other
+    /// FAT write stays in the RAM layer.
+    overwrite: bool,
 }
 
 enum Mnt {
@@ -134,7 +138,7 @@ fn try_fat(disk: usize, part: u64) -> Option<Fat> {
     } else {
         None
     };
-    Some(Fat { disk, part, bps, spc, fat_start, data_start, root_clus: le32(&b, 44) as u32, fat32, root_start, root_secs, clusters, free_hint })
+    Some(Fat { disk, part, bps, spc, fat_start, data_start, root_clus: le32(&b, 44) as u32, fat32, root_start, root_secs, clusters, free_hint, overwrite: false })
 }
 
 /// The running slot's system partition (on the boot disk), taken out of `exts`, mounted through
@@ -221,7 +225,8 @@ pub fn mount() {
         for (p, name, sectors) in cands {
             if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
                 exts.push((name, x, alloc::format!("{dname}:{p}")));
-            } else if let Some(f) = try_fat(disk, p) {
+            } else if let Some(mut f) = try_fat(disk, p) {
+                f.overwrite = name == "ULTAR-INSTALL";
                 fats.push((f, alloc::format!("{dname}:{p}"), name));
             } else if let Some(x) = fs_exfat::Exfat::probe(disk, p) {
                 exfats.push((x, alloc::format!("{dname}:{p}")));
@@ -527,6 +532,17 @@ impl Fat {
         }
         true
     }
+    /// [`Fat::overwrite`] for `data` of exactly the file's length, then the device flushed – only on
+    /// `ULTAR-INSTALL`. `None`: not allowed here, no such file or another length (the caller keeps
+    /// the RAM layer's copy); `Some(false)`: a write failed.
+    fn overwrite_in_place(&self, rel: &str, data: &[u8]) -> Option<bool> {
+        let (dir, size, _) = self.lookup(rel)?;
+        if !self.overwrite || dir || size != data.len() as u64 {
+            return None;
+        }
+        Some(self.overwrite(rel, data) && crate::driver::flush_dev(&mut BLOCK.lock(), self.disk).is_ok())
+    }
+
     fn lookup(&self, path: &str) -> Option<(bool, u64, u32)> {
         let mut cur = (true, 0u64, 0u32);
         for comp in path.split('/').filter(|s| !s.is_empty()) {
@@ -1068,6 +1084,20 @@ pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     stored
 }
 
+/// A same-length overwrite of a file on the installation medium's `ULTAR-INSTALL` partition
+/// ([`Fat::overwrite_in_place`]); `None`: not such a write.
+fn medium_overwrite(path: &str, data: &[u8]) -> Option<bool> {
+    if nur_ram(path) {
+        return None;
+    }
+    let m = MOUNTS.lock();
+    let (p, mnt) = m.iter().filter(|(p, _)| p != "/" && path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
+    match mnt {
+        Mnt::Fat(f) => f.overwrite_in_place(&path[p.len()..], data),
+        _ => None,
+    }
+}
+
 fn store_file_inner(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
@@ -1089,6 +1119,11 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     if tmpfs::is_private(path) {
         // a file of a tree that no longer exists is dropped
         return ok(tmpfs::write(path, data));
+    }
+    if let Some(written) = medium_overwrite(path, &data) {
+        crate::kprintln!("[fs] {path}: in place on the installation medium ({} bytes)", data.len());
+        tmpfs::discard(path);
+        return if written { Ok(()) } else { Err(-EIO) };
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
     match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| x.disk)) {
