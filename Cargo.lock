@@ -10630,6 +10630,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal-npu",
  "ultar-i18n",
+ "ultar-modelpack",
  "ultar-service",
  "ultar-svckit",
 ]

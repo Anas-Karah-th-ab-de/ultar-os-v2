@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! ultar-voiced --bus PATH --state DIR [--models DIR] [--npu-models DIR] [--whisper PATH] [--espeak PATH]
-//!              [--espeak-data DIR] [--port N] [--threads N] [--log-socket PATH] [--token-file PATH]
+//!              [--espeak-data DIR] [--port N] [--threads N] [--selection FILE] [--log-socket PATH]
+//!              [--token-file PATH]
 //! ```
 //! `--models` holds the `ggml-<name>.bin` files, `--npu-models` (default `<models>/npu`) the
 //! whisper networks for the NPU (`whisper-<name>-{enc,kv,dec}.blob`, used first when the NPU is there), `--whisper` is the speech-to-text server
@@ -42,6 +43,7 @@ fn main() -> ExitCode {
         "espeak-data",
         "port",
         "threads",
+        "selection",
     ];
     ultar_svckit::main("ultar-voiced", &options, None, |args, _| {
         let state = args.required_path("state").map_err(|_| Msg::BadArguments)?;
@@ -80,8 +82,13 @@ fn main() -> ExitCode {
             path("espeak", ESPEAK)?,
             args.path("espeak-data").map_err(|_| Msg::BadArguments)?,
         );
+        let store = Store::new(&state);
+        // the installer's "Hey KM" (owned by root, written by the first start), read once
+        if let Some(record) = args.path("selection").map_err(|_| Msg::BadArguments)? {
+            store.take_installer_choice(&record, 0);
+        }
         Ok(VoiceService::new(
-            Store::new(&state),
+            store,
             Arc::new(stt),
             Arc::new(tts),
             models,

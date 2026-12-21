@@ -11,6 +11,7 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod choice;
 pub mod device;
 pub mod job;
 pub mod packs;

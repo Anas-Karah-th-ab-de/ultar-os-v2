@@ -19,6 +19,7 @@
 //! | [`choose`] | which pack fits a device (memory, graphics unit, free space) |
 //! | [`store`] | staging parts with resume, assembling, atomic install, the record of installed packs |
 //! | [`source`] | folder/stick source of parts and the search for packs on sticks |
+//! | [`selection`] | the installer's choice for the assistant (`[models]` of `selection.toml`) |
 
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -26,6 +27,7 @@
 
 pub mod choose;
 pub mod manifest;
+pub mod selection;
 pub mod sign;
 pub mod source;
 pub mod store;
