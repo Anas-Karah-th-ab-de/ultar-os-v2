@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **28 Tafeln, 616 klickbare Elemente**, davon 76 neue Aktionen.
+Gesamt: **26 Tafeln, 588 klickbare Elemente**, davon 73 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -25,8 +25,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [ManualReader](vorschau/ManualReader.png) | 5.13 | Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ | 19 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactManual](vorschau/CompactManual.png) | 5.13 | Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache | 12 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactHelperModel](vorschau/CompactHelperModel.png) | 5.14b | Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten | 6 | freigegeben 21.12.2026, Umsetzung offen |
-| [InstallerModelTier](vorschau/InstallerModelTier.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ | 15 | freigegeben 21.12.2026, Umsetzung offen |
-| [InstallerModelSource](vorschau/InstallerModelSource.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) | 13 | freigegeben 21.12.2026, Umsetzung offen |
 | [SettingsMeshReason](vorschau/SettingsMeshReason.png) | 6.3c | Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“ | 41 | freigegeben 21.12.2026, Umsetzung offen |
 | [MeshClipboard](vorschau/MeshClipboard.png) | 6.10 | Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter | 25 | freigegeben 21.12.2026, Umsetzung offen |
 | [MeshPairQR](vorschau/MeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`) | 45 | freigegeben 21.12.2026, Umsetzung offen |
@@ -379,44 +377,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | vorhanden |
 | 5 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
-
-## InstallerModelTier (15)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | صغير · 2.1 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
-| 2 | قياسي · 5.8 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
-| 3 | كبير · 22.6 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
-| 4 | ممتاز · 48 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
-| 5 | التحكّم الصوتي | `installer.model.voice` | Switch: voice control "Hey KM" (adds the voice model). | NEU (5.14c, Definition freigegeben) |
-| 6 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 7 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 8 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 9 | الخطوة 4: الشبكة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 10 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 11 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 12 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 13 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | vorhanden |
-| 14 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | vorhanden |
-| 15 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | vorhanden |
-
-## InstallerModelSource (13)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | من ذاكرة التثبيت | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c, Definition freigegeben) |
-| 2 | من خادم Ultar | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c, Definition freigegeben) |
-| 3 | لاحقاً | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c, Definition freigegeben) |
-| 4 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 5 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 6 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 7 | الخطوة 4: الشبكة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 8 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 9 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 10 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
-| 11 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | vorhanden |
-| 12 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | vorhanden |
-| 13 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | vorhanden |
 
 ## SettingsMeshReason (41)
 

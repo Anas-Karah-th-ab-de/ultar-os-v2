@@ -409,7 +409,7 @@ note = "New window, About (store://app/<id>), App settings (settings://apps/<id>
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:7, InstallerDisk:9, InstallerDrivers:6, InstallerSummary:13"
+boards = "Installer:7, InstallerDisk:9, InstallerDrivers:6, InstallerModelSource:7, InstallerModelTier:7, InstallerSummary:13"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.scope"]
 status = "different"
@@ -427,19 +427,19 @@ note = "click proven; only the 7 components with a package are shown (OFFEN-PLAN
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerSummary:1"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerSummary:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.prev"]
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerSummary:1"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerSummary:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.next"]
 status = "different"
 impl = "platform/ultar-installer-ui"
 test = "platform/ultar-installer-ui/tests/{clicks,safety,design_conformance,access}.rs"
-boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerSummary:1"
+boards = "Installer:1, InstallerDisk:1, InstallerDrivers:1, InstallerModelSource:1, InstallerModelTier:1, InstallerSummary:1"
 note = "click proven; geometry/colour differences listed in design/conformance/known-boards.txt"
 [action."installer.disk.select"]
 status = "different"
@@ -1704,3 +1704,21 @@ impl = "platform/ultar-desktop/src/view/helper_model.rs + apps/ultar-settings/sr
 test = "platform/ultar-desktop/tests/helper.rs, apps/ultar-settings/tests/memory.rs"
 boards = "HelperModelSheet:1"
 note = "click proven in the sheet and in Settings › Assistant (model.remove; the service asks the administrator)"
+[action."installer.model.tier"]
+status = "ok"
+impl = "platform/ultar-installer-ui/src/view/assistant.rs + src/assistant.rs + src/wizard.rs"
+test = "platform/ultar-installer-ui/tests/assistant.rs"
+boards = "InstallerModelTier:4"
+note = "click proven (a size that does not fit cannot be chosen, the best fitting one is preselected); geometry not yet in the board manifests"
+[action."installer.model.voice"]
+status = "ok"
+impl = "platform/ultar-installer-ui/src/view/assistant.rs + src/assistant.rs + src/wizard.rs"
+test = "platform/ultar-installer-ui/tests/assistant.rs"
+boards = "InstallerModelTier:1"
+note = "click proven; the choice goes into selection.toml [models] voice"
+[action."installer.model.source"]
+status = "ok"
+impl = "platform/ultar-installer-ui/src/view/assistant.rs + src/assistant.rs + src/wizard.rs"
+test = "platform/ultar-installer-ui/tests/assistant.rs"
+boards = "InstallerModelSource:3"
+note = "click proven; the stick is offered only where it holds the chosen pack; selection.toml [models] source = stick|net|later"

@@ -397,5 +397,19 @@
   "w": 1440,
   "h": 900,
   "title": "Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ · OFFEN-PLAN 5.14b"
+ },
+ "InstallerModelTier.dc.html": {
+  "x": 3480,
+  "y": 10184,
+  "w": 1280,
+  "h": 800,
+  "title": "Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ · OFFEN-PLAN 5.14c"
+ },
+ "InstallerModelSource.dc.html": {
+  "x": 4840,
+  "y": 10184,
+  "w": 1280,
+  "h": 800,
+  "title": "Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) · OFFEN-PLAN 5.14c"
  }
 }

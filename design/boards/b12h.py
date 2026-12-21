@@ -1,12 +1,14 @@
 # Helper surfaces approved by the owner on 21.12.2026 (TAF-1 drafts, moved here with their code by UI-5):
 # HelperMemory, CompactHelperMemory (5.3a, Settings › Assistant › "What the helper knows"),
-# HelperModelSheet (5.14b, the model card of the helper's sheet: platform/ultar-desktop/src/view/helper_model.rs).
+# HelperModelSheet (5.14b, the model card of the helper's sheet: platform/ultar-desktop/src/view/helper_model.rs),
+# InstallerModelTier, InstallerModelSource (5.14c, platform/ultar-installer-ui/src/view/assistant.rs).
 # Only bricks of gen.py, only tokens. Contract: system/core/ultar-bus/src/messages/agent_memory.rs ·
 # code: apps/ultar-settings/src/view/memory.rs · notes: docs/integration/ultar-agentd.md
 from gen import *
 from b3 import settings
 from b8 import statusbar, gesturebar, screen, apptitle, PW, PH
 from b9 import big, system_line
+from b4 import frame
 import b1
 W, H = 360, 225
 ROW = 12
@@ -64,4 +66,28 @@ msheet = sheet('المساعد', f'<div style="display: flex; align-items: cente
                + f'<div style="display: flex; gap: {s2}; justify-content: flex-end">{button("لاحقاً", "model.later", "quiet")}{button("تثبيت قياسي", "model.install", "primary", icon="download")}</div>', 128)
 out('Ultar OS – المساعد: النموذج', W, H, b1.files_window(40, 30) + b1.desk_icons(6) + bottombar(running=(('files', 1),), active='files') + msheet,
     'Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ · OFFEN-PLAN 5.14b', ROW)
+
+
+
+# =====================================================================================================
+# 5.14c – installer, step 8 › Assistant: size and source of the model packs
+# =====================================================================================================
+begin('InstallerModelTier.dc.html')
+I_T = 'installer.model.tier'
+itiers = radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', False, 'يناسب', a=I_T) + tier('قياسي · 5.8 GB', 'محادثة، تلخيص، العربية والإنجليزية', True, 'الأنسب لهذا الجهاز ★', a=I_T)
+                    + tier('كبير · 22.6 GB', 'نصوص طويلة وبرمجة', False, 'الذاكرة لا تكفي', 'danger', 'disabled', a=I_T) + tier('ممتاز · 48 GB', 'للأجهزة ذات بطاقة رسوميات كبيرة', False, 'لا توجد بطاقة رسوميات مناسبة', 'danger', 'disabled', a=I_T), column=True)
+icontent = (f'<div style="display: flex; gap: {s4}; align-items: flex-start"><div style="flex: 1; min-width: 0">{itiers}</div><div style="width: {g(90)}; flex: none; display: flex; flex-direction: column; gap: {s3}">'
+            + card(row('هذا الجهاز', '16 GB ذاكرة · Intel Arc · 412 GB متاحة على القرص', '', last=True, icon='device'))
+            + card(row('التحكّم الصوتي «Hey KM»', 'يضيف نموذج الصوت · 0.4 GB', switch(True, 'التحكّم الصوتي', 'installer.model.voice'), last=True, icon='mic'))
+            + note('يُقترح الحجم من الذاكرة والرسوميات والمساحة. يمكن تغييره لاحقاً في الإعدادات › المساعد.') + '</div></div>')
+out('تثبيت Ultar OS – المساعد: الحجم', 320, 200, frame(7, 'المساعد: حجم النموذج', 'اختر حجم النموذج اللغوي الذي يعمل على هذا الجهاز دون إنترنت.', icontent, foot_info=sub('المجموع مع المكوّنات: 9.4 GB')),
+    'Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ · OFFEN-PLAN 5.14c', ROW)
+
+begin('InstallerModelSource.dc.html')
+src = radiogroup('مصدر النموذج', radiocard('من ذاكرة التثبيت', 'وُجد المجلد ultar-models على KINGSTON · قياسي 5.8 GB · لا حاجة إلى الإنترنت', True, 'installer.model.source', grow=False,
+                                           body=f'<span style="display: flex; gap: {s2}; padding-top: {s1}">{badge("موقَّع من KM Code Craft", "ok", "secure")}{badge("الأسرع", "info", "info")}</span>')
+                 + radiocard('من خادم Ultar', 'يُحمَّل بعد التثبيت عند أول اتصال بالإنترنت · يُستأنف إذا انقطع', False, 'installer.model.source', grow=False)
+                 + radiocard('لاحقاً', 'يعمل المساعد من دليل الاستخدام دون نموذج حتى تختار في الإعدادات › المساعد', False, 'installer.model.source', grow=False), column=True)
+out('تثبيت Ultar OS – المساعد: المصدر', 320, 200, frame(7, 'المساعد: من أين يأتي النموذج؟', 'كل حزمة موقَّعة وتُفحص قبل النسخ، مهما كان المصدر.', src + hint('info', 'لا شيء يُرسل عن جهازك', 'يُطلب من الخادم الحزمة المختارة فقط.')),
+    'Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) · OFFEN-PLAN 5.14c', ROW)
 

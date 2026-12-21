@@ -78,9 +78,6 @@ NEW = {
     'assistant.flow.folder': ('Opens the system folder dialog; the routine watches only this folder (no path is typed).', '5.10'),
     'assistant.flow.next': ('Goes on to the steps of the routine.', '5.10'),
     'assistant.flow.cancel': ('Closes the dialog; nothing is saved.', '5.10'),
-    'installer.model.tier': ('Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space.', '5.14c'),
-    'installer.model.voice': ('Switch: voice control "Hey KM" (adds the voice model).', '5.14c'),
-    'installer.model.source': ('Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later.', '5.14c'),
     # Handbook (5.13)
     'manual.section': ('Opens the section; the list marks the open one.', '5.13'),
     'manual.search': ('Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper.', '5.13'),
@@ -416,28 +413,6 @@ cms = bottom_sheet('المساعد: النموذج', h2('المساعد يفكّ
                    + radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', True, 'الأنسب لهذا الهاتف ★') + tier('قياسي · 5.8 GB', 'محادثة وتلخيص', False, 'بطيء على هذا الهاتف', 'warn'), column=True)
                    + system_line('يسأل النظام قبل التثبيت · يُحمَّل عبر الواي فاي فقط') + big('تثبيت صغير', 'model.install', 'primary', icon='download') + big('لاحقاً', 'model.later'))
 done('الهاتف – المساعد: النموذج', PW, PH, statusbar() + screen(apptitle('المساعد')) + gesturebar() + cms, '5.14b', 'Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten')
-
-# =====================================================================================================
-# 5.14c – Installer: Stufe und Quelle der Modellpakete
-# =====================================================================================================
-draft('InstallerModelTier')
-I_T = 'installer.model.tier'
-itiers = radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', False, 'يناسب', a=I_T) + tier('قياسي · 5.8 GB', 'محادثة، تلخيص، العربية والإنجليزية', True, 'الأنسب لهذا الجهاز ★', a=I_T)
-                    + tier('كبير · 22.6 GB', 'نصوص طويلة وبرمجة', False, 'الذاكرة لا تكفي', 'danger', 'disabled', a=I_T) + tier('ممتاز · 48 GB', 'للأجهزة ذات بطاقة رسوميات كبيرة', False, 'لا توجد بطاقة رسوميات مناسبة', 'danger', 'disabled', a=I_T), column=True)
-icontent = (f'<div style="display: flex; gap: {s4}; align-items: flex-start"><div style="flex: 1; min-width: 0">{itiers}</div><div style="width: {g(90)}; flex: none; display: flex; flex-direction: column; gap: {s3}">'
-            + card(row('هذا الجهاز', '16 GB ذاكرة · Intel Arc · 412 GB متاحة على القرص', '', last=True, icon='device'))
-            + card(row('التحكّم الصوتي «Hey KM»', 'يضيف نموذج الصوت · 0.4 GB', switch(True, 'التحكّم الصوتي', 'installer.model.voice'), last=True, icon='mic'))
-            + note('يُقترح الحجم من الذاكرة والرسوميات والمساحة. يمكن تغييره لاحقاً في الإعدادات › المساعد.') + '</div></div>')
-done('تثبيت Ultar OS – المساعد: الحجم', 320, 200, frame(7, 'المساعد: حجم النموذج', 'اختر حجم النموذج اللغوي الذي يعمل على هذا الجهاز دون إنترنت.', icontent, foot_info=sub('المجموع مع المكوّنات: 9.4 GB')),
-     '5.14c', 'Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“')
-
-draft('InstallerModelSource')
-src = radiogroup('مصدر النموذج', radiocard('من ذاكرة التثبيت', 'وُجد المجلد ultar-models على KINGSTON · قياسي 5.8 GB · لا حاجة إلى الإنترنت', True, 'installer.model.source', grow=False,
-                                           body=f'<span style="display: flex; gap: {s2}; padding-top: {s1}">{badge("موقَّع من KM Code Craft", "ok", "secure")}{badge("الأسرع", "info", "info")}</span>')
-                 + radiocard('من خادم Ultar', 'يُحمَّل بعد التثبيت عند أول اتصال بالإنترنت · يُستأنف إذا انقطع', False, 'installer.model.source', grow=False)
-                 + radiocard('لاحقاً', 'يعمل المساعد من دليل الاستخدام دون نموذج حتى تختار في الإعدادات › المساعد', False, 'installer.model.source', grow=False), column=True)
-done('تثبيت Ultar OS – المساعد: المصدر', 320, 200, frame(7, 'المساعد: من أين يأتي النموذج؟', 'كل حزمة موقَّعة وتُفحص قبل النسخ، مهما كان المصدر.', src + hint('info', 'لا شيء يُرسل عن جهازك', 'يُطلب من الخادم الحزمة المختارة فقط.')),
-     '5.14c', 'Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später)')
 
 # =====================================================================================================
 # 6.3c – Einstellungen Verbund: Relais-Zustand und Grund der Abweisung

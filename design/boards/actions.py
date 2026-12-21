@@ -180,7 +180,7 @@ ACTIONS = {
  'installer.prev': ('Goes to the previous step; entries of the current step stay.', N),
  'installer.next': ('Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15.', N),
  'installer.scope': ('Chooses Base, Extended or Custom selection; Extended and Custom fill the component list.', '§6 no. 8'),
- 'installer.component': ('Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.', '§6 no. 8, §7.2 (dependency: NEW)'),
+ 'installer.component': ('Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.', '§6 no. 8, §7.2 (dependency: NEW)'),
  'installer.drivers.alt': ('Choice of the driver for this device; the choice is tried live at once.', '§6 no. 7'),
  'installer.drivers.test': ('Tests the device live with the chosen driver and shows the result in the state column.', '§6 no. 7'),
  'installer.drivers.plan': ('Saves the hardware plan to the installation medium or another drive.', '§6 no. 7'),
@@ -273,4 +273,7 @@ ACTIONS = {
  'model.install': ('Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
  'model.remove': ('Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
  'model.later': ('Closes the card; the helper answers from the handbook without a model.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'installer.model.tier': ('Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space.', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
+ 'installer.model.voice': ('Switch: voice control "Hey KM" (adds the voice model).', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
+ 'installer.model.source': ('Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later.', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
 }

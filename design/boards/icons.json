@@ -386,6 +386,8 @@
     "Installer",
     "InstallerDisk",
     "InstallerDrivers",
+    "InstallerModelSource",
+    "InstallerModelTier",
     "InstallerSummary",
     "Login",
     "Menus",
@@ -427,6 +429,8 @@
     "HelperMemory",
     "Installer",
     "InstallerDisk",
+    "InstallerModelSource",
+    "InstallerModelTier",
     "Menus",
     "States",
     "StatesLight",
@@ -498,6 +502,7 @@
    "mirrored_in_rtl": false,
    "used_in": [
     "CompactMeshIncoming",
+    "InstallerModelSource",
     "MeshDevice",
     "MeshIncoming",
     "PhoneInCall",
@@ -556,7 +561,8 @@
     "AssistantDid",
     "DesktopBottom",
     "HelperConfirm",
-    "HelperModelSheet"
+    "HelperModelSheet",
+    "InstallerModelTier"
    ]
   },
   {
@@ -836,6 +842,7 @@
    "meaning": "microphone",
    "mirrored_in_rtl": false,
    "used_in": [
+    "InstallerModelTier",
     "PhoneInCall"
    ]
   },
@@ -1649,6 +1656,7 @@
     "AssistantReach",
     "CompactMeshSend",
     "HelperMemory",
+    "InstallerModelTier",
     "MeshDevice",
     "MeshPairJoin",
     "MeshPairShow",
@@ -2123,6 +2131,8 @@
     "Installer",
     "InstallerDisk",
     "InstallerDrivers",
+    "InstallerModelSource",
+    "InstallerModelTier",
     "InstallerSummary",
     "Login",
     "Main",
