@@ -166,6 +166,10 @@ pub struct FileReceiveReply {
 /// `launcher.file_keep`: ends a [`FileReceive`]. `keep`: the part file has exactly the
 /// announced size and gets its name (a free one: `name (2).ext` when `name` is taken);
 /// otherwise, and with `keep = false`, it is removed.
+///
+/// [`FILE_KEEP_ALL`] with `keep = false` removes every part file the caller still has open
+/// – a receiving service sends it when it starts, so a file it was receiving when it ended
+/// does not stay hidden in the downloads until the launcher restarts or 24 hours pass.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct FileKeep {
     /// The ticket of [`FileReceiveReply`].
@@ -173,6 +177,10 @@ pub struct FileKeep {
     /// Keep the file (it arrived whole) or remove it.
     pub keep: bool,
 }
+
+/// The ticket of [`FileKeep`] that names all part files of the caller (no
+/// [`FileReceive`] gets it; only with `keep = false`).
+pub const FILE_KEEP_ALL: u64 = 0;
 
 /// Reply to [`FileKeep`].
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]

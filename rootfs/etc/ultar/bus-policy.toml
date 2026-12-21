@@ -403,8 +403,9 @@ register  = ["notify"]
 publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 # Notifications of the person's other devices (mesh.note, shown with the device named) and
 # what may leave this device (mesh.note_mirror; never a private one). session.state tells
-# whether the device is locked (nobody signed in).
-subscribe = ["mesh.note", "session.state"]
+# whether the device is locked (nobody signed in), lock.state whether the signed-in
+# person's screen is locked (OFFEN-PLAN 6.9).
+subscribe = ["mesh.note", "session.state", "lock.state"]
 call      = ["mesh.note_mirror"]
 
 # Calendar service (822): offers `calendar`, follows who is in front.
@@ -516,7 +517,7 @@ register  = ["ocr"]
 identity  = "system.netd"
 register  = ["net", "vpn"]
 publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial"]
-subscribe = ["vpn.state", "settings.changed"]
+subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
 # Bluetooth service (827): offers `bluetooth`, publishes its state, asks the
@@ -592,7 +593,7 @@ call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invok
 [[rule]]
 identity  = "system.mesh"
 register  = ["mesh"]
-publish   = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.view", "mesh.view_serve", "mesh.view_state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress", "mesh.received"]
+publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.view", "mesh.view_serve", "mesh.view_state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress", "mesh.received"]
 # A computing job of a paired device runs in a cell the launcher builds for it and nowhere
 # else (launcher.job_run, ended with launcher.job_stop; launcher.jobs marks the one
 # identity that may ask).

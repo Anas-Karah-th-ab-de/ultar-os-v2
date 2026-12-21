@@ -1,6 +1,6 @@
 # System services behind the desktop shell and the Settings app
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
+Status: 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
 
 ## Purpose
 
@@ -374,11 +374,16 @@ Accounts:
 Network:
 - WPA3-Personal (SAE) is built (`system/core/ultar-netproto/src/wpa/sae.rs`, `ultar-netd/src/wifi/sae_join.rs`);
   DHCP on the wired link is built (`ultar-netd/src/wired.rs`). What runs on the device: `docs/integration/wlan.md`.
-- Not built, as recorded when written (unchecked on 4eee87dd): enterprise (802.1X), WEP/WPA1 (refused), PTK
-  rekeying inside a connection, hidden networks, IPv6 on Wi-Fi, the ARP check of an offered address (RFC 5227).
+- Hidden networks are built (`net.join_hidden`, the name is probed for in each scan;
+  `ultar-netd/src/wifi/hidden_tests.rs` 3 and `calls_saved` 1 – Linux, 2026-12-21).
+- Not built (checked against the code 2026-12-21): enterprise (802.1X), WEP/WPA1 (refused), PTK rekeying inside a
+  connection (`wpa/handshake.rs` takes message 1 after the handshake as no rekey), IPv6 on Wi-Fi, the ARP check of
+  an offered address (RFC 5227; the DHCP client works over UDP only – a probe needs a link-layer socket the
+  service does not have).
   Drivers without `CONTROL_PORT_OVER_NL80211` cannot run the handshake: join answers `Failed`.
 - VPN: one peer per tunnel, no kill switch, server names are resolved once at switch-on, no live reconfiguration.
-  Without a TUN device `vpn.state` says `available = false, NoTun`; whether the Ultar kernel has TUN today: unchecked.
+  Without a TUN device `vpn.state` says `available = false, NoTun`; the Ultar kernel has no TUN device (no
+  `/dev/net/tun` or `TUNSETIFF` in `kernel/`, 2026-12-21), so there the VPN reports `NoTun`.
 
 Bluetooth:
 - Audio devices are listed but not connected (`Device.audio_unsupported`; `pair`/`connect` answer `Unsupported`).
