@@ -20,6 +20,9 @@ pub const PART: ultar_i18n::Part = ultar_i18n::part!("ultar-bus-model", "locales
 /// Text key of the question before an installation (pack name, size, licence, source).
 pub const CONFIRM_INSTALL: &str = "model.confirm.install";
 
+/// Text key of the question before an installed pack is removed (pack name, size).
+pub const CONFIRM_REMOVE: &str = "model.confirm.remove";
+
 /// How a pack fits this device.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum Fit {
@@ -142,6 +145,16 @@ pub struct Install {
     pub id: String,
 }
 
+/// `model.remove` – remove an installed pack from this device (OFFEN-PLAN 5.14a). Asks an
+/// administrator first; files another installed pack still needs stay. The model services
+/// need no restart: the language model service picks its model when it loads one, voice
+/// control looks at its model folder every second.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Remove {
+    /// The pack.
+    pub id: String,
+}
+
 /// `model.scan` – look at the drives again now.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Scan {}
@@ -160,7 +173,7 @@ pub enum Refusal {
     Busy,
 }
 
-/// Answer to [`Install`] and [`Scan`].
+/// Answer to [`Install`], [`Remove`] and [`Scan`].
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct Started {
     /// The job started (or the scan ran).
@@ -172,7 +185,7 @@ pub struct Started {
 macro_rules! version {
     ($v:literal: $($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = $v; } )* };
 }
-version!(1: ModelState, Install, Scan, Started);
+version!(1: ModelState, Install, Remove, Scan, Started);
 
 impl Topic for ModelState {
     const TOPIC: &'static str = "model.state";
@@ -182,6 +195,12 @@ impl Topic for ModelState {
 impl Call for Install {
     const SERVICE: &'static str = SERVICE;
     const METHOD: &'static str = "install";
+    type Reply = Started;
+}
+
+impl Call for Remove {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "remove";
     type Reply = Started;
 }
 
@@ -231,8 +250,12 @@ mod tests {
 
     #[test]
     fn the_confirmation_texts_exist_in_the_built_in_languages() {
-        for catalog in [PART.ar, PART.en] {
+        let german = include_str!("../../locales/model/de.ftl");
+        for catalog in [PART.ar, PART.en, german] {
             assert!(catalog.contains(CONFIRM_INSTALL));
+            assert!(catalog.contains(CONFIRM_REMOVE));
         }
+        let remove = Remove { id: "qwen4".into() };
+        assert_eq!(decode::<Remove>(&encode(&remove).unwrap()).unwrap(), remove);
     }
 }

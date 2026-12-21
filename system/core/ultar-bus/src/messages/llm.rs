@@ -58,6 +58,40 @@ pub struct Completion {
     pub text: String,
 }
 
+/// `llm.complete_stream` – like [`Complete`], but while the model writes, its words arrive as
+/// [`Piece`]s on `llm.piece` under the caller's `stream` number (OFFEN-PLAN 5.1b). The reply
+/// is the whole answer, as for [`Complete`]; the pieces only show it earlier. A caller that
+/// does not follow `llm.piece` loses nothing.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct CompleteStream {
+    /// What the model is and may do (the caller's rules).
+    pub system: String,
+    /// What it is asked.
+    pub prompt: String,
+    /// Longest answer in tokens.
+    pub max_tokens: u32,
+    /// The caller's number for this answer (its pieces carry it).
+    pub stream: u64,
+}
+
+/// Longest text of one [`Piece`], in bytes: pieces are gathered up to this size or
+/// [`PIECE_EVERY_MS`], whichever comes first.
+pub const MAX_PIECE: usize = 512;
+/// Longest time words are gathered before they go out as a piece, in milliseconds.
+pub const PIECE_EVERY_MS: u64 = 150;
+
+/// `llm.piece` – the next words of an answer being written (not retained). Only the helper
+/// follows the topic (bus policy): the words are those of the person's request.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Piece {
+    /// The caller's number ([`CompleteStream::stream`]).
+    pub stream: u64,
+    /// Order of the piece within the answer, from 0.
+    pub seq: u32,
+    /// The words (whole characters, at most [`MAX_PIECE`] bytes).
+    pub text: String,
+}
+
 /// `llm.see` – let a model that sees pictures answer about one picture (a JPEG of the screen
 /// that `capture.look` took for the helper). A device without such a model answers `ok:
 /// false`; the caller then works with the text of the picture alone.
@@ -103,6 +137,23 @@ impl Message for Complete {
 }
 impl Message for Completion {
     const VERSION: u16 = 1;
+}
+impl Message for CompleteStream {
+    const VERSION: u16 = 1;
+}
+impl Message for Piece {
+    const VERSION: u16 = 1;
+}
+
+impl Topic for Piece {
+    const TOPIC: &'static str = "llm.piece";
+    const RETAINED: bool = false;
+}
+
+impl Call for CompleteStream {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "complete_stream";
+    type Reply = Completion;
 }
 
 impl Topic for LlmState {

@@ -28,6 +28,8 @@ pub const THINK_TIME: Duration = Duration::from_secs(125);
 /// How long a long answer in the workshop may take: the model service's time for 4096 tokens
 /// (`ultar-llm-bus` `think_time`, 410 s) and the way there and back.
 pub const WORKSHOP_THINK_TIME: Duration = Duration::from_secs(450);
+/// The tool that lets the person choose a file and offers it to a paired device.
+const SEND_FILE: &str = "send_file";
 /// The helper's app id in the trusted dialog.
 pub const APP_ID: &str = "org.ultar.helper";
 
@@ -177,8 +179,11 @@ impl BusTools<'_> {
     }
 
     /// The helper names no file: the person chooses it in the Files window, and the
-    /// launcher's ticket for that choice is all the mesh gets.
+    /// launcher's ticket for that choice is all the mesh gets. While the window is open
+    /// (up to [`PICK_CALL_SECONDS`]) the card says that the helper waits for the person
+    /// (OFFEN-PLAN 5.12); a request the person stopped meanwhile sends nothing.
     fn send_file(&self, device: &str) -> Outcome {
+        self.note(&Progress::Waiting(SEND_FILE.to_owned()));
         let pick = PickTicket {
             service: MESH_IDENTITY.to_owned(),
             start: String::new(),
@@ -191,6 +196,9 @@ impl BusTools<'_> {
         let Some(chosen) = chosen else {
             return done(false, "the person chose no file");
         };
+        if self.stopped() {
+            return done(false, "the person stopped the request");
+        }
         let send = SendFile {
             device: device.to_owned(),
             ticket: chosen.ticket,
@@ -389,6 +397,7 @@ impl BusTools<'_> {
             .or_else(|| self.run_flows(name, call))
             .or_else(|| self.run_memory(name, call))
             .or_else(|| self.run_send(name, call))
+            .or_else(|| self.run_store(name, call))
             .or_else(|| self.run_appbuilder(name, call))
             .or_else(|| self.run_codewerk(name, call));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))
@@ -405,7 +414,7 @@ impl BusTools<'_> {
             "wifi" => self.wifi(call.arg("on")),
             "devices" => self.devices(),
             "continue_on" => self.continue_on(call.arg("device")),
-            "send_file" => self.send_file(call.arg("device")),
+            SEND_FILE => self.send_file(call.arg("device")),
             "ask_device" => self.ask_device(call.arg("device"), call.arg("request")),
             "bluetooth" => self.bluetooth(call.arg("on")),
             "airplane" => self.airplane(call.arg("on")),
