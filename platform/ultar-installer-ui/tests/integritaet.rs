@@ -81,17 +81,18 @@ fn installs_encrypted_data_with_a_checksum_per_block() {
     let mut dst = rw(&tgt);
     let (base, integ, xts) = open(&mut dst, &plan);
     let x = ultar_luks::pruefsumme::Xts(&xts);
-    // every copied sector reads through its mark; behind them an ext4 (magic 0xEF53 at byte 1080),
-    // grown to the usable size; the disk holds ciphertext
+    // every copied sector reads through its mark and gives back the medium's data partition byte
+    // for byte (the ext4 path through the marks: `tests/grow.rs`); the disk holds ciphertext
     let mut back = vec![0u8; ((l - f + 1) * 512) as usize];
     integ
         .lesen(&mut Seg(&mut dst, base), &x, 0, &mut back)
         .expect("reads through the marks");
-    assert_eq!(
-        (back[1080], back[1081]),
-        (0x53, 0xEF),
-        "ext4 behind the marks"
-    );
+    let mut want = vec![0u8; back.len()];
+    std::fs::File::open(&src)
+        .unwrap()
+        .read_exact_at(&mut want, f * 512)
+        .unwrap();
+    assert!(back == want, "the medium's data behind the marks");
     let mut raw = vec![0u8; 512];
     dst.read_exact_at(&mut raw, base + daten_sektor(2) * 512)
         .unwrap();

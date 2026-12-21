@@ -126,9 +126,9 @@ fn kpti_kollision_mit_benutzerfenster() {
     let fenster = [(0x40_0000, 0x1000_0000), (0x7c00_0000, 0x8000_0000)];
     assert!(!kollidiert(0x1000_0000, 0x1000_3000, &fenster), "direkt hinter dem Fenster");
     assert!(kollidiert(0xfff_f000, 0x1000_1000, &fenster), "reicht ins Fenster");
-    assert!(kollidiert(0x20_1000, 0x20_2000, &fenster[..1]) == false);
-    assert!(kollidiert(0x3f_f000, 0x40_0000, &fenster) == false, "endet am Fensteranfang");
-    assert!(kollidiert(0x5000_0000, 0x5000_0000, &fenster) == false, "leer");
+    assert!(!kollidiert(0x20_1000, 0x20_2000, &fenster[..1]));
+    assert!(!kollidiert(0x3f_f000, 0x40_0000, &fenster), "endet am Fensteranfang");
+    assert!(!kollidiert(0x5000_0000, 0x5000_0000, &fenster), "leer");
     assert!(kollidiert(0x7bff_0000, 0x7c00_1000, &fenster));
     // innerhalb derselben 2-MiB-Seite wie das Fenster: zählt als Kollision
     assert!(kollidiert(0x8000_0000 - 0x1000, 0x8000_0000, &fenster));
