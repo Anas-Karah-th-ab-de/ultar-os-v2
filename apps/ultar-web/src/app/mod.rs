@@ -11,12 +11,14 @@ pub mod handoff;
 mod input;
 mod overlay;
 mod page;
+pub mod page_ui;
 mod text;
 mod vault;
 
 pub use ask::{Asker, NoDialog, SystemAnswer};
 pub use handoff::{FilesApp, Handoff, HandoffError};
 pub use overlay::Overlay;
+pub use page_ui::{FileSource, NoFiles};
 
 use crate::chrome::{Chrome, TabView, View};
 use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
@@ -153,6 +155,8 @@ pub struct Browser<E: WebEngine> {
     text: text::PageText,
     /// The password vault (`vault.rs`).
     vault: vault::Passwords,
+    /// What pages ask: dialogs, `<select>` lists, files, context menus (`page_ui.rs`).
+    page: page_ui::PageQuestions,
 }
 
 impl<E: WebEngine> fmt::Debug for Browser<E> {
@@ -213,6 +217,7 @@ impl<E: WebEngine> Browser<E> {
             asking: None,
             text: text::PageText::default(),
             vault: passwords,
+            page: page_ui::PageQuestions::default(),
         };
         browser.new_tab(false)?;
         Ok(browser)
@@ -356,6 +361,7 @@ impl<E: WebEngine> Browser<E> {
         let Some(tab) = self.state.tabs.close(index) else {
             return Ok(());
         };
+        self.page_tab_gone(tab.engine)?;
         self.engine.close_tab(tab.engine)?;
         self.state.prompts.retain(|p| p.tab != tab.engine);
         if self.state.tabs.is_empty() {

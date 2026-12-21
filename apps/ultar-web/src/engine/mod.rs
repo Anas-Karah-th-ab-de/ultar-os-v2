@@ -5,6 +5,7 @@
 //! [`test_engine::TestEngine`] (headless tests).
 
 pub mod offline;
+pub mod page_ui;
 pub mod reader;
 pub mod remote;
 pub mod test_engine;
@@ -14,7 +15,7 @@ use std::os::fd::BorrowedFd;
 use std::time::Duration;
 
 /// A tab of the engine (one web view).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct TabId(pub u32);
 
 /// A pending permission request.
@@ -262,6 +263,18 @@ pub enum EngineEvent {
         /// field of the page has the focus.
         field: Option<u8>,
     },
+    /// The page asks the person something (OFFEN-PLAN 2.10b): answer with
+    /// [`WebEngine::answer_page`].
+    PageAsk {
+        /// Tab.
+        tab: TabId,
+        /// Request (counted apart from permission requests).
+        request: RequestId,
+        /// What.
+        ask: page_ui::PageAsk,
+    },
+    /// The page's context menu is asked for (secondary click, menu key).
+    PageContext(page_ui::PageContext),
 }
 
 /// Number of kinds a text field can have: the codes of `ultar-ime` (`Purpose::code`: 0 text,
@@ -338,6 +351,19 @@ pub trait WebEngine {
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError>;
     /// Answers a permission request.
     fn answer_permission(&mut self, request: RequestId, allow: bool) -> Result<(), EngineError>;
+    /// Answers a question of the page ([`EngineEvent::PageAsk`]). An engine that asks none
+    /// has nothing to answer.
+    fn answer_page(
+        &mut self,
+        _request: RequestId,
+        _answer: page_ui::PageAnswer,
+    ) -> Result<(), EngineError> {
+        Ok(())
+    }
+    /// An editing command for the page's focused field or selection (its context menu).
+    fn edit(&mut self, _tab: TabId, _command: page_ui::EditCommand) -> Result<(), EngineError> {
+        Ok(())
+    }
     /// Cancels a running download (the partial file is removed).
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError>;
     /// Waits up to `timeout` for events and returns them (empty on timeout).

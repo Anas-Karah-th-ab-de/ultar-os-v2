@@ -32,6 +32,19 @@ pub mod kind {
     /// A text field of `tab`'s page got or lost the keyboard: `a` a field has it, `b` its kind
     /// (0 text, 2 password, 3 PIN, 4 phone, 5 number, 6 e-mail, 7 address, 8 search).
     pub const TEXT_FIELD: u32 = 13;
+    /// A dialog of `tab`'s page: `id` the request, `a` 0 alert, 1 confirm, 2 prompt, 3 before
+    /// leaving, `text` the message, `text2` the prompt's preset text.
+    pub const DIALOG: u32 = 14;
+    /// The list of a `<select>` of `tab`: `id` the request, `n0`/`n1` where (device pixels),
+    /// `text` one option per line (a digit of flags – 1 enabled, 2 selected, 4 group heading –
+    /// and the label).
+    pub const OPTIONS: u32 = 15;
+    /// A file field of `tab` asks for files: `id` the request, `a` several, `text` the
+    /// accepted types, one per line.
+    pub const FILES: u32 = 16;
+    /// The context menu of `tab`'s page: `a` 1 editable, 2 selection, `n0`/`n1` where,
+    /// `text` the link's address, `text2` the picture's address.
+    pub const CONTEXT: u32 = 17;
 }
 
 /// One thing that happened; which fields count depends on [`Event::kind`] (see [`kind`]).

@@ -27,9 +27,17 @@ enum {
     UW_EVENT_DOWNLOAD_FINISHED = 10,/* id, a = complete */
     UW_EVENT_NEW_TAB = 11,          /* tab = opener, text = address */
     UW_EVENT_CRASHED = 12,          /* tab */
-    UW_EVENT_TEXT_FIELD = 13        /* tab, a = a text field of the page has the keyboard, b = its kind
+    UW_EVENT_TEXT_FIELD = 13,       /* tab, a = a text field of the page has the keyboard, b = its kind
                                        (0 text, 2 password, 3 PIN, 4 phone, 5 number, 6 e-mail,
                                        7 address, 8 search: the codes of the system's keyboard) */
+    UW_EVENT_DIALOG = 14,           /* tab, id = request, a = 0 alert, 1 confirm, 2 prompt, 3 before leaving,
+                                       text = the page's message, text2 = the prompt's preset text */
+    UW_EVENT_OPTIONS = 15,          /* tab, id = request, n0/n1 = where the list opens (device pixels),
+                                       text = one option per line: a digit of flags (1 enabled, 2 selected,
+                                       4 group heading) and the label (line breaks of labels made spaces) */
+    UW_EVENT_FILES = 16,            /* tab, id = request, a = several files, text = the accepted types, one per line */
+    UW_EVENT_CONTEXT = 17           /* tab, a = 1 editable | 2 selection, n0/n1 = where (device pixels),
+                                       text = the link's address, text2 = the picture's address */
 };
 
 typedef struct {
@@ -97,6 +105,14 @@ int32_t uw_tab_frame(uint32_t tab, UwFrame *frame);
 void uw_tab_frame_done(uint32_t tab);
 
 void uw_permission_answer(uint32_t request, int32_t allow);
+/* Answers UW_EVENT_DIALOG: ok (OK, Leave) or not (Cancel, Stay), the prompt's text (NULL for none). */
+void uw_dialog_answer(uint32_t request, int32_t ok, const char *text);
+/* Answers UW_EVENT_OPTIONS with the index of the chosen option, -1 for none. */
+void uw_options_answer(uint32_t request, int32_t index);
+/* Answers UW_EVENT_FILES with the chosen paths, one per line; NULL or empty cancels. */
+void uw_files_answer(uint32_t request, const char *paths);
+/* An editing command for the focused field or the selection: 0 cut, 1 copy, 2 paste, 3 select all. */
+void uw_tab_edit(uint32_t tab, uint32_t command);
 /* Where a download asked for with UW_EVENT_DOWNLOAD_ASKED is written; NULL refuses it. */
 void uw_download_destination(uint32_t id, const char *path);
 void uw_download_cancel(uint32_t id);

@@ -3,7 +3,12 @@
 
 use crate::engine::Happened;
 use ultar_hal_wpe::{kind, Event};
-use ultar_web::engine::TabId;
+use ultar_web::engine::page_ui::{
+    cut, DialogKind, PageAsk, PageContext, PageOption, MAX_DIALOG_TEXT, MAX_OPTIONS,
+    MAX_OPTION_LABEL,
+};
+use ultar_web::engine::{EngineEvent, RequestId, TabId};
+use ultar_web::ipc::MAX_STRING;
 
 /// What an event of the layer means; `None` for a kind this host does not know.
 pub fn happened(e: Event) -> Option<Happened> {
@@ -57,8 +62,62 @@ pub fn happened(e: Event) -> Option<Happened> {
             tab,
             field: (e.a != 0).then(|| field_kind(e.b)),
         },
+        kind::DIALOG | kind::OPTIONS | kind::FILES | kind::CONTEXT => Happened::Page(page(e)?),
         _ => return None,
     })
+}
+
+/// What a page asks (OFFEN-PLAN 2.10b) as the browser's event; `None` for a dialog kind this
+/// host does not know (the layer gives such a dialog no answer: WebKit closes it as cancelled).
+fn page(e: Event) -> Option<EngineEvent> {
+    let (tab, request) = (TabId(e.tab), RequestId(e.id));
+    let lines = |text: &str| -> Vec<String> {
+        text.split('\n')
+            .filter(|l| !l.is_empty())
+            .map(str::to_owned)
+            .collect()
+    };
+    let ask = match e.kind {
+        kind::DIALOG => PageAsk::Dialog {
+            kind: DialogKind::from_code(u8::try_from(e.a).ok()?)?,
+            message: cut(&e.text, MAX_DIALOG_TEXT),
+            default: cut(&e.text2, MAX_DIALOG_TEXT),
+        },
+        kind::OPTIONS => PageAsk::Choose {
+            options: e.text.split('\n').take(MAX_OPTIONS).map(option).collect(),
+            x: e.n0.min(u64::from(u32::MAX)) as f32,
+            y: e.n1.min(u64::from(u32::MAX)) as f32,
+        },
+        kind::FILES => PageAsk::Files {
+            multiple: e.a != 0,
+            accept: lines(&e.text),
+        },
+        _ => {
+            let some = |s: String| (!s.is_empty()).then(|| cut(&s, MAX_STRING));
+            return Some(EngineEvent::PageContext(PageContext {
+                tab,
+                x: u32::try_from(e.n0).unwrap_or(u32::MAX),
+                y: u32::try_from(e.n1).unwrap_or(u32::MAX),
+                editable: e.a & 1 != 0,
+                selection: e.a & 2 != 0,
+                link: some(e.text),
+                image: some(e.text2),
+            }));
+        }
+    };
+    Some(EngineEvent::PageAsk { tab, request, ask })
+}
+
+/// One option line of the layer: a digit of flags and the label.
+fn option(line: &str) -> PageOption {
+    let mut chars = line.chars();
+    let flags = chars.next().and_then(|c| c.to_digit(8)).unwrap_or(0);
+    PageOption {
+        label: cut(chars.as_str(), MAX_OPTION_LABEL),
+        enabled: flags & 1 != 0,
+        selected: flags & 2 != 0,
+        group: flags & 4 != 0,
+    }
 }
 
 /// The kind of a text field as the browser takes it; one this host has no code for is plain
@@ -141,7 +200,7 @@ mod tests {
     #[test]
     fn what_this_host_does_not_know_is_no_event_and_no_right() {
         assert_eq!(happened(event(0)), None);
-        assert_eq!(happened(event(14)), None, "a kind of a newer layer");
+        assert_eq!(happened(event(18)), None, "a kind of a newer layer");
         let mut e = event(kind::PERMISSION);
         (e.a, e.text) = (70_000, "ultar.example".into());
         let asked = Happened::Permission {
@@ -151,5 +210,73 @@ mod tests {
             host: "ultar.example".into(),
         };
         assert_eq!(happened(e), Some(asked), "kind 0 is refused by the host");
+    }
+
+    /// OFFEN-PLAN 2.10b: the page's dialogs, `<select>` lists, file fields and context menu are
+    /// read from the layer's plain fields; a dialog kind without a code is no question.
+    #[test]
+    fn what_a_page_asks_is_read_by_its_kind() {
+        let tab = TabId(3);
+        let request = RequestId(9);
+        let mut e = event(kind::DIALOG);
+        (e.a, e.text, e.text2) = (2, "Your name?".into(), "Anas".into());
+        let ask = PageAsk::Dialog {
+            kind: DialogKind::Prompt,
+            message: "Your name?".into(),
+            default: "Anas".into(),
+        };
+        let want = EngineEvent::PageAsk { tab, request, ask };
+        assert_eq!(happened(e), Some(Happened::Page(want)));
+        let mut e = event(kind::DIALOG);
+        e.a = 9;
+        assert_eq!(happened(e), None, "a dialog without a code");
+        let mut e = event(kind::OPTIONS);
+        (e.n0, e.n1, e.text) = (40, 80, "4Fruit\n3Apple\n1Pear\n0Plum".into());
+        let Some(Happened::Page(EngineEvent::PageAsk {
+            ask: PageAsk::Choose { options, x, y },
+            ..
+        })) = happened(e)
+        else {
+            panic!("no list");
+        };
+        assert_eq!((x, y), (40.0, 80.0));
+        let flags: Vec<_> = options
+            .iter()
+            .map(|o| (o.label.as_str(), o.enabled, o.selected, o.group))
+            .collect();
+        assert_eq!(
+            flags,
+            [
+                ("Fruit", false, false, true),
+                ("Apple", true, true, false),
+                ("Pear", true, false, false),
+                ("Plum", false, false, false)
+            ]
+        );
+        let mut e = event(kind::FILES);
+        (e.a, e.text) = (1, "image/png\nimage/jpeg".into());
+        let ask = PageAsk::Files {
+            multiple: true,
+            accept: vec!["image/png".into(), "image/jpeg".into()],
+        };
+        assert_eq!(
+            happened(e),
+            Some(Happened::Page(EngineEvent::PageAsk { tab, request, ask }))
+        );
+        let mut e = event(kind::CONTEXT);
+        (e.a, e.n0, e.n1, e.text) = (1, 10, 20, "https://ultar.example/a".into());
+        let c = PageContext {
+            tab,
+            x: 10,
+            y: 20,
+            link: Some("https://ultar.example/a".into()),
+            image: None,
+            editable: true,
+            selection: false,
+        };
+        assert_eq!(
+            happened(e),
+            Some(Happened::Page(EngineEvent::PageContext(c)))
+        );
     }
 }

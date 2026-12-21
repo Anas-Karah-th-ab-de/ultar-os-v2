@@ -159,7 +159,11 @@ impl<E: WebEngine> Browser<E> {
     }
 
     fn page_input(&self, event: &Event) -> Option<PointerInput> {
-        if !matches!(self.overlay, Overlay::None) || self.ui.menu_owner().is_some() {
+        // a dialog of the browser (also one of a page's questions) or a menu is above the page
+        if !matches!(self.overlay, Overlay::None)
+            || self.ui.menu_owner().is_some()
+            || self.ui.open_dialog_node().is_some()
+        {
             return None;
         }
         let rect = self.ui.rect(self.chrome.page?)?;

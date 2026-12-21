@@ -49,6 +49,10 @@ pub enum Recorded {
     Cancel(DownloadId),
     /// A resize (device pixels, scale).
     Resize(TabId, u32, u32, f32),
+    /// The answer to a page's question.
+    PageAnswer(RequestId, super::page_ui::PageAnswer),
+    /// An editing command.
+    Edit(TabId, super::page_ui::EditCommand),
 }
 
 /// The headless test engine.
@@ -123,6 +127,11 @@ impl TestEngine {
     /// Number of open tabs.
     pub fn tab_count(&self) -> usize {
         self.tabs.len()
+    }
+
+    /// Reports `event` at the next poll, as a page would (its dialogs, lists, context menu).
+    pub fn report(&mut self, event: EngineEvent) {
+        self.events.push_back(event);
     }
 
     fn tab(&mut self, tab: TabId) -> Result<&mut TestTab, EngineError> {
@@ -373,6 +382,25 @@ impl WebEngine for TestEngine {
 
     fn answer_permission(&mut self, request: RequestId, allow: bool) -> Result<(), EngineError> {
         self.recorded.push(Recorded::Answer(request, allow));
+        Ok(())
+    }
+
+    fn answer_page(
+        &mut self,
+        request: RequestId,
+        answer: super::page_ui::PageAnswer,
+    ) -> Result<(), EngineError> {
+        self.recorded.push(Recorded::PageAnswer(request, answer));
+        Ok(())
+    }
+
+    fn edit(
+        &mut self,
+        tab: TabId,
+        command: super::page_ui::EditCommand,
+    ) -> Result<(), EngineError> {
+        self.tab(tab)?;
+        self.recorded.push(Recorded::Edit(tab, command));
         Ok(())
     }
 

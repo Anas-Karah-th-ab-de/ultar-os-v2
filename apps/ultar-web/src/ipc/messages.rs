@@ -44,6 +44,10 @@ pub enum Command {
     FrameDone(TabId),
     /// End the host.
     Quit,
+    /// The answer to a page's question (`EngineEvent::PageAsk`).
+    PageAnswer(RequestId, crate::engine::page_ui::PageAnswer),
+    /// An editing command for a tab's focused field or selection.
+    Edit(TabId, crate::engine::page_ui::EditCommand),
 }
 
 fn pointer_fields(p: PointerInput) -> (u8, u8, f32, f32, f32, f32) {
@@ -83,6 +87,8 @@ impl Command {
             Command::CancelDownload(d) => Writer::new(14).u32(d.0),
             Command::FrameDone(t) => tab(15, *t),
             Command::Quit => Writer::new(16),
+            Command::PageAnswer(r, a) => super::page_ui::encode_answer(*r, a),
+            Command::Edit(t, c) => super::page_ui::encode_edit(*t, *c),
         }
         .finish()
     }
@@ -95,6 +101,14 @@ impl Command {
             13 => Command::Permission(RequestId(r.u32()?), r.flag()?),
             14 => Command::CancelDownload(DownloadId(r.u32()?)),
             16 => Command::Quit,
+            17 => {
+                let (request, answer) = super::page_ui::decode_answer(&mut r)?;
+                Command::PageAnswer(request, answer)
+            }
+            18 => {
+                let (tab, command) = super::page_ui::decode_edit(&mut r)?;
+                Command::Edit(tab, command)
+            }
             k => return Err(DecodeError::UnknownKind(k)),
         };
         r.end()?;
@@ -284,6 +298,7 @@ fn decode_engine(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeErro
             ok: r.flag()?,
         },
         113..=115 => decode_page_event(kind, r)?,
+        116..=119 => super::page_ui::decode_event(kind, r)?,
         k => return Err(DecodeError::UnknownKind(k)),
     })
 }
@@ -369,5 +384,9 @@ fn encode_engine(e: &EngineEvent) -> Writer {
             .u32(tab.0)
             .u8(u8::from(field.is_some()))
             .u8(field.unwrap_or(0)),
+        EngineEvent::PageAsk { tab, request, ask } => {
+            super::page_ui::encode_ask(*tab, *request, ask)
+        }
+        EngineEvent::PageContext(c) => super::page_ui::encode_context(c),
     }
 }

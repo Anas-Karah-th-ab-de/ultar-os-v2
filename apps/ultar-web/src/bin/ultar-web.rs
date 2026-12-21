@@ -271,9 +271,12 @@ fn show<E: WebEngine>(
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
     if let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET") {
-        browser = browser.with_asker(Box::new(ultar_web::app::ask::BusAsker::new(PathBuf::from(
-            bus,
-        ))));
+        let socket = PathBuf::from(bus);
+        // a page's file field: the Files window chooses, the file comes open (launcher.pick)
+        let picker = ultar_pick::Picker::connect(Some(&socket), "browser");
+        browser = browser
+            .with_asker(Box::new(ultar_web::app::ask::BusAsker::new(socket)))
+            .with_files(Box::new(ultar_web::app::page_ui::PickedFiles(picker)));
     }
     if a.private {
         browser.new_tab(true)?;

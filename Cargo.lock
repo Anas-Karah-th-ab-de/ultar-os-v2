@@ -10698,6 +10698,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal-system",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-playback",
  "ultar-surface",
  "ultar-tor",

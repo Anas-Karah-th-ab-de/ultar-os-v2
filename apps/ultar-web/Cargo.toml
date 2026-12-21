@@ -22,7 +22,7 @@ default = ["tor", "bus"]
 tor = ["dep:ultar-tor"]
 # Site permissions are asked in the system dialog over the system bus (OFFEN-PLAN 7.11); the
 # library in the WPE engine host does not need it.
-bus = ["dep:ultar-bus"]
+bus = ["dep:ultar-bus", "dep:ultar-pick"]
 
 [[bin]]
 name = "ultar-web-filter"
@@ -34,6 +34,8 @@ ultar-surface = { path = "../../platform/ultar-surface" }
 ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand" }
 ultar-bus = { path = "../../system/core/ultar-bus", optional = true }
+# the file of a page's file field comes from the system's picker (launcher.pick, OFFEN-PLAN 2.10b)
+ultar-pick = { path = "../../platform/ultar-pick", optional = true }
 rustix = { version = "1", default-features = false, features = ["std", "net", "fs", "event", "pipe"] }
 # The reader engine (engine::reader): pages fetched in pure Rust. TLS through rustls with the
 # Graviola provider where the CPU and the kernel offer AVX2, else the pure-Rust RustCrypto

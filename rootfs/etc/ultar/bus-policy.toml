@@ -753,7 +753,9 @@ subscribe = ["mesh.state", "mesh.view"]
 # (sysdialog.permission, OFFEN-PLAN 7.11); the dialog names the app by this identity.
 [[rule]]
 identity  = "app.browser"
-call      = ["audio.play", "sysdialog.permission"]
+# launcher.pick: the file of a page's file field, chosen in the Files window, handed over open
+# (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
+call      = ["audio.play", "sysdialog.permission", "launcher.pick"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]

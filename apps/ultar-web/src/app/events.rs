@@ -16,6 +16,7 @@ impl<E: WebEngine> Browser<E> {
         if changed && !self.closed {
             self.refresh()?;
         }
+        self.take_file()?;
         self.take_answer()
     }
 
@@ -57,6 +58,8 @@ impl<E: WebEngine> Browser<E> {
             }
             EngineEvent::NewTab { opener, url } => self.open_from(opener, &url)?,
             EngineEvent::TextField { tab, field } => self.page_text_field(tab, field),
+            EngineEvent::PageAsk { tab, request, ask } => self.page_ask(tab, request, ask)?,
+            EngineEvent::PageContext(c) => self.page_context(c)?,
             EngineEvent::Crashed { tab } => {
                 self.page_text_field(tab, None);
                 if let Some(t) = self.state.tabs.by_engine(tab) {

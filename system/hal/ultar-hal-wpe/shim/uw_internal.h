@@ -17,4 +17,17 @@ void uw_host_buffer_rendered(WPEView *view, WPEBuffer *buffer);
  * the kind code of UW_EVENT_TEXT_FIELD. */
 void uw_host_text_field(WPEView *view, gboolean focused, uint32_t kind);
 
+/* What a page asks (uw_page.c, OFFEN-PLAN 2.10b): dialogs, <select> lists, file fields and the
+ * context menu of `web_view`, the tab `tab`, are queued as events and answered by the browser. */
+void uw_page_connect(WebKitWebView *web_view, uint32_t tab);
+/* Forgets every open question (WebKit gets "cancel" for each). */
+void uw_page_shutdown(void);
+
+/* From uw.c for uw_page.c: a new event of `kind` for `tab`, owned by the queue; the web view of
+ * a tab (NULL for none); where the pointer was last on the tab, in device pixels; the tab's scale. */
+UwEvent *uw_host_event(uint32_t kind, uint32_t tab);
+WebKitWebView *uw_host_web_view(uint32_t tab);
+void uw_host_pointer(uint32_t tab, double *x, double *y);
+double uw_host_scale(uint32_t tab);
+
 #endif

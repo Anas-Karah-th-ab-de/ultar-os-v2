@@ -470,6 +470,22 @@ impl WebEngine for RemoteEngine {
         self.command(&Command::Permission(request, allow))
     }
 
+    fn answer_page(
+        &mut self,
+        request: RequestId,
+        answer: super::page_ui::PageAnswer,
+    ) -> Result<(), EngineError> {
+        self.command(&Command::PageAnswer(request, answer))
+    }
+
+    fn edit(
+        &mut self,
+        tab: TabId,
+        command: super::page_ui::EditCommand,
+    ) -> Result<(), EngineError> {
+        self.tab_command(tab, Command::Edit(tab, command))
+    }
+
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError> {
         self.command(&Command::CancelDownload(download))
     }
