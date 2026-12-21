@@ -65,9 +65,7 @@ pub struct AgentService {
     kept: Option<Kept>,
     /// The person's time zone (`datetime.timezone.name`; UTC until known).
     zone: String,
-    /// A flow started by its trigger is running.
-    flow_running: bool,
-    /// The events that start flows, and the flows they started that wait.
+    /// The events that start flows, the flows they started that wait, and whether one runs.
     triggers: flows_side::Triggers,
     /// The audit log, whether the session is locked, and what can be taken back.
     guard: guard::Guard,
@@ -365,7 +363,7 @@ impl AgentService {
     }
 
     fn flow_done(&mut self, id: u64, name: &str, report: &flows::Report, bus: &Bus<'_, Self>) {
-        self.flow_running = false;
+        self.triggers.running = false;
         // a flow an event started that waited for this one comes next
         self.run_waiting_flow(bus);
         let answer = Answer {

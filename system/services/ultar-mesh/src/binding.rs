@@ -235,7 +235,7 @@ impl Node {
     /// Sets the binding this device presents (`None`: it has no device key). One that is
     /// not valid for this device's own mesh key now is not kept.
     pub fn set_binding(&mut self, binding: Option<Binding>) {
-        let (key, now) = (self.key.clone(), self.wall);
+        let (key, now) = (self.key.clone(), self.trust.wall);
         self.trust.own = binding.filter(|b| b.valid_for(&key, now));
     }
 
@@ -265,7 +265,7 @@ impl Node {
     /// links end (the caller closes the channels, as when a binding is withdrawn), so no
     /// direct channel stays up on an ended binding.
     pub fn set_time(&mut self, now: u64) -> Vec<String> {
-        self.wall = now;
+        self.trust.wall = now;
         self.links
             .iter()
             .filter(|(peer, link)| {
@@ -287,7 +287,7 @@ impl Node {
         until: Option<u64>,
     ) -> Vec<Effect> {
         let before = self.paired(peer);
-        let now = self.wall;
+        let now = self.trust.wall;
         let Some(link) = self.links.get_mut(peer) else {
             return Vec::new();
         };

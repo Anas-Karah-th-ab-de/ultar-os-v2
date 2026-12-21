@@ -33,6 +33,13 @@ fn binding_until(seed: u8, mesh_key: &[u8; 32], until: u64) -> Binding {
     }
 }
 
+/// Writes the line the account service writes for `mesh_key`, holding thirty days.
+fn write_binding(home: &DeviceHome, file: &std::path::Path, mesh_key: &[u8; 32]) {
+    let until = ultar_mesh::binding::now() + MONTH;
+    let line = home.mesh_binding(mesh_key, until).unwrap().unwrap();
+    std::fs::write(file, line).unwrap();
+}
+
 /// The same, holding for thirty days from now.
 fn binding(seed: u8, mesh_key: &[u8; 32]) -> Binding {
     binding_until(seed, mesh_key, ultar_mesh::binding::now() + MONTH)
@@ -359,13 +366,7 @@ fn the_binding_travels_in_the_encrypted_channel_and_its_withdrawal_is_refused() 
     let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
     let mut phone = dev(&d, "phone", DeviceKind::Phone, None);
     let mesh_key = <[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap();
-    std::fs::write(
-        &file,
-        home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH)
-            .unwrap()
-            .unwrap(),
-    )
-    .unwrap();
+    write_binding(&home, &file, &mesh_key);
     phone.rt.set_binding_file(Some(file.clone()));
     pair(&mut phone, &mut pc);
     let keys = hang_up(phone);
@@ -393,13 +394,7 @@ fn the_binding_travels_in_the_encrypted_channel_and_its_withdrawal_is_refused() 
     });
 
     // The same device key again (the file is back): accepted without pairing anew.
-    std::fs::write(
-        &file,
-        home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH)
-            .unwrap()
-            .unwrap(),
-    )
-    .unwrap();
+    write_binding(&home, &file, &mesh_key);
     let mut phone = dev(&d, "phone", DeviceKind::Phone, Some(keys));
     phone.rt.set_binding_file(Some(file));
     phone.net.connect(addr(&pc));

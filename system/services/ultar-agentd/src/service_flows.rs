@@ -32,6 +32,8 @@ pub const MAX_WAITING: usize = 10;
 /// What the events of the device looked like last, and the flows they started that wait.
 #[derive(Default)]
 pub(super) struct Triggers {
+    /// A flow started by its trigger is running.
+    pub(super) running: bool,
     /// Ids of the flows an event started that wait (locked session, another flow running).
     waiting: Vec<String>,
     /// When an event last started each flow (by id; Unix seconds).
@@ -84,7 +86,7 @@ impl AgentService {
     /// Whether a flow may start by itself now: none runs, the person lets the helper act, the
     /// settings are known and the lock screen told that the session is open.
     fn flow_may_start(&self) -> bool {
-        !self.flow_running
+        !self.triggers.running
             && !self.limits.read_only
             && self.settings_known
             && self.guard.session_open()
@@ -203,7 +205,7 @@ impl AgentService {
             })
         });
         if started {
-            self.flow_running = true;
+            self.triggers.running = true;
             bus.publish(&Card {
                 id,
                 state: CardState::Working,

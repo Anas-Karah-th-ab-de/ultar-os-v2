@@ -47,6 +47,30 @@ fn message(b: &Bench, words: &str) {
     b.stand_in.publish(&posted).unwrap();
 }
 
+/// The removable drives mounted, as the drive service tells them.
+fn drives(ids: &[&str]) -> VolumesState {
+    let mounted = ids.iter().map(|id| Mounted {
+        id: (*id).into(),
+        kind: DriveKind::Usb,
+        plugged: true,
+        ..Mounted::default()
+    });
+    VolumesState {
+        mounted: mounted.collect(),
+        ejected: Vec::new(),
+    }
+}
+
+/// A file received from a paired device at `uri`.
+fn file(uri: &str) -> FileReceived {
+    FileReceived {
+        offer: 1,
+        from_name: "phone".into(),
+        title: "a.txt".into(),
+        uri: uri.into(),
+    }
+}
+
 fn muted(b: &Bench) -> usize {
     b.seen.muted.lock().unwrap().len()
 }
@@ -115,27 +139,9 @@ fn a_flow_without_agreement_or_of_another_folder_does_not_start() {
         .unwrap();
     let lock = b.world.client("system.lock");
     lock.publish(&LockStatus { locked: false }).unwrap();
-    let drives = |ids: &[&str]| VolumesState {
-        mounted: ids
-            .iter()
-            .map(|id| Mounted {
-                id: (*id).into(),
-                kind: DriveKind::Usb,
-                plugged: true,
-                ..Mounted::default()
-            })
-            .collect(),
-        ejected: Vec::new(),
-    };
     b.stand_in.publish(&drives(&[])).unwrap();
     quiet_for(1);
     b.stand_in.publish(&drives(&["sdb1"])).unwrap();
-    let file = |uri: &str| FileReceived {
-        offer: 1,
-        from_name: "phone".into(),
-        title: "a.txt".into(),
-        uri: uri.into(),
-    };
     // a file in a folder below, and one elsewhere: nothing
     b.stand_in
         .publish(&file("file:///home/p/Downloads/sub/a.txt"))

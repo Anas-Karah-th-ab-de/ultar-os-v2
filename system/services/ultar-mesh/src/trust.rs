@@ -53,6 +53,8 @@ pub struct Trust {
     file: Option<PathBuf>,
     /// The binding this device presents.
     pub(crate) own: Option<Binding>,
+    /// The time as last set (Unix seconds, `Node::set_time`); bindings are checked by it.
+    pub(crate) wall: u64,
 }
 
 fn bound_file(file: &Path) -> PathBuf {
@@ -77,6 +79,7 @@ impl Trust {
             bound,
             file: Some(file.to_owned()),
             own: None,
+            wall: 0,
         }
     }
 

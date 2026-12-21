@@ -227,13 +227,12 @@ pub struct Node {
     pub(crate) calls: crate::calls::Calls,
     /// Who opens the person's files for this service ([`Node::set_file_gate`]).
     pub(crate) gate: Option<std::sync::Arc<dyn crate::file_gate::FileGate>>,
-    /// The time as last set (Unix seconds, [`Node::set_time`]); bindings are checked by it.
-    pub(crate) wall: u64,
 }
 
 impl Node {
     /// The device with the static public key `key`.
-    pub fn new(config: Config, key: &[u8], trust: Trust) -> Self {
+    pub fn new(config: Config, key: &[u8], mut trust: Trust) -> Self {
+        trust.wall = crate::binding::now();
         let id = device::id_of(key);
         Self {
             calls: crate::calls::Calls::salted(&id),
@@ -251,7 +250,6 @@ impl Node {
             remote: crate::remote::Remote::default(),
             views: Views::default(),
             gate: None,
-            wall: crate::binding::now(),
         }
     }
 
@@ -300,7 +298,9 @@ impl Node {
 
     /// The device key `link` proved, while that proof holds.
     pub(crate) fn proof_of<'a>(&self, link: &'a Link) -> Option<&'a crate::binding::DeviceKey> {
-        link.bound.as_ref().filter(|_| link.bound_until > self.wall)
+        link.bound
+            .as_ref()
+            .filter(|_| link.bound_until > self.trust.wall)
     }
 
     pub(crate) fn allows(&self, peer: &str, right: Right) -> bool {
