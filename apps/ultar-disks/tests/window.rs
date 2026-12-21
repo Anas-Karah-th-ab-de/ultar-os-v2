@@ -219,8 +219,14 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
         ];
         for target in targets {
             let r = app.ui.rect(app.button(&target).unwrap()).unwrap();
+            // on a phone the name and the choices scroll inside the question: only their width
+            // must fit; the buttons stay on the screen
+            let scrolls = size.w < 600.0
+                && matches!(target, Target::Name | Target::FileSystem | Target::Erase);
             assert!(
-                r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y + r.h <= size.h + 0.5,
+                r.x >= 0.0
+                    && r.x + r.w <= size.w + 0.5
+                    && (scrolls || r.y + r.h <= size.h + 0.5),
                 "{lang:?} {target:?} {r:?}"
             );
         }

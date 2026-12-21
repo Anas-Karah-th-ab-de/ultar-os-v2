@@ -16,7 +16,7 @@ use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     Button, ButtonVariant, Dialog, EmptyState, Icon, InfoBar, Label, Progress, RadioGroup,
-    RadioLayout, Text, TextField, Tone,
+    RadioLayout, Scroll, Text, TextField, Tone,
 };
 
 /// What a button does.
@@ -45,6 +45,8 @@ pub enum Target {
 
 /// Below this width the question is laid out for a phone.
 const COMPACT: f32 = 600.0;
+/// What a phone's question needs besides its scrolling part: title, buttons, margins.
+const COMPACT_CHROME: f32 = 220.0;
 
 /// The file systems in the order of the question (board DisksFormat).
 pub const FILE_SYSTEMS: [FileSystem; 3] = [FileSystem::ExFat, FileSystem::Fat32, FileSystem::Ext4];
@@ -497,10 +499,19 @@ impl DisksApp {
                 Text::new(Label::key("disks.format.intro")).color(ColorRole::TextMuted),
             )?;
         }
+        // on a phone the choices scroll between the title and the buttons
+        let body = if compact {
+            let high = (self.ui.size().h - COMPACT_CHROME).max(COMPACT_CHROME);
+            let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
+            self.ui
+                .add_sized(dialog, scroll, Sizing::AUTO.with_height(high))?
+        } else {
+            dialog
+        };
         let field = TextField::new(Label::key("disks.format.name"))
             .text(&ask.name)
             .labelled();
-        let field = self.ui.add(dialog, field)?;
+        let field = self.ui.add(body, field)?;
         self.buttons.push((field, Target::Name));
         let max = ask.fs.max_label().to_string();
         let hint = Label::key_with(
@@ -508,7 +519,7 @@ impl DisksApp {
             &[("max", &max), ("fs", fs_name(ask.fs))],
         );
         self.ui
-            .add(dialog, Text::new(hint).color(ColorRole::TextMuted))?;
+            .add(body, Text::new(hint).color(ColorRole::TextMuted))?;
         self.name_error(field, ask.name_error())?;
         let mut fs = RadioGroup::new(
             Label::key("disks.format.fs"),
@@ -525,7 +536,7 @@ impl DisksApp {
             }
         }
         let chosen = FILE_SYSTEMS.iter().position(|f| *f == ask.fs).unwrap_or(0);
-        let fs = self.ui.add(dialog, fs.selected(chosen))?;
+        let fs = self.ui.add(body, fs.selected(chosen))?;
         self.buttons.push((fs, Target::FileSystem));
         let erase = RadioGroup::new(
             Label::key("disks.format.erase"),
@@ -543,7 +554,7 @@ impl DisksApp {
                 .detail(0, Label::key("disks.format.quick_what"))
                 .detail(1, Label::key("disks.format.full_what"))
         };
-        let erase = self.ui.add(dialog, erase)?;
+        let erase = self.ui.add(body, erase)?;
         self.buttons.push((erase, Target::Erase));
         let mut warn = InfoBar::new(
             Tone::Danger,
@@ -552,7 +563,7 @@ impl DisksApp {
         if !compact {
             warn = warn.message(Label::key("disks.confirm.flash"));
         }
-        self.ui.add(dialog, warn)?;
+        self.ui.add(body, warn)?;
         let row = self
             .ui
             .add(dialog, Flex::row().wrap().gap(Space::S8).main(MainAlign::End))?;
