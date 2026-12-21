@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""ENTWURF – Freigabe Inhaber offen. Rendert jede Entwurfstafel (design/entwuerfe/project/*.dc.html) headless zu
-design/entwuerfe/vorschau/<Tafel>.png – mit einem Band „ENTWURF – Freigabe Inhaber offen“ über der Tafel.
+"""Rendert jede Tafel (design/entwuerfe/project/*.dc.html) headless zu
+design/entwuerfe/vorschau/<Tafel>.png – mit einem Band (Status aus dem Titel der Tafel) über der Tafel.
 Schriften aus assets/fonts (kein Netz). Aufruf: python3 design/entwuerfe/vorschau.py [--chrome /usr/bin/google-chrome]
 Braucht: python3 + playwright (pip), Chrome/Chromium; Pillow wahlweise (verkleinert die Bilder auf 256 Farben)."""
 import argparse, pathlib, sys
@@ -16,7 +16,7 @@ BAND_JS = r"""(text) => {
   wrap.style.cssText = 'display:inline-block;background:#11151B';
   const band = document.createElement('div');
   band.textContent = text;
-  band.style.cssText = 'font:600 18px "Noto Sans",sans-serif;color:#11151B;background:#E0B85C;padding:10px 16px;direction:ltr;box-sizing:border-box;width:' + root.offsetWidth + 'px';
+  band.style.cssText = 'font:600 18px "Noto Sans",sans-serif;color:#11151B;background:#7BC48A;padding:10px 16px;direction:ltr;box-sizing:border-box;width:' + root.offsetWidth + 'px';
   root.parentNode.insertBefore(wrap, root); wrap.appendChild(band); wrap.appendChild(root);
 }"""
 

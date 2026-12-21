@@ -1,48 +1,50 @@
 # Tafel-Entwürfe – Klickverzeichnis
 
-**ENTWURF – Freigabe Inhaber offen.** Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
-Diese Tafeln sind keine Vorgabe: nicht umsetzen, bevor der Inhaber die Tafel freigibt. Freigegebene Tafeln wandern nach `design/boards/`,
-ihre Klicks nach `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml`.
+**Alle Tafeln freigegeben vom Inhaber 21.12.2026** („Freigabe alle entwurf“, PR #199); Umsetzung offen. Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.
 
-Gesamt: **31 Entwurfstafeln, 719 klickbare Elemente**, davon 87 neue Aktionen.
+**Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
+nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
+Gesamt: **31 Tafeln, 719 klickbare Elemente**, davon 87 neue Aktionen.
+
+Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
 Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).
 
-Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NEU** = Vorschlag dieser Entwürfe (Text = vorgeschlagene Definition).
+Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).
 
-| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Freigabe |
+| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Status |
 |---|---|---|---|---|
-| [ExplorerStart](vorschau/ExplorerStart.png) | 9.3 | Explorer D2 · weit · dunkel · Arabisch: Reiter, Krümelpfad, Start (angeheftet + zuletzt), Seitenleiste mit Orten, Bereichen, Gemeinsam, Verbund; Vorschau als Seitenbereich | 44 | offen |
-| [ExplorerDevice](vorschau/ExplorerDevice.png) | 9.3 | Explorer D2 · weit · hell · Englisch: „Dieses Gerät“ mit Belegungskacheln (intern, Partition, USB, SD, Handy am Kabel) und „Bereiche“ mit Schalter „Alle Daten zeigen“ | 45 | offen |
-| [ExplorerTwoSides](vorschau/ExplorerTwoSides.png) | 9.3 | Explorer D2 · mittel (960×640) · dunkel · Arabisch: zwei Seiten mit eigenen Reitern und Pfaden, aktive Seite mit Goldrand, Tasten F6/Umschalt+F5/F6 (gebaut 9.4, Tafel fehlte) | 30 | offen |
-| [ExplorerSendTo](vorschau/ExplorerSendTo.png) | 9.3 · 6.1d · B9 | Explorer · mittel · hell · Englisch: Kontextmenü für mehrere Dateien mit „Senden an ▸“ (Bereiche, Laufwerke, Verbund-Geräte; nicht verbundenes Gerät deaktiviert) | 29 | offen |
-| [CompactExplorer](vorschau/CompactExplorer.png) | 9.3 | Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten | 11 | offen |
-| [StoreVersions](vorschau/StoreVersions.png) | 2.13 | Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) | 14 | offen |
-| [CompactUpdateNotice](vorschau/CompactUpdateNotice.png) | 2.14 | Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update | 12 | offen |
-| [HelperMemory](vorschau/HelperMemory.png) | 5.3a | Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) | 49 | offen |
-| [CompactHelperMemory](vorschau/CompactHelperMemory.png) | 5.3a | Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück | 10 | offen |
-| [HelperFlows](vorschau/HelperFlows.png) | 5.10 | Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung) | 49 | offen |
-| [ManualReader](vorschau/ManualReader.png) | 5.13 | Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ | 19 | offen |
-| [CompactManual](vorschau/CompactManual.png) | 5.13 | Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache | 12 | offen |
-| [HelperModelSheet](vorschau/HelperModelSheet.png) | 5.14b | Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ | 44 | offen |
-| [CompactHelperModel](vorschau/CompactHelperModel.png) | 5.14b | Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten | 6 | offen |
-| [InstallerModelTier](vorschau/InstallerModelTier.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ | 15 | offen |
-| [InstallerModelSource](vorschau/InstallerModelSource.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) | 13 | offen |
-| [SettingsMeshReason](vorschau/SettingsMeshReason.png) | 6.3c | Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“ | 41 | offen |
-| [MeshClipboard](vorschau/MeshClipboard.png) | 6.10 | Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter | 25 | offen |
-| [MeshPairQR](vorschau/MeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`) | 45 | offen |
-| [CompactMeshPairQR](vorschau/CompactMeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · kompakt · hell · Arabisch: QR + Ziffern, dazu „Code eines anderen Geräts scannen“ (öffnet die Kamera) | 5 | offen |
-| [PhoneContacts](vorschau/PhoneContacts.png) | 1.8 · B24 | Telefon · Kontakte · dunkel · Arabisch: Reiter Wählen/Anrufe/Kontakte, Liste nach Buchstaben mit Suche, Karte mit Anrufen, Video, Ändern, Entfernen (gebaut, ohne Tafel) | 18 | offen |
-| [CompactContacts](vorschau/CompactContacts.png) | 1.8 · B24 | Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten | 12 | offen |
-| [MediaVideo](vorschau/MediaVideo.png) | 9.7c · 9.7e | Medien · Video · dunkel · Arabisch: Spurwahl der Untertitel (in der Datei, daneben .srt/.vtt/.ass, aus, Datei hinzufügen), Lautstärke der App mit Stumm, Bedienleiste | 17 | offen |
-| [MediaMusic](vorschau/MediaMusic.png) | 9.7d · 9.7e | Medien · Musik · hell · Englisch: gespeicherte Listen, Reihenfolge ziehen, Zufall, Wiederholen (aus/Liste/Datei), Lautstärke der App | 18 | offen |
-| [ArchivePeek](vorschau/ArchivePeek.png) | 9.8b | Dateien · „Inhalt ansehen“ · dunkel · Arabisch: „Herausziehen“ je Eintrag, „Alles herausziehen“, Ziel über die Systemauswahl | 44 | offen |
-| [ArchivePassword](vorschau/ArchivePassword.png) | 9.8b | Dateien · Archiv mit Kennwort · hell · Englisch: „Falsches Kennwort“ statt „konnte nicht geöffnet werden“ | 16 | offen |
-| [DisksFormat](vorschau/DisksFormat.png) | 9.13 | Datenträger · Formatieren · dunkel · Arabisch: Name des neuen Dateisystems, Wahl exFAT/FAT32/ext4 mit Erklärung, „nur formatieren“/„ganz löschen“, Warnung | 12 | offen |
-| [DisksFormatProgress](vorschau/DisksFormatProgress.png) | 9.13 | Datenträger · Formatieren läuft · dunkel · Arabisch: Fortschritt in Prozent im Fenster (heute nur im Helfer-Faden) | 5 | offen |
-| [BrowserMenu](vorschau/BrowserMenu.png) | 9.16 · B23 | Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`) | 42 | offen |
-| [CompactCameraMic](vorschau/CompactCameraMic.png) | 4.1c | Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (Entscheidung 21.12.), Ablehnen = Video ohne Ton | 8 | offen |
-| [CameraMic](vorschau/CameraMic.png) | 4.1c | Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems | 9 | offen |
+| [ExplorerStart](vorschau/ExplorerStart.png) | 9.3 | Explorer D2 · weit · dunkel · Arabisch: Reiter, Krümelpfad, Start (angeheftet + zuletzt), Seitenleiste mit Orten, Bereichen, Gemeinsam, Verbund; Vorschau als Seitenbereich | 44 | freigegeben 21.12.2026, Umsetzung offen |
+| [ExplorerDevice](vorschau/ExplorerDevice.png) | 9.3 | Explorer D2 · weit · hell · Englisch: „Dieses Gerät“ mit Belegungskacheln (intern, Partition, USB, SD, Handy am Kabel) und „Bereiche“ mit Schalter „Alle Daten zeigen“ | 45 | freigegeben 21.12.2026, Umsetzung offen |
+| [ExplorerTwoSides](vorschau/ExplorerTwoSides.png) | 9.3 | Explorer D2 · mittel (960×640) · dunkel · Arabisch: zwei Seiten mit eigenen Reitern und Pfaden, aktive Seite mit Goldrand, Tasten F6/Umschalt+F5/F6 (gebaut 9.4, Tafel fehlte) | 30 | freigegeben 21.12.2026, Umsetzung offen |
+| [ExplorerSendTo](vorschau/ExplorerSendTo.png) | 9.3 · 6.1d · B9 | Explorer · mittel · hell · Englisch: Kontextmenü für mehrere Dateien mit „Senden an ▸“ (Bereiche, Laufwerke, Verbund-Geräte; nicht verbundenes Gerät deaktiviert) | 29 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactExplorer](vorschau/CompactExplorer.png) | 9.3 | Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten | 11 | freigegeben 21.12.2026, Umsetzung offen |
+| [StoreVersions](vorschau/StoreVersions.png) | 2.13 | Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) | 14 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactUpdateNotice](vorschau/CompactUpdateNotice.png) | 2.14 | Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update | 12 | freigegeben 21.12.2026, Umsetzung offen |
+| [HelperMemory](vorschau/HelperMemory.png) | 5.3a | Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) | 49 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactHelperMemory](vorschau/CompactHelperMemory.png) | 5.3a | Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück | 10 | freigegeben 21.12.2026, Umsetzung offen |
+| [HelperFlows](vorschau/HelperFlows.png) | 5.10 | Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung) | 49 | freigegeben 21.12.2026, Umsetzung offen |
+| [ManualReader](vorschau/ManualReader.png) | 5.13 | Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ | 19 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactManual](vorschau/CompactManual.png) | 5.13 | Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache | 12 | freigegeben 21.12.2026, Umsetzung offen |
+| [HelperModelSheet](vorschau/HelperModelSheet.png) | 5.14b | Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ | 44 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactHelperModel](vorschau/CompactHelperModel.png) | 5.14b | Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten | 6 | freigegeben 21.12.2026, Umsetzung offen |
+| [InstallerModelTier](vorschau/InstallerModelTier.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ | 15 | freigegeben 21.12.2026, Umsetzung offen |
+| [InstallerModelSource](vorschau/InstallerModelSource.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) | 13 | freigegeben 21.12.2026, Umsetzung offen |
+| [SettingsMeshReason](vorschau/SettingsMeshReason.png) | 6.3c | Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“ | 41 | freigegeben 21.12.2026, Umsetzung offen |
+| [MeshClipboard](vorschau/MeshClipboard.png) | 6.10 | Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter | 25 | freigegeben 21.12.2026, Umsetzung offen |
+| [MeshPairQR](vorschau/MeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`) | 45 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactMeshPairQR](vorschau/CompactMeshPairQR.png) | 6.13 (a) | Verbund · Koppeln · kompakt · hell · Arabisch: QR + Ziffern, dazu „Code eines anderen Geräts scannen“ (öffnet die Kamera) | 5 | freigegeben 21.12.2026, Umsetzung offen |
+| [PhoneContacts](vorschau/PhoneContacts.png) | 1.8 · B24 | Telefon · Kontakte · dunkel · Arabisch: Reiter Wählen/Anrufe/Kontakte, Liste nach Buchstaben mit Suche, Karte mit Anrufen, Video, Ändern, Entfernen (gebaut, ohne Tafel) | 18 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactContacts](vorschau/CompactContacts.png) | 1.8 · B24 | Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten | 12 | freigegeben 21.12.2026, Umsetzung offen |
+| [MediaVideo](vorschau/MediaVideo.png) | 9.7c · 9.7e | Medien · Video · dunkel · Arabisch: Spurwahl der Untertitel (in der Datei, daneben .srt/.vtt/.ass, aus, Datei hinzufügen), Lautstärke der App mit Stumm, Bedienleiste | 17 | freigegeben 21.12.2026, Umsetzung offen |
+| [MediaMusic](vorschau/MediaMusic.png) | 9.7d · 9.7e | Medien · Musik · hell · Englisch: gespeicherte Listen, Reihenfolge ziehen, Zufall, Wiederholen (aus/Liste/Datei), Lautstärke der App | 18 | freigegeben 21.12.2026, Umsetzung offen |
+| [ArchivePeek](vorschau/ArchivePeek.png) | 9.8b | Dateien · „Inhalt ansehen“ · dunkel · Arabisch: „Herausziehen“ je Eintrag, „Alles herausziehen“, Ziel über die Systemauswahl | 44 | freigegeben 21.12.2026, Umsetzung offen |
+| [ArchivePassword](vorschau/ArchivePassword.png) | 9.8b | Dateien · Archiv mit Kennwort · hell · Englisch: „Falsches Kennwort“ statt „konnte nicht geöffnet werden“ | 16 | freigegeben 21.12.2026, Umsetzung offen |
+| [DisksFormat](vorschau/DisksFormat.png) | 9.13 | Datenträger · Formatieren · dunkel · Arabisch: Name des neuen Dateisystems, Wahl exFAT/FAT32/ext4 mit Erklärung, „nur formatieren“/„ganz löschen“, Warnung | 12 | freigegeben 21.12.2026, Umsetzung offen |
+| [DisksFormatProgress](vorschau/DisksFormatProgress.png) | 9.13 | Datenträger · Formatieren läuft · dunkel · Arabisch: Fortschritt in Prozent im Fenster (heute nur im Helfer-Faden) | 5 | freigegeben 21.12.2026, Umsetzung offen |
+| [BrowserMenu](vorschau/BrowserMenu.png) | 9.16 · B23 | Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`) | 42 | freigegeben 21.12.2026, Umsetzung offen |
+| [CompactCameraMic](vorschau/CompactCameraMic.png) | 4.1c | Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (Entscheidung 21.12.), Ablehnen = Video ohne Ton | 8 | freigegeben 21.12.2026, Umsetzung offen |
+| [CameraMic](vorschau/CameraMic.png) | 4.1c | Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems | 9 | freigegeben 21.12.2026, Umsetzung offen |
 
 ## Neue Symbole (noch nicht in `ultar-ui`)
 
@@ -59,45 +61,45 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | مشاريع | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4) |
-| 2 | عقود | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4) |
-| 3 | فواتير 2026 | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4) |
-| 4 | صور العائلة | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4) |
-| 5 | تقرير الربع الرابع.docx | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4) |
-| 6 | ميزانية 2027.xlsx | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4) |
-| 7 | مخطط المكتب.png | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4) |
-| 8 | notes.txt | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4) |
-| 9 | فواتير 2026 | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4) |
-| 10 | فتح تقرير الربع الرابع.docx | `files.preview.open` | Opens the previewed file with its app. | NEU (9.4) |
-| 11 | البداية | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 12 | إغلاق لسان «البداية» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 13 | المستندات | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 14 | إغلاق لسان «المستندات» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 15 | ذاكرة KINGSTON | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 16 | إغلاق لسان «ذاكرة KINGSTON» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 17 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4) |
+| 1 | مشاريع | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4, Definition freigegeben) |
+| 2 | عقود | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4, Definition freigegeben) |
+| 3 | فواتير 2026 | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4, Definition freigegeben) |
+| 4 | صور العائلة | `files.pin` | Opens the pinned folder; right click offers "Unpin". | NEU (9.4, Definition freigegeben) |
+| 5 | تقرير الربع الرابع.docx | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4, Definition freigegeben) |
+| 6 | ميزانية 2027.xlsx | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4, Definition freigegeben) |
+| 7 | مخطط المكتب.png | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4, Definition freigegeben) |
+| 8 | notes.txt | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4, Definition freigegeben) |
+| 9 | فواتير 2026 | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | NEU (9.4, Definition freigegeben) |
+| 10 | فتح تقرير الربع الرابع.docx | `files.preview.open` | Opens the previewed file with its app. | NEU (9.4, Definition freigegeben) |
+| 11 | البداية | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 12 | إغلاق لسان «البداية» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 13 | المستندات | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 14 | إغلاق لسان «المستندات» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 15 | ذاكرة KINGSTON | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 16 | إغلاق لسان «ذاكرة KINGSTON» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 17 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4, Definition freigegeben) |
 | 18 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
 | 19 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
 | 20 | ابحث في الأسماء والمحتوى | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
-| 21 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4) |
-| 22 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | NEU (9.3) |
-| 23 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4) |
-| 24 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4) |
-| 25 | البداية | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
-| 26 | البداية | `files.start` | Opens the start page: pinned folders and recently used files. | NEU (9.4) |
-| 27 | هذا الجهاز | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | NEU (9.4) |
+| 21 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4, Definition freigegeben) |
+| 22 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | NEU (9.3, Definition freigegeben) |
+| 23 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4, Definition freigegeben) |
+| 24 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4, Definition freigegeben) |
+| 25 | البداية | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
+| 26 | البداية | `files.start` | Opens the start page: pinned folders and recently used files. | NEU (9.4, Definition freigegeben) |
+| 27 | هذا الجهاز | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | NEU (9.4, Definition freigegeben) |
 | 28 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
 | 29 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
 | 30 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
 | 31 | الصور | `files.place` | Opens the place in this window. | vorhanden |
 | 32 | إخراج ذاكرة KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
 | 33 | ذاكرة KINGSTON | `files.drive` | Opens the mounted drive in this window. | vorhanden |
-| 34 | برامج Linux | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 35 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 36 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 37 | حاوية web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 38 | المجلدات المشتركة | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | NEU (9.4) |
-| 39 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | NEU (9.4) |
+| 34 | برامج Linux | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 35 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 36 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 37 | حاوية web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 38 | المجلدات المشتركة | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | NEU (9.4, Definition freigegeben) |
+| 39 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | NEU (9.4, Definition freigegeben) |
 | 40 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
 | 41 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
 | 42 | تصغير | `win.min` | Minimises the window. | vorhanden |
@@ -108,46 +110,46 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Internal storage | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
-| 2 | Windows | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
+| 1 | Internal storage | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4, Definition freigegeben) |
+| 2 | Windows | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4, Definition freigegeben) |
 | 3 | Eject KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
-| 4 | KINGSTON | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
+| 4 | KINGSTON | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4, Definition freigegeben) |
 | 5 | Eject SD card | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
-| 6 | SD card | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
+| 6 | SD card | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4, Definition freigegeben) |
 | 7 | Eject KM One | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
-| 8 | KM One | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
-| 9 | Linux programs | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 10 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 11 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 12 | web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 13 | Show all data of the areas | `files.area.all` | Switch "Show all data": the areas show everything, not only "Files of the app". Off by default. | NEU (9.4) |
-| 14 | This device | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 15 | Close tab This device | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 16 | Documents | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 17 | Close tab Documents | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 18 | New tab | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4) |
+| 8 | KM One | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4, Definition freigegeben) |
+| 9 | Linux programs | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 10 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 11 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 12 | web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 13 | Show all data of the areas | `files.area.all` | Switch "Show all data": the areas show everything, not only "Files of the app". Off by default. | NEU (9.4, Definition freigegeben) |
+| 14 | This device | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 15 | Close tab This device | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 16 | Documents | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 17 | Close tab Documents | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 18 | New tab | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4, Definition freigegeben) |
 | 19 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
 | 20 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
 | 21 | Search names and content everywhere | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
-| 22 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4) |
-| 23 | Show as list | `files.view` | Switches the folder between grid and list. | NEU (9.3) |
-| 24 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4) |
-| 25 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4) |
-| 26 | This device | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
-| 27 | Start | `files.start` | Opens the start page: pinned folders and recently used files. | NEU (9.4) |
-| 28 | This device | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | NEU (9.4) |
+| 22 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4, Definition freigegeben) |
+| 23 | Show as list | `files.view` | Switches the folder between grid and list. | NEU (9.3, Definition freigegeben) |
+| 24 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4, Definition freigegeben) |
+| 25 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4, Definition freigegeben) |
+| 26 | This device | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
+| 27 | Start | `files.start` | Opens the start page: pinned folders and recently used files. | NEU (9.4, Definition freigegeben) |
+| 28 | This device | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | NEU (9.4, Definition freigegeben) |
 | 29 | Home folder | `files.place` | Opens the place in this window. | vorhanden |
 | 30 | Documents | `files.place` | Opens the place in this window. | vorhanden |
 | 31 | Downloads | `files.place` | Opens the place in this window. | vorhanden |
 | 32 | Pictures | `files.place` | Opens the place in this window. | vorhanden |
 | 33 | Eject KINGSTON drive | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
 | 34 | KINGSTON drive | `files.drive` | Opens the mounted drive in this window. | vorhanden |
-| 35 | Linux programs | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 36 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 37 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 38 | Container web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4) |
-| 39 | Shared folders | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | NEU (9.4) |
-| 40 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | NEU (9.4) |
+| 35 | Linux programs | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 36 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 37 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 38 | Container web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | NEU (9.4, Definition freigegeben) |
+| 39 | Shared folders | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | NEU (9.4, Definition freigegeben) |
+| 40 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | NEU (9.4, Definition freigegeben) |
 | 41 | Trash | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
 | 42 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
 | 43 | Minimize | `win.min` | Minimises the window. | vorhanden |
@@ -162,29 +164,29 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 2 | تقرير الربع الرابع.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
 | 3 | ميزانية 2027.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
 | 4 | مخطط المكتب.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 5 | المستندات | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 6 | إغلاق لسان «المستندات» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 7 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4) |
-| 8 | المجلد الرئيسي | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
-| 9 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
+| 5 | المستندات | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 6 | إغلاق لسان «المستندات» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 7 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4, Definition freigegeben) |
+| 8 | المجلد الرئيسي | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
+| 9 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
 | 10 | أرشيف 2025 | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
 | 11 | عقد الإيجار.pdf | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 12 | ذاكرة KINGSTON | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 13 | إغلاق لسان «ذاكرة KINGSTON» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 14 | الصور | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4) |
-| 15 | إغلاق لسان «الصور» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4) |
-| 16 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4) |
-| 17 | ذاكرة KINGSTON | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
-| 18 | نسخ | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
-| 19 | تفعيل هذه الجهة | `files.side` | Makes this side the active one (accent edge). Shift+F5 copies, Shift+F6 moves the selection to the other side. | NEU (9.4) |
+| 12 | ذاكرة KINGSTON | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 13 | إغلاق لسان «ذاكرة KINGSTON» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 14 | الصور | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | NEU (9.4, Definition freigegeben) |
+| 15 | إغلاق لسان «الصور» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | NEU (9.4, Definition freigegeben) |
+| 16 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | NEU (9.4, Definition freigegeben) |
+| 17 | ذاكرة KINGSTON | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
+| 18 | نسخ | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
+| 19 | تفعيل هذه الجهة | `files.side` | Makes this side the active one (accent edge). Shift+F5 copies, Shift+F6 moves the selection to the other side. | NEU (9.4, Definition freigegeben) |
 | 20 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
 | 21 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
 | 22 | ابحث هنا | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
-| 23 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4) |
-| 24 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | NEU (9.3) |
-| 25 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4) |
-| 26 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4) |
-| 27 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
+| 23 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4, Definition freigegeben) |
+| 24 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | NEU (9.3, Definition freigegeben) |
+| 25 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4, Definition freigegeben) |
+| 26 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4, Definition freigegeben) |
+| 27 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
 | 28 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 29 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 30 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
@@ -193,10 +195,10 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Q4 report.docx | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d) |
-| 2 | Budget 2027.xlsx | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d) |
-| 3 | Office plan.png | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d) |
-| 4 | Projects | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d) |
+| 1 | Q4 report.docx | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d, Definition freigegeben) |
+| 2 | Budget 2027.xlsx | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d, Definition freigegeben) |
+| 3 | Office plan.png | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d, Definition freigegeben) |
+| 4 | Projects | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | NEU (6.1d, Definition freigegeben) |
 | 5 | Open | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
 | 6 | Open with | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
 | 7 | Send to | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
@@ -213,12 +215,12 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 18 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
 | 19 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
 | 20 | Search here | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
-| 21 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4) |
-| 22 | Show as list | `files.view` | Switches the folder between grid and list. | NEU (9.3) |
-| 23 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4) |
-| 24 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4) |
-| 25 | Home folder | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
-| 26 | Documents | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3) |
+| 21 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | NEU (9.4, Definition freigegeben) |
+| 22 | Show as list | `files.view` | Switches the folder between grid and list. | NEU (9.3, Definition freigegeben) |
+| 23 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | NEU (9.4, Definition freigegeben) |
+| 24 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | NEU (9.4, Definition freigegeben) |
+| 25 | Home folder | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
+| 26 | Documents | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | NEU (9.3, Definition freigegeben) |
 | 27 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 28 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 29 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
@@ -228,8 +230,8 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
 | 1 | بحث في كل مكان | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
-| 2 | هذا الهاتف | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
-| 3 | KINGSTON | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4) |
+| 2 | هذا الهاتف | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4, Definition freigegeben) |
+| 3 | KINGSTON | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | NEU (9.4, Definition freigegeben) |
 | 4 | فتح | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
 | 5 | إرسال إلى… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
 | 6 | مشاركة مع تطبيق… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
@@ -243,11 +245,11 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Go back to 1.4.1 | `store.rollback` | Asks "Go back to <version>?" (data stays) and then installs the kept previous package. Only the one previous version is kept. | NEU (2.13) |
+| 1 | Go back to 1.4.1 | `store.rollback` | Asks "Go back to <version>?" (data stays) and then installs the kept previous package. Only the one previous version is kept. | NEU (2.13, Definition freigegeben) |
 | 2 | Back to Installed | `store.back` | Returns from the app page to the list it was opened from, at the same scroll position. | vorhanden |
 | 3 | Open Media | `store.launch` | Starts the installed app. | vorhanden |
-| 4 | Cancel | `store.rollback.cancel` | Closes the question; nothing changes. | NEU (2.13) |
-| 5 | Go back | `store.rollback.confirm` | Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives. | NEU (2.13) |
+| 4 | Cancel | `store.rollback.cancel` | Closes the question; nothing changes. | NEU (2.13, Definition freigegeben) |
+| 5 | Go back | `store.rollback.confirm` | Goes back to the previous version; the newer one is removed and offered again only when a still newer one arrives. | NEU (2.13, Definition freigegeben) |
 | 6 | Discover | `store.area` | Opens the Store area. | vorhanden |
 | 7 | Installed | `store.area` | Opens the Store area. | vorhanden |
 | 8 | Updates | `store.area` | Opens the Store area. | vorhanden |
@@ -279,19 +281,19 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a) |
-| 2 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a) |
-| 3 | نص الملاحظة | `assistant.memory.field` | The text of the note or task, one line, at most 500 characters. | NEU (5.3a) |
-| 4 | إلغاء | `assistant.memory.cancel` | Leaves the line unchanged. | NEU (5.3a) |
-| 5 | حفظ | `assistant.memory.save` | Saves the changed line; the list shows it at once. | NEU (5.3a) |
-| 6 | تعديل: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a) |
-| 7 | نسيان: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a) |
-| 8 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a) |
-| 9 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a) |
-| 10 | تعديل: إرسال تقرير الربع الرابع | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a) |
-| 11 | نسيان: إرسال تقرير الربع الرابع | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a) |
-| 12 | نسيان الكل | `assistant.memory.forget_all` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEU (5.3a) |
-| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a) |
+| 1 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
+| 2 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
+| 3 | نص الملاحظة | `assistant.memory.field` | The text of the note or task, one line, at most 500 characters. | NEU (5.3a, Definition freigegeben) |
+| 4 | إلغاء | `assistant.memory.cancel` | Leaves the line unchanged. | NEU (5.3a, Definition freigegeben) |
+| 5 | حفظ | `assistant.memory.save` | Saves the changed line; the list shows it at once. | NEU (5.3a, Definition freigegeben) |
+| 6 | تعديل: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
+| 7 | نسيان: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
+| 8 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
+| 9 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
+| 10 | تعديل: إرسال تقرير الربع الرابع | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
+| 11 | نسيان: إرسال تقرير الربع الرابع | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
+| 12 | نسيان الكل | `assistant.memory.forget_all` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEU (5.3a, Definition freigegeben) |
+| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a, Definition freigegeben) |
 | 14 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
 | 15 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
 | 16 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
@@ -333,14 +335,14 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | رجوع | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a) |
-| 2 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a) |
-| 3 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a) |
-| 4 | تعديل: مقاس ورق الطابعة A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a) |
-| 5 | نسيان: مقاس ورق الطابعة A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a) |
-| 6 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a) |
-| 7 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a) |
-| 8 | نسيان الكل | `assistant.memory.forget_all` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEU (5.3a) |
+| 1 | رجوع | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a, Definition freigegeben) |
+| 2 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
+| 3 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
+| 4 | تعديل: مقاس ورق الطابعة A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
+| 5 | نسيان: مقاس ورق الطابعة A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
+| 6 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEU (5.3a, Definition freigegeben) |
+| 7 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEU (5.3a, Definition freigegeben) |
+| 8 | نسيان الكل | `assistant.memory.forget_all` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEU (5.3a, Definition freigegeben) |
 | 9 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 10 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
@@ -348,19 +350,19 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | إجراء جديد | `assistant.flow.new` | Opens "New routine": first the trigger, then the steps in the person's words. | NEU (5.10) |
-| 2 | صباح المكتب | `assistant.flow.toggle` | Switches the routine on or off; off it never runs by itself. | NEU (5.10) |
-| 3 | فتح: صباح المكتب | `assistant.flow.open` | Opens the routine: trigger, steps, last runs, Delete. | NEU (5.10) |
-| 4 | فواتير جديدة | `assistant.flow.toggle` | Switches the routine on or off; off it never runs by itself. | NEU (5.10) |
-| 5 | فتح: فواتير جديدة | `assistant.flow.open` | Opens the routine: trigger, steps, last runs, Delete. | NEU (5.10) |
-| 6 | اختيار المجلد المراقَب | `assistant.flow.folder` | Opens the system folder dialog; the routine watches only this folder (no path is typed). | NEU (5.10) |
-| 7 | في وقت محدَّد | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10) |
-| 8 | ملف جديد في مجلد | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10) |
-| 9 | توصيل جهاز | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10) |
-| 10 | رسالة جديدة | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10) |
-| 11 | إلغاء | `assistant.flow.cancel` | Closes the dialog; nothing is saved. | NEU (5.10) |
-| 12 | التالي | `assistant.flow.next` | Goes on to the steps of the routine. | NEU (5.10) |
-| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a) |
+| 1 | إجراء جديد | `assistant.flow.new` | Opens "New routine": first the trigger, then the steps in the person's words. | NEU (5.10, Definition freigegeben) |
+| 2 | صباح المكتب | `assistant.flow.toggle` | Switches the routine on or off; off it never runs by itself. | NEU (5.10, Definition freigegeben) |
+| 3 | فتح: صباح المكتب | `assistant.flow.open` | Opens the routine: trigger, steps, last runs, Delete. | NEU (5.10, Definition freigegeben) |
+| 4 | فواتير جديدة | `assistant.flow.toggle` | Switches the routine on or off; off it never runs by itself. | NEU (5.10, Definition freigegeben) |
+| 5 | فتح: فواتير جديدة | `assistant.flow.open` | Opens the routine: trigger, steps, last runs, Delete. | NEU (5.10, Definition freigegeben) |
+| 6 | اختيار المجلد المراقَب | `assistant.flow.folder` | Opens the system folder dialog; the routine watches only this folder (no path is typed). | NEU (5.10, Definition freigegeben) |
+| 7 | في وقت محدَّد | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10, Definition freigegeben) |
+| 8 | ملف جديد في مجلد | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10, Definition freigegeben) |
+| 9 | توصيل جهاز | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10, Definition freigegeben) |
+| 10 | رسالة جديدة | `assistant.flow.trigger` | Chooses the trigger (one of a radio group): time, new file in a folder, device connected, new message. | NEU (5.10, Definition freigegeben) |
+| 11 | إلغاء | `assistant.flow.cancel` | Closes the dialog; nothing is saved. | NEU (5.10, Definition freigegeben) |
+| 12 | التالي | `assistant.flow.next` | Goes on to the steps of the routine. | NEU (5.10, Definition freigegeben) |
+| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEU (5.3a, Definition freigegeben) |
 | 14 | ابحث في الإعدادات | `settings.search` | Searches all areas and rows; a result opens the area and jumps to the row. | vorhanden |
 | 15 | واي فاي | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
 | 16 | الشبكة | `settings.area` | Opens the area in the content pane; the list scrolls, the current area is marked. | vorhanden |
@@ -402,21 +404,21 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEU (5.13) |
-| 2 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 3 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 4 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 5 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 6 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 7 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 8 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 9 | إجراءات المساعد وملاحظاته ومهامه | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 10 | تحديث النظام | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 11 | لا يوجد إنترنت أو الواي فاي لا يتصل | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 12 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEU (5.13) |
-| 13 | السابق: سؤال المساعد عمّا على الشاشة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 14 | التالي: الورشة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 15 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEU (5.13) |
+| 1 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEU (5.13, Definition freigegeben) |
+| 2 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 3 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 4 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 5 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 6 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 7 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 8 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 9 | إجراءات المساعد وملاحظاته ومهامه | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 10 | تحديث النظام | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 11 | لا يوجد إنترنت أو الواي فاي لا يتصل | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 12 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEU (5.13, Definition freigegeben) |
+| 13 | السابق: سؤال المساعد عمّا على الشاشة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 14 | التالي: الورشة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 15 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEU (5.13, Definition freigegeben) |
 | 16 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
 | 17 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 18 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
@@ -426,16 +428,16 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEU (5.13) |
-| 2 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEU (5.13) |
-| 3 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 4 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 5 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 6 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 7 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 8 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 9 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13) |
-| 10 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEU (5.13) |
+| 1 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEU (5.13, Definition freigegeben) |
+| 2 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEU (5.13, Definition freigegeben) |
+| 3 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 4 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 5 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 6 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 7 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 8 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 9 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEU (5.13, Definition freigegeben) |
+| 10 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEU (5.13, Definition freigegeben) |
 | 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
@@ -443,13 +445,13 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b) |
-| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b) |
-| 3 | كبير · 22.6 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b) |
-| 4 | إزالة النموذج القياسي | `model.remove` | Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay. | NEU (5.14b) |
+| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
+| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
+| 3 | كبير · 22.6 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
+| 4 | إزالة النموذج القياسي | `model.remove` | Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay. | NEU (5.14b, Definition freigegeben) |
 | 5 | ما يصل إليه المساعد | `helper.settings` | Opens Settings › Assistant: what the helper reaches and what it did. | vorhanden |
-| 6 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEU (5.14b) |
-| 7 | تثبيت قياسي | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEU (5.14b) |
+| 6 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEU (5.14b, Definition freigegeben) |
+| 7 | تثبيت قياسي | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEU (5.14b, Definition freigegeben) |
 | 8 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
 | 9 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
 | 10 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
@@ -492,10 +494,10 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b) |
-| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b) |
-| 3 | تثبيت صغير | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEU (5.14b) |
-| 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEU (5.14b) |
+| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
+| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
+| 3 | تثبيت صغير | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEU (5.14b, Definition freigegeben) |
+| 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEU (5.14b, Definition freigegeben) |
 | 5 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
@@ -503,11 +505,11 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | صغير · 2.1 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c) |
-| 2 | قياسي · 5.8 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c) |
-| 3 | كبير · 22.6 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c) |
-| 4 | ممتاز · 48 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c) |
-| 5 | التحكّم الصوتي | `installer.model.voice` | Switch: voice control "Hey KM" (adds the voice model). | NEU (5.14c) |
+| 1 | صغير · 2.1 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
+| 2 | قياسي · 5.8 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
+| 3 | كبير · 22.6 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
+| 4 | ممتاز · 48 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEU (5.14c, Definition freigegeben) |
+| 5 | التحكّم الصوتي | `installer.model.voice` | Switch: voice control "Hey KM" (adds the voice model). | NEU (5.14c, Definition freigegeben) |
 | 6 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
 | 7 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
 | 8 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
@@ -523,9 +525,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | من ذاكرة التثبيت | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c) |
-| 2 | من خادم Ultar | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c) |
-| 3 | لاحقاً | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c) |
+| 1 | من ذاكرة التثبيت | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c, Definition freigegeben) |
+| 2 | من خادم Ultar | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c, Definition freigegeben) |
+| 3 | لاحقاً | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEU (5.14c, Definition freigegeben) |
 | 4 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
 | 5 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
 | 6 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | vorhanden |
@@ -667,7 +669,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | مسح رمز جهاز آخر | `mesh.pair.scan` | Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair". | NEU (6.13) |
+| 1 | مسح رمز جهاز آخر | `mesh.pair.scan` | Opens the camera to read the QR code of the other device; the code field is filled and pairing still waits for "Pair". | NEU (6.13, Definition freigegeben) |
 | 2 | إلغاء الإقران الجاري | `mesh.pair.cancel` | Closes the pairing dialog; a shown code is no longer valid. | vorhanden |
 | 3 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 4 | رجوع | `mesh.back` | Goes back to the page before (Alt+Left; in Arabic the arrow points right). | vorhanden |
@@ -677,20 +679,20 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | NEU (1.8) |
-| 2 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | NEU (1.8) |
-| 3 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 4 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 5 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 6 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 7 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 8 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8) |
-| 9 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8) |
-| 10 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8) |
-| 11 | اتصال بليلى حداد | `phone.contacts.call` | Calls the number of the contact on the chosen way. | NEU (1.8) |
+| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | NEU (1.8, Definition freigegeben) |
+| 2 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | NEU (1.8, Definition freigegeben) |
+| 3 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 4 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 5 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 6 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 7 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 8 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
+| 9 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
+| 10 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
+| 11 | اتصال بليلى حداد | `phone.contacts.call` | Calls the number of the contact on the chosen way. | NEU (1.8, Definition freigegeben) |
 | 12 | مكالمة فيديو مع ليلى حداد | `phone.call.video` | Starts a video call (Ultar number only; disabled for the mobile network). | vorhanden |
-| 13 | تعديل ليلى حداد | `phone.contacts.edit` | Opens the form "Edit contact" with name and number. | NEU (1.8) |
-| 14 | إزالة ليلى حداد | `phone.contacts.remove` | Asks "Remove <name>?" (calls stay in the list) and then removes the contact. | NEU (1.8) |
+| 13 | تعديل ليلى حداد | `phone.contacts.edit` | Opens the form "Edit contact" with name and number. | NEU (1.8, Definition freigegeben) |
+| 14 | إزالة ليلى حداد | `phone.contacts.remove` | Asks "Remove <name>?" (calls stay in the list) and then removes the contact. | NEU (1.8, Definition freigegeben) |
 | 15 | نسخ رقم Ultar | `account.copy` | Copies the Ultar number to the clipboard and confirms with "Copied". | vorhanden |
 | 16 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 17 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
@@ -700,16 +702,16 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | NEU (1.8) |
-| 2 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8) |
-| 3 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8) |
-| 4 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8) |
-| 5 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | NEU (1.8) |
-| 6 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 7 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 8 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 9 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
-| 10 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8) |
+| 1 | جهة اتصال جديدة | `phone.contacts.add` | Opens the empty form "New contact" (name and number). | NEU (1.8, Definition freigegeben) |
+| 2 | اتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
+| 3 | السجلّ | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
+| 4 | جهات الاتصال | `phone.tab` | Shows the page: Dial, Calls or Contacts. | NEU (1.8, Definition freigegeben) |
+| 5 | ابحث بالاسم أو الرقم | `phone.contacts.search` | Filters the contacts by name or number while typing. | NEU (1.8, Definition freigegeben) |
+| 6 | بشير الأحمد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 7 | سامر | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 8 | سلمى خوري | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 9 | ليلى حداد | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
+| 10 | مكتب KM Code Craft | `phone.contacts.open` | Selects the contact; its card shows at the end side (on a phone: a page). | NEU (1.8, Definition freigegeben) |
 | 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
@@ -717,20 +719,20 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | NEU (9.7e) |
-| 2 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | NEU (9.7e) |
-| 3 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | NEU (9.7d) |
-| 4 | الملف السابق | `media.prev` | Previous file of the list. | NEU (9.7d) |
-| 5 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | NEU (9.7d) |
-| 6 | الملف التالي | `media.next` | Next file of the list. | NEU (9.7d) |
-| 7 | الترجمة: العربية (في الملف) | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | NEU (9.7c) |
-| 8 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | NEU (9.7d) |
-| 9 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | NEU (9.7c) |
-| 10 | بلا ترجمة | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c) |
-| 11 | العربية · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c) |
-| 12 | English · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c) |
-| 13 | film.fr.srt · بجانب الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c) |
-| 14 | إضافة ملف ترجمة… | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c) |
+| 1 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | NEU (9.7e, Definition freigegeben) |
+| 2 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | NEU (9.7e, Definition freigegeben) |
+| 3 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | NEU (9.7d, Definition freigegeben) |
+| 4 | الملف السابق | `media.prev` | Previous file of the list. | NEU (9.7d, Definition freigegeben) |
+| 5 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | NEU (9.7d, Definition freigegeben) |
+| 6 | الملف التالي | `media.next` | Next file of the list. | NEU (9.7d, Definition freigegeben) |
+| 7 | الترجمة: العربية (في الملف) | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | NEU (9.7c, Definition freigegeben) |
+| 8 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | NEU (9.7d, Definition freigegeben) |
+| 9 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | NEU (9.7c, Definition freigegeben) |
+| 10 | بلا ترجمة | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c, Definition freigegeben) |
+| 11 | العربية · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c, Definition freigegeben) |
+| 12 | English · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c, Definition freigegeben) |
+| 13 | film.fr.srt · بجانب الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c, Definition freigegeben) |
+| 14 | إضافة ملف ترجمة… | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | NEU (9.7c, Definition freigegeben) |
 | 15 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 16 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 17 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
@@ -739,21 +741,21 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Play list | `media.list.choose` | Chooses a saved list or "This folder". | NEU (9.7d) |
-| 2 | Save list | `media.list.save` | Saves the current list under a name (a file in Music). | NEU (9.7d) |
-| 3 | Ya Mal el-Sham | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d) |
-| 4 | Lamma Bada | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d) |
-| 5 | Zourouni | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d) |
-| 6 | Al Bint al Shalabiya | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d) |
-| 7 | Nassam Alayna | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d) |
-| 8 | Position | `media.seek` | Position in the file; arrow keys step 10 s. | NEU (9.7d) |
-| 9 | Random order: on | `media.shuffle` | Switches random order on or off. | NEU (9.7d) |
-| 10 | Previous file | `media.prev` | Previous file of the list. | NEU (9.7d) |
-| 11 | Pause | `media.play` | Plays or pauses (Space). | NEU (9.7d) |
-| 12 | Next file | `media.next` | Next file of the list. | NEU (9.7d) |
-| 13 | Repeat: the list | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | NEU (9.7d) |
-| 14 | Mute Media | `media.mute` | Mutes or unmutes this app. | NEU (9.7e) |
-| 15 | Volume of Media | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | NEU (9.7e) |
+| 1 | Play list | `media.list.choose` | Chooses a saved list or "This folder". | NEU (9.7d, Definition freigegeben) |
+| 2 | Save list | `media.list.save` | Saves the current list under a name (a file in Music). | NEU (9.7d, Definition freigegeben) |
+| 3 | Ya Mal el-Sham | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d, Definition freigegeben) |
+| 4 | Lamma Bada | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d, Definition freigegeben) |
+| 5 | Zourouni | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d, Definition freigegeben) |
+| 6 | Al Bint al Shalabiya | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d, Definition freigegeben) |
+| 7 | Nassam Alayna | `media.list.item` | Plays this entry; dragging changes the order. | NEU (9.7d, Definition freigegeben) |
+| 8 | Position | `media.seek` | Position in the file; arrow keys step 10 s. | NEU (9.7d, Definition freigegeben) |
+| 9 | Random order: on | `media.shuffle` | Switches random order on or off. | NEU (9.7d, Definition freigegeben) |
+| 10 | Previous file | `media.prev` | Previous file of the list. | NEU (9.7d, Definition freigegeben) |
+| 11 | Pause | `media.play` | Plays or pauses (Space). | NEU (9.7d, Definition freigegeben) |
+| 12 | Next file | `media.next` | Next file of the list. | NEU (9.7d, Definition freigegeben) |
+| 13 | Repeat: the list | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | NEU (9.7d, Definition freigegeben) |
+| 14 | Mute Media | `media.mute` | Mutes or unmutes this app. | NEU (9.7e, Definition freigegeben) |
+| 15 | Volume of Media | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | NEU (9.7e, Definition freigegeben) |
 | 16 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 17 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 18 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
@@ -762,13 +764,13 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | استخراج صور/ | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b) |
-| 2 | استخراج صور/الواجهة.png | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b) |
-| 3 | استخراج عقد.docx | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b) |
-| 4 | استخراج حسابات.xlsx | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b) |
-| 5 | استخراج README.txt | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b) |
-| 6 | إغلاق | `files.peek.close` | Closes the list. | NEU (9.8b) |
-| 7 | استخراج الكل | `files.peek.extract_all` | Extracts everything into a new folder beside the archive. | NEU (9.8b) |
+| 1 | استخراج صور/ | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b, Definition freigegeben) |
+| 2 | استخراج صور/الواجهة.png | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b, Definition freigegeben) |
+| 3 | استخراج عقد.docx | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b, Definition freigegeben) |
+| 4 | استخراج حسابات.xlsx | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b, Definition freigegeben) |
+| 5 | استخراج README.txt | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | NEU (9.8b, Definition freigegeben) |
+| 6 | إغلاق | `files.peek.close` | Closes the list. | NEU (9.8b, Definition freigegeben) |
+| 7 | استخراج الكل | `files.peek.extract_all` | Extracts everything into a new folder beside the archive. | NEU (9.8b, Definition freigegeben) |
 | 8 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
 | 9 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
 | 10 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
@@ -811,9 +813,9 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Cancel | `files.peek.close` | Closes the list. | NEU (9.8b) |
-| 2 | Open | `files.peek.unlock` | Opens the archive with the typed password. | NEU (9.8b) |
-| 3 | Password of the archive | `files.peek.password` | Password of the protected archive; a wrong one shows "Wrong password" below the field. | NEU (9.8b) |
+| 1 | Cancel | `files.peek.close` | Closes the list. | NEU (9.8b, Definition freigegeben) |
+| 2 | Open | `files.peek.unlock` | Opens the archive with the typed password. | NEU (9.8b, Definition freigegeben) |
+| 3 | Password of the archive | `files.peek.password` | Password of the protected archive; a wrong one shows "Wrong password" below the field. | NEU (9.8b, Definition freigegeben) |
 | 4 | Trash | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
 | 5 | Overview | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
 | 6 | All apps | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
@@ -832,14 +834,14 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | exFAT | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | NEU (9.13) |
-| 2 | FAT32 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | NEU (9.13) |
-| 3 | ext4 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | NEU (9.13) |
-| 4 | تهيئة فقط | `disks.format.erase` | Chooses "Format only" or "Erase completely" (slow). | NEU (9.13) |
-| 5 | محو كامل | `disks.format.erase` | Chooses "Format only" or "Erase completely" (slow). | NEU (9.13) |
-| 6 | اسم وحدة التخزين | `disks.format.name` | Name of the new file system (FAT32 at most 11 characters, exFAT 15, ext4 16); an error text below the field says what does not fit. | NEU (9.13) |
-| 7 | إلغاء | `disks.format.cancel` | Closes the dialog; nothing is written. | NEU (9.13) |
-| 8 | تهيئة | `disks.format.go` | Formats after this question; the window shows the progress in percent. | NEU (9.13) |
+| 1 | exFAT | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | NEU (9.13, Definition freigegeben) |
+| 2 | FAT32 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | NEU (9.13, Definition freigegeben) |
+| 3 | ext4 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | NEU (9.13, Definition freigegeben) |
+| 4 | تهيئة فقط | `disks.format.erase` | Chooses "Format only" or "Erase completely" (slow). | NEU (9.13, Definition freigegeben) |
+| 5 | محو كامل | `disks.format.erase` | Chooses "Format only" or "Erase completely" (slow). | NEU (9.13, Definition freigegeben) |
+| 6 | اسم وحدة التخزين | `disks.format.name` | Name of the new file system (FAT32 at most 11 characters, exFAT 15, ext4 16); an error text below the field says what does not fit. | NEU (9.13, Definition freigegeben) |
+| 7 | إلغاء | `disks.format.cancel` | Closes the dialog; nothing is written. | NEU (9.13, Definition freigegeben) |
+| 8 | تهيئة | `disks.format.go` | Formats after this question; the window shows the progress in percent. | NEU (9.13, Definition freigegeben) |
 | 9 | إخراج KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
 | 10 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 11 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
@@ -849,7 +851,7 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | متابعة التهيئة في الخلفية | `disks.format.cancel` | Closes the dialog; nothing is written. | NEU (9.13) |
+| 1 | متابعة التهيئة في الخلفية | `disks.format.cancel` | Closes the dialog; nothing is written. | NEU (9.13, Definition freigegeben) |
 | 2 | إخراج KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
 | 3 | تصغير | `win.min` | Minimises the window. | vorhanden |
 | 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
@@ -865,15 +867,15 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 4 | Close tab New tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | vorhanden |
 | 5 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | vorhanden |
 | 6 | Tracking protection: on | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | vorhanden |
-| 7 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | NEU (9.16) |
+| 7 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | NEU (9.16, Definition freigegeben) |
 | 8 | Back | `browser.back` | Back in the history of the tab; disabled without history. | vorhanden |
 | 9 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | vorhanden |
 | 10 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | vorhanden |
 | 11 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | vorhanden |
 | 12 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | vorhanden |
-| 13 | Smaller | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | NEU (9.16) |
-| 14 | Reset zoom to 100% | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | NEU (9.16) |
-| 15 | Larger | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | NEU (9.16) |
+| 13 | Smaller | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | NEU (9.16, Definition freigegeben) |
+| 14 | Reset zoom to 100% | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | NEU (9.16, Definition freigegeben) |
+| 15 | Larger | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | NEU (9.16, Definition freigegeben) |
 | 16 | New tab | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
 | 17 | New private window | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
 | 18 | History | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | vorhanden |
@@ -906,12 +908,12 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c) |
-| 2 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c) |
-| 3 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c) |
-| 4 | بدء تسجيل الفيديو | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | NEU (4.1c) |
-| 5 | السماح | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Privacy and security. | NEU (4.1c) |
-| 6 | عدم السماح: فيديو بلا صوت | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | NEU (4.1c) |
+| 1 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
+| 2 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
+| 3 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
+| 4 | بدء تسجيل الفيديو | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | NEU (4.1c, Definition freigegeben) |
+| 5 | السماح | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Privacy and security. | NEU (4.1c, Definition freigegeben) |
+| 6 | عدم السماح: فيديو بلا صوت | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | NEU (4.1c, Definition freigegeben) |
 | 7 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 8 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
@@ -919,12 +921,12 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c) |
-| 2 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c) |
-| 3 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c) |
-| 4 | Start recording | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | NEU (4.1c) |
-| 5 | Don't allow: video without sound | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | NEU (4.1c) |
-| 6 | Allow | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Privacy and security. | NEU (4.1c) |
+| 1 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
+| 2 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
+| 3 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
+| 4 | Start recording | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | NEU (4.1c, Definition freigegeben) |
+| 5 | Don't allow: video without sound | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | NEU (4.1c, Definition freigegeben) |
+| 6 | Allow | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Privacy and security. | NEU (4.1c, Definition freigegeben) |
 | 7 | Minimize | `win.min` | Minimises the window. | vorhanden |
 | 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
 | 9 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
