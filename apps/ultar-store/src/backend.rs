@@ -316,7 +316,8 @@ impl SystemBackend {
                 app,
                 path,
                 catalog_permissions,
-            } => self.run_install(app, path, catalog_permissions, send),
+                needs,
+            } => self.run_install(app, path, catalog_permissions, needs, send),
             Command::OpenStorage => self.open_storage(send),
             Command::Uninstall { app, keep_data } => {
                 let remove = launcher::Uninstall {
@@ -384,6 +385,9 @@ impl Backend for SystemBackend {
             | Command::Uninstall { .. }
             | Command::Free { .. }
             | Command::FreeItems { .. } => self.run_launcher(cmd, send),
+            // the person gave up the installation that waits for room: its loaded package goes
+            // now, not a day later (OFFEN-PLAN 2.14)
+            Command::CancelOp { .. } => self.drop_blocked_package(),
             _ => self.run_local(cmd, send),
         }
     }

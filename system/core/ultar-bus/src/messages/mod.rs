@@ -22,6 +22,7 @@
 //! | `init.status` / `init.control` | calls | – | `ultar-init` |
 //! | `launcher.list` / `start` / `stop` / `permissions` / `grant` / `revoke` / `install` / `uninstall` / `install_foreign` | calls | – | `ultar-launcher` |
 //! | `launcher.free_items` / `free` | calls (installer only) | – | `ultar-launcher` |
+//! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
@@ -156,6 +157,7 @@ pub mod foreign_android;
 pub mod init;
 pub mod launcher;
 mod launcher_files;
+mod launcher_history;
 mod launcher_jobs;
 mod launcher_own;
 mod launcher_space;
@@ -252,6 +254,8 @@ mod tests {
         check_call::<super::launcher::Revoke>();
         check_call::<super::launcher::Install>();
         check_call::<super::launcher::Uninstall>();
+        check_call::<super::launcher::History>();
+        check_call::<super::launcher::Rollback>();
         check_call::<super::auth::Users>();
         check_call::<super::auth::Verify>();
         check_call::<super::auth::SetSecret>();

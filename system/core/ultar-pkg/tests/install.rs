@@ -183,3 +183,45 @@ fn app_rules_manifest_is_signed_and_its_bytes_come_back_verified() {
     assert_eq!(signed.key_id.len(), 16);
     assert!(ultar_pkg::verify_signed(&forged, &trusted(&e)).is_err());
 }
+
+/// OFFEN-PLAN 2.4 (b): checking a package goes through the piece-by-piece reader (the payload
+/// is never held in memory) – which also refuses a file that names a member twice. Counter-
+/// check: the same members once are accepted, by `verify` and by `install_at` alike.
+#[test]
+fn verify_reads_in_pieces_and_refuses_a_member_twice() {
+    let e = env();
+    let good = build(&e, "com.example.app", &e.private_key);
+    assert!(ultar_pkg::verify(&good, &trusted(&e)).is_ok());
+    // the members of the good package, with the manifest once more at the end
+    let mut members = Vec::new();
+    let mut archive = tar::Archive::new(std::fs::File::open(&good).unwrap());
+    for entry in archive.entries().unwrap() {
+        let mut entry = entry.unwrap();
+        let name = entry.path().unwrap().to_string_lossy().into_owned();
+        let mut bytes = Vec::new();
+        std::io::Read::read_to_end(&mut entry, &mut bytes).unwrap();
+        members.push((name, bytes));
+    }
+    let manifest = members
+        .iter()
+        .find(|(n, _)| n == ultar_pkg::M_MANIFEST)
+        .cloned()
+        .unwrap();
+    members.push(manifest);
+    let twice = e.dir.path().join("twice.uap");
+    let mut builder = tar::Builder::new(std::fs::File::create(&twice).unwrap());
+    for (name, bytes) in &members {
+        let mut header = tar::Header::new_gnu();
+        header.set_size(bytes.len() as u64);
+        header.set_mode(0o644);
+        header.set_cksum();
+        builder
+            .append_data(&mut header, name, bytes.as_slice())
+            .unwrap();
+    }
+    builder.into_inner().unwrap();
+    let refused = ultar_pkg::verify(&twice, &trusted(&e)).unwrap_err();
+    assert!(refused.contains("twice"), "{refused}");
+    let root = e.dir.path().join("root-twice");
+    assert!(ultar_pkg::install_at(&good, &trusted(&e), &root).is_ok());
+}
