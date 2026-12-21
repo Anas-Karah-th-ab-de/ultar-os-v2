@@ -489,6 +489,8 @@ pub struct HelperWorld {
     pub voice: Option<ultar_bus::messages::voice::VoiceState>,
     /// The model packs (`None`: no such service).
     pub models: Option<ultar_bus::messages::model::ModelState>,
+    /// The routines and the folder watch.
+    pub flows: super::flows::FlowsWorld,
 }
 
 /// settingsd's change history, `security.state` and the updater's last progress.
@@ -530,6 +532,7 @@ pub fn ports(world: &Shared) -> Ports {
         assistant: super::AssistantPorts {
             voice: Box::new(super::voice::FakeVoice(world.clone())),
             models: Box::new(super::models::FakeModels(world.clone())),
+            flows: Box::new(super::flows::FakeFlows(world.clone())),
         },
         system: f(),
         files: f(),
