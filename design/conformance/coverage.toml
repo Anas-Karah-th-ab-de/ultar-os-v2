@@ -1788,32 +1788,32 @@ boards = "ExplorerSendTo:4"
 note = "several items by Ctrl/Shift click; no check boxes in the rows"
 
 [action."files.area"]
-status = "missing"
-impl = "apps/ultar-files"
-test = ""
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs + app/outer.rs; system/core/ultar-launcher/src/places"
+test = "apps/ultar-files/tests/outer.rs"
 boards = "ExplorerDevice:8, ExplorerStart:4"
-note = "separated areas (Linux programs, Windows/Android apps, containers) need the contract \"places\" of 9.5 (D3/D4); Files cannot see them yet"
+note = "one row per separated area in the sidebar (below the pages, without the section label) and a tile per area on This device; listed and read through the launcher's file broker (launcher.place_list/place_open, B34), read-only, only the files of the app (no hidden name); copied out by Copy/Paste or Open (copy into the downloads)"
 
 [action."files.area.all"]
-status = "missing"
-impl = "apps/ultar-files"
-test = ""
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/core/ultar-launcher/src/places"
+test = "apps/ultar-files/tests/outer.rs"
 boards = "ExplorerDevice:1"
-note = "waits for 9.5"
+note = "switch on This device; on asks the launcher (launcher.place_unlock), which asks an administrator in the system dialog and opens all data for 600 s; refused: stays off with a notice"
 
 [action."files.shared"]
-status = "missing"
-impl = "apps/ultar-files"
-test = ""
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/core/ultar-launcher/src/places/shares.rs"
+test = "apps/ultar-files/tests/outer.rs"
 boards = "ExplorerDevice:1, ExplorerStart:1"
-note = "shared folders wait for 9.5"
+note = "the page lists the person's shares (launcher.share_list) with Stop sharing; made with Share with ▸ in the item menu (an app gets a read-only copy in Freigegeben/, a paired device reads it through the mesh); a folder for an app from another system needs an administrator"
 
 [action."files.peer"]
-status = "missing"
-impl = "apps/ultar-files"
-test = ""
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/services/ultar-mesh/src/browse.rs"
+test = "apps/ultar-files/tests/outer.rs"
 boards = "ExplorerDevice:1, ExplorerStart:1"
-note = "a paired device as a place: 9.6c (no code)"
+note = "one row per paired device that keeps files, greyed out when not connected; lists what the device shares with this one (mesh.peer_list -> launcher.peer_list there), a file is fetched into the folder for received files and opened (mesh.peer_fetch)"
 
 [action."media.play"]
 status = "ok"
