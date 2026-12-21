@@ -195,7 +195,9 @@ fn model_page(board: &str) -> Option<ultar_installer_ui::assistant::AssistantPag
     }
 }
 
-/// The board's device: 16 GB, no graphics unit for the largest tier, four packs on the stick.
+/// The board's device: 16 GB and the three tiers a pack can have (`klein`, `standard`, `gross`;
+/// the board's fourth card, a tier for large graphics units, has no pack format and stays
+/// MISSING in known-boards.txt).
 fn model_setup(
     page: ultar_installer_ui::assistant::AssistantPage,
 ) -> ultar_installer_ui::assistant::AssistantSetup {
@@ -212,7 +214,6 @@ fn model_setup(
             pack("klein", 2_100_000_000, Fit::Fits { best: false }),
             pack("standard", 5_800_000_000, Fit::Fits { best: true }),
             pack("gross", 22_600_000_000, Fit::Memory(32_768)),
-            pack("premium", 48_000_000_000, Fit::Graphics),
         ],
         16_384,
         true,
