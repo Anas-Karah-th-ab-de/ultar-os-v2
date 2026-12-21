@@ -533,7 +533,8 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" timeout 900 bash tools/kern-test/angriff-test.sh > "$ALOG" 2>&1 && grep -q "^ANGRIFF: ALLES OK" "$ALOG"; then
     grep -E "^OK " "$ALOG"; echo "ok    ANGRIFF: ALLES OK"
   else
-    echo "FAIL  ANGRIFF"; tail -40 "$ALOG" || true; gate_failed
+    # which of the checks failed: the tail below starts after them
+    echo "FAIL  ANGRIFF"; grep -aE "^(OK|FEHLER) " "$ALOG" || true; tail -40 "$ALOG" || true; gate_failed
   fi
 fi
 # Single files in a cell's view and chown inside a cell (zell-bind-e2e.sh): device nodes, a file and a socket
