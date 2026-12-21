@@ -24,10 +24,14 @@ mkfs.ext4 -q -F -O ^metadata_csum_seed,^orphan_file -L EXTSTICK "$T/ext4.img"
 USB="-device qemu-xhci,id=xhci"
 for k in fat exfat ext4; do USB="$USB -drive file=$T/$k.img,if=none,id=s$k,format=raw -device usb-storage,bus=xhci.0,drive=s$k"; done
 boot() { # log, until (empty: to the end), command
-  if [ -n "$2" ]; then export UNTIL="$2"; else unset UNTIL; fi
-  QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$IMG" \
-    "cat /proc/mounts" "$3" > "$1" 2>&1 || true
-  unset UNTIL
+  # with UNTIL qtest waits for that text after the first command: the writing command alone
+  if [ -n "$2" ]; then
+    UNTIL="$2" QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$IMG" \
+      "$3" > "$1" 2>&1 || true
+  else
+    QARGS="$USB" SMP="${SMP:-2}" MEM=1536 WAIT="${WAIT:-300}" timeout 900 python3 tools/kern-test/qtest.py "$IMG" \
+      "cat /proc/mounts" "$3" > "$1" 2>&1 || true
+  fi
 }
 SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
 boot "$LOG.1" "" "/bin/busybox sh -c '$SH1'"
