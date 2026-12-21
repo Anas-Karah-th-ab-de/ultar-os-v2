@@ -6,7 +6,7 @@ mod common;
 
 use common::*;
 use ultar_bus::messages::filepick::{request_uri, Purpose};
-use ultar_files::action::{Command, Target, SEND_TARGET};
+use ultar_files::action::{Command, Target, SEND_DRIVE, SEND_TARGET};
 use ultar_files::service::Device;
 use ultar_files::{App, Mode};
 use ultar_i18n::Lang;
@@ -39,8 +39,8 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
     assert!(app.send_targets().is_empty(), "no device: nothing to offer");
     fake.borrow_mut().mesh_devices = vec![pc()];
     assert_eq!(app.send_targets(), vec![pc()]);
-    // nothing selected, several items, a folder: nothing is sent
-    for selected in [vec![], vec!["b.txt", "c.txt"], vec!["sub"]] {
+    // nothing selected, a folder: nothing is sent (the mesh takes files)
+    for selected in [vec![], vec!["sub"]] {
         app.state.selected = selected.into_iter().map(str::to_owned).collect();
         app.send_to_device("pc");
         assert!(fake.borrow().sent.is_empty());
@@ -64,6 +64,17 @@ fn the_one_selected_file_is_offered_to_the_paired_device() {
     app.send_to_device("phone");
     assert_eq!(fake.borrow().sent.len(), 1);
     assert_eq!(notice(&app), Some("files.notice.send_no_device"));
+    // several files (board ExplorerSendTo, B9): each is offered; a folder among them is left out
+    app.state.selected = ["b.txt", "c.txt", "sub"].map(str::to_owned).to_vec();
+    app.send_to_device("pc");
+    let sent: Vec<String> = fake.borrow().sent[1..].iter().map(|s| s.0.clone()).collect();
+    assert_eq!(
+        sent,
+        [
+            "/data/ultar/areas/documents/b.txt",
+            "/data/ultar/areas/documents/c.txt"
+        ]
+    );
 }
 
 #[test]
@@ -131,27 +142,53 @@ fn choose_by_keys(app: &mut App, shown: &[MenuItem], entry: u32, down: usize) {
     menu_key(app, Key::Enter);
 }
 
-/// No device, several items, a folder: no entry – nothing in the menu that does nothing.
+/// "Send to ▸" (board ExplorerSendTo): the drive first, then the devices; devices only while
+/// a plain file is selected; nowhere to send to: no entry – nothing in the menu that does
+/// nothing.
 #[test]
-fn the_entry_is_there_only_for_one_file_while_a_device_is_there() {
+fn the_entry_offers_the_drives_and_the_devices() {
     let root = root();
     let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some("files://documents/"));
     let entry = Command::SendToDevice.id();
     app.state.selected = vec!["b.txt".into()];
-    assert!(
-        !menu(&app).iter().any(|i| i.id == entry),
-        "no device: no entry"
+    assert_eq!(
+        submenu_ids(&menu(&app), entry),
+        [SEND_DRIVE],
+        "no device: the drive only"
     );
     fake.borrow_mut().mesh_devices = vec![pc(), phone()];
     app.poll().unwrap();
     assert_eq!(
         submenu_ids(&menu(&app), entry),
-        [SEND_TARGET, SEND_TARGET + 1]
+        [SEND_DRIVE, SEND_TARGET, SEND_TARGET + 1]
     );
-    for selected in [vec!["b.txt", "c.txt"], vec!["sub"]] {
+    for selected in [vec!["b.txt", "c.txt"], vec!["b.txt", "sub"]] {
         app.state.selected = selected.into_iter().map(str::to_owned).collect();
-        assert!(!menu(&app).iter().any(|i| i.id == entry));
+        assert_eq!(
+            submenu_ids(&menu(&app), entry),
+            [SEND_DRIVE, SEND_TARGET, SEND_TARGET + 1]
+        );
     }
+    // a folder alone goes to the drive, not to a device
+    app.state.selected = vec!["sub".into()];
+    assert_eq!(submenu_ids(&menu(&app), entry), [SEND_DRIVE]);
+    // the drive copies the selection to its top
+    app.state.selected = ["b.txt", "sub"].map(str::to_owned).to_vec();
+    let items = app.built().items.unwrap();
+    act(
+        &mut app,
+        items,
+        ultar_ui::event::ActionKind::MenuChosen(SEND_DRIVE),
+    );
+    assert!(exists(&root.path("removable/USB/b.txt")));
+    assert!(exists(&root.path("removable/USB/sub/x.txt")));
+    // in the drive's own folder it is not offered
+    fake.borrow_mut().mesh_devices.clear();
+    app.poll().unwrap();
+    let usb = node(&app, &Target::Drive(0));
+    click(&mut app, usb);
+    app.state.selected = vec!["b.txt".into()];
+    assert!(!menu(&app).iter().any(|i| i.id == entry));
 }
 
 /// OFFEN-PLAN 6.1d: the context menu of one selected file has "Send to device ▸" with the
@@ -181,7 +218,8 @@ fn the_context_menu_sends_the_one_selected_file_to_the_chosen_device() {
         Some(file),
         "the menu of the file is open"
     );
-    choose_by_keys(&mut app, &shown, entry, 1);
+    // the drive, then the PC, then the phone
+    choose_by_keys(&mut app, &shown, entry, 2);
     assert_eq!(app.ui.menu_owner(), None, "the menu closed");
     assert_eq!(
         fake.borrow().sent,

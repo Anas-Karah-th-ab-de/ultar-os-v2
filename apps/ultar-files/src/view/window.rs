@@ -77,25 +77,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         List::navigation().name(Label::key("files.places")),
         Sizing::grow(1),
     )?;
-    // the start page and "This device" first (boards ExplorerStart, ExplorerDevice)
     let page = s.over.page;
-    if s.outside.pick.is_none() {
-        use crate::overview::Page;
-        for (key, icon, target, on) in [
-            ("files.start", IconId::Clock, Target::StartPage, page == Page::Start),
-            ("files.device", IconId::Device, Target::DevicePage, page == Page::Device),
-        ] {
-            let mut item = ListItem::new(Label::key(key)).icon(icon);
-            if on {
-                item = item.selected();
-            }
-            if target == Target::DevicePage {
-                item = item.separator();
-            }
-            let id = ui.add(list, item)?;
-            b.mark(id, target);
-        }
-    }
     let in_folder = page == crate::overview::Page::Folder;
     let last = s.places.len().saturating_sub(1);
     for (i, area) in s.places.iter().enumerate() {
@@ -111,7 +93,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
     }
     for (i, d) in s.drives.iter().enumerate() {
         let mut item = ListItem::new(super::drive_label(d)).icon(super::drive_icon(d));
-        if s.folder.area == d.area {
+        if in_folder && s.folder.area == d.area {
             item = item.selected();
         }
         let id = ui.add(list, item)?;
@@ -125,11 +107,30 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
     }
     if s.places.trash {
         let mut item = ListItem::new(Label::key("files.place.trash")).icon(IconId::Bin);
+        if s.outside.pick.is_none() {
+            item = item.separator();
+        }
         if s.in_trash() {
             item = item.selected();
         }
         let id = ui.add(list, item)?;
         b.mark(id, Target::TrashPlace);
+    }
+    // the start page and "This device" (boards ExplorerStart, ExplorerDevice) below the
+    // places and drives: the boards "Main" and "DesktopTop" keep their rows where they are
+    if s.outside.pick.is_none() {
+        use crate::overview::Page;
+        for (key, icon, target, on) in [
+            ("files.start", IconId::Clock, Target::StartPage, page == Page::Start),
+            ("files.device", IconId::Device, Target::DevicePage, page == Page::Device),
+        ] {
+            let mut item = ListItem::new(Label::key(key)).icon(icon);
+            if on {
+                item = item.selected();
+            }
+            let id = ui.add(list, item)?;
+            b.mark(id, target);
+        }
     }
     Ok(())
 }
@@ -305,8 +306,10 @@ fn tools(
         ui.set_disabled(new, s.error.is_some())?;
         b.mark(new, Target::NewFolder);
     }
-    // where the search looks: here or everywhere (board ExplorerStart, `files.scope`)
-    if !compact && !narrow && s.outside.pick.is_none() {
+    // where the search looks: here or everywhere (board ExplorerStart, `files.scope`); with the
+    // preview switch only in a wide window (the toolbar of a narrow one keeps its parts inside)
+    let wide = ui.size().w >= super::TOOLBAR_WIDE;
+    if !compact && wide && s.outside.pick.is_none() {
         let scope = Select::new(
             Label::key("files.scope"),
             vec![Label::key("files.scope.here"), Label::key("files.scope.everywhere")],
@@ -320,7 +323,7 @@ fn tools(
         IconButton::new(IconId::Grid, Label::key("files.view_mode")),
     )?;
     b.mark(view, Target::ViewMode);
-    if !compact && !narrow {
+    if !compact && wide {
         let key = if s.over.preview {
             "files.preview.hide"
         } else {
