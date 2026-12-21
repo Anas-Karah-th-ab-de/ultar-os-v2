@@ -308,9 +308,9 @@ fn persons(bus: &Client, run: &Run) -> Result<(), String> {
     wait("Anna's theme again", || (theme()? == own).then_some(()))?;
     front(None)?;
     wait("the default theme", || (theme()? == start).then_some(()))?;
-    if !run.at("data/settings/person-bert.toml").exists() {
-        return Err("no file of Bert".into());
-    }
+    // Bert's file is written within the write delay after he left the front
+    let bert = run.at("data/settings/person-bert.toml");
+    wait("person-bert.toml", || bert.exists().then_some(()))?;
     println!("SETTINGS: values per person (anna {own}, bert and nobody {start})");
     Ok(())
 }
