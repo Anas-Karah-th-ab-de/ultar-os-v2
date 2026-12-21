@@ -91,8 +91,12 @@ fn the_wide_window_lists_every_section_by_group_and_opens_one() {
 #[test]
 fn planned_paragraphs_are_shown_as_planned() {
     let (_, mut app) = reader(Lang::En, WIDE);
+    // counter-check: a section without a planned paragraph shows no such note
     let help = index(&app, "help");
     act(&mut app, Target::Section(help), ActionKind::Activated);
+    assert!(!shown(&app).contains("manual.planned"));
+    let tasks = index(&app, "app-tasks");
+    act(&mut app, Target::Section(tasks), ActionKind::Activated);
     let text = shown(&app);
     assert!(text.contains("manual.planned"));
     assert!(
