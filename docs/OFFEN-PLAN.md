@@ -37,6 +37,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | SEC-7 | Sicherheitsreste 7.x und P-Punkte (7.2, 7.15, 7.16, P3.6, P5.7, P4.10 u. a.) | SEC-7 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/sec7-reste` | 21.12.2026 |
 | TAF-1 | Tafel-Entwürfe für blockierte Zeilen (Freigabe durch den Inhaber) | TAF-1 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/taf1-tafeln` | 21.12.2026 |
 | FLK-1 | CI-Ausreißer Helfer-Test Verbund-Ports (7.28) | FLK-1 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `fix/agentd-verbund-port` | 21.12.2026 |
+| FLK-2 | CI-Ausreißer START-PLATTE virtio-smp2 „ext4 damaged“ (7.28) | FLK-2 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `fix/startplatte-smp2` | 21.12.2026 |
 | FN-3 | Abschnitt 3 (Kern) abarbeiten, soweit ohne Gerät/Inhaber; Gerätebelege danach am G1 | FN 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/fn3-kern` | 21.12.2026 |
 | FN-9 | Abschnitt 9 (Dateien, Explorer, Medien, Platten) abarbeiten; Gerätebelege danach am G1 | FN 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/fn9-dateien` | 21.12.2026 |
 | FN-11 | Abschnitte 1 und 11 (Grundlage, Apps) abarbeiten; Gerätebelege danach am G1 | FN 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/fn11-apps` | 21.12.2026 |
