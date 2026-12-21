@@ -1,6 +1,6 @@
 # Ton-Controller als Prozess (`ultar-tontreiber`)
 
-Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 21.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.), AC'97-Lage (CIV/PICB) gegen `main` 6c26993e (21.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -60,6 +60,11 @@ Aufnahme fasst ≈ 341 ms; ein Leser, der weiter zurückfällt, verliert das Äl
   aus dem Funktionsblock. Ein Controller, der alle Bits gesetzt liest oder sein CRST verliert, beendet den Prozess.
 * Der Konsolenbefehl `ton` (Prüfton im Kern) gilt nur für `gen-hda`; mit Treiberprozess meldet er „keine Tonausgabe“ –
   Prüfton dann über `/dev/ultar/pcm` (`pcmtest`).
+* AC'97 (Prozess und `gen-ac97`): die Lage im Ring kommt aus zwei Registern, CIV und PICB. Wechselt der Busmaster
+  zwischen beiden Lesungen den Eintrag, passen sie nicht zusammen, die Lage fällt hinter den letzten Blick zurück und
+  wurde als ein ganzer durchlaufener Ring (64 KiB) gezählt – der Schreiber durfte zu viel nachschieben, die Warteschlange
+  wurde gelöscht. Seit 21.12.2026 wird CIV vor und nach PICB gelesen und der Blick wiederholt, solange CIV wechselt
+  (`ac97_read_position`, wie Linux `snd-intel8x0`).
 * Ein Controller, ein Codec (der erste mit Ausgabeweg), ein Ausgabe- und ein Eingabestrom, nur 48 kHz / 16 Bit /
   Stereo – wie `gen-hda`. HDMI-Ton der Grafik und mehrere Karten fehlen auch dort.
 
@@ -77,6 +82,7 @@ Absturz, `pcmtest` (`ultar-call`) den Ton.
 | `SIGKILL` an den Treiber | Karte „ohne-treiber“, Controller frei („bus-master aus, meldungen aus“), `open` → `ENODEV`; Neustart übernimmt, `pcmtest` wieder grün |
 | QEMU-Ausgabe als WAV | 440 Hz in dem, was die Karte gespielt hat (72 577 laute Rahmen) |
 | Gegenprobe ohne IOMMU, Schalter gesetzt | `gen-hda` behält den Controller, Prozess endet mit „nichts zu tun“, `pcmtest` über den Kerntreiber grün |
+| AC'97, Lage aus CIV/PICB (21.12.2026, QEMU/TCG lokal, 4 Kerne) | vorher: in 42 `pcmtest`-Läufen über den Prozess 2 × `PCM: FEHLER paced=false` (56 106 und 57 687 Rahmen/s), 10 Läufe mit falschem Ringsprung (Messausgabe: CIV wechselte zwischen den Lesungen, dann 65 4xx Byte „gespielt“); auch die CI traf es (Prozess und `gen-ac97`). Nachher: 40/40 über den Prozess, 20/20 über `gen-ac97`, höchstens 52 958 Rahmen/s |
 | AC'97 (QEMU `AC97` 8086:2415 hinter VT-d, 18.12.2026) | Brücke „nur ausgabe“, Leitungsunterbrechung; `pcmtest --output-only` zweimal grün, 440 Hz in der WAV-Datei von QEMU; zweiter Binder `EBUSY`; `SIGKILL`: Karte ohne Treiber, Neustart übernimmt; ohne IOMMU behält `gen-ac97` den Controller |
 
 CI unter KVM (main-Läufe 17.12.2026 bis `55b7f091`): `TON-TREIBER: ALLES OK`. Mit TR-9 (#168, CI-Lauf von PR #170) rot, weil das
@@ -85,7 +91,7 @@ auch `devd-qemu.sh` traf es. Seit dem Nachzug baut `scripts/build-kern.sh` das A
 einen gescheiterten Kopiervorgang als eigenen Fehler (17.12.2026 lokal: Ton-Tor und `DEVD-QEMU: ALLES OK`).
 
 Rechner-Tests: `cargo test -p ultar-tontreiber` (Befehlswort, Verbindungslisten auch bei feindlicher Länge,
-Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke, AC'97-Lage aus CIV/PICB und LVI).
+Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke, AC'97-Lage aus CIV/PICB und LVI, CIV/PICB als ein Blick).
 
 ## Offen
 
