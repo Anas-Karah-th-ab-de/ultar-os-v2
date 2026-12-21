@@ -40,7 +40,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | FLK-2 | CI-Ausreißer START-PLATTE virtio-smp2 „ext4 damaged“ (7.28) | FLK-2 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `fix/startplatte-smp2` | 21.12.2026 |
 | HWX-1 | 4.1b UAC2, 4.2d BT-LE-Eingabe, 4.11 USB-Netz (NCM/AX88179/RTL8153) im Code fertig, Gerätetest entfällt (Entscheidung Inhaber 21.12.2026) | HWX-1 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/hwx1-ohne-geraet` | 21.12.2026 |
 | FLK-3 | CI-Ausreißer TON-TREIBER „PCM: ALLES OK (x1, erwartet 2)“ (7.28) | FLK-3 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `fix/ton-treiber-pcm` | 21.12.2026 |
-| UI-10 | 9.5 Bereiche/Freigaben/„Alle Daten zeigen“, 9.6c Verbund-Geräte als Ort in Dateien (Vermittler, Busverträge, Lese-Vertrag im Verbund-Dienst, Oberfläche), OFFEN-PLAN B34 | UI-10 21.12. | offen/ui10-bereiche | 21.12.2026 |
+| UI-10 | 9.5 Bereiche/Freigaben/„Alle Daten zeigen“, 9.6c Verbund-Geräte als Ort in Dateien (Vermittler, Busverträge, Lese-Vertrag im Verbund-Dienst, Oberfläche) (B34 aus #206) | UI-10 21.12. | offen/ui10-bereiche | 21.12.2026 |
 | FN-3 | Abschnitt 3 (Kern) abarbeiten, soweit ohne Gerät/Inhaber; Gerätebelege danach am G1 | FN 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/fn3-kern` | 21.12.2026 |
 | FN-9 | Abschnitt 9 (Dateien, Explorer, Medien, Platten) abarbeiten; Gerätebelege danach am G1 | FN 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/fn9-dateien` | 21.12.2026 |
 | FN-11 | Abschnitte 1 und 11 (Grundlage, Apps) abarbeiten; Gerätebelege danach am G1 | FN 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/fn11-apps` | 21.12.2026 |
