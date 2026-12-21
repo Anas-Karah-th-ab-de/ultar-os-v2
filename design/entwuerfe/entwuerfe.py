@@ -780,8 +780,12 @@ fails += ['banned wording: %s' % w for w in bad_ar]
 for n in NAMES:
     f = os.path.join(OUT, n); s = open(f, encoding='utf-8').read()
     rows_, text_ = META[n]
-    s = s.replace('<title>', '<title>FREIGEGEBEN vom Inhaber 21.12.2026 · ', 1)
-    s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="freigegeben vom Inhaber 21.12.2026; umsetzung offen; OFFEN-PLAN %s">' % rows_, 1)
+    if n in PENDING:
+        s = s.replace('<title>', '<title>ENTWURF – Freigabe durch den Inhaber offen · ', 1)
+        s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="entwurf; freigabe durch den inhaber offen; OFFEN-PLAN %s">' % rows_, 1)
+    else:
+        s = s.replace('<title>', '<title>FREIGEGEBEN vom Inhaber 21.12.2026 · ', 1)
+        s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="freigegeben vom Inhaber 21.12.2026; umsetzung offen; OFFEN-PLAN %s">' % rows_, 1)
     open(f, 'w', encoding='utf-8').write(s)
 
 GAP_X, GAP_Y = 80, 120
