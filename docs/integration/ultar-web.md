@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -251,3 +251,6 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
   stayed in the browser's own `/data/Downloads`, and the files app showed „Downloads“ empty.
   A finished download is set to 0644: the engine writes under the cell's umask 077, and the service for programs
   of other systems refused the 0600 `.deb` („cannot install this file from here“).
+- 2026-12-21 (FN-11, branch `offen/fn11-apps`): the address field's paragraph is left to right also in an Arabic
+  window (it showed `/https://…` on G1, 2026-12-18); Linux: `tests/typing.rs`
+  `the_address_field_is_left_to_right_in_an_arabic_window`; not seen on the device yet.

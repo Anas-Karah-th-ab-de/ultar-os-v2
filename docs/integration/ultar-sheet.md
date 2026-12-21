@@ -1,6 +1,6 @@
 # ultar-sheet – die Tabellenkalkulation
 
-Stand: 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
+Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -131,6 +131,9 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
   Runde nicht erneut): `cargo test -p ultar-launcher --test app_manifests` 2 und `--test handover_apps` 7 grün.
   Gegenprobe zum Klick: mit der alten Reihenfolge (Aktionen vor dem Zeiger) wählt derselbe Klick Zelle (12, 7).
 - Nicht gelaufen: am Gerät oder auf dem Ultar-Kern.
+- 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Linux): Esc in der Wiederherstellungsfrage ist keine Antwort – die Frage
+  wird wieder gezeigt, nichts wird verworfen (`tests/window_input.rs`
+  `unsaved_changes_survive_a_crash_and_are_offered_back`).
 
 ## Offen
 

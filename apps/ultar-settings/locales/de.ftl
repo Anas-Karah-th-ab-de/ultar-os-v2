@@ -107,6 +107,7 @@ app.settings.users.password = Kennwort ändern
 app.settings.users.password.name = Kennwort von {name} ändern
 app.settings.users.password.text = Das neue Kennwort zweimal eingeben.
 app.settings.users.password.short = Das Kennwort ist zu kurz: mindestens sechs Zeichen
+app.settings.users.password.weak = Das Kennwort ist zu leicht zu erraten: länger, ohne Namen, Wörter oder Tastaturreihen
 app.settings.users.remove = Entfernen
 app.settings.users.remove.name = Benutzer {name} entfernen
 app.settings.users.remove.current = Der angemeldete Benutzer kann nicht entfernt werden

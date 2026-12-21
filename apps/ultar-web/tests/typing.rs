@@ -227,3 +227,19 @@ fn a_remote_ends_and_begins_the_typing_in_a_field_of_the_window() {
     tap(&mut b, ENTER);
     assert_eq!(b.text_input(), Some(TEXT));
 }
+
+/// The address reads left to right in an Arabic window too: the field's paragraph is LTR (it
+/// showed `/https://…`, G1 18.12., OFFEN-PLAN 11.24 (d)); the window itself stays RTL.
+#[test]
+fn the_address_field_is_left_to_right_in_an_arabic_window() {
+    use ultar_ui::widgets::{TextDirection, Widget};
+    let b = browser(Lang::Ar, ThemeKind::Dark);
+    let field = b.chrome().address;
+    match b.ui().widget(field) {
+        Some(Widget::TextField(f)) => {
+            assert_eq!(f.direction, TextDirection::Ltr);
+            assert!(f.is_search(), "still the search field of the board");
+        }
+        _ => panic!("the address field is no text field"),
+    }
+}

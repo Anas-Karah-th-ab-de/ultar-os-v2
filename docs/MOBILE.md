@@ -158,6 +158,11 @@ ULTAR_MOBILE_OUT=/tmp/mobile cargo test -p ultar-mobile --test render   # Bildsc
   Mesh-Stellvertreter ruft `sysdialog.handoff`, ein Finger tippt Annehmen (Antwort `accept: true`) bzw.
   Ablehnen (`false`).
 
+Seit 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Linux): das Langdruck-Menü einer App hat am Ende „Details im Store“
+und „App entfernen…“ (wie `apps.app` der Desktop-Hülle; Wirkung `Effect::Store`, der Starter öffnet `store://app/<id>`
+bzw. `?action=remove`; Apps des Systems sind nicht entfernbar), Test `tests/arrange.rs`
+`the_menu_opens_the_apps_store_page_and_its_removal`.
+
 ## Aus dem ersten Ultar OS übernommen (dort auf dem A30 erprobt)
 
 | Funktion | Alt (`ultar-os`, `quick.rs`) | Neu (v2) |
