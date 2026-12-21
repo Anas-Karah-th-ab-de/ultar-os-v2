@@ -224,24 +224,38 @@ pub struct Entscheidung {
     pub spec_ctrl_benutzer: u64,
     /// SPEC_CTRL überhaupt schreiben (das MSR gibt es)
     pub spec_ctrl_schreiben: bool,
-    /// IBPB beim Wechsel zu einem Prozess mit anderer uid oder anderen Rechten
-    pub ibpb_wechsel: bool,
-    /// Rücksprungpuffer (RSB) beim Wechsel des Adressraums füllen
-    pub rsb_fuellen: bool,
+    /// beim Wechsel des Adressraums: IBPB bei anderer uid oder anderen Rechten, RSB füllen
+    pub wechsel: Wechsel,
     /// `verw` unmittelbar vor dem Rücksprung in den Benutzermodus
     pub verw: bool,
     /// KPTI: getrennte Benutzer-Seitentabellen (Meltdown) – nötig oder per Startschalter erzwungen
     pub kpti: bool,
-    /// BHI-Löschschleife bei jedem Eintritt aus dem Benutzermodus (eIBRS ohne `BHI_DIS_S`)
-    pub bhi_schleife: bool,
-    /// IBPB bei jedem Eintritt aus dem Benutzermodus (AMD Retbleed/SRSO ohne `SRSO_NO`)
-    pub ibpb_eintritt: bool,
+    /// bei jedem Eintritt aus dem Benutzermodus: BHI-Löschschleife, IBPB
+    pub eintritt: Eintritt,
     /// KPTI mit PCID (zwei Kennungen: Kern 0, Benutzer 0x800; `mov cr3` mit NOFLUSH)
     pub kpti_pcid: bool,
     /// KPTI mit INVPCID (eine Benutzer-Übersetzung gezielt verwerfen statt der ganzen Kennung)
     pub kpti_invpcid: bool,
     /// Zeilen der Übersicht: Name, Zustand
     pub zeilen: [(&'static str, Zustand); ZEILEN],
+}
+
+/// Was der Kern beim Wechsel des Adressraums tut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wechsel {
+    /// IBPB beim Wechsel zu einem Prozess mit anderer uid oder anderen Rechten
+    pub ibpb: bool,
+    /// Rücksprungpuffer (RSB) füllen
+    pub rsb_fuellen: bool,
+}
+
+/// Was der Kern bei jedem Eintritt aus dem Benutzermodus zusätzlich tut (`trap.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Eintritt {
+    /// BHI-Löschschleife (eIBRS ohne `BHI_DIS_S`)
+    pub bhi_schleife: bool,
+    /// IBPB (AMD Retbleed/SRSO ohne `SRSO_NO`)
+    pub ibpb: bool,
 }
 
 impl Entscheidung {
@@ -478,12 +492,10 @@ pub fn entscheiden(f: &Faehigkeiten, schalter: KptiSchalter) -> Entscheidung {
         spec_ctrl_kern: spec_kern,
         spec_ctrl_benutzer: spec_benutzer,
         spec_ctrl_schreiben: f.ibrs && spec_kern != 0,
-        ibpb_wechsel: f.ibpb,
-        rsb_fuellen: true,
+        wechsel: Wechsel { ibpb: f.ibpb, rsb_fuellen: true },
         verw,
         kpti,
-        bhi_schleife: bhi_schleife(f, v2),
-        ibpb_eintritt: ibpb_eintritt(f),
+        eintritt: Eintritt { bhi_schleife: bhi_schleife(f, v2), ibpb: ibpb_eintritt(f) },
         kpti_pcid,
         kpti_invpcid: kpti_pcid && f.seiten.invpcid,
         zeilen: zeilen(f, (kpti, kpti_pcid), v2, verw),

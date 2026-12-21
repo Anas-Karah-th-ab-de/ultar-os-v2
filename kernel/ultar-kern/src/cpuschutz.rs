@@ -185,8 +185,8 @@ pub unsafe fn anwenden() -> &'static Entscheidung {
     ULTAR_SPEC_KERN.store(e.spec_ctrl_kern as u32, Relaxed);
     ULTAR_SPEC_USER.store(e.spec_ctrl_benutzer as u32, Relaxed);
     ULTAR_IBRS_EIN.store((e.v2 == V2Modus::IbrsEintritt) as u8, Relaxed);
-    ULTAR_IBPB_EIN.store(e.ibpb_eintritt as u8, Relaxed);
-    ULTAR_BHI_SCHLEIFE.store(e.bhi_schleife as u8, Relaxed);
+    ULTAR_IBPB_EIN.store(e.eintritt.ibpb as u8, Relaxed);
+    ULTAR_BHI_SCHLEIFE.store(e.eintritt.bhi_schleife as u8, Relaxed);
     crate::kpti::ULTAR_KPTI.0.verw_an.store(e.verw as u8, Relaxed);
     let (f, _, _) = wahl();
     SPEK_JE_FADEN.store(ultar_cpu_schutz::spek::je_faden_noetig(f, e) as u8, Relaxed);
@@ -251,12 +251,12 @@ pub fn wechsel(gruppe: u64, uid: u32, rechte: u64) {
         return;
     }
     let schluessel = uid as u64 | (rechte << 32);
-    if e.ibpb_wechsel && LETZTER_SCHLUESSEL[cpu].swap(schluessel, Relaxed) != schluessel {
+    if e.wechsel.ibpb && LETZTER_SCHLUESSEL[cpu].swap(schluessel, Relaxed) != schluessel {
         // SAFETY: IA32_PRED_CMD exists when CPUID reports IBPB.
         unsafe { crate::paging::wrmsr(IA32_PRED_CMD, 1) };
         IBPB_ZAHL.fetch_add(1, Relaxed);
     }
-    if e.rsb_fuellen {
+    if e.wechsel.rsb_fuellen {
         rsb_fuellen();
     }
 }

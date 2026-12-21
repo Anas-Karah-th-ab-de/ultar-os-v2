@@ -65,7 +65,7 @@ fn alt_betroffen_bekommt_kpti() {
     assert!(e.spec_ctrl_schreiben);
     assert!(e.verw, "MDS ohne MDS_NO: VERW");
     assert_eq!(e.zustand("verw-mds"), Some(Zustand::An("VERW vor dem Ruecksprung")));
-    assert!(e.ibpb_wechsel && e.rsb_fuellen);
+    assert!(e.wechsel.ibpb && e.wechsel.rsb_fuellen);
     assert_eq!(e.zustand("bhi"), Some(Zustand::NichtNoetig("altes IBRS deckt BHI")));
     assert!(e.zustand("gds").unwrap().luecke());
     assert!(e.luecken() >= 1, "gds bleibt Lücke; kpti ist keine mehr");
@@ -157,7 +157,7 @@ fn alt_ohne_mikrocode() {
     assert!(!e.spec_ctrl_schreiben);
     assert!(e.zustand("spectre-v2-kern").unwrap().luecke());
     assert!(e.zustand("ibpb").unwrap().luecke());
-    assert!(e.rsb_fuellen, "RSB-Füllen braucht keinen Mikrocode");
+    assert!(e.wechsel.rsb_fuellen, "RSB-Füllen braucht keinen Mikrocode");
     assert!(matches!(e.zustand("verw-mds"), Some(Zustand::Ungeschuetzt(g)) if g.contains("MD_CLEAR")));
     assert!(e.verw, "VERW wird trotzdem versucht");
 }
@@ -170,7 +170,7 @@ fn arrow_lake_nur_das_noetige() {
     assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS | spec_ctrl::BHI_DIS_S);
     assert_eq!(e.spec_ctrl_benutzer, e.spec_ctrl_kern, "eIBRS: kein Umschalten beim Eintritt");
     assert!(!e.verw, "MDS_NO/TAA_NO/RFDS_NO: kein VERW");
-    assert!(e.ibpb_wechsel && e.rsb_fuellen);
+    assert!(e.wechsel.ibpb && e.wechsel.rsb_fuellen);
     assert_eq!(e.zustand("stibp"), Some(Zustand::NichtNoetig("eIBRS schliesst STIBP ein")));
     assert_eq!(e.zustand("ssbd"), Some(Zustand::NichtNoetig("SSB_NO")));
     assert_eq!(e.zustand("gds"), Some(Zustand::NichtNoetig("GDS_NO")));
@@ -192,14 +192,14 @@ fn eibrs_ohne_bhi_dis_s_ist_luecke() {
     let e = entscheiden(&f, KptiSchalter::Auto);
     // seit 21.12.2026: Löschschleife beim Eintritt statt Lücke; SPEC_CTRL bleibt ohne BHI_DIS_S
     assert_eq!(e.zustand("bhi"), Some(Zustand::An("Loeschschleife beim Eintritt (kein BHI_DIS_S)")));
-    assert!(e.bhi_schleife && !e.ibpb_eintritt);
+    assert!(e.eintritt.bhi_schleife && !e.eintritt.ibpb);
     assert_eq!(e.spec_ctrl_kern, spec_ctrl::IBRS);
     // mit BHI_DIS_S oder BHI_NO keine Schleife; altes IBRS deckt BHI
-    assert!(!entscheiden(&arrow_lake(), KptiSchalter::Auto).bhi_schleife);
+    assert!(!entscheiden(&arrow_lake(), KptiSchalter::Auto).eintritt.bhi_schleife);
     let mut n = f;
     n.msr.arch_cap = Some(n.msr.arch_cap.unwrap() | BHI_NO);
-    assert!(!entscheiden(&n, KptiSchalter::Auto).bhi_schleife);
-    assert!(!entscheiden(&skylake(), KptiSchalter::Auto).bhi_schleife);
+    assert!(!entscheiden(&n, KptiSchalter::Auto).eintritt.bhi_schleife);
+    assert!(!entscheiden(&skylake(), KptiSchalter::Auto).eintritt.bhi_schleife);
 }
 
 #[test]
@@ -238,10 +238,10 @@ fn profil_qemu64() {
     assert!(e.zustand("smep").unwrap().luecke());
     assert!(e.zustand("smap").unwrap().luecke());
     assert_eq!(e.v2, V2Modus::Keiner);
-    assert!(!e.spec_ctrl_schreiben && !e.ibpb_wechsel && e.rsb_fuellen && !e.verw);
+    assert!(!e.spec_ctrl_schreiben && !e.wechsel.ibpb && e.wechsel.rsb_fuellen && !e.verw);
     // AMD ohne IBPB: kein Schutz möglich, laut gemeldet
     assert!(e.zustand("amd-retbleed-srso").unwrap().luecke());
-    assert!(!e.ibpb_eintritt);
+    assert!(!e.eintritt.ibpb);
 }
 
 #[test]
@@ -277,11 +277,11 @@ fn amd_zen4_autoibrs() {
     assert!(!e.verw);
     // Zen 4 ohne SRSO_NO, mit IBPB: IBPB bei jedem Eintritt, keine Lücke mehr
     assert_eq!(e.zustand("amd-retbleed-srso"), Some(Zustand::An("IBPB bei jedem Eintritt (teuer)")));
-    assert!(e.ibpb_eintritt && !e.bhi_schleife);
+    assert!(e.eintritt.ibpb && !e.eintritt.bhi_schleife);
     assert_eq!(e.luecken(), 0);
     let e = entscheiden(&Faehigkeiten { amd_meldet: AmdMeldungen { srso_no: true, ..f.amd_meldet }, ..f }, KptiSchalter::Auto);
     assert_eq!(e.luecken(), 0);
-    assert!(!e.ibpb_eintritt);
+    assert!(!e.eintritt.ibpb);
 }
 
 #[test]
