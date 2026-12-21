@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
+Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -238,6 +238,8 @@ Taken over from the app's first round (base 7744e78); not checked again one by o
   `screens.rs` checks paint, mirroring and names, and writes pictures on request.
 
 ## Verification
+
+- 2026-12-21 (OFFEN 9.8b): `fs::archive::extract_one` (`fs/archive_one.rs`) takes one listed file out of a zip, tar (all packings), 7z or rar archive beside the archive under a free name and writes nothing else; a wrong password is `FsError::WrongPassword` (`files.error.wrong_password`, ar/en/de) instead of a damaged archive. Packing moved to `fs/archive_pack.rs` unchanged. Tests: `tests/archive_more.rs` `a_wrong_password_is_named_as_such`, `one_file_is_taken_out_beside_the_archive_and_nothing_else`, `one_file_of_a_7z_and_of_a_locked_archive_is_taken_out`, `tests/rar.rs` `one_file_of_a_rar_is_taken_out_beside_it` and the wrong-password check in `a_locked_rar_opens_only_with_the_right_password`; whole crate green. The dialog has no button for it yet (no board, OFFEN 9.3).
 
 `cargo test -p ultar-files`: unit tests (names, locations, areas, URIs,
 contract round trip), `tests/fsops.rs` (areas, symlink safety, copy policies, into-itself,

@@ -478,13 +478,20 @@ impl Launcher {
             Next::RestartAt(at) => (InstanceState::Backoff, Some(at)),
         };
         // the version before, kept for an app that was updated while it ran
-        if !core.live(&key.0) {
+        let gone = !core.live(&key.0);
+        if gone {
             core.sizes.forget(&key.0);
             if let Some(root) = &core.config.paths.apps.programs_root {
                 crate::programs::drop_old(root, &key.0);
             }
         }
         drop(core);
+        if gone {
+            // empty "save as" files and unfinished save copies it left (OFFEN 9.15)
+            let app = ultar_bus::messages::launcher::launcher_id(key.0.as_str());
+            self.handover
+                .app_ended(&crate::rightsfile::bus_identity(app));
+        }
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();
     }

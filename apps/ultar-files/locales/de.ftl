@@ -124,6 +124,7 @@ files.error.bad_record = Ein Eintrag des Papierkorbs ist beschädigt
 files.error.busy = Das Element wird benutzt
 files.error.cancelled = Angehalten
 files.error.io = Lesen oder Schreiben fehlgeschlagen
+files.error.wrong_password = Das Kennwort ist falsch
 files.error.service = Der Dienst ist gerade nicht erreichbar
 files.error.refused = Die Anfrage wurde abgelehnt
 files.error.folder_hint = Wähle links einen anderen Ort.
