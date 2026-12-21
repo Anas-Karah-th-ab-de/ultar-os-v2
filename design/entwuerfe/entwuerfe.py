@@ -1,10 +1,10 @@
-# ENTWURF – Freigabe Inhaber offen.
+# Tafeln – freigegeben vom Inhaber 21.12.2026 („Freigabe alle entwurf“), Umsetzung offen.
 # Tafel-Entwürfe für Zeilen von docs/OFFEN-PLAN.md, die auf eine Tafel warten (Auftrag des Inhabers 21.12.2026:
 # „Du entwirfst Tafeln, ich gebe frei“). Gleiche Bausteine und Werte wie die freigegebenen Tafeln
-# (design/boards/gen.py, design/tokens.toml, Stil „Ultar Klar“), aber getrennt abgelegt: nichts hier ist Vorgabe,
-# keine Tafel hier wird umgesetzt, bevor der Inhaber sie freigibt. Nach der Freigabe zieht eine Sitzung die Tafel
-# in design/boards (b12.py …), nimmt ihre Klicks in actions.py auf und erst dann in docs/ui/CLICKS.md und
-# design/conformance/coverage.toml.
+# (design/boards/gen.py, design/tokens.toml, Stil „Ultar Klar“), aber getrennt abgelegt, bis sie umgesetzt sind.
+# Ablauf der Umsetzung je Tafel: die Sitzung, die den Code baut, zieht die Tafel im selben Zweig nach design/boards
+# (b12.py …), nimmt ihre Klicks in actions.py, docs/ui/CLICKS.md und design/conformance/coverage.toml auf und nimmt
+# sie hier heraus – so bleibt die Konformanz-CI grün.
 #
 # Aufruf:  python3 design/entwuerfe/entwuerfe.py      -> project/*.dc.html, boards-layout.json, KLICKS.md, index.html
 #          python3 design/entwuerfe/vorschau.py       -> vorschau/*.png (Headless-Chrome, Schriften aus assets/fonts)
@@ -146,7 +146,7 @@ NEW = {
 }
 assert not set(NEW) & APPROVED, 'draft action already approved: %s' % sorted(set(NEW) & APPROVED)
 for k, (text, rowno) in NEW.items():
-    _actions.ACTIONS[k] = (text, 'ENTWURF %s' % rowno)
+    _actions.ACTIONS[k] = (text, 'TAF-1 %s' % rowno)
 
 # ---------- new icons of the drafts (same 24 grid and stroke; not yet in ultar-ui) ----------
 NEW_ICONS = {
@@ -166,7 +166,7 @@ def draft(name, theme='dark', rtl=True):
     begin(name + '.dc.html', theme, rtl)
 def done(title, w, h, body, rows, text):
     META[cx.name] = (rows, text)
-    out(title, w, h, body, 'ENTWURF – Freigabe Inhaber offen · ' + text, len({m[0] for m in META.values()}))
+    out(title, w, h, body, 'FREIGEGEBEN (Inhaber 21.12.2026) · ' + text, len({m[0] for m in META.values()}))
 
 def muted(s):
     return f'<span style="font-size: {f12}; color: {t.mute}">{tx(s)}</span>'
@@ -755,8 +755,8 @@ fails += ['banned wording: %s' % w for w in bad_ar]
 for n in NAMES:
     f = os.path.join(OUT, n); s = open(f, encoding='utf-8').read()
     rows_, text_ = META[n]
-    s = s.replace('<title>', '<title>ENTWURF – Freigabe Inhaber offen · ', 1)
-    s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="entwurf; freigabe inhaber offen; OFFEN-PLAN %s">' % rows_, 1)
+    s = s.replace('<title>', '<title>FREIGEGEBEN vom Inhaber 21.12.2026 · ', 1)
+    s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="freigegeben vom Inhaber 21.12.2026; umsetzung offen; OFFEN-PLAN %s">' % rows_, 1)
     open(f, 'w', encoding='utf-8').write(s)
 
 GAP_X, GAP_Y = 80, 120
@@ -770,15 +770,16 @@ for r_ in sorted({gen.boards[n]['row'] for n in NAMES}):
     y += hmax + GAP_Y
 json.dump(layout, open(os.path.join(DRAFTS, 'boards-layout.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 
-lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**ENTWURF – Freigabe Inhaber offen.** Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.',
-         'Diese Tafeln sind keine Vorgabe: nicht umsetzen, bevor der Inhaber die Tafel freigibt. Freigegebene Tafeln wandern nach `design/boards/`,',
-         'ihre Klicks nach `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml`.', '',
+lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**Alle Tafeln freigegeben vom Inhaber 21.12.2026** („Freigabe alle entwurf“, PR #199); Umsetzung offen. Erzeugt von `design/entwuerfe/entwuerfe.py`; nicht von Hand ändern.', '',
+         '**Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),',
+         'nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.',
+         'Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.', '',
          'Ansehen: `design/entwuerfe/index.html` im Browser öffnen (Vorschaubilder in `vorschau/`, die Tafeln selbst in `project/`).', '',
-         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NEU** = Vorschlag dieser Entwürfe (Text = vorgeschlagene Definition).', '',
-         '| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Freigabe |', '|---|---|---|---|---|']
+         'Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NEU** = neue Aktion dieser Tafeln (Text = freigegebene Definition; kommt bei der Umsetzung nach `actions.py`).', '',
+         '| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Status |', '|---|---|---|---|---|']
 for n in NAMES:
     rows_, text_ = META[n]
-    lines.append('| [%s](vorschau/%s.png) | %s | %s | %d | offen |' % (n[:-8], n[:-8], rows_, text_.replace('|', '/'), len(gen.CLICKS[n])))
+    lines.append('| [%s](vorschau/%s.png) | %s | %s | %d | freigegeben 21.12.2026, Umsetzung offen |' % (n[:-8], n[:-8], rows_, text_.replace('|', '/'), len(gen.CLICKS[n])))
 lines += ['', '## Neue Symbole (noch nicht in `ultar-ui`)', '', '| Name | Bedeutung | Pfad (24er Raster) |', '|---|---|---|']
 lines += ['| `%s` | %s | `%s` |' % (k, m, d) for k, (d, m) in NEW_ICONS.items()]
 total = 0
@@ -786,22 +787,22 @@ for n in NAMES:
     rows = gen.CLICKS[n]; total += len(rows)
     lines += ['', '## %s (%d)' % (n[:-8], len(rows)), '', '| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |', '|---|---|---|---|---|']
     for i, (lab, a) in enumerate(rows, 1):
-        st = 'vorhanden' if a in APPROVED else 'NEU (%s)' % NEW[a][1]
+        st = 'vorhanden' if a in APPROVED else 'NEU (%s, Definition freigegeben)' % NEW[a][1]
         lines.append('| %d | %s | `%s` | %s | %s |' % (i, lab.replace('|', '/'), a, _actions.ACTIONS[a][0].replace('|', '/'), st))
 used_new = {a for n in NAMES for _, a in gen.CLICKS[n] if a in NEW}
 assert used_new == set(NEW), 'draft actions defined but unused: %s' % sorted(set(NEW) - used_new)
 lines.insert(6, '')
-lines.insert(6, 'Gesamt: **%d Entwurfstafeln, %d klickbare Elemente**, davon %d neue Aktionen.' % (len(NAMES), total, len(NEW)))
+lines.insert(6, 'Gesamt: **%d Tafeln, %d klickbare Elemente**, davon %d neue Aktionen.' % (len(NAMES), total, len(NEW)))
 open(os.path.join(DRAFTS, 'KLICKS.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 
 warn = THEMES['dark'].warn
-cards_ = ''.join(f'<figure><figcaption><b>ENTWURF – Freigabe Inhaber offen</b> · <code>{n[:-8]}</code> · OFFEN-PLAN {META[n][0]}<br>{META[n][1]}</figcaption>'
+cards_ = ''.join(f'<figure><figcaption><b>FREIGEGEBEN vom Inhaber 21.12.2026</b> · Umsetzung offen · <code>{n[:-8]}</code> · OFFEN-PLAN {META[n][0]}<br>{META[n][1]}</figcaption>'
                  f'<a href="project/{n}"><img loading="lazy" src="vorschau/{n[:-8]}.png" alt="{n[:-8]}"></a></figure>' for n in NAMES)
 open(os.path.join(DRAFTS, 'index.html'), 'w', encoding='utf-8').write(
-    '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ultar OS – Tafel-Entwürfe (Freigabe Inhaber offen)</title>'
+    '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ultar OS – Tafeln (freigegeben 21.12.2026, Umsetzung offen)</title>'
     f'<style>body{{margin:0;padding:2em;font-family:"Noto Sans",sans-serif;background:{THEMES["dark"].ground};color:{THEMES["dark"].text}}}'
     f'figure{{margin:0 0 3em}}figcaption{{padding:.6em 1em;border-inline-start:.4em solid {warn};margin-bottom:.6em}}img{{max-width:100%;border:{HAIR} solid {THEMES["dark"].line}}}a{{color:{THEMES["dark"].accent_text if hasattr(THEMES["dark"], "accent_text") else THEMES["dark"].acctext}}}</style></head>'
-    f'<body><h1>Ultar OS – Tafel-Entwürfe</h1><p>{len(NAMES)} Entwürfe für blockierte Zeilen in <code>docs/OFFEN-PLAN.md</code>. Keiner ist freigegeben. Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
+    f'<body><h1>Ultar OS – Tafeln (freigegeben 21.12.2026)</h1><p>{len(NAMES)} Tafeln für blockierte Zeilen in <code>docs/OFFEN-PLAN.md</code>, alle freigegeben vom Inhaber am 21.12.2026; Umsetzung offen (Ablauf in <code>KLICKS.md</code>). Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
 
 for m in fails: print('FAIL', m)
 print('entwuerfe: %d boards, %d clickable elements, %d new actions, %d new icons, %d failures' % (len(NAMES), total, len(NEW), len(NEW_ICONS), len(fails)))
