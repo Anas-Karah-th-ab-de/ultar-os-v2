@@ -111,7 +111,9 @@ Linux 21.12.2026 (Server 192.168.10.163): `cargo test -p ultar-camera` mit `test
 stumm; Nein → stumm, keine zweite Frage), `ultar-mjpeg` `sound_is_a_second_stream_between_the_pictures`,
 `ultar-playback` `a_recording_with_sound_gives_the_same_pictures`, `ultar-audiod` `tests/camera_mic_process.rs`
 (echter Dienst: vor dem Ja und nach Nein wird der Aufnahme-Strom abgewiesen, „Dieses Mal“ endet mit dem Strom, „Immer“
-fragt nicht erneut; Gegenprobe ohne `app.camera.mic`: nie Aufnahme, keine Frage). Am Gerät nicht gelaufen.
+fragt nicht erneut; Gegenprobe ohne `app.camera.mic`: nie Aufnahme, keine Frage), `ultar-busd` (Regeln der ausgelieferten
+Bus-Policy). QEMU/KVM 21.12.2026: `dienste-e2e.sh` startet `audiod` mit der ausgelieferten Datei (`app.camera:launcher`):
+`DIENSTE: ALLES OK` (keine Kamera in QEMU, also keine Aufnahme). Am Gerät nicht gelaufen.
 
 * Nachfrage je App (05.12.2026, Linux): `cargo test -p ultar-camerad` (19 Modultests, darunter `grants`; `tests/process.rs`
   `a_system_app_gets_pictures_only_after_the_person_allowed_it`: echter Dienst und Vermittler, „Nein“ → `denied`,
