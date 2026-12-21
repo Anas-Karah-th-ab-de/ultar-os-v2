@@ -57,6 +57,8 @@ pub enum Effect {
     Camera,
     /// Voice search (the assistant).
     Voice,
+    /// Install the helper's language model (`model.install`; the service asks first).
+    ModelInstall(String),
     /// Switch a radio or mode.
     Set(Toggle, bool),
     /// Screen brightness in percent.
@@ -227,6 +229,9 @@ impl MobileApp {
                 ActionKind::Selected(i) if Some(node) == self.built.targets => {
                     changed |= self.click(Click::MeshChoose(i), &mut effects);
                 }
+                ActionKind::Selected(i) if Some(node) == self.built.tiers => {
+                    changed |= self.click(Click::ModelTier(i), &mut effects);
+                }
                 ActionKind::Submitted if Some(node) == self.built.wifi_password => {
                     changed |= self.join(&mut effects)?;
                 }
@@ -324,6 +329,9 @@ pub fn apply_click(
     per_page: usize,
     effects: &mut Vec<Effect>,
 ) -> bool {
+    if let Some(changed) = assistant_click(m, &click, effects) {
+        return changed;
+    }
     if let Some(effect) = platform_only(&click) {
         effects.push(effect);
         if matches!(
@@ -568,6 +576,31 @@ pub fn drag_click(click: Option<&Click>, delta: Point) -> Option<Click> {
         }
         _ => None,
     }
+}
+
+/// The helper's sheet (board CompactHelperModel): voice search opens it while the helper has no
+/// model of its own; choose a size, install, later. `None` for every other click.
+fn assistant_click(m: &mut Mobile, click: &Click, effects: &mut Vec<Effect>) -> Option<bool> {
+    let card = &mut m.assistant;
+    Some(match click {
+        Click::Voice if card.wanted() => {
+            m.go(Screen::Helper);
+            true
+        }
+        Click::ModelTier(i) => card.choose(*i),
+        Click::ModelInstall => {
+            if let Some(p) = card.choice().filter(|_| !card.busy()) {
+                effects.push(Effect::ModelInstall(p.id.clone()));
+            }
+            false
+        }
+        Click::ModelLater => {
+            card.later = true;
+            m.go(Screen::Home);
+            true
+        }
+        _ => return None,
+    })
 }
 
 /// What a click asks of the platform alone, without changing the shell.

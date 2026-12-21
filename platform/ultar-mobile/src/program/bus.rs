@@ -63,6 +63,8 @@ struct Topics {
     vpn: Option<TypedSubscription<VpnState>>,
     signs: SignTopics,
     mesh: Option<TypedSubscription<mesh::MeshState>>,
+    /// The model packs of the helper (`model.state`, board CompactHelperModel).
+    models: Option<TypedSubscription<ultar_bus::messages::model::ModelState>>,
     progress: Option<TypedSubscription<mesh::HandoffProgress>>,
     received: Option<TypedSubscription<ultar_bus::messages::mesh_received::FileReceived>>,
 }
@@ -152,6 +154,7 @@ impl Link {
                 facts: client.subscribe().ok(),
             },
             mesh: client.subscribe().ok(),
+            models: client.subscribe().ok(),
             progress: client.subscribe().ok(),
             received: client.subscribe().ok(),
         };
@@ -313,6 +316,10 @@ impl Link {
             m.mesh.state = Some(state);
             changed = true;
         }
+        while let Some(state) = next(&t.models) {
+            m.assistant.set(state);
+            changed = true;
+        }
         while let Some(p) = next(&t.progress) {
             m.mesh.progress(&p, m.now_ms);
             changed = true;
@@ -462,6 +469,13 @@ impl Link {
             Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
             Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
             Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
+            // the model-pack service asks the administrator in the system dialog itself
+            Effect::ModelInstall(id) => c
+                .call(
+                    &ultar_bus::messages::model::Install { id: id.clone() },
+                    CALL,
+                )
+                .map(|_| ()),
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),

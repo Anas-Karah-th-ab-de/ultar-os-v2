@@ -32,20 +32,22 @@ const MODELS: &str = "/data/ultar/voice/models";
 const PORT: u16 = 38_080;
 const THREADS: u32 = 4;
 
+/// The options of the command line.
+const OPTIONS: [&str; 9] = [
+    "state",
+    "models",
+    "npu-models",
+    "whisper",
+    "espeak",
+    "espeak-data",
+    "port",
+    "threads",
+    "selection",
+];
+
 fn main() -> ExitCode {
     npu_build();
-    let options = [
-        "state",
-        "models",
-        "npu-models",
-        "whisper",
-        "espeak",
-        "espeak-data",
-        "port",
-        "threads",
-        "selection",
-    ];
-    ultar_svckit::main("ultar-voiced", &options, None, |args, _| {
+    ultar_svckit::main("ultar-voiced", &OPTIONS, None, |args, _| {
         let state = args.required_path("state").map_err(|_| Msg::BadArguments)?;
         let path = |name: &str, default: &str| -> Result<PathBuf, Msg> {
             Ok(args

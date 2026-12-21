@@ -17,8 +17,15 @@ pub enum Click {
     Status,
     /// Home: the search field.
     Search,
-    /// Home: voice search (the assistant).
+    /// Home: voice search (the assistant). Without a model of its own the helper's sheet
+    /// opens with the model card first (board CompactHelperModel).
     Voice,
+    /// Helper sheet: the size of the model (`model.tier`, index of the offered sizes).
+    ModelTier(usize),
+    /// Helper sheet: install the chosen size (`model.install`).
+    ModelInstall,
+    /// Helper sheet: close the card for now (`model.later`).
+    ModelLater,
     /// An app of the grid, the dock, the search or the recents.
     App(String),
     /// An entry of an app's menu (long press on the grid, the dock, a folder, "All apps"):

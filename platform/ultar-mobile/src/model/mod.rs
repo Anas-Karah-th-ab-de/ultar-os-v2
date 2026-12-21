@@ -2,6 +2,7 @@
 //! functions, so that views and clicks are tested without a compositor.
 
 pub mod apps;
+pub mod assistant;
 pub mod drag;
 pub mod home;
 pub mod mesh;
@@ -32,6 +33,8 @@ pub enum Screen {
     Apps,
     /// An open folder of the home screen ([`Launcher::folder`]).
     Folder,
+    /// The helper's sheet with the model card (board CompactHelperModel).
+    Helper,
 }
 
 /// What the quick settings show in place of their tiles (UI plan §3.4: a tile's arrow opens
@@ -155,6 +158,8 @@ pub struct Mobile {
     pub power_menu: bool,
     /// The device mesh.
     pub mesh: mesh::Mesh,
+    /// The language model of the helper's sheet (board CompactHelperModel).
+    pub assistant: assistant::ModelCard,
     /// The apps' windows, bottom to top.
     pub windows: Vec<Window>,
     /// Now in milliseconds since the epoch (notices end by it).
@@ -292,7 +297,8 @@ impl Mobile {
             | Screen::Search
             | Screen::Mesh
             | Screen::Apps
-            | Screen::Folder => self.go(Screen::Home),
+            | Screen::Folder
+            | Screen::Helper => self.go(Screen::Home),
             Screen::Home | Screen::Lock => {}
         }
     }

@@ -270,3 +270,18 @@ mobile.dialog.forget.one.text = "{ $entry }" is deleted from this device. This c
 mobile.dialog.forget.all = Forget all notes and tasks?
 mobile.dialog.forget.all.text = Everything the assistant knows is deleted from this device. This cannot be undone.
 mobile.dialog.forget.yes = Forget
+
+# The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
+mobile.helper.title = Assistant
+mobile.model.title = The assistant thinks on this device
+mobile.model.device = { $ram } memory · { $free } free
+mobile.model.tiers = Size of the model
+mobile.model.fit.best = Best for this phone ★
+mobile.model.fit.fits = Fits
+mobile.model.fit.memory = Not enough memory
+mobile.model.fit.graphics = No suitable graphics unit
+mobile.model.fit.space = Not enough free space
+mobile.model.fit.addition = An addition to a model, never alone
+mobile.model.system = The system asks before installing · packs are signed and checked before use
+mobile.model.install = Install { $name }
+mobile.model.later = Later

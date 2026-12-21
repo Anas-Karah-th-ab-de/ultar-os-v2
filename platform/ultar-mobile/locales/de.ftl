@@ -270,3 +270,18 @@ mobile.dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelösch
 mobile.dialog.forget.all = Alle Notizen und Aufgaben vergessen?
 mobile.dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
 mobile.dialog.forget.yes = Vergessen
+
+# The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
+mobile.helper.title = Assistent
+mobile.model.title = Der Assistent denkt auf diesem Gerät
+mobile.model.device = { $ram } Speicher · { $free } frei
+mobile.model.tiers = Größe des Modells
+mobile.model.fit.best = Am besten für dieses Handy ★
+mobile.model.fit.fits = Passt
+mobile.model.fit.memory = Zu wenig Speicher
+mobile.model.fit.graphics = Keine passende Grafikeinheit
+mobile.model.fit.space = Zu wenig freier Platz
+mobile.model.fit.addition = Zusatz zu einem Modell, nie allein
+mobile.model.system = Das System fragt vor dem Installieren · Pakete sind signiert und werden vor Gebrauch geprüft
+mobile.model.install = { $name } installieren
+mobile.model.later = Später
