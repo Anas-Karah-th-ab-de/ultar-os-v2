@@ -96,9 +96,10 @@ out('الهاتف – المساعد: النموذج', PW, PH, statusbar() + scr
 # 5.14c – installer, step 8 › Assistant: size and source of the model packs
 # =====================================================================================================
 begin('InstallerModelTier.dc.html')
+# Three tiers as in docs/architecture/adr-modellpakete.md §3 (klein, standard, gross; `extra` is never offered alone).
 I_T = 'installer.model.tier'
 itiers = radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', False, 'يناسب', a=I_T) + tier('قياسي · 5.8 GB', 'محادثة، تلخيص، العربية والإنجليزية', True, 'الأنسب لهذا الجهاز ★', a=I_T)
-                    + tier('كبير · 22.6 GB', 'نصوص طويلة وبرمجة', False, 'الذاكرة لا تكفي', 'danger', 'disabled', a=I_T) + tier('ممتاز · 48 GB', 'للأجهزة ذات بطاقة رسوميات كبيرة', False, 'لا توجد بطاقة رسوميات مناسبة', 'danger', 'disabled', a=I_T), column=True)
+                    + tier('كبير · 36.2 GB', 'نصوص طويلة وبرمجة', False, 'الذاكرة لا تكفي', 'danger', 'disabled', a=I_T), column=True)
 icontent = (f'<div style="display: flex; gap: {s4}; align-items: flex-start"><div style="flex: 1; min-width: 0">{itiers}</div><div style="width: {g(90)}; flex: none; display: flex; flex-direction: column; gap: {s3}">'
             + card(row('هذا الجهاز', '16 GB ذاكرة · Intel Arc · 412 GB متاحة على القرص', '', last=True, icon='device'))
             + card(row('التحكّم الصوتي «Hey KM»', 'يضيف نموذج الصوت · 0.4 GB', switch(True, 'التحكّم الصوتي', 'installer.model.voice'), last=True, icon='mic'))

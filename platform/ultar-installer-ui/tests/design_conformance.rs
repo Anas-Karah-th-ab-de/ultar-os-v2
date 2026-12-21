@@ -195,9 +195,8 @@ fn model_page(board: &str) -> Option<ultar_installer_ui::assistant::AssistantPag
     }
 }
 
-/// The board's device: 16 GB and the three tiers a pack can have (`klein`, `standard`, `gross`;
-/// the board's fourth card, a tier for large graphics units, has no pack format and stays
-/// MISSING in known-boards.txt).
+/// The board's device: 16 GB and the three tiers of a pack (`klein`, `standard`, `gross`;
+/// docs/architecture/adr-modellpakete.md §3).
 fn model_setup(
     page: ultar_installer_ui::assistant::AssistantPage,
 ) -> ultar_installer_ui::assistant::AssistantSetup {
@@ -213,7 +212,7 @@ fn model_setup(
         vec![
             pack("klein", 2_100_000_000, Fit::Fits { best: false }),
             pack("standard", 5_800_000_000, Fit::Fits { best: true }),
-            pack("gross", 22_600_000_000, Fit::Memory(32_768)),
+            pack("gross", 36_200_000_000, Fit::Memory(40_960)),
         ],
         16_384,
         true,

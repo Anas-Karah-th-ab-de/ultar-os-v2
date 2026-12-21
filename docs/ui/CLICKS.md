@@ -2370,25 +2370,24 @@ Total: **1114 clickable elements on 37 boards**, 199 distinct actions, 72 of the
 | 43 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
 | 44 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
 
-## InstallerModelTier (15)
+## InstallerModelTier (14)
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
 | 1 | صغير · 2.1 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
 | 2 | قياسي · 5.8 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
-| 3 | كبير · 22.6 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
-| 4 | ممتاز · 48 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
-| 5 | التحكّم الصوتي | `installer.model.voice` | Switch: voice control "Hey KM" (adds the voice model). | NEW |
-| 6 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 7 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 8 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 9 | الخطوة 4: الشبكة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 10 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 11 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 12 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 13 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
-| 14 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
-| 15 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
+| 3 | كبير · 36.2 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
+| 4 | التحكّم الصوتي | `installer.model.voice` | Switch: voice control "Hey KM" (adds the voice model). | NEW |
+| 5 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 6 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 7 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 8 | الخطوة 4: الشبكة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 9 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 10 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 11 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 12 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 13 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
+| 14 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 
 ## InstallerModelSource (13)
 
