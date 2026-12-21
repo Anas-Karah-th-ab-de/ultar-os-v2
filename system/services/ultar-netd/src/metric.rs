@@ -43,6 +43,15 @@ impl Mode {
     }
 }
 
+/// The power service's state, when `event` is one (`power.state`).
+pub fn power_of(event: &ultar_bus::RawEvent) -> Option<ultar_bus::messages::power::PowerState> {
+    use ultar_bus::Topic;
+    let topic = ultar_bus::messages::power::PowerState::TOPIC;
+    (event.topic == topic)
+        .then(|| event.decode().ok())
+        .flatten()
+}
+
 /// Surcharge: no internet behind the router.
 pub const NO_INTERNET: u32 = 1000;
 /// Surcharge: metered connection.
@@ -113,6 +122,8 @@ pub fn metric(c: &Candidate, mode: Mode) -> u32 {
 pub struct Chooser {
     current: Option<String>,
     rival: Option<(String, u64)>,
+    /// The device's state that moves the choice (energy saving).
+    pub mode: Mode,
 }
 
 impl Chooser {

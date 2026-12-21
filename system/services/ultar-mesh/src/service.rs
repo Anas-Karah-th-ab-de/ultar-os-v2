@@ -15,8 +15,8 @@ use ultar_bus::messages::launcher::{List, Role, Start};
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::mesh::{
     ClipboardSet, Done, HandoffAnswer, HandoffIncoming, HandoffSend, HandoffTargets, MeshState,
-    OfferCancel, PairBegin, PairJoin, RelayState, RelayStatus, SendFile, SetActivity, SetEnabled,
-    SetRights, TargetList, Unpair, SERVICE,
+    OfferCancel, PairBegin, PairJoin, RelayStatus, SendFile, SetActivity, SetEnabled, SetRights,
+    TargetList, Unpair, SERVICE,
 };
 use ultar_bus::messages::mesh_calls::{
     CallAnswer, CallAudioIn, CallEnd, CallOffer, CallOffered, NoteMirror,
@@ -57,16 +57,16 @@ pub struct MeshService {
     events: mpsc::Sender<NetEvent>,
     keys: Keys,
     listen: Listen,
-    net: Option<Net>,
+    pub(crate) net: Option<Net>,
     /// The relay state that was logged last.
-    relay_seen: Option<crate::relay::State>,
+    pub(crate) relay_seen: Option<crate::relay::State>,
     /// The person's files go through the launcher ([`MeshService::with_launcher_files`]).
     pub(crate) launcher_files: bool,
     /// The folder the person chose for received files ([`crate::inbox`]).
     pub(crate) received_into: Arc<crate::inbox::ChosenFolder>,
     last: Option<MeshState>,
     /// What was published last on `mesh.relay`.
-    last_relay: Option<RelayStatus>,
+    pub(crate) last_relay: Option<RelayStatus>,
     pub(crate) view: crate::viewbus::ViewHost,
     pub(crate) clip: crate::clip_service::ClipHost,
 }
@@ -190,23 +190,6 @@ impl MeshService {
         }
     }
 
-    /// Says in the log when the relay connection changes, and why it is not up (no token,
-    /// no binding, refused): a device that is not at the relay does not fail silently.
-    fn note_relay(&mut self, bus: &Bus<'_, Self>) {
-        let now = self.net.as_ref().and_then(Net::relay_state);
-        if now == self.relay_seen {
-            return;
-        }
-        self.relay_seen = now;
-        if let Some(state) = now {
-            let level = match state {
-                crate::relay::State::Online | crate::relay::State::Offline => Level::Info,
-                _ => Level::Warn,
-            };
-            bus.log(Record::new(level, state.log_key()));
-        }
-    }
-
     fn set_enabled(&mut self, on: bool, bus: &Bus<'_, Self>) -> bool {
         if on {
             let effects = self.runtime.set_enabled(true);
@@ -325,20 +308,7 @@ impl MeshService {
             bus.retain(&now);
             self.last = Some(now);
         }
-        let relay = self.relay_status();
-        if self.last_relay.as_ref() != Some(&relay) {
-            bus.retain(&relay);
-            self.last_relay = Some(relay);
-        }
-    }
-
-    /// The relay and the refused devices as `mesh.relay` says them.
-    pub fn relay_status(&self) -> RelayStatus {
-        let relay = self.net.as_ref().and_then(Net::relay_state);
-        RelayStatus {
-            relay: relay.map_or(RelayState::None, crate::relay::State::on_bus),
-            refused: self.runtime.node.refused_peers(),
-        }
+        self.publish_relay(bus);
     }
 
     pub(crate) fn act(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {

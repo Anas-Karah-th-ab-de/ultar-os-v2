@@ -44,6 +44,9 @@ pub struct Offers {
     pub(crate) next: u64,
     sent: BTreeMap<u64, Sent>,
     pub(crate) received: BTreeMap<u64, Received>,
+    /// Files larger than this are hashed off the service loop ([`Node::set_hash_at_once`];
+    /// `None`: [`transfer::HASH_AT_ONCE`]).
+    hash_at_once: Option<u64>,
 }
 
 /// The activity under the id the launcher knows the app by (surfaces say
@@ -200,7 +203,7 @@ impl Node {
     /// when there is a gate (this service then reaches no folder of the person and can
     /// name no file), else opened by this service at `path` inside its shared folders.
     fn outgoing(&self, path: &str) -> Option<transfer::Prepared> {
-        let at_once = self.hash_at_once;
+        let at_once = self.offers.hash_at_once.unwrap_or(transfer::HASH_AT_ONCE);
         match &self.gate {
             Some(gate) => {
                 let (file, name) = gate.open(path)?;
@@ -216,7 +219,7 @@ impl Node {
     /// Files larger than `bytes` are hashed in a thread of their own
     /// ([`transfer::HASH_AT_ONCE`] unless changed here, for tests).
     pub fn set_hash_at_once(&mut self, bytes: u64) {
-        self.hash_at_once = bytes;
+        self.offers.hash_at_once = Some(bytes);
     }
 
     /// Offers whose file finished hashing are sent now; one that could not be hashed
