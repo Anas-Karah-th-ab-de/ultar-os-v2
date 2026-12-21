@@ -9528,6 +9528,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-folderwatch"
+version = "0.9.10"
+dependencies = [
+ "serde",
+ "ultar-bus",
+ "ultar-service",
+ "ultar-svckit",
+]
+
+[[package]]
 name = "ultar-foreign"
 version = "0.9.10"
 dependencies = [
