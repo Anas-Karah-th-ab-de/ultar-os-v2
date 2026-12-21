@@ -324,6 +324,18 @@ one and passes none on. Waiting time 150 s.
 - In the contract (`messages/mesh.rs`): `Grant` (another name for `Right`, for surface code), `Peer::new`,
   `Peer::grants`, `Peer::set_grants`, `SetRights::of`.
 
+### Settings: relay, refused devices and the QR code (UI-6, 2026-12-21)
+
+Settings › Mesh reads `mesh.relay` (`MeshPort::relay`): while this device uses a relay, a row "Route over the
+internet" under the switch says its state (`RelayState`, board *SettingsMeshReason*). A paired device that the
+mesh refused (its device key no longer proves the pairing) is shown with the paired devices as "Refused" with
+the reason and "Pair again" (`mesh.near.pair` for that device: the dialog for its new code), not among the
+devices in reach. Not shown: whether a device is reached over the relay (`Peer` does not say). The dialog
+"Pair a device" shows the QR code of `PairJoin::link` (this device's id and the code, 192 points) beside the
+digits (board *MeshPairQR*); on a phone below them, with "Scan another device's code" (`mesh.pair.scan`:
+starts the camera, which hands the link back; board *CompactMeshPairQR*). Pairing still needs the person's
+confirmation on the joining device.
+
 ### Limits
 
 - Two real devices have never been paired; the real account server and ARM64 are untested.
@@ -378,6 +390,11 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
 - Binding: `src/binding.rs` 3, `src/trust.rs` 2, `tests/binding.rs` 11 (ten with wired nodes, one over real
   sockets and the real Noise channel with the account service's file); `ultar-cloud` 2 (format, signature),
   `ultar-accountd` `mesh_bind` 4 (write, follow, withdraw).
+- Settings (UI-6, Linux 2026-12-21): `apps/ultar-settings/tests/mesh_reason.rs` – relay row in every state,
+  refused device with reason and "Pair again" (counter-check: without `mesh.relay` it stays a device in reach),
+  the pairing dialog's QR code read back from the rendered picture with a QR reader (counter-check: no code
+  before the dialog), the phone's scan button (none in the wide dialog); `apps/ultar-camera/tests/board_qr.rs`
+  reads the QR codes of the boards (counter-check: the drafts' sample pattern is no code).
 - Relay and server: server `src/mesh_binding.rs` 3, `src/migrate.rs` 1, `tests/verbund_binding.rs` 5 (valid →
   entered; missing, empty, another account, unknown device key, another mesh key, cut, changed, too long,
   another device than the token's → refused without an entry, each over HTTP and relay; removed device; entry

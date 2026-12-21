@@ -97,6 +97,10 @@ comes from the build's description in the portal (`docs/integration/portal-publi
 The Store's manifest declares a background service (`[service]`, permission `background`).
 The launcher starts it once after a sign-in – and right after an installation that brings
 one – so nobody has to open the Store to learn about updates.
+Since 2026-12-21 (UI-6, board *CompactUpdateNotice*) the notification "App updates available" has two
+buttons: "Show" (opens the Updates page) and "Later" (the notification goes, nothing else happens); the
+notification "Apps updated" keeps "Show" only. The phone shell shows a notification's buttons since then too
+(`platform/ultar-mobile`, `notify.invoke`).
 
 - **Check:** first 90 s after the start, then every 30 min and on a changed `updates.*`
   setting or connection; the signed catalogue is loaded at most every 6 h, from the same
@@ -166,6 +170,20 @@ Behaviour notes:
 - **`store.retry`** reloads the catalogue (offline and error surfaces).
 - **`store.offline`** opens Offline sources; `store.source.use` switches the
   active signed catalogue (USB stick / folder).
+
+### Versions and going back (board *StoreVersions*, OFFEN-PLAN 2.13; UI-6, 2026-12-21)
+
+The app page of an installed app asks the launcher for its versions (`Command::History` →
+`launcher.history`, `src/backend/versions.rs`) and shows the card "Versions" (`src/view/versions.rs`): each
+version once, newest first – installed, kept on this device (button "Go back to <version>", `store.rollback`) or
+not kept. The model is `src/versions.rs` (`AppHistory::rows`, `PageAsks`: the questions of the page and the
+open app's history; an answer for another page is dropped). "Go back to …" asks first ("Go back to <app>
+<version>?", data and settings stay; Escape and Enter cancel); only "Go back" (`store.rollback.confirm`) sends
+`launcher.rollback` (`OpKind::Rollback`), with the removal's long timeout: the launcher asks an administrator in
+the system dialog every time the Store goes back (`launcher.confirm.rollback`) and returns only to the version it
+kept (same signer, key not revoked, manifest checked again). Afterwards the installed list and the history are
+read again. Rights: `launcher.history`, `launcher.rollback` for `app.store` in `rootfs/etc/ultar/bus-policy.toml`
+and in `ultar-app.toml`. Not on a device yet.
 
 ### Sizes of installed apps
 
@@ -343,6 +361,7 @@ version; later files: `tests/progress.rs`, `tests/no_space.rs`, `tests/space_bus
 | `tests/logic.rs` (13) | the built-in catalogue (9 board components – no runtime component among them –, permissions, requirements), the release's component entries found by file type (`.deb`, `.exe`, `.msi`, `.apk`), search behaviour, surface transitions |
 | `tests/transitions.rs` + `transitions2.rs` (18) | every action/event of the model: areas, back, install gating (requirement, package), no-space, free selection, cancel, update-all chain |
 | `tests/clicks.rs` (19) | every board `store.*` driven through real pointer/key events on the headless tree |
+| `tests/versions.rs` (8, 2026-12-21) | board *StoreVersions*: the card newest first with one way back, the question before anything is sent, cancel, confirm (installed version and history read again), a refused way back; two over a real bus with the launcher double under the shipped policy and the counter-check without the two rules (Linux 2026-12-21) |
 | `tests/flow.rs` (8) | full command→backend→event loops: boot, offline boot, install success/refusal, no-space→free→continue, remove with data choice, search flow, log flow |
 | `tests/screens.rs` (7) | every page × every state rendered headless in ar+en × dark+light, desktop 1280×800 and phone 360×800; board strings asserted verbatim; no unresolved keys |
 
