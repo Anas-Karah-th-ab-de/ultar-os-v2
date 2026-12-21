@@ -100,7 +100,8 @@ fn the_wide_contacts_have_every_element_of_their_board() {
     let (mut a, _) = board_app(WIDE);
     opens_contacts(&mut a);
     // the board shows the card of ليلى حداد
-    click(&mut a, node_of(&a, Click::ContactOpen(4)));
+    let node = node_of(&a, Click::ContactOpen(4));
+    click(&mut a, node);
     check_board("PhoneContacts", &mut a);
     // counter-check: without a chosen contact the card's buttons are missing
     let (mut a, _) = board_app(WIDE);
@@ -186,7 +187,8 @@ fn phone_contacts_open_shows_the_card_at_the_end_or_as_a_page() {
 fn phone_contacts_call_and_video_call_the_contact() {
     let (mut a, _) = board_app(WIDE);
     opens_contacts(&mut a);
-    click(&mut a, node_of(&a, Click::ContactOpen(4)));
+    let node = node_of(&a, Click::ContactOpen(4));
+    click(&mut a, node);
     click_action(&mut a, "phone.contacts.call");
     assert_eq!(
         a.port().sent.last().cloned(),
@@ -197,7 +199,8 @@ fn phone_contacts_call_and_video_call_the_contact() {
         }))
     );
     opens_contacts(&mut a);
-    click(&mut a, node_of(&a, Click::ContactOpen(4)));
+    let node = node_of(&a, Click::ContactOpen(4));
+    click(&mut a, node);
     let video = node_of(&a, Click::ContactVideo(4));
     click(&mut a, video);
     assert_eq!(
@@ -210,7 +213,8 @@ fn phone_contacts_call_and_video_call_the_contact() {
     );
     // a mobile number has no video call: the button is off and sends nothing
     opens_contacts(&mut a);
-    click(&mut a, node_of(&a, Click::ContactOpen(3)));
+    let node = node_of(&a, Click::ContactOpen(3));
+    click(&mut a, node);
     let video = node_of(&a, Click::ContactVideo(3));
     assert!(a.ui_ref().is_disabled(video));
     let sent = a.port().sent.len();
@@ -222,7 +226,8 @@ fn phone_contacts_call_and_video_call_the_contact() {
 fn phone_contacts_edit_opens_the_form_with_name_and_number() {
     let (mut a, _) = board_app(WIDE);
     opens_contacts(&mut a);
-    click(&mut a, node_of(&a, Click::ContactOpen(4)));
+    let node = node_of(&a, Click::ContactOpen(4));
+    click(&mut a, node);
     click_action(&mut a, "phone.contacts.edit");
     assert!(
         matches!(&a.model().dialog, Some(Dialog::Contact(d)) if d.id == Some(4) && d.name == "ليلى حداد" && d.number == "UOS-4821-7730")
@@ -233,7 +238,8 @@ fn phone_contacts_edit_opens_the_form_with_name_and_number() {
 fn phone_contacts_remove_asks_first_and_keeps_the_calls() {
     let (mut a, store) = board_app(WIDE);
     opens_contacts(&mut a);
-    click(&mut a, node_of(&a, Click::ContactOpen(4)));
+    let node = node_of(&a, Click::ContactOpen(4));
+    click(&mut a, node);
     click_action(&mut a, "phone.contacts.remove");
     assert!(
         matches!(&a.model().dialog, Some(Dialog::RemoveContact { id: 4, name }) if name == "ليلى حداد")
@@ -245,7 +251,8 @@ fn phone_contacts_remove_asks_first_and_keeps_the_calls() {
         .t("phone.contacts.remove.body")
         .into_owned();
     assert!(names(&mut a).iter().any(|n| n.contains(&body)));
-    click(&mut a, node_of(&a, Click::ContactRemoveConfirm(4)));
+    let node = node_of(&a, Click::ContactRemoveConfirm(4));
+    click(&mut a, node);
     assert_eq!(store.0.borrow().list.len(), 4);
     assert!(!has(&a, Click::ContactOpen(4)) && !has(&a, Click::ContactEdit(4)));
 }
