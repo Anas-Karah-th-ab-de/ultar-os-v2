@@ -210,7 +210,9 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      mark and data of the same sector make it unreadable (false alarm, never silent). Older installations without the
      head stay as they are. Tests: `ultar-integritaet` (8, with power cut and replay), `ultar-luks` `pruefsumme`,
      installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
-     a changed block refused and counted, throughput with and without).
+     a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
+     build server: block 12946 refused and counted; 32 MiB written with `fsync` 6.90 s with / 5.66 s without (+22 %),
+     read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device).
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.

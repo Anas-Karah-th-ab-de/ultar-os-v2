@@ -179,9 +179,13 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   prüft die Grenzen NOFILE, AS, NPROC, CPU (weich und hart), FSIZE, STACK, `prlimit` auf einen anderen Prozess;
   seit 21.12.2026 auch FSIZE bei `ftruncate`/`fallocate` (mit `SIGXFSZ`), NICE/RTPRIO und fremden Prozess ohne Recht,
   dasselbe mit Recht, `PR_GET/SET_SPECULATION_CTRL` (steuerbar: abschalten, erzwingen, vererbt; sonst `ENXIO`) und den
-  Zähler `/proc/ultar/sysfilter`.
+  Zähler `/proc/ultar/sysfilter`; in der zweiten Runde SEC-7 (21.12.2026) dazu 32 MiB Stapeltiefe mit
+  `RLIMIT_STACK` = 64 MiB vor `execve` (läuft) und mit der Vorgabe 8 MiB (`SIGSEGV`, Gegenprobe), `RLIMIT_DATA` (`sbrk` über die Grenze `ENOMEM`, darunter möglich)
+  und `FSIZE` bei `sendfile` in eine Datei (gekürzt, darüber `EFBIG`; mit `offset`-Zeiger – diese Prüfung fand N-16).
+  QEMU/KVM 21.12.2026 auf dem Bauserver: `SCHUTZTEST: ALLES OK` mit dem Kern ohne Retpoline; Kern mit Retpoline siehe
+  OFFEN-PLAN 7.16.
 - `cargo test --manifest-path drivers/kernel/cpu-schutz/Cargo.toml` (seit 21.12.2026 24 Tests, davon 5 für `spek`) und
-  `cargo test --manifest-path tools/fuzz/Cargo.toml -p ultar-fuzz-kern --lib` (`rlimit_tests`, 5 Tests) – Linux
+  `cargo test --manifest-path tools/fuzz/Cargo.toml -p ultar-fuzz-kern --lib` (`rlimit_tests` 7 und `userns_tests` 3 Tests) – Linux
   21.12.2026, je mit Gegenprobe (Regel ausgebaut → Test rot).
   05.12.2026 QEMU TCG (vor der SMEP/SMAP-Pflicht): `-cpu max` und `-cpu qemu64` je `SCHUTZTEST: ALLES OK`, `kerntest` `Ergebnis: ALLES OK`;
   `-cpu max`: 3 Lücken (Spectre v2 ohne IBRS, kein IBPB, AMD Retbleed/SRSO – TCG meldet AuthenticAMD ohne
