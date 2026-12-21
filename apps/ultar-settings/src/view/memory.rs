@@ -135,15 +135,27 @@ fn entry(cx: &mut Cx<'_>, card: NodeId, i: usize, e: &Shown, last: bool) -> Resu
     let row = cx.ui.add(row, ctl)?;
     if e.kind == MemoryKind::Task {
         let (word, tone, icon) = if e.done {
-            ("app.settings.memory.task.state.done", Tone::Success, IconId::Check)
+            (
+                "app.settings.memory.task.state.done",
+                Tone::Success,
+                IconId::Check,
+            )
         } else {
-            ("app.settings.memory.task.state.open", Tone::Info, IconId::Clock)
+            (
+                "app.settings.memory.task.state.open",
+                Tone::Info,
+                IconId::Clock,
+            )
         };
         cx.ui.add(row, Badge::new(k(word)).tone(tone).with(icon))?;
     }
     let quiet = |key: &str| Button::new(k(key)).variant(ButtonVariant::Quiet);
     cx.act(row, quiet("app.settings.memory.edit"), Act::MemoryEdit(i))?;
-    cx.act(row, quiet("app.settings.memory.forget"), Act::MemoryForget(i))?;
+    cx.act(
+        row,
+        quiet("app.settings.memory.forget"),
+        Act::MemoryForget(i),
+    )?;
     Ok(())
 }
 
@@ -155,7 +167,11 @@ fn list(
     keys: (&str, &str),
 ) -> Result<(), UiError> {
     let (card, _) = section(cx.ui, parent, Sizing::AUTO, k(keys.0), Some(k(keys.1)))?;
-    let mine: Vec<(usize, &Shown)> = all.iter().enumerate().filter(|(_, e)| e.kind == kind).collect();
+    let mine: Vec<(usize, &Shown)> = all
+        .iter()
+        .enumerate()
+        .filter(|(_, e)| e.kind == kind)
+        .collect();
     if mine.is_empty() {
         let none = match kind {
             MemoryKind::Note => "app.settings.memory.notes.none",
@@ -176,7 +192,12 @@ fn head(cx: &mut Cx<'_>, content: NodeId, any: bool) -> Result<(), UiError> {
     let row = cx.ui.add(content, row)?;
     let back = IconButton::new(IconId::Back, k("app.settings.memory.back"));
     if compact {
-        cx.act_sized(row, back, Sizing::width(touch).with_height(touch), Act::MemoryBack)?;
+        cx.act_sized(
+            row,
+            back,
+            Sizing::width(touch).with_height(touch),
+            Act::MemoryBack,
+        )?;
     } else {
         cx.act(row, back, Act::MemoryBack)?;
     }
@@ -234,13 +255,20 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
                 .variant(ButtonVariant::Danger)
                 .icon(IconId::Trash);
             let touch = size::TARGET_TOUCH_MIN;
-            cx.act_sized(content, all_, Sizing::grow(1).with_height(touch), Act::MemoryForgetAll)?;
+            cx.act_sized(
+                content,
+                all_,
+                Sizing::grow(1).with_height(touch),
+                Act::MemoryForgetAll,
+            )?;
         }
         return Ok(());
     }
     let columns = Flex::row().gap(Space::S16).cross(CrossAlign::Start);
     let columns = cx.ui.add(content, columns)?;
-    let lists = cx.ui.add_sized(columns, Flex::column().gap(Space::S16), Sizing::grow(1))?;
+    let lists = cx
+        .ui
+        .add_sized(columns, Flex::column().gap(Space::S16), Sizing::grow(1))?;
     list(cx, lists, &all, MemoryKind::Note, notes)?;
     list(cx, lists, &all, MemoryKind::Task, tasks)?;
     let side = Flex::column().gap(Space::S12);
@@ -266,7 +294,12 @@ pub(crate) fn entry_section(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiEr
         "app.settings.memory.counts",
         &[("notes", &notes), ("tasks", &tasks)],
     );
-    let row = cx.ui.add(card, Row::new(k("app.settings.memory.open")).sublabel(counts).last())?;
+    let row = cx.ui.add(
+        card,
+        Row::new(k("app.settings.memory.open"))
+            .sublabel(counts)
+            .last(),
+    )?;
     let open = IconButton::new(IconId::Forward, k("app.settings.memory.open"));
     cx.act(row, open, Act::MemoryOpen)?;
     Ok(())

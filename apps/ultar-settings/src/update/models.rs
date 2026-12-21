@@ -17,7 +17,10 @@ pub fn load(state: &mut State, ports: &mut Ports) {
 
 /// `true` for the actions of this section.
 pub fn owns(act: Act) -> bool {
-    matches!(act, Act::ModelInstall(_) | Act::ModelScan | Act::ModelRemove(_))
+    matches!(
+        act,
+        Act::ModelInstall(_) | Act::ModelScan | Act::ModelRemove(_)
+    )
 }
 
 /// The packs in the order the section shows them.

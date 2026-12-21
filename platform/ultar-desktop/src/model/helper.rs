@@ -99,7 +99,9 @@ impl ModelCard {
         let best = || {
             use ultar_bus::messages::model::Fit;
             let fit = offered.iter().filter(|p| Self::fits(p));
-            fit.clone().find(|p| p.fit == Fit::Best).or_else(|| fit.clone().next())
+            fit.clone()
+                .find(|p| p.fit == Fit::Best)
+                .or_else(|| fit.clone().next())
         };
         by_choice.or_else(best).copied()
     }
@@ -108,7 +110,10 @@ impl ModelCard {
     pub fn busy(&self) -> bool {
         use ultar_bus::messages::model::Phase;
         self.state.as_ref().is_some_and(|s| {
-            matches!(s.phase, Phase::Confirming | Phase::Copying | Phase::Assembling)
+            matches!(
+                s.phase,
+                Phase::Confirming | Phase::Copying | Phase::Assembling
+            )
         })
     }
 

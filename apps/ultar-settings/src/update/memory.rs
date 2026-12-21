@@ -20,7 +20,11 @@ pub fn load(state: &mut State, ports: &mut Ports) {
     let list = state.status.helper.memory.as_ref();
     // an entry being changed that is gone (forgotten elsewhere) is no longer changed
     let still = |kind: MemoryKind, id: u32| {
-        list.is_some_and(|l| memory_entries(l).iter().any(|e| e.kind == kind && e.id == id))
+        list.is_some_and(|l| {
+            memory_entries(l)
+                .iter()
+                .any(|e| e.kind == kind && e.id == id)
+        })
     };
     if let Some((kind, id, _)) = state.status.helper.editing {
         if !still(kind, id) {

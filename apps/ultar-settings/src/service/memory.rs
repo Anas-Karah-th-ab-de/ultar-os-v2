@@ -68,7 +68,11 @@ impl MemoryPort for BusMemory {
 
     fn edit(&mut self, kind: MemoryKind, id: u32, text: &str) -> PortResult<()> {
         let text = text.to_owned();
-        edited(call(&self.client, &MemoryEdit { kind, id, text }, CALL_TIMEOUT))
+        edited(call(
+            &self.client,
+            &MemoryEdit { kind, id, text },
+            CALL_TIMEOUT,
+        ))
     }
 
     fn forget(&mut self, kind: MemoryKind, id: Option<u32>) -> PortResult<u32> {
@@ -83,21 +87,39 @@ pub struct FakeMemory(pub Shared);
 impl MemoryPort for FakeMemory {
     fn list(&mut self) -> PortResult<MemoryList> {
         let world = self.0.borrow();
-        world.system.helper.memory.clone().ok_or(PortError::Unavailable)
+        world
+            .system
+            .helper
+            .memory
+            .clone()
+            .ok_or(PortError::Unavailable)
     }
 
     fn edit(&mut self, kind: MemoryKind, id: u32, text: &str) -> PortResult<()> {
         let mut world = self.0.borrow_mut();
         // the log names the entry, never its words
         world.log.push(format!("agent.memory_edit {kind:?} {id}"));
-        let list = world.system.helper.memory.as_mut().ok_or(PortError::Unavailable)?;
+        let list = world
+            .system
+            .helper
+            .memory
+            .as_mut()
+            .ok_or(PortError::Unavailable)?;
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         if text.is_empty() || text.len() > MAX_ENTRY {
             return edited(Ok(MemoryEdited::BadText));
         }
         let slot = match kind {
-            MemoryKind::Note => list.notes.iter_mut().find(|n| n.id == id).map(|n| &mut n.text),
-            MemoryKind::Task => list.tasks.iter_mut().find(|t| t.id == id).map(|t| &mut t.text),
+            MemoryKind::Note => list
+                .notes
+                .iter_mut()
+                .find(|n| n.id == id)
+                .map(|n| &mut n.text),
+            MemoryKind::Task => list
+                .tasks
+                .iter_mut()
+                .find(|t| t.id == id)
+                .map(|t| &mut t.text),
         };
         match slot {
             Some(words) => {
@@ -110,8 +132,15 @@ impl MemoryPort for FakeMemory {
 
     fn forget(&mut self, kind: MemoryKind, id: Option<u32>) -> PortResult<u32> {
         let mut world = self.0.borrow_mut();
-        world.log.push(format!("agent.memory_forget {kind:?} {id:?}"));
-        let list = world.system.helper.memory.as_mut().ok_or(PortError::Unavailable)?;
+        world
+            .log
+            .push(format!("agent.memory_forget {kind:?} {id:?}"));
+        let list = world
+            .system
+            .helper
+            .memory
+            .as_mut()
+            .ok_or(PortError::Unavailable)?;
         let before = (list.notes.len(), list.tasks.len());
         match kind {
             MemoryKind::Note => list.notes.retain(|n| id.is_some_and(|id| n.id != id)),

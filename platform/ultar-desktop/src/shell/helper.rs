@@ -164,7 +164,11 @@ pub(super) fn escape(s: &mut Shell) -> Outcome {
 /// of the card; one that does not fit cannot be chosen).
 pub(super) fn model_tier(s: &mut Shell, i: usize) -> Outcome {
     let card = &mut s.d.overview.helper.model;
-    let pick = card.packs().get(i).filter(|p| ModelCard::fits(p) && !p.installed).map(|p| p.id.clone());
+    let pick = card
+        .packs()
+        .get(i)
+        .filter(|p| ModelCard::fits(p) && !p.installed)
+        .map(|p| p.id.clone());
     match pick {
         Some(id) => {
             card.chosen = Some(id);

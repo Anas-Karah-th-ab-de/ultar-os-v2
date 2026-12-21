@@ -65,7 +65,11 @@ fn world_with_memory() -> ultar_settings::service::fake::Shared {
 fn memory_page(world: &ultar_settings::service::fake::Shared, size: Size) -> App {
     let mut app = app(world, Lang::Ar, ThemeKind::Dark, size, "assistant");
     press(&mut app, Act::MemoryOpen);
-    assert_eq!(app.state.sub, SubPage::HelperMemory, "assistant.memory opens the page");
+    assert_eq!(
+        app.state.sub,
+        SubPage::HelperMemory,
+        "assistant.memory opens the page"
+    );
     app
 }
 
@@ -74,7 +78,13 @@ fn the_page_lists_notes_and_tasks_and_back_returns_to_the_assistant() {
     let world = world_with_memory();
     // without a helper the assistant page has no way in
     let none = board_world(1, true);
-    let plain = app(&none, Lang::En, ThemeKind::Dark, content_size(1440.0, 900.0), "assistant");
+    let plain = app(
+        &none,
+        Lang::En,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "assistant",
+    );
     assert!(plain.view.node(Act::MemoryOpen).is_none());
 
     let mut app = memory_page(&world, content_size(1440.0, 900.0));
@@ -106,10 +116,15 @@ fn one_line_is_changed_in_place_and_cancel_keeps_it() {
     let world = world_with_memory();
     let mut app = memory_page(&world, content_size(1440.0, 900.0));
     press(&mut app, Act::MemoryEdit(0));
-    assert!(app.view.node(Act::MemoryField).is_some(), "the line became a field");
+    assert!(
+        app.view.node(Act::MemoryField).is_some(),
+        "the line became a field"
+    );
     press(&mut app, Act::MemoryCancel);
     assert!(app.view.node(Act::MemoryField).is_none());
-    assert!(log(&world).iter().all(|l| !l.starts_with("agent.memory_edit")));
+    assert!(log(&world)
+        .iter()
+        .all(|l| !l.starts_with("agent.memory_edit")));
 
     press(&mut app, Act::MemoryEdit(0));
     let field = node(&app, Act::MemoryField);
@@ -122,7 +137,10 @@ fn one_line_is_changed_in_place_and_cancel_keeps_it() {
     assert_eq!(last(&world), "agent.memory_edit Note 1");
     let notes = world.borrow().system.helper.memory.clone().unwrap().notes;
     assert_eq!(notes[0].text, "door code: new");
-    assert!(app.view.node(Act::MemoryField).is_none(), "saved: the line is text again");
+    assert!(
+        app.view.node(Act::MemoryField).is_none(),
+        "saved: the line is text again"
+    );
     assert!(shown(&app).contains("door code: new"));
 }
 
@@ -137,7 +155,10 @@ fn an_empty_line_is_refused_and_stays_open() {
         key(&mut app, ultar_ui::event::Key::Backspace);
     }
     press(&mut app, Act::MemorySave);
-    assert!(app.view.node(Act::MemoryField).is_some(), "refused: still open");
+    assert!(
+        app.view.node(Act::MemoryField).is_some(),
+        "refused: still open"
+    );
     let tasks = world.borrow().system.helper.memory.clone().unwrap().tasks;
     assert_eq!(tasks[0].text, "call the bank", "nothing changed");
 }
@@ -148,16 +169,31 @@ fn forgetting_asks_first_and_cancel_forgets_nothing() {
     let mut app = memory_page(&world, content_size(1440.0, 900.0));
     press(&mut app, Act::MemoryForget(2));
     let purpose = app.state.dialog.as_ref().map(|d| d.purpose);
-    assert_eq!(purpose, Some(DialogPurpose::MemoryForget(MemoryKind::Task, 7)));
-    assert!(log(&world).iter().all(|l| !l.starts_with("agent.memory_forget")));
+    assert_eq!(
+        purpose,
+        Some(DialogPurpose::MemoryForget(MemoryKind::Task, 7))
+    );
+    assert!(log(&world)
+        .iter()
+        .all(|l| !l.starts_with("agent.memory_forget")));
     press(&mut app, Act::DialogCancel);
     assert!(app.state.dialog.is_none());
-    assert!(log(&world).iter().all(|l| !l.starts_with("agent.memory_forget")));
+    assert!(log(&world)
+        .iter()
+        .all(|l| !l.starts_with("agent.memory_forget")));
 
     press(&mut app, Act::MemoryForget(2));
     press(&mut app, Act::DialogOk);
     assert_eq!(last(&world), "agent.memory_forget Task Some(7)");
-    assert!(world.borrow().system.helper.memory.clone().unwrap().tasks.is_empty());
+    assert!(world
+        .borrow()
+        .system
+        .helper
+        .memory
+        .clone()
+        .unwrap()
+        .tasks
+        .is_empty());
     assert!(!shown(&app).contains("call the bank"));
 
     press(&mut app, Act::MemoryForgetAll);
@@ -168,7 +204,10 @@ fn forgetting_asks_first_and_cancel_forgets_nothing() {
     press(&mut app, Act::DialogOk);
     let list = world.borrow().system.helper.memory.clone().unwrap();
     assert!(list.notes.is_empty() && list.tasks.is_empty());
-    assert!(app.view.node(Act::MemoryForgetAll).is_none(), "nothing left to forget");
+    assert!(
+        app.view.node(Act::MemoryForgetAll).is_none(),
+        "nothing left to forget"
+    );
     assert!(shown(&app).contains("app.settings.memory.notes.none"));
 }
 
@@ -186,7 +225,11 @@ fn the_compact_page_has_back_at_the_start_and_forget_all_below() {
     // the compact page has no hints column
     assert!(!shown(&app).contains("app.settings.memory.hint.shared"));
     alt_key(&mut app, ultar_ui::event::Key::ArrowRight);
-    assert_eq!(app.state.sub, SubPage::None, "Alt+arrow to the start goes back");
+    assert_eq!(
+        app.state.sub,
+        SubPage::None,
+        "Alt+arrow to the start goes back"
+    );
 }
 
 #[test]
@@ -207,8 +250,17 @@ fn an_installed_model_offers_remove_and_the_service_is_asked() {
         packs: vec![pack("qwen-standard", true), pack("qwen-small", false)],
         ..ModelState::default()
     });
-    let mut app = app(&world, Lang::Ar, ThemeKind::Dark, content_size(1440.0, 900.0), "assistant");
-    assert!(app.view.node(Act::ModelRemove(1)).is_none(), "nothing to remove on a pack not installed");
+    let mut app = app(
+        &world,
+        Lang::Ar,
+        ThemeKind::Dark,
+        content_size(1440.0, 900.0),
+        "assistant",
+    );
+    assert!(
+        app.view.node(Act::ModelRemove(1)).is_none(),
+        "nothing to remove on a pack not installed"
+    );
     press(&mut app, Act::ModelRemove(0));
     assert_eq!(last(&world), "model.remove qwen-standard");
     let packs = world.borrow().system.helper.models.clone().unwrap().packs;

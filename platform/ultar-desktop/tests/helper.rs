@@ -362,7 +362,10 @@ fn packs(installed_standard: bool) -> ultar_bus::messages::model::ModelState {
 #[test]
 fn the_model_card_offers_the_sizes_installs_removes_and_later_closes_it() {
     let mut h = open(Lang::Ar);
-    assert!(!h.popup_target(&Target::ModelInstall), "no model-pack service: no card");
+    assert!(
+        !h.popup_target(&Target::ModelInstall),
+        "no model-pack service: no card"
+    );
     h.shell.d.overview.helper.brain = Some(Brain::Minimal);
     h.shell.d.overview.helper.set_models(packs(false));
     let out = h.shell.on_shell_key(SUPER_H);
@@ -385,9 +388,15 @@ fn the_model_card_offers_the_sizes_installs_removes_and_later_closes_it() {
     assert_eq!(calls(&h.take()), [Call::ModelInstall("standard".into())]);
     // a size that does not fit cannot be chosen, one that fits can
     h.act(Target::ModelTier, ultar_ui::event::ActionKind::Selected(2));
-    assert_eq!(h.shell.d.overview.helper.model.chosen, None, "large does not fit");
+    assert_eq!(
+        h.shell.d.overview.helper.model.chosen, None,
+        "large does not fit"
+    );
     h.act(Target::ModelTier, ultar_ui::event::ActionKind::Selected(0));
-    assert_eq!(h.shell.d.overview.helper.model.chosen.as_deref(), Some("small"));
+    assert_eq!(
+        h.shell.d.overview.helper.model.chosen.as_deref(),
+        Some("small")
+    );
     h.click_popup(Target::ModelInstall);
     assert_eq!(calls(&h.take()), [Call::ModelInstall("small".into())]);
 
@@ -402,7 +411,10 @@ fn the_model_card_offers_the_sizes_installs_removes_and_later_closes_it() {
     assert_eq!(calls(&h.take()), [Call::ModelRemove("standard".into())]);
 
     h.click_popup(Target::ModelLater);
-    assert!(!h.popup_target(&Target::ModelInstall), "Later closes the card");
+    assert!(
+        !h.popup_target(&Target::ModelInstall),
+        "Later closes the card"
+    );
     assert!(calls(&h.take()).is_empty(), "Later calls nothing");
 }
 
