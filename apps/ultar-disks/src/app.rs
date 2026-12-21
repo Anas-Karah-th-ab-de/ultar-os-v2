@@ -45,8 +45,10 @@ pub enum Target {
 
 /// Below this width the question is laid out for a phone.
 const COMPACT: f32 = 600.0;
-/// What a phone's question needs besides its scrolling part: title, buttons, margins.
-const COMPACT_CHROME: f32 = 220.0;
+/// What the question needs besides its scrolling part: title, buttons, margins.
+const CHROME: f32 = 220.0;
+/// The scrolling part of the question at most (its content on a wide window).
+const BODY_MAX: f32 = 600.0;
 
 /// The file systems in the order of the question (board DisksFormat).
 pub const FILE_SYSTEMS: [FileSystem; 3] = [FileSystem::ExFat, FileSystem::Fat32, FileSystem::Ext4];
@@ -499,15 +501,12 @@ impl DisksApp {
                 Text::new(Label::key("disks.format.intro")).color(ColorRole::TextMuted),
             )?;
         }
-        // on a phone the choices scroll between the title and the buttons
-        let body = if compact {
-            let high = (self.ui.size().h - COMPACT_CHROME).max(COMPACT_CHROME);
-            let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
-            self.ui
-                .add_sized(dialog, scroll, Sizing::AUTO.with_height(high))?
-        } else {
-            dialog
-        };
+        // the choices scroll between the title and the buttons when the window is low
+        let high = (self.ui.size().h - CHROME).clamp(CHROME, BODY_MAX);
+        let scroll = Scroll::new().flex(Flex::column().gap(Space::S12));
+        let body = self
+            .ui
+            .add_sized(dialog, scroll, Sizing::AUTO.with_height(high))?;
         let field = TextField::new(Label::key("disks.format.name"))
             .text(&ask.name)
             .labelled();

@@ -80,12 +80,12 @@ pub enum FileSystem {
 }
 
 impl FileSystem {
-    /// The most characters the name of the new file system may have (FAT32 11, exFAT 15,
-    /// ext4 16).
+    /// The most characters the name of the new file system may have: FAT32 11, exFAT 11
+    /// (UTF-16 units; the board's hint said 15 – the exFAT specification keeps 11), ext4 16
+    /// bytes.
     pub fn max_label(self) -> usize {
         match self {
-            FileSystem::Fat32 => 11,
-            FileSystem::ExFat => 15,
+            FileSystem::Fat32 | FileSystem::ExFat => 11,
             FileSystem::Ext4 => 16,
         }
     }
@@ -343,7 +343,7 @@ mod tests {
         assert_eq!(<Format as Message>::VERSION, 2);
         assert_eq!(
             [FileSystem::Fat32, FileSystem::ExFat, FileSystem::Ext4].map(FileSystem::max_label),
-            [11, 15, 16]
+            [11, 11, 16]
         );
         let m = MountReply {
             outcome: MountOutcome::Failed,
