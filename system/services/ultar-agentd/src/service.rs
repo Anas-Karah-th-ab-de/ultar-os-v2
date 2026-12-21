@@ -23,6 +23,9 @@ use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::llm_cloud::CloudState;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::MeshState;
+use ultar_bus::messages::mesh_received::FileReceived;
+use ultar_bus::messages::notify::Posted;
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
@@ -36,6 +39,10 @@ const CALL_TIME: Duration = Duration::from_secs(2);
 // what a request may, by where it came from, and what the person takes back (S-05, S-13)
 #[path = "service_guard.rs"]
 mod guard;
+
+// flows that start by themselves: time, message, device, file (OFFEN-PLAN 5.10)
+#[path = "service_flows.rs"]
+mod flows_side;
 
 /// The helper service.
 #[derive(Default)]
@@ -60,6 +67,8 @@ pub struct AgentService {
     zone: String,
     /// A flow started by its trigger is running.
     flow_running: bool,
+    /// The events that start flows, and the flows they started that wait.
+    triggers: flows_side::Triggers,
     /// The audit log, whether the session is locked, and what can be taken back.
     guard: guard::Guard,
 }
@@ -355,60 +364,10 @@ impl AgentService {
         }
     }
 
-    /// Starts the first flow whose time has come – one at a time, and only while the person
-    /// lets the helper act. A step the person must confirm asks in the system dialog, as
-    /// in a request. The run shows as a card and is written down like a request.
-    fn run_due_flow(&mut self, bus: &Bus<'_, Self>) {
-        if self.flow_running || self.limits.read_only || !self.settings_known {
-            return;
-        }
-        let Some(store) = self.flows() else {
-            return;
-        };
-        let memory = self.memory();
-        let at = now();
-        let offset = ultar_i18n::tz::offset(&self.zone, i64::try_from(at).unwrap_or(0));
-        let Some(flow) = store.due(at, offset).into_iter().next() else {
-            return;
-        };
-        // a flow that cannot start now waits for its next time instead of starting late
-        store.ran(&flow.name, at);
-        let (reach, lately) = (self.reach_words(), self.lately());
-        let (id, limits) = self.begin(Origin::Flow, AskMode::Act);
-        let name = flow.name.clone();
-        let (audit_log, undo) = (self.guard.audit.clone(), self.guard.undo.clone());
-        let started = bus.later(move |client| {
-            let tools = BusTools {
-                client,
-                reach,
-                lately,
-                id,
-                shown: flow.name.clone(),
-                limits: limits.clone(),
-                flows: None,
-                memory,
-                stop: Arc::new(AtomicBool::new(false)),
-                audit: audit_log,
-                undo: Some(undo),
-            };
-            let report = flows::run(&flow, &tools, &limits);
-            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.flow_done(id, &flow.name, &report, bus);
-            })
-        });
-        if started {
-            self.flow_running = true;
-            bus.publish(&Card {
-                id,
-                state: CardState::Working,
-                request: name,
-                text: Text::default(),
-            });
-        }
-    }
-
     fn flow_done(&mut self, id: u64, name: &str, report: &flows::Report, bus: &Bus<'_, Self>) {
         self.flow_running = false;
+        // a flow an event started that waited for this one comes next
+        self.run_waiting_flow(bus);
         let answer = Answer {
             text: Text::key("agent.says").with(TextArg::Verbatim(report.told.clone())),
             ..Answer::default()
@@ -501,6 +460,10 @@ impl Service for AgentService {
             CloudState::TOPIC,
             Changed::TOPIC,
             LockStatus::TOPIC,
+            // events that start flows (5.10)
+            Posted::TOPIC,
+            VolumesState::TOPIC,
+            FileReceived::TOPIC,
         ]
     }
 
@@ -577,6 +540,10 @@ impl Service for AgentService {
             }
         } else if event.topic == LockStatus::TOPIC {
             self.follow_lock(&event);
+            // a flow that waited for the person to be back may start now
+            self.run_waiting_flow(bus);
+        } else if [Posted::TOPIC, VolumesState::TOPIC, FileReceived::TOPIC].contains(&event.topic.as_str()) {
+            self.flow_event(&event, bus);
         } else if let Ok(state) = event.decode::<LlmState>() {
             self.local = state;
             self.publish(bus);
@@ -584,7 +551,8 @@ impl Service for AgentService {
             self.cloud = state;
             self.publish(bus);
         } else {
-            // The mesh changed: a lender may have come or gone.
+            // The mesh changed: a lender may have come or gone, a paired device come in reach.
+            self.flow_event(&event, bus);
             self.look(bus);
         }
     }
@@ -594,6 +562,7 @@ impl Service for AgentService {
         self.reset_incognito(bus);
         self.look(bus);
         self.run_due_flow(bus);
+        self.run_waiting_flow(bus);
         self.remind_due(bus);
     }
 }

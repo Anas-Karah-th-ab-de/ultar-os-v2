@@ -173,3 +173,21 @@ fn only_the_helper_calls_the_workshop() {
     }
     assert!(!policy.may_call(&workshop, "launcher", "install"));
 }
+
+/// The events that start the helper's flows (OFFEN-PLAN 5.10): the helper follows exactly
+/// these and publishes none of them – it cannot make up a message, a drive or a received file.
+#[test]
+fn the_helper_follows_the_events_that_start_flows_and_makes_none() {
+    let policy = policy();
+    let agentd = id("system.agentd");
+    for topic in ["notify.posted", "volumes.state", "mesh.received", "mesh.state"] {
+        let pattern = Pattern::parse(topic).unwrap();
+        assert!(policy.may_subscribe(&agentd, &pattern), "{topic}");
+        assert!(!policy.may_publish(&agentd, topic), "{topic}");
+    }
+    // nothing else of the files or the notifications: no file events of the person's folders
+    for topic in ["notify.invoked", "notify.dismissed", "files.picked"] {
+        let pattern = Pattern::parse(topic).unwrap();
+        assert!(!policy.may_subscribe(&agentd, &pattern), "{topic}");
+    }
+}
