@@ -170,7 +170,10 @@ fn the_pairing_dialog_shows_a_real_qr_code_of_its_link_and_the_digits() {
         let Some(text) = read_qr(&mut app) else {
             let out = std::env::temp_dir().join(format!("mesh-pair-qr-{lang:?}.png"));
             write_png(&out, &mut app.ui);
-            panic!("no readable QR code in the dialog (picture: {})", out.display());
+            panic!(
+                "no readable QR code in the dialog (picture: {})",
+                out.display()
+            );
         };
         let join = PairJoin::from_link(&text).expect("the pairing link");
         assert_eq!(join.device, OWN_ID);

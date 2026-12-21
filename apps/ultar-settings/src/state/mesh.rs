@@ -81,7 +81,7 @@ impl MeshView {
     pub fn is_refused(&self, peer: &Peer) -> bool {
         self.relay
             .as_ref()
-            .is_some_and(|r| r.refused.iter().any(|id| *id == peer.id))
+            .is_some_and(|r| r.refused.contains(&peer.id))
     }
 
     /// The relay as it is shown: `None` when this device uses none (or the mesh is off).
