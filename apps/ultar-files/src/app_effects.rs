@@ -56,6 +56,7 @@ impl App {
                         self.apply(vec![Effect::Job(JobKind::Extract(archive))]);
                     }
                 }
+                Effect::TogglePin => self.toggle_pin(),
                 Effect::ExtractOne(archive, path) => {
                     if crate::fs::archive_more::locked(&self.fs, &archive) {
                         self.state.dialog =
@@ -204,7 +205,10 @@ impl App {
     /// `apps.default.*`; no installed app for it says so, a service that cannot is a dialog.
     fn open_default(&mut self, uri: &str, name: &str) {
         match self.ports.launcher.resolve(uri) {
-            Ok(Some(app)) => self.launch(&app, uri),
+            Ok(Some(app)) => {
+                self.remember_open(uri);
+                self.launch(&app, uri)
+            }
             Ok(None) => {
                 self.state.notice = Some(Notice {
                     key: "files.notice.no_app",

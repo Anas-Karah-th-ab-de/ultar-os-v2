@@ -6,6 +6,7 @@ mod dialogs;
 mod foreign;
 mod glance;
 mod items;
+mod overview;
 mod sides;
 mod window;
 

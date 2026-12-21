@@ -12,6 +12,7 @@ pub use crate::update_jobs::{ejected, job_done};
 
 /// Shows `loc`: remembered in the history, selection and search reset.
 pub fn go(s: &mut State, loc: Loc) -> Vec<Effect> {
+    s.over.page = crate::overview::Page::Folder;
     if loc != s.folder {
         let from = std::mem::replace(&mut s.folder, loc);
         s.history.visit(from);
@@ -20,6 +21,7 @@ pub fn go(s: &mut State, loc: Loc) -> Vec<Effect> {
 }
 
 fn enter(s: &mut State) -> Vec<Effect> {
+    s.over.page = crate::overview::Page::Folder;
     s.selected.clear();
     s.search.query.clear();
     s.search.hits = None;
@@ -29,6 +31,10 @@ fn enter(s: &mut State) -> Vec<Effect> {
 
 /// `files.back`.
 pub fn back(s: &mut State) -> Vec<Effect> {
+    // from the start page or "This device" back to the folder
+    if s.over.page != crate::overview::Page::Folder {
+        return enter(s);
+    }
     let Some(to) = s.history.back.pop() else {
         return Vec::new();
     };
@@ -80,6 +86,9 @@ pub fn visible_of(
 /// from a key press (Enter on an item opens it; a click only selects).
 pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool) -> Vec<Effect> {
     if let Some(effects) = crate::panes::action(s, target, kind) {
+        return effects;
+    }
+    if let Some(effects) = page_action(s, target, kind) {
         return effects;
     }
     match (target, kind) {
@@ -153,9 +162,10 @@ fn item_or_dialog(
             s.selected = vec![name.clone()];
             Vec::new()
         }
-        (_, ActionKind::MenuChosen(id)) => match send_target(s, *id) {
-            Some(device) => send_to_device(s, &device),
-            None => Command::from_id(*id)
+        (_, ActionKind::MenuChosen(id)) => match (send_target(s, *id), send_drive(s, *id)) {
+            (Some(device), _) => send_to_device(s, &device),
+            (None, Some(effects)) => effects,
+            (None, None) => Command::from_id(*id)
                 .map(|c| command(s, c))
                 .unwrap_or_default(),
         },
@@ -195,6 +205,17 @@ pub fn search(s: &mut State, text: &str) -> Vec<Effect> {
         return Vec::new();
     }
     s.search.query = text;
+    // the search everywhere shows its hits instead of the folder while there is a text
+    if s.over.everywhere {
+        let page = &mut s.over.page;
+        if s.search.query.trim().is_empty() {
+            if *page == crate::overview::Page::Found {
+                *page = crate::overview::Page::Folder;
+            }
+        } else {
+            *page = crate::overview::Page::Found;
+        }
+    }
     vec![Effect::Reload]
 }
 
@@ -340,34 +361,57 @@ pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) ->
     }
 }
 
-/// "Send to device": the one selected file goes to the paired device `device`. Only a
-/// plain file – no folder, nothing in the trash, and never from a picker window, which
-/// answers its request and does nothing else.
+/// "Send to ▸ device" (board ExplorerSendTo, B9): every selected plain file goes to the
+/// paired device `device` (the mesh takes files, a folder is left out). Nothing in the trash,
+/// and never from a picker window, which answers its request and does nothing else.
 pub fn send_to_device(s: &State, device: &str) -> Vec<Effect> {
     if device.is_empty() {
         return Vec::new();
     }
-    let device = device.to_owned();
     sendable(s)
-        .map(|item| vec![Effect::SendToDevice { item, device }])
-        .unwrap_or_default()
+        .into_iter()
+        .map(|item| Effect::SendToDevice {
+            item,
+            device: device.to_owned(),
+        })
+        .collect()
 }
 
-/// The one file "Send to device" offers now: exactly one plain file is selected, not in
-/// the trash, and this window is no picker.
-pub fn sendable(s: &State) -> Option<Loc> {
+/// The selected plain files "Send to" offers to a device now (not in the trash, not in a
+/// picker window).
+pub fn sendable(s: &State) -> Vec<Loc> {
     if s.in_trash() || s.outside.pick.is_some() {
+        return Vec::new();
+    }
+    s.selected
+        .iter()
+        .filter(|n| {
+            s.item(n)
+                .is_some_and(|i| i.entry.kind == crate::fs::Kind::File)
+        })
+        .filter_map(|n| s.folder.child(n).ok())
+        .collect()
+}
+
+/// The drives "Send to" offers for the selection: removable drives other than the one shown.
+pub fn send_drives(s: &State) -> Vec<usize> {
+    if s.in_trash() || s.outside.pick.is_some() || s.selected.is_empty() {
+        return Vec::new();
+    }
+    (0..s.drives.len())
+        .filter(|i| !s.drives[*i].internal && s.drives[*i].area != s.folder.area)
+        .collect()
+}
+
+/// The entry `id` of "Send to ▸" that names a drive: the selection is copied to its top.
+fn send_drive(s: &State, id: u32) -> Option<Vec<Effect>> {
+    let index = usize::try_from(id.checked_sub(crate::action::SEND_DRIVE)?).ok()?;
+    if index >= crate::action::SEND_DRIVE - crate::action::SEND_TARGET {
         return None;
     }
-    match s.selected.as_slice() {
-        [name]
-            if s.item(name)
-                .is_some_and(|i| i.entry.kind == crate::fs::Kind::File) =>
-        {
-            s.folder.child(name).ok()
-        }
-        _ => None,
-    }
+    let drive = send_drives(s).into_iter().find(|i| *i == index)?;
+    let to = Loc::root(s.drives[drive].area.clone());
+    Some(vec![Effect::Job(JobKind::Copy(s.selection(), to, Policy::Ask))])
 }
 
 /// The device of the entry `id` of the submenu of "Send to device".
@@ -473,6 +517,7 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
             crate::update_jobs::format_command(s);
             Vec::new()
         }
+        Command::Pin if !s.in_trash() && s.outside.pick.is_none() => vec![Effect::TogglePin],
         // the entry opens its submenu of devices; chosen itself (one device), it sends there
         Command::SendToDevice => match s.outside.devices.as_slice() {
             [one] => send_to_device(s, &one.id),
@@ -609,4 +654,59 @@ fn up(s: &mut State) -> Vec<Effect> {
         Some(parent) => go(s, parent),
         None => Vec::new(),
     }
+}
+
+/// The clicks of the start page, "This device", the search everywhere and the preview pane
+/// (boards ExplorerStart, ExplorerDevice, CompactExplorer).
+fn page_action(s: &mut State, target: &Target, kind: &ActionKind) -> Option<Vec<Effect>> {
+    use crate::overview::{self, Page};
+    let activated = matches!(kind, ActionKind::Activated | ActionKind::DoubleActivated);
+    Some(match target {
+        Target::StartPage if activated => overview::show(s, Page::Start),
+        Target::DevicePage if activated => overview::show(s, Page::Device),
+        Target::Pin(i) if activated => {
+            let loc = s.over.start.pins.get(*i)?.clone();
+            go(s, loc)
+        }
+        Target::Recent(i) if activated => {
+            let loc = s.over.start.recent.get(*i)?.0.clone();
+            vec![Effect::Open {
+                uri: crate::uri::of_loc(&loc),
+                name: loc.name().unwrap_or_default().to_owned(),
+            }]
+        }
+        Target::Volume(i) if activated => {
+            let root = s.over.storages.get(*i)?.root.clone();
+            go(s, Loc::root(root))
+        }
+        Target::Hit(i) if activated => {
+            let (loc, folder) = s.over.found.get(*i)?.clone();
+            overview::reveal(s, &loc, folder)
+        }
+        Target::Preview if activated => {
+            s.over.preview = !s.over.preview;
+            Vec::new()
+        }
+        Target::PreviewOpen if activated => match s.selected.as_slice() {
+            [name] => {
+                let name = name.clone();
+                open_item(s, &name)
+            }
+            _ => Vec::new(),
+        },
+        Target::Scope => match kind {
+            ActionKind::Selected(i) => {
+                s.over.everywhere = *i == 1;
+                if s.over.everywhere && !s.search.query.is_empty() {
+                    s.over.page = Page::Found;
+                } else if s.over.page == Page::Found {
+                    s.over.page = Page::Folder;
+                }
+                vec![Effect::Reload]
+            }
+            _ => return None,
+        },
+        Target::ActivateSide if activated => crate::panes::switch_side(s),
+        _ => return None,
+    })
 }

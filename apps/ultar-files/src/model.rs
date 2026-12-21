@@ -197,6 +197,8 @@ pub struct State {
     pub outside: Outside,
     /// The other tabs and the second side.
     pub sides: Sides,
+    /// The start page, "This device", the search everywhere, the preview pane.
+    pub over: crate::overview::Over,
 }
 
 /// The other tabs of the side in front and the second side of the window.
@@ -362,6 +364,7 @@ impl State {
             edit: Edit::default(),
             outside: Outside::default(),
             sides: Sides::default(),
+            over: crate::overview::Over::default(),
         }
     }
 

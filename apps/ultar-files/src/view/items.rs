@@ -217,6 +217,13 @@ pub fn item_menu(s: &State) -> Menu {
         [n] if s.item(n).is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder));
     if one_folder && s.outside.pick.is_none() {
         items.insert(1, entry(Command::OpenInTab));
+        let pinned = s
+            .selected
+            .first()
+            .and_then(|n| s.folder.child(n).ok())
+            .is_some_and(|l| s.over.start.pins.contains(&l));
+        let key = if pinned { "files.cmd.unpin" } else { "files.cmd.pin" };
+        items.insert(2, MenuItem::new(Command::Pin.id(), Label::key(key)));
     }
     // an archive is unpacked into a new folder; anything can be packed into a zip
     let one_archive =
@@ -239,23 +246,38 @@ pub fn item_menu(s: &State) -> Menu {
     Menu::new(items)
 }
 
-/// "Send to device ▸" with one entry per paired, connected device that keeps files – only
-/// while exactly one plain file is selected and there is such a device (`None`: no entry,
-/// so nothing in the menu does nothing).
+/// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
+/// there) and one entry per paired, connected device that keeps files (the selected files go
+/// there) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
 fn send_entry(s: &State) -> Option<MenuItem> {
-    crate::update::sendable(s)?;
-    let devices: Vec<MenuItem> = s
-        .outside
-        .devices
-        .iter()
-        .take(ultar_ui::widgets::MAX_MENU_ITEMS)
-        .zip(0u32..)
-        .map(|(d, i)| MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name)))
+    let mut items: Vec<MenuItem> = crate::update::send_drives(s)
+        .into_iter()
+        .map(|i| {
+            let label = Label::key_with("files.place.drive", &[("name", &s.drives[i].name)]);
+            MenuItem::new(crate::action::SEND_DRIVE + i as u32, label).icon(IconId::Usb)
+        })
         .collect();
-    if devices.is_empty() {
+    if !crate::update::sendable(s).is_empty() {
+        let first = items.len();
+        items.extend(
+            s.outside
+                .devices
+                .iter()
+                .zip(0u32..)
+                .map(|(d, i)| {
+                    MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name))
+                        .icon(IconId::Phone)
+                }),
+        );
+        if first > 0 && items.len() > first {
+            items[first] = items[first].clone().separated();
+        }
+    }
+    items.truncate(ultar_ui::widgets::MAX_MENU_ITEMS);
+    if items.is_empty() {
         return None;
     }
-    Some(entry(Command::SendToDevice).submenu(Menu::new(devices)))
+    Some(entry(Command::SendToDevice).submenu(Menu::new(items)))
 }
 
 /// The menu of the folder background.

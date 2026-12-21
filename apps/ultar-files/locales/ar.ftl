@@ -248,7 +248,7 @@ files.cmd.peek = عرض المحتويات
 files.password.title = «{name}» محمي بكلمة مرور
 files.password.field = كلمة مرور الأرشيف
 files.cmd.format = تهيئة…
-files.cmd.send_to_device = إرسال إلى جهاز
+files.cmd.send_to_device = إرسال إلى
 files.format.title = تهيئة «{name}»؟
 files.format.message = سيُحذف كل ما على هذا القرص. لا يمكن التراجع عن ذلك.
 files.format.flash = «محو كامل» يكتب فوق القرص كله مرة واحدة (بطيء). في أقراص USB وبطاقات الذاكرة وأقراص SSD قد تبقى آثار في كتل احتياطية لا يصل إليها النظام.
@@ -300,3 +300,34 @@ files.password.wrong = كلمة المرور خاطئة. تحقّق من لغة 
 files.contents.extract = استخراج
 files.contents.extract_all = استخراج الكل
 files.contents.beside = اختر عنصراً لاستخراجه وحده، أو استخرج الكل. يُحفظ العنصر بجانب الأرشيف.
+files.start = البداية
+files.start.pinned = مثبَّتة
+files.start.recent = المستعملة مؤخراً
+files.start.none = تظهر هنا الملفات التي تفتحها.
+files.start.hint = البداية هي الصفحة الأولى في النافذة. لا يُكتب مسار في أي مكان: المسار أزرار، و Ctrl+L يحوّله إلى حقل عند الحاجة فقط.
+files.device = هذا الجهاز
+files.device.hint = كل وحدة تخزين باسمها ورمزها. بلا أحرف أقراص.
+files.device.own = التخزين الداخلي
+files.device.used = المساحة المستعملة
+files.device.free = {free} متاحة من {total}
+files.found = نتائج البحث في كل مكان
+files.found.count = {count ->
+    [zero] لا نتائج
+    [one] نتيجة واحدة
+    [two] نتيجتان
+    [few] {count} نتائج
+   *[other] {count} نتيجة
+}
+files.scope = أين يُبحث
+files.scope.here = هنا
+files.scope.everywhere = في كل مكان
+files.preview.show = إظهار جزء المعاينة
+files.preview.hide = إخفاء جزء المعاينة
+files.preview.none = اختر عنصراً واحداً لتراه هنا.
+files.preview.open = فتح
+files.preview.hint = مفتاح المسافة يفتح المعاينة السريعة، والأسهم تنتقل بين الملفات.
+files.side.activate = تفعيل
+files.cmd.pin = تثبيت في البداية
+files.cmd.unpin = إلغاء التثبيت من البداية
+files.notice.pinned = ثُبّت «{name}» في البداية
+files.notice.unpinned = لم يعد «{name}» مثبَّتاً

@@ -1,0 +1,55 @@
+//! The start page, "This device" and the search everywhere of the window (boards
+//! ExplorerStart, ExplorerDevice; `crate::overview`): what they read from the file system.
+
+use super::App;
+use crate::overview::{self, Page};
+
+impl App {
+    /// Reads what the page shown needs: the storages and how full they are, or the hits of
+    /// the search everywhere.
+    pub(crate) fn reload_pages(&mut self) {
+        let s = &mut self.state;
+        match s.over.page {
+            Page::Device | Page::Start => s.over.storages = overview::storages(&self.fs, s),
+            Page::Found => {
+                let roots = overview::roots(s);
+                s.over.found = overview::everywhere(&self.fs, &roots, &s.search.query);
+            }
+            Page::Folder => {}
+        }
+    }
+
+    /// A file was opened with its app: it heads "recently used" on the start page.
+    pub(crate) fn remember_open(&mut self, uri: &str) {
+        let Some(loc) = crate::uri::parse(uri, &self.state.drives) else {
+            return;
+        };
+        let now = (self.clock)();
+        self.state.over.start.opened(loc, now);
+        let _ = self.state.over.start.save(&self.fs);
+    }
+
+    /// Pins the selected folder to the start page or unpins it ("Pin to Start").
+    pub(crate) fn toggle_pin(&mut self) {
+        let s = &mut self.state;
+        let one = match s.selected.as_slice() {
+            [n] if s.item(n).is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder) => {
+                s.folder.child(n).ok()
+            }
+            [] => Some(s.folder.clone()),
+            _ => None,
+        };
+        let Some(folder) = one else {
+            return;
+        };
+        let pinned = s.over.start.toggle_pin(&folder);
+        let _ = s.over.start.save(&self.fs);
+        let key = if pinned {
+            "files.notice.pinned"
+        } else {
+            "files.notice.unpinned"
+        };
+        let name = folder.name().map_or_else(|| folder.area.name(), str::to_owned);
+        self.state.notice = Some(crate::update::notice_of(key, &name));
+    }
+}

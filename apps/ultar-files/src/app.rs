@@ -16,6 +16,7 @@ use ultar_ui::event::{Action, ActionKind, Event, Key};
 use ultar_ui::ui::{Ui, UiError};
 use ultar_ui::widgets::{Label, Preview, Toast, Tone};
 
+mod pages;
 mod selection;
 mod sides;
 
@@ -119,6 +120,7 @@ impl App {
         };
         app.poll_drives();
         app.state.outside.devices = app.ports.mesh.devices();
+        app.state.over.start = crate::start::Start::load(&app.fs);
         let action = uri.and_then(|u| app.take_uri(u));
         app.reload();
         if let Some(action) = action {
@@ -258,6 +260,7 @@ impl App {
         });
         self.start_thumbnails();
         self.reload_other();
+        self.reload_pages();
     }
 
     fn start_thumbnails(&mut self) {
