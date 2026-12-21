@@ -256,8 +256,8 @@ fn step_revoked(phone: &mut Device, desk: &mut Device, phone_id: &str) {
     assert!(arrives(phone, desk, CLIP_TEXT_MIME, b"back again"));
 }
 
-/// 6. the computer is locked: what the phone copies waits and can be pasted after the
-/// unlock (it used to be lost: the compositor takes no offer while locked; 6.10)
+/// Step 6: the computer is locked; what the phone copies waits and can be pasted after
+/// the unlock (it used to be lost: the compositor takes no offer while locked; 6.10).
 fn step_locked(phone: &mut Device, desk: &mut Device) {
     let lock = LockScreen::lock(&desk.display);
     phone
