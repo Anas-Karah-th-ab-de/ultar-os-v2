@@ -55,8 +55,9 @@ fn files_start_files_pin_and_files_recent() {
         Some("files.notice.pinned")
     );
     // open a file: it heads "recently used"
-    let budget = node(&app, &Target::Item("عقد.docx".into()));
-    double_click(&mut app, budget);
+    app.state.selected = vec!["عقد.docx".into()];
+    let items = app.built().items.unwrap();
+    act(&mut app, items, ActionKind::MenuChosen(Command::Open.id()));
     assert_eq!(fake.borrow().opened.len(), 1, "opened with its app");
     press(&mut app, Target::StartPage);
     assert_eq!(app.state.over.page, Page::Start);
