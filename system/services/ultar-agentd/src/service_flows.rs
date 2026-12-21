@@ -271,23 +271,41 @@ mod tests {
         // the first state only says what is there
         assert_eq!(event_of(&mut t, &drives(&[("sdb1", DriveKind::Usb)])), None);
         assert_eq!(
-            event_of(&mut t, &drives(&[("sdb1", DriveKind::Usb), ("sdc1", DriveKind::Card)])),
+            event_of(
+                &mut t,
+                &drives(&[("sdb1", DriveKind::Usb), ("sdc1", DriveKind::Card)])
+            ),
             Some(Event::Device)
         );
         // the same again, one gone, a built-in disk: nothing new
         assert_eq!(
-            event_of(&mut t, &drives(&[("sdb1", DriveKind::Usb), ("sdc1", DriveKind::Card)])),
+            event_of(
+                &mut t,
+                &drives(&[("sdb1", DriveKind::Usb), ("sdc1", DriveKind::Card)])
+            ),
             None
         );
-        assert_eq!(event_of(&mut t, &drives(&[("sdc1", DriveKind::Card)])), None);
         assert_eq!(
-            event_of(&mut t, &drives(&[("sdc1", DriveKind::Card), ("nvme1", DriveKind::Disk)])),
+            event_of(&mut t, &drives(&[("sdc1", DriveKind::Card)])),
+            None
+        );
+        assert_eq!(
+            event_of(
+                &mut t,
+                &drives(&[("sdc1", DriveKind::Card), ("nvme1", DriveKind::Disk)])
+            ),
             None
         );
         // the mesh: only a paired device that comes in reach
         assert_eq!(event_of(&mut t, &mesh(&[("a", true, false)])), None);
-        assert_eq!(event_of(&mut t, &mesh(&[("a", true, true)])), Some(Event::Device));
-        assert_eq!(event_of(&mut t, &mesh(&[("a", true, true), ("b", false, true)])), None);
+        assert_eq!(
+            event_of(&mut t, &mesh(&[("a", true, true)])),
+            Some(Event::Device)
+        );
+        assert_eq!(
+            event_of(&mut t, &mesh(&[("a", true, true), ("b", false, true)])),
+            None
+        );
     }
 
     #[test]
@@ -309,8 +327,14 @@ mod tests {
                 },
             })
         };
-        assert_eq!(event_of(&mut t, &posted(Category::Message)), Some(Event::Message));
-        assert_eq!(event_of(&mut t, &posted(Category::Sms)), Some(Event::Message));
+        assert_eq!(
+            event_of(&mut t, &posted(Category::Message)),
+            Some(Event::Message)
+        );
+        assert_eq!(
+            event_of(&mut t, &posted(Category::Sms)),
+            Some(Event::Message)
+        );
         assert_eq!(event_of(&mut t, &posted(Category::System)), None);
         assert_eq!(event_of(&mut t, &posted(Category::Call)), None);
         let file = |uri: &str| {

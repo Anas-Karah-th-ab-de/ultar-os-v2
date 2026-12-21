@@ -13,7 +13,7 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 
 | Grenze | Durchgesetzt durch |
 |---|---|
-| Gerät ↔ Netz | Brandmauer im Kern (alles zu), Noise-Kanal im Verbund, E2E bei Anrufen |
+| Gerät ↔ Netz | Brandmauer im Kern (alles zu), Noise-Kanal im Verbund (Beglaubigung des Verbund-Schlüssels gilt höchstens 90 Tage, OFFEN-PLAN 6.3b: eine kopierte Beglaubigung endet spätestens dann, Kanäle und Relais-Sitzung mit ihr), E2E bei Anrufen |
 | App ↔ App, App ↔ System | eigene uid je App, keine Kern-Rechte, Zellen (Namensräume), Bus-Richtlinie, Manifest-Berechtigungen |
 | Dienst ↔ Dienst | eigene uid, nur erklärte Rechte, Speichergruppen; Ausnahme: Root-Dienste (S1) |
 | Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX (SMEP/SMAP in der Kern-CI Pflicht), W^X im Kern ohne Dauer-Ausnahme, KPTI auf betroffenen CPUs, Systemaufruf-Filter für Apps und Dienste, geprüfte Systemaufrufe (QEMU-CI 09.12.2026); fehlt: eigene Filterprofile für die ausgenommenen Dienste, Argumentprüfung (OFFEN-PLAN P1.3, 7.13) |
@@ -78,6 +78,12 @@ ausstehend), Einzelheiten: `integration/ultar-agentd.md`.
   die Geschichte samt Kopfdatei neu schreibt oder kürzt, hilft ein Anker außerhalb des Geräts: `ulog head` liefert
   `SEQ:LINK`, `ulog verify --anchor` erkennt jede Abweichung. **Restrisiko:** der Transport des Ankers nach außen ist
   noch Handarbeit.
+- **Selbst startende Abläufe (OFFEN-PLAN 5.10, 21.12.2026, Linux):** Auslöser Zeit, Nachricht, Gerät, Datei nur mit
+  Zustimmung der Person im Systemdialog beim Speichern (gebunden an genau diesen Auslöser), nie bei gesperrter oder
+  unbekannter Sperre (der Ablauf wartet), höchstens einmal je Minute je Ablauf durch Ereignisse, jeder Auslöser im
+  Audit (`agent.audit.trigger`). Der Auslöser bringt keine Worte in den Ablauf (eine Nachricht kann keine Befehle
+  einschleusen); die Schritte bleiben Fremddaten wie oben. **Restrisiko:** wer Nachrichten senden kann, kann einen
+  zugestimmten Ablauf einmal je Minute anstoßen – nur mit dessen festen Schritten.
 - **Rücknahme:** `agent.undo` nur für Änderungen mit bekanntem Gegenteil, nur im Arbeitsspeicher (30 min), nur wenn der
   Zustand noch so ist, wie der Helfer ihn hinterließ; der Rest steht im Audit als nicht umkehrbar.
 

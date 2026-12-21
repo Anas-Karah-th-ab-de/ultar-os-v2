@@ -283,13 +283,19 @@ fn an_ended_or_too_long_binding_enters_nothing() {
     let key = pk(0xa1);
     let day = 24 * 60 * 60;
     let ended = own.mesh_binding_until(&key, now() - 1);
-    assert_eq!(enter(&s, &token, &key, Some(&ended)), refused("binding_expired"));
+    assert_eq!(
+        enter(&s, &token, &key, Some(&ended)),
+        refused("binding_expired")
+    );
     assert_eq!(
         relay_login(&s, &token, &key, Some(&ended))["code"],
         "binding_expired"
     );
     let far = own.mesh_binding_until(&key, now() + 92 * day);
-    assert_eq!(enter(&s, &token, &key, Some(&far)), refused("binding_invalid"));
+    assert_eq!(
+        enter(&s, &token, &key, Some(&far)),
+        refused("binding_invalid")
+    );
     assert_eq!(entries(&s), Vec::new(), "nothing was entered");
     // counter-check: 90 days are accepted
     let full = own.mesh_binding_until(&key, now() + 90 * day);

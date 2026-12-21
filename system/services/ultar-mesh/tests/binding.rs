@@ -359,7 +359,13 @@ fn the_binding_travels_in_the_encrypted_channel_and_its_withdrawal_is_refused() 
     let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
     let mut phone = dev(&d, "phone", DeviceKind::Phone, None);
     let mesh_key = <[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap();
-    std::fs::write(&file, home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH).unwrap().unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH)
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
     phone.rt.set_binding_file(Some(file.clone()));
     pair(&mut phone, &mut pc);
     let keys = hang_up(phone);
@@ -387,7 +393,13 @@ fn the_binding_travels_in_the_encrypted_channel_and_its_withdrawal_is_refused() 
     });
 
     // The same device key again (the file is back): accepted without pairing anew.
-    std::fs::write(&file, home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH).unwrap().unwrap()).unwrap();
+    std::fs::write(
+        &file,
+        home.mesh_binding(&mesh_key, ultar_mesh::binding::now() + MONTH)
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap();
     let mut phone = dev(&d, "phone", DeviceKind::Phone, Some(keys));
     phone.rt.set_binding_file(Some(file));
     phone.net.connect(addr(&pc));
@@ -440,7 +452,9 @@ fn a_binding_beyond_ninety_days_or_ended_is_not_presented_or_accepted() {
     let now = ultar_mesh::binding::now();
     let far = now + ultar_mesh::binding::LIFETIME + ultar_mesh::binding::SKEW + 60;
     assert!(!binding_until(10, &key(0), far).valid_for(&key(0), now));
-    assert!(binding_until(10, &key(0), now + ultar_mesh::binding::LIFETIME).valid_for(&key(0), now));
+    assert!(
+        binding_until(10, &key(0), now + ultar_mesh::binding::LIFETIME).valid_for(&key(0), now)
+    );
     let mut w = World::new("bind-far", &[PHONE, PC]);
     w.nodes[0].set_binding(Some(binding_until(10, &key(0), far)));
     assert!(w.nodes[0].binding().is_none(), "too far ahead: not kept");
@@ -473,7 +487,9 @@ fn an_ended_or_withdrawn_binding_closes_the_channel() {
     // at the end the PC closes the channel; the phone sees it go
     pc.rt.check_bindings(end);
     assert!(!linked(&pc, &phone));
-    until(&mut [&mut phone, &mut pc], "channel closed", |d| !linked(d[0], d[1]));
+    until(&mut [&mut phone, &mut pc], "channel closed", |d| {
+        !linked(d[0], d[1])
+    });
 
     // the phone's own binding is withdrawn: it closes its channels itself
     let mut pc2 = dev(&d, "pc2", DeviceKind::Desktop, None);
@@ -482,8 +498,10 @@ fn an_ended_or_withdrawn_binding_closes_the_channel() {
     std::fs::remove_file(&file).unwrap();
     phone.rt.check_bindings(now);
     assert!(!linked(&phone, &pc2));
-    until(&mut [&mut pc2, &mut phone], "closed at the other end", |d| {
-        !linked(d[0], d[1])
-    });
+    until(
+        &mut [&mut pc2, &mut phone],
+        "closed at the other end",
+        |d| !linked(d[0], d[1]),
+    );
     std::fs::remove_dir_all(d).unwrap();
 }

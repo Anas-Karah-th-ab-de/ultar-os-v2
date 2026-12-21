@@ -116,7 +116,10 @@ fn a_stored_flow_asks_the_person_before_each_change_and_ends_without_a_yes() {
     // kept without the person's agreement to its trigger: it never starts by itself (5.10)
     store.save(&flow, 0).unwrap();
     std::thread::sleep(std::time::Duration::from_secs(7));
-    assert!(b.seen.muted.lock().unwrap().is_empty(), "ran without consent");
+    assert!(
+        b.seen.muted.lock().unwrap().is_empty(),
+        "ran without consent"
+    );
     // with it (as the system dialog gives it when the flow is kept): due at the next turn
     let flow = Flow {
         consent: Some(ultar_agentd::flows::Consent {

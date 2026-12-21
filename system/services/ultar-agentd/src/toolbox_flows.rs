@@ -3,8 +3,8 @@
 use crate::flows::{self, Consent, Flow, Store, Trigger};
 use crate::toolbox::{done, subject_of, BusTools};
 use crate::tools::{self, Call, Outcome};
-use ultar_bus::messages::agent::StepOutcome;
 use std::time::{SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::agent::StepOutcome;
 
 fn now() -> u64 {
     let since = SystemTime::now().duration_since(UNIX_EPOCH);

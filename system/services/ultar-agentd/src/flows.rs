@@ -136,7 +136,10 @@ impl Flow {
     /// and the person agreed to exactly that trigger.
     pub fn starts_itself(&self) -> bool {
         self.trigger != Trigger::Manual
-            && self.consent.as_ref().is_some_and(|c| c.trigger == self.trigger)
+            && self
+                .consent
+                .as_ref()
+                .is_some_and(|c| c.trigger == self.trigger)
     }
 }
 

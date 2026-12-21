@@ -89,12 +89,18 @@ over, accepted, opened through `launcher.start` at the same place (`file://…#l
 Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the mesh does.
 
 - **What is bound.** The account service signs with the device key (Ed25519)
-  `"ultar-device-mesh-v1" ‖ 0 ‖ device key ‖ mesh key` and puts the statement as a file beside the relay
+  `"ultar-device-mesh-v2" ‖ 0 ‖ device key ‖ mesh key ‖ until` (end 90 days after signing, OFFEN-PLAN 6.3b;
+  renewed about every 30 days) and puts the statement as a file beside the relay
   token (`/data/ultar/account-relay/mesh.binding`, group `accountrelay`). The mesh reads it before every
   connection (`--binding-file`), never writes it and shows it only when it holds for its own key. It puts
   its public key where the account service finds it: `/run/ultar/mesh/key.pub` (`--public-key-file`). No new
   bus call, no new bus rule.
-- **On the wire.** Frame `bind { device, proof }`, only inside the Noise XX channel that is already up:
+- **End (6.3b, since 21.12.2026).** A statement counts only until its end and never further ahead than 90 days
+  and a day. `Runtime::check_bindings` (every 30 s from the tick) closes the channel of a paired device whose
+  kept key's statement ended or did not hold, re-reads the own file: withdrawn or ended → every channel is
+  closed; renewed → sent again to the linked paired devices (`Node::rebind`). The older form
+  `ultar-device-mesh-v1` counts until 2027-03-21 00:00 UTC only.
+- **On the wire.** Frame `bind { device, proof, until }` (`until` missing in the older form), only inside the Noise XX channel that is already up:
   after `hello` to a paired device and right after pairing. It is checked against the static key the other
   side proved in exactly this handshake – a statement copied into another channel does not hold there. A
   stranger in the network does not learn the device key (it is not sent before pairing). Older versions read
@@ -123,12 +129,16 @@ could enter any key of their own under the account.
 
 - **Server** (`server/ultraos-server/src/mesh_binding.rs`, `verbund.rs`). Entering
   (`POST /v1/verbund/geraet`) and signing in at the relay (`/v1/verbund/relais`) require the line of the
-  statement file in the field `beglaubigung` (`ultar-device-mesh-v1 <device key> <signature>`). It is
+  statement file in the field `beglaubigung` (`ultar-device-mesh-v2 <device key> <until> <signature>`). It is
   accepted only if it holds for exactly the mesh key sent (`verify_strict`, weak keys and anything of a
-  wrong length refused, at most 160 bytes) **and** its device key is an active device of **this** account –
+  wrong length refused, at most 180 bytes), its end has not passed and lies at most 90 days and a day ahead,
+  **and** its device key is an active device of **this** account –
   with a device token exactly the device of the token. Otherwise nothing is entered and no connection is
-  accepted: `binding_required` (no statement sent) or `binding_invalid` (everything else); HTTP 403 with
-  `{"error":"<code>"}`, at the relay `{"typ":"fehler","text":"beglaubigung","code":"<code>"}`.
+  accepted: `binding_required` (no statement sent), `binding_expired` (ended) or `binding_invalid`
+  (everything else); HTTP 403 with `{"error":"<code>"}`, at the relay
+  `{"typ":"fehler","text":"beglaubigung","code":"<code>"}`. An admitted relay connection is closed by the
+  server when its statement ends (with `binding_expired`), and by the mesh itself when the statement it
+  signed in with ends or the file changes (checked every 5 s; it signs in again with the renewed one).
 - **No trust anchor.** The server still vouches for nothing between devices: a device met through the relay
   is not paired, the code stays the anchor. The check only prevents entering a foreign key with a stolen
   token.

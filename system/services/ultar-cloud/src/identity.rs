@@ -356,8 +356,12 @@ mod tests {
         // until 2027-01-01 00:00 UTC.
         use ed25519_dalek::Signer;
         let key = ed25519_dalek::SigningKey::from_bytes(&[1; 32]);
-        let message = mesh_binding_message(&key.verifying_key().to_bytes(), &[7; 32], REFERENCE_UNTIL);
-        assert_eq!(hex::encode(key.sign(&message).to_bytes()), REFERENCE_PROOF_V2);
+        let message =
+            mesh_binding_message(&key.verifying_key().to_bytes(), &[7; 32], REFERENCE_UNTIL);
+        assert_eq!(
+            hex::encode(key.sign(&message).to_bytes()),
+            REFERENCE_PROOF_V2
+        );
     }
 
     /// The signature of the reference vector (also in `ultar_mesh::binding` and the relay).
@@ -378,15 +382,25 @@ mod tests {
             mesh_binding_line(&device, until, &proof.to_bytes())
         };
         let line = sign(until);
-        assert_eq!(mesh_binding_holds(&line, &[7; 32], now, 0), Some((device, until)));
-        assert_eq!(mesh_binding_holds(&line, &[8; 32], now, 0), None, "another mesh key");
+        assert_eq!(
+            mesh_binding_holds(&line, &[7; 32], now, 0),
+            Some((device, until))
+        );
+        assert_eq!(
+            mesh_binding_holds(&line, &[8; 32], now, 0),
+            None,
+            "another mesh key"
+        );
         // counter-check of the time: it holds up to its end, not at it
         assert!(mesh_binding_holds(&line, &[7; 32], until - 1, 0).is_some());
         assert_eq!(mesh_binding_holds(&line, &[7; 32], until, 0), None, "ended");
         // the margin: ends in less than 60 days → not kept by the account service
         assert!(mesh_binding_holds(&line, &[7; 32], now, MESH_BINDING_RENEW_BELOW).is_some());
         let later = until - MESH_BINDING_RENEW_BELOW;
-        assert_eq!(mesh_binding_holds(&line, &[7; 32], later, MESH_BINDING_RENEW_BELOW), None);
+        assert_eq!(
+            mesh_binding_holds(&line, &[7; 32], later, MESH_BINDING_RENEW_BELOW),
+            None
+        );
         // an end further away than lifetime and skew is refused
         let far = sign(now + MESH_BINDING_LIFETIME + MESH_BINDING_SKEW + 1);
         assert_eq!(mesh_binding_holds(&far, &[7; 32], now, 0), None);

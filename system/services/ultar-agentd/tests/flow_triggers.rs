@@ -104,7 +104,12 @@ fn a_flow_without_agreement_or_of_another_folder_does_not_start() {
         .unwrap();
     store
         .save(
-            &flow("received", "on file /home/p/Downloads", "mute on=false", true),
+            &flow(
+                "received",
+                "on file /home/p/Downloads",
+                "mute on=false",
+                true,
+            ),
             0,
         )
         .unwrap();
@@ -135,7 +140,9 @@ fn a_flow_without_agreement_or_of_another_folder_does_not_start() {
     b.stand_in
         .publish(&file("file:///home/p/Downloads/sub/a.txt"))
         .unwrap();
-    b.stand_in.publish(&file("file:///home/p/Other/a.txt")).unwrap();
+    b.stand_in
+        .publish(&file("file:///home/p/Other/a.txt"))
+        .unwrap();
     quiet_for(6);
     assert_eq!(muted(&b), 0, "a flow started without agreement");
     assert!(b

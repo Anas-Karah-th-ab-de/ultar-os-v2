@@ -180,7 +180,12 @@ fn only_the_helper_calls_the_workshop() {
 fn the_helper_follows_the_events_that_start_flows_and_makes_none() {
     let policy = policy();
     let agentd = id("system.agentd");
-    for topic in ["notify.posted", "volumes.state", "mesh.received", "mesh.state"] {
+    for topic in [
+        "notify.posted",
+        "volumes.state",
+        "mesh.received",
+        "mesh.state",
+    ] {
         let pattern = Pattern::parse(topic).unwrap();
         assert!(policy.may_subscribe(&agentd, &pattern), "{topic}");
         assert!(!policy.may_publish(&agentd, topic), "{topic}");

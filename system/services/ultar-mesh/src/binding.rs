@@ -96,8 +96,13 @@ fn read_small(file: &Path) -> Option<String> {
 impl Binding {
     /// What the device key signed for `mesh_key`.
     fn message(&self, mesh_key: &[u8]) -> Vec<u8> {
-        let label = if self.until.is_some() { LABEL } else { LABEL_V1 };
-        let mut message = Vec::with_capacity(label.len() + 1 + DEVICE_KEY_BYTES + MESH_KEY_BYTES + 8);
+        let label = if self.until.is_some() {
+            LABEL
+        } else {
+            LABEL_V1
+        };
+        let mut message =
+            Vec::with_capacity(label.len() + 1 + DEVICE_KEY_BYTES + MESH_KEY_BYTES + 8);
         message.extend_from_slice(label.as_bytes());
         message.push(0);
         message.extend_from_slice(&self.device);
@@ -420,7 +425,10 @@ mod tests {
             Binding::proven(&device, &proof[..proof.len() - 2], until, &[7; 32], NOW),
             None
         );
-        assert_eq!(Binding::proven(&device[..20], &proof, until, &[7; 32], NOW), None);
+        assert_eq!(
+            Binding::proven(&device[..20], &proof, until, &[7; 32], NOW),
+            None
+        );
         assert_eq!(Binding::proven(&device, "", until, &[7; 32], NOW), None);
         assert_eq!(Binding::proven("***", &proof, until, &[7; 32], NOW), None);
         let other = device::encode(&signed(2, &[7; 32], None).device);
@@ -437,8 +445,16 @@ mod tests {
         assert_eq!(Binding::read(&file, &[7; 32], NOW), None, "no file");
         std::fs::write(&file, &line).unwrap();
         assert_eq!(Binding::read(&file, &[7; 32], NOW), Some(binding));
-        assert_eq!(Binding::read(&file, &[8; 32], NOW), None, "another mesh key");
-        assert_eq!(Binding::read(&file, &[7; 32], REFERENCE_UNTIL), None, "ended");
+        assert_eq!(
+            Binding::read(&file, &[8; 32], NOW),
+            None,
+            "another mesh key"
+        );
+        assert_eq!(
+            Binding::read(&file, &[7; 32], REFERENCE_UNTIL),
+            None,
+            "ended"
+        );
         let v1 = signed(3, &[7; 32], None);
         std::fs::write(&file, format!("{}\n", v1.line())).unwrap();
         assert_eq!(Binding::read(&file, &[7; 32], NOW), Some(v1));

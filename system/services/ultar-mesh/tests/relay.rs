@@ -50,8 +50,9 @@ mod stand_in {
             return Some(r#"{"typ":"fehler","text":"beglaubigung","code":"binding_required"}"#);
         };
         let own = unhex(login["pk"].as_str().unwrap_or(""));
-        let vouched = Binding::parse(line)
-            .is_some_and(|b| b.valid_for(&own) && relay.devices.contains(&b.device));
+        let vouched = Binding::parse(line).is_some_and(|b| {
+            b.valid_for(&own, ultar_mesh::binding::now()) && relay.devices.contains(&b.device)
+        });
         (!vouched).then_some(r#"{"typ":"fehler","text":"beglaubigung","code":"binding_invalid"}"#)
     }
 

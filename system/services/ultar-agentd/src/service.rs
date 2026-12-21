@@ -23,11 +23,11 @@ use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::llm_cloud::CloudState;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::MeshState;
+use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::messages::notify::Posted;
-use ultar_bus::messages::volumes::VolumesState;
-use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
+use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
@@ -542,7 +542,9 @@ impl Service for AgentService {
             self.follow_lock(&event);
             // a flow that waited for the person to be back may start now
             self.run_waiting_flow(bus);
-        } else if [Posted::TOPIC, VolumesState::TOPIC, FileReceived::TOPIC].contains(&event.topic.as_str()) {
+        } else if [Posted::TOPIC, VolumesState::TOPIC, FileReceived::TOPIC]
+            .contains(&event.topic.as_str())
+        {
             self.flow_event(&event, bus);
         } else if let Ok(state) = event.decode::<LlmState>() {
             self.local = state;

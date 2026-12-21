@@ -115,7 +115,11 @@ impl Binding {
     /// What the device key signed: `label ‖ 0 ‖ device key ‖ mesh key ‖ until` (the older
     /// form without the end).
     pub fn message(&self, mesh_key: &[u8; MESH_KEY_BYTES]) -> Vec<u8> {
-        let label = if self.until.is_some() { LABEL } else { LABEL_V1 };
+        let label = if self.until.is_some() {
+            LABEL
+        } else {
+            LABEL_V1
+        };
         let mut out = Vec::with_capacity(label.len() + 1 + PUBLIC_KEY_BYTES + MESH_KEY_BYTES + 8);
         out.extend_from_slice(label.as_bytes());
         out.push(0);
@@ -238,7 +242,11 @@ mod tests {
                 B64.encode(b.device),
                 B64.encode(b.proof)
             ),
-            None => format!("{LABEL_V1} {} {}", B64.encode(b.device), B64.encode(b.proof)),
+            None => format!(
+                "{LABEL_V1} {} {}",
+                B64.encode(b.device),
+                B64.encode(b.proof)
+            ),
         }
     }
 
@@ -279,12 +287,20 @@ mod tests {
             until: Some(REFERENCE_UNTIL + 1),
             ..binding.clone()
         };
-        assert_eq!(moved.verify(&[7; 32]), Err(PopError::BadSignature), "end moved");
+        assert_eq!(
+            moved.verify(&[7; 32]),
+            Err(PopError::BadSignature),
+            "end moved"
+        );
         let dropped = Binding {
             until: None,
             ..binding.clone()
         };
-        assert_eq!(dropped.verify(&[7; 32]), Err(PopError::BadSignature), "end left out");
+        assert_eq!(
+            dropped.verify(&[7; 32]),
+            Err(PopError::BadSignature),
+            "end left out"
+        );
         let weak = Binding {
             device: [0; 32],
             proof: [0; 64],
@@ -301,7 +317,11 @@ mod tests {
         assert_eq!(binding.current(REFERENCE_UNTIL), Err(Refusal::Expired));
         let edge = REFERENCE_UNTIL - LIFETIME - SKEW;
         assert_eq!(binding.current(edge), Ok(()));
-        assert_eq!(binding.current(edge - 1), Err(Refusal::Invalid), "too far ahead");
+        assert_eq!(
+            binding.current(edge - 1),
+            Err(Refusal::Invalid),
+            "too far ahead"
+        );
         // the older form: until 2027-03-21 00:00 UTC
         let v1 = signed(1, &[7; 32], None);
         assert_eq!(v1.current(V1_UNTIL - 1), Ok(()));

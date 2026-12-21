@@ -26,9 +26,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use ultar_cloud::identity::{
-    mesh_binding_holds, MESH_BINDING_LIFETIME, MESH_BINDING_RENEW_BELOW,
-};
+use ultar_cloud::identity::{mesh_binding_holds, MESH_BINDING_LIFETIME, MESH_BINDING_RENEW_BELOW};
 use ultar_cloud::DeviceHome;
 
 /// The longest time between two [`MeshBind::sync`] of the service (six hours): a statement
@@ -299,7 +297,10 @@ mod tests {
         // a statement for another device key in the file is replaced as well
         let other = DeviceHome::new(t.dir.path().join("other"));
         other.key_store().unwrap();
-        let foreign = other.mesh_binding(&[7; 32], start + 450 * day).unwrap().unwrap();
+        let foreign = other
+            .mesh_binding(&[7; 32], start + 450 * day)
+            .unwrap()
+            .unwrap();
         fs::write(t.out(), foreign).unwrap();
         assert_eq!(t.bind().sync_at(start + 400 * day), Bound::Written);
         assert_eq!(t.device_of_file(), t.home().device_public_key().unwrap());

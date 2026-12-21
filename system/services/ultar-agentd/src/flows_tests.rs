@@ -59,7 +59,7 @@ fn triggers_are_read_and_written_the_same_way() {
         ("every 2h", Trigger::Every(120)),
         ("daily 07:30", Trigger::Daily(450)),
     ] {
-        assert_eq!(parse_trigger(text), Some(trigger));
+        assert_eq!(parse_trigger(text), Some(trigger.clone()));
         assert_eq!(trigger_words(&trigger), text);
     }
     for bad in [
@@ -316,7 +316,8 @@ fn only_a_flow_the_person_agreed_to_starts_by_itself() {
     assert!(store.fired(&Event::Device).is_empty());
     assert!(!changed.starts_itself());
     // a flow kept before 5.10 (no consent field) reads, and waits for agreement
-    let old = r#"{"name":"old","trigger":{"Every":5},"steps":[{"tool":"mute","args":{"on":"true"}}]}"#;
+    let old =
+        r#"{"name":"old","trigger":{"Every":5},"steps":[{"tool":"mute","args":{"on":"true"}}]}"#;
     std::fs::write(dir.join("flows/old.uflow"), old).unwrap();
     let read = store.get("old").unwrap();
     assert_eq!(read.consent, None);
