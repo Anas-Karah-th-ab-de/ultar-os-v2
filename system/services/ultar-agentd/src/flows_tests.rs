@@ -192,7 +192,12 @@ fn repeating_and_daily_flows_are_due_once_per_turn() {
 fn flows_are_kept_in_files_and_survive_a_restart() {
     let dir = folder("keep");
     let store = Store::open(&dir);
-    let f = flow("set_volume percent=20; lock", "every 15m");
+    let mut f = flow("set_volume percent=20; lock", "every 15m");
+    // agreed to when it was kept (5.10): only then due by the clock
+    f.consent = Some(Consent {
+        trigger: f.trigger.clone(),
+        at: 5000,
+    });
     store.save(&f, 5000).unwrap();
     assert!(store.save(&flow("nothing_here", "manual"), 5000).is_err());
     let again = Store::open(&dir);
