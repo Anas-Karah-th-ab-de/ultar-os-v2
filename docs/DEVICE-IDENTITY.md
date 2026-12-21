@@ -201,10 +201,36 @@ Signing out keeps the device key and therefore the binding; only a reset withdra
   **every** channel (the others see the device anew and, having kept its key, refuse it); renewed,
   it is sent to the paired devices linked now, so their links outlive the old end.
 
-**Limits (honest).** The statement has no challenge, and the mesh service itself can read it. Someone
-who copies *both* the mesh key file and the binding file from the device can show the copy until its
-end – **90 days at most** (since 2026-12-21; before, without end), not longer: renewing needs the
-device key, which never leaves the account service. It ties the pairing to the device identity (a
+**Channel proof against a copy (6.3b, built 2026-12-21).** The statement alone is a copyable file.
+So each channel is also signed by the device key: right after the handshake the mesh asks the account
+service over the bus (`account.mesh_proof { hash }` → `{ proof }`, only `system.mesh` may call it) to
+sign
+
+```
+C = "ultar-device-mesh-channel-v1" ‖ 0x00
+  ‖ device_key                          32 bytes, Ed25519 public, the signer
+  ‖ handshake_hash                      32 bytes, the Noise XX handshake hash of this channel
+```
+
+and sends it as `Frame::Fresh { proof }` inside that channel. The handshake hash is new for every
+channel and depends on the ephemeral keys of both sides – it is the challenge; nothing extra goes
+over the wire. The receiver checks it against the device key the statement proved on that link
+(`ultar_mesh::binding::channel_holds`, `verify_strict`). Once a paired device has sent **one** valid
+channel proof, every later channel of that device must carry one, or it counts as not paired
+(kept in `<state>/peers.fresh` beside `peers`; a damaged file means: all paired devices must sign).
+A device updated before its partner keeps working with it (no proof seen yet = statement alone, as
+before) – the pin follows the first proof. Signing side `ultar_cloud::identity::mesh_channel_message`,
+`DeviceHome::mesh_channel_proof` (never creates a device key), bus call in
+`ultar-accountd` `link_daemon.rs`; mesh side `service_proof.rs`, `Node::set_link_hash`/`on_fresh`.
+
+**Limits (honest).** Someone who copies *both* the mesh key file and the binding file from the device
+can no longer use the copy towards devices that have seen a channel proof from it: the copy cannot sign
+a new handshake hash without the device key, which never leaves the account service. Towards a device
+that never saw a proof (older version, or the very first link), the copy can be shown until its end –
+**90 days at most**. A compromised mesh service **on the device itself** can still have channels
+signed while it runs there (it is the caller the account service answers); that is the device, not a
+copy. If the account service is down, pinned devices refuse the link until it answers again
+(security before convenience). It ties the pairing to the device identity (a
 device that lost or changed its device key is refused) and stops a mesh key from being presented
 under another device's identity. At the first link of an older pairing the key is taken on trust
 once. The ends depend on the clocks of the devices (skew allowed: one day beyond 90 days). A
@@ -238,8 +264,8 @@ reference vector in the tests of `ultar-cloud`, `ultar-mesh` and the server, and
 connection that is already up is not closed when its device is removed (only at the end of its
 statement). (2) Not tried on a real pair of devices; in the image only the service files are prepared
 (`services/mesh.toml`, `services/accountd.toml`). Evidence of the end: Linux tests (2026-12-21); QEMU (TCG, Ultar kernel) the static `ultar-mesh` binding tests 14/14.
-(3) A freshness proof (signature over the handshake hash) would need a signing call into the
-account service and was decided against for now (no new bus call).
+(3) The channel proof (above) is tested on Linux (`ultar-mesh` `tests/binding_fresh.rs`, `ultar-accountd`
+`mesh_bind`, `ultar-cloud` layout vector); not yet between two real devices.
 
 ## 5. Protocols
 

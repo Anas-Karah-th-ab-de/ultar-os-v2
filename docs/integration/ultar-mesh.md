@@ -93,8 +93,7 @@ Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the 
   renewed about every 30 days) and puts the statement as a file beside the relay
   token (`/data/ultar/account-relay/mesh.binding`, group `accountrelay`). The mesh reads it before every
   connection (`--binding-file`), never writes it and shows it only when it holds for its own key. It puts
-  its public key where the account service finds it: `/run/ultar/mesh/key.pub` (`--public-key-file`). No new
-  bus call, no new bus rule.
+  its public key where the account service finds it: `/run/ultar/mesh/key.pub` (`--public-key-file`).
 - **End (6.3b, since 21.12.2026).** A statement counts only until its end and never further ahead than 90 days
   and a day. `Runtime::check_bindings` (every 30 s from the tick) closes the channel of a paired device whose
   kept key's statement ended or did not hold, re-reads the own file: withdrawn or ended → every channel is
@@ -105,6 +104,13 @@ Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the 
   side proved in exactly this handshake – a statement copied into another channel does not hold there. A
   stranger in the network does not learn the device key (it is not sent before pairing). Older versions read
   the frame as `Unknown` and pass over it.
+- **Channel proof (6.3b, since 21.12.2026).** After each handshake with a paired device that knows its key, the
+  mesh asks the account service to sign this channel's Noise handshake hash (`account.mesh_proof`, only
+  `system.mesh` may call it; `src/service_proof.rs`) and sends `fresh { proof }` in the channel
+  (`Node::fresh_frame`). The receiver checks it against the device key proved on that link (`on_fresh`); after the
+  first valid one, every channel of that device must carry one (`<state>/peers.fresh`; damaged → all must) or it
+  counts as not paired. A copied mesh key and binding file cannot sign a new handshake hash: the copy is refused
+  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1.
 - **Keeping.** The first valid device key of a paired device is kept (`<state>/peers.bound`). The anchor is
   the pairing with the six-digit code, not the account server.
 - **Required from then on.** Once a device key is kept for a peer, the peer counts as not paired on every
@@ -392,6 +398,10 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
   beyond 90 days and a day, a moved or dropped end, v1 after 2027-03-21 are refused (unit tests). QEMU (TCG,
   Ultar kernel 0.9.8, 2026-12-21, branch at b2e93e2): the static test program `tests/binding.rs` 14/14 on the
   Ultar kernel, real sockets included (`tools/kern-test/qtest.py`); not the services in the system image.
+- Channel proof (6.3b, Linux on .163 21.12.2026): `tests/binding_fresh.rs` – once a device signed a channel, an
+  unsigned link, a proof of an earlier channel (a copy) and another device key's proof are refused, the right
+  one holds again; before any proof the link counts as before (counter-check); over the real Noise channel both ends share the handshake hash and the signature holds
+  (`a_real_channel_is_signed_over_its_handshake_hash`); `ultar-cloud` layout vector, `ultar-accountd` `mesh_bind`.
 - Relay and server: server `src/mesh_binding.rs` 4, `src/migrate.rs` 1, `tests/verbund_binding.rs` 7 (6.3b: ended →
   `binding_expired`, further ahead than 90 days → refused, 90 days accepted, v1 by the date of the run; an admitted
   relay connection ends with its binding after 3 s with `binding_expired`; valid →
