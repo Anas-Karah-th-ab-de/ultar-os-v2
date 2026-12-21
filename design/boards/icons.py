@@ -133,3 +133,8 @@ _i('kind-folder', 'M3 18.500V6.500h6l2 2.500h9v2.500M3 18.500l2.500-7h16l-2.500 
 _i('kind-text', 'M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6', 'file kind: text document', True)
 _i('kind-sheet', 'M6 3h8l4 4v14H6zM14 3v4h4M9 11h6v6H9zM9 14h6M12 11v6', 'file kind: spreadsheet', True)
 _i('kind-image', 'M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 6M15.500 9.500h.01', 'file kind: image')
+# round 12 (UI-9, boards approved 21.12.2026)
+_i('split', 'M3 5h18v14H3zM12 5v14', 'two sides next to each other')
+_i('subtitles', 'M3 5h18v14H3zM7 12h4M13 12h4M7 15h10', 'subtitles')
+_i('shuffle', 'M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 5l2 2-2 2M18 15l2 2-2 2', 'random order')
+_i('repeat', 'M4 11V9a2 2 0 0 1 2-2h13M16 4l3 3-3 3M20 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3', 'repeat')

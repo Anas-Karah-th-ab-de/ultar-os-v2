@@ -168,6 +168,10 @@ Rules kept: one set, stroke 1.5 at 24, two sizes (16, 24), outline. One icon = o
 | `play` | play | no | CompactLock, Lock |
 | `prev` | previous track | no | CompactLock, Lock |
 | `next` | next track | no | CompactLock, Lock |
+| `shuffle` | random order | no | MediaMusic |
+| `repeat` | repeat | no | MediaMusic |
+| `subtitles` | subtitles | no | MediaVideo |
+| `split` | two sides next to each other | no | ExplorerDevice, ExplorerSendTo, ExplorerStart, ExplorerTwoSides |
 
 ### Store
 

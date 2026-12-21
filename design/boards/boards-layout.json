@@ -376,5 +376,89 @@
   "w": 1440,
   "h": 900,
   "title": "Helfer · Gefährliches wartet auf die Bestätigung der Person (Systemdialog); eigene Schalter bleiben für den Helfer zu"
+ },
+ "ExplorerStart.dc.html": {
+  "x": 0,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Explorer D2 · weit · dunkel · Arabisch: Reiter, Krümelpfad, Start (angeheftet + zuletzt), Seitenleiste mit Orten, Bereichen, Gemeinsam, Verbund; Vorschau als Seitenbereich (OFFEN-PLAN 9.3)"
+ },
+ "ExplorerDevice.dc.html": {
+  "x": 1520,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Explorer D2 · weit · hell · Englisch: „Dieses Gerät“ mit Belegungskacheln (intern, Partition, USB, SD, Handy am Kabel) und „Bereiche“ mit Schalter „Alle Daten zeigen“ (OFFEN-PLAN 9.3)"
+ },
+ "ExplorerTwoSides.dc.html": {
+  "x": 3040,
+  "y": 10184,
+  "w": 960,
+  "h": 640,
+  "title": "Explorer D2 · mittel (960×640) · dunkel · Arabisch: zwei Seiten mit eigenen Reitern und Pfaden, aktive Seite mit Goldrand, Tasten F6/Umschalt+F5/F6 (gebaut 9.4, Tafel fehlte) (OFFEN-PLAN 9.3)"
+ },
+ "ExplorerSendTo.dc.html": {
+  "x": 4080,
+  "y": 10184,
+  "w": 960,
+  "h": 640,
+  "title": "Explorer · mittel · hell · Englisch: Kontextmenü für mehrere Dateien mit „Senden an ▸“ (Bereiche, Laufwerke, Verbund-Geräte; nicht verbundenes Gerät deaktiviert) (OFFEN-PLAN 9.3 · 6.1d · B9)"
+ },
+ "CompactExplorer.dc.html": {
+  "x": 5120,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten (OFFEN-PLAN 9.3)"
+ },
+ "MediaVideo.dc.html": {
+  "x": 5560,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Medien · Video · dunkel · Arabisch: Spurwahl der Untertitel (in der Datei, daneben .srt/.vtt/.ass, aus, Datei hinzufügen), Lautstärke der App mit Stumm, Bedienleiste (OFFEN-PLAN 9.7c · 9.7e)"
+ },
+ "MediaMusic.dc.html": {
+  "x": 7080,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Medien · Musik · hell · Englisch: gespeicherte Listen, Reihenfolge ziehen, Zufall, Wiederholen (aus/Liste/Datei), Lautstärke der App (OFFEN-PLAN 9.7d · 9.7e)"
+ },
+ "ArchivePeek.dc.html": {
+  "x": 8600,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Dateien · „Inhalt ansehen“ · dunkel · Arabisch: „Herausziehen“ je Eintrag, „Alles herausziehen“, Ziel über die Systemauswahl (OFFEN-PLAN 9.8b)"
+ },
+ "ArchivePassword.dc.html": {
+  "x": 10120,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Dateien · Archiv mit Kennwort · hell · Englisch: „Falsches Kennwort“ statt „konnte nicht geöffnet werden“ (OFFEN-PLAN 9.8b)"
+ },
+ "DisksFormat.dc.html": {
+  "x": 11640,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Datenträger · Formatieren · dunkel · Arabisch: Name des neuen Dateisystems, Wahl exFAT/FAT32/ext4 mit Erklärung, „nur formatieren“/„ganz löschen“, Warnung (OFFEN-PLAN 9.13)"
+ },
+ "DisksFormatProgress.dc.html": {
+  "x": 13160,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Datenträger · Formatieren läuft · dunkel · Arabisch: Fortschritt in Prozent im Fenster (heute nur im Helfer-Faden) (OFFEN-PLAN 9.13)"
+ },
+ "BrowserMenu.dc.html": {
+  "x": 14680,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`) (OFFEN-PLAN 9.16 · B23)"
  }
 }
