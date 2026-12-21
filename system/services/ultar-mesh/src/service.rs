@@ -458,10 +458,7 @@ impl Service for MeshService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![
-            LlmState::TOPIC,
-            <ultar_bus::messages::notify::InvokedHint as ultar_bus::Topic>::TOPIC,
-        ]
+        vec![LlmState::TOPIC]
     }
 
     fn tick_every(&self) -> Option<Duration> {
@@ -471,8 +468,6 @@ impl Service for MeshService {
     fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
         if let Ok(state) = event.decode::<LlmState>() {
             self.model_changed(&state, bus);
-        } else if let Ok(hint) = event.decode::<ultar_bus::messages::notify::InvokedHint>() {
-            self.notice_pressed(&hint, bus);
         }
     }
 
@@ -561,6 +556,7 @@ impl Service for MeshService {
         self.expire_acting(now);
         self.expire_view(now, bus);
         self.note_relay(bus);
+        self.look_for_ignore(now, bus);
         let left = self.runtime.tick(now);
         self.host(left, bus);
     }
