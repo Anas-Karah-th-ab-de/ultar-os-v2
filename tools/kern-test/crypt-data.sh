@@ -145,4 +145,6 @@ EOF
   grep -aqiE "kernel panic|PANIK" "$W"/log4-* && { echo "FAIL  kernel panic"; fail=1; }
   [ "$fail" = 0 ] || { tail -30 "$W/log4-mit-c"; exit 1; }
   echo "ok    PRUEFSUMME: head found, /data through the marks, changed block $L refused and counted (QEMU)"
+elif [ "${PRUEFSUMME:-1}" = 1 ]; then
+  echo "SKIP  PRUEFSUMME: no /bin/busybox in the image (scripts/static-busybox.sh) – part 4 did not run"
 fi
