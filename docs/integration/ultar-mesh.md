@@ -44,7 +44,7 @@ it can take. What is missing for them is a *stage* ("continue playing there"), n
 | Computing jobs: exactly one result per job, silence 8 s → requeue, 4 strikes → out, stragglers twice, own device as reserve, lending side answers a repeated id from memory | `src/compute.rs`, `src/runtime.rs` | 6 + 1 |
 | Lending the language model: a device announces the class of its model, a paired device with the right `Model` lets it think (`mesh.think`, `mesh.models`); prompt and answer in the encrypted channel | `src/model.rs`, `src/lending.rs` | 3 + 1 |
 | Mesh key bound to the device key: statement checked against the channel's static key, device key kept per paired device, refused without it afterwards (`docs/DEVICE-IDENTITY.md` §4.1) | `src/binding.rs`, `src/trust.rs` | 3 + 2, `tests/binding.rs` 11 |
-| Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast | `src/net.rs` | 1 (two devices find each other) |
+| Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast (dialed again every 2 s while no channel to the device there is open); when two devices dial each other at once, both keep the channel opened by the device with the smaller id (`Runtime::up`) | `src/net.rs`, `src/runtime.rs` | 2 (two devices find each other; both dial at once) |
 | Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`); the login carries the mesh key binding (`--binding-file`), without one the device does not sign in | `src/relay.rs` | 2 + 3 (stand-in relay) |
 | What may be sent: only regular files inside the shared folders, links followed (`--share`) | `src/transfer.rs` | 1 |
 | What a job may run: only a program by bare name inside the jobs folder (`--jobs`); without the folder no job runs | `src/runtime.rs` | 1 |
@@ -491,3 +491,8 @@ real devices.
   received file went to the downloads.
 - 2026-12-11: the pairing code as an address a QR code carries (`PairJoin::link`); the camera reads it and
   Settings open the join dialog filled in.
+- 2026-12-21: two devices that dial each other at once (`--peer` on both) kept no channel when each took the
+  other channel last: each kept its newer channel and closed the other one, and `--peer` was dialed only once
+  (CI outlier of the helper test `ultar-agentd/tests/together.rs`, OFFEN-PLAN 7.28). Now both keep the channel
+  of the smaller id, and a known address is dialed again while unlinked; test
+  `tests/network.rs` `two_devices_that_dial_each_other_at_once_keep_one_channel` (red on the old code).
