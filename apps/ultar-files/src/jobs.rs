@@ -59,9 +59,14 @@ pub fn run(
         JobKind::Unlock(archive, password) => {
             crate::fs::archive::extract_with(&mut job, fs, archive, Some(password))
         }
-        JobKind::ExtractOne(archive, path, password) => {
-            crate::fs::archive::extract_one(&mut job, fs, archive, path, password.as_deref())
-        }
+        JobKind::ExtractOne(archive, path, password, into) => crate::fs::archive::extract_one_into(
+            &mut job,
+            fs,
+            archive,
+            path,
+            password.as_deref(),
+            into.as_ref(),
+        ),
         JobKind::Pack(items, folder, name) => {
             crate::fs::archive::pack(&mut job, fs, items, folder, name)
         }

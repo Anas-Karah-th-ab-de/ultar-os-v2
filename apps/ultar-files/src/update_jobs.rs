@@ -62,8 +62,12 @@ pub fn job_done(
     s.dialog = if let (true, JobKind::Unlock(archive, _)) = (wrong, &kind) {
         // the same question again, "Wrong password" under the field (board ArchivePassword)
         Some(Dialog::Password(archive.clone(), None, true))
-    } else if let (true, JobKind::ExtractOne(archive, path, _)) = (wrong, &kind) {
-        Some(Dialog::Password(archive.clone(), Some(path.clone()), true))
+    } else if let (true, JobKind::ExtractOne(archive, path, _, into)) = (wrong, &kind) {
+        Some(Dialog::Password(
+            archive.clone(),
+            Some((path.clone(), into.clone())),
+            true,
+        ))
     } else if let Some((_, to)) = report.conflicts.first() {
         let sources = report.conflicts.iter().map(|(f, _)| f.clone()).collect();
         let job = match kind {

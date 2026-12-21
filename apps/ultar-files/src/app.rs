@@ -152,6 +152,7 @@ impl App {
                 purpose,
                 ticket: ticket.to_owned(),
                 name: String::new(),
+                local: None,
             });
         }
         let (uri, action) = crate::uri::split_action(uri);

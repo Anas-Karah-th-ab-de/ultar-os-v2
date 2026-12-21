@@ -5,9 +5,9 @@
 use crate::app::{Command, MediaApp};
 use crate::files::SubTrack;
 use ultar_ui::layout::{Flex, MainAlign};
-use ultar_ui::tokens::Space;
+use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text, TextField};
 
 impl MediaApp {
     /// Lets the window ask the person for files through the launcher (the binary's bus).
@@ -138,6 +138,11 @@ impl MediaApp {
 
     /// The question for the name of the list to save.
     pub(crate) fn name_dialog(&mut self) -> Result<(), UiError> {
+        if self.asking.failed {
+            let root = self.ui.root();
+            let said = Text::new(Label::key("media.subtitles.failed")).color(ColorRole::TextMuted);
+            self.ui.add(root, said)?;
+        }
         let Some(name) = self.listing.naming.clone() else {
             return Ok(());
         };

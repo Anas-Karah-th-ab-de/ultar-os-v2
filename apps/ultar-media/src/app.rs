@@ -2,6 +2,7 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
+use crate::app_state::{Asking, Listing, Sound};
 use crate::files;
 use crate::frame;
 use std::path::PathBuf;
@@ -90,37 +91,6 @@ struct Seen {
     second: Option<u64>,
     /// Start of the subtitle line shown (`None`: none).
     cue: Option<Duration>,
-}
-
-/// The play list the window follows (board MediaMusic).
-#[derive(Default)]
-pub(crate) struct Listing {
-    /// The list.
-    pub(crate) list: crate::playlist::PlayList,
-    /// The saved lists of the folder.
-    pub(crate) saved: Vec<String>,
-    /// The saved list followed (`None`: the folder).
-    pub(crate) chosen: Option<String>,
-    /// The list is shown beside the player.
-    pub(crate) shown: bool,
-    /// The name of the list to save, while it is asked for.
-    pub(crate) naming: Option<String>,
-}
-
-/// The system's picker for a subtitle file (`None`: no bus) and whether the last file could
-/// not be taken.
-#[derive(Default)]
-pub(crate) struct Asking {
-    pub(crate) picker: Option<ultar_pick::Picker>,
-    pub(crate) failed: bool,
-}
-
-/// The volume of this app 0.0–1.0, whether it is muted (kept from file to file), and full
-/// screen asked for (the binary passes it on to the compositor).
-pub(crate) struct Sound {
-    pub(crate) volume: f32,
-    pub(crate) muted: bool,
-    pub(crate) fullscreen: bool,
 }
 
 /// The media player's window.

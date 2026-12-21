@@ -182,10 +182,11 @@ fn item_or_dialog(
                 return Vec::new();
             };
             match listing.entries.get(*i).filter(|e| !e.folder) {
+                // where it goes: the window becomes the system's folder choice, at the archive
                 Some(e) => {
-                    let effect = Effect::ExtractOne(archive.clone(), e.path.clone());
+                    let (archive, path) = (archive.clone(), e.path.clone());
                     s.dialog = None;
-                    vec![effect]
+                    crate::pick::choose_folder(s, crate::pick::Local::Extract { archive, path })
                 }
                 None => Vec::new(),
             }
@@ -507,7 +508,7 @@ pub fn rename(s: &mut State, text: &str) -> Vec<Effect> {
         }
         s.dialog = None;
         let job = match entry {
-            Some(path) => JobKind::ExtractOne(archive, path, Some(text.to_owned())),
+            Some((path, into)) => JobKind::ExtractOne(archive, path, Some(text.to_owned()), into),
             None => JobKind::Unlock(archive, text.to_owned()),
         };
         return vec![Effect::Job(job)];

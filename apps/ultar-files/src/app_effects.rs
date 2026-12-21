@@ -57,12 +57,14 @@ impl App {
                     }
                 }
                 Effect::TogglePin => self.toggle_pin(),
-                Effect::ExtractOne(archive, path) => {
+                Effect::ExtractOne(archive, path, into) => {
+                    let entry = (path, Some(into));
                     if crate::fs::archive_more::locked(&self.fs, &archive) {
-                        self.state.dialog =
-                            Some(crate::model::Dialog::Password(archive, Some(path), false));
+                        let ask = crate::model::Dialog::Password(archive, Some(entry), false);
+                        self.state.dialog = Some(ask);
                     } else {
-                        self.apply(vec![Effect::Job(JobKind::ExtractOne(archive, path, None))]);
+                        let job = JobKind::ExtractOne(archive, entry.0, None, entry.1);
+                        self.apply(vec![Effect::Job(job)]);
                     }
                 }
                 Effect::Format(id, name, wipe) => {
@@ -127,6 +129,15 @@ impl App {
         let Some(pick) = self.state.outside.pick.clone() else {
             return;
         };
+        // a choice the window asked for itself (where an extracted file goes)
+        if let Some(local) = pick.local {
+            self.state.outside.pick = None;
+            let more = loc.map(|to| crate::pick::local_chosen(local, to));
+            if let Some(more) = more {
+                self.apply(more);
+            }
+            return;
+        }
         if self.done {
             return;
         }

@@ -63,6 +63,19 @@ fn files_peek_extract_takes_one_file_out_beside_the_archive() {
     assert_eq!(buttons, files);
     let one = node(&app, &Target::PeekEntry(at));
     click(&mut app, one);
+    // the window is the system's folder choice now, at the archive's folder
+    let pick = app.state.outside.pick.clone().expect("folder choice");
+    assert!(pick.local.is_some());
+    assert_eq!(
+        app.state.folder,
+        loc(ultar_files::fs::AreaId::Documents, &[])
+    );
+    let choose = node(&app, &Target::PickOk);
+    click(&mut app, choose);
+    assert!(
+        app.state.outside.pick.is_none(),
+        "the window is itself again"
+    );
     assert_eq!(
         std::fs::read(root.path("documents/contract.docx")).unwrap(),
         b"docx"
@@ -77,6 +90,40 @@ fn files_peek_extract_takes_one_file_out_beside_the_archive() {
         app.state.notice.as_ref().map(|n| n.key),
         Some("files.notice.extracted")
     );
+    // another place chosen: the file lands there
+    run(&mut app, "office.zip", Command::Peek);
+    let Some(Dialog::Contents(_, listing)) = &app.state.dialog else {
+        panic!();
+    };
+    let at = listing
+        .entries
+        .iter()
+        .position(|e| e.path == "pictures/front.png")
+        .unwrap();
+    let one = node(&app, &Target::PeekEntry(at));
+    click(&mut app, one);
+    let downloads = app
+        .state
+        .places
+        .iter()
+        .position(|a| *a == ultar_files::fs::AreaId::Downloads)
+        .unwrap();
+    let place = node(&app, &Target::Place(downloads));
+    click(&mut app, place);
+    let choose = node(&app, &Target::PickOk);
+    click(&mut app, choose);
+    assert_eq!(
+        std::fs::read(root.path("downloads/front.png")).unwrap(),
+        b"png"
+    );
+    // "Cancel" of the choice writes nothing and keeps the window
+    let mut app = window(&root, Lang::Ar);
+    run(&mut app, "office.zip", Command::Peek);
+    let one = node(&app, &Target::PeekEntry(1));
+    click(&mut app, one);
+    let cancel = node(&app, &Target::PickCancel);
+    click(&mut app, cancel);
+    assert!(app.state.outside.pick.is_none() && !app.is_done());
 }
 
 #[test]
@@ -168,8 +215,10 @@ fn one_file_of_a_locked_archive_asks_for_the_password_first() {
         .unwrap();
     let one = node(&app, &Target::PeekEntry(at));
     click(&mut app, one);
+    let choose = node(&app, &Target::PickOk);
+    click(&mut app, choose);
     assert!(
-        matches!(&app.state.dialog, Some(Dialog::Password(_, Some(p), false)) if p == "b.txt"),
+        matches!(&app.state.dialog, Some(Dialog::Password(_, Some((p, _)), false)) if p == "b.txt"),
         "{:?}",
         app.state.dialog
     );

@@ -299,11 +299,6 @@ impl MediaApp {
             self.ui.set_disabled(node, !self.enabled(command))?;
             self.nodes.buttons.push((node, command));
         }
-        if self.asking.failed {
-            let root = self.ui.root();
-            let said = Text::new(Label::key("media.subtitles.failed")).color(ColorRole::TextMuted);
-            self.ui.add(root, said)?;
-        }
         if self.listing.shown {
             self.entries()?;
         }

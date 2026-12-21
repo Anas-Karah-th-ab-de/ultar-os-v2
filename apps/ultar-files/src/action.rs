@@ -234,8 +234,9 @@ pub enum Effect {
     Glance(crate::fs::Loc),
     /// Unpack an archive; a locked one asks for its password first.
     Unpack(crate::fs::Loc),
-    /// Take one file (its path inside) out of an archive; a locked one asks first.
-    ExtractOne(crate::fs::Loc, String),
+    /// Take one file (its path inside) out of an archive into a folder; a locked one asks
+    /// first.
+    ExtractOne(crate::fs::Loc, String, crate::fs::Loc),
     /// Pin the selected folder (or the one shown) to the start page, or unpin it.
     TogglePin,
     /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.
