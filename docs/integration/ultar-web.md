@@ -116,8 +116,12 @@ dialog or menu and answers (`src/engine/page_ui.rs` types, `src/ipc/page_ui.rs` 
   somebody pastes; at most 8192 bytes), "Save image as…" (the person names the file in the picker, `Purpose::Save`;
   then the engine downloads the picture – command 19 `Download` – as an ordinary download; when it is complete the
   browser writes it into the chosen file, at most 256 MiB, and removes the copy from the downloads folder and its
-  line; disabled while the picker is busy), cut/copy/paste/select all, back, forward, reload. Not built: the system
-  clipboard for what WebKit itself copies from the page ("Copy" stays inside WebKit).
+  line; disabled while the picker is busy), cut/copy/paste/select all, back, forward, reload.
+- What WebKit itself copies from the page ("Copy"/"Cut" of the context menu, Ctrl+C) comes as event 120 (`Copied`,
+  at most 60 000 bytes) and goes the same way to the system's clipboard. The window offers only while it has the
+  keyboard and a key or button press lies back at most 8 s (`window.rs` `Clip`; the compositor takes an offer only
+  then and would end the window otherwise): a page that copies on a timer puts nothing on the clipboard. Not built:
+  the other way, pasting the system's clipboard into the page (WebKit pastes only what it copied itself).
 - One question at a time: further questions of the window wait; the question of a closed tab is answered "no",
   in the browser and in the host.
 
@@ -239,8 +243,10 @@ questions of a page (2026-12-21, Linux, server 192.168.10.163): `tests/page_ui.r
 answered, `<select>` offers only what can be chosen, a file field gets the picked file as a copy, several files one after
 the other, closing the "more files" question hands none, context menu opens links and edits, "Copy link address"
 offers the address once, "Save image as" writes the downloaded picture into the named file and leaves no copy, a closed
-tab's question is answered no); with the real WebKit through the engine host: `wpe-engine.md` „Prüfung“; the clipboard
-offer of the window itself is not tested (no test with a compositor); each
+tab's question is answered no, what a page copied is offered); `window.rs` `clip_tests` (an offer needs the keyboard and a
+press of the last 8 s); `tools/web-e2e/tests/clipboard.rs` (the real window loop in a real compositor: Ctrl+C through
+the compositor's input on a page of the test engine, the clipboard bridge client is told of the copy and reads the
+page's text); with the real WebKit through the engine host: `wpe-engine.md` „Prüfung“; each
 engine is tested alone; bookmarks, a history page, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9) are not built;
 "Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 

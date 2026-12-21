@@ -53,8 +53,12 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   Pforte braucht `/proc/net/tcp`; der Ultar-Kern hat es seit 15.12.2026 (`fdtest` „tcp:“, QEMU/KVM).
 - Tracking-Schutz: `FILTER_LISTS="<easylist> <easyprivacy>"` für `web-pc.sh`; ohne Listen keine Filterliste im
   Bündel (so am 15.12. gebaut).
-- Unbelegt (15.12.): die Engine unter dem Ultar-Kern (WebKits Prozesse, gemeinsamer Speicher, Filter für
-  Systemaufrufe); am Gerät G1 zu prüfen.
+- Unter dem Ultar-Kern (21.12.2026, QEMU/KVM, Abbild aus `make-vmware.sh` mit diesem Bündel und `DISK_MIB=8192` –
+  mit den voreingestellten 4096 MiB lehnt der Installer mangels Platz ab): der Browser, aus der Leiste geöffnet, startet
+  die volle Engine (`ultar-web-engine: WPE WebKit for UltarWeb/0.9.10`, `ultar-web: full engine started`) und endet mit
+  Code 0. Der Kern hat kein seccomp (die Engine meldet „system calls are not filtered“) und kein `oom_score_adj`
+  („not marked to be ended first“). Unbelegt: eine geladene Seite unter dem Kern, gemeinsamer Speicher mit WebKits
+  Prozessen über längere Zeit; am Gerät G1 zu prüfen.
 
 ## Verhalten und Grenzen
 
@@ -65,7 +69,18 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   `uw_options_answer`, `uw_files_answer` (Pfade durch Zeilenumbruch getrennt, mehrere für `multiple`) kommt;
   `uw_tab_edit` schneidet, kopiert, fügt ein, wählt alles; `uw_tab_download` lädt eine Adresse der Seite herunter
   („Bild speichern unter“ des Browsers, Befehl 19 `Download`, nur für bekannte Tabs) – sie kommt wie jeder Download
-  über `download-started` der Sitzung. WebKits eigenes Kontextmenü wird nie gezeigt. Der Host (`external/wpe-host` `events.rs`,
+  über `download-started` der Sitzung.
+- **Was WebKit kopiert, geht in die Systemablage (2.10b).** Die eigene Anzeige der C-Schicht (`uw_platform.c`) hat eine
+  eigene `WPEClipboard`; WebKit schreibt hinein, was die Seite kopiert („Kopieren“/„Ausschneiden“, Strg+C). Nach jeder
+  Runde der Schleife liest `uw_page_clipboard` den Änderungszähler und meldet neuen Text als Ereignis 18 (`UW_EVENT_COPIED`,
+  höchstens 1 000 000 Bytes); der Host gibt ihn als Ereignis 120 (`Copied`, höchstens 60 000 Bytes) an den Browser, der ihn
+  der Systemablage anbietet (`ultar-web.md`). Die andere Richtung – Einfügen aus der Systemablage in die Seite – ist nicht
+  gebaut: WebKit fügt nur ein, was es selbst kopiert hat.
+- **Schriften für Chinesisch, Japanisch, Koreanisch und Thai.** Die Laufzeit bringt nur DejaVu mit, das Bündel dazu
+  Noto (Latein, Arabisch, Hebräisch): WebKit zeichnete für jedes CJK- und Thai-Zeichen ein Kästchen. Seit 21.12.2026 legt
+  `web-bundle.sh` `assets/fonts/web/` nach `share/fonts/web` (Droid Sans Fallback für Han/Kana, Nanum Gothic für
+  Hangul, Noto Sans Thai; Herkunft und Lizenzen in `assets/fonts/web/SOURCES.md`, zusammen 8,8 MB, Bündel 264 → 273 MB);
+  fontconfig wählt sie über die Abdeckung der Zeichen. WebKits eigenes Kontextmenü wird nie gezeigt. Der Host (`external/wpe-host` `events.rs`,
   `host.rs`) reicht Fragen nur für bekannte Tabs weiter (sonst „nein“) und gibt die Antwort des Browsers zurück; den
   Datei-Pfad liefert der Browser (Kopie aus der Systemauswahl, `ultar-web.md`).
 
@@ -304,7 +319,14 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   Aufruf: `web-pc.sh <out-x86_64> <ziel>`, Beispiel mit `+crt-static` für `x86_64-unknown-linux-gnu` bauen, Bündel
   entpacken, `bwrap --unshare-user --uid 65534 --gid 65534 --tmpfs / --ro-bind <baum>/usr /usr --bind <arbeit> /work
   --dev /dev --proc /proc --perms 1777 --tmpfs /tmp /work/page_questions /usr/lib/ultar/web/libexec/ultar-web-engine`.
-  Nicht geprüft: am Gerät, unter dem Ultar-Kern, auf der TV-Box (ARMv7).
+  Mit demselben Lauf seit dem zweiten Schritt: „Ausschneiden“ im Feld kommt als `Copied { text: "Text" }` beim Browser an
+  (`step cut copied: ok`). Schriften (21.12.2026, gleiches Verfahren): `examples/glyphs.rs` zeichnet Beispielzeichen je
+  Schrift auf eine Leinwand und vergleicht jedes mit dem Kästchen für ein Zeichen, das keine Schrift hat (U+E000) – vor
+  den Schriften `la=6/6 zh=0/9 ja=0/9 ko=0/8 th=0/10`, mit Droid Sans Fallback und Noto Sans Thai `ko=1/8`, mit Nanum
+  Gothic `la=6/6 zh=9/9 ja=9/9 ko=8/8 th=10/10` → `WPE-GLYPHS: OK`.
+  Unter dem Ultar-Kern (QEMU/KVM, 21.12.2026): `make-vmware.sh` mit `WEB_BUNDLE`, dann `vmware-input-e2e.sh`
+  (`INPUT_RUNS=usb`, `LOGS=1`) → `VMWARE-INPUT: ALLES OK`; im Protokoll der Maschine (`ulog export`) startet der Browser
+  die volle Engine (siehe „PC“). Nicht geprüft: am Gerät und auf der TV-Box (ARMv7).
 - Unbelegt: mehr als die Probeseite mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
   es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.
