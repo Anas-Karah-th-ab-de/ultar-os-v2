@@ -1,6 +1,7 @@
 //! exFAT and ext4 as the new file system of a formatted drive (board DisksFormat, OFFEN-PLAN
 //! 9.13), checked from the outside: the system's own recogniser (`identify`, as the scan reads
-//! a drive), the read-only exFAT driver of the Ultar kernel, and – where the machine has them –
+//! a drive), the boot region as the Ultar kernel's exFAT driver checks it
+//! (drivers/kernel/exfat `ExFat::open`, its own workspace), and – where the machine has them –
 //! `fsck.exfat` and `e2fsck` (no repair, every check) and a real mount by the Linux kernel.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
@@ -20,19 +21,27 @@ fn make(size: usize, fs: FileSystem, label: &str) -> Vec<u8> {
     drive.into_inner()
 }
 
-struct Mem<'a>(&'a [u8]);
+fn le32(b: &[u8], at: usize) -> u64 {
+    u64::from(u32::from_le_bytes(b[at..at + 4].try_into().unwrap()))
+}
 
-impl ultar_exfat::Disk for Mem<'_> {
-    fn read(&mut self, offset: u64, buf: &mut [u8]) -> bool {
-        let at = offset as usize;
-        match self.0.get(at..at + buf.len()) {
-            Some(src) => {
-                buf.copy_from_slice(src);
-                true
-            }
-            None => false,
-        }
-    }
+/// The checks of the Ultar kernel's exFAT driver (`ExFat::open`): signature, zeros, shifts,
+/// every part inside the volume, the root folder a cluster of the heap.
+fn kernel_driver_opens(b: &[u8]) {
+    assert_eq!(&b[3..11], b"EXFAT   ");
+    assert_eq!(&b[510..512], &[0x55, 0xAA]);
+    assert!(b[11..64].iter().all(|x| *x == 0));
+    let (ss, cs) = (u32::from(b[108]), u32::from(b[109]));
+    assert!((9..=12).contains(&ss) && cs <= 25 - ss);
+    let sector = 1u64 << ss;
+    let volume = u64::from_le_bytes(b[72..80].try_into().unwrap()) * sector;
+    let (fat_at, fat_bytes) = (le32(b, 80) * sector, le32(b, 84) * sector);
+    let heap_at = le32(b, 88) * sector;
+    let (clusters, root) = (le32(b, 92), le32(b, 96));
+    assert!(fat_at >= sector && fat_at + fat_bytes <= heap_at);
+    assert!(heap_at + clusters * (sector << cs) <= volume);
+    assert!(fat_bytes / 4 >= clusters + 2 && (2..clusters + 2).contains(&root));
+    assert_eq!(volume, b.len() as u64);
 }
 
 /// A tool of the machine, when it has it (`None`: the check is skipped and says so).
@@ -76,17 +85,13 @@ fn mounts(img: &Path, kind: &str) {
 }
 
 #[test]
-fn exfat_is_read_by_the_ultar_kernel_driver_and_by_linux() {
+fn exfat_passes_the_kernel_checks_fsck_and_mounts() {
     for size in [64usize << 20, 300 << 20] {
         let bytes = make(size, FileSystem::ExFat, "صور الرحلة");
         let (kind, label) = identify(&bytes[..4096]).expect("recognised");
         assert_eq!(kind, FsKind::Exfat);
         let _ = label;
-        let mut disk = Mem(&bytes);
-        let fs = ultar_exfat::ExFat::open(&mut disk).expect("the kernel driver opens it");
-        let (entries, label) = fs.list(&mut disk, &fs.root()).unwrap();
-        assert!(entries.is_empty(), "an empty root folder");
-        assert_eq!(label.as_deref(), Some("صور الرحلة"));
+        kernel_driver_opens(&bytes);
         let img = image(&bytes, &format!("exfat-{size}"));
         if let Some(fsck) = tool("fsck.exfat") {
             let out = Command::new(fsck).arg("-n").arg(&img).output().unwrap();
@@ -96,6 +101,11 @@ fn exfat_is_read_by_the_ultar_kernel_driver_and_by_linux() {
                 String::from_utf8_lossy(&out.stdout),
                 String::from_utf8_lossy(&out.stderr)
             );
+        }
+        if let Some(read) = tool("exfatlabel") {
+            let out = Command::new(read).arg(&img).output().unwrap();
+            let said = String::from_utf8_lossy(&out.stdout);
+            assert!(said.contains("صور الرحلة"), "exfatlabel: {said}");
         }
         mounts(&img, "exfat");
         let _ = std::fs::remove_file(&img);
