@@ -33,6 +33,32 @@ fn stored(store: &FakeContacts) -> Vec<(u64, String, String)> {
         .collect()
 }
 
+/// Chooses the page tab `index` (0 dial, 1 calls, 2 contacts) with the keyboard, as a person
+/// would: the arrows follow the reading direction.
+fn choose_page(app: &mut App, index: usize) {
+    let tabs = app.built().page.expect("page tabs");
+    app.ui().focus(tabs).unwrap();
+    let rtl = app.ui().env().direction == ultar_ui::Direction::Rtl;
+    let now = match app.model().page {
+        Page::Dial => 0,
+        Page::Log => 1,
+        Page::Contacts => 2,
+    };
+    for _ in 0..now.abs_diff(index) {
+        let towards_end = index > now;
+        let key = if towards_end != rtl {
+            Key::ArrowRight
+        } else {
+            Key::ArrowLeft
+        };
+        app.handle(Event::Key {
+            key,
+            modifiers: Modifiers::NONE,
+        })
+        .unwrap();
+    }
+}
+
 fn shown(app: &mut App, text: &str) -> bool {
     names(app).iter().any(|n| n.contains(text))
 }
@@ -45,15 +71,17 @@ fn the_contacts_open_beside_the_dial_pad_and_a_new_one_is_stored() {
     press(&mut a, Click::Contacts);
     assert_eq!(a.model().page, Page::Contacts);
     assert!(has(&a, Click::ContactAdd) && !has(&a, Click::Filter));
-    assert!(has(&a, Click::Call), "the dial pad stays");
+    assert!(!has(&a, Click::Call), "the contacts take the surface (board PhoneContacts)");
     let empty = a
         .ui_ref()
         .translator()
         .t("phone.contacts.empty")
         .into_owned();
     assert!(shown(&mut a, &empty));
-    press(&mut a, Click::ContactsBack);
+    // the page tabs lead back to the dial pad and the history, and to the contacts again
+    choose_page(&mut a, 1);
     assert_eq!(a.model().page, Page::Log);
+    assert!(has(&a, Click::Call) && has(&a, Click::Filter));
     press(&mut a, Click::Contacts);
     // the form: typed, stored by the service, listed again from the service
     press(&mut a, Click::ContactAdd);
@@ -73,7 +101,10 @@ fn the_contacts_open_beside_the_dial_pad_and_a_new_one_is_stored() {
         lists + 1,
         "read again after the change"
     );
+    // the stored contact is chosen: its card shows with its buttons
+    assert_eq!(a.model().book.open, Some(1));
     assert!(has(&a, Click::ContactEdit(1)) && has(&a, Click::ContactCall(1)));
+    assert!(has(&a, Click::ContactOpen(1)));
     assert!(shown(&mut a, "منى الحلبي") && shown(&mut a, "0944 111"));
 }
 
@@ -130,6 +161,9 @@ fn what_cannot_be_stored_is_said_and_the_form_stays() {
 fn a_contact_is_changed_and_removed_only_after_the_question() {
     let (mut a, store) = phone(&[("Badr", "0944 000 111"), ("Mona", "UOS-1234-5678")]);
     press(&mut a, Click::Contacts);
+    // nothing chosen: no card, no buttons of one
+    assert!(!has(&a, Click::ContactEdit(1)) && !has(&a, Click::ContactCall(1)));
+    press(&mut a, Click::ContactOpen(1));
     press(&mut a, Click::ContactEdit(1));
     assert!(
         matches!(&a.model().dialog, Some(Dialog::Contact(d)) if d.id == Some(1) && d.name == "Badr")
@@ -142,6 +176,8 @@ fn a_contact_is_changed_and_removed_only_after_the_question() {
     );
     assert!(shown(&mut a, "Badr Ali"));
     // removing asks first; "cancel" keeps the contact
+    press(&mut a, Click::ContactOpen(2));
+    assert!(!has(&a, Click::ContactEdit(1)), "one card at a time");
     press(&mut a, Click::ContactEdit(2));
     press(&mut a, Click::ContactRemove);
     assert!(
@@ -154,7 +190,9 @@ fn a_contact_is_changed_and_removed_only_after_the_question() {
     press(&mut a, Click::ContactRemoveConfirm(2));
     assert_eq!(stored(&store).len(), 1);
     assert_eq!(a.toast_key(), Some("phone.contacts.removed"));
-    assert!(!has(&a, Click::ContactEdit(2)) && has(&a, Click::ContactEdit(1)));
+    assert!(!has(&a, Click::ContactOpen(2)) && has(&a, Click::ContactOpen(1)));
+    assert!(!has(&a, Click::ContactEdit(2)), "the card of a removed contact goes");
+    press(&mut a, Click::ContactOpen(1));
     // a new contact has no "remove"
     press(&mut a, Click::ContactAdd);
     assert!(!has(&a, Click::ContactRemove));
@@ -171,6 +209,7 @@ fn a_contact_is_changed_and_removed_only_after_the_question() {
 fn a_contact_is_called_on_the_way_of_its_number() {
     let (mut a, _store) = phone(&[("Badr", "0944 000 111"), ("Mona", "UOS-1234-5678")]);
     press(&mut a, Click::Contacts);
+    press(&mut a, Click::ContactOpen(2));
     press(&mut a, Click::ContactCall(2));
     assert_eq!(
         a.port().sent.last().cloned(),
@@ -180,6 +219,8 @@ fn a_contact_is_called_on_the_way_of_its_number() {
             video: false
         }))
     );
+    press(&mut a, Click::Contacts);
+    press(&mut a, Click::ContactOpen(1));
     press(&mut a, Click::ContactCall(1));
     assert_eq!(
         a.port().sent.last().cloned(),
@@ -191,6 +232,8 @@ fn a_contact_is_called_on_the_way_of_its_number() {
     );
     // a refused call is said, as from the history
     a.port().fail_next = Some(sent_error());
+    press(&mut a, Click::Contacts);
+    press(&mut a, Click::ContactOpen(1));
     press(&mut a, Click::ContactCall(1));
     assert_eq!(a.toast_key(), Some("phone.why.no_network"));
 }
@@ -259,17 +302,17 @@ fn the_search_narrows_the_list() {
         ("منى", "0933 555"),
     ]);
     press(&mut a, Click::Contacts);
-    assert!((1..=3).all(|id| has(&a, Click::ContactEdit(id))));
+    assert!((1..=3).all(|id| has(&a, Click::ContactOpen(id))));
     type_into(&mut a, Click::ContactSearch, "mo");
     assert_eq!(a.model().book.search, "mo");
-    assert!(has(&a, Click::ContactEdit(2)));
-    assert!(!has(&a, Click::ContactEdit(1)) && !has(&a, Click::ContactEdit(3)));
+    assert!(has(&a, Click::ContactOpen(2)));
+    assert!(!has(&a, Click::ContactOpen(1)) && !has(&a, Click::ContactOpen(3)));
     // the field keeps the focus and what was typed while the list changes under it
     let field = node_of(&a, Click::ContactSearch);
     assert_eq!(a.ui_ref().focused(), Some(field));
     assert_eq!(a.ui().text(field).unwrap(), "mo");
     type_into(&mut a, Click::ContactSearch, "x");
-    assert!(!(1..=3).any(|id| has(&a, Click::ContactEdit(id))));
+    assert!(!(1..=3).any(|id| has(&a, Click::ContactOpen(id))));
     let none = a
         .ui_ref()
         .translator()
@@ -289,7 +332,7 @@ fn without_the_persons_contacts_nothing_is_shown_or_stored() {
     // nobody signed in, a damaged store: said in the person's language, no list from before
     let (mut a, store) = phone(&[("Badr", "0944 000 111")]);
     press(&mut a, Click::Contacts);
-    assert!(has(&a, Click::ContactEdit(1)));
+    assert!(has(&a, Click::ContactOpen(1)));
     for (problem, key) in [
         (ContactsError::NoUser, "phone.contacts.error.no_user"),
         (ContactsError::Unavailable, "phone.contacts.error.store"),
@@ -298,14 +341,14 @@ fn without_the_persons_contacts_nothing_is_shown_or_stored() {
         store.0.borrow_mut().fail = Some(problem);
         a.contacts_changed().unwrap();
         assert!(a.model().book.list.is_empty());
-        assert!(!has(&a, Click::ContactEdit(1)) && !has(&a, Click::ContactSearch));
+        assert!(!has(&a, Click::ContactOpen(1)) && !has(&a, Click::ContactSearch));
         let text = a.ui_ref().translator().t(key).into_owned();
         assert!(shown(&mut a, &text), "{key}");
         assert!(!shown(&mut a, "Badr"));
     }
     store.0.borrow_mut().fail = None;
     a.contacts_changed().unwrap();
-    assert!(has(&a, Click::ContactEdit(1)));
+    assert!(has(&a, Click::ContactOpen(1)));
 }
 
 #[test]
@@ -328,8 +371,14 @@ fn the_phone_sized_surface_has_a_page_for_the_contacts() {
         .unwrap();
     }
     assert_eq!(a.model().page, Page::Contacts);
-    assert!(has(&a, Click::ContactEdit(1)) && has(&a, Click::ContactAdd));
-    assert!(!has(&a, Click::ContactsBack) && !has(&a, Click::Call));
+    assert!(has(&a, Click::ContactOpen(1)) && has(&a, Click::ContactAdd));
+    assert!(!has(&a, Click::Call) && !has(&a, Click::ContactEdit(1)));
+    // a contact opens as a page of its own; Back returns to the list
+    press(&mut a, Click::ContactOpen(1));
+    assert!(has(&a, Click::ContactEdit(1)) && has(&a, Click::ContactClose));
+    assert!(!has(&a, Click::ContactSearch), "the list is not beside the card");
+    press(&mut a, Click::ContactClose);
+    assert!(has(&a, Click::ContactSearch) && a.model().book.open.is_none());
 }
 
 #[test]
