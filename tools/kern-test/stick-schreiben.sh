@@ -39,6 +39,7 @@ fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
 [ "$(grep -ac ' /media/usb[0-9-]* \(vfat\|exfat\|ext4\) rw ' "$LOG.1")" = 3 ] && echo "ok    three sticks mounted writable" || { echo "FAIL  /proc/mounts does not list three writable sticks"; grep -a "/media/" "$LOG.1" | head; fail=1; }
 [ "$(grep -ac '^GESCHRIEBEN ' "$LOG.1")" = 3 ] && echo "ok    written on all three" || { echo "FAIL  writing on the sticks"; grep -a "ORT\|GESCHRIEBEN\|Read-only\|error\|Fehler" "$LOG.1" | head -20; fail=1; }
+fstype() { case $1 in fat) echo vfat ;; *) echo "$1" ;; esac; }
 fsck_all() { # what
   fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n $1" || { echo "FAIL  fsck.fat -n $1"; tail -8 "$T/f1"; fail=1; }
   fsck.exfat -n "$T/exfat.img" > "$T/f2" 2>&1 && echo "ok    fsck.exfat -n $1" || { echo "FAIL  fsck.exfat -n $1"; tail -8 "$T/f2"; fail=1; }
@@ -47,7 +48,7 @@ fsck_all() { # what
 fsck_all "after writing"
 sums="$(grep -a '^SUMME ' "$LOG.1" | cut -d' ' -f2)"
 for k in fat exfat ext4; do
-  mount -o loop,ro "$T/$k.img" "$T/m" || { echo "FAIL  mount $k on the host"; fail=1; continue; }
+  mount -t "$(fstype $k)" -o loop,ro "$T/$k.img" "$T/m" || { echo "FAIL  mount $k on the host"; fail=1; continue; }
   ok=1
   [ -f "$T/m/umbenannt.txt" ] && grep -q "hallo von /media/usb" "$T/m/umbenannt.txt" || ok=0
   [ "$(cat "$T/m/verschoben/tief/datei.txt" 2>/dev/null)" = tief ] || ok=0
@@ -69,7 +70,7 @@ boot "$LOG.3" "" "/bin/busybox sh -c 'for d in /media/usb1-0 /media/usb2-0 /medi
 [ "$dirty" = 0 ] || [ "$(grep -ac 'writable, repaired' "$LOG.3")" -ge "$dirty" ] && echo "ok    the dirty sticks were repaired at the mount" || { echo "FAIL  no repair at the mount"; grep -a "\[fs\]" "$LOG.3"; fail=1; }
 fsck_all "after the hard stop and the next mount"
 for k in fat exfat ext4; do
-  mount -o loop,ro "$T/$k.img" "$T/m" && { [ "$(cat "$T/m/verschoben/tief/datei.txt" 2>/dev/null)" = tief ] && echo "ok    $k: the first boot's files are still there" || { echo "FAIL  $k: files of the first boot lost"; fail=1; }; umount "$T/m"; }
+  mount -t "$(fstype $k)" -o loop,ro "$T/$k.img" "$T/m" && { [ "$(cat "$T/m/verschoben/tief/datei.txt" 2>/dev/null)" = tief ] && echo "ok    $k: the first boot's files are still there" || { echo "FAIL  $k: files of the first boot lost"; fail=1; }; umount "$T/m"; }
 done
 if cat "$LOG.1" "$LOG.2" "$LOG.3" | grep -aqiE "kernel panic|PANIK"; then echo "FAIL  kernel panic"; fail=1; fi
 [ $fail = 0 ] && echo "STICK-SCHREIBEN: ALLES OK" || echo "STICK-SCHREIBEN: FEHLER (logs: $LOG.1 .2 .3)"
