@@ -32,6 +32,16 @@ pub const MAX_RETRY: Duration = Duration::from_secs(30);
 /// Shortest pause before a failed write is tried again, so that a write
 /// delay of zero cannot turn a full disk into a busy loop.
 pub const MIN_RETRY: Duration = Duration::from_millis(50);
+/// Most files of people who are not in front kept in memory (a file with unwritten changes
+/// is kept until it is written).
+pub const MAX_PARKED: usize = 16;
+
+/// Name of the file with the own values of `person` (OFFEN-PLAN 1.6). The file named after
+/// the service's `--user` (`user-default.toml`) keeps the values while nobody is signed in
+/// and is the starting point of every person who has no file yet.
+pub fn person_file(person: &str) -> String {
+    format!("person-{person}.toml")
+}
 
 /// Something worth telling the user that happened to a settings file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,7 +93,7 @@ pub(crate) enum FileId {
 pub enum Slot<'a> {
     /// The device-wide file.
     System,
-    /// The file of the current user.
+    /// The file of the person in front (nobody signed in: the default file).
     User,
     /// One display combination in the display file.
     Combo(&'a str),
@@ -117,6 +127,12 @@ pub struct Store {
     names: [String; 4],
     files: [FileContent; 4],
     dirty: [bool; 3],
+    /// Name of the file used while nobody is signed in (`user-<user>.toml`).
+    default_name: String,
+    /// The person whose file is in use (`None`: the default file).
+    person: Option<String>,
+    /// Files of the people not in front, by file name, with "changes not written yet".
+    parked: BTreeMap<String, (FileContent, bool)>,
     clock: Arc<dyn Clock>,
     delay: Duration,
     retry: Duration,
@@ -181,11 +197,15 @@ impl Store {
                 *flag = loaded.rewrite;
             }
         }
+        let default_name = names[FileId::User as usize].clone();
         let mut store = Store {
             dir: config.dir,
             names,
             files,
             dirty,
+            default_name,
+            person: None,
+            parked: BTreeMap::new(),
             clock,
             delay: config.write_delay,
             retry: config.write_delay,
@@ -406,6 +426,32 @@ impl Store {
                 Err(err) => failure = failure.or(Some(err)),
             }
         }
+        let names: Vec<String> = self
+            .parked
+            .iter()
+            .filter(|(_, (_, dirty))| *dirty)
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in names {
+            let Some((content, _)) = self.parked.get(&name) else {
+                continue;
+            };
+            let text = encode(content);
+            match write_atomic(&self.dir, &name, text.as_bytes()) {
+                Ok(()) => {
+                    self.stats.writes += 1;
+                    written += 1;
+                    if let Some((_, dirty)) = self.parked.get_mut(&name) {
+                        *dirty = false;
+                    }
+                }
+                Err(err) => {
+                    self.stats.failed_writes += 1;
+                    failure = failure.or(Some(io_error(&name)(err)));
+                }
+            }
+        }
+        self.trim_parked();
         match failure {
             None => {
                 self.flush_at = None;
@@ -436,7 +482,106 @@ impl Store {
 
     /// Whether changes are waiting to be written.
     pub fn is_dirty(&self) -> bool {
-        self.dirty.contains(&true)
+        self.dirty.contains(&true) || self.parked.values().any(|(_, dirty)| *dirty)
+    }
+
+    /// The person whose values are in use (`None`: nobody signed in, the default file).
+    pub fn person(&self) -> Option<&str> {
+        self.person.as_deref()
+    }
+
+    /// Name of the file the values of [`Slot::User`] are kept in now.
+    pub fn user_file(&self) -> &str {
+        &self.names[FileId::User as usize]
+    }
+
+    /// Puts the own values of `person` in place of the user values (`None`: nobody signed
+    /// in – the default file). A person without a file yet starts with a copy of the
+    /// default file, which is written as the person's file at the next write: what one
+    /// person had before values were kept per person is taken over, nothing is lost. The
+    /// file of the person before stays in memory with its unwritten changes until they are
+    /// written. Returns what loading the file found.
+    pub fn switch_person(
+        &mut self,
+        person: Option<&str>,
+        registry: &Registry,
+    ) -> Result<Vec<Notice>, StoreError> {
+        let name = match person {
+            Some(person) if is_valid_segment(person) => person_file(person),
+            Some(_) => return Err(StoreError::InvalidUser),
+            None => self.default_name.clone(),
+        };
+        let mut notices = Vec::new();
+        if name != self.names[FileId::User as usize] {
+            let (content, dirty) = match self.parked.remove(&name) {
+                Some(parked) => parked,
+                None => self.load_user(&name, registry, &mut notices),
+            };
+            let user = FileId::User as usize;
+            let old_name = std::mem::replace(&mut self.names[user], name);
+            let old_content = std::mem::replace(&mut self.files[user], content);
+            let old_dirty = std::mem::replace(&mut self.dirty[user], dirty);
+            self.parked.insert(old_name, (old_content, old_dirty));
+            self.trim_parked();
+        }
+        self.person = person.map(str::to_owned);
+        if self.is_dirty() {
+            self.schedule();
+        }
+        Ok(notices)
+    }
+
+    /// Loads the user file `name`; a person's file that does not exist yet is a copy of the
+    /// default file (marked as changed, so it is written).
+    fn load_user(
+        &self,
+        name: &str,
+        registry: &Registry,
+        notices: &mut Vec<Notice>,
+    ) -> (FileContent, bool) {
+        let missing = matches!(
+            std::fs::symlink_metadata(self.dir.join(name)),
+            Err(err) if err.kind() == io::ErrorKind::NotFound
+        );
+        if missing && name != self.default_name {
+            let start = if self.names[FileId::User as usize] == self.default_name {
+                Some(self.files[FileId::User as usize].clone())
+            } else {
+                self.parked
+                    .get(&self.default_name)
+                    .map(|(content, _)| content.clone())
+            };
+            let start = start.unwrap_or_else(|| {
+                let mut collector = Notices {
+                    file: &self.default_name,
+                    list: notices,
+                };
+                load_file(&self.dir, FileId::User, registry, &mut collector).content
+            });
+            return (start, true);
+        }
+        let mut collector = Notices {
+            file: name,
+            list: notices,
+        };
+        let loaded = load_file(&self.dir, FileId::User, registry, &mut collector);
+        (loaded.content, loaded.rewrite)
+    }
+
+    /// Forgets files of people not in front beyond [`MAX_PARKED`], never one with
+    /// unwritten changes.
+    fn trim_parked(&mut self) {
+        while self.parked.len() > MAX_PARKED {
+            let Some(name) = self
+                .parked
+                .iter()
+                .find(|(_, (_, dirty))| !*dirty)
+                .map(|(name, _)| name.clone())
+            else {
+                break;
+            };
+            self.parked.remove(&name);
+        }
     }
 
     /// Counters since the store was opened.

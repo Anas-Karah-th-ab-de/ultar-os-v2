@@ -16,6 +16,7 @@ use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::devices;
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
     Accessibility, Changed, Confirm, Get, GetReply, ListReply, ListRequest, PendingConfirmation,
     PendingReply, PendingResolved, Reset, ResetReply, Revert, Set, SetAccessibility, SetDisplays,
@@ -47,6 +48,8 @@ enum Input {
     /// A request to `history.record` (never one to `settings`).
     Record(Box<IncomingRequest>),
     Capabilities(devices::Capabilities),
+    /// The person in front changed (`session.state`; `None`: nobody signed in).
+    Person(Option<String>),
     Tick(SyncSender<()>),
     /// A request that waited for an administrator's password (`confirm.rs`).
     Confirmed(Box<confirm::Answer>),
@@ -231,7 +234,7 @@ impl Worker {
                 undo(&mut history, core, caller, call.id)
             }),
             _ => {
-                let entries = history.entries();
+                let entries = history.entries_for(self.core.person());
                 self.serve::<HistoryCall>(request, |_, _, _| Ok(HistoryReply { entries }));
             }
         }
@@ -337,6 +340,18 @@ impl Worker {
                     self.core.set_capabilities(updated);
                     self.stats.capability_report_taken();
                 }
+                Input::Person(person) => match self.core.set_person(person.as_deref()) {
+                    Ok(notices) if !notices.is_empty() => {
+                        let report = StoreReport {
+                            notices: notices.iter().map(store_notice).collect(),
+                        };
+                        if self.bus.publish(&report).is_err() {
+                            self.stats.lost_events.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                    Ok(_) => {}
+                    Err(error) => (self.on_error)(&error),
+                },
                 Input::Tick(done) => {
                     self.tick();
                     let _ = done.send(());
@@ -417,6 +432,28 @@ fn follow_capabilities(bus: &Client, forward: SyncSender<Input>) -> Result<(), B
     .map(|_| ())
 }
 
+/// Hands the person in front (`session.state`, retained; only the session service may
+/// publish it) to the service thread: the values of the person's scope follow that person
+/// (OFFEN-PLAN 1.6). Without the right to follow it (an older policy) the default file stays in
+/// use for everybody, as before.
+fn follow_person(bus: &Client, forward: SyncSender<Input>) -> Result<(), BusError> {
+    let Ok(states) = bus.subscribe::<SessionState>() else {
+        return Ok(());
+    };
+    spawn("settingsd-person", move || loop {
+        match states.recv() {
+            Ok(state) => {
+                if forward.send(Input::Person(state.user)).is_err() {
+                    break;
+                }
+            }
+            Err(BusError::Lagged(_) | BusError::Malformed | BusError::MessageVersion { .. }) => {}
+            Err(_) => break,
+        }
+    })
+    .map(|_| ())
+}
+
 impl Server {
     /// Registers the `settings` service and starts serving.
     pub fn start(parts: ServerParts) -> Result<Server, BusError> {
@@ -452,6 +489,7 @@ impl Server {
             serve_records(recorder, input.clone())?;
         }
         follow_capabilities(&bus, input.clone())?;
+        follow_person(&bus, input.clone())?;
         let worker = Worker {
             bus: bus.clone(),
             history: crate::history_store::load(core.dir()),

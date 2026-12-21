@@ -47,6 +47,10 @@ pub struct Change {
     pub by: String,
     /// What it is about.
     pub subject: Subject,
+    /// The person whose own value changed (OFFEN-PLAN 1.6): only that person sees the change
+    /// and may take it back. `None`: a device-wide value, a right, an app, or a change while
+    /// nobody was signed in (and every change kept before values were kept per person).
+    pub person: Option<String>,
 }
 
 /// The kept changes.
@@ -73,6 +77,19 @@ impl History {
     /// Keeps a change of a setting (the oldest goes when [`MAX_HISTORY`] are kept); a
     /// secret is not kept at all (`None`).
     pub fn record(&mut self, at: u64, key: &str, old: Value, new: Value, by: &str) -> Option<u64> {
+        self.record_for(at, key, old, new, by, None)
+    }
+
+    /// Like [`History::record`], for a value of `person` (`None`: shared).
+    pub fn record_for(
+        &mut self,
+        at: u64,
+        key: &str,
+        old: Value,
+        new: Value,
+        by: &str,
+        person: Option<String>,
+    ) -> Option<u64> {
         if is_secret(key, &old) || is_secret(key, &new) {
             return None;
         }
@@ -84,6 +101,7 @@ impl History {
             new,
             by: by.to_owned(),
             subject: Subject::Setting,
+            person,
         }))
     }
 
@@ -105,12 +123,46 @@ impl History {
             new: Value::Bool(now),
             by: by.to_owned(),
             subject,
+            person: None,
         })
     }
 
     /// The change `id`, if still kept.
     pub fn get(&self, id: u64) -> Option<&Change> {
         self.changes.iter().find(|c| c.id == id)
+    }
+
+    /// The change `id` if `person` may see it: a shared one, or one of `person`'s own values.
+    pub fn get_for(&self, id: u64, person: Option<&str>) -> Option<&Change> {
+        self.get(id).filter(|c| visible(c, person))
+    }
+
+    /// The changes `person` may see (`None`: nobody signed in), newest first: another
+    /// person's own values never show.
+    pub fn entries_for(&self, person: Option<&str>) -> Vec<HistoryEntry> {
+        self.changes
+            .iter()
+            .rev()
+            .filter(|c| visible(c, person))
+            .map(entry)
+            .collect()
+    }
+
+    /// Whose own value each change was (for the file; only changes with a person).
+    pub fn persons(&self) -> Vec<(u64, String)> {
+        self.changes
+            .iter()
+            .filter_map(|c| c.person.clone().map(|p| (c.id, p)))
+            .collect()
+    }
+
+    /// Notes again whose value the kept changes were (read from the file).
+    pub fn set_persons(&mut self, persons: Vec<(u64, String)>) {
+        for (id, person) in persons {
+            if let Some(change) = self.changes.iter_mut().find(|c| c.id == id) {
+                change.person = Some(person);
+            }
+        }
     }
 
     /// Number of kept changes.
@@ -134,20 +186,9 @@ impl History {
     }
 
     /// The changes as the bus carries them, newest first.
+    /// Every change, whoever it belongs to (for the file).
     pub fn entries(&self) -> Vec<HistoryEntry> {
-        self.changes
-            .iter()
-            .rev()
-            .map(|c| HistoryEntry {
-                id: c.id,
-                at: c.at,
-                key: c.key.clone(),
-                old: (&c.old).into(),
-                new: (&c.new).into(),
-                by: c.by.clone(),
-                subject: c.subject.clone(),
-            })
-            .collect()
+        self.changes.iter().rev().map(entry).collect()
     }
 
     /// The history of `entries` (newest first, as [`History::entries`] gives them); numbers
@@ -164,6 +205,7 @@ impl History {
                 new: e.new.into(),
                 by: e.by,
                 subject: e.subject,
+                person: None,
             })
             .filter(|c| !(is_secret(&c.key, &c.old) || is_secret(&c.key, &c.new)))
             .collect();
@@ -176,6 +218,22 @@ impl History {
             next,
             dirty: false,
         }
+    }
+}
+
+fn visible(change: &Change, person: Option<&str>) -> bool {
+    change.person.is_none() || change.person.as_deref() == person
+}
+
+fn entry(c: &Change) -> HistoryEntry {
+    HistoryEntry {
+        id: c.id,
+        at: c.at,
+        key: c.key.clone(),
+        old: (&c.old).into(),
+        new: (&c.new).into(),
+        by: c.by.clone(),
+        subject: c.subject.clone(),
     }
 }
 
@@ -244,6 +302,45 @@ mod tests {
         );
         assert!(ask.is_some(), "a switch is no secret");
         assert_eq!(h.len(), 1);
+    }
+
+    #[test]
+    fn a_persons_own_change_is_seen_only_by_that_person() {
+        let mut h = History::default();
+        let shared = h
+            .record(
+                1,
+                "power.mode",
+                Value::text("a"),
+                Value::text("b"),
+                "app.settings",
+            )
+            .unwrap();
+        let anna = h
+            .record_for(
+                2,
+                "appearance.theme",
+                Value::text("dark"),
+                Value::text("light"),
+                "app.settings",
+                Some("anna".into()),
+            )
+            .unwrap();
+        let ids = |p: Option<&str>| h.entries_for(p).iter().map(|e| e.id).collect::<Vec<_>>();
+        assert_eq!(ids(Some("anna")), [anna, shared]);
+        // counter-check: another person and the sign-in screen see only the shared change
+        assert_eq!(ids(Some("bert")), [shared]);
+        assert_eq!(ids(None), [shared]);
+        assert!(h.get_for(anna, Some("bert")).is_none());
+        assert!(h.get_for(anna, Some("anna")).is_some());
+        assert_eq!(h.persons(), [(anna, "anna".to_owned())]);
+        let mut again = History::from_entries(h.entries());
+        assert_eq!(
+            ids(Some("bert")).len() + 1,
+            again.entries_for(Some("bert")).len()
+        );
+        again.set_persons(h.persons());
+        assert_eq!(again.entries_for(Some("bert")).len(), 1);
     }
 
     #[test]

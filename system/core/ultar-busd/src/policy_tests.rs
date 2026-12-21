@@ -37,6 +37,11 @@ fn the_policy_grants_each_identity_exactly_what_it_needs() {
         assert!(policy.may_publish(&settingsd, name), "{name}");
     }
     assert!(policy.may_subscribe(&settingsd, &topic("devices.capabilities")));
+    // whose own values are in effect (OFFEN-PLAN 1.6) – told only by the session service
+    assert!(policy.may_subscribe(&settingsd, &topic("session.state")));
+    assert!(!policy.may_publish(&settingsd, "session.state"));
+    assert!(policy.may_publish(&id("system.sessiond"), "session.state"));
+    assert!(!policy.may_publish(&id("app.settings"), "session.state"));
     for name in ["devices.capabilities", "devices.driver_state"] {
         assert!(policy.may_publish(&devd, name), "{name}");
     }
