@@ -13,6 +13,7 @@
 //! | `settings.reset` / `list` / `confirm` / `revert` / `set_displays` / `shutdown` | calls | – | `settingsd` |
 //! | `settings.pending` / `settings.pending_resolved` | topics | no | `settingsd` |
 //! | `settings.store_report` | topic | yes | `settingsd` |
+//! | `settings.write_state` | topic | yes | `settingsd` (a write failed after the answer, or works again) |
 //! | `settings.set_accessibility` / `settings.accessibility` | calls (only `accessibility.*`) | – | `settingsd` |
 //! | `power.state` | topic | yes | power service |
 //! | `shell.mode` | topic | yes | shell |
@@ -24,6 +25,7 @@
 //! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
+//! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
 //! | `auth.users` / `verify` / `set_secret` | calls | – | `ultar-authd` |

@@ -6,9 +6,7 @@
 use crate::app_home as home;
 use crate::click::Click;
 use crate::model::mesh::Act;
-use crate::model::quick::Toggle;
-use crate::model::time::LocalTime;
-use crate::model::{Mobile, Screen, WinAction};
+use crate::model::{quick::Toggle, time::LocalTime, Mobile, Screen, WinAction};
 use crate::view::{self, Built};
 use ultar_ui::event::{ActionKind, Event, Response};
 use ultar_ui::geom::{Point, Size};
@@ -89,6 +87,8 @@ pub enum Effect {
     MeshCancel(u64),
     /// Open a file that arrived from another device (in the files app).
     Open(String),
+    /// The app's page in the Store (`store://app/<id>`); `true`: its removal dialog.
+    Store(String, bool),
     /// Ask the network service for the networks around (`net.networks`).
     WifiScan,
     /// Join a network (`net.join`): the typed password goes from the field straight into

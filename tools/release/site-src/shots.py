@@ -5,7 +5,7 @@ Two kinds of screenshots, both real, none drawn by hand:
 * renders of the interface software (its automatic test images, Arabic and English) from
   platform/ultar-desktop, apps/ultar-settings – cropped to the part a page talks about;
 * screens of the running system in QEMU, taken by the CI job `vmware-input` (Arabic only; the job
-  uploads its PNGs in the artifact `vmware-input-logs` when it does not finish green). Pass the
+  uploads its PNGs in the artifacts `vmware-input-logs-1` and `-2` when it does not finish green). Pass the
   unpacked `out/vmware` folder of such an artifact with --qemu; without it those pictures are kept.
 
 Writes tools/release/site/img/shots/*.webp, the sizes into site-src/shots.json (sitegen.py reads
@@ -131,7 +131,7 @@ def og_image(lang, shot, out):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--qemu", help="unpacked out/vmware folder of a vmware-input-logs artifact")
+    ap.add_argument("--qemu", help="unpacked out/vmware folder of a vmware-input-logs-<n> artifact")
     args = ap.parse_args()
     SHOTS.mkdir(parents=True, exist_ok=True)
     sizes = json.loads(SIZES.read_text()) if SIZES.exists() else {}

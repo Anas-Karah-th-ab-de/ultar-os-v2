@@ -20,7 +20,7 @@ impl VolumeService {
         }
         // as it is now, read again from the disk: never a path or a name from the caller
         let mut present = self.drives.volumes();
-        present.extend(self.drives.fixed_volumes());
+        present.extend(self.drives.fixed_volumes_beside(Some(&self.media)));
         present
             .into_iter()
             .find(|v| v.device == id && v.fixed == ejected.volume.fixed)

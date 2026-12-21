@@ -34,7 +34,7 @@ pub(super) fn app_menu(s: &mut Shell, app: &str, id: u32) -> Outcome {
             } else if s.d.catalog.iter().any(|a| a.id == app) {
                 s.d.places.pinned.push(app.to_owned());
             }
-            Outcome::surfaces()
+            Outcome::pins_kept()
         }
         _ => Outcome::none(),
     }

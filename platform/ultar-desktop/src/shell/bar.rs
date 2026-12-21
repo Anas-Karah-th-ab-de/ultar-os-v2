@@ -97,8 +97,12 @@ fn app_clicked(s: &mut Shell, index: usize) -> Outcome {
     };
     match tile.windows.as_slice() {
         [] => {
+            // a start from the bar goes into "Recent" too (G1 18.12., OFFEN-PLAN 11.24 (c))
             let app = tile.app.id.clone();
-            launch(s, &app, Opening::start())
+            let mut out = launch(s, &app, Opening::start());
+            let record = crate::model::history::Record::App(app);
+            out.effects.extend(super::history::remember(s, record));
+            out
         }
         [w] => {
             // Its only window: raise it, or minimise it when it is in front (taskbar habit).
