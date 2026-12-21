@@ -129,6 +129,7 @@ fn one_line_is_changed_in_place_and_cancel_keeps_it() {
     press(&mut app, Act::MemoryEdit(0));
     let field = node(&app, Act::MemoryField);
     click(&mut app, field);
+    key(&mut app, ultar_ui::event::Key::End);
     for _ in 0..40 {
         key(&mut app, ultar_ui::event::Key::Backspace);
     }
@@ -151,6 +152,7 @@ fn an_empty_line_is_refused_and_stays_open() {
     press(&mut app, Act::MemoryEdit(2));
     let field = node(&app, Act::MemoryField);
     click(&mut app, field);
+    key(&mut app, ultar_ui::event::Key::End);
     for _ in 0..40 {
         key(&mut app, ultar_ui::event::Key::Backspace);
     }

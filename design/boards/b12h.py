@@ -1,11 +1,13 @@
 # Helper surfaces approved by the owner on 21.12.2026 (TAF-1 drafts, moved here with their code by UI-5):
-# HelperMemory, CompactHelperMemory (5.3a, Settings › Assistant › "What the helper knows").
+# HelperMemory, CompactHelperMemory (5.3a, Settings › Assistant › "What the helper knows"),
+# HelperModelSheet (5.14b, the model card of the helper's sheet: platform/ultar-desktop/src/view/helper_model.rs).
 # Only bricks of gen.py, only tokens. Contract: system/core/ultar-bus/src/messages/agent_memory.rs ·
 # code: apps/ultar-settings/src/view/memory.rs · notes: docs/integration/ultar-agentd.md
 from gen import *
 from b3 import settings
 from b8 import statusbar, gesturebar, screen, apptitle, PW, PH
-from b9 import big
+from b9 import big, system_line
+import b1
 W, H = 360, 225
 ROW = 12
 
@@ -42,3 +44,24 @@ cmem = (apptitle('ما يعرفه المساعد', 'assistant.back') + sub('لا
         + card(cardhead('الملاحظات') + mem_row('رمز باب المكتب يتغيّر كل شهر', '18 كانون الأول') + mem_row('مقاس ورق الطابعة A4', '2 كانون الأول', last=True))
         + card(cardhead('المهامّ') + mem_row('الاتصال بالبنك', 'اليوم 17:30', last=True)) + '<div style="flex: 1"></div>' + big('نسيان الكل', 'assistant.memory.clear', 'danger', icon='trash'))
 out('الهاتف – ما يعرفه المساعد', PW, PH, statusbar() + screen(cmem) + gesturebar(), 'Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück · OFFEN-PLAN 5.3a', ROW)
+
+
+# =====================================================================================================
+# 5.14b – the model card in the helper's sheet (with "Remove")
+# =====================================================================================================
+def tier(title, text, on, fit, role='ok', state='', a='model.tier'):
+    b = f'<span style="display: flex; gap: {s2}; padding-top: {s1}">{badge(fit, role, {"ok": "check", "warn": "warning", "danger": "block", "info": "info"}[role])}</span>'
+    if state == 'disabled':
+        return f'<span style="display: block; {DIM}">{radiocard(title, text, on, a, grow=False, body=b)}</span>'
+    return radiocard(title, text, on, a, grow=False, body=b)
+begin('HelperModelSheet.dc.html')
+tiers = radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', False, 'يناسب')
+                   + tier('قياسي · 5.8 GB', 'محادثة، تلخيص، العربية والإنجليزية', True, 'الأنسب لهذا الجهاز ★')
+                   + tier('كبير · 22.6 GB', 'نصوص طويلة وبرمجة', False, 'الذاكرة لا تكفي (16 GB من 32 GB)', 'danger', 'disabled'), column=True)
+installed_card = card(row('مثبَّت الآن: قياسي', '5.8 GB في /data/ultar/models · موقَّع من KM Code Craft', button('إزالة', 'model.remove', 'danger', icon='trash', name='إزالة النموذج القياسي'), last=True, icon='chip'))
+msheet = sheet('المساعد', f'<div style="display: flex; align-items: center; gap: {s2}"><span style="display: inline-flex; color: {t.acctext}">{ic("spark")}</span><div style="flex: 1">{h2("المساعد يفكّر على هذا الجهاز")}{sub("16 GB ذاكرة · Intel Arc · 412 GB متاحة")}</div>{ibtn("ما يصل إليه المساعد", "gear", "helper.settings")}</div>'
+               + tiers + installed_card + system_line('التثبيت والإزالة يسألان في نافذة النظام · الحزم موقَّعة وتُفحص قبل الاستعمال')
+               + f'<div style="display: flex; gap: {s2}; justify-content: flex-end">{button("لاحقاً", "model.later", "quiet")}{button("تثبيت قياسي", "model.install", "primary", icon="download")}</div>', 128)
+out('Ultar OS – المساعد: النموذج', W, H, b1.files_window(40, 30) + b1.desk_icons(6) + bottombar(running=(('files', 1),), active='files') + msheet,
+    'Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ · OFFEN-PLAN 5.14b', ROW)
+

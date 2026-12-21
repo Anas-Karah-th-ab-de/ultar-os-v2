@@ -269,4 +269,8 @@ ACTIONS = {
  'assistant.memory.cancel': ('Leaves the line unchanged.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
  'assistant.memory.forget': ('Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
  'assistant.memory.clear': ('Asks in the system dialog "Forget all notes and tasks?" and then removes them all.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'model.tier': ('Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'model.install': ('Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'model.remove': ('Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'model.later': ('Closes the card; the helper answers from the handbook without a model.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
 }

@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **29 Tafeln, 660 klickbare Elemente**, davon 80 neue Aktionen.
+Gesamt: **28 Tafeln, 616 klickbare Elemente**, davon 76 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -24,7 +24,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [HelperFlows](vorschau/HelperFlows.png) | 5.10 | Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Entscheidung 21.12.: Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung) | 49 | freigegeben 21.12.2026, Umsetzung offen |
 | [ManualReader](vorschau/ManualReader.png) | 5.13 | Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ | 19 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactManual](vorschau/CompactManual.png) | 5.13 | Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache | 12 | freigegeben 21.12.2026, Umsetzung offen |
-| [HelperModelSheet](vorschau/HelperModelSheet.png) | 5.14b | Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ | 44 | freigegeben 21.12.2026, Umsetzung offen |
 | [CompactHelperModel](vorschau/CompactHelperModel.png) | 5.14b | Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten | 6 | freigegeben 21.12.2026, Umsetzung offen |
 | [InstallerModelTier](vorschau/InstallerModelTier.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ | 15 | freigegeben 21.12.2026, Umsetzung offen |
 | [InstallerModelSource](vorschau/InstallerModelSource.png) | 5.14c | Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) | 13 | freigegeben 21.12.2026, Umsetzung offen |
@@ -370,63 +369,14 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 
-## HelperModelSheet (44)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
-| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
-| 3 | كبير · 22.6 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
-| 4 | إزالة النموذج القياسي | `model.remove` | Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay. | NEU (5.14b, Definition freigegeben) |
-| 5 | ما يصل إليه المساعد | `helper.settings` | Opens Settings › Assistant: what the helper reaches and what it did. | vorhanden |
-| 6 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEU (5.14b, Definition freigegeben) |
-| 7 | تثبيت قياسي | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEU (5.14b, Definition freigegeben) |
-| 8 | المجلد الرئيسي | `files.place` | Opens the place in this window. | vorhanden |
-| 9 | المستندات | `files.place` | Opens the place in this window. | vorhanden |
-| 10 | التنزيلات | `files.place` | Opens the place in this window. | vorhanden |
-| 11 | الصور | `files.place` | Opens the place in this window. | vorhanden |
-| 12 | الموسيقى | `files.place` | Opens the place in this window. | vorhanden |
-| 13 | إخراج ذاكرة USB | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | vorhanden |
-| 14 | ذاكرة USB | `files.drive` | Opens the mounted drive in this window. | vorhanden |
-| 15 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | vorhanden |
-| 16 | ابحث في المستندات | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | vorhanden |
-| 17 | مجلد جديد | `files.newfolder` | Creates a folder in the current folder with the name selected for typing (Ctrl+Shift+N). | vorhanden |
-| 18 | مشاريع | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 19 | عقود | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 20 | فواتير | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 21 | تقرير.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 22 | ميزانية.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 23 | مخطط.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | vorhanden |
-| 24 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | vorhanden |
-| 25 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | vorhanden |
-| 26 | تصغير | `win.min` | Minimises the window. | vorhanden |
-| 27 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 28 | إغلاق | `win.close` | Closes the window (Alt+F4). | vorhanden |
-| 29 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
-| 30 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | vorhanden |
-| 31 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | vorhanden |
-| 32 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | vorhanden |
-| 33 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | vorhanden |
-| 34 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | vorhanden |
-| 35 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | vorhanden |
-| 36 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 37 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 38 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 39 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 40 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 41 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | vorhanden |
-| 42 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
-| 43 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
-| 44 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
-
 ## CompactHelperModel (6)
 
 | # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
 |---|---|---|---|---|
-| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
-| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEU (5.14b, Definition freigegeben) |
-| 3 | تثبيت صغير | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEU (5.14b, Definition freigegeben) |
-| 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEU (5.14b, Definition freigegeben) |
+| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | vorhanden |
+| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | vorhanden |
+| 3 | تثبيت صغير | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | vorhanden |
+| 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | vorhanden |
 | 5 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
 | 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
 

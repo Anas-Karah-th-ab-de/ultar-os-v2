@@ -78,10 +78,6 @@ NEW = {
     'assistant.flow.folder': ('Opens the system folder dialog; the routine watches only this folder (no path is typed).', '5.10'),
     'assistant.flow.next': ('Goes on to the steps of the routine.', '5.10'),
     'assistant.flow.cancel': ('Closes the dialog; nothing is saved.', '5.10'),
-    'model.tier': ('Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason.', '5.14b'),
-    'model.install': ('Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package.', '5.14b'),
-    'model.remove': ('Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay.', '5.14b'),
-    'model.later': ('Closes the card; the helper answers from the handbook without a model.', '5.14b'),
     'installer.model.tier': ('Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space.', '5.14c'),
     'installer.model.voice': ('Switch: voice control "Hey KM" (adds the voice model).', '5.14c'),
     'installer.model.source': ('Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later.', '5.14c'),
@@ -415,17 +411,6 @@ def tier(title, text, on, fit, role='ok', state='', a='model.tier'):
     if state == 'disabled':
         return f'<span style="display: block; {DIM}">{radiocard(title, text, on, a, grow=False, body=b)}</span>'
     return radiocard(title, text, on, a, grow=False, body=b)
-draft('HelperModelSheet')
-tiers = radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', False, 'يناسب')
-                   + tier('قياسي · 5.8 GB', 'محادثة، تلخيص، العربية والإنجليزية', True, 'الأنسب لهذا الجهاز ★')
-                   + tier('كبير · 22.6 GB', 'نصوص طويلة وبرمجة', False, 'الذاكرة لا تكفي (16 GB من 32 GB)', 'danger', 'disabled'), column=True)
-installed_card = card(row('مثبَّت الآن: قياسي', '5.8 GB في /data/ultar/models · موقَّع من KM Code Craft', button('إزالة', 'model.remove', 'danger', icon='trash', name='إزالة النموذج القياسي'), last=True, icon='chip'))
-msheet = sheet('المساعد', f'<div style="display: flex; align-items: center; gap: {s2}"><span style="display: inline-flex; color: {t.acctext}">{ic("spark")}</span><div style="flex: 1">{h2("المساعد يفكّر على هذا الجهاز")}{sub("16 GB ذاكرة · Intel Arc · 412 GB متاحة")}</div>{ibtn("ما يصل إليه المساعد", "gear", "helper.settings")}</div>'
-               + tiers + installed_card + system_line('التثبيت والإزالة يسألان في نافذة النظام · الحزم موقَّعة وتُفحص قبل الاستعمال')
-               + f'<div style="display: flex; gap: {s2}; justify-content: flex-end">{button("لاحقاً", "model.later", "quiet")}{button("تثبيت قياسي", "model.install", "primary", icon="download")}</div>', 128)
-done('Ultar OS – المساعد: النموذج', W, H, b1.files_window(40, 30) + b1.desk_icons(6) + bottombar(running=(('files', 1),), active='files') + msheet,
-     '5.14b', 'Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“')
-
 draft('CompactHelperModel')
 cms = bottom_sheet('المساعد: النموذج', h2('المساعد يفكّر على هذا الجهاز', f20) + sub('8 GB ذاكرة · 41 GB متاحة')
                    + radiogroup('حجم النموذج', tier('صغير · 2.1 GB', 'أسئلة قصيرة وأوامر النظام', True, 'الأنسب لهذا الهاتف ★') + tier('قياسي · 5.8 GB', 'محادثة وتلخيص', False, 'بطيء على هذا الهاتف', 'warn'), column=True)
