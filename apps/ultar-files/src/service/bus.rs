@@ -268,6 +268,8 @@ impl VolumesPort for BusVolumes {
             id: id.to_owned(),
             label: name.to_owned(),
             wipe,
+            // the quick question of Files keeps FAT32; the app "Drives" offers the choice
+            fs: contract::FileSystem::Fat32,
         };
         // unmounting can take a moment; the work itself runs after the answer
         let reply = self.bus.call(&ask, TIMEOUT).map_err(|e| port_error(&e))?;
@@ -358,6 +360,7 @@ mod tests {
                 ..Mounted::default()
             }],
             ejected: Vec::new(),
+            formatting: Vec::new(),
         };
         assert_eq!(decode::<VolumesState>(&encode(&v).unwrap()).unwrap(), v);
         let reply = decode::<StartReply>(&[1, 42, 0, 1]).unwrap();

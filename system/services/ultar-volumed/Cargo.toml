@@ -23,7 +23,9 @@ ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }
 ultar-hal = { path = "../../hal/ultar-hal" }
 # Makes the new, empty FAT file system of a formatted drive (MIT, pure Rust).
 fatfs = { version = "0.3", default-features = false, features = ["std", "alloc"] }
-rustix = { version = "1", default-features = false, features = ["std", "mount", "fs", "process"] }
+rustix = { version = "1", default-features = false, features = ["std", "mount", "fs", "process", "rand"] }
 
 [dev-dependencies]
+# the Ultar kernel's own read-only exFAT driver reads a freshly made exFAT back (tests/format_fs.rs)
+ultar-exfat = { path = "../../../drivers/kernel/exfat" }
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

@@ -4,7 +4,7 @@
 
 use std::io::{Seek, SeekFrom};
 use std::path::Path;
-use ultar_bus::messages::volumes::{Format, FormatOutcome};
+use ultar_bus::messages::volumes::{FileSystem, Format, FormatOutcome, Formatting};
 use ultar_hal::HalError;
 use ultar_service::log::{Level, Record};
 use ultar_svckit::Bus;
@@ -13,8 +13,15 @@ use crate::format::{erase_and_format, FormatError};
 use crate::jobs;
 use crate::service::{VolumeService, CALL_TIME};
 
-/// Opens the drive's node for reading and writing, erases and formats it.
-fn run(node: &Path, label: &str, wipe: bool) -> Result<(), FormatError> {
+/// Opens the drive's node for reading and writing, erases and formats it; `progress` gets the
+/// per cent done.
+fn run(
+    node: &Path,
+    label: &str,
+    wipe: bool,
+    fs: FileSystem,
+    progress: &mut dyn FnMut(u8),
+) -> Result<(), FormatError> {
     let mut drive = std::fs::OpenOptions::new()
         .read(true)
         .write(true)
@@ -26,7 +33,7 @@ fn run(node: &Path, label: &str, wipe: bool) -> Result<(), FormatError> {
         // of a flash drive. The overwrite below follows in every case.
         let _ = ultar_hal_linux::discard::discard_all(&drive, size);
     }
-    erase_and_format(&mut drive, size, label, wipe, &mut |_| {})?;
+    erase_and_format(&mut drive, size, label, wipe, fs, progress)?;
     drive.sync_all().map_err(|_| FormatError::Io)
 }
 
@@ -60,11 +67,27 @@ impl VolumeService {
         self.mounts.remove(&id);
         // not mounted again by a scan while it is being written
         self.failed.push(id.clone());
-        self.formatting = Some(id.clone());
         let node = self.root.join("dev").join(&id);
-        let wipe = request.wipe;
+        let (wipe, fs) = (request.wipe, request.fs);
+        self.formatting = Some(Formatting {
+            id: id.clone(),
+            label: crate::format::kept_label(fs, &name),
+            fs,
+            wipe,
+            percent: 0,
+        });
+        // the per cent go to the service's loop, which publishes them in `volumes.state`
+        let poster = bus.poster();
         let started = bus.later(move |client| {
-            let result = run(&node, &name, wipe);
+            let mut tell = |percent: u8| {
+                let _ = poster.post(Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                    if let Some(f) = service.formatting.as_mut() {
+                        f.percent = percent;
+                    }
+                    service.publish(bus);
+                }));
+            };
+            let result = run(&node, &name, wipe, fs, &mut tell);
             let _ = client.call(&jobs::format_post(&name, result.is_ok()), CALL_TIME);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
                 service.formatted(&id, result, bus);

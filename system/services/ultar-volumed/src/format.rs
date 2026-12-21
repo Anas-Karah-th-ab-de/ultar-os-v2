@@ -1,4 +1,5 @@
-//! Erasing a removable drive and giving it a new, empty FAT file system.
+//! Erasing a removable drive and giving it a new, empty file system: FAT32, exFAT
+//! ([`crate::exfat`]) or ext4 ([`crate::ext4`]).
 //!
 //! What "erased" means here, said plainly: with `wipe` every block the drive shows is
 //! overwritten once with zeros and read back in samples; without it only the start and the
@@ -9,6 +10,7 @@
 //! encryption with a destroyed key closes that gap (docs/integration/volumes-format.md).
 
 use std::io::{Read, Seek, SeekFrom, Write};
+use ultar_bus::messages::volumes::FileSystem;
 
 /// Bytes written at once.
 const CHUNK: usize = 1 << 20;
@@ -93,22 +95,63 @@ fn check(drive: &mut (impl Read + Seek), size: u64) -> Result<(), FormatError> {
     Ok(())
 }
 
-/// Erases `drive` (`size` bytes) and makes an empty FAT file system named `label` on it.
-/// `progress` gets the per cent done of the overwrite.
+/// Sixteen random bytes for the new file system's serial number and id (from the kernel;
+/// the clock when it has none).
+pub fn fresh_id() -> [u8; 16] {
+    let mut id = [0u8; 16];
+    if rustix::rand::getrandom(&mut id, rustix::rand::GetRandomFlags::empty()).is_err() {
+        let t = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        id = t.to_le_bytes();
+    }
+    // version 4, variant 1 (an RFC 4122 random id)
+    id[6] = (id[6] & 0x0F) | 0x40;
+    id[8] = (id[8] & 0x3F) | 0x80;
+    id
+}
+
+/// The name of the new file system as it will be kept: FAT32 [`label_of`], exFAT at most
+/// 11 characters, ext4 at most 16 bytes of whole characters.
+pub fn kept_label(fs: FileSystem, wanted: &str) -> String {
+    match fs {
+        FileSystem::Fat32 => String::from_utf8_lossy(&label_of(wanted)).trim_end().to_owned(),
+        FileSystem::ExFat => {
+            let units = crate::exfat::label_units(wanted);
+            String::from_utf16_lossy(&units)
+        }
+        FileSystem::Ext4 => {
+            let t = wanted.trim();
+            let mut n = t.len().min(crate::ext4::MAX_LABEL);
+            while !t.is_char_boundary(n) {
+                n -= 1;
+            }
+            t[..n].to_owned()
+        }
+    }
+}
+
+/// Erases `drive` (`size` bytes) and makes an empty file system `fs` named `label` on it.
+/// `progress` gets the per cent done (the overwrite is 0–95, the new file system the rest).
 pub fn erase_and_format<D: Read + Write + Seek>(
     drive: &mut D,
     size: u64,
     label: &str,
     wipe: bool,
+    fs: FileSystem,
     progress: &mut dyn FnMut(u8),
 ) -> Result<(), FormatError> {
-    if size < MIN_SIZE {
+    let least = match fs {
+        FileSystem::Ext4 => crate::ext4::MIN_SIZE,
+        _ => MIN_SIZE,
+    };
+    if size < least {
         return Err(FormatError::TooSmall);
     }
     if wipe {
         let mut last = 0u8;
         let mut done = |at: u64| {
-            let percent = (at.saturating_mul(100) / size).min(100) as u8;
+            let percent = (at.saturating_mul(95) / size).min(95) as u8;
             if percent != last {
                 last = percent;
                 progress(percent);
@@ -122,14 +165,34 @@ pub fn erase_and_format<D: Read + Write + Seek>(
         zero(drive, 0, edge, &mut |_| {})?;
         zero(drive, size - edge, size, &mut |_| {})?;
     }
-    drive
-        .seek(SeekFrom::Start(0))
-        .map_err(|_| FormatError::Io)?;
-    let options = fatfs::FormatVolumeOptions::new()
-        .volume_label(label_of(label))
-        .total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));
-    fatfs::format_volume(&mut *drive, options).map_err(|_| FormatError::Format)?;
-    drive.flush().map_err(|_| FormatError::Io)
+    let id = fresh_id();
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() as u32);
+    let name = if kept_label(fs, label).is_empty() {
+        DEFAULT_LABEL
+    } else {
+        label
+    };
+    match fs {
+        FileSystem::Fat32 => {
+            drive
+                .seek(SeekFrom::Start(0))
+                .map_err(|_| FormatError::Io)?;
+            let options = fatfs::FormatVolumeOptions::new()
+                .volume_label(label_of(name))
+                .total_sectors(u32::try_from(size / 512).unwrap_or(u32::MAX));
+            fatfs::format_volume(&mut *drive, options).map_err(|_| FormatError::Format)?;
+        }
+        FileSystem::ExFat => {
+            let serial = u32::from_le_bytes([id[0], id[1], id[2], id[3]]);
+            crate::exfat::format(drive, size, name, serial)?;
+        }
+        FileSystem::Ext4 => crate::ext4::format(drive, size, name, id, now)?,
+    }
+    drive.flush().map_err(|_| FormatError::Io)?;
+    progress(100);
+    Ok(())
 }
 
 #[cfg(test)]
@@ -146,7 +209,7 @@ mod tests {
         let size = 40 << 20;
         let mut drive = dirty(size);
         let mut seen = Vec::new();
-        erase_and_format(&mut drive, size as u64, "My stick é", true, &mut |p| {
+        erase_and_format(&mut drive, size as u64, "My stick é", true, FileSystem::Fat32, &mut |p| {
             seen.push(p)
         })
         .unwrap();
@@ -183,7 +246,7 @@ mod tests {
     fn a_quick_format_replaces_the_file_system_only() {
         let size = 40 << 20;
         let mut drive = dirty(size);
-        erase_and_format(&mut drive, size as u64, "", false, &mut |_| {}).unwrap();
+        erase_and_format(&mut drive, size as u64, "", false, FileSystem::Fat32, &mut |_| {}).unwrap();
         let bytes = drive.into_inner();
         let fs =
             fatfs::FileSystem::new(Cursor::new(bytes.clone()), fatfs::FsOptions::new()).unwrap();
@@ -198,7 +261,7 @@ mod tests {
         assert_eq!(&label_of("  صور  "), b"ULTAR      ");
         assert_eq!(&label_of("a/b\\c:*?d-e_f g h i"), b"ABCD-E_F G ");
         assert_eq!(
-            erase_and_format(&mut dirty(1000), 1000, "", true, &mut |_| {}),
+            erase_and_format(&mut dirty(1000), 1000, "", true, FileSystem::Fat32, &mut |_| {}),
             Err(FormatError::TooSmall)
         );
         // a drive that says it is larger than it is: writing fails, nothing panics
@@ -226,7 +289,7 @@ mod tests {
         }
         let mut short = Short(dirty(8 << 20));
         assert_eq!(
-            erase_and_format(&mut short, 8 << 20, "", true, &mut |_| {}),
+            erase_and_format(&mut short, 8 << 20, "", true, FileSystem::Fat32, &mut |_| {}),
             Err(FormatError::Io)
         );
     }

@@ -1,16 +1,23 @@
 //! The window: one card for the device's own storage and one for each drive, with the share
-//! that is used; a removable drive can be ejected or – after a question – erased and
-//! formatted, an ejected drive that is still put in mounted again. Gold is not used: nothing
-//! here is the one main action, and the erase is red.
+//! that is used; a removable drive can be ejected or – after a question with the new name, the
+//! file system and the way of erasing (board DisksFormat) – erased and formatted, with the per
+//! cent in a dialog while it runs (board DisksFormatProgress); an ejected drive that is still
+//! put in is mounted again. Gold is not used: nothing here is the one main action, and the
+//! erase is red.
 
 use crate::port::Drives;
-use ultar_bus::messages::volumes::{Ejected, Mounted, Space as Usage, VolumesState, INTERNAL};
+use ultar_bus::messages::volumes::{
+    Ejected, FileSystem, Formatting, Mounted, Space as Usage, VolumesState, INTERNAL,
+};
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding, Sizing};
 use ultar_ui::tokens::{ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, EmptyState, Icon, Label, Progress, Text};
+use ultar_ui::widgets::{
+    Button, ButtonVariant, Dialog, EmptyState, Icon, InfoBar, Label, Progress, RadioGroup,
+    RadioLayout, Text, TextField, Tone,
+};
 
 /// What a button does.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,12 +28,70 @@ pub enum Target {
     Mount(String),
     /// Ask whether to format the drive with this id.
     Format(String),
-    /// The question: no.
+    /// The question: the name of the new file system (`disks.format.name`).
+    Name,
+    /// The question: the file system, a radio group (`disks.format.fs`).
+    FileSystem,
+    /// The question: format only or erase completely, a radio group (`disks.format.erase`).
+    Erase,
+    /// The question: no (`disks.format.cancel`).
     Cancel,
-    /// The question: format only.
-    Quick,
-    /// The question: erase completely, then format.
-    Full,
+    /// The question: format now (`disks.format.go`).
+    Go,
+    /// The running format goes on without its dialog (`disks.format.cancel` of
+    /// DisksFormatProgress: "In the background").
+    Background,
+}
+
+/// The file systems in the order of the question (board DisksFormat).
+pub const FILE_SYSTEMS: [FileSystem; 3] = [FileSystem::ExFat, FileSystem::Fat32, FileSystem::Ext4];
+
+/// What the question about formatting holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Ask {
+    /// The drive.
+    pub id: String,
+    /// The new name as typed.
+    pub name: String,
+    /// The new file system.
+    pub fs: FileSystem,
+    /// Erase completely first.
+    pub wipe: bool,
+}
+
+impl Ask {
+    /// Why the name does not fit the file system (`None`: it fits).
+    pub fn name_error(&self) -> Option<&'static str> {
+        let name = self.name.trim();
+        let too_long = match self.fs {
+            FileSystem::Ext4 => name.len() > self.fs.max_label(),
+            FileSystem::ExFat => name.encode_utf16().count() > self.fs.max_label(),
+            FileSystem::Fat32 => name.chars().count() > self.fs.max_label(),
+        };
+        if too_long {
+            return Some("disks.format.name_long");
+        }
+        let fat_letters = |c: char| c.is_ascii_alphanumeric() || matches!(c, ' ' | '-' | '_');
+        (self.fs == FileSystem::Fat32 && !name.chars().all(fat_letters))
+            .then_some("disks.format.name_fat")
+    }
+}
+
+fn fs_what(fs: FileSystem) -> &'static str {
+    match fs {
+        FileSystem::ExFat => "disks.fs.exfat.what",
+        FileSystem::Fat32 => "disks.fs.fat32.what",
+        FileSystem::Ext4 => "disks.fs.ext4.what",
+    }
+}
+
+/// The file system's own name (the same in every language).
+pub fn fs_name(fs: FileSystem) -> &'static str {
+    match fs {
+        FileSystem::ExFat => "exFAT",
+        FileSystem::Fat32 => "FAT32",
+        FileSystem::Ext4 => "ext4",
+    }
 }
 
 /// A line under the cards saying what happened: the message key and the drive's name.
@@ -40,8 +105,12 @@ pub struct DisksApp {
     drives: Vec<Mounted>,
     ejected: Vec<Ejected>,
     spaces: Option<Vec<Usage>>,
-    /// The drive the question is about.
-    asking: Option<String>,
+    /// The question about formatting a drive.
+    asking: Option<Ask>,
+    /// Drives being formatted (from the service) and those whose dialog was sent to the
+    /// background.
+    formatting: Vec<Formatting>,
+    background: Vec<String>,
     notice: Option<Notice>,
     buttons: Vec<(NodeId, Target)>,
 }
@@ -56,6 +125,8 @@ impl DisksApp {
             ejected: Vec::new(),
             spaces: None,
             asking: None,
+            formatting: Vec::new(),
+            background: Vec::new(),
             notice: None,
             buttons: Vec::new(),
         };
@@ -76,7 +147,19 @@ impl DisksApp {
 
     /// The drive a question is open about.
     pub fn asking(&self) -> Option<&str> {
-        self.asking.as_deref()
+        self.asking.as_ref().map(|a| a.id.as_str())
+    }
+
+    /// The question about formatting, as it stands.
+    pub fn ask_state(&self) -> Option<&Ask> {
+        self.asking.as_ref()
+    }
+
+    /// The drive whose progress dialog is shown, with how far it is.
+    pub fn progress(&self) -> Option<&Formatting> {
+        self.formatting
+            .iter()
+            .find(|f| !self.background.contains(&f.id))
     }
 
     /// What the line under the cards says.
@@ -104,6 +187,9 @@ impl DisksApp {
     fn take(&mut self, state: VolumesState) {
         self.drives = state.mounted;
         self.ejected = state.ejected;
+        self.formatting = state.formatting;
+        let running: Vec<String> = self.formatting.iter().map(|f| f.id.clone()).collect();
+        self.background.retain(|id| running.contains(id));
     }
 
     /// Asks the service how things stand; `true` when something the window shows changed.
@@ -113,6 +199,7 @@ impl DisksApp {
             self.ejected.clone(),
             self.spaces.clone(),
             self.asking.clone(),
+            self.formatting.clone(),
         );
         if let Some(state) = self.port.changed() {
             self.take(state);
@@ -122,7 +209,7 @@ impl DisksApp {
         if self
             .asking
             .as_ref()
-            .is_some_and(|id| !self.drives.iter().any(|d| &d.id == id))
+            .is_some_and(|a| !self.drives.iter().any(|d| d.id == a.id))
         {
             self.asking = None;
         }
@@ -131,6 +218,7 @@ impl DisksApp {
             self.ejected.clone(),
             self.spaces.clone(),
             self.asking.clone(),
+            self.formatting.clone(),
         ) != before
     }
 
@@ -158,15 +246,49 @@ impl DisksApp {
     /// Handles the actions of one input event.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for action in actions {
-            if action.kind != ActionKind::Activated {
-                continue;
-            }
             let hit = self.buttons.iter().find(|(n, _)| *n == action.node);
-            if let Some((_, target)) = hit.cloned() {
-                self.press(target)?;
+            let Some((node, target)) = hit.cloned() else {
+                continue;
+            };
+            match (target, action.kind) {
+                (Target::Name, ActionKind::TextChanged) => self.named(node)?,
+                (Target::Name, ActionKind::Submitted) => self.press(Target::Go)?,
+                (Target::FileSystem, ActionKind::Selected(i)) => {
+                    if let (Some(a), Some(fs)) = (self.asking.as_mut(), FILE_SYSTEMS.get(i)) {
+                        a.fs = *fs;
+                    }
+                    self.rebuild()?;
+                }
+                (Target::Erase, ActionKind::Selected(i)) => {
+                    if let Some(a) = self.asking.as_mut() {
+                        a.wipe = i == 1;
+                    }
+                    self.rebuild()?;
+                }
+                (target, ActionKind::Activated) => self.press(target)?,
+                _ => {}
             }
         }
         Ok(())
+    }
+
+    /// The name was typed: kept, and what does not fit is said under the field (no rebuild:
+    /// the caret stays).
+    fn named(&mut self, field: NodeId) -> Result<(), UiError> {
+        let text = self.ui.text(field)?.to_owned();
+        let Some(a) = self.asking.as_mut() else {
+            return Ok(());
+        };
+        a.name = text;
+        let error = a.name_error();
+        self.name_error(field, error)
+    }
+
+    fn name_error(&mut self, field: NodeId, error: Option<&'static str>) -> Result<(), UiError> {
+        let fs = self.asking.as_ref().map_or(FileSystem::Fat32, |a| a.fs);
+        let max = fs.max_label().to_string();
+        let label = error.map(|k| Label::key_with(k, &[("max", &max)]));
+        self.ui.set_error(field, label)
     }
 
     fn press(&mut self, target: Target) -> Result<(), UiError> {
@@ -195,18 +317,45 @@ impl DisksApp {
             // only a removable drive is ever asked about (the service refuses others too)
             Target::Format(id) => {
                 let removable = self.drives.iter().any(|d| d.id == id && !d.internal);
-                self.asking = removable.then_some(id);
+                let name = self.name_of(&id);
+                self.asking = removable.then_some(Ask {
+                    id,
+                    name,
+                    fs: FileSystem::ExFat,
+                    wipe: false,
+                });
                 self.notice = None;
             }
             Target::Cancel => self.asking = None,
-            Target::Quick | Target::Full => {
-                let Some(id) = self.asking.take() else {
+            Target::Background => {
+                if let Some(id) = self.progress().map(|f| f.id.clone()) {
+                    self.background.push(id);
+                }
+            }
+            Target::Name | Target::FileSystem | Target::Erase => {}
+            Target::Go => {
+                let Some(ask) = self.asking.clone() else {
                     return Ok(());
                 };
+                if ask.name_error().is_some() {
+                    return Ok(());
+                }
+                self.asking = None;
+                let (id, label) = (ask.id.clone(), ask.name.trim().to_owned());
                 let name = self.name_of(&id);
-                let started = self.port.format(&id, &name, target == Target::Full);
+                let started = self.port.format(&id, &label, ask.wipe, ask.fs);
                 if started {
                     self.drives.retain(|d| d.id != id);
+                    // the dialog with the per cent shows at once; the service's list follows
+                    if !self.formatting.iter().any(|f| f.id == id) {
+                        self.formatting.push(Formatting {
+                            id: id.clone(),
+                            label,
+                            fs: ask.fs,
+                            wipe: ask.wipe,
+                            percent: 0,
+                        });
+                    }
                 }
                 let key = if started {
                     "disks.notice.formatting"
@@ -328,35 +477,129 @@ impl DisksApp {
         Ok(())
     }
 
-    /// The question before formatting: what is lost, the honest limit, three answers with
-    /// "Cancel" first and the erase in red.
-    fn question(&mut self, id: &str) -> Result<(), UiError> {
-        let name = self.name_of(id);
+    /// The question before formatting (board DisksFormat): the new name, the file system with
+    /// what reads it, format only or erase completely, what is lost; "Cancel" first, the
+    /// erase in red.
+    fn question(&mut self, ask: &Ask) -> Result<(), UiError> {
+        let name = self.name_of(&ask.id);
         let root = self.ui.root();
-        let pad = Padding::symmetric(Space::S16, Space::S12);
-        let area = self
-            .ui
-            .add(root, Flex::column().gap(Space::S8).padding(pad))?;
+        let title = Label::key_with("disks.confirm.title", &[("name", &name)]);
+        let dialog = self.ui.add(root, Dialog::new(title).alert())?;
         self.ui.add(
-            area,
-            Text::new(Label::key_with("disks.confirm.title", &[("name", &name)])),
+            dialog,
+            Text::new(Label::key("disks.format.intro")).color(ColorRole::TextMuted),
         )?;
-        for key in ["disks.confirm.message", "disks.confirm.flash"] {
-            self.ui
-                .add(area, Text::new(Label::key(key)).color(ColorRole::TextMuted))?;
+        let field = TextField::new(Label::key("disks.format.name"))
+            .text(&ask.name)
+            .labelled();
+        let field = self.ui.add(dialog, field)?;
+        self.buttons.push((field, Target::Name));
+        let max = ask.fs.max_label().to_string();
+        let hint = Label::key_with(
+            "disks.format.name_hint",
+            &[("max", &max), ("fs", fs_name(ask.fs))],
+        );
+        self.ui
+            .add(dialog, Text::new(hint).color(ColorRole::TextMuted))?;
+        self.name_error(field, ask.name_error())?;
+        let mut fs = RadioGroup::new(
+            Label::key("disks.format.fs"),
+            FILE_SYSTEMS.iter().map(|f| Label::data(fs_name(*f))).collect(),
+        )
+        .layout(RadioLayout::Cards);
+        for (i, f) in FILE_SYSTEMS.iter().enumerate() {
+            fs = fs.detail(i, Label::key(fs_what(*f)));
         }
-        // the answers wrap on a phone (three buttons do not fit one line in every language)
-        let row = self.ui.add(area, Flex::row().wrap().gap(Space::S8))?;
-        for (key, target, variant) in [
-            ("disks.confirm.cancel", Target::Cancel, ButtonVariant::Plain),
-            ("disks.confirm.quick", Target::Quick, ButtonVariant::Plain),
-            ("disks.confirm.full", Target::Full, ButtonVariant::Danger),
-        ] {
-            let node = self
-                .ui
-                .add(row, Button::new(Label::key(key)).variant(variant))?;
-            self.buttons.push((node, target));
-        }
+        let chosen = FILE_SYSTEMS.iter().position(|f| *f == ask.fs).unwrap_or(0);
+        let fs = self.ui.add(dialog, fs.selected(chosen))?;
+        self.buttons.push((fs, Target::FileSystem));
+        let erase = RadioGroup::new(
+            Label::key("disks.format.erase"),
+            vec![
+                Label::key("disks.confirm.quick"),
+                Label::key("disks.confirm.full"),
+            ],
+        )
+        .layout(RadioLayout::CardRow)
+        .detail(0, Label::key("disks.format.quick_what"))
+        .detail(1, Label::key("disks.format.full_what"))
+        .selected(usize::from(ask.wipe));
+        let erase = self.ui.add(dialog, erase)?;
+        self.buttons.push((erase, Target::Erase));
+        let warn = InfoBar::new(
+            Tone::Danger,
+            Label::key_with("disks.format.lost", &[("name", &name)]),
+        )
+        .message(Label::key("disks.confirm.flash"));
+        self.ui.add(dialog, warn)?;
+        let row = self
+            .ui
+            .add(dialog, Flex::row().wrap().gap(Space::S8).main(MainAlign::End))?;
+        let cancel = self.ui.add(
+            row,
+            Button::new(Label::key("disks.confirm.cancel")).variant(ButtonVariant::Plain),
+        )?;
+        self.buttons.push((cancel, Target::Cancel));
+        let go = Button::new(Label::key("disks.format.go"))
+            .variant(ButtonVariant::Danger)
+            .icon(IconId::Trash);
+        let go = self.ui.add(row, go)?;
+        self.ui.set_disabled(go, ask.name_error().is_some())?;
+        self.buttons.push((go, Target::Go));
+        self.ui.set_cancel_action(dialog, Some(cancel))?;
+        self.ui.open_dialog(dialog)?;
+        Ok(())
+    }
+
+    /// The dialog of a running format (board DisksFormatProgress): the per cent, what is
+    /// done, "In the background".
+    fn running(&mut self, f: &Formatting) -> Result<(), UiError> {
+        let name = self.name_of(&f.id);
+        let root = self.ui.root();
+        let title = Label::key_with("disks.progress.title", &[("name", &name)]);
+        let dialog = self.ui.add(root, Dialog::new(title))?;
+        self.ui.add(
+            dialog,
+            Text::new(Label::key("disks.progress.close")).color(ColorRole::TextMuted),
+        )?;
+        let percent = f.percent.to_string();
+        let key = if f.wipe {
+            "disks.progress.writing"
+        } else {
+            "disks.progress.making"
+        };
+        self.ui
+            .add(dialog, Text::new(Label::key_with(key, &[("percent", &percent)])))?;
+        self.ui.add(
+            dialog,
+            Progress::new(Label::key("disks.progress.bar")).value(f32::from(f.percent) / 100.0),
+        )?;
+        let how = self
+            .ui
+            .translator()
+            .t(if f.wipe {
+                "disks.confirm.full"
+            } else {
+                "disks.confirm.quick"
+            })
+            .into_owned();
+        let fs = fs_name(f.fs);
+        let line = Label::key_with(
+            "disks.progress.what",
+            &[("how", &how), ("fs", fs), ("label", &f.label)],
+        );
+        self.ui
+            .add(dialog, Text::new(line).color(ColorRole::TextMuted))?;
+        let row = self
+            .ui
+            .add(dialog, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+        let back = self.ui.add(
+            row,
+            Button::new(Label::key("disks.progress.background")).variant(ButtonVariant::Plain),
+        )?;
+        self.buttons.push((back, Target::Background));
+        self.ui.set_cancel_action(dialog, Some(back))?;
+        self.ui.open_dialog(dialog)?;
         Ok(())
     }
 
@@ -408,8 +651,10 @@ impl DisksApp {
         for drive in self.ejected.clone() {
             self.ejected_card(&drive)?;
         }
-        if let Some(id) = self.asking.clone() {
-            self.question(&id)?;
+        if let Some(ask) = self.asking.clone() {
+            self.question(&ask)?;
+        } else if let Some(f) = self.progress().cloned() {
+            self.running(&f)?;
         }
         if let Some((key, name)) = self.notice.clone() {
             let root = self.ui.root();

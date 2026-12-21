@@ -67,6 +67,45 @@ pub struct Ejected {
     pub kind: DriveKind,
 }
 
+/// The file system a drive is given by [`Format`] (board DisksFormat).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default, Hash)]
+pub enum FileSystem {
+    /// FAT32: the oldest devices, cars and televisions read it; one file at most 4 GB.
+    #[default]
+    Fat32,
+    /// exFAT: Windows, macOS and phones read it; files larger than 4 GB.
+    ExFat,
+    /// ext4: for Linux and Ultar devices only; keeps the rights of the files.
+    Ext4,
+}
+
+impl FileSystem {
+    /// The most characters the name of the new file system may have (FAT32 11, exFAT 15,
+    /// ext4 16).
+    pub fn max_label(self) -> usize {
+        match self {
+            FileSystem::Fat32 => 11,
+            FileSystem::ExFat => 15,
+            FileSystem::Ext4 => 16,
+        }
+    }
+}
+
+/// A drive being erased and formatted for the person in front (board DisksFormatProgress).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct Formatting {
+    /// Id of the drive ([`Mounted::id`]).
+    pub id: String,
+    /// The name it gets (data).
+    pub label: String,
+    /// The file system it gets.
+    pub fs: FileSystem,
+    /// Every block is overwritten first.
+    pub wipe: bool,
+    /// How far, 0–100.
+    pub percent: u8,
+}
+
 /// `volumes.state` – the drives mounted for the person in front (retained).
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct VolumesState {
@@ -74,6 +113,8 @@ pub struct VolumesState {
     pub mounted: Vec<Mounted>,
     /// Drives the person in front ejected that are still put in (they can be mounted again).
     pub ejected: Vec<Ejected>,
+    /// Drives being formatted for the person in front, with how far it is.
+    pub formatting: Vec<Formatting>,
 }
 
 /// `volumes.eject` – unmount a drive so it can be pulled out.
@@ -130,17 +171,20 @@ pub struct MountReply {
     pub outcome: MountOutcome,
 }
 
-/// `volumes.format` – erase a removable drive and give it a new, empty file system (FAT).
+/// `volumes.format` – erase a removable drive and give it a new, empty file system.
 /// Everything on it is lost. Only a drive that can be pulled, mounted for the person in front;
 /// never a disk built into the computer.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Format {
     /// Id of the drive ([`Mounted::id`]).
     pub id: String,
-    /// The new name (at most 11 characters are kept; letters outside ASCII are left out).
+    /// The new name (at most [`FileSystem::max_label`] characters are kept; FAT32 keeps only
+    /// ASCII letters, digits, space, `-` and `_`).
     pub label: String,
     /// Overwrite every block of the drive first (slow: the whole size is written once).
     pub wipe: bool,
+    /// The new file system.
+    pub fs: FileSystem,
 }
 
 /// How a [`Format`] request was taken.
@@ -201,13 +245,17 @@ macro_rules! version_one {
 }
 // Version 2 since `Mounted::internal` (03.12.2026), version 3 since `kind`, `label`,
 // `size_bytes` and `plugged` (04.12.2026), `VolumesState` version 4 since `ejected`
-// (10.12.2026): the layout on the wire changed, so a program built before that refuses the
+// (10.12.2026), version 5 since `formatting` (21.12.2026); `Format` version 2 since `fs`
+// (21.12.2026): the layout on the wire changed, so a program built before that refuses the
 // message instead of misreading it (message.rs).
 impl Message for Mounted {
     const VERSION: u16 = 3;
 }
 impl Message for VolumesState {
-    const VERSION: u16 = 4;
+    const VERSION: u16 = 5;
+}
+impl Message for Format {
+    const VERSION: u16 = 2;
 }
 version_one!(
     Ejected,
@@ -218,7 +266,7 @@ version_one!(
     Usage,
     Space,
     UsageReply,
-    Format,
+    Formatting,
     FormatReply
 );
 
@@ -275,9 +323,28 @@ mod tests {
                 internal: false,
                 kind: DriveKind::Card,
             }],
+            formatting: vec![Formatting {
+                id: "sdd1".into(),
+                label: "صور الرحلة".into(),
+                fs: FileSystem::ExFat,
+                wipe: true,
+                percent: 64,
+            }],
         };
         assert_eq!(decode::<VolumesState>(&encode(&s).unwrap()).unwrap(), s);
-        assert_eq!(<VolumesState as Message>::VERSION, 4);
+        assert_eq!(<VolumesState as Message>::VERSION, 5);
+        let f = Format {
+            id: "sdd1".into(),
+            label: "DATA".into(),
+            wipe: false,
+            fs: FileSystem::Ext4,
+        };
+        assert_eq!(decode::<Format>(&encode(&f).unwrap()).unwrap(), f);
+        assert_eq!(<Format as Message>::VERSION, 2);
+        assert_eq!(
+            [FileSystem::Fat32, FileSystem::ExFat, FileSystem::Ext4].map(FileSystem::max_label),
+            [11, 15, 16]
+        );
         let m = MountReply {
             outcome: MountOutcome::Failed,
         };

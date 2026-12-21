@@ -57,6 +57,7 @@ impl VolumeService {
         VolumesState {
             mounted,
             ejected: self.ejected_drives(),
+            formatting: self.formatting.iter().cloned().collect(),
         }
     }
 
