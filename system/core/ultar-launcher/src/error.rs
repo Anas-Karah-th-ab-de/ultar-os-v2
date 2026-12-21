@@ -45,6 +45,9 @@ pub enum PackageError {
     /// The list of revoked keys in force cannot be read or does not verify: nothing is
     /// installed or started until a valid list replaces it (fail closed).
     RevocationList,
+    /// Nothing to go back to (`launcher.rollback`): no version before is kept, or it no
+    /// longer fits the installed app (another signer, a revoked key).
+    NoPrevious,
 }
 
 /// Why a request was refused.
@@ -126,6 +129,7 @@ impl LaunchError {
             Self::Package(PackageError::NoSpace) => "launcher.error.no_space",
             Self::Package(PackageError::Revoked) => "launcher.error.revoked",
             Self::Package(PackageError::RevocationList) => "launcher.error.revocation_list",
+            Self::Package(PackageError::NoPrevious) => "launcher.error.no_previous",
             Self::Platform(_) => "launcher.error.platform",
             Self::Limit => "launcher.error.limit",
             Self::StartFailed => "launcher.error.start_failed",

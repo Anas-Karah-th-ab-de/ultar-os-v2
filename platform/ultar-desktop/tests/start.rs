@@ -130,6 +130,34 @@ fn a_pinned_app_starts_and_goes_into_recent() {
     assert_eq!(launched(&mut h), ["org.ultar.editor"]);
 }
 
+/// A start from the bar goes into "Recent" as well (G1 18.12., OFFEN-PLAN 11.24 (c)); raising
+/// a running app's window is no start and adds nothing (counter-check).
+#[test]
+fn an_app_started_from_the_bar_goes_into_recent() {
+    let mut h = harness();
+    let tiles = h.shell.d.bar_apps();
+    let index = tiles
+        .iter()
+        .position(|t| t.windows.is_empty())
+        .expect("a pinned app without a window");
+    let app = tiles[index].app.id.clone();
+    if let Some(running) = tiles.iter().position(|t| t.windows.len() == 1) {
+        h.click_bar(Target::App(running));
+        assert!(!h.take().contains(&Effect::History), "raising is no start");
+    }
+    h.click_bar(Target::App(index));
+    let effects = h.take();
+    assert!(effects.contains(&Effect::Launch {
+        app: app.clone(),
+        open: Opening::start()
+    }));
+    assert!(effects.contains(&Effect::History), "kept beside the shell");
+    assert_eq!(
+        h.shell.d.overview.history.entries.first(),
+        Some(&Record::App(app))
+    );
+}
+
 #[test]
 fn a_running_pinned_app_is_raised_not_started_twice() {
     let mut h = harness();

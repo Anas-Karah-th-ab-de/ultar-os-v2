@@ -63,6 +63,9 @@ fn bound_pair(tag: &str) -> World {
 
 #[test]
 fn a_valid_binding_is_accepted_and_kept_at_pairing() {
+    // nobody is refused while the bindings hold
+    let w = bound_pair("bind-none-refused");
+    assert!(w.nodes[0].refused_peers().is_empty() && w.nodes[1].refused_peers().is_empty());
     let mut w = bound_pair("bind-ok");
     assert!(heard(&mut w, 0, 1) && heard(&mut w, 1, 0));
     // the same device keys again: accepted on every later link
@@ -78,6 +81,8 @@ fn a_missing_binding_is_refused_once_a_device_key_is_kept() {
     w.nodes[0].set_binding(None);
     relink(&mut w, 0, 1);
     assert!(!w.paired(1, 0), "the PC kept the phone's device key");
+    // it is named as refused (`mesh.relay`), not just as "not paired" (6.3c)
+    assert_eq!(w.nodes[1].refused_peers(), vec![w.id(0)]);
     assert!(!heard(&mut w, 0, 1));
     // and nothing of the PC goes to it
     assert!(w.nodes[1].targets().is_empty());
@@ -93,8 +98,13 @@ fn another_device_key_is_refused_until_paired_anew() {
     relink(&mut w, 0, 1);
     assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1));
     // pairing anew with the code keeps the new device key
+    assert_eq!(w.nodes[1].refused_peers(), vec![w.id(0)]);
     w.pair(0, 1, None);
     assert!(w.paired(1, 0) && heard(&mut w, 0, 1));
+    assert!(
+        w.nodes[1].refused_peers().is_empty(),
+        "paired anew: no longer refused"
+    );
     relink(&mut w, 0, 1);
     assert!(w.paired(1, 0) && heard(&mut w, 0, 1));
     // the old device key is not accepted any more
@@ -204,6 +214,10 @@ fn a_stranger_is_not_told_the_device_key() {
     let phone = w.id(0);
     w.nodes[1].frame(&phone, binding(10, &key(0)).frame(), w.now);
     assert!(!w.paired(1, 0) && !heard(&mut w, 0, 1));
+    assert!(
+        w.nodes[1].refused_peers().is_empty(),
+        "a stranger is no refused pairing"
+    );
 }
 
 #[test]

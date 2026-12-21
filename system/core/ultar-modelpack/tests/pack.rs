@@ -228,3 +228,40 @@ fn foreign_or_changed_manifests_are_refused() {
     assert!(found.is_empty());
     assert_eq!(bad.len(), 1);
 }
+
+/// OFFEN-PLAN 5.14a: removing an installed pack takes its files, their marks and its line in
+/// the record; files another installed pack lists stay; a pack that is not installed, or a
+/// name that is no plain name, removes nothing.
+#[test]
+fn removing_a_pack_takes_its_own_files_and_leaves_shared_ones() {
+    let p = pack();
+    let m = load(&p);
+    let store = Store::new(p.root.join("models"));
+    let src = FolderSource(p.stick.clone());
+    store.fetch(&m, &src, &mut |_, _| {}).unwrap();
+    store.assemble(&m).unwrap();
+    assert!(store.installed(&m));
+    let files: Vec<std::path::PathBuf> = (0..m.files.len()).map(|i| store.target(&m, i)).collect();
+    assert!(files.iter().all(|f| f.is_file()));
+    assert!(store.installed_bytes(&m.id) > 0);
+    // a second pack (by hand in the record) that shares the first file
+    let record = p.root.join("models/installed.toml");
+    let text = std::fs::read_to_string(&record).unwrap();
+    let first = format!("{}/{}", m.files[0].role.folder(), m.files[0].name);
+    let shared = format!("{text}\n[other]\nversion = \"1\"\nfiles = [\"{first}\"]\n");
+    std::fs::write(&record, shared).unwrap();
+    assert!(!store.remove("nothing-here").unwrap());
+    assert!(!store.remove("../models").unwrap());
+    assert!(store.remove(&m.id).unwrap());
+    assert!(!store.installed(&m));
+    assert!(files[0].is_file(), "shared with the other pack");
+    for f in &files[1..] {
+        assert!(!f.exists(), "{}", f.display());
+    }
+    let ids: Vec<String> = store.record().into_iter().map(|(id, _)| id).collect();
+    assert_eq!(ids, ["other"]);
+    // the other pack goes too: now the shared file goes
+    assert!(store.remove("other").unwrap());
+    assert!(!files[0].exists());
+    assert!(store.record().is_empty());
+}

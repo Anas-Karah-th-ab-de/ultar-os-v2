@@ -55,6 +55,8 @@ pub const KEY_STEP: &str = "agent.audit.step";
 pub const KEY_ACTING: &str = "agent.audit.acting";
 /// Key of the record written when the person cleared the list in Settings.
 pub const KEY_CLEARED: &str = "agent.audit.list_cleared";
+/// Key of the record written when the person changed or removed a note or task in Settings.
+pub const KEY_MEMORY: &str = "agent.audit.memory";
 
 /// The connection for the records of changes, and the newest record `logd` confirmed.
 struct Confirmed {

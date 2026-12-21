@@ -55,7 +55,11 @@ pub(super) fn un7z(
     password: Option<&str>,
     failed: &mut Vec<FsError>,
 ) -> Result<(), FsError> {
-    let mut archive = reader(input, password)?;
+    let mut archive = reader(input, password).map_err(|e| match e {
+        // the list itself is locked and did not open with the given password
+        FsError::BadRecord if password.is_some() => FsError::WrongPassword,
+        e => e,
+    })?;
     let mut end = Ok(());
     let walked = archive.for_each_entries(|entry, data| {
         let one = unpack.entry().and_then(|()| {
@@ -76,7 +80,11 @@ pub(super) fn un7z(
         Ok(end.is_ok())
     });
     end?;
-    walked.map_err(|_| FsError::BadRecord)
+    walked.map_err(|e| match e {
+        // a password was given and the content does not open with it
+        sevenz_rust2::Error::MaybeBadPassword(_) if password.is_some() => FsError::WrongPassword,
+        _ => FsError::BadRecord,
+    })
 }
 
 /// Whether `archive` needs a password to be unpacked: a zip with a locked entry, or a 7z

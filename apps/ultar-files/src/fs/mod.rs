@@ -7,6 +7,8 @@
 
 pub mod archive;
 pub mod archive_more;
+mod archive_one;
+mod archive_pack;
 mod area;
 pub mod copy;
 mod name;
@@ -159,6 +161,8 @@ pub enum FsError {
     Cancelled,
     /// Another input/output error.
     Io,
+    /// The password of a locked archive is wrong.
+    WrongPassword,
 }
 
 impl FsError {
@@ -180,6 +184,7 @@ impl FsError {
             FsError::Busy => "files.error.busy",
             FsError::Cancelled => "files.error.cancelled",
             FsError::Io => "files.error.io",
+            FsError::WrongPassword => "files.error.wrong_password",
         }
     }
 

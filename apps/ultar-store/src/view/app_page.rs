@@ -286,7 +286,10 @@ fn stats_row(ui: &mut Ui, parent: NodeId, store: &Store, app: &CatalogApp) -> Re
     let size = store
         .installed_app(&app.id)
         .and_then(|i| i.size)
-        .or(app.size_installed);
+        .or(app.size_installed)
+        // not installed and no installed size in the catalogue: what the download weighs
+        // (signed catalogue), not the dash (OFFEN-PLAN 11.24 (e))
+        .or(app.size_download);
     stat_cell(ui, line, "store.app.size", &size_text(size, ui))?;
     let version = store
         .installed_app(&app.id)

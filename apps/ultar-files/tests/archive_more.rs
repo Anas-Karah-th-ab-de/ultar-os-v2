@@ -393,3 +393,124 @@ fn extract_on_a_locked_archive_opens_the_password_dialog() {
         "nothing is unpacked before the password"
     );
 }
+
+#[test]
+fn a_wrong_password_is_named_as_such() {
+    use ultar_files::fs::archive::extract_with;
+    for (name, data) in [("z.zip", locked_zip()), ("s.7z", locked_seven())] {
+        let root = Root::new();
+        root.write(&format!("documents/{name}"), &data);
+        let fs = root.fs();
+        let mut sink = |_: Progress| {};
+        let mut job = Job::new(&fs, Cancel::default(), &mut sink);
+        let report = extract_with(
+            &mut job,
+            &fs,
+            &loc(AreaId::Documents, &[name]),
+            Some("falsch"),
+        );
+        assert!(report.done.is_empty(), "{name}");
+        assert_eq!(
+            report.failed.first().map(|f| f.1),
+            Some(FsError::WrongPassword),
+            "{name}: {:?}",
+            report.failed
+        );
+    }
+    // the message says so in every built-in language
+    for lang in [ultar_i18n::Lang::Ar, ultar_i18n::Lang::En] {
+        let tr = ultar_files::i18n::translator(lang);
+        let text = tr.t(FsError::WrongPassword.key());
+        assert_ne!(text, FsError::WrongPassword.key(), "{lang:?}");
+    }
+}
+
+/// Takes `path` out of the archive `name` in the documents.
+fn take(root: &Root, name: &str, path: &str, password: Option<&str>) -> Report {
+    use ultar_files::fs::archive::extract_one;
+    let fs = root.fs();
+    let mut sink = |_: Progress| {};
+    let mut job = Job::new(&fs, Cancel::default(), &mut sink);
+    extract_one(
+        &mut job,
+        &fs,
+        &loc(AreaId::Documents, &[name]),
+        path,
+        password,
+    )
+}
+
+/// The names in the documents folder.
+fn documents(root: &Root) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(root.path("documents"))
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[test]
+fn one_file_is_taken_out_beside_the_archive_and_nothing_else() {
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let o = zip::write::SimpleFileOptions::default();
+    zip.add_directory("top/", o).unwrap();
+    zip.start_file("top/a.txt", o).unwrap();
+    zip.write_all(b"alpha").unwrap();
+    zip.start_file("top/مجلد/b.txt", o).unwrap();
+    zip.write_all(b"beta").unwrap();
+    let zip = zip.finish().unwrap().into_inner();
+    for (name, data) in [
+        ("t.tar.xz", xz(&tar())),
+        ("t.tar.bz2", bz(&tar())),
+        ("t.zip", zip),
+    ] {
+        let root = Root::new();
+        root.write(&format!("documents/{name}"), &data);
+        // the listed path of a nested entry: the file lands beside the archive
+        let report = take(&root, name, "top/مجلد/b.txt", None);
+        assert!(report.failed.is_empty(), "{name}: {:?}", report.failed);
+        assert_eq!(report.done.len(), 1, "{name}");
+        assert_eq!(report.done[0].1, loc(AreaId::Documents, &["b.txt"]));
+        assert_eq!(read(&root, "documents/b.txt"), "beta", "{name}");
+        // a second time: the taken name gets a number, the first file stays
+        let report = take(&root, name, "top/مجلد/b.txt", None);
+        assert_eq!(report.done[0].1, loc(AreaId::Documents, &["b 2.txt"]));
+        assert_eq!(read(&root, "documents/b 2.txt"), "beta");
+        assert_eq!(read(&root, "documents/b.txt"), "beta");
+        // no folder of the archive and no other entry was made
+        assert_eq!(documents(&root), ["b 2.txt", "b.txt", name], "{name}");
+        // a path the archive does not hold, and one that points outside
+        let missing = take(&root, name, "top/c.txt", None);
+        assert!(missing.done.is_empty());
+        assert_eq!(missing.failed[0].1, FsError::NotFound, "{name}");
+        let outside = take(&root, name, "../evil.txt", None);
+        assert!(outside.done.is_empty());
+        assert_eq!(outside.failed[0].1, FsError::BadName, "{name}");
+        assert!(!exists(&root.path("evil.txt")) && !exists(&root.path("documents/evil.txt")));
+        assert_eq!(documents(&root).len(), 3, "{name}");
+    }
+}
+
+#[test]
+fn one_file_of_a_7z_and_of_a_locked_archive_is_taken_out() {
+    let root = Root::new();
+    root.write("documents/s.7z", &seven());
+    let report = take(&root, "s.7z", "صورة.txt", None);
+    assert!(report.failed.is_empty(), "{:?}", report.failed);
+    assert_eq!(read(&root, "documents/صورة.txt"), "مرحبا");
+    // a folder is no file to take out
+    let folder = take(&root, "s.7z", "dir", None);
+    assert!(folder.done.is_empty());
+    for (name, data) in [("z.zip", locked_zip()), ("l.7z", locked_seven())] {
+        root.write(&format!("documents/{name}"), &data);
+        let wrong = take(&root, name, "geheim.txt", Some("falsch"));
+        assert!(wrong.done.is_empty(), "{name}");
+        assert_eq!(wrong.failed[0].1, FsError::WrongPassword, "{name}");
+        assert!(!exists(&root.path("documents/geheim.txt")), "{name}");
+        let right = take(&root, name, "geheim.txt", Some("sesam öffne"));
+        assert!(right.failed.is_empty(), "{name}: {:?}", right.failed);
+        assert_eq!(read(&root, "documents/geheim.txt"), "top secret");
+        std::fs::remove_file(root.path("documents/geheim.txt")).unwrap();
+    }
+}

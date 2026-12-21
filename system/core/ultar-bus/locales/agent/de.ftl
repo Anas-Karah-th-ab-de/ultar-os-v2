@@ -8,6 +8,7 @@ agent.act_off = Handeln ist ausgeschaltet. Schalte unter Einstellungen › Assis
 agent.says = {arg0}
 agent.says_checked = {arg0}
     {arg1}
+agent.reminder = Erinnerung: {arg0}
 agent.link_warning = Vorsicht: Diese Antwort enthält einen Link, der verdächtig aussieht. Prüfe ihn, bevor du ihn öffnest.
 agent.too_many_steps = Zu viele Schritte. Frag noch einmal kürzer.
 agent.minimal.help = Auf diesem Gerät gibt es kein Sprachmodell und auf keinem gekoppelten Gerät eines, das es verleiht. Ich verstehe im Moment nur feste Befehle: eine App öffnen, Lautstärke und eine Zahl, stumm, WLAN an oder aus, auf anderem Gerät fortsetzen, meine Geräte.
@@ -26,6 +27,7 @@ agent.action.see_screen = Dem Helfer einmal zeigen, was der Bildschirm zeigt (Sy
 agent.action.office_change = Das Dokument {arg1} mit Ultar Office ändern ({arg0}, Argumente {arg2}) und speichern
 agent.audit_down = Das Systemprotokoll ist gerade nicht erreichbar, deshalb ändere ich nichts. Nachsehen und Erklären gehen weiter; frage gleich noch einmal.
 agent.action.open_app = Die App {arg0} öffnen
+agent.action.store_show = Den Store bei {arg0} öffnen
 agent.action.flow_save = Den Ablauf „{arg0}“ ({arg1}) mit diesen Schritten aufbewahren: {arg2}
 agent.action.flow_run = Den Ablauf „{arg0}“ jetzt ausführen
 agent.action.wifi = WLAN ein- oder ausschalten (an = {arg0})

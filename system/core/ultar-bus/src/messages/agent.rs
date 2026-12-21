@@ -200,6 +200,7 @@ impl Message for Answer {
     const VERSION: u16 = 2;
 }
 
+pub use super::agent_memory::*;
 pub use super::agent_reach::*;
 pub use super::agent_undo::*;
 

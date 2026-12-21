@@ -6,7 +6,7 @@ use std::io::{Read, Write};
 use std::os::unix::net::UnixListener;
 use std::path::Path;
 use std::time::Duration;
-use ultar_bus::messages::llm::{Complete, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Complete, CompleteStream, LlmState, ModelClass, Piece};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, World, WAIT};
 
@@ -14,7 +14,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.llm"
 register = ["llm"]
-publish = ["llm.state"]
+publish = ["llm.state", "llm.piece"]
 call = ["settings.get", "init.switch"]
 subscribe = ["settings.changed"]
 
@@ -29,8 +29,8 @@ register = ["init"]
 
 [[rule]]
 identity = "system.agentd"
-call = ["llm.complete"]
-subscribe = ["llm.state"]
+call = ["llm.complete", "llm.complete_stream"]
+subscribe = ["llm.state", "llm.piece"]
 "#;
 
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
@@ -50,6 +50,36 @@ fn reply(path: &str, request: &str, seen_model: &std::sync::Mutex<Option<String>
             {"id":"qwen-4b","meta":{"bytes":2500000000}},
             {"id":"big","meta":{"bytes":20000000000}}]}"#
             .to_owned(),
+        _ if request.contains("\"stream\":true") => {
+            // An event stream: the user's words in capitals, one character a line; "fail" in
+            // the words breaks the stream in the middle.
+            let json: serde_json::Value =
+                serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+            let said = json["messages"][1]["content"]
+                .as_str()
+                .unwrap()
+                .to_uppercase();
+            let mut events = String::from(
+                "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n\n",
+            );
+            for c in said.chars() {
+                let line =
+                    serde_json::json!({"choices":[{"index":0,"delta":{"content": c.to_string()}}]});
+                events.push_str(&format!("data: {line}\n\n"));
+            }
+            if said.contains("FAIL") {
+                events.push_str(
+                    "data: {\"error\":{\"message\":\"gone\",\"code\":500}}\n\ndata: [DONE]\n\n",
+                );
+            } else {
+                events.push_str(
+                    "data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n",
+                );
+            }
+            return format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{events}"
+            );
+        }
         _ => {
             // Answers with the user's words in capitals, so the test sees they arrived.
             let json: serde_json::Value =
@@ -346,4 +376,50 @@ fn the_model_place_is_passed_on_only_when_checked() {
     assert!(reads("/run/ultar/media/stick/models"));
     say("/data/ultar/models/../../etc");
     assert!(reads(""));
+}
+
+/// OFFEN-PLAN 5.1b: `llm.complete_stream` answers with the whole text, and meanwhile the words
+/// arrive in order as `llm.piece` under the caller's number; a stream that breaks in the middle
+/// is no answer.
+#[test]
+fn an_answer_arrives_piece_by_piece_and_whole() {
+    let world = World::new("llmbus-stream", POLICY, &["system.llm", "system.agentd"]);
+    let socket = world.subdir("llm").join("llm.sock");
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(None));
+    model_service(&socket, seen);
+    let args = ["--socket", socket.to_str().unwrap()];
+    let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-llm-bus"), "system.llm", &args);
+    let helper = world.client("system.agentd");
+    state_of(&helper, true);
+    let pieces = helper.subscribe::<Piece>().unwrap();
+    let ask = CompleteStream {
+        system: "rules".into(),
+        prompt: "مرحبا hello".into(),
+        max_tokens: 16,
+        stream: 42,
+    };
+    let answer = call(&helper, &ask).unwrap();
+    assert!(answer.ok);
+    assert_eq!(answer.text, "مرحبا HELLO");
+    let mut got = Vec::new();
+    while let Ok(piece) = pieces.recv_timeout(Duration::from_millis(500)) {
+        got.push(piece);
+    }
+    assert!(!got.is_empty());
+    assert!(got.iter().all(|p| p.stream == 42));
+    let order: Vec<u32> = got.iter().map(|p| p.seq).collect();
+    assert_eq!(
+        order,
+        (0..u32::try_from(got.len()).unwrap()).collect::<Vec<_>>()
+    );
+    let joined: String = got.iter().map(|p| p.text.as_str()).collect();
+    assert_eq!(joined, answer.text);
+    // broken in the middle: no answer, even though some words came
+    let broken = CompleteStream {
+        prompt: "fail now".into(),
+        stream: 43,
+        ..ask
+    };
+    let answer = call(&helper, &broken).unwrap();
+    assert!(!answer.ok && answer.text.is_empty());
 }

@@ -8,10 +8,14 @@
 //! das andere, der Klick war still verloren (die Leiste startete keine App, das Tor sah kein Fenster).
 //!
 //! * [`Folge`]: die Stände, an denen sich die Tasten änderten, in ihrer Reihenfolge (begrenzt);
-//! * [`melden`]: was sich von einem gemeldeten Stand zum nächsten änderte, als Ereignisse.
+//! * [`melden`]: was sich von einem gemeldeten Stand zum nächsten änderte, als Ereignisse;
+//! * [`unterbrechung`]: ob die Unterbrechung eines xHCI-Controllers liefert (4.7b; der Handler
+//!   quittiert nur, abgeholt wird im Takt).
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+
+pub mod unterbrechung;
 
 /// Ein Stand der Maus: Position in Bildpunkten und gedrückte Tasten (Bit 0 links, 1 rechts,
 /// 2 Mitte).

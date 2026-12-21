@@ -69,6 +69,9 @@ pub enum Effect {
     Shortcuts,
     /// Keep the start surface's pins beside the shell (they are already in the state).
     StartPins,
+    /// Keep the bar's pinned apps beside the shell (they are already in the state;
+    /// OFFEN-PLAN 1.9).
+    BarPins,
     /// Open a file with its default app (the launcher resolves the URI); none installed for
     /// it is said in a notice.
     OpenFile {
@@ -146,6 +149,14 @@ impl Outcome {
             effects: Vec::new(),
             bar: true,
             popup: true,
+        }
+    }
+
+    /// The bar's pins changed: both surfaces again, and the pins are kept.
+    pub fn pins_kept() -> Outcome {
+        Outcome {
+            effects: vec![Effect::BarPins],
+            ..Outcome::surfaces()
         }
     }
 

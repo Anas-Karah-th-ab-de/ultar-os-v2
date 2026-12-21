@@ -14,14 +14,14 @@
 identity = "system.logd"
 register = ["log"]
 
-# Settings service: offers `settings`, publishes its four topics and listens
+# Settings service: offers `settings`, publishes its five topics and listens
 # to the device service's capability set. A setting only an administrator may change that the
 # Settings app asks for waits for an administrator's password in the system dialog
 # (sysdialog.authenticate with a subject naming key and value; the service checks the grant).
 [[rule]]
 identity  = "system.settingsd"
 register  = ["settings", "history"]
-publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report"]
+publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report", "settings.write_state"]
 subscribe = ["devices.capabilities"]
 call      = ["sysdialog.authenticate"]
 
@@ -61,7 +61,7 @@ register = ["init"]
 [[rule]]
 identity  = "system.launcher"
 register  = ["launcher"]
-publish   = ["launcher.progress"]
+publish   = ["launcher.progress", "launcher.locales"]
 # sysdialog.authenticate: before a change the Store asks for (a new app, an update with new
 # rights, a removal) the launcher asks an administrator in the system dialog (OFFEN-PLAN 2.11).
 call      = ["settings.get", "foreign.android_line", "sysdialog.authenticate"]
@@ -86,7 +86,7 @@ pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "la
 identity  = "system.shell"
 publish   = ["shell.windows"]
 call      = ["net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.set", "launcher.start", "launcher.stop", "launcher.list", "launcher.resolve", "launcher.permissions", "launcher.grant", "launcher.revoke", "settings.get", "settings.set", "settings.set_displays", "lock.lock", "sysdialog.permission", "display.apply", "display.keep", "display.revert", "display.identify", "account.users_list", "account.user_picture_get", "power.suspend", "power.restart", "power.off", "power.system", "session.switch_user", "session.sign_out", "session.users", "session.system", "notify.invoke", "notify.dismiss", "notify.list", "notify.system", "calendar.day", "modem.set_data", "power.torch", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "media.play_pause", "media.next", "media.previous", "media.system", "capture.screenshot", "capture.text", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "volumes.eject", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "audio.watch_level", "net.join_hidden", "net.saved", "net.set_auto_connect"]
-subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary"]
+subscribe = ["net.wifi", "vpn.state", "settings.changed", "notify.posted", "power.state", "devices.capabilities", "display.outputs", "account.users", "power.actions", "session.state", "notify.dismissed", "calendar.changed", "audio.state", "audio.mic_state", "media.state", "net.state", "bluetooth.state", "volumes.state", "audio.level", "modem.summary", "launcher.locales"]
 
 
 # Authentication service (813): offers `auth` (hashed passwords and PINs,
@@ -403,8 +403,9 @@ register  = ["notify"]
 publish   = ["notify.posted", "notify.dismissed", "notify.invoked"]
 # Notifications of the person's other devices (mesh.note, shown with the device named) and
 # what may leave this device (mesh.note_mirror; never a private one). session.state tells
-# whether the device is locked (nobody signed in).
-subscribe = ["mesh.note", "session.state"]
+# whether the device is locked (nobody signed in), lock.state whether the signed-in
+# person's screen is locked (OFFEN-PLAN 6.9).
+subscribe = ["mesh.note", "session.state", "lock.state"]
 call      = ["mesh.note_mirror"]
 
 # Calendar service (822): offers `calendar`, follows who is in front.
@@ -516,7 +517,7 @@ register  = ["ocr"]
 identity  = "system.netd"
 register  = ["net", "vpn"]
 publish   = ["net.state", "net.wifi", "vpn.state", "net.ipv4_trial"]
-subscribe = ["vpn.state", "settings.changed"]
+subscribe = ["vpn.state", "settings.changed", "power.state"]
 call      = ["settings.get"]
 
 # Bluetooth service (827): offers `bluetooth`, publishes its state, asks the
@@ -565,11 +566,13 @@ call      = ["launcher.install_foreign", "launcher.uninstall", "launcher.foreign
 # camera (foreign.cameras); foreign.changed tells it when the person changed something. A system
 # app that declares the camera (the camera app) is asked about once in the system dialog
 # (sysdialog.permission, when it calls camera.prepare); the answer "always" stays with the service.
+# The global switch privacy.camera of the Privacy page (settings.get, settings.changed): off,
+# no app gets pictures.
 [[rule]]
 identity  = "system.camerad"
 register  = ["camera"]
-subscribe = ["foreign.changed"]
-call      = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
+subscribe = ["foreign.changed", "settings.changed"]
+call      = ["launcher.list", "foreign.cameras", "sysdialog.permission", "settings.get"]
 
 # Removable-drive service (828): offers `volumes`, follows who is in front and the Storage
 # page settings (settings.get/changed). With automount off it offers a drive with a "Mount"
@@ -592,7 +595,7 @@ call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invok
 [[rule]]
 identity  = "system.mesh"
 register  = ["mesh"]
-publish   = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.view", "mesh.view_serve", "mesh.view_state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress", "mesh.received"]
+publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.view", "mesh.view_serve", "mesh.view_state", "mesh.call_incoming", "mesh.call_progress", "mesh.call_audio", "mesh.note", "mesh.media_incoming", "mesh.media_pcm_in", "mesh.media_control", "mesh.media_progress", "mesh.received"]
 # A computing job of a paired device runs in a cell the launcher builds for it and nowhere
 # else (launcher.job_run, ended with launcher.job_stop; launcher.jobs marks the one
 # identity that may ask).
@@ -609,7 +612,9 @@ subscribe = ["llm.state"]
 [[rule]]
 identity  = "system.llmbus"
 register  = ["llm"]
-publish   = ["llm.state"]
+# llm.piece: the words of an answer while the model writes it (llm.complete_stream, OFFEN-PLAN
+# 5.1b); only the helper follows it (its rule below).
+publish   = ["llm.state", "llm.piece"]
 # The model service runs while the person has the assistant switched on: it reads that
 # one setting and tells the service manager (`init.switch` reaches only services whose
 # file says `switch = true`).
@@ -624,11 +629,11 @@ register  = ["model"]
 publish   = ["model.state"]
 call      = ["sysdialog.authenticate"]
 
-# Settings › Assistant sets up the helper: it shows the packs and asks for an installation
-# (the model-pack service asks the administrator itself).
+# Settings › Assistant sets up the helper: it shows the packs and asks for an installation or a
+# removal (the model-pack service asks the administrator itself).
 [[rule]]
 identity  = "app.settings"
-call      = ["model.install", "model.scan"]
+call      = ["model.install", "model.remove", "model.scan"]
 subscribe = ["model.state"]
 
 # The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
@@ -660,10 +665,10 @@ subscribe = ["llmcloud.state", "agent.state"]
 identity  = "system.agentd"
 register  = ["agent"]
 publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed",
+subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed",
              "net.state", "bluetooth.state", "audio.state", "power.state"]
 call      = ["capture.text", "capture.look", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
-             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.see", "llmcloud.complete",
+             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llmcloud.complete",
              "bluetooth.set", "net.set_airplane", "media.play_pause", "media.next", "media.previous",
              "capture.screenshot", "lock.lock", "power.suspend",
              "settings.list", "settings.get", "settings.set",
@@ -861,6 +866,13 @@ call      = ["agent.undo"]
 [[rule]]
 identity  = "app.settings"
 call      = ["agent.undo"]
+
+# What the person told the helper to keep (OFFEN-PLAN 5.3a, `agent.memory*`): read, changed and
+# removed only on the person's own page in Settings ("What the helper knows"); never by a paired
+# device, voice control, the shell, an app or the helper.
+[[rule]]
+identity  = "app.settings"
+call      = ["agent.memory", "agent.memory_forget", "agent.memory_edit"]
 
 [[rule]]
 identity  = "app.settings"

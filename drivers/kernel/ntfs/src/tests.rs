@@ -172,7 +172,9 @@ fn an_index_subnode_that_leads_back_up_is_an_error_not_a_hang() {
         if walked > 16 {
             break;
         }
-        let Ok(entries) = fs.list(&mut disk, &path) else { continue };
+        let Ok(entries) = fs.list(&mut disk, &path) else {
+            continue;
+        };
         for e in entries.iter().take(24) {
             let p = format!("{path}/{}", e.name);
             let _ = fs.stat(&mut disk, &p);
@@ -180,5 +182,114 @@ fn an_index_subnode_that_leads_back_up_is_an_error_not_a_hang() {
                 folders.push(p);
             }
         }
+    }
+}
+
+/// `testdata/gepackt`: made with mkntfs (4 KiB clusters, 64 KiB compression units) and filled
+/// through ntfs-3g with `-o compression` into a folder marked compressed – what Windows'
+/// "compress contents" writes (LZNT1).
+fn packed() -> Image {
+    Image(include_bytes!("../testdata/gepackt").to_vec())
+}
+
+/// The text the files of `testdata/gepackt` were made of.
+fn lines() -> Vec<u8> {
+    (0..4000)
+        .flat_map(|i| format!("Zeile {i:06}: das ist gut zu packen\n").into_bytes())
+        .collect()
+}
+
+/// Reads all of `path` in pieces of `step` bytes.
+fn read_all(fs: &Volume, disk: &mut Image, path: &str, step: usize) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut buf = vec![0u8; step];
+    loop {
+        let n = fs.read(disk, path, out.len() as u64, &mut buf).unwrap();
+        if n == 0 {
+            return out;
+        }
+        out.extend_from_slice(&buf[..n]);
+    }
+}
+
+#[test]
+fn compressed_files_of_a_windows_volume_are_unpacked() {
+    let mut disk = packed();
+    let fs = Volume::open(&mut disk).unwrap();
+    let text = lines();
+    assert_eq!(text.len(), 144_000);
+    // whole, and in pieces that cross the 4 KiB chunks and the 64 KiB units at odd places
+    for step in [1 << 20, 65_536, 4096, 1000, 7] {
+        if step == 7 {
+            // byte by byte would be slow: a few spots across unit borders
+            for at in [0u64, 4095, 4096, 65_535, 65_536, 143_990] {
+                let mut buf = [0u8; 7];
+                let n = fs
+                    .read(&mut disk, "gepackt/text.txt", at, &mut buf)
+                    .unwrap();
+                let want = &text[at as usize..(at as usize + 7).min(text.len())];
+                assert_eq!(&buf[..n], want, "at {at}");
+            }
+            continue;
+        }
+        assert_eq!(
+            read_all(&fs, &mut disk, "gepackt/text.txt", step),
+            text,
+            "{step}"
+        );
+    }
+    // packed units, a unit stored as it is (random bytes do not pack), units of zeros, and
+    // the end inside a unit
+    let mixed = read_all(&fs, &mut disk, "gepackt/gemischt.bin", 50_000);
+    assert_eq!(mixed.len(), 70_000 + 70_000 + 140_000 + 33_333);
+    assert_eq!(&mixed[..70_000], &text[..70_000]);
+    let fnv = mixed[70_000..140_000]
+        .iter()
+        .fold(0xcbf2_9ce4_8422_2325_u64, |h, b| {
+            (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3)
+        });
+    assert_eq!(fnv, 0x3ebb_a583_c11d_f07e, "the random part");
+    assert!(mixed[140_000..280_000].iter().all(|b| *b == 0));
+    assert_eq!(&mixed[280_000..], &text[..33_333]);
+    // a small file stays resident and is read as it is
+    let mut buf = [0u8; 16];
+    assert_eq!(fs.read(&mut disk, "gepackt/klein.txt", 0, &mut buf), Ok(5));
+    assert_eq!(&buf[..5], b"hallo");
+}
+
+#[test]
+fn lznt1_reads_stored_and_packed_chunks_and_refuses_bad_references() {
+    // a stored chunk: header 0x3000 | (len - 1) without bit 15
+    let mut stored = vec![0x02, 0x30];
+    stored.extend_from_slice(b"abc");
+    let mut out = [0u8; 8];
+    assert_eq!(lznt1(&stored, &mut out), Some(8));
+    assert_eq!(&out[..3], b"abc");
+    // packed: "abc" then a reference 3 back of 6 bytes -> "abcabcabc"
+    // flags 0b1000: three literals, then a token; at pos 3 the length takes 12 bits:
+    // distance 3 -> (3 - 1) << 12, length 6 -> 6 - 3
+    let token: u16 = (2 << 12) | 3;
+    let body = [&[0b1000u8][..], b"abc", &token.to_le_bytes()].concat();
+    let mut packed = (0xB000u16 | (body.len() as u16 - 1)).to_le_bytes().to_vec();
+    packed.extend_from_slice(&body);
+    let mut out = [0u8; 9];
+    assert_eq!(lznt1(&packed, &mut out), Some(9));
+    assert_eq!(&out, b"abcabcabc");
+    // a reference before the chunk's start, and a chunk longer than the input
+    let bad = [0x02, 0xB0, 0b1, 0x00, 0x10];
+    assert_eq!(lznt1(&bad, &mut [0u8; 16]), None);
+    assert_eq!(lznt1(&[0xFF, 0xBF, 0], &mut [0u8; 16]), None);
+    // random input never panics and never writes beyond the buffer
+    let mut seed = 0x2545_f491_4f6c_dd1d_u64;
+    for _ in 0..2000 {
+        let input: Vec<u8> = (0..64)
+            .map(|_| {
+                seed ^= seed << 13;
+                seed ^= seed >> 7;
+                seed ^= seed << 17;
+                seed as u8
+            })
+            .collect();
+        let _ = lznt1(&input, &mut [0u8; 100]);
     }
 }
