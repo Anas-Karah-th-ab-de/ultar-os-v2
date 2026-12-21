@@ -6,6 +6,7 @@ mod access_tree;
 mod carry;
 mod clock;
 mod edit;
+mod edit_menu;
 mod error;
 mod frame;
 mod layers;
@@ -24,6 +25,7 @@ mod tree;
 pub use access::{
     A11yNode, A11yState, Role, CELL_PARTS, MENU_LEVEL_PARTS, MENU_PARTS, TOAST_PARTS,
 };
+pub use edit_menu::{about_entry, edit_item, PasteFrom};
 pub use error::UiError;
 pub use settings::{MAX_DOUBLE_CLICK_MS, MIN_DOUBLE_CLICK_MS};
 
@@ -216,9 +218,19 @@ pub struct Ui {
     pub(crate) pending: Vec<crate::event::Action>,
     dirty: Dirty,
     pub(crate) now_ms: u64,
-    /// Clipboard work for the window: text to offer (Ctrl+C, Ctrl+X) and the field that asked
-    /// for the clipboard's text (Ctrl+V). Read with [`Ui::take_copy`] and [`Ui::take_paste`].
-    pub(crate) clipboard: (Option<String>, Option<NodeId>),
+    /// Clipboard work for the window. Read with [`Ui::take_copy`] and [`Ui::take_paste`].
+    pub(crate) clipboard: ClipboardWork,
+}
+
+/// Clipboard work for the window.
+#[derive(Debug, Default)]
+pub(crate) struct ClipboardWork {
+    /// Text to offer (Ctrl+C, Ctrl+X).
+    pub(crate) copy: Option<String>,
+    /// The field that asked for the clipboard's text (Ctrl+V).
+    pub(crate) paste_for: Option<NodeId>,
+    /// Another device's entry on the clipboard ([`Ui::set_paste_from`]).
+    pub(crate) from: Option<PasteFrom>,
 }
 
 /// The toolkit's own catalogs (`ui.*`): Arabic and English built in, other languages from the
@@ -263,7 +275,7 @@ impl Ui {
             input: InputState::default(),
             layers: Layers::default(),
             pending: Vec::new(),
-            clipboard: (None, None),
+            clipboard: ClipboardWork::default(),
             dirty: Dirty::default(),
             now_ms: 0,
         };

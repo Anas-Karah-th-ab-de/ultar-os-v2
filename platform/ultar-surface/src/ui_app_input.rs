@@ -39,15 +39,28 @@ impl UiWindow {
         })
     }
 
-    /// Takes `Event::SelectionOrigin`; `true` when `event` was one.
+    /// Takes `Event::SelectionOrigin`; `true` when `event` was one. The widget tree learns
+    /// the origin as well, so every text field's menu says "Paste from <device>"
+    /// ([`ultar_ui::ui::Ui::set_paste_from`]); with any other event only its age is brought up
+    /// to date.
     pub(super) fn note_origin(&mut self, event: &crate::proto::Event) -> bool {
-        match event {
+        let taken = match event {
             crate::proto::Event::SelectionOrigin(origin) => {
                 self.app.origin = origin.clone().map(|o| (o, std::time::Instant::now()));
                 true
             }
             _ => false,
+        };
+        if taken || self.app.origin.is_some() {
+            let from = self.clipboard_origin().map(|o| ultar_ui::ui::PasteFrom {
+                device: o.device,
+                image: o.image,
+                size: o.size,
+                age_s: o.age_s,
+            });
+            self.ui.set_paste_from(from);
         }
+        taken
     }
 
     /// Pointer presses, releases, scrolls and moves with a button held since the last call,

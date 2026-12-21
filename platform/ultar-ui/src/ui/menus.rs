@@ -67,7 +67,7 @@ impl Ui {
         menu.panels.get(level).map(|panel| panel.rect)
     }
 
-    fn start_menu(&mut self, owner: NodeId, origin: MenuOrigin, menu: Menu) -> Result<(), UiError> {
+    pub(crate) fn start_menu(&mut self, owner: NodeId, origin: MenuOrigin, menu: Menu) -> Result<(), UiError> {
         self.node(owner)?;
         if !menu.within_limits() {
             return Err(UiError::InvalidMenu);
@@ -100,6 +100,7 @@ impl Ui {
             highlight,
             panels: Vec::new(),
             scrolls: Vec::new(),
+            edit: false,
         });
         self.place_menu();
         Ok(())
@@ -112,6 +113,10 @@ impl Ui {
         pos: Option<Point>,
         out: &mut Vec<Action>,
     ) -> bool {
+        // a text field without a menu of its own gets the toolkit's (Cut, Copy, Paste …)
+        if self.nodes[id.index()].context_menu.is_none() && self.open_edit_menu(id, pos, out) {
+            return true;
+        }
         let mut current = Some(id);
         while let Some(node) = current {
             if let Some(menu) = self.nodes[node.index()].context_menu.as_deref().cloned() {
@@ -349,11 +354,16 @@ impl Ui {
             self.place_menu();
             return;
         }
-        let action = Action {
-            node: state.owner,
-            kind: ActionKind::MenuChosen(item.id),
-        };
-        out.push(action);
+        let (owner, id, edit) = (state.owner, item.id, state.edit);
+        if edit {
+            self.close_menu_with(out);
+            self.edit_chosen(owner, id, out);
+            return;
+        }
+        out.push(Action {
+            node: owner,
+            kind: ActionKind::MenuChosen(id),
+        });
         self.close_menu_with(out);
     }
 

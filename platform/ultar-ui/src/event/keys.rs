@@ -421,7 +421,7 @@ impl Ui {
         true
     }
 
-    fn field_key(
+    pub(crate) fn field_key(
         &mut self,
         id: NodeId,
         key: Key,
@@ -461,10 +461,10 @@ impl Ui {
                     _ => return false,
                 }
                 if copy.is_some() {
-                    self.clipboard.0 = copy;
+                    self.clipboard.copy = copy;
                 }
                 if paste {
-                    self.clipboard.1 = Some(id);
+                    self.clipboard.paste_for = Some(id);
                 }
                 if changed {
                     out.push(Action {
