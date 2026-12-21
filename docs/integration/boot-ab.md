@@ -1,6 +1,6 @@
 # A/B start chain – loader, slot table, raw partitions
 
-Status: 2026-12-10 · checked against `main` 4cad040e2 (the opening rule of the raw nodes: branch `claude/project-thread-xyrk2o`, plan 5.6) (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
+Status: 2026-12-21 · laboratory kernels and the floor, `LAB_ROLLBACK_INDEX` (branch `offen/hw13-geraet-teil2`, device G1) · before: 2026-12-10 · checked against `main` 4cad040e2 (the opening rule of the raw nodes: branch `claude/project-thread-xyrk2o`, plan 5.6) (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
 
 ## Purpose
 
@@ -102,6 +102,17 @@ installer's confirmation screen; carrying `ultar-data` over is not implemented.
   `ULTAR-KENNUNG:LADER=LABOR` and prints `LABORATORY LOADER - trusts the open development key, not for a release`
   (ar/en/de) at every start. There is no unsigned mode: an unsigned kernel never starts, also not in the
   laboratory.
+* **Laboratory kernels and the floor (device G1, 2026-12-20/21, `STAND.md` 1.1m).** The laboratory loader raises the
+  floor exactly like the release loader. A laboratory kernel signed with a version **above** the installed system
+  (`kern-sign --version 9014` over an image of 9010) is started and, as the slot was confirmed, raises the floor
+  (variable and TPM anchor) for good; that kernel then refuses the slot's own system partition (`[verity] Untergrenze
+  9014 vom Lader`, the verity record says 9010: no services, no network, no USB input – only the kernel's start page),
+  and every kernel of the installed version is refused afterwards (`kernel-a not started - older than the confirmed
+  release (older-than-floor)` → `RESCUE.EFI`). Rule: sign a laboratory kernel with the rollback number of the installed
+  image (read it from the trailer of `ultar-kernel-a`, bytes 16–23 after the PE image), never higher. A machine whose
+  floor already stands above the tree's version gets a laboratory installation medium with
+  `LAB_ROLLBACK_INDEX=<floor>` (`tools/vm/make-vmware.sh`, only with `INSTALLER_IMG=1 LABOR=1`). Lowering the floor
+  needs both halves cleared (variable from boot-time code, TPM indices with the owner authorization) – not done on G1.
 * **Rollback floor of the loader** (`floor.rs`, `firmware.rs`): UEFI variable `UltarKernelFloor`, vendor GUID
   `62e253e5-4fb7-4346-9a54-50a1500e19d2`, attributes **NV | BS** (non-volatile, boot services only, **no** runtime
   access), data u64 little endian. Taken only with exactly these attributes and 8 bytes; missing = 0 (new device,

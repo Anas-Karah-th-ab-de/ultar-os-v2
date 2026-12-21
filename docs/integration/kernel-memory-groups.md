@@ -1,6 +1,6 @@
 # Ultar kernel – no panic without memory, resource groups with limits
 
-Status: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged, retired list shrinks; ext4 cache and pid number table charged to the kernel; device report HW-9) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
+Status: 2026-12-21 · `execve` strings up to 128 KiB (branch `offen/hw13-geraet-teil2`, QEMU and device G1) · before: 2026-12-13 · checked against `main` 9acec0c0 + branch `fix/hw9-befunde` (guard pages: only own tables merged, retired list shrinks; ext4 cache and pid number table charged to the kernel; device report HW-9) and `main` ffbfd40a + branch `claude/project-thread-qonhm8` (the process table is trimmed by an idle core when its lock was busy, pid namespace gives room back, second flood waits for memory; device report HW-8) and `main` 91749a9f + branch `claude/project-thread-pcqd38` (process table gives its room back, refused frees name their caller, second round of the process flood; device report HW-7) and `main` 5f25456e + branch `claude/project-thread-9jjrmd` (memory eater, page-fault lookup), against `main` 2e173279 + branch `claude/project-thread-9jjrmd` (continued writes; earlier parts against 03ea567b) · Evidence: QEMU (`grenztest` 512/2048 MiB, `zuteilfehler.sh` in `ci.sh`); device: `grenztest` under `kvm-on-target` ALLES OK (2026-12-11, `main` e65fb01f), the bare-metal remote test stood in `grenztest` (cause below, fix not yet on the device)
 
 ## Purpose
 
@@ -59,7 +59,7 @@ victim (design §4, §6). Nothing below panics.
 | `mmap` | `ENOMEM`: more than 65530 reserved ranges, or (file mappings, populated at once) a refused page – what the call mapped is taken back. Anonymous mappings stay lazy |
 | `munmap` | `ENOMEM` if a range would have to be split beyond 65530 |
 | `fork`, `vfork`, `clone` | `EAGAIN`: `pids.max` (explicit or dynamic) of the group or an ancestor; `ENOMEM`: no memory for the copy (nothing stays behind); with `CLONE_NEWNS`/`CLONE_NEWPID` the child gets its own group (`ENOSPC` if no group slot is free) |
-| `execve` | `ENOMEM` if the image cannot be loaded (the caller keeps running); `E2BIG` for more than 192 KiB per vector; `ENOEXEC` for segment addresses outside the user area |
+| `execve` | `ENOMEM` if the image cannot be loaded (the caller keeps running); `E2BIG` for more than 192 KiB per vector or more than 128 KiB in one string (`MAX_ARG_STRLEN`, as Linux; before 2026-12-21 one string over 4096 bytes gave `EFAULT`, HW-13 part 2); `ENOEXEC` for segment addresses outside the user area |
 | `mount` | 5th argument is read: tmpfs option `size=<bytes>[k|m|g]` or `size=<n>%`, `EINVAL` if malformed; new type `cgroup2` (the group tree, inside a mount namespace) |
 | `mkdir`, `rmdir`, `unlink` | in the group tree: create / remove a group (`EPERM`, `EEXIST`, `EINVAL`, `EBUSY`, `ENOSPC`); in a full tmpfs: `ENOSPC` |
 | `symlink`, `symlinkat`, `rename*` | `ENOSPC` when the tmpfs is full (`rename` no longer copies the data) |
@@ -275,7 +275,7 @@ machine can use everything down to that line.
   (`ENOMEM`); one `mmap` reserves at most 64 GiB (`MMAP_MAX`), so one mapping per MiB ends at 64 GiB. A page
   fault looks at the range of the last fault first, then the list from its end (the newest range); `mmap`
   without an address skips the list when the place lies above every reserved range (2026-12-11: before, each
-  fault searched the list from the front – quadratic in the number of mappings). **epoll**: 65536 entries. **Arguments of `execve`**: 192 KiB per vector (`E2BIG`).
+  fault searched the list from the front – quadratic in the number of mappings). **epoll**: 65536 entries. **Arguments of `execve`**: 192 KiB per vector, 128 KiB per string (`E2BIG`; `kerntest` checks 8 KiB and 129 KiB).
 * **Sockets**: 4096 in all, 512 per group below `apps`/`cells` (`ENFILE`); UDP datagrams waiting on a socket
   ≤ 256 KiB in total; the send queue ≤ 4 MiB; received data that the owner's group gets no memory for is
   dropped (TCP: not acknowledged).
