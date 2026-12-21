@@ -282,6 +282,11 @@ impl Core {
         Ok(self.store.flush()?)
     }
 
+    /// Whether accepted changes still wait to be written.
+    pub fn is_dirty(&self) -> bool {
+        self.store.is_dirty()
+    }
+
     /// The settings directory (the history is kept next to the values).
     pub fn dir(&self) -> &std::path::Path {
         self.store.dir()

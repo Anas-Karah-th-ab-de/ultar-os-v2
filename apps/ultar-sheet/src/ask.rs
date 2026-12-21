@@ -498,6 +498,12 @@ impl SheetApp {
                     }
                 }
                 ActionKind::TextChanged => self.text_changed(a.node)?,
+                // the recovery offer has no neutral answer: Escape closed only the dialog
+                // while the app kept the question, so it comes back and waits for an answer
+                // – never "discard" (OFFEN-PLAN 11.1)
+                ActionKind::Closed if matches!(self.ask, Some(Ask::Recover(_))) => {
+                    self.rebuild()?;
+                }
                 ActionKind::Closed if self.tools_open => {
                     self.tools_open = false;
                     self.rebuild()?;

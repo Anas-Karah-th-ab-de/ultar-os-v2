@@ -14,6 +14,10 @@ pub const MAX_SHORTCUTS: usize = 64;
 pub const MAX_NAME: usize = 64;
 /// The person's file beside the shell.
 const FILE: &str = "desktop.json";
+/// The person's pinned apps of the bar, beside the shell (OFFEN-PLAN 1.9).
+const PINS_FILE: &str = "bar.json";
+/// Most apps pinned on the bar that are kept.
+pub const MAX_BAR_PINS: usize = 64;
 
 /// One shortcut: the app it starts and, when renamed, its own name.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Hash, Debug)]
@@ -168,9 +172,69 @@ pub fn save(shortcuts: &[Shortcut], dir: Option<&Path>, user: &str) -> bool {
     super::history::write_atomic(&file, &text)
 }
 
+/// Reads the person's pinned apps of the bar (`None`: no file yet, so the standard pins apply;
+/// repeated or empty ids are dropped, at most [`MAX_BAR_PINS`]). An empty list is kept: the
+/// person took every pin off.
+pub fn load_pins(dir: Option<&Path>, user: &str) -> Option<Vec<String>> {
+    let file = super::history::person_file(dir, user, PINS_FILE)?;
+    let read = std::fs::read_to_string(file).ok()?;
+    let ids = serde_json::from_str::<Vec<String>>(&read).ok()?;
+    let mut pins: Vec<String> = Vec::new();
+    for id in ids {
+        if !id.is_empty() && !pins.contains(&id) && pins.len() < MAX_BAR_PINS {
+            pins.push(id);
+        }
+    }
+    Some(pins)
+}
+
+/// Writes the person's pinned apps of the bar down; `false` when they could not be written.
+pub fn save_pins(pins: &[String], dir: Option<&Path>, user: &str) -> bool {
+    let Some(file) = super::history::person_file(dir, user, PINS_FILE) else {
+        return false;
+    };
+    let text = serde_json::to_string(pins).unwrap_or_default();
+    super::history::write_atomic(&file, &text)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The bar's pins survive a restart, per person; no file keeps the standard pins, an
+    /// empty list stays empty, a damaged file is ignored (OFFEN-PLAN 1.9).
+    #[test]
+    fn the_bar_pins_survive_a_restart() {
+        let dir = std::env::temp_dir().join(format!("desk-bar-pins-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        assert_eq!(
+            load_pins(Some(&dir), "amal"),
+            None,
+            "standard pins until saved"
+        );
+        let pins = vec![
+            "org.ultar.files".to_owned(),
+            "org.ultar.terminal".to_owned(),
+        ];
+        assert!(save_pins(&pins, Some(&dir), "amal"));
+        assert_eq!(load_pins(Some(&dir), "amal"), Some(pins));
+        assert_eq!(
+            load_pins(Some(&dir), "badr"),
+            None,
+            "another person keeps their own"
+        );
+        assert!(save_pins(&[], Some(&dir), "amal"));
+        assert_eq!(load_pins(Some(&dir), "amal"), Some(Vec::new()));
+        std::fs::write(dir.join("amal").join(PINS_FILE), "[\"a\",\"a\",\"\",\"b\"]").unwrap();
+        assert_eq!(
+            load_pins(Some(&dir), "amal"),
+            Some(vec!["a".to_owned(), "b".to_owned()])
+        );
+        std::fs::write(dir.join("amal").join(PINS_FILE), "kaputt").unwrap();
+        assert_eq!(load_pins(Some(&dir), "amal"), None);
+        assert!(!save_pins(&[], Some(&dir), "../x"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn shortcuts_are_added_once_renamed_sorted_and_removed() {

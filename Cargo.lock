@@ -10280,6 +10280,7 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "zune-jpeg",
+ "zxcvbn",
 ]
 
 [[package]]
