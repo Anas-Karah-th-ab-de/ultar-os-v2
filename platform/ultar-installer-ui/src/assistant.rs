@@ -140,7 +140,7 @@ impl AssistantSetup {
                 fit,
             })
             .collect();
-        packs.sort_by(|a, b| a.size.cmp(&b.size));
+        packs.sort_by_key(|p| p.size);
         packs.dedup_by(|a, b| a.id == b.id);
         AssistantSetup::new(packs, ram_mb, vulkan)
     }
