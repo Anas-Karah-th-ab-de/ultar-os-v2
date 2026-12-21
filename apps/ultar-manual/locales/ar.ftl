@@ -18,5 +18,5 @@ manual.next = التالي: { $title }
 manual.back = رجوع
 manual.language = لغة الدليل
 manual.language.ar = العربية
-manual.language.en = English
-manual.language.de = Deutsch
+manual.language.en = الإنجليزية
+manual.language.de = الألمانية
