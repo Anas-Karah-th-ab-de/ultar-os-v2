@@ -91,9 +91,18 @@ struct Shared {
     again: AtomicU64,
     /// Its number in the block layer (`driver::BLOCK` only grows, so the number stays).
     nr: usize,
+    /// Behind a USB host or SD host controller: a drive the person can pull (written as such,
+    /// `fs_rw::removable`).
+    removable: bool,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
+
+/// Whether disk `nr` of the block layer is a driver process's disk behind a USB or SD host
+/// controller (a stick, a card).
+pub fn removable(nr: usize) -> bool {
+    BRIDGES.lock().iter().any(|s| s.nr == nr && s.removable)
+}
 
 struct Platte(Arc<Shared>);
 
@@ -294,6 +303,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
             let s = Arc::new(Shared {
                 addr,
                 name: alloc::format!("treiberprozess {}", b.dev.id()),
+                removable: matches!((b.dev.class, b.dev.subclass), (0x0c, 0x03) | (0x08, 0x05)),
                 sectors,
                 holder: AtomicUsize::new(0),
                 pid: AtomicU64::new(0),

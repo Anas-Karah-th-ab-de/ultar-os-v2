@@ -58,6 +58,8 @@ ultar-firewall = { path = "../../drivers/kernel/firewall" }
 ultar-ext4 = { path = "../../drivers/kernel/ext4" }
 # exFAT, read-only (Windows-formatted sticks, cards, data partitions)
 ultar-exfat = { path = "../../drivers/kernel/exfat" }
+# writing FAT16/FAT32 and exFAT of removable drives (fs_rw.rs, OFFEN-PLAN 9.10c)
+ultar-fatw = { path = "../../drivers/kernel/fatw" }
 # NTFS, read-only (Windows partitions): the `ntfs` crate behind the same small interface
 ultar-ntfs = { path = "../../drivers/kernel/ntfs" }
 # product and company identity: names, brand texts (one no_std source for every program)

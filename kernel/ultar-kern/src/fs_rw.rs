@@ -1,0 +1,208 @@
+//! Writable FAT16/FAT32 and exFAT on removable drives (USB sticks, memory cards; OFFEN-PLAN
+//! 9.10c): mounted below `/media` like the read-only ones, but files, folders, removing and
+//! renaming go to the drive. The file system logic is the `ultar-fatw` crate (pure, tested on
+//! the development machine against `fsck.fat`/`fsck.exfat`, also with a hard stop after every
+//! sector written); this file gives it the disk.
+//!
+//! Every change is on the medium when the call returns (the device's write cache flushed), and
+//! the volume is marked clean again; a volume found dirty at the mount (a hard stop, a stick
+//! pulled out elsewhere) is repaired first. A file is written whole, as the ext4 writer does
+//! without its spool: one larger than the memory that may be asked for is refused, never cut.
+
+use super::{rd, DirEnt, Node};
+use crate::driver::BLOCK;
+use alloc::string::String;
+use alloc::sync::Arc;
+use alloc::vec::Vec;
+use ultar_fatw::{Dev, Error, ExFat, Fat};
+
+/// Sectors read or written at once.
+const RUN: u64 = 1024;
+/// Largest file read whole (the same bound as for ext4).
+const MAX_FILE: u64 = 1 << 31;
+
+/// A partition, read and written in whole sectors.
+pub(super) struct Part {
+    disk: usize,
+    start: u64,
+}
+
+impl Dev for Part {
+    fn read(&mut self, at: u64, buf: &mut [u8]) -> bool {
+        let mut done = 0usize;
+        while done < buf.len() {
+            let n = ((buf.len() - done) as u64 / 512).min(RUN);
+            let Some(lba) = self.start.checked_add(at / 512 + done as u64 / 512) else { return false };
+            let Some(b) = rd(self.disk, lba, n as usize) else { return false };
+            buf[done..done + b.len()].copy_from_slice(&b);
+            done += b.len();
+        }
+        true
+    }
+
+    fn write(&mut self, at: u64, data: &[u8]) -> bool {
+        let mut done = 0usize;
+        while done < data.len() {
+            let n = ((data.len() - done) / 512).min(RUN as usize);
+            let Some(lba) = self.start.checked_add(at / 512 + done as u64 / 512) else { return false };
+            if crate::driver::write_dev(&mut BLOCK.lock(), self.disk, lba, &data[done..done + n * 512]).is_err() {
+                return false;
+            }
+            done += n * 512;
+        }
+        true
+    }
+
+    fn flush(&mut self) -> bool {
+        crate::driver::flush_dev(&mut BLOCK.lock(), self.disk).is_ok()
+    }
+}
+
+enum Vol {
+    Fat(Fat),
+    Exfat(ExFat),
+}
+
+/// A writable FAT or exFAT partition.
+pub struct Rw {
+    vol: Vol,
+    disk: usize,
+    start: u64,
+}
+
+/// Whether the disk `disk` is a removable one (a USB drive, a memory card): by the names the
+/// kernel's own drivers give them (`usb<n>`, `sd<n>`; as `ultar-hal-linux`
+/// `Medium::of_kernel_mount`), or a driver process's disk behind a USB or SD host controller.
+pub fn removable(disk: usize) -> bool {
+    let name = BLOCK.lock().get(disk).map(|d| d.name()).unwrap_or_default();
+    let numeric = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    name.strip_prefix("usb").is_some_and(numeric) || name.strip_prefix("sd").is_some_and(numeric) || crate::svcdev::pci::block::removable(disk)
+}
+
+impl Rw {
+    /// The writable FAT or exFAT volume at sector `start` of a removable `disk` (repaired first
+    /// when it is marked dirty); the line for the log.
+    pub fn probe(disk: usize, start: u64) -> Option<(Rw, &'static str, bool)> {
+        if !removable(disk) {
+            return None;
+        }
+        let mut part = Part { disk, start };
+        if let Ok((f, repaired)) = Fat::mount(&mut part) {
+            return Some((Rw { vol: Vol::Fat(f), disk, start }, "FAT", repaired));
+        }
+        let (x, repaired) = ExFat::mount(&mut part).ok()?;
+        Some((Rw { vol: Vol::Exfat(x), disk, start }, "exFAT", repaired))
+    }
+
+    fn part(&self) -> Part {
+        Part { disk: self.disk, start: self.start }
+    }
+
+    /// The file system type for the mount table.
+    pub fn kind(&self) -> &'static str {
+        match self.vol {
+            Vol::Fat(_) => "vfat",
+            Vol::Exfat(_) => "exfat",
+        }
+    }
+
+    fn list(&self, rel: &str) -> Option<Vec<(String, bool, u64)>> {
+        let mut p = self.part();
+        match &self.vol {
+            Vol::Fat(f) => f.list(&mut p, rel).ok(),
+            Vol::Exfat(x) => x.list(&mut p, rel).ok(),
+        }
+    }
+
+    /// Folder or file at `rel`: whether it is a folder, and its size.
+    pub fn lookup(&self, rel: &str) -> Option<(bool, u64)> {
+        let rel = rel.trim_matches('/');
+        if rel.is_empty() {
+            return Some((true, 0));
+        }
+        let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+        let entries = self.list(parent)?;
+        let e = entries.iter().find(|e| e.0 == name).or_else(|| entries.iter().find(|e| e.0.eq_ignore_ascii_case(name)))?;
+        Some((e.1, e.2))
+    }
+
+    /// The node at `rel` (a folder's entries, or a file read whole).
+    pub fn open(&self, rel: &str) -> Option<Node> {
+        let (dir, size) = self.lookup(rel)?;
+        if dir {
+            let list = self.list(rel.trim_matches('/'))?;
+            return Some(Node::Dir(list.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect()));
+        }
+        if size > MAX_FILE {
+            return Some(Node::Dev(super::EIO_NODE));
+        }
+        let mut p = self.part();
+        let data = match &self.vol {
+            Vol::Fat(f) => f.read_file(&mut p, rel),
+            Vol::Exfat(x) => x.read_file(&mut p, rel),
+        };
+        Some(data.map_or(Node::Dev(super::EIO_NODE), |d| Node::File(Arc::new(d))))
+    }
+
+    fn run<T>(&mut self, f: impl FnOnce(&mut Vol, &mut Part) -> Result<T, Error>) -> Result<T, i64> {
+        let mut p = self.part();
+        f(&mut self.vol, &mut p).map_err(errno)
+    }
+
+    /// Stores the whole file at `rel`.
+    pub fn write_file(&mut self, rel: &str, data: &[u8]) -> Result<(), i64> {
+        let now = crate::syscall::epoch_secs();
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.write_file(p, rel, data, now),
+            Vol::Exfat(x) => x.write_file(p, rel, data, now),
+        })
+    }
+
+    /// Makes the folder `rel`.
+    pub fn mkdir(&mut self, rel: &str) -> Result<(), i64> {
+        let now = crate::syscall::epoch_secs();
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.mkdir(p, rel, now),
+            Vol::Exfat(x) => x.mkdir(p, rel, now),
+        })
+    }
+
+    /// Removes the file or empty folder `rel`.
+    pub fn remove(&mut self, rel: &str) -> Result<(), i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.remove(p, rel),
+            Vol::Exfat(x) => x.remove(p, rel),
+        })
+    }
+
+    /// Moves `from` to the free name `to` (folders with their contents).
+    pub fn rename(&mut self, from: &str, to: &str) -> Result<(), i64> {
+        let now = crate::syscall::epoch_secs();
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.rename(p, from, to, now),
+            Vol::Exfat(x) => x.rename(p, from, to, now),
+        })
+    }
+
+    /// Free bytes (`statfs`).
+    pub fn free(&self) -> u64 {
+        match &self.vol {
+            Vol::Fat(f) => f.free_bytes(),
+            Vol::Exfat(x) => x.free_bytes(),
+        }
+    }
+}
+
+/// The error number of a refusal.
+fn errno(e: Error) -> i64 {
+    -match e {
+        Error::NotFound => 2,
+        Error::Exists => 17,
+        Error::NotEmpty => 39,
+        Error::NoSpace => 28,
+        Error::BadName => 22,
+        Error::WrongKind => 21,
+        Error::TooLarge => 27,
+        Error::NotFat | Error::Damaged | Error::Io => 5,
+    }
+}

@@ -36,6 +36,11 @@ pub fn wants_drives(files: &[String]) -> bool {
     })
 }
 
+/// Whether a manifest declares the drives area writable (`removable:rw`).
+pub fn drives_writable(files: &[String]) -> bool {
+    files.iter().any(|entry| entry == "removable:rw")
+}
+
 /// The known areas a manifest declares: `(name, writable)`, each once.
 pub fn declared(files: &[String]) -> Vec<(String, bool)> {
     let mut out: Vec<(String, bool)> = Vec::new();
@@ -96,6 +101,10 @@ mod tests {
         ])));
         // it is not one of the person's own folders: `declared` leaves it out
         assert!(declared(&files(&["removable:rw"])).is_empty());
+        // writable only when the manifest says so (OFFEN-PLAN 9.9d)
+        assert!(drives_writable(&files(&["home", "removable:rw"])));
+        assert!(!drives_writable(&files(&["removable"])));
+        assert!(!drives_writable(&files(&["removable:ro"])));
     }
 
     #[test]
