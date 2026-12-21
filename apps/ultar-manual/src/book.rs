@@ -249,7 +249,10 @@ mod tests {
     #[test]
     fn planned_paragraphs_are_blocks_of_their_own() {
         for (lang, _) in SOURCES {
-            let help = sections(lang).into_iter().find(|s| s.id == "help").unwrap();
+            let help = sections(lang)
+                .into_iter()
+                .find(|s| s.id == "app-tasks")
+                .unwrap();
             let blocks = help.blocks(lang);
             assert!(
                 blocks.iter().any(|b| matches!(b, Block::Planned(_))),

@@ -46,8 +46,19 @@ Laufwerke neu an. Texte `app.settings.models.*` in Arabisch, Englisch, Deutsch; 
 `HelperModelSheet` (`platform/ultar-desktop/src/view/helper_model.rs`): Gerät, Stufen als Auswahl mit Passung (nicht
 passende deaktiviert mit Grund, die beste vorgewählt), installiertes Modell mit „Entfernen“, „Später“, „Installieren“;
 sie steht im Blatt, solange der Helfer nicht mit eigenem Modell denkt oder eine Arbeit läuft. Der Installer nimmt die
-Wahl in Schritt 8 auf (`[models]` in `selection.toml`, [installer-boot.md](installer-boot.md)); die Ersteinrichtung
-liest sie noch nicht.
+Wahl in Schritt 8 auf (`[models]` in `selection.toml`, [installer-boot.md](installer-boot.md)).
+
+**Wahl des Installers beim ersten Start (seit 21.12.2026, UI-5).** `ultar-modeld --selection
+/data/ultar/install/selection.toml` (`modeld.toml`) liest `[models]` über `ultar_modelpack::selection::read`: nur eine
+Datei von root, für Gruppe und andere nicht schreibbar, höchstens 16 KiB (sonst gilt sie als nicht da). `source = stick`:
+sobald der Stick mit dem signierten Paket da ist (beim Start und bei jedem Nachsehen), installiert der Dienst es
+**ohne neue Rückfrage** – die Person hat es beim Installieren gewählt, als die, die den Administrator anlegt;
+Signatur, jeder Teil und jede Datei werden wie bei jeder Installation geprüft. Einmal: danach steht die Marke
+`.installer-choice` im Modellordner (`src/choice.rs`). `net` wartet auf die Netzquelle (5.14a), `later` tut nichts.
+`ultar-voiced --selection …` schaltet „Hey KM“ ein, wenn `voice = true` und der Dienst noch keine eigenen Einstellungen
+hat (eine spätere Wahl in den Einstellungen gewinnt). Belege Linux 21.12.2026 auf 192.168.10.163: `ultar-modelpack`
+`selection`-Tests, `ultar-modeld` `tests/install.rs` `the_installers_choice_installs_the_pack_from_the_stick_once`,
+`ultar-voiced` `state`-Test; nicht in QEMU, nicht am Gerät.
 
 ## Verhalten und Grenzen
 

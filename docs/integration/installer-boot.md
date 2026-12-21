@@ -273,7 +273,12 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    disabled with the reason, the best preselected) with the switch "Hey KM", then the source (the stick only where
    it holds the chosen pack, the Ultar server, later). The choice goes into `selection.toml` as
    `[models] pack, source = stick|net|later, voice` (pack ids that are not plain are left out); nothing is loaded in
-   the installer (ADR adr-modellpakete §7). The first start does not act on `[models]` yet. The headless
+   the installer (ADR adr-modellpakete §7). Since 21.12.2026 the first start acts on it: `ultar-modeld` installs a pack
+   chosen from the stick once, signature-checked, without a second question, and `ultar-voiced` switches "Hey KM" on
+   ([ultar-modeld.md](ultar-modeld.md)); `firstboot` leaves the record owned by root, mode 0644 (the services trust it
+   only so). `installer-e2e` puts a small pack signed with a throw-away key on a "stick" below `/media` of its test tree
+   and fails unless step 8 showed both pages (the report line names them: `step=ComponentsTier`,
+   `step=ComponentsSource`). The headless
    installer leaves the assistant out, as before. The log line `[firstboot] settings stored=… kept=… refused=[…]
    damaged=[…] selection=…` names keys only, never values. In the installation image authd **and settingsd**
    start after firstboot (`make-vmware.sh`); settingsd adopts the files at its start (init's `dirs`).
