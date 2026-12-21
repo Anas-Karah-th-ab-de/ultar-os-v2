@@ -228,15 +228,22 @@ pub fn pair_link(state: &State, purpose: DialogPurpose) -> Option<String> {
     Some(join.link())
 }
 
+/// Edge of the pairing QR code in points (boards *MeshPairQR*: `qr(48)`, 4 points a unit).
+pub const PAIR_QR_EDGE: u16 = 192;
+
 /// The QR code of `link` beside the six digits ("or type the number"). A link the QR code
 /// cannot hold leaves the digits alone.
 fn pair_code(ui: &mut Ui, dialog: NodeId, link: &str, big: Text) -> Result<(), UiError> {
-    let line = Flex::row()
-        .gap(Space::S24)
-        .cross(ultar_ui::layout::CrossAlign::Center);
-    let line = ui.add(dialog, line)?;
+    let line = if super::narrow(ui) {
+        // a phone: the code above the digits (board CompactMeshPairQR)
+        Flex::column().gap(Space::S16)
+    } else {
+        Flex::row().gap(Space::S24)
+    };
+    let line = ui.add(dialog, line.cross(ultar_ui::layout::CrossAlign::Center))?;
     let qr = ultar_ui::widgets::QrCode::new(k("app.settings.mesh.pair.qr"), link.as_bytes());
-    if let Ok(qr) = qr {
+    // as large as on the boards (48 grid units): another device's camera reads it from afar
+    if let Ok(qr) = qr.map(|q| q.edge(PAIR_QR_EDGE)) {
         ui.add(line, qr)?;
     }
     let texts = ui.add(line, Flex::column().gap(Space::S8))?;

@@ -208,9 +208,9 @@ fn card(b: &mut Builder<'_>, parent: NodeId, model: &Model, c: &Contact) -> Resu
         .sized(PICTURE)
         .color(ColorRole::TextMuted);
     b.add(top, picture, Sizing::AUTO)?;
-    let name = heading(Label::data(&c.name), TypeSize::S24, Weight::Bold);
+    let name = heading(Label::data(&c.name), TypeSize::S28, Weight::Bold);
     b.add(top, name, Sizing::AUTO)?;
-    b.add(top, mono(Label::data(&c.number), TypeSize::S16), Sizing::AUTO)?;
+    b.add(top, mono(Label::data(&c.number), TypeSize::S17), Sizing::AUTO)?;
     let ultar = c.number.starts_with(ULTAR_PREFIX);
     if ultar {
         let badge = Badge::new(Label::key("phone.contacts.ultar"))
