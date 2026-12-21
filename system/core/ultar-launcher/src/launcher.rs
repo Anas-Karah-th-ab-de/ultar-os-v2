@@ -66,6 +66,8 @@ pub struct Launcher {
     /// The open files handed to the device mesh and to apps that ask the person for a
     /// file ([`crate::handover`]).
     pub(crate) handover: crate::handover::Handover,
+    /// The file broker: the apps' separated areas and the person's shares ([`crate::places`]).
+    pub(crate) places: crate::places::Places,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -271,6 +273,11 @@ impl Launcher {
         let handover =
             crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group)
                 .with_drives(config.paths.apps.drives_root.clone());
+        let places = crate::places::Places::new(
+            config.paths.data_root.clone(),
+            config.paths.areas_root.clone(),
+            Some(config.paths.state_dir.clone()),
+        );
         let store = Store::open(&config.paths.state_dir, config.uids)?;
         end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());
@@ -311,6 +318,7 @@ impl Launcher {
             programs: Mutex::new(()),
             jobs: Mutex::default(),
             handover,
+            places,
         }))
     }
 
@@ -331,6 +339,8 @@ impl Launcher {
             Change::Install { app, .. } => ("install", app),
             Change::Widen { app, .. } => ("update", app),
             Change::Remove { app, .. } => ("uninstall", app),
+            Change::ShowAll => ("places_all", caller),
+            Change::ShareFolder { app, .. } => ("share_folder", app),
         };
         let key = if confirmed {
             "launcher.confirmed"

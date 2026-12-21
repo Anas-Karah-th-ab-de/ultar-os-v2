@@ -77,7 +77,9 @@ subscribe = ["settings.changed", "session.state", "account.users", "shell.window
 # and the file the person chose in the Files window for the app that asked (files.picked
 # says what was chosen; only Files publishes it). Tickets (launcher.file_ticket,
 # launcher.pick_ticket) carry no descriptor.
-pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "launcher.save_begin"]
+# The file broker (OFFEN-PLAN 9.5, B34) hands one more descriptor: one regular file of an app's
+# separated area for the Files window (launcher.place_open, read-only; never a folder or path).
+pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "launcher.save_begin", "launcher.place_open"]
 
 # The surface (shell): starts, stops and lists apps and asks the user for
 # permissions (system dialogs). Not install/uninstall: those need
@@ -307,6 +309,17 @@ call      = ["launcher.file_ticket", "launcher.choice", "mesh.send_file"]
 subscribe = ["mesh.state"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]
+
+# The separated areas and the shares in Files (OFFEN-PLAN 9.5, B34): the file broker in the launcher
+# lists one folder of an app's data or hands over one of its files, open (launcher.place_*; hidden data
+# only after an administrator confirmed "show all data" in the system dialog, place_unlock); the person
+# shares an item with an app or a paired device and ends that again (launcher.share_*; share_add needs
+# launcher.choice as well, above). launcher.places marks the one identity the broker answers.
+# A paired device as a place (9.6c): what it shares, read through its mesh (mesh.peer_list) and one of
+# its files fetched into the folder for received files (mesh.peer_fetch).
+[[rule]]
+identity  = "app.files"
+call      = ["launcher.places", "launcher.place_areas", "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock", "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list", "mesh.peer_fetch"]
 
 # The terminal: Ctrl+click on a link in the output (a web address, a files:// URI, a path in
 # the person's places) asks the launcher which app opens it (launcher.resolve) and starts that
@@ -602,7 +615,7 @@ publish   = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "me
 # one that is received (launcher.file_send, file_receive, file_keep; launcher.files marks
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
-call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
+call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
 subscribe = ["llm.state"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).

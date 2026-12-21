@@ -62,6 +62,7 @@ pub mod manifest;
 pub mod msg;
 pub mod open;
 pub mod perm;
+pub mod places;
 pub mod plan;
 pub mod platform;
 pub mod policy;

@@ -22,7 +22,10 @@
 //! need none either: the caller proves with an open descriptor that it means a file the
 //! person chose for it (`file_offer` is also only answered for a service that holds
 //! `launcher.files`); `file_offer_arm` – "the person asked to hand over" – is the shell's
-//! and the helper's by the bus policy.
+//! and the helper's by the bus policy. The file broker ([`crate::places`], OFFEN-PLAN 9.5):
+//! `place_*`, `share_list` and `share_remove` need `launcher.places` (the Files window),
+//! `share_add` also `launcher.choice`; `peer_list` and `peer_ticket` need `launcher.files`
+//! (the device mesh, for a paired device that asks what is shared with it).
 
 use crate::error::LaunchError;
 use crate::launcher::{lock, Launcher};
@@ -35,7 +38,8 @@ use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
     Candidates, CandidatesReply, Free, FreeItems, JobRun, JobStop, JobStopReply, List, ListReply,
     Permissions, Resolve, ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall,
-    ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, SERVICE, STORE_METHOD,
+    ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE,
+    STORE_METHOD,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -147,6 +151,12 @@ impl Admins {
         self.holds(identity, CHOICE_METHOD)
     }
 
+    /// Whether `identity` holds `launcher.places` (the file broker: the apps' separated
+    /// areas and the person's shares – the Files window).
+    pub fn allows_places(&self, identity: &str) -> bool {
+        self.holds(identity, PLACES_METHOD)
+    }
+
     /// Whether `caller` may have a ticket made for `service`: a service that may send
     /// files, and never the caller itself (nobody makes its own ticket).
     pub fn sends_for(&self, caller: &str, service: &str) -> bool {
@@ -170,7 +180,12 @@ fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
         "install" | "free_items" | "free" => admins.allows(caller) || admins.allows_store(caller),
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
-        "file_send" | "file_receive" | "file_keep" => admins.allows_files(caller),
+        "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {
+            admins.allows_files(caller)
+        }
+        "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
+        | "share_list" | "share_remove" => admins.allows_places(caller),
+        "share_add" => admins.allows_places(caller) && admins.allows_choice(caller),
         "file_ticket" => {
             admins.allows_choice(caller)
                 && request
@@ -360,6 +375,10 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
             return launcher
                 .handover
                 .answer(request, &|uri| start_picker(launcher, uri));
+        }
+        "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
+        | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
+            return crate::places::answer(request, launcher);
         }
         "job_stop" => {
             let caller = request.caller().to_owned();
