@@ -77,19 +77,37 @@ fn only_the_helper_reads_an_answer_while_the_model_writes_it() {
     assert!(!policy.may_publish(&id("system.agentd"), "llm.piece"));
 }
 
-/// Removing a model pack (`model.remove`, OFFEN-PLAN 5.14a): Settings asks, as for an
-/// installation (the service asks an administrator itself); the helper and apps cannot.
+/// Installing and removing a model pack (OFFEN-PLAN 5.14b): only the person's own surfaces ask –
+/// Settings › Assistant and the helper's sheet of the shell (board HelperModelSheet) –, never the
+/// helper itself, a paired device or an app; the model-pack service asks the administrator in the
+/// system dialog before anything is written or removed.
 #[test]
-fn only_settings_asks_to_remove_a_model_pack() {
+fn only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack() {
     let policy = policy();
-    assert!(policy.may_call(&id("app.settings"), "model", "remove"));
+    for surface in ["app.settings", "system.shell"] {
+        for method in ["install", "remove"] {
+            assert!(
+                policy.may_call(&id(surface), "model", method),
+                "{surface} {method}"
+            );
+        }
+    }
+    assert!(
+        !policy.may_call(&id("system.shell"), "model", "scan"),
+        "the shell does not scan"
+    );
     for other in [
         "system.agentd",
         "system.mesh",
-        "system.shell",
+        "system.voiced",
         "app.some-other",
     ] {
-        assert!(!policy.may_call(&id(other), "model", "remove"), "{other}");
+        for method in ["install", "remove"] {
+            assert!(
+                !policy.may_call(&id(other), "model", method),
+                "{other} {method}"
+            );
+        }
     }
 }
 

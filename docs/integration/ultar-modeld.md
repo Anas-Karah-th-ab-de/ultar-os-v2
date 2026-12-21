@@ -35,13 +35,19 @@ Linux 21.12.2026).
 Rechte: Benutzer `modeld` (859), Gruppe mit `busd` und `logd`, keine Kernrechte, Syscall-Profil `app`, kein Netz. Eigener
 Ordner `/data/ultar/models` mit Modus `0755` (`public_dirs`), damit `ultar-llm` und `ultar-voiced` lesen. Bus-Regeln:
 `system.modeld` bietet `model`, veröffentlicht `model.state`, ruft nur `sysdialog.authenticate`; `app.settings` darf
-`model.install`, `model.remove` und `model.scan` rufen und `model.state` lesen (Test `only_settings_asks_to_remove_a_model_pack`). Dienstdatei `rootfs/etc/ultar/services/modeld.toml`.
+`model.install`, `model.remove` und `model.scan` rufen und `model.state` lesen; seit 21.12.2026 (UI-5) auch `system.shell` `model.install` und `model.remove` (nicht `model.scan`) und `model.state` – die Modellkarte im Helfer-Blatt; der Helfer selbst, der Verbund und Apps nie (Test `only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack`). Dienstdatei `rootfs/etc/ultar/services/modeld.toml`.
 
 Oberfläche: Einstellungen › Assistent, Abschnitt „Helfer einrichten: Sprachmodell“ (`apps/ultar-settings/src/view/models.rs`):
 Speicher, Grafikeinheit, freier Platz; jedes Paket mit Größe, Stufe und Lizenz; „Installieren“ beim passenden (das
 beste hervorgehoben), sonst der Grund; während des Auftrags Phase und Fortschrittsbalken; „Suchen“ sieht die
 Laufwerke neu an. Texte `app.settings.models.*` in Arabisch, Englisch, Deutsch; der Systemdialog zeigt
-`model.confirm.install` (Teil `ultar_bus::messages::model::PART`, geladen von Desktop und Handy).
+`model.confirm.install` (Teil `ultar_bus::messages::model::PART`, geladen von Desktop und Handy). Seit 21.12.2026 (UI-5):
+„Entfernen“ am installierten Paket (`model.remove`), und dieselbe Karte im Helfer-Blatt des Desktops nach der Tafel
+`HelperModelSheet` (`platform/ultar-desktop/src/view/helper_model.rs`): Gerät, Stufen als Auswahl mit Passung (nicht
+passende deaktiviert mit Grund, die beste vorgewählt), installiertes Modell mit „Entfernen“, „Später“, „Installieren“;
+sie steht im Blatt, solange der Helfer nicht mit eigenem Modell denkt oder eine Arbeit läuft. Der Installer nimmt die
+Wahl in Schritt 8 auf (`[models]` in `selection.toml`, [installer-boot.md](installer-boot.md)); die Ersteinrichtung
+liest sie noch nicht.
 
 ## Verhalten und Grenzen
 
@@ -57,9 +63,11 @@ Fehlerzuordnung; Größenangabe), `ultar-bus` (Vertrag, Texte), `ultar-busd` (So
 `ultar-settings` (Bau). Entfernen (21.12.2026): `ultar-modelpack` `tests/pack.rs`
 `removing_a_pack_takes_its_own_files_and_leaves_shared_ones`; `ultar-modeld` `tests/install.rs`
 `an_installed_pack_is_removed_only_after_the_administrator_said_yes` (der Dienst als Prozess am Testbus: unbekanntes
-Paket ohne Frage abgelehnt, „Nein“ entfernt nichts, „Ja“ entfernt Datei und Zeile). Nicht geprüft: am Gerät
-(Systemdialog, Installation von 36 GB, Übernahme durch `ultar-llm`); ein Knopf „Entfernen“ in der Tafel fehlt.
+Paket ohne Frage abgelehnt, „Nein“ entfernt nichts, „Ja“ entfernt Datei und Zeile). Knopf und Karte (21.12.2026, Linux, server1): `ultar-settings` `tests/memory.rs`
+`an_installed_model_offers_remove_and_the_service_is_asked`, `ultar-desktop` `tests/helper.rs`
+`the_model_card_offers_the_sizes_installs_removes_and_later_closes_it`. Nicht geprüft: am Gerät (Systemdialog,
+Installation von 36 GB, Übernahme durch `ultar-llm`).
 
 ## Offen
 
-Siehe OFFEN-PLAN 5.14a/b.
+Siehe OFFEN-PLAN 5.14a/b/c.

@@ -266,7 +266,15 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    left for settingsd to quarantine, a refused value is reported, nothing of this fails the start (the account
    must not be lost). Edition, components (only known ids), codecs and "updates during the installation" go
    into `selection.toml` (`pending = true`) for the Store/update service, which install them once online (the
-   medium carries no component packages). The log line `[firstboot] settings stored=… kept=… refused=[…]
+   medium carries no component packages). With the component "assistant" (offered since 21.12.2026, UI-5,
+   OFFEN-PLAN 5.14c; boards InstallerModelTier, InstallerModelSource) "Next" on step 8 shows two pages first: the
+   sizes of the signed model packs found on the stick (`ultar_modelpack::find` below `/media`, trusted keys
+   `/etc/ultar/trusted-keys`; how each fits from memory, graphics and the largest disk, one that does not fit
+   disabled with the reason, the best preselected) with the switch "Hey KM", then the source (the stick only where
+   it holds the chosen pack, the Ultar server, later). The choice goes into `selection.toml` as
+   `[models] pack, source = stick|net|later, voice` (pack ids that are not plain are left out); nothing is loaded in
+   the installer (ADR adr-modellpakete §7). The first start does not act on `[models]` yet. The headless
+   installer leaves the assistant out, as before. The log line `[firstboot] settings stored=… kept=… refused=[…]
    damaged=[…] selection=…` names keys only, never values. In the installation image authd **and settingsd**
    start after firstboot (`make-vmware.sh`); settingsd adopts the files at its start (init's `dirs`).
    `installer-e2e.py` checks the line (8 values from the defaults, nothing refused or damaged, selection
@@ -303,6 +311,10 @@ All in QEMU, none on a device:
 * `tools/kern-test/luks-interop.sh`, `crypt-data.sh`, `ext4-grow.sh`; unit tests of `ultar-luks`,
   `ultar-ext4grow`, `ultar-init`, `ultar-installer-ui` (`tests/grow.rs`, `installs_encrypted_data_as_luks2`),
   `platform/ultar-unlock/tests/screen.rs`.
+* Step 8 › Assistant (21.12.2026, Linux on server1): `ultar-installer-ui` `tests/assistant.rs` (pages, choices,
+  Previous, the `[models]` record, a hostile pack id) and the ratchet `design_conformance` with the assistant
+  shown on the board Installer; not in QEMU (`installer-e2e.py` presses Next through the two pages by its state
+  loop, not run) and not on a device.
 
 Last recorded full runs: 2026-11-26/28 (`ci.sh` green including INSTALLER-DISK and AB-TEST 44 checks; one second
 run failed a single power-loss check of AB-TEST under load, `ab-test.sh` alone was green again). After the
