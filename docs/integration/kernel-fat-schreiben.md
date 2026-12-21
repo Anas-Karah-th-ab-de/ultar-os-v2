@@ -1,6 +1,6 @@
 # Ultar-Kern – FAT und exFAT schreiben (Wechseldatenträger)
 
-Stand: 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU siehe „Prüfung“; Gerät offen
+Stand: 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
 
 ## Zweck
 
@@ -61,6 +61,11 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 - QEMU: `tools/kern-test/stick-schreiben.sh` (Schritt 5p3 in `ci.sh`, braucht root, `mkfs.fat`, `mkfs.exfat`,
   `fsck.exfat`): drei USB-Sticks (FAT32, exFAT, ext4) hinter `qemu-xhci`, Schreiben in der Maschine,
   `fsck` und Rücklesen auf dem Wirt, harter Stopp mitten im Schreiben, Reparatur beim nächsten Start.
+  Lauf 21.12.2026 (Builder, Ultar-Kern aus `scripts/build-kern.sh`): „STICK-SCHREIBEN: ALLES OK“ – alle drei
+  `rw` in `/proc/mounts`, `fsck.fat -n`, `fsck.exfat -n` (exfatprogs 1.4.3), `e2fsck -fn` ohne Befund nach dem
+  Schreiben und nach dem harten Stopp, Dateien und MD5 auf dem Wirt gleich. Beim harten Stopp dieses Laufs war
+  keiner der Sticks als schmutzig markiert (der Stopp traf die Pause zwischen zwei Dateien); die Reparatur selbst
+  ist nur in den Linux-Tests belegt. `fremd-platten.sh` (Platten anderer Systeme nur lesend) am selben Tag „ALLES OK“.
 
 ## Offen
 
