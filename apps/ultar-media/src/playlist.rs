@@ -87,17 +87,21 @@ impl PlayList {
             if !self.played.iter().any(|n| n == current) {
                 self.played.push(current.to_owned());
             }
-            let mut left: Vec<&String> =
-                self.names.iter().filter(|n| !self.played.contains(n)).collect();
+            let mut left: Vec<String> = self
+                .names
+                .iter()
+                .filter(|n| !self.played.contains(n))
+                .cloned()
+                .collect();
             if left.is_empty() {
                 if self.repeat == Repeat::Off {
                     return None;
                 }
                 self.played = vec![current.to_owned()];
-                left = self.names.iter().filter(|n| *n != current).collect();
+                left = self.names.iter().filter(|n| *n != current).cloned().collect();
             }
-            let pick = left.get(self.random() as usize % left.len().max(1))?;
-            return Some((*pick).clone());
+            let at = self.random() as usize % left.len().max(1);
+            return left.into_iter().nth(at);
         }
         let at = self.names.iter().position(|n| n == current)?;
         match self.names.get(at + 1) {

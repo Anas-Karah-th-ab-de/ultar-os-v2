@@ -80,6 +80,14 @@ impl MediaApp {
         };
         for command in Command::ALL {
             let node = match command {
+                // the tools of the boards MediaVideo/MediaMusic are built by `app_more`
+                Command::Mute
+                | Command::Subtitles
+                | Command::Fullscreen
+                | Command::List
+                | Command::Shuffle
+                | Command::Repeat
+                | Command::Save => continue,
                 Command::Prev => self.icon(bar, prev, "media.prev")?,
                 Command::Next => self.icon(bar, next, "media.next")?,
                 Command::Back => self.jump(bar, "−10", "media.back")?,
