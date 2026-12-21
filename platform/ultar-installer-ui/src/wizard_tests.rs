@@ -74,8 +74,13 @@ fn names_and_answers() {
     let a = w.answers();
     assert_eq!(a.get("user"), Some("anas"));
     assert_eq!(a.get("timezone"), Some("Asia/Damascus"));
-    // the preselection, only components with a package (OFFEN-PLAN 2.2)
-    assert_eq!(a.get("components"), Some("office,developer,linux"));
+    // the preselection, only components with a package (OFFEN-PLAN 2.2) and the assistant,
+    // whose model the model-pack service sets up (OFFEN-PLAN 5.14c)
+    assert_eq!(
+        a.get("components"),
+        Some("office,developer,assistant,linux")
+    );
+    assert!(a.get("models_source").is_some(), "with the assistant: [models]");
     w.step = Step::Account;
     w.account[1] = "X".into();
     assert_eq!(w.blocked(), Some("installer.reason.user"));
