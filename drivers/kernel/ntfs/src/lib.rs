@@ -402,7 +402,6 @@ fn unit_bytes<D: Disk>(
 /// unpacked, `None` for a reference before the chunk's start or a chunk that runs past
 /// `packed`. Never writes beyond `out`.
 pub fn lznt1(packed: &[u8], out: &mut [u8]) -> Option<usize> {
-    const CHUNK: usize = 4096;
     let (mut s, mut o) = (0usize, 0usize);
     while s + 2 <= packed.len() && o < out.len() {
         let header = u16::from_le_bytes([packed[s], packed[s + 1]]);
@@ -412,58 +411,60 @@ pub fn lznt1(packed: &[u8], out: &mut [u8]) -> Option<usize> {
         }
         let size = usize::from(header & 0x0FFF) + 1;
         let end = s.checked_add(size).filter(|e| *e <= packed.len())?;
-        let base = o;
-        let limit = (base + CHUNK).min(out.len());
+        let limit = (o + LZNT1_CHUNK).min(out.len());
         if header & 0x8000 == 0 {
-            let n = size.min(limit - base);
+            let n = size.min(limit - o);
             out[o..o + n].copy_from_slice(&packed[s..s + n]);
-            o += n;
         } else {
-            while s < end && o < limit {
-                let flags = packed[s];
-                s += 1;
-                for bit in 0..8 {
-                    if s >= end || o >= limit {
-                        break;
-                    }
-                    if flags & (1 << bit) == 0 {
-                        out[o] = packed[s];
-                        o += 1;
-                        s += 1;
-                        continue;
-                    }
-                    let token = u16::from_le_bytes([packed[s], *packed.get(s + 1)?]);
-                    s += 2;
-                    let pos = o - base;
-                    if pos == 0 {
-                        return None;
-                    }
-                    let mut length_bits = 12u32;
-                    let mut p = pos - 1;
-                    while p >= 16 {
-                        length_bits -= 1;
-                        p >>= 1;
-                    }
-                    let distance = usize::from(token >> length_bits) + 1;
-                    let length = usize::from(token & ((1 << length_bits) - 1)) + 3;
-                    if distance > pos {
-                        return None;
-                    }
-                    for _ in 0..length {
-                        if o >= limit {
-                            break;
-                        }
-                        out[o] = out[o - distance];
-                        o += 1;
-                    }
-                }
-            }
+            lznt1_chunk(&packed[s..end], &mut out[o..limit])?;
         }
         s = end;
         // the next chunk stands for the next 4096 bytes
-        o = limit.max(o).min(base + CHUNK).min(out.len());
+        o = limit;
     }
     Some(o)
+}
+
+/// Bytes one LZNT1 chunk stands for.
+const LZNT1_CHUNK: usize = 4096;
+
+/// Unpacks the items of one packed chunk into `out` (the chunk's 4096 bytes, or fewer at the
+/// end); `None` for a reference before the chunk's start or a token cut off.
+fn lznt1_chunk(packed: &[u8], out: &mut [u8]) -> Option<()> {
+    let (mut s, mut o) = (0usize, 0usize);
+    while s < packed.len() && o < out.len() {
+        let flags = packed[s];
+        s += 1;
+        for bit in 0..8 {
+            if s >= packed.len() || o >= out.len() {
+                break;
+            }
+            if flags & (1 << bit) == 0 {
+                out[o] = packed[s];
+                (o, s) = (o + 1, s + 1);
+                continue;
+            }
+            let token = u16::from_le_bytes([packed[s], *packed.get(s + 1)?]);
+            s += 2;
+            // the more of the chunk is unpacked, the more bits name the distance
+            let mut length_bits = 12u32;
+            let mut p = o.checked_sub(1)?;
+            while p >= 16 {
+                length_bits -= 1;
+                p >>= 1;
+            }
+            let distance = usize::from(token >> length_bits) + 1;
+            let length = usize::from(token & ((1 << length_bits) - 1)) + 3;
+            if distance > o {
+                return None;
+            }
+            for _ in 0..length.min(out.len() - o) {
+                out[o] = out[o - distance];
+                o += 1;
+            }
+        }
+    }
+    Some(())
 }
 
 #[cfg(test)]

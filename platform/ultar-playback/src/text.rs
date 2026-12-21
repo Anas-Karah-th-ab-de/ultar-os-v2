@@ -72,53 +72,57 @@ pub fn mp4_tracks(source: &Source) -> Vec<Track> {
         .collect();
     ids.sort_unstable();
     let mut budget = MAX_BYTES;
-    let mut out = Vec::new();
-    for id in ids {
-        let Some(track) = reader.tracks().get(&id) else {
+    ids.into_iter()
+        .filter_map(|id| track(&mut reader, id, &mut budget))
+        .collect()
+}
+
+/// The lines of the text track `id`, read while `budget` lasts.
+fn track<R: std::io::Read + std::io::Seek>(
+    reader: &mut Mp4Reader<R>,
+    id: u32,
+    budget: &mut u64,
+) -> Option<Track> {
+    let track = reader.tracks().get(&id)?;
+    let language = track.language().to_owned();
+    let timescale = u64::from(track.timescale().max(1));
+    let count = track.sample_count();
+    let stsz = &track.trak.mdia.minf.stbl.stsz;
+    // the sizes the file claims, looked at before a sample is read
+    let sizes: Vec<u32> = (1..=count)
+        .map(|n| match stsz.sample_size {
+            0 => stsz
+                .sample_sizes
+                .get(n as usize - 1)
+                .copied()
+                .unwrap_or(u32::MAX),
+            same => same,
+        })
+        .collect();
+    let at = |t: u64| Duration::from_millis(t.saturating_mul(1000) / timescale);
+    let mut lines = Vec::new();
+    for (n, size) in (1..=count).zip(sizes) {
+        if lines.len() >= MAX_LINES || u64::from(size) > *budget {
+            break;
+        }
+        if size > MAX_SAMPLE {
+            continue;
+        }
+        *budget -= u64::from(size);
+        let Ok(Some(sample)) = reader.read_sample(id, n) else {
             continue;
         };
-        let language = track.language().to_owned();
-        let timescale = u64::from(track.timescale().max(1));
-        let count = track.sample_count();
-        let stsz = &track.trak.mdia.minf.stbl.stsz;
-        let sizes: Vec<u32> = (1..=count)
-            .map(|n| match stsz.sample_size {
-                0 => stsz
-                    .sample_sizes
-                    .get(n as usize - 1)
-                    .copied()
-                    .unwrap_or(u32::MAX),
-                same => same,
-            })
-            .collect();
-        let at = |t: u64| Duration::from_millis(t.saturating_mul(1000) / timescale);
-        let mut lines = Vec::new();
-        for (n, size) in (1..=count).zip(sizes) {
-            if lines.len() >= MAX_LINES || u64::from(size) > budget {
-                break;
-            }
-            if size > MAX_SAMPLE {
-                continue;
-            }
-            budget -= u64::from(size);
-            let Ok(Some(sample)) = reader.read_sample(id, n) else {
-                continue;
-            };
-            let Some(text) = sample_text(&sample.bytes) else {
-                continue;
-            };
-            let from = at(sample.start_time);
-            let to = at(sample.start_time.saturating_add(u64::from(sample.duration)));
-            if from < to {
-                lines.push(Line { from, to, text });
-            }
-        }
-        lines.sort_by_key(|l| l.from);
-        if !lines.is_empty() {
-            out.push(Track { language, lines });
+        let Some(text) = sample_text(&sample.bytes) else {
+            continue;
+        };
+        let end = sample.start_time.saturating_add(u64::from(sample.duration));
+        let (from, to) = (at(sample.start_time), at(end));
+        if from < to {
+            lines.push(Line { from, to, text });
         }
     }
-    out
+    lines.sort_by_key(|l| l.from);
+    (!lines.is_empty()).then_some(Track { language, lines })
 }
 
 #[cfg(test)]

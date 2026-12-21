@@ -45,9 +45,14 @@ use ultar_bus::messages::launcher::{
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest};
 
 mod answer;
+mod ended;
 mod pick;
+mod place;
 mod receive;
 mod save;
+
+use place::percent_encode;
+pub use place::Place;
 
 /// Start of the hidden name of a file that is still being received.
 pub const PART_PREFIX: &str = ".ultar-part-";
@@ -85,132 +90,6 @@ impl Refusal {
             Self::Storage => ERROR_STORAGE,
             Self::Start => ERROR_START_FAILED,
         })
-    }
-}
-
-/// A file of one of the person's areas: the area and the names below it – or a file on a
-/// drive (a stick, a card, the disk of another system): then `area` is the drive's folder
-/// below the drives root and the file is only ever handed over for reading.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Place {
-    area: String,
-    folders: Vec<String>,
-    name: String,
-    /// On a drive below the drives root, not in an area.
-    drive: bool,
-}
-
-fn part_ok(name: &str) -> bool {
-    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
-}
-
-fn percent_decode(part: &str) -> Option<String> {
-    let raw = part.as_bytes();
-    let mut out = Vec::with_capacity(raw.len());
-    let mut i = 0;
-    while i < raw.len() {
-        if raw[i] == b'%' {
-            let hex = std::str::from_utf8(raw.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(raw[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-fn percent_encode(part: &str) -> String {
-    let mut out = String::with_capacity(part.len());
-    for b in part.bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-impl Place {
-    /// The file `text` names: a `files://<area>/<path>` URI, `/areas/<area>/<path>` (what
-    /// an app sees) or a path below `areas_root` (what the device's services see). `None`
-    /// for anything else – an unknown area, the trash, `..`, a folder's trailing slash.
-    pub fn parse(text: &str, areas_root: &Path) -> Option<Self> {
-        if text.len() > MAX_PLACE || text.chars().any(char::is_control) {
-            return None;
-        }
-        let (rest, encoded) = match text.strip_prefix("files://") {
-            Some(rest) => (rest, true),
-            None => {
-                let root = areas_root.to_str()?.trim_end_matches('/');
-                let below = text.strip_prefix("/areas").or(text.strip_prefix(root))?;
-                (below.strip_prefix('/')?, false)
-            }
-        };
-        let mut names = Vec::new();
-        for raw in rest.split('/') {
-            let name = if encoded {
-                percent_decode(raw)?
-            } else {
-                raw.to_owned()
-            };
-            if !part_ok(&name) || names.len() > MAX_DEPTH {
-                return None;
-            }
-            names.push(name);
-        }
-        let name = names.pop()?;
-        let mut names = names.into_iter();
-        let area = names.next()?;
-        let known = areas::KNOWN.contains(&area.as_str()) && area != "trash";
-        known.then(|| Self {
-            area,
-            folders: names.collect(),
-            name,
-            drive: false,
-        })
-    }
-
-    /// The file `text` names on a drive: a path below `drives_root` (what the Files window
-    /// answers for a drive), at least the drive's folder and a name, without `.`, `..`,
-    /// empty names or a trailing slash. `None` for anything else.
-    pub fn parse_drive(text: &str, drives_root: &Path) -> Option<Self> {
-        if text.len() > MAX_PLACE || text.chars().any(char::is_control) {
-            return None;
-        }
-        let root = drives_root.to_str()?.trim_end_matches('/');
-        if root.is_empty() {
-            return None;
-        }
-        let rest = text.strip_prefix(root)?.strip_prefix('/')?;
-        let mut names = Vec::new();
-        for name in rest.split('/') {
-            if !part_ok(name) || names.len() > MAX_DEPTH {
-                return None;
-            }
-            names.push(name.to_owned());
-        }
-        let name = names.pop()?;
-        let mut names = names.into_iter();
-        let drive = names.next()?;
-        Some(Self {
-            area: drive,
-            folders: names.collect(),
-            name,
-            drive: true,
-        })
-    }
-
-    /// Whether the file lies on a drive (handed over for reading only).
-    pub fn on_drive(&self) -> bool {
-        self.drive
-    }
-
-    /// The file's name.
-    pub fn name(&self) -> &str {
-        &self.name
     }
 }
 
@@ -632,54 +511,6 @@ impl Handover {
         unlinkat(&dir, name, AtFlags::empty()).map_err(|_| Refusal::Storage)?;
         lock(&self.chosen).retain(|c| c.caller != caller || c.place != place);
         Ok(Discarded { removed: true })
-    }
-}
-
-impl Handover {
-    /// The app `caller` ended and no instance of it runs any more (OFFEN 9.15): every new
-    /// file "save as" made for it that is still empty is removed (it never wrote and never
-    /// discarded it), the hidden copies of saves it began and never ended are removed, and
-    /// what was chosen for it or offered by it is forgotten. Gives the number of files
-    /// removed.
-    pub fn app_ended(&self, caller: &str) -> usize {
-        let mut removed = 0;
-        let chosen: Vec<Chosen> = {
-            let mut all = lock(&self.chosen);
-            let (mine, rest) = std::mem::take(&mut *all)
-                .into_iter()
-                .partition(|c| c.caller == caller);
-            *all = rest;
-            mine
-        };
-        for made in chosen.iter().filter(|c| c.made && !c.place.drive) {
-            let Ok(dir) = self.folder_of(&made.place) else {
-                continue;
-            };
-            let name = made.place.name.as_str();
-            let empty = statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW)
-                .is_ok_and(|st| is_regular(st.st_mode) && st.st_size == 0);
-            if empty && unlinkat(&dir, name, AtFlags::empty()).is_ok() {
-                removed += 1;
-            }
-        }
-        let saves: Vec<Saving> = {
-            let mut all = lock(&self.saves);
-            let (mine, rest) = std::mem::take(&mut all.open)
-                .into_iter()
-                .partition(|s| s.caller == caller);
-            all.open = rest;
-            mine
-        };
-        for saving in saves {
-            let Ok(dir) = self.folder_of(&saving.place) else {
-                continue;
-            };
-            if unlinkat(&dir, save_name(saving.ticket), AtFlags::empty()).is_ok() {
-                removed += 1;
-            }
-        }
-        lock(&self.offers).open.retain(|o| o.caller != caller);
-        removed
     }
 }
 
