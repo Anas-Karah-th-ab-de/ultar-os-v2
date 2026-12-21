@@ -55,6 +55,47 @@ struct Bench {
     _daemon: Daemon,
 }
 
+/// The launcher (it lists the camera app, running as `me`) and the system dialog (it answers what
+/// the test sets, and counts) as stand-ins.
+fn stand_ins(world: &World, me: u32) -> (Answer, Arc<AtomicUsize>) {
+    // the camera app runs as the user of this test
+    world.serve("system.launcher", "launcher", move |request| {
+        let camera = AppStatus {
+            app: "camera".into(),
+            uid: me,
+            profile: "system".into(),
+            version: "1".into(),
+            instances: Vec::new(),
+            size_bytes: None,
+        };
+        let _ = request.respond::<List>(|_| Ok(ListReply { apps: vec![camera] }));
+    });
+    let answer: Answer = Arc::new(Mutex::new(None));
+    let asked = Arc::new(AtomicUsize::new(0));
+    let (a, n) = (answer.clone(), asked.clone());
+    world.serve("system.sysdialog", "sysdialog", move |request| {
+        let ask = request.decode::<AskPermission>().unwrap();
+        assert_eq!(ask.permission, Permission::Microphone);
+        assert_eq!(
+            (ask.app_id.as_str(), ask.app_name.as_str()),
+            ("camera", "app.camera")
+        );
+        n.fetch_add(1, Ordering::SeqCst);
+        match *a.lock().unwrap() {
+            Some(decision) => {
+                let _ = request.reply(&PermissionReply { decision });
+            }
+            // nobody answers in time: the dialog's own safe answer
+            None => {
+                let _ = request.reply(&PermissionReply {
+                    decision: Decision::Deny,
+                });
+            }
+        }
+    });
+    (answer, asked)
+}
+
 impl Bench {
     fn start(tag: &str, policy: &str) -> Bench {
         let world = World::new(
@@ -71,42 +112,7 @@ impl Bench {
         let (play, capture) = (card.join("play.pcm"), card.join("capture.pcm"));
         std::fs::write(&play, b"").unwrap();
         std::fs::write(&capture, vec![0u8; 4 << 20]).unwrap();
-        // the camera app runs as the user of this test
-        let me = std::fs::metadata(&play).unwrap().uid();
-        world.serve("system.launcher", "launcher", move |request| {
-            let camera = AppStatus {
-                app: "camera".into(),
-                uid: me,
-                profile: "system".into(),
-                version: "1".into(),
-                instances: Vec::new(),
-                size_bytes: None,
-            };
-            let _ = request.respond::<List>(|_| Ok(ListReply { apps: vec![camera] }));
-        });
-        let answer: Answer = Arc::new(Mutex::new(None));
-        let asked = Arc::new(AtomicUsize::new(0));
-        let (a, n) = (answer.clone(), asked.clone());
-        world.serve("system.sysdialog", "sysdialog", move |request| {
-            let ask = request.decode::<AskPermission>().unwrap();
-            assert_eq!(ask.permission, Permission::Microphone);
-            assert_eq!(
-                (ask.app_id.as_str(), ask.app_name.as_str()),
-                ("camera", "app.camera")
-            );
-            n.fetch_add(1, Ordering::SeqCst);
-            match *a.lock().unwrap() {
-                Some(decision) => {
-                    let _ = request.reply(&PermissionReply { decision });
-                }
-                // nobody answers in time: the dialog's own safe answer
-                None => {
-                    let _ = request.reply(&PermissionReply {
-                        decision: Decision::Deny,
-                    });
-                }
-            }
-        });
+        let (answer, asked) = stand_ins(&world, std::fs::metadata(&play).unwrap().uid());
         let paths = [
             ("--state", world.subdir("state")),
             ("--root", world.subdir("root")),

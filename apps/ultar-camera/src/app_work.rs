@@ -138,12 +138,12 @@ impl CameraApp {
     /// goes first (on its own thread) and the recording starts with its answer; otherwise at once,
     /// without sound.
     fn begin_recording(&mut self, wall: u64, now: Instant) -> Result<(), UiError> {
-        if self.asking.is_some() {
+        if self.mic.asking.is_some() {
             return Ok(());
         }
-        match self.mic_ask.as_ref().filter(|_| !self.mic_refused) {
+        match self.mic.ask.as_ref().filter(|_| !self.mic.refused) {
             Some(ask) => {
-                self.asking = Some(crate::mic::Asking::start(ask, wall));
+                self.mic.asking = Some(crate::mic::Asking::start(ask, wall));
                 self.say(Notice::AskingMic)
             }
             None => self.start_recording(wall, now, None),
@@ -153,11 +153,16 @@ impl CameraApp {
     /// The answer about the microphone came: the recording starts (unless the person left the
     /// video tab meanwhile).
     fn mic_answered(&mut self, now: Instant) -> Result<(), UiError> {
-        let Some(answer) = self.asking.as_ref().and_then(crate::mic::Asking::answer) else {
+        let Some(answer) = self
+            .mic
+            .asking
+            .as_ref()
+            .and_then(crate::mic::Asking::answer)
+        else {
             return Ok(());
         };
-        let wall = self.asking.take().map_or(0, |a| a.wall);
-        self.mic_refused |= answer.is_none();
+        let wall = self.mic.asking.take().map_or(0, |a| a.wall);
+        self.mic.refused |= answer.is_none();
         if self.mode != Mode::Video || self.rec.is_some() {
             return self.say(Notice::Ready);
         }

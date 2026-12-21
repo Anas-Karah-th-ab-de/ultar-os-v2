@@ -165,12 +165,8 @@ pub struct CameraApp {
     pub(crate) rec: Option<Recording>,
     pub(crate) wish: Option<Wish>,
     pub(crate) shots: crate::app_gallery::Shots,
-    /// How the microphone is asked for (`None`: videos without sound).
-    pub(crate) mic_ask: Option<crate::mic::MicAsk>,
-    /// The question that runs.
-    pub(crate) asking: Option<crate::mic::Asking>,
-    /// The person said no (or there is no sound): not asked again while the window runs.
-    pub(crate) mic_refused: bool,
+    /// The microphone for the sound of videos.
+    pub(crate) mic: crate::mic::MicSide,
 }
 
 /// A bar of controls above or below the picture.
@@ -233,9 +229,7 @@ impl CameraApp {
             rec: None,
             wish: None,
             shots: crate::app_gallery::Shots::default(),
-            mic_ask: None,
-            asking: None,
-            mic_refused: false,
+            mic: crate::mic::MicSide::default(),
         };
         app.shots.refresh(&app.places, false);
         app.rebuild()?;
@@ -245,7 +239,7 @@ impl CameraApp {
     /// Videos with sound: `ask` asks for the microphone before a recording (the sound server
     /// asks the person in the system dialog the first time).
     pub fn with_mic(mut self, ask: crate::mic::MicAsk) -> Self {
-        self.mic_ask = Some(ask);
+        self.mic.ask = Some(ask);
         self
     }
 

@@ -25,6 +25,18 @@ pub trait Mic: Send {
 /// Asks for the microphone (may wait for the person's answer); `None`: no sound this time.
 pub type MicAsk = Arc<dyn Fn() -> Option<Box<dyn Mic>> + Send + Sync>;
 
+/// The window's side of the microphone: how to ask, the question that runs, and whether the
+/// person said no while the window runs.
+#[derive(Default)]
+pub(crate) struct MicSide {
+    /// How the microphone is asked for (`None`: videos without sound).
+    pub(crate) ask: Option<MicAsk>,
+    /// The question that runs.
+    pub(crate) asking: Option<Asking>,
+    /// The person said no (or there is no sound): not asked again while the window runs.
+    pub(crate) refused: bool,
+}
+
 /// A question for the microphone that runs.
 pub(crate) struct Asking {
     rx: Receiver<Option<Box<dyn Mic>>>,
