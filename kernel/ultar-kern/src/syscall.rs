@@ -2058,15 +2058,29 @@ fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
         Ok(s) => s,
         Err(e) => return Res::Val(e),
     };
-    let s = (pos as usize).min(data.len());
+    // with an offset pointer the input is read from `*offp` and `*offp` moves, the file position stays
+    // (Linux); before 21.12.2026 the file position was taken and `*offp` never written (SEC-7)
+    let start = if offp != 0 {
+        match get(offp, 8) {
+            Some(b) => u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
+            None => return Res::Val(-EFAULT),
+        }
+    } else {
+        pos
+    };
+    let s = (start.min(data.len() as u64)) as usize;
     let e = s.saturating_add(count.min(1 << 24) as usize).min(data.len());
     if s == e {
         return Res::Val(0);
     }
     let r = write_bytes(out, &data[s..e]);
-    // the position moves by what was really written
-    if let (Res::Val(n), true) = (&r, offp == 0) {
-        if *n > 0 {
+    // the position (or *offp) moves by what was really written
+    if let Res::Val(n) = &r {
+        if *n > 0 && offp != 0 {
+            if !put(offp, &(s as u64 + *n as u64).to_le_bytes()) {
+                return Res::Val(-EFAULT);
+            }
+        } else if *n > 0 {
             with(|p| {
                 if let Some(FdKind::File { of, .. }) = p.fd(inp).map(|d| &d.kind) {
                     of.set_pos(s as u64 + *n as u64);

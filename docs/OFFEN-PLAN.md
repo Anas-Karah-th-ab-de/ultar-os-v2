@@ -467,6 +467,9 @@ Welle 3 (APP-3, 10.12.) hat 11.7 und 11.9 geschlossen und 11.3, 11.11, 11.15 und
 - **Tafeln:** Entwürfe macht die Arbeitssitzung nach dem Designsystem, der Inhaber gibt je Tafel frei.
 - **Restrisiken:** V-11, N-04, N-06 angenommen; N-13 (BIOS-Kennwort G1) nicht nötig (`security/VULNERABILITY-REGISTER.md`).
 - **G1:** bleibt nach den Tests auf dem Laborabbild (ohne Secure Boot), nicht Release (anders als in 7.32 (c) geplant).
+- **P3.6:** Integrität von `/data` als „Prüfsumme je Block“ (wie `dm-integrity`: HMAC je Block mit eigenem Schlüssel,
+  geschätzt 10–20 % Schreibkosten, ca. 3 % Platz). Umgesetzt mit SEC-7 (`ultar-integritaet`): zwei Marken je Sektor statt
+  eines Journals, daher 5,9 % Platz; Messung und Einzelheiten in P3.6.
 
 
 Zum Abhaken. **F** = Frage (eine Antwort genügt), **H** = Handlung.

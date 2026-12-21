@@ -61,7 +61,7 @@ Die Übersicht prüft SMEP/SMAP/UMIP/NX/WP am laufenden Kern nach: ein nicht ges
 |---|---|---|---|
 | `kpti` | CPU ohne `RDCL_NO` (nicht AMD), oder Startschalter `\ultar\kpti` | AMD oder `RDCL_NO` (Arrow Lake) | UNGESCHUETZT nur, wenn die Einrichtung scheitert (Grund in der Zeile) |
 | `spectre-v2-kern` | eIBRS (`IBRS_ALL`: SPEC_CTRL.IBRS einmal je Kern) · AMD AutoIBRS (EFER Bit 21) · sonst altes IBRS beim Eintritt (teuer, nur CPUs ohne eIBRS) | – | UNGESCHUETZT (kein IBRS im Mikrocode) |
-| `bhi` | eIBRS + `BHI_DIS_S` (SPEC_CTRL Bit 10) | AMD, `BHI_NO`, altes IBRS | UNGESCHUETZT (eIBRS ohne BHI_DIS_S: Löschschleife nicht gebaut) |
+| `bhi` | eIBRS + `BHI_DIS_S` (SPEC_CTRL Bit 10); eIBRS ohne `BHI_DIS_S`: seit 21.12.2026 Löschschleife bei jedem Eintritt aus dem Benutzermodus (`ultar_bhb_loeschen`, Intels lange Folge 12 × 7 wie Linux `clear_bhb_loop`; `trap.rs`, Merker `ULTAR_BHI_SCHLEIFE`) | AMD, `BHI_NO`, altes IBRS | UNGESCHUETZT nur ohne IBRS |
 | `ibpb` | IBPB vorhanden: beim Wechsel zu einem Prozess mit anderer uid oder anderen Rechten (nicht bei jedem Wechsel: teuer) | – | UNGESCHUETZT |
 | `rsb-fuellen` | immer bei Wechsel des Adressraums (32 Aufrufe, billig) | – | – |
 | `stibp` | je Programm über `prctl` (`PR_SPEC_INDIRECT_BRANCH`), wo steuerbar | eIBRS (Intel) | aus wie Linux-Voreinstellung (nur Geschwister-Threads) |
@@ -69,7 +69,7 @@ Die Übersicht prüft SMEP/SMAP/UMIP/NX/WP am laufenden Kern nach: ein nicht ges
 | `verw-mds` | MDS ohne `MDS_NO`, TAA (RTM ohne `TAA_NO`), MMIO (`FB_CLEAR` ohne die drei `*_NO`), RFDS (`RFDS_CLEAR` ohne `RFDS_NO`), wirksam mit MD_CLEAR/FB_CLEAR/RFDS_CLEAR | AMD; alle `*_NO` | UNGESCHUETZT (Mikrocode ohne MD_CLEAR; `verw` wird trotzdem ausgeführt) |
 | `ssbd` | je Programm über `prctl` (`PR_SPEC_STORE_BYPASS`), wo steuerbar | `SSB_NO` | aus wie Linux-Voreinstellung (kostet Leistung) |
 | `gds` | Mikrocode-Schutz (`GDS_CTRL`, `GDS_MITG_DIS` = 0) | AMD, `GDS_NO` | UNGESCHUETZT (abgeschaltet) oder UNGEKLAERT (weder `GDS_NO` noch `GDS_CTRL`) |
-| `amd-retbleed-srso` | – | nicht AMD, `SRSO_NO` | UNGEKLAERT (kein Rücksprung-Training gebaut) |
+| `amd-retbleed-srso` | seit 21.12.2026 IBPB bei jedem Eintritt aus dem Benutzermodus (wie Linux `spec_rstack_overflow=ibpb`; teuer; Merker `ULTAR_IBPB_EIN`) | nicht AMD, `SRSO_NO` | UNGESCHUETZT (Mikrocode ohne IBPB) |
 
 Arrow Lake H (Core Ultra 9 285H) laut Intels Tabelle: `RDCL_NO`, eIBRS, `MDS_NO`, `TAA_NO`, `GDS_NO`, `RFDS_NO`, die
 MMIO-`*_NO`, `SSB_NO`, `BHI_DIS_S` vorhanden → kein KPTI, kein VERW, kein Umschalten beim Eintritt; nur SPEC_CTRL
@@ -91,6 +91,14 @@ Steuerbar ist eine Art nur, wenn CPUID das Bit meldet (SSBD bzw. STIBP, dann gib
 alle Fäden, dort bleibt es „nicht steuerbar“. Sonst schreibt `spek_anwenden` beim Fortsetzen eines Fadens
 `spec_ctrl_kern | SSBD | STIBP` nach dessen Wahl, nur wenn sich der Wert auf diesem Kern ändert; der Kern läuft bis zum
 nächsten Wechsel mit dem Wert des Fadens (kostet höchstens Leistung).
+
+### Retpoline (Bau-Option)
+
+`KERN_FEATURES=retpoline scripts/build-kern.sh` baut den Kern mit `-Zretpoline` (jeder indirekte Sprung und Aufruf über
+eine Rücksprung-Folge; die `rustflags` der Cargo-Konfiguration werden ergänzt, nicht ersetzt); `/proc/ultar/cpu-schutz`
+nennt den Bau (`retpoline an (Bau)` / `aus`). Vorgabe bleibt ohne Retpoline: CPUs ohne eIBRS/AutoIBRS schützt der Kern mit
+IBRS beim Eintritt (teurer, aber ohne zweite Bauart); die Option ist für den Fall, dass eine solche CPU als Zielgerät
+dazukommt und IBRS dort zu teuer ist. Beide Bauarten laufen durch dieselben QEMU-Prüfungen.
 
 ### KPTI (getrennte Benutzer-Seitentabellen)
 
@@ -150,8 +158,9 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
 | `AS` | `mmap`, `brk`, `mremap` → `ENOMEM` (Summe der Bereiche nur gebildet, wenn eine Grenze gesetzt ist) |
 | `NPROC` | `fork`/`clone` → `EAGAIN`, gezählt Fäden je realer uid; uid 0 und `manage_groups` ausgenommen (wie Linux) |
 | `CPU` | `SIGXCPU` je Sekunde ab dem weichen, `SIGKILL` am harten Wert (Rechenzeit der Gruppe) |
-| `FSIZE` | Schreiben in Dateien gekürzt; an der Grenze `EFBIG` und `SIGXFSZ`; seit 21.12.2026 auch `ftruncate` (Datei, memfd) und `fallocate` (memfd) über die Grenze: `EFBIG` und `SIGXFSZ`, Kürzen geht immer (Linux `inode_newsize_ok`) |
-| `STACK` | Wachstum des Hauptstapels, höchstens 8 MiB (der freigehaltene Bereich) |
+| `FSIZE` | Schreiben in Dateien gekürzt; an der Grenze `EFBIG` und `SIGXFSZ`; seit 21.12.2026 auch `ftruncate` (Datei, memfd) und `fallocate` (memfd) über die Grenze: `EFBIG` und `SIGXFSZ`, Kürzen geht immer (Linux `inode_newsize_ok`), und `sendfile`/`sendmsg` in eine Datei (`write_bytes`). `copy_file_range` und `splice` gibt der Kern nicht (`ENOSYS`, die C-Bibliothek liest und schreibt dann) |
+| `STACK` | Wachstum des Hauptstapels; der Raum dafür wird bei `execve` nach dem weichen Wert freigehalten (seit 21.12.2026, `rlimit::regel::stapel_raum`: 128 KiB bis 512 MiB, unbegrenzt = 512 MiB; vorher fest 8 MiB) |
+| `DATA` | seit 21.12.2026: `brk` über die Grenze → bleibt stehen (`ENOMEM` bei `sbrk`); private Abbildungen werden nicht gezählt (wie Linux vor 4.7) |
 | `NICE` | seit 21.12.2026: `setpriority` senkt die Nettigkeit nur bis `20 − weicher Wert`, sonst `EACCES` (Linux `can_nice`); Vorgabe 0 = nur freundlicher werden; `manage_groups` (wie `CAP_SYS_NICE`) ausgenommen |
 | `RTPRIO` | seit 21.12.2026: `SCHED_FIFO`/`SCHED_RR` nur mit weichem Wert > 0 und nicht über ihm, sonst `EPERM`; `manage_groups` ausgenommen |
 | fremder Prozess | seit 21.12.2026: Klasse und Nettigkeit eines anderen Prozesses nur bei gleicher wirksamer oder realer Kennung (nach außen) oder mit `manage_groups`, sonst `EPERM` – vorher ohne jede Prüfung (VULNERABILITY-REGISTER N-14) |
