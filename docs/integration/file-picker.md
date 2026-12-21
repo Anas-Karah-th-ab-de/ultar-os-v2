@@ -92,7 +92,8 @@ Bus policy (`rootfs/etc/ultar/bus-policy.toml`): `app.doc` and `app.sheet` may c
 
 `Picker` (asks on a thread of
 its own, the answers wait for the app's loop: the chosen file open, a new file to save into, or "failed"; a
-cancelled choice is no answer), `save_start` (where "save as" starts), `read_bounded` and `rewrite` (reading
+cancelled choice is no answer; `ask_answered` gives "failed" for it, for an app that must answer someone else – the
+browser answers the page's file field), `save_start` (where "save as" starts), `read_bounded` and `rewrite` (reading
 from and saving into a file that was handed over).
 `platform/ultar-pick`: `Kept` (the handed file; `save` = begin, write, sync, end – on any failure the file is
 as it was; `discard`), `offer`/`Offering` (ask again only when the app shows another file), `report`. Without

@@ -106,11 +106,18 @@ dialog or menu and answers (`src/engine/page_ui.rs` types, `src/ipc/page_ui.rs` 
 - `alert`/`confirm`/`prompt` and "leave this page?" → the browser's dialog with the site named (`web.page.*`);
   Esc and closing the tab answer "no"/"stay". Texts are cut (4096 characters).
 - `<select>` → a menu of the options (at most 256, labels cut at 160); disabled options and groups cannot be chosen.
-- `<input type=file>` → the system picker (`launcher.pick`, `ultar_pick::Picker`, feature `bus`; bus rule
-  `app.browser`); the picked file is copied into `<profile>/engine/uploads/` (at most 256 MiB, a safe name) and only
-  that copy goes to the engine – one file per question, also where the page allows several.
-- Context menu (secondary click on the page) → open link / image in a new tab, cut/copy/paste/select all, back,
-  forward, reload. Not built: "copy link address", saving an image, the system clipboard for the page's copy.
+- `<input type=file>` → the system picker (`launcher.pick`, `ultar_pick::Picker::ask_answered`, feature `bus`; bus
+  rule `app.browser`); each picked file is copied into `<profile>/engine/uploads/` (at most 256 MiB, a safe name, a
+  second file of the same name gets a number in front) and only the copies go to the engine. A field that takes
+  several (`multiple`) asks after each file: "Add another file" or "Done" (at most 16); closing that question hands no
+  file, a cancelled further choice hands those chosen before. The folder is emptied before the next field.
+- Context menu (secondary click on the page) → open link / image in a new tab, "Copy link address" (the browser's
+  window offers it to the system's clipboard: `SetSelection` with the serial of the last press, `SendData` when
+  somebody pastes; at most 8192 bytes), "Save image as…" (the person names the file in the picker, `Purpose::Save`;
+  then the engine downloads the picture – command 19 `Download` – as an ordinary download; when it is complete the
+  browser writes it into the chosen file, at most 256 MiB, and removes the copy from the downloads folder and its
+  line; disabled while the picker is busy), cut/copy/paste/select all, back, forward, reload. Not built: the system
+  clipboard for what WebKit itself copies from the page ("Copy" stays inside WebKit).
 - One question at a time: further questions of the window wait; the question of a closed tab is answered "no",
   in the browser and in the host.
 
@@ -228,18 +235,20 @@ protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real 
 
 The choice of engine in `bin/ultar-web` (WPE host → reader engine → offline engine) is checked in its source only
 (`tests/engine_choice.rs`, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); the
-questions of a page (2026-12-21, Linux, server 192.168.10.163): `tests/page_ui.rs` (dialogs answered, `<select>` offers only
-what can be chosen, a file field gets the picked file as a copy, context menu opens links and edits, a closed tab's
-question is answered no) against the test engine, the protocol in `src/ipc` – **not with WebKit** (no WPE bundle on the
-build server); each
+questions of a page (2026-12-21, Linux, server 192.168.10.163): `tests/page_ui.rs` against the test engine (dialogs
+answered, `<select>` offers only what can be chosen, a file field gets the picked file as a copy, several files one after
+the other, closing the "more files" question hands none, context menu opens links and edits, "Copy link address"
+offers the address once, "Save image as" writes the downloaded picture into the named file and leaves no copy, a closed
+tab's question is answered no); with the real WebKit through the engine host: `wpe-engine.md` „Prüfung“; the clipboard
+offer of the window itself is not tested (no test with a compositor); each
 engine is tested alone; bookmarks, a history page, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9) are not built;
 "Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
 
 - see OFFEN-PLAN 2.5c – the WPE engine of the PC in the image and on the device.
-- see OFFEN-PLAN 9.2c – the browser uses the picker only for file fields of a page (2.10b), not for "Save as".
-- see OFFEN-PLAN 2.10b – questions of the page with a built WPE bundle.
+- see OFFEN-PLAN 9.2c – the browser uses the picker for file fields and "Save image as" (2.10b), not for downloads.
+- see OFFEN-PLAN 2.10b – questions of the page on the device; CJK/Thai fonts.
 - see OFFEN-PLAN 6.4 – no activity reported for "continue there".
 - see OFFEN-PLAN Abschnitt D.
 - see OFFEN-PLAN 9.16.

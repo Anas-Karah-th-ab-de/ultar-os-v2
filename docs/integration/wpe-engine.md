@@ -1,6 +1,6 @@
 # WPE WebKit als volle Engine des Browsers – TV-Box und PC (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 21.12.2026 (Servo aufgegeben, WPE einzige Engine; Fragen der Seite 2.10b, ohne WebKit geprüft; Zweig `offen/ent1-entscheidungen`) / 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
+Stand: 21.12.2026 (Servo aufgegeben, WPE einzige Engine; Fragen der Seite 2.10b, mit dem echten WebKit geprüft; Zweig `offen/ent1-entscheidungen`) / 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
 
 ## Zweck
 
@@ -62,8 +62,10 @@ Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
   `script-dialog` (alert/confirm/prompt/„Seite verlassen?“), `show-option-menu` (`<select>`), `run-file-chooser`
   (`<input type=file>`) und `context-menu`; jede Frage bekommt eine Nummer (höchstens 32 offen), wird als Ereignis 14–17
   (`UW_EVENT_DIALOG`, `_OPTIONS`, `_FILES`, `_CONTEXT`) gemeldet und hält WebKit an, bis `uw_dialog_answer`,
-  `uw_options_answer`, `uw_files_answer` (Pfade durch Zeilenumbruch getrennt) kommt; `uw_tab_edit` schneidet, kopiert,
-  fügt ein, wählt alles. WebKits eigenes Kontextmenü wird nie gezeigt. Der Host (`external/wpe-host` `events.rs`,
+  `uw_options_answer`, `uw_files_answer` (Pfade durch Zeilenumbruch getrennt, mehrere für `multiple`) kommt;
+  `uw_tab_edit` schneidet, kopiert, fügt ein, wählt alles; `uw_tab_download` lädt eine Adresse der Seite herunter
+  („Bild speichern unter“ des Browsers, Befehl 19 `Download`, nur für bekannte Tabs) – sie kommt wie jeder Download
+  über `download-started` der Sitzung. WebKits eigenes Kontextmenü wird nie gezeigt. Der Host (`external/wpe-host` `events.rs`,
   `host.rs`) reicht Fragen nur für bekannte Tabs weiter (sonst „nein“) und gibt die Antwort des Browsers zurück; den
   Datei-Pfad liefert der Browser (Kopie aus der Systemauswahl, `ultar-web.md`).
 
@@ -296,13 +298,13 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   `the_host_is_marked_to_be_ended_first` (37 und 3 grün), beide als root; als Nutzer 65534 prüft es der Lauf aus
   dem Bündel in `tvbox-web-host`.
 - Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat; der Filter auf dem Kernel 3.10.
-- Fragen der Seite (21.12.2026, Linux, Server 192.168.10.163): `external/wpe-host` `src/tests/page.rs`
-  (`a_page_question_goes_to_the_browser_and_its_answer_to_webkit`, `a_question_of_a_closed_tab_is_answered_no_by_the_host`)
-  und `events.rs` (Ereignisse 14–17 gelesen und begrenzt) mit dem Ersatz-Motor; `ultar-hal-wpe` `abi_tests.rs` (18
-  Ereignisarten, 27 Funktionen in `uw.h` und `ffi.rs` gleich). **Unbelegt:** `uw_page.c` ist auf dem Bauserver nicht
-  übersetzt (keine WPE-Header dort, `gcc -fsyntax-only` scheitert an `wpe/webkit.h`) und hat nie mit WebKit
-  gelaufen – erst der Bau des Bündels (`web-pc.sh`/CI) übersetzt es; ob WebKit die Signale so ruft, wie die Schicht es
-  erwartet, zeigt nur eine Probeseite mit `<select>`, `alert`, `<input type=file>` und Rechtsklick.
+- Fragen der Seite (21.12.2026, Linux, Server 192.168.10.163): `external/wpe-host` `src/tests/page.rs` (Frage zum Browser,
+  Antwort zu WebKit, Frage eines geschlossenen Tabs „nein“, Download nur für bekannte Tabs) und `events.rs` mit dem
+  Ersatz-Motor; `ultar-hal-wpe` `abi_tests.rs` (18 Ereignisarten, 28 Funktionen in `uw.h` und `ffi.rs` gleich). Linux 21.12.2026 mit dem echten WebKit 2.54.3 (Server 192.168.10.163): Bündel mit `tools/release/web-pc.sh` aus der Buildroot-Laufzeit `out-x86_64` gebaut (167 Objekte geprüft, 0 Probleme; `uw_page.c` mit `-Wall -Wextra` ohne Warnung), `external/wpe-host/examples/page_questions.rs` mit dem Bündel als einzigem `/usr` (bwrap, Nutzer 65534, ohne Bildschirm): `alert`/`confirm`/`prompt` beantwortet (Titel `d:true:nach`), `<select>` mit gesperrter Option und Gruppe, Wahl „Birne“ kommt an, Datei-Feld `multiple` bekommt zwei Dateien (`f:a.txt=4,b.txt=5`), Abbrechen lässt es so, Kontextmenü auf Link, Bild und Feld (Link- und Bildadresse, `editable`), „Alles auswählen“+„Ausschneiden“ leeren das Feld, das Bild wird heruntergeladen (70 Bytes) – `WPE-PAGE: OK`; Gegenprobe mit dem Bündel von `main` (17.12.): WebKit beantwortet die Dialoge selbst still (`d:false:null`), kein `PageAsk` – Schritt A1 rot.
+  Aufruf: `web-pc.sh <out-x86_64> <ziel>`, Beispiel mit `+crt-static` für `x86_64-unknown-linux-gnu` bauen, Bündel
+  entpacken, `bwrap --unshare-user --uid 65534 --gid 65534 --tmpfs / --ro-bind <baum>/usr /usr --bind <arbeit> /work
+  --dev /dev --proc /proc --perms 1777 --tmpfs /tmp /work/page_questions /usr/lib/ultar/web/libexec/ultar-web-engine`.
+  Nicht geprüft: am Gerät, unter dem Ultar-Kern, auf der TV-Box (ARMv7).
 - Unbelegt: mehr als die Probeseite mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
   es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.
