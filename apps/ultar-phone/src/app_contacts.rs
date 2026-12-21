@@ -65,6 +65,9 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         click: Click,
         kind: ActionKind,
     ) -> Option<bool> {
+        if let Some(done) = self.card_click(click, kind) {
+            return Some(done);
+        }
         let typed = |app: &Self| app.ui.text(node).map(str::to_owned).unwrap_or_default();
         Some(match (click, kind) {
             (Click::ContactSearch, ActionKind::TextChanged) => {
@@ -82,16 +85,6 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             (Click::ContactName | Click::ContactNumber, ActionKind::Submitted)
             | (Click::ContactSave, ActionKind::Activated) => self.save_contact(),
             (Click::Contacts, ActionKind::Activated) => self.show(Page::Contacts),
-            (Click::ContactOpen(id), ActionKind::Activated) => {
-                self.model.book.open = Some(id);
-                true
-            }
-            (Click::ContactClose, ActionKind::Activated) => {
-                self.model.book.open = None;
-                true
-            }
-            (Click::ContactVideo(id), ActionKind::Activated) => self.video_contact(id),
-            (Click::ContactForget(id), ActionKind::Activated) => self.ask_forget(id),
             (Click::ContactAdd, ActionKind::Activated) => self.open_form(Draft::default()),
             (Click::ContactEdit(id), ActionKind::Activated) => {
                 let draft = self.model.book.get(id).map(Draft::of);
@@ -106,10 +99,6 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 | Click::ContactNumber
                 | Click::ContactSave
                 | Click::Contacts
-                | Click::ContactOpen(_)
-                | Click::ContactClose
-                | Click::ContactVideo(_)
-                | Click::ContactForget(_)
                 | Click::ContactAdd
                 | Click::ContactEdit(_)
                 | Click::ContactCall(_)
@@ -117,6 +106,24 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 | Click::ContactRemoveConfirm(_),
                 _,
             ) => false,
+            _ => return None,
+        })
+    }
+
+    /// The list rows and the card of a contact (boards PhoneContacts, CompactContacts).
+    fn card_click(&mut self, click: Click, kind: ActionKind) -> Option<bool> {
+        let activated = kind == ActionKind::Activated;
+        Some(match click {
+            Click::ContactOpen(id) => activated && {
+                self.model.book.open = Some(id);
+                true
+            },
+            Click::ContactClose => activated && {
+                self.model.book.open = None;
+                true
+            },
+            Click::ContactVideo(id) => activated && self.video_contact(id),
+            Click::ContactForget(id) => activated && self.ask_forget(id),
             _ => return None,
         })
     }

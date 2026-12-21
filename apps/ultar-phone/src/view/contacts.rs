@@ -135,7 +135,17 @@ fn list(b: &mut Builder<'_>, col: NodeId, model: &Model) -> Result<(), UiError> 
         b.add(col, state, Sizing::grow(1))?;
         return Ok(());
     }
-    // The list scrolls on its own, as the history does.
+    let more = found.len() > MAX_ROWS;
+    rows(b, col, model, found)?;
+    if more {
+        b.add(col, small(Label::key("phone.contacts.more")), Sizing::AUTO)?;
+    }
+    Ok(())
+}
+
+/// The rows under their first letter; the list scrolls on its own, as the history does.
+fn rows(b: &mut Builder<'_>, col: NodeId, model: &Model, found: Vec<&Contact>) -> Result<(), UiError> {
+    let book = &model.book;
     let scroll = Scroll::new().name(Label::key("phone.contacts.heading"));
     let scroll = b.add(col, scroll, Sizing::grow(1))?;
     let card = b.add(scroll, Card::new().flex(Flex::column()), Sizing::AUTO)?;
@@ -158,9 +168,6 @@ fn list(b: &mut Builder<'_>, col: NodeId, model: &Model) -> Result<(), UiError> 
             }
             b.click(group, item, Sizing::AUTO, Click::ContactOpen(contact.id))?;
         }
-    }
-    if book.found().len() > MAX_ROWS {
-        b.add(col, small(Label::key("phone.contacts.more")), Sizing::AUTO)?;
     }
     Ok(())
 }
@@ -211,6 +218,13 @@ fn card(b: &mut Builder<'_>, parent: NodeId, model: &Model, c: &Contact) -> Resu
             .with(IconId::Secure);
         b.add(top, badge, Sizing::AUTO)?;
     }
+    call_buttons(b, top, c, ultar)?;
+    last_call(b, card, model, c)?;
+    change_rows(b, card, c)
+}
+
+/// Call and Video call (a video call needs an Ultar number, as on the dial pad).
+fn call_buttons(b: &mut Builder<'_>, top: NodeId, c: &Contact, ultar: bool) -> Result<(), UiError> {
     let who = [("name", c.name.as_str())];
     let buttons = b.flex(top, Flex::row().gap(Space::S8), Sizing::AUTO)?;
     let call = Button::new(Label::key("phone.contacts.call.short"))
@@ -222,9 +236,13 @@ fn card(b: &mut Builder<'_>, parent: NodeId, model: &Model, c: &Contact) -> Resu
     let video = b.click(buttons, video, Sizing::AUTO, Click::ContactVideo(c.id))?;
     b.name(video, Label::key_with("phone.contacts.video", &who))?;
     if !ultar {
-        // a video call needs an Ultar number (as on the dial pad)
         b.ui.set_disabled(video, true)?;
     }
+    Ok(())
+}
+
+/// The newest call with the contact's number from the history.
+fn last_call(b: &mut Builder<'_>, card: NodeId, model: &Model, c: &Contact) -> Result<(), UiError> {
     let last = model
         .log
         .iter()
@@ -247,7 +265,12 @@ fn card(b: &mut Builder<'_>, parent: NodeId, model: &Model, c: &Contact) -> Resu
         None => Label::key("phone.contacts.last.none"),
     };
     let row = Row::new(Label::key("phone.contacts.last")).sublabel(last_text);
-    b.add(card, row, Sizing::AUTO)?;
+    b.add(card, row, Sizing::AUTO).map(|_| ())
+}
+
+/// The rows "Change contact" and "Remove" of the card.
+fn change_rows(b: &mut Builder<'_>, card: NodeId, c: &Contact) -> Result<(), UiError> {
+    let who = [("name", c.name.as_str())];
     let row = Row::new(Label::key("phone.contacts.change")).sublabel(Label::key("phone.contacts.change.sub"));
     let row = b.add(card, row, Sizing::AUTO)?;
     let edit = Button::new(Label::key("phone.contacts.edit.short"));
