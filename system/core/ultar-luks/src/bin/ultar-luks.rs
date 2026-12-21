@@ -44,7 +44,9 @@ fn format(image: &str, plain: &str, params: &Params, pruefsumme: bool) -> Result
         keyboard: "us".into(),
     };
     let f = ultar_luks::format_with(pass.as_bytes(), params, Some(&start)).map_err(text)?;
+    // read as well: with checksums the mark sector is read before it is written
     let out = OpenOptions::new()
+        .read(true)
         .write(true)
         .create(true)
         .truncate(false)
