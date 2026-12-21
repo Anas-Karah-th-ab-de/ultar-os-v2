@@ -19,12 +19,12 @@ fn fsize_bounds_growing_only() {
 
 #[test]
 fn fsize_write_is_cut_then_refused() {
-    assert_eq!(schreiben_kuerzen(1000, 0, 1500), Ok(1000));
-    assert_eq!(schreiben_kuerzen(1000, 900, 10), Ok(10));
-    assert_eq!(schreiben_kuerzen(1000, 1000, 10), Err(()));
-    assert_eq!(schreiben_kuerzen(1000, 2000, 10), Err(()));
-    assert_eq!(schreiben_kuerzen(1000, 2000, 0), Ok(0));
-    assert_eq!(schreiben_kuerzen(INF, u64::MAX - 1, 10), Ok(10));
+    assert_eq!(schreiben_kuerzen(1000, 0, 1500), Some(1000));
+    assert_eq!(schreiben_kuerzen(1000, 900, 10), Some(10));
+    assert_eq!(schreiben_kuerzen(1000, 1000, 10), None);
+    assert_eq!(schreiben_kuerzen(1000, 2000, 10), None);
+    assert_eq!(schreiben_kuerzen(1000, 2000, 0), Some(0));
+    assert_eq!(schreiben_kuerzen(INF, u64::MAX - 1, 10), Some(10));
 }
 
 #[test]

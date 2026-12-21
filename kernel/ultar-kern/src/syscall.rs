@@ -1280,11 +1280,11 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     })
     .flatten();
     let piece = match fsize.map(|(start, grenze)| crate::rlimit::regel::schreiben_kuerzen(grenze, start, piece)) {
-        Some(Err(())) => {
+        Some(None) => {
             with(|p| p.pending |= 1 << (25 - 1));
             return Res::Val(-27);
         }
-        Some(Ok(n)) => n,
+        Some(Some(n)) => n,
         None => piece,
     };
     let Some(data) = get(buf, piece) else { return Res::Val(-EFAULT) };

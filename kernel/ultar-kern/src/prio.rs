@@ -128,6 +128,23 @@ fn owner_ok(c: &Caller, p: &Proc) -> bool {
     crate::rlimit::regel::fremd_erlaubt(p.tgid == c.tgid, c.euid, t.uid[0], t.euid(), c.darf)
 }
 
+/// `setpriority(PRIO_PROCESS, id, nice)`: another owner's thread is `EPERM`; lower than `RLIMIT_NICE`
+/// allows without the right is `EACCES` (`rlimit::regel`).
+fn set_nice(id: u64, nice: i8) -> i64 {
+    let Some(c) = caller() else { return -ESRCH };
+    target(&mut PROCS.lock(), id, |p| {
+        if !owner_ok(&c, p) {
+            -EPERM
+        } else if !crate::rlimit::regel::nice_erlaubt(c.nice, p.tune.nice, nice, c.darf) {
+            -EACCES
+        } else {
+            p.tune.nice = nice;
+            0
+        }
+    })
+    .unwrap_or(-ESRCH)
+}
+
 fn set_policy(id: u64, policy: u64, rt: u64) -> i64 {
     // SCHED_RESET_ON_FORK (0x4000_0000) is accepted and not modelled
     let policy = policy & !0x4000_0000;
@@ -160,22 +177,7 @@ pub fn call(nr: u64, a: [u64; 6]) -> Option<i64> {
         // getpriority/setpriority(PRIO_PROCESS, id): the raw call returns 20 − nice
         140 | 141 if a[0] != 0 => -EINVAL,
         140 => target(&mut PROCS.lock(), a[1], |p| 20 - p.tune.nice as i64).unwrap_or(-ESRCH),
-        141 => {
-            let nice = (a[2] as i32).clamp(-20, 19) as i8;
-            let Some(c) = caller() else { return Some(-ESRCH) };
-            // another owner's thread: EPERM; lower than RLIMIT_NICE allows without the right: EACCES
-            target(&mut PROCS.lock(), a[1], |p| {
-                if !owner_ok(&c, p) {
-                    -EPERM
-                } else if !crate::rlimit::regel::nice_erlaubt(c.nice, p.tune.nice, nice, c.darf) {
-                    -EACCES
-                } else {
-                    p.tune.nice = nice;
-                    0
-                }
-            })
-            .unwrap_or(-ESRCH)
-        }
+        141 => set_nice(a[1], (a[2] as i32).clamp(-20, 19) as i8),
         // sched_setparam / sched_setscheduler: the priority comes in a `struct sched_param`
         // (the process table is let go before the next step takes it again: a lock taken in the
         // head of a `match` is held through its arms)

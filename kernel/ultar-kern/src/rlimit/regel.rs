@@ -12,17 +12,17 @@ pub fn laenge_erlaubt(grenze: u64, jetzt: u64, neu: u64) -> bool {
     neu <= jetzt || grenze == INF || neu <= grenze
 }
 
-/// `RLIMIT_FSIZE` beim Schreiben von `n` Bytes ab `start` (`write`, `pwrite`, `writev`,
-/// `copy_file_range`; Linux `generic_write_check_limits`): `Ok(m)` mit `m ≤ n` (gekürzt bis zur
-/// Grenze), `Err(())` = schon an oder über der Grenze und `n > 0` (`EFBIG` und `SIGXFSZ`).
-pub fn schreiben_kuerzen(grenze: u64, start: u64, n: usize) -> Result<usize, ()> {
+/// `RLIMIT_FSIZE` beim Schreiben von `n` Bytes ab `start` (`write`, `pwrite`, `writev`; Linux
+/// `generic_write_check_limits`): `Some(m)` mit `m ≤ n` (gekürzt bis zur Grenze), `None` = schon an oder
+/// über der Grenze und `n > 0` (`EFBIG` und `SIGXFSZ`).
+pub fn schreiben_kuerzen(grenze: u64, start: u64, n: usize) -> Option<usize> {
     if grenze == INF {
-        return Ok(n);
+        return Some(n);
     }
     if start >= grenze {
-        return if n > 0 { Err(()) } else { Ok(0) };
+        return if n > 0 { None } else { Some(0) };
     }
-    Ok(n.min((grenze - start).min(usize::MAX as u64) as usize))
+    Some(n.min((grenze - start).min(usize::MAX as u64) as usize))
 }
 
 /// Darf ein Prozess seine Nettigkeit von `alt` auf `neu` setzen (`setpriority`; Linux `can_nice`)?
