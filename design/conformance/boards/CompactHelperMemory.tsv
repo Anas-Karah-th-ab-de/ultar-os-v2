@@ -1,0 +1,11 @@
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+CompactHelperMemory	1	mobile.status	button	الإعدادات السريعة	0	-	12	0	115.66	32	245,246,248	360	800	light	ar	44	18
+CompactHelperMemory	2	assistant.back	button	رجوع	0	-	300	44	44	44	245,246,248	360	800	light	ar	44	306
+CompactHelperMemory	3	assistant.memory.edit	button	تعديل: رمز باب المكتب يتغيّر كل شهر	0	-	110.13	233.97	69.41	32	255,255,255	360	800	light	ar	44	116.13
+CompactHelperMemory	4	assistant.memory.forget	button	نسيان: رمز باب المكتب يتغيّر كل شهر	0	-	33	233.97	69.13	32	255,255,255	360	800	light	ar	44	39
+CompactHelperMemory	5	assistant.memory.edit	button	تعديل: مقاس ورق الطابعة A4	0	-	110.13	311.75	69.41	32	255,255,255	360	800	light	ar	44	116.13
+CompactHelperMemory	6	assistant.memory.forget	button	نسيان: مقاس ورق الطابعة A4	0	-	33	311.75	69.13	32	255,255,255	360	800	light	ar	44	39
+CompactHelperMemory	7	assistant.memory.edit	button	تعديل: الاتصال بالبنك	0	-	110.13	455.53	69.41	32	255,255,255	360	800	light	ar	44	116.13
+CompactHelperMemory	8	assistant.memory.forget	button	نسيان: الاتصال بالبنك	0	-	33	455.53	69.13	32	255,255,255	360	800	light	ar	44	39
+CompactHelperMemory	9	assistant.memory.clear	button	نسيان الكل	0	-	16	700	328	32	255,255,255	360	800	light	ar	44	22
+CompactHelperMemory	10	mobile.home	button	الشاشة الرئيسية	0	-	0	756	360	44	245,246,248	360	800	light	ar	44	6
