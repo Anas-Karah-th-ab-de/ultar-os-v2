@@ -5,7 +5,8 @@
 #   65535 Ports, UDP/Ping, 15 000 kaputte Rahmen, ARP-Flut, SYN-Flut → nichts darf erreichbar sein (auch nicht der
 #   Port, der nur für einen anderen Benutzer offen ist), der Kern darf nicht abstürzen.
 # Phase 2 (Port 8080 für alle geöffnet): echte Verbindung geht, SYN-Flut auf den offenen Port, blind eingeschleuste
-#   RSTs → der Dienst bleibt erreichbar. Danach: Speicher stabil, Kern antwortet.
+#   RSTs, 3000 halboffene Verbindungen mit RST (nmap -sS, N-12) → der Dienst bleibt erreichbar, keine Verbindung
+#   bleibt als CLOSE zurück. Danach: Speicher stabil, Kern antwortet.
 #   tools/kern-test/angriff-test.sh   (als root oder mit sudo ohne Passwort: Brücke, tap und Namensraum des
 #   Angreifers; QEMU selbst läuft als der Aufrufer). IMG=<ESP-Abbild> (sonst baut scripts/build-kern.sh eins).
 #   Urteil: „ANGRIFF: ALLES OK“; ci.sh ruft es auf (ANGRIFF=0 überspringt es). Dauer etwa 4 Minuten.
@@ -30,12 +31,12 @@ c() { if eval "$2"; then echo "OK      $1"; ok=$((ok+1)); else echo "FEHLER  $1"
 j() { python3 -c "import json,sys;d=json.load(open('$1'));print($2)"; }
 
 # Kern-Seite: Adresse, dann lauscher – Speicher vorher, Port 8080 nur für Benutzer 4242, Dienst; nach 150 s 8080 für
-# alle (PHASE2), nach weiteren 55 s Speicher, Sicherheit und Brandmauer, KERN-42-LEBT
+# alle (PHASE2), nach weiteren 75 s Speicher, Sicherheit und Brandmauer, KERN-42-LEBT
 NETDEV="tap,id=n,ifname=uvktap,script=no,downscript=no" NIC=e1000 SMP="${SMP:-4}" MEM=1024 WAIT=330 \
 timeout 600 python3 tools/kern-test/qtest.py "$IMG" \
   "ipfest 10.79.0.2/24 10.79.0.1" \
   "sicherheit" \
-  "/bin/lauscher 150 55" \
+  "/bin/lauscher 150 75" \
   > $T/qemu.txt 2>&1 &
 Q=$!
 
@@ -52,6 +53,10 @@ grep -aq "^PHASE2" $T/qemu.txt && echo "WARNUNG: Phase 1 dauerte zu lange" > $T/
 for i in $(seq 300); do grep -aq "^PHASE2" $T/qemu.txt && break; sleep 1; done
 sleep 1
 A hallo 10.79.0.2 8080 8 > $T/hallo2.json
+# before the SYN flood: its half-open connections (from senders that never answer) fill the 64 places per port for
+# minutes, and then the kernel answers statelessly (cookie) – the half-open connections ended by RST need the places
+A synrst 10.79.0.2 e0 3000 8080 > $T/synrst.json
+A hallo 10.79.0.2 8080 8 > $T/hallo4.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn2.json
 A hallo 10.79.0.2 8080 8 > $T/hallo3.json
 A rstflut 10.79.0.2 e0 3000 8080 > $T/rst.json
@@ -69,11 +74,13 @@ c "15 000 kaputte Rahmen, 10 000 ARP, 10 000 SYN, ARP-Flut, SYN-Flut überstande
 c "geöffneter Port erreichbar" "grep -q '\"hallo\"' $T/hallo2.json"
 c "nach SYN-Flut auf den offenen Port weiter erreichbar" "grep -q '\"hallo\"' $T/hallo3.json"
 c "3000 blind eingeschleuste RST trennen die Verbindung nicht" "grep -q '\"hallo\"' $T/rst.json"
+# N-12 (HW-13, Beelink G1): a half-open connection ended by RST stayed CLOSE until the next start
+c "3000 halboffene Verbindungen mit RST (wie nmap -sS): keine bleibt zurück, Dienst erreichbar" "grep -q '\"hallo\"' $T/hallo4.json && [ \"\$(grep -a '^TCP-GESCHLOSSEN' $T/qemu.txt | tail -1 | awk '{print \$2}')\" -lt 16 ]"
 c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]')\" = '[8080]' ]"
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"
 c "Kern lebt und antwortet" "grep -aq KERN-42-LEBT $T/qemu.txt"
-grep -a "verworfen" $T/qemu.txt | tail -1
+grep -a "verworfen" $T/qemu.txt | tail -1; grep -a "^TCP-GESCHLOSSEN" $T/qemu.txt | tail -1
 cat $T/zeiten.txt
 echo "$ok bestanden, $fehl fehlgeschlagen"
 if [ $fehl -eq 0 ]; then echo "ANGRIFF: ALLES OK"; else tail -30 $T/qemu.txt; echo "ANGRIFF: FEHLER"; exit 1; fi
