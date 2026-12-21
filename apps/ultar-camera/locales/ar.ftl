@@ -46,6 +46,7 @@ camera.hint.video = مفتاح المسافة أو الإدخال يبدأ ال�
 camera.mic.asking = جارٍ طلب الإذن باستخدام الميكروفون …
 camera.hint.code = ضع رمز QR أمام الكاميرا.
 camera.recording = تسجيل {time}
+camera.recording.silent = تسجيل {time} · فيديو بلا صوت
 camera.copied = تم النسخ.
 camera.pair = إقران
 camera.pair.found = رمز إقران جهاز في الترابط: {code}

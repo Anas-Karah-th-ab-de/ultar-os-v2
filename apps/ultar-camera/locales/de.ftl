@@ -42,6 +42,7 @@ camera.hint.video = Leertaste oder Eingabe startet und beendet die Aufnahme. Ton
 camera.mic.asking = Frage nach dem Mikrofon …
 camera.hint.code = Halte einen QR-Code ins Bild.
 camera.recording = Aufnahme {time}
+camera.recording.silent = Aufnahme {time} · Video ohne Ton
 camera.copied = Kopiert.
 camera.pair = Koppeln
 camera.pair.found = Kopplungscode eines Geräts im Verbund: {code}

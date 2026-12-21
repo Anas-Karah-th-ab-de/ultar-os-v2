@@ -288,7 +288,8 @@ impl CameraApp {
         self.wish.take()
     }
 
-    pub(crate) fn notice_label(&self) -> Label {
+    /// What the line beside the buttons shows.
+    pub fn notice_label(&self) -> Label {
         match &self.notice {
             Notice::Ready => match (self.mode, &self.live.code) {
                 (Mode::Photo, _) => Label::key("camera.hint.photo"),
@@ -305,7 +306,15 @@ impl CameraApp {
             },
             Notice::Recording(secs) => {
                 let time = format!("{:02}:{:02}", secs / 60, secs % 60);
-                Label::key_with("camera.recording", &[("time", &time)])
+                // after "Don't allow" (or a microphone taken back) the line says so (board
+                // CameraMic: "video without sound")
+                let silent = self.mic.ask.is_some() && !self.recording_sound();
+                let key = if silent {
+                    "camera.recording.silent"
+                } else {
+                    "camera.recording"
+                };
+                Label::key_with(key, &[("time", &time)])
             }
             Notice::Copied => Label::key("camera.copied"),
             Notice::AskingMic => Label::key("camera.mic.asking"),

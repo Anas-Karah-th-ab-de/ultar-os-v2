@@ -22,7 +22,9 @@ use std::time::Duration;
 use ultar_bus::messages::audio::{
     AudioOutcome, AudioReply, ForgetMic, MicAllowed, MicApps, MicAppsReply, PrepareMic,
 };
-use ultar_bus::messages::sysdialog::{AskPermission, Decision, Permission, CALL_TIMEOUT_MS};
+use ultar_bus::messages::sysdialog::{
+    AskPermission, Decision, Permission, CALL_TIMEOUT_MS, REASON_VIDEO_SOUND,
+};
 use ultar_bus::{Client, IncomingRequest};
 use ultar_service::log::{Level, Record};
 use ultar_svckit::Bus;
@@ -184,7 +186,8 @@ impl AudioService {
             // app chose
             app_name: format!("app.{app}"),
             permission: Permission::Microphone,
-            reason: None,
+            // the board CameraMic: "Record sound with the video", two answers
+            reason: Some(ultar_bus::Text::key(REASON_VIDEO_SOUND)),
         };
         self.mic_questions.push(app.clone());
         let started = bus.later(move |client: &Client| {

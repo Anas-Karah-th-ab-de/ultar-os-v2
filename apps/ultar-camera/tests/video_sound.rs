@@ -228,3 +228,37 @@ fn after_a_no_videos_are_silent_and_nobody_asks_again() {
     }
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// The clicks of the boards CameraMic and CompactCameraMic on the camera itself: `camera.mode`
+/// chooses Video, `camera.record` starts (the question runs, then the recording) and stops; after
+/// "Don't allow" the line says "video without sound" (the answers `perm.allow` and `perm.deny`
+/// are the system dialog's: platform/ultar-desktop/tests/mic_question.rs, ultar-mobile
+/// tests/dialog_clicks.rs).
+#[test]
+fn the_board_clicks_record_and_name_a_silent_video() {
+    let dir = root("video-sound-clicks");
+    let feed = Feed::default();
+    let (ask, _) = asking(|| None);
+    let mut app = app(Ok(feed.clone()), Places::in_areas(&dir)).with_mic(ask);
+    act(&mut app, "camera.mode", ActionKind::Selected(1));
+    feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(Instant::now()).unwrap();
+    act(&mut app, "camera.record", ActionKind::Activated);
+    let until = Instant::now() + Duration::from_secs(10);
+    while !app.recording() {
+        assert!(Instant::now() < until, "the recording never started");
+        std::thread::sleep(Duration::from_millis(5));
+        app.poll(Instant::now()).unwrap();
+    }
+    let silent = Label::key_with("camera.recording.silent", &[("time", "00:00")]);
+    assert_eq!(
+        app.notice_label(),
+        silent,
+        "the line says \"video without sound\""
+    );
+    feed.0.borrow_mut().push_back(sheet_jpeg());
+    app.poll(Instant::now()).unwrap();
+    act(&mut app, "camera.stop", ActionKind::Activated);
+    assert!(!app.recording());
+    std::fs::remove_dir_all(dir).unwrap();
+}

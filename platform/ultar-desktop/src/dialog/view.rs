@@ -111,6 +111,25 @@ fn permission(
     let row = view
         .ui
         .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    if ultar_bus::messages::sysdialog::two_choices(p) {
+        // board CameraMic: "Don't allow: video without sound" and "Allow" (kept; taken back
+        // in Settings › Apps) – no "this time"
+        let deny = button(
+            view,
+            row,
+            "dialog.deny_video_silent",
+            ButtonVariant::Plain,
+            Target::Deny,
+        )?;
+        button(
+            view,
+            row,
+            "dialog.allow",
+            ButtonVariant::Primary,
+            Target::AllowAlways,
+        )?;
+        return Ok(deny);
+    }
     let deny = button(view, row, "dialog.deny", ButtonVariant::Plain, Target::Deny)?;
     button(
         view,

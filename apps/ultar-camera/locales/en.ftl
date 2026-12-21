@@ -42,6 +42,7 @@ camera.hint.video = Space or Enter starts and stops the recording. Sound only if
 camera.mic.asking = Asking for the microphone …
 camera.hint.code = Hold a QR code into the picture.
 camera.recording = Recording {time}
+camera.recording.silent = Recording {time} · video without sound
 camera.copied = Copied.
 camera.pair = Pair
 camera.pair.found = Pairing code of a mesh device: {code}
