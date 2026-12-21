@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Design conformance of the phone app: distil the boards PhoneDial, PhoneIncoming and
-PhoneInCall into `design/conformance/phone.tsv`.
+"""Design conformance of the phone app: distil the boards PhoneDial, PhoneIncoming,
+PhoneInCall and the contacts (PhoneContacts, CompactContacts; OFFEN-PLAN 1.8) into
+`design/conformance/phone.tsv`.
 
 For every clickable element (`data-act`) of the three boards it records the box of what is
 painted (the element itself, or its painted container such as the number field), and the board
@@ -21,7 +22,7 @@ import sys
 
 from PIL import Image
 
-BOARDS = ["PhoneDial", "PhoneIncoming", "PhoneInCall"]
+BOARDS = ["PhoneDial", "PhoneIncoming", "PhoneInCall", "PhoneContacts", "CompactContacts"]
 
 
 def px(im, x, y):
