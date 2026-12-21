@@ -21,7 +21,7 @@ fn ask(permission: Permission, reason: Option<&str>) -> Dialogs {
     d
 }
 
-fn names(d: &Dialogs, lang: Lang) -> (Vec<Target>, Vec<String>) {
+fn answers(d: &Dialogs, lang: Lang) -> (Vec<Target>, Vec<String>) {
     let tr = ultar_desktop::i18n::translator(lang).unwrap();
     let mut view = build(d, 0, Look::new(lang, ThemeKind::Light), &tr)
         .unwrap()
@@ -43,7 +43,7 @@ fn names(d: &Dialogs, lang: Lang) -> (Vec<Target>, Vec<String>) {
 #[test]
 fn the_microphone_for_the_video_has_two_answers() {
     let d = ask(Permission::Microphone, Some(REASON_VIDEO_SOUND));
-    let (targets, names) = names(&d, Lang::En);
+    let (targets, names) = answers(&d, Lang::En);
     assert!(targets.contains(&Target::Deny) && targets.contains(&Target::AllowAlways));
     assert!(
         !targets.contains(&Target::AllowOnce),
@@ -56,9 +56,9 @@ fn the_microphone_for_the_video_has_two_answers() {
         .iter()
         .any(|n| n.starts_with("Record sound with the video")));
     // the board's Arabic and the German texts are there too
-    let (_, ar) = names(&d, Lang::Ar);
+    let (_, ar) = answers(&d, Lang::Ar);
     assert!(ar.iter().any(|n| n == "عدم السماح: فيديو بلا صوت"), "{ar:?}");
-    let (_, de) = names(&d, Lang::De);
+    let (_, de) = answers(&d, Lang::De);
     assert!(
         de.iter()
             .any(|n| n.starts_with("Ton mit dem Video aufnehmen")),
@@ -74,7 +74,7 @@ fn other_questions_keep_three_answers() {
         ask(Permission::Microphone, None),
         ask(Permission::Camera, Some(REASON_VIDEO_SOUND)),
     ] {
-        let (targets, _) = names(&d, Lang::En);
+        let (targets, _) = answers(&d, Lang::En);
         assert!(targets.contains(&Target::AllowOnce), "{targets:?}");
     }
 }
