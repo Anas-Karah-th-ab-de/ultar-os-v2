@@ -56,6 +56,13 @@ impl<E: WebEngine> Browser<E> {
         self.state.page.copy.take()
     }
 
+    /// What a page copied: the window offers it to the system's clipboard.
+    pub(super) fn copied(&mut self, text: String) {
+        if !text.is_empty() {
+            self.state.page.copy = Some(text);
+        }
+    }
+
     /// The picker is open for a picture to be saved.
     pub(super) fn picking_save(&self) -> bool {
         matches!(self.state.page.saving, Some(Saving::Picking { .. }))

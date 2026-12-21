@@ -66,9 +66,7 @@ impl<E: WebEngine> Browser<E> {
             EngineEvent::TextField { tab, field } => self.page_text_field(tab, field),
             EngineEvent::PageAsk { tab, request, ask } => self.page_ask(tab, request, ask)?,
             EngineEvent::PageContext(c) => self.page_context(c)?,
-            // the window offers it to the system's clipboard
-            EngineEvent::Copied { text } if !text.is_empty() => self.state.page.copy = Some(text),
-            EngineEvent::Copied { .. } => {}
+            EngineEvent::Copied { text } => self.copied(text),
             EngineEvent::Crashed { tab } => {
                 self.page_text_field(tab, None);
                 if let Some(t) = self.state.tabs.by_engine(tab) {
