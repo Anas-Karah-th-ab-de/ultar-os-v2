@@ -5,6 +5,7 @@ mobile.app.browser = Browser
 mobile.app.camera = Kamera
 mobile.app.tasks = Aufgaben
 mobile.app.disks = Datenträger
+mobile.app.manual = Handbuch
 mobile.app.doc = Textverarbeitung
 mobile.app.editor = Texteditor
 mobile.app.files = Dateien

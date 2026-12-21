@@ -609,6 +609,7 @@ desk.app.media = الوسائط
 desk.app.images = الصور
 desk.app.tasks = المهام
 desk.app.disks = الأقراص
+desk.app.manual = دليل الاستخدام
 dialog.view.title = يريد {name} رؤية هذه الشاشة والتحكم بها
 dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، كل ما على هذه الشاشة ويمكنه الكتابة والنقر هنا. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
 dialog.view.accept = سماح
