@@ -1,6 +1,6 @@
 # ultar-audiod: der Tonserver (Mischer, Mikrofon, Anruf-Vorrang, Echo-Unterdrückung)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
+Stand: 21.12.2026 (Kamera-Mikrofon mit Systemfrage, Servo-Host entfernt; Zweig `offen/ent1-entscheidungen`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
 
 ## Zweck
 
@@ -27,7 +27,7 @@ und entfernt auf Wunsch das Echo. Kein anderer Dienst und keine App hält das Re
   reines Mikrofon-Gerät, wenn eines steckt, sonst die Karte, die spielt.
 
 Im Abbild (`rootfs/etc/ultar/services/audiod.toml`): Benutzer 823, Gruppe 830, Recht `sound`, Zustand in
-`/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.foreign:profile`.
+`/data/ultar/audio`, `--streams system.calld:829,system.mediad:824,app.browser:launcher,app.camera:launcher,app.foreign:profile`.
 
 ### Strom-Protokoll (`system/core/ultar-audio-stream`, Crate `ultar-audio-stream`)
 
@@ -112,8 +112,17 @@ offenem Strom (Wiedergabe oder Aufnahme) – ein fremdes Programm mit seiner eig
 | `calld` (SIM, ID, Mesh-Relais) | Klasse Anruf, beides, 16 kHz mono, Echo-Unterdrückung | `src/pcm.rs`: `PcmAudio` ist ein Strom; `--audio SOCKET` (Standard `/run/ultar/audio/system.calld.sock`); Mesh-Gast: `StreamTap` (48 kHz mono, Anruf, Echo-Unterdrückung); `--mesh-modem-pcm` bleibt ein eigener Knoten (Modem, kein Mikrofon) |
 | `mediad` (dort abspielen) | Medien, spielen, 48 kHz mono | `StreamSink`; `--there-sink SOCKET`; kein Recht `sound` |
 | `voiced` | Bus: `audio.capture`/`audio.mic`/`audio.play` | Leihe wird alle 20 s erneuert; Prozess-Test gegen den **echten** `audiod` |
-| `servo-host` | Medien, spielen, 48 kHz Stereo | `src/pcm.rs`, `src/media/gst.rs`; `--audio-socket`; liegt der Socket nicht in einem Ordner der Zelle, wird die Zelle abgelehnt |
+| `apps/ultar-camera` | Medien, aufnehmen, 48 kHz mono | `src/mic.rs`; Ton eines Videos nur nach Ja im Systemdialog (siehe unten „Mikrofon der Kamera-App“) |
 | `apps/ultar-web` | Medien, spielen | `src/media/sink.rs`; Manifest ohne Kernel-Recht |
+
+**Mikrofon der Kamera-App** (OFFEN-PLAN 4.1c, Entscheidung des Inhabers 21.12.2026, `src/mic_apps.rs`): die App hat
+den Socket `app.camera.sock` (`app.camera:launcher`), aber selbst kein `audio.capture`. Die Bus-Regel `app.camera.mic`
+(kein Programm hat diese Kennung, wie `app.foreign.mic`) sagt nur, dass sie überhaupt aufnehmen darf; dann lässt die
+Engine ihren Aufnahme-Strom nur zu, solange die Person es erlaubt (die Benutzer-ID der App steht dann in den
+`Members` ihres Sockets; Zurücknehmen beendet eine laufende Aufnahme wie bei `app.foreign`). Vor einer Aufnahme ruft
+die App `audio.prepare_mic`; beim ersten Mal fragt `audiod` im Systemdialog (`sysdialog.permission`, Mikrofon, auf einem
+Hilfsfaden). „Immer“ steht in `/data/ultar/audio/mic-apps` (eine Kennung je Zeile), „Dieses Mal“ gilt bis zum Ende
+ihrer Ströme, „Nein“ und keine Antwort behalten nichts.
 
 Die **Einstellung Mono** (`accessibility.mono_audio`) wirkt im Mischer von `audiod` (beide Kanäle in jeden
 Lautsprecher, für alle Ströme); `audiod` liest und abonniert sie über den Bus. Der Kernel-Schalter
@@ -227,7 +236,8 @@ Budget: Wiedergabe ≤ 40 ms, Aufnahme ≤ 30 ms. Gemessen wird nur, was Softwar
 Dienstes `launcher`, alle 60 s,
    bis dahin alle 5 s); keine feste ID. `ultar-web` legt den Socket als `audio.sock` in den
    Ordner der Seitenzelle und leitet ihn mit einem Relay (`media/relay.rs`) unter der Benutzer-ID
-   des Browsers an `app.browser.sock` weiter. Beweis: `tests/browser_sound.rs` (ignoriert ohne
+   des Browsers an `app.browser.sock` weiter (die Seitenzelle war die des am 21.12.2026 entfernten Servo-Hosts; der
+   WPE-Host baut keine Zelle und spielt direkt in `app.browser.sock`).
 Auf dem Ultar-Kern ist der Weg nicht belegt: ein Peer, den der Kern im Pid-Namensraum von `audiod` nicht sieht
 (Prozess-ID 0), wird abgewiesen; eine Seitenzelle mit eigenem Pid-Namensraum braucht dafür eine Lösung.
 
@@ -268,7 +278,7 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
   der Strom geht weiter) und -Überlauf (was sich in der Karte staute, während niemand aufnahm, wird
   verworfen).
 * `ultar-voiced/tests/process.rs`: echte `ultar-voiced`- und `ultar-audiod`-Prozesse.
-* `ultar-call`, `ultar-mediad` (Stand-in-Server mit Hello und Antwort), `servo-host`, `ultar-web`:
+* `ultar-call`, `ultar-mediad` (Stand-in-Server mit Hello und Antwort), `ultar-web`:
   Strom-Sinks gegen einen Stand-in-Server; `ultar-init`: nur `audiod` hält `sound`.
 * `audio.inputs`/`audio.set_input`: 2 Tests in `src/inputs.rs`.
 * ALSA: Einheitentests (Ioctl-Nummern gegen die Kopfdatei des Kerns, Aufbau der `snd_pcm_hw_params`, Treiber
@@ -281,11 +291,14 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
   Karte kommen **0,500** Amplitude an; ein Ton am anderen Ende der Mikrofon-Seite erreicht einen
   aufnehmenden Client mit **0,500** (je 2 s gemessen). `snd-aloop` wurde nur auf .12 geladen und danach
   wieder entladen.
-* Browser: `tests/browser_sound.rs` (ignoriert ohne
-   `ULTAR_WEB_ENGINE`, `ULTAR_SOUND_PAGE`): der echte Servo-Host spielt das `<audio>` einer
-   Seite (880-Hz-WAV, Tor-Proxy-Port, `.onion`), `audiod` nimmt auf einer Fake-Karte auf. Auf
-   192.168.100.12 ohne Zelle: 24 s auf der Karte, 880 Hz Amplitude 0,500, Spitze 0,501; **in der
-   Seitenzelle** (eigene Namensräume, kein Netz): 25 s, 880 Hz Amplitude 0,500, Spitze 0,501.
+* Kamera-Mikrofon: `tests/camera_mic_process.rs` (Linux 21.12.2026, echter Dienst, Starter und Systemdialog als
+  Stand-ins): vor dem Ja und nach „Nein“ wird der Aufnahme-Strom von `app.camera.sock` mit `Denied` abgewiesen;
+  „Dieses Mal“ lässt aufnehmen (Mikrofon kommt an) und endet mit dem letzten Strom; „Immer“ wird behalten und nicht
+  erneut gefragt; Gegenprobe ohne `app.camera.mic` in der Regel: nie Aufnahme, keine Frage. `src/mic_apps.rs`
+  Einheitentests (Datei, „Dieses Mal“, Kennungen).
+* Browser: der Test mit dem echten Servo-Host (`tests/browser_sound.rs`) ist mit dem Host am 21.12.2026 entfernt
+  (Entscheidung des Inhabers: WPE ist die einzige Engine, OFFEN-PLAN 2.10); Ton des WPE-Hosts siehe
+  `integration/wpe-engine.md`.
 * Nicht belegt: eine echte Lautsprecher-/Mikrofon-Hardware, Hotplug der ALSA-Karte, Ton-Ausgabe am Beelink.
 
 ## Offen

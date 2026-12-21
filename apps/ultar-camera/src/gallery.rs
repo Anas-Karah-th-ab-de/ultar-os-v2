@@ -128,7 +128,8 @@ pub fn first_picture(avi: &[u8]) -> Option<Vec<u8>> {
         let m = m as usize;
         (avi.get(m..m + 4)? == b"movi" && avi.get(m + 4..m + 8)? == b"00dc").then_some(m)
     };
-    let movi = at(crate::video::movi_start()).or_else(|| at(crate::video::movi_start_with_sound()))?;
+    let movi =
+        at(crate::video::movi_start()).or_else(|| at(crate::video::movi_start_with_sound()))?;
     let len = u32::from_le_bytes(avi.get(movi + 8..movi + 12)?.try_into().ok()?) as usize;
     let jpeg = avi.get(movi + 12..movi + 12 + len)?;
     ultar_mjpeg::with_tables(jpeg)

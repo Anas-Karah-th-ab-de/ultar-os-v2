@@ -548,7 +548,11 @@ fn a_video_has_sound_only_after_the_yes() {
     act(&mut app2, "camera.mode", ActionKind::Selected(1));
     let avi = record_with(&mut app2, &feed, &dir, 1_796_133_790);
     assert_eq!(u32_at(&avi, 56), 2);
-    assert_eq!(u32_at(&avi, 224 - 12 + 20 + 32), 480, "only what came before");
+    assert_eq!(
+        u32_at(&avi, 224 - 12 + 20 + 32),
+        480,
+        "only what came before"
+    );
     // no: silent like before, and not asked again
     let asked = Arc::new(AtomicUsize::new(0));
     let n = asked.clone();

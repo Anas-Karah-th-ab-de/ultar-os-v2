@@ -60,7 +60,12 @@ impl Bench {
         let world = World::new(
             tag,
             policy,
-            &["system.audiod", "system.launcher", "system.sysdialog", "app.camera"],
+            &[
+                "system.audiod",
+                "system.launcher",
+                "system.sysdialog",
+                "app.camera",
+            ],
         );
         let (sockets, card) = (world.subdir("sock"), world.subdir("card"));
         let (play, capture) = (card.join("play.pcm"), card.join("capture.pcm"));
@@ -85,7 +90,10 @@ impl Bench {
         world.serve("system.sysdialog", "sysdialog", move |request| {
             let ask = request.decode::<AskPermission>().unwrap();
             assert_eq!(ask.permission, Permission::Microphone);
-            assert_eq!((ask.app_id.as_str(), ask.app_name.as_str()), ("camera", "app.camera"));
+            assert_eq!(
+                (ask.app_id.as_str(), ask.app_name.as_str()),
+                ("camera", "app.camera")
+            );
             n.fetch_add(1, Ordering::SeqCst);
             match *a.lock().unwrap() {
                 Some(decision) => {
@@ -151,7 +159,10 @@ impl Bench {
 fn the_camera_records_only_after_a_yes_in_the_system_dialog() {
     let b = Bench::start("cammic", &format!("{BASE}{MIC}"));
     // let in once the launcher named its user id; before any yes it may not record
-    assert!(wait_until(WAIT * 2, || b.refused()), "never let in or never refused");
+    assert!(
+        wait_until(WAIT * 2, || b.refused()),
+        "never let in or never refused"
+    );
     // no: still refused, and asked again at the next recording
     assert!(!b.prepare(Decision::Deny));
     assert!(b.refused());
@@ -180,7 +191,11 @@ fn the_camera_records_only_after_a_yes_in_the_system_dialog() {
     assert!(first.is_ok());
     drop(first);
     assert!(b.prepare(Decision::Deny), "always is kept");
-    assert_eq!(b.asked.load(Ordering::SeqCst), 3, "asked although allowed always");
+    assert_eq!(
+        b.asked.load(Ordering::SeqCst),
+        3,
+        "asked although allowed always"
+    );
     assert!(b.record().is_ok());
 }
 
@@ -189,8 +204,15 @@ fn the_camera_records_only_after_a_yes_in_the_system_dialog() {
 #[test]
 fn without_the_policy_rule_the_camera_never_records() {
     let b = Bench::start("cammic-no", BASE);
-    assert!(wait_until(WAIT * 2, || b.refused()), "never let in or never refused");
+    assert!(
+        wait_until(WAIT * 2, || b.refused()),
+        "never let in or never refused"
+    );
     assert!(!b.prepare(Decision::AllowAlways));
-    assert_eq!(b.asked.load(Ordering::SeqCst), 0, "asked for an app that may not record");
+    assert_eq!(
+        b.asked.load(Ordering::SeqCst),
+        0,
+        "asked for an app that may not record"
+    );
     assert!(b.refused());
 }

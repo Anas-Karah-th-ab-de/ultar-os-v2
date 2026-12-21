@@ -109,7 +109,9 @@ fn header(
     // has an index (0x10); one or two streams
     le(
         &mut o,
-        &[56, micros, 0, 0, 0x10, frames, 0, streams, 0, w, h, 0, 0, 0, 0],
+        &[
+            56, micros, 0, 0, 0x10, frames, 0, streams, 0, w, h, 0, 0, 0, 0,
+        ],
     );
     o.extend_from_slice(b"LIST");
     le(&mut o, &[116]);
@@ -233,7 +235,10 @@ impl<W: Write + Seek> Recorder<W> {
         if whole == 0 {
             return Ok(());
         }
-        let bytes: Vec<u8> = samples[..whole].iter().flat_map(|s| s.to_le_bytes()).collect();
+        let bytes: Vec<u8> = samples[..whole]
+            .iter()
+            .flat_map(|s| s.to_le_bytes())
+            .collect();
         self.chunk(*b"01wb", &bytes)?;
         sound.frames += (whole / channels) as u32;
         self.sound = Some(sound);
@@ -255,7 +260,13 @@ impl<W: Write + Seek> Recorder<W> {
         let each = (micros / u64::from(frames.max(1))).clamp(1, 10_000_000) as u32;
         let (w, h) = self.size;
         self.out.seek(SeekFrom::Start(0))?;
-        let head = header(w, h, (frames, each), (self.bytes, idx.len() as u32), self.sound);
+        let head = header(
+            w,
+            h,
+            (frames, each),
+            (self.bytes, idx.len() as u32),
+            self.sound,
+        );
         self.out.write_all(&head)?;
         self.out.flush()?;
         Ok(self.out)
@@ -328,7 +339,11 @@ mod tests {
         assert_eq!((rec.frames(), rec.sound_frames()), (2, 483));
         let file = rec.finish(66_666).unwrap().into_inner();
         assert_eq!(u32_at(&file, 4) as usize, file.len() - 8, "the whole file");
-        assert_eq!(u32_at(&file, 16) as usize, HEADER_SOUND as usize - 32, "hdrl");
+        assert_eq!(
+            u32_at(&file, 16) as usize,
+            HEADER_SOUND as usize - 32,
+            "hdrl"
+        );
         assert_eq!(u32_at(&file, 56), 2, "two streams");
         assert_eq!(u32_at(&file, 48), 2, "pictures");
         // the sound's stream list after the video's
@@ -337,11 +352,18 @@ mod tests {
         assert_eq!(&file[s + 8..s + 16], b"strlstrh");
         assert_eq!(&file[s + 20..s + 24], b"auds");
         let strh = s + 20;
-        assert_eq!((u32_at(&file, strh + 20), u32_at(&file, strh + 24)), (2, 96_000));
+        assert_eq!(
+            (u32_at(&file, strh + 20), u32_at(&file, strh + 24)),
+            (2, 96_000)
+        );
         assert_eq!(u32_at(&file, strh + 32), 483, "frames of sound");
         let strf = s + 8 + 4 + 8 + 56;
         assert_eq!(&file[strf..strf + 4], b"strf");
-        assert_eq!(u16::from_le_bytes([file[strf + 8], file[strf + 9]]), 1, "PCM");
+        assert_eq!(
+            u16::from_le_bytes([file[strf + 8], file[strf + 9]]),
+            1,
+            "PCM"
+        );
         assert_eq!(u32_at(&file, strf + 12), 48_000);
         let movi = movi_start_with_sound() as usize;
         assert_eq!(&file[movi..movi + 4], b"movi");
@@ -349,7 +371,9 @@ mod tests {
         // the index names all four chunks in order, each where it is
         let idx = file.len() - 8 - 4 * 16;
         assert_eq!(&file[idx..idx + 4], b"idx1");
-        let names: Vec<&[u8]> = (0..4).map(|n| &file[idx + 8 + n * 16..idx + 12 + n * 16]).collect();
+        let names: Vec<&[u8]> = (0..4)
+            .map(|n| &file[idx + 8 + n * 16..idx + 12 + n * 16])
+            .collect();
         assert_eq!(names, [b"00dc", b"01wb", b"00dc", b"01wb"]);
         let entry = idx + 8 + 16;
         let at = movi + u32_at(&file, entry + 8) as usize;

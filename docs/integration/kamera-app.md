@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
+Stand: 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -73,7 +73,7 @@ Abschlussbericht des Zweigs `ui-umbau/sicher2`.
 | Foto | „Foto aufnehmen“ (auch Leertaste/Eingabe) speichert das JPEG der Kamera unverändert nach Bilder › `Kamera/Foto_JJJJ-MM-TT_hh-mm-ss.jpg` |
 | Dokument scannen | Blatt wird im Bild gesucht und umrandet; „Seite scannen“ entzerrt es zu einer geraden Seite, hellt das Papier auf (Farbe / Grau / Schwarzweiß) und legt die Seite ins Dokument; „Als PDF speichern“ schreibt alle Seiten nach Dokumente › `Scans/Scan_….pdf` (A4, hoch oder quer je Seite); „Seiten verwerfen“ |
 | Ecken von Hand | Im Reiter „Dokument“ lässt sich jede Ecke des Umrisses mit dem Zeiger greifen und ziehen (auch wenn kein Blatt gefunden wurde: Umriss mit Rand als Ausgang); die Suche lässt den Umriss dann in Ruhe, „Blatt neu suchen“ gibt ihn zurück. Ein Umriss, der kein Blatt mehr wäre (gekreuzt, Seite zusammengefallen), wird nicht angenommen |
-| Video | Reiter „Video“: „Aufnahme starten/Stopp“ (auch Leertaste/Eingabe) schreibt die JPEG-Bilder der Kamera unverändert in eine AVI-Datei (Motion-JPEG) nach Videos › `Kamera/Video_….avi`; laufende Sekunden in der Zeile; Reiterwechsel und Schließen beenden die Aufnahme sauber; Ende von selbst bei 3 GiB. **Ohne Ton** |
+| Video | Reiter „Video“: „Aufnahme starten/Stopp“ (auch Leertaste/Eingabe) schreibt die JPEG-Bilder der Kamera unverändert in eine AVI-Datei (Motion-JPEG) nach Videos › `Kamera/Video_….avi`; laufende Sekunden in der Zeile; Reiterwechsel und Schließen beenden die Aufnahme sauber; Ende von selbst bei 3 GiB. **Ton** (Entscheidung des Inhabers 21.12.2026): vor der Aufnahme fragt die App `audio.prepare_mic` (eigener Faden, Zeile „Frage nach dem Mikrofon …“); `ultar-audiod` fragt beim ersten Mal im Systemdialog (Mikrofon). Mit Ja nimmt die App den Aufnahme-Strom ihres Sockets `/run/ultar/audio/app.camera.sock` (48 kHz mono, 16 Bit) als zweiten Strom `01wb` in dieselbe AVI-Datei (`ultar_mjpeg::avi::Recorder::with_sound`, `src/mic.rs`); mit Nein oder ohne Tondienst wie bisher ohne Ton, und die App fragt nicht erneut, solange sie läuft. Nimmt die Person das Mikrofon während der Aufnahme zurück, läuft das Video stumm weiter |
 | Galerie | Neben dem Auslöser (Foto und Video) die neueste Aufnahme als kleines Bild und der Knopf „Galerie“; die Galerie zeigt die Aufnahmen der Kamera (Bilder › `Kamera`, Videos › `Kamera`), neueste zuerst, als Kacheln mit kleinem Bild (Foto selbst, beim Video das erste Bild) und Dateinamen (mit Datum und Uhrzeit); eine Kachel öffnet ein Foto in „Bilder“, ein Video in „Medien“ (`launcher.start` mit der `files://`-Adresse); „Zurück zur Kamera“ oder Esc. Während einer Aufnahme bleibt die Galerie zu. Leer: eigener Text |
 | QR-Code | Reiter „QR-Code“: Code im Bild wird gelesen (`rqrr`), umrandet, sein Text angezeigt; „Text kopieren“ legt ihn in die Zwischenablage. Den Kopplungscode eines Geräts im Verbund (`settings://mesh/pair?device=…&code=…`, streng gelesen mit `PairJoin::from_link`) nennt die App als solchen, zeigt die sechs Ziffern statt der Adresse und öffnet mit „Koppeln“ die Einstellungen (`launcher.start` mit der Adresse); gekoppelt wird erst nach der Bestätigung dort (`docs/integration/ultar-mesh.md`) |
 | Ohne Bild | eigener Text für: keine Kamera, belegt (z. B. Videoanruf), nicht erlaubt, antwortet nicht – je mit „Erneut versuchen“; auch wenn der Strom im Betrieb endet (Kamera abgezogen, Recht entzogen): ein laufendes Video wird fertig gespeichert, gescannte Seiten bleiben und lassen sich noch als PDF sichern |
@@ -84,7 +84,8 @@ Bekannte Grenzen:
 * Das Blatt muss heller sein als der Untergrund und ganz im Bild liegen; sonst wird das ganze Bild zur Seite (die Ecken
   lassen sich dann von Hand ziehen).
 * Nur die erste Kamera, Auflösung wie der Kern sie einstellt; kein Wechsel der Kamera, kein Zoom, kein Selbstauslöser.
-* Video ohne Ton: die App hat noch keinen Weg zum Mikrofon (Tondienst: Aufnahme-Strom für die App, Recht „Mikrofon“).
+* Ton im Video: die Medien-App spielt den Ton einer AVI-Datei nicht (nur die Bilder; andere Spieler spielen ihn).
+  Lippensynchron nur so gut, wie Bild- und Tonstrom gleichzeitig beginnen (kein Zeitstempel je Block).
   Motion-JPEG ist groß (grob 1 MB je Sekunde bei 720p). Die Medien-App spielt diese AVI-Dateien seit 10.12.2026
   (Bild, Länge, Spulen; Linux mit vom Kamera-Schreiber erzeugten Dateien, `docs/integration/ultar-media.md`); eine echte
   Aufnahme der Kamera am Gerät in der Medien-App ist nicht gelaufen.
@@ -104,6 +105,13 @@ Bekannte Grenzen:
   für Rohbilder (YUV) wäre ein Ring in geteiltem Speicher (`memfd` über `SCM_RIGHTS`) nötig (OFFEN-PLAN 7.10b).
 
 ## Prüfung
+
+Linux 21.12.2026 (Server 192.168.10.163): `cargo test -p ultar-camera` mit `tests/window.rs`
+`a_video_has_sound_only_after_the_yes` (Ja → zwei Ströme und Ton; Mikrofon mitten in der Aufnahme zurückgenommen → Rest
+stumm; Nein → stumm, keine zweite Frage), `ultar-mjpeg` `sound_is_a_second_stream_between_the_pictures`,
+`ultar-playback` `a_recording_with_sound_gives_the_same_pictures`, `ultar-audiod` `tests/camera_mic_process.rs`
+(echter Dienst: vor dem Ja und nach Nein wird der Aufnahme-Strom abgewiesen, „Dieses Mal“ endet mit dem Strom, „Immer“
+fragt nicht erneut; Gegenprobe ohne `app.camera.mic`: nie Aufnahme, keine Frage). Am Gerät nicht gelaufen.
 
 * Nachfrage je App (05.12.2026, Linux): `cargo test -p ultar-camerad` (19 Modultests, darunter `grants`; `tests/process.rs`
   `a_system_app_gets_pictures_only_after_the_person_allowed_it`: echter Dienst und Vermittler, „Nein“ → `denied`,
@@ -149,13 +157,16 @@ Bekannte Grenzen:
 ## Offen
 
 * siehe OFFEN-PLAN 1.2b – Kamera-App am Gerät ansehen (Prüfschritte oben).
-* siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video.
+* siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video: Rest (Gerät, Medien-App).
 * siehe OFFEN-PLAN 7.10a – „Immer“ für die Kamera in den Einstellungen zurücknehmen.
 * siehe OFFEN-PLAN 7.10b – Bildstrom in geteiltem Speicher statt Kopie je Leser.
 * siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
 * siehe OFFEN-PLAN 6.13 – Kopplung über einen QR-Code: Reste.
 
 ## Verlauf
+
+* 21.12.2026: Ton im Video nach Ja im Systemdialog (Entscheidung des Inhabers, OFFEN-PLAN 4.1c): Frage über
+  `audio.prepare_mic` an `ultar-audiod`, Bus-Regel `app.camera.mic`, zweiter Strom in der AVI-Datei.
 
 * 11.12.2026: Kopplungscode des Verbunds aus einem QR-Code an die Einstellungen geben.
 * 10.12.2026: Galerie (neueste Aufnahme neben dem Auslöser, Kacheln, Öffnen in Bilder/Medien; App-Welle 3, Erledigt-Zeile APP-3).

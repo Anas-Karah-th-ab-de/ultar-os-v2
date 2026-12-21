@@ -185,7 +185,12 @@ impl AudioService {
     }
 
     /// Takes the person's decision about `app`; `true` when it may record now.
-    pub fn mic_decided(&mut self, app: &str, decision: Option<Decision>, bus: &Bus<'_, Self>) -> bool {
+    pub fn mic_decided(
+        &mut self,
+        app: &str,
+        decision: Option<Decision>,
+        bus: &Bus<'_, Self>,
+    ) -> bool {
         self.mic_questions.retain(|a| a != app);
         let yes = self.mic_grants.decide(app, decision);
         self.fill_app_mics();
@@ -242,7 +247,10 @@ mod tests {
         assert!(g.allows("camera"));
         assert!(g.streams(&[]), "its last stream ended");
         assert!(!g.allows("camera"));
-        assert!(!MicGrants::load(Some(file.clone())).allows("camera"), "not kept");
+        assert!(
+            !MicGrants::load(Some(file.clone())).allows("camera"),
+            "not kept"
+        );
         // always: kept across restarts and streams
         assert!(g.decide("camera", Some(Decision::AllowAlways)));
         assert!(!g.streams(&[]));
