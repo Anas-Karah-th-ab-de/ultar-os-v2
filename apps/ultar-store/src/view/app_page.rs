@@ -40,6 +40,7 @@ pub(crate) fn build(
         storage_button(ui, parent, store, hits)?;
     }
     stats_row(ui, parent, store, &app)?;
+    super::versions::card(ui, parent, store, &app.id, hits)?;
     muted(ui, parent, loc_label(&app.description, ui), TypeSize::S15)?;
     if !app.requires.is_empty() {
         requires_row(ui, parent, store, &app, hits)?;
@@ -419,5 +420,6 @@ fn installed_only_page(
         Button::new(Label::key("store.open")).variant(ButtonVariant::Plain),
     )?;
     hits.bind(open, StoreAction::Launch(id.to_string()));
-    remove_button(ui, line, store, hits, id)
+    remove_button(ui, line, store, hits, id)?;
+    super::versions::card(ui, parent, store, id, hits)
 }

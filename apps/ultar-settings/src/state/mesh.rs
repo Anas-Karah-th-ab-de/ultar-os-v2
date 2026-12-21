@@ -1,7 +1,7 @@
 //! State of the page Settings › Mesh.
 
 use std::time::{Duration, Instant};
-use ultar_bus::messages::mesh::{Grant, MeshState, PairCode, PairJoin, Peer};
+use ultar_bus::messages::mesh::{Grant, MeshState, PairCode, PairJoin, Peer, RelayState, RelayStatus};
 use ultar_bus::Text;
 
 /// The grants of a paired device in the order of the board *MeshDevice*.
@@ -51,6 +51,8 @@ pub struct MeshView {
     pub inbox: Option<String>,
     /// The ticket of the picker opened to choose that folder.
     pub inbox_pick: Option<String>,
+    /// The relay and the refused devices (`mesh.relay`; `None`: the mesh says nothing).
+    pub relay: Option<RelayStatus>,
 }
 
 impl MeshView {
@@ -66,9 +68,26 @@ impl MeshView {
         self.peers(true)
     }
 
-    /// The devices in reach that are not paired.
+    /// The devices in reach that are not paired (the refused ones among them: see
+    /// [`MeshView::refused`]).
     pub fn near(&self) -> Vec<&Peer> {
         self.peers(false)
+    }
+
+    /// Whether the mesh refused `peer`: paired once, in reach, but its device key does not
+    /// prove the pairing any more (OFFEN-PLAN 6.3c). Shown with the reason, not as "not paired".
+    pub fn is_refused(&self, peer: &Peer) -> bool {
+        self.relay
+            .as_ref()
+            .is_some_and(|r| r.refused.iter().any(|id| *id == peer.id))
+    }
+
+    /// The relay as it is shown: `None` when this device uses none (or the mesh is off).
+    pub fn relay_state(&self) -> Option<RelayState> {
+        self.relay
+            .as_ref()
+            .map(|r| r.relay)
+            .filter(|s| *s != RelayState::None)
     }
 
     /// The device whose page is open, while it is still paired.

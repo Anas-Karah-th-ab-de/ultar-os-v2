@@ -38,10 +38,14 @@ impl Store {
             }
             action if self.busy() && starts_operation(&action) => {
                 // one after the other (the buttons say so while one runs); a confirmed
-                // removal is dropped with its question
-                self.pending_remove = None;
+                // removal (or way back) is dropped with its question
+                self.page.remove = None;
+                self.page.rollback = None;
                 Vec::new()
             }
+            action @ (StoreAction::Rollback(_)
+            | StoreAction::RollbackConfirmed(_)
+            | StoreAction::RollbackCancelled) => self.act_rollback(action),
             action => self.act_operations(action),
         }
     }
@@ -81,10 +85,40 @@ impl Store {
             } else {
                 self.area
             });
-            self.open_app = Some(app);
+            self.open_app = Some(app.clone());
             self.area = Area::AppPage;
+            // an installed app shows its versions: the launcher keeps them
+            if self.is_installed(&app) {
+                return vec![Command::History(app)];
+            }
         }
         Vec::new()
+    }
+
+    /// `store.rollback*`: the question first, then the launcher (which asks an administrator
+    /// itself). Only the version the launcher named can be gone back to.
+    fn act_rollback(&mut self, action: StoreAction) -> Vec<Command> {
+        match action {
+            StoreAction::Rollback(app) => {
+                if self.page.rollback_version(&app).is_some() {
+                    self.page.rollback = Some(app);
+                }
+                Vec::new()
+            }
+            StoreAction::RollbackConfirmed(app) => {
+                let asked = self.page.rollback.take();
+                if asked.as_deref() != Some(app.as_str()) || self.page.rollback_version(&app).is_none()
+                {
+                    return Vec::new();
+                }
+                self.operation = Some(Operation::started(OpKind::Rollback, &app));
+                vec![Command::Rollback(app)]
+            }
+            _ => {
+                self.page.rollback = None;
+                Vec::new()
+            }
+        }
     }
 
     /// Install/update/remove and the surfaces around them.
@@ -120,16 +154,16 @@ impl Store {
             StoreAction::Remove(app) => {
                 // Dangerous action: the confirmation dialog comes first
                 // (keep the data or delete it), nothing is removed yet.
-                self.pending_remove = Some(app.clone());
+                self.page.remove = Some(app.clone());
                 vec![Command::AskRemove(app)]
             }
             StoreAction::RemoveConfirmed { app, keep_data } => {
-                self.pending_remove = None;
+                self.page.remove = None;
                 self.operation = Some(Operation::started(OpKind::Remove, &app));
                 vec![Command::Uninstall { app, keep_data }]
             }
             StoreAction::RemoveCancelled => {
-                self.pending_remove = None;
+                self.page.remove = None;
                 Vec::new()
             }
             StoreAction::Cancel => match self.operation.take() {
@@ -329,6 +363,13 @@ impl Store {
                 self.log_saved = Some(path);
                 Vec::new()
             }
+            StoreEvent::History(history) => {
+                // only for the page still open (an answer for another app is old)
+                if self.open_app.as_deref() == Some(history.app.as_str()) {
+                    self.page.history = Some(history);
+                }
+                Vec::new()
+            }
         }
     }
 
@@ -407,7 +448,12 @@ impl Store {
                 if !self.update_queue.is_empty() {
                     return self.next_in_queue();
                 }
-                vec![Command::ReloadInstalled]
+                let mut cmds = vec![Command::ReloadInstalled];
+                // the open page shows the versions as they are now
+                if let Some(open) = self.open_app.clone().filter(|o| *o == app) {
+                    cmds.push(Command::History(open));
+                }
+                cmds
             }
             Err(StoreError::Backend(BackendError::NoSpace {
                 required,
@@ -466,6 +512,8 @@ pub(crate) fn starts_operation(action: &StoreAction) -> bool {
             | StoreAction::InstallFile(_)
             | StoreAction::Remove(_)
             | StoreAction::RemoveConfirmed { .. }
+            | StoreAction::Rollback(_)
+            | StoreAction::RollbackConfirmed(_)
     )
 }
 

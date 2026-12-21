@@ -29,6 +29,8 @@ pub fn load(state: &mut State, ports: &mut Ports) {
             mesh.error = Some(e.text());
         }
     }
+    // the relay and the refused devices: nothing said is nothing shown
+    mesh.relay = mesh.state.as_ref().and_then(|_| ports.mesh.relay().ok());
     let shows = matches!(&state.dialog, Some(d) if d.purpose == DialogPurpose::MeshPairShow);
     if shows && mesh.paired().len() > before {
         mesh.code = None;

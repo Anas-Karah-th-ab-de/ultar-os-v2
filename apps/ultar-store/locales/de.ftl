@@ -241,3 +241,19 @@ store.error.component.damaged = Das System hat die Komponente als beschädigt er
 store.error.component.no-space = Nicht genug freier Speicher für den Linux-Bereich. Es wurde nichts installiert.
 store.error.component.not-accepted = Das System hat die Komponente nicht angenommen (Herausgeber nicht im Gerät hinterlegt oder für einen anderen Gerätetyp gebaut).
 store.error.component.failed = Die Installation ist im System fehlgeschlagen. Es wurde nichts geändert; Einzelheiten stehen im Systemprotokoll.
+
+# Versions and going back (board StoreVersions, OFFEN-PLAN 2.13)
+store.app.rollback = Zurück zur Vorversion
+store.versions = Versionen
+store.versions.sub = Die Version vor dem letzten Update bleibt auf diesem Gerät, damit du zurückgehen kannst.
+store.versions.version = Version {version}
+store.versions.installed = Installiert
+store.versions.installed.sub = Installiert am {date}
+store.versions.kept.sub = Auf diesem Gerät aufgehoben · {date}
+store.versions.gone = Entfernt
+store.versions.gone.sub = Nicht aufgehoben · {date}
+store.rollback = Zurück zu {version}
+store.rollback.dialog = Zurück zu {name} {version}?
+store.rollback.dialog.desc = Version {now} wird entfernt. Deine Daten und Einstellungen bleiben. {name} wird erst wieder aktualisiert, wenn eine neuere Version als {now} kommt. Vorher bestätigt eine Person mit Verwaltungsrechten.
+store.rollback.cancel = Abbrechen
+store.rollback.confirm = Zurückgehen

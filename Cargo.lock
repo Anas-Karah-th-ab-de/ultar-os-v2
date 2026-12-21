@@ -10269,6 +10269,7 @@ version = "0.9.10"
 dependencies = [
  "jpeg-encoder",
  "png 0.17.16",
+ "rqrr",
  "serde",
  "ultar-brand",
  "ultar-bus",

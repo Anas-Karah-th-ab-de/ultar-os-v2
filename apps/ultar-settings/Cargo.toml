@@ -36,3 +36,5 @@ zune-jpeg = "0.5"
 ultar-ui = { path = "../../platform/ultar-ui" }
 # a JPEG for the picture tests
 jpeg-encoder = "0.6"
+# reads the QR code of the pairing dialog back from the rendered picture (OFFEN-PLAN 6.13 a)
+rqrr = "0.11"

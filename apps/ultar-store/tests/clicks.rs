@@ -250,7 +250,7 @@ fn store_install_of_a_second_app_waits_with_its_reason_while_one_runs() {
         .expect("Remove shown");
     assert!(s.ui.is_disabled(remove));
     assert!(s.click_node(remove).is_empty());
-    assert!(s.store.pending_remove.is_none());
+    assert!(s.store.page.remove.is_none());
     s.store.act(StoreAction::Back);
     s.store.act(StoreAction::Open("communication".into()));
     s.rebuild();
@@ -352,11 +352,11 @@ fn store_remove_asks_before_removing() {
     s.rebuild();
     let cmds = s.click(&StoreAction::Remove("km-office".into()));
     assert_eq!(cmds, vec![Command::AskRemove("km-office".into())]);
-    assert_eq!(s.store.pending_remove.as_deref(), Some("km-office"));
+    assert_eq!(s.store.page.remove.as_deref(), Some("km-office"));
     s.rebuild();
     // The dialog offers keep-data, delete-data and cancel; cancel does nothing.
     s.click(&StoreAction::RemoveCancelled);
-    assert!(s.store.pending_remove.is_none());
+    assert!(s.store.page.remove.is_none());
     s.rebuild();
     // And keep-data goes to the launcher with keep_data=true.
     s.click(&StoreAction::Remove("km-office".into()));

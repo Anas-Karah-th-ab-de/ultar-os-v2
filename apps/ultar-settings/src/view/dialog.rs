@@ -213,6 +213,37 @@ fn large(state: &State, purpose: DialogPurpose) -> Option<String> {
     }
 }
 
+/// The pairing link of the code this device shows (`settings://mesh/pair?device=…&code=…`,
+/// [`PairJoin::link`]): what the other device's camera reads (board *MeshPairQR*,
+/// OFFEN-PLAN 6.13 (a)). Pairing still needs the person's confirmation over there.
+pub fn pair_link(state: &State, purpose: DialogPurpose) -> Option<String> {
+    if purpose != DialogPurpose::MeshPairShow {
+        return None;
+    }
+    let mesh = &state.status.mesh;
+    let join = ultar_bus::messages::mesh::PairJoin {
+        device: mesh.state.as_ref()?.id.clone(),
+        code: mesh.code.as_ref()?.code.clone(),
+    };
+    Some(join.link())
+}
+
+/// The QR code of `link` beside the six digits ("or type the number"). A link the QR code
+/// cannot hold leaves the digits alone.
+fn pair_code(ui: &mut Ui, dialog: NodeId, link: &str, big: Text) -> Result<(), UiError> {
+    let line = Flex::row()
+        .gap(Space::S24)
+        .cross(ultar_ui::layout::CrossAlign::Center);
+    let line = ui.add(dialog, line)?;
+    let qr = ultar_ui::widgets::QrCode::new(k("app.settings.mesh.pair.qr"), link.as_bytes());
+    if let Ok(qr) = qr {
+        ui.add(line, qr)?;
+    }
+    let texts = ui.add(line, Flex::column().gap(Space::S8))?;
+    muted(ui, texts, k("app.settings.mesh.pair.or"))?;
+    ui.add(texts, big).map(|_| ())
+}
+
 const USER_FIELDS: [(&str, bool); 3] = [
     ("app.settings.users.name", false),
     ("app.settings.dialog.pw.new", true),
@@ -309,7 +340,12 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
     muted(ui, id, s.message.clone())?;
     if let Some(text) = large(state, dialog.purpose) {
         let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S28));
-        ui.add(id, big)?;
+        match pair_link(state, dialog.purpose) {
+            Some(link) => pair_code(ui, id, &link, big)?,
+            None => {
+                ui.add(id, big)?;
+            }
+        }
     }
     for (i, (key, secret)) in s.fields.iter().enumerate() {
         let field = match (&s.prefill, i) {
