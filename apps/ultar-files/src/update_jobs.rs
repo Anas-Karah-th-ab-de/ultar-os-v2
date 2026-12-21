@@ -18,7 +18,9 @@ fn notice_of_job(kind: &JobKind) -> (&'static str, bool) {
         JobKind::Purge(_) => ("files.notice.purged", false),
         JobKind::Empty => ("files.notice.emptied", false),
         JobKind::Undo => ("files.notice.undone", false),
-        JobKind::Extract(_) | JobKind::Unlock(..) => ("files.notice.extracted", true),
+        JobKind::Extract(_) | JobKind::Unlock(..) | JobKind::ExtractOne(..) => {
+            ("files.notice.extracted", true)
+        }
         JobKind::Pack(..) => ("files.notice.packed", true),
     }
 }
@@ -53,7 +55,16 @@ pub fn job_done(
             offers_undo && n > 0,
         ));
     }
-    s.dialog = if let Some((_, to)) = report.conflicts.first() {
+    let wrong = report
+        .failed
+        .first()
+        .is_some_and(|(_, e)| *e == FsError::WrongPassword);
+    s.dialog = if let (true, JobKind::Unlock(archive, _)) = (wrong, &kind) {
+        // the same question again, "Wrong password" under the field (board ArchivePassword)
+        Some(Dialog::Password(archive.clone(), None, true))
+    } else if let (true, JobKind::ExtractOne(archive, path, _)) = (wrong, &kind) {
+        Some(Dialog::Password(archive.clone(), Some(path.clone()), true))
+    } else if let Some((_, to)) = report.conflicts.first() {
         let sources = report.conflicts.iter().map(|(f, _)| f.clone()).collect();
         let job = match kind {
             JobKind::Copy(_, dest, _) => JobKind::Copy(sources, dest, Policy::Ask),

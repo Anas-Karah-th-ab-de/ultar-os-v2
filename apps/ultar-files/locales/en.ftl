@@ -217,8 +217,8 @@ files.pick.title.save = Save a file
 files.cmd.extract = Extract here
 files.cmd.compress = Compress to zip
 files.cmd.peek = Show contents
-files.password.title = Password for “{name}”
-files.password.field = Password
+files.password.title = “{name}” is protected
+files.password.field = Password of the archive
 files.cmd.format = Format…
 files.cmd.send_to_device = Send to device
 files.format.title = Format “{name}”?
@@ -228,7 +228,7 @@ files.format.quick = Format only
 files.format.full = Erase completely
 files.notice.formatting = “{name}” is being formatted. It appears again when it is done.
 files.notice.format_refused = “{name}” cannot be formatted now (it is in use, or it is not a removable drive).
-files.contents.title = Contents of {name}
+files.contents.title = Contents of “{name}”
 files.contents.count = {count} entries
 files.contents.more = More than {count} entries; the first ones:
 files.contents.rest = … and {count} more
@@ -258,3 +258,9 @@ files.glance.files = {count ->
     [one] 1 file
    *[other] {count} files
 }
+files.password.message = Type the password of the archive. It is used only to open this archive and is not stored.
+files.password.open = Open
+files.password.wrong = Wrong password. Check the keyboard language and Caps Lock.
+files.contents.extract = Extract
+files.contents.extract_all = Extract all
+files.contents.beside = Choose an entry to extract it alone, or extract all. The file lands beside the archive.

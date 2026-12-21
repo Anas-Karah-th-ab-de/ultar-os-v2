@@ -69,6 +69,8 @@ pub enum Target {
     OtherSide,
     /// An item of the other side: its name.
     OtherItem(String),
+    /// "Extract" beside entry `index` of the archive's contents (`files.peek.extract`).
+    PeekEntry(usize),
 }
 
 /// Commands of the context menus and shortcuts.
@@ -204,6 +206,8 @@ pub enum Effect {
     Glance(crate::fs::Loc),
     /// Unpack an archive; a locked one asks for its password first.
     Unpack(crate::fs::Loc),
+    /// Take one file (its path inside) out of an archive; a locked one asks first.
+    ExtractOne(crate::fs::Loc, String),
     /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.
     Format(String, String, bool),
     /// Open `uri` with `app` (`launcher.start` v2); `fallback` is the Store page to offer

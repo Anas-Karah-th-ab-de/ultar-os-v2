@@ -217,8 +217,8 @@ files.pick.title.save = Datei speichern
 files.cmd.extract = Hier entpacken
 files.cmd.compress = Als zip packen
 files.cmd.peek = Inhalt ansehen
-files.password.title = Kennwort für „{name}“
-files.password.field = Kennwort
+files.password.title = „{name}“ ist geschützt
+files.password.field = Kennwort des Archivs
 files.cmd.format = Formatieren…
 files.cmd.send_to_device = An Gerät senden
 files.format.title = „{name}“ formatieren?
@@ -228,7 +228,7 @@ files.format.quick = Nur formatieren
 files.format.full = Vollständig löschen
 files.notice.formatting = „{name}“ wird formatiert. Es erscheint wieder, wenn es fertig ist.
 files.notice.format_refused = „{name}“ kann jetzt nicht formatiert werden (in Benutzung oder kein Wechsellaufwerk).
-files.contents.title = Inhalt von {name}
+files.contents.title = Inhalt von „{name}“
 files.contents.count = {count} Einträge
 files.contents.more = Mehr als {count} Einträge; die ersten:
 files.contents.rest = … und {count} weitere
@@ -258,3 +258,9 @@ files.glance.files = {count ->
     [one] 1 Datei
    *[other] {count} Dateien
 }
+files.password.message = Gib das Kennwort des Archivs ein. Es wird nur zum Öffnen dieses Archivs benutzt und nicht gespeichert.
+files.password.open = Öffnen
+files.password.wrong = Falsches Kennwort. Prüfe die Tastatursprache und die Feststelltaste.
+files.contents.extract = Herausziehen
+files.contents.extract_all = Alles herausziehen
+files.contents.beside = Wähle einen Eintrag, um ihn allein herauszuziehen, oder ziehe alles heraus. Die Datei landet neben dem Archiv.

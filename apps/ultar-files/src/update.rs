@@ -165,6 +165,19 @@ fn item_or_dialog(
             s.dialog = None;
             Vec::new()
         }
+        (Target::PeekEntry(i), ActionKind::Activated) => {
+            let Some(Dialog::Contents(archive, listing)) = &s.dialog else {
+                return Vec::new();
+            };
+            match listing.entries.get(*i).filter(|e| !e.folder) {
+                Some(e) => {
+                    let effect = Effect::ExtractOne(archive.clone(), e.path.clone());
+                    s.dialog = None;
+                    vec![effect]
+                }
+                None => Vec::new(),
+            }
+        }
         (Target::JobCancel, ActionKind::Activated) => {
             if let Some(job) = &s.job {
                 job.cancel.cancel();
@@ -488,6 +501,8 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
             _ => Vec::new(),
         },
         Some(Dialog::DriveBusy(id)) => vec![Effect::Eject(id)],
+        // "Extract all" of the archive's contents (`files.peek.extract_all`)
+        Some(Dialog::Contents(archive, _)) => vec![Effect::Unpack(archive)],
         // the danger button overwrites the whole drive, the other one only formats
         Some(Dialog::Format(id, name)) => {
             vec![Effect::Format(id, name, policy == Policy::Replace)]
@@ -499,12 +514,16 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
 /// The rename dialog was confirmed with `text`.
 pub fn rename(s: &mut State, text: &str) -> Vec<Effect> {
     // the same field asks for the password of a locked archive (not trimmed, never empty)
-    if let Some(Dialog::Password(archive)) = s.dialog.clone() {
+    if let Some(Dialog::Password(archive, entry, _)) = s.dialog.clone() {
         if text.is_empty() {
             return Vec::new();
         }
         s.dialog = None;
-        return vec![Effect::Job(JobKind::Unlock(archive, text.to_owned()))];
+        let job = match entry {
+            Some(path) => JobKind::ExtractOne(archive, path, Some(text.to_owned())),
+            None => JobKind::Unlock(archive, text.to_owned()),
+        };
+        return vec![Effect::Job(job)];
     }
     let Some(Dialog::Rename(loc)) = s.dialog.clone() else {
         return Vec::new();

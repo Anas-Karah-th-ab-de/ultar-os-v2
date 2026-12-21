@@ -42,7 +42,7 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
         D::DriveBusy(_) => (Label::key("files.busy.title"), true),
         D::Failed(e, n) => (Label::key_count(e.key(), "count", *n as i64), true),
         D::Foreign(sheet) => (super::foreign::title(sheet), false),
-        D::Password(loc) => (
+        D::Password(loc, ..) => (
             Label::key_with("files.password.title", &[("name", &display_name(loc))]),
             false,
         ),
@@ -113,13 +113,21 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
         }
         D::Properties(loc) => properties(ui, id, fs, loc, s)?,
         D::Foreign(sheet) => super::foreign::body(ui, b, id, sheet)?,
-        D::Contents(_, listing) => contents(ui, id, listing)?,
+        D::Contents(_, listing) => {
+            contents(ui, Some(b), id, listing)?;
+            text(ui, id, Label::key("files.contents.beside"))?;
+        }
         D::Glance(loc, look) => {
             super::glance::body(ui, id, look, |ui| properties(ui, id, fs, loc, s))?
         }
-        D::Password(_) => {
+        D::Password(_, _, wrong) => {
+            text(ui, id, Label::key("files.password.message"))?;
             let field = TextField::password(Label::key("files.password.field")).labelled();
             let field = ui.add(id, field)?;
+            if *wrong {
+                // board ArchivePassword: the error under the field, not "could not be opened"
+                ui.set_error(field, Some(Label::key("files.password.wrong")))?;
+            }
             b.rename = Some(b.mark(field, Target::RenameField));
         }
         D::Format(..) => {
@@ -147,9 +155,11 @@ pub fn hint(e: crate::fs::FsError) -> &'static str {
 /// Rows of an archive's entries a dialog shows (the count says how many there are).
 const SHOWN: usize = 14;
 
-/// What an archive holds: how many entries, and the first of them with their sizes.
+/// What an archive holds: how many entries, and the first of them with their sizes; with `b`
+/// (the dialog "Show contents", board ArchivePeek) every file has its own "Extract".
 pub(super) fn contents(
     ui: &mut Ui,
+    mut b: Option<&mut Built>,
     dialog: NodeId,
     listing: &crate::fs::archive_more::Listing,
 ) -> Result<(), UiError> {
@@ -163,7 +173,7 @@ pub(super) fn contents(
         dialog,
         Label::key_count(key, "count", listing.entries.len() as i64),
     )?;
-    for entry in listing.entries.iter().take(SHOWN) {
+    for (i, entry) in listing.entries.iter().enumerate().take(SHOWN) {
         let size = if entry.folder {
             String::new()
         } else {
@@ -175,6 +185,13 @@ pub(super) fn contents(
             row,
             Text::new(Label::data(&size)).color(ColorRole::TextMuted),
         )?;
+        if let (Some(b), false) = (b.as_deref_mut(), entry.folder) {
+            let one = Button::new(Label::key("files.contents.extract"))
+                .variant(ButtonVariant::Quiet)
+                .icon(ultar_ui::icon::IconId::Download);
+            let one = ui.add(row, one)?;
+            b.mark(one, Target::PeekEntry(i));
+        }
     }
     let rest = listing.entries.len().saturating_sub(SHOWN);
     if rest > 0 {
@@ -247,7 +264,7 @@ fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeI
     let row = ui.add(id, Flex::row().gap(Space::S8).main(MainAlign::End))?;
     let (cancel, alt, ok, danger) = match d {
         D::Rename(_) => (Some("files.cancel"), None, Some("files.cmd.rename"), false),
-        D::Password(_) => (Some("files.cancel"), None, Some("files.cmd.extract"), false),
+        D::Password(..) => (Some("files.cancel"), None, Some("files.password.open"), false),
         D::ConfirmEmpty => (
             Some("files.cancel"),
             None,
@@ -255,7 +272,13 @@ fn buttons(ui: &mut Ui, b: &mut Built, id: NodeId, d: &D) -> Result<Option<NodeI
             true,
         ),
         D::ConfirmPurge(_) => (Some("files.cancel"), None, Some("files.cmd.purge"), true),
-        D::Properties(_) | D::Failed(..) | D::Contents(..) | D::Glance(..) => {
+        D::Contents(..) => (
+            Some("files.close"),
+            None,
+            Some("files.contents.extract_all"),
+            false,
+        ),
+        D::Properties(_) | D::Failed(..) | D::Glance(..) => {
             (Some("files.close"), None, None, false)
         }
         D::Conflict(..) => (

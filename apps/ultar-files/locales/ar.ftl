@@ -245,8 +245,8 @@ files.pick.title.save = حفظ ملف
 files.cmd.extract = فكّ الضغط هنا
 files.cmd.compress = ضغط في ملف zip
 files.cmd.peek = عرض المحتويات
-files.password.title = كلمة المرور لـ«{name}»
-files.password.field = كلمة المرور
+files.password.title = «{name}» محمي بكلمة مرور
+files.password.field = كلمة مرور الأرشيف
 files.cmd.format = تهيئة…
 files.cmd.send_to_device = إرسال إلى جهاز
 files.format.title = تهيئة «{name}»؟
@@ -256,7 +256,7 @@ files.format.quick = تهيئة فقط
 files.format.full = محو كامل
 files.notice.formatting = تجري تهيئة «{name}». سيظهر من جديد عند الانتهاء.
 files.notice.format_refused = لا يمكن تهيئة «{name}» الآن (قيد الاستخدام أو ليس قرصًا قابلًا للإزالة).
-files.contents.title = محتويات {name}
+files.contents.title = محتويات «{name}»
 files.contents.count = {count} عنصرًا
 files.contents.more = أكثر من {count} عنصر؛ الأولى منها:
 files.contents.rest = … و{count} أخرى
@@ -294,3 +294,9 @@ files.glance.files = {count ->
     [many] {count} ملفًا
    *[other] {count} ملف
 }
+files.password.message = اكتب كلمة مرور الأرشيف. تُستعمل لفتح هذا الأرشيف فقط ولا تُحفظ.
+files.password.open = فتح
+files.password.wrong = كلمة المرور خاطئة. تحقّق من لغة لوحة المفاتيح ومن زر الأحرف الكبيرة.
+files.contents.extract = استخراج
+files.contents.extract_all = استخراج الكل
+files.contents.beside = اختر عنصراً لاستخراجه وحده، أو استخرج الكل. يُحفظ العنصر بجانب الأرشيف.

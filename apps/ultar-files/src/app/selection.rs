@@ -115,7 +115,7 @@ impl App {
     /// A dialog with the one text field is open (a new name, or an archive's password).
     pub(super) fn asks_text(&self) -> bool {
         let dialog = &self.state.dialog;
-        matches!(dialog, Some(Dialog::Rename(_) | Dialog::Password(_)))
+        matches!(dialog, Some(Dialog::Rename(_) | Dialog::Password(..)))
     }
 
     pub(super) fn confirm_rename(&mut self) -> Vec<Effect> {

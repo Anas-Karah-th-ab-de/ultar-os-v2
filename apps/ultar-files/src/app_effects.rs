@@ -50,9 +50,18 @@ impl App {
                 Effect::Peek(archive) => self.peek(archive),
                 Effect::Unpack(archive) => {
                     if crate::fs::archive_more::locked(&self.fs, &archive) {
-                        self.state.dialog = Some(crate::model::Dialog::Password(archive));
+                        self.state.dialog =
+                            Some(crate::model::Dialog::Password(archive, None, false));
                     } else {
                         self.apply(vec![Effect::Job(JobKind::Extract(archive))]);
+                    }
+                }
+                Effect::ExtractOne(archive, path) => {
+                    if crate::fs::archive_more::locked(&self.fs, &archive) {
+                        self.state.dialog =
+                            Some(crate::model::Dialog::Password(archive, Some(path), false));
+                    } else {
+                        self.apply(vec![Effect::Job(JobKind::ExtractOne(archive, path, None))]);
                     }
                 }
                 Effect::Format(id, name, wipe) => {
