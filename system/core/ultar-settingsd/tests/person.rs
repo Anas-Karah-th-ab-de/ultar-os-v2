@@ -45,7 +45,10 @@ fn in_front(sessiond: &Client, user: Option<&str>) {
 fn changed_to(changes: &ultar_bus::TypedSubscription<Changed>, key: &str, value: &str) {
     let until = Instant::now() + WAIT;
     while Instant::now() < until {
-        let change = changes.recv_timeout(WAIT).unwrap();
+        let change = match changes.recv_timeout(WAIT) {
+            Ok(change) => change,
+            Err(error) => panic!("waiting for {key} = {value}: {error:?}"),
+        };
         if change.key == key && change.value == text(value) {
             return;
         }

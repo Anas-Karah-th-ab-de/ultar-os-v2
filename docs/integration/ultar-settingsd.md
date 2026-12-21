@@ -235,8 +235,24 @@ resolution, scale, refresh rate.
   `--log-apply`; "revert" therefore means that the old value is announced again.
 - Changes younger than the write delay (250 ms) are lost on SIGKILL; a clean stop (stop signal or
   `settings.shutdown`) writes everything first. Provisional changes survive a kill correctly.
-- **One user per daemon instance** (`--user`); the shipped service file passes none. Switching users at run time
-  is not designed (unchecked on 4eee87dd).
+- **Values per person (OFFEN-PLAN 1.6, owner's decision 21.12.2026; Linux 21.12.2026).** The scope decides:
+  `Scope::User` values are kept per person, `Scope::System` (network, updates, power mode, the device's privacy
+  switches, sharing, users, mobile, storage, printers, cells, emergency, date/time zone) and the display
+  combinations stay shared (`seed/tests.rs` `personal_values_per_person_device_values_shared`). Whose values are
+  in effect follows the person in front: the service subscribes to the retained `session.state` (only
+  `system.sessiond` may publish it; busd policy test) and calls `Core::set_person` (`core/person.rs`). Apps carry
+  no person in their bus identity; every caller reads and changes the values of the person in front and cannot
+  name another person – no bus message changed. Files: `person-<name>.toml` per person; `user-<--user>.toml`
+  (`user-default.toml`) holds the values while nobody is signed in and is the **starting point**: a person without
+  a file gets a copy of it, written at the next write (migration: nothing from before is lost; it also means a
+  person created later starts from these values). A switch takes back provisional own values of the person
+  before (`pending_resolved` `Reverted`), applies and announces (`settings.changed`) every own value that differs,
+  the derived theme included, and keeps the file of the person before in memory until its changes are written
+  (`MAX_PARKED` = 16). A name that cannot be a file name counts as nobody. The history (`history.bin` format 2,
+  format 1 still read) notes whose own value a change was; `settings.history` and `undo` show a person only their
+  own and the shared changes. Changes kept before 1.6 count as shared. Apps of a person who is signed in but not
+  in front see the values of the person in front (the same model as the other per-person services). Not run in
+  QEMU or on the device.
 - **Display geometry is not stored**: after a restart, until the display service calls `set_displays`, computed
   defaults (element size, resolution, position) of the assumed combination are the plain fallbacks (100 %, `auto`, 0).
   The values are applied again in full once the display service reports.
@@ -280,7 +296,7 @@ Measured when written (`cargo test --release --test concurrency -- --ignored --n
   `emergency.power_presses`, `emergency.key_escape`, `users.parental*`), shown as "not yet available".
 - see OFFEN-PLAN 8.2a, 8.2b – "metered" per network has no setting; sources of the network choice.
 - see OFFEN-PLAN B6 – Arabic texts to be proofread by the owner.
-- see OFFEN-PLAN 1.6.
+- see OFFEN-PLAN 1.6 (rest: write failure after the reply; QEMU/device run of values per person).
 
 ## History
 
@@ -289,4 +305,5 @@ Measured when written (`cargo test --release --test concurrency -- --ignored --n
   `datetime.timezone.name = Asia/Damascus`, `privacy.location = off`, `bar.clock.show_hijri = off`; accent colours
   `gold, blue, green, red, purple, teal`; power settings are device-wide but not admin-only; anyone allowed to
   call `settings.confirm` may confirm any pending change.
+- 21.12.2026 (ENT-2): values per person (`core/person.rs`, `Store::switch_person`, history format 2).
 - Round 3: `settings.set_accessibility` / `settings.accessibility` for the sign-in screen.
