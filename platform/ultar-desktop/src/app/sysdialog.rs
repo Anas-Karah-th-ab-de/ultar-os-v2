@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
+use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
@@ -178,6 +179,13 @@ impl DialogApp {
                 self.ask(Question::DocSign(p), Some(request));
             } else if let Ok(p) = request.decode::<AskPrint>() {
                 self.ask(Question::Print(p), Some(request));
+            } else if let Ok(p) = request.decode::<AskForget>() {
+                // only Settings asks this (bus policy); anyone else is refused here as well
+                if ultar_dialog_core::may_ask_forget(&caller) {
+                    self.ask(Question::Forget(p), Some(request));
+                } else {
+                    let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
+                }
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
                 let a = ultar_dialog_core::authenticate_from(a, &caller);
@@ -238,6 +246,7 @@ impl DialogApp {
                         Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
                         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
                         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
+                        Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
                     };
                 }
             }
@@ -306,6 +315,10 @@ impl DialogApp {
             self.dialogs.current().map(|e| &e.question),
             Some(Question::Print(_))
         );
+        let forgetting = matches!(
+            self.dialogs.current().map(|e| &e.question),
+            Some(Question::Forget(_))
+        );
         match (target, kind) {
             (Some(Target::AllowOnce), ActionKind::Activated) if pairing => {
                 self.dialogs.answer(Answer::BtPair(true))
@@ -318,6 +331,9 @@ impl DialogApp {
             }
             (Some(Target::AllowOnce), ActionKind::Activated) if printing => {
                 self.dialogs.answer(Answer::Print(true))
+            }
+            (Some(Target::AllowOnce), ActionKind::Activated) if forgetting => {
+                self.dialogs.answer(Answer::Forget(true))
             }
             (Some(Target::AllowOnce), ActionKind::Activated) => {
                 self.dialogs.answer(Answer::Permission(Decision::AllowOnce))

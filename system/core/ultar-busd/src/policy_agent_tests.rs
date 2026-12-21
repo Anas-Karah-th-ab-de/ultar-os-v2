@@ -116,6 +116,19 @@ fn only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack() {
 #[test]
 fn only_settings_reads_and_changes_what_the_helper_keeps() {
     let policy = policy();
+    // the question before forgetting, in the system dialog: only Settings asks it
+    assert!(policy.may_call(&id("app.settings"), "sysdialog", "memory_forget"));
+    for other in [
+        "system.agentd",
+        "system.mesh",
+        "system.voiced",
+        "app.some-other",
+    ] {
+        assert!(
+            !policy.may_call(&id(other), "sysdialog", "memory_forget"),
+            "{other}"
+        );
+    }
     let methods = ["memory", "memory_forget", "memory_edit"];
     for method in methods {
         assert!(

@@ -699,3 +699,10 @@ desk.helper.model.phase.copying = Copying and checking the pack …
 desk.helper.model.phase.assembling = Setting up the model …
 desk.helper.model.phase.done = Done.
 desk.helper.model.phase.failed = It did not work. Details in Settings › Assistant.
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+dialog.forget.one = Forget this?
+dialog.forget.one.text = "{ $entry }" is deleted from this device. This cannot be undone.
+dialog.forget.all = Forget all notes and tasks?
+dialog.forget.all.text = Everything the assistant knows is deleted from this device. This cannot be undone.
+dialog.forget.yes = Forget

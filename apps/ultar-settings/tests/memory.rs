@@ -6,11 +6,11 @@
 mod common;
 
 use common::*;
-use ultar_bus::messages::agent_memory::{MemoryKind, MemoryList, MemoryNote, MemoryTask};
+use ultar_bus::messages::agent_memory::{MemoryList, MemoryNote, MemoryTask};
 use ultar_bus::messages::model::{Fit, ModelState, Pack, Place};
 use ultar_i18n::Lang;
 use ultar_settings::action::Act;
-use ultar_settings::state::{DialogPurpose, SubPage};
+use ultar_settings::state::SubPage;
 use ultar_settings::App;
 use ultar_ui::tokens::ThemeKind;
 use ultar_ui::Size;
@@ -165,45 +165,46 @@ fn an_empty_line_is_refused_and_stays_open() {
     assert_eq!(tasks[0].text, "call the bank", "nothing changed");
 }
 
+/// Forgetting asks the person in the system dialog (`sysdialog.memory_forget`); "Cancel" (or no
+/// answer, or no dialog service) forgets nothing, "Forget" removes the one entry or everything.
 #[test]
-fn forgetting_asks_first_and_cancel_forgets_nothing() {
+fn forgetting_asks_in_the_system_dialog_and_cancel_forgets_nothing() {
     let world = world_with_memory();
     let mut app = memory_page(&world, content_size(1440.0, 900.0));
+    let forgot = |world: &ultar_settings::service::fake::Shared| {
+        log(world)
+            .iter()
+            .any(|l| l.starts_with("agent.memory_forget"))
+    };
+    // no dialog service: the question cannot be asked, nothing is forgotten
     press(&mut app, Act::MemoryForget(2));
-    let purpose = app.state.dialog.as_ref().map(|d| d.purpose);
-    assert_eq!(
-        purpose,
-        Some(DialogPurpose::MemoryForget(MemoryKind::Task, 7))
+    app.poll().unwrap();
+    assert_eq!(last(&world), "sysdialog.memory_forget one");
+    assert!(!forgot(&world));
+    // "Cancel"
+    world.borrow_mut().system.helper.forget = Some(false);
+    press(&mut app, Act::MemoryForget(2));
+    assert!(
+        app.state.dialog.is_none(),
+        "no dialog of Settings: the system asks"
     );
-    assert!(log(&world)
-        .iter()
-        .all(|l| !l.starts_with("agent.memory_forget")));
-    press(&mut app, Act::DialogCancel);
-    assert!(app.state.dialog.is_none());
-    assert!(log(&world)
-        .iter()
-        .all(|l| !l.starts_with("agent.memory_forget")));
-
+    app.poll().unwrap();
+    assert!(!forgot(&world));
+    assert!(shown(&app).contains("call the bank"));
+    // "Forget"
+    world.borrow_mut().system.helper.forget = Some(true);
     press(&mut app, Act::MemoryForget(2));
-    press(&mut app, Act::DialogOk);
+    app.poll().unwrap();
     assert_eq!(last(&world), "agent.memory_forget Task Some(7)");
-    assert!(world
-        .borrow()
-        .system
-        .helper
-        .memory
-        .clone()
-        .unwrap()
-        .tasks
-        .is_empty());
+    let tasks = world.borrow().system.helper.memory.clone().unwrap().tasks;
+    assert!(tasks.is_empty());
     assert!(!shown(&app).contains("call the bank"));
 
     press(&mut app, Act::MemoryForgetAll);
-    assert_eq!(
-        app.state.dialog.as_ref().map(|d| d.purpose),
-        Some(DialogPurpose::MemoryForgetAll)
-    );
-    press(&mut app, Act::DialogOk);
+    assert!(log(&world)
+        .iter()
+        .any(|l| l == "sysdialog.memory_forget all"));
+    app.poll().unwrap();
     let list = world.borrow().system.helper.memory.clone().unwrap();
     assert!(list.notes.is_empty() && list.tasks.is_empty());
     assert!(

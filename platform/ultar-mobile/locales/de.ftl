@@ -263,3 +263,10 @@ mobile.menu.new_folder = Neuer Ordner
 mobile.menu.into = In „{ $folder }“ legen
 mobile.menu.into.numbered = In „Ordner { $number }“ legen
 mobile.menu.out = Aus dem Ordner nehmen
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+mobile.dialog.forget.one = Das vergessen?
+mobile.dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
+mobile.dialog.forget.all = Alle Notizen und Aufgaben vergessen?
+mobile.dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
+mobile.dialog.forget.yes = Vergessen

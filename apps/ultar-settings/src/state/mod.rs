@@ -146,10 +146,6 @@ pub enum DialogPurpose {
     CloudClear,
     /// "Forget what the helper did?".
     HelperForget,
-    /// "Forget this?": one note or task of "What the helper knows".
-    MemoryForget(ultar_bus::messages::agent_memory::MemoryKind, u32),
-    /// "Forget all notes and tasks?".
-    MemoryForgetAll,
     /// The address of a provider of the person's own choice is typed.
     CloudAddress,
     /// "Remove this app from another system?".
@@ -220,6 +216,9 @@ pub struct HelperStatus {
     /// The entry being changed on "What the helper knows": its list, number and the words
     /// typed so far.
     pub editing: Option<(ultar_bus::messages::agent_memory::MemoryKind, u32, String)>,
+    /// What waits for the person's answer in the system dialog: one entry (list and number), or
+    /// `None` inside for every note and task.
+    pub forgetting: Option<Option<(ultar_bus::messages::agent_memory::MemoryKind, u32)>>,
 }
 
 /// The whole app.

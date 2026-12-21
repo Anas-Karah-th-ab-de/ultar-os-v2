@@ -249,6 +249,18 @@ fn document_questions() -> Vec<(&'static str, Question)> {
                 copies: 2,
             }),
         ),
+        (
+            "dialog-forget-one",
+            Question::Forget(ultar_bus::messages::agent_memory::AskForget {
+                entry: Some(
+                    "سامر يفضّل الاتصال بعد الساعة 17:00 – call him about the contract".into(),
+                ),
+            }),
+        ),
+        (
+            "dialog-forget-all",
+            Question::Forget(ultar_bus::messages::agent_memory::AskForget { entry: None }),
+        ),
     ]
 }
 

@@ -321,9 +321,10 @@ impl App {
                 view: &self.view,
             };
             update::poll_level(&mut c);
-            update::poll_join(&mut c)
+            let forgot = update::poll_forget(&mut c);
+            (update::poll_join(&mut c), forgot)
         };
-        if let Some(out) = joined {
+        for out in [joined.0, joined.1].into_iter().flatten() {
             self.apply(out)?;
         }
         if let Some(out) = update::poll_summary(&mut self.state, &mut self.ports) {

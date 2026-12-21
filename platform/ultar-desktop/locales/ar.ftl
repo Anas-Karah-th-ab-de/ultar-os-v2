@@ -699,3 +699,10 @@ desk.helper.model.phase.copying = ينسخ الحزمة ويفحصها …
 desk.helper.model.phase.assembling = يجهّز النموذج …
 desk.helper.model.phase.done = تمّ.
 desk.helper.model.phase.failed = لم ينجح. التفاصيل في الإعدادات › المساعد.
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+dialog.forget.one = نسيان هذا؟
+dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الجهاز. لا يمكن التراجع عن ذلك.
+dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
+dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
+dialog.forget.yes = نسيان

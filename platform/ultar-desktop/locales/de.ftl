@@ -699,3 +699,10 @@ desk.helper.model.phase.copying = Kopiert und prüft das Paket …
 desk.helper.model.phase.assembling = Richtet das Modell ein …
 desk.helper.model.phase.done = Fertig.
 desk.helper.model.phase.failed = Hat nicht geklappt. Einzelheiten unter Einstellungen › Assistent.
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+dialog.forget.one = Das vergessen?
+dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
+dialog.forget.all = Alle Notizen und Aufgaben vergessen?
+dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
+dialog.forget.yes = Vergessen

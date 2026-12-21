@@ -491,6 +491,11 @@ pub struct HelperWorld {
     pub models: Option<ultar_bus::messages::model::ModelState>,
     /// The notes and tasks the helper keeps (`None`: no helper).
     pub memory: Option<ultar_bus::messages::agent_memory::MemoryList>,
+    /// What the person answers in the system dialog before forgetting (`None`: no dialog
+    /// service).
+    pub forget: Option<bool>,
+    /// The answer of the question asked, until the page takes it.
+    pub asked: Option<super::PortResult<bool>>,
 }
 
 /// settingsd's change history, `security.state` and the updater's last progress.

@@ -263,3 +263,10 @@ mobile.menu.new_folder = New folder
 mobile.menu.into = Put into “{ $folder }”
 mobile.menu.into.numbered = Put into “Folder { $number }”
 mobile.menu.out = Take out of the folder
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+mobile.dialog.forget.one = Forget this?
+mobile.dialog.forget.one.text = "{ $entry }" is deleted from this device. This cannot be undone.
+mobile.dialog.forget.all = Forget all notes and tasks?
+mobile.dialog.forget.all.text = Everything the assistant knows is deleted from this device. This cannot be undone.
+mobile.dialog.forget.yes = Forget

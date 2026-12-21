@@ -1,12 +1,13 @@
 //! Clicks of "What the helper knows" (boards HelperMemory, CompactHelperMemory): open and leave
-//! the page, change one entry in place, forget one entry or all of them – forgetting asks in a
-//! dialog first. Only Settings may change the list (`agent.memory*` in the bus policy); the
+//! the page, change one entry in place, forget one entry or all of them – forgetting asks the
+//! person in the system dialog first (`sysdialog.memory_forget`); the page goes on while the
+//! dialog waits, and forgets only after the yes. Only Settings may change the list (`agent.memory*` in the bus policy); the
 //! helper itself cannot.
 
-use super::{ask, close, dialog_error, Ctl, Outcome};
+use super::{Ctl, Outcome};
 use crate::action::Act;
 use crate::service::Ports;
-use crate::state::{DialogPurpose, State, SubPage};
+use crate::state::{State, SubPage};
 use crate::view::memory_entries;
 use ultar_bus::messages::agent_memory::MemoryKind;
 use ultar_bus::Text;
@@ -110,31 +111,51 @@ pub fn handle(c: &mut Ctl<'_>, act: Act, node: NodeId, kind: ActionKind) -> Outc
             Outcome::rebuild()
         }
         (Act::MemoryForget(i), Activated) => match entry(c.state, i) {
-            Some(e) => ask(c.state, DialogPurpose::MemoryForget(e.kind, e.id)),
+            Some(e) => ask(c, Some((e.kind, e.id)), Some(e.text)),
             None => Outcome::default(),
         },
-        (Act::MemoryForgetAll, Activated) => ask(c.state, DialogPurpose::MemoryForgetAll),
+        (Act::MemoryForgetAll, Activated) => ask(c, None, None),
         _ => Outcome::default(),
     }
 }
 
-/// "Forget" in the dialog: the one entry, or every note and every task.
-pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
+/// Asks in the system dialog whether to forget the entry `which` (with its `words`) or, with
+/// `None`, everything; one question at a time.
+fn ask(c: &mut Ctl<'_>, which: Option<(MemoryKind, u32)>, words: Option<String>) -> Outcome {
+    if c.state.status.helper.forgetting.is_some() {
+        return Outcome::default();
+    }
+    match c.ports.assistant.memory.ask_forget(words) {
+        Ok(()) => {
+            c.state.status.helper.forgetting = Some(which);
+            Outcome::default()
+        }
+        Err(e) => Outcome {
+            toast: Some((Tone::Danger, e.text())),
+            ..Outcome::default()
+        },
+    }
+}
+
+/// The person's answer: "Forget" removes the one entry or every note and every task; "Cancel"
+/// and no answer keep everything.
+pub fn poll(c: &mut Ctl<'_>) -> Option<Outcome> {
+    let which = c.state.status.helper.forgetting?;
+    let answer = c.ports.assistant.memory.forget_answer()?;
+    c.state.status.helper.forgetting = None;
     let memory = &mut c.ports.assistant.memory;
-    let result = match purpose {
-        DialogPurpose::MemoryForget(kind, id) => memory.forget(kind, Some(id)),
-        _ => memory
+    let result = match (answer, which) {
+        (Ok(false), _) => return Some(Outcome::default()),
+        (Err(e), _) => Err(e),
+        (Ok(true), Some((kind, id))) => memory.forget(kind, Some(id)),
+        (Ok(true), None) => memory
             .forget(MemoryKind::Note, None)
             .and_then(|n| memory.forget(MemoryKind::Task, None).map(|t| n + t)),
     };
-    if let Err(e) = result {
-        return dialog_error(c.state, e.text());
-    }
-    close(c.state);
+    let toast = match result {
+        Ok(_) => (Tone::Success, Text::key("app.settings.memory.forgotten")),
+        Err(e) => (Tone::Danger, e.text()),
+    };
     c.state.status.helper.editing = None;
-    let said = Text::key("app.settings.memory.forgotten");
-    Outcome {
-        dialog: true,
-        ..reload(c, Some((Tone::Success, said)))
-    }
+    Some(reload(c, Some(toast)))
 }

@@ -271,3 +271,10 @@ mobile.menu.new_folder = مجلد جديد
 mobile.menu.into = نقل إلى «{ $folder }»
 mobile.menu.into.numbered = نقل إلى «مجلد { $number }»
 mobile.menu.out = إخراج من المجلد
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+mobile.dialog.forget.one = نسيان هذا؟
+mobile.dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الجهاز. لا يمكن التراجع عن ذلك.
+mobile.dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
+mobile.dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
+mobile.dialog.forget.yes = نسيان

@@ -6,6 +6,7 @@
 //! one at a time, in the order asked, at most [`MAX_QUEUED`] waiting; a question nobody
 //! answers gets the safe answer (deny, cancel, revert) – never "allow".
 
+use ultar_bus::messages::agent_memory::AskForget;
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::AskDocSign;
@@ -36,6 +37,9 @@ pub enum Question {
     DocSign(AskDocSign),
     /// Add a printer, or print on one? (`sysdialog.print`, asked by the print service.)
     Print(AskPrint),
+    /// Forget what the helper keeps – one entry or all? (`sysdialog.memory_forget`, asked by
+    /// Settings, boards HelperMemory and CompactHelperMemory.)
+    Forget(AskForget),
     /// Keep the new display settings?
     Keep {
         /// Setting key.
@@ -63,6 +67,8 @@ pub enum Answer {
     DocSign(bool),
     /// Add the printer or print (true) or not (false).
     Print(bool),
+    /// Forget (true) or keep (false).
+    Forget(bool),
 }
 
 /// Something the dialog service asks of the world.
@@ -120,6 +126,7 @@ fn safe(question: &Question) -> Answer {
         Question::Handoff(_) => Answer::Handoff(false),
         Question::DocSign(_) => Answer::DocSign(false),
         Question::Print(_) => Answer::Print(false),
+        Question::Forget(_) => Answer::Forget(false),
     }
 }
 
@@ -128,6 +135,12 @@ fn safe(question: &Question) -> Answer {
 /// never by a name it wrote into the question. A system service names the app it asks for.
 fn caller_app(caller: &str) -> Option<&str> {
     caller.strip_prefix("app.").filter(|id| !id.is_empty())
+}
+
+/// The one caller that may ask to forget what the helper keeps: Settings (its page "What the
+/// helper knows"); the helper, a paired device or another app never.
+pub fn may_ask_forget(caller: &str) -> bool {
+    caller == "app.settings"
 }
 
 /// A permission question as the dialog shows it, asked by `caller`.

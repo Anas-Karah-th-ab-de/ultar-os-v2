@@ -5,6 +5,7 @@
 use super::{Dialogs, Question, KEEP_SECONDS};
 use crate::view::calendar::label_of;
 use crate::view::{new_ui, Look, Target, View};
+use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::print::AskPrint;
@@ -59,9 +60,13 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
         Some(Question::Authenticate(a)) => asker_name(&a.app_name, tr),
         Some(Question::DocSign(a)) => asker_name(&a.app_name, tr),
         Some(Question::Print(a)) => asker_name(&a.app_name, tr),
-        Some(Question::Keep { .. } | Question::BtPair(_) | Question::Handoff(_)) | None => {
-            tr.t("dialog.system").into_owned()
-        }
+        Some(
+            Question::Keep { .. }
+            | Question::BtPair(_)
+            | Question::Handoff(_)
+            | Question::Forget(_),
+        )
+        | None => tr.t("dialog.system").into_owned(),
     }
 }
 
@@ -220,6 +225,42 @@ fn doc_sign(
     Ok(cancel)
 }
 
+/// `sysdialog.memory_forget` (boards HelperMemory, CompactHelperMemory): forget one note or
+/// task of the helper (its words as plain text), or all of them? "Cancel" has the focus: Enter
+/// alone never forgets.
+fn forget(view: &mut View, root: NodeId, a: &AskForget) -> Result<NodeId, UiError> {
+    let (title, text) = match &a.entry {
+        Some(words) => {
+            let words: String = words.chars().take(MAX_ENTRY).collect();
+            let text = Label::key_with("dialog.forget.one.text", &[("entry", &words)]);
+            (Label::key("dialog.forget.one"), text)
+        }
+        None => (
+            Label::key("dialog.forget.all"),
+            Label::key("dialog.forget.all.text"),
+        ),
+    };
+    texts(view, title, text)?;
+    let row = view
+        .ui
+        .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    let cancel = button(
+        view,
+        row,
+        "dialog.cancel",
+        ButtonVariant::Plain,
+        Target::Deny,
+    )?;
+    button(
+        view,
+        row,
+        "dialog.forget.yes",
+        ButtonVariant::Danger,
+        Target::AllowOnce,
+    )?;
+    Ok(cancel)
+}
+
 /// `sysdialog.print` (OFFEN-PLAN 11.20): may the app add the printer at this address, or
 /// print the document there? Names are data, shown as plain text; "Cancel" has the focus.
 fn print(view: &mut View, root: NodeId, a: &AskPrint, tr: &Translator) -> Result<NodeId, UiError> {
@@ -294,6 +335,7 @@ pub fn build(
         Question::BtPair(p) => bt_pair(&mut view, root, p)?,
         Question::DocSign(a) => doc_sign(&mut view, root, a, tr)?,
         Question::Print(a) => print(&mut view, root, a, tr)?,
+        Question::Forget(a) => forget(&mut view, root, a)?,
         Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
         Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
         Question::Keep { value, .. } => keep(

@@ -874,10 +874,12 @@ call      = ["agent.undo"]
 
 # What the person told the helper to keep (OFFEN-PLAN 5.3a, `agent.memory*`): read, changed and
 # removed only on the person's own page in Settings ("What the helper knows"); never by a paired
-# device, voice control, the shell, an app or the helper.
+# device, voice control, the shell, an app or the helper. Before forgetting, Settings asks the person
+# in the system dialog (`sysdialog.memory_forget`, boards HelperMemory, CompactHelperMemory); the
+# dialog service also refuses this question from anyone but Settings.
 [[rule]]
 identity  = "app.settings"
-call      = ["agent.memory", "agent.memory_forget", "agent.memory_edit"]
+call      = ["agent.memory", "agent.memory_forget", "agent.memory_edit", "sysdialog.memory_forget"]
 
 [[rule]]
 identity  = "app.settings"

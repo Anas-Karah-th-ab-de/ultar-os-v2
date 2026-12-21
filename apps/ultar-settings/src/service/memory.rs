@@ -6,10 +6,12 @@
 use super::bus::call;
 use super::fake::Shared;
 use super::{PortError, PortResult};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::Duration;
 use ultar_bus::messages::agent_memory::{
-    Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, MemoryList, MAX_ENTRY,
+    AskForget, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, MemoryList, MAX_ENTRY,
 };
+use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
 use ultar_bus::{Client, Text};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -22,6 +24,12 @@ pub trait MemoryPort {
     fn edit(&mut self, kind: MemoryKind, id: u32, text: &str) -> PortResult<()>;
     /// Removes one entry (`Some(id)`) or every entry of the list; how many went.
     fn forget(&mut self, kind: MemoryKind, id: Option<u32>) -> PortResult<u32>;
+    /// Asks the person in the system dialog whether to forget `entry` (its words; `None`: every
+    /// note and task). The answer comes later ([`MemoryPort::forget_answer`]): the dialog waits
+    /// for the person, the page does not.
+    fn ask_forget(&mut self, entry: Option<String>) -> PortResult<()>;
+    /// The person's answer once it is there (`Ok(true)`: forget).
+    fn forget_answer(&mut self) -> Option<PortResult<bool>>;
 }
 
 /// The message for an edit the helper refused.
@@ -44,6 +52,8 @@ fn edited(reply: PortResult<MemoryEdited>) -> PortResult<()> {
 /// `agent.memory*` over the bus.
 pub struct BusMemory {
     client: Client,
+    /// The question in the system dialog that waits for the person.
+    asking: Option<Receiver<PortResult<bool>>>,
 }
 
 impl std::fmt::Debug for BusMemory {
@@ -57,6 +67,7 @@ impl BusMemory {
     pub fn new(client: &Client) -> BusMemory {
         BusMemory {
             client: client.clone(),
+            asking: None,
         }
     }
 }
@@ -77,6 +88,34 @@ impl MemoryPort for BusMemory {
 
     fn forget(&mut self, kind: MemoryKind, id: Option<u32>) -> PortResult<u32> {
         call(&self.client, &MemoryForget { kind, id }, CALL_TIMEOUT).map(|r| r.removed)
+    }
+
+    fn ask_forget(&mut self, entry: Option<String>) -> PortResult<()> {
+        if self.asking.is_some() {
+            return Err(PortError::Refused(Text::key("app.settings.memory.asking")));
+        }
+        let (tx, rx) = std::sync::mpsc::channel();
+        let client = self.client.clone();
+        let wait = Duration::from_millis(CALL_TIMEOUT_MS);
+        std::thread::Builder::new()
+            .name("memory-forget".into())
+            .spawn(move || {
+                let answer = call(&client, &AskForget { entry }, wait).map(|r| r.forget);
+                let _ = tx.send(answer);
+            })
+            .map_err(|_| PortError::Failed)?;
+        self.asking = Some(rx);
+        Ok(())
+    }
+
+    fn forget_answer(&mut self) -> Option<PortResult<bool>> {
+        let answer = match self.asking.as_ref()?.try_recv() {
+            Ok(answer) => answer,
+            Err(TryRecvError::Empty) => return None,
+            Err(TryRecvError::Disconnected) => Err(PortError::Failed),
+        };
+        self.asking = None;
+        Some(answer)
     }
 }
 
@@ -149,5 +188,20 @@ impl MemoryPort for FakeMemory {
         let after = (list.notes.len(), list.tasks.len());
         let gone = (before.0 - after.0) + (before.1 - after.1);
         Ok(u32::try_from(gone).unwrap_or(u32::MAX))
+    }
+
+    /// The system dialog of the test world answers at once with `World::system.helper.forget`
+    /// (`None`: no dialog service).
+    fn ask_forget(&mut self, entry: Option<String>) -> PortResult<()> {
+        let mut world = self.0.borrow_mut();
+        let which = if entry.is_some() { "one" } else { "all" };
+        world.log.push(format!("sysdialog.memory_forget {which}"));
+        let answer = world.system.helper.forget.ok_or(PortError::Unavailable);
+        world.system.helper.asked = Some(answer);
+        Ok(())
+    }
+
+    fn forget_answer(&mut self) -> Option<PortResult<bool>> {
+        self.0.borrow_mut().system.helper.asked.take()
     }
 }

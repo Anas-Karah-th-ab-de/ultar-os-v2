@@ -237,6 +237,12 @@ pub fn poll_trial(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     network::poll_trial(state, ports)
 }
 
+/// The person's answer in the system dialog before forgetting what the helper keeps, once it
+/// is there.
+pub fn poll_forget(c: &mut Ctl<'_>) -> Option<Outcome> {
+    memory::poll(c)
+}
+
 /// The answer of a running Wi-Fi join, once it is there.
 pub fn poll_join(c: &mut Ctl<'_>) -> Option<Outcome> {
     wifi::poll_join(c)
@@ -467,9 +473,6 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         | DialogPurpose::CloudClear
         | DialogPurpose::CloudAddress
         | DialogPurpose::HelperForget => cloud::dialog_ok(c, purpose),
-        DialogPurpose::MemoryForget(..) | DialogPurpose::MemoryForgetAll => {
-            memory::dialog_ok(c, purpose)
-        }
         DialogPurpose::ChangePassword
         | DialogPurpose::DeleteAccount
         | DialogPurpose::RemoveDevice(_) => account::dialog_ok(c, purpose),
