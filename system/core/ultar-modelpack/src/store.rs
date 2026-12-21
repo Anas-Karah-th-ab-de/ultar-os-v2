@@ -305,12 +305,85 @@ impl Store {
         Ok(())
     }
 
-    fn write_record(&self, m: &Manifest) -> Result<(), Error> {
-        let path = self.root.join(RECORD);
-        let mut table: toml::Table = fs::read_to_string(&path)
+    fn read_table(&self) -> toml::Table {
+        fs::read_to_string(self.root.join(RECORD))
             .ok()
             .and_then(|t| t.parse().ok())
+            .unwrap_or_default()
+    }
+
+    /// The files the record lists for the pack `id` (`<folder>/<name>`, as written).
+    fn files_of(table: &toml::Table, id: &str) -> Vec<String> {
+        let files = table.get(id).and_then(|e| e.get("files"));
+        let files = files
+            .and_then(toml::Value::as_array)
+            .cloned()
             .unwrap_or_default();
+        files
+            .iter()
+            .filter_map(|f| f.as_str().map(str::to_owned))
+            .collect()
+    }
+
+    /// The installed file `listed` (`<folder>/<name>` from the record) below the root – only a
+    /// folder a role writes to and a plain file name; anything else is never touched.
+    fn listed_file(&self, listed: &str) -> Option<PathBuf> {
+        let (folder, name) = listed.rsplit_once('/')?;
+        let folders = ["llm", "voice", "voice/npu"];
+        (folders.contains(&folder) && plain_name(name)).then(|| self.root.join(folder).join(name))
+    }
+
+    /// Bytes of the files the record lists for the installed pack `id` (0: not installed).
+    pub fn installed_bytes(&self, id: &str) -> u64 {
+        let table = self.read_table();
+        Self::files_of(&table, id)
+            .iter()
+            .filter_map(|listed| self.listed_file(listed))
+            .filter_map(|file| fs::metadata(file).ok())
+            .map(|meta| meta.len())
+            .sum()
+    }
+
+    /// Removes the installed pack `id`: its files (with their marks) that no other installed
+    /// pack lists, then its line in the record. `Ok(false)`: it is not installed. Files a pack
+    /// shares with another installed pack stay.
+    pub fn remove(&self, id: &str) -> Result<bool, Error> {
+        let mut table = self.read_table();
+        if !plain_name(id) || !table.contains_key(id) {
+            return Ok(false);
+        }
+        let others: std::collections::BTreeSet<String> = table
+            .keys()
+            .filter(|other| *other != id)
+            .flat_map(|other| Self::files_of(&table, other))
+            .collect();
+        for listed in Self::files_of(&table, id) {
+            if others.contains(&listed) {
+                continue;
+            }
+            let Some(file) = self.listed_file(&listed) else {
+                continue;
+            };
+            // the record line goes only after every file is gone: a crash in between leaves
+            // the pack listed, and removing it again finishes the work
+            match fs::remove_file(&file) {
+                Ok(()) => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+            if let (Some(folder), Some(name)) = (file.parent(), file.file_name()) {
+                let mark = folder.join(format!(".{}.sha256", name.to_string_lossy()));
+                let _ = fs::remove_file(mark);
+                sync_dir(folder);
+            }
+        }
+        table.remove(id);
+        self.write_table(&table)?;
+        Ok(true)
+    }
+
+    fn write_record(&self, m: &Manifest) -> Result<(), Error> {
+        let mut table = self.read_table();
         let mut entry = toml::Table::new();
         entry.insert("version".into(), m.version.clone().into());
         entry.insert("tier".into(), m.tier.id().into());
@@ -322,9 +395,14 @@ impl Store {
             .collect();
         entry.insert("files".into(), files.into());
         table.insert(m.id.clone(), entry.into());
+        self.write_table(&table)
+    }
+
+    fn write_table(&self, table: &toml::Table) -> Result<(), Error> {
+        let path = self.root.join(RECORD);
         let tmp = self.root.join(format!(".{RECORD}.tmp"));
         let mut f = File::create(&tmp)?;
-        f.write_all(toml::to_string(&table).unwrap_or_default().as_bytes())?;
+        f.write_all(toml::to_string(table).unwrap_or_default().as_bytes())?;
         f.sync_all()?;
         drop(f);
         readable(&tmp, false)?;

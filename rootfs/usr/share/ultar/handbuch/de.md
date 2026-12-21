@@ -486,7 +486,7 @@ Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K
 
 Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tippen, Enter oder „Senden“. Du siehst jeden Schritt (welcher Bereich, was getan, Ergebnis) und die Antwort; „Stopp“ oder Esc beendet das Warten. Die Reiter „Automatisch · Nur antworten · Erledigen“ sagen, wie die Anfrage gemeint ist.
 
-- Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Mitteilungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
+- Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, den Store bei einer App öffnen (installieren und entfernen tust du dort selbst), Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Mitteilungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
 - Gefährliches (Neustart, Ausschalten, Abmelden, Löschen) bestätigst du vorher im Systemfenster.
 - Er denkt mit dem Sprachmodell dieses Geräts, mit dem Modell eines gekoppelten Geräts oder mit einem Cloud-Modell, wenn du es einrichtest. Ohne Modell versteht er feste Befehle (eine App öffnen, Lautstärke, stumm, WLAN an/aus, Bildschirmfoto, sperren, meine Geräte) und beantwortet Fragen aus diesem Handbuch.
 - Inkognito (Schalter im Blatt oder Super+Umschalt+P): nichts wird gespeichert, kein Modell bekommt ein Wort, der Bildschirm wird nicht gesehen.
@@ -512,6 +512,7 @@ Unter Einstellungen › Assistent legst du fest, was der Helfer erreicht. Der He
 
 - „Auf diesem Gerät handeln“ ist aus, bis du es einschaltest. Bis dahin schaut und erklärt er nur.
 - Je Bereich ein Schalter: Apps, Einstellungen, Netz, Ton, Bildschirm, Benachrichtigungen, Speicher, Dokumente, Andere Geräte, Energie.
+- „Helfer einrichten: Sprachmodell“: zeigt Speicher, Grafikeinheit und freien Platz dieses Geräts und die signierten Modellpakete auf einem eingesteckten USB-Stick (Ordner `ultar-models`), das passende hervorgehoben. „Installieren“ bestätigt eine verwaltende Person im Systemfenster; jedes Teil wird vor dem Einrichten geprüft, ein unsigniertes Paket wird nie angeboten. „Suchen“ schaut die Laufwerke neu an.
 - „Bildschirm sehen“ ist aus; auch eingeschaltet fragt er bei jedem Blick. Fragst du ihn selbst nach dem Bildschirm (Super+Umschalt+H), schaut er auch bei ausgeschaltetem Schalter einmal hin – ebenfalls erst nach deiner Bestätigung.
 - „Helfer-Figur zeigen“: die kleine Figur über allen Fenstern ein- oder ausblenden.
 - Links prüfen: Verdächtige Links in seinen Antworten bekommen eine Warnung.
@@ -525,7 +526,9 @@ Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „
 
 Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
 
-> Ziel: Fälligkeiten mit Erinnerung, Abläufe, die auf eine Datei, Nachricht oder ein Gerät reagieren, und eine Seite in den Einstellungen für Abläufe und Notizen.
+Erinnerung: „Erinnere mich in 30 Minuten an den Anruf bei der Bank“ legt eine Aufgabe mit Fälligkeit an. Ist ihre Zeit gekommen, zeigt der Helfer einmal eine Karte „Erinnerung: …“ – nicht bei gesperrtem Bildschirm und nicht im Inkognito; dann kommt sie, sobald du entsperrst oder Inkognito ausschaltest.
+
+> Ziel: Abläufe, die auf eine Datei, Nachricht oder ein Gerät reagieren, und eine Seite in den Einstellungen, auf der du Notizen und Aufgaben liest, änderst und löschst.
 
 ## workshop · Werkstatt: eigene Apps bauen
 <!-- such: werkstatt, app projekt, app builder, entwickler, eigene app, programmieren, paket bauen, signieren, uap -->

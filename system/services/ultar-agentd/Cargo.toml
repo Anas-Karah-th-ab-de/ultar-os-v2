@@ -19,11 +19,15 @@ ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
 ultar-i18n = { path = "../../core/ultar-i18n" }
+# the catalogue's rule for app ids (tool `store_show`)
+ultar-catalog = { path = "../../core/ultar-catalog" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 # Exact calculation for the tool `calculate` (MIT, no dependencies, github.com/printfn/fend)
 fend-core = "=1.5.9"
 
 [dev-dependencies]
+# `send_file` against the launcher's real hand-over code (tests/send_file.rs, OFFEN-PLAN 5.12)
+ultar-launcher = { path = "../../core/ultar-launcher" }
 ultar-update = { path = "../../core/ultar-update" }
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }

@@ -610,7 +610,9 @@ subscribe = ["llm.state"]
 [[rule]]
 identity  = "system.llmbus"
 register  = ["llm"]
-publish   = ["llm.state"]
+# llm.piece: the words of an answer while the model writes it (llm.complete_stream, OFFEN-PLAN
+# 5.1b); only the helper follows it (its rule below).
+publish   = ["llm.state", "llm.piece"]
 # The model service runs while the person has the assistant switched on: it reads that
 # one setting and tells the service manager (`init.switch` reaches only services whose
 # file says `switch = true`).
@@ -625,11 +627,11 @@ register  = ["model"]
 publish   = ["model.state"]
 call      = ["sysdialog.authenticate"]
 
-# Settings › Assistant sets up the helper: it shows the packs and asks for an installation
-# (the model-pack service asks the administrator itself).
+# Settings › Assistant sets up the helper: it shows the packs and asks for an installation or a
+# removal (the model-pack service asks the administrator itself).
 [[rule]]
 identity  = "app.settings"
-call      = ["model.install", "model.scan"]
+call      = ["model.install", "model.remove", "model.scan"]
 subscribe = ["model.state"]
 
 # The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
@@ -661,10 +663,10 @@ subscribe = ["llmcloud.state", "agent.state"]
 identity  = "system.agentd"
 register  = ["agent"]
 publish   = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed",
+subscribe = ["llm.state", "llm.piece", "mesh.state", "llmcloud.state", "settings.changed",
              "net.state", "bluetooth.state", "audio.state", "power.state"]
 call      = ["capture.text", "capture.look", "launcher.list", "launcher.start", "launcher.stop", "audio.set_volume", "audio.set_mute", "net.set_wifi",
-             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.see", "llmcloud.complete",
+             "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "launcher.pick_ticket", "launcher.file_offer_arm", "mesh.act", "llm.complete", "llm.complete_stream", "llm.see", "llmcloud.complete",
              "bluetooth.set", "net.set_airplane", "media.play_pause", "media.next", "media.previous",
              "capture.screenshot", "lock.lock", "power.suspend",
              "settings.list", "settings.get", "settings.set",
@@ -862,6 +864,13 @@ call      = ["agent.undo"]
 [[rule]]
 identity  = "app.settings"
 call      = ["agent.undo"]
+
+# What the person told the helper to keep (OFFEN-PLAN 5.3a, `agent.memory*`): read, changed and
+# removed only on the person's own page in Settings ("What the helper knows"); never by a paired
+# device, voice control, the shell, an app or the helper.
+[[rule]]
+identity  = "app.settings"
+call      = ["agent.memory", "agent.memory_forget", "agent.memory_edit"]
 
 [[rule]]
 identity  = "app.settings"
