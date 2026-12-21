@@ -13,6 +13,7 @@
 pub mod answers;
 pub mod device;
 mod grow;
+pub mod repair;
 pub mod write;
 
 pub use device::{BlockDevice, FileDevice};
@@ -47,6 +48,8 @@ pub enum EngineError {
     NoFreeSpace(u64, u64),
     /// The manual layout is not a valid A/B layout (catalog key of the reason).
     Manual(&'static str),
+    /// The disk cannot be repaired (catalog key of the reason, [`repair`]).
+    Repair(&'static str),
 }
 
 impl EngineError {
@@ -62,7 +65,7 @@ impl EngineError {
             EngineError::Gpt => "installer.error.gpt",
             EngineError::NoTable => "installer.error.no_table",
             EngineError::NoFreeSpace(..) => "installer.error.no_free_space",
-            EngineError::Manual(key) => key,
+            EngineError::Manual(key) | EngineError::Repair(key) => key,
         }
     }
 }
