@@ -390,7 +390,46 @@ mod tests {
         let mut output = OutputPipe::new(reader, Stream::Err);
         assert_eq!(output.read(), PipeNews::Lines(Vec::new()));
         drop(writer);
-        assert_eq!(output.read(), PipeNews::Closed);
+        assert_eq!(rest_until_closed(&mut output), Vec::<String>::new());
+    }
+
+    /// The case behind `rest_until_closed`: a copy of the writing end (here a clone, in CI the fork of a parallel
+    /// test) keeps the pipe open after `drop` – the first read has nothing yet, the rest comes with the end.
+    #[test]
+    fn the_end_of_a_pipe_may_come_after_the_writer_is_dropped() {
+        let (reader, mut writer) = std::io::pipe().unwrap();
+        let copy = writer.try_clone().unwrap();
+        let mut pipe = OutputPipe::new(reader, Stream::Out);
+        writer.write_all(b"one\ntw").unwrap();
+        drop(writer);
+        assert_eq!(pipe.read(), PipeNews::Lines(vec!["one".into()]));
+        assert_eq!(pipe.read(), PipeNews::Lines(Vec::new()));
+        let later = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            drop(copy);
+        });
+        assert_eq!(rest_until_closed(&mut pipe), vec!["tw".to_string()]);
+        later.join().unwrap();
+    }
+
+    /// Everything a pipe still gives until it reports `Closed`. A test of this process that forks in parallel holds
+    /// a copy of the writing end until its child execs, so the end of the pipe may come a moment later than `drop`
+    /// (CI 20.12.2026: `Lines([])` instead of the rest) – init itself just reads again on the next turn.
+    fn rest_until_closed(pipe: &mut OutputPipe) -> Vec<String> {
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut lines = Vec::new();
+        loop {
+            match pipe.read() {
+                PipeNews::Closed => return lines,
+                PipeNews::Lines(more) => lines.extend(more),
+                other => panic!("{other:?}"),
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the pipe never ended: {lines:?}"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
     }
 
     #[test]
@@ -400,7 +439,6 @@ mod tests {
         writer.write_all(b"one\ntw").unwrap();
         assert_eq!(pipe.read(), PipeNews::Lines(vec!["one".into()]));
         drop(writer);
-        assert_eq!(pipe.read(), PipeNews::Lines(vec!["tw".into()]));
-        assert_eq!(pipe.read(), PipeNews::Closed);
+        assert_eq!(rest_until_closed(&mut pipe), vec!["tw".to_string()]);
     }
 }
