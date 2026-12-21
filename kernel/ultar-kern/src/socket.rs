@@ -887,6 +887,13 @@ fn tcp_in(ns: u64, src: [u8; 4], dst: [u8; 4], seg: &[u8]) {
         if !echt {
             return;
         }
+        // a half-open connection of a listener (not yet in its accept queue): nobody will ever
+        // accept or close it – it goes away, as in RFC 9293 3.10.7.3 (back to LISTEN). Kept, it
+        // stayed CLOSE until the next start and a SYN+RST pair per socket filled the table (N-12).
+        if s.st == Tcp::SynRcvd && s.parent.is_some_and(|p| p != usize::MAX) {
+            ss.remove(&id);
+            return;
+        }
         s.err = if s.st == Tcp::SynSent { -ECONNREFUSED } else { -ECONNRESET };
         s.st = Tcp::Closed;
         s.fin_rcvd = true;
