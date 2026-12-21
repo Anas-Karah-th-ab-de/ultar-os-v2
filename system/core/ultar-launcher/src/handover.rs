@@ -45,9 +45,14 @@ use ultar_bus::messages::launcher::{
 use ultar_bus::{BusError, Call, ErrorCode, IncomingRequest};
 
 mod answer;
+mod ended;
 mod pick;
+mod place;
 mod receive;
 mod save;
+
+use place::percent_encode;
+pub use place::Place;
 
 /// Start of the hidden name of a file that is still being received.
 pub const PART_PREFIX: &str = ".ultar-part-";
@@ -85,92 +90,6 @@ impl Refusal {
             Self::Storage => ERROR_STORAGE,
             Self::Start => ERROR_START_FAILED,
         })
-    }
-}
-
-/// A file of one of the person's areas: the area and the names below it.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Place {
-    area: String,
-    folders: Vec<String>,
-    name: String,
-}
-
-fn part_ok(name: &str) -> bool {
-    !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\0'])
-}
-
-fn percent_decode(part: &str) -> Option<String> {
-    let raw = part.as_bytes();
-    let mut out = Vec::with_capacity(raw.len());
-    let mut i = 0;
-    while i < raw.len() {
-        if raw[i] == b'%' {
-            let hex = std::str::from_utf8(raw.get(i + 1..i + 3)?).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
-            i += 3;
-        } else {
-            out.push(raw[i]);
-            i += 1;
-        }
-    }
-    String::from_utf8(out).ok()
-}
-
-fn percent_encode(part: &str) -> String {
-    let mut out = String::with_capacity(part.len());
-    for b in part.bytes() {
-        if b.is_ascii_alphanumeric() || b"-._~".contains(&b) {
-            out.push(char::from(b));
-        } else {
-            out.push_str(&format!("%{b:02X}"));
-        }
-    }
-    out
-}
-
-impl Place {
-    /// The file `text` names: a `files://<area>/<path>` URI, `/areas/<area>/<path>` (what
-    /// an app sees) or a path below `areas_root` (what the device's services see). `None`
-    /// for anything else – an unknown area, the trash, `..`, a folder's trailing slash.
-    pub fn parse(text: &str, areas_root: &Path) -> Option<Self> {
-        if text.len() > MAX_PLACE || text.chars().any(char::is_control) {
-            return None;
-        }
-        let (rest, encoded) = match text.strip_prefix("files://") {
-            Some(rest) => (rest, true),
-            None => {
-                let root = areas_root.to_str()?.trim_end_matches('/');
-                let below = text.strip_prefix("/areas").or(text.strip_prefix(root))?;
-                (below.strip_prefix('/')?, false)
-            }
-        };
-        let mut names = Vec::new();
-        for raw in rest.split('/') {
-            let name = if encoded {
-                percent_decode(raw)?
-            } else {
-                raw.to_owned()
-            };
-            if !part_ok(&name) || names.len() > MAX_DEPTH {
-                return None;
-            }
-            names.push(name);
-        }
-        let name = names.pop()?;
-        let mut names = names.into_iter();
-        let area = names.next()?;
-        let known = areas::KNOWN.contains(&area.as_str()) && area != "trash";
-        known.then(|| Self {
-            area,
-            folders: names.collect(),
-            name,
-        })
-    }
-
-    /// The file's name.
-    pub fn name(&self) -> &str {
-        &self.name
     }
 }
 
@@ -279,6 +198,8 @@ struct Issued {
 /// The files the launcher hands over.
 pub struct Handover {
     areas: Option<PathBuf>,
+    /// The folder the drives are mounted below (`None`: no file of a drive is handed over).
+    drives: Option<PathBuf>,
     group: Option<u32>,
     receiving: Mutex<Receiving>,
     picks: Mutex<Vec<Waiting>>,
@@ -345,6 +266,7 @@ impl Handover {
     pub fn new(areas_root: Option<PathBuf>, group: Option<u32>) -> Self {
         let handover = Self {
             areas: areas_root,
+            drives: None,
             group,
             receiving: Mutex::default(),
             picks: Mutex::default(),
@@ -364,10 +286,40 @@ impl Handover {
         self
     }
 
+    /// The same with files on the drives below `drives_root` (`[paths] drives_root`): the
+    /// person may choose one in the picker; it is handed over for reading only.
+    pub fn with_drives(mut self, drives_root: Option<PathBuf>) -> Self {
+        self.drives = drives_root;
+        self
+    }
+
+    /// The person's choice `path` (what the Files window answers): a file of the areas, or
+    /// one on a drive.
+    fn place_of(&self, path: &str) -> Option<Place> {
+        let in_area = self.areas.as_ref().and_then(|r| Place::parse(path, r));
+        in_area.or_else(|| {
+            let drives = self.drives.as_ref()?;
+            Place::parse_drive(path, drives)
+        })
+    }
+
+    /// The folder `place` lies in, each name opened without following a link.
+    fn folder_of(&self, place: &Place) -> Result<OwnedFd, Refusal> {
+        let root = match place.drive {
+            true => self.drives.as_ref(),
+            false => self.areas.as_ref(),
+        };
+        Self::below(root, &place.area, &place.folders)
+    }
+
     /// The folder `folders` below `area`, each name opened without following a link.
     fn folder(&self, area: &str, folders: &[String]) -> Result<OwnedFd, Refusal> {
-        let root = self.areas.as_ref().ok_or(Refusal::Invalid)?;
-        // the root is the operator's path; from the area on no link is followed
+        Self::below(self.areas.as_ref(), area, folders)
+    }
+
+    fn below(root: Option<&PathBuf>, area: &str, folders: &[String]) -> Result<OwnedFd, Refusal> {
+        let root = root.ok_or(Refusal::Invalid)?;
+        // the root is the operator's path; from the area (or drive) on no link is followed
         let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC;
         let mut dir = open(root, flags, Mode::empty()).map_err(|_| Refusal::Storage)?;
         for name in std::iter::once(area).chain(folders.iter().map(String::as_str)) {
@@ -550,7 +502,7 @@ impl Handover {
     /// open on, while it is still empty.
     pub fn discard(&self, caller: &str, fd: &OwnedFd) -> Result<Discarded, Refusal> {
         let place = self.chosen_by(caller, fd, true)?;
-        let dir = self.folder(&place.area, &place.folders)?;
+        let dir = self.folder_of(&place)?;
         let name = place.name.as_str();
         let stat = statat(&dir, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|_| Refusal::Invalid)?;
         if !is_regular(stat.st_mode) || stat.st_size != 0 {

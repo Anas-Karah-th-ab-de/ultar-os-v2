@@ -49,6 +49,7 @@ fn error_of(why: Failure) -> FsError {
     match why {
         Failure::TooLarge => FsError::TooDeep,
         Failure::Io => FsError::Io,
+        Failure::BadPassword => FsError::WrongPassword,
         // damaged, locked, wrong password, unsupported: the archive could not be read
         _ => FsError::BadRecord,
     }

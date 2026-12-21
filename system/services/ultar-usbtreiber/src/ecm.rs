@@ -1,5 +1,6 @@
-//! Rules of a USB network adapter of the standard class CDC-ECM (Ethernet Networking Control
-//! Model): where its endpoints are in a configuration descriptor, its address, what it reports and
+//! Rules of a USB network adapter of the standard classes CDC-ECM (Ethernet Networking Control
+//! Model) and CDC-NCM (Network Control Model: the same descriptors, frames in transfer blocks,
+//! `ultar_usbnetz::ncm`): where its endpoints are in a configuration descriptor, its address, what it reports and
 //! how long a frame may be. Everything here reads bytes a device wrote, so every length is checked
 //! and nothing is taken on trust.
 
@@ -31,12 +32,15 @@ pub struct Function {
     pub mac_string: u8,
     /// The function speaks RNDIS (see `rndis`) instead of CDC-ECM.
     pub rndis: bool,
+    /// The function is CDC-NCM (subclass 0x0D): frames travel in NTB16 transfer blocks.
+    pub ncm: bool,
 }
 
 /// What the walk through a configuration has seen so far.
 #[derive(Default)]
 struct Walk {
     rndis: bool,
+    ncm: bool,
     control: Option<u8>,
     data: Option<u8>,
     mac_string: u8,
@@ -69,10 +73,11 @@ impl Walk {
                 (2, 2, 0xff) | (0xe0, 1, 3) | (0xef, 4, 1)
             )
         } else {
-            (d[5], d[6]) == (2, 6)
+            d[5] == 2 && (d[6] == 6 || d[6] == ultar_usbnetz::ncm::UNTERKLASSE)
         };
         if self.control.is_none() && control {
             self.control = Some(d[2]);
+            self.ncm = !self.rndis && d[6] == ultar_usbnetz::ncm::UNTERKLASSE;
         }
     }
 
@@ -168,6 +173,7 @@ fn walk(cd: &[u8], rndis: bool) -> Option<Function> {
         notify: w.notify,
         mac_string: Some(w.mac_string).filter(|i| rndis || *i != 0)?,
         rndis,
+        ncm: w.ncm,
     })
 }
 
@@ -259,6 +265,18 @@ mod tests {
         assert_eq!((e.config, e.control, e.data, e.alt), (2, 0, 1, 1));
         assert_eq!((e.bulk_in, e.bulk_out), ((0x82, 64), (0x02, 64)));
         assert_eq!((e.notify, e.mac_string), (Some((0x81, 16, 9)), 5));
+    }
+
+    #[test]
+    fn an_ncm_function_is_found_like_ecm_and_marked() {
+        let mut c = config();
+        // gegenprobe: the ECM function is not NCM
+        assert!(!find(&c).unwrap().ncm);
+        c[15] = 0x0d;
+        let n = find(&c).expect("ncm");
+        assert!(n.ncm && !n.rndis);
+        assert_eq!((n.control, n.data, n.alt, n.mac_string), (0, 1, 1, 5));
+        assert_eq!(find_rndis(&c), None);
     }
 
     #[test]

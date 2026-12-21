@@ -1,6 +1,6 @@
 # ultar-audiod: der Tonserver (Mischer, Mikrofon, Anruf-Vorrang, Echo-Unterdrückung)
 
-Stand: 21.12.2026 (Klingeln, 8.4: Zweig `offen/fn6-verbund-netz`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd (Regel `audio.ring`: `main` 93c369e) · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
+Stand: 21.12.2026 (Klingeln, 8.4: Zweig `offen/fn6-verbund-netz`, Linux) · 21.12.2026 (gespeicherte Mikrofonwahl, Zweig `offen/fn4-treiber`, Linux) / 05.12.2026 · geprüft gegen `main` 93c369e bzw. 4eee87dd (Regel `audio.ring`: `main` 93c369e) · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
 
 ## Zweck
 
@@ -289,11 +289,18 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
    Seite (880-Hz-WAV, Tor-Proxy-Port, `.onion`), `audiod` nimmt auf einer Fake-Karte auf. Auf
    192.168.100.12 ohne Zelle: 24 s auf der Karte, 880 Hz Amplitude 0,500, Spitze 0,501; **in der
    Seitenzelle** (eigene Namensräume, kein Netz): 25 s, 880 Hz Amplitude 0,500, Spitze 0,501.
+* Mikrofonwahl über Neustarts (4.1a, 21.12.2026): `audio.set_input` legt die Wahl in die Zustandsdatei
+  (`Saved.input`, leer = der Dienst wählt), `with_inputs` gibt sie nach dem Start an die Kartenwahl zurück; ein
+  gewähltes, aber nicht gestecktes Mikrofon fällt wie bisher auf die Vorgabe zurück (`inputs::active`). Zustandsdateien
+  von vorher (ohne das Feld; die Bus-Kodierung ist nicht selbstbeschreibend) liest `Saved::load` in der alten Form
+  weiter, Lautstärken und Ausgabe bleiben. Tests `service::input_choice_tests` (2; Gegenprobe: ohne Speichern kommt
+  nach dem Neustart das USB-Mikrofon statt der Wahl). Die Auswahlzeile in den Einstellungen gab es schon
+  (`ultar-settings` `view/sound.rs`, `tests/sound.rs`).
 * Nicht belegt: eine echte Lautsprecher-/Mikrofon-Hardware, Hotplug der ALSA-Karte, Ton-Ausgabe am Beelink.
 
 ## Offen
 
-- siehe OFFEN-PLAN 4.1a – Mikrofon getrennt wählen: Wahl speichern, Auswahlzeile in den Einstellungen, Lauf am Gerät.
+- siehe OFFEN-PLAN 4.1a – Mikrofon getrennt wählen: Lauf am Gerät.
 - siehe OFFEN-PLAN 1.2b – Ton-Ausgabe am Gerät prüfen; 4.7d – HDA mit Unterbrechung, Lauf mit Wiedergabe.
 - siehe OFFEN-PLAN 8.2c – Ton T2–T6 (Standard-/Kommunikationsgerät, Gerät je App).
 - siehe OFFEN-PLAN 4.2c und Abschnitt D – Ton über Bluetooth (zurückgestellt).

@@ -1,6 +1,6 @@
 # Ultar kernel – isolation stage 1: mount and pid namespaces, per-process rights
 
-Status: 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
+Status: 2026-12-21 (symbolic links: `eigentmp`, branch `offen/fn3-kern`, Linux) / 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
 
 ## Purpose
 
@@ -218,7 +218,10 @@ ViewTag   { ns id, ns epoch, root id }  // identity of a view, stored in every d
   (on Linux a stale cwd outside the new root is the classic chroot escape; here cwd is a V path and can never
   point outside, resetting it only avoids a silently re-interpreted cwd).
 * Symbolic links: `symlink(2)`/`symlinkat(2)` work on tmpfs mounts (elsewhere `EPERM` as before, nothing
-  changes in the legacy tree). `readlink`, `lstat`, `O_NOFOLLOW`, `unlink`, `rename` handle them. For a
+  changes in the legacy tree; the host's shared `/tmp` keeps `EPERM` – decided 2026-12-10, OFFEN-PLAN 3.13).
+  A program that needs links in its scratch folder runs under `eigentmp` (`kernel/ultar-kern/user/eigentmp.c`):
+  own mount namespace, a tmpfs at `/tmp/eigentmp` as `TMPDIR`, then exec – the link tests of `handover.rs` and
+  `files_gate.rs` on the device (`eigentmp --pruefen` in `ci.sh`). `readlink`, `lstat`, `O_NOFOLLOW`, `unlink`, `rename` handle them. For a
   *confined* view (not initial namespace with root `/`), ext4 links are also resolved by the walker (ext4's own
   internal following would resolve an absolute target against the filesystem root, i.e. outside a bind
   mount). The unconfined legacy view keeps the old behaviour and the old cost exactly.
@@ -440,6 +443,6 @@ serial log incrementally since then (a UTF-8 character split across two reads ha
 
 ## Open
 
-* OFFEN-PLAN 3.13 – `symlink()` outside a cell's private tmpfs gives `EPERM`.
+* OFFEN-PLAN 3.13 – `symlink()` outside a private tmpfs gives `EPERM` (decided); the link tests run under `eigentmp` on the device.
 * OFFEN-PLAN 7.13 – system call filter: remaining services and cells, argument checks.
 * OFFEN-PLAN P4.7 – fuzzing of the system call entry: what is not covered yet (see there).
