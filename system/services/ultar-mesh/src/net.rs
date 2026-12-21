@@ -200,9 +200,9 @@ fn dial(shared: &Arc<Shared>, addr: SocketAddr) {
 /// Dials a known address unless a dial or a channel of this device to it is under way;
 /// the mark stays while the channel is open.
 fn dial_known(shared: &Arc<Shared>, addr: SocketAddr) {
-    match shared.dialing.lock() {
-        Ok(mut dialing) if dialing.insert(addr) => {}
-        _ => return,
+    let new = shared.dialing.lock().is_ok_and(|mut d| d.insert(addr));
+    if !new {
+        return;
     }
     let shared = shared.clone();
     spawn(move || {

@@ -304,6 +304,40 @@ impl Runtime {
         }
     }
 
+    /// A channel to `peer` opened.
+    fn up(
+        &mut self,
+        peer: String,
+        key: &[u8],
+        link: u64,
+        initiator: bool,
+        sender: Sender,
+    ) -> Vec<Effect> {
+        // Both devices dialed at once: both keep the channel opened by the device
+        // with the smaller id and close the other (else each might close another
+        // one and no channel is left).
+        let smaller_dialed = |mine: bool| mine == (self.node.id() < peer.as_str());
+        let keep_old = self
+            .senders
+            .get(&peer)
+            .is_some_and(|(_, _, mine)| *mine != initiator && smaller_dialed(*mine));
+        if keep_old {
+            sender.close();
+            return Vec::new();
+        }
+        if let Some((_, old, _)) = self.senders.insert(peer.clone(), (link, sender, initiator)) {
+            old.close();
+        }
+        self.read_binding();
+        let effects = self.node.link_up(&peer, key);
+        if effects.is_empty() {
+            if let Some((_, refused, _)) = self.senders.remove(&peer) {
+                refused.close();
+            }
+        }
+        effects
+    }
+
     /// Something happened on the network; returns what is left for the host.
     pub fn handle(&mut self, event: NetEvent, now: Instant) -> Vec<Effect> {
         let effects = match event {
@@ -313,33 +347,7 @@ impl Runtime {
                 link,
                 initiator,
                 sender,
-            } => {
-                // Both devices dialed at once: both keep the channel opened by the device
-                // with the smaller id and close the other (else each might close another
-                // one and no channel is left).
-                let smaller_dialed = |mine: bool| mine == (self.node.id() < peer.as_str());
-                let keep_old = self
-                    .senders
-                    .get(&peer)
-                    .is_some_and(|(_, _, mine)| *mine != initiator && smaller_dialed(*mine));
-                if keep_old {
-                    sender.close();
-                    return Vec::new();
-                }
-                if let Some((_, old, _)) =
-                    self.senders.insert(peer.clone(), (link, sender, initiator))
-                {
-                    old.close();
-                }
-                self.read_binding();
-                let effects = self.node.link_up(&peer, &key);
-                if effects.is_empty() {
-                    if let Some((_, refused, _)) = self.senders.remove(&peer) {
-                        refused.close();
-                    }
-                }
-                effects
-            }
+            } => self.up(peer, &key, link, initiator, sender),
             NetEvent::Frame { peer, link, frame } => {
                 let current = self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link);
                 if current {
