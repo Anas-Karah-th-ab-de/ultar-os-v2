@@ -39,6 +39,18 @@ fn setup(tag: &str) -> (World, std::sync::Arc<ultar_launcher::launcher::Launcher
     std::fs::write(data.join("Notes/a.txt"), b"hello").unwrap();
     std::fs::write(data.join(".config/secret"), b"token").unwrap();
     std::os::unix::fs::symlink("/etc/passwd", data.join("Notes/pw")).unwrap();
+    // as root the app has a user of its own: its data belongs to it (what the broker checks)
+    let uid = launcher
+        .list()
+        .into_iter()
+        .find(|a| a.app == "store.notes")
+        .map(|a| a.uid)
+        .unwrap();
+    if common::root() {
+        for path in ["", "Notes", "Notes/a.txt", "Notes/pw", ".config", ".config/secret"] {
+            std::os::unix::fs::lchown(data.join(path), Some(uid), Some(uid)).unwrap();
+        }
+    }
     (world, launcher)
 }
 
