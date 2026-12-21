@@ -106,7 +106,7 @@ Bekannte Grenzen:
 
 ## Prüfung
 
-Linux 21.12.2026 (Server 192.168.10.163): `cargo test -p ultar-camera` mit `tests/window.rs`
+Linux 21.12.2026 (Server 192.168.10.163): `cargo test -p ultar-camera` mit `tests/video_sound.rs`
 `a_video_has_sound_after_the_yes` u. a. (Ja → zwei Ströme und Ton; Mikrofon mitten in der Aufnahme zurückgenommen → Rest
 stumm; Nein → stumm, keine zweite Frage), `ultar-mjpeg` `sound_is_a_second_stream_between_the_pictures`,
 `ultar-playback` `a_recording_with_sound_gives_the_same_pictures`, `ultar-audiod` `tests/camera_mic_process.rs`
