@@ -7,6 +7,7 @@ use crate::relay::{Halves, Login, Relay};
 use crate::secure::{self, Keys, Sender};
 use crate::wire::Frame;
 use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
 use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
@@ -49,6 +50,8 @@ pub enum NetEvent {
         key: Vec<u8>,
         /// Number of this channel.
         link: u64,
+        /// This device opened the channel (it dialed); `false`: the other one did.
+        initiator: bool,
         /// Sends frames to it.
         sender: Sender,
     },
@@ -102,6 +105,10 @@ struct Shared {
     stop: AtomicBool,
     links: AtomicU64,
     linked: Mutex<Vec<String>>,
+    /// Known addresses (`--peer`) with the device found there, once a channel was open.
+    peers: Mutex<BTreeMap<SocketAddr, Option<String>>>,
+    /// Known addresses with a dial or an open channel of this device right now.
+    dialing: Mutex<BTreeSet<SocketAddr>>,
 }
 
 /// The open sockets of a device.
@@ -111,23 +118,27 @@ pub struct Net {
     relay: Option<Arc<Relay>>,
 }
 
-fn serve(shared: &Arc<Shared>, stream: TcpStream, initiator: bool) {
+fn serve(shared: &Arc<Shared>, stream: TcpStream, initiator: bool, at: Option<SocketAddr>) {
     if let Ok(channel) = secure::open(stream, &shared.keys, initiator) {
-        run(shared, channel);
+        run(shared, channel, initiator, at);
     }
 }
 
 fn serve_on(shared: &Arc<Shared>, halves: Halves, initiator: bool) {
     if let Ok(channel) = secure::open_on(halves.0, halves.1, &shared.keys, initiator) {
-        run(shared, channel);
+        run(shared, channel, initiator, None);
     }
 }
 
-fn run(shared: &Arc<Shared>, channel: secure::Channel) {
+/// Runs an open channel until it ends; `at`: the known address it was dialed at.
+fn run(shared: &Arc<Shared>, channel: secure::Channel, initiator: bool, at: Option<SocketAddr>) {
     let peer = device::id_of(&channel.remote);
     if peer == shared.id || shared.stop.load(Ordering::SeqCst) {
         channel.sender.close();
         return;
+    }
+    if let (Some(at), Ok(mut peers)) = (at, shared.peers.lock()) {
+        peers.insert(at, Some(peer.clone()));
     }
     let link = shared.links.fetch_add(1, Ordering::SeqCst);
     if let Ok(mut linked) = shared.linked.lock() {
@@ -137,6 +148,7 @@ fn run(shared: &Arc<Shared>, channel: secure::Channel) {
         peer: peer.clone(),
         key: channel.remote,
         link,
+        initiator,
         sender: channel.sender,
     };
     let mut receiver = channel.receiver;
@@ -171,7 +183,7 @@ fn accept(shared: Arc<Shared>, listener: TcpListener) {
         }
         if let Ok(stream) = stream {
             let shared = shared.clone();
-            spawn(move || serve(&shared, stream, false));
+            spawn(move || serve(&shared, stream, false, None));
         }
     }
 }
@@ -180,9 +192,47 @@ fn dial(shared: &Arc<Shared>, addr: SocketAddr) {
     let shared = shared.clone();
     spawn(move || {
         if let Ok(stream) = TcpStream::connect_timeout(&addr, CONNECT_TIME) {
-            serve(&shared, stream, true);
+            serve(&shared, stream, true, None);
         }
     });
+}
+
+/// Dials a known address unless a dial or a channel of this device to it is under way;
+/// the mark stays while the channel is open.
+fn dial_known(shared: &Arc<Shared>, addr: SocketAddr) {
+    match shared.dialing.lock() {
+        Ok(mut dialing) if dialing.insert(addr) => {}
+        _ => return,
+    }
+    let shared = shared.clone();
+    spawn(move || {
+        if let Ok(stream) = TcpStream::connect_timeout(&addr, CONNECT_TIME) {
+            serve(&shared, stream, true, Some(addr));
+        }
+        if let Ok(mut dialing) = shared.dialing.lock() {
+            dialing.remove(&addr);
+        }
+    });
+}
+
+/// Dials the known addresses again while no channel to the device there is open: the
+/// other device may start later, a channel may end, and when both dial at once one of the
+/// two channels is closed (`Runtime::handle`).
+fn redial_known(shared: &Arc<Shared>) {
+    while !shared.stop.load(Ordering::SeqCst) {
+        std::thread::sleep(ANNOUNCE_EVERY);
+        let peers: Vec<_> = match shared.peers.lock() {
+            Ok(peers) => peers.iter().map(|(a, id)| (*a, id.clone())).collect(),
+            Err(_) => return,
+        };
+        for (addr, id) in peers {
+            let linked =
+                id.is_some_and(|id| shared.linked.lock().map_or(true, |l| l.contains(&id)));
+            if !linked && !shared.stop.load(Ordering::SeqCst) {
+                dial_known(shared, addr);
+            }
+        }
+    }
 }
 
 fn discover(shared: Arc<Shared>, socket: UdpSocket, announce_to: SocketAddr, port: u16) {
@@ -252,7 +302,11 @@ impl Net {
             stop: AtomicBool::new(false),
             links: AtomicU64::new(1),
             linked: Mutex::new(Vec::new()),
+            peers: Mutex::new(BTreeMap::new()),
+            dialing: Mutex::new(BTreeSet::new()),
         });
+        let for_redial = shared.clone();
+        spawn(move || redial_known(&for_redial));
         let for_accept = shared.clone();
         spawn(move || accept(for_accept, listener));
         if let Some(Announcing { port: udp, to }) = announce {
@@ -274,9 +328,13 @@ impl Net {
         self.port
     }
 
-    /// Connects to a device at a known address (networks without broadcast).
+    /// Connects to a device at a known address (networks without broadcast), and again
+    /// whenever no channel to it is open.
     pub fn connect(&self, addr: SocketAddr) {
-        dial(&self.shared, addr);
+        if let Ok(mut peers) = self.shared.peers.lock() {
+            peers.entry(addr).or_insert(None);
+        }
+        dial_known(&self.shared, addr);
     }
 
     /// Also reaches the account's devices in other networks through the relay.

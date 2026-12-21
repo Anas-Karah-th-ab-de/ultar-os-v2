@@ -11,24 +11,13 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 use ultar_mesh::net::{Announcing, Net, PORT};
 use ultar_mesh::secure::Keys;
+use ultar_svckit::testkit::free_port;
 
 fn repo(file: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../..")
         .join(file);
     std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{path:?}: {e}"))
-}
-
-/// A port free for TCP and UDP right now.
-fn free_port() -> u16 {
-    for _ in 0..50 {
-        let tcp = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
-        let port = tcp.local_addr().unwrap().port();
-        if UdpSocket::bind((Ipv4Addr::UNSPECIFIED, port)).is_ok() {
-            return port;
-        }
-    }
-    panic!("no free port");
 }
 
 /// Whether nothing holds `port` any more (TCP listener and UDP socket).

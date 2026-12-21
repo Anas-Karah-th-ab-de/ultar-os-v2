@@ -3,7 +3,6 @@
 //! fake sound device. The phone rings, the desk answers, the voice flows both ways in order,
 //! and the call is hung up from each side.
 
-use std::net::TcpListener;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
@@ -20,7 +19,7 @@ use ultar_call::mesh_relay::{MeshRelay, Taps};
 use ultar_call::mesh_tap::{FakeTap, FakeTapControl, FRAME};
 use ultar_call::service::Service;
 use ultar_call::session::Session;
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -71,13 +70,6 @@ fn mesh_binary() -> String {
     let exe = std::env::current_exe().unwrap();
     let debug = exe.parent().and_then(|deps| deps.parent()).unwrap();
     debug.join("ultar-mesh").to_str().unwrap().to_owned()
-}
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 /// One device: the mesh service, the call service, and what a test needs of them.

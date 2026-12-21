@@ -2,7 +2,6 @@
 //! channel, real bus): the phone offers a call, the desk rings and answers, voice goes
 //! both ways over `mesh.call_audio`, and the desk hangs up.
 
-use std::net::TcpListener;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::mesh::{
@@ -13,7 +12,7 @@ use ultar_bus::messages::mesh_calls::{
 };
 use ultar_bus::{BusError, Call, Client, ErrorCode, TypedSubscription};
 use ultar_mesh::{audio_link, device};
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -40,14 +39,6 @@ fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
         !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
     });
     last
-}
-
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 struct Device {
