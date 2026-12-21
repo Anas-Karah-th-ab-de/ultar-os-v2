@@ -398,15 +398,6 @@ pub fn run(options: &Options, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
     app.run(stop)
 }
 
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn auth_results_are_distinct() {
-        use ultar_bus::messages::sysdialog::AuthResult;
-        assert_ne!(AuthResult::Authorized, AuthResult::Cancelled);
-    }
-}
-
 /// The answer "Allow" / "Pair" / "Accept" / "Sign" / "Print" / "Forget" gives for `question`.
 fn accept(question: Option<&Question>) -> Answer {
     match question {
@@ -416,5 +407,14 @@ fn accept(question: Option<&Question>) -> Answer {
         Some(Question::Print(_)) => Answer::Print(true),
         Some(Question::Forget(_)) => Answer::Forget(true),
         _ => Answer::Permission(Decision::AllowOnce),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn auth_results_are_distinct() {
+        use ultar_bus::messages::sysdialog::AuthResult;
+        assert_ne!(AuthResult::Authorized, AuthResult::Cancelled);
     }
 }
