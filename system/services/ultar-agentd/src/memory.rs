@@ -48,6 +48,28 @@ pub struct Task {
     /// It is done.
     #[serde(default)]
     pub done: bool,
+    /// When it is due (Unix seconds; `None`: no time).
+    #[serde(default)]
+    pub due: Option<u64>,
+    /// Its reminder card was shown (once per due time).
+    #[serde(default)]
+    pub reminded: bool,
+}
+
+/// Latest due time a task may have, from now: one year (in minutes).
+pub const MAX_DUE_MINUTES: u64 = 366 * 24 * 60;
+
+/// The due time `minutes` from `now`: empty is no time; otherwise a whole number of minutes
+/// from 1 to [`MAX_DUE_MINUTES`].
+pub fn due_in(minutes: &str, now: u64) -> Result<Option<u64>, &'static str> {
+    let minutes = minutes.trim();
+    if minutes.is_empty() {
+        return Ok(None);
+    }
+    match minutes.parse::<u64>() {
+        Ok(m) if (1..=MAX_DUE_MINUTES).contains(&m) => Ok(Some(now.saturating_add(m * 60))),
+        _ => Err("the due time is a whole number of minutes from now, at most one year"),
+    }
 }
 
 /// `text` as one line (white space and control characters become single spaces);
@@ -63,6 +85,17 @@ pub fn clean(text: &str) -> Option<String> {
 pub fn id_of(text: &str) -> Option<u32> {
     let text = text.trim();
     text.strip_prefix('#').unwrap_or(text).trim().parse().ok()
+}
+
+/// Why the person's change of an entry did not happen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Edit {
+    /// There is no entry with that number.
+    NoEntry,
+    /// The words are empty or too long.
+    BadText,
+    /// It could not be written.
+    Failed,
 }
 
 /// Which entries a removal means.
@@ -194,16 +227,76 @@ impl Book {
 
     /// Adds a task; what a model is told about it.
     pub fn task_add(&self, text: &str, now: u64) -> Result<String, &'static str> {
+        self.task_add_due(text, now, None)
+    }
+
+    /// Adds a task that is due at `due` (Unix seconds; `None`: no time).
+    pub fn task_add_due(
+        &self,
+        text: &str,
+        now: u64,
+        due: Option<u64>,
+    ) -> Result<String, &'static str> {
         let text = clean(text).ok_or(TOO_LONG)?;
         let task = Task {
             at: now,
             text,
             done: false,
+            due,
+            reminded: false,
         };
         let id = self.tasks.add(&task);
         let id =
             id.map_err(|why| refused(why, "there are already 200 tasks; delete some first"))?;
-        Ok(format!("added as task #{id}"))
+        Ok(match due {
+            Some(due) => format!(
+                "added as task #{id}, due in {} minutes",
+                due.saturating_sub(now) / 60
+            ),
+            None => format!("added as task #{id}"),
+        })
+    }
+
+    /// The open tasks whose time has come and that were not shown yet, each marked as shown:
+    /// a reminder comes once. One that cannot be marked is left for the next time.
+    pub fn take_due(&self, now: u64) -> Vec<(u32, Task)> {
+        let due = self
+            .tasks()
+            .into_iter()
+            .filter(|(_, t)| !t.done && !t.reminded && t.due.is_some_and(|due| due <= now));
+        due.filter_map(|(id, t)| {
+            let shown = Task {
+                reminded: true,
+                ..t.clone()
+            };
+            self.tasks.put(id, &shown).then_some((id, t))
+        })
+        .collect()
+    }
+
+    /// The person changes the words of a note (`tasks`: of a task) – one line, as kept.
+    pub fn edit(&self, tasks: bool, id: u32, text: &str) -> Result<(), Edit> {
+        let text = clean(text).ok_or(Edit::BadText)?;
+        let written = if tasks {
+            let found = self.tasks().into_iter().find(|(n, _)| *n == id);
+            let (_, task) = found.ok_or(Edit::NoEntry)?;
+            self.tasks.put(id, &Task { text, ..task })
+        } else {
+            let found = self.notes().into_iter().find(|(n, _)| *n == id);
+            let (_, note) = found.ok_or(Edit::NoEntry)?;
+            self.notes.put(id, &Note { text, ..note })
+        };
+        written.then_some(()).ok_or(Edit::Failed)
+    }
+
+    /// Removes one note (`tasks`: one task), or all of them; how many went.
+    pub fn remove(&self, tasks: bool, which: Which) -> u32 {
+        let shelf = if tasks { &self.tasks } else { &self.notes };
+        let gone = match which {
+            Which::All => shelf.clear(),
+            Which::One(id) => usize::from(shelf.remove(id)),
+        };
+        u32::try_from(gone).unwrap_or(u32::MAX)
     }
 
     /// Every task with its number, oldest first (read as [`Book::notes`] are).

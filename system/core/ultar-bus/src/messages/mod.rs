@@ -98,6 +98,7 @@
 //! | `mesh.act` | call | – | device mesh (the helper of a paired device acts there, see [`mesh_remote`]) |
 //! | `llm.state` | topic | yes | language-model service (see [`llm`]) |
 //! | `llm.complete` | call | – | language-model service |
+//! | `llm.complete_stream` / `llm.piece` | call / topic | – / no | language-model service: the answer piece by piece while the model writes (the helper only) |
 //! | `llmcloud.state` | topic | yes | cloud model, the helper's last way to think (see [`llm_cloud`]) |
 //! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.complete` | call | – | cloud model |
 //! | `agent.state` | topic | yes | local helper (`ultar-agentd`, see [`agent`]) |
@@ -110,6 +111,7 @@
 //! | `agent.cancel` | call | – | local helper: stop what it is doing now |
 //! | `agent.card` | topic | – | each request as a card (working, needs you, done, stopped) |
 //! | `agent.undo` | call | – | local helper: take back the changes of one request (the shell and Settings only, see [`agent_undo`]) |
+//! | `agent.memory` / `memory_forget` / `memory_edit` | calls | – | local helper: the person reads, changes and removes the notes and tasks it keeps (Settings only, see [`agent_memory`]) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
@@ -127,6 +129,7 @@ pub mod account_local;
 pub mod account_service;
 pub mod agent;
 pub mod agent_marks;
+pub mod agent_memory;
 pub mod agent_reach;
 pub mod agent_undo;
 pub mod app_set;
@@ -214,6 +217,11 @@ mod tests {
     fn the_lock_state_and_the_helpers_undo_have_valid_names() {
         check_topic::<super::lock::LockStatus>();
         check_call::<super::agent_undo::Undo>();
+        check_call::<super::agent_memory::Memory>();
+        check_call::<super::agent_memory::MemoryForget>();
+        check_call::<super::agent_memory::MemoryEdit>();
+        check_call::<super::llm::CompleteStream>();
+        check_topic::<super::llm::Piece>();
     }
 
     #[test]

@@ -8,6 +8,7 @@ agent.act_off = التنفيذ مُطفأ. فعّل «السماح للمساع�
 agent.says = {arg0}
 agent.says_checked = {arg0}
     {arg1}
+agent.reminder = تذكير: {arg0}
 agent.link_warning = انتبه: يحتوي هذا الجواب على رابط يبدو مشبوهاً. تحقّق منه قبل أن تفتحه.
 agent.too_many_steps = خطوات كثيرة. أعد الطلب بصيغة أقصر.
 agent.minimal.help = لا يوجد نموذج لغوي على هذا الجهاز ولا على جهاز مقترن يعيره. أفهم الآن أوامر ثابتة فقط: افتح تطبيقاً، الصوت ثم رقم، اكتم، الواي فاي تشغيل أو إيقاف، أكمل على جهاز آخر، أجهزتي.
@@ -26,6 +27,7 @@ agent.action.see_screen = السماح للمساعد برؤية ما تعرضه
 agent.action.office_change = تغيير المستند {arg1} بواسطة Ultar Office ({arg0}، الوسائط {arg2}) وحفظه
 agent.audit_down = سجلّ النظام غير متاح الآن، لذلك لا أغيّر شيئًا. ما زلت أستطيع النظر والشرح؛ اسأل مرة أخرى بعد قليل.
 agent.action.open_app = فتح التطبيق {arg0}
+agent.action.store_show = فتح المتجر عند {arg0}
 agent.action.flow_save = حفظ المهمة التلقائية "{arg0}" ({arg1}) بهذه الخطوات: {arg2}
 agent.action.flow_run = تشغيل المهمة التلقائية "{arg0}" الآن
 agent.action.wifi = تشغيل الواي فاي أو إيقافه (تشغيل = {arg0})
