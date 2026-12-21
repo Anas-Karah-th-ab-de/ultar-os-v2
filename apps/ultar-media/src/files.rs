@@ -118,24 +118,19 @@ pub fn read_list(areas: &Path, folder: &[String], name: &str) -> Option<Vec<Stri
     Some(crate::playlist::from_m3u(&text))
 }
 
-/// Saves `list` as a new play list in `folder`; returns its name.
-pub fn save_list(
+/// Saves `list` as the new play list `name` (a file name) in `folder`; `None` when it cannot
+/// be written (also when a file of that name is there).
+pub fn save_list_as(
     areas: &Path,
     folder: &[String],
-    base: &str,
+    name: &str,
     list: &crate::playlist::PlayList,
 ) -> Option<String> {
     use std::io::Write;
     let dir = open_folder(areas, folder).ok()?;
-    let taken = names_in(
-        &dir,
-        |n| has_ending(n, &[crate::playlist::ENDING]),
-        MAX_SIBLINGS,
-    );
-    let name = crate::playlist::free_name(base, &taken);
-    let mut file = ultar_place::create_file(&dir, &name).ok()?;
+    let mut file = ultar_place::create_file(&dir, name).ok()?;
     file.write_all(list.to_m3u().as_bytes()).ok()?;
-    Some(name)
+    Some(name.to_owned())
 }
 
 /// The file at `place`, open for playing, with its folder's media files and its subtitles.

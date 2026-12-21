@@ -44,8 +44,12 @@ pub enum Command {
     Shuffle,
     /// No repeat → the list → this file (`media.repeat`).
     Repeat,
-    /// Saves the list as a file beside the music (`media.list.save`).
+    /// Asks for the name of the list to save (`media.list.save`).
     Save,
+    /// Saves the list under the name typed.
+    SaveName,
+    /// Closes the question for the name; nothing is saved.
+    SaveCancel,
 }
 
 impl Command {
@@ -69,6 +73,8 @@ pub(crate) struct Nodes {
     pub(crate) lists: Option<NodeId>,
     /// The entries of the play list (`media.list.item`).
     pub(crate) items: Vec<(NodeId, String)>,
+    /// The field for the name of a list to save.
+    pub(crate) name_field: Option<NodeId>,
     pub(crate) picture: Option<NodeId>,
     pub(crate) slider: Option<NodeId>,
     pub(crate) time: Option<NodeId>,
@@ -97,6 +103,16 @@ pub(crate) struct Listing {
     pub(crate) chosen: Option<String>,
     /// The list is shown beside the player.
     pub(crate) shown: bool,
+    /// The name of the list to save, while it is asked for.
+    pub(crate) naming: Option<String>,
+}
+
+/// The system's picker for a subtitle file (`None`: no bus) and whether the last file could
+/// not be taken.
+#[derive(Default)]
+pub(crate) struct Asking {
+    pub(crate) picker: Option<ultar_pick::Picker>,
+    pub(crate) failed: bool,
 }
 
 /// The volume of this app 0.0–1.0, whether it is muted (kept from file to file), and full
@@ -129,6 +145,8 @@ pub struct MediaApp {
     seen: Seen,
     /// Another sound card node than the system's (tests).
     pub pcm: Option<String>,
+    /// Asks the person for a subtitle file (`launcher.pick`).
+    pub(crate) asking: Asking,
 }
 
 /// `m:ss`, or `h:mm:ss` from an hour on.
@@ -173,6 +191,7 @@ impl MediaApp {
             nodes: Nodes::default(),
             seen: Seen::default(),
             pcm: pcm.map(str::to_owned),
+            asking: Asking::default(),
         };
         match uri.map(place_of) {
             Some(Some(place)) => app.open(place),
@@ -302,9 +321,14 @@ impl MediaApp {
             Command::Next => self.sibling(1).is_some(),
             Command::Back | Command::Toggle | Command::Forward => self.playable(),
             Command::Mute | Command::List | Command::Shuffle | Command::Repeat => true,
-            Command::Subtitles => !self.tracks.is_empty(),
+            // a video: its tracks, or a file the person adds
+            Command::Subtitles => self
+                .place
+                .as_ref()
+                .is_some_and(|p| files::is_video_name(&p.name)),
             Command::Fullscreen => self.seen.has_picture,
             Command::Save => self.place.is_some() && !self.listing.list.names.is_empty(),
+            Command::SaveName | Command::SaveCancel => self.listing.naming.is_some(),
         }
     }
 
@@ -402,6 +426,9 @@ impl MediaApp {
 
     /// Takes what the player did since the last call; `true`: the window has to be painted.
     pub fn poll(&mut self) -> Result<bool, UiError> {
+        if self.take_picked()? {
+            return Ok(true);
+        }
         let Some(player) = &self.player else {
             return Ok(false);
         };
@@ -555,6 +582,7 @@ impl MediaApp {
             self.seek_bar()?;
             self.command_bar()?;
             self.list_pane()?;
+            self.name_dialog()?;
         }
         self.redraw()
     }

@@ -10,6 +10,7 @@
 
 pub mod app;
 mod app_bar;
+mod app_list;
 mod app_more;
 pub mod files;
 pub mod frame;

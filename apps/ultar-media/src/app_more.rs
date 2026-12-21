@@ -14,8 +14,9 @@ use ultar_ui::widgets::{
     Button, ButtonVariant, IconButton, Label, List, ListItem, Menu, MenuItem, Select, Slider, Text,
 };
 
-/// Menu id of "no subtitles"; track `i` is `TRACK + i`.
+/// Menu id of "no subtitles"; track `i` is `TRACK + i`; "Add a subtitle file…" is `ADD`.
 const OFF: u32 = 1;
+const ADD: u32 = 2;
 const TRACK: u32 = 10;
 /// Steps of the volume slider (per cent).
 const VOLUME_STEP: f32 = 5.0;
@@ -127,6 +128,11 @@ impl MediaApp {
                         MenuItem::new(TRACK + i as u32, label).checked(self.track == Some(i)),
                     );
                 }
+                items.push(
+                    MenuItem::new(ADD, Label::key("media.subtitles.add"))
+                        .icon(IconId::Plus)
+                        .separated(),
+                );
                 self.ui.open_menu(node, Menu::new(items))?;
                 return Ok(true);
             }
@@ -135,18 +141,15 @@ impl MediaApp {
             Command::Shuffle => self.listing.list.shuffle = !self.listing.list.shuffle,
             Command::Repeat => self.listing.list.repeat = self.listing.list.repeat.next(),
             Command::Save => {
-                let Some(place) = self.place.clone() else {
-                    return Ok(true);
-                };
+                // the name is asked first (board MediaMusic: "Saves the current list under a name")
                 let base = self.ui.translator().t("media.list.base").into_owned();
-                if let Some(name) =
-                    crate::files::save_list(&self.areas, &place.folder, &base, &self.listing.list)
-                {
-                    self.listing.saved.push(name.clone());
-                    self.listing.saved.sort();
-                    self.listing.chosen = Some(name);
-                }
+                let taken = self.listing.saved.clone();
+                let free = crate::playlist::free_name(&base, &taken);
+                let stem = free.trim_end_matches(".m3u8").to_owned();
+                self.listing.naming = Some(stem);
             }
+            Command::SaveName => return self.save_named().map(|()| true),
+            Command::SaveCancel => self.listing.naming = None,
             _ => return Ok(false),
         }
         self.rebuild()?;
@@ -156,11 +159,20 @@ impl MediaApp {
     /// Volume, subtitle menu, the saved list and an entry of the list; `true` when taken.
     pub(crate) fn more_action(&mut self, action: &Action) -> Result<bool, UiError> {
         match action.kind {
+            ActionKind::MenuChosen(ADD) => {
+                self.ask_subtitles();
+                Ok(true)
+            }
             ActionKind::MenuChosen(id) => {
                 let track = id.checked_sub(TRACK).map(|i| i as usize);
                 if id == OFF || track.is_some() {
                     self.choose_track(track)?;
                 }
+                Ok(true)
+            }
+            ActionKind::DragEnded { target, .. } => self.dropped(action.node, target),
+            ActionKind::Submitted if Some(action.node) == self.nodes.name_field => {
+                self.save_named()?;
                 Ok(true)
             }
             ActionKind::ValueChanged(v) if Some(action.node) == self.nodes.volume => {
@@ -287,6 +299,11 @@ impl MediaApp {
             self.ui.set_disabled(node, !self.enabled(command))?;
             self.nodes.buttons.push((node, command));
         }
+        if self.asking.failed {
+            let root = self.ui.root();
+            let said = Text::new(Label::key("media.subtitles.failed")).color(ColorRole::TextMuted);
+            self.ui.add(root, said)?;
+        }
         if self.listing.shown {
             self.entries()?;
         }
@@ -330,6 +347,9 @@ impl MediaApp {
                 item = item.selected().icon(IconId::Play);
             }
             let node = self.ui.add(list, item)?;
+            // the order changes by dragging an entry onto another one
+            self.ui.set_draggable(node, true)?;
+            self.ui.set_drop_target(node, true)?;
             self.nodes.items.push((node, name.clone()));
         }
         let count = self.listing.list.names.len().to_string();

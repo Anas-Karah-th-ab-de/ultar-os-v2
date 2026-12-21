@@ -126,6 +126,19 @@ impl PlayList {
         }
     }
 
+    /// Moves `name` to the place of `before` (dragging an entry onto another one).
+    pub fn move_to(&mut self, name: &str, before: &str) -> bool {
+        let (Some(from), Some(to)) = (
+            self.names.iter().position(|n| n == name),
+            self.names.iter().position(|n| n == before),
+        ) else {
+            return false;
+        };
+        let moved = self.names.remove(from);
+        self.names.insert(to, moved);
+        from != to
+    }
+
     /// The list as a saved file: one name per line.
     pub fn to_m3u(&self) -> String {
         let mut text = String::from("#EXTM3U\n");
@@ -147,6 +160,17 @@ pub fn from_m3u(text: &str) -> Vec<String> {
         .take(MAX_ENTRIES)
         .map(str::to_owned)
         .collect()
+}
+
+/// The file name for a list named `name` by the person (`None`: not usable – empty, a folder
+/// part, hidden, or longer than 64 characters).
+pub fn file_name(name: &str) -> Option<String> {
+    let name = name.trim();
+    let bad = name.is_empty()
+        || name.chars().count() > 64
+        || name.starts_with('.')
+        || name.contains(['/', '\\', '\0']);
+    (!bad).then(|| format!("{name}.{ENDING}"))
 }
 
 /// A free name for a new saved list in a folder that holds `taken` (`<base> N.m3u8`).

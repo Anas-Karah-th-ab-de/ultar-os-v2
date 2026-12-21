@@ -229,10 +229,32 @@ fn media_list_save_and_media_list_choose() {
     let root = Root::new();
     let mut app = open(&root, "a.wav", Lang::En);
     press(&mut app, Command::List);
+    // the name is asked: a name with a folder part is refused under the field
     press(&mut app, Command::Save);
-    let saved = std::fs::read_to_string(root.folder().join("List 1.m3u8")).unwrap();
+    let field = app.name_field().expect("the question for the name");
+    assert_eq!(app.ui.text(field).unwrap(), "List 1");
+    app.ui.set_text(field, "../x").unwrap();
+    press(&mut app, Command::SaveName);
+    assert!(app.ui.error(field).is_some());
+    app.ui.set_text(field, "Evening drive").unwrap();
+    press(&mut app, Command::SaveName);
+    assert!(app.name_field().is_none(), "the question closed");
+    let saved = std::fs::read_to_string(root.folder().join("Evening drive.m3u8")).unwrap();
     assert_eq!(saved, "#EXTM3U\na.wav\nb.wav\nc.wav\nd.wav\n");
-    assert_eq!(app.saved_lists().1, Some("List 1.m3u8"));
+    assert_eq!(app.saved_lists().1, Some("Evening drive.m3u8"));
+    // a taken name is said too; Cancel saves nothing
+    press(&mut app, Command::Save);
+    let field = app.name_field().unwrap();
+    app.ui.set_text(field, "Evening drive").unwrap();
+    press(&mut app, Command::SaveName);
+    assert!(app.ui.error(field).is_some());
+    press(&mut app, Command::SaveCancel);
+    assert!(app.name_field().is_none());
+    std::fs::rename(
+        root.folder().join("Evening drive.m3u8"),
+        root.folder().join("List 1.m3u8"),
+    )
+    .unwrap();
     // a list written by hand: only its files, in its order; one that is gone is left out
     std::fs::write(
         root.folder().join("Evening.m3u8"),
@@ -251,4 +273,56 @@ fn media_list_save_and_media_list_choose() {
     let choose = app.lists_node().unwrap();
     act(&mut app, choose, ActionKind::Selected(0));
     assert_eq!(app.play_list().names.len(), 4, "back to the folder");
+}
+
+#[test]
+fn media_list_item_is_reordered_by_dragging() {
+    let root = Root::new();
+    let mut app = open(&root, "a.wav", Lang::Ar);
+    press(&mut app, Command::List);
+    let (d, b) = (
+        app.list_item("d.wav").unwrap(),
+        app.list_item("b.wav").unwrap(),
+    );
+    act(
+        &mut app,
+        d,
+        ActionKind::DragEnded {
+            delta: ultar_ui::geom::Point::new(0.0, -80.0),
+            target: Some(b),
+        },
+    );
+    assert_eq!(app.play_list().names, ["a.wav", "d.wav", "b.wav", "c.wav"]);
+    press(&mut app, Command::Next);
+    assert_eq!(name(&app), "d.wav", "the new order is played");
+}
+
+#[test]
+fn a_subtitle_file_chosen_in_the_picker_becomes_a_track() {
+    let root = Root::new();
+    std::fs::write(root.folder().join("v.mp4"), mp4_file(50)).unwrap();
+    let mut app = open(&root, "v.mp4", Lang::En);
+    assert!(until(&mut app, |a| a.status() == Some(Status::Playing)));
+    press(&mut app, Command::Toggle);
+    assert!(app.tracks().is_empty());
+    // a video without tracks still has the menu: "Add a subtitle file…" (id 2); without a bus
+    // the picker cannot ask, which is said
+    let menu = app.button(Command::Subtitles).unwrap();
+    act(&mut app, menu, ActionKind::MenuChosen(2));
+    assert!(app.subtitle_failed());
+    let srt = "1\n00:00:00,000 --> 00:00:00,900\nfrom the picker\n";
+    assert!(app.add_subtitles("other.srt", srt).unwrap());
+    assert_eq!(app.tracks(), [(None, Some("other.srt"))]);
+    assert_eq!(app.track(), Some(0));
+    let node = app.slider().unwrap();
+    act(&mut app, node, ActionKind::ValueChanged(0.5));
+    app.poll().unwrap();
+    assert_eq!(app.subtitle(), Some("from the picker"));
+    // a file without lines is said
+    assert!(!app.add_subtitles("empty.srt", "nothing").unwrap());
+    assert!(app.subtitle_failed());
+    // with tracks the menu has the entry; chosen without a picker it is said, nothing breaks
+    let menu = app.button(Command::Subtitles).unwrap();
+    act(&mut app, menu, ActionKind::MenuChosen(2));
+    assert!(app.subtitle_failed());
 }

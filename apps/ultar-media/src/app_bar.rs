@@ -87,7 +87,9 @@ impl MediaApp {
                 | Command::List
                 | Command::Shuffle
                 | Command::Repeat
-                | Command::Save => continue,
+                | Command::Save
+                | Command::SaveName
+                | Command::SaveCancel => continue,
                 Command::Prev => self.icon(bar, prev, "media.prev")?,
                 Command::Next => self.icon(bar, next, "media.next")?,
                 Command::Back => self.jump(bar, "−10", "media.back")?,
