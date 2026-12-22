@@ -264,7 +264,7 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    Startpartition). `fs_late::poll` hatte die Prüfung schon, `usb4::poll` nicht. Jetzt kehrt `devices::poll` im Faden eines
    Plattentreibers oder des Ersatzes (`block::on_driver`) sofort um; der nächste Takt in einem anderen Faden sieht nach.
    Wiederholungsläufe (virtio, zwei Kerne, je Runde 3 TCG- und 3 KVM-VMs gleichzeitig, beide Kerne im Wechsel):
-   Z_R1; verschärft (beide Kerne sehen bei jedem Takt nach): Z_AMP.
+   am 22.12. abgebrochen, Gegenbeleg steht aus (normal und verschärft: beide Kerne sehen bei jedem Takt nach).
    Als Netz bleibt: `ask_once` lehnt einen Auftrag des eigenen Treibers sofort ab und protokolliert ihn
    (`[blockbruecke] … aus dem treiber selbst`), `lend::until` schreibt bei Fristablauf den Zustand (`[leihen] …`).
 
