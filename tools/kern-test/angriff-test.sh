@@ -74,8 +74,10 @@ c "15 000 kaputte Rahmen, 10 000 ARP, 10 000 SYN, ARP-Flut, SYN-Flut überstande
 c "geöffneter Port erreichbar" "grep -q '\"hallo\"' $T/hallo2.json"
 c "nach SYN-Flut auf den offenen Port weiter erreichbar" "grep -q '\"hallo\"' $T/hallo3.json"
 c "3000 blind eingeschleuste RST trennen die Verbindung nicht" "grep -q '\"hallo\"' $T/rst.json"
-# N-12 (HW-13, Beelink G1): a half-open connection ended by RST stayed CLOSE until the next start
-c "3000 halboffene Verbindungen mit RST (wie nmap -sS): keine bleibt zurück, Dienst erreichbar" "grep -q '\"hallo\"' $T/hallo4.json && [ \"\$(grep -a '^TCP-GESCHLOSSEN' $T/qemu.txt | tail -1 | awk '{print \$2}')\" -lt 16 ]"
+# N-12 (HW-13, Beelink G1): a half-open connection ended by RST stayed CLOSE until the next start.
+# The serial log ends its lines with CR LF: without `tr -d '\r'` the count read "0\r", which `[ -lt ]` refuses
+# (mawk and gawk keep the CR in $2, busybox awk drops it - so the check failed on some runners only, 21.12.2026)
+c "3000 halboffene Verbindungen mit RST (wie nmap -sS): keine bleibt zurück, Dienst erreichbar" "grep -q '\"hallo\"' $T/hallo4.json && [ \"\$(grep -a '^TCP-GESCHLOSSEN' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -lt 16 ]"
 c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]')\" = '[8080]' ]"
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"

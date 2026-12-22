@@ -1,6 +1,6 @@
 # Ultar kernel – identities, file modes, Unix socket nodes, fsync
 
-Status: 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
+Status: 2026-12-21 (`/proc` owners and `st_dev`: branch `offen/fn3-kern`, built and host-tested) / 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
 
 ## Purpose
 
@@ -85,7 +85,7 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
 | writable ext4 (`ultar-compat`, `ultar-data`) | the inode (`Ext4::set_attr`, synchronous block write) | yes |
 | read-only ext4 | the inode (read only; `chmod`/`chown` → `EROFS`) | – |
 | tmpfs (private trees) and RAM layer (incl. the overlay over the read-only FAT) | kernel table `perm::ATTRS` (host path → mode/uid/gid), dropped with the entry or the tree | no (like the data) |
-| `/proc`, `/sys`, the directories of `/dev` (kernel trees) | none: their gates are rights; `chmod`/`chown` → `EPERM` | – |
+| `/proc`, `/sys`, the directories of `/dev` (kernel trees) | none: their gates are rights; `chmod`/`chown` → `EPERM`. Shown owner: root, except `/proc/<pid>` and everything below it – the effective uid/gid of that process (`procfs::owner`, since 2026-12-21, OFFEN-PLAN 3.27; `ps` takes its user column from there) | – |
 | device nodes below `/dev` (`fb0`, `input/event*`, `null`, …) | kernel table `perm::ATTRS`; defaults root `0600` (`fb0`, input nodes) / `0666` (others); `chmod`/`chown` only with `FILE_ADMIN` (`kernel-compositor-gaps.md`, Device nodes) | no (`ultar-devd-seat` sets them at every start) |
 | FAT files without an entry in the table | reported as before: root, `0755` | – |
 
@@ -157,6 +157,19 @@ Before: 0 without doing anything (data reached the disk only at `close`).
 is write-through; NVMe (`FLUSH`) and AHCI (`FLUSH CACHE`) disks with a volatile write cache may still hold
 the blocks after `fsync` returns. `sync` (162) returns 0 and does nothing beyond this.
 
+**Device numbers (`st_dev`, OFFEN-PLAN 3.27, 2026-12-21).** `stat` named device 1 for every entry, so `df`,
+`mountpoint`, `find -xdev` and the launcher's walks over an app's data (`size.rs`, `datadir.rs`, `free.rs`, which stay
+on the device they start on) saw no mount. Now `fs::device_of` gives each place its own number
+(`kernel/ultar-kern/src/devnum.rs`, pure, tested on the host through `tools/fuzz/kern`): the RAM layer keeps 1, `/proc`
+2, `/sys` 3, `/dev` 4, a private tmpfs `2^32 + id`, a disk mount `2^33 + FNV-1a(place)` – the same number while the
+place is mounted, whatever else is mounted or taken away. A mount place itself has the number of its mount; a path the
+RAM layer covers has the RAM layer's (as `stat` looks there first). Pipes, sockets and other descriptors without a
+path keep 1.
+
+**Lock order of `/proc` owners.** `perm::of` takes `PROCS` for a path below `/proc/<pid>`; no caller holds it
+(every one of them is a system call path that took it and let go – `perm::check` itself starts with `with`), and
+`procfs::open` already takes it for the same path before.
+
 ### Related fixes
 
 * `oom.rs`: two CPUs could both pass the "victim still dying" hold and kill two victims in a row (seen as a hang
@@ -185,7 +198,11 @@ the blocks after `fsync` returns. `sync` (162) returns 0 and does nothing beyond
 * `tools/kern-test/rechte-ext4.sh`: ext4 on a second disk, `rechtetest --ext4 /data`, VM killed while the file
   is open, host checks size/content/mode `0640`/owner `1000:100`, directory `0750` `2000:200`, `e2fsck -fn` clean.
 * Both are in `ci.sh`; `rechtetest` is in the hardware self test and the `target-stage1.sh` verdict.
+* `rechtetest --ext4` checks since 2026-12-21: `/proc/<pid>` and `/proc/self/status` belong to the process's effective
+  ids (1000:100), the parent's (root) to root; `st_dev` of the ext4, `/tmp`, `/proc` and `/dev/null` differ, a file
+  on the ext4 has the number of its mount (QEMU not run yet). Host: `devnum` tests (4) in
+  `cargo test --manifest-path tools/fuzz/Cargo.toml -p ultar-fuzz-kern`, Linux 21.12.2026.
 
 ## Open
 
-No open item in OFFEN-PLAN.
+* OFFEN-PLAN 3.27 – the QEMU run (`rechte-ext4.sh`, `apps-e2e.sh`) and `ps`/`df` on the device.

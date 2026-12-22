@@ -78,6 +78,19 @@ pub enum State {
 }
 
 impl State {
+    /// The state as the bus names it (`mesh.relay`).
+    pub fn on_bus(self) -> ultar_bus::messages::mesh::RelayState {
+        use ultar_bus::messages::mesh::RelayState;
+        match self {
+            State::Offline => RelayState::Offline,
+            State::Online => RelayState::Online,
+            State::NoToken => RelayState::NoToken,
+            State::NoBinding => RelayState::NoBinding,
+            State::TokenRefused => RelayState::TokenRefused,
+            State::BindingRefused => RelayState::BindingRefused,
+        }
+    }
+
     /// The log message for this state.
     pub fn log_key(self) -> &'static str {
         match self {

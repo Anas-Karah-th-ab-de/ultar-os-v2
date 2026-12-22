@@ -74,3 +74,45 @@ fn a_taken_name_gets_a_number() {
     assert_eq!(numbered(".x", 2), ".x (2)");
     assert_eq!(percent_encode("a b.txt"), "a%20b.txt");
 }
+
+#[test]
+fn a_file_on_a_drive_is_a_place_only_below_the_drives_root() {
+    let root = Path::new("/media");
+    let on =
+        |text: &str| Place::parse_drive(text, root).map(|p| (p.area, p.folders, p.name, p.drive));
+    assert_eq!(
+        on("/media/sdb-2048/صور/a.jpg"),
+        Some((
+            "sdb-2048".to_owned(),
+            vec!["صور".to_owned()],
+            "a.jpg".to_owned(),
+            true
+        ))
+    );
+    for bad in [
+        "",
+        "/media",
+        "/media/",
+        "/media/sdb-2048",
+        "/media/sdb-2048/",
+        "/mediax/sdb/a",
+        "/media/../etc/passwd",
+        "/media/sdb/../../etc/passwd",
+        "/media/sdb/./a",
+        "/media/sdb//a",
+        "/media/sdb/a\n",
+        "files://documents/a",
+        "/etc/passwd",
+    ] {
+        assert_eq!(on(bad), None, "{bad:?}");
+    }
+    // an empty root names nothing
+    assert!(Place::parse_drive("/a/b", Path::new("/")).is_none());
+    let deep = format!("/media/sdb/{}x", "d/".repeat(MAX_DEPTH + 2));
+    assert_eq!(on(&deep), None);
+    // an area's path is no drive's and the other way round
+    assert!(Place::parse("/media/sdb/a", Path::new("/data/ultar/areas")).is_none());
+    assert!(!Place::parse("/areas/documents/a", Path::new("/x"))
+        .unwrap()
+        .on_drive());
+}

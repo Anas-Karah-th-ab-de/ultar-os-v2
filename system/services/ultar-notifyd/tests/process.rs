@@ -14,7 +14,7 @@ const POLICY: &str = r#"
 identity = "system.notifyd"
 register = ["notify"]
 publish = ["notify.posted", "notify.dismissed", "notify.invoked"]
-subscribe = ["mesh.note", "session.state"]
+subscribe = ["mesh.note", "session.state", "lock.state"]
 call = ["mesh.note_mirror"]
 
 [[rule]]
@@ -39,9 +39,17 @@ fn start(world: &World) -> Daemon {
 
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
     let mut last = Err(BusError::Timeout);
+    // UnknownService: not registered yet. ServiceGone: right after a crash the broker can still
+    // route a call to the killed process before it has seen its connection end – the restarted
+    // service answers the next try (CI, 21.12.2026: 3 of 150 runs under load).
     wait_until(WAIT, || {
         last = client.call(c, Duration::from_secs(10));
-        !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
+        !matches!(
+            last,
+            Err(BusError::Remote(
+                ErrorCode::UnknownService | ErrorCode::ServiceGone
+            ))
+        )
     });
     last
 }

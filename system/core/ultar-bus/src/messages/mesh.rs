@@ -117,6 +117,39 @@ pub struct MeshState {
     pub peers: Vec<Peer>,
 }
 
+/// The way to devices in other networks (the relay of the account server).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum RelayState {
+    /// This device uses no relay (`--relay` not set), or the mesh is off.
+    #[default]
+    None,
+    /// Not signed in: not tried yet, or the relay cannot be reached (tried again).
+    Offline,
+    /// Signed in.
+    Online,
+    /// Nobody is signed in to the account on this device.
+    NoToken,
+    /// This device has no binding of its mesh key (no device key).
+    NoBinding,
+    /// The relay refused the device token.
+    TokenRefused,
+    /// The relay refused the binding: the device key is not an active device of the
+    /// account, or relay and device do not agree on the binding.
+    BindingRefused,
+}
+
+/// `mesh.relay` – why devices are or are not reached (retained): the relay and the paired
+/// devices in reach that were refused (`docs/OFFEN-PLAN.md` 6.3c). Settings shows a reason
+/// instead of a bare "not paired".
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct RelayStatus {
+    /// The relay.
+    pub relay: RelayState,
+    /// Paired devices in reach whose channel key matches but whose device key does not
+    /// prove the binding kept at pairing (or proves none): refused, shown as not paired.
+    pub refused: Vec<String>,
+}
+
 /// `mesh.set_enabled` – switch the mesh on or off (off: no socket is open).
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct SetEnabled {
@@ -374,11 +407,18 @@ version_one!(
     TargetList,
     SendFile,
     ClipboardSet,
-    ClipboardRemote
+    ClipboardRemote,
+    RelayState,
+    RelayStatus
 );
 
 impl Topic for MeshState {
     const TOPIC: &'static str = "mesh.state";
+    const RETAINED: bool = true;
+}
+
+impl Topic for RelayStatus {
+    const TOPIC: &'static str = "mesh.relay";
     const RETAINED: bool = true;
 }
 

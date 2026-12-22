@@ -31,6 +31,12 @@ if [ "$SOCK" = ext: ]; then [ -n "${ULTAR_SIGNER:-}" ] || fail "ext: needs ULTAR
 else [ -S "$SOCK" ] || fail "signing service not running"; fi
 [ -f "$IN/apps.tsv" ] && [ -f "$IN/ultar-catalog.in.toml" ] || fail "staging incomplete"
 (cd "$IN" && sha256sum -c --quiet SHA256SUMS) || fail "staging damaged in transit"
+# apps taken out of the store (OFFEN-PLAN 2.16): only a list the build's checksums cover
+DROP=()
+if [ -f "$IN/remove.list" ]; then
+  grep -qE '^[0-9a-f]{64}  (\./)?remove\.list$' "$IN/SHA256SUMS" || fail "remove.list is not covered by SHA256SUMS"
+  mapfile -t DROP <"$IN/remove.list"
+fi
 # one publisher at a time (publish-component.sh takes the same lock)
 mkdir -p "$BASE/releases"
 exec 8>"$BASE/.publish.lock"; flock 8
@@ -58,9 +64,12 @@ carry() {
 }
 # the apps of the current set that this upload does not bring stay
 if [ "${ULTAR_STORE_REPLACE:-0}" != 1 ] && [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then
-  kept=$(python3 -I "$D/component-catalog.py" carry-apps "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in") \
+  kept=$(python3 -I "$D/component-catalog.py" carry-apps "$CUR/ultar-catalog.toml" "$NEW/ultar-catalog.toml.in" "${DROP[@]}") \
     || fail "carrying the apps of the current set over"
   for f in $kept; do carry "$f" app; done
+  for id in "${DROP[@]}"; do echo "PUBLISH-STORE: removed app $id"; done
+elif [ ${#DROP[@]} -gt 0 ] && [ "${ULTAR_STORE_REPLACE:-0}" != 1 ]; then
+  fail "remove.list without a current set to remove from"
 fi
 # the components of the current set stay (their files as hard links: archives are hundreds of MB)
 if [ -n "$CUR" ] && [ -f "$CUR/ultar-catalog.toml" ]; then

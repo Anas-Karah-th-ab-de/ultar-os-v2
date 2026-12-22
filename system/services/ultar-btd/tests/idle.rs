@@ -1,0 +1,134 @@
+//! 4.2b: the stack thread sleeps while nothing is due - no 50 ms poll - and a wish of the
+//! service wakes it at once. The controller answers every command (like `live.rs`); its
+//! transport counts how often the thread waits.
+
+use std::collections::VecDeque;
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use ultar_btd::runner::{sleep_for, Stack, Transport, Wait, Waker, IDLE_MAX};
+use ultar_btd::stack::hci::op;
+use ultar_btd::stack::hid::NoInput;
+use ultar_btd::stack::host::{Cmd, Config};
+
+fn evt(code: u8, params: &[u8]) -> Vec<u8> {
+    [&[0x04, code, params.len() as u8][..], params].concat()
+}
+
+/// Answers every command at once. `wakes`: waits on the wake pipe like the real transports
+/// (`false`: the trait's fallback, which looks every 50 ms).
+struct Answering {
+    inbox: VecDeque<Vec<u8>>,
+    waits: Arc<AtomicU32>,
+    wakes: bool,
+}
+
+impl Transport for Answering {
+    fn read(&mut self, timeout: Duration) -> std::io::Result<Option<Vec<u8>>> {
+        if let Some(p) = self.inbox.pop_front() {
+            return Ok(Some(p));
+        }
+        std::thread::sleep(timeout);
+        Ok(None)
+    }
+
+    fn write(&mut self, p: &[u8]) -> std::io::Result<()> {
+        let opcode = u16::from_le_bytes([p[1], p[2]]);
+        if opcode == op::READ_BD_ADDR {
+            self.inbox
+                .push_back(evt(0x0E, &[1, p[1], p[2], 0, 1, 2, 3, 4, 5, 6]));
+        } else {
+            self.inbox.push_back(evt(0x0E, &[1, p[1], p[2], 0]));
+        }
+        Ok(())
+    }
+
+    fn read_or_wake(&mut self, timeout: Option<Duration>, waker: &Waker) -> std::io::Result<Wait> {
+        self.waits.fetch_add(1, Ordering::Relaxed);
+        if !self.wakes {
+            let wait = timeout
+                .unwrap_or(Duration::MAX)
+                .min(Duration::from_millis(50));
+            return Ok(match self.read(wait)? {
+                Some(p) => Wait::Packet(p),
+                None => Wait::Timeout,
+            });
+        }
+        if let Some(p) = self.inbox.pop_front() {
+            return Ok(Wait::Packet(p));
+        }
+        Ok(if waker.wait(timeout)? {
+            Wait::Woken
+        } else {
+            Wait::Timeout
+        })
+    }
+}
+
+fn until(what: &str, mut f: impl FnMut() -> bool) {
+    let end = Instant::now() + Duration::from_secs(10);
+    while !f() {
+        assert!(Instant::now() < end, "{what}");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+fn spawn(wakes: bool, name: &str) -> (Stack, Arc<AtomicU32>, std::path::PathBuf) {
+    let waits = Arc::new(AtomicU32::new(0));
+    let t = Answering {
+        inbox: VecDeque::new(),
+        waits: waits.clone(),
+        wakes,
+    };
+    let dir = std::env::temp_dir().join(format!("btd-idle-{name}-{}", std::process::id()));
+    let _ = std::fs::create_dir_all(&dir);
+    let stack = Stack::spawn(
+        Box::new(t),
+        dir.join("bonds"),
+        Box::new(NoInput),
+        Config::default(),
+    )
+    .unwrap();
+    until("ready", || stack.snapshot().ready);
+    (stack, waits, dir)
+}
+
+#[test]
+fn an_idle_stack_sleeps_and_a_wish_wakes_it_at_once() {
+    let (stack, waits, dir) = spawn(true, "wake");
+    // let the last answers settle, then count over 600 ms
+    std::thread::sleep(Duration::from_millis(100));
+    let before = waits.load(Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(600));
+    let idle = waits.load(Ordering::Relaxed) - before;
+    assert!(idle <= 1, "{idle} waits in 600 ms while nothing is due");
+    // a wish is answered without waiting for a timer (the answer would take up to 10 s)
+    let t = Instant::now();
+    stack.command(Cmd::Scan(true)).unwrap();
+    assert!(t.elapsed() < Duration::from_secs(1), "{:?}", t.elapsed());
+    until("scanning", || stack.snapshot().scanning);
+    stack.command(Cmd::Scan(false)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn gegenprobe_the_fallback_polls_every_50_ms() {
+    // the same count on a transport that cannot wait for a wake: the loop runs as before
+    let (stack, waits, dir) = spawn(false, "poll");
+    std::thread::sleep(Duration::from_millis(100));
+    let before = waits.load(Ordering::Relaxed);
+    std::thread::sleep(Duration::from_millis(600));
+    let polled = waits.load(Ordering::Relaxed) - before;
+    assert!(polled >= 6, "only {polled} waits in 600 ms");
+    stack.command(Cmd::Scan(true)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn the_sleep_ends_at_the_next_due_time_and_never_runs_away() {
+    assert_eq!(sleep_for(None, 5), IDLE_MAX);
+    assert_eq!(sleep_for(Some(4_000), 1_000), Duration::from_secs(3));
+    // already due: no sleep
+    assert_eq!(sleep_for(Some(1_000), 4_000), Duration::ZERO);
+    assert_eq!(sleep_for(Some(u64::MAX), 0), IDLE_MAX);
+}
