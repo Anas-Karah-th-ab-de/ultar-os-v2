@@ -391,3 +391,48 @@ fn a_picture_up_to_four_mib_arrives_and_one_byte_more_is_cancelled() {
     assert!(picture_arrives(4 * 1024 * 1024));
     assert!(!picture_arrives(4 * 1024 * 1024 + 1));
 }
+
+/// The bridge is told when the session locks and unlocks, and a bridge that connects to a
+/// locked session learns it at once: it holds another device's entry until the unlock
+/// instead of losing it (OFFEN-PLAN 6.10).
+#[test]
+fn the_bridge_is_told_when_the_session_locks_and_unlocks() {
+    const LOCK_UID: u32 = 5002;
+    let mut config = config();
+    config
+        .rights
+        .grant(LOCK_UID, ultar_surface::proto::Rights::LOCK_SCREEN);
+    let mut comp = compositor(config, &[(320, 200)]);
+    let mut bridge = Peer::hello_as(&mut comp, BRIDGE_UID);
+    let mut app = Peer::hello(&mut comp);
+    let mut lock = Peer::hello_as(&mut comp, LOCK_UID);
+    bridge.pump(&mut comp);
+    bridge.take();
+    // the lock surface's first frame locks the session
+    let surface = lock.window_role(&mut comp, 1, ultar_surface::proto::Role::Lock, 0x202020);
+    assert!(comp.state.lock());
+    assert!(comp.state.locked());
+    bridge.pump(&mut comp);
+    app.pump(&mut comp);
+    let said = |events: &[Event]| {
+        events.iter().find_map(|e| match e {
+            Event::SessionLocked { locked } => Some(*locked),
+            _ => None,
+        })
+    };
+    assert_eq!(said(&bridge.take()), Some(true));
+    assert_eq!(said(&app.take()), None, "an app is not told");
+    // a bridge that connects now learns it right away
+    let mut late = Peer::hello_as(&mut comp, BRIDGE_UID);
+    late.pump(&mut comp);
+    assert_eq!(said(&late.take()), Some(true));
+    lock.send(&Request::Unlock { surface });
+    lock.pump(&mut comp);
+    assert!(!comp.state.locked());
+    bridge.pump(&mut comp);
+    assert_eq!(said(&bridge.take()), Some(false));
+    // connecting to an unlocked session says nothing
+    let mut fresh = Peer::hello_as(&mut comp, BRIDGE_UID);
+    fresh.pump(&mut comp);
+    assert_eq!(said(&fresh.take()), None);
+}

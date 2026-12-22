@@ -1750,6 +1750,8 @@ fn stat_buf(mode: u32, size: u64, ino: u64, rdev: u64) -> Vec<u8> {
 fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
     let a = crate::perm::of(host).unwrap_or(crate::perm::Attr { mode: fallback, uid: 0, gid: 0 });
     let mut b = stat_buf(a.mode, size, ino(host), crate::perm::rdev(host));
+    // the place the entry lives on: one number per mount, tmpfs and kernel tree (OFFEN-PLAN 3.27)
+    b[0..8].copy_from_slice(&fs::device_of(host).to_le_bytes());
     crate::ftime::put(&mut b, crate::ftime::of(host));
     b[28..32].copy_from_slice(&a.uid.to_le_bytes());
     b[32..36].copy_from_slice(&a.gid.to_le_bytes());
@@ -1770,6 +1772,19 @@ fn stat_entry(host: &str, fallback: u32, size: u64) -> Vec<u8> {
 fn sys_fsync(fd: u64) -> i64 {
     if let Some(r) = crate::rawpart::sys_fsync(fd) {
         return r;
+    }
+    // a file written to its disk piece by piece: stored now, not only at close (OFFEN-PLAN 3.9 (b));
+    // the disk is written (and the content's lock taken) without the process table held
+    let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::File { of, .. }) => Some(of.clone()),
+        _ => None,
+    })
+    .flatten();
+    if let Some(of) = file.filter(|of| of.spooled()) {
+        return match of.sync_spooled() {
+            Some(false) => -EIO,
+            _ => 0,
+        };
     }
     let job = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::File { of, .. }) => Ok(of.take_written().map(|(path, bytes)| (path, bytes, of.clone()))),
@@ -2598,7 +2613,11 @@ fn pty_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
 }
 
 fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
-    with(|p| {
+    // the descriptor `dup2`/`dup3` closes leaves after the process table is released: its last
+    // close may store a written file, and a disk behind a driver process needs that lock
+    // (OFFEN-PLAN 3.9 (d); `proc::exit` and `sys_close` do the same)
+    let mut replaced = None;
+    let r = with(|p| {
         let Some(d) = p.fd(old) else { return -EBADF };
         let mut n = d.dup();
         n.cloexec = flags & 0x80000 != 0;
@@ -2619,7 +2638,7 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
                     }
                     p.g.fds.resize_with(nf + 1, || None);
                 }
-                p.g.fds[nf] = Some(n);
+                replaced = p.g.fds[nf].replace(n);
                 // (a wait of this process that names `nf` looks again, as after `add_fd`)
                 p.fd_table_key().changed(crate::kernspeed::Src::FdNew);
                 nf as i64
@@ -2627,7 +2646,9 @@ fn sys_dup(old: u64, new: Option<u64>, flags: u64) -> i64 {
             None => p.add_fd(n, 0),
         }
     })
-    .unwrap_or(-EBADF)
+    .unwrap_or(-EBADF);
+    drop(replaced);
+    r
 }
 
 fn sys_fcntl(fd: u64, cmd: u64, arg: u64) -> i64 {
@@ -4698,7 +4719,8 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
     proc::end_siblings();
     // SAFETY: the kernel's own tables map everything the kernel needs while the old space goes away.
     unsafe { core::arch::asm!("mov cr3, {}", in(reg) crate::paging::kernel_pml4()) };
-    with(|p| {
+    // descriptors closed on exec leave after the process table is released (as in `sys_dup`)
+    let closed: Vec<Fd> = with(|p| {
         p.g.auxv = img.auxv.clone();
         p.g.space = Some(Arc::new(img.space));
         p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
@@ -4711,14 +4733,13 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.name = argv.first().cloned().unwrap_or_default();
         record_program(p, loc, exe_behind.clone());
         p.g.cmdline = argv.clone();
-        for d in p.g.fds.iter_mut() {
-            if d.as_ref().map(|x| x.cloexec).unwrap_or(false) {
-                *d = None;
-            }
-        }
+        let closed: Vec<Fd> = p.g.fds.iter_mut().filter(|d| d.as_ref().is_some_and(|x| x.cloexec)).filter_map(Option::take).collect();
         reset_at_exec(p);
         p.space().activate();
-    });
+        closed
+    })
+    .unwrap_or_default();
+    drop(closed);
     // this core works in the new address space from here on; the old one goes when no core uses it
     if let Some(sp) = with(|p| p.g.space.clone()).flatten() {
         crate::paging::mark::exec(sp);

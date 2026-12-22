@@ -126,3 +126,75 @@ fn a_grown_file_maps_old_and_new_blocks() {
     assert_eq!((first, count, skip), (2, 5, 50));
     assert_eq!(map_blocks(&plan.runs, first, count), Some(vec![(102, 4), (700, 1)]));
 }
+
+#[test]
+fn an_extent_tree_grows_as_deep_as_its_entries_need() {
+    // 4 KiB blocks: 340 entries per block, 4 in the inode
+    assert_eq!(extent_levels(0, 340, 4, 5, 1024), Some(vec![]));
+    assert_eq!(extent_levels(4, 340, 4, 5, 1024), Some(vec![]));
+    assert_eq!(extent_levels(5, 340, 4, 5, 1024), Some(vec![1]));
+    assert_eq!(extent_levels(4 * 340, 340, 4, 5, 1024), Some(vec![4]));
+    assert_eq!(extent_levels(4 * 340 + 1, 340, 4, 5, 1024), Some(vec![5, 1]));
+    // 1 KiB blocks: 84 per block; depth 2 ends at 4 * 84 leaves, depth 3 follows (it was refused)
+    assert_eq!(extent_levels(4 * 84 * 84, 84, 4, 5, 1024), Some(vec![336, 4]));
+    assert_eq!(extent_levels(4 * 84 * 84 + 1, 84, 4, 5, 1024), Some(vec![337, 5, 1]));
+    assert_eq!(extent_levels(30_000, 84, 4, 5, 1024), Some(vec![358, 5, 1]));
+}
+
+#[test]
+fn an_extent_tree_stays_inside_what_the_reader_walks() {
+    // 4 KiB blocks: 1021 leaves need 4 index blocks: 1025 blocks, one more than the reader reads
+    assert_eq!(extent_levels(1020 * 340, 340, 4, 5, 1024), Some(vec![1020, 3]));
+    assert_eq!(extent_levels(1021 * 340, 340, 4, 5, 1024), None);
+    // depth limit: 2 entries per block need many levels
+    assert_eq!(extent_levels(64, 2, 4, 5, 1 << 20), Some(vec![32, 16, 8, 4]));
+    assert_eq!(extent_levels(65, 2, 4, 5, 1 << 20), Some(vec![33, 17, 9, 5, 3]));
+    assert_eq!(extent_levels(129, 2, 4, 5, 1 << 20), None);
+    // nonsense geometry
+    assert_eq!(extent_levels(10, 1, 4, 5, 1024), None);
+    assert_eq!(extent_levels(10, 340, 0, 5, 1024), None);
+}
+
+fn geometry(meta: Option<u64>, backups: Option<[u64; 2]>) -> Geometry {
+    Geometry { block_size: 1024, first_data: 1, blocks_per_group: 8192, desc_per_block: 16, desc_blocks: 3, reserved_gdt: 0, sparse_super: true, backups, first_meta_bg: meta }
+}
+
+#[test]
+fn superblock_backups_of_sparse_super_and_sparse_super2() {
+    let g = geometry(None, None);
+    let with: Vec<u64> = (0..60).filter(|&n| g.has_super(n)).collect();
+    assert_eq!(with, vec![0, 1, 3, 5, 7, 9, 25, 27, 49]);
+    let g2 = geometry(None, Some([1, 39]));
+    let with: Vec<u64> = (0..60).filter(|&n| g2.has_super(n)).collect();
+    assert_eq!(with, vec![0, 1, 39]);
+    assert!(!geometry(None, Some([0, 0])).has_super(1));
+}
+
+#[test]
+fn descriptor_blocks_with_and_without_meta_bg() {
+    // classic: right after the superblock
+    let g = geometry(None, None);
+    assert_eq!((g.desc_block(0), g.desc_block(2)), (2, 4));
+    assert_eq!(g.overhead(3), vec![(3 * 8192 + 1, 1), (3 * 8192 + 2, 3)]);
+    assert_eq!(g.overhead(2), vec![]);
+    // meta_bg from block 0: descriptor block n in the first group of meta group n (after its superblock)
+    let m = geometry(Some(0), None);
+    assert_eq!(m.desc_block(0), 2);
+    assert_eq!(m.desc_block(1), 16 * 8192 + 1);
+    assert_eq!(m.desc_block(2), 32 * 8192 + 1);
+    // a superblock backup comes first (group 49 = 7², meta group 3 starts at 48: no; group 0: yes)
+    assert_eq!(geometry(Some(0), None).desc_block(0), 2);
+    // a meta group keeps its descriptor block in its first, second and last group
+    let s = |g: u64| g * 8192 + 1;
+    assert_eq!(m.overhead(16), vec![(s(16), 1)]);
+    assert_eq!(m.overhead(17), vec![(s(17), 1)]);
+    assert_eq!(m.overhead(31), vec![(s(31), 1)]);
+    assert_eq!(m.overhead(18), vec![]);
+    assert_eq!(m.overhead(25), vec![(s(25), 1)]);
+    assert_eq!(m.overhead(1), vec![(s(1), 1), (s(1) + 1, 1)]);
+    // meta_bg from descriptor block 1 on: block 0 stays in the classic table (one block)
+    let late = geometry(Some(1), None);
+    assert_eq!(late.desc_block(0), 2);
+    assert_eq!(late.desc_block(1), s(16));
+    assert_eq!(late.overhead(3), vec![(s(3), 1), (s(3) + 1, 1)]);
+}

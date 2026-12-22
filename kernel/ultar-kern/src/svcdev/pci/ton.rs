@@ -291,7 +291,8 @@ fn attach(b: &Bound, arg: u64, local: u8) -> i64 {
     if c.open.load(Ordering::Acquire) {
         c.nudge();
     }
-    0
+    // the node's number (`pcm-usb<N>`) for the process's log; the sound node itself: 0
+    if i == HDA { 0 } else { (i - USB) as i64 }
 }
 
 fn fetch(c: &Card, arg: u64) -> i64 {

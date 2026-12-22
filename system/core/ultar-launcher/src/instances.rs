@@ -42,6 +42,9 @@ pub(crate) struct Instance {
     pub(crate) last_exit: Option<Exit>,
     pub(crate) history: History,
     pub(crate) requested: bool,
+    /// Stopped to start again at once: the app was updated while this run held the version
+    /// before (a background service, OFFEN-PLAN 2.14).
+    pub(crate) renew: bool,
     pub(crate) deadline: Option<Instant>,
     pub(crate) restart: Option<Restart>,
     /// The light sleep of this run (`crate::sleep`).
@@ -62,6 +65,7 @@ impl Instance {
             last_exit: None,
             history: History::default(),
             requested: false,
+            renew: false,
             deadline: None,
             restart,
             nap: crate::sleep::Nap::off(),
@@ -437,6 +441,25 @@ impl Launcher {
         Ok(StopReply { state })
     }
 
+    /// The background service of `id` runs a version before the installed one (the app was
+    /// just updated): it is asked to end and started again as soon as it ended – with the
+    /// installed version. `false`: no service of the app runs.
+    pub fn renew_service(&self, id: &AppId) -> bool {
+        let mut core = lock(&self.core);
+        let grace = core.config.stop_grace;
+        let Some(i) = core.instances.get_mut(&(id.clone(), Role::Service)) else {
+            return false;
+        };
+        if !matches!(i.state, InstanceState::Starting | InstanceState::Running) {
+            return false;
+        }
+        i.renew = i.stop(false, grace, Instant::now());
+        let renewed = i.renew;
+        drop(core);
+        self.wake.notify_all();
+        renewed
+    }
+
     /// Asks every instance of `id` to end; returns how many were running.
     pub(crate) fn stop_all_locked(&self, core: &mut Core, id: &AppId, hard: bool) -> u32 {
         let grace = core.config.stop_grace;
@@ -474,17 +497,25 @@ impl Launcher {
         i.helper = 0;
         i.escalated = 0;
         (i.state, i.deadline) = match next {
+            _ if std::mem::take(&mut i.renew) && !stopping => (InstanceState::Backoff, Some(now)),
             Next::Stay(state) => (state, None),
             Next::RestartAt(at) => (InstanceState::Backoff, Some(at)),
         };
         // the version before, kept for an app that was updated while it ran
-        if !core.live(&key.0) {
+        let gone = !core.live(&key.0);
+        if gone {
             core.sizes.forget(&key.0);
             if let Some(root) = &core.config.paths.apps.programs_root {
                 crate::programs::drop_old(root, &key.0);
             }
         }
         drop(core);
+        if gone {
+            // empty "save as" files and unfinished save copies it left (OFFEN 9.15)
+            let app = ultar_bus::messages::launcher::launcher_id(key.0.as_str());
+            self.handover
+                .app_ended(&crate::rightsfile::bus_identity(app));
+        }
         self.logger.emit(exit_record(key, exit));
         self.wake.notify_all();
     }

@@ -1,6 +1,6 @@
-# USB-Netzwerk (RNDIS + CDC-ECM)
+# USB-Netzwerk (RNDIS, CDC-ECM, CDC-NCM)
 
-Stand: 21.12.2026 · RNDIS-Steuerschnittstelle auch E0/01/03 und EF/04/01 (Zweig `offen/hw13-geraet-teil2`) · 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (RNDIS: `tools/kern-test/usb-net-e2e.sh`); CDC-ECM nur gebaut
+Stand: 21.12.2026 (CDC-NCM und AX88179-Logik, Zweig `offen/fn4-treiber`, Linux; RNDIS-Steuerschnittstelle auch E0/01/03 und EF/04/01, Zweig `offen/hw13-geraet-teil2`) / 05.12.2026 · geprüft gegen `main` 93c369e (NCM) bzw. 4eee87dd · Beleg: Linux (NCM-Bündel, AX88179-Köpfe: `drivers/kernel/usbnetz`); QEMU (RNDIS: `tools/kern-test/usb-net-e2e.sh`); CDC-ECM nur gebaut
 
 ## Zweck
 
@@ -46,8 +46,19 @@ Code: `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,net_common}.rs`.
   („Slirp: Failed to send packet“).
 * Abzieh-Erkennung im Leerlauf: die Kern-Konsole bemerkt Ein- und Abstecken erst beim nächsten Abfragen des Netzes
   (z. B. einem Befehl); mit laufenden Diensten wird regelmäßig abgefragt.
-* CDC-NCM wird nicht unterstützt. ASIX AX88179 und Realtek RTL8153 sprechen ohne Umschaltung kein CDC-ECM/NCM und
-  brauchen je einen eigenen Treiber; es gibt keinen.
+* CDC-NCM (Unterklasse 0x0D, seit 21.12.2026): gleicher Aufbau wie ECM, die Rahmen liegen in Bündeln NTB16. Die
+  reine Logik steht in `drivers/kernel/usbnetz` (`ultar_usbnetz::ncm`: Bündel lesen – Kopf `NCMH`, Tabellen `NCM0`,
+  jede Länge und jeder Versatz gegen das Bündel geprüft, Schleifen und mehr als 8 Tabellen/64 Rahmen abgewiesen –,
+  Bündel mit einem Rahmen bauen, `GET_NTB_PARAMETERS` lesen). Beim Anbinden setzt der Treiber die Größe der
+  Empfangsbündel mit `SET_NTB_INPUT_SIZE` auf eine Übertragung (Kern 4096, Prozess 2048 Byte), solange die
+  Daten-Schnittstelle noch auf Alternative 0 steht; ein Gerät ohne NTB16 oder mit Bündeln unter 2048 Byte wird nicht
+  gebunden. Gebunden im Kern (`cdc_ecm.rs`, Treibername `usb-ncm`, verworfene Bündel beim Abziehen im Protokoll) und
+  im USB-Treiberprozess (`ultar-usbtreiber` `ecm.rs`/`netz.rs`, Protokoll `cdc-ncm`). Gesendet wird ein Rahmen je
+  Bündel (keine Sammlung mehrerer Rahmen); NTB32 und die CRC-Tabellen `NCM1` werden nicht verstanden.
+* ASIX AX88179/AX88178A (herstellereigen, kein CDC): Empfangsbündel mit Kopfliste am Ende, Sendekopf, Verbindung aus
+  dem PHY-Register und die Registerfolge zum Einrichten stehen als reine Logik in `ultar_usbnetz::ax88179`; **ein
+  Treiber, der sie benutzt, fehlt** (weder Kern noch Prozess binden 0b95:1790). Realtek RTL8153 hat nichts.
+* Der Kerntreiber wurde hier nicht gebaut (kein nightly/`rust-src` in der Cloud); der CI-Job `kernel` baut ihn.
 * Der xHCI-Controller wird abgefragt; seine Unterbrechung ist im Code abgeschaltet (`gen_xhci.rs`,
   `USE_INTERRUPT = false`).
 
@@ -60,6 +71,13 @@ IMG=out/ultar-kern-esp.img tools/kern-test/usb-net-e2e.sh
 tools/kern-test/usb-net-qemu.sh            # interaktiv: dhcp/netz in der Kern-Konsole
 ```
 
+Rechner-Tests der reinen Logik (21.12.2026 grün, 10 Tests; auch Schritt in `tools/kern-test/ci.sh`):
+
+```bash
+cargo test --manifest-path drivers/kernel/usbnetz/Cargo.toml   # NTB16 lesen/bauen, Zufallsbündel, AX88179-Köpfe
+cargo test -p ultar-usbtreiber ecm                              # NCM-Funktion im Konfigurationsdeskriptor
+```
+
 Schlusszeile: `USBNET: ALLES OK` nur wenn alles lief; sonst `USBNET: TEILWEISE <liste>`. `usb-net-e2e.sh` und
 `usb-net-qemu.sh` liegen im Repository; `qtest.py` kennt dafür `PREARGS` (Geräte, die vor der Netzkarte stehen
 müssen – hier der USB-Controller). `ci.sh` ruft `usb-net-e2e.sh` auf.
@@ -69,6 +87,9 @@ An echter Hardware bis 21.12.2026 nicht gebunden (siehe oben, moto g86 am G1); A
 1. **Android-USB-Tethering (RNDIS)**: Handy per USB-C an einen Ultar-Rechner, USB-Tethering an; `netz`/`dhcp` in
    der Kern-Konsole, danach `ssh -p 2222 root@<adresse>` vom PC.
 2. **ECM-Dongle**: `usb0` erscheint als `CDC-ECM`, MAC stimmt mit dem Aufkleber, `dhcp` holt eine Lease.
+3. **NCM-Dongle oder Handy mit NCM-Tethering** (viele Realtek-RTL8156-Dongles, neuere Android-Geräte): Protokoll
+   `CDC-NCM (slot …)` bzw. im Prozess `netzadapter eth… (cdc-ncm)`, `dhcp`, danach 100 MB über die Schnittstelle
+   laden; beim Abziehen `0 verworfene NCM-Bündel`.
 
 ## Offen
 

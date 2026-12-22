@@ -1,6 +1,6 @@
 # A/B start chain – loader, slot table, raw partitions
 
-Status: 2026-12-21 · laboratory kernels and the floor, `LAB_ROLLBACK_INDEX` (branch `offen/hw13-geraet-teil2`, device G1) · before: 2026-12-10 · checked against `main` 4cad040e2 (the opening rule of the raw nodes: branch `claude/project-thread-xyrk2o`, plan 5.6) (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
+Status: 2026-12-21 (ext4 paragraph: branch `offen/fn3-kern`; laboratory kernels and the floor, `LAB_ROLLBACK_INDEX`: branch `offen/hw13-geraet-teil2`, device G1) / 2026-12-10 · checked against `main` 4cad040e2 (the opening rule of the raw nodes: branch `claude/project-thread-xyrk2o`, plan 5.6) (branches `offen/p3-schluesselkette` + `offen/p3-tpm-floor` + `offen/p3-systemfloor`) · Evidence: QEMU (start chain root → subkey `startbild-signatur.sh`, 21 checks, 2026-12-08; rollback floor of the loader in a UEFI variable, its TPM anchor (swtpm), the rescue floor, the floor handed to the kernel and the measured start options: `tools/kern-test/secureboot.sh`, 38 checks, 2026-12-08; A/B gate `tools/kern-test/ab-test.sh`, 58 checks incl. verified start and trial watchdog, 2026-12-05 and with signed kernels 2026-12-06; `installer-e2e.sh` with a signed slot kernel 2026-12-06; the update cycle was not run on a device)
 
 ## Purpose
 
@@ -28,7 +28,7 @@ TPM measurement of the started image: `secure-boot.md` (P3.1).
 | `kernel/ultar-loader` (UEFI app, own workspace) | `\EFI\BOOT\BOOTX64.EFI` on `ULTAR-EFI`. `lib` = the whole decision logic over a `Disk` trait, host-tested: `boot` (decision, start loop, fallback; `Start.confirmed`), `image` (read an image + signature, check), `floor` (rollback floor: reading the variable, admit, raise), `anchor` (the floor's TPM anchor: decision from variable + TPM), `tpm` (the TPM 2.0 NV commands, marshalled without heap, and their answers), `rescue` (the rescue floor and the fingerprint of `RESCUE.EFI`), `sig` (trusted keys, build mark), `msg` + `msg/anker.rs`; `main.rs` + `uefi.rs` (incl. Simple File System for `RESCUE.EFI`) + `firmware.rs` (GetVariable/SetVariable, TPM measurement, `SubmitCommand`) + `nvfloor.rs` (carries out the anchor's plan, raises both halves, looks at `RESCUE.EFI`) + `blockio.rs` = firmware binding (all `unsafe` with `// SAFETY:`). 68 KiB as laboratory build (58 KiB before the TPM anchor, 15 KiB before the signature check; Ed25519 and SHA-256 in portable code). Feature `labor` = laboratory loader (below). |
 | `system/core/ultar-verity` `kernsig`, `kerncert`, `pe` (no heap) | the start-image signature (trailer format, roots, check, signing), its certificate (root → subkey, roles, version range) with the revocation list, and the PE length; the loader uses the crate without its default feature `alloc`. `uverity-mk kern-sign`, `kern-check`, `kern-cert`, `kern-keygen`, `part` (build and release server). |
 | `system/core/ultar-secure/keys/boot-root.ed25519`, `boot-revoked.keyids` | roots of the start chain (public, built into the loader; for now the update key, `secure-boot.md` "Key ceremony") and revoked key ids (empty). |
-| `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), no installer of its own (`install_ab.rs`, K1, was removed on 2026-12-05 with the kernel's installer, OFFEN-PLAN 3.7 S4; the layout is written by `ultar_slots::install` from the installer programs), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees of depth 1, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
+| `kernel/ultar-kern` | `bootslot.rs` (load options → running slot, trial, disk GUID; `/proc/ultar/boot_slot`; trial start that fails → restart), `rawpart.rs` (K4), no installer of its own (`install_ab.rs`, K1, was removed on 2026-12-05 with the kernel's installer, OFFEN-PLAN 3.7 S4; the layout is written by `ultar_slots::install` from the installer programs), `flock.rs` (`flock(2)`, needed by `ultar-updated`), `ext4.rs` (extent trees, BLOCK_UNINIT groups), `fs::store_file_res` + `sys_close` (fsync/close/rename report EIO/ENOSPC), small hooks in `main.rs`, `fs.rs`, `procfs.rs`, `syscall.rs`, `proc.rs`, `efi.rs`, `driver.rs`, `drivers/{virtio_blk,nvme,gen_ahci}.rs`. |
 | `kernel/ultar-kern` (start checks) | `verity.rs` + `system/core/ultar-verity` (verified start, `verity-start.md`), `wachhund.rs` (TCO) + `bootslot.rs` (`probe_expired`, `table_written`, `/proc/ultar/boot_trial`): the trial watchdog; `tools/check-layers.toml` allows kernel → `ultar-verity` beside `ultar-slots`. |
 | `system/core/ultar-update` | `partctl::PartitionBootControl` (the partition backend), `slottable` re-exports `ultar-slots`, `bootctl::Slot` = `ultar_slots::Slot`, config keys `partition_dir` + `running_slot_file`, error `LayoutNotAb` (+ ar/en/de text). |
 | `tools/kern-test/ab-test.sh`, `abtest.py`, `gptimg.py`, `ab-agent/` | The A/B gate in QEMU/OVMF, called from `ci.sh` (`AB_TEST=0` skips it). |
@@ -306,12 +306,12 @@ loader's two shared functions, for tests and VMs without the loader).
 * `flock` deviation: the lock is tied to the process, released at `LOCK_UN` or process end, not at the close of
   one descriptor; shared = exclusive; a blocking request returns `EWOULDBLOCK`. vfork/posix_spawn release at exec
   is described in `kernel-process-wakeups.md`.
-* **Kernel ext4 durability.** The ext4 writer builds extent trees of depth 1 (up to 4 leaf blocks, checksummed:
-  1008 extents with 1 KiB blocks, 4080 with 4 KiB), allocates from BLOCK_UNINIT groups (bitmap derived like the
-  Linux kernel: superblock backup, descriptors, flex_bg metadata, padding), flushes the device after every
-  stored file, and never keeps a file in memory instead of the disk: `fsync`, `close` and `rename` return
-  `ENOSPC`/`EIO`. Not handled: depth ≥ 2 (more fragmented files fail honestly), meta_bg/sparse_super2 layouts
-  (their uninitialised groups are not used).
+* **Kernel ext4 durability.** The ext4 writer builds checksummed extent trees as deep as a file needs (up to
+  the 1024 tree blocks its own reader walks), allocates from BLOCK_UNINIT groups (bitmap derived like the
+  Linux kernel: superblock backup, descriptors, flex_bg metadata, padding – also with `meta_bg` and
+  `sparse_super2` since 2026-12-21), flushes the device after every stored file, and never keeps a file in
+  memory instead of the disk: `fsync`, `close` and `rename` return `ENOSPC`/`EIO`. Details:
+  `docs/integration/kernel-ext4.md`.
 * **Updater notice.** The "release did not start / failed its check" message is derived from the history (last
   entry `rolled back`) whenever the status is refreshed, so it survives the first automatic run and a daemon
   restart and ends with the next history entry (`tests/r4_boot_notice.rs`).
@@ -398,4 +398,3 @@ trial start and a fallback were not run on a device.
 * OFFEN-PLAN 7.3a – owner's decision on the verified start (safe variant built), run on a device.
 * OFFEN-PLAN 7.3d – the counter against older releases is not in a TPM or an EFI variable.
 * OFFEN-PLAN 3.7d – the whole `ci.sh` was not run after the kernel's installer was removed.
-* see OFFEN-PLAN 3.14.

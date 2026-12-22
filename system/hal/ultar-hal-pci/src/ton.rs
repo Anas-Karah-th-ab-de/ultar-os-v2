@@ -39,15 +39,16 @@ impl Device {
     /// Announces the USB sound card behind this host controller (node `/dev/ultar/pcm-usb0`, or
     /// `mic-usb0` without `plays`); `records`: it has a microphone. The process's first card.
     pub fn snd_attach_usb(&self, plays: bool, records: bool) -> io::Result<()> {
-        self.snd_attach_usb_n(0, plays, records)
+        self.snd_attach_usb_n(0, plays, records).map(|_| ())
     }
 
     /// The same for the process's card number `card` (0 … 15; the kernel serves at most four USB
-    /// cards and chooses the node number `pcm-usb<N>` itself).
-    pub fn snd_attach_usb_n(&self, card: u8, plays: bool, records: bool) -> io::Result<()> {
+    /// cards and chooses the node number itself): `Ok(N)` – the node is `pcm-usb<N>`
+    /// (`mic-usb<N>` without `plays`).
+    pub fn snd_attach_usb_n(&self, card: u8, plays: bool, records: bool) -> io::Result<u8> {
         let arg = records as u64 | if plays { 0 } else { NO_OUTPUT };
         self.ioctl(card_req(UPCI_SND_ATTACH, card)?, arg)
-            .map(|_| ())
+            .map(|n| n.min(15) as u8)
     }
 
     /// The card is gone (a USB sound card unplugged): its node goes.

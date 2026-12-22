@@ -265,6 +265,27 @@ fn identity(global: u64) -> Option<(crate::cred::Cred, u64, Option<u32>)> {
     proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits(), p.sysfilter.as_ref().map(|f| f.anzahl())))
 }
 
+/// Owner of `/proc/<pid>` and everything below it, as Linux shows it: the effective user and group
+/// id of that process (`ps` takes the user column from there; it named every process "root",
+/// OFFEN-PLAN 3.27). `None` for other paths and for a process the reader does not see (another pid
+/// namespace, gone). Lock order: takes `PROCS` like every other look at `/proc` (`open` takes it
+/// for the same path before `perm::of` gets here) – no caller of `perm::of` holds it.
+pub fn owner(path: &str) -> Option<(u32, u32)> {
+    let which = crate::devnum::proc_pid(path)?;
+    let ps = proc::PROCS.lock();
+    let me = proc::current();
+    let reader = ps.iter().find(|p| p.pid == me);
+    let tgid = match which {
+        crate::devnum::ProcPid::Own => reader?.tgid,
+        crate::devnum::ProcPid::Num(n) => {
+            let ns = reader.map(|p| p.link.ns().clone()).unwrap_or_else(crate::isolation::pid::PidNs::initial);
+            ps.iter().find(|p| p.pid == p.tgid && ns.local(p.pid) == Some(n))?.pid
+        }
+    };
+    let c = ps.iter().find(|p| p.pid == tgid)?.g.iso.cred;
+    Some((c.euid(), c.egid()))
+}
+
 /// The lines `Uid:`, `Gid:` of `/proc/<pid>/status` as on Linux (real, effective, saved, file-system
 /// id), `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`),
 /// and `Seccomp:` as Linux shows it (0 = no system call filter, 2 = a filter).

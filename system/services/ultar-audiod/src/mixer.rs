@@ -13,6 +13,32 @@ pub struct Saved {
     pub output: Option<String>,
     /// Volume and mute per card id.
     pub levels: BTreeMap<String, (u8, bool)>,
+    /// The chosen microphone (`None`: the service chooses; 4.1a).
+    pub input: Option<String>,
+}
+
+/// The form written before the microphone was kept (the bus encoding is not
+/// self-describing, so a missing field does not read as `None`).
+#[derive(Deserialize)]
+struct SavedBefore41a {
+    output: Option<String>,
+    levels: BTreeMap<String, (u8, bool)>,
+}
+
+impl Saved {
+    /// Reads `path`, also in the form before 4.1a; missing or damaged: the defaults.
+    pub fn load(path: &std::path::Path) -> Self {
+        use ultar_svckit::store;
+        store::load::<Saved>(path)
+            .or_else(|_| {
+                store::load::<SavedBefore41a>(path).map(|old| Saved {
+                    output: old.output,
+                    levels: old.levels,
+                    input: None,
+                })
+            })
+            .unwrap_or_default()
+    }
 }
 
 /// Most cards remembered.
@@ -158,6 +184,11 @@ impl Mixer {
         }
         self.saved.output = Some(id.to_owned());
         AudioOutcome::Done
+    }
+
+    /// Keeps the chosen microphone (`None`: the service chooses); the service checks the id.
+    pub fn set_input(&mut self, id: Option<String>) {
+        self.saved.input = id;
     }
 }
 
