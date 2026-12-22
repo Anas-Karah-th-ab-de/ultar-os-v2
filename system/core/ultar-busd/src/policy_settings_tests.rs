@@ -68,3 +68,15 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         assert!(!policy.may_call(&id("app.acme.notes"), "net", m), "{m}");
     }
 }
+
+/// Whose own values are in effect (OFFEN-PLAN 1.6): the settings service follows the person in
+/// front, and only the session service tells it.
+#[test]
+fn the_settings_service_follows_the_person_told_by_the_session_service_only() {
+    let policy = policy();
+    let settingsd = id("system.settingsd");
+    assert!(policy.may_subscribe(&settingsd, &Pattern::parse("session.state").unwrap()));
+    assert!(!policy.may_publish(&settingsd, "session.state"));
+    assert!(policy.may_publish(&id("system.sessiond"), "session.state"));
+    assert!(!policy.may_publish(&id("app.settings"), "session.state"));
+}

@@ -22,7 +22,8 @@ register = ["log"]
 identity  = "system.settingsd"
 register  = ["settings", "history"]
 publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report", "settings.write_state"]
-subscribe = ["devices.capabilities"]
+# session.state: the person in front – whose own values are in effect (OFFEN-PLAN 1.6).
+subscribe = ["devices.capabilities", "session.state"]
 call      = ["sysdialog.authenticate"]
 
 # Device service: offers `devices` and publishes its two topics.
