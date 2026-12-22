@@ -241,7 +241,7 @@ Ein Kürzel erreicht nie eine App: weder die Taste noch ihr Loslassen.
 |---|---|---|
 | Super | Start (UI-Umbau §3.4: Suche, Angeheftet, Zuletzt; ein zweites Mal schließt) | Hülle |
 | Super+Tab | Übersicht (ein zweites Mal schließt) | Hülle |
-| Super+A | Start in der Ansicht „Alle Apps“ (Gruppen; ein zweites Mal schließt). Die Schnelleinstellungen öffnen über die Statusschaltfläche der Leiste und über die Suche („Schnelleinstellungen“) | Hülle |
+| Super+A | Start in der Ansicht „Alle Apps“ (ein alphabetisches Raster; ein zweites Mal schließt). Die Schnelleinstellungen öffnen über die Statusschaltfläche der Leiste und über die Suche („Schnelleinstellungen“) | Hülle |
 | Super+S · Super+R | Suche: Start mit der Schreibmarke im Suchfeld (kein „Ausführen"-Dialog; die Suche startet Apps und Befehle) | Hülle |
 | Super+X | Schnellmenü am Start-Knopf (auch Rechtsklick auf den Start-Knopf); ein zweites Super+X oder Esc schließt, Pfeile und Enter bedienen es | Hülle |
 | Super+D | Arbeitsfläche zeigen: alle Fenster der gezeigten Arbeitsfläche minimieren; noch einmal holt genau diese zurück | Hülle |
