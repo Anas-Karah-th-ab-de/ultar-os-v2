@@ -187,7 +187,8 @@ impl<W: Write + Seek> Recorder<W> {
 
     /// Frames of sound recorded so far (one sample per channel each; 0 without sound).
     pub fn sound_frames(&self) -> u32 {
-        self.sound.map_or(0, |(format, bytes)| bytes / format.block())
+        self.sound
+            .map_or(0, |(format, bytes)| bytes / format.block())
     }
 
     /// Bytes of sound recorded so far (0 without sound).
