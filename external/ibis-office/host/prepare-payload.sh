@@ -68,7 +68,7 @@ echo "prepare-payload: runtime: $(ls "$rt/lib" | wc -l) libraries, $(du -sm "$rt
 # The fonts: the system's own Arabic and Latin fonts (assets/fonts, SIL Open Font License) and a list of where
 # fonts are (FONTCONFIG_FILE of the starter): the package first, then the system's when it has some.
 mkdir -p "$payload/assets/fonts"
-cp "$here"/../../../assets/fonts/*.ttf "$here"/../../../assets/fonts/OFL.txt "$here"/../../../assets/fonts/LIZENZ.txt "$here"/../../../assets/fonts/SOURCES.md "$payload/assets/fonts/"
+cp "$here"/../../../assets/fonts/*.ttf "$here"/../../../assets/fonts/OFL.txt "$here"/../../../assets/fonts/LIZENZ.txt "$here"/../../../assets/fonts/LICENSE-DejaVu.txt "$here"/../../../assets/fonts/SOURCES.md "$payload/assets/fonts/"
 cat >"$payload/assets/fonts/fonts.conf" <<'CONF'
 <?xml version="1.0"?>
 <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
