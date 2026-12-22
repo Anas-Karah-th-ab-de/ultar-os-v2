@@ -220,7 +220,12 @@ fn on_a_phone_the_start_page_shows_the_storages_and_recent_files() {
 #[test]
 fn the_search_field_stands_where_the_input_gate_clicks() {
     let r = root();
-    for (width, moved) in [(768.0, 0.0), (1024.0, 0.0), (1152.0, 167.0), (1280.0, 167.0)] {
+    for (width, moved) in [
+        (768.0, 0.0),
+        (1024.0, 0.0),
+        (1152.0, 167.0),
+        (1280.0, 167.0),
+    ] {
         let (mut app, _) = app(&r, Mode::Window, Lang::Ar, Some("files://documents/"));
         app.ui.set_size(ultar_ui::Size::new(width, 700.0)).unwrap();
         app.rebuild().unwrap();
