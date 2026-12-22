@@ -58,7 +58,8 @@ and in `release.yml`; `versionen.py --set X.Y.Z` raises the version everywhere a
   directly (it certifies itself): until the ceremony below is done, taking over the release server still gives
   valid start images (SECURITY-AUDIT B-01 open).
 * In the GitHub delivery all online keys (store, system, os, update, the two start-image subkeys, Secure Boot db)
-  are secrets of the protected environment `ultar-release` (AWS KMS optional) and the roots stay offline (`delivery.md`, "Keys"; ceremony `tools/release/key-ceremony.sh`).
+  are secrets of the protected environment `ultar-release` (AWS KMS optional); the roots are meant to stay offline, but until
+  the owner's ceremony the root of the start chain is the online update key itself (OFFEN-PLAN 7.26, B32) (`delivery.md`, "Keys"; ceremony `tools/release/key-ceremony.sh`).
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).
