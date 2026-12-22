@@ -169,15 +169,15 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden; Bluetooth: Schnittst
   schickt keine) und echtes Handy über RNDIS; Durchsatz ungemessen; Zustandsmeldungen eines RNDIS-Geräts (Verbindung
   weg) werden nicht ausgewertet. CDC-NCM (seit 21.12.2026: `ecm::Function::ncm`, Bündel über `ultar_usbnetz::ncm`,
   `SET_NTB_INPUT_SIZE` 2048; seit 22.12.2026 mehrere Rahmen je gesendetem Bündel und NTB32 gelesen) und die
-  Treiber für ASIX AX88179 und Realtek RTL8153 (seit 22.12.2026, `netz_chip.rs`, nur im Prozess; Empfangspuffer
+  Treiber für ASIX AX88179 und Realtek RTL8153 (seit 22.12.2026, `netz_chip.rs`, dieselbe Logik auch im Kern; Empfangspuffer
   24 KiB am Stück über `Arena::block`) sind nur mit Rechner-Tests belegt – QEMU hat keinen solchen Adapter; der
   Gerätetest entfällt (keine Hardware beim Inhaber, Entscheidung 21.12.2026). Einzelheiten: `usb-net.md`.
 * Tonkarten der Klasse 2.0 (seit 21.12.2026, `ton.rs`): beim Anschluss RANGE der Taktquelle (`ultar_uac::v2`), beim
   Öffnen Wähler und Takt per CUR; seit 22.12.2026 auch 24 und 32 Bit (Unterplätze von 3 oder 4 Byte) und bei
   asynchroner Ausgabe der Rückmelde-Endpunkt (8 Übertragungen in einer Seite; die Pakete folgen der gemeldeten Rate,
   `pace::feedback_rate`, Abweichung über 1/64 wird nicht geglaubt) – ohne Lauf (QEMUs `usb-audio` ist Klasse 1.0);
-  der Gerätetest entfällt (keine Hardware beim Inhaber, Entscheidung 21.12.2026). Der Kern spielt 24/32 Bit ebenso,
-  folgt aber keinem Rückmelde-Endpunkt (Nennrate).
+  der Gerätetest entfällt (keine Hardware beim Inhaber, Entscheidung 21.12.2026). Der Kern spielt 24/32 Bit ebenso
+  und folgt dem Rückmelde-Endpunkt mit derselben Regel (`gen_xhci/uac_takt.rs`, seit 22.12.2026).
 * Bluetooth: der Weg im Prozess (Endpunkte, Zusammensetzen, Befehle auf Endpunkt 0, ACL auf Bulk) ist geschrieben,
   aber nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keinen USB-Bluetooth-
   Controller; am Beelink (Intel AX/BE, Firmware nötig) zu prüfen. Ein zweiter Controller bleibt unbedient. Es fehlt noch

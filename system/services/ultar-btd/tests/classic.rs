@@ -240,9 +240,8 @@ fn nothing_pairs_or_connects_unasked() {
     assert!(h.take_up().iter().all(|u| !matches!(u, Up::Ask { .. })));
 }
 
-/// The peer only shows a number (IO capability 0): asked as "keyboard", the person types it.
-/// `hang_up`: the device drops the link on the first refusal instead of staying.
-fn pair_with_a_display(hang_up: bool) -> (Host, u32) {
+/// `PEER` was found by a scan and the person chose to pair it.
+fn pairing_begun() -> Host {
     let mut h = ready();
     let peer = Addr::public(PEER);
     h.command(Cmd::Scan(true)).unwrap();
@@ -253,6 +252,13 @@ fn pair_with_a_display(hang_up: bool) -> (Host, u32) {
     h.packet(&evt(0x2F, &eir));
     h.command(Cmd::Pair(peer)).unwrap();
     drain(&mut h);
+    h
+}
+
+/// The peer only shows a number (IO capability 0): asked as "keyboard", the person types it.
+/// `hang_up`: the device drops the link on the first refusal instead of staying.
+fn pair_with_a_display(hang_up: bool) -> (Host, u32) {
+    let mut h = pairing_begun();
     let connected = evt(0x03, &[&[0, 0x0b, 0][..], &PEER, &[1, 0]].concat());
     h.packet(&connected);
     assert!(ops(&drain(&mut h)).contains(&op::AUTH_REQUESTED));
@@ -321,6 +327,9 @@ fn a_classic_device_with_a_display_is_paired_by_typing_its_number() {
     }
 }
 
+/// What the person does with the question of that token.
+type Answer = fn(u32) -> Cmd;
+
 #[test]
 fn a_no_a_long_number_or_a_wrong_one_does_not_pair_classic() {
     let no = |token| Cmd::Answer {
@@ -337,7 +346,7 @@ fn a_no_a_long_number_or_a_wrong_one_does_not_pair_classic() {
         passkey: 1_000_000,
     };
     let wrong = |token| Cmd::Typed { token, passkey: 1 };
-    let cases: [(fn(u32) -> Cmd, u16); 4] = [
+    let cases: [(Answer, u16); 4] = [
         (no, op::USER_PASSKEY_NEG_REPLY),
         (yes, op::USER_PASSKEY_NEG_REPLY),
         (long, op::USER_PASSKEY_NEG_REPLY),

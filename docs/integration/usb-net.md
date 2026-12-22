@@ -1,6 +1,6 @@
 # USB-Netzwerk (RNDIS, CDC-ECM, CDC-NCM, AX88179, RTL8153)
 
-Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: NTB32, Bündeln beim Senden, Treiber AX88179 und RTL8153 im USB-Treiberprozess; Linux) / 21.12.2026 (CDC-NCM, FN-4) / 05.12.2026 · geprüft gegen `main` 15e8f08 · Beleg: Linux (`drivers/kernel/usbnetz` 22 Tests mit nachgebauten Deskriptoren und Rahmen-Fuzzing); QEMU nur RNDIS/ECM (`usb-net-e2e.sh`, `usb-treiber.sh`, in der CI); CDC-ECM/NCM, AX88179, RTL8153 nie an echter Hardware – **Gerätetest entfällt** für NCM, AX88179 und RTL8153 (keine Hardware beim Inhaber, Entscheidung 21.12.2026)
+Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: NTB32, CRC-Tabellen, Bündeln beim Senden, Treiber AX88179 und RTL8153 im Kern und im USB-Treiberprozess; Linux, Kernbau) / 21.12.2026 (CDC-NCM, FN-4) / 05.12.2026 · geprüft gegen `main` 15e8f08 · Beleg: Linux (`drivers/kernel/usbnetz` 28 Tests mit nachgebauten Deskriptoren und Rahmen-Fuzzing); QEMU nur RNDIS/ECM (`usb-net-e2e.sh`, `usb-treiber.sh`, in der CI); CDC-ECM/NCM, AX88179, RTL8153 nie an echter Hardware – **Gerätetest entfällt** für NCM, AX88179 und RTL8153 (keine Hardware beim Inhaber, Entscheidung 21.12.2026)
 
 ## Zweck
 
@@ -10,7 +10,7 @@ darüber per SSH mit dem Gerät arbeiten (`docs/integration/ssh.md`).
 
 ## Aufbau
 
-Code: `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,net_common}.rs`.
+Code: `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,usbchip,net_common}.rs`.
 
 - `net_common.rs`: gemeinsamer Unterbau beider Treiber – dauerhaft armierte Bulk-IN-Übertragungen (`InEp`, je
   eine DMA-Seite pro Übertragung) und die 8/16/32-Bit-Zugriffe auf DMA-Puffer.
@@ -51,29 +51,37 @@ Code: `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,net_common}.rs`.
   Daten-Schnittstelle noch auf Alternative 0 steht; ein Gerät ohne NTB16 oder mit Bündeln unter 2048 Byte wird nicht
   gebunden. Gebunden im Kern (`cdc_ecm.rs`, Treibername `usb-ncm`, verworfene Bündel beim Abziehen im Protokoll) und
   im USB-Treiberprozess (`ultar-usbtreiber` `ecm.rs`/`netz.rs`, Protokoll `cdc-ncm`). Der Kern sendet einen Rahmen
-  je Bündel. Der Prozess (seit 22.12.2026, HWX-1) **bündelt beim Senden** (`ultar_usbnetz::buendler`: Rahmen auf
+  je Bündel, mit Nullpaket nach §3.8.2: der Netzstapel übergibt ihm jeden Rahmen einzeln und wartet auf das Ende der
+  Übertragung, es gibt also nichts zu sammeln. Der Prozess (seit 22.12.2026, HWX-1) **bündelt beim Senden** (`ultar_usbnetz::buendler`: Rahmen auf
   `n·wNdpOutDivisor + wNdpOutPayloadRemainder`, Tabelle auf `wNdpOutAlignment`, höchstens `wNtbOutMaxDatagrams`
   bzw. 32 Rahmen und die größte Bündellänge des Geräts – im Prozess höchstens eine Seite; abgeschickt, wenn der
   nächste Rahmen nicht mehr passt oder die Runde der Schleife endet; Nullpaket nach §3.8.2) und **liest NTB32**
   (`ultar_usbnetz::ntb32`, Kopf `ncmh`, Tabellen `ncm0` mit 32-Bit-Feldern; ein Gerät spricht es nur auf
-  `SET_NTB_FORMAT`, das der Treiber nicht schickt – gelesen wird es trotzdem, nach der Kennung). Die CRC-Tabellen
-  `NCM1`/`ncm1` werden nicht verstanden (das Bündel wird verworfen und gezählt).
+  `SET_NTB_FORMAT`, das der Treiber nicht schickt – gelesen wird es trotzdem, nach der Kennung; Kern und Prozess). Die Tabellen mit Prüfsumme
+  (`NCM1`/`ncm1`, seit 22.12.2026) werden gelesen: die CRC-32 steht hinter jedem Rahmen und zählt zu seiner Länge; ein
+  Rahmen mit falscher Prüfsumme verwirft das Bündel (gezählt). Gesendet wird ohne Prüfsumme (`NCM0`).
 * ASIX AX88179/AX88178A und Realtek RTL8153 (herstellereigen, kein CDC; Verhalten nach den öffentlichen
   Linux-Treibern `ax88179_178a` und `r8152`, kein Code übernommen): seit 22.12.2026 **Treiber im
-  USB-Treiberprozess** (`ultar-usbtreiber` `netz_chip.rs`, Logik in `ultar_usbnetz::ax88179`/`rtl8153`/`hersteller`).
+  Kern** (`gen_xhci/usbchip.rs`, Treibernamen `usb-ax88179`/`usb-rtl8153`) **und im USB-Treiberprozess**
+  (`ultar-usbtreiber` `netz_chip.rs`); beide führen dieselbe Logik aus (`ultar_usbnetz::start`, dazu
+  `ax88179`/`rtl8153`/`hersteller`).
   Gebunden, wenn die gewählte Konfiguration keine CDC-/RNDIS-Funktion hat, aber eine Schnittstelle der Klasse 0xff
   mit Bulk-IN/-OUT, und die Kennung einen der Bausteine nennt (AX88179 0b95:1790/178a; RTL8153 0bda:8153 und unter
   den Kennungen von Samsung, Lenovo, TP-Link). Ablauf: MAC lesen (AX `NODE_ID`, RTL `PLA_IDR`; Gruppen- oder
   Nulladresse → nicht gebunden), Einrichtungsfolge (AX: Strom, Takte, MAC, Empfangsbündel, Pausegrenzen,
-  Empfangsfilter; RTL: Empfangsfilter, Empfang/Senden an – **nur das Nötigste**, die Energiespar-, Firmware- und
-  Abgleichschritte des Linux-Treibers fehlen), Empfangspuffer 24 KiB am Stück (`Arena::block`, ohne 64-KiB-Grenze),
+  Empfangsfilter; RTL: Empfang sperren, Baustein zurücksetzen, aus dem Betrieb ohne Rechner (OOB) holen, Paketspeicher
+  und größte Rahmenlänge, Bündeln des Empfangs aus, Filter, Empfang/Senden an, Sperre zuletzt lösen; die Folge und
+  die Register sind am 22.12.2026 gegen den öffentlichen Linux-Treiber v6.12 nachgelesen; nicht gebaut:
+  Energiesparen (U1/U2, ALDPS, EEE), Prüfsummen im Baustein, PHY-Nachbesserungen je Ausgabe), Empfangspuffer am Stück
+  ohne 64-KiB-Grenze (Prozess 24 KiB über `Arena::block`, Kern 32 KiB),
   Rahmen mit Kopf (AX 8 Byte, RTL 8 Byte Beschreibung) senden, Bündel lesen (AX Kopfliste am Ende, RTL
   24-Byte-Beschreibung je Rahmen). Die Verbindung wird nie angenommen: nach dem Start und wenn der Baustein am
-  Interrupt-Endpunkt eine Änderung meldet, liest der Prozess die PHY (AX `PHY_STATUS`, dazu die Betriebsart; RTL
-  `PLA_PHYSTATUS`) und meldet sie dem Kern. RTL8153-Adapter mit einer zweiten, CDC-ECM-Konfiguration laufen über ECM
-  (die Konfigurationswahl bevorzugt den Standard). **Der Kern bindet weder AX88179 noch RTL8153** – nur mit
-  `\ultar\treiberprozess` am Controller.
-* Der Kerntreiber wurde hier nicht gebaut (kein nightly/`rust-src` in der Cloud); der CI-Job `kernel` baut ihn.
+  Interrupt-Endpunkt eine Änderung meldet, liest der Treiber die PHY (AX `PHY_STATUS`, dazu die Betriebsart; RTL
+  `PLA_PHYSTATUS`) und meldet sie (der Prozess dem Kern). RTL8153-Adapter mit einer zweiten, CDC-ECM-Konfiguration laufen über ECM
+  (die Konfigurationswahl bevorzugt den Standard). Der Kern bindet sie selbst, weil der Treiberprozess nicht der Regelfall ist: er bedient
+  einen Controller nur mit `\ultar\treiberprozess` und VT-d (`usb-treiber.md`).
+* Kern gebaut am 22.12.2026 auf .163 (`scripts/build-kern.sh`); das belegt den Bau, nicht das Verhalten an einem
+  Adapter.
 * Der xHCI-Controller wird abgefragt; seine Unterbrechung ist im Code abgeschaltet (`gen_xhci.rs`,
   `USE_INTERRUPT = false`).
 
@@ -86,7 +94,7 @@ IMG=out/ultar-kern-esp.img tools/kern-test/usb-net-e2e.sh
 tools/kern-test/usb-net-qemu.sh            # interaktiv: dhcp/netz in der Kern-Konsole
 ```
 
-Rechner-Tests der reinen Logik (22.12.2026 grün, 22 Tests; auch Schritt in `tools/kern-test/ci.sh`) und das
+Rechner-Tests der reinen Logik (22.12.2026 grün, 28 Tests; auch Schritt in `tools/kern-test/ci.sh`) und das
 Fuzz-Ziel `usb` (`tools/fuzz/src/usb.rs`: NCM-Bündel beider Formate, AX88179- und RTL8153-Bündel, herstellereigene
 Schnittstelle, Senderichtung aus `GET_NTB_PARAMETERS`):
 
@@ -94,7 +102,8 @@ Schnittstelle, Senderichtung aus `GET_NTB_PARAMETERS`):
 cargo test --manifest-path drivers/kernel/usbnetz/Cargo.toml
 #   NTB16/NTB32 lesen und bauen, kaputte und zufällig veränderte Bündel (40 000), Bündeln mit Teiler/Rest/
 #   Ausrichtung/Höchstzahl (3000 zufällige Parameter: jedes Bündel passt und wird zurückgelesen), AX88179-Köpfe,
-#   RTL8153-Register mit Byte-Freigaben, Empfang (50 000 verfälschte Bündel), PHY-Zustand, Kennungen und die
+#   CRC-Tabellen (richtige, falsche, zu kurze Prüfsumme), die Einrichtungsfolgen an nachgebauten Registern
+#   (`start_tests.rs`), RTL8153-Register mit Byte-Freigaben, Empfang (50 000 verfälschte Bündel), PHY-Zustand, Kennungen und die
 #   Schnittstelle eines AX88179 nach `lsusb -v` (mit Gegenproben: CDC statt 0xff, ohne Bulk-OUT)
 cargo test -p ultar-usbtreiber ecm                              # NCM-Funktion im Konfigurationsdeskriptor
 ```
@@ -114,7 +123,7 @@ An echter Hardware nie gelaufen. Ablauf dafür:
 3. **NCM-Dongle oder Handy mit NCM-Tethering** (viele Realtek-RTL8156-Dongles, neuere Android-Geräte): Protokoll
    `CDC-NCM (slot …)` bzw. im Prozess `netzadapter eth… (cdc-ncm)`, `dhcp`, danach 100 MB über die Schnittstelle
    laden; beim Abziehen `0 verworfene NCM-Bündel`.
-4. **AX88179- oder RTL8153-Adapter** mit `\ultar\treiberprozess`: Protokoll `netzadapter eth… (ax88179)` bzw.
+4. **AX88179- oder RTL8153-Adapter** (Kern: `netz` zeigt die Karte; mit `\ultar\treiberprozess`): Protokoll `netzadapter eth… (ax88179)` bzw.
    `(rtl8153)`, `verbindung da` nach dem Kabel, `dhcp`, 100 MB laden, Kabel ziehen → `verbindung weg`.
 
 Für NCM, AX88179 und RTL8153 entfällt dieser Gerätetest (keine Hardware beim Inhaber, Entscheidung 21.12.2026); die
@@ -124,6 +133,4 @@ Schritte bleiben für den Fall, dass doch ein Adapter kommt.
 
 * siehe OFFEN-PLAN B5 – USB-Netz-Dongle (RNDIS/CDC-ECM) am Gerät anschließen und belegen.
 * siehe OFFEN-PLAN 4.7b – xHCI mit Unterbrechung.
-* AX88179/RTL8153 im Kern, Bündeln beim Senden im Kern, die CRC-Tabellen von NCM: nicht gebaut (OFFEN-PLAN
-  Erledigt 4.11 nennt die Grenzen).
 * siehe OFFEN-PLAN 1.2a – Abgleich von 1.2a mit `TREIBER-STAND.md` B7.

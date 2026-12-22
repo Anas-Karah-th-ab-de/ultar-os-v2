@@ -50,7 +50,7 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 * Ton: der Bus kennt eine Ausgabe und eine Aufnahme für alle. T2 (Standard- und Kommunikationsgerät, Gerät je App)
   ist nicht gebaut. Die Schritte T3–T6 sind in diesem Repository **nicht definiert** (nur als Namen im
   Projektdokument geführt). USB-Audio-Klasse 2.0 wird seit 21./22.12.2026 gebunden (Taktquellen, 16/24/32 Bit; Rückmeldung asynchroner
-  Ausgaben nur im USB-Treiberprozess), nur mit Rechner-Tests belegt (`usb-treiber.md`).
+  Ausgaben im Kern und im USB-Treiberprozess), nur mit Rechner-Tests belegt (`usb-treiber.md`).
 
 ## Prüfung
 
