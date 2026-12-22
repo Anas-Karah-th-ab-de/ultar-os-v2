@@ -132,24 +132,43 @@ impl Platte {
         self.ask_once(op, lba, out, back)
     }
 
-    fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
+    /// A request of the disk's own driver (a kernel path in its thread): the thread that would answer
+    /// is this one. It failed after ANSWER_MS before and held the block layer that long; now at once,
+    /// with what the thread was doing.
+    fn from_driver(&self, op: u64, lba: u64) -> bool {
         let s = &self.0;
-        // the disk's own driver asks (a kernel path in its thread): nobody can answer - the thread
-        // that would is this one. It failed after ANSWER_MS before and held the block layer that long;
-        // now at once, with what the thread was doing (OFFEN-PLAN 7.28, "antwortet nicht")
         let me = proc::current();
-        if me != 0 && me == s.pid.load(Ordering::Acquire) {
-            crate::kprintln!(
-                "[blockbruecke] {}: auftrag (op {op}, lba {lba}) aus dem treiber selbst: prozess {me}, kern {}, systemaufruf {:?}, rip {:#x}, geliehen {}",
-                s.name,
-                crate::percpu::id(),
-                proc::lend::call(),
-                crate::percpu::me().sys_rip,
-                proc::lend::active()
-            );
-            s.failed.fetch_add(1, Ordering::Relaxed);
-            return Err("treiberprozess fragt sich selbst".into());
+        if me == 0 || me != s.pid.load(Ordering::Acquire) {
+            return false;
         }
+        crate::kprintln!(
+            "[blockbruecke] {}: auftrag (op {op}, lba {lba}) aus dem treiber selbst: prozess {me}, kern {}, systemaufruf {:?}, rip {:#x}, geliehen {}",
+            s.name,
+            crate::percpu::id(),
+            proc::lend::call(),
+            crate::percpu::me().sys_rip,
+            proc::lend::active()
+        );
+        s.failed.fetch_add(1, Ordering::Relaxed);
+        true
+    }
+
+    /// The log line of a request whose driver did not answer in time.
+    fn unanswered(&self, id: u64, stage: Stage, holder: usize) {
+        let s = &self.0;
+        crate::kprintln!(
+            "[blockbruecke] {}: auftrag {id} ohne antwort: stufe {stage:?}, halter {}, prozess {}, wartet-bit {}",
+            s.name,
+            s.holder.load(Ordering::Acquire),
+            s.pid.load(Ordering::Acquire),
+            PENDING[holder - 1].load(Ordering::Acquire) & BLK_BIT != 0
+        );
+    }
+
+    /// The slot of the disk's driver, plus one; a disk without one whose kernel keeps a driver that
+    /// stands by waits here until that one has taken it over (0: still none).
+    fn holder_or_revive(&self) -> usize {
+        let s = &self.0;
         let mut holder = s.holder.load(Ordering::Acquire);
         if holder == 0 && !proc::carried::own() {
             if let Some(next) = proc::carried::successors(s.addr) {
@@ -165,6 +184,16 @@ impl Platte {
                 holder = s.holder.load(Ordering::Acquire);
             }
         }
+        holder
+    }
+
+    fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
+        let s = &self.0;
+        // the disk's own driver asks (a kernel path in its thread): nobody can answer (OFFEN-PLAN 7.28)
+        if self.from_driver(op, lba) {
+            return Err("treiberprozess fragt sich selbst".into());
+        }
+        let holder = self.holder_or_revive();
         if holder == 0 {
             return Err("kein treiberprozess".into());
         }
@@ -199,13 +228,7 @@ impl Platte {
         j.stage = Stage::Idle;
         if !ok {
             if !answered {
-                crate::kprintln!(
-                    "[blockbruecke] {}: auftrag {id} ohne antwort: stufe {stage:?}, halter {}, prozess {}, wartet-bit {}",
-                    s.name,
-                    s.holder.load(Ordering::Acquire),
-                    s.pid.load(Ordering::Acquire),
-                    PENDING[holder - 1].load(Ordering::Acquire) & BLK_BIT != 0
-                );
+                self.unanswered(id, stage, holder);
             }
             s.failed.fetch_add(1, Ordering::Relaxed);
             return Err(if answered { "treiberprozess meldet einen fehler" } else { "treiberprozess antwortet nicht" }.into());
