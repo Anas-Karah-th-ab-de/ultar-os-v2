@@ -229,10 +229,21 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
   ignored with a written reason each (RUSTSEC-2023-0071 `rsa` via `tor`, no fix upstream;
   RUSTSEC-2026-0620 `curve25519-dalek` 4.x, AVX-512 path only on nightly; RUSTSEC-2026-0206
   `rustybuzz` unmaintained). Remove an entry as soon as a fixed version can be used.
-* `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate against the allowed
-  list (our own crates carry no licence field and are skipped) and writes a CycloneDX 1.5 SBOM
-  (`out/supply-chain/ultar-os.cdx.json`). The kernel and the loader are workspaces of their own: every crate of
-  their default build is checked too, ours included, so no GPL crate can be linked in.
+* `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate of the workspace, the kernel, the
+  loader and the browser's engine host against the allowed list (our own crates are skipped, except that the kernel
+  and the loader refuse a GPL crate of ours too) and writes a CycloneDX 1.5 SBOM (`out/supply-chain/ultar-os.cdx.json`).
+  Since 2026-12-22 the SBOM also names what is not a crate: fonts, firmware, models, dictionaries, BusyBox, the C
+  library, ibisOffice, WebKit (`tools/ci/fremdbestandteile.toml`: licence, source, where it is used, digests of the
+  files in the repository) and the shipped parts of `tools/ultar-paketbau/pakete/*`. `--katalog` (CI job gate) fails
+  for a font, model, firmware or data file without an entry; `--selbsttest` runs the rules on fixed cases.
+* Licence texts in the image: `make-vmware.sh` calls `lieferkette.py --lizenztexte` for `/usr/share/ultar/lizenzen`
+  (`rust-kisten.txt`: every crate and every distinct text; `UEBERSICHT.txt` and `teile/`: the catalogue; `glibc/`,
+  `busybox/`: from the build computer's packages). The firmware scripts put Intel's texts into `/lib/firmware`, from
+  the firmware tree or the distribution's package documentation, and refuse without one (`tools/vm/test-firmware.sh`).
+  `LICENCE_TEXTS=1` (release builds) stops the build when a text is missing.
+* Limits of the SBOM: it is made from lock files and the catalogue, not from the finished image; packages of the
+  Buildroot run (WebKit bundle) and of the Ubuntu area are one entry each; versions of the build computer's glibc,
+  BusyBox and firmware are not in it; crates include development and other platforms' dependencies.
 * `tools/release/check-kern-gpl.sh`: the shipped kernel carries the mark `ULTAR-KENNUNG:DISPLAYLINK=AUS`. The
   DisplayLink driver (`drivers/kernel/dl3`, GPL-2.0-only) is compiled only with the cargo feature `displaylink`,
   for a laboratory kernel that is not given to others (`KERN_FEATURES=displaylink scripts/build-kern.sh`).
@@ -242,7 +253,8 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
 
 Local run: `cargo deny check advisories bans sources` (cargo-deny 0.22.3) and
 `python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json`. Verified locally on
-2026-12-06: advisories, bans, sources ok; 825 third-party crates, 0 with a licence not allowed.
+2026-12-06: advisories, bans, sources ok; 825 third-party crates, 0 with a licence not allowed. `lieferkette.py` again on
+2026-12-22 (Linux): 903 third-party crates, 0 not allowed, 1117 components in the SBOM; no image built with it yet.
 
 Release workflow (`.github/workflows/release.yml`, tag `v*`; plan 2.3, S-02, S-11):
 
@@ -449,6 +461,7 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
 * 2026-12-06: supply-chain job (cargo-deny, licences, SBOM) and protocols kept for every CI run.
 * 2026-12-06: start-image signature of the kernel and `RESCUE.EFI` signed on the release server
   (`sign-verity.sh kernel|installer`); not yet run on the release server.
+* 2026-12-22: SBOM with the parts that are no crates, licence texts in the image and with the firmware.
 * 2026-12-07: reproducible builds (P7.1): kernel, loader, programs and system image bit for bit from any
   directory; check `tools/ci/reproduzierbar.sh` and CI job `reproducible`.
 * 2026-12-08: start chain root → subkey for start images, key ceremony described (not yet done by the owner).

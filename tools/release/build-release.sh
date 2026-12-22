@@ -56,7 +56,7 @@ if [ "$EDITION" = desktop ]; then
   grep -q '^office-suite' out/office-staging/apps.tsv || { tail -5 "$REL/build-office.log"; echo "BUILD-RELEASE: FEHLER (office-suite not packed)"; exit 1; }
   export OFFICE_STAGING=$PWD/out/office-staging
 fi
-LLM_GPU_DIR=$PWD/out/llm-gpu INTEL_FIRMWARE=${INTEL_FIRMWARE:-1} EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
+LLM_GPU_DIR=$PWD/out/llm-gpu INTEL_FIRMWARE=${INTEL_FIRMWARE:-1} LICENCE_TEXTS=${LICENCE_TEXTS:-1} EDITION=$EDITION INSTALLER_IMG=1 UPDATE_OUT=$UPD bash tools/vm/make-vmware.sh
 # the published kernel was built without the laboratory feature ferntest (mark in the kernel, OFFEN-PLAN 7.1b)
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with ferntest)"; exit 1; }
 # ... and without the laboratory feature of the verified start (mark in the kernel, OFFEN-PLAN 7.3a)

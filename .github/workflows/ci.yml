@@ -102,6 +102,9 @@ jobs:
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         run: python3 -I tools/ci/binaerdateien.py
 
+      - name: Parts of others have an entry, firmware has its licence text
+        run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh
+
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
         run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py
 

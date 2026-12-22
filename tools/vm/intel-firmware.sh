@@ -6,7 +6,9 @@
 #   i915/mtl_guc_70.bin          intel_display/gt.rs (GUC_PATHS) – Meteor/Arrow Lake graphics
 #   intel/vpu/vpu_37xx_v1.bin    intel_npu/run.rs – NPU 3720 (Meteor/Arrow Lake)
 #   iwlwifi-<prefix>*.ucode/.pnvm gen_iwl.rs (KNOWN) – the newest API of each prefix the driver knows
-# plus the licence files of these families (redistribution under their terms, see WHENCE of linux-firmware).
+# plus the licence texts of these families (redistribution under their terms, see WHENCE of linux-firmware): from
+# <firmware dir>, else from the documentation of the distribution's packages (FIRMWARE_DOC, default /usr/share/doc:
+# Ubuntu keeps no licence file in /lib/firmware). None found = exit 3 like a missing file.
 # Required (missing = exit 3): GuC, vpu_37xx, iwlwifi-gl (the reference machine, Beelink GTi15: Arc 140T, NPU,
 # BE200); the other WLAN prefixes are taken when present. Exit: 0 written (list on standard output), 3 a required
 # file missing (names on standard error), 1 any other failure (unpacking, empty result). OFFEN-PLAN 4.21.
@@ -80,10 +82,23 @@ for prefix in iwlwifi-gl- iwlwifi-ty-a0-gf-a0- iwlwifi-cc-a0- iwlwifi-so-a0-gf-a
   if [ -n "$pn" ]; then put "$pn" "${name%-*}.pnvm"; fi
 done
 
-# licence files of these families, as linux-firmware names them (whichever exist)
+# licence texts of these families, as linux-firmware names them (whichever exist)
+texts=0
 for l in LICENSE.i915 LICENCE.iwlwifi_firmware LICENSE.intel_vpu LICENSE.Intel WHENCE; do
-  if [ -e "$SRC/$l" ]; then mkdir -p "$DST"; cp -L "$SRC/$l" "$DST/$l"; chmod 644 "$DST/$l"; fi
+  if [ -e "$SRC/$l" ]; then
+    mkdir -p "$DST"; cp -L "$SRC/$l" "$DST/$l"; chmod 644 "$DST/$l"
+    if [ "$l" != WHENCE ]; then texts=$((texts + 1)); fi
+  fi
 done
+if [ "$texts" = 0 ]; then
+  for d in linux-firmware linux-firmware-intel-graphics linux-firmware-intel-misc linux-firmware-intel-wireless; do
+    f=${FIRMWARE_DOC:-/usr/share/doc}/$d/copyright
+    if [ -s "$f" ]; then
+      mkdir -p "$DST"; cp -L "$f" "$DST/LICENSE.$d"; chmod 644 "$DST/LICENSE.$d"; texts=$((texts + 1))
+    fi
+  done
+fi
+if [ "$texts" = 0 ]; then missing+=("licence texts (LICENSE.i915 ... or $d/copyright)"); fi
 
 if [ "${#missing[@]}" -gt 0 ]; then
   echo "INTEL-FIRMWARE: missing in $SRC (package linux-firmware): ${missing[*]}" >&2
