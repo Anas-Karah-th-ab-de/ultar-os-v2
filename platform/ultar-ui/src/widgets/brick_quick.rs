@@ -27,21 +27,22 @@ pub(super) fn quick_shape(p: &mut Painter<'_>, shape: Rect, v: &Visual, on: bool
             ColorRole::AccentText,
         )
     } else {
-        (ColorRole::Raised, ColorRole::Text, ColorRole::ControlBorder)
+        (ColorRole::Hover, ColorRole::Text, ColorRole::ControlBorder)
     };
     let base_color = p.color(base);
     let fill = if on && !off {
         style::filled(base_color, p.color(fg), v)
-    } else if v.pressed {
+    } else if v.pressed || v.hovered {
         p.color(ColorRole::Line)
-    } else if v.hovered {
-        p.color(ColorRole::Hover)
     } else {
         base_color
     };
     p.fill(shape, Some(Radius::Card), fill);
-    let edge = p.color(edge);
-    p.stroke(shape, Some(Radius::Card), p.hairline(), edge);
+    // a plain tile is a flat surface (STIL-ULTAR-KLAR); the state ones keep their edge
+    if off || on {
+        let edge = p.color(edge);
+        p.stroke(shape, Some(Radius::Card), p.hairline(), edge);
+    }
 }
 
 /// The "choose" part at the end of a quick tile.

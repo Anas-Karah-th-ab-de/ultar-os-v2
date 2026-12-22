@@ -1,6 +1,6 @@
 //! The app grid (board AppGrid; DESKTOP-SPEC §5.1; CLICKS `apps.*`): a search field, the
-//! categories as tabs, the apps of the bar ("On the bar") and every app in alphabetical
-//! order of the language, each a cell with a context menu (open, new window, pin, add to
+//! categories as tabs and every app in alphabetical order of the language (the apps of the
+//! bar are on the bar right below), each a cell with a context menu (open, new window, pin, add to
 //! the desktop, details in the Store, remove) that can be dragged onto the desktop, and at
 //! the bottom how the grid is ordered and its keys.
 
@@ -24,7 +24,7 @@ use ultar_ui::widgets::{
 /// Cells per row.
 pub const PER_ROW: usize = 8;
 /// Rows of "all apps" shown (the rest is reached by searching or a category).
-pub const MAX_ROWS: usize = 4;
+pub const MAX_ROWS: usize = 5;
 /// Card width (board: 800).
 pub const WIDTH: f32 = 200.0 * Space::S4.points();
 /// Distance of the card from the top of the screen.
@@ -112,16 +112,6 @@ pub fn build(
     let body = view
         .ui
         .add_sized(card, Flex::column().gap(Space::S16), Sizing::grow(1))?;
-    if d.overview.query.trim().is_empty() && category.is_none() {
-        let pinned: Vec<AppInfo> = d
-            .places
-            .pinned
-            .iter()
-            .filter_map(|id| d.catalog.iter().find(|a| &a.id == id))
-            .cloned()
-            .collect();
-        section(&mut view, body, d, "desk.apps.pinned", &pinned)?;
-    }
     let list = listed(d, category, &d.overview.query, tr);
     if list.is_empty() {
         view.ui.add(

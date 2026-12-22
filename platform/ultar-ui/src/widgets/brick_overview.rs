@@ -176,13 +176,15 @@ pub(super) fn paint_preview(
         Some(t) => p.image(content, t.width, t.height, &t.xrgb),
         None => {
             let muted = p.color(ColorRole::TextMuted);
+            // without a picture the app's sign carries the card
+            let big = Space::S48.points().min(content.h);
             let at = Rect::new(
-                content.x + (content.w - size::ICON) / 2.0,
-                content.y + (content.h - size::ICON) / 2.0,
-                size::ICON,
-                size::ICON,
+                content.x + (content.w - big) / 2.0,
+                content.y + (content.h - big) / 2.0,
+                big,
+                big,
             );
-            p.icon(icon, at, size::ICON, QuarterTurns::None, muted);
+            p.icon(icon, at, big, QuarterTurns::None, muted);
         }
     }
     p.restore_clip(previous);
@@ -213,12 +215,12 @@ fn title_line(
     let text = p.layout(
         &label.resolve(cx.tr),
         TITLE,
-        Some(rect.w - size::ICON_SMALL - Space::S8.points()),
+        Some(rect.w - size::ICON - Space::S8.points()),
     );
     let scale = p.env().scale;
     let (tw, th) = (text.width / scale, text.height / scale);
     let gap = Space::S8.points();
-    let total = size::ICON_SMALL + gap + tw;
+    let total = size::ICON + gap + tw;
     let mut line = Rect::new(
         rect.x + (rect.w - total).max(0.0) / 2.0,
         y,
@@ -226,15 +228,15 @@ fn title_line(
         th,
     );
     let direction = p.env().direction;
-    let glyph = style::take_start(&mut line, size::ICON_SMALL, direction);
+    let glyph = style::take_start(&mut line, size::ICON, direction);
     let fg = p.color(ColorRole::Text);
     let glyph = Rect::new(
         glyph.x,
-        glyph.y + (th - size::ICON_SMALL) / 2.0,
-        size::ICON_SMALL,
-        size::ICON_SMALL,
+        glyph.y + (th - size::ICON) / 2.0,
+        size::ICON,
+        size::ICON,
     );
-    p.icon(icon, glyph, size::ICON_SMALL, QuarterTurns::None, fg);
+    p.icon(icon, glyph, size::ICON, QuarterTurns::None, fg);
     let _ = style::take_start(&mut line, gap, direction);
     p.text(&text, line, TextAlign::Start, fg);
 }
@@ -293,7 +295,7 @@ fn workspace_label(
     let scale = p.env().scale;
     let (tw, th) = (text.width / scale, text.height / scale);
     let mark = if chosen {
-        size::ICON_SMALL + Space::S4.points()
+        size::ICON + Space::S4.points()
     } else {
         0.0
     };
@@ -306,17 +308,17 @@ fn workspace_label(
     );
     let direction = p.env().direction;
     if chosen {
-        let glyph = style::take_start(&mut line, size::ICON_SMALL, direction);
+        let glyph = style::take_start(&mut line, size::ICON, direction);
         let glyph = Rect::new(
             glyph.x,
-            glyph.y + (th - size::ICON_SMALL) / 2.0,
-            size::ICON_SMALL,
-            size::ICON_SMALL,
+            glyph.y + (th - size::ICON) / 2.0,
+            size::ICON,
+            size::ICON,
         );
         p.icon(
             IconId::Check,
             glyph,
-            size::ICON_SMALL,
+            size::ICON,
             QuarterTurns::None,
             fg,
         );

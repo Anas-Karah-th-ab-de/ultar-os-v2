@@ -89,7 +89,7 @@ pub(super) fn meter(p: &mut Painter<'_>, rect: Rect, values: &[u8], second: &[u8
     for (i, v) in values.iter().enumerate() {
         let h = height(*v);
         let x = rect.x + i as f32 * step;
-        let strength = if i + 1 == values.len() { 1.0 } else { 0.45 };
+        let strength = if i + 1 == values.len() { 1.0 } else { 0.7 };
         let bar = Rect::new(x, rect.bottom() - h, (step - gap).max(size::BORDER), h);
         p.fill(bar, None, accent.with_alpha(strength));
     }
