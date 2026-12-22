@@ -4,7 +4,7 @@ sys.dont_write_bytecode = True
 import gen
 for f in glob.glob(os.path.join(gen.ROOT, '*.dc.html')):
     os.remove(f)
-import b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13
+import b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b12h
 from actions import ACTIONS
 from icons import I
 HERE = gen.HERE
@@ -40,7 +40,7 @@ for name in gen.order:
 used = {a for rows in gen.CLICKS.values() for _, a in rows}
 assert used == set(ACTIONS), 'actions defined but unused: %s' % sorted(set(ACTIONS) - used)
 out += ['## Spec additions needed', '', 'Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.', '']
-SECTION = {'shell': '§5.1', 'apps': '§5.1', 'mobile': '§5.5', 'win': '§5.2', 'desk': '§5.1', 'files': '§9 Files', 'browser': '§9/§11 Browser', 'qs': '§5.1 Quick settings', 'note': '§5.1/§5.3', 'cal': '§5.1', 'overview': '§5.1', 'lock': '§5.3', 'login': '§5.3', 'settings': '§8', 'display': '§8 Display', 'projection': '§8/§5.4', 'drivers': '§8', 'account': '§12.1', 'installer': '§6', 'store': '§7.3', 'phone': '§12.2', 'mesh': '§8 Mesh, §5.5', 'assistant': '§8 Assistant', 'helper': '§5.3 Assistant'}
+SECTION = {'shell': '§5.1', 'apps': '§5.1', 'mobile': '§5.5', 'win': '§5.2', 'desk': '§5.1', 'files': '§9 Files', 'browser': '§9/§11 Browser', 'qs': '§5.1 Quick settings', 'note': '§5.1/§5.3', 'cal': '§5.1', 'overview': '§5.1', 'lock': '§5.3', 'login': '§5.3', 'settings': '§8', 'display': '§8 Display', 'projection': '§8/§5.4', 'drivers': '§8', 'account': '§12.1', 'installer': '§6', 'store': '§7.3', 'phone': '§12.2', 'mesh': '§8 Mesh, §5.5', 'assistant': '§8 Assistant', 'helper': '§5.3 Assistant', 'model': '§5.3 Assistant', 'manual': '§9 Handbook'}
 n = 0
 for a, (text, ref) in ACTIONS.items():
     if 'NEW' in ref:
@@ -61,7 +61,7 @@ GROUPS = [('Navigation', ['back', 'forward', 'chevron-down', 'home', 'grid', 'se
     ('State', ['check', 'info', 'warning', 'error', 'lock', 'secure', 'shield', 'eye', 'ring', 'block']), ('Connection', ['wifi', 'offline', 'cable', 'cell', 'plane', 'bluetooth', 'vpn', 'mesh', 'cloud', 'network', 'sharing']),
     ('Device', ['volume', 'speaker', 'mic', 'sun', 'moon', 'contrast', 'battery', 'monitor', 'keyboard', 'mouse', 'printer', 'chip', 'video', 'camera-switch', 'screen-share', 'usb', 'disk', 'device']),
     ('Phone', ['phone', 'hangup', 'keypad', 'pause', 'message', 'call-in', 'call-out', 'call-missed', 'qr']),
-    ('System', ['gear', 'power', 'user', 'users', 'bell', 'bell-off', 'clock', 'bag', 'folder', 'access', 'spark', 'update', 'shot', 'palette', 'colour', 'dock', 'workspaces', 'apps', 'language', 'backup', 'cells', 'sos']),
+    ('System', ['gear', 'power', 'user', 'users', 'bell', 'bell-off', 'clock', 'bag', 'folder', 'access', 'spark', 'book', 'update', 'shot', 'palette', 'colour', 'dock', 'workspaces', 'apps', 'language', 'backup', 'cells', 'sos']),
     ('Media transport', ['play', 'prev', 'next']), ('Store', ['compass', 'installed', 'package-file']), ('App family', ['browser', 'firefox', 'terminal', 'editor']),
     ('Components', ['office', 'code', 'media', 'mail', 'package', 'windows', 'android', 'server', 'remote']), ('Places in Files', ['place-documents', 'place-downloads', 'place-pictures', 'place-music', 'bin']), ('File kinds', ['kind-folder', 'kind-text', 'kind-sheet', 'kind-image'])]
 grouped = [n for _, ns in GROUPS for n in ns]

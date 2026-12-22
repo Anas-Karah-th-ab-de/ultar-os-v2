@@ -3,7 +3,7 @@
 
 use crate::error::AppError;
 use crate::service::Ports;
-use crate::state::State;
+use crate::state::{State, SubPage};
 use crate::update::{self, Ctl, Outcome};
 use crate::view::{self, View};
 use ultar_bus::messages::settings::SettingValue;
@@ -45,6 +45,8 @@ pub struct App {
     font: f32,
     /// `accessibility.large_text` as last read.
     large: bool,
+    /// The page shown (area, sub-page): another page starts at its top.
+    shown: (usize, SubPage),
 }
 
 impl std::fmt::Debug for App {
@@ -75,6 +77,7 @@ impl App {
             seen_lang: None,
             font,
             large: false,
+            shown: (usize::MAX, SubPage::None),
         };
         app.built_width = app.ui.size().w;
         app.state.area = area.min(crate::areas::AREAS.len() - 1);
@@ -294,6 +297,26 @@ impl App {
         Ok(())
     }
 
+    /// The answers of what runs beside the page: the microphone's level, a Wi-Fi join, the
+    /// question before forgetting what the helper keeps.
+    fn poll_jobs(&mut self) -> Result<(), AppError> {
+        let answers = {
+            let mut c = Ctl {
+                state: &mut self.state,
+                ports: &mut self.ports,
+                ui: &mut self.ui,
+                view: &self.view,
+            };
+            update::poll_level(&mut c);
+            let forgot = update::poll_forget(&mut c);
+            [update::poll_join(&mut c), forgot]
+        };
+        for out in answers.into_iter().flatten() {
+            self.apply(out)?;
+        }
+        Ok(())
+    }
+
     /// Follows the services: settings changed elsewhere (a revert after 15 s, quick
     /// settings), new displays, update progress. Rebuilds only when what is shown changed.
     pub fn poll(&mut self) -> Result<(), AppError> {
@@ -313,19 +336,7 @@ impl App {
         if let Some(out) = update::poll_trial(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
-        let joined = {
-            let mut c = Ctl {
-                state: &mut self.state,
-                ports: &mut self.ports,
-                ui: &mut self.ui,
-                view: &self.view,
-            };
-            update::poll_level(&mut c);
-            update::poll_join(&mut c)
-        };
-        if let Some(out) = joined {
-            self.apply(out)?;
-        }
+        self.poll_jobs()?;
         if let Some(out) = update::poll_summary(&mut self.state, &mut self.ports) {
             self.apply(out)?;
         }
@@ -450,6 +461,7 @@ impl App {
                 view::page_failed(&mut self.ui, &mut self.view)?;
             }
         }
+        self.top_of_a_new_page();
         if outcome.nav {
             view::refresh_nav(&mut self.ui, &self.state, &mut self.view)?;
         }
@@ -465,6 +477,20 @@ impl App {
             self.ui.show_toast(Toast::new(self.toast_id, tone, label))?;
         }
         Ok(())
+    }
+
+    /// Another page (area or sub-page) starts at its top: the scroll of the page it was opened
+    /// from stayed in the content container, and a sub-page opened from far down showed its
+    /// middle (board CompactHelperMemory).
+    fn top_of_a_new_page(&mut self) {
+        let page = (self.state.area, self.state.sub);
+        if page == self.shown {
+            return;
+        }
+        self.shown = page;
+        if let Some(main) = self.view.main {
+            let _ = self.ui.set_scroll_offset(main, 0.0);
+        }
     }
 
     /// Number of messages shown so far (tests).

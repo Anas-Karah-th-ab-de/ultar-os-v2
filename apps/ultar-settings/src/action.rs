@@ -204,6 +204,24 @@ pub enum Act {
     ModelInstall(usize),
     /// Look at the drives for model packs again.
     ModelScan,
+    /// Remove the installed model pack `n` (in the order shown).
+    ModelRemove(usize),
+    /// Assistant: open "What the helper knows".
+    MemoryOpen,
+    /// "What the helper knows": back to Settings › Assistant.
+    MemoryBack,
+    /// Change entry `n` (notes first, then tasks, in the order shown).
+    MemoryEdit(usize),
+    /// The text field of the entry being changed.
+    MemoryField,
+    /// Save the changed entry.
+    MemorySave,
+    /// Leave the entry unchanged.
+    MemoryCancel,
+    /// Forget entry `n` (same numbers as [`Act::MemoryEdit`]).
+    MemoryForget(usize),
+    /// Forget every note and task.
+    MemoryForgetAll,
     /// Mesh on or off.
     MeshToggle,
     /// Copy this device's id.
@@ -369,6 +387,14 @@ impl Act {
             Act::CloudAddress => "assistant.cloud.address",
             Act::ModelInstall(_) => "assistant.models.install",
             Act::ModelScan => "assistant.models.scan",
+            Act::ModelRemove(_) => "model.remove",
+            Act::MemoryBack => "assistant.back",
+            Act::MemoryEdit(_) => "assistant.memory.edit",
+            Act::MemoryField => "assistant.memory.field",
+            Act::MemorySave => "assistant.memory.save",
+            Act::MemoryCancel => "assistant.memory.cancel",
+            Act::MemoryForget(_) => "assistant.memory.forget",
+            Act::MemoryForgetAll => "assistant.memory.clear",
             Act::MeshToggle => "mesh.toggle",
             Act::MeshCopy => "mesh.copy",
             Act::MeshInbox => "mesh.inbox",

@@ -67,6 +67,23 @@ impl Store {
         (settings, enrollment)
     }
 
+    /// At the first start: voice control on when the person switched "Hey KM" on while
+    /// installing (`[models] voice` of the installer's record at `selection`, owned by `owner`,
+    /// OFFEN-PLAN 5.14c). Only while the service has no settings of its own yet: a later choice
+    /// in Settings always wins. `true` when it was switched on.
+    pub fn take_installer_choice(&self, selection: &Path, owner: u32) -> bool {
+        if self.settings_file.exists() {
+            return false;
+        }
+        let wanted = ultar_modelpack::selection::read(selection, owner).is_some_and(|c| c.voice);
+        let settings = Settings {
+            enabled: wanted,
+            ..Settings::default()
+        };
+        // written also when off: the record is read once
+        self.save_settings(&settings) && wanted
+    }
+
     /// Writes the settings atomically.
     pub fn save_settings(&self, settings: &Settings) -> bool {
         store::save(&self.settings_file, settings).is_ok()
@@ -140,6 +157,31 @@ mod tests {
         // a damaged file means the safe default: off and not enrolled
         std::fs::write(d.join("settings"), b"damaged").unwrap();
         assert_eq!(store.load().0, Settings::default());
+        std::fs::remove_dir_all(&d).unwrap();
+    }
+
+    #[test]
+    fn hey_km_chosen_in_the_installer_is_on_at_the_first_start_only() {
+        use std::os::unix::fs::MetadataExt;
+        let d = dir("installer");
+        let record = d.join("selection.toml");
+        std::fs::write(
+            &record,
+            "[models]\npack = \"\"\nsource = \"later\"\nvoice = true\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&record, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let me = std::fs::metadata(&record).unwrap().uid();
+        let store = Store::new(&d.join("state"));
+        std::fs::create_dir_all(d.join("state")).unwrap();
+        // a record of another owner is not taken
+        assert!(!Store::new(&d.join("other")).take_installer_choice(&record, me + 1));
+        assert!(store.take_installer_choice(&record, me));
+        assert!(store.load().0.enabled);
+        // the person switches it off in Settings: the record is not read again
+        assert!(store.save_settings(&Settings::default()));
+        assert!(!store.take_installer_choice(&record, me));
+        assert!(!store.load().0.enabled);
         std::fs::remove_dir_all(&d).unwrap();
     }
 }

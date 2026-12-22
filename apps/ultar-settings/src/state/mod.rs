@@ -33,6 +33,8 @@ pub enum SubPage {
     Troubleshoot,
     /// Assistant › Routines (board *HelperFlows*).
     HelperFlows,
+    /// Settings › Assistant › "What the helper knows" (notes and tasks).
+    HelperMemory,
 }
 
 /// A row the search led to: shown highlighted for a short while.
@@ -220,6 +222,14 @@ pub struct HelperStatus {
     pub activity: Option<ultar_bus::messages::agent::Activity>,
     /// The helper's routines (Settings › Assistant › Routines).
     pub flows: flows::FlowsView,
+    /// The notes and tasks the helper keeps (`None`: no helper, or not read yet).
+    pub memory: Option<ultar_bus::messages::agent_memory::MemoryList>,
+    /// The entry being changed on "What the helper knows": its list, number and the words
+    /// typed so far.
+    pub editing: Option<(ultar_bus::messages::agent_memory::MemoryKind, u32, String)>,
+    /// What waits for the person's answer in the system dialog: one entry (list and number), or
+    /// `None` inside for every note and task.
+    pub forgetting: Option<Option<(ultar_bus::messages::agent_memory::MemoryKind, u32)>>,
 }
 
 /// The whole app.

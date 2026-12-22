@@ -9712,6 +9712,7 @@ dependencies = [
  "ultar-installer-ui",
  "ultar-integritaet",
  "ultar-luks",
+ "ultar-modelpack",
  "ultar-settingsd",
  "ultar-slots",
  "ultar-surface",
@@ -9854,6 +9855,16 @@ dependencies = [
  "ultar-slots",
  "xts-mode",
  "zeroize",
+]
+
+[[package]]
+name = "ultar-manual"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-surface",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -10655,6 +10666,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal-npu",
  "ultar-i18n",
+ "ultar-modelpack",
  "ultar-service",
  "ultar-svckit",
 ]

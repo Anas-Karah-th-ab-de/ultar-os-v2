@@ -5,6 +5,7 @@ mobile.app.browser = Browser
 mobile.app.camera = Kamera
 mobile.app.tasks = Aufgaben
 mobile.app.disks = Datenträger
+mobile.app.manual = Handbuch
 mobile.app.doc = Textverarbeitung
 mobile.app.editor = Texteditor
 mobile.app.files = Dateien
@@ -268,3 +269,29 @@ mobile.menu.into.numbered = In „Ordner { $number }“ legen
 mobile.menu.out = Aus dem Ordner nehmen
 mobile.menu.details = Details im Store
 mobile.menu.remove = App entfernen…
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+mobile.dialog.forget.one = Das vergessen?
+mobile.dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
+mobile.dialog.forget.all = Alle Notizen und Aufgaben vergessen?
+mobile.dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
+mobile.dialog.forget.yes = Vergessen
+
+# The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
+mobile.helper.title = Assistent
+mobile.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“
+mobile.helper.send = Senden
+mobile.helper.thinking = Der Assistent denkt nach …
+mobile.helper.failed = Der Assistent ist gerade nicht erreichbar.
+mobile.model.title = Der Assistent denkt auf diesem Gerät
+mobile.model.device = { $ram } Speicher · { $free } frei
+mobile.model.tiers = Größe des Modells
+mobile.model.fit.best = Am besten für dieses Handy ★
+mobile.model.fit.fits = Passt
+mobile.model.fit.memory = Zu wenig Speicher
+mobile.model.fit.graphics = Keine passende Grafikeinheit
+mobile.model.fit.space = Zu wenig freier Platz
+mobile.model.fit.addition = Zusatz zu einem Modell, nie allein
+mobile.model.system = Das System fragt vor dem Installieren · Pakete sind signiert und werden vor Gebrauch geprüft
+mobile.model.install = { $name } installieren
+mobile.model.later = Später

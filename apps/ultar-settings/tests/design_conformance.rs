@@ -24,13 +24,15 @@ use ultar_ui::Size;
 
 const SIZE_TOL: f32 = 2.0;
 const COLOUR_TOL: i32 = 6;
-const SETTINGS_BOARDS: [&str; 6] = [
+const SETTINGS_BOARDS: [&str; 8] = [
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "Account",
     "CompactSettings",
     "CompactDisplay",
+    "HelperMemory",
+    "CompactHelperMemory",
 ];
 
 #[derive(Debug, Clone)]
@@ -136,9 +138,14 @@ fn build(board: &str, theme: ThemeKind, lang: Lang, signed_in: bool) -> Built {
     let area = match board {
         "SettingsDrivers" => "drivers",
         "Account" => "accounts",
+        "HelperMemory" | "CompactHelperMemory" => "assistant",
         _ => "displays",
     };
     let world = board_world(displays, signed_in);
+    stored_theme(&world, theme);
+    if area == "assistant" {
+        world.borrow_mut().system.helper.memory = Some(board_memory());
+    }
     let app = app(&world, lang, theme, size, area);
     finish(board, signed_in, app)
 }
@@ -160,7 +167,64 @@ fn build_pairing(theme: ThemeKind, lang: Lang) -> Built {
     finish("Account", true, app)
 }
 
+/// The theme the board shows is the one the person chose (`appearance.theme`): the window
+/// follows the stored choice at its first rebuild (a click), as the app does with settingsd.
+fn stored_theme(world: &ultar_settings::service::fake::Shared, theme: ThemeKind) {
+    let word = if theme == ThemeKind::Light {
+        "light"
+    } else {
+        "dark"
+    };
+    let mut w = world.borrow_mut();
+    let items = w
+        .panels
+        .iter_mut()
+        .flatten()
+        .flat_map(|p| p.items.iter_mut());
+    for item in items.filter(|i| i.key == "appearance.theme") {
+        item.value = ultar_bus::messages::settings::SettingValue::Text(word.into());
+    }
+}
+
+/// What the helper keeps on the boards HelperMemory and CompactHelperMemory (their texts).
+fn board_memory() -> ultar_bus::messages::agent_memory::MemoryList {
+    use ultar_bus::messages::agent_memory::{MemoryList, MemoryNote, MemoryTask};
+    let note = |id, text: &str| MemoryNote {
+        id,
+        at: 1_766_000_000,
+        text: text.to_owned(),
+    };
+    let task = |id, text: &str, done| MemoryTask {
+        id,
+        at: 1_766_000_000,
+        text: text.to_owned(),
+        done,
+        due: Some(1_766_100_000),
+    };
+    MemoryList {
+        kept_nowhere: false,
+        notes: vec![
+            note(1, "رمز باب المكتب يتغيّر كل شهر"),
+            note(2, "سامر يفضّل الاتصال بعد الساعة 17:00"),
+            note(3, "مقاس ورق الطابعة في المكتب A4"),
+        ],
+        tasks: vec![
+            task(7, "الاتصال بالبنك", false),
+            task(8, "إرسال تقرير الربع الرابع", true),
+        ],
+    }
+}
+
 fn finish(board: &str, signed_in: bool, mut app: App) -> Built {
+    if board.ends_with("HelperMemory") {
+        let open = app.view.node(ultar_settings::action::Act::MemoryOpen);
+        click(&mut app, open.expect("assistant.memory"));
+        if board == "HelperMemory" {
+            // the board changes its second note
+            let edit = app.view.node(ultar_settings::action::Act::MemoryEdit(1));
+            click(&mut app, edit.expect("assistant.memory.edit"));
+        }
+    }
     if board == "CompactSettings" {
         app.state.compact_list = true;
         ultar_settings::view::build(&mut app.ui, &app.state, &mut app.view).expect("build");

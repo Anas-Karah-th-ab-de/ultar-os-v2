@@ -152,7 +152,7 @@ PROGRAMS="$PROGRAMS ultar-ident"
 # first driver in user mode (docs/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
 PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber ultar-tontreiber ultar-anzeigetreiber ultar-usb4treiber ultar-wlantreiber ultar-npu-treiber"
 # the system apps (installed as signed packages through the launcher, step 2)
-PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks"
+PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks ultar-manual"
 # the small office apps only on the phone: the desktop has Ultar Office (OFFICE_STAGING, step 2; system-apps.sh)
 [ "$EDITION" = phone ] && PROGRAMS="$PROGRAMS ultar-doc ultar-sheet"
 INSTALLER_IMG=${INSTALLER_IMG:-}
@@ -202,7 +202,7 @@ if [ -z "${BIN:-}" ]; then
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
     -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-docsign -p ultar-print -p ultar-audiod -p ultar-mediad \
     -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-modeld -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-usb4treiber -p ultar-wlantreiber -p ultar-npu-treiber -p ultar-taskd -p ultar-folderwatch \
-    -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-tasks -p ultar-update -p ultar-installer-ui --features ultar-store/gui --bins \
+    -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-tasks -p ultar-manual -p ultar-update -p ultar-installer-ui --features ultar-store/gui --bins \
     >"$W/build-programs.log" 2>&1 || { tail -20 "$W/build-programs.log"; fail "program build"; }
   BIN="${ULTAR_BAUPFAD_TARGET:-${CARGO_TARGET_DIR:-target}}/x86_64-unknown-linux-gnu/release"
 fi

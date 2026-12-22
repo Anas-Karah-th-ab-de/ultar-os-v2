@@ -5,6 +5,7 @@ mobile.app.browser = المتصفح
 mobile.app.camera = الكاميرا
 mobile.app.tasks = المهام
 mobile.app.disks = الأقراص
+mobile.app.manual = دليل الاستخدام
 mobile.app.doc = معالج النصوص
 mobile.app.editor = محرر النصوص
 mobile.app.files = الملفات
@@ -276,3 +277,29 @@ mobile.menu.into.numbered = نقل إلى «مجلد { $number }»
 mobile.menu.out = إخراج من المجلد
 mobile.menu.details = التفاصيل في المتجر
 mobile.menu.remove = إزالة التطبيق…
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+mobile.dialog.forget.one = نسيان هذا؟
+mobile.dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الجهاز. لا يمكن التراجع عن ذلك.
+mobile.dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
+mobile.dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
+mobile.dialog.forget.yes = نسيان
+
+# The helper sheet with the model card (board CompactHelperModel, OFFEN-PLAN 5.14b)
+mobile.helper.title = المساعد
+mobile.helper.ask_about = اشرح لي قسم الدليل «{ $section }»
+mobile.helper.send = إرسال
+mobile.helper.thinking = المساعد يفكّر…
+mobile.helper.failed = تعذّر الوصول إلى المساعد الآن.
+mobile.model.title = المساعد يفكّر على هذا الجهاز
+mobile.model.device = { $ram } ذاكرة · { $free } متاحة
+mobile.model.tiers = حجم النموذج
+mobile.model.fit.best = الأنسب لهذا الهاتف ★
+mobile.model.fit.fits = يناسب
+mobile.model.fit.memory = الذاكرة لا تكفي
+mobile.model.fit.graphics = لا توجد بطاقة رسوميات مناسبة
+mobile.model.fit.space = المساحة لا تكفي
+mobile.model.fit.addition = إضافة لنموذج، لا تعمل وحدها
+mobile.model.system = يسأل النظام قبل التثبيت · الحزم موقَّعة وتُفحص قبل الاستعمال
+mobile.model.install = تثبيت { $name }
+mobile.model.later = لاحقاً

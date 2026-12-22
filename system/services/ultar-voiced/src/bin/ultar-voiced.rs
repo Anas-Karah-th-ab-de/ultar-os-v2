@@ -2,7 +2,8 @@
 //!
 //! ```text
 //! ultar-voiced --bus PATH --state DIR [--models DIR] [--npu-models DIR] [--whisper PATH] [--espeak PATH]
-//!              [--espeak-data DIR] [--port N] [--threads N] [--log-socket PATH] [--token-file PATH]
+//!              [--espeak-data DIR] [--port N] [--threads N] [--selection FILE] [--log-socket PATH]
+//!              [--token-file PATH]
 //! ```
 //! `--models` holds the `ggml-<name>.bin` files, `--npu-models` (default `<models>/npu`) the
 //! whisper networks for the NPU (`whisper-<name>-{enc,kv,dec}.blob`, used first when the NPU is there), `--whisper` is the speech-to-text server
@@ -31,19 +32,22 @@ const MODELS: &str = "/data/ultar/voice/models";
 const PORT: u16 = 38_080;
 const THREADS: u32 = 4;
 
+/// The options of the command line.
+const OPTIONS: [&str; 9] = [
+    "state",
+    "models",
+    "npu-models",
+    "whisper",
+    "espeak",
+    "espeak-data",
+    "port",
+    "threads",
+    "selection",
+];
+
 fn main() -> ExitCode {
     npu_build();
-    let options = [
-        "state",
-        "models",
-        "npu-models",
-        "whisper",
-        "espeak",
-        "espeak-data",
-        "port",
-        "threads",
-    ];
-    ultar_svckit::main("ultar-voiced", &options, None, |args, _| {
+    ultar_svckit::main("ultar-voiced", &OPTIONS, None, |args, _| {
         let state = args.required_path("state").map_err(|_| Msg::BadArguments)?;
         let path = |name: &str, default: &str| -> Result<PathBuf, Msg> {
             Ok(args
@@ -81,12 +85,25 @@ fn main() -> ExitCode {
             args.path("espeak-data").map_err(|_| Msg::BadArguments)?,
         );
         Ok(VoiceService::new(
-            Store::new(&state),
+            store(
+                &state,
+                args.path("selection").map_err(|_| Msg::BadArguments)?,
+            ),
             Arc::new(stt),
             Arc::new(tts),
             models,
         ))
     })
+}
+
+/// The state below `state`; at the first start with the installer's "Hey KM" from `record`
+/// (owned by root, written by the first start, read once).
+fn store(state: &std::path::Path, record: Option<PathBuf>) -> Store {
+    let store = Store::new(state);
+    if let Some(record) = record {
+        store.take_installer_choice(&record, 0);
+    }
+    store
 }
 
 /// Mit den Paketen der NPU rechnet der NPU-Bau dieses Dienstes (`ultar_hal_npu::handover`); kehrt nur zurueck,

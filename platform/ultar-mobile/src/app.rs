@@ -5,8 +5,9 @@
 
 use crate::app_home as home;
 use crate::click::Click;
-use crate::model::mesh::Act;
-use crate::model::{quick::Toggle, time::LocalTime, Mobile, Screen, WinAction};
+use crate::model::quick::Toggle;
+use crate::model::time::LocalTime;
+use crate::model::{Mobile, Screen, WinAction};
 use crate::view::{self, Built};
 use ultar_ui::event::{ActionKind, Event, Response};
 use ultar_ui::geom::{Point, Size};
@@ -55,6 +56,10 @@ pub enum Effect {
     Camera,
     /// Voice search (the assistant).
     Voice,
+    /// Install the helper's language model (`model.install`; the service asks first).
+    ModelInstall(String),
+    /// Ask the helper (`agent.ask`): the handbook's question, sent by the person's tap.
+    AskHelper(String),
     /// Switch a radio or mode.
     Set(Toggle, bool),
     /// Screen brightness in percent.
@@ -227,6 +232,9 @@ impl MobileApp {
                 ActionKind::Selected(i) if Some(node) == self.built.targets => {
                     changed |= self.click(Click::MeshChoose(i), &mut effects);
                 }
+                ActionKind::Selected(i) if Some(node) == self.built.tiers => {
+                    changed |= self.click(Click::ModelTier(i), &mut effects);
+                }
                 ActionKind::Submitted if Some(node) == self.built.wifi_password => {
                     changed |= self.join(&mut effects)?;
                 }
@@ -324,6 +332,9 @@ pub fn apply_click(
     per_page: usize,
     effects: &mut Vec<Effect>,
 ) -> bool {
+    if let Some(changed) = crate::app_mesh::assistant(m, &click, effects) {
+        return changed;
+    }
     if let Some(effect) = platform_only(&click) {
         effects.push(effect);
         if matches!(
@@ -362,72 +373,12 @@ pub fn apply_click(
         }
         c if home::owns(&c) => return home::click(m, c, per_page, effects),
         Click::Power => m.power_menu = true,
-        c @ (Click::ToggleMore(Toggle::Mesh)
-        | Click::MeshSend(_)
-        | Click::MeshChoose(_)
-        | Click::MeshConfirm
-        | Click::MeshCancel
-        | Click::MeshBack
-        | Click::MeshOfferCancel
-        | Click::MeshRetry
-        | Click::MeshOpen
-        | Click::MeshNoticeClose) => mesh_click(m, c, effects),
+        c if crate::app_mesh::owns(&c) => crate::app_mesh::click(m, c, effects),
         Click::PowerCancel => m.power_menu = false,
         c if is_quick(&c) => quick_click(m, c, effects),
         other => navigate(m, other, per_page, effects),
     }
     true
-}
-
-/// The device mesh clicks: send the app in front or a recent one, choose a device, confirm.
-fn mesh_click(m: &mut Mobile, click: Click, effects: &mut Vec<Effect>) {
-    match click {
-        Click::ToggleMore(Toggle::Mesh) => match m
-            .front()
-            .map(|w| w.app.clone())
-            .or_else(|| m.recents.first().cloned())
-        {
-            Some(app) if m.mesh.can_send() => effects.push(Effect::MeshSend { app, device: None }),
-            _ => {}
-        },
-        Click::MeshSend(app) => {
-            if m.mesh.can_send() {
-                effects.push(Effect::MeshSend { app, device: None });
-            }
-        }
-        Click::MeshChoose(i) => {
-            if let Some(c) = m.mesh.choice.as_mut() {
-                c.chosen = i.min(c.targets.len().saturating_sub(1));
-            }
-        }
-        Click::MeshConfirm => {
-            if let Some(c) = m.mesh.choice.take() {
-                let device = c.targets.get(c.chosen).map(|t| t.device.clone());
-                effects.push(Effect::MeshSend { app: c.app, device });
-            }
-            m.go(Screen::Home);
-        }
-        Click::MeshCancel | Click::MeshBack => m.go(Screen::Home),
-        Click::MeshOfferCancel => {
-            if let Some(Act::Cancel(offer)) = m.mesh.take_act() {
-                effects.push(Effect::MeshCancel(offer));
-            }
-        }
-        Click::MeshRetry => {
-            if let (Some(Act::Retry), Some((app, device))) =
-                (m.mesh.take_act(), m.mesh.last.clone())
-            {
-                effects.push(Effect::MeshSend { app, device });
-            }
-        }
-        Click::MeshOpen => {
-            if let Some(Act::Open(uri)) = m.mesh.take_act() {
-                effects.push(Effect::Open(uri));
-            }
-        }
-        Click::MeshNoticeClose => m.mesh.notice = None,
-        _ => {}
-    }
 }
 
 fn switch(m: &mut Mobile, t: Toggle, effects: &mut Vec<Effect>) {

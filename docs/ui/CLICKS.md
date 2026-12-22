@@ -554,18 +554,18 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 1 | الأساسي | `installer.scope` | Chooses Base, Extended or Custom selection; Extended and Custom fill the component list. | §6 no. 8 |
 | 2 | الموسّع | `installer.scope` | Chooses Base, Extended or Custom selection; Extended and Custom fill the component list. | §6 no. 8 |
 | 3 | اختيار مخصّص | `installer.scope` | Chooses Base, Extended or Custom selection; Extended and Custom fill the component list. | §6 no. 8 |
-| 4 | الأدوات المكتبية | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 5 | المبرمج | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 6 | الوسائط | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 7 | التواصل | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 8 | الترابط | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 9 | المساعد والذكاء الاصطناعي المحلي | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 10 | برامج Linux | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 11 | Firefox | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 12 | برامج Windows | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 13 | تطبيقات Android | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 14 | الحاويات والخادم | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
-| 15 | الوصول عن بُعد | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 4 | الأدوات المكتبية | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 5 | المبرمج | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 6 | الوسائط | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 7 | التواصل | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 8 | الترابط | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 9 | المساعد والذكاء الاصطناعي المحلي | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 10 | برامج Linux | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 11 | Firefox | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 12 | برامج Windows | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 13 | تطبيقات Android | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 14 | الحاويات والخادم | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
+| 15 | الوصول عن بُعد | `installer.component` | Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason. | §6 no. 8, §7.2 (dependency: NEW) |
 | 16 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 17 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 18 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
@@ -2329,6 +2329,145 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 47 | تصغير | `win.min` | Minimises the window. | §5.2 |
 | 48 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
 | 49 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## HelperMemory (49)
+| 1 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 2 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 3 | نص الملاحظة | `assistant.memory.field` | The text of the note or task, one line, at most 400 bytes (MAX_ENTRY of agent.memory_edit). | NEW |
+| 4 | إلغاء | `assistant.memory.cancel` | Leaves the line unchanged. | NEW |
+| 5 | حفظ | `assistant.memory.save` | Saves the changed line; the list shows it at once. | NEW |
+| 6 | تعديل: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 7 | نسيان: مقاس ورق الطابعة في المكتب A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 8 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 9 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 10 | تعديل: إرسال تقرير الربع الرابع | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 11 | نسيان: إرسال تقرير الربع الرابع | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 12 | نسيان الكل | `assistant.memory.clear` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEW |
+| 13 | رجوع إلى المساعد | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEW |
+## CompactHelperMemory (10)
+| 1 | رجوع | `assistant.back` | Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right). | NEW |
+| 2 | تعديل: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 3 | نسيان: رمز باب المكتب يتغيّر كل شهر | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 4 | تعديل: مقاس ورق الطابعة A4 | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 5 | نسيان: مقاس ورق الطابعة A4 | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 6 | تعديل: الاتصال بالبنك | `assistant.memory.edit` | Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line). | NEW |
+| 7 | نسيان: الاتصال بالبنك | `assistant.memory.forget` | Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget). | NEW |
+| 8 | نسيان الكل | `assistant.memory.clear` | Asks in the system dialog "Forget all notes and tasks?" and then removes them all. | NEW |
+| 9 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 10 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+## HelperModelSheet (44)
+| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEW |
+| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEW |
+| 3 | كبير · 22.6 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEW |
+| 4 | إزالة النموذج القياسي | `model.remove` | Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay. | NEW |
+| 5 | ما يصل إليه المساعد | `helper.settings` | Opens Settings › Assistant: what the helper reaches and what it did. | NEW |
+| 6 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEW |
+| 7 | تثبيت قياسي | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEW |
+| 8 | المجلد الرئيسي | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 9 | المستندات | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 10 | التنزيلات | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 11 | الصور | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 12 | الموسيقى | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 13 | إخراج ذاكرة USB | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 14 | ذاكرة USB | `files.drive` | Opens the mounted drive in this window. | §9 (click: NEW) |
+| 15 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | §9 |
+| 16 | ابحث في المستندات | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | §9 (field in the toolbar: NEW) |
+| 17 | مجلد جديد | `files.newfolder` | Creates a folder in the current folder with the name selected for typing (Ctrl+Shift+N). | NEW |
+| 18 | مشاريع | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 19 | عقود | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 20 | فواتير | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 21 | تقرير.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 22 | ميزانية.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 23 | مخطط.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 24 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 25 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | NEW |
+| 26 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 27 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 28 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+| 29 | المجلد الرئيسي | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | NEW |
+| 30 | ذاكرة USB | `desk.icon` | Single click selects the icon; double click or Enter opens it (folder or drive in Files). Right click: Open, Rename, Move to trash, Properties; on a drive also Eject. | NEW |
+| 31 | سلة المحذوفات | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | NEW |
+| 32 | ذاكرة USB | `shell.drive` | Click opens the mounted drive in Files. Right click: Open, Eject. The tile exists only while a drive is mounted. | NEW |
+| 33 | نظرة عامة | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | §5.1 |
+| 34 | كل التطبيقات | `shell.apps` | Opens the app grid (all apps, alphabetical). | §5.1 |
+| 35 | بحث | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | NEW |
+| 36 | الملفات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 37 | المتصفح | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 38 | الطرفية | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 39 | محرر النصوص | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 40 | متجر Ultar | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 41 | الإعدادات | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 42 | لغة الإدخال: العربية | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 43 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
+| 44 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
+## InstallerModelTier (14)
+| 1 | صغير · 2.1 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
+| 2 | قياسي · 5.8 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
+| 3 | كبير · 36.2 GB | `installer.model.tier` | Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space. | NEW |
+| 4 | التحكّم الصوتي | `installer.model.voice` | Switch: voice control "Hey KM" (adds the voice model). | NEW |
+| 5 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 6 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 7 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 8 | الخطوة 4: الشبكة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 9 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 10 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 11 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 12 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 13 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
+| 14 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
+## InstallerModelSource (13)
+| 1 | من ذاكرة التثبيت | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEW |
+| 2 | من خادم Ultar | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEW |
+| 3 | لاحقاً | `installer.model.source` | Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later. | NEW |
+| 4 | الخطوة 1: اللغة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 5 | الخطوة 2: تسهيلات الاستخدام | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 6 | الخطوة 3: لوحة المفاتيح | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 7 | الخطوة 4: الشبكة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 8 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 9 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 10 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
+| 11 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 12 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
+| 13 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
+## CompactHelperModel (6)
+| 1 | صغير · 2.1 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEW |
+| 2 | قياسي · 5.8 GB | `model.tier` | Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason. | NEW |
+| 3 | تثبيت صغير | `model.install` | Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package. | NEW |
+| 4 | لاحقاً | `model.later` | Closes the card; the helper answers from the handbook without a model. | NEW |
+| 5 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 6 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+## ManualReader (19)
+| 1 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEW |
+| 2 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 3 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 4 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 5 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 6 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 7 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 8 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 9 | إجراءات المساعد وملاحظاته ومهامه | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 10 | تحديث النظام | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 11 | لا يوجد إنترنت أو الواي فاي لا يتصل | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 12 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEW |
+| 13 | السابق: سؤال المساعد عمّا على الشاشة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 14 | التالي: الورشة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 15 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEW |
+| 16 | رجوع | `manual.back` | Goes back to the section read before (Alt+Left; in Arabic the arrow points right); disabled at the first one. | NEW |
+| 17 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 18 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 19 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## CompactManual (12)
+| 1 | اسأل المساعد عن هذا | `manual.ask` | Opens the helper with this section as the topic ("Ask about this"). | NEW |
+| 2 | ابحث في الدليل | `manual.search` | Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper. | NEW |
+| 3 | ما هو Ultar OS؟ | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 4 | سطح المكتب في لمحة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 5 | اختصارات لوحة المفاتيح | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 6 | الملفات | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 7 | متجر Ultar | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 8 | الترابط: إقران الأجهزة | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 9 | المساعد | `manual.section` | Opens the section; the list marks the open one. | NEW |
+| 10 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEW |
+| 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.
@@ -2383,7 +2522,7 @@ Behaviour the specification does not define yet. Each line is the definition the
 48. `installer.cancel` [§6] – Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15.
 49. `installer.prev` [§6] – Goes to the previous step; entries of the current step stay.
 50. `installer.next` [§6] – Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15.
-51. `installer.component` [§6] – Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.
+51. `installer.component` [§6] – Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.
 52. `installer.enc.show` [§6] – Shows or hides the passphrase.
 53. `installer.edit` [§6] – Jumps to the step of this line; "Next" there returns to the summary.
 54. `store.open` [§7.3] – Opens the app page (rights in plain words, size, Install or Remove). Cards never install directly.

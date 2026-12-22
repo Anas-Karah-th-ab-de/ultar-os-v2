@@ -97,8 +97,20 @@ fn pack(cx: &mut Cx<'_>, card: NodeId, i: usize, p: &Pack, idle: bool) -> Result
         Row::new(Label::data(name)).sublabel(Label::data(&about)),
     )?;
     if p.installed {
+        // a row holds one control: the mark and "Remove" sit in one line
+        let line = ultar_ui::layout::Flex::row()
+            .gap(ultar_ui::tokens::Space::S8)
+            .cross(ultar_ui::layout::CrossAlign::Center);
+        let row = cx.ui.add(row, line)?;
         let mark = Badge::new(k("app.settings.models.installed")).tone(Tone::Success);
         cx.ui.add(row, mark.with(IconId::Check))?;
+        if idle {
+            // board HelperModelSheet: the installed model offers "Remove" (model.remove)
+            let remove = Button::new(k("app.settings.models.remove"))
+                .variant(ButtonVariant::Danger)
+                .icon(IconId::Trash);
+            cx.act(row, remove, Act::ModelRemove(i))?;
+        }
     } else if matches!(p.fit, Fit::Best | Fit::Fits) && idle {
         let mut install = Button::new(k("app.settings.models.install"));
         if p.fit == Fit::Best {

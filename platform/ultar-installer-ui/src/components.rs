@@ -94,9 +94,11 @@ impl Component {
         }
     }
 
-    /// Whether the installer offers it: only with at least one Store entry ([`Self::catalog_ids`]).
+    /// Whether the installer offers it: only with at least one Store entry ([`Self::catalog_ids`]);
+    /// the assistant has none – its language model is a signed model pack the model-pack service
+    /// sets up from the choice of step 8 (ADR adr-modellpakete §7, OFFEN-PLAN 5.14c).
     pub fn is_offered(self) -> bool {
-        !self.catalog_ids().is_empty()
+        self == Component::Assistant || !self.catalog_ids().is_empty()
     }
 
     /// The components the step shows, in board order ([`Self::ALL`] without those that have no
@@ -247,12 +249,13 @@ mod tests {
         let offered = Component::offered();
         for c in &offered {
             assert!(
-                !c.catalog_ids().is_empty(),
+                !c.catalog_ids().is_empty() || *c == Component::Assistant,
                 "{c:?} offered without a package"
             );
         }
         for c in Component::ALL {
-            assert_eq!(offered.contains(&c), !c.catalog_ids().is_empty(), "{c:?}");
+            let package = !c.catalog_ids().is_empty() || c == Component::Assistant;
+            assert_eq!(offered.contains(&c), package, "{c:?}");
         }
         assert_eq!(
             offered,
@@ -260,6 +263,7 @@ mod tests {
                 Component::Office,
                 Component::Developer,
                 Component::Media,
+                Component::Assistant,
                 Component::Linux,
                 Component::Windows,
                 Component::Android,
@@ -268,7 +272,13 @@ mod tests {
         );
         assert_eq!(
             defaults(),
-            [Component::Office, Component::Developer, Component::Linux].into()
+            [
+                Component::Office,
+                Component::Developer,
+                Component::Assistant,
+                Component::Linux
+            ]
+            .into()
         );
         for scope in Scope::ALL {
             assert!(of_scope(scope, &defaults()).iter().all(|c| c.is_offered()));

@@ -9,6 +9,7 @@ pub use super::bus_map::{
     apply_modem, apply_net, apply_vpn, apps_from, bars, launcher_id, next_of, note_from, shell_id,
     text_of,
 };
+use super::bus_topics::store_uri;
 use crate::app::Effect;
 use crate::model::quick::Toggle;
 use crate::model::Mobile;
@@ -62,9 +63,8 @@ struct Topics {
     wifi: Option<TypedSubscription<WifiLink>>,
     vpn: Option<TypedSubscription<VpnState>>,
     signs: SignTopics,
-    mesh: Option<TypedSubscription<mesh::MeshState>>,
-    progress: Option<TypedSubscription<mesh::HandoffProgress>>,
-    received: Option<TypedSubscription<ultar_bus::messages::mesh_received::FileReceived>>,
+    /// The mesh and the helper's model packs.
+    others: super::bus_topics::Others,
 }
 
 /// What the signs are built from (system services only, rule R8).
@@ -104,6 +104,8 @@ enum NetAnswer {
     Networks(Option<Vec<NetworkInfo>>, Vec<String>),
     /// `net.join` for a network (`None`: no answer).
     Joined(String, Option<JoinOutcome>),
+    /// The helper's answer to the handbook's question (`None`: it could not be asked).
+    Helper(Option<ultar_bus::Text>),
 }
 
 /// The shell's bus connection.
@@ -151,9 +153,7 @@ impl Link {
                 view: client.subscribe().ok(),
                 facts: client.subscribe().ok(),
             },
-            mesh: client.subscribe().ok(),
-            progress: client.subscribe().ok(),
-            received: client.subscribe().ok(),
+            others: super::bus_topics::Others::subscribe(&client),
         };
         let (net_tx, net_rx) = channel();
         Some(Link {
@@ -297,7 +297,7 @@ impl Link {
             changed = true;
         }
         changed |= t.signs.poll(&mut m.status.signs);
-        changed |= self.poll_net(m);
+        changed |= self.poll_net(m, tr);
         while let Some(p) = next(&t.power) {
             m.status.battery = p.battery_percent;
             m.status.charging = p.charging;
@@ -308,19 +308,7 @@ impl Link {
             apply_modem(m, &s);
             changed = true;
         }
-        while let Some(state) = next(&t.mesh) {
-            m.hardware.mesh = true;
-            m.mesh.state = Some(state);
-            changed = true;
-        }
-        while let Some(p) = next(&t.progress) {
-            m.mesh.progress(&p, m.now_ms);
-            changed = true;
-        }
-        while let Some(f) = next(&t.received) {
-            m.mesh.received(f.uri, m.now_ms);
-            changed = true;
-        }
+        changed |= t.others.poll(m, tr);
         changed |= self.poll_notes(m, tr);
         changed |= self.poll_settings(m);
         if next(&self.topics.calendar).is_some() {
@@ -331,7 +319,7 @@ impl Link {
     }
 
     /// The answers of `net.networks` / `net.join` that arrived.
-    fn poll_net(&self, m: &mut Mobile) -> bool {
+    fn poll_net(&self, m: &mut Mobile, tr: &Translator) -> bool {
         let mut changed = false;
         while let Ok(answer) = self.net_rx.try_recv() {
             changed = true;
@@ -343,6 +331,10 @@ impl Link {
                 }
                 NetAnswer::Joined(ssid, outcome) => {
                     m.wifi.joined(&ssid, outcome);
+                }
+                NetAnswer::Helper(text) => {
+                    let words = text.and_then(|t| super::bus_map::text_of(&t, tr));
+                    m.status.assistant.question.answer = Some(words);
                 }
             }
         }
@@ -461,14 +453,12 @@ impl Link {
                 .map(|_| ()),
             Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
             Effect::Store(app, remove) => {
-                let action = if *remove { "?action=remove" } else { "" };
-                self.start(
-                    "org.ultar.store",
-                    Some(format!("store://app/{app}{action}")),
-                )
+                self.start("org.ultar.store", Some(store_uri(app, *remove)))
             }
             Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
             Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),
+            Effect::ModelInstall(id) => super::bus_topics::install_model(c, id),
+            Effect::AskHelper(text) => self.ask(text),
             Effect::Set(t, on) => self.switch(*t, *on),
             Effect::Brightness(v) => match &self.brightness {
                 Some(key) => self.set(key, settings::SettingValue::Integer(i64::from(*v))),
@@ -557,6 +547,16 @@ impl Link {
             value,
         };
         self.client.call(&set, CALL).map(|_| ())
+    }
+
+    /// The handbook's question to the helper, off the loop; the answer comes as a [`NetAnswer`].
+    fn ask(&self, text: &str) -> Result<(), ultar_bus::BusError> {
+        let tx = self.net_tx.clone();
+        let done = move |a| {
+            let _ = tx.send(NetAnswer::Helper(a));
+        };
+        super::bus_topics::ask(self.client.clone(), text.to_owned(), done);
+        Ok(())
     }
 
     fn switch(&self, t: Toggle, on: bool) -> Result<(), ultar_bus::BusError> {

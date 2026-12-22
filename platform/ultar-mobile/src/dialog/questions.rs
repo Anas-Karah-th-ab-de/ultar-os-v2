@@ -4,6 +4,7 @@
 
 use super::sheet::{heading, Sheet};
 use super::{DialogClick, Dialogs};
+use ultar_bus::messages::agent_memory::{AskForget, MAX_ENTRY};
 use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
 use ultar_bus::messages::docsign::{AskDocSign, MAX_DOCUMENT_NAME};
 use ultar_bus::messages::print::AskPrint;
@@ -124,6 +125,31 @@ pub fn bt_pair(b: &mut Sheet<'_>, body: NodeId, p: &PairConfirm) -> Result<(), U
         }
     }
     b.yes_no(yes.map(|k| (k, DialogClick::Accept)), no)?;
+    Ok(())
+}
+
+/// `sysdialog.memory_forget` (board CompactHelperMemory): forget one note or task of the
+/// helper (its words as plain text), or all of them? "Cancel" has the focus.
+pub fn forget(b: &mut Sheet<'_>, a: &AskForget) -> Result<(), UiError> {
+    let (title, text) = match &a.entry {
+        Some(words) => {
+            let words: String = words.chars().take(MAX_ENTRY).collect();
+            let text = Label::key_with(
+                "mobile.dialog.forget.one.text",
+                &[("entry", words.as_str())],
+            );
+            (Label::key("mobile.dialog.forget.one"), text)
+        }
+        None => (
+            Label::key("mobile.dialog.forget.all"),
+            Label::key("mobile.dialog.forget.all.text"),
+        ),
+    };
+    b.texts(title, text)?;
+    b.yes_no(
+        Some(("mobile.dialog.forget.yes", DialogClick::Accept)),
+        "mobile.dialog.cancel",
+    )?;
     Ok(())
 }
 

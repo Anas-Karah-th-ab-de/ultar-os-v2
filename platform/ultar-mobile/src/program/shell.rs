@@ -300,6 +300,8 @@ impl ShellProgram {
             ActionKind::Selected(i) if Some(node) == built.targets => {
                 self.click(Click::MeshChoose(i))
             }
+            // A size of the helper's model card.
+            ActionKind::Selected(i) if Some(node) == built.tiers => self.click(Click::ModelTier(i)),
             ActionKind::Activated | ActionKind::Toggled(_) => {
                 let Some(click) = built.click(node).cloned() else {
                     return false;
@@ -509,6 +511,7 @@ impl ShellProgram {
                 | Screen::Mesh
                 | Screen::Apps
                 | Screen::Folder
+                | Screen::Helper
         );
         let size = Size::new(
             self.screen.w,

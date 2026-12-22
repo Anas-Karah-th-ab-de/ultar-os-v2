@@ -188,7 +188,7 @@ ACTIONS = {
  'installer.prev': ('Goes to the previous step; entries of the current step stay.', N),
  'installer.next': ('Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15.', N),
  'installer.scope': ('Chooses Base, Extended or Custom selection; Extended and Custom fill the component list.', '§6 no. 8'),
- 'installer.component': ('Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.', '§6 no. 8, §7.2 (dependency: NEW)'),
+ 'installer.component': ('Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.', '§6 no. 8, §7.2 (dependency: NEW)'),
  'installer.drivers.alt': ('Choice of the driver for this device; the choice is tried live at once.', '§6 no. 7'),
  'installer.drivers.test': ('Tests the device live with the chosen driver and shows the result in the state column.', '§6 no. 7'),
  'installer.drivers.plan': ('Saves the hardware plan to the installation medium or another drive.', '§6 no. 7'),
@@ -275,4 +275,23 @@ ACTIONS = {
  'camera.record': ('Starts or stops the video. The first time, the system asks whether the camera may use the microphone.', '4.1c'),
  'perm.allow': ('System question: allows the app this right; it can be taken back in Settings › Apps.', '4.1c'),
  'perm.deny': ('System question: refuses; the video is recorded without sound and the app says so.', '4.1c'),
+ 'assistant.back': ('Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.edit': ('Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.field': ('The text of the note or task, one line, at most 400 bytes (MAX_ENTRY of agent.memory_edit).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.save': ('Saves the changed line; the list shows it at once.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.cancel': ('Leaves the line unchanged.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.forget': ('Asks in the system dialog "Forget this?" and then removes this one entry (agent.memory_forget).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'assistant.memory.clear': ('Asks in the system dialog "Forget all notes and tasks?" and then removes them all.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
+ 'model.tier': ('Chooses the size of the language model (one of a radio group); a size that does not fit is disabled with the reason.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'model.install': ('Asks in the system dialog (model.confirm.install) and then loads, checks and sets up the package.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'model.remove': ('Asks in the system dialog (model.confirm.remove) and then removes the model; shared files stay.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'model.later': ('Closes the card; the helper answers from the handbook without a model.', N),  # OFFEN-PLAN 5.14b, board approved 21.12.2026
+ 'installer.model.tier': ('Chooses the model size for the component Assistant; the recommended one is preselected from memory, graphics and space.', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
+ 'installer.model.voice': ('Switch: voice control "Hey KM" (adds the voice model).', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
+ 'installer.model.source': ('Chooses where the model comes from: the installation stick (folder ultar-models, no network), the Ultar server, or later.', N),  # OFFEN-PLAN 5.14c, board approved 21.12.2026
+ 'manual.section': ('Opens the section; the list marks the open one.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.search': ('Searches titles and text of the handbook in the chosen language; Arabic tolerant as the helper.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.ask': ('Opens the helper with this section as the topic ("Ask about this").', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.language': ('Chooses the language of the handbook: العربية, English, Deutsch.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026
+ 'manual.back': ('Goes back to the section read before (Alt+Left; in Arabic the arrow points right); disabled at the first one.', N),  # OFFEN-PLAN 5.13, board approved 21.12.2026 (the draft used files.back)
 }

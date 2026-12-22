@@ -32,7 +32,7 @@ use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_installer_ui::engine::{inspect, write};
 use ultar_installer_ui::ports::{BusDevices, FolderStore};
-use ultar_installer_ui::wizard::Wizard;
+use ultar_installer_ui::wizard::{Step, Wizard};
 use ultar_installer_ui::{Exit, InstallerApp};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
@@ -216,8 +216,13 @@ fn report_line(app: &InstallerApp) -> String {
             "on".to_owned()
         }
     });
+    // within step 8 the assistant's pages (boards InstallerModelTier, InstallerModelSource)
+    let page = match app.model.wizard.prefs.assistant.page {
+        Some(page) if app.model.wizard.step == Step::Components => format!("{page:?}"),
+        _ => String::new(),
+    };
     format!(
-        "[installer-ui] step={:?} focus={} next={}",
+        "[installer-ui] step={:?}{page} focus={} next={}",
         app.model.wizard.step,
         focus.as_deref().unwrap_or("-"),
         next.as_deref().unwrap_or("-")

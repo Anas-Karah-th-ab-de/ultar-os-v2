@@ -286,3 +286,35 @@ fn the_cameras_microphone_question_has_two_answers() {
         vec![DialogEffect::Reply(2, Answer::Permission(Decision::Deny))]
     );
 }
+
+/// Forgetting what the helper keeps (board CompactHelperMemory) needs the tap; "Cancel" and
+/// nobody answering keep it. Only Settings may ask.
+#[test]
+fn forgetting_needs_the_tap_and_only_settings_may_ask() {
+    use ultar_bus::messages::agent_memory::AskForget;
+    let one = || {
+        Question::Forget(AskForget {
+            entry: Some("call the bank".into()),
+        })
+    };
+    let mut d = Dialogs::default();
+    d.ask(1, one(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Accept),
+        vec![DialogEffect::Reply(1, Answer::Forget(true))]
+    );
+    d.ask(2, Question::Forget(AskForget { entry: None }), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Safe),
+        vec![DialogEffect::Reply(2, Answer::Forget(false))]
+    );
+    d.ask(3, one(), 0);
+    assert_eq!(
+        d.tick(ANSWER_WITHIN_MS),
+        vec![DialogEffect::Reply(3, Answer::Forget(false))]
+    );
+    assert!(ultar_dialog_core::may_ask_forget("app.settings"));
+    for other in ["system.agentd", "system.mesh", "app.notes", "system.shell"] {
+        assert!(!ultar_dialog_core::may_ask_forget(other), "{other}");
+    }
+}

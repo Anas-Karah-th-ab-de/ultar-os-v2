@@ -612,6 +612,7 @@ desk.app.media = الوسائط
 desk.app.images = الصور
 desk.app.tasks = المهام
 desk.app.disks = الأقراص
+desk.app.manual = دليل الاستخدام
 dialog.view.title = يريد {name} رؤية هذه الشاشة والتحكم بها
 dialog.view.text = سيرى من يجلس عند {name}، جهازك المقترن، كل ما على هذه الشاشة ويمكنه الكتابة والنقر هنا. يمكنك إيقاف ذلك في أي وقت. لا يُعرض شيء قبل أن تسمح.
 dialog.view.accept = سماح
@@ -679,3 +680,36 @@ desk.wifi.hidden.password_needed = هذه الشبكة تحتاج كلمة مر�
 desk.wifi.auto = اتصال تلقائي
 desk.wifi.disconnect = قطع الاتصال
 desk.cal.group_count = { $count }
+
+# The model card of the helper sheet (board HelperModelSheet, OFFEN-PLAN 5.14b)
+desk.helper.model.title = المساعد يفكّر على هذا الجهاز
+desk.helper.model.device = { $ram } ذاكرة · بلا بطاقة رسوميات مناسبة · { $free } متاحة
+desk.helper.model.device.gpu = { $ram } ذاكرة · بطاقة رسوميات · { $free } متاحة
+desk.helper.model.tiers = حجم النموذج
+desk.helper.model.fit.best = الأنسب لهذا الجهاز ★
+desk.helper.model.fit.fits = يناسب
+desk.helper.model.fit.memory = الذاكرة لا تكفي
+desk.helper.model.fit.graphics = لا توجد بطاقة رسوميات مناسبة
+desk.helper.model.fit.space = المساحة لا تكفي
+desk.helper.model.fit.addition = إضافة لنموذج، لا تعمل وحدها
+desk.helper.model.installed = مثبَّت الآن: { $name }
+desk.helper.model.installed.sub = { $size } · موقَّع من KM Code Craft
+desk.helper.model.remove = إزالة
+desk.helper.model.later = لاحقاً
+desk.helper.model.install = تثبيت { $name }
+desk.helper.model.system = التثبيت والإزالة يسألان في نافذة النظام · الحزم موقَّعة وتُفحص قبل الاستعمال
+desk.helper.model.phase.confirming = بانتظار تأكيدك في نافذة النظام …
+desk.helper.model.phase.copying = ينسخ الحزمة ويفحصها …
+desk.helper.model.phase.assembling = يجهّز النموذج …
+desk.helper.model.phase.done = تمّ.
+desk.helper.model.phase.failed = لم ينجح. التفاصيل في الإعدادات › المساعد.
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+dialog.forget.one = نسيان هذا؟
+dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الجهاز. لا يمكن التراجع عن ذلك.
+dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
+dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
+dialog.forget.yes = نسيان
+
+# The handbook asks about a section (shell.ask_about, board ManualReader)
+desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»

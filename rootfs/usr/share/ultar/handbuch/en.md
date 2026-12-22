@@ -20,7 +20,7 @@ Press Super+H and type your question, for example "Why is there no sound?". The 
 
 Other ways to the helper: the search (Super+S) with "Ask the helper", or the "Assistant" tile in the quick settings. Without a language model the helper understands fixed commands and answers questions with the short text of the matching section.
 
-> Planned: a reading view of the handbook in the system. Today you read it through the helper.
+To read it there is the app “Handbook”: the sections by group and a search on one side, the text in Arabic, English or German on the other. “Ask the assistant about this” opens the helper’s sheet with a question about the section in the field – it is sent only when you press Enter.
 
 ## install · Installing Ultar OS
 <!-- such: install, installation, installer, set up, usb stick, medium, partition, hard disk, reinstall, encryption -->
@@ -356,6 +356,13 @@ Tasks shows what runs on the computer and how busy it is.
 The "Processes" tab lists every process with its owner, CPU and memory; the search and a click on a column help you find one. "End" is there only for apps: it asks first and closes the app like its window. Processes of the system cannot be ended here. "Performance" shows processor, memory, graphics, network and the space on the drives. Under "Services" you can start, stop or restart system services – only after confirming with the administrator password, and never the protected services of the system. "Startup" shows what starts with the system and what starts only when needed.
 
 > Planned: load per processor core, drive throughput and history graphs.
+
+## app-manual · Handbook
+<!-- such: handbook app, read the handbook, reading view, read the manual, sections -->
+
+The Handbook app shows this handbook for reading, ordered in groups and with a search.
+
+On one side are the sections in the groups "Getting started", "Apps", "System and settings", "Assistant and mesh" and "When something does not work", with the search above them; a click shows the section on the other side. You choose the handbook's language at the top (Arabic, English, German), apart from the system's language. Planned things appear as a note in the text. "Ask the assistant about this" opens the helper's sheet with a question about the section in the field; it is sent only when you press Enter. On narrow screens the app shows the list first and then the section with "Back".
 
 ## app-terminal · Terminal
 <!-- such: terminal, console, command, command line, shell, run program, ctrl c, tab, tabs, copy, search, open link, text size, profile -->

@@ -612,6 +612,7 @@ desk.app.media = Media
 desk.app.images = Pictures
 desk.app.tasks = Tasks
 desk.app.disks = Drives
+desk.app.manual = Handbook
 dialog.view.title = {name} wants to see and control this screen
 dialog.view.text = The person at {name}, your paired device, will see everything on this screen and can type and click here. You can stop it at any time. Nothing is shown before you allow it.
 dialog.view.accept = Allow
@@ -679,3 +680,36 @@ desk.wifi.hidden.password_needed = This network needs a password.
 desk.wifi.auto = Connect automatically
 desk.wifi.disconnect = Disconnect
 desk.cal.group_count = { $count }
+
+# The model card of the helper sheet (board HelperModelSheet, OFFEN-PLAN 5.14b)
+desk.helper.model.title = The assistant thinks on this device
+desk.helper.model.device = { $ram } memory · no suitable graphics · { $free } free
+desk.helper.model.device.gpu = { $ram } memory · graphics unit · { $free } free
+desk.helper.model.tiers = Size of the model
+desk.helper.model.fit.best = Best for this device ★
+desk.helper.model.fit.fits = Fits
+desk.helper.model.fit.memory = Not enough memory
+desk.helper.model.fit.graphics = No suitable graphics unit
+desk.helper.model.fit.space = Not enough free space
+desk.helper.model.fit.addition = An addition to a model, never alone
+desk.helper.model.installed = Installed now: { $name }
+desk.helper.model.installed.sub = { $size } · signed by KM Code Craft
+desk.helper.model.remove = Remove
+desk.helper.model.later = Later
+desk.helper.model.install = Install { $name }
+desk.helper.model.system = Installing and removing ask in the system dialog · packs are signed and checked before use
+desk.helper.model.phase.confirming = Waiting for your confirmation in the system dialog …
+desk.helper.model.phase.copying = Copying and checking the pack …
+desk.helper.model.phase.assembling = Setting up the model …
+desk.helper.model.phase.done = Done.
+desk.helper.model.phase.failed = It did not work. Details in Settings › Assistant.
+
+# System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
+dialog.forget.one = Forget this?
+dialog.forget.one.text = "{ $entry }" is deleted from this device. This cannot be undone.
+dialog.forget.all = Forget all notes and tasks?
+dialog.forget.all.text = Everything the assistant knows is deleted from this device. This cannot be undone.
+dialog.forget.yes = Forget
+
+# The handbook asks about a section (shell.ask_about, board ManualReader)
+desk.helper.ask_about = Explain the handbook section "{ $section }" to me

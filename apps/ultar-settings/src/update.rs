@@ -13,6 +13,7 @@ mod fix;
 mod flows;
 mod foreign;
 mod home;
+mod memory;
 mod mesh;
 pub(crate) mod models;
 mod more;
@@ -127,6 +128,7 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
                 voice::load(state, ports);
                 models::load(state, ports);
                 flows::load(state, ports);
+                memory::load(state, ports);
             }
         }
         PageKind::Home => home::load(state, ports),
@@ -235,6 +237,12 @@ pub fn poll_foreign(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
 /// page must be redrawn.
 pub fn poll_trial(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     network::poll_trial(state, ports)
+}
+
+/// The person's answer in the system dialog before forgetting what the helper keeps, once it
+/// is there.
+pub fn poll_forget(c: &mut Ctl<'_>) -> Option<Outcome> {
+    memory::poll(c)
 }
 
 /// The answer of a running Wi-Fi join, once it is there.
@@ -355,6 +363,7 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if cloud::owns(a) => cloud::handle(c, a, kind),
         a if voice::owns(a) => voice::handle(c, a, kind),
         a if models::owns(a) => models::handle(c, a, kind),
+        a if memory::owns(a) => memory::handle(c, a, node, kind),
         a if home::owns(a) => home::handle(c, a, kind),
         a if find::owns(a) => find::handle(c, a, kind),
         a if fix::owns(a) => fix::handle(c, a, kind),

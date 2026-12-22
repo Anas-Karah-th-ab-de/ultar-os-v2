@@ -77,20 +77,61 @@ fn only_the_helper_reads_an_answer_while_the_model_writes_it() {
     assert!(!policy.may_publish(&id("system.agentd"), "llm.piece"));
 }
 
-/// Removing a model pack (`model.remove`, OFFEN-PLAN 5.14a): Settings asks, as for an
-/// installation (the service asks an administrator itself); the helper and apps cannot.
+/// Installing and removing a model pack (OFFEN-PLAN 5.14b): only the person's own surfaces ask –
+/// Settings › Assistant and the helper's sheet of the shell (board HelperModelSheet) –, never the
+/// helper itself, a paired device or an app; the model-pack service asks the administrator in the
+/// system dialog before anything is written or removed.
 #[test]
-fn only_settings_asks_to_remove_a_model_pack() {
+fn only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack() {
     let policy = policy();
-    assert!(policy.may_call(&id("app.settings"), "model", "remove"));
+    for surface in ["app.settings", "system.shell"] {
+        for method in ["install", "remove"] {
+            assert!(
+                policy.may_call(&id(surface), "model", method),
+                "{surface} {method}"
+            );
+        }
+    }
+    assert!(
+        !policy.may_call(&id("system.shell"), "model", "scan"),
+        "the shell does not scan"
+    );
     for other in [
         "system.agentd",
         "system.mesh",
-        "system.shell",
+        "system.voiced",
         "app.some-other",
     ] {
-        assert!(!policy.may_call(&id(other), "model", "remove"), "{other}");
+        for method in ["install", "remove"] {
+            assert!(
+                !policy.may_call(&id(other), "model", method),
+                "{other} {method}"
+            );
+        }
     }
+}
+
+/// "Ask the helper about this" (board ManualReader): only the handbook names a section, only
+/// the shell hears it – no other app can put words in the helper's field.
+#[test]
+fn only_the_handbook_names_a_section_for_the_helper_and_only_the_shell_hears_it() {
+    let policy = policy();
+    assert!(policy.may_publish(&id("app.manual"), "shell.ask_about"));
+    let topic = Pattern::parse("shell.ask_about").unwrap();
+    assert!(policy.may_subscribe(&id("system.shell"), &topic));
+    for other in ["app.settings", "app.files", "system.agentd", "system.mesh"] {
+        assert!(
+            !policy.may_publish(&id(other), "shell.ask_about"),
+            "{other}"
+        );
+    }
+    for other in ["app.files", "system.agentd", "system.mesh"] {
+        assert!(!policy.may_subscribe(&id(other), &topic), "{other}");
+    }
+    // the handbook never asks the helper itself; the shell (desktop and phone: both connect
+    // as `system.shell`) sends the question after the person's Enter or tap
+    assert!(!policy.may_call(&id("app.manual"), "agent", "ask"));
+    assert!(policy.may_call(&id("system.shell"), "agent", "ask"));
 }
 
 /// What the person told the helper to keep (`agent.memory*`, OFFEN-PLAN 5.3a): only Settings
@@ -98,6 +139,19 @@ fn only_settings_asks_to_remove_a_model_pack() {
 #[test]
 fn only_settings_reads_and_changes_what_the_helper_keeps() {
     let policy = policy();
+    // the question before forgetting, in the system dialog: only Settings asks it
+    assert!(policy.may_call(&id("app.settings"), "sysdialog", "memory_forget"));
+    for other in [
+        "system.agentd",
+        "system.mesh",
+        "system.voiced",
+        "app.some-other",
+    ] {
+        assert!(
+            !policy.may_call(&id(other), "sysdialog", "memory_forget"),
+            "{other}"
+        );
+    }
     let methods = ["memory", "memory_forget", "memory_edit"];
     for method in methods {
         assert!(

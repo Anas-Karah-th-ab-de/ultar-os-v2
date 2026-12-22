@@ -2,6 +2,7 @@
 //! functions, so that views and clicks are tested without a compositor.
 
 pub mod apps;
+pub mod assistant;
 pub mod drag;
 pub mod home;
 pub mod mesh;
@@ -32,6 +33,8 @@ pub enum Screen {
     Apps,
     /// An open folder of the home screen ([`Launcher::folder`]).
     Folder,
+    /// The helper's sheet with the model card (board CompactHelperModel).
+    Helper,
 }
 
 /// What the quick settings show in place of their tiles (UI plan §3.4: a tile's arrow opens
@@ -48,6 +51,8 @@ pub type Bars = Option<u8>;
 /// What the status bar and the cards show: the system's state as its services reported it.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Status {
+    /// The language model of the helper's sheet (`model.state`, board CompactHelperModel).
+    pub assistant: assistant::ModelCard,
     /// Battery level in percent, if there is a battery.
     pub battery: Option<u8>,
     /// The battery is charging.
@@ -292,7 +297,8 @@ impl Mobile {
             | Screen::Search
             | Screen::Mesh
             | Screen::Apps
-            | Screen::Folder => self.go(Screen::Home),
+            | Screen::Folder
+            | Screen::Helper => self.go(Screen::Home),
             Screen::Home | Screen::Lock => {}
         }
     }

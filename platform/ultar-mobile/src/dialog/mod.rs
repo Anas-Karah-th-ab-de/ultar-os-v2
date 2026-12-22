@@ -82,6 +82,7 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
         (DialogClick::Accept, Some(Question::Handoff(_))) => Answer::Handoff(true),
         (DialogClick::Accept, Some(Question::DocSign(_))) => Answer::DocSign(true),
         (DialogClick::Accept, Some(Question::Print(_))) => Answer::Print(true),
+        (DialogClick::Accept, Some(Question::Forget(_))) => Answer::Forget(true),
         (DialogClick::AllowOnce, Some(Question::Permission(_))) => {
             Answer::Permission(Decision::AllowOnce)
         }
@@ -124,6 +125,7 @@ pub fn build(ui: &mut Ui, d: &Dialogs, now_ms: u64) -> Result<Option<DialogBuilt
         Question::Handoff(p) => handoff::handoff(&mut b, body, p)?,
         Question::DocSign(a) => questions::doc_sign(&mut b, a)?,
         Question::Print(a) => questions::print(&mut b, a)?,
+        Question::Forget(a) => questions::forget(&mut b, a)?,
         Question::Authenticate(a) => questions::auth(&mut b, body, d, a, now_ms)?,
         Question::Keep { value, .. } => {
             let remaining = entry.deadline_ms.saturating_sub(now_ms);

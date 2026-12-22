@@ -638,6 +638,27 @@ identity  = "app.settings"
 call      = ["model.install", "model.remove", "model.scan"]
 subscribe = ["model.state"]
 
+# The helper's sheet offers the same card (board HelperModelSheet, OFFEN-PLAN 5.14b): it shows the
+# packs and asks for an installation or a removal; the model-pack service asks the administrator
+# in the system dialog itself – the shell only asks for it, as Settings does.
+[[rule]]
+identity  = "system.shell"
+call      = ["model.install", "model.remove"]
+subscribe = ["model.state"]
+
+# The handbook (board ManualReader, OFFEN-PLAN 5.13): "Ask the helper about this" publishes only
+# the section's id (`shell.ask_about`, at most 40 letters a–z, digits, "-"); the shell writes the
+# question in its own words into the helper's field and the person sends it – no text of an app
+# becomes a request. Only the handbook publishes it, only the shell listens (desktop and phone shell, both
+# `system.shell`; the phone shows the question in its helper sheet and sends it on the person's tap).
+[[rule]]
+identity = "app.manual"
+publish  = ["shell.ask_about"]
+
+[[rule]]
+identity  = "system.shell"
+subscribe = ["shell.ask_about"]
+
 # The cloud model (837): offers `llmcloud`. Only the helper may let it think; only the
 # Settings app may set or clear the person's key, and nobody can read it.
 # The bought helper key (docs/PORTAL-KONTO.md): the cloud model service sees only the account's
@@ -906,10 +927,12 @@ call      = ["agent.undo"]
 
 # What the person told the helper to keep (OFFEN-PLAN 5.3a, `agent.memory*`): read, changed and
 # removed only on the person's own page in Settings ("What the helper knows"); never by a paired
-# device, voice control, the shell, an app or the helper.
+# device, voice control, the shell, an app or the helper. Before forgetting, Settings asks the person
+# in the system dialog (`sysdialog.memory_forget`, boards HelperMemory, CompactHelperMemory); the
+# dialog service also refuses this question from anyone but Settings.
 [[rule]]
 identity  = "app.settings"
-call      = ["agent.memory", "agent.memory_forget", "agent.memory_edit"]
+call      = ["agent.memory", "agent.memory_forget", "agent.memory_edit", "sysdialog.memory_forget"]
 
 [[rule]]
 identity  = "app.settings"
