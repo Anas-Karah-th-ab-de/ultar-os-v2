@@ -40,7 +40,7 @@ pub fn create_with(
     let fresh = dir.join(format!(".{name}.new"));
     let _ = std::fs::remove_file(&fresh);
     let mut key = [0u8; KEY_LEN];
-    let written = fill(&mut key).and_then(|()| {
+    let written = fill_key(&mut key, fill).and_then(|()| {
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -61,6 +61,22 @@ pub fn create_with(
         let _ = dir.sync_all();
     }
     Ok(true)
+}
+
+/// Fills `key` from `fill`, again while it ends in a line feed: a secret file loses one trailing
+/// line feed when read (`Secret::from_bytes`, for keys typed into an editor), so such a key
+/// (1 in 256) was read back one byte short – the test of 21.12.2026 caught it in CI.
+fn fill_key(
+    key: &mut [u8; KEY_LEN],
+    fill: &mut dyn FnMut(&mut [u8]) -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    for _ in 0..64 {
+        fill(key)?;
+        if key[KEY_LEN - 1] != b'\n' {
+            return Ok(());
+        }
+    }
+    Err(std::io::ErrorKind::InvalidData.into())
 }
 
 #[cfg(test)]
@@ -99,6 +115,32 @@ mod tests {
         )
         .unwrap();
         assert_eq!(read.expose(), first.as_slice());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_key_never_ends_in_a_line_feed_and_reads_back_whole() {
+        let dir = dir("linefeed");
+        let path = dir.join("chain.key");
+        let mut round = 0u8;
+        // the first draw ends in a line feed, the second does not
+        let mut source = |bytes: &mut [u8]| {
+            round += 1;
+            bytes.fill(round);
+            if round == 1 {
+                bytes[KEY_LEN - 1] = b'\n';
+            }
+            Ok(())
+        };
+        assert!(create_with(&path, &mut source).unwrap());
+        let made = std::fs::read(&path).unwrap();
+        assert_eq!(made, [2u8; KEY_LEN]);
+        let read = ultar_service::read_secret_file(
+            &path,
+            &ultar_service::SecretFilePolicy::for_current_user(),
+        )
+        .unwrap();
+        assert_eq!(read.expose(), made.as_slice());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

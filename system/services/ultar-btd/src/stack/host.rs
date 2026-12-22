@@ -638,6 +638,35 @@ impl Host {
         self.link_timeouts();
     }
 
+    /// When [`Host::tick`] has something to do next (ms on the clock it is given): an
+    /// unanswered command, the turns of a scan, a name request, a connection or pairing that
+    /// may time out. `None`: nothing is due - the stack thread can sleep until a packet or a
+    /// wish comes (4.2b).
+    pub fn next_due(&self) -> Option<u64> {
+        let mut due: Vec<u64> = Vec::new();
+        if let Some((_, t)) = self.tx.cmd_sent {
+            due.push(t + CMD_MS);
+        }
+        if let Some(t) = self.scanning {
+            if self.inquiry_later {
+                due.push(t + TURN_MS);
+            }
+            due.push(t + SCAN_MS);
+        }
+        if let Some((_, t)) = self.name_busy {
+            due.push(t + NAME_MS);
+        }
+        if let Some((_, _, t)) = self.want {
+            due.push(t + CONNECT_MS);
+        }
+        due.extend(
+            self.links
+                .iter()
+                .filter_map(|l| l.pairing.map(|(_, since)| since + PAIR_MS)),
+        );
+        due.into_iter().min()
+    }
+
     pub(crate) fn finish_want(&mut self, a: &Addr, reason: u8) {
         if let Some((w, kind, _)) = self.want {
             if w == *a {

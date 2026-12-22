@@ -384,3 +384,37 @@ fn a_controller_that_cannot_do_both_at_once_scans_in_turns() {
     assert!(!h.is_scanning());
     assert_eq!(h.devices.len(), 1);
 }
+
+#[test]
+fn the_next_due_time_follows_the_timers_of_the_host() {
+    use ultar_btd::stack::host::{CMD_MS, SCAN_MS};
+    // nothing in flight after the setup: nothing is due, the thread may sleep
+    let mut h = ready(Config::default());
+    assert_eq!(h.next_due(), None);
+    // a scan ends at SCAN_MS; its commands are answered at once
+    h.tick(1_000);
+    h.command(Cmd::Scan(true)).unwrap();
+    let sent = h.take_out();
+    assert!(!sent.is_empty());
+    // a command in flight times out at CMD_MS
+    assert_eq!(h.next_due(), Some(1_000 + CMD_MS));
+    for p in sent {
+        let opcode = u16::from_le_bytes([p[1], p[2]]);
+        if opcode == op::INQUIRY {
+            h.packet(&evt(0x0F, &[0, 1, p[1], p[2]]));
+        } else {
+            h.packet(&evt(0x0E, &[1, p[1], p[2], 0]));
+        }
+    }
+    drain(&mut h);
+    let due = h.next_due().unwrap();
+    assert!(due <= 1_000 + SCAN_MS && due > 1_000, "{due}");
+    // ticking at each due time ends the scan; then nothing is due again
+    for _ in 0..8 {
+        let Some(due) = h.next_due() else { break };
+        h.tick(due);
+        drain(&mut h);
+    }
+    assert_eq!(h.next_due(), None);
+    assert!(!h.is_scanning());
+}

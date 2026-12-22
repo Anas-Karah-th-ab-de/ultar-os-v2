@@ -9,7 +9,7 @@ use crate::service::code;
 use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{
-    Grant, Install, InstallForeign, PermissionReply, Revoke, Uninstall, UninstallReply,
+    Grant, Install, InstallForeign, PermissionReply, Revoke, Rollback, Uninstall, UninstallReply,
 };
 use ultar_bus::messages::settings_history::{Record, Recorded};
 use ultar_bus::{BusError, ErrorCode, IncomingRequest};
@@ -93,7 +93,12 @@ pub(crate) fn install(
                 None => launcher.install(&i.package),
             }
             .map_err(code)?;
-            if launcher.service_due(&reply.app) {
+            // a service that runs the version before is renewed – not the caller's own (the
+            // Store's service waits for this answer; it ends by itself after its update)
+            let own = crate::rightsfile::bus_identity(&reply.app) == by;
+            let renewed = !own
+                && crate::appid::AppId::new(&reply.app).is_ok_and(|id| launcher.renew_service(&id));
+            if !renewed && launcher.service_due(&reply.app) {
                 let role = ultar_bus::messages::launcher::Role::Service;
                 let _ = launcher.start(&reply.app, role, None);
             }
@@ -123,6 +128,29 @@ pub(crate) fn uninstall(
         .map_err(code)?;
         done = Some(installed(&u.app, false));
         Ok(UninstallReply { stopped })
+    });
+    if let Some(what) = done {
+        note(launcher, by, what);
+    }
+    sent
+}
+
+/// `launcher.rollback` (OFFEN-PLAN 2.13), reported like an installation when done.
+pub(crate) fn rollback(
+    request: IncomingRequest,
+    launcher: &Launcher,
+    ask: Option<&dyn Fn(&Change) -> bool>,
+) -> Result<(), BusError> {
+    let by = request.caller().to_owned();
+    let mut done = None;
+    let sent = request.respond::<Rollback>(|r| {
+        let reply = match ask {
+            Some(ask) => launcher.rollback_asking(&r.app, ask),
+            None => launcher.rollback(&r.app),
+        }
+        .map_err(code)?;
+        done = Some(installed(&reply.app, true));
+        Ok(reply)
     });
     if let Some(what) = done {
         note(launcher, by, what);

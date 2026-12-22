@@ -231,7 +231,7 @@ impl VolumeService {
         // the drives that can be pulled, and the partitions of other systems on the built-in
         // disks (read-only)
         let mut present = self.drives.volumes();
-        present.extend(self.drives.fixed_volumes());
+        present.extend(self.drives.fixed_volumes_beside(Some(&self.media)));
         let kernel = self.drives.kernel_mounts();
         let ids = present.iter().map(|v| v.device.clone());
         self.present

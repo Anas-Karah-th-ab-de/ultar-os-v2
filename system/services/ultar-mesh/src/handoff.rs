@@ -61,11 +61,31 @@ pub fn arrived_uri(sent: Option<&str>, arrived: Option<&std::path::Path>) -> Opt
     let Some(path) = arrived else {
         return sent.filter(|u| uri_ok(u)).map(str::to_owned);
     };
-    let place = sent
-        .filter(|u| u.starts_with("file://"))
+    Some(format!("file://{}{}", path.display(), place_in(sent)))
+}
+
+/// The place in the file the sender named (`#line=…`, `?…`) of a `file://` or `files://`
+/// URI; empty when there is none.
+fn place_in(sent: Option<&str>) -> &str {
+    sent.filter(|u| u.starts_with("file://") || u.starts_with("files://"))
         .and_then(|u| u.find(['#', '?']).map(|at| &u[at..]))
-        .unwrap_or("");
-    Some(format!("file://{}{place}", path.display()))
+        .unwrap_or("")
+}
+
+/// The `files://` URI the launcher gave a received file, with the place in the file the
+/// sender named (`docs/OFFEN-PLAN.md` 6.11): the app opens at the same line. A URI that
+/// already names a place, or a place that is no valid URI, is left as it is.
+pub fn kept_uri(sent: Option<&str>, kept: String) -> String {
+    let place = place_in(sent);
+    if place.is_empty() || kept.contains(['#', '?']) {
+        return kept;
+    }
+    let joined = format!("{kept}{place}");
+    if uri_ok(&joined) {
+        joined
+    } else {
+        kept
+    }
 }
 
 #[cfg(test)]
@@ -91,6 +111,29 @@ mod tests {
             uri: Some("file:///home/a/notes.txt#line=12".into()),
             file: Some("/home/a/notes.txt".into()),
         }
+    }
+
+    #[test]
+    fn a_kept_file_opens_at_the_place_the_sender_named() {
+        let sent = Some("file:///home/a/notes.txt#line=12");
+        let kept = "files://downloads/notes.txt".to_owned();
+        assert_eq!(
+            kept_uri(sent, kept.clone()),
+            "files://downloads/notes.txt#line=12"
+        );
+        // without a place, or for a page, it stays as it is
+        assert_eq!(
+            kept_uri(Some("file:///home/a/notes.txt"), kept.clone()),
+            kept
+        );
+        assert_eq!(
+            kept_uri(Some("https://example.org/#top"), kept.clone()),
+            kept
+        );
+        assert_eq!(kept_uri(None, kept.clone()), kept);
+        // a URI that already names a place keeps its own
+        let own = "files://downloads/a.txt#line=1".to_owned();
+        assert_eq!(kept_uri(sent, own.clone()), own);
     }
 
     #[test]

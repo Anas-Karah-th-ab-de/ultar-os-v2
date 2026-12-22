@@ -109,10 +109,33 @@ impl Drives {
     /// are not in use by this system (not a source in `/proc/mounts`): the disks of another
     /// Linux or of Windows beside it. They are mounted read-only.
     pub fn fixed_volumes(&self) -> Vec<Volume> {
+        self.fixed_volumes_beside(None)
+    }
+
+    /// Like [`Drives::fixed_volumes`], but a partition mounted below `own` (the folder where
+    /// the volume service mounts drives itself) still counts as present: without that, the
+    /// service's own read-only mount made the next scan take the partition for pulled out,
+    /// unmount it and mount it again (OFFEN-PLAN 11.6).
+    pub fn fixed_volumes_beside(&self, own: Option<&Path>) -> Vec<Volume> {
         let mounts = std::fs::read_to_string(self.root.join("proc/mounts")).unwrap_or_default();
+        let ours = |target: &str| {
+            own.is_some_and(|own| {
+                let own = own.to_string_lossy();
+                let own = own.trim_end_matches('/');
+                !own.is_empty()
+                    && target
+                        .strip_prefix(own)
+                        .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+            })
+        };
         let used: Vec<&str> = mounts
             .lines()
-            .filter_map(|l| l.split(' ').next()?.strip_prefix("/dev/"))
+            .filter_map(|l| {
+                let mut fields = l.split(' ');
+                let source = fields.next()?.strip_prefix("/dev/")?;
+                let target = fields.next().unwrap_or("");
+                (!ours(target)).then_some(source)
+            })
             .collect();
         let mut out = self.list(true);
         out.retain(|v| !used.contains(&v.device.as_str()));
@@ -324,6 +347,44 @@ mod tests {
                 ("sda3", FsKind::Ext4, "home", true)
             ]
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A built-in partition the volume service mounted itself (below its own folder) stays
+    /// present; one mounted elsewhere by the system is in use and left out (counter-check).
+    #[test]
+    fn a_partition_the_service_mounted_itself_stays_present() {
+        let root = std::env::temp_dir().join(format!("hal-fixed-own-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let put = |rel: &str, data: &[u8]| {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(path, data).unwrap();
+        };
+        let mut ntfs = vec![0u8; 2048];
+        ntfs[3..11].copy_from_slice(b"NTFS    ");
+        put("sys/block/sda/removable", b"0\n");
+        put("sys/block/sda/sda2/partition", b"2\n");
+        put("sys/block/sda/sda3/partition", b"3\n");
+        put("dev/sda2", &ntfs);
+        put("dev/sda3", &ntfs);
+        put(
+            "proc/mounts",
+            b"/dev/sda2 /run/ultar/media/amal/sda2 ntfs ro 0 0\n/dev/sda3 /home ntfs rw 0 0\n",
+        );
+        let drives = Drives::new(&root);
+        let own = std::path::Path::new("/run/ultar/media/");
+        let names = |v: Vec<Volume>| v.into_iter().map(|v| v.device).collect::<Vec<_>>();
+        assert_eq!(names(drives.fixed_volumes_beside(Some(own))), ["sda2"]);
+        // the old reading: the service's own mount hid the partition
+        assert!(names(drives.fixed_volumes()).is_empty());
+        // a folder that only begins like the service's is not its folder
+        put(
+            "proc/mounts",
+            b"/dev/sda2 /run/ultar/media2/x ntfs ro 0 0\n",
+        );
+        assert!(names(drives.fixed_volumes_beside(Some(own))).contains(&"sda3".to_owned()));
+        assert!(!names(drives.fixed_volumes_beside(Some(own))).contains(&"sda2".to_owned()));
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -125,14 +125,35 @@ pub(super) fn picked(state: &mut State, ports: &mut Ports, answers: &[Picked]) -
     Some(at_row(state, &name, result))
 }
 
-/// The two password fields `first` and `first + 1` when they are equal and long enough.
-fn new_password(f: &[String], first: usize) -> Result<String, Text> {
+/// The lowest accepted zxcvbn score (0–4), as in the installer: 2 = more than about 10^6
+/// guesses (OFFEN-PLAN 11.23 (c)).
+pub const MIN_SCORE: u8 = 2;
+/// How many characters are judged (the estimate costs time with every character).
+const CHECKED_CHARS: usize = 64;
+
+/// Whether `password` is guessed quickly; `own` (the user's name) makes a password that
+/// contains it weaker.
+pub fn weak(password: &str, own: &[&str]) -> bool {
+    let end = password
+        .char_indices()
+        .nth(CHECKED_CHARS)
+        .map_or(password.len(), |(at, _)| at);
+    let own: Vec<&str> = own.iter().copied().filter(|w| !w.is_empty()).collect();
+    u8::from(zxcvbn::zxcvbn(&password[..end], &own).score()) < MIN_SCORE
+}
+
+/// The two password fields `first` and `first + 1` when they are equal, long enough and not
+/// easy to guess (`own`: the user's name).
+fn new_password(f: &[String], first: usize, own: &str) -> Result<String, Text> {
     let [new, again] = [first, first + 1].map(|i| f.get(i).cloned().unwrap_or_default());
     if new != again {
         return Err(Text::key("app.settings.dialog.pw.differ"));
     }
     if new.chars().count() < MIN_PASSWORD {
         return Err(Text::key("app.settings.users.password.short"));
+    }
+    if weak(&new, &[own]) {
+        return Err(Text::key("app.settings.users.password.weak"));
     }
     Ok(new)
 }
@@ -153,7 +174,7 @@ pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
         if first.is_empty() {
             return dialog_error(c.state, Text::key("app.settings.account.fill_in"));
         }
-        return match new_password(&f, 1) {
+        return match new_password(&f, 1, &first) {
             // users.new_kind: the kind the page proposes (standard/administrator).
             Ok(password) => {
                 let kind = c.state.new_user_kind();
@@ -167,7 +188,7 @@ pub fn dialog_ok(c: &mut Ctl<'_>, purpose: DialogPurpose) -> Outcome {
         return close(c.state);
     };
     let result = match purpose {
-        DialogPurpose::UserPassword(_) => match new_password(&f, 0) {
+        DialogPurpose::UserPassword(_) => match new_password(&f, 0, &name) {
             Ok(password) => c.ports.system.user_password(&name, &password),
             Err(text) => return dialog_error(c.state, text),
         },
@@ -207,5 +228,35 @@ fn done(c: &mut Ctl<'_>, result: PortResult<Vec<LocalUser>>) -> Outcome {
             }
         }
         Err(e) => dialog_error(c.state, e.text()),
+    }
+}
+
+#[cfg(test)]
+mod strength_tests {
+    use super::*;
+
+    /// Common passwords and ones built on the user's name are weak; a long mixed one is not
+    /// (OFFEN-PLAN 11.23 (c), the same estimator as the installer).
+    #[test]
+    fn quickly_guessed_passwords_are_refused() {
+        for easy in ["password1", "12345678", "qwertyui", "Passwort1"] {
+            assert!(weak(easy, &[]), "{easy}");
+        }
+        assert!(weak("leila2024", &["leila"]));
+        assert!(!weak("Zeder-Mond-48!", &[]));
+        assert!(!weak("نخلة-قمر-48!", &[]));
+        let two = |a: &str| vec![a.to_owned(), a.to_owned()];
+        assert_eq!(
+            new_password(&two("password1"), 0, "anas"),
+            Err(Text::key("app.settings.users.password.weak"))
+        );
+        assert_eq!(
+            new_password(&two("abc"), 0, "anas"),
+            Err(Text::key("app.settings.users.password.short"))
+        );
+        assert_eq!(
+            new_password(&two("Zeder-Mond-48!"), 0, "anas"),
+            Ok("Zeder-Mond-48!".to_owned())
+        );
     }
 }

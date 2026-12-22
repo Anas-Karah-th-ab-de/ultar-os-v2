@@ -27,7 +27,7 @@ mod hub;
 pub mod irq;
 
 /// Whether a started controller gets its interrupt (see the note in `Drv::probe`).
-const USE_INTERRUPT: bool = false;
+pub(crate) const USE_INTERRUPT: bool = false;
 mod net_common;
 mod pointer;
 mod rndis;
@@ -746,7 +746,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
                 what = format!("Kamera {w}x{h} MJPEG {what}");
             }
         } else if d.class == 1 && d.sub == 2 && !sound_bound {
-            // sound card (audio class 1.0): only the descriptors now, the streams start when its node opens
+            // sound card (audio class 1.0 and 2.0): the descriptors and the clocks' rates now, the streams start when its node opens
             if let Some((n, plays, records)) = uac::attach(hc, slot, (inp, out, speed), &chosen) {
                 sound_bound = true;
                 let kind = match (plays, records) {
@@ -757,7 +757,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
                 what = format!("Tonkarte usb{n} ({kind}) {what}");
             }
         } else if cdc_ecm::is_ctrl(d) && !net_bound {
-            // CDC-ECM-Steuer-Schnittstelle (USB-C-zu-Ethernet-Dongles; QEMU usb-net Konfiguration 2)
+            // CDC-ECM- oder CDC-NCM-Steuer-Schnittstelle (USB-C-zu-Ethernet-Dongles; QEMU usb-net Konfiguration 2)
             match cdc_ecm::attach(hc, slot, (inp, out, speed), d, &ifs, &chosen, buf) {
                 Ok(Some(n)) => {
                     net_bound = true;
@@ -1207,8 +1207,10 @@ impl Driver for Drv {
         // interrupt the Beelink stood still: once while the ports were attached (interrupt on
         // before the controller was in `HC`), and - with that moved here - the whole system froze
         // seconds after the start, as soon as the pointer moved (04.12., three starts; with
-        // `USE_INTERRUPT` off the same image runs). The handler takes input reports in interrupt
-        // context (`pump_input`): that path needs its own design before it comes back.
+        // `USE_INTERRUPT` off the same image runs). The handler took input reports in interrupt
+        // context (`pump_input`); since 21.12.2026 it only acknowledges and wakes (`irq.rs`,
+        // second design), but that is not run on the device yet: stays off until it is
+        // (`docs/OFFEN-PLAN.md` 4.7b, line `xhci-irq` in `/proc/ultar/geraet`).
         if USE_INTERRUPT {
             match irq::setup(d, op, rt) {
                 Ok(v) => crate::kprintln!("[xhci] controller {index}: interrupt vector {v:#x}"),

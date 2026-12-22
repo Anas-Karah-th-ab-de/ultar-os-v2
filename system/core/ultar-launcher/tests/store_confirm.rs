@@ -11,7 +11,9 @@ use common::World;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::launcher::{Install, List, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP};
+use ultar_bus::messages::launcher::{
+    History, Install, List, Rollback, Uninstall, ERROR_DECLINED, ERROR_UNKNOWN_APP,
+};
 use ultar_bus::messages::sysdialog::{grant, AuthResult, Authenticate, AuthenticateReply};
 use ultar_bus::{
     Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
@@ -35,7 +37,7 @@ call = ["launcher.*"]
 
 [[rule]]
 identity = "app.store"
-call = ["launcher.list", "launcher.install", "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.store"]
+call = ["launcher.list", "launcher.install", "launcher.uninstall", "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback", "launcher.store"]
 "#;
 
 /// What the stand-in of the system dialog answers, and how often it was asked.
@@ -108,8 +110,8 @@ struct Setup {
     broker: Broker,
 }
 
-fn setup() -> Setup {
-    let mut world = World::new("store-confirm");
+fn setup(tag: &str) -> Setup {
+    let mut world = World::new(tag);
     let fixed = |name: &str| Arc::new(FixedIdentity::new(Identity::new(name).unwrap()));
     let broker = Broker::builder(Policy::from_toml_str(POLICY).unwrap())
         .listen(&world.path("bus-launcher.sock"), fixed("system.launcher"))
@@ -227,7 +229,7 @@ fn removing(s: &Setup) {
 
 #[test]
 fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
-    let s = setup();
+    let s = setup("store-confirm");
     installing(&s);
     removing(&s);
 
@@ -238,6 +240,56 @@ fn the_store_changes_apps_only_after_a_question_and_a_no_changes_nothing() {
     admin.call(&install(again), common::WAIT).unwrap();
     assert_eq!(s.answers.asked.load(Ordering::SeqCst), 5);
     assert_eq!(version_of(&s.store, "store.good").as_deref(), Some("1.3.0"));
+
+    s.life.request_stop(StopCause::Request);
+    drop(s.broker);
+    s.serving.join().unwrap();
+}
+
+/// Going back to the version before (OFFEN-PLAN 2.13): for the Store always a question that
+/// names the version; a no keeps the installed version; the administrator is not asked.
+#[test]
+fn the_store_goes_back_to_the_version_before_only_after_a_question() {
+    let s = setup("store-rollback");
+    let (store, answers) = (&s.store, &s.answers);
+    let admin = client(&s.world, "admin.sock");
+    let tool = |v: &str| {
+        install(
+            s.world
+                .package_own_program("store.tool", v, &["run"], false),
+        )
+    };
+    admin.call(&tool("1.0.0"), common::WAIT).unwrap();
+    admin.call(&tool("1.1.0"), common::WAIT).unwrap();
+    let history = store
+        .call(
+            &History {
+                app: "store.tool".into(),
+            },
+            common::WAIT,
+        )
+        .unwrap();
+    assert_eq!(history.rollback.as_deref(), Some("1.0.0"));
+    let back = Rollback {
+        app: "store.tool".into(),
+    };
+    // declined: the installed version stays
+    assert!(declined(store.call(&back, common::WAIT)));
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 1);
+    let asked = answers.last.lock().unwrap().clone().unwrap();
+    assert_eq!(asked.action.key, "launcher.confirm.rollback");
+    assert_eq!(version_of(store, "store.tool").as_deref(), Some("1.1.0"));
+    // confirmed: back to 1.0.0
+    answers.yes.store(true, Ordering::SeqCst);
+    let reply = store.call(&back, common::WAIT).unwrap();
+    assert_eq!(reply.version, "1.0.0");
+    assert_eq!(version_of(store, "store.tool").as_deref(), Some("1.0.0"));
+    // the administrator goes back without a question
+    answers.yes.store(false, Ordering::SeqCst);
+    admin.call(&tool("1.2.0"), common::WAIT).unwrap();
+    admin.call(&back, common::WAIT).unwrap();
+    assert_eq!(answers.asked.load(Ordering::SeqCst), 2);
+    assert_eq!(version_of(store, "store.tool").as_deref(), Some("1.0.0"));
 
     s.life.request_stop(StopCause::Request);
     drop(s.broker);

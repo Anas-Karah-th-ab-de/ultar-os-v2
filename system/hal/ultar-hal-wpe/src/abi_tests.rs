@@ -135,7 +135,8 @@ fn rust_fields(structure: &str) -> Vec<String> {
 #[test]
 fn the_c_layer_and_its_rust_declarations_agree() {
     let (c, rust) = (c_functions(), rust_functions());
-    assert_eq!(c.len(), 23, "every function of the header was read: {c:#?}");
+    // 24 since uw_tab_zoom (the zoom of the browser menu, OFFEN-PLAN 9.16)
+    assert_eq!(c.len(), 24, "every function of the header was read: {c:#?}");
     assert_eq!(c, rust);
     for structure in ["UwEvent", "UwConfig", "UwFrame"] {
         let fields = c_fields(structure);
