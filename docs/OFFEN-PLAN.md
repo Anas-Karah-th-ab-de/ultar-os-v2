@@ -556,7 +556,7 @@ Im Code nachgesehen (Suche in `kernel/ultar-kern/src` und `kernel/ultar-loader`)
   `ultar-sprache` hängt an `ultar-shell`, `ultar-apps` (`uapp.rs`) und am Kern (`sprache.rs`). Deutsche Bezeichner:
   nicht gezählt.
 - Tafeln (mittlere Größe, Kontrast): `design/boards/check.py` prüft den Kontrast; mittlere Größe ungeprüft.
-- DisplayLink: Treiber `drivers/kernel/dl3` ist auf `main`, beide Dock-Bildschirme am Gerät gesehen (02.12.); offen:
+- DisplayLink: Treiber `drivers/kernel/dl3` ist auf `main`, seit 22.12.2026 nur mit cargo-Feature `displaylink` (GPL-2.0, nicht im ausgelieferten Kern; für die Auslieferung wäre ein eigener Treiber ohne GPL-Vorlage nötig), beide Dock-Bildschirme am Gerät gesehen (02.12.); offen:
   eigener Bildschirm je Dock-Anzeige (gebaut 03.12., am Gerät ungeprüft; `TREIBER-STAND.md` B10).
 - Fingerabdruck: nur als Geräteart bekannt (`ultar-devd`, `ultar-profile`), kein Dienst.
 - USB4-Feinheiten (Bonding, TMU): nicht gebaut (`integration/usb4.md`, U6).

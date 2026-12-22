@@ -20,6 +20,11 @@ use spin::Mutex;
 
 pub mod bt;
 mod cdc_ecm;
+#[cfg(feature = "displaylink")]
+pub mod dl3;
+// shipped kernel: the DisplayLink driver is not compiled at all (GPL-2.0-only)
+#[cfg(not(feature = "displaylink"))]
+#[path = "gen_xhci/dl3_off.rs"]
 pub mod dl3;
 mod hid;
 mod hotplug;

@@ -5,6 +5,7 @@
 #   RUN=1 scripts/build-kern.sh      → in QEMU starten (Konsole auf dem Terminal)
 #   KERN_FEATURES=verity-labor …     → Laborkern des geprüften Starts (Slot ohne Signatur startet ungeprüft,
 #                                      Entwicklungsschlüssel vertraut; nie für ein Release, check-kern-verity.sh)
+#   KERN_FEATURES=displaylink …      → Laborkern mit dem DisplayLink-Treiber (GPL-2.0; nie weitergeben, check-kern-gpl.sh)
 # Werkzeugkette: Rust mit Ziel x86_64-unknown-uefi (rustup target add x86_64-unknown-uefi) ODER Ubuntu-Pakete
 # rustc-1.97 cargo-1.97 rust-1.97-src (dann baut cargo core/alloc aus den Quellen mit).
 set -euo pipefail
@@ -36,6 +37,9 @@ bash ../../tools/release/check-kern-ferntest.sh "$EFI"
 # geprüfter Start (OFFEN-PLAN 7.3a): Release-Kern ohne verity-labor; ein bestellter Laborkern wird als solcher gemeldet
 case " ${KERN_FEATURES:-} " in *verity-labor*) VERITY_LABOR=1 ;; *) VERITY_LABOR=0 ;; esac
 VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
+# kein GPL-Code im Kern (DisplayLink-Treiber); ein bestellter Laborkern wird als solcher gemeldet
+case " ${KERN_FEATURES:-} " in *displaylink*) DISPLAYLINK_LABOR=1 ;; *) DISPLAYLINK_LABOR=0 ;; esac
+DISPLAYLINK_LABOR=$DISPLAYLINK_LABOR bash ../../tools/release/check-kern-gpl.sh "$EFI"
 OUT=../../out; mkdir -p "$OUT"
 # KERN_ESP: another name for the test image (a kernel built with other features beside the usual one)
 ESP="$OUT/${KERN_ESP:-ultar-kern-esp.img}"

@@ -183,9 +183,13 @@ echo "ok    the kernel build leaves the checkout as it was"
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
   || { echo "FAIL  kernel built with ferntest"; exit 1; }
 echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
+# ... and without the GPL-2.0 DisplayLink driver (cargo feature displaylink)
+DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
+  || { echo "FAIL  kernel built with displaylink (GPL)"; exit 1; }
+echo "ok    kernel without GPL code (mark DISPLAYLINK=AUS)"
 # SA-1 V-09: a red gate does not end the run – the gates after it still run, so one failure never hides another
 # (before, everything behind the first red gate simply did not run). The run is red at its end; only the build and
-# the two checks of the built kernel above stop at once, for nothing after them would mean anything.
+# the three checks of the built kernel above stop at once, for nothing after them would mean anything.
 GATES_FAILED=0
 gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
 # start-image signature (P3.2/P3.5/P3.7): the loader starts only signed kernels and a signed RESCUE.EFI, falls back
