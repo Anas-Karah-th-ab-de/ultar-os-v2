@@ -61,6 +61,8 @@ LLM_GPU_DIR=$PWD/out/llm-gpu INTEL_FIRMWARE=${INTEL_FIRMWARE:-1} EDITION=$EDITIO
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with ferntest)"; exit 1; }
 # ... and without the laboratory feature of the verified start (mark in the kernel, OFFEN-PLAN 7.3a)
 VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with verity-labor)"; exit 1; }
+# ... and without the GPL-2.0 DisplayLink driver (mark in the kernel)
+DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh "$UPD/kernel.efi" || { echo "BUILD-RELEASE: FEHLER (kernel with displaylink, GPL)"; exit 1; }
 # the system image carries its verity area (tools/release/mkverity.sh, called by make-vmware.sh); its root goes
 # into the manifest, the updater writes it into the slot record, the kernel compares it at start
 MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk

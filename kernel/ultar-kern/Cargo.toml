@@ -40,7 +40,8 @@ ultar-iwl-pcie = { path = "../../drivers/kernel/iwl-pcie" }
 # USB4/Thunderbolt: control packets, configuration spaces, NHI rings, connection manager (pure, host-tested)
 ultar-usb4 = { path = "../../drivers/kernel/usb4" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
-ultar-dl3 = { path = "../../drivers/kernel/dl3" }
+# DisplayLink dock, GPL-2.0-only: only with the feature `displaylink`, never in a shipped kernel
+ultar-dl3 = { path = "../../drivers/kernel/dl3", optional = true }
 ultar-lvm = { path = "../../drivers/kernel/lvm" }
 # Intel VT-d: identity pages without reaching past a region, context entries, domain ids (pure, host-tested)
 ultar-iommu = { path = "../../drivers/kernel/iommu" }
@@ -87,3 +88,7 @@ verity-labor = []
 # handed to a driver process - before the file systems are mounted, so the boot disk can be such
 # a controller (src/proc/carried.rs, docs/integration/block-bruecke.md).
 startplatte = []
+# The screens of a DisplayLink dock (src/drivers/gen_xhci/dl3.rs). Links GPL-2.0-only code: for a laboratory
+# kernel that stays in the house. tools/release/check-kern-gpl.sh refuses it (mark ULTAR-KENNUNG:DISPLAYLINK=AN)
+# and tools/ci/lieferkette.py refuses GPL crates in the default build.
+displaylink = ["dep:ultar-dl3"]
