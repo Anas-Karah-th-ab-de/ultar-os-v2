@@ -2126,7 +2126,9 @@ pub fn on_syscall(f: &mut TrapFrame) {
     // allocation failures are injected only inside this call (never in page faults, never for another
     // process): the scheduler clears the mark when the call blocks or the thread ends
     crate::percpu::me().zuteilfehler = inject as u64;
+    lend::note_call(nr);
     crate::syscall::dispatch(f, allowed);
+    lend::note_call(u64::MAX);
     crate::percpu::me().zuteilfehler = 0;
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), run);

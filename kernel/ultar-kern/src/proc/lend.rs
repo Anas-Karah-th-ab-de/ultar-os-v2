@@ -35,6 +35,20 @@ static RUNS: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; cr
 static LOANS: AtomicU64 = AtomicU64::new(0);
 static FAILED: AtomicU64 = AtomicU64::new(0);
 
+/// Per core: the system call the thread on it is in (`u64::MAX`: none - an interrupt, the
+/// scheduler). Only for the log of a disk request that its own driver makes (`svcdev/pci/block.rs`).
+static CALL: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(u64::MAX) }; crate::arch::MAXCPU];
+
+/// `proc::on_syscall`: the call `nr` begins on this core (`u64::MAX`: it ended).
+pub fn note_call(nr: u64) {
+    CALL[crate::percpu::id() % CALL.len()].store(nr, Ordering::Relaxed);
+}
+
+/// The system call the thread on this core is in, if any.
+pub fn call() -> Option<u64> {
+    Some(CALL[crate::percpu::id() % CALL.len()].load(Ordering::Relaxed)).filter(|n| *n != u64::MAX)
+}
+
 /// `(loans, failed waits)` since the start (`/proc/ultar/pci-griffe`).
 pub fn counts() -> (u64, u64) {
     (LOANS.load(Ordering::Relaxed), FAILED.load(Ordering::Relaxed))
@@ -108,6 +122,7 @@ fn set_fields(v: &[u64; 11]) {
     [c.user_rsp, c.kstack_top, c.current, c.sched_ctx, c.sys_rip, c.charge, c.fallible, c.denied, c.errno, c.zuteilfehler, c.undo] = *v;
 }
 
+#[derive(Clone, Copy)]
 enum Step {
     /// The thread ran on this core.
     Ran,
@@ -137,14 +152,22 @@ pub fn until(pid: u64, ms: u64, done: &mut dyn FnMut() -> bool, poke: &dyn Fn())
     let hold = crate::irqwait::hold();
     let end = crate::arch::uptime_ms() + ms;
     let (mut fast, mut slept) = (false, false);
+    // what the looks at the thread found (Ran, Elsewhere, Blocked, Off), for the log if the time runs out
+    let mut seen = [0u64; 5];
+    let mut last = "-";
     let ok = loop {
         if done() {
             break true;
         }
         if crate::arch::uptime_ms() > end {
+            if ms >= 1_000 {
+                explain(pid, ms, &seen, last);
+            }
             break false;
         }
-        match step(pid, end) {
+        let s = step(pid, end);
+        (seen[s as usize], last) = (seen[s as usize].saturating_add(1), s.name());
+        match s {
             Step::Ran => slept = false,
             Step::Gone => break done(),
             Step::Elsewhere => (0..32).for_each(|_| core::hint::spin_loop()),
@@ -180,6 +203,57 @@ pub fn until(pid: u64, ms: u64, done: &mut dyn FnMut() -> bool, poke: &dyn Fn())
         crate::arch::sti();
     }
     ok
+}
+
+impl Step {
+    fn name(self) -> &'static str {
+        match self {
+            Step::Ran => "lief",
+            Step::Elsewhere => "anderswo",
+            Step::Blocked => "blockiert",
+            Step::Off => "zurueckgestellt",
+            Step::Gone => "weg",
+        }
+    }
+}
+
+/// A wait for the thread `pid` ran out of time: one line for the log - what the looks found, the
+/// thread's state, what every core runs or lends (the process table only if it is free).
+fn explain(pid: u64, ms: u64, seen: &[u64; 5], last: &str) {
+    use core::fmt::Write;
+    let mut t = String::new();
+    let lent = LENT.iter().enumerate().filter(|(_, l)| l.load(Ordering::Relaxed) != 0);
+    for (c, l) in lent {
+        let _ = write!(t, " leiht{c}={}", l.load(Ordering::Relaxed));
+    }
+    let _ = write!(t, " zurueckgestellt={}", OFF_PID.load(Ordering::Relaxed));
+    match PROCS.try_lock() {
+        Some(ps) => {
+            if let Some(p) = ps.iter().find(|p| p.pid == pid) {
+                let off = OFF_PID.load(Ordering::Relaxed) == pid && OFF_RUNS.load(Ordering::Relaxed) == p.g.acct.0.runs;
+                let _ = write!(t, " faden={:?} on_cpu={} killed={:?} quit={} laeufe={} noch-zurueck={off}", p.state, p.on_cpu, p.killed, p.quit, p.g.acct.0.runs);
+            } else {
+                let _ = write!(t, " faden=fehlt");
+            }
+            for p in ps.iter() {
+                if let State::Running(c) = p.state {
+                    let _ = write!(t, " kern{c}={}", p.pid);
+                }
+            }
+            let ready = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu).count();
+            let _ = write!(t, " bereit={ready}");
+        }
+        None => t.push_str(" prozesstabelle=besetzt"),
+    }
+    crate::kprintln!(
+        "[leihen] {pid}: keine antwort in {ms} ms (kern {}, wartender {}): lief {} anderswo {} blockiert {} zurueckgestellt {}, zuletzt {last};{t}",
+        crate::percpu::id(),
+        current(),
+        seen[0],
+        seen[1],
+        seen[2],
+        seen[3]
+    );
 }
 
 /// Whether the thread can run on this core now: its place in the table, or why not.

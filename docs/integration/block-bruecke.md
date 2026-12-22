@@ -245,6 +245,22 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    Lauf mit unveränderten Quellen (CI-Neustart des Laufs 50215954279) prüfte so den üblichen Kern unter dem Namen
    des Startplatten-Kerns: alle 63 Prüfungen rot. Jetzt wird der Verweis vor dem Zurücklegen entfernt; ein so
    überschriebenes Ergebnis erkennt das Skript (dem Kern fehlt die Zeile aus `proc/carried.rs`) und baut neu.
+6. *Nachschlagen der Ersatzprozesse mit `try_lock` (21.12.2026, CI-Lauf 50757296787, virtio mit zwei Kernen).* Ob der
+   fragende Faden selbst ein Treiber der Startplatte ist (`carried::own`) und welche Prozesse sie übernehmen
+   (`carried::successors`), las der Plattenauftrag mit `KEPT.try_lock`. Hielt der Scheduler des anderen Kerns `KEPT`
+   gerade in `carried::watch` – das tut er gleich nach dem Ende des Treibers, `lost` weckt ihn –, galt die Sperre als
+   Antwort: der Faden „sei Treiber“. Ein Auftrag während des Wechsels scheiterte dann sofort mit „kein treiberprozess“
+   oder wurde nicht wiederholt; der Aufrufer bekam einen Schreibfehler, ext4 verlor einen Metadatenblock („ext4
+   damaged“). Ein Diagnosekern meldete in jedem Lauf mit diesem Fehlerbild (3 von 3) „KEPT besetzt“ unmittelbar davor. Jetzt stehen
+   Adresse, Treiber und Ersatz je Startplatte zusätzlich in Atomics (`SEEN`), die nur unter `KEPT` geschrieben und ohne
+   Sperre gelesen werden; die Lesereihenfolge (Ersatz vor Treiber) verliert den Ersatz auch beim Aufrücken nicht.
+   Wiederholungsläufe auf dem Build-Server (nur virtio, zwei Kerne, QEMU/TCG): dieses Fehlerbild ohne Behebung in 5 von 150 Läufen (unveränderter `main` 2/50, Diagnosekern 3/100), mit Behebung in 0 von 178 Läufen (die übrigen 176 grün: Dateien wie geschrieben, `e2fsck` sauber).
+   Nicht behoben ist ein zweites, selteneres Fehlerbild in denselben Läufen: ein Auftrag an einen lebenden Treiber
+   endet nach `ANSWER_MS` mit „treiberprozess antwortet nicht“ (ohne Behebung 2 von 150 Läufen, beide im Diagnosekern; mit Behebung 2 von 178; OFFEN-PLAN 7.28).
+   Diagnose (21.12.2026): der wartende Kernpfad ist dann der Faden des Treibers selbst (er fragt seine eigene Platte).
+   `ask_once` lehnt einen solchen Auftrag jetzt sofort ab (`treiberprozess fragt sich selbst`) und protokolliert
+   Systemaufruf (`lend::call`), `rip` und Leih-Zustand; bei Fristablauf schreibt `lend::until` den Zustand des Fadens
+   und aller Kerne (`[leihen] …`). Welcher Pfad den Auftrag stellt, ist offen (OFFEN-PLAN 7.28).
 
 Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLATTE`, Ton, AMD-Vi, USB grün.
 
