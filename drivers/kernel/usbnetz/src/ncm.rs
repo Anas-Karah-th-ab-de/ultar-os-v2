@@ -1,6 +1,7 @@
 //! CDC-NCM 1.0: Ethernet-Rahmen in Bündeln (NTB, „NCM Transfer Block“) über die
 //! Bulk-Endpunkte. Ein NTB16 beginnt mit dem Kopf NTH16 („NCMH“, Länge 12) und nennt den Versatz
-//! der ersten Rahmentabelle NDP16 („NCM0“ ohne CRC); jede NDP16 listet (Versatz, Länge) je Rahmen,
+//! der ersten Rahmentabelle NDP16 („NCM0“ ohne CRC, „NCM1“ mit CRC-32 hinter jedem Rahmen, die
+//! geprüft wird); jede NDP16 listet (Versatz, Länge) je Rahmen,
 //! endet mit (0, 0) und kann auf eine weitere NDP zeigen (§3.2, §3.3).
 //!
 //! Nach dem Zurücksetzen spricht jede NCM-Funktion NTB16 (§6.2.5 „SetNtbFormat“ ist nur für
@@ -18,6 +19,7 @@ pub const GET_NTB_PARAMETERS: u8 = 0x80;
 pub const SET_NTB_INPUT_SIZE: u8 = 0x86;
 const NTH16: &[u8; 4] = b"NCMH";
 const NDP16_OHNE_CRC: &[u8; 4] = b"NCM0";
+const NDP16_MIT_CRC: &[u8; 4] = b"NCM1";
 const NTH16_LAENGE: usize = 12;
 /// Kleinste erlaubte Bündelgröße (§6.2.1 `dwNtbInMaxSize`).
 pub const BUENDEL_MIN: u32 = 2048;
@@ -64,9 +66,11 @@ pub fn rahmen(ntb: &[u8]) -> Result<Vec<(usize, usize)>, Fehler> {
             return Err(Fehler::Tabelle);
         }
         gesehen.push(tabelle);
-        if &ntb[tabelle..tabelle + 4] != NDP16_OHNE_CRC {
-            return Err(Fehler::Tabelle);
-        }
+        let crc = match &ntb[tabelle..tabelle + 4] {
+            k if k == NDP16_OHNE_CRC => false,
+            k if k == NDP16_MIT_CRC => true,
+            _ => return Err(Fehler::Tabelle),
+        };
         let laenge = le16(ntb, tabelle + 4) as usize;
         if laenge < 16 || !laenge.is_multiple_of(4) || tabelle + laenge > ntb.len() {
             return Err(Fehler::Tabelle);
@@ -77,14 +81,54 @@ pub fn rahmen(ntb: &[u8]) -> Result<Vec<(usize, usize)>, Fehler> {
             if at == 0 || len == 0 {
                 break;
             }
-            let passt = at >= NTH16_LAENGE && at + len <= ntb.len();
-            if passt && (RAHMEN_MIN..=RAHMEN_MAX).contains(&len) && out.len() < RAHMEN_JE_BUENDEL {
-                out.push((at, len));
+            if at < NTH16_LAENGE || out.len() >= RAHMEN_JE_BUENDEL {
+                continue;
             }
+            out.extend(eintrag(ntb, at, len, crc));
         }
         tabelle = naechste;
     }
     Ok(out)
+}
+
+/// Ein Tabelleneintrag als Rahmen (Versatz, Länge ohne Prüfsumme): innerhalb des Bündels, von
+/// Ethernet-Länge und – in einer Tabelle `NCM1`/`ncm1` (`crc`) – mit stimmender Prüfsumme. Dort
+/// stehen hinter jedem Rahmen vier Byte CRC-32 (IEEE 802.3, kleinstes Byte zuerst), die die Länge
+/// des Eintrags mitzählt (§3.3.1).
+pub(crate) fn eintrag(ntb: &[u8], at: usize, len: usize, crc: bool) -> Option<(usize, usize)> {
+    let ganz = ntb.get(at..at.checked_add(len)?)?;
+    let rahmen = if crc { len.checked_sub(4)? } else { len };
+    if !(RAHMEN_MIN..=RAHMEN_MAX).contains(&rahmen) {
+        return None;
+    }
+    let stimmt = !crc || crc32(&ganz[..rahmen]) == le32(ganz, rahmen);
+    stimmt.then_some((at, rahmen))
+}
+
+/// CRC-32 nach IEEE 802.3 (gespiegeltes Polynom 0xEDB88320, Anfang und Ende invertiert).
+pub(crate) fn crc32(b: &[u8]) -> u32 {
+    const TABELLE: [u32; 256] = {
+        let mut t = [0u32; 256];
+        let mut i = 0;
+        while i < 256 {
+            let mut c = i as u32;
+            let mut bit = 0;
+            while bit < 8 {
+                c = if c & 1 != 0 {
+                    c >> 1 ^ 0xEDB8_8320
+                } else {
+                    c >> 1
+                };
+                bit += 1;
+            }
+            t[i] = c;
+            i += 1;
+        }
+        t
+    };
+    !b.iter().fold(!0u32, |c, &x| {
+        TABELLE[((c ^ u32::from(x)) & 0xff) as usize] ^ (c >> 8)
+    })
 }
 
 /// Baut ein NTB16 mit einem Rahmen nach `aus` (Folgenummer `folge`): Kopf, Rahmen ab Versatz 12,
@@ -162,6 +206,44 @@ fn put16(b: &mut [u8], at: usize, v: u16) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn eine_tabelle_mit_pruefsummen_gibt_nur_rahmen_mit_stimmender_crc() {
+        assert_eq!(
+            crc32(b"123456789"),
+            0xCBF4_3926,
+            "Prüfwert von CRC-32/ISO-HDLC"
+        );
+        let rahmen = frame(60, 0x5a);
+        let mut mit = rahmen.clone();
+        mit.extend_from_slice(&crc32(&rahmen).to_le_bytes());
+        let mut b = alloc::vec![0u8; 256];
+        let n = buendel(1, &mit, &mut b).unwrap();
+        let tab = le16(&b, 10) as usize;
+        b[tab..tab + 4].copy_from_slice(b"NCM1");
+        // die Prüfsumme gehört nicht zum Rahmen
+        assert_eq!(super::rahmen(&b[..n]), Ok(alloc::vec![(12, 60)]));
+        // Gegenproben: ein Bit im Rahmen, ein Bit in der Prüfsumme, zu kurz für beides
+        for at in [12 + 30, 12 + 62] {
+            let mut k = b.clone();
+            k[at] ^= 1;
+            assert_eq!(super::rahmen(&k[..n]), Ok(alloc::vec![]));
+        }
+        for len in [0u16, 3, 17] {
+            let mut k = b.clone();
+            put16(&mut k, tab + 10, len);
+            assert_eq!(super::rahmen(&k[..n]), Ok(alloc::vec![]));
+        }
+        // der längste Rahmen samt Prüfsumme
+        let mut gross = frame(RAHMEN_MAX, 1);
+        let c = crc32(&gross);
+        gross.extend_from_slice(&c.to_le_bytes());
+        assert_eq!(
+            eintrag(&gross, 0, RAHMEN_MAX + 4, true),
+            Some((0, RAHMEN_MAX))
+        );
+        assert_eq!(eintrag(&gross, 0, RAHMEN_MAX + 4, false), None);
+    }
 
     fn frame(n: usize, fill: u8) -> Vec<u8> {
         alloc::vec![fill; n]

@@ -239,3 +239,127 @@ fn nothing_pairs_or_connects_unasked() {
     );
     assert!(h.take_up().iter().all(|u| !matches!(u, Up::Ask { .. })));
 }
+
+/// The peer only shows a number (IO capability 0): asked as "keyboard", the person types it.
+/// `hang_up`: the device drops the link on the first refusal instead of staying.
+fn pair_with_a_display(hang_up: bool) -> (Host, u32) {
+    let mut h = ready();
+    let peer = Addr::public(PEER);
+    h.command(Cmd::Scan(true)).unwrap();
+    drain(&mut h);
+    let found = [&[1u8][..], &PEER, &[1, 0, 0x40, 0x25, 0x00, 0, 0, 0xc4]].concat();
+    let mut eir = [&found[..], &[5, 9], b"Show"].concat();
+    eir.resize(255, 0);
+    h.packet(&evt(0x2F, &eir));
+    h.command(Cmd::Pair(peer)).unwrap();
+    drain(&mut h);
+    let connected = evt(0x03, &[&[0, 0x0b, 0][..], &PEER, &[1, 0]].concat());
+    h.packet(&connected);
+    assert!(ops(&drain(&mut h)).contains(&op::AUTH_REQUESTED));
+    let display = evt(0x32, &[&PEER[..], &[0, 0, 5]].concat());
+    let cap = |h: &mut Host| {
+        h.packet(&evt(0x31, &PEER));
+        h.packet(&display);
+        drain(h).remove(0)
+    };
+    assert_eq!(cap(&mut h).1[6], 1, "display + yes/no first");
+    h.packet(&evt(0x33, &[&PEER[..], &[9, 0, 0, 0]].concat()));
+    assert_eq!(
+        drain(&mut h),
+        vec![(op::USER_CONFIRM_NEG_REPLY, PEER.to_vec())]
+    );
+    assert!(
+        h.take_up().iter().all(|u| !matches!(u, Up::Ask { .. })),
+        "nobody is asked"
+    );
+    h.packet(&evt(0x36, &[&[5][..], &PEER].concat()));
+    if hang_up {
+        h.packet(&evt(0x05, &[0, 0x0b, 0, 0x05]));
+        assert!(
+            ops(&drain(&mut h)).contains(&op::CREATE_CONNECTION),
+            "connected again"
+        );
+        h.packet(&connected);
+    } else {
+        h.packet(&evt(0x06, &[5, 0x0b, 0]));
+    }
+    assert!(
+        ops(&drain(&mut h)).contains(&op::AUTH_REQUESTED),
+        "once more"
+    );
+    assert_eq!(cap(&mut h).1[6], 2, "now as the keyboard");
+    assert!(
+        h.take_up().iter().all(|u| !matches!(u, Up::Paired { .. })),
+        "still running"
+    );
+    h.packet(&evt(0x34, &PEER));
+    let asked = h.take_up().into_iter().find_map(|u| match u {
+        Up::Ask {
+            token,
+            ask: Ask::Type,
+            ..
+        } => Some(token),
+        _ => None,
+    });
+    (h, asked.expect("the person types the number"))
+}
+
+#[test]
+fn a_classic_device_with_a_display_is_paired_by_typing_its_number() {
+    for hang_up in [false, true] {
+        let (mut h, token) = pair_with_a_display(hang_up);
+        let passkey = 4321;
+        h.command(Cmd::Typed { token, passkey }).unwrap();
+        let sent = [&PEER[..], &4321u32.to_le_bytes()].concat();
+        assert_eq!(drain(&mut h), vec![(op::USER_PASSKEY_REPLY, sent)]);
+        h.packet(&evt(0x36, &[&[0][..], &PEER].concat()));
+        h.packet(&evt(0x18, &[&PEER[..], &[7; 16], &[5]].concat()));
+        let bond = h.bonds.find(&Addr::public(PEER)).expect("bond");
+        assert!(bond.authenticated);
+        h.packet(&evt(0x06, &[0, 0x0b, 0]));
+        assert!(ops(&drain(&mut h)).contains(&op::SET_CONN_ENCRYPTION));
+    }
+}
+
+#[test]
+fn a_no_a_long_number_or_a_wrong_one_does_not_pair_classic() {
+    let no = |token| Cmd::Answer {
+        token,
+        accept: false,
+    };
+    // a "yes" without a number is a no as well
+    let yes = |token| Cmd::Answer {
+        token,
+        accept: true,
+    };
+    let long = |token| Cmd::Typed {
+        token,
+        passkey: 1_000_000,
+    };
+    let wrong = |token| Cmd::Typed { token, passkey: 1 };
+    let cases: [(fn(u32) -> Cmd, u16); 4] = [
+        (no, op::USER_PASSKEY_NEG_REPLY),
+        (yes, op::USER_PASSKEY_NEG_REPLY),
+        (long, op::USER_PASSKEY_NEG_REPLY),
+        (wrong, op::USER_PASSKEY_REPLY),
+    ];
+    for (answer, reply) in cases {
+        let (mut h, token) = pair_with_a_display(false);
+        h.command(answer(token)).unwrap();
+        assert_eq!(ops(&drain(&mut h)), vec![reply]);
+        // the controller finds the numbers differ (or was told no): it ends here, no third try
+        h.packet(&evt(0x36, &[&[5][..], &PEER].concat()));
+        h.packet(&evt(0x06, &[5, 0x0b, 0]));
+        assert_eq!(ops(&drain(&mut h)), vec![op::DISCONNECT]);
+        let failed = |u: &Up| matches!(u, Up::Paired { reason, .. } if *reason != 0);
+        assert!(h.take_up().iter().any(failed));
+        assert!(h.bonds.list.is_empty());
+    }
+    // a request nobody asked for
+    let mut h = ready();
+    h.packet(&evt(0x34, &PEER));
+    assert_eq!(
+        drain(&mut h),
+        vec![(op::USER_PASSKEY_NEG_REPLY, PEER.to_vec())]
+    );
+}

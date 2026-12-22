@@ -22,6 +22,9 @@ pub struct HidState {
     intr: Option<u16>,
 }
 
+/// [`Link::peer_io`] while the person types the number a BR/EDR device shows.
+pub(crate) const TYPING: u8 = 0xfd;
+
 /// A connection.
 pub struct Link {
     /// HCI handle.
@@ -211,16 +214,23 @@ impl Host {
         });
     }
 
-    /// The person's answer.
-    /// The number the person typed for [`Ask::Type`] (LE passkey entry).
+    /// The number the person typed for [`Ask::Type`].
     pub(crate) fn typed(&mut self, token: u32, passkey: u32) {
         let at = self
             .links
             .iter()
             .position(|l| l.pairing.is_some_and(|p| p.0 == token));
-        let Some(i) = at.filter(|&i| self.links[i].le) else {
+        let Some(i) = at else { return };
+        if !self.links[i].le {
+            let a = self.links[i].addr;
+            if self.links[i].peer_io == TYPING && passkey < 1_000_000 {
+                let p = [&a.bytes[..], &passkey.to_le_bytes()].concat();
+                self.cmd(op::USER_PASSKEY_REPLY, &p);
+            } else {
+                self.answer(token, false);
+            }
             return;
-        };
+        }
         let outs = self.links[i]
             .smp
             .as_mut()
@@ -229,6 +239,7 @@ impl Host {
         self.smp_outs(i, outs);
     }
 
+    /// The person's answer.
     pub(crate) fn answer(&mut self, token: u32, accept: bool) {
         let Some(i) = self
             .links
@@ -245,6 +256,9 @@ impl Host {
                 .map(|s| s.answer(accept))
                 .unwrap_or_default();
             self.smp_outs(i, outs);
+        } else if self.links[i].peer_io == TYPING {
+            // only a number is a yes
+            self.cmd(op::USER_PASSKEY_NEG_REPLY, &addr.bytes);
         } else if self.links[i].peer_io != 0xfe {
             // 0xfe marks a passkey notification: nothing to reply, a "no" disconnects.
             let o = if accept {
@@ -422,7 +436,19 @@ impl Host {
         for id in l.hid.inputs {
             self.up.push(Up::InputRemoved { id });
         }
-        if l.pairing.is_some() || l.smp.as_ref().is_some_and(|s| s.active()) {
+        if self.type_for == Some((l.addr, true)) {
+            // the device hung up on our "no": connect again and pair as the keyboard
+            let a = l.addr;
+            self.want = None;
+            if self.begin(a, Want::Pair).is_ok() {
+                self.type_for = Some((a, false));
+                self.up.push(Up::Changed);
+                return;
+            }
+            self.type_for = None;
+            let reason = reason::UNSPECIFIED;
+            self.up.push(Up::Paired { addr: a, reason });
+        } else if l.pairing.is_some() || l.smp.as_ref().is_some_and(|s| s.active()) {
             self.finish_want(&l.addr, reason::UNSPECIFIED);
         }
         self.up.push(Up::Changed);

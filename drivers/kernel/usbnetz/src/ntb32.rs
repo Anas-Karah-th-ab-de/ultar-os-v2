@@ -1,17 +1,17 @@
 //! CDC-NCM 1.0 mit 32-Bit-Bündeln (NTB32, §3.2.2/§3.3.2): Kopf NTH32 („ncmh“, Länge 16) mit
-//! 32-Bit-Blocklänge und -Tabellenversatz, Tabellen NDP32 („ncm0“ ohne CRC) mit Einträgen zu je
+//! 32-Bit-Blocklänge und -Tabellenversatz, Tabellen NDP32 („ncm0“ ohne, „ncm1“ mit CRC-32) mit Einträgen zu je
 //! 8 Byte (Versatz, Länge). Ein Gerät spricht NTB32 nur, wenn der Treiber es mit `SET_NTB_FORMAT`
 //! verlangt; [`rahmen_alle`] liest beide Formate nach der Kennung des Kopfes, damit ein Gerät, das
 //! von sich aus NTB32 schickt, nicht still verworfen wird.
 
 use crate::ncm::{self, Fehler, RAHMEN_JE_BUENDEL};
-use crate::{RAHMEN_MAX, RAHMEN_MIN};
 use alloc::vec::Vec;
 
 /// Format der Bündel setzen (§6.2.6; Wert 0 = NTB16, 1 = NTB32).
 pub const SET_NTB_FORMAT: u8 = 0x84;
 const NTH32: &[u8; 4] = b"ncmh";
 const NDP32_OHNE_CRC: &[u8; 4] = b"ncm0";
+const NDP32_MIT_CRC: &[u8; 4] = b"ncm1";
 const NTH32_LAENGE: usize = 16;
 const TABELLEN_MAX: usize = 8;
 
@@ -48,9 +48,11 @@ pub fn rahmen(ntb: &[u8]) -> Result<Vec<(usize, usize)>, Fehler> {
             return Err(Fehler::Tabelle);
         }
         gesehen.push(tabelle);
-        if &ntb[tabelle..tabelle + 4] != NDP32_OHNE_CRC {
-            return Err(Fehler::Tabelle);
-        }
+        let crc = match &ntb[tabelle..tabelle + 4] {
+            k if k == NDP32_OHNE_CRC => false,
+            k if k == NDP32_MIT_CRC => true,
+            _ => return Err(Fehler::Tabelle),
+        };
         let laenge = le16(ntb, tabelle + 4) as usize;
         if laenge < 32 || !laenge.is_multiple_of(8) || tabelle + laenge > ntb.len() {
             return Err(Fehler::Tabelle);
@@ -61,10 +63,10 @@ pub fn rahmen(ntb: &[u8]) -> Result<Vec<(usize, usize)>, Fehler> {
             if at == 0 || len == 0 {
                 break;
             }
-            let passt = at >= NTH32_LAENGE && at.checked_add(len).is_some_and(|e| e <= ntb.len());
-            if passt && (RAHMEN_MIN..=RAHMEN_MAX).contains(&len) && out.len() < RAHMEN_JE_BUENDEL {
-                out.push((at, len));
+            if at < NTH32_LAENGE || out.len() >= RAHMEN_JE_BUENDEL {
+                continue;
             }
+            out.extend(ncm::eintrag(ntb, at, len, crc));
         }
         tabelle = naechste;
     }
@@ -130,6 +132,25 @@ mod tests {
         let mut n16 = [0u8; 2048];
         let n = ncm::buendel(1, &a, &mut n16).unwrap();
         assert_eq!(rahmen_alle(&n16[..n]).unwrap(), vec![(12, 60)]);
+    }
+
+    #[test]
+    fn eine_tabelle_mit_pruefsummen_prueft_jeden_rahmen_fuer_sich() {
+        let mit = |fuell: u8| {
+            let mut r = vec![fuell; 100];
+            r.extend_from_slice(&ncm::crc32(&r).to_le_bytes());
+            r
+        };
+        let (a, b) = (mit(1), mit(2));
+        let mut ntb = Vec::new();
+        buendel(1, &[&a, &b], &mut ntb);
+        let tab = le32(&ntb, 12) as usize;
+        ntb[tab..tab + 4].copy_from_slice(b"ncm1");
+        let r = rahmen_alle(&ntb).unwrap();
+        assert_eq!(r.iter().map(|r| r.1).collect::<Vec<_>>(), vec![100, 100]);
+        // ein Bit im ersten Rahmen: er fällt weg, der zweite gilt
+        ntb[r[0].0 + 5] ^= 0x10;
+        assert_eq!(rahmen_alle(&ntb).unwrap(), vec![r[1]]);
     }
 
     #[test]

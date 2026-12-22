@@ -259,6 +259,9 @@ pub struct Host {
     /// Controller version (HCI version, manufacturer), once read.
     pub version: Option<(u8, u16)>,
     pub(crate) want: Option<(Addr, Want, u64)>,
+    /// BR/EDR: a device that only shows a number, so the person types it here: our IO
+    /// capability for it is "keyboard"; `true`: the pairing is started again with it.
+    pub(crate) type_for: Option<(Addr, bool)>,
     /// Wishes that wait for the running one (several devices paired one after the other).
     pub(crate) queued: VecDeque<(Addr, Want)>,
     pub(crate) next_token: u32,
@@ -293,6 +296,7 @@ impl Host {
             name_busy: None,
             version: None,
             want: None,
+            type_for: None,
             queued: VecDeque::new(),
             next_token: 0,
         };
@@ -552,7 +556,7 @@ impl Host {
         }
     }
 
-    fn begin(&mut self, a: Addr, want: Want) -> Result<(), Refusal> {
+    pub(crate) fn begin(&mut self, a: Addr, want: Want) -> Result<(), Refusal> {
         // No bond and no link that would end in nothing (the person would see "paired" or
         // "connected" and hear no sound).
         let usable = match self.devices.get(&a) {
@@ -701,6 +705,7 @@ impl Host {
     }
 
     pub(crate) fn finish_want(&mut self, a: &Addr, reason: u8) {
+        self.type_for = self.type_for.filter(|t| t.0 != *a);
         if let Some((w, kind, _)) = self.want {
             if w == *a {
                 self.want = None;

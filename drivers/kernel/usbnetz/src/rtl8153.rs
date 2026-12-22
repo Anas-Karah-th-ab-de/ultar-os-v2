@@ -8,8 +8,7 @@
 //! * Empfang ([`empfang`]): ein Bulk-IN-Bündel trägt Rahmen hintereinander, jeder mit 24 Byte
 //!   Beschreibung davor (Länge mit CRC in Bit 0–14 des ersten Worts) und auf 8 Byte aufgefüllt.
 //! * Senden ([`sendekopf`]): 8 Byte Beschreibung (Länge, erstes und letztes Stück).
-//! * Einrichten ([`einrichten`]): Empfangsfilter, Empfang und Senden an – **mindestens**: die
-//!   Energiespar-, Firmware- und Abgleichschritte des Linux-Treibers fehlen.
+//! * In Betrieb nehmen: [`crate::start`].
 //! * Verbindung ([`verbindung`]): Register `PLA_PHYSTATUS`; die Meldung am Interrupt-Endpunkt
 //!   ([`meldung_verbindung`]) sagt nur, dass es nachzulesen ist.
 
@@ -32,12 +31,10 @@ pub const PLA: u16 = 0x0100;
 pub const USB: u16 = 0x0000;
 /// MAC-Adresse (6 Byte, als 8 gelesen).
 pub const PLA_IDR: u16 = 0xc000;
-const PLA_RCR: u16 = 0xc010;
-/// Empfangsfilter: eigene Adresse, Gruppen, Rundrufe.
-const RCR_WERT: u32 = 0x02 | 0x04 | 0x08;
-const PLA_CR: u16 = 0xe813;
-const CR_RE: u8 = 0x08;
-const CR_TE: u8 = 0x04;
+/// Empfangsfilter.
+pub const PLA_RCR: u16 = 0xc010;
+/// Empfang und Senden an, Zurücksetzen.
+pub const PLA_CR: u16 = 0xe813;
 /// Zustand der PHY (1 Byte).
 pub const PLA_PHYSTATUS: u16 = 0xe908;
 const FULL_DUP: u8 = 0x01;
@@ -84,17 +81,6 @@ pub fn schreiben(bereich: u16, adresse: u16, wert: u32, breite: u8) -> Option<Sc
         index: bereich | freigabe,
         daten,
     })
-}
-
-/// Die Einrichtungsfolge: Empfangsfilter setzen, dann Empfang und Senden an.
-pub fn einrichten() -> Vec<Schreiben> {
-    [
-        schreiben(PLA, PLA_RCR, RCR_WERT, 4),
-        schreiben(PLA, PLA_CR, (CR_RE | CR_TE) as u32, 1),
-    ]
-    .into_iter()
-    .flatten()
-    .collect()
 }
 
 /// Die MAC-Adresse aus dem gelesenen `PLA_IDR` (8 Byte); `None` für Gruppen- oder Nulladressen.
@@ -191,7 +177,6 @@ mod tests {
             "über das Wort hinaus"
         );
         assert!(schreiben(PLA, 0xe810, 0, 3).is_none());
-        assert_eq!(einrichten().len(), 2);
     }
 
     #[test]
