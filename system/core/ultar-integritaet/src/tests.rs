@@ -50,7 +50,7 @@ struct Xor;
 impl Chiffre for Xor {
     fn verschluesseln(&self, lba: u64, buf: &mut [u8]) {
         for (i, s) in buf.chunks_mut(SEKTOR).enumerate() {
-            let k = (lba + i as u64) as u8 ^ 0xA5;
+            let k = (lba + i as u64) as u8 ^ 0xA5 ^ (lba >> 56) as u8;
             s.iter_mut().for_each(|b| *b ^= k);
         }
     }
@@ -103,7 +103,7 @@ fn aufbau_und_nutzbare_sektoren() {
 fn kopf_nur_mit_dem_schluessel() {
     let k = Schluessel::ableiten(&[7u8; 64]);
     let s = kopf(&k, 1234);
-    assert_eq!(kopf_pruefen(&k, &s), Some(1234));
+    assert_eq!(kopf_pruefen(&k, &s).map(|x| x.logisch), Some(1234));
     assert!(hat_kennung(&s));
     assert_eq!(kopf_pruefen(&Schluessel::ableiten(&[8u8; 64]), &s), None);
     let mut t = s;
@@ -121,23 +121,26 @@ fn schreiben_und_lesen_ueber_gruppengrenzen() {
     let n = d.sektoren();
     // never written: zeros
     let mut b = vec![1u8; 3 * SEKTOR];
-    d.lesen(&mut m, &Xor, 10, &mut b).unwrap();
+    d.lesen(&mut m, &Xor, 10, &mut b, &mut []).unwrap();
     assert!(b.iter().all(|x| *x == 0));
     for (lba, len) in [(0u64, 1usize), (14, 5), (30, 20), (n - 4, 4)] {
         let data = muster(lba, len);
         let mut z = vec![0u8; data.len()];
         d.schreiben(&mut m, &Xor, lba, &data, &mut z).unwrap();
         let mut back = vec![0u8; data.len()];
-        d.lesen(&mut m, &Xor, lba, &mut back).unwrap();
+        d.lesen(&mut m, &Xor, lba, &mut back, &mut []).unwrap();
         assert_eq!(back, data, "{lba}+{len}");
         // the disk holds no plain text of what was written
         assert!(!m.s.windows(SEKTOR).any(|w| w == &data[..SEKTOR]));
     }
     // outside, partial sectors, small scratch
     let mut b = vec![0u8; SEKTOR];
-    assert_eq!(d.lesen(&mut m, &Xor, n, &mut b), Err(Fehler::Ausserhalb));
     assert_eq!(
-        d.lesen(&mut m, &Xor, 0, &mut b[..100]),
+        d.lesen(&mut m, &Xor, n, &mut b, &mut []),
+        Err(Fehler::Ausserhalb)
+    );
+    assert_eq!(
+        d.lesen(&mut m, &Xor, 0, &mut b[..100], &mut []),
         Err(Fehler::Ausserhalb)
     );
     let mut z = vec![0u8; 10];
@@ -158,17 +161,17 @@ fn geaenderte_daten_und_marken_werden_erkannt() {
     m.s[a] ^= 0x10;
     let mut b = vec![0u8; 4 * SEKTOR];
     assert_eq!(
-        d.lesen(&mut m, &Xor, 20, &mut b),
+        d.lesen(&mut m, &Xor, 20, &mut b, &mut []),
         Err(Fehler::Manipuliert(22))
     );
     m.s[a] ^= 0x10;
-    d.lesen(&mut m, &Xor, 20, &mut b).unwrap();
+    d.lesen(&mut m, &Xor, 20, &mut b, &mut []).unwrap();
     // one bit of its mark
     let e = marken_sektor(21) as usize * SEKTOR + (21 % JE_GRUPPE) as usize * EINTRAG + 3;
     m.s[e] ^= 1;
     m.s[e + MARKE] ^= 1;
     assert_eq!(
-        d.lesen(&mut m, &Xor, 20, &mut b),
+        d.lesen(&mut m, &Xor, 20, &mut b, &mut []),
         Err(Fehler::Manipuliert(21))
     );
     m.s[e] ^= 1;
@@ -181,13 +184,13 @@ fn geaenderte_daten_und_marken_werden_erkannt() {
     let s: Vec<u8> = m.s[von..von + SEKTOR].to_vec();
     m.s[nach..nach + SEKTOR].copy_from_slice(&s);
     assert_eq!(
-        d.lesen(&mut m, &Xor, 20, &mut b),
+        d.lesen(&mut m, &Xor, 20, &mut b, &mut []),
         Err(Fehler::Manipuliert(23))
     );
     // another key never reads it
     let fremd = Integritaet::neu(Schluessel::ableiten(&[9u8; 64]), d.sektoren());
     assert!(matches!(
-        fremd.lesen(&mut m, &Xor, 20, &mut b[..SEKTOR]),
+        fremd.lesen(&mut m, &Xor, 20, &mut b[..SEKTOR], &mut []),
         Err(Fehler::Manipuliert(20))
     ));
 }
@@ -206,12 +209,12 @@ fn stromausfall_zwischen_marke_und_daten_laesst_den_alten_stand_lesbar() {
     );
     m.strom = None;
     let mut b = vec![0u8; SEKTOR];
-    d.lesen(&mut m, &Xor, 5, &mut b).unwrap();
+    d.lesen(&mut m, &Xor, 5, &mut b, &mut []).unwrap();
     assert_eq!(b, alt, "old content still readable");
     // the next write is normal again
     let neu_ = muster(42, 1);
     d.schreiben(&mut m, &Xor, 5, &neu_, &mut z).unwrap();
-    d.lesen(&mut m, &Xor, 5, &mut b).unwrap();
+    d.lesen(&mut m, &Xor, 5, &mut b, &mut []).unwrap();
     assert_eq!(b, neu_);
 }
 
@@ -229,7 +232,7 @@ fn ein_aelterer_stand_als_der_vorige_wird_erkannt() {
     m.s[a..a + SEKTOR].copy_from_slice(&erster);
     let mut b = vec![0u8; SEKTOR];
     assert_eq!(
-        d.lesen(&mut m, &Xor, 7, &mut b),
+        d.lesen(&mut m, &Xor, 7, &mut b, &mut []),
         Err(Fehler::Manipuliert(7))
     );
 }
@@ -242,7 +245,7 @@ fn geleerte_marke_liest_nullen_nicht_fremden_inhalt() {
     let e = marken_sektor(3) as usize * SEKTOR + 3 * EINTRAG;
     m.s[e..e + EINTRAG].fill(0);
     let mut b = vec![1u8; SEKTOR];
-    d.lesen(&mut m, &Xor, 3, &mut b).unwrap();
+    d.lesen(&mut m, &Xor, 3, &mut b, &mut []).unwrap();
     assert!(
         b.iter().all(|x| *x == 0),
         "an emptied entry reads as an empty sector"
@@ -261,6 +264,163 @@ fn kosten_je_gruppe() {
     assert_eq!((m.reads, m.writes), (1, 2));
     let mut b = vec![0u8; data.len()];
     m.reads = 0;
-    d.lesen(&mut m, &Xor, 0, &mut b).unwrap();
+    d.lesen(&mut m, &Xor, 0, &mut b, &mut []).unwrap();
     assert_eq!(m.reads, 2);
+}
+
+/// The marks on the disk do not depend on how HMAC is computed: one mark made with Python's `hmac`.
+#[test]
+fn marke_wie_hmac_sha256_von_aussen() {
+    let ct: Vec<u8> = (0..SEKTOR).map(|i| (i * 7) as u8).collect();
+    let k = Schluessel::ableiten(&[7u8; 64]);
+    let hex: String = k
+        .marke(12345, &ct)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect();
+    assert_eq!(hex, "2b9155ff0a25e51947e809dcfd6edd6b");
+}
+
+const GROSS: u64 = 1 + 40 * GRUPPE;
+
+fn gross() -> (Mem, Integritaet) {
+    let k = Schluessel::ableiten(&[7u8; 64]);
+    (Mem::new(GROSS), Integritaet::neu(k, nutzbar(GROSS)))
+}
+
+/// Reading and writing in one piece gives the same disk and the same content as group by group, for
+/// every start in a group, lengths beyond one window, and any scratch size.
+#[test]
+fn am_stueck_wie_je_gruppe() {
+    let (mut a, d) = gross();
+    let (mut b, _) = gross();
+    for (r, (lba, n)) in (0..JE_GRUPPE)
+        .flat_map(|s| [(s, 1u64), (s, 16), (s, 33), (s + 100, 300), (s, 600)])
+        .enumerate()
+    {
+        let data = muster(lba + r as u64, n as usize);
+        let mut z = vec![0u8; data.len()];
+        d.schreiben(&mut a, &Xor, lba, &data, &mut z).unwrap();
+        let mut z = vec![0u8; platz_schreiben(lba, n)];
+        d.schreiben(&mut b, &Xor, lba, &data, &mut z).unwrap();
+        assert!(a.s == b.s, "disk differs after {lba}+{n}");
+        for platz in [0, 511, GRUPPE as usize * SEKTOR, platz_lesen(lba, n)] {
+            let mut back = vec![0u8; data.len()];
+            d.lesen(&mut b, &Xor, lba, &mut back, &mut vec![0u8; platz])
+                .unwrap();
+            assert!(back == data, "{lba}+{n} scratch {platz}");
+        }
+    }
+}
+
+#[test]
+fn am_stueck_erkennt_jede_aenderung() {
+    let (mut m, d) = gross();
+    let (lba, n) = (5u64, 300u64);
+    let data = muster(lba, n as usize);
+    let mut z = vec![0u8; platz_schreiben(lba, n)];
+    d.schreiben(&mut m, &Xor, lba, &data, &mut z).unwrap();
+    let mut b = vec![0u8; data.len()];
+    let mut z = vec![0u8; platz_lesen(lba, n)];
+    for l in lba..lba + n {
+        let a = daten_sektor(l) as usize * SEKTOR + (l as usize * 13) % SEKTOR;
+        m.s[a] ^= 1;
+        assert_eq!(
+            d.lesen(&mut m, &Xor, lba, &mut b, &mut z),
+            Err(Fehler::Manipuliert(l))
+        );
+        m.s[a] ^= 1;
+    }
+    d.lesen(&mut m, &Xor, lba, &mut b, &mut z).unwrap();
+    assert!(b == data);
+}
+
+/// The power goes before every single write of an overwrite in one piece: each sector still reads as
+/// its old or its new content (mark before data in every group, as without the window).
+#[test]
+fn stromausfall_an_jeder_stelle_am_stueck() {
+    let (lba, n) = (5u64, 60u64);
+    let (alt, neu_) = (muster(1, n as usize), muster(2, n as usize));
+    let mut z = vec![0u8; platz_schreiben(lba, n)];
+    let mut fenster = vec![0u8; platz_lesen(lba, n)];
+    let mut abbrueche = 0;
+    for stelle in 0.. {
+        let (mut m, d) = gross();
+        d.schreiben(&mut m, &Xor, lba, &alt, &mut z).unwrap();
+        m.strom = Some(stelle);
+        let fertig = d.schreiben(&mut m, &Xor, lba, &neu_, &mut z).is_ok();
+        m.strom = None;
+        let mut b = vec![0u8; alt.len()];
+        d.lesen(&mut m, &Xor, lba, &mut b, &mut fenster).unwrap();
+        for (i, s) in b.chunks(SEKTOR).enumerate() {
+            let r = i * SEKTOR..(i + 1) * SEKTOR;
+            let ganz = s == &alt[r.clone()] || s == &neu_[r];
+            assert!(ganz, "cut {stelle}, sector {i}");
+        }
+        if fertig {
+            assert!(b == neu_);
+            break;
+        }
+        abbrueche += 1;
+    }
+    assert_eq!(abbrueche, 2 * 5, "five groups, two writes each");
+}
+
+#[test]
+fn kosten_am_stueck() {
+    let (mut m, d) = gross();
+    let n = 15 * JE_GRUPPE;
+    let data = muster(0, n as usize);
+    let mut z = vec![0u8; platz_schreiben(0, n)];
+    d.schreiben(&mut m, &Xor, 0, &data, &mut z).unwrap();
+    // the old marks in one read; the writes stay two per group
+    assert_eq!((m.reads, m.writes), (1, 30));
+    m.reads = 0;
+    let mut b = vec![0u8; data.len()];
+    d.lesen(&mut m, &Xor, 0, &mut b, &mut vec![0u8; platz_lesen(0, n)])
+        .unwrap();
+    assert_eq!(m.reads, 1, "30 without the window");
+    // the scratch is bounded however long the access is
+    assert_eq!(platz_lesen(0, 1 << 20), 15 * 17 * SEKTOR);
+    assert_eq!(platz_schreiben(3, 8), 8 * SEKTOR);
+}
+
+/// Head and marks taken away and the data sectors pushed together as in a segment without checksums:
+/// nothing of it decrypts there.
+#[test]
+fn ohne_marken_ist_der_inhalt_nicht_lesbar() {
+    let (mut m, d) = neu();
+    let data = muster(0, 40);
+    let mut z = vec![0u8; data.len()];
+    d.schreiben(&mut m, &Xor, 0, &data, &mut z).unwrap();
+    for l in 0..40u64 {
+        let mut s = vec![0u8; SEKTOR];
+        m.lesen(daten_sektor(l), &mut s).unwrap();
+        Xor.entschluesseln(l, &mut s);
+        assert_ne!(s, data[l as usize * SEKTOR..][..SEKTOR], "sector {l}");
+    }
+    // the tweaks of a segment with checksums lie beyond every sector number of one without
+    assert!(VERSATZ > (1 << 61) && VERSATZ.checked_add(1 << 61).is_some());
+}
+
+/// A segment of version 1 (tweak = sector number) is still read and written; other versions are not.
+#[test]
+fn fassung_1_wird_weiter_gelesen() {
+    let k = Schluessel::ableiten(&[7u8; 64]);
+    let alt = kopf_pruefen(&k, &kopf_fassung(&k, 64, 1)).unwrap();
+    assert_eq!((alt.logisch, alt.versatz), (64, 0));
+    assert_eq!(kopf_pruefen(&k, &kopf(&k, 64)).unwrap().versatz, VERSATZ);
+    assert_eq!(kopf_pruefen(&k, &kopf_fassung(&k, 64, 3)), None);
+    let d = Integritaet::oeffnen(k, alt);
+    let mut m = Mem::new(PHYS);
+    let data = muster(9, 2);
+    let mut z = vec![0u8; data.len()];
+    d.schreiben(&mut m, &Xor, 9, &data, &mut z).unwrap();
+    let mut roh = vec![0u8; SEKTOR];
+    m.lesen(daten_sektor(9), &mut roh).unwrap();
+    Xor.entschluesseln(9, &mut roh);
+    assert_eq!(roh, data[..SEKTOR]);
+    let mut b = vec![0u8; data.len()];
+    d.lesen(&mut m, &Xor, 9, &mut b, &mut []).unwrap();
+    assert_eq!(b, data);
 }

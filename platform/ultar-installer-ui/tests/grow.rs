@@ -91,6 +91,7 @@ fn data_image(dir: &Path, tgt: &Path, plan: &Plan, pass: Option<&str>) -> PathBu
                         &ultar_luks::pruefsumme::Xts(&xts),
                         0,
                         &mut plain,
+                        &mut [],
                     )
                     .expect("every mark matches");
                 bytes = plain;

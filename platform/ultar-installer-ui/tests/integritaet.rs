@@ -85,7 +85,7 @@ fn installs_encrypted_data_with_a_checksum_per_block() {
     // for byte (the ext4 path through the marks: `tests/grow.rs`); the disk holds ciphertext
     let mut back = vec![0u8; ((l - f + 1) * 512) as usize];
     integ
-        .lesen(&mut Seg(&mut dst, base), &x, 0, &mut back)
+        .lesen(&mut Seg(&mut dst, base), &x, 0, &mut back, &mut [])
         .expect("reads through the marks");
     let mut want = vec![0u8; back.len()];
     std::fs::File::open(&src)
@@ -103,7 +103,7 @@ fn installs_encrypted_data_with_a_checksum_per_block() {
     dst.read_exact_at(&mut b, at).unwrap();
     dst.write_all_at(&[b[0] ^ 0x40], at).unwrap();
     let mut one = vec![0u8; 512];
-    let r = integ.lesen(&mut Seg(&mut dst, base), &x, 300, &mut one);
+    let r = integ.lesen(&mut Seg(&mut dst, base), &x, 300, &mut one, &mut []);
     assert_eq!(r, Err(Fehler::Manipuliert(300)));
     std::fs::remove_dir_all(dir).unwrap();
 }

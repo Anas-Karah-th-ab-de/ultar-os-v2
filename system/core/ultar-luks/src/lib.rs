@@ -373,9 +373,9 @@ pub fn open(read: &mut Reader<'_>, passphrase: &[u8]) -> Result<Opened, Error> {
 pub fn open_bytes(meta: &[u8], passphrase: &[u8]) -> Result<Opened, Error> {
     open(
         &mut |at, buf| {
-            let at = at as usize;
-            let src = meta
-                .get(at..at + buf.len())
+            let src = usize::try_from(at)
+                .ok()
+                .and_then(|at| meta.get(at..at.checked_add(buf.len())?))
                 .ok_or(Error::Header("short metadata"))?;
             buf.copy_from_slice(src);
             Ok(())

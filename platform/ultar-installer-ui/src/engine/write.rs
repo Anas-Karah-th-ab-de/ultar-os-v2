@@ -220,7 +220,7 @@ fn copy_checked(
             .schreiben(&mut seg, &xts, off / 512, &buf[..n], &mut scratch)
             .map_err(fail)?;
         integ
-            .lesen(&mut seg, &xts, off / 512, &mut back[..n])
+            .lesen(&mut seg, &xts, off / 512, &mut back[..n], &mut [])
             .map_err(fail)?;
         if back[..n] != buf[..n] {
             return Err(EngineError::Verify(t.name));

@@ -120,3 +120,69 @@ fn recovery_keys_are_48_digits_in_groups() {
         .all(|g| g.len() == 6 && g.chars().all(|c| c.is_ascii_digit())));
     assert_eq!(crate::recovery_secret(&a).len(), 48);
 }
+
+/// Every value in the JSON area of `meta`, as paths.
+fn paths(v: &serde_json::Value, at: String, out: &mut Vec<String>) {
+    out.push(at.clone());
+    match v {
+        serde_json::Value::Object(o) => o
+            .iter()
+            .for_each(|(k, v)| paths(v, format!("{at}/{k}"), out)),
+        serde_json::Value::Array(a) => a
+            .iter()
+            .enumerate()
+            .for_each(|(i, v)| paths(v, format!("{at}/{i}"), out)),
+        _ => {}
+    }
+}
+
+/// The header lies unauthenticated on the disk and its checksum has no key: whoever has the disk can
+/// write any metadata. Each value replaced by hostile ones ends in an answer, never in a panic (the
+/// number of AF stripes once overflowed the area size and ran past the buffer).
+#[test]
+fn hostile_metadata_is_refused_without_a_panic() {
+    use serde_json::{json, Value};
+    let f = format(PASS, &Params::TEST).unwrap();
+    let area = &f.metadata[4096..HDR_SIZE as usize];
+    let end = area.iter().position(|b| *b == 0).unwrap();
+    let meta: Value = serde_json::from_slice(&area[..end]).unwrap();
+    let mut all = Vec::new();
+    paths(&meta, String::new(), &mut all);
+    assert!(all.iter().any(|p| p.ends_with("/af/stripes")));
+    let hostile = [
+        json!(0),
+        json!(1),
+        json!(1u64 << 58),
+        json!((1u64 << 58) + 4000),
+        json!(u64::MAX),
+        json!(u64::MAX.to_string()),
+        json!(-1),
+        json!(""),
+        json!("AAAA"),
+        json!(null),
+        json!([]),
+        json!({}),
+    ];
+    for p in &all {
+        for h in &hostile {
+            let mut m = meta.clone();
+            *m.pointer_mut(p).unwrap() = h.clone();
+            let mut bytes = f.metadata.clone();
+            for (at, magic) in [(0u64, MAGIC), (HDR_SIZE, header::MAGIC2)] {
+                let fields = header::Fields {
+                    magic,
+                    seqid: 1,
+                    offset: at,
+                    uuid: "0",
+                    salt: &[0u8; 64],
+                };
+                let copy = &mut bytes[at as usize..(at + HDR_SIZE) as usize];
+                header::write(copy, &fields, &m.to_string()).unwrap();
+            }
+            // values without a bearing on the key still open it: with the right one
+            if let Ok(o) = open_bytes(&bytes, PASS) {
+                assert_eq!(&o.key[..], &f.key[..], "{p} = {h}");
+            }
+        }
+    }
+}
