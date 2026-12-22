@@ -27,10 +27,14 @@ use alloc::format;
 use alloc::string::String;
 use alloc::vec::Vec;
 
+mod kopf;
 mod zeile;
+pub use kopf::{ipv4, Kopf};
 use zeile::proto_name;
 pub use zeile::{lesen, offen_zeile, sperre_zeile};
 
+/// Protokollnummer von ICMP (nur Sperren eines Ziels treffen es, es hat keine Ports).
+pub const ICMP: u8 = 1;
 /// Protokollnummer von TCP.
 pub const TCP: u8 = 6;
 /// Protokollnummer von UDP.
@@ -150,9 +154,18 @@ pub enum Ziel {
 
 /// Darf ein Rahmen, der über eine Netzkarte kam, überhaupt angesehen werden? Nie einer, der von der
 /// Loopback `127.0.0.0/8` zu kommen oder an sie zu gehen behauptet: das ist gefälscht (er träfe sonst
-/// Dienste und Verbindungen, die nur das Gerät selbst sieht).
+/// Dienste und Verbindungen, die nur das Gerät selbst sieht). Auch keiner mit einem Absender, den es
+/// nicht gibt: `0.0.0.0/8` (steht im Socket für „noch keine Gegenstelle“), eine Gruppe, der Rundruf
+/// oder der reservierte Bereich. Der DHCP-Client liest seine Rahmen vorher.
 pub fn von_karte_gueltig(quelle: [u8; 4], ziel: [u8; 4]) -> bool {
-    quelle[0] != 127 && ziel[0] != 127
+    !matches!(quelle[0], 0 | 127 | 224..=255) && ziel[0] != 127
+}
+
+/// Nimmt ein Socket, der an die Adresse `gebunden` gebunden ist, ein Paket an `ziel`? Ein an die
+/// Loopback gebundener nur, was an die Loopback ging: ein geöffneter Port macht ihn nicht von außen
+/// erreichbar.
+pub fn gebunden_fuer(gebunden: [u8; 4], ziel: [u8; 4]) -> bool {
+    gebunden[0] != 127 || ziel[0] == 127
 }
 
 pub(crate) fn maske(praefix: u8) -> u32 {

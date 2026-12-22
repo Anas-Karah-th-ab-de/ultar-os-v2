@@ -1,6 +1,6 @@
 # Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
 
-Stand: 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät nicht belegt
+Stand: 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
 
 ## Zweck
 
@@ -48,6 +48,43 @@ Code: `kernel/ultar-kern/src/iommu/dma.rs`, `iommu/fault.rs`, `driver.rs`, `devi
 
 ## Verhalten und Grenzen
 
+### Matrix: wo ein Treiber läuft und was ein Absturz bedeutet (22.12.2026, am Code gelesen)
+
+Gemeinsam für **jeden Treiber als Prozess** (`svcdev/pci.rs`, `pci/abbau.rs`, Dienstdateien `rootfs/etc/ultar/services/`):
+eigener Benutzer, Recht `device_handle` und Gerätefenster (`geraete`), Filter `app`; Binden nur, wenn DMA-Domäne **und**
+Interrupt-Remapping (IR) für das Gerät aktiv sind, sonst `EPERM`; Absturz → Bus-Master und Meldungen aus, Warten auf
+Ausstehendes, FLR (sonst PM-Reset), Puffer aus der Domäne, Neustart durch `ultar-init` (200 ms bis 30 s, nach zehn
+kurzen Läufen aufgegeben). Gemeinsam für **jeden Treiber im Kern**: volle Kernrechte, eigene DMA-Domäne (auf echter
+Hardware ohne IOMMU bindet er nicht), IR nur, wenn jede Einheit es kann; ein Panik-Fehler im Treiber hält **das ganze
+System** an, einen Neustart des Treibers gibt es nicht.
+
+Belegstufe: höchste Stufe, auf der **Absturz und Neustart** gelaufen sind (Quelle `TREIBER-STAND.md` Abschnitt 0);
+alle Läufe sind älter als der heutige `main`, die QEMU-Läufe wiederholt die CI, soweit dort eingetragen.
+
+| Treiber | Ort in der Vorgabe | als Prozess: Dienst (Benutzer), Gerätefenster | Rechte über `device_handle` hinaus | Beleg Absturz/Neustart |
+|---|---|---|---|---|
+| Intel E610 | Prozess (fest) | `netztreiber-e610` (857), `-e610-b` (858): `8086:57b0`, `57b1` | – | Gerät |
+| e1000e-Familie, igb (82576/I350) | Prozess, wo abgeschottet; sonst Kern (igb: keiner) | `netztreiber-e1000` (861), `-igb` (869): jede Intel-Netzkarte des Benutzermodus | – | QEMU |
+| RTL8139, vmxnet3 | Prozess, wo abgeschottet; sonst Kern | `-rtl8139` (867), `-vmxnet3` (868): nur ihre Kennungen | – | QEMU |
+| 8254x, virtio-net | Kern; Prozess mit Schalter | `netztreiber-e1000` (861); `netztreiber` (856): `1af4:1041`, `1000` | – | QEMU |
+| RTL8168/8169, übrige ixgbe | Kern; Prozess mit Schalter | `-rtl8168` (871), `-ixgbe` (872): jede Netzkarte des Herstellers | – | nicht getestet |
+| WLAN BE200 | Kern; Prozess mit Schalter | `wlantreiber` (874): jede Intel-Netzkarte | – | Gerät |
+| xHCI und USB-Klassen | Kern; Prozess mit Schalter | `usbtreiber` (862), `-b` (875): jeder Intel-USB-Controller, `1b36:000d` | `input_inject` | Gerät |
+| HDA, AC'97 | Kern; Prozess mit Schalter | `tontreiber` (863): jeder Intel-Ton-Controller | – | Gerät (HDA), QEMU |
+| NVMe, AHCI, virtio-blk, SDHCI, IDE | Kern; Prozess mit Schalter | kein Dienst: Kernkonsole oder Bau `startplatte` (`block-bruecke.md`) | – | QEMU |
+| virtio-gpu, Standard-VGA | Kern; Prozess mit Schalter | `anzeigetreiber` (870): `1af4:1050`, `1234:1111` | – | QEMU |
+| Intel NPU | Kern; Prozess mit Schalter | `npu-treiber` (876): `8086:7d1d`, `ad1d` | – | nicht getestet |
+| USB4 | Kern; Prozess mit Schalter | `usb4treiber` (873): jeder Intel-USB-Controller | – | nicht getestet |
+| virtio-rng | Kern; Prozess mit Schalter | `zufallsquelle` (855): `1af4:1044` | – | QEMU |
+| Intel-Anzeige, Intel-Grafik, NVIDIA (Erkennung), SMBus, PS/2 | Kern | nicht gebaut | alle Kernrechte | nicht implementiert |
+
+„Schalter“ ist `\ultar\treiberprozess` auf der Startpartition (höchstens vier Kennungen). Grenzen der Abschottung:
+ein Fenster „jede Netzkarte des Herstellers“ lässt einen Netztreiber auch eine **freie** andere Netzkarte desselben
+Herstellers binden, die der Kern dem Benutzermodus überlässt (nie eine gehaltene, nie eine des Kerns); ein
+Treiberprozess kann wie jeder Dienst Internet-Sockets öffnen (`kernel-isolation.md`, „Firewall“).
+
+### Kerntreiber im Einzelnen
+
 Stand je Treiber (Code-Durchsicht 06.12.2026; „Fehlerfälle“ = Host-Tests, deren Name einen Fehler, eine
 Zeitüberschreitung oder eine Ablehnung prüft):
 
@@ -92,13 +129,14 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   ein über mehrere Deskriptoren geteilter Rahmen wird ganz verworfen. Nicht geprüft: Deskriptoren aus
   USB-Steuerübertragungen, AHCI, vmxnet3, WLAN, virtio-gpu. Plan für Treiber im Benutzermodus:
   `architecture/adr-treiber-benutzermodus.md`.
-* **Abschalten zur Laufzeit** gibt es nur für virtio-net, e1000/e1000e und vmxnet3 (und für USB-Geräte hinter dem
-  xHCI). Alle anderen Treiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
-* **Reset zur Laufzeit** (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
+* **Abschalten zur Laufzeit** (Kerntreiber) gibt es nur für virtio-net, e1000/e1000e, vmxnet3, RTL8139 und RTL8168
+  (und für USB-Geräte hinter dem xHCI). Alle anderen Kerntreiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
+* **Reset zur Laufzeit** im Kerntreiber (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
   NPU-Firmware und GPU-Warteschlangen. NVMe, AHCI, HDA, Netz und xHCI melden Fehler, setzen aber nicht zurück.
 * **PCIe:** AER wird nur als Fähigkeit gelistet, nicht ausgewertet; kein Hotplug außer USB4-Simulation.
 * **Unterbrechungs-Umleitung** (VT-d Interrupt Remapping): seit 10.12.2026 an, wenn jede Einheit sie bietet;
-  ein Gerät löst nur seine eigenen Einträge aus (`iommu.md`). Am Gerät nicht belegt.
+  ein Gerät löst nur seine eigenen Einträge aus (`iommu.md`). Am Beelink eingeschaltet abgelesen (10.12.2026); dass sie
+  dort eine fremde Nachricht abweist, ist nicht belegt.
 
 ## Prüfung
 

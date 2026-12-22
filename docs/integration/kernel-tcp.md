@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 13 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 22.12.2026 (Handschlag und Bruchstücke, Zweig `offen/inv-kern`) / 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 15 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -49,6 +49,11 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   HW-9 T1: Arti gibt einer Tor-Verbindung 5 s für TCP, TLS und Tor-Handshake zusammen); danach Staufenster ein Segment. Beantwortet die Gegenstelle die Proben eines
   geschlossenen Fensters, bleibt die Verbindung (Probe höchstens alle 6,4 s) und das Staufenster unberührt.
   Keine SACK, keine Zeitstempel, kein Aufblähen des Fensters während der Erholung.
+* **Halboffen:** solange die Gegenstelle unser SYN-ACK nicht genau bestätigt hat, werden ihre Daten und ihr FIN
+  verworfen (RFC 9293 §3.10.7.4, `ultar_tcp::completes_handshake`, seit 22.12.2026). Vorher nahm der Kern sie an; die
+  Verbindung stand dann in CLOSE-WAIT, ohne je in die Annahme-Warteschlange zu kommen.
+* **IP-Bruchstücke** werden verworfen (seit 22.12.2026): der Kern setzt nicht zusammen. Vorher kam das erste Stück als
+  gekürztes Datagramm an. Prüfsummen von TCP und UDP prüft der Empfang nicht (nur die der Echo-Antworten).
 * **Bestätigen:** Daten in Reihenfolge bestätigt eine Bestätigung am Ende jeder Runde der Netzabfrage
   (`poll_network`, bis 64 Rahmen je Karte) – wie ein Empfänger, der Segmente zusammenfasst; ein Segment
   nach einer Lücke, eine Wiederholung, das Schließen einer Lücke und FIN sofort (RFC 5681 §4.2). Öffnet ein
@@ -68,7 +73,7 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 ## Prüfung
 
 ```bash
-cargo test --manifest-path drivers/kernel/tcp/Cargo.toml          # 13 Tests (Optionen, Umrechnung, Staukontrolle)
+cargo test --manifest-path drivers/kernel/tcp/Cargo.toml          # 15 Tests (Optionen, Umrechnung, Staukontrolle, Handschlag)
 NETZ_NICS=virtio bash tools/kern-test/netz-e2e.sh                  # u. a. 512 KiB in einem write, 3 MiB an einen späten Leser
 IMG=out/ultar-kern-esp.img TAG=a [LOSS=1] [BUF_US=5000] bash tools/kern-test/tcp-tap.sh   # Linux als Gegenstelle, root
 ```

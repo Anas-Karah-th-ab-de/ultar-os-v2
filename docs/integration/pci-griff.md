@@ -178,8 +178,8 @@ USB-Netzadapter (CDC-ECM oder RNDIS) über die Rahmenbrücke an.
 0x5550_430c–0f, Bit 62 der `read`-Maske), vor die `svcdev/pcm.rs` den Knoten `/dev/ultar/pcm` legt; der Geräteteil
 `fffd` im Gerätefenster steht für jeden HDA-Controller des Herstellers und seit 18.12.2026 auch für jeden AC'97-Controller
 (Klasse 04/01; `window.rs` `ANY_SOUND`); wie beim USB-Controller wird ein vom Schalter genannter Ton-Controller nur abgegeben, wenn der Kern ihn abschotten kann. Seit 18.12.2026 hat
-die Brücke einen zweiten Platz für die USB-Tonkarte hinter einem USB-Controller als Prozess (`/dev/ultar/pcm-usb0`,
-Abmelden beim Abziehen mit `UPCI_SND_DETACH` 0x5550_4316; `usb-treiber.md`). Ebenso neu die Kamerabrücke
+die Brücke einen zweiten Platz für die USB-Tonkarte hinter einem USB-Controller als Prozess (`/dev/ultar/pcm-usb0`, seit 21.12.2026 bis
+vier Plätze `pcm-usb<N>`, die Kartennummer des Prozesses in Bit 16–19 der Anfrage; Abmelden beim Abziehen mit `UPCI_SND_DETACH` 0x5550_4316; `usb-treiber.md`). Ebenso neu die Kamerabrücke
 `svcdev/pci/kamera.rs` (`UPCI_CAM_ATTACH/STATE/DELIVER/DETACH` 0x5550_4317–1a, Bit 60 der `read`-Maske) für die
 Kamera hinter einem USB-Controller als Prozess vor `/dev/ultar/kamera`; nur ein USB-Host-Controller darf sie anmelden. Ebenso
 die Bluetooth-Brücke `svcdev/pci/hci.rs` (`UPCI_HCI_ATTACH/DELIVER/FETCH/DETACH` 0x5550_431b–1e, Bit 59 der

@@ -29,3 +29,11 @@ pub const MSS: u32 = 1460;
 pub fn before(a: u32, b: u32) -> bool {
     (a.wrapping_sub(b) as i32) < 0
 }
+
+/// Whether a segment ends the handshake of a connection that answered a SYN (SYN-RECEIVED): it
+/// acknowledges exactly our SYN (`snd_nxt`). Anything else is dropped before its data or its FIN
+/// is looked at (RFC 9293 §3.10.7.4): taken from a half-open connection, a FIN would move it to
+/// CLOSE-WAIT without ever reaching the accept queue – nobody could close it again.
+pub fn completes_handshake(has_ack: bool, ack: u32, snd_nxt: u32) -> bool {
+    has_ack && ack == snd_nxt
+}

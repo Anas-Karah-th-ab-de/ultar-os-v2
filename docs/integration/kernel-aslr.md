@@ -56,7 +56,7 @@ or with another relocation type – the kernel stays where the firmware put it a
 `kaslr AUS (…)` with the reason. The file `\ultar\kaslr` with `aus` on the start partition switches the move off
 (a firmware that does not run loader code it allocated).
 
-Limits: physical placement only (the kernel runs identity-mapped), granularity 2 MiB; the copy is below 4 GiB.
+Limits: physical placement only (the kernel runs identity-mapped), granularity 4 KiB (one page); the copy is below 4 GiB.
 A kernel information leak still reveals the place – the kernel prints no own addresses in the log or in `/proc`.
 
 ## Verification

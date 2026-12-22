@@ -228,3 +228,13 @@ fn mss_option_and_send_mss() {
     assert_eq!(send_mss(&[2, 3, 5, 0xb4]), DEFAULT_MSS, "wrong length");
     assert_eq!(mss_option(&[2, 4, 5]), None, "cut off");
 }
+
+#[test]
+fn only_the_acknowledgement_of_our_syn_ends_the_handshake() {
+    assert!(crate::completes_handshake(true, 1001, 1001));
+    assert!(crate::completes_handshake(true, 0, 0), "wrapped");
+    for ack in [0, 1000, 1002, u32::MAX] {
+        assert!(!crate::completes_handshake(true, ack, 1001), "{ack}");
+    }
+    assert!(!crate::completes_handshake(false, 1001, 1001), "no ACK bit");
+}

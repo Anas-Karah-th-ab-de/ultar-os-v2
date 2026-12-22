@@ -54,7 +54,8 @@ Abgezogen: die Platte bleibt in der Blockschicht, Aufträge enden sofort mit Feh
 Größe) geht es weiter.
 
 **Tonkarte (18.12.):** Eine Karte der Audio-Klasse 1.0 (Headset, USB-Lautsprecher, Mikrofon) meldet der Prozess über
-die Tonbrücke an; der Knoten bleibt im Kern: `/dev/ultar/pcm-usb0`, ohne Ausgabe `mic-usb0`, nie `/dev/ultar/pcm`
+die Tonbrücke an; der Knoten bleibt im Kern: `/dev/ultar/pcm-usb<N>`, ohne Ausgabe `mic-usb<N>` (bis 21.12.2026 nur
+`N` = 0, seither bis vier Karten über alle Controller), nie `/dev/ultar/pcm`
 (sonst verdeckte ein Headset die eingebaute Karte). Rechte, ein einziger Öffner und das Format (48 kHz, 16 Bit,
 Stereo) sind die des Knotens. Erst wenn ein Programm ihn öffnet, richtet der Prozess die isochronen Endpunkte ein
 (ohne Fehlerwiederholung, mit der Nutzlast je Dienstintervall), wählt die Einstellungen, setzt die Rate, wo die Karte
@@ -186,7 +187,7 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden; Bluetooth: Schnittst
   nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keine USB-Kamera; am Beelink mit
   C920 zu prüfen. Zwei Kameras an einem Controller: die zweite bleibt unbedient.
 * Tonkarte: Aufnahme nur im Rechner-Test der Umrechnung belegt (QEMUs `usb-audio` hat keinen Eingang); echtes Headset
-  am Gerät; nur eine Karte je Controller (`pcm-usb0`; der Kerntreiber bedient bis vier); High-Speed-Karten mit mehreren
+  am Gerät; höchstens vier Karten zusammen (`svcdev/pci/ton.rs` `MAX_USB`; mehrere zugleich am Gerätegriff nicht geprüft); High-Speed-Karten mit mehreren
   Paketen je Mikrorahmen geschrieben, nicht geprüft; Audio-Klasse 2.0 nur mit Rechner-Tests (siehe oben); ein Knoten ohne
   Treiber nach einem Absturz bleibt, bis die Karte wieder angemeldet wird.
 * Speicher: ein Medium je Controller, nur LUN 0, nur 512-Byte-Blöcke, höchstens 2 TiB, ein Befehl zu 4 KiB zur Zeit
