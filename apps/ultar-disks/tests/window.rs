@@ -291,7 +291,7 @@ fn the_format_question_stays_inside_a_phone_with_many_drives() {
     assert!(last.y + last.h > size.h, "{last:?}");
     press(&mut app, Target::Format("sd81".into()));
     app.ui.layout();
-    for target in [Target::Cancel, Target::Quick, Target::Full] {
+    for target in [Target::Name, Target::Cancel, Target::Go] {
         let r = app.ui.rect(app.button(&target).unwrap()).unwrap();
         assert!(
             r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y >= 0.0 && r.y + r.h <= size.h + 0.5,
