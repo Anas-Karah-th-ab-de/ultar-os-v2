@@ -12,7 +12,8 @@ abgebrochen, bevor ein Job lief). Der letzte vollständig grüne Lauf mit Kern-J
 meint unten diesen Lauf. Näher am heutigen Stand, aber rot: Lauf 51141912867 auf `0e6f559a9` (22.12., in `main` enthalten,
 mit #200–#213) – Kern-Job mit vier roten Toren (`NETZ-TREIBER` dreimal, `USB-TREIBER`; DNS-Prüfung des Netztests), die
 übrigen Tore dort grün, darunter `AB-TEST` 57, `SECUREBOOT` 59, `SEAL-E2E` 24 (TIS und CRB), `ANGRIFF`, `RECHTETEST`,
-`FILTERTEST`, `CRYPTTEST`. CI-Lage im Einzelnen: `STAND.md` Abschnitt 2.
+`FILTERTEST`, `CRYPTTEST`. Zwischen `0e6f559a9` und 7801fe52 ist unter `kernel/`, `drivers/` und in den Kern-Skripten nur das
+Prüfprogramm `nettest.c` geändert. CI-Lage im Einzelnen: `STAND.md` Abschnitt 2.
 
 **Neubewertung der Sicherheitsachsen 13.12.2026 (SA-4)** nach dem Audit SA-3 und seinen Behebungen (N-01, N-02, N-05,
 V-07 erster Schritt). Gerätebelege am Beelink G1 (Laborkern und Ferntest-Kern, `STAND.md` 1.0h): Zellen-root und
