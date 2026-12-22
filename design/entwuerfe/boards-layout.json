@@ -201,19 +201,5 @@
   "w": 1440,
   "h": 900,
   "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`)"
- },
- "CompactCameraMic.dc.html": {
-  "x": 0,
-  "y": 17960,
-  "w": 360,
-  "h": 800,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (Entscheidung 21.12.), Ablehnen = Video ohne Ton"
- },
- "CameraMic.dc.html": {
-  "x": 440,
-  "y": 17960,
-  "w": 1440,
-  "h": 900,
-  "title": "FREIGEGEBEN (Inhaber 21.12.2026) · Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems"
  }
 }

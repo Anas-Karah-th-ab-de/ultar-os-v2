@@ -4,7 +4,7 @@
 
 **Ablauf der Umsetzung (je Tafel, zusammen mit dem Code):** Die Sitzung, die eine Tafel umsetzt, zieht sie im selben Zweig aus `entwuerfe.py` nach `design/boards/` (neues `b12.py` …),
 nimmt ihre Klicks in `design/boards/actions.py`, `docs/ui/CLICKS.md` und `design/conformance/coverage.toml` auf (mit Test) und entfernt die Tafel hier.
-Gesamt: **31 Tafeln, 719 klickbare Elemente**, davon 87 neue Aktionen.
+Gesamt: **29 Tafeln, 702 klickbare Elemente**, davon 83 neue Aktionen.
 
 Vorher nicht eintragen: Tafeln in `design/boards/project/` ohne Code machen die Konformanz-CI rot. Neue Symbole (unten) kommen mit der ersten Tafel, die sie braucht, nach `ultar-ui`.
 
@@ -43,8 +43,6 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | [DisksFormat](vorschau/DisksFormat.png) | 9.13 | Datenträger · Formatieren · dunkel · Arabisch: Name des neuen Dateisystems, Wahl exFAT/FAT32/ext4 mit Erklärung, „nur formatieren“/„ganz löschen“, Warnung | 12 | freigegeben 21.12.2026, Umsetzung offen |
 | [DisksFormatProgress](vorschau/DisksFormatProgress.png) | 9.13 | Datenträger · Formatieren läuft · dunkel · Arabisch: Fortschritt in Prozent im Fenster (heute nur im Helfer-Faden) | 5 | freigegeben 21.12.2026, Umsetzung offen |
 | [BrowserMenu](vorschau/BrowserMenu.png) | 9.16 · B23 | Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`) | 42 | freigegeben 21.12.2026, Umsetzung offen |
-| [CompactCameraMic](vorschau/CompactCameraMic.png) | 4.1c | Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (Entscheidung 21.12.), Ablehnen = Video ohne Ton | 8 | freigegeben 21.12.2026, Umsetzung offen |
-| [CameraMic](vorschau/CameraMic.png) | 4.1c | Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems | 9 | freigegeben 21.12.2026, Umsetzung offen |
 
 ## Neue Symbole (noch nicht in `ultar-ui`)
 
@@ -903,30 +901,3 @@ Status je Klick: **vorhanden** = Aktion steht schon in `docs/ui/CLICKS.md`; **NE
 | 40 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | vorhanden |
 | 41 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | vorhanden |
 | 42 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | vorhanden |
-
-## CompactCameraMic (8)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
-| 2 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
-| 3 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
-| 4 | بدء تسجيل الفيديو | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | NEU (4.1c, Definition freigegeben) |
-| 5 | السماح | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Privacy and security. | NEU (4.1c, Definition freigegeben) |
-| 6 | عدم السماح: فيديو بلا صوت | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | NEU (4.1c, Definition freigegeben) |
-| 7 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | vorhanden |
-| 8 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | vorhanden |
-
-## CameraMic (9)
-
-| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |
-|---|---|---|---|---|
-| 1 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
-| 2 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
-| 3 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | NEU (4.1c, Definition freigegeben) |
-| 4 | Start recording | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | NEU (4.1c, Definition freigegeben) |
-| 5 | Don't allow: video without sound | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | NEU (4.1c, Definition freigegeben) |
-| 6 | Allow | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Privacy and security. | NEU (4.1c, Definition freigegeben) |
-| 7 | Minimize | `win.min` | Minimises the window. | vorhanden |
-| 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | vorhanden |
-| 9 | Close | `win.close` | Closes the window (Alt+F4). | vorhanden |
