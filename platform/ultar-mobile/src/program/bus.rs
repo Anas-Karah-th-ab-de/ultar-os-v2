@@ -1,6 +1,5 @@
-//! The phone shell on the bus: what the system services report goes into the [`Mobile`]
-//! model, what the shell asks ([`Effect`]) goes out as one call each. Every call is best
-//! effort: a missing service changes nothing and never stops the shell.
+//! The phone shell on the bus: what the services report goes into the [`Mobile`] model, what the shell
+//! asks ([`Effect`]) goes out as one best-effort call: a missing service never stops the shell.
 //!
 //! The pure parts (`bus_map`) are functions of their own, tested without a bus.
 
@@ -8,6 +7,7 @@ pub use super::bus_map::{
     apply_modem, apply_net, apply_vpn, apps_from, bars, launcher_id, next_of, note_from, shell_id,
     text_of,
 };
+use super::bus_topics::store_uri;
 use crate::app::Effect;
 use crate::model::quick::Toggle;
 use crate::model::Mobile;
@@ -451,7 +451,7 @@ impl Link {
                 .map(|_| ()),
             Effect::Open(uri) => self.start("org.ultar.files", Some(uri.clone())),
             Effect::Store(app, remove) => {
-                self.start("org.ultar.store", Some(super::bus_topics::store_uri(app, *remove)))
+                self.start("org.ultar.store", Some(store_uri(app, *remove)))
             }
             Effect::Emergency => self.start("org.ultar.phone", Some("tel:".into())),
             Effect::Voice => self.start(crate::model::apps::ASSISTANT, None),

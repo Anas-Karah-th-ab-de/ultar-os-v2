@@ -23,7 +23,7 @@ ar = "يعرض دليل النظام مقسّماً إلى مجموعات، مع
 en = "Shows the system's handbook in groups, with search and a choice of language; what is planned shows as planned. \"Ask the assistant about this\" opens the assistant with the question in it; you send it."
 de = "Zeigt das Handbuch des Systems in Gruppen, mit Suche und Wahl der Sprache; Geplantes steht als geplant da. „Den Assistenten dazu fragen“ öffnet den Assistenten mit der Frage darin; Sie senden sie."
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"

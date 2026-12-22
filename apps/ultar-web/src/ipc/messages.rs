@@ -1,4 +1,4 @@
-//! The messages of the engine-host protocol (kinds 1–17 commands, 101–114 events).
+//! The messages of the engine-host protocol (kinds 1–20 commands, events from 101).
 
 use super::codec::{Reader, Writer};
 use super::{DecodeError, MAX_SIDE};
@@ -7,8 +7,9 @@ use crate::engine::{
 };
 
 /// Version the host announces in [`HostEvent::Ready`].
-/// 2 (21.12.2026): command 17, the zoom of a page (board BrowserMenu, `browser.zoom`).
-pub const PROTOCOL_VERSION: u16 = 2;
+/// 3 (22.12.2026): commands 17–19 (answers to a page, editing, a download, `page_ui.rs`) and 20, the zoom
+/// of a page (board BrowserMenu, `browser.zoom`).
+pub const PROTOCOL_VERSION: u16 = 3;
 
 /// A command from the browser to the host.
 #[derive(Debug, Clone, PartialEq)]
@@ -100,7 +101,7 @@ impl Command {
             Command::PageAnswer(r, a) => super::page_ui::encode_answer(*r, a),
             Command::Edit(t, c) => super::page_ui::encode_edit(*t, *c),
             Command::Download(t, url) => tab(19, *t).str(url),
-            Command::Zoom(t, p) => tab(17, *t).u16(*p),
+            Command::Zoom(t, p) => tab(20, *t).u16(*p),
         }
         .finish()
     }
@@ -122,7 +123,7 @@ impl Command {
                 Command::Edit(tab, command)
             }
             19 => Command::Download(TabId(r.u32()?), r.str()?),
-            17 => {
+            20 => {
                 let (t, percent) = (TabId(r.u32()?), r.u16()?);
                 if !(ZOOM_MIN..=ZOOM_MAX).contains(&percent) {
                     return Err(DecodeError::BadValue);

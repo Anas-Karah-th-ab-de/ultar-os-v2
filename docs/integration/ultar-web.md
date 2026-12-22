@@ -224,7 +224,7 @@ below it (Alt+F, F10 and the Menu key as before), a second click closes it. The 
 the board, "Zoom  [−] N % [+]" (`panels::zoom_row`, a menu row of buttons, `MenuItem::row`; the arrows
 move between the buttons, the middle one goes back to 100 %; also Ctrl+−, Ctrl+= / Ctrl++, Ctrl+0):
 10 % steps from 30 to 300 %, kept per tab (`Tab::zoom`) and sent to the engine (`WebEngine::set_zoom`; engine protocol
-version 2, command 17 `Zoom(tab, percent)`; the WPE host calls `webkit_web_view_set_zoom_level`
+version 3, command 20 `Zoom(tab, percent)`; the WPE host calls `webkit_web_view_set_zoom_level`
 through `uw_tab_zoom`). The reader engine leaves the size of its text to the system. The board
 `DesktopBottom` shows the button too (the owner approved this change of the board on
 2026-12-21); `tests/design_conformance.rs` checks its place, `tests/menu.rs`
