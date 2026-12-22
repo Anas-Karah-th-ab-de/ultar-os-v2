@@ -176,6 +176,7 @@ fn overview_and_apps(s: &mut Shell, target: &Target, kind: &ActionKind) -> Outco
         (Target::SearchField, ActionKind::Submitted) => first_result(s),
         (Target::HelperSend, ActionKind::Activated) => super::helper::send(s),
         (Target::HelperStop, ActionKind::Activated) => super::helper::stop(s),
+        (Target::HelperSuggest(i), ActionKind::Activated) => super::helper::suggest(s, *i),
         (Target::HelperSettings | Target::HelperLog, ActionKind::Activated) => {
             super::helper::settings(s)
         }

@@ -110,6 +110,15 @@ pub(super) fn ask_from_search(s: &mut Shell, text: &str) -> Outcome {
     ask(s, text)
 }
 
+/// An example request: it goes into the field; the person sends it.
+pub(super) fn suggest(s: &mut Shell, i: usize) -> Outcome {
+    let Some(key) = crate::view::helper::SUGGESTIONS.get(i) else {
+        return Outcome::none();
+    };
+    let text = s.tr.t(key).to_string();
+    typed(s, &text)
+}
+
 /// "Stop": the person no longer waits; what was done stays done.
 pub(super) fn stop(s: &mut Shell) -> Outcome {
     if s.d.overview.helper.stop() {

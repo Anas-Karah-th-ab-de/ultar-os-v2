@@ -817,6 +817,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 - Eigener Rechenweg `ultar-infer` (Ersatz für llama.cpp): Qwen3.6-35B-A3B auf der Intel-Grafik, verlustfrei (Top-1 96/96 gegen die CPU-Referenz), tg128 18,1 t/s, mit MTP 22–32 t/s; llama.cpp am selben Rechner 14,7–16,1 (.12, 05.12.; 5.1g, `integration/ultar-infer.md`).
 - Tempo `ultar-infer` (13.12., Zweig `offen/5.1g-tempo`, server1 .17, Linux): MoE-Kerne `moef_*` und geteilter Experte über `matvec_f`, verlustfrei (gcheck Top-1 32/32, MTP gleich ohne Entwurf); gen en/ar/code 24,2 / 25,4 / 36,0 Token/s (vorher 22,4 / 23,4 / 32,1), `ultar-llm bench` Text/JSON 29,5 / 23,4–24,2 (5.1g, `integration/ultar-infer.md` Teil F).
 - Rechenkern `infer` im Modell-Dienst `ultar-llm` (13.12., Zweig `claude/project-thread-irjzsb`): `ultar-infer` mit MTP für Qwen3.5/3.6-MoE im Bau mit Grafikeinheit, auch für die JSON-Antworten des Helfers (Wächter je Token, Ausgabe gleich greedy mit Grammatik), System-Prompt über einen Sicherungspunkt nur einmal gerechnet, Rückfall auf llama.cpp – Linux mit lavapipe und Testmodellen (`tests/stream.rs`, 13.12.); Tempo am Gerät offen (HARDWARE-TESTANLEITUNG X7, OFFEN-PLAN 5.1g)
+- Helfer als Gespräch (UI-OPT, 22.12.2026, Zweig `offen/ui-opt-helfer`): Kopf und Modellkarte oben, drei Vorschläge im leeren Zustand, Anfrage als abgesetzte Blase, Schritte und Antwort in einer Karte, Eingabe unten (bewusste Abweichung vom UI-Plan §3.4); `cargo test -p ultar-desktop` grün. Weder QEMU noch Gerät.
 
 ## 4. Gebaut, unbelegt
 

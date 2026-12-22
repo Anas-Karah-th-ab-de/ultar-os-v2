@@ -108,8 +108,8 @@ fn s31_five_steps_each_show_their_state_and_stop_ends_the_request_at_once() {
     let mut h = open(Lang::Ar, Brain::Local);
     let idle = shown(&h);
     assert!(
-        at(&idle, "desk.helper.field") < at(&idle, "desk.helper.empty"),
-        "the request is on top"
+        at(&idle, "desk.helper.empty") < at(&idle, "desk.helper.field"),
+        "the conversation reads down to the field"
     );
     assert!(
         disabled(&h, Target::HelperStop),

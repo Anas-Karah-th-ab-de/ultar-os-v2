@@ -46,6 +46,8 @@ use ultar_ui::widgets::Card;
 pub enum Target {
     /// Helper sheet: send the request.
     HelperSend,
+    /// Helper sheet: an example request of the empty conversation; it fills the field.
+    HelperSuggest(usize),
     /// Helper sheet: stop waiting for the answer.
     HelperStop,
     /// Helper sheet: open Settings › Assistant.
