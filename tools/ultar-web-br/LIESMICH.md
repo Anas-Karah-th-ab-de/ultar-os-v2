@@ -8,8 +8,11 @@ curl -L https://buildroot.org/downloads/buildroot-2026.08.2.tar.xz | tar xJ
 cd buildroot-2026.08.2
 make BR2_EXTERNAL=<repo>/tools/ultar-web-br/br-ext O=<out> ultar_aarch64_defconfig
 make BR2_EXTERNAL=<repo>/tools/ultar-web-br/br-ext O=<out>        # 16 Threads: ca. 1,5–2 h
-<repo>/scripts/build-ultar-web.sh <out> aarch64                     # Rust-Kern + Bündel + Filter
 ```
+Daraus baut `tools/release/web-pc.sh <out>` (x86_64) bzw. `tools/release/web-bundle.sh` (ARMv7, TV-Box) den
+Engine-Host `ultar-web-engine` und das Bündel unter `/usr/lib/ultar/web`; der Browser selbst (`apps/ultar-web`) ist
+ein statisches Rust-Programm und wird nicht gegen diese Laufzeit gebaut (das frühere `scripts/build-ultar-web.sh`
+ist abgelöst).
 Patches: `0001` (Bau ohne libdrm), `0002` (CPU-Darstellung per `WEBKIT_DISABLE_HARDWARE_ACCELERATION`).
 Buildroot wendet Patches ohne Unschärfe an (`patch -F0`, `support/scripts/apply-patches.sh`): ein Patch muss mit
 seinen drei Zeilen Kontext genau auf den Quelltext der festgelegten Fassung passen. Nach einem Wechsel der

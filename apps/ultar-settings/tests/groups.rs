@@ -242,7 +242,7 @@ fn users_are_added_and_removed_through_the_account_service() {
         app.state.dialog.as_ref().map(|d| d.purpose),
         Some(DialogPurpose::UserAdd)
     );
-    for (field, text) in [(0, "sami"), (1, "sesame-1"), (2, "sesame-2")] {
+    for (field, text) in [(0, "sami"), (1, "Zeder-Mond-48!"), (2, "Zeder-Mond-49!")] {
         let node = app.view.node(Act::DialogField(field)).expect("field");
         click(&mut app, node);
         type_text(&mut app, text);
@@ -251,7 +251,7 @@ fn users_are_added_and_removed_through_the_account_service() {
     click(&mut app, ok);
     assert!(log(&world).is_empty(), "different passwords: nothing sent");
     assert!(app.state.dialog.as_ref().is_some_and(|d| d.error.is_some()));
-    for (field, text) in [(0, "sami"), (1, "sesame-1"), (2, "sesame-1")] {
+    for (field, text) in [(0, "sami"), (1, "Zeder-Mond-48!"), (2, "Zeder-Mond-48!")] {
         let node = app.view.node(Act::DialogField(field)).expect("field");
         click(&mut app, node);
         type_text(&mut app, text);

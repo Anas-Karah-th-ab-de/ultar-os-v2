@@ -11,6 +11,9 @@ that fixes for hostile volumes can be carried, each marked "Ultar:":
   65536 subnodes read: a subnode that names itself or an ancestor made both descend forever
   (fuzzing, main run 48773837532; regression input `tools/fuzz/regressions/ntfs/index-subnode-cycle`).
 
+- `src/attribute.rs`, `compression_unit_exponent` – the exponent of a compression unit is readable, so
+  that `ultar-ntfs` can unpack LZNT1-compressed files (OFFEN 9.10b); an addition, no fix.
+
 Everything else is unchanged, except one `allow` at the top of `src/lib.rs` for a lint of newer
 compilers and the manifest without its example and development dependencies. The fixes should go
 upstream; when a release has them, this copy can go.

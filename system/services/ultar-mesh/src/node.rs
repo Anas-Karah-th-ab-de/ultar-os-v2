@@ -426,6 +426,19 @@ impl Node {
         }
     }
 
+    /// Paired devices in reach that are refused: their channel key is the one kept at
+    /// pairing, but their device key does not prove the binding kept for them.
+    pub fn refused_peers(&self) -> Vec<String> {
+        self.links
+            .iter()
+            .filter(|(id, link)| {
+                self.trust.knows(id, &link.key)
+                    && !self.trust.accepts(id, &link.key, link.bound.as_ref())
+            })
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
     /// Forgets the paired device `peer`.
     pub fn unpair(&mut self, peer: &str) -> (bool, Vec<Effect>) {
         if !self.trust.remove(peer) {
@@ -553,7 +566,8 @@ impl Node {
         if self.shown.as_ref().is_some_and(|s| !s.valid(now)) {
             self.shown = None;
         }
-        let mut effects = self.expire_offers(now);
+        let mut effects = self.poll_hashing(now);
+        effects.extend(self.expire_offers(now));
         effects.extend(self.clip_tick(now));
         effects
     }

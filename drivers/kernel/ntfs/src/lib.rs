@@ -8,9 +8,13 @@
 //! The volume is hostile input; what the reader cannot make sense of is an [`Error`], and every
 //! loop here is bounded ([`MAX_ENTRIES`], [`MAX_DEPTH`]).
 //!
-//! Not read: compressed and encrypted files (they give [`Error::Unsupported`]), other data
-//! streams than the unnamed one, links (reparse points are listed as what they are, not
-//! followed).
+//! Compressed files (LZNT1, what Windows' "compress contents" and `compact` write) are
+//! unpacked here one compression unit at a time ([`lznt1`]).
+//!
+//! Not read: encrypted files (EFS: they give [`Error::Unsupported`]; without the user's key
+//! they stay unreadable), compressed files whose data runs are split over several attributes
+//! (an attribute list), other data streams than the unnamed one, links (reparse points are
+//! listed as what they are, not followed).
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
@@ -48,7 +52,7 @@ pub enum Error {
     NotFound,
     /// A file where a folder is needed, or the other way round.
     WrongKind,
-    /// A file this reader does not read (compressed or encrypted).
+    /// A file this reader does not read (encrypted, or compressed in a form it does not read).
     Unsupported,
 }
 
@@ -234,11 +238,19 @@ impl Volume {
         };
         let item = item.map_err(|_| Error::Damaged)?;
         let attribute = item.to_attribute().map_err(|_| Error::Damaged)?;
-        // a compressed or encrypted stream would be read as its raw bytes: refuse it instead
-        if attribute.flags().bits() & 0x40FF != 0 {
+        let flags = attribute.flags().bits();
+        // an encrypted stream (or a compression other than LZNT1) would be read as its raw
+        // bytes: refuse it instead
+        if flags & FLAG_ENCRYPTED != 0 || flags & 0x00FF > FLAG_LZNT1 {
             return Err(Error::Unsupported);
         }
         let mut value = attribute.value(&mut stream).map_err(|_| Error::Damaged)?;
+        // a small file stays in its record: kept as it is, whatever the flag says
+        if flags & 0x00FF == FLAG_LZNT1 && !attribute.is_resident() {
+            let exponent = attribute.compression_unit_exponent();
+            let cluster = u64::from(self.ntfs.cluster_size());
+            return compressed(&mut stream, value, cluster, exponent, offset, buf);
+        }
         if offset >= value.len() {
             return Ok(0);
         }
@@ -257,6 +269,202 @@ impl Volume {
         }
         Ok(done)
     }
+}
+
+/// Attribute flag: the value is compressed with LZNT1.
+const FLAG_LZNT1: u16 = 0x0001;
+/// Attribute flag: the value is encrypted (EFS).
+const FLAG_ENCRYPTED: u16 = 0x4000;
+/// Largest compression unit unpacked (Windows writes 16 clusters of at most 4 KiB: 64 KiB).
+pub const MAX_UNIT: u64 = 1 << 20;
+/// Most data runs of a compressed file followed.
+pub const MAX_RUNS: usize = 1 << 16;
+
+/// Reads `buf` from `offset` of the LZNT1-compressed `value`. Its data runs are taken apart
+/// into compression units of `cluster << exponent` bytes: a unit whose clusters are all on the
+/// disk is stored as it is, one without any is zeros, and one whose clusters run out inside it
+/// holds the packed form of the unit in its first clusters.
+fn compressed<D: Disk>(
+    stream: &mut Stream<'_, D>,
+    value: ntfs::attribute_value::NtfsAttributeValue<'_, '_>,
+    cluster: u64,
+    exponent: u8,
+    offset: u64,
+    buf: &mut [u8],
+) -> Result<usize, Error> {
+    use ntfs::attribute_value::NtfsAttributeValue;
+    let unit = cluster
+        .checked_shl(u32::from(exponent))
+        .filter(|u| exponent > 0 && *u <= MAX_UNIT)
+        .ok_or(Error::Unsupported)?;
+    let NtfsAttributeValue::NonResident(value) = value else {
+        // a value split over several attributes (an attribute list) is not read here
+        return Err(Error::Unsupported);
+    };
+    let len = value.len();
+    if offset >= len {
+        return Ok(0);
+    }
+    // the runs as (start on the disk or `None` for a hole, length), in the order of the file
+    let mut runs: Vec<(Option<u64>, u64)> = Vec::new();
+    for run in value.data_runs() {
+        let run = run.map_err(|_| Error::Damaged)?;
+        if runs.len() >= MAX_RUNS {
+            return Err(Error::Unsupported);
+        }
+        runs.push((
+            run.data_position().value().map(|p| p.get()),
+            run.allocated_size(),
+        ));
+    }
+    let mut done = 0;
+    let mut whole = alloc::vec![0u8; unit as usize];
+    while done < buf.len() {
+        let at = offset + done as u64;
+        if at >= len {
+            break;
+        }
+        let first = at - at % unit;
+        unit_bytes(stream, &runs, first, &mut whole)?;
+        let from = (at - first) as usize;
+        let n = (buf.len() - done)
+            .min(whole.len() - from)
+            .min((len - at) as usize);
+        buf[done..done + n].copy_from_slice(&whole[from..from + n]);
+        done += n;
+    }
+    Ok(done)
+}
+
+/// The `whole.len()` bytes of the compression unit that starts at `first` in the file.
+fn unit_bytes<D: Disk>(
+    stream: &mut Stream<'_, D>,
+    runs: &[(Option<u64>, u64)],
+    first: u64,
+    whole: &mut [u8],
+) -> Result<(), Error> {
+    let unit = whole.len() as u64;
+    // the pieces of the unit on the disk, in order, and whether a hole is inside it
+    let mut stored: Vec<(u64, u64)> = Vec::new();
+    let mut hole = false;
+    let mut start = 0u64;
+    for &(disk, length) in runs {
+        let end = start.saturating_add(length);
+        let (lo, hi) = (start.max(first), end.min(first + unit));
+        if lo < hi {
+            match disk {
+                Some(disk) => stored.push((disk + (lo - start), hi - lo)),
+                None => hole = true,
+            }
+        }
+        start = end;
+        if start >= first + unit {
+            break;
+        }
+    }
+    let on_disk: u64 = stored.iter().map(|p| p.1).sum();
+    if !hole && on_disk == unit {
+        // stored as it is
+        let mut at = 0usize;
+        for (disk, length) in stored {
+            let piece = &mut whole[at..at + length as usize];
+            if !stream.disk.read(disk, piece) {
+                return Err(Error::Damaged);
+            }
+            at += length as usize;
+        }
+        return Ok(());
+    }
+    whole.fill(0);
+    if on_disk == 0 {
+        // a unit of zeros (or behind the runs: the file's end that was never written)
+        return Ok(());
+    }
+    let mut packed = alloc::vec![0u8; on_disk as usize];
+    let mut at = 0usize;
+    for (disk, length) in stored {
+        if !stream
+            .disk
+            .read(disk, &mut packed[at..at + length as usize])
+        {
+            return Err(Error::Damaged);
+        }
+        at += length as usize;
+    }
+    lznt1(&packed, whole).map(|_| ()).ok_or(Error::Damaged)
+}
+
+/// Unpacks LZNT1 (MS-XCA 2.5) from `packed` into `out`: chunks of up to 4096 bytes, each a
+/// 16-bit header (length − 3, bit 15: packed), stored as they are or as groups of a flag byte
+/// and eight items – a literal byte, or a 16-bit back reference whose split between distance
+/// and length depends on how much of the chunk is unpacked already. A chunk that unpacks to
+/// less than 4096 bytes is followed by zeros (`out` is zero beforehand). Gives the bytes
+/// unpacked, `None` for a reference before the chunk's start or a chunk that runs past
+/// `packed`. Never writes beyond `out`.
+pub fn lznt1(packed: &[u8], out: &mut [u8]) -> Option<usize> {
+    let (mut s, mut o) = (0usize, 0usize);
+    while s + 2 <= packed.len() && o < out.len() {
+        let header = u16::from_le_bytes([packed[s], packed[s + 1]]);
+        s += 2;
+        if header == 0 {
+            break;
+        }
+        let size = usize::from(header & 0x0FFF) + 1;
+        let end = s.checked_add(size).filter(|e| *e <= packed.len())?;
+        let limit = (o + LZNT1_CHUNK).min(out.len());
+        if header & 0x8000 == 0 {
+            let n = size.min(limit - o);
+            out[o..o + n].copy_from_slice(&packed[s..s + n]);
+        } else {
+            lznt1_chunk(&packed[s..end], &mut out[o..limit])?;
+        }
+        s = end;
+        // the next chunk stands for the next 4096 bytes
+        o = limit;
+    }
+    Some(o)
+}
+
+/// Bytes one LZNT1 chunk stands for.
+const LZNT1_CHUNK: usize = 4096;
+
+/// Unpacks the items of one packed chunk into `out` (the chunk's 4096 bytes, or fewer at the
+/// end); `None` for a reference before the chunk's start or a token cut off.
+fn lznt1_chunk(packed: &[u8], out: &mut [u8]) -> Option<()> {
+    let (mut s, mut o) = (0usize, 0usize);
+    while s < packed.len() && o < out.len() {
+        let flags = packed[s];
+        s += 1;
+        for bit in 0..8 {
+            if s >= packed.len() || o >= out.len() {
+                break;
+            }
+            if flags & (1 << bit) == 0 {
+                out[o] = packed[s];
+                (o, s) = (o + 1, s + 1);
+                continue;
+            }
+            let token = u16::from_le_bytes([packed[s], *packed.get(s + 1)?]);
+            s += 2;
+            // the more of the chunk is unpacked, the more bits name the distance
+            let mut length_bits = 12u32;
+            let mut p = o.checked_sub(1)?;
+            while p >= 16 {
+                length_bits -= 1;
+                p >>= 1;
+            }
+            let distance = usize::from(token >> length_bits) + 1;
+            let length = usize::from(token & ((1 << length_bits) - 1)) + 3;
+            if distance > o {
+                return None;
+            }
+            for _ in 0..length.min(out.len() - o) {
+                out[o] = out[o - distance];
+                o += 1;
+            }
+        }
+    }
+    Some(())
 }
 
 #[cfg(test)]

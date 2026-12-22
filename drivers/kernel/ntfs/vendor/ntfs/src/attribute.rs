@@ -232,6 +232,17 @@ impl<'n, 'f> NtfsAttribute<'n, 'f> {
         ))
     }
 
+    /// Ultar: the binary exponent of the clusters in a compression unit of a non-resident
+    /// attribute (0: none, or a resident attribute), for reading compressed values.
+    pub fn compression_unit_exponent(&self) -> u8 {
+        if self.is_resident() {
+            return 0;
+        }
+        let start = self.offset
+            + offset_of!(NtfsNonResidentAttributeHeader, compression_unit_exponent);
+        self.file.record_data().get(start).copied().unwrap_or(0)
+    }
+
     /// Returns the identifier of this attribute that is unique within the [`NtfsFile`].
     pub fn instance(&self) -> u16 {
         let start = self.offset + offset_of!(NtfsAttributeHeader, instance);

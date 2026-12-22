@@ -244,7 +244,13 @@ impl Chrome {
         let reload = ui.add(toolbar, icon(IconId::Reload, "web.reload"))?;
         let field =
             SearchField::new(Label::key("web.address")).placeholder(Label::key("web.address"));
-        let address = ui.add_sized(toolbar, field.max_len(crate::url::MAX_URL), Sizing::grow(1))?;
+        // a web address reads left to right also in an Arabic window (it showed as
+        // `/https://…` with the slash on the left, OFFEN-PLAN 11.24 (d))
+        let field = field
+            .max_len(crate::url::MAX_URL)
+            .into_field()
+            .direction(ultar_ui::widgets::TextDirection::Ltr);
+        let address = ui.add_sized(toolbar, field, Sizing::grow(1))?;
         let shield = ui.add(toolbar, Chrome::shield_button(view.protection))?;
         let downloads = ui.add(toolbar, icon(IconId::Download, "web.downloads"))?;
         Ok(Chrome {

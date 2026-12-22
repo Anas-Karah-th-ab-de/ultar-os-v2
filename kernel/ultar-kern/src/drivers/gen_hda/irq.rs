@@ -4,7 +4,9 @@
 
 use super::{r32, w32, w8};
 use crate::pci::PciDev;
-use core::sync::atomic::{AtomicU64, Ordering};
+use alloc::format;
+use alloc::string::String;
+use core::sync::atomic::{AtomicU64, AtomicU8, Ordering};
 
 const INTCTL: u64 = 0x20;
 const INTSTS: u64 = 0x24;
@@ -17,10 +19,23 @@ const BCIS: u8 = 1 << 2;
 /// Register base of the controller with an interrupt (0: none).
 static BASE: AtomicU64 = AtomicU64::new(0);
 static COUNT: AtomicU64 = AtomicU64::new(0);
+/// Vector of the controller's interrupt (0: none).
+static VECTOR: AtomicU8 = AtomicU8::new(0);
 
 /// Interrupts taken.
 pub fn count() -> u64 {
     COUNT.load(Ordering::Relaxed)
+}
+
+/// The line of `/proc/ultar/geraet` (4.7d): `ton-irq=<vector> <count>`, or `ton-irq=keine`
+/// without an interrupt; nothing without an HDA controller. Read by
+/// `ultar-hal-system` `KernelDeviceInfo::sound_interrupts`.
+pub fn line() -> String {
+    match (BASE.load(Ordering::Relaxed), VECTOR.load(Ordering::Relaxed)) {
+        (0, _) if super::HDA.lock().is_none() => String::new(),
+        (0, _) | (_, 0) => String::from("ton-irq=keine\n"),
+        (_, v) => format!("ton-irq={v:#x} {}\n", count()),
+    }
 }
 
 /// Gives the controller at `m` an interrupt; streams switch theirs on when they start.
@@ -34,6 +49,7 @@ pub(super) fn setup(d: &PciDev, m: u64) -> Result<u8, &'static str> {
         return Err(e);
     }
     BASE.store(m, Ordering::Relaxed);
+    VECTOR.store(vector, Ordering::Relaxed);
     Ok(vector)
 }
 

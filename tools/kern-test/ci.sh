@@ -10,6 +10,7 @@
 #       on the graphical screen (crypt-data.sh), a grown data file system (ext4-grow.sh),
 #   5b. identities, file modes and owners, Unix socket nodes and peer credentials, fsync (rechtetest), and the
 #       rights of PID 1: those of ultar-init, every right but LOAD_DRIVER (init /bin/rechtetest, RECHTETEST-INIT),
+#       links only in an own tmpfs, the host's /tmp keeps EPERM (eigentmp --pruefen, EIGENTMP, OFFEN-PLAN 3.13),
 #       and modes/owners/data that reach a writable ext4 disk (rechte-ext4.sh; skipped without e2fsprogs),
 #   5c. the device interfaces for ultar-devd (geraetetest: device list, driver register, bind/unbind/rebind of
 #       an e1000, driver ABI, uevents, health, rights) and USB hot-plug events (geraete-hotplug.py:
@@ -105,6 +106,9 @@
 #   5p. allocation failure injection (zuteilfehler.sh, ZUTEILFEHLER: ALLES OK): the console command zuteilfehler
 #       refuses memory to one program's system calls – every failure ENOMEM, data right, no leak, no bad free,
 #       ext4 directories changed under refusal stay consistent (e2fsck clean),
+#   5p2. disks of other systems (fremd-platten.sh, FREMD-PLATTEN: ALLES OK; OFFEN 9.10e): an NTFS and an exFAT
+#       partition mounted read-only below /media, an Arabic folder name and a 5 MiB file read back byte for byte;
+#       needs root (loop mounts), mkntfs, ntfs-3g and mkfs.exfat, otherwise skipped,
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
 #       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
 #       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
@@ -265,7 +269,8 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
 # and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall; do
+# and USB networking: CDC-NCM transfer blocks and the AX88179 receive/send headers (drivers/kernel/usbnetz)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
@@ -300,9 +305,9 @@ LOG="${LOG:-$(mktemp)}"
 # SMEP and SMAP are required (remediation plan 3.4, K-06): TCG emulates both; schutztest demands them "an" and
 # provokes a violation of each (the kernel catches the fault, reports it and runs on)
 KCPU="${KCPU:-max,+smep,+smap}"
-QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
+QARGS="${QARGS:-} -netdev user,id=n2 -device e1000,netdev=n2" CPU="$KCPU" SMP="${SMP:-2}" timeout 360 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img "geraete" "sicherheit" "init /bin/rechtetest" "/bin/kerntest" "/bin/busck" "/bin/zelltest" "/bin/rechtetest" "/bin/geraetetest" "/bin/weckertest" "/bin/spawntest" "/bin/fenstertest" "/bin/bttest uinput" "/bin/avxtest" "/bin/schutztest" "/bin/fdtest" "/bin/filtertest" "/bin/aslrtest" "/bin/eigentmp --pruefen" "/bin/weckziel 48 300" "/bin/weckziel netz 48 300" > "$LOG" 2>&1 || true
 fail=0
-for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
+for expect in "alle Geräte haben einen Treiber" "pruefung ok)" "w+x-seiten 0 (ausfuehrbar ausserhalb des kernabbilds 0;" "smap-verstoss gefangen" "smep-verstoss gefangen" "Ergebnis: ALLES OK" "BUS SELFCHECK OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "RECHTETEST-INIT: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "BTTEST-UINPUT: ALLES OK" "AVXTEST: ALLES OK" "SCHUTZTEST: ALLES OK" "FDTEST: ALLES OK" "FILTERTEST: ALLES OK" "ASLRTEST: ALLES OK" "EIGENTMP: ALLES OK" "kaslr an (" "WECKZIEL: ALLES OK" "WECKZIEL-NETZ: ALLES OK"; do
   if grep -q "$expect" "$LOG"; then echo "ok    $expect"; else echo "FAIL  $expect"; fail=1; fi
 done
 if grep -qiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
@@ -528,7 +533,8 @@ else
   if IMG=out/ultar-kern-esp.img SMP="${SMP:-2}" timeout 900 bash tools/kern-test/angriff-test.sh > "$ALOG" 2>&1 && grep -q "^ANGRIFF: ALLES OK" "$ALOG"; then
     grep -E "^OK " "$ALOG"; echo "ok    ANGRIFF: ALLES OK"
   else
-    echo "FAIL  ANGRIFF"; tail -40 "$ALOG" || true; gate_failed
+    # which of the checks failed: the tail below starts after them
+    echo "FAIL  ANGRIFF"; grep -aE "^(OK|FEHLER) " "$ALOG" || true; tail -40 "$ALOG" || true; gate_failed
   fi
 fi
 # Single files in a cell's view and chown inside a cell (zell-bind-e2e.sh): device nodes, a file and a socket
@@ -629,6 +635,17 @@ if command -v cryptsetup >/dev/null && command -v debugfs >/dev/null && sudo -n 
   bash tools/kern-test/crypt-data.sh || gate_failed
 else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
+fi
+# disks of other systems: NTFS and exFAT mounted read-only below /media (OFFEN 9.10e); the script makes the two
+# file systems through loop mounts, so it needs root and the host's ntfs-3g/exfat tools
+if [ "$(id -u)" = 0 ] && command -v mkntfs >/dev/null && command -v ntfs-3g >/dev/null && command -v mkfs.exfat >/dev/null; then
+  if SMP="${SMP:-2}" bash tools/kern-test/fremd-platten.sh > "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" 2>&1; then
+    echo "ok    FREMD-PLATTEN: NTFS and exFAT read-only below /media"
+  else
+    echo "FAIL  FREMD-PLATTEN"; tail -30 "${FREMD_PLATTEN_LOG:-"${TMPDIR:-/tmp}/fremd-platten.txt"}" || true; gate_failed
+  fi
+else
+  echo "skip  FREMD-PLATTEN (needs root, mkntfs, ntfs-3g and mkfs.exfat)"
 fi
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).

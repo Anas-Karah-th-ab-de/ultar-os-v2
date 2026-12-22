@@ -107,6 +107,7 @@ app.settings.users.password = Change password
 app.settings.users.password.name = Change the password of {name}
 app.settings.users.password.text = Type the new password twice.
 app.settings.users.password.short = The password is too short: at least six characters
+app.settings.users.password.weak = The password is too easy to guess: make it longer, without names, words or keyboard rows
 app.settings.users.remove = Remove
 app.settings.users.remove.name = Remove the user {name}
 app.settings.users.remove.current = The signed-in user cannot be removed
