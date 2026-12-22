@@ -90,7 +90,7 @@ impl ultar_integritaet::Platte for Segment<'_> {
     }
 }
 
-/// The data sectors' cipher (tweak = logical sector number, as without marks).
+/// The data sectors' cipher (`lba` is the tweak; `ultar-integritaet` adds its offset to the sector number).
 struct XtsChiffre<'a>(&'a Xts128<Aes256>);
 
 impl ultar_integritaet::Chiffre for XtsChiffre<'_> {
@@ -160,7 +160,9 @@ impl Mapping {
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
-            return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, buf).map_err(integ_error);
+            // room to read data and marks in one piece; refused memory only costs more commands
+            let mut scratch = crate::mem::try_vec(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
+            return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, buf, &mut scratch).map_err(integ_error);
         }
         let at = self.place(lba, buf.len())?;
         bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.read(at, buf)?;
@@ -172,7 +174,8 @@ impl Mapping {
 
     pub fn write(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, data: &[u8]) -> Result<()> {
         if let Some(integ) = &self.integ {
-            let mut scratch = crate::mem::try_vec(data.len()).ok_or_else(|| String::from("no memory"))?;
+            let room = ultar_integritaet::platz_schreiben(lba, data.len() as u64 / SECTOR).max(data.len());
+            let mut scratch = crate::mem::try_vec(room).or_else(|| crate::mem::try_vec(data.len())).ok_or_else(|| String::from("no memory"))?;
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
@@ -390,7 +393,7 @@ fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(),
         dev.read(first, &mut head).map_err(|_| -EINVAL)?;
         if ultar_integritaet::hat_kennung(&head) {
             match ultar_integritaet::kopf_pruefen(&marken, &head) {
-                Some(n) if n <= ultar_integritaet::nutzbar(physical) => Some(ultar_integritaet::Integritaet::neu(marken, n)),
+                Some(k) if k.logisch <= ultar_integritaet::nutzbar(physical) => Some(ultar_integritaet::Integritaet::oeffnen(marken, k)),
                 _ => {
                     crate::kprintln!("[integritaet] Kopf der Pruefsummen ungueltig (veraendert oder falscher Schluessel) - /data nicht geoeffnet");
                     return Err(-EKEYREJECTED);

@@ -143,7 +143,7 @@ pub fn open(
         return Err(Error::Unsupported("AF (only luks1 sha256)"));
     }
     let stripes = num(&af["stripes"])
-        .filter(|&n| n > 0)
+        .filter(|&n| n > 0 && n <= MAX_AREA / KEY_LEN as u64)
         .ok_or(Error::Header("stripes"))? as usize;
     let area = &s["area"];
     if area["type"] != "raw"

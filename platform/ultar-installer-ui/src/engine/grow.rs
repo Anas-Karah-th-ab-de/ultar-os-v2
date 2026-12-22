@@ -76,7 +76,7 @@ struct Checked<'a> {
 impl Disk for Checked<'_> {
     fn read_at(&mut self, off: u64, buf: &mut [u8]) -> std::io::Result<()> {
         self.integ
-            .lesen(&mut self.seg, &self.xts, off / 512, buf)
+            .lesen(&mut self.seg, &self.xts, off / 512, buf, &mut [])
             .map_err(|e| std::io::Error::other(format!("{e:?}")))
     }
     fn write_at(&mut self, off: u64, buf: &[u8]) -> std::io::Result<()> {

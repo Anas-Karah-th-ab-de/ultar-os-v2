@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-22 (real deliveries: `deliver.yml` runs 50626293452, 50640540844, 50669708563 of 2026-12-20 passed, checked through the GitHub API; the online keys are the environment's secrets) · 2026-12-21 (input `remove` – an app taken out of the store: branch `offen/fn2-store`, evidence Linux with the stand-in signer; the runs 50640540844 and 50669708563 of 20.12. checked in the Actions log) · 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS), GitHub Actions (real secrets and release repo, 2026-12-20); the AWS KMS way never run
+Status: 2026-12-22 (release gate in the job `sign`: branch `offen/inv-boot`, Linux; not run in the workflow) · 2026-12-22 (real deliveries: `deliver.yml` runs 50626293452, 50640540844, 50669708563 of 2026-12-20 passed, checked through the GitHub API; the online keys are the environment's secrets) · 2026-12-21 (input `remove` – an app taken out of the store: branch `offen/fn2-store`, evidence Linux with the stand-in signer; the runs 50640540844 and 50669708563 of 20.12. checked in the Actions log) · 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS), GitHub Actions (real secrets and release repo, 2026-12-20); the AWS KMS way never run
 
 ## Purpose
 
@@ -177,8 +177,9 @@ release (only `test-freigabe.sh`).
 
 * **Run:** Actions → "Delivery" → "Run workflow" on `main` (kind, apps or runtime, edition, channel, notes ar/en/de).
   `build` builds and packs as `pack-upload.sh` does (artifact `delivery-in` with `SHA256SUMS`); `sign` waits for
-  approval, checks the sums, builds the release tools, signs, checks everything as a device would and
-  publishes. One delivery at a time (concurrency group `ultar-delivery`).
+  approval, checks the sums, asks the release gate (`release-tor.py lieferung`: the commit's CI run on `main` finished
+  and green, for `stable`/`lts` images and updates three in a row, `release.md`), builds the release tools, signs, checks
+  everything as a device would and publishes. While that CI run is still going the job fails; "Re-run failed jobs" afterwards. One delivery at a time (concurrency group `ultar-delivery`).
 * **Ultar Office (job `office`):** runs before `build` for `apps` (all, or a list naming `office`) and for `os`/`update`
   of the desktop. It restores two caches – the runtime (`office-laufzeit-<hash of tools/ultar-paketbau and
   office-teile.sh>`) and ibisOffice (`office-ibis-<hash of external/ibis-office, the Ultar crates linked into it and

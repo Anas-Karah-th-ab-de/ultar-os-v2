@@ -713,6 +713,8 @@ Gerät: Beelink GTi15 Ultra (server3, Core Ultra 9 285H, Secure Boot aus). Abbil
 
 ## 2. In QEMU belegt (am Gerät offen, wenn nicht in Abschnitt 1)
 
+**Netzstapel und `/data` (INV-1, 22.12.2026, Zweige `offen/inv-kern`, `offen/inv-boot`; nicht am Gerät):** unmögliche Absender, Bruchstücke und unvollständige Handschläge verworfen, Loopback-Dienste von außen zu, `sperre ziel` auch für Ping (Host-Tests Firewall 27, TCP 15; QEMU/KVM auf .163 `ANGRIFF: ALLES OK` 15, `ZELL-NETZ: ALLES OK`, `NETZ: ALLES OK`; der alte Kern fällt in genau den zwei neuen Prüfungen durch). Prüfsummen von `/data` binden den Inhalt an die Marken, Lesen am Stück (`ultar-integritaet` 15, `ultar-luks` 13; `crypt-data.sh` Teil 2 und 4 unter QEMU/TCG); ein Zeitgewinn ist nicht belegt. Release-Tor für `deliver.yml` und Prüfung der Wurzel-Zeremonie nur mit Selbsttests und Wegwerfschlüsseln (Linux).
+
 **CI auf `main`, gelesen über die GitHub-API am 22.12.2026 gegen 22:15 UTC (INV-1):**
 
 - **Heutiger `main` 7801fe52: kein CI-Ergebnis** (Lauf 51179186814 abgebrochen, bevor ein Job lief; ebenso 2adac487).

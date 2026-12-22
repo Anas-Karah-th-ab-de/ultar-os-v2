@@ -19,7 +19,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write       # Release anlegen und Dateien hochladen
-      checks: read          # Release-Tor: Ergebnis von "CI result" auf diesem Commit
+      actions: read         # Release-Tor: CI-Läufe auf main
       id-token: write       # OIDC-Token für die Sigstore-Signatur der Attestation
       attestations: write   # Attestation am Repository ablegen
     steps:
@@ -27,14 +27,14 @@ jobs:
         with:
           fetch-depth: 0   # alle Tags und Commits: Änderungsprotokoll seit der letzten Version
       - name: Release-Tor – CI dieses Commits grün (PRE-PRODUCTION-READY P4.10)
-        # Ohne grünen Job "CI result" (Summe aller Pflicht-Tore von ci.yml, auch Kern/QEMU, Lieferkette, Fuzzing)
-        # genau auf diesem Commit wird nichts gebaut und nichts veröffentlicht; ein Lauf, der noch läuft, zählt nicht.
+        # Ohne grünen CI-Lauf auf main genau dieses Commits (mit gelaufener Kern-Kette) wird nichts gebaut und nichts
+        # veröffentlicht; eine Version ohne -rc braucht dazu die Serie grüner main-Läufe des Kanals stable.
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=CI+result&per_page=100" > "$RUNNER_TEMP/ci-runs.json"
           python3 -I tools/release/release-tor.py --selbsttest
-          python3 -I tools/release/release-tor.py ci "$GITHUB_SHA" "$RUNNER_TEMP/ci-runs.json"
+          case "$GITHUB_REF_NAME" in v*-rc*) kanal=beta ;; *) kanal=stable ;; esac
+          python3 -I tools/release/release-tor.py lieferung "$GITHUB_SHA" os "$kanal"
       - name: Werkzeuge installieren
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update
