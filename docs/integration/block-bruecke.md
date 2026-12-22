@@ -255,12 +255,18 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    Adresse, Treiber und Ersatz je Startplatte zusätzlich in Atomics (`SEEN`), die nur unter `KEPT` geschrieben und ohne
    Sperre gelesen werden; die Lesereihenfolge (Ersatz vor Treiber) verliert den Ersatz auch beim Aufrücken nicht.
    Wiederholungsläufe auf dem Build-Server (nur virtio, zwei Kerne, QEMU/TCG): dieses Fehlerbild ohne Behebung in 5 von 150 Läufen (unveränderter `main` 2/50, Diagnosekern 3/100), mit Behebung in 0 von 178 Läufen (die übrigen 176 grün: Dateien wie geschrieben, `e2fsck` sauber).
-   Nicht behoben ist ein zweites, selteneres Fehlerbild in denselben Läufen: ein Auftrag an einen lebenden Treiber
-   endet nach `ANSWER_MS` mit „treiberprozess antwortet nicht“ (ohne Behebung 2 von 150 Läufen, beide im Diagnosekern; mit Behebung 2 von 178; OFFEN-PLAN 7.28).
-   Diagnose (21.12.2026): der wartende Kernpfad ist dann der Faden des Treibers selbst (er fragt seine eigene Platte).
-   `ask_once` lehnt einen solchen Auftrag jetzt sofort ab (`treiberprozess fragt sich selbst`) und protokolliert
-   Systemaufruf (`lend::call`), `rip` und Leih-Zustand; bei Fristablauf schreibt `lend::until` den Zustand des Fadens
-   und aller Kerne (`[leihen] …`). Welcher Pfad den Auftrag stellt, ist offen (OFFEN-PLAN 7.28).
+7. *Der Treiber las seine eigene Platte (22.12.2026).* In denselben Läufen endete selten ein Auftrag an einen lebenden
+   Treiber nach `ANSWER_MS` mit „treiberprozess antwortet nicht“. Der Zeitgeber ruft auf Kern 0 im Faden, den er gerade
+   trifft, `socket::poll` und damit `devices::poll`; dort sucht `usb4::poll` in den ersten 60 s nach dem Start alle
+   20 ms die Datei `ultar/usb4` auf der Startpartition. Traf es den Plattentreiber, wartete er im Kern auf die Sperren
+   des Dateisystems, deren Halter auf ihn wartete, und danach auf seinen eigenen Auftrag. Belegt mit einer Marke um
+   dieses Lesen: in jedem Fehlerlauf stand der Treiberfaden auf Kern 0 darin, ohne Systemaufruf, LBA 2080 (FAT der
+   Startpartition). `fs_late::poll` hatte die Prüfung schon, `usb4::poll` nicht. Jetzt kehrt `devices::poll` im Faden eines
+   Plattentreibers oder des Ersatzes (`block::on_driver`) sofort um; der nächste Takt in einem anderen Faden sieht nach.
+   Wiederholungsläufe (virtio, zwei Kerne, je Runde 3 TCG- und 3 KVM-VMs gleichzeitig, beide Kerne im Wechsel):
+   Z_R1; verschärft (beide Kerne sehen bei jedem Takt nach): Z_AMP.
+   Als Netz bleibt: `ask_once` lehnt einen Auftrag des eigenen Treibers sofort ab und protokolliert ihn
+   (`[blockbruecke] … aus dem treiber selbst`), `lend::until` schreibt bei Fristablauf den Zustand (`[leihen] …`).
 
 Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLATTE`, Ton, AMD-Vi, USB grün.
 
