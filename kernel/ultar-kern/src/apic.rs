@@ -482,6 +482,7 @@ pub unsafe fn start_aps(rsdp: u64, tramp: u64) {
     let ns = (arch::uptime_ns() - t).max(1);
     let sleep = crate::proc::nap::deep_hint().map_or(alloc::string::String::from("hlt"), |h| alloc::format!("MWAIT {h:#04x}"));
     crate::kprintln!("[cpu] {} Mio. Schritte/s, HWP {}, Ruhe {sleep}", 2_000_000u64 * 1000 / ns, arch::HWP_MAX.load(Ordering::Relaxed));
+    crate::kprintln!("[tsc] {} kHz, geeicht: {}", arch::tsc_khz(), arch::tsc_bericht());
     crate::kernspeed::report(ONLINE.load(Ordering::Relaxed) as usize);
 }
 
