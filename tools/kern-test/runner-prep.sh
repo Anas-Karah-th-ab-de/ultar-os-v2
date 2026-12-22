@@ -33,8 +33,16 @@ if [ "$have_sudo" = 1 ] && [ -e /dev/mapper/ultar-crypt-t ]; then
   sudo -n cryptsetup close ultar-crypt-t 2>/dev/null && echo "prep: closed the LUKS test mapping of an earlier run"
 fi
 # untracked files of earlier checkouts go; the build directories stay (they make the next build fast)
+# out/foreign-linux is built as root (mmdebstrap, foreign-e2e.sh): on the own (self-hosted) runners the files of an
+# earlier run stay root-owned and `rm -rf out` could not remove them (CI 21.12.2026: thousands of "Permission denied",
+# out/ not clean) – take them over first
+if [ "${RUNNER_ENVIRONMENT:-self-hosted}" = self-hosted ] && [ "$have_sudo" = 1 ] && [ -d out ] \
+    && [ -n "$(find out ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
+  sudo -n chown -R "$(id -u):$(id -g)" out && echo "prep: took over root-owned files under out/ of an earlier run"
+fi
 git clean -ffdxq -e target -e '/kernel/ultar-kern/target' 2>/dev/null || true
 rm -rf out
+[ ! -e out ] || echo "prep: warning - out/ not fully removed (files of another user, e.g. $(find out ! -user "$(id -u)" -print -quit 2>/dev/null))"
 mkdir -p out/tmp
 limit_gb=${TARGET_MAX_GB:-80}
 used_gb=$(du -sk target kernel/ultar-kern/target drivers/kernel/*/target 2>/dev/null | awk '{s+=$1} END {print int(s/1048576)}')

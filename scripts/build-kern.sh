@@ -29,7 +29,11 @@ case " ${KERN_FEATURES:-} " in *startplatte*)
   fi
   [ -s "$ULTAR_BLOCKTREIBER" ] || { echo "build-kern: $ULTAR_BLOCKTREIBER fehlt"; exit 1; } ;;
 esac
-baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"}
+# KERN_FEATURES=retpoline: every indirect branch through a return trampoline (OFFEN-PLAN 7.16); the cargo
+# config's rustflags of the target are joined with this one, not replaced
+RETPOLINE=()
+case " ${KERN_FEATURES:-} " in *" retpoline "*) RETPOLINE=(--config 'target.x86_64-unknown-uefi.rustflags=["-Zretpoline"]') ;; esac
+baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"} "${RETPOLINE[@]}"
 EFI=target/x86_64-unknown-uefi/release/ultar-kern.efi
 ls -la "$EFI"
 # ohne das Labor-Feature ferntest gebaut (Kennung im Kern, OFFEN-PLAN 7.1b); die CI-Kernprüfung läuft hierüber

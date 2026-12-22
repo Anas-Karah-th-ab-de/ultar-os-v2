@@ -424,13 +424,9 @@ fn the_sum_of_the_connection_bounds_fits_the_limits() {
 /// (PRE-PRODUCTION-READY P1.3, `docs/integration/kernel-isolation.md`). The others name a profile
 /// of `ultar-sysfilter` (`app`, or `time`/`mount` for the one call of a kernel right; ultar-init's
 /// shipped-file test checks the right goes with it).
-const UNFILTERED: [(&str, &str); 2] = [
-    ("foreign", "builds cells: unshare, pivot_root, mount"),
-    (
-        "launcher",
-        "builds the app cells: unshare, pivot_root, mount",
-    ),
-];
+/// Since SEC-7 (21.12.2026) none: `launcher` and `foreign`, which build cells, run under the profile
+/// `cell` (`app` and unshare, pivot_root, mount, umount2) – OFFEN-PLAN 7.13 (1).
+const UNFILTERED: [(&str, &str); 0] = [];
 
 #[test]
 fn every_service_runs_under_the_system_call_filter_unless_listed() {

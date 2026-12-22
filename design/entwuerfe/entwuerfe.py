@@ -143,6 +143,8 @@ NEW = {
     'camera.record': ('Starts or stops the video. The first time, the system asks whether the camera may use the microphone.', '4.1c'),
     'perm.allow': ('System question: allows the app this right; it can be taken back in Settings › Privacy and security.', '4.1c'),
     'perm.deny': ('System question: refuses; the video is recorded without sound and the app says so.', '4.1c'),
+    # Installer: repair keeping the data (P5.7, SEC-7; draft, approval open)
+    'installer.repair.confirm': ('Repair: the disk name typed again confirms that the system is rewritten; the data partition and the partition table stay untouched.', 'P5.7'),
 }
 assert not set(NEW) & APPROVED, 'draft action already approved: %s' % sorted(set(NEW) & APPROVED)
 for k, (text, rowno) in NEW.items():
@@ -162,11 +164,15 @@ for k, (d, meaning) in NEW_ICONS.items():
     _ICONS[k] = dict(d=d, meaning=meaning, mirror=False)
 
 META = {}   # board -> (OFFEN-PLAN rows, German description)
+# Boards drafted after the owner's approval of 21.12.2026: shown as drafts until he approves them.
+PENDING = {'InstallerRepair.dc.html'}
+def status_of(n):
+    return 'ENTWURF – Freigabe durch den Inhaber offen' if n in PENDING else 'freigegeben 21.12.2026, Umsetzung offen'
 def draft(name, theme='dark', rtl=True):
     begin(name + '.dc.html', theme, rtl)
 def done(title, w, h, body, rows, text):
     META[cx.name] = (rows, text)
-    out(title, w, h, body, 'FREIGEGEBEN (Inhaber 21.12.2026) · ' + text, len({m[0] for m in META.values()}))
+    out(title, w, h, body, ('ENTWURF (Freigabe offen) · ' if cx.name in PENDING else 'FREIGEGEBEN (Inhaber 21.12.2026) · ') + text, len({m[0] for m in META.values()}))
 
 def muted(s):
     return f'<span style="font-size: {f12}; color: {t.mute}">{tx(s)}</span>'
@@ -491,6 +497,25 @@ done('تثبيت Ultar OS – المساعد: المصدر', 320, 200, frame(7, 
      '5.14c', 'Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später)')
 
 # =====================================================================================================
+# P5.7 – Installer: Ultar OS reparieren, Daten behalten (ENTWURF, Freigabe offen)
+# =====================================================================================================
+draft('InstallerRepair')
+keep_rows = (row('يُعاد كتابته', 'قسم الإقلاع، النظام (A و B)، بيانات التحكّم بالإقلاع – من وسيط التثبيت', badge('جديد', 'info', 'update'), icon='update')
+             + row('يبقى كما هو', 'بياناتك ultar-data كاملة (مشفّرة أو لا) وجدول الأقسام، دون أن يُقرأ منها شيء', badge('محفوظ', 'ok', 'check'), icon='secure')
+             + row('بعد الإصلاح', 'تفتح بياناتك بشريحة الجهاز أو بعبارة المرور كما قبل · لا يمكن الرجوع إلى إصدار أقدم من المثبَّت', '', last=True, icon='info'))
+modes = radiogroup('طريقة استخدام القرص', radiocard('إصلاح Ultar OS', 'يُكتب النظام من جديد، وتبقى بياناتك وحساباتك وإعداداتك.', True, 'installer.disk.mode', False,
+                                                    f'<span style="display: flex; gap: {s2}; padding-top: {s1}">{badge("وُجد Ultar OS 0.9.9 على هذا القرص", "ok", "check")}</span>')
+                   + radiocard('استخدام القرص كاملاً', 'يُمحى كل ما على القرص، ومنه بياناتك على Ultar OS.', False, 'installer.disk.mode', False)
+                   + radiocard('يدوي', 'الأقسام ونقاط الضمّ ونظام الملفات وقسم الإقلاع.', False, 'installer.disk.mode', False), True)
+rdisk = card(cardhead('القرص', 'Samsung SSD 980 · 476 GB', select('Samsung SSD 980 · 476 GB', 'القرص', 'installer.disk.select')) + f'<div style="padding: {s4}; display: flex; flex-direction: column; gap: {s3}">' + modes + '</div>', grow=True)
+rside = (f'<div style="width: {g(110)}; flex: none; display: flex; flex-direction: column; gap: {s3}">' + card(keep_rows)
+         + card(f'<div style="padding: {s4}; display: flex; flex-direction: column; gap: {s2}">' + field('اكتب اسم القرص للتأكيد', 'installer.repair.confirm', value='Samsung SSD 980', hint='يُكتب كما يظهر أعلاه: «Samsung SSD 980»') + '</div>')
+         + hint('warn', 'احتفظ بمفتاح الاستعادة', 'إذا لم تفتح الشريحة بياناتك بعد الإصلاح، تفتحها بمفتاح الاستعادة المؤلّف من 48 رقماً.') + '</div>')
+done('تثبيت Ultar OS – القرص: إصلاح', 320, 200, frame(9, 'إصلاح Ultar OS', 'وُجد Ultar OS على هذا القرص. يمكنك إعادة كتابة النظام دون المساس ببياناتك.',
+     f'<div style="display: flex; gap: {s4}; align-items: flex-start">{rdisk}{rside}</div>', sub('لن يُكتب شيء قبل تأكيدك في الملخّص.')),
+     'P5.7', 'Installer · Schritt Platte: „Ultar OS reparieren“ – vorhandenes Ultar erkannt, System neu, Daten und Partitionstabelle bleiben; Bestätigung durch Eintippen des Plattennamens; Hinweis Wiederherstellungsschlüssel (ENTWURF, Freigabe offen)')
+
+# =====================================================================================================
 # 6.3c – Einstellungen Verbund: Relais-Zustand und Grund der Abweisung
 # =====================================================================================================
 draft('SettingsMeshReason')
@@ -755,8 +780,12 @@ fails += ['banned wording: %s' % w for w in bad_ar]
 for n in NAMES:
     f = os.path.join(OUT, n); s = open(f, encoding='utf-8').read()
     rows_, text_ = META[n]
-    s = s.replace('<title>', '<title>FREIGEGEBEN vom Inhaber 21.12.2026 · ', 1)
-    s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="freigegeben vom Inhaber 21.12.2026; umsetzung offen; OFFEN-PLAN %s">' % rows_, 1)
+    if n in PENDING:
+        s = s.replace('<title>', '<title>ENTWURF – Freigabe durch den Inhaber offen · ', 1)
+        s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="entwurf; freigabe durch den inhaber offen; OFFEN-PLAN %s">' % rows_, 1)
+    else:
+        s = s.replace('<title>', '<title>FREIGEGEBEN vom Inhaber 21.12.2026 · ', 1)
+        s = s.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n<meta name="ultar-board-status" content="freigegeben vom Inhaber 21.12.2026; umsetzung offen; OFFEN-PLAN %s">' % rows_, 1)
     open(f, 'w', encoding='utf-8').write(s)
 
 GAP_X, GAP_Y = 80, 120
@@ -779,7 +808,7 @@ lines = ['# Tafel-Entwürfe – Klickverzeichnis', '', '**Alle Tafeln freigegebe
          '| Tafel | Zeile(n) in OFFEN-PLAN | Was sie zeigt | Klicks | Status |', '|---|---|---|---|---|']
 for n in NAMES:
     rows_, text_ = META[n]
-    lines.append('| [%s](vorschau/%s.png) | %s | %s | %d | freigegeben 21.12.2026, Umsetzung offen |' % (n[:-8], n[:-8], rows_, text_.replace('|', '/'), len(gen.CLICKS[n])))
+    lines.append('| [%s](vorschau/%s.png) | %s | %s | %d | %s |' % (n[:-8], n[:-8], rows_, text_.replace('|', '/'), len(gen.CLICKS[n]), status_of(n)))
 lines += ['', '## Neue Symbole (noch nicht in `ultar-ui`)', '', '| Name | Bedeutung | Pfad (24er Raster) |', '|---|---|---|']
 lines += ['| `%s` | %s | `%s` |' % (k, m, d) for k, (d, m) in NEW_ICONS.items()]
 total = 0
@@ -787,7 +816,7 @@ for n in NAMES:
     rows = gen.CLICKS[n]; total += len(rows)
     lines += ['', '## %s (%d)' % (n[:-8], len(rows)), '', '| # | Element (zugänglicher Name) | Aktion | Was sie tut | Status |', '|---|---|---|---|---|']
     for i, (lab, a) in enumerate(rows, 1):
-        st = 'vorhanden' if a in APPROVED else 'NEU (%s, Definition freigegeben)' % NEW[a][1]
+        st = 'vorhanden' if a in APPROVED else ('NEU (%s, Definition im Entwurf, Freigabe offen)' if n in PENDING else 'NEU (%s, Definition freigegeben)') % NEW[a][1]
         lines.append('| %d | %s | `%s` | %s | %s |' % (i, lab.replace('|', '/'), a, _actions.ACTIONS[a][0].replace('|', '/'), st))
 used_new = {a for n in NAMES for _, a in gen.CLICKS[n] if a in NEW}
 assert used_new == set(NEW), 'draft actions defined but unused: %s' % sorted(set(NEW) - used_new)
@@ -796,13 +825,14 @@ lines.insert(6, 'Gesamt: **%d Tafeln, %d klickbare Elemente**, davon %d neue Akt
 open(os.path.join(DRAFTS, 'KLICKS.md'), 'w', encoding='utf-8').write('\n'.join(lines) + '\n')
 
 warn = THEMES['dark'].warn
-cards_ = ''.join(f'<figure><figcaption><b>FREIGEGEBEN vom Inhaber 21.12.2026</b> · Umsetzung offen · <code>{n[:-8]}</code> · OFFEN-PLAN {META[n][0]}<br>{META[n][1]}</figcaption>'
+cards_ = ''.join(f'<figure><figcaption><b>{"ENTWURF – Freigabe durch den Inhaber offen" if n in PENDING else "FREIGEGEBEN vom Inhaber 21.12.2026"}</b> · Umsetzung offen · <code>{n[:-8]}</code> · OFFEN-PLAN {META[n][0]}<br>{META[n][1]}</figcaption>'
                  f'<a href="project/{n}"><img loading="lazy" src="vorschau/{n[:-8]}.png" alt="{n[:-8]}"></a></figure>' for n in NAMES)
+entwurf_ = ', %d als ENTWURF (Freigabe durch den Inhaber offen)' % len(PENDING) if PENDING else ''
 open(os.path.join(DRAFTS, 'index.html'), 'w', encoding='utf-8').write(
     '<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Ultar OS – Tafeln (freigegeben 21.12.2026, Umsetzung offen)</title>'
     f'<style>body{{margin:0;padding:2em;font-family:"Noto Sans",sans-serif;background:{THEMES["dark"].ground};color:{THEMES["dark"].text}}}'
     f'figure{{margin:0 0 3em}}figcaption{{padding:.6em 1em;border-inline-start:.4em solid {warn};margin-bottom:.6em}}img{{max-width:100%;border:{HAIR} solid {THEMES["dark"].line}}}a{{color:{THEMES["dark"].accent_text if hasattr(THEMES["dark"], "accent_text") else THEMES["dark"].acctext}}}</style></head>'
-    f'<body><h1>Ultar OS – Tafeln (freigegeben 21.12.2026)</h1><p>{len(NAMES)} Tafeln für blockierte Zeilen in <code>docs/OFFEN-PLAN.md</code>, alle freigegeben vom Inhaber am 21.12.2026; Umsetzung offen (Ablauf in <code>KLICKS.md</code>). Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
+    f'<body><h1>Ultar OS – Tafeln (freigegeben 21.12.2026)</h1><p>{len(NAMES)} Tafeln für blockierte Zeilen in <code>docs/OFFEN-PLAN.md</code>, {len(NAMES) - len(PENDING)} freigegeben vom Inhaber am 21.12.2026{entwurf_}; Umsetzung offen (Ablauf in <code>KLICKS.md</code>). Klick auf ein Bild öffnet die Tafel selbst; Klickverzeichnis: <code>KLICKS.md</code>.</p>{cards_}</body></html>')
 
 for m in fails: print('FAIL', m)
 print('entwuerfe: %d boards, %d clickable elements, %d new actions, %d new icons, %d failures' % (len(NAMES), total, len(NEW), len(NEW_ICONS), len(fails)))

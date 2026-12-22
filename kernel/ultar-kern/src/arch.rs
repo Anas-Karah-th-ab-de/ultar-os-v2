@@ -8,7 +8,7 @@ pub use cpu::{cli, inb, inl, interrupts_on, inw, kernel_cr3, outb, outl, outw, r
 mod tls;
 mod tsc;
 pub use tsc::{calibrate_tsc, rdtsc, sleep_us, tsc_bericht, tsc_khz, uptime_ms, uptime_ns};
-pub use tls::{load_user_segs, set_tls, tls_descriptor, tls_selector, user_segs, user_selector_ok};
+pub use tls::{load_user_segs, set_tls, tls_descriptor, user_segs};
 
 /// CR2: the address of the last page fault on this core.
 pub fn cr2() -> u64 {

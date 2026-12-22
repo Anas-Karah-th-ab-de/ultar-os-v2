@@ -193,6 +193,26 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
    - Limits: the key schedule stays in kernel memory until power off; the kernel's ext4 allocator reads
      one descriptor block per group it looks at (slow on very large disks once the first groups are
      full, correct).
+   - **Checksum per block (P3.6, decision of the owner 2026-12-21).** An encrypted `ultar-data` gets, by default
+     (`Plan::integrity`), an HMAC-SHA256 mark (16 bytes) per 512-byte sector over the sector number and the
+     ciphertext, with a key derived from the master key (`system/core/ultar-integritaet`). Layout behind the LUKS2
+     metadata: sector 0 a head (`ULTINT01`, usable sectors, HMAC), then groups of 16 data sectors and one mark sector
+     with two marks per data sector (new and previous): a write puts the mark sector first, then the data, so a power
+     cut in between leaves the old data readable without a journal; 1/17 ≈ 5.9 % of the space. The kernel
+     (`crypt.rs`) finds the head when `/data` is opened (TPM or passphrase), checks every mark before decrypting,
+     refuses a changed sector with `EIO`, logs `[integritaet] /data: Block N veraendert` and counts it in
+     `/proc/ultar/integritaet`; a head that does not verify keeps `/data` closed (`EKEYREJECTED`). The installer
+     writes head and marks while copying (every chunk read back through them) and grows the file system to the usable
+     size through them; `ultar-luks format --pruefsumme` and `decrypt` do the same on the host. Limits: Linux
+     `cryptsetup` still opens the header with the recovery key, but the data segment is not a plain dm-crypt
+     volume any more (`ultar-luks decrypt` reads it); resetting a sector by exactly one write, resetting the whole
+     partition, or emptying a mark entry (the sector then reads as zeros) is not detected; two power cuts between
+     mark and data of the same sector make it unreadable (false alarm, never silent). Older installations without the
+     head stay as they are. Tests: `ultar-integritaet` (8, with power cut and replay), `ultar-luks` `pruefsumme`,
+     installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
+     a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
+     build server: block 12946 refused and counted; 32 MiB written with `fsync` 6.90 s with / 5.66 s without (+22 %),
+     read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device).
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
@@ -308,10 +328,22 @@ Last recorded full runs: 2026-11-26/28 (`ci.sh` green including INSTALLER-DISK a
 run failed a single power-loss check of AB-TEST under load, `ab-test.sh` alone was green again). After the
 kernel's installer was removed, the whole `ci.sh` and INSTALLER-DISK were not run again (OFFEN-PLAN 3.7d).
 
+### Repair keeping the data (P5.7, engine since 2026-12-21)
+
+`engine::repair` rewrites the start partition, `ULTAR-BOOTCTL` (factory state, slot A, no first-start answers) and
+both slots of a disk that already carries all seven Ultar partitions, each at its existing place; `ultar-data` is
+neither read nor written and the partition table stays bit for bit. Order: empty slot B, system A, kernel A, start
+partition, boot control last. Only `repair::execute_on` writes, only with a `RepairConfirmation` for exactly this
+target and size (the disk name typed again), and only if the table on the disk is still the planned one. The sealed
+data key (TPM NV index, PCR 0/2/4/7) and the rollback floor are not touched. Tests: `tests/repair.rs` (data and table
+bit for bit, system rewritten, other disks, the medium and changed tables refused). The wizard offers the mode once the
+owner has approved the board `design/entwuerfe` `InstallerRepair` (draft, approval open).
+
 ## Open
 
 * OFFEN-PLAN 3.7d – `ci.sh`, INSTALLER-DISK and the start of the VMware image were not run after S4.
 * OFFEN-PLAN B3 – installation test in VMware Workstation on the Windows PC.
+* OFFEN-PLAN P5.7 – the repair mode in the wizard (board awaits approval); P3.6 – checksum per block on the Beelink.
 * VS-1 – sealed data key proven in QEMU/swtpm (seal-e2e, installer-e2e, 13.12.2026); not on the Beelink; policy session unsalted.
 * `TPM2_Shutdown` at power-off is proven with swtpm (TIS and CRB), not yet with Intel PTT on the Beelink
   (OFFEN-PLAN 7.26 c); a power cut or a kernel stop after the PIN still counts one strike, by design of the TPM.

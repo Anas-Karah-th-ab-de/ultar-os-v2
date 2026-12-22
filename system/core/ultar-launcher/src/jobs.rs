@@ -222,6 +222,18 @@ fn group(config: &Config, rules: &Rules, place: u32) -> Result<PathBuf, LaunchEr
     Ok(prepared.dir)
 }
 
+/// What a job's cell may do at most: its private `/tmp`, no kernel right, its process count and – on
+/// the Ultar kernel – the system call filter `app` like every app (OFFEN-PLAN 7.13 (2); before
+/// 21.12.2026 a job, foreign input, ran without the filter an app has).
+fn limits(rules: &Rules, platform: &Platform) -> CellLimits {
+    CellLimits {
+        tmp_bytes: rules.tmp_bytes,
+        drop_rights: platform.ultar.then_some(u64::MAX),
+        nproc: Some(u64::from(rules.pids)),
+        syscalls: platform.ultar.then_some(ultar_sys::sysfilter::Profil::App),
+    }
+}
+
 /// The cell of the job at `place` and its memory group.
 fn plan(
     config: &Config,
@@ -260,12 +272,7 @@ fn plan(
         },
         groups: Vec::new(),
         dev: crate::plan::dev_mode(true, platform),
-        limits: CellLimits {
-            tmp_bytes: rules.tmp_bytes,
-            drop_rights: platform.ultar.then_some(u64::MAX),
-            nproc: Some(u64::from(rules.pids)),
-            syscalls: None,
-        },
+        limits: limits(rules, platform),
         foreign: ForeignBinds::default(),
         program: Program {
             exec: format!("{}/{}", crate::programs::IN_CELL, run.program),

@@ -36,6 +36,7 @@ ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-slots = { path = "../../system/core/ultar-slots" }
 # data encryption: LUKS2 header and aes-xts-plain64 (reviewed RustCrypto libraries)
 ultar-luks = { path = "../../system/core/ultar-luks" }
+ultar-integritaet = { path = "../../system/core/ultar-integritaet" }
 # whether the machine has a TPM for the sealed data key (VS-1)
 ultar-hal-system = { path = "../../system/hal/ultar-hal-system" }
 # the copied data file system grows to its partition

@@ -52,6 +52,24 @@ fn installed(src: &Path, tgt: &Path, pass: Option<&str>) -> Plan {
     plan
 }
 
+/// A segment in memory for `ultar-integritaet`.
+struct Mem<'a>(&'a mut Vec<u8>);
+
+impl ultar_integritaet::Platte for Mem<'_> {
+    fn lesen(&mut self, s: u64, b: &mut [u8]) -> Result<(), ultar_integritaet::Plattenfehler> {
+        let a = (s * 512) as usize;
+        b.copy_from_slice(
+            self.0
+                .get(a..a + b.len())
+                .ok_or(ultar_integritaet::Plattenfehler)?,
+        );
+        Ok(())
+    }
+    fn schreiben(&mut self, _: u64, _: &[u8]) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Err(ultar_integritaet::Plattenfehler)
+    }
+}
+
 /// The data file system as an image file (decrypted when `pass` is given).
 fn data_image(dir: &Path, tgt: &Path, plan: &Plan, pass: Option<&str>) -> PathBuf {
     let t = plan.layout.iter().find(|t| t.name == "ultar-data").unwrap();
@@ -61,7 +79,24 @@ fn data_image(dir: &Path, tgt: &Path, plan: &Plan, pass: Option<&str>) -> PathBu
     if let Some(p) = pass {
         let opened = ultar_luks::open_bytes(&bytes, p.as_bytes()).expect("opens");
         bytes.drain(..opened.offset as usize);
-        ultar_luks::Sectors::from_key(&opened.key).decrypt(0, &mut bytes);
+        let xts = ultar_luks::Sectors::from_key(&opened.key);
+        let head: [u8; 512] = bytes[..512].try_into().unwrap();
+        match ultar_luks::pruefsumme::oeffnen(&opened.key, &head) {
+            // P3.6: the segment with checksums per block (the default): through the marks
+            Some(integ) => {
+                let mut plain = vec![0u8; (integ.sektoren() * 512) as usize];
+                integ
+                    .lesen(
+                        &mut Mem(&mut bytes),
+                        &ultar_luks::pruefsumme::Xts(&xts),
+                        0,
+                        &mut plain,
+                    )
+                    .expect("every mark matches");
+                bytes = plain;
+            }
+            None => xts.decrypt(0, &mut bytes),
+        }
     }
     let out = dir.join("data-out.img");
     std::fs::write(&out, &bytes).unwrap();

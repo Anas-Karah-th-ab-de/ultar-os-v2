@@ -9700,6 +9700,7 @@ dependencies = [
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-installer-ui",
+ "ultar-integritaet",
  "ultar-luks",
  "ultar-settingsd",
  "ultar-slots",
@@ -9707,6 +9708,13 @@ dependencies = [
  "ultar-ui",
  "zeroize",
  "zxcvbn",
+]
+
+[[package]]
+name = "ultar-integritaet"
+version = "0.9.10"
+dependencies = [
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -9832,6 +9840,7 @@ dependencies = [
  "sha2 0.11.1",
  "ultar-brand",
  "ultar-hal-system",
+ "ultar-integritaet",
  "ultar-slots",
  "xts-mode",
  "zeroize",

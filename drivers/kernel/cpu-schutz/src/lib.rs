@@ -224,20 +224,38 @@ pub struct Entscheidung {
     pub spec_ctrl_benutzer: u64,
     /// SPEC_CTRL überhaupt schreiben (das MSR gibt es)
     pub spec_ctrl_schreiben: bool,
-    /// IBPB beim Wechsel zu einem Prozess mit anderer uid oder anderen Rechten
-    pub ibpb_wechsel: bool,
-    /// Rücksprungpuffer (RSB) beim Wechsel des Adressraums füllen
-    pub rsb_fuellen: bool,
+    /// beim Wechsel des Adressraums: IBPB bei anderer uid oder anderen Rechten, RSB füllen
+    pub wechsel: Wechsel,
     /// `verw` unmittelbar vor dem Rücksprung in den Benutzermodus
     pub verw: bool,
     /// KPTI: getrennte Benutzer-Seitentabellen (Meltdown) – nötig oder per Startschalter erzwungen
     pub kpti: bool,
+    /// bei jedem Eintritt aus dem Benutzermodus: BHI-Löschschleife, IBPB
+    pub eintritt: Eintritt,
     /// KPTI mit PCID (zwei Kennungen: Kern 0, Benutzer 0x800; `mov cr3` mit NOFLUSH)
     pub kpti_pcid: bool,
     /// KPTI mit INVPCID (eine Benutzer-Übersetzung gezielt verwerfen statt der ganzen Kennung)
     pub kpti_invpcid: bool,
     /// Zeilen der Übersicht: Name, Zustand
     pub zeilen: [(&'static str, Zustand); ZEILEN],
+}
+
+/// Was der Kern beim Wechsel des Adressraums tut.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Wechsel {
+    /// IBPB beim Wechsel zu einem Prozess mit anderer uid oder anderen Rechten
+    pub ibpb: bool,
+    /// Rücksprungpuffer (RSB) füllen
+    pub rsb_fuellen: bool,
+}
+
+/// Was der Kern bei jedem Eintritt aus dem Benutzermodus zusätzlich tut (`trap.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Eintritt {
+    /// BHI-Löschschleife (eIBRS ohne `BHI_DIS_S`)
+    pub bhi_schleife: bool,
+    /// IBPB (AMD Retbleed/SRSO ohne `SRSO_NO`)
+    pub ibpb: bool,
 }
 
 impl Entscheidung {
@@ -323,7 +341,7 @@ fn bhi_zeile(f: &Faehigkeiten, v2: V2Modus) -> Zustand {
     } else {
         match v2 {
             V2Modus::Eibrs if f.bhi_ctrl => An("BHI_DIS_S"),
-            V2Modus::Eibrs => Ungeschuetzt("BHI: kein BHI_DIS_S, Loeschschleife nicht gebaut"),
+            V2Modus::Eibrs => An("Loeschschleife beim Eintritt (kein BHI_DIS_S)"),
             V2Modus::IbrsEintritt => NichtNoetig("altes IBRS deckt BHI"),
             _ => Ungeschuetzt("BHI: kein IBRS"),
         }
@@ -344,12 +362,12 @@ fn spec_ctrl_werte(f: &Faehigkeiten, v2: V2Modus) -> (u64, u64) {
     (kern, benutzer)
 }
 
-/// STIBP: mit Intel-eIBRS eingeschlossen; sonst wie Linux nur auf Anforderung (nicht gebaut).
+/// STIBP: mit Intel-eIBRS eingeschlossen; sonst wie Linux nur auf Anforderung je Programm ([`spek`]).
 fn stibp_zeile(f: &Faehigkeiten) -> Zustand {
     if !f.amd() && f.cap(arch_cap::IBRS_ALL) {
         Zustand::NichtNoetig("eIBRS schliesst STIBP ein")
     } else if f.stibp {
-        Zustand::Aus("wie Linux-Voreinstellung; nur Programme auf Geschwister-Threads betroffen")
+        Zustand::Aus("wie Linux-Voreinstellung; je Programm ueber prctl, ausser bei IBRS beim Eintritt")
     } else {
         Zustand::Aus("nicht vorhanden; nur Programme auf Geschwister-Threads betroffen")
     }
@@ -383,7 +401,7 @@ fn ssbd_zeile(f: &Faehigkeiten) -> Zustand {
     if (f.amd() && f.amd_meldet.ssb_no) || (!f.amd() && f.cap(arch_cap::SSB_NO)) {
         Zustand::NichtNoetig("SSB_NO")
     } else {
-        Zustand::Aus("wie Linux-Voreinstellung (Leistung); Anforderung je Programm nicht gebaut")
+        Zustand::Aus("wie Linux-Voreinstellung (Leistung); je Programm ueber prctl, ausser bei IBRS beim Eintritt")
     }
 }
 
@@ -405,15 +423,29 @@ fn gds_zeile(f: &Faehigkeiten) -> Zustand {
     }
 }
 
-/// AMD-Rücksprungvorhersage (Retbleed, SRSO): nicht gebaut.
+/// AMD-Rücksprungvorhersage (Retbleed, SRSO): ohne `SRSO_NO` IBPB bei jedem Eintritt aus dem Benutzermodus
+/// (wie Linux `spec_rstack_overflow=ibpb` bzw. `retbleed=ibpb`; teuer, aber ohne Rücksprung-Training im
+/// Kern vollständig): die Vorhersagen des Programms sind verworfen, bevor der Kern einen Rücksprung macht.
 fn amd_ret_zeile(f: &Faehigkeiten) -> Zustand {
     if !f.amd() {
         Zustand::NichtNoetig("nur AMD")
     } else if f.amd_meldet.srso_no {
         Zustand::NichtNoetig("SRSO_NO")
+    } else if f.ibpb {
+        Zustand::An("IBPB bei jedem Eintritt (teuer)")
     } else {
-        Zustand::Ungeklaert("Retbleed/SRSO: kein Ruecksprung-Training gebaut")
+        Zustand::Ungeschuetzt("Retbleed/SRSO: kein IBPB (Mikrocode)")
     }
+}
+
+/// IBPB bei jedem Eintritt aus dem Benutzermodus (AMD ohne `SRSO_NO`, mit IBPB).
+fn ibpb_eintritt(f: &Faehigkeiten) -> bool {
+    f.amd() && !f.amd_meldet.srso_no && f.ibpb
+}
+
+/// BHI-Löschschleife beim Eintritt: Intel (und Unbekannte) mit eIBRS, ohne `BHI_NO` und ohne `BHI_DIS_S`.
+fn bhi_schleife(f: &Faehigkeiten, v2: V2Modus) -> bool {
+    !f.amd() && !f.cap(arch_cap::BHI_NO) && v2 == V2Modus::Eibrs && !f.bhi_ctrl
 }
 
 /// Die Zeilen der Übersicht.
@@ -460,10 +492,10 @@ pub fn entscheiden(f: &Faehigkeiten, schalter: KptiSchalter) -> Entscheidung {
         spec_ctrl_kern: spec_kern,
         spec_ctrl_benutzer: spec_benutzer,
         spec_ctrl_schreiben: f.ibrs && spec_kern != 0,
-        ibpb_wechsel: f.ibpb,
-        rsb_fuellen: true,
+        wechsel: Wechsel { ibpb: f.ibpb, rsb_fuellen: true },
         verw,
         kpti,
+        eintritt: Eintritt { bhi_schleife: bhi_schleife(f, v2), ibpb: ibpb_eintritt(f) },
         kpti_pcid,
         kpti_invpcid: kpti_pcid && f.seiten.invpcid,
         zeilen: zeilen(f, (kpti, kpti_pcid), v2, verw),
@@ -480,6 +512,7 @@ pub fn uebersicht(e: &Entscheidung, kopf: &str, out: &mut dyn core::fmt::Write) 
 }
 
 pub mod kpti;
+pub mod spek;
 
 #[cfg(test)]
 mod tests;

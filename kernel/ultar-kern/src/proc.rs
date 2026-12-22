@@ -320,6 +320,9 @@ pub struct Brk {
 pub struct Places {
     pub mmap_next: u64,
     pub stack_top: u64,
+    /// room the main stack may grow into below `stack_top`, set from `RLIMIT_STACK` at `execve`
+    /// (`rlimit::regel::stapel_raum`; the first program: [`STACK_MAX`])
+    pub stack_room: u64,
 }
 
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
@@ -425,9 +428,15 @@ pub struct Proc {
     /// System call filter of this thread (`None`: unfiltered). Inherited by every child, kept by
     /// `execve`, only ever narrowed (`isolation/sysfilter.rs`); checked in [`on_syscall`].
     pub sysfilter: Option<alloc::sync::Arc<ultar_sysfilter::Filter>>,
+    /// The argument rules of the profile `app` (`ultar_sysfilter::argumente`): switched on by a cell
+    /// (`PR_ULTAR_SYSCALLS_ARGS`), inherited by every child, never cleared (`isolation/sysfilter.rs`).
+    pub sysfilter_args: bool,
     /// Allocation failure injection for this thread's system calls (`zuteilfehler.rs`): set only by
     /// the kernel console command `zuteilfehler`, inherited by every child, never by a system call.
     pub zuteilfehler: bool,
+    /// `PR_SET_SPECULATION_CTRL`: SSBD/STIBP für diesen Faden (`cpuschutz::spek_anwenden`); ein Kind
+    /// erbt sie, `execve` nimmt nur `PR_SPEC_DISABLE_NOEXEC` zurück.
+    pub spek: ultar_cpu_schutz::spek::Wahl,
 }
 
 impl Proc {
@@ -1078,7 +1087,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top },
+        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),
@@ -1122,7 +1131,8 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         blocked_at: 0,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
-        sysfilter: None, zuteilfehler: false,
+        sysfilter: None, sysfilter_args: false, zuteilfehler: false,
+        spek: Default::default(),
     };
     Ok(Box::new(p))
 }
@@ -1266,6 +1276,7 @@ fn run_one() -> Option<bool> {
         }
         // Spectre v2 zwischen Programmen: RSB füllen, IBPB bei anderer uid oder anderen Rechten
         crate::cpuschutz::wechsel(p.tgid, p.g.iso.cred.euid(), p.g.iso.rights.bits());
+        crate::cpuschutz::spek_anwenden(&p.spek);
         p.space().activate();
         crate::percpu::me().current = p.pid;
         crate::heap::set_context(p.g.res);

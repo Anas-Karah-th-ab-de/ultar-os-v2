@@ -67,6 +67,8 @@ ultar-ntfs = { path = "../../drivers/kernel/ntfs" }
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps", "de"] }
 # system call filter per process (allowlist bitmap, profiles, prctl options; pure, host-tested)
 ultar-sysfilter = { path = "../../system/core/ultar-sysfilter" }
+# checksum per block of the encrypted data partition (crypt.rs; P3.6, pure, host-tested)
+ultar-integritaet = { path = "../../system/core/ultar-integritaet" }
 # data partition decryption (crypt.rs): reviewed RustCrypto ciphers, software AES (aes_force_soft)
 aes = { version = "0.8", default-features = false, features = ["zeroize"] }
 xts-mode = { version = "0.5", default-features = false }
@@ -92,3 +94,8 @@ startplatte = []
 # kernel that stays in the house. tools/release/check-kern-gpl.sh refuses it (mark ULTAR-KENNUNG:DISPLAYLINK=AN)
 # and tools/ci/lieferkette.py refuses GPL crates in the default build.
 displaylink = ["dep:ultar-dl3"]
+# Retpoline build (OFFEN-PLAN 7.16): every indirect call and jump of the kernel through a return
+# trampoline (rustc -Zretpoline, set by scripts/build-kern.sh when KERN_FEATURES names this feature).
+# For CPUs without eIBRS/AutoIBRS that should not pay for IBRS at every entry; the default build keeps
+# IBRS at entry there (cpuschutz.rs) and needs no retpoline. /proc/ultar/cpu-schutz names the build.
+retpoline = []

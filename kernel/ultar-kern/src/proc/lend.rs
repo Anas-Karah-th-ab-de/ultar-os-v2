@@ -106,9 +106,10 @@ struct Saved {
     fs: u64,
     gs: u64,
     segs: [u16; 3],
-    /// `(tls, stack top, address space, group, uid, rights)` of the waiting thread, if a thread waits
-    /// (the kernel console and the start have none).
-    thread: Option<([u64; crate::arch::TLS_COUNT], u64, Option<Arc<AddrSpace>>, u64, u32, u64)>,
+    /// `(tls, stack top, address space, group, uid, rights, speculation choice)` of the waiting thread,
+    /// if a thread waits (the kernel console and the start have none).
+    #[allow(clippy::type_complexity)]
+    thread: Option<([u64; crate::arch::TLS_COUNT], u64, Option<Arc<AddrSpace>>, u64, u32, u64, ultar_cpu_schutz::spek::Wahl)>,
     mark: crate::paging::mark::Parked,
 }
 
@@ -288,7 +289,7 @@ fn note(ps: &mut [Box<Proc>], me: u64, mark: crate::paging::mark::Parked) -> Sav
     let thread = ps.iter_mut().find(|p| me != 0 && p.pid == me).map(|t| {
         t.tune.run += ran;
         crate::acct::book(&mut t.g, ran, sys);
-        (t.tls, kstack_top(t), t.g.space.clone(), t.tgid, t.g.iso.cred.euid(), t.g.iso.rights.bits())
+        (t.tls, kstack_top(t), t.g.space.clone(), t.tgid, t.g.iso.cred.euid(), t.g.iso.rights.bits(), t.spek)
     });
     // SAFETY: reads this core's FS/GS base MSRs - the waiting thread's values; no memory is touched.
     let (fs, gs) = unsafe { (crate::paging::rdmsr(0xC000_0100), crate::paging::rdmsr(0xC000_0102)) };
@@ -314,6 +315,7 @@ fn load(p: &mut Proc, cpu: usize) -> u64 {
         crate::paging::wrmsr(0xC000_0102, p.gs_base);
     }
     crate::cpuschutz::wechsel(p.tgid, p.g.iso.cred.euid(), p.g.iso.rights.bits());
+    crate::cpuschutz::spek_anwenden(&p.spek);
     p.space().activate();
     let c = crate::percpu::me();
     (c.current, c.errno, c.zuteilfehler) = (p.pid, 0, 0);
@@ -404,7 +406,7 @@ fn left(cpu: usize, pid: u64, ran: u64, in_kernel: u64) {
 fn back(s: Saved) {
     set_fields(&s.cpu);
     crate::arch::set_kernel_stack(s.cpu[1]);
-    if let Some((tls, _, space, tgid, uid, rights)) = &s.thread {
+    if let Some((tls, _, space, tgid, uid, rights, spek)) = &s.thread {
         // SAFETY: interrupts are off; the selectors and bases are the waiting thread's own values,
         // read on this core before the loan (`step`); the MSRs exist on x86_64.
         unsafe {
@@ -414,6 +416,7 @@ fn back(s: Saved) {
             crate::paging::wrmsr(0xC000_0102, s.gs);
         }
         crate::cpuschutz::wechsel(*tgid, *uid, *rights);
+        crate::cpuschutz::spek_anwenden(spek);
         if let Some(sp) = space {
             sp.activate();
         }
