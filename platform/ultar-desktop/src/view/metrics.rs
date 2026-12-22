@@ -17,8 +17,8 @@ use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Brick, BrickKind, Card, Icon, Label, Text};
 
-/// Width of the card (`g(64)`).
-pub const WIDTH: f32 = 64.0 * Space::S4.points();
+/// Width of the card (`g(72)`).
+pub const WIDTH: f32 = 72.0 * Space::S4.points();
 /// Distance of the card from the edges of the work area (the icons' distance).
 const EDGE: Space = Space::S24;
 
@@ -153,7 +153,7 @@ fn row(
     let chart = Brick::new(meter(m, gauge), Label::key(name));
     let chart = view
         .ui
-        .add_sized(block, chart, Sizing::AUTO.with_height(Space::S24.points()))?;
+        .add_sized(block, chart, Sizing::AUTO.with_height(Space::S32.points()))?;
     view.mark(chart, Target::MetricGraph(gauge));
     Ok(())
 }

@@ -3,7 +3,7 @@
 
 use super::start::{quiet, title};
 use super::{Target, View};
-use crate::model::apps::{self, AppInfo, Category};
+use crate::model::apps::{self, AppInfo};
 use crate::model::history::Record;
 use crate::model::start::{self, PER_ROW};
 use crate::model::Desktop;
@@ -189,8 +189,8 @@ fn recent_card(record: &Record, d: &Desktop, tr: &Translator) -> (IconId, Label)
     }
 }
 
-/// "All apps": every app in the language's order, in the groups of the app grid; apps
-/// without a group come last under "Other".
+/// "All apps": one compact grid of every app in the language's order (the categories are
+/// the tabs of the app grid).
 pub(super) fn all_apps(
     view: &mut View,
     body: NodeId,
@@ -200,28 +200,17 @@ pub(super) fn all_apps(
     let back = Some(("desk.start.back", IconId::Back, Target::StartHome));
     head(view, body, "desk.start.all", back)?;
     let sorted = apps::sorted(&d.catalog, tr);
-    let groups = Category::ALL
-        .into_iter()
-        .map(|c| (c.key(), Some(c)))
-        .chain([("desk.start.other", None)]);
-    for (key, category) in groups {
-        let list: Vec<&AppInfo> = sorted.iter().filter(|a| a.category == category).collect();
-        if list.is_empty() {
-            continue;
+    let list: Vec<&AppInfo> = sorted.iter().collect();
+    grid(view, body, &list, |view, row, app| {
+        let id = app_cell(view, row, d, app, Target::AppItem(app.id.clone()))?;
+        // Dragged out of the card onto the desktop: its shortcut goes there (as from
+        // the app grid).
+        if !view.ui.is_disabled(id) {
+            view.ui.set_draggable(id, true)?;
         }
-        title(view, body, key)?;
-        grid(view, body, &list, |view, row, app| {
-            let id = app_cell(view, row, d, app, Target::AppItem(app.id.clone()))?;
-            // Dragged out of the card onto the desktop: its shortcut goes there (as from
-            // the app grid).
-            if !view.ui.is_disabled(id) {
-                view.ui.set_draggable(id, true)?;
-            }
-            view.ui
-                .set_context_menu(id, Some(super::apps::menu(d, app)))
-        })?;
-    }
-    Ok(())
+        view.ui
+            .set_context_menu(id, Some(super::apps::menu(d, app)))
+    })
 }
 
 /// The person (Settings › Accounts) at the start, the power menu at the end.
