@@ -316,6 +316,7 @@ files.found.count = {count ->
     [one] نتيجة واحدة
     [two] نتيجتان
     [few] {count} نتائج
+    [many] {count} نتيجةً
    *[other] {count} نتيجة
 }
 files.scope = أين يُبحث

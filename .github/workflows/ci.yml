@@ -357,6 +357,18 @@ jobs:
           cargo clippy --locked -p ultar-codewerk --features bus --all-targets -- -D warnings
           cargo test --locked -p ultar-codewerk --features bus
 
+      - name: i18n check (every key in every language)
+        # seconds, so before the long steps
+        run: |
+          cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- system/core/ultar-i18n/locales
+          # Settings and the catalogs of the services whose texts its pages show (built into the app:
+          # apps/ultar-settings/src/i18n.rs SERVICE_CATALOGS) - a key missing in one language fails.
+          # Then the Files and Tasks apps.
+          for dir in apps/ultar-settings system/core/ultar-settingsd system/core/ultar-devd \
+                     system/core/ultar-update system/services/ultar-accountd apps/ultar-files apps/ultar-tasks; do
+            cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- "$dir/locales"
+          done
+
       - name: Code-Werkstatt with its real Rust toolchain (W3, docs/integration/ultar-codewerk.md)
         # a few GiB of downloads: main, the nightly run and ci-voll (the Code-Werkstatt's own tests run below)
         if: needs.changes.outputs.tiefe == 'voll'
@@ -377,17 +389,6 @@ jobs:
           cargo test --locked $WORKSPACE --exclude ultar-shell
           # The old shell (to be replaced in P5) has tests that share process-wide state: run them one at a time.
           cargo test --locked -p ultar-shell -- --test-threads=1
-
-      - name: i18n check (every key in every language)
-        run: |
-          cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- system/core/ultar-i18n/locales
-          # Settings and the catalogs of the services whose texts its pages show (built into the app:
-          # apps/ultar-settings/src/i18n.rs SERVICE_CATALOGS) - a key missing in one language fails.
-          # Then the Files and Tasks apps.
-          for dir in apps/ultar-settings system/core/ultar-settingsd system/core/ultar-devd \
-                     system/core/ultar-update system/services/ultar-accountd apps/ultar-files apps/ultar-tasks; do
-            cargo run --locked -p ultar-i18n --bin ultar-i18n-check -- "$dir/locales"
-          done
 
   supply-chain:
     # PRE-PRODUCTION-READY P7.6/P7.7 (docs/integration/release.md, "Supply chain"): known vulnerabilities,
