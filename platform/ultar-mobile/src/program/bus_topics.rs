@@ -93,3 +93,16 @@ pub fn ask(
         done(client.call(&ask, HELPER).ok().map(|a| a.text));
     });
 }
+
+/// The address of an app's page in the Store; `remove`: its removal dialog.
+pub fn store_uri(app: &str, remove: bool) -> String {
+    let action = if remove { "?action=remove" } else { "" };
+    format!("store://app/{app}{action}")
+}
+
+/// Asks the model-pack service to install `id`; the service asks the administrator in the system
+/// dialog itself.
+pub fn install_model(client: &Client, id: &str) -> Result<(), ultar_bus::BusError> {
+    let install = ultar_bus::messages::model::Install { id: id.to_owned() };
+    client.call(&install, super::bus::CALL).map(|_| ())
+}

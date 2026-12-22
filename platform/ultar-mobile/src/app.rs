@@ -5,7 +5,6 @@
 
 use crate::app_home as home;
 use crate::click::Click;
-use crate::model::mesh::Act;
 use crate::model::quick::Toggle;
 use crate::model::time::LocalTime;
 use crate::model::{Mobile, Screen, WinAction};
