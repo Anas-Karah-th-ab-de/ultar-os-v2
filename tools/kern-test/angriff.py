@@ -7,6 +7,8 @@
   angriff.py synflut <ziel> <iface> N <port>  N SYN-Pakete von zufälligen Absendern
   angriff.py rstflut <ziel> <iface> N <port>  blind eingeschleuste RST an eine bestehende Verbindung
   angriff.py synrst  <ziel> <iface> N <port>  N halboffene Verbindungen der eigenen Adresse, je mit RST beendet
+  angriff.py halbfin <ziel> <iface> N <port>  N halboffene Verbindungen, je Daten und FIN mit falscher Bestätigung
+  angriff.py absender <ziel> <iface> <port>   Datagramme mit unmöglichem Absender und Bruchstücke an einen UDP-Port
   angriff.py hallo   <ziel> <port>      echter Verbindungsversuch (erwartet „hallo“)
 Ausgabe als eine JSON-Zeile."""
 import json, os, random, select, socket, struct, sys, time
@@ -184,6 +186,29 @@ def synrst(ziel, iface, n, port):
         time.sleep(0.002)   # unter 64 halboffenen je Port bleiben: sonst antwortet der Kern zustandslos (Cookie)
     return {"gesendet": n}
 
+def halbfin(ziel, iface, n, port):
+    # SYN von einem Absender, der nie antwortet, dahinter sofort Daten mit FIN und einer Bestätigung, die nicht zur
+    # SYN-ACK passt: der Kern darf beides nicht annehmen (sonst bliebe die Verbindung für immer in CLOSE-WAIT)
+    s = roh(iface); me = mac_von(iface); zm = ziel_mac(ziel); netz = ".".join(ziel.split(".")[:3])
+    for k in range(n):
+        src, sp, seq = "%s.%d" % (netz, 100 + k % 150), 20000 + k % 40000, random.getrandbits(32)
+        for seg in (tcp_seg(src, ziel, sp, port, seq, 0, 0x02),
+                    tcp_seg(src, ziel, sp, port, (seq + 1) & 0xFFFFFFFF, random.getrandbits(32), 0x19, b"x")):
+            s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, 6, len(seg)) + seg)
+        time.sleep(0.002)
+    return {"gesendet": n}
+
+def absender(ziel, iface, port):
+    # nichts davon darf den Dienst am geschlossenen Port erreichen: 0.0.0.0:0 sah aus wie die Gegenstelle eines
+    # Sockets ohne Gegenstelle; Rundruf, Gruppe, Loopback und das Ziel selbst kann niemand von außen sein
+    s = roh(iface); me = mac_von(iface); zm = ziel_mac(ziel); n = 0
+    for src in ("0.0.0.0", "255.255.255.255", "224.0.0.1", "127.0.0.1", ziel, eigene_ip(iface)):
+        for sp in (0, port):
+            for frag in (0, 0x2000, 0x0001):
+                seg = struct.pack("!HHHH", sp, port, 13, 0) + b"falsc"
+                s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, 17, len(seg), frag=frag) + seg); n += 1
+    return {"gesendet": n}
+
 def hallo(ziel, port, versuche=1):
     t = time.time(); letzt = ""
     for _ in range(versuche):
@@ -217,5 +242,6 @@ if __name__ == "__main__":
     f = {"scan": lambda: scan(a[1]), "fuzz": lambda: fuzz(a[1], a[2], int(a[3])), "arpflut": lambda: arpflut(a[1], a[2], int(a[3])),
          "synflut": lambda: synflut(a[1], a[2], int(a[3]), int(a[4])), "hallo": lambda: hallo(a[1], int(a[2]), int(a[3]) if len(a) > 3 else 1),
          "rstflut": lambda: rstflut(a[1], a[2], int(a[3]), int(a[4])),
+         "halbfin": lambda: halbfin(a[1], a[2], int(a[3]), int(a[4])), "absender": lambda: absender(a[1], a[2], int(a[3])),
          "synrst": lambda: synrst(a[1], a[2], int(a[3]), int(a[4]))}[a[0]]
     print(json.dumps(f()))

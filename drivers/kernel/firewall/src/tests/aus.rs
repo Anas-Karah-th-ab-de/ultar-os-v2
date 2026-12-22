@@ -105,3 +105,10 @@ fn entsperre_hebt_genau_eine_sperre_auf() {
         "eine fehlende Sperre aufheben ändert nichts"
     );
 }
+
+#[test]
+fn ein_gesperrtes_ziel_ist_auch_fuer_ping_gesperrt_ein_port_nicht() {
+    let r = satz(&["sperre ziel 169.254.169.254", "sperre tcp 25"]);
+    assert!(!r.ausgehend(ICMP, [169, 254, 169, 254], 0));
+    assert!(r.ausgehend(ICMP, [8, 8, 8, 8], 0));
+}

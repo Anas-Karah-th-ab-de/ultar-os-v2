@@ -10,7 +10,7 @@
 //! Anders als ein Roh-Socket unter Linux senden beide nur Echo-Anfragen (Typ 8, Code 0) und
 //! bekommen nur die Echo-Antworten der Ziele und Kennungen, an die sie selbst gesendet haben:
 //! kein gefälschtes ICMP (Umleitung, Unerreichbar), kein Mitlesen fremden Verkehrs. Ziele prüft
-//! dieselbe Sperre wie bei UDP (`NetView::may_reach`: Namensraum, „nur Internet“).
+//! dieselbe Sperre wie bei UDP (`NetView::may_reach`: Namensraum, „nur Internet“; Brandmauer: `sperre ziel`).
 
 use super::{device, flush, give_port, key, poll, send_ip, Sock, MAX_DGRAM, MAX_RX, SOCKS};
 use crate::isolation::net::NetView;
@@ -57,6 +57,9 @@ fn echo_request(s: &mut Sock, data: &[u8], to: Option<[u8; 4]>, view: NetView) -
     }
     let ip = if ip == [0; 4] { [127, 0, 0, 1] } else { ip };
     view.may_reach(ip, 0, &device())?;
+    if !crate::firewall::ausgehend_erlaubt(crate::firewall::ICMP, ip, 0) {
+        return Err(-super::EPERM);
+    }
     let mut m = Vec::new();
     if crate::heap::fallible(|| m.try_reserve_exact(data.len())).is_err() {
         return Err(-105); // ENOBUFS

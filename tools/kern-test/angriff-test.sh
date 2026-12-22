@@ -48,6 +48,7 @@ A fuzz 10.79.0.2 e0 15000 > $T/fuzz.json
 A arpflut 10.79.0.2 e0 10000 > $T/arp.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn1.json
 A hallo 10.79.0.2 8080 > $T/hallo1.json
+A absender 10.79.0.2 e0 8081 > $T/absender.json
 grep -aq "^PHASE2" $T/qemu.txt && echo "WARNUNG: Phase 1 dauerte zu lange" > $T/zeit.txt
 # Phase 2: der Kern öffnet nach 150 s Port 8080 (von außen gibt es keinen Weg hinein – auch nicht für den Test)
 for i in $(seq 300); do grep -aq "^PHASE2" $T/qemu.txt && break; sleep 1; done
@@ -57,6 +58,7 @@ A hallo 10.79.0.2 8080 8 > $T/hallo2.json
 # minutes, and then the kernel answers statelessly (cookie) – the half-open connections ended by RST need the places
 A synrst 10.79.0.2 e0 3000 8080 > $T/synrst.json
 A hallo 10.79.0.2 8080 8 > $T/hallo4.json
+A halbfin 10.79.0.2 e0 300 8080 > $T/halbfin.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn2.json
 A hallo 10.79.0.2 8080 8 > $T/hallo3.json
 A rstflut 10.79.0.2 e0 3000 8080 > $T/rst.json
@@ -78,6 +80,8 @@ c "3000 blind eingeschleuste RST trennen die Verbindung nicht" "grep -q '\"hallo
 # The serial log ends its lines with CR LF: without `tr -d '\r'` the count read "0\r", which `[ -lt ]` refuses
 # (mawk and gawk keep the CR in $2, busybox awk drops it - so the check failed on some runners only, 21.12.2026)
 c "3000 halboffene Verbindungen mit RST (wie nmap -sS): keine bleibt zurück, Dienst erreichbar" "grep -q '\"hallo\"' $T/hallo4.json && [ \"\$(grep -a '^TCP-GESCHLOSSEN' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -lt 16 ]"
+c "300 halboffene Verbindungen mit Daten, FIN und falscher Bestätigung: keine bleibt in CLOSE-WAIT" "grep -q gesendet $T/halbfin.json && [ \"\$(grep -a '^TCP-WARTEND' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -lt 16 ]"
+c "unmögliche Absender (0.0.0.0:0, Rundruf, das Ziel selbst) und Bruchstücke erreichen den geschlossenen UDP-Port nicht" "grep -q gesendet $T/absender.json && ! grep -aq UDP-ANGEKOMMEN $T/qemu.txt"
 c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]')\" = '[8080]' ]"
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"
