@@ -1,6 +1,6 @@
 # Brand – names, logo and where they appear
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-22 · §3 and the lock screen / desktop background rows of §4 checked against `fix/desktop-layout-logo` (Linux tests); the rest against `main` 4eee87dd · Kind: rule · In force: yes
 
 Wording unchanged. Checked 2026-12-05: `wip/desktop-shell` and `wip/settings-installer` in the table of places are
 names of work branches of 2026-11-24, not paths in the repository.
@@ -57,12 +57,13 @@ Drawn by the icon pipeline of `ultar-ui` as `IconId::Mark` (the check compares t
 
 **Company logo** – the circuit cloud with the letters and the name line, the sign of KM Code Craft
 (boot splash, About, installer welcome). Bitmap only: `assets/brand/logo.png` 520 × 218, picture alone
-`mark-circuit.png` 364 × 327, app icon `icon-192.png`.
+`mark-circuit.png` 364 × 327, app icon `icon-192.png`. Light surfaces get `logo-light.png` (`logo::bitmap_light`):
+the same drawing with a darker gold and a dark grey name line; the red letters are unchanged.
 
 | Rule | Product mark | Company logo |
 |---|---|---|
-| Colour | token `accent_text` of the current theme (dark `#D4A72C`, light `#7A5B00`); nothing else | as drawn; never recoloured |
-| Background | any surface of the theme (the token keeps the contrast in dark and light) | the bitmap's background is transparent: directly on the surface in both themes, no plate (owner's decision 28.11.2026); on the desktop background drawn quietly (half strength on dark, three quarters on light so the grey name line stays readable) |
+| Colour | token `accent_text` of the current theme (dark `#D4A72C`, light `#7A5B00`); nothing else | as drawn (dark themes) or the light variant (light themes); no other recolouring; its red is never a UI colour |
+| Background | any surface of the theme (the token keeps the contrast in dark and light) | the bitmap's background is transparent: directly on the surface in both themes, no plate (owner's decision 28.11.2026) |
 | Stroke | token `size.stroke` (1.5 at 24), scaled with the size by the icon pipeline | – |
 | Minimum size | 16 logical points (`mark::MIN_SIZE` = token `size.icon_small`) | 160 px wide (`logo::MIN_WIDTH`); smaller: picture alone ≥ 32 px, or the name as text |
 | Sizes | bar 24 · lock/login 48 · boot, installer welcome, About 96 (`mark::BAR_SIZE`, `SCREEN_SIZE`, `HERO_SIZE`) | `logo::fit(max_w, max_h)`: proportions kept, never above 520 × 218 |
@@ -74,7 +75,7 @@ Do: draw the mark from the path at the pixel size needed · put the product name
 (`brand.product`, weight 600) · keep the clear space · use the logo once per screen at most.
 
 Don't: stretch, rotate, fill, outline, shadow or animate either picture · scale a bitmap up · draw the
-mark from a bitmap · put the logo on a light surface · recolour the mark with `accent` (the fill gold
+mark from a bitmap · put the dark-theme bitmap on a light surface · put the company logo on the desktop background · recolour the mark with `accent` (the fill gold
 is for the one main action) · write "ULTAR OS" in capitals outside the text-mode word mark of the
 kernel (`product_caps!()`, bitmap font) · translate or abbreviate the names · put the developer's
 name anywhere but About, the kernel `version` line and the README.
@@ -97,8 +98,8 @@ Status on `main` after this change. "Branch" = not on `main`; the owner of that 
 | Overview | branch `wip/desktop-shell` | no second mark (the button is the mark); empty state may show mark 96 + `brand.product` |
 | Settings › About | branch `wip/settings-installer` | mark 96, then rows `brand.about.name` → `brand.product` · `brand.about.version` · `brand.about.build` · `brand.about.vendor` → `brand.vendor` · `brand.about.developer` → `brand.developer` · `brand.about.website` → `brand.website` (link) · `brand.about.contact` → `brand.contact` (`CONTACT_URL`) · `brand.about.licences` → `brand.about.licence.system` + third-party list; version and build from the installed release (`/etc/os-release` `VERSION_ID`, `BUILD_ID`), never a constant |
 | Installer (graphical): welcome, writing, done | fixed (2026-11-28) | welcome: mark 96 + `installer.welcome` + company logo 240 (`BrickKind::Logo`, without a plate); the logo also while the system is written and on the last page |
-| Desktop background | fixed (2026-11-28) | system picture "ultar-noir": ground of the theme, company logo in the middle of the work area (a third of the shorter side, at most 420), quiet (half strength) – as in the first desktop |
-| Lock screen cover | fixed (2026-11-28) | company logo 200 above the clock |
+| Desktop background | changed (2026-12-22) | calm ground of the theme, no logo: the desktop belongs to the product |
+| Lock screen cover | changed (2026-12-22) | mark and `brand.product` above the clock; company logo 160 (its smallest width) centred at the bottom |
 | App grid (start menu) footer | fixed (2026-11-28) | `IconId::Mark` + `brand.product` at the start, the power button at the end |
 | Settings › About | fixed (2026-11-28) | mark 96, `brand.product`, company logo 220, then the rows |
 | Installer (graphical): summary | branch `wip/settings-installer` | welcome: mark 96 + `installer.welcome`; company logo below on a dark plate, or `brand.by`; summary: `brand.product` + version to be installed, `brand.vendor`; all sentences keep "Ultar OS" spelled as the fact (checked in every `*.ftl`) |

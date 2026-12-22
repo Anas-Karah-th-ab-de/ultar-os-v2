@@ -79,11 +79,15 @@ pub enum BrickKind {
         on: bool,
         /// A "choose" part follows.
         joined: bool,
+        /// `true` while it cannot switch (drawn muted).
+        unavailable: bool,
     },
     /// The "choose" part at the end of a quick tile (opens its list).
     QuickMore {
         /// The tile is on.
         on: bool,
+        /// As the tile beside it.
+        unavailable: bool,
     },
     /// A large choice card with a picture (display modes of Super+P).
     ModeCard {
@@ -288,11 +292,11 @@ impl Brick {
         // around them are the button's own place, which opens the tiles)
         let gap = Space::S12.points();
         let n = icons.len();
-        let width = n as f32 * size::ICON_SMALL + (n as f32 - 1.0).max(0.0) * gap;
+        let width = n as f32 * size::ICON + (n as f32 - 1.0).max(0.0) * gap;
         let start = rect.x + (rect.w - width) / 2.0;
         (0..n).find_map(|slot| {
-            let x = start + slot as f32 * (size::ICON_SMALL + gap);
-            let hit = pos.x >= x && pos.x < x + size::ICON_SMALL;
+            let x = start + slot as f32 * (size::ICON + gap);
+            let hit = pos.x >= x && pos.x < x + size::ICON;
             hit.then(|| if rtl { n - 1 - slot } else { slot })
         })
     }
@@ -335,10 +339,14 @@ impl Brick {
                 state,
                 on,
                 joined,
+                unavailable,
             } => {
-                brick_quick::paint_quick(p, cx, rect, v, (&self.label, *icon, state, *on, *joined))
+                let look = (*on, *joined, *unavailable);
+                brick_quick::paint_quick(p, cx, rect, v, (&self.label, *icon, state, look))
             }
-            BrickKind::QuickMore { on } => brick_quick::paint_more(p, rect, v, *on),
+            BrickKind::QuickMore { on, unavailable } => {
+                brick_quick::paint_more(p, rect, v, (*on, *unavailable))
+            }
             BrickKind::ModeCard { picture, chosen } => {
                 brick_art::paint_mode(p, cx, rect, v, (&self.label, *picture, *chosen))
             }
@@ -368,6 +376,11 @@ impl Brick {
         match &self.kind {
             BrickKind::Square { picture, open } => {
                 quiet_fill(p, rect, v, *open);
+                if *picture == super::Picture::Mark {
+                    let edge = p.color(ColorRole::AccentText);
+                    let width = 2.0 * p.hairline();
+                    p.stroke(rect, Some(Radius::Control), width, edge);
+                }
                 brick_art::paint_picture(p, *picture, rect, square_icon(rect));
             }
             BrickKind::Chip => {
@@ -487,7 +500,7 @@ fn quiet_fill(p: &mut Painter<'_>, rect: Rect, v: &Visual, open: bool) {
 fn paint_icon_row(p: &mut Painter<'_>, icons: &[IconId], rect: Rect) {
     let gap = Space::S12.points();
     let n = icons.len() as f32;
-    let width = n * size::ICON_SMALL + (n - 1.0).max(0.0) * gap;
+    let width = n * size::ICON + (n - 1.0).max(0.0) * gap;
     let mut x = rect.x + (rect.w - width) / 2.0;
     let fg = p.color(ColorRole::Text);
     let rtl = p.env().direction.is_rtl();
@@ -497,8 +510,8 @@ fn paint_icon_row(p: &mut Painter<'_>, icons: &[IconId], rect: Rect) {
         icons.to_vec()
     };
     for icon in ordered {
-        let glyph = Rect::new(x, rect.y, size::ICON_SMALL, rect.h);
-        p.icon(icon, glyph, size::ICON_SMALL, QuarterTurns::None, fg);
-        x += size::ICON_SMALL + gap;
+        let glyph = Rect::new(x, rect.y, size::ICON, rect.h);
+        p.icon(icon, glyph, size::ICON, QuarterTurns::None, fg);
+        x += size::ICON + gap;
     }
 }

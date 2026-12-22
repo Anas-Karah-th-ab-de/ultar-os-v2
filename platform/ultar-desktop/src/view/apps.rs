@@ -17,8 +17,8 @@ use ultar_ui::text::{Overflow, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Badge, Brick, BrickKind, Card, Icon, IconButton, Label, Menu, MenuItem, Picture, SearchField,
-    Tabs, Text,
+    Badge, Brick, BrickKind, Card, IconButton, Label, Menu, MenuItem, Picture, SearchField, Tabs,
+    Text,
 };
 
 /// Cells per row.
@@ -318,23 +318,11 @@ fn footer(view: &mut View, card: NodeId) -> Result<(), UiError> {
         .cross(CrossAlign::Center)
         .main(MainAlign::End);
     let end = view.ui.add_sized(row, end, Sizing::grow(1))?;
-    let hint = Flex::row()
-        .gap(Space::S8)
-        .cross(CrossAlign::Center)
-        .main(MainAlign::End);
-    let hint = view.ui.add_sized(end, hint, Sizing::grow(1))?;
-    view.ui.add(hint, Icon::new(IconId::Info).small())?;
-    // One line each: a hint or key name too long for the footer ends with "…" (S29).
-    let small = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
-    view.ui.add(
-        hint,
-        Text::new(Label::key("desk.apps.hint"))
-            .spec(small)
-            .color(ColorRole::TextMuted),
-    )?;
     let keys = view
         .ui
         .add(end, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+    // One line each: a key name too long for the footer ends with "…" (S29).
+    let small = TextSpec::new(TypeSize::S13).overflow(Overflow::Ellipsis);
     // Super+A opens every app on the start surface; this grid is closed with Esc.
     for (caps, what) in [(&["Esc"][..], "desk.apps.keys.close")] {
         for cap in caps {

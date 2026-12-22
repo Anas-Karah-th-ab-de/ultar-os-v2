@@ -22,6 +22,8 @@ use ultar_ui::widgets::{Card, InfoBar, Label, List, Scroll, SearchField, Text, T
 pub const WIDTH: f32 = geometry::APPS_WIDTH;
 /// Tallest card (on a tall screen the card keeps this height).
 pub const MAX_HEIGHT: f32 = 180.0 * Space::S4.points();
+/// The least height, so that search results keep room under a sparse start page.
+const MIN_HEIGHT: f32 = 120.0 * Space::S4.points();
 
 /// Where the card is: centred above the bar, as tall as the screen allows up to
 /// [`MAX_HEIGHT`].
@@ -34,7 +36,9 @@ pub fn card_rect(screen: Size) -> Rect {
     Rect::new(((screen.w - w) / 2.0).max(0.0), y, w, h)
 }
 
-/// Builds the start surface; `user` is the name shown at the bottom.
+/// Builds the start surface; `user` is the name shown at the bottom. The card is as tall as
+/// its page's content, up to the room on the screen. The height follows the page only, never
+/// the typed query: a surface that changes its size is opened anew, which would lose keys.
 pub fn build(
     d: &Desktop,
     page: StartView,
@@ -42,9 +46,30 @@ pub fn build(
     (look, screen): (Look, Size),
     tr: &Translator,
 ) -> Result<(View, Placement), UiError> {
+    let mut rect = card_rect(screen);
+    // The page of every app may use all the room, so that no row is cut off needlessly.
+    let room = (screen.h - geometry::SHEET_BOTTOM - Space::S32.points()).max(0.0);
+    let most = if page == StartView::All { room } else { rect.h };
+    let mut probe = assemble(d, page, user, (look, screen), tr, (rect, false))?.0;
+    // The root pads the card down to its place; only the card itself counts.
+    let natural = probe.ui.content_size().h - geometry::place(screen, rect, false).top.points();
+    rect.h = natural.max(MIN_HEIGHT).min(most);
+    rect.y = screen.h - geometry::SHEET_BOTTOM - rect.h;
+    assemble(d, page, user, (look, screen), tr, (rect, true))
+}
+
+/// The surface's tree. `fixed`: the card has `rect`'s height and its body scrolls;
+/// otherwise it takes its natural height (to measure it).
+fn assemble(
+    d: &Desktop,
+    page: StartView,
+    user: &str,
+    (look, screen): (Look, Size),
+    tr: &Translator,
+    (rect, fixed): (Rect, bool),
+) -> Result<(View, Placement), UiError> {
     let mut ui = new_ui(look, screen, tr)?;
     ui.set_transparent_background();
-    let rect = card_rect(screen);
     let place = geometry::place(screen, rect, look.lang.direction().is_rtl());
     ui.set_root_flex(Flex::column().cross(CrossAlign::Start).padding(Padding {
         start: Some(place.start),
@@ -56,7 +81,11 @@ pub fn build(
         .padding(Padding::all(Space::S24))
         .gap(Space::S16);
     let root = ui.root();
-    let sizing = Sizing::width(rect.w).with_height(rect.h);
+    let sizing = if fixed {
+        Sizing::width(rect.w).with_height(rect.h)
+    } else {
+        Sizing::width(rect.w)
+    };
     let card = ui.add_sized(root, Card::new().floating().flex(flex), sizing)?;
     // A pinned app dragged out of its cell may land on another cell or beside it.
     ui.set_drop_target(card, true)?;
@@ -71,11 +100,16 @@ pub fn build(
         let bar = InfoBar::new(Tone::Warning, Label::key("desk.start.no_launcher"));
         view.ui.add(card, bar)?;
     }
-    let scroll = Scroll::new()
-        .flex(Flex::column().gap(Space::S16))
-        .name(Label::key("desk.start.title"));
-    let body = view.ui.add_sized(card, scroll, Sizing::grow(1))?;
-    if !d.overview.query.trim().is_empty() {
+    let body = if fixed {
+        let scroll = Scroll::new()
+            .flex(Flex::column().gap(Space::S16))
+            .name(Label::key("desk.start.title"));
+        view.ui.add_sized(card, scroll, Sizing::grow(1))?
+    } else {
+        view.ui.add(card, Flex::column().gap(Space::S16))?
+    };
+    // The measuring pass looks at the page itself, not at what is typed.
+    if fixed && !d.overview.query.trim().is_empty() {
         results(&mut view, body, d, tr)?;
     } else if page == StartView::All {
         super::start_parts::all_apps(&mut view, body, d, tr)?;

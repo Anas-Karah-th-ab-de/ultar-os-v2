@@ -17,6 +17,7 @@ pub struct SplitTile {
     state: Label,
     on: bool,
     more: Option<Label>,
+    unavailable: bool,
 }
 
 /// The nodes of an added split tile.
@@ -39,12 +40,19 @@ impl SplitTile {
             state,
             on,
             more: None,
+            unavailable: false,
         }
     }
 
     /// The same tile with an arrow part named `name` (it opens the function's list).
     pub fn more(mut self, name: Label) -> SplitTile {
         self.more = Some(name);
+        self
+    }
+
+    /// The same tile drawn as one that cannot switch now (it stays operable).
+    pub fn unavailable(mut self) -> SplitTile {
+        self.unavailable = true;
         self
     }
 
@@ -56,11 +64,15 @@ impl SplitTile {
             state: self.state,
             on: self.on,
             joined: self.more.is_some(),
+            unavailable: self.unavailable,
         };
         let toggle = ui.add_sized(cell, Brick::new(kind, self.name), Sizing::grow(1))?;
         let more = match self.more {
             Some(name) => {
-                let kind = BrickKind::QuickMore { on: self.on };
+                let kind = BrickKind::QuickMore {
+                    on: self.on,
+                    unavailable: self.unavailable,
+                };
                 Some(ui.add(cell, Brick::new(kind, name))?)
             }
             None => None,

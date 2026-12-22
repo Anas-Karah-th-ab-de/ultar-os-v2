@@ -15,7 +15,7 @@ use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
     Brick, BrickKind, Button, ButtonVariant, Card, CardTone, Icon, IconButton, InfoBar, Label,
-    Text, TextField, Tone,
+    Picture, Text, TextField, Tone,
 };
 
 /// Width of the notification cards and the password field (`g(100)`, `g(84)`).
@@ -60,8 +60,7 @@ pub fn build(
             super::Network::Wifi => IconId::Wifi,
             super::Network::Offline => IconId::Offline,
         })
-        .small()
-        .color(ColorRole::TextMuted),
+        .color(ColorRole::Text),
     )?;
     let middle = Flex::column()
         .gap(Space::S24)
@@ -81,10 +80,31 @@ pub fn build(
 }
 
 /// Width of the company logo on the cover (points).
-const COVER_LOGO: u16 = 200;
+const COVER_LOGO: u16 = 160;
 
 /// Most user cards shown (the rest sign in through user switching later).
 const MAX_USER_CARDS: usize = 4;
+
+/// The product above the clock; the company logo stands small at the bottom (`bottom`).
+fn product_line(view: &mut View, middle: NodeId) -> Result<(), UiError> {
+    let brand = view.ui.add(
+        middle,
+        Flex::row().gap(Space::S12).cross(CrossAlign::Center),
+    )?;
+    view.ui.add(
+        brand,
+        Brick::new(
+            BrickKind::Art(Picture::Mark),
+            Label::key("brand.label.mark"),
+        ),
+    )?;
+    view.ui.add(
+        brand,
+        Text::new(Label::key("brand.product"))
+            .spec(TextSpec::new(TypeSize::S20).weight(Weight::Semibold)),
+    )?;
+    Ok(())
+}
 
 fn cover(
     view: &mut View,
@@ -93,15 +113,7 @@ fn cover(
     t: Option<LocalTime>,
     tr: &Translator,
 ) -> Result<(), UiError> {
-    // The company logo above the clock (BRAND.md §4: the cover of the lock screen).
-    let logo = Brick::new(
-        BrickKind::Logo {
-            width: COVER_LOGO,
-            quiet: false,
-        },
-        Label::key("brand.label.logo"),
-    );
-    view.ui.add(middle, logo)?;
+    product_line(view, middle)?;
     let clock = view
         .ui
         .add(middle, Flex::column().cross(CrossAlign::Center))?;
@@ -181,7 +193,8 @@ fn hidden_notes(view: &mut View, middle: NodeId, s: &LockState) -> Result<(), Ui
         let texts = view.ui.add_sized(card, Flex::column(), Sizing::grow(1))?;
         let name = TextSpec::new(TypeSize::S15).weight(Weight::Semibold);
         view.ui.add(texts, Text::new(label).spec(name))?;
-        let hidden = Label::key_with("lock.notes_hidden", &[("count", &count.to_string())]);
+        let n = i64::try_from(*count).unwrap_or(i64::MAX);
+        let hidden = Label::key_count("lock.notes_hidden", "count", n);
         let hidden = Text::new(hidden).spec(TextSpec::new(TypeSize::S13));
         view.ui.add(texts, hidden.color(ColorRole::TextMuted))?;
     }
@@ -316,6 +329,17 @@ fn bottom(view: &mut View, root: NodeId, s: &LockState) -> Result<(), UiError> {
     if s.stage != Stage::Cover {
         return sign_in_tools(view, root, s);
     }
+    let maker = view.ui.add(root, Flex::row().main(MainAlign::Center))?;
+    view.ui.add(
+        maker,
+        Brick::new(
+            BrickKind::Logo {
+                width: COVER_LOGO,
+                quiet: false,
+            },
+            Label::key("brand.label.logo"),
+        ),
+    )?;
     let row = view.ui.add(
         root,
         Flex::row()

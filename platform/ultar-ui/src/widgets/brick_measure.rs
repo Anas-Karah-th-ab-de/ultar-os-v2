@@ -32,7 +32,7 @@ impl Brick {
             BrickKind::Status { icons, .. } => {
                 let n = icons.len().max(1) as f32;
                 let gap = Space::S12.points();
-                Size::new(2.0 * pad + n * size::ICON_SMALL + (n - 1.0) * gap, TARGET)
+                Size::new(2.0 * pad + n * size::ICON + (n - 1.0) * gap, TARGET)
             }
             BrickKind::Chip => {
                 let text = cx.text_size(&self.label, SMALL_BOLD, None);

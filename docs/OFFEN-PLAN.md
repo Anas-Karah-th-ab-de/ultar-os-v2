@@ -28,6 +28,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 | HW-10 | Gerätebelege zu den Sicherheitspunkten am Beelink (server3), Stand `main` f346c26e: KVM-G1 (D1), Laborlauf mit Laborkern (F, G, H), Rückbau Z1; kein Code | HW-10 15.12. (Claude-Sitzung, Auftrag des Inhabers) | – (nur Bericht) | 15.12.2026 |
 | DEMO-1 | Demo-Gerät G1 (server3) für Kundenübergabe: neue OS-Lieferung aus `main`, alle Store-Apps, Bausteine Linux/Windows/Android, Gerätetest .deb/.exe/.apk | DEMO-1 19.12. (Claude-Sitzung, Auftrag des Inhabers) | – (Gerät/Lieferung) | 19.12.2026 |
 | HW-13 | Volle Geräteprüfung am Beelink G1 (Laborabbild aus `main`, Angriffstest, Treiber-Recovery, Secure Boot/TPM, Dauerlauf) über SSH, Kamera und ESP32; G1 vom Inhaber freigegeben (DEMO-1 unterbrochen) | HW-13 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/hw13-geraetepruefung` | 20.12.2026 |
+| UI-OPT | Layout-Optimierungen Desktop und Einstellungen; Helfer modernisieren (baut auf UI-5 auf) | UI-OPT 22.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/ui-opt`, `offen/ui-opt-helfer` | 22.12.2026 |
 | FN-5 | Abschnitt 5 (Helfer Ayo) abarbeiten; Gerätebelege danach am G1 | FN 21.12. (Claude-Sitzung mit Hilfs-Agenten, Auftrag des Inhabers) | `offen/fn5-helfer` | 21.12.2026 |
 | KM-1 | Basis-Simulation des Handys KM One (Geräteprofil, Mock-Backend mit allen Bauteilen, Gerätedatenblatt) | KM-1 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/km-1-km-one-sim` | 20.12.2026 |
 

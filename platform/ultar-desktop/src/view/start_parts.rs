@@ -13,7 +13,7 @@ use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::Space;
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
-    Brick, BrickKind, Button, ButtonVariant, IconButton, Label, List, ListItem, Menu, MenuItem,
+    Brick, BrickKind, Button, ButtonVariant, IconButton, Label, Menu, MenuItem,
 };
 
 /// Items of a pinned app's context menu.
@@ -163,32 +163,29 @@ pub(super) fn recent(
         quiet(view, body, key)?;
         return Ok(());
     }
-    let list = view
-        .ui
-        .add(body, List::new().name(Label::key("desk.start.recent")))?;
-    for (i, record) in entries.into_iter().enumerate() {
-        let id = view.ui.add(list, recent_item(record, d, tr))?;
-        view.mark(id, Target::Recent(i));
-    }
-    Ok(())
+    let numbered: Vec<(usize, &Record)> = entries.into_iter().enumerate().collect();
+    grid(view, body, &numbered, |view, row, (i, record)| {
+        let (icon, name) = recent_card(record, d, tr);
+        let card = Button::new(name).icon(icon).tile();
+        let id = view.ui.add_sized(row, card, Sizing::grow(1))?;
+        view.mark(id, Target::Recent(*i));
+        Ok(())
+    })
 }
 
-fn recent_item(record: &Record, d: &Desktop, tr: &Translator) -> ListItem {
+/// The symbol and name of a recent entry's card.
+fn recent_card(record: &Record, d: &Desktop, tr: &Translator) -> (IconId, Label) {
     match record {
         Record::App(id) => {
             let (icon, name) = apps::named(&d.catalog, id);
-            let name = Label::data(&name.resolve(tr));
-            ListItem::new(name)
-                .icon(icon)
-                .sublabel(Label::key("desk.ov.group.apps"))
+            (icon, Label::data(&name.resolve(tr)))
         }
-        Record::File(_, name) => ListItem::new(Label::data(name))
-            .icon(IconId::KindText)
-            .sublabel(Label::key("desk.ov.group.files")),
-        Record::Setting(panel) => ListItem::new(Label::key(format!("desk.search.panel.{panel}")))
-            .icon(IconId::Gear)
-            .sublabel(Label::key("desk.ov.group.settings")),
-        Record::Search(text) => ListItem::new(Label::data(text)).icon(IconId::Search),
+        Record::File(_, name) => (IconId::KindText, Label::data(name)),
+        Record::Setting(panel) => (
+            IconId::Gear,
+            Label::key(format!("desk.search.panel.{panel}")),
+        ),
+        Record::Search(text) => (IconId::Search, Label::data(text)),
     }
 }
 
