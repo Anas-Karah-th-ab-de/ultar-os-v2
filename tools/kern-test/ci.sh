@@ -625,8 +625,8 @@ fi
 # encrypted data partition (LUKS2): kernel decryption against dm-crypt and the unlock at start
 # (crypt-data.sh); needs cryptsetup and sudo without a password for the host's dm-crypt
 if command -v cryptsetup >/dev/null && command -v debugfs >/dev/null && sudo -n true 2>/dev/null; then
-  bash tools/kern-test/luks-interop.sh | tail -1 || gate_failed
-  bash tools/kern-test/crypt-data.sh || gate_failed
+  bash tools/kern-test/luks-interop.sh | tail -1 || { echo "FAIL  LUKS2-Interop (luks-interop.sh)"; gate_failed; }
+  bash tools/kern-test/crypt-data.sh || { echo "FAIL  CRYPTTEST (crypt-data.sh ended with rc $?)"; gate_failed; }
 else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
 fi

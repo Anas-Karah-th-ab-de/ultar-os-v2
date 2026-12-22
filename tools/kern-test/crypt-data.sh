@@ -9,6 +9,9 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 W="$(mktemp -d)"
 trap 'sudo -n cryptsetup close ultar-crypt-t 2>/dev/null || true; rm -rf "$W"' EXIT
+# a command that stops the script under `set -e` writes its own FAIL line (CI 21.12.2026: a missing TEMPO line
+# ended part 4 without one)
+trap 'echo "FAIL  crypt-data.sh line $LINENO: $BASH_COMMAND (rc $?)"' ERR
 PASS="kern-test-passwort"
 head -c 64 /dev/urandom > "$W/key"
 HEX=$(od -An -tx1 -v "$W/key" | tr -d ' \n')
@@ -124,11 +127,17 @@ EOF
   for v in mit ohne; do
     run4 "$W/d-$v.img" "$W/log4-$v-a" "/bin/cat /proc/ultar/integritaet" "/bin/cat /data/probe.txt" "$T"
     run4 "$W/d-$v.img" "$W/log4-$v-b" "$R" "/bin/cat /data/probe.txt"
-    for x in a b; do grep -ao "TEMPO-[a-z]* [0-9.]* [0-9.]*" "$W/log4-$v-$x" | awk -v v=$v '{printf "TEMPO %s %s %.2f s fuer 32 MiB\n", v, $1, $3-$2}'; done
   done
   grep -aq "pruefsumme an" "$W/log4-mit-a" || { echo "FAIL  the kernel did not switch the checksums on"; fail=1; }
   grep -aq "pruefsumme aus" "$W/log4-ohne-a" || { echo "FAIL  a volume without checksums was taken for one with"; fail=1; }
   for v in mit ohne; do grep -aq "ultar luks probe" "$W/log4-$v-b" || { echo "FAIL  /data ($v) not readable after the restart"; fail=1; }; done
+  [ "$fail" = 0 ] || for x in mit-a mit-b ohne-a ohne-b; do echo "---- log4-$x"; tail -12 "$W/log4-$x" || true; done
+  # throughput is information, not a gate: a missing line is reported, never a stop
+  for v in mit ohne; do for x in a b; do
+    t=$(grep -ao "TEMPO-[a-z]* [0-9.]* [0-9.]*" "$W/log4-$v-$x" || true)
+    if [ -n "$t" ]; then echo "$t" | awk -v v=$v '{printf "TEMPO %s %s %.2f s fuer 32 MiB\n", v, $1, $3-$2}'
+    else echo "info  TEMPO $v ($x): no measurement in the log"; fi
+  done; done
   # counter-check: one byte of the sector that holds probe.txt (physical sector of logical L: 1 + L/16*17 + L%16)
   L=$(( BLK3 * BS3 / 512 ))
   P=$(( 1048576 + OFF + (1 + L / 16 * 17 + L % 16) * 512 + 9 ))
