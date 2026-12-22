@@ -11,11 +11,13 @@
 #include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/mman.h>
 #include <sys/mount.h>
 #include <sys/prctl.h>
 #include <sys/resource.h>
+#include <sys/sendfile.h>
 #include <sys/socket.h>
 #include <sys/syscall.h>
 #include <sys/wait.h>
@@ -344,6 +346,194 @@ static void g_prlimit_fremd(void) {
     if (prlimit(999999, RLIMIT_NOFILE, NULL, &alt) != -1 || errno != ESRCH) _exit(4);
 }
 
+/* RLIMIT_FSIZE also when the length changes (OFFEN-PLAN 7.15, SEC-7): ftruncate of a file and of a
+ * memfd, fallocate of a memfd beyond the limit -> EFBIG; shrinking stays allowed */
+static void g_fsize_laenge(void) {
+    signal(SIGXFSZ, SIG_IGN);
+    struct rlimit r = {1000, 1000};
+    if (setrlimit(RLIMIT_FSIZE, &r) != 0) _exit(1);
+    int fd = open("/tmp/schutztest-fsize2", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0) _exit(2);
+    errno = 0;
+    int a = ftruncate(fd, 2000);
+    int ea = errno;
+    int b = ftruncate(fd, 1000);
+    int c = ftruncate(fd, 10);
+    close(fd);
+    unlink("/tmp/schutztest-fsize2");
+    if (a != -1 || ea != EFBIG) _exit(3);
+    if (b != 0 || c != 0) _exit(4);
+    int m = (int)syscall(SYS_memfd_create, "fsize", 0);
+    if (m < 0) _exit(5);
+    errno = 0;
+    if (ftruncate(m, 4096) != -1 || errno != EFBIG) _exit(6);
+    errno = 0;
+    if (fallocate(m, 0, 0, 4096) != -1 || errno != EFBIG) _exit(7);
+    if (ftruncate(m, 900) != 0) _exit(8);
+}
+
+/* the signal comes with it, as with write */
+static void g_fsize_laenge_signal(void) {
+    struct rlimit r = {1000, 1000};
+    if (setrlimit(RLIMIT_FSIZE, &r) != 0) _exit(1);
+    int m = (int)syscall(SYS_memfd_create, "fsize", 0);
+    if (m < 0) _exit(2);
+    (void)!ftruncate(m, 4096);
+    _exit(3);
+}
+
+/* niceness and real time of an ordinary user without rights (RLIMIT_NICE/RTPRIO 0, as Linux):
+ * friendlier yes, back no (EACCES); no real-time class (EPERM); no other owner's process (EPERM) */
+static void g_prio(void) {
+    pid_t vater = getppid();
+    if (setgid(4711) != 0 || setuid(4711) != 0) _exit(1);
+    prctl(PR_ULTAR_RIGHTS_DROP, ~0UL, 0, 0, 0); /* MANAGE_GROUPS stands for CAP_SYS_NICE */
+    if (setpriority(PRIO_PROCESS, 0, 5) != 0) _exit(2);
+    errno = 0;
+    if (setpriority(PRIO_PROCESS, 0, 0) != -1 || errno != EACCES) _exit(3);
+    struct sched_param sp = {.sched_priority = 10};
+    errno = 0;
+    if (sched_setscheduler(0, SCHED_FIFO, &sp) != -1 || errno != EPERM) _exit(4);
+    if (sched_getscheduler(0) != SCHED_OTHER) _exit(5);
+    /* the parent (root) is another owner */
+    errno = 0;
+    if (setpriority(PRIO_PROCESS, vater, 19) != -1 || errno != EPERM) _exit(6);
+    sp.sched_priority = 0;
+    errno = 0;
+    if (sched_setscheduler(vater, SCHED_BATCH, &sp) != -1 || errno != EPERM) _exit(7);
+    /* RLIMIT_NICE raised by nobody: the hard value 0 stays */
+    struct rlimit r = {20, 20};
+    if (setrlimit(RLIMIT_NICE, &r) != -1) _exit(8);
+}
+
+/* with the right: real time and lower niceness as before (mehrkern relies on it) */
+static void g_prio_recht(void) {
+    struct sched_param sp = {.sched_priority = 10};
+    if (sched_setscheduler(0, SCHED_FIFO, &sp) != 0) _exit(1);
+    sp.sched_priority = 0;
+    if (sched_setscheduler(0, SCHED_OTHER, &sp) != 0) _exit(2);
+    if (setpriority(PRIO_PROCESS, 0, 5) != 0 || setpriority(PRIO_PROCESS, 0, -5) != 0) _exit(3);
+}
+
+#ifndef PR_SPEC_PRCTL
+#define PR_GET_SPECULATION_CTRL 52
+#define PR_SET_SPECULATION_CTRL 53
+#define PR_SPEC_STORE_BYPASS 0
+#define PR_SPEC_INDIRECT_BRANCH 1
+#define PR_SPEC_L1D_FLUSH 2
+#define PR_SPEC_PRCTL (1UL << 0)
+#define PR_SPEC_ENABLE (1UL << 1)
+#define PR_SPEC_DISABLE (1UL << 2)
+#define PR_SPEC_FORCE_DISABLE (1UL << 3)
+#define PR_SPEC_DISABLE_NOEXEC (1UL << 4)
+#endif
+
+/* PR_SET_SPECULATION_CTRL (OFFEN-PLAN 7.16, SEC-7): answers as Linux; where the CPU lets the kernel
+ * switch it per thread: disable, force, inheritance by a child */
+static void g_spek(void) {
+    errno = 0;
+    if (prctl(PR_GET_SPECULATION_CTRL, PR_SPEC_L1D_FLUSH, 0, 0, 0) != -1 || errno != ENODEV) _exit(1);
+    errno = 0;
+    if (prctl(PR_GET_SPECULATION_CTRL, 7, 0, 0, 0) != -1 || errno != ENODEV) _exit(2);
+    errno = 0;
+    if (prctl(PR_SET_SPECULATION_CTRL, PR_SPEC_STORE_BYPASS, PR_SPEC_DISABLE, 1, 0) != -1 || errno != EINVAL) _exit(3);
+    for (int art = 0; art < 2; art++) {
+        int r = prctl(PR_GET_SPECULATION_CTRL, art, 0, 0, 0);
+        printf("       spekulation %s: %#x\n", art ? "indirect-branch" : "store-bypass", r);
+        if (r < 0) _exit(4);
+        if (!(r & PR_SPEC_PRCTL)) {
+            /* not affected or not switchable: setting is ENXIO, never a silent "ok" */
+            errno = 0;
+            if (prctl(PR_SET_SPECULATION_CTRL, art, PR_SPEC_DISABLE, 0, 0) != -1 || errno != ENXIO) _exit(5);
+            continue;
+        }
+        if (r != (int)(PR_SPEC_PRCTL | PR_SPEC_ENABLE)) _exit(6);
+        if (prctl(PR_SET_SPECULATION_CTRL, art, PR_SPEC_DISABLE, 0, 0) != 0) _exit(7);
+        if (prctl(PR_GET_SPECULATION_CTRL, art, 0, 0, 0) != (int)(PR_SPEC_PRCTL | PR_SPEC_DISABLE)) _exit(8);
+        if (prctl(PR_SET_SPECULATION_CTRL, art, PR_SPEC_FORCE_DISABLE, 0, 0) != 0) _exit(9);
+        errno = 0;
+        if (prctl(PR_SET_SPECULATION_CTRL, art, PR_SPEC_ENABLE, 0, 0) != -1 || errno != EPERM) _exit(10);
+        pid_t c = fork();
+        if (c == 0) _exit(prctl(PR_GET_SPECULATION_CTRL, art, 0, 0, 0) == (int)(PR_SPEC_PRCTL | PR_SPEC_FORCE_DISABLE) ? 0 : 1);
+        int st = -1;
+        waitpid(c, &st, 0);
+        if (!WIFEXITED(st) || WEXITSTATUS(st) != 0) _exit(11);
+    }
+}
+
+/* the counter of refused calls (OFFEN-PLAN 7.13 (4)) */
+static void g_sysfilter_zaehler(void) {
+    char buf[256];
+    int fd = open("/proc/ultar/sysfilter", O_RDONLY);
+    ssize_t n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (n <= 0) _exit(1);
+    buf[n] = 0;
+    unsigned long vor = 0;
+    if (sscanf(buf, "verweigert %lu", &vor) != 1 || !strstr(buf, "\nletzter ")) _exit(2);
+    /* a filter that forbids getppid (110): the call is refused and counted */
+    if (prctl(0x554c5206, 1UL, 0, 0, 0) != 0) _exit(3); /* profile app */
+    unsigned char bits[64];
+    if (prctl(0x554c5207, (unsigned long)bits, 0, 0, 0) != 1) _exit(4);
+    bits[110 / 8] &= (unsigned char)~(1u << (110 % 8));
+    if (prctl(0x554c5205, (unsigned long)bits, 0, 0, 0) != 0) _exit(5);
+    if (syscall(SYS_getppid) != -1 || errno != EPERM) _exit(6);
+    /* the file's text is made when it is opened: open it again */
+    close(fd);
+    fd = open("/proc/ultar/sysfilter", O_RDONLY);
+    n = fd >= 0 ? read(fd, buf, sizeof buf - 1) : -1;
+    if (fd >= 0) close(fd);
+    if (n <= 0) _exit(7);
+    buf[n] = 0;
+    unsigned long nach = 0;
+    if (sscanf(buf, "verweigert %lu", &nach) != 1 || nach <= vor || !strstr(buf, "\nletzter 110\n")) _exit(8);
+}
+
+/* RLIMIT_STACK above 8 MiB (OFFEN-PLAN 7.15): the room is set at execve; 64 MiB carries 32 MiB deep,
+ * the default 8 MiB does not (counter-check) */
+static void g_stack_gross(void) {
+    struct rlimit r = {64u << 20, RLIM_INFINITY};
+    if (setrlimit(RLIMIT_STACK, &r) != 0) _exit(1);
+    execl("/proc/self/exe", "schutztest", "--tief", "8000", (char *)NULL);
+    _exit(2);
+}
+static void g_stack_gross_ohne(void) {
+    execl("/proc/self/exe", "schutztest", "--tief", "8000", (char *)NULL);
+    _exit(2);
+}
+
+/* RLIMIT_DATA on the break */
+static void g_data(void) {
+    void *start = sbrk(0);
+    if (start == (void *)-1) _exit(1);
+    struct rlimit r = {4u << 20, 4u << 20};
+    if (setrlimit(RLIMIT_DATA, &r) != 0) _exit(2);
+    errno = 0;
+    if (sbrk(16u << 20) != (void *)-1 || errno != ENOMEM) _exit(3);
+    if (sbrk(1u << 20) == (void *)-1) _exit(4);
+}
+
+/* RLIMIT_FSIZE also through sendfile into a file */
+static void g_fsize_sendfile(void) {
+    signal(SIGXFSZ, SIG_IGN);
+    static char b[1500];
+    int src = open("/tmp/schutztest-sf-q", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (src < 0 || write(src, b, sizeof b) != (ssize_t)sizeof b) _exit(1);
+    struct rlimit r = {1000, 1000};
+    if (setrlimit(RLIMIT_FSIZE, &r) != 0) _exit(2);
+    int dst = open("/tmp/schutztest-sf-z", O_RDWR | O_CREAT | O_TRUNC, 0644);
+    if (dst < 0) _exit(3);
+    off_t o = 0;
+    ssize_t n = sendfile(dst, src, &o, sizeof b);
+    errno = 0;
+    o = 0;
+    ssize_t m = sendfile(dst, src, &o, 10);
+    int e = errno;
+    close(src), close(dst);
+    unlink("/tmp/schutztest-sf-q"), unlink("/tmp/schutztest-sf-z");
+    if (n != 1000) _exit(4);
+    if (m != -1 || e != EFBIG) _exit(5);
+}
+
 static void grenzen(void) {
     struct rlimit g;
     check("getrlimit(NOFILE): weich <= hart", getrlimit(RLIMIT_NOFILE, &g) == 0 && g.rlim_cur <= g.rlim_max && g.rlim_cur > 0);
@@ -360,6 +550,30 @@ static void grenzen(void) {
     check("RLIMIT_STACK: 512 KiB, 1,6 MiB tief -> SIGSEGV", kind(g_stack_klein) == 1000 + SIGSEGV);
     check("RLIMIT_STACK: Voreinstellung 8 MiB trägt 1,6 MiB", kind(g_stack_normal) == 0);
     check("prlimit: Grenze eines anderen Prozesses setzen, ESRCH ohne Prozess", kind(g_prlimit_fremd) == 0);
+    k = kind(g_fsize_laenge);
+    if (k) printf("       g_fsize_laenge: %d\n", k);
+    check("RLIMIT_FSIZE: ftruncate/fallocate darueber -> EFBIG, kuerzen geht", k == 0);
+    check("RLIMIT_FSIZE: ftruncate darueber -> SIGXFSZ", kind(g_fsize_laenge_signal) == 1000 + SIGXFSZ);
+    k = kind(g_prio);
+    if (k) printf("       g_prio: %d\n", k);
+    check("RLIMIT_NICE/RTPRIO ohne Recht: nett ja, zurueck EACCES, Echtzeit und fremder Prozess EPERM", k == 0);
+    check("mit Recht: Echtzeit und kleinere Nettigkeit wie bisher", kind(g_prio_recht) == 0);
+    k = kind(g_spek);
+    if (k) printf("       g_spek: %d\n", k);
+    check("PR_SET_SPECULATION_CTRL wie Linux (abschalten, erzwingen, vererbt; sonst ENXIO)", k == 0);
+    k = kind(g_stack_gross);
+    if (k) printf("       g_stack_gross: %d\n", k);
+    check("RLIMIT_STACK 64 MiB vor execve: 32 MiB tief geht", k == 0);
+    check("RLIMIT_STACK Voreinstellung: 32 MiB tief -> SIGSEGV (Gegenprobe)", kind(g_stack_gross_ohne) == 1000 + SIGSEGV);
+    k = kind(g_data);
+    if (k) printf("       g_data: %d\n", k);
+    check("RLIMIT_DATA: brk ueber der Grenze -> ENOMEM", k == 0);
+    k = kind(g_fsize_sendfile);
+    if (k) printf("       g_fsize_sendfile: %d\n", k);
+    check("RLIMIT_FSIZE: sendfile gekuerzt, darueber EFBIG", k == 0);
+    k = kind(g_sysfilter_zaehler);
+    if (k) printf("       g_sysfilter_zaehler: %d\n", k);
+    check("/proc/ultar/sysfilter zaehlt verweigerte Aufrufe und nennt den letzten", k == 0);
 }
 
 static void write_to(void *p) { *(volatile char *)p = 1; }
@@ -412,7 +626,8 @@ static void claim_creds(void *unused) {
     _exit(own == 0 && other_uid == -EPERM && other_pid == -EPERM ? 0 : 1);
 }
 
-int main(void) {
+int main(int argc, char **argv) {
+    if (argc > 2 && strcmp(argv[1], "--tief") == 0) return tief(atoi(argv[2])) == -1;
     printf("SCHUTZTEST: mprotect\n");
     long pg = 4096;
     char *a = mmap(NULL, 2 * pg, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);

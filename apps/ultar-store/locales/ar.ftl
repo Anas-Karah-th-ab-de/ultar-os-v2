@@ -198,6 +198,7 @@ store.cancel.go = ألغِ التثبيت
 # الصلاحيات بلغة واضحة (تُقرأ أسماؤها من مفاتيح الكتالوج عند الحاجة)
 store.perm.files = الملفات
 store.perm.network = الشبكة
+store.perm.network.none = بلا إنترنت
 store.perm.printing = الطباعة
 store.perm.camera = الكاميرا
 store.perm.microphone = الميكروفون
@@ -260,3 +261,19 @@ store.error.component.damaged = وجد النظام المكوّن تالفًا.
 store.error.component.no-space = لا توجد مساحة كافية لمنطقة لينكس. لم يُثبَّت شيء.
 store.error.component.not-accepted = لم يقبل النظام المكوّن (الناشر غير مضمَّن في هذا الجهاز أو المكوّن مصنوع لنوع جهاز آخر).
 store.error.component.failed = فشل التثبيت في النظام. لم يتغيّر شيء؛ التفاصيل في سجل النظام.
+
+# Versions and going back (board StoreVersions, OFFEN-PLAN 2.13)
+store.app.rollback = العودة إلى الإصدار السابق
+store.versions = الإصدارات
+store.versions.sub = يبقى الإصدار الذي سبق آخر تحديث على هذا الجهاز لتتمكن من العودة إليه.
+store.versions.version = الإصدار {version}
+store.versions.installed = مثبّت
+store.versions.installed.sub = ثُبّت في {date}
+store.versions.kept.sub = محفوظ على هذا الجهاز · {date}
+store.versions.gone = أُزيل
+store.versions.gone.sub = غير محفوظ · {date}
+store.rollback = العودة إلى {version}
+store.rollback.dialog = العودة إلى {name} {version}؟
+store.rollback.dialog.desc = يُزال الإصدار {now}. تبقى بياناتك وإعداداتك. لا يُحدَّث {name} مجدداً إلا عند وصول إصدار أحدث من {now}. يؤكّد ذلك مسؤول النظام أولاً.
+store.rollback.cancel = إلغاء
+store.rollback.confirm = عودة

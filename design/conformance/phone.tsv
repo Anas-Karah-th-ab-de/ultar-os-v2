@@ -55,3 +55,31 @@ PhoneInCall	9	phone.video	الفيديو	532	705.61	104	70.39	fill:99:35.2:35,40
 PhoneInCall	10	phone.camera	تبديل الكاميرا	420	705.61	104	70.39	fill:99:35.2:27,31,39;border:52.0:0.5:111,119,137
 PhoneInCall	11	phone.share	مشاركة الشاشة	308	705.61	104	70.39	fill:99:35.2:27,31,39;border:52.0:0.5:111,119,137
 PhoneInCall	12	phone.hangup	إنهاء المكالمة	196	705.61	104	70.39	fill:99:35.2:27,31,39;border:52.0:0.5:240,110,102
+PhoneContacts	1	account.copy	نسخ رقم Ultar	1088.36	3.5	32	32	-
+PhoneContacts	2	win.min	تصغير	76	3.5	32	32	-
+PhoneContacts	3	win.max	تكبير	40	3.5	32	32	-
+PhoneContacts	4	win.close	إغلاق	4	3.5	32	32	-
+PhoneContacts	5	phone.contacts.add	جهة اتصال جديدة	865	64.8	32	32	-
+PhoneContacts	6	phone.contacts.search	ابحث بالاسم أو الرقم	865	109.59	391	32	fill:386:16.0:27,31,39;border:195.5:0.5:111,119,137
+PhoneContacts	7	phone.contacts.open	بشير الأحمدUOS-2290-1184	866	359.83	389	64	-
+PhoneContacts	8	phone.contacts.open	سامرUOS-7710-0042	866	455.22	389	64	-
+PhoneContacts	9	phone.contacts.open	سلمى خوري+963 944 120 553	866	520.22	389	64	-
+PhoneContacts	10	phone.contacts.open	ليلى حدادUOS-4821-7730	866	615.61	389	64	fill:384:32.0:35,40,51
+PhoneContacts	11	phone.contacts.open	مكتب KM Code Craft+963 11 555 0142	866	711	389	64	-
+PhoneContacts	12	phone.tab	اتصال	748.69	64	59.31	32	-
+PhoneContacts	13	phone.tab	السجلّ	682.77	64	61.92	32	-
+PhoneContacts	14	phone.tab	جهات الاتصال	571.2	64	107.56	32	fill:102.56:16.0:35,40,51
+PhoneContacts	15	phone.contacts.call	اتصال بليلى حداد	441.64	321.39	97.08	32	fill:92.08:16.0:212,167,44;border:48.54:0.5:212,167,44
+PhoneContacts	16	phone.call.video	مكالمة فيديو مع ليلى حداد	301.3	321.39	132.34	32	fill:127.34:16.0:27,31,39;border:66.17:0.5:111,119,137
+PhoneContacts	17	phone.contacts.edit	تعديل ليلى حداد	49	458.36	69.41	32	fill:64.41:16.0:27,31,39;border:34.7:0.5:111,119,137
+PhoneContacts	18	phone.contacts.remove	إزالة ليلى حداد	49	523.34	83.52	32	fill:78.52:16.0:27,31,39;border:41.76:0.5:240,110,102
+CompactContacts	2	phone.tab	اتصال	284.69	104	59.31	32	-
+CompactContacts	3	phone.tab	السجلّ	218.77	104	61.92	32	-
+CompactContacts	4	phone.tab	جهات الاتصال	107.2	104	107.56	32	fill:102.56:16.0:35,40,51
+CompactContacts	5	phone.contacts.search	ابحث بالاسم أو الرقم	16	152	328	32	fill:323:16.0:27,31,39;border:164.0:0.5:111,119,137
+CompactContacts	6	phone.contacts.open	بشير الأحمدUOS-2290-1184	17	231.39	326	64	-
+CompactContacts	7	phone.contacts.open	سامرUOS-7710-0042	17	326.78	326	64	-
+CompactContacts	8	phone.contacts.open	سلمى خوري+963 944 120 553	17	391.78	326	64	-
+CompactContacts	9	phone.contacts.open	ليلى حدادUOS-4821-7730	17	487.17	326	64	-
+CompactContacts	10	phone.contacts.open	مكتب KM Code Craft+963 11 555 0142	17	582.56	326	64	-
+CompactContacts	11	phone.contacts.add	جهة اتصال جديدة	16	696	167.27	32	fill:162.27:16.0:212,167,44;border:83.64:0.5:212,167,44

@@ -14,7 +14,7 @@ use std::time::Instant;
 use ultar_bus::messages::agent::Step;
 use ultar_bus::messages::mesh::{
     Activity, Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState,
-    Peer, Right,
+    Peer, RefusalReason, Right,
 };
 
 /// What this device is.
@@ -41,6 +41,35 @@ pub struct Config {
 pub enum Effect {
     /// Send a frame to a linked device.
     Send(String, Frame),
+    /// A paired device asks what is shared with it here: ask the launcher
+    /// (`launcher.peer_list`), then [`Node::browse_reply`].
+    BrowseServe {
+        /// Who asks.
+        peer: String,
+        /// The request.
+        id: u64,
+        /// The share's name and the folders below it.
+        path: Vec<String>,
+    },
+    /// A paired device answered a request of [`Node::browse`].
+    Browsed {
+        /// The request.
+        id: u64,
+        /// It answered.
+        ok: bool,
+        /// What it shares there.
+        items: Vec<ultar_bus::messages::launcher::Listed>,
+    },
+    /// A paired device asks for one shared file: ask the launcher for a ticket
+    /// (`launcher.peer_ticket`), then [`Node::fetch_ready`].
+    FetchServe {
+        /// Who asks.
+        peer: String,
+        /// The request.
+        id: u64,
+        /// The share's name and the names below it.
+        path: Vec<String>,
+    },
     /// Ask the person: another device offers something.
     Incoming(HandoffIncoming),
     /// An offer changed.
@@ -192,6 +221,14 @@ pub enum Effect {
     MediaControl(ultar_bus::messages::mesh_media::MediaControl),
     /// A "play there" session ended.
     MediaProgress(ultar_bus::messages::mesh_media::MediaProgress),
+    /// This device presents a binding to `peer`: the host asks the account service to sign the
+    /// channel's handshake hash and sends the answer with [`Node::fresh_frame`] (6.3b).
+    Prove {
+        /// The device.
+        peer: String,
+        /// The channel's handshake hash.
+        hash: [u8; 32],
+    },
     /// The picture of the mesh changed ([`Node::state`]).
     Changed,
 }
@@ -200,6 +237,17 @@ pub(crate) struct Link {
     pub(crate) key: Vec<u8>,
     /// The device key the other side proved on this link ([`crate::binding`]).
     pub(crate) bound: Option<crate::binding::DeviceKey>,
+    /// Until when that proof holds (Unix seconds; 0 without one).
+    pub(crate) bound_until: u64,
+    /// Why the binding the other side presented does not hold, with the end it named
+    /// (`None`: none presented, or one that holds).
+    pub(crate) refusal: Option<(RefusalReason, u64)>,
+    /// This channel's handshake hash (set by the runtime).
+    pub(crate) hash: Option<[u8; 32]>,
+    /// The other side's device key signed this channel's handshake hash.
+    pub(crate) fresh: bool,
+    /// The link runs through the relay (not in the local network).
+    pub(crate) relayed: bool,
     pub(crate) device: Option<Device>,
     pub(crate) joiner: Option<Joiner>,
     pub(crate) shower: Option<Shower>,
@@ -227,7 +275,8 @@ pub struct Node {
 
 impl Node {
     /// The device with the static public key `key`.
-    pub fn new(config: Config, key: &[u8], trust: Trust) -> Self {
+    pub fn new(config: Config, key: &[u8], mut trust: Trust) -> Self {
+        trust.wall = crate::binding::now();
         let id = device::id_of(key);
         Self {
             calls: crate::calls::Calls::salted(&id),
@@ -288,7 +337,22 @@ impl Node {
     pub(crate) fn paired(&self, peer: &str) -> bool {
         self.links
             .get(peer)
-            .is_some_and(|l| self.trust.accepts(peer, &l.key, l.bound.as_ref()))
+            .is_some_and(|l| self.link_paired(peer, l))
+    }
+
+    /// Whether `link` to `peer` counts as paired: paired with this key, the kept device key proved
+    /// while that proof holds, and – once the device showed that it signs its channels – this
+    /// channel signed too (6.3b).
+    pub(crate) fn link_paired(&self, peer: &str, link: &Link) -> bool {
+        self.trust.accepts(peer, &link.key, self.proof_of(link))
+            && (link.fresh || !self.trust.wants_fresh(peer))
+    }
+
+    /// The device key `link` proved, while that proof holds.
+    pub(crate) fn proof_of<'a>(&self, link: &'a Link) -> Option<&'a crate::binding::DeviceKey> {
+        link.bound
+            .as_ref()
+            .filter(|_| link.bound_until > self.trust.wall)
     }
 
     pub(crate) fn allows(&self, peer: &str, right: Right) -> bool {
@@ -321,6 +385,11 @@ impl Node {
             Link {
                 key: key.to_owned(),
                 bound: None,
+                bound_until: 0,
+                refusal: None,
+                hash: None,
+                fresh: false,
+                relayed: false,
                 device: None,
                 joiner: None,
                 shower: None,
@@ -338,6 +407,7 @@ impl Node {
 
     /// The channel to `peer` is gone.
     pub fn link_down(&mut self, peer: &str) -> Vec<Effect> {
+        self.note_refusal(peer);
         if self.links.remove(peer).is_none() {
             return Vec::new();
         }
@@ -353,7 +423,7 @@ impl Node {
     pub fn state(&self) -> MeshState {
         let mut peers: Vec<Peer> = Vec::new();
         for (id, link) in &self.links {
-            let paired = self.trust.accepts(id, &link.key, link.bound.as_ref());
+            let paired = self.link_paired(id, link);
             let known = link.device.as_ref();
             peers.push(Peer {
                 id: id.clone(),
@@ -388,19 +458,6 @@ impl Node {
             name: device::clean_name(&self.config.name),
             peers,
         }
-    }
-
-    /// Paired devices in reach that are refused: their channel key is the one kept at
-    /// pairing, but their device key does not prove the binding kept for them.
-    pub fn refused_peers(&self) -> Vec<String> {
-        self.links
-            .iter()
-            .filter(|(id, link)| {
-                self.trust.knows(id, &link.key)
-                    && !self.trust.accepts(id, &link.key, link.bound.as_ref())
-            })
-            .map(|(id, _)| id.clone())
-            .collect()
     }
 
     /// Forgets the paired device `peer`.
@@ -461,7 +518,12 @@ impl Node {
         }
         match frame {
             Frame::Hello { .. } => return self.on_hello(peer, frame),
-            Frame::Bind { device, proof } => return self.on_bind(peer, &device, &proof),
+            Frame::Bind {
+                device,
+                proof,
+                until,
+            } => return self.on_bind(peer, &device, &proof, until),
+            Frame::Fresh { proof } => return self.on_fresh(peer, &proof),
             Frame::PairStart { .. }
             | Frame::PairReply { .. }
             | Frame::PairConfirm { .. }
@@ -497,6 +559,10 @@ impl Node {
             Frame::MediaOpen { .. } | Frame::MediaPcm { .. } | Frame::MediaCtl { .. } => {
                 self.on_media_frame(peer, frame)
             }
+            Frame::Browse { .. }
+            | Frame::Browsed { .. }
+            | Frame::Fetch { .. }
+            | Frame::Fetched { .. } => self.on_browse_frame(peer, frame, now),
             other => self.on_offer_frame(peer, other, now),
         }
     }

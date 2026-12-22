@@ -22,7 +22,8 @@ register = ["log"]
 identity  = "system.settingsd"
 register  = ["settings", "history"]
 publish   = ["settings.changed", "settings.pending", "settings.pending_resolved", "settings.store_report", "settings.write_state"]
-subscribe = ["devices.capabilities"]
+# session.state: the person in front – whose own values are in effect (OFFEN-PLAN 1.6).
+subscribe = ["devices.capabilities", "session.state"]
 call      = ["sysdialog.authenticate"]
 
 # Device service: offers `devices` and publishes its two topics.
@@ -77,7 +78,9 @@ subscribe = ["settings.changed", "session.state", "account.users", "shell.window
 # and the file the person chose in the Files window for the app that asked (files.picked
 # says what was chosen; only Files publishes it). Tickets (launcher.file_ticket,
 # launcher.pick_ticket) carry no descriptor.
-pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "launcher.save_begin"]
+# The file broker (OFFEN-PLAN 9.5, B34) hands one more descriptor: one regular file of an app's
+# separated area for the Files window (launcher.place_open, read-only; never a folder or path).
+pass_fd   = ["launcher.file_send", "launcher.file_receive", "launcher.pick", "launcher.save_begin", "launcher.place_open"]
 
 # The surface (shell): starts, stops and lists apps and asks the user for
 # permissions (system dialogs). Not install/uninstall: those need
@@ -219,10 +222,13 @@ call     = ["devices.identity", "modem.imei"]
 # (launcher.free_items: leftovers of installations, never data) and has exactly the chosen
 # items freed (launcher.free); it follows the launcher's part of an installation
 # (launcher.progress).
+# The app page shows the versions the launcher installed (launcher.history) and goes back to
+# the kept version before the last update (launcher.rollback) – the launcher asks an
+# administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
 [[rule]]
 identity = "app.store"
 call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.uninstall",
-            "launcher.free_items", "launcher.free",
+            "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback",
             "launcher.store", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
 
@@ -282,7 +288,7 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 # Files alone – docs/integration/file-picker.md).
 [[rule]]
 identity  = "app.settings"
-call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level"]
+call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic"]
 subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "files.picked", "net.ipv4_trial", "audio.level", "modem.summary"]
 
 # The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
@@ -307,6 +313,17 @@ call      = ["launcher.file_ticket", "launcher.choice", "mesh.send_file"]
 subscribe = ["mesh.state"]
 # As a picker (started with a request in its URI) Files says once what the person chose.
 publish   = ["files.picked"]
+
+# The separated areas and the shares in Files (OFFEN-PLAN 9.5, B34): the file broker in the launcher
+# lists one folder of an app's data or hands over one of its files, open (launcher.place_*; hidden data
+# only after an administrator confirmed "show all data" in the system dialog, place_unlock); the person
+# shares an item with an app or a paired device and ends that again (launcher.share_*; share_add needs
+# launcher.choice as well, above). launcher.places marks the one identity the broker answers.
+# A paired device as a place (9.6c): what it shares, read through its mesh (mesh.peer_list) and one of
+# its files fetched into the folder for received files (mesh.peer_fetch).
+[[rule]]
+identity  = "app.files"
+call      = ["launcher.places", "launcher.place_areas", "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock", "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list", "mesh.peer_fetch"]
 
 # The terminal: Ctrl+click on a link in the output (a web address, a files:// URI, a path in
 # the person's places) asks the launcher which app opens it (launcher.resolve) and starts that
@@ -478,7 +495,8 @@ publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams", "aud
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
 subscribe = ["settings.changed"]
 # foreign.microphones: which apps from other systems the person allowed the microphone
-call     = ["settings.get", "launcher.list", "foreign.microphones"]
+# sysdialog.permission: asks the person whether a system app (the camera, audio.prepare_mic) may record
+call     = ["settings.get", "launcher.list", "foreign.microphones", "sysdialog.permission"]
 
 # System dialogs (815, shell work): offers `sysdialog` (permission and
 # administrator prompts; the services that ask translate nothing themselves)
@@ -591,7 +609,9 @@ call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invok
 # the right "model" think with this device's language model and one with the right
 # "control" ask this device's helper (`agent.ask`). Shared clipboard
 # (docs/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
-# short notice (`notify.post`, at most one in ten seconds, only the device's name inside).
+# short notice (`notify.post`, at most one in ten seconds, only the device's name inside)
+# with the button "Ignore", which takes the entry back (it asks `notify.take_invoked` while the
+# entry lives).
 [[rule]]
 identity  = "system.mesh"
 register  = ["mesh"]
@@ -605,7 +625,7 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # one that is received (launcher.file_send, file_receive, file_keep; launcher.files marks
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
-call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
+call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
 subscribe = ["llm.state"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).
@@ -776,7 +796,9 @@ subscribe = ["mesh.state", "mesh.view"]
 # (sysdialog.permission, OFFEN-PLAN 7.11); the dialog names the app by this identity.
 [[rule]]
 identity  = "app.browser"
-call      = ["audio.play", "sysdialog.permission"]
+# launcher.pick: the file of a page's file field, chosen in the Files window, handed over open
+# (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
+call      = ["audio.play", "sysdialog.permission", "launcher.pick"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]
@@ -798,11 +820,17 @@ identity = "app.editor"
 call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
+# The media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo): the
+# picker hands it over open; the player only reads it.
+[[rule]]
+identity = "app.media"
+call     = ["launcher.pick"]
+
 # The same for the document app ("Open", "Save as", "Export as PDF"), the spreadsheet app
 # ("Open", "Save as") and the PDF reader ("Open"; it reads what the picker handed over and
 # saves highlights, notes, signatures and form values only into a new file the person
-# chooses, "Save as"). One rule each, nothing else in it; the picture viewer and the media
-# player have no "Open" and get no rule.
+# chooses, "Save as"). One rule each, nothing else in it; the picture viewer has no "Open" and
+# gets no rule.
 [[rule]]
 identity = "app.doc"
 call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
@@ -873,6 +901,39 @@ publish   = ["lock.state"]
 identity  = "system.agentd"
 subscribe = ["lock.state"]
 
+# Flows of the helper that start by themselves (OFFEN-PLAN 5.10, decision of the owner
+# 21.12.2026): a new message (`notify.posted`, only its kind is used – never its words), a
+# drive put in (`volumes.state`), a new file in a folder the person chose (`folders.added`, the
+# folder's id only). Only flows whose trigger the person agreed to in the system dialog start,
+# never while the session is locked, and every start is in the audit log.
+[[rule]]
+identity  = "system.agentd"
+subscribe = ["notify.posted", "volumes.state", "folders.added"]
+
+# The mesh asks the account service to sign the handshake hash of each of its channels with the
+# device key (OFFEN-PLAN 6.3b, `account.mesh_proof`): a copy of the mesh key and its binding on
+# another machine cannot get it. Nobody else asks.
+[[rule]]
+identity = "system.mesh"
+call     = ["account.mesh_proof"]
+
+# The person's page of the routines (Settings › Assistant › Routines, `agent.flows*`): only
+# Settings lists, keeps (the helper asks the system dialog itself), switches and deletes them.
+[[rule]]
+identity = "app.settings"
+call     = ["agent.flows", "agent.flow_put", "agent.flow_switch", "agent.flow_delete"]
+
+# Folder watch (ultar-folderwatch): watches folders the person chose (Settings asks, with the
+# path Files answered) and tells only the folder's id; only the helper follows it.
+[[rule]]
+identity = "system.folderwatch"
+register = ["folders"]
+publish  = ["folders.added"]
+
+[[rule]]
+identity = "app.settings"
+call     = ["folders.watch", "folders.unwatch"]
+
 [[rule]]
 identity  = "system.voiced"
 subscribe = ["lock.state"]
@@ -912,9 +973,19 @@ call      = ["history.record"]
 # The camera has one way in (S23): the camera app and a video call wake the camera service
 # before they read its pictures from its socket (camera.prepare); neither opens the camera.
 # The camera app's gallery opens a photo in Images, a video in Media (launcher.start v2).
+# audio.prepare_mic: the sound of a video (OFFEN-PLAN 4.1c, the owner's decision of 21.12.2026).
+# Before its first recording the app asks the sound server for the microphone; the sound server
+# asks the person in the system dialog. `app.camera.mic` is no program: like `app.foreign.mic` it
+# says that the camera app may record at all, and the sound server then lets it record only while
+# the person allows it ("always" kept, "this time" until its streams end). The app itself has no
+# audio.capture: it cannot turn the microphone on over the bus, and no stream records without the yes.
 [[rule]]
 identity  = "app.camera"
-call      = ["camera.prepare", "launcher.start"]
+call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
+
+[[rule]]
+identity  = "app.camera.mic"
+call      = ["audio.capture"]
 
 [[rule]]
 identity  = "system.calld"

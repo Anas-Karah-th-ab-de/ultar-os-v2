@@ -3,8 +3,9 @@
 //! 2 = mouse) and HID over GATT (boot input report notifications). The reports become
 //! Linux input events (`EV_KEY`, `EV_REL`, `SYN_REPORT`) for the input sink.
 //!
-//! Report protocol (report maps) is not parsed in this round: devices are switched to
-//! boot protocol, which every HID keyboard and mouse must support.
+//! Report protocol (report maps) is read in `reportmap.rs` for HOGP devices that serve a map;
+//! classic HID devices and HOGP devices without one are switched to boot protocol, which every
+//! HID keyboard and mouse must support.
 
 /// `EV_SYN`, `EV_KEY`, `EV_REL`.
 pub const EV_SYN: u16 = 0;
@@ -67,6 +68,16 @@ const HID_KEYS: [u8; 0x66] = [
 ];
 /// Modifier bits 0..7 → left ctrl, shift, alt, meta, right ctrl, shift, alt, meta.
 const MODIFIERS: [u16; 8] = [29, 42, 56, 125, 97, 54, 100, 126];
+
+/// A keyboard usage (page 0x07) → Linux key code.
+pub(crate) fn key_code(usage: u8) -> Option<u16> {
+    key(usage)
+}
+
+/// Modifier bit 0..7 (usages 0xE0..0xE7) → Linux key code.
+pub(crate) fn modifier(bit: u16) -> u16 {
+    MODIFIERS[usize::from(bit & 7)]
+}
 
 fn key(usage: u8) -> Option<u16> {
     HID_KEYS

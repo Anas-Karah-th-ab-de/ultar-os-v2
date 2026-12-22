@@ -25,6 +25,8 @@
 //! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
+//! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
+//! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
@@ -56,6 +58,8 @@
 //! | `audio.streams` | topic | yes | audio service; only the launcher takes it (light sleep of apps) |
 //! | `audio.set_volume` / `set_mute` / `outputs` / `set_output` | calls | – | audio service |
 //! | `audio.app_streams` / `set_app_volume` / `watch_level` | calls | – | audio service (Settings, shell) |
+//! | `audio.prepare_mic` | call | – | an app that records only with the person's word (camera); the audio service asks the system dialog |
+//! | `audio.mic_apps` / `forget_mic` | calls | – | Settings › Apps: which system apps may record "always", taking it back |
 //! | `audio.level` | topic | no | audio service; only Settings and the shell take it |
 //! | `media.state` | topic | yes | media service (`ultar-mediad`) |
 //! | `media.command` | topic | no | media service |
@@ -99,6 +103,7 @@
 //! | `mesh.think` / `mesh.models` | calls | – | device mesh (lending the language model, see [`mesh_model`]) |
 //! | `mesh.received` | topic | no | a file arrived from a paired device (see [`mesh_received`]) |
 //! | `mesh.inbox` / `set_inbox` | calls | – | the folder for received files, chosen in Settings (see [`mesh_received`]) |
+//! | `mesh.peer_list` / `peer_fetch` | calls (Files only) | – | device mesh: what a paired device shares, read through its mesh (see [`mesh_browse`], OFFEN-PLAN 9.6c) |
 //! | `mesh.act` | call | – | device mesh (the helper of a paired device acts there, see [`mesh_remote`]) |
 //! | `llm.state` | topic | yes | language-model service (see [`llm`]) |
 //! | `llm.complete` | call | – | language-model service |
@@ -116,6 +121,9 @@
 //! | `agent.card` | topic | – | each request as a card (working, needs you, done, stopped) |
 //! | `agent.undo` | call | – | local helper: take back the changes of one request (the shell and Settings only, see [`agent_undo`]) |
 //! | `agent.memory` / `memory_forget` / `memory_edit` | calls | – | local helper: the person reads, changes and removes the notes and tasks it keeps (Settings only, see [`agent_memory`]) |
+//! | `agent.flows` / `flow_put` / `flow_switch` / `flow_delete` | calls | – | local helper: the person's routines – list, keep (agreed to in the system dialog), on/off, delete (Settings only, see [`agent_flows`]) |
+//! | `folders.watch` / `unwatch` | calls | – | folder watch (`ultar-folderwatch`): watch a folder the person chose (Settings only, see [`folder_watch`]) |
+//! | `folders.added` | topic | no | folder watch: something new in a watched folder – its id only (the helper only) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
@@ -132,6 +140,7 @@ pub mod account_device;
 pub mod account_local;
 pub mod account_service;
 pub mod agent;
+pub mod agent_flows;
 pub mod agent_marks;
 pub mod agent_memory;
 pub mod agent_reach;
@@ -154,6 +163,7 @@ pub mod display_service;
 pub mod docsign;
 pub mod filepick;
 pub mod firewall;
+pub mod folder_watch;
 pub mod foreign;
 pub mod foreign_android;
 pub mod init;
@@ -162,6 +172,7 @@ mod launcher_files;
 mod launcher_history;
 mod launcher_jobs;
 mod launcher_own;
+mod launcher_places;
 mod launcher_space;
 pub mod llm;
 pub mod llm_cloud;
@@ -169,11 +180,13 @@ pub mod lock;
 pub mod log;
 pub mod media;
 pub mod mesh;
+pub mod mesh_browse;
 pub mod mesh_calls;
 pub mod mesh_dialog;
 pub mod mesh_media;
 pub mod mesh_model;
 pub mod mesh_received;
+pub mod mesh_relay;
 pub mod mesh_remote;
 pub mod mesh_view;
 pub mod model;
@@ -224,6 +237,13 @@ mod tests {
         check_call::<super::agent_memory::Memory>();
         check_call::<super::agent_memory::MemoryForget>();
         check_call::<super::agent_memory::MemoryEdit>();
+        check_call::<super::agent_flows::Flows>();
+        check_call::<super::agent_flows::FlowPut>();
+        check_call::<super::agent_flows::FlowSwitch>();
+        check_call::<super::agent_flows::FlowDelete>();
+        check_call::<super::folder_watch::Watch>();
+        check_call::<super::folder_watch::Unwatch>();
+        check_topic::<super::folder_watch::FolderAdded>();
         check_call::<super::llm::CompleteStream>();
         check_topic::<super::llm::Piece>();
     }

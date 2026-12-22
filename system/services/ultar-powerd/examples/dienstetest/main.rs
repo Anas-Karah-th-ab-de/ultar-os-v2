@@ -16,6 +16,8 @@
 //! dienstetest --bin DIR --work DIR [--group-root DIR] [--fake-root]
 //! ```
 
+#[path = "helper.rs"]
+mod helper;
 #[path = "rechte.rs"]
 mod rechte;
 #[path = "setup.rs"]

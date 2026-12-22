@@ -193,3 +193,21 @@ pub fn set_disk(image: Vec<u8>) {
 pub fn disk() -> Vec<u8> {
     driver::BLOCK.lock().first().cloned().unwrap_or_default()
 }
+
+/// The rules of the per-process limits (`kernel/ultar-kern/src/rlimit/regel.rs`), unchanged: pure,
+/// tested here on the host (`rlimit_tests.rs`), since the kernel itself has no host tests.
+#[path = "../../../../kernel/ultar-kern/src/rlimit/regel.rs"]
+#[rustfmt::skip]
+pub mod rlimit_regel;
+
+#[cfg(test)]
+mod rlimit_tests;
+
+/// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
+/// process writes are hostile input; tested here (`userns_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/isolation/userns.rs"]
+#[rustfmt::skip]
+pub mod userns;
+
+#[cfg(test)]
+mod userns_tests;

@@ -526,7 +526,40 @@ app.settings.mesh.unpair = إلغاء الإقران
 app.settings.mesh.unpair.title = إلغاء الإقران مع هذا الجهاز؟
 app.settings.mesh.unpair.text = سيُنسى { $name }. تفشل العروض المفتوحة ويحتاج رمزًا جديدًا ليعود.
 app.settings.mesh.pair.show = إقران جهاز
-app.settings.mesh.pair.show.text = اكتب هذا الرمز على الجهاز الآخر. صالح خمس دقائق وخمس محاولات.
+app.settings.mesh.pair.show.text = امسح الرمز بكاميرا الجهاز الآخر، أو اكتب الرقم هناك: الإعدادات ← الترابط ← إقران جهاز. صالح خمس دقائق وخمس محاولات، ويُقرن الجهاز فقط بعد تأكيدك على الجهاز الآخر.
+app.settings.mesh.pair.qr = رمز QR للإقران
+app.settings.mesh.pair.or = أو اكتب الرقم:
+app.settings.mesh.pair.scan = مسح رمز جهاز آخر
+app.settings.mesh.relay = الطريق عبر الإنترنت
+app.settings.mesh.relay.online = متصل عبر الوسيط
+app.settings.mesh.relay.online.sub = وسيط حساب Ultar · متصل · يرى الوسيط أن جهازين يتحادثان، ولا يرى المحتوى
+app.settings.mesh.relay.offline = غير متصل
+app.settings.mesh.relay.offline.sub = الوسيط غير متاح الآن؛ تُعاد المحاولة تلقائياً. الأجهزة في الشبكة المحلية تبقى متاحة.
+app.settings.mesh.relay.no_token = لا حساب
+app.settings.mesh.relay.no_token.sub = لم يسجّل أحد الدخول إلى حساب Ultar على هذا الجهاز.
+app.settings.mesh.relay.no_binding = غير مربوط
+app.settings.mesh.relay.no_binding.sub = مفتاح الترابط لهذا الجهاز غير مربوط بحسابك بعد.
+app.settings.mesh.relay.token_refused = رفض الوسيط
+app.settings.mesh.relay.token_refused.sub = رفض الوسيط دخول هذا الجهاز. سجّل الدخول من جديد.
+app.settings.mesh.relay.binding_refused = رفض الوسيط
+app.settings.mesh.relay.binding_refused.sub = هذا الجهاز ليس جهازاً فعّالاً في حسابك عند الوسيط.
+app.settings.mesh.refused = مرفوض
+app.settings.mesh.refused.pair = إعادة الإقران
+app.settings.mesh.refused.pair.name = إعادة الإقران مع { $name }
+app.settings.mesh.refused.expired = { $days ->
+    [zero] رُفض: انتهت شهادة الجهاز اليوم (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [one] رُفض: انتهت شهادة الجهاز قبل يوم واحد (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [two] رُفض: انتهت شهادة الجهاز قبل يومين (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [few] رُفض: انتهت شهادة الجهاز قبل { $days } أيام (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [many] رُفض: انتهت شهادة الجهاز قبل { $days } يوماً (تصلح 90 يوماً). أعد الإقران برمز جديد.
+   *[other] رُفض: انتهت شهادة الجهاز قبل { $days } يوم (تصلح 90 يوماً). أعد الإقران برمز جديد.
+}
+app.settings.mesh.refused.withdrawn = رُفض: أُلغي الإقران على الجهاز الآخر أو سُحبت شهادته. أعد الإقران برمز جديد.
+app.settings.mesh.refused.other_device = رُفض: تغيّر مفتاح الجهاز الآخر (حساب آخر أو أُعيد إعداد الجهاز). أعد الإقران برمز جديد.
+app.settings.mesh.refused.signature = رُفض: توقيع شهادة الجهاز غير صالح. أعد الإقران برمز جديد.
+app.settings.mesh.refused.away = خارج النطاق الآن · أعد الإقران عندما يكون قريباً
+app.settings.mesh.relayed = عبر الوسيط
+app.settings.mesh.relayed.sub = { $kind } · متصل عبر الوسيط · أبطأ من الشبكة المحلية
 app.settings.mesh.pair.join.title = الإقران مع جهاز قريب
 app.settings.mesh.pair.join.text = اكتب الرمز المكوَّن من ستة أرقام الذي يعرضه { $name }.
 app.settings.mesh.pair.code = الرمز
@@ -888,6 +921,7 @@ app.settings.security.encryption.unknown = لم يُبلَّغ عنه
 app.settings.security.firewall = جدار الحماية
 app.settings.security.firewall.proven = كل المنافذ مغلقة
 app.settings.security.firewall.task = جدار الحماية غير مفعّل
+app.settings.security.firewall.ports_open = جدار الحماية يعمل؛ منافذ مفتوحة عمدًا (مثل وصول المطوّر)
 app.settings.security.firewall.unknown = لم يُبلَّغ عنه
 app.settings.security.unsigned = الحزم غير الموقّعة
 app.settings.security.unsigned.proven = ممنوعة
@@ -1168,6 +1202,65 @@ app.settings.models.scanned = تم البحث.
 app.settings.models.error.busy = تثبيت آخر قيد التنفيذ.
 app.settings.models.error.fit = هذه الحزمة لا تناسب هذا الجهاز.
 app.settings.models.error.gone = الحزمة لم تعد موجودة.
+
+# المساعد › الإجراءات (لوحة HelperFlows، OFFEN-PLAN 5.10)
+app.settings.flows.title = الإجراءات
+app.settings.flows.sub = ما تطلبه مراراً يحفظه المساعد كإجراء. الخطوات الخطرة تسأل في كل تشغيل.
+app.settings.flows.count = { $n } إجراءات
+app.settings.flows.open_page = فتح الإجراءات
+app.settings.flows.back = رجوع إلى المساعد
+app.settings.flows.page = إجراءات المساعد
+app.settings.flows.unavailable = تعذّرت قراءة الإجراءات
+app.settings.flows.nowhere = لا يحفظ المساعد شيئاً على هذا الجهاز.
+app.settings.flows.list = الإجراءات
+app.settings.flows.list.sub = ما تطلبه مراراً يحفظه المساعد كإجراء. الخطوات الخطرة تسأل في كل تشغيل.
+app.settings.flows.new = إجراء جديد
+app.settings.flows.none = لا توجد إجراءات بعد.
+app.settings.flows.open = فتح: { $name }
+app.settings.flows.not_agreed.short = بانتظار موافقتك
+app.settings.flows.when.manual = عند طلبك فقط
+app.settings.flows.when.every = كل { $arg } دقيقة
+app.settings.flows.when.daily = كل يوم { $arg }
+app.settings.flows.when.message = عند وصول رسالة
+app.settings.flows.when.device = عند توصيل جهاز
+app.settings.flows.when.folder = ملف جديد في { $arg }
+app.settings.flows.new.title = إجراء جديد: متى يعمل؟
+app.settings.flows.new.text = اختر ما يبدأ الإجراء. في الخطوة التالية تكتب بكلماتك ما يفعله.
+app.settings.flows.trigger = المشغّل
+app.settings.flows.trigger.time = في وقت محدَّد
+app.settings.flows.trigger.time.sub = يومياً، أو كل عدد من الدقائق أو الساعات (5 دقائق على الأقل)
+app.settings.flows.trigger.folder = ملف جديد في مجلد
+app.settings.flows.trigger.folder.sub = يعرف المساعد فقط أن شيئاً جديداً وصل – دون اسم ودون محتوى
+app.settings.flows.trigger.device = توصيل جهاز
+app.settings.flows.trigger.device.sub = ذاكرة USB أو بطاقة ذاكرة، أو جهاز مقترن في الترابط
+app.settings.flows.trigger.message = رسالة جديدة
+app.settings.flows.trigger.message.sub = تصل رسالة نصية أو رسالة محادثة
+app.settings.flows.message.warn = نصّ الرسالة لا يصبح أمراً أبداً: ينفّذ الإجراء خطواته فقط، وكل تغيير يسألك أولاً.
+app.settings.flows.folder.none = اختر المجلد المراقَب أولاً.
+app.settings.flows.folder.watched = المجلد المراقَب: { $folder }
+app.settings.flows.folder.choose = اختيار…
+app.settings.flows.folder.refused = لا يمكن مراقبة هذا المجلد: مجلدات ملفاتك فقط.
+app.settings.flows.folder.too_many = عدد المجلدات المراقَبة بلغ الحدّ.
+app.settings.flows.next = التالي
+app.settings.flows.steps.title = إجراء جديد: ماذا يفعل؟
+app.settings.flows.steps.text = خطوة في كل سطر، بكلماتك (مثل «كتم الصوت» أو «الصوت 20»). الإجراء الذي يبدأ وحده يُحفظ فقط بعد موافقتك في نافذة النظام.
+app.settings.flows.name = الاسم
+app.settings.flows.time = الوقت (07:30، أو 15m / 2h)
+app.settings.flows.words = الخطوات
+app.settings.flows.save = حفظ
+app.settings.flows.kept = حُفظ الإجراء.
+app.settings.flows.not_agreed = لم يُحفظ: لم توافق في نافذة النظام.
+app.settings.flows.not_understood = لا يفهم المساعد هذه الخطوة: { $a }
+app.settings.flows.refused = تعذّر حفظ الإجراء.
+app.settings.flows.time.bad = اكتب وقتاً مثل 07:30، أو 15m أو 2h (5 دقائق على الأقل).
+app.settings.flows.open.title = إجراء
+app.settings.flows.open.text.manual = { $name } يعمل عند طلبك فقط. الخطوات: { $steps }
+app.settings.flows.open.text.every = { $name } يعمل كل { $arg } دقيقة. الخطوات: { $steps }
+app.settings.flows.open.text.daily = { $name } يعمل كل يوم { $arg }. الخطوات: { $steps }
+app.settings.flows.open.text.message = { $name } يعمل عند وصول رسالة. الخطوات: { $steps }
+app.settings.flows.open.text.device = { $name } يعمل عند توصيل جهاز. الخطوات: { $steps }
+app.settings.flows.open.text.folder = { $name } يعمل عند وصول ملف جديد في { $arg }. الخطوات: { $steps }
+app.settings.flows.delete = حذف
 
 # What the assistant knows (OFFEN-PLAN 5.3a, boards HelperMemory, CompactHelperMemory); remove a model (5.14b)
 app.settings.models.remove = إزالة

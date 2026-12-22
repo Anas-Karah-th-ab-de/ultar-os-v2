@@ -133,6 +133,13 @@ pub fn bitmap() -> Result<Bitmap<'static>, BitmapError> {
     Bitmap::parse(include_bytes!("../../../../assets/brand/logo.rgba"))
 }
 
+/// The company logo for light surfaces: the same drawing with a darker gold and a dark grey
+/// name line; the red letters are unchanged.
+#[cfg(feature = "bitmaps")]
+pub fn bitmap_light() -> Result<Bitmap<'static>, BitmapError> {
+    Bitmap::parse(include_bytes!("../../../../assets/brand/logo-light.rgba"))
+}
+
 /// The embedded picture of the company logo alone, transparent background.
 #[cfg(feature = "bitmaps")]
 pub fn picture() -> Result<Bitmap<'static>, BitmapError> {
@@ -205,6 +212,8 @@ mod tests {
     fn embedded_bitmaps_have_the_documented_sizes() {
         let logo = bitmap().unwrap();
         assert_eq!((logo.width, logo.height), (WIDTH, HEIGHT));
+        let light = bitmap_light().unwrap();
+        assert_eq!((light.width, light.height), (WIDTH, HEIGHT));
         let picture = picture().unwrap();
         assert_eq!(
             (picture.width, picture.height),

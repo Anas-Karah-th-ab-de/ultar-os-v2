@@ -77,9 +77,14 @@ its `network` right. A bad line of the rule file does not apply and is reported 
 
 ### Profiles of the shipped services (remediation plan 5.6, SECURITY-AUDIT S-09, 2026-12-10)
 
-Every service except `launcher` and `foreign` (they build cells: `unshare`, `pivot_root`, `mount`) runs under a
-filter profile: `app`, or the service profiles `time` (`app` + `clock_settime`, `netd`) and `mount` (`app` +
-`mount`/`umount2`, `volumed`), which a service file may name only together with the matching kernel right. As root run
+Every service runs under a filter profile (since SEC-7, 2026-12-21; before, `launcher` and `foreign` ran
+unfiltered): `app`, or the service profiles `time` (`app` + `clock_settime`, `netd`), `mount` (`app` +
+`mount`/`umount2`, `volumed`) and `cell` (`app` + `unshare`, `pivot_root`, `mount`, `umount2`; `launcher` and
+`foreign`, which build cells), which a service file may name only together with the matching kernel right (`time` →
+`set_time`, `mount` and `cell` → `mount`; test `a_profile_beyond_app_goes_only_with_its_right`). Every cell the two
+build narrows `cell` to `app` before its program runs – app cells, the mesh jobs' cells (`ultar-launcher` `jobs.rs`
+`limits`) and the installation/inspection cells of foreign packages (`ultar-foreign` `cellrun.rs` `cell_filter`;
+before SEC-7 these two ran without a filter). As root run
 only `ident` (`/proc/ultar/ident` is shown to uid 0 only) and `firstboot` (once); `updated` runs as 841 and `verbund`
 as 852. `ultar-init/tests/shipped_services.rs` keeps the root list with reasons and the list of the nine network-facing
 services (none root, each with its profile); `dienste-e2e` and `init-e2e` read `/proc/ultar/rechte` in QEMU. PID 1
@@ -96,9 +101,11 @@ An **allowlist per thread**: a bitmap over the call numbers 0–511 (`ultar_sysf
 | `Proc.sysfilter: Option<Arc<Filter>>` | `src/proc.rs` | `None` = unfiltered (everything the kernel starts); `clone` (thread or process) copies the parent's `Arc`, `execve` keeps it |
 | check | `proc::on_syscall` | in the lookup of the calling thread it does anyway (under `PROCS`, no lock of its own): one bit test; the result goes to `syscall::dispatch(f, allowed)`, whose first arm answers a refused call with `EPERM` before anything else runs. `syscall` and `int 0x80` both enter here |
 | `prctl(PR_ULTAR_SYSCALLS_LIMIT 0x554c5205, ptr)` | `isolation/sysfilter.rs` | new filter = the 64-byte bitmap at `ptr`, only if it is a subset of the current one; a wider one is `EPERM` and changes nothing; bad pointer `EFAULT` |
-| `prctl(PR_ULTAR_SYSCALLS_PROFILE 0x554c5206, n)` | same | current filter ∩ profile `n` (1 = `app`); unknown number `EINVAL`; can only narrow |
+| `prctl(PR_ULTAR_SYSCALLS_PROFILE 0x554c5206, n)` | same | current filter ∩ profile `n` (1 = `app`, 2 = `time`, 3 = `mount`, 4 = `cell`); unknown number `EINVAL`; can only narrow |
 | `prctl(PR_ULTAR_SYSCALLS_GET 0x554c5207, ptr)` | same | 0 unfiltered / 1 filtered; with `ptr` ≠ 0 the bitmap is written there |
 | log | same | `[filter] <pid> <name>: Aufruf <nr> verweigert (EPERM, <n> insgesamt)`, at most 8 lines per second, the rest only counted |
+| `prctl(PR_ULTAR_SYSCALLS_ARGS 0x554c520f, 1)` | same | switches on the **argument rules** of `app` (`ultar_sysfilter::argumente`) for the thread and every later child, never off; `0` reads them (0/1). Under them `clone` with a namespace flag, `ioctl` `TIOCSTI`/`TIOCLINUX`, `socket`/`socketpair` other than `AF_UNIX`, `AF_INET`, `AF_INET6` and Netlink `NETLINK_ROUTE`, and the `prctl` options that set id or device windows, the protection probes and `PR_SET_MM` are `EPERM` (checked in `syscall::dispatch` before the call, counted like a refused number). Every cell switches them on after `app` (launcher stage, mesh jobs, foreign-package cells); services with `syscalls = "app"` do not (`devd`, `seat`, `compositor` read device events over Netlink) – since SEC-7 (2026-12-21, OFFEN-PLAN 7.13 (3)) |
+| `/proc/ultar/sysfilter` | same, `src/procfs.rs` | `verweigert <n>` (refused calls since start) and `letzter <nr>` (`-` before the first); readable by all, since SEC-7 (2026-12-21, `schutztest`) |
 | `/proc/<pid>/status` `Seccomp:` | `src/procfs.rs` | 0 without, 2 with a filter (as Linux) |
 | `/proc/ultar/rechte` column `filter` | same | number of allowed calls, `-` = none |
 
@@ -115,7 +122,7 @@ never on `EPERM`. Numbers nobody assigned (335–423, 470 and above, x32 numbers
 Who sets it: the app launcher in stage 2 of every app cell on the Ultar kernel, last in `confine` (after the view,
 the ids and the rights, which need calls the profile forbids; `--syscalls app`, `CellLimits.syscalls`, read back
 with `PR_ULTAR_SYSCALLS_GET`), and `ultar-init --launch` for every service whose file says `syscalls = "app"`
-(last step before `execve`, only on a kernel with rights). Shipped with it (06.12.2026, PRE-PRODUCTION-READY P1.3): every service except eleven that need a call the profile refuses – `foreign` and `launcher` (cells: `unshare`, `pivot_root`, `mount`), `volumed` and `installer` (mounts), `netd` (`clock_settime`), `powerd` (`reboot`), `sshd` (the developer's shell), and the root services `firstboot`, `ident`, `updated`, `verbund`. The list is a test: `ultar-busd` `every_service_runs_under_the_system_call_filter_unless_listed` fails for a service that is neither filtered nor listed with its reason. A refused call fails `init-e2e.sh`, `svc-e2e.sh`, `dienste-e2e.sh`, `desktop-e2e.sh` and the VMware gate (`tools/vm/vmware-input-e2e.sh`, the serial log of the installed system).
+(last step before `execve`, only on a kernel with rights). Shipped with it (06.12.2026, PRE-PRODUCTION-READY P1.3): every service except eleven that needed a call the profile refuses; since 2026-12-10 (plan 5.6) and SEC-7 (2026-12-21, profile `cell`) none is left. The list (`UNFILTERED`, now empty) is a test: `ultar-busd` `every_service_runs_under_the_system_call_filter_unless_listed` fails for a service that is neither filtered nor listed with its reason. A refused call fails `init-e2e.sh`, `svc-e2e.sh`, `dienste-e2e.sh`, `desktop-e2e.sh` and the VMware gate (`tools/vm/vmware-input-e2e.sh`, the serial log of the installed system).
 
 Why per thread and not per group: only the thread itself changes its filter, so the bit test needs no
 synchronisation with siblings on other cores (Linux seccomp without `TSYNC` behaves the same). Why no
@@ -441,8 +448,30 @@ the attack app's `unshare` and `mount` are logged as refused). Unit tests: `carg
 test. The gate of the stage ran three times at `SMP=2` and once at `SMP=4` in QEMU (TCG). `qtest.py` decodes the
 serial log incrementally since then (a UTF-8 character split across two reads had made a check fail).
 
+### User namespaces (OFFEN-PLAN 3.18, built 2026-12-21 as drafted)
+
+The id window (`cred.rs`) made general, not a new privilege path (`src/isolation/userns.rs`, rules pure and tested on
+the host in `tools/fuzz/kern`, `userns_tests.rs`; glue in `isolation/calls.rs`):
+
+1. `unshare(CLONE_NEWUSER)` only with the right `set_id`, only single-threaded, once per process (no nesting), and
+   only if the id window allows id 0 inside (no window, or one with `root_in_cell`); otherwise `EPERM`/`EINVAL`.
+   `clone(CLONE_NEWUSER)` stays `EINVAL`; under the argument rules of `app` it is `EPERM`.
+2. `/proc/<own pid>/uid_map` and `gid_map` (and `/proc/self/…`): written once, by the process itself, at most five
+   lines `inside outside count`; every outside id in the process's own ids or its window; inside id 0 maps to exactly
+   one outside id and makes the window one with `root_in_cell` (`set*id(0)` inside the cell's own view, `NOBODY`
+   outside – the semantics of `ultar-foreign`'s cells); every other inside id must equal its outside id (the kernel
+   keeps one id space: no translation). Another process's map, or a map before `unshare`, cannot be opened for
+   writing (`EACCES`). Reading shows the map or the identity map `0 0 4294967295` of the initial namespace.
+3. `/proc/<pid>/setgroups`: `deny` is kept, `allow` after `deny` is `EPERM`.
+4. Inside, uid 0 holds no kernel right (rights stay per process and only shrink); no capability set is emulated.
+
+Not built (as Linux has it): inside ids other than 0 mapped to different outside ids, nested namespaces, `setns` into
+a user namespace. A rootless container that needs a range of distinct ids inside therefore still does not run;
+`ultar-foreign` and the launcher do not need it. Remaining gaps: OFFEN-PLAN 3.18.
+
 ## Open
 
 * OFFEN-PLAN 3.13 – `symlink()` outside a private tmpfs gives `EPERM` (decided); the link tests run under `eigentmp` on the device.
-* OFFEN-PLAN 7.13 – system call filter: remaining services and cells, argument checks.
+* OFFEN-PLAN 7.13 – system call filter: device run (remaining services, cells and argument checks built 2026-12-21, SEC-7).
+* OFFEN-PLAN 3.18 – user namespaces: id translation beyond id 0, nesting (see above).
 * OFFEN-PLAN P4.7 – fuzzing of the system call entry: what is not covered yet (see there).

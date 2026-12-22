@@ -143,8 +143,8 @@ note = "Esc + scrim close, focus returns"
 status = "ok"
 impl = "platform/ultar-ui/src/ui/toasts.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Bricks:1"
-note = "runs on release over the button (press can be taken back), Ctrl+Enter, Enter on the focused button"
+boards = "Bricks:1, MeshClipboard:1"
+note = "runs on release over the button (press can be taken back), Ctrl+Enter, Enter on the focused button; MeshClipboard: the mesh's notice \"Ignore\" takes the other device's entry back (system/services/ultar-mesh/src/clip_service.rs)"
 
 [action."toast.close"]
 status = "ok"
@@ -169,9 +169,9 @@ note = ""
 
 [action."note.action"]
 status = "ok"
-impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs"
-test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:5"
+impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs; phone: platform/ultar-mobile/src/view/quick.rs (note_actions) + src/app.rs; CompactUpdateNotice \"Update\": apps/ultar-store/src/service.rs + src/watch.rs (Watcher::update_now)"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-mobile/tests/note_actions.rs + apps/ultar-store/tests/watch.rs"
+boards = "CalendarSheet:5, CompactUpdateNotice:5"
 note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back to the sender; the shell's own notices (a plugged-in drive, a call) act in the shell as on their banner"
 
 [action."note.dismiss"]
@@ -601,8 +601,8 @@ note = "opens below, aligned, Esc/second click close, focus returns; menu 224 x 
 status = "ok"
 impl = "platform/ultar-ui/src/widgets/menu.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Menus:10"
-note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent"
+boards = "MeshClipboard:4, Menus:10"
+note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent; MeshClipboard: the menu of every text field (platform/ultar-ui/src/ui/edit_menu.rs, tests/edit_menu.rs; the window passes the origin, platform/ultar-surface/src/ui_app_input.rs) and the editor's text menu (apps/ultar-editor/src/app/menu.rs, tests/paste_from.rs) with \"Paste from <device>\""
 
 [action."select.option"]
 status = "ok"
@@ -1354,10 +1354,10 @@ note = ""
 
 [action."mesh.copy"]
 status = "ok"
-impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
-test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
-note = ""
+impl = "apps/ultar-settings/src/view/mesh.rs + src/view/mesh_cards.rs (refused) + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs + tests/mesh_reason.rs"
+boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1"
+note = "SettingsMeshReason: a device the mesh refused (mesh.relay v2) shows its reason (expired with the days, withdrawn, another device key, signature) and \"Pair again\" while in reach, not among the devices in reach; a paired device over the relay is marked \"Via relay\""
 
 [action."mesh.decline"]
 status = "different"
@@ -1638,11 +1638,79 @@ impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
 test = "platform/ultar-desktop/tests/helper.rs"
 boards = "HelperConfirm:1, HelperModelSheet:1, HelperSheet:1"
 note = ""
+
+# 4.1c – the camera's microphone (boards CameraMic, CompactCameraMic; approved 21.12.2026)
+[action."camera.mode"]
+status = "different"
+impl = "apps/ultar-camera/src/app.rs (Tabs camera.mode)"
+test = "apps/ultar-camera/tests/{window,video_sound}.rs"
+boards = "CameraMic:3, CompactCameraMic:3"
+note = "click proven; the app has a fourth tab (QR code) and draws tabs, not round radio buttons"
+[action."camera.record"]
+status = "different"
+impl = "apps/ultar-camera/src/app.rs (button camera.record / camera.stop), app_work.rs begin_recording"
+test = "apps/ultar-camera/tests/video_sound.rs (the_board_clicks_record_and_name_a_silent_video)"
+boards = "CameraMic:1, CompactCameraMic:1"
+note = "click proven (question, then recording; after no the line says \"video without sound\"); the button is a text button, not the round red one of the board"
+[action."perm.allow"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
+test = "platform/ultar-desktop/tests/mic_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "CameraMic:1, CompactCameraMic:1"
+note = "answers AllowAlways (kept by ultar-audiod, taken back in Settings › Apps)"
+[action."perm.deny"]
+status = "different"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
+test = "platform/ultar-desktop/tests/mic_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "CameraMic:1, CompactCameraMic:1"
+note = "the board shows \"Don't allow\" with the accessible name \"Don't allow: video without sound\"; the button shows the whole name"
+[action."assistant.flow.new"]
+status = "different"
+impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
+test = "apps/ultar-settings/tests/flows.rs"
+boards = "HelperFlows:1"
+note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
+[action."assistant.flow.toggle"]
+status = "different"
+impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
+test = "apps/ultar-settings/tests/flows.rs"
+boards = "HelperFlows:2"
+note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
+[action."assistant.flow.open"]
+status = "different"
+impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
+test = "apps/ultar-settings/tests/flows.rs"
+boards = "HelperFlows:2"
+note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
+[action."assistant.flow.trigger"]
+status = "different"
+impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
+test = "apps/ultar-settings/tests/flows.rs"
+boards = "HelperFlows:4"
+note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
+[action."assistant.flow.folder"]
+status = "different"
+impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
+test = "apps/ultar-settings/tests/flows.rs"
+boards = "HelperFlows:1"
+note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
+[action."assistant.flow.next"]
+status = "different"
+impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
+test = "apps/ultar-settings/tests/flows.rs"
+boards = "HelperFlows:1"
+note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
+[action."assistant.flow.cancel"]
+status = "different"
+impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
+test = "apps/ultar-settings/tests/flows.rs"
+boards = "HelperFlows:1"
+note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
 [action."assistant.back"]
 status = "ok"
-impl = "apps/ultar-settings/src/view/memory.rs + update/memory.rs"
-test = "apps/ultar-settings/tests/memory.rs"
-boards = "CompactHelperMemory:1, HelperMemory:1"
+impl = "apps/ultar-settings/src/view/{memory,flows}.rs + update/{memory,flows}.rs"
+test = "apps/ultar-settings/tests/{memory,flows}.rs"
+boards = "CompactHelperMemory:1, HelperFlows:1, HelperMemory:1"
 note = "click proven (button and Alt+arrow); geometry not yet in the board manifests (tools/design-conformance/make_board_manifest.py)"
 [action."assistant.memory.edit"]
 status = "ok"
@@ -1752,3 +1820,402 @@ impl = "apps/ultar-manual/src/app.rs"
 test = "apps/ultar-manual/tests/reader.rs"
 boards = "CompactManual:1, ManualReader:1"
 note = "publishes only the section id (shell.ask_about); the shell fills the helper field and the person sends it"
+
+# UI-9 (21.12.2026): boards ExplorerStart, ExplorerDevice, ExplorerTwoSides, ExplorerSendTo, CompactExplorer, MediaVideo, MediaMusic, ArchivePeek, ArchivePassword, DisksFormat, DisksFormatProgress, BrowserMenu
+[action."files.peek.extract"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePeek:5"
+note = "\"Extract\" opens the system folder choice at the archive's folder (Files' own picker mode); the one file lands in the folder chosen under a free name, a locked archive asks for its password first"
+
+[action."files.peek.extract_all"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePeek:1"
+note = "\"Extract all\" unpacks into a new folder beside the archive"
+
+[action."files.peek.close"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePassword:1, ArchivePeek:1"
+note = ""
+
+[action."files.peek.password"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePassword:1"
+note = "a wrong password keeps the question with \"Wrong password\" under the field (zip, 7z, rar)"
+
+[action."files.peek.unlock"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePassword:1"
+note = ""
+
+[action."files.tab"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:2, ExplorerStart:3, ExplorerTwoSides:3"
+note = "built 16.12.2026 (9.4), board ExplorerStart/ExplorerTwoSides"
+
+[action."files.tab.close"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:2, ExplorerStart:3, ExplorerTwoSides:3"
+note = ""
+
+[action."files.tab.new"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1, ExplorerTwoSides:2"
+note = "a new tab opens on the folder; the start page is in the sidebar"
+
+[action."files.crumb"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:2, ExplorerStart:1, ExplorerTwoSides:5"
+note = ""
+
+[action."files.view"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/listview.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = ""
+
+[action."files.split"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = "icon `split` (two sides)"
+
+[action."files.side"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerTwoSides:1"
+note = "\"Activate\" in the head of the other side"
+
+[action."files.start"]
+status = "different"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "in the sidebar below the places and drives (the boards Main/DesktopTop keep their rows); on a phone a button in the toolbar"
+
+[action."files.pin"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerStart:4"
+note = "\"Pin to Start\"/\"Unpin\" in the menu of a folder; kept in the home folder (.ultar-files-start)"
+
+[action."files.recent"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerStart:5"
+note = "files opened from Files; \"Show in folder\" by right click not built"
+
+[action."files.device"]
+status = "different"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "in the sidebar below \"Start\""
+
+[action."files.volume"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "CompactExplorer:2, ExplorerDevice:5"
+note = "tiles: the device's own storage (home area) and every drive, with usage (fstatvfs) and Eject"
+
+[action."files.scope"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = "\"Everywhere\" looks by name through every place and drive (breadth first, at most 200 hits)"
+
+[action."files.preview"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = "in a window from 1100 wide"
+
+[action."files.preview.open"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerStart:1"
+note = ""
+
+[action."files.select"]
+status = "different"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/clicks.rs"
+boards = "ExplorerSendTo:4"
+note = "several items by Ctrl/Shift click; no check boxes in the rows"
+
+[action."files.area"]
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs + app/outer.rs; system/core/ultar-launcher/src/places"
+test = "apps/ultar-files/tests/outer.rs"
+boards = "ExplorerDevice:8, ExplorerStart:4"
+note = "one row per separated area in the sidebar (below the pages, without the section label) and a tile per area on This device; listed and read through the launcher's file broker (launcher.place_list/place_open, B34), read-only, only the files of the app (no hidden name); copied out by Copy/Paste or Open (copy into the downloads)"
+
+[action."files.area.all"]
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/core/ultar-launcher/src/places"
+test = "apps/ultar-files/tests/outer.rs"
+boards = "ExplorerDevice:1"
+note = "switch on This device; on asks the launcher (launcher.place_unlock), which asks an administrator in the system dialog and opens all data for 600 s; refused: stays off with a notice"
+
+[action."files.shared"]
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/core/ultar-launcher/src/places/shares.rs"
+test = "apps/ultar-files/tests/outer.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "the page lists the person's shares (launcher.share_list) with Stop sharing; made with Share with ▸ in the item menu (an app gets a read-only copy in Freigegeben/, a paired device reads it through the mesh); a folder for an app from another system needs an administrator"
+
+[action."files.peer"]
+status = "different"
+impl = "apps/ultar-files/src/outer.rs + view/outer.rs; system/services/ultar-mesh/src/browse.rs"
+test = "apps/ultar-files/tests/outer.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "one row per paired device that keeps files, greyed out when not connected; lists what the device shares with this one (mesh.peer_list -> launcher.peer_list there), a file is fetched into the folder for received files and opened (mesh.peer_fetch)"
+
+[action."media.play"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = ""
+
+[action."media.prev"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "follows the play list"
+
+[action."media.next"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "follows the play list (random order, repeat)"
+
+[action."media.seek"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = ""
+
+[action."media.volume"]
+status = "ok"
+impl = "apps/ultar-media + platform/ultar-playback/src/gain.rs"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "gain of the app's stream (ultar-playback gain.rs, test the_volume_of_a_stream_scales_its_sound)"
+
+[action."media.mute"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "also key M"
+
+[action."media.subtitles"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:1"
+note = ""
+
+[action."media.subtitle.track"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:5"
+note = "off, files beside (.srt/.vtt/.ass/.ssa), tracks inside an MP4, \"Add a subtitle file…\" through the system picker (launcher.pick)"
+
+[action."media.fullscreen"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:1"
+note = "the binary asks the compositor (SetState Fullscreen); F and Esc"
+
+[action."media.list"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:1"
+note = "the list below the player"
+
+[action."media.shuffle"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "each file once per round"
+
+[action."media.repeat"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "off, the list, this file"
+
+[action."media.list.choose"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "\"This folder\" or a saved .m3u8 of the folder"
+
+[action."media.list.save"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "asks the name of the list (\"List N\" proposed), saved as NAME.m3u8 beside the music under a free name"
+
+[action."media.list.item"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:5"
+note = "plays the entry; dragging an entry onto another one moves it there"
+
+[action."disks.format.name"]
+status = "different"
+impl = "apps/ultar-disks"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:1"
+note = "exFAT keeps 11 characters (its specification), not 15 as the board's hint said"
+
+[action."disks.format.fs"]
+status = "ok"
+impl = "apps/ultar-disks + system/services/ultar-volumed/src/{exfat,ext4}.rs"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:3"
+note = "exFAT and ext4 written by volumed; checked by fsck.exfat, e2fsck and a Linux mount (ultar-volumed/tests/format_fs.rs)"
+
+[action."disks.format.erase"]
+status = "ok"
+impl = "apps/ultar-disks"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:2"
+note = ""
+
+[action."disks.format.go"]
+status = "ok"
+impl = "apps/ultar-disks + system/services/ultar-volumed/src/format_job.rs"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:1"
+note = "the per cent in volumes.state (version 5)"
+
+[action."disks.format.cancel"]
+status = "ok"
+impl = "apps/ultar-disks"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:1, DisksFormatProgress:1"
+note = "also \"In the background\" of the progress dialog"
+
+[action."browser.menu"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome"
+test = "apps/ultar-web/tests/{menu,design_conformance}.rs"
+boards = "BrowserMenu:1, DesktopBottom:1"
+note = "board DesktopBottom updated with the button; the owner approved this change of DesktopBottom on 21.12.2026"
+
+[action."browser.zoom"]
+status = "ok"
+impl = "apps/ultar-web + external/wpe-host + system/hal/ultar-hal-wpe"
+test = "apps/ultar-web/tests/menu.rs"
+boards = "BrowserMenu:3"
+note = "one row \"Zoom  [−] 100 % [+]\" (menu row of buttons in ultar-ui, MenuItem::row); engine protocol 2, command 17"
+
+# UI-6 (21.12.2026): boards StoreVersions, CompactUpdateNotice, SettingsMeshReason, MeshClipboard,
+# MeshPairQR, CompactMeshPairQR, PhoneContacts, CompactContacts (design/boards/b16.py).
+[action."store.rollback"]
+status = "ok"
+impl = "apps/ultar-store/src/view/versions.rs + src/update.rs (act_rollback) + src/backend/versions.rs"
+test = "apps/ultar-store/tests/versions.rs"
+boards = "StoreVersions:1"
+note = "card Versions of an installed app (launcher.history); the question first, nothing sent before the answer"
+[action."store.rollback.confirm"]
+status = "ok"
+impl = "apps/ultar-store/src/update.rs (act_rollback) + src/backend/versions.rs (launcher.rollback)"
+test = "apps/ultar-store/tests/versions.rs"
+boards = "StoreVersions:1"
+note = "the launcher asks an administrator in the system dialog before it goes back (launcher.confirm.rollback); real bus under the shipped policy, counter-check without the rules"
+[action."store.rollback.cancel"]
+status = "ok"
+impl = "apps/ultar-store/src/view/versions.rs (rollback_dialog)"
+test = "apps/ultar-store/tests/versions.rs"
+boards = "StoreVersions:1"
+note = "Escape and Enter take the safe way out"
+[action."mesh.pair.scan"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/dialog.rs (pairing dialog, compact) + src/update/mesh.rs (scan) + src/service/mesh.rs (launcher.start camera)"
+test = "apps/ultar-settings/tests/mesh_reason.rs"
+boards = "CompactMeshPairQR:1"
+note = "only on a phone (counter-check: none in the wide dialog); the camera hands the link back, nothing is paired before the person confirms"
+[action."phone.tab"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (page_tabs) + src/app_click.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "CompactContacts:3, PhoneContacts:3"
+note = "wide: the tabs stand above the card of the contacts; the dial surface keeps its board PhoneDial"
+[action."phone.contacts.search"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs + src/app_contacts.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "CompactContacts:1, PhoneContacts:1"
+note = "name or number while typing"
+[action."phone.contacts.add"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs + src/app_contacts.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "CompactContacts:1, PhoneContacts:1"
+note = "wide: icon button beside the heading; compact: button at the end of the page"
+[action."phone.contacts.open"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (rows by first letter) + src/app_contacts.rs (card_click)"
+test = "apps/ultar-phone/tests/contacts_board.rs"
+boards = "CompactContacts:5, PhoneContacts:5"
+note = "wide: the card at the end side; compact: a page with Back"
+[action."phone.contacts.call"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (card) + src/app_contacts.rs (call_contact)"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "PhoneContacts:1"
+note = "the way follows the number (Ultar number or mobile network)"
+[action."phone.contacts.edit"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (card) + src/app_contacts.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "PhoneContacts:1"
+note = "form with name and number"
+[action."phone.contacts.remove"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (card, remove dialog) + src/app_contacts.rs (ask_forget)"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "PhoneContacts:1"
+note = "asks first; calls stay in the history"

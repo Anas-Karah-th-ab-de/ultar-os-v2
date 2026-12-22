@@ -216,6 +216,10 @@ fn confine(plan: &CellPlan) -> Result<(), CellFailure> {
         if !matches!(ultar_sys::ultar_syscalls_filtered(), Ok(true)) {
             return Err(CellFailure::Rights);
         }
+        // and the argument rules of `app` (OFFEN-PLAN 7.13 (3)): every cell under `app` – apps and jobs
+        if profile == ultar_sys::sysfilter::Profil::App {
+            ultar_sys::ultar_syscall_args().map_err(|_| CellFailure::Rights)?;
+        }
     }
     Ok(())
 }

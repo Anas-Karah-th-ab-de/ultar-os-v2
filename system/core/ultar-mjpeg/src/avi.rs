@@ -157,7 +157,7 @@ impl<W: Write + Seek> Recorder<W> {
     /// Starts a recording of `w` x `h` pictures with sound in `sound`'s format
     /// ([`Recorder::sound`] adds it as it comes).
     pub fn with_sound(out: W, w: u32, h: u32, sound: Sound) -> io::Result<Recorder<W>> {
-        if !(1..=2).contains(&sound.channels) || sound.rate == 0 {
+        if !(1..=2).contains(&sound.channels) || !(8_000..=192_000).contains(&sound.rate) {
             return Err(io::ErrorKind::InvalidInput.into());
         }
         Self::start(out, w, h, Some((sound, 0)))
@@ -178,6 +178,17 @@ impl<W: Write + Seek> Recorder<W> {
     /// Pictures recorded so far.
     pub fn frames(&self) -> u32 {
         self.frames
+    }
+
+    /// Whether the recording has a sound stream.
+    pub fn has_sound(&self) -> bool {
+        self.sound.is_some()
+    }
+
+    /// Frames of sound recorded so far (one sample per channel each; 0 without sound).
+    pub fn sound_frames(&self) -> u32 {
+        self.sound
+            .map_or(0, |(format, bytes)| bytes / format.block())
     }
 
     /// Bytes of sound recorded so far (0 without sound).
@@ -399,5 +410,67 @@ mod tests {
             }
         )
         .is_err());
+    }
+
+    #[test]
+    fn sound_is_a_second_stream_between_the_pictures() {
+        let mono = Sound {
+            rate: 48_000,
+            channels: 1,
+        };
+        let mut rec = Recorder::with_sound(Cursor::new(Vec::new()), 640, 480, mono).unwrap();
+        assert!(rec.has_sound());
+        let jpeg = vec![0xFF, 0xD8, 0xFF, 0xD9];
+        rec.frame(&jpeg).unwrap();
+        rec.sound(&[1, -2, 3]).unwrap();
+        rec.frame(&jpeg).unwrap();
+        rec.sound(&[4; 480]).unwrap();
+        assert_eq!((rec.frames(), rec.sound_frames()), (2, 483));
+        let file = rec.finish(66_666).unwrap().into_inner();
+        assert_eq!(u32_at(&file, 4) as usize, file.len() - 8, "the whole file");
+        let head = (HEADER + SOUND_LIST) as usize;
+        assert_eq!(u32_at(&file, 16) as usize, head - 32, "hdrl");
+        // two streams, two pictures
+        assert_eq!((u32_at(&file, 56), u32_at(&file, 48)), (2, 2));
+        // the sound's stream list after the video's
+        let s = 224 - 12;
+        assert_eq!(&file[s..s + 4], b"LIST");
+        assert_eq!(&file[s + 8..s + 16], b"strlstrh");
+        assert_eq!(&file[s + 20..s + 24], b"auds");
+        let strh = s + 20;
+        assert_eq!(
+            (u32_at(&file, strh + 20), u32_at(&file, strh + 24)),
+            (2, 96_000)
+        );
+        assert_eq!(u32_at(&file, strh + 32), 483, "frames of sound");
+        let strf = s + 8 + 4 + 8 + 56;
+        assert_eq!(&file[strf..strf + 4], b"strf");
+        assert_eq!(
+            u16::from_le_bytes([file[strf + 8], file[strf + 9]]),
+            1,
+            "PCM"
+        );
+        assert_eq!(u32_at(&file, strf + 12), 48_000);
+        let movi = movi_start_with_sound() as usize;
+        assert_eq!(&file[movi..movi + 8], b"movi00dc");
+        // the index names all four chunks in order, each where it is
+        let idx = file.len() - 8 - 4 * 16;
+        assert_eq!(&file[idx..idx + 4], b"idx1");
+        let names: Vec<&[u8]> = (0..4)
+            .map(|n| &file[idx + 8 + n * 16..idx + 12 + n * 16])
+            .collect();
+        assert_eq!(names, [b"00dc", b"01wb", b"00dc", b"01wb"]);
+        let entry = idx + 8 + 16;
+        let at = movi + u32_at(&file, entry + 8) as usize;
+        assert_eq!(&file[at..at + 4], b"01wb");
+        assert_eq!(u32_at(&file, at + 4), 6, "three samples, two bytes each");
+        assert_eq!(&file[at + 8..at + 14], &[1, 0, 0xFE, 0xFF, 3, 0]);
+        // a recording without sound refuses it; nonsense formats are refused
+        let mut silent = Recorder::new(Cursor::new(Vec::new()), 1, 1).unwrap();
+        assert!(!silent.has_sound() && silent.sound_frames() == 0 && silent.sound(&[1]).is_err());
+        for (rate, channels) in [(48_000, 3), (10, 1)] {
+            let odd = Sound { rate, channels };
+            assert!(Recorder::with_sound(Cursor::new(Vec::new()), 1, 1, odd).is_err());
+        }
     }
 }

@@ -18,8 +18,16 @@
 //! handle alone - a waiting request runs it on its own processor until the disk is back
 //! (`svcdev/pci/block.rs`, `proc::lend`). The scheduler then starts the next one to stand by
 //! ([`watch`]), at most [`RESTARTS`] times a minute.
+//!
+//! A request asks which processes those are ([`own`], [`successors`], [`lost`]) from kernel paths
+//! that hold locks - while another core's scheduler may hold [`KEPT`] in [`watch`]. So the answers
+//! come from [`SEEN`], which is written under [`KEPT`] and read without a lock. (They were read
+//! with `try_lock`, and a lock that was busy counted as "the asking thread is the driver" or "no
+//! driver kept": with two processors a write during the change failed with "kein treiberprozess"
+//! and left the ext4 on the disk damaged - CI run 50757296787, 21.12.2026.)
 
 use super::*;
+use core::sync::atomic::AtomicU32;
 
 #[cfg(feature = "startplatte")]
 static BLOCK_DRIVER: &[u8] = include_bytes!(env!("ULTAR_BLOCKTREIBER"));
@@ -53,6 +61,47 @@ struct Kept {
 }
 
 static KEPT: Mutex<Vec<Kept>> = Mutex::new(Vec::new());
+
+/// What [`KEPT`] holds, for readers that take no lock: per kept controller its address plus one
+/// (0: slot free), its driver and the process that stands by. Written only under [`KEPT`], the
+/// address last when a slot is filled; a reader takes the address first, then the one standing
+/// by, then the driver - so it never misses the process that stands by while it becomes the
+/// driver ([`Seen::set`] writes the driver before it clears the one standing by).
+struct Seen {
+    addr: AtomicU32,
+    pid: AtomicU64,
+    spare: AtomicU64,
+}
+
+/// Controllers the kernel keeps a driver for, at most (more: their requests are not repeated).
+const SLOTS: usize = 8;
+static SEEN: [Seen; SLOTS] = [const { Seen { addr: AtomicU32::new(0), pid: AtomicU64::new(0), spare: AtomicU64::new(0) } }; SLOTS];
+
+impl Seen {
+    /// Under [`KEPT`]: the processes of the controller `k`; a new controller takes a free slot.
+    fn set(k: &Kept) {
+        let a = k.addr as u32 + 1;
+        let slot = SEEN.iter().find(|s| s.addr.load(Ordering::Acquire) == a).or_else(|| SEEN.iter().find(|s| s.addr.load(Ordering::Acquire) == 0));
+        let Some(s) = slot else {
+            crate::kprintln!("[startplatte] mehr als {SLOTS} platten: auftraege an {:04x} werden nicht wiederholt", k.addr);
+            return;
+        };
+        s.pid.store(k.pid, Ordering::Release);
+        s.spare.store(k.spare, Ordering::Release);
+        s.addr.store(a, Ordering::Release);
+    }
+
+    /// `(address, driver, the one standing by)` of a filled slot.
+    fn read(&self) -> Option<(u16, u64, u64)> {
+        let a = self.addr.load(Ordering::Acquire);
+        if a == 0 {
+            return None;
+        }
+        let spare = self.spare.load(Ordering::Acquire);
+        Some(((a - 1) as u16, self.pid.load(Ordering::Acquire), spare))
+    }
+}
+
 /// Set while the scheduler has to look at the kept drivers (cheap look for the scheduler).
 static LOOK: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 /// When the scheduler last looked without being asked (ms since the start).
@@ -132,7 +181,10 @@ pub fn start_disks() {
         let spare = spawn(id, arg).unwrap_or(0);
         run_until(SPARE_MS, &|| !PROCS.lock().iter().any(|p| p.pid == spare && matches!(p.state, State::Ready | State::Running(_))));
         crate::kprintln!("[startplatte] {} -> {NAME} aus dem kernabbild (prozess {pid}, ersatz {spare}, nur device_handle)", d.id());
-        KEPT.lock().push(Kept { addr, id, arg, pid, spare, since: 0, count: 0 });
+        let k = Kept { addr, id, arg, pid, spare, since: 0, count: 0 };
+        let mut kept = KEPT.lock();
+        Seen::set(&k);
+        kept.push(k);
     }
 }
 
@@ -145,7 +197,7 @@ fn fall_back(d: &crate::pci::PciDev, addr: u16) {
 
 /// The driver of the disk at `addr` is gone (`svcdev/pci/block.rs`): the scheduler looks.
 pub fn lost(addr: u16) {
-    if KEPT.try_lock().is_none_or(|k| k.iter().any(|k| k.addr == addr)) {
+    if SEEN.iter().any(|s| s.read().is_some_and(|(a, _, _)| a == addr)) {
         LOOK.store(true, Ordering::Release);
     }
 }
@@ -153,16 +205,14 @@ pub fn lost(addr: u16) {
 /// Whether the running thread is one of the kept drivers (it never waits for its own disk).
 pub fn own() -> bool {
     let me = current();
-    me != 0 && KEPT.try_lock().is_none_or(|k| k.iter().any(|k| k.pid == me || k.spare == me))
+    me != 0 && SEEN.iter().any(|s| s.read().is_some_and(|(_, pid, spare)| pid == me || spare == me))
 }
 
 /// The processes that can take over the disk at `addr` whose driver is gone, in the order to
 /// try them: the driver itself (after the scheduler looked, that is the one that stood by) and
 /// the one standing by; 0: none. `None`: the kernel keeps no driver for that disk.
 pub fn successors(addr: u16) -> Option<[u64; 2]> {
-    let kept = KEPT.try_lock()?;
-    let k = kept.iter().find(|k| k.addr == addr)?;
-    Some([k.pid, k.spare])
+    SEEN.iter().find_map(|s| s.read().filter(|(a, _, _)| *a == addr)).map(|(_, pid, spare)| [pid, spare])
 }
 
 /// From the scheduler, with no lock held: the process that stood by and took a disk over is its
@@ -181,6 +231,7 @@ pub fn watch() {
     for k in kept.iter_mut() {
         if !alive(k.pid) && k.spare != 0 {
             (k.pid, k.spare) = (k.spare, 0);
+            Seen::set(k);
         }
         // (no new process while the disk has no driver: a start looks up paths, and requests
         // that wait for the disk hold the file systems' locks - it would only stand in the way)
@@ -202,6 +253,7 @@ pub fn watch() {
             Ok(pid) => {
                 crate::kprintln!("[startplatte] {NAME}: treiber ist prozess {}, neuer ersatz prozess {pid} ({}. mal)", k.pid, k.count);
                 k.spare = pid;
+                Seen::set(k);
             }
             Err(e) => crate::kprintln!("[startplatte] {NAME}: ersatz startet nicht: {e}"),
         }

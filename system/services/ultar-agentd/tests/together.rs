@@ -8,7 +8,6 @@ mod log_sink;
 
 use std::collections::VecDeque;
 use std::io::{Read, Write};
-use std::net::TcpListener;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -24,7 +23,7 @@ use ultar_bus::messages::mesh::{
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
-use ultar_svckit::testkit::{dialog_answer, wait_until, Daemon, World, WAIT};
+use ultar_svckit::testkit::{dialog_answer, free_port, wait_until, Daemon, World, WAIT};
 
 type Script = Arc<Mutex<VecDeque<String>>>;
 type Seen = Arc<Mutex<Vec<String>>>;
@@ -57,11 +56,6 @@ fn call<C: Call>(client: &Client, c: &C, wait: u64) -> Result<C::Reply, BusError
         !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
     });
     last
-}
-
-fn free_port() -> u16 {
-    let socket = TcpListener::bind("127.0.0.1:0").unwrap();
-    socket.local_addr().unwrap().port()
 }
 
 fn whole_request(stream: &mut impl Read) -> String {

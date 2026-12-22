@@ -39,6 +39,8 @@
 #define PROFILE_APP 1
 #define PROFILE_TIME 2
 #define PROFILE_MOUNT 3
+#define PROFILE_CELL 4
+#define PR_ULTAR_SYSCALLS_ARGS 0x554c520f
 #define BYTES 64
 // batches of the fuzz, each ended after 1 s at the latest (the whole program stays well below the 40 s qtest.py waits)
 #define BATCHES 16
@@ -219,6 +221,55 @@ static void service_profiles(void) {
     check(c > 0 && child_code(c) == 0, "Profil mount: app und mount/umount2; pivot_root, chroot, unshare, clock_settime EPERM");
 }
 
+/* a raw clone(flags | SIGCHLD) that behaves like fork: the child ends at once; 1 = created, 0 = EPERM */
+static int clone_with(long flags) {
+    errno = 0;
+    long r = syscall(SYS_clone, flags | SIGCHLD, 0, 0, 0, 0);
+    if (r == 0) _exit(0);
+    if (r > 0) {
+        waitpid((pid_t)r, 0, 0);
+        return 1;
+    }
+    return errno == EPERM ? 0 : -1;
+}
+
+// 8. profile cell (launcher, foreign) and the argument rules of app (OFFEN-PLAN 7.13, SEC-7)
+static void cell_profile_and_args(void) {
+    unsigned char z[BYTES];
+    pid_t c = fork();
+    if (c == 0) {
+        int ok = syscall(SYS_prctl, PR_ULTAR_SYSCALLS_PROFILE, PROFILE_CELL, 0, 0, 0) == 0 && get_filter(z) == 1 &&
+                 bit(z, SYS_unshare) && bit(z, SYS_pivot_root) && bit(z, SYS_mount) && bit(z, SYS_umount2) &&
+                 !bit(z, SYS_setns) && !bit(z, SYS_chroot) && !bit(z, SYS_clock_settime) && refused(SYS_setns) &&
+                 refused(SYS_chroot) && app_calls_work();
+        if (!ok) _exit(1);
+        /* without the argument rules a namespace flag goes through clone (the console holds the right mount) */
+        if (clone_with(CLONE_NEWNET) != 1) _exit(2);
+        if (syscall(SYS_prctl, PR_ULTAR_SYSCALLS_ARGS, 0, 0, 0, 0) != 0) _exit(3);
+        if (syscall(SYS_prctl, PR_ULTAR_SYSCALLS_PROFILE, PROFILE_APP, 0, 0, 0) != 0 ||
+            syscall(SYS_prctl, PR_ULTAR_SYSCALLS_ARGS, 1, 0, 0, 0) != 0 ||
+            syscall(SYS_prctl, PR_ULTAR_SYSCALLS_ARGS, 0, 0, 0, 0) != 1) _exit(4);
+        if (clone_with(CLONE_NEWNET) != 0 || clone_with(CLONE_NEWNS) != 0 || clone_with(CLONE_NEWUSER) != 0) _exit(5);
+        if (clone_with(0) != 1) _exit(6);
+        char ch = 'x';
+        if (!refused_args(SYS_ioctl, 0, 0x5412, (long)&ch)) _exit(7);
+        if (!refused_args(SYS_socket, 17, 3, 0) || !refused_args(SYS_socket, 16, 3, 16) || !refused_args(SYS_socket, 16, 3, 15)) _exit(8);
+        long s1 = syscall(SYS_socket, 16, 3, 0), s2 = syscall(SYS_socket, 2, 2, 0), s3 = syscall(SYS_socket, 1, 1, 0);
+        if (s1 < 0 || s2 < 0 || s3 < 0) _exit(9);
+        if (!refused_args(SYS_prctl, 0x554c5208, 0, 0) || !refused_args(SYS_prctl, 0x554c5220, 0, 0) || !refused_args(SYS_prctl, 35, 0, 0)) _exit(10);
+        if (syscall(SYS_prctl, PR_SET_NAME, (long)"arg", 0, 0, 0) != 0) _exit(11);
+        /* never switched off, inherited */
+        if (syscall(SYS_prctl, PR_ULTAR_SYSCALLS_ARGS, 2, 0, 0, 0) != -1) _exit(12);
+        pid_t k = fork();
+        if (k == 0) _exit(syscall(SYS_prctl, PR_ULTAR_SYSCALLS_ARGS, 0, 0, 0, 0) == 1 && clone_with(CLONE_NEWPID) == 0 ? 0 : 1);
+        if (k < 0 || child_code(k) != 0) _exit(13);
+        _exit(0);
+    }
+    int code = c > 0 ? child_code(c) : -1;
+    if (code) printf("       cell_profile_and_args: %d\n", code);
+    check(code == 0, "Profil cell (unshare, pivot_root, mount, umount2; kein setns/chroot); Argumentregeln von app: clone ohne Namensraum, kein TIOCSTI, Sockel nur Unix/IP/Netlink-Route, keine Fenster-prctl, vererbt, nie aus");
+}
+
 static uint64_t rng;
 static uint64_t next(void) {
     rng ^= rng << 13;
@@ -325,6 +376,9 @@ int main(int argc, char **argv) {
     // 7. the service profiles
     service_profiles();
     check(get_filter(b) == 0, "Eltern nach den Dienstprofilen weiter ohne Filter");
+    // 8. profile cell and the argument rules
+    cell_profile_and_args();
+    check(get_filter(b) == 0 && syscall(SYS_prctl, PR_ULTAR_SYSCALLS_ARGS, 0, 0, 0, 0) == 0, "Eltern ohne Filter und ohne Argumentregeln");
     // 6. fuzzing in a pid namespace of its own
     if (unshare(CLONE_NEWPID) != 0) {
         check(0, "unshare(CLONE_NEWPID) für den Fuzz");

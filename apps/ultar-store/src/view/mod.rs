@@ -31,6 +31,7 @@ mod discover;
 mod lists;
 mod rows;
 mod states;
+mod versions;
 
 /// The desktop nav column width (board Store: 240).
 pub(crate) const NAV_WIDTH: f32 = 240.0;
@@ -197,8 +198,11 @@ pub fn build(ui: &mut Ui, store: &Store, hits: &mut HitMap) -> Result<(), UiErro
     } else {
         chrome::wide_root(ui, ui.root(), store, hits)?;
     }
-    if let Some(app) = store.pending_remove.clone() {
+    if let Some(app) = store.page.remove.clone() {
         states::remove_dialog(ui, store, hits, &app)?;
+    }
+    if let Some(app) = store.page.rollback.clone() {
+        versions::rollback_dialog(ui, store, hits, &app)?;
     }
     Ok(())
 }

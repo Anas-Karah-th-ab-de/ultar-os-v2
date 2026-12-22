@@ -185,6 +185,15 @@ impl Client {
         })
     }
 
+    /// Names the paired device of the entry just offered with
+    /// [`Client::bridge_set_selection`] (clipboard bridge; OFFEN-PLAN 6.10).
+    pub fn bridge_set_origin(
+        &mut self,
+        origin: crate::proto::ClipOrigin,
+    ) -> Result<(), ClientError> {
+        self.send(&Request::BridgeSetOrigin(origin))
+    }
+
     /// Asks for the current selection's data (clipboard bridge).
     pub fn bridge_read_selection(&mut self, mime: &str) -> Result<(), ClientError> {
         self.send(&Request::BridgeReadSelection {

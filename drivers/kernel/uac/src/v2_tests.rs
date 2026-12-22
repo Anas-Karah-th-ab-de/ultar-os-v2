@@ -134,8 +134,8 @@ pub(crate) fn ranges(list: &[(u32, u32, u32)]) -> Vec<u8> {
 #[test]
 fn a_class_two_headset_is_read_with_its_clock() {
     let s = streams(&headset2());
-    // the 24-bit setting is left out like in 1.0
-    assert_eq!(s.len(), 2);
+    // the 24-bit setting is read too (3-byte subslots)
+    assert_eq!(s.len(), 3);
     let clock = Clock {
         ac_iface: 0,
         id: 0x29,
@@ -143,10 +143,22 @@ fn a_class_two_headset_is_read_with_its_clock() {
         selector: None,
     };
     assert_eq!(
-        (s[0].iface, s[0].alt, s[0].ep, s[0].channels, s[0].clock),
-        (1, 1, 0x01, 2, clock)
+        (
+            s[0].iface,
+            s[0].alt,
+            s[0].ep,
+            s[0].channels,
+            s[0].clock,
+            s[0].subslot
+        ),
+        (1, 1, 0x01, 2, clock, 2)
     );
-    assert_eq!((s[1].iface, s[1].ep, s[1].channels), (2, 0x81, 1));
+    assert_eq!((s[1].iface, s[1].alt, s[1].subslot), (1, 2, 3));
+    assert_eq!((s[2].iface, s[2].ep, s[2].channels), (2, 0x81, 1));
+    assert!(
+        s.iter().all(|x| x.feedback.is_none()),
+        "adaptive: no feedback endpoint"
+    );
     // 1.0 does not see it (as before)
     assert!(crate::desc::alts(&headset2()).is_empty());
 }
@@ -175,6 +187,55 @@ fn the_rates_come_from_the_clock_and_the_system_rate_wins() {
     assert!(play.alt.rate_control);
     assert_eq!(play.alt.clock.map(|c| c.id), Some(0x29));
     assert_eq!(play.alt.rates, vec![44_100, 48_000, 96_000]);
+}
+
+/// An asynchronous USB DAC of class 2.0 (the descriptors of common XMOS-based DACs, from
+/// `lsusb -v`): one clock, output only, 32 bit in 4-byte subslots at alt 1 and 24 bit at alt 2,
+/// the data endpoint asynchronous (attributes 0x05) with a feedback endpoint 0x81 (0x11, 4 bytes).
+fn async_dac() -> Vec<u8> {
+    let mut cd = vec![9, 2, 0, 0, 2, 1, 0, 0x80, 50];
+    cd.extend(iface(0, 0, 0, SUB_CONTROL));
+    cd.extend_from_slice(&[9, DT_CS_INTERFACE, 0x01, 0, 2, 8, 0, 0, 0]);
+    cd.extend(clock_source(0x29, 0b0000_0111));
+    cd.extend(input_terminal(1, 0x29));
+    cd.extend(iface(1, 0, 0, SUB_STREAMING));
+    for (alt, subslot, bits) in [(1u8, 4u8, 32u8), (2, 4, 24)] {
+        let mut a = iface(1, alt, 2, SUB_STREAMING);
+        a.extend(general(1, FORMAT_PCM_BIT, 2));
+        a.extend(format(subslot, bits));
+        a.extend(endpoint(0x01, 0x05, 1024, 1));
+        a.extend(endpoint(0x81, 0x11, 4, 4));
+        cd.extend(a);
+    }
+    cd
+}
+
+#[test]
+fn an_asynchronous_dac_with_wide_samples_and_its_feedback_endpoint() {
+    let s = streams(&async_dac());
+    assert_eq!(s.len(), 2);
+    assert!(s
+        .iter()
+        .all(|x| x.subslot == 4 && x.feedback == Some((0x81, 4, 4))));
+    let l = layout_with(&async_dac(), |_| Some(ranges(&[(44_100, 192_000, 0)]))).unwrap();
+    let play = l.play.unwrap();
+    assert!(l.record.is_none());
+    assert_eq!(
+        (play.rate, play.alt.frame(), play.alt.subslot),
+        (48_000, 8, 4)
+    );
+    assert_eq!(play.alt.feedback, Some((0x81, 4, 4)));
+    // gegenprobe: 20 bit in 3 bytes and 16 bit in 4 bytes are not taken
+    for (subslot, bits) in [(3u8, 20u8), (4, 16), (1, 8)] {
+        let mut cd = async_dac();
+        let at = cd
+            .windows(3)
+            .position(|w| w == [6, DT_CS_INTERFACE, AS_FORMAT_TYPE])
+            .unwrap();
+        cd[at + 4] = subslot;
+        cd[at + 5] = bits;
+        assert_eq!(streams(&cd).len(), 1, "{subslot} bytes, {bits} bit");
+    }
 }
 
 #[test]

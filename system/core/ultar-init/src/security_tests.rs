@@ -61,6 +61,16 @@ fn the_reports_of_the_services_fill_the_facts() {
     );
     assert!(gather.event(&event(&FirewallState { up: true, open: 2 })));
     assert_eq!(gather.facts().firewall, Some(false));
+    assert_eq!(
+        gather.facts().firewall_up,
+        Some(true),
+        "up, ports open: not down"
+    );
+    assert!(gather.event(&event(&FirewallState { up: false, open: 0 })));
+    assert_eq!(
+        (gather.facts().firewall, gather.facts().firewall_up),
+        (Some(false), Some(false))
+    );
     let idle = Progress {
         phase: Phase::Idle,
         done: 0,

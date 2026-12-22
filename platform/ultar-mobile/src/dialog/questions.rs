@@ -65,6 +65,15 @@ pub fn permission(b: &mut Sheet<'_>, _body: NodeId, p: &AskPermission) -> Result
             label_of(r, &tr)
         });
     b.texts(title, reason)?;
+    if ultar_bus::messages::sysdialog::two_choices(p) {
+        // board CompactCameraMic: "Allow" (kept; taken back in Settings › Apps) and "Don't
+        // allow: video without sound" – no "this time"
+        let allow = "mobile.dialog.allow";
+        let mic = Some(IconId::Mic);
+        b.button(allow, ButtonVariant::Primary, mic, DialogClick::AllowAlways)?;
+        b.yes_no(None, "mobile.dialog.deny_video_silent")?;
+        return Ok(());
+    }
     let always = "mobile.dialog.allow_always";
     b.button(
         always,
@@ -82,8 +91,12 @@ pub fn permission(b: &mut Sheet<'_>, _body: NodeId, p: &AskPermission) -> Result
 pub fn bt_pair(b: &mut Sheet<'_>, body: NodeId, p: &PairConfirm) -> Result<(), UiError> {
     let name = p.device_name.chars().take(MAX_DEVICE).collect::<String>();
     let who = [("name", name.as_str())];
+    if p.question == PairQuestion::Type {
+        return bt_type(b, body, &who);
+    }
     let (title, number, yes, no) = match p.question {
-        PairQuestion::Consent => (
+        // (Type was answered above)
+        PairQuestion::Consent | PairQuestion::Type => (
             Label::key_with("mobile.dialog.bt.consent", &who),
             None,
             Some("mobile.dialog.bt.pair"),
@@ -141,6 +154,26 @@ pub fn forget(b: &mut Sheet<'_>, a: &AskForget) -> Result<(), UiError> {
         Some(("mobile.dialog.forget.yes", DialogClick::Accept)),
         "mobile.dialog.cancel",
     )?;
+    Ok(())
+}
+
+/// The number a device with a display shows, typed here: six digits in a field ("Pair" or
+/// Enter answers, a wrong entry leaves the question), "Cancel" says no.
+fn bt_type(b: &mut Sheet<'_>, body: NodeId, who: &[(&str, &str)]) -> Result<(), UiError> {
+    let title = Label::key_with("mobile.dialog.bt.type", who);
+    b.add(body, Text::new(title).spec(heading()), Sizing::AUTO)?;
+    let field = TextField::new(Label::key("mobile.dialog.bt.type.field")).max_len(6);
+    let field = b.add(body, field, Sizing::AUTO)?;
+    b.built.password = Some(field);
+    let pair = "mobile.dialog.bt.pair";
+    b.button(
+        pair,
+        ButtonVariant::Primary,
+        None,
+        DialogClick::Authenticate,
+    )?;
+    b.yes_no(None, "mobile.dialog.cancel")?;
+    b.built.focus = Some(field);
     Ok(())
 }
 

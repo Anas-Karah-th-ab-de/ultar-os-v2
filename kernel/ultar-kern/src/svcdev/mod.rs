@@ -78,7 +78,7 @@ pub fn node(d: &str) -> Option<&'static str> {
     }
     if let Some(i) = usb_pcm_index(d) {
         let plays = USB_PCM_NODES[i] == d;
-        let bridged = i == 0 && pcm::usb0_bridged() && pci::ton::usb_plays() == Some(plays);
+        let bridged = pcm::usb_bridged(i) && pci::ton::usb_plays(i) == Some(plays);
         let there = bridged || crate::drivers::gen_xhci::uac::nodes().contains(&(i, plays));
         return there.then_some(if plays { USB_PCM_NODES[i] } else { USB_MIC_NODES[i] });
     }
@@ -96,8 +96,8 @@ pub fn names() -> Vec<String> {
         v.push(String::from("pcm-mono"));
     }
     let mut usb = crate::drivers::gen_xhci::uac::nodes();
-    if pcm::usb0_bridged() {
-        usb.push((0, pci::ton::usb_plays().unwrap_or(true)));
+    for i in (0..pci::ton::MAX_USB).filter(|&i| pcm::usb_bridged(i)) {
+        usb.push((i, pci::ton::usb_plays(i).unwrap_or(true)));
     }
     v.extend(usb.into_iter().map(|(i, plays)| alloc::format!("{}-usb{i}", if plays { "pcm" } else { "mic" })));
     if kamera::present() {

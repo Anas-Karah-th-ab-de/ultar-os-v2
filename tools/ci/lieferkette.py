@@ -70,6 +70,27 @@ def allowed(expr):
         return False
 
 
+def kernel_licences():
+    """The kernel and the loader are workspaces of their own and ship as one linked file each: no crate of their
+    default build may carry a licence outside ALLOWED - own crates included, except the company's own marks."""
+    bad, seen = [], 0
+    for manifest in ("kernel/ultar-kern/Cargo.toml", "kernel/ultar-loader/Cargo.toml"):
+        meta = json.loads(subprocess.run(
+            ["cargo", "metadata", "--format-version", "1", "--locked", "--manifest-path", manifest],
+            cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+        used = {n["id"] for n in meta["resolve"]["nodes"]}
+        for p in meta["packages"]:
+            if p["id"] not in used:
+                continue
+            seen += 1
+            lic = p.get("license") or ""
+            if p["source"] is None and lic in ("", "Proprietary"):
+                continue
+            if not allowed(lic):
+                bad.append(f"{p['name']} {p['version']} in {manifest}: {lic or 'keine Lizenz angegeben'}")
+    return bad, seen
+
+
 def main():
     sbom_path = Path(sys.argv[sys.argv.index("--sbom") + 1]) if "--sbom" in sys.argv else None
     meta = json.loads(subprocess.run(
@@ -101,6 +122,8 @@ def main():
         if not own:
             comp["externalReferences"] = [{"type": "distribution", "url": p["source"]}]
         components.append(comp)
+    kernel_bad, kernel_seen = kernel_licences()
+    bad += kernel_bad
     if sbom_path:
         sbom_path.parent.mkdir(parents=True, exist_ok=True)
         version = (ROOT / "tools/release/VERSION").read_text().strip()
@@ -115,6 +138,7 @@ def main():
     for b in bad:
         print(f"FAIL  Lizenz {b}")
     print(f"Lizenzen: {third} fremde Crates geprueft, {len(bad)} nicht erlaubt")
+    print(f"Lizenzen Kern und Lader: {kernel_seen} Crates geprueft, {len(kernel_bad)} nicht erlaubt")
     print("LIEFERKETTE: ALLES OK" if not bad else "LIEFERKETTE: FEHLER")
     return 0 if not bad else 1
 

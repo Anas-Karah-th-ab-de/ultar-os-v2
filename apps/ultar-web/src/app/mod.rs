@@ -11,12 +11,15 @@ pub mod handoff;
 mod input;
 mod overlay;
 mod page;
+pub mod page_context;
+pub mod page_ui;
 mod text;
 mod vault;
 
 pub use ask::{Asker, NoDialog, SystemAnswer};
 pub use handoff::{FilesApp, Handoff, HandoffError};
 pub use overlay::Overlay;
+pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
 use crate::chrome::{Chrome, TabView, View};
 use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
@@ -128,6 +131,8 @@ pub struct State {
     pub downloads: Downloads,
     /// Requests waiting for the system dialog.
     pub prompts: VecDeque<Pending>,
+    /// What pages ask: dialogs, `<select>` lists, files, context menus (`page_ui.rs`).
+    page: page_ui::PageQuestions,
     unsaved_visits: u32,
 }
 
@@ -356,6 +361,7 @@ impl<E: WebEngine> Browser<E> {
         let Some(tab) = self.state.tabs.close(index) else {
             return Ok(());
         };
+        self.page_tab_gone(tab.engine)?;
         self.engine.close_tab(tab.engine)?;
         self.state.prompts.retain(|p| p.tab != tab.engine);
         if self.state.tabs.is_empty() {

@@ -79,11 +79,12 @@ crates = ["drivers/kernel"]
 # the random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests; no_std,
 # no dependencies, tested on the host);
 # and the system call filter (allow list per process, profiles; no_std, no dependencies, one source
-# for the kernel that enforces it and ultar-sys/the launcher that ask for it)
+# for the kernel that enforces it and ultar-sys/the launcher that ask for it); the checksum per block of
+# the data partition (ultar-integritaet: no_std, only sha2, one layout for kernel, ultar-luks and installer)
 [[allow]]
 from = "kernel"
 to = "system-core"
-crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter", "system/core/ultar-verity"]
+crates = ["system/core/ultar-slots", "system/core/ultar-brand", "system/core/ultar-zufall", "system/core/ultar-sysfilter", "system/core/ultar-verity", "system/core/ultar-integritaet"]
 
 # drivers -> driver package format only
 [[allow]]
@@ -278,8 +279,8 @@ from = "external"
 to = "system-core"
 crates = ["system/core/ultar-audio-stream"]
 
-# the engine host builds its page cell around itself (external/servo-host, docs/integration/servo-cell.md)
-# with the safe system calls of the HAL (namespaces, mounts, loopback, capabilities): no unsafe in the host
+# the WPE engine host (external/wpe-host) confines itself with the safe system calls of the HAL (no
+# new privileges, system call filter): no unsafe in the host
 [[allow]]
 from = "external"
 to = "system-hal"
@@ -365,7 +366,7 @@ from = "external"
 to = "system-core"
 crates = ["system/core/ultar-bus", "system/core/ultar-i18n", "system/core/ultar-profile", "system/core/ultar-brand"]
 
-# the browser's Servo engine host (external/servo-host, its own process of the browser) speaks the
+# the browser's WPE engine host (external/wpe-host, its own process of the browser) speaks the
 # browser's protocol and uses its persona: one definition, in the browser's library
 [[allow]]
 from = "external"

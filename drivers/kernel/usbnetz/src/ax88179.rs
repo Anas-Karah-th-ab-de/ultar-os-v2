@@ -25,7 +25,8 @@ const PHYPWR_RSTCTL: u16 = 0x26;
 const PHYPWR_IPRL: u16 = 0x0020;
 const CLK_SELECT: u16 = 0x33;
 const CLK_ACS_BCS: u8 = 0x03;
-const NODE_ID: u16 = 0x10;
+/// Die MAC-Adresse (6 Byte).
+pub(crate) const NODE_ID: u16 = 0x10;
 const RX_BULKIN_QCTRL: u16 = 0x2e;
 const PAUSE_HOCH: u16 = 0x54;
 const PAUSE_TIEF: u16 = 0x55;

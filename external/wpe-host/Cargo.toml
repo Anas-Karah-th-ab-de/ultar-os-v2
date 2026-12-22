@@ -1,5 +1,5 @@
-# The WPE WebKit engine host of the Ultar Browser (apps/ultar-web) for devices whose graphics
-# chip cannot run Servo's renderer (the TV box RK3128, docs/integration/tv-box-rk3128.md): its own
+# The WPE WebKit engine host of the Ultar Browser (apps/ultar-web), its only full engine since
+# 21.12.2026 (Servo given up; the TV box RK3128, docs/integration/tv-box-rk3128.md): its own
 # workspace, because it links the WebKit runtime built by tools/ultar-web-br and is never part of
 # the main workspace build.
 [package]

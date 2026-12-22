@@ -240,6 +240,7 @@ installer.reason.password_hash = Das Passwort konnte nicht vorbereitet werden
 installer.reason.no_table = Diese Platte hat keine GPT-Partitionstabelle: nur „Ganze Platte verwenden“ ist möglich
 installer.reason.no_free_space = Neben den vorhandenen Partitionen ist nicht genug frei
 installer.error.no_table = Keine GPT-Partitionstabelle auf dieser Platte
+installer.repair.not_ultar = Auf dieser Platte ist kein vollständiges Ultar installiert: Reparieren mit Erhalt der Daten geht nicht
 installer.error.no_free_space = Nicht genug freier Platz
 installer.error.sizes = Nötig: {need} · vorhanden: {have}
 installer.disk.whole.sub = Alles auf der Platte wird gelöscht.

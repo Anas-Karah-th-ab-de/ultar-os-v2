@@ -307,7 +307,14 @@ DESKTOP-SPEC §3 "Fokusrahmen"), `state.spinner_sweep, busy_segment`;
 - **Menus**: panel rows inside border + padding (224 × 146 for the board's file menu); minimum
   width 224 (top level) / 160 (submenu); a submenu opens 4 points beside its parent, its first
   row level with the parent row; the owner of an open drop-down shows the pressed fill and is
-  `expanded` in the accessibility tree.
+  `expanded` in the accessibility tree. A **row of buttons** (`MenuItem::row`, at most
+  `MAX_ROW_PARTS` = 8 plain commands; board BrowserMenu "Zoom [−] 100 % [+]"): the item's label at
+  the start, the buttons at the end edge in reading order (a sign that fits a square is a framed
+  square of the row's height, a longer text a plain button; `MenuItem::sign` is what a button shows,
+  its label names it). The pointer lights and chooses the button under it, a click on the row's own
+  label chooses nothing; the keys reach the row like any item (first enabled button), ←/→ move
+  between its buttons, Enter chooses. Accessibility: the row is a `Group`, each button a
+  `MenuItem` (`widgets/menu_row.rs`; 2026-12-21, UI-9).
 - **Tabs**: every tab is as wide as its label (at the weight it is drawn) + 2 × 16, from the
   start edge; only a strip that does not fit falls back to equal shares and scrolls.
   Choosing a tab re-measures the strip (the chosen label is semibold).

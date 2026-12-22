@@ -98,12 +98,20 @@ pub fn note_from(p: &notify::Posted, tr: &Translator, offset_s: i32) -> Note {
     let time = crate::model::time::LocalTime::at(p.timestamp_ms, offset_s)
         .map(|t| t.clock())
         .unwrap_or_default();
+    let actions = p
+        .post
+        .actions
+        .iter()
+        .take(crate::model::MAX_NOTE_ACTIONS)
+        .filter_map(|a| Some((a.id.clone(), text_of(&a.label, tr)?)))
+        .collect();
     Note {
         id: p.id,
         app: shell_id(&p.post.app_id),
         title,
         body,
         time,
+        actions,
     }
 }
 

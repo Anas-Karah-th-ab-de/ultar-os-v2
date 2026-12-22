@@ -77,9 +77,15 @@ extern "C" {
     );
     fn uw_tab_key(tab: u32, pressed: i32, keycode: u32, keyval: u32, modifiers: u32);
     fn uw_tab_protection(tab: u32, on: i32);
+    fn uw_tab_zoom(tab: u32, percent: u32);
     fn uw_tab_frame(tab: u32, frame: *mut UwFrame) -> i32;
     fn uw_tab_frame_done(tab: u32);
     fn uw_permission_answer(request: u32, allow: i32);
+    fn uw_dialog_answer(request: u32, ok: i32, text: *const c_char);
+    fn uw_options_answer(request: u32, index: i32);
+    fn uw_files_answer(request: u32, paths: *const c_char);
+    fn uw_tab_edit(tab: u32, command: u32);
+    fn uw_tab_download(tab: u32, address: *const c_char);
     fn uw_download_destination(id: u32, path: *const c_char);
     fn uw_download_cancel(id: u32);
     fn uw_shutdown();
@@ -335,6 +341,12 @@ impl Wpe {
         unsafe { uw_tab_protection(tab, i32::from(on)) }
     }
 
+    /// The zoom of the tab's page in percent.
+    pub fn tab_zoom(&mut self, tab: u32, percent: u16) {
+        // SAFETY: started, on its thread; a plain number.
+        unsafe { uw_tab_zoom(tab, u32::from(percent)) }
+    }
+
     /// The waiting picture of the tab (after `kind::FRAME`).
     pub fn tab_frame(&mut self, tab: u32) -> Option<Frame<'_>> {
         let mut raw = UwFrame {
@@ -368,6 +380,58 @@ impl Wpe {
     pub fn permission_answer(&mut self, request: u32, allow: bool) {
         // SAFETY: started, on its thread.
         unsafe { uw_permission_answer(request, i32::from(allow)) }
+    }
+
+    /// Answers a page's dialog: OK or not, and the prompt's text (one with a NUL byte is none).
+    pub fn dialog_answer(&mut self, request: u32, ok: bool, text: &str) {
+        let text = CString::new(text).ok();
+        // SAFETY: started, on its thread; the string (or NULL) lives until the call returns.
+        unsafe { uw_dialog_answer(request, i32::from(ok), c_pointer(&text)) }
+    }
+
+    /// Answers a `<select>` list: the chosen option, `None` for none.
+    pub fn options_answer(&mut self, request: u32, index: Option<u32>) {
+        let index = index.and_then(|i| i32::try_from(i).ok()).unwrap_or(-1);
+        // SAFETY: started, on its thread; the layer checks the index against the list.
+        unsafe { uw_options_answer(request, index) }
+    }
+
+    /// Answers a file field with the chosen files; none (or a path with a line break or a NUL
+    /// byte) cancels.
+    pub fn files_answer(&mut self, request: u32, paths: &[&Path]) {
+        let mut joined = Vec::new();
+        for (i, p) in paths.iter().enumerate() {
+            let bytes = p.as_os_str().as_bytes();
+            if bytes.contains(&b'\n') {
+                joined.clear();
+                break;
+            }
+            if i > 0 {
+                joined.push(b'\n');
+            }
+            joined.extend_from_slice(bytes);
+        }
+        let joined = (!joined.is_empty())
+            .then(|| CString::new(joined).ok())
+            .flatten();
+        // SAFETY: started, on its thread; the string (or NULL) lives until the call returns.
+        unsafe { uw_files_answer(request, c_pointer(&joined)) }
+    }
+
+    /// An editing command for the tab's focused field or selection: 0 cut, 1 copy, 2 paste,
+    /// 3 select all (others are ignored by the layer).
+    pub fn tab_edit(&mut self, tab: u32, command: u32) {
+        // SAFETY: started, on its thread.
+        unsafe { uw_tab_edit(tab, command) }
+    }
+
+    /// Downloads `address` in the tab's session; it is reported like every download (an address
+    /// with a NUL byte is ignored).
+    pub fn tab_download(&mut self, tab: u32, address: &str) {
+        if let Ok(address) = CString::new(address) {
+            // SAFETY: started, on its thread; the string lives until the call returns.
+            unsafe { uw_tab_download(tab, address.as_ptr()) }
+        }
     }
 
     /// Names the file of a download; `None` (or a path with a NUL byte) refuses it.

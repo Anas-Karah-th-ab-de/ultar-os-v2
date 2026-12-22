@@ -39,6 +39,9 @@ groups = [836, 849]
 # The cells' mount points and the compositor's app rights file (read by 811).
 public_dirs = ["/run/ultar/launcher"]
 notify = true
+# System call filter of the Ultar kernel (S4): profile cell – app and the four calls that
+# builds the app cells: unshare, pivot_root, mount, umount2 (OFFEN-PLAN 7.13); every cell narrows it to app.
+syscalls = "cell"
 restart = "always"
 
 [cgroup]

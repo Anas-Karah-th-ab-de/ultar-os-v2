@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server)
+Status: 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
 
 ## Purpose
 
@@ -52,8 +52,12 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 - **Formats**: sound MP3, AAC (MP4/M4A), FLAC, Vorbis (Ogg), Opus (Ogg), WAV/PCM, sound tracks of
   Matroska/WebM; video H.264 in MP4 and Motion JPEG in AVI (the camera's recordings, since
   2026-12-10). Other video formats (WebM, an AVI with another codec, the rest) are named and refused.
-- **AVI**: its sound is not played (the camera records none; the player does not even try the sound
-  decoders on an AVI). An AVI that cannot be read – cut inside its head, no picture among the first
+- **AVI**: its sound is played when it is 16-bit PCM (1–2 channels, 8–192 kHz) – what the camera
+  records after the yes to the microphone since 2026-12-21 (`avi_sound.rs`: the `auds` stream of the
+  head, its `NNwb` chunks in file order, resampled to 48 kHz stereo like every other sound; `audio.rs`
+  `AudioStream` picks it for an AVI). Another sound codec in an AVI (MP3, ADPCM) stays silent, the
+  pictures play. Picture and sound start together; there is no time stamp per block, so the lips are
+  only as close as the recorder kept both streams. An AVI that cannot be read – cut inside its head, no picture among the first
   16 that decodes – is "cannot be played" with its type (`video/x-msvideo`); the window does not
   tell "damaged" from "not supported" (as for other files). A cut recording plays the pictures it
   still holds. An AVI 2.0 file (OpenDML, over 1 GiB, from other cameras) is read in its first part
@@ -92,6 +96,22 @@ right); whether media controls should rather stay left-to-right is the owner's c
   owner's decision.
 A decoder parses hostile input inside the app's cell; an unreviewed one is not put into the system.
 
+### Boards MediaVideo and MediaMusic (UI-9, 2026-12-21)
+
+- **Volume of the app** (`app_more.rs`, `ultar-playback` `gain.rs`): a slider 0–100 % and Mute (key M)
+  scale the samples of the app's own stream before they reach the sound server (`Player::set_volume`,
+  `set_muted`); the system volume stays on top. Kept from file to file.
+- **Subtitle tracks:** the menu "Subtitles" lists "No subtitles", every file beside the video (`.srt`,
+  `.vtt`, `.ass`, `.ssa`) and every text track inside an MP4 (`files::SubTrack`); the first is shown.
+  "Add a subtitle file…" asks the system picker (`launcher.pick`, purpose File; the bus rule lets
+  `app.media` call it; `app_list.rs`); a file that cannot be read is named under the menu.
+- **Full screen** (button, F, Esc): the binary asks the compositor with `SetState { Fullscreen }`.
+- **Play list** (`playlist.rs`): shown below the player; "This folder" or a saved list; random order
+  plays every file once per round; repeat off / the list / this file; an entry dragged onto
+  another one moves there; "Save list" asks the list's name ("List N" proposed) and writes
+  `NAME.m3u8` beside the music under a free name. A saved list names only files of its own folder (no `/`, `\`,
+  leading dot; at most 5000 names); names of files that are not there are left out.
+
 ## Verification
 
 - 2026-12-21 (OFFEN 9.7c): subtitle files `.srt`, `.vtt`, `.ass`/`.ssa` beside the video (first found in that order; `subtitles::parse_named`, `parse_ass`), else the first timed text track (`tx3g`) of an MP4/M4V/MOV file (`ultar_playback::text::mp4_tracks`: samples over 16 KiB, more than 4 MiB or 20 000 lines and fragmented tracks are not read). Tests: `subtitles` unit tests (WebVTT, ASS incl. drawings and hostile input), `ultar-playback` `text::tests`, `tests/window.rs` `a_video_without_a_file_beside_it_shows_its_own_text_track_and_a_vtt_file_wins`; fixture `fixtures::mp4_file_with_text`. Not read: subtitles inside MKV/WebM.
@@ -111,6 +131,11 @@ counter-check: without the AVI reader red), what cannot be played, links, layout
 and wide),
 `-p ultar-web --lib media` / `reader` (the browser on the shared player; not run on 2026-12-10). Pictures:
 `ULTAR_MEDIA_SHOTS=<dir>`.
+- 2026-12-21 (Linux, server 192.168.10.163, branch `offen/ent1-entscheidungen`): `-p ultar-playback`
+  `avi_sound.rs` (`the_cameras_sound_is_found_and_read_in_order`, `a_silent_recording_or_a_cut_file_has_no_sound`)
+  and `audio.rs` (`the_sound_of_a_camera_video_is_played`: a recording of the camera's own recorder with
+  sound gives the tone it was given, at 48 kHz stereo; counter-check: before `avi_sound.rs` the stream
+  had no sound; `the_sound_goes_on_where_it_is_moved_to`). Not heard: no sound server in the test.
 - Not run: with a real sound server (the tests have none: the sound is decoded and timed, not
 heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,
 variable frame rate, B-frames in bulk, a real camera recording of minutes at 720p – the decoding
@@ -121,6 +146,5 @@ speed of `zune-jpeg` there is not measured), A/V sync by ear.
 
 - see OFFEN-PLAN 9.7a – start `media` on the device.
 - see OFFEN-PLAN 9.7b – VP9, AV1, H.265.
-- see OFFEN-PLAN 9.7c – subtitles inside the file, `.ass`/`.vtt`.
-- see OFFEN-PLAN 9.7d – saved playlist, shuffle, repeat.
-- see OFFEN-PLAN 9.7e – volume in the app.
+- see OFFEN-PLAN 9.7c – subtitles in MKV/WebM.
+- see OFFEN-PLAN 9.7d – lists over several folders.

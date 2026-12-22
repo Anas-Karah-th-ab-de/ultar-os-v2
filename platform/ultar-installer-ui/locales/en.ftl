@@ -240,6 +240,7 @@ installer.reason.password_hash = The password could not be prepared
 installer.reason.no_table = This disk has no GPT partition table: only “Use the whole disk” is possible
 installer.reason.no_free_space = Not enough free space beside the existing partitions
 installer.error.no_table = No GPT partition table on this disk
+installer.repair.not_ultar = This disk does not hold a complete Ultar installation: it cannot be repaired keeping the data
 installer.error.no_free_space = Not enough free space
 installer.error.sizes = Needed: {need} · available: {have}
 installer.disk.whole.sub = Everything on the disk is erased.

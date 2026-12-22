@@ -112,6 +112,7 @@ pub fn living_world() -> Shared {
             update: Some(UpdateHint::Current),
             unsigned_allowed: Some(false),
             ssh: Some(false),
+            firewall_up: Some(true),
         });
         w.system.security.2 = Some(("update.state.staged".into(), None));
     }

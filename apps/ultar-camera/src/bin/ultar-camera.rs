@@ -90,6 +90,31 @@ fn prepare(bus: Option<&std::path::Path>) {
     }
 }
 
+/// The camera app's socket at the sound server (`rootfs/etc/ultar/services/audiod.toml`,
+/// `app.camera:launcher`).
+const SOUND_SOCKET: &str = "/run/ultar/audio/app.camera.sock";
+
+/// How the window asks for the microphone before a recording (OFFEN-PLAN 4.1c): the sound server
+/// asks the person in the system dialog the first time (`audio.prepare_mic`, waits as long as
+/// the dialog); with the yes the recording stream at the app's socket. Without a bus: no sound.
+fn mic_ask(bus: Option<PathBuf>) -> Option<ultar_camera::mic::MicAsk> {
+    let bus = bus?;
+    Some(std::sync::Arc::new(move || {
+        use ultar_bus::messages::audio::PrepareMic;
+        use ultar_bus::{Client, ClientOptions};
+        let client = Client::connect(&bus, ClientOptions::named(APP_ID)).ok()?;
+        let wait = ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS + 1_000;
+        let allowed = client
+            .call(&PrepareMic {}, Duration::from_millis(wait))
+            .is_ok_and(|r| r.allowed);
+        client.close();
+        if !allowed {
+            return None;
+        }
+        ultar_camera::mic::open_stream(std::path::Path::new(SOUND_SOCKET))
+    }))
+}
+
 /// Asks the launcher to start `app` with the shot `uri` (on a thread of its own: the launcher
 /// answers when the app is ready, the camera keeps showing its picture meanwhile).
 fn open_shot(bus: Option<&std::path::Path>, app: &'static str, uri: String) {
@@ -148,6 +173,9 @@ fn open(o: &Options) -> Result<(UiWindow, CameraApp), String> {
         opened.map(|c| Box::new(c) as Box<dyn Source>)
     });
     let mut app = CameraApp::new(tree, opener, Places::from_env()).map_err(|e| format!("{e:?}"))?;
+    if let Some(ask) = mic_ask(o.bus.clone()) {
+        app = app.with_mic(ask);
+    }
     std::mem::swap(window.ui_mut(), &mut app.ui);
     Ok((window, app))
 }

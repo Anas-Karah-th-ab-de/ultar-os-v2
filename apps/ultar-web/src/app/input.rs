@@ -21,6 +21,11 @@ mod code {
     pub const L: u16 = 38;
     pub const N: u16 = 49;
     pub const F: u16 = 33;
+    pub const ZERO: u16 = 11;
+    pub const MINUS: u16 = 12;
+    pub const EQUAL: u16 = 13;
+    pub const KP_MINUS: u16 = 74;
+    pub const KP_PLUS: u16 = 78;
     pub const F5: u16 = 63;
     pub const F10: u16 = 68;
     pub const DOWN: u16 = 108;
@@ -79,6 +84,11 @@ impl<E: WebEngine> Browser<E> {
             (ALT, code::LEFT) => self.history_step(true)?, // physical arrow key
             (ALT, code::RIGHT) => self.history_step(false)?, // physical arrow key
             (0, code::F10) | (0, code::MENU) | (ALT, code::F) => self.open_menu()?,
+            // Ctrl+− / Ctrl++ (also Ctrl+Shift+= and the number block), Ctrl+0
+            (CTRL, code::MINUS | code::KP_MINUS) => self.zoom(Some(false))?,
+            (CTRL, code::EQUAL | code::KP_PLUS) => self.zoom(Some(true))?,
+            (x, code::EQUAL) if x == CTRL | SHIFT => self.zoom(Some(true))?,
+            (CTRL, code::ZERO) => self.zoom(None)?,
             // (a remote control's Down leads on from the field instead: `Ui::set_remote`)
             (0, code::DOWN)
                 if self.ui.focused() == Some(self.chrome.address) && !self.is_remote() =>
@@ -159,7 +169,11 @@ impl<E: WebEngine> Browser<E> {
     }
 
     fn page_input(&self, event: &Event) -> Option<PointerInput> {
-        if !matches!(self.overlay, Overlay::None) || self.ui.menu_owner().is_some() {
+        // a dialog of the browser (also one of a page's questions) or a menu is above the page
+        if !matches!(self.overlay, Overlay::None)
+            || self.ui.menu_owner().is_some()
+            || self.ui.open_dialog_node().is_some()
+        {
             return None;
         }
         let rect = self.ui.rect(self.chrome.page?)?;

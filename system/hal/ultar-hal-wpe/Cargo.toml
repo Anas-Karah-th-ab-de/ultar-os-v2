@@ -4,7 +4,7 @@ version.workspace = true
 edition.workspace = true
 license.workspace = true
 authors.workspace = true
-description = "WPE WebKit behind a safe interface, for the engine host of the Ultar Browser on devices whose graphics chip cannot run Servo's renderer (external/wpe-host, the TV box RK3128): the C layer over WebKit's API and every unsafe call into it live here (system HAL, area 3)"
+description = "WPE WebKit behind a safe interface, for the engine host of the Ultar Browser (external/wpe-host, its only full engine; the TV box RK3128): the C layer over WebKit's API and every unsafe call into it live here (system HAL, area 3)"
 build = "build.rs"
 
 [lib]

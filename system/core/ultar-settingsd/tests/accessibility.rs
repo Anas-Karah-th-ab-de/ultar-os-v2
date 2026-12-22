@@ -5,6 +5,8 @@
 mod common;
 
 use common::{Rig, WAIT};
+use std::time::{Duration, Instant};
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
     Accessibility, Get, Set, SetAccessibility, SettingValue, ACCESSIBILITY_PREFIX,
 };
@@ -147,4 +149,45 @@ fn other_keys_are_refused(lock: &Client, viewer: &Client) {
         set_access(viewer, key, SettingValue::Flag(false)),
         ErrorCode::PermissionDenied,
     );
+}
+
+/// Locked while Anna is signed in: the switch counts for her and for the sign-in screen, which
+/// shows it again after a restart, before anybody signed in. What Anna changes in the settings
+/// stays hers.
+#[test]
+fn a_switch_of_the_lock_screen_survives_a_restart_without_anybody_signed_in() {
+    let rig = Rig::new("svc-access-restart");
+    let server = rig.start();
+    let state = SessionState {
+        user: Some("anna".into()),
+        signed_in: vec!["anna".into()],
+    };
+    rig.client("system.sessiond").publish(&state).unwrap();
+    let until = Instant::now() + WAIT;
+    while !rig.store_dir().join("person-anna.toml").exists() {
+        assert!(Instant::now() < until, "person-anna.toml not written");
+        rig.advance(1);
+        server.tick();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let (lock, app) = (rig.client("system.lock"), rig.client("app.settings"));
+    let contrast = "accessibility.high_contrast";
+    assert!(set_access(&lock, contrast, SettingValue::Flag(true)).unwrap());
+    let own = Set {
+        key: "accessibility.large_text".into(),
+        value: SettingValue::Flag(true),
+    };
+    assert!(app.call(&own, WAIT).unwrap().changed);
+    drop(server);
+
+    let read = |name: &str| std::fs::read_to_string(rig.store_dir().join(name)).unwrap();
+    assert!(read("person-anna.toml").contains("high_contrast"));
+    let default = std::fs::read_dir(rig.store_dir())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .find(|n| n.starts_with("user-"))
+        .expect("the default file");
+    assert!(read(&default).contains("high_contrast"));
+    // counter-check: Anna's own change is not the sign-in screen's
+    assert!(!read(&default).contains("large_text"));
 }

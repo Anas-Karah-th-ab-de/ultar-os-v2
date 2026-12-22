@@ -28,7 +28,7 @@ ar = "يتّصل فقط بأجهزتك المرتبطة عبر خدمة الرب
 en = "Reaches only your linked devices through the mesh service"
 de = "Erreicht nur Ihre gekoppelten Geräte über den Verbund-Dienst"
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"

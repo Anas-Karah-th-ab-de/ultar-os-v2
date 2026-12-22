@@ -147,7 +147,7 @@ static int dns_query(const char *server, const char *name, int *answers, char *f
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(53)};
     inet_pton(AF_INET, server, &a.sin_addr);
     int rc = -1;
-    for (int attempt = 0; attempt < 3 && rc < 0; attempt++) {
+    for (int attempt = 0; attempt < 10 && rc < 0; attempt++) {
         sendto(u, q, len, 0, (void *)&a, sizeof a);
         struct pollfd pf = {.fd = u, .events = POLLIN};
         if (poll(&pf, 1, 3000) <= 0) continue;
@@ -486,7 +486,7 @@ int main(int argc, char **argv) {
     }
     const char *drv = argv[1];
     int port = atoi(argv[2]);
-    const char *name = argc > 3 ? argv[3] : "github.com";
+    const char *name = argc > 3 ? argv[3] : "localhost"; // any answer counts, NXDOMAIN too: the test machine's resolver is needed, the internet is not
 
     // 0. a device that was just plugged in (USB hot-plug) is bound at the kernel's next network poll:
     //    wait up to 15 s for the interface of the driver under test; a socket call drives the poll

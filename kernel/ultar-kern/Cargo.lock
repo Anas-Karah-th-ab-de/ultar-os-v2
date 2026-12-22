@@ -523,8 +523,19 @@ name = "ultar-ext4"
 version = "0.9.8"
 
 [[package]]
+name = "ultar-fatw"
+version = "0.9.8"
+
+[[package]]
 name = "ultar-firewall"
 version = "0.9.8"
+
+[[package]]
+name = "ultar-integritaet"
+version = "0.9.10"
+dependencies = [
+ "sha2",
+]
 
 [[package]]
 name = "ultar-intel-display"
@@ -571,7 +582,9 @@ dependencies = [
  "ultar-dl3",
  "ultar-exfat",
  "ultar-ext4",
+ "ultar-fatw",
  "ultar-firewall",
+ "ultar-integritaet",
  "ultar-intel-display",
  "ultar-intel-gt",
  "ultar-intel-npu",

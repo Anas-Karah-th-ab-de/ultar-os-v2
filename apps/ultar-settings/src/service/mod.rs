@@ -6,6 +6,7 @@ pub mod cloud;
 pub mod connect;
 pub mod errors;
 pub mod fake;
+pub mod flows;
 pub mod foreign;
 pub mod ident;
 pub mod memory;
@@ -277,6 +278,8 @@ pub struct AssistantPorts {
     pub voice: Box<dyn voice::VoicePort>,
     /// The model packs of the helper.
     pub models: Box<dyn models::ModelsPort>,
+    /// The helper's routines and the folder watch (Settings › Assistant › Routines).
+    pub flows: Box<dyn flows::FlowsPort>,
     /// The notes and tasks the helper keeps.
     pub memory: Box<dyn memory::MemoryPort>,
 }

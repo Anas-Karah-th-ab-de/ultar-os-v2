@@ -59,7 +59,50 @@ pub struct InputLevel {
     pub percent: u8,
 }
 
+/// `audio.prepare_mic` – an app of the system that may record only with the person's word
+/// (bus policy: a rule `app.<id>.mic` with `audio.capture`, like the camera app for the sound of
+/// its videos) asks for the microphone before it opens a recording stream. The first time the
+/// sound server asks the person in the system dialog (`sysdialog.permission`, microphone);
+/// "always" is kept, "this time" lasts until the app's streams end, "no" and no answer allow
+/// nothing. Until the answer is yes the sound server refuses the app's recording stream; the
+/// app's own answer here only spares it a refused stream. The call waits as long as the dialog
+/// ([`super::super::sysdialog::CALL_TIMEOUT_MS`]).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PrepareMic {}
+
+/// Answer to [`PrepareMic`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MicAllowed {
+    /// The app may record now.
+    pub allowed: bool,
+}
+
+/// `audio.mic_apps` – the system apps the person allowed the microphone "always"
+/// ([`PrepareMic`]); for Settings › Apps, where it can be taken back.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct MicApps {}
+
+/// Answer to [`MicApps`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct MicAppsReply {
+    /// Launcher ids, sorted.
+    pub apps: Vec<String>,
+}
+
+/// `audio.forget_mic` – takes the microphone of a system app back ("always" and "this time");
+/// a recording that runs ends. `Invalid`: no such app id.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct ForgetMic {
+    /// The launcher's id of the app.
+    pub app: String,
+}
+
 version_one!(
+    MicApps,
+    MicAppsReply,
+    ForgetMic,
+    PrepareMic,
+    MicAllowed,
     AppVolume,
     AppStreams,
     AppStreamsReply,
@@ -76,6 +119,9 @@ impl Topic for InputLevel {
 call!(AppStreams, "app_streams", AppStreamsReply);
 call!(SetAppVolume, "set_app_volume", AudioReply);
 call!(WatchLevel, "watch_level", AudioReply);
+call!(PrepareMic, "prepare_mic", MicAllowed);
+call!(MicApps, "mic_apps", MicAppsReply);
+call!(ForgetMic, "forget_mic", AudioReply);
 
 #[cfg(test)]
 mod tests {
@@ -97,5 +143,14 @@ mod tests {
         assert_eq!(<WatchLevel as Call>::METHOD, "watch_level");
         assert_eq!(<SetAppVolume as Call>::METHOD, "set_app_volume");
         assert_eq!(<AppStreams as Call>::METHOD, "app_streams");
+        assert_eq!(<PrepareMic as Call>::METHOD, "prepare_mic");
+        assert_eq!(<MicApps as Call>::METHOD, "mic_apps");
+        assert_eq!(<ForgetMic as Call>::METHOD, "forget_mic");
+        let r = MicAppsReply {
+            apps: vec!["camera".into()],
+        };
+        assert_eq!(decode::<MicAppsReply>(&encode(&r).unwrap()).unwrap(), r);
+        let m = MicAllowed { allowed: true };
+        assert_eq!(decode::<MicAllowed>(&encode(&m).unwrap()).unwrap(), m);
     }
 }

@@ -1,4 +1,4 @@
-//! USB sound cards of the xHCI driver (USB Audio Class 1.0 and 2.0, 16-bit PCM): headsets, microphones,
+//! USB sound cards of the xHCI driver (USB Audio Class 1.0 and 2.0, PCM; 2.0 also 24/32 bit): headsets, microphones,
 //! the microphone of a camera, USB speakers. Every card gets a node `/dev/ultar/pcm-usb<N>` (`mic-usb<N>` if it only records)
 //! (`svcdev/pcm.rs`) that speaks like the built-in card's node: 48 kHz, 16 bit, stereo.
 //!
@@ -13,6 +13,8 @@
 //!   (`ultar_uac::pace`) and queued again – without sound to play it carries silence.
 //! * Recording: every completed transfer is converted to the system's format and kept for the
 //!   reader (at most [`KEEP`] bytes: a reader that falls behind loses the oldest part).
+//! * An asynchronous output of class 2.0 with a feedback endpoint: the packets follow the rate the
+//!   card asks for (`uac_takt.rs`).
 //!
 //! The driver has no interrupts: the host controller is pumped by the node's reads and writes and
 //! by the system's tick (`poll`), so [`TDS`] transfers cover more than a tick.
@@ -27,7 +29,6 @@ use spin::Mutex;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
-use ultar_uac::v2;
 use ultar_uac::{SYSTEM_FRAME, SYSTEM_RATE};
 
 /// Isochronous TRB.
@@ -40,9 +41,10 @@ pub const MAX_CARDS: usize = 4;
 pub const AHEAD_MS: usize = 200;
 /// Recorded sound kept for the reader (system bytes, ≈ 341 ms).
 pub const KEEP: usize = 64 * 1024;
-/// "Set current value" and the sampling frequency control of an endpoint (Audio 1.0 §5.2.3.2.3.1).
-const SET_CUR: u8 = 0x01;
-const SAMPLING_FREQ: u16 = 0x0100;
+
+#[path = "uac_takt.rs"]
+mod takt;
+use takt::{clock_ranges, set_rate, Fb};
 
 /// One running direction of a card.
 struct Dir {
@@ -59,6 +61,15 @@ struct Dir {
     queue: VecDeque<u8>,
     /// Transfers completed, with an error, packets without sound to play (silence sent).
     seen: [u32; 3],
+    /// The feedback endpoint of an asynchronous output.
+    fb: Option<Fb>,
+}
+
+impl Drop for Dir {
+    /// Gives back the pages of its transfers and of its feedback (the endpoints are dropped by then).
+    fn drop(&mut self) {
+        self.pages.iter().copied().chain(self.fb.iter().map(|f| f.page)).for_each(free_dma_page);
+    }
 }
 
 impl Dir {
@@ -132,9 +143,8 @@ pub(super) fn remove(hc: &mut Hc, slot: u32) {
         .filter(|c| c.hc == hc.index && c.slot == slot)
     {
         crate::kprintln!("[uac] sound card usb{} removed", c.index);
-        for d in [c.play.take(), c.record.take()].into_iter().flatten() {
-            d.pages.iter().copied().for_each(free_dma_page);
-        }
+        // their pages go back with them
+        (c.play, c.record) = (None, None);
     }
     list.retain(|c| !(c.hc == hc.index && c.slot == slot));
     RUNNING.store(list.iter().any(|c| c.open), Ordering::Relaxed);
@@ -181,7 +191,7 @@ fn keep(d: &mut Dir, i: usize, got: usize) {
     // bytes into it and the transfer is queued again only after this copy.
     let wire =
         unsafe { core::slice::from_raw_parts(d.pages[i] as *const u8, got.min(d.packet_max())) };
-    let frames = conv::from_wire(wire, d.choice.alt.channels);
+    let frames = conv::from_wire_as(wire, d.choice.alt.channels, d.choice.alt.subslot);
     let mut system = Vec::new();
     d.resampler.run(&frames, &mut system);
     let mut bytes = Vec::new();
@@ -203,6 +213,10 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         else {
             return false;
         };
+        if let Some(d) = c.play.as_mut().filter(|d| d.fb.as_ref().is_some_and(|f| f.dci == dci)) {
+            takt::feedback(hc, slot, d, trb, code, left);
+            return true;
+        }
         let records = c.record.as_ref().is_some_and(|d| d.dci == dci);
         let Some(d) = (if records {
             c.record.as_mut()
@@ -281,67 +295,6 @@ fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
     }
 }
 
-/// RANGE of the sampling frequency control of a class 2.0 clock (the raw answer); `None`: no
-/// memory or the card did not answer.
-fn clock_ranges(hc: &mut Hc, slot: u32, clock: &v2::Clock) -> Option<Vec<u8>> {
-    let (rt, req, value, index, len) = v2::range_request(clock);
-    let buf = dma_alloc(hc.dma, 1)?;
-    let got = hc.control(slot, rt, req, value, index, len, buf);
-    let answer = got.map(|n| {
-        let n = n.min(usize::from(len));
-        let mut out = alloc::vec![0u8; n];
-        // SAFETY: `buf` is a page of this function; the card wrote at most `len` (< 4096) bytes.
-        unsafe { core::ptr::copy_nonoverlapping(buf as *const u8, out.as_mut_ptr(), n) };
-        out
-    });
-    free_dma_page(buf);
-    answer
-}
-
-/// Class 2.0: set the selector on the way to the clock and then the clock's rate.
-fn set_clock_rate(hc: &mut Hc, slot: u32, clock: &v2::Clock, rate: u32) {
-    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
-    if let Some(((rt, req, value, index, len), pin)) = v2::selector_request(clock) {
-        // SAFETY: `buf` is a page of this function; one byte is written.
-        unsafe { core::ptr::write(buf as *mut u8, pin) };
-        hc.control(slot, rt, req, value, index, len, buf);
-    }
-    if clock.programmable {
-        let bytes = v2::rate_bytes(rate);
-        // SAFETY: `buf` is a page of this function; four bytes are written.
-        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), buf as *mut u8, 4) };
-        let (rt, req, value, index, len) = v2::set_rate_request(clock);
-        hc.control(slot, rt, req, value, index, len, buf);
-    }
-    free_dma_page(buf);
-}
-
-/// Set the rate of an endpoint that has a control for it; a card that refuses keeps running at
-/// the rate its descriptor names.
-fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
-    if let Some(clock) = ch.alt.clock {
-        set_clock_rate(hc, slot, &clock, ch.rate);
-        return;
-    }
-    if !ch.alt.rate_control {
-        return;
-    }
-    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
-    let rate = desc::rate_bytes(ch.rate);
-    // SAFETY: `buf` is a page of this function; three bytes are written.
-    unsafe { core::ptr::copy_nonoverlapping(rate.as_ptr(), buf as *mut u8, 3) };
-    hc.control(
-        slot,
-        0x22,
-        SET_CUR,
-        SAMPLING_FREQ,
-        u16::from(ch.alt.ep),
-        3,
-        buf,
-    );
-    free_dma_page(buf);
-}
-
 /// The state of a direction that was just configured.
 fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
     let records = ch.alt.records();
@@ -357,6 +310,7 @@ fn dir(ch: &Choice, dci: u32, pages: Vec<u64>, high_speed: bool) -> Dir {
         trb: [0; TDS],
         queue: VecDeque::with_capacity(room + 4096),
         seen: [0; 3],
+        fb: None,
     }
 }
 
@@ -381,22 +335,19 @@ fn start_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: &Choice) -> Optio
     let records = ch.alt.records();
     let dci = (u32::from(ch.alt.ep) & 0xf) * 2 + u32::from(records);
     let typ = if records { 5 } else { 1 };
-    if config_ep(
-        hc,
-        slot,
-        ctx.0,
-        ctx.1,
-        ctx.2,
-        &[(dci, typ, u32::from(ch.alt.mps), ch.alt.interval)],
-    )
-    .is_err()
-    {
-        if let Some(i) = hc.rings.iter().position(|r| r.0 == slot && r.1 == dci) {
-            let (_, _, ring) = hc.rings.remove(i);
-            free_dma_page(ring.base);
+    let fb = Fb::of(&ch.alt);
+    let mut eps = alloc::vec![(dci, typ, u32::from(ch.alt.mps), ch.alt.interval)];
+    eps.extend(fb.map(|f| (f.0, 5, f.1, f.2)));
+    let dcis: Vec<u32> = eps.iter().map(|e| e.0).collect();
+    if config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &eps).is_err() {
+        for i in (0..hc.rings.len()).rev() {
+            if hc.rings[i].0 == slot && dcis.contains(&hc.rings[i].1) {
+                free_dma_page(hc.rings.remove(i).2.base);
+            }
         }
         return None;
     }
+    let undo = |hc: &mut Hc| dcis.iter().for_each(|d| drop_ep(hc, slot, ctx, *d));
     // SET_INTERFACE
     if hc
         .control(
@@ -410,15 +361,23 @@ fn start_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), ch: &Choice) -> Optio
         )
         .is_none()
     {
-        drop_ep(hc, slot, ctx, dci);
+        undo(hc);
         return None;
     }
     set_rate(hc, slot, ch);
     let Some(pages) = pages(hc.dma) else {
-        drop_ep(hc, slot, ctx, dci);
+        undo(hc);
         return None;
     };
-    Some(dir(ch, dci, pages, ctx.2 >= 3))
+    let mut d = dir(ch, dci, pages, ctx.2 >= 3);
+    if let Some(f) = fb {
+        d.fb = Fb::new(hc, f, ctx.2 >= 3);
+        if d.fb.is_none() {
+            // no memory: the output runs at the nominal rate
+            drop_ep(hc, slot, ctx, f.0);
+        }
+    }
+    Some(d)
 }
 
 /// Select alternate setting 0 of a direction again, drop its endpoint and free its pages.
@@ -430,8 +389,11 @@ fn stop_dir(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: Dir, what: &str) {
         d.seen[2]
     );
     hc.control(slot, 0x01, 11, 0, u16::from(d.choice.alt.iface), 0, 0);
+    if let Some(fb) = &d.fb {
+        crate::kprintln!("[uac] {what} feedback: {} values, last rate {} Hz", fb.values, d.pacer.rate());
+        drop_ep(hc, slot, ctx, fb.dci);
+    }
     drop_ep(hc, slot, ctx, d.dci);
-    d.pages.iter().copied().for_each(free_dma_page);
 }
 
 /// Opens card `index` and starts its streams: returns its serial number.
@@ -467,11 +429,13 @@ pub fn open(index: usize) -> Result<u64, UacError> {
         play.iter_mut().for_each(|d| arm_out(hc, slot, d, i));
         record.iter_mut().for_each(|d| arm_in(hc, slot, d, i));
     }
+    play.iter_mut().filter_map(|d| d.fb.as_mut()).for_each(|f| f.arm_all(hc, slot));
     let rates = (
         play.as_ref().map_or(0, |d| d.choice.rate),
         record.as_ref().map_or(0, |d| d.choice.rate),
     );
-    let dcis: Vec<u32> = play.iter().chain(record.iter()).map(|d| d.dci).collect();
+    let mut dcis: Vec<u32> = play.iter().chain(record.iter()).map(|d| d.dci).collect();
+    dcis.extend(play.iter().filter_map(|d| d.fb.as_ref()).map(|f| f.dci));
     let mut list = CARDS.lock();
     let Some(c) = list.iter_mut().find(|c| c.id == id) else {
         drop(list);
@@ -554,7 +518,7 @@ pub fn write(id: u64, data: &[u8]) -> Result<usize, UacError> {
     d.resampler
         .run(&conv::frames_of(&data[..take * SYSTEM_FRAME]), &mut card);
     let mut wire = Vec::new();
-    conv::to_wire(&card, d.choice.alt.channels, &mut wire);
+    conv::to_wire_as(&card, d.choice.alt.channels, d.choice.alt.subslot, &mut wire);
     d.queue.extend(wire);
     Ok(take * SYSTEM_FRAME)
 }

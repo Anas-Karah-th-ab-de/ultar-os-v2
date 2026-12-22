@@ -1,7 +1,9 @@
 //! State of the page Settings › Mesh.
 
 use std::time::{Duration, Instant};
-use ultar_bus::messages::mesh::{Grant, MeshState, PairCode, PairJoin, Peer};
+use ultar_bus::messages::mesh::{
+    Grant, MeshState, PairCode, PairJoin, Peer, Refused, RelayState, RelayStatus,
+};
 use ultar_bus::Text;
 
 /// The grants of a paired device in the order of the board *MeshDevice*.
@@ -51,6 +53,8 @@ pub struct MeshView {
     pub inbox: Option<String>,
     /// The ticket of the picker opened to choose that folder.
     pub inbox_pick: Option<String>,
+    /// The relay and the refused devices (`mesh.relay`; `None`: the mesh says nothing).
+    pub relay: Option<RelayStatus>,
 }
 
 impl MeshView {
@@ -61,14 +65,58 @@ impl MeshView {
             .collect()
     }
 
-    /// The paired devices in the order shown.
+    /// The paired devices in the order shown (a refused one shows apart, with the reason).
     pub fn paired(&self) -> Vec<&Peer> {
-        self.peers(true)
+        let mut paired = self.peers(true);
+        paired.retain(|p| !self.is_refused(p));
+        paired
     }
 
-    /// The devices in reach that are not paired.
+    /// The devices the mesh refused, in the order of `mesh.state`, each with its place in
+    /// [`MeshView::near`] when it is in reach (`None`: out of reach, kept with its reason).
+    pub fn refused(&self) -> Vec<(&Peer, &Refused, Option<usize>)> {
+        let near = self.near();
+        let peers = self.state.iter().flat_map(|s| s.peers.iter());
+        peers
+            .filter_map(|p| {
+                let why = self.refusal(&p.id)?;
+                let place = near.iter().position(|n| n.id == p.id);
+                (p.paired || place.is_some()).then_some((p, why, place))
+            })
+            .collect()
+    }
+
+    /// Why the mesh refused the device `id` (`None`: it did not).
+    pub fn refusal(&self, id: &str) -> Option<&Refused> {
+        let relay = self.relay.as_ref()?;
+        relay.refused.iter().find(|r| r.device == id)
+    }
+
+    /// Whether the paired device `id` is reached through the relay right now.
+    pub fn is_relayed(&self, id: &str) -> bool {
+        self.relay
+            .as_ref()
+            .is_some_and(|r| r.relayed.iter().any(|d| d == id))
+    }
+
+    /// The devices in reach that are not paired (the refused ones among them: see
+    /// [`MeshView::refused`]).
     pub fn near(&self) -> Vec<&Peer> {
         self.peers(false)
+    }
+
+    /// Whether the mesh refused `peer`: paired once, but its device key does not
+    /// prove the pairing any more (OFFEN-PLAN 6.3c). Shown with the reason, not as "not paired".
+    pub fn is_refused(&self, peer: &Peer) -> bool {
+        self.refusal(&peer.id).is_some()
+    }
+
+    /// The relay as it is shown: `None` when this device uses none (or the mesh is off).
+    pub fn relay_state(&self) -> Option<RelayState> {
+        self.relay
+            .as_ref()
+            .map(|r| r.relay)
+            .filter(|s| *s != RelayState::None)
     }
 
     /// The device whose page is open, while it is still paired.

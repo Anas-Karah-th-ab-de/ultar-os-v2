@@ -50,8 +50,12 @@ fn a_combo_device_is_found_switched_to_boot_and_enabled() {
     let (send, _) = c.pdu(&[0x09, 7, 0x0d, 0, 0x12, 0x0e, 0, 0x19, 0x2a]);
     assert_eq!(send, vec![h(&[0x0A, 0x0e, 0])]);
     let (send, notes) = c.pdu(&[0x0B, 87]);
-    assert!(send.is_empty());
     assert_eq!(notes, vec![Note::Battery(87)]);
+    assert_eq!(
+        send,
+        vec![h(&[0x04, 0x0f, 0, 0x0f, 0])],
+        "it notifies: its CCCD next"
+    );
     // asked once: a second answer is not taken
     assert!(c.pdu(&[0x0B, 50]).1.is_empty());
     let (_, notes) = c.pdu(&[0x1B, 0x14, 0, 0, 0, 4, 0, 0, 0, 0, 0]);

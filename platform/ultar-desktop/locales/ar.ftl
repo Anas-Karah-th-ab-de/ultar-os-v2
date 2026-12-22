@@ -15,7 +15,6 @@ desk.apps.cat.system = النظام
 desk.apps.cat.tools = الأدوات
 desk.apps.categories = الفئات
 desk.apps.details = التفاصيل في المتجر
-desk.apps.hint = مرتّبة أبجدياً دون «ال».
 desk.apps.keys.close = يغلقها
 desk.apps.none = لا توجد تطبيقات مطابقة
 desk.apps.pinned = في الشريط
@@ -114,6 +113,8 @@ desk.office-suite.error.too-many.body = يفتح Ultar Office عدداً محد�
 desk.office-suite.error.bundle = تثبيت Ultar Office غير مكتمل
 desk.office-suite.error.bundle.body = البرنامج غير موجود في الحزمة. أعد تثبيت Ultar Office من متجر Ultar.
 desk.note.apps.show = عرض
+desk.note.apps.update = تحديث
+desk.note.apps.later = لاحقاً
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
 desk.note.important = مهم
 desk.note.now = الآن
@@ -238,6 +239,8 @@ dialog.auth.text = «{app}» يريد: {action}
 dialog.auth.title = مطلوب إذن المسؤول
 dialog.cancel = إلغاء
 dialog.deny = رفض
+dialog.allow = السماح
+dialog.deny_video_silent = عدم السماح: فيديو بلا صوت
 dialog.keep.keep = احتفاظ
 dialog.keep.left = الوقت المتبقّي
 dialog.keep.mode.extend = توسيع
@@ -251,6 +254,7 @@ dialog.keep.timer = تُلغى تلقائياً خلال {seconds} ثانية
 dialog.keep.title = هل تريد الاحتفاظ بهذه الإعدادات؟
 dialog.permission.background = العمل في الخلفية
 dialog.permission.call_share = سيرى {arg0} شاشتك ما دامت المشاركة قائمة.
+dialog.permission.video_sound = تسجيل الصوت مع الفيديو. يظهر مؤشّر الميكروفون ما دام التسجيل جارياً، ويمكنك تغيير ذلك في الإعدادات › التطبيقات.
 dialog.permission.camera = الكاميرا
 dialog.permission.contacts = جهات الاتصال
 dialog.permission.files = الملفات خارج مجلده
@@ -295,7 +299,14 @@ lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
 lock.notes = الإشعارات
-lock.notes_hidden = {count} إشعار · المحتوى مخفي
+lock.notes_hidden = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد · المحتوى مخفي
+    [two] إشعاران · المحتوى مخفي
+    [few] {count} إشعارات · المحتوى مخفي
+    [many] {count} إشعارًا · المحتوى مخفي
+   *[other] {count} إشعار · المحتوى مخفي
+}
 lock.password = كلمة مرور {user}
 lock.password.hint = كلمة المرور
 lock.pin = الرمز PIN لـ {user}
@@ -353,6 +364,8 @@ dialog.bt.compare = هل يعرض {name} هذا الرقم؟
 dialog.bt.yes = نعم
 dialog.bt.no = لا
 dialog.bt.show = اكتب {number} على {name} ثم اضغط Enter
+dialog.bt.type = أدخل الرقم الذي يعرضه {name}
+dialog.bt.type.field = ستة أرقام
 dialog.handoff.title = متابعة من {name}؟
 dialog.handoff.text = يريد جهازك {name} أن تكمل هنا ما كنت تعمل عليه هناك. لا يُحفظ ولا يُفتح شيء قبل قبولك.
 dialog.handoff.file = استلام ملف من {name}؟
@@ -604,6 +617,7 @@ desk.sys.shutdown = إيقاف التشغيل أو تسجيل الخروج
 # The device mesh: an entry of the shared clipboard arrived from another device.
 mesh.clip.title = تم النسخ على {arg0}
 mesh.clip.body = للصق اضغط Ctrl+V
+mesh.clip.ignore = تجاهل
 desk.app.remote = العرض عن بعد
 desk.app.camera = الكاميرا
 desk.app.office = Ultar Office

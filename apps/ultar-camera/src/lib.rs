@@ -7,6 +7,7 @@
 //! * [`corners`]: the sheet's corners moved by hand.
 //! * [`pdf`]: the scanned pages as one PDF file.
 //! * [`video`]: recording (the camera's pictures in an AVI file).
+//! * [`mic`]: the sound of a video, only after the person's yes in the system dialog.
 //! * [`code`]: QR codes.
 //! * [`store`]: where photos and scans are saved and how they are named.
 //! * [`gallery`]: what the camera took, with small pictures (the gallery in the window).
@@ -24,6 +25,7 @@ pub mod corners;
 pub mod frame;
 pub mod gallery;
 pub mod i18n;
+pub mod mic;
 pub mod pdf;
 pub mod scan;
 pub mod source;

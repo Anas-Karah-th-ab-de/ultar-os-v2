@@ -44,6 +44,8 @@ pub struct Offers {
     pub(crate) next: u64,
     sent: BTreeMap<u64, Sent>,
     pub(crate) received: BTreeMap<u64, Received>,
+    /// Fetches this device asked for and the offers announced for them ([`crate::browse`]).
+    pub(crate) fetches: crate::browse::Fetches,
     /// Files larger than this are hashed off the service loop ([`Node::set_hash_at_once`];
     /// `None`: [`transfer::HASH_AT_ONCE`]).
     hash_at_once: Option<u64>,

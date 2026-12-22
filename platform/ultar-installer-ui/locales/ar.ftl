@@ -240,6 +240,7 @@ installer.reason.password_hash = تعذّر تجهيز كلمة المرور
 installer.reason.no_table = لا يحوي هذا القرص جدول أقسام GPT: يمكن فقط «استخدام القرص كاملاً»
 installer.reason.no_free_space = لا توجد مساحة فارغة كافية بجانب الأقسام الموجودة
 installer.error.no_table = لا يوجد جدول أقسام GPT على هذا القرص
+installer.repair.not_ultar = هذا القرص لا يحمل تثبيت Ultar كاملاً: لا يمكن الإصلاح مع الإبقاء على البيانات
 installer.error.no_free_space = المساحة الفارغة غير كافية
 installer.error.sizes = المطلوب: {need} · المتاح: {have}
 installer.disk.whole.sub = يُمحى كل ما على القرص.

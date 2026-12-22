@@ -120,6 +120,8 @@ fn installs_encrypted_data_as_luks2() {
     w.erase_confirmed = true;
     let (confirm, mut plan) = w.confirm_install().expect("confirm");
     plan.luks = ultar_luks::Params::TEST;
+    // the plain LUKS2 layout (as Linux dm-crypt reads it); with checksums: the test below
+    plan.integrity = false;
     write::execute(&plan, &confirm, &mut |_d: u64, _t: u64| {}).unwrap();
     let data = plan.layout.iter().find(|t| t.name == "ultar-data").unwrap();
     let Fill::Copy((f, l)) = data.fill else {

@@ -391,13 +391,15 @@ pub(crate) fn prepare(
         for (name, rw) in crate::areas::declared(&manifest.files) {
             areas.push((crate::areas::host(root, &name), name, rw));
         }
-        // the drives: the folder the kernel mounts them below, always read-only (what the
-        // manifest asks beyond that is not granted here)
+        // the drives: the folder the kernel mounts them below – writable for a system app
+        // that declares `removable:rw` (the kernel itself writes only removable drives, the
+        // disks of other systems stay read-only whatever the bind says, OFFEN-PLAN 9.9d)
         if let (true, Some(drives)) = (
             crate::areas::wants_drives(&manifest.files),
             &core.config.paths.apps.drives_root,
         ) {
-            areas.push((drives.clone(), crate::areas::DRIVES.to_owned(), false));
+            let rw = crate::areas::drives_writable(&manifest.files);
+            areas.push((drives.clone(), crate::areas::DRIVES.to_owned(), rw));
         }
         if !areas.is_empty() {
             groups.push(group);

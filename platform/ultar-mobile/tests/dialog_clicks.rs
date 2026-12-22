@@ -232,6 +232,61 @@ fn adding_a_printer_and_printing_need_the_tap_and_nobody_answering_is_no() {
     );
 }
 
+/// Board CompactCameraMic (OFFEN-PLAN 4.1c): the microphone for the sound of a video has two
+/// answers – "Allow" (kept) and "Don't allow: video without sound" – and no "this time".
+#[test]
+fn the_cameras_microphone_question_has_two_answers() {
+    use ultar_bus::messages::sysdialog::REASON_VIDEO_SOUND;
+    let mic = || {
+        Question::Permission(AskPermission {
+            app_id: "camera".into(),
+            app_name: "app.camera".into(),
+            permission: Permission::Microphone,
+            reason: Some(ultar_bus::Text::key(REASON_VIDEO_SOUND)),
+        })
+    };
+    let mut d = Dialogs::default();
+    d.ask(1, mic(), 0);
+    let tr = ultar_mobile::i18n::translator(Lang::En).unwrap();
+    let env = PaintEnv::new(Lang::En, ThemeKind::Dark);
+    let mut ui = Ui::new(env, InputMode::Touch, Size::new(360.0, 760.0), tr).unwrap();
+    let built = build(&mut ui, &d, 0).unwrap().unwrap();
+    assert!(
+        built.node(DialogClick::AllowOnce).is_none(),
+        "no \"this time\""
+    );
+    let names: Vec<String> = ui
+        .a11y_tree()
+        .into_iter()
+        .filter_map(|n| n.name.map(|l| l.resolve(ui.translator()).into_owned()))
+        .collect();
+    assert!(names.iter().any(|n| n == "Allow"), "{names:?}");
+    assert!(
+        names
+            .iter()
+            .any(|n| n == "Don't allow: video without sound"),
+        "{names:?}"
+    );
+    assert!(
+        names
+            .iter()
+            .any(|n| n.starts_with("Record sound with the video")),
+        "{names:?}"
+    );
+    assert_eq!(
+        tap(&mut d, DialogClick::AllowAlways),
+        vec![DialogEffect::Reply(
+            1,
+            Answer::Permission(Decision::AllowAlways)
+        )]
+    );
+    d.ask(2, mic(), 0);
+    assert_eq!(
+        tap(&mut d, DialogClick::Safe),
+        vec![DialogEffect::Reply(2, Answer::Permission(Decision::Deny))]
+    );
+}
+
 /// Forgetting what the helper keeps (board CompactHelperMemory) needs the tap; "Cancel" and
 /// nobody answering keep it. Only Settings may ask.
 #[test]

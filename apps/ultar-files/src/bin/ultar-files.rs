@@ -151,6 +151,7 @@ fn bus_ports(bus: Bus) -> Ports {
         foreign: Box::new(BusForeign::new(bus.clone())),
         pick: Box::new(BusPick(bus.clone())),
         mesh: Box::new(ultar_files::service::bus::BusMesh::new(bus.clone())),
+        places: Box::new(ultar_files::service::places::BusPlaces::new(bus.clone())),
         volumes: Box::new(BusVolumes::new(bus)),
     }
 }

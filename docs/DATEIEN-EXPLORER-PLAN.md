@@ -1,6 +1,6 @@
 # Dateien – neuer Explorer, Systemauswahl, Teilen zwischen Bereichen
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: ja
+Stand: 22.12.2026 (D3, D4, Verbund-Geräte: UI-10) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Plan · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Plan vom 03.12.2026 · vom Inhaber am 03.12.2026 zur Umsetzung freigegeben
 (Entscheidungen E1–E4 wie empfohlen). Gehört zu DESKTOP-SPEC §5.3/§9, FREMD-APPS, OFFEN-PLAN 9.
@@ -63,9 +63,9 @@ an fremde Apps mit Bestätigung des Verwalters; einzelne Datei über die Systema
 | **D1b** | Deskriptor-Übergabe am Bus, Auswahl im vertrauenswürdigen Rahmen, „Speichern unter“, Büro-Apps und Store-Apps | teilweise – gebaut: Deskriptor-Übergabe (`launcher.pick`), „Speichern unter“, `editor`/`doc`/`sheet`/`pdf` nutzen `platform/ultar-pick` (Linux, QEMU); offen: Lauf mit echtem Fenster 9.2a, vertrauenswürdiger Rahmen 9.2b, Browser 9.2c, Store-Apps 9.2d, „Ersetzen?“ 9.2e, Laufwerke 9.2f, Kleinreste 9.2g |
 | **D0 Tafeln** | Entwurfstafeln (weit/mittel/kompakt, ar/en, hell/dunkel) für D2–D4, Einträge im Verzeichnis | offen – OFFEN-PLAN 9.3; Freigabe des Inhabers (dort B10) |
 | **D2 Explorer-Oberfläche** | Navigationsbereich mit „Dieses Gerät“/„Bereiche“, Reiter, Krümel-Adressleiste, Vorschau, Archive, Ziehen zwischen Fenstern | offen – OFFEN-PLAN 9.4 |
-| **D3 Bereiche** | `ultar-filesd`, Orte der Zellen/Apps, Übertragungszelle, Kopieren zwischen Bereichen | offen – OFFEN-PLAN 9.5 (Kern: Zugriff auf Daten fremder Benutzerkennung klären) |
-| **D4 Freigeben** | „Freigegeben“ je Zelle, gemeinsame Ordner, Übersicht, Widerruf | offen – OFFEN-PLAN 9.5 |
-| **D5 Datenträger und Netz** | interne Partitionen (fremde nur lesend, E4), SD, verschlüsselt; SMB/SFTP/WebDAV; Verbund-Geräte | teilweise – gebaut: fremde Partitionen auf eingebauten Platten nur lesend (Gerät: NTFS 03.12.); offen: OFFEN-PLAN 9.6a–c, 9.10a–e |
+| **D3 Bereiche** | `ultar-filesd`, Orte der Zellen/Apps, Übertragungszelle, Kopieren zwischen Bereichen | gebaut 22.12.2026 nach B34 (UI-10, Linux): der Vermittler ist Teil des Starters (`ultar-launcher/src/places`, er allein hat Rechte über die Kennungen der Apps; kein eigener Dienst `ultar-filesd`), Bereiche nur lesend je Eintrag über Deskriptoren, „Alle Daten zeigen“ nur mit Administrator im Systemdialog, Kopieren aus einem Bereich in „Dateien“ (keine Übertragungszelle: Files schreibt nur in die eigenen Bereiche) – `integration/ultar-launcher.md`, `integration/ultar-files.md`; Gerät offen (OFFEN-PLAN 9.5) |
+| **D4 Freigeben** | „Freigegeben“ je Zelle, gemeinsame Ordner, Übersicht, Widerruf | gebaut 22.12.2026 nach B34 (UI-10, Linux): „Freigeben für ▸“ (App oder gekoppeltes Gerät), nur lesend; eine App bekommt eine Kopie in `Freigegeben/` ihrer Daten (keine Bindung in die laufende Zelle), Widerruf entfernt sie sofort; Ordner an fremde Apps mit Administrator; Übersicht „Freigegebene Ordner“. Lesen und Schreiben sowie ein Ordner in mehreren Zellen zugleich sind nach B34 nicht vorgesehen; Gerät offen (OFFEN-PLAN 9.5) |
+| **D5 Datenträger und Netz** | interne Partitionen (fremde nur lesend, E4), SD, verschlüsselt; SMB/SFTP/WebDAV; Verbund-Geräte | teilweise – gebaut: fremde Partitionen auf eingebauten Platten nur lesend (Gerät: NTFS 03.12.); Verbund-Geräte als Ort gebaut 22.12.2026 (UI-10, Linux, 9.6c); offen: OFFEN-PLAN 9.6a, 9.6b, 9.10a–e |
 | **D6 Ausbau** | fremde Apps rufen die Systemauswahl (Android über `@ultar`-Zeile, Linux über Portal in der Brücke); Helfer-Werkzeuge | offen – OFFEN-PLAN 9.6d |
 
 ## 5b. Auftrag des Inhabers vom 03.12.2026: das muss funktionieren (Teil des Plans; Offenes: OFFEN-PLAN 9.7–9.10)

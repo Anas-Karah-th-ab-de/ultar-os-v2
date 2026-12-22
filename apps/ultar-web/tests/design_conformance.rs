@@ -161,6 +161,7 @@ fn toolkit_box(
                 "browser.reload" => chrome.reload,
                 "browser.shield" => chrome.shield,
                 "browser.downloads" => chrome.downloads,
+                "browser.menu" => chrome.menu,
                 other => panic!("unexpected board element {other}"),
             };
             (
@@ -176,7 +177,7 @@ fn toolkit_box(
 fn every_browser_element_sits_where_the_board_draws_it() {
     let b = board_state();
     let rows = board();
-    assert_eq!(rows.len(), 12, "board elements");
+    assert_eq!(rows.len(), 13, "board elements");
     let chrome = b.chrome().clone();
     let ui = b.ui();
     let mut counters = (0, 0, 0);

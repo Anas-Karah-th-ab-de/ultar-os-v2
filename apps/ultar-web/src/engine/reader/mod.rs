@@ -510,6 +510,10 @@ impl WebEngine for ReaderEngine {
         // pages, with the persona's headers only: there is nothing more to block
         self.tab(tab).map(|_| ())
     }
+    fn set_zoom(&mut self, tab: TabId, _percent: u16) -> Result<(), EngineError> {
+        // the reader lays text out for the window; its size follows the system's text size
+        self.tab(tab).map(|_| ())
+    }
     fn answer_permission(&mut self, _request: RequestId, _allow: bool) -> Result<(), EngineError> {
         Ok(())
     }

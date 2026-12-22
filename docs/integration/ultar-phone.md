@@ -18,7 +18,7 @@ band above the lock screen.
 | Phone app | `apps/ultar-phone` (lib) | `model` (pure state), `view` (ultar-ui widgets + tokens only; wide/medium = boards, compact = one column with Call/History tabs), `app::PhoneApp` (events, clicks, rebuild with focus/hover kept, toasts, held backspace, timer), `port::{CallPort, BusPort, Host}`, `locales/{ar,en,de}.ftl` (152 keys, Arabic reference) |
 | Call screen right | `platform/ultar-surface` (`Role::CallScreen` = 8, `Rights::CALL_SCREEN` = 64, `ALL` = 127), `platform/ultar-compositor` (`ui.call-screen` in `PERMISSION_NAMES`, rank 7 above the lock, full screen, shown while locked) | see §4 |
 | E2E crate | `tools/phone-e2e` | phone app ↔ real broker ↔ call service + fake line (apps may not depend on services; tools may) |
-| Conformance | `tools/design-conformance/phone_manifest.py`, `design/conformance/phone.tsv`, `apps/ultar-phone/tests/design_conformance.rs`, `run.sh` | 55 board elements: presence, size ±1, fill/border colour ±16 |
+| Conformance | `tools/design-conformance/phone_manifest.py`, `design/conformance/phone.tsv`, `apps/ultar-phone/tests/design_conformance.rs`, `run.sh` | 83 board elements (55 of the call boards, 28 of *PhoneContacts*/*CompactContacts* since 2026-12-21): presence, size ±1, fill/border colour ±16 |
 
 ### Wiring
 
@@ -164,6 +164,18 @@ Decisions (made in the thread for best security and performance, owner's order o
   call ending cuts the pulse that is on. A device without a motor answers `present: false` and is not asked
   again during that call.
 
+### Contacts (boards *PhoneContacts*, *CompactContacts*; OFFEN-PLAN 1.8, UI-6 2026-12-21)
+
+`src/view/contacts.rs`: on a wide surface the page Contacts takes the whole body – the list at the start
+(heading with "New contact", search, the contacts grouped by their first letter as rows, `phone.contacts.open`),
+at the end the page tabs Dial / Calls / Contacts (`phone.tab`) and the card of the chosen contact: picture,
+name, number, "Ultar number · encrypted" for an Ultar number, Call (`phone.contacts.call`, the way follows the
+number), Video call (`phone.call.video`, only for an Ultar number), the last call with this number from the
+history, Change (`phone.contacts.edit`) and Remove (`phone.contacts.remove`, asks first; calls stay in the
+history). The dial surface keeps the board *PhoneDial* (the button beside the history leads to the contacts).
+Compact: the tabs, the search, the grouped list and "New contact" at the end of the page; a contact opens as a
+page with Back (`Click::ContactClose`, not on the boards). A new contact is chosen at once after saving.
+
 ### Limits
 
 - Samsung-IPC ids of SS_MANAGE_CALL (0x0C07), CONT_DTMF states and SND_MIC_MUTE (0x0901) are from
@@ -187,6 +199,10 @@ Decisions (made in the thread for best security and performance, owner's order o
 - `cargo test -p ultar-phone`: unit tests (model, clicks, port, when, app), `tests/clicks.rs` (every
   phone/call CLICKS entry by real pointer/keyboard input), `tests/states.rs`, `tests/render.rs` (3 surfaces ×
   ar/en × dark/light × 1280×800 / 360×720), `tests/design_conformance.rs` (55 of 55 board elements equal).
+- `tests/contacts_board.rs` (9, Linux 2026-12-21): the app with the boards' contacts has every `phone.*`
+  element of *PhoneContacts* and *CompactContacts* (docs/ui/CLICKS.md) with its accessible name (counter-check:
+  without a chosen contact the card's buttons are missing), and one test per new action; `tests/contacts.rs` (9)
+  follows the new layout.
 - Call service: unit tests (session, log, fake, lines, crypto, replay, STUN, ADPCM, engine, media over loopback,
   camera) and `tests/service.rs` over a real broker; `tests/modem.rs`.
 - `tools/phone-e2e`: phone app ↔ real broker ↔ call service; `tests/window.rs` (fake launcher);

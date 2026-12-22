@@ -1,6 +1,7 @@
 //! The app's state: pure data, changed only by [`crate::update`].
 
 pub mod display;
+pub mod flows;
 pub mod foreign;
 pub mod lines;
 pub mod mesh;
@@ -30,6 +31,8 @@ pub enum SubPage {
     ForeignApp,
     /// The problem solver of the area (UI plan L6b).
     Troubleshoot,
+    /// Assistant › Routines (board *HelperFlows*).
+    HelperFlows,
     /// Settings › Assistant › "What the helper knows" (notes and tasks).
     HelperMemory,
 }
@@ -158,6 +161,12 @@ pub enum DialogPurpose {
     NetIpv4(usize),
     /// "Do this?" before the fix in `State::fix` (problem solver).
     Fix,
+    /// "New routine: when does it run?" (the trigger, a folder for the folder trigger).
+    FlowTrigger,
+    /// "New routine": its name, the time (for the time trigger) and its steps in words.
+    FlowSteps,
+    /// The routine `n`: trigger and steps, Delete.
+    FlowOpen(usize),
 }
 
 /// An open dialog.
@@ -211,6 +220,8 @@ pub struct HelperStatus {
     pub brain: Option<ultar_bus::messages::agent::Brain>,
     /// What the helper did lately (`None`: no helper).
     pub activity: Option<ultar_bus::messages::agent::Activity>,
+    /// The helper's routines (Settings › Assistant › Routines).
+    pub flows: flows::FlowsView,
     /// The notes and tasks the helper keeps (`None`: no helper, or not read yet).
     pub memory: Option<ultar_bus::messages::agent_memory::MemoryList>,
     /// The entry being changed on "What the helper knows": its list, number and the words

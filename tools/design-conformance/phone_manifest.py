@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Design conformance of the phone app: distil the boards PhoneDial, PhoneIncoming and
-PhoneInCall into `design/conformance/phone.tsv`.
+"""Design conformance of the phone app: distil the boards PhoneDial, PhoneIncoming,
+PhoneInCall and the contacts (PhoneContacts, CompactContacts; OFFEN-PLAN 1.8) into
+`design/conformance/phone.tsv`.
 
 For every clickable element (`data-act`) of the three boards it records the box of what is
 painted (the element itself, or its painted container such as the number field), and the board
@@ -21,7 +22,9 @@ import sys
 
 from PIL import Image
 
-BOARDS = ["PhoneDial", "PhoneIncoming", "PhoneInCall"]
+BOARDS = ["PhoneDial", "PhoneIncoming", "PhoneInCall", "PhoneContacts", "CompactContacts"]
+# boards whose elements are taken as they are when only something inside them is painted
+CONTAINED = {"PhoneContacts", "CompactContacts"}
 
 
 def px(im, x, y):
@@ -38,7 +41,15 @@ def rows(repo, out):
         im = Image.open(out / "boards" / f"{board}.png").convert("RGB")
         rtl = inv[board]["dir"] == "rtl"
         for act in inv[board]["acts"]:
+            if board in CONTAINED and act["act"].startswith("mobile."):
+                # the phone shell's status and gesture bar around the app (its own manifests)
+                continue
             vis = act.get("visual")
+            # a transparent row of the contacts list: the inventory finds the avatar inside
+            # it painted; the row itself is what the app's element is
+            inner = vis and board in CONTAINED and vis["box"]["w"] * vis["box"]["h"] < act["box"]["w"] * act["box"]["h"]
+            if inner:
+                vis = None
             box = vis["box"] if vis and not vis["self"] else act["box"]
             style = vis["style"] if vis else act["style"]
             samples = []

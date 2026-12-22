@@ -20,6 +20,8 @@ use ultar_bus::messages::mesh::{Capability, Right};
 /// Longest output of a job that is sent back.
 pub const MAX_OUTPUT: usize = 16 * 1024;
 const ALIVE_EVERY: Duration = Duration::from_secs(2);
+/// How often the bindings are checked against the time and the own one read again.
+pub const BINDINGS_EVERY: Duration = Duration::from_secs(30);
 
 /// How often the binding file is looked at for a withdrawn or replaced binding.
 pub const BINDING_LOOK: Duration = Duration::from_secs(2);
@@ -28,13 +30,18 @@ pub const BINDING_LOOK: Duration = Duration::from_secs(2);
 pub struct Runtime {
     /// The node.
     pub node: Node,
-    senders: BTreeMap<String, (u64, Sender)>,
+    /// Open channel per device: number, sender, opened by this device.
+    senders: BTreeMap<String, (u64, Sender, bool)>,
     events: mpsc::Sender<NetEvent>,
     memory: Memory,
     running: Arc<AtomicUsize>,
     run: Option<Scheduler>,
     jobs: Option<PathBuf>,
     binding: Option<PathBuf>,
+    /// The clock bindings are checked by (Unix seconds; [`Runtime::set_clock`] for tests).
+    clock: fn() -> u64,
+    /// When the bindings are checked next.
+    bindings_at: Option<Instant>,
     /// What the binding file held when it was last read, and when that was.
     binding_seen: Option<(Option<crate::binding::Binding>, Instant)>,
     cell: Option<Arc<dyn JobCell>>,
@@ -98,6 +105,8 @@ impl Runtime {
             run: None,
             jobs: None,
             binding: None,
+            clock: crate::binding::now,
+            bindings_at: None,
             binding_seen: None,
             cell: None,
             lent: BTreeMap::new(),
@@ -122,9 +131,25 @@ impl Runtime {
         self.cell = cell;
     }
 
+    /// The account service signed `hash` for `peer` (6.3b): sent when that channel is still up.
+    pub fn prove(&mut self, peer: &str, hash: &[u8; 32], proof: &str) -> bool {
+        match self.node.fresh_frame(peer, hash, proof) {
+            Some(frame) => self.send(peer, &frame),
+            None => false,
+        }
+    }
+
+    /// The clock bindings are checked by (Unix seconds).
+    pub fn set_clock(&mut self, clock: fn() -> u64) {
+        self.clock = clock;
+    }
+
     fn read_binding(&mut self) {
+        let now = (self.clock)();
+        // only the time is set here; ended links are closed by the next check
+        let _ = self.node.set_time(now);
         if let Some(file) = &self.binding {
-            let binding = crate::binding::Binding::read(file, &self.node.key);
+            let binding = crate::binding::Binding::read(file, &self.node.key, now);
             self.node.set_binding(binding.clone());
             self.binding_seen = Some((binding, Instant::now()));
         }
@@ -145,7 +170,7 @@ impl Runtime {
         if !due {
             return;
         }
-        let binding = crate::binding::Binding::read(file, &self.node.key);
+        let binding = crate::binding::Binding::read(file, &self.node.key, (self.clock)());
         let changed = self
             .binding_seen
             .as_ref()
@@ -153,10 +178,51 @@ impl Runtime {
         self.node.set_binding(binding.clone());
         self.binding_seen = Some((binding, now));
         if changed {
-            for (_, (_, sender)) in std::mem::take(&mut self.senders) {
+            for (_, (_, sender, _)) in std::mem::take(&mut self.senders) {
                 sender.close();
             }
         }
+    }
+
+    /// Closes the channel to `peer` and forgets the link, as when the network lost it.
+    fn drop_link(&mut self, peer: &str) -> Vec<Effect> {
+        if let Some((_, sender, _)) = self.senders.remove(peer) {
+            sender.close();
+        }
+        self.stop_lent(Some(peer));
+        if let Some(run) = self.run.as_mut() {
+            run.gone(peer);
+        }
+        self.node.link_down(peer)
+    }
+
+    /// Checks the bindings at `now` (Unix seconds): the channels of paired devices whose
+    /// binding ended (or did not hold) are closed; this device's own binding is read again –
+    /// withdrawn or ended, every channel is closed (the others see this device anew, and one
+    /// that kept its device key no longer takes it as paired); renewed, it goes to every
+    /// paired device linked now. Returns what is left for the host.
+    pub fn check_bindings(&mut self, now: u64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for peer in self.node.set_time(now) {
+            effects.extend(self.drop_link(&peer));
+        }
+        let before = self.node.binding().cloned();
+        let fresh = match &self.binding {
+            Some(file) => crate::binding::Binding::read(file, &self.node.key, now),
+            None => before.clone(),
+        };
+        self.node.set_binding(fresh);
+        let after = self.node.binding().cloned();
+        if before.is_some() && after.is_none() {
+            let peers: Vec<String> = self.senders.keys().cloned().collect();
+            for peer in peers {
+                effects.extend(self.drop_link(&peer));
+            }
+            effects.push(Effect::Changed);
+        } else if after.is_some() && after != before {
+            effects.extend(self.node.rebind());
+        }
+        self.apply(effects)
     }
 
     fn refuse(&mut self, peer: &str, id: String) {
@@ -170,7 +236,9 @@ impl Runtime {
     }
 
     fn send(&self, peer: &str, frame: &Frame) -> bool {
-        self.senders.get(peer).is_some_and(|(_, s)| s.send(frame))
+        self.senders
+            .get(peer)
+            .is_some_and(|(_, s, _)| s.send(frame))
     }
 
     fn start_job(&mut self, peer: &str, id: String, program: String, args: Vec<String>) {
@@ -225,7 +293,7 @@ impl Runtime {
             return false;
         }
         let (events, running) = (self.events.clone(), self.running.clone());
-        let sender = self.senders.get(&key.0).map(|(_, s)| s.clone());
+        let sender = self.senders.get(&key.0).map(|(_, s, _)| s.clone());
         let (peer, id) = key.clone();
         let started = std::thread::Builder::new().spawn(move || {
             let (done_tx, done_rx) = mpsc::channel::<()>();
@@ -337,6 +405,43 @@ impl Runtime {
         }
     }
 
+    /// A channel to `peer` opened.
+    fn up(
+        &mut self,
+        peer: String,
+        key: &[u8],
+        link: u64,
+        initiator: bool,
+        sender: Sender,
+        hash: [u8; 32],
+    ) -> Vec<Effect> {
+        // Both devices dialed at once: both keep the channel opened by the device
+        // with the smaller id and close the other (else each might close another
+        // one and no channel is left).
+        let smaller_dialed = |mine: bool| mine == (self.node.id() < peer.as_str());
+        let keep_old = self
+            .senders
+            .get(&peer)
+            .is_some_and(|(_, _, mine)| *mine != initiator && smaller_dialed(*mine));
+        if keep_old {
+            sender.close();
+            return Vec::new();
+        }
+        if let Some((_, old, _)) = self.senders.insert(peer.clone(), (link, sender, initiator)) {
+            old.close();
+        }
+        self.read_binding();
+        let mut effects = self.node.link_up(&peer, key);
+        if effects.is_empty() {
+            if let Some((_, refused, _)) = self.senders.remove(&peer) {
+                refused.close();
+            }
+        } else {
+            effects.extend(self.node.set_link_hash(&peer, hash));
+        }
+        effects
+    }
+
     /// Something happened on the network; returns what is left for the host.
     pub fn handle(&mut self, event: NetEvent, now: Instant) -> Vec<Effect> {
         let effects = match event {
@@ -344,22 +449,20 @@ impl Runtime {
                 peer,
                 key,
                 link,
+                initiator,
                 sender,
+                hash,
+                relayed,
             } => {
-                if let Some((_, old)) = self.senders.insert(peer.clone(), (link, sender)) {
-                    old.close();
-                }
-                self.read_binding();
-                let effects = self.node.link_up(&peer, &key);
-                if effects.is_empty() {
-                    if let Some((_, refused)) = self.senders.remove(&peer) {
-                        refused.close();
-                    }
+                let effects = self.up(peer.clone(), &key, link, initiator, sender, hash);
+                // only the channel that is kept says how the device is reached
+                if self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link) {
+                    self.node.set_route(&peer, relayed);
                 }
                 effects
             }
             NetEvent::Frame { peer, link, frame } => {
-                let current = self.senders.get(&peer).is_some_and(|(l, _)| *l == link);
+                let current = self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link);
                 if current {
                     self.node.frame(&peer, frame, now)
                 } else {
@@ -367,7 +470,7 @@ impl Runtime {
                 }
             }
             NetEvent::Down { peer, link } => {
-                let current = self.senders.get(&peer).is_some_and(|(l, _)| *l == link);
+                let current = self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link);
                 if !current {
                     return Vec::new();
                 }
@@ -443,13 +546,19 @@ impl Runtime {
             }
         }
         let effects = self.node.tick(now);
-        self.apply(effects)
+        let mut left = self.apply(effects);
+        if self.bindings_at.is_none_or(|at| now >= at) {
+            self.bindings_at = Some(now + BINDINGS_EVERY);
+            let clock = (self.clock)();
+            left.extend(self.check_bindings(clock));
+        }
+        left
     }
 
     /// Switches the mesh on or off; off closes every channel.
     pub fn set_enabled(&mut self, on: bool) -> Vec<Effect> {
         if !on {
-            for (_, (_, sender)) in std::mem::take(&mut self.senders) {
+            for (_, (_, sender, _)) in std::mem::take(&mut self.senders) {
                 sender.close();
             }
             self.stop_lent(None);

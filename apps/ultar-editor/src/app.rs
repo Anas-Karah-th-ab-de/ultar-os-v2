@@ -18,7 +18,10 @@ use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
 
 mod dialog;
 mod files;
+mod menu;
 mod spell;
+
+pub use menu::{item as menu_item, PasteFrom};
 
 /// What the window has to do for the editor.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -105,6 +108,8 @@ pub struct Editor {
     pick_then: Option<Then>,
     /// The spelling check (F7).
     spell: spell::Spelling,
+    /// Another device's entry on the clipboard (the menu says "Paste from …").
+    paste_from: Option<PasteFrom>,
 }
 
 impl Editor {
@@ -125,6 +130,7 @@ impl Editor {
             find: Find::default(),
             pick_then: None,
             spell: spell::Spelling::default(),
+            paste_from: None,
         };
         e.rebuild().map_err(|err| ViewError(format!("{err:?}")))?;
         let title = e.title();
@@ -245,6 +251,7 @@ impl Editor {
         }
         self.buttons()?;
         self.status()?;
+        self.set_menu()?;
         self.draw_text()
     }
 
@@ -348,6 +355,7 @@ impl Editor {
         self.view.reveal(self.doc.caret().line, rows);
         self.buttons()?;
         self.status()?;
+        self.set_menu()?;
         self.draw_text()
     }
 
@@ -445,6 +453,12 @@ impl Editor {
         for a in actions {
             if self.ask.is_some() {
                 self.dialog_action(&a)?;
+                continue;
+            }
+            if let ActionKind::MenuChosen(id) = a.kind {
+                if Some(a.node) == self.nodes.text {
+                    self.menu_chosen(id)?;
+                }
                 continue;
             }
             if !matches!(a.kind, ActionKind::Activated | ActionKind::Submitted) {

@@ -342,7 +342,7 @@ JAVA
 mount -t proc proc "$BUILD/proc"
 chroot "$BUILD" sh -c 'cd /hello && javac --release 8 Hello.java 2>/dev/null && dx --dex --output=hello.dex Hello.class' >"$OUT/selftest.log" 2>&1 || true
 umount "$BUILD/proc"
-selftest="not built (see $OUT/selftest.log)"
+rm -f "$OUT/hello.dex"
 if [ -f "$H/hello.dex" ]; then
   cp "$H/hello.dex" "$OUT/hello.dex"
   mkdir -p "$TREE/tmp/art/dalvik-cache"
@@ -352,8 +352,12 @@ if [ -f "$H/hello.dex" ]; then
   chroot "$TREE" env ANDROID_DATA=/tmp/art /usr/bin/dalvikvm -cp /tmp/art/hello.dex Hello >>"$OUT/selftest.log" 2>&1 || true
   umount "$TREE/dev" "$TREE/proc"
   rm -rf "$TREE/tmp/art"
-  if grep -q '^ultar-art-ok 42$' "$OUT/selftest.log"; then selftest=ok; else selftest="FAILED (see $OUT/selftest.log)"; fi
 fi
+# A red self-test (or one that could not be built) stops here, before the image, the component
+# „Android-Apps“ and any signature (OFFEN-PLAN 2.18, the owner's decision of 21.12.2026; before,
+# run 50640540844 said "ART self-test: FAILED" and packed anyway). tools/foreign/test-art-selftest.sh
+selftest=$(sh "$(dirname "$0")/art-selftest.sh" "$OUT/selftest.log" "$OUT/hello.dex") \
+  || fail "ART self-test: $selftest – nothing packed"
 echo "make-android-runtime: ART self-test: $selftest"
 
 IMAGE="$OUT/linux-android-$VERSION-$ARCH.ext4"

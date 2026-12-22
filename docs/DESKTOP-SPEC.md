@@ -417,7 +417,7 @@ Bedingung = Fähigkeit, ohne die der Bereich nicht erscheint.
 | Ultar Store | App Center | Abschnitt 7.3 |
 | Datenschutz-Zentrale | Security Center | Rechte je App, Hauptschalter, Protokoll der Zugriffe |
 | Einstellungen | Einstellungen | Abschnitt 8 |
-| Ultar Browser (Servo), Rückfall Firefox als Komponente | Firefox | Reiter, Lesezeichen, Verlauf, Downloads, privates Fenster, Kennwörter, Werbe-/Tracking-Schutz, PDF, Übersetzen, Erweiterungen (später) |
+| Ultar Browser (WPE WebKit; Servo am 21.12.2026 aufgegeben), Rückfall Firefox als Komponente | Firefox | Reiter, Lesezeichen, Verlauf, Downloads, privates Fenster, Kennwörter, Werbe-/Tracking-Schutz, PDF, Übersetzen, Erweiterungen (später) |
 | Rechner · Uhr · Kalender (leicht) · Zeichen · Schriften | gleichnamig | Rechner: einfach/wissenschaftlich/Programmierer/Umrechnen · Uhr: Weltuhr, Wecker, Stoppuhr, Timer · Kalender mit Hijri |
 | Datenträger · Belegung | Laufwerke · Festplattenbelegung | Partitionieren, formatieren, Zustand (SMART), Abbild schreiben/erstellen (Startmedium), Belegung als Karte |
 | Kennwörter & Schlüssel | Passwörter und Verschlüsselung | Schlüsselbund, SSH-/Signier-Schlüssel, Zertifikate |
@@ -469,6 +469,10 @@ angelehnt (zentrierte Symbole, runde Ecken, Einstellungen mit Seitenleiste und K
 | 5 | Farbwelt | **Dunkel („Ultar Noir“ mit Gold) als Standard**, Hell wählbar, dazu „automatisch nach Sonnenstand“ |
 
 ### Browser – Empfehlung (angenommen)
+
+> **Ersetzt (Entscheidung des Inhabers 21.12.2026, OFFEN-PLAN 2.10):** Servo wird aufgegeben, **WPE WebKit** ist die
+> einzige Engine des Ultar Browsers (TV-Box und PC, `integration/wpe-engine.md`; seit 15.12.2026 schon die volle Engine
+> des PCs). Der Text unten ist die frühere Empfehlung und gilt nur noch für die Oberfläche des Browsers.
 
 **Grund-App „Ultar Browser“ = eigene Oberfläche (Rust, `ultar-ui`) auf der Engine Servo.**
 - Servo ist in Rust geschrieben und als Bibliothek einbettbar (Crate `servo` seit April 2026) – passt zu „eigener Kern,

@@ -154,47 +154,6 @@ fn authentication_checks_the_administrator() {
     assert_eq!(d.method(), Method::Password);
 }
 
-fn pairing(question: PairQuestion) -> Question {
-    Question::BtPair(PairConfirm {
-        device_name: "Keyboard K380".into(),
-        address: "AA:BB:CC:DD:EE:FF".into(),
-        kind: ultar_bus::messages::bluetooth::DeviceKind::Keyboard,
-        question,
-    })
-}
-
-#[test]
-fn pairing_is_asked_answered_and_safe_when_unanswered() {
-    let mut d = Dialogs::default();
-    d.ask(1, pairing(PairQuestion::Compare(42)), 0);
-    assert_eq!(
-        d.pairing_over(),
-        Vec::new(),
-        "a comparison waits for the person"
-    );
-    assert_eq!(
-        d.answer(Answer::BtPair(true)),
-        vec![DialogEffect::Reply(1, Answer::BtPair(true))]
-    );
-    d.ask(2, pairing(PairQuestion::Consent), 0);
-    assert_eq!(
-        d.tick(ANSWER_WITHIN_MS),
-        vec![DialogEffect::Reply(2, Answer::BtPair(false))],
-        "unanswered: no pairing"
-    );
-    d.ask(3, pairing(PairQuestion::Show(7)), 0);
-    assert_eq!(
-        d.pairing_over(),
-        vec![DialogEffect::Reply(3, Answer::BtPair(true))],
-        "the typed number ended it: the dialog closes"
-    );
-    d.ask(4, pairing(PairQuestion::Show(7)), 0);
-    assert_eq!(
-        d.dismiss(),
-        vec![DialogEffect::Reply(4, Answer::BtPair(false))]
-    );
-}
-
 #[test]
 fn a_confirmed_action_gets_a_fresh_grant_bound_to_what_was_shown() {
     use ultar_bus::messages::sysdialog::ActionSubject;

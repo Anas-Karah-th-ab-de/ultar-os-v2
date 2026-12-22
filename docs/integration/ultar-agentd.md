@@ -183,13 +183,19 @@ nichts Neues wird erreichbar – ein Ablauf kann genau das, was der Helfer kann.
 
 | Teil | Wie |
 |---|---|
-| Datei | je Ablauf `<state>/flows/<name>.uflow` (JSON: Name, Auslöser, Schritte), daneben `<name>.last` (letzter Lauf); übersteht Neustarts |
-| Auslöser | `manual` · `every 15m` / `every 2h` (mindestens 5 min) · `daily 07:30` in der Zeitzone der Person (`datetime.timezone.name`; UTC, solange die Einstellung nicht gelesen werden kann) |
+| Datei | je Ablauf `<state>/flows/<name>.uflow` (JSON: Name, Auslöser, Schritte, Zustimmung `consent`), daneben `<name>.last` (letzter Lauf); übersteht Neustarts |
+| Auslöser | `manual` · `every 15m` / `every 2h` (mindestens 5 min) · `daily 07:30` in der Zeitzone der Person (`datetime.timezone.name`; UTC, solange die Einstellung nicht gelesen werden kann) · seit 21.12.2026 (OFFEN-PLAN 5.10): `on message` (eine Nachricht kam an: `notify.posted` der Art SMS oder Chat) · `on device` (ein USB-Laufwerk oder eine Speicherkarte wurde eingesteckt – `volumes.state`, neu gegenüber dem vorigen Stand – oder ein gekoppeltes Gerät des Verbunds kam in Reichweite – `mesh.state`) · „neue Datei in einem Ordner“ (`Trigger::Folder { id, name }`, Wörter `on new file in <name>`): der Ordnerwächter `ultar-folderwatch` meldet `folders.added { id }` – nur die **Kennung** des Ordners, den die Person in den Einstellungen im System-Auswahldialog gewählt hat; der Helfer kennt weder Pfad noch Dateinamen und bekommt keinen Dateizugriff (`integration/ultar-folderwatch.md`). Die frühere Form `on file /ordner` (empfangene Verbund-Dateien) gibt es nicht mehr |
+| Zustimmung (5.10) | Ein Ablauf mit einem anderen Auslöser als `manual` wird nur gespeichert, wenn die Person im **Systemdialog** zustimmt (`flow_save` mit Name, Auslöser und allen Schritten wörtlich; ohne Ja `NotConfirmed`, nichts gespeichert). Die Zustimmung steht im Ablauf (`consent`: Auslöser, Zeit) und gilt nur für genau diesen Auslöser; jedes neue Speichern fragt neu. Abläufe ohne Zustimmung – auch alle von vor dem 21.12.2026 – starten nie von selbst, nur auf Bitte (`flow_run`) |
+| Was auslöst, kommt nicht hinein | Der Auslöser liefert nur seine Art (und beim Ordner dessen Kennung zum Vergleich): Worte einer Nachricht, Name eines Geräts, Inhalt einer Datei erreichen den Ablauf nie; die Schritte bleiben die gespeicherten und gelten als Daten von außen wie bei jedem Ablauf (Bestätigung jeder Änderung außer den harmlosen) |
 | Werkzeuge | `flows` (liest) · `flow_save name when steps` · `flow_run name` · `flow_delete name` (die Person bestätigt im Systemdialog) |
 | Schritte | `werkzeug arg=wert; werkzeug arg=wert`, höchstens 20; unbekannte Werkzeuge oder Argumente werden beim Speichern abgelehnt; ein Ablauf kann keine Abläufe starten oder ändern |
 | Grenzen | Jeder Schritt wird vor dem Benutzen gegen die Grenzen der Person geprüft (Bereich aus, „nur schauen“, Sperrbildschirm). Gefährliche Werkzeuge fragen bei **jedem** Lauf im Systemdialog |
-| Zeitplan | der Dienst prüft alle 5 s; es läuft immer nur ein Ablauf; nur wenn „Handeln“ erlaubt ist. Ein Ablauf, der gerade nicht starten kann, wartet auf seinen nächsten Zeitpunkt |
+| Zeitplan und Ereignisse | der Dienst prüft alle 5 s und bei jedem Ereignis; es läuft immer nur ein Ablauf; nur wenn „Handeln“ erlaubt ist und **die Sperre gemeldet hat, dass die Sitzung offen ist** (seit 21.12.2026; gesperrt oder unbekannt: der Ablauf wartet – ein fälliger zeitgesteuerter läuft einmal nach dem Entsperren, ein ausgelöster steht in einer Warteschlange von höchstens 10). Ein Ereignis startet denselben Ablauf höchstens einmal je Minute (`EVENT_GAP`). Code: `src/service_flows.rs` |
+| Prüfprotokoll | jeder Auslöser, der einen Ablauf startet oder starten würde: `agent.audit.trigger` mit `trigger` (Art), `outcome` (`queued`, `started`, `waiting`, `too_soon`, `dropped`) und `locked` – ohne Namen, ohne Worte; jeder Lauf zusätzlich als Anfrage (`origin = flow`) mit allen Schritten |
 | Sichtbar | jeder Lauf zeigt eine Karte (Arbeitet → Fertig) und steht in „Was der Helfer getan hat“ |
+| An/Aus | `enabled` je Ablauf (fehlt in alten Dateien: an); ein ausgeschalteter Ablauf startet nie von selbst, nur auf Bitte |
+| Seite der Person (Bus) | `ultar_bus::messages::agent_flows`, nur `app.settings` (Bus-Regel): `agent.flows` → `FlowList { kept_nowhere, flows }` (Name, Auslöser, an, zugestimmt, Schritte, letzter Lauf); `agent.flow_put { name, trigger, words }` → `Kept`/`NotConfirmed`/`Refused` und der nicht verstandene Schritt (die Worte der Person: je Zeile oder `;` ein Schritt, verstanden wie die kleinste Hilfe – „leise“, „Lautstärke 20“ – oder als `werkzeug arg=wert`); bei einem anderen Auslöser als „von Hand“ fragt der **Systemdialog** wie bei `flow_save` (an genau diesen Auslöser gebunden), sonst wird nichts gespeichert; `agent.flow_switch { id, on }`, `agent.flow_delete { id }` → `FlowDone`. Jede Änderung im Prüfprotokoll (`agent.audit.flow`: `what` = `put`/`on`/`off`/`delete`, zugestimmt, gelungen – ohne Namen und Worte). Code: `src/service_flows_page.rs` |
+| Seite der Person (Einstellungen) | Einstellungen › Helfer › Abläufe (`apps/ultar-settings`: `state/flows.rs`, `update/flows.rs`, `view/flows.rs`; Tafel `design/boards/b12.py` „HelperFlows“): Liste mit Schalter, neuer Ablauf in zwei Schritten (Auslöser als Karten mit Warnhinweis bei Nachrichten, dann Schritte in Worten), Ordner über den System-Auswahldialog (`folders.watch`; ein nicht mehr gebrauchter Ordner wird beim Löschen abgemeldet), Öffnen zum Ändern oder Löschen |
 
 ### Gedächtnis und Aufgaben (`src/memory.rs`, `src/shelf.rs`, `src/toolbox_memory.rs`)
 
@@ -549,7 +555,9 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
   in der Zelle bleiben sie auf deren Grenzen beschränkt.
 - Die kleinste Hilfe (ohne Modell) hat keinen festen Befehl für Dokumente.
 - Ob `tools/release/build-apps.sh` das zweite Programm `/app/ultar-office-agent` ins Paket legt: ungeprüft.
-- Abläufe: es fehlen die Auslöser Datei/Nachricht/Gerät und eine Seite in den Einstellungen. Eine Wachsperre bei
+- Abläufe: Auslöser, Seite in den Einstellungen und Ordnerwächter sind gebaut (21.12.2026); Gerätebeleg fehlt. Die Tafel
+  „HelperFlows“ liegt unter `design/boards/`; ihre Vorlage in `design/entwuerfe/` (Zweig `offen/taf1-tafeln`) ist beim
+  Zusammenführen dort zu entfernen. Eine Wachsperre bei
   `ultar-powerd` hätte heute kein Gegenüber: kein Dienst legt das Gerät von selbst schlafen (die Einstellungen
   `power.suspend_after_ac`/`_battery` liest niemand, gelesen 21.12.2026); sie wird mit dem automatischen Schlafen
   gebraucht.
@@ -560,6 +568,24 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
   es nicht.
 
 ## Prüfung
+
+Auslöser der Abläufe (OFFEN-PLAN 5.10; 21.12.2026, Linux auf server1, `cargo test -p ultar-agentd` ganz grün, 112
+Unit-Tests): `flows_tests.rs` (Lesen/Schreiben der Auslöser, Ordner genau – nicht darunter, nicht daneben; ohne
+Zustimmung weder Zeit noch Ereignis, Zustimmung zu einem anderen Auslöser zählt nicht, alte Datei ohne Feld liest sich
+und wartet), `service_flows.rs` (Laufwerk/gekoppeltes Gerät als Ereignis erst nach dem ersten Stand, Nachricht nur
+SMS/Chat, empfangene Datei nur `file:///`), `tests/flow_triggers.rs` (2, echter Helfer am Testbus: gesperrt
+`queued`/`locked`, kein Lauf; nach Entsperren läuft er mit seinen Schritten, kein Dialog aus den Worten der Nachricht;
+sofort wieder `too_soon`; ohne Zustimmung und in falschem Ordner nichts, Gegenprobe im richtigen Ordner läuft),
+`tests/undo.rs` (Gegenprobe: zeitgesteuert ohne Zustimmung läuft nicht, mit Zustimmung wie vorher), `ultar-busd`
+`the_helper_follows_the_events_that_start_flows_and_makes_none`. QEMU (TCG, Ultar-Kern 0.9.8, 21.12.2026, Zweigstand
+b2e93e2): die 14 Unit-Tests der Abläufe (`flows`) statisch auf dem Ultar-Kern grün. Seite und Ordner (21.12.2026, Linux .163):
+`tests/flow_triggers.rs` `the_routines_page_keeps_switches_and_deletes_with_the_dialog` (Seite mit Systemdialog,
+nicht verstandene Worte genannt, ausgeschaltet startet nichts), `flows_tests.rs` (Ordner nur mit eigener Kennung),
+`ultar-settings` `tests/flows.rs`. **Im System** (QEMU/TCG, Ultar-Kern 0.9.8, Zweigstand e3c1c8c):
+`tools/kern-test/dienste-e2e.sh` „DIENSTE: ALLES OK“ – der Helfer läuft mit `agentd.toml` unter `ultar-init` am Bus,
+die Einstellungen listen, speichern, schalten aus und löschen einen Ablauf; der Ordnerwächter meldet eine neue Datei als
+Kennung allein. Gegenprobe: mit `pids.max = 16` endete der Helfer beim Start (acht gefolgte Themen = acht Fäden),
+heute 32. Nicht am Gerät.
 
 Tests im Baum (120 Testfunktionen im Crate; am 10.12.2026 mit `cargo test --locked -p ultar-agentd` alle grün, Linux,
 auf dem zusammengeführten Stand von Handbuch und App-Builder: 75 Unit-Tests unter `src/`, 45 Integrationstests in zehn Dateien unter `tests/`). App-Builder: `tests/appbuilder.rs` (echter Helfer, Ersatz-Dienst `appbuilder`: Prüfen frei, Bauen und

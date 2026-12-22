@@ -9,4 +9,5 @@ pub mod hid;
 pub mod host;
 pub mod l2cap;
 pub mod link;
+pub mod reportmap;
 pub mod smp;

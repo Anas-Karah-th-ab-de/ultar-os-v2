@@ -1,6 +1,7 @@
 //! The company logo of KM Code Craft as a picture brick (docs/BRAND.md §3): the bitmap of
 //! `ultar-brand` (transparent background), scaled down with an area filter to exactly the
-//! device pixels it covers – never up, never recoloured, cropped or mirrored. It stands
+//! device pixels it covers – never up, never recoloured, cropped or mirrored; light themes draw the light-surface variant
+//! (darker gold, dark name line). It stands
 //! directly on the surface in both themes, with its clear space around it.
 
 use super::{MeasureCx, Visual};
@@ -15,7 +16,7 @@ use ultar_brand::logo;
 const CACHE: usize = 4;
 
 /// A scaled copy: its size in pixels and its RGBA.
-type Scaled = ((u32, u32), Rc<[u8]>);
+type Scaled = ((u32, u32, bool), Rc<[u8]>);
 
 thread_local! {
     static SCALED: RefCell<Vec<Scaled>> = const { RefCell::new(Vec::new()) };
@@ -78,7 +79,7 @@ pub(super) fn paint(p: &mut Painter<'_>, rect: Rect, width: u16, quiet: bool, v:
         QUIET
     };
     let (px_w, px_h) = p.pixel_size(at);
-    if let Some(rgba) = scaled(px_w, px_h) {
+    if let Some(rgba) = scaled(px_w, px_h, env.theme == ThemeKind::Light) {
         let previous = quiet.then(|| p.set_opacity(strength));
         p.rgba(&rgba, px_w, px_h, at);
         if let Some(previous) = previous {
@@ -89,11 +90,11 @@ pub(super) fn paint(p: &mut Painter<'_>, rect: Rect, width: u16, quiet: bool, v:
 
 /// The logo at `width` × `height` pixels (cached); `None` for an empty size or when the
 /// bitmap is missing.
-fn scaled(width: u32, height: u32) -> Option<Rc<[u8]>> {
+fn scaled(width: u32, height: u32, light: bool) -> Option<Rc<[u8]>> {
     if width == 0 || height == 0 {
         return None;
     }
-    let key = (width, height);
+    let key = (width, height, light);
     if let Some(hit) = SCALED.with(|c| {
         c.borrow()
             .iter()
@@ -102,7 +103,12 @@ fn scaled(width: u32, height: u32) -> Option<Rc<[u8]>> {
     }) {
         return Some(hit);
     }
-    let source = logo::bitmap().ok()?;
+    let source = if light {
+        logo::bitmap_light()
+    } else {
+        logo::bitmap()
+    }
+    .ok()?;
     let pixels: Rc<[u8]> =
         area_scale(source.rgba, source.width, source.height, width, height).into();
     SCALED.with(|c| {
@@ -191,13 +197,13 @@ mod tests {
 
     #[test]
     fn the_embedded_logo_scales() {
-        let s = scaled(260, 109).unwrap();
+        let s = scaled(260, 109, false).unwrap();
         assert_eq!(s.len(), 260 * 109 * 4);
         // the red K of "KM" is in the right half and stays red
         assert!(s
             .chunks_exact(4)
             .any(|p| p[3] > 200 && p[0] > 180 && p[1] < 60));
         // cached: the same pixels again
-        assert!(Rc::ptr_eq(&s, &scaled(260, 109).unwrap()));
+        assert!(Rc::ptr_eq(&s, &scaled(260, 109, false).unwrap()));
     }
 }

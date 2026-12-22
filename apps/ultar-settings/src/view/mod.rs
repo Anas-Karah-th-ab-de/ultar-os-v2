@@ -13,6 +13,7 @@ mod dialog;
 mod display;
 mod display_rows;
 mod drivers;
+pub mod flows;
 pub mod foreign;
 pub mod helper;
 mod home;
@@ -165,11 +166,13 @@ fn page(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         (PageKind::Display, _) => display::build(cx, content),
         (PageKind::Drivers, _) => drivers::build(cx, content),
         (PageKind::Account, _) => account::build(cx, content),
+        (PageKind::Panel("assistant"), SubPage::HelperFlows) => flows::page(cx, content),
         (PageKind::Panel("assistant"), SubPage::HelperMemory) => memory::build(cx, content),
         (PageKind::Panel(id), _) => {
             panel::generic(cx, content, id)?;
             if id == "assistant" {
                 helper::build(cx, content)?;
+                flows::entry(cx, content)?;
                 memory::entry_section(cx, content)?;
                 models::build(cx, content)?;
                 cloud::build(cx, content)?;

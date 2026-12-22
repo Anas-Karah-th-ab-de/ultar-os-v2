@@ -61,8 +61,8 @@ pub struct VolumeService {
     /// The settings service answered (until then the schema defaults are used).
     pub(crate) settings_known: bool,
     pub(crate) jobs: Jobs,
-    /// The drive being erased and formatted (one at a time).
-    pub(crate) formatting: Option<String>,
+    /// The drive being erased and formatted (one at a time) and how far it is.
+    pub(crate) formatting: Option<ultar_bus::messages::volumes::Formatting>,
 }
 
 /// Size and free bytes (for a person without special rights) of the file system at `path`.

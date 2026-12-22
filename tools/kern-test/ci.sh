@@ -109,6 +109,10 @@
 #   5p2. disks of other systems (fremd-platten.sh, FREMD-PLATTEN: ALLES OK; OFFEN 9.10e): an NTFS and an exFAT
 #       partition mounted read-only below /media, an Arabic folder name and a 5 MiB file read back byte for byte;
 #       needs root (loop mounts), mkntfs, ntfs-3g and mkfs.exfat, otherwise skipped,
+#   5p3. removable drives written (stick-schreiben.sh, STICK-SCHREIBEN: ALLES OK; OFFEN 9.10c, 9.9d): three USB
+#       sticks (FAT32, exFAT, ext4) mounted writable, files, folders, renames and removal checked on the host by
+#       fsck.fat, fsck.exfat and e2fsck and read back; a hard stop in the middle of writing, repaired at the next
+#       mount; needs root (loop mounts), mkfs.fat, mkfs.exfat and fsck.exfat, otherwise skipped,
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
 #       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
 #       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
@@ -183,9 +187,13 @@ echo "ok    the kernel build leaves the checkout as it was"
 FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
   || { echo "FAIL  kernel built with ferntest"; exit 1; }
 echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
+# ... and without the GPL-2.0 DisplayLink driver (cargo feature displaylink)
+DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
+  || { echo "FAIL  kernel built with displaylink (GPL)"; exit 1; }
+echo "ok    kernel without GPL code (mark DISPLAYLINK=AUS)"
 # SA-1 V-09: a red gate does not end the run – the gates after it still run, so one failure never hides another
 # (before, everything behind the first red gate simply did not run). The run is red at its end; only the build and
-# the two checks of the built kernel above stop at once, for nothing after them would mean anything.
+# the three checks of the built kernel above stop at once, for nothing after them would mean anything.
 GATES_FAILED=0
 gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
 # start-image signature (P3.2/P3.5/P3.7): the loader starts only signed kernels and a signed RESCUE.EFI, falls back
@@ -269,8 +277,9 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
 # and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
-# and USB networking: CDC-NCM transfer blocks and the AX88179 receive/send headers (drivers/kernel/usbnetz)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz; do
+# and USB networking: CDC-NCM blocks (NTB16/NTB32, gathering of sent frames), AX88179 and RTL8153 (drivers/kernel/usbnetz)
+# and writing FAT16/FAT32 and exFAT, with a hard stop after every sector, against fsck.fat/fsck.exfat (drivers/kernel/fatw)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz fatw; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
@@ -631,8 +640,8 @@ fi
 # encrypted data partition (LUKS2): kernel decryption against dm-crypt and the unlock at start
 # (crypt-data.sh); needs cryptsetup and sudo without a password for the host's dm-crypt
 if command -v cryptsetup >/dev/null && command -v debugfs >/dev/null && sudo -n true 2>/dev/null; then
-  bash tools/kern-test/luks-interop.sh | tail -1 || gate_failed
-  bash tools/kern-test/crypt-data.sh || gate_failed
+  bash tools/kern-test/luks-interop.sh | tail -1 || { echo "FAIL  LUKS2-Interop (luks-interop.sh)"; gate_failed; }
+  bash tools/kern-test/crypt-data.sh || { echo "FAIL  CRYPTTEST (crypt-data.sh ended with rc $?)"; gate_failed; }
 else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
 fi
@@ -646,6 +655,17 @@ if [ "$(id -u)" = 0 ] && command -v mkntfs >/dev/null && command -v ntfs-3g >/de
   fi
 else
   echo "skip  FREMD-PLATTEN (needs root, mkntfs, ntfs-3g and mkfs.exfat)"
+fi
+# removable drives written by the kernel (OFFEN 9.10c, 9.9d): FAT32, exFAT and ext4 sticks, fsck on the host,
+# a hard stop in the middle of writing repaired at the next mount
+if [ "$(id -u)" = 0 ] && command -v mkfs.fat >/dev/null && command -v mkfs.exfat >/dev/null && command -v fsck.exfat >/dev/null; then
+  if SMP="${SMP:-2}" bash tools/kern-test/stick-schreiben.sh > "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" 2>&1; then
+    echo "ok    STICK-SCHREIBEN: FAT32, exFAT and ext4 sticks written, fsck clean, hard stop repaired"
+  else
+    echo "FAIL  STICK-SCHREIBEN"; tail -30 "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" || true; gate_failed
+  fi
+else
+  echo "skip  STICK-SCHREIBEN (needs root, mkfs.fat, mkfs.exfat and fsck.exfat)"
 fi
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).

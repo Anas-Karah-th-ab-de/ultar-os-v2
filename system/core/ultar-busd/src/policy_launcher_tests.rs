@@ -52,7 +52,13 @@ fn open_files_come_from_the_launcher_alone_and_only_with_four_answers() {
     let policy = policy();
     let topic = |name: &str| Pattern::parse(name).unwrap();
     let launcher = id("system.launcher");
-    for answer in ["file_send", "file_receive", "pick", "save_begin"] {
+    for answer in [
+        "file_send",
+        "file_receive",
+        "pick",
+        "save_begin",
+        "place_open",
+    ] {
         assert!(
             policy.may_pass_fd(&launcher, "launcher", answer),
             "{answer}"
@@ -71,6 +77,10 @@ fn open_files_come_from_the_launcher_alone_and_only_with_four_answers() {
         "list",
         "job_run",
         "files",
+        "place_list",
+        "place_areas",
+        "peer_ticket",
+        "share_add",
     ] {
         assert!(
             !policy.may_pass_fd(&launcher, "launcher", answer),
@@ -121,8 +131,22 @@ fn only_the_mesh_redeems_and_only_the_document_apps_ask_the_picker() {
             );
         }
     }
-    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf"] {
+    // the media player asks for a subtitle file ("Add a subtitle file…", board MediaVideo,
+    // OFFEN-PLAN 9.7c): the picker, and nothing else of the launcher's file calls
+    for app in ["app.editor", "app.doc", "app.sheet", "app.pdf", "app.media"] {
         assert!(policy.may_call(&id(app), "launcher", "pick"), "{app}");
+    }
+    for call in [
+        "file_offer",
+        "save_begin",
+        "save_end",
+        "file_discard",
+        "file_ticket",
+    ] {
+        assert!(
+            !policy.may_call(&id("app.media"), "launcher", call),
+            "app.media {call}"
+        );
     }
     for other in [
         "system.mesh",
@@ -130,7 +154,6 @@ fn only_the_mesh_redeems_and_only_the_document_apps_ask_the_picker() {
         "app.settings",
         "app.files",
         "app.images",
-        "app.media",
         "app.stranger",
     ] {
         assert!(!policy.may_call(&id(other), "launcher", "pick"), "{other}");
@@ -313,4 +336,66 @@ fn the_store_installs_only_after_a_question_and_only_the_administrator_holds_adm
         assert!(!policy.may_call(&other, "launcher", "admin"), "{other}");
         assert!(!policy.may_call(&other, "launcher", "store"), "{other}");
     }
+}
+
+/// The file broker (OFFEN-PLAN 9.5, B34): only Files reaches the separated areas and the shares,
+/// only the mesh asks what is shared with a paired device, and only Files reads a paired device.
+#[test]
+fn only_files_reaches_the_areas_and_only_the_mesh_asks_for_a_device() {
+    let policy = policy();
+    let files = id("app.files");
+    let calls = [
+        "places",
+        "place_areas",
+        "place_list",
+        "place_open",
+        "place_unlock",
+        "place_lock",
+        "share_add",
+        "share_list",
+        "share_remove",
+    ];
+    for call in calls {
+        assert!(policy.may_call(&files, "launcher", call), "{call}");
+        for other in &OTHERS[..2] {
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
+        }
+        for other in &OTHERS[4..] {
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
+        }
+    }
+    // Files speaks for the person's choice (share_add needs it besides `places`)
+    assert!(policy.may_call(&files, "launcher", "choice"));
+    for call in ["peer_list", "peer_ticket"] {
+        assert!(
+            policy.may_call(&id("system.mesh"), "launcher", call),
+            "{call}"
+        );
+        for other in &OTHERS[1..] {
+            assert!(
+                !policy.may_call(&id(other), "launcher", call),
+                "{other} {call}"
+            );
+        }
+    }
+    for call in ["peer_list", "peer_fetch"] {
+        assert!(policy.may_call(&files, "mesh", call), "{call}");
+        // (the shell and Settings hold `mesh.*`; they are no app that reads files)
+        for other in [
+            "system.agentd",
+            "app.editor",
+            "app.stranger",
+            "app.foreign.x",
+        ] {
+            assert!(!policy.may_call(&id(other), "mesh", call), "{other} {call}");
+        }
+    }
+    // Files only receives the descriptor; it passes none with these calls
+    assert!(!policy.may_pass_fd(&files, "launcher", "place_open"));
 }

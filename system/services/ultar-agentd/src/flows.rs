@@ -9,6 +9,16 @@
 //! dialog when it runs; a run nobody confirms ends at that step (the dialog's own time limit
 //! bounds the wait). Each flow is one file (`<id>.uflow`, JSON) in the helper's
 //! folder, so it survives a restart; when it last ran is kept next to it.
+//!
+//! A flow starts by itself (OFFEN-PLAN 5.10, decision of the owner 21.12.2026) at a time
+//! ([`Trigger::Every`], [`Trigger::Daily`]), when a message arrives ([`Trigger::Message`]), a
+//! device is connected ([`Trigger::Device`]) or a new file arrives in a folder the person chose
+//! ([`Trigger::Folder`], told by the folder watch by the folder's id alone) – and only with the
+//! person's agreement to exactly that trigger, given in the system dialog when the flow is kept
+//! ([`Consent`]), and only while the person has it switched on ([`Flow::enabled`]). A flow without
+//! it runs only when the person asks. What started it never enters it: a message's words, a
+//! device's name or a file's name or content are not handed to the flow, whose steps stay what
+//! was kept.
 
 use crate::tools::{self, Call, Limits, Outcome, Toolbox};
 use serde::{Deserialize, Serialize};
@@ -27,7 +37,7 @@ const DAY: i64 = 24 * 60 * 60;
 pub const OWN_TOOLS: [&str; 4] = ["flows", "flow_save", "flow_run", "flow_delete"];
 
 /// When a flow runs.
-#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub enum Trigger {
     /// Only when the person asks for it.
     Manual,
@@ -35,6 +45,73 @@ pub enum Trigger {
     Every(u32),
     /// Every day at this minute of the day (0 to 1439), in the person's time zone.
     Daily(u32),
+    /// A new message arrived (a text message or a chat message, as notified).
+    Message,
+    /// A device was connected: a USB drive or memory card put in, or a paired device of the
+    /// mesh came in reach.
+    Device,
+    /// A new file arrived in a folder the person chose (Settings, system picker): the folder
+    /// watch's id of it, and its shown name (data). Never a path.
+    Folder {
+        /// The folder watch's id.
+        id: String,
+        /// The name the person saw, e.g. "Documents › Invoices".
+        name: String,
+    },
+}
+
+impl Trigger {
+    /// The kind as one word (for the audit log; no folder, no name).
+    pub const fn kind(&self) -> &'static str {
+        match self {
+            Trigger::Manual => "manual",
+            Trigger::Every(_) => "every",
+            Trigger::Daily(_) => "daily",
+            Trigger::Message => "message",
+            Trigger::Device => "device",
+            Trigger::Folder { .. } => "file",
+        }
+    }
+
+    /// Started by an event, not by the clock or the person.
+    pub const fn by_event(&self) -> bool {
+        matches!(
+            self,
+            Trigger::Message | Trigger::Device | Trigger::Folder { .. }
+        )
+    }
+}
+
+/// Something that happened on the device that may start a flow. It carries only what is
+/// needed to match a trigger – never words of a message or the content of a file.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub enum Event {
+    /// A message arrived.
+    Message,
+    /// A device was connected.
+    Device,
+    /// Something new is in the watched folder with this id.
+    Folder(String),
+}
+
+/// Whether `event` starts a flow with `trigger`.
+pub fn fires(trigger: &Trigger, event: &Event) -> bool {
+    match (trigger, event) {
+        (Trigger::Message, Event::Message) | (Trigger::Device, Event::Device) => true,
+        (Trigger::Folder { id, .. }, Event::Folder(told)) => id == told,
+        _ => false,
+    }
+}
+
+/// The person's agreement that a flow starts by itself with `trigger` (given in the system
+/// dialog when the flow was kept). It holds for exactly this trigger and these steps: keeping
+/// the flow again asks again.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Consent {
+    /// The trigger agreed to.
+    pub trigger: Trigger,
+    /// When (Unix seconds).
+    pub at: u64,
 }
 
 /// One step: a tool of the helper with its arguments.
@@ -56,6 +133,30 @@ pub struct Flow {
     pub trigger: Trigger,
     /// What it does, in order.
     pub steps: Vec<Step>,
+    /// The person's agreement to its trigger (`None`: it runs only when asked; flows kept
+    /// before 21.12.2026 have none and wait for being kept again).
+    #[serde(default)]
+    pub consent: Option<Consent>,
+    /// Switched on by the person (Settings); off it never starts by itself.
+    #[serde(default = "on")]
+    pub enabled: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+impl Flow {
+    /// Whether the flow may start by itself: it has a trigger other than [`Trigger::Manual`]
+    /// and the person agreed to exactly that trigger.
+    pub fn starts_itself(&self) -> bool {
+        self.enabled
+            && self.trigger != Trigger::Manual
+            && self
+                .consent
+                .as_ref()
+                .is_some_and(|c| c.trigger == self.trigger)
+    }
 }
 
 /// The file name part of `name`: lower-case letters and digits, the rest becomes `-`.
@@ -68,11 +169,15 @@ pub fn id_of(name: &str) -> String {
     id.trim_matches('-').chars().take(40).collect()
 }
 
-/// Reads "manual", "every 15m", "every 2h" or "daily 07:30".
+/// Reads "manual", "every 15m", "every 2h", "daily 07:30", "on message" or "on device". A folder
+/// is never typed: the person chooses it in Settings.
 pub fn parse_trigger(text: &str) -> Option<Trigger> {
     let text = text.trim().to_lowercase();
-    if text.is_empty() || text == "manual" {
-        return Some(Trigger::Manual);
+    match text.as_str() {
+        "" | "manual" => return Some(Trigger::Manual),
+        "on message" => return Some(Trigger::Message),
+        "on device" => return Some(Trigger::Device),
+        _ => {}
     }
     if let Some(rest) = text.strip_prefix("every ") {
         let rest = rest.trim();
@@ -93,12 +198,15 @@ pub fn parse_trigger(text: &str) -> Option<Trigger> {
 }
 
 /// The trigger in the words [`parse_trigger`] reads.
-pub fn trigger_words(trigger: Trigger) -> String {
+pub fn trigger_words(trigger: &Trigger) -> String {
     match trigger {
         Trigger::Manual => "manual".to_owned(),
         Trigger::Every(m) if m % 60 == 0 => format!("every {}h", m / 60),
         Trigger::Every(m) => format!("every {m}m"),
         Trigger::Daily(m) => format!("daily {:02}:{:02}", m / 60, m % 60),
+        Trigger::Message => "on message".to_owned(),
+        Trigger::Device => "on device".to_owned(),
+        Trigger::Folder { name, .. } => format!("on new file in {name}"),
     }
 }
 
@@ -133,6 +241,35 @@ pub fn parse_steps(text: &str) -> Option<Vec<Step>> {
     Some(steps)
 }
 
+/// The steps of the person's words: one step per line (or separated by `;` or `؛`), each either a
+/// step as `tool arg=value` or a request the helper understands without a model ("mute",
+/// "volume 20", "wifi off"). `Err`: the first part that is neither (the person's words).
+pub fn steps_from_words(words: &str) -> Result<Vec<Step>, String> {
+    let mut steps = Vec::new();
+    for part in words
+        .split(['\n', ';', '؛'])
+        .map(str::trim)
+        .filter(|p| !p.is_empty())
+    {
+        let first = part.split_whitespace().next().unwrap_or("");
+        let as_step = crate::tools::find(first)
+            .and_then(|_| parse_steps(part))
+            .filter(|s| s.len() == 1);
+        let step = match as_step {
+            Some(mut one) => one.remove(0),
+            None => match crate::minimal::understand(part) {
+                Some(call) => Step {
+                    tool: call.tool,
+                    args: call.args,
+                },
+                None => return Err(part.to_owned()),
+            },
+        };
+        steps.push(step);
+    }
+    Ok(steps)
+}
+
 /// Why `flow` cannot be kept, in words for the model (`None`: it is sound).
 pub fn fault(flow: &Flow) -> Option<String> {
     if id_of(&flow.name).is_empty() {
@@ -160,9 +297,9 @@ pub fn fault(flow: &Flow) -> Option<String> {
 
 /// Whether a flow with `trigger` that last ran at `last` (Unix seconds, 0: never; a new
 /// flow counts as run when it was saved) is due at `now`, `offset_s` seconds east of UTC.
-pub fn due(trigger: Trigger, last: u64, now: u64, offset_s: i32) -> bool {
-    match trigger {
-        Trigger::Manual => false,
+pub fn due(trigger: &Trigger, last: u64, now: u64, offset_s: i32) -> bool {
+    match *trigger {
+        Trigger::Manual | Trigger::Message | Trigger::Device | Trigger::Folder { .. } => false,
         Trigger::Every(minutes) => now >= last.saturating_add(u64::from(minutes) * 60),
         Trigger::Daily(minute) => {
             let local = i64::try_from(now).unwrap_or(0) + i64::from(offset_s);
@@ -307,10 +444,32 @@ impl Store {
         let _ = std::fs::write(self.file(&id_of(name), "last"), now.to_string());
     }
 
-    /// The flows due at `now`, `offset_s` seconds east of UTC.
+    /// The flows due at `now`, `offset_s` seconds east of UTC – of those the person agreed
+    /// to start by themselves.
     pub fn due(&self, now: u64, offset_s: i32) -> Vec<Flow> {
         let mut flows = self.list();
-        flows.retain(|f| due(f.trigger, self.last(&f.name), now, offset_s));
+        flows.retain(|f| f.starts_itself() && due(&f.trigger, self.last(&f.name), now, offset_s));
+        flows
+    }
+
+    /// Switches the flow with `id` on or off; whether there is one and it was written.
+    pub fn switch(&self, id: &str, on: bool) -> bool {
+        let Some(mut flow) = self.get(id).filter(|f| id_of(&f.name) == id) else {
+            return false;
+        };
+        flow.enabled = on;
+        let Ok(text) = serde_json::to_string_pretty(&flow) else {
+            return false;
+        };
+        let part = self.file(id, "part");
+        std::fs::write(&part, text).is_ok()
+            && std::fs::rename(&part, self.file(id, "uflow")).is_ok()
+    }
+
+    /// The flows `event` starts – of those the person agreed to start by themselves.
+    pub fn fired(&self, event: &Event) -> Vec<Flow> {
+        let mut flows = self.list();
+        flows.retain(|f| f.starts_itself() && fires(&f.trigger, event));
         flows
     }
 }

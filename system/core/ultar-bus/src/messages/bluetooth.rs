@@ -15,6 +15,9 @@
 //!
 //! Version 3 (`BluetoothState`): `found` and `devices_revision` – found devices are
 //! published while a scan runs.
+//!
+//! Version 2 of `PairConfirm` / `PairConfirmReply`: the question [`PairQuestion::Type`] (the
+//! person types the number a device shows) and its answer [`PairConfirmReply::passkey`].
 
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
@@ -195,6 +198,9 @@ pub enum PairQuestion {
     Compare(u32),
     /// "Type this number on the device, then Enter" (keyboards); Cancel stops it.
     Show(u32),
+    /// "Type the number the device shows" (a device with a display and no keyboard); the
+    /// answer carries it in [`PairConfirmReply::passkey`]. Version 2.
+    Type,
 }
 
 /// `sysdialog.bt_pair` – the Bluetooth service asks the person (system dialog, trusted
@@ -215,8 +221,11 @@ pub struct PairConfirm {
 /// Answer to [`PairConfirm`].
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct PairConfirmReply {
-    /// The person agreed (Compare: the numbers match; Show: typed it).
+    /// The person agreed (Compare: the numbers match; Show: typed it; Type: entered one).
     pub accept: bool,
+    /// [`PairQuestion::Type`]: the number the person entered (0..=999999); else `None`.
+    /// Version 2.
+    pub passkey: Option<u32>,
 }
 
 /// Answer to the changes.
@@ -229,22 +238,12 @@ pub struct BtReply {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-version_one!(
-    Set,
-    Devices,
-    Connect,
-    Disconnect,
-    Scan,
-    Pair,
-    Forget,
-    PairConfirm,
-    PairConfirmReply
-);
+version_one!(Set, Devices, Connect, Disconnect, Scan, Pair, Forget);
 
 macro_rules! version_two {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 2; } )* };
 }
-version_two!(Device, DevicesReply, BtReply);
+version_two!(Device, DevicesReply, BtReply, PairConfirm, PairConfirmReply);
 
 impl Message for BluetoothState {
     const VERSION: u16 = 3;
@@ -303,6 +302,18 @@ mod tests {
             question: PairQuestion::Compare(42),
         };
         assert_eq!(decode::<PairConfirm>(&encode(&q).unwrap()).unwrap(), q);
+        let t = PairConfirm {
+            question: PairQuestion::Type,
+            ..q
+        };
+        assert_eq!(decode::<PairConfirm>(&encode(&t).unwrap()).unwrap(), t);
+        let typed = PairConfirmReply {
+            accept: true,
+            passkey: Some(123_456),
+        };
+        let back = decode::<PairConfirmReply>(&encode(&typed).unwrap()).unwrap();
+        assert_eq!(back, typed);
+        assert_eq!(<PairConfirmReply as Message>::VERSION, 2);
         assert_eq!(<PairConfirm as Call>::SERVICE, "sysdialog");
         assert_eq!(<Pair as Call>::METHOD, "pair");
     }

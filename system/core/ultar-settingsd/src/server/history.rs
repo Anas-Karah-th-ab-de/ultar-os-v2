@@ -29,7 +29,7 @@ pub fn remember(
         return;
     };
     let at = crate::history::wall_seconds();
-    history.record(at, key, old, new, &caller.identity);
+    history.record_for(at, key, old, new, &caller.identity, core.owner_of(key));
 }
 
 /// Sets the value from before change `id` again, with the caller's rights – only while the
@@ -43,7 +43,7 @@ pub fn undo(
     id: u64,
 ) -> Result<UndoReply, SettingsError> {
     let change = history
-        .get(id)
+        .get_for(id, core.person())
         .filter(|c| c.subject == ultar_bus::messages::settings_history::Subject::Setting)
         .cloned();
     let Some(change) = change else {

@@ -104,7 +104,7 @@ fn copy_encrypted(
     done: &mut u64,
     total: u64,
     progress: &mut dyn Progress,
-) -> Result<(ultar_luks::Sectors, ultar_luks::Key), EngineError> {
+) -> Result<Sealed, EngineError> {
     let random = |_| EngineError::Io("luks", std::io::ErrorKind::Other);
     // the unlock screen at start speaks the installation's language and knows its keyboard
     let start = ultar_luks::StartInfo {
@@ -119,6 +119,19 @@ fn copy_encrypted(
     let sectors = ultar_luks::Sectors::from_key(&volume.key);
     let base = t.first * 512 + ultar_luks::DATA_OFFSET;
     let bytes = (range.1 - range.0 + 1) * 512;
+    if plan.integrity {
+        let integ = copy_checked(
+            src,
+            dst,
+            t,
+            range,
+            &volume.key,
+            &sectors,
+            (done, total),
+            progress,
+        )?;
+        return Ok((sectors, volume.key, Some(integ)));
+    }
     let mut buf = zeroize::Zeroizing::new(vec![0u8; CHUNK]);
     let mut back = vec![0u8; CHUNK];
     let mut off = 0u64;
@@ -135,7 +148,88 @@ fn copy_encrypted(
         *done += n as u64;
         progress.step(*done, total);
     }
-    Ok((sectors, volume.key))
+    Ok((sectors, volume.key, None))
+}
+
+/// What the encrypted copy leaves: the cipher, the master key and – with checksums – their access.
+type Sealed = (
+    ultar_luks::Sectors,
+    ultar_luks::Key,
+    Option<ultar_integritaet::Integritaet>,
+);
+
+/// The data segment of the target from `base` on, in sectors of `ultar-integritaet`.
+pub(super) struct DevSegment<'a> {
+    pub dev: &'a mut dyn BlockDevice,
+    pub base: u64,
+}
+
+impl ultar_integritaet::Platte for DevSegment<'_> {
+    fn lesen(
+        &mut self,
+        sektor: u64,
+        buf: &mut [u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
+        self.dev
+            .read_at(self.base + sektor * 512, buf)
+            .map_err(|_| ultar_integritaet::Plattenfehler)
+    }
+    fn schreiben(
+        &mut self,
+        sektor: u64,
+        buf: &[u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
+        self.dev
+            .write_at(self.base + sektor * 512, buf)
+            .map_err(|_| ultar_integritaet::Plattenfehler)
+    }
+}
+
+/// P3.6: the head of the checksums, then the medium's data through the marks, every chunk read
+/// back through them (a mark that does not match is a failed copy).
+#[allow(clippy::too_many_arguments)]
+fn copy_checked(
+    src: &mut dyn BlockDevice,
+    dst: &mut dyn BlockDevice,
+    t: &Target,
+    range: (u64, u64),
+    key: &ultar_luks::Key,
+    sectors: &ultar_luks::Sectors,
+    count: (&mut u64, u64),
+    progress: &mut dyn Progress,
+) -> Result<ultar_integritaet::Integritaet, EngineError> {
+    let base = t.first * 512 + ultar_luks::DATA_OFFSET;
+    let (head, integ) =
+        ultar_luks::pruefsumme::anlegen(key, t.sectors * 512 - ultar_luks::DATA_OFFSET);
+    let bytes = (range.1 - range.0 + 1) * 512;
+    if integ.sektoren() * 512 < bytes {
+        return Err(EngineError::TooSmall(bytes, integ.sektoren() * 512));
+    }
+    write_verified(dst, base, &head, t.name)?;
+    let xts = ultar_luks::pruefsumme::Xts(sectors);
+    let mut buf = zeroize::Zeroizing::new(vec![0u8; CHUNK]);
+    let mut back = zeroize::Zeroizing::new(vec![0u8; CHUNK]);
+    let mut scratch = zeroize::Zeroizing::new(vec![0u8; CHUNK]);
+    let fail = |_| EngineError::Verify(t.name);
+    let mut off = 0u64;
+    while off < bytes {
+        let n = (bytes - off).min(CHUNK as u64) as usize;
+        src.read_at(range.0 * 512 + off, &mut buf[..n])?;
+        let mut seg = DevSegment { dev: dst, base };
+        integ
+            .schreiben(&mut seg, &xts, off / 512, &buf[..n], &mut scratch)
+            .map_err(fail)?;
+        integ
+            .lesen(&mut seg, &xts, off / 512, &mut back[..n])
+            .map_err(fail)?;
+        if back[..n] != buf[..n] {
+            return Err(EngineError::Verify(t.name));
+        }
+        off += n as u64;
+        *count.0 += n as u64;
+        progress.step(*count.0, count.1);
+    }
+    Ok(integ)
 }
 
 fn bootctl(answers: &Answers) -> Vec<u8> {
@@ -192,14 +286,19 @@ fn write_parts(
     for t in install::parts(&plan.layout) {
         match (t.fill, &plan.encrypt) {
             (Fill::Copy(range), Some(pass)) if t.name == ultar_slots::layout::DATA_PART => {
-                let (xts, key) =
+                let (xts, key, integ) =
                     copy_encrypted(src, dst, t, range, plan, pass, &mut done, total, progress)?;
                 master = Some(key);
-                let (base, bytes) = (
-                    t.first * 512 + ultar_luks::DATA_OFFSET,
-                    t.sectors * 512 - ultar_luks::DATA_OFFSET,
-                );
-                super::grow::data(dst, base, bytes, Some(&xts))?;
+                let base = t.first * 512 + ultar_luks::DATA_OFFSET;
+                match &integ {
+                    Some(i) => super::grow::checked(dst, base, &xts, i)?,
+                    None => super::grow::data(
+                        dst,
+                        base,
+                        t.sectors * 512 - ultar_luks::DATA_OFFSET,
+                        Some(&xts),
+                    )?,
+                };
             }
             (Fill::Copy(range), _) => {
                 copy(src, dst, t, range, &mut done, total, progress)?;

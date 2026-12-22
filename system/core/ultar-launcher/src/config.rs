@@ -210,7 +210,8 @@ pub struct AppPaths {
     /// `ULTAR_COMPOSITOR`, so a package needs no arguments to find its window server.
     pub compositor_socket: Option<PathBuf>,
     /// Where the drives of the device appear, one folder each (the kernel's `/media`): bound
-    /// read-only at `/areas/removable` for a system app that declares `removable`.
+    /// at `/areas/removable` for a system app that declares `removable` (writable with
+    /// `removable:rw`; the kernel itself writes only removable drives).
     pub drives_root: Option<PathBuf>,
     /// The directory of the camera service's socket for the system's own apps
     /// (`apps_camera`; `ultar-camerad --native-socket`), bound read-only at

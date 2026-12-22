@@ -374,6 +374,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
             ..Mounted::default()
         }],
         ejected: Vec::new(),
+        formatting: Vec::new(),
     };
     volumed.publish(&mounted).unwrap();
     wait_titles(&notes, "drive offer", |t| t.iter().any(|k| k == USB_KEY));
@@ -401,6 +402,7 @@ fn offers_an_update_from_a_plugged_in_drive() {
             ..Mounted::default()
         }],
         ejected: Vec::new(),
+        formatting: Vec::new(),
     };
     volumed.publish(&other).unwrap();
     std::thread::sleep(Duration::from_millis(300));

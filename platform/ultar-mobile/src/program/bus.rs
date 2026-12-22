@@ -1,9 +1,7 @@
-//! The phone shell on the bus: what the system services report goes into the [`Mobile`]
-//! model, what the shell asks ([`Effect`]) goes out as one call each. Every call is best
-//! effort: a missing service changes nothing and never stops the shell.
+//! The phone shell on the bus: what the services report goes into the [`Mobile`] model, what the shell
+//! asks ([`Effect`]) goes out as one best-effort call: a missing service never stops the shell.
 //!
-//! The pure parts (apps from the launcher's list, a notification, a network state) are
-//! functions of their own, tested without a bus.
+//! The pure parts (`bus_map`) are functions of their own, tested without a bus.
 
 pub use super::bus_map::{
     apply_modem, apply_net, apply_vpn, apps_from, bars, launcher_id, next_of, note_from, shell_id,
@@ -466,6 +464,13 @@ impl Link {
             },
             Effect::Volume(v) => c.call(&audio::SetVolume { percent: *v }, CALL).map(|_| ()),
             Effect::Dismiss(id) => c.call(&notify::Dismiss { id: *id }, CALL).map(|_| ()),
+            Effect::Invoke(id, action) => {
+                let invoke = notify::Invoke {
+                    id: *id,
+                    action: action.clone(),
+                };
+                c.call(&invoke, CALL).map(|_| ())
+            }
             Effect::ClearNotes(ids) => {
                 for id in ids {
                     let _ = c.call(&notify::Dismiss { id: *id }, CALL);

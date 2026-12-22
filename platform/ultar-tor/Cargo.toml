@@ -32,6 +32,6 @@ tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "time"
 ureq = { version = "3", default-features = false, features = ["socks-proxy"] }
 
 [[bin]]
-# development tool: the Tor ports for builders (scripts/build-servo-engine.sh --shot)
+# development tool: the Tor ports for trying the library by hand
 name = "ultar-tor-port"
 path = "src/bin/ultar-tor-port.rs"

@@ -46,6 +46,13 @@ pub struct HciFd {
     bridged: bool,
 }
 
+impl HciFd {
+    /// The controller is behind a driver process: its bridge wakes readers itself (no polling).
+    pub fn bridged(&self) -> bool {
+        self.bridged
+    }
+}
+
 impl Drop for HciFd {
     fn drop(&mut self) {
         if self.bridged {

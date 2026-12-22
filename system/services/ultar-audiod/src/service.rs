@@ -38,13 +38,17 @@ pub struct AudioService {
     mixer: Mixer,
     state_file: PathBuf,
     last: Option<AudioState>,
-    sound: Option<Sound>,
+    pub(crate) sound: Option<Sound>,
     /// Volume and mute are applied by the sound server, not by the card.
     software_volume: bool,
     /// The default sound node and the chosen microphone (the Ultar kernel's nodes only).
     inputs: Option<(PathBuf, crate::inputs::Choice)>,
     /// Where the volume of each app is kept.
     apps_file: PathBuf,
+    /// The person's answers for system apps that record only with their word (`mic_apps`).
+    pub(crate) mic_grants: crate::mic_apps::MicGrants,
+    /// The apps whose question is in the system dialog now.
+    pub(crate) mic_questions: Vec<String>,
 }
 
 impl AudioService {
@@ -53,6 +57,7 @@ impl AudioService {
     pub fn new(hal: Box<dyn CardControls>, state_dir: PathBuf) -> Self {
         let state_file = state_dir.join("audio");
         let apps_file = state_dir.join("audio-apps");
+        let mic_grants = crate::mic_apps::MicGrants::load(Some(state_dir.join("mic-apps")));
         let saved = Saved::load(&state_file);
         Self {
             mono_known: false,
@@ -63,6 +68,8 @@ impl AudioService {
             software_volume: false,
             inputs: None,
             apps_file,
+            mic_grants,
+            mic_questions: Vec::new(),
         }
     }
 
@@ -136,6 +143,9 @@ impl AudioService {
 
     /// An event of the engine thread (runs on the service loop).
     pub fn sound_event(&mut self, event: Event, bus: &Bus<'_, Self>) {
+        if let Event::Streams(holders) = &event {
+            self.mic_streams(holders);
+        }
         if let Some(s) = self.sound.as_mut() {
             s.event(event, bus);
         }
@@ -270,6 +280,9 @@ impl Service for AudioService {
             self.sound_call(request);
             return;
         }
+        let Some(request) = self.mic_request(request, bus) else {
+            return;
+        };
         let Some(request) = self.settings_request(request, bus) else {
             return;
         };
@@ -356,6 +369,8 @@ impl Service for AudioService {
                 if let Some(s) = self.sound.as_mut() {
                     s.apps_listed(now, &reply.apps, &recorders);
                 }
+                // a camera app's user id may be new: its microphone follows the person's answer
+                self.fill_app_mics();
             }
             // no answer (the launcher is not up yet): asked again at the next tick
         }

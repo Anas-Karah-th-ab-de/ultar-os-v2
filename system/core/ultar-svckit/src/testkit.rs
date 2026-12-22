@@ -27,6 +27,41 @@ pub fn wait_until(timeout: Duration, mut f: impl FnMut() -> bool) -> bool {
     f()
 }
 
+/// A TCP and UDP port that is free now and that the system does not hand out by itself,
+/// for a service that a test starts with `--port`.
+///
+/// A port from `bind(…:0)` lies in the range of the kernel's own ports
+/// (`/proc/sys/net/ipv4/ip_local_port_range`): once the test lets it go, any `bind(…:0)` or
+/// outgoing connection on the machine (another test, another CI job) may take it before
+/// the service binds it. Ports outside that range are taken only by name; the ports of one
+/// test process differ from each other, and the start depends on the process id.
+pub fn free_port() -> u16 {
+    use std::net::{Ipv4Addr, TcpListener, UdpSocket};
+    use std::sync::atomic::AtomicUsize;
+    static NEXT: AtomicUsize = AtomicUsize::new(0);
+    let range = std::fs::read_to_string("/proc/sys/net/ipv4/ip_local_port_range");
+    let (low, high) = range
+        .ok()
+        .and_then(|t| {
+            let mut n = t.split_whitespace().map(|w| w.parse::<u16>().ok());
+            Some((n.next()??, n.next()??))
+        })
+        .unwrap_or((32_768, 60_999));
+    let ports: Vec<u16> = (20_000..low.max(20_000))
+        .chain(high.saturating_add(1).max(20_000)..=u16::MAX)
+        .collect();
+    assert!(!ports.is_empty(), "no port outside {low}-{high}");
+    let start = std::process::id() as usize * 7_919;
+    for _ in 0..ports.len() {
+        let port = ports[(start + NEXT.fetch_add(1, Ordering::SeqCst)) % ports.len()];
+        let any = (Ipv4Addr::UNSPECIFIED, port);
+        if TcpListener::bind(any).is_ok() && UdpSocket::bind(any).is_ok() {
+            return port;
+        }
+    }
+    panic!("no free port outside {low}-{high}");
+}
+
 /// A broker, a directory and the stand-ins of one test.
 pub struct World {
     broker: Option<Broker>,

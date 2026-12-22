@@ -40,7 +40,8 @@ ultar-iwl-pcie = { path = "../../drivers/kernel/iwl-pcie" }
 # USB4/Thunderbolt: control packets, configuration spaces, NHI rings, connection manager (pure, host-tested)
 ultar-usb4 = { path = "../../drivers/kernel/usb4" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
-ultar-dl3 = { path = "../../drivers/kernel/dl3" }
+# DisplayLink dock, GPL-2.0-only: only with the feature `displaylink`, never in a shipped kernel
+ultar-dl3 = { path = "../../drivers/kernel/dl3", optional = true }
 ultar-lvm = { path = "../../drivers/kernel/lvm" }
 # Intel VT-d: identity pages without reaching past a region, context entries, domain ids (pure, host-tested)
 ultar-iommu = { path = "../../drivers/kernel/iommu" }
@@ -59,6 +60,8 @@ ultar-firewall = { path = "../../drivers/kernel/firewall" }
 ultar-ext4 = { path = "../../drivers/kernel/ext4" }
 # exFAT, read-only (Windows-formatted sticks, cards, data partitions)
 ultar-exfat = { path = "../../drivers/kernel/exfat" }
+# writing FAT16/FAT32 and exFAT of removable drives (fs_rw.rs, OFFEN-PLAN 9.10c)
+ultar-fatw = { path = "../../drivers/kernel/fatw" }
 # NTFS, read-only (Windows partitions): the `ntfs` crate behind the same small interface
 ultar-ntfs = { path = "../../drivers/kernel/ntfs" }
 # product and company identity: names, brand texts (one no_std source for every program)
@@ -66,6 +69,8 @@ ultar-ntfs = { path = "../../drivers/kernel/ntfs" }
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps", "de"] }
 # system call filter per process (allowlist bitmap, profiles, prctl options; pure, host-tested)
 ultar-sysfilter = { path = "../../system/core/ultar-sysfilter" }
+# checksum per block of the encrypted data partition (crypt.rs; P3.6, pure, host-tested)
+ultar-integritaet = { path = "../../system/core/ultar-integritaet" }
 # data partition decryption (crypt.rs): reviewed RustCrypto ciphers, software AES (aes_force_soft)
 aes = { version = "0.8", default-features = false, features = ["zeroize"] }
 xts-mode = { version = "0.5", default-features = false }
@@ -87,3 +92,12 @@ verity-labor = []
 # handed to a driver process - before the file systems are mounted, so the boot disk can be such
 # a controller (src/proc/carried.rs, docs/integration/block-bruecke.md).
 startplatte = []
+# The screens of a DisplayLink dock (src/drivers/gen_xhci/dl3.rs). Links GPL-2.0-only code: for a laboratory
+# kernel that stays in the house. tools/release/check-kern-gpl.sh refuses it (mark ULTAR-KENNUNG:DISPLAYLINK=AN)
+# and tools/ci/lieferkette.py refuses GPL crates in the default build.
+displaylink = ["dep:ultar-dl3"]
+# Retpoline build (OFFEN-PLAN 7.16): every indirect call and jump of the kernel through a return
+# trampoline (rustc -Zretpoline, set by scripts/build-kern.sh when KERN_FEATURES names this feature).
+# For CPUs without eIBRS/AutoIBRS that should not pay for IBRS at every entry; the default build keeps
+# IBRS at entry there (cpuschutz.rs) and needs no retpoline. /proc/ultar/cpu-schutz names the build.
+retpoline = []

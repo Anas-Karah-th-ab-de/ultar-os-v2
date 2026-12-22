@@ -395,6 +395,7 @@ pub fn all(run: &Run, admin: &Client) -> Result<(), String> {
     radios(&shell)?;
     wifi_and_vpn(&shell)?;
     restart_after_kill(admin, &shell)?;
+    crate::helper::all(run)?;
     let out = call(&shell, &SignOut {}, "session.sign_out")?;
     if out.outcome != SessionOutcome::Done || locks.load(Ordering::SeqCst) == 0 {
         return Err(format!("sign out {:?}", out.outcome));

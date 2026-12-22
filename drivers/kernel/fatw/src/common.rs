@@ -1,0 +1,140 @@
+//! What the writers of both formats share: the device, the errors, paths, numbers on disk.
+
+use alloc::vec;
+use alloc::vec::Vec;
+
+/// The partition, in whole sectors of 512 bytes: `at` and the length are multiples of 512.
+pub trait Dev {
+    /// Fills `buf` from byte `at`; `false` when that cannot be read.
+    fn read(&mut self, at: u64, buf: &mut [u8]) -> bool;
+    /// Writes `data` at byte `at`; `false` when that failed (the write may be partly done).
+    fn write(&mut self, at: u64, data: &[u8]) -> bool;
+    /// Puts everything written so far on the medium (the device's write cache).
+    fn flush(&mut self) -> bool;
+}
+
+/// Why a change was not made.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Error {
+    /// Not a volume of this format (or FAT12, which is not written).
+    NotFat,
+    /// The volume contradicts itself.
+    Damaged,
+    /// The device could not be read or written.
+    Io,
+    /// No such file or folder (also a missing folder on the way).
+    NotFound,
+    /// The name is taken.
+    Exists,
+    /// A folder that is not empty cannot be removed.
+    NotEmpty,
+    /// No free cluster or directory slot left.
+    NoSpace,
+    /// Not a name this format can hold.
+    BadName,
+    /// A file where a folder is needed, or the other way round.
+    WrongKind,
+    /// A file larger than the format allows (FAT: 4 GiB − 1).
+    TooLarge,
+}
+
+/// Result of the writers.
+pub type R<T> = Result<T, Error>;
+
+pub(crate) fn le16(b: &[u8], at: usize) -> u16 {
+    b.get(at..at + 2)
+        .map_or(0, |s| u16::from_le_bytes([s[0], s[1]]))
+}
+
+pub(crate) fn le32(b: &[u8], at: usize) -> u32 {
+    b.get(at..at + 4)
+        .map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
+}
+
+pub(crate) fn le64(b: &[u8], at: usize) -> u64 {
+    u64::from(le32(b, at)) | u64::from(le32(b, at + 4)) << 32
+}
+
+pub(crate) fn put16(b: &mut [u8], at: usize, v: u16) {
+    b[at..at + 2].copy_from_slice(&v.to_le_bytes());
+}
+
+pub(crate) fn put32(b: &mut [u8], at: usize, v: u32) {
+    b[at..at + 4].copy_from_slice(&v.to_le_bytes());
+}
+
+pub(crate) fn put64(b: &mut [u8], at: usize, v: u64) {
+    b[at..at + 8].copy_from_slice(&v.to_le_bytes());
+}
+
+/// Reads `len` bytes at `at` (any alignment) through whole sectors.
+pub(crate) fn read_bytes(dev: &mut impl Dev, at: u64, len: usize) -> R<Vec<u8>> {
+    let start = at / 512 * 512;
+    let end = (at + len as u64).div_ceil(512) * 512;
+    let mut buf = vec![0u8; (end - start) as usize];
+    if !dev.read(start, &mut buf) {
+        return Err(Error::Io);
+    }
+    let from = (at - start) as usize;
+    Ok(buf[from..from + len].to_vec())
+}
+
+/// Writes `data` at `at` (any alignment): the sectors around it are read and written whole.
+pub(crate) fn write_bytes(dev: &mut impl Dev, at: u64, data: &[u8]) -> R<()> {
+    let start = at / 512 * 512;
+    let end = (at + data.len() as u64).div_ceil(512) * 512;
+    let mut buf = vec![0u8; (end - start) as usize];
+    let whole = start == at && end == at + data.len() as u64;
+    if !whole && !dev.read(start, &mut buf) {
+        return Err(Error::Io);
+    }
+    let from = (at - start) as usize;
+    buf[from..from + data.len()].copy_from_slice(data);
+    if dev.write(start, &buf) {
+        Ok(())
+    } else {
+        Err(Error::Io)
+    }
+}
+
+pub(crate) fn flush(dev: &mut impl Dev) -> R<()> {
+    if dev.flush() {
+        Ok(())
+    } else {
+        Err(Error::Io)
+    }
+}
+
+/// A path split into its folders and its last name; `/a/b` and `a/b` alike. The root itself,
+/// an empty name, `.` and `..` are refused.
+pub(crate) fn split(path: &str) -> R<(Vec<&str>, &str)> {
+    let mut parts: Vec<&str> = path.split('/').filter(|p| !p.is_empty()).collect();
+    let name = parts.pop().ok_or(Error::BadName)?;
+    if parts.iter().chain([&name]).any(|p| *p == "." || *p == "..") {
+        return Err(Error::BadName);
+    }
+    Ok((parts, name))
+}
+
+/// Seconds since 1970 as a DOS date and time (local time is not known: UTC), 1980 at the least.
+pub(crate) fn dos_time(unix: u64) -> (u16, u16) {
+    let days = (unix / 86_400) as i64;
+    let secs = unix % 86_400;
+    // civil from days (H. Hinnant)
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    if y < 1980 {
+        return (0x21, 0); // 1980-01-01
+    }
+    let date = (((y - 1980).min(127) as u16) << 9) | ((m as u16) << 5) | d as u16;
+    let time =
+        ((secs / 3600) as u16) << 11 | (((secs / 60) % 60) as u16) << 5 | ((secs % 60) / 2) as u16;
+    (date, time)
+}

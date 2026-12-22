@@ -76,7 +76,7 @@ fn grid(
         b.mark(id, Target::Item(name.clone()));
         b.item_nodes.push((id, name.clone()));
         ui.set_context_menu(id, Some(item_menu(s)))?;
-        ui.set_draggable(id, !s.in_trash())?;
+        ui.set_draggable(id, !s.in_trash() && !s.folder.area.is_outer())?;
         if file_kind(&item.entry) == crate::model::FileKind::Folder {
             ui.set_drop_target(id, true)?;
         }
@@ -184,6 +184,9 @@ fn entry(cmd: Command) -> MenuItem {
 
 /// The menu of the selected items.
 pub fn item_menu(s: &State) -> Menu {
+    if s.folder.area.is_outer() {
+        return super::outer::item_menu(s);
+    }
     if s.in_trash() {
         return Menu::new(vec![
             entry(Command::Restore),
@@ -217,7 +220,25 @@ pub fn item_menu(s: &State) -> Menu {
         [n] if s.item(n).is_some_and(|i| i.entry.kind == crate::fs::Kind::Folder));
     if one_folder && s.outside.pick.is_none() {
         items.insert(1, entry(Command::OpenInTab));
+        let pinned = s
+            .selected
+            .first()
+            .and_then(|n| s.folder.child(n).ok())
+            .is_some_and(|l| s.sides.over.start.pins.contains(&l));
+        let key = if pinned {
+            "files.cmd.unpin"
+        } else {
+            "files.cmd.pin"
+        };
+        items.insert(2, MenuItem::new(Command::Pin.id(), Label::key(key)));
     }
+    more_entries(s, &mut items);
+    Menu::new(items)
+}
+
+/// The entries of the item menu after the editing ones: archives, "Send to ▸", "Share with ▸",
+/// formatting a drive.
+fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
     // an archive is unpacked into a new folder; anything can be packed into a zip
     let one_archive =
         matches!(s.selected.as_slice(), [n] if crate::fs::archive::format_of(n).is_some());
@@ -232,34 +253,57 @@ pub fn item_menu(s: &State) -> Menu {
         let at = items.len() - 1;
         items.insert(at, send);
     }
+    // one item of the person's areas for an app or a paired device (OFFEN-PLAN 9.5)
+    if let Some(share) = super::outer::share_entry(s) {
+        let at = items.len() - 1;
+        items.insert(at, share);
+    }
     // in the folder of a removable drive: erase and format it
     if crate::update_jobs::drive_shown(s).is_some() {
         items.push(entry(Command::Format).separated());
     }
-    Menu::new(items)
 }
 
-/// "Send to device ▸" with one entry per paired, connected device that keeps files – only
-/// while exactly one plain file is selected and there is such a device (`None`: no entry,
-/// so nothing in the menu does nothing).
+/// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
+/// there) and one entry per paired device that keeps files (the selected files and the files
+/// of the selected folders go there; a device not connected now is greyed out) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
 fn send_entry(s: &State) -> Option<MenuItem> {
-    crate::update::sendable(s)?;
-    let devices: Vec<MenuItem> = s
-        .outside
-        .devices
-        .iter()
-        .take(ultar_ui::widgets::MAX_MENU_ITEMS)
-        .zip(0u32..)
-        .map(|(d, i)| MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name)))
+    let mut items: Vec<MenuItem> = crate::update::send_drives(s)
+        .into_iter()
+        .map(|i| {
+            let label = Label::key_with("files.place.drive", &[("name", &s.drives[i].name)]);
+            MenuItem::new(crate::action::SEND_DRIVE + i as u32, label).icon(IconId::Usb)
+        })
         .collect();
-    if devices.is_empty() {
+    if !crate::update::sendable(s).is_empty() {
+        let first = items.len();
+        items.extend(s.outside.devices.iter().zip(0u32..).map(|(d, i)| {
+            let item = MenuItem::new(crate::action::SEND_TARGET + i, Label::data(&d.name));
+            let item = item.icon(IconId::Phone);
+            // not connected now: shown greyed out (board ExplorerSendTo)
+            if d.reachable {
+                item
+            } else {
+                item.disabled()
+            }
+        }));
+        if first > 0 && items.len() > first {
+            items[first] = items[first].clone().separated();
+        }
+    }
+    items.truncate(ultar_ui::widgets::MAX_MENU_ITEMS);
+    if items.is_empty() {
         return None;
     }
-    Some(entry(Command::SendToDevice).submenu(Menu::new(devices)))
+    Some(entry(Command::SendToDevice).submenu(Menu::new(items)))
 }
 
 /// The menu of the folder background.
 pub fn folder_menu(s: &State) -> Menu {
+    if s.folder.area.is_outer() {
+        let all = Command::SelectAll;
+        return Menu::new(vec![MenuItem::new(all.id(), Label::key(all.key()))]);
+    }
     if s.in_trash() {
         let mut empty = entry(Command::EmptyTrash).danger();
         if s.items.is_empty() {
