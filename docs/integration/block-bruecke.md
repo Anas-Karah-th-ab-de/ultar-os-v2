@@ -257,6 +257,10 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    Wiederholungsläufe auf dem Build-Server (nur virtio, zwei Kerne, QEMU/TCG): dieses Fehlerbild ohne Behebung in 5 von 150 Läufen (unveränderter `main` 2/50, Diagnosekern 3/100), mit Behebung in 0 von 178 Läufen (die übrigen 176 grün: Dateien wie geschrieben, `e2fsck` sauber).
    Nicht behoben ist ein zweites, selteneres Fehlerbild in denselben Läufen: ein Auftrag an einen lebenden Treiber
    endet nach `ANSWER_MS` mit „treiberprozess antwortet nicht“ (ohne Behebung 2 von 150 Läufen, beide im Diagnosekern; mit Behebung 2 von 178; OFFEN-PLAN 7.28).
+   Diagnose (21.12.2026): der wartende Kernpfad ist dann der Faden des Treibers selbst (er fragt seine eigene Platte).
+   `ask_once` lehnt einen solchen Auftrag jetzt sofort ab (`treiberprozess fragt sich selbst`) und protokolliert
+   Systemaufruf (`lend::call`), `rip` und Leih-Zustand; bei Fristablauf schreibt `lend::until` den Zustand des Fadens
+   und aller Kerne (`[leihen] …`). Welcher Pfad den Auftrag stellt, ist offen (OFFEN-PLAN 7.28).
 
 Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLATTE`, Ton, AMD-Vi, USB grün.
 
