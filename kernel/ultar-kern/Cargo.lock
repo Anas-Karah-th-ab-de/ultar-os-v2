@@ -591,6 +591,7 @@ dependencies = [
  "ultar-tcp",
  "ultar-uac",
  "ultar-usb4",
+ "ultar-usbnetz",
  "ultar-verity",
  "ultar-zeiger",
  "ultar-zufall",
@@ -631,6 +632,10 @@ version = "0.9.8"
 
 [[package]]
 name = "ultar-usb4"
+version = "0.9.8"
+
+[[package]]
+name = "ultar-usbnetz"
 version = "0.9.8"
 
 [[package]]

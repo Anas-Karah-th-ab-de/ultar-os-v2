@@ -335,6 +335,7 @@ impl Launcher {
         let (kind, app) = match change {
             Change::Install { app, .. } => ("install", app.as_str()),
             Change::Widen { app, .. } => ("update", app.as_str()),
+            Change::Rollback { app, .. } => ("rollback", app.as_str()),
             Change::Remove { app, .. } => ("uninstall", app.as_str()),
             Change::ShowAll => ("places_all", caller),
             Change::ShareFolder { app, .. } => ("share_folder", app.as_str()),
@@ -505,6 +506,7 @@ impl Launcher {
             let _ = datadir::remove_app_dir(root, id.as_str());
         }
         core.sizes.forget(id);
+        let version = core.store.state.get(id).map(|e| e.version.clone());
         core.store.remove_manifest(id)?;
         if let Some(root) = &core.config.paths.apps.programs_root {
             crate::programs::remove(root, id);
@@ -518,6 +520,14 @@ impl Launcher {
         let places = crate::places::Places::of(&core.config);
         if let Some(root) = &core.config.paths.group_root {
             crate::cleanup::remove_group(&root.join(Slice::Apps.dir()).join(id.as_str()));
+        }
+        if let Some(version) = version {
+            crate::previous::note(
+                &core.config.paths.state_dir,
+                id,
+                ultar_bus::messages::launcher::HistoryKind::Removed,
+                &version,
+            );
         }
         self.note("launcher.uninstalled", id);
         Ok(())

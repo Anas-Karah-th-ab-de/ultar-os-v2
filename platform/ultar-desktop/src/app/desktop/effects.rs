@@ -120,8 +120,7 @@ impl DesktopApp {
                     .send(&Request::SetKeyboardLayout { index: *index })?;
             }
             Effect::History => self.keep_history(),
-            Effect::Shortcuts => self.keep_shortcuts(),
-            Effect::StartPins => self.keep_start_pins(),
+            e @ (Effect::Shortcuts | Effect::StartPins | Effect::BarPins) => self.keep_places(e),
             Effect::OpenFile { uri, .. } => self.open_file(uri)?,
         }
         Ok(())
@@ -161,6 +160,20 @@ impl DesktopApp {
     fn keep_start_pins(&mut self) {
         let dir = self.history_dir.as_deref();
         crate::model::start::save(&self.shell.d.places.start, dir, &self.shell.user);
+    }
+
+    /// Keeps what the person placed beside the shell: the desktop's shortcuts, the start
+    /// surface's pins or the bar's pins (OFFEN-PLAN 1.9).
+    fn keep_places(&mut self, effect: &Effect) {
+        match effect {
+            Effect::Shortcuts => self.keep_shortcuts(),
+            Effect::StartPins => self.keep_start_pins(),
+            _ => {
+                let dir = self.history_dir.as_deref();
+                let pins = &self.shell.d.places.pinned;
+                crate::model::places::save_pins(pins, dir, &self.shell.user);
+            }
+        }
     }
 
     fn keep_shortcuts(&mut self) {

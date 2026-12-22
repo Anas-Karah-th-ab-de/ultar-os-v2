@@ -12,7 +12,8 @@
 //!
 //! Norm: "Universal Serial Bus Device Class Definition for Audio Devices" 1.0 and "... for
 //! Audio Data Formats" 1.0 (USB-IF, public). Only PCM (format type I, 16 bit, one or two
-//! channels) is taken; Audio Class 2.0 devices are not bound by this stage.
+//! channels) is taken. Audio Class 2.0 (protocol 0x20) is read by [`v2`]: the clock entities and
+//! the class requests for their rates (RANGE, CUR); [`desc::layout_with`] chooses over both.
 //!
 //! Everything is `no_std` with `alloc`, without `unsafe`.
 #![cfg_attr(not(test), no_std)]
@@ -24,6 +25,7 @@ extern crate alloc;
 pub mod conv;
 pub mod desc;
 pub mod pace;
+pub mod v2;
 
 /// The sample rate of the system's sound nodes.
 pub const SYSTEM_RATE: u32 = 48_000;

@@ -8,7 +8,8 @@ mod handover_world;
 
 use handover_world::*;
 use ultar_bus::messages::launcher::{
-    PickTicket, ERROR_LIMIT, ERROR_START_FAILED, MAX_FILE_BYTES, MAX_RECEIVING, MAX_TICKETS,
+    PickTicket, ERROR_LIMIT, ERROR_START_FAILED, FILE_KEEP_ALL, MAX_FILE_BYTES, MAX_RECEIVING,
+    MAX_TICKETS,
 };
 use ultar_launcher::handover::PART_PREFIX;
 
@@ -45,9 +46,9 @@ fn links_folders_and_places_outside_the_areas_are_refused() {
     w.write("documents/sub/notes.txt", b"n");
     w.write("trash/gone.txt", b"g");
     let documents = w.areas.join("documents");
-    std::os::unix::fs::symlink(&secret, documents.join("link.txt")).unwrap();
-    std::os::unix::fs::symlink(&w.dir, documents.join("away")).unwrap();
-    std::os::unix::fs::symlink(documents.join("sub"), documents.join("same")).unwrap();
+    link(&secret, &documents.join("link.txt"));
+    link(&w.dir, &documents.join("away"));
+    link(&documents.join("sub"), &documents.join("same"));
     for place in [
         "/areas/documents/link.txt",
         "/areas/documents/away/secret.txt",
@@ -136,7 +137,7 @@ fn a_received_file_shows_whole_under_a_free_name_and_replaces_nothing() {
     assert_eq!(std::fs::read(&arrived).unwrap(), b"hello");
     assert!(refused(w.keep(ticket, true), ERROR_INVALID), "once");
     // a link under the wanted name is not followed and not replaced
-    std::os::unix::fs::symlink(&secret, w.areas.join("downloads/x.txt")).unwrap();
+    link(&secret, &w.areas.join("downloads/x.txt"));
     let (ticket, mut file) = w.receive("x.txt", 3).unwrap();
     file.write_all(b"new").unwrap();
     let uri = w.keep(ticket, true).unwrap();
@@ -160,6 +161,31 @@ fn a_received_file_shows_whole_under_a_free_name_and_replaces_nothing() {
         assert_eq!(w.keep(ticket, false).unwrap(), None);
     }
     assert_eq!(w.downloads(), before);
+}
+
+/// A mesh that ended while receiving leaves hidden part files; when it starts again it
+/// removes them at once with `file_keep { ticket: FILE_KEEP_ALL, keep: false }` instead of
+/// leaving them until the launcher restarts or 24 hours pass (`OFFEN-PLAN.md` 6.11).
+#[test]
+fn a_restarted_mesh_removes_the_part_files_it_left() {
+    let w = world("receive-left", PASS);
+    let old = w.write("downloads/kept.txt", b"kept");
+    let (first, mut file) = w.receive("a.bin", 10).unwrap();
+    file.write_all(b"12345").unwrap();
+    let (second, _file) = w.receive("b.bin", 10).unwrap();
+    assert_eq!(w.downloads().len(), 3);
+    assert!(
+        refused(w.keep(FILE_KEEP_ALL, true), ERROR_INVALID),
+        "all at once only to remove"
+    );
+    assert_eq!(w.keep(FILE_KEEP_ALL, false).unwrap(), None);
+    assert_eq!(w.downloads(), vec!["kept.txt"]);
+    assert_eq!(std::fs::read(&old).unwrap(), b"kept");
+    // the tickets are gone with them
+    assert!(refused(w.keep(first, true), ERROR_INVALID));
+    assert!(refused(w.keep(second, false), ERROR_INVALID));
+    // nothing open: nothing happens
+    assert_eq!(w.keep(FILE_KEEP_ALL, false).unwrap(), None);
 }
 
 /// The folder the person chose for received files (`mesh.set_inbox`): the part file stays
@@ -186,7 +212,7 @@ fn a_received_file_lies_in_the_folder_the_person_chose() {
     std::fs::remove_dir_all(w.areas.join("documents/Vom Telefon")).unwrap();
     let outside = w.dir.join("outside");
     std::fs::create_dir_all(&outside).unwrap();
-    std::os::unix::fs::symlink(&outside, w.areas.join("documents/Vom Telefon")).unwrap();
+    link(&outside, &w.areas.join("documents/Vom Telefon"));
     let (ticket, mut file) = w.receive_into("b.txt", 1, into).unwrap();
     file.write_all(b"b").unwrap();
     let uri = w.keep(ticket, true).unwrap();
@@ -268,7 +294,7 @@ fn a_choice_that_is_no_file_of_the_areas_gives_nothing() {
     std::fs::write(&secret, b"s").unwrap();
     w.write("documents/sub/notes.txt", b"n");
     let documents = w.areas.join("documents");
-    std::os::unix::fs::symlink(&secret, documents.join("link.txt")).unwrap();
+    link(&secret, &documents.join("link.txt"));
     for bad in [
         secret.clone(),
         documents.join("link.txt"),

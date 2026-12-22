@@ -1,6 +1,6 @@
 # Mehrere Netzkarten und Tonausgaben
 
-Stand: 11.12.2026 · geprüft gegen `main` 5f25456e · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`, `zwei-netze-tap.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
+Stand: 21.12.2026 (N3 Energiesparen, N7 DHCP-Server: Zweig `offen/fn6-verbund-netz`, Linux) / 11.12.2026 · geprüft gegen `main` 5f25456e (21.12.: `main` 93c369e mit dem Zweig) · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`, `zwei-netze-tap.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
 
 ## Zweck
 
@@ -33,13 +33,20 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 * Verbindungszustand: eine Karte gilt nur als getrennt, wenn ihr Treiber das sagt – eine belegte WLAN-Karte oder
   eine unbeantwortete Frage an die E610-Firmware behält den letzten Stand (4.3m). Verliert eine Karte die Verbindung,
   fallen ihre Wege aus der Tabelle; Pakete ihrer Verbindungen nehmen dann die Standardroute einer anderen Karte.
-* N3: die Regel kennt „getaktet“, Energiesparen, Datenlimit, Roaming und einen festen Wert des Nutzers, aber die
-  Quellen dafür sind nicht an `ultar-settingsd` angebunden (`service.rs` setzt `metered: false` fest). Die
+* N3: die Regel kennt „getaktet“, Energiesparen, Datenlimit, Roaming und einen festen Wert des Nutzers. Angebunden
+  ist seit 21.12.2026 Energiesparen: `ultar-netd` abonniert `power.state` (Regel in `bus-policy.toml`); im Profil
+  „Sparen“ (von der Person oder vom Sparmodus bei schwacher Batterie gesetzt) bekommt WLAN den Aufschlag
+  (`Mode::of_power`, `metric.rs`). Für „getaktet“ und den festen Wert gibt es keine Einstellung je Netz (N4);
+  `service.rs` setzt `metered: false` fest. Die
   Internet-Rate wird nicht gemessen (nur erreichbar / nicht erreichbar). Mehrere WLAN-Karten im Dienst: nicht gebaut.
 * N4 (Einstellungen je Netz: Rolle, Metrik, getaktet), N5 (Regeln je Zelle, Split-DNS), N6 (Brandmauer je
   Schnittstelle): nicht gebaut.
-* N7 (Hotspot/Router-Modus, Bündel): nicht begonnen. Es fehlen Weiterleiten zwischen Karten mit NAT, ein
-  DHCP-Server, der Anmelde-Teil eines Zugangspunkts (WPA2/WPA3) und der AP-Modus im WLAN-Treiber.
+* N7 (Hotspot/Router-Modus, Bündel): gebaut ist seit 21.12.2026 nur der DHCP-Server als Protokoll ohne Sockets
+  (`ultar-netproto` `dhcp::server`: ein Netz, ein Bereich, das Gerät als Router und Namensserver; Angebot 60 s,
+  abgelehntes Angebot bei Wahl eines anderen Servers, NAK für fremde oder besetzte Adressen, Schweigen für
+  unbekannte Clients mit freier Adresse nach RFC 2131 4.3.2, DECLINE sperrt 10 min, RELEASE gibt frei, der Bereich
+  begrenzt die Zahl der Clients). Kein Dienst nutzt ihn. Es fehlen Weiterleiten zwischen Karten mit NAT, der
+  Anmelde-Teil eines Zugangspunkts (WPA2/WPA3), der AP-Modus im WLAN-Treiber (4.3f) und Bus/Einstellung.
 * Ton: der Bus kennt eine Ausgabe und eine Aufnahme für alle. T2 (Standard- und Kommunikationsgerät, Gerät je App)
   ist nicht gebaut. Die Schritte T3–T6 sind in diesem Repository **nicht definiert** (nur als Namen im
   Projektdokument geführt). USB-Audio-Klasse 2.0 wird nicht gebunden.
@@ -51,14 +58,17 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
   Gegenstelle über tap: zwei Netze oder ein gemeinsames, Verbindungen direkt und über den Router, 11.12.2026 grün);
   `netz-e2e.sh` (vier Kartentypen),
   `zell-netz-e2e.sh`; `usb-ton-e2e.sh` (USB-Tonkarten).
-* Linux: Unit-Tests zu N3 (`metric.rs`) und T1 (Tonserver mit zwei Karten).
+* Linux: Unit-Tests zu N3 (`metric.rs`, seit 21.12.2026 mit `the_power_saver_makes_wifi_dearer_and_cable_wins`) und
+  T1 (Tonserver mit zwei Karten); DHCP-Server `ultar-netproto` `dhcp::server` 7 Tests gegen den eigenen Client des
+  Crates (Adresse, Router, Namensserver, Erneuerung, Bereich voll, Freigabe, Ablauf, DECLINE, NAK, anderer Server,
+  Müll, falsche Konfiguration; Gegenprobe ohne DECLINE-Sperre rot), 21.12.2026.
 * Gerät (Beelink, 02.12.2026, `docs/TREIBER-STAND.md` B1): USB-Headset spielt und nimmt auf, Kamera- und reines
   Mikrofon nehmen auf. N1–N3 mit Kabel und WLAN zugleich sowie das Umschalten der Ausgabe (T1) sind am Gerät
   nicht gelaufen.
 
 ## Offen
 
-* siehe OFFEN-PLAN 8.2a – N3-Rest (Quellen für getaktet, Energiesparen, fester Wert).
+* siehe OFFEN-PLAN 8.2a – N3-Rest (Quellen für getaktet und festen Wert, Rate, mehrere WLAN-Karten).
 * siehe OFFEN-PLAN 8.2b – N4–N6.
 * siehe OFFEN-PLAN 8.1 – Hotspot (N7), nicht begonnen.
 * siehe OFFEN-PLAN 8.2c – Ton T2 und folgende.

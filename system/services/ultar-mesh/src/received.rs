@@ -228,6 +228,7 @@ impl Node {
             Some(Ok(Step::Kept(uri))) => {
                 got.file = None;
                 got.deadline = now + TRANSFER_SILENCE;
+                let uri = handoff::kept_uri(got.uri.as_deref(), uri);
                 vec![
                     send(peer, Frame::ChunkAck { id, index }),
                     Self::open_uri(offer, got, Some(uri)),

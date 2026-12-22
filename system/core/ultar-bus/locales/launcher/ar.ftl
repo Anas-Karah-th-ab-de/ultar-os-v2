@@ -7,3 +7,4 @@ launcher.confirm.uninstall = إزالة «{arg0}» مع بياناته.
 launcher.confirm.uninstall.keep = إزالة «{arg0}»؛ تبقى بياناته.
 launcher.confirm.places_all = عرض كل بيانات المناطق المعزولة في «الملفات» لمدة 10 دقائق، بما فيها الإعدادات والبيانات المخفية للتطبيقات.
 launcher.confirm.share_folder = مشاركة المجلد «{arg0}» مع «{arg1}» للقراءة فقط. يحصل التطبيق على نسخة منه.
+launcher.confirm.rollback = إرجاع «{arg0}» إلى الإصدار {arg1}، الإصدار السابق لآخر تحديث.

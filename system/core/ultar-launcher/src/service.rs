@@ -36,8 +36,8 @@ use std::time::Duration;
 use ultar_bus::messages::filepick::Picked;
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Free, FreeItems, JobRun, JobStop, JobStopReply, List, ListReply,
-    Permissions, Resolve, ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall,
+    Candidates, CandidatesReply, Free, FreeItems, History, JobRun, JobStop, JobStopReply, List,
+    ListReply, Permissions, Resolve, ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall,
     ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE,
     STORE_METHOD,
 };
@@ -177,7 +177,9 @@ impl Admins {
 fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
-        "install" | "free_items" | "free" => admins.allows(caller) || admins.allows_store(caller),
+        "install" | "free_items" | "free" | "rollback" => {
+            admins.allows(caller) || admins.allows_store(caller)
+        }
         "install_foreign" => admins.allows_foreign(caller),
         "job_run" | "job_stop" => admins.allows_jobs(caller),
         "file_send" | "file_receive" | "file_keep" | "peer_list" | "peer_ticket" => {
@@ -359,7 +361,7 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
     }
     // the Store's changes: asked about first, on a thread of their own
     let method = request.method();
-    if matches!(method, "install" | "uninstall") {
+    if matches!(method, "install" | "uninstall" | "rollback") {
         let admins = lock(admins);
         if !admins.allows(request.caller()) && admins.allows_store(request.caller()) {
             drop(admins);
@@ -368,6 +370,8 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
     }
     let _ = match request.method() {
         "list" | "resolve" | "candidates" => answer_query(request, launcher),
+        "history" => request.respond::<History>(|h| launcher.history(&h.app).map_err(code)),
+        "rollback" => crate::record::rollback(request, launcher, None),
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"

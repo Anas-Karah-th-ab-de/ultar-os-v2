@@ -37,6 +37,16 @@ impl CameraApp {
             }
             newest = Some(jpeg);
         }
+        if let Some(rec) = self.rec.as_mut() {
+            if let Some(mic) = rec.mic.as_mut() {
+                match crate::video::take_sound(mic.as_mut(), &mut rec.recorder) {
+                    Ok(true) => {}
+                    // the microphone went away: the video goes on silent
+                    Ok(false) => rec.mic = None,
+                    Err(_) => broken = true,
+                }
+            }
+        }
         if broken || self.rec.as_ref().is_some_and(|r| r.recorder.full()) {
             return self.stop_recording(now);
         }
@@ -141,11 +151,17 @@ impl CameraApp {
             return self.say(Notice::NoPlace);
         };
         let stem = format!("Video_{}", store::stamp(wall));
+        let (w, h) = (frame.w, frame.h);
         let opened = store::fresh(&dir, &stem, "avi").and_then(|(part, path)| {
             let file = std::fs::File::create(&part)?;
-            let recorder = Recorder::new(file, frame.w, frame.h)?;
+            let mic = crate::video::microphone(&crate::video::mic_socket());
+            let recorder = match mic {
+                Some(_) => Recorder::with_sound(file, w, h, crate::video::SOUND)?,
+                None => Recorder::new(file, w, h)?,
+            };
             Ok(Recording {
                 recorder,
+                mic,
                 part,
                 path,
                 since: now,

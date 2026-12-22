@@ -7,3 +7,4 @@ launcher.confirm.uninstall = „{arg0}“ samt Daten entfernen.
 launcher.confirm.uninstall.keep = „{arg0}“ entfernen; die Daten bleiben.
 launcher.confirm.places_all = In „Dateien“ 10 Minuten lang alle Daten der abgetrennten Bereiche zeigen, auch Einstellungen und versteckte Daten der Apps.
 launcher.confirm.share_folder = Den Ordner „{arg0}“ für „{arg1}“ freigeben, nur lesend. Die App bekommt eine Kopie davon.
+launcher.confirm.rollback = „{arg0}“ auf Version {arg1} zurücksetzen, die Version vor dem letzten Update.

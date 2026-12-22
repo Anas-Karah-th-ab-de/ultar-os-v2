@@ -1,6 +1,6 @@
 # ultar-tasks – the task manager (app id `tasks`, "Aufgaben") and its service `ultar-taskd`
 
-Status: 2026-12-16 · checked against `main` 6498606 · Evidence: Linux (2026-12-16: 7 window tests with a stand-in service, 14 service tests against a made-up `/proc`, the init rule test)
+Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-16 · checked against `main` 6498606 · Evidence: Linux (2026-12-16: 7 window tests with a stand-in service, 14 service tests against a made-up `/proc`, the init rule test)
 
 ## Purpose
 
@@ -74,6 +74,9 @@ Ultar is proprietary, so **no code** was taken – only the split into these fou
   `ultar-busd` service-file tests with user 860; `ultar-bus` contract names; desktop
   `base_apps` (17 apps, the bar holds 16 – pinned in turns).
 - Not run: the service against the real broker and init, on the Ultar kernel (QEMU), on a device.
+- QEMU (CI run 50672914325, `main` 8dbafcb, 2026-12-20, job `apps-kern`): "APP tasks: OK (launcher pid, window after
+  3 s with content, still there 15 s later)" – the app starts on the Ultar kernel through the launcher; with the real
+  broker, `ultar-init` and on the device it has not run (OFFEN-PLAN 11.22).
 
 ## Open
 

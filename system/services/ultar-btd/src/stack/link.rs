@@ -44,6 +44,8 @@ pub struct Link {
     pub pairing: Option<(u32, u64)>,
     /// BR/EDR: the peer's IO capability.
     pub peer_io: u8,
+    /// LE HID: the battery level the device reported (percent).
+    pub battery: Option<u8>,
 }
 
 impl Link {
@@ -63,6 +65,7 @@ impl Link {
             hid: HidState::default(),
             pairing: None,
             peer_io: 0xff,
+            battery: None,
         }
     }
 }
@@ -258,6 +261,14 @@ impl Host {
         }
     }
 
+    /// The battery level a connected device reported (percent).
+    pub fn battery(&self, addr: &Addr) -> Option<u8> {
+        self.links
+            .iter()
+            .find(|l| l.id_addr == *addr || l.addr == *addr)
+            .and_then(|l| l.battery)
+    }
+
     /// Whether a device's keys / buttons reach the input sink now.
     pub fn input_from(&self, addr: &Addr) -> bool {
         self.links
@@ -333,6 +344,10 @@ impl Host {
                 Note::Keyboard(r) => self.report(i, InputKind::Keyboard, &r),
                 Note::Mouse(r) => self.report(i, InputKind::Mouse, &r),
                 Note::Failed(_) => {}
+                Note::Battery(level) => {
+                    self.links[i].battery = Some(level);
+                    self.up.push(Up::Changed);
+                }
             }
         }
     }

@@ -63,6 +63,13 @@ pub enum Change {
         /// Version of the package.
         version: String,
     },
+    /// Going back to the version before the last update (`launcher.rollback`): always asked.
+    Rollback {
+        /// App id.
+        app: String,
+        /// The version it goes back to.
+        version: String,
+    },
     /// Removing an app or language pack.
     Remove {
         /// App id or language tag.
@@ -95,6 +102,10 @@ impl Change {
             ),
             Self::Widen { app, version } => ActionSubject::new(
                 "launcher.confirm.update",
+                &[("app", app), ("version", version)],
+            ),
+            Self::Rollback { app, version } => ActionSubject::new(
+                "launcher.confirm.rollback",
                 &[("app", app), ("version", version)],
             ),
             Self::Remove { app, keep_data } => {
@@ -210,6 +221,7 @@ pub(crate) fn answer(request: IncomingRequest, launcher: &Arc<Launcher>) {
         let _ = match request.method() {
             "install" => crate::record::install(request, &launcher, Some(&asking)),
             "uninstall" => crate::record::uninstall(request, &launcher, Some(&asking)),
+            "rollback" => crate::record::rollback(request, &launcher, Some(&asking)),
             _ => request.fail(ErrorCode::UnknownMethod),
         };
     };

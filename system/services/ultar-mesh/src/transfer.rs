@@ -6,8 +6,10 @@ use crate::wire::{FileMeta, CHUNK};
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
+use std::os::unix::fs::FileExt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{mpsc, Arc};
 
 /// Largest file the mesh carries (4 GiB).
 pub const MAX_FILE: u64 = 4 * 1024 * 1024 * 1024;
@@ -55,25 +57,106 @@ fn name_of(path: &Path) -> &str {
 
 /// Size and hash of the open `file`, read from its start, under `name`.
 fn describe_file(file: &mut File, name: &str) -> std::io::Result<FileMeta> {
-    let size = file.metadata()?.len();
-    if !file.metadata()?.is_file() || size > MAX_FILE {
-        return Err(std::io::ErrorKind::InvalidInput.into());
-    }
-    file.seek(SeekFrom::Start(0))?;
-    let mut hash = Sha256::new();
-    let mut buffer = vec![0u8; CHUNK];
-    loop {
-        let n = file.read(&mut buffer)?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buffer[..n]);
-    }
+    let size = sendable_size(file)?;
+    let sha256 = hash_of(file, size, &AtomicBool::new(false))?;
     Ok(FileMeta {
         name: safe_name(name),
         size,
-        sha256: hex(&hash.finalize()),
+        sha256,
     })
+}
+
+/// The size of `file` if it is a regular file the mesh may carry.
+fn sendable_size(file: &File) -> std::io::Result<u64> {
+    let metadata = file.metadata()?;
+    if !metadata.is_file() || metadata.len() > MAX_FILE {
+        return Err(std::io::ErrorKind::InvalidInput.into());
+    }
+    Ok(metadata.len())
+}
+
+/// SHA-256 of the first `size` bytes of `file`, read at their offsets (the file's own
+/// position is not moved, so another handle of it may read meanwhile). `stop` ends it
+/// early with [`std::io::ErrorKind::Interrupted`]; a file that got shorter is an error.
+fn hash_of(file: &File, size: u64, stop: &AtomicBool) -> std::io::Result<String> {
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0u8; 16 * CHUNK];
+    let mut done = 0u64;
+    while done < size {
+        if stop.load(Ordering::Relaxed) {
+            return Err(std::io::ErrorKind::Interrupted.into());
+        }
+        let want = usize::try_from((size - done).min(buffer.len() as u64)).unwrap_or(CHUNK);
+        let n = file.read_at(&mut buffer[..want], done)?;
+        if n == 0 {
+            return Err(std::io::ErrorKind::UnexpectedEof.into());
+        }
+        hash.update(&buffer[..n]);
+        done += n as u64;
+    }
+    Ok(hex(&hash.finalize()))
+}
+
+/// Files up to this size are hashed at once, in the service loop (a few milliseconds);
+/// a larger one in a thread of its own, so a 4-GiB file does not hold the service up
+/// (`docs/OFFEN-PLAN.md` 6.11).
+pub const HASH_AT_ONCE: u64 = 8 * 1024 * 1024;
+
+/// A file to send, ready or still being hashed.
+#[derive(Debug)]
+pub enum Prepared {
+    /// Hashed; it can be announced.
+    Ready(Outgoing),
+    /// Its hash is being computed in a thread ([`Hashing::poll`]).
+    Hashing(Hashing),
+}
+
+impl Prepared {
+    /// The name the file is announced under.
+    pub fn name(&self) -> String {
+        match self {
+            Self::Ready(file) => file.meta.name.clone(),
+            Self::Hashing(hashing) => safe_name(&hashing.name),
+        }
+    }
+}
+
+/// A large file whose hash a thread computes. Dropped before it is done, the thread
+/// stops at its next piece.
+#[derive(Debug)]
+pub struct Hashing {
+    file: Option<File>,
+    name: String,
+    size: u64,
+    result: mpsc::Receiver<std::io::Result<String>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Hashing {
+    /// `None` while the thread is still hashing; then the file ready to send, or why it
+    /// cannot be sent (unreadable, changed in size, the thread is gone).
+    pub fn poll(&mut self) -> Option<std::io::Result<Outgoing>> {
+        let sha256 = match self.result.try_recv() {
+            Ok(result) => result,
+            Err(mpsc::TryRecvError::Empty) => return None,
+            Err(mpsc::TryRecvError::Disconnected) => Err(std::io::ErrorKind::BrokenPipe.into()),
+        };
+        let file = self.file.take()?;
+        Some(sha256.map(|sha256| Outgoing {
+            file,
+            meta: FileMeta {
+                name: safe_name(&self.name),
+                size: self.size,
+                sha256,
+            },
+        }))
+    }
+}
+
+impl Drop for Hashing {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
 }
 
 /// Number of pieces a file of `size` bytes has (an empty file has one empty piece).
@@ -100,6 +183,40 @@ impl Outgoing {
     pub fn from_file(mut file: File, name: &str) -> std::io::Result<Self> {
         let meta = describe_file(&mut file, name)?;
         Ok(Self { file, meta })
+    }
+
+    /// Like [`Outgoing::open`], hashing a file larger than `at_once` bytes in a thread.
+    pub fn prepare_path(path: &Path, at_once: u64) -> std::io::Result<Prepared> {
+        Self::prepare(File::open(path)?, name_of(path), at_once)
+    }
+
+    /// Like [`Outgoing::from_file`], hashing a file larger than `at_once` bytes in a
+    /// thread ([`Prepared::Hashing`]) instead of in the caller's loop.
+    pub fn prepare(file: File, name: &str, at_once: u64) -> std::io::Result<Prepared> {
+        let size = sendable_size(&file)?;
+        if size <= at_once {
+            return Self::from_file(file, name).map(Prepared::Ready);
+        }
+        let reader = file.try_clone()?;
+        let stop = Arc::new(AtomicBool::new(false));
+        let (tell, result) = mpsc::sync_channel(1);
+        let halt = Arc::clone(&stop);
+        let spawned = std::thread::Builder::new()
+            .name("mesh-hash".into())
+            .spawn(move || {
+                let _ = tell.send(hash_of(&reader, size, &halt));
+            });
+        if spawned.is_err() {
+            // no thread to be had: hashed here, as before
+            return Self::from_file(file, name).map(Prepared::Ready);
+        }
+        Ok(Prepared::Hashing(Hashing {
+            file: Some(file),
+            name: name.to_owned(),
+            size,
+            result,
+            stop,
+        }))
     }
 
     /// Piece `index`; `None` past the end.
