@@ -1638,3 +1638,29 @@ impl = "platform/ultar-desktop/src/view/helper.rs + src/shell/helper.rs"
 test = "platform/ultar-desktop/tests/helper.rs"
 boards = "HelperConfirm:1, HelperSheet:1"
 note = ""
+
+# 4.1c – the camera's microphone (boards CameraMic, CompactCameraMic; approved 21.12.2026)
+[action."camera.mode"]
+status = "different"
+impl = "apps/ultar-camera/src/app.rs (Tabs camera.mode)"
+test = "apps/ultar-camera/tests/{window,video_sound}.rs"
+boards = "CameraMic:3, CompactCameraMic:3"
+note = "click proven; the app has a fourth tab (QR code) and draws tabs, not round radio buttons"
+[action."camera.record"]
+status = "different"
+impl = "apps/ultar-camera/src/app.rs (button camera.record / camera.stop), app_work.rs begin_recording"
+test = "apps/ultar-camera/tests/video_sound.rs (the_board_clicks_record_and_name_a_silent_video)"
+boards = "CameraMic:1, CompactCameraMic:1"
+note = "click proven (question, then recording; after no the line says \"video without sound\"); the button is a text button, not the round red one of the board"
+[action."perm.allow"]
+status = "ok"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
+test = "platform/ultar-desktop/tests/mic_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "CameraMic:1, CompactCameraMic:1"
+note = "answers AllowAlways (kept by ultar-audiod, taken back in Settings › Apps)"
+[action."perm.deny"]
+status = "different"
+impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dialog/questions.rs (two_choices)"
+test = "platform/ultar-desktop/tests/mic_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
+boards = "CameraMic:1, CompactCameraMic:1"
+note = "the board shows \"Don't allow\" with the accessible name \"Don't allow: video without sound\"; the button shows the whole name"

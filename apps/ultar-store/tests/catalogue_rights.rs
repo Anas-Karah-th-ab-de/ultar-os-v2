@@ -118,3 +118,89 @@ fn every_permission_an_entry_shows_has_a_name_in_every_language() {
         }
     }
 }
+
+/// The manifest's `network` value of app `id` (`None`: no app of this repository, or no value).
+fn network_of(id: &str) -> Option<Option<String>> {
+    for dir in std::fs::read_dir(root().join("apps")).ok()? {
+        let path = dir.ok()?.path().join("ultar-app.toml");
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            continue;
+        };
+        let manifest: toml::Value = toml::from_str(&text).expect("manifest is TOML");
+        if manifest.get("id").and_then(|v| v.as_str()) != Some(id) {
+            continue;
+        }
+        let value = manifest
+            .get("permissions")
+            .and_then(|p| p.get("network"))
+            .and_then(|v| v.as_str())
+            .map(str::to_owned);
+        return Some(value);
+    }
+    None
+}
+
+/// „Kein Internet“ (OFFEN-PLAN 11.24, the owner's decision of 21.12.2026): an app that never
+/// goes to the internet shows the right `network.none` instead of „Netzwerk“. The entry may say
+/// so only of an app whose manifest declares no network (`none` or nothing) – an app that may go
+/// out declares `network`, which `network.none` does not cover, so the Store would refuse it –
+/// and never both at once.
+#[test]
+fn no_internet_is_shown_only_for_apps_without_network() {
+    let dir = root().join("tools/release/catalog");
+    let mut offline = 0;
+    for file in std::fs::read_dir(&dir).unwrap() {
+        let path = file.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let Some((id, shown)) = entry(&text) else {
+            continue;
+        };
+        if !shown.iter().any(|p| p == "network.none") {
+            continue;
+        }
+        assert!(
+            !shown.iter().any(|p| p == "network"),
+            "{}: shows both network and network.none",
+            path.display()
+        );
+        if let Some(network) = network_of(&id) {
+            assert!(
+                matches!(network.as_deref(), None | Some("none")),
+                "{}: {id} declares network = {network:?} but the entry says „no internet“",
+                path.display()
+            );
+        }
+        // the reason still says it in words (never a reason that speaks of a connection)
+        assert!(text.contains("Does not connect to the internet"), "{id}");
+        offline += 1;
+    }
+    assert!(offline >= 10, "only {offline} offline apps found");
+    // and no entry calls an offline app's right „Network“ any more
+    for file in std::fs::read_dir(&dir).unwrap() {
+        let text = std::fs::read_to_string(file.unwrap().path()).unwrap();
+        let blocks: Vec<&str> = text.split("[[app.permissions]]").collect();
+        for block in blocks.iter().skip(1) {
+            let network = block.lines().any(|l| l.trim() == "id = \"network\"");
+            assert!(
+                !(network && block.contains("Does not connect to the internet")),
+                "an offline app still shows „Network“: {block}"
+            );
+        }
+    }
+}
+
+/// The name the Store shows for it, in every language of the system.
+#[test]
+fn no_internet_reads_as_such_in_every_language() {
+    use ultar_i18n::Lang;
+    for (lang, want) in [
+        (Lang::De, "Kein Internet"),
+        (Lang::En, "No internet"),
+        (Lang::Ar, "بلا إنترنت"),
+    ] {
+        let tr = ultar_store::i18n::translator(lang).unwrap();
+        assert_eq!(tr.t("store.perm.network.none"), want, "{lang:?}");
+        // the right of apps that do go out keeps its name
+        assert_ne!(tr.t("store.perm.network"), want, "{lang:?}");
+    }
+}

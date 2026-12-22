@@ -3,6 +3,7 @@
 //! browser sends reaches the engine, what the engine reports and paints reaches the browser.
 
 pub(crate) mod fake;
+mod page;
 
 use crate::engine::Happened;
 use crate::host::Host;

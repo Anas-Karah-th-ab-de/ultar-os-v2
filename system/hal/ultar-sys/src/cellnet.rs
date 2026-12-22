@@ -1,9 +1,10 @@
-//! What a program needs to build a cell **around itself** with a private network (the page cell
-//! of the browser's engine host, `external/servo-host`): a user namespace when it is not root, the
+//! What a program needs to build a cell **around itself** with a private network (written for the
+//! page cell of the former Servo engine host, removed 21.12.2026; `ultar-init` brings up `lo` with
+//! [`set_link_up`]): a user namespace when it is not root, the
 //! loopback device of a fresh network namespace brought up, and the capabilities given up.
 //!
 //! Linux only. The Ultar kernel has no network namespace (`unshare(CLONE_NEWNET)` answers
-//! `EINVAL`, see `docs/integration/servo-cell.md`), so callers there stop at the namespaces and
+//! `EINVAL`), so callers there stop at the namespaces and
 //! never get as far as these calls.
 
 use crate::{raw, Errno};

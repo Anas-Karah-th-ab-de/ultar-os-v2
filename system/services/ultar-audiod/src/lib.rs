@@ -17,6 +17,7 @@ pub mod conn;
 pub mod device;
 pub mod engine;
 pub mod inputs;
+pub mod mic_apps;
 pub mod mix;
 pub mod mixer;
 pub mod nodecards;

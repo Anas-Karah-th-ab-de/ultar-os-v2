@@ -80,3 +80,26 @@ fn the_settings_service_follows_the_person_told_by_the_session_service_only() {
     assert!(policy.may_publish(&id("system.sessiond"), "session.state"));
     assert!(!policy.may_publish(&id("app.settings"), "session.state"));
 }
+
+/// The camera's microphone (OFFEN-PLAN 4.1c): only the camera app asks for it
+/// (`audio.prepare_mic`), it never holds `audio.capture` itself (no microphone over the bus),
+/// `app.camera.mic` says it may record at all, and only the sound service asks the person.
+#[test]
+fn only_the_camera_asks_for_the_microphone_and_never_records_over_the_bus() {
+    let policy = policy();
+    for who in identities() {
+        let camera = who.as_str() == "app.camera";
+        assert_eq!(
+            policy.may_call(&who, "audio", "prepare_mic"),
+            camera,
+            "{who} prepare_mic"
+        );
+    }
+    let camera = id("app.camera");
+    assert!(!policy.may_call(&camera, "audio", "capture"));
+    assert!(!policy.may_subscribe(&camera, &Pattern::parse("audio.mic").unwrap()));
+    assert!(policy.may_call(&id("app.camera.mic"), "audio", "capture"));
+    assert!(policy.may_call(&id("system.audiod"), "sysdialog", "permission"));
+    // no other app gets a microphone rule of its own by this
+    assert!(!policy.may_call(&id("app.acme.notes.mic"), "audio", "capture"));
+}

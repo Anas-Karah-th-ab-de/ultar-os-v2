@@ -138,11 +138,6 @@ NEW = {
     # Browser (9.16)
     'browser.menu': ('Opens the browser menu below the button (Alt+F); a second click or Esc closes it.', '9.16'),
     'browser.zoom': ('Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %.', '9.16'),
-    # Camera and the system question (4.1c)
-    'camera.mode': ('Chooses what the camera is used for: photo, video, document.', '4.1c'),
-    'camera.record': ('Starts or stops the video. The first time, the system asks whether the camera may use the microphone.', '4.1c'),
-    'perm.allow': ('System question: allows the app this right; it can be taken back in Settings › Privacy and security.', '4.1c'),
-    'perm.deny': ('System question: refuses; the video is recorded without sound and the app says so.', '4.1c'),
     # Installer: repair keeping the data (P5.7, SEC-7; draft, approval open)
     'installer.repair.confirm': ('Repair: the disk name typed again confirms that the system is rewritten; the data partition and the partition table stay untouched.', 'P5.7'),
 }
@@ -712,34 +707,6 @@ bmenu = panel(mitem('New tab', 'plus', 'Ctrl+T', chevrons=True) + mitem('New pri
 bw = window(40, 16, 280, 168, 'Ultar Browser', btabs + baddr + page_, z=2)
 done('Ultar OS – browser menu', W, H, bw + popup_at(bmenu, 32, 246) + bottombar(running=(('browser', 1),), active='browser', usb=False),
      '9.16 · B23', 'Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`)')
-
-# =====================================================================================================
-# 4.1c – Kamera: Systemfrage „Mikrofon“ beim ersten Videoaufnehmen
-# =====================================================================================================
-def cam_modes(active):
-    return radiogroup(L('فيمَ تُستخدم الكاميرا', 'What the camera is for'), ''.join(
-        f'<button role="radio" aria-checked="{"true" if k == active else "false"}"{act("camera.mode", n)}{"" if k == active else " tabindex=\"-1\""} style="height: {tgt}; padding: 0 {s3}; border-radius: {r_round}; background: {t.hover if k == active else "transparent"}; font-weight: {w6 if k == active else w4}">{tx(n)}</button>'
-        for k, n in (('photo', L('صورة', 'Photo')), ('video', L('فيديو', 'Video')), ('doc', L('مستند', 'Document')))))
-def viewfinder():
-    return f'<div aria-hidden="true" style="flex: 1; min-height: 0; border-radius: {r_card}; background: {t.raised}; border: {HAIR} solid {t.line}; display: flex; align-items: center; justify-content: center; color: {t.mute}">{ic("video")}</div>'
-def rec_button():
-    lab = L('بدء تسجيل الفيديو', 'Start recording')
-    return f'<button{act("camera.record", lab)} aria-label="{lab}" style="width: {g(16)}; height: {g(16)}; border-radius: {r_round}; border: {RING} solid {t.text}; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center"><span style="width: {g(10)}; height: {g(10)}; border-radius: {r_round}; background: {t.danger}"></span></button>'
-draft('CompactCameraMic')
-cam = (f'<div style="display: flex; justify-content: center">{cam_modes("video")}</div>' + viewfinder() + f'<div style="display: flex; justify-content: center; padding: {s2} 0">{rec_button()}</div>')
-ask = bottom_sheet('السماح للكاميرا باستخدام الميكروفون؟', f'<div style="display: flex; align-items: center; gap: {s3}">{lead("mic")}<div style="flex: 1">{h2("السماح للكاميرا باستخدام الميكروفون؟", f20)}</div></div>'
-                   + sub('لتسجيل الصوت مع الفيديو. يظهر مؤشّر الميكروفون في شريط الحالة ما دام التسجيل جارياً.')
-                   + system_line('سؤال من النظام · يمكنك تغيير ذلك في الإعدادات › الخصوصية والأمان')
-                   + big('السماح', 'perm.allow', 'primary', icon='mic') + big('عدم السماح', 'perm.deny', name='عدم السماح: فيديو بلا صوت'))
-done('الهاتف – الكاميرا والميكروفون', PW, PH, statusbar() + screen(apptitle('الكاميرا') + cam) + gesturebar() + ask,
-     '4.1c', 'Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (Entscheidung 21.12.), Ablehnen = Video ohne Ton')
-
-draft('CameraMic', 'light', False)
-cam2 = main_(f'<div style="display: flex; justify-content: center">{cam_modes("video")}</div>' + viewfinder() + f'<div style="display: flex; justify-content: center">{rec_button()}</div>')
-q = dialog('Allow Camera to use the microphone?', 'To record sound with the video. The microphone indicator shows in the bar while recording.',
-           button('Don\'t allow', 'perm.deny', name='Don\'t allow: video without sound') + button('Allow', 'perm.allow', 'primary', icon='mic'),
-           live=f'<div style="display: flex; align-items: center; gap: {s2}; font-size: {f12}; color: {t.mute}">{ic("lock", True)}<span>Question of the system · change it later in Settings › Privacy and security</span></div>')
-done('Camera – microphone', W, H, appwindow('Camera', cam2, overlay=q), '4.1c', 'Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems')
 
 # =====================================================================================================
 # checks, layout, click list, index

@@ -2252,6 +2252,33 @@ Total: **1114 clickable elements on 37 boards**, 199 distinct actions, 72 of the
 | 16 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
 | 17 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
 
+## CompactCameraMic (8)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | صورة | `camera.mode` | Chooses what the camera is used for: photo, video, document. | 4.1c |
+| 2 | فيديو | `camera.mode` | Chooses what the camera is used for: photo, video, document. | 4.1c |
+| 3 | مستند | `camera.mode` | Chooses what the camera is used for: photo, video, document. | 4.1c |
+| 4 | بدء تسجيل الفيديو | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | 4.1c |
+| 5 | السماح | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Apps. | 4.1c |
+| 6 | عدم السماح: فيديو بلا صوت | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | 4.1c |
+| 7 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 8 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+
+## CameraMic (9)
+
+| # | Element (accessible name) | Action | What it does | Ref |
+|---|---|---|---|---|
+| 1 | Photo | `camera.mode` | Chooses what the camera is used for: photo, video, document. | 4.1c |
+| 2 | Video | `camera.mode` | Chooses what the camera is used for: photo, video, document. | 4.1c |
+| 3 | Document | `camera.mode` | Chooses what the camera is used for: photo, video, document. | 4.1c |
+| 4 | Start recording | `camera.record` | Starts or stops the video. The first time, the system asks whether the camera may use the microphone. | 4.1c |
+| 5 | Don't allow: video without sound | `perm.deny` | System question: refuses; the video is recorded without sound and the app says so. | 4.1c |
+| 6 | Allow | `perm.allow` | System question: allows the app this right; it can be taken back in Settings › Apps. | 4.1c |
+| 7 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 8 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 9 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.

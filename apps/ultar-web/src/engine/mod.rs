@@ -1,10 +1,11 @@
 //! The engine interface: the browser core talks to a web engine only through [`WebEngine`].
-//! Engines: [`remote::RemoteEngine`] (WPE WebKit in its own cell),
+//! Engines: [`remote::RemoteEngine`] (WPE WebKit in its own process, the only full engine since
+//! Servo was given up on 21.12.2026),
 //! [`offline::OfflineEngine`] (no engine installed: the window works, pages fail) and
-//! [`test_engine::TestEngine`] (headless tests). A Servo engine (DESKTOP-SPEC §11) can
-//! implement the same trait.
+//! [`test_engine::TestEngine`] (headless tests).
 
 pub mod offline;
+pub mod page_ui;
 pub mod reader;
 pub mod remote;
 pub mod test_engine;
@@ -14,7 +15,7 @@ use std::os::fd::BorrowedFd;
 use std::time::Duration;
 
 /// A tab of the engine (one web view).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Default)]
 pub struct TabId(pub u32);
 
 /// A pending permission request.
@@ -262,6 +263,24 @@ pub enum EngineEvent {
         /// field of the page has the focus.
         field: Option<u8>,
     },
+    /// The page asks the person something (OFFEN-PLAN 2.10b): answer with
+    /// [`WebEngine::answer_page`].
+    PageAsk {
+        /// Tab.
+        tab: TabId,
+        /// Request (counted apart from permission requests).
+        request: RequestId,
+        /// What.
+        ask: page_ui::PageAsk,
+    },
+    /// The page's context menu is asked for (secondary click, menu key).
+    PageContext(page_ui::PageContext),
+    /// What a page copied ("Copy" in its context menu, Ctrl+C): text for the system's
+    /// clipboard, at most [`page_ui::MAX_COPIED`] bytes.
+    Copied {
+        /// The text.
+        text: String,
+    },
 }
 
 /// Number of kinds a text field can have: the codes of `ultar-ime` (`Purpose::code`: 0 text,
@@ -338,6 +357,24 @@ pub trait WebEngine {
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError>;
     /// Answers a permission request.
     fn answer_permission(&mut self, request: RequestId, allow: bool) -> Result<(), EngineError>;
+    /// Answers a question of the page ([`EngineEvent::PageAsk`]). An engine that asks none
+    /// has nothing to answer.
+    fn answer_page(
+        &mut self,
+        _request: RequestId,
+        _answer: page_ui::PageAnswer,
+    ) -> Result<(), EngineError> {
+        Ok(())
+    }
+    /// An editing command for the page's focused field or selection (its context menu).
+    fn edit(&mut self, _tab: TabId, _command: page_ui::EditCommand) -> Result<(), EngineError> {
+        Ok(())
+    }
+    /// Downloads an address of the tab's page (the context menu's "save picture"); it comes
+    /// back as an ordinary download. `false`: this engine cannot.
+    fn download(&mut self, _tab: TabId, _url: &str) -> Result<bool, EngineError> {
+        Ok(false)
+    }
     /// Cancels a running download (the partial file is removed).
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError>;
     /// Waits up to `timeout` for events and returns them (empty on timeout).

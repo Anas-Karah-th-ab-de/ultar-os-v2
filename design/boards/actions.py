@@ -262,4 +262,9 @@ ACTIONS = {
  'store.more': ('Compact: menu of the Store areas that do not fit as tabs: Install from a file, Offline sources, Account.', N),
  'store.back': ('Returns from the app page to the list it was opened from, at the same scroll position.', N),
  'store.install': ('Install → progress ring with percent on the button, Cancel next to it → "Open" and "Remove". Asks for nothing when the rights are only those shown on the page.', '§7.3'),
+ # 4.1c: the camera's microphone (boards CameraMic, CompactCameraMic; approved 21.12.2026, TAF-1)
+ 'camera.mode': ('Chooses what the camera is used for: photo, video, document.', '4.1c'),
+ 'camera.record': ('Starts or stops the video. The first time, the system asks whether the camera may use the microphone.', '4.1c'),
+ 'perm.allow': ('System question: allows the app this right; it can be taken back in Settings › Apps.', '4.1c'),
+ 'perm.deny': ('System question: refuses; the video is recorded without sound and the app says so.', '4.1c'),
 }

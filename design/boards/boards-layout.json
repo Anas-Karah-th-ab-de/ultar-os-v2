@@ -376,5 +376,19 @@
   "w": 1440,
   "h": 900,
   "title": "Helfer · Gefährliches wartet auf die Bestätigung der Person (Systemdialog); eigene Schalter bleiben für den Helfer zu"
+ },
+ "CompactCameraMic.dc.html": {
+  "x": 0,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (4.1c, Entscheidung 21.12.), Ablehnen = Video ohne Ton"
+ },
+ "CameraMic.dc.html": {
+  "x": 440,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems (4.1c)"
  }
 }

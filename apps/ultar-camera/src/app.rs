@@ -85,6 +85,8 @@ pub enum Notice {
     Copied,
     /// Settings were asked to pair with the device whose code (in two groups) was read.
     Pairing(String),
+    /// The microphone is being asked for (the system dialog may be open); recording follows.
+    AskingMic,
 }
 
 /// The launcher id of Settings, which pairs after the person confirmed.
@@ -124,11 +126,11 @@ pub(crate) struct Nodes {
 /// A recording that runs.
 pub(crate) struct Recording {
     pub(crate) recorder: Recorder<std::fs::File>,
-    /// The sound of the recording, while the sound server gives it (4.1c).
-    pub(crate) mic: Option<Box<dyn crate::video::Microphone>>,
     pub(crate) part: std::path::PathBuf,
     pub(crate) path: std::path::PathBuf,
     pub(crate) since: std::time::Instant,
+    /// The microphone, while the person allows it and the stream lasts.
+    pub(crate) mic: Option<Box<dyn crate::mic::Mic>>,
 }
 
 /// The newest picture of the camera.
@@ -163,6 +165,8 @@ pub struct CameraApp {
     pub(crate) rec: Option<Recording>,
     pub(crate) wish: Option<Wish>,
     pub(crate) shots: crate::app_gallery::Shots,
+    /// The microphone for the sound of videos.
+    pub(crate) mic: crate::mic::MicSide,
 }
 
 /// A bar of controls above or below the picture.
@@ -225,10 +229,23 @@ impl CameraApp {
             rec: None,
             wish: None,
             shots: crate::app_gallery::Shots::default(),
+            mic: crate::mic::MicSide::default(),
         };
         app.shots.refresh(&app.places, false);
         app.rebuild()?;
         Ok(app)
+    }
+
+    /// Videos with sound: `ask` asks for the microphone before a recording (the sound server
+    /// asks the person in the system dialog the first time).
+    pub fn with_mic(mut self, ask: crate::mic::MicAsk) -> Self {
+        self.mic.ask = Some(ask);
+        self
+    }
+
+    /// Whether the running recording records sound.
+    pub fn recording_sound(&self) -> bool {
+        self.rec.as_ref().is_some_and(|r| r.mic.is_some())
     }
 
     /// What the camera is used for now.
@@ -271,7 +288,8 @@ impl CameraApp {
         self.wish.take()
     }
 
-    pub(crate) fn notice_label(&self) -> Label {
+    /// What the line beside the buttons shows.
+    pub fn notice_label(&self) -> Label {
         match &self.notice {
             Notice::Ready => match (self.mode, &self.live.code) {
                 (Mode::Photo, _) => Label::key("camera.hint.photo"),
@@ -288,9 +306,18 @@ impl CameraApp {
             },
             Notice::Recording(secs) => {
                 let time = format!("{:02}:{:02}", secs / 60, secs % 60);
-                Label::key_with("camera.recording", &[("time", &time)])
+                // after "Don't allow" (or a microphone taken back) the line says so (board
+                // CameraMic: "video without sound")
+                let silent = self.mic.ask.is_some() && !self.recording_sound();
+                let key = if silent {
+                    "camera.recording.silent"
+                } else {
+                    "camera.recording"
+                };
+                Label::key_with(key, &[("time", &time)])
             }
             Notice::Copied => Label::key("camera.copied"),
+            Notice::AskingMic => Label::key("camera.mic.asking"),
             Notice::Pairing(code) => Label::key_with("camera.pair.opening", &[("code", code)]),
             Notice::Saved(name) => Label::key_with("camera.saved", &[("name", name)]),
             Notice::Page(n) => Label::key_count("camera.pages", "count", *n as i64),

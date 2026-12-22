@@ -56,8 +56,8 @@ pub struct HostConfig {
     pub proxy: Option<String>,
     /// The way out of an engine in a cell **without network**: the Unix socket of the browser's
     /// Tor client (`ultar_tor::Tor::unix_proxy`, in the engine's folder, see
-    /// `cell::proxy_socket`). Used with a cell instead of `proxy`; the host's relay inside the
-    /// cell leads Servo to it.
+    /// `cell::proxy_socket`). Used with a cell instead of `proxy`. The WPE host builds no cell
+    /// and refuses this option (OFFEN-PLAN 2.10: the page cell was the Servo host's).
     pub proxy_socket: Option<PathBuf>,
     /// The sound socket of the engine (`--audio-socket`): in a cell the relay's socket in the
     /// engine's folder, without a cell the browser's stream socket of the sound server.
@@ -468,6 +468,27 @@ impl WebEngine for RemoteEngine {
 
     fn answer_permission(&mut self, request: RequestId, allow: bool) -> Result<(), EngineError> {
         self.command(&Command::Permission(request, allow))
+    }
+
+    fn answer_page(
+        &mut self,
+        request: RequestId,
+        answer: super::page_ui::PageAnswer,
+    ) -> Result<(), EngineError> {
+        self.command(&Command::PageAnswer(request, answer))
+    }
+
+    fn edit(
+        &mut self,
+        tab: TabId,
+        command: super::page_ui::EditCommand,
+    ) -> Result<(), EngineError> {
+        self.tab_command(tab, Command::Edit(tab, command))
+    }
+
+    fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {
+        self.tab_command(tab, Command::Download(tab, url.to_owned()))?;
+        Ok(true)
     }
 
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError> {

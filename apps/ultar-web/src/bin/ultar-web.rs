@@ -1,9 +1,10 @@
 //! `ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR]
-//! [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]`
+//! [--filter FILE] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]`
 //!
-//! The Ultar Browser: connects to the compositor, starts the engine host in its cell and
-//! shows a window. The cell has no network; its only way out is the Tor client's Unix socket.
-//! `--no-cell` (development only) starts the engine host unconfined. `--dpad` (the TV image):
+//! The Ultar Browser: connects to the compositor, starts the engine host (WPE WebKit, the only
+//! full engine since 21.12.2026) and shows a window. The host confines itself (no new
+//! privileges, system call filter) and reaches the internet only through the browser's gate
+//! (through Tor when the browser's setting says so). `--dpad` (the TV image):
 //! a remote control operates the window (a text field is typed in after OK), and Up and Down
 //! go from link to link of a page in the reader engine. `--direct`
 //! (the TV box, the owner's choice there): pages go straight to the internet, without Tor. Where
@@ -20,7 +21,6 @@ use ultar_i18n::Lang;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
 use ultar_web::app::{Browser, FilesApp, Paths};
-use ultar_web::cell::CellSpec;
 use ultar_web::engine::offline::{Offline, OfflineEngine};
 use ultar_web::engine::reader::fetch::Route;
 use ultar_web::engine::reader::ReaderEngine;
@@ -38,7 +38,6 @@ struct Args {
     profile: Option<PathBuf>,
     downloads: Option<PathBuf>,
     filter: Option<PathBuf>,
-    no_cell: bool,
     lang: Option<Lang>,
     light: bool,
     private: bool,
@@ -63,7 +62,6 @@ fn parse() -> Option<Args> {
             "--downloads" => a.downloads = Some(it.next()?.into()),
             "--filter" => a.filter = Some(it.next()?.into()),
             "--lang" => a.lang = Some(Lang::parse(&it.next()?)?),
-            "--no-cell" => a.no_cell = true,
             "--light" => a.light = true,
             "--private" => a.private = true,
             "--dpad" => a.dpad = true,
@@ -95,80 +93,6 @@ fn fail(message: &dyn std::fmt::Display) -> ExitCode {
     ExitCode::from(1)
 }
 
-/// Starts the engine host in its cell; everything it fetches goes through the Tor client of this
-/// process. The cell has no network: the way out is a Unix socket of the Tor client in the
-/// engine's folder (mode 0600, no secret). `--no-cell` (development) uses the TCP port with its
-/// secret instead.
-/// A file or link left at the engine's socket path in the browser's own engine folder goes before
-/// the socket is made: kernels before 10.12.2026 turned a renamed socket into an empty regular file,
-/// which Tor rightly refuses to replace ("entity already exists" on every later start, Beelink).
-/// A directory stays and is refused by Tor. A link is removed itself, never followed.
-fn clear_stale_entry(path: &std::path::Path) -> std::io::Result<()> {
-    match std::fs::symlink_metadata(path) {
-        Ok(m) if m.is_file() || m.file_type().is_symlink() => std::fs::remove_file(path),
-        Ok(_) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(e),
-    }
-}
-
-fn start_engine(
-    a: &Args,
-    profile: &std::path::Path,
-    downloads: &std::path::Path,
-    tor: &ultar_tor::Tor,
-) -> Result<RemoteEngine, Box<dyn std::error::Error>> {
-    let program = a
-        .engine
-        .clone()
-        .unwrap_or_else(|| PathBuf::from(BUNDLE).join("libexec/ultar-web-engine"));
-    let bundle = program
-        .parent()
-        .and_then(|p| p.parent())
-        .map_or_else(|| PathBuf::from(BUNDLE), PathBuf::from);
-    // the engine's own folder: the only part of the profile its cell sees (not the Tor state)
-    let engine_dir = profile.join("engine");
-    std::fs::create_dir_all(&engine_dir)?;
-    let (cell, proxy, proxy_socket, audio_socket) = if a.no_cell {
-        let sound = PathBuf::from(ultar_web::media::relay::AUDIO_SOCKET);
-        (None, Some(tor.http_proxy_url()), None, Some(sound))
-    } else {
-        let socket = ultar_web::cell::proxy_socket(&engine_dir);
-        clear_stale_entry(&socket)?;
-        tor.unix_proxy(&socket)?;
-        // the page's sound: the cell sees only this socket, the browser forwards it to the
-        // sound server under its own user id
-        let sound = ultar_web::cell::audio_socket(&engine_dir);
-        let upstream = PathBuf::from(ultar_web::media::relay::AUDIO_SOCKET);
-        let sound = ultar_web::media::relay::spawn(&sound, upstream).map(|()| sound);
-        (
-            Some(CellSpec::page(&bundle, &engine_dir, downloads)?),
-            None,
-            Some(socket),
-            sound.ok(),
-        )
-    };
-    let mut agent = ultar_brand::release::Line::<160>::new();
-    ultar_brand::release::write_user_agent(&mut agent, "UltarWeb", env!("CARGO_PKG_VERSION"))?;
-    let config = HostConfig {
-        program,
-        cell,
-        profile: engine_dir,
-        downloads: downloads.to_path_buf(),
-        user_agent: agent.as_str().to_string(),
-        filter: a
-            .filter
-            .clone()
-            .or_else(|| Some(bundle.join("share/ultar-web/filter.json")).filter(|p| p.is_file())),
-        proxy,
-        proxy_socket,
-        audio_socket,
-        direct: false,
-        spatial: false,
-    };
-    Ok(RemoteEngine::start(&config)?)
-}
-
 fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
     let lang = a.lang.unwrap_or_else(Lang::from_env);
     let profile = a
@@ -193,7 +117,7 @@ fn start(a: Args) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 /// The way through Tor (the browser's setting `tor`): WPE WebKit through Tor's SOCKS port, else
-/// Servo, else the reader engine over Tor; without Tor no page goes out at all.
+/// the reader engine over Tor; without Tor no page goes out at all.
 fn start_tor(a: Args, lang: Lang, paths: Paths) -> Result<(), Box<dyn std::error::Error>> {
     let Paths { profile, downloads } = paths;
     // Pages go only through Tor (the persona of privacy::persona, the site never sees this
@@ -212,13 +136,8 @@ fn start_tor(a: Args, lang: Lang, paths: Paths) -> Result<(), Box<dyn std::error
         downloads: downloads.clone(),
     };
     let socks = ultar_web::privacy::gate::Socks::parse(&tor.proxy_url());
-    let full = match start_box_engine(&a, &paths, socks) {
-        Ok(engine) => Ok(engine),
-        Err(e) => {
-            let _ = writeln!(std::io::stderr(), "ultar-web: wpe engine: {e}");
-            start_engine(&a, &profile, &downloads, &tor)
-        }
-    };
+    // the only full engine is WPE WebKit (Servo was given up on 21.12.2026, OFFEN-PLAN 2.10)
+    let full = start_box_engine(&a, &paths, socks);
     match full {
         Ok(engine) => {
             // the evidence in the app's log that the page engine is there (device check list T1)
@@ -352,9 +271,12 @@ fn show<E: WebEngine>(
     // site permissions are asked in the system dialog (OFFEN-PLAN 7.11); without the bus
     // the launcher gave, every request is refused
     if let Some(bus) = std::env::var_os("ULTAR_BUS_SOCKET") {
-        browser = browser.with_asker(Box::new(ultar_web::app::ask::BusAsker::new(PathBuf::from(
-            bus,
-        ))));
+        let socket = PathBuf::from(bus);
+        // a page's file field: the Files window chooses, the file comes open (launcher.pick)
+        let picker = ultar_pick::Picker::connect(Some(&socket), "browser");
+        browser = browser
+            .with_asker(Box::new(ultar_web::app::ask::BusAsker::new(socket)))
+            .with_files(Box::new(ultar_web::app::page_ui::PickedFiles(picker)));
     }
     if a.private {
         browser.new_tab(true)?;
@@ -374,7 +296,7 @@ fn show<E: WebEngine>(
 
 fn main() -> ExitCode {
     let Some(args) = parse() else {
-        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--no-cell] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]");
+        let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]");
         return ExitCode::from(2);
     };
     match start(args) {

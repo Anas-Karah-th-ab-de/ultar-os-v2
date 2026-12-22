@@ -283,7 +283,7 @@ call     = ["auth.users", "auth.verify", "auth.set_secret", "auth.update_user", 
 # Files alone – docs/integration/file-picker.md).
 [[rule]]
 identity  = "app.settings"
-call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level"]
+call      = ["settings.list", "settings.get", "settings.set", "settings.confirm", "settings.revert", "devices.list", "devices.switch", "devices.rollback", "devices.rescan", "update.offline", "update.check", "update.download", "update.apply", "launcher.list", "launcher.permissions", "launcher.revoke", "launcher.candidates", "volumes.usage", "net.networks", "net.join", "net.disconnect", "net.forget", "net.known", "vpn.import", "vpn.set", "vpn.remove", "display.identify", "display.detect", "display.apply", "display.keep", "display.revert", "account.status", "account.sign_in", "account.sign_out", "account.create", "account.set_server", "account.set_service", "account.change_password", "account.delete", "account.device_sign_out", "account.device_remove", "account.users_list", "account.user_create", "account.user_rename", "account.user_picture", "account.user_password", "account.user_kind", "account.user_auto_login", "account.user_remove", "account.user_picture_get", "audio.set_volume", "audio.set_mute", "audio.outputs", "audio.set_output", "audio.inputs", "audio.set_input", "net.set_wifi", "net.set_airplane", "net.scan", "net.connect", "bluetooth.set", "bluetooth.devices", "bluetooth.connect", "bluetooth.disconnect", "bluetooth.scan", "bluetooth.pair", "bluetooth.forget", "net.set_ipv4", "foreign.list", "foreign.set_choices", "foreign.set_android", "foreign.remove", "foreign.runtime_state", "foreign.runtime_update", "launcher.start", "net.join_hidden", "net.saved", "net.set_auto_connect", "net.try_ipv4", "net.keep_ipv4", "net.revert_ipv4", "audio.app_streams", "audio.set_app_volume", "audio.watch_level", "audio.mic_apps", "audio.forget_mic"]
 subscribe = ["settings.changed", "settings.pending", "settings.pending_resolved", "devices.capabilities", "devices.driver_state", "net.wifi", "vpn.state", "display.outputs", "account.users", "account.state", "audio.state", "net.state", "bluetooth.state", "power.state", "update.progress", "foreign.changed", "foreign.progress", "files.picked", "net.ipv4_trial", "audio.level", "modem.summary"]
 
 # The Files app: a program file of another system (.deb, .exe, .msi, .apk) is inspected and
@@ -479,7 +479,8 @@ publish  = ["audio.state", "audio.mic", "audio.mic_state", "audio.streams", "aud
 # accessibility.mono_audio: both channels in every speaker (the sound server mixes them)
 subscribe = ["settings.changed"]
 # foreign.microphones: which apps from other systems the person allowed the microphone
-call     = ["settings.get", "launcher.list", "foreign.microphones"]
+# sysdialog.permission: asks the person whether a system app (the camera, audio.prepare_mic) may record
+call     = ["settings.get", "launcher.list", "foreign.microphones", "sysdialog.permission"]
 
 # System dialogs (815, shell work): offers `sysdialog` (permission and
 # administrator prompts; the services that ask translate nothing themselves)
@@ -756,7 +757,9 @@ subscribe = ["mesh.state", "mesh.view"]
 # (sysdialog.permission, OFFEN-PLAN 7.11); the dialog names the app by this identity.
 [[rule]]
 identity  = "app.browser"
-call      = ["audio.play", "sysdialog.permission"]
+# launcher.pick: the file of a page's file field, chosen in the Files window, handed over open
+# (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
+call      = ["audio.play", "sysdialog.permission", "launcher.pick"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]
@@ -890,9 +893,19 @@ call      = ["history.record"]
 # The camera has one way in (S23): the camera app and a video call wake the camera service
 # before they read its pictures from its socket (camera.prepare); neither opens the camera.
 # The camera app's gallery opens a photo in Images, a video in Media (launcher.start v2).
+# audio.prepare_mic: the sound of a video (OFFEN-PLAN 4.1c, the owner's decision of 21.12.2026).
+# Before its first recording the app asks the sound server for the microphone; the sound server
+# asks the person in the system dialog. `app.camera.mic` is no program: like `app.foreign.mic` it
+# says that the camera app may record at all, and the sound server then lets it record only while
+# the person allows it ("always" kept, "this time" until its streams end). The app itself has no
+# audio.capture: it cannot turn the microphone on over the bus, and no stream records without the yes.
 [[rule]]
 identity  = "app.camera"
-call      = ["camera.prepare", "launcher.start"]
+call      = ["camera.prepare", "launcher.start", "audio.prepare_mic"]
+
+[[rule]]
+identity  = "app.camera.mic"
+call      = ["audio.capture"]
 
 [[rule]]
 identity  = "system.calld"

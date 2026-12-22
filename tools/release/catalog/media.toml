@@ -29,7 +29,7 @@ ar = "يفتح ملفات الصوت والفيديو في الأماكن الت
 en = "Opens your sound and video files in the places you allowed, to play only"
 de = "Öffnet Ihre Ton- und Videodateien an den freigegebenen Orten, nur zum Abspielen"
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"

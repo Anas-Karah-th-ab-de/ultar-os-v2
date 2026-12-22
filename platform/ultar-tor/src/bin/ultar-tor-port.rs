@@ -3,8 +3,7 @@
 //! (with the secret) and the SOCKS address on standard output, and runs until standard input
 //! closes. With `--unix SOCKET` it also opens the Unix socket front (mode 0600, no secret) at
 //! that path and prints `unix:SOCKET` as a third line: the way out of an engine in a cell
-//! without network. Builders use it to test the browser's engine host through Tor
-//! (`scripts/build-servo-engine.sh --shot`).
+//! without network. Builders use it to try an engine host through Tor by hand.
 
 #![forbid(unsafe_code)]
 

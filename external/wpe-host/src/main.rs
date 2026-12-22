@@ -3,9 +3,9 @@
 //! **Area:** apps (area 7). Started only by the browser (`apps/ultar-web`,
 //! `engine::remote::RemoteEngine`) with the browser socket as standard input. Renders the pages
 //! of the browser's tabs with WPE WebKit (HTML, CSS, JavaScript) on the CPU, hands the pixels
-//! over as shared memory and speaks the protocol of `apps/ultar-web/src/ipc`. It is the full
-//! engine of devices whose graphics chip cannot run Servo's renderer (the TV box RK3128,
-//! `docs/integration/tv-box-rk3128.md`).
+//! over as shared memory and speaks the protocol of `apps/ultar-web/src/ipc`. It is the only full
+//! engine of the browser (Servo was given up on 21.12.2026, OFFEN-PLAN 2.10), on the TV box RK3128
+//! (`docs/integration/tv-box-rk3128.md`) and on the desktop.
 //!
 //! * **The way out is named by the browser:** a proxy (`--proxy`) or the direct route
 //!   (`--direct`, the TV box, which uses neither Tor nor a VPN). A host given neither refuses to
@@ -13,7 +13,7 @@
 //! * **Confined by itself** (`confine`): the kernel of the box gives no cell, so before WebKit
 //!   starts the host refuses to be root, gives up new privileges and puts a system call filter
 //!   on itself and everything it starts. It builds no cell and says so: it starts only with
-//!   `--no-cell`, and with the cell options of the Servo host it ends.
+//!   `--no-cell`, and with the cell options of a page cell (`--proxy-socket`, `--cell-…`) it ends.
 //! * **Pictures follow the browser:** WebKit renders the next picture of a tab only when the
 //!   browser has read the last one (`system/hal/ultar-hal-wpe`, `shim/uw_platform.c`).
 //! * **A remote control** (`--spatial`): arrow keys move the focus from link to link, OK

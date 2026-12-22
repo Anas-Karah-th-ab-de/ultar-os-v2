@@ -165,3 +165,15 @@ fn cancelled_is_no_answer_and_a_refusal_is_a_failure() {
     assert!(matches!(answer(&picker), Some(Picked::Open(..))));
     assert!(picker.take().is_none());
 }
+
+#[test]
+fn a_caller_that_must_answer_hears_of_a_cancel() {
+    let w = world("answered");
+    let picker = Picker::connect(Some(&w.dir.join("editor.sock")), "org.ultar.editor");
+    picker.ask_answered(Purpose::File, "files://cancel/".into());
+    assert!(matches!(answer(&picker), Some(Picked::Failed)));
+    // a chosen file arrives as with `ask`
+    picker.ask_answered(Purpose::File, String::new());
+    assert!(matches!(answer(&picker), Some(Picked::Open(..))));
+    assert!(picker.take().is_none());
+}

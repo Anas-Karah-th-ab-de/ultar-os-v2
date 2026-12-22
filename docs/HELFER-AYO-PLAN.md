@@ -69,7 +69,7 @@ Zustände (Randleuchten + Figur): **Ruhe** · **Hört zu** · **Denkt** · **Spr
 | H12 | **Mit Dateien sprechen**: PDF/Word/Excel/Text aus den Büro-Apps, lokaler Index, nur passende Abschnitte ans Modell; Größengrenze | `ultar-office` + agentd | Deskriptor über Bus | B6, Büro-Apps |
 | H13 | **Inkognito** (Schnelleinstellung + Super+Umschalt+P): kein Merken, keine Sicht, kein Verlauf; bei jedem Start aus | settingsd-Schlüssel `assistant.incognito` | – | H5, H3 |
 | H14 | **Charaktere**: 3 Stimmen/Tonlagen (ruhig-sachlich als Standard), wirkt nur auf Ton und Wortwahl, nie auf Rechte | agentd + voiced | – | H6 |
-| H15 | **Nachschlagen im Netz** (optional, nach Erlaubnis): über die Anonymitätsschicht des Browsers, Quelle auf der Karte | agentd + Browser | `web.lookup` | Browser (Servo) |
+| H15 | **Nachschlagen im Netz** (optional, nach Erlaubnis): über die Anonymitätsschicht des Browsers, Quelle auf der Karte | agentd + Browser | `web.lookup` | Browser (WPE) |
 
 ## 5. Reihenfolge (jede Stufe einzeln fertig, getestet, auf `main`)
 

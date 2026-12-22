@@ -181,6 +181,7 @@ store.cancel.go = Installation abbrechen
 
 store.perm.files = Dateien
 store.perm.network = Netzwerk
+store.perm.network.none = Kein Internet
 store.perm.printing = Drucken
 store.perm.camera = Kamera
 store.perm.microphone = Mikrofon

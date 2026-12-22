@@ -7,6 +7,7 @@ use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
+use ultar_web::engine::page_ui::{EditCommand, PageAnswer};
 use ultar_web::engine::{PointerInput, TabId};
 
 /// A rendered picture as WebKit hands it over: rows `stride` bytes apart.
@@ -194,5 +195,17 @@ impl Engine for Fake {
 
     fn cancel_download(&mut self, id: u32) {
         self.call(format!("cancel {id}"));
+    }
+
+    fn answer_page(&mut self, request: u32, answer: &PageAnswer) {
+        self.call(format!("page {request} {answer:?}"));
+    }
+
+    fn edit(&mut self, tab: TabId, command: EditCommand) {
+        self.call(format!("edit {} {command:?}", tab.0));
+    }
+
+    fn download(&mut self, tab: TabId, url: &str) {
+        self.call(format!("download {} {url}", tab.0));
     }
 }

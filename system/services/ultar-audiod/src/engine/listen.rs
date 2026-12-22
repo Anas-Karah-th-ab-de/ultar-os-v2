@@ -64,6 +64,18 @@ impl Engine {
         self.listeners.iter().filter_map(with).collect()
     }
 
+    /// The system apps that record only with the person's word (`app.<id>.mic` in the bus
+    /// policy, `audio.prepare_mic`): their id, their user id and who of them may record now.
+    pub fn app_mic_slots(&self) -> Vec<(String, Uid, Members)> {
+        let with = |l: &Lis| {
+            if l.profile.is_some() {
+                return None;
+            }
+            Some((l.app.clone()?, l.uid.clone(), l.mic.clone()?))
+        };
+        self.listeners.iter().filter_map(with).collect()
+    }
+
     /// Ends the recording of every app whose microphone the person took back.
     pub(super) fn end_revoked(&mut self) {
         for c in &mut self.conns {

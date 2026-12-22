@@ -91,6 +91,9 @@ impl<E: Engine> Host<E> {
                 self.engine.answer_permission(request, allow);
             }
             Command::CancelDownload(DownloadId(id)) => self.engine.cancel_download(id),
+            Command::PageAnswer(RequestId(request), answer) => {
+                self.engine.answer_page(request, &answer);
+            }
             Command::Quit => {}
             page => self.page_command(page),
         }
@@ -129,6 +132,8 @@ impl<E: Engine> Host<E> {
             Command::Pointer(tab, pointer) if known(&tab) => self.engine.pointer(tab, pointer),
             Command::Key(tab, key) if known(&tab) => self.engine.key(tab, input::key(key)),
             Command::Protection(tab, on) if known(&tab) => self.engine.protection(tab, on),
+            Command::Edit(tab, command) if known(&tab) => self.engine.edit(tab, command),
+            Command::Download(tab, url) if known(&tab) => self.engine.download(tab, &url),
             _ => {}
         }
     }
@@ -155,6 +160,7 @@ impl<E: Engine> Host<E> {
                 kind,
                 host,
             } => self.permission(tab, request, kind, host),
+            Happened::Page(event) => return self.page(event),
             plain => plain_event(plain),
         };
         match event {
@@ -165,6 +171,34 @@ impl<E: Engine> Host<E> {
             Some(event) => self.link.send(&HostEvent::Engine(event)),
             None => Ok(()),
         }
+    }
+
+    /// What a page asks (or its context menu) goes to the browser; a question of a tab the
+    /// browser closed meanwhile is answered "no" here, so the page does not wait for ever.
+    fn page(&mut self, event: EngineEvent) -> Result<(), LinkError> {
+        let tab = match &event {
+            EngineEvent::PageAsk { tab, .. } => *tab,
+            EngineEvent::PageContext(c) => c.tab,
+            // what a page copied belongs to no question: it goes to the browser as it is
+            EngineEvent::Copied { .. } => return self.link.send(&HostEvent::Engine(event)),
+            _ => return Ok(()),
+        };
+        if self.tabs.contains_key(&tab) {
+            return self.link.send(&HostEvent::Engine(event));
+        }
+        if let EngineEvent::PageAsk { request, ask, .. } = event {
+            use ultar_web::engine::page_ui::{PageAnswer, PageAsk};
+            let no = match ask {
+                PageAsk::Dialog { .. } => PageAnswer::Dialog {
+                    ok: false,
+                    text: String::new(),
+                },
+                PageAsk::Choose { .. } => PageAnswer::Choose(None),
+                PageAsk::Files { .. } => PageAnswer::Files(Vec::new()),
+            };
+            self.engine.answer_page(request.0, &no);
+        }
+        Ok(())
     }
 
     /// A permission request as the browser is asked; with nobody to ask it is refused at once.
@@ -316,7 +350,8 @@ fn plain_event(happened: Happened) -> Option<EngineEvent> {
         Happened::Socket
         | Happened::Frame { .. }
         | Happened::Permission { .. }
-        | Happened::DownloadAsked { .. } => return None,
+        | Happened::DownloadAsked { .. }
+        | Happened::Page(_) => return None,
     })
 }
 

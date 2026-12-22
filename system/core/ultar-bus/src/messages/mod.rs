@@ -56,6 +56,8 @@
 //! | `audio.streams` | topic | yes | audio service; only the launcher takes it (light sleep of apps) |
 //! | `audio.set_volume` / `set_mute` / `outputs` / `set_output` | calls | – | audio service |
 //! | `audio.app_streams` / `set_app_volume` / `watch_level` | calls | – | audio service (Settings, shell) |
+//! | `audio.prepare_mic` | call | – | an app that records only with the person's word (camera); the audio service asks the system dialog |
+//! | `audio.mic_apps` / `forget_mic` | calls | – | Settings › Apps: which system apps may record "always", taking it back |
 //! | `audio.level` | topic | no | audio service; only Settings and the shell take it |
 //! | `media.state` | topic | yes | media service (`ultar-mediad`) |
 //! | `media.command` | topic | no | media service |

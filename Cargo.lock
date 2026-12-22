@@ -10713,6 +10713,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal-system",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-playback",
  "ultar-surface",
  "ultar-tor",
@@ -11180,6 +11181,7 @@ version = "0.9.10"
 dependencies = [
  "ultar-audio-stream",
  "ultar-compositor",
+ "ultar-hal",
  "ultar-surface",
  "ultar-ui",
  "ultar-web",

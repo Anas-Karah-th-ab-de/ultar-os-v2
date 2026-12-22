@@ -8,6 +8,7 @@
 mod codec;
 mod host;
 mod messages;
+mod page_ui;
 
 pub use codec::{Reader, Writer, MAX_STRING};
 pub use host::{HostLink, LinkError};

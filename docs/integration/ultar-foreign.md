@@ -340,7 +340,10 @@ copy of the area with the area's apt (set-id bits removed, no device node left, 
 resolve). `OUT/linux` is the area with the component (`/etc/ultar-runtime` gets `android=<version>`),
 `OUT/linux-android-<version>-amd64.ext4` its image, with `ULTAR_PKG_KEY` a signed component
 `foreign.android-runtime-<version>-amd64.uap`. A self-test lets ART run a program of its own in the area
-(`OUT/hello.dex`, also used on the Ultar kernel).
+(`OUT/hello.dex`, also used on the Ultar kernel). Since 2026-12-21 (owner's decision, OFFEN-PLAN 2.18) a red or
+unbuilt self-test stops the script before the image, the component and any signature
+(`tools/foreign/art-selftest.sh`, tested by `tools/foreign/test-art-selftest.sh` in the CI job "gate"; Linux, a real
+run of the build script is still to come).
 
 What the component never has: Google services or any Play store; real device identities (ATL answers fixed
 values: the Android id `_totally_an_androidID`, manufacturer and model fixed, system properties
