@@ -133,9 +133,10 @@ patches = ["vulkan-vec-16.patch"]
 # `test-backend-ops` (tests) compares every GPU operation with the CPU – the tool to find a
 # wrong or hanging shader on Ultar. Examples are built too: `llama-speculative-simple` measures speculative decoding (MTP heads of
 # the model, draft models) without a server.
-# Processor: built for SSE4.2 only. The Ultar kernel does not save the wider registers (AVX) of a
-# program yet, so code using them is stopped there; the model runs on the GPU, the processor
-# only feeds it. To be widened when the kernel can (see docs/integration/intel-gt.md, G5).
+# Processor: built for SSE4.2 only. The Ultar kernel saves the AVX state of a program since
+# 2026-11-26 (docs/integration/kernel-xsave-unix-sockets.md, `avxtest` in ci.sh); an AVX2 build
+# waits for a measurement against this one on the Beelink (OFFEN-PLAN 3.17). The model runs on the
+# GPU, the processor only feeds it.
 # The C++ headers of the compiler must come before the C headers of the package below: the C++
 # library wraps <math.h>, and found in the other order the wrapper is skipped (signbit, isnan
 # are then missing). The first command asks the compiler where its C++ headers are.

@@ -251,6 +251,7 @@ fn install(package: &str) -> Command {
         app: "media".into(),
         path: package.into(),
         catalog_permissions: Some(vec!["files".into(), "network".into()]),
+        needs: None,
     }
 }
 
@@ -529,6 +530,7 @@ fn a_package_within_its_catalogue_entry_or_from_a_picked_file_is_kept() {
             "background".into(),
             "ui.capture".into(),
         ]),
+        needs: None,
     };
     assert_eq!(outcome(&run(&backend, shown)), Some(Ok(())));
     // a file the person picked has no catalogue entry to compare with
@@ -536,6 +538,7 @@ fn a_package_within_its_catalogue_entry_or_from_a_picked_file_is_kept() {
         app: "/media/stick/greedy-picked.uap".into(),
         path: "/media/stick/greedy-picked.uap".into(),
         catalog_permissions: None,
+        needs: None,
     };
     assert_eq!(outcome(&run(&backend, picked)), Some(Ok(())));
     let taken = lock(&UNINSTALLED);
@@ -543,3 +546,7 @@ fn a_package_within_its_catalogue_entry_or_from_a_picked_file_is_kept() {
         .iter()
         .any(|(app, _)| app == "shown" || app == "picked"));
 }
+
+/// OFFEN-PLAN 2.14: room asked before a download, the package of a cancelled installation.
+#[path = "space_bus/before.rs"]
+mod before;

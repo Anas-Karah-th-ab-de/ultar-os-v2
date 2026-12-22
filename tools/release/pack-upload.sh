@@ -43,6 +43,7 @@ if [ "$KIND" = apps ]; then
   bash tools/release/check-staging.sh "$DIR" >"$W/check.log" 2>&1 || { tail -20 "$W/check.log"; fail "check-staging"; }
   CHECKED="check-staging ok ($(wc -l <"$DIR/apps.tsv") apps installed and started)"
   cp "$DIR/apps.tsv" "$DIR/ultar-catalog.in.toml" "$W/"
+  [ ! -f "$DIR/remove.list" ] || cp "$DIR/remove.list" "$W/"
   while IFS=$'\t' read -r id ver role stem; do
     cp "$DIR/$stem.manifest.toml" "$DIR/$stem.payload.tar.gz" "$W/"
   done <"$DIR/apps.tsv"

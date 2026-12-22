@@ -58,10 +58,14 @@ qemu-system-x86_64 -machine q35 -m "${MEM:-1024}" -smp "${SMP:-2}" -cpu max -dis
   -serial "file:$LOG" -monitor none -daemonize -pidfile "$WORK/qemu.pid"
 QEMU=$(cat "$WORK/qemu.pid")
 
-SSHOPTS=(-p "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+# every client opens its own connection: a ControlMaster/ControlPersist of the runner's ~/.ssh/config would
+# carry later calls over the first, authenticated connection (a foreign key, a password, a closed access
+# would then seem to get in, and the last connection would never end)
+NOMUX=(-o ControlMaster=no -o ControlPath=none)
+SSHOPTS=("${NOMUX[@]}" -p "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
   -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR)
 SSH=(ssh "${SSHOPTS[@]}" root@127.0.0.1)
-SCP=(timeout 180 scp -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+SCP=(timeout 180 scp "${NOMUX[@]}" -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
   -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR)
 
 # 5. wait until the developer access is up and answers
@@ -140,7 +144,7 @@ else
 fi
 
 # d) sftp ls
-if printf 'ls /\nbye\n' | sftp -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes \
+if printf 'ls /\nbye\n' | sftp "${NOMUX[@]}" -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes \
      -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes root@127.0.0.1 > "$WORK/sftp.out" 2>/dev/null; then
   ok "sftp ls lists the root (e.g. $(grep -aoE '^/?(etc|bin|usr|tmp)' "$WORK/sftp.out" | head -1))"
 else
@@ -148,7 +152,7 @@ else
 fi
 
 # e) a different key is rejected (only the foreign key in the list – the good key must not ride along)
-if ssh -p "$PORT" -i "$FREMD" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+if ssh "${NOMUX[@]}" -p "$PORT" -i "$FREMD" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
      -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR \
      root@127.0.0.1 'true' >/dev/null 2>&1; then
   bad "a different key is rejected"
@@ -158,7 +162,7 @@ fi
 
 # f) password auth is rejected (no key, only password – the server offers no password method)
 if command -v sshpass >/dev/null 2>&1; then
-  if sshpass -p irgendeinpasswort ssh -p "$PORT" -o PreferredAuthentications=password \
+  if sshpass -p irgendeinpasswort ssh "${NOMUX[@]}" -p "$PORT" -o PreferredAuthentications=password \
        -o PubkeyAuthentication=no -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
        -o ConnectTimeout=10 -o LogLevel=ERROR root@127.0.0.1 'true' >/dev/null 2>&1; then
     bad "password auth is rejected"
@@ -166,7 +170,7 @@ if command -v sshpass >/dev/null 2>&1; then
     ok "password auth is rejected"
   fi
 else
-  if ssh -p "$PORT" -o PreferredAuthentications=password -o PubkeyAuthentication=no \
+  if ssh "${NOMUX[@]}" -p "$PORT" -o PreferredAuthentications=password -o PubkeyAuthentication=no \
        -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
        -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR root@127.0.0.1 'true' >/dev/null 2>&1; then
     bad "password auth is rejected (no sshpass: BatchMode+sperre)"
@@ -209,7 +213,7 @@ fi
   > "$WORK/liste.out" 2>&1 || true
 printf 'put %s /data/ultar/entwickler/authorized_keys\n' "$FREMD.pub" > "$WORK/put.batch"
 sftp_put=0
-sftp -b "$WORK/put.batch" -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+sftp -b "$WORK/put.batch" "${NOMUX[@]}" -P "$PORT" -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
   -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o LogLevel=ERROR root@127.0.0.1 >/dev/null 2>&1 && sftp_put=1
 if grep -q 'rc-ls=[1-9]' "$WORK/liste.out" && grep -q 'rc-liste=[1-9]' "$WORK/liste.out" \
    && grep -q 'rc-abbild=[1-9]' "$WORK/liste.out" && grep -q 'rc-schluessel=[1-9]' "$WORK/liste.out" && [ "$sftp_put" = 0 ]; then
@@ -217,7 +221,7 @@ if grep -q 'rc-ls=[1-9]' "$WORK/liste.out" && grep -q 'rc-liste=[1-9]' "$WORK/li
 else
   bad "key list reachable from a session ($(grep -a 'rc-' "$WORK/liste.out" | tr '\n' ' ') sftp_put=$sftp_put)"
 fi
-if ssh -p "$PORT" -i "$FREMD" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
+if ssh "${NOMUX[@]}" -p "$PORT" -i "$FREMD" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no \
      -o UserKnownHostsFile=/dev/null -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR \
      root@127.0.0.1 'true' >/dev/null 2>&1; then
   bad "the foreign key got in after a session tried to add it"

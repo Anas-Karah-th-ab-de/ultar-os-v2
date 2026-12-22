@@ -328,7 +328,8 @@ pub enum Event {
         token: u64,
     },
     /// The session was locked or unlocked (sent to shell and lock screen:
-    /// start the lock screen when it is missing).
+    /// start the lock screen when it is missing; and to the clipboard bridge,
+    /// which holds another device's entry until the session is unlocked).
     SessionLocked {
         /// Locked now.
         locked: bool,

@@ -1,6 +1,6 @@
 # System services behind the desktop shell and the Settings app
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
+Status: 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
 
 ## Purpose
 
@@ -374,11 +374,16 @@ Accounts:
 Network:
 - WPA3-Personal (SAE) is built (`system/core/ultar-netproto/src/wpa/sae.rs`, `ultar-netd/src/wifi/sae_join.rs`);
   DHCP on the wired link is built (`ultar-netd/src/wired.rs`). What runs on the device: `docs/integration/wlan.md`.
-- Not built, as recorded when written (unchecked on 4eee87dd): enterprise (802.1X), WEP/WPA1 (refused), PTK
-  rekeying inside a connection, hidden networks, IPv6 on Wi-Fi, the ARP check of an offered address (RFC 5227).
+- Hidden networks are built (`net.join_hidden`, the name is probed for in each scan;
+  `ultar-netd/src/wifi/hidden_tests.rs` 3 and `calls_saved` 1 – Linux, 2026-12-21).
+- Not built (checked against the code 2026-12-21): enterprise (802.1X), WEP/WPA1 (refused), PTK rekeying inside a
+  connection (`wpa/handshake.rs` takes message 1 after the handshake as no rekey), IPv6 on Wi-Fi, the ARP check of
+  an offered address (RFC 5227; the DHCP client works over UDP only – a probe needs a link-layer socket the
+  service does not have).
   Drivers without `CONTROL_PORT_OVER_NL80211` cannot run the handshake: join answers `Failed`.
 - VPN: one peer per tunnel, no kill switch, server names are resolved once at switch-on, no live reconfiguration.
-  Without a TUN device `vpn.state` says `available = false, NoTun`; whether the Ultar kernel has TUN today: unchecked.
+  Without a TUN device `vpn.state` says `available = false, NoTun`; the Ultar kernel has no TUN device (no
+  `/dev/net/tun` or `TUNSETIFF` in `kernel/`, 2026-12-21), so there the VPN reports `NoTun`.
 
 Bluetooth:
 - Audio devices are listed but not connected (`Device.audio_unsupported`; `pair`/`connect` answer `Unsupported`).
@@ -388,7 +393,24 @@ Bluetooth:
 - The kernel's xHCI driver works by polling: an open `hciN` is pumped on `read`/`poll` (every 8 ms while a reader
   waits).
 
+### `ultar-btd`: waiting and battery (2026-12-21)
+
+- The stack thread no longer wakes every 50 ms (OFFEN-PLAN 4.2b). It waits on the HCI transport and a wake pipe at
+  once (`ultar_hal_linux::bluetooth::{read_or_wake, Waker}`, both the user channel and the Ultar raw node), at most
+  until the host's next due time (`Host::next_due`: unanswered command, scan turns, name request, connection and
+  pairing time-outs) and never longer than 10 s (`runner::IDLE_MAX`). `Stack::command` wakes it through the pipe.
+  Test transports without a wake keep the old 50 ms look (`Transport::read_or_wake` default).
+- LE keyboards and mice: once input runs, the battery level is read once (Battery Service 0x180F, characteristic
+  0x2A19) if the device listed the service before its HID service; it is in the snapshot (`DeviceView::battery`), not
+  yet on the bus. A refusal or an odd answer ends only the battery reading, never the input (OFFEN-PLAN 4.2d).
+
 ## Verification
+
+`ultar-btd` `tests/idle.rs` (idle stack: at most 1 wait in 600 ms; counter-check with the fallback ≥ 6; a wish is
+answered at once), `tests/scan.rs` `the_next_due_time_follows_the_timers_of_the_host`, `stack::att::tests`
+(battery read, refused battery read keeps input), `ultar-hal-linux` `bluetooth::tests::a_wake_ends_the_wait_and_a_packet_wins`
+– Linux 2026-12-21. Not on the Ultar kernel or the device (wake-ups there: OFFEN-PLAN 4.2b).
+
 
 Scripts on the Ultar kernel in QEMU, all steps of `tools/kern-test/ci.sh`: `svc-e2e.sh` (`SVC: ALLES OK`),
 `dienste-e2e.sh` (`DIENSTE: ALLES OK`), `bt-e2e.sh` (`BT: ALLES OK`). Tests were not run again on 2026-12-05; the

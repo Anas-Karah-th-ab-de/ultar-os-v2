@@ -6,7 +6,8 @@
 //! the mesh ([`Copied`]); and it offers what another device copied as the local selection
 //! and gives its data when an app pastes. The compositor never tells it of a confidential
 //! copy (a password) and gives it nothing while the session is locked; this side drops
-//! such a change too. Without the compositor (or without the right) it keeps trying
+//! such a change too. An entry of another device that comes while the session is locked
+//! is held and offered when it is unlocked (the compositor says both, `SessionLocked`). Without the compositor (or without the right) it keeps trying
 //! quietly and the mesh simply shares nothing.
 
 use crate::clip_image;
@@ -176,6 +177,11 @@ struct Session {
     waiting: Option<Vec<String>>,
     /// Offsets of the transfers being served.
     serving: BTreeMap<u32, usize>,
+    /// The session is locked (`Event::SessionLocked`): the compositor takes no offer.
+    locked: bool,
+    /// Another device's entry that came while the session was locked: offered as soon as
+    /// it is unlocked (unless the entry was taken back or a newer one came).
+    held: Option<Offer>,
 }
 
 impl Session {
@@ -190,22 +196,46 @@ impl Session {
                 (CLIP_IMAGE_MIME, png)
             }
             Command::Clear => {
+                // An entry held while locked goes too.
+                self.held = None;
                 // Only what this side offered; a newer copy of the person stays.
-                if self.offer.take().is_some() {
+                if self.offer.take().is_some() && !self.locked {
                     client.bridge_set_selection(&[]).map_err(|_| ())?;
                 }
                 return Ok(());
             }
             _ => return Ok(()),
         };
-        client
-            .bridge_set_selection(&[mime.to_owned()])
-            .map_err(|_| ())?;
-        self.offer = Some(Offer {
+        let offer = Offer {
             mime: mime_static(mime),
             data,
-        });
+        };
+        if self.locked {
+            // the compositor takes no offer while locked: it waits for the unlock
+            self.held = Some(offer);
+            return Ok(());
+        }
+        self.offer_now(client, offer)
+    }
+
+    fn offer_now(&mut self, client: &mut Client, offer: Offer) -> Result<(), ()> {
+        client
+            .bridge_set_selection(&[offer.mime.to_owned()])
+            .map_err(|_| ())?;
+        self.offer = Some(offer);
         Ok(())
+    }
+
+    /// The session was locked or unlocked: a held entry is offered now.
+    fn session_locked(&mut self, client: &mut Client, locked: bool) -> Result<(), ()> {
+        self.locked = locked;
+        match self.held.take() {
+            Some(offer) if !locked => self.offer_now(client, offer),
+            held => {
+                self.held = held;
+                Ok(())
+            }
+        }
     }
 
     /// `Ok(false)`: the mesh does not listen any more.
@@ -222,6 +252,7 @@ impl Session {
             } => {
                 // The person copied something: an offer of another device is gone.
                 self.offer = None;
+                self.held = None;
                 self.waiting = None;
                 if !confidential {
                     self.start_read(client, mimes)?;
@@ -258,6 +289,7 @@ impl Session {
                 self.next(client)?;
             }
             Event::SendRequest { transfer, mime } => self.serve_chunk(client, transfer, &mime)?,
+            Event::SessionLocked { locked } => self.session_locked(client, locked)?,
             _ => {}
         }
         Ok(true)

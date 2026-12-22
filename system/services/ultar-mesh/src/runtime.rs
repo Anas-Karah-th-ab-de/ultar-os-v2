@@ -21,6 +21,9 @@ use ultar_bus::messages::mesh::{Capability, Right};
 pub const MAX_OUTPUT: usize = 16 * 1024;
 const ALIVE_EVERY: Duration = Duration::from_secs(2);
 
+/// How often the binding file is looked at for a withdrawn or replaced binding.
+pub const BINDING_LOOK: Duration = Duration::from_secs(2);
+
 /// A node with its channels.
 pub struct Runtime {
     /// The node.
@@ -33,6 +36,8 @@ pub struct Runtime {
     run: Option<Scheduler>,
     jobs: Option<PathBuf>,
     binding: Option<PathBuf>,
+    /// What the binding file held when it was last read, and when that was.
+    binding_seen: Option<(Option<crate::binding::Binding>, Instant)>,
     cell: Option<Arc<dyn JobCell>>,
     /// The jobs of other devices that run in a cell, by device and job id.
     lent: BTreeMap<(String, String), Lent>,
@@ -94,6 +99,7 @@ impl Runtime {
             run: None,
             jobs: None,
             binding: None,
+            binding_seen: None,
             cell: None,
             lent: BTreeMap::new(),
             tokens: 0,
@@ -120,7 +126,37 @@ impl Runtime {
     fn read_binding(&mut self) {
         if let Some(file) = &self.binding {
             let binding = crate::binding::Binding::read(file, &self.node.key);
-            self.node.set_binding(binding);
+            self.node.set_binding(binding.clone());
+            self.binding_seen = Some((binding, Instant::now()));
+        }
+    }
+
+    /// Looks at the binding file every [`BINDING_LOOK`]: when the account service withdrew
+    /// or replaced this device's binding (signed out, removed from the account), every
+    /// standing channel ends, so the paired devices check again on the next link instead
+    /// of trusting the old one until it breaks (`docs/OFFEN-PLAN.md` 6.3b).
+    fn follow_binding(&mut self, now: Instant) {
+        let Some(file) = &self.binding else {
+            return;
+        };
+        let due = self
+            .binding_seen
+            .as_ref()
+            .is_none_or(|(_, at)| now.saturating_duration_since(*at) >= BINDING_LOOK);
+        if !due {
+            return;
+        }
+        let binding = crate::binding::Binding::read(file, &self.node.key);
+        let changed = self
+            .binding_seen
+            .as_ref()
+            .is_some_and(|(seen, _)| *seen != binding);
+        self.node.set_binding(binding.clone());
+        self.binding_seen = Some((binding, now));
+        if changed {
+            for (_, (_, sender, _)) in std::mem::take(&mut self.senders) {
+                sender.close();
+            }
         }
     }
 
@@ -414,6 +450,7 @@ impl Runtime {
 
     /// Regular work; returns what is left for the host.
     pub fn tick(&mut self, now: Instant) -> Vec<Effect> {
+        self.follow_binding(now);
         let orders = self.run.as_mut().map_or_else(Vec::new, |r| r.step(now));
         for (worker, job) in orders {
             if worker == LOCAL {

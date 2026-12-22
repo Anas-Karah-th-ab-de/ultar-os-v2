@@ -25,11 +25,16 @@ pub const MAX_PENDING: usize = 4;
 pub const MAX_REPORTED: usize = 16;
 /// A transfer without a piece for this long has failed.
 pub const TRANSFER_SILENCE: Duration = Duration::from_secs(30);
+/// Longest a file to send may take to be hashed (4 GiB at about 10 MB/s).
+pub const HASH_TIME: Duration = Duration::from_secs(10 * 60);
 
 struct Sent {
     peer: String,
     state: OfferState,
     file: Option<transfer::Outgoing>,
+    /// A large file still being hashed off the service loop, and the offer that is sent
+    /// with its size and hash once it is done ([`Node::poll_hashing`]).
+    hashing: Option<(transfer::Hashing, Frame)>,
     deadline: Instant,
 }
 
@@ -39,6 +44,9 @@ pub struct Offers {
     pub(crate) next: u64,
     sent: BTreeMap<u64, Sent>,
     pub(crate) received: BTreeMap<u64, Received>,
+    /// Files larger than this are hashed off the service loop ([`Node::set_hash_at_once`];
+    /// `None`: [`transfer::HASH_AT_ONCE`]).
+    hash_at_once: Option<u64>,
 }
 
 /// The activity under the id the launcher knows the app by (surfaces say
@@ -178,7 +186,7 @@ impl Node {
         };
         let activity = Activity {
             app: String::new(),
-            title: file.meta.name.clone(),
+            title: file.name(),
             uri: None,
             file: None,
         };
@@ -194,17 +202,57 @@ impl Node {
     /// The file to send, open: handed over by the file gate against the ticket `path`
     /// when there is a gate (this service then reaches no folder of the person and can
     /// name no file), else opened by this service at `path` inside its shared folders.
-    fn outgoing(&self, path: &str) -> Option<transfer::Outgoing> {
+    fn outgoing(&self, path: &str) -> Option<transfer::Prepared> {
+        let at_once = self.offers.hash_at_once.unwrap_or(transfer::HASH_AT_ONCE);
         match &self.gate {
             Some(gate) => {
                 let (file, name) = gate.open(path)?;
-                transfer::Outgoing::from_file(file, &name).ok()
+                transfer::Outgoing::prepare(file, &name, at_once).ok()
             }
             None => {
                 let real = transfer::shareable(Path::new(path), &self.config.share)?;
-                transfer::Outgoing::open(&real).ok()
+                transfer::Outgoing::prepare_path(&real, at_once).ok()
             }
         }
+    }
+
+    /// Files larger than `bytes` are hashed in a thread of their own
+    /// ([`transfer::HASH_AT_ONCE`] unless changed here, for tests).
+    pub fn set_hash_at_once(&mut self, bytes: u64) {
+        self.offers.hash_at_once = Some(bytes);
+    }
+
+    /// Offers whose file finished hashing are sent now; one that could not be hashed
+    /// failed.
+    pub(crate) fn poll_hashing(&mut self, now: Instant) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        let mut failed = Vec::new();
+        for (id, sent) in &mut self.offers.sent {
+            let Some((hashing, _)) = sent.hashing.as_mut() else {
+                continue;
+            };
+            match hashing.poll() {
+                None => {}
+                Some(Ok(file)) => {
+                    let Some((_, mut frame)) = sent.hashing.take() else {
+                        continue;
+                    };
+                    if let Frame::Offer { file: meta, .. } = &mut frame {
+                        *meta = Some(file.meta.clone());
+                    }
+                    sent.file = Some(file);
+                    sent.deadline = now + Duration::from_secs(ASK_SECONDS);
+                    effects.push(send(&sent.peer, frame));
+                }
+                Some(Err(_)) => failed.push(*id),
+            }
+        }
+        for id in failed {
+            if let Some(sent) = self.offers.sent.remove(&id) {
+                effects.push(progress(id, &sent.peer, true, OfferState::Failed));
+            }
+        }
+        effects
     }
 
     fn offer(
@@ -230,11 +278,16 @@ impl Node {
         &mut self,
         target: Target,
         activity: &Activity,
-        file: Option<transfer::Outgoing>,
+        file: Option<transfer::Prepared>,
         now: Instant,
     ) -> (SendOutcome, Vec<Effect>) {
         self.offers.next += 1;
         let id = self.offers.next;
+        let (file, hashing) = match file {
+            Some(transfer::Prepared::Ready(file)) => (Some(file), None),
+            Some(transfer::Prepared::Hashing(hashing)) => (None, Some(hashing)),
+            None => (None, None),
+        };
         let frame = Frame::Offer {
             id,
             title: device::clean_name(&activity.title),
@@ -247,19 +300,23 @@ impl Node {
             file: file.as_ref().map(|f| f.meta.clone()),
         };
         let peer = target.device.clone();
+        // a file still being hashed is announced once its hash is known
+        let (announce, hashing, deadline) = match hashing {
+            Some(h) => (None, Some((h, frame)), now + HASH_TIME),
+            None => (Some(frame), None, now + Duration::from_secs(ASK_SECONDS)),
+        };
         self.offers.sent.insert(
             id,
             Sent {
                 peer: peer.clone(),
                 state: OfferState::Asked,
                 file,
-                deadline: now + Duration::from_secs(ASK_SECONDS),
+                hashing,
+                deadline,
             },
         );
-        let effects = vec![
-            send(&peer, frame),
-            progress(id, &peer, true, OfferState::Asked),
-        ];
+        let mut effects: Vec<Effect> = announce.map(|f| send(&peer, f)).into_iter().collect();
+        effects.push(progress(id, &peer, true, OfferState::Asked));
         (SendOutcome::Offered { offer: id, target }, effects)
     }
 

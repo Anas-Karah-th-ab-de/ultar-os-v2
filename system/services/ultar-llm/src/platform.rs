@@ -290,10 +290,11 @@ fn two_threads_at_once() -> bool {
 impl Profile {
     /// Threads für das Erzeugen (speicherbandbreiten-begrenzt) und für das Einlesen (rechenbegrenzt).
     pub fn auto_threads(&self) -> (i32, i32) {
-        // Der Ultar-Kern lässt die Fäden eines Programms noch nicht zugleich auf mehreren Kernen
-        // rechnen: mehrere Rechen-Fäden warten dann nur aufeinander (Beelink, 16 Fäden: 0,3 Token/s
-        // beim Einlesen, mit einem Faden 36 Token/s beim Erzeugen). Gemessen statt angenommen –
-        // sobald der Kern es kann, gilt wieder die Wahl nach dem Gerät.
+        // Rechnen die Fäden nicht zugleich (ein Kern ohne Fäden auf mehreren Rechenkernen, oder
+        // alle Kerne belegt), warten mehrere Rechen-Fäden nur aufeinander (früherer Ultar-Kern,
+        // Beelink, 16 Fäden: 0,3 Token/s beim Einlesen, mit einem Faden 36 Token/s beim Erzeugen).
+        // Gemessen statt angenommen: der Ultar-Kern rechnet seit `main` 38706ad46 mit mehreren
+        // Fäden zugleich (Gerät 13.12.2026: 8 Fäden 14,5 Token/s, OFFEN-PLAN 3.8).
         if !threads_run_together() {
             return (1, 1);
         }

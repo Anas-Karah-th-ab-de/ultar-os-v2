@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-11 · checked against `main` 871a2c57 (revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -69,6 +69,8 @@ user's file areas for system apps (§8).
 | `uninstall {app, keep_data}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first) | `{stopped}` |
 | `free_items {}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
 | `free {items: [{kind, app}]}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
+| `history {app}` | whom the policy names (shipped: nobody yet) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
+| `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
 | `candidates {kind}` | settings, shell, admin | `{apps: [id]}` – the installed apps that declare the kind (≤ 256), the choices of `apps.default.*` |
@@ -80,7 +82,8 @@ back-off 200 ms·2ⁿ ≤ 30 s; 5 failures **or runs shorter than 10 s** (also w
 → `Failed` (until started on request). Errors
 `Service(code)`: 1 unknown app, 2 not declared, 3 not grantable, 4 package refused, 5 platform, 6 limit,
 7 start failed, 8 shutting down, 9 storage, 10 not granted, 11 invalid, 12 no open (URI or second window for a
-running instance), 13 busy (being uninstalled / cell did not end). `list` shows every app (`MAX_APPS` = the store's 4096, review L-10).
+running instance), 13 busy (being uninstalled / cell did not end; `rollback`: the app runs). `rollback` without a
+kept version, or with one that no longer fits, is 4 (`launcher.error.no_previous`). `list` shows every app (`MAX_APPS` = the store's 4096, review L-10).
 
 ### Compositor rights – a file, not a bus lookup
 
@@ -178,8 +181,41 @@ in `accept_missing` (shipped: empty).
 
 The launcher does not read a package into memory as a whole. `src/install.rs` checks the signature and unpacks
 through `ultar_pkg::open_stream_revoked` in pieces of 64 KiB; the largest package is `MAX_PACKAGE` = 1 GiB. The
-service's memory group is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`). The command `upkg` and
-`ultar_pkg::open_signed` / `install_at` still read a package whole.
+service's memory group is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`). `ultar_pkg::verify*` (and `upkg
+verify`) read in pieces too since 2026-12-21; `ultar_pkg::open_signed` / `install_at` (`upkg install`) still read a
+package whole – `install_at` once only (before, it read the file a second time after the check).
+
+**The last step.** After the unpacking the launcher moves the program into place and writes its state; it reports
+that part as a step of its own on `launcher.progress` (percent 100 again) and repeats it every 5 s until it answers
+(`progress.rs` `Report::finishing`), so a follower such as the Store sees that the launcher is still at work (OFFEN-PLAN
+2.6a (2); `tests/free_space.rs`, counter-check: without the step the test fails).
+
+### The version before an update (`src/previous.rs`, OFFEN-PLAN 2.13)
+
+- **Kept:** after an update of an app with a program directory (not an app of another system, not the same version
+  again) the launcher keeps the version before as `<programs_root>/.prev-<id>/` (`0700`): `record` (`ultar-previous 1`,
+  version, profile, signer), `manifest.toml` (the verified manifest it stored), `program/` (the directory moved aside).
+  The container is built as `.prevnew-<id>` and renamed into place, so manifest, record and program are always of one
+  version. If the app runs, the container is made at the update without `program/`, and the directory the instance
+  held moves in when its last instance ended (`programs::drop_old`, at start `programs::recover`); a container that
+  never got its program goes at start. The next update replaces it; uninstalling removes it.
+- **Back:** `rollback` only to that version, only when the app does not run, only when the kept signer is the installed
+  version's signer (full identity; an entry of state format 2 by its short id) and is not revoked now; the kept manifest
+  is parsed and admitted by its profile again and must name the app and the record's version, and every program it
+  names must be in `program/`. The swap is that of an installation (`programs::stage_tree`, `Staged::swap`); the app
+  keeps its user id, data and – as far as the version before declares them – its grants. The version replaced is not
+  kept (it comes back as an ordinary update). For the Store every rollback is asked about
+  (`launcher.confirm.rollback`, ar/en/de); `install` refuses every downgrade as before.
+- **Room:** the container is an `OldVersion` item of `free_items` / `free` (its bytes added to a held `.old-<id>`);
+  freed, there is no way back.
+- **History:** `<state_dir>/history/<id>`, one line `<seconds> <kind> <version>` per installation, update, rollback and
+  removal, the last 32 (best effort: a history that cannot be written changes nothing else).
+- Tests (Linux, 2026-12-21): `tests/rollback.rs` (4: back with data and user id, not while running, once only,
+  update while running, freed, revoked key, changed record or manifest), `tests/store_confirm.rs`
+  `the_store_goes_back_to_the_version_before_only_after_a_question`, `src/previous.rs` (4).
+- Limits: a crash between moving the new program into place and writing the state leaves the state of the version
+  before with the new program – as for every update; the container then belongs to the update before. The Store has
+  no page for it yet (no board).
 
 ### Revoked keys (`src/revoked.rs`, B-06)
 
@@ -418,6 +454,10 @@ pass their `errno` on yet (the status line carries the step only).
   (13): a running app never loses its files.
 - **Update and data:** `install` over an installed app keeps its data directory, its user
   id and its grants as far as still declared (`granted_after`).
+- **The service of an updated app** (OFFEN-PLAN 2.14): when `launcher.install` updated an app whose service runs,
+  the service is asked to end and started again at once with the installed version (`Launcher::renew_service`, the
+  instance's `renew` mark; also with `restart = "never"`), except the caller's own app (the Store's service ends by
+  itself after its own update). Before, it kept the version before until it ended. `tests/service_update.rs`.
 
 ### Light sleep (`src/sleep/`, decision record `architecture/adr-wecken-und-ruhe.md` §5)
 
@@ -490,8 +530,10 @@ The launcher can hold the cell of a program that is not looked at and let it go 
 
 ### Limits
 
-* **Ultar kernel gaps:** no single-file bind (whole `devtmpfs`; `/dev/console` and `/dev/tty` are `0666` there),
-  no CPU limit. System call filter: on the Ultar kernel every app in a cell runs under the profile `app` since
+* **Ultar kernel gaps:** no CPU limit. (Corrected 2026-12-21: single-file binds exist on the Ultar kernel since stage
+  P0 – the probe bit `PROBE_FILE_BIND` gives every cell a private `/dev` of single binds, `plan::dev_mode`; apps from
+  other systems require it, QEMU 2026-12-15 `foreign-e2e.sh`. The whole `devtmpfs` is only the fallback of a kernel
+  without them.) System call filter: on the Ultar kernel every app in a cell runs under the profile `app` since
   2026-12-05 (stage 2 sets it last in `confine`, `--syscalls app`; refused calls are `EPERM`;
   `kernel-isolation.md` "System call filter"; QEMU: `launcher-e2e.sh`, the test app reports `syscalls=app`).
   Apps outside a cell, the install cells of foreign packages (`jobs.rs`) and Linux hosts have none
@@ -610,8 +652,9 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 6.1a – saving through the launcher on the device: two findings of `tests/handover.rs`.
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device (3 of 10).
-- see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`.
-- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app, silence before the answer of `install`, the broker's 60 s
+- see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`; `install_at` in pieces.
+- see OFFEN-PLAN 2.13 – the Store's page for history and rollback (no board).
+- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app, the launcher's part cannot be cancelled, the broker's 60 s
   for an answer after a question; store paths and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2a–g – `launcher.pick`: run with the real Files window, trusted frame, drives, "replace?".
@@ -630,6 +673,8 @@ Tests in the tree (not run again on 2026-12-05):
   unpacked piece by piece (before: whole in memory, 256 MiB).
 - 2026-12-05: the Store's changes (OFFEN-PLAN 2.11): `launcher.store` instead of `launcher.admin`, the question in
   the system dialog before a new app, an update with new rights and a removal (`src/confirm.rs`, error 16).
+- 2026-12-21: version before an update and `rollback`/`history` (2.13), the last step of an installation reported
+  (2.6a), the service of an updated app renewed (2.14), single-file binds on the Ultar kernel corrected (2.7).
 - 2026-12-12: the malicious test app tries six more things (another app's environment and memory, the processes it
   sees, the person's files, an autostart entry, the host's loopback); `launchtest` requires network namespaces as
   shipped. Found with it: the kernel reported a refused non-blocking `connect` in `poll` as writable only, so

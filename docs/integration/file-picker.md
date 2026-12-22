@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
+Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -195,6 +195,8 @@ the same answers on Linux and on the kernel, part of the first boot of `tools/ke
 * `doc`: no "open" in the app; `pdf`: the name question without a bus still takes a typed address.
 
 ## Verification
+
+- 2026-12-21 (OFFEN 9.2f, 9.15): a file on a drive below `[paths] drives_root` is handed over for reading only (`Place::parse_drive`, `Handover::with_drives`, `handover/place.rs`); editing, "save as" and `save_begin` on a drive are refused. When an app ends and no instance of it runs any more, the launcher removes its still empty "save as" files and the copies of saves it never ended (`handover/ended.rs` `app_ended`, called from `instances.rs`). `cargo test -p ultar-launcher --test handover --test handover_apps --lib`: green (12 + 8 + 155), `a_file_on_a_drive_is_handed_over_for_reading_only` fails without the two read-only guards (counter-check run); `what_an_app_left_unfinished_is_cleared_when_it_ends`. QEMU and device not run.
 
 Last recorded runs (Linux x86-64, Rust 1.97):
 
