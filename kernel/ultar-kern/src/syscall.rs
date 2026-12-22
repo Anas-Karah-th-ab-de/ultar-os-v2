@@ -2185,6 +2185,9 @@ fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
         (0x0102_1994, 4096, quota / 4096, free, free, 1 << 20, 1 << 19)
     } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::ext4_space) {
         (kind, bs, blocks, free, avail, inodes, ifree)
+    } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::mount_space) {
+        // a FAT/exFAT/NTFS volume beside "/": its size, not the machine's memory
+        (0x4d44, bs, blocks, free, avail, inodes, ifree)
     } else {
         (kind, 4096, total / 4096, free / 4096, free / 4096, 1 << 20, 1 << 19)
     };
@@ -3038,7 +3041,15 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
             }
         }
         // Eingabegeräte werden abgefragt (kein Interrupt): alle 8 ms neu prüfen. A sound stream and a
-        // camera move with time as well (their blocking reads look every 4 to 5 ms).
+        // camera move with time as well (their blocking reads look every 4 to 5 ms). A Bluetooth
+        // controller behind a driver process needs no look: its bridge moves `waitkey::Key::BLUETOOTH`
+        // with every packet (`svcdev/pci/hci.rs` `wake_readers`); the 8-ms look woke `ultar-btd` about
+        // 125 times a second while idle (HW-13 Teil 2, G1 21.12.2026, OFFEN-PLAN 4.2b).
+        if let Some(Fd { kind: FdKind::Hci(h), .. }) = p.fd(fd as u64) {
+            if h.bridged() {
+                continue;
+            }
+        }
         if let Some(Fd { kind: FdKind::Eingabe(_) | FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
             let dl = crate::arch::uptime_ms() + 8;
             if best == 0 || dl < best {

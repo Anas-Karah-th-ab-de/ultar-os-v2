@@ -579,22 +579,46 @@ pub fn write_user(sp: &AddrSpace, va: u64, data: &[u8]) -> bool {
 }
 
 pub fn read_cstr(sp: &AddrSpace, va: u64) -> Option<String> {
+    read_cstr_max(sp, va, 4096).ok()
+}
+
+/// Why a string could not be read from user memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrError {
+    /// A byte before the terminating NUL is not in a present user page (`EFAULT`).
+    Fault,
+    /// More than the allowed bytes before the NUL.
+    TooLong,
+}
+
+/// The NUL-terminated string at `va`, at most `max` bytes before the NUL; one page at a time
+/// (`translate` once per page, not per byte).
+pub fn read_cstr_max(sp: &AddrSpace, va: u64, max: usize) -> Result<String, StrError> {
     let mut v = Vec::new();
     let mut a = va;
     loop {
-        let (pa, _) = sp.translate(a)?;
-        // SAFETY: one byte of a present user page `translate` gave (identity-mapped, see `read_user`).
-        let b = unsafe { *(pa as *const u8) };
-        if b == 0 {
-            break;
-        }
-        v.push(b);
-        a += 1;
-        if v.len() > 4096 {
-            return None;
+        let (pa, _) = sp.translate(a).ok_or(StrError::Fault)?;
+        let in_page = (0x1000 - (a & 0xfff)) as usize;
+        // SAFETY: `in_page` bytes from `pa` lie in the one present user page `translate` gave
+        // (identity-mapped, see `read_user`).
+        let bytes = unsafe { core::slice::from_raw_parts(pa as *const u8, in_page) };
+        match bytes.iter().position(|&b| b == 0) {
+            Some(n) => {
+                if v.len() + n > max {
+                    return Err(StrError::TooLong);
+                }
+                v.extend_from_slice(&bytes[..n]);
+                return Ok(String::from_utf8_lossy(&v).into_owned());
+            }
+            None => {
+                if v.len() + in_page > max {
+                    return Err(StrError::TooLong);
+                }
+                v.extend_from_slice(bytes);
+                a += in_page as u64;
+            }
         }
     }
-    Some(String::from_utf8_lossy(&v).into_owned())
 }
 
 pub fn read_u64(sp: &AddrSpace, va: u64) -> Option<u64> {
@@ -603,6 +627,9 @@ pub fn read_u64(sp: &AddrSpace, va: u64) -> Option<u64> {
 
 /// Most bytes of an argument or environment vector (the start-up stack holds 200 KiB in all).
 pub const MAX_ARG_BYTES: usize = 192 * 1024;
+/// Most bytes of one argument or environment string (Linux `MAX_ARG_STRLEN`, 32 pages). Before HW-13
+/// (21.12.2026) one string over 4096 bytes failed with `EFAULT`: `sh -c "<script of 5 KiB>"` did not run.
+pub const MAX_ARG_STRLEN: usize = 128 * 1024;
 
 pub fn read_strv(sp: &AddrSpace, mut va: u64) -> Option<Vec<String>> {
     let mut v = Vec::new();
@@ -615,7 +642,14 @@ pub fn read_strv(sp: &AddrSpace, mut va: u64) -> Option<Vec<String>> {
         if p == 0 {
             return Some(v);
         }
-        let s = read_cstr(sp, p)?;
+        let s = match read_cstr_max(sp, p, MAX_ARG_STRLEN) {
+            Ok(s) => s,
+            Err(StrError::TooLong) => {
+                crate::percpu::me().errno = 7; // E2BIG
+                return None;
+            }
+            Err(StrError::Fault) => return None,
+        };
         bytes += s.len() + 9;
         v.push(s);
         va += 8;

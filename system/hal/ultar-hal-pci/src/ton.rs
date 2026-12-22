@@ -11,6 +11,17 @@ const UPCI_SND_FETCH: u64 = 0x5550_430d;
 const UPCI_SND_DELIVER: u64 = 0x5550_430e;
 const UPCI_SND_STATE: u64 = 0x5550_430f;
 const UPCI_SND_DETACH: u64 = 0x5550_4316;
+/// Bits 16–19 of a request: the process's own number of the card (kernel `svcdev/pci/ton.rs`).
+const CARD_SHIFT: u64 = 16;
+
+/// `req` for the process's card number `card` (at most 15).
+fn card_req(req: u64, card: u8) -> io::Result<u64> {
+    if card > 15 {
+        return Err(io::Error::from_raw_os_error(libc::EINVAL));
+    }
+    Ok(req | (card as u64) << CARD_SHIFT)
+}
+
 /// `snd_attach_usb` argument bit: the card has no output (only a microphone).
 const NO_OUTPUT: u64 = 2;
 
@@ -26,29 +37,56 @@ impl Device {
     }
 
     /// Announces the USB sound card behind this host controller (node `/dev/ultar/pcm-usb0`, or
-    /// `mic-usb0` without `plays`); `records`: it has a microphone.
+    /// `mic-usb0` without `plays`); `records`: it has a microphone. The process's first card.
     pub fn snd_attach_usb(&self, plays: bool, records: bool) -> io::Result<()> {
+        self.snd_attach_usb_n(0, plays, records).map(|_| ())
+    }
+
+    /// The same for the process's card number `card` (0 … 15; the kernel serves at most four USB
+    /// cards and chooses the node number itself): `Ok(N)` – the node is `pcm-usb<N>`
+    /// (`mic-usb<N>` without `plays`).
+    pub fn snd_attach_usb_n(&self, card: u8, plays: bool, records: bool) -> io::Result<u8> {
         let arg = records as u64 | if plays { 0 } else { NO_OUTPUT };
-        self.ioctl(UPCI_SND_ATTACH, arg).map(|_| ())
+        self.ioctl(card_req(UPCI_SND_ATTACH, card)?, arg)
+            .map(|n| n.min(15) as u8)
     }
 
     /// The card is gone (a USB sound card unplugged): its node goes.
     pub fn snd_detach(&self) -> io::Result<()> {
-        self.ioctl(UPCI_SND_DETACH, 0).map(|_| ())
+        self.snd_detach_n(0)
+    }
+
+    /// The same for the process's card number `card`.
+    pub fn snd_detach_n(&self, card: u8) -> io::Result<()> {
+        self.ioctl(card_req(UPCI_SND_DETACH, card)?, 0).map(|_| ())
     }
 
     /// Whether a program holds the streams now.
     pub fn snd_open(&self) -> io::Result<bool> {
-        self.ioctl(UPCI_SND_STATE, 0).map(|v| v & 1 != 0)
+        self.snd_open_n(0)
+    }
+
+    /// The same for the process's card number `card`.
+    pub fn snd_open_n(&self, card: u8) -> io::Result<bool> {
+        self.ioctl(card_req(UPCI_SND_STATE, card)?, 0)
+            .map(|v| v & 1 != 0)
     }
 
     /// Sound to play, copied into `buf` (whole frames); `None` while none waits.
     pub fn snd_fetch(&self, buf: &mut [u8]) -> io::Result<Option<usize>> {
+        self.snd_fetch_n(0, buf)
+    }
+
+    /// The same for the process's card number `card`.
+    pub fn snd_fetch_n(&self, card: u8, buf: &mut [u8]) -> io::Result<Option<usize>> {
         let cap = (buf.len().min(MAX_SOUND_IO) & !3) as u64;
         if cap == 0 {
             return Err(io::Error::from_raw_os_error(libc::EINVAL));
         }
-        match self.ioctl(UPCI_SND_FETCH, buf.as_mut_ptr() as u64 | cap << 48) {
+        match self.ioctl(
+            card_req(UPCI_SND_FETCH, card)?,
+            buf.as_mut_ptr() as u64 | cap << 48,
+        ) {
             Ok(n) => Ok(Some(n as usize)),
             Err(e) if e.raw_os_error() == Some(libc::EAGAIN) => Ok(None),
             Err(e) => Err(e),
@@ -57,13 +95,31 @@ impl Device {
 
     /// Hands the kernel recorded sound (whole frames, at most [`MAX_SOUND_IO`] bytes).
     pub fn snd_deliver(&self, data: &[u8]) -> io::Result<()> {
+        self.snd_deliver_n(0, data)
+    }
+
+    /// The same for the process's card number `card`.
+    pub fn snd_deliver_n(&self, card: u8, data: &[u8]) -> io::Result<()> {
         if data.is_empty() || data.len() > MAX_SOUND_IO || !data.len().is_multiple_of(4) {
             return Err(io::Error::from_raw_os_error(libc::EINVAL));
         }
         self.ioctl(
-            UPCI_SND_DELIVER,
+            card_req(UPCI_SND_DELIVER, card)?,
             data.as_ptr() as u64 | (data.len() as u64) << 48,
         )
         .map(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_card_number_goes_into_bits_16_to_19_and_card_0_is_the_old_request() {
+        assert_eq!(card_req(UPCI_SND_FETCH, 0).unwrap(), UPCI_SND_FETCH);
+        assert_eq!(card_req(UPCI_SND_FETCH, 2).unwrap(), 0x5552_430d);
+        assert_eq!(card_req(UPCI_SND_ATTACH, 15).unwrap(), 0x555f_430c);
+        assert!(card_req(UPCI_SND_STATE, 16).is_err());
     }
 }

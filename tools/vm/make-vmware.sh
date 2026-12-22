@@ -29,6 +29,9 @@
 # LABOR=1 (with INSTALLER_IMG=1): a laboratory installation medium for the owner's own test machines – laboratory
 # kernel and loader, kernel, RESCUE.EFI and system signed here with the open development key (as the private VMware
 # image), so it installs a system that starts without the release server; never published or passed on (HW-8 rule 6).
+# LAB_ROLLBACK_INDEX=<n> (only with LABOR=1, refused otherwise): kernel, RESCUE.EFI, verity area and update.conf get
+# this rollback index instead of the one from the version – for a test machine whose loader floor (UEFI variable
+# and TPM anchor) was raised above the tree's version by a laboratory kernel (STAND.md 1.1m); not lower than it.
 # EDITION=phone (with INSTALLER_IMG=1) builds the phone edition on the Ultar kernel for x86_64 phones and tablets
 # (and QEMU): the phone's own session (ultar-mobile, ultar-mobile-lock, ultar-mobile-dialog) instead of the
 # desktop's, edition marker "phone"; out/vmware/UltarOS-v2-phone-installer.img.
@@ -396,6 +399,13 @@ if [ -z "$TREE_ONLY" ]; then
   IFS=. read -r V_MAJ V_MIN V_PAT <<<"$ULTAR_VERSION"
   [ -n "$V_PAT" ] || fail "version $ULTAR_VERSION"
   ROLLBACK_INDEX=$((V_MAJ * 1000000 + V_MIN * 1000 + V_PAT))
+  if [ -n "${LAB_ROLLBACK_INDEX:-}" ]; then
+    { [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" = 1 ]; } || fail "LAB_ROLLBACK_INDEX only with INSTALLER_IMG=1 LABOR=1"
+    case "$LAB_ROLLBACK_INDEX" in '' | *[!0-9]*) fail "LAB_ROLLBACK_INDEX: a number" ;; esac
+    [ "$LAB_ROLLBACK_INDEX" -ge "$ROLLBACK_INDEX" ] || fail "LAB_ROLLBACK_INDEX $LAB_ROLLBACK_INDEX below $ROLLBACK_INDEX"
+    ROLLBACK_INDEX=$LAB_ROLLBACK_INDEX
+    echo "laboratory rollback index $ROLLBACK_INDEX (version $ULTAR_VERSION)"
+  fi
   ls rootfs/etc/ultar/update-keys/*.ed25519 >/dev/null 2>&1 || fail "no update key in rootfs/etc/ultar/update-keys"
   cp -r rootfs/etc/ultar/update-keys "$R/etc/ultar/"
   mkdir -p "$R/media"

@@ -30,10 +30,15 @@ pub struct SecurityFacts {
     pub unsigned_allowed: Option<bool>,
     /// The developer access over SSH is switched on (`ssh.state` of its switch; version 3).
     pub ssh: Option<bool>,
+    /// The kernel's barrier is up (refuses what is not opened), whether or not ports are open in it
+    /// (`net.firewall`; version 4). With `firewall == Some(false)` it tells "up, a port is open" (the
+    /// developer access, the mesh) from "not up" – before, both read "the firewall is not up" (G1
+    /// 2026-12-21, HW-13 part 2).
+    pub firewall_up: Option<bool>,
 }
 
 impl Message for SecurityFacts {
-    const VERSION: u16 = 3;
+    const VERSION: u16 = 4;
 }
 
 impl Topic for SecurityFacts {
@@ -105,6 +110,8 @@ pub enum Task {
     ForbidUnsigned,
     /// Nothing the person can do here; the line says what is wrong.
     Explain,
+    /// The barrier is up and refuses everything else; ports opened in it (developer access, mesh).
+    PortsOpen,
 }
 
 /// Everything the overview is built from. A consumer that follows the updater or the
@@ -141,9 +148,19 @@ pub fn overview(inputs: &SecurityInputs) -> [(Check, Verdict); 5] {
         (Check::Updates, updates),
         (Check::BootChain, fact(facts.boot_verified)),
         (Check::Encryption, fact(facts.encrypted)),
-        (Check::Firewall, fact(facts.firewall)),
+        (Check::Firewall, firewall(&facts)),
         (Check::UnsignedPackages, unsigned),
     ]
+}
+
+/// The firewall's line: every port closed, up with ports open, not up, or not reported.
+fn firewall(facts: &SecurityFacts) -> Verdict {
+    match (facts.firewall, facts.firewall_up) {
+        (Some(true), _) => Verdict::Proven,
+        (Some(false), Some(true)) => Verdict::Task(Task::PortsOpen),
+        (Some(false), _) => Verdict::Task(Task::Explain),
+        (None, _) => Verdict::Unknown,
+    }
 }
 
 /// The shield of the bar: the dot shows when a line needs the person.
@@ -198,6 +215,38 @@ mod tests {
             both
         );
         assert_eq!(SecurityFacts::TOPIC, "security.state");
+    }
+
+    #[test]
+    fn a_barrier_with_open_ports_is_not_called_down() {
+        let line = |firewall, firewall_up| {
+            overview(&SecurityInputs {
+                facts: Some(SecurityFacts {
+                    firewall,
+                    firewall_up,
+                    ..SecurityFacts::default()
+                }),
+                ..SecurityInputs::default()
+            })[3]
+        };
+        assert_eq!(
+            line(Some(true), Some(true)),
+            (Check::Firewall, Verdict::Proven)
+        );
+        // G1 2026-12-21: up, developer access open – before this said "not up"
+        assert_eq!(
+            line(Some(false), Some(true)),
+            (Check::Firewall, Verdict::Task(Task::PortsOpen))
+        );
+        assert_eq!(
+            line(Some(false), Some(false)),
+            (Check::Firewall, Verdict::Task(Task::Explain))
+        );
+        assert_eq!(
+            line(Some(false), None),
+            (Check::Firewall, Verdict::Task(Task::Explain))
+        );
+        assert_eq!(line(None, None), (Check::Firewall, Verdict::Unknown));
     }
 
     #[test]

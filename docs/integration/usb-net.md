@@ -1,6 +1,6 @@
 # USB-Netzwerk (RNDIS, CDC-ECM, CDC-NCM, AX88179, RTL8153)
 
-Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: NTB32, Bündeln beim Senden, Treiber AX88179 und RTL8153 im USB-Treiberprozess; Linux) / 21.12.2026 (CDC-NCM, FN-4) / 05.12.2026 · geprüft gegen `main` 15e8f08 · Beleg: Linux (`drivers/kernel/usbnetz` 22 Tests mit nachgebauten Deskriptoren und Rahmen-Fuzzing); QEMU nur RNDIS/ECM (`usb-net-e2e.sh`, `usb-treiber.sh`, in der CI); CDC-ECM/NCM, AX88179, RTL8153 nie an echter Hardware – **Gerätetest entfällt** für NCM, AX88179 und RTL8153 (keine Hardware beim Inhaber, Entscheidung 21.12.2026)
+Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: NTB32, Bündeln beim Senden, Treiber AX88179 und RTL8153 im USB-Treiberprozess; Linux) / 21.12.2026 (CDC-NCM, FN-4; RNDIS-Steuerschnittstelle auch E0/01/03 und EF/04/01, Zweig `offen/hw13-geraet-teil2`) / 05.12.2026 · geprüft gegen `main` 15e8f08 · Beleg: Linux (`drivers/kernel/usbnetz` 22 Tests mit nachgebauten Deskriptoren und Rahmen-Fuzzing); QEMU nur RNDIS/ECM (`usb-net-e2e.sh`, `usb-treiber.sh`, in der CI); CDC-ECM/NCM, AX88179, RTL8153 nie an echter Hardware – **Gerätetest entfällt** für NCM, AX88179 und RTL8153 (keine Hardware beim Inhaber, Entscheidung 21.12.2026)
 
 ## Zweck
 
@@ -21,8 +21,12 @@ Code: `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,net_common}.rs`.
   „Ethernet Networking Functional Descriptor“ (iMACAddress-Zeichenkette), Linkzustand/Geschwindigkeit aus
   Interrupt-Meldungen (`NETWORK_CONNECTION`/`SPEED_CHANGE`).
 - Konfigurationswahl in `gen_xhci.rs`: pro Gerät werden bis zu zwei Konfigurationen gelesen; gewählt wird zuerst
-  eine RNDIS-Konfiguration (Steuer-Schnittstelle 0x02/0x02/0xFF), sonst eine ECM-Konfiguration (0x02/0x06), sonst
-  die erste – wie Linux, wenn ein Gerät (QEMU `usb-net`) beide anbietet.
+  eine RNDIS-Konfiguration, sonst eine ECM-Konfiguration (0x02/0x06), sonst die erste – wie Linux, wenn ein Gerät
+  (QEMU `usb-net`) beide anbietet. RNDIS-Steuerschnittstelle (`rndis::is_ctrl_iface`): 0x02/0x02/0xFF (Microsoft,
+  QEMU), 0xE0/0x01/0x03 („Wireless“, Android-Tethering) und 0xEF/0x04/0x01 (Misc) – dieselben drei wie
+  `ultar-usbtreiber` (`ecm.rs`). Bis 21.12.2026 kannte der Kern nur die erste: das Motorola moto g86 5G
+  (`22b8:2e25`, IF0 E0/01/03 „RNDIS Communications Control“, IF1 0A/00/00, IF2 FF/42/01 ADB) hing am G1 hinter
+  dem Hub ohne Netzkarte (Kernprotokoll nur „Port 4.1: 22b8:2e25“); Ubuntu bindet es als `rndis_host`.
 - Abziehen: `rndis::remove`/`cdc_ecm::remove` nehmen die Netzkarte aus `NET` (ein Platzhalter `NetGone` hält den
   Listenplatz, `driver::remove_net`) und geben die DMA-Seiten frei. Die abgezogene Karte gibt ihre Adresse ab
   (`dhcp::tick`), damit die Standardroute auf eine vorhandene Karte wechselt. Ein erneutes Anstecken bindet eine
@@ -106,7 +110,7 @@ Schlusszeile: `USBNET: ALLES OK` nur wenn alles lief; sonst `USBNET: TEILWEISE <
 `usb-net-qemu.sh` liegen im Repository; `qtest.py` kennt dafür `PREARGS` (Geräte, die vor der Netzkarte stehen
 müssen – hier der USB-Controller). `ci.sh` ruft `usb-net-e2e.sh` auf.
 
-An echter Hardware nie gelaufen. Ablauf dafür:
+An echter Hardware bis 21.12.2026 nicht gebunden (siehe oben, moto g86 am G1); Ablauf:
 
 1. **Android-USB-Tethering (RNDIS)**: Handy per USB-C an einen Ultar-Rechner, USB-Tethering an; `netz`/`dhcp` in
    der Kern-Konsole, danach `ssh -p 2222 root@<adresse>` vom PC.
