@@ -486,7 +486,7 @@ int main(int argc, char **argv) {
     }
     const char *drv = argv[1];
     int port = atoi(argv[2]);
-    const char *name = argc > 3 ? argv[3] : "github.com";
+    const char *name = argc > 3 ? argv[3] : "localhost"; // answered by the resolver of the test machine itself: no internet needed
 
     // 0. a device that was just plugged in (USB hot-plug) is bound at the kernel's next network poll:
     //    wait up to 15 s for the interface of the driver under test; a socket call drives the poll

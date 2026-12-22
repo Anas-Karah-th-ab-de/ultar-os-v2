@@ -11,7 +11,9 @@
 # changed since the last nightly run that passed, else only the advisories; "Run workflow" runs every job. The QEMU
 # jobs on the owner's runners skip a source tree that already passed there with the same tools
 # (tools/ci/bestanden.sh). A skipped job counts as passed, `CI result` fails when a job that ran did not pass.
-# Depth (output `tiefe` of `changes`, docs/integration/ci.md "Fast lane"): a pull request runs the fast lane – the
+# Depth (output `tiefe` of `changes`, docs/integration/ci.md "Merge-Zug", "Schnelle Spur"): a single pull request runs no
+# QEMU job; a train (branch offen/zug-…) runs every job its change needs in full depth, and its merge finds the same tree
+# already passed. With the label `ci-qemu` a single pull request runs the fast lane of the QEMU jobs – the
 # kernel gate without the long chains (A/B start chain, kernel stop, Secure Boot, start-image signature, sealing,
 # network attacks, foreign programs, Wine, USB network, VMware-like hardware), one VMware input run, short fuzzing;
 # main, the nightly run, "Run workflow" and a pull request with the label `ci-voll` run everything.
@@ -140,17 +142,41 @@ jobs:
       supply_chain: ${{ steps.choose.outputs.supply_chain }}
       reproducible: ${{ steps.choose.outputs.reproducible }}
       repro_image: ${{ steps.choose.outputs.repro_image }}
-      kernel: ${{ steps.choose.outputs.kernel }}
-      installer: ${{ steps.choose.outputs.installer }}
-      vmware: ${{ steps.choose.outputs.vmware }}
-      apps_kern: ${{ steps.choose.outputs.apps_kern }}
+      # the QEMU jobs: not for a single pull request (step `spur`), its train runs them once for all
+      kernel: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.kernel }}
+      installer: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.installer }}
+      vmware: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.vmware }}
+      apps_kern: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.apps_kern }}
       fuzz: ${{ steps.choose.outputs.fuzz }}
-      # schnell: pull request (fast lane); voll: everything else, or a pull request labelled ci-voll
-      tiefe: ${{ (github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'ci-voll')) && 'schnell' || 'voll' }}
+      # schnell: a single pull request; voll: a train (offen/zug-…), a pull request labelled ci-voll, everything else
+      tiefe: ${{ steps.spur.outputs.tiefe }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2   # a pull request's merge commit and its first parent, the tip of main
+
+      # Trains (docs/integration/ci.md "Merge-Zug"): the QEMU jobs take 1-2 hours of the owner's runners. Finished
+      # pull requests are merged together into a branch offen/zug-<date>; that one pull request runs them all, in full
+      # depth, once. A single pull request runs the rest, and the kernel jobs only with the label ci-qemu or ci-voll.
+      - name: Lane of this run (single pull request or train)
+        id: spur
+        env:
+          EVENT: ${{ github.event_name }}
+          ZWEIG: ${{ github.head_ref }}
+          VOLL: ${{ contains(github.event.pull_request.labels.*.name, 'ci-voll') }}
+          QEMU: ${{ contains(github.event.pull_request.labels.*.name, 'ci-qemu') }}
+        run: |
+          tiefe=voll qemu=ja
+          if [ "$EVENT" = pull_request ] && [ "$VOLL" != true ]; then
+            case "$ZWEIG" in
+              offen/zug-*) ;;
+              *) tiefe=schnell; [ "$QEMU" = true ] || qemu=nein ;;
+            esac
+          fi
+          printf 'tiefe=%s\nqemu=%s\n' "$tiefe" "$qemu" | tee -a "$GITHUB_OUTPUT"
+          if [ "$qemu" = nein ]; then
+            echo "**Without the QEMU jobs** (kernel, installer, apps, VMware): merge through a train \`offen/zug-<date>\`, or set the label \`ci-qemu\`." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Changed files and the jobs they need
         id: choose
