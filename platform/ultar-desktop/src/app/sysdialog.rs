@@ -234,7 +234,14 @@ impl DialogApp {
                         Answer::Keep(_) => call.reply(&PermissionReply {
                             decision: Decision::Deny,
                         }),
-                        Answer::BtPair(accept) => call.reply(&PairConfirmReply { accept }),
+                        Answer::BtPair(accept) => call.reply(&PairConfirmReply {
+                            accept,
+                            passkey: None,
+                        }),
+                        Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
+                            accept: true,
+                            passkey: Some(n),
+                        }),
                         Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
                         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
                         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
@@ -306,7 +313,14 @@ impl DialogApp {
             self.dialogs.current().map(|e| &e.question),
             Some(Question::Print(_))
         );
+        let typing = self.dialogs.passkey_wanted();
         match (target, kind) {
+            (Some(Target::Confirm), ActionKind::Activated)
+            | (Some(Target::Password), ActionKind::Submitted)
+                if typing =>
+            {
+                self.submit_passkey(id)
+            }
             (Some(Target::AllowOnce), ActionKind::Activated) if pairing => {
                 self.dialogs.answer(Answer::BtPair(true))
             }
@@ -334,6 +348,20 @@ impl DialogApp {
             | (Some(Target::Password), ActionKind::Submitted) => self.submit(id, now),
             _ => Vec::new(),
         }
+    }
+
+    /// The number typed for a Bluetooth device: six digits answer; anything else empties the
+    /// field and the question stays.
+    fn submit_passkey(&mut self, id: SurfaceId) -> Vec<DialogEffect> {
+        let Some(view) = self.host.view_mut(id) else {
+            return Vec::new();
+        };
+        let Some(field) = view.node(&Target::Password) else {
+            return Vec::new();
+        };
+        let text = view.ui.text(field).unwrap_or_default().to_owned();
+        let _ = view.ui.set_text(field, "");
+        self.dialogs.submit_passkey(&text).unwrap_or_default()
     }
 
     /// Takes the password out of the field (wiped) for `auth.verify`.

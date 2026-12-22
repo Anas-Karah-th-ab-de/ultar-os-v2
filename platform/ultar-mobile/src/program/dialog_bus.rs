@@ -175,7 +175,14 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
         Answer::Keep(_) => call.reply(&PermissionReply {
             decision: Decision::Deny,
         }),
-        Answer::BtPair(accept) => call.reply(&PairConfirmReply { accept }),
+        Answer::BtPair(accept) => call.reply(&PairConfirmReply {
+            accept,
+            passkey: None,
+        }),
+        Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
+            accept: true,
+            passkey: Some(n),
+        }),
         Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),

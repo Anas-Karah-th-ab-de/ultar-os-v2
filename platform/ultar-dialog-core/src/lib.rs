@@ -7,7 +7,7 @@
 //! answers gets the safe answer (deny, cancel, revert) – never "allow".
 
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret, UserInfo};
-use ultar_bus::messages::bluetooth::{PairConfirm, PairQuestion};
+use ultar_bus::messages::bluetooth::PairConfirm;
 use ultar_bus::messages::docsign::AskDocSign;
 use ultar_bus::messages::mesh_dialog::AskHandoff;
 use ultar_bus::messages::print::AskPrint;
@@ -16,6 +16,8 @@ use ultar_bus::messages::sysdialog::{
     AskPermission, AuthResult, Authenticate, AuthenticateReply, Decision, ANSWER_WITHIN_MS,
     MAX_QUEUED,
 };
+
+mod bt;
 
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
 pub const KEEP_SECONDS: u32 = 15;
@@ -57,6 +59,8 @@ pub enum Answer {
     Keep(bool),
     /// Pair (true) or not (false).
     BtPair(bool),
+    /// The number the person typed for `PairQuestion::Type` (six digits).
+    BtPasskey(u32),
     /// Accept the offer (true) or decline it (false).
     Handoff(bool),
     /// Sign (true) or not (false).
@@ -266,24 +270,6 @@ impl Dialogs {
     /// The next deadline.
     pub fn next_deadline(&self) -> Option<u64> {
         self.queue.iter().map(|e| e.deadline_ms).min()
-    }
-
-    /// The Bluetooth service ended the pairing it asked about (`bluetooth.state.pairing`
-    /// is no longer running): a passkey shown for typing closes – the pairing went on
-    /// without a click, so the answer is "go on".
-    pub fn pairing_over(&mut self) -> Vec<DialogEffect> {
-        let showing = matches!(
-            self.current().map(|e| &e.question),
-            Some(Question::BtPair(PairConfirm {
-                question: PairQuestion::Show(_),
-                ..
-            }))
-        );
-        if showing {
-            self.answer(Answer::BtPair(true))
-        } else {
-            Vec::new()
-        }
     }
 
     /// The settings service resolved a change itself (timeout, a newer change): its
@@ -502,47 +488,6 @@ mod tests {
             )]
         );
         assert_eq!(d.method(), Method::Password);
-    }
-
-    fn pairing(question: PairQuestion) -> Question {
-        Question::BtPair(PairConfirm {
-            device_name: "Keyboard K380".into(),
-            address: "AA:BB:CC:DD:EE:FF".into(),
-            kind: ultar_bus::messages::bluetooth::DeviceKind::Keyboard,
-            question,
-        })
-    }
-
-    #[test]
-    fn pairing_is_asked_answered_and_safe_when_unanswered() {
-        let mut d = Dialogs::default();
-        d.ask(1, pairing(PairQuestion::Compare(42)), 0);
-        assert_eq!(
-            d.pairing_over(),
-            Vec::new(),
-            "a comparison waits for the person"
-        );
-        assert_eq!(
-            d.answer(Answer::BtPair(true)),
-            vec![DialogEffect::Reply(1, Answer::BtPair(true))]
-        );
-        d.ask(2, pairing(PairQuestion::Consent), 0);
-        assert_eq!(
-            d.tick(ANSWER_WITHIN_MS),
-            vec![DialogEffect::Reply(2, Answer::BtPair(false))],
-            "unanswered: no pairing"
-        );
-        d.ask(3, pairing(PairQuestion::Show(7)), 0);
-        assert_eq!(
-            d.pairing_over(),
-            vec![DialogEffect::Reply(3, Answer::BtPair(true))],
-            "the typed number ended it: the dialog closes"
-        );
-        d.ask(4, pairing(PairQuestion::Show(7)), 0);
-        assert_eq!(
-            d.dismiss(),
-            vec![DialogEffect::Reply(4, Answer::BtPair(false))]
-        );
     }
 
     #[test]

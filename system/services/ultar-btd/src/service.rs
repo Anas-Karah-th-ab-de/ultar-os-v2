@@ -10,7 +10,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::bluetooth::{
     BluetoothState, BtOutcome, BtReply, Connect, Device, DeviceKind, Devices, DevicesReply,
-    Disconnect, Forget, Pair, PairConfirm, PairPhase, PairQuestion, Pairing, Scan, Set, SERVICE,
+    Disconnect, Forget, Pair, PairConfirm, PairConfirmReply, PairPhase, PairQuestion, Pairing, Scan,
+    Set, SERVICE,
 };
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
@@ -223,17 +224,16 @@ impl BtService {
         }
     }
 
-    /// Hands a question to the system dialog on a helper; no answer = no.
+    /// Hands a question to the system dialog on a helper; no answer = no. For
+    /// [`Ask::Type`] the number the person entered goes back to the stack.
     fn ask(&mut self, q: Question, bus: &Bus<'_, Self>) {
         let question = match q.ask {
             Ask::Consent => PairQuestion::Consent,
             Ask::Compare(n) => PairQuestion::Compare(n),
             Ask::Show(n) => PairQuestion::Show(n),
-            Ask::Type => {
-                self.answer(q.token, false);
-                return;
-            }
+            Ask::Type => PairQuestion::Type,
         };
+        let typing = question == PairQuestion::Type;
         let call = PairConfirm {
             device_name: q.name,
             address: q.addr.text(),
@@ -242,16 +242,27 @@ impl BtService {
         };
         let token = q.token;
         let started = bus.later(move |client| {
-            let accept = client
-                .call(&call, Duration::from_millis(CALL_TIMEOUT_MS))
-                .map(|r| r.accept)
-                .unwrap_or(false);
+            let reply = client.call(&call, Duration::from_millis(CALL_TIMEOUT_MS)).ok();
             Box::new(move |svc: &mut BtService, _bus: &Bus<'_, BtService>| {
-                svc.answer(token, accept)
+                svc.replied(token, typing, reply)
             })
         });
         if !started {
             self.answer(token, false);
+        }
+    }
+
+    /// The dialog's answer: a number entered (six digits at most) or yes/no.
+    fn replied(&mut self, token: u32, typing: bool, reply: Option<PairConfirmReply>) {
+        let passkey = reply.filter(|r| r.accept).and_then(|r| r.passkey);
+        match (typing, passkey) {
+            (true, Some(passkey)) if passkey < 1_000_000 => {
+                if let Some(s) = self.stack.as_ref() {
+                    let _ = s.command(Cmd::Typed { token, passkey });
+                }
+            }
+            (true, _) => self.answer(token, false),
+            (false, _) => self.answer(token, reply.is_some_and(|r| r.accept)),
         }
     }
 

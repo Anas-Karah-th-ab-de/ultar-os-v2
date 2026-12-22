@@ -21,7 +21,8 @@ const MAX_RATES: usize = 16;
 /// Most alternate settings kept.
 const MAX_ALTS: usize = 32;
 
-/// One alternate setting of a streaming interface that carries 16-bit PCM.
+/// One alternate setting of a streaming interface that carries PCM (16 bit; Audio 2.0 also 24
+/// and 32 bit in subslots of 3 or 4 bytes).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Alt {
     /// Interface number.
@@ -46,6 +47,11 @@ pub struct Alt {
     /// Class 2.0: the clock the setting runs on (the rate is set there, not at the endpoint);
     /// `None`: class 1.0.
     pub clock: Option<crate::v2::Clock>,
+    /// Bytes of one sample on the wire (`bSubslotSize`: 2, 3 or 4).
+    pub subslot: u8,
+    /// Class 2.0, asynchronous output: its feedback endpoint (address, `wMaxPacketSize`,
+    /// `bInterval`) that says how fast the card wants the frames.
+    pub feedback: Option<(u8, u16, u8)>,
 }
 
 impl Alt {
@@ -78,7 +84,7 @@ impl Alt {
 
     /// Bytes of one frame on the wire.
     pub fn frame(&self) -> usize {
-        usize::from(self.channels) * 2
+        usize::from(self.channels) * usize::from(self.subslot.clamp(2, 4))
     }
 }
 
@@ -132,6 +138,8 @@ impl Reading {
                 continuous: self.continuous,
                 rate_control: self.rate_control,
                 clock: None,
+                subslot: 2,
+                feedback: None,
             });
         }
         *self = Reading::default();
@@ -199,10 +207,16 @@ pub fn alts(cd: &[u8]) -> Vec<Alt> {
     out
 }
 
-/// How good a setting is: the system's rate first, then stereo, then the higher rate.
-fn score(alt: &Alt) -> (bool, u8, u32) {
+/// How good a setting is: the system's rate first, then stereo, then 16 bit (the system's own
+/// resolution, the least to move), then the higher rate.
+fn score(alt: &Alt) -> (bool, u8, bool, u32) {
     let rate = alt.best_rate().unwrap_or(0);
-    (rate == crate::SYSTEM_RATE, alt.channels, rate)
+    (
+        rate == crate::SYSTEM_RATE,
+        alt.channels,
+        alt.subslot == 2,
+        rate,
+    )
 }
 
 fn choose(alts: &[Alt], records: bool) -> Option<Choice> {

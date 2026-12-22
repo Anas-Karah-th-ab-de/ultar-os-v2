@@ -6,6 +6,7 @@ use super::hci::{op, Addr};
 use super::hid::{self, InputKind, Keyboard, Mouse};
 use super::host::{Host, Up, Want, PAIR_MS};
 use super::l2cap::{self, Reassembly, SigEvent, Signaling};
+use super::reportmap::{ReportMap, Reports};
 use super::smp::{reason, Ask, Out, Smp};
 
 /// HID state of a link.
@@ -13,6 +14,8 @@ use super::smp::{reason, Ask, Out, Smp};
 pub struct HidState {
     kb: Keyboard,
     mouse: Mouse,
+    /// Report protocol: the device's map and what it holds down.
+    reports: Option<Reports>,
     /// Input ids registered with the sink.
     pub inputs: Vec<u32>,
     ctrl: Option<u16>,
@@ -209,6 +212,20 @@ impl Host {
     }
 
     /// The person's answer.
+    /// The number the person typed for [`Ask::Type`] (LE passkey entry).
+    pub(crate) fn typed(&mut self, token: u32, passkey: u32) {
+        let at = self.links.iter().position(|l| l.pairing.is_some_and(|p| p.0 == token));
+        let Some(i) = at.filter(|&i| self.links[i].le) else {
+            return;
+        };
+        let outs = self.links[i]
+            .smp
+            .as_mut()
+            .map(|s| s.typed(passkey))
+            .unwrap_or_default();
+        self.smp_outs(i, outs);
+    }
+
     pub(crate) fn answer(&mut self, token: u32, accept: bool) {
         let Some(i) = self
             .links
@@ -343,6 +360,8 @@ impl Host {
                 }
                 Note::Keyboard(r) => self.report(i, InputKind::Keyboard, &r),
                 Note::Mouse(r) => self.report(i, InputKind::Mouse, &r),
+                Note::Map(m) => self.links[i].hid.reports = ReportMap::parse(&m).map(Reports::new),
+                Note::Report { id, data } => self.map_report(i, id, &data),
                 Note::Failed(_) => {}
                 Note::Battery(level) => {
                     self.links[i].battery = Some(level);
@@ -377,6 +396,21 @@ impl Host {
         };
         if !events.is_empty() {
             self.up.push(Up::Input { id, events });
+        }
+    }
+
+    /// An input report in report protocol: key events to the keyboard input, buttons and axes
+    /// to the mouse input.
+    fn map_report(&mut self, i: usize, id: u8, data: &[u8]) {
+        let Some(r) = self.links[i].hid.reports.as_mut() else {
+            return;
+        };
+        let (keys, pointer) = r.report(id, data);
+        for (kind, events) in [(InputKind::Keyboard, keys), (InputKind::Mouse, pointer)] {
+            let input = self.input_id(i, kind);
+            if !events.is_empty() && self.links[i].hid.inputs.contains(&input) {
+                self.up.push(Up::Input { id: input, events });
+            }
         }
     }
 

@@ -37,14 +37,70 @@ impl Pacer {
         frames as usize
     }
 
+    /// Follows the rate an asynchronous card asks for on its feedback endpoint (frames a
+    /// second, [`feedback_rate`]); a value more than 1/64 away from `nominal` is not believed
+    /// (the pace stays).
+    pub fn follow(&mut self, nominal: u32, asked: u32) {
+        let off = nominal.abs_diff(asked);
+        if asked != 0 && off <= nominal / 64 {
+            self.rate = asked;
+        }
+    }
+
+    /// The rate the packets are dealt at (frames a second).
+    pub fn rate(&self) -> u32 {
+        self.rate
+    }
+
     /// Most frames a packet ever carries.
     pub fn largest(&self) -> usize {
         (u64::from(self.rate) * u64::from(self.interval_us)).div_ceil(1_000_000) as usize
     }
 }
 
+/// The rate a feedback packet names, in frames a second (Audio 2.0 §5.12.4.2, Audio 1.0
+/// §5.12.4.2): full speed sends 3 bytes in 10.14 format (frames per 1 ms frame), high speed
+/// 4 bytes in 16.16 format (frames per 125 µs microframe). `None` for a packet too short.
+pub fn feedback_rate(packet: &[u8], high_speed: bool) -> Option<u32> {
+    let per_second = if high_speed {
+        let v = u64::from(u32::from_le_bytes(packet.get(..4)?.try_into().ok()?));
+        v * 8000 / 65536
+    } else {
+        let b = packet.get(..3)?;
+        let v = u64::from(u32::from_le_bytes([b[0], b[1], b[2], 0]) & 0x00ff_ffff);
+        v * 1000 / 16384
+    };
+    u32::try_from(per_second).ok()
+}
+
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn feedback_values_become_rates_and_bad_ones_are_not_followed() {
+        // 44.1 frames per ms in 10.14 (full speed): 44.1 * 16384 = 722534.4
+        assert_eq!(feedback_rate(&[0x66, 0x06, 0x0b], false), Some(44_099));
+        // 48.0 frames per ms at full speed, 6.0 per microframe at high speed
+        assert_eq!(
+            feedback_rate(&(48u32 << 14).to_le_bytes()[..3], false),
+            Some(48_000)
+        );
+        assert_eq!(
+            feedback_rate(&(6u32 << 16).to_le_bytes(), true),
+            Some(48_000)
+        );
+        assert_eq!(feedback_rate(&[1, 2], false), None);
+        assert_eq!(feedback_rate(&[1, 2, 3], true), None);
+        let mut p = Pacer::new(48_000, 1000);
+        p.follow(48_000, 48_010);
+        assert_eq!(p.rate(), 48_010);
+        p.follow(48_000, 52_000);
+        assert_eq!(p.rate(), 48_010, "more than 1/64 off: not believed");
+        p.follow(48_000, 0);
+        assert_eq!(p.rate(), 48_010);
+        let total: usize = (0..1000).map(|_| p.frames()).sum();
+        assert_eq!(total, 48_010, "the packets follow the card");
+    }
+
     use super::*;
 
     #[test]

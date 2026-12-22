@@ -134,9 +134,12 @@ fn permission(
 /// the air, shown as plain text.
 fn bt_pair(view: &mut View, root: NodeId, p: &PairConfirm) -> Result<NodeId, UiError> {
     let name = p.device_name.chars().take(64).collect::<String>();
+    if p.question == PairQuestion::Type {
+        return bt_type(view, root, &name);
+    }
     let args = |n: u32| [("name", name.clone()), ("number", format!("{n:06}"))];
     let (title, text, yes, no) = match p.question {
-        PairQuestion::Consent => (
+        PairQuestion::Consent | PairQuestion::Type => (
             Label::key_with("dialog.bt.consent", &[("name", &name)]),
             Label::key("dialog.bt.consent.text"),
             Some("dialog.bt.pair"),
@@ -179,6 +182,21 @@ fn bt_pair(view: &mut View, root: NodeId, p: &PairConfirm) -> Result<NodeId, UiE
         Some(key) => button(view, row, key, ButtonVariant::Primary, Target::AllowOnce),
         None => Ok(cancel),
     }
+}
+
+/// The number a device with a display shows, typed here: a field for six digits (Enter or
+/// "Pair" answers, a wrong entry leaves the question), "Cancel" says no. The field has the focus.
+fn bt_type(view: &mut View, root: NodeId, name: &str) -> Result<NodeId, UiError> {
+    let title = Label::key_with("dialog.bt.type", &[("name", name)]);
+    let heading = TextSpec::new(TypeSize::S17).weight(Weight::Semibold).overflow(Overflow::Wrap);
+    view.ui.add(root, Text::new(title).spec(heading))?;
+    let field = TextField::new(Label::key("dialog.bt.type.field")).max_len(6);
+    let field = view.ui.add(root, field)?;
+    let field = view.mark(field, Target::Password);
+    let row = view.ui.add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    button(view, row, "dialog.cancel", ButtonVariant::Plain, Target::Deny)?;
+    button(view, row, "dialog.bt.pair", ButtonVariant::Primary, Target::Confirm)?;
+    Ok(field)
 }
 
 /// `sysdialog.doc_sign` (OFFEN-PLAN 11.3): may the app sign the document with the person's

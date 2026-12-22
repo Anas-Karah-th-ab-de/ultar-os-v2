@@ -1,8 +1,10 @@
-//! ATT (Core Vol 3 Part F) and the GATT client steps for HID over GATT (HOGP 1.0) in
-//! boot protocol: find the HID service, its characteristics, switch it to boot protocol,
-//! enable the boot keyboard / boot mouse input notifications; once input runs, the battery
-//! level (Battery Service 0x180F, characteristic 0x2A19) is read once, if the device listed
-//! the service before its HID service. Our own GATT server holds
+//! ATT (Core Vol 3 Part F) and the GATT client steps for HID over GATT (HOGP 1.0): find the HID
+//! service and its characteristics. A device with a report map (0x2A4B) and reports (0x2A4D)
+//! runs in report protocol (`att_report.rs`: map read whole, report references read, input
+//! reports enabled); a device without, or whose map is not understood, in boot protocol (boot
+//! keyboard / boot mouse inputs). Once input runs, the battery level (Battery Service 0x180F,
+//! characteristic 0x2A19) is read, and its notifications are enabled where the device offers
+//! them, if the device listed the service before its HID service. Our own GATT server holds
 //! nothing: every request of the peer is answered "request not supported" (the MTU
 //! exchange with the default 23).
 
@@ -17,7 +19,13 @@ const UUID_BOOT_MOUSE_IN: u16 = 0x2A33;
 const UUID_PROTOCOL_MODE: u16 = 0x2A4E;
 const UUID_BATTERY: u16 = 0x180F;
 const UUID_BATTERY_LEVEL: u16 = 0x2A19;
+const UUID_REPORT_MAP: u16 = 0x2A4B;
+const UUID_REPORT: u16 = 0x2A4D;
+const UUID_REPORT_REF: u16 = 0x2908;
 const MAX_CHARS: usize = 64;
+
+#[path = "att_report.rs"]
+mod report;
 
 /// What the client reports.
 #[derive(Clone, PartialEq, Eq, Debug)]
@@ -35,8 +43,17 @@ pub enum Note {
     Mouse(Vec<u8>),
     /// The device has no usable HID service or refused (ATT error code, 0 = none).
     Failed(u8),
-    /// The battery level in percent (4.2d).
+    /// The battery level in percent (4.2d), read or notified.
     Battery(u8),
+    /// The report map of a device in report protocol (comes right before [`Note::Ready`]).
+    Map(Vec<u8>),
+    /// An input report in report protocol.
+    Report {
+        /// Report id (0: the device uses none).
+        id: u8,
+        /// The report without its id.
+        data: Vec<u8>,
+    },
 }
 
 /// Where reading the battery level stands (only after the input runs).
@@ -48,12 +65,19 @@ enum BatteryStep {
     Chars,
     /// The level asked.
     Read,
+    /// The level's descriptors asked (its CCCD).
+    Descs,
+    /// Its notifications being enabled.
+    Enable,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Phase {
     Services,
     Chars,
+    MapRead,
+    ReportDescs,
+    ReportRef,
     Descriptors,
     Enable,
     Ready,
@@ -73,6 +97,12 @@ pub struct Hogp {
     /// Handle range of the battery service, if listed before the HID service.
     battery: Option<(u16, u16)>,
     battery_step: BatteryStep,
+    /// The battery level's value handle and whether it notifies.
+    battery_level: Option<(u16, bool)>,
+    /// Report protocol: the map read so far, the report characteristics.
+    map: Vec<u8>,
+    reports: Vec<report::Rep>,
+    report_mode: bool,
 }
 
 fn read_by(op: u8, start: u16, end: u16, uuid: u16) -> Vec<u8> {
@@ -115,6 +145,10 @@ impl Hogp {
             mouse: None,
             battery: None,
             battery_step: BatteryStep::Idle,
+            battery_level: None,
+            map: Vec::new(),
+            reports: Vec::new(),
+            report_mode: false,
         };
         (me, read_by(0x10, 1, 0xFFFF, UUID_PRIMARY))
     }
@@ -145,6 +179,9 @@ impl Hogp {
             (0x09, Phase::Chars) => self.chars(body),
             (0x05, Phase::Descriptors) => self.descriptors(body),
             (0x13, Phase::Enable) => self.enabled(),
+            (0x0B | 0x0D, Phase::MapRead) => self.map_part(body),
+            (0x05, Phase::ReportDescs) => self.report_descs(body),
+            (0x0B, Phase::ReportRef) => self.report_ref(body),
             (0x01, _) => self.error(body),
             _ => Err(0),
         };
@@ -163,6 +200,13 @@ impl Hogp {
         }
         let h = u16::from_le_bytes([body[0], body[1]]);
         let value = body[2..].to_vec();
+        if self.battery_level.is_some_and(|b| b.0 == h) {
+            return value.first().map_or(vec![], |&v| vec![Note::Battery(v.min(100))]);
+        }
+        if self.report_mode {
+            let id = self.reports.iter().find(|r| r.value == h && r.input).map(|r| r.id);
+            return id.map_or(vec![], |id| vec![Note::Report { id, data: value }]);
+        }
         if Some(h) == self.keyboard {
             vec![Note::Keyboard(value)]
         } else if Some(h) == self.mouse {
@@ -240,6 +284,17 @@ impl Hogp {
     }
 
     fn begin_descriptors(&mut self) -> Result<(Vec<Vec<u8>>, Vec<Note>), u8> {
+        let has = |uuid| self.chars.iter().any(|c: &(u16, u16, u16)| c.2 == uuid);
+        if has(UUID_REPORT_MAP) && has(UUID_REPORT) {
+            return self.begin_report();
+        }
+        self.begin_boot()
+    }
+
+    /// Boot protocol: the boot inputs' CCCDs found one after the other, then enabled.
+    fn begin_boot(&mut self) -> Result<(Vec<Vec<u8>>, Vec<Note>), u8> {
+        self.report_mode = false;
+        self.reports.clear();
         let find = |uuid| self.chars.iter().find(|c| c.2 == uuid).map(|c| c.1);
         self.keyboard = find(UUID_BOOT_KEYBOARD_IN);
         self.mouse = find(UUID_BOOT_MOUSE_IN);
@@ -265,6 +320,11 @@ impl Hogp {
 
     fn find_info(&self) -> Result<Vec<u8>, u8> {
         let (value, _, _) = *self.targets.get(self.next).ok_or(0u8)?;
+        self.find_info_of(value)
+    }
+
+    /// Find Information over the descriptors of the characteristic with value handle `value`.
+    fn find_info_of(&self, value: u16) -> Result<Vec<u8>, u8> {
         let (_, hid_end) = self.hid.ok_or(0u8)?;
         let end = self
             .chars
@@ -303,20 +363,27 @@ impl Hogp {
     fn enabled(&mut self) -> Result<(Vec<Vec<u8>>, Vec<Note>), u8> {
         self.next += 1;
         if self.next < self.targets.len() {
+            if self.report_mode {
+                return Ok((vec![report::enable(self.targets[self.next].1)], vec![]));
+            }
             self.phase = Phase::Descriptors;
             return Ok((vec![self.find_info()?], vec![]));
         }
         self.phase = Phase::Ready;
-        let note = Note::Ready {
-            keyboard: self.keyboard.is_some(),
-            mouse: self.mouse.is_some(),
+        let mut notes = Vec::new();
+        let (keyboard, mouse) = if self.report_mode {
+            notes.push(Note::Map(self.map.clone()));
+            report::kinds(&self.map)
+        } else {
+            (self.keyboard.is_some(), self.mouse.is_some())
         };
+        notes.push(Note::Ready { keyboard, mouse });
         let mut send = Vec::new();
         if let Some((s, e)) = self.battery {
             self.battery_step = BatteryStep::Chars;
             send.push(read_by(0x08, s, e, UUID_CHARACTERISTIC));
         }
-        Ok((send, vec![note]))
+        Ok((send, notes))
     }
 
     /// An answer while the input runs: the battery service's characteristics, then its level.
@@ -332,6 +399,7 @@ impl Hogp {
                 while let Ok(e) = r.take(7) {
                     if u16::from_le_bytes([e[5], e[6]]) == UUID_BATTERY_LEVEL {
                         let value = u16::from_le_bytes([e[3], e[4]]);
+                        let notify = e[2] & 0x10 != 0;
                         let inside = self
                             .battery
                             .is_some_and(|(s, end)| (s..=end).contains(&value));
@@ -339,6 +407,7 @@ impl Hogp {
                             return (vec![], vec![]);
                         }
                         self.battery_step = BatteryStep::Read;
+                        self.battery_level = Some((value, notify));
                         let mut read = vec![0x0A];
                         read.extend_from_slice(&value.to_le_bytes());
                         return (vec![read], vec![]);
@@ -346,10 +415,15 @@ impl Hogp {
                 }
                 (vec![], vec![])
             }
-            (0x0B, BatteryStep::Read) => match body.first() {
-                Some(&level) if level <= 100 => (vec![], vec![Note::Battery(level)]),
-                _ => (vec![], vec![]),
-            },
+            (0x0B, BatteryStep::Read) => {
+                let notes = match body.first() {
+                    Some(&level) if level <= 100 => vec![Note::Battery(level)],
+                    _ => vec![],
+                };
+                (self.battery_notify(), notes)
+            }
+            (0x05, BatteryStep::Descs) => (self.battery_cccd(body), vec![]),
+            (0x13, BatteryStep::Enable) => (vec![], vec![]),
             _ => {
                 // not ours (an error, something unasked): the battery step stays where it was
                 // only if nothing was waiting
@@ -359,11 +433,44 @@ impl Hogp {
         }
     }
 
+    /// After the level was read: its descriptors, if it notifies.
+    fn battery_notify(&mut self) -> Vec<Vec<u8>> {
+        let (Some((value, true)), Some((_, end))) = (self.battery_level, self.battery) else {
+            return vec![];
+        };
+        if value >= end {
+            return vec![];
+        }
+        self.battery_step = BatteryStep::Descs;
+        let mut v = vec![0x04];
+        v.extend_from_slice(&(value + 1).to_le_bytes());
+        v.extend_from_slice(&end.to_le_bytes());
+        vec![v]
+    }
+
+    /// The level's descriptors: its CCCD gets notifications on.
+    fn battery_cccd(&mut self, body: &[u8]) -> Vec<Vec<u8>> {
+        let mut r = Rd(body);
+        if r.u8().ok() != Some(1) {
+            return vec![];
+        }
+        while let Ok(e) = r.take(4) {
+            if u16::from_le_bytes([e[2], e[3]]) == UUID_CCCD {
+                self.battery_step = BatteryStep::Enable;
+                return vec![report::enable(u16::from_le_bytes([e[0], e[1]]))];
+            }
+        }
+        vec![]
+    }
+
     fn error(&mut self, body: &[u8]) -> Result<(Vec<Vec<u8>>, Vec<Note>), u8> {
         let (req, code) = match body {
             [req, _, _, code, ..] => (*req, *code),
             _ => return Err(0),
         };
+        if matches!(self.phase, Phase::MapRead | Phase::ReportDescs | Phase::ReportRef) {
+            return self.report_error(req, code);
+        }
         match (req, code, self.phase) {
             (0x10, 0x0A, Phase::Services) if self.hid.is_some() => self.begin_chars(),
             (0x08, 0x0A, Phase::Chars) if !self.chars.is_empty() => self.begin_descriptors(),

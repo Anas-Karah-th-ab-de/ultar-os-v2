@@ -33,6 +33,24 @@ impl<'a> Arena<'a> {
         Ok(at)
     }
 
+    /// `n` zeroed pages in a row that do not cross a 64 KiB boundary (one transfer buffer of a
+    /// TRB); the offset of the first. Given back page by page with [`Arena::release`].
+    pub fn block(&mut self, n: usize) -> io::Result<usize> {
+        let fits = |i: usize| {
+            (i..i + n).all(|p| self.free.contains(&(p * PAGE)))
+                && (i * PAGE) >> 16 == ((i + n) * PAGE - 1) >> 16
+        };
+        let first = (0..=PAGES.saturating_sub(n))
+            .find(|&i| n > 0 && fits(i))
+            .ok_or_else(|| io::Error::other("kein DMA-Speicher mehr am Stück"))?;
+        self.free
+            .retain(|&p| !(first * PAGE..(first + n) * PAGE).contains(&p));
+        for p in first..first + n {
+            self.buf.write_bytes(p * PAGE, &[0u8; PAGE]);
+        }
+        Ok(first * PAGE)
+    }
+
     pub fn release(&mut self, at: usize) {
         if at.is_multiple_of(PAGE) && at < PAGES * PAGE && !self.free.contains(&at) {
             self.free.push(at);

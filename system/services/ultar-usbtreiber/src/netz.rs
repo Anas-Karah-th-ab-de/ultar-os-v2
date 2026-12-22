@@ -1,16 +1,22 @@
-//! A USB network adapter (CDC-ECM, CDC-NCM or RNDIS) behind the controller: its two bulk endpoints carry Ethernet
-//! frames between the adapter and the kernel's network stack over the frame bridge of the device
-//! handle (`UPCI_NET_*`). The stack stays in the kernel; this process only moves frames. One
-//! adapter per controller is served (the bridge knows one interface per handle).
+//! A USB network adapter (CDC-ECM, CDC-NCM, RNDIS, or an ASIX AX88179 / Realtek RTL8153 with
+//! their own protocol, `netz_chip.rs`) behind the controller: its two bulk endpoints carry
+//! Ethernet frames between the adapter and the kernel's network stack over the frame bridge of
+//! the device handle (`UPCI_NET_*`). The stack stays in the kernel; this process only moves
+//! frames. One adapter per controller is served (the bridge knows one interface per handle).
 
-use crate::arena::{Arena, Ring};
-use crate::geraete::{Endpoint, Kind, Usb, UsbDevice};
+use crate::arena::{Arena, Ring, PAGE};
+use crate::geraete::{known, Endpoint, Kind, Usb, UsbDevice};
 use crate::xhci::Controller;
 use std::collections::VecDeque;
 use std::io;
 use ultar_hal_pci::MAX_FRAME;
+use ultar_usbnetz::buendler::{self, Buendler};
 use ultar_usbtreiber::ecm::{self, Function, Notice, FRAME_MAX, FRAME_MIN, RX_LEN};
 use ultar_usbtreiber::{interval, rndis, trb, Event};
+
+#[path = "netz_chip.rs"]
+mod chip;
+pub(crate) use chip::Chip;
 
 /// Buffers queued for receiving and kept for sending (one page each).
 const BUFFERS: usize = 8;
@@ -23,23 +29,35 @@ const PACKETS_MAX: usize = 8;
 /// Times the answer to an RNDIS request is asked for (10 ms apart).
 const ANSWER_TRIES: usize = 20;
 
-fn err(what: &str) -> io::Error {
+pub(crate) fn err(what: &str) -> io::Error {
     io::Error::other(what.to_owned())
 }
 
-/// The blocks of a CDC-NCM adapter: sequence number of the next one sent, received ones dropped
-/// because their header or table was broken.
+/// The blocks of a CDC-NCM adapter: sequence number of the next one sent (one frame per block),
+/// received ones dropped because their header or table was broken; with the device's out
+/// parameters the frames sent are gathered, several to a block.
 #[derive(Default)]
 pub(crate) struct NcmBlocks {
     seq: u16,
     pub(crate) bad: u64,
+    gather: Option<Buendler>,
+}
+
+/// How frames travel over the bulk endpoints.
+pub(crate) enum Wire {
+    /// CDC-ECM: one frame per transfer.
+    Ecm,
+    /// RNDIS: a message header before each frame.
+    Rndis,
+    /// CDC-NCM: frames in transfer blocks (NTB16 sent, NTB16/NTB32 read).
+    Ncm(Box<NcmBlocks>),
+    /// A chip with its own protocol.
+    Chip(Chip),
 }
 
 pub(crate) struct Net {
     control: u8,
-    rndis: bool,
-    /// CDC-NCM: frames in NTB16 transfer blocks, one frame per block sent.
-    ncm: Option<NcmBlocks>,
+    wire: Wire,
     in_dci: u32,
     out_dci: u32,
     rx_ring: Ring,
@@ -49,32 +67,49 @@ pub(crate) struct Net {
     tx_busy: VecDeque<(u64, usize)>,
     tx_free: Vec<usize>,
     packet_out: u16,
+    /// Length of one receive buffer (whole pages).
+    rx_len: u32,
     mbit: u32,
+    /// The link as last told to the kernel; a chip's link to be read again (`net_send`).
+    link: (bool, bool),
     errors: u32,
     /// Frames received and sent.
     pub(crate) frames: (u64, u64),
 }
 
 impl Net {
-    fn new(a: &mut Arena, e: &Function, speed: u32) -> io::Result<Net> {
+    /// An adapter on interface `control` with bulk endpoints `ends` (address, packet size);
+    /// `rx_len`: bytes of one receive buffer, a multiple of a page.
+    fn new(
+        a: &mut Arena,
+        (control, wire): (u8, Wire),
+        ends: (ecm::End, ecm::End),
+        speed: u32,
+        rx_len: u32,
+    ) -> io::Result<Net> {
         let rx_ring = Ring::new(a)?;
         let tx_ring = Ring::new(a).inspect_err(|_| a.release(rx_ring.page))?;
         Ok(Net {
-            control: e.control,
-            rndis: e.rndis,
-            ncm: e.ncm.then(NcmBlocks::default),
-            in_dci: (e.bulk_in.0 as u32 & 0xf) * 2 + 1,
-            out_dci: (e.bulk_out.0 as u32 & 0xf) * 2,
+            control,
+            wire,
+            in_dci: (ends.0 .0 as u32 & 0xf) * 2 + 1,
+            out_dci: (ends.1 .0 as u32 & 0xf) * 2,
             rx_ring,
             tx_ring,
             rx: VecDeque::new(),
             tx_busy: VecDeque::new(),
             tx_free: Vec::new(),
-            packet_out: e.bulk_out.1,
+            packet_out: ends.1 .1,
+            rx_len,
             mbit: ecm::port_mbit(speed),
+            link: (false, false),
             errors: 0,
             frames: (0, 0),
         })
+    }
+
+    fn rx_pages(&self) -> usize {
+        (self.rx_len as usize).div_ceil(PAGE)
     }
 
     pub(crate) fn has(&self, dci: u32) -> bool {
@@ -83,8 +118,13 @@ impl Net {
 
     /// Every page of the arena the adapter holds.
     pub(crate) fn pages(&self) -> Vec<usize> {
-        let lists = self.rx.iter().chain(&self.tx_busy).map(|b| b.1);
-        lists
+        let n = self.rx_pages();
+        let rx = self
+            .rx
+            .iter()
+            .flat_map(|b| (0..n).map(move |p| b.1 + p * PAGE));
+        let tx = self.tx_busy.iter().map(|b| b.1);
+        rx.chain(tx)
             .chain(self.tx_free.iter().copied())
             .chain([self.rx_ring.page, self.tx_ring.page])
             .collect()
@@ -94,7 +134,9 @@ impl Net {
     fn arm(&mut self, c: &Controller, slot: u32) {
         let bufs: Vec<usize> = self.rx.drain(..).map(|b| b.1).collect();
         for buf in bufs {
-            let at = self.rx_ring.push(&c.a, trb::normal(c.a.addr(buf), RX_LEN));
+            let at = self
+                .rx_ring
+                .push(&c.a, trb::normal(c.a.addr(buf), self.rx_len));
             self.rx.push_back((at, buf));
         }
         c.doorbell(slot, self.in_dci);
@@ -118,12 +160,14 @@ impl Net {
         let Some((_, buf)) = at.and_then(|i| self.rx.remove(i)) else {
             return;
         };
-        let n = RX_LEN.saturating_sub(e.left()) as usize;
-        let mut raw = [0u8; RX_LEN as usize];
-        if c.a.read(buf, &mut raw[..n]) {
-            self.received(c, &raw[..n]);
+        let n = self.rx_len.saturating_sub(e.left()) as usize;
+        let mut raw = vec![0u8; n];
+        if c.a.read(buf, &mut raw) {
+            self.received(c, &raw);
         }
-        let at = self.rx_ring.push(&c.a, trb::normal(c.a.addr(buf), RX_LEN));
+        let at = self
+            .rx_ring
+            .push(&c.a, trb::normal(c.a.addr(buf), self.rx_len));
         self.rx.push_back((at, buf));
         c.doorbell(slot, self.in_dci);
     }
@@ -131,34 +175,34 @@ impl Net {
     /// Hands the kernel the frames of one transfer. What the kernel refuses (queue full, no
     /// interface) is dropped, as a card would drop it.
     fn received(&mut self, c: &Controller, mut raw: &[u8]) {
-        if let Some(ncm) = self.ncm.as_mut() {
-            match ultar_usbnetz::ncm::rahmen(raw) {
-                Ok(frames) => {
-                    for (at, len) in frames {
-                        if c.dev.net_deliver(&raw[at..at + len], false).is_ok() {
-                            self.frames.0 += 1;
-                        }
-                    }
+        let frames = match &mut self.wire {
+            Wire::Ncm(ncm) => match ultar_usbnetz::ntb32::rahmen_alle(raw) {
+                Ok(f) => f,
+                Err(_) => {
+                    ncm.bad += 1;
+                    return;
                 }
-                Err(_) => ncm.bad += 1,
-            }
-            return;
-        }
-        if !self.rndis {
-            if (FRAME_MIN..=FRAME_MAX).contains(&raw.len()) && c.dev.net_deliver(raw, false).is_ok()
-            {
-                self.frames.0 += 1;
-            }
-            return;
-        }
-        for _ in 0..PACKETS_MAX {
-            let Some((frame, total)) = rndis::frame(raw) else {
+            },
+            Wire::Chip(chip) => chip.frames(raw),
+            Wire::Ecm if (FRAME_MIN..=FRAME_MAX).contains(&raw.len()) => vec![(0, raw.len())],
+            Wire::Ecm => vec![],
+            Wire::Rndis => {
+                for _ in 0..PACKETS_MAX {
+                    let Some((frame, total)) = rndis::frame(raw) else {
+                        return;
+                    };
+                    if c.dev.net_deliver(frame, false).is_ok() {
+                        self.frames.0 += 1;
+                    }
+                    raw = raw.get(total..).unwrap_or(&[]);
+                }
                 return;
-            };
-            if c.dev.net_deliver(frame, false).is_ok() {
+            }
+        };
+        for (at, len) in frames {
+            if c.dev.net_deliver(&raw[at..at + len], false).is_ok() {
                 self.frames.0 += 1;
             }
-            raw = raw.get(total..).unwrap_or(&[]);
         }
     }
 
@@ -183,51 +227,99 @@ impl Net {
         }
     }
 
-    /// Queues one frame for sending; `false` while every buffer is on its way.
+    /// Queues one frame for sending; `false` while every buffer is on its way. CDC-NCM with
+    /// gathering keeps the frame until its block is full or [`Net::flush`] comes.
     fn send(&mut self, c: &Controller, slot: u32, frame: &[u8]) -> bool {
-        let Some(buf) = self.tx_free.pop() else {
+        if self.tx_free.is_empty() {
             return false;
+        }
+        let packet = self.packet_out;
+        let (bytes, zlp) = match &mut self.wire {
+            Wire::Ncm(ncm) => match ncm.gather.as_mut() {
+                Some(g) => match g.dazu(frame) {
+                    Ok(Some(block)) => {
+                        let z = buendler::nullpaket(block.len(), packet.into(), PAGE);
+                        (block, z)
+                    }
+                    // gathered (or not an Ethernet length: dropped)
+                    _ => return true,
+                },
+                None => {
+                    let mut block = vec![0u8; RX_LEN as usize];
+                    ncm.seq = ncm.seq.wrapping_add(1);
+                    let Some(n) = ultar_usbnetz::ncm::buendel(ncm.seq, frame, &mut block) else {
+                        return true;
+                    };
+                    block.truncate(n);
+                    let z = ecm::sent_len(n, packet) != n;
+                    (block, z)
+                }
+            },
+            Wire::Rndis => {
+                let mut b = rndis::header(frame.len()).to_vec();
+                b.extend_from_slice(frame);
+                let z = ecm::sent_len(b.len(), packet) != b.len();
+                (b, z)
+            }
+            Wire::Chip(chip) => chip.framed(frame, packet),
+            Wire::Ecm => {
+                // a frame that ends on a packet boundary gets one more byte (ECM 1.2 §3.3.1)
+                let n = ecm::sent_len(frame.len(), packet);
+                let mut b = frame.to_vec();
+                b.resize(n, 0);
+                (b, false)
+            }
         };
-        let n = if let Some(ncm) = self.ncm.as_mut() {
-            let mut block = [0u8; RX_LEN as usize];
-            ncm.seq = ncm.seq.wrapping_add(1);
-            let Some(n) = ultar_usbnetz::ncm::buendel(ncm.seq, frame, &mut block) else {
-                // not an Ethernet length: dropped, the buffer stays free
-                self.tx_free.push(buf);
-                return true;
-            };
-            c.a.write(buf, &block[..n]);
-            n
-        } else if self.rndis {
-            c.a.write(buf, &rndis::header(frame.len()));
-            c.a.write(buf + rndis::HEADER, frame);
-            rndis::HEADER + frame.len()
-        } else {
-            c.a.write(buf, frame);
-            c.a.write(buf + frame.len(), &[0]);
-            ecm::sent_len(frame.len(), self.packet_out)
+        self.transmit(c, slot, &bytes, zlp);
+        true
+    }
+
+    /// Sends what CDC-NCM gathered so far (end of a turn of the loop).
+    fn flush(&mut self, c: &Controller, slot: u32) {
+        if self.tx_free.is_empty() {
+            return;
+        }
+        let Wire::Ncm(ncm) = &mut self.wire else {
+            return;
         };
+        if let Some(block) = ncm.gather.as_mut().and_then(|g| g.ab()) {
+            let z = buendler::nullpaket(block.len(), self.packet_out.into(), PAGE);
+            self.transmit(c, slot, &block, z);
+        }
+    }
+
+    /// One transfer of `bytes` (at most a page) from a free buffer; `zlp`: closed by an empty
+    /// packet (a message that ends on a packet boundary).
+    fn transmit(&mut self, c: &Controller, slot: u32, bytes: &[u8], zlp: bool) {
+        let Some(buf) = self.tx_free.pop() else {
+            return;
+        };
+        let bytes = &bytes[..bytes.len().min(PAGE)];
+        c.a.write(buf, bytes);
         let at = self
             .tx_ring
-            .push(&c.a, trb::normal(c.a.addr(buf), n as u32));
+            .push(&c.a, trb::normal(c.a.addr(buf), bytes.len() as u32));
         self.tx_busy.push_back((at, buf));
-        // a message that ends on a packet boundary is closed by an empty packet (an added byte
-        // would count as the start of the next message)
-        if (self.rndis || self.ncm.is_some()) && ecm::sent_len(n, self.packet_out) != n {
+        if zlp {
             self.tx_ring.push(&c.a, trb::normal(c.a.addr(buf), 0));
         }
         c.doorbell(slot, self.out_dci);
-        true
     }
 
     /// What the adapter said on its interrupt endpoint.
     pub(crate) fn notice(&mut self, c: &Controller, b: &[u8]) {
+        if let Wire::Chip(chip) = &self.wire {
+            // the chip says something changed: read it at the next turn (`net_send`)
+            self.link.1 |= chip.link_changed(b, self.link.0);
+            return;
+        }
         match ecm::notice(self.control, b) {
             Some(Notice::Link(up)) => {
                 eprintln!(
                     "usbtreiber: netzadapter: verbindung {}",
                     if up { "da" } else { "weg" }
                 );
+                self.link.0 = up;
                 let _ = c.dev.net_link(up, self.mbit);
             }
             Some(Notice::Speed(mbit)) => self.mbit = mbit,
@@ -239,40 +331,54 @@ impl Net {
 impl Usb<'_> {
     /// Starts the network function of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn net_start(&mut self, d: &mut UsbDevice, cd: &[u8]) -> io::Result<Option<String>> {
-        let Some(e) = ecm::function(cd, self.rndis_first) else {
+        let e = ecm::function(cd, self.rndis_first);
+        let vendor = e
+            .is_none()
+            .then(|| ultar_usbnetz::hersteller::schnittstelle(cd))
+            .flatten();
+        if e.is_none() && vendor.is_none() {
             return Ok(None);
-        };
+        }
         if self.devs.iter().any(|o| o.net.is_some()) {
             return Ok(Some("netzadapter (ein zweiter wird nicht bedient)".into()));
         }
+        match (e, vendor) {
+            (Some(e), _) => self.class_start(d, &e).map(Some),
+            (None, Some(v)) => self.chip_start(d, &v),
+            (None, None) => Ok(None),
+        }
+    }
+
+    /// CDC-ECM, CDC-NCM or RNDIS.
+    fn class_start(&mut self, d: &mut UsbDevice, e: &Function) -> io::Result<String> {
         let mac = if e.rndis {
             self.rndis_start(d, e.control as u16)?
         } else {
             self.net_mac(d, e.mac_string)
                 .ok_or_else(|| err("netzadapter ohne gueltige adresse"))?
         };
-        if e.ncm {
-            self.ncm_setup(d, e.control as u16)?;
-        }
+        let wire = match (e.rndis, e.ncm) {
+            (true, _) => Wire::Rndis,
+            (false, true) => Wire::Ncm(Box::new(self.ncm_setup(d, e.control as u16)?)),
+            (false, false) => Wire::Ecm,
+        };
         if e.alt != 0 || !e.rndis {
             self.control(d, (0x01, 11, e.alt as u16, e.data as u16, 0))
                 .ok_or_else(|| err("datenschnittstelle waehlen fehlgeschlagen"))?;
         }
-        // from here on the device holds the pages: a failure gives them back with the device
-        let net = d.net.insert(Net::new(&mut self.c.a, &e, d.speed)?);
-        for _ in 0..BUFFERS {
-            net.rx.push_back((0, self.c.a.page()?));
-            net.tx_free.push(self.c.a.page()?);
-        }
-        let ends = [
-            (net.in_dci, net.rx_ring.page, e.bulk_in.1, 6),
-            (net.out_dci, net.tx_ring.page, e.bulk_out.1, 2),
-        ];
-        for (dci, ring, packet, kind) in ends {
-            self.endpoint_context(d, (dci, ring, 0, packet as u32, kind), None);
-            self.command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24)
-                .ok_or_else(|| err("endpunkt einrichten fehlgeschlagen"))?;
-        }
+        let kind = match &wire {
+            Wire::Rndis => "rndis",
+            Wire::Ncm(_) => "cdc-ncm",
+            _ => "cdc-ecm",
+        };
+        let net = Net::new(
+            &mut self.c.a,
+            (e.control, wire),
+            (e.bulk_in, e.bulk_out),
+            d.speed,
+            RX_LEN,
+        )?;
+        let nic = self.net_open(d, net, (mac, (e.bulk_in.1, e.bulk_out.1)))?;
         if e.rndis {
             let set = rndis::set(3, rndis::OID_FILTER, rndis::FILTER);
             self.rndis_request(d, e.control as u16, &set, (rndis::SET, 3))
@@ -281,28 +387,54 @@ impl Usb<'_> {
             // optional for the adapter: without it the filter it starts with stays
             self.control(d, (0x21, 0x43, ecm::FILTER, e.control as u16, 0));
         }
+        if let Some(net) = d.net.as_mut() {
+            net.link.0 = true;
+            let _ = self.c.dev.net_link(true, net.mbit);
+        }
+        if !e.rndis {
+            self.net_notify(d, e.notify);
+        }
+        let m = mac.map(|b| format!("{b:02x}")).join(":");
+        Ok(format!("netzadapter eth{nic} {m} ({kind})"))
+    }
+
+    /// Takes the buffers, configures the two bulk endpoints, announces the interface to the
+    /// kernel and arms the receive buffers: the kernel's interface number. `packets`: largest
+    /// packet of bulk IN and bulk OUT.
+    fn net_open(
+        &mut self,
+        d: &mut UsbDevice,
+        net: Net,
+        (mac, packets): ([u8; 6], (u16, u16)),
+    ) -> io::Result<u64> {
+        // from here on the device holds the pages: a failure gives them back with the device
+        let net = d.net.insert(net);
+        let rx_pages = net.rx_pages();
+        for _ in 0..BUFFERS {
+            net.rx.push_back((0, self.c.a.block(rx_pages)?));
+            net.tx_free.push(self.c.a.page()?);
+        }
+        let ends = [
+            (net.in_dci, net.rx_ring.page, packets.0, 6),
+            (net.out_dci, net.tx_ring.page, packets.1, 2),
+        ];
+        for (dci, ring, packet, kind) in ends {
+            self.endpoint_context(d, (dci, ring, 0, packet as u32, kind), None);
+            self.command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24)
+                .ok_or_else(|| err("endpunkt einrichten fehlgeschlagen"))?;
+        }
         let nic = self.c.dev.net_attach(mac);
         let nic = nic.map_err(|e| err(&format!("schnittstelle anmelden: {e}")))?;
         if let Some(net) = d.net.as_mut() {
             net.arm(&self.c, d.slot);
-            let _ = self.c.dev.net_link(true, net.mbit);
         }
-        if !e.rndis {
-            self.net_notify(d, &e);
-        }
-        let m = mac.map(|b| format!("{b:02x}")).join(":");
-        let kind = match (e.rndis, e.ncm) {
-            (true, _) => "rndis",
-            (false, true) => "cdc-ncm",
-            (false, false) => "cdc-ecm",
-        };
-        Ok(Some(format!("netzadapter eth{nic} {m} ({kind})")))
+        Ok(nic)
     }
 
     /// One RNDIS request over endpoint 0 and its successful completion `(kind, id)`.
     /// CDC-NCM: the device's block sizes, then its receive blocks set to one transfer
     /// (`RX_LEN`), while the data interface still has no bulk endpoints (NCM 1.0 §7.2).
-    fn ncm_setup(&mut self, d: &mut UsbDevice, control: u16) -> io::Result<()> {
+    fn ncm_setup(&mut self, d: &mut UsbDevice, control: u16) -> io::Result<NcmBlocks> {
         use ultar_usbnetz::ncm;
         let got = self
             .control(d, (0xa1, ncm::GET_NTB_PARAMETERS, 0, control, 28))
@@ -320,7 +452,18 @@ impl Usb<'_> {
         self.c.a.write(d.buf, &size.to_le_bytes());
         self.control(d, (0x21, ncm::SET_NTB_INPUT_SIZE, 0, control, 4))
             .ok_or_else(|| err("ncm: buendelgroesse nicht gesetzt"))?;
-        Ok(())
+        // frames sent are gathered, if the device's out parameters make sense (a block fits a
+        // page of this process)
+        let gather = buendler::ausgabe(&answer[..got]).map(|p| {
+            Buendler::neu(buendler::Ausgabe {
+                max: p.max.min(PAGE),
+                ..p
+            })
+        });
+        Ok(NcmBlocks {
+            gather,
+            ..NcmBlocks::default()
+        })
     }
 
     fn rndis_request(
@@ -368,8 +511,8 @@ impl Usb<'_> {
 
     /// Adds the interrupt endpoint that says when the link comes and goes; without it the link
     /// counts as there.
-    fn net_notify(&mut self, d: &mut UsbDevice, e: &Function) {
-        let Some((addr, packet, b_interval)) = e.notify else {
+    fn net_notify(&mut self, d: &mut UsbDevice, notify: Option<(u8, u16, u8)>) {
+        let Some((addr, packet, b_interval)) = notify else {
             return;
         };
         let dci = (addr as u32 & 0xf) * 2 + 1;
@@ -404,8 +547,20 @@ impl Usb<'_> {
         self.add_endpoint(d, ep);
     }
 
-    /// Hands the adapter the frames the kernel's stack wants sent, as far as buffers are free.
+    /// Hands the adapter the frames the kernel's stack wants sent, as far as buffers are free;
+    /// reads a chip's link first, if it said it changed.
     pub fn net_send(&mut self) {
+        let Some(i) = self.devs.iter().position(|d| d.net.is_some()) else {
+            return;
+        };
+        if self.devs[i].net.as_ref().is_some_and(|n| n.link.1) {
+            let mut d = self.devs.swap_remove(i);
+            self.chip_link(&mut d);
+            self.devs.push(d);
+            // what came for its endpoints meanwhile goes where it belongs
+            let devs = &self.devs;
+            self.c.reclaim(&|s, e| known(devs, s, e));
+        }
         let Some(d) = self.devs.iter_mut().find(|d| d.net.is_some()) else {
             return;
         };
@@ -425,6 +580,7 @@ impl Usb<'_> {
                 _ => break,
             }
         }
+        net.flush(&self.c, slot);
     }
 
     /// Frames received and sent by the adapter, if one is there.
