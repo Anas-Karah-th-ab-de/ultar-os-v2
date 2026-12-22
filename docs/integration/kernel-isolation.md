@@ -1,6 +1,6 @@
 # Ultar kernel – isolation stage 1: mount and pid namespaces, per-process rights
 
-Status: 2026-12-21 (symbolic links: `eigentmp`, branch `offen/fn3-kern`, Linux) / 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
+Status: 2026-12-22 (Firewall: impossible senders, fragments, loopback-bound sockets, table of allowed connections; branch `offen/inv-kern`) / 2026-12-21 (symbolic links: `eigentmp`, branch `offen/fn3-kern`, Linux) / 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
 
 ## Purpose
 
@@ -59,14 +59,17 @@ process path resolution is the same lexical normalisation as before (no extra lo
 ### Firewall (remediation plan 5.7, SECURITY-AUDIT S-10, 2026-12-10)
 
 Rules and the decision per packet are the host-tested crate `drivers/kernel/firewall` (`ultar-firewall`, `no_std`,
-no `unsafe`, 20 tests in the crate loop of `tools/kern-test/ci.sh`); the kernel (`src/firewall.rs`) holds one rule
+no `unsafe`, 27 tests in the crate loop of `tools/kern-test/ci.sh`); the kernel (`src/firewall.rs`) holds one rule
 set and the counters. Inbound is closed by default: only answers to own connections, the loopback and ports opened
 with `offen [tcp|udp] <port> [nutzer <uid>]` get in. With `nutzer` a port counts only for sockets that this user
 created (the kernel keeps the creator's effective uid per socket, `Sock::uid`): `offen 47810 nutzer 833` makes the
 mesh port reachable only while `ultar-mesh` is on and listens itself – off, crashed or another program (root
 included) on the port means closed, and the service needs no `net_admin`. The developer access opens 2222 the same
-way for uid 0 (`integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
-(before, any `127.x` sender passed – a one-way UDP injection into services that trust the loopback). Outbound is open
+way for uid 850 (`shell.rs`, `integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
+(before, any `127.x` sender passed – a one-way UDP injection into services that trust the loopback). Since
+2026-12-22 also dropped: a sender nobody can be (`0.0.0.0/8`, multicast, reserved, broadcast) or that is this device's
+own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). A socket bound to
+`127.0.0.0/8` gets nothing sent to another address, even on an opened port (`gebunden_fuer`). Outbound is open
 by default except `sperre [tcp|udp] <port>` and `sperre ziel <a.b.c.d>[/n]` (lifted with `entsperre …`): `connect`
 and `sendto` end with `EPERM`, the loopback is never blocked; the kernel's own traffic (DHCP client, kernel mesh, echo
 answers) does not pass these rules. Shipped is one block, the cloud metadata service `169.254.169.254`. Why not closed
@@ -74,6 +77,26 @@ by default: DHCP, DNS, updates, mesh, relay, browser and cell networks would bre
 its `network` right. A bad line of the rule file does not apply and is reported in the kernel log. QEMU:
 `angriff-test.sh` in `ci.sh` (`ANGRIFF: ALLES OK`, port only for uid 4242 stays invisible to a root service) and
 `nettest` (outgoing blocks on all four network cards).
+
+What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.rs`, `isolation/net.rs`,
+`rootfs/etc/ultar/firewall`). **There is no default deny for outgoing traffic.**
+
+| Direction | Who | Allowed |
+|---|---|---|
+| in | everybody | answers: an own TCP connection, a UDP peer the socket sent to (the last 16) or is connected to |
+| in, new | uid 833 (`ultar-mesh`) | TCP and UDP 47810, only while it listens |
+| in, new | uid 854 (`ultar-printd`) | UDP 5353, only during a search |
+| in, new | uid 850 (`ultar-sshd`) | the developer access's port, only when it is switched on |
+| in, new | any user | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on – not bound to a uid |
+| in | – | ping is not answered (`ping aus`); closed ports stay silent (no reset, no ICMP) |
+| out | every process in the host's network namespace – **services included, whatever right they hold** | everything but `sperre …` (shipped: `169.254.169.254`, all protocols, since 2026-12-22 ping too) |
+| out | cell with the `network` right | internet and the configured DNS servers on port 53; no private or link-local range, not this device |
+| out | cell without it | nothing (`ENETUNREACH`) |
+
+A socket needs no right of its own: `AF_INET` stream and datagram sockets are open to every process, also for ports
+below 1024; raw sockets exist only for ICMP echo and only for uid 0; `AF_PACKET` and IPv6 do not exist. "No network" in the
+comment of a service file (`docsignd`, `modeld`, `ocrd`, the driver processes) therefore describes what the program
+does, not a barrier the kernel enforces.
 
 ### Profiles of the shipped services (remediation plan 5.6, SECURITY-AUDIT S-09, 2026-12-10)
 
