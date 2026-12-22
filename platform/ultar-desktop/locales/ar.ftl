@@ -114,6 +114,7 @@ desk.office-suite.error.too-many.body = يفتح Ultar Office عدداً محد�
 desk.office-suite.error.bundle = تثبيت Ultar Office غير مكتمل
 desk.office-suite.error.bundle.body = البرنامج غير موجود في الحزمة. أعد تثبيت Ultar Office من متجر Ultar.
 desk.note.apps.show = عرض
+desk.note.apps.later = لاحقاً
 desk.note.apps.updated = تطبيقات تم تحديثها: {arg0}
 desk.note.important = مهم
 desk.note.now = الآن
@@ -606,6 +607,7 @@ desk.sys.shutdown = إيقاف التشغيل أو تسجيل الخروج
 # The device mesh: an entry of the shared clipboard arrived from another device.
 mesh.clip.title = تم النسخ على {arg0}
 mesh.clip.body = للصق اضغط Ctrl+V
+mesh.clip.ignore = تجاهل
 desk.app.remote = العرض عن بعد
 desk.app.camera = الكاميرا
 desk.app.office = Ultar Office

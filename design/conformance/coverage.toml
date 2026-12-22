@@ -143,8 +143,8 @@ note = "Esc + scrim close, focus returns"
 status = "ok"
 impl = "platform/ultar-ui/src/ui/toasts.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Bricks:1"
-note = "runs on release over the button (press can be taken back), Ctrl+Enter, Enter on the focused button"
+boards = "Bricks:1, MeshClipboard:1"
+note = "runs on release over the button (press can be taken back), Ctrl+Enter, Enter on the focused button; MeshClipboard: the mesh's notice \"Ignore\" takes the other device's entry back (system/services/ultar-mesh/src/clip_service.rs)"
 
 [action."toast.close"]
 status = "ok"
@@ -169,9 +169,9 @@ note = ""
 
 [action."note.action"]
 status = "ok"
-impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs"
-test = "platform/ultar-desktop/tests/clicks.rs"
-boards = "CalendarSheet:5"
+impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs; phone: platform/ultar-mobile/src/view/quick.rs (note_actions) + src/app.rs"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-mobile/tests/note_actions.rs"
+boards = "CalendarSheet:5, CompactUpdateNotice:5"
 note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back to the sender; the shell's own notices (a plugged-in drive, a call) act in the shell as on their banner"
 
 [action."note.dismiss"]
@@ -601,8 +601,8 @@ note = "opens below, aligned, Esc/second click close, focus returns; menu 224 x 
 status = "ok"
 impl = "platform/ultar-ui/src/widgets/menu.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
-boards = "Menus:10"
-note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent"
+boards = "MeshClipboard:4, Menus:10"
+note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent; MeshClipboard: the text menu of the editor (apps/ultar-editor/src/app/menu.rs, tests/paste_from.rs) with \"Paste from <device>\""
 
 [action."select.option"]
 status = "ok"
@@ -1354,10 +1354,10 @@ note = ""
 
 [action."mesh.copy"]
 status = "ok"
-impl = "apps/ultar-settings/src/view/mesh.rs + src/update/mesh.rs"
-test = "apps/ultar-settings/tests/mesh.rs"
-boards = "MeshPairJoin:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1"
-note = ""
+impl = "apps/ultar-settings/src/view/mesh.rs + src/view/mesh_cards.rs (refused) + src/update/mesh.rs"
+test = "apps/ultar-settings/tests/mesh.rs + tests/mesh_reason.rs"
+boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1"
+note = "SettingsMeshReason: a device the mesh refused (mesh.relay) shows the reason and \"Pair again\" with the paired devices, not among the devices in reach"
 
 [action."mesh.decline"]
 status = "different"
@@ -2156,3 +2156,72 @@ impl = "apps/ultar-web + external/wpe-host + system/hal/ultar-hal-wpe"
 test = "apps/ultar-web/tests/menu.rs"
 boards = "BrowserMenu:3"
 note = "one row \"Zoom  [−] 100 % [+]\" (menu row of buttons in ultar-ui, MenuItem::row); engine protocol 2, command 17"
+
+# UI-6 (21.12.2026): boards StoreVersions, CompactUpdateNotice, SettingsMeshReason, MeshClipboard,
+# MeshPairQR, CompactMeshPairQR, PhoneContacts, CompactContacts (design/boards/b16.py).
+[action."store.rollback"]
+status = "ok"
+impl = "apps/ultar-store/src/view/versions.rs + src/update.rs (act_rollback) + src/backend/versions.rs"
+test = "apps/ultar-store/tests/versions.rs"
+boards = "StoreVersions:1"
+note = "card Versions of an installed app (launcher.history); the question first, nothing sent before the answer"
+[action."store.rollback.confirm"]
+status = "ok"
+impl = "apps/ultar-store/src/update.rs (act_rollback) + src/backend/versions.rs (launcher.rollback)"
+test = "apps/ultar-store/tests/versions.rs"
+boards = "StoreVersions:1"
+note = "the launcher asks an administrator in the system dialog before it goes back (launcher.confirm.rollback); real bus under the shipped policy, counter-check without the rules"
+[action."store.rollback.cancel"]
+status = "ok"
+impl = "apps/ultar-store/src/view/versions.rs (rollback_dialog)"
+test = "apps/ultar-store/tests/versions.rs"
+boards = "StoreVersions:1"
+note = "Escape and Enter take the safe way out"
+[action."mesh.pair.scan"]
+status = "ok"
+impl = "apps/ultar-settings/src/view/dialog.rs (pairing dialog, compact) + src/update/mesh.rs (scan) + src/service/mesh.rs (launcher.start camera)"
+test = "apps/ultar-settings/tests/mesh_reason.rs"
+boards = "CompactMeshPairQR:1"
+note = "only on a phone (counter-check: none in the wide dialog); the camera hands the link back, nothing is paired before the person confirms"
+[action."phone.tab"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (page_tabs) + src/app_click.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "CompactContacts:3, PhoneContacts:3"
+note = "wide: the tabs stand above the card of the contacts; the dial surface keeps its board PhoneDial"
+[action."phone.contacts.search"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs + src/app_contacts.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "CompactContacts:1, PhoneContacts:1"
+note = "name or number while typing"
+[action."phone.contacts.add"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs + src/app_contacts.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "CompactContacts:1, PhoneContacts:1"
+note = "wide: icon button beside the heading; compact: button at the end of the page"
+[action."phone.contacts.open"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (rows by first letter) + src/app_contacts.rs (card_click)"
+test = "apps/ultar-phone/tests/contacts_board.rs"
+boards = "CompactContacts:5, PhoneContacts:5"
+note = "wide: the card at the end side; compact: a page with Back"
+[action."phone.contacts.call"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (card) + src/app_contacts.rs (call_contact)"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "PhoneContacts:1"
+note = "the way follows the number (Ultar number or mobile network)"
+[action."phone.contacts.edit"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (card) + src/app_contacts.rs"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "PhoneContacts:1"
+note = "form with name and number"
+[action."phone.contacts.remove"]
+status = "ok"
+impl = "apps/ultar-phone/src/view/contacts.rs (card, remove dialog) + src/app_contacts.rs (ask_forget)"
+test = "apps/ultar-phone/tests/contacts_board.rs + tests/contacts.rs"
+boards = "PhoneContacts:1"
+note = "asks first; calls stay in the history"

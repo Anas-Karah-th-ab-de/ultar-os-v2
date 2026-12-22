@@ -80,8 +80,15 @@ pub enum Click {
     /// Shows the person's contacts beside the dial pad (wide surfaces; the compact
     /// surface has a tab for them).
     Contacts,
-    /// Back from the contacts to the history (wide surfaces).
-    ContactsBack,
+    /// Chooses the contact (its id): its card shows (`phone.contacts.open`).
+    ContactOpen(u64),
+    /// Compact: back from the card of a contact to the list.
+    ContactClose,
+    /// A video call to the contact (its id) from its card (`phone.call.video`).
+    ContactVideo(u64),
+    /// Asks whether the contact (its id) shall be removed, from its card
+    /// (`phone.contacts.remove`).
+    ContactForget(u64),
     /// The search field above the contacts.
     ContactSearch,
     /// Opens the form for a new contact.
@@ -150,6 +157,14 @@ impl Click {
             Click::Camera(_) => "phone.camera",
             Click::Share(_) => "phone.share",
             Click::Hangup(_) => "phone.hangup",
+            Click::Page => "phone.tab",
+            Click::ContactSearch => "phone.contacts.search",
+            Click::ContactAdd => "phone.contacts.add",
+            Click::ContactOpen(_) => "phone.contacts.open",
+            Click::ContactCall(_) => "phone.contacts.call",
+            Click::ContactVideo(_) => "phone.call.video",
+            Click::ContactEdit(_) => "phone.contacts.edit",
+            Click::ContactForget(_) => "phone.contacts.remove",
             _ => return None,
         })
     }
@@ -220,9 +235,25 @@ mod tests {
         assert_eq!(names.len(), 26);
         assert_eq!(Click::Again.action(), None);
         assert_eq!(Click::Swap(1).action(), None);
-        // the contacts are not on the boards yet
-        assert_eq!(Click::ContactAdd.action(), None);
-        assert_eq!(Click::ContactCall(1).action(), None);
+        // the contacts (boards PhoneContacts, CompactContacts)
+        let contacts: Vec<_> = [
+            Click::Page,
+            Click::ContactSearch,
+            Click::ContactAdd,
+            Click::ContactOpen(1),
+            Click::ContactCall(1),
+            Click::ContactVideo(1),
+            Click::ContactEdit(1),
+            Click::ContactForget(1),
+        ]
+        .iter()
+        .filter_map(|c| c.action())
+        .collect();
+        assert_eq!(contacts.len(), 8);
+        // the form's own buttons and the way back on a phone are not on the boards
+        assert_eq!(Click::ContactRemove.action(), None);
+        assert_eq!(Click::ContactClose.action(), None);
+        assert_eq!(Click::Contacts.action(), None);
         assert_eq!(KEYS.len(), 12);
     }
 }

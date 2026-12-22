@@ -46,6 +46,8 @@ struct Selection {
     confidential: bool,
     /// Offered on behalf of another device (source: "other device").
     remote: bool,
+    /// The device the bridge named for it and when (compositor ms; OFFEN-PLAN 6.10).
+    origin: Option<(ultar_surface::proto::ClipOrigin, u64)>,
 }
 
 /// A drop waiting to be read.
@@ -105,7 +107,33 @@ impl Transfers {
             mimes,
             confidential,
             remote,
+            origin: None,
         });
+    }
+
+    /// Names the device of the bridge's offer (`owner` must own the current, remote
+    /// selection; otherwise nothing changes and `false` is returned).
+    pub(crate) fn set_origin(
+        &mut self,
+        owner: ClientId,
+        origin: ultar_surface::proto::ClipOrigin,
+        now: u64,
+    ) -> bool {
+        match self.selection.as_mut() {
+            Some(s) if s.remote && s.owner == owner => {
+                s.origin = Some((origin, now));
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The device of the current selection with its age at `now` (`None`: a copy made on
+    /// this device, or none named).
+    pub(crate) fn selection_origin(&self, now: u64) -> Option<ultar_surface::proto::ClipOrigin> {
+        let (origin, at) = self.selection.as_ref()?.origin.clone()?;
+        let age_s = u32::try_from(now.saturating_sub(at) / 1000).unwrap_or(u32::MAX);
+        Some(ultar_surface::proto::ClipOrigin { age_s, ..origin })
     }
 
     /// Forgets everything of a client; its transfers are cancelled.
@@ -230,6 +258,7 @@ impl State {
                     return Err(ErrorCode::Permission);
                 }
                 let confidential = self.focused_field_purpose() == Some(PASSWORD_PURPOSE);
+                let was_remote = self.transfers.selection_remote();
                 self.transfers
                     .set_selection(client, mimes.clone(), confidential, false);
                 if let Some(focus) = self.focused_client() {
@@ -239,6 +268,10 @@ impl State {
                             mimes: mimes.clone(),
                         },
                     );
+                    if was_remote {
+                        // the paste menu no longer names the other device
+                        self.send(focus, Event::SelectionOrigin(None));
+                    }
                 }
                 self.notify_bridge_selection(mimes, confidential);
                 Ok(())
@@ -270,6 +303,7 @@ impl State {
             }
             Request::BridgeSetSelection { mimes } => self.bridge_set_selection(client, mimes),
             Request::BridgeReadSelection { mime } => self.bridge_read_selection(client, mime),
+            Request::BridgeSetOrigin(origin) => self.bridge_set_origin(client, origin),
             Request::SendData {
                 transfer,
                 data,
@@ -507,6 +541,7 @@ mod tests {
                 mimes: vec!["text/plain".into()],
                 confidential: false,
                 remote: false,
+                origin: None,
             }),
             ..Transfers::default()
         };

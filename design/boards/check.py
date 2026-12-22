@@ -150,7 +150,7 @@ def contrast():
 def run(layout):
     fails = 0; report = []
     bad, worst = contrast(); fails += len(bad); report += bad
-    ref = skeleton(open('/home/claude/design/project/Main.dc.html', encoding='utf-8').read())
+    ref = skeleton(open(os.path.join(gen.ROOT, 'Main.dc.html'), encoding='utf-8').read())
     files = sorted(glob.glob(os.path.join(gen.ROOT, '*.dc.html')))
     names = {os.path.basename(f) for f in files}
     total = 0

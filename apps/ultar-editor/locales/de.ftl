@@ -51,3 +51,14 @@ editor.outside.message = Ein anderes Programm hat die Datei geschrieben, nachdem
 editor.outside.overwrite = Überschreiben
 editor.outside.copy = Als Kopie speichern
 editor.outside.copied = Als Kopie „{name}“ gespeichert; die geänderte Datei bleibt, wie sie ist
+
+# The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)
+editor.menu.cut = Ausschneiden
+editor.menu.copy = Kopieren
+editor.menu.paste = Einfügen
+editor.menu.paste_from = Einfügen von {device}
+editor.menu.about.text = Text · {size} Zeichen · {age} · von einem gekoppelten Gerät
+editor.menu.about.picture = Bild · {size} · {age} · von einem gekoppelten Gerät
+editor.menu.age.s = vor {n} s
+editor.menu.age.min = vor {n} min
+editor.menu.all = Alles auswählen

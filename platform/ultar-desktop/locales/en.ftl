@@ -114,6 +114,7 @@ desk.office-suite.error.too-many.body = Ultar Office opens a limited number of f
 desk.office-suite.error.bundle = Ultar Office is not completely installed
 desk.office-suite.error.bundle.body = The program is missing from the package. Reinstall Ultar Office from the Ultar Store.
 desk.note.apps.show = Show
+desk.note.apps.later = Later
 desk.note.apps.updated = Apps updated: {arg0}
 desk.note.important = Important
 desk.note.now = now
@@ -606,6 +607,7 @@ desk.sys.shutdown = Shut down or sign out
 # The device mesh: an entry of the shared clipboard arrived from another device.
 mesh.clip.title = Copied on {arg0}
 mesh.clip.body = Paste with Ctrl+V
+mesh.clip.ignore = Ignore
 desk.app.remote = Remote view
 desk.app.camera = Camera
 desk.app.office = Ultar Office

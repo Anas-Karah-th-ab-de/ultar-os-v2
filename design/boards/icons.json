@@ -12,6 +12,7 @@
     "CalendarSheet",
     "CompactDisplay",
     "CompactHelperMemory",
+    "CompactMeshPairQR",
     "CompactMeshSend",
     "CompactStoreApp",
     "DesktopBottom",
@@ -27,6 +28,7 @@
     "MeshDevice",
     "MeshIncoming",
     "MeshSend",
+    "StoreVersions",
     "Toasts",
     "WindowMenu"
    ]
@@ -55,6 +57,7 @@
     "Menus",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "QuickSettings",
@@ -62,6 +65,7 @@
     "SettingsDisplayLight",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "States",
     "StatesLight",
     "Toasts",
@@ -108,6 +112,7 @@
     "ExplorerDevice",
     "ExplorerStart",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Toasts",
@@ -131,6 +136,7 @@
     "HelperModelSheet",
     "HelperSheet",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
@@ -157,6 +163,7 @@
     "CalendarSheet",
     "CompactApps",
     "CompactExplorer",
+    "CompactContacts",
     "CompactHome",
     "CompactManual",
     "CompactSettings",
@@ -173,18 +180,22 @@
     "HelperSheet",
     "Main",
     "ManualReader",
+    "MeshClipboard",
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "Overview",
+    "PhoneContacts",
     "QuickSettings",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Store",
     "SurfaceStates",
     "Toasts",
@@ -230,11 +241,14 @@
     "ManualReader",
     "MediaMusic",
     "MediaVideo",
+    "MeshClipboard",
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
+    "PhoneContacts",
     "PhoneDial",
     "PhoneInCall",
     "PhoneIncoming",
@@ -243,7 +257,9 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Store",
+    "StoreVersions",
     "Toasts",
     "WindowMenu"
    ]
@@ -276,11 +292,14 @@
     "ManualReader",
     "MediaMusic",
     "MediaVideo",
+    "MeshClipboard",
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
+    "PhoneContacts",
     "PhoneDial",
     "PhoneInCall",
     "PhoneIncoming",
@@ -289,7 +308,9 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Store",
+    "StoreVersions",
     "Toasts",
     "WindowMenu"
    ]
@@ -311,6 +332,7 @@
     "CalendarSheet",
     "CameraMic",
     "CompactQuick",
+    "CompactUpdateNotice",
     "DesktopBottom",
     "DesktopTop",
     "HelperMemory",
@@ -325,13 +347,16 @@
     "ManualReader",
     "MediaMusic",
     "MediaVideo",
+    "MeshClipboard",
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "MeshStates",
     "Overview",
+    "PhoneContacts",
     "PhoneDial",
     "PhoneInCall",
     "PhoneIncoming",
@@ -340,7 +365,9 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Store",
+    "StoreVersions",
     "Toasts",
     "WindowMenu"
    ]
@@ -352,6 +379,7 @@
    "used_in": [
     "ArchivePeek",
     "BrowserMenu",
+    "CompactContacts",
     "DesktopBottom",
     "DesktopTop",
     "HelperModelSheet",
@@ -363,12 +391,15 @@
     "Menus",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "MeshStates",
     "Overview",
+    "PhoneContacts",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Toasts",
     "WindowMenu"
    ]
@@ -386,7 +417,8 @@
     "DisksFormat",
     "ExplorerSendTo",
     "Menus",
-    "MeshDevice"
+    "MeshDevice",
+    "PhoneContacts"
    ]
   },
   {
@@ -398,13 +430,24 @@
     "Bricks",
     "ExplorerSendTo",
     "Menus",
+    "MeshClipboard",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
+    "PhoneContacts",
     "PhoneDial",
     "PhoneInCall",
     "PhoneIncoming",
     "SettingsMesh",
     "SettingsMeshLight"
+   ]
+  },
+  {
+   "name": "clipboard",
+   "meaning": "clipboard (paste, an entry from another device)",
+   "mirrored_in_rtl": false,
+   "used_in": [
+    "MeshClipboard"
    ]
   },
   {
@@ -494,6 +537,7 @@
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "MeshStates",
@@ -505,9 +549,11 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "States",
     "StatesLight",
     "Store",
+    "StoreVersions",
     "SurfaceStates",
     "Toasts",
     "WindowMenu"
@@ -532,6 +578,7 @@
     "ExplorerDevice",
     "ExplorerSendTo",
     "ExplorerStart",
+    "CompactUpdateNotice",
     "Installer",
     "InstallerDisk",
     "InstallerModelSource",
@@ -539,6 +586,8 @@
     "ManualReader",
     "MediaMusic",
     "Menus",
+    "MeshClipboard",
+    "PhoneContacts",
     "States",
     "StatesLight",
     "Store",
@@ -554,6 +603,7 @@
     "Account",
     "AssistantDid",
     "CompactHelperModel",
+    "CompactUpdateNotice",
     "HelperConfirm",
     "HelperMemory",
     "InstallerDrivers",
@@ -621,6 +671,7 @@
     "InstallerModelSource",
     "MeshDevice",
     "MeshIncoming",
+    "PhoneContacts",
     "PhoneInCall",
     "PhoneIncoming"
    ]
@@ -640,12 +691,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -705,6 +758,7 @@
     "CalendarSheet",
     "CompactApps",
     "CompactCameraMic",
+    "CompactContacts",
     "CompactDisplay",
     "CompactHelperMemory",
     "CompactHelperModel",
@@ -713,11 +767,13 @@
     "CompactLock",
     "CompactManual",
     "CompactMeshIncoming",
+    "CompactMeshPairQR",
     "CompactMeshSend",
     "CompactQuick",
     "CompactSettings",
     "CompactStore",
     "CompactStoreApp",
+    "CompactUpdateNotice",
     "DesktopBottom",
     "DesktopTop",
     "HelperConfirm",
@@ -727,9 +783,11 @@
     "InstallerDrivers",
     "Lock",
     "Main",
+    "MeshClipboard",
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "Overview",
@@ -739,6 +797,7 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "States",
     "StatesLight",
     "Toasts",
@@ -752,6 +811,7 @@
    "used_in": [
     "Account",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshStates",
     "SettingsMesh",
@@ -776,6 +836,7 @@
    "used_in": [
     "CompactApps",
     "CompactCameraMic",
+    "CompactContacts",
     "CompactDisplay",
     "CompactHelperMemory",
     "CompactHelperModel",
@@ -784,11 +845,13 @@
     "CompactLock",
     "CompactManual",
     "CompactMeshIncoming",
+    "CompactMeshPairQR",
     "CompactMeshSend",
     "CompactQuick",
     "CompactSettings",
     "CompactStore",
     "CompactStoreApp",
+    "CompactUpdateNotice",
     "PhoneDial",
     "PhoneInCall"
    ]
@@ -819,13 +882,15 @@
     "InstallerDrivers",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "QuickSettings",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -855,6 +920,7 @@
     "Installer",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "MeshStates",
@@ -864,6 +930,7 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Store"
    ]
   },
@@ -877,7 +944,8 @@
     "AssistantCloudKey",
     "AssistantCloudLight",
     "PhoneDial",
-    "PhoneIncoming"
+    "PhoneIncoming",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -894,12 +962,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -920,12 +990,14 @@
     "ExplorerStart",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -956,9 +1028,11 @@
     "Main",
     "MediaMusic",
     "MediaVideo",
+    "MeshClipboard",
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "Overview",
@@ -968,6 +1042,7 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Toasts",
     "WindowMenu"
    ]
@@ -1038,6 +1113,7 @@
     "CalendarSheet",
     "CompactApps",
     "CompactCameraMic",
+    "CompactContacts",
     "CompactDisplay",
     "CompactHelperMemory",
     "CompactHelperModel",
@@ -1046,11 +1122,13 @@
     "CompactLock",
     "CompactManual",
     "CompactMeshIncoming",
+    "CompactMeshPairQR",
     "CompactMeshSend",
     "CompactQuick",
     "CompactSettings",
     "CompactStore",
     "CompactStoreApp",
+    "CompactUpdateNotice",
     "DesktopBottom",
     "DesktopTop",
     "HelperConfirm",
@@ -1059,9 +1137,11 @@
     "HelperSheet",
     "Lock",
     "Main",
+    "MeshClipboard",
     "MeshDevice",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "Overview",
@@ -1071,6 +1151,7 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Toasts",
     "WindowMenu"
    ]
@@ -1091,13 +1172,15 @@
     "InstallerDrivers",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1114,12 +1197,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1137,12 +1222,14 @@
     "InstallerDrivers",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1160,12 +1247,14 @@
     "BrowserMenu",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1185,12 +1274,14 @@
     "HelperSheet",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1201,6 +1292,7 @@
     "CameraMic",
     "CompactCameraMic",
     "InstallerDrivers",
+    "PhoneContacts",
     "PhoneDial",
     "PhoneInCall",
     "SettingsDrivers"
@@ -1242,11 +1334,13 @@
     "HelperModelSheet",
     "HelperSheet",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
     "QuickSettings",
     "Store",
+    "StoreVersions",
     "SurfaceStates",
     "Toasts",
     "WindowMenu"
@@ -1270,12 +1364,14 @@
     "ExplorerDevice",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1295,12 +1391,15 @@
     "Lock",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
+    "PhoneContacts",
     "PhoneDial",
     "PhoneIncoming",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Toasts"
    ]
   },
@@ -1368,7 +1467,8 @@
    "meaning": "QR code",
    "mirrored_in_rtl": false,
    "used_in": [
-    "Account"
+    "Account",
+    "CompactMeshPairQR"
    ]
   },
   {
@@ -1392,6 +1492,7 @@
     "HelperSheet",
     "Main",
     "Menus",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
@@ -1429,10 +1530,13 @@
     "AssistantDid",
     "AssistantReach",
     "HelperMemory",
+    "CompactContacts",
     "Login",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
+    "PhoneContacts",
     "PhoneDial",
     "PhoneInCall",
     "PhoneIncoming",
@@ -1441,7 +1545,9 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
-    "Store"
+    "SettingsMeshReason",
+    "Store",
+    "StoreVersions"
    ]
   },
   {
@@ -1458,12 +1564,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1481,12 +1589,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1513,15 +1623,18 @@
     "BrowserMenu",
     "ExplorerDevice",
     "ExplorerStart",
+    "CompactMeshPairQR",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshStates",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1537,6 +1650,7 @@
     "CompactApps",
     "CompactHome",
     "CompactLock",
+    "CompactUpdateNotice",
     "DesktopBottom",
     "DesktopTop",
     "HelperConfirm",
@@ -1544,6 +1658,7 @@
     "HelperSheet",
     "Lock",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
@@ -1571,8 +1686,10 @@
     "HelperSheet",
     "Main",
     "Menus",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "Overview",
@@ -1598,12 +1715,14 @@
     "Login",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1630,6 +1749,7 @@
     "ManualReader",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "QuickSettings",
     "SettingsDisplay",
@@ -1637,6 +1757,7 @@
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Store",
     "SurfaceStates"
    ]
@@ -1663,15 +1784,19 @@
     "AssistantReach",
     "CalendarSheet",
     "HelperMemory",
+    "CompactUpdateNotice",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
     "SettingsMeshLight",
-    "Store"
+    "SettingsMeshReason",
+    "Store",
+    "StoreVersions"
    ]
   },
   {
@@ -1698,12 +1823,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1720,12 +1847,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1742,12 +1871,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1764,12 +1895,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1793,12 +1926,14 @@
     "MediaVideo",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1815,12 +1950,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1837,12 +1974,14 @@
     "HelperMemory",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1863,12 +2002,14 @@
     "ExplorerStart",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1887,12 +2028,14 @@
     "ExplorerStart",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1911,12 +2054,14 @@
     "Lock",
     "MeshDevice",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "SettingsDisplay",
     "SettingsDisplayLight",
     "SettingsDrivers",
     "SettingsMesh",
-    "SettingsMeshLight"
+    "SettingsMeshLight",
+    "SettingsMeshReason"
    ]
   },
   {
@@ -1956,7 +2101,8 @@
    "meaning": "Discover (Store)",
    "mirrored_in_rtl": false,
    "used_in": [
-    "Store"
+    "Store",
+    "StoreVersions"
    ]
   },
   {
@@ -1964,7 +2110,8 @@
    "meaning": "installed (Store)",
    "mirrored_in_rtl": false,
    "used_in": [
-    "Store"
+    "Store",
+    "StoreVersions"
    ]
   },
   {
@@ -1972,7 +2119,8 @@
    "meaning": "install from a file (Store)",
    "mirrored_in_rtl": false,
    "used_in": [
-    "Store"
+    "Store",
+    "StoreVersions"
    ]
   },
   {
@@ -1993,6 +2141,7 @@
     "HelperModelSheet",
     "HelperSheet",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
@@ -2030,6 +2179,7 @@
     "HelperModelSheet",
     "HelperSheet",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
@@ -2056,6 +2206,7 @@
     "HelperModelSheet",
     "HelperSheet",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
@@ -2153,10 +2304,12 @@
     "ExplorerSendTo",
     "Installer",
     "MeshPairJoin",
+    "MeshPairQR",
     "MeshPairShow",
     "MeshSend",
     "SettingsMesh",
     "SettingsMeshLight",
+    "SettingsMeshReason",
     "Store"
    ]
   },
@@ -2254,6 +2407,7 @@
     "HelperModelSheet",
     "HelperSheet",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",
@@ -2440,6 +2594,7 @@
     "InstallerSummary",
     "Login",
     "Main",
+    "MeshClipboard",
     "MeshIncoming",
     "MeshSend",
     "Overview",

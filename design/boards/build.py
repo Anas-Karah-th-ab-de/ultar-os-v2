@@ -4,7 +4,7 @@ sys.dont_write_bytecode = True
 import gen
 for f in glob.glob(os.path.join(gen.ROOT, '*.dc.html')):
     os.remove(f)
-import b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b12h
+import b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13, b14, b16, b12h
 from actions import ACTIONS
 from icons import I
 HERE = gen.HERE
@@ -57,7 +57,7 @@ out.insert(4, 'Total: **%d clickable elements on %d boards**, %d distinct action
 open(os.path.join(HERE, 'CLICKS.md'), 'w', encoding='utf-8').write('\n'.join(out))
 print('boards: %d, clicks: %d, actions: %d (new: %d), icons: %d' % (len(gen.order), total, len(ACTIONS), n, len(icons)))
 # ---- ICONS.md ----
-GROUPS = [('Navigation', ['back', 'forward', 'chevron-down', 'home', 'grid', 'search', 'more']), ('Window', ['min', 'max', 'close', 'split']), ('Actions', ['plus', 'trash', 'copy', 'download', 'reload', 'eject', 'backspace']),
+GROUPS = [('Navigation', ['back', 'forward', 'chevron-down', 'home', 'grid', 'search', 'more']), ('Window', ['min', 'max', 'close', 'split']), ('Actions', ['plus', 'trash', 'copy', 'clipboard', 'download', 'reload', 'eject', 'backspace']),
     ('State', ['check', 'info', 'warning', 'error', 'lock', 'secure', 'shield', 'eye', 'ring', 'block']), ('Connection', ['wifi', 'offline', 'cable', 'cell', 'plane', 'bluetooth', 'vpn', 'mesh', 'cloud', 'network', 'sharing']),
     ('Device', ['volume', 'speaker', 'mic', 'sun', 'moon', 'contrast', 'battery', 'monitor', 'keyboard', 'mouse', 'printer', 'chip', 'video', 'camera-switch', 'screen-share', 'usb', 'disk', 'device']),
     ('Phone', ['phone', 'hangup', 'keypad', 'pause', 'message', 'call-in', 'call-out', 'call-missed', 'qr']),

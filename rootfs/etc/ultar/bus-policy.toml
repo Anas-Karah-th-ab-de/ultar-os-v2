@@ -222,10 +222,13 @@ call     = ["devices.identity", "modem.imei"]
 # (launcher.free_items: leftovers of installations, never data) and has exactly the chosen
 # items freed (launcher.free); it follows the launcher's part of an installation
 # (launcher.progress).
+# The app page shows the versions the launcher installed (launcher.history) and goes back to
+# the kept version before the last update (launcher.rollback) – the launcher asks an
+# administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
 [[rule]]
 identity = "app.store"
 call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.uninstall",
-            "launcher.free_items", "launcher.free",
+            "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback",
             "launcher.store", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
 
@@ -606,7 +609,9 @@ call      = ["settings.get", "notify.post", "notify.dismiss", "notify.take_invok
 # the right "model" think with this device's language model and one with the right
 # "control" ask this device's helper (`agent.ask`). Shared clipboard
 # (docs/integration/mesh-clipboard.md): when an entry of another device arrives it posts one
-# short notice (`notify.post`, at most one in ten seconds, only the device's name inside).
+# short notice (`notify.post`, at most one in ten seconds, only the device's name inside)
+# with the button "Ignore", which takes the entry back (it asks `notify.take_invoked` while the
+# entry lives).
 [[rule]]
 identity  = "system.mesh"
 register  = ["mesh"]
@@ -620,7 +625,7 @@ publish   = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_
 # one that is received (launcher.file_send, file_receive, file_keep; launcher.files marks
 # the one identity that may ask). The right to pass the descriptor is the launcher's, not
 # the mesh's; the mesh has neither launcher.file_ticket nor launcher.pick_ticket.
-call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post"]
+call      = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop", "launcher.jobs", "launcher.file_send", "launcher.file_receive", "launcher.file_keep", "launcher.files", "launcher.peer_list", "launcher.peer_ticket", "sysdialog.handoff", "llm.complete", "agent.ask", "notify.post", "notify.take_invoked"]
 subscribe = ["llm.state"]
 
 # The language model's bus face (835): offers `llm` (state and one answer per call).

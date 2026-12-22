@@ -279,7 +279,7 @@ impl MeshService {
                 Effect::Progress(progress) => bus.publish(&progress),
                 Effect::Clipboard(text) => {
                     bus.publish(&text);
-                    self.clip_text_arrived(text.text);
+                    self.clip_text_arrived(text.text, &text.from);
                 }
                 Effect::CallIncoming(incoming) => bus.publish(&incoming),
                 Effect::CallProgress(progress) => bus.publish(&progress),
@@ -560,6 +560,7 @@ impl Service for MeshService {
         self.expire_browsing(now);
         self.expire_view(now, bus);
         self.note_relay(bus);
+        self.look_for_ignore(now, bus);
         let left = self.runtime.tick(now);
         self.host(left, bus);
     }

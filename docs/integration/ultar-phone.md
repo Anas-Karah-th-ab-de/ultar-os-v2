@@ -164,6 +164,18 @@ Decisions (made in the thread for best security and performance, owner's order o
   call ending cuts the pulse that is on. A device without a motor answers `present: false` and is not asked
   again during that call.
 
+### Contacts (boards *PhoneContacts*, *CompactContacts*; OFFEN-PLAN 1.8, UI-6 2026-12-21)
+
+`src/view/contacts.rs`: on a wide surface the page Contacts takes the whole body – the list at the start
+(heading with "New contact", search, the contacts grouped by their first letter as rows, `phone.contacts.open`),
+at the end the page tabs Dial / Calls / Contacts (`phone.tab`) and the card of the chosen contact: picture,
+name, number, "Ultar number · encrypted" for an Ultar number, Call (`phone.contacts.call`, the way follows the
+number), Video call (`phone.call.video`, only for an Ultar number), the last call with this number from the
+history, Change (`phone.contacts.edit`) and Remove (`phone.contacts.remove`, asks first; calls stay in the
+history). The dial surface keeps the board *PhoneDial* (the button beside the history leads to the contacts).
+Compact: the tabs, the search, the grouped list and "New contact" at the end of the page; a contact opens as a
+page with Back (`Click::ContactClose`, not on the boards). A new contact is chosen at once after saving.
+
 ### Limits
 
 - Samsung-IPC ids of SS_MANAGE_CALL (0x0C07), CONT_DTMF states and SND_MIC_MUTE (0x0901) are from
@@ -187,6 +199,10 @@ Decisions (made in the thread for best security and performance, owner's order o
 - `cargo test -p ultar-phone`: unit tests (model, clicks, port, when, app), `tests/clicks.rs` (every
   phone/call CLICKS entry by real pointer/keyboard input), `tests/states.rs`, `tests/render.rs` (3 surfaces ×
   ar/en × dark/light × 1280×800 / 360×720), `tests/design_conformance.rs` (55 of 55 board elements equal).
+- `tests/contacts_board.rs` (9, Linux 2026-12-21): the app with the boards' contacts has every `phone.*`
+  element of *PhoneContacts* and *CompactContacts* (docs/ui/CLICKS.md) with its accessible name (counter-check:
+  without a chosen contact the card's buttons are missing), and one test per new action; `tests/contacts.rs` (9)
+  follows the new layout.
 - Call service: unit tests (session, log, fake, lines, crypto, replay, STUN, ADPCM, engine, media over loopback,
   camera) and `tests/service.rs` over a real broker; `tests/modem.rs`.
 - `tools/phone-e2e`: phone app ↔ real broker ↔ call service; `tests/window.rs` (fake launcher);

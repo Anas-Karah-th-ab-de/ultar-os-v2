@@ -6,7 +6,7 @@ use super::fake::Shared;
 use super::{PortError, PortResult};
 use std::time::Duration;
 use ultar_bus::messages::mesh::{
-    Done, Grant, MeshState, PairBegin, PairCode, PairJoin, SetEnabled, Unpair,
+    Done, Grant, MeshState, PairBegin, PairCode, PairJoin, RelayStatus, SetEnabled, Unpair,
 };
 use ultar_bus::messages::mesh_received::{inbox_ok, Inbox, SetInbox};
 use ultar_bus::{Client, Text};
@@ -32,12 +32,22 @@ pub trait MeshPort {
     fn inbox(&mut self) -> PortResult<String>;
     /// Received files go to `place` (a folder of the person's areas) from now on.
     fn set_inbox(&mut self, place: &str) -> PortResult<()>;
+    /// The relay and the paired devices in reach that were refused (`mesh.relay`,
+    /// OFFEN-PLAN 6.3c); an error when the mesh says nothing about them.
+    fn relay(&mut self) -> PortResult<RelayStatus>;
+    /// Opens the camera, which reads the QR code of another device and hands its pairing
+    /// link back to Settings (`settings://mesh/pair?…`).
+    fn scan(&mut self) -> PortResult<()>;
 }
+
+/// The camera as the launcher knows it (`apps/ultar-camera/ultar-app.toml`).
+pub const CAMERA: &str = "camera";
 
 /// `mesh` over the bus.
 pub struct BusMesh {
     client: Client,
     state: Retained<MeshState>,
+    relay: Retained<RelayStatus>,
 }
 
 impl std::fmt::Debug for BusMesh {
@@ -52,6 +62,7 @@ impl BusMesh {
         BusMesh {
             client: client.clone(),
             state: Retained::new(client),
+            relay: Retained::new(client),
         }
     }
 }
@@ -109,6 +120,21 @@ impl MeshPort for BusMesh {
         let reply = call(&self.client, &SetInbox { place }, CALL_TIMEOUT);
         done(reply, INBOX_REFUSED)
     }
+
+    fn relay(&mut self) -> PortResult<RelayStatus> {
+        self.relay.get()
+    }
+
+    fn scan(&mut self) -> PortResult<()> {
+        let start = ultar_bus::messages::launcher::Start {
+            app: CAMERA.to_owned(),
+            role: ultar_bus::messages::launcher::Role::Ui,
+            activation_token: None,
+            uri: None,
+            new_window: false,
+        };
+        call(&self.client, &start, CALL_TIMEOUT).map(|_| ())
+    }
 }
 
 /// The mesh did not take the folder: not one of the person's own.
@@ -124,6 +150,8 @@ pub struct MeshWorld {
     pub state: Option<MeshState>,
     /// Its folder for received files (`None`: it offers no choice).
     pub inbox: Option<String>,
+    /// What `mesh.relay` says (`None`: nothing published).
+    pub relay: Option<RelayStatus>,
 }
 
 /// The mesh of the test world (`World::system.mesh`).
@@ -220,5 +248,18 @@ impl MeshPort for FakeMesh {
             Some(_) => Err(PortError::Refused(Text::key(INBOX_REFUSED))),
             None => Err(PortError::Unavailable),
         }
+    }
+
+    fn relay(&mut self) -> PortResult<RelayStatus> {
+        let world = self.0.borrow();
+        let mesh = &world.system.mesh;
+        mesh.state
+            .as_ref()
+            .and(mesh.relay.clone())
+            .ok_or(PortError::Unavailable)
+    }
+
+    fn scan(&mut self) -> PortResult<()> {
+        self.change(format!("launcher.start {CAMERA}"), |_| {})
     }
 }

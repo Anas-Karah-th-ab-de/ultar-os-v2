@@ -72,6 +72,8 @@ pub enum Effect {
     Dismiss(u64),
     /// All notifications were dismissed (their numbers).
     ClearNotes(Vec<u64>),
+    /// A notification's button: its number and action id (`notify.invoke`).
+    Invoke(u64, String),
     /// Restart the phone.
     Restart,
     /// Switch the phone off.
@@ -349,13 +351,8 @@ pub fn apply_click(
     match click {
         Click::Torch => switch(m, Toggle::Torch, effects),
         Click::Toggle(t) => switch(m, t, effects),
-        Click::Dismiss(id) => {
-            m.dismiss(id);
-            effects.push(Effect::Dismiss(id));
-        }
-        Click::ClearAll => {
-            let ids = m.notes.drain(..).map(|n| n.id).collect();
-            effects.push(Effect::ClearNotes(ids));
+        c @ (Click::Dismiss(_) | Click::NoteAction(..) | Click::ClearAll) => {
+            home::notes_click(m, c, effects)
         }
         Click::CloseRecent(id) => close_app(m, &id, effects),
         Click::ClearRecents => {

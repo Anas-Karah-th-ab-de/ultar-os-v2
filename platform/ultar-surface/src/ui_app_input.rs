@@ -21,9 +21,35 @@ pub(super) struct AppInput {
     pub(super) touch_events: Vec<UiEvent>,
     /// The app follows the person's look itself (`UiWindow::set_follow_look`).
     pub(super) own_look: bool,
+    /// Another device's entry on the clipboard and when the window learnt of it
+    /// (`Event::SelectionOrigin`, OFFEN-PLAN 6.10).
+    pub(super) origin: Option<(crate::proto::ClipOrigin, std::time::Instant)>,
 }
 
 impl UiWindow {
+    /// Another device's entry on the clipboard: its device, kind, size and age now (`None`:
+    /// the clipboard holds a copy made on this device, or nothing). A paste menu names the
+    /// device with it ("Paste from KM One").
+    pub fn clipboard_origin(&self) -> Option<crate::proto::ClipOrigin> {
+        let (origin, at) = self.app.origin.as_ref()?;
+        let since = u32::try_from(at.elapsed().as_secs()).unwrap_or(u32::MAX);
+        Some(crate::proto::ClipOrigin {
+            age_s: origin.age_s.saturating_add(since),
+            ..origin.clone()
+        })
+    }
+
+    /// Takes `Event::SelectionOrigin`; `true` when `event` was one.
+    pub(super) fn note_origin(&mut self, event: &crate::proto::Event) -> bool {
+        match event {
+            crate::proto::Event::SelectionOrigin(origin) => {
+                self.app.origin = origin.clone().map(|o| (o, std::time::Instant::now()));
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// Pointer presses, releases, scrolls and moves with a button held since the last call,
     /// oldest first (the widget tree handled them too). An app that draws a picture itself
     /// (the editor's text) places its caret and selection with them.

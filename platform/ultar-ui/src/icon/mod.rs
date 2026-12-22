@@ -68,6 +68,8 @@ icons! {
         "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13";
     Copy, "copy", true, "Copy.",
         "M8 8h12v12H8zM4 16V4h12";
+    Clipboard, "clipboard", false, "Clipboard (paste, an entry from another device).",
+        "M9 3h6v4H9zM7 5H5v16h14V5h-2";
     Download, "download", false, "Download (action, download list).",
         "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14";
     Reload, "reload", true, "Reload.",

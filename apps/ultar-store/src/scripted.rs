@@ -30,6 +30,8 @@ struct Scripted {
     runtime: Option<Option<RuntimeArea>>,
     /// The area after a component was installed successfully.
     runtime_after: Option<RuntimeArea>,
+    /// What `launcher.history` says per app; going back changes it as the launcher would.
+    histories: std::collections::BTreeMap<String, crate::versions::AppHistory>,
 }
 
 /// A scripted backend for tests and screen shots.
@@ -104,6 +106,13 @@ impl ScriptedBackend {
         self.edit(|s| s.runtime_after = Some(area));
     }
 
+    /// `launcher.history` of `history.app` answers this.
+    pub fn set_history(&self, history: crate::versions::AppHistory) {
+        self.edit(|s| {
+            s.histories.insert(history.app.clone(), history);
+        });
+    }
+
     /// Fail every `Launch` with this error.
     pub fn set_launch_error(&self, error: BackendError) {
         self.edit(|s| s.launch_error = Some(error));
@@ -149,8 +158,67 @@ impl ScriptedBackend {
     }
 }
 
+impl ScriptedBackend {
+    /// `launcher.history` and `launcher.rollback` as the launcher answers them: going back
+    /// installs the kept version, notes it in the history and keeps nothing any more; a
+    /// result scripted with [`ScriptedBackend::installs`] for the app wins (a refusal).
+    /// `true` when `cmd` was one of them (it is recorded as seen).
+    fn versions(&self, cmd: &Command, send: &mut dyn FnMut(StoreEvent)) -> bool {
+        if !matches!(cmd, Command::History(_) | Command::Rollback(_)) {
+            return false;
+        }
+        self.edit(|s| s.seen.push(cmd.clone()));
+        self.version_answer(cmd, send);
+        true
+    }
+
+    fn version_answer(&self, cmd: &Command, send: &mut dyn FnMut(StoreEvent)) {
+        use crate::versions::{AppHistory, HistoryLine, VersionEvent};
+        match cmd {
+            Command::History(app) => {
+                let history = self.edit(|s| s.histories.get(app).cloned());
+                let history = history.unwrap_or_else(|| AppHistory {
+                    app: app.clone(),
+                    ..AppHistory::default()
+                });
+                send(StoreEvent::History(history));
+            }
+            Command::Rollback(app) => {
+                let result = self.edit(|s| {
+                    if let Some(r) = s.install_results.get(app) {
+                        return r.clone();
+                    }
+                    let h = s.histories.get_mut(app);
+                    let Some((h, version)) = h.and_then(|h| h.rollback.take().map(|v| (h, v)))
+                    else {
+                        return Err(StoreError::Backend(BackendError::Invalid));
+                    };
+                    let at = h.lines.last().map_or(0, |l| l.at + 1);
+                    h.lines.push(HistoryLine {
+                        at,
+                        event: VersionEvent::RolledBack,
+                        version: version.clone(),
+                    });
+                    if let Some(a) = s.installed.iter_mut().find(|a| a.id == *app) {
+                        a.version = version;
+                    }
+                    Ok(())
+                });
+                send(StoreEvent::OperationDone {
+                    app: app.clone(),
+                    result,
+                });
+            }
+            _ => {}
+        }
+    }
+}
+
 impl Backend for ScriptedBackend {
     fn run(&self, cmd: Command, send: &mut dyn FnMut(StoreEvent)) {
+        if self.versions(&cmd, send) {
+            return;
+        }
         let snap = self.edit(|s| {
             s.seen.push(cmd.clone());
             Snapshot::of(s, &cmd)
@@ -195,20 +263,21 @@ impl Backend for ScriptedBackend {
                 snap.required,
                 snap.available,
             )),
-            Command::SaveLog { .. } => {
-                if snap.log_error {
-                    io_error(send);
-                } else {
-                    send(StoreEvent::LogSaved {
-                        path: "/data/ultar/apps/store/log/store-error-report.txt".into(),
-                    });
-                }
-            }
-            Command::AskRemove(_)
-            | Command::CancelOp { .. }
-            | Command::PackageMissing(_)
-            | Command::OpenStorage => {}
+            Command::SaveLog { .. } => log_saved(snap.log_error, send),
+            // the question, cancel, a missing package, the storage page: nothing to answer
+            _ => {}
         }
+    }
+}
+
+/// `store.log` as scripted: saved, or the failure.
+fn log_saved(fail: bool, send: &mut dyn FnMut(StoreEvent)) {
+    if fail {
+        io_error(send);
+    } else {
+        send(StoreEvent::LogSaved {
+            path: "/data/ultar/apps/store/log/store-error-report.txt".into(),
+        });
     }
 }
 

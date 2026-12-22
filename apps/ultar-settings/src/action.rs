@@ -244,6 +244,8 @@ pub enum Act {
     MeshGrant(usize),
     /// Unpair the open device.
     MeshUnpair,
+    /// The pairing dialog on a phone: read another device's QR code with the camera.
+    MeshScan,
     /// Apps from other systems: open the page of app `n`.
     ForeignApp(usize),
     /// Back from an app's page.
@@ -404,6 +406,7 @@ impl Act {
             Act::MeshBack => "mesh.back",
             Act::MeshGrant(_) => "mesh.right",
             Act::MeshUnpair => "mesh.unpair",
+            Act::MeshScan => "mesh.pair.scan",
             Act::ForeignApp(_) => "foreign.app",
             Act::ForeignBack => "foreign.back",
             Act::ForeignInternet => "foreign.internet",
