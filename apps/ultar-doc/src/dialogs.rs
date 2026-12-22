@@ -415,6 +415,11 @@ impl App {
     /// An action of the widgets while a question is open.
     pub(crate) fn dialog_action(&mut self, a: &Action) -> Result<(), UiError> {
         let node = a.node;
+        // the loss notice has only "OK": Escape closes it the same way, the app does not keep
+        // a question nobody sees (OFFEN-PLAN 11.1)
+        if a.kind == ActionKind::Closed && self.ask == Some(Ask::Lossy) {
+            return self.close_ask();
+        }
         if matches!(a.kind, ActionKind::TextChanged) && Some(node) == self.nodes.find_field {
             self.sync_find();
             return self.show_hits();

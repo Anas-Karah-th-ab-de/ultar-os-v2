@@ -91,7 +91,7 @@ fn encode(frames: u32, w: usize, h: usize) -> Fallible<Encoded> {
     Ok(Encoded { sps, pps, samples })
 }
 
-fn write(frames: u32) -> Fallible<Vec<u8>> {
+fn write(frames: u32, text: &[(u64, u32, &str)]) -> Fallible<Vec<u8>> {
     let (w, h) = (64usize, 48usize);
     let Encoded { sps, pps, samples } = encode(frames, w, h)?;
     let config = Mp4Config {
@@ -122,6 +122,26 @@ fn write(frames: u32) -> Fallible<Vec<u8>> {
         };
         writer.write_sample(1, &sample)?;
     }
+    if !text.is_empty() {
+        writer.add_track(&TrackConfig {
+            track_type: TrackType::Subtitle,
+            timescale: 1000,
+            language: "ara".into(),
+            media_conf: MediaConfig::TtxtConfig(mp4::TtxtConfig {}),
+        })?;
+        for (start, duration, line) in text {
+            let mut bytes = (line.len() as u16).to_be_bytes().to_vec();
+            bytes.extend_from_slice(line.as_bytes());
+            let sample = Mp4Sample {
+                start_time: *start,
+                duration: *duration,
+                rendering_offset: 0,
+                is_sync: true,
+                bytes: bytes.into(),
+            };
+            writer.write_sample(2, &sample)?;
+        }
+    }
     writer.write_end()?;
     Ok(writer.into_writer().into_inner())
 }
@@ -129,7 +149,14 @@ fn write(frames: u32) -> Fallible<Vec<u8>> {
 /// An MP4 file with `frames` red-to-blue pictures of 64×48 at 25 per second (only the first
 /// one is a key picture). Empty when the encoder fails: the test using it then fails on it.
 pub fn mp4_file(frames: u32) -> Vec<u8> {
-    write(frames).unwrap_or_default()
+    write(frames, &[]).unwrap_or_default()
+}
+
+/// The same with a timed text track (`tx3g`, language `ara`) of `text`: start and length in
+/// milliseconds, and the line. The samples follow each other (the writer takes their times from
+/// the lengths): a gap is an empty line.
+pub fn mp4_file_with_text(frames: u32, text: &[(u64, u32, &str)]) -> Vec<u8> {
+    write(frames, text).unwrap_or_default()
 }
 
 /// One Ogg page: `kind` 2 starts the stream, 4 ends it; every packet is shorter than 255 bytes.
@@ -192,9 +219,25 @@ pub fn shade(f: u32, frames: u32) -> [u8; 3] {
 /// ([`shade`]), taken in `micros` microseconds in all. Empty when writing fails: the test using
 /// it then fails on it.
 pub fn camera_avi(frames: u32, w: u16, h: u16, micros: u64) -> Vec<u8> {
+    camera_avi_sound(frames, w, h, micros, false)
+}
+
+/// Like [`camera_avi`]; with `sound` the recording also carries 48 kHz stereo sound between the
+/// pictures (as the camera writes it since 4.1c).
+pub fn camera_avi_sound(frames: u32, w: u16, h: u16, micros: u64, sound: bool) -> Vec<u8> {
     let write = || -> Fallible<Vec<u8>> {
         let size = usize::from(w) * usize::from(h);
-        let mut rec = ultar_mjpeg::avi::Recorder::new(Cursor::new(Vec::new()), w.into(), h.into())?;
+        let out = Cursor::new(Vec::new());
+        let mut rec = if sound {
+            let format = ultar_mjpeg::avi::Sound {
+                rate: 48_000,
+                channels: 2,
+            };
+            ultar_mjpeg::avi::Recorder::with_sound(out, w.into(), h.into(), format)?
+        } else {
+            ultar_mjpeg::avi::Recorder::new(out, w.into(), h.into())?
+        };
+        let tone = vec![1000i16; 2 * 4800];
         for f in 0..frames {
             let rgb: Vec<u8> = (0..size).flat_map(|_| shade(f, frames)).collect();
             let mut jpeg = Vec::new();
@@ -205,6 +248,9 @@ pub fn camera_avi(frames: u32, w: u16, h: u16, micros: u64) -> Vec<u8> {
                 jpeg_encoder::ColorType::Rgb,
             )?;
             rec.frame(&jpeg)?;
+            if sound {
+                rec.sound(&tone)?;
+            }
         }
         Ok(rec.finish(micros)?.into_inner())
     };

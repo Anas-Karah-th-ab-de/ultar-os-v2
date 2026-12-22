@@ -11,14 +11,17 @@ use std::cell::Cell;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
 
+pub use super::archive_one::extract_one;
+pub use super::archive_pack::{pack, zip_name};
+
 /// Most entries unpacked from or packed into one archive.
 pub const MAX_ENTRIES: u64 = 200_000;
 /// Most bytes one archive may unpack to.
 pub const MAX_UNPACKED: u64 = 64 << 30;
 /// Read and write buffer.
-const CHUNK: usize = 256 * 1024;
+pub(super) const CHUNK: usize = 256 * 1024;
 /// Entries of this size and more need the large-file form of the zip format.
-const ZIP_LARGE: u64 = 0xFFFF_0000;
+pub(super) const ZIP_LARGE: u64 = 0xFFFF_0000;
 
 /// The archive formats Files unpacks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -120,11 +123,56 @@ pub(super) struct Unpack<'a, 'j> {
     seen: u64,
     entries: u64,
     bytes: u64,
+    /// Only this one entry is wanted ([`extract_one`]): it lands in `dest` itself under a free
+    /// name, every other entry is read past, and the walk ends once it is written.
+    pub(super) only: Option<Only>,
+}
+
+/// The one entry an [`extract_one`] looks for.
+pub(super) struct Only {
+    pub(super) parts: Vec<String>,
+    /// Where it was written.
+    pub(super) written: Option<Loc>,
+    /// Why writing it failed.
+    pub(super) failed: Option<FsError>,
+}
+
+impl<'a, 'j> Unpack<'a, 'j> {
+    /// An unpacking into `dest` of the archive `file` (counted as it is read).
+    pub(super) fn start(
+        job: &'a mut Job<'j>,
+        fs: &'a Fs,
+        dest: Loc,
+        file: std::fs::File,
+        only: Option<Only>,
+    ) -> (Self, Counted<std::fs::File>) {
+        let read = Rc::new(Cell::new(0));
+        let input = Counted {
+            inner: file,
+            read: read.clone(),
+        };
+        let unpack = Unpack {
+            job,
+            fs,
+            dest,
+            read,
+            seen: 0,
+            entries: 0,
+            bytes: 0,
+            only,
+        };
+        (unpack, input)
+    }
 }
 
 impl Unpack<'_, '_> {
     /// One more entry (the bound on their number), and the archive bytes read so far.
     pub(super) fn entry(&mut self) -> Result<(), FsError> {
+        // the one wanted entry is out: the rest of the archive is not read
+        // ([`extract_one`] tells this end from a cancel by `written`)
+        if self.only.as_ref().is_some_and(|o| o.written.is_some()) {
+            return Err(FsError::Cancelled);
+        }
         self.job.check()?;
         self.entries += 1;
         if self.entries > MAX_ENTRIES {
@@ -153,6 +201,10 @@ impl Unpack<'_, '_> {
     /// The folder `parts` below the new folder, made where it is missing. Something else of
     /// that name (a file an earlier entry made) refuses the entry.
     pub(super) fn folder(&mut self, parts: &[String]) -> Result<Loc, FsError> {
+        if self.only.is_some() {
+            // one file is taken out: no folder of the archive is made
+            return Ok(self.dest.clone());
+        }
         let mut loc = self.dest.clone();
         for part in parts {
             loc = loc.child(part)?;
@@ -171,15 +223,45 @@ impl Unpack<'_, '_> {
         let Some((name, folders)) = parts.split_last() else {
             return Err(FsError::BadName);
         };
-        let loc = self.folder(folders)?.child(name)?;
+        let loc = match &self.only {
+            Some(only) if only.parts.as_slice() != parts => return self.pass(input),
+            // the wanted entry: beside the archive, under a name not taken yet
+            Some(_) => {
+                let dest = self.dest.clone();
+                let taken = |n: &str| dest.child(n).map_or(true, |l| self.fs.exists(&l));
+                let free = free_name(name, taken).ok_or(FsError::Exists)?;
+                dest.child(&free)?
+            }
+            None => self.folder(folders)?.child(name)?,
+        };
         let (dir, name) = self.fs.parent(&loc)?;
         let mut output = Fs::create_in(&dir, &name, 0o644)?;
         let result = self.pump(input, &mut output);
-        if result.is_err() {
-            drop(output);
-            let _ = self.fs.remove_one(&loc, false);
+        match (&result, &mut self.only) {
+            (Err(e), only) => {
+                drop(output);
+                let _ = self.fs.remove_one(&loc, false);
+                if let Some(only) = only {
+                    only.failed = Some(*e);
+                }
+            }
+            (Ok(()), Some(only)) => only.written = Some(loc),
+            (Ok(()), None) => {}
         }
         result
+    }
+
+    /// Reads past an entry that is not wanted (the stream formats know the next entry only
+    /// behind this one's data).
+    fn pass(&mut self, input: &mut dyn Read) -> Result<(), FsError> {
+        let mut buf = vec![0u8; CHUNK];
+        loop {
+            self.job.check()?;
+            if input.read(&mut buf).map_err(|e| FsError::from_io(&e))? == 0 {
+                return Ok(());
+            }
+            self.progress();
+        }
     }
 
     fn pump(&mut self, input: &mut dyn Read, output: &mut std::fs::File) -> Result<(), FsError> {
@@ -252,34 +334,17 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         }
     };
     job.start(size, 0);
-    let read = Rc::new(Cell::new(0));
-    let input = Counted {
-        inner: file,
-        read: read.clone(),
-    };
-    let mut unpack = Unpack {
-        job,
-        fs,
-        dest: dest.clone(),
-        read,
-        seen: 0,
-        entries: 0,
-        bytes: 0,
-    };
+    let (mut unpack, input) = Unpack::start(job, fs, dest.clone(), file, None);
     let mut failed = Vec::new();
-    let end = match format {
-        Format::Zip => unzip(&mut unpack, input, password, &mut failed),
-        Format::Tar => untar(&mut unpack, input, &mut failed),
-        Format::SevenZ => super::archive_more::un7z(&mut unpack, input, password, &mut failed),
-        Format::Rar => {
-            let set = super::rar_set::of(fs, archive);
-            super::rar::unrar(&mut unpack, input.inner, set, password, &mut failed)
-        }
-        packed => match super::archive_more::unpacked(packed, input) {
-            Ok(mut plain) => untar(&mut unpack, &mut plain, &mut failed),
-            Err(e) => Err(e),
-        },
-    };
+    let end = walk(
+        &mut unpack,
+        format,
+        fs,
+        archive,
+        input,
+        password,
+        &mut failed,
+    );
     // an archive of which nothing could be read (damaged, or locked without the right
     // password) leaves no empty folder behind
     let unread = end.is_err() || !failed.is_empty();
@@ -298,6 +363,31 @@ pub fn extract_with(job: &mut Job<'_>, fs: &Fs, archive: &Loc, password: Option<
         Err(e) => report.failed.push((archive.clone(), e)),
     }
     report
+}
+
+/// Walks `archive` of `format` through `unpack`.
+pub(super) fn walk(
+    unpack: &mut Unpack<'_, '_>,
+    format: Format,
+    fs: &Fs,
+    archive: &Loc,
+    input: Counted<std::fs::File>,
+    password: Option<&str>,
+    failed: &mut Vec<FsError>,
+) -> Result<(), FsError> {
+    match format {
+        Format::Zip => unzip(unpack, input, password, failed),
+        Format::Tar => untar(unpack, input, failed),
+        Format::SevenZ => super::archive_more::un7z(unpack, input, password, failed),
+        Format::Rar => {
+            let set = super::rar_set::of(fs, archive);
+            super::rar::unrar(unpack, input.inner, set, password, failed)
+        }
+        packed => match super::archive_more::unpacked(packed, input) {
+            Ok(mut plain) => untar(unpack, &mut plain, failed),
+            Err(e) => Err(e),
+        },
+    }
 }
 
 /// Keeps a failed entry as a failure and goes on, or ends the unpacking.
@@ -327,7 +417,10 @@ fn unzip(
                 Some(p) => zip.by_index_decrypt(index, p.as_bytes()),
                 None => zip.by_index(index),
             };
-            let mut entry = entry.map_err(|_| FsError::BadRecord)?;
+            let mut entry = entry.map_err(|e| match e {
+                zip::result::ZipError::InvalidPassword => FsError::WrongPassword,
+                _ => FsError::BadRecord,
+            })?;
             let parts = parts_of(entry.name_raw())?;
             if entry.is_dir() {
                 return unpack.folder(&parts).map(|_| ());
@@ -372,126 +465,6 @@ fn untar(
         note(one, failed)?;
     }
     Ok(())
-}
-
-/// One packing: the zip being written and what it holds so far.
-struct Pack<'a, 'j, W: Write + Seek> {
-    job: &'a mut Job<'j>,
-    fs: &'a Fs,
-    zip: zip::ZipWriter<W>,
-    entries: u64,
-}
-
-impl<W: Write + Seek> Pack<'_, '_, W> {
-    fn options(size: u64) -> zip::write::SimpleFileOptions {
-        zip::write::SimpleFileOptions::default()
-            .compression_method(zip::CompressionMethod::Deflated)
-            .unix_permissions(0o644)
-            .large_file(size >= ZIP_LARGE)
-    }
-
-    /// Adds `loc` as `path` (folders with everything in them; links are left out).
-    fn add(&mut self, loc: &Loc, path: &str, depth: usize) -> Result<(), FsError> {
-        self.job.check()?;
-        self.entries += 1;
-        if depth > MAX_DEPTH || self.entries > MAX_ENTRIES {
-            return Err(FsError::TooDeep);
-        }
-        let entry = self.fs.stat(loc)?;
-        let bad = |_| FsError::Io;
-        match entry.kind {
-            Kind::Folder => {
-                self.zip
-                    .add_directory(format!("{path}/"), Self::options(0))
-                    .map_err(bad)?;
-                self.job.tick(0, 1);
-                for child in self.fs.list(loc)? {
-                    let inner = format!("{path}/{}", child.name);
-                    self.add(&loc.child(&child.name)?, &inner, depth + 1)?;
-                }
-                Ok(())
-            }
-            Kind::File => {
-                let mut input = self.fs.open_read(loc)?;
-                self.zip
-                    .start_file(path, Self::options(entry.size))
-                    .map_err(bad)?;
-                let mut buf = vec![0u8; CHUNK];
-                loop {
-                    self.job.check()?;
-                    let n = input.read(&mut buf).map_err(|e| FsError::from_io(&e))?;
-                    if n == 0 {
-                        break;
-                    }
-                    self.zip
-                        .write_all(&buf[..n])
-                        .map_err(|e| FsError::from_io(&e))?;
-                    self.job.tick(n as u64, 0);
-                }
-                self.job.tick(0, 1);
-                Ok(())
-            }
-            // a link could point anywhere, and the archive may be opened elsewhere
-            Kind::Link | Kind::Other => {
-                self.job.tick(0, 1);
-                Ok(())
-            }
-        }
-    }
-}
-
-/// The name of the zip for `sources`: the one item's name, else `fallback` (the folder's).
-pub fn zip_name(sources: &[Loc], fallback: &str) -> String {
-    let stem = match sources {
-        [one] => one.name().unwrap_or(fallback),
-        _ => fallback,
-    };
-    format!("{stem}.zip")
-}
-
-/// Packs `sources` into the new zip `name` (a free name is taken) in the folder `folder`.
-/// Written beside it as a part file and renamed when complete; a failure or a cancel leaves
-/// nothing. `done` names the first source and the zip (undo moves the zip to the trash).
-pub fn pack(job: &mut Job<'_>, fs: &Fs, sources: &[Loc], folder: &Loc, name: &str) -> Report {
-    let mut report = Report::default();
-    let Some(first) = sources.first() else {
-        return report;
-    };
-    job.measure(sources);
-    let result = (|| {
-        let taken = |n: &str| folder.child(n).map_or(true, |l| fs.exists(&l));
-        let name = free_name(name, taken).ok_or(FsError::Exists)?;
-        let target = folder.child(&name)?;
-        let part = folder.child(&format!(".{name}.part"))?;
-        let dir = fs.dir(folder)?;
-        let part_name = part.name().unwrap_or_default().to_owned();
-        let output = Fs::create_in(&dir, &part_name, 0o644)?;
-        let mut pack = Pack {
-            job,
-            fs,
-            zip: zip::ZipWriter::new(output),
-            entries: 0,
-        };
-        let written = sources
-            .iter()
-            .try_for_each(|s| {
-                let path = s.name().ok_or(FsError::BadName)?.to_owned();
-                pack.add(s, &path, 0)
-            })
-            .and_then(|()| pack.zip.finish().map_err(|_| FsError::Io))
-            .and_then(|file| file.sync_all().map_err(|e| FsError::from_io(&e)))
-            .and_then(|()| fs.rename(&part, &target, false));
-        if written.is_err() {
-            let _ = fs.remove_one(&part, false);
-        }
-        written.map(|()| target)
-    })();
-    match result {
-        Ok(target) => report.done.push((first.clone(), target)),
-        Err(FsError::Cancelled) => report.cancelled = true,
-        Err(e) => report.failed.push((first.clone(), e)),
-    }
-    report
 }
 
 #[cfg(test)]

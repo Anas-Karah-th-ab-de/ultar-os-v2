@@ -22,7 +22,7 @@ use crate::programs::{self, Staged};
 use crate::store::Entry;
 use crate::version::order as version_order;
 use std::path::Path;
-use ultar_bus::messages::launcher::InstallReply;
+use ultar_bus::messages::launcher::{HistoryKind, InstallReply};
 use ultar_pkg::{PayloadLimits, SignedManifest, StreamLimits, StreamedPackage};
 
 /// Largest package file the launcher takes: 1 GiB, the most the store downloads and the
@@ -251,6 +251,7 @@ impl Launcher {
             }
             return Err(LaunchError::Package(PackageError::Program));
         }
+        let _finishing = report.finishing();
         self.register(&manifest, &signed, profile_name, staged)
             .map_err(crate::space::of_install)
     }
@@ -345,14 +346,25 @@ impl Launcher {
                 })?)
             }
         };
+        let (before, kept) = crate::previous::kept_before(&core, manifest);
         let recorded = Self::record(&mut core, manifest, signed, profile_name);
         core.sizes.forget(&manifest.id);
         match (&recorded, swapped) {
-            (Ok(_), Some(swapped)) => swapped.keep(),
+            (Ok(_), Some(swapped)) => swapped.keep_previous(kept.as_ref()),
             (Err(_), Some(swapped)) => swapped.undo(),
             (_, None) => {}
         }
         if recorded.is_ok() {
+            let kind = match &before {
+                None => HistoryKind::Installed,
+                Some(_) => HistoryKind::Updated,
+            };
+            crate::previous::note(
+                &core.config.paths.state_dir,
+                &manifest.id,
+                kind,
+                &manifest.version,
+            );
             drop(core);
             self.note("launcher.installed", &manifest.id);
         }
@@ -430,7 +442,7 @@ impl Launcher {
 
 /// What the app holds once installed: an update keeps what the user granted, as far as it
 /// is still declared, and the profile adds what it grants at once.
-fn granted_after(
+pub(crate) fn granted_after(
     manifest: &Manifest,
     profile_name: ProfileName,
     previous: Option<Entry>,

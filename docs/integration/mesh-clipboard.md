@@ -1,6 +1,6 @@
 # Geteilte Zwischenablage zwischen gekoppelten Geräten (Verbund B5)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Ende-zu-Ende-Test mit echtem kopflosem Compositor und echtem `ultar-mesh`; auf einem Gerät nicht gelaufen)
+Stand: 21.12.2026 (Sperre, 6.10: Zweig `offen/fn6-verbund-netz`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd (6.10: `main` 93c369e mit dem Zweig) · Beleg: Linux (Ende-zu-Ende-Test mit echtem kopflosem Compositor und echtem `ultar-mesh`; auf einem Gerät nicht gelaufen)
 
 ## Zweck
 
@@ -121,8 +121,11 @@ neue Kopplungen.
 * **Ablauf nach 2 Minuten** ist mit eingespeister Zeit im Knoten geprüft, nicht mit echter Uhr
   im Ende-zu-Ende-Test. Die Brücke nimmt das Angebot im Compositor zurück (Code in
   `clip_bridge.rs`); dieser Schritt hat keinen eigenen Test gegen den echten Compositor.
-* **Gesperrte Sitzung auf der Verbund-Seite** ist nur im Compositor getestet, nicht im Ende-zu-Ende-Test.
-  Ein Eintrag, der während der Sperre ankommt, geht verloren (das Anbieten wird abgelehnt).
+* **Gesperrte Sitzung auf der Verbund-Seite:** der Compositor sagt der Brücke Sperren und Entsperren
+  (`Event::SessionLocked`, seit 21.12.2026; einer Brücke, die sich an eine gesperrte Sitzung verbindet, sofort).
+  Ein Eintrag eines anderen Geräts, der während der Sperre ankommt, wird gehalten und nach dem Entsperren
+  angeboten; eine neue Kopie der Person oder die Rücknahme verwirft ihn (`clip_bridge.rs`, `held`). Geht die
+  Sperre genau zwischen Senden und Annahme los, lehnt der Compositor ab und der Eintrag geht verloren.
 * **Vertraulichkeit** hängt daran, dass die App das Feld als Passwort kennzeichnet. Kopiert eine
   App ein Passwort aus einem normalen Feld, erkennt der Compositor das nicht.
 * Nur `text/plain;charset=utf-8` und `image/png`; sind beide angeboten, wird der Text gelesen.
@@ -140,6 +143,8 @@ neue Kopplungen.
 | `ultar-mesh` `clip_image` (6) | Stücke, 4-MiB-Grenze, falscher Hash/Lücke/Wiederholung/anderer Absender, Größenlüge, Nicht-PNG, neue Version, Langsamkeit, Stück passt in einen Frame |
 | `ultar-mesh` `tests/clip.rs` (9) | zwei Knoten: Text und Bild kommen an; nichts ohne Recht (Standard aus, Empfänger ohne Recht, Bild); vertraulich nie, kein Echo; Ablauf nach 2 min (Text, Bild); ein Hinweis je 10 s; beschädigtes Bild; ungekoppelt nichts |
 | `ultar-mesh` `tests/clip_e2e/` (1) | Ende zu Ende mit den ausgelieferten Bus-Regeln: je Gerät ein echter Compositor (kopflos) mit dem Recht, ein echtes `ultar-mesh` mit eigenem Bus, Stellvertreter für den Benachrichtigungsdienst, ein App-Fenster. Kopieren im Fenster des Telefons → Einfügen im Fenster des Rechners: Standard aus (nichts kommt), nach Einschalten Text (Deutsch/Arabisch) + Hinweis mit Gerätename, 300-KB-Bild bytegleich, Passwort kommt nie an (auch nicht im Bus-Thema `mesh.clipboard`), Recht zurückgenommen → verworfen, Gegenrichtung |
+| `platform/ultar-compositor/tests/clipboard_bridge.rs` `the_bridge_is_told_when_the_session_locks_and_unlocks` | Brücke hört Sperren/Entsperren, eine spät verbundene Brücke die Sperre sofort, eine App nichts (Gegenprobe ohne die Brücke in `notify_session`: rot); 21.12.2026 |
+| `ultar-mesh` `tests/clip_e2e` Schritt 6 | echter Compositor mit Sperrbildschirm: während der Sperre kopiert, nach dem Entsperren eingefügt (Gegenprobe ohne gehaltenen Eintrag: rot); 21.12.2026 |
 | `ultar-mesh` `tests/handoff.rs` | bestehender Zwischenablage-Test angepasst: Standard aus, dann freigegeben |
 
 Nicht gelaufen: auf einem Gerät; zwischen zwei echten Geräten.

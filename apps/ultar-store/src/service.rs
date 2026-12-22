@@ -193,6 +193,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let desk = BusDesk(client.clone());
     let mut watcher = Watcher::new(read_notified(data.as_deref()));
     let mut fetched: Option<Instant> = None;
+    // like the window's start: loaded package files left behind for more than a day go
+    // (bounded; OFFEN-PLAN 2.14)
+    backend.sweep_package_cache();
     std::thread::sleep(FIRST_LOOK);
     while client.is_connected() {
         while tick.try_recv().is_ok() {}

@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
+Stand: 21.12.2026 (Ton im Video, Zweig `offen/fn4-treiber`, Linux) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -103,7 +103,24 @@ Bekannte Grenzen:
   (bei 720p grob 1 MB/s je Leser) – kein geteilter Speicher und keine Deskriptor-Weitergabe. Für JPEG genügt das;
   für Rohbilder (YUV) wäre ein Ring in geteiltem Speicher (`memfd` über `SCM_RIGHTS`) nötig (OFFEN-PLAN 7.10b).
 
+### Ton im Video (4.1c, 21.12.2026)
+
+Beim Start einer Aufnahme öffnet die App einen Aufnahmestrom des Tonservers (`/run/ultar/audio/app.camera.sock`,
+48 kHz stereo, `video::microphone`). Antwortet der Server mit „Ok“, schreibt `ultar_mjpeg::avi::Recorder::with_sound`
+eine AVI mit zwei Strömen: die Bilder wie bisher (`00dc`), der Ton als PCM in Stücken `01wb` dazwischen (je Runde
+der Bildschleife, was seit der letzten Runde kam), Kopf mit `auds`-Strom und WAVEFORMATEX, Index über beide.
+Endet der Strom (Server weg), läuft die Aufnahme stumm weiter. Ohne Socket, ohne Recht oder ohne Mikrofon entsteht
+die stumme Datei wie vorher. **Gebaut, nicht freigeschaltet:** der Tonserver öffnet den Socket nur für Identitäten
+seiner Liste (`audiod.toml` `--streams`) und gibt Aufnahme nur mit `audio.capture` in der Bus-Richtlinie – beides
+fehlt für `app.camera` bewusst (Mikrofon-Recht ist eine Entscheidung des Inhabers, OFFEN-PLAN 4.1c). Die Medien-App
+zeigt solche Videos (Bilder im Takt), spielt ihren Ton aber nicht (`player.rs` nimmt bei AVI keinen Tonstrom).
+
 ## Prüfung
+
+Ton im Video (Linux 21.12.2026): `ultar-mjpeg` `sound_goes_between_the_pictures_and_the_head_names_it`,
+`ultar-camera` `video::tests` (2: Ersatz-Tonserver mit Status Ok und mit Ablehnung), `ultar-playback`
+`a_recording_with_sound_still_gives_its_pictures_in_time`.
+
 
 * Nachfrage je App (05.12.2026, Linux): `cargo test -p ultar-camerad` (19 Modultests, darunter `grants`; `tests/process.rs`
   `a_system_app_gets_pictures_only_after_the_person_allowed_it`: echter Dienst und Vermittler, „Nein“ → `denied`,

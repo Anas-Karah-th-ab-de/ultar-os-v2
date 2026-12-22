@@ -21,6 +21,7 @@ pub mod fixtures;
 pub mod player;
 pub mod sink;
 pub mod source;
+pub mod text;
 pub mod video;
 
 /// Sound of the sound card: 48 kHz, stereo, 16 bit.

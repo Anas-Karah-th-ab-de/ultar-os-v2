@@ -22,7 +22,7 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed"]
+subscribe = ["foreign.changed", "settings.changed"]
 call = ["launcher.list", "foreign.cameras"]
 publish = ["sensor.camera"]
 
@@ -224,7 +224,7 @@ const NATIVE_POLICY: &str = r#"
 [[rule]]
 identity = "system.camerad"
 register = ["camera"]
-subscribe = ["foreign.changed"]
+subscribe = ["foreign.changed", "settings.changed"]
 call = ["launcher.list", "foreign.cameras", "sysdialog.permission"]
 publish = ["sensor.camera"]
 
@@ -355,6 +355,89 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
     // allowed: no question any more
     assert!(app.call(&Prepare {}, WAIT).unwrap().present);
     assert_eq!(asked.lock().unwrap().len(), 2);
+    let _ = service.kill();
+    let _ = service.wait();
+}
+
+const SWITCH_POLICY: &str = r#"
+[[rule]]
+identity = "system.camerad"
+register = ["camera"]
+subscribe = ["foreign.changed", "settings.changed"]
+call = ["launcher.list", "foreign.cameras", "settings.get"]
+publish = ["sensor.camera"]
+
+[[rule]]
+identity = "system.launcher"
+register = ["launcher"]
+
+[[rule]]
+identity = "system.foreign"
+register = ["foreign"]
+call = ["camera.prepare"]
+
+[[rule]]
+identity = "system.settingsd"
+register = ["settings"]
+publish = ["settings.changed"]
+"#;
+
+/// The global switch of the Privacy page (`privacy.camera`, OFFEN-PLAN 11.12): off, an app
+/// the person allowed loses its pictures at once, a new one is refused and `camera.prepare`
+/// says there is no camera; on again, the person's answer counts again (counter-check).
+#[test]
+fn the_privacy_switch_takes_the_camera_from_every_app() {
+    use ultar_bus::messages::settings::{Changed as SettingChanged, Get, GetReply, SettingValue};
+    let ids = [
+        "system.camerad",
+        "system.launcher",
+        "system.foreign",
+        "system.settingsd",
+    ];
+    let world = World::new("camerad-switch", SWITCH_POLICY, &ids);
+    let (socket, node) = camera_files(&world);
+    let allowed: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(vec![APP.into()]));
+    stand_ins(&world, &allowed);
+    world.serve("system.settingsd", "settings", |request| {
+        let _ = request.respond::<Get>(|_| {
+            Ok(GetReply {
+                value: Some(SettingValue::Flag(true)),
+            })
+        });
+    });
+    let mut service = start(&world, &socket, &node);
+    assert!(wait_until(WAIT, || socket.exists()));
+    let foreign = world.client("system.foreign");
+    assert!(prepare_when_registered(&foreign).present);
+    let (mut stream, status) = connect(&socket);
+    assert_eq!(status, Status::Ok);
+    let mut camera = std::fs::OpenOptions::new().write(true).open(&node).unwrap();
+    camera.write_all(&PICTURE).unwrap();
+    assert_eq!(
+        proto::next(&mut stream).unwrap(),
+        Item::Picture(PICTURE.to_vec())
+    );
+    // the switch goes off: the stream ends, nobody gets in, no camera for anyone
+    let settings = world.client("system.settingsd");
+    let switch = |on: bool| SettingChanged {
+        key: "privacy.camera".into(),
+        value: SettingValue::Flag(on),
+    };
+    settings.publish(&switch(false)).unwrap();
+    assert_eq!(proto::next(&mut stream).unwrap(), Item::End(Status::Denied));
+    let (_, status) = connect(&socket);
+    assert_eq!(status, Status::Denied);
+    assert!(!foreign.call(&Prepare {}, WAIT).unwrap().present);
+    // on again: the app the person allowed gets pictures again
+    settings.publish(&switch(true)).unwrap();
+    assert!(wait_until(WAIT, || foreign
+        .call(&Prepare {}, WAIT)
+        .is_ok_and(|r| r.present)));
+    let mut status = Status::Denied;
+    assert!(wait_until(WAIT, || {
+        status = connect(&socket).1;
+        status == Status::Ok
+    }));
     let _ = service.kill();
     let _ = service.wait();
 }

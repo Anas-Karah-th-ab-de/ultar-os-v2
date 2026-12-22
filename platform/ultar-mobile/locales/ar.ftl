@@ -271,3 +271,5 @@ mobile.menu.new_folder = مجلد جديد
 mobile.menu.into = نقل إلى «{ $folder }»
 mobile.menu.into.numbered = نقل إلى «مجلد { $number }»
 mobile.menu.out = إخراج من المجلد
+mobile.menu.details = التفاصيل في المتجر
+mobile.menu.remove = إزالة التطبيق…

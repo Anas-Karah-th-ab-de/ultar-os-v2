@@ -263,6 +263,45 @@ fn a_video_shows_the_lines_of_the_srt_file_beside_it() {
     assert_eq!(other.subtitle(), None);
 }
 
+#[test]
+fn a_video_without_a_file_beside_it_shows_its_own_text_track_and_a_vtt_file_wins() {
+    let root = Root::new();
+    let folder = root.0.join("media-music/أغاني");
+    let with_text = ultar_playback::fixtures::mp4_file_with_text(
+        50,
+        // the gap between two lines is an empty sample, as tools write it
+        &[
+            (0, 900, "<i>من</i> الملف"),
+            (900, 300, ""),
+            (1200, 700, "second"),
+        ],
+    );
+    std::fs::write(folder.join("t.mp4"), &with_text).unwrap();
+    std::fs::write(folder.join("v.mp4"), &with_text).unwrap();
+    std::fs::write(
+        folder.join("v.vtt"),
+        "WEBVTT\n\n00:00.000 --> 00:00.900\nfrom the vtt\n",
+    )
+    .unwrap();
+    let mut app = open(&root, Some("t.mp4"), Lang::En, WIDE);
+    until(&mut app, |a| a.status() == Some(Status::Playing));
+    press(&mut app, Command::Toggle);
+    let node = app.slider().unwrap();
+    let seek = |app: &mut MediaApp, seconds: f32| {
+        let kind = ActionKind::ValueChanged(seconds);
+        app.actions(vec![Action { node, kind }]).unwrap();
+        app.poll().unwrap();
+        app.subtitle().map(str::to_owned)
+    };
+    assert_eq!(seek(&mut app, 0.5).as_deref(), Some("من الملف"));
+    assert_eq!(seek(&mut app, 1.0), None, "between two lines");
+    assert_eq!(seek(&mut app, 1.5).as_deref(), Some("second"));
+    let mut other = open(&root, Some("v.mp4"), Lang::En, WIDE);
+    until(&mut other, |a| a.status() == Some(Status::Playing));
+    press(&mut other, Command::Toggle);
+    assert_eq!(seek(&mut other, 0.5).as_deref(), Some("from the vtt"));
+}
+
 /// The colour in the middle of the picture area, as the window paints it.
 fn middle_colour(app: &mut MediaApp) -> [u8; 3] {
     let node = app.picture_node().unwrap();

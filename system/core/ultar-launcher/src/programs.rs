@@ -18,6 +18,10 @@
 //!   use, the update is refused as busy – a running app never loses its files;
 //! * names starting with a dot are never app ids ([`crate::appid::AppId`]), so the staging
 //!   names cannot collide with an app;
+//! * after an update the version before is kept as `.prev-<id>` – at once, or when the last
+//!   instance that held it ended – so the person can go back to it (`launcher.rollback`,
+//!   [`crate::previous`], OFFEN-PLAN 2.13); one per app, replaced by the next update, freed
+//!   like an old version ([`crate::free`]) and removed with the app;
 //! * what an interrupted installation left behind is put right at start ([`recover`]).
 
 use crate::appid::AppId;
@@ -34,6 +38,7 @@ use ultar_pkg::{PayloadError, PayloadLimits};
 pub const IN_CELL: &str = "/app";
 const NEW: &str = ".new-";
 const OLD: &str = ".old-";
+const PREV: &str = ".prev-";
 
 /// The name below the program root of what `kind` names for `id` ([`crate::free`]).
 pub(crate) fn leftover_name(kind: FreeKind, id: &AppId) -> String {
@@ -43,14 +48,30 @@ pub(crate) fn leftover_name(kind: FreeKind, id: &AppId) -> String {
     }
 }
 
+/// Every name below the program root that the item `kind` of `id` is: an old version may be
+/// held by a run (`.old-`) and kept to go back to (`.prev-`).
+pub(crate) fn leftover_names(kind: FreeKind, id: &AppId) -> Vec<String> {
+    match kind {
+        FreeKind::Staging => vec![leftover_name(kind, id)],
+        FreeKind::OldVersion => vec![leftover_name(kind, id), format!("{PREV}{id}")],
+    }
+}
+
 /// What the entry `name` of the program root is, if it is a leftover of a valid app id.
 pub(crate) fn leftover_of(name: &str) -> Option<(FreeKind, AppId)> {
-    let (kind, id) = match (name.strip_prefix(NEW), name.strip_prefix(OLD)) {
-        (Some(id), _) => (FreeKind::Staging, id),
-        (None, Some(id)) => (FreeKind::OldVersion, id),
-        (None, None) => return None,
+    let (kind, id) = if let Some(id) = name.strip_prefix(NEW) {
+        (FreeKind::Staging, id)
+    } else if let Some(id) = name.strip_prefix(OLD) {
+        (FreeKind::OldVersion, id)
+    } else {
+        (FreeKind::OldVersion, name.strip_prefix(PREV)?)
     };
     AppId::new(id).ok().map(|id| (kind, id))
+}
+
+/// The kept version before the last update of `id` below `root` (it need not exist).
+pub fn previous_dir(root: &Path, id: &AppId) -> PathBuf {
+    root.join(format!("{PREV}{id}"))
 }
 
 /// The program directory of `id` below `root` (it need not exist).
@@ -248,11 +269,36 @@ impl Staged {
 }
 
 impl Swapped {
+    /// Whether a version was in place before (an update, not a first installation).
+    pub fn replaced(&self) -> bool {
+        self.had_old
+    }
+
     /// The installation is recorded: the directory before goes – unless the app runs from
     /// it; then it goes when the app ended ([`drop_old`]).
     pub fn keep(self) {
         if !self.live {
             remove_tree(&self.old);
+        }
+    }
+
+    /// The update is recorded: the directory before becomes the version to go back to,
+    /// with `kept` (its manifest and record, [`crate::previous`]) – at once, or, where the
+    /// app runs from it, when the app ended ([`drop_old`]). Without `kept` like [`Self::keep`].
+    pub fn keep_previous(self, kept: Option<&crate::previous::Kept>) {
+        let Some(kept) = kept.filter(|_| self.had_old) else {
+            return self.keep();
+        };
+        let root = self.place.parent().unwrap_or(Path::new("/"));
+        let id = self
+            .place
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        match AppId::new(id) {
+            Ok(id) if self.live => crate::previous::announce(root, &id, kept),
+            Ok(id) => crate::previous::keep(root, &id, kept, &self.old),
+            Err(_) => remove_tree(&self.old),
         }
     }
 
@@ -275,19 +321,42 @@ pub fn programs_present(manifest: &Manifest, staged: Option<&Staged>) -> bool {
         .all(|rel| staged.is_some_and(|s| s.has_program(rel)))
 }
 
-/// Removes the version before of `id` that a running instance held (its last one ended).
+/// The version before of `id` that a running instance held (its last one ended) becomes the
+/// version to go back to, where its update announced it ([`crate::previous::announce`]);
+/// otherwise it goes.
 pub fn drop_old(root: &Path, id: &AppId) {
-    remove_tree(&root.join(format!("{OLD}{id}")));
+    let old = root.join(format!("{OLD}{id}"));
+    if old.exists() {
+        crate::previous::attach(root, id, &old);
+    }
 }
 
-/// Removes the program directory of `id` (uninstall).
+/// Removes the program directory of `id` and the version kept before it (uninstall).
 pub fn remove(root: &Path, id: &AppId) {
     remove_tree(&dir(root, id));
+    remove_tree(&previous_dir(root, id));
+}
+
+/// The program tree `tree` (the kept version before, [`crate::previous`]) as a staged payload
+/// of `id`, for going back to it (`launcher.rollback`): it is moved to the staging name, so
+/// the swap and the recovery after an interruption are those of an installation.
+pub(crate) fn stage_tree(root: &Path, id: &AppId, tree: &Path) -> std::io::Result<Staged> {
+    let staged = Staged {
+        staging: root.join(format!("{NEW}{id}")),
+        place: dir(root, id),
+        old: root.join(format!("{OLD}{id}")),
+        live: false,
+    };
+    remove_tree(&staged.staging);
+    std::fs::rename(tree, &staged.staging)?;
+    Ok(staged)
 }
 
 /// Puts right what an interrupted installation left below `root`: where the swap did not
 /// finish (the staging directory is still there, or nothing took the program's place) the
-/// directory that was moved away comes back; every other leftover goes.
+/// directory that was moved away comes back; where it finished, the directory moved away
+/// becomes the version to go back to if its update announced it ([`crate::previous`]); every
+/// other leftover goes.
 pub fn recover(root: &Path) {
     let Ok(entries) = std::fs::read_dir(root) else {
         return;
@@ -302,12 +371,15 @@ pub fn recover(root: &Path) {
         if AppId::new(id).is_ok() && unfinished {
             remove_tree(&place);
             let _ = move_dir(&old, &place);
+        } else if let Ok(id) = AppId::new(id) {
+            crate::previous::attach(root, &id, &old);
         }
         remove_tree(&old);
     }
     for name in names.iter().filter(|name| name.starts_with(NEW)) {
         remove_tree(&root.join(name));
     }
+    crate::previous::recover(root, &names);
 }
 
 #[cfg(test)]

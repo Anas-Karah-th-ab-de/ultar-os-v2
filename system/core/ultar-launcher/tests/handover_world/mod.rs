@@ -78,8 +78,29 @@ pub struct World {
     pub broker: Option<Broker>,
 }
 
+/// Makes the link `at` → `target` for a test that checks links are refused. Where the
+/// file system forbids links (the device's volatile tree gives `EPERM`), the test does
+/// not pass silently: it stops with „NICHT GEPRÜFT“ and says how to run it on a tree
+/// that allows links (`TMPDIR` on the data disk; `docs/OFFEN-PLAN.md` 6.1b).
+pub fn link(target: &std::path::Path, at: &std::path::Path) {
+    if let Err(e) = std::os::unix::fs::symlink(target, at) {
+        panic!(
+            "NICHT GEPRÜFT: kein Verweis in {} ({e}) – die Ablehnung von Verweisen ist so nicht \
+             belegt; den Test mit TMPDIR auf der Datenplatte wiederholen (z. B. TMPDIR=/data/tmp)",
+            at.parent()
+                .map_or_else(String::new, |p| p.display().to_string())
+        );
+    }
+}
+
 pub fn world(tag: &str, pass: &str) -> World {
     world_with(tag, pass, None)
+}
+
+/// The drives root below `dir`, with a stick mounted in it (OFFEN 9.2f).
+fn drives(dir: &Path) -> PathBuf {
+    std::fs::create_dir_all(dir.join("drives/stick")).unwrap();
+    dir.join("drives")
 }
 
 /// A world whose tickets are good for `life` (`None`: as shipped).
@@ -103,7 +124,7 @@ pub fn world_with(tag: &str, pass: &str, life: Option<Duration>) -> World {
     let connect = |socket: &str| {
         Client::connect(&dir.join(socket), ClientOptions::named("handover-test")).unwrap()
     };
-    let handover = Handover::new(Some(areas.clone()), None);
+    let handover = Handover::new(Some(areas.clone()), None).with_drives(Some(drives(&dir)));
     let handover = Arc::new(match life {
         Some(life) => handover.with_ticket_life(life),
         None => handover,
