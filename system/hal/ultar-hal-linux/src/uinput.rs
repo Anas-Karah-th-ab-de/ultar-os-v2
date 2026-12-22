@@ -170,7 +170,7 @@ impl VirtualInput {
             }
             Shape::Mouse => {
                 set(&file, UI_SET_EVBIT, 2)?; // EV_REL
-                // left, right, middle, side, extra (mice with five buttons)
+                                              // left, right, middle, side, extra (mice with five buttons)
                 for b in 0x110..=0x114 {
                     set(&file, UI_SET_KEYBIT, b)?;
                 }

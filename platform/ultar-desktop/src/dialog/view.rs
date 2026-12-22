@@ -188,14 +188,30 @@ fn bt_pair(view: &mut View, root: NodeId, p: &PairConfirm) -> Result<NodeId, UiE
 /// "Pair" answers, a wrong entry leaves the question), "Cancel" says no. The field has the focus.
 fn bt_type(view: &mut View, root: NodeId, name: &str) -> Result<NodeId, UiError> {
     let title = Label::key_with("dialog.bt.type", &[("name", name)]);
-    let heading = TextSpec::new(TypeSize::S17).weight(Weight::Semibold).overflow(Overflow::Wrap);
+    let heading = TextSpec::new(TypeSize::S17)
+        .weight(Weight::Semibold)
+        .overflow(Overflow::Wrap);
     view.ui.add(root, Text::new(title).spec(heading))?;
     let field = TextField::new(Label::key("dialog.bt.type.field")).max_len(6);
     let field = view.ui.add(root, field)?;
     let field = view.mark(field, Target::Password);
-    let row = view.ui.add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
-    button(view, row, "dialog.cancel", ButtonVariant::Plain, Target::Deny)?;
-    button(view, row, "dialog.bt.pair", ButtonVariant::Primary, Target::Confirm)?;
+    let row = view
+        .ui
+        .add(root, Flex::row().gap(Space::S8).main(MainAlign::End))?;
+    button(
+        view,
+        row,
+        "dialog.cancel",
+        ButtonVariant::Plain,
+        Target::Deny,
+    )?;
+    button(
+        view,
+        row,
+        "dialog.bt.pair",
+        ButtonVariant::Primary,
+        Target::Confirm,
+    )?;
     Ok(field)
 }
 

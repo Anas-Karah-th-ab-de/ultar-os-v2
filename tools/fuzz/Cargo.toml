@@ -35,6 +35,7 @@ ultar-netproto = { path = "../../system/core/ultar-netproto" }
 ultar-bus = { path = "../../system/core/ultar-bus", features = ["fuzzing"] }
 ultar-usbtreiber = { path = "../../system/services/ultar-usbtreiber" }
 ultar-uac = { path = "../../drivers/kernel/uac" }
+ultar-usbnetz = { path = "../../drivers/kernel/usbnetz" }
 # netlink: the WLAN scan results the fuzzer hands the kernel's genl.rs
 ultar-iwl = { path = "../../drivers/kernel/iwl" }
 # RAR archives as Files' unpacker process reads them (apps/ultar-files/src/bin/ultar-unrar.rs); pinned alike

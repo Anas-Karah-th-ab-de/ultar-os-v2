@@ -214,7 +214,10 @@ impl Host {
     /// The person's answer.
     /// The number the person typed for [`Ask::Type`] (LE passkey entry).
     pub(crate) fn typed(&mut self, token: u32, passkey: u32) {
-        let at = self.links.iter().position(|l| l.pairing.is_some_and(|p| p.0 == token));
+        let at = self
+            .links
+            .iter()
+            .position(|l| l.pairing.is_some_and(|p| p.0 == token));
         let Some(i) = at.filter(|&i| self.links[i].le) else {
             return;
         };

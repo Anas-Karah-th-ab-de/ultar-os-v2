@@ -34,7 +34,9 @@ impl Dialogs {
     /// stays).
     pub fn submit_passkey(&mut self, text: &str) -> Option<Vec<DialogEffect>> {
         let digits = text.trim();
-        let ok = self.passkey_wanted() && digits.len() == 6 && digits.bytes().all(|b| b.is_ascii_digit());
+        let ok = self.passkey_wanted()
+            && digits.len() == 6
+            && digits.bytes().all(|b| b.is_ascii_digit());
         let n = digits.parse::<u32>().ok().filter(|_| ok)?;
         Some(self.answer(Answer::BtPasskey(n)))
     }
@@ -58,8 +60,15 @@ mod tests {
     fn pairing_is_asked_answered_and_safe_when_unanswered() {
         let mut d = Dialogs::default();
         d.ask(1, pairing(PairQuestion::Compare(42)), 0);
-        assert_eq!(d.pairing_over(), Vec::new(), "a comparison waits for the person");
-        assert_eq!(d.answer(Answer::BtPair(true)), vec![DialogEffect::Reply(1, Answer::BtPair(true))]);
+        assert_eq!(
+            d.pairing_over(),
+            Vec::new(),
+            "a comparison waits for the person"
+        );
+        assert_eq!(
+            d.answer(Answer::BtPair(true)),
+            vec![DialogEffect::Reply(1, Answer::BtPair(true))]
+        );
         d.ask(2, pairing(PairQuestion::Consent), 0);
         assert_eq!(
             d.tick(ANSWER_WITHIN_MS),
@@ -73,7 +82,10 @@ mod tests {
             "the typed number ended it: the dialog closes"
         );
         d.ask(4, pairing(PairQuestion::Show(7)), 0);
-        assert_eq!(d.dismiss(), vec![DialogEffect::Reply(4, Answer::BtPair(false))]);
+        assert_eq!(
+            d.dismiss(),
+            vec![DialogEffect::Reply(4, Answer::BtPair(false))]
+        );
     }
 
     #[test]
@@ -85,13 +97,22 @@ mod tests {
             assert_eq!(d.submit_passkey(wrong), None, "{wrong:?} is no answer");
         }
         assert!(d.passkey_wanted(), "the question stays");
-        assert_eq!(d.submit_passkey(" 004321 "), Some(vec![DialogEffect::Reply(5, Answer::BtPasskey(4321))]));
+        assert_eq!(
+            d.submit_passkey(" 004321 "),
+            Some(vec![DialogEffect::Reply(5, Answer::BtPasskey(4321))])
+        );
         assert!(!d.passkey_wanted());
         // unanswered or over: "no", never a number
         d.ask(6, pairing(PairQuestion::Type), 0);
-        assert_eq!(d.tick(ANSWER_WITHIN_MS), vec![DialogEffect::Reply(6, Answer::BtPair(false))]);
+        assert_eq!(
+            d.tick(ANSWER_WITHIN_MS),
+            vec![DialogEffect::Reply(6, Answer::BtPair(false))]
+        );
         d.ask(7, pairing(PairQuestion::Type), 0);
-        assert_eq!(d.pairing_over(), vec![DialogEffect::Reply(7, Answer::BtPair(false))]);
+        assert_eq!(
+            d.pairing_over(),
+            vec![DialogEffect::Reply(7, Answer::BtPair(false))]
+        );
         // a number for another question is no answer
         d.ask(8, pairing(PairQuestion::Compare(1)), 0);
         assert_eq!(d.submit_passkey("123456"), None);

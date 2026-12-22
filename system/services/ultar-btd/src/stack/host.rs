@@ -553,16 +553,6 @@ impl Host {
     }
 
     fn begin(&mut self, a: Addr, want: Want) -> Result<(), Refusal> {
-        if let Some((now, _, _)) = self.want {
-            // another one runs: this one waits its turn (the person paired a keyboard and,
-            // meanwhile, asks for the mouse)
-            let known = now == a || self.queued.iter().any(|q| q.0 == a);
-            if known || self.queued.len() >= MAX_WANTS {
-                return Err(Refusal::Busy);
-            }
-            self.queued.push_back((a, want));
-            return Ok(());
-        }
         // No bond and no link that would end in nothing (the person would see "paired" or
         // "connected" and hear no sound).
         let usable = match self.devices.get(&a) {
@@ -577,6 +567,16 @@ impl Host {
             (None, Some(b)) => b.le,
             (None, None) => return Err(Refusal::Unknown),
         };
+        if let Some((now, _, _)) = self.want {
+            // another one runs: this one waits its turn (the person paired a keyboard and,
+            // meanwhile, asks for the mouse)
+            let known = now == a || self.queued.iter().any(|q| q.0 == a);
+            if known || self.queued.len() >= MAX_WANTS {
+                return Err(Refusal::Busy);
+            }
+            self.queued.push_back((a, want));
+            return Ok(());
+        }
         if let Some(l) = self
             .links
             .iter()

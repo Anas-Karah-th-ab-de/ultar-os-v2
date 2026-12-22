@@ -68,7 +68,9 @@ impl Fb {
     fn arm(&mut self, c: &Controller, i: usize) {
         let at = self.page + i * FB_SLOT;
         let control = TRB_ISOCH << 10 | IOC | ISP | SIA;
-        let t = self.ring.push(&c.a, (c.a.addr(at), self.packet as u32, control));
+        let t = self
+            .ring
+            .push(&c.a, (c.a.addr(at), self.packet as u32, control));
         self.inflight.push_back((t, i));
     }
 }
@@ -548,7 +550,9 @@ impl Usb<'_> {
         self.endpoint_context(d, (dci, ring.page, iv, mps as u32, 5), None);
         let done = self.command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24);
         if done.is_none() {
-            eprintln!("usbtreiber: tonkarte: rueckmeldung nicht eingerichtet, ausgabe mit nennrate");
+            eprintln!(
+                "usbtreiber: tonkarte: rueckmeldung nicht eingerichtet, ausgabe mit nennrate"
+            );
             self.c.a.release(ring.page);
             return self.c.a.release(page);
         }

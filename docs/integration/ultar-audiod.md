@@ -304,5 +304,5 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 - siehe OFFEN-PLAN 1.2b – Ton-Ausgabe am Gerät prüfen; 4.7d – HDA mit Unterbrechung, Lauf mit Wiedergabe.
 - siehe OFFEN-PLAN 8.2c – Ton T2–T6 (Standard-/Kommunikationsgerät, Gerät je App).
 - siehe OFFEN-PLAN 4.2c und Abschnitt D – Ton über Bluetooth (zurückgestellt).
-- siehe OFFEN-PLAN 4.1b, 4.1c – USB-Audio-Klasse 2.0, Ton im Kamera-Video.
+- siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video (4.1b USB-Audio-Klasse 2.0: Erledigt, Gerätetest entfällt).
 - siehe OFFEN-PLAN 8.4 – Tonserver.

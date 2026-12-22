@@ -269,7 +269,7 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the firewall rules: rule file, inbound default deny, ports for one user, outgoing blocks (drivers/kernel/firewall)
 # and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
-# and USB networking: CDC-NCM transfer blocks and the AX88179 receive/send headers (drivers/kernel/usbnetz)
+# and USB networking: CDC-NCM blocks (NTB16/NTB32, gathering of sent frames), AX88179 and RTL8153 (drivers/kernel/usbnetz)
 for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed

@@ -131,7 +131,12 @@ fn bt_type(b: &mut Sheet<'_>, body: NodeId, who: &[(&str, &str)]) -> Result<(), 
     let field = b.add(body, field, Sizing::AUTO)?;
     b.built.password = Some(field);
     let pair = "mobile.dialog.bt.pair";
-    b.button(pair, ButtonVariant::Primary, None, DialogClick::Authenticate)?;
+    b.button(
+        pair,
+        ButtonVariant::Primary,
+        None,
+        DialogClick::Authenticate,
+    )?;
     b.yes_no(None, "mobile.dialog.cancel")?;
     b.built.focus = Some(field);
     Ok(())

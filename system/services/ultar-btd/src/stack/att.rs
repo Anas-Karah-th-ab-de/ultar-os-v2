@@ -201,10 +201,16 @@ impl Hogp {
         let h = u16::from_le_bytes([body[0], body[1]]);
         let value = body[2..].to_vec();
         if self.battery_level.is_some_and(|b| b.0 == h) {
-            return value.first().map_or(vec![], |&v| vec![Note::Battery(v.min(100))]);
+            return value
+                .first()
+                .map_or(vec![], |&v| vec![Note::Battery(v.min(100))]);
         }
         if self.report_mode {
-            let id = self.reports.iter().find(|r| r.value == h && r.input).map(|r| r.id);
+            let id = self
+                .reports
+                .iter()
+                .find(|r| r.value == h && r.input)
+                .map(|r| r.id);
             return id.map_or(vec![], |id| vec![Note::Report { id, data: value }]);
         }
         if Some(h) == self.keyboard {
@@ -468,7 +474,10 @@ impl Hogp {
             [req, _, _, code, ..] => (*req, *code),
             _ => return Err(0),
         };
-        if matches!(self.phase, Phase::MapRead | Phase::ReportDescs | Phase::ReportRef) {
+        if matches!(
+            self.phase,
+            Phase::MapRead | Phase::ReportDescs | Phase::ReportRef
+        ) {
             return self.report_error(req, code);
         }
         match (req, code, self.phase) {

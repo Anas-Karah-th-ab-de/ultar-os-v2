@@ -338,3 +338,118 @@ fn commands_before_the_controller_is_ready_and_unknown_devices_are_refused() {
     );
     let _ = &mut h;
 }
+
+/// A device with a display and no keyboard: the person types the number it shows (system
+/// dialog, `Ask::Type`); `typed` is what they type.
+fn pair_typed(typed: impl Fn(u32) -> u32) -> Air {
+    let mut air = Air::new(Config {
+        io: Io::DisplayOnly,
+        ..peripheral()
+    });
+    let b = air.addr(1);
+    air.h[0].command(Cmd::Scan(true)).unwrap();
+    air.run();
+    air.h[0].command(Cmd::Pair(b)).unwrap();
+    air.run();
+    let (qa, qb) = (air.asks(0), air.asks(1));
+    let (Some(&(ta, Ask::Type)), Some(&(_, Ask::Show(n)))) = (qa.first(), qb.first()) else {
+        panic!("passkey entry: we type, the device shows: {qa:?} {qb:?}");
+    };
+    air.h[0]
+        .command(Cmd::Typed {
+            token: ta,
+            passkey: typed(n),
+        })
+        .unwrap();
+    air.run();
+    air
+}
+
+#[test]
+fn a_number_shown_by_the_device_is_typed_here() {
+    let air = pair_typed(|n| n);
+    let b = air.addr(1);
+    assert_eq!(air.paired(0), Some(0));
+    let bond = air.h[0].bonds.find(&b).unwrap();
+    assert!(
+        bond.authenticated,
+        "passkey entry protects against a man in the middle"
+    );
+    assert_eq!(bond.key, air.h[1].bonds.find(&air.addr(0)).unwrap().key);
+}
+
+#[test]
+fn a_wrong_or_too_long_number_leaves_no_bond() {
+    for typed in [|n: u32| (n + 1) % 1_000_000, |_| 1_234_567] {
+        let air = pair_typed(typed);
+        let (a, b) = (air.addr(0), air.addr(1));
+        assert!(matches!(air.paired(0), Some(r) if r != 0));
+        assert!(air.h[0].bonds.find(&b).is_none() && air.h[1].bonds.find(&a).is_none());
+        assert!(!air.h[0].connected(&b), "the link is dropped");
+    }
+}
+
+#[test]
+fn a_second_pairing_waits_its_turn_and_a_full_queue_is_busy() {
+    use ultar_btd::stack::host::MAX_WANTS;
+    let mut air = Air::new(peripheral());
+    let b = air.addr(1);
+    air.h[0].command(Cmd::Scan(true)).unwrap();
+    air.run();
+    // devices the scan found besides (out of reach of this air)
+    let others: Vec<Addr> = (0..=MAX_WANTS as u8)
+        .map(|k| Addr::public([0x30 + k; 6]))
+        .collect();
+    for &o in &others {
+        let mut d = air.h[0].devices[&b].clone();
+        d.addr = o;
+        air.h[0].devices.insert(o, d);
+    }
+    air.h[0].command(Cmd::Pair(b)).unwrap();
+    for &o in &others[..MAX_WANTS] {
+        assert!(air.h[0].command(Cmd::Pair(o)).is_ok(), "waits its turn");
+    }
+    assert!(
+        air.h[0].command(Cmd::Pair(others[MAX_WANTS])).is_err(),
+        "queue full"
+    );
+    assert!(
+        air.h[0].command(Cmd::Pair(others[0])).is_err(),
+        "already waiting"
+    );
+    assert!(air.h[0].command(Cmd::Pair(b)).is_err(), "already running");
+    air.run();
+    // the first one is answered on both screens and pairs
+    let (qa, qb) = (air.asks(0), air.asks(1));
+    for (i, q) in [(1, qb), (0, qa)] {
+        let token = q[0].0;
+        air.h[i]
+            .command(Cmd::Answer {
+                token,
+                accept: true,
+            })
+            .unwrap();
+        air.run();
+    }
+    assert_eq!(air.paired(0), Some(0));
+    assert!(air.h[0].connected(&b));
+    // then the next one starts by itself; out of reach, it times out – and the one after it runs
+    air.ups[0].clear();
+    air.h[0].tick(1);
+    air.run();
+    air.h[0].tick(1 + ultar_btd::stack::host::CONNECT_MS);
+    air.run();
+    let ended: Vec<(Addr, u8)> = air.ups[0]
+        .iter()
+        .filter_map(|u| match u {
+            Up::Paired { addr, reason } => Some((*addr, *reason)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ended.first().map(|e| e.0), Some(others[0]));
+    assert!(ended[0].1 != 0, "timed out");
+    assert!(
+        air.h[0].connected(&b),
+        "the paired keyboard stays connected meanwhile"
+    );
+}

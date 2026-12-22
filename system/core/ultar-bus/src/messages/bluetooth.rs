@@ -238,15 +238,7 @@ pub struct BtReply {
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-version_one!(
-    Set,
-    Devices,
-    Connect,
-    Disconnect,
-    Scan,
-    Pair,
-    Forget
-);
+version_one!(Set, Devices, Connect, Disconnect, Scan, Pair, Forget);
 
 macro_rules! version_two {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 2; } )* };

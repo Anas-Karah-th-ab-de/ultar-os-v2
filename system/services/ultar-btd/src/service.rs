@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::bluetooth::{
     BluetoothState, BtOutcome, BtReply, Connect, Device, DeviceKind, Devices, DevicesReply,
-    Disconnect, Forget, Pair, PairConfirm, PairConfirmReply, PairPhase, PairQuestion, Pairing, Scan,
-    Set, SERVICE,
+    Disconnect, Forget, Pair, PairConfirm, PairConfirmReply, PairPhase, PairQuestion, Pairing,
+    Scan, Set, SERVICE,
 };
 use ultar_bus::messages::sysdialog::CALL_TIMEOUT_MS;
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
@@ -242,7 +242,9 @@ impl BtService {
         };
         let token = q.token;
         let started = bus.later(move |client| {
-            let reply = client.call(&call, Duration::from_millis(CALL_TIMEOUT_MS)).ok();
+            let reply = client
+                .call(&call, Duration::from_millis(CALL_TIMEOUT_MS))
+                .ok();
             Box::new(move |svc: &mut BtService, _bus: &Bus<'_, BtService>| {
                 svc.replied(token, typing, reply)
             })

@@ -1,11 +1,12 @@
-# USB-Netzwerk (RNDIS, CDC-ECM, CDC-NCM)
+# USB-Netzwerk (RNDIS, CDC-ECM, CDC-NCM, AX88179, RTL8153)
 
-Stand: 21.12.2026 (CDC-NCM und AX88179-Logik, Zweig `offen/fn4-treiber`, Linux) / 05.12.2026 · geprüft gegen `main` 93c369e (NCM) bzw. 4eee87dd · Beleg: Linux (NCM-Bündel, AX88179-Köpfe: `drivers/kernel/usbnetz`); QEMU (RNDIS: `tools/kern-test/usb-net-e2e.sh`); CDC-ECM nur gebaut; kein Lauf an echter Hardware
+Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: NTB32, Bündeln beim Senden, Treiber AX88179 und RTL8153 im USB-Treiberprozess; Linux) / 21.12.2026 (CDC-NCM, FN-4) / 05.12.2026 · geprüft gegen `main` 15e8f08 · Beleg: Linux (`drivers/kernel/usbnetz` 22 Tests mit nachgebauten Deskriptoren und Rahmen-Fuzzing); QEMU nur RNDIS/ECM (`usb-net-e2e.sh`, `usb-treiber.sh`, in der CI); CDC-ECM/NCM, AX88179, RTL8153 nie an echter Hardware – **Gerätetest entfällt** für NCM, AX88179 und RTL8153 (keine Hardware beim Inhaber, Entscheidung 21.12.2026)
 
 ## Zweck
 
-Ein Ultar-Gerät per USB-C ans Netz bringen – Handy-USB-Tethering (RNDIS) und USB-C-zu-Ethernet-Dongles
-(CDC-ECM) – und darüber per SSH mit dem Gerät arbeiten (`docs/integration/ssh.md`).
+Ein Ultar-Gerät per USB-C ans Netz bringen – Handy-USB-Tethering (RNDIS, NCM), USB-C-zu-Ethernet-Dongles
+(CDC-ECM, CDC-NCM) und die verbreiteten Gigabit-Adapter mit eigenem Protokoll (ASIX AX88179, Realtek RTL8153) – und
+darüber per SSH mit dem Gerät arbeiten (`docs/integration/ssh.md`).
 
 ## Aufbau
 
@@ -49,11 +50,29 @@ Code: `kernel/ultar-kern/src/drivers/gen_xhci/{rndis,cdc_ecm,net_common}.rs`.
   Empfangsbündel mit `SET_NTB_INPUT_SIZE` auf eine Übertragung (Kern 4096, Prozess 2048 Byte), solange die
   Daten-Schnittstelle noch auf Alternative 0 steht; ein Gerät ohne NTB16 oder mit Bündeln unter 2048 Byte wird nicht
   gebunden. Gebunden im Kern (`cdc_ecm.rs`, Treibername `usb-ncm`, verworfene Bündel beim Abziehen im Protokoll) und
-  im USB-Treiberprozess (`ultar-usbtreiber` `ecm.rs`/`netz.rs`, Protokoll `cdc-ncm`). Gesendet wird ein Rahmen je
-  Bündel (keine Sammlung mehrerer Rahmen); NTB32 und die CRC-Tabellen `NCM1` werden nicht verstanden.
-* ASIX AX88179/AX88178A (herstellereigen, kein CDC): Empfangsbündel mit Kopfliste am Ende, Sendekopf, Verbindung aus
-  dem PHY-Register und die Registerfolge zum Einrichten stehen als reine Logik in `ultar_usbnetz::ax88179`; **ein
-  Treiber, der sie benutzt, fehlt** (weder Kern noch Prozess binden 0b95:1790). Realtek RTL8153 hat nichts.
+  im USB-Treiberprozess (`ultar-usbtreiber` `ecm.rs`/`netz.rs`, Protokoll `cdc-ncm`). Der Kern sendet einen Rahmen
+  je Bündel. Der Prozess (seit 22.12.2026, HWX-1) **bündelt beim Senden** (`ultar_usbnetz::buendler`: Rahmen auf
+  `n·wNdpOutDivisor + wNdpOutPayloadRemainder`, Tabelle auf `wNdpOutAlignment`, höchstens `wNtbOutMaxDatagrams`
+  bzw. 32 Rahmen und die größte Bündellänge des Geräts – im Prozess höchstens eine Seite; abgeschickt, wenn der
+  nächste Rahmen nicht mehr passt oder die Runde der Schleife endet; Nullpaket nach §3.8.2) und **liest NTB32**
+  (`ultar_usbnetz::ntb32`, Kopf `ncmh`, Tabellen `ncm0` mit 32-Bit-Feldern; ein Gerät spricht es nur auf
+  `SET_NTB_FORMAT`, das der Treiber nicht schickt – gelesen wird es trotzdem, nach der Kennung). Die CRC-Tabellen
+  `NCM1`/`ncm1` werden nicht verstanden (das Bündel wird verworfen und gezählt).
+* ASIX AX88179/AX88178A und Realtek RTL8153 (herstellereigen, kein CDC; Verhalten nach den öffentlichen
+  Linux-Treibern `ax88179_178a` und `r8152`, kein Code übernommen): seit 22.12.2026 **Treiber im
+  USB-Treiberprozess** (`ultar-usbtreiber` `netz_chip.rs`, Logik in `ultar_usbnetz::ax88179`/`rtl8153`/`hersteller`).
+  Gebunden, wenn die gewählte Konfiguration keine CDC-/RNDIS-Funktion hat, aber eine Schnittstelle der Klasse 0xff
+  mit Bulk-IN/-OUT, und die Kennung einen der Bausteine nennt (AX88179 0b95:1790/178a; RTL8153 0bda:8153 und unter
+  den Kennungen von Samsung, Lenovo, TP-Link). Ablauf: MAC lesen (AX `NODE_ID`, RTL `PLA_IDR`; Gruppen- oder
+  Nulladresse → nicht gebunden), Einrichtungsfolge (AX: Strom, Takte, MAC, Empfangsbündel, Pausegrenzen,
+  Empfangsfilter; RTL: Empfangsfilter, Empfang/Senden an – **nur das Nötigste**, die Energiespar-, Firmware- und
+  Abgleichschritte des Linux-Treibers fehlen), Empfangspuffer 24 KiB am Stück (`Arena::block`, ohne 64-KiB-Grenze),
+  Rahmen mit Kopf (AX 8 Byte, RTL 8 Byte Beschreibung) senden, Bündel lesen (AX Kopfliste am Ende, RTL
+  24-Byte-Beschreibung je Rahmen). Die Verbindung wird nie angenommen: nach dem Start und wenn der Baustein am
+  Interrupt-Endpunkt eine Änderung meldet, liest der Prozess die PHY (AX `PHY_STATUS`, dazu die Betriebsart; RTL
+  `PLA_PHYSTATUS`) und meldet sie dem Kern. RTL8153-Adapter mit einer zweiten, CDC-ECM-Konfiguration laufen über ECM
+  (die Konfigurationswahl bevorzugt den Standard). **Der Kern bindet weder AX88179 noch RTL8153** – nur mit
+  `\ultar\treiberprozess` am Controller.
 * Der Kerntreiber wurde hier nicht gebaut (kein nightly/`rust-src` in der Cloud); der CI-Job `kernel` baut ihn.
 * Der xHCI-Controller wird abgefragt; seine Unterbrechung ist im Code abgeschaltet (`gen_xhci.rs`,
   `USE_INTERRUPT = false`).
@@ -67,12 +86,21 @@ IMG=out/ultar-kern-esp.img tools/kern-test/usb-net-e2e.sh
 tools/kern-test/usb-net-qemu.sh            # interaktiv: dhcp/netz in der Kern-Konsole
 ```
 
-Rechner-Tests der reinen Logik (21.12.2026 grün, 10 Tests; auch Schritt in `tools/kern-test/ci.sh`):
+Rechner-Tests der reinen Logik (22.12.2026 grün, 22 Tests; auch Schritt in `tools/kern-test/ci.sh`) und das
+Fuzz-Ziel `usb` (`tools/fuzz/src/usb.rs`: NCM-Bündel beider Formate, AX88179- und RTL8153-Bündel, herstellereigene
+Schnittstelle, Senderichtung aus `GET_NTB_PARAMETERS`):
 
 ```bash
-cargo test --manifest-path drivers/kernel/usbnetz/Cargo.toml   # NTB16 lesen/bauen, Zufallsbündel, AX88179-Köpfe
+cargo test --manifest-path drivers/kernel/usbnetz/Cargo.toml
+#   NTB16/NTB32 lesen und bauen, kaputte und zufällig veränderte Bündel (40 000), Bündeln mit Teiler/Rest/
+#   Ausrichtung/Höchstzahl (3000 zufällige Parameter: jedes Bündel passt und wird zurückgelesen), AX88179-Köpfe,
+#   RTL8153-Register mit Byte-Freigaben, Empfang (50 000 verfälschte Bündel), PHY-Zustand, Kennungen und die
+#   Schnittstelle eines AX88179 nach `lsusb -v` (mit Gegenproben: CDC statt 0xff, ohne Bulk-OUT)
 cargo test -p ultar-usbtreiber ecm                              # NCM-Funktion im Konfigurationsdeskriptor
 ```
+
+QEMU hat nur `usb-net` (RNDIS und ECM): NCM, AX88179 und RTL8153 laufen dort nicht. Die CI fährt `usb-net-e2e.sh`
+und `usb-treiber.sh` als Regression der vorhandenen Wege; ein Beleg der neuen ist das nicht.
 
 Schlusszeile: `USBNET: ALLES OK` nur wenn alles lief; sonst `USBNET: TEILWEISE <liste>`. `usb-net-e2e.sh` und
 `usb-net-qemu.sh` liegen im Repository; `qtest.py` kennt dafür `PREARGS` (Geräte, die vor der Netzkarte stehen
@@ -86,10 +114,16 @@ An echter Hardware nie gelaufen. Ablauf dafür:
 3. **NCM-Dongle oder Handy mit NCM-Tethering** (viele Realtek-RTL8156-Dongles, neuere Android-Geräte): Protokoll
    `CDC-NCM (slot …)` bzw. im Prozess `netzadapter eth… (cdc-ncm)`, `dhcp`, danach 100 MB über die Schnittstelle
    laden; beim Abziehen `0 verworfene NCM-Bündel`.
+4. **AX88179- oder RTL8153-Adapter** mit `\ultar\treiberprozess`: Protokoll `netzadapter eth… (ax88179)` bzw.
+   `(rtl8153)`, `verbindung da` nach dem Kabel, `dhcp`, 100 MB laden, Kabel ziehen → `verbindung weg`.
+
+Für NCM, AX88179 und RTL8153 entfällt dieser Gerätetest (keine Hardware beim Inhaber, Entscheidung 21.12.2026); die
+Schritte bleiben für den Fall, dass doch ein Adapter kommt.
 
 ## Offen
 
 * siehe OFFEN-PLAN B5 – USB-Netz-Dongle (RNDIS/CDC-ECM) am Gerät anschließen und belegen.
 * siehe OFFEN-PLAN 4.7b – xHCI mit Unterbrechung.
-* siehe OFFEN-PLAN 4.11 – USB-Netz.
+* AX88179/RTL8153 im Kern, Bündeln beim Senden im Kern, die CRC-Tabellen von NCM: nicht gebaut (OFFEN-PLAN
+  Erledigt 4.11 nennt die Grenzen).
 * siehe OFFEN-PLAN 1.2a – Abgleich von 1.2a mit `TREIBER-STAND.md` B7.

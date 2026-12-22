@@ -5,7 +5,9 @@
 //! step, falls back to boot protocol (`begin_boot`) – never to no input.
 
 use super::super::reportmap::{ReportMap, MAX_MAP};
-use super::{Hogp, Note, Phase, UUID_CCCD, UUID_PROTOCOL_MODE, UUID_REPORT, UUID_REPORT_MAP, UUID_REPORT_REF};
+use super::{
+    Hogp, Note, Phase, UUID_CCCD, UUID_PROTOCOL_MODE, UUID_REPORT, UUID_REPORT_MAP, UUID_REPORT_REF,
+};
 use crate::stack::hci::Rd;
 
 type Step = Result<(Vec<Vec<u8>>, Vec<Note>), u8>;
@@ -61,7 +63,10 @@ impl Hogp {
             .iter()
             .filter(|c| c.2 == UUID_REPORT)
             .take(MAX_REPORTS)
-            .map(|c| Rep { value: c.1, ..Rep::default() })
+            .map(|c| Rep {
+                value: c.1,
+                ..Rep::default()
+            })
             .collect();
         self.phase = Phase::MapRead;
         Ok((vec![read(0x0A, h, None)], vec![]))
@@ -162,3 +167,7 @@ impl Hogp {
         }
     }
 }
+
+#[cfg(test)]
+#[path = "att_report_tests.rs"]
+mod tests;

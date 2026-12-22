@@ -31,8 +31,10 @@ pub struct Field {
     pub count: u16,
     /// Usage page.
     pub page: u16,
-    /// Usages: one per value (variable), or the range an array's values name.
+    /// Usages: one per value (variable), or the ones an array's values name (by index).
     pub usages: Vec<u16>,
+    /// An array's usage range (Usage Minimum/Maximum): value `min + k` names usage `range.0 + k`.
+    pub range: Option<(u16, u16)>,
     /// Variable (one value per usage) or array (values are usage indices).
     pub variable: bool,
     /// Relative (axes).
@@ -113,24 +115,31 @@ impl Walk {
         }
     }
 
-    /// The usages of the item just ended, as (page, usage) of one page.
-    fn usages(&mut self) -> (u16, Vec<u16>) {
+    /// The usages of the item just ended, of one page: the list (explicit usages, then the range
+    /// spelled out, at most [`MAX_USAGES`]) and the range itself.
+    fn usages(&mut self) -> (u16, Vec<u16>, Option<(u16, u16)>) {
         let mut all = core::mem::take(&mut self.usages);
-        if let (Some(a), Some(b)) = core::mem::take(&mut self.range) {
-            all.extend((a..=b.min(a + MAX_USAGES as u32 - 1)).take(MAX_USAGES));
+        let range = core::mem::take(&mut self.range);
+        let first = all.first().copied().or(range.0);
+        let page = first.map_or(self.g.page, |u| (u >> 16) as u16);
+        let range = match range {
+            (Some(a), Some(b)) if a <= b && a >> 16 == b >> 16 => Some((a, b)),
+            _ => None,
+        };
+        if let Some((a, b)) = range {
+            let room = MAX_USAGES - all.len().min(MAX_USAGES);
+            all.extend((a..=b).take(room));
         }
-        let page = all.first().map_or(self.g.page, |u| (u >> 16) as u16);
-        (
-            page,
-            all.iter()
-                .filter(|u| (*u >> 16) as u16 == page)
-                .map(|u| *u as u16)
-                .collect(),
-        )
+        let list = all
+            .iter()
+            .filter(|u| (*u >> 16) as u16 == page)
+            .map(|u| *u as u16)
+            .collect();
+        (page, list, range.map(|(a, b)| (a as u16, b as u16)))
     }
 
     fn input(&mut self, flags: u32) -> Option<()> {
-        let (page, usages) = self.usages();
+        let (page, usages, range) = self.usages();
         let g = self.g;
         if g.size == 0 || g.size > 32 || g.count == 0 || g.count > 256 {
             return None;
@@ -157,6 +166,7 @@ impl Walk {
             count: g.count as u16,
             page,
             usages,
+            range,
             variable: flags & 2 != 0,
             relative: flags & 4 != 0,
             min: g.min,
@@ -203,9 +213,16 @@ impl ReportMap {
 
     /// Whether the device has keys (keyboard page or media keys) / a pointer (buttons, axes).
     pub fn kinds(&self) -> (bool, bool) {
-        let keys = self.fields.iter().any(|f| {
-            f.page == 0x07 || (f.page == 0x0C && f.usages.iter().any(|&u| media(u).is_some()))
-        });
+        let media_in = |f: &Field| {
+            let in_range = |u: u16| f.range.is_some_and(|(a, b)| (a..=b).contains(&u));
+            MEDIA
+                .iter()
+                .any(|&(u, _)| f.usages.contains(&u) || in_range(u))
+        };
+        let keys = self
+            .fields
+            .iter()
+            .any(|f| f.page == 0x07 || (f.page == 0x0C && media_in(f)));
         let pointer = self
             .fields
             .iter()
@@ -222,18 +239,19 @@ impl ReportMap {
     }
 }
 
-/// Consumer usage → Linux key (mute, volume, play/pause, next, previous, stop).
+/// Consumer usages → Linux keys (mute, volume down/up, play/pause, next, previous, stop).
+const MEDIA: [(u16, u16); 7] = [
+    (0xE2, 113),
+    (0xEA, 114),
+    (0xE9, 115),
+    (0xCD, 164),
+    (0xB5, 163),
+    (0xB6, 165),
+    (0xB7, 166),
+];
+
 fn media(usage: u16) -> Option<u16> {
-    Some(match usage {
-        0xE2 => 113,
-        0xEA => 114,
-        0xE9 => 115,
-        0xCD => 164,
-        0xB5 => 163,
-        0xB6 => 165,
-        0xB7 => 166,
-        _ => return None,
-    })
+    MEDIA.iter().find(|m| m.0 == usage).map(|m| m.1)
 }
 
 /// A usage → (event kind, code) for keys and buttons; axes are separate.
@@ -281,10 +299,26 @@ fn sign(v: u32, size: u8) -> i32 {
     ((v << shift) as i32) >> shift
 }
 
-/// The input state of one device in report protocol: which keys are held.
+/// The input state of one device in report protocol: which keys and buttons are held, by the
+/// report that said so (each input report states all of its own keys).
 pub struct Reports {
     map: ReportMap,
-    held: Vec<u16>,
+    held: Vec<(u8, u16)>,
+}
+
+fn event(kind: u16, code: u16, value: i32) -> InputEvent {
+    InputEvent { kind, code, value }
+}
+
+/// The usage an array value names.
+fn array_usage(f: &Field, raw: u32) -> Option<u16> {
+    let index = u32::try_from(i64::from(raw) - i64::from(f.min)).ok()?;
+    match f.range {
+        Some((lo, hi)) => u16::try_from(u32::from(lo) + index)
+            .ok()
+            .filter(|u| *u <= hi),
+        None => f.usages.get(index as usize).copied(),
+    }
 }
 
 impl Reports {
@@ -301,88 +335,74 @@ impl Reports {
         self.map.kinds()
     }
 
-    /// One input report `data` (without the id octet) of report `id` → (key events, pointer
-    /// events), each ending with `SYN_REPORT` when not empty.
-    pub fn report(&mut self, id: u8, data: &[u8]) -> (Vec<InputEvent>, Vec<InputEvent>) {
-        let mut down: Vec<u16> = Vec::new();
-        let mut covered: Vec<u16> = Vec::new();
-        let mut rel = Vec::new();
+    /// Keys and buttons down and relative motion in report `id`.
+    fn read(&self, id: u8, data: &[u8]) -> (Vec<u16>, Vec<InputEvent>) {
+        let (mut down, mut rel) = (Vec::new(), Vec::new());
         for f in self.map.fields.iter().filter(|f| f.report == id) {
             for i in 0..u32::from(f.count) {
                 let Some(raw) = bits(data, f.at + i * u32::from(f.size), f.size) else {
                     break;
                 };
-                if f.variable {
-                    let Some(&u) = f.usages.get(i as usize).or(f.usages.last()) else {
-                        continue;
-                    };
-                    if let (Some(code), true) = (axis(f.page, u), f.relative) {
+                if !f.variable {
+                    down.extend(array_usage(f, raw).and_then(|u| key_of(f.page, u)));
+                    continue;
+                }
+                let Some(&u) = f.usages.get(i as usize).or(f.usages.last()) else {
+                    continue;
+                };
+                match (axis(f.page, u), f.relative) {
+                    (Some(code), true) => {
                         let v = if f.min < 0 {
                             sign(raw, f.size)
                         } else {
                             raw as i32
                         };
                         if v != 0 {
-                            rel.push(InputEvent {
-                                kind: EV_REL,
-                                code,
-                                value: v,
-                            });
-                        }
-                    } else if let Some(code) = key_of(f.page, u) {
-                        covered.push(code);
-                        if raw != 0 {
-                            down.push(code);
+                            rel.push(event(EV_REL, code, v));
                         }
                     }
-                } else {
-                    // an array: each value names a usage (relative to the logical minimum)
-                    for &u in &f.usages {
-                        if let Some(code) = key_of(f.page, u) {
-                            covered.push(code);
-                        }
-                    }
-                    let index = i64::from(raw) - i64::from(f.min);
-                    let u = usize::try_from(index).ok().and_then(|x| f.usages.get(x));
-                    if let Some(code) = u.and_then(|&u| key_of(f.page, u)) {
-                        down.push(code);
-                    }
+                    _ if raw != 0 => down.extend(key_of(f.page, u)),
+                    _ => {}
                 }
             }
         }
-        let mut keys = Vec::new();
-        for &k in &self.held {
-            if covered.contains(&k) && !down.contains(&k) {
-                keys.push(InputEvent {
-                    kind: EV_KEY,
-                    code: k,
-                    value: 0,
-                });
+        // in map order (modifiers before the keys they modify), each once
+        let mut once: Vec<u16> = Vec::new();
+        for k in down {
+            if !once.contains(&k) {
+                once.push(k);
+            }
+        }
+        (once, rel)
+    }
+
+    /// One input report `data` (without the id octet) of report `id` → (key events, pointer
+    /// events), each ending with `SYN_REPORT` when not empty.
+    pub fn report(&mut self, id: u8, data: &[u8]) -> (Vec<InputEvent>, Vec<InputEvent>) {
+        if !self.map.fields.iter().any(|f| f.report == id) {
+            return (Vec::new(), Vec::new());
+        }
+        let (down, rel) = self.read(id, data);
+        let mut changes = Vec::new();
+        for &(r, k) in &self.held {
+            if r == id && !down.contains(&k) {
+                changes.push(event(EV_KEY, k, 0));
             }
         }
         for &k in &down {
-            if !self.held.contains(&k) {
-                keys.push(InputEvent {
-                    kind: EV_KEY,
-                    code: k,
-                    value: 1,
-                });
+            if !self.held.contains(&(id, k)) {
+                changes.push(event(EV_KEY, k, 1));
             }
         }
-        self.held.retain(|k| !covered.contains(k));
-        self.held.extend(down.iter().copied());
+        self.held.retain(|h| h.0 != id);
+        self.held.extend(down.iter().map(|&k| (id, k)));
         // buttons go with the pointer
-        let mut pointer: Vec<InputEvent> =
-            keys.iter().filter(|e| e.code >= 0x110).copied().collect();
-        keys.retain(|e| e.code < 0x110);
+        let (mut pointer, mut keys): (Vec<InputEvent>, Vec<InputEvent>) =
+            changes.into_iter().partition(|e| e.code >= 0x110);
         pointer.extend(rel);
         for list in [&mut keys, &mut pointer] {
             if !list.is_empty() {
-                list.push(InputEvent {
-                    kind: EV_SYN,
-                    code: 0,
-                    value: 0,
-                });
+                list.push(event(EV_SYN, 0, 0));
             }
         }
         (keys, pointer)
@@ -393,18 +413,10 @@ impl Reports {
         let mut ev: Vec<InputEvent> = self
             .held
             .drain(..)
-            .map(|code| InputEvent {
-                kind: EV_KEY,
-                code,
-                value: 0,
-            })
+            .map(|(_, code)| event(EV_KEY, code, 0))
             .collect();
         if !ev.is_empty() {
-            ev.push(InputEvent {
-                kind: EV_SYN,
-                code: 0,
-                value: 0,
-            });
+            ev.push(event(EV_SYN, 0, 0));
         }
         ev
     }
