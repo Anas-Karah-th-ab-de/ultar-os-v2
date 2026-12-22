@@ -151,7 +151,7 @@ const ROW_MIN_HEIGHT: f32 = size::ROW_MIN;
 /// Narrowest width the texts keep beside the control; below it the control goes under them.
 const ROW_STACK_BELOW: f32 = 96.0;
 /// Narrowest width a label without explanation keeps beside the control (S29).
-const ROW_LABEL_MIN: f32 = 48.0;
+const ROW_LABEL_MIN: f32 = 96.0;
 /// Space between the texts and a control under them.
 const ROW_STACK_GAP: Space = Space::S8;
 const ROW_LABEL: TextSpec = TextSpec::new(typography::BODY)
