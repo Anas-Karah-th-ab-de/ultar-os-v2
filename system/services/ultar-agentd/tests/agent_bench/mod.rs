@@ -27,7 +27,7 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
-             "audio.state", "net.state"]
+             "audio.state", "net.state", "notify.posted", "volumes.state", "folders.added"]
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
         "llm.complete", "llmcloud.complete",
@@ -36,7 +36,8 @@ call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute",
 [[rule]]
 identity = "system.stand_in"
 register = ["launcher", "audio", "mesh", "llm", "llmcloud", "sysdialog", "power", "settings"]
-publish = ["llm.state", "llmcloud.state", "settings.changed", "audio.state", "net.state"]
+publish = ["llm.state", "llmcloud.state", "settings.changed", "audio.state", "net.state",
+           "notify.posted", "volumes.state", "folders.added", "mesh.state"]
 
 [[rule]]
 identity = "system.shell"
@@ -50,16 +51,21 @@ call = ["agent.ask"]
 [[rule]]
 identity = "system.lock"
 publish = ["lock.state"]
+
+[[rule]]
+identity = "app.settings"
+call = ["agent.flows", "agent.flow_put", "agent.flow_switch", "agent.flow_delete"]
 "#;
 
 /// Who is on the bench's bus: the helper, the stand-ins, the shell, a paired device's
-/// requests (the mesh) and the lock screen.
-pub const IDENTITIES: [&str; 5] = [
+/// requests (the mesh), the lock screen and Settings (the routines page).
+pub const IDENTITIES: [&str; 6] = [
     "system.agentd",
     "system.stand_in",
     "system.shell",
     "system.mesh",
     "system.lock",
+    "app.settings",
 ];
 
 pub fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {

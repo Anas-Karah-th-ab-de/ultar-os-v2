@@ -127,8 +127,47 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
         ),
         DialogPurpose::ForeignRemove => foreign_remove(state),
         DialogPurpose::Fix => fix(state),
+        DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => flow(state, purpose),
         other => fixed(other),
     }
+}
+
+/// "New routine": name, time (time trigger) and steps; or one routine with Delete.
+fn flow(state: &State, purpose: DialogPurpose) -> Spec {
+    let f = &state.status.helper.flows;
+    if let DialogPurpose::FlowOpen(n) = purpose {
+        let flow = f.flows().get(n);
+        let name = flow.map_or("", |f| f.name.as_str());
+        let steps = flow.map_or_else(String::new, |f| f.steps.join(" · "));
+        let (kind, arg) = flow.map_or(("manual", String::new()), |f| {
+            super::flows::trigger_parts(&f.trigger)
+        });
+        let text = Label::key_with(
+            format!("app.settings.flows.open.text.{kind}"),
+            &[("name", name), ("steps", &steps), ("arg", &arg)],
+        );
+        return plain(
+            "app.settings.flows.open.title",
+            text,
+            "app.settings.flows.delete",
+            &[],
+            true,
+        );
+    }
+    const TIMED: [(&str, bool); 3] = [
+        ("app.settings.flows.name", false),
+        ("app.settings.flows.time", false),
+        ("app.settings.flows.words", false),
+    ];
+    let timed = f.draft.trigger == crate::state::flows::TriggerKind::Time;
+    let fields: &[(&str, bool)] = if timed { &TIMED } else { &[TIMED[0], TIMED[2]] };
+    plain(
+        "app.settings.flows.steps.title",
+        k("app.settings.flows.steps.text"),
+        "app.settings.flows.save",
+        fields,
+        false,
+    )
 }
 
 /// "Do this?" before a fix of the problem solver: what it changes, in plain words.
@@ -277,18 +316,30 @@ fn fixed(purpose: DialogPurpose) -> Spec {
     plain(title, k(text), ok, fields, danger)
 }
 
+/// The clickables of the closed dialog are gone.
+fn forget_dialog_acts(view: &mut View) {
+    view.page.retain(|_, a| {
+        !matches!(
+            a,
+            Act::DialogOk
+                | Act::DialogCancel
+                | Act::DialogAlt
+                | Act::DialogField(_)
+                | Act::FlowTrigger
+                | Act::FlowFolder
+                | Act::FlowCancel
+                | Act::FlowNext
+        )
+    });
+}
+
 /// Builds and opens the dialog of `state.dialog` (closes any other first).
 pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> {
     if let Some(old) = view.dialog.take() {
         ui.close_dialog(old)?;
         ui.remove(old)?;
     }
-    view.page.retain(|_, a| {
-        !matches!(
-            a,
-            Act::DialogOk | Act::DialogCancel | Act::DialogAlt | Act::DialogField(_)
-        )
-    });
+    forget_dialog_acts(view);
     view.dialog_fields.clear();
     let (Some(dialog), Some(parent)) = (state.dialog.as_ref(), view.content) else {
         return Ok(());
@@ -297,6 +348,7 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
         DialogPurpose::WifiJoin => return super::wifi_join::open(ui, state, view, parent),
         DialogPurpose::WifiHidden => return super::wifi_hidden::open(ui, state, view, parent),
         DialogPurpose::NetIpv4(n) => return super::net_ipv4::open(ui, state, view, parent, n),
+        DialogPurpose::FlowTrigger => return super::flows::trigger_dialog(ui, state, view, parent),
         _ => {}
     }
     let s = spec(state, dialog.purpose);

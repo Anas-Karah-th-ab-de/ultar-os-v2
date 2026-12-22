@@ -19,5 +19,7 @@ restart = "always"
 
 [cgroup]
 "memory.max" = "24M"
-"pids.max" = "16"
+# Threads count: one per followed topic (eight since the flow triggers of OFFEN-PLAN 5.10), the
+# bus, the log, the audit link and the workers of calls in flight (docs/integration/ultar-agentd.md).
+"pids.max" = "32"
 "cpu.weight" = "50"

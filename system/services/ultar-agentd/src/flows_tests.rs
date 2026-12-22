@@ -41,6 +41,8 @@ fn flow(steps: &str, when: &str) -> Flow {
         name: "Quiet evening".to_owned(),
         trigger: parse_trigger(when).unwrap(),
         steps: parse_steps(steps).unwrap(),
+        consent: None,
+        enabled: true,
     }
 }
 
@@ -58,8 +60,8 @@ fn triggers_are_read_and_written_the_same_way() {
         ("every 2h", Trigger::Every(120)),
         ("daily 07:30", Trigger::Daily(450)),
     ] {
-        assert_eq!(parse_trigger(text), Some(trigger));
-        assert_eq!(trigger_words(trigger), text);
+        assert_eq!(parse_trigger(text), Some(trigger.clone()));
+        assert_eq!(trigger_words(&trigger), text);
     }
     for bad in [
         "every 1m",
@@ -175,23 +177,28 @@ fn a_flow_changes_nothing_while_the_audit_log_cannot_be_written() {
 
 #[test]
 fn repeating_and_daily_flows_are_due_once_per_turn() {
-    assert!(!due(Trigger::Manual, 0, 1_000_000, 0));
-    assert!(!due(Trigger::Every(15), 1000, 1000 + 899, 0));
-    assert!(due(Trigger::Every(15), 1000, 1000 + 900, 0));
+    assert!(!due(&Trigger::Manual, 0, 1_000_000, 0));
+    assert!(!due(&Trigger::Every(15), 1000, 1000 + 899, 0));
+    assert!(due(&Trigger::Every(15), 1000, 1000 + 900, 0));
     // 07:30 in a zone two hours east of UTC is 05:30 UTC
     let day = 20_000 * 86_400;
     let (before, after) = (day + 5 * 3600 + 29 * 60, day + 5 * 3600 + 31 * 60);
-    assert!(!due(Trigger::Daily(450), day - 3600, before, 7200));
-    assert!(due(Trigger::Daily(450), day - 3600, after, 7200));
-    assert!(!due(Trigger::Daily(450), after, after + 3600, 7200));
-    assert!(due(Trigger::Daily(450), after, after + 86_400, 7200));
+    assert!(!due(&Trigger::Daily(450), day - 3600, before, 7200));
+    assert!(due(&Trigger::Daily(450), day - 3600, after, 7200));
+    assert!(!due(&Trigger::Daily(450), after, after + 3600, 7200));
+    assert!(due(&Trigger::Daily(450), after, after + 86_400, 7200));
 }
 
 #[test]
 fn flows_are_kept_in_files_and_survive_a_restart() {
     let dir = folder("keep");
     let store = Store::open(&dir);
-    let f = flow("set_volume percent=20; lock", "every 15m");
+    let mut f = flow("set_volume percent=20; lock", "every 15m");
+    // agreed to when it was kept (5.10): only then due by the clock
+    f.consent = Some(Consent {
+        trigger: f.trigger.clone(),
+        at: 5000,
+    });
     store.save(&f, 5000).unwrap();
     assert!(store.save(&flow("nothing_here", "manual"), 5000).is_err());
     let again = Store::open(&dir);
@@ -228,4 +235,130 @@ fn every_change_of_a_flow_waits_for_the_person() {
         reasons,
         [("set_volume", None), ("wifi", data), ("open_app", data)]
     );
+}
+
+#[test]
+fn event_triggers_are_read_and_written_the_same_way() {
+    for (text, trigger) in [
+        ("on message", Trigger::Message),
+        ("on device", Trigger::Device),
+    ] {
+        assert_eq!(parse_trigger(text), Some(trigger.clone()));
+        assert_eq!(trigger_words(&trigger), text);
+    }
+    // a folder is never typed (no path from the model or the person): chosen in Settings
+    for bad in [
+        "on file /home/p/In",
+        "on file",
+        "on folder 0123456789abcdef",
+        "on messages",
+        "on usb",
+    ] {
+        assert_eq!(parse_trigger(bad), None, "{bad}");
+    }
+    let folder = Trigger::Folder {
+        id: "0123456789abcdef".into(),
+        name: "Documents › Invoices".into(),
+    };
+    assert_eq!(
+        trigger_words(&folder),
+        "on new file in Documents › Invoices"
+    );
+}
+
+#[test]
+fn an_event_starts_only_its_kind_and_a_folder_only_its_own_id() {
+    let folder = Trigger::Folder {
+        id: "0123456789abcdef".into(),
+        name: "In".into(),
+    };
+    assert!(fires(&Trigger::Message, &Event::Message));
+    assert!(fires(&Trigger::Device, &Event::Device));
+    assert!(!fires(&Trigger::Message, &Event::Device));
+    assert!(!fires(&Trigger::Daily(0), &Event::Message));
+    assert!(!fires(&Trigger::Manual, &Event::Message));
+    assert!(fires(&folder, &Event::Folder("0123456789abcdef".into())));
+    assert!(!fires(&folder, &Event::Folder("fedcba9876543210".into())));
+    assert!(!fires(&folder, &Event::Message));
+    // events never make a flow due by the clock
+    assert!(!due(&Trigger::Message, 0, 1_000_000, 0));
+}
+
+#[test]
+fn steps_come_from_the_persons_words_or_as_tools() {
+    let steps = steps_from_words("set_volume percent=20\nmute on=true ; wifi on=false").unwrap();
+    let tools: Vec<&str> = steps.iter().map(|s| s.tool.as_str()).collect();
+    assert_eq!(tools, ["set_volume", "mute", "wifi"]);
+    assert_eq!(steps[0].args["percent"], "20");
+    // the fixed requests the helper understands without a model, in the person's language
+    let said = steps_from_words("mute").unwrap();
+    assert_eq!(said[0].tool, "mute");
+    assert!(steps_from_words("").unwrap().is_empty());
+    // counter-check: words it does not understand are named, nothing is guessed
+    assert_eq!(
+        steps_from_words("mute on=true; make me a sandwich"),
+        Err("make me a sandwich".to_owned())
+    );
+}
+
+#[test]
+fn only_a_flow_the_person_agreed_to_starts_by_itself() {
+    let dir = folder("consent");
+    let store = Store::open(&dir);
+    let agreed = |mut f: Flow| {
+        f.consent = Some(Consent {
+            trigger: f.trigger.clone(),
+            at: 1,
+        });
+        f
+    };
+    let mut timed = flow("mute on=true", "every 5m");
+    timed.name = "timed".into();
+    store.save(&timed, 0).unwrap();
+    let mut on_message = flow("mute on=true", "on message");
+    on_message.name = "message".into();
+    store.save(&on_message, 0).unwrap();
+    // without agreement: neither the clock nor the event starts them
+    assert!(store.due(1_000_000, 0).is_empty());
+    assert!(store.fired(&Event::Message).is_empty());
+    // with it
+    store.save(&agreed(timed.clone()), 0).unwrap();
+    store.save(&agreed(on_message.clone()), 0).unwrap();
+    assert_eq!(store.due(1_000_000, 0).len(), 1);
+    assert_eq!(store.fired(&Event::Message).len(), 1);
+    assert!(store.fired(&Event::Device).is_empty());
+    // an agreement to another trigger does not count
+    let mut changed = agreed(on_message);
+    changed.trigger = Trigger::Device;
+    store.save(&changed, 0).unwrap();
+    assert!(store.fired(&Event::Device).is_empty());
+    assert!(!changed.starts_itself());
+    // a flow kept before 5.10 (no consent field) reads, and waits for agreement
+    let old =
+        r#"{"name":"old","trigger":{"Every":5},"steps":[{"tool":"mute","args":{"on":"true"}}]}"#;
+    std::fs::write(dir.join("flows/old.uflow"), old).unwrap();
+    let read = store.get("old").unwrap();
+    assert_eq!(read.consent, None);
+    assert!(!read.starts_itself());
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn a_flow_switched_off_does_not_start_by_itself() {
+    let dir = folder("switch");
+    let store = Store::open(&dir);
+    let mut f = flow("mute on=true", "on message");
+    f.consent = Some(Consent {
+        trigger: f.trigger.clone(),
+        at: 1,
+    });
+    store.save(&f, 0).unwrap();
+    assert_eq!(store.fired(&Event::Message).len(), 1);
+    assert!(store.switch(&id_of(&f.name), false));
+    assert!(store.fired(&Event::Message).is_empty(), "off");
+    assert!(!store.get(&f.name).unwrap().enabled);
+    assert!(store.switch(&id_of(&f.name), true));
+    assert_eq!(store.fired(&Event::Message).len(), 1, "on again");
+    assert!(!store.switch("no-such-flow", true));
+    let _ = std::fs::remove_dir_all(dir);
 }

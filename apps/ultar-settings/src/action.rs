@@ -164,6 +164,24 @@ pub enum Act {
     CloudClear,
     /// Forget the list of what the helper did.
     HelperForget,
+    /// Open Assistant › Routines (a row of the Assistant page; no board yet).
+    FlowsOpen,
+    /// `assistant.back`: from Routines back to the Assistant page.
+    FlowsBack,
+    /// `assistant.flow.new`.
+    FlowNew,
+    /// `assistant.flow.toggle` of routine `n`.
+    FlowToggle(usize),
+    /// `assistant.flow.open` of routine `n`.
+    FlowOpen(usize),
+    /// `assistant.flow.trigger` (the radio group of the dialog "New routine").
+    FlowTrigger,
+    /// `assistant.flow.folder`: choose the watched folder (the picker opens).
+    FlowFolder,
+    /// `assistant.flow.cancel`.
+    FlowCancel,
+    /// `assistant.flow.next`.
+    FlowNext,
     /// Choose the provider of the cloud model.
     CloudProvider,
     /// Choose the model.
@@ -338,6 +356,14 @@ impl Act {
             Act::CloudKey => "assistant.cloud.key",
             Act::CloudClear => "assistant.cloud.clear",
             Act::HelperForget => "assistant.helper.forget",
+            Act::FlowsBack => "assistant.back",
+            Act::FlowNew => "assistant.flow.new",
+            Act::FlowToggle(_) => "assistant.flow.toggle",
+            Act::FlowOpen(_) => "assistant.flow.open",
+            Act::FlowTrigger => "assistant.flow.trigger",
+            Act::FlowFolder => "assistant.flow.folder",
+            Act::FlowCancel => "assistant.flow.cancel",
+            Act::FlowNext => "assistant.flow.next",
             Act::CloudProvider => "assistant.cloud.provider",
             Act::CloudModel => "assistant.cloud.model",
             Act::CloudAddress => "assistant.cloud.address",

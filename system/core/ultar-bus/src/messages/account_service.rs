@@ -344,6 +344,38 @@ impl Call for HelperTicket {
     type Reply = HelperTicketReply;
 }
 
+/// `account.mesh_proof` – the device key signs that it takes part in one channel of the mesh
+/// (OFFEN-PLAN 6.3b): `"ultar-device-mesh-channel-v1" ‖ 0 ‖ device key ‖ hash`, where `hash` is
+/// the Noise handshake hash of that channel (both ends know it, nobody else, and it is new for
+/// every channel). A copy of the mesh key and its binding on another machine cannot get this
+/// signature: the device key never leaves this service. Only the mesh asks (bus policy).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct MeshProof {
+    /// The channel's handshake hash, 64 lower-case hex digits.
+    pub hash: String,
+}
+
+/// Answer to [`MeshProof`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct MeshProofReply {
+    /// The signature (base64url, no padding); empty when this device has no device key.
+    pub proof: String,
+}
+
+impl Message for MeshProof {
+    const VERSION: u16 = 1;
+}
+
+impl Message for MeshProofReply {
+    const VERSION: u16 = 1;
+}
+
+impl Call for MeshProof {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "mesh_proof";
+    type Reply = MeshProofReply;
+}
+
 macro_rules! calls {
     ($($call:ident => $method:literal;)*) => {$(
         impl Message for $call {

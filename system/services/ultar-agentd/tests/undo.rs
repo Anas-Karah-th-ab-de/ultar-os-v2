@@ -107,8 +107,28 @@ fn a_stored_flow_asks_the_person_before_each_change_and_ends_without_a_yes() {
         name: "evening".into(),
         trigger: parse_trigger("every 5m").unwrap(),
         steps: parse_steps("mute on=true; open_app app=org.ultar.browser").unwrap(),
+        consent: None,
+        enabled: true,
     };
-    // kept as last run at the start of time: due at the helper's next turn
+    // the person is at the device (a flow does not start while the session is locked)
+    let lock = b.world.client("system.lock");
+    lock.publish(&ultar_bus::messages::lock::LockStatus { locked: false })
+        .unwrap();
+    // kept without the person's agreement to its trigger: it never starts by itself (5.10)
+    store.save(&flow, 0).unwrap();
+    std::thread::sleep(std::time::Duration::from_secs(7));
+    assert!(
+        b.seen.muted.lock().unwrap().is_empty(),
+        "ran without consent"
+    );
+    // with it (as the system dialog gives it when the flow is kept): due at the next turn
+    let flow = Flow {
+        consent: Some(ultar_agentd::flows::Consent {
+            trigger: flow.trigger.clone(),
+            at: 0,
+        }),
+        ..flow
+    };
     store.save(&flow, 0).unwrap();
     let asked = || b.seen.dialogs.lock().unwrap().len();
     assert!(wait_until(WAIT, || asked() == 1), "the flow never ran");

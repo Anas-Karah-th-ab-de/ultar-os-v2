@@ -289,6 +289,7 @@ impl MeshService {
                 Effect::MediaControl(m) => bus.publish(&m),
                 Effect::MediaProgress(m) => bus.publish(&m),
                 Effect::Open { offer, app, uri } => self.open(offer, app, uri, bus),
+                Effect::Prove { peer, hash } => self.prove(peer, hash, bus),
                 Effect::Changed => changed = true,
                 other => {
                     if let Some(other) = self.clip_effect(other, bus) {
@@ -585,3 +586,7 @@ impl MeshService {
 pub fn default_inbox(home: &Path) -> PathBuf {
     home.join("Received")
 }
+
+// the device key signs each channel (OFFEN-PLAN 6.3b)
+#[path = "service_proof.rs"]
+mod proof;

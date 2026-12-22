@@ -119,38 +119,58 @@ earlier id is unknown (fail closed).
 Verification uses `verify_strict` (rejects small-order keys and non-canonical signatures); weak
 public keys are refused when the challenge is requested.
 
-### 4.1 Mesh key binding (built 2026-12-04)
+### 4.1 Mesh key binding (built 2026-12-04; 90-day end since 2026-12-21)
 
 The device mesh (`ultar-mesh`, `docs/integration/ultar-mesh.md`) has a static X25519 key of its
 own for its Noise XX channel. It is tied to the device key by one more signed statement, outside
 the transcript layout above because no server, account or challenge takes part:
 
 ```
-B = "ultar-device-mesh-v1" ‖ 0x00
+B = "ultar-device-mesh-v2" ‖ 0x00
   ‖ device_key                          32 bytes, Ed25519 public, the signer
   ‖ mesh_key                            32 bytes, X25519 public, the mesh's static key
+  ‖ until                               8 bytes, u64 big-endian, Unix seconds: the end
 ```
 
-Both keys have a fixed size, so no length field is needed; the label is no prefix of any other
+Line of the binding file and wire form: `ultar-device-mesh-v2 <device key> <until, decimal> <signature>`
+(keys base64url without padding; 162 bytes). **The statement holds 90 days from its signing**
+(OFFEN-PLAN 6.3b, owner's decision 2026-12-21): every checking side (mesh, relay) refuses it once
+`now ≥ until`, and refuses an end further ahead than `now + 90 days + 1 day` (clock skew), so a
+device cannot vouch for longer. The end is inside the signed bytes; a changed or dropped end does
+not verify. Constants: `MESH_BINDING_LIFETIME`, `MESH_BINDING_SKEW`, `MESH_BINDING_V1_UNTIL`,
+`MESH_BINDING_RENEW_BELOW` in `ultar_cloud::identity` (repeated in `ultar_mesh::binding` and the
+server's `mesh_binding.rs`, held together by the reference vector: seed `[1; 32]`, mesh key
+`[7; 32]`, until 2027-01-01 00:00 UTC).
+
+**Older form (transition).** `ultar-device-mesh-v1` (the same bytes without `until`, 151-byte line)
+is no longer signed by anyone. Checking sides accept it only until **2027-03-21 00:00 UTC**
+(`V1_UNTIL` = 1805587200, 90 days after the decision – no old statement counts longer than a new
+one would) and refuse it as ended from then on (`binding_expired` at the relay). The account
+service replaces a v1 file at its first sync after the update. Rollout order: server first (an old
+server refuses v2 as `binding_invalid`), then the devices of a mesh together – an old device does
+not verify a v2 statement and takes the new device as not paired until it is updated too.
+
+Both keys and the end have a fixed size, so no length field is needed; no label is a prefix of any other
 (checked by `identity::tests::labels_differ_and_encoding_round_trips`). Signing side:
-`ultar_cloud::identity::{mesh_binding_message, mesh_binding_line}` and
-`DeviceHome::mesh_binding` (never creates a device key). Checking side:
-`ultar_mesh::binding` with `verify_strict`, weak device keys refused.
+`ultar_cloud::identity::{mesh_binding_message, mesh_binding_line, mesh_binding_holds}` and
+`DeviceHome::mesh_binding(mesh_key, until)` (never creates a device key). Checking side:
+`ultar_mesh::binding` with `verify_strict`, weak device keys refused, end checked against the clock.
 
 **Who signs, and how it reaches the mesh.** Only the account service holds the device key. The
 mesh service writes its *public* key to `/run/ultar/mesh/key.pub` (`--public-key-file`, one line
 base64url, its own folder); `ultar-accountd` reads it (`--mesh-key`; small regular file, links not
-followed) and writes `label ‖ ' ' ‖ device key ‖ ' ' ‖ signature` to
+followed) and writes `label ‖ ' ' ‖ device key ‖ ' ' ‖ until ‖ ' ' ‖ signature` to
 `/data/ultar/account-relay/mesh.binding` (`--mesh-binding`, mode 0640, group `accountrelay` –
 the folder and group of the relay token; temporary file, then rename). The mesh service only
 reads that file, before every link. No bus call and no bus rule is involved.
-`mesh_bind::MeshBind::sync` runs at start and after every call of the account link:
+`mesh_bind::MeshBind::sync` runs at start, after every call of the account link and at least every
+6 hours (`RESYNC`):
 
 | State | Binding file |
 |---|---|
 | no device key (never signed in; or reset because the device was removed/replaced, `DeviceHome::reset`) | **withdrawn** (removed) |
 | device key unusable (damaged, not private) | withdrawn |
-| device key and mesh key known | statement for exactly these two, rewritten only when changed |
+| device key and mesh key known | statement for exactly these two, ending 90 days after signing; kept while it is for these keys and more than 60 days are left, otherwise signed anew (so renewed about every 30 days; an ended, v1 or foreign statement is replaced at once) |
 | mesh key not readable (mesh not started yet) | left as it is – the mesh presents a statement only if it verifies for its own key |
 
 Signing out keeps the device key and therefore the binding; only a reset withdraws it.
@@ -158,8 +178,9 @@ Signing out keeps the device key and therefore the binding; only a reset withdra
 **Where it is checked.** The anchor is pairing with the six-digit code, not the account server
 (the server is not asked and cannot vouch for a device here):
 
-* The mesh sends `Frame::Bind { device, proof }` **inside** the established Noise channel –
-  after `Hello` to a device it is paired with, and right after a pairing ends. The receiver
+* The mesh sends `Frame::Bind { device, proof, until }` **inside** the established Noise channel –
+  after `Hello` to a device it is paired with, right after a pairing ends, and again to every
+  paired device linked when its own statement was renewed (`Node::rebind`). The receiver
   verifies the statement against the **static key the other side proved in that handshake**, so
   a statement copied into another channel (another mesh key) does not verify.
 * The first valid device key of a paired device is **kept** (`<state>/peers.bound`, beside
@@ -172,21 +193,63 @@ Signing out keeps the device key and therefore the binding; only a reset withdra
   the binding is required per peer only from the moment a key is kept for it.
 * A removed/replaced/reset device loses its key and with it the statement; devices that kept
   its key refuse it until it is paired anew. Security before convenience.
+* **End (6.3b).** A proven statement counts on a link only until its `until`. The runtime checks
+  every 30 s (`Runtime::check_bindings`, from the tick; clock injectable): a paired device with a
+  kept key whose statement ended – or that presented one that does not hold – has its channel
+  **closed** (as when the network lost it); a new link counts as paired only with a statement that
+  holds now. The own statement is read again at the same time: withdrawn or ended, the mesh closes
+  **every** channel (the others see the device anew and, having kept its key, refuse it); renewed,
+  it is sent to the paired devices linked now, so their links outlive the old end.
 
-**Limits (honest).** The statement is static: it has no challenge and no expiry, and the mesh
-service itself can read it. So it does not help against someone who copies *both* the mesh key
-file and the binding file from the device; it ties the pairing to the device identity (a device
-that lost or changed its device key is refused) and stops a mesh key from being presented under
-another device's identity. At the first link of an older pairing the key is taken on trust once.
-A link that is already up is not ended when the file is withdrawn; the next link is refused.
+**Channel proof against a copy (6.3b, built 2026-12-21).** The statement alone is a copyable file.
+So each channel is also signed by the device key: right after the handshake the mesh asks the account
+service over the bus (`account.mesh_proof { hash }` → `{ proof }`, only `system.mesh` may call it) to
+sign
+
+```
+C = "ultar-device-mesh-channel-v1" ‖ 0x00
+  ‖ device_key                          32 bytes, Ed25519 public, the signer
+  ‖ handshake_hash                      32 bytes, the Noise XX handshake hash of this channel
+```
+
+and sends it as `Frame::Fresh { proof }` inside that channel. The handshake hash is new for every
+channel and depends on the ephemeral keys of both sides – it is the challenge; nothing extra goes
+over the wire. The receiver checks it against the device key the statement proved on that link
+(`ultar_mesh::binding::channel_holds`, `verify_strict`). Once a paired device has sent **one** valid
+channel proof, every later channel of that device must carry one, or it counts as not paired
+(kept in `<state>/peers.fresh` beside `peers`; a damaged file means: all paired devices must sign).
+A device updated before its partner keeps working with it (no proof seen yet = statement alone, as
+before) – the pin follows the first proof. Signing side `ultar_cloud::identity::mesh_channel_message`,
+`DeviceHome::mesh_channel_proof` (never creates a device key), bus call in
+`ultar-accountd` `link_daemon.rs`; mesh side `service_proof.rs`, `Node::set_link_hash`/`on_fresh`.
+
+**Limits (honest).** Someone who copies *both* the mesh key file and the binding file from the device
+can no longer use the copy towards devices that have seen a channel proof from it: the copy cannot sign
+a new handshake hash without the device key, which never leaves the account service. Towards a device
+that never saw a proof (older version, or the very first link), the copy can be shown until its end –
+**90 days at most**. A compromised mesh service **on the device itself** can still have channels
+signed while it runs there (it is the caller the account service answers); that is the device, not a
+copy. If the account service is down, pinned devices refuse the link until it answers again
+(security before convenience). It ties the pairing to the device identity (a
+device that lost or changed its device key is refused) and stops a mesh key from being presented
+under another device's identity. At the first link of an older pairing the key is taken on trust
+once. The ends depend on the clocks of the devices (skew allowed: one day beyond 90 days). A
+withdrawn file ends the device's own links at the next check (≤ 30 s); the copy on another machine
+is only stopped by its end.
 
 **The relay asks for it (built 2026-12-04).** `server/ultraos-server/src/mesh_binding.rs`: a mesh
 key is entered (`POST /v1/verbund/geraet`) and admitted at the relay (`/v1/verbund/relais`) only
-with the statement in the field `beglaubigung` (the line of the binding file, at most 160 bytes).
+with the statement in the field `beglaubigung` (the line of the binding file, at most 180 bytes).
 It must verify for exactly the mesh key sent (`verify_strict`, weak keys refused) and its device
 key must be an **active** device of the account the token stands for – for a device token, the
-token's own device. Otherwise nothing is stored: `binding_required` (none sent) or
-`binding_invalid` (HTTP 403 / relay `{"typ":"fehler","code":…}`). The id of the vouching device
+token's own device; and it must hold at the server's clock. Otherwise nothing is stored:
+`binding_required` (none sent), `binding_expired` (its end has passed; a v1 statement after
+2027-03-21) or `binding_invalid` (anything else, an end further ahead than 90 days and a day
+included; HTTP 403 / relay `{"typ":"fehler","code":…}`). **An admitted relay connection ends with
+its statement** (6.3b): at `until` the relay sends `{"typ":"fehler","text":"beglaubigung",
+"code":"binding_expired"}` and closes; the device side (`ultar_mesh::relay`) also ends its
+connection itself when the statement it signed in with ends or the file changes (checked every 5 s),
+and signs in again with the renewed one – or not at all. The id of the vouching device
 is stored with the mesh key (`verbund_geraete.geraet`, schema 4); entries whose vouching device
 is no longer active – or that were made before bindings – are not listed for a removed device and
 are deleted at the next entry of the account, and do not keep the key from another account. The
@@ -197,11 +260,12 @@ The layout is repeated in the server (a workspace of its own) and held to the si
 reference vector in the tests of `ultar-cloud`, `ultar-mesh` and the server, and by
 `server/cloud-e2e/tests/mesh_binding.rs`.
 
-**Open.** (1) The relay check is not rolled out to the release server; a relay connection that is
-already up is not closed when its device is removed. (2) Not tried on a real pair of devices; in the image
-only the service files are prepared (`services/mesh.toml`, `services/accountd.toml`).
-(3) A freshness proof (signature over the handshake hash) would need a signing call into the
-account service and was decided against for now (no new bus call).
+**Open.** (1) The relay check (and the end of 6.3b) is not rolled out to the release server; a relay
+connection that is already up is not closed when its device is removed (only at the end of its
+statement). (2) Not tried on a real pair of devices; in the image only the service files are prepared
+(`services/mesh.toml`, `services/accountd.toml`). Evidence of the end: Linux tests (2026-12-21); QEMU (TCG, Ultar kernel) the static `ultar-mesh` binding tests 14/14.
+(3) The channel proof (above) is tested on Linux (`ultar-mesh` `tests/binding_fresh.rs`, `ultar-accountd`
+`mesh_bind`, `ultar-cloud` layout vector); not yet between two real devices.
 
 ## 5. Protocols
 

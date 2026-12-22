@@ -116,6 +116,9 @@
 //! | `agent.card` | topic | – | each request as a card (working, needs you, done, stopped) |
 //! | `agent.undo` | call | – | local helper: take back the changes of one request (the shell and Settings only, see [`agent_undo`]) |
 //! | `agent.memory` / `memory_forget` / `memory_edit` | calls | – | local helper: the person reads, changes and removes the notes and tasks it keeps (Settings only, see [`agent_memory`]) |
+//! | `agent.flows` / `flow_put` / `flow_switch` / `flow_delete` | calls | – | local helper: the person's routines – list, keep (agreed to in the system dialog), on/off, delete (Settings only, see [`agent_flows`]) |
+//! | `folders.watch` / `unwatch` | calls | – | folder watch (`ultar-folderwatch`): watch a folder the person chose (Settings only, see [`folder_watch`]) |
+//! | `folders.added` | topic | no | folder watch: something new in a watched folder – its id only (the helper only) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
 //! | `voice.set_enabled` / `set_language` / `set_model` / `enroll` / `forget` / `test` / `set_locked` / `owner_confirmed` | calls | - | voice control service |
 //! | `audio.mic` | topic | no | microphone chunks of the audio service, only while `audio.capture` is on |
@@ -132,6 +135,7 @@ pub mod account_device;
 pub mod account_local;
 pub mod account_service;
 pub mod agent;
+pub mod agent_flows;
 pub mod agent_marks;
 pub mod agent_memory;
 pub mod agent_reach;
@@ -154,6 +158,7 @@ pub mod display_service;
 pub mod docsign;
 pub mod filepick;
 pub mod firewall;
+pub mod folder_watch;
 pub mod foreign;
 pub mod foreign_android;
 pub mod init;
@@ -224,6 +229,13 @@ mod tests {
         check_call::<super::agent_memory::Memory>();
         check_call::<super::agent_memory::MemoryForget>();
         check_call::<super::agent_memory::MemoryEdit>();
+        check_call::<super::agent_flows::Flows>();
+        check_call::<super::agent_flows::FlowPut>();
+        check_call::<super::agent_flows::FlowSwitch>();
+        check_call::<super::agent_flows::FlowDelete>();
+        check_call::<super::folder_watch::Watch>();
+        check_call::<super::folder_watch::Unwatch>();
+        check_topic::<super::folder_watch::FolderAdded>();
         check_call::<super::llm::CompleteStream>();
         check_topic::<super::llm::Piece>();
     }

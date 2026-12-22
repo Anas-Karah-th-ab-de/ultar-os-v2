@@ -19,6 +19,7 @@ fn page_key(sub: SubPage) -> Option<&'static str> {
         SubPage::MeshDevice => "app.settings.crumb.device",
         SubPage::ForeignApp => "app.settings.crumb.app",
         SubPage::Troubleshoot => "app.settings.fix.title",
+        SubPage::HelperFlows => "app.settings.flows.page",
     })
 }
 

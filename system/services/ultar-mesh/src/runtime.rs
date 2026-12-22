@@ -20,6 +20,8 @@ use ultar_bus::messages::mesh::{Capability, Right};
 /// Longest output of a job that is sent back.
 pub const MAX_OUTPUT: usize = 16 * 1024;
 const ALIVE_EVERY: Duration = Duration::from_secs(2);
+/// How often the bindings are checked against the time and the own one read again.
+pub const BINDINGS_EVERY: Duration = Duration::from_secs(30);
 
 /// How often the binding file is looked at for a withdrawn or replaced binding.
 pub const BINDING_LOOK: Duration = Duration::from_secs(2);
@@ -36,6 +38,10 @@ pub struct Runtime {
     run: Option<Scheduler>,
     jobs: Option<PathBuf>,
     binding: Option<PathBuf>,
+    /// The clock bindings are checked by (Unix seconds; [`Runtime::set_clock`] for tests).
+    clock: fn() -> u64,
+    /// When the bindings are checked next.
+    bindings_at: Option<Instant>,
     /// What the binding file held when it was last read, and when that was.
     binding_seen: Option<(Option<crate::binding::Binding>, Instant)>,
     cell: Option<Arc<dyn JobCell>>,
@@ -99,6 +105,8 @@ impl Runtime {
             run: None,
             jobs: None,
             binding: None,
+            clock: crate::binding::now,
+            bindings_at: None,
             binding_seen: None,
             cell: None,
             lent: BTreeMap::new(),
@@ -123,9 +131,25 @@ impl Runtime {
         self.cell = cell;
     }
 
+    /// The account service signed `hash` for `peer` (6.3b): sent when that channel is still up.
+    pub fn prove(&mut self, peer: &str, hash: &[u8; 32], proof: &str) -> bool {
+        match self.node.fresh_frame(peer, hash, proof) {
+            Some(frame) => self.send(peer, &frame),
+            None => false,
+        }
+    }
+
+    /// The clock bindings are checked by (Unix seconds).
+    pub fn set_clock(&mut self, clock: fn() -> u64) {
+        self.clock = clock;
+    }
+
     fn read_binding(&mut self) {
+        let now = (self.clock)();
+        // only the time is set here; ended links are closed by the next check
+        let _ = self.node.set_time(now);
         if let Some(file) = &self.binding {
-            let binding = crate::binding::Binding::read(file, &self.node.key);
+            let binding = crate::binding::Binding::read(file, &self.node.key, now);
             self.node.set_binding(binding.clone());
             self.binding_seen = Some((binding, Instant::now()));
         }
@@ -146,7 +170,7 @@ impl Runtime {
         if !due {
             return;
         }
-        let binding = crate::binding::Binding::read(file, &self.node.key);
+        let binding = crate::binding::Binding::read(file, &self.node.key, (self.clock)());
         let changed = self
             .binding_seen
             .as_ref()
@@ -158,6 +182,47 @@ impl Runtime {
                 sender.close();
             }
         }
+    }
+
+    /// Closes the channel to `peer` and forgets the link, as when the network lost it.
+    fn drop_link(&mut self, peer: &str) -> Vec<Effect> {
+        if let Some((_, sender, _)) = self.senders.remove(peer) {
+            sender.close();
+        }
+        self.stop_lent(Some(peer));
+        if let Some(run) = self.run.as_mut() {
+            run.gone(peer);
+        }
+        self.node.link_down(peer)
+    }
+
+    /// Checks the bindings at `now` (Unix seconds): the channels of paired devices whose
+    /// binding ended (or did not hold) are closed; this device's own binding is read again –
+    /// withdrawn or ended, every channel is closed (the others see this device anew, and one
+    /// that kept its device key no longer takes it as paired); renewed, it goes to every
+    /// paired device linked now. Returns what is left for the host.
+    pub fn check_bindings(&mut self, now: u64) -> Vec<Effect> {
+        let mut effects = Vec::new();
+        for peer in self.node.set_time(now) {
+            effects.extend(self.drop_link(&peer));
+        }
+        let before = self.node.binding().cloned();
+        let fresh = match &self.binding {
+            Some(file) => crate::binding::Binding::read(file, &self.node.key, now),
+            None => before.clone(),
+        };
+        self.node.set_binding(fresh);
+        let after = self.node.binding().cloned();
+        if before.is_some() && after.is_none() {
+            let peers: Vec<String> = self.senders.keys().cloned().collect();
+            for peer in peers {
+                effects.extend(self.drop_link(&peer));
+            }
+            effects.push(Effect::Changed);
+        } else if after.is_some() && after != before {
+            effects.extend(self.node.rebind());
+        }
+        self.apply(effects)
     }
 
     fn refuse(&mut self, peer: &str, id: String) {
@@ -348,6 +413,7 @@ impl Runtime {
         link: u64,
         initiator: bool,
         sender: Sender,
+        hash: [u8; 32],
     ) -> Vec<Effect> {
         // Both devices dialed at once: both keep the channel opened by the device
         // with the smaller id and close the other (else each might close another
@@ -365,11 +431,13 @@ impl Runtime {
             old.close();
         }
         self.read_binding();
-        let effects = self.node.link_up(&peer, key);
+        let mut effects = self.node.link_up(&peer, key);
         if effects.is_empty() {
             if let Some((_, refused, _)) = self.senders.remove(&peer) {
                 refused.close();
             }
+        } else {
+            effects.extend(self.node.set_link_hash(&peer, hash));
         }
         effects
     }
@@ -383,7 +451,8 @@ impl Runtime {
                 link,
                 initiator,
                 sender,
-            } => self.up(peer, &key, link, initiator, sender),
+                hash,
+            } => self.up(peer, &key, link, initiator, sender, hash),
             NetEvent::Frame { peer, link, frame } => {
                 let current = self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link);
                 if current {
@@ -469,7 +538,13 @@ impl Runtime {
             }
         }
         let effects = self.node.tick(now);
-        self.apply(effects)
+        let mut left = self.apply(effects);
+        if self.bindings_at.is_none_or(|at| now >= at) {
+            self.bindings_at = Some(now + BINDINGS_EVERY);
+            let clock = (self.clock)();
+            left.extend(self.check_bindings(clock));
+        }
+        left
     }
 
     /// Switches the mesh on or off; off closes every channel.

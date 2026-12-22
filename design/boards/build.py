@@ -4,7 +4,7 @@ sys.dont_write_bytecode = True
 import gen
 for f in glob.glob(os.path.join(gen.ROOT, '*.dc.html')):
     os.remove(f)
-import b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12
+import b1, b2, b3, b4, b5, b6, b7, b8, b9, b10, b11, b12, b13
 from actions import ACTIONS
 from icons import I
 HERE = gen.HERE

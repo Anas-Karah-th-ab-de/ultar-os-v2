@@ -192,6 +192,7 @@ pub fn is_link_method(method: &str) -> bool {
         PortalStart::METHOD,
         PortalCancel::METHOD,
         ultar_bus::messages::account_service::HelperTicket::METHOD,
+        ultar_bus::messages::account_service::MeshProof::METHOD,
     ]
     .contains(&method)
 }

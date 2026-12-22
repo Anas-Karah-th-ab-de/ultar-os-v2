@@ -192,6 +192,14 @@ pub enum Effect {
     MediaControl(ultar_bus::messages::mesh_media::MediaControl),
     /// A "play there" session ended.
     MediaProgress(ultar_bus::messages::mesh_media::MediaProgress),
+    /// This device presents a binding to `peer`: the host asks the account service to sign the
+    /// channel's handshake hash and sends the answer with [`Node::fresh_frame`] (6.3b).
+    Prove {
+        /// The device.
+        peer: String,
+        /// The channel's handshake hash.
+        hash: [u8; 32],
+    },
     /// The picture of the mesh changed ([`Node::state`]).
     Changed,
 }
@@ -200,6 +208,14 @@ pub(crate) struct Link {
     pub(crate) key: Vec<u8>,
     /// The device key the other side proved on this link ([`crate::binding`]).
     pub(crate) bound: Option<crate::binding::DeviceKey>,
+    /// Until when that proof holds (Unix seconds; 0 without one).
+    pub(crate) bound_until: u64,
+    /// The other side presented a binding that does not hold (ended, changed, another key).
+    pub(crate) bind_refused: bool,
+    /// This channel's handshake hash (set by the runtime).
+    pub(crate) hash: Option<[u8; 32]>,
+    /// The other side's device key signed this channel's handshake hash.
+    pub(crate) fresh: bool,
     pub(crate) device: Option<Device>,
     pub(crate) joiner: Option<Joiner>,
     pub(crate) shower: Option<Shower>,
@@ -227,7 +243,8 @@ pub struct Node {
 
 impl Node {
     /// The device with the static public key `key`.
-    pub fn new(config: Config, key: &[u8], trust: Trust) -> Self {
+    pub fn new(config: Config, key: &[u8], mut trust: Trust) -> Self {
+        trust.wall = crate::binding::now();
         let id = device::id_of(key);
         Self {
             calls: crate::calls::Calls::salted(&id),
@@ -288,7 +305,22 @@ impl Node {
     pub(crate) fn paired(&self, peer: &str) -> bool {
         self.links
             .get(peer)
-            .is_some_and(|l| self.trust.accepts(peer, &l.key, l.bound.as_ref()))
+            .is_some_and(|l| self.link_paired(peer, l))
+    }
+
+    /// Whether `link` to `peer` counts as paired: paired with this key, the kept device key proved
+    /// while that proof holds, and – once the device showed that it signs its channels – this
+    /// channel signed too (6.3b).
+    pub(crate) fn link_paired(&self, peer: &str, link: &Link) -> bool {
+        self.trust.accepts(peer, &link.key, self.proof_of(link))
+            && (link.fresh || !self.trust.wants_fresh(peer))
+    }
+
+    /// The device key `link` proved, while that proof holds.
+    pub(crate) fn proof_of<'a>(&self, link: &'a Link) -> Option<&'a crate::binding::DeviceKey> {
+        link.bound
+            .as_ref()
+            .filter(|_| link.bound_until > self.trust.wall)
     }
 
     pub(crate) fn allows(&self, peer: &str, right: Right) -> bool {
@@ -321,6 +353,10 @@ impl Node {
             Link {
                 key: key.to_owned(),
                 bound: None,
+                bound_until: 0,
+                bind_refused: false,
+                hash: None,
+                fresh: false,
                 device: None,
                 joiner: None,
                 shower: None,
@@ -353,7 +389,7 @@ impl Node {
     pub fn state(&self) -> MeshState {
         let mut peers: Vec<Peer> = Vec::new();
         for (id, link) in &self.links {
-            let paired = self.trust.accepts(id, &link.key, link.bound.as_ref());
+            let paired = self.link_paired(id, link);
             let known = link.device.as_ref();
             peers.push(Peer {
                 id: id.clone(),
@@ -461,7 +497,12 @@ impl Node {
         }
         match frame {
             Frame::Hello { .. } => return self.on_hello(peer, frame),
-            Frame::Bind { device, proof } => return self.on_bind(peer, &device, &proof),
+            Frame::Bind {
+                device,
+                proof,
+                until,
+            } => return self.on_bind(peer, &device, &proof, until),
+            Frame::Fresh { proof } => return self.on_fresh(peer, &proof),
             Frame::PairStart { .. }
             | Frame::PairReply { .. }
             | Frame::PairConfirm { .. }
