@@ -52,7 +52,7 @@ const REVIVE_MS: u64 = 5_000;
 /// How long a failed request to a disk with a driver standing by waits for the holder to change.
 const SETTLE_MS: u64 = 500;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Stage {
     Idle,
     /// Waits for the driver to fetch it.
@@ -134,6 +134,22 @@ impl Platte {
 
     fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
         let s = &self.0;
+        // the disk's own driver asks (a kernel path in its thread): nobody can answer - the thread
+        // that would is this one. It failed after ANSWER_MS before and held the block layer that long;
+        // now at once, with what the thread was doing (OFFEN-PLAN 7.28, "antwortet nicht")
+        let me = proc::current();
+        if me != 0 && me == s.pid.load(Ordering::Acquire) {
+            crate::kprintln!(
+                "[blockbruecke] {}: auftrag (op {op}, lba {lba}) aus dem treiber selbst: prozess {me}, kern {}, systemaufruf {:?}, rip {:#x}, geliehen {}",
+                s.name,
+                crate::percpu::id(),
+                proc::lend::call(),
+                crate::percpu::me().sys_rip,
+                proc::lend::active()
+            );
+            s.failed.fetch_add(1, Ordering::Relaxed);
+            return Err("treiberprozess fragt sich selbst".into());
+        }
         let mut holder = s.holder.load(Ordering::Acquire);
         if holder == 0 && !proc::carried::own() {
             if let Some(next) = proc::carried::successors(s.addr) {
@@ -179,8 +195,18 @@ impl Platte {
         s.waiter.store(0, Ordering::Release);
         let mut j = s.job.lock();
         let ok = answered && j.id == id && j.stage == Stage::Done && j.data.len() >= want;
+        let stage = j.stage;
         j.stage = Stage::Idle;
         if !ok {
+            if !answered {
+                crate::kprintln!(
+                    "[blockbruecke] {}: auftrag {id} ohne antwort: stufe {stage:?}, halter {}, prozess {}, wartet-bit {}",
+                    s.name,
+                    s.holder.load(Ordering::Acquire),
+                    s.pid.load(Ordering::Acquire),
+                    PENDING[holder - 1].load(Ordering::Acquire) & BLK_BIT != 0
+                );
+            }
             s.failed.fetch_add(1, Ordering::Relaxed);
             return Err(if answered { "treiberprozess meldet einen fehler" } else { "treiberprozess antwortet nicht" }.into());
         }
