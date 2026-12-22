@@ -266,3 +266,5 @@ mobile.menu.new_folder = New folder
 mobile.menu.into = Put into “{ $folder }”
 mobile.menu.into.numbered = Put into “Folder { $number }”
 mobile.menu.out = Take out of the folder
+mobile.menu.details = Details in the Store
+mobile.menu.remove = Remove app…

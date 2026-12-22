@@ -14,6 +14,11 @@ use std::sync::Arc;
 pub const RATE: u32 = 48_000;
 /// Samples a frame.
 pub const CHANNELS: u16 = 1;
+/// The format the sound is recorded in (the server's own rate: nothing is converted).
+pub const SOUND: crate::video::Sound = crate::video::Sound {
+    rate: RATE,
+    channels: CHANNELS,
+};
 
 /// A recording stream of the microphone.
 pub trait Mic: Send {
@@ -90,4 +95,79 @@ pub fn open_stream(path: &std::path::Path) -> Option<Box<dyn Mic>> {
     Stream::connect(path, hello)
         .ok()
         .map(|s| Box::new(ServerMic(s)) as Box<dyn Mic>)
+}
+
+#[cfg(test)]
+#[allow(clippy::unwrap_used)]
+mod tests {
+    use super::*;
+    use crate::video::{movi_start_with_sound, Recorder};
+    use std::io::{Cursor, Read, Write};
+    use std::os::unix::net::UnixListener;
+    use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
+
+    /// A sound server that opens one recording stream and sends `samples`, then ends it.
+    fn server(path: &Path, status: ultar_audio_stream::Status, samples: Vec<i16>) {
+        let listener = UnixListener::bind(path).unwrap();
+        std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            let mut hello = [0u8; ultar_audio_stream::HELLO_LEN];
+            s.read_exact(&mut hello).unwrap();
+            let h = ultar_audio_stream::Hello::decode(&hello).unwrap();
+            assert!(h.direction.records() && h.rate == RATE && u16::from(h.channels) == CHANNELS);
+            s.write_all(&status.encode()).unwrap();
+            let bytes: Vec<u8> = samples.iter().flat_map(|v| v.to_le_bytes()).collect();
+            s.write_all(&bytes).unwrap();
+            // a moment later the stream ends: the microphone is gone
+            std::thread::sleep(Duration::from_millis(300));
+        });
+    }
+
+    fn dir(tag: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("camera-mic-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    #[test]
+    fn the_microphone_goes_into_the_video_and_its_end_leaves_it_silent() {
+        let d = dir("ok");
+        let sock = d.join("app.camera.sock");
+        let tone: Vec<i16> = (0..960).map(|i| i as i16).collect();
+        server(&sock, ultar_audio_stream::Status::Ok, tone);
+        let mut mic = open_stream(&sock).expect("stream");
+        let mut rec = Recorder::with_sound(Cursor::new(Vec::new()), 8, 8, SOUND).unwrap();
+        rec.frame(&[0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
+        // the server's samples arrive within a moment
+        let end = Instant::now() + Duration::from_secs(5);
+        let mut alive = true;
+        while rec.sound_frames() < 960 && Instant::now() < end {
+            let mut samples = Vec::new();
+            alive = mic.pull(&mut samples);
+            rec.sound(&samples).unwrap();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(rec.sound_frames(), 960);
+        // the server closed: the microphone is gone, the recording itself is fine
+        while alive && Instant::now() < end {
+            alive = mic.pull(&mut Vec::new());
+        }
+        assert!(!alive);
+        rec.frame(&[0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
+        let file = rec.finish(100_000).unwrap().into_inner();
+        assert_eq!(&file[movi_start_with_sound() as usize..][..4], b"movi");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn without_a_yes_or_a_server_the_video_is_silent() {
+        let d = dir("refused");
+        let sock = d.join("app.camera.sock");
+        server(&sock, ultar_audio_stream::Status::Denied, Vec::new());
+        assert!(open_stream(&sock).is_none());
+        assert!(open_stream(&d.join("nobody.sock")).is_none());
+        let _ = std::fs::remove_dir_all(&d);
+    }
 }

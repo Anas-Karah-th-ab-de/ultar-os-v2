@@ -58,7 +58,7 @@ impl AudioService {
         let state_file = state_dir.join("audio");
         let apps_file = state_dir.join("audio-apps");
         let mic_grants = crate::mic_apps::MicGrants::load(Some(state_dir.join("mic-apps")));
-        let saved = store::load::<Saved>(&state_file).unwrap_or_default();
+        let saved = Saved::load(&state_file);
         Self {
             mono_known: false,
             mixer: Mixer::new(hal, saved),
@@ -75,7 +75,12 @@ impl AudioService {
 
     /// The microphone can be chosen apart from the output: `node` is the default sound node,
     /// `choice` is shared with the card opener.
+    /// The microphone chosen before the restart comes back; whether it is plugged in is asked
+    /// each time it is used (`inputs::active`), so a missing one falls back to the default.
     pub fn with_inputs(mut self, node: PathBuf, choice: crate::inputs::Choice) -> Self {
+        if let Some(id) = self.mixer.saved().input.clone() {
+            choice.set(Some(id));
+        }
         self.inputs = Some((node, choice));
         self
     }
@@ -103,7 +108,10 @@ impl AudioService {
         if !id.is_empty() && !crate::inputs::ids(node).iter().any(|i| i == id) {
             return AudioOutcome::Invalid;
         }
-        choice.set((!id.is_empty()).then(|| id.to_owned()));
+        let chosen = (!id.is_empty()).then(|| id.to_owned());
+        choice.set(chosen.clone());
+        // kept in the state file by `request` (`save`) before the answer goes out
+        self.mixer.set_input(chosen);
         if let Some(s) = self.sound.as_mut() {
             s.reopen();
         }
@@ -382,5 +390,113 @@ impl Service for AudioService {
         }
         self.mixer.rescan();
         self.publish(bus);
+    }
+}
+
+#[cfg(test)]
+mod input_choice_tests {
+    use super::*;
+    use ultar_hal::HalResult;
+    use ultar_hal_linux::Card;
+
+    struct NoCards;
+    impl CardControls for NoCards {
+        fn cards(&self) -> Vec<Card> {
+            Vec::new()
+        }
+        fn volume(&self, _: &Card) -> HalResult<u8> {
+            Ok(0)
+        }
+        fn set_volume(&self, _: &Card, _: u8) -> HalResult<()> {
+            Ok(())
+        }
+        fn muted(&self, _: &Card) -> HalResult<bool> {
+            Ok(false)
+        }
+        fn set_muted(&self, _: &Card, _: bool) -> HalResult<()> {
+            Ok(())
+        }
+    }
+
+    fn nodes(dir: &std::path::Path) -> PathBuf {
+        let snd = dir.join("snd");
+        std::fs::create_dir_all(&snd).unwrap();
+        let node = snd.join("pcm");
+        std::fs::write(&node, b"").unwrap();
+        std::fs::write(snd.join("mic-usb1"), b"").unwrap();
+        node
+    }
+
+    #[test]
+    fn a_chosen_microphone_survives_a_restart() {
+        let dir = tempdir();
+        let node = nodes(&dir);
+        let state = dir.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        let choice = crate::inputs::Choice::default();
+        let mut s = AudioService::new(Box::new(NoCards), state.clone())
+            .with_inputs(node.clone(), choice.clone());
+        assert_eq!(s.set_input(crate::nodecards::BUILT_IN), AudioOutcome::Done);
+        store::save(&s.state_file, s.mixer.saved()).unwrap();
+
+        // restart: a fresh choice gets the saved one, not the plugged-in microphone
+        let again = crate::inputs::Choice::default();
+        let _s =
+            AudioService::new(Box::new(NoCards), state).with_inputs(node.clone(), again.clone());
+        assert_eq!(again.get().as_deref(), Some(crate::nodecards::BUILT_IN));
+        assert_eq!(
+            crate::inputs::active(&node, &again, None).as_deref(),
+            Some(crate::nodecards::BUILT_IN)
+        );
+    }
+
+    #[test]
+    fn no_saved_choice_leaves_the_service_to_choose() {
+        let dir = tempdir();
+        let node = nodes(&dir);
+        let state = dir.join("state");
+        std::fs::create_dir_all(&state).unwrap();
+        // a file of the old form (without `input`) still reads, levels and output included
+        #[derive(serde::Serialize)]
+        struct Old {
+            output: Option<String>,
+            levels: std::collections::BTreeMap<String, (u8, bool)>,
+        }
+        let old = Old {
+            output: Some("usb1".into()),
+            levels: [("usb1".to_owned(), (40u8, true))].into_iter().collect(),
+        };
+        store::save(&state.join("audio"), &old).unwrap();
+        let choice = crate::inputs::Choice::default();
+        let mut s = AudioService::new(Box::new(NoCards), state.clone())
+            .with_inputs(node.clone(), choice.clone());
+        assert_eq!(choice.get(), None);
+        assert_eq!(s.mixer.saved().output.as_deref(), Some("usb1"));
+        assert_eq!(s.mixer.saved().levels.get("usb1"), Some(&(40, true)));
+        // the microphone-only device wins without a choice
+        assert_eq!(
+            crate::inputs::active(&node, &choice, None).as_deref(),
+            Some("mic1")
+        );
+        // an unknown id is refused and not kept
+        assert_eq!(s.set_input("mic9"), AudioOutcome::Invalid);
+        assert_eq!(s.mixer.saved().input, None);
+        // the empty id hands the choice back to the service and is kept as such
+        assert_eq!(s.set_input("mic1"), AudioOutcome::Done);
+        assert_eq!(s.set_input(""), AudioOutcome::Done);
+        assert_eq!(s.mixer.saved().input, None);
+    }
+
+    fn tempdir() -> PathBuf {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        static N: AtomicU32 = AtomicU32::new(0);
+        let d = std::env::temp_dir().join(format!(
+            "audiod-input-{}-{}",
+            std::process::id(),
+            N.fetch_add(1, Ordering::Relaxed)
+        ));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
     }
 }

@@ -1,6 +1,6 @@
 # ultar-audiod: der Tonserver (Mischer, Mikrofon, Anruf-Vorrang, Echo-Unterdrückung)
 
-Stand: 21.12.2026 (Kamera-Mikrofon mit Systemfrage, Servo-Host entfernt; Zweig `offen/ent1-entscheidungen`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
+Stand: 21.12.2026 (Kamera-Mikrofon mit Systemfrage, Servo-Host entfernt; Zweig `offen/ent1-entscheidungen`) · 21.12.2026 (Klingeln, 8.4: Zweig `offen/fn6-verbund-netz`, Linux) · 21.12.2026 (gespeicherte Mikrofonwahl, Zweig `offen/fn4-treiber`, Linux) / 05.12.2026 · geprüft gegen `main` 93c369e bzw. 4eee87dd (Regel `audio.ring`: `main` 93c369e) · Beleg: Linux (Tests mit Fake-Karte und `snd-aloop`); QEMU (USB-Tonkarten, CI auf .8); Ton-Ausgabe am Gerät unbelegt
 
 ## Zweck
 
@@ -172,7 +172,7 @@ seiner Identität (`Policy::may_call(identität, "audio", methode)`), nicht in e
 | `audio.capture` | **das Mikrofon**: Aufnahme-Strom oder Bus-Aufruf `audio.capture` |
 
 Wer das Recht nicht hat, bekommt `Denied`. Ein reiner Wiedergabe-Client kann nicht aufnehmen, auch
-nicht „im Duplex“. Aktuell: `system.calld` (`audio.call`, `audio.capture`), `system.mediad`
+nicht „im Duplex“. Aktuell: `system.calld` (`audio.call`, `audio.capture`, `audio.ring`), `system.mediad`
 (`audio.play`), `system.voiced` (`audio.capture`, `audio.play`), `app.browser` (`audio.play`).
 Beweis: `engine_tests::rights_decide_who_plays_what_and_who_records`,
 `tests/sound_process.rs` (echter Prozess: `app.nobody` verweigert in allen Fällen, Medien-Client
@@ -183,8 +183,11 @@ ist in **keiner** Gruppe der Clients (eine Gruppe von `calld`/`mediad` würde au
 Log-Sockets (`0660`) öffnen). Beweis: `engine_tests::a_peer_with_another_user_id_is_not_the_identity_and_is_closed`,
 `shipped_services::the_sound_server_knows_its_clients_by_user_id_and_shares_no_group_with_them`.
 
-Für `audio.ring` gibt es in `bus-policy.toml` keine Regel: kein Dienst spielt das Klingeln über den Server. Die
-Klasse und ihr Absenken (−12 dB) sind getestet, die Verdrahtung des Klingeltons nicht.
+`audio.ring` hat in `bus-policy.toml` genau `system.calld` (Regel des Anrufdienstes; er spielt den Klingelton als
+Strom der Klasse `ring`, `ultar-call/src/ring.rs`). Beleg Linux (21.12.2026): `tests/shipped_rights.rs` – mit der
+ausgelieferten Regel darf `calld` klingeln, anrufen und aufnehmen, `mediad`, `voiced`, Browser, Telefon-App,
+Verbund und Fremde dürfen nicht klingeln, `mediad` nur spielen. Ein Klingeln über den echten Tonserver mit dem
+echten Anrufdienst ist nicht gelaufen.
 
 ### Echo-Unterdrückung (`src/aec.rs`)
 
@@ -304,11 +307,18 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
 * Browser: der Test mit dem echten Servo-Host (`tests/browser_sound.rs`) ist mit dem Host am 21.12.2026 entfernt
   (Entscheidung des Inhabers: WPE ist die einzige Engine, OFFEN-PLAN 2.10); Ton des WPE-Hosts siehe
   `integration/wpe-engine.md`.
+* Mikrofonwahl über Neustarts (4.1a, 21.12.2026): `audio.set_input` legt die Wahl in die Zustandsdatei
+  (`Saved.input`, leer = der Dienst wählt), `with_inputs` gibt sie nach dem Start an die Kartenwahl zurück; ein
+  gewähltes, aber nicht gestecktes Mikrofon fällt wie bisher auf die Vorgabe zurück (`inputs::active`). Zustandsdateien
+  von vorher (ohne das Feld; die Bus-Kodierung ist nicht selbstbeschreibend) liest `Saved::load` in der alten Form
+  weiter, Lautstärken und Ausgabe bleiben. Tests `service::input_choice_tests` (2; Gegenprobe: ohne Speichern kommt
+  nach dem Neustart das USB-Mikrofon statt der Wahl). Die Auswahlzeile in den Einstellungen gab es schon
+  (`ultar-settings` `view/sound.rs`, `tests/sound.rs`).
 * Nicht belegt: eine echte Lautsprecher-/Mikrofon-Hardware, Hotplug der ALSA-Karte, Ton-Ausgabe am Beelink.
 
 ## Offen
 
-- siehe OFFEN-PLAN 4.1a – Mikrofon getrennt wählen: Wahl speichern, Auswahlzeile in den Einstellungen, Lauf am Gerät.
+- siehe OFFEN-PLAN 4.1a – Mikrofon getrennt wählen: Lauf am Gerät.
 - siehe OFFEN-PLAN 1.2b – Ton-Ausgabe am Gerät prüfen; 4.7d – HDA mit Unterbrechung, Lauf mit Wiedergabe.
 - siehe OFFEN-PLAN 8.2c – Ton T2–T6 (Standard-/Kommunikationsgerät, Gerät je App).
 - siehe OFFEN-PLAN 4.2c und Abschnitt D – Ton über Bluetooth (zurückgestellt).

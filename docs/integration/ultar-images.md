@@ -1,6 +1,6 @@
 # ultar-images – the picture viewer (app id `images`)
 
-Status: 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
+Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
 
 ## Purpose
 
@@ -66,6 +66,8 @@ Animations, SVG, TIFF, HEIC/AVIF, EXIF orientation, printing, "set as background
 turn the file), a slide show, pinch zoom on touch.
 
 ## Verification
+
+- 2026-12-21 (OFFEN 9.12): the EXIF orientation (JPEG, PNG `eXIf`, WebP) turns the picture when it is decoded (`decode.rs`); the file is not changed. Test `a_camera_picture_is_turned_by_its_exif_orientation` (orientations 0, 1, 3, 6, 8 and an invalid 99 on a JPEG made in the test); crate green.
 
 - `cargo test --locked -p ultar-images`: 24 tests, green on 2026-12-10 at 66d11fd0 (13 unit, 4 in `tests/text.rs`,
   7 in `tests/window.rs`): URIs and names, decoding and hostile files, the view (fit, steps, moving within the picture,

@@ -1,5 +1,5 @@
-//! The engine in another process: the WPE WebKit host (`external/wpe-webkit/host`) started
-//! in its own cell. One Unix stream socket (the host's standard input) carries the protocol
+//! The engine in another process: the engine host `ultar-web-engine` (Servo, `external/servo-host`,
+//! or WPE WebKit, `external/wpe-host`) started in its own cell. One Unix stream socket (the host's standard input) carries the protocol
 //! of [`crate::ipc`]; frames are shared memory the host passes with `SCM_RIGHTS`. The browser
 //! reads only the damaged rows of a frame (`pread`, no mapping) into its own copy and then
 //! tells the host it may render again.

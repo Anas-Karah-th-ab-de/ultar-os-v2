@@ -17,9 +17,11 @@ the service's component manifest (docs/integration/ultar-foreign.md, „Der Linu
   carry <old-catalogue> <new-catalogue>
         appends every component table of the old catalogue to the new one (whose own components,
         if any, win). Prints the package and archive files of the carried components.
-  carry-apps <old-catalogue> <new-catalogue>
+  carry-apps <old-catalogue> <new-catalogue> [<id to remove> ...]
         appends every app table (`[[app]]` with its sub-tables) of the old catalogue whose id the
         new one does not name: an upload with some apps updates those and keeps the others.
+        The ids named after the catalogues are not carried (an app taken out of the store,
+        OFFEN-PLAN 2.16); each must be an app of the old catalogue and none of the new one.
         Prints the package file of every carried app.
   validate <catalogue>
         the whole catalogue as the Store's parser takes it (components and unique ids).
@@ -301,13 +303,20 @@ def app_blocks(text):
     return ["".join(b) for b in apps]
 
 
-def carry_apps(old, new_path):
+def carry_apps(old, new_path, *drop):
     new_text = open(new_path, encoding="utf-8").read()
     have = {a.get("id") for a in tomllib.loads(new_text).get("app", [])}
+    old_blocks = app_blocks(open(old, encoding="utf-8").read())
+    old_ids = {tomllib.loads(b)["app"][0].get("id") for b in old_blocks}
+    for gone in drop:
+        if not ID.match(gone) or gone not in old_ids:
+            die("carry-apps: %s is not an app of the current set" % gone)
+        if gone in have:
+            die("carry-apps: %s is removed and delivered at once" % gone)
     take = []
-    for block in app_blocks(open(old, encoding="utf-8").read()):
+    for block in old_blocks:
         app = tomllib.loads(block)["app"][0]
-        if app.get("id") not in have:
+        if app.get("id") not in have and app.get("id") not in drop:
             if not ID.match(str(app.get("package", ""))):
                 die("carry-apps: %s has no package file" % app.get("id"))
             take.append((app, block))
@@ -352,7 +361,7 @@ def main(a):
         put(*a[1:])
     elif len(a) == 3 and a[0] == "carry":
         carry(*a[1:])
-    elif len(a) == 3 and a[0] == "carry-apps":
+    elif len(a) >= 3 and a[0] == "carry-apps":
         carry_apps(*a[1:])
     elif len(a) == 2 and a[0] == "files":
         files(a[1])

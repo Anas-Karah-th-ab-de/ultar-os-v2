@@ -202,14 +202,12 @@ impl CameraApp {
         let opened = store::fresh(&dir, &stem, "avi").and_then(|(part, path)| {
             let file = std::fs::File::create(&part)?;
             let recorder = match mic {
-                Some(_) => {
-                    let (rate, channels) = (crate::mic::RATE, crate::mic::CHANNELS);
-                    Recorder::with_sound(file, frame.w, frame.h, rate, channels)?
-                }
+                Some(_) => Recorder::with_sound(file, frame.w, frame.h, crate::mic::SOUND)?,
                 None => Recorder::new(file, frame.w, frame.h)?,
             };
             Ok(Recording {
                 recorder,
+                mic,
                 part,
                 path,
                 since: now,

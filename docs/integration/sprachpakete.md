@@ -1,6 +1,6 @@
 # Sprachpakete (neue Sprache ohne Neubau)
 
-Stand: 05.12.2026 · geprüft gegen `main` e1545925 (nur die Form; Inhalt vom 04.12.2026) · Beleg: Linux (Tests von `ultar-i18n`, `test_langs.rs`)
+Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 05.12.2026 · geprüft gegen `main` e1545925 (nur die Form; Inhalt vom 04.12.2026) · Beleg: Linux (Tests von `ultar-i18n`, `test_langs.rs`)
 
 ## Zweck
 
@@ -50,7 +50,11 @@ Ein Programm erkennt ein neu installiertes Paket ohne Neustart: ein unbekannter 
 Programme mit einer Sprachliste rufen `registry::refresh()` (liest höchstens alle 2 s neu, erkennt auch
 entfernte Pakete): `ultar-settingsd` bietet `region.language` (Typ `ValueType::Language`) so immer mit den
 gerade installierten Sprachen an und prüft geschriebene Werte dagegen. Entfernt man das aktive Paket, fällt
-die Oberfläche auf Englisch, dann Arabisch zurück (`Translator::reload`, `Lang::or_fallback`).
+die Oberfläche auf Englisch, dann Arabisch zurück (`Translator::reload`, `Lang::or_fallback`). Seit 21.12.2026 meldet
+der Starter jedes installierte oder entfernte Paket auf dem Thema `launcher.locales` (`LocalesChanged{tag, installed}`,
+nur `system.launcher` darf es senden, die Hülle `system.shell` hört zu): die Hülle liest dann die Pakete neu
+(`registry::rescan`) und wechselt sofort, wenn das Paket der gezeigten Sprache fort ist – nicht erst beim nächsten
+Lesen der Sprache.
 
 ### Signatur
 
@@ -146,3 +150,6 @@ Menüs, Sperr-/Anmeldebildschirm, Systemdialoge; 1024×640 und 1440×900) laufen
 
 - 04.12.2026: Sprachpakete in Paketverwaltung, Abbild, Einstellungen; Store-Kategorie „Sprachen“.
 - 05.12.2026: in die feste Form der Fachdokumente gebracht (Inhalt unverändert, Offenes nach OFFEN-PLAN 1.10).
+- 21.12.2026 (FN-11, Zweig `offen/fn11-apps`): Thema `launcher.locales`, die Hülle folgt ihm (OFFEN-PLAN 1.10); Linux:
+  `ultar-launcher` `tests/locale_packs.rs` `a_pack_that_comes_or_goes_is_told_on_the_bus` (Gegenprobe: ein abgelehntes
+  Paket meldet nichts), `ultar-desktop` `a_removed_language_pack_falls_back_at_once`.

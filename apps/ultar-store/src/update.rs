@@ -195,6 +195,7 @@ impl Store {
                     app: path.clone(),
                     path,
                     catalog_permissions: None,
+                    needs: None,
                 }]
             }
             // Handled one level up; unreachable here.
@@ -224,6 +225,7 @@ impl Store {
                     app: app.to_string(),
                     path,
                     catalog_permissions: self.catalog_permissions(app),
+                    needs: self.entry(app).and_then(|e| e.size_installed),
                 }]
             }
             None => vec![Command::PackageMissing(app.to_string())],

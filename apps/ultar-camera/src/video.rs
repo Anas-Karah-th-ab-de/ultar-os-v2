@@ -3,4 +3,4 @@
 //! tested with is what the camera writes. With the person's yes for the microphone the sound goes
 //! in as a second stream ([`crate::mic`]).
 
-pub use ultar_mjpeg::avi::{movi_start, movi_start_with_sound, Recorder, MAX_BYTES};
+pub use ultar_mjpeg::avi::{movi_start, movi_start_with_sound, Recorder, Sound, MAX_BYTES};

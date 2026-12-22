@@ -1,6 +1,6 @@
 # Publishing through the portal (store packages, runtime components and system updates)
 
-Status: 2026-12-05 · checked against `main` ddef2a80 · Evidence: Linux (on the real release server: published with the real signing service 2026-12-02 and 2026-12-03; state checked on the server 2026-12-05; the package set of 2026-12-04: not published)
+Status: 2026-12-21 (an app taken out of the store with a delivery, branch `offen/fn2-store`, Linux) · 2026-12-05 · checked against `main` ddef2a80 · Evidence: Linux (on the real release server: published with the real signing service 2026-12-02 and 2026-12-03; state checked on the server 2026-12-05; the package set of 2026-12-04: not published)
 
 ## Purpose
 
@@ -215,7 +215,12 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
 * The portal does not run `check-staging.sh` itself (it has no Ultar code); `pack-upload.sh` does and states it in
   `BUILD-INFO.txt` – a ZIP made by hand shows “no BUILD-INFO.txt” to the approver.
 * No removal of a published app through the portal: an app the ZIP does not name stays. Removing one: on the
-  server `ULTAR_STORE_REPLACE=1 bash publish-store.sh <full staging>` (the staging alone, components kept).
+  server `ULTAR_STORE_REPLACE=1 bash publish-store.sh <full staging>` (the staging alone, components kept) – or,
+  since 2026-12-21, with an apps delivery whose build names it (OFFEN-PLAN 2.16): `ULTAR_STORE_REMOVE="<id> …"` makes
+  `build-apps.sh` write `remove.list` into the staging (inside its `SHA256SUMS`, so the approval covers it; an id the
+  same delivery builds is refused), `pack-upload.sh` packs it, and `publish-store.sh` carries those apps no longer
+  (`component-catalog.py carry-apps <old> <new> <id> …`: each must be an app of the current set; a `remove.list` that
+  `SHA256SUMS` does not cover is refused).
 * No removal of a published component through the portal (`store-rollback.sh` on the server).
 * No withdrawal of a published build: publish a newer one (`store-rollback.sh` remains for emergencies on the server).
 
@@ -225,7 +230,9 @@ queue) and `.service`, creates both directory trees and adds `ULTAR_PUBLISH_DIR`
   reads the result with the real `ultar-catalog` parser and `upkg verify`.
 * `tools/release/vps/test-portal-publish.sh`: the real publish scripts in a scratch tree with a stand-in for
   `ultar-signd`; also checks that the ZIP of a published build is gone, failed builds keep theirs and nothing
-  is removed through a linked build directory (Linux 05.12.2026: `ALLES OK`, three runs).
+  is removed through a linked build directory (Linux 05.12.2026: `ALLES OK`, three runs). Case 14 (2026-12-21, Linux
+  `ALLES OK`): an app removed by `remove.list` leaves the live set with its package, the other app and both
+  components stay; a list naming an unknown app and a list outside `SHA256SUMS` are refused and change nothing.
 * On the release server (checked there, 2026-12-05):
 * `uupdate-sign` is installed since 2026-12-03 (`/usr/local/lib/ultar-sign/uupdate-sign`); the five scripts under
   `/usr/local/lib/ultar-sign/portal` are byte-identical to `tools/release/vps/` at `main` b9056da5; `ultar-signd`

@@ -1,6 +1,6 @@
 # ultar-disks – the drives app (app id `disks`, "Datenträger")
 
-Status: 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 5 window tests with a stand-in service; mounting again with the real service on a loop device, as root)
+Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 5 window tests with a stand-in service; mounting again with the real service on a loop device, as root)
 
 ## Purpose
 
@@ -66,6 +66,12 @@ with "Mount" where "Eject" was.
   mounted again at the same place with its file, then pulled and forgotten (green; counter-check:
   with the old eject the ejected list stays empty and the test is red).
 - Not run: the app against the real service over the bus, on the Ultar kernel, on a device.
+- 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux): the format question stands above the drives, so on a phone
+  (360 × 640) it stays inside the window also with eight drives (`tests/window.rs`
+  `the_format_question_stays_inside_a_phone_with_many_drives`; counter-check: the last drive's own button lies below
+  the edge). The volume service counts a built-in partition it mounted itself below its folder as present
+  (`ultar-hal-linux` `Drives::fixed_volumes_beside`, test `a_partition_the_service_mounted_itself_stays_present`
+  with the old reading as counter-check) – before, the next scan took it for pulled out and mounted it again.
 
 ## Open
 

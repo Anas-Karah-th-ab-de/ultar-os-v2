@@ -7,6 +7,7 @@ mod effects;
 mod figure;
 mod file_scan;
 pub mod link;
+mod locales;
 mod mesh_toasts;
 mod panels;
 mod relaunch;
@@ -142,6 +143,9 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
     d.places.shortcuts = crate::model::places::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
+    }
+    if let Some(pins) = crate::model::places::load_pins(state, user) {
+        d.places.pinned = pins;
     }
     if let Some(dir) = &options.desk_folder {
         d.places.files = crate::model::desk_files::list(dir);

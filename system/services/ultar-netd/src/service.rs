@@ -147,7 +147,7 @@ impl NetService {
         self.no_internet
             .retain(|(_, t)| t.elapsed() < NO_INTERNET_FOR);
         let list = self.candidates();
-        let mode = Mode::default();
+        let mode = self.chooser.mode; // energy saving (`power.state`)
         let now = self.started.elapsed().as_millis() as u64;
         let chosen = self.chooser.choose(&list, mode, now).map(str::to_owned);
         let kernel = self.interfaces.list();
@@ -423,6 +423,7 @@ impl Service for NetService {
         vec![
             ultar_bus::messages::vpn::VpnState::TOPIC,
             ultar_bus::messages::settings::Changed::TOPIC,
+            ultar_bus::messages::power::PowerState::TOPIC,
         ]
     }
 
@@ -431,6 +432,10 @@ impl Service for NetService {
             if let Ok(c) = event.decode::<ultar_bus::messages::settings::Changed>() {
                 crate::time::on_setting(&c.key, &c.value);
             }
+            return;
+        }
+        if let Some(power) = crate::metric::power_of(&event) {
+            self.chooser.mode = Mode::of_power(&power); // the choice follows at the next look
             return;
         }
         if let Ok(v) = event.decode::<ultar_bus::messages::vpn::VpnState>() {

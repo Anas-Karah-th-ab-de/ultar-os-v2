@@ -5,7 +5,7 @@ einzige Browser-Engine, `integration/wpe-engine.md`). Der beschriebene Code (`ex
 Bündelskripte, `tools/kern-test/servo-run.sh`, das Paket `servo-laufzeit`) ist nicht mehr im Repository; letzter Stand
 im Git-Verlauf vor dem Zweig `offen/ent1-entscheidungen`. Nur noch als Verlauf lesen.
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (28.11.2026, Builder 192.168.100.12, root, cgroup v2: Selbsttest 13 von 13); auf dem Ultar-Kern nicht gelaufen
+Stand: 21.12.2026 (2.8 am Code des Kerns geklärt, Zweig `offen/fn2-store`, kein Bau) · 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (28.11.2026, Builder 192.168.100.12, root, cgroup v2: Selbsttest 13 von 13); auf dem Ultar-Kern nicht gelaufen
 
 ## Zweck
 
@@ -115,6 +115,12 @@ Linux (28.11.2026, Builder 192.168.100.12, Linux 6.8, root, cgroup v2):
 - Tests: `ultar-sys`, `ultar-tor`, `ultar-web` grün (108 Tests). Im Host-Crate scheiterten am 28.11. `frames::tests::only_changed_rows_are_written_and_reported` sowie clippy `input.rs:150` und `persona.rs:22` (an 4eee87dd ungeprüft).
 
 Nicht gelaufen: die Zelle auf dem Ultar-Kern (weder das Verweigern noch der Bau).
+
+Am Code geklärt (21.12.2026, OFFEN-PLAN 2.8): der Ultar-Kern nimmt `CLONE_NEWNET` an, lehnt `CLONE_NEWIPC` ab – und hat
+weder System-V-IPC noch POSIX-Nachrichtenschlangen (`kernel/ultar-kern/src/syscall.rs` verteilt die Aufrufe 29–31,
+64–71 und 240–245 nicht, Antwort `ENOSYS`). Ein IPC-Namensraum hätte dort nichts zu trennen; `stage.rs` kann `ipc`
+auf dem Ultar-Kern (erkannt an `ultar_rights`) weglassen, und `unshare_words` nennt den Netz-Namensraum zu Unrecht.
+Geändert ist nichts: der Host ist ein eigener Arbeitsbereich mit Servo und nur auf dem Bau-Rechner baubar.
 
 ## Offen
 

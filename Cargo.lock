@@ -10280,6 +10280,7 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "zune-jpeg",
+ "zxcvbn",
 ]
 
 [[package]]
@@ -10584,12 +10585,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-usbnetz"
+version = "0.9.8"
+
+[[package]]
 name = "ultar-usbtreiber"
 version = "0.9.10"
 dependencies = [
  "ultar-hal-linux",
  "ultar-hal-pci",
  "ultar-uac",
+ "ultar-usbnetz",
 ]
 
 [[package]]

@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux; Tafeln CameraMic/CompactCameraMic, Medien-App spielt den Ton, Zurücknehmen in den Einstellungen) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
+Stand: 22.12.2026 (Ton im Video: Schreiber aus `offen/fn4-treiber` und Systemfrage aus `offen/ent1-entscheidungen` zusammengeführt, Linux) / 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux; Tafeln CameraMic/CompactCameraMic, Medien-App spielt den Ton, Zurücknehmen in den Einstellungen) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -104,16 +104,31 @@ Bekannte Grenzen:
   (bei 720p grob 1 MB/s je Leser) – kein geteilter Speicher und keine Deskriptor-Weitergabe. Für JPEG genügt das;
   für Rohbilder (YUV) wäre ein Ring in geteiltem Speicher (`memfd` über `SCM_RIGHTS`) nötig (OFFEN-PLAN 7.10b).
 
+### Ton im Video (4.1c, 21.12.2026)
+
+Vor der Aufnahme fragt die App über `audio.prepare_mic` (eigener Faden, `src/mic.rs`); `ultar-audiod` fragt beim ersten
+Mal im Systemdialog. Mit Ja öffnet die App den Aufnahmestrom ihres Sockets beim Tonserver
+(`/run/ultar/audio/app.camera.sock`, 48 kHz mono, `mic::open_stream`); der Tonserver öffnet ihn nur für Identitäten
+seiner Liste (`audiod.toml` `--streams`, dort `app.camera:launcher`) und nur nach dem Ja (`app.camera.mic`,
+`mic_apps.rs`). `ultar_mjpeg::avi::Recorder::with_sound` (Format `mic::SOUND`) schreibt eine AVI mit zwei Strömen:
+die Bilder wie bisher (`00dc`), der Ton als PCM in Stücken `01wb` dazwischen (je Runde der Bildschleife, was seit der
+letzten Runde kam; nur ganze Blöcke), Kopf mit `auds`-Strom und WAVEFORMATEX, Index über beide. Endet der Strom
+(Server weg, Mikrofon zurückgenommen), läuft die Aufnahme stumm weiter. Ohne Ja, ohne Socket oder ohne Mikrofon
+entsteht die stumme Datei wie vorher. Die Medien-App spielt den Ton (`ultar-playback` `avi_sound.rs`).
+
 ## Prüfung
 
 Linux 21.12.2026 (Server 192.168.10.163): `cargo test -p ultar-camera` mit `tests/video_sound.rs`
 `a_video_has_sound_after_the_yes` u. a. (Ja → zwei Ströme und Ton; Mikrofon mitten in der Aufnahme zurückgenommen → Rest
-stumm; Nein → stumm, keine zweite Frage), `ultar-mjpeg` `sound_is_a_second_stream_between_the_pictures`,
-`ultar-playback` `a_recording_with_sound_gives_the_same_pictures`, `ultar-audiod` `tests/camera_mic_process.rs`
+stumm; Nein → stumm, keine zweite Frage), `ultar-audiod` `tests/camera_mic_process.rs`
 (echter Dienst: vor dem Ja und nach Nein wird der Aufnahme-Strom abgewiesen, „Dieses Mal“ endet mit dem Strom, „Immer“
 fragt nicht erneut; Gegenprobe ohne `app.camera.mic`: nie Aufnahme, keine Frage), `ultar-busd` (Regeln der ausgelieferten
 Bus-Policy). QEMU/KVM 21.12.2026: `dienste-e2e.sh` startet `audiod` mit der ausgelieferten Datei (`app.camera:launcher`):
 `DIENSTE: ALLES OK` (keine Kamera in QEMU, also keine Aufnahme). Am Gerät nicht gelaufen.
+Schreiber und Strom (Linux, nach dem Zusammenführen 22.12.2026 im Cloud-Container): `ultar-mjpeg`
+`sound_goes_between_the_pictures_and_the_head_names_it`, `the_index_leads_to_pictures_and_sound`,
+`sound_is_a_second_stream_between_the_pictures`; `ultar-camera` `mic::tests` (2: Ersatz-Tonserver mit Status Ok und
+mit Ablehnung); `ultar-playback` `a_recording_with_sound_still_gives_its_pictures_in_time`.
 
 * Nachfrage je App (05.12.2026, Linux): `cargo test -p ultar-camerad` (19 Modultests, darunter `grants`; `tests/process.rs`
   `a_system_app_gets_pictures_only_after_the_person_allowed_it`: echter Dienst und Vermittler, „Nein“ → `denied`,
@@ -176,6 +191,9 @@ Bus-Policy). QEMU/KVM 21.12.2026: `dienste-e2e.sh` startet `audiod` mit der ausg
   `the_board_clicks_record_and_name_a_silent_video` (`tests/video_sound.rs`), Desktop `tests/mic_question.rs`,
   Mobil `the_cameras_microphone_question_has_two_answers`. „Immer“ nimmt Einstellungen › Apps › Kamera › Mikrofon
   zurück (`audio.forget_mic`, `ultar-audiod.md`); eine laufende Aufnahme läuft dann stumm weiter.
+* 21.12.2026 (Zweig `offen/fn4-treiber`, FN-4): AVI-Schreiber mit Tonstrom (`Recorder::with_sound`, `Sound`) und
+  Aufnahme ohne Frage; am 22.12.2026 mit der Systemfrage aus ENT-1 zusammengeführt: ein Schreiber, ein Weg zum Mikrofon
+  (`src/mic.rs`), die Tests des direkten Wegs laufen dort gegen `open_stream`.
 
 * 11.12.2026: Kopplungscode des Verbunds aus einem QR-Code an die Einstellungen geben.
 * 10.12.2026: Galerie (neueste Aufnahme neben dem Auslöser, Kacheln, Öffnen in Bilder/Medien; App-Welle 3, Erledigt-Zeile APP-3).

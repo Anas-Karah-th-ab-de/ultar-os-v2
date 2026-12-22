@@ -17,7 +17,7 @@ use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::sync::Arc;
 use std::time::Duration;
-use ultar_bus::messages::launcher::{FileKeep, FileReceive, FileSend};
+use ultar_bus::messages::launcher::{FileKeep, FileReceive, FileSend, FILE_KEEP_ALL};
 use ultar_bus::{Call, Client};
 
 /// How long the launcher gets to open, make or name a file.
@@ -37,6 +37,13 @@ pub trait FileGate: Send + Sync + std::fmt::Debug {
     /// Ends [`FileGate::create`]: `keep` – the file arrived whole and gets its name (the
     /// answer is its `files://` URI); otherwise it is removed (`None`).
     fn keep(&self, ticket: u64, keep: bool) -> Option<String>;
+
+    /// Removes every file [`FileGate::create`] made for this service that was not ended
+    /// yet – at the service's start, for what it was receiving when it ended. `false`:
+    /// the gate could not be asked.
+    fn abandon_all(&self) -> bool {
+        true
+    }
 }
 
 /// The launcher, asked over the bus.
@@ -105,5 +112,13 @@ impl FileGate for LauncherGate {
             .call(&FileKeep { ticket, keep }, GATE_TIME)
             .ok()?;
         reply.uri
+    }
+
+    fn abandon_all(&self) -> bool {
+        let call = FileKeep {
+            ticket: FILE_KEEP_ALL,
+            keep: false,
+        };
+        self.client.call(&call, GATE_TIME).is_ok()
     }
 }

@@ -1,9 +1,10 @@
-//! USB sound cards of the xHCI driver (USB Audio Class 1.0, 16-bit PCM): headsets, microphones,
+//! USB sound cards of the xHCI driver (USB Audio Class 1.0 and 2.0, 16-bit PCM): headsets, microphones,
 //! the microphone of a camera, USB speakers. Every card gets a node `/dev/ultar/pcm-usb<N>` (`mic-usb<N>` if it only records)
 //! (`svcdev/pcm.rs`) that speaks like the built-in card's node: 48 kHz, 16 bit, stereo.
 //!
-//! * At attach only the descriptors are read (`ultar_uac::desc`): one alternate setting for
-//!   playing and one for recording, each with its rate.
+//! * At attach the descriptors are read (`ultar_uac::desc`); a class 2.0 card is asked for the
+//!   rates of its clocks (RANGE, `ultar_uac::v2`). One alternate setting for playing and one for
+//!   recording, each with its rate.
 //! * Opening the node selects the settings, sets the rate where the card has a control for it,
 //!   configures the isochronous endpoints and queues [`TDS`] transfers per direction, one
 //!   service interval each. Closing selects alternate setting 0 again and drops the endpoints.
@@ -26,6 +27,7 @@ use spin::Mutex;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
 use ultar_uac::pace::{interval_us, Pacer};
+use ultar_uac::v2;
 use ultar_uac::{SYSTEM_FRAME, SYSTEM_RATE};
 
 /// Isochronous TRB.
@@ -100,7 +102,7 @@ pub(super) fn attach(
     ctx: (u64, u64, u32),
     cd: &[u8],
 ) -> Option<(usize, bool, bool)> {
-    let layout = desc::layout(cd)?;
+    let layout = desc::layout_with(cd, |clock| clock_ranges(hc, slot, clock))?;
     let mut list = CARDS.lock();
     let index = (0..MAX_CARDS).find(|i| list.iter().all(|c| c.index != *i))?;
     if !crate::heap::kernel(|| list.try_reserve(1).is_ok()) {
@@ -279,9 +281,48 @@ fn drop_ep(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), dci: u32) {
     }
 }
 
+/// RANGE of the sampling frequency control of a class 2.0 clock (the raw answer); `None`: no
+/// memory or the card did not answer.
+fn clock_ranges(hc: &mut Hc, slot: u32, clock: &v2::Clock) -> Option<Vec<u8>> {
+    let (rt, req, value, index, len) = v2::range_request(clock);
+    let buf = dma_alloc(hc.dma, 1)?;
+    let got = hc.control(slot, rt, req, value, index, len, buf);
+    let answer = got.map(|n| {
+        let n = n.min(usize::from(len));
+        let mut out = alloc::vec![0u8; n];
+        // SAFETY: `buf` is a page of this function; the card wrote at most `len` (< 4096) bytes.
+        unsafe { core::ptr::copy_nonoverlapping(buf as *const u8, out.as_mut_ptr(), n) };
+        out
+    });
+    free_dma_page(buf);
+    answer
+}
+
+/// Class 2.0: set the selector on the way to the clock and then the clock's rate.
+fn set_clock_rate(hc: &mut Hc, slot: u32, clock: &v2::Clock, rate: u32) {
+    let Some(buf) = dma_alloc(hc.dma, 1) else { return };
+    if let Some(((rt, req, value, index, len), pin)) = v2::selector_request(clock) {
+        // SAFETY: `buf` is a page of this function; one byte is written.
+        unsafe { core::ptr::write(buf as *mut u8, pin) };
+        hc.control(slot, rt, req, value, index, len, buf);
+    }
+    if clock.programmable {
+        let bytes = v2::rate_bytes(rate);
+        // SAFETY: `buf` is a page of this function; four bytes are written.
+        unsafe { core::ptr::copy_nonoverlapping(bytes.as_ptr(), buf as *mut u8, 4) };
+        let (rt, req, value, index, len) = v2::set_rate_request(clock);
+        hc.control(slot, rt, req, value, index, len, buf);
+    }
+    free_dma_page(buf);
+}
+
 /// Set the rate of an endpoint that has a control for it; a card that refuses keeps running at
 /// the rate its descriptor names.
 fn set_rate(hc: &mut Hc, slot: u32, ch: &Choice) {
+    if let Some(clock) = ch.alt.clock {
+        set_clock_rate(hc, slot, &clock, ch.rate);
+        return;
+    }
     if !ch.alt.rate_control {
         return;
     }

@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
+Status: 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
 
 ## Purpose
 
@@ -97,6 +97,8 @@ right); whether media controls should rather stay left-to-right is the owner's c
 A decoder parses hostile input inside the app's cell; an unreviewed one is not put into the system.
 
 ## Verification
+
+- 2026-12-21 (OFFEN 9.7c): subtitle files `.srt`, `.vtt`, `.ass`/`.ssa` beside the video (first found in that order; `subtitles::parse_named`, `parse_ass`), else the first timed text track (`tx3g`) of an MP4/M4V/MOV file (`ultar_playback::text::mp4_tracks`: samples over 16 KiB, more than 4 MiB or 20 000 lines and fragmented tracks are not read). Tests: `subtitles` unit tests (WebVTT, ASS incl. drawings and hostile input), `ultar-playback` `text::tests`, `tests/window.rs` `a_video_without_a_file_beside_it_shows_its_own_text_track_and_a_vtt_file_wins`; fixture `fixtures::mp4_file_with_text`. Not read: subtitles inside MKV/WebM.
 
 - `cargo test --locked -p ultar-playback` (24 tests, green on 2026-12-10: clock, sink, WAV → 48 kHz, an Ogg
   Opus file built in the test decodes to the exact number of samples, moving in sound and video, file and

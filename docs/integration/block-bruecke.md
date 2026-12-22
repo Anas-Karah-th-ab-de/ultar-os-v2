@@ -1,6 +1,6 @@
 # Platte als Prozess: Blockbrücke und geliehener Prozessor (`ultar-blocktreiber`)
 
-Stand: 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
+Stand: 21.12.2026 (Punkt 3: `dup2`/`execve`, Zweig `offen/fn3-kern`, gebaut) / 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
 
 ## Zweck
 
@@ -226,7 +226,11 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    10 s („treiberprozess antwortet nicht“, lokal in einem von sieben Läufen). Jetzt legt `end_group` die Dateien
    beiseite; der Scheduler jedes Kerns schließt sie ohne Sperre, bevor er einen Faden wählt (`proc::bury`), und
    `reboot` vor dem Ausschalten. Bis dahin halten die Beschreibungen den Inhalt: ein `open` desselben Pfads liest,
-   was geschrieben wurde. Pipes, Sockets und der Speicher gehen wie bisher sofort.
+   was geschrieben wurde. Pipes, Sockets und der Speicher gehen wie bisher sofort. Dieselbe Lage hatten zwei
+   weitere Wege (gefunden 21.12.2026, OFFEN-PLAN 3.9 (d)): `dup2`/`dup3` über einen offenen Deskriptor und `execve`
+   mit close-on-exec ließen die Beschreibung unter `PROCS` fallen – jetzt nach dem Lösen der Sperre (`fdtest`
+   Teil 6 prüft, dass die Datei dabei gespeichert wird; gebaut, QEMU nicht gelaufen). `fsync` einer stückweise
+   geschriebenen Datei schreibt ebenfalls ohne `PROCS`.
 
 4. *Lesefehler bei der Namensauflösung galt als „nicht vorhanden“.* Runner 1 hat ein älteres `mkfs.ext4`: 1-KiB-Blöcke
    und 256-Byte-Inodes. Dort liegt der Inode einer noch nie gelesenen Datei nicht im Speicher; fehlt der Treiber,
