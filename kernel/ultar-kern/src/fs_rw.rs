@@ -106,6 +106,15 @@ impl Rw {
         }
     }
 
+    /// Block size, blocks and free blocks (for `statfs`).
+    pub fn space(&self) -> (u64, u64, u64) {
+        let (size, count, free) = match &self.vol {
+            Vol::Fat(f) => (f.cluster_size(), f.cluster_count(), f.free_bytes()),
+            Vol::Exfat(x) => (x.cluster_size(), x.cluster_count(), x.free_bytes()),
+        };
+        (size, count, free / size.max(1))
+    }
+
     fn list(&self, rel: &str) -> Option<Vec<(String, bool, u64)>> {
         let mut p = self.part();
         match &self.vol {

@@ -224,7 +224,8 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
      a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
      build server: block 12946 refused and counted; 32 MiB written with `fsync` 6.90 s with / 5.66 s without (+22 %),
-     read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device).
+     read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device; runs under KVM
+     on 2026-12-22, 32 MiB: written 1.22 s / 0.65 s (+88 %), read 0.94 s / 0.69 s (+36 %)).
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.

@@ -349,8 +349,9 @@ pub fn mount() {
         .or_else(|| fats.iter().position(|(f, _, _)| hat_kern(f)))
         .unwrap_or(0);
     for (i, (f, w, _)) in fats.into_iter().enumerate() {
-        // a FAT of a removable drive that is not the start partition: writable
-        if i != main {
+        // a FAT of a removable drive that is not the start partition: writable – but not the installation
+        // medium's ULTAR-INSTALL, which keeps its owner and is only written in place (`disk_attr`, N-16)
+        if i != main && !f.overwrite {
             if let Some((x, kind, repaired)) = fs_rw::Rw::probe(f.disk, f.part) {
                 let at = alloc::format!("/media/{}", w.replace(':', "-"));
                 crate::kprintln!("[fs] {kind} on {w} as {at} (writable{})", if repaired { ", repaired" } else { "" });
@@ -1117,6 +1118,10 @@ pub fn mount_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
             Some((bs, blocks, free, 0, 0, 0))
         }
         Mnt::Ntfs(n) => Some((4096, n.bytes() / 4096, 0, 0, 0, 0)),
+        Mnt::Rw(x) => {
+            let (bs, blocks, free) = x.space();
+            Some((bs, blocks, free, free, 0, 0))
+        }
         Mnt::Ext4(..) => None,
     }
 }

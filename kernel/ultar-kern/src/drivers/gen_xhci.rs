@@ -25,8 +25,8 @@ pub mod dl3;
 // shipped kernel: the DisplayLink driver is not compiled at all (GPL-2.0-only)
 #[cfg(not(feature = "displaylink"))]
 #[path = "gen_xhci/dl3_off.rs"]
-mod usbchip;
 pub mod dl3;
+mod usbchip;
 mod hid;
 mod hotplug;
 mod hub;

@@ -170,6 +170,11 @@ impl ExFat {
         self.g.cluster
     }
 
+    /// Clusters of the volume.
+    pub fn cluster_count(&self) -> u64 {
+        u64::from(self.table.clusters)
+    }
+
     /// Free bytes.
     pub fn free_bytes(&self) -> u64 {
         u64::from(self.free_clusters()) * self.g.cluster
