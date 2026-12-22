@@ -1,6 +1,6 @@
 # Bedrohungsmodell
 
-Stand: 20.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 8 gegen Zweig `claude/project-thread-8vaxn1`, 19.12., Zeilen Bus, USB und Netz gegen Zweig `offen/7.30-fuzz-bus-usb`, 20.12.; Abschnitt 2; Abschnitte 6 und 7 gegen Zweig `claude/project-thread-xyrk2o`; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
+Stand: 22.12.2026 · geprüft gegen `main` 7801fe52 (Abschnitte 2 bis 6 am Code abgeglichen); davor a74941cb0 (Abschnitt 8 gegen Zweig `claude/project-thread-8vaxn1`, 19.12., Zeilen Bus, USB und Netz gegen Zweig `offen/7.30-fuzz-bus-usb`, 20.12.; Abschnitt 2; Abschnitte 6 und 7 gegen Zweig `claude/project-thread-xyrk2o`; übrige Abschnitte gegen 4eee87dd) · Art: Entscheidung · Gilt: ja
 
 KM Code Craft · Ultar OS v2 · Fassung vom 30.11.2026 · gehört zu [`ARCHITECTURE-DECISION-SECURITY.md`](ARCHITECTURE-DECISION-SECURITY.md)
 
@@ -15,35 +15,34 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 |---|---|
 | Gerät ↔ Netz | Brandmauer im Kern (alles zu), Noise-Kanal im Verbund (Beglaubigung des Verbund-Schlüssels gilt höchstens 90 Tage, OFFEN-PLAN 6.3b: eine kopierte Beglaubigung endet spätestens dann, Kanäle und Relais-Sitzung mit ihr; dazu signiert der Kontodienst jeden Kanal über dessen Handshake-Hash – nach dem ersten solchen Beweis lehnt das Gegenüber eine Kopie ohne Geräteschlüssel ab), E2E bei Anrufen |
 | App ↔ App, App ↔ System | eigene uid je App, keine Kern-Rechte, Zellen (Namensräume), Bus-Richtlinie, Manifest-Berechtigungen |
-| Dienst ↔ Dienst | eigene uid, nur erklärte Rechte, Speichergruppen; Ausnahme: Root-Dienste (S1) |
-| Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX (SMEP/SMAP in der Kern-CI Pflicht), W^X im Kern ohne Dauer-Ausnahme, KPTI auf betroffenen CPUs, Systemaufruf-Filter für Apps und Dienste, geprüfte Systemaufrufe (QEMU-CI 09.12.2026); fehlt: eigene Filterprofile für die ausgenommenen Dienste, Argumentprüfung (OFFEN-PLAN P1.3, 7.13) |
-| Gerät/Firmware ↔ Speicher | IOMMU (VT-d und AMD-Vi): Domäne je Gerät, Interrupt-Remapping, fail-closed; Treiber als Prozesse hinter `/dev/ultar/pci`; Fehlersturm → Bus-Master aus, Treiberprozess beendet, erst nach FLR wieder frei (OFFEN-PLAN 7.27, QEMU 19.12.2026) |
+| Dienst ↔ Dienst | eigene uid, nur erklärte Rechte, Speichergruppen, Systemaufruf-Filter je Dienst; als root nur `ident` und einmalig `firstboot` (dazu PID 1 `ultar-init` mit `Rights::INIT`) |
+| Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX (SMEP/SMAP in der Kern-CI Pflicht), W^X im Kern ohne Dauer-Ausnahme, KPTI auf betroffenen CPUs, Systemaufruf-Filter für Apps und Dienste, geprüfte Systemaufrufe (QEMU-CI 21.12.2026); seit SEC-7 Filter für jeden Dienst und Argumentregeln in Zellen (QEMU/KVM 21.12.2026); fehlt: Argumentregeln für Dienste, Gerät (OFFEN-PLAN P1.3, 7.13) |
+| Gerät/Firmware ↔ Speicher | IOMMU (VT-d und AMD-Vi): Domäne je Gerät, Interrupt-Remapping, fail-closed; Treiber als Prozesse hinter `/dev/ultar/pci` – als Vorgabe nur E610 und abgeschottete LAN-Karten, die übrigen nur mit Schalter, Intel-GPU und NVIDIA im Kern (OFFEN-PLAN 7.24); Fehlersturm → Bus-Master aus, Treiberprozess beendet, erst nach FLR wieder frei (OFFEN-PLAN 7.27, QEMU 19.12.2026) |
 | Herausgeber ↔ Gerät | signierte Pakete und Updates, auf dem Gerät eingebrannte Schlüssel, Startabbilder über Wurzel → Unterschlüssel, Widerrufsliste für Paket-/Store-Schlüssel; fehlt: Offline-Hauptschlüssel – die Wurzel ist bis zur Schlüsselzeremonie des Inhabers der Online-Update-Schlüssel (S6, SECURITY-AUDIT B-01) |
-| Start | A/B mit Rückfall; Ultar-Kern prüft die Systempartition per Verity (signierte `verity.conf`, Wurzel aus dem Slot-Datensatz); Lader prüft Kern und `RESCUE.EFI` (Anhang `UKS2`), Untergrenze in UEFI-Variable mit TPM-Anker, eigene Untergrenze für `RESCUE.EFI`; Secure Boot mit eigenen PK/KEK/db, Authenticode in der Release-Kette; PCR 9 misst Slot, Verity-Wurzel, Kern, Startoptionen (QEMU-CI 09.12.2026, `docs/integration/verity-start.md`, `boot-ab.md`, `secure-boot.md`); fehlt: echte SB-Schlüssel und Einschreiben am Gerät, Versiegeln/Attestierung, Hardware-TPM am Gerät (S7, S8) |
+| Start | A/B mit Rückfall; Ultar-Kern prüft die Systempartition per Verity (signierte `verity.conf`, Wurzel aus dem Slot-Datensatz); Lader prüft Kern und `RESCUE.EFI` (Anhang `UKS2`), Untergrenze in UEFI-Variable mit TPM-Anker, eigene Untergrenze für `RESCUE.EFI`; Secure Boot mit eigenen PK/KEK/db, Authenticode in der Release-Kette; PCR 9 misst Slot, Verity-Wurzel, Kern, Startoptionen (QEMU-CI 21.12.2026, `docs/integration/verity-start.md`, `boot-ab.md`, `secure-boot.md`); eigene Schlüssel am Beelink G1 eingeschrieben (19.12.2026, `STAND.md` 1.1f); Datenschlüssel an PCR 0/2/4/7 + PIN versiegelt (swtpm); fehlt: Versiegelung mit dem TPM des Geräts, Attestierung |
 
 ## 3. Angreifer
 
 | Angreifer | Ziel | Hält heute | Fehlt |
 |---|---|---|---|
-| Netz (fremd) | Dienst übernehmen, Daten abgreifen | Brandmauer, keine offenen Ports, Angriffstest 13/13 (mit halboffenen Verbindungen und RST, N-12) | Root-Dienste mit Netzkontakt: `verbund` (nur Kern-Testplatte); `net` und die Dienstdatei `entwickler` am 04.12. gestrichen; `ultar-sshd` startet der Kern selbst, nur mit Schalter (Abschnitt 6) → S1, S5 |
-| Bösartige oder kompromittierte App | fremde Daten, Kamera/Mikrofon, Ausbruch | uid, Modi, keine Rechte, Zelle, Manifest | Handles statt globaler Rechte (S2), Systemaufruf-Filter (S4) |
+| Netz (fremd) | Dienst übernehmen, Daten abgreifen | Brandmauer: von außen nur der Verbund-Port 47810 (nur für seinen Dienst, nur eingeschaltet) und kurz mDNS-Antworten an den Druckdienst; Angriffstest 13/13 (mit halboffenen Verbindungen und RST, N-12) | ausgehend ist alles erlaubt, was nicht gesperrt ist (kein Default-Deny nach außen); `ultar-sshd` vor der Anmeldung mit Rechten, nur mit Schalter (Abschnitt 6) |
+| Bösartige oder kompromittierte App | fremde Daten, Kamera/Mikrofon, Ausbruch | uid, Modi, keine Rechte, Zelle, Manifest, Systemaufruf-Filter mit Argumentregeln | Handles statt globaler Rechte (S2) |
 | Fremd-App (Android/Windows/Linux) | wie oben, mit großer fremder Codebasis | eigene Zelle (`ultar-foreign`) | wie oben |
 | Helfer/LLM mit falschem Auftrag oder manipuliertem Inhalt | gefährliche Aktion im Namen der Person | eigene uid ohne Rechte, Bestätigung an Werkzeug und Argumente gebunden; Werkzeugausgaben als Daten markiert, nach Daten von außen fragt jede Änderung (P6.7); Prüfprotokoll jedes Schritts in logd, ohne logd keine Änderung (P6.8) – `docs/integration/ultar-agentd.md`, Linux 06.12.2026 | Prüfprotokoll gegen echtes logd und am Gerät; Täuschung des Modells in seinen Worten an die Person bleibt möglich (S5, S7) |
-| Kompromittiertes Gerät oder Firmware (DMA, Modem, USB4) | Kernspeicher lesen/schreiben, mithören | IOMMU V1: Firmware, SMRAM, MMIO geschützt | RAM je Gerät (S3) |
-| Kompromittierter VPS | bösartiges Update oder Paket | Signaturprüfung auf dem Gerät | Schlüssel liegt auf dem VPS → S6 |
-| Physischer Zugriff | System ändern, Daten lesen, alte Version einspielen | Datenverschlüsselung (wo eingerichtet), A/B; `stage0`: Signatur der Verity-Konfiguration und Zähler der Fassung – hält nur auf, wer weder `stage0` noch den Zählerbereich beschreiben kann | Verity in der UEFI-Kette, Rollback-Index in Hardware, Secure Boot (S7, S8) |
+| Kompromittiertes Gerät oder Firmware (DMA, Modem, USB4) | Kernspeicher lesen/schreiben, mithören | IOMMU mit eigener Domäne je Gerät und Interrupt-Remapping (VT-d am G1 belegt, AMD-Vi nur QEMU) | Treiber im Kern (Intel-GPU, NVIDIA, alles ohne Schalter); böse Firmware der Plattform selbst |
+| Kompromittierter Server oder Lieferweg | bösartiges Update oder Paket | Signaturprüfung auf dem Gerät; Server und Portal halten seit 12.12.2026 keine Schlüssel der Lieferung | Online-Schlüssel liegen in der geschützten GitHub-Umgebung, der Update-Schlüssel ist zugleich Wurzel der Startkette → Offline-Wurzel (S6, OFFEN-PLAN 7.26, B32) |
+| Physischer Zugriff | System ändern, Daten lesen, alte Version einspielen | Datenverschlüsselung (vom Installer immer), geprüfte Startkette mit Verity und Untergrenze (UEFI-Variable + TPM-Zähler), Secure Boot, wo eigene Schlüssel eingeschrieben sind; Prüfsumme je Block für `/data` (nur neue Installationen) | Zurücksetzen der ganzen Datenpartition wird nicht erkannt (OFFEN-PLAN P3.6); ohne BIOS-Kennwort lässt sich Secure Boot abschalten (N-13, angenommen) |
 
 ## 4. Geräte
 
 | Gerät | Vertrauensanker | Einschränkung |
 |---|---|---|
-| PC, Beelink GTi15 Ultra | UEFI Secure Boot mit eigenen Schlüsseln möglich, TPM vorhanden | erst nach S8 aktiv |
-| Samsung A30 | keiner (Bootloader offen, kein eigener AVB-Schlüssel) | Verity zeigt Manipulation nur an; harter Schutz nur über Datenverschlüsselung |
+| PC, Beelink GTi15 Ultra | UEFI Secure Boot mit eigenen Schlüsseln, TPM vorhanden | am Beelink G1 am 19.12.2026 eingeschrieben und belegt, seit 20.12. für das Laborabbild abgeschaltet; TPM-Versiegelung nur mit swtpm belegt; ThinkPad nicht eingerichtet |
 
 ## 5. Restrisiken (bleiben)
 
 CPU-Mikrocode und Firmware des Herstellers; Seitenkanäle (Spectre-Familie); Fehler im eigenen Rust-Code des Kerns
-(kleiner durch Auslagerung, nie null); Hersteller-HAL auf dem A30 (`fingerabdruck`, `gnss`); die Person selbst
+(kleiner durch Auslagerung, nie null); die Person selbst
 bestätigt eine schädliche Aktion.
 
 ## 6. Entwickler-Zugang (`ultar-sshd`)
@@ -53,11 +52,11 @@ Stand 10.12.2026 (Behebungsplan 5.1, SECURITY-AUDIT S-03, Zweig `claude/project-
 
 | | |
 |---|---|
-| Was er ist | SSH auf Port 2222. Der lauschende Dienst ist root mit nur `kill_any`, `set_id`, `file_admin` (`Rights::DEVELOPER`); jede Sitzung (Shell, Befehl, SFTP) läuft als uid 851 ohne Kern-Rechte und ohne Zusatzgruppen. Treiber laden, Kern-Partition schreiben, Neustart, Brandmauer und Dienstdateien gehen nur noch an der Gerätekonsole |
+| Was er ist | SSH auf Port 2222. Der lauschende Dienst läuft als uid 850 (nicht root, seit SA-5 14.12.2026) mit nur `kill_any`, `set_id`, `file_admin` (`Rights::DEVELOPER`); jede Sitzung (Shell, Befehl, SFTP) läuft als uid 851 ohne Kern-Rechte und ohne Zusatzgruppen. Treiber laden, Kern-Partition schreiben, Neustart, Brandmauer und Dienstdateien gehen nur noch an der Gerätekonsole |
 | Wer ihn startet | der Kern selbst, nicht `ultar-init`; geführt in `ultar-init/tests/kernel_started.rs` |
 | Wann | in jeder Ausgabe standardmäßig aus; nur mit `an` im versiegelten Ordner `/data/ultar/entwickler` (echter Ordner von uid 850, 0700) oder `/etc/ultar/entwickler` eines Entwicklungsabbilds; `aus` gewinnt; `ultar.entwickler=1` gilt nicht mehr. Ohne Schalter kein Prozess und kein offener Port |
 | Wer hinein darf | nur eingetragene öffentliche Schlüssel (`authorized_keys` 0600 von 850 im versiegelten Ordner; `/etc/ultar/entwickler.keys`); kein Kennwort |
-| Angreifer Netz | Anmeldung 30 s, höchstens 6 Schlüsselversuche und 16 Verbindungen; der Port gilt nur für Sockets von uid 0 (ein anderes Programm kann ihn nicht belegen, ein beendeter Dienst lässt ihn zu). **Restrisiko:** ein Fehler in `russh` vor der Anmeldung träfe einen Prozess mit `kill_any`, `set_id`, `file_admin`; die Trennung des Vor-Anmelde-Teils ist offen |
+| Angreifer Netz | Anmeldung 30 s, höchstens 6 Schlüsselversuche und 16 Verbindungen; der Port gilt nur für Sockets von uid 850 (ein anderes Programm kann ihn nicht belegen, ein beendeter Dienst lässt ihn zu). **Restrisiko:** ein Fehler in `russh` vor der Anmeldung träfe einen Prozess mit `kill_any`, `set_id`, `file_admin`; die Trennung des Vor-Anmelde-Teils ist offen |
 | Angreifer mit gültigem Schlüssel | bekommt eine Sitzung als 851 ohne Rechte: keine Treiber, keine Rohpartitionen, keine Brandmauer, kein Neustart, keine Dienstdateien, keine Schlüsselliste und damit keine Persistenz über die Sitzung hinaus; Abbruch nach 15 min Leerlauf. Er liest, was allgemein lesbar ist, erreicht Dienste auf 127.0.0.1 über Weiterleitung und bei eingeschalteter Fernsteuerung Bildschirm und Eingabe |
 | Angreifer auf dem Gerät | wer als uid 850 oder mit `file_admin` in `/data/ultar/entwickler` schreiben kann, schaltet den Zugang zum nächsten Start ein. Seit 10.12. hat `updated` eine eigene uid (841, Plan 5.6); root bleiben nur `ident` und einmalig `firstboot` |
 | Fernsteuerung | Bildschirmfoto, Tippen, Wischen nur mit `sharing.remote_control`; Bindung an bestätigte Aktionen fehlt (S5) |
@@ -99,7 +98,7 @@ eine Bedrohungsmodell, Abweichungen gelten als Fehler dieses Abschnitts.
 
 | Fläche | Fuzzer / Tor / Test | Offen (Nummer) |
 |---|---|---|
-| Systemaufrufe (Ring 3 → Kern) | `sysfuzz.sh` (Kern-Fuzzer im QEMU), `rechtetest`, `grenztest`, `schutztest` (seit 21.12.2026 auch Priorität fremder Prozesse, NICE/RTPRIO, FSIZE bei `ftruncate`, `PR_SET_SPECULATION_CTRL`), Systemaufruf-Filter für jeden Dienst (seit 21.12.2026 `launcher`/`foreign` mit Profil `cell`) und jede Zelle, Zähler `/proc/ultar/sysfilter` | Argumentprüfung nicht vollständig (7.13); Grenzen `STACK` > 8 MiB, `DATA` (7.15) |
+| Systemaufrufe (Ring 3 → Kern) | `sysfuzz.sh` (Kern-Fuzzer im QEMU), `rechtetest`, `grenztest`, `schutztest` (seit 21.12.2026 auch Priorität fremder Prozesse, NICE/RTPRIO, FSIZE bei `ftruncate`, `PR_SET_SPECULATION_CTRL`), Systemaufruf-Filter für jeden Dienst (seit 21.12.2026 `launcher`/`foreign` mit Profil `cell`) und jede Zelle, Zähler `/proc/ultar/sysfilter` | Argumentregeln nur in Zellen, nicht für Dienste (7.13); Lauf am Gerät (7.13, 7.15) |
 | Geräte-Handle `/dev/ultar/pci` | `pci-griff.sh` (Rechte, Gerätefenster, Konfigurationsschreiben, Abbildungen, DMA, Absturz, DMA-Fehlersturm mit und ohne FLR), `iommu-fehler.sh`, `amd-vi.sh` | Fehlerklassen je Treiber in einem Tor (7.27 b–d) |
 | Bus-Nachrichten (`ultar-busd`) | Unit- und Dienst-Tests (Richtlinie, Identität); Fuzzer `bus` (Rahmen, Umschlag, Routing mit Richtlinie; Herkunft, Berechtigung und Empfänger je Schritt geprüft – Linux 20.12.2026, Zweig `offen/7.30-fuzz-bus-usb`) | Sockel, Anmeldung und Deskriptor-Weitergabe nicht im Fuzzer (nur Tests) |
 | Netz eingehend | Brandmauer `drivers/kernel/firewall` (Host-Tests), `angriff-test.sh` (seit HW-13 auch 3000 halboffene Verbindungen mit RST wie `nmap -sS`, N-12), Fuzzer `netproto`; Fuzzer `netlink` (`rtnl.rs`, `genl.rs`/nl80211 des Kerns mit WLAN-Ereignissen; Antworten je Nachricht und Attribut geprüft – Linux 20.12.2026, kein Fund) | Netlink im Fuzzer über Ersatzteile für Prozess, Warteschlange und WLAN-Karte, nicht im laufenden Kern |

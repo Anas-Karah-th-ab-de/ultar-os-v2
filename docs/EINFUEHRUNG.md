@@ -1,6 +1,6 @@
 # Ultar OS – Einführung in das System
 
-Stand: 19.12.2026 · geprüft gegen `main` 31a11e150 · Art: Einleitung · Gilt: ja
+Stand: 22.12.2026 (Reife und Lieferung in Abschnitt 1 und 8 gegen `main` 7801fe52; übriges 19.12.2026) · geprüft gegen `main` 31a11e150 · Art: Einleitung · Gilt: ja
 
 Diese Einführung erklärt Ultar OS von Grund auf: was es ist, wie es aufgebaut ist, wie es startet, wie man es
 bedient und wo die wichtigen Dateien liegen. Sie ist für alle gedacht, die neu dazukommen – Nutzer, Prüfer und
@@ -51,11 +51,13 @@ Die Grundsätze (aus [`README.md`](../README.md)):
 | Sicherheit vor Funktion | jede App in ihrer Zelle, alles Ausgelieferte signiert, Gefährliches bestätigt die Person im Systemfenster |
 | Belegt statt behauptet | jede Aussage „läuft“ nennt ihre Belegstufe (Gerät, QEMU, Linux, gebaut, unbelegt) |
 
-**Reife.** Die Version im Arbeitsbereich ist 0.9.8 (`Cargo.toml`, `[workspace.package]`); auf dem Gerät steht
-sie unter Einstellungen › Über das System. Ultar OS ist eine Vorabversion: Ziel des Inhabers ist zuerst
+**Reife.** Die Version im Arbeitsbereich ist 0.9.10 (`Cargo.toml`, `[workspace.package]`); auf dem Gerät steht
+sie unter Einstellungen › Über das System. Ausgeliefert ist Release 1 als 0.9.9 (20.12.2026). Was das Produkt
+umfasst, auf welcher Hardware es belegt ist und was es nicht kann, steht in [`README.md`](../README.md), „Produkt und
+Grenzen“. Für den Produktionseinsatz ist es nicht freigegeben: Ziel des Inhabers ist zuerst
 *PRE-PRODUCTION-READY* (alle softwareseitigen Anforderungen, automatisch geprüft), danach die Hardware-Prüfung und
 erst dann *PRODUCTION-READY* ([`OFFEN-PLAN.md`](OFFEN-PLAN.md), Abschnitt „Meilenstein PRE-PRODUCTION-READY“).
-Testrechner sind der Beelink GTi15 Ultra und das Lenovo ThinkPad P1 Gen 3 ([`DRIVER-TARGETS.md`](DRIVER-TARGETS.md)).
+Referenzgerät ist der Beelink GTi15 Ultra; das Lenovo ThinkPad P1 Gen 3 ist zurückgestellt ([`DRIVER-TARGETS.md`](DRIVER-TARGETS.md)).
 
 **Belegstufen**, wie sie in allen Dokumenten stehen:
 
@@ -407,7 +409,8 @@ stateDiagram-v2
 - **Rettung:** Sind beide Slots unbrauchbar, startet das signierte Rettungssystem `\EFI\ULTAR\RESCUE.EFI`.
 - **Apps:** im Ultar Store unter „Aktualisierungen“; **Treiber:** Einstellungen › Treiber und Hardware,
   „Vorherigen zurückholen“.
-- **Lieferung:** Abbilder und Pakete baut und signiert die CI über GitHub Actions mit AWS KMS
+- **Lieferung:** Abbilder und Pakete baut und signiert die CI über GitHub Actions; die
+  Online-Schlüssel liegen in einer geschützten Umgebung, AWS KMS ist nur eine Möglichkeit
   ([`integration/delivery.md`](integration/delivery.md), [`integration/release.md`](integration/release.md)).
 
 ## 9. Wichtige Dateien und Pfade
