@@ -136,7 +136,7 @@ pub fn is_private(path: &str) -> bool {
     path.starts_with(PREFIX) || path == "/\0tmpfs"
 }
 
-fn tree_id(path: &str) -> Option<u64> {
+pub(crate) fn tree_id(path: &str) -> Option<u64> {
     path.strip_prefix(PREFIX)?.split('/').next()?.parse().ok()
 }
 

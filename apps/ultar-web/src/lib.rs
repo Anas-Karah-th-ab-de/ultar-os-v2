@@ -5,9 +5,13 @@
 //! with `ultar-ui` and shown through the compositor (`ultar-surface`). Web pages are rendered by
 //! an engine behind [`engine::WebEngine`]:
 //!
-//! * [`engine::remote::RemoteEngine`] – the WPE WebKit engine host (`external/wpe-webkit`),
-//!   a separate process that runs in its own cell ([`cell`]) with network, without the
-//!   user's files except the downloads folder; frames come through shared memory.
+//! * [`engine::remote::RemoteEngine`] – the engine host `ultar-web-engine` of the engine bundle
+//!   (the Servo host `external/servo-host` on the PC, the WPE WebKit host `external/wpe-host` on the
+//!   TV box), a separate process that runs in its own cell ([`cell`]) **without network** (a private
+//!   loopback; the one way out is the browser's Tor socket) and without the user's files except the
+//!   downloads folder; frames come through shared memory.
+//! * [`engine::reader`] – the reader engine when the host is missing or refuses, and
+//!   [`engine::offline`] when no page can be loaded at all.
 //! * [`engine::test_engine::TestEngine`] – a deterministic in-process engine for headless
 //!   tests (pages are solid colours, history, downloads and permission requests are scripted).
 //!

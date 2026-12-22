@@ -3,6 +3,7 @@
 use crate::mirror;
 use crate::notes::{Notes, PostError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh_calls::NoteRemote;
 use ultar_bus::messages::notify::{
     Dismiss, Dismissed, Invoke, InvokedHint, List, ListReply, NoteOutcome, NoteReply, Post,
@@ -21,6 +22,9 @@ pub struct NotifyService {
     clock: fn() -> u64,
     /// Who is signed in (`session.state`); until it is known the device counts as locked.
     session: Option<SessionState>,
+    /// The lock screen's word (`lock.state`): the signed-in person's screen is locked.
+    /// Unknown until the lock screen first says it (it says it on every lock).
+    screen_locked: Option<bool>,
 }
 
 /// How long the mesh service may take to take one mirrored notification.
@@ -40,13 +44,17 @@ impl NotifyService {
             access,
             clock: wall_ms,
             session: None,
+            screen_locked: None,
         }
     }
 
     /// Nobody is signed in (the sign-in screen), or not known yet: a device that does not
-    /// know is treated as locked, so that nothing private is shown by mistake.
+    /// know is treated as locked, so that nothing private is shown by mistake. A person
+    /// signed in whose screen the lock screen locked counts as locked too
+    /// (`docs/OFFEN-PLAN.md` 6.9).
     fn locked(&self) -> bool {
-        self.session.as_ref().is_none_or(|s| s.user.is_none())
+        let nobody = self.session.as_ref().is_none_or(|s| s.user.is_none());
+        nobody || self.screen_locked == Some(true)
     }
 
     /// Takes a post and publishes it; the id, or the error to answer with.
@@ -155,7 +163,7 @@ impl Service for NotifyService {
     }
 
     fn subscriptions(&self) -> Vec<&'static str> {
-        vec![NoteRemote::TOPIC, SessionState::TOPIC]
+        vec![NoteRemote::TOPIC, SessionState::TOPIC, LockStatus::TOPIC]
     }
 
     fn start(&mut self, _bus: &Bus<'_, Self>) {}
@@ -164,6 +172,10 @@ impl Service for NotifyService {
         if event.topic == NoteRemote::TOPIC {
             if let Ok(note) = event.decode::<NoteRemote>() {
                 self.remote(&note, bus);
+            }
+        } else if event.topic == LockStatus::TOPIC {
+            if let Ok(status) = event.decode::<LockStatus>() {
+                self.screen_locked = Some(status.locked);
             }
         } else if let Ok(state) = event.decode::<SessionState>() {
             self.session = Some(state);

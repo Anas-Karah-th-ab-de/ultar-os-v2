@@ -1,6 +1,8 @@
 //! ATT (Core Vol 3 Part F) and the GATT client steps for HID over GATT (HOGP 1.0) in
 //! boot protocol: find the HID service, its characteristics, switch it to boot protocol,
-//! enable the boot keyboard / boot mouse input notifications. Our own GATT server holds
+//! enable the boot keyboard / boot mouse input notifications; once input runs, the battery
+//! level (Battery Service 0x180F, characteristic 0x2A19) is read once, if the device listed
+//! the service before its HID service. Our own GATT server holds
 //! nothing: every request of the peer is answered "request not supported" (the MTU
 //! exchange with the default 23).
 
@@ -13,6 +15,8 @@ const UUID_HID: u16 = 0x1812;
 const UUID_BOOT_KEYBOARD_IN: u16 = 0x2A22;
 const UUID_BOOT_MOUSE_IN: u16 = 0x2A33;
 const UUID_PROTOCOL_MODE: u16 = 0x2A4E;
+const UUID_BATTERY: u16 = 0x180F;
+const UUID_BATTERY_LEVEL: u16 = 0x2A19;
 const MAX_CHARS: usize = 64;
 
 /// What the client reports.
@@ -31,6 +35,19 @@ pub enum Note {
     Mouse(Vec<u8>),
     /// The device has no usable HID service or refused (ATT error code, 0 = none).
     Failed(u8),
+    /// The battery level in percent (4.2d).
+    Battery(u8),
+}
+
+/// Where reading the battery level stands (only after the input runs).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum BatteryStep {
+    /// Not asked (yet), or done, or the device has none.
+    Idle,
+    /// Characteristics of the battery service asked.
+    Chars,
+    /// The level asked.
+    Read,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -53,6 +70,9 @@ pub struct Hogp {
     next: usize,
     keyboard: Option<u16>,
     mouse: Option<u16>,
+    /// Handle range of the battery service, if listed before the HID service.
+    battery: Option<(u16, u16)>,
+    battery_step: BatteryStep,
 }
 
 fn read_by(op: u8, start: u16, end: u16, uuid: u16) -> Vec<u8> {
@@ -93,6 +113,8 @@ impl Hogp {
             next: 0,
             keyboard: None,
             mouse: None,
+            battery: None,
+            battery_step: BatteryStep::Idle,
         };
         (me, read_by(0x10, 1, 0xFFFF, UUID_PRIMARY))
     }
@@ -112,6 +134,11 @@ impl Hogp {
         }
         if let Some(answer) = serve(pdu) {
             return (vec![answer], vec![]);
+        }
+        if self.phase == Phase::Ready {
+            // after the input runs only the battery is asked; an answer it does not like ends
+            // the battery reading, never the input
+            return self.battery_answer(op, body);
         }
         let step = match (op, self.phase) {
             (0x11, Phase::Services) => self.services(body),
@@ -160,8 +187,12 @@ impl Hogp {
             if end < s || s <= last {
                 return Err(0);
             }
-            if len == 6 && u16::from_le_bytes([e[4], e[5]]) == UUID_HID && self.hid.is_none() {
+            let uuid = (len == 6).then(|| u16::from_le_bytes([e[4], e[5]]));
+            if uuid == Some(UUID_HID) && self.hid.is_none() {
                 self.hid = Some((s, end));
+            }
+            if uuid == Some(UUID_BATTERY) && self.battery.is_none() {
+                self.battery = Some((s, end));
             }
             last = end;
         }
@@ -280,7 +311,52 @@ impl Hogp {
             keyboard: self.keyboard.is_some(),
             mouse: self.mouse.is_some(),
         };
-        Ok((vec![], vec![note]))
+        let mut send = Vec::new();
+        if let Some((s, e)) = self.battery {
+            self.battery_step = BatteryStep::Chars;
+            send.push(read_by(0x08, s, e, UUID_CHARACTERISTIC));
+        }
+        Ok((send, vec![note]))
+    }
+
+    /// An answer while the input runs: the battery service's characteristics, then its level.
+    fn battery_answer(&mut self, op: u8, body: &[u8]) -> (Vec<Vec<u8>>, Vec<Note>) {
+        let step = self.battery_step;
+        self.battery_step = BatteryStep::Idle;
+        match (op, step) {
+            (0x09, BatteryStep::Chars) => {
+                let mut r = Rd(body);
+                if r.u8().ok() != Some(7) {
+                    return (vec![], vec![]);
+                }
+                while let Ok(e) = r.take(7) {
+                    if u16::from_le_bytes([e[5], e[6]]) == UUID_BATTERY_LEVEL {
+                        let value = u16::from_le_bytes([e[3], e[4]]);
+                        let inside = self
+                            .battery
+                            .is_some_and(|(s, end)| (s..=end).contains(&value));
+                        if !inside {
+                            return (vec![], vec![]);
+                        }
+                        self.battery_step = BatteryStep::Read;
+                        let mut read = vec![0x0A];
+                        read.extend_from_slice(&value.to_le_bytes());
+                        return (vec![read], vec![]);
+                    }
+                }
+                (vec![], vec![])
+            }
+            (0x0B, BatteryStep::Read) => match body.first() {
+                Some(&level) if level <= 100 => (vec![], vec![Note::Battery(level)]),
+                _ => (vec![], vec![]),
+            },
+            _ => {
+                // not ours (an error, something unasked): the battery step stays where it was
+                // only if nothing was waiting
+                self.battery_step = if op == 0x01 { BatteryStep::Idle } else { step };
+                (vec![], vec![])
+            }
+        }
     }
 
     fn error(&mut self, body: &[u8]) -> Result<(Vec<Vec<u8>>, Vec<Note>), u8> {

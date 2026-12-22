@@ -76,14 +76,57 @@ fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
     if size <= limit {
         return None;
     }
-    match crate::fs::with_ext4(mount, |x| x.spool_open(&rel).map(|g| (g, x.block_size())))? {
+    match grow(mount, &rel)? {
+        Ok((spool, tail)) => Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(tail), dirty: false, path: Some(String::from(path)), spool: Some(spool) }))),
+        Err(e) => Some(Err(e)),
+    }
+}
+
+/// The file `rel` on the ext4 mount `mount` opened to grow at its end: its spool and the bytes of
+/// its partly filled last block (`Err`: `EIO` unreadable, `EFBIG` it cannot grow piece by piece).
+fn grow(mount: usize, rel: &str) -> Option<Result<(Spooled, Vec<u8>), i64>> {
+    match crate::fs::with_ext4(mount, |x| x.spool_open(rel).map(|g| (g, x.block_size())))? {
         Ok((grown, block)) => {
             let base = grown.size - grown.tail.len() as u64;
-            let spool = Some(Spooled { mount, disk: Some(grown.spool), base, block });
-            Some(Ok(crate::heap::kernel(|| Content { data: Arc::new(grown.tail), dirty: false, path: Some(String::from(path)), spool })))
+            Some(Ok((Spooled { mount, disk: Some(grown.spool), base, block }, grown.tail)))
         }
         Err(e) if e == crate::msg::EXT4_READ => Some(Err(-EIO)),
         Err(_) => Some(Err(-EFBIG)),
+    }
+}
+
+impl Content {
+    /// `fsync` of a file written piece by piece (OFFEN-PLAN 3.9 (b)): what was written so far
+    /// becomes the file on its disk now ([`Content::finish`]: the rest of the tail, the extent tree
+    /// and the inode), and the file is opened again to grow at its end, so later writes go on where
+    /// they stopped. Before, `fsync` stored nothing and the data was durable only at `close`.
+    /// `None`: not such a file (or nothing new since); `Some(false)`: storing failed (`EIO`).
+    fn sync_spooled(&mut self) -> Option<bool> {
+        if self.spool.is_none() || !self.dirty {
+            return None;
+        }
+        let path = self.path.clone()?;
+        let mount = self.spool.as_ref()?.mount;
+        if !self.finish() {
+            return Some(false);
+        }
+        let Some((_, rel)) = crate::fs::ext4_target(&path) else { return Some(false) };
+        match grow(mount, &rel) {
+            Some(Ok((spool, tail))) => {
+                self.spool = Some(spool);
+                self.data = Arc::new(tail);
+                Some(true)
+            }
+            // stored: later writes would start the file anew (the content is in memory no more)
+            _ => Some(false),
+        }
+    }
+}
+
+impl OpenFile {
+    /// See [`Content::sync_spooled`].
+    pub fn sync_spooled(&self) -> Option<bool> {
+        self.content.lock().sync_spooled()
     }
 }
 

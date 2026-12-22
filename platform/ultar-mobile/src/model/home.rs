@@ -78,6 +78,10 @@ pub mod menu {
     pub const NEW_FOLDER: u32 = 6;
     /// Out of its folder.
     pub const OUT: u32 = 7;
+    /// The app's page in the Store (as `apps.app` of the desktop, OFFEN-PLAN 11.15).
+    pub const DETAILS: u32 = 8;
+    /// The Store's removal dialog of the app (apps of the system cannot be removed).
+    pub const REMOVE: u32 = 9;
     /// Into folder n: `INTO + n`.
     pub const INTO: u32 = 100;
 }

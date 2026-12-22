@@ -11,6 +11,22 @@ use crate::launcher::{lock, Launcher};
 use ultar_bus::messages::launcher::Progress;
 use ultar_bus::Client;
 
+/// How often the last part of an installation says that it is still at work.
+pub(crate) const FINISHING_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// While it lives, the last part of an installation is reported ([`Report::finishing`]).
+pub(crate) struct Finishing {
+    stop: Option<std::sync::mpsc::Sender<()>>,
+}
+
+impl Drop for Finishing {
+    fn drop(&mut self) {
+        if let Some(stop) = self.stop.take() {
+            let _ = stop.send(());
+        }
+    }
+}
+
 /// The share `done` of `of` in percent (0–100).
 pub(crate) fn share(done: u64, of: u64) -> u8 {
     let percent = u128::from(done.min(of)) * 100 / u128::from(of.max(1));
@@ -60,6 +76,38 @@ impl Report {
         Some(percent)
     }
 
+    /// The last part begins: the program is moved into place and the state written. Nothing
+    /// of it is counted, so the share stays at 100 – but a step goes out now and then every
+    /// [`FINISHING_EVERY`] until the returned guard is dropped, so whoever follows sees that
+    /// the launcher is still at work (OFFEN-PLAN 2.6a (2): a long move no longer looks like a
+    /// launcher that does not answer).
+    pub(crate) fn finishing(&mut self) -> Finishing {
+        self.last = Some(100);
+        let Some(bus) = self.bus.clone() else {
+            return Finishing { stop: None };
+        };
+        let step = Progress {
+            package: self.package.clone(),
+            app: self.app.clone(),
+            percent: 100,
+        };
+        let (stop, stopped) = std::sync::mpsc::channel::<()>();
+        let beat = move || loop {
+            let _ = bus.publish_unconfirmed(&step);
+            match stopped.recv_timeout(FINISHING_EVERY) {
+                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                _ => return,
+            }
+        };
+        let spawned = std::thread::Builder::new()
+            .name("launcher-finishing".into())
+            .stack_size(64 * 1024)
+            .spawn(beat);
+        Finishing {
+            stop: spawned.ok().map(|_| stop),
+        }
+    }
+
     fn at(&mut self, percent: u8) {
         let (Some(percent), Some(bus)) = (self.rise(percent), &self.bus) else {
             return;
@@ -107,5 +155,7 @@ mod tests {
         // without a bus nothing is sent and nothing fails
         report.checked(1, 1);
         report.unpacked(1, 1);
+        drop(report.finishing());
+        assert_eq!(report.rise(100), None);
     }
 }

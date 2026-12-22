@@ -28,6 +28,9 @@ on:
       apps:
         description: "apps: only these (crate, binary or short name, space-separated; empty = all of apps.list)"
         default: ""
+      remove:
+        description: "apps: take these apps out of the store (app ids, space-separated; built into the delivery, so the approval covers it)"
+        default: ""
       model:
         description: "models: id of a manifest in tools/release/models (its parts go on sticks: model-stick.sh)"
         default: ""
@@ -158,6 +161,7 @@ jobs:
     env:
       KIND: ${{ inputs.kind }}
       APPS: ${{ inputs.apps }}
+      ULTAR_STORE_REMOVE: ${{ inputs.remove }}
       MODEL: ${{ inputs.model }}
       RUNTIME: ${{ inputs.runtime }}
       EDITION: ${{ inputs.edition }}

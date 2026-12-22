@@ -7,6 +7,9 @@
 //                             descriptor, appends twice (the second time onto a partly filled
 //                             last block); ends with "GROSSDATEI: ANGEHAENGT"
 //   grossdatei verify-append <dir>  reads the grown file back, ends with "GROSSDATEI: ALLES OK"
+//   grossdatei sync <dir>     appends, fsync, appends more, prints "GROSSDATEI: SYNCHRON" and waits:
+//                             the machine is stopped, the fsynced part must be on the disk (3.9 (b))
+//   grossdatei verify-sync <dir>  reads the file back with the fsynced part
 //   grossdatei offen <dir>    appends without closing, prints "GROSSDATEI: OFFEN" and waits: the
 //                             machine is stopped hard, and the file must be what it was before
 // Also checked: the size while writing, and that writing into the middle, cutting and mapping
@@ -204,12 +207,29 @@ static int do_open(const char *path) {
   for (;;) sleep(1000);
 }
 
+// fsync of a file written piece by piece stores what was written so far (OFFEN-PLAN 3.9 (b)): an
+// append, fsync, more bytes without fsync, then the machine is stopped while the descriptor is open
+#define ADD_SYNC_MORE ((uint64_t)7 * MB + 3)
+static int do_sync(const char *path) {
+  int fd = open(path, O_WRONLY | O_APPEND);
+  if (fd < 0) return printf("GROSSDATEI: FEHLER open with O_APPEND: %s\n", strerror(errno)), 1;
+  if (!put(fd, GROWN, ADD_OPEN)) return 1;
+  if (fsync(fd) != 0) return printf("GROSSDATEI: FEHLER fsync: %s\n", strerror(errno)), 1;
+  if (size_of(-1, path) != GROWN + ADD_OPEN) return printf("GROSSDATEI: FEHLER size after fsync: %lld\n", (long long)size_of(-1, path)), 1;
+  if (!put(fd, GROWN + ADD_OPEN, ADD_SYNC_MORE) || size_of(fd, 0) != GROWN + ADD_OPEN + ADD_SYNC_MORE) return 1;
+  printf("GROSSDATEI: SYNCHRON\n");
+  fflush(stdout);
+  for (;;) sleep(1000);
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei write|verify|append|verify-append|offen <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "write") == 0) return do_write(path);
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
+  if (strcmp(argv[1], "sync") == 0) return do_sync(path);
+  if (strcmp(argv[1], "verify-sync") == 0) return do_verify(path, GROWN + ADD_OPEN);
   return do_verify(path, strcmp(argv[1], "verify-append") == 0 ? GROWN : BASE);
 }

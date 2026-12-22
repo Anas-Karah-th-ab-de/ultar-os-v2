@@ -1,6 +1,6 @@
 # Verbund: Anrufe, Ton und Hinweise zwischen Geräten (C2/C3)
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Linux (Tests mit nachgestellter Leitung und nachgestelltem Klang über echte lokale Sockets; auf echten Geräten nichts gelaufen)
+Stand: 21.12.2026 (gesperrter Bildschirm, 6.9: Zweig `offen/fn6-verbund-netz`, Linux) / 05.12.2026 · geprüft gegen `main` 4eee87dd (6.9: `main` 93c369e mit dem Zweig) · Beleg: Linux (Tests mit nachgestellter Leitung und nachgestelltem Klang über echte lokale Sockets; auf echten Geräten nichts gelaufen)
 
 ## Zweck
 
@@ -78,8 +78,12 @@ Handy (Gastgeber)                                  Schreibtisch (Gast)
 * **Herein**: Dringlichkeit wird auf `Normal` begrenzt, Absender `mesh`, der Hinweis nennt
   das Quellgerät (`desk.note.mirror.title`, `.locked`).
 * **Gesperrt** heißt hier: kein angemeldeter Benutzer (`session.state.user == None`) oder
-  unbekannt. Es gibt keinen Bus-Zustand für „Bildschirm gesperrt, Benutzer angemeldet“;
-  dieser Fall wird deshalb **nicht** erkannt.
+  unbekannt, **oder** der Sperrbildschirm meldet die Sitzung als gesperrt (`lock.state`, seit
+  21.12.2026; `ultar-notifyd` abonniert es, Regel in `bus-policy.toml`). Solange `lock.state`
+  nach der Anmeldung nicht gesagt wurde, entscheidet `session.state` allein (der Sperrbildschirm
+  meldet jedes Sperren). Beleg Linux: `ultar-notifyd` `tests/mirror.rs`
+  (`locked_screen_hides_it_again`: angemeldet und gesperrt → `HideOnLocked` erscheint nicht, der
+  andere ohne Inhalt; entsperrt → Inhalt wieder), Gegenprobe ohne die Sperre → rot.
 
 ### Schreibtisch-Oberfläche
 
@@ -130,4 +134,3 @@ einem laufenden Anruf und senkt die Medien dabei um 15 dB. Start mit `--there-si
 * siehe OFFEN-PLAN 6.2 – zwei echte Geräte (koppeln, echtes Netz); daran hängt jeder Lauf dieser Funktionen.
 * siehe OFFEN-PLAN 7.4 – Anruf-Bildschirm gegen den echten Anrufdienst.
 * siehe OFFEN-PLAN 6.8 – Verbund-Anrufe: Echo, Qualität, Bedienung.
-* siehe OFFEN-PLAN 6.9 – Hinweise spiegeln: „Bildschirm gesperrt, Benutzer angemeldet“ wird nicht erkannt.
