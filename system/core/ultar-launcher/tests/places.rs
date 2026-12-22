@@ -47,7 +47,14 @@ fn setup(tag: &str) -> (World, std::sync::Arc<ultar_launcher::launcher::Launcher
         .map(|a| a.uid)
         .unwrap();
     if common::root() {
-        for path in ["", "Notes", "Notes/a.txt", "Notes/pw", ".config", ".config/secret"] {
+        for path in [
+            "",
+            "Notes",
+            "Notes/a.txt",
+            "Notes/pw",
+            ".config",
+            ".config/secret",
+        ] {
             std::os::unix::fs::lchown(data.join(path), Some(uid), Some(uid)).unwrap();
         }
     }

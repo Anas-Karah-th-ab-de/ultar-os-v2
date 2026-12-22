@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-21 · checked against `main` 93c369e (the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before 2026-12-11 `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e (the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before 2026-12-11 `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -205,6 +205,19 @@ over the bus (`src/file_gate.rs`; launcher side `ultar-launcher/src/handover.rs`
 
 What the mesh can do with it: read the one file a ticket was made for, or write the one new file. It cannot
 list, cannot open a neighbour, cannot write to a file that exists, and cannot name a file itself.
+
+### A paired device as a place in Files (`src/browse.rs`, `src/browse_service.rs`; OFFEN-PLAN 9.6c, B34)
+
+The read contract between two devices (`ultar_bus::messages::mesh_browse`). Files here calls
+`mesh.peer_list {device, path}` (answered with `{ok, listing}`, at most 8 s) and `mesh.peer_fetch {device, path}`
+(`{asked}`); only Files holds these calls by name (the shell and Settings reach them through `mesh.*`).
+
+| | |
+|---|---|
+| Asking | Only a paired device that is linked now (`Node::browse`, `Node::fetch`); the path is at most 33 plain names, none hidden (`path_ok`). Frames `Browse {id, path}` and `Fetch {id, path}` in the encrypted channel |
+| Answering | `Node::frame` passes these frames only from a paired device whose key is proven. The mesh there reaches no file: it asks its launcher (`launcher.peer_list`, `launcher.peer_ticket` with the asking device's id), which answers only from the shares the person there made for **exactly that device** (`ultar-launcher.md`, "The file broker"). Without `--files launcher` nothing is shared. The listing goes back as `Browsed {id, ok, items}`, cut until it fits one frame |
+| A fetched file | The answering device makes the ticket into an ordinary file offer (`send_file`) and announces it first (`Fetched {id, offer}`). Here the announced offer – and only that one, once, within 30 s – is taken without the question and without the other device's right "Send files here", because the person here asked for it; it arrives like any sent file (part file, size and SHA-256, the folder for received files) and is opened with its default app. Any other offer is asked as before |
+| Older devices | They ignore the new frames (`Frame::Unknown`); Files says that the device did not answer |
 
 ### A file is sent only when the person chose it
 
@@ -471,7 +484,6 @@ real devices.
 - see OFFEN-PLAN 6.4 – "continue there": dialog on the receiving side, browser, Ultar Office, unsaved changes.
 - see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel on the device; real services; nothing is lent in the image.
 - see OFFEN-PLAN 6.6 – an image without the mesh.
-- see OFFEN-PLAN 9.6c – mesh devices as a place in Files.
 - see OFFEN-PLAN 5.12.
 - see OFFEN-PLAN 6.11.
 - see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
