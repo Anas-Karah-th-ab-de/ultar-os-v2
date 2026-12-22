@@ -49,23 +49,32 @@ def sign_in_button(w, h):
 
 
 def start_card(w, h):
-    """The start surface's card (view/start.rs card_rect): APPS_WIDTH (640) wide but 16 from either side,
-    centred, its bottom SHEET_BOTTOM (64) above the screen's bottom, as high as the screen allows up to
-    MAX_HEIGHT (720) with 32 left above it; (x0, y0, x1, y1)."""
+    """The room of the start surface's card (view/start.rs card_rect): APPS_WIDTH (640) wide but 16 from either
+    side, centred, its bottom SHEET_BOTTOM (64) above the screen's bottom, at most as high as the screen
+    allows up to MAX_HEIGHT (720) with 32 left above it - a page with less content makes a lower card;
+    (x0, y0, x1, y1)."""
     card_w = min(640, w - 2 * 16)
     card_h = max(0, min(h - 64 - 32, 720))
     x, y = (w - card_w) // 2, h - 64 - card_h
     return (x, y, x + card_w, y + card_h)
 
 
-def start_all_button(w, h):
-    """The start surface's "All apps" button (view/start_parts.rs pinned, head): inside the card (start_card)
-    padding 24, the search field (`target_pointer_min` high), gap 16, then the head row (a quiet button as
-    high) with the button at the end edge (Arabic: left). The click is a button's height inside its start
-    (on the snapshot start-ar-dark.png, 1440x900, that is on the button's words)."""
+def start_all_button(screen):
+    """The start surface's "All apps" button (view/start_parts.rs pinned, head), or None while the card is not
+    drawn. The card is as high as its page (view/start.rs build), so its top is found on the screen: its
+    search field has the focus, the field's light ring is the first row that is light over most of the
+    field's width. Under the field (`target_pointer_min` high) come the gap 16 and the head row (a quiet
+    button as high) with the button at the end edge (Arabic: left); the click is a button's height inside
+    its start."""
     pointer = _SIZE["target_pointer_min"]
-    x, y, _, _ = start_card(w, h)
-    return (x + 24 + pointer, y + 24 + pointer + 16 + pointer // 2)
+    x0, y0, x1, y1 = start_card(screen.w, screen.h)
+    x0, x1 = x0 + 24, x1 - 24
+    for y in range(y0, y1):
+        row = y * screen.w * 3
+        light = sum(sum(screen.px[row + x * 3:row + x * 3 + 3]) > 540 for x in range(x0, x1, 4))
+        if light * 4 >= (x1 - x0) * 0.8:
+            return (x0 + pointer, y + pointer + 16 + pointer // 2)
+    return None
 
 
 # The app grid replaces the start page's sections inside the card (the search field, the footer and the card
@@ -144,10 +153,11 @@ def open_all_apps(vm, m, before):
     if not pos:
         return False, before
     vm.click(*pos["start"])
-    ok, home = m.wait_for(vm, "start-home", lambda x: x.diff(before, work(vm)) > 0.1, 30)
+    ok, home = m.wait_for(vm, "start-home",
+                          lambda x: x.diff(before, work(vm)) > 0.1 and start_all_button(x) is not None, 30)
     if not ok:
         return False, home
-    vm.click(*start_all_button(*vm.size))
+    vm.click(*start_all_button(home))
     card = start_card(*vm.size)
     return m.wait_for(vm, "allapps", lambda x: x.diff(home, card) > ALLAPPS_CHANGED, 30)
 
