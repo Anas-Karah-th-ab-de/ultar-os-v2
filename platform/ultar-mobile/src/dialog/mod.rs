@@ -69,7 +69,8 @@ impl DialogBuilt {
 pub enum Choice {
     /// Run these effects.
     Effects(Vec<DialogEffect>),
-    /// Take the password out of the field and check it.
+    /// Take the password out of the field and check it (or the number typed for a Bluetooth
+    /// device: `Dialogs::passkey_wanted`).
     Submit,
 }
 
@@ -93,7 +94,9 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
         (DialogClick::MoreTime, Some(Question::Keep { .. })) => {
             return Choice::Effects(d.more_time(now_ms))
         }
-        (DialogClick::Authenticate, Some(Question::Authenticate(_))) => return Choice::Submit,
+        (DialogClick::Authenticate, Some(Question::Authenticate(_) | Question::BtPair(_))) => {
+            return Choice::Submit
+        }
         _ => return Choice::Effects(Vec::new()),
     };
     Choice::Effects(d.answer(answer))

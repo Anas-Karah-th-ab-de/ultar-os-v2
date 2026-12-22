@@ -49,7 +49,8 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
   Anmelde-Teil eines Zugangspunkts (WPA2/WPA3), der AP-Modus im WLAN-Treiber (4.3f) und Bus/Einstellung.
 * Ton: der Bus kennt eine Ausgabe und eine Aufnahme für alle. T2 (Standard- und Kommunikationsgerät, Gerät je App)
   ist nicht gebaut. Die Schritte T3–T6 sind in diesem Repository **nicht definiert** (nur als Namen im
-  Projektdokument geführt). USB-Audio-Klasse 2.0 wird nicht gebunden.
+  Projektdokument geführt). USB-Audio-Klasse 2.0 wird seit 21./22.12.2026 gebunden (Taktquellen, 16/24/32 Bit; Rückmeldung asynchroner
+  Ausgaben nur im USB-Treiberprozess), nur mit Rechner-Tests belegt (`usb-treiber.md`).
 
 ## Prüfung
 
@@ -72,6 +73,6 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 * siehe OFFEN-PLAN 8.2b – N4–N6.
 * siehe OFFEN-PLAN 8.1 – Hotspot (N7), nicht begonnen.
 * siehe OFFEN-PLAN 8.2c – Ton T2 und folgende.
-* siehe OFFEN-PLAN 4.1a/4.1b – Mikrofonwahl speichern, USB-Audio-Klasse 2.0.
+* siehe OFFEN-PLAN 4.1a – Mikrofonwahl speichern (4.1b USB-Audio-Klasse 2.0: Erledigt, Gerätetest entfällt).
 * siehe OFFEN-PLAN 1.2b – zwei Netze und Ton-Ausgabe am Gerät prüfen.
 * siehe OFFEN-PLAN 4.3m – Kabel und WLAN zugleich am Gerät (SSH gestört).

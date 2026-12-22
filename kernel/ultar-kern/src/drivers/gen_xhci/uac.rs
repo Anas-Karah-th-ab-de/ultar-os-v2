@@ -181,7 +181,7 @@ fn keep(d: &mut Dir, i: usize, got: usize) {
     // bytes into it and the transfer is queued again only after this copy.
     let wire =
         unsafe { core::slice::from_raw_parts(d.pages[i] as *const u8, got.min(d.packet_max())) };
-    let frames = conv::from_wire(wire, d.choice.alt.channels);
+    let frames = conv::from_wire_as(wire, d.choice.alt.channels, d.choice.alt.subslot);
     let mut system = Vec::new();
     d.resampler.run(&frames, &mut system);
     let mut bytes = Vec::new();
@@ -554,7 +554,7 @@ pub fn write(id: u64, data: &[u8]) -> Result<usize, UacError> {
     d.resampler
         .run(&conv::frames_of(&data[..take * SYSTEM_FRAME]), &mut card);
     let mut wire = Vec::new();
-    conv::to_wire(&card, d.choice.alt.channels, &mut wire);
+    conv::to_wire_as(&card, d.choice.alt.channels, d.choice.alt.subslot, &mut wire);
     d.queue.extend(wire);
     Ok(take * SYSTEM_FRAME)
 }

@@ -410,7 +410,7 @@ impl Host {
         if asked {
             self.cmd(
                 op::IO_CAPABILITY_REPLY,
-                &[&a.bytes[..], &[self.cfg.io as u8, 0, 0x05]].concat(),
+                &[&a.bytes[..], &[classic_io(self.cfg.io), 0, 0x05]].concat(),
             );
         } else {
             self.cmd(
@@ -438,5 +438,14 @@ impl Host {
             kind: self.kind_of(&addr),
         };
         self.store_bond(bond);
+    }
+}
+
+/// The IO capability told over BR/EDR, which knows no keyboard+display (Core Vol 4 Part E
+/// §7.1.29): display + yes/no instead.
+fn classic_io(io: super::smp::Io) -> u8 {
+    match io {
+        super::smp::Io::KeyboardDisplay => 1,
+        other => other as u8,
     }
 }

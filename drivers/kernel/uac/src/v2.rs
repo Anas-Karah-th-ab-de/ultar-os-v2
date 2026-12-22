@@ -14,7 +14,9 @@
 //!    answer ([`parse_ranges`]) into the rates of an [`Alt`] – the same type 1.0 uses, so the
 //!    choice of format and the driver after it stay the same.
 //!
-//! Only PCM (format type I, 16-bit subslots, one or two channels) is taken, like 1.0.
+//! Only PCM (format type I, one or two channels) is taken, like 1.0, in subslots of 2 bytes (16
+//! bit), 3 bytes (24 bit) or 4 bytes (24 or 32 bit). An asynchronous output names its feedback
+//! endpoint, which tells how fast the card wants the frames (`pace::feedback_rate`).
 
 use crate::desc::{Alt, CLASS_AUDIO, SUB_STREAMING};
 use alloc::vec::Vec;
@@ -89,6 +91,10 @@ pub struct Stream {
     pub channels: u8,
     /// The clock it runs on.
     pub clock: Clock,
+    /// Bytes of a sample (2, 3 or 4).
+    pub subslot: u8,
+    /// The feedback endpoint of an asynchronous output (address, packet size, interval).
+    pub feedback: Option<(u8, u16, u8)>,
 }
 
 /// One entity of the audio control interface that leads to a clock.
@@ -213,8 +219,14 @@ struct Reading {
     terminal: Option<u8>,
     pcm: bool,
     channels: u8,
-    bits_ok: bool,
+    subslot: u8,
     ep: Option<(u8, u16, u8)>,
+    feedback: Option<(u8, u16, u8)>,
+}
+
+/// Subslot and bit resolution of PCM that is taken: 16 in 2 bytes, 24 in 3 or 4, 32 in 4.
+fn subslot_ok(subslot: u8, bits: u8) -> bool {
+    matches!((subslot, bits), (2, 16) | (3, 24) | (4, 24) | (4, 32))
 }
 
 /// Every usable 2.0 alternate setting of the configuration descriptor `cd`, with its clock.
@@ -242,13 +254,19 @@ pub fn streams(cd: &[u8]) -> Vec<Stream> {
             }
             // bFormatType 1, bSubslotSize, bBitResolution
             AS_FORMAT_TYPE if d.len() >= 6 && d[3] == 1 => {
-                cur.bits_ok = d[4] == 2 && d[5] == 16;
+                cur.subslot = if subslot_ok(d[4], d[5]) { d[4] } else { 0 };
             }
             _ => {}
         },
         // isochronous data endpoint (not a feedback endpoint)
         DT_ENDPOINT if cur.streaming && d.len() >= 7 && d[3] & 0x33 == 1 && cur.ep.is_none() => {
             cur.ep = Some((d[2], u16::from_le_bytes([d[4], d[5]]), d[6]));
+        }
+        // isochronous feedback endpoint (usage bits 5:4 = 01), towards the host
+        DT_ENDPOINT if cur.streaming && d.len() >= 7 && d[3] & 0x33 == 0x11 && d[2] & 0x80 != 0 => {
+            cur.feedback = cur
+                .feedback
+                .or(Some((d[2], u16::from_le_bytes([d[4], d[5]]), d[6])));
         }
         _ => {}
     });
@@ -258,7 +276,7 @@ pub fn streams(cd: &[u8]) -> Vec<Stream> {
 
 /// Ends the alternate setting being read: kept if it is usable PCM with an endpoint and a clock.
 fn finish(cur: &mut Reading, out: &mut Vec<Stream>, controls: &[u8], entities: &[(u8, Entity)]) {
-    let usable = cur.streaming && cur.pcm && cur.bits_ok && (1..=2).contains(&cur.channels);
+    let usable = cur.streaming && cur.pcm && cur.subslot != 0 && (1..=2).contains(&cur.channels);
     if let (true, Some((ep, mps, interval)), Some(terminal), true) =
         (usable, cur.ep, cur.terminal, out.len() < MAX_ALTS)
     {
@@ -279,6 +297,9 @@ fn finish(cur: &mut Reading, out: &mut Vec<Stream>, controls: &[u8], entities: &
                 interval,
                 channels: cur.channels,
                 clock,
+                subslot: cur.subslot,
+                // only an output follows a feedback endpoint
+                feedback: cur.feedback.filter(|_| ep & 0x80 == 0),
             });
         }
     }
@@ -401,6 +422,8 @@ pub fn with_rates(stream: &Stream, rates: Vec<u32>) -> Option<Alt> {
         continuous: false,
         rate_control: stream.clock.programmable,
         clock: Some(stream.clock),
+        subslot: stream.subslot,
+        feedback: stream.feedback,
     })
 }
 
