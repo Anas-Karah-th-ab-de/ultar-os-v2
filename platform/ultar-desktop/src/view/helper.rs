@@ -14,8 +14,8 @@ use ultar_ui::geom::Size;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
-use ultar_ui::tokens::{ColorRole, Space, TypeSize};
+use ultar_ui::text::{Overflow, Weight};
+use ultar_ui::tokens::{size, ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{
     Badge, Button, ButtonVariant, Icon, IconButton, InfoBar, Label, SearchField, Tabs, Text, Tone,
@@ -78,7 +78,7 @@ fn brain_label(d: &Desktop, now: &Brain) -> Label {
 
 fn muted(label: Label) -> Text {
     Text::new(label)
-        .spec(TextSpec::new(TypeSize::S13))
+        .spec(TextSpec::new(TypeSize::S13).overflow(Overflow::Wrap))
         .color(ColorRole::TextMuted)
 }
 
@@ -86,7 +86,8 @@ fn head(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     let helper = &d.overview.helper;
     let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
     let row = view.ui.add(card, row)?;
-    view.ui.add(row, Icon::new(IconId::Spark))?;
+    view.ui
+        .add(row, Icon::new(IconId::Spark).color(ColorRole::AccentText))?;
     let title = Text::new(Label::key("desk.helper.title"))
         .spec(TextSpec::new(TypeSize::S17).weight(Weight::Semibold));
     view.ui.add_sized(row, title, Sizing::grow(1))?;
@@ -156,12 +157,44 @@ fn off(view: &mut View, card: NodeId) -> Result<(), UiError> {
     Ok(())
 }
 
+/// Example requests of an empty conversation (catalog keys): one tap fills the field.
+pub const SUGGESTIONS: [&str; 3] = [
+    "desk.helper.suggest.open",
+    "desk.helper.suggest.battery",
+    "desk.helper.suggest.dark",
+];
+
+/// How much of the conversation a too tall sheet keeps, fullest first: requests shown, and
+/// whether the earlier ones are listed. The field is at the bottom and must stay on screen.
+const DENSITY: [(usize, bool); 3] = [(SHOWN, true), (1, true), (1, false)];
+
 /// Builds the sheet; returns the view and where its surface goes.
+///
+/// Read from top to bottom like a conversation: what was asked and answered, then the field
+/// at the bottom, where the sheet is anchored.
 pub fn build(
     d: &Desktop,
     look: Look,
     screen: Size,
     tr: &Translator,
+) -> Result<(View, Placement), UiError> {
+    let mut built = assemble(d, look, screen, tr, DENSITY[0])?;
+    for density in &DENSITY[1..] {
+        // the surface starts on the screen: nothing of the sheet is cut off
+        if built.1.offset.1 >= -((screen.h - size::BAR_HEIGHT) as i32) {
+            break;
+        }
+        built = assemble(d, look, screen, tr, *density)?;
+    }
+    Ok(built)
+}
+
+fn assemble(
+    d: &Desktop,
+    look: Look,
+    screen: Size,
+    tr: &Translator,
+    (shown, list_earlier): (usize, bool),
 ) -> Result<(View, Placement), UiError> {
     let helper = &d.overview.helper;
     super::card_sheet(look, screen, WIDTH, tr, geometry::sheet, |view, card| {
@@ -171,25 +204,41 @@ pub fn build(
         }
         // the language model (board HelperModelSheet): while the helper has none of its own
         super::helper_model::card(view, card, helper)?;
-        ask(view, card, helper)?;
+        if list_earlier {
+            helper_steps::earlier(view, card, helper, shown)?;
+        }
+        if helper.turns.is_empty() {
+            welcome(view, card)?;
+        }
+        let from = helper.turns.len().saturating_sub(shown);
+        for t in &helper.turns[from..] {
+            helper_steps::turn(view, card, t, tr)?;
+        }
         if !helper.may_act() {
             let bar = InfoBar::new(Tone::Neutral, Label::key("desk.helper.acts.off"))
                 .message(Label::key("desk.helper.acts.off.text"));
             view.ui.add(card, bar)?;
         }
-        if helper.turns.is_empty() {
-            view.ui.add(card, muted(Label::key("desk.helper.empty")))?;
-        }
-        let from = helper.turns.len().saturating_sub(SHOWN);
-        for t in &helper.turns[from..] {
-            helper_steps::turn(view, card, t, tr)?;
-        }
-        helper_steps::earlier(view, card, helper, SHOWN)
+        ask(view, card, helper)
     })
 }
 
-/// The request on top (UI plan §3.4): the field with Send, then how it is meant.
+/// An empty conversation: what the helper is for and a few requests to start with.
+fn welcome(view: &mut View, card: NodeId) -> Result<(), UiError> {
+    view.ui.add(card, muted(Label::key("desk.helper.empty")))?;
+    let list = view.ui.add(card, Flex::column().gap(Space::S8))?;
+    for (i, key) in SUGGESTIONS.iter().enumerate() {
+        let chip = Button::new(Label::key(*key)).icon(IconId::Spark);
+        let id = view.ui.add(list, chip)?;
+        view.mark(id, Target::HelperSuggest(i));
+    }
+    Ok(())
+}
+
+/// The composer at the bottom: how the request is meant, the field with Send, and the look
+/// at the screen.
 fn ask(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
+    modes(view, card, helper)?;
     let row = Flex::row().cross(CrossAlign::Center).gap(Space::S8);
     let row = view.ui.add(card, row)?;
     let field = SearchField::new(Label::key("desk.helper.field"))
@@ -201,14 +250,15 @@ fn ask(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
     let send = view.ui.add(row, send)?;
     view.ui.set_disabled(send, helper.busy())?;
     view.mark(send, Target::HelperSend);
-    look(view, card, helper)?;
-    modes(view, card, helper)
+    look(view, card, helper)
 }
 
 /// "What is on the screen?" with what it does: the helper looks once, after the person
 /// allowed it in the system dialog; system windows and the keyboard stay black.
 fn look(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> {
-    let button = Button::new(Label::key("desk.helper.look")).icon(IconId::Shot);
+    let button = Button::new(Label::key("desk.helper.look"))
+        .variant(ButtonVariant::Quiet)
+        .icon(IconId::Shot);
     let button = view.ui.add(card, button)?;
     view.ui
         .set_disabled(button, helper.busy() || helper.incognito)?;

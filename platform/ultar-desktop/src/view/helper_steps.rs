@@ -9,12 +9,12 @@ use crate::model::helper::{verdict, Helper, Live, Turn};
 use ultar_bus::messages::agent::{Step, StepOutcome};
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
-use ultar_ui::layout::{CrossAlign, Flex, Sizing};
+use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
 use ultar_ui::paint::TextSpec;
-use ultar_ui::text::Weight;
+use ultar_ui::text::{Overflow, TextAlign, Weight};
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Badge, Button, Icon, InfoBar, Label, Text, Tone};
+use ultar_ui::widgets::{Badge, Button, Card, Icon, InfoBar, Label, Text, Tone};
 
 /// Earlier requests listed under the open one (the whole log is in Settings).
 pub const EARLIER: usize = 5;
@@ -121,21 +121,51 @@ fn live(view: &mut View, list: NodeId, live: &Live, tr: &Translator) -> Result<(
     Ok(())
 }
 
-/// One request: what was asked, every step, then the running row or the answer.
+fn bubble() -> Flex {
+    Flex::column()
+        .gap(Space::S8)
+        .padding(Padding::symmetric(Space::S16, Space::S12))
+}
+
+/// One request: what was asked as the person's bubble at the end side, then one card with
+/// every step and the running row or the answer.
 pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Result<(), UiError> {
     let asked: String = turn.asked.chars().take(200).collect();
-    let asked =
-        Text::new(Label::data(&asked)).spec(TextSpec::new(TypeSize::S15).weight(Weight::Semibold));
-    view.ui.add(card, asked)?;
-    let list = view.ui.add(card, Flex::column().gap(Space::S4))?;
-    for s in &turn.steps {
-        step(view, list, s, tr)?;
+    let asked = Text::new(Label::data(&asked))
+        .spec(
+            TextSpec::new(TypeSize::S15)
+                .weight(Weight::Semibold)
+                .overflow(Overflow::Wrap),
+        )
+        .align(TextAlign::End);
+    // indented from the start and aligned to the end: the person's side of the conversation
+    let indent = Padding {
+        start: Some(Space::S32),
+        ..Padding::default()
+    };
+    let line = view.ui.add(card, Flex::column().padding(indent))?;
+    let own = Card {
+        raised: true,
+        ..Card::new().flex(bubble())
+    };
+    let own = view.ui.add(line, own)?;
+    view.ui.add(own, asked)?;
+    let live_now = Helper::live(turn);
+    if turn.steps.is_empty() && turn.said.is_none() && live_now.is_none() {
+        return Ok(());
     }
-    match (&turn.said, Helper::live(turn)) {
-        (Some(said), _) => {
-            view.ui.add(card, Text::new(label_of(said, tr)))?;
+    let reply = view.ui.add(card, Card::new().flex(bubble()))?;
+    if !turn.steps.is_empty() {
+        let list = view.ui.add(reply, Flex::column().gap(Space::S4))?;
+        for s in &turn.steps {
+            step(view, list, s, tr)?;
         }
-        (None, Some(now)) => live(view, list, &now, tr)?,
+    }
+    match (&turn.said, live_now) {
+        (Some(said), _) => {
+            view.ui.add(reply, Text::new(label_of(said, tr)))?;
+        }
+        (None, Some(now)) => live(view, reply, &now, tr)?,
         (None, None) => {}
     }
     Ok(())
