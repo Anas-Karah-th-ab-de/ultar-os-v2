@@ -322,6 +322,19 @@ def remote(medium, target, other, prefix, tpm):
         vm.end()
     if sha(other) != before:
         return "the other disk was changed"
+    return spec_left(medium)
+
+
+def spec_left(medium):
+    """Register N-16: the password of the spec is gone from the medium (anywhere on it), its line is a comment of the
+    same length and the rest of the spec is still there. The value is never printed."""
+    with open(medium, "rb") as f:
+        data = f.read()
+    if PASSWORD.encode() in data:
+        return "the password of the spec is still on the medium (N-16)"
+    at = data.find(b"require = ultar-data\nuser = anas\n")
+    if at < 0 or b"\n#" + b" " * (len("password = " + PASSWORD) - 1) + b"\n" not in data[at:at + 512]:
+        return "the spec on the medium was not blackened in place (N-16)"
     return None
 
 

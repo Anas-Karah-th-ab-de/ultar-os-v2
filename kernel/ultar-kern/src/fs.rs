@@ -996,8 +996,8 @@ pub fn device_of(path: &str) -> u64 {
     }
 }
 
-/// Mode (with file type), owner and group as stored on disk – ext4 only; `None` for a path that is
-/// not on an ext4 file system (FAT has no owners) or that the RAM layer covers.
+/// Mode (with file type), owner and group as stored on disk (ext4) or fixed for the installation
+/// medium's files; `None` for any other path not on ext4 (FAT has no owners) or that the RAM layer covers.
 pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     if tmpfs::is_private(path) || ram_has(path) {
         return None;
@@ -1006,6 +1006,10 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match mnt {
         Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
+        // the installation medium's files (`Fat::overwrite`): root's and the installer's group, nobody
+        // else's – the installer (uid 840) blackens the password of the remote installation's spec, and
+        // on the installed system a stick left in does not show the spec to local users (N-16)
+        Mnt::Fat(f) if f.overwrite => f.lookup(&path[p.len().min(path.len())..]).filter(|e| !e.0).map(|_| (0o100660, 0, crate::rawpart::INSTALLER_ID)),
         Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => None,
     }
 }
