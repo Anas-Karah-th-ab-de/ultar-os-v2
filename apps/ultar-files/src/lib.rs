@@ -25,6 +25,7 @@ pub mod glance;
 pub mod i18n;
 pub mod jobs;
 pub mod model;
+pub mod outer;
 pub mod overview;
 pub mod panes;
 pub mod pick;

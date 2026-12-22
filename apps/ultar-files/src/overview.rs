@@ -22,6 +22,8 @@ pub enum Page {
     Device,
     /// The hits of a search everywhere (`files.scope`).
     Found,
+    /// The person's shares (`files.shared`, OFFEN-PLAN 9.5).
+    Shared,
 }
 
 /// How full one storage is (`files.volume`).
@@ -63,7 +65,7 @@ pub fn show(s: &mut State, page: Page) -> Vec<Effect> {
     s.selected.clear();
     match page {
         // the storages (on a phone the start page shows them too) and the hits are read anew
-        Page::Device | Page::Found | Page::Start => vec![Effect::Reload],
+        Page::Device | Page::Found | Page::Start | Page::Shared => vec![Effect::Reload],
         Page::Folder => Vec::new(),
     }
 }

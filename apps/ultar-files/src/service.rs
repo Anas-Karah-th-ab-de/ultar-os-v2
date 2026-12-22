@@ -4,6 +4,9 @@
 //! tests use [`Fake`].
 
 pub mod bus;
+pub mod places;
+
+pub use places::{Area, AreaKind, FakePlaces, ItemKind, Listed, PlacesEvent, PlacesPort, Share};
 
 use std::collections::VecDeque;
 

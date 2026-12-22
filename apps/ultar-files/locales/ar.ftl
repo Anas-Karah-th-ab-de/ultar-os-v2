@@ -331,3 +331,40 @@ files.cmd.pin = تثبيت في البداية
 files.cmd.unpin = إلغاء التثبيت من البداية
 files.notice.pinned = ثُبّت «{name}» في البداية
 files.notice.unpinned = لم يعد «{name}» مثبَّتاً
+# المناطق المعزولة والمشاركات والأجهزة المقترنة كأماكن (OFFEN-PLAN 9.5، 9.6c)
+files.place.area = منطقة معزولة
+files.place.peer = جهاز مقترن
+files.areas = المناطق المعزولة
+files.areas.hint = تحفظ التطبيقات من الأنظمة الأخرى ملفاتها منفصلة. افتراضياً ترى ملفات كل تطبيق فقط.
+files.areas.none = لا يوجد تطبيق مثبَّت له منطقة معزولة.
+files.areas.origin = الملفات من منطقة معزولة تحمل مصدرها
+files.areas.origin_hint = لا تُشغَّل من هنا أبداً. انسخها بالنسخ واللصق أو افتحها؛ تذهب نسخة إلى التنزيلات. كل وصول يُسجَّل.
+files.area.all = عرض كل البيانات
+files.area.all.name = عرض كل بيانات المناطق
+files.area.asking = بانتظار مسؤول في حوار النظام…
+files.area.app_files = ملفات التطبيق
+files.area.all_data = كل البيانات
+files.area.linux = برنامج Linux
+files.area.windows = برنامج Windows
+files.area.android = تطبيق Android
+files.area.app = تطبيق
+files.shared = المجلدات المشتركة
+files.shared.hint = ما شاركته مع تطبيق أو جهاز مقترن. تحصل التطبيقات على نسخة للقراءة فقط؛ إنهاء المشاركة يحذفها فوراً.
+files.shared.none = لا شيء مشترك.
+files.shared.with = مشترك مع {target}
+files.shared.stop = إيقاف مشاركة «{name}»
+files.cmd.share = مشاركة مع
+files.notice.imported = {count ->
+    [zero] لم يُنسخ أي ملف
+    [one] نُسخ ملف واحد
+    [two] نُسخ ملفان
+    [few] نُسخت {count} ملفات
+    [many] نُسخ {count} ملفًا
+   *[other] نُسخ {count} ملف
+}
+files.notice.fetching = يُجلب «{name}» من الجهاز
+files.notice.fetch_failed = تعذّر جلب «{name}»
+files.notice.all_refused = لا تُعرض كل البيانات: لم يؤكد أي مسؤول ذلك
+files.notice.shared = تمت المشاركة
+files.notice.unshared = انتهت المشاركة
+files.notice.share_failed = تعذّرت المشاركة

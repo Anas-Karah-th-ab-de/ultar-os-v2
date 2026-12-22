@@ -76,7 +76,7 @@ fn grid(
         b.mark(id, Target::Item(name.clone()));
         b.item_nodes.push((id, name.clone()));
         ui.set_context_menu(id, Some(item_menu(s)))?;
-        ui.set_draggable(id, !s.in_trash())?;
+        ui.set_draggable(id, !s.in_trash() && !s.folder.area.is_outer())?;
         if file_kind(&item.entry) == crate::model::FileKind::Folder {
             ui.set_drop_target(id, true)?;
         }
@@ -184,6 +184,9 @@ fn entry(cmd: Command) -> MenuItem {
 
 /// The menu of the selected items.
 pub fn item_menu(s: &State) -> Menu {
+    if s.folder.area.is_outer() {
+        return super::outer::item_menu(s);
+    }
     if s.in_trash() {
         return Menu::new(vec![
             entry(Command::Restore),
@@ -229,6 +232,13 @@ pub fn item_menu(s: &State) -> Menu {
         };
         items.insert(2, MenuItem::new(Command::Pin.id(), Label::key(key)));
     }
+    more_entries(s, &mut items);
+    Menu::new(items)
+}
+
+/// The entries of the item menu after the editing ones: archives, "Send to ▸", "Share with ▸",
+/// formatting a drive.
+fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
     // an archive is unpacked into a new folder; anything can be packed into a zip
     let one_archive =
         matches!(s.selected.as_slice(), [n] if crate::fs::archive::format_of(n).is_some());
@@ -243,11 +253,15 @@ pub fn item_menu(s: &State) -> Menu {
         let at = items.len() - 1;
         items.insert(at, send);
     }
+    // one item of the person's areas for an app or a paired device (OFFEN-PLAN 9.5)
+    if let Some(share) = super::outer::share_entry(s) {
+        let at = items.len() - 1;
+        items.insert(at, share);
+    }
     // in the folder of a removable drive: erase and format it
     if crate::update_jobs::drive_shown(s).is_some() {
         items.push(entry(Command::Format).separated());
     }
-    Menu::new(items)
 }
 
 /// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
@@ -286,6 +300,10 @@ fn send_entry(s: &State) -> Option<MenuItem> {
 
 /// The menu of the folder background.
 pub fn folder_menu(s: &State) -> Menu {
+    if s.folder.area.is_outer() {
+        let all = Command::SelectAll;
+        return Menu::new(vec![MenuItem::new(all.id(), Label::key(all.key()))]);
+    }
     if s.in_trash() {
         let mut empty = entry(Command::EmptyTrash).danger();
         if s.items.is_empty() {

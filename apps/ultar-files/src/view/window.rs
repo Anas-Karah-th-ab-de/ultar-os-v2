@@ -147,7 +147,7 @@ fn pages(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<(), UiEr
             b.mark(id, target);
         }
     }
-    Ok(())
+    super::outer::sidebar(ui, b, list, s)
 }
 
 /// The two sides beside each other, the other side where it stood (F6 keeps the places).
@@ -196,6 +196,7 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
         crate::overview::Page::Start => Some("files.start"),
         crate::overview::Page::Device => Some("files.device"),
         crate::overview::Page::Found => Some("files.found"),
+        crate::overview::Page::Shared => Some("files.shared"),
         crate::overview::Page::Folder => None,
     };
     if let Some(key) = title {

@@ -25,6 +25,8 @@
 //! | `launcher.history` / `rollback` | calls (`rollback`: installer only) | – | `ultar-launcher` |
 //! | `launcher.job_run` / `job_stop` | calls (the mesh only) | – | `ultar-launcher` |
 //! | `launcher.progress` | topic | no | `ultar-launcher` |
+//! | `launcher.place_areas` / `place_list` / `place_open` / `place_unlock` / `place_lock` / `share_add` / `share_list` / `share_remove` | calls (Files only) | – | `ultar-launcher`, the file broker (see [`launcher`], OFFEN-PLAN 9.5) |
+//! | `launcher.peer_list` / `peer_ticket` | calls (the mesh only) | – | `ultar-launcher`: what is shared with a paired device |
 //! | `launcher.locales` | topic | no | `ultar-launcher` (a language pack came or went) |
 //! | `foreign.inspect` / `install` / `list` / `set_choices` / `remove` / `runtime_state` / `runtime_update` | calls | – | service for apps from other systems (`ultar-foreign`) |
 //! | `foreign.progress` / `foreign.changed` | topics | no | `ultar-foreign` |
@@ -101,6 +103,7 @@
 //! | `mesh.think` / `mesh.models` | calls | – | device mesh (lending the language model, see [`mesh_model`]) |
 //! | `mesh.received` | topic | no | a file arrived from a paired device (see [`mesh_received`]) |
 //! | `mesh.inbox` / `set_inbox` | calls | – | the folder for received files, chosen in Settings (see [`mesh_received`]) |
+//! | `mesh.peer_list` / `peer_fetch` | calls (Files only) | – | device mesh: what a paired device shares, read through its mesh (see [`mesh_browse`], OFFEN-PLAN 9.6c) |
 //! | `mesh.act` | call | – | device mesh (the helper of a paired device acts there, see [`mesh_remote`]) |
 //! | `llm.state` | topic | yes | language-model service (see [`llm`]) |
 //! | `llm.complete` | call | – | language-model service |
@@ -169,6 +172,7 @@ mod launcher_files;
 mod launcher_history;
 mod launcher_jobs;
 mod launcher_own;
+mod launcher_places;
 mod launcher_space;
 pub mod llm;
 pub mod llm_cloud;
@@ -176,6 +180,7 @@ pub mod lock;
 pub mod log;
 pub mod media;
 pub mod mesh;
+pub mod mesh_browse;
 pub mod mesh_calls;
 pub mod mesh_dialog;
 pub mod mesh_media;

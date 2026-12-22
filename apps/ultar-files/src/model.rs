@@ -310,6 +310,8 @@ pub struct Outside {
     /// The paired devices a file can be sent to right now (`mesh.state`: paired,
     /// connected, keeping files) – the submenu of "Send to device".
     pub devices: Vec<crate::service::Device>,
+    /// The separated areas, "show all data" and the shares (`crate::outer`).
+    pub outer: crate::outer::Outer,
 }
 
 /// The search in the folder: the text and what matches it.

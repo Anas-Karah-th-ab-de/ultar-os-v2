@@ -10,7 +10,14 @@ impl App {
     pub(crate) fn reload_pages(&mut self) {
         let s = &mut self.state;
         match s.sides.over.page {
-            Page::Device | Page::Start => s.sides.over.storages = overview::storages(&self.fs, s),
+            Page::Device | Page::Start => {
+                s.sides.over.storages = overview::storages(&self.fs, s);
+                // the separated areas of "This device" may have changed (an app installed)
+                if s.sides.over.page == Page::Device {
+                    s.outside.outer.areas = self.ports.places.areas();
+                }
+            }
+            Page::Shared => s.outside.outer.shares = self.ports.places.shares(),
             Page::Found => {
                 let roots = overview::roots(s);
                 s.sides.over.found = overview::everywhere(&self.fs, &roots, &s.search.query);

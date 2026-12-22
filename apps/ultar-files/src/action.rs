@@ -91,6 +91,18 @@ pub enum Target {
     Scope,
     /// "Activate" on the other side (`files.side`).
     ActivateSide,
+    /// A separated area (`files.area`): its index in `Outer::areas`.
+    Area(usize),
+    /// The switch "Show all data" (`files.area.all`).
+    AllData,
+    /// "Shared folders" (`files.shared`).
+    SharedPage,
+    /// A paired device as a place (`files.peer`): its index in `Outside::devices`.
+    PeerPlace(usize),
+    /// A share on the page "Shared folders": shows the shared item.
+    Share(usize),
+    /// "Stop sharing" beside share `index`.
+    Unshare(usize),
 }
 
 /// Commands of the context menus and shortcuts.
@@ -143,6 +155,9 @@ pub enum Command {
     Glance,
     /// Pin the selected folder to the start page, or unpin it.
     Pin,
+    /// "Share with ▸": the apps and paired devices are the entries of the submenu
+    /// (`crate::outer::SHARE_APP`, `SHARE_DEVICE` + index).
+    ShareWith,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
@@ -155,7 +170,7 @@ pub const SEND_DRIVE: u32 = 2000;
 
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 23] = [
+    pub const ALL: [Command; 24] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -179,6 +194,7 @@ impl Command {
         Command::OpenInTab,
         Command::Glance,
         Command::Pin,
+        Command::ShareWith,
     ];
 
     /// Menu item id.
@@ -217,6 +233,7 @@ impl Command {
             Command::Format => "files.cmd.format",
             Command::SendToDevice => "files.cmd.send_to_device",
             Command::Pin => "files.cmd.pin",
+            Command::ShareWith => "files.cmd.share",
         }
     }
 }
@@ -275,6 +292,8 @@ pub enum Effect {
     StartApp(String),
     /// Picker: answer the request with this place (`None`: cancelled) and close.
     Picked(Option<Loc>),
+    /// Work with the separated areas, the shares or a paired device (`crate::outer`).
+    Outer(crate::outer::Want),
     /// Offer the file the person chose to a paired device of the mesh.
     SendToDevice {
         /// The file.

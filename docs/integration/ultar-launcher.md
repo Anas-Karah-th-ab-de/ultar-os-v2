@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -416,6 +416,40 @@ right:
 The choice itself is an ordinary Files window (`pick`, answered through `picked`). Contracts, callers and rules:
 [file-picker.md](file-picker.md), [ultar-bus.md](ultar-bus.md), [ultar-mesh.md](ultar-mesh.md) ("Files through the
 launcher"). The shared client helper is `platform/ultar-pick`.
+
+### The file broker: separated areas and shares (`src/places/`, OFFEN-PLAN 9.5, decision B34)
+
+The launcher is the one service with rights over the apps' user ids (`id_window`), so the file broker
+("Dateivermittler" of `docs/DATEIEN-EXPLORER-PLAN.md`) lives here and not in a second service with the same
+rights. Contract: `ultar_bus::messages::launcher` (`launcher_places.rs`). Nothing of another user id is ever bound
+into a running cell; the broker gives out one listing or one open descriptor at a time, never a path or a folder.
+
+| Call | Who (shipped policy, pseudo method) | What |
+|---|---|---|
+| `place_areas {}` | Files (`launcher.places`) | `{areas: [{app, kind: linux\|windows\|android\|app}], all_seconds}` – every installed Store app and app from another system; system apps are no separated area |
+| `place_list {app, folders, all}` | Files (`launcher.places`) | `{items: [{name, kind, size, modified}]}` (≤ 5000, sorted) |
+| `place_open {app, folders, name, all}` | Files (`launcher.places`) | `{name, size}` + one `O_RDONLY` descriptor (`pass_fd`) of a regular file |
+| `place_unlock {}` / `place_lock {}` | Files (`launcher.places`) | `{seconds}` – "show all data": the system dialog asks an administrator (`launcher.confirm.places_all`, a grant for exactly that subject, as for the Store's changes); open for that caller for 600 s, or ended |
+| `share_add {place, target}` | Files (`launcher.places` + `launcher.choice`) | `{id}` – `place` a `files://` file or folder of the person's areas (not the trash, not a drive), `target` `app:<id>` or `mesh:<device>`; a folder for an app from another system asks an administrator first (`launcher.confirm.share_folder`) |
+| `share_list {}` / `share_remove {id}` | Files (`launcher.places`) | `{shares: [{id, place, folder, target, since}]}` / `{removed}` |
+| `peer_list {device, path}` / `peer_ticket {device, path}` | the mesh (`launcher.files`) | what is shared with that device (the shared items by their shown names, below a shared folder its items) / a ticket for one shared file, redeemed with `file_send` |
+
+Rules, each checked per access (`places/walk.rs`): the app's data directory is opened below `data_root` without
+following a link and must belong to the app's user id (`core.owner`, the launcher's own id where ids cannot be
+switched); every folder on the way and every listed or opened item must belong to that id too – an item of
+another owner is neither listed nor opened; names are plain (no `/`, not `.`/`..`), at most 32 folders deep; without
+`all` no hidden name is listed or walked through; a link is listed as a link and never followed or opened; a file
+is opened `O_NONBLOCK` and must be a regular file. Each access is logged (`launcher.place.list`, `.open`, `.all`,
+`.share`, `.unshare`, `.peer_list`, `.peer_open`: caller, area, all, given – never a file's name).
+
+A share for an app is a **read-only copy** in `Freigegeben/` of the app's data (`places/copy.rs`): made with
+`O_EXCL`/`mkdirat` below a folder opened without following a link, hidden items and links left out, at most 1000
+files, 16 levels and 1 GiB (what does not fit is left out), files `0400`, folders `0500`, given to the app's id;
+ending the share removes the copy at once (`places/shares.rs`). The table of shares is kept in
+`state_dir/shares` (one line per share, written atomically, `0600`; a line that does not read is dropped). A share
+for a paired device copies nothing: that device's mesh asks with `peer_list`/`peer_ticket` and gets only what is
+shared with exactly its id. Read-and-write shares are not offered: a copy cannot write back, and binding the
+person's folder into a running cell is what B34 rules out.
 
 ### Computing jobs of the device mesh (`src/jobs.rs`)
 

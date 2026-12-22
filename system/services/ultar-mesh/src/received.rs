@@ -30,6 +30,36 @@ impl Node {
         vec![send(peer, Frame::Answer { id, accept: false })]
     }
 
+    /// Whether `peer`'s offer `id` may be asked about here (`Some(fetched)`): its right,
+    /// room for the file, a fitting place, not too many open. A file this device asked for (a
+    /// paired device as a place in Files) needs no right of the other device to send here and
+    /// is taken without a question (`fetched`) – the person here asked for it.
+    fn admits(
+        &mut self,
+        peer: &str,
+        id: u64,
+        app: &str,
+        file: Option<&FileMeta>,
+        uri: Option<&str>,
+        now: Instant,
+    ) -> Option<bool> {
+        let fetched =
+            app.is_empty() && file.is_some() && self.offers.fetches.take_announced(peer, id, now);
+        let right = if app.is_empty() {
+            Right::Files
+        } else {
+            Right::Handoff
+        };
+        let open = self.offers.received.values().filter(|r| r.peer == peer);
+        let stores = file.is_none() || self.config.capabilities.contains(&Capability::Files);
+        let uri_fine = uri.is_none_or(handoff::uri_ok);
+        let ok = (fetched || self.allows(peer, right))
+            && stores
+            && uri_fine
+            && open.count() < MAX_PENDING;
+        ok.then_some(fetched)
+    }
+
     pub(crate) fn on_offer(&mut self, peer: &str, frame: Frame, now: Instant) -> Vec<Effect> {
         let Frame::Offer {
             id,
@@ -42,18 +72,9 @@ impl Node {
         else {
             return Vec::new();
         };
-        let right = if app.is_empty() {
-            Right::Files
-        } else {
-            Right::Handoff
-        };
-        let open = self.offers.received.values().filter(|r| r.peer == peer);
-        let stage = handoff::stage_from(&stage);
-        let stores = file.is_none() || self.config.capabilities.contains(&Capability::Files);
-        let uri_fine = uri.as_deref().is_none_or(handoff::uri_ok);
-        let (Some(stage), true) = (
-            stage,
-            self.allows(peer, right) && stores && uri_fine && open.count() < MAX_PENDING,
+        let (Some(stage), Some(fetched)) = (
+            handoff::stage_from(&stage),
+            self.admits(peer, id, &app, file.as_ref(), uri.as_deref(), now),
         ) else {
             return Self::refuse(peer, id);
         };
@@ -86,6 +107,9 @@ impl Node {
                 deadline: now + Duration::from_secs(ASK_SECONDS),
             },
         );
+        if fetched {
+            return self.answer(local, true, now).1;
+        }
         vec![Effect::Incoming(incoming)]
     }
 

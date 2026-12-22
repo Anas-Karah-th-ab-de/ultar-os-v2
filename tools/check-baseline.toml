@@ -870,11 +870,6 @@ count = 2
 
 [[entry]]
 rule = "size"
-path = "apps/ultar-files/src/view/items.rs"
-count = 1
-
-[[entry]]
-rule = "size"
 path = "apps/ultar-office/src/bin/udoc.rs"
 count = 1
 

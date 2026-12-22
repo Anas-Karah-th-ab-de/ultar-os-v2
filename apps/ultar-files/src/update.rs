@@ -4,11 +4,11 @@
 use crate::action::{Command, Effect, Target};
 use crate::fs::copy::Policy;
 use crate::fs::{AreaId, FsError, Kind, Loc};
-use crate::model::{file_kind, Dialog, FileKind, JobKind, Notice, SortKey, State, ViewMode};
+use crate::model::{file_kind, Dialog, FileKind, JobKind, SortKey, State, ViewMode};
 use ultar_i18n::collation::collation_key;
 use ultar_ui::event::{ActionKind, Key, Modifiers};
 
-pub use crate::update_jobs::{ejected, job_done};
+pub use crate::update_jobs::{ejected, job_done, notice_of};
 use crate::update_pages::{page_action, send_drive, send_target};
 pub use crate::update_pages::{send_drives, send_to_device, sendable};
 
@@ -91,6 +91,9 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
         return effects;
     }
     if let Some(effects) = page_action(s, target, kind) {
+        return effects;
+    }
+    if let Some(effects) = crate::outer::action(s, target, kind) {
         return effects;
     }
     match (target, kind) {
@@ -229,6 +232,9 @@ pub fn select(s: &mut State, names: Vec<String>) {
 
 /// Opens an item: a folder here, a file with its default app (`launcher.start`).
 pub fn open_item(s: &mut State, name: &str) -> Vec<Effect> {
+    if let Some(effects) = crate::outer::open(s, name) {
+        return effects;
+    }
     let Some(item) = s.item(name).cloned() else {
         return Vec::new();
     };
@@ -350,22 +356,11 @@ fn background_job(s: &mut State, p: &ultar_bus::messages::foreign::Progress) -> 
     true
 }
 
-/// A notice about one item (no undo).
-pub fn notice_of(key: &'static str, name: &str) -> Notice {
-    notice(key, 1, name, false)
-}
-
-pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) -> Notice {
-    Notice {
-        key,
-        count: count as i64,
-        name: name.to_owned(),
-        undo,
-    }
-}
-
 /// A command of a menu or shortcut.
 pub fn command(s: &mut State, cmd: Command) -> Vec<Effect> {
+    if let Some(effects) = crate::outer::command(s, cmd) {
+        return effects;
+    }
     let sel = s.selection();
     let busy = s.job.is_some();
     match cmd {

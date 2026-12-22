@@ -29,6 +29,7 @@ pub fn folder_label(loc: &Loc) -> Label {
     match (&loc.area, loc.name()) {
         (_, Some(name)) => Label::data(name),
         (AreaId::Drive(d), None) => Label::key_with("files.place.drive", &[("name", d)]),
+        (AreaId::Separate(app), None) => Label::data(&crate::outer::app_name(app)),
         (area, None) => Label::key(area.label_key()),
     }
 }
