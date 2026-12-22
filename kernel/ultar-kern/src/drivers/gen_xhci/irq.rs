@@ -1,15 +1,21 @@
-//! Interrupts of the xHCI host controllers: instead of looking at the event ring every 250 µs
-//! while somebody uses keyboard or mouse, the controller says when the ring has entries (MSI-X or
-//! MSI, interrupter 0, moderated to one interrupt per 250 µs). The handler acknowledges and
-//! takes the input reports at once.
+//! Interrupts of the xHCI host controllers (4.7b, second design): the controller says when its
+//! event ring has entries (MSI-X or MSI, interrupter 0, moderated to one interrupt per 250 µs).
+//! The handler only acknowledges (USBSTS.EINT, IMAN.IP), notes "announced" and wakes the waiting
+//! programs; the reports are taken only by core 0's tick (`timer_pump`), the same path as without
+//! an interrupt. The first design took the reports in the handler (`pump_input` in interrupt
+//! context) and froze the Beelink as soon as the pointer moved (04.12.2026).
 //!
-//! The polling stays as the safety net: the timer still looks at the ring at every tick, and if
-//! it keeps finding reports that no interrupt announced, the interrupts are not trusted any more
-//! and the fast polling is back (see [`delivers`]).
+//! Whether the interrupt keeps its word is counted by `ultar_zeiger::unterbrechung::Waechter`:
+//! reports found at a tick with an announced interrupt are a delivery, reports found without one
+//! (after interrupts came at all) were missed. Fast polling while somebody types or points stays
+//! (the reading happens at the tick); it is not switched off by deliveries any more.
+//!
+//! Switched on only with `USE_INTERRUPT` in `gen_xhci.rs` (off until a device run shows the second
+//! design does not freeze: `docs/OFFEN-PLAN.md` 4.7b).
 
 use super::{r32, w32};
 use crate::pci::PciDev;
-use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
 /// USBCMD bit: interrupter enable. USBSTS bit: event interrupt (write 1 to clear).
@@ -20,22 +26,36 @@ const IMAN: u64 = 0x20;
 const IMOD: u64 = 0x24;
 /// Moderation interval in units of 250 ns: 250 µs.
 const IMOD_250US: u32 = 1000;
-/// Reports found by the timer without an interrupt before the interrupts count as broken.
-const MISSED_MAX: u32 = 3;
-/// An interrupt-delivered report counts as "now" for this long.
-const FRESH_MS: u64 = 500;
 
 /// Vector, operational registers, run-time registers of each controller with an interrupt.
 static REGS: Mutex<alloc::vec::Vec<(u8, u64, u64)>> = Mutex::new(alloc::vec::Vec::new());
 static COUNT: AtomicU64 = AtomicU64::new(0);
-static COUNT_AT_TIMER: AtomicU64 = AtomicU64::new(0);
-static MISSED: AtomicU32 = AtomicU32::new(0);
-/// When an interrupt last delivered an input report (uptime ms; 0: never).
-static LAST_DELIVERY: AtomicU64 = AtomicU64::new(0);
+/// An interrupt came since the last tick took the reports (set by the handler, taken by the tick).
+static ANNOUNCED: AtomicBool = AtomicBool::new(false);
+/// Some controller got its interrupt.
+static SET_UP: AtomicBool = AtomicBool::new(false);
+/// What the interrupts did so far (only the tick touches it).
+static WATCH: Mutex<ultar_zeiger::unterbrechung::Waechter> =
+    Mutex::new(ultar_zeiger::unterbrechung::Waechter::new());
 
-/// Interrupts taken, and reports the timer found without one.
-pub fn counts() -> (u64, u32) {
-    (COUNT.load(Ordering::Relaxed), MISSED.load(Ordering::Relaxed))
+/// Interrupts taken, ticks they brought reports to, and reports the tick found without one.
+pub fn counts() -> (u64, u64, u32) {
+    let (delivered, missed) = WATCH.try_lock().map(|w| w.zahlen()).unwrap_or((0, 0));
+    (COUNT.load(Ordering::Relaxed), delivered, missed)
+}
+
+/// The line of `/proc/ultar/geraet`: `xhci-irq=aus` (switched off), `xhci-irq=keine` (on, but no
+/// controller got one) or `xhci-irq=<interrupts> <delivered> <missed>`.
+pub fn line(on: bool) -> alloc::string::String {
+    if !on {
+        return alloc::string::String::from("xhci-irq=aus\n");
+    }
+    // no lock here: the handler only tries its lock and would leave an interrupt unacknowledged
+    if !SET_UP.load(Ordering::Relaxed) {
+        return alloc::string::String::from("xhci-irq=keine\n");
+    }
+    let (n, delivered, missed) = counts();
+    alloc::format!("xhci-irq={n} {delivered} {missed}\n")
 }
 
 /// Gives the started controller an interrupt (its ring is polled as before when this fails).
@@ -52,6 +72,7 @@ pub(super) fn setup(d: &PciDev, op: u64, rt: u64) -> Result<u8, &'static str> {
         return Err(e);
     }
     REGS.lock().push((vector, op, rt));
+    SET_UP.store(true, Ordering::Relaxed);
     w32(rt + IMOD, IMOD_250US);
     w32(rt + IMAN, r32(rt + IMAN) | 0b11);
     w32(op, r32(op) | CMD_INTE);
@@ -62,30 +83,22 @@ fn on_interrupt(vector: u8) {
     let Some(regs) = REGS.try_lock() else { return };
     let Some(&(_, op, rt)) = regs.iter().find(|r| r.0 == vector) else { return };
     drop(regs);
+    // acknowledge and wake - nothing else here: no controller lock, no ring, no reports
     w32(op + 4, STS_EINT);
     w32(rt + IMAN, r32(rt + IMAN) | 1);
     COUNT.fetch_add(1, Ordering::Relaxed);
-    let before = crate::input::last_report();
-    super::pump_input();
-    if crate::input::last_report() != before {
-        LAST_DELIVERY.store(crate::arch::uptime_ms().max(1), Ordering::Relaxed);
-    }
+    ANNOUNCED.store(true, Ordering::Release);
+    crate::proc::device_wake();
 }
 
-/// The timer's look at the input devices (every tick of core 0). Finds it reports although no
-/// interrupt came since its last look, the interrupt missed them.
+/// The tick's look at the input devices (every tick of core 0): the only place reports are taken.
 pub fn timer_pump() {
+    let announced = ANNOUNCED.swap(false, Ordering::Acquire);
     let before = crate::input::last_report();
     super::pump_input();
-    let count = COUNT.load(Ordering::Relaxed);
-    let quiet = COUNT_AT_TIMER.swap(count, Ordering::Relaxed) == count;
-    if count > 0 && quiet && crate::input::last_report() != before {
-        MISSED.fetch_add(1, Ordering::Relaxed);
+    let new = crate::input::last_report() != before;
+    if let Some(mut w) = WATCH.try_lock() {
+        w.takt(announced, COUNT.load(Ordering::Relaxed), new, crate::arch::uptime_ms());
     }
 }
 
-/// Whether input reports arrive by interrupt right now: then nobody has to poll fast.
-pub fn delivers() -> bool {
-    let t = LAST_DELIVERY.load(Ordering::Relaxed);
-    t != 0 && MISSED.load(Ordering::Relaxed) < MISSED_MAX && crate::arch::uptime_ms().saturating_sub(t) < FRESH_MS
-}

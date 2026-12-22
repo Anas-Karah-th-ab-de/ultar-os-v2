@@ -313,4 +313,13 @@ fn progress_of_an_installation(world: &World, store: &Client) {
     let first = &heard[0];
     assert!(first.percent <= 50 && first.app.is_empty(), "{first:?}");
     assert_eq!(heard.last().map(|p| p.app.as_str()), Some("store.good"));
+    // OFFEN-PLAN 2.6a (2): moving the program into place and writing the state is a step of
+    // its own – the caller hears it after the unpacking (at 100, not counted again)
+    let finishing = steps
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("the last part is reported");
+    assert_eq!(
+        (finishing.percent, finishing.app.as_str()),
+        (100, "store.good")
+    );
 }

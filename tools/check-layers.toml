@@ -141,12 +141,14 @@ crates = ["system/hal/ultar-hal", "system/hal/ultar-hal-system", "system/hal/ult
 # DMA rings (no_std, no unsafe); the RTL8168 driver process checks its receive descriptors with them.
 # ultar-iwl-pcie: the hardware half of the Intel Wi-Fi driver (no_std, no unsafe, registers and DMA
 # through a platform the host sets); the Wi-Fi driver process (ultar-wlantreiber) runs the same code.
+# ultar-usbnetz: CDC-NCM transfer blocks and AX88179 headers (no_std, no unsafe); the USB driver
+# process (ultar-usbtreiber) reads and builds NCM blocks with it.
 # ultar-intel-npu: the logic of the Intel NPU driver (no_std, no unsafe, generic over register and
 # memory access); the NPU driver process (ultar-npu-treiber) runs the same code over the handle.
 [[allow]]
 from = "system-services"
 to = "drivers"
-crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu"]
+crates = ["drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
 
 # ultar-hal-gfx: used by ultar-sshd for the frame buffer geometry of its screenshot
 # (FBIOGET_VSCREENINFO/FSCREENINFO); the ioctls stay in the HAL crate (K-05).

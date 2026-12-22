@@ -1,7 +1,8 @@
 /* schutztest: mprotect of the Ultar kernel – page rights change for mapped and reserved pages, a copy
  * of a file below a noexec mount never becomes executable. Processor protection: SMEP and SMAP must be on,
  * a deliberate violation of each is caught by the kernel (schutzprobe.rs), and no kernel page is writable
- * and executable at once (w+x-seiten 0 in /proc/ultar/sicherheit). */
+ * and executable at once (w+x-seiten 0 in /proc/ultar/sicherheit). A JIT's code heap: the own memfd becomes
+ * executable read-only, never writable and executable at once, never another process's (OFFEN-PLAN 3.22). */
 #define _GNU_SOURCE
 #include <errno.h>
 #include <pthread.h>
@@ -665,6 +666,29 @@ int main(int argc, char **argv) {
         check("noexec-Datei: auch die Kopie im Kind (fork)", waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0);
     }
     if (fd >= 0) close(fd);
+    {
+        /* a JIT's code heap (OFFEN-PLAN 3.22, syscall.rs sys_mprotect): the process's own memfd, written
+           through a writable view, mapped read-only and made executable – never writable and executable
+           at once, never the object of another process (here: the child that inherited it) */
+        int m = (int)syscall(SYS_memfd_create, "jit", 0);
+        int ok = m >= 0 && ftruncate(m, pg) == 0;
+        char *wv = ok ? mmap(NULL, pg, PROT_READ | PROT_WRITE, MAP_SHARED, m, 0) : MAP_FAILED;
+        char *xv = ok ? mmap(NULL, pg, PROT_READ, MAP_SHARED, m, 0) : MAP_FAILED;
+        ok = wv != MAP_FAILED && xv != MAP_FAILED;
+        if (ok) wv[0] = (char)0xc3; /* ret */
+        check("JIT: eigenes memfd, lesend abgebildet -> mprotect(RX)", ok && mprotect(xv, pg, PROT_READ | PROT_EXEC) == 0);
+        check("JIT: der dort geschriebene Code läuft", ok && in_child(call, xv) == 0);
+        errno = 0;
+        check("JIT: nie schreibbar und ausführbar zugleich (EACCES)", ok && mprotect(xv, pg, PROT_READ | PROT_WRITE | PROT_EXEC) == -1 && errno == EACCES);
+        pid_t c = ok ? fork() : -1;
+        if (c == 0) {
+            char *cv = mmap(NULL, pg, PROT_READ, MAP_SHARED, m, 0);
+            _exit(cv != MAP_FAILED && mprotect(cv, pg, PROT_READ | PROT_EXEC) == -1 && errno == EACCES ? 0 : 1);
+        }
+        int st = -1;
+        check("JIT: das memfd eines anderen Prozesses wird nicht ausführbar (EACCES)", c > 0 && waitpid(c, &st, 0) == c && WIFEXITED(st) && WEXITSTATUS(st) == 0);
+        if (m >= 0) close(m);
+    }
     check("Faden auf anderem Kern schreibt -> mprotect trifft ihn sofort (SIGSEGV)", in_child(shootdown, NULL) == SIGSEGV);
     {
         pid_t c = fork();

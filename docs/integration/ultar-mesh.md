@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-21 · checked against `main` 93c369e (the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before 2026-12-11 `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -198,7 +198,9 @@ over the bus (`src/file_gate.rs`; launcher side `ultar-launcher/src/handover.rs`
 | Sending | **Only against a ticket** ("A file is sent only when the person chose it" below). The person chooses the file, the launcher opens it `O_RDONLY` – a regular file of one of the person's areas (not the trash), every folder on the way opened one name at a time with `O_NOFOLLOW`, at most 4 GiB – and answers with the descriptor and the name. Anything else: no file, the send ends as "nothing to send" |
 | Receiving | Only after the person accepted (unchanged): `launcher.file_receive { name, size }` makes a hidden part file in the **downloads** (`.ultar-part-<n>`, `O_CREAT \| O_EXCL`, mode 0660, the person's files group) and answers with a write-only descriptor and a ticket. The mesh writes the pieces and checks size and SHA-256 as before, then `launcher.file_keep { ticket, keep: true }`: the launcher checks the size again and gives the file a free name (`name`, `name (2).ext`, …) – it takes the name by making it (`O_EXCL`) and moves the part file onto its own empty file, so nothing is ever replaced and a link under that name is not followed. Then it moves into the folder the person chose (next row) – opened again at that moment one name at a time with `O_NOFOLLOW`; when that folder is not there (any more) or the file cannot move there, it stays in the downloads. The answer is its `files://…` URI, which is what is opened |
 | The folder for received files | Settings › Mesh, row "Folder for received files" (`docs/ui/mesh.md` §2.1): Change opens Files as the picker for a folder; its `files://` URI goes to `mesh.set_inbox { place }`, `mesh.inbox` reads it (contract `mesh_received.rs`). Taken is only a folder of the person's areas – `home`, `documents`, `downloads`, `media-pictures`, `media-music`, `media-videos`, `desktop`; never the trash or a drive, no `.`/`..`, no hidden name, no encoded `/`, no control character, at most 16 folders deep and 1024 bytes (`inbox_ok`); empty = the downloads (the default). The mesh keeps it in its state (`inbox-place`) and names it with each file (`launcher.file_receive { name, size, folder }`, version 2); the launcher checks it again (`inbox_folders`) and refuses anything else. The mesh itself still reaches no folder. Without `--files launcher` the mesh offers neither call (`UnknownMethod`) and Settings shows no row. Who may set it: whoever may call `mesh.*` (`app.settings`, `system.shell`) |
-| Ended early | Declined: nothing is made. Wrong hash, cancelled, silence, link down, the transfer dropped for any other reason: `file_keep { keep: false }` removes the part file. A launcher that starts removes part files of its previous run; one nobody ended is removed after 24 hours |
+| Ended early | Declined: nothing is made. Wrong hash, cancelled, silence, link down, the transfer dropped for any other reason: `file_keep { keep: false }` removes the part file. A mesh that starts sends `file_keep { ticket: FILE_KEEP_ALL (0), keep: false }`: the launcher removes every part file that caller still has open (a mesh that died while receiving leaves nothing behind; other callers' files stay; `keep: true` with ticket 0 is refused). A launcher that starts removes part files of its previous run; one nobody ended is removed after 24 hours |
+| Opened at the place | A file the launcher keeps opens at the place the sender named: the fragment of a `file://` or `files://` URI (`#line=…`, `?…`) is put on the kept `files://` URI (`handoff::kept_uri`; a URI that already names a place keeps its own) |
+| Large files | Up to 8 MiB a file is hashed in the service loop as before; a larger one in a thread of its own (`transfer::Prepared::Hashing`, read with `read_at`, stops when the offer is taken back). The offer goes out at the next tick after its hash is known (at most 10 minutes, `HASH_TIME`; a file that cannot be read fails the offer) |
 | Names | checked twice: `transfer::safe_name` in the mesh, `file_name_ok` in the launcher (one path part, not hidden, no control character, at most 120 characters) |
 | Bounds | 4 GiB per file, 8 files being received at once (more: refused) |
 | Who may | `launcher.file_send`, `file_receive`, `file_keep` and the pseudo method `launcher.files`: `system.mesh` only. The descriptor is passed by the launcher (`pass_fd` in its rule); the mesh has no `pass_fd` |
@@ -326,10 +328,14 @@ one and passes none on. Waiting time 150 s.
 
 - Two real devices have never been paired; the real account server and ARM64 are untested.
 - The statement is static (no freshness, no expiry): whoever copies token, mesh key **and** statement file
-  from the device can keep proving itself. When the file is withdrawn, or a device is removed at the server,
-  a connection that is already up does not end; only the next one is refused.
-- The relay's state is in the log and in `Relay::state()`, not in `MeshState` on the bus; Settings show a
-  refused device as "not paired" without the reason.
+  from the device can keep proving itself. When this device's file is withdrawn or replaced (signed out,
+  removed from the account), the mesh sees it within 2 s (`runtime::BINDING_LOOK`) and ends every standing
+  direct channel; the paired devices check again on the next link (`tests/network.rs`
+  `a_withdrawn_binding_ends_the_standing_channel`). A standing **relay** session and a device removed only at
+  the server are not ended by that (OFFEN-PLAN 6.3b).
+- The relay's state and the paired devices in reach whose binding does not hold are retained on the bus as
+  `mesh.relay` (`RelayStatus`, published by `src/service_relay.rs`; `mesh.state` is unchanged). Settings do not
+  show it yet: the board *SettingsMesh* has no place for a reason (OFFEN-PLAN 6.3c).
 - Nothing is lent in the image (no `--jobs`, no `/data/ultar/jobs`, `mesh.share_compute` off). What this
   device computes itself of a run its own person asked for runs with the service's user.
 * Linux only: a job over its memory limit may swap instead of being ended (no swap limit is set;
@@ -348,16 +354,14 @@ one and passes none on. Waiting time 150 s.
   drawn in the compositor's trusted frame.
 * The administrator's rule (`launcher.*`) includes `launcher.choice` and `launcher.files`; it still cannot
   make a ticket for itself.
-* The place in a file (`#line=…`) is not carried into the `files://` URI of a received file.
-* If the broker drops the launcher's answer (a policy without `pass_fd`) or the mesh dies while receiving, the hidden part file stays until
-  the launcher's next start or 24 hours.
-- Large files are hashed on the service loop (a 4 GiB file blocks it while hashing).
+* If the broker drops the launcher's answer (a policy without `pass_fd`), the hidden part file stays until the
+  mesh's or the launcher's next start or 24 hours.
 * The phone shell sets its own activity (app and title, no file) right before it hands over
   (`ultar-mobile/src/program/bus.rs`, as before): from the phone the app's offered file does not travel
   until the phone shell passes the app's activity on. Not changed here.
 * The dialog on the receiving side and what the browser and Ultar Office report (6.4) are untouched.
 * Unsaved changes do not travel (`editor`, `doc`, `pdf` offer the saved file; `sheet` offers nothing
-  while there are changes). The place in the file is still not carried into the received file's URI.
+  while there are changes).
 * The gesture arms the next offer the mesh redeems, whichever app made it; the mesh redeems the one of the
   activity in front. An offer stays until the launcher restarts (it is a place, no open file).
 * An app asks the launcher on its window's thread when it shows another file (at most 300 ms).
@@ -457,6 +461,26 @@ gives `EPERM` outside a cell.
 
 The folder for received files (Linux, 2026-12-10): `tests/inbox.rs` 2 (`the_person_chooses_a_folder_of_their_areas_and_it_is_kept` – the real `ultar-mesh` on a real bus: set, refused places, kept across a new start, back to the downloads; `a_mesh_with_a_folder_of_its_own_offers_no_choice`), `files_gate` `a_received_file_lies_in_the_folder_the_person_chose` (two nodes, the launcher's real hand-over code: the file lies in `documents/Vom Telefon`, nothing in the downloads), `ultar-launcher` `tests/handover.rs` `a_received_file_lies_in_the_folder_the_person_chose` (chosen folder; gone or a link → the downloads; places outside the areas refused), `ultar-bus` `only_a_folder_of_the_persons_areas_takes_received_files`, Settings `tests/mesh_inbox.rs` 4 (clicks: Change → picker → `mesh.set_inbox`, refusal said, Cancel, no row without the choice). Counter-checks: the gate names no folder → the `files_gate` test red; the mesh takes any place → `inbox.rs` red; the launcher ignores the folder → `handover.rs` red; Settings ignores the picker's answer → 3 of 4 `mesh_inbox` red.
 
+Branch `offen/fn6-verbund-netz` (Linux, 2026-12-21; `cargo test -p ultar-mesh` whole green, clippy `-D warnings`,
+`ultar-check all` without findings):
+
+- 6.11: `tests/files_gate_ends.rs` 3 – `a_handed_over_file_opens_at_the_same_line_on_the_other_device` (`#line=3`
+  on the kept `files://downloads/…` URI), `a_part_file_left_by_a_mesh_that_ended_goes_when_it_starts_again`,
+  `a_large_file_is_hashed_off_the_service_loop` (3 MB with an 64 KiB bound: no frame before the hash, then the
+  file arrives whole; taken back while hashing: nothing is offered); `src/handoff.rs`
+  `a_kept_file_opens_at_the_place_the_sender_named`; `ultar-launcher` `tests/handover.rs`
+  `a_restarted_mesh_removes_the_part_files_it_left`. Counter-checks: without `kept_uri` and with ticket 0
+  refused by the launcher the first two went red.
+- 6.1b: the link tests (`files_gate.rs`, `ultar-launcher` `handover.rs`, `handover_apps.rs`) make links
+  through `link()`: where the tree forbids links they stop with „NICHT GEPRÜFT“ and name `TMPDIR` on the data
+  disk instead of an unclear `unwrap` (`std::env::temp_dir` follows `TMPDIR`).
+- 6.3c: `tests/binding.rs` (refused, paired anew, a stranger is no refused pairing), `tests/inbox.rs`
+  `the_mesh_says_whether_it_uses_a_relay_and_whom_it_refused` (the real program retains `mesh.relay`).
+- 6.3b in part: `tests/network.rs` `a_withdrawn_binding_ends_the_standing_channel` (real sockets; without
+  `follow_binding` red).
+- 6.10: `tests/clip_e2e` step 6 (real compositor with a lock screen: copied while locked, pasted after the
+  unlock; without the held entry red); 6.9: `ultar-notifyd` `tests/mirror.rs`.
+
 Not run: `ultar-launcher` and `ultar-mesh` as the real services together on the real bus (`--files launcher`
 and `MeshService::start` are covered by no test); Files, helper, shells and apps together as processes; two
 real devices.
@@ -473,7 +497,6 @@ real devices.
 - see OFFEN-PLAN 6.6 – an image without the mesh.
 - see OFFEN-PLAN 9.6c – mesh devices as a place in Files.
 - see OFFEN-PLAN 5.12.
-- see OFFEN-PLAN 6.11.
 - see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
 - see OFFEN-PLAN Abschnitt D.
 
@@ -491,3 +514,6 @@ real devices.
   received file went to the downloads.
 - 2026-12-11: the pairing code as an address a QR code carries (`PairJoin::link`); the camera reads it and
   Settings open the join dialog filled in.
+- 2026-12-21: large files hashed off the service loop, the place in the file on a kept file's URI, part files
+  of a mesh that ended removed at its next start (6.11); `mesh.relay` (6.3c); a withdrawn binding ends standing
+  channels (6.3b in part); an entry of another device that comes while locked waits for the unlock (6.10).

@@ -269,6 +269,33 @@ bash "$D/portal-publish.sh"
 [ "$(live_apps)" = "editor=editor-2.0.0.uap files=files-1.0.1.uap" ] || fail "app update: $(live_apps)"
 [ ! -e "$T/web/v1/files-1.0.0.uap" ] || fail "the old package is still in the set"
 check_live "app update"
+# 14 an app taken out of the store (OFFEN-PLAN 2.16): remove.list of the build, covered by its checksums
+A5=00000000-0000-7000-8000-0000000000a5; A6=00000000-0000-7000-8000-0000000000a6
+A7=00000000-0000-7000-8000-0000000000a7
+one_app editor 2.0.1
+# … a list that names an app the set does not hold is refused and changes nothing
+request $A6 apps "$(build $A6 "${ONE[@]}" "remove.list=nothing")"
+# … a list the checksums do not cover is refused (a ZIP changed by hand after the build)
+shaA7=$(build $A7 "${ONE[@]}")
+python3 - "$T/builds/$A7/upload.zip" <<'PY'
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1], "a") as z:
+    z.writestr("remove.list", "files\n")
+PY
+request $A7 apps "$(sha256sum <"$T/builds/$A7/upload.zip" | cut -d' ' -f1)"
+bash "$D/portal-publish.sh"
+[ "$(ok_of $A6)" = False ] && log_has $A6 "nothing is not an app of the current set" || fail "unknown app removed: $(log_of $A6)"
+[ "$(ok_of $A7)" = False ] && log_has $A7 "remove.list is not covered" || fail "uncovered list: $(log_of $A7)"
+[ "$(live_apps)" = "editor=editor-2.0.0.uap files=files-1.0.1.uap" ] || fail "a refused removal changed the set: $(live_apps)"
+# … a list the build covers removes the app, keeps the others and the components
+request $A5 apps "$(build $A5 "${ONE[@]}" "remove.list=files")"
+bash "$D/portal-publish.sh"
+[ "$(ok_of $A5)" = True ] || fail "removal: $(log_of $A5)"
+log_has $A5 "removed app files" || fail "removal: no line"
+[ "$(live_apps)" = "editor=editor-2.0.1.uap" ] || fail "removal: $(live_apps)"
+[ ! -e "$T/web/v1/files-1.0.1.uap" ] || fail "the removed app's package is still in the set"
+[ "$(live_components | cut -d' ' -f1 | sort | tr '\n' ' ')" = "foreign.linux-programs foreign.windows-programs " ] || fail "removal dropped a component"
+check_live "app removed"
 # at most 5 sets are kept, v1's among them
 [ "$(ls "$T/store/releases" | wc -l)" = 5 ] || fail "sets kept: $(ls "$T/store/releases" | wc -l)"
 [ -z "$(ls -A "$T/queue")" ] && [ -z "$(ls -A "$T/work")" ] || fail "queue or work directory not empty"

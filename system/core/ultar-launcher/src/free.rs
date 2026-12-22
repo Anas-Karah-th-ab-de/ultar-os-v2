@@ -6,7 +6,9 @@
 //! * [`FreeKind::Staging`] – a staging directory (`.new-<id>`) no installation is working
 //!   on (installations and these calls exclude each other, `Launcher::programs`);
 //! * [`FreeKind::OldVersion`] – the version before an update (`.old-<id>`), kept because
-//!   the app ran, once no instance of the app runs and its current program is in place.
+//!   the app ran, once no instance of the app runs and its current program is in place; and
+//!   the version before kept to go back to (`.prev-<id>`, [`crate::previous`]) – freeing it
+//!   means the app can no longer go back.
 //!
 //! Never an app's data, its program, or anything of the person. The launcher knows no
 //! cache folder of an app (a cell has its data directory and a private `/tmp` in memory)
@@ -84,10 +86,18 @@ impl Root {
     /// Whether the item is there as a directory of its own and nothing needs it: an old
     /// version only when the app does not run (`live`) and its program is in place.
     fn may_go(&self, kind: FreeKind, id: &AppId, live: bool) -> bool {
+        programs::leftover_names(kind, id)
+            .iter()
+            .any(|name| self.may_go_name(kind, id, name, live))
+    }
+
+    /// Whether the directory `name` (one of [`programs::leftover_names`] of the item) is there
+    /// and nothing needs it.
+    fn may_go_name(&self, kind: FreeKind, id: &AppId, name: &str, live: bool) -> bool {
         let is_dir =
             |name: &str| c_name(name).is_some_and(|name| is_own_dir(&self.fd, &name, self.device));
         let needed = kind == FreeKind::OldVersion && (live || !is_dir(id.as_str()));
-        !needed && is_dir(&programs::leftover_name(kind, id))
+        !needed && is_dir(name)
     }
 }
 
@@ -168,20 +178,33 @@ impl Launcher {
             found
                 .into_iter()
                 .filter(|(kind, id)| root.may_go(*kind, id, core.live(id)))
+                .collect::<std::collections::BTreeSet<_>>()
+                .into_iter()
                 .take(MAX_FREE_ITEMS)
                 .collect()
         });
         let deadline = Instant::now() + LIST_TIME;
         let items = found.into_iter().map(|(kind, id)| {
-            let roots = Roots {
-                program: path.join(programs::leftover_name(kind, &id)),
-                data: Vec::new(),
-            };
-            let in_time = Instant::now() < deadline;
+            // an old version may be there twice: held by a run (`.old-`) and kept to go back
+            // to (`.prev-`); the item is both
+            let mut bytes = Some(0u64);
+            for name in programs::leftover_names(kind, &id) {
+                let program = path.join(name);
+                if !program.exists() {
+                    continue;
+                }
+                let roots = Roots {
+                    program,
+                    data: Vec::new(),
+                };
+                let in_time = Instant::now() < deadline;
+                let measured = in_time.then(|| measure(&roots, Limits::APP)).flatten();
+                bytes = bytes.zip(measured).map(|(a, b)| a.saturating_add(b));
+            }
             FreeItem {
                 kind,
                 app: id.to_string(),
-                bytes: in_time.then(|| measure(&roots, Limits::APP)).flatten(),
+                bytes,
             }
         });
         FreeItemsReply {
@@ -214,9 +237,12 @@ impl Launcher {
         let mut removed = 0u32;
         for (kind, id) in &named {
             let live = lock(&self.core).live(id);
-            let name = c_name(&programs::leftover_name(*kind, id));
-            let gone = root.may_go(*kind, id, live)
-                && name.is_some_and(|name| removal.tree(&root.fd, &name, 0));
+            let mut gone = false;
+            for name in programs::leftover_names(*kind, id) {
+                let c = c_name(&name);
+                gone |= root.may_go_name(*kind, id, &name, live)
+                    && c.is_some_and(|c| removal.tree(&root.fd, &c, 0));
+            }
             removed += u32::from(gone);
         }
         self.logger.emit(

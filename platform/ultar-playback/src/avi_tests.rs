@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
-use crate::fixtures::{camera_avi, shade};
+use crate::fixtures::{camera_avi, camera_avi_sound, shade};
 use crate::player::{Player, Status};
 use crate::source::Bytes;
 use crate::video::VideoStream;
@@ -26,6 +26,20 @@ fn all(v: &mut VideoStream) -> Vec<(Duration, [u8; 3])> {
     std::iter::from_fn(|| v.next_picture())
         .map(|(at, p)| (at, colour(&p)))
         .collect()
+}
+
+#[test]
+fn a_recording_with_sound_still_gives_its_pictures_in_time() {
+    // the sound chunks (`01wb`) between the pictures are not mistaken for pictures
+    let mut v = VideoStream::open(source(camera_avi_sound(10, 64, 48, 1_000_000, true))).unwrap();
+    assert_eq!(v.size, (64, 48));
+    assert_eq!(v.duration(), Some(Duration::from_secs(1)));
+    let shown = all(&mut v);
+    assert_eq!(shown.len(), 10);
+    for (n, (at, rgb)) in shown.iter().enumerate() {
+        assert_eq!(*at, Duration::from_millis(100 * n as u64));
+        assert!(near(*rgb, shade(n as u32, 10)), "{n}: {rgb:?}");
+    }
 }
 
 #[test]

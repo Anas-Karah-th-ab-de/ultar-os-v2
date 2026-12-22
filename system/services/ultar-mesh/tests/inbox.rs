@@ -12,13 +12,14 @@ const POLICY: &str = r#"
 [[rule]]
 identity = "system.mesh"
 register = ["mesh"]
-publish = ["mesh.state", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.received"]
+publish = ["mesh.state", "mesh.relay", "mesh.handoff_incoming", "mesh.handoff_progress", "mesh.clipboard", "mesh.received"]
 call = ["launcher.list", "launcher.start", "launcher.job_run", "launcher.job_stop"]
 subscribe = ["llm.state"]
 
 [[rule]]
 identity = "app.settings"
 call = ["mesh.*"]
+subscribe = ["mesh.relay"]
 "#;
 
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
@@ -95,4 +96,19 @@ fn a_mesh_with_a_folder_of_its_own_offers_no_choice() {
         place: "files://documents/".into(),
     };
     assert!(call(&settings, &set).is_err_and(|e| unknown(&e)));
+}
+
+/// `mesh.relay` (6.3c): the real program says how devices are reached – without
+/// `--relay` no relay, and nobody refused – retained for whoever subscribes later.
+#[test]
+fn the_mesh_says_whether_it_uses_a_relay_and_whom_it_refused() {
+    use ultar_bus::messages::mesh::{RelayState, RelayStatus};
+    let world = World::new("mesh-relay", POLICY, &["system.mesh", "app.settings"]);
+    let settings = world.client("app.settings");
+    let _daemon = mesh(&world, true);
+    assert_eq!(inbox(&settings), "", "the service answers");
+    let status = settings.subscribe::<RelayStatus>().unwrap();
+    let got = status.recv_timeout(WAIT).unwrap();
+    assert_eq!(got.relay, RelayState::None);
+    assert!(got.refused.is_empty());
 }

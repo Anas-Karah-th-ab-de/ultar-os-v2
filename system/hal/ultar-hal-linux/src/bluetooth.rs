@@ -14,8 +14,9 @@ use rustix::event::{poll, PollFd, PollFlags, Timespec};
 use rustix::net::addr::{SocketAddrArg, SocketAddrLen, SocketAddrOpaque};
 use rustix::net::{AddressFamily, Protocol, SocketType};
 use std::num::NonZeroU32;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::Duration;
 
 /// `BTPROTO_HCI`.
@@ -78,6 +79,115 @@ fn read_packet(fd: &OwnedFd, timeout: Duration) -> std::io::Result<Option<Vec<u8
     Ok(Some(buf))
 }
 
+/// What waiting on a transport and a [`Waker`] together brought.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Wait {
+    /// A packet came.
+    Packet(Vec<u8>),
+    /// Somebody called [`WakeHandle::wake`] (the wake is taken).
+    Woken,
+    /// The time ran out.
+    Timeout,
+}
+
+/// The waiting side of a wake-up pipe: a thread that waits for packets also wakes when another
+/// thread has news for it (a wish from the service), without waking on a timer for it.
+pub struct Waker {
+    read: OwnedFd,
+    handle: WakeHandle,
+}
+
+/// The waking side of a [`Waker`] (clonable, for other threads).
+#[derive(Clone)]
+pub struct WakeHandle(Arc<OwnedFd>);
+
+impl WakeHandle {
+    /// Wakes the waiter (a full pipe already wakes it: then nothing is written).
+    pub fn wake(&self) {
+        let _ = rustix::io::write(&*self.0, &[1]);
+    }
+}
+
+impl Waker {
+    /// A new pipe, both ends non-blocking and closed on exec.
+    pub fn new() -> std::io::Result<Self> {
+        use rustix::pipe::{pipe_with, PipeFlags};
+        let (read, write) = pipe_with(PipeFlags::NONBLOCK | PipeFlags::CLOEXEC)?;
+        Ok(Self {
+            read,
+            handle: WakeHandle(Arc::new(write)),
+        })
+    }
+
+    /// The waking side.
+    pub fn handle(&self) -> WakeHandle {
+        self.handle.clone()
+    }
+
+    /// Takes every wake waiting; whether there was one.
+    pub fn take(&self) -> bool {
+        let mut buf = [0u8; 64];
+        let mut any = false;
+        while let Ok(n) = rustix::io::read(&self.read, &mut buf) {
+            if n == 0 {
+                break;
+            }
+            any = true;
+        }
+        any
+    }
+
+    /// Waits for a wake alone, at most `timeout` (`None`: without end); whether one came.
+    pub fn wait(&self, timeout: Option<Duration>) -> std::io::Result<bool> {
+        let ts = timeout.map(timespec);
+        let mut fds = [PollFd::new(&self.read, PollFlags::IN)];
+        poll(&mut fds, ts.as_ref())?;
+        Ok(self.take())
+    }
+}
+
+fn timespec(d: Duration) -> Timespec {
+    Timespec {
+        tv_sec: d.as_secs() as _,
+        tv_nsec: d.subsec_nanos() as _,
+    }
+}
+
+/// One H4 packet from `fd` or a wake of `waker`, waiting at most `timeout` (`None`: without end).
+/// A packet wins over a wake that came at the same time (the wake stays for the next call).
+pub fn read_or_wake(
+    fd: impl AsFd,
+    waker: &Waker,
+    timeout: Option<Duration>,
+) -> std::io::Result<Wait> {
+    let fd = fd.as_fd();
+    let ts = timeout.map(timespec);
+    let mut fds = [
+        PollFd::new(&fd, PollFlags::IN),
+        PollFd::new(&waker.read, PollFlags::IN),
+    ];
+    if poll(&mut fds, ts.as_ref())? == 0 {
+        return Ok(Wait::Timeout);
+    }
+    let (packet, woken) = (!fds[0].revents().is_empty(), !fds[1].revents().is_empty());
+    if packet {
+        let mut buf = vec![0u8; MAX_PACKET];
+        match rustix::io::read(fd, &mut buf) {
+            Ok(0) => return Err(std::io::ErrorKind::UnexpectedEof.into()),
+            Ok(n) => {
+                buf.truncate(n);
+                return Ok(Wait::Packet(buf));
+            }
+            Err(rustix::io::Errno::AGAIN) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    if woken && waker.take() {
+        return Ok(Wait::Woken);
+    }
+    Ok(Wait::Timeout)
+}
+
 /// Writes one H4 packet to `fd` (all of it or an error).
 fn write_packet(fd: &OwnedFd, packet: &[u8]) -> std::io::Result<()> {
     let n = rustix::io::write(fd, packet)?;
@@ -106,6 +216,11 @@ impl RawNode {
     /// One H4 packet, waiting at most `timeout`; `None` when none came.
     pub fn read(&self, timeout: Duration) -> std::io::Result<Option<Vec<u8>>> {
         read_packet(&self.fd, timeout)
+    }
+
+    /// One H4 packet or a wake of `waker`, waiting at most `timeout` (`None`: without end).
+    pub fn read_or_wake(&self, waker: &Waker, timeout: Option<Duration>) -> std::io::Result<Wait> {
+        read_or_wake(&self.fd, waker, timeout)
     }
 
     /// Writes one H4 packet.
@@ -163,6 +278,11 @@ impl UserChannel {
         read_packet(&self.fd, timeout)
     }
 
+    /// One H4 packet or a wake of `waker`, waiting at most `timeout` (`None`: without end).
+    pub fn read_or_wake(&self, waker: &Waker, timeout: Option<Duration>) -> std::io::Result<Wait> {
+        read_or_wake(&self.fd, waker, timeout)
+    }
+
     /// Writes one H4 packet.
     pub fn write(&self, packet: &[u8]) -> std::io::Result<()> {
         write_packet(&self.fd, packet)
@@ -172,6 +292,44 @@ impl UserChannel {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_wake_ends_the_wait_and_a_packet_wins() {
+        use std::time::Instant;
+        let (hci_read, hci_write) = rustix::pipe::pipe().unwrap();
+        let waker = Waker::new().unwrap();
+        // nothing: the wait runs its time
+        let t = Instant::now();
+        assert_eq!(
+            read_or_wake(&hci_read, &waker, Some(Duration::from_millis(60))).unwrap(),
+            Wait::Timeout
+        );
+        assert!(t.elapsed() >= Duration::from_millis(50));
+        // a wake from another thread ends a wait without end at once
+        let h = waker.handle();
+        let other = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(30));
+            h.wake();
+            h.wake();
+        });
+        let t = Instant::now();
+        assert_eq!(read_or_wake(&hci_read, &waker, None).unwrap(), Wait::Woken);
+        assert!(t.elapsed() < Duration::from_secs(2));
+        other.join().unwrap();
+        // both wakes were taken together
+        assert!(!waker.take());
+        // a packet and a wake: the packet first, the wake stays
+        rustix::io::write(&hci_write, &[4, 0x0e, 1, 0]).unwrap();
+        waker.handle().wake();
+        assert_eq!(
+            read_or_wake(&hci_read, &waker, Some(Duration::ZERO)).unwrap(),
+            Wait::Packet(vec![4, 0x0e, 1, 0])
+        );
+        assert!(waker.wait(Some(Duration::ZERO)).unwrap());
+        // the other end gone: an error, not a loop
+        drop(hci_write);
+        assert!(read_or_wake(&hci_read, &waker, Some(Duration::ZERO)).is_err());
+    }
 
     #[test]
     fn controllers_are_listed_from_sysfs() {
