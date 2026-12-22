@@ -51,10 +51,9 @@ pub struct Listen {
 /// The mesh service.
 pub struct MeshService {
     pub(crate) runtime: Runtime,
-    pub(crate) waiting: BTreeMap<u64, (IncomingRequest, Instant)>,
+    /// Calls waiting for another device: `mesh.think` and `mesh.peer_list`.
+    pub(crate) waiting: crate::lending::Waiting,
     pub(crate) acting: BTreeMap<u64, (IncomingRequest, Instant)>,
-    /// `mesh.peer_list` calls waiting for the other device ([`crate::browse_service`]).
-    pub(crate) browsing: BTreeMap<u64, (IncomingRequest, Instant)>,
     inbox: Option<mpsc::Receiver<NetEvent>>,
     events: mpsc::Sender<NetEvent>,
     keys: Keys,
@@ -140,9 +139,8 @@ impl MeshService {
         runtime.set_jobs(listen.jobs.clone());
         Ok(Self {
             runtime,
-            waiting: BTreeMap::new(),
+            waiting: crate::lending::Waiting::default(),
             acting: BTreeMap::new(),
-            browsing: BTreeMap::new(),
             inbox: Some(inbox),
             events,
             keys,

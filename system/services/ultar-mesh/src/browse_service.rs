@@ -33,7 +33,7 @@ impl MeshService {
                 Some((id, effects)) => {
                     // a little less than the caller waits: it gets "no answer", not a time-out
                     let wait = Duration::from_millis(BROWSE_WAIT_MS.saturating_sub(1000));
-                    self.browsing.insert(id, (request, Instant::now() + wait));
+                    self.waiting.browse.insert(id, (request, Instant::now() + wait));
                     self.act(effects, bus);
                 }
                 None => {
@@ -59,7 +59,7 @@ impl MeshService {
 
     /// The answer of a device to request `id`.
     fn browsed(&mut self, id: u64, ok: bool, items: Vec<Listed>) {
-        if let Some((request, _)) = self.browsing.remove(&id) {
+        if let Some((request, _)) = self.waiting.browse.remove(&id) {
             let listing = Listing { items };
             let _ = request.reply(&PeerListing { ok, listing });
         }
@@ -68,7 +68,8 @@ impl MeshService {
     /// Listings no device answered in time get "no answer".
     pub(crate) fn expire_browsing(&mut self, now: Instant) {
         let late: Vec<u64> = self
-            .browsing
+            .waiting
+            .browse
             .iter()
             .filter(|(_, (_, until))| now >= *until)
             .map(|(id, _)| *id)
