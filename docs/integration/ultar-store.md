@@ -97,9 +97,13 @@ comes from the build's description in the portal (`docs/integration/portal-publi
 The Store's manifest declares a background service (`[service]`, permission `background`).
 The launcher starts it once after a sign-in – and right after an installation that brings
 one – so nobody has to open the Store to learn about updates.
-Since 2026-12-21 (UI-6, board *CompactUpdateNotice*) the notification "App updates available" has two
-buttons: "Show" (opens the Updates page) and "Later" (the notification goes, nothing else happens); the
-notification "Apps updated" keeps "Show" only. The phone shell shows a notification's buttons since then too
+Since 2026-12-21 (UI-6, board *CompactUpdateNotice*) the notification "App updates available" has three
+buttons: "Update" installs the waiting updates without the window (`Watcher::update_now`: the same set as
+"Update all" – deliverable, no runtime component – each through `launcher.install` with the catalogue's
+permissions, so the launcher verifies the package and asks in the system dialog where an update wants more
+rights, as for the window; a running app keeps its version until it ends), then "Apps updated"; what failed is
+announced again. "Later" puts the notification away, "Show" opens the Updates page. The notification "Apps
+updated" keeps "Show" only. The phone shell shows a notification's buttons since then too
 (`platform/ultar-mobile`, `notify.invoke`).
 
 - **Check:** first 90 s after the start, then every 30 min and on a changed `updates.*`

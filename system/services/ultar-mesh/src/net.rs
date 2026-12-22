@@ -56,6 +56,8 @@ pub enum NetEvent {
         sender: Sender,
         /// The channel's handshake hash ([`secure::Channel::hash`]).
         hash: [u8; 32],
+        /// The channel runs through the relay (not in the local network).
+        relayed: bool,
     },
     /// A frame arrived on channel `link`.
     Frame {
@@ -122,18 +124,25 @@ pub struct Net {
 
 fn serve(shared: &Arc<Shared>, stream: TcpStream, initiator: bool, at: Option<SocketAddr>) {
     if let Ok(channel) = secure::open(stream, &shared.keys, initiator) {
-        run(shared, channel, initiator, at);
+        run(shared, channel, initiator, at, false);
     }
 }
 
 fn serve_on(shared: &Arc<Shared>, halves: Halves, initiator: bool) {
     if let Ok(channel) = secure::open_on(halves.0, halves.1, &shared.keys, initiator) {
-        run(shared, channel, initiator, None);
+        run(shared, channel, initiator, None, true);
     }
 }
 
-/// Runs an open channel until it ends; `at`: the known address it was dialed at.
-fn run(shared: &Arc<Shared>, channel: secure::Channel, initiator: bool, at: Option<SocketAddr>) {
+/// Runs an open channel until it ends; `at`: the known address it was dialed at, `relayed`: it
+/// runs through the relay.
+fn run(
+    shared: &Arc<Shared>,
+    channel: secure::Channel,
+    initiator: bool,
+    at: Option<SocketAddr>,
+    relayed: bool,
+) {
     let peer = device::id_of(&channel.remote);
     if peer == shared.id || shared.stop.load(Ordering::SeqCst) {
         channel.sender.close();
@@ -153,6 +162,7 @@ fn run(shared: &Arc<Shared>, channel: secure::Channel, initiator: bool, at: Opti
         initiator,
         sender: channel.sender,
         hash: channel.hash,
+        relayed,
     };
     let mut receiver = channel.receiver;
     let mut open = shared.events.send(up).is_ok();

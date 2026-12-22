@@ -544,9 +544,19 @@ app.settings.mesh.relay.token_refused.sub = The relay refused the sign-in of thi
 app.settings.mesh.relay.binding_refused = Refused by the relay
 app.settings.mesh.relay.binding_refused.sub = This device is not an active device of your account at the relay.
 app.settings.mesh.refused = Refused
-app.settings.mesh.refused.why = Refused: the device's key no longer proves the pairing (its certificate expired or was withdrawn, or the key changed). Pair again with a new code.
 app.settings.mesh.refused.pair = Pair again
 app.settings.mesh.refused.pair.name = Pair again with { $name }
+app.settings.mesh.refused.expired = { $days ->
+    [0] Refused: the device's certificate expired today (it holds 90 days). Pair again with a new code.
+    [one] Refused: the device's certificate expired { $days } day ago (it holds 90 days). Pair again with a new code.
+   *[other] Refused: the device's certificate expired { $days } days ago (it holds 90 days). Pair again with a new code.
+}
+app.settings.mesh.refused.withdrawn = Refused: the pairing was removed on the other device, or its certificate was withdrawn. Pair again with a new code.
+app.settings.mesh.refused.other_device = Refused: the other device's key changed (another account, or the device was set up anew). Pair again with a new code.
+app.settings.mesh.refused.signature = Refused: the signature of the device's certificate is not valid. Pair again with a new code.
+app.settings.mesh.refused.away = Not in reach now · pair again when it is near
+app.settings.mesh.relayed = Via relay
+app.settings.mesh.relayed.sub = { $kind } · connected via the relay · slower than the local network
 app.settings.mesh.pair.join.title = Pair with a nearby device
 app.settings.mesh.pair.join.text = Type the six-digit code { $name } shows.
 app.settings.mesh.pair.code = Code

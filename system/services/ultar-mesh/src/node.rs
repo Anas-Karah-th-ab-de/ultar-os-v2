@@ -14,7 +14,7 @@ use std::time::Instant;
 use ultar_bus::messages::agent::Step;
 use ultar_bus::messages::mesh::{
     Activity, Capability, ClipboardRemote, DeviceKind, HandoffIncoming, HandoffProgress, MeshState,
-    Peer, Right,
+    Peer, RefusalReason, Right,
 };
 
 /// What this device is.
@@ -239,12 +239,15 @@ pub(crate) struct Link {
     pub(crate) bound: Option<crate::binding::DeviceKey>,
     /// Until when that proof holds (Unix seconds; 0 without one).
     pub(crate) bound_until: u64,
-    /// The other side presented a binding that does not hold (ended, changed, another key).
-    pub(crate) bind_refused: bool,
+    /// Why the binding the other side presented does not hold, with the end it named
+    /// (`None`: none presented, or one that holds).
+    pub(crate) refusal: Option<(RefusalReason, u64)>,
     /// This channel's handshake hash (set by the runtime).
     pub(crate) hash: Option<[u8; 32]>,
     /// The other side's device key signed this channel's handshake hash.
     pub(crate) fresh: bool,
+    /// The link runs through the relay (not in the local network).
+    pub(crate) relayed: bool,
     pub(crate) device: Option<Device>,
     pub(crate) joiner: Option<Joiner>,
     pub(crate) shower: Option<Shower>,
@@ -383,9 +386,10 @@ impl Node {
                 key: key.to_owned(),
                 bound: None,
                 bound_until: 0,
-                bind_refused: false,
+                refusal: None,
                 hash: None,
                 fresh: false,
+                relayed: false,
                 device: None,
                 joiner: None,
                 shower: None,
@@ -403,6 +407,7 @@ impl Node {
 
     /// The channel to `peer` is gone.
     pub fn link_down(&mut self, peer: &str) -> Vec<Effect> {
+        self.note_refusal(peer);
         if self.links.remove(peer).is_none() {
             return Vec::new();
         }
@@ -453,19 +458,6 @@ impl Node {
             name: device::clean_name(&self.config.name),
             peers,
         }
-    }
-
-    /// Paired devices in reach that are refused: their channel key is the one kept at
-    /// pairing, but their device key does not prove the binding kept for them.
-    pub fn refused_peers(&self) -> Vec<String> {
-        self.links
-            .iter()
-            .filter(|(id, link)| {
-                self.trust.knows(id, &link.key)
-                    && !self.trust.accepts(id, &link.key, link.bound.as_ref())
-            })
-            .map(|(id, _)| id.clone())
-            .collect()
     }
 
     /// Forgets the paired device `peer`.

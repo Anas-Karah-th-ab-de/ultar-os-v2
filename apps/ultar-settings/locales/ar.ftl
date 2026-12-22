@@ -544,9 +544,22 @@ app.settings.mesh.relay.token_refused.sub = رفض الوسيط دخول هذا 
 app.settings.mesh.relay.binding_refused = رفض الوسيط
 app.settings.mesh.relay.binding_refused.sub = هذا الجهاز ليس جهازاً فعّالاً في حسابك عند الوسيط.
 app.settings.mesh.refused = مرفوض
-app.settings.mesh.refused.why = رُفض: مفتاح الجهاز لم يعد يثبت الإقران (انتهت شهادته أو أُلغيت أو تغيّر المفتاح). أعد الإقران برمز جديد.
 app.settings.mesh.refused.pair = إعادة الإقران
 app.settings.mesh.refused.pair.name = إعادة الإقران مع { $name }
+app.settings.mesh.refused.expired = { $days ->
+    [zero] رُفض: انتهت شهادة الجهاز اليوم (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [one] رُفض: انتهت شهادة الجهاز قبل يوم واحد (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [two] رُفض: انتهت شهادة الجهاز قبل يومين (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [few] رُفض: انتهت شهادة الجهاز قبل { $days } أيام (تصلح 90 يوماً). أعد الإقران برمز جديد.
+    [many] رُفض: انتهت شهادة الجهاز قبل { $days } يوماً (تصلح 90 يوماً). أعد الإقران برمز جديد.
+   *[other] رُفض: انتهت شهادة الجهاز قبل { $days } يوم (تصلح 90 يوماً). أعد الإقران برمز جديد.
+}
+app.settings.mesh.refused.withdrawn = رُفض: أُلغي الإقران على الجهاز الآخر أو سُحبت شهادته. أعد الإقران برمز جديد.
+app.settings.mesh.refused.other_device = رُفض: تغيّر مفتاح الجهاز الآخر (حساب آخر أو أُعيد إعداد الجهاز). أعد الإقران برمز جديد.
+app.settings.mesh.refused.signature = رُفض: توقيع شهادة الجهاز غير صالح. أعد الإقران برمز جديد.
+app.settings.mesh.refused.away = خارج النطاق الآن · أعد الإقران عندما يكون قريباً
+app.settings.mesh.relayed = عبر الوسيط
+app.settings.mesh.relayed.sub = { $kind } · متصل عبر الوسيط · أبطأ من الشبكة المحلية
 app.settings.mesh.pair.join.title = الإقران مع جهاز قريب
 app.settings.mesh.pair.join.text = اكتب الرمز المكوَّن من ستة أرقام الذي يعرضه { $name }.
 app.settings.mesh.pair.code = الرمز

@@ -169,8 +169,8 @@ note = ""
 
 [action."note.action"]
 status = "ok"
-impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs; phone: platform/ultar-mobile/src/view/quick.rs (note_actions) + src/app.rs"
-test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-mobile/tests/note_actions.rs"
+impl = "platform/ultar-desktop/src/view/note.rs + src/shell/sheets.rs; phone: platform/ultar-mobile/src/view/quick.rs (note_actions) + src/app.rs; CompactUpdateNotice \"Update\": apps/ultar-store/src/service.rs + src/watch.rs (Watcher::update_now)"
+test = "platform/ultar-desktop/tests/clicks.rs + platform/ultar-mobile/tests/note_actions.rs + apps/ultar-store/tests/watch.rs"
 boards = "CalendarSheet:5, CompactUpdateNotice:5"
 note = "the notification's buttons (≤ 3, notify.posted v2), notify.invoke back to the sender; the shell's own notices (a plugged-in drive, a call) act in the shell as on their banner"
 
@@ -602,7 +602,7 @@ status = "ok"
 impl = "platform/ultar-ui/src/widgets/menu.rs"
 test = "platform/ultar-ui/tests/design_conformance_clicks.rs"
 boards = "MeshClipboard:4, Menus:10"
-note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent; MeshClipboard: the text menu of the editor (apps/ultar-editor/src/app/menu.rs, tests/paste_from.rs) with \"Paste from <device>\""
+note = "runs+closes, disabled inert, submenu on Enter; widths 224/160, submenu 4 beside the parent; MeshClipboard: the menu of every text field (platform/ultar-ui/src/ui/edit_menu.rs, tests/edit_menu.rs; the window passes the origin, platform/ultar-surface/src/ui_app_input.rs) and the editor's text menu (apps/ultar-editor/src/app/menu.rs, tests/paste_from.rs) with \"Paste from <device>\""
 
 [action."select.option"]
 status = "ok"
@@ -1357,7 +1357,7 @@ status = "ok"
 impl = "apps/ultar-settings/src/view/mesh.rs + src/view/mesh_cards.rs (refused) + src/update/mesh.rs"
 test = "apps/ultar-settings/tests/mesh.rs + tests/mesh_reason.rs"
 boards = "MeshPairJoin:1, MeshPairQR:1, MeshPairShow:1, SettingsMesh:1, SettingsMeshLight:1, SettingsMeshReason:1"
-note = "SettingsMeshReason: a device the mesh refused (mesh.relay) shows the reason and \"Pair again\" with the paired devices, not among the devices in reach"
+note = "SettingsMeshReason: a device the mesh refused (mesh.relay v2) shows its reason (expired with the days, withdrawn, another device key, signature) and \"Pair again\" while in reach, not among the devices in reach; a paired device over the relay is marked \"Via relay\""
 
 [action."mesh.decline"]
 status = "different"

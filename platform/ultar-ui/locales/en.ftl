@@ -59,3 +59,15 @@ ui.a11y.level = level {level}
 ui.search.clear = clear search
 ui.password.show = show password
 ui.toast.close = close notification
+ui.edit.cut = Cut
+ui.edit.copy = Copy
+ui.edit.paste = Paste
+ui.edit.paste_from = Paste from {device}
+ui.edit.all = Select all
+ui.edit.about.text = {size ->
+    [one] Text · {size} character · {age} · from a paired device
+   *[other] Text · {size} characters · {age} · from a paired device
+}
+ui.edit.about.picture = Picture · {size} · {age} · from a paired device
+ui.edit.age.s = {n} s ago
+ui.edit.age.min = {n} min ago

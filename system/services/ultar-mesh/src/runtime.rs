@@ -452,7 +452,15 @@ impl Runtime {
                 initiator,
                 sender,
                 hash,
-            } => self.up(peer, &key, link, initiator, sender, hash),
+                relayed,
+            } => {
+                let effects = self.up(peer.clone(), &key, link, initiator, sender, hash);
+                // only the channel that is kept says how the device is reached
+                if self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link) {
+                    self.node.set_route(&peer, relayed);
+                }
+                effects
+            }
             NetEvent::Frame { peer, link, frame } => {
                 let current = self.senders.get(&peer).is_some_and(|(l, _, _)| *l == link);
                 if current {

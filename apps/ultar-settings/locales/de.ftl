@@ -544,9 +544,19 @@ app.settings.mesh.relay.token_refused.sub = Das Relais hat die Anmeldung dieses 
 app.settings.mesh.relay.binding_refused = Vom Relais abgewiesen
 app.settings.mesh.relay.binding_refused.sub = Dieses Gerät ist beim Relais kein aktives Gerät deines Kontos.
 app.settings.mesh.refused = Abgewiesen
-app.settings.mesh.refused.why = Abgewiesen: der Schlüssel des Geräts belegt die Kopplung nicht mehr (Bescheinigung abgelaufen oder zurückgezogen, oder der Schlüssel hat sich geändert). Mit einem neuen Code erneut koppeln.
 app.settings.mesh.refused.pair = Erneut koppeln
 app.settings.mesh.refused.pair.name = Erneut koppeln mit { $name }
+app.settings.mesh.refused.expired = { $days ->
+    [0] Abgewiesen: die Bescheinigung des Geräts ist heute abgelaufen (sie gilt 90 Tage). Mit einem neuen Code erneut koppeln.
+    [one] Abgewiesen: die Bescheinigung des Geräts ist vor { $days } Tag abgelaufen (sie gilt 90 Tage). Mit einem neuen Code erneut koppeln.
+   *[other] Abgewiesen: die Bescheinigung des Geräts ist vor { $days } Tagen abgelaufen (sie gilt 90 Tage). Mit einem neuen Code erneut koppeln.
+}
+app.settings.mesh.refused.withdrawn = Abgewiesen: die Kopplung wurde auf dem anderen Gerät entfernt oder seine Bescheinigung zurückgezogen. Mit einem neuen Code erneut koppeln.
+app.settings.mesh.refused.other_device = Abgewiesen: der Schlüssel des anderen Geräts hat sich geändert (anderes Konto oder neu eingerichtet). Mit einem neuen Code erneut koppeln.
+app.settings.mesh.refused.signature = Abgewiesen: die Signatur der Bescheinigung des Geräts ist ungültig. Mit einem neuen Code erneut koppeln.
+app.settings.mesh.refused.away = Gerade nicht in Reichweite · erneut koppeln, wenn es in der Nähe ist
+app.settings.mesh.relayed = Über Relais
+app.settings.mesh.relayed.sub = { $kind } · über das Relais verbunden · langsamer als im lokalen Netz
 app.settings.mesh.pair.join.title = Mit einem Gerät in der Nähe koppeln
 app.settings.mesh.pair.join.text = Tippe den sechsstelligen Code ein, den { $name } zeigt.
 app.settings.mesh.pair.code = Code

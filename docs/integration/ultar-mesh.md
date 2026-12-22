@@ -358,8 +358,9 @@ one and passes none on. Waiting time 150 s.
 Settings › Mesh reads `mesh.relay` (`MeshPort::relay`): while this device uses a relay, a row "Route over the
 internet" under the switch says its state (`RelayState`, board *SettingsMeshReason*). A paired device that the
 mesh refused (its device key no longer proves the pairing) is shown with the paired devices as "Refused" with
-the reason and "Pair again" (`mesh.near.pair` for that device: the dialog for its new code), not among the
-devices in reach. Not shown: whether a device is reached over the relay (`Peer` does not say). The dialog
+the reason the mesh names and "Pair again" (`mesh.near.pair` for that device: the dialog for its new code;
+out of reach "pair again when it is near"), not among the devices in reach. A paired device linked through the
+relay is marked "Via relay" ("connected via the relay · slower than the local network"). The dialog
 "Pair a device" shows the QR code of `PairJoin::link` (this device's id and the code, 192 points) beside the
 digits (board *MeshPairQR*); on a phone below them, with "Scan another device's code" (`mesh.pair.scan`:
 starts the camera, which hands the link back; board *CompactMeshPairQR*). Pairing still needs the person's
@@ -374,9 +375,15 @@ confirmation on the joining device.
   direct channel; the paired devices check again on the next link (`tests/network.rs`
   `a_withdrawn_binding_ends_the_standing_channel`). A standing **relay** session and a device removed only at
   the server are not ended by that (OFFEN-PLAN 6.3b).
-- The relay's state and the paired devices in reach whose binding does not hold are retained on the bus as
-  `mesh.relay` (`RelayStatus`, published by `src/service_relay.rs`; `mesh.state` is unchanged). Settings do not
-  show it yet: the board *SettingsMesh* has no place for a reason (OFFEN-PLAN 6.3c).
+- `mesh.relay` (`RelayStatus` version 2, `ultar-bus` `messages/mesh_relay.rs`, published by
+  `src/service_relay.rs`; `mesh.state` is unchanged) says the relay's state, the paired devices linked through
+  the relay (`relayed`; `net.rs` marks a channel opened on relay halves, `Node::set_route`) and the refused
+  paired devices with the reason (`refused`, `src/refusal.rs`): `Expired` (a binding signed for this channel
+  whose end passed, with the whole days since), `Withdrawn` (none presented although a device key is kept),
+  `OtherDevice` (a valid binding of another device key) and `Signature` (does not verify: changed, for another
+  mesh key, an end too far ahead, unreadable). The reason is kept after the link ended (in memory, `Trust`) until
+  the device proves its binding again, is paired anew or unpaired. Naming the reason changes nothing in what is
+  accepted (OFFEN-PLAN 6.3c).
 - Nothing is lent in the image (no `--jobs`, no `/data/ultar/jobs`, `mesh.share_compute` off). What this
   device computes itself of a run its own person asked for runs with the service's user.
 * Linux only: a job over its memory limit may swap instead of being ended (no swap limit is set;

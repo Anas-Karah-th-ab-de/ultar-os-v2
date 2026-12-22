@@ -18,7 +18,7 @@ band above the lock screen.
 | Phone app | `apps/ultar-phone` (lib) | `model` (pure state), `view` (ultar-ui widgets + tokens only; wide/medium = boards, compact = one column with Call/History tabs), `app::PhoneApp` (events, clicks, rebuild with focus/hover kept, toasts, held backspace, timer), `port::{CallPort, BusPort, Host}`, `locales/{ar,en,de}.ftl` (152 keys, Arabic reference) |
 | Call screen right | `platform/ultar-surface` (`Role::CallScreen` = 8, `Rights::CALL_SCREEN` = 64, `ALL` = 127), `platform/ultar-compositor` (`ui.call-screen` in `PERMISSION_NAMES`, rank 7 above the lock, full screen, shown while locked) | see §4 |
 | E2E crate | `tools/phone-e2e` | phone app ↔ real broker ↔ call service + fake line (apps may not depend on services; tools may) |
-| Conformance | `tools/design-conformance/phone_manifest.py`, `design/conformance/phone.tsv`, `apps/ultar-phone/tests/design_conformance.rs`, `run.sh` | 55 board elements: presence, size ±1, fill/border colour ±16 |
+| Conformance | `tools/design-conformance/phone_manifest.py`, `design/conformance/phone.tsv`, `apps/ultar-phone/tests/design_conformance.rs`, `run.sh` | 83 board elements (55 of the call boards, 28 of *PhoneContacts*/*CompactContacts* since 2026-12-21): presence, size ±1, fill/border colour ±16 |
 
 ### Wiring
 

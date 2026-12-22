@@ -40,6 +40,8 @@ pub(crate) struct MenuState {
     pub(crate) panels: Vec<MenuPanel>,
     /// Scroll offset of every open level (kept when the levels are placed again).
     pub(crate) scrolls: Vec<f32>,
+    /// The toolkit's menu of a text field: its items act on the field ([`super::edit_menu`]).
+    pub(crate) edit: bool,
 }
 
 impl MenuState {

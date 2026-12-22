@@ -6,8 +6,9 @@
 //! The launcher starts it once after a sign-in (permission `background`). It wakes every
 //! [`WAKE`] and on a changed setting or connection, loads the signed catalogue at most every
 //! [`FETCH_EVERY`] (the same verified, cached source the window uses) and decides with
-//! [`crate::watch`]. The button of its notification opens the Updates page
-//! (`store://updates`). It installs through `launcher.install` like the window: the launcher
+//! [`crate::watch`]. The buttons of its notification install the waiting updates without the
+//! window ("Update", [`Watcher::update_now`]), put the notification away ("Later") or open the
+//! Updates page (`store://updates`). It installs through `launcher.install` like the window: the launcher
 //! verifies every package and keeps the app's data.
 //!
 //! When the Store itself was updated the service ends; the launcher starts the new version
@@ -19,6 +20,7 @@ use crate::settings::AppUpdateSettings;
 use crate::state::InstalledApp;
 use crate::watch::{self, Apps, Desk, Note, Watcher};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -51,17 +53,20 @@ pub fn post_for(note: Note) -> Post {
         Note::Updated(n) => (watch::UPDATED_KEY, n, Urgency::Low),
     };
     let count = i64::try_from(count).unwrap_or(i64::MAX);
-    let mut actions = vec![Action {
-        id: watch::SHOW_ACTION.to_owned(),
-        label: Text::key(watch::SHOW_KEY),
-    }];
-    if matches!(note, Note::Available(_)) {
-        // board CompactUpdateNotice: "Later" next to it (the notification goes, nothing else)
-        actions.push(Action {
-            id: watch::LATER_ACTION.to_owned(),
-            label: Text::key(watch::LATER_KEY),
-        });
-    }
+    let button = |id: &str, key: &str| Action {
+        id: id.to_owned(),
+        label: Text::key(key),
+    };
+    let actions = match note {
+        // board CompactUpdateNotice: "Update" installs without the Store, "Later" puts the
+        // notification away; the Updates page stays reachable
+        Note::Available(_) => vec![
+            button(watch::UPDATE_ACTION, watch::UPDATE_KEY),
+            button(watch::LATER_ACTION, watch::LATER_KEY),
+            button(watch::SHOW_ACTION, watch::SHOW_KEY),
+        ],
+        Note::Updated(_) => vec![button(watch::SHOW_ACTION, watch::SHOW_KEY)],
+    };
     Post {
         urgency,
         category: Category::System,
@@ -135,8 +140,9 @@ fn show_updates(client: &Client) {
 }
 
 /// Follows the pressed buttons of the Store's notifications (`notify.invoked` is only a
-/// hint; the service fetches its own).
-fn follow_buttons(client: Client) {
+/// hint; the service fetches its own). "Update" is done by the service's loop: it sets
+/// `update` and wakes it.
+fn follow_buttons(client: Client, update: Arc<AtomicBool>, wake: mpsc::Sender<()>) {
     let _ = std::thread::Builder::new()
         .name("store-notes".into())
         .spawn(move || {
@@ -152,6 +158,14 @@ fn follow_buttons(client: Client) {
                 };
                 if taken.invoked.iter().any(|i| i.action == watch::SHOW_ACTION) {
                     show_updates(&client);
+                }
+                if taken
+                    .invoked
+                    .iter()
+                    .any(|i| i.action == watch::UPDATE_ACTION)
+                {
+                    update.store(true, Ordering::SeqCst);
+                    let _ = wake.send(());
                 }
             }
         });
@@ -195,8 +209,9 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
     let metered: SharedMetered = Arc::new(Mutex::new(None));
     let (tick_tx, tick) = mpsc::channel();
     follow_settings(client.clone(), Arc::clone(&settings), tick_tx.clone());
+    let update = Arc::new(AtomicBool::new(false));
+    follow_buttons(client.clone(), Arc::clone(&update), tick_tx.clone());
     follow_net(client.clone(), Arc::clone(&metered), tick_tx);
-    follow_buttons(client.clone());
     let data = crate::data_dir();
     let desk = BusDesk(client.clone());
     let mut watcher = Watcher::new(read_notified(data.as_deref()));
@@ -211,7 +226,11 @@ pub fn run() -> Result<(), Box<dyn std::error::Error>> {
         let allowed = current.allowed_now(now_secs(), *lock(&metered));
         let fetch = fetched.is_none_or(|at| at.elapsed() >= FETCH_EVERY);
         let before = watcher.notified().to_owned();
-        let looked = watcher.look(&backend, &desk, &current, allowed, fetch);
+        let looked = if update.swap(false, Ordering::SeqCst) {
+            watcher.update_now(&backend, &desk)
+        } else {
+            watcher.look(&backend, &desk, &current, allowed, fetch)
+        };
         if fetch && watcher.has_catalog() {
             fetched = Some(Instant::now());
         }
@@ -293,11 +312,22 @@ mod tests {
         assert_eq!(post.title.key, watch::AVAILABLE_KEY);
         assert_eq!(post.title.args, [TextArg::Number(3)]);
         assert_eq!(post.body, Body::Localized(Text::key(watch::KEEP_DATA_KEY)));
-        assert_eq!(post.actions[0].id, watch::SHOW_ACTION);
-        assert_eq!(post.actions[1].id, watch::LATER_ACTION);
+        let ids: Vec<&str> = post.actions.iter().map(|a| a.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                watch::UPDATE_ACTION,
+                watch::LATER_ACTION,
+                watch::SHOW_ACTION
+            ]
+        );
         assert_eq!(post.urgency, Urgency::Normal);
         let done = post_for(Note::Updated(1));
-        assert_eq!(done.actions.len(), 1, "nothing waits: no \"later\"");
+        assert_eq!(
+            done.actions.len(),
+            1,
+            "nothing waits: no \"update\", no \"later\""
+        );
         assert_eq!(done.title.key, watch::UPDATED_KEY);
         assert_eq!(done.urgency, Urgency::Low);
     }

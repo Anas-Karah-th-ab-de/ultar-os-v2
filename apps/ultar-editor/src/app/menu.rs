@@ -2,6 +2,7 @@
 //! Cut, Copy, Paste and Select all. When the clipboard holds another device's entry, Paste
 //! names that device ("Paste from KM One") and a line under it says what it is: text or
 //! picture, its size and how long ago it came (the compositor knows it from the device mesh).
+//! Words and line are the toolkit's (`ultar_ui::ui::edit_menu`), as in every text field.
 
 use super::Editor;
 use ultar_ui::event::{Event, Key, Modifiers};
@@ -9,18 +10,9 @@ use ultar_ui::icon::IconId;
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
-/// Another device's entry on the clipboard, as the window learns it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PasteFrom {
-    /// The paired device's name (data).
-    pub device: String,
-    /// A picture (else text).
-    pub image: bool,
-    /// Characters of a text, bytes of a picture.
-    pub size: u32,
-    /// Seconds since it came.
-    pub age_s: u32,
-}
+/// Another device's entry on the clipboard: the toolkit's type, so the editor's text and every
+/// text field say the same ([`ultar_ui::ui::PasteFrom`]).
+pub use ultar_ui::ui::PasteFrom;
 
 /// Ids of the menu's items.
 pub mod item {
@@ -34,18 +26,6 @@ pub mod item {
     pub const ABOUT: u32 = 4;
     /// Select all (Ctrl+A).
     pub const ALL: u32 = 5;
-}
-
-/// The age as the line says it: seconds under a minute, then minutes.
-fn age(tr: &ultar_i18n::Translator, s: u32) -> String {
-    let (key, n) = if s < 60 {
-        ("editor.menu.age.s", s)
-    } else {
-        ("editor.menu.age.min", s / 60)
-    };
-    Label::key_with(key, &[("n", &n.to_string())])
-        .resolve(tr)
-        .into_owned()
 }
 
 impl Editor {
@@ -63,9 +43,8 @@ impl Editor {
         let tr = self.ui.translator();
         let ctrl = |k: &str| Label::data(&format!("Ctrl+{k}"));
         let selected = self.doc.selection().is_some();
-        let mut cut = MenuItem::new(item::CUT, Label::key("editor.menu.cut")).shortcut(ctrl("X"));
-        let mut copy =
-            MenuItem::new(item::COPY, Label::key("editor.menu.copy")).shortcut(ctrl("C"));
+        let mut cut = MenuItem::new(item::CUT, Label::key("ui.edit.cut")).shortcut(ctrl("X"));
+        let mut copy = MenuItem::new(item::COPY, Label::key("ui.edit.copy")).shortcut(ctrl("C"));
         if !selected {
             cut = cut.disabled();
             copy = copy.disabled();
@@ -73,32 +52,20 @@ impl Editor {
         let mut items = vec![cut, copy];
         match &self.paste_from {
             Some(from) => {
-                let paste = Label::key_with("editor.menu.paste_from", &[("device", &from.device)]);
+                let paste = Label::key_with("ui.edit.paste_from", &[("device", &from.device)]);
                 items.push(
                     MenuItem::new(item::PASTE, paste)
                         .icon(IconId::Clipboard)
                         .shortcut(ctrl("V")),
                 );
-                let key = if from.image {
-                    "editor.menu.about.picture"
-                } else {
-                    "editor.menu.about.text"
-                };
-                let size = if from.image {
-                    ultar_i18n::units::format_size(u64::from(from.size), tr)
-                } else {
-                    from.size.to_string()
-                };
-                let age = age(tr, from.age_s);
-                let about = Label::key_with(key, &[("size", &size), ("age", &age)]);
+                let about = ultar_ui::ui::about_entry(from, tr);
                 items.push(MenuItem::new(item::ABOUT, about).disabled());
             }
-            None => items.push(
-                MenuItem::new(item::PASTE, Label::key("editor.menu.paste")).shortcut(ctrl("V")),
-            ),
+            None => items
+                .push(MenuItem::new(item::PASTE, Label::key("ui.edit.paste")).shortcut(ctrl("V"))),
         }
         items.push(
-            MenuItem::new(item::ALL, Label::key("editor.menu.all"))
+            MenuItem::new(item::ALL, Label::key("ui.edit.all"))
                 .shortcut(ctrl("A"))
                 .separated(),
         );

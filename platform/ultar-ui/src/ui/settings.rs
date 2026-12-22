@@ -134,16 +134,16 @@ impl Ui {
     /// Text a field put on the clipboard (Ctrl+C, Ctrl+X) since the last call; the window offers
     /// it to the compositor. Never the content of a password field.
     pub fn take_copy(&mut self) -> Option<String> {
-        self.clipboard.0.take()
+        self.clipboard.copy.take()
     }
 
     /// `true` once after a field asked for the clipboard (Ctrl+V); the window then reads the
     /// clipboard and hands the text to [`Ui::paste`].
     pub fn take_paste(&mut self) -> bool {
         self.clipboard
-            .1
+            .paste_for
             .is_some_and(|id| self.focused() == Some(id))
-            && std::mem::take(&mut self.clipboard.1).is_some()
+            && std::mem::take(&mut self.clipboard.paste_for).is_some()
     }
 
     /// The clipboard's text for the focused field that asked for it (Ctrl+V); its actions.

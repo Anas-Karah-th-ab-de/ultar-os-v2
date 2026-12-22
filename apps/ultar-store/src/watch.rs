@@ -41,6 +41,10 @@ pub const SHOW_ACTION: &str = "show";
 pub const LATER_KEY: &str = "desk.note.apps.later";
 /// Id of that button: the notification goes, nothing else happens.
 pub const LATER_ACTION: &str = "later";
+/// Label of the button that installs the waiting updates without opening the Store.
+pub const UPDATE_KEY: &str = "desk.note.apps.update";
+/// Id of that button (board *CompactUpdateNotice*).
+pub const UPDATE_ACTION: &str = "update";
 /// What the button opens.
 pub const UPDATES_URI: &str = "store://updates";
 
@@ -258,6 +262,53 @@ impl Watcher {
         }
         if remaining.is_empty() {
             self.notified.clear();
+        }
+        Looked {
+            restart: updated.iter().any(|a| a == OWN_APP),
+            updated,
+            waiting: remaining.len(),
+        }
+    }
+}
+
+impl Watcher {
+    /// "Update" in the notification (board *CompactUpdateNotice*, OFFEN-PLAN 2.14): installs
+    /// the waiting updates now, without the Store's window – the same set and the same way as
+    /// its "Update all": only what this source can deliver, never a runtime component (an
+    /// administrator confirms those on its page), each through `launcher.install` with the
+    /// catalogue's permissions, so the launcher verifies the package and asks for new
+    /// permissions as it does for the window. Says what was done; what failed is announced
+    /// again.
+    pub fn update_now(&mut self, backend: &dyn Backend, desk: &dyn Desk) -> Looked {
+        if !self.has_catalog() {
+            self.feed(backend, Command::ReloadCatalog);
+        }
+        let Some(apps) = desk.apps().filter(|_| self.has_catalog()) else {
+            return Looked::default();
+        };
+        self.store.installed = apps.installed;
+        let wanted: Vec<String> = pending(&self.store)
+            .into_iter()
+            .filter(|p| !self.store.is_component(&p.id))
+            .map(|p| p.id)
+            .collect();
+        let mut updated = Vec::new();
+        for app in wanted {
+            if self.install(backend, &app) {
+                updated.push(app);
+            }
+        }
+        if let Some(now) = desk.apps() {
+            self.store.installed = now.installed;
+        }
+        if !updated.is_empty() {
+            desk.tell(Note::Updated(updated.len()));
+        }
+        let remaining = pending(&self.store);
+        // what is left is news again (the person pressed the button for all of it)
+        self.notified.clear();
+        if !remaining.is_empty() && desk.tell(Note::Available(remaining.len())) {
+            self.notified = stamp(&remaining);
         }
         Looked {
             restart: updated.iter().any(|a| a == OWN_APP),

@@ -26,6 +26,7 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use std::io::{Read, Write};
 use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
+use ultar_bus::messages::mesh::RefusalReason;
 
 /// Label that starts the signed statement (and the line of the binding file).
 pub const LABEL: &str = "ultar-device-mesh-v2";
@@ -131,7 +132,13 @@ impl Binding {
     /// at `now`. Anything odd – a key of another length, a weak device key, a signature that
     /// is not canonical, an end that passed or lies too far ahead – is refused.
     pub fn valid_for(&self, mesh_key: &[u8], now: u64) -> bool {
-        if mesh_key.len() != MESH_KEY_BYTES || !self.current(now) {
+        self.current(now) && self.signed_for(mesh_key)
+    }
+
+    /// `true` when the device key signed the statement for exactly `mesh_key` – whatever
+    /// the time (the reason a refused one gives: ended, or not signed so).
+    pub(crate) fn signed_for(&self, mesh_key: &[u8]) -> bool {
+        if mesh_key.len() != MESH_KEY_BYTES {
             return false;
         }
         let Ok(key) = VerifyingKey::from_bytes(&self.device) else {
@@ -293,12 +300,14 @@ impl Node {
     pub fn set_time(&mut self, now: u64) -> Vec<String> {
         self.trust.wall = now;
         self.links
-            .iter()
-            .filter(|(peer, link)| {
-                let ended = link.bound.is_some() && link.bound_until <= now;
-                (ended || link.bind_refused) && self.trust.pinned(peer)
+            .iter_mut()
+            .filter(|(peer, _)| self.trust.pinned(peer))
+            .filter_map(|(peer, link)| {
+                if link.bound.is_some() && link.bound_until <= now {
+                    link.refusal = Some((RefusalReason::Expired, link.bound_until));
+                }
+                link.refusal.map(|_| peer.clone())
             })
-            .map(|(peer, _)| peer.clone())
             .collect()
     }
 
@@ -364,13 +373,19 @@ impl Node {
         let proven = Binding::proven(device_key, proof, until, &link.key, now);
         link.bound = proven.map(|(device, _)| device);
         link.bound_until = proven.map_or(0, |(_, ends)| ends);
-        link.bind_refused = proven.is_none();
+        link.refusal = match proven {
+            Some(_) => None,
+            None => Some(crate::refusal::why_not(
+                device_key, proof, until, &link.key, now,
+            )),
+        };
         if let Some(device) = link.bound {
             let key = link.key.clone();
             if self.trust.knows(peer, &key) {
                 self.trust.pin(peer, &device);
             }
         }
+        self.note_refusal(peer);
         let mut effects = Vec::new();
         if before && !self.paired(peer) {
             // What ran for a paired device ends with the binding that carried it.

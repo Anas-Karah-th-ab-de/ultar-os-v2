@@ -59,3 +59,33 @@ ui.a11y.level = المستوى {level}
 ui.search.clear = مسح البحث
 ui.password.show = إظهار كلمة المرور
 ui.toast.close = إغلاق الإشعار
+ui.edit.cut = قص
+ui.edit.copy = نسخ
+ui.edit.paste = لصق
+ui.edit.paste_from = لصق من {device}
+ui.edit.all = تحديد الكل
+ui.edit.about.text = {size ->
+    [zero] نص فارغ · {age} · من جهاز مقترن
+    [one] نص · حرف واحد · {age} · من جهاز مقترن
+    [two] نص · حرفان · {age} · من جهاز مقترن
+    [few] نص · {size} أحرف · {age} · من جهاز مقترن
+    [many] نص · {size} حرفاً · {age} · من جهاز مقترن
+   *[other] نص · {size} حرف · {age} · من جهاز مقترن
+}
+ui.edit.about.picture = صورة · {size} · {age} · من جهاز مقترن
+ui.edit.age.s = {n ->
+    [zero] الآن
+    [one] قبل ثانية
+    [two] قبل ثانيتين
+    [few] قبل {n} ثوانٍ
+    [many] قبل {n} ثانية
+   *[other] قبل {n} ثانية
+}
+ui.edit.age.min = {n ->
+    [zero] الآن
+    [one] قبل دقيقة
+    [two] قبل دقيقتين
+    [few] قبل {n} دقائق
+    [many] قبل {n} دقيقة
+   *[other] قبل {n} دقيقة
+}

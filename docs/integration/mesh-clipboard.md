@@ -106,8 +106,11 @@ Es läuft höchstens ein Bild je Gerät gleichzeitig; Stücke von Geräten ohne 
   `platform/ultar-desktop/locales/{ar,en,de}.ftl`.
 * **Grenzen:** Text 16 KiB (`MAX_CLIP`), Bild 4 MiB (`MAX_IMAGE`), nur PNG.
 * **„Von anderem Gerät“ (Tafel *MeshClipboard*, UI-6, 21.12.2026):** die Brücke nennt mit jedem Angebot das
-  Gerät (`clip_bridge.rs` `origin_of`, Name aus `Node::peer_name`); das Menü des Texts im Editor (Zweitklick,
-  `apps/ultar-editor/src/app/menu.rs`) heißt dann „Einfügen von KM One“ mit einer Zeile „Text · 214 Zeichen ·
+  Gerät (`clip_bridge.rs` `origin_of`, Name aus `Node::peer_name`); `UiWindow` gibt die Herkunft an den
+  Widget-Baum weiter (`Ui::set_paste_from`, Alter bei jedem Ereignis nachgeführt), so hat **jedes Textfeld**
+  jeder App auf `ultar-ui` ein Menü (Zweitklick, langes Drücken, Menütaste; `platform/ultar-ui/src/ui/edit_menu.rs`,
+  ein eigenes Menü des Felds geht vor) und der Text des Editors (`apps/ultar-editor/src/app/menu.rs`, dieselben
+  Wörter `ui.edit.*`); dort heißt es „Einfügen von KM One“ mit einer Zeile „Text · 214 Zeichen ·
   vor 20 s · von einem gekoppelten Gerät“; Ausschneiden/Kopieren sind ohne Auswahl aus. Der Hinweis hat den Knopf
   „Ignorieren“ (`mesh.clip.ignore`): solange der Eintrag lebt, fragt der Dienst alle 2 s `notify.take_invoked`
   (kein Abonnement – Testwelten ohne diese Regel bleiben lauffähig) und nimmt den Eintrag mit `Bridge::clear`
@@ -153,6 +156,7 @@ neue Kopplungen.
 | `platform/ultar-compositor/tests/clipboard_bridge.rs` `the_bridge_is_told_when_the_session_locks_and_unlocks` | Brücke hört Sperren/Entsperren, eine spät verbundene Brücke die Sperre sofort, eine App nichts (Gegenprobe ohne die Brücke in `notify_session`: rot); 21.12.2026 |
 | `ultar-mesh` `tests/clip_e2e` Schritt 6 | echter Compositor mit Sperrbildschirm: während der Sperre kopiert, nach dem Entsperren eingefügt (Gegenprobe ohne gehaltenen Eintrag: rot); 21.12.2026 |
 | `platform/ultar-compositor/tests/clipboard_origin.rs` (2, 21.12.2026) | das Fenster im Fokus und ein später fokussiertes (mit Alter) hören das Gerät, die Rücknahme meldet `None`; Gegenprobe: eine App kann kein Gerät nennen (`Permission`), die Brücke nichts für ein fremdes Angebot |
+| `platform/ultar-ui/tests/edit_menu.rs` (3, 21.12.2026) | jedes Textfeld: Zweitklick und Menütaste öffnen Ausschneiden/Kopieren/Einfügen/Alles auswählen, die wie ihre Tasten wirken; mit der Herkunft „Einfügen von KM One“ und die Zeile (en, ar wie auf der Tafel); Gegenprobe: Herkunft zurückgenommen → schlichtes „Einfügen“, ein eigenes Menü des Felds geht vor, ein Passwortfeld gibt nichts heraus |
 | `ultar-surface` `proto::clip_origin` (21.12.2026) | Anfrage 70 und Ereignis 48 rund; ein leerer oder mit Steuerzeichen versehener Name wird abgelehnt |
 | `apps/ultar-editor/tests/paste_from.rs` (3, 21.12.2026) | Menü mit „Einfügen von KM One“ und Zeile (Englisch, Arabisch), Zweitklick öffnet es, „Einfügen“ fragt die Zwischenablage wie Strg+V, „Kopieren“ mit Auswahl; Gegenprobe: eigene Kopie → schlichtes „Einfügen“ ohne Zeile |
 | `ultar-mesh` `clip_bridge` `the_origin_names_the_device_kind_and_size`, `clip_service` (Hinweis mit „Ignorieren“) | Gerät, Art, Größe; ohne Namen nichts |

@@ -275,15 +275,18 @@ fn a_withdrawn_binding_ends_the_standing_channel() {
     let device = SigningKey::from_bytes(&[10; 32]);
     // it holds for 30 days (6.3b: at most 90)
     let end = ultar_mesh::binding::now() + 30 * 24 * 3600;
+    let ends = ultar_mesh::binding::now() + 30 * 24 * 60 * 60;
     let message = ultar_cloud::identity::mesh_binding_message(
         &device.verifying_key().to_bytes(),
         &<[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap(),
         end,
+        ends,
     );
     let binding = ultar_mesh::binding::Binding {
         device: device.verifying_key().to_bytes(),
         proof: device.sign(&message).to_bytes(),
         until: Some(end),
+        until: Some(ends),
     };
     let file = d.join("binding-phone");
     std::fs::write(&file, format!("{}\n", binding.line())).unwrap();
