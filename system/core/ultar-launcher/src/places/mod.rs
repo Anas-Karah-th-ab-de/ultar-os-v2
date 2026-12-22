@@ -69,6 +69,13 @@ impl Places {
         }
     }
 
+    /// The broker of the launcher configured by `config`.
+    pub fn of(config: &crate::config::Config) -> Self {
+        let paths = &config.paths;
+        let state = Some(paths.state_dir.clone());
+        Self::new(paths.data_root.clone(), paths.areas_root.clone(), state)
+    }
+
     /// The same with "show all data" open for `life` instead of `ALL_SECONDS` (tests).
     #[must_use]
     pub fn with_all_for(mut self, life: Duration) -> Self {

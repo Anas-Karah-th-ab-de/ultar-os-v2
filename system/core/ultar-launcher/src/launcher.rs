@@ -224,10 +224,14 @@ impl Core {
     }
 }
 
-/// The launcher's own trees that other users read: where apps publish and where the
+/// The person's file areas and the launcher's own trees that other users read: where apps publish and where the
 /// programs of packages live. One that cannot be made only switches its feature off (no app
 /// gets a publish directory; a package with a program of its own is refused).
 fn public_roots(config: &Config) {
+    // the person's file areas (0770, the files group) first
+    if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
+        crate::areas::ensure(root, group);
+    }
     if let Some(root) = &config.paths.apps.publish_root {
         let _ = datadir::ensure_public_dir(root);
     }
@@ -266,18 +270,10 @@ impl Launcher {
             |_| LaunchError::Storage(StateError::Io(std::io::ErrorKind::PermissionDenied));
         datadir::ensure_private_dir(&config.paths.data_root).map_err(dir_error)?;
         datadir::ensure_private_dir(&config.paths.cell_root).map_err(dir_error)?;
-        if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
-            crate::areas::ensure(root, group);
-        }
         public_roots(&config);
         let handover =
             crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group)
                 .with_drives(config.paths.apps.drives_root.clone());
-        let places = crate::places::Places::new(
-            config.paths.data_root.clone(),
-            config.paths.areas_root.clone(),
-            Some(config.paths.state_dir.clone()),
-        );
         let store = Store::open(&config.paths.state_dir, config.uids)?;
         end_old_cells(&config, &platform, &store, &logger);
         let output = Forwarder::new(config.paths.output_socket.clone());
@@ -299,6 +295,7 @@ impl Launcher {
             sizes: crate::size::Sizes::default(),
         };
         core.write_rights_or_withdraw()?;
+        let places = crate::places::Places::of(&core.config);
         let record = Record::new(Level::Info, "launcher.platform")
             .flag("ultar", platform.ultar)
             .flag("ids", platform.ids)
@@ -518,6 +515,7 @@ impl Launcher {
         }
         core.store.save()?;
         core.write_rights_or_withdraw()?;
+        let places = crate::places::Places::of(&core.config);
         if let Some(root) = &core.config.paths.group_root {
             crate::cleanup::remove_group(&root.join(Slice::Apps.dir()).join(id.as_str()));
         }
