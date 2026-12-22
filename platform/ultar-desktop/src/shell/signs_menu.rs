@@ -8,6 +8,7 @@ use super::{Effect, Opening, Outcome, Shell};
 use crate::model::services::Call;
 use crate::model::signs::User;
 use ultar_surface::proto::WindowAction;
+use ultar_ui::icon::IconId;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
 /// Info lines are `WHO_BASE + index`, "Stop" items `STOP_BASE + index`.
@@ -39,13 +40,14 @@ pub(super) fn build(s: &Shell) -> Menu {
     let mut items = Vec::new();
     for (i, user) in s.d.svc.signs.users().iter().enumerate() {
         let who = name_of(s, user);
+        // one line per user: what it is, and – where it can be – that choosing it stops it
         let line = Label::key_with(user.sensor.key(), &[("who", &who)]);
-        items.push(MenuItem::new(WHO_BASE + i as u32, line).disabled());
         if user.app || user.sensor.remote() {
-            items.push(MenuItem::new(
-                STOP_BASE + i as u32,
-                Label::key("desk.signs.stop"),
-            ));
+            let what = line.resolve(&s.tr);
+            let stop = Label::key_with("desk.signs.stop_what", &[("what", &what)]);
+            items.push(MenuItem::new(STOP_BASE + i as u32, stop).icon(IconId::Close));
+        } else {
+            items.push(MenuItem::new(WHO_BASE + i as u32, line).disabled());
         }
     }
     items.push(MenuItem::new(PRIVACY, Label::key("desk.signs.privacy")).separated());

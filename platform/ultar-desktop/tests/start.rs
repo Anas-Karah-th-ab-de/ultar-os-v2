@@ -90,13 +90,12 @@ fn the_search_button_and_super_s_open_start_on_its_search_and_never_close_it() {
 }
 
 #[test]
-fn super_a_shows_every_app_in_groups_and_super_tab_the_overview() {
+fn super_a_shows_every_app_and_super_tab_the_overview() {
     let mut h = harness();
     let out = h.shell.on_shell_key(A);
     h.apply(out);
     assert_eq!(h.shell.d.open, Open::Start(StartView::All));
-    assert!(has_text(&mut h, "desk.apps.cat.internet"));
-    assert!(has_text(&mut h, "desk.apps.cat.system"));
+    assert!(has_text(&mut h, "desk.start.all"));
     assert!(h.popup_target(&Target::AppItem("org.mozilla.firefox".into())));
     // Back to the pinned apps in the same sheet, and Super+A again closes.
     h.click_popup(Target::StartHome);

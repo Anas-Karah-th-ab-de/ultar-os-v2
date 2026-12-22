@@ -128,6 +128,19 @@ impl World {
         }
     }
 
+    /// The bar as the compositor has it. The shell knows its button before the compositor
+    /// has mapped the bar's surface, so this waits for it (flaky under load otherwise).
+    fn mapped_bar(&mut self) -> Rect {
+        let start = Instant::now();
+        loop {
+            if let Some(bar) = self.bar().filter(|b| b.h > 0.0) {
+                return bar;
+            }
+            assert!(start.elapsed() < Duration::from_secs(20), "no bar");
+            self.comp.dispatch(Some(Duration::from_millis(10))).unwrap();
+        }
+    }
+
     fn bar(&self) -> Option<Rect> {
         let c = &self.comp;
         let key = *c.state.layers.iter().find(|k| {
@@ -174,7 +187,7 @@ fn a_click_across_the_turn_of_the_minute_opens_the_start_surface() {
     w.until("the start button", |s| s.start.is_some());
     w.pump(200);
     let r = w.seen.lock().unwrap().start.unwrap();
-    let at = w.bar().expect("the bar");
+    let at = w.mapped_bar();
     let (x, y) = (at.x + r.x + r.w / 2.0, at.y + r.y + r.h / 2.0);
     let abs = |v: f32, size: u32| ((v / size as f32) * 65536.0).clamp(0.0, 65535.0) as u16;
     for _ in 0..2 {

@@ -83,9 +83,17 @@ fn s21_only_the_real_system_dialog_gets_the_security_frame() {
     assert!(comp.state.windows.iter().all(|w| !w.secure));
     assert_eq!(protected_pixels(&comp), 0, "a fake dialog shows no green");
 
+    let output = comp.state.layout.primary().unwrap().clone();
+    let under = to_device(&output, comp.state.windows[0].content());
+    let undimmed = pixel(&comp, under.x + 3, under.y + 3);
     let mut dialog = Peer::hello_as(&mut comp, DIALOG);
     dialog.window_role(&mut comp, 1, Role::SystemDialog, 0xffffff);
     comp.render_now();
+    assert_ne!(
+        pixel(&comp, under.x + 3, under.y + 3),
+        undimmed,
+        "the scrim dims what is under the dialog"
+    );
     let w = comp.state.windows.iter().find(|w| w.secure).unwrap();
     assert!(w
         .title

@@ -170,7 +170,8 @@ fn colours_are_the_boards_token_colours() {
         let lit = if theme == ThemeKind::Dark {
             ColorRole::Accent
         } else {
-            ColorRole::Raised
+            // off in the light theme: a flat surface of its own, visible on the white card
+            ColorRole::Hover
         };
         assert_eq!(
             pixel(&c, dark_tile.x + 30.0, dark_tile.y + 4.0),
