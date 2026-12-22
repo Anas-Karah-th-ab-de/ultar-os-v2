@@ -36,7 +36,7 @@ fn text<E: std::fmt::Display>(e: E) -> String {
     e.to_string()
 }
 
-fn format(image: &str, plain: &str, params: &Params) -> Result<(), String> {
+fn format(image: &str, plain: &str, params: &Params, pruefsumme: bool) -> Result<(), String> {
     let pass = stdin_line();
     // with the start token, as the installer writes it (cryptsetup must keep accepting it)
     let start = ultar_luks::StartInfo {
@@ -44,7 +44,9 @@ fn format(image: &str, plain: &str, params: &Params) -> Result<(), String> {
         keyboard: "us".into(),
     };
     let f = ultar_luks::format_with(pass.as_bytes(), params, Some(&start)).map_err(text)?;
+    // read as well: with checksums the mark sector is read before it is written
     let out = OpenOptions::new()
+        .read(true)
         .write(true)
         .create(true)
         .truncate(false)
@@ -55,6 +57,9 @@ fn format(image: &str, plain: &str, params: &Params) -> Result<(), String> {
     out.write_all_at(&meta, 0).map_err(text)?;
     let mut src = File::open(plain).map_err(text)?;
     let s = Sectors::from_key(&f.key);
+    if pruefsumme {
+        return format_checked(&out, &mut src, &f.key, &s);
+    }
     let mut buf = vec![0u8; CHUNK];
     let mut off = 0u64;
     loop {
@@ -67,6 +72,76 @@ fn format(image: &str, plain: &str, params: &Params) -> Result<(), String> {
         s.encrypt(off / SECTOR, &mut buf[..n]);
         out.write_all_at(&buf[..n], DATA_OFFSET + off)
             .map_err(text)?;
+        off += n as u64;
+    }
+    out.sync_all().map_err(text)
+}
+
+/// The data segment of an image file: crate sector `n` is at `DATA_OFFSET + n * 512`.
+struct Segment<'a>(&'a File);
+
+impl ultar_integritaet::Platte for Segment<'_> {
+    fn lesen(
+        &mut self,
+        sektor: u64,
+        buf: &mut [u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
+        self.0
+            .read_exact_at(buf, DATA_OFFSET + sektor * SECTOR)
+            .map_err(|_| ultar_integritaet::Plattenfehler)
+    }
+    fn schreiben(
+        &mut self,
+        sektor: u64,
+        buf: &[u8],
+    ) -> Result<(), ultar_integritaet::Plattenfehler> {
+        self.0
+            .write_all_at(buf, DATA_OFFSET + sektor * SECTOR)
+            .map_err(|_| ultar_integritaet::Plattenfehler)
+    }
+}
+
+/// `format --pruefsumme`: head, then the plain image through `ultar-integritaet` (marks per sector,
+/// P3.6); the segment is what the image file holds behind the metadata.
+fn format_checked(
+    out: &File,
+    src: &mut File,
+    key: &ultar_luks::Key,
+    s: &Sectors,
+) -> Result<(), String> {
+    let seg = out
+        .metadata()
+        .map_err(text)?
+        .len()
+        .saturating_sub(DATA_OFFSET);
+    let (head, integ) = ultar_luks::pruefsumme::anlegen(key, seg);
+    let plain = src.metadata().map_err(text)?.len();
+    if integ.sektoren() * SECTOR < plain {
+        return Err(format!(
+            "image too small: {} usable bytes, {plain} needed",
+            integ.sektoren() * SECTOR
+        ));
+    }
+    out.write_all_at(&head, DATA_OFFSET).map_err(text)?;
+    let mut buf = vec![0u8; CHUNK];
+    let mut scratch = Zeroizing::new(vec![0u8; CHUNK]);
+    let mut off = 0u64;
+    loop {
+        let got = src.read(&mut buf).map_err(text)?;
+        if got == 0 {
+            break;
+        }
+        let n = got.div_ceil(SECTOR as usize) * SECTOR as usize;
+        buf[got..n].fill(0);
+        integ
+            .schreiben(
+                &mut Segment(out),
+                &ultar_luks::pruefsumme::Xts(s),
+                off / SECTOR,
+                &buf[..n],
+                &mut scratch,
+            )
+            .map_err(|e| format!("{e:?}"))?;
         off += n as u64;
     }
     out.sync_all().map_err(text)
@@ -86,6 +161,30 @@ fn decrypt(image: &str, out: &str, bytes: u64) -> Result<(), String> {
     let o = ultar_luks::open(&mut reader(&f), pass.as_bytes()).map_err(text)?;
     let s = Sectors::from_key(&o.key);
     let mut dst = File::create(out).map_err(text)?;
+    // a segment with checksums per block (P3.6): through the marks, every one checked
+    let mut head = [0u8; 512];
+    f.read_exact_at(&mut head, o.offset).map_err(text)?;
+    if ultar_integritaet::hat_kennung(&head) {
+        let integ =
+            ultar_luks::pruefsumme::oeffnen(&o.key, &head).ok_or("checksum head invalid")?;
+        let mut buf = vec![0u8; CHUNK];
+        let mut off = 0u64;
+        while off < bytes {
+            let n = ((bytes - off).min(CHUNK as u64).div_ceil(SECTOR) * SECTOR) as usize;
+            integ
+                .lesen(
+                    &mut Segment(&f),
+                    &ultar_luks::pruefsumme::Xts(&s),
+                    off / SECTOR,
+                    &mut buf[..n],
+                )
+                .map_err(|e| format!("{e:?}"))?;
+            let keep = ((bytes - off) as usize).min(n);
+            dst.write_all(&buf[..keep]).map_err(text)?;
+            off += n as u64;
+        }
+        return Ok(());
+    }
     let mut buf = vec![0u8; CHUNK];
     let mut off = 0u64;
     while off < bytes {
@@ -194,17 +293,18 @@ fn main() -> ExitCode {
     } else {
         Params::INSTALL
     };
+    let pruefsumme = args.iter().any(|a| a == "--pruefsumme");
     let words: Vec<&str> = args
         .iter()
         .map(String::as_str)
-        .filter(|a| *a != "--test")
+        .filter(|a| *a != "--test" && *a != "--pruefsumme")
         .collect();
     let r = match words.as_slice() {
         ["unlock"] => unlock(),
-        ["format", image, plain] => format(image, plain, &params),
+        ["format", image, plain] => format(image, plain, &params, pruefsumme),
         ["check", image] => check(image),
         ["decrypt", image, out, bytes] => bytes.parse().map_err(|_| "bytes".to_string()).and_then(|b| decrypt(image, out, b)),
-        _ => Err("usage: ultar-luks unlock | format <image> <plain> [--test] | check <image> | decrypt <image> <out> <bytes>".into()),
+        _ => Err("usage: ultar-luks unlock | format <image> <plain> [--test] [--pruefsumme] | check <image> | decrypt <image> <out> <bytes>".into()),
     };
     match r {
         Ok(()) => ExitCode::SUCCESS,

@@ -1,6 +1,7 @@
 //! Widget trees of the installer, from `ultar-ui` only (boards *Installer*, *InstallerDisk*,
 //! *InstallerDrivers*, *InstallerSummary*).
 
+mod assistant;
 mod disk;
 mod drivers;
 mod frame;

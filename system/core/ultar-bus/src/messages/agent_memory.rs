@@ -117,6 +117,24 @@ pub enum MemoryEdited {
 /// Longest words of one entry, in bytes (the helper's own limit).
 pub const MAX_ENTRY: usize = 400;
 
+/// `sysdialog.memory_forget` – Settings asks the person in the system dialog (trusted frame)
+/// before it forgets what the helper keeps (boards HelperMemory, CompactHelperMemory): one entry
+/// (its words shown as plain text) or every note and task. No answer in time counts as no. The
+/// helper never asks this: only Settings may (bus policy).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AskForget {
+    /// The words of the one entry (data, at most [`MAX_ENTRY`] bytes shown); `None`: every note
+    /// and task.
+    pub entry: Option<String>,
+}
+
+/// Answer to [`AskForget`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ForgetReply {
+    /// The person said yes.
+    pub forget: bool,
+}
+
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
@@ -126,7 +144,9 @@ version_one!(
     MemoryForget,
     MemoryForgotten,
     MemoryEdit,
-    MemoryEdited
+    MemoryEdited,
+    AskForget,
+    ForgetReply
 );
 
 impl Call for Memory {
@@ -141,8 +161,31 @@ impl Call for MemoryForget {
     type Reply = MemoryForgotten;
 }
 
+impl Call for AskForget {
+    const SERVICE: &'static str = super::sysdialog::SERVICE;
+    const METHOD: &'static str = "memory_forget";
+    type Reply = ForgetReply;
+}
+
 impl Call for MemoryEdit {
     const SERVICE: &'static str = super::agent::SERVICE;
     const METHOD: &'static str = "memory_edit";
     type Reply = MemoryEdited;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::message::{decode, encode};
+
+    #[test]
+    fn the_question_and_its_answer_round_trip() {
+        for entry in [None, Some("call the bank".to_owned())] {
+            let ask = AskForget { entry };
+            assert_eq!(decode::<AskForget>(&encode(&ask).unwrap()).unwrap(), ask);
+        }
+        let yes = ForgetReply { forget: true };
+        assert_eq!(decode::<ForgetReply>(&encode(&yes).unwrap()).unwrap(), yes);
+        assert_eq!(<AskForget as Call>::SERVICE, "sysdialog");
+    }
 }

@@ -5,6 +5,7 @@
 
 use std::path::Path;
 use std::time::Duration;
+use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
 use ultar_bus::messages::auth::{self, Method, Outcome, Secret, UserInfo};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply, PairPhase};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
@@ -158,6 +159,9 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
         Some(Question::DocSign(p))
     } else if let Ok(p) = request.decode::<AskPrint>() {
         Some(Question::Print(p))
+    } else if let Ok(p) = request.decode::<AskForget>() {
+        // only Settings asks this (bus policy); anyone else is refused here as well
+        ultar_dialog_core::may_ask_forget(caller).then_some(Question::Forget(p))
     } else if let Ok(a) = request.decode::<Authenticate>() {
         Some(Question::Authenticate(
             ultar_dialog_core::authenticate_from(a, caller),
@@ -175,9 +179,17 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
         Answer::Keep(_) => call.reply(&PermissionReply {
             decision: Decision::Deny,
         }),
-        Answer::BtPair(accept) => call.reply(&PairConfirmReply { accept }),
+        Answer::BtPair(accept) => call.reply(&PairConfirmReply {
+            accept,
+            passkey: None,
+        }),
+        Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
+            accept: true,
+            passkey: Some(n),
+        }),
         Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
+        Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
     };
 }

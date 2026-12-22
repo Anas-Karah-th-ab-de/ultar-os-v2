@@ -5,6 +5,7 @@ mod derived;
 mod displays;
 mod list;
 mod pending;
+mod person;
 mod write;
 
 use crate::apply::{Appliers, Change};

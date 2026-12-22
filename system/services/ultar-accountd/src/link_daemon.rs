@@ -9,7 +9,9 @@ use crate::link_cloud::CloudServer;
 use crate::link_store::Store;
 use crate::mesh_bind::MeshBind;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::account_service::{AccountFeatures, HelperTicket};
+use ultar_bus::messages::account_service::{
+    AccountFeatures, HelperTicket, MeshProof, MeshProofReply,
+};
 use ultar_bus::messages::lock::Lock;
 use ultar_bus::messages::notify::{Body, Category, Post, Urgency};
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Text};
@@ -134,6 +136,16 @@ fn publish(session: &BusSession, link: &Link<CloudServer>) {
     let _ = session.publish_retained(&state);
 }
 
+/// `account.mesh_proof`: the device key signs one channel of the mesh (OFFEN-PLAN 6.3b).
+fn answer_mesh_proof(r: IncomingRequest, bind: &MeshBind) {
+    let _ = match r.decode::<MeshProof>() {
+        Ok(asked) => r.reply(&MeshProofReply {
+            proof: bind.channel_proof(&asked.hash),
+        }),
+        Err(_) => r.fail(ErrorCode::BadPayload),
+    };
+}
+
 /// Runs the link until the calls channel ends (the service loop dropped it).
 pub(crate) fn serve_link(
     args: &Args,
@@ -145,7 +157,13 @@ pub(crate) fn serve_link(
     link.refresh();
     bind.sync();
     publish(session, &link);
+    // the mesh binding is renewed in time even while nothing else happens (6.3b)
+    let mut bind_due = Instant::now() + crate::mesh_bind::RESYNC;
     loop {
+        if bind_due <= Instant::now() {
+            bind_due = Instant::now() + crate::mesh_bind::RESYNC;
+            bind.sync();
+        }
         // wake up to ask the portal again while a sign-in waits, and for the portal's commands
         if link.next_wake().is_some_and(|at| at <= Instant::now()) {
             if due_work(&mut link, session, Instant::now()) {
@@ -154,17 +172,16 @@ pub(crate) fn serve_link(
             }
             continue;
         }
-        let r = match link.next_wake() {
-            Some(at) => match calls.recv_timeout(at.saturating_duration_since(Instant::now())) {
-                Ok(r) => r,
-                Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
-                Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
-            },
-            None => match calls.recv() {
-                Ok(r) => r,
-                Err(_) => break,
-            },
+        let wake = link.next_wake().map_or(bind_due, |at| at.min(bind_due));
+        let r = match calls.recv_timeout(wake.saturating_duration_since(Instant::now())) {
+            Ok(r) => r,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => continue,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => break,
         };
+        if r.method() == MeshProof::METHOD {
+            answer_mesh_proof(*r, &bind);
+            continue;
+        }
         if r.method() == HelperTicket::METHOD {
             let _ = r.reply(&link.helper_ticket());
             continue;

@@ -1,0 +1,15 @@
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+InstallerModelTier	1	installer.step	button	الخطوة 1: اللغة (مكتمل)	0	-	1041	81.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerModelTier	2	installer.step	button	الخطوة 2: تسهيلات الاستخدام (مكتمل)	0	-	1041	117.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerModelTier	3	installer.step	button	الخطوة 3: لوحة المفاتيح (مكتمل)	0	-	1041	153.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerModelTier	4	installer.step	button	الخطوة 4: الشبكة (مكتمل)	0	-	1041	189.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerModelTier	5	installer.step	button	الخطوة 5: تجربة أو تثبيت (مكتمل)	0	-	1041	225.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerModelTier	6	installer.step	button	الخطوة 6: نوع التثبيت (مكتمل)	0	-	1041	261.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerModelTier	7	installer.step	button	الخطوة 7: العتاد والتعريفات (مكتمل)	0	-	1041	297.59	183	32	20,23,29	1280	800	dark	ar	0	1047
+InstallerModelTier	8	installer.model.tier	radio	صغير · 2.1 GBأسئلة قصيرة وأوامر النظاميناسب	0	false	408	99.19	584	103.98	20,23,29	1280	800	dark	ar	0	414
+InstallerModelTier	9	installer.model.tier	radio	قياسي · 5.8 GBمحادثة، تلخيص، العربية والإنجليزيةالأنسب لهذا الجهاز ★	0	true	408	215.17	584	105.98	35,40,51	1280	800	dark	ar	0	414
+InstallerModelTier	10	installer.model.tier	radio	كبير · 36.2 GBنصوص طويلة وبرمجةالذاكرة لا تكفي	0	false	408	333.16	584	103.98	14,17,21	1280	800	dark	ar	0	414
+InstallerModelTier	11	installer.model.voice	switch	التحكّم الصوتي	0	true	49	216.55	48	32	20,23,29	1280	800	dark	ar	0	55
+InstallerModelTier	12	installer.cancel	button	إلغاء التثبيت	0	-	884.77	752	107.23	32	20,23,29	1280	800	dark	ar	0	890.77
+InstallerModelTier	13	installer.prev	button	السابق	0	-	108.39	752	71.7	32	27,31,39	1280	800	dark	ar	0	114.39
+InstallerModelTier	14	installer.next	button	التالي	0	-	32	752	68.39	32	212,167,44	1280	800	dark	ar	0	38

@@ -66,6 +66,8 @@ pub struct Launcher {
     /// The open files handed to the device mesh and to apps that ask the person for a
     /// file ([`crate::handover`]).
     pub(crate) handover: crate::handover::Handover,
+    /// The file broker: the apps' separated areas and the person's shares ([`crate::places`]).
+    pub(crate) places: crate::places::Places,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -222,10 +224,14 @@ impl Core {
     }
 }
 
-/// The launcher's own trees that other users read: where apps publish and where the
+/// The person's file areas and the launcher's own trees that other users read: where apps publish and where the
 /// programs of packages live. One that cannot be made only switches its feature off (no app
 /// gets a publish directory; a package with a program of its own is refused).
 fn public_roots(config: &Config) {
+    // the person's file areas (0770, the files group) first
+    if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
+        crate::areas::ensure(root, group);
+    }
     if let Some(root) = &config.paths.apps.publish_root {
         let _ = datadir::ensure_public_dir(root);
     }
@@ -264,9 +270,6 @@ impl Launcher {
             |_| LaunchError::Storage(StateError::Io(std::io::ErrorKind::PermissionDenied));
         datadir::ensure_private_dir(&config.paths.data_root).map_err(dir_error)?;
         datadir::ensure_private_dir(&config.paths.cell_root).map_err(dir_error)?;
-        if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
-            crate::areas::ensure(root, group);
-        }
         public_roots(&config);
         let handover =
             crate::handover::Handover::new(config.paths.areas_root.clone(), config.areas_group)
@@ -292,6 +295,7 @@ impl Launcher {
             sizes: crate::size::Sizes::default(),
         };
         core.write_rights_or_withdraw()?;
+        let places = crate::places::Places::of(&core.config);
         let record = Record::new(Level::Info, "launcher.platform")
             .flag("ultar", platform.ultar)
             .flag("ids", platform.ids)
@@ -311,6 +315,7 @@ impl Launcher {
             programs: Mutex::new(()),
             jobs: Mutex::default(),
             handover,
+            places,
         }))
     }
 
@@ -328,10 +333,12 @@ impl Launcher {
     pub(crate) fn asked(&self, caller: &str, change: &crate::confirm::Change, confirmed: bool) {
         use crate::confirm::Change;
         let (kind, app) = match change {
-            Change::Install { app, .. } => ("install", app),
-            Change::Widen { app, .. } => ("update", app),
-            Change::Rollback { app, .. } => ("rollback", app),
-            Change::Remove { app, .. } => ("uninstall", app),
+            Change::Install { app, .. } => ("install", app.as_str()),
+            Change::Widen { app, .. } => ("update", app.as_str()),
+            Change::Rollback { app, .. } => ("rollback", app.as_str()),
+            Change::Remove { app, .. } => ("uninstall", app.as_str()),
+            Change::ShowAll => ("places_all", caller),
+            Change::ShareFolder { app, .. } => ("share_folder", app.as_str()),
         };
         let key = if confirmed {
             "launcher.confirmed"

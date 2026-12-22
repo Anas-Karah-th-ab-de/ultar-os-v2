@@ -436,7 +436,16 @@ int main(int argc, char **argv) {
     long kernel_before = kernel_own(), free_before = free_kb(), tables_before = keyed_num("/proc/ultar/gruppen", "stapeltabellen");
     long bad_before = keyed_num("/proc/ultar/gruppen", "fehlfreigaben");
     say("GRENZTEST: Gruppen, Grenzen, Speichermangel (frei %ld KiB)\n", free_before);
-    check("Vorbereitung: alle Rechte, Gruppenbaum lesbar", (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) == R_ALL && num_at(CG "/memory.current") > 0 && num_at(CG "/session/pids.current") >= 1);
+    int ready = (unsigned long)prctl(PR_ULTAR_RIGHTS_GET, 0, 0, 0, 0) == R_ALL && num_at(CG "/memory.current") > 0 && num_at(CG "/session/pids.current") >= 1;
+    check("Vorbereitung: alle Rechte, Gruppenbaum lesbar", ready);
+    /* Outside its environment (all rights, started in `session`, as the kernel tests start it) the attacks run
+     * in another group: on the installed G1 (HW-13 part 2, 21.12.2026, started by the check script of the
+     * laboratory kernel in `system`) they took the services' memory and left the machine without logd, network
+     * and SSH until the cold restart. Stop before any attack instead. */
+    if (!ready) {
+        say("GRENZTEST: ABBRUCH - nicht in der vorgesehenen Umgebung (alle Rechte, Gruppe session); keine Angriffe gestartet\n");
+        return 2;
+    }
     if (!*only || !strcmp(only, "positiv")) positive_tests();
     if (!*only || !strcmp(only, "grenzen")) limit_tests();
     if (!*only || !strcmp(only, "angriffe")) attack_tests();

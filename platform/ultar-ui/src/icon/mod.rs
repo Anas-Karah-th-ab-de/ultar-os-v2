@@ -68,6 +68,8 @@ icons! {
         "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13";
     Copy, "copy", true, "Copy.",
         "M8 8h12v12H8zM4 16V4h12";
+    Clipboard, "clipboard", false, "Clipboard (paste, an entry from another device).",
+        "M9 3h6v4H9zM7 5H5v16h14V5h-2";
     Download, "download", false, "Download (action, download list).",
         "M12 4v11M7.5 11l4.5 4.5 4.5-4.5M5 20h14";
     Reload, "reload", true, "Reload.",
@@ -194,6 +196,8 @@ icons! {
         "M12 3.5a1.5 1.5 0 1 0 0 3a1.5 1.5 0 0 0 0-3zM5 9l7 1 7-1M12 10v5M12 15l-3 6M12 15l3 6";
     Spark, "spark", true, "Assistant.",
         "M5 5h14v10H10l-5 4zM12 7.5l.9 1.9 1.9.9-1.9.9-.9 1.9-.9-1.9-1.9-.9 1.9-.9z";
+    Book, "book", false, "Handbook (the reader of the system's handbook).",
+        "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM5 17a3 3 0 0 1 3-3h11M9 8h6";
     Update, "update", false, "Updates.",
         "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM12 16V8M8.5 11.5L12 8l3.5 3.5";
     Shot, "shot", false, "Screenshot.",
@@ -224,6 +228,14 @@ icons! {
         "M6 5v14M19 5L9 12l10 7z";
     Next, "next", false, "Next track.",
         "M18 5v14M5 5l10 7-10 7z";
+    Shuffle, "shuffle", false, "Random order (play list).",
+        "M4 7h3l10 10h3M4 17h3l3-3M14 10l3-3h3M18 5l2 2-2 2M18 15l2 2-2 2";
+    Repeat, "repeat", false, "Repeat (play list or file).",
+        "M4 11V9a2 2 0 0 1 2-2h13M16 4l3 3-3 3M20 13v2a2 2 0 0 1-2 2H5M8 20l-3-3 3-3";
+    Subtitles, "subtitles", false, "Subtitles.",
+        "M3 5h18v14H3zM7 12h4M13 12h4M7 15h10";
+    Split, "split", false, "Two sides next to each other.",
+        "M3 5h18v14H3zM12 5v14";
     Compass, "compass", false, "Discover (Store).",
         "M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM15.5 8.5l-2 5-5 2 2-5z";
     Installed, "installed", false, "Installed (Store).",

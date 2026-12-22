@@ -127,4 +127,14 @@ impl Place {
     pub fn name(&self) -> &str {
         &self.name
     }
+
+    /// The area it lies in (the drive's folder for a file on a drive).
+    pub fn area(&self) -> &str {
+        &self.area
+    }
+
+    /// The folders between the area's top and the item.
+    pub fn folders(&self) -> &[String] {
+        &self.folders
+    }
 }

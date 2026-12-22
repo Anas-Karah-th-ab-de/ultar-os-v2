@@ -1,0 +1,20 @@
+[package]
+name = "ultar-fatw"
+version = "0.9.8"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "FAT16/FAT32 and exFAT writing for the Ultar kernel as pure logic: files, folders, removing and renaming on a stick or card, every change in an order that a hard stop cannot break beyond what the repair at the next mount puts right - no_std, no hardware access"
+
+[lib]
+name = "ultar_fatw"
+path = "src/lib.rs"
+
+[dependencies]
+
+[dev-dependencies]
+# the kernel's own exFAT reader reads back what the writer wrote
+ultar-exfat = { path = "../exfat" }
+
+# own workspace while it is built standalone (the kernel is its own workspace too)
+[workspace]

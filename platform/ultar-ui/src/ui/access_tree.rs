@@ -358,10 +358,47 @@ impl Ui {
                 let open = state.path.get(depth) == Some(&index);
                 node.state.expanded = item.submenu.as_ref().map(|_| open);
                 node.position = Some((index + 1, count));
+                if !item.row.is_empty() {
+                    // a row of buttons: a named group, each button a command of its own
+                    node.role = Role::Group;
+                    node.focusable = false;
+                    node.state.focused = false;
+                }
                 nodes.push(node);
+                let lit = deepest && state.highlight == Some(index);
+                self.menu_row_nodes(state, (panel, base, index), item, lit, &mut nodes);
             }
         }
         nodes
+    }
+
+    /// The buttons of the row of item `index` ([`crate::widgets::MenuItem::row`]): after
+    /// the items of the level, `MAX_MENU_ITEMS + 1 + index * MAX_ROW_PARTS + button`.
+    fn menu_row_nodes(
+        &self,
+        state: &super::layers::MenuState,
+        (panel, base, index): (&crate::widgets::MenuPanel, usize, usize),
+        item: &crate::widgets::MenuItem,
+        lit: bool,
+        nodes: &mut Vec<A11yNode>,
+    ) {
+        use crate::widgets::{MAX_MENU_ITEMS, MAX_ROW_PARTS};
+        let direction = self.env.direction;
+        for (part, button) in item.row.iter().enumerate() {
+            let Some(rect) = panel.part_rect(index, part, direction) else {
+                continue;
+            };
+            let mut node = A11yNode::new(state.owner, Role::MenuItem, rect);
+            node.part = Some(base + 1 + MAX_MENU_ITEMS + index * MAX_ROW_PARTS + part);
+            node.parent = Some(state.owner);
+            node.name = Some(button.label.clone());
+            let off = button.disabled || item.disabled;
+            node.focusable = !off;
+            node.state.disabled = off;
+            node.state.focused = lit && state.part == Some(part);
+            node.position = Some((part + 1, item.row.len()));
+            nodes.push(node);
+        }
     }
 
     /// The visible toasts, as polite status messages.

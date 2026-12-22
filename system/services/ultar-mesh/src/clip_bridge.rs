@@ -41,8 +41,10 @@ pub enum Copied {
 }
 
 enum Command {
-    Text(String),
-    Image(Vec<u8>),
+    /// Another device's text and the name of that device.
+    Text(String, String),
+    /// Another device's picture and the name of that device.
+    Image(Vec<u8>, String),
     Clear,
     Stop,
 }
@@ -67,14 +69,15 @@ impl Bridge {
         Some(Bridge { commands })
     }
 
-    /// Offers text that was copied on another device.
-    pub fn offer_text(&self, text: String) {
-        let _ = self.commands.send(Command::Text(text));
+    /// Offers text that was copied on the device named `from` (the compositor tells the
+    /// focused window the name: "Paste from <device>", OFFEN-PLAN 6.10).
+    pub fn offer_text(&self, text: String, from: String) {
+        let _ = self.commands.send(Command::Text(text, from));
     }
 
-    /// Offers a picture that was copied on another device.
-    pub fn offer_image(&self, png: Vec<u8>) {
-        let _ = self.commands.send(Command::Image(png));
+    /// Offers a picture that was copied on the device named `from`.
+    pub fn offer_image(&self, png: Vec<u8>, from: String) {
+        let _ = self.commands.send(Command::Image(png, from));
     }
 
     /// Takes back the offer of another device's entry (if it is still the clipboard).
@@ -160,6 +163,34 @@ fn serve(
 struct Offer {
     mime: &'static str,
     data: Vec<u8>,
+    /// The name of the device it came from.
+    from: String,
+}
+
+/// What the compositor tells the focused window of `offer`: the device, text or picture,
+/// and its size (characters of a text, bytes of a picture). No name, no origin.
+fn origin_of(offer: &Offer) -> Option<ultar_surface::proto::ClipOrigin> {
+    let device: String = offer
+        .from
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(ultar_surface::proto::MAX_ORIGIN_NAME / 4)
+        .collect();
+    if device.trim().is_empty() {
+        return None;
+    }
+    let image = offer.mime == CLIP_IMAGE_MIME;
+    let size = if image {
+        offer.data.len()
+    } else {
+        String::from_utf8_lossy(&offer.data).chars().count()
+    };
+    Some(ultar_surface::proto::ClipOrigin {
+        device,
+        image,
+        size: u32::try_from(size).unwrap_or(u32::MAX),
+        age_s: 0,
+    })
 }
 
 /// A copy that is being read.
@@ -186,14 +217,14 @@ struct Session {
 
 impl Session {
     fn command(&mut self, client: &mut Client, command: Command) -> Result<(), ()> {
-        let (mime, data) = match command {
-            Command::Text(text) if !text.is_empty() && text.len() <= TEXT_MAX => {
-                (CLIP_TEXT_MIME, text.into_bytes())
+        let (mime, data, from) = match command {
+            Command::Text(text, from) if !text.is_empty() && text.len() <= TEXT_MAX => {
+                (CLIP_TEXT_MIME, text.into_bytes(), from)
             }
-            Command::Image(png)
+            Command::Image(png, from)
                 if clip_image::is_png(&png) && png.len() <= clip_image::MAX_IMAGE =>
             {
-                (CLIP_IMAGE_MIME, png)
+                (CLIP_IMAGE_MIME, png, from)
             }
             Command::Clear => {
                 // An entry held while locked goes too.
@@ -209,6 +240,7 @@ impl Session {
         let offer = Offer {
             mime: mime_static(mime),
             data,
+            from,
         };
         if self.locked {
             // the compositor takes no offer while locked: it waits for the unlock
@@ -222,6 +254,9 @@ impl Session {
         client
             .bridge_set_selection(&[offer.mime.to_owned()])
             .map_err(|_| ())?;
+        if let Some(origin) = origin_of(&offer) {
+            client.bridge_set_origin(origin).map_err(|_| ())?;
+        }
         self.offer = Some(offer);
         Ok(())
     }
@@ -388,4 +423,31 @@ fn hand_over(done: Reading, deliver: &dyn Fn(Copied) -> bool) -> bool {
             .map(Copied::Text)
     };
     copied.is_none_or(deliver)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offer(mime: &'static str, data: &[u8], from: &str) -> Offer {
+        Offer {
+            mime,
+            data: data.to_vec(),
+            from: from.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_origin_names_the_device_kind_and_size() {
+        let text = origin_of(&offer(CLIP_TEXT_MIME, "نص قصير".as_bytes(), "KM One")).unwrap();
+        assert_eq!(
+            (text.device.as_str(), text.image, text.size),
+            ("KM One", false, 7)
+        );
+        let png = origin_of(&offer(CLIP_IMAGE_MIME, &[0u8; 300], "desk")).unwrap();
+        assert_eq!((png.image, png.size), (true, 300));
+        // counter-check: without a name nothing is named (an unknown device says nothing)
+        assert_eq!(origin_of(&offer(CLIP_TEXT_MIME, b"x", "")), None);
+        assert_eq!(origin_of(&offer(CLIP_TEXT_MIME, b"x", " \n")), None);
+    }
 }

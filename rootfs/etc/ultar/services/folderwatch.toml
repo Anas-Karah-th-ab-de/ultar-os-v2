@@ -1,0 +1,28 @@
+# Folder watch (docs/integration/ultar-folderwatch.md, OFFEN-PLAN 5.10): watches folders of the
+# person's file areas that the person chose in Settings for the helper's routines ("a new file in a
+# folder"). Lists names only – never a file's content, never a folder below, never through a link,
+# never a drive – and tells on the bus only the folder's id (`folders.added`); the helper never
+# learns a path or a name. Only Settings asks it to watch a folder; what is watched is kept in its
+# own folder.
+editions = ["phone", "desktop"]
+exec = "/usr/bin/ultar-folderwatch"
+args = [
+    "--bus", "/run/ultar/bus/folderwatch.sock",
+    "--dir", "/data/ultar/folderwatch",
+    "--root", "/data/ultar/areas",
+    "--log-socket", "/run/ultar/log/folderwatch.sock",
+]
+# Its own user (864) without kernel rights; the files group (836) to read names in the areas.
+user = 864
+groups = [836]
+# Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
+syscalls = "app"
+dirs = ["/data/ultar/folderwatch"]
+notify = true
+after = ["bus"]
+restart = "always"
+
+[cgroup]
+"memory.max" = "16M"
+"pids.max" = "8"
+"cpu.weight" = "25"

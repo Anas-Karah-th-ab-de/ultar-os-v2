@@ -77,7 +77,15 @@ fn unavailable(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
 }
 
 fn near(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
-    let peers: Vec<Peer> = cx.state.status.mesh.near().into_iter().cloned().collect();
+    let mesh = &cx.state.status.mesh;
+    // the place in `near()` is the action's argument; the refused ones show with the paired
+    let peers: Vec<(usize, Peer)> = mesh
+        .near()
+        .into_iter()
+        .enumerate()
+        .filter(|(_, p)| !mesh.is_refused(p))
+        .map(|(i, p)| (i, p.clone()))
+        .collect();
     if peers.is_empty() {
         return Ok(());
     }
@@ -91,7 +99,8 @@ fn near(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let list = cx
         .ui
         .add(card, List::new().name(k("app.settings.mesh.near")))?;
-    for (i, p) in peers.iter().take(MAX_SHOWN).enumerate() {
+    for (i, p) in peers.iter().take(MAX_SHOWN) {
+        let i = *i;
         let kind = kind_label(cx, p.kind);
         let item = ListItem::new(name(&p.name))
             .icon(kind_icon(p.kind))
@@ -126,12 +135,17 @@ pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
         return unavailable(cx, content);
     };
     let card = cx.ui.add_sized(content, Card::new(), Sizing::AUTO)?;
-    let row = Row::new(k("app.settings.area.mesh"))
-        .sublabel(k("app.settings.mesh.toggle.sub"))
-        .last();
+    let relay = cx.state.status.mesh.relay_state().filter(|_| mesh.enabled);
+    let mut row = Row::new(k("app.settings.area.mesh")).sublabel(k("app.settings.mesh.toggle.sub"));
+    if relay.is_none() {
+        row = row.last();
+    }
     let row = cx.ui.add(card, row)?;
     let switch = Switch::new(k("app.settings.area.mesh"), mesh.enabled);
     cx.act(row, switch, Act::MeshToggle)?;
+    if let Some(relay) = relay {
+        super::mesh_cards::relay_row(cx, card, relay)?;
+    }
     waiting(cx, content, mesh.enabled)?;
     if !mesh.enabled {
         return muted(cx.ui, content, k("app.settings.mesh.off")).map(|_| ());

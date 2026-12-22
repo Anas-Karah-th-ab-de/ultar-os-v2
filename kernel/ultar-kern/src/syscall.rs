@@ -480,6 +480,8 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
     let r = match nr {
         // refused by the caller's system call filter
         _ if !allowed => Res::Val(-EPERM),
+        // refused by the argument rules of the profile `app` (ultar_sysfilter::argumente, OFFEN-PLAN 7.13)
+        n if crate::isolation::sysfilter::args_refused(n, &a) => Res::Val(-EPERM),
         // calls guarded by a right the caller does not hold
         n if calls::gate(n).is_some() => Res::Val(-EPERM),
         155 => Res::Val(calls::sys_pivot_root(a[0], a[1])),
@@ -616,6 +618,8 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         40 => sys_sendfile(a[0], a[1], a[2], a[3]),
         // prctl: PR_GET_AUXV (Linux 6.4+) gibt es hier nicht – wie ältere Kernel mit EINVAL antworten, damit glibc/Rust
         // ihren Rückfallweg nehmen (sonst lesen Ubuntu-26-Programme eine leere Hilfstabelle und stürzen ab)
+        // PR_GET/SET_SPECULATION_CTRL take five arguments (cpuschutz.rs)
+        157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
         157 => Res::Val(calls::sys_prctl(a[0], a[1])),
         // sync, syncfs: nothing is ever held back – every write to a disk is done when its call returns
         170 | 171 | 203 | 221 | 162 | 306 => Res::Val(0),
@@ -1277,12 +1281,12 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         }
     })
     .flatten();
-    let piece = match fsize {
-        Some((start, grenze)) if start >= grenze && piece > 0 => {
+    let piece = match fsize.map(|(start, grenze)| crate::rlimit::regel::schreiben_kuerzen(grenze, start, piece)) {
+        Some(None) => {
             with(|p| p.pending |= 1 << (25 - 1));
             return Res::Val(-27);
         }
-        Some((start, grenze)) => piece.min((grenze - start).min(usize::MAX as u64) as usize),
+        Some(Some(n)) => n,
         None => piece,
     };
     let Some(data) = get(buf, piece) else { return Res::Val(-EFAULT) };
@@ -1309,7 +1313,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 if !*write {
                     return Out::Res(Res::Val(-EBADF));
                 }
-                if crate::groups::files::is_inside(path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(path) {
+                if crate::groups::files::is_inside(path) || path == PIPE_MAX_FILE || crate::devices::sysfs::is_control(path) || crate::isolation::userns::map_file(path).is_some() {
                     return Out::Group(path.clone());
                 }
                 // the file's content and its file system are worked on without the process lock
@@ -1404,6 +1408,10 @@ const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 /// kept in the descriptor): the group tree and `/proc/sys/fs/pipe-max-size`.
 fn control_write(path: &str, data: &[u8]) -> i64 {
     let text = core::str::from_utf8(data).unwrap_or("").trim();
+    // the maps of a user namespace (isolation/userns.rs): the process itself, once
+    if let Some((pid, file)) = crate::isolation::userns::map_file(path) {
+        return calls::write_map(pid, file, text).map_or_else(|e| e, |()| data.len() as i64);
+    }
     if crate::devices::sysfs::is_control(path) {
         if !calls::holds(crate::devices::sysfs::right_for(path)) {
             return -EPERM;
@@ -1603,7 +1611,13 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     if acc != 0 && crate::devices::sysfs::is_tree(&path) && !(crate::devices::sysfs::is_control(&path) && rights.has(crate::devices::sysfs::right_for(&path))) {
         return -EACCES;
     }
-    if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
+    // the maps of a user namespace: only the process itself, only while its own namespace is new
+    let map = crate::isolation::userns::map_file(&path).map(|(pid, _)| String::from(pid));
+    if let (Some(pid), true) = (&map, acc != 0) {
+        if !calls::may_write_map(pid) {
+            return -EACCES;
+        }
+    } else if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
         return e;
     }
     // a file beyond what memory holds, written piece by piece or opened to grow (ofile/large.rs)
@@ -2059,15 +2073,29 @@ fn sys_sendfile(out: u64, inp: u64, offp: u64, count: u64) -> Res {
         Ok(s) => s,
         Err(e) => return Res::Val(e),
     };
-    let s = (pos as usize).min(data.len());
+    // with an offset pointer the input is read from `*offp` and `*offp` moves, the file position stays
+    // (Linux); before 21.12.2026 the file position was taken and `*offp` never written (SEC-7)
+    let start = if offp != 0 {
+        match get(offp, 8) {
+            Some(b) => u64::from_le_bytes([b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7]]),
+            None => return Res::Val(-EFAULT),
+        }
+    } else {
+        pos
+    };
+    let s = (start.min(data.len() as u64)) as usize;
     let e = s.saturating_add(count.min(1 << 24) as usize).min(data.len());
     if s == e {
         return Res::Val(0);
     }
     let r = write_bytes(out, &data[s..e]);
-    // the position moves by what was really written
-    if let (Res::Val(n), true) = (&r, offp == 0) {
-        if *n > 0 {
+    // the position (or *offp) moves by what was really written
+    if let Res::Val(n) = &r {
+        if *n > 0 && offp != 0 {
+            if !put(offp, &(s as u64 + *n as u64).to_le_bytes()) {
+                return Res::Val(-EFAULT);
+            }
+        } else if *n > 0 {
             with(|p| {
                 if let Some(FdKind::File { of, .. }) = p.fd(inp).map(|d| &d.kind) {
                     of.set_pos(s as u64 + *n as u64);
@@ -2084,15 +2112,24 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
     // a file is written after the process lock is released, as in `sys_write`: the file system may wait
     // for a disk that a driver process serves, and that wait needs the process lock (proc::lend)
     let mut file = None;
+    let mut xfsz = false;
     let r = with(|p| {
+        let fsize = p.g.rlim.weich(crate::rlimit::FSIZE);
         let Some(d) = p.fd(fd) else { return Err(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
         match &mut d.kind {
             FdKind::Console => Ok(None),
             FdKind::Null => Ok(Some(data.len())),
             FdKind::File { of, write: true, append, path, .. } => {
-                file = Some((of.clone(), *append, path.clone()));
-                Ok(Some(data.len()))
+                // RLIMIT_FSIZE as in `sys_write` (sendfile, sendmsg into a file): cut at the limit, at or
+                // beyond it EFBIG and SIGXFSZ (rlimit::regel)
+                let start = if *append { of.len() } else { of.pos() };
+                let Some(n) = crate::rlimit::regel::schreiben_kuerzen(fsize, start, data.len()) else {
+                    xfsz = true;
+                    return Err(Res::Val(-27));
+                };
+                file = Some((of.clone(), *append, path.clone(), n));
+                Ok(Some(n))
             }
             FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) | FdKind::Pty(_, pp, _) => {
                 if pp.read_closed() {
@@ -2105,12 +2142,15 @@ fn write_bytes(fd: u64, data: &[u8]) -> Res {
         }
     })
     .unwrap_or(Err(Res::Val(-EBADF)));
-    if let Some((of, append, path)) = file {
-        let written = write_file(&of, append, &path, data).map(|x| x.1);
+    if xfsz {
+        with(|p| p.pending |= 1 << (25 - 1)); // SIGXFSZ
+    }
+    if let Some((of, append, path, n)) = file {
+        let written = write_file(&of, append, &path, &data[..n]).map(|x| x.1);
         return match written {
             Ok(end) => {
                 of.set_pos(end);
-                Res::Val(data.len() as i64)
+                Res::Val(n as i64)
             }
             Err(e) => Res::Val(e),
         };
@@ -2145,6 +2185,9 @@ fn sys_statfs(by_fd: bool, what: u64, buf: u64) -> i64 {
         (0x0102_1994, 4096, quota / 4096, free, free, 1 << 20, 1 << 19)
     } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::ext4_space) {
         (kind, bs, blocks, free, avail, inodes, ifree)
+    } else if let Some((bs, blocks, free, avail, inodes, ifree)) = host.as_deref().and_then(fs::mount_space) {
+        // a FAT/exFAT/NTFS volume beside "/": its size, not the machine's memory
+        (0x4d44, bs, blocks, free, avail, inodes, ifree)
     } else {
         (kind, 4096, total / 4096, free / 4096, free / 4096, 1 << 20, 1 << 19)
     };
@@ -2420,6 +2463,10 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     })
     .flatten();
     if let Some(m) = obj {
+        // RLIMIT_FSIZE: growing beyond the limit is EFBIG + SIGXFSZ (rlimit::regel)
+        if let Err(e) = crate::rlimit::fsize_laenge(m.size(), len) {
+            return e;
+        }
         // the pages are charged to the caller's group (set for this call)
         return m.set_size(len).map_or_else(|e| e, |()| 0);
     }
@@ -2437,6 +2484,9 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
         Ok(f) => f,
         Err(e) => return e,
     };
+    if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
+        return e;
+    }
     let changed = of.change(|data| {
         if len as usize > data.len() && !fs::grow(&path, len) {
             return Err(-ENOSPC);
@@ -2991,7 +3041,15 @@ fn timer_deadline(p: &mut Proc, fds: &[i64]) -> u64 {
             }
         }
         // Eingabegeräte werden abgefragt (kein Interrupt): alle 8 ms neu prüfen. A sound stream and a
-        // camera move with time as well (their blocking reads look every 4 to 5 ms).
+        // camera move with time as well (their blocking reads look every 4 to 5 ms). A Bluetooth
+        // controller behind a driver process needs no look: its bridge moves `waitkey::Key::BLUETOOTH`
+        // with every packet (`svcdev/pci/hci.rs` `wake_readers`); the 8-ms look woke `ultar-btd` about
+        // 125 times a second while idle (HW-13 Teil 2, G1 21.12.2026, OFFEN-PLAN 4.2b).
+        if let Some(Fd { kind: FdKind::Hci(h), .. }) = p.fd(fd as u64) {
+            if h.bridged() {
+                continue;
+            }
+        }
         if let Some(Fd { kind: FdKind::Eingabe(_) | FdKind::Hci(_) | FdKind::Pcm(_) | FdKind::Kamera(_), .. }) = p.fd(fd as u64) {
             let dl = crate::arch::uptime_ms() + 8;
             if best == 0 || dl < best {
@@ -4073,7 +4131,9 @@ fn sys_brk(addr: u64) -> i64 {
             return p.g.brk.end as i64;
         }
         let new = (addr + 4095) & !4095;
-        if !crate::rlimit::as_erlaubt(p, new.saturating_sub(p.g.brk.end)) {
+        // RLIMIT_DATA on the break (rlimit::regel::daten_erlaubt; private mappings are not counted)
+        let daten = crate::rlimit::regel::daten_erlaubt(p.g.rlim.weich(crate::rlimit::DATA), p.g.brk.end - p.g.brk.start, new.saturating_sub(p.g.brk.end));
+        if !daten || !crate::rlimit::as_erlaubt(p, new.saturating_sub(p.g.brk.end)) {
             return p.g.brk.end as i64;
         }
         let mut a = p.g.brk.end;
@@ -4568,8 +4628,11 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             pdeathsig: 0,
             // the filter goes to every child, thread or process (ultar_sysfilter::erben)
             sysfilter: p.sysfilter.clone(),
+            sysfilter_args: p.sysfilter_args,
             // allocation failure injection (tests only, zuteilfehler.rs) goes to the children as well
             zuteilfehler: p.zuteilfehler,
+            // PR_SET_SPECULATION_CTRL goes to every child (as Linux)
+            spek: p.spek,
         }))
         })
         .and_then(|(seen, child)| {
@@ -4713,7 +4776,9 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.g.auxv = img.auxv.clone();
         p.g.space = Some(Arc::new(img.space));
         p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
-        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, stack_top: img.stack_top };
+        // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
+        let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
+        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room };
         p.fs_base = 0;
         p.gs_base = 0;
         p.tls = [0; crate::arch::TLS_COUNT];
@@ -4777,6 +4842,8 @@ fn reset_at_exec(p: &mut Proc) {
         }
     }
     p.clear_tid = 0;
+    // PR_SPEC_DISABLE_NOEXEC ends with the old program (ultar_cpu_schutz::spek)
+    p.spek = p.spek.nach_exec();
 }
 
 fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {

@@ -240,6 +240,7 @@ G_DECLARE_FINAL_TYPE(UwDisplay, uw_display, UW, DISPLAY, WPEDisplay)
 
 struct _UwDisplay {
     WPEDisplay parent;
+    WPEClipboard *clipboard; /* what WebKit copies; uw_page.c hands it to the browser */
 };
 
 G_DEFINE_FINAL_TYPE(UwDisplay, uw_display, WPE_TYPE_DISPLAY)
@@ -309,9 +310,28 @@ static WPEBufferFormats *uw_display_get_preferred_buffer_formats(WPEDisplay *dis
     return formats;
 }
 
+/* The display's own clipboard: WebKit writes what a page copies into it ("Copy", Ctrl+C);
+ * uw_page.c reads it after each turn and reports it to the browser, which offers it to the
+ * system's clipboard. */
+static WPEClipboard *uw_display_get_clipboard(WPEDisplay *display)
+{
+    UwDisplay *self = UW_DISPLAY(display);
+    if (!self->clipboard)
+        self->clipboard = wpe_clipboard_new(display);
+    return self->clipboard;
+}
+
+static void uw_display_dispose(GObject *object)
+{
+    g_clear_object(&UW_DISPLAY(object)->clipboard);
+    G_OBJECT_CLASS(uw_display_parent_class)->dispose(object);
+}
+
 static void uw_display_class_init(UwDisplayClass *klass)
 {
     WPEDisplayClass *display_class = WPE_DISPLAY_CLASS(klass);
+    G_OBJECT_CLASS(klass)->dispose = uw_display_dispose;
+    display_class->get_clipboard = uw_display_get_clipboard;
     display_class->connect = uw_display_connect;
     display_class->create_view = uw_display_create_view;
     display_class->create_toplevel = uw_display_create_toplevel;

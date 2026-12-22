@@ -101,6 +101,7 @@ fn overview_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     for (n, (check, verdict)) in lines.into_iter().enumerate() {
         let state = match verdict {
             Verdict::Proven => "proven",
+            Verdict::Task(Task::PortsOpen) => "ports_open",
             Verdict::Task(_) => "task",
             Verdict::Unknown => "unknown",
         };
@@ -123,7 +124,7 @@ fn overview_card(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
                 let b = Button::new(k("app.settings.security.open_updates"));
                 cx.act(row, b, Act::OpenUpdates)?;
             }
-            Verdict::Task(Task::Explain) | Verdict::Unknown => {}
+            Verdict::Task(Task::Explain | Task::PortsOpen) | Verdict::Unknown => {}
         }
     }
     Ok(())

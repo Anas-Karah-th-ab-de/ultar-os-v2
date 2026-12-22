@@ -82,6 +82,21 @@ impl Permission {
     }
 }
 
+/// The reason of the microphone question for the sound of a video (OFFEN-PLAN 4.1c, board
+/// CameraMic): "Record sound with the video". With it the dialog offers two answers, as the
+/// board draws them: "Allow" (kept, taken back in Settings › Apps) and "Don't allow: video
+/// without sound" – no "this time".
+pub const REASON_VIDEO_SOUND: &str = "dialog.permission.video_sound";
+
+/// Whether the question offers only "Allow" (always) and "Don't allow" ([`REASON_VIDEO_SOUND`]).
+pub fn two_choices(ask: &AskPermission) -> bool {
+    ask.permission == Permission::Microphone
+        && ask
+            .reason
+            .as_ref()
+            .is_some_and(|r| r.key == REASON_VIDEO_SOUND)
+}
+
 /// `sysdialog.permission` – asks the user whether an app may use something.
 /// The caller (the app launcher, a system service) is responsible for the
 /// app identity: the dialog names `app_name` as given.

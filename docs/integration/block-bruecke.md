@@ -245,6 +245,28 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    Lauf mit unveränderten Quellen (CI-Neustart des Laufs 50215954279) prüfte so den üblichen Kern unter dem Namen
    des Startplatten-Kerns: alle 63 Prüfungen rot. Jetzt wird der Verweis vor dem Zurücklegen entfernt; ein so
    überschriebenes Ergebnis erkennt das Skript (dem Kern fehlt die Zeile aus `proc/carried.rs`) und baut neu.
+6. *Nachschlagen der Ersatzprozesse mit `try_lock` (21.12.2026, CI-Lauf 50757296787, virtio mit zwei Kernen).* Ob der
+   fragende Faden selbst ein Treiber der Startplatte ist (`carried::own`) und welche Prozesse sie übernehmen
+   (`carried::successors`), las der Plattenauftrag mit `KEPT.try_lock`. Hielt der Scheduler des anderen Kerns `KEPT`
+   gerade in `carried::watch` – das tut er gleich nach dem Ende des Treibers, `lost` weckt ihn –, galt die Sperre als
+   Antwort: der Faden „sei Treiber“. Ein Auftrag während des Wechsels scheiterte dann sofort mit „kein treiberprozess“
+   oder wurde nicht wiederholt; der Aufrufer bekam einen Schreibfehler, ext4 verlor einen Metadatenblock („ext4
+   damaged“). Ein Diagnosekern meldete in jedem Lauf mit diesem Fehlerbild (3 von 3) „KEPT besetzt“ unmittelbar davor. Jetzt stehen
+   Adresse, Treiber und Ersatz je Startplatte zusätzlich in Atomics (`SEEN`), die nur unter `KEPT` geschrieben und ohne
+   Sperre gelesen werden; die Lesereihenfolge (Ersatz vor Treiber) verliert den Ersatz auch beim Aufrücken nicht.
+   Wiederholungsläufe auf dem Build-Server (nur virtio, zwei Kerne, QEMU/TCG): dieses Fehlerbild ohne Behebung in 5 von 150 Läufen (unveränderter `main` 2/50, Diagnosekern 3/100), mit Behebung in 0 von 178 Läufen (die übrigen 176 grün: Dateien wie geschrieben, `e2fsck` sauber).
+7. *Der Treiber las seine eigene Platte (22.12.2026).* In denselben Läufen endete selten ein Auftrag an einen lebenden
+   Treiber nach `ANSWER_MS` mit „treiberprozess antwortet nicht“. Der Zeitgeber ruft auf Kern 0 im Faden, den er gerade
+   trifft, `socket::poll` und damit `devices::poll`; dort sucht `usb4::poll` in den ersten 60 s nach dem Start alle
+   20 ms die Datei `ultar/usb4` auf der Startpartition. Traf es den Plattentreiber, wartete er im Kern auf die Sperren
+   des Dateisystems, deren Halter auf ihn wartete, und danach auf seinen eigenen Auftrag. Belegt mit einer Marke um
+   dieses Lesen: in jedem Fehlerlauf stand der Treiberfaden auf Kern 0 darin, ohne Systemaufruf, LBA 2080 (FAT der
+   Startpartition). `fs_late::poll` hatte die Prüfung schon, `usb4::poll` nicht. Jetzt kehrt `devices::poll` im Faden eines
+   Plattentreibers oder des Ersatzes (`block::on_driver`) sofort um; der nächste Takt in einem anderen Faden sieht nach.
+   Wiederholungsläufe (virtio, zwei Kerne, je Runde 3 TCG- und 3 KVM-VMs gleichzeitig, beide Kerne im Wechsel):
+   am 22.12. abgebrochen, Gegenbeleg steht aus (normal und verschärft: beide Kerne sehen bei jedem Takt nach).
+   Als Netz bleibt: `ask_once` lehnt einen Auftrag des eigenen Treibers sofort ab und protokolliert ihn
+   (`[blockbruecke] … aus dem treiber selbst`), `lend::until` schreibt bei Fristablauf den Zustand (`[leihen] …`).
 
 Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLATTE`, Ton, AMD-Vi, USB grün.
 

@@ -29,6 +29,7 @@ typedef struct {
     gboolean filter_added;
     guint buttons;                     /* pointer buttons held, as WPE modifier bits */
     double scale;
+    double pointer_x, pointer_y;       /* last pointer position, device pixels (context menu) */
 } UwTab;
 
 static struct {
@@ -95,6 +96,8 @@ void uw_string_free(char *text)
 void uw_iterate(int32_t may_block)
 {
     g_main_context_iteration(NULL, may_block != 0);
+    if (uw.display)
+        uw_page_clipboard(uw.display);
 }
 
 static gboolean on_socket(gint fd, GIOCondition condition, gpointer data)
@@ -114,6 +117,30 @@ static gboolean on_socket(gint fd, GIOCondition condition, gpointer data)
 static UwTab *tab_of(uint32_t id)
 {
     return uw.tabs ? g_hash_table_lookup(uw.tabs, GUINT_TO_POINTER(id)) : NULL;
+}
+
+UwEvent *uw_host_event(uint32_t kind, uint32_t tab)
+{
+    return event_new(kind, tab);
+}
+
+WebKitWebView *uw_host_web_view(uint32_t id)
+{
+    UwTab *tab = tab_of(id);
+    return tab ? tab->web_view : NULL;
+}
+
+void uw_host_pointer(uint32_t id, double *x, double *y)
+{
+    UwTab *tab = tab_of(id);
+    *x = tab ? tab->pointer_x : 0;
+    *y = tab ? tab->pointer_y : 0;
+}
+
+double uw_host_scale(uint32_t id)
+{
+    UwTab *tab = tab_of(id);
+    return tab && tab->scale > 0 ? tab->scale : 1;
 }
 
 static void emit_navigated(UwTab *tab)
@@ -751,6 +778,7 @@ int32_t uw_tab_create(uint32_t id, int32_t is_private)
     g_signal_connect(tab->web_view, "create", G_CALLBACK(on_create), tab);
     g_signal_connect(tab->web_view, "permission-request", G_CALLBACK(on_permission), tab);
     g_signal_connect(tab->web_view, "web-process-terminated", G_CALLBACK(on_terminated), tab);
+    uw_page_connect(tab->web_view, tab->id);
     g_hash_table_insert(uw.tabs, GUINT_TO_POINTER(id), tab);
     tab_apply_filter(tab);
     return 0;
@@ -830,6 +858,18 @@ void uw_tab_protection(uint32_t id, int32_t on)
     tab_apply_filter(tab);
 }
 
+void uw_tab_zoom(uint32_t id, uint32_t percent)
+{
+    UwTab *tab = tab_of(id);
+    if (!tab)
+        return;
+    if (percent < 30)
+        percent = 30;
+    if (percent > 300)
+        percent = 300;
+    webkit_web_view_set_zoom_level(tab->web_view, (double)percent / 100.0);
+}
+
 /* ---- input ---- */
 
 static guint32 event_time(void)
@@ -859,6 +899,8 @@ void uw_tab_pointer(uint32_t id, int32_t kind, uint32_t button, double x, double
     if (!tab || !isfinite(x) || !isfinite(y) || !isfinite(dx) || !isfinite(dy))
         return;
     guint32 time = event_time();
+    tab->pointer_x = x;
+    tab->pointer_y = y;
     /* positions arrive in device pixels, WebKit counts in units of the page */
     x /= tab->scale;
     y /= tab->scale;
@@ -975,6 +1017,7 @@ void uw_shutdown(void)
         return;
     uw.running = FALSE;
     g_clear_handle_id(&uw.socket_source, g_source_remove);
+    uw_page_shutdown();
     g_clear_pointer(&uw.tabs, g_hash_table_destroy);
     g_clear_pointer(&uw.requests, g_hash_table_destroy);
     g_clear_pointer(&uw.downloads, g_hash_table_destroy);

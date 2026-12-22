@@ -36,7 +36,7 @@ pub fn body(
             }
             Ok(())
         }
-        Glance::Archive(listing) => super::dialogs::contents(ui, dialog, listing),
+        Glance::Archive(listing) => super::dialogs::contents(ui, None, dialog, listing),
         Glance::Folder { folders, files } => {
             let count = Label::key_count("files.glance.folders", "count", *folders as i64);
             muted(ui, dialog, count)?;

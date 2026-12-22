@@ -1,7 +1,10 @@
-//! A USB sound card (USB Audio Class 1.0 and 2.0, 16-bit PCM: headset, USB speaker, microphone) behind the
+//! A USB sound card (USB Audio Class 1.0 and 2.0, PCM 16 bit, 2.0 also 24/32 bit: headset, USB
+//! speaker, USB DAC, microphone) behind the
 //! controller. Its node stays in the kernel (`/dev/ultar/pcm-usb0`, `mic-usb0` without an output)
-//! behind the sound bridge of the device handle (`UPCI_SND_*`); this process only moves sound. One
-//! card per controller is served (the bridge has one place for a USB card).
+//! behind the sound bridge of the device handle (`UPCI_SND_*`); this process only moves sound. Up to
+//! [`MAX_CARDS`] cards per controller, each under its own number in the bridge's requests (the kernel
+//! names the nodes `pcm-usb<N>`; before HW-13 part 2 only the first card was served and a headset
+//! behind a webcam stayed without a driver).
 //!
 //! * Plugged in: the descriptors are read (`ultar_uac::desc`), a class 2.0 card is asked for the
 //!   rates of its clocks (RANGE, `ultar_uac::v2`), and the card is announced.
@@ -12,26 +15,29 @@
 //!   format and waits for its packets, at most [`AHEAD_MS`] ahead.
 //! * Recording: every packet is converted to 48 kHz stereo and handed to the kernel once per turn
 //!   of the loop.
+//! * An asynchronous output of class 2.0 with a feedback endpoint: [`FB_TDS`] feedback transfers
+//!   stay queued, and the packets follow the rate the card asks for (`pace::feedback_rate`).
 
 use crate::arena::{Ring, PAGE};
 use crate::geraete::{known, Usb, UsbDevice};
+use crate::ton_rueck::{Fb, FB_SLOT, FB_TDS};
 use crate::xhci::Controller;
 use std::collections::VecDeque;
 use std::io;
 use ultar_hal_pci::MAX_SOUND_IO;
 use ultar_uac::conv::{self, Resampler};
 use ultar_uac::desc::{self, Choice, Layout};
-use ultar_uac::pace::{interval_us, Pacer};
+use ultar_uac::pace::{feedback_rate, interval_us, Pacer};
 use ultar_uac::v2;
 use ultar_uac::SYSTEM_RATE;
 use ultar_usbtreiber::{iso_interval, trb, Event};
 
 /// Isochronous transfer block; its flags: interrupt on completion, interrupt on a short packet,
 /// start as soon as possible.
-const TRB_ISOCH: u32 = 5;
-const IOC: u32 = 1 << 5;
-const ISP: u32 = 1 << 2;
-const SIA: u32 = 1 << 31;
+pub(crate) const TRB_ISOCH: u32 = 5;
+pub(crate) const IOC: u32 = 1 << 5;
+pub(crate) const ISP: u32 = 1 << 2;
+pub(crate) const SIA: u32 = 1 << 31;
 /// Transfers queued per direction while the node is open (at full speed 32 ms of sound).
 const TDS: usize = 32;
 /// Most pages of packets per direction.
@@ -46,6 +52,8 @@ const SAMPLING_FREQ: u16 = 0x0100;
 /// Completion codes: ring underrun (playing), ring overrun (recording).
 const UNDERRUN: u32 = 14;
 const OVERRUN: u32 = 15;
+/// Sound cards served per controller (the kernel's bridge has four USB places in all).
+pub(crate) const MAX_CARDS: u8 = 4;
 
 /// One running direction.
 struct Dir {
@@ -64,6 +72,8 @@ struct Dir {
     queue: VecDeque<u8>,
     /// Transfers completed, lost or with an error, packets of silence sent.
     seen: [u32; 3],
+    /// Asynchronous output: the card's feedback endpoint.
+    fb: Option<Fb>,
 }
 
 impl Dir {
@@ -90,7 +100,36 @@ impl Dir {
             inflight: VecDeque::new(),
             queue: VecDeque::new(),
             seen: [0; 3],
+            fb: None,
         }
+    }
+
+    /// A feedback transfer ended: the rate the card asks for, then queued again.
+    fn feedback(&mut self, c: &Controller, slot: u32, e: &Event) {
+        let rate = self.choice.rate;
+        let Some(fb) = self.fb.as_mut() else { return };
+        let Some(at) = fb.inflight.iter().position(|t| t.0 == e.param) else {
+            if matches!(e.code(), UNDERRUN | OVERRUN) {
+                c.doorbell(slot, fb.dci);
+            }
+            return;
+        };
+        for k in 0..=at {
+            let Some((_, i)) = fb.inflight.pop_front() else {
+                break;
+            };
+            if k == at && e.ok() {
+                let got = fb.packet.saturating_sub(e.left() as usize);
+                let mut b = vec![0u8; got.min(FB_SLOT)];
+                if c.a.read(fb.page + i * FB_SLOT, &mut b) {
+                    if let Some(asked) = feedback_rate(&b, fb.high_speed) {
+                        self.pacer.follow(rate, asked);
+                    }
+                }
+            }
+            fb.arm(c, i);
+        }
+        c.doorbell(slot, fb.dci);
     }
 
     /// Bytes of the largest packet: one per service interval, times the high-speed multiplier.
@@ -155,7 +194,7 @@ impl Dir {
         }
         let mut system = Vec::new();
         self.resampler.run(
-            &conv::from_wire(&wire, self.choice.alt.channels),
+            &conv::from_wire_as(&wire, self.choice.alt.channels, self.choice.alt.subslot),
             &mut system,
         );
         let mut bytes = Vec::new();
@@ -166,25 +205,28 @@ impl Dir {
         out.extend(bytes.iter().take(KEEP));
     }
 
-    /// Fetches what the program wrote until [`AHEAD_MS`] of sound wait.
-    fn feed(&mut self, c: &Controller) {
+    /// Fetches what the program wrote to card `no` until [`AHEAD_MS`] of sound wait.
+    fn feed(&mut self, c: &Controller, no: u8) {
         let want = self.choice.rate as usize * self.choice.alt.frame() * AHEAD_MS / 1000;
         let mut buf = [0u8; PAGE];
         while self.queue.len() < want {
-            let Ok(Some(n)) = c.dev.snd_fetch(&mut buf) else {
+            let Ok(Some(n)) = c.dev.snd_fetch_n(no, &mut buf) else {
                 break;
             };
             let mut card = Vec::new();
             self.resampler
                 .run(&conv::frames_of(&buf[..n.min(PAGE)]), &mut card);
             let mut wire = Vec::new();
-            conv::to_wire(&card, self.choice.alt.channels, &mut wire);
+            let alt = &self.choice.alt;
+            conv::to_wire_as(&card, alt.channels, alt.subslot, &mut wire);
             self.queue.extend(wire);
         }
     }
 }
 
 pub(crate) struct Sound {
+    /// This process's number of the card in the bridge's requests.
+    pub(crate) no: u8,
     layout: Layout,
     play: Option<Dir>,
     record: Option<Dir>,
@@ -196,7 +238,8 @@ pub(crate) struct Sound {
 
 impl Sound {
     pub(crate) fn has(&self, dci: u32) -> bool {
-        self.dirs().any(|d| d.dci == dci)
+        self.dirs()
+            .any(|d| d.dci == dci || d.fb.as_ref().is_some_and(|f| f.dci == dci))
     }
 
     fn dirs(&self) -> impl Iterator<Item = &Dir> {
@@ -210,10 +253,12 @@ impl Sound {
     /// Every page of the arena the card holds.
     pub(crate) fn pages(&self) -> Vec<usize> {
         let of = |d: &Dir| {
+            let fb = d.fb.iter().flat_map(|f| [f.page, f.ring.page]);
             d.pages
                 .iter()
                 .copied()
                 .chain([d.ring.page])
+                .chain(fb)
                 .collect::<Vec<_>>()
         };
         self.dirs().flat_map(of).collect()
@@ -221,6 +266,11 @@ impl Sound {
 
     /// A transfer of one of its endpoints ended: take or refill it and queue it again.
     pub(crate) fn done(&mut self, c: &Controller, slot: u32, e: &Event) {
+        if let Some(p) = self.play.as_mut() {
+            if p.fb.as_ref().is_some_and(|f| f.dci == e.ep()) {
+                return p.feedback(c, slot, e);
+            }
+        }
         let records = self.record.as_ref().is_some_and(|d| d.dci == e.ep());
         let d = if records {
             self.record.as_mut()
@@ -255,10 +305,10 @@ impl Sound {
     /// Hands recorded sound to the kernel and fetches sound to play.
     fn pump(&mut self, c: &Controller) {
         if let Some(d) = self.play.as_mut() {
-            d.feed(c);
+            d.feed(c, self.no);
         }
         for piece in self.recorded.chunks(MAX_SOUND_IO) {
-            if c.dev.snd_deliver(piece).is_err() {
+            if c.dev.snd_deliver_n(self.no, piece).is_err() {
                 break;
             }
         }
@@ -279,17 +329,26 @@ impl Usb<'_> {
     /// Announces the sound card of the configuration `cd`, if it has one: what to say in the log.
     pub(crate) fn sound_attach(&mut self, d: &mut UsbDevice, cd: &[u8]) -> Option<String> {
         let layout = desc::layout_with(cd, |clock| self.clock_ranges(d, clock))?;
-        if self.devs.iter().any(|o| o.sound.is_some()) {
-            return Some("tonkarte (eine zweite wird nicht bedient)".into());
-        }
+        let taken: Vec<u8> = self
+            .devs
+            .iter()
+            .filter_map(|o| o.sound.as_ref().map(|s| s.no))
+            .collect();
+        let Some(no) = free_number(&taken) else {
+            return Some(format!(
+                "tonkarte (mehr als {MAX_CARDS} werden nicht bedient)"
+            ));
+        };
         let rate = |c: &Option<Choice>| c.as_ref().map_or(0, |c| c.rate);
         let (plays, records) = (rate(&layout.play), rate(&layout.record));
-        if let Err(e) = self.c.dev.snd_attach_usb(plays > 0, records > 0) {
-            return Some(format!("tonkarte (nicht angemeldet: {e})"));
-        }
-        let node = if plays > 0 { "pcm-usb0" } else { "mic-usb0" };
-        // the kernel names the node's path; only its name here
+        let node = match self.c.dev.snd_attach_usb_n(no, plays > 0, records > 0) {
+            Ok(n) => n,
+            Err(e) => return Some(format!("tonkarte (nicht angemeldet: {e})")),
+        };
+        // the kernel chooses the node's number; its name as the kernel gives it
+        let node = format!("{}-usb{node}", if plays > 0 { "pcm" } else { "mic" });
         d.sound = Some(Sound {
+            no,
             layout,
             play: None,
             record: None,
@@ -304,10 +363,26 @@ impl Usb<'_> {
     /// Starts or stops the streams as a program opens or closes the node; while they run, moves
     /// sound between the card and the kernel.
     pub fn sound(&mut self) {
-        let Some(i) = self.devs.iter().position(|d| d.sound.is_some()) else {
+        let cards: Vec<u8> = self
+            .devs
+            .iter()
+            .filter_map(|d| d.sound.as_ref().map(|s| s.no))
+            .collect();
+        for no in cards {
+            self.sound_card(no);
+        }
+    }
+
+    /// [`Self::sound`] for this process's card `no`.
+    fn sound_card(&mut self, no: u8) {
+        let Some(i) = self
+            .devs
+            .iter()
+            .position(|d| d.sound.as_ref().is_some_and(|s| s.no == no))
+        else {
             return;
         };
-        let want = self.c.dev.snd_open().unwrap_or(false);
+        let want = self.c.dev.snd_open_n(no).unwrap_or(false);
         let (running, refused) = match self.devs[i].sound.as_ref() {
             Some(s) => (s.running(), s.refused),
             None => return,
@@ -324,7 +399,11 @@ impl Usb<'_> {
             let devs = &self.devs;
             self.c.reclaim(&|s, e| known(devs, s, e));
         }
-        if let Some(s) = self.devs.iter_mut().find_map(|d| d.sound.as_mut()) {
+        if let Some(s) = self
+            .devs
+            .iter_mut()
+            .find_map(|d| d.sound.as_mut().filter(|s| s.no == no))
+        {
             if !want {
                 s.refused = false;
             }
@@ -349,13 +428,17 @@ impl Usb<'_> {
             return;
         }
         if let Some(p) = play.as_mut() {
-            p.feed(&self.c);
+            p.feed(&self.c, s.no);
         }
         for dir in play.iter_mut().chain(record.iter_mut()) {
             for i in 0..dir.tds {
                 dir.arm(&self.c, i);
             }
             self.c.doorbell(d.slot, dir.dci);
+            if let Some(fb) = dir.fb.as_mut() {
+                (0..FB_TDS).for_each(|i| fb.arm(&self.c, i));
+                self.c.doorbell(d.slot, fb.dci);
+            }
         }
         let rate = |x: &Option<Dir>| x.as_ref().map_or(0, |x| x.choice.rate);
         eprintln!(
@@ -390,8 +473,14 @@ impl Usb<'_> {
             self.sound_release(&dir);
             return Err(io::Error::other("endpunkt einrichten fehlgeschlagen"));
         }
+        if !records {
+            self.sound_feedback(d, &mut dir);
+        }
         let set = (0x01, 11, ch.alt.alt as u16, ch.alt.iface as u16, 0);
         if self.control(d, set).is_none() {
+            if let Some(fb) = dir.fb.as_ref() {
+                self.drop_endpoint(d, fb.dci);
+            }
             self.drop_endpoint(d, dci);
             self.sound_release(&dir);
             return Err(io::Error::other("einstellung waehlen fehlgeschlagen"));
@@ -427,6 +516,9 @@ impl Usb<'_> {
                 dir.dci, dir.seen[0], dir.seen[1], dir.seen[2]
             );
             self.control(d, (0x01, 11, 0, dir.choice.alt.iface as u16, 0));
+            if let Some(fb) = dir.fb.as_ref() {
+                self.drop_endpoint(d, fb.dci);
+            }
             self.drop_endpoint(d, dir.dci);
             self.sound_release(&dir);
         }
@@ -446,8 +538,61 @@ impl Usb<'_> {
     }
 
     fn sound_release(&mut self, dir: &Dir) {
-        for page in dir.pages.iter().copied().chain([dir.ring.page]) {
+        let fb = dir.fb.iter().flat_map(|f| [f.page, f.ring.page]);
+        for page in dir.pages.iter().copied().chain([dir.ring.page]).chain(fb) {
             self.c.a.release(page);
         }
+    }
+
+    /// Adds the feedback endpoint of an asynchronous output; without it (none named, no memory,
+    /// refused) the output runs at the nominal rate.
+    fn sound_feedback(&mut self, d: &mut UsbDevice, dir: &mut Dir) {
+        let Some((addr, mps, interval)) = dir.choice.alt.feedback else {
+            return;
+        };
+        let dci = (addr as u32 & 0xf) * 2 + 1;
+        let Ok(ring) = Ring::new(&mut self.c.a) else {
+            return;
+        };
+        let Ok(page) = self.c.a.page() else {
+            return self.c.a.release(ring.page);
+        };
+        let iv = iso_interval(d.speed, interval);
+        self.endpoint_context(d, (dci, ring.page, iv, mps as u32, 5), None);
+        let done = self.command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24);
+        if done.is_none() {
+            eprintln!(
+                "usbtreiber: tonkarte: rueckmeldung nicht eingerichtet, ausgabe mit nennrate"
+            );
+            self.c.a.release(ring.page);
+            return self.c.a.release(page);
+        }
+        dir.fb = Some(Fb {
+            dci,
+            ring,
+            page,
+            packet: usize::from(mps & 0x7ff).clamp(3, FB_SLOT),
+            high_speed: d.speed >= 3,
+            inflight: VecDeque::new(),
+        });
+    }
+}
+
+/// The lowest card number not in `taken`, below [`MAX_CARDS`].
+fn free_number(taken: &[u8]) -> Option<u8> {
+    (0..MAX_CARDS).find(|n| !taken.contains(n))
+}
+
+#[cfg(test)]
+mod card_number_tests {
+    use super::*;
+
+    #[test]
+    fn a_second_and_third_card_get_their_own_numbers_up_to_four() {
+        assert_eq!(free_number(&[]), Some(0));
+        assert_eq!(free_number(&[0]), Some(1));
+        assert_eq!(free_number(&[0, 2]), Some(1));
+        assert_eq!(free_number(&[1, 0, 2]), Some(3));
+        assert_eq!(free_number(&[0, 1, 2, 3]), None);
     }
 }

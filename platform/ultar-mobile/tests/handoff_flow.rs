@@ -5,7 +5,6 @@
 //! view asks and its Accept button is pressed; the launcher of the desktop then opens the
 //! same app at the same place, and the phone learns it.
 
-use std::net::TcpListener;
 use std::sync::mpsc;
 use std::time::Duration;
 use ultar_bus::messages::launcher::{AppStatus, InstanceState, List, ListReply, Start, StartReply};
@@ -15,7 +14,7 @@ use ultar_bus::messages::mesh::{
 };
 use ultar_bus::messages::mesh_dialog::{AskHandoff, HandoffDecision};
 use ultar_bus::{BusError, Call, Client, ErrorCode};
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -55,14 +54,6 @@ fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {
         !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
     });
     last
-}
-
-fn free_port() -> u16 {
-    TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 /// The mesh service's binary: built on demand next to this test's own (the phone crate must

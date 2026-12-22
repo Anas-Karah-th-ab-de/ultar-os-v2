@@ -437,6 +437,10 @@ impl State {
             if old.map(|o| o.client) != Some(k.client) {
                 let mimes = self.transfers.selection_mimes();
                 self.send(k.client, Event::SelectionOffer { mimes });
+                // another device's entry names its device for the new window too
+                if let Some(origin) = self.transfers.selection_origin(self.now) {
+                    self.send(k.client, Event::SelectionOrigin(Some(origin)));
+                }
             }
         }
         self.update_ime();

@@ -75,6 +75,12 @@ pub enum Act {
     ManualSize,
     /// Manual partitioning: create the new partition.
     ManualCreate,
+    /// Step 8 › Assistant: the size of the model (`installer.model.tier`).
+    ModelTier,
+    /// Step 8 › Assistant: voice control "Hey KM" (`installer.model.voice`).
+    ModelVoice,
+    /// Step 8 › Assistant: where the model comes from (`installer.model.source`).
+    ModelSource,
 }
 
 impl Act {
@@ -99,6 +105,9 @@ impl Act {
             Act::DriversTest(_) => "installer.drivers.test",
             Act::Edit(_) => "installer.edit",
             Act::Confirm => "installer.confirm",
+            Act::ModelTier => "installer.model.tier",
+            Act::ModelVoice => "installer.model.voice",
+            Act::ModelSource => "installer.model.source",
             _ => return None,
         })
     }

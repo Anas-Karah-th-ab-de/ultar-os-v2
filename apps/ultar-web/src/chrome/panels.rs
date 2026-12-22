@@ -29,10 +29,16 @@ pub const MENU_SITE: u32 = 4;
 pub const MENU_SETTINGS: u32 = 5;
 /// Menu item: the password vault.
 pub const MENU_PASSWORDS: u32 = 6;
+/// Menu item: the page smaller (`browser.zoom`).
+pub const MENU_ZOOM_OUT: u32 = 7;
+/// Menu item: the page as it is made, 100 % (`browser.zoom`).
+pub const MENU_ZOOM_RESET: u32 = 8;
+/// Menu item: the page larger (`browser.zoom`).
+pub const MENU_ZOOM_IN: u32 = 9;
 
 /// The browser menu (keyboard: Menu key, Alt+F or F10; pointer: secondary click on the
 /// tab strip or the toolbar).
-pub fn menu(on_page: bool) -> Menu {
+pub fn menu(on_page: bool, zoom: u16) -> Menu {
     let mut site = MenuItem::new(MENU_SITE, Label::key("web.menu.site")).icon(IconId::Shield);
     if !on_page {
         site = site.disabled();
@@ -41,10 +47,43 @@ pub fn menu(on_page: bool) -> Menu {
         MenuItem::new(MENU_NEW_TAB, Label::key("web.menu.newtab")).icon(IconId::Plus),
         MenuItem::new(MENU_PRIVATE, Label::key("web.menu.private")).icon(IconId::Eye),
         MenuItem::new(MENU_DOWNLOADS, Label::key("web.menu.downloads")).icon(IconId::Download),
+        zoom_row(on_page, zoom).separated(),
         site.separated(),
         MenuItem::new(MENU_PASSWORDS, Label::key("web.menu.passwords")).icon(IconId::Lock),
         MenuItem::new(MENU_SETTINGS, Label::key("web.menu.settings")).icon(IconId::Gear),
     ])
+}
+
+/// Menu item: the zoom row "Zoom  [−] 100 % [+]" (board BrowserMenu; `browser.zoom`). The
+/// row itself is chosen by none of its buttons; the buttons are [`MENU_ZOOM_OUT`],
+/// [`MENU_ZOOM_RESET`] and [`MENU_ZOOM_IN`].
+pub const MENU_ZOOM: u32 = 10;
+
+/// The zoom row of the browser menu (board BrowserMenu): smaller, the zoom now (back to
+/// 100 % when chosen), larger – one row instead of three items. The zoom acts on a page; on
+/// the start page, drawn by the window itself, the row is greyed out.
+fn zoom_row(on_page: bool, zoom: u16) -> MenuItem {
+    let percent = zoom.to_string();
+    let mut smaller =
+        MenuItem::new(MENU_ZOOM_OUT, Label::key("web.menu.zoom_out")).sign(Label::data("\u{2212}"));
+    let mut larger =
+        MenuItem::new(MENU_ZOOM_IN, Label::key("web.menu.zoom_in")).sign(Label::data("+"));
+    let now = Label::key_with("web.menu.zoom_percent", &[("percent", &percent)]);
+    let reset = Label::key_with("web.menu.zoom_reset", &[("percent", &percent)]);
+    let reset = MenuItem::new(MENU_ZOOM_RESET, reset).sign(now);
+    if zoom <= crate::ipc::ZOOM_MIN {
+        smaller = smaller.disabled();
+    }
+    if zoom >= crate::ipc::ZOOM_MAX {
+        larger = larger.disabled();
+    }
+    let row =
+        MenuItem::new(MENU_ZOOM, Label::key("web.menu.zoom")).row(vec![smaller, reset, larger]);
+    if on_page {
+        row
+    } else {
+        row.disabled()
+    }
 }
 
 /// What the page panel shows.

@@ -1,7 +1,7 @@
 //! # ultar-hal-wpe – WPE WebKit behind a safe interface
 //!
-//! **Area:** system HAL (area 3). Used only by the engine host of the Ultar Browser on devices
-//! whose graphics chip cannot run Servo's renderer (`external/wpe-host`, the TV box RK3128,
+//! **Area:** system HAL (area 3). Used only by the engine host of the Ultar Browser, its only full
+//! engine (`external/wpe-host`, the TV box RK3128,
 //! `docs/integration/tv-box-rk3128.md`).
 //!
 //! WebKit's API is GObject C. A small C layer (`shim/`) holds everything that touches it and

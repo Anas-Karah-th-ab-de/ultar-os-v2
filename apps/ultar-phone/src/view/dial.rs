@@ -23,30 +23,19 @@ use ultar_ui::widgets::{
 pub(crate) fn surface(b: &mut Builder<'_>, body: NodeId, model: &Model) -> Result<(), UiError> {
     if b.compact() {
         let col = b.flex(body, Flex::column(), Sizing::grow(1))?;
-        let pages = vec![
-            Label::key("phone.tab.dial"),
-            Label::key("phone.tab.log"),
-            Label::key("phone.tab.contacts"),
-        ];
-        let tabs = Tabs::new(Label::key("phone.tab.dial"), pages).selected(match model.page {
-            Page::Dial => 0,
-            Page::Log => 1,
-            Page::Contacts => 2,
-        });
-        let tabs = b.click(col, tabs, Sizing::AUTO, Click::Page)?;
-        b.built.page = Some(tabs);
+        super::contacts::page_tabs(b, col, model.page)?;
         return match model.page {
             Page::Dial => pad_column(b, col, model, Sizing::grow(1)),
             Page::Log => history(b, col, model),
-            Page::Contacts => super::contacts::list(b, col, model),
+            Page::Contacts => super::contacts::compact(b, col, model),
         };
     }
-    pad_column(b, body, model, Sizing::width(metrics::dial_width()))?;
-    // beside the dial pad: the history, or the contacts once the person opened them
-    match model.page {
-        Page::Contacts => super::contacts::list(b, body, model),
-        Page::Dial | Page::Log => history(b, body, model),
+    // the contacts take the whole surface (board PhoneContacts); the tabs lead back
+    if model.page == Page::Contacts {
+        return super::contacts::wide(b, body, model);
     }
+    pad_column(b, body, model, Sizing::width(metrics::dial_width()))?;
+    history(b, body, model)
 }
 
 /// Gap between the dial pad's rows.
@@ -217,7 +206,7 @@ fn history(b: &mut Builder<'_>, parent: NodeId, model: &Model) -> Result<(), UiE
     let tabs = b.click(head, tabs, Sizing::AUTO, Click::Filter)?;
     b.built.filter = Some(tabs);
     if !b.compact() {
-        // the compact surface has a tab for the contacts
+        // the compact surface has a tab for the contacts; here the contacts bring the tabs
         let contacts = IconButton::new(IconId::Users, Label::key("phone.contacts.open"));
         b.click(head, contacts, Sizing::AUTO, Click::Contacts)?;
     }

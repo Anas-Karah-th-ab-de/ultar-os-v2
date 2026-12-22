@@ -10,7 +10,9 @@
 //!   (`kpti::ULTAR_KPTI`, Merker auf eigener Seite), `lfence` nach `swapgs` (immer);
 //! * KPTI (getrennte Benutzer-Seitentabellen, `kpti.rs`), wenn die CPU es braucht oder der
 //!   Startschalter es erzwingt;
-//! * beim Wechsel des Adressraums [`wechsel`]: RSB füllen, IBPB bei anderer uid oder anderen Rechten.
+//! * beim Wechsel des Adressraums [`wechsel`]: RSB füllen, IBPB bei anderer uid oder anderen Rechten;
+//! * je Faden SSBD/STIBP auf Anforderung (`prctl` `PR_SET_SPECULATION_CTRL`, Logik in
+//!   `ultar_cpu_schutz::spek`): beim Fortsetzen [`spek_anwenden`], gesetzt über [`spek_prctl`].
 //!
 //! Was die CPU braucht und der Kern nicht hat, steht laut als „UNGESCHUETZT“ in
 //! `/proc/ultar/cpu-schutz` ([`text`]) und im Startprotokoll.
@@ -28,6 +30,43 @@ pub static ULTAR_IBRS_EIN: AtomicU8 = AtomicU8::new(0);
 pub static ULTAR_SPEC_KERN: AtomicU32 = AtomicU32::new(0);
 #[no_mangle]
 pub static ULTAR_SPEC_USER: AtomicU32 = AtomicU32::new(0);
+/// IBPB bei jedem Eintritt aus dem Benutzermodus (`trap.rs`; AMD Retbleed/SRSO ohne `SRSO_NO`).
+#[no_mangle]
+pub static ULTAR_IBPB_EIN: AtomicU8 = AtomicU8::new(0);
+/// BHI-Löschschleife bei jedem Eintritt aus dem Benutzermodus (`trap.rs` ruft [`ultar_bhb_loeschen`];
+/// eIBRS ohne `BHI_DIS_S`).
+#[no_mangle]
+pub static ULTAR_BHI_SCHLEIFE: AtomicU8 = AtomicU8::new(0);
+
+// Überschreibt den Sprungverlauf (Branch History Buffer) mit einer festen Folge von Aufrufen und
+// Sprüngen, bevor der Kern einen indirekten Sprung macht – Intels Software-Folge gegen BHI für CPUs mit
+// eIBRS ohne BHI_DIS_S (Linux `clear_bhb_loop`, „lange“ Folge 12 × 7 für Alder Lake und neuer, deckt die
+// kurze 5 × 5 ein). Ändert nur eax, ecx und die Flags; der Eintritt in trap.rs hat sie gesichert.
+core::arch::global_asm!(
+    ".global ultar_bhb_loeschen",
+    ".balign 64",
+    "ultar_bhb_loeschen:",
+    "push rbp",
+    "mov rbp, rsp",
+    "mov ecx, 12",
+    "call 81f",
+    "jmp 85f",
+    ".balign 64, 0xcc",
+    "81: call 82f",
+    "ret",
+    ".balign 64, 0xcc",
+    "82: mov eax, 7",
+    "83: jmp 84f",
+    "nop",
+    "84: sub eax, 1",
+    "jnz 83b",
+    "sub ecx, 1",
+    "jnz 81b",
+    "ret",
+    "85: lfence",
+    "pop rbp",
+    "ret",
+);
 
 const IA32_SPEC_CTRL: u32 = 0x48;
 const IA32_PRED_CMD: u32 = 0x49;
@@ -41,6 +80,10 @@ static WAHL: spin::Once<(Faehigkeiten, Entscheidung, [u8; 12])> = spin::Once::ne
 static LETZTE_GRUPPE: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(0) }; crate::arch::MAXCPU];
 static LETZTER_SCHLUESSEL: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(u64::MAX) }; crate::arch::MAXCPU];
 static IBPB_ZAHL: AtomicU64 = AtomicU64::new(0);
+/// je Kern: der zuletzt geschriebene `SPEC_CTRL`-Wert für Fäden (`u64::MAX`: noch keiner)
+static LETZTER_SPEC: [AtomicU64; crate::arch::MAXCPU] = [const { AtomicU64::new(u64::MAX) }; crate::arch::MAXCPU];
+/// 1: der Kern schreibt `SPEC_CTRL` je Faden (eine Art ist steuerbar, das MSR gibt es); gesetzt in [`anwenden`]
+static SPEK_JE_FADEN: AtomicU8 = AtomicU8::new(0);
 
 /// Fähigkeiten dieses Kerns messen (CPUID, MSRs nur, wenn CPUID sie meldet).
 fn messen() -> (Faehigkeiten, [u8; 12]) {
@@ -142,8 +185,50 @@ pub unsafe fn anwenden() -> &'static Entscheidung {
     ULTAR_SPEC_KERN.store(e.spec_ctrl_kern as u32, Relaxed);
     ULTAR_SPEC_USER.store(e.spec_ctrl_benutzer as u32, Relaxed);
     ULTAR_IBRS_EIN.store((e.v2 == V2Modus::IbrsEintritt) as u8, Relaxed);
+    ULTAR_IBPB_EIN.store(e.eintritt.ibpb as u8, Relaxed);
+    ULTAR_BHI_SCHLEIFE.store(e.eintritt.bhi_schleife as u8, Relaxed);
     crate::kpti::ULTAR_KPTI.0.verw_an.store(e.verw as u8, Relaxed);
+    let (f, _, _) = wahl();
+    SPEK_JE_FADEN.store(ultar_cpu_schutz::spek::je_faden_noetig(f, e) as u8, Relaxed);
     e
+}
+
+/// Vor dem Fortsetzen eines Fadens mit der Wahl `w` (`PR_SET_SPECULATION_CTRL`): `SPEC_CTRL` mit
+/// SSBD/STIBP, wenn der Wert auf diesem Kern ein anderer ist als zuletzt. Nur wo eine Art steuerbar
+/// ist (dann gibt es das MSR, und der Kern schaltet es nicht beim Eintritt um); sonst nichts.
+pub fn spek_anwenden(w: &ultar_cpu_schutz::spek::Wahl) {
+    if SPEK_JE_FADEN.load(Relaxed) == 0 {
+        return;
+    }
+    let (f, e, _) = wahl();
+    let Some(wert) = ultar_cpu_schutz::spek::spec_ctrl_wert(f, e, w) else { return };
+    let cpu = crate::percpu::id() % crate::arch::MAXCPU;
+    if LETZTER_SPEC[cpu].swap(wert, Relaxed) != wert {
+        // SAFETY: SPEK_JE_FADEN is set only when CPUID reports SSBD or STIBP, i.e. IA32_SPEC_CTRL exists.
+        unsafe { crate::paging::wrmsr(IA32_SPEC_CTRL, wert) };
+    }
+}
+
+/// `prctl(PR_GET_SPECULATION_CTRL / PR_SET_SPECULATION_CTRL, art, wert, a4, a5)` für den aufrufenden
+/// Faden; eine gesetzte Wahl gilt sofort auf diesem Kern und bei jedem weiteren Fortsetzen.
+pub fn spek_prctl(option: u64, art: u64, wert: u64, a4: u64, a5: u64) -> i64 {
+    use ultar_cpu_schutz::spek;
+    let (f, e, _) = wahl();
+    let Some(w) = crate::syscall::with(|p| p.spek) else { return -3 };
+    if option == spek::PR_GET_SPECULATION_CTRL {
+        return spek::lesen(f, e, &w, art);
+    }
+    match spek::setzen(f, e, &w, art, wert, a4, a5) {
+        Ok(neu) => {
+            // Kern und Wert gehören zusammen: ohne Unterbrechung, sonst stimmte LETZTER_SPEC nicht
+            crate::apic::without_interrupts(|| {
+                crate::syscall::with(|p| p.spek = neu);
+                spek_anwenden(&neu);
+            });
+            0
+        }
+        Err(e) => e,
+    }
 }
 
 /// CR0.WP: der Kern schreibt auch selbst nicht auf schreibgeschützte Seiten. Nach `paging::init`
@@ -166,12 +251,12 @@ pub fn wechsel(gruppe: u64, uid: u32, rechte: u64) {
         return;
     }
     let schluessel = uid as u64 | (rechte << 32);
-    if e.ibpb_wechsel && LETZTER_SCHLUESSEL[cpu].swap(schluessel, Relaxed) != schluessel {
+    if e.wechsel.ibpb && LETZTER_SCHLUESSEL[cpu].swap(schluessel, Relaxed) != schluessel {
         // SAFETY: IA32_PRED_CMD exists when CPUID reports IBPB.
         unsafe { crate::paging::wrmsr(IA32_PRED_CMD, 1) };
         IBPB_ZAHL.fetch_add(1, Relaxed);
     }
-    if e.rsb_fuellen {
+    if e.wechsel.rsb_fuellen {
         rsb_fuellen();
     }
 }
@@ -249,14 +334,15 @@ pub fn text() -> alloc::string::String {
     let (e, f, name) = geprueft();
     let mut s = alloc::string::String::new();
     let kopf = alloc::format!(
-        "cpu {}{}\narch_capabilities {}\nibpb-ausgefuehrt {}",
+        "cpu {}{}\narch_capabilities {}\nibpb-ausgefuehrt {}\nretpoline {}",
         core::str::from_utf8(name).unwrap_or("?"),
         if f.hypervisor { " (virtuell: Angaben des Hypervisors)" } else { "" },
         match f.msr.arch_cap {
             Some(v) => alloc::format!("{v:#x}"),
             None => alloc::string::String::from("nicht vorhanden"),
         },
-        IBPB_ZAHL.load(Relaxed)
+        IBPB_ZAHL.load(Relaxed),
+        if cfg!(feature = "retpoline") { "an (Bau)" } else { "aus (Bau ohne Retpoline)" }
     );
     let _ = ultar_cpu_schutz::uebersicht(&e, &kopf, &mut s);
     s

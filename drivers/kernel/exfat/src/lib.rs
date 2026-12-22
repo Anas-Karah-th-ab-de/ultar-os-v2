@@ -58,6 +58,8 @@ pub struct ExFat {
     heap_at: u64,
     clusters: u32,
     root: u32,
+    /// PercentInUse of the boot sector (0..=100; 0xff: not known).
+    in_use: u8,
 }
 
 fn le32(b: &[u8], at: usize) -> u32 {
@@ -109,11 +111,23 @@ impl ExFat {
             heap_at,
             clusters,
             root,
+            in_use: boot[112],
         };
         if !inside || clusters == 0 || !fs.valid(root) {
             return Err(Error::Damaged);
         }
         Ok(fs)
+    }
+
+    /// `(cluster bytes, clusters, free clusters)`: the free count from the boot sector's
+    /// PercentInUse (whole percent; 0 when it is not known).
+    pub fn space(&self) -> (u64, u64, u64) {
+        let clusters = u64::from(self.clusters);
+        let free = match self.in_use {
+            p @ 0..=100 => clusters * u64::from(100 - p) / 100,
+            _ => 0,
+        };
+        (self.cluster, clusters, free)
     }
 
     /// Bytes of one cluster.

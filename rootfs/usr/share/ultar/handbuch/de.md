@@ -20,7 +20,7 @@ Drück Super+H und schreib deine Frage, zum Beispiel „Warum habe ich keinen To
 
 Weitere Wege zum Helfer: die Suche (Super+S) mit „Den Helfer fragen“, oder die Kachel „Assistent“ in den Schnelleinstellungen. Ohne Sprachmodell versteht der Helfer feste Befehle und beantwortet Fragen mit dem Kurztext des passenden Abschnitts.
 
-> Ziel: eine eigene Leseansicht des Handbuchs im System. Heute liest du es über den Helfer.
+Zum Lesen gibt es die App „Handbuch“: links die Abschnitte nach Gruppen und eine Suche, rechts der Text in Arabisch, Englisch oder Deutsch. „Den Assistenten dazu fragen“ öffnet das Helfer-Blatt mit einer Frage zu diesem Abschnitt im Feld – abgeschickt wird sie erst, wenn du Enter drückst.
 
 ## install · Ultar OS installieren
 <!-- such: installieren, installation, installer, einrichten, usb-stick, medium, partition, festplatte, neu installieren, verschlüsselung -->
@@ -356,6 +356,13 @@ Aufgaben zeigt, was auf dem Rechner läuft und wie stark er ausgelastet ist.
 Der Reiter „Prozesse“ listet alle Prozesse mit Besitzer, CPU und Speicher; die Suche und ein Klick auf eine Spalte helfen beim Finden. „Beenden“ gibt es nur für Apps: es fragt vorher und schließt die App wie ihr Fenster. Prozesse des Systems lassen sich hier nicht beenden. „Leistung“ zeigt Prozessor, Arbeitsspeicher, Grafik, Netz und den Platz auf den Laufwerken. Unter „Dienste“ lassen sich Systemdienste starten, stoppen oder neu starten – nur nach Bestätigung mit dem Administrator-Kennwort und nie die geschützten Dienste des Systems. „Autostart“ zeigt, was mit dem System startet und was nur bei Bedarf.
 
 > Ziel: Auslastung je Prozessorkern, Durchsatz der Laufwerke und Verlaufsgrafiken.
+
+## app-manual · Handbuch
+<!-- such: handbuch-app, handbuch lesen, leseansicht, anleitung lesen, abschnitte -->
+
+Die App Handbuch zeigt dieses Handbuch zum Lesen, nach Gruppen geordnet und mit Suche.
+
+Links stehen die Abschnitte in den Gruppen „Erste Schritte“, „Apps“, „System und Einstellungen“, „Assistent und Verbund“ und „Wenn etwas nicht geht“, darüber die Suche; ein Klick zeigt den Abschnitt rechts. Die Sprache des Handbuchs wählst du oben (Arabisch, Englisch, Deutsch), unabhängig von der Sprache des Systems. Geplantes steht als Hinweis im Text. „Den Assistenten dazu fragen“ öffnet das Helfer-Blatt mit einer Frage zu diesem Abschnitt im Feld; abgeschickt wird sie erst mit Enter. Auf schmalen Bildschirmen zeigt die App zuerst die Liste und dann den Abschnitt mit „Zurück“.
 
 ## app-terminal · Terminal
 <!-- such: terminal, konsole, befehl, kommandozeile, shell, programm ausführen, strg c, reiter, tab, kopieren, suchen, link öffnen, schriftgröße, profil -->

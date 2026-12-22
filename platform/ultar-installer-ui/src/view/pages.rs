@@ -30,6 +30,9 @@ pub(crate) fn header(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(),
 /// Builds the page of the shown step.
 pub(crate) fn build(cx: &mut Cx<'_>, content: NodeId) -> Result<(), UiError> {
     let step = cx.model.wizard.step.page();
+    if let (Step::Components, Some(page)) = (step, cx.model.wizard.prefs.assistant.page) {
+        return super::assistant::build(cx, content, page);
+    }
     if !matches!(step, Step::Drivers) {
         header(cx, content, step)?;
     }

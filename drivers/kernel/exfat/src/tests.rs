@@ -257,3 +257,17 @@ fn random_folders_never_panic() {
         }
     }
 }
+
+#[test]
+fn the_free_space_comes_from_the_percent_in_use() {
+    let mut disk = volume();
+    disk.0[112] = 25;
+    let fs = ExFat::open(&mut disk).unwrap();
+    let (cluster, clusters, free) = fs.space();
+    assert_eq!((cluster, clusters), (CLUSTER as u64, u64::from(CLUSTERS)));
+    assert_eq!(free, u64::from(CLUSTERS) * 75 / 100);
+    // not known (0xff): nothing claimed free
+    let mut disk = volume();
+    disk.0[112] = 0xff;
+    assert_eq!(ExFat::open(&mut disk).unwrap().space().2, 0);
+}

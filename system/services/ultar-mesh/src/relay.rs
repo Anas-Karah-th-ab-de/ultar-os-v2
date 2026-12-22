@@ -109,7 +109,12 @@ impl State {
 struct Entry {
     token: String,
     binding: String,
+    /// When the binding ends (Unix seconds): the connection ends then at the latest.
+    ends: u64,
 }
+
+/// How often a connection looks whether token and binding still hold.
+const RECHECK: Duration = Duration::from_secs(5);
 
 fn entry(login: &Login, own: &[u8]) -> Result<Entry, State> {
     let token = match &login.token_file {
@@ -121,10 +126,11 @@ fn entry(login: &Login, own: &[u8]) -> Result<Entry, State> {
         None => login.token.clone(),
     };
     let file = login.binding_file.as_deref().ok_or(State::NoBinding)?;
-    let binding = Binding::read(file, own).ok_or(State::NoBinding)?;
+    let binding = Binding::read(file, own, crate::binding::now()).ok_or(State::NoBinding)?;
     Ok(Entry {
         token,
         binding: binding.line(),
+        ends: binding.ends(),
     })
 }
 
@@ -133,7 +139,7 @@ fn answer(text: &str) -> Result<(), State> {
     let value = serde_json::from_str::<serde_json::Value>(text).unwrap_or_default();
     match (value["typ"].as_str(), value["code"].as_str()) {
         (Some("bereit"), _) => Ok(()),
-        (Some("fehler"), Some("binding_required" | "binding_invalid")) => {
+        (Some("fehler"), Some("binding_required" | "binding_invalid" | "binding_expired")) => {
             Err(State::BindingRefused)
         }
         (Some("fehler"), _) if value["text"] == "anmeldung" => Err(State::TokenRefused),
@@ -363,19 +369,31 @@ impl Relay {
         let (out, queued) = mpsc::channel::<Vec<u8>>();
         *self.out.lock().map_err(|_| State::Offline)? = Some(out);
         self.set(State::Online);
-        let _ = self.serve(&mut socket, own, &queued, incoming);
+        let _ = self.serve(&mut socket, (login, own, entry), &queued, incoming);
         Ok(())
     }
 
-    /// Carries frames until the connection ends (`None`) or the relay is left (`Some`).
+    /// Carries frames until the connection ends (`None`) or the relay is left (`Some`). It
+    /// also ends when the binding it signed in with ended, or token or binding changed
+    /// (withdrawn, renewed): the next sign-in shows what holds now, or none is made.
     fn serve(
         self: &Arc<Self>,
         socket: &mut Socket,
-        own: &[u8],
+        (login, own, signed_in): (&Login, &[u8], &Entry),
         queued: &mpsc::Receiver<Vec<u8>>,
         incoming: &mpsc::Sender<Halves>,
     ) -> Option<()> {
+        let mut checked = std::time::Instant::now();
         while !self.stop.load(Ordering::SeqCst) {
+            if checked.elapsed() >= RECHECK {
+                checked = std::time::Instant::now();
+                let ended = crate::binding::now() >= signed_in.ends;
+                if ended || entry(login, own).ok().as_ref() != Some(signed_in) {
+                    let _ = socket.close(None);
+                    let _ = socket.flush();
+                    return None;
+                }
+            }
             for bytes in queued.try_iter().take(256) {
                 socket.write(Message::Binary(bytes)).ok()?;
             }
@@ -497,7 +515,7 @@ mod tests {
     #[test]
     fn the_relays_first_answer_says_how_to_go_on() {
         assert_eq!(answer(r#"{"typ":"bereit"}"#), Ok(()));
-        for code in ["binding_required", "binding_invalid"] {
+        for code in ["binding_required", "binding_invalid", "binding_expired"] {
             let text = format!(r#"{{"typ":"fehler","text":"beglaubigung","code":"{code}"}}"#);
             assert_eq!(answer(&text), Err(State::BindingRefused));
         }

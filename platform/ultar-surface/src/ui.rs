@@ -370,7 +370,7 @@ impl UiWindow {
     }
 
     fn handle(&mut self, event: &Event) -> Result<Vec<Action>, ClientError> {
-        if self.send_offered(event)? {
+        if self.send_offered(event)? || self.note_origin(event) {
             return Ok(Vec::new());
         }
         if let Some(actions) = self.pasted(event).or_else(|| self.looked(event)) {

@@ -267,3 +267,60 @@ fn an_installed_pack_is_removed_only_after_the_administrator_said_yes() {
     assert!(Store::new(&models).record().is_empty());
     assert_eq!(asked.lock().unwrap().len(), 2);
 }
+
+/// The installer's choice at the first start (OFFEN-PLAN 5.14c): a pack from the stick is
+/// installed when the stick with that signed pack is there, once; "server" and "later" do
+/// nothing here; a pack that does not fit is not installed.
+#[test]
+fn the_installers_choice_installs_the_pack_from_the_stick_once() {
+    use ultar_modeld::choice::{mark, next, taken, Step};
+    use ultar_modelpack::selection::{Choice, Source};
+    let tmp = tempfile::tempdir().unwrap();
+    let key = SigningKey::from_bytes(&[5u8; 32]);
+    let trusted = key_dir(tmp.path(), &key);
+    let store = Store::new(tmp.path().join("models"));
+    let media = tmp.path().join("media");
+    let choice = |source, pack: &str| Choice {
+        pack: pack.to_owned(),
+        source,
+        voice: true,
+    };
+    // no stick yet: wait
+    let none = look(&media, &trusted, &store, &device());
+    let stick = choice(Source::Stick, "klein-c");
+    assert!(matches!(next(&stick, &none.found, &none.packs), Step::Wait));
+    // the stick is there: install exactly that pack
+    stick_pack(tmp.path(), &key, "klein-c", 2000);
+    let there = look(&media, &trusted, &store, &device());
+    match next(&stick, &there.found, &there.packs) {
+        Step::Install(found) => assert_eq!(found.manifest.id, "klein-c"),
+        other => panic!("{other:?}"),
+    }
+    // a pack another key signed is not found, so never installed
+    let foreign = choice(Source::Stick, "fremd");
+    assert!(matches!(
+        next(&foreign, &there.found, &there.packs),
+        Step::Wait
+    ));
+    // too little memory: not installed
+    let small = Device {
+        ram_mb: 1000,
+        ..device()
+    };
+    let tight = look(&media, &trusted, &store, &small);
+    assert!(matches!(
+        next(&stick, &tight.found, &tight.packs),
+        Step::Done("does-not-fit")
+    ));
+    for source in [Source::Net, Source::Later] {
+        assert!(matches!(
+            next(&choice(source, "klein-c"), &there.found, &there.packs),
+            Step::Done(_)
+        ));
+    }
+    // once
+    let models = tmp.path().join("models");
+    assert!(!taken(&models));
+    assert!(mark(&models, "stick"));
+    assert!(taken(&models));
+}

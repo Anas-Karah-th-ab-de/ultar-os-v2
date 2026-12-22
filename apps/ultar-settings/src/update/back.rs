@@ -8,8 +8,9 @@ use crate::action::Act;
 use ultar_ui::event::{ActionKind, Event, Key, Modifiers};
 
 /// The back buttons, the one of a page below an area first.
-const BACK_BUTTONS: [Act; 6] = [
+const BACK_BUTTONS: [Act; 7] = [
     Act::NightBack,
+    Act::MemoryBack,
     Act::MeshBack,
     Act::ForeignBack,
     Act::AccountBack,

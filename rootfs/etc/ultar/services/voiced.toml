@@ -11,6 +11,8 @@ args = [
     "--models", "/data/ultar/models/voice",
     # the same models translated for the NPU (role stt-npu of the model packs, tools/npu/whisper.py)
     "--npu-models", "/data/ultar/models/voice/npu",
+    # the installer's choice "Hey KM" (`[models] voice`, OFFEN-PLAN 5.14c), read at the first start
+    "--selection", "/data/ultar/install/selection.toml",
     "--log-socket", "/run/ultar/log/voiced.sock",
 ]
 # Its own user (842) without kernel rights. Its files: the settings, the person's trained

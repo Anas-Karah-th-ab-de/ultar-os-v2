@@ -16,6 +16,7 @@ use std::collections::BTreeMap;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
 use std::time::Duration;
+use ultar_bus::messages::agent_memory::{AskForget, ForgetReply};
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret};
 use ultar_bus::messages::bluetooth::{BluetoothState, PairConfirm, PairConfirmReply};
 use ultar_bus::messages::docsign::{AskDocSign, DocSignReply};
@@ -178,6 +179,8 @@ impl DialogApp {
                 self.ask(Question::DocSign(p), Some(request));
             } else if let Ok(p) = request.decode::<AskPrint>() {
                 self.ask(Question::Print(p), Some(request));
+            } else if let Ok(p) = request.decode::<AskForget>() {
+                self.ask_forget(p, request, &caller);
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
                 let a = ultar_dialog_core::authenticate_from(a, &caller);
@@ -211,6 +214,16 @@ impl DialogApp {
         }
     }
 
+    /// `sysdialog.memory_forget`: only Settings asks this (bus policy); anyone else is refused
+    /// here as well.
+    fn ask_forget(&mut self, p: AskForget, request: IncomingRequest, caller: &str) {
+        if ultar_dialog_core::may_ask_forget(caller) {
+            self.ask(Question::Forget(p), Some(request));
+        } else {
+            let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
+        }
+    }
+
     fn refresh_admin(&mut self) {
         if let Some(users) = self.ports.as_ref().and_then(|p| p.users().ok()) {
             self.dialogs.admin = users.into_iter().find(|u| u.admin);
@@ -234,10 +247,18 @@ impl DialogApp {
                         Answer::Keep(_) => call.reply(&PermissionReply {
                             decision: Decision::Deny,
                         }),
-                        Answer::BtPair(accept) => call.reply(&PairConfirmReply { accept }),
+                        Answer::BtPair(accept) => call.reply(&PairConfirmReply {
+                            accept,
+                            passkey: None,
+                        }),
+                        Answer::BtPasskey(n) => call.reply(&PairConfirmReply {
+                            accept: true,
+                            passkey: Some(n),
+                        }),
                         Answer::Handoff(accept) => call.reply(&HandoffDecision { accept }),
                         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
                         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
+                        Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
                     };
                 }
             }
@@ -285,43 +306,19 @@ impl DialogApp {
         kind: &ActionKind,
     ) -> Vec<DialogEffect> {
         let target = self.host.view(id).and_then(|v| v.target(node)).cloned();
-        let keep = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Keep { .. })
-        );
+        let q = self.dialogs.current().map(|e| &e.question);
+        let keep = matches!(q, Some(Question::Keep { .. }));
         let now = self.clock.now_ms();
-        let pairing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::BtPair(_))
-        );
-        let offered = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Handoff(_))
-        );
-        let signing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::DocSign(_))
-        );
-        let printing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Print(_))
-        );
+        let yes = accept(self.dialogs.current().map(|e| &e.question));
+        let typing = self.dialogs.passkey_wanted();
         match (target, kind) {
-            (Some(Target::AllowOnce), ActionKind::Activated) if pairing => {
-                self.dialogs.answer(Answer::BtPair(true))
+            (Some(Target::Confirm), ActionKind::Activated)
+            | (Some(Target::Password), ActionKind::Submitted)
+                if typing =>
+            {
+                self.submit_passkey(id)
             }
-            (Some(Target::AllowOnce), ActionKind::Activated) if offered => {
-                self.dialogs.answer(Answer::Handoff(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) if signing => {
-                self.dialogs.answer(Answer::DocSign(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) if printing => {
-                self.dialogs.answer(Answer::Print(true))
-            }
-            (Some(Target::AllowOnce), ActionKind::Activated) => {
-                self.dialogs.answer(Answer::Permission(Decision::AllowOnce))
-            }
+            (Some(Target::AllowOnce), ActionKind::Activated) => self.dialogs.answer(yes),
             (Some(Target::AllowAlways), ActionKind::Activated) => self
                 .dialogs
                 .answer(Answer::Permission(Decision::AllowAlways)),
@@ -334,6 +331,20 @@ impl DialogApp {
             | (Some(Target::Password), ActionKind::Submitted) => self.submit(id, now),
             _ => Vec::new(),
         }
+    }
+
+    /// The number typed for a Bluetooth device: six digits answer; anything else empties the
+    /// field and the question stays.
+    fn submit_passkey(&mut self, id: SurfaceId) -> Vec<DialogEffect> {
+        let Some(view) = self.host.view_mut(id) else {
+            return Vec::new();
+        };
+        let Some(field) = view.node(&Target::Password) else {
+            return Vec::new();
+        };
+        let text = view.ui.text(field).unwrap_or_default().to_owned();
+        let _ = view.ui.set_text(field, "");
+        self.dialogs.submit_passkey(&text).unwrap_or_default()
     }
 
     /// Takes the password out of the field (wiped) for `auth.verify`.
@@ -411,6 +422,18 @@ fn restore_focus(host: &mut Host, surface: SurfaceId, focus: Option<ultar_ui::ui
 pub fn run(options: &Options, stop: &dyn Fn() -> bool) -> Result<(), AppError> {
     let mut app = DialogApp::start(options, Arc::new(SystemClock::default()))?;
     app.run(stop)
+}
+
+/// The answer "Allow" / "Pair" / "Accept" / "Sign" / "Print" / "Forget" gives for `question`.
+fn accept(question: Option<&Question>) -> Answer {
+    match question {
+        Some(Question::BtPair(_)) => Answer::BtPair(true),
+        Some(Question::Handoff(_)) => Answer::Handoff(true),
+        Some(Question::DocSign(_)) => Answer::DocSign(true),
+        Some(Question::Print(_)) => Answer::Print(true),
+        Some(Question::Forget(_)) => Answer::Forget(true),
+        _ => Answer::Permission(Decision::AllowOnce),
+    }
 }
 
 #[cfg(test)]

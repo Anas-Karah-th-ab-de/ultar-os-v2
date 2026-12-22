@@ -1,0 +1,283 @@
+//! The trees of the start page, "This device", the hits of the search everywhere and the
+//! preview pane (boards ExplorerStart, ExplorerDevice, CompactExplorer; `crate::overview`).
+
+use super::{items, Built};
+use crate::action::Target;
+use crate::fs::{AreaId, Loc};
+use crate::model::{file_kind, FileKind, State};
+use crate::overview::Page;
+use ultar_ui::icon::IconId;
+use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Weight;
+use ultar_ui::tokens::{typography, ColorRole, Space};
+use ultar_ui::ui::{NodeId, Ui, UiError};
+use ultar_ui::widgets::{
+    BarEdge, Button, ButtonVariant, Card, EmptyState, Icon, IconButton, Label, List, ListItem,
+    Progress, Row, Scroll, Text,
+};
+
+/// Width of a storage tile (boards ExplorerDevice: 3 in a row).
+const TILE: f32 = 5.0 * Space::S48.points();
+/// Width of a storage tile on a phone (2 in a row of 360).
+const TILE_COMPACT: f32 = 3.0 * Space::S48.points();
+
+/// Width of the preview pane (boards: 288 = 6 × 48).
+pub const PREVIEW: f32 = 6.0 * Space::S48.points();
+
+fn heading(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+    let spec = TextSpec::new(typography::BODY).weight(Weight::Semibold);
+    ui.add(parent, Text::new(label).spec(spec))
+}
+
+fn muted(ui: &mut Ui, parent: NodeId, label: Label) -> Result<NodeId, UiError> {
+    ui.add(parent, Text::new(label).color(ColorRole::TextMuted))
+}
+
+fn page(ui: &mut Ui, main: NodeId) -> Result<NodeId, UiError> {
+    let scroll = ui.add_sized(main, Scroll::new(), Sizing::grow(1))?;
+    let flex = Flex::column()
+        .gap(Space::S16)
+        .padding(Padding::all(Space::S16));
+    ui.add(scroll, flex)
+}
+
+/// The icon of a file or folder by its place.
+fn loc_icon(loc: &Loc, folder: bool) -> IconId {
+    if folder {
+        return IconId::KindFolder;
+    }
+    let entry = crate::fs::Entry {
+        name: loc.name().unwrap_or_default().to_owned(),
+        kind: crate::fs::Kind::File,
+        size: 0,
+        modified: 0,
+        mode: 0,
+    };
+    match file_kind(&entry) {
+        FileKind::Sheet => IconId::KindSheet,
+        FileKind::Image => IconId::KindImage,
+        FileKind::Audio => IconId::Media,
+        FileKind::Video => IconId::Video,
+        FileKind::Archive => IconId::Package,
+        _ => IconId::KindText,
+    }
+}
+
+/// Where a place lies, in words: the area and the folders above it.
+fn where_of(ui: &Ui, loc: &Loc) -> String {
+    let mut parts = vec![ui.translator().t(loc.area.label_key()).into_owned()];
+    if let Some(parent) = loc.parent() {
+        parts.extend(parent.parts.iter().cloned());
+    }
+    parts.join(" › ")
+}
+
+/// The main part for a page that is not a folder.
+pub fn build(
+    ui: &mut Ui,
+    b: &mut Built,
+    main: NodeId,
+    s: &State,
+    compact: bool,
+) -> Result<(), UiError> {
+    match s.sides.over.page {
+        Page::Start => start(ui, b, main, s, compact),
+        Page::Device => device(ui, b, main, s),
+        Page::Found => found(ui, b, main, s),
+        Page::Shared => super::outer::shared(ui, b, main, s),
+        Page::Folder => Ok(()),
+    }
+}
+
+/// The start page: pinned folders, then the files used lately (on a phone the storages
+/// first, board CompactExplorer).
+fn start(
+    ui: &mut Ui,
+    b: &mut Built,
+    main: NodeId,
+    s: &State,
+    compact: bool,
+) -> Result<(), UiError> {
+    let body = page(ui, main)?;
+    if compact {
+        tiles(ui, b, body, s, 2)?;
+    }
+    if !s.sides.over.start.pins.is_empty() {
+        heading(ui, body, Label::key("files.start.pinned"))?;
+        let row = ui.add(body, Flex::row().wrap().gap(Space::S8))?;
+        for (i, pin) in s.sides.over.start.pins.iter().enumerate() {
+            let name = pin.name().map_or_else(|| pin.area.name(), str::to_owned);
+            let button = Button::new(Label::data(&name)).icon(IconId::KindFolder);
+            let id = ui.add(row, button)?;
+            b.mark(id, Target::Pin(i));
+        }
+    }
+    heading(ui, body, Label::key("files.start.recent"))?;
+    if s.sides.over.start.recent.is_empty() {
+        muted(ui, body, Label::key("files.start.none"))?;
+    } else {
+        let list = ui.add(
+            body,
+            List::navigation().name(Label::key("files.start.recent")),
+        )?;
+        for (i, (loc, when)) in s.sides.over.start.recent.iter().enumerate() {
+            let name = loc.name().unwrap_or_default();
+            let tr = ui.translator();
+            let sub = format!(
+                "{} · {}",
+                where_of(ui, loc),
+                items::date(*when, s.outside.date_order, tr)
+            );
+            let item = ListItem::new(Label::data(name))
+                .icon(loc_icon(loc, false))
+                .sublabel(Label::data(&sub));
+            let id = ui.add(list, item)?;
+            b.mark(id, Target::Recent(i));
+        }
+    }
+    if !compact {
+        muted(ui, body, Label::key("files.start.hint"))?;
+    }
+    Ok(())
+}
+
+/// "This device": a tile per storage with how full it is; a drive that can be pulled has
+/// "Eject" beside its name. No drive letters.
+fn device(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
+    let body = page(ui, main)?;
+    heading(ui, body, Label::key("files.device"))?;
+    muted(ui, body, Label::key("files.device.hint"))?;
+    tiles(ui, b, body, s, 3)?;
+    super::outer::device_areas(ui, b, body, s)
+}
+
+/// The storage tiles, `columns` in a row.
+fn tiles(
+    ui: &mut Ui,
+    b: &mut Built,
+    body: NodeId,
+    s: &State,
+    columns: usize,
+) -> Result<(), UiError> {
+    let grid = ui.add(body, Flex::row().wrap().gap(Space::S12))?;
+    for (i, st) in s.sides.over.storages.iter().enumerate() {
+        let card = ui.add_sized(
+            grid,
+            Card::new().flex(
+                Flex::column()
+                    .gap(Space::S8)
+                    .padding(Padding::all(Space::S12)),
+            ),
+            Sizing::width(if columns > 2 { TILE } else { TILE_COMPACT }),
+        )?;
+        let head = ui.add(card, Flex::row().gap(Space::S8).cross(CrossAlign::Center))?;
+        let drive = s.drives.iter().position(|d| d.area == st.root);
+        let (icon, name) = match drive.and_then(|d| s.drives.get(d)) {
+            Some(d) => (super::drive_icon(d), super::drive_label(d)),
+            None => (IconId::Device, Label::key("files.device.own")),
+        };
+        let open = Button::new(name).icon(icon).variant(ButtonVariant::Quiet);
+        let open = ui.add_sized(head, open, Sizing::grow(1))?;
+        b.mark(open, Target::Volume(i));
+        if let Some(d) = drive.filter(|d| !s.drives[*d].internal) {
+            let label = Label::key_with("files.eject", &[("name", &s.drives[d].name)]);
+            let eject = ui.add(head, IconButton::new(IconId::Eject, label))?;
+            b.mark(eject, Target::Eject(d));
+        }
+        if let Some((total, free)) = st.space.filter(|(t, _)| *t > 0) {
+            let used = total.saturating_sub(free) as f32 / total as f32;
+            ui.add(
+                card,
+                Progress::new(Label::key("files.device.used")).value(used),
+            )?;
+            let tr = ui.translator();
+            let (free, total) = (
+                ultar_i18n::units::format_size(free, tr),
+                ultar_i18n::units::format_size(total, tr),
+            );
+            let text = Label::key_with("files.device.free", &[("free", &free), ("total", &total)]);
+            muted(ui, card, text)?;
+        }
+    }
+    Ok(())
+}
+
+/// The hits of the search everywhere: name and place; a click shows the item in its folder.
+fn found(ui: &mut Ui, b: &mut Built, main: NodeId, s: &State) -> Result<(), UiError> {
+    if s.sides.over.found.is_empty() {
+        let empty = EmptyState::new(IconId::Search, Label::key("files.empty.search"));
+        ui.add_sized(main, empty, Sizing::grow(1))?;
+        return Ok(());
+    }
+    let body = page(ui, main)?;
+    let count = Label::key_count(
+        "files.found.count",
+        "count",
+        s.sides.over.found.len() as i64,
+    );
+    muted(ui, body, count)?;
+    let list = ui.add(body, List::navigation().name(Label::key("files.found")))?;
+    for (i, (loc, folder)) in s.sides.over.found.iter().enumerate() {
+        let item = ListItem::new(Label::data(loc.name().unwrap_or_default()))
+            .icon(loc_icon(loc, *folder))
+            .sublabel(Label::data(&where_of(ui, loc)));
+        let id = ui.add(list, item)?;
+        b.mark(id, Target::Hit(i));
+    }
+    Ok(())
+}
+
+/// The preview pane at the end side: the selected item's kind, size, date and place, and
+/// "Open"; Space opens the quick look.
+pub fn preview(ui: &mut Ui, b: &mut Built, row: NodeId, s: &State) -> Result<(), UiError> {
+    let flex = Flex::column()
+        .gap(Space::S12)
+        .padding(Padding::all(Space::S16));
+    let pane = ui.add_sized(
+        row,
+        Card::bar(BarEdge::Start).flex(flex),
+        Sizing::width(PREVIEW),
+    )?;
+    let one = match s.selected.as_slice() {
+        [n] => s.item(n),
+        _ => None,
+    };
+    let Some(item) = one else {
+        muted(ui, pane, Label::key("files.preview.none"))?;
+        return Ok(());
+    };
+    ui.add(pane, Icon::new(super::item_icon(item)))?;
+    heading(ui, pane, Label::data(&item.entry.name))?;
+    let tr = ui.translator();
+    let kind = tr.t(file_kind(&item.entry).key()).into_owned();
+    let mut facts = vec![("files.prop.kind", kind)];
+    if item.entry.kind == crate::fs::Kind::File {
+        facts.push((
+            "files.prop.size",
+            ultar_i18n::units::format_size(item.entry.size, tr),
+        ));
+    }
+    facts.push((
+        "files.prop.modified",
+        items::date(item.entry.modified, s.outside.date_order, tr),
+    ));
+    if s.folder.area != AreaId::Trash {
+        let loc = s
+            .folder
+            .child(&item.entry.name)
+            .unwrap_or_else(|_| s.folder.clone());
+        facts.push(("files.prop.place", where_of(ui, &loc)));
+    }
+    for (key, value) in facts {
+        ui.add(
+            pane,
+            Row::new(Label::key(key)).sublabel(Label::data(&value)),
+        )?;
+    }
+    let open = Button::new(Label::key("files.preview.open")).variant(ButtonVariant::Primary);
+    let open = ui.add(pane, open)?;
+    b.mark(open, Target::PreviewOpen);
+    muted(ui, pane, Label::key("files.preview.hint"))?;
+    Ok(())
+}

@@ -29,6 +29,7 @@ pub fn folder_label(loc: &Loc) -> Label {
     match (&loc.area, loc.name()) {
         (_, Some(name)) => Label::data(name),
         (AreaId::Drive(d), None) => Label::key_with("files.place.drive", &[("name", d)]),
+        (AreaId::Separate(app), None) => Label::data(&crate::outer::app_name(app)),
         (area, None) => Label::key(area.label_key()),
     }
 }
@@ -130,6 +131,10 @@ pub fn head(
             .variant(ButtonVariant::Quiet);
         let id = ui.add(bar, name)?;
         b.mark(id, Target::OtherSide);
+        ui.add_sized(bar, Flex::row(), Sizing::grow(1))?;
+        let activate = Button::new(Label::key("files.side.activate")).variant(ButtonVariant::Quiet);
+        let activate = ui.add(bar, activate)?;
+        b.mark(activate, Target::ActivateSide);
     }
     Ok(())
 }

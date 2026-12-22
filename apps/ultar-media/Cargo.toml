@@ -22,6 +22,8 @@ ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-playback = { path = "../../platform/ultar-playback" }
 # files:// URIs below the granted areas, opened without following a link.
 ultar-place = { path = "../../platform/ultar-place" }
+# "Add a subtitle file…": the system's picker hands the chosen file over open (launcher.pick).
+ultar-pick = { path = "../../platform/ultar-pick" }
 
 [dev-dependencies]
 ultar-ui = { path = "../../platform/ultar-ui" }

@@ -92,6 +92,8 @@ async fn relay(token: &str, home: &DeviceHome) {
     let keys = [[0x11_u8; 32], [0x22_u8; 32]];
     let hex = |k: &[u8; 32]| k.iter().map(|b| format!("{b:02x}")).collect::<String>();
     let mut socks = Vec::new();
+    let since = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+    let until = since.map_or(0, |d| d.as_secs()) + 24 * 60 * 60;
     for (key, name) in keys.iter().zip(["live-a", "live-b"]) {
         let (mut ws, _) =
             tokio_tungstenite::connect_async(format!("{}/v1/verbund/relais", ws_base()))
@@ -99,7 +101,7 @@ async fn relay(token: &str, home: &DeviceHome) {
                 .expect("relay socket");
         // The relay enters a mesh key only with the device key's binding for it.
         let binding = home
-            .mesh_binding(key)
+            .mesh_binding(key, until)
             .expect("binding")
             .expect("device key");
         let hello = json!({"token":token,"pk":hex(key),"name":name,"ausgabe":"desktop",

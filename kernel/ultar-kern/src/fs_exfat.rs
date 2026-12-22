@@ -56,6 +56,11 @@ pub struct Exfat {
 }
 
 impl Exfat {
+    /// `(cluster bytes, clusters, free clusters)` – free from the boot sector's PercentInUse.
+    pub fn space(&self) -> (u64, u64, u64) {
+        self.fs.space()
+    }
+
     /// The exFAT volume that starts at sector `start` of `disk`, when there is one.
     pub fn probe(disk: usize, start: u64) -> Option<Exfat> {
         let mut part = Part { disk, start };

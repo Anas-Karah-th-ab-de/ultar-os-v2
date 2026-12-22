@@ -3,6 +3,7 @@
 
 use crate::input::Key;
 use std::path::Path;
+use ultar_web::engine::page_ui::{EditCommand, PageAnswer};
 use ultar_web::engine::{PointerInput, TabId};
 
 /// What the engine reports (read with [`Engine::next`]).
@@ -105,6 +106,9 @@ pub enum Happened {
         /// The kind of the field that has it (a code the browser knows), `None` for none.
         field: Option<u8>,
     },
+    /// What a page asks the person, or its context menu (`EngineEvent::PageAsk`,
+    /// `EngineEvent::PageContext`, OFFEN-PLAN 2.10b): passed to the browser as it is.
+    Page(ultar_web::engine::EngineEvent),
 }
 
 /// A rendered picture: BGRA rows (what the browser shows). The pixels may lie in memory another
@@ -154,6 +158,8 @@ pub trait Engine {
     fn key(&mut self, tab: TabId, key: Key);
     /// Content filter on or off.
     fn protection(&mut self, tab: TabId, on: bool);
+    /// The zoom of the tab's page in percent.
+    fn zoom(&mut self, tab: TabId, percent: u16);
     /// The waiting picture of the tab.
     fn picture(&mut self, tab: TabId) -> Option<Self::Picture<'_>>;
     /// The browser has the picture (or does not want it): the engine may render the next.
@@ -164,4 +170,11 @@ pub trait Engine {
     fn download_to(&mut self, id: u32, path: Option<&Path>);
     /// Cancels a download.
     fn cancel_download(&mut self, id: u32);
+    /// Answers a page's question (dialog, `<select>`, file field).
+    fn answer_page(&mut self, request: u32, answer: &PageAnswer);
+    /// An editing command for the tab's focused field or selection.
+    fn edit(&mut self, tab: TabId, command: EditCommand);
+    /// Downloads an address of the tab's page (the context menu's "save picture"); it is
+    /// reported like every download.
+    fn download(&mut self, tab: TabId, url: &str);
 }

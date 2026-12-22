@@ -13,7 +13,7 @@ system_apps() {
   # app.shared, through these. The phone draws its own window header: its manifest asks for
   # ui.client-header (granted to system apps at installation).
   ui="\"--compositor\", \"/run/ultar/ui/compositor.sock\", \"--bus\", \"/run/ultar/appbus/bus.sock\", \"--lang\", \"$lang\""
-  SYSTEM_APPS="settings:ultar-settings:$ui|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|tasks:ultar-tasks:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$lang\""
+  SYSTEM_APPS="settings:ultar-settings:$ui|files:ultar-files:$ui|store:ultar-store:|phone:ultar-phone:$ui|editor:ultar-editor:$ui|pdf:ultar-pdf:$ui|terminal:ultar-terminal:$ui|remote:ultar-remote:$ui|camera:ultar-camera:$ui|images:ultar-images:$ui|media:ultar-media:$ui|disks:ultar-disks:$ui|tasks:ultar-tasks:$ui|manual:ultar-manual:$ui|browser:ultar-web:\"--socket\", \"/run/ultar/ui/compositor.sock\", \"--lang\", \"$lang\""
   # The desktop's documents and workbooks are Ultar Office's (external/ibis-office, the package office-suite that
   # make-vmware.sh adds with OFFICE_STAGING); the small apps doc and sheet are the phone's only.
   if [ "$edition" = phone ]; then SYSTEM_APPS="$SYSTEM_APPS|doc:ultar-doc:$ui|sheet:ultar-sheet:$ui"; fi

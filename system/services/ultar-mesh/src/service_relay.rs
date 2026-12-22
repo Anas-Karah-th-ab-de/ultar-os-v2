@@ -1,5 +1,6 @@
 //! What the mesh says about the relay: in the log when it changes (`note_relay`) and on the
-//! bus as `mesh.relay` with the paired devices that were refused (`docs/OFFEN-PLAN.md` 6.3c).
+//! bus as `mesh.relay` with the paired devices reached over the relay and those refused with the
+//! reason (`docs/OFFEN-PLAN.md` 6.3c).
 
 use crate::net::Net;
 use crate::service::MeshService;
@@ -31,6 +32,7 @@ impl MeshService {
         RelayStatus {
             relay: relay.map_or(RelayState::None, crate::relay::State::on_bus),
             refused: self.runtime.node.refused_peers(),
+            relayed: self.runtime.node.relayed_peers(),
         }
     }
 

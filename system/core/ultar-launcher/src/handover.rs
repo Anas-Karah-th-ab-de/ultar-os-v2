@@ -354,6 +354,22 @@ impl Handover {
 
     fn issue(&self, service: &str, place: &Place) -> Result<Ticket, Refusal> {
         let (file, size) = self.existing(place, OFlags::RDONLY)?;
+        self.issue_open(service, file, &place.name, size)
+    }
+
+    /// Keeps the open `file` (read-only, called `name`, `size` bytes) under a fresh ticket
+    /// that `service` alone can redeem once ([`Handover::send`]): the broker's file shared
+    /// with a paired device (`launcher.peer_ticket`).
+    pub(crate) fn issue_open(
+        &self,
+        service: &str,
+        file: File,
+        name: &str,
+        size: u64,
+    ) -> Result<Ticket, Refusal> {
+        if size > MAX_FILE_BYTES {
+            return Err(Refusal::Invalid);
+        }
         let ticket = random_ticket().ok_or(Refusal::Storage)?;
         let now = Instant::now();
         let mut tickets = lock(&self.tickets);
@@ -361,7 +377,7 @@ impl Handover {
         if tickets.len() >= MAX_TICKETS {
             return Err(Refusal::Limit);
         }
-        let name = place.name.clone();
+        let name = name.to_owned();
         tickets.push(Issued {
             ticket: ticket.clone(),
             service: service.to_owned(),

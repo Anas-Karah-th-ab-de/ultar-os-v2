@@ -138,6 +138,23 @@ env MACHINE="q35" DEV="virtio-blk-pci" QARGS="-audiodev none,id=snd $CARD" SMP="
 for expect in "-> gen-ac97 (werkstatt) ok" "behaelt der kern) - nichts zu tun" "PCM: ALLES OK"; do
   if grep -aqF -- "$expect" "$LOG.ac97-ohne"; then echo "ok    ton-treiber ac97 ohne iommu: $expect"; else echo "FAIL  ton-treiber ac97 ohne iommu: $expect"; fail=1; fi
 done
+# the kernel's clock (OFFEN-PLAN 7.28): pcmtest judges the card's pace against it. On a loaded KVM host the TSC
+# calibration at the PIT once measured up to 21 % too high, the guest's clock ran that much slow and pcmtest saw
+# 58 000 instead of 48 000 frames/s; now each boot reports its calibration, and the five boots must agree within 2 %
+python3 - "$LOG" "$LOG.wav" "$LOG.ohne" "$LOG.ac97" "$LOG.ac97-ohne" <<'PY' || fail=1
+import os, re, sys
+khz = []
+for f in sys.argv[1:]:
+    m = re.search(rb"\[tsc\] (\d+) kHz, geeicht: ([^\r\n]*)", open(f, "rb").read()) if os.path.exists(f) else None
+    if not m:
+        sys.exit("FAIL  ton-treiber: no [tsc] line in %s" % f)
+    khz.append(int(m.group(1)))
+    print("      %s: tsc %d kHz (%s)" % (os.path.basename(f), khz[-1], m.group(2).decode(errors="replace")))
+spread = (max(khz) - min(khz)) / min(khz)
+if spread > 0.02:
+    sys.exit("FAIL  ton-treiber: the TSC calibration differs by %.1f %% between the boots" % (spread * 100))
+print("ok    ton-treiber: one TSC rate in all boots (spread %.2f %%)" % (spread * 100))
+PY
 if grep -aqiE "kernel panic|PANIK" "$LOG" "$LOG.wav" "$LOG.ohne" "$LOG.ac97" "$LOG.ac97-ohne"; then echo "FAIL  ton-treiber: panic"; fail=1; fi
 grep -aE "^(FEHLER) |tontreiber: " "$LOG" | sed 's/^/      /' | tail -12
 if [ "$fail" = 0 ]; then echo "TON-TREIBER: ALLES OK"; else echo "TON-TREIBER: FEHLER (log: $LOG)"; exit 1; fi

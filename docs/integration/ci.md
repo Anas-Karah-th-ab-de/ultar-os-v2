@@ -78,6 +78,16 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   (`--basis HEAD^1`). Ein späterer reiner Doku-Push in einen Pull Request mit Code ändert daran nichts.
 - **Push auf `main`:** genau wie ein Pull Request, verglichen mit dem Stand des letzten `main`-Laufs, der bestanden hat
   (seit 17.12.2026; vorher bei jedem Push alle Jobs – 220 Läufe in einer Woche).
+- **Merge-Zug (seit 22.12.2026, Inhaber: testen ohne lange Wartezeit und hohen Verbrauch):** ein einzelner Pull
+  Request startet keinen QEMU-Job (`kernel`, `installer`, `apps-kern`, `vmware-input`) – Format, Regeln, Clippy, Tests,
+  Lieferkette, Fuzzing und Reproduzierbarkeit laufen wie bisher. Fertige Pull Requests kommen zusammen in einen Zweig
+  `offen/zug-<Datum>` (jeder mit eigenem Merge-Commit, damit GitHub ihn als gemergt erkennt); dessen Pull Request läuft
+  **einmal in voller Tiefe** und wird mit Merge-Commit (nicht Squash) auf `main` gebracht. Der Lauf auf `main` findet
+  denselben Quellbaum im Ergebnis-Cache. Gemergt wird nur über einen Zug oder mit dem Label `ci-qemu` (QEMU-Jobs in
+  schneller Tiefe) bzw. `ci-voll` (volle Tiefe); reine Doku-Änderungen brauchen beides nicht. Anlass: am 22.12. warteten
+  zwölf Pull Requests (der erste über vier Stunden) auf fünf Runner, jeder mit eigenem Kern-Lauf.
+- **Kein Internet in den Netz-Toren (22.12.2026):** `nettest` fragt den DNS-Server nach `localhost`; bis dahin wurde
+  `USB-TREIBER` bei einem Netzausfall rot (`github.com` nicht auflösbar, Lauf 51066153034).
 - **Schnelle Spur (Pull Requests, seit 17.12.2026):** Ausgabe `tiefe` des Jobs `changes` – `schnell` für einen
   Pull Request, `voll` für `main`, Nacht, „Run workflow“ und einen Pull Request mit dem Label `ci-voll` (vor dem Push
   setzen oder danach „Re-run“). Schnell heißt: `kernel` ohne A/B-Startkette, Kernstopp, Secure Boot, Startbild-Signatur,

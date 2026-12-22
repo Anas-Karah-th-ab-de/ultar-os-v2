@@ -1,4 +1,5 @@
-//! Between a card's format (16 bit, one or two channels, its own rate) and the system's
+//! Between a card's format (16 bit, or 24/32 bit in subslots of 3 or 4 bytes; one or two
+//! channels, its own rate) and the system's
 //! (16 bit, stereo, 48 kHz): channels are copied or mixed, the rate is changed by linear
 //! interpolation between neighbouring frames - enough for speech and system sounds; a card that
 //! offers 48 kHz is run at 48 kHz and nothing is interpolated at all.
@@ -84,6 +85,39 @@ pub fn bytes_of(frames: &[Frame], out: &mut Vec<u8>) {
     }
 }
 
+/// Like [`to_wire`] for subslots of `subslot` bytes (2, 3 or 4; Audio 2.0 Formats §2.3.1.1):
+/// the 16-bit sample goes into the subslot's most significant bytes, the rest is zero – the
+/// same sound at any resolution.
+pub fn to_wire_as(frames: &[Frame], channels: u8, subslot: u8, out: &mut Vec<u8>) {
+    let pad = usize::from(subslot.clamp(2, 4)) - 2;
+    let mut put = |v: i16| {
+        out.extend(core::iter::repeat_n(0u8, pad));
+        out.extend_from_slice(&v.to_le_bytes());
+    };
+    for f in frames {
+        if channels == 1 {
+            put(mix(f[0], f[1]));
+        } else {
+            put(f[0]);
+            put(f[1]);
+        }
+    }
+}
+
+/// Like [`from_wire`] for subslots of `subslot` bytes: the two most significant bytes of each.
+pub fn from_wire_as(bytes: &[u8], channels: u8, subslot: u8) -> Vec<Frame> {
+    let n = usize::from(subslot.clamp(2, 4));
+    let sample = |b: &[u8]| i16::from_le_bytes([b[n - 2], b[n - 1]]);
+    if channels == 1 {
+        bytes.chunks_exact(n).map(|s| [sample(s); 2]).collect()
+    } else {
+        bytes
+            .chunks_exact(2 * n)
+            .map(|f| [sample(&f[..n]), sample(&f[n..])])
+            .collect()
+    }
+}
+
 /// Stereo frames as the card wants them on the wire (`channels` 1: both mixed into one).
 pub fn to_wire(frames: &[Frame], channels: u8, out: &mut Vec<u8>) {
     for f in frames {
@@ -113,6 +147,37 @@ pub fn from_wire(bytes: &[u8], channels: u8) -> Vec<Frame> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn wide_subslots_carry_the_sample_in_their_top_bytes() {
+        let f: Vec<Frame> = vec![[0x1234, -2], [i16::MIN, i16::MAX]];
+        for subslot in [2u8, 3, 4] {
+            let mut wire = Vec::new();
+            to_wire_as(&f, 2, subslot, &mut wire);
+            assert_eq!(wire.len(), f.len() * 2 * usize::from(subslot));
+            assert_eq!(from_wire_as(&wire, 2, subslot), f, "{subslot} bytes");
+            let mut mono = Vec::new();
+            to_wire_as(&f, 1, subslot, &mut mono);
+            assert_eq!(mono.len(), f.len() * usize::from(subslot));
+        }
+        let mut w = Vec::new();
+        to_wire_as(&[[0x1234, 0x5678]], 2, 3, &mut w);
+        assert_eq!(
+            w,
+            vec![0, 0x34, 0x12, 0, 0x78, 0x56],
+            "24 bit little endian, low byte zero"
+        );
+        // a 24-bit sample from the card keeps its upper 16 bits; a cut frame is dropped
+        assert_eq!(
+            from_wire_as(&[0xff, 0x34, 0x12, 0x01, 0x78, 0x56, 9], 2, 3),
+            vec![[0x1234, 0x5678]]
+        );
+        let mut same = Vec::new();
+        to_wire(&f, 2, &mut same);
+        let mut two = Vec::new();
+        to_wire_as(&f, 2, 2, &mut two);
+        assert_eq!(same, two);
+    }
 
     fn ramp(n: usize) -> Vec<Frame> {
         (0..n)

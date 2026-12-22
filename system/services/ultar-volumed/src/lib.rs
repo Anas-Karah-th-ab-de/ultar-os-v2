@@ -27,6 +27,8 @@
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 
+pub mod exfat;
+pub mod ext4;
 mod follow;
 pub mod format;
 mod format_job;

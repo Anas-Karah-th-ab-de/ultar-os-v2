@@ -14,6 +14,8 @@ use ultar_i18n::Direction;
 pub const MAX_MENU_ITEMS: usize = 16;
 /// Deepest nesting of submenus (the top level counts).
 pub const MAX_MENU_DEPTH: usize = 4;
+/// Most commands one row of a menu may hold as buttons ([`MenuItem::row`]).
+pub const MAX_ROW_PARTS: usize = 8;
 
 /// One command of a menu.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +38,14 @@ pub struct MenuItem {
     pub separated: bool,
     /// Commands that open when this item is chosen.
     pub submenu: Option<Menu>,
+    /// Commands shown as buttons inside this item's row, after its label (boards: the zoom
+    /// row of the browser menu, "Zoom  [−] 100% [+]"). The item names the row; each of
+    /// these is chosen by itself (`ActionKind::MenuChosen` with its id). A short sign is a
+    /// framed square button, a longer text a plain one.
+    pub row: Vec<MenuItem>,
+    /// As a button of a row: the short sign it shows instead of its label ("−", "+"); the
+    /// label still names it for screen readers.
+    pub sign: Option<Label>,
 }
 
 impl MenuItem {
@@ -51,6 +61,8 @@ impl MenuItem {
             checked: None,
             separated: false,
             submenu: None,
+            row: Vec::new(),
+            sign: None,
         }
     }
 
@@ -95,6 +107,18 @@ impl MenuItem {
         self.submenu = Some(submenu);
         self
     }
+
+    /// The same item, as a button of a row, showing `sign` (see [`MenuItem::sign`]).
+    pub fn sign(mut self, sign: Label) -> MenuItem {
+        self.sign = Some(sign);
+        self
+    }
+
+    /// The same item as a row of command buttons (see [`MenuItem::row`]).
+    pub fn row(mut self, parts: Vec<MenuItem>) -> MenuItem {
+        self.row = parts;
+        self
+    }
 }
 
 /// A list of commands.
@@ -105,9 +129,9 @@ pub struct Menu {
 }
 
 const PANEL_PAD: Space = Space::S4;
-const ROW_PAD: Space = Space::S8;
+pub(super) const ROW_PAD: Space = Space::S8;
 const SLOT: f32 = size::ICON_SMALL;
-const SLOT_GAP: Space = Space::S8;
+pub(super) const SLOT_GAP: Space = Space::S8;
 const SHORTCUT_GAP: Space = Space::S24;
 const SEPARATOR: Space = Space::S8;
 /// Narrowest menu (boards "Menus": file and context menus 224 wide).
@@ -130,6 +154,8 @@ pub(crate) struct MenuPanel {
     row_height: f32,
     /// Height of all rows; more than the panel when the menu does not fit the surface.
     content: f32,
+    /// Width of each button of each item's row ([`MenuItem::row`]; empty for most items).
+    pub(super) parts: Vec<Vec<f32>>,
     /// How far the rows are moved up (a menu taller than the surface scrolls).
     pub(crate) scroll: f32,
 }
@@ -198,6 +224,7 @@ impl Menu {
             depth <= MAX_MENU_DEPTH
                 && !menu.items.is_empty()
                 && menu.items.len() <= MAX_MENU_ITEMS
+                && menu.items.iter().all(super::menu_row::row_within_limits)
                 && menu
                     .items
                     .iter()
@@ -249,7 +276,12 @@ impl Menu {
     }
 
     /// Natural size of the panel and the top of each row.
-    fn measure(&self, cx: &mut MeasureCx<'_>, surface: Size, min_w: f32) -> (Size, Vec<f32>) {
+    fn measure(
+        &self,
+        cx: &mut MeasureCx<'_>,
+        surface: Size,
+        min_w: f32,
+    ) -> (Size, Vec<f32>, Vec<Vec<f32>>) {
         let (mut labels, mut shortcuts) = (0.0f32, 0.0f32);
         for item in &self.items {
             labels = labels.max(cx.text_size(&item.label, style::CONTROL_TEXT, None).w);
@@ -268,6 +300,9 @@ impl Menu {
             width += SLOT_GAP.points() + SLOT;
         }
         let limit = (surface.w - 2.0 * ROW_PAD.points()).max(0.0);
+        let parts = super::menu_row::measure_parts(self, cx);
+        let buttons = super::menu_row::widest_row(&self.items, &parts, cx, labels);
+        width += buttons;
         let mut tops = Vec::with_capacity(self.items.len());
         let mut y = inset();
         for (index, item) in self.items.iter().enumerate() {
@@ -278,7 +313,7 @@ impl Menu {
             y += cx.mode.min_target();
         }
         let size = Size::new(fit(width, min_w.min(limit), limit), y + inset());
-        (size, tops)
+        (size, tops, parts)
     }
 
     fn panel(
@@ -287,7 +322,7 @@ impl Menu {
         (surface, min_w): (Size, f32),
         place: impl Fn(Size) -> Point,
     ) -> MenuPanel {
-        let (content, tops) = self.measure(cx, surface, min_w);
+        let (content, tops, parts) = self.measure(cx, surface, min_w);
         let edge = PANEL_PAD.points();
         // A menu taller than the surface shows what fits and scrolls.
         let row_height = cx.mode.min_target();
@@ -301,6 +336,7 @@ impl Menu {
             tops,
             row_height,
             content: content.h,
+            parts,
             scroll: 0.0,
         }
     }
@@ -384,12 +420,16 @@ impl Menu {
         p: &mut Painter<'_>,
         cx: &PaintCx<'_>,
         item: &MenuItem,
-        row: Rect,
+        (row, parts, part): (Rect, &[f32], Option<usize>),
         direction: Direction,
     ) {
         let previous = p.set_opacity([1.0, state::DISABLED_OPACITY][usize::from(item.disabled)]);
         let color = p.color([ColorRole::Text, ColorRole::Danger][usize::from(item.danger)]);
         let mut inner = style::inset_inline(row, ROW_PAD);
+        if !item.row.is_empty() {
+            let buttons = super::menu_row::paint_parts(p, cx, item, (row, parts, part));
+            style::take_end(&mut inner, buttons, direction);
+        }
         if self.has_slot() {
             let slot = style::take_start(&mut inner, SLOT, direction);
             style::take_start(&mut inner, SLOT_GAP.points(), direction);
@@ -424,7 +464,7 @@ impl Menu {
         p: &mut Painter<'_>,
         cx: &PaintCx<'_>,
         panel: &MenuPanel,
-        highlight: Option<usize>,
+        (highlight, part): (Option<usize>, Option<usize>),
         open: Option<usize>,
     ) {
         p.shadow(panel.rect, Some(Radius::Control));
@@ -445,11 +485,15 @@ impl Menu {
                 let y = row.y - SEPARATOR.points() / 2.0;
                 p.fill(Rect::new(row.x, y, row.w, hairline), None, line);
             }
-            if highlight == Some(index) || open == Some(index) {
+            let parts = panel.parts.get(index).map_or(&[][..], Vec::as_slice);
+            // a row of buttons shows the button under the pointer or the keys, not the row
+            let lit = highlight == Some(index) || open == Some(index);
+            if lit && item.row.is_empty() {
                 let hover = p.color(ColorRole::Hover);
                 p.fill(row, Some(Radius::Control), hover);
             }
-            self.paint_row(p, cx, item, row, direction);
+            let part = part.filter(|_| lit);
+            self.paint_row(p, cx, item, (row, parts, part), direction);
         }
         p.restore_clip(saved);
     }

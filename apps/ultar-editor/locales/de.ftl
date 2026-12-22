@@ -51,3 +51,5 @@ editor.outside.message = Ein anderes Programm hat die Datei geschrieben, nachdem
 editor.outside.overwrite = Überschreiben
 editor.outside.copy = Als Kopie speichern
 editor.outside.copied = Als Kopie „{name}“ gespeichert; die geänderte Datei bleibt, wie sie ist
+
+# The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

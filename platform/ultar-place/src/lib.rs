@@ -126,6 +126,18 @@ pub fn open_file(folder: &OwnedFd, name: &str) -> Result<File, OpenError> {
     Ok(File::from(fd))
 }
 
+/// A new plain file `name` in the open folder, for writing (never an existing one, never
+/// through a link): the media player's saved play lists.
+pub fn create_file(folder: &OwnedFd, name: &str) -> Result<File, OpenError> {
+    if !name_ok(name) {
+        return Err(OpenError::Missing);
+    }
+    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let fd = rustix::fs::openat(folder, name, flags, Mode::from_raw_mode(0o644))
+        .map_err(OpenError::of)?;
+    Ok(File::from(fd))
+}
+
 /// The plain files of the open folder that `keep` takes, by name, sorted without regard to
 /// case, at most `most`. Hidden files (a leading dot) are left out.
 pub fn names_in(folder: &OwnedFd, keep: impl Fn(&str) -> bool, most: usize) -> Vec<String> {

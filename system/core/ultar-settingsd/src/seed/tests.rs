@@ -296,3 +296,59 @@ fn every_seed_key_resolves_with_a_sample_instance() {
         assert!(ultar_bus::is_valid_name(&key), "{key}");
     }
 }
+
+#[test]
+fn personal_values_per_person_device_values_shared() {
+    // OFFEN-PLAN 1.6 (decision of the owner 21.12.2026): what one person chooses for
+    // themselves is kept per person, what concerns the device stays shared.
+    let registry = registry().unwrap();
+    let shared = [
+        Panel::Updates,
+        Panel::Sharing,
+        Panel::Users,
+        Panel::Mobile,
+        Panel::Storage,
+        Panel::Printers,
+        Panel::Cells,
+        Panel::Emergency,
+    ];
+    let personal = [
+        Panel::Appearance,
+        Panel::DesktopBar,
+        Panel::Windows,
+        Panel::Notifications,
+        Panel::Region,
+        Panel::Keyboard,
+        Panel::Pointer,
+        Panel::Accessibility,
+        Panel::Search,
+        Panel::Assistant,
+    ];
+    for def in registry.defs() {
+        if shared.contains(&def.panel) {
+            assert_eq!(def.scope, Scope::System, "{} is device-wide", def.key);
+        }
+        if personal.contains(&def.panel) {
+            assert_eq!(def.scope, Scope::User, "{} is per person", def.key);
+        }
+    }
+    // mixed panels: the device's part shared, the person's part per person
+    let scope = |key: &str| registry.def(key).unwrap().scope;
+    for key in [
+        "power.mode",
+        "privacy.allow_unsigned_packages",
+        "datetime.timezone.name",
+        "updates.channel",
+    ] {
+        assert_eq!(scope(key), Scope::System, "{key}");
+    }
+    for key in [
+        "power.show_battery_percent",
+        "privacy.file_history",
+        "datetime.clock_format",
+        "apps.default.web",
+        "apps.right.<id>.camera",
+    ] {
+        assert_eq!(scope(key), Scope::User, "{key}");
+    }
+}

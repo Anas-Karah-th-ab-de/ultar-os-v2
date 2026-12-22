@@ -3,6 +3,7 @@
 //! (a few hundred nodes at most).
 
 pub mod all;
+pub mod assistant;
 pub mod bars;
 pub mod clock;
 pub mod home;
@@ -77,6 +78,8 @@ pub struct Built {
     pub search: Option<NodeId>,
     /// The radio group of the devices (the choice screen).
     pub targets: Option<NodeId>,
+    /// The radio group of the model sizes (the helper's sheet).
+    pub tiers: Option<NodeId>,
     /// The app grid (swipes turn its pages).
     pub grid: Option<NodeId>,
     /// The password or PIN field (sign-in).
@@ -218,7 +221,7 @@ pub fn status_time(screen: Screen) -> bool {
 /// The navigation bar is there (not while locked; the choice of a device covers it in a
 /// whole-screen tree, as the board's sheet does – the shell keeps its own bar surface).
 pub fn has_nav(screen: Screen) -> bool {
-    !matches!(screen, Screen::Lock | Screen::Mesh)
+    !matches!(screen, Screen::Lock | Screen::Mesh | Screen::Helper)
 }
 
 /// Builds `part` of `model`'s screen into `ui` (cleared first) and paints its clocks.
@@ -262,6 +265,7 @@ fn body_of(b: &mut Builder<'_>, root: NodeId, model: &Mobile) -> Result<(), UiEr
         Screen::Recents => recents::body(b, root, model),
         Screen::Search => search::body(b, root, model),
         Screen::Mesh => mesh::body(b, root, model),
+        Screen::Helper => assistant::body(b, root, model),
         Screen::Apps => all::apps(b, root, model),
         Screen::Folder => all::folder(b, root, model),
     }

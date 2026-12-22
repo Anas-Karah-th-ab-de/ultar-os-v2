@@ -1,0 +1,50 @@
+# board	i	act	role	name	disabled	checked	x	y	w	h	rgb	board_w	board_h	theme	lang	offset	sx
+HelperMemory	1	win.min	button	تصغير	0	-	76	3.5	32	32	20,23,29	1440	900	dark	ar	40	82
+HelperMemory	2	win.max	button	تكبير	0	-	40	3.5	32	32	20,23,29	1440	900	dark	ar	40	46
+HelperMemory	3	win.close	button	إغلاق	0	-	4	3.5	32	32	20,23,29	1440	900	dark	ar	40	10
+HelperMemory	4	settings.search	input	ابحث في الإعدادات	0	-	1178	53	213	30	27,31,39	1440	900	dark	ar	40	1184
+HelperMemory	5	settings.area	button	واي فاي	0	-	1165	88	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	6	settings.area	button	الشبكة	0	-	1165	124	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	7	settings.area	button	بلوتوث	0	-	1165	160	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	8	settings.area	button	الشاشات	0	-	1165	196	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	9	settings.area	button	الصوت	0	-	1165	232	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	10	settings.area	button	الطاقة	0	-	1165	268	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	11	settings.area	button	سطح المكتب والمرسى	0	-	1165	304	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	12	settings.area	button	النوافذ ومساحات العمل	0	-	1165	340	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	13	settings.area	button	المظهر	0	-	1165	376	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	14	settings.area	button	الإشعارات	0	-	1165	412	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	15	settings.area	button	البحث	0	-	1165	448	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	16	settings.area	button	التطبيقات	0	-	1165	484	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	17	settings.area	button	الفأرة ولوحة اللمس	0	-	1165	520	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	18	settings.area	button	لوحة المفاتيح	0	-	1165	556	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	19	settings.area	button	الطابعات والماسحات	0	-	1165	592	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	20	settings.area	button	الألوان	0	-	1165	628	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	21	settings.area	button	تسهيلات الاستخدام	0	-	1165	664	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	22	settings.area	button	الخصوصية والأمان	0	-	1165	700	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	23	settings.area	button	المشاركة	0	-	1165	736	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	24	settings.area	button	الحسابات	0	-	1165	772	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	25	settings.area	button	المستخدمون	0	-	1165	808	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	26	settings.area	button	المنطقة واللغة	0	-	1165	844	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	27	settings.area	button	التاريخ والوقت	0	-	1165	880	263	32	20,23,29	1440	900	dark	ar	40	1171
+HelperMemory	28	settings.area	button	التخزين	0	-	1165	916	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	29	settings.area	button	العتاد والتعريفات	0	-	1165	952	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	30	settings.area	button	التحديثات	0	-	1165	988	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	31	settings.area	button	النسخ الاحتياطي	0	-	1165	1024	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	32	settings.area	button	الترابط	0	-	1165	1060	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	33	settings.area	button	المساعد	0	-	1165	1096	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	34	settings.area	button	الخلايا والحاويات	0	-	1165	1132	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	35	settings.area	button	الطوارئ	0	-	1165	1168	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	36	settings.area	button	حول النظام	0	-	1165	1204	263	32	-	1440	900	dark	ar	40	1171
+HelperMemory	37	assistant.back	button	رجوع إلى المساعد	0	-	1088	75.98	32	32	11,13,17	1440	900	dark	ar	40	1094
+HelperMemory	38	assistant.memory.clear	button	نسيان الكل	0	-	32	75.98	122.19	32	27,31,39	1440	900	dark	ar	40	38
+HelperMemory	39	assistant.memory.edit	button	تعديل: رمز باب المكتب يتغيّر كل شهر	0	-	526.13	237.16	69.41	32	20,23,29	1440	900	dark	ar	40	532.13
+HelperMemory	40	assistant.memory.forget	button	نسيان: رمز باب المكتب يتغيّر كل شهر	0	-	449	237.16	69.13	32	20,23,29	1440	900	dark	ar	40	455
+HelperMemory	41	assistant.memory.field	input	نص الملاحظة	0	-	604.2	298.66	485.8	30	27,31,39	1440	900	dark	ar	40	610.2
+HelperMemory	42	assistant.memory.cancel	button	إلغاء	0	-	522.89	297.66	60.31	32	27,31,39	1440	900	dark	ar	40	528.89
+HelperMemory	43	assistant.memory.save	button	حفظ	0	-	449	297.66	65.89	32	212,167,44	1440	900	dark	ar	40	455
+HelperMemory	44	assistant.memory.edit	button	تعديل: مقاس ورق الطابعة في المكتب A4	0	-	526.13	358.14	69.41	32	20,23,29	1440	900	dark	ar	40	532.13
+HelperMemory	45	assistant.memory.forget	button	نسيان: مقاس ورق الطابعة في المكتب A4	0	-	449	358.14	69.13	32	20,23,29	1440	900	dark	ar	40	455
+HelperMemory	46	assistant.memory.edit	button	تعديل: الاتصال بالبنك	0	-	526.13	524.31	69.41	32	20,23,29	1440	900	dark	ar	40	532.13
+HelperMemory	47	assistant.memory.forget	button	نسيان: الاتصال بالبنك	0	-	449	524.31	69.13	32	20,23,29	1440	900	dark	ar	40	455
+HelperMemory	48	assistant.memory.edit	button	تعديل: إرسال تقرير الربع الرابع	0	-	526.13	589.3	69.41	32	20,23,29	1440	900	dark	ar	40	532.13
+HelperMemory	49	assistant.memory.forget	button	نسيان: إرسال تقرير الربع الرابع	0	-	449	589.3	69.13	32	20,23,29	1440	900	dark	ar	40	455

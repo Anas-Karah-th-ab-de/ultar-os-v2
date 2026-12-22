@@ -21,6 +21,7 @@
 
 pub mod app;
 pub mod app_home;
+pub mod app_mesh;
 pub mod click;
 pub mod dialog;
 pub mod i18n;

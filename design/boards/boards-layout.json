@@ -376,5 +376,222 @@
   "w": 1440,
   "h": 900,
   "title": "Helfer · Gefährliches wartet auf die Bestätigung der Person (Systemdialog); eigene Schalter bleiben für den Helfer zu"
+ },
+ "HelperFlows.dc.html": {
+  "x": 6960,
+  "y": 9164,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen › Assistent › Abläufe · dunkel · Arabisch: Liste mit An/Aus, „Neuer Ablauf“ mit den vier erlaubten Auslösern (Zeit, Datei im Ordner, Gerät, Nachricht – Nachricht mit Warnung)"
+ },
+ "CompactCameraMic.dc.html": {
+  "x": 0,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Kamera · kompakt · dunkel · Arabisch: Systemfrage beim ersten Video „Mikrofon erlauben?“ (4.1c, Entscheidung 21.12.), Ablehnen = Video ohne Ton"
+ },
+ "CameraMic.dc.html": {
+  "x": 440,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Kamera · Desktop · hell · Englisch: dieselbe Systemfrage als Dialog des Systems (4.1c)"
+ },
+ "ExplorerStart.dc.html": {
+  "x": 1960,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Explorer D2 · weit · dunkel · Arabisch: Reiter, Krümelpfad, Start (angeheftet + zuletzt), Seitenleiste mit Orten, Bereichen, Gemeinsam, Verbund; Vorschau als Seitenbereich (OFFEN-PLAN 9.3)"
+ },
+ "ExplorerDevice.dc.html": {
+  "x": 3480,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Explorer D2 · weit · hell · Englisch: „Dieses Gerät“ mit Belegungskacheln (intern, Partition, USB, SD, Handy am Kabel) und „Bereiche“ mit Schalter „Alle Daten zeigen“ (OFFEN-PLAN 9.3)"
+ },
+ "ExplorerTwoSides.dc.html": {
+  "x": 5000,
+  "y": 10184,
+  "w": 960,
+  "h": 640,
+  "title": "Explorer D2 · mittel (960×640) · dunkel · Arabisch: zwei Seiten mit eigenen Reitern und Pfaden, aktive Seite mit Goldrand, Tasten F6/Umschalt+F5/F6 (gebaut 9.4, Tafel fehlte) (OFFEN-PLAN 9.3)"
+ },
+ "ExplorerSendTo.dc.html": {
+  "x": 6040,
+  "y": 10184,
+  "w": 960,
+  "h": 640,
+  "title": "Explorer · mittel · hell · Englisch: Kontextmenü für mehrere Dateien mit „Senden an ▸“ (Bereiche, Laufwerke, Verbund-Geräte; nicht verbundenes Gerät deaktiviert) (OFFEN-PLAN 9.3 · 6.1d · B9)"
+ },
+ "CompactExplorer.dc.html": {
+  "x": 7080,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Explorer · kompakt 360×800 · dunkel · Arabisch: Speicher als Startseite, zuletzt benutzt, langes Drücken öffnet die Aktionen im Blatt von unten (OFFEN-PLAN 9.3)"
+ },
+ "MediaVideo.dc.html": {
+  "x": 7520,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Medien · Video · dunkel · Arabisch: Spurwahl der Untertitel (in der Datei, daneben .srt/.vtt/.ass, aus, Datei hinzufügen), Lautstärke der App mit Stumm, Bedienleiste (OFFEN-PLAN 9.7c · 9.7e)"
+ },
+ "MediaMusic.dc.html": {
+  "x": 9040,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Medien · Musik · hell · Englisch: gespeicherte Listen, Reihenfolge ziehen, Zufall, Wiederholen (aus/Liste/Datei), Lautstärke der App (OFFEN-PLAN 9.7d · 9.7e)"
+ },
+ "ArchivePeek.dc.html": {
+  "x": 10560,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Dateien · „Inhalt ansehen“ · dunkel · Arabisch: „Herausziehen“ je Eintrag, „Alles herausziehen“, Ziel über die Systemauswahl (OFFEN-PLAN 9.8b)"
+ },
+ "ArchivePassword.dc.html": {
+  "x": 12080,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Dateien · Archiv mit Kennwort · hell · Englisch: „Falsches Kennwort“ statt „konnte nicht geöffnet werden“ (OFFEN-PLAN 9.8b)"
+ },
+ "DisksFormat.dc.html": {
+  "x": 13600,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Datenträger · Formatieren · dunkel · Arabisch: Name des neuen Dateisystems, Wahl exFAT/FAT32/ext4 mit Erklärung, „nur formatieren“/„ganz löschen“, Warnung (OFFEN-PLAN 9.13)"
+ },
+ "DisksFormatProgress.dc.html": {
+  "x": 15120,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Datenträger · Formatieren läuft · dunkel · Arabisch: Fortschritt in Prozent im Fenster (heute nur im Helfer-Faden) (OFFEN-PLAN 9.13)"
+ },
+ "BrowserMenu.dc.html": {
+  "x": 16640,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Browser · hell · Englisch: Menü-Knopf (⋯) am Ende der Adresszeile mit dem Menü, das heute nur über Tastatur und Zweitklick erreichbar ist (`browser.menu`) (OFFEN-PLAN 9.16 · B23)"
+ },
+ "HelperMemory.dc.html": {
+  "x": 18160,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen › Assistent › „Was der Helfer weiß“ · dunkel · Arabisch: Notizen und Aufgaben lesen, eine Zeile ändern (offen), einzeln/alle vergessen (Systemdialog) · OFFEN-PLAN 5.3a"
+ },
+ "CompactHelperMemory.dc.html": {
+  "x": 19680,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · hell · Arabisch: „Was der Helfer weiß“ als Seite mit Zurück · OFFEN-PLAN 5.3a"
+ },
+ "HelperModelSheet.dc.html": {
+  "x": 20120,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Helfer-Blatt (Super+H) · dunkel · Arabisch: dieselbe Modellkarte wie in Einstellungen › Assistent – Stufen mit Passung, nicht passende deaktiviert mit Grund, installiertes Modell mit „Entfernen“ · OFFEN-PLAN 5.14b"
+ },
+ "CompactHelperModel.dc.html": {
+  "x": 21640,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Helfer · kompakt · dunkel · Arabisch: Modellkarte im Blatt von unten · OFFEN-PLAN 5.14b"
+ },
+ "InstallerModelTier.dc.html": {
+  "x": 22080,
+  "y": 10184,
+  "w": 1280,
+  "h": 800,
+  "title": "Installer · Schritt Komponenten › Assistent: Stufe wählen (Empfehlung nach Speicher/Grafik/Platz, nicht passende deaktiviert mit Grund), Sprachsteuerung „Hey KM“ · drei Stufen nach ADR adr-modellpakete §3 (vom Inhaber am 21.12.2026 freigegeben) · OFFEN-PLAN 5.14c"
+ },
+ "InstallerModelSource.dc.html": {
+  "x": 23440,
+  "y": 10184,
+  "w": 1280,
+  "h": 800,
+  "title": "Installer · Schritt Komponenten › Assistent: Quelle wählen (Installations-Stick mit `ultar-models/` ohne Netz, Ultar-Server, später) · OFFEN-PLAN 5.14c"
+ },
+ "ManualReader.dc.html": {
+  "x": 24800,
+  "y": 10184,
+  "w": 1440,
+  "h": 900,
+  "title": "Handbuch · Leseansicht · dunkel · Arabisch: Abschnitte nach Gruppen, Suche, Sprache, „Frag den Helfer“, Geplantes sichtbar als „geplant“ · OFFEN-PLAN 5.13"
+ },
+ "CompactManual.dc.html": {
+  "x": 26320,
+  "y": 10184,
+  "w": 360,
+  "h": 800,
+  "title": "Handbuch · kompakt · hell · Arabisch: Liste der Abschnitte → Seite, Suche, Sprache · OFFEN-PLAN 5.13"
+ },
+ "StoreVersions.dc.html": {
+  "x": 0,
+  "y": 11204,
+  "w": 1440,
+  "h": 900,
+  "title": "Store · App-Seite · hell · Englisch: Verlauf der Versionen, Zurückrollen auf die aufgehobene Vorversion mit Rückfrage (Daten bleiben) (OFFEN-PLAN 2.13)"
+ },
+ "CompactUpdateNotice.dc.html": {
+  "x": 1520,
+  "y": 11204,
+  "w": 360,
+  "h": 800,
+  "title": "Kompakt · dunkel · Arabisch: Update-Mitteilung mit Knöpfen „Aktualisieren“/„Später“, Platzmangel mit „Platz freigeben“, System-Update (OFFEN-PLAN 2.14)"
+ },
+ "SettingsMeshReason.dc.html": {
+  "x": 1960,
+  "y": 11204,
+  "w": 1440,
+  "h": 900,
+  "title": "Einstellungen › Verbund · dunkel · Arabisch: Relais-Zustand als Zeile, Gerät „über Relais“, abgewiesenes Gerät mit Grund und „Erneut koppeln“ statt „nicht gekoppelt“ (OFFEN-PLAN 6.3c)"
+ },
+ "MeshClipboard.dc.html": {
+  "x": 3480,
+  "y": 11204,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Zwischenablage · dunkel · Arabisch: Hinweis „von KM One“ als Toast und im Kontextmenü „Einfügen von KM One“ mit Art, Größe, Alter (OFFEN-PLAN 6.10)"
+ },
+ "MeshPairQR.dc.html": {
+  "x": 5000,
+  "y": 11204,
+  "w": 1440,
+  "h": 900,
+  "title": "Verbund · Koppeln · dunkel · Arabisch: der Dialog „Gerät koppeln“ zeigt QR-Code und Ziffern zusammen (heute nur Ziffern auf `main`) (OFFEN-PLAN 6.13 (a))"
+ },
+ "CompactMeshPairQR.dc.html": {
+  "x": 6520,
+  "y": 11204,
+  "w": 360,
+  "h": 800,
+  "title": "Verbund · Koppeln · kompakt · hell · Arabisch: QR + Ziffern, dazu „Code eines anderen Geräts scannen“ (öffnet die Kamera) (OFFEN-PLAN 6.13 (a))"
+ },
+ "PhoneContacts.dc.html": {
+  "x": 6960,
+  "y": 11204,
+  "w": 1280,
+  "h": 800,
+  "title": "Telefon · Kontakte · dunkel · Arabisch: Reiter Wählen/Anrufe/Kontakte, Liste nach Buchstaben mit Suche, Karte mit Anrufen, Video, Ändern, Entfernen (gebaut, ohne Tafel) (OFFEN-PLAN 1.8 · B24)"
+ },
+ "CompactContacts.dc.html": {
+  "x": 8320,
+  "y": 11204,
+  "w": 360,
+  "h": 800,
+  "title": "Telefon · Kontakte · kompakt · dunkel · Arabisch: Liste → Seite, neuer Kontakt als Knopf unten (OFFEN-PLAN 1.8 · B24)"
  }
 }

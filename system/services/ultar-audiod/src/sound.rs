@@ -123,12 +123,13 @@ pub fn listeners(
             Some(_) => dir.join(identity).join("sound.sock"),
             None => dir.join(format!("{identity}.sock")),
         };
-        // the microphone of a profile's apps: possible only if the policy names it
-        // (`<profile>.mic`), and then for exactly the apps the person allowed
-        let mic = profile
-            .as_ref()
-            .filter(|_| rights_of(policy, &format!("{identity}.mic")).capture)
-            .map(|_| Members::default());
+        // the microphone of a profile's apps, or of one system app that records only with the
+        // person's word (the camera, `audio.prepare_mic`): possible only if the policy names it
+        // (`<identity>.mic`), and then only while the person allows it
+        let mic = (profile.is_some() || app.is_some())
+            .then_some(())
+            .filter(|()| rights_of(policy, &format!("{identity}.mic")).capture)
+            .map(|()| Members::default());
         specs.push(ListenerSpec {
             path,
             profile,
@@ -168,6 +169,8 @@ pub struct Sound {
     profiles: Vec<(String, Members)>,
     /// Profiles whose apps record only with the person's word, and who has it.
     mics: Vec<(String, Members)>,
+    /// System apps that record only with the person's word: app id, user id, who may record.
+    app_mics: Vec<(String, Uid, Members)>,
     apps_asked: Option<Instant>,
     /// `audio.streams`: which apps hold a stream, as last told, and the apps' volumes.
     streams: crate::streams::Told,
@@ -220,6 +223,7 @@ impl Sound {
         Self {
             apps,
             mics: engine.mic_slots(),
+            app_mics: engine.app_mic_slots(),
             profiles,
             apps_asked: None,
             streams: crate::streams::Told::default(),
@@ -271,6 +275,27 @@ impl Sound {
     /// Whether anybody's microphone depends on the person's word (then it is asked for).
     pub fn asks_recorders(&self) -> bool {
         !self.mics.is_empty()
+    }
+
+    /// Whether the system app `app` records only with the person's word (`audio.prepare_mic`).
+    pub fn has_app_mic(&self, app: &str) -> bool {
+        self.app_mics.iter().any(|(id, _, _)| id == app)
+    }
+
+    /// Lets the system apps the person allowed record (`allows`), and nobody else: an app whose
+    /// user id is not known yet records nothing.
+    pub fn fill_app_mics(&self, allows: impl Fn(&str) -> bool) {
+        for (app, uid, members) in &self.app_mics {
+            let uid = uid.load(Ordering::Relaxed);
+            let who = if allows(app) && uid != NO_UID {
+                vec![uid]
+            } else {
+                Vec::new()
+            };
+            *members
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner) = who;
+        }
     }
 
     /// Starts the engine thread.

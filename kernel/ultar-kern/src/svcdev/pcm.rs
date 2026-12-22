@@ -84,15 +84,16 @@ fn open_bridge(i: usize) -> Result<FdKind, i64> {
     }
 }
 
-/// Whether USB card 0 is the one behind the sound bridge (the kernel's USB driver has none).
-pub fn usb0_bridged() -> bool {
-    ton::present(ton::USB) && !uac::nodes().iter().any(|n| n.0 == 0)
+/// Whether USB card `index` is one behind the sound bridge (the kernel's USB driver has none of
+/// that number).
+pub fn usb_bridged(index: usize) -> bool {
+    index < ton::MAX_USB && ton::present(ton::USB + index) && !uac::nodes().iter().any(|n| n.0 == index)
 }
 
 /// Opens the node of USB sound card `index` (the caller holds the right).
 pub fn open_usb(index: usize) -> Result<FdKind, i64> {
-    if index == 0 && usb0_bridged() {
-        return open_bridge(ton::USB);
+    if usb_bridged(index) {
+        return open_bridge(ton::USB + index);
     }
     match uac::open(index) {
         Ok(id) => Ok(FdKind::Pcm(Arc::new(PcmFd { switch: false, usb: Some(id), bridge: None }))),

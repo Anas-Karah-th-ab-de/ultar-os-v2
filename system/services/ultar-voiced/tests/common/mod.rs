@@ -15,7 +15,7 @@ use ultar_bus::messages::agent::{Answer, AskVoice, Brain};
 use ultar_bus::messages::audio::MicState;
 use ultar_bus::messages::voice::{Enroll, EnrollKind, Phase, SetEnabled, VoiceOutcome, VoiceState};
 use ultar_bus::{BusError, Call, Client, ErrorCode, Text, TypedSubscription};
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_svckit::testkit::{free_port, wait_until, Daemon, World, WAIT};
 
 const POLICY: &str = r#"
 [[rule]]
@@ -150,14 +150,6 @@ fn script(dir: &Path, name: &str, body: &str) {
     let path = dir.join(name);
     fs::write(&path, body).unwrap();
     fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-}
-
-fn free_port() -> u16 {
-    std::net::TcpListener::bind("127.0.0.1:0")
-        .unwrap()
-        .local_addr()
-        .unwrap()
-        .port()
 }
 
 fn call<C: Call>(client: &Client, c: &C) -> Result<C::Reply, BusError> {

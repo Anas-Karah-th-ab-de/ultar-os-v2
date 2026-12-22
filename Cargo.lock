@@ -9529,6 +9529,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "ultar-folderwatch"
+version = "0.9.10"
+dependencies = [
+ "serde",
+ "ultar-bus",
+ "ultar-service",
+ "ultar-svckit",
+]
+
+[[package]]
 name = "ultar-foreign"
 version = "0.9.10"
 dependencies = [
@@ -9700,13 +9710,22 @@ dependencies = [
  "ultar-hal-system",
  "ultar-i18n",
  "ultar-installer-ui",
+ "ultar-integritaet",
  "ultar-luks",
+ "ultar-modelpack",
  "ultar-settingsd",
  "ultar-slots",
  "ultar-surface",
  "ultar-ui",
  "zeroize",
  "zxcvbn",
+]
+
+[[package]]
+name = "ultar-integritaet"
+version = "0.9.10"
+dependencies = [
+ "sha2 0.10.9",
 ]
 
 [[package]]
@@ -9832,9 +9851,20 @@ dependencies = [
  "sha2 0.11.1",
  "ultar-brand",
  "ultar-hal-system",
+ "ultar-integritaet",
  "ultar-slots",
  "xts-mode",
  "zeroize",
+]
+
+[[package]]
+name = "ultar-manual"
+version = "0.9.10"
+dependencies = [
+ "ultar-bus",
+ "ultar-i18n",
+ "ultar-surface",
+ "ultar-ui",
 ]
 
 [[package]]
@@ -9842,6 +9872,7 @@ name = "ultar-media"
 version = "0.9.10"
 dependencies = [
  "ultar-i18n",
+ "ultar-pick",
  "ultar-place",
  "ultar-playback",
  "ultar-surface",
@@ -10270,6 +10301,7 @@ version = "0.9.10"
 dependencies = [
  "jpeg-encoder",
  "png 0.17.16",
+ "rqrr",
  "serde",
  "ultar-brand",
  "ultar-bus",
@@ -10636,6 +10668,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal-npu",
  "ultar-i18n",
+ "ultar-modelpack",
  "ultar-service",
  "ultar-svckit",
 ]
@@ -10704,6 +10737,7 @@ dependencies = [
  "ultar-bus",
  "ultar-hal-system",
  "ultar-i18n",
+ "ultar-pick",
  "ultar-playback",
  "ultar-surface",
  "ultar-tor",
@@ -11171,6 +11205,7 @@ version = "0.9.10"
 dependencies = [
  "ultar-audio-stream",
  "ultar-compositor",
+ "ultar-hal",
  "ultar-surface",
  "ultar-ui",
  "ultar-web",

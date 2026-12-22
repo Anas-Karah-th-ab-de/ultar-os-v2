@@ -19,6 +19,8 @@ ultar-bus = { path = "../../core/ultar-bus" }
 ultar-i18n = { path = "../../core/ultar-i18n" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
+# the installer's choice "Hey KM" (`[models]` of selection.toml, OFFEN-PLAN 5.14c)
+ultar-modelpack = { path = "../../core/ultar-modelpack" }
 # Whisper auf der NPU (vorab uebersetzte Netze, Laden zur Laufzeit; ohne NPU der Server)
 ultar-hal-npu = { path = "../../hal/ultar-hal-npu" }
 serde = { version = "1", features = ["derive"] }

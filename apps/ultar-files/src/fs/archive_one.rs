@@ -37,9 +37,22 @@ pub fn extract_one(
     path: &str,
     password: Option<&str>,
 ) -> Report {
+    extract_one_into(job, fs, archive, path, password, None)
+}
+
+/// [`extract_one`] into the folder `into` the person chose (board ArchivePeek: the system's
+/// folder choice; `None`: beside the archive).
+pub fn extract_one_into(
+    job: &mut Job<'_>,
+    fs: &Fs,
+    archive: &Loc,
+    path: &str,
+    password: Option<&str>,
+    into: Option<&Loc>,
+) -> Report {
     let mut report = Report::default();
     let (format, parts, dest, file) = match wanted(fs, archive, path) {
-        Ok(made) => made,
+        Ok((format, parts, beside, file)) => (format, parts, into.cloned().unwrap_or(beside), file),
         Err(e) => {
             report.failed.push((archive.clone(), e));
             return report;

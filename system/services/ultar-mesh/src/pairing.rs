@@ -41,7 +41,7 @@ impl Node {
             || ("device".to_owned(), "other"),
             |d| (d.name.clone(), device::kind_word(d.kind)),
         );
-        let (key, bound) = (link.key.clone(), link.bound);
+        let (key, bound) = (link.key.clone(), self.proof_of(link).copied());
         // Pairing anew replaces a kept device key: the code is the anchor.
         let added = self.trust.add(peer, &key, &name, kind);
         added && bound.is_none_or(|device| self.trust.pin(peer, &device))
@@ -55,6 +55,14 @@ impl Node {
             .into_iter()
             .collect();
         effects.extend(self.bind_frame(peer));
+        // the channel the code vouched for is signed as well (6.3b)
+        let hash = self.links.get(peer).and_then(|l| l.hash);
+        if let (Some(hash), Some(_)) = (hash, self.trust.own.as_ref()) {
+            effects.push(Effect::Prove {
+                peer: peer.to_owned(),
+                hash,
+            });
+        }
         effects.push(Effect::Changed);
         effects
     }

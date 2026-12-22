@@ -7,6 +7,7 @@ use crate::input::Key;
 use crate::{events, runtime};
 use std::path::Path;
 use ultar_hal_wpe::{Config, Frame, Pointer, Wpe};
+use ultar_web::engine::page_ui::{EditCommand, PageAnswer};
 use ultar_web::engine::{PointerInput, TabId};
 use ultar_web::ipc::HostLink;
 
@@ -127,6 +128,10 @@ impl Engine for Wpe {
         self.tab_protection(tab.0, on);
     }
 
+    fn zoom(&mut self, tab: TabId, percent: u16) {
+        self.tab_zoom(tab.0, percent);
+    }
+
     fn picture(&mut self, tab: TabId) -> Option<Frame<'_>> {
         self.tab_frame(tab.0)
     }
@@ -145,5 +150,24 @@ impl Engine for Wpe {
 
     fn cancel_download(&mut self, id: u32) {
         self.download_cancel(id);
+    }
+
+    fn answer_page(&mut self, request: u32, answer: &PageAnswer) {
+        match answer {
+            PageAnswer::Dialog { ok, text } => self.dialog_answer(request, *ok, text),
+            PageAnswer::Choose(index) => self.options_answer(request, *index),
+            PageAnswer::Files(paths) => {
+                let paths: Vec<&Path> = paths.iter().map(Path::new).collect();
+                self.files_answer(request, &paths);
+            }
+        }
+    }
+
+    fn edit(&mut self, tab: TabId, command: EditCommand) {
+        self.tab_edit(tab.0, u32::from(command.code()));
+    }
+
+    fn download(&mut self, tab: TabId, url: &str) {
+        self.tab_download(tab.0, url);
     }
 }

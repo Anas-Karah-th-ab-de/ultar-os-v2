@@ -106,7 +106,9 @@ for CORES in ${PLATTEN_KERNE:-1 2}; do
   want "$LOG.$RUN" 2 "PLATTEN-PROBE: ALLES OK"
   want "$LOG.$RUN" 2 "PLATTENPROZ-LIES: ALLES OK"
   want "$LOG.$RUN" 1 "PLATTENPROZ-ABSTURZ: ALLES OK"
-  want "$LOG.$RUN" 1 "(nur lesen, nachtraeglich)"
+  # a card behind the SD host controller is a removable drive: mounted writable (OFFEN-PLAN 9.10c,
+  # kernel-fat-schreiben.md); the disks of the other controllers stay read-only
+  if [ "$KIND" = sdhci ]; then want "$LOG.$RUN" 1 "(writable, nachtraeglich)"; else want "$LOG.$RUN" 1 "(nur lesen, nachtraeglich)"; fi
   for expect in "interrupt remapping on at" "freigegeben: bus-master aus, meldungen aus" " bedient auftraege:"; do
     if grep -aqF -- "$expect" "$LOG.$RUN"; then echo "ok    platten-treiber $RUN: $expect"; else echo "FAIL  platten-treiber $RUN: $expect"; fail=1; fi
   done

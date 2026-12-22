@@ -37,6 +37,10 @@ pub struct Paths {
     pub trusted: PathBuf,
     /// The model folder (`/data/ultar/models`).
     pub models: PathBuf,
+    /// The installer's record (`/data/ultar/install/selection.toml`; `None`: no choice to take).
+    pub selection: Option<PathBuf>,
+    /// Who must own that record (root; tests: the test's user).
+    pub selection_owner: u32,
 }
 
 /// The model packs on the bus.
@@ -255,6 +259,33 @@ impl ModelD {
         }
     }
 
+    /// The installer's choice, once: the pack from the installation stick is installed when the
+    /// stick is there ([`crate::choice`]).
+    fn follow_choice(&mut self) {
+        let Some(path) = self.paths.selection.clone() else {
+            return;
+        };
+        if self.busy() || crate::choice::taken(&self.paths.models) {
+            return;
+        }
+        let Some(choice) = ultar_modelpack::selection::read(&path, self.paths.selection_owner)
+        else {
+            return;
+        };
+        let how = match crate::choice::next(&choice, &self.found, &self.state.packs) {
+            crate::choice::Step::Wait => return,
+            crate::choice::Step::Done(how) => how,
+            crate::choice::Step::Install(found) => {
+                self.state.job = found.manifest.id.clone();
+                if job::start(*found, self.store(), self.progress.clone()).is_err() {
+                    self.set_progress(Phase::Failed, Failure::Io);
+                }
+                "stick"
+            }
+        };
+        crate::choice::mark(&self.paths.models, how);
+    }
+
     fn confirmed(&mut self, yes: bool, found: Found, bus: &Bus<'_, Self>) {
         if !yes {
             self.set_progress(Phase::Failed, Failure::Declined);
@@ -276,6 +307,7 @@ impl Service for ModelD {
 
     fn start(&mut self, bus: &Bus<'_, Self>) {
         self.look();
+        self.follow_choice();
         self.publish(bus);
     }
 
@@ -322,6 +354,7 @@ impl Service for ModelD {
             || (!self.busy() && self.ticks.is_multiple_of(LOOK_EVERY))
         {
             self.look();
+            self.follow_choice();
         }
         self.publish(bus);
     }
@@ -341,6 +374,8 @@ mod tests {
     #[test]
     fn a_new_service_publishes_an_idle_state() {
         let d = ModelD::new(Paths {
+            selection: None,
+            selection_owner: 0,
             media: "/nowhere".into(),
             trusted: "/nowhere".into(),
             models: "/nowhere".into(),

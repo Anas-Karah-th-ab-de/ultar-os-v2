@@ -48,6 +48,7 @@ pub mod source;
 pub mod space;
 pub mod state;
 pub mod update;
+pub mod versions;
 pub mod view;
 pub mod watch;
 

@@ -12,6 +12,8 @@
 //! | `/crash` | the page process ends |
 //! | `/title/<t>` | the page title is `<t>` (else "Page <host>") |
 //! | `/field/<kind>` | the page puts the keyboard into a text field of kind `<kind>` (0 to 9) |
+//!
+//! Ctrl+C on a page copies `copied from <address>`, as WebKit reports what a page copied.
 
 use super::{
     DownloadId, EngineError, EngineEvent, FrameDamage, FrameView, KeyInput, PermissionKind,
@@ -31,6 +33,8 @@ struct TestTab {
     size: (u32, u32),
     pixels: Vec<u8>,
     protection: bool,
+    /// Zoom of the page in percent (0 until the browser sets one).
+    zoom: u16,
     visible: bool,
     /// Kind of the text field the shown page keeps the keyboard in.
     field: Option<u8>,
@@ -49,6 +53,12 @@ pub enum Recorded {
     Cancel(DownloadId),
     /// A resize (device pixels, scale).
     Resize(TabId, u32, u32, f32),
+    /// The answer to a page's question.
+    PageAnswer(RequestId, super::page_ui::PageAnswer),
+    /// An editing command.
+    Edit(TabId, super::page_ui::EditCommand),
+    /// A download asked for by the browser.
+    Download(TabId, String),
 }
 
 /// The headless test engine.
@@ -115,6 +125,11 @@ impl TestEngine {
         self.tabs.get(&tab).map(|t| t.private)
     }
 
+    /// The zoom the browser set for the tab's page (0: none set).
+    pub fn zoom(&self, tab: TabId) -> Option<u16> {
+        self.tabs.get(&tab).map(|t| t.zoom)
+    }
+
     /// `true` when the tab is shown.
     pub fn is_visible(&self, tab: TabId) -> Option<bool> {
         self.tabs.get(&tab).map(|t| t.visible)
@@ -123,6 +138,11 @@ impl TestEngine {
     /// Number of open tabs.
     pub fn tab_count(&self) -> usize {
         self.tabs.len()
+    }
+
+    /// Reports `event` at the next poll, as a page would (its dialogs, lists, context menu).
+    pub fn report(&mut self, event: EngineEvent) {
+        self.events.push_back(event);
     }
 
     fn tab(&mut self, tab: TabId) -> Result<&mut TestTab, EngineError> {
@@ -363,6 +383,11 @@ impl WebEngine for TestEngine {
     fn key(&mut self, tab: TabId, input: KeyInput) -> Result<(), EngineError> {
         self.tab(tab)?;
         self.recorded.push(Recorded::Key(tab, input));
+        // Ctrl+C (key code 46 with the Ctrl bit): the page copies, as with WebKit
+        if input.pressed && input.code == 46 && input.modifiers & 2 != 0 {
+            let text = format!("copied from {}", self.url(tab).unwrap_or_default());
+            self.events.push_back(EngineEvent::Copied { text });
+        }
         Ok(())
     }
 
@@ -371,9 +396,39 @@ impl WebEngine for TestEngine {
         Ok(())
     }
 
+    fn set_zoom(&mut self, tab: TabId, percent: u16) -> Result<(), EngineError> {
+        self.tab(tab)?.zoom = percent;
+        Ok(())
+    }
+
     fn answer_permission(&mut self, request: RequestId, allow: bool) -> Result<(), EngineError> {
         self.recorded.push(Recorded::Answer(request, allow));
         Ok(())
+    }
+
+    fn answer_page(
+        &mut self,
+        request: RequestId,
+        answer: super::page_ui::PageAnswer,
+    ) -> Result<(), EngineError> {
+        self.recorded.push(Recorded::PageAnswer(request, answer));
+        Ok(())
+    }
+
+    fn edit(
+        &mut self,
+        tab: TabId,
+        command: super::page_ui::EditCommand,
+    ) -> Result<(), EngineError> {
+        self.tab(tab)?;
+        self.recorded.push(Recorded::Edit(tab, command));
+        Ok(())
+    }
+
+    fn download(&mut self, tab: TabId, url: &str) -> Result<bool, EngineError> {
+        self.tab(tab)?;
+        self.recorded.push(Recorded::Download(tab, url.to_owned()));
+        Ok(true)
     }
 
     fn cancel_download(&mut self, download: DownloadId) -> Result<(), EngineError> {

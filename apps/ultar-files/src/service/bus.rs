@@ -28,7 +28,7 @@ pub mod contract {
     };
     pub use ultar_bus::messages::mesh::{Capability, MeshState, SendFile, SendOutcome};
     pub use ultar_bus::messages::volumes::{
-        Eject, EjectOutcome, Format, FormatOutcome, VolumesState,
+        Eject, EjectOutcome, FileSystem, Format, FormatOutcome, VolumesState,
     };
 }
 
@@ -190,14 +190,16 @@ impl BusMesh {
     }
 }
 
-/// The devices of `state` a file can be sent to: paired, connected, keeping files.
+/// The devices of `state` "Send to" names: paired, keeping files – connected or not (a
+/// device that is not connected is shown greyed out).
 fn takers(state: &contract::MeshState) -> Vec<Device> {
     let takes = |p: &&ultar_bus::messages::mesh::Peer| {
-        p.paired && p.reachable && p.capabilities.contains(&contract::Capability::Files)
+        p.paired && p.capabilities.contains(&contract::Capability::Files)
     };
     let device = |p: &ultar_bus::messages::mesh::Peer| Device {
         id: p.id.clone(),
         name: p.name.clone(),
+        reachable: p.reachable,
     };
     let peers = state.peers.iter().filter(|_| state.enabled);
     peers.filter(takes).map(device).collect()
@@ -268,6 +270,8 @@ impl VolumesPort for BusVolumes {
             id: id.to_owned(),
             label: name.to_owned(),
             wipe,
+            // the quick question of Files keeps FAT32; the app "Drives" offers the choice
+            fs: contract::FileSystem::Fat32,
         };
         // unmounting can take a moment; the work itself runs after the answer
         let reply = self.bus.call(&ask, TIMEOUT).map_err(|e| port_error(&e))?;
@@ -302,7 +306,7 @@ mod tests {
     use ultar_bus::{decode, encode, Call, Message};
 
     #[test]
-    fn a_file_is_offered_only_to_paired_connected_devices_that_keep_files() {
+    fn send_to_names_paired_devices_that_keep_files_and_says_which_are_connected() {
         use ultar_bus::messages::mesh::{DeviceKind, Peer};
         let peer = |id: &str, paired, reachable, capabilities: &[Capability]| Peer {
             id: id.into(),
@@ -326,8 +330,12 @@ mod tests {
         };
         let ids =
             |s: &MeshState| -> Vec<String> { super::takers(s).into_iter().map(|d| d.id).collect() };
-        assert_eq!(ids(&state), ["pc"]);
-        assert_eq!(super::takers(&state)[0].name, "PC");
+        // a device seen but not paired, or one that keeps no files, is not named; a paired
+        // one that is away is named, greyed out (board ExplorerSendTo)
+        assert_eq!(ids(&state), ["pc", "away"]);
+        let takers = super::takers(&state);
+        assert_eq!(takers[0].name, "PC");
+        assert!(takers[0].reachable && !takers[1].reachable);
         state.enabled = false;
         assert!(ids(&state).is_empty());
         assert_eq!(
@@ -358,6 +366,7 @@ mod tests {
                 ..Mounted::default()
             }],
             ejected: Vec::new(),
+            formatting: Vec::new(),
         };
         assert_eq!(decode::<VolumesState>(&encode(&v).unwrap()).unwrap(), v);
         let reply = decode::<StartReply>(&[1, 42, 0, 1]).unwrap();

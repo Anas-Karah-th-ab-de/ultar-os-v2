@@ -37,6 +37,8 @@ pub(super) fn set(
         return Err(SettingsError::NotPermitted);
     }
     let changed = core.set(caller, &call.key, call.value.into())?;
+    // locked, a person is still in front: the switch belongs to the sign-in screen too
+    core.keep_for_sign_in(&call.key)?;
     Ok(SetReply { changed })
 }
 

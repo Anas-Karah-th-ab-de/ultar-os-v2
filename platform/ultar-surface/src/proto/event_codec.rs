@@ -216,6 +216,7 @@ fn encode_shell(event: &Event, w: &mut Writer) {
             w.u8(edge.to_u8()).bool(*held);
         }
         Event::AppLook(look) => look.encode(w),
+        Event::SelectionOrigin(origin) => super::clip_origin::encode_event(origin, w),
         _ => {}
     }
 }
@@ -257,6 +258,7 @@ fn decode_overview(opcode: u16, r: &mut Reader<'_>) -> Result<Event, WireError> 
             held: r.bool()?,
         }),
         super::app_look::EVENT_OPCODE => super::app_look::decode_event(r),
+        super::clip_origin::EVENT_OPCODE => super::clip_origin::decode_event(r),
         _ => Err(WireError::BadValue),
     }
 }

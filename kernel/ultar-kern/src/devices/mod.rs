@@ -350,8 +350,14 @@ fn media(k: usize) -> &'static str {
 }
 
 /// Called often from the kernel's polling paths: USB hot-plug (at most every 200 ms) and monitors
-/// plugged into the Intel display (at most every 500 ms).
+/// plugged into the Intel display (at most every 500 ms). Not on a thread that drives a disk: the
+/// timer runs this on whatever thread it met on core 0, and two of these looks read a disk (the
+/// file systems of a new one, the opt-in file of USB4) - the driver would wait for itself, and
+/// every request behind that one with it (OFFEN-PLAN 7.28). The next look is another thread's.
 pub fn poll() {
+    if crate::svcdev::pci::block::on_driver() {
+        return;
+    }
     usb::poll();
     // file systems of a disk a driver process announced since (a USB stick behind ultar-usbtreiber)
     crate::fs::late_poll();

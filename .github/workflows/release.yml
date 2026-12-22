@@ -19,10 +19,22 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: write       # Release anlegen und Dateien hochladen
+      checks: read          # Release-Tor: Ergebnis von "CI result" auf diesem Commit
       id-token: write       # OIDC-Token für die Sigstore-Signatur der Attestation
       attestations: write   # Attestation am Repository ablegen
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0   # alle Tags und Commits: Änderungsprotokoll seit der letzten Version
+      - name: Release-Tor – CI dieses Commits grün (PRE-PRODUCTION-READY P4.10)
+        # Ohne grünen Job "CI result" (Summe aller Pflicht-Tore von ci.yml, auch Kern/QEMU, Lieferkette, Fuzzing)
+        # genau auf diesem Commit wird nichts gebaut und nichts veröffentlicht; ein Lauf, der noch läuft, zählt nicht.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/check-runs?check_name=CI+result&per_page=100" > "$RUNNER_TEMP/ci-runs.json"
+          python3 -I tools/release/release-tor.py --selbsttest
+          python3 -I tools/release/release-tor.py ci "$GITHUB_SHA" "$RUNNER_TEMP/ci-runs.json"
       - name: Werkzeuge installieren
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update
@@ -55,6 +67,11 @@ jobs:
         run: |
           python3 tools/ci/lieferkette.py --sbom "dist/ultar-os-$TAG.cdx.json"
           (cd dist && rm -f SHA256SUMS && sha256sum * > SHA256SUMS)
+      - name: Änderungsprotokoll (P7.11; Asset und Text des Release)
+        run: |
+          python3 -I tools/release/release-tor.py changelog "$TAG" . > "dist/CHANGELOG-$TAG.md"
+          cat "dist/CHANGELOG-$TAG.md"
+          (cd dist && rm -f SHA256SUMS && sha256sum * > SHA256SUMS)
       - name: Ultar Flash prüfen
         run: LANG=C.UTF-8 tools/ultar-flash/test/run-tests.sh
       - name: Herkunft signieren (SLSA-Provenance, Sigstore)
@@ -76,13 +93,14 @@ jobs:
         run: |
           VORAB=()
           if [ "$PRODUKTION" != ja ]; then
-            VORAB=(--prerelease --notes "Nicht für den Produktivbetrieb: die Wurzel der Startkette ist noch der Online-Update-Schlüssel (OFFEN-PLAN 7.26 a, B32).")
+            { echo "**Nicht für den Produktivbetrieb:** die Wurzel der Startkette ist noch der Online-Update-Schlüssel (OFFEN-PLAN 7.26 a, B32)."; echo; cat "dist/CHANGELOG-$TAG.md"; } > "$RUNNER_TEMP/notes.md"
+            VORAB=(--prerelease --notes-file "$RUNNER_TEMP/notes.md")
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
             [ "$PRODUKTION" = ja ] || gh release edit "$TAG" --prerelease
           elif [ "$PRODUKTION" = ja ]; then
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" --generate-notes
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" --notes-file "dist/CHANGELOG-$TAG.md"
           else
             gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" "${VORAB[@]}"
           fi

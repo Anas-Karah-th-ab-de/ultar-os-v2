@@ -43,7 +43,7 @@ pub fn open(path: &str) -> Option<Node> {
         }
         "ultar" if !host_reader => None,
         "ultar" => match sub {
-            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "absturz"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
+            "" => Some(Node::Dir(["verbund", "firewall", "sicherheit", "cpu-schutz", "kpti", "sysfilter", "integritaet", "geraet", "ident", "anzeige", "protokoll", "gruppen", "rechenzeit", "rechte", "boot_slot", "boot_trial", "verity", "gpu_busy_ns", "zeitplan", "wlan", "usb4", "ext4", "iommu", "pci-griffe", "absturz"].iter().map(|n| DirEnt { name: String::from(*n), dir: false, size: 0 }).collect())),
             "verbund" => file(crate::verbund::text()),
             "geraet" => file(crate::geraet::text()),
             // raw hardware serials for ultar-ident: root only (mode 0400, perm.rs)
@@ -69,6 +69,8 @@ pub fn open(path: &str) -> Option<Node> {
             "cpu-schutz" => file(crate::cpuschutz::text()),
             // KPTI: Zustand und Selbstprüfung der Benutzer-Sicht des lesenden Prozesses (kpti.rs)
             "kpti" => file(crate::kpti::text()),
+            "sysfilter" => file(crate::isolation::sysfilter::text()),
+            "integritaet" => file(crate::crypt::integritaet_text()),
             // A/B start: the running slot (a, b, or - without the A/B loader)
             "boot_slot" => file(crate::bootslot::proc_text()),
             // trial start: unconfirmed (with its deadline) or confirmed (OFFEN-PLAN 7.5)
@@ -186,7 +188,7 @@ pub fn open(path: &str) -> Option<Node> {
                 // resource group in the Linux form; a reader inside a pid namespace (a cell) only learns
                 // that it is in "its" group, not where that lies in the machine's tree
                 "cgroup" => file(if host_reader { format!("0::{}\n", crate::groups::files::path_of(p.res)) } else { String::from("0::/\n") }),
-                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps"].iter().map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "ns" | "fd"), size: 0 }).collect())),
+                "" => Some(Node::Dir(["stat", "schedstat", "cmdline", "status", "comm", "exe", "auxv", "cgroup", "ns", "fd", "cwd", "root", "maps", "uid_map", "gid_map", "setgroups"].iter().map(|n| DirEnt { name: String::from(*n), dir: matches!(*n, "ns" | "fd"), size: 0 }).collect())),
                 // the own group's descriptors and address space; other processes keep theirs
                 "fd" if p.global == proc::current_group() => {
                     let n = crate::syscall::with(|q| q.g.fds.iter().enumerate().filter(|(_, d)| d.is_some()).map(|(i, _)| i).collect::<Vec<_>>()).unwrap_or_default();
@@ -194,6 +196,8 @@ pub fn open(path: &str) -> Option<Node> {
                 }
                 "maps" if p.global == proc::current_group() => file(maps()?),
                 "maps" => file(String::new()),
+                // a user namespace's maps (isolation/userns.rs); the identity map of the initial one
+                "uid_map" | "gid_map" | "setgroups" => file(crate::isolation::calls::map_text(p.global, sub)?),
                 // utime stime cutime cstime in 1/100 s (fields 14–17), threads (20)
                 "stat" => file(format!(
                     "{} ({}) {} {} {} {} 0 0 0 0 0 0 0 {} {} {} {} 20 0 {} 0 0 {} {} 0\n",
@@ -350,7 +354,7 @@ fn maps() -> Option<String> {
     crate::syscall::with(|p| {
         let sp = p.g.space.as_ref()?;
         let mut v = sp.ranges();
-        let (stack_lo, stack_top) = (p.g.vm.stack_top - proc::STACK_MAX, p.g.vm.stack_top);
+        let (stack_lo, stack_top) = (p.g.vm.stack_top - p.g.vm.stack_room, p.g.vm.stack_top);
         let (brk0, brk) = (p.g.brk.start, p.g.brk.end);
         v.sort_by_key(|r| r.0);
         let mut s = String::new();

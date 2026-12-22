@@ -160,6 +160,9 @@ pub struct Channel {
     pub receiver: Receiver,
     /// The other side's static public key.
     pub remote: Vec<u8>,
+    /// The handshake hash: the same at both ends, new for every channel, known to nobody else.
+    /// The device key signs it to show that this very channel is its own (OFFEN-PLAN 6.3b).
+    pub hash: [u8; 32],
 }
 
 /// Runs the handshake on a TCP connection (`initiator`: this side connected).
@@ -204,6 +207,8 @@ pub fn open_on(
         .get_remote_static()
         .ok_or(ChannelError::Protocol)?
         .to_vec();
+    let hash =
+        <[u8; 32]>::try_from(noise.get_handshake_hash()).map_err(|_| ChannelError::Protocol)?;
     let state = Arc::new(noise.into_stateless_transport_mode()?);
     rx.limit(None);
     Ok(Channel {
@@ -217,6 +222,7 @@ pub fn open_on(
             nonce: AtomicU64::new(0),
         },
         remote,
+        hash,
     })
 }
 
@@ -236,6 +242,15 @@ mod tests {
         });
         let client = open(TcpStream::connect(addr).unwrap(), &a, true).unwrap();
         (client, server.join().unwrap(), a, b)
+    }
+
+    #[test]
+    fn both_ends_share_a_handshake_hash_that_differs_per_channel() {
+        let (a, b, _, _) = pair();
+        let (c, d, _, _) = pair();
+        assert_eq!(a.hash, b.hash);
+        assert_eq!(c.hash, d.hash);
+        assert_ne!(a.hash, c.hash, "a new channel, a new hash");
     }
 
     #[test]

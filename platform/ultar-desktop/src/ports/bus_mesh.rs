@@ -1,5 +1,5 @@
 //! The mesh and helper calls of the shell: the switch of the quick settings, "continue on
-//! another device", and a request to the helper.
+//! another device", a request to the helper, and the helper's language model.
 
 use super::bus::BusPorts;
 use super::services::Answer;
@@ -85,5 +85,21 @@ impl BusPorts {
             }
             _ => Ok(Answer::NotDone),
         }
+    }
+
+    /// `model.install` and `model.remove` (board HelperModelSheet): the model-pack service
+    /// answers when the job started or was refused; it asks the administrator itself.
+    pub(super) fn model(&self, call: &Call) -> Result<Answer, PortError> {
+        use ultar_bus::messages::model::{Install, Remove};
+        let started = match call {
+            Call::ModelInstall(id) => self.mesh_ask(&Install { id: id.clone() })?,
+            Call::ModelRemove(id) => self.mesh_ask(&Remove { id: id.clone() })?,
+            _ => return Ok(Answer::NotDone),
+        };
+        Ok(if started.ok {
+            Answer::Done
+        } else {
+            Answer::NotDone
+        })
     }
 }

@@ -34,7 +34,7 @@ ar = "يشغّل خدمة فقط عندما يستدعيها المساعد، و
 en = "Starts a service only when the helper calls it; it ends by itself after two minutes without a call"
 de = "Startet einen Dienst nur, wenn der Helfer ihn ruft; er beendet sich nach zwei Minuten ohne Anfrage selbst"
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت؛ كل ما يحتاجه للبناء موجود في الحزمة"
 en = "Does not connect to the internet; everything a build needs is in the package"

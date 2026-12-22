@@ -3,6 +3,7 @@
 //! browser sends reaches the engine, what the engine reports and paints reaches the browser.
 
 pub(crate) mod fake;
+mod page;
 
 use crate::engine::Happened;
 use crate::host::Host;
@@ -223,6 +224,7 @@ fn commands_reach_the_engine_only_for_tabs_the_host_knows() {
         Command::Pointer(ghost, PointerInput::Move { x: 1.0, y: 1.0 }),
         Command::Key(ghost, key),
         Command::Protection(ghost, false),
+        Command::Zoom(ghost, 120),
         Command::FrameDone(ghost),
         Command::CloseTab(ghost),
     ] {
@@ -238,6 +240,7 @@ fn commands_reach_the_engine_only_for_tabs_the_host_knows() {
     b.browser.reload(tab).unwrap();
     b.browser.stop(tab).unwrap();
     b.browser.set_protection(tab, false).unwrap();
+    b.browser.set_zoom(tab, 120).unwrap();
     b.browser.key(tab, key).unwrap();
     assert_eq!(
         b.turn(),
@@ -249,6 +252,7 @@ fn commands_reach_the_engine_only_for_tabs_the_host_knows() {
             "reload 1",
             "stop 1",
             "protection 1 false",
+            "zoom 1 120",
             // evdev 28 is Return: keycode 36 for the page, the named key 0xff0d
             "key 1 36 ff0d true",
         ]

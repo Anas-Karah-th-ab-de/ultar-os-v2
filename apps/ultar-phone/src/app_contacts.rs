@@ -65,6 +65,9 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
         click: Click,
         kind: ActionKind,
     ) -> Option<bool> {
+        if let Some(done) = self.card_click(click, kind) {
+            return Some(done);
+        }
         let typed = |app: &Self| app.ui.text(node).map(str::to_owned).unwrap_or_default();
         Some(match (click, kind) {
             (Click::ContactSearch, ActionKind::TextChanged) => {
@@ -82,7 +85,6 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             (Click::ContactName | Click::ContactNumber, ActionKind::Submitted)
             | (Click::ContactSave, ActionKind::Activated) => self.save_contact(),
             (Click::Contacts, ActionKind::Activated) => self.show(Page::Contacts),
-            (Click::ContactsBack, ActionKind::Activated) => self.show(Page::Log),
             (Click::ContactAdd, ActionKind::Activated) => self.open_form(Draft::default()),
             (Click::ContactEdit(id), ActionKind::Activated) => {
                 let draft = self.model.book.get(id).map(Draft::of);
@@ -97,7 +99,6 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 | Click::ContactNumber
                 | Click::ContactSave
                 | Click::Contacts
-                | Click::ContactsBack
                 | Click::ContactAdd
                 | Click::ContactEdit(_)
                 | Click::ContactCall(_)
@@ -105,6 +106,28 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 | Click::ContactRemoveConfirm(_),
                 _,
             ) => false,
+            _ => return None,
+        })
+    }
+
+    /// The list rows and the card of a contact (boards PhoneContacts, CompactContacts).
+    fn card_click(&mut self, click: Click, kind: ActionKind) -> Option<bool> {
+        let activated = kind == ActionKind::Activated;
+        Some(match click {
+            Click::ContactOpen(id) => {
+                activated && {
+                    self.model.book.open = Some(id);
+                    true
+                }
+            }
+            Click::ContactClose => {
+                activated && {
+                    self.model.book.open = None;
+                    true
+                }
+            }
+            Click::ContactVideo(id) => activated && self.video_contact(id),
+            Click::ContactForget(id) => activated && self.ask_forget(id),
             _ => return None,
         })
     }
@@ -142,8 +165,10 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
             return self.fail(ContactsError::Invalid);
         };
         match self.contacts.save(draft.id, &name, &number) {
-            Ok(_) => {
+            Ok(id) => {
                 self.model.dialog = None;
+                // the stored contact's card shows (a new one is chosen at once)
+                self.model.book.open = Some(id);
                 self.reload_contacts();
                 self.notify(Tone::Success, Label::key("phone.contacts.saved"));
                 true
@@ -157,6 +182,27 @@ impl<P: CallPort, H: Host> PhoneApp<P, H> {
                 self.fail(problem)
             }
         }
+    }
+
+    /// Asks before the contact `id` is removed (button "Remove" of its card).
+    fn ask_forget(&mut self, id: u64) -> bool {
+        let Some(name) = self.model.book.get(id).map(|c| c.name.clone()) else {
+            return false;
+        };
+        self.model.dialog = Some(Dialog::RemoveContact { id, name });
+        true
+    }
+
+    /// A video call to the contact `id`: only an Ultar number has one (the card shows the
+    /// button disabled for any other).
+    fn video_contact(&mut self, id: u64) -> bool {
+        let Some(number) = self.model.book.get(id).map(|c| c.number.clone()) else {
+            return false;
+        };
+        if !number.starts_with(ULTAR_PREFIX) {
+            return false;
+        }
+        self.dial(Way::Ultar, number, true)
     }
 
     /// Asks before the contact of the open form is removed.

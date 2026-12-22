@@ -1,4 +1,4 @@
-//! The messages of the engine-host protocol (kinds 1–16 commands, 101–114 events).
+//! The messages of the engine-host protocol (kinds 1–20 commands, events from 101).
 
 use super::codec::{Reader, Writer};
 use super::{DecodeError, MAX_SIDE};
@@ -7,7 +7,9 @@ use crate::engine::{
 };
 
 /// Version the host announces in [`HostEvent::Ready`].
-pub const PROTOCOL_VERSION: u16 = 1;
+/// 3 (22.12.2026): commands 17–19 (answers to a page, editing, a download, `page_ui.rs`) and 20, the zoom
+/// of a page (board BrowserMenu, `browser.zoom`).
+pub const PROTOCOL_VERSION: u16 = 3;
 
 /// A command from the browser to the host.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,7 +46,20 @@ pub enum Command {
     FrameDone(TabId),
     /// End the host.
     Quit,
+    /// The answer to a page's question (`EngineEvent::PageAsk`).
+    PageAnswer(RequestId, crate::engine::page_ui::PageAnswer),
+    /// An editing command for a tab's focused field or selection.
+    Edit(TabId, crate::engine::page_ui::EditCommand),
+    /// Download an address of the tab's page (the context menu's "save picture").
+    Download(TabId, String),
+    /// The zoom of the tab's page in percent ([`ZOOM_MIN`]..=[`ZOOM_MAX`]).
+    Zoom(TabId, u16),
 }
+
+/// The smallest zoom of a page in percent.
+pub const ZOOM_MIN: u16 = 30;
+/// The largest zoom of a page in percent.
+pub const ZOOM_MAX: u16 = 300;
 
 fn pointer_fields(p: PointerInput) -> (u8, u8, f32, f32, f32, f32) {
     match p {
@@ -83,6 +98,10 @@ impl Command {
             Command::CancelDownload(d) => Writer::new(14).u32(d.0),
             Command::FrameDone(t) => tab(15, *t),
             Command::Quit => Writer::new(16),
+            Command::PageAnswer(r, a) => super::page_ui::encode_answer(*r, a),
+            Command::Edit(t, c) => super::page_ui::encode_edit(*t, *c),
+            Command::Download(t, url) => tab(19, *t).str(url),
+            Command::Zoom(t, p) => tab(20, *t).u16(*p),
         }
         .finish()
     }
@@ -95,6 +114,22 @@ impl Command {
             13 => Command::Permission(RequestId(r.u32()?), r.flag()?),
             14 => Command::CancelDownload(DownloadId(r.u32()?)),
             16 => Command::Quit,
+            17 => {
+                let (request, answer) = super::page_ui::decode_answer(&mut r)?;
+                Command::PageAnswer(request, answer)
+            }
+            18 => {
+                let (tab, command) = super::page_ui::decode_edit(&mut r)?;
+                Command::Edit(tab, command)
+            }
+            19 => Command::Download(TabId(r.u32()?), r.str()?),
+            20 => {
+                let (t, percent) = (TabId(r.u32()?), r.u16()?);
+                if !(ZOOM_MIN..=ZOOM_MAX).contains(&percent) {
+                    return Err(DecodeError::BadValue);
+                }
+                Command::Zoom(t, percent)
+            }
             k => return Err(DecodeError::UnknownKind(k)),
         };
         r.end()?;
@@ -284,6 +319,7 @@ fn decode_engine(kind: u8, r: &mut Reader<'_>) -> Result<EngineEvent, DecodeErro
             ok: r.flag()?,
         },
         113..=115 => decode_page_event(kind, r)?,
+        116..=120 => super::page_ui::decode_event(kind, r)?,
         k => return Err(DecodeError::UnknownKind(k)),
     })
 }
@@ -363,11 +399,26 @@ fn encode_engine(e: &EngineEvent) -> Writer {
         EngineEvent::DownloadFinished { download, ok } => {
             Writer::new(112).u32(download.0).u8(u8::from(*ok))
         }
+        page => encode_page_event(page),
+    }
+}
+
+/// What a page does on its own (kinds 113–120): a new tab, its process ends, a text field, its
+/// questions and its context menu.
+fn encode_page_event(e: &EngineEvent) -> Writer {
+    match e {
         EngineEvent::NewTab { opener, url } => Writer::new(113).u32(opener.0).str(url),
         EngineEvent::Crashed { tab } => Writer::new(114).u32(tab.0),
         EngineEvent::TextField { tab, field } => Writer::new(115)
             .u32(tab.0)
             .u8(u8::from(field.is_some()))
             .u8(field.unwrap_or(0)),
+        EngineEvent::PageAsk { tab, request, ask } => {
+            super::page_ui::encode_ask(*tab, *request, ask)
+        }
+        EngineEvent::PageContext(c) => super::page_ui::encode_context(c),
+        EngineEvent::Copied { text } => super::page_ui::encode_copied(text),
+        // every other event has its kind in `encode_engine`
+        _ => Writer::new(0),
     }
 }

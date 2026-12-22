@@ -10,6 +10,10 @@ use super::Desc;
 use alloc::format;
 use alloc::string::String;
 
+/// The mark of a kernel with this driver: `tools/release/check-kern-gpl.sh` refuses it for the system tree
+/// and the release (the shipped kernel gets `dl3_off.rs`).
+pub static KENNUNG: [u8; 28] = *b"ULTAR-KENNUNG:DISPLAYLINK=AN";
+
 /// Vendor id of DisplayLink.
 pub(super) const VENDOR: u16 = 0x17e9;
 /// The vendor descriptor with the identity.
@@ -38,6 +42,7 @@ fn identity(cd: &[u8]) -> Option<&[u8]> {
 
 /// One line per interface and the identity, for the kernel log.
 pub(super) fn describe(cd: &[u8], ifs: &[Desc]) -> String {
+    core::hint::black_box(&KENNUNG); // keeps the mark in the kernel file
     let mut s = String::new();
     for d in ifs {
         s += &format!(" if{}.{}={:02x}/{:02x}/{:02x}[", d.iface, d.alt, d.class, d.sub, d.proto);
