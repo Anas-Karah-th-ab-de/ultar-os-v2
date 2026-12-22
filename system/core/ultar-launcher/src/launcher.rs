@@ -517,7 +517,6 @@ impl Launcher {
         }
         core.store.save()?;
         core.write_rights_or_withdraw()?;
-        let places = crate::places::Places::of(&core.config);
         if let Some(root) = &core.config.paths.group_root {
             crate::cleanup::remove_group(&root.join(Slice::Apps.dir()).join(id.as_str()));
         }

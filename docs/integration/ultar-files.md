@@ -308,6 +308,7 @@ another app or device itself.
 
 ## Verification
 
+- 2026-12-22 (UI-10, OFFEN 9.5, 9.6c): `tests/outer.rs` (4: `files.area` lists only the files of the app and copies out by Open and by Copy/Paste, the area stays read-only; `files.area.all` only after the administrator, off again, refused with a notice; `files.shared` makes a share for an app and a device, lists, ends one and shows the shared item; `files.peer` lists a paired device's shares, fetches a file, a device not connected does nothing) against `FakePlaces`; the whole crate green, Linux, cloud container. The broker and mesh sides: `ultar-launcher.md`, `ultar-mesh.md`.
 - 2026-12-21 (OFFEN 9.8b): `fs::archive::extract_one` (`fs/archive_one.rs`) takes one listed file out of a zip, tar (all packings), 7z or rar archive beside the archive under a free name and writes nothing else; a wrong password is `FsError::WrongPassword` (`files.error.wrong_password`, ar/en/de) instead of a damaged archive. Packing moved to `fs/archive_pack.rs` unchanged. Tests: `tests/archive_more.rs` `a_wrong_password_is_named_as_such`, `one_file_is_taken_out_beside_the_archive_and_nothing_else`, `one_file_of_a_7z_and_of_a_locked_archive_is_taken_out`, `tests/rar.rs` `one_file_of_a_rar_is_taken_out_beside_it` and the wrong-password check in `a_locked_rar_opens_only_with_the_right_password`; whole crate green. The dialog has no button for it yet (no board, OFFEN 9.3).
 
 `cargo test -p ultar-files`: unit tests (names, locations, areas, URIs,
