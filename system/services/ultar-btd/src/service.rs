@@ -1,6 +1,6 @@
 //! The Bluetooth service: radio state and switch, and the host stack behind the bus.
 
-use crate::runner::{self, Question, Stack, Uinput};
+use crate::runner::{self, DeviceView, Question, Stack, Uinput};
 use crate::stack::bonds::Kind;
 use crate::stack::hci::Addr;
 use crate::stack::host::{Cmd, Config, Refusal};
@@ -44,6 +44,23 @@ pub struct BtService {
     next_try: Option<Instant>,
     pairing: Option<Pairing>,
     version_logged: bool,
+}
+
+/// A device of the snapshot as the bus names it; the battery level only while the device is
+/// connected (an old level says nothing).
+pub(crate) fn device(d: DeviceView) -> Device {
+    Device {
+        id: d.addr.text(),
+        name: d.name,
+        connected: d.connected,
+        battery_percent: d.battery.filter(|_| d.connected).map(|b| b.min(100)),
+        paired: d.paired,
+        kind: kind(d.kind),
+        rssi: d.rssi,
+        le: d.le,
+        input: d.input,
+        audio_unsupported: d.kind == Kind::Audio,
+    }
 }
 
 fn kind(k: Kind) -> DeviceKind {
@@ -311,23 +328,7 @@ impl BtService {
                 devices: Vec::new(),
             };
         };
-        let devices = stack
-            .snapshot()
-            .devices
-            .into_iter()
-            .map(|d| Device {
-                id: d.addr.text(),
-                name: d.name,
-                connected: d.connected,
-                battery_percent: None,
-                paired: d.paired,
-                kind: kind(d.kind),
-                rssi: d.rssi,
-                le: d.le,
-                input: d.input,
-                audio_unsupported: d.kind == Kind::Audio,
-            })
-            .collect();
+        let devices = stack.snapshot().devices.into_iter().map(device).collect();
         DevicesReply {
             outcome: BtOutcome::Done,
             devices,

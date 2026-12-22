@@ -3,8 +3,8 @@
 use super::bonds::{Bond, Kind};
 use super::hci::{self, op, Addr, Event, Seen, H4_ACL, H4_EVT};
 use super::host::{Device, Host, Up, Want, MAX_DEVICES, TURN_MS};
-use super::link::Link;
-use super::smp::{reason, Ask};
+use super::link::{Link, TYPING};
+use super::smp::{reason, Ask, Io};
 
 /// Link key types of Secure Simple Pairing (P-192 / P-256, (un)authenticated); legacy
 /// keys (0–2), debug keys (3) and changed combination keys (6) are never stored.
@@ -353,21 +353,14 @@ impl Host {
                     self.links[i].peer_io = io;
                 }
             }
-            Event::UserConfirm { addr, value } => match self.classic_link(&addr) {
+            Event::UserConfirm { addr, value } => self.user_confirm(addr, value),
+            Event::UserPasskeyRequest(a) => match self.classic_link(&a) {
                 Some(i) if self.links[i].pairing.is_some() => {
-                    let jw = self.links[i].peer_io == 3 || self.links[i].peer_io == 0;
-                    self.ask(
-                        i,
-                        if jw {
-                            Ask::Consent
-                        } else {
-                            Ask::Compare(value % 1_000_000)
-                        },
-                    );
+                    self.links[i].peer_io = TYPING;
+                    self.ask(i, Ask::Type);
                 }
-                _ => self.cmd(op::USER_CONFIRM_NEG_REPLY, &addr.bytes),
+                _ => self.cmd(op::USER_PASSKEY_NEG_REPLY, &a.bytes),
             },
-            Event::UserPasskeyRequest(a) => self.cmd(op::USER_PASSKEY_NEG_REPLY, &a.bytes),
             Event::PasskeyNotification { addr, passkey } => {
                 if let Some(i) = self
                     .classic_link(&addr)
@@ -377,6 +370,8 @@ impl Host {
                     self.ask(i, Ask::Show(passkey % 1_000_000));
                 }
             }
+            // our own "no" to start again as a keyboard: the authentication's end follows
+            Event::SspComplete { addr, .. } if self.type_for == Some((addr, true)) => {}
             Event::SspComplete { status, addr } if status != 0 => {
                 if let Some(i) = self.classic_link(&addr) {
                     self.links[i].pairing = None;
@@ -389,6 +384,25 @@ impl Host {
         }
     }
 
+    /// The controller asks for a yes/no. A device that only shows a number (display, no
+    /// buttons) would pair without anyone comparing it: this pairing is refused once and
+    /// started again with us as the keyboard, so that the person types the number.
+    fn user_confirm(&mut self, addr: Addr, value: u32) {
+        let link = self.classic_link(&addr);
+        let Some(i) = link.filter(|&i| self.links[i].pairing.is_some()) else {
+            return self.cmd(op::USER_CONFIRM_NEG_REPLY, &addr.bytes);
+        };
+        let can_type = self.cfg.io == Io::KeyboardDisplay && self.wants(&addr) == Some(Want::Pair);
+        match self.links[i].peer_io {
+            0 if can_type && self.type_for.is_none_or(|t| t.0 != addr) => {
+                self.type_for = Some((addr, true));
+                self.cmd(op::USER_CONFIRM_NEG_REPLY, &addr.bytes);
+            }
+            0 | 3 => self.ask(i, Ask::Consent),
+            _ => self.ask(i, Ask::Compare(value % 1_000_000)),
+        }
+    }
+
     fn auth_complete(&mut self, status: u8, handle: u16) {
         if status == 0 {
             self.cmd(
@@ -397,6 +411,11 @@ impl Host {
             );
         } else if let Some(i) = self.link(handle) {
             let a = self.links[i].addr;
+            if self.type_for == Some((a, true)) {
+                self.type_for = Some((a, false));
+                self.cmd(op::AUTH_REQUESTED, &handle.to_le_bytes());
+                return;
+            }
             self.links[i].pairing = None;
             self.finish_want(&a, reason::UNSPECIFIED);
             self.cmd(op::DISCONNECT, &[handle as u8, (handle >> 8) as u8, 0x05]);
@@ -408,9 +427,13 @@ impl Host {
             .classic_link(&a)
             .is_some_and(|i| self.links[i].pairing.is_some());
         if asked {
+            let io = match self.type_for {
+                Some((t, _)) if t == a => Io::KeyboardOnly as u8,
+                _ => classic_io(self.cfg.io),
+            };
             self.cmd(
                 op::IO_CAPABILITY_REPLY,
-                &[&a.bytes[..], &[classic_io(self.cfg.io), 0, 0x05]].concat(),
+                &[&a.bytes[..], &[io, 0, 0x05]].concat(),
             );
         } else {
             self.cmd(
@@ -443,9 +466,9 @@ impl Host {
 
 /// The IO capability told over BR/EDR, which knows no keyboard+display (Core Vol 4 Part E
 /// §7.1.29): display + yes/no instead.
-fn classic_io(io: super::smp::Io) -> u8 {
+fn classic_io(io: Io) -> u8 {
     match io {
-        super::smp::Io::KeyboardDisplay => 1,
+        Io::KeyboardDisplay => 1,
         other => other as u8,
     }
 }

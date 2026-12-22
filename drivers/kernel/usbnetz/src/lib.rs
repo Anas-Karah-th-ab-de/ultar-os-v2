@@ -14,7 +14,9 @@
 //! * [`buendler`]: CDC-NCM senden mit mehreren Rahmen je Bündel (Teiler, Rest, Ausrichtung,
 //!   Höchstzahl des Geräts);
 //! * [`rtl8153`]: Realtek RTL8153 (Register mit Byte-Freigaben, Empfangs-/Sendebeschreibungen,
-//!   PHY-Zustand, kleinste Einrichtungsfolge);
+//!   PHY-Zustand);
+//! * [`start`]: beide Bausteine in Betrieb nehmen, Verbindung lesen, Rahmen ein- und auspacken
+//!   (Kern und USB-Treiberprozess nutzen dasselbe);
 //! * [`hersteller`]: welcher Baustein hinter einer Kennung steckt, wo seine Endpunkte liegen.
 //!
 //! `no_std` mit `alloc`, ohne `unsafe`.
@@ -30,6 +32,7 @@ pub mod hersteller;
 pub mod ncm;
 pub mod ntb32;
 pub mod rtl8153;
+pub mod start;
 
 /// Längster Ethernet-Rahmen ohne Prüfsumme, den die Treiber annehmen (1500 + 14 + VLAN-Marke).
 pub const RAHMEN_MAX: usize = 1518;

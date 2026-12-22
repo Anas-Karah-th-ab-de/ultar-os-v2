@@ -103,3 +103,20 @@ fn only_the_camera_asks_for_the_microphone_and_never_records_over_the_bus() {
     // no other app gets a microphone rule of its own by this
     assert!(!policy.may_call(&id("app.acme.notes.mic"), "audio", "capture"));
 }
+
+#[test]
+fn the_bluetooth_devices_and_their_battery_are_for_the_shell_and_settings_only() {
+    // `bluetooth.devices` carries names, addresses and the battery level (4.2d)
+    let policy = policy();
+    for who in ["system.shell", "app.settings"] {
+        assert!(policy.may_call(&id(who), "bluetooth", "devices"), "{who}");
+    }
+    for who in ["app.some-store-app", "app.browser", "system.netd"] {
+        assert!(!policy.may_call(&id(who), "bluetooth", "devices"), "{who}");
+    }
+    // the number a person types goes only to the Bluetooth service: nobody else may ask
+    assert!(policy.may_call(&id("system.btd"), "sysdialog", "bt_pair"));
+    for who in ["app.some-store-app", "app.settings", "system.shell"] {
+        assert!(!policy.may_call(&id(who), "sysdialog", "bt_pair"), "{who}");
+    }
+}

@@ -75,6 +75,7 @@ pub(super) fn detach_at(hc: &mut Hc, path: &str) -> usize {
         super::dl3::remove(hc, slot);
         super::rndis::remove(hc.index, slot);
         super::cdc_ecm::remove(hc.index, slot);
+        super::usbchip::remove(hc.index, slot);
         crate::input::usb_removed(hc.index, slot);
         hc.rings.retain(|r| r.0 != slot);
         hc.command(0, (TRB_DISABLE_SLOT << 10) | (slot << 24));

@@ -456,3 +456,55 @@ impl InputSink for Uinput {
         self.devs.retain(|(i, _)| *i != id);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::stack::link::Link;
+
+    /// The level `bluetooth.devices` answers for the first device of the snapshot.
+    fn on_the_bus(shared: &Mutex<Shared>) -> Option<u8> {
+        let first = shared.lock().unwrap().devices[0].clone();
+        crate::service::device(first).battery_percent
+    }
+
+    #[test]
+    fn the_battery_level_reaches_the_bus_and_every_change_is_announced() {
+        let mut host = Host::new(Config::default(), Bonds::default());
+        let addr = Addr::public([1, 2, 3, 4, 5, 6]);
+        host.bonds.put(crate::stack::bonds::Bond {
+            addr,
+            le: true,
+            key: [7; 16],
+            key_type: 4,
+            authenticated: true,
+            irk: None,
+            name: "Keyboard".into(),
+            kind: Kind::Keyboard,
+        });
+        let mut link = Link::new(0x40, addr, addr, true, true);
+        link.encrypted = true;
+        host.links.push(link);
+        let shared = Mutex::new(Shared::default());
+        publish(&host, &[], &shared);
+        assert_eq!(on_the_bus(&shared), None, "not told yet");
+        let before = shared.lock().unwrap().revision;
+        host.links[0].battery = Some(41);
+        publish(&host, &[], &shared);
+        assert_eq!(on_the_bus(&shared), Some(41));
+        assert_eq!(
+            shared.lock().unwrap().revision,
+            before + 1,
+            "lists ask again"
+        );
+        publish(&host, &[], &shared);
+        assert_eq!(
+            shared.lock().unwrap().revision,
+            before + 1,
+            "nothing changed"
+        );
+        host.links.clear();
+        publish(&host, &[], &shared);
+        assert_eq!(on_the_bus(&shared), None, "gone with the connection");
+    }
+}

@@ -11,12 +11,13 @@ use std::collections::VecDeque;
 use std::io;
 use ultar_hal_pci::MAX_FRAME;
 use ultar_usbnetz::buendler::{self, Buendler};
+use ultar_usbnetz::hersteller::Baustein;
+use ultar_usbnetz::start;
 use ultar_usbtreiber::ecm::{self, Function, Notice, FRAME_MAX, FRAME_MIN, RX_LEN};
 use ultar_usbtreiber::{interval, rndis, trb, Event};
 
 #[path = "netz_chip.rs"]
 mod chip;
-pub(crate) use chip::Chip;
 
 /// Buffers queued for receiving and kept for sending (one page each).
 const BUFFERS: usize = 8;
@@ -52,7 +53,7 @@ pub(crate) enum Wire {
     /// CDC-NCM: frames in transfer blocks (NTB16 sent, NTB16/NTB32 read).
     Ncm(Box<NcmBlocks>),
     /// A chip with its own protocol.
-    Chip(Chip),
+    Chip(Baustein),
 }
 
 pub(crate) struct Net {
@@ -183,7 +184,7 @@ impl Net {
                     return;
                 }
             },
-            Wire::Chip(chip) => chip.frames(raw),
+            Wire::Chip(chip) => start::rahmen(*chip, raw),
             Wire::Ecm if (FRAME_MIN..=FRAME_MAX).contains(&raw.len()) => vec![(0, raw.len())],
             Wire::Ecm => vec![],
             Wire::Rndis => {
@@ -261,7 +262,7 @@ impl Net {
                 let z = ecm::sent_len(b.len(), packet) != b.len();
                 (b, z)
             }
-            Wire::Chip(chip) => chip.framed(frame, packet),
+            Wire::Chip(chip) => start::verpackt(*chip, frame, packet),
             Wire::Ecm => {
                 // a frame that ends on a packet boundary gets one more byte (ECM 1.2 §3.3.1)
                 let n = ecm::sent_len(frame.len(), packet);
@@ -310,7 +311,7 @@ impl Net {
     pub(crate) fn notice(&mut self, c: &Controller, b: &[u8]) {
         if let Wire::Chip(chip) = &self.wire {
             // the chip says something changed: read it at the next turn (`net_send`)
-            self.link.1 |= chip.link_changed(b, self.link.0);
+            self.link.1 |= start::meldung(*chip, b, self.link.0);
             return;
         }
         match ecm::notice(self.control, b) {

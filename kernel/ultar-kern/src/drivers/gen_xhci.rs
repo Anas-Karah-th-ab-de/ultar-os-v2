@@ -25,6 +25,7 @@ pub mod dl3;
 // shipped kernel: the DisplayLink driver is not compiled at all (GPL-2.0-only)
 #[cfg(not(feature = "displaylink"))]
 #[path = "gen_xhci/dl3_off.rs"]
+mod usbchip;
 pub mod dl3;
 mod hid;
 mod hotplug;
@@ -237,6 +238,9 @@ impl Hc {
                     continue;
                 }
                 if cdc_ecm::report(self, (e.slot(), e.ep()), e.param, e.code(), e.status & 0xff_ffff) {
+                    continue;
+                }
+                if usbchip::report(self, (e.slot(), e.ep()), e.param, e.code(), e.status & 0xff_ffff) {
                     continue;
                 }
                 if uvc::report(self, (e.slot(), e.ep()), e.param, e.code(), e.status & 0xff_ffff) {
@@ -679,6 +683,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
         .iter()
         .position(|(_, _, ifs)| ifs.iter().any(|d| d.class == 0x02 && d.sub == 0x02 && d.proto == 0xff))
         .or_else(|| configs.iter().position(|(_, _, ifs)| ifs.iter().any(|d| d.class == 0x02 && d.sub == 0x06)))
+        .or_else(|| configs.iter().position(|(_, _, ifs)| ifs.iter().any(cdc_ecm::is_ctrl)))
         .unwrap_or(0);
     let (cfg_val, chosen, ifs) = configs.swap_remove(pick);
     if vid == dl3::VENDOR {
@@ -789,6 +794,15 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             let (din, dout) = ((ina as u32 & 0xf) * 2 + 1, (outa as u32 & 0xf) * 2);
             config_ep(hc, slot, inp, out, speed, &[(din, 6, inmp as u32, 0), (dout, 2, outmp as u32, 0)])?;
             dl3::attach(hc, slot, d.iface, (dout, din));
+        } else if let (0xff, false, Some(chip)) = (d.class, net_bound, ultar_usbnetz::hersteller::baustein(vid, pid)) {
+            // Netzadapter mit eigenem Protokoll (AX88179, RTL8153); CDC geht vor, wo das Gerät es anbietet
+            match usbchip::attach(hc, slot, (inp, out, speed), chip, &chosen, buf) {
+                Ok(n) => {
+                    net_bound = true;
+                    what = format!("USB-Netz {n} {what}");
+                }
+                Err(e) => crate::kprintln!("[usb-net] {e}"),
+            }
         } else if d.class == 8 && d.sub == 6 && d.proto == 0x50 {
             // Massenspeicher (Bulk-Only, SCSI)
             let Some(&(ina, _, inmp, _)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 2) else { continue };

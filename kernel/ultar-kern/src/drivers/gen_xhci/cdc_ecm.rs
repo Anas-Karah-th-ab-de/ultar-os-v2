@@ -14,7 +14,8 @@
 //! Rahmen in Bündeln (NTB16). Beim Anbinden fragt der Treiber die NTB-Parameter und setzt die
 //! Bündelgröße auf eine Übertragung (`SET_NTB_INPUT_SIZE`, `ultar_usbnetz::ncm`), beim Empfang
 //! nimmt er jeden Rahmen eines Bündels einzeln (Versätze und Längen geprüft), beim Senden packt er
-//! jeden Rahmen in ein eigenes Bündel.
+//! jeden Rahmen in ein eigenes Bündel: der Netzstapel übergibt Rahmen einzeln und wartet auf das
+//! Senden, zum Sammeln gibt es hier nichts.
 
 use crate::iommu::dma_alloc;
 use super::free_dma_page;
@@ -61,6 +62,8 @@ struct EcmHandle {
     slot: u32,
     in_dci: u32,
     out_dci: u32,
+    /// Paketgröße von Bulk-OUT.
+    out_mp: usize,
     mac: [u8; 6],
     tx: u64,
     /// CDC-NCM: Rahmen in Bündeln; Folgenummer des nächsten Bündels.
@@ -105,6 +108,10 @@ impl NetDev for EcmHandle {
         let mut hcs = super::HC.lock();
         let hc = hcs.iter_mut().find(|h| h.index == self.hc_index).ok_or("USB-Controller weg")?;
         hc.transfer(self.slot, self.out_dci, self.tx, n, 100).ok_or("USB-Senden fehlgeschlagen")?;
+        // endet auf einer Paketgrenze: erst ein Nullpaket schließt Rahmen oder Bündel ab (ECM 1.2 §3.3.1, NCM §3.8.2)
+        if self.out_mp != 0 && n % self.out_mp == 0 {
+            hc.transfer(self.slot, self.out_dci, self.tx, 0, 100);
+        }
         Ok(())
     }
     fn recv(&mut self, buf: &mut [u8]) -> Option<usize> {
@@ -175,7 +182,7 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
 
 /// NCM: die Rahmen eines empfangenen Bündels einzeln in die Warteschlange (ein kaputtes Bündel wird gezählt).
 fn take_ntb(nic: &mut Nic, ntb: &[u8]) {
-    let Ok(list) = ultar_usbnetz::ncm::rahmen(ntb) else {
+    let Ok(list) = ultar_usbnetz::ntb32::rahmen_alle(ntb) else {
         nic.ntb_bad = nic.ntb_bad.saturating_add(1);
         return;
     };
@@ -267,7 +274,7 @@ pub(super) fn attach(
     let m = mac;
     let kind = if ncm { "CDC-NCM" } else { "CDC-ECM" };
     crate::kprintln!("[usb-net] {name}: {kind} (slot {slot}) MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", m[0], m[1], m[2], m[3], m[4], m[5]);
-    nl.push(Box::new(EcmHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, mac, tx, ncm, seq: 0 }));
+    nl.push(Box::new(EcmHandle { name: name.clone(), hc_index: hc.index, slot, in_dci, out_dci, out_mp: usize::from(outmp & 0x7ff), mac, tx, ncm, seq: 0 }));
     drop(nl);
     arm_and_register(hc, Nic { hc_index: hc.index, slot, name: name.clone(), in_ep, tx, intr_dci, intr_buf, intr_mp, link: true, speed: 0, rx: VecDeque::new(), ncm, ntb_bad: 0 });
     Ok(Some(name))
