@@ -152,6 +152,7 @@ files.error.bad_record = سجل سلة المحذوفات تالف
 files.error.busy = العنصر قيد الاستخدام
 files.error.cancelled = أُوقفت العملية
 files.error.io = تعذّرت القراءة أو الكتابة
+files.error.wrong_password = كلمة المرور غير صحيحة
 files.error.service = الخدمة غير متاحة الآن
 files.error.refused = رُفض الطلب
 files.error.folder_hint = اختر مكانًا آخر من الشريط الجانبي.

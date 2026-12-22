@@ -181,50 +181,7 @@ impl UpdateError {
     }
 
     /// All message keys an error can produce (for catalogue completeness checks).
-    pub const KEYS: [&'static str; 42] = [
-        "update.error.io",
-        "update.error.malformed",
-        "update.error.no_trusted_keys",
-        "update.error.unknown_key",
-        "update.error.bad_signature",
-        "update.error.expired",
-        "update.error.wrong_arch",
-        "update.error.wrong_edition",
-        "update.error.wrong_device",
-        "update.error.wrong_channel",
-        "update.error.payload_set",
-        "update.error.rollback_refused",
-        "update.error.needs_intermediate",
-        "update.error.up_to_date",
-        "update.error.downgrade_refused",
-        "update.error.hash_mismatch",
-        "update.error.read_back",
-        "update.error.size_exceeded",
-        "update.error.truncated",
-        "update.error.rotation_refused",
-        "update.error.state_corrupt",
-        "update.error.no_space",
-        "update.error.not_staged",
-        "update.error.busy",
-        "update.error.cancelled",
-        "update.error.interrupted",
-        "update.error.no_bootable_slot",
-        "update.error.boot_control",
-        "update.error.previous_unavailable",
-        "update.error.no_update",
-        "update.error.metered",
-        "update.error.permission_denied",
-        "update.error.auth_required",
-        "update.error.not_entitled",
-        "update.error.unknown_channel",
-        "update.error.rate_limited",
-        "update.error.network",
-        "update.error.unhealthy",
-        "update.error.invalid_argument",
-        "update.error.boot_failed",
-        "update.error.tls_unavailable",
-        "update.error.layout_not_ab",
-    ];
+    pub const KEYS: [&'static str; 42] = ultar_bus::messages::update::ERROR_KEYS;
 
     /// Stable numeric code used on the bus (`ErrorCode::Service(code)`): the position of the
     /// key in [`UpdateError::KEYS`].
@@ -303,5 +260,19 @@ mod tests {
         assert_eq!(UpdateError::key_of_code(e.code()), Some(e.key()));
         assert_eq!(UpdateError::Io(io::Error::other("x")).code(), 0);
         assert!(e.to_string().contains("floor 3"));
+    }
+
+    /// Every key `key()` can return is in `KEYS` (the list lives in `ultar-bus` since 1.4), so
+    /// no error falls back to code 0 by accident.
+    #[test]
+    fn every_key_of_the_source_has_a_code() {
+        let source = include_str!("error.rs");
+        let start = source.find("pub fn key(&self)").expect("key()");
+        let body = &source[start..source[start..].find("\n    }\n").unwrap() + start];
+        let keys: Vec<&str> = body.split('"').skip(1).step_by(2).collect();
+        assert!(keys.len() >= 40, "{}", keys.len());
+        for key in keys {
+            assert!(UpdateError::KEYS.contains(&key), "{key}");
+        }
     }
 }

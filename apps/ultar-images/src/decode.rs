@@ -1,7 +1,8 @@
 //! A picture file as pixels. The file is hostile input: its size, the picture's size and the
 //! memory the decoder may take are bounded before anything is decoded, and a damaged file
 //! gives an error, never a panic. Decoders: the `image` crate (PNG, JPEG, GIF – the first
-//! picture of an animation –, WebP, BMP, ICO).
+//! picture of an animation –, WebP, BMP, ICO). A camera's picture is turned upright by the
+//! orientation its EXIF data names (JPEG, PNG `eXIf`, WebP); the file itself is not changed.
 
 use crate::place::ReadError;
 use std::io::{Cursor, Read};
@@ -80,7 +81,13 @@ pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
     limits.max_alloc = Some(MAX_PIXELS * 4 * 2);
     let mut reader = reader()?;
     reader.limits(limits);
-    let decoded = reader.decode().map_err(|e| error_of(&e))?;
+    let mut decoder = reader.into_decoder().map_err(|e| error_of(&e))?;
+    // the way the camera was held (EXIF 0x0112); a file without it, or with a damaged one,
+    // is shown as stored
+    let orientation = image::ImageDecoder::orientation(&mut decoder)
+        .unwrap_or(image::metadata::Orientation::NoTransforms);
+    let mut decoded = image::DynamicImage::from_decoder(decoder).map_err(|e| error_of(&e))?;
+    decoded.apply_orientation(orientation);
     let rgba = decoded.into_rgba8();
     let (width, height) = rgba.dimensions();
     Picture::new(width, height, rgba.into_raw()).ok_or(ReadError::Damaged)
@@ -124,6 +131,71 @@ mod tests {
             assert_eq!((p.width, p.height), (16, 8), "{format:?}");
             assert!(p.rgba[0] > 150 && p.rgba[2] < 90, "{format:?}");
         }
+    }
+
+    /// A JPEG of 16×8, red at the left and blue at the right, with an EXIF block that names
+    /// `orientation` (0: no EXIF block).
+    fn jpeg_held(orientation: u16) -> Vec<u8> {
+        let mut out = Vec::new();
+        image::RgbImage::from_fn(16, 8, |x, _| {
+            if x < 8 {
+                image::Rgb([220, 20, 20])
+            } else {
+                image::Rgb([20, 20, 220])
+            }
+        })
+        .write_to(&mut Cursor::new(&mut out), image::ImageFormat::Jpeg)
+        .unwrap();
+        if orientation == 0 {
+            return out;
+        }
+        // APP1 "Exif": a big-endian TIFF header and one IFD with the orientation tag
+        let mut tiff = b"MM\0\x2a\0\0\0\x08".to_vec();
+        tiff.extend_from_slice(&1u16.to_be_bytes());
+        tiff.extend_from_slice(&0x0112u16.to_be_bytes());
+        tiff.extend_from_slice(&3u16.to_be_bytes());
+        tiff.extend_from_slice(&1u32.to_be_bytes());
+        tiff.extend_from_slice(&orientation.to_be_bytes());
+        tiff.extend_from_slice(&[0, 0, 0, 0, 0, 0]);
+        let mut app1 = vec![0xFF, 0xE1];
+        app1.extend_from_slice(&((2 + 6 + tiff.len()) as u16).to_be_bytes());
+        app1.extend_from_slice(b"Exif\0\0");
+        app1.extend_from_slice(&tiff);
+        let mut held = out[..2].to_vec();
+        held.extend_from_slice(&app1);
+        held.extend_from_slice(&out[2..]);
+        held
+    }
+
+    /// Whether the pixel at `x`, `y` is red (else blue).
+    fn red(p: &Picture, x: u32, y: u32) -> bool {
+        let at = ((y * p.width + x) * 4) as usize;
+        p.rgba[at] > 150 && p.rgba[at + 2] < 90
+    }
+
+    #[test]
+    fn a_camera_picture_is_turned_by_its_exif_orientation() {
+        let plain = decode(&jpeg_held(0)).unwrap();
+        assert_eq!((plain.width, plain.height), (16, 8));
+        assert!(red(&plain, 1, 4) && !red(&plain, 14, 4));
+        // 1: as stored
+        let one = decode(&jpeg_held(1)).unwrap();
+        assert_eq!((one.width, one.height), (16, 8));
+        // 6: held turned, shown turned a quarter clockwise – the left (red) is now at the top
+        let six = decode(&jpeg_held(6)).unwrap();
+        assert_eq!((six.width, six.height), (8, 16));
+        assert!(red(&six, 4, 1) && !red(&six, 4, 14));
+        // 8: a quarter the other way – the red is at the bottom
+        let eight = decode(&jpeg_held(8)).unwrap();
+        assert_eq!((eight.width, eight.height), (8, 16));
+        assert!(!red(&eight, 4, 1) && red(&eight, 4, 14));
+        // 3: half a turn – the red is at the right
+        let three = decode(&jpeg_held(3)).unwrap();
+        assert_eq!((three.width, three.height), (16, 8));
+        assert!(!red(&three, 1, 4) && red(&three, 14, 4));
+        // a value outside 1..=8 is shown as stored
+        let odd = decode(&jpeg_held(99)).unwrap();
+        assert_eq!((odd.width, odd.height), (16, 8));
     }
 
     #[test]

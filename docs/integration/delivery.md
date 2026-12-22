@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
+Status: 2026-12-21 (input `remove` – an app taken out of the store: branch `offen/fn2-store`, evidence Linux with the stand-in signer; the runs 50640540844 and 50669708563 of 20.12. checked in the Actions log) · 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS; never run against real GitHub secrets, AWS, the real release repo or the real portal)
 
 ## Purpose
 
@@ -188,6 +188,9 @@ release (only `test-freigabe.sh`).
   sets `ULTAR_OFFICE_BIN`, `ULTAR_OFFICE_RUNTIME`, `ULTAR_OFFICE_RUNTIME_LICENSES`: `build-apps.sh` packs
   `office-suite`, `build-release.sh` puts it into the desktop image and stops without it. A failed `office` stops
   `build`; for `components`, `models` and the phone it is skipped.
+* **Taking an app out of the store** (OFFEN-PLAN 2.16): input `remove` (app ids) of an `apps` delivery → environment
+  `ULTAR_STORE_REMOVE` of the build → `remove.list` in the staging and the upload, covered by its checksums and so by
+  the owner's approval → `publish-store.sh` does not carry those apps over (`portal-publish.md`). Not run on GitHub yet.
 * **Paths the portal serves:** `/store/v1/<file>`, `/v1/update/latest?channel&arch&edition`,
   `/v1/update/file/<id>` (only update bundles), `/downloads/releases.json`, `/downloads/<version>/<file>`,
   `/downloads/ultar-allowed-signers`. Only what a valid index names, with exactly its size (else 502); `ETag` =

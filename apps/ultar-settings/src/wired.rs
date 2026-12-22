@@ -128,6 +128,9 @@ pub const WIRED: &[(&str, &str)] = &[
     ("notifications.do_not_disturb", "shell"),
     // The phone shell follows the location switch (the desktop has no location source).
     ("privacy.location", "phone shell"),
+    // the camera service: off, no app gets pictures and `camera.prepare` says there is no
+    // camera; on, the person's per-app answers decide again (OFFEN-PLAN 11.12)
+    ("privacy.camera", "ultar-camerad"),
     // The on-screen keyboard (ultar-osk) follows these: when it appears (automatic without
     // a hardware keyboard, always, never; the accessibility switch shows it always), word
     // suggestions and autocorrect.
@@ -471,7 +474,6 @@ mod tests {
             "power.lid_action",
             "windows.snap_suggest",
             "workspaces.count",
-            "privacy.camera",
             "notifications.dnd_schedule.enabled",
             "dock.position",
             "datetime.timezone.automatic",
@@ -481,6 +483,9 @@ mod tests {
         // the displays and the account are followed as a whole
         assert!(takes_effect("display", "display.night_light.schedule"));
         assert!(takes_effect("account", "account.server"));
+        // the global camera switch has its consumer since 21.12.2026 (OFFEN-PLAN 11.12)
+        assert!(takes_effect("privacy", "privacy.camera"));
+        assert!(!takes_effect("privacy", "privacy.microphone"));
     }
 
     #[test]

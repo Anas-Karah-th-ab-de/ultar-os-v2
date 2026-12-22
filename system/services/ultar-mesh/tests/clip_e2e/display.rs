@@ -36,6 +36,8 @@ impl Display {
         std::thread::spawn(move || {
             let mut rights = RightsTable::default();
             rights.grant(ultar_service::effective_uid(), Rights::CLIPBOARD_BRIDGE);
+            // the test's lock screen runs as the same user
+            rights.grant(ultar_service::effective_uid(), Rights::LOCK_SCREEN);
             let config = Config {
                 rights,
                 cursor: false,
@@ -274,5 +276,53 @@ impl App {
             })
             .unwrap();
         std::thread::sleep(Duration::from_millis(100));
+    }
+}
+
+/// The lock screen of the device: locks the session and lifts the lock again (as the real
+/// lock screen does after the password).
+pub struct LockScreen {
+    client: Client,
+}
+
+impl LockScreen {
+    /// Shows the lock surface and locks the session.
+    pub fn lock(display: &Display) -> LockScreen {
+        let mut client = Client::connect(&display.socket, "test.lock").unwrap();
+        client
+            .send(&Request::CreateSurface {
+                surface: WINDOW,
+                role: Role::Lock,
+            })
+            .unwrap();
+        let configure = loop {
+            match client.next_event(Some(Duration::from_secs(10))).unwrap() {
+                Some(Event::Configure(c)) if c.surface == WINDOW => break c,
+                Some(_) => {}
+                None => panic!("no configure of the lock surface"),
+            }
+        };
+        draw(&mut client, &configure);
+        let locked = ultar_svckit::testkit::wait_until(Duration::from_secs(10), || {
+            display.run(|comp| comp.state.lock())
+        });
+        assert!(locked, "the session locked");
+        LockScreen { client }
+    }
+
+    /// Lifts the lock and gives the app window the focus back.
+    pub fn unlock(mut self, display: &Display) {
+        self.client
+            .send(&Request::Unlock { surface: WINDOW })
+            .unwrap();
+        let open = ultar_svckit::testkit::wait_until(Duration::from_secs(10), || {
+            let _ = self.client.next_event(Some(Duration::from_millis(20)));
+            !display.run(|comp| comp.state.locked())
+        });
+        assert!(open, "the session unlocked");
+        display.run(|comp| {
+            let first = comp.state.windows.first().map(|w| w.key);
+            first.map(|key| comp.state.focus_window(key))
+        });
     }
 }

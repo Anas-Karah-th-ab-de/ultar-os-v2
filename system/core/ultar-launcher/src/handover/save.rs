@@ -12,7 +12,11 @@ impl Handover {
         fd: &OwnedFd,
     ) -> Result<(File, SaveBeginReply), Refusal> {
         let place = self.chosen_by(caller, fd, false)?;
-        let dir = self.folder(&place.area, &place.folders)?;
+        if place.drive {
+            // a file of a drive was handed over for reading only
+            return Err(Refusal::Invalid);
+        }
+        let dir = self.folder_of(&place)?;
         let mut saves = lock(&self.saves);
         saves.open.retain(|old| {
             let same = old.caller == caller && old.place == place;
@@ -49,7 +53,7 @@ impl Handover {
             let found = open.position(|s| s.ticket == ticket && s.caller == caller);
             saves.open.swap_remove(found.ok_or(Refusal::Invalid)?)
         };
-        let dir = self.folder(&saving.place.area, &saving.place.folders)?;
+        let dir = self.folder_of(&saving.place)?;
         let copy = save_name(ticket);
         let saved = keep && Self::replace(&dir, &copy, &saving.place.name);
         if !saved {

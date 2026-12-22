@@ -196,6 +196,24 @@ fn unsaved_changes_survive_a_crash_and_are_offered_back() {
     b.loaded(p.clone(), file::open(&p)).unwrap();
     assert!(matches!(b.question(), Some(Ask::Recover(_))), "offered");
     assert_eq!(b.core.book.sheet().get(20, 0), "");
+    // Escape is no answer: the offer stays and is shown again, nothing is discarded
+    // (OFFEN-PLAN 11.1)
+    let ev = Event::Key {
+        key: Key::Escape,
+        modifiers: Modifiers::NONE,
+    };
+    let r = b.ui.handle(ev);
+    let mut actions = r.actions;
+    actions.extend(b.ui.take_actions());
+    b.actions(actions).unwrap();
+    if !r.consumed {
+        b.key(ev).unwrap();
+    }
+    assert!(matches!(b.question(), Some(Ask::Recover(_))), "still asked");
+    assert!(
+        b.ui.open_dialog_node().is_some(),
+        "the dialog is open again"
+    );
     let [ok, ..] = b.dialog_nodes();
     click(&mut b, ok.unwrap());
     assert_eq!(b.core.book.sheet().get(20, 0), "never saved");
