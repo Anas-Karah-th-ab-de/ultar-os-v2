@@ -249,7 +249,9 @@ resolution, scale, refresh rate.
   name another person – no bus message changed. Files: `person-<name>.toml` per person; `user-<--user>.toml`
   (`user-default.toml`) holds the values while nobody is signed in and is the **starting point**: a person without
   a file gets a copy of it, written at the next write (migration: nothing from before is lost; it also means a
-  person created later starts from these values). A switch takes back provisional own values of the person
+  person created later starts from these values). What the lock screen changes through `login.access` while a
+  person is signed in is stored for that person **and** in the default file (`Core::keep_for_sign_in`), so the
+  sign-in screen shows it again after a restart (found 22.12.2026 by `vmware-input` usb-xga). A switch takes back provisional own values of the person
   before (`pending_resolved` `Reverted`), applies and announces (`settings.changed`) every own value that differs,
   the derived theme included, and keeps the file of the person before in memory until its changes are written
   (`MAX_PARKED` = 16). A name that cannot be a file name counts as nobody. The history (`history.bin` format 2,

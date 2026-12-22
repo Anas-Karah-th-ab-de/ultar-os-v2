@@ -63,6 +63,19 @@ impl Core {
             .flatten()
     }
 
+    /// Keeps the value of `key` in effect also for the time while nobody is signed in: what
+    /// was switched on the sign-in screen is there again after a restart, before anybody
+    /// signed in. Only values of the person's scope; the device-wide ones are shared anyway.
+    pub fn keep_for_sign_in(&mut self, key: &str) -> Result<(), SettingsError> {
+        let registry = Arc::clone(&self.registry);
+        let found = registry.resolve(key)?;
+        if found.def.scope == Scope::User {
+            let value = self.effective(&found);
+            self.store.set_default(&found.key, value, &registry);
+        }
+        Ok(())
+    }
+
     /// Puts the own values of `person` into effect (`None`: nobody signed in; a name that
     /// cannot be a file name counts as nobody). Provisional changes of the person before are
     /// taken back without being kept; every value that differs is applied and announced

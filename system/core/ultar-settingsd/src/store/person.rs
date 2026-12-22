@@ -2,8 +2,11 @@
 //! files of the people not in front.
 
 use super::load::{load_file, Notices};
-use super::{person_file, FileContent, FileId, Notice, Store, StoreError, MAX_PARKED};
+use super::{
+    person_file, FileContent, FileId, Notice, Slot, Store, StoreError, MAX_PARKED, MAX_VALUES,
+};
 use crate::schema::{is_valid_segment, Registry};
+use crate::value::Value;
 use std::io;
 
 impl Store {
@@ -41,6 +44,32 @@ impl Store {
             self.schedule();
         }
         Ok(notices)
+    }
+
+    /// Stores a value in the default file, whoever is in front: it is the one read while
+    /// nobody is signed in. Returns `false` when it was stored already or the file is full.
+    pub fn set_default(&mut self, key: &str, value: Value, registry: &Registry) -> bool {
+        if self.names[FileId::User as usize] == self.default_name {
+            return self.set(Slot::User, key, value);
+        }
+        let name = self.default_name.clone();
+        if !self.parked.contains_key(&name) {
+            // what loading it finds was reported when the store was opened
+            let loaded = self.load_user(&name, registry, &mut Vec::new());
+            self.parked.insert(name.clone(), loaded);
+        }
+        let Some((content, dirty)) = self.parked.get_mut(&name) else {
+            return false;
+        };
+        let old = content.values.get(key);
+        if old == Some(&value) || (old.is_none() && content.values.len() >= MAX_VALUES) {
+            return false;
+        }
+        content.values.insert(key.to_owned(), value);
+        *dirty = true;
+        self.stats.changes += 1;
+        self.schedule();
+        true
     }
 
     /// Loads the user file `name`; a person's file that does not exist yet is a copy of the
