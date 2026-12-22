@@ -326,7 +326,8 @@ fn auth(
         .as_ref()
         .map_or(String::new(), |u| u.display_name.clone());
     let field = TextField::password(Label::key_with("dialog.auth.password", &[("user", &name)]))
-        .max_len(ultar_bus::messages::auth::MAX_SECRET);
+        .max_len(ultar_bus::messages::auth::MAX_SECRET)
+        .labelled();
     let field = view.ui.add(root, field)?;
     view.mark(field, Target::Password);
     let waiting = d.wrong_until.map_or(0, |t| t.saturating_sub(now_ms));

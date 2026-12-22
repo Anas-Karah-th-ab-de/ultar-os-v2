@@ -15,7 +15,6 @@ desk.apps.cat.system = System
 desk.apps.cat.tools = Werkzeuge
 desk.apps.categories = Kategorien
 desk.apps.details = Details im Store
-desk.apps.hint = Alphabetisch, ohne Artikel.
 desk.apps.keys.close = schließt es
 desk.apps.none = Keine passenden Apps
 desk.apps.pinned = In der Leiste
@@ -295,7 +294,10 @@ lock.media.pause = Pause
 lock.media.play = Wiedergabe
 lock.media.prev = Vorheriger Titel
 lock.notes = Benachrichtigungen
-lock.notes_hidden = {count} Benachrichtigungen · Inhalt verborgen
+lock.notes_hidden = {count ->
+    [one] 1 Benachrichtigung · Inhalt verborgen
+   *[other] {count} Benachrichtigungen · Inhalt verborgen
+}
 lock.password = Kennwort von {user}
 lock.password.hint = Kennwort
 lock.pin = PIN von {user}

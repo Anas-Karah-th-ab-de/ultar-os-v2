@@ -15,7 +15,6 @@ desk.apps.cat.system = System
 desk.apps.cat.tools = Tools
 desk.apps.categories = Categories
 desk.apps.details = Details in the Store
-desk.apps.hint = Alphabetical, the article is not counted.
 desk.apps.keys.close = closes it
 desk.apps.none = No matching apps
 desk.apps.pinned = In the bar
@@ -295,7 +294,10 @@ lock.media.pause = Pause
 lock.media.play = Play
 lock.media.prev = Previous track
 lock.notes = Notifications
-lock.notes_hidden = {count} notifications · content hidden
+lock.notes_hidden = {count ->
+    [one] 1 notification · content hidden
+   *[other] {count} notifications · content hidden
+}
 lock.password = Password of {user}
 lock.password.hint = Password
 lock.pin = PIN of {user}

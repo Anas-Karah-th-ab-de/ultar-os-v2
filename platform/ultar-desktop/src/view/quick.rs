@@ -76,6 +76,9 @@ fn add_tile(view: &mut View, row: NodeId, tile: &Tile, svc: &Services) -> Result
     if tile.id.has_list() {
         split = split.more(Label::key(format!("{}.choose", tile.id.name_key())));
     }
+    if matches!(tile.avail, Avail::Disabled(_)) {
+        split = split.unavailable();
+    }
     let nodes = split.add(&mut view.ui, row)?;
     view.mark(nodes.toggle, Target::Tile(tile.id));
     // A tile that cannot switch now stays operable: a click opens its page or its place
@@ -192,25 +195,29 @@ fn output_reason(d: &Desktop) -> Option<&'static str> {
 fn footer(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
     view.ui
         .add(card, Brick::new(BrickKind::Rule, Label::data("")))?;
-    let flex = Flex::row()
-        .main(MainAlign::SpaceBetween)
-        .cross(CrossAlign::Center);
-    let row = view.ui.add(card, flex)?;
-    match d.values.battery {
-        Some((percent, _)) => {
-            let label = Label::key_with("desk.qs.battery", &[("percent", &percent.to_string())]);
-            let b = Button::new(label)
-                .variant(ButtonVariant::Quiet)
-                .icon(IconId::Battery);
-            let id = view.ui.add(row, b)?;
-            view.mark(id, Target::Battery);
-        }
-        None => {
-            view.ui.add(row, Flex::row())?;
-        }
+    let row = if d.values.battery.is_some() {
+        let flex = Flex::row()
+            .main(MainAlign::SpaceBetween)
+            .cross(CrossAlign::Center);
+        view.ui.add(card, flex)?
+    } else {
+        card
+    };
+    if let Some((percent, _)) = d.values.battery {
+        let label = Label::key_with("desk.qs.battery", &[("percent", &percent.to_string())]);
+        let b = Button::new(label)
+            .variant(ButtonVariant::Quiet)
+            .icon(IconId::Battery);
+        let id = view.ui.add(row, b)?;
+        view.mark(id, Target::Battery);
     }
-    let extra = view.ui.add(row, Flex::row().gap(Space::S4))?;
-    extra_actions(view, extra, d)?;
+    // Without a battery there is nothing to put beside the further buttons: they join the
+    // row of actions instead of standing alone in a row of their own.
+    let battery = d.values.battery.is_some();
+    if battery {
+        let extra = view.ui.add(row, Flex::row().gap(Space::S4))?;
+        extra_actions(view, extra, d, false)?;
+    }
     // The row of actions, each with its name under its symbol (UI plan §3.4).
     let actions = view.ui.add(card, Flex::row().gap(Space::S4))?;
     let items = [
@@ -238,6 +245,9 @@ fn footer(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         view.mark(id, target);
         named_button(view, id, key, reason)?;
     }
+    if !battery {
+        extra_actions(view, actions, d, true)?;
+    }
     Ok(())
 }
 
@@ -260,14 +270,28 @@ fn named_button(
 /// the accessibility button (while `accessibility.show_in_bar` is on). The
 /// accessibility button opens Settings > Accessibility; without the launcher it
 /// is disabled with the reason, like the Settings button beside it.
-fn extra_actions(view: &mut View, actions: NodeId, d: &Desktop) -> Result<(), UiError> {
-    let spark = IconButton::new(IconId::Spark, Label::key("desk.qs.assistant"));
-    let id = view.ui.add(actions, spark)?;
+fn extra_actions(
+    view: &mut View,
+    actions: NodeId,
+    d: &Desktop,
+    tiles: bool,
+) -> Result<(), UiError> {
+    let add = |view: &mut View, icon: IconId, key: &'static str| -> Result<NodeId, UiError> {
+        if tiles {
+            let button = Button::new(Label::key(key))
+                .variant(ButtonVariant::Quiet)
+                .icon(icon)
+                .tile();
+            view.ui.add_sized(actions, button, Sizing::grow(1))
+        } else {
+            view.ui.add(actions, IconButton::new(icon, Label::key(key)))
+        }
+    };
+    let id = add(view, IconId::Spark, "desk.qs.assistant")?;
     view.mark(id, Target::Assistant);
     named_button(view, id, "desk.qs.assistant", None)?;
     if d.values.show_in_bar {
-        let access = IconButton::new(IconId::Access, Label::key("desk.qs.access"));
-        let id = view.ui.add(actions, access)?;
+        let id = add(view, IconId::Access, "desk.qs.access")?;
         view.mark(id, Target::AccessSettings);
         let reason = (!d.presence.launcher).then_some("desk.reason.no_launcher");
         named_button(view, id, "desk.qs.access", reason)?;

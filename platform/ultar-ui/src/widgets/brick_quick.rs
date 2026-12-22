@@ -17,8 +17,10 @@ const STRONG: TextSpec = TextSpec::new(TypeSize::S15)
     .overflow(crate::text::Overflow::Ellipsis);
 
 /// Fill and edge of a quick tile (the shape of the whole tile).
-pub(super) fn quick_shape(p: &mut Painter<'_>, shape: Rect, v: &Visual, on: bool) {
-    let (base, fg, edge) = if on {
+pub(super) fn quick_shape(p: &mut Painter<'_>, shape: Rect, v: &Visual, on: bool, off: bool) {
+    let (base, fg, edge) = if off {
+        (ColorRole::Ground, ColorRole::TextMuted, ColorRole::Line)
+    } else if on {
         (
             ColorRole::Accent,
             ColorRole::OnAccent,
@@ -28,7 +30,7 @@ pub(super) fn quick_shape(p: &mut Painter<'_>, shape: Rect, v: &Visual, on: bool
         (ColorRole::Raised, ColorRole::Text, ColorRole::ControlBorder)
     };
     let base_color = p.color(base);
-    let fill = if on {
+    let fill = if on && !off {
         style::filled(base_color, p.color(fg), v)
     } else if v.pressed {
         p.color(ColorRole::Line)
@@ -43,7 +45,7 @@ pub(super) fn quick_shape(p: &mut Painter<'_>, shape: Rect, v: &Visual, on: bool
 }
 
 /// The "choose" part at the end of a quick tile.
-pub(super) fn paint_more(p: &mut Painter<'_>, rect: Rect, v: &Visual, on: bool) {
+pub(super) fn paint_more(p: &mut Painter<'_>, rect: Rect, v: &Visual, (on, off): (bool, bool)) {
     let direction = p.env().direction;
     let reach = Space::S12.points();
     let mut wide = rect;
@@ -55,9 +57,11 @@ pub(super) fn paint_more(p: &mut Painter<'_>, rect: Rect, v: &Visual, on: bool) 
         Rect::new(wide.x, wide.y, wide.w + reach, wide.h)
     };
     let saved = p.clip(rect);
-    quick_shape(p, shape, v, on);
+    quick_shape(p, shape, v, on, off);
     p.restore_clip(saved);
-    let edge = p.color(if on {
+    let edge = p.color(if off {
+        ColorRole::Line
+    } else if on {
         ColorRole::AccentText
     } else {
         ColorRole::ControlBorder
@@ -76,7 +80,9 @@ pub(super) fn paint_more(p: &mut Painter<'_>, rect: Rect, v: &Visual, on: bool) 
         );
     };
     line(p, edge);
-    let fg = p.color(if on {
+    let fg = p.color(if off {
+        ColorRole::TextMuted
+    } else if on {
         ColorRole::OnAccent
     } else {
         ColorRole::Text
@@ -96,7 +102,7 @@ pub(super) fn paint_quick(
     cx: &PaintCx<'_>,
     rect: Rect,
     v: &Visual,
-    (label, icon, state, on, joined): (&Label, IconId, &Label, bool, bool),
+    (label, icon, state, (on, joined, off)): (&Label, IconId, &Label, (bool, bool, bool)),
 ) {
     let direction = p.env().direction;
     let body = rect;
@@ -108,9 +114,11 @@ pub(super) fn paint_quick(
         Rect::new(rect.x, rect.y, rect.w + reach, rect.h)
     };
     let saved = p.clip(rect);
-    quick_shape(p, shape, v, on);
+    quick_shape(p, shape, v, on, off);
     p.restore_clip(saved);
-    let fg = p.color(if on {
+    let fg = p.color(if off {
+        ColorRole::TextMuted
+    } else if on {
         ColorRole::OnAccent
     } else {
         ColorRole::Text

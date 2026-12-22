@@ -10,20 +10,9 @@ use ultar_ui::geom::Size;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Sizing};
 use ultar_ui::tokens::ColorRole;
 use ultar_ui::ui::UiError;
-use ultar_ui::widgets::{Brick, BrickKind, Label};
 
-/// Share of the shorter screen side the logo takes (like the first desktop).
-const SHARE: f32 = 0.34;
-/// Largest logo width in points.
-const MAX_WIDTH: f32 = 420.0;
-
-/// Width of the background's logo on a screen (points).
-pub fn logo_width(screen: Size) -> u16 {
-    (screen.w.min(screen.h) * SHARE).clamp(0.0, MAX_WIDTH) as u16
-}
-
-/// Builds the background for the whole screen; the logo stands in the middle of what the
-/// bar (and the dock) leave free, the shortcuts in that area from their corner.
+/// Builds the background for the whole screen; a calm ground (the product, not
+/// its maker, owns the desktop), the shortcuts in what the bar and the dock leave free.
 pub fn build(
     d: &Desktop,
     look: Look,
@@ -43,8 +32,7 @@ pub fn build(
     };
     ui.set_root_flex(Flex::column().cross(CrossAlign::Stretch));
     let root = ui.root();
-    // Room of the bar and the dock above and below; the logo centred in what is left, the
-    // shortcuts over it.
+    // Room of the bar and the dock above and below; the shortcuts in what is left.
     ui.add_sized(root, Flex::column(), Sizing::AUTO.with_height(top))?;
     // The overlay's own placement holds the system display: the top corner opposite the
     // icons.
@@ -55,18 +43,6 @@ pub fn build(
     };
     let area = ui.add_sized(root, Flex::stack().main(opposite), Sizing::grow(1))?;
     ui.add_sized(root, Flex::column(), Sizing::AUTO.with_height(bottom))?;
-    let middle = Flex::column()
-        .main(MainAlign::Center)
-        .cross(CrossAlign::Center);
-    let middle = ui.add_sized(area, middle, Sizing::grow(1))?;
-    let logo = Brick::new(
-        BrickKind::Logo {
-            width: logo_width(screen),
-            quiet: true,
-        },
-        Label::key("brand.label.logo"),
-    );
-    ui.add(middle, logo)?;
     let mut view = View::new(ui);
     let height = (screen.h - top - bottom).max(0.0);
     super::desk::shortcuts(&mut view, area, d, (look, height), tr)?;
@@ -81,9 +57,7 @@ mod tests {
     use ultar_ui::tokens::ThemeKind;
 
     #[test]
-    fn the_logo_follows_the_screen_and_stays_moderate() {
-        assert_eq!(logo_width(Size::new(1280.0, 800.0)), 272);
-        assert_eq!(logo_width(Size::new(3840.0, 2160.0)), 420);
+    fn the_shortcuts_follow_what_is_installed() {
         let tr = crate::i18n::translator(Lang::En).expect("catalogs");
         let look = Look::new(Lang::En, ThemeKind::Dark);
         let mut d = Desktop::new(Lang::En);

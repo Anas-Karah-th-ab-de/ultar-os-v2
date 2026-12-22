@@ -15,7 +15,6 @@ desk.apps.cat.system = النظام
 desk.apps.cat.tools = الأدوات
 desk.apps.categories = الفئات
 desk.apps.details = التفاصيل في المتجر
-desk.apps.hint = مرتّبة أبجدياً دون «ال».
 desk.apps.keys.close = يغلقها
 desk.apps.none = لا توجد تطبيقات مطابقة
 desk.apps.pinned = في الشريط
@@ -295,7 +294,14 @@ lock.media.pause = إيقاف مؤقت
 lock.media.play = تشغيل
 lock.media.prev = المقطع السابق
 lock.notes = الإشعارات
-lock.notes_hidden = {count} إشعار · المحتوى مخفي
+lock.notes_hidden = {count ->
+    [zero] لا إشعارات
+    [one] إشعار واحد · المحتوى مخفي
+    [two] إشعاران · المحتوى مخفي
+    [few] {count} إشعارات · المحتوى مخفي
+    [many] {count} إشعارًا · المحتوى مخفي
+   *[other] {count} إشعار · المحتوى مخفي
+}
 lock.password = كلمة مرور {user}
 lock.password.hint = كلمة المرور
 lock.pin = الرمز PIN لـ {user}
