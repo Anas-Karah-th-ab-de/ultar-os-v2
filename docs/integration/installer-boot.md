@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -210,7 +210,11 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      ciphertext, with a key derived from the master key (`system/core/ultar-integritaet`). Layout behind the LUKS2
      metadata: sector 0 a head (`ULTINT01`, usable sectors, HMAC), then groups of 16 data sectors and one mark sector
      with two marks per data sector (new and previous): a write puts the mark sector first, then the data, so a power
-     cut in between leaves the old data readable without a journal; 1/17 ≈ 5.9 % of the space. The kernel
+     cut in between leaves the old data readable without a journal (there is no flush between the two: a disk with a
+     volatile write cache may swap them, then a sector not yet confirmed by `fsync` is unreadable, never silently wrong);
+     since head version 2 (2026-12-22) the tweak of a data sector lies outside every segment without checksums, so the
+     ciphertext reads only together with its head and marks (version 1, laboratory images of 21/22 December, is still read);
+     data and marks of up to 15 groups are read with one command, writes stay mark, then data, per group; 1/17 ≈ 5.9 % of the space. The kernel
      (`crypt.rs`) finds the head when `/data` is opened (TPM or passphrase), checks every mark before decrypting,
      refuses a changed sector with `EIO`, logs `[integritaet] /data: Block N veraendert` and counts it in
      `/proc/ultar/integritaet`; a head that does not verify keeps `/data` closed (`EKEYREJECTED`). The installer
@@ -220,12 +224,13 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      volume any more (`ultar-luks decrypt` reads it); resetting a sector by exactly one write, resetting the whole
      partition, or emptying a mark entry (the sector then reads as zeros) is not detected; two power cuts between
      mark and data of the same sector make it unreadable (false alarm, never silent). Older installations without the
-     head stay as they are. Tests: `ultar-integritaet` (8, with power cut and replay), `ultar-luks` `pruefsumme`,
+     head stay as they are. Tests: `ultar-integritaet` (15, with power cut and replay), `ultar-luks` `pruefsumme`,
      installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
      a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
      build server: block 12946 refused and counted; 32 MiB written with `fsync` 6.90 s with / 5.66 s without (+22 %),
      read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device; runs under KVM
-     on 2026-12-22, 32 MiB: written 1.22 s / 0.65 s (+88 %), read 0.94 s / 0.69 s (+36 %)).
+     on 2026-12-22, 32 MiB, before the reads in one piece: written 1.22 s / 0.65 s (+88 %), read 0.94 s / 0.69 s
+     (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely; not measured since).
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
