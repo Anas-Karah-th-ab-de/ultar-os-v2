@@ -33,7 +33,9 @@ impl MeshService {
                 Some((id, effects)) => {
                     // a little less than the caller waits: it gets "no answer", not a time-out
                     let wait = Duration::from_millis(BROWSE_WAIT_MS.saturating_sub(1000));
-                    self.waiting.browse.insert(id, (request, Instant::now() + wait));
+                    self.waiting
+                        .browse
+                        .insert(id, (request, Instant::now() + wait));
                     self.act(effects, bus);
                 }
                 None => {
