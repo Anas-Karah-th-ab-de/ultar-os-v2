@@ -20,6 +20,7 @@
 
 use crate::arena::{Ring, PAGE};
 use crate::geraete::{known, Usb, UsbDevice};
+use crate::ton_rueck::{Fb, FB_SLOT, FB_TDS};
 use crate::xhci::Controller;
 use std::collections::VecDeque;
 use std::io;
@@ -33,10 +34,10 @@ use ultar_usbtreiber::{iso_interval, trb, Event};
 
 /// Isochronous transfer block; its flags: interrupt on completion, interrupt on a short packet,
 /// start as soon as possible.
-const TRB_ISOCH: u32 = 5;
-const IOC: u32 = 1 << 5;
-const ISP: u32 = 1 << 2;
-const SIA: u32 = 1 << 31;
+pub(crate) const TRB_ISOCH: u32 = 5;
+pub(crate) const IOC: u32 = 1 << 5;
+pub(crate) const ISP: u32 = 1 << 2;
+pub(crate) const SIA: u32 = 1 << 31;
 /// Transfers queued per direction while the node is open (at full speed 32 ms of sound).
 const TDS: usize = 32;
 /// Most pages of packets per direction.
@@ -51,31 +52,6 @@ const SAMPLING_FREQ: u16 = 0x0100;
 /// Completion codes: ring underrun (playing), ring overrun (recording).
 const UNDERRUN: u32 = 14;
 const OVERRUN: u32 = 15;
-/// Feedback transfers queued, and the bytes each has in the feedback page.
-const FB_TDS: usize = 8;
-const FB_SLOT: usize = 64;
-
-/// The feedback endpoint of an asynchronous output.
-struct Fb {
-    dci: u32,
-    ring: Ring,
-    page: usize,
-    packet: usize,
-    high_speed: bool,
-    /// Queued transfers `(address of the block, slot)`.
-    inflight: VecDeque<(u64, usize)>,
-}
-
-impl Fb {
-    fn arm(&mut self, c: &Controller, i: usize) {
-        let at = self.page + i * FB_SLOT;
-        let control = TRB_ISOCH << 10 | IOC | ISP | SIA;
-        let t = self
-            .ring
-            .push(&c.a, (c.a.addr(at), self.packet as u32, control));
-        self.inflight.push_back((t, i));
-    }
-}
 /// Sound cards served per controller (the kernel's bridge has four USB places in all).
 pub(crate) const MAX_CARDS: u8 = 4;
 

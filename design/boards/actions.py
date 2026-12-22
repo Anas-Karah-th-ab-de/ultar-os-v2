@@ -275,7 +275,6 @@ ACTIONS = {
  'camera.record': ('Starts or stops the video. The first time, the system asks whether the camera may use the microphone.', '4.1c'),
  'perm.allow': ('System question: allows the app this right; it can be taken back in Settings › Apps.', '4.1c'),
  'perm.deny': ('System question: refuses; the video is recorded without sound and the app says so.', '4.1c'),
- 'assistant.back': ('Returns to Settings › Assistant (Alt+Left; in Arabic the arrow points right).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
  'assistant.memory.edit': ('Turns this note or task into a text field with Save and Cancel (agent.memory_edit, one line).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
  'assistant.memory.field': ('The text of the note or task, one line, at most 400 bytes (MAX_ENTRY of agent.memory_edit).', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026
  'assistant.memory.save': ('Saves the changed line; the list shows it at once.', N),  # OFFEN-PLAN 5.3a, board approved 21.12.2026

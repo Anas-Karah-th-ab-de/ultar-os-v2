@@ -1664,12 +1664,6 @@ impl = "platform/ultar-desktop/src/dialog/view.rs, platform/ultar-mobile/src/dia
 test = "platform/ultar-desktop/tests/mic_question.rs, platform/ultar-mobile/tests/dialog_clicks.rs"
 boards = "CameraMic:1, CompactCameraMic:1"
 note = "the board shows \"Don't allow\" with the accessible name \"Don't allow: video without sound\"; the button shows the whole name"
-[action."assistant.back"]
-status = "different"
-impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
-test = "apps/ultar-settings/tests/flows.rs"
-boards = "HelperFlows:1"
-note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
 [action."assistant.flow.new"]
 status = "different"
 impl = "apps/ultar-settings (src/view/flows.rs, src/update/flows.rs)"
@@ -1714,9 +1708,9 @@ boards = "HelperFlows:1"
 note = "click proven (OFFEN-PLAN 5.10); the board's geometry is not compared yet (no manifest test for HelperFlows)"
 [action."assistant.back"]
 status = "ok"
-impl = "apps/ultar-settings/src/view/memory.rs + update/memory.rs"
-test = "apps/ultar-settings/tests/memory.rs"
-boards = "CompactHelperMemory:1, HelperMemory:1"
+impl = "apps/ultar-settings/src/view/{memory,flows}.rs + update/{memory,flows}.rs"
+test = "apps/ultar-settings/tests/{memory,flows}.rs"
+boards = "CompactHelperMemory:1, HelperFlows:1, HelperMemory:1"
 note = "click proven (button and Alt+arrow); geometry not yet in the board manifests (tools/design-conformance/make_board_manifest.py)"
 [action."assistant.memory.edit"]
 status = "ok"
