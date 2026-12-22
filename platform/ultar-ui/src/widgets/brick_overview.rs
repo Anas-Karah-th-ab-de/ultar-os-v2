@@ -295,7 +295,7 @@ fn workspace_label(
     let scale = p.env().scale;
     let (tw, th) = (text.width / scale, text.height / scale);
     let mark = if chosen {
-        size::ICON + Space::S4.points()
+        size::ICON_SMALL + Space::S4.points()
     } else {
         0.0
     };
@@ -308,17 +308,17 @@ fn workspace_label(
     );
     let direction = p.env().direction;
     if chosen {
-        let glyph = style::take_start(&mut line, size::ICON, direction);
+        let glyph = style::take_start(&mut line, size::ICON_SMALL, direction);
         let glyph = Rect::new(
             glyph.x,
-            glyph.y + (th - size::ICON) / 2.0,
-            size::ICON,
-            size::ICON,
+            glyph.y + (th - size::ICON_SMALL) / 2.0,
+            size::ICON_SMALL,
+            size::ICON_SMALL,
         );
         p.icon(
             IconId::Check,
             glyph,
-            size::ICON,
+            size::ICON_SMALL,
             QuarterTurns::None,
             fg,
         );
