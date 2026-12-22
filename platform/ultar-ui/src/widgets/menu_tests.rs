@@ -45,3 +45,39 @@ fn limits_levels_and_stepping() {
     assert_eq!(fit(5.0, 0.0, 3.0), 3.0);
     assert_eq!(fit(5.0, 8.0, 3.0), 8.0);
 }
+
+#[test]
+fn a_row_of_buttons_steps_over_disabled_ones_and_holds_plain_commands_only() {
+    let row = item(1).row(vec![item(2).disabled(), item(3), item(4)]);
+    let menu = Menu::new(vec![item(0), row.clone()]);
+    assert!(menu.within_limits());
+    assert_eq!(
+        menu.step_part(1, None, true),
+        Some(1),
+        "the disabled first is skipped"
+    );
+    assert_eq!(menu.step_part(1, Some(1), true), Some(2));
+    assert_eq!(
+        menu.step_part(1, Some(2), true),
+        None,
+        "no wrap past the end"
+    );
+    assert_eq!(
+        menu.step_part(1, Some(1), false),
+        None,
+        "only a disabled one before"
+    );
+    assert_eq!(
+        menu.step_part(0, None, true),
+        None,
+        "a plain item has no buttons"
+    );
+    let nested = item(1).row(vec![item(2).row(vec![item(3)])]);
+    assert!(!Menu::new(vec![nested]).within_limits());
+    let with_sub = row.clone().submenu(Menu::new(vec![item(9)]));
+    assert!(!Menu::new(vec![with_sub]).within_limits());
+    let wide = item(1).row((0..=MAX_ROW_PARTS as u32).map(item).collect());
+    assert!(!Menu::new(vec![wide]).within_limits());
+    let sign = item(5).sign(Label::data("+"));
+    assert_eq!(sign.sign, Some(Label::data("+")));
+}

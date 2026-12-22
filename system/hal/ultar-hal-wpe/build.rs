@@ -24,7 +24,7 @@ fn pkg_config(what: &str) -> Result<Vec<String>, String> {
 fn build() -> Result<(), String> {
     let mut build = cc::Build::new();
     build
-        .files(["shim/uw.c", "shim/uw_platform.c"])
+        .files(["shim/uw.c", "shim/uw_platform.c", "shim/uw_page.c"])
         .std("gnu11")
         .warnings(true)
         .extra_warnings(true);

@@ -77,6 +77,15 @@ pub enum Change {
         /// Whether its data stays.
         keep_data: bool,
     },
+    /// "Show all data" of the separated areas in Files (OFFEN-PLAN 9.5, B34).
+    ShowAll,
+    /// Sharing a folder of the person with an app from another system (OFFEN-PLAN 9.5).
+    ShareFolder {
+        /// The app.
+        app: String,
+        /// The folder's name (data).
+        folder: String,
+    },
 }
 
 impl Change {
@@ -107,6 +116,11 @@ impl Change {
                 };
                 ActionSubject::new(kind, &[("app", app)])
             }
+            Self::ShowAll => ActionSubject::new("launcher.confirm.places_all", &[]),
+            Self::ShareFolder { app, folder } => ActionSubject::new(
+                "launcher.confirm.share_folder",
+                &[("folder", folder), ("app", app)],
+            ),
         }
     }
 

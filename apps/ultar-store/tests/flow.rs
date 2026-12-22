@@ -245,7 +245,8 @@ fn search_flow_from_typing_to_app_page_and_back() {
     let hits = ultar_store::update::visible_results(&s.store);
     assert!(hits.iter().any(|h| h.app.id == "coder"), "{hits:?}");
     let cmds = s.click(&StoreAction::Open("coder".into()));
-    assert!(cmds.is_empty());
+    // Coder is installed: its page asks the launcher for its versions (OFFEN-PLAN 2.13)
+    assert_eq!(cmds, vec![Command::History("coder".into())]);
     assert_eq!(s.store.area, Area::AppPage);
     s.rebuild();
     s.click(&StoreAction::Back);

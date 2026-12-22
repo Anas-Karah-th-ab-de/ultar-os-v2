@@ -32,7 +32,7 @@ use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_installer_ui::engine::{inspect, write};
 use ultar_installer_ui::ports::{BusDevices, FolderStore};
-use ultar_installer_ui::wizard::Wizard;
+use ultar_installer_ui::wizard::{Step, Wizard};
 use ultar_installer_ui::{Exit, InstallerApp};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
@@ -216,8 +216,13 @@ fn report_line(app: &InstallerApp) -> String {
             "on".to_owned()
         }
     });
+    // within step 8 the assistant's pages (boards InstallerModelTier, InstallerModelSource)
+    let page = match app.model.wizard.prefs.assistant.page {
+        Some(page) if app.model.wizard.step == Step::Components => format!("{page:?}"),
+        _ => String::new(),
+    };
     format!(
-        "[installer-ui] step={:?} focus={} next={}",
+        "[installer-ui] step={:?}{page} focus={} next={}",
         app.model.wizard.step,
         focus.as_deref().unwrap_or("-"),
         next.as_deref().unwrap_or("-")
@@ -320,6 +325,18 @@ fn remote(o: &Options) -> Option<bool> {
     let source = o.source.clone()?;
     say(&format!("[installer-ui] remote: spec {}", path.display()));
     let result = ultar_installer_ui::headless::read_spec(&path)
+        .inspect(|_| {
+            // the clear-text password leaves the medium as soon as it is in memory (register N-16)
+            match ultar_installer_ui::headless::scrub_spec(&path) {
+                Ok(n) => say(&format!(
+                    "[installer-ui] remote: password line(s) overwritten on the medium: {n}"
+                )),
+                Err(e) => say(&format!(
+                    "[installer-ui] remote: password not overwritten on the medium: {}",
+                    e.kind()
+                )),
+            }
+        })
         .and_then(|text| {
             ultar_installer_ui::headless::Spec::parse(&text).map_err(|e| format!("spec: {e}"))
         })

@@ -44,7 +44,8 @@ pub const MAX_NAME_QUEUE: usize = 16;
 /// How the host is set up.
 #[derive(Clone, Debug)]
 pub struct Config {
-    /// Our IO capability (Ultar: display + yes/no through the system dialog).
+    /// Our IO capability (Ultar: display, yes/no and typing a number through the system
+    /// dialog; BR/EDR knows no keyboard+display and gets display + yes/no).
     pub io: Io,
     /// Accept LE pairing requests from centrals (only the test peripheral).
     pub pairable_le: bool,
@@ -57,7 +58,7 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            io: Io::DisplayYesNo,
+            io: Io::KeyboardDisplay,
             pairable_le: false,
             advertise: None,
             le_active: true,
@@ -153,7 +154,12 @@ pub enum Cmd {
     Forget(Addr),
     /// The answer to [`Up::Ask`].
     Answer { token: u32, accept: bool },
+    /// The number the person typed for [`Ask::Type`] (six digits; more is no answer).
+    Typed { token: u32, passkey: u32 },
 }
+
+/// Pairings and connections asked for while one runs, kept in turn at most.
+pub const MAX_WANTS: usize = 4;
 
 /// Why a command was not taken.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -253,6 +259,11 @@ pub struct Host {
     /// Controller version (HCI version, manufacturer), once read.
     pub version: Option<(u8, u16)>,
     pub(crate) want: Option<(Addr, Want, u64)>,
+    /// BR/EDR: a device that only shows a number, so the person types it here: our IO
+    /// capability for it is "keyboard"; `true`: the pairing is started again with it.
+    pub(crate) type_for: Option<(Addr, bool)>,
+    /// Wishes that wait for the running one (several devices paired one after the other).
+    pub(crate) queued: VecDeque<(Addr, Want)>,
     pub(crate) next_token: u32,
 }
 
@@ -285,6 +296,8 @@ impl Host {
             name_busy: None,
             version: None,
             want: None,
+            type_for: None,
+            queued: VecDeque::new(),
             next_token: 0,
         };
         h.init();
@@ -447,6 +460,7 @@ impl Host {
                 self.up.push(Up::Changed);
             }
             Cmd::Answer { token, accept } => self.answer(token, accept),
+            Cmd::Typed { token, passkey } => self.typed(token, passkey),
         }
         Ok(())
     }
@@ -542,10 +556,7 @@ impl Host {
         }
     }
 
-    fn begin(&mut self, a: Addr, want: Want) -> Result<(), Refusal> {
-        if self.want.is_some() {
-            return Err(Refusal::Busy);
-        }
+    pub(crate) fn begin(&mut self, a: Addr, want: Want) -> Result<(), Refusal> {
         // No bond and no link that would end in nothing (the person would see "paired" or
         // "connected" and hear no sound).
         let usable = match self.devices.get(&a) {
@@ -560,6 +571,16 @@ impl Host {
             (None, Some(b)) => b.le,
             (None, None) => return Err(Refusal::Unknown),
         };
+        if let Some((now, _, _)) = self.want {
+            // another one runs: this one waits its turn (the person paired a keyboard and,
+            // meanwhile, asks for the mouse)
+            let known = now == a || self.queued.iter().any(|q| q.0 == a);
+            if known || self.queued.len() >= MAX_WANTS {
+                return Err(Refusal::Busy);
+            }
+            self.queued.push_back((a, want));
+            return Ok(());
+        }
         if let Some(l) = self
             .links
             .iter()
@@ -636,6 +657,20 @@ impl Host {
             }
         }
         self.link_timeouts();
+        self.next_want();
+    }
+
+    /// The next waiting wish, once none runs; one that cannot start ends as a failed pairing.
+    fn next_want(&mut self) {
+        while self.want.is_none() {
+            let Some((a, w)) = self.queued.pop_front() else {
+                return;
+            };
+            if self.begin(a, w).is_err() && w == Want::Pair {
+                let reason = super::smp::reason::UNSPECIFIED;
+                self.up.push(Up::Paired { addr: a, reason });
+            }
+        }
     }
 
     /// When [`Host::tick`] has something to do next (ms on the clock it is given): an
@@ -658,6 +693,8 @@ impl Host {
         }
         if let Some((_, _, t)) = self.want {
             due.push(t + CONNECT_MS);
+        } else if !self.queued.is_empty() {
+            due.push(self.now);
         }
         due.extend(
             self.links
@@ -668,6 +705,7 @@ impl Host {
     }
 
     pub(crate) fn finish_want(&mut self, a: &Addr, reason: u8) {
+        self.type_for = self.type_for.filter(|t| t.0 != *a);
         if let Some((w, kind, _)) = self.want {
             if w == *a {
                 self.want = None;

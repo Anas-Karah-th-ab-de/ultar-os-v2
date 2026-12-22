@@ -152,7 +152,13 @@ pub fn fingerprint(s: &State) -> String {
         .other
         .as_ref()
         .map(|d| (&d.pane.folder, d.at_start, &d.pane.selected, d.pane.look));
-    format!("{:?}{}{:?}", tab_folders(s), current(s), other)
+    // the page, the preview pane and the search scope change the tree too
+    let over = (
+        s.sides.over.page,
+        s.sides.over.preview,
+        s.sides.over.everywhere,
+    );
+    format!("{:?}{}{:?}{:?}", tab_folders(s), current(s), other, over)
 }
 
 /// Shows or hides the second side; it starts on the folder in front.

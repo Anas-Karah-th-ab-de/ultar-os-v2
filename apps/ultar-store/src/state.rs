@@ -49,6 +49,8 @@ pub enum OpKind {
     Update,
     /// Removing (kept data or not is remembered by the caller).
     Remove,
+    /// Going back to the version before the last update (`store.rollback.confirm`).
+    Rollback,
 }
 
 impl OpKind {
@@ -58,6 +60,7 @@ impl OpKind {
             Self::Install => "store.app.install",
             Self::Update => "store.app.update",
             Self::Remove => "store.app.remove",
+            Self::Rollback => "store.app.rollback",
         }
     }
 }
@@ -202,9 +205,9 @@ pub struct Store {
     pub back_to: Option<Area>,
     /// The chosen category on the Categories page.
     pub category: Option<String>,
-    /// The app whose removal is waiting for the user's answer (keep or
-    /// delete the data); drives the confirmation dialog.
-    pub pending_remove: Option<String>,
+    /// The questions of the app page (removal, going back) and the versions of the open
+    /// app; drive the confirmation dialogs and the card "Versions".
+    pub page: crate::versions::PageAsks,
     /// Current search query.
     pub query: String,
     /// Which page state is shown (loading / ready / offline / error).
@@ -244,7 +247,7 @@ impl Store {
             update_queue: Vec::new(),
             last_error: None,
             log_saved: None,
-            pending_remove: None,
+            page: crate::versions::PageAsks::default(),
             chosen: Vec::new(),
         }
     }

@@ -231,7 +231,11 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
   `rustybuzz` unmaintained). Remove an entry as soon as a fixed version can be used.
 * `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate against the allowed
   list (our own crates carry no licence field and are skipped) and writes a CycloneDX 1.5 SBOM
-  (`out/supply-chain/ultar-os.cdx.json`).
+  (`out/supply-chain/ultar-os.cdx.json`). The kernel and the loader are workspaces of their own: every crate of
+  their default build is checked too, ours included, so no GPL crate can be linked in.
+* `tools/release/check-kern-gpl.sh`: the shipped kernel carries the mark `ULTAR-KENNUNG:DISPLAYLINK=AUS`. The
+  DisplayLink driver (`drivers/kernel/dl3`, GPL-2.0-only) is compiled only with the cargo feature `displaylink`,
+  for a laboratory kernel that is not given to others (`KERN_FEATURES=displaylink scripts/build-kern.sh`).
 * The results (JSON of cargo-deny, the SBOM, the licence list) are kept as the artifact
   `supply-chain` for 90 days, also when the job succeeds. The kernel, installer and VMware jobs keep
   their text protocols for every run (14 days); screenshots only when a job fails.

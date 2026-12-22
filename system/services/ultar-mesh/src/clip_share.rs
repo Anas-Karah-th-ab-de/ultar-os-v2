@@ -111,14 +111,19 @@ impl Node {
             return Vec::new();
         }
         self.clip.noticed = Some(now);
-        let from_name = self
-            .links
+        let from_name = self.peer_name(peer);
+        vec![Effect::ClipNotice { from_name }]
+    }
+
+    /// The name of the device `peer` (its id) as it says it or as it was paired; empty when
+    /// unknown.
+    pub fn peer_name(&self, peer: &str) -> String {
+        self.links
             .get(peer)
             .and_then(|l| l.device.as_ref())
             .map(|d| d.name.clone())
             .or_else(|| self.trust.get(peer).map(|p| p.name.clone()))
-            .unwrap_or_default();
-        vec![Effect::ClipNotice { from_name }]
+            .unwrap_or_default()
     }
 
     /// Regular work: an entry from another device that is too old goes away, a picture

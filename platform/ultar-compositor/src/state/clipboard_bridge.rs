@@ -51,10 +51,35 @@ impl State {
         if mimes.len() > 2 || mimes.iter().any(|m| !bridge_mime(m)) {
             return Err(ErrorCode::Malformed);
         }
+        let was_remote = self.transfers.selection_remote();
         self.transfers
             .set_selection(client, mimes.clone(), false, true);
         if let Some(focus) = self.focused_client() {
+            let withdrawn = mimes.is_empty() && was_remote;
             self.send(focus, Event::SelectionOffer { mimes });
+            if withdrawn {
+                self.send(focus, Event::SelectionOrigin(None));
+            }
+        }
+        Ok(())
+    }
+
+    /// The bridge names the device of the entry it offers; the focused window learns it at
+    /// once (its paste menu says "Paste from <device>"). Refused without the right or while
+    /// locked; ignored when the current selection is not the bridge's (a newer copy won).
+    pub(super) fn bridge_set_origin(
+        &mut self,
+        client: ClientId,
+        origin: ultar_surface::proto::ClipOrigin,
+    ) -> Result<(), ErrorCode> {
+        if !self.is_bridge(client) || self.locked() {
+            return Err(ErrorCode::Permission);
+        }
+        if self.transfers.set_origin(client, origin, self.now) {
+            if let Some(focus) = self.focused_client() {
+                let origin = self.transfers.selection_origin(self.now);
+                self.send(focus, Event::SelectionOrigin(origin));
+            }
         }
         Ok(())
     }

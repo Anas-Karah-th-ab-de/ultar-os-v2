@@ -248,9 +248,17 @@ def settings_field(frame):
 
 def files_field(frame):
     """Files' search field and its toolbar: the field starts 115 points from the window's edge where
-    the toolbar has the room and at the edge on a narrow window; the click is where it is in both."""
+    the toolbar has the room and at the edge on a narrow window; the click is where it is in both.
+    A wide window moves it (files_wide)."""
     x0, y0, x1, y1 = frame
+    x0 += files_wide(x1 - x0)
     return (x0 + 160, y0 + 76), (x0 + 22, y0 + 56, x0 + 330, y0 + 98)
+
+
+def files_wide(width):
+    """How far a wide window (TOOLBAR_WIDE of ultar-files) moves the search field: the search scope and
+    the preview button stand before it. apps/ultar-files/tests/explorer.rs holds the same numbers."""
+    return 167 if width >= 1100 else 0
 
 
 def clipboard(vm, m, pos):
@@ -596,10 +604,11 @@ def window_box(screen, before):
 def files_search(box):
     """Files' search field in its window (toolbar, at the end side in Arabic): the point to click and the
     rectangle that shows typed text (its placeholder goes, the text comes). The field starts 93 points
-    from the window's left edge and is up to 198 points wide (136 in a narrow window): clicked near its
-    start."""
-    left, top, _ = box
-    return (left + 133, top + 63), (left + 84, top + 43, left + 300, top + 83)
+    from the window's left edge in a narrow window (136 wide) and 132 where the toolbar has the room (200
+    wide): the click is inside both. A wide window moves it (files_wide)."""
+    left, top, right = box
+    left += files_wide(right - left)
+    return (left + 160, top + 63), (left + 84, top + 43, left + 300, top + 83)
 
 
 def files_list(vm, m, pos):

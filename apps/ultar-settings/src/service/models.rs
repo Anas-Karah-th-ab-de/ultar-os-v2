@@ -6,7 +6,7 @@ use super::bus::{call, Retained};
 use super::fake::Shared;
 use super::{PortError, PortResult};
 use std::time::Duration;
-use ultar_bus::messages::model::{Install, ModelState, Phase, Refusal, Scan, Started};
+use ultar_bus::messages::model::{Install, ModelState, Phase, Refusal, Remove, Scan, Started};
 use ultar_bus::{Client, Text};
 
 const CALL_TIMEOUT: Duration = Duration::from_secs(5);
@@ -19,6 +19,8 @@ pub trait ModelsPort {
     fn install(&mut self, id: &str) -> PortResult<()>;
     /// Looks at the drives again.
     fn scan(&mut self) -> PortResult<()>;
+    /// Removes an installed pack (the service asks an administrator first).
+    fn remove(&mut self, id: &str) -> PortResult<()>;
 }
 
 /// The message for a refused call.
@@ -72,6 +74,11 @@ impl ModelsPort for BusModels {
     fn scan(&mut self) -> PortResult<()> {
         started(call(&self.client, &Scan {}, CALL_TIMEOUT))
     }
+
+    fn remove(&mut self, id: &str) -> PortResult<()> {
+        let id = id.to_owned();
+        started(call(&self.client, &Remove { id }, CALL_TIMEOUT))
+    }
 }
 
 /// The model-pack service of the test world (`World::system.helper.models`): an installation is
@@ -114,5 +121,28 @@ impl ModelsPort for FakeModels {
     fn scan(&mut self) -> PortResult<()> {
         self.0.borrow_mut().log.push("model.scan".into());
         Ok(())
+    }
+
+    fn remove(&mut self, id: &str) -> PortResult<()> {
+        let mut world = self.0.borrow_mut();
+        world.log.push(format!("model.remove {id}"));
+        let state = world
+            .system
+            .helper
+            .models
+            .as_mut()
+            .ok_or(PortError::Unavailable)?;
+        match state.packs.iter_mut().find(|p| p.id == id && p.installed) {
+            Some(pack) => {
+                pack.installed = false;
+                state.phase = Phase::Done;
+                state.job = id.to_owned();
+                Ok(())
+            }
+            None => started(Ok(Started {
+                ok: false,
+                refusal: Refusal::Unknown,
+            })),
+        }
     }
 }

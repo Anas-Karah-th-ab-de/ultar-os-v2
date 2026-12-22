@@ -23,7 +23,7 @@ ar = "المكالمات وجهات الاتصال."
 en = "Calls and contacts."
 de = "Anrufe und Kontakte."
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"

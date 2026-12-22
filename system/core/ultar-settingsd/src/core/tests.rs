@@ -3,6 +3,7 @@ mod confirm;
 mod derived;
 mod helper;
 mod language;
+mod person;
 
 use super::testkit::*;
 use super::*;

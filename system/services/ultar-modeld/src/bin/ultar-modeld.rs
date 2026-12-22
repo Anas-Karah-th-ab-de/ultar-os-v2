@@ -2,7 +2,7 @@
 //! documentation).
 //!
 //! ```text
-//! ultar-modeld --bus PATH --media DIR --trusted DIR --models DIR [--log-socket PATH] [--token-file PATH]
+//! ultar-modeld --bus PATH --media DIR --trusted DIR --models DIR [--selection FILE] [--log-socket PATH] [--token-file PATH]
 //! ```
 
 #![forbid(unsafe_code)]
@@ -16,7 +16,7 @@ fn main() -> ExitCode {
     // No kernel right: one bus connection, the drives to read, the model folder to write.
     ultar_svckit::main(
         "ultar-modeld",
-        &["media", "trusted", "models"],
+        &["media", "trusted", "models", "selection"],
         None,
         |args, _| {
             let path = |name| args.required_path(name).map_err(|_| Msg::BadArguments);
@@ -24,6 +24,9 @@ fn main() -> ExitCode {
                 media: path("media")?,
                 trusted: path("trusted")?,
                 models: path("models")?,
+                // the installer's choice, owned by root (the first start writes it)
+                selection: args.path("selection").map_err(|_| Msg::BadArguments)?,
+                selection_owner: 0,
             }))
         },
     )

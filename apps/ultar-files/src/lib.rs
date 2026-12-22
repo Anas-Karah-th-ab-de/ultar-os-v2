@@ -25,12 +25,16 @@ pub mod glance;
 pub mod i18n;
 pub mod jobs;
 pub mod model;
+pub mod outer;
+pub mod overview;
 pub mod panes;
 pub mod pick;
 pub mod service;
+pub mod start;
 pub mod unrar_wire;
 pub mod update;
 mod update_jobs;
+mod update_pages;
 pub mod uri;
 pub mod view;
 

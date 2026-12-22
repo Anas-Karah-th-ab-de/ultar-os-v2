@@ -35,28 +35,40 @@ impl VolumeService {
                 plugged: self.present.plugged(id),
             })
             .collect();
-        // under the Ultar kernel the drives are the kernel's own read-only mounts below
-        // /media (the launcher binds that folder into the cells as the drives area); the
-        // kernel has no `removable` file, the bus is read from the mount's name
+        // under the Ultar kernel the drives are the kernel's own mounts below /media (the
+        // launcher binds that folder into the cells as the drives area): a removable drive
+        // writable (`rw` in its table, OFFEN-PLAN 9.9d), other systems' disks read-only; the
+        // kernel has no `removable` file, the bus is read from the mount's name (a writable
+        // one behind a driver process is a USB drive: the kernel writes only those and cards)
         if self.user.is_some() {
-            mounted.extend(self.drives.kernel_mounts().into_iter().map(|name| {
-                let id = kern_id(&name);
-                Mounted {
-                    uri: format!("file:///media/{name}"),
-                    internal: true,
-                    kind: kind(Medium::of_kernel_mount(&name)),
-                    label: String::new(),
-                    size_bytes: space_of(&self.root.join("media").join(&name))
-                        .map_or(0, |(total, _)| total),
-                    plugged: self.present.plugged(&id),
-                    id,
-                    name,
-                }
-            }));
+            mounted.extend(
+                self.drives
+                    .kernel_mount_modes()
+                    .into_iter()
+                    .map(|(name, rw)| {
+                        let id = kern_id(&name);
+                        let medium = match Medium::of_kernel_mount(&name) {
+                            Medium::Fixed if rw => Medium::Usb,
+                            m => m,
+                        };
+                        Mounted {
+                            uri: format!("file:///media/{name}"),
+                            internal: !rw,
+                            kind: kind(medium),
+                            label: String::new(),
+                            size_bytes: space_of(&self.root.join("media").join(&name))
+                                .map_or(0, |(total, _)| total),
+                            plugged: self.present.plugged(&id),
+                            id,
+                            name,
+                        }
+                    }),
+            );
         }
         VolumesState {
             mounted,
             ejected: self.ejected_drives(),
+            formatting: self.formatting.iter().cloned().collect(),
         }
     }
 

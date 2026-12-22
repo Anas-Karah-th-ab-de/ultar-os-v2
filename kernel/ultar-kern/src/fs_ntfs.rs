@@ -35,6 +35,11 @@ pub struct Ntfs {
 }
 
 impl Ntfs {
+    /// Bytes of the volume.
+    pub fn bytes(&self) -> u64 {
+        self.bytes
+    }
+
     /// The NTFS volume that starts at sector `start` of `disk` and is `sectors` long.
     pub fn probe(disk: usize, start: u64, sectors: u64) -> Option<Ntfs> {
         let bytes = sectors.checked_mul(512).filter(|b| *b > 0)?;

@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -168,20 +168,26 @@ Größe, Sense, Aufträge prüfen und in Befehle schneiden; Bluetooth: Schnittst
 * Netzadapter: echter CDC-ECM-Adapter (High/Super Speed, Meldungen über den Interrupt-Endpunkt – QEMUs Adapter
   schickt keine) und echtes Handy über RNDIS; Durchsatz ungemessen; Zustandsmeldungen eines RNDIS-Geräts (Verbindung
   weg) werden nicht ausgewertet. CDC-NCM (seit 21.12.2026: `ecm::Function::ncm`, Bündel über `ultar_usbnetz::ncm`,
-  `SET_NTB_INPUT_SIZE` 2048) ist nur mit Rechner-Tests belegt – QEMU hat keinen NCM-Adapter.
+  `SET_NTB_INPUT_SIZE` 2048; seit 22.12.2026 mehrere Rahmen je gesendetem Bündel und NTB32 gelesen) und die
+  Treiber für ASIX AX88179 und Realtek RTL8153 (seit 22.12.2026, `netz_chip.rs`, dieselbe Logik auch im Kern; Empfangspuffer
+  24 KiB am Stück über `Arena::block`) sind nur mit Rechner-Tests belegt – QEMU hat keinen solchen Adapter; der
+  Gerätetest entfällt (keine Hardware beim Inhaber, Entscheidung 21.12.2026). Einzelheiten: `usb-net.md`.
 * Tonkarten der Klasse 2.0 (seit 21.12.2026, `ton.rs`): beim Anschluss RANGE der Taktquelle (`ultar_uac::v2`), beim
-  Öffnen Wähler und Takt per CUR – ohne Lauf (QEMUs `usb-audio` ist Klasse 1.0).
+  Öffnen Wähler und Takt per CUR; seit 22.12.2026 auch 24 und 32 Bit (Unterplätze von 3 oder 4 Byte) und bei
+  asynchroner Ausgabe der Rückmelde-Endpunkt (8 Übertragungen in einer Seite; die Pakete folgen der gemeldeten Rate,
+  `pace::feedback_rate`, Abweichung über 1/64 wird nicht geglaubt) – ohne Lauf (QEMUs `usb-audio` ist Klasse 1.0);
+  der Gerätetest entfällt (keine Hardware beim Inhaber, Entscheidung 21.12.2026). Der Kern spielt 24/32 Bit ebenso
+  und folgt dem Rückmelde-Endpunkt mit derselben Regel (`gen_xhci/uac_takt.rs`, seit 22.12.2026).
 * Bluetooth: der Weg im Prozess (Endpunkte, Zusammensetzen, Befehle auf Endpunkt 0, ACL auf Bulk) ist geschrieben,
   aber nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keinen USB-Bluetooth-
   Controller; am Beelink (Intel AX/BE, Firmware nötig) zu prüfen. Ein zweiter Controller bleibt unbedient. Es fehlt noch
   DisplayLink (`gen_xhci/dl3`, Dock-Bildschirme); erst danach kann der Prozess Vorgabe werden.
-* siehe OFFEN-PLAN 4.1b, 4.11.
 * Kamera: der Strom im Prozess (Probe/Commit, isochroner Empfang, Bildzusammenbau am Gerät) ist geschrieben, aber
   nur über die Rechner-Tests der Regeln und die Brücke im Gast belegt – QEMU hat keine USB-Kamera; am Beelink mit
   C920 zu prüfen. Zwei Kameras an einem Controller: die zweite bleibt unbedient.
 * Tonkarte: Aufnahme nur im Rechner-Test der Umrechnung belegt (QEMUs `usb-audio` hat keinen Eingang); echtes Headset
   am Gerät; nur eine Karte je Controller (`pcm-usb0`; der Kerntreiber bedient bis vier); High-Speed-Karten mit mehreren
-  Paketen je Mikrorahmen geschrieben, nicht geprüft; Audio-Klasse 2.0 fehlt wie im Kern (4.1b); ein Knoten ohne
+  Paketen je Mikrorahmen geschrieben, nicht geprüft; Audio-Klasse 2.0 nur mit Rechner-Tests (siehe oben); ein Knoten ohne
   Treiber nach einem Absturz bleibt, bis die Karte wieder angemeldet wird.
 * Speicher: ein Medium je Controller, nur LUN 0, nur 512-Byte-Blöcke, höchstens 2 TiB, ein Befehl zu 4 KiB zur Zeit
   (Durchsatz ungemessen), kein UAS; nach einem Transportfehler ruht das Medium bis zum neuen Einstecken (keine

@@ -34,6 +34,8 @@ impl Tune {
 }
 
 const EINVAL: i64 = 22;
+const EPERM: i64 = 1;
+const EACCES: i64 = 13;
 const ESRCH: i64 = 3;
 const EFAULT: i64 = 14;
 
@@ -98,6 +100,51 @@ fn times(out: u64) -> i64 {
     (crate::arch::uptime_ms() / 10) as i64
 }
 
+/// What the caller brings to a change of another thread's class or niceness: its group, its
+/// outward effective uid, the right that stands in for `CAP_SYS_NICE` (`MANAGE_GROUPS`, as for
+/// `prlimit`) and its soft `RLIMIT_NICE`/`RLIMIT_RTPRIO`.
+#[derive(Clone, Copy)]
+struct Caller {
+    tgid: u64,
+    euid: u32,
+    darf: bool,
+    nice: u64,
+    rtprio: u64,
+}
+
+fn caller() -> Option<Caller> {
+    crate::syscall::with(|p| Caller {
+        tgid: p.tgid,
+        euid: p.g.iso.outward_cred().euid(),
+        darf: p.g.iso.rights.has(crate::isolation::rights::Rights::MANAGE_GROUPS),
+        nice: p.g.rlim.weich(crate::rlimit::NICE),
+        rtprio: p.g.rlim.weich(crate::rlimit::RTPRIO),
+    })
+}
+
+/// May `c` change thread `p` at all (`rlimit::regel::fremd_erlaubt`)?
+fn owner_ok(c: &Caller, p: &Proc) -> bool {
+    let t = p.g.iso.outward_cred();
+    crate::rlimit::regel::fremd_erlaubt(p.tgid == c.tgid, c.euid, t.uid[0], t.euid(), c.darf)
+}
+
+/// `setpriority(PRIO_PROCESS, id, nice)`: another owner's thread is `EPERM`; lower than `RLIMIT_NICE`
+/// allows without the right is `EACCES` (`rlimit::regel`).
+fn set_nice(id: u64, nice: i8) -> i64 {
+    let Some(c) = caller() else { return -ESRCH };
+    target(&mut PROCS.lock(), id, |p| {
+        if !owner_ok(&c, p) {
+            -EPERM
+        } else if !crate::rlimit::regel::nice_erlaubt(c.nice, p.tune.nice, nice, c.darf) {
+            -EACCES
+        } else {
+            p.tune.nice = nice;
+            0
+        }
+    })
+    .unwrap_or(-ESRCH)
+}
+
 fn set_policy(id: u64, policy: u64, rt: u64) -> i64 {
     // SCHED_RESET_ON_FORK (0x4000_0000) is accepted and not modelled
     let policy = policy & !0x4000_0000;
@@ -109,7 +156,16 @@ fn set_policy(id: u64, policy: u64, rt: u64) -> i64 {
     if !ok {
         return -EINVAL;
     }
-    target(&mut PROCS.lock(), id, |p| (p.tune.policy, p.tune.rt) = (policy as u8, rt as u8)).map(|_| 0).unwrap_or(-ESRCH)
+    let Some(c) = caller() else { return -ESRCH };
+    // another owner's thread: EPERM; a real-time class beyond RLIMIT_RTPRIO without the right: EPERM
+    target(&mut PROCS.lock(), id, |p| {
+        if !owner_ok(&c, p) || !crate::rlimit::regel::echtzeit_erlaubt(c.rtprio, p.tune.policy, p.tune.rt, policy as u8, rt as u8, c.darf) {
+            return -EPERM;
+        }
+        (p.tune.policy, p.tune.rt) = (policy as u8, rt as u8);
+        0
+    })
+    .unwrap_or(-ESRCH)
 }
 
 /// The scheduling calls 140–148, `getrusage` (98) and `times` (100); `None`: not one of them.
@@ -121,10 +177,7 @@ pub fn call(nr: u64, a: [u64; 6]) -> Option<i64> {
         // getpriority/setpriority(PRIO_PROCESS, id): the raw call returns 20 − nice
         140 | 141 if a[0] != 0 => -EINVAL,
         140 => target(&mut PROCS.lock(), a[1], |p| 20 - p.tune.nice as i64).unwrap_or(-ESRCH),
-        141 => {
-            let nice = (a[2] as i32).clamp(-20, 19) as i8;
-            target(&mut PROCS.lock(), a[1], |p| p.tune.nice = nice).map(|_| 0).unwrap_or(-ESRCH)
-        }
+        141 => set_nice(a[1], (a[2] as i32).clamp(-20, 19) as i8),
         // sched_setparam / sched_setscheduler: the priority comes in a `struct sched_param`
         // (the process table is let go before the next step takes it again: a lock taken in the
         // head of a `match` is held through its arms)

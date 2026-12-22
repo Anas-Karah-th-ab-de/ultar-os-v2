@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
+Status: 2026-12-22 (UI-10, separated areas, shares, paired devices as places, branch `offen/ui10-bereiche`, Linux tests in the cloud container) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -237,8 +237,78 @@ Taken over from the app's first round (base 7744e78); not checked again one by o
 - Snapshot reference images are not committed;
   `screens.rs` checks paint, mirroring and names, and writes pictures on request.
 
+### The Explorer boards (UI-9, 2026-12-21)
+
+Built after the boards `ExplorerStart`, `ExplorerDevice`, `ExplorerTwoSides`, `ExplorerSendTo`,
+`CompactExplorer`, `ArchivePeek` and `ArchivePassword` (approved by the owner 2026-12-21,
+`design/boards/b12.py`):
+
+- **Pages besides a folder** (`overview.rs`, `view/overview.rs`, `app/pages.rs`): "Start" with pinned
+  folders and recently opened files, kept per person in `home/.ultar-files-start` (lines
+  `pin\t<place>` / `recent\t<seconds>\t<place>`, places as `Loc::encode`, at most 12 pins and 20
+  files, a line that does not read is dropped; `start.rs`); "This device" with one tile per storage
+  (the home area's file system and every drive, usage by `fstatvfs`, Eject for removable drives);
+  the hits of "search everywhere" (by name through every place and drive, breadth first, links not
+  followed, at most 200 hits, 20,000 items looked at, depth 12). Both entries stand in the sidebar
+  below the places, drives and trash, so the rows of the boards `Main`/`DesktopTop` stay where they
+  are (checked by `tests/design_conformance.rs`); on a phone "Start" is a toolbar button and shows
+  the storages first.
+- **Toolbar** from 1100 points wide (`TOOLBAR_WIDE`): the search scope "Here/Everywhere" and the
+  preview pane at the end side (kind, size, date, place of the one selected item, "Open"). The
+  "two sides" button has the icon `split`; the head of the other side has "Activate".
+- **"Send to ▸"** (`update_pages.rs`, `view/items.rs` `send_entry`): the removable drives other than
+  the one shown (the selection is copied there, a job with Undo) and the paired devices that keep
+  files (every selected file is offered, and every file in a selected folder – at most 1000, 16
+  levels deep, links never followed, `app_effects.rs` `files_in`; the mesh takes files). A paired
+  device that is not connected now (`mesh.state` `reachable` false) is greyed out and gets nothing.
+- **Archives:** every file of "Show contents" has "Extract": the window turns into the folder
+  choice of the system picker at the archive's folder (Files' own picker mode, `pick.rs` `Local`),
+  and the file lands in the folder chosen under a free name (`extract_one_into`);
+  "Extract all" unpacks into a new folder; a locked archive asks for its password first, a wrong
+  one keeps the question open with "Wrong password" under the field (`Dialog::Password(archive,
+  entry, wrong)`).
+- **"Pin to Start"/"Unpin"** in the menu of one folder (`Command::Pin`, `Effect::TogglePin`).
+
+### Separated areas, shares, paired devices (UI-10, 2026-12-22; OFFEN-PLAN 9.5, 9.6c, B34)
+
+Built after the approved boards `ExplorerStart` and `ExplorerDevice` (`files.area`,
+`files.area.all`, `files.shared`, `files.peer`); state and clicks in `outer.rs`, the work with the
+services in `app/outer.rs`, the trees in `view/outer.rs`, the port in `service/places.rs`
+(`PlacesPort`, `BusPlaces`, `FakePlaces`). The safe design of B34 holds: Files reaches nothing of
+another app or device itself.
+
+- **Places:** `AreaId::Separate(<app id>)` (the data of a Store app or an app from another system)
+  and `AreaId::Peer(<device id>)` (what a paired device shares). Both are read-only places:
+  folders open in the window like any other, crumbs and history included; rename, trash, new
+  folder, cut, dragging and the folder menu (except "Select all") do nothing there.
+- **Sidebar:** below "Start"/"This device" one row per separated area (icon by kind: `package`,
+  `windows`, `android`, `cells`), "Shared folders", one row per paired device that keeps files –
+  a device not connected now is greyed out. Not in a picker.
+- **"This device":** the section "Separated areas" with one tile per area (kind · "Files of the
+  app"/"All data") and the switch "Show all data". Switched on, Files asks the launcher
+  (`launcher.place_unlock`); the launcher asks an administrator in the system dialog and opens
+  all data for this window's app for 600 s – until then the switch is disabled with "Waiting for
+  an administrator". Refused or cancelled: it stays off with a notice. Off: `launcher.place_lock`.
+- **Reading an area:** each folder is listed by the broker (`launcher.place_list`); without "all"
+  no hidden name appears. "Open" copies the file into the downloads (a free name) and opens the
+  copy with its default app; Copy here and Paste in a folder of the person copies files and
+  folders out (`Want::Import`): every file is opened by the broker (`launcher.place_open`, one
+  read-only descriptor each), folders are made here, then the bytes are copied on a thread of
+  their own; at most 256 files per paste, links and other items left out, copies `0644`/`0755`.
+  The notice says how many files came across.
+- **Shares:** "Share with ▸" in the menu of one file or folder of the person's own areas (not the
+  trash, a drive, an outer place, a picker) lists the separated areas' apps and the paired
+  devices; the choice goes to `launcher.share_add` (in the background: a folder for an app from
+  another system waits for an administrator). The page "Shared folders" lists every share
+  (`launcher.share_list`) with the target's name; a click shows the shared item in its folder,
+  the close button ends the share (`launcher.share_remove`).
+- **Paired device:** its folder lists what that device shares with this one (`mesh.peer_list`,
+  waits at most 8 s); opening a file asks for it (`mesh.peer_fetch`): it arrives in the folder for
+  received files and is opened there (notice "is being fetched").
+
 ## Verification
 
+- 2026-12-22 (UI-10, OFFEN 9.5, 9.6c): `tests/outer.rs` (4: `files.area` lists only the files of the app and copies out by Open and by Copy/Paste, the area stays read-only; `files.area.all` only after the administrator, off again, refused with a notice; `files.shared` makes a share for an app and a device, lists, ends one and shows the shared item; `files.peer` lists a paired device's shares, fetches a file, a device not connected does nothing) against `FakePlaces`; the whole crate green, Linux, cloud container. The broker and mesh sides: `ultar-launcher.md`, `ultar-mesh.md`.
 - 2026-12-21 (OFFEN 9.8b): `fs::archive::extract_one` (`fs/archive_one.rs`) takes one listed file out of a zip, tar (all packings), 7z or rar archive beside the archive under a free name and writes nothing else; a wrong password is `FsError::WrongPassword` (`files.error.wrong_password`, ar/en/de) instead of a damaged archive. Packing moved to `fs/archive_pack.rs` unchanged. Tests: `tests/archive_more.rs` `a_wrong_password_is_named_as_such`, `one_file_is_taken_out_beside_the_archive_and_nothing_else`, `one_file_of_a_7z_and_of_a_locked_archive_is_taken_out`, `tests/rar.rs` `one_file_of_a_rar_is_taken_out_beside_it` and the wrong-password check in `a_locked_rar_opens_only_with_the_right_password`; whole crate green. The dialog has no button for it yet (no board, OFFEN 9.3).
 
 `cargo test -p ultar-files`: unit tests (names, locations, areas, URIs,
@@ -294,10 +364,9 @@ Not run: the app on a device with its window looked at; archives on a device. On
 
 ## Open
 
-- see OFFEN-PLAN 6.1d – menu entry for "Send to device".
 - see OFFEN-PLAN 9.1, 9.2a – the picker together with Settings and with `launcher.pick` in a real run.
-- see OFFEN-PLAN 9.4, 9.5 – the rest of the new explorer (D2–D4): "This device", areas, start page,
-  search everywhere, a preview side panel; boards for tabs, two sides and the look (9.3).
-- see OFFEN-PLAN 9.6b, 9.6c – network places, mesh devices as a place.
-- see OFFEN-PLAN 9.8a, 9.8b – a run of `ultar-unrar` under the Ultar kernel; taking one file out of an archive.
+- see OFFEN-PLAN 9.3, 9.4 – the rest of the new explorer: check boxes in rows, a board for the page
+  "Shared folders".
+- see OFFEN-PLAN 9.6b – network places.
+- see OFFEN-PLAN 9.8a, 9.8b – a run of `ultar-unrar` under the Ultar kernel; packing other than zip.
 - see OFFEN-PLAN Abschnitt D.

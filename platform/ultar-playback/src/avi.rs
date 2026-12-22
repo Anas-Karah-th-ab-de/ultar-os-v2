@@ -6,8 +6,8 @@
 //! leading the reader astray, a length in a chunk is never trusted beyond it); the pictures are
 //! found through the index (`idx1`) or, without one, by walking the `movi` list. Pictures
 //! without Huffman tables (as USB cameras send them) get the standard ones
-//! (`ultar_mjpeg::with_tables`); each is decoded by `zune-jpeg` (pure Rust). Sound in an AVI is
-//! not played (the camera records none).
+//! (`ultar_mjpeg::with_tables`); each is decoded by `zune-jpeg` (pure Rust). The sound of an AVI
+//! (16-bit PCM, as the camera records it with the person's yes) is read by `avi_sound`.
 
 use crate::source::{Reader, Source};
 use crate::video::{VideoError, MAX_WIDTH};
@@ -44,17 +44,17 @@ pub fn is_avi(source: &Source) -> bool {
     read_at(&mut source.reader(), 0, &mut head) && &head[..4] == b"RIFF" && &head[8..] == b"AVI "
 }
 
-fn read_at(r: &mut Reader, at: u64, buf: &mut [u8]) -> bool {
+pub(crate) fn read_at(r: &mut Reader, at: u64, buf: &mut [u8]) -> bool {
     r.seek(SeekFrom::Start(at)).is_ok() && r.read_exact(buf).is_ok()
 }
 
-fn u32_at(b: &[u8], at: usize) -> u32 {
+pub(crate) fn u32_at(b: &[u8], at: usize) -> u32 {
     b.get(at..at + 4)
         .map_or(0, |s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]))
 }
 
 /// A chunk's name and length at `at`.
-fn chunk(r: &mut Reader, at: u64) -> Option<([u8; 4], u32)> {
+pub(crate) fn chunk(r: &mut Reader, at: u64) -> Option<([u8; 4], u32)> {
     let mut head = [0u8; 8];
     read_at(r, at, &mut head).then(|| {
         let id = [head[0], head[1], head[2], head[3]];
@@ -157,17 +157,17 @@ fn is_picture(id: &[u8; 4], tag: [u8; 2]) -> bool {
 
 /// Where the top-level parts of the file are.
 #[derive(Default)]
-struct Parts {
+pub(crate) struct Parts {
     /// The stream headers' body (after the list's name).
-    hdrl: Option<Vec<u8>>,
+    pub(crate) hdrl: Option<Vec<u8>>,
     /// Where the `movi` list's name is (the index counts from there).
-    movi: Option<u64>,
+    pub(crate) movi: Option<u64>,
     /// The index: where its entries start and their length in bytes.
-    index: Option<(u64, u32)>,
+    pub(crate) index: Option<(u64, u32)>,
 }
 
 /// Walks the chunks at the top of the file (within its real length).
-fn parts(r: &mut Reader, len: u64) -> Parts {
+pub(crate) fn parts(r: &mut Reader, len: u64) -> Parts {
     let mut found = Parts::default();
     let mut at = 12u64;
     for _ in 0..MAX_TOP {
@@ -198,9 +198,21 @@ fn parts(r: &mut Reader, len: u64) -> Parts {
 /// before stays). `None` when the index does not lead to the pictures.
 fn from_index(
     r: &mut Reader,
-    (at, size): (u64, u32),
+    index: (u64, u32),
     movi: u64,
     tag: [u8; 2],
+    len: u64,
+) -> Option<Vec<(u64, u32)>> {
+    chunks_of(r, index, movi, &|id| is_picture(id, tag), len)
+}
+
+/// The chunks the index names that `ours` takes (pictures of a stream, or its sound): where
+/// each one's bytes are and how many (0: too large). `None` when the index does not lead to them.
+pub(crate) fn chunks_of(
+    r: &mut Reader,
+    (at, size): (u64, u32),
+    movi: u64,
+    ours: &dyn Fn(&[u8; 4]) -> bool,
     len: u64,
 ) -> Option<Vec<(u64, u32)>> {
     // a cut index is read as far as it goes
@@ -212,7 +224,7 @@ fn from_index(
     }
     let ours = entries
         .chunks_exact(16)
-        .filter(|e| is_picture(&[e[0], e[1], e[2], e[3]], tag));
+        .filter(|e| ours(&[e[0], e[1], e[2], e[3]]));
     // offsets count from the `movi` list's name, or (some writers) from the file's start
     let (first_id, first_at) = ours
         .clone()
@@ -234,7 +246,17 @@ fn from_index(
 
 /// The pictures found by walking the `movi` list from `at` to the file's end: for a file
 /// without an index, or one whose recording was cut off before it was written.
-fn walk(r: &mut Reader, mut at: u64, tag: [u8; 2], len: u64) -> Vec<(u64, u32)> {
+fn walk(r: &mut Reader, at: u64, tag: [u8; 2], len: u64) -> Vec<(u64, u32)> {
+    walk_for(r, at, &|id| is_picture(id, tag), len)
+}
+
+/// The chunks `ours` takes, found by walking the `movi` list from `at` to the file's end.
+pub(crate) fn walk_for(
+    r: &mut Reader,
+    mut at: u64,
+    ours: &dyn Fn(&[u8; 4]) -> bool,
+    len: u64,
+) -> Vec<(u64, u32)> {
     let mut pictures = Vec::new();
     while pictures.len() < MAX_PICTURES {
         let Some((id, size)) = chunk(r, at) else {
@@ -252,7 +274,7 @@ fn walk(r: &mut Reader, mut at: u64, tag: [u8; 2], len: u64) -> Vec<(u64, u32)> 
         if !known || body + u64::from(size) > len {
             break; // the index, something else, or the cut end
         }
-        if is_picture(&id, tag) {
+        if ours(&id) {
             pictures.push((body, if size > MAX_JPEG { 0 } else { size }));
         }
         at = body + u64::from(size) + u64::from(size & 1);

@@ -59,3 +59,15 @@ ui.a11y.level = Ebene {level}
 ui.search.clear = Suche leeren
 ui.password.show = Passwort zeigen
 ui.toast.close = Hinweis schließen
+ui.edit.cut = Ausschneiden
+ui.edit.copy = Kopieren
+ui.edit.paste = Einfügen
+ui.edit.paste_from = Einfügen von {device}
+ui.edit.all = Alles auswählen
+ui.edit.about.text = {size ->
+    [one] Text · {size} Zeichen · {age} · von einem gekoppelten Gerät
+   *[other] Text · {size} Zeichen · {age} · von einem gekoppelten Gerät
+}
+ui.edit.about.picture = Bild · {size} · {age} · von einem gekoppelten Gerät
+ui.edit.age.s = vor {n} s
+ui.edit.age.min = vor {n} min

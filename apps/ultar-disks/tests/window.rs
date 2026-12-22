@@ -4,7 +4,9 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
-use ultar_bus::messages::volumes::{DriveKind, Ejected, Mounted, Space, VolumesState, INTERNAL};
+use ultar_bus::messages::volumes::{
+    DriveKind, Ejected, FileSystem, Formatting, Mounted, Space, VolumesState, INTERNAL,
+};
 use ultar_disks::app::{DisksApp, Target};
 use ultar_disks::port::{Drives, Fake};
 use ultar_i18n::Lang;
@@ -30,8 +32,8 @@ impl Drives for Shared {
     fn mount(&mut self, id: &str) -> bool {
         self.0.borrow_mut().mount(id)
     }
-    fn format(&mut self, id: &str, name: &str, wipe: bool) -> bool {
-        self.0.borrow_mut().format(id, name, wipe)
+    fn format(&mut self, id: &str, name: &str, wipe: bool, fs: FileSystem) -> bool {
+        self.0.borrow_mut().format(id, name, wipe, fs)
     }
 }
 
@@ -56,7 +58,11 @@ fn card() -> Ejected {
 }
 
 fn state(mounted: Vec<Mounted>, ejected: Vec<Ejected>) -> VolumesState {
-    VolumesState { mounted, ejected }
+    VolumesState {
+        mounted,
+        ejected,
+        formatting: Vec::new(),
+    }
 }
 
 fn space(id: &str, total: u64, free: u64) -> Space {
@@ -90,6 +96,21 @@ fn open(lang: Lang, size: Size) -> (DisksApp, Rc<RefCell<Fake>>) {
     .unwrap();
     let app = DisksApp::new(ui, Box::new(Shared(fake.clone()))).unwrap();
     (app, fake)
+}
+
+/// Chooses option `i` of a radio group of the question.
+fn choose(app: &mut DisksApp, target: Target, i: usize) {
+    let node = app.button(&target).unwrap_or_else(|| panic!("{target:?}"));
+    let kind = ActionKind::Selected(i);
+    app.actions(vec![Action { node, kind }]).unwrap();
+}
+
+/// Types `text` as the new name.
+fn name(app: &mut DisksApp, text: &str) {
+    let node = app.button(&Target::Name).unwrap();
+    app.ui.set_text(node, text).unwrap();
+    let kind = ActionKind::TextChanged;
+    app.actions(vec![Action { node, kind }]).unwrap();
 }
 
 fn press(app: &mut DisksApp, target: Target) {
@@ -131,10 +152,16 @@ fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
     press(&mut app, Target::Cancel);
     assert!(app.asking().is_none() && fake.borrow().formatted.is_empty());
     press(&mut app, Target::Format("sdb1".into()));
-    press(&mut app, Target::Full);
+    choose(&mut app, Target::Erase, 1);
+    press(&mut app, Target::Go);
     assert_eq!(
         fake.borrow().formatted,
-        [("sdb1".to_owned(), "STICK".to_owned(), true)]
+        [(
+            "sdb1".to_owned(),
+            "STICK".to_owned(),
+            true,
+            FileSystem::ExFat
+        )]
     );
     assert_eq!(app.notice().map(|n| n.0), Some("disks.notice.formatting"));
     assert_eq!(
@@ -148,7 +175,7 @@ fn a_drive_is_formatted_only_after_the_question_and_a_built_in_disk_never() {
         .push_back(state(vec![drive("sdb1", "STICK", false)], vec![]));
     assert!(app.poll().unwrap());
     press(&mut app, Target::Format("sdb1".into()));
-    press(&mut app, Target::Quick);
+    press(&mut app, Target::Go);
     assert!(
         !fake.borrow().formatted[1].2,
         "format only does not overwrite everything"
@@ -164,7 +191,7 @@ fn ejecting_says_how_it_went() {
     assert_eq!(app.drives().len(), 2);
     // a busy drive is not formatted either
     press(&mut app, Target::Format("sdb1".into()));
-    press(&mut app, Target::Quick);
+    press(&mut app, Target::Go);
     assert_eq!(app.notice().map(|n| n.0), Some("disks.notice.refused"));
     fake.borrow_mut().busy.clear();
     press(&mut app, Target::Eject("sdb1".into()));
@@ -190,13 +217,18 @@ fn every_button_is_inside_the_window_and_without_a_service_it_says_so() {
             Target::Eject("sdb1".into()),
             Target::Format("sdb1".into()),
             Target::Cancel,
-            Target::Quick,
-            Target::Full,
+            Target::Go,
+            Target::Name,
+            Target::FileSystem,
+            Target::Erase,
         ];
         for target in targets {
             let r = app.ui.rect(app.button(&target).unwrap()).unwrap();
+            // the name and the choices scroll inside the question: only their width
+            // must fit; the buttons stay on the screen
+            let scrolls = matches!(target, Target::Name | Target::FileSystem | Target::Erase);
             assert!(
-                r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y + r.h <= size.h + 0.5,
+                r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && (scrolls || r.y + r.h <= size.h + 0.5),
                 "{lang:?} {target:?} {r:?}"
             );
         }
@@ -259,7 +291,7 @@ fn the_format_question_stays_inside_a_phone_with_many_drives() {
     assert!(last.y + last.h > size.h, "{last:?}");
     press(&mut app, Target::Format("sd81".into()));
     app.ui.layout();
-    for target in [Target::Cancel, Target::Quick, Target::Full] {
+    for target in [Target::Name, Target::Cancel, Target::Go] {
         let r = app.ui.rect(app.button(&target).unwrap()).unwrap();
         assert!(
             r.x >= 0.0 && r.x + r.w <= size.w + 0.5 && r.y >= 0.0 && r.y + r.h <= size.h + 0.5,
@@ -284,10 +316,10 @@ fn the_regular_look_at_the_service_keeps_the_focus() {
     };
     let before = free(&mut app);
     press(&mut app, Target::Format("sdb1".into()));
-    let full = app.button(&Target::Full).unwrap();
+    let full = app.button(&Target::Go).unwrap();
     app.ui.focus(full).unwrap();
     app.refresh().unwrap();
-    let full = app.button(&Target::Full).unwrap();
+    let full = app.button(&Target::Go).unwrap();
     assert_eq!(app.ui.focused(), Some(full), "nothing changed");
     // the drive filled up meanwhile: the bar shows it, the focus stays where it was
     fake.borrow_mut().spaces = Some(vec![
@@ -295,7 +327,7 @@ fn the_regular_look_at_the_service_keeps_the_focus() {
         space("sdb1", 32 << 30, 1 << 30),
     ]);
     app.refresh().unwrap();
-    let full = app.button(&Target::Full).unwrap();
+    let full = app.button(&Target::Go).unwrap();
     assert_eq!(app.ui.focused(), Some(full), "new numbers");
     assert_eq!(app.asking(), Some("sdb1"), "the question is still open");
     assert_ne!(free(&mut app), before, "the new numbers are shown");
@@ -359,4 +391,104 @@ fn an_ejected_drive_is_mounted_again_from_its_card() {
     assert!(app.poll().unwrap());
     assert!(app.button(&Target::Eject("sdb1".into())).is_some());
     assert_eq!(app.drives().len(), 2);
+}
+
+/// Board DisksFormat (OFFEN-PLAN 9.13): the name of the new file system (`disks.format.name`)
+/// with its limit per file system, the file system (`disks.format.fs`), the way of erasing
+/// (`disks.format.erase`), "Format" (`disks.format.go`) and "Cancel" (`disks.format.cancel`).
+#[test]
+fn the_format_question_takes_name_file_system_and_way() {
+    let (mut app, fake) = open(Lang::Ar, WIDE);
+    press(&mut app, Target::Format("sdb1".into()));
+    let ask = app.ask_state().unwrap().clone();
+    assert_eq!(
+        (ask.name.as_str(), ask.fs, ask.wipe),
+        ("STICK", FileSystem::ExFat, false)
+    );
+    // exFAT keeps 11 characters: a longer name is said under the field and "Format" waits
+    name(&mut app, "صور الرحلة إلى حلب");
+    let field = app.button(&Target::Name).unwrap();
+    assert!(app.ui.error(field).is_some());
+    press(&mut app, Target::Go);
+    assert!(fake.borrow().formatted.is_empty() && app.asking().is_some());
+    // ext4 keeps 16 bytes (8 Arabic letters): still too long; FAT32 refuses Arabic
+    choose(&mut app, Target::FileSystem, 2);
+    assert_eq!(app.ask_state().unwrap().fs, FileSystem::Ext4);
+    name(&mut app, "صور");
+    choose(&mut app, Target::FileSystem, 1);
+    assert_eq!(
+        app.ask_state().unwrap().name_error(),
+        Some("disks.format.name_fat")
+    );
+    choose(&mut app, Target::FileSystem, 0);
+    name(&mut app, "صور الرحلة");
+    let field = app.button(&Target::Name).unwrap();
+    assert!(app.ui.error(field).is_none());
+    choose(&mut app, Target::Erase, 1);
+    press(&mut app, Target::Go);
+    assert_eq!(
+        fake.borrow().formatted,
+        [(
+            "sdb1".to_owned(),
+            "صور الرحلة".to_owned(),
+            true,
+            FileSystem::ExFat
+        )]
+    );
+    // "Cancel" writes nothing
+    fake.borrow_mut()
+        .states
+        .push_back(state(vec![drive("sdb1", "STICK", false)], vec![]));
+    app.poll().unwrap();
+    press(&mut app, Target::Format("sdb1".into()));
+    press(&mut app, Target::Cancel);
+    assert_eq!(fake.borrow().formatted.len(), 1);
+}
+
+/// Board DisksFormatProgress: while the service formats, the window shows the per cent of
+/// `volumes.state` in a dialog; "In the background" closes it, the format goes on.
+#[test]
+fn the_per_cent_of_a_running_format_and_in_the_background() {
+    let (mut app, fake) = open(Lang::Ar, WIDE);
+    press(&mut app, Target::Format("sdb1".into()));
+    choose(&mut app, Target::Erase, 1);
+    press(&mut app, Target::Go);
+    assert_eq!(app.progress().map(|f| f.percent), Some(0), "at once");
+    let running = |percent| VolumesState {
+        mounted: vec![drive("kern:nvme0-2048", "Windows", true)],
+        ejected: vec![],
+        formatting: vec![Formatting {
+            id: "sdb1".into(),
+            label: "STICK".into(),
+            fs: FileSystem::ExFat,
+            wipe: true,
+            percent,
+        }],
+    };
+    fake.borrow_mut().states.push_back(running(64));
+    assert!(app.poll().unwrap());
+    assert_eq!(app.progress().map(|f| f.percent), Some(64));
+    let texts: Vec<String> = app
+        .ui
+        .a11y_tree()
+        .into_iter()
+        .filter_map(|n| n.name)
+        .map(|l| l.resolve(app.ui.translator()).to_string())
+        .collect();
+    assert!(
+        texts.iter().any(|t| t.contains("64")),
+        "the per cent is shown: {texts:?}"
+    );
+    shot(&mut app, "disks-format-progress-ar.png");
+    press(&mut app, Target::Background);
+    assert!(app.progress().is_none(), "the dialog is gone");
+    fake.borrow_mut().states.push_back(running(80));
+    app.poll().unwrap();
+    assert!(app.progress().is_none(), "and stays gone for this format");
+    // done: the drive is back, nothing is running
+    fake.borrow_mut()
+        .states
+        .push_back(state(vec![drive("sdb1", "STICK", false)], vec![]));
+    app.poll().unwrap();
+    assert!(app.progress().is_none() && app.drives().len() == 1);
 }

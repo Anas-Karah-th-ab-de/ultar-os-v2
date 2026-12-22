@@ -15,6 +15,7 @@
 mod af;
 mod header;
 mod keyslot;
+pub mod pruefsumme;
 mod sectors;
 mod start;
 

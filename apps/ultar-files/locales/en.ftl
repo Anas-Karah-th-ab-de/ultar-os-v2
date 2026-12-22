@@ -217,10 +217,10 @@ files.pick.title.save = Save a file
 files.cmd.extract = Extract here
 files.cmd.compress = Compress to zip
 files.cmd.peek = Show contents
-files.password.title = Password for “{name}”
-files.password.field = Password
+files.password.title = “{name}” is protected
+files.password.field = Password of the archive
 files.cmd.format = Format…
-files.cmd.send_to_device = Send to device
+files.cmd.send_to_device = Send to
 files.format.title = Format “{name}”?
 files.format.message = Everything on this drive will be deleted. This cannot be undone.
 files.format.flash = “Erase completely” overwrites the whole drive once (slow). On USB sticks, memory cards and SSDs, remains can still survive in spare blocks the system cannot reach.
@@ -228,7 +228,7 @@ files.format.quick = Format only
 files.format.full = Erase completely
 files.notice.formatting = “{name}” is being formatted. It appears again when it is done.
 files.notice.format_refused = “{name}” cannot be formatted now (it is in use, or it is not a removable drive).
-files.contents.title = Contents of {name}
+files.contents.title = Contents of “{name}”
 files.contents.count = {count} entries
 files.contents.more = More than {count} entries; the first ones:
 files.contents.rest = … and {count} more
@@ -258,3 +258,70 @@ files.glance.files = {count ->
     [one] 1 file
    *[other] {count} files
 }
+files.password.message = Type the password of the archive. It is used only to open this archive and is not stored.
+files.password.open = Open
+files.password.wrong = Wrong password. Check the keyboard language and Caps Lock.
+files.contents.extract = Extract
+files.contents.extract_all = Extract all
+files.contents.beside = Choose an entry to extract it alone, or extract all. The file lands beside the archive.
+files.start = Start
+files.start.pinned = Pinned
+files.start.recent = Recently used
+files.start.none = Files you open appear here.
+files.start.hint = Start is the first page of the window. No path is typed anywhere: the path is buttons; Ctrl+L turns it into a field only when needed.
+files.device = This device
+files.device.hint = Every storage with its name and symbol. No drive letters.
+files.device.own = Internal storage
+files.device.used = Used space
+files.device.free = {free} free of {total}
+files.found = Found everywhere
+files.found.count = {count ->
+    [one] 1 found
+   *[other] {count} found
+}
+files.scope = Search where
+files.scope.here = Here
+files.scope.everywhere = Everywhere
+files.preview.show = Show the preview pane
+files.preview.hide = Hide the preview pane
+files.preview.none = Select one item to see it here.
+files.preview.open = Open
+files.preview.hint = Space opens the quick look; the arrow keys step through the files.
+files.side.activate = Activate
+files.cmd.pin = Pin to Start
+files.cmd.unpin = Unpin from Start
+files.notice.pinned = “{name}” is pinned to Start
+files.notice.unpinned = “{name}” is no longer pinned
+# Separated areas, shares and paired devices as places (OFFEN-PLAN 9.5, 9.6c)
+files.place.area = Separated area
+files.place.peer = Paired device
+files.areas = Separated areas
+files.areas.hint = Apps from other systems keep their files apart. By default you see only the files of each app.
+files.areas.none = No app with a separated area is installed.
+files.areas.origin = Files from a separated area carry their origin
+files.areas.origin_hint = They never run from here. Copy them with Copy and Paste or open them; a copy goes to your downloads. Each access is logged.
+files.area.all = Show all data
+files.area.all.name = Show all data of the areas
+files.area.asking = Waiting for an administrator in the system dialog…
+files.area.app_files = Files of the app
+files.area.all_data = All data
+files.area.linux = Linux program
+files.area.windows = Windows program
+files.area.android = Android app
+files.area.app = App
+files.shared = Shared folders
+files.shared.hint = What you shared with an app or a paired device. Apps get a read-only copy; ending a share removes it at once.
+files.shared.none = Nothing is shared.
+files.shared.with = Shared with {target}
+files.shared.stop = Stop sharing “{name}”
+files.cmd.share = Share with
+files.notice.imported = {count ->
+    [one] One file copied
+   *[other] {count} files copied
+}
+files.notice.fetching = “{name}” is being fetched from the device
+files.notice.fetch_failed = “{name}” could not be fetched
+files.notice.all_refused = All data is not shown: no administrator confirmed it
+files.notice.shared = Shared
+files.notice.unshared = The share has ended
+files.notice.share_failed = Could not share

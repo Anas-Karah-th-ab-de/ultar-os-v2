@@ -92,6 +92,7 @@ pub mod op {
     pub const IO_CAPABILITY_REPLY: u16 = 0x042B;
     pub const USER_CONFIRM_REPLY: u16 = 0x042C;
     pub const USER_CONFIRM_NEG_REPLY: u16 = 0x042D;
+    pub const USER_PASSKEY_REPLY: u16 = 0x042E;
     pub const USER_PASSKEY_NEG_REPLY: u16 = 0x042F;
     pub const IO_CAPABILITY_NEG_REPLY: u16 = 0x0434;
     pub const SET_EVENT_MASK: u16 = 0x0C01;

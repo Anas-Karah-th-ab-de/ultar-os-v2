@@ -24,11 +24,17 @@ BOARDS = {
     "Account": ("dark", "ar", 40),
     "CompactSettings": ("dark", "ar", 44),
     "CompactDisplay": ("dark", "ar", 44),
+    # "What the helper knows" (OFFEN-PLAN 5.3a).
+    "HelperMemory": ("dark", "ar", 40),
+    "CompactHelperMemory": ("light", "ar", 44),
     "Installer": ("dark", "ar", 0),
     "InstallerDisk": ("dark", "ar", 0),
     "InstallerDrivers": ("dark", "ar", 0),
     "InstallerSummary": ("dark", "ar", 0),
     "SurfaceStates": ("dark", "ar", 0),
+    # The assistant within step 8 (OFFEN-PLAN 5.14c): the size of the model, its source.
+    "InstallerModelTier": ("dark", "ar", 0),
+    "InstallerModelSource": ("dark", "ar", 0),
     # The hand-over of an activity (mesh items A5, A6): desktop dialog and toasts, phone sheets.
     "MeshSend": ("dark", "ar", 0),
     "MeshIncoming": ("dark", "ar", 0),

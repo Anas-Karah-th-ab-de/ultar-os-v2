@@ -11,7 +11,7 @@ use std::cell::Cell;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
 
-pub use super::archive_one::extract_one;
+pub use super::archive_one::{extract_one, extract_one_into};
 pub use super::archive_pack::{pack, zip_name};
 
 /// Most entries unpacked from or packed into one archive.

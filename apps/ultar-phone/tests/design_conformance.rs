@@ -1,6 +1,7 @@
-//! Design conformance of the phone (DESKTOP-SPEC §2.2c): the boards PhoneDial, PhoneIncoming
-//! and PhoneInCall are rebuilt with the app in the boards' state (Arabic, dark, 1280 × 800)
-//! and every clickable element of `design/conformance/phone.tsv` is compared: present with its
+//! Design conformance of the phone (DESKTOP-SPEC §2.2c): the boards PhoneDial, PhoneIncoming,
+//! PhoneInCall and the contacts PhoneContacts (wide, the card of ليلى حداد open) and
+//! CompactContacts (phone, the list; OFFEN-PLAN 1.8) are rebuilt with the app in the boards'
+//! state (Arabic, dark) and every clickable element of `design/conformance/phone.tsv` is compared: present with its
 //! action, size ±1 point, board colours at its fill and border sample points ±16 per channel.
 //! Differences that exist today are listed in `design/conformance/known-differences.txt` as
 //! `phone/<Board>/<index>/<what>`; the test fails on a new one and on a listed one that is gone.
@@ -14,6 +15,8 @@ use ultar_bus::messages::call::Phase;
 use ultar_ui::canvas::Canvas;
 use ultar_ui::geom::Rect;
 use ultar_ui::snapshot::{render, Image};
+use ultar_ui::tokens::ThemeKind;
+use ultar_ui::Lang;
 
 const SIZE_TOL: f32 = 1.0;
 const COLOR_TOL: i32 = 16;
@@ -76,8 +79,47 @@ fn board_app(board: &str) -> App {
             a
         }
         "PhoneIncoming" => app(with_calls(vec![call(1, Phase::Ringing, false)])),
+        "PhoneContacts" | "CompactContacts" => contacts_app(board == "PhoneContacts"),
         _ => app(with_calls(vec![call(1, Phase::Active, true)])),
     }
+}
+
+/// The contacts of the boards (design/boards/b16.py `CONTACTS`).
+const CONTACTS: [(&str, &str); 5] = [
+    ("بشير الأحمد", "UOS-2290-1184"),
+    ("سامر", "UOS-7710-0042"),
+    ("سلمى خوري", "+963 944 120 553"),
+    ("ليلى حداد", "UOS-4821-7730"),
+    ("مكتب KM Code Craft", "+963 11 555 0142"),
+];
+
+/// The contacts page with the boards' contacts: wide with the card of ليلى حداد, or the
+/// phone's list.
+fn contacts_app(wide: bool) -> App {
+    let size = if wide { WIDE } else { PHONE };
+    let mut a = app_with(Lang::Ar, ThemeKind::Dark, size, ready());
+    let store = FakeContacts::with(&CONTACTS);
+    a.set_contacts(Box::new(store), None).unwrap();
+    if has(&a, ultar_phone::Click::Contacts) {
+        let open = node_of(&a, ultar_phone::Click::Contacts);
+        click(&mut a, open);
+    } else {
+        let tabs = a.built().page.expect("page tabs");
+        a.ui().focus(tabs).unwrap();
+        while a.model().page != ultar_phone::model::Page::Contacts {
+            a.handle(ultar_ui::event::Event::Key {
+                key: ultar_ui::event::Key::ArrowLeft,
+                modifiers: ultar_ui::event::Modifiers::NONE,
+            })
+            .unwrap();
+        }
+    }
+    if wide {
+        let card = node_of(&a, ultar_phone::Click::ContactOpen(4));
+        click(&mut a, card);
+    }
+    a.handle(ultar_ui::event::Event::PointerLeave).unwrap();
+    a
 }
 
 /// Rectangle of the element a board row names, or `None` when the app has no such element.
@@ -94,7 +136,7 @@ fn element(a: &mut App, row: &Row, nth: usize) -> Option<Rect> {
             .collect()
     };
     match row.action.as_str() {
-        "phone.way" | "phone.filter" => parts(a, &row.action).get(nth).copied(),
+        "phone.way" | "phone.filter" | "phone.tab" => parts(a, &row.action).get(nth).copied(),
         "phone.backspace" => {
             let field = a.built().number?;
             a.ui().end_action_rect(field).ok().flatten()
@@ -149,15 +191,50 @@ fn compare(row: &Row, rect: Option<Rect>, canvas: &Canvas, out: &mut Vec<(String
     }
 }
 
+/// The differences found that are not listed (new) and the listed ones not found (fixed).
+fn judge(known: &str, found: &[(String, String)]) -> (Vec<String>, Vec<String>) {
+    let mut new = Vec::new();
+    for (id, detail) in found {
+        if known.lines().any(|l| l.trim() == id) {
+            eprintln!("known difference {id}: {detail}");
+        } else {
+            new.push(format!("NEW difference {id}: {detail}"));
+        }
+    }
+    let fixed = known
+        .lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with("phone/") && !found.iter().any(|(id, _)| id == l))
+        .map(str::to_owned)
+        .collect();
+    (new, fixed)
+}
+
 #[test]
 fn phone_boards_match_the_app() {
     let known = std::fs::read_to_string(repo().join("design/conformance/known-differences.txt"))
         .unwrap_or_default();
     let rows = manifest();
-    assert_eq!(rows.len(), 55, "three boards, 55 clickable elements");
+    let dial = rows
+        .iter()
+        .filter(|r| r.board.starts_with("PhoneIn") || r.board == "PhoneDial");
+    assert_eq!(dial.count(), 55, "three call boards, 55 clickable elements");
+    let contacts = rows.iter().filter(|r| r.board.ends_with("Contacts"));
+    assert_eq!(
+        contacts.count(),
+        28,
+        "the contacts boards, 28 clickable elements"
+    );
     let mut found = Vec::new();
     let mut ok_rows = 0;
-    for board in ["PhoneDial", "PhoneIncoming", "PhoneInCall"] {
+    let boards = [
+        "PhoneDial",
+        "PhoneIncoming",
+        "PhoneInCall",
+        "PhoneContacts",
+        "CompactContacts",
+    ];
+    for board in boards {
         let mut a = board_app(board);
         let canvas = render(a.ui()).unwrap();
         if let Ok(dir) = std::env::var("ULTAR_CONFORMANCE_OUT") {
@@ -175,19 +252,7 @@ fn phone_boards_match_the_app() {
             ok_rows += usize::from(found.len() == before);
         }
     }
-    let mut new = Vec::new();
-    for (id, detail) in &found {
-        if known.lines().any(|l| l.trim() == id) {
-            eprintln!("known difference {id}: {detail}");
-        } else {
-            new.push(format!("NEW difference {id}: {detail}"));
-        }
-    }
-    let fixed: Vec<_> = known
-        .lines()
-        .map(str::trim)
-        .filter(|l| l.starts_with("phone/") && !found.iter().any(|(id, _)| id == l))
-        .collect();
+    let (new, fixed) = judge(&known, &found);
     eprintln!(
         "phone conformance: {ok_rows} of {} elements equal, {} differences",
         rows.len(),

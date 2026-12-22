@@ -149,6 +149,11 @@ pub fn plain(number: &str) -> String {
     number.chars().filter(|c| !matches!(c, ' ' | '-')).collect()
 }
 
+/// Whether two numbers are the same (compared without spaces and dashes).
+pub fn same_number(a: &str, b: &str) -> bool {
+    plain(a) == plain(b)
+}
+
 /// What the phone knows of the person's contacts.
 #[derive(Clone, Debug, Default)]
 pub struct Book {
@@ -158,9 +163,16 @@ pub struct Book {
     pub problem: Option<ContactsError>,
     /// What the search field holds.
     pub search: String,
+    /// The contact whose card shows (`phone.contacts.open`; `None`: none chosen).
+    pub open: Option<u64>,
 }
 
 impl Book {
+    /// The chosen contact, while it is still in the list.
+    pub fn opened(&self) -> Option<&Contact> {
+        self.open.and_then(|id| self.get(id))
+    }
+
     /// The contact with the id `id`.
     pub fn get(&self, id: u64) -> Option<&Contact> {
         self.list.iter().find(|c| c.id == id)

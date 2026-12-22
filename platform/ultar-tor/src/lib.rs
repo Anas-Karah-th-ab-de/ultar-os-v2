@@ -11,7 +11,7 @@
 //! fail: nothing ever goes out without Tor.
 //!
 //! A second port speaks HTTP `CONNECT` with the same secret and the same rules, for engines
-//! that only know HTTP proxies (the Servo engine of the browser, [`Tor::http_proxy_url`]).
+//! that only know HTTP proxies (an engine host of the browser outside a cell, [`Tor::http_proxy_url`]).
 //!
 //! A third front speaks the same `CONNECT` on a Unix socket at a path the app gives
 //! ([`Tor::unix_proxy`], mode 0600, no secret): for an engine in a cell without any network,

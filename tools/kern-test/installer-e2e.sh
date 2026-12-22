@@ -9,7 +9,7 @@
 # Verdict line: "INSTALLER: ALLES OK".
 # BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd, ultar-devd-seat, ultar-compositor,
 # ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs.
-# Needs what make-vmware.sh needs (qemu-system-x86, ovmf, mtools, dosfstools, e2fsprogs, python3).
+# Needs what make-vmware.sh needs (qemu-system-x86, ovmf, mtools, dosfstools, e2fsprogs, python3) and openssl.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export PATH=$PATH:/usr/sbin:/sbin
@@ -41,6 +41,22 @@ for p in $PROGRAMS; do [ "$p" = ultar-init ] || { cp "$BIN/$p" "$R/usr/bin/"; st
 strip "$R/sbin/ultar-init" 2>/dev/null || true
 for f in init.toml ids.toml bus-policy.toml compositor-rights.toml devd-seat.toml; do cp "rootfs/etc/ultar/$f" "$R/etc/ultar/"; done
 cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
+# Step 8 › Assistant (boards InstallerModelTier, InstallerModelSource): a small model pack signed with a throw-away key
+# on a "stick" below /media, its public key beside the trusted ones – in this test's tree only. The installer offers
+# its size and the stick as the source; the choice goes into the selection record ([models]).
+cargo build --release -p ultar-modelpack --bin ultar-modelpack >"$W/build-modelpack.log" 2>&1 \
+  || { tail -20 "$W/build-modelpack.log"; fail "ultar-modelpack build"; }
+MP=${CARGO_TARGET_DIR:-target}/release/ultar-modelpack
+openssl genpkey -algorithm ed25519 -out "$W/pack.pem" 2>/dev/null || fail "throw-away key"
+openssl pkey -in "$W/pack.pem" -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n' >"$W/pack.key"
+{ openssl pkey -in "$W/pack.pem" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo; } \
+  >"$R/etc/ultar/trusted-keys/e2e-model-test.ed25519"
+{ printf GGUF; head -c 1000000 /dev/urandom; } >"$W/e2e.gguf"
+"$MP" make "$R/media/e2e-stick/ultar-models" --id e2e-mini --tier klein --version 1 --ram-mb 64 \
+  --name-ar "نموذج التجربة" --name-en "Test model" --file "chat=$W/e2e.gguf=Apache-2.0" >/dev/null || fail "model pack"
+"$MP" sign "$R/media/e2e-stick/ultar-models/e2e-mini.modelpack.toml" --key "$W/pack.key" || fail "model pack signature"
+"$MP" find "$R/media" --trusted "$R/etc/ultar/trusted-keys" | grep -q e2e-mini || fail "the stick's pack is not found"
+rm -f "$W/pack.pem" "$W/pack.key" "$W/e2e.gguf"
 for s in logd bus devd seat compositor installer firstboot; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
 # test only: after the first start, list the accounts on the console
 cat >"$R/etc/ultar/services/accountcheck.toml" <<'EOF'

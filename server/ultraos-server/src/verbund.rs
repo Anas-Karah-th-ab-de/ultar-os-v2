@@ -183,12 +183,15 @@ const BUERGE_AKTIV: &str =
 /// otherwise. Entries of the account whose vouching device is gone (removed, replaced, or
 /// entered before bindings existed) are dropped on the way. A key entered for another account
 /// is refused only while a device that is still active there vouches for it.
-fn eintragen(st: &AppState, wer: Caller, g: &Angaben<'_>) -> Result<(), Abgewiesen> {
+///
+/// Returns when the binding ends (Unix seconds): a relay connection ends then.
+fn eintragen(st: &AppState, wer: Caller, g: &Angaben<'_>) -> Result<u64, Abgewiesen> {
     if !gueltiger_pk(g.pk) {
         return Err(Abgewiesen::Schluessel);
     }
     let mut conn = st.db.lock();
-    let buerge = mesh_binding::vouching_device(&conn, wer, g.pk, g.beglaubigung)
+    let jetzt = u64::try_from(db::now()).unwrap_or(0);
+    let (buerge, bis) = mesh_binding::vouching_device(&conn, wer, g.pk, g.beglaubigung, jetzt)
         .map_err(Abgewiesen::Beglaubigung)?;
     let tx = conn.transaction()?;
     tx.execute(
@@ -215,7 +218,7 @@ fn eintragen(st: &AppState, wer: Caller, g: &Angaben<'_>) -> Result<(), Abgewies
         rusqlite::params![g.pk, wer.account_id, name, ausgabe, db::now(), buerge],
     )?;
     tx.commit()?;
-    Ok(())
+    Ok(bis)
 }
 
 /// Body of `POST /v1/verbund/geraet`.
@@ -246,7 +249,7 @@ pub async fn geraet(
         beglaubigung: g.beglaubigung.as_deref(),
     };
     match eintragen(&st, wer, &angaben) {
-        Ok(()) => Json(json!({"ok":true})).into_response(),
+        Ok(_) => Json(json!({"ok":true})).into_response(),
         Err(Abgewiesen::Beglaubigung(r)) => {
             (StatusCode::FORBIDDEN, Json(json!({"error":r.code()}))).into_response()
         }
@@ -364,6 +367,8 @@ struct RelaySession {
     pk_raw: Vec<u8>,
     rolle: String,
     out_tx: mpsc::Sender<Message>,
+    /// When the binding it was admitted with ends (Unix seconds): the connection ends then.
+    bis: u64,
 }
 
 /// Checks the login message, enters the mesh key for the account (which needs its binding)
@@ -391,7 +396,7 @@ fn admit(
         ausgabe: &ausgabe,
         beglaubigung: anm["beglaubigung"].as_str(),
     };
-    eintragen(st, wer, &angaben).map_err(Abgewiesen::meldung)?;
+    let bis = eintragen(st, wer, &angaben).map_err(Abgewiesen::meldung)?;
     let (out_tx, out_rx) = mpsc::channel::<Message>(PUFFER);
     let id = st.verbund.1.fetch_add(1, Ordering::SeqCst) + 1;
     let mut i = st.verbund.lock_inner();
@@ -424,6 +429,7 @@ fn admit(
             pk_raw,
             rolle,
             out_tx,
+            bis,
         },
         out_rx,
     ))
@@ -542,8 +548,22 @@ async fn relais(socket: WebSocket, st: Arc<AppState>) {
     });
 
     loop {
-        let m = match tokio::time::timeout(std::time::Duration::from_secs(90), rx.next()).await {
+        // the connection ends with its binding (6.3b): the device signs in again with a new one
+        let jetzt = u64::try_from(db::now()).unwrap_or(0);
+        let rest = sess.bis.saturating_sub(jetzt);
+        if rest == 0 {
+            let _ = sess.out_tx.try_send(Message::Text(
+                Abgewiesen::Beglaubigung(Refusal::Expired).meldung(),
+            ));
+            // the writer sends what is queued before the connection is left
+            tokio::time::sleep(std::time::Duration::from_millis(200)).await;
+            tracing::info!(event = "verbund_binding_ended", role = %sess.rolle);
+            break;
+        }
+        let warten = std::time::Duration::from_secs(rest.min(90));
+        let m = match tokio::time::timeout(warten, rx.next()).await {
             Ok(Some(Ok(m))) => m,
+            Err(_) if rest <= 90 => continue,
             _ => break,
         };
         match m {

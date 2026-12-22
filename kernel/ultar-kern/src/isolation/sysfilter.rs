@@ -46,6 +46,12 @@ pub fn prctl(option: u64, arg: u64) -> Option<i64> {
             let old = with(|p| p.sysfilter.as_deref().copied()).flatten();
             install(profil_anwenden(old.as_ref(), profil))
         }
+        // the argument rules of `app` (ultar_sysfilter::argumente): 1 switches them on for good, 0 reads
+        ultar_sysfilter::PR_ULTAR_SYSCALLS_ARGS => match arg {
+            0 => with(|p| p.sysfilter_args as i64).unwrap_or(0),
+            1 => with(|p| p.sysfilter_args = true).map_or(-EPERM, |_| 0),
+            _ => -EINVAL,
+        },
         PR_ULTAR_SYSCALLS_GET => {
             let now = with(|p| p.sysfilter.as_deref().copied()).flatten();
             if arg != 0 && !put(arg, &now.unwrap_or(Filter::ALLE).als_bytes()) {
@@ -57,23 +63,49 @@ pub fn prctl(option: u64, arg: u64) -> Option<i64> {
     })
 }
 
+/// Whether the argument rules of the profile `app` refuse call `nr` with the arguments `a` for the calling
+/// thread (only the few calls in `ultar_sysfilter::argumente::GEPRUEFT` look the thread up). A refusal is
+/// counted and logged like a refused number.
+pub fn args_refused(nr: u64, a: &[u64; 6]) -> bool {
+    if !ultar_sysfilter::argumente::GEPRUEFT.contains(&nr) || ultar_sysfilter::argumente::erlaubt(nr, a) {
+        return false;
+    }
+    let Some((pid, on)) = with(|p| (p.pid, p.sysfilter_args)) else { return false };
+    if on {
+        refused(pid, nr);
+    }
+    on
+}
+
 /// Whether thread `p` may make call `nr` (unfiltered: always).
 #[inline(always)]
 pub fn allowed(f: Option<&Arc<Filter>>, nr: u64) -> bool {
     f.is_none_or(|f| f.erlaubt(nr))
 }
 
+/// Refused calls since start and the last one: `/proc/ultar/sysfilter` (OFFEN-PLAN 7.13 (4)). Lines:
+/// `verweigert <total>` and `letzter <nr>` (`-` before the first).
+pub fn text() -> alloc::string::String {
+    let last = LAST.load(Ordering::Relaxed);
+    let last = if last == u64::MAX { alloc::string::String::from("-") } else { alloc::format!("{last}") };
+    alloc::format!("verweigert {}\nletzter {last}\n", REFUSED.load(Ordering::Relaxed))
+}
+
+/// Number of the last refused call (`u64::MAX`: none yet).
+static LAST: AtomicU64 = AtomicU64::new(u64::MAX);
+
 /// Lines about refused calls: at most [`LOG_PER_SECOND`] per second, the rest only counted.
 const LOG_PER_SECOND: u64 = 8;
 /// Second of the current window (upper 32 bits) and the lines written in it (lower 32 bits).
 static LOG_WINDOW: AtomicU64 = AtomicU64::new(0);
-/// Refused calls since start (`/proc/ultar/...` may show it later; the log line names it).
+/// Refused calls since start (`/proc/ultar/sysfilter`, [`text`]; the log line names each).
 static REFUSED: AtomicU64 = AtomicU64::new(0);
 
 /// Note a refused call of thread `pid`; writes a kernel log line unless the limit of this second
 /// is reached (only then is the name looked up).
 pub fn refused(pid: u64, nr: u64) {
     let total = REFUSED.fetch_add(1, Ordering::Relaxed) + 1;
+    LAST.store(nr, Ordering::Relaxed);
     let sec = crate::arch::uptime_ms() / 1000;
     let w = LOG_WINDOW
         .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |w| {

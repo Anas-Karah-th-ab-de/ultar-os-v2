@@ -14,11 +14,13 @@ use ultar_ui::widgets::{Button, ButtonVariant, Icon, Text};
 /// Catalog key of the last crumb: the page below the area.
 fn page_key(sub: SubPage) -> Option<&'static str> {
     Some(match sub {
-        SubPage::None => return None,
+        // "What the helper knows" has its own back button in its head (board HelperMemory)
+        SubPage::None | SubPage::HelperMemory => return None,
         SubPage::NightLight => "app.settings.crumb.night",
         SubPage::MeshDevice => "app.settings.crumb.device",
         SubPage::ForeignApp => "app.settings.crumb.app",
         SubPage::Troubleshoot => "app.settings.fix.title",
+        SubPage::HelperFlows => "app.settings.flows.page",
     })
 }
 

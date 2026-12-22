@@ -29,6 +29,9 @@
 # LABOR=1 (with INSTALLER_IMG=1): a laboratory installation medium for the owner's own test machines – laboratory
 # kernel and loader, kernel, RESCUE.EFI and system signed here with the open development key (as the private VMware
 # image), so it installs a system that starts without the release server; never published or passed on (HW-8 rule 6).
+# LAB_ROLLBACK_INDEX=<n> (only with LABOR=1, refused otherwise): kernel, RESCUE.EFI, verity area and update.conf get
+# this rollback index instead of the one from the version – for a test machine whose loader floor (UEFI variable
+# and TPM anchor) was raised above the tree's version by a laboratory kernel (STAND.md 1.1m); not lower than it.
 # EDITION=phone (with INSTALLER_IMG=1) builds the phone edition on the Ultar kernel for x86_64 phones and tablets
 # (and QEMU): the phone's own session (ultar-mobile, ultar-mobile-lock, ultar-mobile-dialog) instead of the
 # desktop's, edition marker "phone"; out/vmware/UltarOS-v2-phone-installer.img.
@@ -114,6 +117,8 @@ KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 [ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
 if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$KERNEL" || fail "kernel built with verity-labor"
+  # no GPL-2.0 code in a kernel that is given to others (DisplayLink driver, cargo feature displaylink)
+  DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh "$KERNEL" || fail "kernel built with displaylink (GPL)"
 fi
 LOADER=kernel/ultar-loader/target/x86_64-unknown-uefi/release/ultar-loader.efi
 if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
@@ -130,7 +135,7 @@ else
 fi
 PROGRAMS="ultar-init uinit ultar-luks ultar-unlock ultar-busd ultar-logd ulog ultar-settingsd usettings ultar-devd ultar-devd-seat udevctl ultar-compositor ultar-authd $SESSION_PROGRAMS"
 # the services the shell talks to (wave 8) and the app launcher
-PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd ultar-docsignd ultar-printd ultar-ocrd ultar-audiod ultar-mediad ultar-captured ultar-netd ultar-btd ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-displayd ultar-accountd ultar-calld ultar-screend ultar-taskd"
+PROGRAMS="$PROGRAMS ultar-launcher ulaunch ultar-sessiond ultar-powerd ultar-notifyd ultar-calendard ultar-contactsd ultar-docsignd ultar-printd ultar-ocrd ultar-audiod ultar-mediad ultar-captured ultar-netd ultar-btd ultar-volumed ultar-mesh ultar-agentd ultar-voiced ultar-llm-bus ultar-modeld ultar-llm-cloud ultar-displayd ultar-accountd ultar-calld ultar-screend ultar-taskd ultar-folderwatch"
 # apps from other systems (docs/FREMD-APPS.md): the service; its Wayland bridge goes to its own directory below
 # and the camera service for them (docs/integration/ultar-foreign.md, Camera): started only when an
 # Android app the person allowed is about to use the camera
@@ -150,12 +155,12 @@ PROGRAMS="$PROGRAMS ultar-ident"
 # first driver in user mode (docs/integration/pci-griff.md): ends at once where no virtio-rng 1af4:1044 is left to it
 PROGRAMS="$PROGRAMS ultar-zufallsquelle ultar-netztreiber ultar-usbtreiber ultar-tontreiber ultar-anzeigetreiber ultar-usb4treiber ultar-wlantreiber ultar-npu-treiber"
 # the system apps (installed as signed packages through the launcher, step 2)
-PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks"
+PROGRAMS="$PROGRAMS ultar-settings ultar-files ultar-store ultar-phone ultar-web ultar-editor ultar-pdf ultar-terminal ultar-remote ultar-camera ultar-images ultar-media ultar-disks ultar-tasks ultar-manual"
 # the small office apps only on the phone: the desktop has Ultar Office (OFFICE_STAGING, step 2; system-apps.sh)
 [ "$EDITION" = phone ] && PROGRAMS="$PROGRAMS ultar-doc ultar-sheet"
 INSTALLER_IMG=${INSTALLER_IMG:-}
 [ -n "$INSTALLER_IMG" ] && PROGRAMS="$PROGRAMS ultar-installer-ui ultar-firstboot"
-SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend taskd agentd voiced llmbus modeld llmcloud llm foreign camerad"
+SERVICES_UP="logd bus settingsd devd seat authd ident launcher sessiond powerd notifyd calendard contactsd docsignd printd audiod mediad captured ocrd netd btd volumed displayd accountd call mesh screend taskd folderwatch agentd voiced llmbus modeld llmcloud llm foreign camerad"
 # drivers as processes (docs/integration/pci-griff.md): the kernel hands every E610 port to ultar-netztreiber
 # (drivers::USER_MODE) and binds no driver of its own – without these services a machine with an E610 has no wired
 # network (G1, 14.12.2026: no LAN address after installing an image built without them)
@@ -199,8 +204,8 @@ if [ -z "${BIN:-}" ]; then
   RUSTFLAGS=$BAUPFAD_RUSTFLAGS "${TD[@]}" cargo build --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-luks -p ultar-unlock -p ultar-busd -p ultar-logd -p ultar-settingsd -p ultar-devd -p ultar-compositor -p ultar-auth -p "$SESSION_CRATE" \
     -p ultar-launcher -p ultar-sessiond -p ultar-powerd -p ultar-notifyd -p ultar-calendard -p ultar-contactsd -p ultar-docsign -p ultar-print -p ultar-audiod -p ultar-mediad \
-    -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-modeld -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-usb4treiber -p ultar-wlantreiber -p ultar-npu-treiber -p ultar-taskd \
-    -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-tasks -p ultar-update -p ultar-installer-ui --features ultar-store/gui --bins \
+    -p ultar-captured -p ultar-ocr -p ultar-netd -p ultar-btd -p ultar-volumed -p ultar-mesh -p ultar-agentd -p ultar-voiced -p ultar-llm-bus -p ultar-modeld -p ultar-llm-cloud -p ultar-llm -p ultar-displayd -p ultar-accountd -p ultar-call -p ultar-screend -p ultar-pkg -p ultar-foreign -p ultar-camerad -p ultar-wayland -p ultar-sound -p ultar-sshd -p ultar-ident -p ultar-zufallsquelle -p ultar-netztreiber -p ultar-usbtreiber -p ultar-tontreiber -p ultar-anzeigetreiber -p ultar-usb4treiber -p ultar-wlantreiber -p ultar-npu-treiber -p ultar-taskd -p ultar-folderwatch \
+    -p ultar-settings -p ultar-files -p ultar-store -p ultar-phone -p ultar-web -p ultar-editor -p ultar-pdf -p ultar-doc -p ultar-sheet -p ultar-terminal -p ultar-remote -p ultar-camera -p ultar-images -p ultar-media -p ultar-disks -p ultar-tasks -p ultar-manual -p ultar-update -p ultar-installer-ui --features ultar-store/gui --bins \
     >"$W/build-programs.log" 2>&1 || { tail -20 "$W/build-programs.log"; fail "program build"; }
   BIN="${ULTAR_BAUPFAD_TARGET:-${CARGO_TARGET_DIR:-target}}/x86_64-unknown-linux-gnu/release"
 fi
@@ -394,6 +399,13 @@ if [ -z "$TREE_ONLY" ]; then
   IFS=. read -r V_MAJ V_MIN V_PAT <<<"$ULTAR_VERSION"
   [ -n "$V_PAT" ] || fail "version $ULTAR_VERSION"
   ROLLBACK_INDEX=$((V_MAJ * 1000000 + V_MIN * 1000 + V_PAT))
+  if [ -n "${LAB_ROLLBACK_INDEX:-}" ]; then
+    { [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" = 1 ]; } || fail "LAB_ROLLBACK_INDEX only with INSTALLER_IMG=1 LABOR=1"
+    case "$LAB_ROLLBACK_INDEX" in '' | *[!0-9]*) fail "LAB_ROLLBACK_INDEX: a number" ;; esac
+    [ "$LAB_ROLLBACK_INDEX" -ge "$ROLLBACK_INDEX" ] || fail "LAB_ROLLBACK_INDEX $LAB_ROLLBACK_INDEX below $ROLLBACK_INDEX"
+    ROLLBACK_INDEX=$LAB_ROLLBACK_INDEX
+    echo "laboratory rollback index $ROLLBACK_INDEX (version $ULTAR_VERSION)"
+  fi
   ls rootfs/etc/ultar/update-keys/*.ed25519 >/dev/null 2>&1 || fail "no update key in rootfs/etc/ultar/update-keys"
   cp -r rootfs/etc/ultar/update-keys "$R/etc/ultar/"
   mkdir -p "$R/media"

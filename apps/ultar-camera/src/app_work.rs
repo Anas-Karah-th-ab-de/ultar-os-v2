@@ -24,6 +24,8 @@ impl CameraApp {
     /// Looks at the camera: the newest picture is shown, a running recording gets every
     /// picture, the sheet or a code is searched.
     pub fn poll(&mut self, now: Instant) -> Result<(), UiError> {
+        self.mic_answered(now)?;
+        self.hear();
         let Some(source) = self.source.as_mut() else {
             return Ok(());
         };
@@ -36,16 +38,6 @@ impl CameraApp {
                 broken |= rec.recorder.frame(&jpeg).is_err();
             }
             newest = Some(jpeg);
-        }
-        if let Some(rec) = self.rec.as_mut() {
-            if let Some(mic) = rec.mic.as_mut() {
-                match crate::video::take_sound(mic.as_mut(), &mut rec.recorder) {
-                    Ok(true) => {}
-                    // the microphone went away: the video goes on silent
-                    Ok(false) => rec.mic = None,
-                    Err(_) => broken = true,
-                }
-            }
         }
         if broken || self.rec.as_ref().is_some_and(|r| r.recorder.full()) {
             return self.stop_recording(now);
@@ -142,29 +134,83 @@ impl CameraApp {
         }
     }
 
-    /// Starts a recording into the videos folder.
-    fn start_recording(&mut self, wall: u64, now: Instant) -> Result<(), UiError> {
-        let Some(frame) = self.live.frame.as_ref() else {
+    /// "Record": with a way to ask for the microphone that has not been refused, the question
+    /// goes first (on its own thread) and the recording starts with its answer; otherwise at once,
+    /// without sound.
+    fn begin_recording(&mut self, wall: u64, now: Instant) -> Result<(), UiError> {
+        if self.mic.asking.is_some() {
             return Ok(());
+        }
+        match self.mic.ask.as_ref().filter(|_| !self.mic.refused) {
+            Some(ask) => {
+                self.mic.asking = Some(crate::mic::Asking::start(ask, wall));
+                self.say(Notice::AskingMic)
+            }
+            None => self.start_recording(wall, now, None),
+        }
+    }
+
+    /// The answer about the microphone came: the recording starts (unless the person left the
+    /// video tab meanwhile).
+    fn mic_answered(&mut self, now: Instant) -> Result<(), UiError> {
+        let Some(answer) = self
+            .mic
+            .asking
+            .as_ref()
+            .and_then(crate::mic::Asking::answer)
+        else {
+            return Ok(());
+        };
+        let wall = self.mic.asking.take().map_or(0, |a| a.wall);
+        self.mic.refused |= answer.is_none();
+        if self.mode != Mode::Video || self.rec.is_some() {
+            return self.say(Notice::Ready);
+        }
+        self.start_recording(wall, now, answer)
+    }
+
+    /// Takes the microphone's sound of a running recording; a stream that ends leaves the
+    /// video silent from there on.
+    fn hear(&mut self) {
+        let Some(rec) = self.rec.as_mut() else {
+            return;
+        };
+        let Some(mic) = rec.mic.as_mut() else {
+            return;
+        };
+        let mut samples = Vec::new();
+        let alive = mic.pull(&mut samples);
+        if rec.recorder.sound(&samples).is_err() || !alive {
+            rec.mic = None;
+        }
+    }
+
+    /// Starts a recording into the videos folder, with the sound of `mic` if there is one.
+    fn start_recording(
+        &mut self,
+        wall: u64,
+        now: Instant,
+        mic: Option<Box<dyn crate::mic::Mic>>,
+    ) -> Result<(), UiError> {
+        let Some(frame) = self.live.frame.as_ref() else {
+            return self.say(Notice::Ready);
         };
         let Some(dir) = self.places.videos.clone() else {
             return self.say(Notice::NoPlace);
         };
         let stem = format!("Video_{}", store::stamp(wall));
-        let (w, h) = (frame.w, frame.h);
         let opened = store::fresh(&dir, &stem, "avi").and_then(|(part, path)| {
             let file = std::fs::File::create(&part)?;
-            let mic = crate::video::microphone(&crate::video::mic_socket());
             let recorder = match mic {
-                Some(_) => Recorder::with_sound(file, w, h, crate::video::SOUND)?,
-                None => Recorder::new(file, w, h)?,
+                Some(_) => Recorder::with_sound(file, frame.w, frame.h, crate::mic::SOUND)?,
+                None => Recorder::new(file, frame.w, frame.h)?,
             };
             Ok(Recording {
                 recorder,
-                mic,
                 part,
                 path,
                 since: now,
+                mic,
             })
         });
         match opened {
@@ -178,6 +224,8 @@ impl CameraApp {
 
     /// Ends a running recording: the file gets its index and its name.
     pub fn stop_recording(&mut self, now: Instant) -> Result<(), UiError> {
+        // the last of the sound before the file is closed
+        self.hear();
         let Some(rec) = self.rec.take() else {
             return Ok(());
         };
@@ -235,7 +283,7 @@ impl CameraApp {
                 Self::keep(self.places.photos.as_deref(), &stem, "jpg", &self.live.jpeg)
             }
             Mode::Video if self.rec.is_some() => return self.stop_recording(now),
-            Mode::Video => return self.start_recording(wall, now),
+            Mode::Video => return self.begin_recording(wall, now),
             Mode::Document => self.scan_page(),
             Mode::Code => return Ok(()),
         };

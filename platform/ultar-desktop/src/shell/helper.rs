@@ -4,7 +4,7 @@
 
 use super::bar::{launch, SETTINGS};
 use super::{Effect, Opening, Outcome, Shell};
-use crate::model::helper::MAX_ASK;
+use crate::model::helper::{ModelCard, MAX_ASK};
 use crate::model::services::Call;
 use crate::model::Open;
 
@@ -157,5 +157,75 @@ pub(super) fn escape(s: &mut Shell) -> Outcome {
         stop(s)
     } else {
         s.close()
+    }
+}
+
+/// The model card (board HelperModelSheet): the person chose size `i` (the packs in the order
+/// of the card; one that does not fit cannot be chosen).
+pub(super) fn model_tier(s: &mut Shell, i: usize) -> Outcome {
+    let card = &mut s.d.overview.helper.model;
+    let pick = card
+        .packs()
+        .get(i)
+        .filter(|p| ModelCard::fits(p) && !p.installed)
+        .map(|p| p.id.clone());
+    match pick {
+        Some(id) => {
+            card.chosen = Some(id);
+            Outcome::surfaces()
+        }
+        None => Outcome::none(),
+    }
+}
+
+/// "Install": the model-pack service asks an administrator in the system dialog, then loads,
+/// checks and sets up the signed pack; its progress comes with `model.state`.
+pub(super) fn model_install(s: &mut Shell) -> Outcome {
+    let card = &s.d.overview.helper.model;
+    if card.busy() {
+        return Outcome::none();
+    }
+    let Some(id) = card.choice().map(|p| p.id.clone()) else {
+        return Outcome::none();
+    };
+    let mut out = Outcome::surfaces();
+    out.effects.push(Effect::Service(Call::ModelInstall(id)));
+    out
+}
+
+/// "Remove": the service asks first, shared files stay.
+pub(super) fn model_remove(s: &mut Shell) -> Outcome {
+    let card = &s.d.overview.helper.model;
+    if card.busy() {
+        return Outcome::none();
+    }
+    let Some(id) = card.installed().map(|p| p.id.clone()) else {
+        return Outcome::none();
+    };
+    let mut out = Outcome::surfaces();
+    out.effects.push(Effect::Service(Call::ModelRemove(id)));
+    out
+}
+
+/// "Later": the card closes while the shell runs; the helper answers from the handbook.
+pub(super) fn model_later(s: &mut Shell) -> Outcome {
+    s.d.overview.helper.model.later = true;
+    Outcome::surfaces()
+}
+
+/// The text the field holds after the handbook asked about `section` (board ManualReader).
+pub const ASK_ABOUT: &str = "desk.helper.ask_about";
+
+impl Shell {
+    /// The handbook's "Ask the helper about this": the sheet opens with the question about the
+    /// section in the field, in the shell's own words with the section's id – the person reads
+    /// and sends it (nothing is asked by itself).
+    pub fn ask_about(&mut self, section: &str) -> Outcome {
+        let text = self
+            .tr
+            .t_args(ASK_ABOUT, &[("section", ultar_i18n::Arg::Str(section))]);
+        self.d.overview.helper.query = text.chars().take(MAX_ASK).collect();
+        self.d.open = Open::Helper;
+        Outcome::surfaces()
     }
 }

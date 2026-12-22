@@ -215,6 +215,12 @@ impl DialogProgram {
         let Some(ui) = self.host.view_mut(surface) else {
             return Vec::new();
         };
+        if self.dialogs.passkey_wanted() {
+            // six digits answer; anything else empties the field, the question stays
+            let text = ui.text(field).unwrap_or_default().to_owned();
+            let _ = ui.set_text(field, "");
+            return self.dialogs.submit_passkey(&text).unwrap_or_default();
+        }
         let secret = Secret::new(ui.text(field).unwrap_or_default().to_owned());
         let _ = ui.set_text(field, "");
         self.dialogs.submit_password(secret, now_ms())

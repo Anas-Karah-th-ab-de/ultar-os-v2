@@ -27,7 +27,7 @@ Werkzeuge der Werkstatt-Stufen W3 und W5 (`docs/WERKSTATT-PLAN.md`):
 | Bau | `src/bau.rs`, `src/run.rs` | `cargo --offline --release --jobs 4`, Fehler als `datei:zeile: error[...]` (höchstens 12), Bau 15 min, Tests je 60 s |
 | Windows-Programm | `src/pe.rs`, `src/pe_res.rs` | PE32/PE32+ ohne Ausführen: Sektionen, Imports, Ressourcen (Dialoge, Menüs, Zeichenketten, Version), .NET, Packer-Hinweise |
 | Nachbau | `src/rebuild.rs`, `src/compare.rs` | Auftrag: `karte.json`, `beschreibung.md`, `bauplan.json` (Schritte für `ultar-appkit`), `tests.md`, `stand.json`; Vergleich mit Zahl-/Datumsnormalisierung |
-| Werkzeugkette | `tools/werkstatt/make-rust-toolchain.sh`, `sdk-crates.py` | rustc/cargo 1.97.0 (Host musl), rust-std musl, rust-lld, musl-Lader und libgcc_s aus Alpine (alles SHA-256-gepinnt), SDK-Crates und ihre Abhängigkeiten vendored; 731 MB, 5677 Einträge |
+| Werkzeugkette | `tools/werkstatt/make-rust-toolchain.sh`, `sdk-crates.py` | rustc/cargo 1.97.0 (Host musl), rust-std musl, rust-lld, musl-Lader und libgcc_s aus Alpine (alles SHA-256-gepinnt; mit `ULTAR_DL_CACHE` nur einmal geladen, abgebrochene Downloads werden fortgesetzt), SDK-Crates und ihre Abhängigkeiten vendored; 731 MB, 5677 Einträge |
 | Paket | `apps/ultar-codewerk/prepare-payload.sh`, `tools/release/apps.list`, `tools/release/catalog/km-code-craft.codewerk.toml` | Werkzeugkette nach `/app/rust`; ohne Werkzeugkette wird der Store ohne dieses Paket gebaut (Ausgang 77) |
 | Helfer | `system/services/ultar-agentd/src/{tools,workshop,toolbox_codewerk,untrusted}.rs` | Werkzeug `workshop` öffnet den Werkstatt-Modus; Anbindung, Regeln nach Daten von außen |
 

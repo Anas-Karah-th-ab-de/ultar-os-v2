@@ -1,0 +1,22 @@
+# Ultar handbook (boards ManualReader, CompactManual; OFFEN-PLAN 5.13)
+app.manual.name = Handbuch
+app.manual.desc = Das Handbuch von Ultar OS zum Lesen: Abschnitte, Suche, Sprache, den Assistenten fragen.
+manual.sections = Abschnitte
+manual.search = Im Handbuch suchen
+manual.search.none = Kein Abschnitt enthält diese Wörter.
+manual.group.start = Erste Schritte
+manual.group.apps = Apps
+manual.group.system = System und Einstellungen
+manual.group.helper = Assistent und Verbund
+manual.group.fix = Wenn etwas nicht geht
+manual.ask = Den Assistenten dazu fragen
+manual.asked = Der Assistent ist offen, mit Ihrer Frage zu diesem Abschnitt. Senden Sie sie, wenn Sie möchten.
+manual.ask.failed = Der Assistent ist gerade nicht erreichbar.
+manual.planned = Geplant, noch nicht gebaut
+manual.prev = Zurück: { $title }
+manual.next = Weiter: { $title }
+manual.back = Zurück
+manual.language = Sprache des Handbuchs
+manual.language.ar = العربية
+manual.language.en = English
+manual.language.de = Deutsch

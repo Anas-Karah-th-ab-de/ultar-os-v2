@@ -6,6 +6,13 @@ use serde_json::{json, Value};
 use ultar_cloud::Client;
 use ultar_cloud_e2e::Stack;
 
+fn now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs()
+}
+
 fn hex(key: &[u8; 32]) -> String {
     key.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -35,14 +42,17 @@ fn the_binding_the_device_signs_is_the_one_the_relay_accepts() {
     let home = s.device_home("pc");
     let mesh_key = [0x5a_u8; 32];
     assert_eq!(
-        home.mesh_binding(&mesh_key).unwrap(),
+        home.mesh_binding(&mesh_key, now() + 3600).unwrap(),
         None,
         "no device key yet"
     );
     home.register_number(&Client::new(&s.base(), Some(anna.clone())), "pc", None)
         .unwrap();
     // The line as the account service writes it for the mesh service, line feed included.
-    let binding = home.mesh_binding(&mesh_key).unwrap().unwrap();
+    let binding = home
+        .mesh_binding(&mesh_key, now() + 90 * 24 * 60 * 60)
+        .unwrap()
+        .unwrap();
 
     let invalid = (403, "binding_invalid".to_string());
     assert_eq!(
@@ -59,5 +69,16 @@ fn the_binding_the_device_signs_is_the_one_the_relay_accepts() {
         enter(&s, &anna, &mesh_key, ""),
         (403, "binding_required".to_string())
     );
+    // 6.3b: an ended statement and one further ahead than 90 days (and a day) are refused
+    let ended = home.mesh_binding(&mesh_key, now() - 1).unwrap().unwrap();
+    assert_eq!(
+        enter(&s, &anna, &mesh_key, &ended),
+        (403, "binding_expired".to_string())
+    );
+    let far = home
+        .mesh_binding(&mesh_key, now() + 92 * 24 * 60 * 60)
+        .unwrap()
+        .unwrap();
+    assert_eq!(enter(&s, &anna, &mesh_key, &far), invalid, "too far ahead");
     assert_eq!(enter(&s, &anna, &mesh_key, &binding), (200, String::new()));
 }

@@ -164,6 +164,24 @@ pub enum Act {
     CloudClear,
     /// Forget the list of what the helper did.
     HelperForget,
+    /// Open Assistant › Routines (a row of the Assistant page; no board yet).
+    FlowsOpen,
+    /// `assistant.back`: from Routines back to the Assistant page.
+    FlowsBack,
+    /// `assistant.flow.new`.
+    FlowNew,
+    /// `assistant.flow.toggle` of routine `n`.
+    FlowToggle(usize),
+    /// `assistant.flow.open` of routine `n`.
+    FlowOpen(usize),
+    /// `assistant.flow.trigger` (the radio group of the dialog "New routine").
+    FlowTrigger,
+    /// `assistant.flow.folder`: choose the watched folder (the picker opens).
+    FlowFolder,
+    /// `assistant.flow.cancel`.
+    FlowCancel,
+    /// `assistant.flow.next`.
+    FlowNext,
     /// Choose the provider of the cloud model.
     CloudProvider,
     /// Choose the model.
@@ -186,6 +204,24 @@ pub enum Act {
     ModelInstall(usize),
     /// Look at the drives for model packs again.
     ModelScan,
+    /// Remove the installed model pack `n` (in the order shown).
+    ModelRemove(usize),
+    /// Assistant: open "What the helper knows".
+    MemoryOpen,
+    /// "What the helper knows": back to Settings › Assistant.
+    MemoryBack,
+    /// Change entry `n` (notes first, then tasks, in the order shown).
+    MemoryEdit(usize),
+    /// The text field of the entry being changed.
+    MemoryField,
+    /// Save the changed entry.
+    MemorySave,
+    /// Leave the entry unchanged.
+    MemoryCancel,
+    /// Forget entry `n` (same numbers as [`Act::MemoryEdit`]).
+    MemoryForget(usize),
+    /// Forget every note and task.
+    MemoryForgetAll,
     /// Mesh on or off.
     MeshToggle,
     /// Copy this device's id.
@@ -208,6 +244,8 @@ pub enum Act {
     MeshGrant(usize),
     /// Unpair the open device.
     MeshUnpair,
+    /// The pairing dialog on a phone: read another device's QR code with the camera.
+    MeshScan,
     /// Apps from other systems: open the page of app `n`.
     ForeignApp(usize),
     /// Back from an app's page.
@@ -335,14 +373,6 @@ impl Act {
             Act::AccountDelete => "account.delete",
             Act::AccountDeviceSignOut(_) => "account.device.signout",
             Act::AccountDeviceRemove(_) => "account.device.remove",
-            Act::CloudKey => "assistant.cloud.key",
-            Act::CloudClear => "assistant.cloud.clear",
-            Act::HelperForget => "assistant.helper.forget",
-            Act::CloudProvider => "assistant.cloud.provider",
-            Act::CloudModel => "assistant.cloud.model",
-            Act::CloudAddress => "assistant.cloud.address",
-            Act::ModelInstall(_) => "assistant.models.install",
-            Act::ModelScan => "assistant.models.scan",
             Act::MeshToggle => "mesh.toggle",
             Act::MeshCopy => "mesh.copy",
             Act::MeshInbox => "mesh.inbox",
@@ -352,6 +382,7 @@ impl Act {
             Act::MeshBack => "mesh.back",
             Act::MeshGrant(_) => "mesh.right",
             Act::MeshUnpair => "mesh.unpair",
+            Act::MeshScan => "mesh.pair.scan",
             Act::ForeignApp(_) => "foreign.app",
             Act::ForeignBack => "foreign.back",
             Act::ForeignInternet => "foreign.internet",
@@ -362,6 +393,37 @@ impl Act {
             Act::ForeignKeep => "foreign.keep",
             Act::ForeignRemove => "foreign.remove",
             Act::ForeignUpdate => "foreign.update",
+            _ => return self.assistant_id(),
+        })
+    }
+
+    /// The id of an element of the assistant's pages (models, cloud, routines, memory).
+    fn assistant_id(self) -> Option<&'static str> {
+        Some(match self {
+            Act::CloudKey => "assistant.cloud.key",
+            Act::CloudClear => "assistant.cloud.clear",
+            Act::HelperForget => "assistant.helper.forget",
+            Act::FlowsBack => "assistant.back",
+            Act::FlowNew => "assistant.flow.new",
+            Act::FlowToggle(_) => "assistant.flow.toggle",
+            Act::FlowOpen(_) => "assistant.flow.open",
+            Act::FlowTrigger => "assistant.flow.trigger",
+            Act::FlowFolder => "assistant.flow.folder",
+            Act::FlowCancel => "assistant.flow.cancel",
+            Act::FlowNext => "assistant.flow.next",
+            Act::CloudProvider => "assistant.cloud.provider",
+            Act::CloudModel => "assistant.cloud.model",
+            Act::CloudAddress => "assistant.cloud.address",
+            Act::ModelInstall(_) => "assistant.models.install",
+            Act::ModelScan => "assistant.models.scan",
+            Act::ModelRemove(_) => "model.remove",
+            Act::MemoryBack => "assistant.back",
+            Act::MemoryEdit(_) => "assistant.memory.edit",
+            Act::MemoryField => "assistant.memory.field",
+            Act::MemorySave => "assistant.memory.save",
+            Act::MemoryCancel => "assistant.memory.cancel",
+            Act::MemoryForget(_) => "assistant.memory.forget",
+            Act::MemoryForgetAll => "assistant.memory.clear",
             _ => return None,
         })
     }

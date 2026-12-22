@@ -6,7 +6,9 @@ use core::sync::atomic::{AtomicU64, Ordering};
 mod cpu;
 pub use cpu::{cli, inb, inl, interrupts_on, inw, kernel_cr3, outb, outl, outw, rdmsr, stack_pointer, sti, wrmsr};
 mod tls;
-pub use tls::{load_user_segs, set_tls, tls_descriptor, tls_selector, user_segs, user_selector_ok};
+mod tsc;
+pub use tsc::{calibrate_tsc, rdtsc, sleep_us, tsc_bericht, tsc_khz, uptime_ms, uptime_ns};
+pub use tls::{load_user_segs, set_tls, tls_descriptor, user_segs};
 
 /// CR2: the address of the last page fault on this core.
 pub fn cr2() -> u64 {
@@ -296,113 +298,6 @@ pub unsafe fn init_idt() {
     // alten 8259-Interruptcontroller stumm schalten (wir arbeiten mit Abfrage; APIC folgt)
     outb(0x21, 0xff);
     outb(0xa1, 0xff);
-}
-
-// ------------------------------------------------------------------ Zeit
-
-static TSC_KHZ: AtomicU64 = AtomicU64::new(0);
-static TSC_START: AtomicU64 = AtomicU64::new(0);
-
-#[inline]
-pub fn rdtsc() -> u64 {
-    // SAFETY: `rdtsc` only reads the time stamp counter (CR4.TSD is never set by this kernel).
-    unsafe { core::arch::x86_64::_rdtsc() }
-}
-
-/// TSC-Takt in kHz, wie ihn der Prozessor selbst nennt (CPUID 0x15 TSC/Quarz-Verhältnis, sonst 0x16 Grundtakt).
-/// Moderne Intel-Rechner (z. B. Core Ultra / Arrow Lake) schalten den alten PIT oft ab – dann wäre die PIT-Eichung falsch.
-fn tsc_khz_cpuid() -> u64 {
-    use core::arch::x86_64::__cpuid;
-    let max = __cpuid(0).eax;
-    if max < 0x15 {
-        return 0;
-    }
-    let r = __cpuid(0x15);
-    if r.eax == 0 || r.ebx == 0 {
-        return 0;
-    }
-    let quarz = r.ecx as u64;
-    if quarz == 0 && max >= 0x16 {
-        // Quarz unbekannt: aus dem Grundtakt zurückrechnen
-        let basis_mhz = __cpuid(0x16).eax as u64 & 0xffff;
-        if basis_mhz != 0 {
-            return basis_mhz * 1000;
-        }
-    }
-    quarz * r.ebx as u64 / r.eax as u64 / 1000
-}
-
-/// TSC eichen: zuerst laut Prozessor (CPUID), sonst an PIT-Kanal 2 (10 ms Fenster), zuletzt Grundtakt
-///
-/// # Safety
-/// As for `calibrate_tsc_pit`.
-// SAFETY: (contract) see `# Safety`.
-pub unsafe fn calibrate_tsc() {
-    let khz = tsc_khz_cpuid();
-    if (100_000..20_000_000).contains(&khz) {
-        TSC_KHZ.store(khz, Ordering::Relaxed);
-        TSC_START.store(rdtsc(), Ordering::Relaxed);
-        TSC_QUELLE.store(1, Ordering::Relaxed);
-        return;
-    }
-    calibrate_tsc_pit();
-}
-
-/// 0 = PIT, 1 = CPUID, 2 = Grundtakt (PIT lief nicht)
-pub static TSC_QUELLE: AtomicU64 = AtomicU64::new(0);
-
-/// # Safety
-/// Once at start-up on the boot core, before anything else drives the PIT or port 0x61 (speaker gate).
-// SAFETY: (contract) the PIT ports 0x42/0x43 and 0x61 are the kernel's alone then – see `# Safety`.
-unsafe fn calibrate_tsc_pit() {
-    // Kanal 2, Modus 0, 1193182 Hz / 100 = 11932 Takte = 10 ms
-    let gate = inb(0x61);
-    outb(0x61, (gate & !0x02) | 0x01);
-    outb(0x43, 0b1011_0000);
-    let count: u16 = 11932;
-    outb(0x42, count as u8);
-    outb(0x42, (count >> 8) as u8);
-    let t0 = rdtsc();
-    let mut guard = 0u64;
-    while inb(0x61) & 0x20 == 0 {
-        guard += 1;
-        if guard > 50_000_000 {
-            break;
-        }
-    }
-    let t1 = rdtsc();
-    let mut khz = ((t1 - t0) / 10).max(1000);
-    if guard > 50_000_000 {
-        // PIT zählt nicht (abgeschaltet): Grundtakt des Prozessors nehmen, sonst 2 GHz annehmen
-        let max = core::arch::x86_64::__cpuid(0).eax;
-        let basis = if max >= 0x16 { core::arch::x86_64::__cpuid(0x16).eax as u64 & 0xffff } else { 0 };
-        khz = if basis != 0 { basis * 1000 } else { 2_000_000 };
-        TSC_QUELLE.store(2, Ordering::Relaxed);
-    }
-    TSC_KHZ.store(khz, Ordering::Relaxed);
-    TSC_START.store(rdtsc(), Ordering::Relaxed);
-}
-
-pub fn tsc_khz() -> u64 {
-    TSC_KHZ.load(Ordering::Relaxed).max(1)
-}
-
-/// Millisekunden seit Kernstart
-pub fn uptime_ms() -> u64 {
-    (rdtsc() - TSC_START.load(Ordering::Relaxed)) / tsc_khz()
-}
-
-/// Nanosekunden seit Kernstart
-pub fn uptime_ns() -> u64 {
-    let t = rdtsc() - TSC_START.load(Ordering::Relaxed);
-    (t as u128 * 1_000_000 / tsc_khz() as u128) as u64
-}
-
-pub fn sleep_us(us: u64) {
-    let end = rdtsc() + us * tsc_khz() / 1000;
-    while rdtsc() < end {
-        pause();
-    }
 }
 
 /// CPU-Name über CPUID

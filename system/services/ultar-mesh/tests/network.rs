@@ -217,6 +217,51 @@ fn two_devices_find_each_other_by_their_announcements() {
     std::fs::remove_dir_all(d).unwrap();
 }
 
+/// Two devices that know each other's address dial each other at about the same time
+/// (OFFEN-PLAN 7.28, helper test `together.rs`): two channels open, A (the phone dialed)
+/// and B (the computer dialed). Here the phone takes A first and B second, the computer
+/// the other way round – before, each kept the newer channel and closed the other one, so
+/// both were closed and nobody dialed again. Now both keep the channel opened by the device
+/// with the smaller id, and a known address is dialed again while no channel to it is open.
+#[test]
+fn two_devices_that_dial_each_other_at_once_keep_one_channel() {
+    let d = dir("both-dial");
+    let mut phone = dev(&d, "phone", DeviceKind::Phone, None);
+    let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
+    let wait = Duration::from_secs(20);
+    phone.net.connect(addr(&pc));
+    let a = (
+        phone.rx.recv_timeout(wait).unwrap(),
+        pc.rx.recv_timeout(wait).unwrap(),
+    );
+    pc.net.connect(addr(&phone));
+    let b = (
+        phone.rx.recv_timeout(wait).unwrap(),
+        pc.rx.recv_timeout(wait).unwrap(),
+    );
+    for (device, order) in [(&mut phone, [a.0, b.0]), (&mut pc, [b.1, a.1])] {
+        for up in order {
+            let left = device.rt.handle(up, Instant::now());
+            device.host.extend(left);
+        }
+    }
+    // no further dial from the test (`pair` would dial once more)
+    until(&mut [&mut phone, &mut pc], "link", |d| {
+        linked(d[0], d[1]) && linked(d[1], d[0])
+    });
+    let code = pc.rt.node.pair_begin(Instant::now()).code;
+    let pc_id = pc.rt.node.id().to_owned();
+    let (ok, effects) = phone.rt.node.pair_join(&pc_id, &code);
+    assert!(ok);
+    phone.rt.apply(effects);
+    // and it stays one channel
+    std::thread::sleep(Duration::from_secs(3));
+    until(&mut [&mut phone, &mut pc], "still paired", |d| {
+        paired(d[0], d[1]) && paired(d[1], d[0])
+    });
+    std::fs::remove_dir_all(d).unwrap();
+}
+
 /// The account service withdraws this device's binding (signed out, removed from the
 /// account): the standing channel ends at once, and the paired device that kept the
 /// device key does not take the device back without one (`OFFEN-PLAN.md` 6.3b).
@@ -228,13 +273,17 @@ fn a_withdrawn_binding_ends_the_standing_channel() {
     let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
     // the phone's device key vouches for its mesh key, in the file the account service keeps
     let device = SigningKey::from_bytes(&[10; 32]);
+    // it holds for 30 days (6.3b: at most 90)
+    let end = ultar_mesh::binding::now() + 30 * 24 * 3600;
     let message = ultar_cloud::identity::mesh_binding_message(
         &device.verifying_key().to_bytes(),
         &<[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap(),
+        end,
     );
     let binding = ultar_mesh::binding::Binding {
         device: device.verifying_key().to_bytes(),
         proof: device.sign(&message).to_bytes(),
+        until: Some(end),
     };
     let file = d.join("binding-phone");
     std::fs::write(&file, format!("{}\n", binding.line())).unwrap();

@@ -51,7 +51,8 @@ pub struct Listen {
 /// The mesh service.
 pub struct MeshService {
     pub(crate) runtime: Runtime,
-    pub(crate) waiting: BTreeMap<u64, (IncomingRequest, Instant)>,
+    /// Calls waiting for another device: `mesh.think` and `mesh.peer_list`.
+    pub(crate) waiting: crate::lending::Waiting,
     pub(crate) acting: BTreeMap<u64, (IncomingRequest, Instant)>,
     inbox: Option<mpsc::Receiver<NetEvent>>,
     events: mpsc::Sender<NetEvent>,
@@ -138,7 +139,7 @@ impl MeshService {
         runtime.set_jobs(listen.jobs.clone());
         Ok(Self {
             runtime,
-            waiting: BTreeMap::new(),
+            waiting: crate::lending::Waiting::default(),
             acting: BTreeMap::new(),
             inbox: Some(inbox),
             events,
@@ -278,7 +279,7 @@ impl MeshService {
                 Effect::Progress(progress) => bus.publish(&progress),
                 Effect::Clipboard(text) => {
                     bus.publish(&text);
-                    self.clip_text_arrived(text.text);
+                    self.clip_text_arrived(text.text, &text.from);
                 }
                 Effect::CallIncoming(incoming) => bus.publish(&incoming),
                 Effect::CallProgress(progress) => bus.publish(&progress),
@@ -289,9 +290,11 @@ impl MeshService {
                 Effect::MediaControl(m) => bus.publish(&m),
                 Effect::MediaProgress(m) => bus.publish(&m),
                 Effect::Open { offer, app, uri } => self.open(offer, app, uri, bus),
+                Effect::Prove { peer, hash } => self.prove(peer, hash, bus),
                 Effect::Changed => changed = true,
                 other => {
-                    if let Some(other) = self.clip_effect(other, bus) {
+                    let other = self.browse_effect(other, bus);
+                    if let Some(other) = other.and_then(|o| self.clip_effect(o, bus)) {
                         self.model_effect(other, bus);
                     }
                 }
@@ -554,8 +557,10 @@ impl Service for MeshService {
         let now = Instant::now();
         self.expire_thinking(now);
         self.expire_acting(now);
+        self.expire_browsing(now);
         self.expire_view(now, bus);
         self.note_relay(bus);
+        self.look_for_ignore(now, bus);
         let left = self.runtime.tick(now);
         self.host(left, bus);
     }
@@ -585,3 +590,7 @@ impl MeshService {
 pub fn default_inbox(home: &Path) -> PathBuf {
     home.join("Received")
 }
+
+// the device key signs each channel (OFFEN-PLAN 6.3b)
+#[path = "service_proof.rs"]
+mod proof;

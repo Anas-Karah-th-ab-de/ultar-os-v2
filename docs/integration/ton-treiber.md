@@ -84,6 +84,8 @@ CI unter KVM (main-Läufe 17.12.2026 bis `55b7f091`): `TON-TREIBER: ALLES OK`. M
 auch `devd-qemu.sh` traf es. Seit dem Nachzug baut `scripts/build-kern.sh` das Abbild mit 128 MiB, und das Tor meldet
 einen gescheiterten Kopiervorgang als eigenen Fehler (17.12.2026 lokal: Ton-Tor und `DEVD-QEMU: ALLES OK`).
 
+Ausreißer unter KVM (OFFEN-PLAN 7.28, 20./21.12.2026: „PCM: ALLES OK (x1, erwartet 2)“, „ohne iommu: PCM: ALLES OK“ fehlt): nicht der Ton, sondern die Uhr des Kerns. `pcmtest` misst das Tempo der Karte an `CLOCK_MONOTONIC`; die TSC-Eichung an PIT-Kanal 2 lag auf einem belasteten KVM-Rechner bis 66 % zu hoch (rote Starts: 3902–6110 statt 3686 MHz), die Uhr lief entsprechend langsam, `pcmtest` sah bis 84 000 Rahmen/s. Seit 21.12. eicht der Kern mit Fehlerschranke (`kernel/ultar-kern/src/arch/tsc.rs`, Zeile `[tsc] … geeicht: …` im Startprotokoll), und das Tor verlangt in allen fünf Starts dieselbe Rate (höchstens 2 % Abstand). Gegenprobe am Bau-Rechner unter Volllast (30 Starts `pcmtest` über `gen-hda`, KVM): ohne Behebung 13 rot, mit 0 rot (Takt 3686,28–3686,38 MHz, Schranke 74–139 ppm).
+
 Rechner-Tests: `cargo test -p ultar-tontreiber` (Befehlswort, Verbindungslisten auch bei feindlicher Länge,
 Pin-Rang, Ringgrößen, Lage im Ring bei Rückstand und Überlauf, Ringstücke, AC'97-Lage aus CIV/PICB und LVI).
 

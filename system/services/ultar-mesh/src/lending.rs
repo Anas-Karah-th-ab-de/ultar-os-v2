@@ -3,11 +3,21 @@
 
 use crate::node::Effect;
 use crate::service::MeshService;
+use std::collections::BTreeMap;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::llm::{Complete, LlmState};
 use ultar_bus::messages::mesh_model::{ModelList, Models, Think, Thought};
 use ultar_bus::{Call, ErrorCode, IncomingRequest};
 use ultar_svckit::Bus;
+
+/// Calls of this device's apps waiting for another device.
+#[derive(Default)]
+pub struct Waiting {
+    /// `mesh.think`: the answer of a paired device's model.
+    pub(crate) think: BTreeMap<u64, (IncomingRequest, Instant)>,
+    /// `mesh.peer_list`: what a paired device shares ([`crate::browse_service`]).
+    pub(crate) browse: BTreeMap<u64, (IncomingRequest, Instant)>,
+}
 
 /// How long a model may take for one answer.
 pub const THINK_TIME: Duration = Duration::from_secs(120);
@@ -39,7 +49,7 @@ impl MeshService {
 
     /// A paired device's model answered request `id`.
     pub(crate) fn answered(&mut self, id: u64, peer: String, ok: bool, text: String) {
-        if let Some((request, _)) = self.waiting.remove(&id) {
+        if let Some((request, _)) = self.waiting.think.remove(&id) {
             let _ = request.reply(&Thought { ok, text, by: peer });
         }
     }
@@ -48,6 +58,7 @@ impl MeshService {
     pub(crate) fn expire_thinking(&mut self, now: Instant) {
         let late: Vec<u64> = self
             .waiting
+            .think
             .iter()
             .filter(|(_, (_, until))| now >= *until)
             .map(|(id, _)| *id)
@@ -85,6 +96,7 @@ impl MeshService {
         match sent {
             Some((id, _, effects)) => {
                 self.waiting
+                    .think
                     .insert(id, (request, Instant::now() + THINK_TIME));
                 self.act(effects, bus);
             }

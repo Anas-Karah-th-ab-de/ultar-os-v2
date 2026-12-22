@@ -88,7 +88,8 @@ const NETWORK_FACING: [(&str, &str, &str); 9] = [
 ];
 
 /// Profiles beyond `app` and the kernel right whose one call they add (`ultar-sysfilter`).
-const PROFILE_RIGHT: [(&str, &str); 2] = [("time", "set_time"), ("mount", "mount")];
+const PROFILE_RIGHT: [(&str, &str); 3] =
+    [("time", "set_time"), ("mount", "mount"), ("cell", "mount")];
 
 /// A service with a user of its own that stays root on a kernel without rights (Linux: the
 /// Galaxy A30 tree), and why. The text stands word for word in the service file as

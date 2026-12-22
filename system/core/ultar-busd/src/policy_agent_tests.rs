@@ -77,20 +77,61 @@ fn only_the_helper_reads_an_answer_while_the_model_writes_it() {
     assert!(!policy.may_publish(&id("system.agentd"), "llm.piece"));
 }
 
-/// Removing a model pack (`model.remove`, OFFEN-PLAN 5.14a): Settings asks, as for an
-/// installation (the service asks an administrator itself); the helper and apps cannot.
+/// Installing and removing a model pack (OFFEN-PLAN 5.14b): only the person's own surfaces ask –
+/// Settings › Assistant and the helper's sheet of the shell (board HelperModelSheet) –, never the
+/// helper itself, a paired device or an app; the model-pack service asks the administrator in the
+/// system dialog before anything is written or removed.
 #[test]
-fn only_settings_asks_to_remove_a_model_pack() {
+fn only_the_persons_surfaces_ask_to_install_or_remove_a_model_pack() {
     let policy = policy();
-    assert!(policy.may_call(&id("app.settings"), "model", "remove"));
+    for surface in ["app.settings", "system.shell"] {
+        for method in ["install", "remove"] {
+            assert!(
+                policy.may_call(&id(surface), "model", method),
+                "{surface} {method}"
+            );
+        }
+    }
+    assert!(
+        !policy.may_call(&id("system.shell"), "model", "scan"),
+        "the shell does not scan"
+    );
     for other in [
         "system.agentd",
         "system.mesh",
-        "system.shell",
+        "system.voiced",
         "app.some-other",
     ] {
-        assert!(!policy.may_call(&id(other), "model", "remove"), "{other}");
+        for method in ["install", "remove"] {
+            assert!(
+                !policy.may_call(&id(other), "model", method),
+                "{other} {method}"
+            );
+        }
     }
+}
+
+/// "Ask the helper about this" (board ManualReader): only the handbook names a section, only
+/// the shell hears it – no other app can put words in the helper's field.
+#[test]
+fn only_the_handbook_names_a_section_for_the_helper_and_only_the_shell_hears_it() {
+    let policy = policy();
+    assert!(policy.may_publish(&id("app.manual"), "shell.ask_about"));
+    let topic = Pattern::parse("shell.ask_about").unwrap();
+    assert!(policy.may_subscribe(&id("system.shell"), &topic));
+    for other in ["app.settings", "app.files", "system.agentd", "system.mesh"] {
+        assert!(
+            !policy.may_publish(&id(other), "shell.ask_about"),
+            "{other}"
+        );
+    }
+    for other in ["app.files", "system.agentd", "system.mesh"] {
+        assert!(!policy.may_subscribe(&id(other), &topic), "{other}");
+    }
+    // the handbook never asks the helper itself; the shell (desktop and phone: both connect
+    // as `system.shell`) sends the question after the person's Enter or tap
+    assert!(!policy.may_call(&id("app.manual"), "agent", "ask"));
+    assert!(policy.may_call(&id("system.shell"), "agent", "ask"));
 }
 
 /// What the person told the helper to keep (`agent.memory*`, OFFEN-PLAN 5.3a): only Settings
@@ -98,6 +139,19 @@ fn only_settings_asks_to_remove_a_model_pack() {
 #[test]
 fn only_settings_reads_and_changes_what_the_helper_keeps() {
     let policy = policy();
+    // the question before forgetting, in the system dialog: only Settings asks it
+    assert!(policy.may_call(&id("app.settings"), "sysdialog", "memory_forget"));
+    for other in [
+        "system.agentd",
+        "system.mesh",
+        "system.voiced",
+        "app.some-other",
+    ] {
+        assert!(
+            !policy.may_call(&id(other), "sysdialog", "memory_forget"),
+            "{other}"
+        );
+    }
     let methods = ["memory", "memory_forget", "memory_edit"];
     for method in methods {
         assert!(
@@ -172,4 +226,92 @@ fn only_the_helper_calls_the_workshop() {
         assert!(!policy.may_call(&id(other), "codewerk", "act"), "{other}");
     }
     assert!(!policy.may_call(&workshop, "launcher", "install"));
+}
+
+/// The events that start the helper's flows (OFFEN-PLAN 5.10): the helper follows exactly
+/// these and publishes none of them – it cannot make up a message, a drive or a received file.
+#[test]
+fn the_helper_follows_the_events_that_start_flows_and_makes_none() {
+    let policy = policy();
+    let agentd = id("system.agentd");
+    for topic in [
+        "notify.posted",
+        "volumes.state",
+        "folders.added",
+        "mesh.state",
+    ] {
+        let pattern = Pattern::parse(topic).unwrap();
+        assert!(policy.may_subscribe(&agentd, &pattern), "{topic}");
+        assert!(!policy.may_publish(&agentd, topic), "{topic}");
+    }
+    // nothing else of the files or the notifications: no file events of the person's folders
+    for topic in [
+        "notify.invoked",
+        "notify.dismissed",
+        "files.picked",
+        "mesh.received",
+    ] {
+        let pattern = Pattern::parse(topic).unwrap();
+        assert!(!policy.may_subscribe(&agentd, &pattern), "{topic}");
+    }
+}
+
+/// The routines page and the folder watch (OFFEN-PLAN 5.10): only Settings lists, keeps, switches
+/// and deletes routines and asks for a folder to be watched; only the folder watch tells that
+/// something is new, and only the helper hears it.
+#[test]
+fn only_settings_manages_routines_and_watched_folders() {
+    let policy = policy();
+    let settings = id("app.settings");
+    for method in ["flows", "flow_put", "flow_switch", "flow_delete"] {
+        assert!(policy.may_call(&settings, "agent", method), "{method}");
+    }
+    for method in ["watch", "unwatch"] {
+        assert!(policy.may_call(&settings, "folders", method), "{method}");
+    }
+    for other in [
+        "system.mesh",
+        "system.voiced",
+        "system.agentd",
+        "system.shell",
+        "app.some-other",
+    ] {
+        for method in ["flows", "flow_put", "flow_switch", "flow_delete"] {
+            assert!(
+                !policy.may_call(&id(other), "agent", method),
+                "{other} {method}"
+            );
+        }
+        assert!(!policy.may_call(&id(other), "folders", "watch"), "{other}");
+    }
+    assert!(policy.may_publish(&id("system.folderwatch"), "folders.added"));
+    let added = Pattern::parse("folders.added").unwrap();
+    for other in [
+        "system.mesh",
+        "system.shell",
+        "app.settings",
+        "app.some-other",
+    ] {
+        assert!(!policy.may_publish(&id(other), "folders.added"), "{other}");
+        assert!(!policy.may_subscribe(&id(other), &added), "{other}");
+    }
+}
+
+/// The device key signs a mesh channel only for the mesh (OFFEN-PLAN 6.3b).
+#[test]
+fn only_the_mesh_asks_for_a_channel_proof() {
+    let policy = policy();
+    assert!(policy.may_call(&id("system.mesh"), "account", "mesh_proof"));
+    for other in [
+        "system.agentd",
+        "system.shell",
+        "app.settings",
+        "app.some-other",
+        "system.voiced",
+    ] {
+        assert!(
+            !policy.may_call(&id(other), "account", "mesh_proof"),
+            "{other}"
+        );
+    }
 }

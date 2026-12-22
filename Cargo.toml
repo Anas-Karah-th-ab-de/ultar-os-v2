@@ -11,6 +11,7 @@ members = [
     "system/core/ultar-verity",
     "system/core/ultar-zufall",
     "system/core/ultar-sysfilter",
+    "system/core/ultar-integritaet",
     "system/core/ultar-luks",
     "system/core/ultar-ext4grow",
     "system/core/ultar-service",
@@ -45,6 +46,7 @@ members = [
     "system/services/ultar-sessiond",
     "system/services/ultar-notifyd",
     "system/services/ultar-calendard",
+    "system/services/ultar-folderwatch",
     "system/services/ultar-taskd",
     "system/services/ultar-contactsd",
     "system/core/ultar-foreign",
@@ -92,6 +94,7 @@ members = [
     "apps/ultar-images",
     "apps/ultar-media",
     "apps/ultar-disks",
+    "apps/ultar-manual",
     "apps/ultar-tasks",
     "system/core/ultar-mjpeg",
     "system/core/ultar-camstream",
@@ -156,8 +159,6 @@ members = [
     "platform/ultar-pick",
 ]
 # own workspaces: kernel (no std), server (x86 only), legacy window manager
-# external/servo-host: the browser's Servo engine host, its own workspace and lock file (Servo
-# pins its own dependency tree; built by scripts/build-servo-engine.sh on a builder)
 # drivers/kernel/ringe: the kernel's checks of DMA rings (its own workspace), also a dependency of
 # ultar-netztreiber (RTL8168 receive descriptors).
 # drivers/kernel/uac: USB Audio Class rules of the kernel (its own workspace), also a dependency of
@@ -165,7 +166,7 @@ members = [
 # drivers/kernel/iwl, drivers/kernel/iwl-pcie: the Wi-Fi driver of the kernel (own workspaces), also
 # the code of ultar-wlantreiber; drivers/kernel/intel-npu: the NPU logic of the kernel (own workspace),
 # also the code of ultar-npu-treiber
-exclude = ["kernel", "server", "external/servo-host", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
+exclude = ["kernel", "server", "drivers/kernel/uac", "drivers/kernel/ringe", "drivers/kernel/usb4", "drivers/kernel/iwl", "drivers/kernel/iwl-pcie", "drivers/kernel/intel-npu", "drivers/kernel/usbnetz"]
 
 [workspace.package]
 version = "0.9.10"

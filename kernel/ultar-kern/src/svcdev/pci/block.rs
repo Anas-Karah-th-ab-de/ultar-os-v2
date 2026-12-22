@@ -52,7 +52,7 @@ const REVIVE_MS: u64 = 5_000;
 /// How long a failed request to a disk with a driver standing by waits for the holder to change.
 const SETTLE_MS: u64 = 500;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Stage {
     Idle,
     /// Waits for the driver to fetch it.
@@ -91,9 +91,18 @@ struct Shared {
     again: AtomicU64,
     /// Its number in the block layer (`driver::BLOCK` only grows, so the number stays).
     nr: usize,
+    /// Behind a USB host or SD host controller: a drive the person can pull (written as such,
+    /// `fs_rw::removable`).
+    removable: bool,
 }
 
 static BRIDGES: Mutex<Vec<Arc<Shared>>> = Mutex::new(Vec::new());
+
+/// Whether disk `nr` of the block layer is a driver process's disk behind a USB or SD host
+/// controller (a stick, a card).
+pub fn removable(nr: usize) -> bool {
+    BRIDGES.lock().iter().any(|s| s.nr == nr && s.removable)
+}
 
 struct Platte(Arc<Shared>);
 
@@ -132,7 +141,42 @@ impl Platte {
         self.ask_once(op, lba, out, back)
     }
 
-    fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
+    /// A request of the disk's own driver (a kernel path in its thread): the thread that would answer
+    /// is this one. It failed after ANSWER_MS before and held the block layer that long; now at once,
+    /// with what the thread was doing.
+    fn from_driver(&self, op: u64, lba: u64) -> bool {
+        let s = &self.0;
+        let me = proc::current();
+        if me == 0 || me != s.pid.load(Ordering::Acquire) {
+            return false;
+        }
+        crate::kprintln!(
+            "[blockbruecke] {}: auftrag (op {op}, lba {lba}) aus dem treiber selbst: prozess {me}, kern {}, systemaufruf {:?}, rip {:#x}, geliehen {}",
+            s.name,
+            crate::percpu::id(),
+            proc::lend::call(),
+            crate::percpu::me().sys_rip,
+            proc::lend::active()
+        );
+        s.failed.fetch_add(1, Ordering::Relaxed);
+        true
+    }
+
+    /// The log line of a request whose driver did not answer in time.
+    fn unanswered(&self, id: u64, stage: Stage, holder: usize) {
+        let s = &self.0;
+        crate::kprintln!(
+            "[blockbruecke] {}: auftrag {id} ohne antwort: stufe {stage:?}, halter {}, prozess {}, wartet-bit {}",
+            s.name,
+            s.holder.load(Ordering::Acquire),
+            s.pid.load(Ordering::Acquire),
+            PENDING[holder - 1].load(Ordering::Acquire) & BLK_BIT != 0
+        );
+    }
+
+    /// The slot of the disk's driver, plus one; a disk without one whose kernel keeps a driver that
+    /// stands by waits here until that one has taken it over (0: still none).
+    fn holder_or_revive(&self) -> usize {
         let s = &self.0;
         let mut holder = s.holder.load(Ordering::Acquire);
         if holder == 0 && !proc::carried::own() {
@@ -149,6 +193,16 @@ impl Platte {
                 holder = s.holder.load(Ordering::Acquire);
             }
         }
+        holder
+    }
+
+    fn ask_once(&self, op: u64, lba: u64, out: &[u8], back: Option<&mut [u8]>) -> Result<()> {
+        let s = &self.0;
+        // the disk's own driver asks (a kernel path in its thread): nobody can answer (OFFEN-PLAN 7.28)
+        if self.from_driver(op, lba) {
+            return Err("treiberprozess fragt sich selbst".into());
+        }
+        let holder = self.holder_or_revive();
         if holder == 0 {
             return Err("kein treiberprozess".into());
         }
@@ -179,8 +233,12 @@ impl Platte {
         s.waiter.store(0, Ordering::Release);
         let mut j = s.job.lock();
         let ok = answered && j.id == id && j.stage == Stage::Done && j.data.len() >= want;
+        let stage = j.stage;
         j.stage = Stage::Idle;
         if !ok {
+            if !answered {
+                self.unanswered(id, stage, holder);
+            }
             s.failed.fetch_add(1, Ordering::Relaxed);
             return Err(if answered { "treiberprozess meldet einen fehler" } else { "treiberprozess antwortet nicht" }.into());
         }
@@ -241,14 +299,16 @@ pub fn attached(addr: u16) -> bool {
     BRIDGES.lock().iter().any(|s| s.addr == addr && s.holder.load(Ordering::Acquire) != 0)
 }
 
-/// Whether the handle `b` drives a disk: its `read` then waits for requests even without an
-/// interrupt of its own (a controller driven by polling, the IDE channels).
-/// Whether `pid` is the process that serves one of the disks behind a driver process (a kernel
-/// path of that process must not read such a disk: the read would wait for itself).
-pub fn serves(pid: u64) -> bool {
-    BRIDGES.lock().iter().any(|s| s.pid.load(Ordering::Acquire) == pid)
+/// Whether the running thread drives a disk behind a driver process, or stands by for one (it may
+/// have bound the device a moment ago). A kernel path on such a thread must neither read a disk
+/// nor wait for the locks of one: the request it waits for would be its own to serve.
+pub fn on_driver() -> bool {
+    let me = proc::current();
+    me != 0 && (proc::carried::own() || BRIDGES.lock().iter().any(|s| s.holder.load(Ordering::Acquire) != 0 && s.pid.load(Ordering::Acquire) == me))
 }
 
+/// Whether the handle `b` drives a disk: its `read` then waits for requests even without an
+/// interrupt of its own (a controller driven by polling, the IDE channels).
 pub fn holds(b: &Bound) -> bool {
     of(b).is_some()
 }
@@ -294,6 +354,7 @@ fn attach(b: &Bound, arg: u64) -> i64 {
             let s = Arc::new(Shared {
                 addr,
                 name: alloc::format!("treiberprozess {}", b.dev.id()),
+                removable: matches!((b.dev.class, b.dev.subclass), (0x0c, 0x03) | (0x08, 0x05)),
                 sectors,
                 holder: AtomicUsize::new(0),
                 pid: AtomicU64::new(0),

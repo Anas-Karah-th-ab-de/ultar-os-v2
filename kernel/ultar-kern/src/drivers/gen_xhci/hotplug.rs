@@ -26,7 +26,7 @@ fn function(d: &Desc) -> Option<&'static str> {
         (0xE0, 1, 1) => Some("btusb"),
         (0x0E, 1, _) => Some("uvcvideo"),
         (0x02, 6, _) => Some("cdc-ecm"), // ECM-Steuerung (USB-Netz)
-        (0x02, 2, 0xFF) => Some("rndis"), // RNDIS-Steuerung (USB-Netz)
+        _ if super::rndis::is_ctrl_iface(d) => Some("rndis"), // RNDIS-Steuerung (USB-Netz, auch Android)
         (0x0A, _, _) => Some("usb-net"),  // CDC-Daten (RNDIS/ECM)
         _ => None,
     }
@@ -75,6 +75,7 @@ pub(super) fn detach_at(hc: &mut Hc, path: &str) -> usize {
         super::dl3::remove(hc, slot);
         super::rndis::remove(hc.index, slot);
         super::cdc_ecm::remove(hc.index, slot);
+        super::usbchip::remove(hc.index, slot);
         crate::input::usb_removed(hc.index, slot);
         hc.rings.retain(|r| r.0 != slot);
         hc.command(0, (TRB_DISABLE_SLOT << 10) | (slot << 24));

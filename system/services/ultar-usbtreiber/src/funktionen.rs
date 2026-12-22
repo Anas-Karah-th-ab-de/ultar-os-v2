@@ -35,8 +35,8 @@ pub(crate) fn done(d: &mut UsbDevice, c: &mut Controller, e: &Event) -> bool {
 impl Usb<'_> {
     /// The device went: the kernel's nodes of its functions go; their pages.
     pub(crate) fn functions_gone(&self, d: &UsbDevice) -> Vec<usize> {
-        if d.sound.is_some() {
-            let _ = self.c.dev.snd_detach();
+        if let Some(s) = d.sound.as_ref() {
+            let _ = self.c.dev.snd_detach_n(s.no);
         }
         if d.camera.is_some() {
             let _ = self.c.dev.cam_detach();

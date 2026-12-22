@@ -197,7 +197,26 @@ impl InstallerApp {
             (Act::DriversAlt(row), ActionKind::Selected(i)) if i > 0 => self.try_driver(row, i - 1),
             (Act::DriversTest(row), Activated) => self.test(row),
             (Act::Component(c), Toggled(on)) => self.component(c, on),
+            (Act::ModelTier | Act::ModelVoice | Act::ModelSource, _) => self.model_entry(act, kind),
             _ => self.entry(act, kind, node),
+        }
+    }
+
+    /// Step 8 › Assistant: the size (one that does not fit cannot be chosen), voice control,
+    /// the source.
+    fn model_entry(&mut self, act: Act, kind: ActionKind) -> Result<(), UiError> {
+        let a = &mut self.model.wizard.prefs.assistant;
+        match (act, kind) {
+            (Act::ModelTier, ActionKind::Selected(i)) if a.choose(i) => self.rebuild(),
+            (Act::ModelVoice, ActionKind::Toggled(on)) => {
+                a.voice = on;
+                Ok(())
+            }
+            (Act::ModelSource, ActionKind::Selected(i)) => {
+                a.choose_source(i);
+                Ok(())
+            }
+            _ => Ok(()),
         }
     }
 

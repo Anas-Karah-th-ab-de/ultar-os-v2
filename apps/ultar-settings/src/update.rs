@@ -10,8 +10,10 @@ mod display;
 mod drivers;
 mod find;
 mod fix;
+mod flows;
 mod foreign;
 mod home;
+mod memory;
 mod mesh;
 pub(crate) mod models;
 mod more;
@@ -125,6 +127,8 @@ pub fn load_page(state: &mut State, ports: &mut Ports) {
                 cloud::load(state, ports);
                 voice::load(state, ports);
                 models::load(state, ports);
+                flows::load(state, ports);
+                memory::load(state, ports);
             }
         }
         PageKind::Home => home::load(state, ports),
@@ -235,6 +239,12 @@ pub fn poll_trial(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     network::poll_trial(state, ports)
 }
 
+/// The person's answer in the system dialog before forgetting what the helper keeps, once it
+/// is there.
+pub fn poll_forget(c: &mut Ctl<'_>) -> Option<Outcome> {
+    memory::poll(c)
+}
+
 /// The answer of a running Wi-Fi join, once it is there.
 pub fn poll_join(c: &mut Ctl<'_>) -> Option<Outcome> {
     wifi::poll_join(c)
@@ -276,8 +286,9 @@ pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     let setting = panel::picked(state, ports, &answers);
     let picture = users::picked(state, ports, &answers);
     let inbox = mesh::picked(state, ports, &answers);
+    let folder = flows::picked(state, ports, &answers);
     // the later answer counts, a toast of an earlier one is kept when it has none
-    [setting, picture, inbox]
+    [setting, picture, inbox, folder]
         .into_iter()
         .flatten()
         .reduce(|earlier, mut later| {
@@ -346,11 +357,13 @@ pub fn handle(c: &mut Ctl<'_>, node: NodeId, kind: ActionKind) -> Outcome {
         a if network::owns(a) => network::handle(c, a, kind),
         a if sound::owns(a) => sound::handle(c, a, kind),
         a if mesh::owns(a) => mesh::handle(c, a, kind),
+        a if flows::owns(a) => flows::handle(c, a, kind),
         a if about::owns(a) => about::handle(c, a, kind),
         a if foreign::owns(a) => foreign::handle(c, a, kind),
         a if cloud::owns(a) => cloud::handle(c, a, kind),
         a if voice::owns(a) => voice::handle(c, a, kind),
         a if models::owns(a) => models::handle(c, a, kind),
+        a if memory::owns(a) => memory::handle(c, a, node, kind),
         a if home::owns(a) => home::handle(c, a, kind),
         a if find::owns(a) => find::handle(c, a, kind),
         a if fix::owns(a) => fix::handle(c, a, kind),
@@ -472,6 +485,9 @@ fn dialog(c: &mut Ctl<'_>, act: Act, kind: ActionKind) -> Outcome {
         DialogPurpose::WifiHidden => wifi::hidden_dialog(c, act, kind),
         DialogPurpose::NetIpv4(n) => network::ipv4_dialog(c, n, act, kind),
         DialogPurpose::Fix => fix::dialog_ok(c, true),
+        DialogPurpose::FlowTrigger | DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => {
+            flows::dialog_ok(c, purpose)
+        }
     }
 }
 

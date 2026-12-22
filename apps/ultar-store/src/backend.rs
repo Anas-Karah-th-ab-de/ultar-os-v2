@@ -63,6 +63,8 @@ pub struct SystemBackend {
 mod free;
 #[cfg(feature = "bus")]
 mod install;
+#[cfg(feature = "bus")]
+pub mod versions;
 
 /// The person's Downloads area as the Store's cell sees it (`ULTAR_AREAS`, default
 /// `/areas`; manifest permission `downloads:rw`).
@@ -337,6 +339,8 @@ impl SystemBackend {
                 }
             }
             Command::InstallComponent { app, files } => self.run_component(app, files, send),
+            Command::History(app) => self.run_history(app, send),
+            Command::Rollback(app) => self.run_rollback(app, send),
             cmd @ (Command::Free { .. } | Command::FreeItems { .. }) => {
                 self.run_free_space(cmd, send)
             }
@@ -384,6 +388,8 @@ impl Backend for SystemBackend {
             | Command::InstallComponent { .. }
             | Command::Uninstall { .. }
             | Command::Free { .. }
+            | Command::History(_)
+            | Command::Rollback(_)
             | Command::FreeItems { .. } => self.run_launcher(cmd, send),
             // the person gave up the installation that waits for room: its loaded package goes
             // now, not a day later (OFFEN-PLAN 2.14)

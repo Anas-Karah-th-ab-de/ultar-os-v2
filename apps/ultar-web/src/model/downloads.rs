@@ -135,6 +135,12 @@ impl Downloads {
         }
     }
 
+    /// Removes one download from the list (a picture saved through the picker: its copy in
+    /// the downloads folder is gone again).
+    pub fn remove(&mut self, id: DownloadId) {
+        self.list.retain(|d| d.id != id);
+    }
+
     /// Removes every download that is not running ("Clear").
     pub fn clear_finished(&mut self) {
         self.list

@@ -1,6 +1,6 @@
 # ultar-mesh – the device mesh
 
-Status: 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
+Status: 2026-12-22 (a paired device as a place, branch `offen/ui10-bereiche`, Linux: `tests/browse.rs` in the cloud container) · 2026-12-21 · checked against `main` 93c369e with branch `offen/fn6-verbund-netz` (6.1b, 6.3b in part, 6.3c, 6.9, 6.10, 6.11: Linux 2026-12-21; the helper's `send_file` against the launcher's hand-over code, branch `offen/fn5-helfer`, Linux 2026-12-21); before: 2026-12-11 against `main` 5f70e717 (the pairing code as a QR address; the folder for received files against 1b79a82d; the rest against 66d11fd0, branch `app-pruefung/helfer`) · Evidence: Linux (2026-12-10: `ultar-mesh` 143 tests, `ultar-verbund` 4, the mesh surfaces of shell, Settings, phone and Files green); device (2026-12-05, image `634cfaa4`: `files_gate` 6 of 7, `jobs` 10 of 10 one after another; the service seen running in the image on the Beelink 2026-12-02); pairing of two real devices: none
 
 ## Purpose
 
@@ -44,7 +44,7 @@ it can take. What is missing for them is a *stage* ("continue playing there"), n
 | Computing jobs: exactly one result per job, silence 8 s → requeue, 4 strikes → out, stragglers twice, own device as reserve, lending side answers a repeated id from memory | `src/compute.rs`, `src/runtime.rs` | 6 + 1 |
 | Lending the language model: a device announces the class of its model, a paired device with the right `Model` lets it think (`mesh.think`, `mesh.models`); prompt and answer in the encrypted channel | `src/model.rs`, `src/lending.rs` | 3 + 1 |
 | Mesh key bound to the device key: statement checked against the channel's static key, device key kept per paired device, refused without it afterwards (`docs/DEVICE-IDENTITY.md` §4.1) | `src/binding.rs`, `src/trust.rs` | 3 + 2, `tests/binding.rs` 11 |
-| Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast | `src/net.rs` | 1 (two devices find each other) |
+| Network: announcements (UDP 47810 broadcast), channels (TCP 47810), `--peer` for networks without broadcast (dialed again every 2 s while no channel to the device there is open); when two devices dial each other at once, both keep the channel opened by the device with the smaller id (`Runtime::up`) | `src/net.rs`, `src/runtime.rs` | 2 (two devices find each other; both dial at once) |
 | Relay for devices in other networks: the account server forwards ciphertext, the Noise channel runs end to end inside it (`--relay`, `--relay-token-file`); the login carries the mesh key binding (`--binding-file`), without one the device does not sign in | `src/relay.rs` | 2 + 3 (stand-in relay) |
 | What may be sent: only regular files inside the shared folders, links followed (`--share`) | `src/transfer.rs` | 1 |
 | What a job may run: only a program by bare name inside the jobs folder (`--jobs`); without the folder no job runs | `src/runtime.rs` | 1 |
@@ -89,16 +89,28 @@ over, accepted, opened through `launcher.start` at the same place (`file://…#l
 Format, files and bounds are in `docs/DEVICE-IDENTITY.md` §4.1; here, what the mesh does.
 
 - **What is bound.** The account service signs with the device key (Ed25519)
-  `"ultar-device-mesh-v1" ‖ 0 ‖ device key ‖ mesh key` and puts the statement as a file beside the relay
+  `"ultar-device-mesh-v2" ‖ 0 ‖ device key ‖ mesh key ‖ until` (end 90 days after signing, OFFEN-PLAN 6.3b;
+  renewed about every 30 days) and puts the statement as a file beside the relay
   token (`/data/ultar/account-relay/mesh.binding`, group `accountrelay`). The mesh reads it before every
   connection (`--binding-file`), never writes it and shows it only when it holds for its own key. It puts
-  its public key where the account service finds it: `/run/ultar/mesh/key.pub` (`--public-key-file`). No new
-  bus call, no new bus rule.
-- **On the wire.** Frame `bind { device, proof }`, only inside the Noise XX channel that is already up:
+  its public key where the account service finds it: `/run/ultar/mesh/key.pub` (`--public-key-file`).
+- **End (6.3b, since 21.12.2026).** A statement counts only until its end and never further ahead than 90 days
+  and a day. `Runtime::check_bindings` (every 30 s from the tick) closes the channel of a paired device whose
+  kept key's statement ended or did not hold, re-reads the own file: withdrawn or ended → every channel is
+  closed; renewed → sent again to the linked paired devices (`Node::rebind`). The older form
+  `ultar-device-mesh-v1` counts until 2027-03-21 00:00 UTC only.
+- **On the wire.** Frame `bind { device, proof, until }` (`until` missing in the older form), only inside the Noise XX channel that is already up:
   after `hello` to a paired device and right after pairing. It is checked against the static key the other
   side proved in exactly this handshake – a statement copied into another channel does not hold there. A
   stranger in the network does not learn the device key (it is not sent before pairing). Older versions read
   the frame as `Unknown` and pass over it.
+- **Channel proof (6.3b, since 21.12.2026).** After each handshake with a paired device that knows its key, the
+  mesh asks the account service to sign this channel's Noise handshake hash (`account.mesh_proof`, only
+  `system.mesh` may call it; `src/service_proof.rs`) and sends `fresh { proof }` in the channel
+  (`Node::fresh_frame`). The receiver checks it against the device key proved on that link (`on_fresh`); after the
+  first valid one, every channel of that device must carry one (`<state>/peers.fresh`; damaged → all must) or it
+  counts as not paired. A copied mesh key and binding file cannot sign a new handshake hash: the copy is refused
+  by every device that saw a proof. `DEVICE-IDENTITY.md` §4.1.
 - **Keeping.** The first valid device key of a paired device is kept (`<state>/peers.bound`). The anchor is
   the pairing with the six-digit code, not the account server.
 - **Required from then on.** Once a device key is kept for a peer, the peer counts as not paired on every
@@ -123,12 +135,16 @@ could enter any key of their own under the account.
 
 - **Server** (`server/ultraos-server/src/mesh_binding.rs`, `verbund.rs`). Entering
   (`POST /v1/verbund/geraet`) and signing in at the relay (`/v1/verbund/relais`) require the line of the
-  statement file in the field `beglaubigung` (`ultar-device-mesh-v1 <device key> <signature>`). It is
+  statement file in the field `beglaubigung` (`ultar-device-mesh-v2 <device key> <until> <signature>`). It is
   accepted only if it holds for exactly the mesh key sent (`verify_strict`, weak keys and anything of a
-  wrong length refused, at most 160 bytes) **and** its device key is an active device of **this** account –
+  wrong length refused, at most 180 bytes), its end has not passed and lies at most 90 days and a day ahead,
+  **and** its device key is an active device of **this** account –
   with a device token exactly the device of the token. Otherwise nothing is entered and no connection is
-  accepted: `binding_required` (no statement sent) or `binding_invalid` (everything else); HTTP 403 with
-  `{"error":"<code>"}`, at the relay `{"typ":"fehler","text":"beglaubigung","code":"<code>"}`.
+  accepted: `binding_required` (no statement sent), `binding_expired` (ended) or `binding_invalid`
+  (everything else); HTTP 403 with `{"error":"<code>"}`, at the relay
+  `{"typ":"fehler","text":"beglaubigung","code":"<code>"}`. An admitted relay connection is closed by the
+  server when its statement ends (with `binding_expired`), and by the mesh itself when the statement it
+  signed in with ends or the file changes (checked every 5 s; it signs in again with the renewed one).
 - **No trust anchor.** The server still vouches for nothing between devices: a device met through the relay
   is not paired, the code stays the anchor. The check only prevents entering a foreign key with a stolen
   token.
@@ -207,6 +223,19 @@ over the bus (`src/file_gate.rs`; launcher side `ultar-launcher/src/handover.rs`
 
 What the mesh can do with it: read the one file a ticket was made for, or write the one new file. It cannot
 list, cannot open a neighbour, cannot write to a file that exists, and cannot name a file itself.
+
+### A paired device as a place in Files (`src/browse.rs`, `src/browse_service.rs`; OFFEN-PLAN 9.6c, B34)
+
+The read contract between two devices (`ultar_bus::messages::mesh_browse`). Files here calls
+`mesh.peer_list {device, path}` (answered with `{ok, listing}`, at most 8 s) and `mesh.peer_fetch {device, path}`
+(`{asked}`); only Files holds these calls by name (the shell and Settings reach them through `mesh.*`).
+
+| | |
+|---|---|
+| Asking | Only a paired device that is linked now (`Node::browse`, `Node::fetch`); the path is at most 33 plain names, none hidden (`path_ok`). Frames `Browse {id, path}` and `Fetch {id, path}` in the encrypted channel |
+| Answering | `Node::frame` passes these frames only from a paired device whose key is proven. The mesh there reaches no file: it asks its launcher (`launcher.peer_list`, `launcher.peer_ticket` with the asking device's id), which answers only from the shares the person there made for **exactly that device** (`ultar-launcher.md`, "The file broker"). Without `--files launcher` nothing is shared. The listing goes back as `Browsed {id, ok, items}`, cut until it fits one frame |
+| A fetched file | The answering device makes the ticket into an ordinary file offer (`send_file`) and announces it first (`Fetched {id, offer}`). Here the announced offer – and only that one, once, within 30 s – is taken without the question and without the other device's right "Send files here", because the person here asked for it; it arrives like any sent file (part file, size and SHA-256, the folder for received files) and is opened with its default app. Any other offer is asked as before |
+| Older devices | They ignore the new frames (`Frame::Unknown`); Files says that the device did not answer |
 
 ### A file is sent only when the person chose it
 
@@ -324,6 +353,19 @@ one and passes none on. Waiting time 150 s.
 - In the contract (`messages/mesh.rs`): `Grant` (another name for `Right`, for surface code), `Peer::new`,
   `Peer::grants`, `Peer::set_grants`, `SetRights::of`.
 
+### Settings: relay, refused devices and the QR code (UI-6, 2026-12-21)
+
+Settings › Mesh reads `mesh.relay` (`MeshPort::relay`): while this device uses a relay, a row "Route over the
+internet" under the switch says its state (`RelayState`, board *SettingsMeshReason*). A paired device that the
+mesh refused (its device key no longer proves the pairing) is shown with the paired devices as "Refused" with
+the reason the mesh names and "Pair again" (`mesh.near.pair` for that device: the dialog for its new code;
+out of reach "pair again when it is near"), not among the devices in reach. A paired device linked through the
+relay is marked "Via relay" ("connected via the relay · slower than the local network"). The dialog
+"Pair a device" shows the QR code of `PairJoin::link` (this device's id and the code, 192 points) beside the
+digits (board *MeshPairQR*); on a phone below them, with "Scan another device's code" (`mesh.pair.scan`:
+starts the camera, which hands the link back; board *CompactMeshPairQR*). Pairing still needs the person's
+confirmation on the joining device.
+
 ### Limits
 
 - Two real devices have never been paired; the real account server and ARM64 are untested.
@@ -333,9 +375,15 @@ one and passes none on. Waiting time 150 s.
   direct channel; the paired devices check again on the next link (`tests/network.rs`
   `a_withdrawn_binding_ends_the_standing_channel`). A standing **relay** session and a device removed only at
   the server are not ended by that (OFFEN-PLAN 6.3b).
-- The relay's state and the paired devices in reach whose binding does not hold are retained on the bus as
-  `mesh.relay` (`RelayStatus`, published by `src/service_relay.rs`; `mesh.state` is unchanged). Settings do not
-  show it yet: the board *SettingsMesh* has no place for a reason (OFFEN-PLAN 6.3c).
+- `mesh.relay` (`RelayStatus` version 2, `ultar-bus` `messages/mesh_relay.rs`, published by
+  `src/service_relay.rs`; `mesh.state` is unchanged) says the relay's state, the paired devices linked through
+  the relay (`relayed`; `net.rs` marks a channel opened on relay halves, `Node::set_route`) and the refused
+  paired devices with the reason (`refused`, `src/refusal.rs`): `Expired` (a binding signed for this channel
+  whose end passed, with the whole days since), `Withdrawn` (none presented although a device key is kept),
+  `OtherDevice` (a valid binding of another device key) and `Signature` (does not verify: changed, for another
+  mesh key, an end too far ahead, unreadable). The reason is kept after the link ended (in memory, `Trust`) until
+  the device proves its binding again, is paired anew or unpaired. Naming the reason changes nothing in what is
+  accepted (OFFEN-PLAN 6.3c).
 - Nothing is lent in the image (no `--jobs`, no `/data/ultar/jobs`, `mesh.share_compute` off). What this
   device computes itself of a run its own person asked for runs with the service's user.
 * Linux only: a job over its memory limit may swap instead of being ended (no swap limit is set;
@@ -375,10 +423,29 @@ Linux (x86-64; last recorded run 2026-12-10, `cargo test --locked -p ultar-mesh`
 `binding` 11, `calls` 5, `calls_process` 1, `clip` 9, `clip_e2e` 1, `files_gate` 7, `handoff` 10, `job_cell` 2,
 `media` 5, `model` 3, `network` 5, `pairing` 6, `process` 4, `relay` 3, `remote` 2, `view` 11; 137 on 2026-12-04):
 
-- Binding: `src/binding.rs` 3, `src/trust.rs` 2, `tests/binding.rs` 11 (ten with wired nodes, one over real
-  sockets and the real Noise channel with the account service's file); `ultar-cloud` 2 (format, signature),
-  `ultar-accountd` `mesh_bind` 4 (write, follow, withdraw).
-- Relay and server: server `src/mesh_binding.rs` 3, `src/migrate.rs` 1, `tests/verbund_binding.rs` 5 (valid →
+- Binding: `src/binding.rs` 4, `src/trust.rs` 2, `tests/binding.rs` 14 (twelve with wired nodes, two over real
+  sockets and the real Noise channel with the account service's file); `ultar-cloud` 3 (format, signature, end),
+  `ultar-accountd` `mesh_bind` 5 (write, follow, withdraw, 90-day end and renewal).
+- End of a binding (6.3b, Linux on server1 21.12.2026, `cargo test -p ultar-mesh` whole green, library 56): the
+  time is set, so each end is checked from both sides – one second before it the link holds, at it the
+  channel is named to close (`an_ended_binding_ends_the_link_and_a_renewed_one_holds_it`); a renewed binding
+  sent on the open link keeps it; over real sockets `Runtime::check_bindings` closes the channel at the end and
+  every channel when the own file is withdrawn (`an_ended_or_withdrawn_binding_closes_the_channel`); an end
+  beyond 90 days and a day, a moved or dropped end, v1 after 2027-03-21 are refused (unit tests). QEMU (TCG,
+  Ultar kernel 0.9.8, 2026-12-21, branch at b2e93e2): the static test program `tests/binding.rs` 14/14 on the
+  Ultar kernel, real sockets included (`tools/kern-test/qtest.py`); not the services in the system image.
+- Channel proof (6.3b, Linux on .163 21.12.2026): `tests/binding_fresh.rs` – once a device signed a channel, an
+  unsigned link, a proof of an earlier channel (a copy) and another device key's proof are refused, the right
+  one holds again; before any proof the link counts as before (counter-check); over the real Noise channel both ends share the handshake hash and the signature holds
+  (`a_real_channel_is_signed_over_its_handshake_hash`); `ultar-cloud` layout vector, `ultar-accountd` `mesh_bind`.
+- Relay and server: server `src/mesh_binding.rs` 4, `src/migrate.rs` 1, `tests/verbund_binding.rs` 7 (6.3b: ended →
+  `binding_expired`, further ahead than 90 days → refused, 90 days accepted, v1 by the date of the run; an admitted
+  relay connection ends with its binding after 3 s with `binding_expired`; valid →
+- Settings (UI-6, Linux 2026-12-21): `apps/ultar-settings/tests/mesh_reason.rs` – relay row in every state,
+  refused device with reason and "Pair again" (counter-check: without `mesh.relay` it stays a device in reach),
+  the pairing dialog's QR code read back from the rendered picture with a QR reader (counter-check: no code
+  before the dialog), the phone's scan button (none in the wide dialog); `apps/ultar-camera/tests/board_qr.rs`
+  reads the QR codes of the boards (counter-check: the drafts' sample pattern is no code).
   entered; missing, empty, another account, unknown device key, another mesh key, cut, changed, too long,
   another device than the token's → refused without an entry, each over HTTP and relay; removed device; entry
   without a voucher); mesh `src/relay.rs`, `tests/relay.rs` 3 (sends it and meets; without the file no
@@ -495,7 +562,6 @@ real devices.
 - see OFFEN-PLAN 6.4 – "continue there": dialog on the receiving side, browser, Ultar Office, unsaved changes.
 - see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel on the device; real services; nothing is lent in the image.
 - see OFFEN-PLAN 6.6 – an image without the mesh.
-- see OFFEN-PLAN 9.6c – mesh devices as a place in Files.
 - see OFFEN-PLAN 5.12.
 - see OFFEN-PLAN 6.13 – pairing by a QR code: remainders.
 - see OFFEN-PLAN Abschnitt D.
@@ -514,6 +580,11 @@ real devices.
   received file went to the downloads.
 - 2026-12-11: the pairing code as an address a QR code carries (`PairJoin::link`); the camera reads it and
   Settings open the join dialog filled in.
+- 2026-12-21: two devices that dial each other at once (`--peer` on both) kept no channel when each took the
+  other channel last: each kept its newer channel and closed the other one, and `--peer` was dialed only once
+  (CI outlier of the helper test `ultar-agentd/tests/together.rs`, OFFEN-PLAN 7.28). Now both keep the channel
+  of the smaller id, and a known address is dialed again while unlinked; test
+  `tests/network.rs` `two_devices_that_dial_each_other_at_once_keep_one_channel` (red on the old code).
 - 2026-12-21: large files hashed off the service loop, the place in the file on a kept file's URI, part files
   of a mesh that ended removed at its next start (6.11); `mesh.relay` (6.3c); a withdrawn binding ends standing
   channels (6.3b in part); an entry of another device that comes while locked waits for the unlock (6.10).

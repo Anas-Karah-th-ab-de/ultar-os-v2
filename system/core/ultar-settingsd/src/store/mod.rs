@@ -5,6 +5,7 @@
 mod disk;
 mod format;
 mod load;
+mod person;
 
 pub use disk::{write_atomic, MAX_FILE_BYTES, QUARANTINE_DIR, QUARANTINE_KEEP, TEMP_SUFFIX};
 pub use format::{crc32, decode, encode, ComboData, DecodeError, FileContent};
@@ -32,6 +33,16 @@ pub const MAX_RETRY: Duration = Duration::from_secs(30);
 /// Shortest pause before a failed write is tried again, so that a write
 /// delay of zero cannot turn a full disk into a busy loop.
 pub const MIN_RETRY: Duration = Duration::from_millis(50);
+/// Most files of people who are not in front kept in memory (a file with unwritten changes
+/// is kept until it is written).
+pub const MAX_PARKED: usize = 16;
+
+/// Name of the file with the own values of `person` (OFFEN-PLAN 1.6). The file named after
+/// the service's `--user` (`user-default.toml`) keeps the values while nobody is signed in
+/// and is the starting point of every person who has no file yet.
+pub fn person_file(person: &str) -> String {
+    format!("person-{person}.toml")
+}
 
 /// Something worth telling the user that happened to a settings file.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -83,7 +94,7 @@ pub(crate) enum FileId {
 pub enum Slot<'a> {
     /// The device-wide file.
     System,
-    /// The file of the current user.
+    /// The file of the person in front (nobody signed in: the default file).
     User,
     /// One display combination in the display file.
     Combo(&'a str),
@@ -117,6 +128,12 @@ pub struct Store {
     names: [String; 4],
     files: [FileContent; 4],
     dirty: [bool; 3],
+    /// Name of the file used while nobody is signed in (`user-<user>.toml`).
+    default_name: String,
+    /// The person whose file is in use (`None`: the default file).
+    person: Option<String>,
+    /// Files of the people not in front, by file name, with "changes not written yet".
+    parked: BTreeMap<String, (FileContent, bool)>,
     clock: Arc<dyn Clock>,
     delay: Duration,
     retry: Duration,
@@ -181,11 +198,15 @@ impl Store {
                 *flag = loaded.rewrite;
             }
         }
+        let default_name = names[FileId::User as usize].clone();
         let mut store = Store {
             dir: config.dir,
             names,
             files,
             dirty,
+            default_name,
+            person: None,
+            parked: BTreeMap::new(),
             clock,
             delay: config.write_delay,
             retry: config.write_delay,
@@ -406,6 +427,32 @@ impl Store {
                 Err(err) => failure = failure.or(Some(err)),
             }
         }
+        let names: Vec<String> = self
+            .parked
+            .iter()
+            .filter(|(_, (_, dirty))| *dirty)
+            .map(|(name, _)| name.clone())
+            .collect();
+        for name in names {
+            let Some((content, _)) = self.parked.get(&name) else {
+                continue;
+            };
+            let text = encode(content);
+            match write_atomic(&self.dir, &name, text.as_bytes()) {
+                Ok(()) => {
+                    self.stats.writes += 1;
+                    written += 1;
+                    if let Some((_, dirty)) = self.parked.get_mut(&name) {
+                        *dirty = false;
+                    }
+                }
+                Err(err) => {
+                    self.stats.failed_writes += 1;
+                    failure = failure.or(Some(io_error(&name)(err)));
+                }
+            }
+        }
+        self.trim_parked();
         match failure {
             None => {
                 self.flush_at = None;
@@ -436,7 +483,17 @@ impl Store {
 
     /// Whether changes are waiting to be written.
     pub fn is_dirty(&self) -> bool {
-        self.dirty.contains(&true)
+        self.dirty.contains(&true) || self.parked.values().any(|(_, dirty)| *dirty)
+    }
+
+    /// The person whose values are in use (`None`: nobody signed in, the default file).
+    pub fn person(&self) -> Option<&str> {
+        self.person.as_deref()
+    }
+
+    /// Name of the file the values of [`Slot::User`] are kept in now.
+    pub fn user_file(&self) -> &str {
+        &self.names[FileId::User as usize]
     }
 
     /// Counters since the store was opened.

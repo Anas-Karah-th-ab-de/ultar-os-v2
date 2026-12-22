@@ -331,3 +331,117 @@ fn a_card_of_a_request_asked_elsewhere_becomes_a_notice_the_own_one_does_not() {
     assert_eq!(helper.card(card(2, CardState::Done)), CardNote::Quiet);
     assert_eq!(helper.own, None);
 }
+
+fn packs(installed_standard: bool) -> ultar_bus::messages::model::ModelState {
+    use ultar_bus::messages::model::{Fit, ModelState, Pack};
+    let pack = |id: &str, size: u64, fit, installed| Pack {
+        id: id.to_owned(),
+        name: id.to_owned(),
+        size,
+        fit,
+        installed,
+        ..Pack::default()
+    };
+    ModelState {
+        packs: vec![
+            pack("small", 2_100_000_000, Fit::Fits, false),
+            pack("standard", 5_800_000_000, Fit::Best, installed_standard),
+            pack("large", 22_600_000_000, Fit::Memory, false),
+        ],
+        ram_mb: 16_384,
+        vulkan: true,
+        free: 412_000_000_000,
+        ..ModelState::default()
+    }
+}
+
+/// Board HelperModelSheet (OFFEN-PLAN 5.14b): without a model of its own the sheet offers the
+/// sizes with how each fits – one that does not fit cannot be chosen –, installs the chosen one
+/// and removes the installed one through the model-pack service (which asks in the system
+/// dialog), and "Later" closes the card.
+#[test]
+fn the_model_card_offers_the_sizes_installs_removes_and_later_closes_it() {
+    let mut h = open(Lang::Ar);
+    assert!(
+        !h.popup_target(&Target::ModelInstall),
+        "no model-pack service: no card"
+    );
+    h.shell.d.overview.helper.brain = Some(Brain::Minimal);
+    h.shell.d.overview.helper.set_models(packs(false));
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    let text = shown(&h);
+    for wanted in [
+        "desk.helper.model.title",
+        "desk.helper.model.fit.best",
+        "desk.helper.model.fit.memory",
+        "desk.helper.model.system",
+    ] {
+        assert!(text.contains(wanted), "{wanted}");
+    }
+    assert!(h.popup_target(&Target::ModelTier) && h.popup_target(&Target::ModelLater));
+    assert!(!h.popup_target(&Target::ModelRemove), "nothing installed");
+    // the best one is preselected
+    h.click_popup(Target::ModelInstall);
+    assert_eq!(calls(&h.take()), [Call::ModelInstall("standard".into())]);
+    // a size that does not fit cannot be chosen, one that fits can
+    h.act(Target::ModelTier, ultar_ui::event::ActionKind::Selected(2));
+    assert_eq!(
+        h.shell.d.overview.helper.model.chosen, None,
+        "large does not fit"
+    );
+    h.act(Target::ModelTier, ultar_ui::event::ActionKind::Selected(0));
+    assert_eq!(
+        h.shell.d.overview.helper.model.chosen.as_deref(),
+        Some("small")
+    );
+    h.click_popup(Target::ModelInstall);
+    assert_eq!(calls(&h.take()), [Call::ModelInstall("small".into())]);
+
+    // installed but not in use yet: the card shows it with "Remove"
+    h.shell.d.overview.helper.set_models(packs(true));
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    assert!(shown(&h).contains("desk.helper.model.installed"));
+    h.click_popup(Target::ModelRemove);
+    assert_eq!(calls(&h.take()), [Call::ModelRemove("standard".into())]);
+
+    h.click_popup(Target::ModelLater);
+    assert!(
+        !h.popup_target(&Target::ModelInstall),
+        "Later closes the card"
+    );
+    assert!(calls(&h.take()).is_empty(), "Later calls nothing");
+}
+
+/// The card is not in the way once the helper thinks with its own model on this device.
+#[test]
+fn the_model_card_is_gone_while_the_helper_thinks_with_its_own_model() {
+    let mut h = open(Lang::En);
+    h.shell.d.overview.helper.set_models(packs(true));
+    h.shell.d.overview.helper.brain = Some(Brain::Local);
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    let out = h.shell.on_shell_key(SUPER_H);
+    h.apply(out);
+    assert!(!h.popup_target(&Target::ModelRemove) && !h.popup_target(&Target::ModelTier));
+}
+
+#[test]
+fn the_handbook_asking_about_a_section_fills_the_field_and_sends_nothing() {
+    let mut h = open(Lang::En);
+    let out = h.shell.ask_about("wifi");
+    h.apply(out);
+    assert_eq!(h.shell.d.open, Open::Helper);
+    let query = h.shell.d.overview.helper.query.clone();
+    assert!(query.contains("wifi"), "{query}");
+    // the person sends it: nothing went to the helper by itself
+    assert!(calls(&h.take()).is_empty());
+    assert!(h.shell.d.overview.helper.turns.is_empty());
+    h.key_popup(Key::Enter);
+    assert!(calls(&h.take()).contains(&Call::AskHelper(query, AskMode::Auto)));
+}

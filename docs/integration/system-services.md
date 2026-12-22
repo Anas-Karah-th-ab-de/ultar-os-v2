@@ -1,6 +1,6 @@
 # System services behind the desktop shell and the Settings app
 
-Status: 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
+Status: 2026-12-22 (`ultar-btd` report protocol, battery notifications, pairings in turn, passkey entry; branch `offen/hwx1-ohne-geraet`, Linux; device test dropped – no hardware with the owner, decision 2026-12-21) · 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
 
 ## Purpose
 
@@ -185,10 +185,10 @@ bus side. Reviewed primitives only: `p256` (ECDH, point validation), `aes` (AES-
 | HCI | `stack/hci.rs` | H4 framing, commands, events (strict parsing, lengths checked), EIR/AD (name cleaned: no control characters, ≤ 64 octets) |
 | host | `stack/host.rs`, `events.rs` | controller setup (reset, address, buffers, event masks, SSP + SC host support, LE host, extended inquiry, page scan only with bonded classic devices, never discoverable), LE + BR/EDR scan (ends after 20 s), devices (≤ 64) with name/class/appearance/RSSI, one command in flight, ACL credits, time limits (connect 15 s, pairing 60 s) |
 | L2CAP | `stack/l2cap.rs` | reassembly (frame ≤ 1024 octets), fixed LE channels, BR/EDR signalling (connect/configure/disconnect), ≤ 4 channels/link, incoming channels only HID of encrypted bonded devices |
-| SMP | `stack/smp.rs` | **LE Secure Connections only**: Just Works, Numeric Comparison, Passkey (we display), both roles; refuses legacy pairing, keys < 128 bit, a reflected public key (CVE-2020-26558), points off the curve; Pairing Failed ends it, later PDUs dropped; IRK + identity address of the peer kept (private addresses resolved with `ah`) |
-| SSP | `stack/events.rs` | classic Secure Simple Pairing: IO capability `DisplayYesNo` + MITM, numeric comparison / consent / passkey shown – the controller does the P-256 work; PIN (legacy) refused; only SSP link keys (types 4, 5, 7, 8) kept |
-| GATT | `stack/att.rs` | HOGP client: HID service, characteristics, protocol mode → boot, CCCDs of boot keyboard/mouse input, notifications; our own GATT server is empty ("request not supported") |
-| HID | `stack/hid.rs`, `link.rs` | boot keyboard (modifiers, 6 keys, rollover kept) and mouse (3 buttons, X/Y, wheel) → Linux input events; classic HID control (`SET_PROTOCOL boot`) + interrupt channels |
+| SMP | `stack/smp.rs` | **LE Secure Connections only**: Just Works, Numeric Comparison, Passkey (we display, or the person types the number the device shows: our IO capability is KeyboardDisplay), both roles; refuses legacy pairing, keys < 128 bit, a reflected public key (CVE-2020-26558), points off the curve; Pairing Failed ends it, later PDUs dropped; IRK + identity address of the peer kept (private addresses resolved with `ah`) |
+| SSP | `stack/events.rs` | classic Secure Simple Pairing: IO capability `DisplayYesNo` (BR/EDR knows no KeyboardDisplay) + MITM, numeric comparison / consent / passkey shown; a device that only shows a number (`DisplayOnly`) is refused once and asked again with us as `KeyboardOnly`, then the person types its number – the controller does the P-256 work; PIN (legacy) refused; only SSP link keys (types 4, 5, 7, 8) kept |
+| GATT | `stack/att.rs`, `att_report.rs` | HOGP client: HID service, characteristics; with a report map (0x2A4B) and reports (0x2A4D): the map read whole (Read + Read Blob, ≤ 512 octets), each report's CCCD and Report Reference, protocol mode → report, every input report enabled; without, or with a map not understood: protocol mode → boot, CCCDs of boot keyboard/mouse input; battery level read and, where it notifies, its notifications on; our own GATT server is empty ("request not supported") |
+| HID | `stack/hid.rs`, `reportmap.rs`, `link.rs` | report protocol: the report map's input fields (keyboard page arrays and bitmaps, modifiers, buttons 1–5, relative X/Y/wheel, AC pan, media keys; ≤ 32 fields, ≤ 64 usages, ≤ 512 bits a report, push stack ≤ 4) → Linux input events, keys and buttons kept per report; boot keyboard (modifiers, 6 keys, rollover kept) and mouse (3 buttons, X/Y, wheel); classic HID control (`SET_PROTOCOL boot`) + interrupt channels |
 | bonds | `stack/bonds.rs` | `/data/ultar/bluetooth/bonds` (svckit state file: CRC, atomic, **0600**), ≤ 32, keys zeroed on drop, never in `Debug`/logs/bus |
 | HAL | `ultar-hal-linux/src/bluetooth.rs`, `uinput.rs` | controller list (`sys/class/bluetooth`), HCI user channel (`sockaddr_hci`, one `unsafe impl`), uinput keyboard/mouse (five integer ioctls) |
 
@@ -204,12 +204,17 @@ UnknownDevice|Busy}`; ids are `AA:BB:CC:DD:EE:FF` (`/r` = LE random). `pair` ans
 its end shows in `bluetooth.state.pairing`.
 
 **`sysdialog.bt_pair`** (`PairConfirm`, defined in `messages/bluetooth.rs`):
-`{device_name, address, kind, question: Consent | Compare(u32) | Show(u32)}` → `PairConfirmReply{accept}`.
+`{device_name, address, kind, question: Consent | Compare(u32) | Show(u32) | Type}` →
+`PairConfirmReply{accept, passkey: Option<u32>}` (both version 2 since 2026-12-22; `Type` and `passkey` are new).
 Called only by `system.btd` (policy rule added: `call = ["sysdialog.bt_pair"]`), timeout `CALL_TIMEOUT_MS`;
 unanswered within `ANSWER_WITHIN_MS` → `accept: false`. Show it in the trusted frame like `permission`:
 Consent: "Pair with {name}?" [Pair] [Cancel]; Compare: the number as six digits (leading zeros) "Does {name}
 show this number?" [Yes] [No]; Show: "Type {number} on {name}, then Enter" [Cancel] (the answer only cancels;
-close the dialog when `bluetooth.state.pairing` leaves `Running`). The name is data from the air: plain text.
+close the dialog when `bluetooth.state.pairing` leaves `Running`); Type: "Enter the number {name} shows" with a
+field for six digits [Cancel] [Pair] – six digits answer `{accept: true, passkey: Some(n)}`, anything else empties
+the field and the question stays; unanswered, cancelled or the pairing over → no (`ultar_dialog_core::bt`). The
+service takes a typed number only for a `Type` question and only below 1 000 000; a `true` without a number is a no.
+The name is data from the air: plain text.
 The desktop and the phone shell answer it (`platform/ultar-desktop/src/app/sysdialog.rs`,
 `platform/ultar-mobile/src/program/dialog.rs`).
 
@@ -387,9 +392,11 @@ Network:
 
 Bluetooth:
 - Audio devices are listed but not connected (`Device.audio_unsupported`; `pair`/`connect` answer `Unsupported`).
-- HID: boot protocol only (`stack/hid.rs`; report maps are not parsed). Not built, as recorded when written:
-  battery level, LE connection parameter updates (refused politely), own IRK/privacy, more than one pairing at a
-  time, passkey entry on our side.
+- HID over GATT runs in report protocol where the device serves a map, else boot protocol; classic HID stays in
+  boot protocol. Not built: absolute axes and digitizers in report maps, LE connection parameter updates (refused
+  politely), own IRK/privacy. Boot protocol, and so a classic HID device, carries no battery level.
+- Several pairings: a `pair`/`connect` while one runs waits its turn (at most 4, `host::MAX_WANTS`); several
+  bonded keyboards and mice are connected and used at once (links are independent).
 - The kernel's xHCI driver works by polling: an open `hciN` is pumped on `read`/`poll` (every 8 ms while a reader
   waits).
 
@@ -401,8 +408,37 @@ Bluetooth:
   pairing time-outs) and never longer than 10 s (`runner::IDLE_MAX`). `Stack::command` wakes it through the pipe.
   Test transports without a wake keep the old 50 ms look (`Transport::read_or_wake` default).
 - LE keyboards and mice: once input runs, the battery level is read once (Battery Service 0x180F, characteristic
-  0x2A19) if the device listed the service before its HID service; it is in the snapshot (`DeviceView::battery`), not
-  yet on the bus. A refusal or an odd answer ends only the battery reading, never the input (OFFEN-PLAN 4.2d).
+  0x2A19) if the device listed the service before its HID service; it is in the snapshot (`DeviceView::battery`) and
+  on the bus (`Device.battery_percent` of `bluetooth.devices`, only while connected; a change publishes the state). A refusal or an odd answer ends only the battery reading, never the input (OFFEN-PLAN 4.2d).
+
+### `ultar-btd`: report protocol, pairings in turn, passkey entry (2026-12-22, HWX-1)
+
+- `stack/reportmap.rs` reads a report map into input fields and turns input reports into events (keys to the
+  keyboard input, buttons and axes to the mouse input; consumer keys mute/volume/play/next/previous/stop); every
+  count and length bounded, a map beyond 512 octets or with more pushes than 4 is not read.
+- `stack/att_report.rs`: the HOGP steps of report protocol (see the GATT row); a refusal while reading the map or a
+  reference falls back to boot protocol, never to no input.
+- Battery: the level is read after input starts and, where its characteristic notifies, its notifications are
+  enabled (a later level arrives as a notification).
+- Pairing: our LE IO capability is KeyboardDisplay; a device that shows a number (DisplayOnly) makes the stack ask
+  `Ask::Type`, the system dialog asks the person, the number goes to SMP (`Cmd::Typed`); a wrong number fails the
+  confirm values on both sides (no bond, link dropped).
+- Classic (BR/EDR) knows no KeyboardDisplay: we start as `DisplayYesNo`; if the peer is `DisplayOnly` the stack refuses
+  that first confirmation without asking anyone and authenticates once more as `KeyboardOnly` (on the same link, or on
+  a new one if the device hung up), the controller sends User Passkey Request, the same dialog asks, the number goes
+  back as User Passkey Request Reply. A no, a number over six digits or a wrong one ends it; there is no third try.
+- Bus: `Device.battery_percent` is filled from the stack (`service::device`); by policy only `system.shell` and
+  `app.settings` may call `bluetooth.devices`, only `system.btd` may open the pairing dialog
+  (`ultar-busd` `policy_settings_tests`).
+- Tests (Linux 2026-12-22): `stack::reportmap::tests` (5, maps rebuilt after the descriptors of a keyboard with
+  consumer keys, a 12-bit mouse with two wheels and a bitmap keyboard; broken maps, 20 000 mutated maps each),
+  `stack::att::tests` (report protocol trace, refusals → boot, battery notifications), `tests/hogp.rs` (simulated
+  peripherals: report protocol, two devices paired in turn and used at once, passkey typed right / wrong / seven
+  digits, unpaired device gets nothing), `tests/classic.rs` (scripted controller: typed number with and without a
+  hang-up, no / too long / wrong number), `runner::tests::the_battery_level_reaches_the_bus_and_every_change_is_announced`,
+  `ultar-dialog-core` `bt::tests`, `ultar-bus` round trip. Not in QEMU (QEMU
+  has no BLE controller with SMP/GATT; `bt-e2e.sh` scripts BR/EDR + LE advertising only), not on a device (no
+  hardware with the owner, decision 2026-12-21).
 
 ## Verification
 
@@ -510,7 +546,6 @@ handshake and byte counters, host route removed afterwards; root). `dienstetest`
 - see OFFEN-PLAN 1.2b – services waking and sleeping, two networks, sound output on the device.
 - see OFFEN-PLAN 8.5.
 - see OFFEN-PLAN 4.15.
-- see OFFEN-PLAN 4.2d.
 
 ## History
 

@@ -17,7 +17,9 @@
 //! look ([`crate::tools::LOCKED_CLOSED`]). Until the lock screen told it, the state is unknown:
 //! a spoken request and one of a paired device are then taken as made at a locked device (fail
 //! closed); a typed one is not – only the person's own session shows the shell. A flow is not
-//! closed by the lock: each of its changes waits for the person's confirmation anyway.
+//! closed by the lock here: it does not start at all while the session is locked or its state
+//! is unknown – it waits until the person is back (OFFEN-PLAN 5.10, `service_flows.rs`) – and
+//! each of its changes waits for the person's confirmation anyway.
 //! The origin is in the audit log with every request (`origin`, `locked`, `outside`).
 
 use crate::tools::Limits;

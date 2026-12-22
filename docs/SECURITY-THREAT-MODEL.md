@@ -13,7 +13,7 @@ System, Kontrolle über das Gerät (wer installiert, was läuft, was das Gerät 
 
 | Grenze | Durchgesetzt durch |
 |---|---|
-| Gerät ↔ Netz | Brandmauer im Kern (alles zu), Noise-Kanal im Verbund, E2E bei Anrufen |
+| Gerät ↔ Netz | Brandmauer im Kern (alles zu), Noise-Kanal im Verbund (Beglaubigung des Verbund-Schlüssels gilt höchstens 90 Tage, OFFEN-PLAN 6.3b: eine kopierte Beglaubigung endet spätestens dann, Kanäle und Relais-Sitzung mit ihr; dazu signiert der Kontodienst jeden Kanal über dessen Handshake-Hash – nach dem ersten solchen Beweis lehnt das Gegenüber eine Kopie ohne Geräteschlüssel ab), E2E bei Anrufen |
 | App ↔ App, App ↔ System | eigene uid je App, keine Kern-Rechte, Zellen (Namensräume), Bus-Richtlinie, Manifest-Berechtigungen |
 | Dienst ↔ Dienst | eigene uid, nur erklärte Rechte, Speichergruppen; Ausnahme: Root-Dienste (S1) |
 | Prozess ↔ Kern | Ring 3, eigene Adressräume, SMEP/SMAP/UMIP/NX (SMEP/SMAP in der Kern-CI Pflicht), W^X im Kern ohne Dauer-Ausnahme, KPTI auf betroffenen CPUs, Systemaufruf-Filter für Apps und Dienste, geprüfte Systemaufrufe (QEMU-CI 09.12.2026); fehlt: eigene Filterprofile für die ausgenommenen Dienste, Argumentprüfung (OFFEN-PLAN P1.3, 7.13) |
@@ -78,6 +78,15 @@ ausstehend), Einzelheiten: `integration/ultar-agentd.md`.
   die Geschichte samt Kopfdatei neu schreibt oder kürzt, hilft ein Anker außerhalb des Geräts: `ulog head` liefert
   `SEQ:LINK`, `ulog verify --anchor` erkennt jede Abweichung. **Restrisiko:** der Transport des Ankers nach außen ist
   noch Handarbeit.
+- **Selbst startende Abläufe (OFFEN-PLAN 5.10; Stand 21.12.2026, Linux):** Auslöser Zeit, Nachricht, Gerät, Datei nur mit
+  Zustimmung der Person im Systemdialog beim Speichern (gebunden an genau diesen Auslöser), nie bei gesperrter oder
+  unbekannter Sperre (der Ablauf wartet), höchstens einmal je Minute je Ablauf durch Ereignisse, jeder Auslöser im
+  Audit (`agent.audit.trigger`). Der Auslöser bringt keine Worte in den Ablauf (eine Nachricht kann keine Befehle
+  einschleusen); die Schritte bleiben Fremddaten wie oben. **Restrisiko:** wer Nachrichten senden kann, kann einen
+  zugestimmten Ablauf einmal je Minute anstoßen – nur mit dessen festen Schritten. Ordner: der Helfer bekommt keinen Dateizugriff; der
+  Ordnerwächter (`ultar-folderwatch`, eigener Benutzer, liest nur Namen einer Ebene unterhalb der Bereiche, folgt keinem
+  Verweis) meldet nur die Kennung des Ordners (`integration/ultar-folderwatch.md`); Ordner wählen und Abläufe ändern
+  darf nur die Einstellungen-App (Bus-Regel), jede Änderung im Audit (`agent.audit.flow`).
 - **Rücknahme:** `agent.undo` nur für Änderungen mit bekanntem Gegenteil, nur im Arbeitsspeicher (30 min), nur wenn der
   Zustand noch so ist, wie der Helfer ihn hinterließ; der Rest steht im Audit als nicht umkehrbar.
 
@@ -90,7 +99,7 @@ eine Bedrohungsmodell, Abweichungen gelten als Fehler dieses Abschnitts.
 
 | Fläche | Fuzzer / Tor / Test | Offen (Nummer) |
 |---|---|---|
-| Systemaufrufe (Ring 3 → Kern) | `sysfuzz.sh` (Kern-Fuzzer im QEMU), `rechtetest`, `grenztest`, `schutztest`, Systemaufruf-Filter | Argumentprüfung nicht vollständig (7.13) |
+| Systemaufrufe (Ring 3 → Kern) | `sysfuzz.sh` (Kern-Fuzzer im QEMU), `rechtetest`, `grenztest`, `schutztest` (seit 21.12.2026 auch Priorität fremder Prozesse, NICE/RTPRIO, FSIZE bei `ftruncate`, `PR_SET_SPECULATION_CTRL`), Systemaufruf-Filter für jeden Dienst (seit 21.12.2026 `launcher`/`foreign` mit Profil `cell`) und jede Zelle, Zähler `/proc/ultar/sysfilter` | Argumentprüfung nicht vollständig (7.13); Grenzen `STACK` > 8 MiB, `DATA` (7.15) |
 | Geräte-Handle `/dev/ultar/pci` | `pci-griff.sh` (Rechte, Gerätefenster, Konfigurationsschreiben, Abbildungen, DMA, Absturz, DMA-Fehlersturm mit und ohne FLR), `iommu-fehler.sh`, `amd-vi.sh` | Fehlerklassen je Treiber in einem Tor (7.27 b–d) |
 | Bus-Nachrichten (`ultar-busd`) | Unit- und Dienst-Tests (Richtlinie, Identität); Fuzzer `bus` (Rahmen, Umschlag, Routing mit Richtlinie; Herkunft, Berechtigung und Empfänger je Schritt geprüft – Linux 20.12.2026, Zweig `offen/7.30-fuzz-bus-usb`) | Sockel, Anmeldung und Deskriptor-Weitergabe nicht im Fuzzer (nur Tests) |
 | Netz eingehend | Brandmauer `drivers/kernel/firewall` (Host-Tests), `angriff-test.sh` (seit HW-13 auch 3000 halboffene Verbindungen mit RST wie `nmap -sS`, N-12), Fuzzer `netproto`; Fuzzer `netlink` (`rtnl.rs`, `genl.rs`/nl80211 des Kerns mit WLAN-Ereignissen; Antworten je Nachricht und Attribut geprüft – Linux 20.12.2026, kein Fund) | Netlink im Fuzzer über Ersatzteile für Prozess, Warteschlange und WLAN-Karte, nicht im laufenden Kern |

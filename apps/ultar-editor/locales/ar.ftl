@@ -51,3 +51,5 @@ editor.outside.message = كتب برنامج آخر هذا الملف بعد أ�
 editor.outside.overwrite = استبدال الملف
 editor.outside.copy = حفظ نسخة
 editor.outside.copied = حُفظت نسخة باسم «{name}»، وبقي الملف المتغيّر كما هو
+
+# The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

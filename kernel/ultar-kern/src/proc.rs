@@ -320,6 +320,9 @@ pub struct Brk {
 pub struct Places {
     pub mmap_next: u64,
     pub stack_top: u64,
+    /// room the main stack may grow into below `stack_top`, set from `RLIMIT_STACK` at `execve`
+    /// (`rlimit::regel::stapel_raum`; the first program: [`STACK_MAX`])
+    pub stack_room: u64,
 }
 
 /// Zustand einer Fadengruppe (= ein Linux-„Prozess“)
@@ -425,9 +428,15 @@ pub struct Proc {
     /// System call filter of this thread (`None`: unfiltered). Inherited by every child, kept by
     /// `execve`, only ever narrowed (`isolation/sysfilter.rs`); checked in [`on_syscall`].
     pub sysfilter: Option<alloc::sync::Arc<ultar_sysfilter::Filter>>,
+    /// The argument rules of the profile `app` (`ultar_sysfilter::argumente`): switched on by a cell
+    /// (`PR_ULTAR_SYSCALLS_ARGS`), inherited by every child, never cleared (`isolation/sysfilter.rs`).
+    pub sysfilter_args: bool,
     /// Allocation failure injection for this thread's system calls (`zuteilfehler.rs`): set only by
     /// the kernel console command `zuteilfehler`, inherited by every child, never by a system call.
     pub zuteilfehler: bool,
+    /// `PR_SET_SPECULATION_CTRL`: SSBD/STIBP für diesen Faden (`cpuschutz::spek_anwenden`); ein Kind
+    /// erbt sie, `execve` nimmt nur `PR_SPEC_DISABLE_NOEXEC` zurück.
+    pub spek: ultar_cpu_schutz::spek::Wahl,
 }
 
 impl Proc {
@@ -570,22 +579,46 @@ pub fn write_user(sp: &AddrSpace, va: u64, data: &[u8]) -> bool {
 }
 
 pub fn read_cstr(sp: &AddrSpace, va: u64) -> Option<String> {
+    read_cstr_max(sp, va, 4096).ok()
+}
+
+/// Why a string could not be read from user memory.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StrError {
+    /// A byte before the terminating NUL is not in a present user page (`EFAULT`).
+    Fault,
+    /// More than the allowed bytes before the NUL.
+    TooLong,
+}
+
+/// The NUL-terminated string at `va`, at most `max` bytes before the NUL; one page at a time
+/// (`translate` once per page, not per byte).
+pub fn read_cstr_max(sp: &AddrSpace, va: u64, max: usize) -> Result<String, StrError> {
     let mut v = Vec::new();
     let mut a = va;
     loop {
-        let (pa, _) = sp.translate(a)?;
-        // SAFETY: one byte of a present user page `translate` gave (identity-mapped, see `read_user`).
-        let b = unsafe { *(pa as *const u8) };
-        if b == 0 {
-            break;
-        }
-        v.push(b);
-        a += 1;
-        if v.len() > 4096 {
-            return None;
+        let (pa, _) = sp.translate(a).ok_or(StrError::Fault)?;
+        let in_page = (0x1000 - (a & 0xfff)) as usize;
+        // SAFETY: `in_page` bytes from `pa` lie in the one present user page `translate` gave
+        // (identity-mapped, see `read_user`).
+        let bytes = unsafe { core::slice::from_raw_parts(pa as *const u8, in_page) };
+        match bytes.iter().position(|&b| b == 0) {
+            Some(n) => {
+                if v.len() + n > max {
+                    return Err(StrError::TooLong);
+                }
+                v.extend_from_slice(&bytes[..n]);
+                return Ok(String::from_utf8_lossy(&v).into_owned());
+            }
+            None => {
+                if v.len() + in_page > max {
+                    return Err(StrError::TooLong);
+                }
+                v.extend_from_slice(bytes);
+                a += in_page as u64;
+            }
         }
     }
-    Some(String::from_utf8_lossy(&v).into_owned())
 }
 
 pub fn read_u64(sp: &AddrSpace, va: u64) -> Option<u64> {
@@ -594,6 +627,9 @@ pub fn read_u64(sp: &AddrSpace, va: u64) -> Option<u64> {
 
 /// Most bytes of an argument or environment vector (the start-up stack holds 200 KiB in all).
 pub const MAX_ARG_BYTES: usize = 192 * 1024;
+/// Most bytes of one argument or environment string (Linux `MAX_ARG_STRLEN`, 32 pages). Before HW-13
+/// (21.12.2026) one string over 4096 bytes failed with `EFAULT`: `sh -c "<script of 5 KiB>"` did not run.
+pub const MAX_ARG_STRLEN: usize = 128 * 1024;
 
 pub fn read_strv(sp: &AddrSpace, mut va: u64) -> Option<Vec<String>> {
     let mut v = Vec::new();
@@ -606,7 +642,14 @@ pub fn read_strv(sp: &AddrSpace, mut va: u64) -> Option<Vec<String>> {
         if p == 0 {
             return Some(v);
         }
-        let s = read_cstr(sp, p)?;
+        let s = match read_cstr_max(sp, p, MAX_ARG_STRLEN) {
+            Ok(s) => s,
+            Err(StrError::TooLong) => {
+                crate::percpu::me().errno = 7; // E2BIG
+                return None;
+            }
+            Err(StrError::Fault) => return None,
+        };
         bytes += s.len() + 9;
         v.push(s);
         va += 8;
@@ -1078,7 +1121,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top },
+        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),
@@ -1122,7 +1165,8 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         blocked_at: 0,
         ready_at: crate::arch::rdtsc(),
         pdeathsig: 0,
-        sysfilter: None, zuteilfehler: false,
+        sysfilter: None, sysfilter_args: false, zuteilfehler: false,
+        spek: Default::default(),
     };
     Ok(Box::new(p))
 }
@@ -1249,6 +1293,8 @@ fn run_one() -> Option<bool> {
         let fp = (top - core::mem::size_of::<TrapFrame>() as u64) & !63;
         p.state = State::Running(cpu);
         p.on_cpu = true;
+        // (a call that blocked never came back to `on_syscall`)
+        lend::note_call(u64::MAX);
         // SAFETY: `fp` lies 64-aligned inside the thread's own kernel stack (below `kstack_top`), which
         // no one uses while it is not running (`on_cpu` was false); the MSRs exist on x86_64.
         unsafe {
@@ -1266,6 +1312,7 @@ fn run_one() -> Option<bool> {
         }
         // Spectre v2 zwischen Programmen: RSB füllen, IBPB bei anderer uid oder anderen Rechten
         crate::cpuschutz::wechsel(p.tgid, p.g.iso.cred.euid(), p.g.iso.rights.bits());
+        crate::cpuschutz::spek_anwenden(&p.spek);
         p.space().activate();
         crate::percpu::me().current = p.pid;
         crate::heap::set_context(p.g.res);
@@ -2126,7 +2173,9 @@ pub fn on_syscall(f: &mut TrapFrame) {
     // allocation failures are injected only inside this call (never in page faults, never for another
     // process): the scheduler clears the mark when the call blocks or the thread ends
     crate::percpu::me().zuteilfehler = inject as u64;
+    lend::note_call(nr);
     crate::syscall::dispatch(f, allowed);
+    lend::note_call(u64::MAX);
     crate::percpu::me().zuteilfehler = 0;
     let run = crate::arch::rdtsc().wrapping_sub(t2);
     crate::kernspeed::syscall_time(t1.wrapping_sub(t0), run);

@@ -127,8 +127,47 @@ fn spec(state: &State, purpose: DialogPurpose) -> Spec {
         ),
         DialogPurpose::ForeignRemove => foreign_remove(state),
         DialogPurpose::Fix => fix(state),
+        DialogPurpose::FlowSteps | DialogPurpose::FlowOpen(_) => flow(state, purpose),
         other => fixed(other),
     }
+}
+
+/// "New routine": name, time (time trigger) and steps; or one routine with Delete.
+fn flow(state: &State, purpose: DialogPurpose) -> Spec {
+    let f = &state.status.helper.flows;
+    if let DialogPurpose::FlowOpen(n) = purpose {
+        let flow = f.flows().get(n);
+        let name = flow.map_or("", |f| f.name.as_str());
+        let steps = flow.map_or_else(String::new, |f| f.steps.join(" · "));
+        let (kind, arg) = flow.map_or(("manual", String::new()), |f| {
+            super::flows::trigger_parts(&f.trigger)
+        });
+        let text = Label::key_with(
+            format!("app.settings.flows.open.text.{kind}"),
+            &[("name", name), ("steps", &steps), ("arg", &arg)],
+        );
+        return plain(
+            "app.settings.flows.open.title",
+            text,
+            "app.settings.flows.delete",
+            &[],
+            true,
+        );
+    }
+    const TIMED: [(&str, bool); 3] = [
+        ("app.settings.flows.name", false),
+        ("app.settings.flows.time", false),
+        ("app.settings.flows.words", false),
+    ];
+    let timed = f.draft.trigger == crate::state::flows::TriggerKind::Time;
+    let fields: &[(&str, bool)] = if timed { &TIMED } else { &[TIMED[0], TIMED[2]] };
+    plain(
+        "app.settings.flows.steps.title",
+        k("app.settings.flows.steps.text"),
+        "app.settings.flows.save",
+        fields,
+        false,
+    )
 }
 
 /// "Do this?" before a fix of the problem solver: what it changes, in plain words.
@@ -213,6 +252,70 @@ fn large(state: &State, purpose: DialogPurpose) -> Option<String> {
     }
 }
 
+/// The pairing link of the code this device shows (`settings://mesh/pair?device=…&code=…`,
+/// [`PairJoin::link`]): what the other device's camera reads (board *MeshPairQR*,
+/// OFFEN-PLAN 6.13 (a)). Pairing still needs the person's confirmation over there.
+pub fn pair_link(state: &State, purpose: DialogPurpose) -> Option<String> {
+    if purpose != DialogPurpose::MeshPairShow {
+        return None;
+    }
+    let mesh = &state.status.mesh;
+    let join = ultar_bus::messages::mesh::PairJoin {
+        device: mesh.state.as_ref()?.id.clone(),
+        code: mesh.code.as_ref()?.code.clone(),
+    };
+    Some(join.link())
+}
+
+/// What the dialog shows large: the account number, or the pairing code – then with its QR
+/// code, and on a phone with "Scan another device's code" (board *CompactMeshPairQR*).
+fn large_block(
+    ui: &mut Ui,
+    view: &mut View,
+    id: NodeId,
+    state: &State,
+    purpose: DialogPurpose,
+) -> Result<(), UiError> {
+    let Some(text) = large(state, purpose) else {
+        return Ok(());
+    };
+    let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S28));
+    let Some(link) = pair_link(state, purpose) else {
+        return ui.add(id, big).map(|_| ());
+    };
+    pair_code(ui, id, &link, big)?;
+    if super::narrow(ui) {
+        let scan = ultar_ui::widgets::Button::new(k("app.settings.mesh.pair.scan"))
+            .icon(ultar_ui::icon::IconId::Qr);
+        let scan = ui.add(id, scan)?;
+        view.page.add(scan, Act::MeshScan);
+    }
+    Ok(())
+}
+
+/// Edge of the pairing QR code in points (boards *MeshPairQR*: `qr(48)`, 4 points a unit).
+pub const PAIR_QR_EDGE: u16 = 192;
+
+/// The QR code of `link` beside the six digits ("or type the number"). A link the QR code
+/// cannot hold leaves the digits alone.
+fn pair_code(ui: &mut Ui, dialog: NodeId, link: &str, big: Text) -> Result<(), UiError> {
+    let line = if super::narrow(ui) {
+        // a phone: the code above the digits (board CompactMeshPairQR)
+        Flex::column().gap(Space::S16)
+    } else {
+        Flex::row().gap(Space::S24)
+    };
+    let line = ui.add(dialog, line.cross(ultar_ui::layout::CrossAlign::Center))?;
+    let qr = ultar_ui::widgets::QrCode::new(k("app.settings.mesh.pair.qr"), link.as_bytes());
+    // as large as on the boards (48 grid units): another device's camera reads it from afar
+    if let Ok(qr) = qr.map(|q| q.edge(PAIR_QR_EDGE)) {
+        ui.add(line, qr)?;
+    }
+    let texts = ui.add(line, Flex::column().gap(Space::S8))?;
+    muted(ui, texts, k("app.settings.mesh.pair.or"))?;
+    ui.add(texts, big).map(|_| ())
+}
+
 const USER_FIELDS: [(&str, bool); 3] = [
     ("app.settings.users.name", false),
     ("app.settings.dialog.pw.new", true),
@@ -277,18 +380,30 @@ fn fixed(purpose: DialogPurpose) -> Spec {
     plain(title, k(text), ok, fields, danger)
 }
 
+/// The clickables of the closed dialog are gone.
+fn forget_dialog_acts(view: &mut View) {
+    view.page.retain(|_, a| {
+        !matches!(
+            a,
+            Act::DialogOk
+                | Act::DialogCancel
+                | Act::DialogAlt
+                | Act::DialogField(_)
+                | Act::FlowTrigger
+                | Act::FlowFolder
+                | Act::FlowCancel
+                | Act::FlowNext
+        )
+    });
+}
+
 /// Builds and opens the dialog of `state.dialog` (closes any other first).
 pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> {
     if let Some(old) = view.dialog.take() {
         ui.close_dialog(old)?;
         ui.remove(old)?;
     }
-    view.page.retain(|_, a| {
-        !matches!(
-            a,
-            Act::DialogOk | Act::DialogCancel | Act::DialogAlt | Act::DialogField(_)
-        )
-    });
+    forget_dialog_acts(view);
     view.dialog_fields.clear();
     let (Some(dialog), Some(parent)) = (state.dialog.as_ref(), view.content) else {
         return Ok(());
@@ -297,6 +412,7 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
         DialogPurpose::WifiJoin => return super::wifi_join::open(ui, state, view, parent),
         DialogPurpose::WifiHidden => return super::wifi_hidden::open(ui, state, view, parent),
         DialogPurpose::NetIpv4(n) => return super::net_ipv4::open(ui, state, view, parent, n),
+        DialogPurpose::FlowTrigger => return super::flows::trigger_dialog(ui, state, view, parent),
         _ => {}
     }
     let s = spec(state, dialog.purpose);
@@ -307,10 +423,7 @@ pub fn open(ui: &mut Ui, state: &State, view: &mut View) -> Result<(), UiError> 
     let id = ui.add(parent, widget)?;
     view.dialog = Some(id);
     muted(ui, id, s.message.clone())?;
-    if let Some(text) = large(state, dialog.purpose) {
-        let big = Text::new(Label::data(&text)).spec(TextSpec::title(TypeSize::S28));
-        ui.add(id, big)?;
-    }
+    large_block(ui, view, id, state, dialog.purpose)?;
     for (i, (key, secret)) in s.fields.iter().enumerate() {
         let field = match (&s.prefill, i) {
             _ if *secret => TextField::password(k(key)),

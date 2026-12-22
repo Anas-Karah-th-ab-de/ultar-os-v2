@@ -1,0 +1,266 @@
+use super::*;
+
+/// A disk in memory that counts its accesses and can stop before a write (power cut).
+struct Mem {
+    s: Vec<u8>,
+    reads: usize,
+    writes: usize,
+    /// writes left before the power goes (None: never)
+    strom: Option<usize>,
+}
+
+impl Mem {
+    fn new(sektoren: u64) -> Mem {
+        Mem {
+            s: vec![0; sektoren as usize * SEKTOR],
+            reads: 0,
+            writes: 0,
+            strom: None,
+        }
+    }
+}
+
+impl Platte for Mem {
+    fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), Plattenfehler> {
+        self.reads += 1;
+        let a = sektor as usize * SEKTOR;
+        buf.copy_from_slice(self.s.get(a..a + buf.len()).ok_or(Plattenfehler)?);
+        Ok(())
+    }
+    fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), Plattenfehler> {
+        if let Some(n) = self.strom.as_mut() {
+            if *n == 0 {
+                return Err(Plattenfehler);
+            }
+            *n -= 1;
+        }
+        self.writes += 1;
+        let a = sektor as usize * SEKTOR;
+        self.s
+            .get_mut(a..a + buf.len())
+            .ok_or(Plattenfehler)?
+            .copy_from_slice(buf);
+        Ok(())
+    }
+}
+
+/// A stand-in cipher: XOR with a byte that depends on the sector number (enough to see that the
+/// tweak is the logical number and that the disk holds no plain text).
+struct Xor;
+impl Chiffre for Xor {
+    fn verschluesseln(&self, lba: u64, buf: &mut [u8]) {
+        for (i, s) in buf.chunks_mut(SEKTOR).enumerate() {
+            let k = (lba + i as u64) as u8 ^ 0xA5;
+            s.iter_mut().for_each(|b| *b ^= k);
+        }
+    }
+    fn entschluesseln(&self, lba: u64, buf: &mut [u8]) {
+        self.verschluesseln(lba, buf)
+    }
+}
+
+const PHYS: u64 = 1 + 4 * GRUPPE + 5; // four groups and a rest that stays unused
+
+fn neu() -> (Mem, Integritaet) {
+    let k = Schluessel::ableiten(&[7u8; 64]);
+    let n = nutzbar(PHYS);
+    let mut m = Mem::new(PHYS);
+    m.schreiben(0, &kopf(&k, n)).unwrap();
+    (m, Integritaet::neu(k, n))
+}
+
+fn muster(lba: u64, n: usize) -> Vec<u8> {
+    (0..n * SEKTOR)
+        .map(|i| (lba as usize * 31 + i * 7) as u8)
+        .collect()
+}
+
+#[test]
+fn aufbau_und_nutzbare_sektoren() {
+    assert_eq!(daten_sektor(0), 1);
+    assert_eq!(daten_sektor(15), 16);
+    assert_eq!(marken_sektor(15), 17);
+    assert_eq!(daten_sektor(16), 18);
+    assert_eq!(marken_sektor(16), 34);
+    assert_eq!(nutzbar(0), 0);
+    assert_eq!(nutzbar(2), 0);
+    assert_eq!(nutzbar(GRUPPE), 0);
+    assert_eq!(nutzbar(1 + GRUPPE), 16);
+    assert_eq!(nutzbar(PHYS), 4 * 16);
+    // overhead: one sector in 17
+    let n = 1 << 21;
+    let anteil = (n - nutzbar(n)) as f64 / n as f64;
+    assert!((0.058..0.06).contains(&anteil), "{anteil}");
+    // every logical sector inside the segment, data and marks never on the same place
+    for l in 0..nutzbar(PHYS) {
+        assert!(daten_sektor(l) < PHYS && marken_sektor(l) < PHYS);
+        assert_ne!(daten_sektor(l), marken_sektor(l));
+        assert!(!daten_sektor(l).is_multiple_of(GRUPPE), "{l}");
+    }
+}
+
+#[test]
+fn kopf_nur_mit_dem_schluessel() {
+    let k = Schluessel::ableiten(&[7u8; 64]);
+    let s = kopf(&k, 1234);
+    assert_eq!(kopf_pruefen(&k, &s), Some(1234));
+    assert!(hat_kennung(&s));
+    assert_eq!(kopf_pruefen(&Schluessel::ableiten(&[8u8; 64]), &s), None);
+    let mut t = s;
+    t[17] ^= 1; // another size
+    assert_eq!(kopf_pruefen(&k, &t), None);
+    let mut t = s;
+    t[0] = b'X';
+    assert!(!hat_kennung(&t));
+    assert_eq!(kopf_pruefen(&k, &t), None);
+}
+
+#[test]
+fn schreiben_und_lesen_ueber_gruppengrenzen() {
+    let (mut m, d) = neu();
+    let n = d.sektoren();
+    // never written: zeros
+    let mut b = vec![1u8; 3 * SEKTOR];
+    d.lesen(&mut m, &Xor, 10, &mut b).unwrap();
+    assert!(b.iter().all(|x| *x == 0));
+    for (lba, len) in [(0u64, 1usize), (14, 5), (30, 20), (n - 4, 4)] {
+        let data = muster(lba, len);
+        let mut z = vec![0u8; data.len()];
+        d.schreiben(&mut m, &Xor, lba, &data, &mut z).unwrap();
+        let mut back = vec![0u8; data.len()];
+        d.lesen(&mut m, &Xor, lba, &mut back).unwrap();
+        assert_eq!(back, data, "{lba}+{len}");
+        // the disk holds no plain text of what was written
+        assert!(!m.s.windows(SEKTOR).any(|w| w == &data[..SEKTOR]));
+    }
+    // outside, partial sectors, small scratch
+    let mut b = vec![0u8; SEKTOR];
+    assert_eq!(d.lesen(&mut m, &Xor, n, &mut b), Err(Fehler::Ausserhalb));
+    assert_eq!(
+        d.lesen(&mut m, &Xor, 0, &mut b[..100]),
+        Err(Fehler::Ausserhalb)
+    );
+    let mut z = vec![0u8; 10];
+    assert_eq!(
+        d.schreiben(&mut m, &Xor, 0, &b, &mut z),
+        Err(Fehler::Zwischenspeicher)
+    );
+}
+
+#[test]
+fn geaenderte_daten_und_marken_werden_erkannt() {
+    let (mut m, d) = neu();
+    let data = muster(20, 4);
+    let mut z = vec![0u8; data.len()];
+    d.schreiben(&mut m, &Xor, 20, &data, &mut z).unwrap();
+    // one bit of a data sector on the disk
+    let a = daten_sektor(22) as usize * SEKTOR + 100;
+    m.s[a] ^= 0x10;
+    let mut b = vec![0u8; 4 * SEKTOR];
+    assert_eq!(
+        d.lesen(&mut m, &Xor, 20, &mut b),
+        Err(Fehler::Manipuliert(22))
+    );
+    m.s[a] ^= 0x10;
+    d.lesen(&mut m, &Xor, 20, &mut b).unwrap();
+    // one bit of its mark
+    let e = marken_sektor(21) as usize * SEKTOR + (21 % JE_GRUPPE) as usize * EINTRAG + 3;
+    m.s[e] ^= 1;
+    m.s[e + MARKE] ^= 1;
+    assert_eq!(
+        d.lesen(&mut m, &Xor, 20, &mut b),
+        Err(Fehler::Manipuliert(21))
+    );
+    m.s[e] ^= 1;
+    m.s[e + MARKE] ^= 1;
+    // a sector moved to another place (same content, other number)
+    let (von, nach) = (
+        daten_sektor(20) as usize * SEKTOR,
+        daten_sektor(23) as usize * SEKTOR,
+    );
+    let s: Vec<u8> = m.s[von..von + SEKTOR].to_vec();
+    m.s[nach..nach + SEKTOR].copy_from_slice(&s);
+    assert_eq!(
+        d.lesen(&mut m, &Xor, 20, &mut b),
+        Err(Fehler::Manipuliert(23))
+    );
+    // another key never reads it
+    let fremd = Integritaet::neu(Schluessel::ableiten(&[9u8; 64]), d.sektoren());
+    assert!(matches!(
+        fremd.lesen(&mut m, &Xor, 20, &mut b[..SEKTOR]),
+        Err(Fehler::Manipuliert(20))
+    ));
+}
+
+#[test]
+fn stromausfall_zwischen_marke_und_daten_laesst_den_alten_stand_lesbar() {
+    let (mut m, d) = neu();
+    let alt = muster(5, 1);
+    let mut z = vec![0u8; SEKTOR];
+    d.schreiben(&mut m, &Xor, 5, &alt, &mut z).unwrap();
+    // the mark sector goes out, the data does not
+    m.strom = Some(1);
+    assert_eq!(
+        d.schreiben(&mut m, &Xor, 5, &muster(99, 1), &mut z),
+        Err(Fehler::Platte)
+    );
+    m.strom = None;
+    let mut b = vec![0u8; SEKTOR];
+    d.lesen(&mut m, &Xor, 5, &mut b).unwrap();
+    assert_eq!(b, alt, "old content still readable");
+    // the next write is normal again
+    let neu_ = muster(42, 1);
+    d.schreiben(&mut m, &Xor, 5, &neu_, &mut z).unwrap();
+    d.lesen(&mut m, &Xor, 5, &mut b).unwrap();
+    assert_eq!(b, neu_);
+}
+
+#[test]
+fn ein_aelterer_stand_als_der_vorige_wird_erkannt() {
+    let (mut m, d) = neu();
+    let mut z = vec![0u8; SEKTOR];
+    let stand = |i: u64| muster(100 + i, 1);
+    d.schreiben(&mut m, &Xor, 7, &stand(0), &mut z).unwrap();
+    let a = daten_sektor(7) as usize * SEKTOR;
+    let erster: Vec<u8> = m.s[a..a + SEKTOR].to_vec();
+    d.schreiben(&mut m, &Xor, 7, &stand(1), &mut z).unwrap();
+    d.schreiben(&mut m, &Xor, 7, &stand(2), &mut z).unwrap();
+    // the data sector put back two writes: refused
+    m.s[a..a + SEKTOR].copy_from_slice(&erster);
+    let mut b = vec![0u8; SEKTOR];
+    assert_eq!(
+        d.lesen(&mut m, &Xor, 7, &mut b),
+        Err(Fehler::Manipuliert(7))
+    );
+}
+
+#[test]
+fn geleerte_marke_liest_nullen_nicht_fremden_inhalt() {
+    let (mut m, d) = neu();
+    let mut z = vec![0u8; SEKTOR];
+    d.schreiben(&mut m, &Xor, 3, &muster(3, 1), &mut z).unwrap();
+    let e = marken_sektor(3) as usize * SEKTOR + 3 * EINTRAG;
+    m.s[e..e + EINTRAG].fill(0);
+    let mut b = vec![1u8; SEKTOR];
+    d.lesen(&mut m, &Xor, 3, &mut b).unwrap();
+    assert!(
+        b.iter().all(|x| *x == 0),
+        "an emptied entry reads as an empty sector"
+    );
+}
+
+#[test]
+fn kosten_je_gruppe() {
+    let (mut m, d) = neu();
+    let data = muster(0, 16);
+    let mut z = vec![0u8; data.len()];
+    m.reads = 0;
+    m.writes = 0;
+    d.schreiben(&mut m, &Xor, 0, &data, &mut z).unwrap();
+    // one group: read and write the mark sector, one write of the data
+    assert_eq!((m.reads, m.writes), (1, 2));
+    let mut b = vec![0u8; data.len()];
+    m.reads = 0;
+    d.lesen(&mut m, &Xor, 0, &mut b).unwrap();
+    assert_eq!(m.reads, 2);
+}

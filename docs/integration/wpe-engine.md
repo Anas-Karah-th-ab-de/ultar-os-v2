@@ -1,14 +1,14 @@
 # WPE WebKit als volle Engine des Browsers – TV-Box und PC (`external/wpe-host`, `system/hal/ultar-hal-wpe`)
 
-Stand: 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
+Stand: 21.12.2026 (Servo aufgegeben, WPE einzige Engine; Fragen der Seite 2.10b, mit dem echten WebKit geprüft; Zweig `offen/ent1-entscheidungen`) / 15.12.2026 · geprüft gegen Zweig `offen/2.5c-browser-wpe` (aus `main` 0e64e832 mit dem Browser des Zweigs `tv-box` 65da4554) · Beleg TV-Box: CI unter qemu-user (ARMv7 mit WebKit 2.54.3: Probeseite, Skript, Ton) und qemu-system-arm, auf der Box nicht gelaufen · Beleg PC: Laufzeit für x86_64 gebaut (Buildroot 2026.08.2, G2, 15.12.), Engine-Prozess und Bündel gebaut (`web-pc.sh`: 167 Programme und Bibliotheken geprüft, 0 Probleme, 268 MB); im Abbild und am Gerät: siehe „PC“
 
 ## Zweck
 
 Der Browser (`apps/ultar-web`, `ultar-web.md`) zeigt Seiten auf der TV-Box RK3128 (`tv-box-rk3128.md`) bisher nur
-mit der Reader-Engine (kein JavaScript, kein CSS). Die volle Engine von `main`, Servo (`servo-engine.md`), scheidet
+mit der Reader-Engine (kein JavaScript, kein CSS). Die frühere volle Engine Servo (am 21.12.2026 entfernt, `legacy/servo-engine.md`) schied
 auf der Box aus: WebRender verlangt OpenGL ES 3, der Mali-400 kann nur ES 2. Hier steht deshalb **WPE WebKit**
-(2.54.3, über WPEPlatform) als eigener Prozess `ultar-web-engine` hinter demselben Protokoll, das der Browser schon
-mit Servo spricht (`apps/ultar-web/src/ipc`, Version 1). Der Browser selbst ändert sich dafür nicht: er startet den
+(2.54.3, über WPEPlatform) als eigener Prozess `ultar-web-engine` hinter demselben Protokoll, das der Browser zuerst
+mit Servo sprach (`apps/ultar-web/src/ipc`, Version 1). Der Browser selbst ändert sich dafür nicht: er startet den
 Prozess, schickt Befehle und liest Bilder aus geteiltem Speicher.
 
 ## Aufbau
@@ -34,7 +34,9 @@ und `system/hal/ultar-sys` benutzen; der Browser fragt die Größe geteilten Spe
 ### PC (x86_64, OFFEN-PLAN 2.5c, seit 15.12.2026)
 
 Auf `main` ist WPE WebKit auch die volle Engine des PC-Abbilds (Entscheidung des Inhabers 15.12.2026: Browser wie auf
-der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg (`bin/ultar-web.rs`).
+der TV-Box, für Release 1). Seit 21.12.2026 (Entscheidung des Inhabers, OFFEN-PLAN 2.10) ist WPE die **einzige** volle Engine: der Servo-Host,
+seine Bau- und Bündelskripte und sein QEMU-Lauf sind entfernt, `bin/ultar-web.rs` versucht nach WPE nur noch die
+Reader-Engine (Test `apps/ultar-web/tests/engine_choice.rs`).
 
 | Schritt | Werkzeug | Ergebnis |
 |---|---|---|
@@ -51,10 +53,36 @@ der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg
   Pforte braucht `/proc/net/tcp`; der Ultar-Kern hat es seit 15.12.2026 (`fdtest` „tcp:“, QEMU/KVM).
 - Tracking-Schutz: `FILTER_LISTS="<easylist> <easyprivacy>"` für `web-pc.sh`; ohne Listen keine Filterliste im
   Bündel (so am 15.12. gebaut).
-- Unbelegt (15.12.): die Engine unter dem Ultar-Kern (WebKits Prozesse, gemeinsamer Speicher, Filter für
-  Systemaufrufe); am Gerät G1 zu prüfen.
+- Unter dem Ultar-Kern (21.12.2026, QEMU/KVM, Abbild aus `make-vmware.sh` mit diesem Bündel und `DISK_MIB=8192` –
+  mit den voreingestellten 4096 MiB lehnt der Installer mangels Platz ab): der Browser, aus der Leiste geöffnet, startet
+  die volle Engine (`ultar-web-engine: WPE WebKit for UltarWeb/0.9.10`, `ultar-web: full engine started`) und endet mit
+  Code 0. Der Kern hat kein seccomp (die Engine meldet „system calls are not filtered“) und kein `oom_score_adj`
+  („not marked to be ended first“). Unbelegt: eine geladene Seite unter dem Kern, gemeinsamer Speicher mit WebKits
+  Prozessen über längere Zeit; am Gerät G1 zu prüfen.
 
 ## Verhalten und Grenzen
+
+- **Fragen der Seite (OFFEN-PLAN 2.10b, gebaut am 21.12.2026).** `shim/uw_page.c` hängt sich an die WebKit-Signale
+  `script-dialog` (alert/confirm/prompt/„Seite verlassen?“), `show-option-menu` (`<select>`), `run-file-chooser`
+  (`<input type=file>`) und `context-menu`; jede Frage bekommt eine Nummer (höchstens 32 offen), wird als Ereignis 14–17
+  (`UW_EVENT_DIALOG`, `_OPTIONS`, `_FILES`, `_CONTEXT`) gemeldet und hält WebKit an, bis `uw_dialog_answer`,
+  `uw_options_answer`, `uw_files_answer` (Pfade durch Zeilenumbruch getrennt, mehrere für `multiple`) kommt;
+  `uw_tab_edit` schneidet, kopiert, fügt ein, wählt alles; `uw_tab_download` lädt eine Adresse der Seite herunter
+  („Bild speichern unter“ des Browsers, Befehl 19 `Download`, nur für bekannte Tabs) – sie kommt wie jeder Download
+  über `download-started` der Sitzung.
+- **Was WebKit kopiert, geht in die Systemablage (2.10b).** Die eigene Anzeige der C-Schicht (`uw_platform.c`) hat eine
+  eigene `WPEClipboard`; WebKit schreibt hinein, was die Seite kopiert („Kopieren“/„Ausschneiden“, Strg+C). Nach jeder
+  Runde der Schleife liest `uw_page_clipboard` den Änderungszähler und meldet neuen Text als Ereignis 18 (`UW_EVENT_COPIED`,
+  höchstens 1 000 000 Bytes); der Host gibt ihn als Ereignis 120 (`Copied`, höchstens 60 000 Bytes) an den Browser, der ihn
+  der Systemablage anbietet (`ultar-web.md`). Die andere Richtung – Einfügen aus der Systemablage in die Seite – ist nicht
+  gebaut: WebKit fügt nur ein, was es selbst kopiert hat.
+- **Schriften für Chinesisch, Japanisch, Koreanisch und Thai.** Die Laufzeit bringt nur DejaVu mit, das Bündel dazu
+  Noto (Latein, Arabisch, Hebräisch): WebKit zeichnete für jedes CJK- und Thai-Zeichen ein Kästchen. Seit 21.12.2026 legt
+  `web-bundle.sh` `assets/fonts/web/` nach `share/fonts/web` (Droid Sans Fallback für Han/Kana, Nanum Gothic für
+  Hangul, Noto Sans Thai; Herkunft und Lizenzen in `assets/fonts/web/SOURCES.md`, zusammen 8,8 MB, Bündel 264 → 273 MB);
+  fontconfig wählt sie über die Abdeckung der Zeichen. WebKits eigenes Kontextmenü wird nie gezeigt. Der Host (`external/wpe-host` `events.rs`,
+  `host.rs`) reicht Fragen nur für bekannte Tabs weiter (sonst „nein“) und gibt die Antwort des Browsers zurück; den
+  Datei-Pfad liefert der Browser (Kopie aus der Systemauswahl, `ultar-web.md`).
 
 - **Bilder folgen dem Browser (Rückstau).** WebKit zeichnet mit der CPU (`WEBKIT_DISABLE_HARDWARE_ACCELERATION=1`,
   Patch 0002 der Laufzeit) in einen Puffer und übergibt ihn der C-Schicht. Der Engine-Prozess kopiert die geänderten
@@ -97,7 +125,7 @@ der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg
     seine Kennung, und das ist die des Browsers (Profil, Downloads). Lücken des Kerns in Aufrufen, die eine
     Engine braucht (`madvise`, `ioctl` eines Geräts, das sie öffnen darf), bleiben offen.
 
-  Der Prozess startet weiter nur mit `--no-cell` und lehnt die Zellen-Optionen des Servo-Hosts ab, statt sie zu
+  Der Prozess startet weiter nur mit `--no-cell` und lehnt die Zellen-Optionen (des früheren Servo-Hosts) ab, statt sie zu
   übergehen. WebKits eigener Sandbox ist im Bau der Laufzeit aus. Der Browser der Box startet die volle Engine
   ohne Entwicklungsschalter, sobald ihr Bündel installiert ist; endet der Prozess vor `Ready`, zeigt der Browser
   die Seiten sofort mit der Reader-Engine.
@@ -170,7 +198,7 @@ der TV-Box, für Release 1). Servo bleibt im Code als zweiter Versuch im Tor-Weg
   entfernt und Seiten bleiben stumm. Niemand hält die Seite auf: der Socket blockiert nie, was der Tondienst nicht
   sofort nimmt, wird verworfen (ganze Frames, links und rechts tauschen nie), ohne Tondienst oder bei abgelehntem
   Stream läuft die Seite stumm im Takt weiter und fragt nach einer Sekunde wieder. Auf der Box gibt es keine
-  Zelle, also auch keine Weiterleitung wie beim Servo-Host: die Seitenprozesse laufen unter der Kennung des
+  Zelle, also auch keine Weiterleitung wie beim früheren Servo-Host: die Seitenprozesse laufen unter der Kennung des
   Browsers und erreichen dessen Socket direkt. Lautstärke und Stummschalten einer Seite rechnet GStreamer vor der
   Ausgabe; die Lautstärke des Geräts regelt der Tondienst.
 - **Video der Seiten über die Videoeinheit (12.12.2026).** Das Element `ultarmppdec`
@@ -285,6 +313,20 @@ Am 11.12.2026, Container (x86_64) mit `gcc-arm-linux-gnueabihf` und `qemu-user`;
   `the_host_is_marked_to_be_ended_first` (37 und 3 grün), beide als root; als Nutzer 65534 prüft es der Lauf aus
   dem Bündel in `tvbox-web-host`.
 - Unbelegt zur Selbstbeschränkung: ob der Kernel der Box seccomp-Filter hat; der Filter auf dem Kernel 3.10.
+- Fragen der Seite (21.12.2026, Linux, Server 192.168.10.163): `external/wpe-host` `src/tests/page.rs` (Frage zum Browser,
+  Antwort zu WebKit, Frage eines geschlossenen Tabs „nein“, Download nur für bekannte Tabs) und `events.rs` mit dem
+  Ersatz-Motor; `ultar-hal-wpe` `abi_tests.rs` (18 Ereignisarten, 28 Funktionen in `uw.h` und `ffi.rs` gleich). Linux 21.12.2026 mit dem echten WebKit 2.54.3 (Server 192.168.10.163): Bündel mit `tools/release/web-pc.sh` aus der Buildroot-Laufzeit `out-x86_64` gebaut (167 Objekte geprüft, 0 Probleme; `uw_page.c` mit `-Wall -Wextra` ohne Warnung), `external/wpe-host/examples/page_questions.rs` mit dem Bündel als einzigem `/usr` (bwrap, Nutzer 65534, ohne Bildschirm): `alert`/`confirm`/`prompt` beantwortet (Titel `d:true:nach`), `<select>` mit gesperrter Option und Gruppe, Wahl „Birne“ kommt an, Datei-Feld `multiple` bekommt zwei Dateien (`f:a.txt=4,b.txt=5`), Abbrechen lässt es so, Kontextmenü auf Link, Bild und Feld (Link- und Bildadresse, `editable`), „Alles auswählen“+„Ausschneiden“ leeren das Feld, das Bild wird heruntergeladen (70 Bytes) – `WPE-PAGE: OK`; Gegenprobe mit dem Bündel von `main` (17.12.): WebKit beantwortet die Dialoge selbst still (`d:false:null`), kein `PageAsk` – Schritt A1 rot.
+  Aufruf: `web-pc.sh <out-x86_64> <ziel>`, Beispiel mit `+crt-static` für `x86_64-unknown-linux-gnu` bauen, Bündel
+  entpacken, `bwrap --unshare-user --uid 65534 --gid 65534 --tmpfs / --ro-bind <baum>/usr /usr --bind <arbeit> /work
+  --dev /dev --proc /proc --perms 1777 --tmpfs /tmp /work/page_questions /usr/lib/ultar/web/libexec/ultar-web-engine`.
+  Mit demselben Lauf seit dem zweiten Schritt: „Ausschneiden“ im Feld kommt als `Copied { text: "Text" }` beim Browser an
+  (`step cut copied: ok`). Schriften (21.12.2026, gleiches Verfahren): `examples/glyphs.rs` zeichnet Beispielzeichen je
+  Schrift auf eine Leinwand und vergleicht jedes mit dem Kästchen für ein Zeichen, das keine Schrift hat (U+E000) – vor
+  den Schriften `la=6/6 zh=0/9 ja=0/9 ko=0/8 th=0/10`, mit Droid Sans Fallback und Noto Sans Thai `ko=1/8`, mit Nanum
+  Gothic `la=6/6 zh=9/9 ja=9/9 ko=8/8 th=10/10` → `WPE-GLYPHS: OK`.
+  Unter dem Ultar-Kern (QEMU/KVM, 21.12.2026): `make-vmware.sh` mit `WEB_BUNDLE`, dann `vmware-input-e2e.sh`
+  (`INPUT_RUNS=usb`, `LOGS=1`) → `VMWARE-INPUT: ALLES OK`; im Protokoll der Maschine (`ulog export`) startet der Browser
+  die volle Engine (siehe „PC“). Nicht geprüft: am Gerät und auf der TV-Box (ARMv7).
 - Unbelegt: mehr als die Probeseite mit WebKit – also auch, ob WebKit den Eingabemethoden-Kontext so ruft, wie die C-Schicht
   es erwartet, und wie die räumliche Navigation mit einem Textfeld umgeht; ashmem im Browser (`ultar_surface::shared::len`) und zeilenweises Lesen aus
   einer ashmem-Region auf Kernel 3.10; Tempo auf dem Cortex-A7; der Weg über `--proxy`.

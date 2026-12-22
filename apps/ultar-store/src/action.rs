@@ -65,6 +65,12 @@ pub enum StoreAction {
     InstallFile(String),
     /// Chose an offline source from the list (its catalogue is loaded).
     UseSource(String),
+    /// `store.rollback` – asks "Go back to <version>?" for the app of the open page.
+    Rollback(String),
+    /// `store.rollback.confirm` – goes back to the kept version.
+    RollbackConfirmed(String),
+    /// `store.rollback.cancel` – closes the question; nothing changes.
+    RollbackCancelled,
 }
 
 impl StoreAction {
@@ -94,11 +100,14 @@ impl StoreAction {
             Self::Category(_) => "store.category",
             Self::InstallFile(_) => "store.file.install",
             Self::UseSource(_) => "store.source.use",
+            Self::Rollback(_) => "store.rollback",
+            Self::RollbackConfirmed(_) => "store.rollback.confirm",
+            Self::RollbackCancelled => "store.rollback.cancel",
         }
     }
 
     /// Every distinct id, for the click tests (docs/ui/CLICKS.md coverage).
-    pub fn all_ids() -> [&'static str; 22] {
+    pub fn all_ids() -> [&'static str; 25] {
         [
             "store.area",
             "store.search",
@@ -122,6 +131,9 @@ impl StoreAction {
             "store.category",
             "store.file.install",
             "store.source.use",
+            "store.rollback",
+            "store.rollback.confirm",
+            "store.rollback.cancel",
         ]
     }
 }
@@ -186,6 +198,11 @@ pub enum Command {
         /// App whose installation continues afterwards.
         resume: Option<String>,
     },
+    /// Ask the launcher for the versions of this installed app (`launcher.history`).
+    History(String),
+    /// Go back to the kept version before the last update (`launcher.rollback`; the launcher
+    /// asks an administrator in the system dialog first).
+    Rollback(String),
     /// Ask the launcher what can be freed.
     FreeItems {
         /// App the space is needed for.
@@ -249,6 +266,8 @@ pub enum StoreEvent {
     Sources(Vec<FoundSource>),
     /// An app was removed.
     Removed(String),
+    /// The versions of an installed app, as the launcher keeps them.
+    History(crate::versions::AppHistory),
     /// The error log was saved to this path (`store.log` answer).
     LogSaved {
         /// Where the report file was written.

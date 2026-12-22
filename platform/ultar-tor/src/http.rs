@@ -1,5 +1,5 @@
 //! The HTTP side of the port (RFC 9110 §9.3.6, `CONNECT` only) for engines that reach the
-//! internet through an HTTP proxy (the Servo engine of the browser). The app's secret comes as
+//! internet through an HTTP proxy (an engine host of the browser). The app's secret comes as
 //! `Proxy-Authorization: Basic …`; the same refusals as the SOCKS side apply (this device, the
 //! local network); on the Unix socket front (`unix.rs`) no secret is asked. After `200` the bytes are copied both ways. TLS stays between the engine and
 //! the site: the port sees only the name and the port of the site.

@@ -65,3 +65,40 @@ pub fn data(
     };
     r.map_err(|e| EngineError::Io("grow", e.0.kind()))
 }
+
+/// P3.6: the data segment with checksums per block, as the file system sees it (logical sectors).
+struct Checked<'a> {
+    seg: super::write::DevSegment<'a>,
+    xts: ultar_luks::pruefsumme::Xts<'a>,
+    integ: &'a ultar_integritaet::Integritaet,
+}
+
+impl Disk for Checked<'_> {
+    fn read_at(&mut self, off: u64, buf: &mut [u8]) -> std::io::Result<()> {
+        self.integ
+            .lesen(&mut self.seg, &self.xts, off / 512, buf)
+            .map_err(|e| std::io::Error::other(format!("{e:?}")))
+    }
+    fn write_at(&mut self, off: u64, buf: &[u8]) -> std::io::Result<()> {
+        let mut scratch = zeroize::Zeroizing::new(vec![0u8; buf.len()]);
+        self.integ
+            .schreiben(&mut self.seg, &self.xts, off / 512, buf, &mut scratch)
+            .map_err(|e| std::io::Error::other(format!("{e:?}")))
+    }
+}
+
+/// Grows the file system in a data segment with checksums per block to the segment's usable size.
+pub fn checked(
+    dst: &mut dyn BlockDevice,
+    base: u64,
+    xts: &ultar_luks::Sectors,
+    integ: &ultar_integritaet::Integritaet,
+) -> Result<Outcome, EngineError> {
+    let bytes = integ.sektoren() * 512;
+    let mut d = Checked {
+        seg: super::write::DevSegment { dev: dst, base },
+        xts: ultar_luks::pruefsumme::Xts(xts),
+        integ,
+    };
+    ultar_ext4grow::grow(&mut d, bytes).map_err(|e| EngineError::Io("grow", e.0.kind()))
+}

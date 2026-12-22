@@ -6,6 +6,7 @@ use super::hci::{op, Addr};
 use super::hid::{self, InputKind, Keyboard, Mouse};
 use super::host::{Host, Up, Want, PAIR_MS};
 use super::l2cap::{self, Reassembly, SigEvent, Signaling};
+use super::reportmap::{ReportMap, Reports};
 use super::smp::{reason, Ask, Out, Smp};
 
 /// HID state of a link.
@@ -13,11 +14,16 @@ use super::smp::{reason, Ask, Out, Smp};
 pub struct HidState {
     kb: Keyboard,
     mouse: Mouse,
+    /// Report protocol: the device's map and what it holds down.
+    reports: Option<Reports>,
     /// Input ids registered with the sink.
     pub inputs: Vec<u32>,
     ctrl: Option<u16>,
     intr: Option<u16>,
 }
+
+/// [`Link::peer_io`] while the person types the number a BR/EDR device shows.
+pub(crate) const TYPING: u8 = 0xfd;
 
 /// A connection.
 pub struct Link {
@@ -208,6 +214,31 @@ impl Host {
         });
     }
 
+    /// The number the person typed for [`Ask::Type`].
+    pub(crate) fn typed(&mut self, token: u32, passkey: u32) {
+        let at = self
+            .links
+            .iter()
+            .position(|l| l.pairing.is_some_and(|p| p.0 == token));
+        let Some(i) = at else { return };
+        if !self.links[i].le {
+            let a = self.links[i].addr;
+            if self.links[i].peer_io == TYPING && passkey < 1_000_000 {
+                let p = [&a.bytes[..], &passkey.to_le_bytes()].concat();
+                self.cmd(op::USER_PASSKEY_REPLY, &p);
+            } else {
+                self.answer(token, false);
+            }
+            return;
+        }
+        let outs = self.links[i]
+            .smp
+            .as_mut()
+            .map(|s| s.typed(passkey))
+            .unwrap_or_default();
+        self.smp_outs(i, outs);
+    }
+
     /// The person's answer.
     pub(crate) fn answer(&mut self, token: u32, accept: bool) {
         let Some(i) = self
@@ -225,6 +256,9 @@ impl Host {
                 .map(|s| s.answer(accept))
                 .unwrap_or_default();
             self.smp_outs(i, outs);
+        } else if self.links[i].peer_io == TYPING {
+            // only a number is a yes
+            self.cmd(op::USER_PASSKEY_NEG_REPLY, &addr.bytes);
         } else if self.links[i].peer_io != 0xfe {
             // 0xfe marks a passkey notification: nothing to reply, a "no" disconnects.
             let o = if accept {
@@ -343,6 +377,8 @@ impl Host {
                 }
                 Note::Keyboard(r) => self.report(i, InputKind::Keyboard, &r),
                 Note::Mouse(r) => self.report(i, InputKind::Mouse, &r),
+                Note::Map(m) => self.links[i].hid.reports = ReportMap::parse(&m).map(Reports::new),
+                Note::Report { id, data } => self.map_report(i, id, &data),
                 Note::Failed(_) => {}
                 Note::Battery(level) => {
                     self.links[i].battery = Some(level);
@@ -380,12 +416,39 @@ impl Host {
         }
     }
 
+    /// An input report in report protocol: key events to the keyboard input, buttons and axes
+    /// to the mouse input.
+    fn map_report(&mut self, i: usize, id: u8, data: &[u8]) {
+        let Some(r) = self.links[i].hid.reports.as_mut() else {
+            return;
+        };
+        let (keys, pointer) = r.report(id, data);
+        for (kind, events) in [(InputKind::Keyboard, keys), (InputKind::Mouse, pointer)] {
+            let input = self.input_id(i, kind);
+            if !events.is_empty() && self.links[i].hid.inputs.contains(&input) {
+                self.up.push(Up::Input { id: input, events });
+            }
+        }
+    }
+
     pub(crate) fn link_gone(&mut self, i: usize) {
         let l = self.links.remove(i);
         for id in l.hid.inputs {
             self.up.push(Up::InputRemoved { id });
         }
-        if l.pairing.is_some() || l.smp.as_ref().is_some_and(|s| s.active()) {
+        if self.type_for == Some((l.addr, true)) {
+            // the device hung up on our "no": connect again and pair as the keyboard
+            let a = l.addr;
+            self.want = None;
+            if self.begin(a, Want::Pair).is_ok() {
+                self.type_for = Some((a, false));
+                self.up.push(Up::Changed);
+                return;
+            }
+            self.type_for = None;
+            let reason = reason::UNSPECIFIED;
+            self.up.push(Up::Paired { addr: a, reason });
+        } else if l.pairing.is_some() || l.smp.as_ref().is_some_and(|s| s.active()) {
             self.finish_want(&l.addr, reason::UNSPECIFIED);
         }
         self.up.push(Up::Changed);

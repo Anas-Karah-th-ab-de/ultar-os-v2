@@ -50,6 +50,15 @@ pub enum Frame {
         device: String,
         /// Its signature over the statement that names the sender's static key.
         proof: String,
+        /// Until when the statement holds (Unix seconds); missing in the older form.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        until: Option<u64>,
+    },
+    /// The sender's device key signed this channel's handshake hash ([`crate::binding`]): the
+    /// channel is the device's own, not one of a copy of its keys. Sent after [`Frame::Bind`].
+    Fresh {
+        /// The signature (base64url).
+        proof: String,
     },
     /// Pairing, step 1 (the device that typed the code).
     PairStart {
@@ -316,6 +325,36 @@ pub enum Frame {
         id: u64,
         /// What to do.
         ctl: ultar_bus::messages::mesh_media::MediaCtl,
+    },
+    /// What do you share with me here? (a paired device as a place in Files, OFFEN-PLAN 9.6c)
+    Browse {
+        /// Id chosen by the asking device.
+        id: u64,
+        /// The share's name, then the folders below it (empty: the shared items).
+        path: Vec<String>,
+    },
+    /// The answer to a [`Frame::Browse`].
+    Browsed {
+        /// The request.
+        id: u64,
+        /// The device answered with what it shares there.
+        ok: bool,
+        /// The items (cut to fit one frame).
+        items: Vec<ultar_bus::messages::launcher::Listed>,
+    },
+    /// Send me this shared file (the person here asked for it).
+    Fetch {
+        /// Id chosen by the asking device.
+        id: u64,
+        /// The share's name, then the folders and the file's name below it.
+        path: Vec<String>,
+    },
+    /// The offer that follows answers fetch `id`: the asking device takes it without asking.
+    Fetched {
+        /// The fetch.
+        id: u64,
+        /// The sender's id of the offer that carries the file.
+        offer: u64,
     },
     /// Anything this version does not know.
     #[serde(other)]

@@ -181,6 +181,7 @@ store.cancel.go = Cancel the install
 
 store.perm.files = Files
 store.perm.network = Network
+store.perm.network.none = No internet
 store.perm.printing = Printing
 store.perm.camera = Camera
 store.perm.microphone = Microphone
@@ -241,3 +242,19 @@ store.error.component.damaged = The system found the component damaged. It was d
 store.error.component.no-space = Not enough free space for the Linux area. Nothing was installed.
 store.error.component.not-accepted = The system did not accept the component (publisher not built into this device, or made for another device type).
 store.error.component.failed = The installation failed in the system. Nothing was changed; the system log has the details.
+
+# Versions and going back (board StoreVersions, OFFEN-PLAN 2.13)
+store.app.rollback = Going back
+store.versions = Versions
+store.versions.sub = The version before the last update stays on this device, so you can go back.
+store.versions.version = Version {version}
+store.versions.installed = Installed
+store.versions.installed.sub = Installed {date}
+store.versions.kept.sub = Kept on this device · {date}
+store.versions.gone = Removed
+store.versions.gone.sub = Not kept · {date}
+store.rollback = Go back to {version}
+store.rollback.dialog = Go back to {name} {version}?
+store.rollback.dialog.desc = Version {now} is removed. Your data and settings stay. {name} is updated again only when a version newer than {now} arrives. An administrator confirms it first.
+store.rollback.cancel = Cancel
+store.rollback.confirm = Go back

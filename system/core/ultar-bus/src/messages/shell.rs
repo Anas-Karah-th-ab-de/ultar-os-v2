@@ -1,4 +1,5 @@
-//! Contract of the shell: which experience is currently shown, and which apps show a window.
+//! Contract of the shell: which experience is currently shown, which apps show a window, and
+//! the handbook's question about a section for the helper ([`AskAbout`]).
 
 use super::app_set::{app_set, is_app_set};
 use crate::message::{Message, Topic};
@@ -63,6 +64,41 @@ impl Topic for ShellWindows {
     const RETAINED: bool = true;
 }
 
+/// Longest section id of the handbook in [`AskAbout`].
+pub const MAX_SECTION: usize = 40;
+
+/// `shell.ask_about` – the handbook asks the shell to open the helper's sheet with a question
+/// about one of its sections (board ManualReader, "Ask the helper about this"). It names the
+/// section by its id only (`fix-sound`); the shell writes the question in its own words into
+/// the helper's field, and the person sends it – no text of an app ever becomes a request.
+/// Only the handbook may publish it (bus policy), only the shell takes it.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AskAbout {
+    /// The section's id: lower-case letters, digits and `-`, at most [`MAX_SECTION`] bytes.
+    pub section: String,
+}
+
+impl AskAbout {
+    /// Whether the id has the shape of a section id.
+    pub fn is_valid(&self) -> bool {
+        !self.section.is_empty()
+            && self.section.len() <= MAX_SECTION
+            && self
+                .section
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    }
+}
+
+impl Message for AskAbout {
+    const VERSION: u16 = 1;
+}
+
+impl Topic for AskAbout {
+    const TOPIC: &'static str = "shell.ask_about";
+    const RETAINED: bool = false;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,5 +131,21 @@ mod tests {
         assert!(!unsorted.is_valid());
         assert_eq!(ShellWindows::TOPIC, "shell.windows");
         assert_eq!(ShellWindows::VERSION, 1);
+    }
+
+    #[test]
+    fn a_question_about_a_section_names_only_its_id() {
+        let ask = AskAbout {
+            section: "fix-sound".into(),
+        };
+        assert!(ask.is_valid());
+        assert_eq!(decode::<AskAbout>(&encode(&ask).unwrap()).unwrap(), ask);
+        for bad in ["", "Fix", "fix sound", "../x", &"a".repeat(41)] {
+            let ask = AskAbout {
+                section: bad.to_owned(),
+            };
+            assert!(!ask.is_valid(), "{bad}");
+        }
+        assert_eq!(AskAbout::TOPIC, "shell.ask_about");
     }
 }

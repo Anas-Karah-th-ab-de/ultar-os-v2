@@ -41,6 +41,7 @@ pub fn sample(locked: bool) -> Mobile {
             title: "Layla Haddad".into(),
             body: "Missed call".into(),
             time: "16:20".into(),
+            actions: Vec::new(),
         },
         Note {
             id: 2,
@@ -48,6 +49,7 @@ pub fn sample(locked: bool) -> Mobile {
             title: "Ultar Store".into(),
             body: "2 updates ready".into(),
             time: "15:02".into(),
+            actions: Vec::new(),
         },
     ];
     m.recents = vec!["org.ultar.files".into(), "org.ultar.settings".into()];

@@ -1,6 +1,6 @@
 # Ultar kernel – process start (vfork/posix_spawn), wake-ups, waiting per object
 
-Status: 2026-12-14 · MWAIT in deep C-states (branch `offen/4.5c-npu-takt`, Beelink remote test) · before: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
+Status: 2026-12-21 · poll on a bridged Bluetooth controller without the 8-ms look (branch `offen/hw13-geraet-teil2`, device G1) · before: 2026-12-14 · MWAIT in deep C-states (branch `offen/4.5c-npu-takt`, Beelink remote test) · before: 2026-12-13 · free local ports never the device-group ports: `main` 5ba7aa657 (WECKZIEL-NETZ 200/200 runs under KVM on G1) · before: 2026-12-11 · checked against `main` 5f25456e + branch `claude/project-thread-9jjrmd` (console verdict of `weckertest`; the rest against `integration/produktionsreife-1` d2e2224c) · Evidence: device (waiting per object: idle ≈ 97 % over 16 cores, `weckziel`, 2026-12-05); QEMU (`weckertest`, `grenztest` in `ci.sh`; targeted wake IPI, TCP/UDP per socket, console, epoll and `ultar-devd` without its one-second tick: QEMU 2026-12-05, device not measured)
 
 ## Purpose
 
@@ -90,6 +90,11 @@ Measured in QEMU (TCG, SMP=2, 2026-12-05, before = `integration/produktionsreife
 300 messages (47.0 → 1.1 per message); `weckziel leerlauf 20 48 100` (48 threads wait in vain on TCP connections, one
 more connection gets 100 messages a second) 4356 → 128 wake-ups/s; the machine at rest (`leerlauf 20 0 0`) 1/s
 before and after. Still left: the 8-ms deadline of input-node reads and the recheck after 1 s (OFFEN-PLAN 3.10).
+Since 2026-12-21 (HW-13 part 2, branch `offen/hw13-geraet-teil2`) a `poll`/`epoll` on a Bluetooth controller behind a
+driver process (`HciFd::bridged`) gets no 8-ms deadline: the bridge moves `waitkey::Key::BLUETOOTH` with every packet
+(`svcdev/pci/hci.rs` `wake_readers`). Device G1, 2026-12-21: `ultar-btd` idle 122 → 29 wake-ups/s (`/proc/ultar/rechenzeit`,
+120 s and 60 s windows; `poll-geweckt` in `/proc/ultar/gruppen` before: btd first with ~117/s). A controller the kernel
+drives itself (no bridge) keeps the 8-ms look (its xHCI is polled).
 
 ### Wake IPI (vector 0x42) – who is woken
 

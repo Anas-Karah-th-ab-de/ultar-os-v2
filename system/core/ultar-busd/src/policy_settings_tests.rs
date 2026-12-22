@@ -68,3 +68,55 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         assert!(!policy.may_call(&id("app.acme.notes"), "net", m), "{m}");
     }
 }
+
+/// Whose own values are in effect (OFFEN-PLAN 1.6): the settings service follows the person in
+/// front, and only the session service tells it.
+#[test]
+fn the_settings_service_follows_the_person_told_by_the_session_service_only() {
+    let policy = policy();
+    let settingsd = id("system.settingsd");
+    assert!(policy.may_subscribe(&settingsd, &Pattern::parse("session.state").unwrap()));
+    assert!(!policy.may_publish(&settingsd, "session.state"));
+    assert!(policy.may_publish(&id("system.sessiond"), "session.state"));
+    assert!(!policy.may_publish(&id("app.settings"), "session.state"));
+}
+
+/// The camera's microphone (OFFEN-PLAN 4.1c): only the camera app asks for it
+/// (`audio.prepare_mic`), it never holds `audio.capture` itself (no microphone over the bus),
+/// `app.camera.mic` says it may record at all, and only the sound service asks the person.
+#[test]
+fn only_the_camera_asks_for_the_microphone_and_never_records_over_the_bus() {
+    let policy = policy();
+    for who in identities() {
+        let camera = who.as_str() == "app.camera";
+        assert_eq!(
+            policy.may_call(&who, "audio", "prepare_mic"),
+            camera,
+            "{who} prepare_mic"
+        );
+    }
+    let camera = id("app.camera");
+    assert!(!policy.may_call(&camera, "audio", "capture"));
+    assert!(!policy.may_subscribe(&camera, &Pattern::parse("audio.mic").unwrap()));
+    assert!(policy.may_call(&id("app.camera.mic"), "audio", "capture"));
+    assert!(policy.may_call(&id("system.audiod"), "sysdialog", "permission"));
+    // no other app gets a microphone rule of its own by this
+    assert!(!policy.may_call(&id("app.acme.notes.mic"), "audio", "capture"));
+}
+
+#[test]
+fn the_bluetooth_devices_and_their_battery_are_for_the_shell_and_settings_only() {
+    // `bluetooth.devices` carries names, addresses and the battery level (4.2d)
+    let policy = policy();
+    for who in ["system.shell", "app.settings"] {
+        assert!(policy.may_call(&id(who), "bluetooth", "devices"), "{who}");
+    }
+    for who in ["app.some-store-app", "app.browser", "system.netd"] {
+        assert!(!policy.may_call(&id(who), "bluetooth", "devices"), "{who}");
+    }
+    // the number a person types goes only to the Bluetooth service: nobody else may ask
+    assert!(policy.may_call(&id("system.btd"), "sysdialog", "bt_pair"));
+    for who in ["app.some-store-app", "app.settings", "system.shell"] {
+        assert!(!policy.may_call(&id(who), "sysdialog", "bt_pair"), "{who}");
+    }
+}

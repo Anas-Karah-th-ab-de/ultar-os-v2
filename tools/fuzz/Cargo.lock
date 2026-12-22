@@ -1262,6 +1262,7 @@ dependencies = [
  "ultar-pkg",
  "ultar-slots",
  "ultar-uac",
+ "ultar-usbnetz",
  "ultar-usbtreiber",
  "ultar-verity",
 ]

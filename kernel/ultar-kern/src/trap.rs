@@ -215,6 +215,19 @@ ultar_trap_common_noswap:
     xor edx, edx
     wrmsr
 5:
+    # AMD Retbleed/SRSO ohne SRSO_NO: IBPB verwirft die Vorhersagen des Programms (cpuschutz.rs)
+    cmp byte ptr [rip + ULTAR_IBPB_EIN], 0
+    je 7f
+    mov ecx, 0x49
+    mov eax, 1
+    xor edx, edx
+    wrmsr
+7:
+    # BHI bei eIBRS ohne BHI_DIS_S: Sprungverlauf ueberschreiben (cpuschutz.rs, ultar_bhb_loeschen)
+    cmp byte ptr [rip + ULTAR_BHI_SCHLEIFE], 0
+    je 2f
+    call ultar_bhb_loeschen
+2:
     cmp byte ptr [rip + ULTAR_XSAVE_ON], 0
     je 3f
     mov eax, -1

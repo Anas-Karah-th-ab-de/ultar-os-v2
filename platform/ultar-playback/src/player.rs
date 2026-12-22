@@ -72,7 +72,14 @@ struct Shared {
     source: Mutex<Option<(Source, String)>>,
     wake: Option<OwnedFd>,
     pcm: String,
+    /// The volume of this stream in thousandths (1000: as the file is), on top of the system
+    /// volume (`ultar-media` 9.7e, `media.volume`).
+    gain: AtomicU32,
+    /// Muted (`media.mute`): the stream goes on, silent.
+    muted: AtomicBool,
 }
+
+pub use crate::gain::{apply_gain, FULL};
 
 /// What a thread finds when it looks up from its work.
 enum Turn {
@@ -198,6 +205,8 @@ impl Player {
             source: Mutex::new(None),
             wake,
             pcm: pcm.to_owned(),
+            gain: AtomicU32::new(FULL),
+            muted: AtomicBool::new(false),
         });
         let s = shared.clone();
         std::thread::spawn(move || load(&s, origin));
@@ -209,6 +218,28 @@ impl Player {
         let (source, mime) = lock(&self.shared.source).clone()?;
         let wake = self.shared.wake.as_ref().and_then(|w| w.try_clone().ok());
         Some(Player::open_with(source, &mime, wake, &self.shared.pcm))
+    }
+
+    /// The volume of this stream, 0.0–1.0 of the file's own level (on top of the system
+    /// volume); it applies to the sound written from now on.
+    pub fn set_volume(&self, volume: f32) {
+        let gain = (volume.clamp(0.0, 1.0) * FULL as f32).round() as u32;
+        self.shared.gain.store(gain, Ordering::Relaxed);
+    }
+
+    /// The volume of this stream, 0.0–1.0.
+    pub fn volume(&self) -> f32 {
+        self.shared.gain.load(Ordering::Relaxed) as f32 / FULL as f32
+    }
+
+    /// Mutes or unmutes this stream (the volume is kept).
+    pub fn set_muted(&self, muted: bool) {
+        self.shared.muted.store(muted, Ordering::Relaxed);
+    }
+
+    /// `true` while this stream is muted.
+    pub fn muted(&self) -> bool {
+        self.shared.muted.load(Ordering::Relaxed)
     }
 
     /// Where it stands.
@@ -289,13 +320,9 @@ fn load(s: &Arc<Shared>, origin: Origin) {
         },
     };
     *lock(&s.source) = Some((source.clone(), mime.clone()));
-    // the sound of an AVI file is not played (the camera records none): its pictures are
-    // never mistaken for sound
-    let audio = if crate::avi::is_avi(&source) {
-        None
-    } else {
-        AudioStream::open(source.clone(), &mime).ok()
-    };
+    // an AVI file's sound is its PCM stream (the camera's videos with the person's yes); its
+    // pictures are never mistaken for sound
+    let audio = AudioStream::open(source.clone(), &mime).ok();
     let video = match VideoStream::open(source) {
         Ok(v) => Some(v),
         Err(VideoError::Codec(name)) if audio.is_none() => return s.set(Status::Unsupported(name)),
@@ -331,7 +358,15 @@ fn load(s: &Arc<Shared>, origin: Origin) {
 
 /// Writes `chunk` to the card; `false` when stopped or moved meanwhile.
 fn write(s: &Shared, sink: &mut Sink, chunk: &[i16], seen: u64) -> bool {
-    let bytes: Vec<u8> = chunk.iter().flat_map(|v| v.to_le_bytes()).collect();
+    let gain = if s.muted.load(Ordering::Relaxed) {
+        0
+    } else {
+        s.gain.load(Ordering::Relaxed)
+    };
+    let bytes: Vec<u8> = apply_gain(chunk, gain)
+        .iter()
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
     let mut rest = &bytes[..];
     while !rest.is_empty() {
         if s.stop.load(Ordering::Relaxed) || lock(&s.ctl).seeks != seen {

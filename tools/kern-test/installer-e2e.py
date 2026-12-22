@@ -10,7 +10,8 @@ USB tablet, PS/2 keyboard, no virtio):
    monitor (sendkey: the PS/2 keyboard -> the kernel's event node -> the compositor -> the installer) and follows
    those lines: Tab until Next has the focus, Enter; on the account step it types the full name, the user name
    (Latin layout: Super+Space), the password twice and the PC's SSH key; on the summary it ticks the erase line (Space) and presses
-   Install. Then it waits for "installation written", presses Restart on the last step and waits until the
+   Install. Step 8 must show the assistant's two pages (size of the model, source; a pack on a stick below
+   /media). Then it waits for "installation written", presses Restart on the last step and waits until the
    machine restarts (the service manager ends every service, the kernel resets; QEMU has -no-reboot).
    The machine has a TPM (swtpm, one state for both starts, as on a device): the encryption step offers the device
    chip first and the driver types the PIN twice (VS-1: the installer always encrypts).
@@ -212,9 +213,11 @@ def install(medium, target, prefix, tpm):
         vm.pump(3)
         latin = False
         typed_pin = False
+        seen = set()
         for _ in range(60):
             r = last_report(vm)
             step, focus, nxt, _ = r
+            seen.add(step)
             if step == "Account" and nxt.startswith("off"):
                 if not latin:
                     vm.monitor(f"sendkey meta_l-spc {HOLD_MS}")  # Super+Space: the Latin layout for the names
@@ -264,6 +267,11 @@ def install(medium, target, prefix, tpm):
             d.press("ret", settle=5)
             if step == "Summary":
                 break
+        # step 8 with the component Assistant: the size of the model, then its source (installer-e2e.sh puts a
+        # signed pack on a stick below /media)
+        pages = {"ComponentsTier", "ComponentsSource"}
+        if not pages <= seen:
+            return "the assistant's pages were not shown: " + ", ".join(sorted(pages - seen))
         done = vm.wait_for(re.compile(rb"\[installer-ui\] installation (written|failed[^\n]*)"), WAIT)
         if not done:
             return "the installation did not end"
@@ -322,6 +330,19 @@ def remote(medium, target, other, prefix, tpm):
         vm.end()
     if sha(other) != before:
         return "the other disk was changed"
+    return spec_left(medium)
+
+
+def spec_left(medium):
+    """Register N-16: the password of the spec is gone from the medium (anywhere on it), its line is a comment of the
+    same length and the rest of the spec is still there. The value is never printed."""
+    with open(medium, "rb") as f:
+        data = f.read()
+    if PASSWORD.encode() in data:
+        return "the password of the spec is still on the medium (N-16)"
+    at = data.find(b"require = ultar-data\nuser = anas\n")
+    if at < 0 or b"\n#" + b" " * (len("password = " + PASSWORD) - 1) + b"\n" not in data[at:at + 512]:
+        return "the spec on the medium was not blackened in place (N-16)"
     return None
 
 

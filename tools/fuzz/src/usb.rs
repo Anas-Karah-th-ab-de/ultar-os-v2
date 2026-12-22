@@ -5,7 +5,10 @@
 //! * the USB driver process `ultar-usbtreiber` (the system's xHCI driver in user mode): interfaces
 //!   of a configuration, boot devices, storage, Bluetooth, hubs, CDC-ECM/RNDIS, video (UVC), the
 //!   HID pointer reader and its reports, the streams it puts together (H4, UVC frames, RNDIS);
-//! * `ultar-uac` (USB sound: streaming interfaces, formats, rates), used by kernel and process;
+//! * `ultar-uac` (USB sound: streaming interfaces, formats, rates, the 2.0 clocks and feedback),
+//!   used by kernel and process;
+//! * `ultar-usbnetz` (USB networking: CDC-NCM blocks NTB16/NTB32 and the gathering of sent
+//!   frames, AX88179 and RTL8153 receive transfers, the vendor interface of a configuration);
 //! * the kernel's HID report reader `gen_xhci/hid.rs` (via `ultar-fuzz-kern`, unchanged).
 //!
 //! The flags (first byte, low two bits) choose:
@@ -73,6 +76,23 @@ fn configuration(cd: &[u8]) {
         }
     }
     let _ = uac::layout(cd);
+    for s in ultar_uac::v2::streams(cd) {
+        assert!(matches!(s.subslot, 2..=4), "subslot {}", s.subslot);
+    }
+    let _ = uac::layout_with(cd, |_| Some(cd.get(..cd.len().min(64)).unwrap_or_default().to_vec()));
+    let _ = ultar_usbnetz::hersteller::schnittstelle(cd);
+    let _ = ultar_usbnetz::buendler::ausgabe(cd);
+}
+
+/// One transfer through the network chips' and NCM's readers; every frame lies inside it.
+fn net_transfer(b: &[u8]) {
+    let inside = |f: &[(usize, usize)]| f.iter().all(|&(at, len)| at + len <= b.len());
+    if let Ok(f) = ultar_usbnetz::ntb32::rahmen_alle(b) {
+        assert!(inside(&f), "NCM frame outside its block");
+    }
+    assert!(inside(&ultar_usbnetz::ax88179::empfang(b)), "AX88179 frame outside");
+    assert!(inside(&ultar_usbnetz::rtl8153::empfang(b)), "RTL8153 frame outside");
+    let _ = ultar_uac::pace::feedback_rate(b, b.len() % 2 == 0);
 }
 
 /// A HID report descriptor and reports, through the process's and the kernel's reader.
@@ -153,6 +173,7 @@ fn transfers(items: &[(u8, &[u8])]) {
         }
         let _ = input::mouse(last_buttons, b);
         last_buttons = b.first().copied().unwrap_or(0);
+        net_transfer(b);
     }
 }
 

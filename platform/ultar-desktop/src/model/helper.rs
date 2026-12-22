@@ -54,6 +54,88 @@ pub struct Helper {
     /// Where the person moved the figure (top-left corner, screen points); `None`: its
     /// corner ([`crate::model::figure::place`]).
     pub figure_at: Option<(i32, i32)>,
+    /// The language model on the sheet (board HelperModelSheet).
+    pub model: ModelCard,
+    /// The handbook asked about this section (`shell.ask_about`): the sheet opens with the
+    /// question in the field, the person sends it.
+    pub about: Option<String>,
+}
+
+/// The model card of the sheet: the packs as the model-pack service reports them, the size
+/// the person chose, and "Later".
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ModelCard {
+    /// `model.state` (`None`: no model-pack service on this device).
+    pub state: Option<ultar_bus::messages::model::ModelState>,
+    /// The id of the pack the person chose (`None`: the one the service marks best).
+    pub chosen: Option<String>,
+    /// "Later": the card stays closed while the shell runs.
+    pub later: bool,
+}
+
+impl ModelCard {
+    /// The packs the card offers: whole models (an addition such as seeing is never alone),
+    /// in the service's order (installed first, then by tier, largest first).
+    pub fn packs(&self) -> Vec<&ultar_bus::messages::model::Pack> {
+        use ultar_bus::messages::model::Fit;
+        let all = self.state.iter().flat_map(|s| &s.packs);
+        all.filter(|p| p.fit != Fit::Addition).collect()
+    }
+
+    /// Whether the pack fits this device (it can be chosen).
+    pub fn fits(pack: &ultar_bus::messages::model::Pack) -> bool {
+        use ultar_bus::messages::model::Fit;
+        matches!(pack.fit, Fit::Best | Fit::Fits)
+    }
+
+    /// The installed pack, if any.
+    pub fn installed(&self) -> Option<&ultar_bus::messages::model::Pack> {
+        self.packs().into_iter().find(|p| p.installed)
+    }
+
+    /// The pack "Install" installs: the chosen one, else the best that fits and is not
+    /// installed.
+    pub fn choice(&self) -> Option<&ultar_bus::messages::model::Pack> {
+        let offered: Vec<_> = self.packs().into_iter().filter(|p| !p.installed).collect();
+        let chosen = self.chosen.as_deref();
+        let by_choice = chosen.and_then(|c| offered.iter().find(|p| p.id == c && Self::fits(p)));
+        let best = || {
+            use ultar_bus::messages::model::Fit;
+            let fit = offered.iter().filter(|p| Self::fits(p));
+            fit.clone()
+                .find(|p| p.fit == Fit::Best)
+                .or_else(|| fit.clone().next())
+        };
+        by_choice.or_else(best).copied()
+    }
+
+    /// Whether the service is busy with a job (asking, copying, assembling).
+    pub fn busy(&self) -> bool {
+        use ultar_bus::messages::model::Phase;
+        self.state.as_ref().is_some_and(|s| {
+            matches!(
+                s.phase,
+                Phase::Confirming | Phase::Copying | Phase::Assembling
+            )
+        })
+    }
+
+    /// The card is on the sheet: the service offers packs, the person did not say "Later",
+    /// and the helper does not think with a model of its own on this device yet (or a job
+    /// runs).
+    pub fn shown(&self, brain: Option<&Brain>) -> bool {
+        let local = matches!(brain, Some(Brain::Local)) && self.installed().is_some();
+        !self.later && !self.packs().is_empty() && (!local || self.busy())
+    }
+}
+
+impl Helper {
+    /// Takes a new `model.state`; a chosen pack that is gone is forgotten.
+    pub fn set_models(&mut self, state: ultar_bus::messages::model::ModelState) {
+        let chosen = self.model.chosen.take();
+        self.model.state = Some(state);
+        self.model.chosen = chosen.filter(|c| self.model.packs().iter().any(|p| &p.id == c));
+    }
 }
 
 /// The tabs of the quick question, in the order shown. "On the screen" looks once, after the

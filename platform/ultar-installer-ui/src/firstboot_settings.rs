@@ -277,7 +277,14 @@ pub fn selection_text(a: &Answers) -> String {
         let on = a.get(key).and_then(flag).unwrap_or(false);
         let _ = writeln!(out, "{key} = {on}");
     }
+    crate::assistant::selection_models(a, &mut out);
     out
+}
+
+fn public(dir: &Path, file: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o755))?;
+    std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o644))
 }
 
 /// Writes the selection record into `dir` unless one exists.
@@ -286,7 +293,10 @@ pub fn apply_selection(a: &Answers, dir: &Path, report: &mut SettingsReport) {
         return;
     }
     let written = std::fs::create_dir_all(dir)
-        .and_then(|()| write_atomic(dir, SELECTION_FILE, selection_text(a).as_bytes()));
+        .and_then(|()| write_atomic(dir, SELECTION_FILE, selection_text(a).as_bytes()))
+        // readable for the model-pack service and voice control (`[models]`, no secret in it);
+        // only root may change it – they trust nothing else
+        .and_then(|()| public(dir, &dir.join(SELECTION_FILE)));
     match written {
         Ok(()) => report.selection = true,
         Err(_) => report.damaged.push(SELECTION_FILE.to_owned()),

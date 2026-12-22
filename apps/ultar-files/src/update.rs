@@ -4,14 +4,17 @@
 use crate::action::{Command, Effect, Target};
 use crate::fs::copy::Policy;
 use crate::fs::{AreaId, FsError, Kind, Loc};
-use crate::model::{file_kind, Dialog, FileKind, JobKind, Notice, SortKey, State, ViewMode};
+use crate::model::{file_kind, Dialog, FileKind, JobKind, SortKey, State, ViewMode};
 use ultar_i18n::collation::collation_key;
 use ultar_ui::event::{ActionKind, Key, Modifiers};
 
-pub use crate::update_jobs::{ejected, job_done};
+pub use crate::update_jobs::{ejected, job_done, notice_of};
+use crate::update_pages::{page_action, send_drive, send_target};
+pub use crate::update_pages::{send_drives, send_to_device, sendable};
 
 /// Shows `loc`: remembered in the history, selection and search reset.
 pub fn go(s: &mut State, loc: Loc) -> Vec<Effect> {
+    s.sides.over.page = crate::overview::Page::Folder;
     if loc != s.folder {
         let from = std::mem::replace(&mut s.folder, loc);
         s.history.visit(from);
@@ -20,6 +23,7 @@ pub fn go(s: &mut State, loc: Loc) -> Vec<Effect> {
 }
 
 fn enter(s: &mut State) -> Vec<Effect> {
+    s.sides.over.page = crate::overview::Page::Folder;
     s.selected.clear();
     s.search.query.clear();
     s.search.hits = None;
@@ -29,6 +33,10 @@ fn enter(s: &mut State) -> Vec<Effect> {
 
 /// `files.back`.
 pub fn back(s: &mut State) -> Vec<Effect> {
+    // from the start page or "This device" back to the folder
+    if s.sides.over.page != crate::overview::Page::Folder {
+        return enter(s);
+    }
     let Some(to) = s.history.back.pop() else {
         return Vec::new();
     };
@@ -80,6 +88,12 @@ pub fn visible_of(
 /// from a key press (Enter on an item opens it; a click only selects).
 pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool) -> Vec<Effect> {
     if let Some(effects) = crate::panes::action(s, target, kind) {
+        return effects;
+    }
+    if let Some(effects) = page_action(s, target, kind) {
+        return effects;
+    }
+    if let Some(effects) = crate::outer::action(s, target, kind) {
         return effects;
     }
     match (target, kind) {
@@ -153,9 +167,10 @@ fn item_or_dialog(
             s.selected = vec![name.clone()];
             Vec::new()
         }
-        (_, ActionKind::MenuChosen(id)) => match send_target(s, *id) {
-            Some(device) => send_to_device(s, &device),
-            None => Command::from_id(*id)
+        (_, ActionKind::MenuChosen(id)) => match (send_target(s, *id), send_drive(s, *id)) {
+            (Some(device), _) => send_to_device(s, &device),
+            (None, Some(effects)) => effects,
+            (None, None) => Command::from_id(*id)
                 .map(|c| command(s, c))
                 .unwrap_or_default(),
         },
@@ -164,6 +179,20 @@ fn item_or_dialog(
         (Target::DialogCancel, ActionKind::Activated | ActionKind::Closed) => {
             s.dialog = None;
             Vec::new()
+        }
+        (Target::PeekEntry(i), ActionKind::Activated) => {
+            let Some(Dialog::Contents(archive, listing)) = &s.dialog else {
+                return Vec::new();
+            };
+            match listing.entries.get(*i).filter(|e| !e.folder) {
+                // where it goes: the window becomes the system's folder choice, at the archive
+                Some(e) => {
+                    let (archive, path) = (archive.clone(), e.path.clone());
+                    s.dialog = None;
+                    crate::pick::choose_folder(s, crate::pick::Local::Extract { archive, path })
+                }
+                None => Vec::new(),
+            }
         }
         (Target::JobCancel, ActionKind::Activated) => {
             if let Some(job) = &s.job {
@@ -182,6 +211,17 @@ pub fn search(s: &mut State, text: &str) -> Vec<Effect> {
         return Vec::new();
     }
     s.search.query = text;
+    // the search everywhere shows its hits instead of the folder while there is a text
+    if s.sides.over.everywhere {
+        let page = &mut s.sides.over.page;
+        if s.search.query.trim().is_empty() {
+            if *page == crate::overview::Page::Found {
+                *page = crate::overview::Page::Folder;
+            }
+        } else {
+            *page = crate::overview::Page::Found;
+        }
+    }
     vec![Effect::Reload]
 }
 
@@ -192,6 +232,9 @@ pub fn select(s: &mut State, names: Vec<String>) {
 
 /// Opens an item: a folder here, a file with its default app (`launcher.start`).
 pub fn open_item(s: &mut State, name: &str) -> Vec<Effect> {
+    if let Some(effects) = crate::outer::open(s, name) {
+        return effects;
+    }
     let Some(item) = s.item(name).cloned() else {
         return Vec::new();
     };
@@ -313,62 +356,15 @@ fn background_job(s: &mut State, p: &ultar_bus::messages::foreign::Progress) -> 
     true
 }
 
-/// A notice about one item (no undo).
-pub fn notice_of(key: &'static str, name: &str) -> Notice {
-    notice(key, 1, name, false)
-}
-
-pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) -> Notice {
-    Notice {
-        key,
-        count: count as i64,
-        name: name.to_owned(),
-        undo,
-    }
-}
-
-/// "Send to device": the one selected file goes to the paired device `device`. Only a
-/// plain file – no folder, nothing in the trash, and never from a picker window, which
-/// answers its request and does nothing else.
-pub fn send_to_device(s: &State, device: &str) -> Vec<Effect> {
-    if device.is_empty() {
-        return Vec::new();
-    }
-    let device = device.to_owned();
-    sendable(s)
-        .map(|item| vec![Effect::SendToDevice { item, device }])
-        .unwrap_or_default()
-}
-
-/// The one file "Send to device" offers now: exactly one plain file is selected, not in
-/// the trash, and this window is no picker.
-pub fn sendable(s: &State) -> Option<Loc> {
-    if s.in_trash() || s.outside.pick.is_some() {
-        return None;
-    }
-    match s.selected.as_slice() {
-        [name]
-            if s.item(name)
-                .is_some_and(|i| i.entry.kind == crate::fs::Kind::File) =>
-        {
-            s.folder.child(name).ok()
-        }
-        _ => None,
-    }
-}
-
-/// The device of the entry `id` of the submenu of "Send to device".
-fn send_target(s: &State, id: u32) -> Option<String> {
-    let index = id.checked_sub(crate::action::SEND_TARGET)?;
-    let device = s.outside.devices.get(usize::try_from(index).ok()?)?;
-    Some(device.id.clone())
-}
-
 /// A command of a menu or shortcut.
 pub fn command(s: &mut State, cmd: Command) -> Vec<Effect> {
+    if let Some(effects) = crate::outer::command(s, cmd) {
+        return effects;
+    }
     let sel = s.selection();
     let busy = s.job.is_some();
     match cmd {
+        Command::Pin if !s.in_trash() && s.outside.pick.is_none() => vec![Effect::TogglePin],
         Command::Open => sel
             .first()
             .and_then(|l| l.name().map(str::to_owned))
@@ -462,7 +458,7 @@ fn command_rest(s: &mut State, cmd: Command, busy: bool, sel: Vec<Loc>) -> Vec<E
         }
         // the entry opens its submenu of devices; chosen itself (one device), it sends there
         Command::SendToDevice => match s.outside.devices.as_slice() {
-            [one] => send_to_device(s, &one.id),
+            [one] if one.reachable => send_to_device(s, &one.id),
             _ => Vec::new(),
         },
         Command::Eject => match &s.folder.area {
@@ -488,6 +484,8 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
             _ => Vec::new(),
         },
         Some(Dialog::DriveBusy(id)) => vec![Effect::Eject(id)],
+        // "Extract all" of the archive's contents (`files.peek.extract_all`)
+        Some(Dialog::Contents(archive, _)) => vec![Effect::Unpack(archive)],
         // the danger button overwrites the whole drive, the other one only formats
         Some(Dialog::Format(id, name)) => {
             vec![Effect::Format(id, name, policy == Policy::Replace)]
@@ -499,12 +497,16 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
 /// The rename dialog was confirmed with `text`.
 pub fn rename(s: &mut State, text: &str) -> Vec<Effect> {
     // the same field asks for the password of a locked archive (not trimmed, never empty)
-    if let Some(Dialog::Password(archive)) = s.dialog.clone() {
+    if let Some(Dialog::Password(archive, entry, _)) = s.dialog.clone() {
         if text.is_empty() {
             return Vec::new();
         }
         s.dialog = None;
-        return vec![Effect::Job(JobKind::Unlock(archive, text.to_owned()))];
+        let job = match entry {
+            Some((path, into)) => JobKind::ExtractOne(archive, path, Some(text.to_owned()), into),
+            None => JobKind::Unlock(archive, text.to_owned()),
+        };
+        return vec![Effect::Job(job)];
     }
     let Some(Dialog::Rename(loc)) = s.dialog.clone() else {
         return Vec::new();

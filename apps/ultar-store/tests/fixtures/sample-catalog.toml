@@ -47,7 +47,7 @@ id = "files"
 ar = "يفتح فقط الملفات التي تختارها أنت"
 en = "Opens only the files you choose"
 [[app.permissions]]
-id = "network"
+id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"
 en = "Does not connect to the internet"
