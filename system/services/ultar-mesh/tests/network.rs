@@ -216,3 +216,46 @@ fn two_devices_find_each_other_by_their_announcements() {
     assert_eq!(a.rt.node.state().peers.len(), 1);
     std::fs::remove_dir_all(d).unwrap();
 }
+
+/// The account service withdraws this device's binding (signed out, removed from the
+/// account): the standing channel ends at once, and the paired device that kept the
+/// device key does not take the device back without one (`OFFEN-PLAN.md` 6.3b).
+#[test]
+fn a_withdrawn_binding_ends_the_standing_channel() {
+    use ed25519_dalek::{Signer, SigningKey};
+    let d = dir("withdrawn");
+    let mut phone = dev(&d, "phone", DeviceKind::Phone, None);
+    let mut pc = dev(&d, "pc", DeviceKind::Desktop, None);
+    // the phone's device key vouches for its mesh key, in the file the account service keeps
+    let device = SigningKey::from_bytes(&[10; 32]);
+    let message = ultar_cloud::identity::mesh_binding_message(
+        &device.verifying_key().to_bytes(),
+        &<[u8; 32]>::try_from(phone.keys.public.as_slice()).unwrap(),
+    );
+    let binding = ultar_mesh::binding::Binding {
+        device: device.verifying_key().to_bytes(),
+        proof: device.sign(&message).to_bytes(),
+    };
+    let file = d.join("binding-phone");
+    std::fs::write(&file, format!("{}\n", binding.line())).unwrap();
+    phone.rt.set_binding_file(Some(file.clone()));
+    pair(&mut phone, &mut pc);
+    // a few looks later nothing changed: the channel stands
+    let still = Instant::now() + Duration::from_secs(3);
+    until(&mut [&mut phone, &mut pc], "still linked", |_| {
+        Instant::now() > still
+    });
+    assert!(paired(&pc, &phone) && paired(&phone, &pc));
+    std::fs::remove_file(&file).unwrap();
+    until(&mut [&mut phone, &mut pc], "channel ended", |d| {
+        !linked(d[1], d[0])
+    });
+    // linking again: the PC kept the phone's device key and refuses it without a binding
+    phone.net.connect(addr(&pc));
+    let wait = Instant::now() + Duration::from_secs(3);
+    until(&mut [&mut phone, &mut pc], "a while", |_| {
+        Instant::now() > wait
+    });
+    assert!(!paired(&pc, &phone), "refused without a binding");
+    std::fs::remove_dir_all(d).unwrap();
+}

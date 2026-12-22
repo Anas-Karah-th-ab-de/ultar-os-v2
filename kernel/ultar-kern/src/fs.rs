@@ -919,6 +919,29 @@ pub fn ram_has(path: &str) -> bool {
     ram.contains_key(path) || ram.contains_key(&alloc::format!("{path}/"))
 }
 
+/// The device number (`st_dev`) of the entry at host path `path` (OFFEN-PLAN 3.27, `devnum.rs`): its
+/// private tmpfs, the kernel tree, a mount place itself, the RAM layer where it covers the path (as
+/// `stat` looks there first), else the disk mounted at the longest place above it.
+pub fn device_of(path: &str) -> u64 {
+    use crate::devnum::{number, Place};
+    if tmpfs::is_private(path) {
+        return number(tmpfs::tree_id(path).map_or(Place::Ram, Place::Tmpfs));
+    }
+    if let Some(t) = crate::devnum::tree(path) {
+        return number(t);
+    }
+    let m = MOUNTS.lock();
+    if m.iter().any(|(p, _)| p == path) {
+        return number(Place::Mount(path));
+    }
+    let place = crate::devnum::mount_of(path, m.iter().map(|(p, _)| p.as_str())).map(String::from);
+    drop(m);
+    match place {
+        Some(p) if !nur_ram(path) && !ram_has(path) => number(Place::Mount(&p)),
+        _ => number(Place::Ram),
+    }
+}
+
 /// Mode (with file type), owner and group as stored on disk – ext4 only; `None` for a path that is
 /// not on an ext4 file system (FAT has no owners) or that the RAM layer covers.
 pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {

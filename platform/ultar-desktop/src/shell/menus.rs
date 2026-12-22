@@ -334,7 +334,7 @@ fn tile_chosen(s: &mut Shell, index: usize, id: u32) -> Outcome {
             } else if !s.d.places.pinned.contains(&app) {
                 s.d.places.pinned.push(app);
             }
-            Outcome::surfaces()
+            Outcome::pins_kept()
         }
         QUIT => Outcome {
             effects: tile

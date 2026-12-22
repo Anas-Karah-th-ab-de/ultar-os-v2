@@ -264,6 +264,8 @@ mobile.menu.new_folder = New folder
 mobile.menu.into = Put into “{ $folder }”
 mobile.menu.into.numbered = Put into “Folder { $number }”
 mobile.menu.out = Take out of the folder
+mobile.menu.details = Details in the Store
+mobile.menu.remove = Remove app…
 
 # System dialog: forget what the helper keeps (sysdialog.memory_forget, boards HelperMemory, CompactHelperMemory)
 mobile.dialog.forget.one = Forget this?

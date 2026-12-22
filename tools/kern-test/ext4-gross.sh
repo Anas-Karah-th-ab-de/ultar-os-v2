@@ -17,6 +17,8 @@
 # files removed): the file gets more than 4 × 340 extents, so its extent tree needs depth 2 (index
 # blocks between root and leaves). Depth 1 alone ends at about 170 GiB; the Beelink's 193-GiB file
 # of HW-8d7b36cb I3 could not be finished.
+# Steps 8 and 9 (run before 7): fsync of a file being written piece by piece stores it; after a hard stop
+# the fsynced part is the file, the rest is gone, e2fsck is clean (OFFEN-PLAN 3.9 (b)).
 # Step 7 writes the 300 MiB again onto a file system of 76 small groups (8 MiB each) and reads the kernel's
 # count of block bitmaps its searches for free blocks looked at (/proc/ultar/ext4, printed by grossdatei):
 # every piece must start where the last one ended. Before 11.12.2026 every piece walked over all groups the
@@ -59,9 +61,17 @@ from_disk
 debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $GROWN" || { echo "FAIL  /gross changed its size through the unfinished append"; fail=1; }
 # the lost pieces were never marked used on the disk: nothing to repair
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after the unfinished append (blocks left taken without an owner?)"; tail -12 "$LOGS/fsck"; fail=1; }
+# 8: fsync of a file written piece by piece stores it (OFFEN-PLAN 3.9 (b)): what was fsynced is on the disk
+# after the hard stop, what came after it is not, and e2fsck is clean (before 21.12.2026 fsync stored nothing)
+SYNCED=$((GROWN + 52428855))   # + ADD_OPEN of grossdatei.c
+step 8 "/bin/grossdatei sync /data" "GROSSDATEI: SYNCHRON" "fsync while written piece by piece" "GROSSDATEI: SYNCHRON"
+from_disk
+debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $SYNCED" || { echo "FAIL  /gross does not have the $SYNCED bytes fsync stored"; fail=1; }
+e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after fsync and the hard stop"; tail -12 "$LOGS/fsck"; fail=1; }
+step 9 "/bin/grossdatei verify-sync /data" "GROSSDATEI: ALLES OK" "the file fsync stored, read back after the hard stop"
 # 7: many groups - the search for free blocks does not walk over the file's own full groups again
 truncate -s 0 "$D"; mke2fs -q -t ext4 -g 2048 "$D" 600M
-dumpe2fs -h "$D" 2>/dev/null | grep -q meta_bg && { echo "FAIL  GROSSDATEI (mke2fs chose meta_bg for the small groups, the kernel does not write that layout)"; fail=1; }
+dumpe2fs -h "$D" 2>/dev/null | grep -q meta_bg && { echo "FAIL  GROSSDATEI (mke2fs chose meta_bg for the small groups: this step counts bitmaps of the classic layout)"; fail=1; }
 python3 tools/kern-test/gptimg.py "$DISK" "ultar-data:linux:$D"
 step 7 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write onto 76 small groups"
 BITMAPS=$(grep -a "GROSSDATEI: zuteilung" "$LOGS/7" | sed -n 's/.* bitmaps \([0-9]*\).*/\1/p' | tail -1)
@@ -70,6 +80,6 @@ if [ -z "$BITMAPS" ] || [ "$BITMAPS" -gt 100 ]; then
 fi
 from_disk
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the write onto small groups"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
-cat "$LOGS"/[1-7] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+cat "$LOGS"/[1-9] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
 echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"

@@ -19,6 +19,11 @@ mod kern {
     pub mod ext4;
 }
 
+/// The kernel's device numbers and `/proc` owners (`devnum.rs`, pure), unchanged – with its tests.
+#[path = "../../../../kernel/ultar-kern/src/devnum.rs"]
+#[rustfmt::skip]
+pub mod devnum;
+
 /// The kernel's little-endian readers, unchanged.
 #[path = "../../../../kernel/ultar-kern/src/le.rs"]
 #[allow(dead_code)]
@@ -26,6 +31,10 @@ mod kern {
 mod le;
 
 pub use kern::ext4::{Ext4, Inode, Spool};
+
+/// The writer on volumes of `mke2fs`, checked by `e2fsck` (needs e2fsprogs).
+#[cfg(test)]
+mod writer_tests;
 
 /// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
 /// unchanged – every byte a process writes to such a socket is hostile.
@@ -160,6 +169,7 @@ pub mod msg {
     pub const EXT4_NOT_DENSE: &str = "not dense";
     pub const EXT4_CHANGED: &str = "changed";
     pub const EXT4_READ: &str = "read error";
+    pub const EXT4_ENCRYPTED: &str = "encrypted directory";
 
     /// A refused write.
     pub fn ext4_device_write(

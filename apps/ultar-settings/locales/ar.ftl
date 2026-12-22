@@ -107,6 +107,7 @@ app.settings.users.password = تغيير كلمة المرور
 app.settings.users.password.name = تغيير كلمة مرور {name}
 app.settings.users.password.text = اكتب كلمة المرور الجديدة مرتين.
 app.settings.users.password.short = كلمة المرور قصيرة: ستة أحرف على الأقل
+app.settings.users.password.weak = كلمة المرور سهلة التخمين: اجعلها أطول، بلا أسماء أو كلمات أو صفوف لوحة المفاتيح
 app.settings.users.remove = حذف
 app.settings.users.remove.name = حذف المستخدم {name}
 app.settings.users.remove.current = لا يمكن حذف المستخدم الذي سجّل الدخول الآن

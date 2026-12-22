@@ -39,7 +39,7 @@ pub struct ServiceTopics {
     volumes: Option<TypedSubscription<VolumesState>>,
     media: Option<TypedSubscription<MediaState>>,
     dismissed: Option<TypedSubscription<Dismissed>>,
-    calendar: Option<TypedSubscription<CalendarChanged>>,
+    again: AgainTopics,
     wifi: Option<TypedSubscription<WifiLink>>,
     vpn: Option<TypedSubscription<VpnState>>,
     handoff: MeshFlow,
@@ -53,6 +53,13 @@ pub struct ServiceTopics {
 struct SoundTopics {
     state: Option<TypedSubscription<AudioState>>,
     level: Option<TypedSubscription<InputLevel>>,
+}
+
+/// What makes the shell ask again or build every text again: the calendar's day changed, a
+/// language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10).
+struct AgainTopics {
+    calendar: Option<TypedSubscription<CalendarChanged>>,
+    locales: Option<TypedSubscription<ultar_bus::messages::launcher::LocalesChanged>>,
 }
 
 /// What the signs of the bar are built from (`model/signs.rs`).
@@ -118,7 +125,10 @@ impl ServiceTopics {
             volumes: client.subscribe().ok(),
             media: client.subscribe().ok(),
             dismissed: client.subscribe().ok(),
-            calendar: client.subscribe().ok(),
+            again: AgainTopics {
+                calendar: client.subscribe().ok(),
+                locales: client.subscribe().ok(),
+            },
             wifi: client.subscribe().ok(),
             vpn: client.subscribe().ok(),
             handoff: MeshFlow {
@@ -171,7 +181,12 @@ impl ServiceTopics {
         any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
         any |= self.signs.poll(&mut svc.signs);
         any |= self.poll_people(d, now);
-        let calendar = drain(&self.calendar, |_| {});
+        let calendar = drain(&self.again.calendar, |_| {});
+        // the rebuild switches every text when the pack of the language in use is gone
+        if drain(&self.again.locales, |_| {}) {
+            d.lang = super::locales::lang_after_packs_changed(d.lang);
+            any = true;
+        }
         follow_presence(d);
         (any || calendar, calendar)
     }

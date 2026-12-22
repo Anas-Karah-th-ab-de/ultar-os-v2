@@ -32,7 +32,7 @@ impl Handover {
     /// Opens the regular file at `place` – it must exist – with `access`: `RDONLY`, or
     /// `RDWR` for the file the person chose to edit. No link is followed.
     pub(super) fn existing(&self, place: &Place, access: OFlags) -> Result<(File, u64), Refusal> {
-        let dir = self.folder(&place.area, &place.folders)?;
+        let dir = self.folder_of(place)?;
         // non-blocking: a pipe planted under the name must not hold the launcher
         let flags = access | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC;
         let fd = openat(&dir, place.name.as_str(), flags, Mode::empty())
@@ -59,7 +59,7 @@ impl Handover {
         if !visible {
             return Err(Refusal::Invalid);
         }
-        let dir = self.folder(&place.area, &place.folders)?;
+        let dir = self.folder_of(place)?;
         self.make(&dir, &place.name).map_err(|error| match error {
             Errno::EXIST | Errno::LOOP | Errno::ISDIR => Refusal::Invalid,
             _ => Refusal::Storage,
@@ -110,6 +110,9 @@ impl Handover {
 
     /// Ends the receiving of `ticket`: the whole file gets its name, anything else goes.
     pub fn keep(&self, caller: &str, ticket: u64, keep: bool) -> Result<FileKeepReply, Refusal> {
+        if ticket == FILE_KEEP_ALL {
+            return self.drop_all(caller, keep);
+        }
         let part = {
             let mut receiving = lock(&self.receiving);
             let found = receiving
@@ -129,6 +132,29 @@ impl Handover {
             let _ = unlinkat(&dir, hidden.as_str(), AtFlags::empty());
         }
         kept.map(|uri| FileKeepReply { uri })
+    }
+
+    /// [`FILE_KEEP_ALL`]: removes every part file `caller` still has open (its receiving
+    /// ended with it). Only with `keep = false`; other callers' files stay.
+    fn drop_all(&self, caller: &str, keep: bool) -> Result<FileKeepReply, Refusal> {
+        if keep {
+            return Err(Refusal::Invalid);
+        }
+        let gone: Vec<u64> = {
+            let mut receiving = lock(&self.receiving);
+            let (gone, kept): (Vec<Part>, Vec<Part>) = std::mem::take(&mut receiving.open)
+                .into_iter()
+                .partition(|p| p.caller == caller);
+            receiving.open = kept;
+            gone.into_iter().map(|p| p.ticket).collect()
+        };
+        if !gone.is_empty() {
+            let dir = self.folder(RECEIVE_AREA, &[])?;
+            for ticket in gone {
+                let _ = unlinkat(&dir, part_name(ticket).as_str(), AtFlags::empty());
+            }
+        }
+        Ok(FileKeepReply { uri: None })
     }
 
     /// Names the whole part file in the folder the person chose – opened again now, one name
@@ -190,6 +216,8 @@ impl Handover {
     /// What the person's choice at `place` gives an app that asked with `purpose`.
     pub(super) fn open_for(&self, purpose: Purpose, place: &Place) -> Result<File, Refusal> {
         match purpose {
+            // a drive's file is only read (9.2f): not edited, nothing made there
+            _ if place.drive && purpose != Purpose::File => Err(Refusal::Invalid),
             Purpose::File => self.existing(place, OFlags::RDONLY).map(|(file, _)| file),
             Purpose::Edit => self.existing(place, OFlags::RDWR).map(|(file, _)| file),
             Purpose::Save => self.create(place),

@@ -214,6 +214,8 @@ fn the_shortcut_menu_pins_shows_properties_and_removes() {
     choose(&mut h, shortcut_item::PIN);
     let firefox = "org.mozilla.firefox".to_owned();
     assert!(h.shell.d.places.pinned.contains(&firefox));
+    // the pin is kept beside the shell (OFFEN-PLAN 1.9)
+    assert_eq!(h.take(), vec![Effect::BarPins]);
     // Properties: the app's page in Settings.
     h.right_background(Some(Target::Desk(DeskItem::Shortcut(3))), (100, 300));
     choose(&mut h, shortcut_item::PROPERTIES);

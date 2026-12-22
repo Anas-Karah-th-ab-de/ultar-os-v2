@@ -13,7 +13,10 @@ pub mod mesh;
 pub mod models;
 pub mod picker;
 pub mod system;
-pub mod update_contract;
+/// The updater's contract (`ultar_bus::messages::update`, before 1.4 a copy in this app).
+pub use ultar_bus::messages::update as update_contract;
+#[cfg(test)]
+mod update_contract_tests;
 pub mod voice;
 
 use ultar_bus::messages::account_service::{AccountService, AccountState};

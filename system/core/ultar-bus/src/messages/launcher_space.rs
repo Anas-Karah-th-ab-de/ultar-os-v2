@@ -140,6 +140,26 @@ impl Topic for Progress {
     const TOPIC: &'static str = "launcher.progress";
 }
 
+/// `launcher.locales` – a language pack was installed or removed (OFFEN-PLAN 1.10). Programs
+/// that show text read their language packs again (`ultar_i18n::registry::rescan`); when the
+/// pack of the language in use is gone they fall back to English, then Arabic, at once
+/// instead of at their next reading of the language.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct LocalesChanged {
+    /// Tag of the pack (`fa`, `ku-Arab`).
+    pub tag: String,
+    /// `true`: installed or updated; `false`: removed.
+    pub installed: bool,
+}
+
+impl Message for LocalesChanged {
+    const VERSION: u16 = 1;
+}
+
+impl Topic for LocalesChanged {
+    const TOPIC: &'static str = "launcher.locales";
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,6 +171,15 @@ mod tests {
     {
         let back: T = decode_versioned(T::VERSION, &encode(value).unwrap()).unwrap();
         assert_eq!(&back, value);
+    }
+
+    #[test]
+    fn the_language_pack_event_round_trips() {
+        round(&LocalesChanged {
+            tag: "fa".into(),
+            installed: false,
+        });
+        assert_eq!(LocalesChanged::TOPIC, "launcher.locales");
     }
 
     #[test]
