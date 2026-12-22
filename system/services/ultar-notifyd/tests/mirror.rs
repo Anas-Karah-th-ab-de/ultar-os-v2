@@ -4,6 +4,7 @@
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
+use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::Done;
 use ultar_bus::messages::mesh_calls::{NoteMirror, NoteRemote};
 use ultar_bus::messages::notify::{Body, Category, Post, Posted, Urgency};
@@ -18,7 +19,11 @@ identity = "system.notifyd"
 register = ["notify"]
 publish = ["notify.posted", "notify.dismissed", "notify.invoked"]
 call = ["mesh.note_mirror"]
-subscribe = ["mesh.note", "session.state"]
+subscribe = ["mesh.note", "session.state", "lock.state"]
+
+[[rule]]
+identity = "system.lock"
+publish = ["lock.state"]
 
 [[rule]]
 identity = "system.mesh"
@@ -176,6 +181,7 @@ fn what_arrives_names_its_device_and_respects_a_locked_screen() {
             "system.mesh",
             "system.session",
             "system.shell",
+            "system.lock",
         ],
     );
     let mut daemon = start(&world);
@@ -214,5 +220,46 @@ fn what_arrives_names_its_device_and_respects_a_locked_screen() {
     }
 
     signed_in_shows_the_content(&world, &posted, &from_mesh);
+    locked_screen_hides_it_again(&world, &posted, &from_mesh);
     assert_eq!(daemon.terminate(), Some(0));
+}
+
+/// Signed in, but the lock screen locked the session (`lock.state`): a note that asks to be
+/// hidden on a locked device is not shown, one that does not shows without content; after
+/// unlocking the content shows again (`docs/OFFEN-PLAN.md` 6.9).
+fn locked_screen_hides_it_again(
+    world: &World,
+    posted: &TypedSubscription<Posted>,
+    from_mesh: &Client,
+) {
+    let lock = world.client("system.lock");
+    lock.publish(&LockStatus { locked: true }).unwrap();
+    let mut seen = None;
+    wait_until(WAIT, || {
+        from_mesh
+            .publish(&remote(true, "Samer", "while locked"))
+            .unwrap();
+        from_mesh
+            .publish(&remote(false, "Samer", "while locked"))
+            .unwrap();
+        while let Ok(p) = posted.recv_timeout(Duration::from_millis(300)) {
+            assert!(!format!("{p:?}").contains("while locked"), "{p:?}");
+            if p.post.title.key == "desk.note.mirror.locked" {
+                seen = Some(p);
+            }
+        }
+        seen.is_some()
+    });
+    assert_eq!(seen.unwrap().post.body, Body::Empty);
+    lock.publish(&LockStatus { locked: false }).unwrap();
+    let mut shown = false;
+    wait_until(WAIT, || {
+        from_mesh
+            .publish(&remote(true, "Samer", "unlocked"))
+            .unwrap();
+        while let Ok(p) = posted.recv_timeout(Duration::from_millis(300)) {
+            shown |= p.post.body == Body::Verbatim("unlocked".into());
+        }
+        shown
+    });
 }

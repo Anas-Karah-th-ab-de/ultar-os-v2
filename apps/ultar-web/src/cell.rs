@@ -1,7 +1,7 @@
 //! The cell of the page processes (plan §3.7, `docs/integration/kernel-isolation.md`
 //! §5): the engine host builds it before it loads the engine, and every web and network
 //! process of the engine inherits it. The browser decides **what** the cell contains (this
-//! module, tested); the host only carries it out (`external/wpe-webkit/host/cell.c`) and
+//! module, tested); the host only carries it out (`external/servo-host/src/cell`, `external/wpe-host/src/confine.rs`) and
 //! refuses to start when it cannot (fail closed).
 //!
 //! A page cell sees: the engine bundle read-only, the engine's own folder (cookies, cache, and

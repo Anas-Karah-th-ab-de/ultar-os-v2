@@ -458,6 +458,11 @@ impl State {
                 self.send(client, Event::SessionLocked { locked: true });
             }
         }
+        if rights.contains(Rights::CLIPBOARD_BRIDGE) && self.session.locked {
+            // The clipboard bridge holds another device's entry until the session is
+            // unlocked (docs/integration/mesh-clipboard.md, OFFEN-PLAN 6.10).
+            self.send(client, Event::SessionLocked { locked: true });
+        }
     }
 
     /// Forgets a shell surface that went (its popups go with the panel).

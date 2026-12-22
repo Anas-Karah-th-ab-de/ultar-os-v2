@@ -20,7 +20,7 @@ use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{
     Accessibility, Changed, Confirm, Get, GetReply, ListReply, ListRequest, PendingConfirmation,
     PendingReply, PendingResolved, Reset, ResetReply, Revert, Set, SetAccessibility, SetDisplays,
-    SetReply, Shutdown, StoreReport,
+    SetReply, Shutdown, StoreReport, WriteState,
 };
 use ultar_bus::messages::settings_history::{History as HistoryCall, HistoryReply, Record, Undo};
 use ultar_bus::{BusError, Call, Client, ErrorCode, IncomingRequest, ServiceEndpoint};
@@ -138,6 +138,8 @@ struct Worker {
     ledger: ultar_bus::messages::sysdialog::grant::Ledger,
     /// The request being served was confirmed by an administrator's password.
     confirmed: bool,
+    /// The last write failed (`settings.write_state` says so until a write works again).
+    write_failed: bool,
 }
 
 impl Worker {
@@ -310,12 +312,39 @@ impl Worker {
     }
 
     fn tick(&mut self) {
-        if let Err(error) = self.core.tick() {
-            (self.on_error)(&error);
-        }
+        let result = self.core.tick();
+        self.after_write(result);
         self.publish_events();
         self.saver
             .save_due(&mut self.history, self.core.dir(), Instant::now());
+    }
+
+    /// Reports a failure nobody waits for (log) and tells subscribers on the retained
+    /// `settings.write_state` when writing fails and when it works again.
+    fn after_write(&mut self, result: Result<(), SettingsError>) {
+        match result {
+            Err(error) => {
+                (self.on_error)(&error);
+                if matches!(error, SettingsError::Store(_)) && !self.write_failed {
+                    let code = match error.code() {
+                        ErrorCode::Service(code) => code,
+                        _ => 0,
+                    };
+                    let state = WriteState {
+                        failed: true,
+                        code,
+                        text: Some(ultar_bus::Text::key(error.message_key())),
+                    };
+                    self.write_failed = self.bus.publish(&state).is_ok();
+                }
+            }
+            Ok(()) if self.write_failed && !self.core.is_dirty() => {
+                if self.bus.publish(&WriteState::default()).is_ok() {
+                    self.write_failed = false;
+                }
+            }
+            Ok(()) => {}
+        }
     }
 
     fn next_input(&mut self, inputs: &Receiver<Input>) -> Option<Input> {
@@ -387,9 +416,8 @@ impl Worker {
             }
             self.tick();
         }
-        if let Err(error) = self.core.flush() {
-            (self.on_error)(&error);
-        }
+        let result = self.core.flush().map(|_| ());
+        self.after_write(result);
         self.saver.save_now(&mut self.history, self.core.dir());
         self.publish_events();
     }
@@ -508,6 +536,7 @@ impl Server {
             inputs: input.clone(),
             ledger: ultar_bus::messages::sysdialog::grant::Ledger::new(),
             confirmed: false,
+            write_failed: false,
         };
         let thread = spawn("settingsd", move || worker.run(&inputs))?;
         Ok(Server {

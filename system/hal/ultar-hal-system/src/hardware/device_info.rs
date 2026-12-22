@@ -10,6 +10,7 @@
 //! anzeige=gop 3840x2160
 //! grafik0=8086:9bc4 Firmware-Bildspeicher; eigener Treiber: Bauplan intel-xe-anzeige
 //! grafik1=1234:1111 Treiber gen-bochs-vga
+//! ton-irq=0x91 1234
 //! ```
 
 /// The display path that currently shows the picture.
@@ -45,6 +46,19 @@ pub struct KernelDeviceInfo {
     pub display: Option<ActiveDisplay>,
     /// Graphics cards in kernel order.
     pub graphics: Vec<GraphicsCard>,
+    /// The HDA sound controller's interrupt (`ton-irq`): `Some(Some((vector, count)))` with an
+    /// interrupt, `Some(None)` for `ton-irq=keine` (it polls), `None` without the line (4.7d).
+    pub sound_interrupts: Option<Option<(u8, u64)>>,
+}
+
+fn parse_sound_irq(value: &str) -> Option<Option<(u8, u64)>> {
+    let value = value.trim();
+    if value == "keine" {
+        return Some(None);
+    }
+    let (vector, count) = value.split_once(' ')?;
+    let vector = u8::from_str_radix(vector.strip_prefix("0x")?, 16).ok()?;
+    Some(Some((vector, count.trim().parse().ok()?)))
 }
 
 fn non_empty(value: &str) -> Option<String> {
@@ -84,6 +98,7 @@ impl KernelDeviceInfo {
                 "hersteller" => info.vendor = non_empty(value),
                 "modell" => info.model = non_empty(value),
                 "anzeige" => info.display = parse_display(value),
+                "ton-irq" => info.sound_interrupts = parse_sound_irq(value),
                 key if key.starts_with("grafik") => info.graphics.extend(parse_card(value)),
                 _ => {}
             }
@@ -109,6 +124,22 @@ mod tests {
         acpi_profil=2\nakku=ja\nhersteller=LENOVO\nmodell=ThinkPad P1 Gen 3\nanzeige=gop 3840x2160\n\
         grafik0=8086:9bc4 Firmware-Bildspeicher; eigener Treiber: Bauplan intel-xe-anzeige\n\
         grafik1=10de:1eb6 Firmware-Bildspeicher; NVIDIA: keine offene Anzeige-Norm\n";
+
+    #[test]
+    fn the_sound_interrupt_line_is_read() {
+        let with = KernelDeviceInfo::parse("art=pc\nanzeige=keine\nton-irq=0x91 1234\n");
+        assert_eq!(with.sound_interrupts, Some(Some((0x91, 1234))));
+        let polls = KernelDeviceInfo::parse("ton-irq=keine\n");
+        assert_eq!(polls.sound_interrupts, Some(None));
+        // gegenprobe: without the line, and a broken one, there is nothing
+        assert_eq!(KernelDeviceInfo::parse(THINKPAD).sound_interrupts, None);
+        assert_eq!(
+            KernelDeviceInfo::parse("ton-irq=91 x\n").sound_interrupts,
+            None
+        );
+        // it is not mistaken for a graphics card
+        assert!(with.graphics.is_empty());
+    }
 
     #[test]
     fn parses_machine_and_graphics() {

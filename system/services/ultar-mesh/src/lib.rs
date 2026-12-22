@@ -44,6 +44,7 @@ pub mod remote;
 pub mod runtime;
 pub mod secure;
 pub mod service;
+mod service_relay;
 pub mod transfer;
 pub mod trust;
 pub mod view;

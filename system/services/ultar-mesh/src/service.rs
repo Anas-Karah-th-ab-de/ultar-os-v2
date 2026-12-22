@@ -15,8 +15,8 @@ use ultar_bus::messages::launcher::{List, Role, Start};
 use ultar_bus::messages::llm::LlmState;
 use ultar_bus::messages::mesh::{
     ClipboardSet, Done, HandoffAnswer, HandoffIncoming, HandoffSend, HandoffTargets, MeshState,
-    OfferCancel, PairBegin, PairJoin, SendFile, SetActivity, SetEnabled, SetRights, TargetList,
-    Unpair, SERVICE,
+    OfferCancel, PairBegin, PairJoin, RelayStatus, SendFile, SetActivity, SetEnabled, SetRights,
+    TargetList, Unpair, SERVICE,
 };
 use ultar_bus::messages::mesh_calls::{
     CallAnswer, CallAudioIn, CallEnd, CallOffer, CallOffered, NoteMirror,
@@ -57,14 +57,16 @@ pub struct MeshService {
     events: mpsc::Sender<NetEvent>,
     keys: Keys,
     listen: Listen,
-    net: Option<Net>,
+    pub(crate) net: Option<Net>,
     /// The relay state that was logged last.
-    relay_seen: Option<crate::relay::State>,
+    pub(crate) relay_seen: Option<crate::relay::State>,
     /// The person's files go through the launcher ([`MeshService::with_launcher_files`]).
     pub(crate) launcher_files: bool,
     /// The folder the person chose for received files ([`crate::inbox`]).
     pub(crate) received_into: Arc<crate::inbox::ChosenFolder>,
     last: Option<MeshState>,
+    /// What was published last on `mesh.relay`.
+    pub(crate) last_relay: Option<RelayStatus>,
     pub(crate) view: crate::viewbus::ViewHost,
     pub(crate) clip: crate::clip_service::ClipHost,
 }
@@ -149,6 +151,7 @@ impl MeshService {
                 &state.join(crate::inbox::FILE),
             )),
             last: None,
+            last_relay: None,
             view: crate::viewbus::ViewHost::default(),
             clip: crate::clip_service::ClipHost::default(),
         })
@@ -184,23 +187,6 @@ impl MeshService {
                 self.net = Some(net);
             }
             Err(_) => bus.log(Record::new(Level::Warn, "mesh.listen_failed")),
-        }
-    }
-
-    /// Says in the log when the relay connection changes, and why it is not up (no token,
-    /// no binding, refused): a device that is not at the relay does not fail silently.
-    fn note_relay(&mut self, bus: &Bus<'_, Self>) {
-        let now = self.net.as_ref().and_then(Net::relay_state);
-        if now == self.relay_seen {
-            return;
-        }
-        self.relay_seen = now;
-        if let Some(state) = now {
-            let level = match state {
-                crate::relay::State::Online | crate::relay::State::Offline => Level::Info,
-                _ => Level::Warn,
-            };
-            bus.log(Record::new(level, state.log_key()));
         }
     }
 
@@ -322,6 +308,7 @@ impl MeshService {
             bus.retain(&now);
             self.last = Some(now);
         }
+        self.publish_relay(bus);
     }
 
     pub(crate) fn act(&mut self, effects: Vec<Effect>, bus: &Bus<'_, Self>) {
@@ -496,6 +483,11 @@ impl Service for MeshService {
         if self.launcher_files {
             let gate = crate::file_gate::LauncherGate::new(bus.client().clone())
                 .with_folder(Arc::clone(&self.received_into));
+            // what this service was receiving when it ended last stays hidden no longer
+            use crate::file_gate::FileGate;
+            if !gate.abandon_all() {
+                bus.log(Record::new(Level::Warn, "mesh.parts_left"));
+            }
             self.runtime.node.set_file_gate(Some(Arc::new(gate)));
         }
         // What the network reports comes back to this loop.

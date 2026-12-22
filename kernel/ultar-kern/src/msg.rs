@@ -19,6 +19,8 @@ pub const EXT4_NOT_DENSE: &str = "große Datei mit Lücken oder ohne Extents: wi
 pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
 /// A block of a file could not be read.
 pub const EXT4_READ: &str = "Lesefehler";
+/// A new name in an encrypted directory (the writer does not encrypt names).
+pub const EXT4_ENCRYPTED: &str = "verschlüsseltes Verzeichnis";
 /// Boot line: the second low window belongs to processes.
 pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.

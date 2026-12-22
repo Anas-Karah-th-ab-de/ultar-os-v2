@@ -444,8 +444,8 @@ pub fn touched() {
 /// a tick, with the surface woken a tick later, moves in jerks.
 pub fn hot() -> bool {
     let t = LAST_REPORT.load(core::sync::atomic::Ordering::Relaxed);
-    // reports that come by interrupt (xHCI) need no fast polling
-    t != 0 && crate::arch::uptime_ms().saturating_sub(t) < 500 && !crate::drivers::gen_xhci::irq::delivers()
+    // also with the xHCI interrupt: its handler only acknowledges, the tick takes the reports (4.7b)
+    ultar_zeiger::unterbrechung::Waechter::new().schnell(t, crate::arch::uptime_ms())
 }
 
 /// When a keyboard or pointer last reported (uptime ms; 0: never).

@@ -5,8 +5,9 @@
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use ultar_ext4::dirent;
+use ultar_ext4::{dirent, htree};
 
+mod dx;
 mod spool;
 pub use spool::Spool;
 
@@ -19,7 +20,8 @@ pub struct Ext4 {
     ipg: u64,
     isize: u64,
     dsize: u64,
-    gdt: u64,
+    /// Where superblock backups and descriptor blocks lie (`meta_bg`, `sparse_super2`: OFFEN-PLAN 3.14).
+    geo: ultar_ext4::Geometry,
     /// Blocks of the file system (superblock `s_blocks_count`): no block at or past it is read or
     /// written ([`Ext4::lba`]), so a block number from the disk cannot reach another partition.
     blocks: u64,
@@ -220,7 +222,19 @@ impl Ext4 {
         if blocks <= first {
             return None;
         }
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, gdt: first + 1, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        let groups = blocks.saturating_sub(first).div_ceil(le32(&sb, 32).max(1));
+        let geo = ultar_ext4::Geometry {
+            block_size: bs,
+            first_data: first,
+            blocks_per_group: le32(&sb, 32),
+            desc_per_block: bs / dsize,
+            desc_blocks: groups.saturating_mul(dsize).div_ceil(bs),
+            reserved_gdt: le16(&sb, 0xCE),
+            sparse_super: le32(&sb, 100) & 1 != 0,
+            backups: (le32(&sb, 92) & 0x200 != 0).then(|| [le32(&sb, 0x24C), le32(&sb, 0x250)]),
+            first_meta_bg: (incompat & 0x10 != 0).then(|| le32(&sb, 0x104)),
+        };
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -328,7 +342,7 @@ impl Ext4 {
         let g = ino.checked_sub(1)? / self.ipg;
         let idx = (ino - 1) % self.ipg;
         let doff = g * self.dsize;
-        let d = self.gd_block(self.gdt + doff / self.bs)?;
+        let d = self.gd_block(self.geo.desc_block(doff / self.bs))?;
         let o = (doff % self.bs) as usize;
         let mut table = le32(&d, o + 8);
         if self.dsize >= 64 {
@@ -669,7 +683,7 @@ impl Ext4 {
     /// Gruppendeskriptor lesen: (Blocknummer, Versatz, Block)
     fn gd(&self, g: u64) -> WResult<(u64, usize, Vec<u8>)> {
         let off = g * self.dsize;
-        let b = self.gdt + off / self.bs;
+        let b = self.geo.desc_block(off / self.bs);
         Ok((b, (off % self.bs) as usize, self.gd_block(b).ok_or("Lesefehler")?))
     }
     fn gd_field(d: &[u8], o: usize, lo: usize, hi: usize, wide: bool, bits: u32) -> u64 {
@@ -693,28 +707,11 @@ impl Ext4 {
     }
 
     /// `n` Blöcke belegen (möglichst zusammenhängend): Liste (Start, Länge)
-    /// Whether group `g` holds a superblock backup (sparse_super: 0, 1 and powers of 3, 5, 7).
-    fn has_super(sb: &[u8], g: u64) -> bool {
-        if le32(sb, 100) & 1 == 0 || g <= 1 {
-            return true;
-        }
-        [3u64, 5, 7].iter().any(|&b| {
-            let mut p = b;
-            while p < g {
-                p *= b;
-            }
-            p == g
-        })
-    }
-
     /// The block bitmap of a group that is still BLOCK_UNINIT, as the kernel and e2fsck derive it:
     /// superblock backup and descriptor blocks (with the reserved ones), every bitmap and inode
     /// table of any group that lies in this group (flex_bg), and the bits past the group's end.
-    /// `None` for layouts this writer does not derive (meta_bg, sparse_super2).
+    /// With `meta_bg` and `sparse_super2` too ([`ultar_ext4::Geometry::overhead`], OFFEN-PLAN 3.14).
     fn init_block_bitmap(&self, sb: &[u8], g: u64) -> WResult<Option<Vec<u8>>> {
-        if le32(sb, 96) & 0x10 != 0 || le32(sb, 92) & 0x200 != 0 {
-            return Ok(None);
-        }
         let ((bpg, first), wide) = (self.bpg_first(sb)?, self.dsize >= 64);
         let groups = self.groups(sb);
         let start = first + g * bpg;
@@ -727,16 +724,15 @@ impl Ext4 {
                 bm[(i / 8) as usize] |= 1 << (i % 8);
             }
         };
-        if Self::has_super(sb, g) {
-            let gdt = (groups * self.dsize).div_ceil(self.bs) + le16(sb, 0xCE);
-            (start..start + 1 + gdt).for_each(&mut mark);
+        for (at, n) in self.geo.overhead(g) {
+            (at..at + n).for_each(&mut mark);
         }
         let itable = (le32(sb, 40) * self.isize).div_ceil(self.bs);
         // every group's bitmaps and inode table, one descriptor block at a time (a copy of the block per
         // group made this a walk of 7442 copies for every new group of a 930-GiB disk)
         let per = self.bs / self.dsize;
         for blk in 0..groups.div_ceil(per) {
-            let d = self.gd_block(self.gdt + blk).ok_or("Lesefehler")?;
+            let d = self.gd_block(self.geo.desc_block(blk)).ok_or("Lesefehler")?;
             for k in 0..per.min(groups - blk * per) {
                 let o = (k * self.dsize) as usize;
                 mark(Self::gd_field(&d, o, 0, 0x20, wide, 32));
@@ -1301,30 +1297,31 @@ impl Ext4 {
     }
 
     /// The 60-byte extent root of the inode for `runs`, and the tree blocks it needs. Up to 4
-    /// runs fit in the inode itself (depth 0); more get leaves of `leaf_capacity` runs under the
-    /// root (depth 1, up to 4 leaves), beyond that index blocks of `leaf_capacity` leaves each
-    /// between them (depth 2, up to 4 index blocks: about 56 TiB of 128-MiB extents). Depth 1 alone
-    /// ended at about 170 GiB: the 193-GiB file of the device report HW-8d7b36cb I3 could not be
-    /// finished. The tree blocks are written (with checksum) before returning.
+    /// runs fit in the inode itself (depth 0); more get leaves of `leaf_capacity` runs, and above
+    /// them as many levels of index blocks as it takes until the top level fits in the inode
+    /// (`ultar_ext4::extent_levels`, OFFEN-PLAN 3.14) – up to Linux's depth 5 and as many tree blocks
+    /// as the reader walks ([`EXTENT_NODES_MAX`]: a tree it could not read back again is refused).
+    /// Depth 1 alone ended at about 170 GiB (the 193-GiB file of the device report HW-8d7b36cb I3),
+    /// depth 2 at 4 index blocks (1 KiB blocks: 28 224 extents). The tree blocks are written (with
+    /// checksum) before returning.
     fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Vec<(u64, u64)>)> {
         let mut root = [0u8; 60];
-        if runs.len() <= 4 {
+        let per = self.leaf_capacity();
+        let levels = ultar_ext4::extent_levels(runs.len(), per, 4, EXTENT_DEPTH_MAX as usize, EXTENT_NODES_MAX as usize).ok_or(crate::msg::EXT4_FRAGMENTED)?;
+        if levels.is_empty() {
             Self::extent_node(&mut root, runs, 0, 4, 0);
             return Ok((root, Vec::new()));
         }
-        let per = self.leaf_capacity();
-        let leaves = runs.len().div_ceil(per);
-        let indexes = if leaves <= 4 { 0 } else { leaves.div_ceil(per) };
-        if indexes > 4 {
-            return Err(crate::msg::EXT4_FRAGMENTED);
-        }
         let sb = self.sb().ok_or("Lesefehler")?;
-        let blocks: Vec<u64> = self.alloc_blocks((leaves + indexes) as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
+        let total: usize = levels.iter().sum();
+        let blocks: Vec<u64> = self.alloc_blocks(total as u64)?.iter().flat_map(|&(s, l)| s..s + l).collect();
         let taken: Vec<(u64, u64)> = blocks.iter().map(|&b| (b, 1)).collect();
+        let mut free = blocks.iter().copied();
         // (block, first logical block) of each node of the level being written, leaves first
         let mut level = Vec::new();
         let mut logical = 0u64;
-        for (chunk, &leaf) in runs.chunks(per).zip(&blocks) {
+        for chunk in runs.chunks(per) {
+            let leaf = free.next().ok_or(NO_SPACE)?;
             level.push((leaf, logical));
             let blk = self.tree_block(&sb, ino, raw, chunk, logical, 0);
             logical += chunk.iter().map(|r| r.1).sum::<u64>();
@@ -1333,18 +1330,19 @@ impl Ext4 {
                 return Err(e);
             }
         }
-        if indexes > 0 {
+        for depth in 1..levels.len() as u64 {
             let mut upper = Vec::new();
-            for (chunk, &node) in level.chunks(per).zip(&blocks[leaves..]) {
+            for chunk in level.chunks(per) {
+                let node = free.next().ok_or(NO_SPACE)?;
                 upper.push((node, chunk[0].1));
-                if let Err(e) = self.put_block(node, &self.tree_block(&sb, ino, raw, chunk, 0, 1)) {
+                if let Err(e) = self.put_block(node, &self.tree_block(&sb, ino, raw, chunk, 0, depth)) {
                     let _ = self.free_runs(&taken);
                     return Err(e);
                 }
             }
             level = upper;
         }
-        Self::index_node(&mut root, &level, 4, if indexes > 0 { 2 } else { 1 });
+        Self::index_node(&mut root, &level, 4, levels.len() as u64);
         Ok((root, taken))
     }
 
@@ -1447,7 +1445,8 @@ impl Ext4 {
             }
         };
         raw[40..100].copy_from_slice(&root);
-        let flags = (le32(raw, 32) | 0x80000) & !0x1000;
+        // the index flag stays: an indexed directory keeps its index blocks byte for byte (3.15)
+        let flags = le32(raw, 32) | 0x80000;
         put32(raw, 32, flags);
         put32(raw, 4, data.len() as u64);
         put32(raw, 108, (data.len() as u64) >> 32);
@@ -1500,7 +1499,8 @@ impl Ext4 {
             }
         };
         raw[40..100].copy_from_slice(&root);
-        let flags = (le32(&raw, 32) | 0x80000) & !0x1000;
+        // the index flag stays: an indexed directory keeps its index blocks byte for byte (3.15)
+        let flags = le32(&raw, 32) | 0x80000;
         put32(&mut raw, 32, flags);
         put32(&mut raw, 4, data.len() as u64);
         put32(&mut raw, 108, (data.len() as u64) >> 32);
@@ -1585,12 +1585,13 @@ impl Ext4 {
     }
 
     /// Eintrag in ein Verzeichnis einfügen
-    /// Whether this writer can add an entry to the directory `dino` (no HTree index, extents) – asked
-    /// before anything is allocated, so a refusal leaves no unattached inode or block behind.
+    /// Whether this writer can add an entry to the directory `dino` (extents; an HTree index is fine
+    /// since OFFEN-PLAN 3.15, an encrypted directory is not) – asked before anything is allocated, so a
+    /// refusal leaves no unattached inode or block behind.
     fn can_add(&self, dino: u64) -> WResult<()> {
         let dir = self.inode(dino).ok_or("Lesefehler")?;
-        if dir.flags & 0x1000 != 0 {
-            return Err("Verzeichnis mit HTree-Index");
+        if dir.flags & 0x800 != 0 {
+            return Err(crate::msg::EXT4_ENCRYPTED);
         }
         if dir.flags & 0x80000 == 0 {
             return Err("Verzeichnis ohne Extents");
@@ -1604,9 +1605,15 @@ impl Ext4 {
             return Err(BAD_NAME);
         }
         let sb = self.sb().ok_or("Lesefehler")?;
-        let draw = self.get_raw(dino)?;
         self.can_add(dino)?;
-        let dir = self.inode(dino).ok_or("Lesefehler")?;
+        let (mut draw, mut dir) = (self.get_raw(dino)?, self.inode(dino).ok_or("Lesefehler")?);
+        // an indexed directory (`ext4/dx.rs`); without its index afterwards, the linear way below
+        if dir.flags & 0x1000 != 0 {
+            if self.htree_add(&sb, dino, &draw, &dir, name, (ino, ftype))? {
+                return Ok(());
+            }
+            (draw, dir) = (self.get_raw(dino)?, self.inode(dino).ok_or("Lesefehler")?);
+        }
         let need = dirent::entry_len(name.len());
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
@@ -1658,9 +1665,8 @@ impl Ext4 {
         let sb = self.sb().ok_or("Lesefehler")?;
         let draw = self.get_raw(dino)?;
         let dir = self.inode(dino).ok_or("Lesefehler")?;
-        if dir.flags & 0x1000 != 0 {
-            return Err("Verzeichnis mit HTree-Index");
-        }
+        // an indexed directory too: a name goes from its leaf, the hash ranges of the index stay right
+        // (index blocks hold no name: their records are empty or `.`/`..`)
         let bs = self.bs as usize;
         let end = if self.csum(&sb) { bs - 12 } else { bs };
         for b in self.dir_blocks(&dir).ok_or(READ_FAILED)? {
@@ -1947,6 +1953,12 @@ impl Ext4 {
         }
         put32(&mut blk, second, parent);
         self.dir_tail_csum(&sb, ino, &raw, &mut blk);
+        // the root of an indexed directory: its index checksum covers `..` (it went stale before 3.15)
+        if dir.flags & 0x1000 != 0 {
+            if let Some((_, _, off)) = htree::root(&blk) {
+                self.dx_csum(&sb, ino, &raw, &mut blk, off);
+            }
+        }
         self.put_block(b0, &blk)
     }
 

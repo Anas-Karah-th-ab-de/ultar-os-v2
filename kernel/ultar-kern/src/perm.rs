@@ -215,7 +215,9 @@ pub fn of(path: &str) -> Option<Attr> {
         (1, _) => S_IFDIR | 0o755,
         _ => S_IFCHR | 0o666,
     };
-    Some(Attr { mode, uid: 0, gid: 0 })
+    // a process's entries belong to its effective ids (only shown: `/proc` is mode-free, `exempt`)
+    let (uid, gid) = crate::procfs::owner(path).unwrap_or((0, 0));
+    Some(Attr { mode, uid, gid })
 }
 
 /// Store the attributes of `path`: in the inode on a writable ext4, else in the table.

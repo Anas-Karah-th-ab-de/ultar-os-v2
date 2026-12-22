@@ -51,15 +51,20 @@ pub struct Opened {
     pub source: Source,
     /// The media files of its folder by name.
     pub siblings: Vec<String>,
-    /// The lines of the subtitle file beside a video (`<name>.srt`), when there is one.
+    /// The lines of the subtitle file beside a video (`<name>.srt`, `.vtt`, `.ass`, `.ssa`), or
+    /// of the text track inside an MP4 file, when there is one.
     pub cues: Vec<Cue>,
 }
 
-/// The subtitle file beside the video `name` in its open folder (a link is not followed, a
-/// file larger than [`subtitles::MAX_FILE`] is not read).
+/// The subtitle file beside the video `name` in its open folder, the first of
+/// [`subtitles::ENDINGS`] there is (a link is not followed, a file larger than
+/// [`subtitles::MAX_FILE`] is not read).
 fn cues_of(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<Cue> {
     use std::io::Read;
-    let Some(file) = subtitles::name_for(name).and_then(|n| open_file(folder, &n).ok()) else {
+    let found = subtitles::names_for(name)
+        .into_iter()
+        .find_map(|n| open_file(folder, &n).ok().map(|f| (n, f)));
+    let Some((sub_name, file)) = found else {
         return Vec::new();
     };
     let mut bytes = Vec::new();
@@ -71,7 +76,7 @@ fn cues_of(folder: &rustix_fd::OwnedFd, name: &str) -> Vec<Cue> {
     {
         return Vec::new();
     }
-    subtitles::parse(&String::from_utf8_lossy(&bytes))
+    subtitles::parse_named(&sub_name, &String::from_utf8_lossy(&bytes))
 }
 
 /// The file at `place`, open for playing, with its folder's media files and its subtitles.
@@ -79,11 +84,18 @@ pub fn open(areas: &Path, place: &Place) -> Result<Opened, OpenError> {
     let folder = open_folder(areas, &place.folder)?;
     let file = open_file(&folder, &place.name)?;
     let source = Source::file(file).map_err(|_| OpenError::Missing)?;
-    let cues = if is_video_name(&place.name) {
+    let mut cues = if is_video_name(&place.name) {
         cues_of(&folder, &place.name)
     } else {
         Vec::new()
     };
+    // no file beside it: the text track inside an MP4 file (the first one)
+    if cues.is_empty() && mime_of(&place.name) == "video/mp4" {
+        let tracks = ultar_playback::text::mp4_tracks(&source);
+        if let Some(track) = tracks.first() {
+            cues = subtitles::of_track(&track.lines);
+        }
+    }
     let siblings = names_in(&folder, is_media_name, MAX_SIBLINGS);
     Ok(Opened {
         source,

@@ -99,6 +99,7 @@ fn install_needs_a_package_file_or_reports_missing() {
             path: "/usb/a.uap".into(),
             // the entry shows no permission: the package may declare none
             catalog_permissions: Some(Vec::new()),
+            needs: None,
         }]
     );
     assert!(ok.operation.is_some());
@@ -163,6 +164,7 @@ fn no_space_shows_the_free_list_and_go_continues() {
         app: "media".into(),
         path: "/usb/media.uap".into(),
         catalog_permissions: Some(Vec::new()),
+        needs: None,
     }));
 }
 

@@ -152,6 +152,13 @@ impl Rig {
 
     /// Starts the settings service (again: a restart of the service).
     pub fn start(&self) -> Server {
+        self.start_with(Box::new(|error| {
+            panic!("unexpected background failure: {error}")
+        }))
+    }
+
+    /// Starts the service with its own receiver of failures nobody waits for.
+    pub fn start_with(&self, on_error: ultar_settingsd::server::ErrorSink) -> Server {
         let clock = Arc::new(self.clock.clone());
         let config = CoreConfig {
             store: StoreConfig {
@@ -172,7 +179,7 @@ impl Rig {
             access: Box::new(PolicyAccess(policy())),
             clock,
             notices,
-            on_error: Box::new(|error| panic!("unexpected background failure: {error}")),
+            on_error,
             register_wait: WAIT,
         })
         .unwrap()
