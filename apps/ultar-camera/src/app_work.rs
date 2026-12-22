@@ -207,7 +207,6 @@ impl CameraApp {
             };
             Ok(Recording {
                 recorder,
-                mic,
                 part,
                 path,
                 since: now,

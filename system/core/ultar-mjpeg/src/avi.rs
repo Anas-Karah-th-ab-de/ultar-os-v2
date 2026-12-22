@@ -430,8 +430,8 @@ mod tests {
         assert_eq!(u32_at(&file, 4) as usize, file.len() - 8, "the whole file");
         let head = (HEADER + SOUND_LIST) as usize;
         assert_eq!(u32_at(&file, 16) as usize, head - 32, "hdrl");
-        assert_eq!(u32_at(&file, 56), 2, "two streams");
-        assert_eq!(u32_at(&file, 48), 2, "pictures");
+        // two streams, two pictures
+        assert_eq!((u32_at(&file, 56), u32_at(&file, 48)), (2, 2));
         // the sound's stream list after the video's
         let s = 224 - 12;
         assert_eq!(&file[s..s + 4], b"LIST");
@@ -452,8 +452,7 @@ mod tests {
         );
         assert_eq!(u32_at(&file, strf + 12), 48_000);
         let movi = movi_start_with_sound() as usize;
-        assert_eq!(&file[movi..movi + 4], b"movi");
-        assert_eq!(&file[movi + 4..movi + 8], b"00dc");
+        assert_eq!(&file[movi..movi + 8], b"movi00dc");
         // the index names all four chunks in order, each where it is
         let idx = file.len() - 8 - 4 * 16;
         assert_eq!(&file[idx..idx + 4], b"idx1");
@@ -468,8 +467,7 @@ mod tests {
         assert_eq!(&file[at + 8..at + 14], &[1, 0, 0xFE, 0xFF, 3, 0]);
         // a recording without sound refuses it; nonsense formats are refused
         let mut silent = Recorder::new(Cursor::new(Vec::new()), 1, 1).unwrap();
-        assert!(!silent.has_sound() && silent.sound_frames() == 0);
-        assert!(silent.sound(&[1]).is_err());
+        assert!(!silent.has_sound() && silent.sound_frames() == 0 && silent.sound(&[1]).is_err());
         for (rate, channels) in [(48_000, 3), (10, 1)] {
             let odd = Sound { rate, channels };
             assert!(Recorder::with_sound(Cursor::new(Vec::new()), 1, 1, odd).is_err());
