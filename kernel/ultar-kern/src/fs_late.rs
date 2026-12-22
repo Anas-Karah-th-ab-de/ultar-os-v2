@@ -59,7 +59,7 @@ pub fn mbr_entries(table: &[u8]) -> Vec<(u64, u64)> {
 pub fn poll() {
     let n = BLOCK.try_lock().map(|b| b.len());
     let seen = SEEN.load(Ordering::Relaxed);
-    if seen == usize::MAX || n.is_none_or(|n| n <= seen) || crate::svcdev::pci::block::serves(crate::proc::current()) {
+    if seen == usize::MAX || n.is_none_or(|n| n <= seen) || crate::svcdev::pci::block::on_driver() {
         return;
     }
     for l in mount_late() {

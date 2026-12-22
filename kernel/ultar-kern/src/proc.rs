@@ -1293,6 +1293,8 @@ fn run_one() -> Option<bool> {
         let fp = (top - core::mem::size_of::<TrapFrame>() as u64) & !63;
         p.state = State::Running(cpu);
         p.on_cpu = true;
+        // (a call that blocked never came back to `on_syscall`)
+        lend::note_call(u64::MAX);
         // SAFETY: `fp` lies 64-aligned inside the thread's own kernel stack (below `kstack_top`), which
         // no one uses while it is not running (`on_cpu` was false); the MSRs exist on x86_64.
         unsafe {

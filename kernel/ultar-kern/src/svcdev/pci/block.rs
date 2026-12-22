@@ -299,14 +299,16 @@ pub fn attached(addr: u16) -> bool {
     BRIDGES.lock().iter().any(|s| s.addr == addr && s.holder.load(Ordering::Acquire) != 0)
 }
 
-/// Whether the handle `b` drives a disk: its `read` then waits for requests even without an
-/// interrupt of its own (a controller driven by polling, the IDE channels).
-/// Whether `pid` is the process that serves one of the disks behind a driver process (a kernel
-/// path of that process must not read such a disk: the read would wait for itself).
-pub fn serves(pid: u64) -> bool {
-    BRIDGES.lock().iter().any(|s| s.pid.load(Ordering::Acquire) == pid)
+/// Whether the running thread drives a disk behind a driver process, or stands by for one (it may
+/// have bound the device a moment ago). A kernel path on such a thread must neither read a disk
+/// nor wait for the locks of one: the request it waits for would be its own to serve.
+pub fn on_driver() -> bool {
+    let me = proc::current();
+    me != 0 && (proc::carried::own() || BRIDGES.lock().iter().any(|s| s.holder.load(Ordering::Acquire) != 0 && s.pid.load(Ordering::Acquire) == me))
 }
 
+/// Whether the handle `b` drives a disk: its `read` then waits for requests even without an
+/// interrupt of its own (a controller driven by polling, the IDE channels).
 pub fn holds(b: &Bound) -> bool {
     of(b).is_some()
 }

@@ -303,6 +303,7 @@ fn load(p: &mut Proc, cpu: usize) -> u64 {
     let fp = (top - core::mem::size_of::<TrapFrame>() as u64) & !63;
     p.state = State::Running(cpu);
     p.on_cpu = true;
+    note_call(u64::MAX);
     // SAFETY: as in `run_one`: `fp` lies 64-aligned inside the thread's own kernel stack, which
     // no one uses while it is not running (`on_cpu` was false); interrupts are off; the MSRs exist.
     unsafe {
