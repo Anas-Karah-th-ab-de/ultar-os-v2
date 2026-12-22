@@ -172,7 +172,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | `AGENTS.md`, `CLAUDE.md` (Wurzel) | Einstieg für jede neue Sitzung: Pflichtschritte beim Start, Verweis auf die Regeln hier |
 | `tools/doku-check.py` | prüft die Regeln für Dokumente (Pflicht vor dem Zusammenführen) |
 | `design/entwuerfe/` | **Tafeln für blockierte Zeilen in `OFFEN-PLAN.md`, alle freigegeben vom Inhaber am 21.12.2026, Umsetzung offen** (TAF-1). Getrennt von `design/boards/`, bis eine Sitzung die Tafel mit dem Code umsetzt: dann im selben Zweig nach `design/boards/`, Klicks nach `actions.py`, `docs/ui/CLICKS.md`, `coverage.toml` (Ablauf in `KLICKS.md`). Erzeugt von `entwuerfe.py` aus denselben Bausteinen und Werten; Ansicht `index.html` mit Bildern aus `vorschau.py` |
-| `README.md` (Wurzel) | Kurzvorstellung, Aufbau in sieben Bereiche, Bauen und Prüfen |
+| `README.md` (Wurzel) | Kurzvorstellung, Produkt und Grenzen (Zielplattform, Referenzgerät, Unterstütztes mit Belegstufe), Aufbau in sieben Bereiche, Bauen und Prüfen |
 | `server/ultraos-server/API.md`, `DEPLOY.md`, `server/ultar-signd/SIGNING.md` | Konto-/Store-Server und Signierdienst |
 | `devices/beelink-gti15/hardware.md`, `devices/thinkpad-p1-gen3/hardware.md` | Hardware der Testrechner |
 | `devices/km-one/hardware.md` | KM One (eigenes Handy, in Entwicklung): Bauteile, Basis-Simulation im HAL, Daten vom Hersteller |
