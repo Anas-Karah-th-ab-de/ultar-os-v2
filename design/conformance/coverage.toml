@@ -1826,3 +1826,333 @@ impl = "apps/ultar-manual/src/app.rs"
 test = "apps/ultar-manual/tests/reader.rs"
 boards = "CompactManual:1, ManualReader:1"
 note = "publishes only the section id (shell.ask_about); the shell fills the helper field and the person sends it"
+
+# UI-9 (21.12.2026): boards ExplorerStart, ExplorerDevice, ExplorerTwoSides, ExplorerSendTo, CompactExplorer, MediaVideo, MediaMusic, ArchivePeek, ArchivePassword, DisksFormat, DisksFormatProgress, BrowserMenu
+[action."files.peek.extract"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePeek:5"
+note = "\"Extract\" opens the system folder choice at the archive's folder (Files' own picker mode); the one file lands in the folder chosen under a free name, a locked archive asks for its password first"
+
+[action."files.peek.extract_all"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePeek:1"
+note = "\"Extract all\" unpacks into a new folder beside the archive"
+
+[action."files.peek.close"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePassword:1, ArchivePeek:1"
+note = ""
+
+[action."files.peek.password"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePassword:1"
+note = "a wrong password keeps the question with \"Wrong password\" under the field (zip, 7z, rar)"
+
+[action."files.peek.unlock"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/archive_peek.rs"
+boards = "ArchivePassword:1"
+note = ""
+
+[action."files.tab"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:2, ExplorerStart:3, ExplorerTwoSides:3"
+note = "built 16.12.2026 (9.4), board ExplorerStart/ExplorerTwoSides"
+
+[action."files.tab.close"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:2, ExplorerStart:3, ExplorerTwoSides:3"
+note = ""
+
+[action."files.tab.new"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1, ExplorerTwoSides:2"
+note = "a new tab opens on the folder; the start page is in the sidebar"
+
+[action."files.crumb"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:2, ExplorerStart:1, ExplorerTwoSides:5"
+note = ""
+
+[action."files.view"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/listview.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = ""
+
+[action."files.split"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/panes.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = "icon `split` (two sides)"
+
+[action."files.side"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerTwoSides:1"
+note = "\"Activate\" in the head of the other side"
+
+[action."files.start"]
+status = "different"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "in the sidebar below the places and drives (the boards Main/DesktopTop keep their rows); on a phone a button in the toolbar"
+
+[action."files.pin"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerStart:4"
+note = "\"Pin to Start\"/\"Unpin\" in the menu of a folder; kept in the home folder (.ultar-files-start)"
+
+[action."files.recent"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerStart:5"
+note = "files opened from Files; \"Show in folder\" by right click not built"
+
+[action."files.device"]
+status = "different"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "in the sidebar below \"Start\""
+
+[action."files.volume"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "CompactExplorer:2, ExplorerDevice:5"
+note = "tiles: the device's own storage (home area) and every drive, with usage (fstatvfs) and Eject"
+
+[action."files.scope"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = "\"Everywhere\" looks by name through every place and drive (breadth first, at most 200 hits)"
+
+[action."files.preview"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerDevice:1, ExplorerSendTo:1, ExplorerStart:1, ExplorerTwoSides:1"
+note = "in a window from 1100 wide"
+
+[action."files.preview.open"]
+status = "ok"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/explorer.rs"
+boards = "ExplorerStart:1"
+note = ""
+
+[action."files.select"]
+status = "different"
+impl = "apps/ultar-files"
+test = "apps/ultar-files/tests/clicks.rs"
+boards = "ExplorerSendTo:4"
+note = "several items by Ctrl/Shift click; no check boxes in the rows"
+
+[action."files.area"]
+status = "missing"
+impl = "apps/ultar-files"
+test = ""
+boards = "ExplorerDevice:8, ExplorerStart:4"
+note = "separated areas (Linux programs, Windows/Android apps, containers) need the contract \"places\" of 9.5 (D3/D4); Files cannot see them yet"
+
+[action."files.area.all"]
+status = "missing"
+impl = "apps/ultar-files"
+test = ""
+boards = "ExplorerDevice:1"
+note = "waits for 9.5"
+
+[action."files.shared"]
+status = "missing"
+impl = "apps/ultar-files"
+test = ""
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "shared folders wait for 9.5"
+
+[action."files.peer"]
+status = "missing"
+impl = "apps/ultar-files"
+test = ""
+boards = "ExplorerDevice:1, ExplorerStart:1"
+note = "a paired device as a place: 9.6c (no code)"
+
+[action."media.play"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = ""
+
+[action."media.prev"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "follows the play list"
+
+[action."media.next"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "follows the play list (random order, repeat)"
+
+[action."media.seek"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/window.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = ""
+
+[action."media.volume"]
+status = "ok"
+impl = "apps/ultar-media + platform/ultar-playback/src/gain.rs"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "gain of the app's stream (ultar-playback gain.rs, test the_volume_of_a_stream_scales_its_sound)"
+
+[action."media.mute"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1, MediaVideo:1"
+note = "also key M"
+
+[action."media.subtitles"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:1"
+note = ""
+
+[action."media.subtitle.track"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:5"
+note = "off, files beside (.srt/.vtt/.ass/.ssa), tracks inside an MP4, \"Add a subtitle file…\" through the system picker (launcher.pick)"
+
+[action."media.fullscreen"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:1"
+note = "the binary asks the compositor (SetState Fullscreen); F and Esc"
+
+[action."media.list"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaVideo:1"
+note = "the list below the player"
+
+[action."media.shuffle"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "each file once per round"
+
+[action."media.repeat"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "off, the list, this file"
+
+[action."media.list.choose"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "\"This folder\" or a saved .m3u8 of the folder"
+
+[action."media.list.save"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:1"
+note = "asks the name of the list (\"List N\" proposed), saved as NAME.m3u8 beside the music under a free name"
+
+[action."media.list.item"]
+status = "ok"
+impl = "apps/ultar-media"
+test = "apps/ultar-media/tests/boards.rs"
+boards = "MediaMusic:5"
+note = "plays the entry; dragging an entry onto another one moves it there"
+
+[action."disks.format.name"]
+status = "different"
+impl = "apps/ultar-disks"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:1"
+note = "exFAT keeps 11 characters (its specification), not 15 as the board's hint said"
+
+[action."disks.format.fs"]
+status = "ok"
+impl = "apps/ultar-disks + system/services/ultar-volumed/src/{exfat,ext4}.rs"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:3"
+note = "exFAT and ext4 written by volumed; checked by fsck.exfat, e2fsck and a Linux mount (ultar-volumed/tests/format_fs.rs)"
+
+[action."disks.format.erase"]
+status = "ok"
+impl = "apps/ultar-disks"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:2"
+note = ""
+
+[action."disks.format.go"]
+status = "ok"
+impl = "apps/ultar-disks + system/services/ultar-volumed/src/format_job.rs"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:1"
+note = "the per cent in volumes.state (version 5)"
+
+[action."disks.format.cancel"]
+status = "ok"
+impl = "apps/ultar-disks"
+test = "apps/ultar-disks/tests/window.rs"
+boards = "DisksFormat:1, DisksFormatProgress:1"
+note = "also \"In the background\" of the progress dialog"
+
+[action."browser.menu"]
+status = "ok"
+impl = "apps/ultar-web/src/chrome"
+test = "apps/ultar-web/tests/{menu,design_conformance}.rs"
+boards = "BrowserMenu:1, DesktopBottom:1"
+note = "board DesktopBottom updated with the button; the owner approved this change of DesktopBottom on 21.12.2026"
+
+[action."browser.zoom"]
+status = "ok"
+impl = "apps/ultar-web + external/wpe-host + system/hal/ultar-hal-wpe"
+test = "apps/ultar-web/tests/menu.rs"
+boards = "BrowserMenu:3"
+note = "one row \"Zoom  [−] 100 % [+]\" (menu row of buttons in ultar-ui, MenuItem::row); engine protocol 2, command 17"

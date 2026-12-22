@@ -217,10 +217,10 @@ files.pick.title.save = Save a file
 files.cmd.extract = Extract here
 files.cmd.compress = Compress to zip
 files.cmd.peek = Show contents
-files.password.title = Password for “{name}”
-files.password.field = Password
+files.password.title = “{name}” is protected
+files.password.field = Password of the archive
 files.cmd.format = Format…
-files.cmd.send_to_device = Send to device
+files.cmd.send_to_device = Send to
 files.format.title = Format “{name}”?
 files.format.message = Everything on this drive will be deleted. This cannot be undone.
 files.format.flash = “Erase completely” overwrites the whole drive once (slow). On USB sticks, memory cards and SSDs, remains can still survive in spare blocks the system cannot reach.
@@ -228,7 +228,7 @@ files.format.quick = Format only
 files.format.full = Erase completely
 files.notice.formatting = “{name}” is being formatted. It appears again when it is done.
 files.notice.format_refused = “{name}” cannot be formatted now (it is in use, or it is not a removable drive).
-files.contents.title = Contents of {name}
+files.contents.title = Contents of “{name}”
 files.contents.count = {count} entries
 files.contents.more = More than {count} entries; the first ones:
 files.contents.rest = … and {count} more
@@ -258,3 +258,37 @@ files.glance.files = {count ->
     [one] 1 file
    *[other] {count} files
 }
+files.password.message = Type the password of the archive. It is used only to open this archive and is not stored.
+files.password.open = Open
+files.password.wrong = Wrong password. Check the keyboard language and Caps Lock.
+files.contents.extract = Extract
+files.contents.extract_all = Extract all
+files.contents.beside = Choose an entry to extract it alone, or extract all. The file lands beside the archive.
+files.start = Start
+files.start.pinned = Pinned
+files.start.recent = Recently used
+files.start.none = Files you open appear here.
+files.start.hint = Start is the first page of the window. No path is typed anywhere: the path is buttons; Ctrl+L turns it into a field only when needed.
+files.device = This device
+files.device.hint = Every storage with its name and symbol. No drive letters.
+files.device.own = Internal storage
+files.device.used = Used space
+files.device.free = {free} free of {total}
+files.found = Found everywhere
+files.found.count = {count ->
+    [one] 1 found
+   *[other] {count} found
+}
+files.scope = Search where
+files.scope.here = Here
+files.scope.everywhere = Everywhere
+files.preview.show = Show the preview pane
+files.preview.hide = Hide the preview pane
+files.preview.none = Select one item to see it here.
+files.preview.open = Open
+files.preview.hint = Space opens the quick look; the arrow keys step through the files.
+files.side.activate = Activate
+files.cmd.pin = Pin to Start
+files.cmd.unpin = Unpin from Start
+files.notice.pinned = “{name}” is pinned to Start
+files.notice.unpinned = “{name}” is no longer pinned

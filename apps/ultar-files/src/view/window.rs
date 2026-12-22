@@ -13,7 +13,7 @@ use ultar_ui::tokens::{typography, ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     BarEdge, Button, ButtonVariant, Card, IconButton, Label, List, ListItem, Progress, SearchField,
-    Text, TextField,
+    Select, Text, TextField,
 };
 
 /// Builds the whole window for `s` (`compact`: phone layout).
@@ -36,8 +36,21 @@ pub fn build(ui: &mut Ui, s: &State, compact: bool, fs: &crate::fs::Fs) -> Resul
         line,
         Sizing::AUTO.with_height(ultar_ui::tokens::size::BORDER),
     )?;
+    let page = s.sides.over.page != crate::overview::Page::Folder;
     match &s.sides.other {
+        _ if page => super::overview::build(ui, &mut b, main, s, compact)?,
         Some(d) if !compact => two_sides(ui, &mut b, main, s, d)?,
+        // the preview pane at the end side of the items (board ExplorerStart)
+        _ if s.sides.over.preview && !compact => {
+            let row = ui.add_sized(
+                main,
+                Flex::row().cross(CrossAlign::Stretch),
+                Sizing::grow(1),
+            )?;
+            let items = ui.add_sized(row, Flex::column(), Sizing::grow(1))?;
+            items::build(ui, &mut b, items, s)?;
+            super::overview::preview(ui, &mut b, row, s)?;
+        }
         _ => items::build(ui, &mut b, main, s)?,
     }
     if let Some(job) = &s.job {
@@ -64,10 +77,12 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
         List::navigation().name(Label::key("files.places")),
         Sizing::grow(1),
     )?;
+    let page = s.sides.over.page;
+    let in_folder = page == crate::overview::Page::Folder;
     let last = s.places.len().saturating_sub(1);
     for (i, area) in s.places.iter().enumerate() {
         let mut item = ListItem::new(Label::key(area.label_key())).icon(place_icon(area));
-        if s.folder.area == *area {
+        if in_folder && s.folder.area == *area {
             item = item.selected();
         }
         if i == last && (!s.drives.is_empty() || s.places.trash) {
@@ -78,7 +93,7 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
     }
     for (i, d) in s.drives.iter().enumerate() {
         let mut item = ListItem::new(super::drive_label(d)).icon(super::drive_icon(d));
-        if s.folder.area == d.area {
+        if in_folder && s.folder.area == d.area {
             item = item.selected();
         }
         let id = ui.add(list, item)?;
@@ -90,13 +105,47 @@ fn sidebar(ui: &mut Ui, b: &mut Built, root: NodeId, s: &State) -> Result<(), Ui
             b.mark(eject, Target::Eject(i));
         }
     }
+    pages(ui, b, list, s)
+}
+
+/// The trash, then the start page and "This device" (boards ExplorerStart, ExplorerDevice)
+/// below the places and drives: the boards "Main" and "DesktopTop" keep their rows.
+fn pages(ui: &mut Ui, b: &mut Built, list: NodeId, s: &State) -> Result<(), UiError> {
+    let page = s.sides.over.page;
     if s.places.trash {
         let mut item = ListItem::new(Label::key("files.place.trash")).icon(IconId::Bin);
+        if s.outside.pick.is_none() {
+            item = item.separator();
+        }
         if s.in_trash() {
             item = item.selected();
         }
         let id = ui.add(list, item)?;
         b.mark(id, Target::TrashPlace);
+    }
+    if s.outside.pick.is_none() {
+        use crate::overview::Page;
+        for (key, icon, target, on) in [
+            (
+                "files.start",
+                IconId::Clock,
+                Target::StartPage,
+                page == Page::Start,
+            ),
+            (
+                "files.device",
+                IconId::Device,
+                Target::DevicePage,
+                page == Page::Device,
+            ),
+        ] {
+            let mut item = ListItem::new(Label::key(key)).icon(icon);
+            if on {
+                item = item.selected();
+            }
+            let id = ui.add(list, item)?;
+            b.mark(id, target);
+        }
     }
     Ok(())
 }
@@ -142,6 +191,17 @@ fn two_sides(
 /// The address bar: the area, at most two folders above, the folder shown (a deeper path
 /// starts with "…"); each part above is a button that goes there.
 fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Result<(), UiError> {
+    let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
+    let title = match s.sides.over.page {
+        crate::overview::Page::Start => Some("files.start"),
+        crate::overview::Page::Device => Some("files.device"),
+        crate::overview::Page::Found => Some("files.found"),
+        crate::overview::Page::Folder => None,
+    };
+    if let Some(key) = title {
+        ui.add(bar, Text::new(Label::key(key)).spec(heading))?;
+        return Ok(());
+    }
     let depth = s.folder.parts.len();
     if whole && depth > 0 {
         let first = depth.saturating_sub(2);
@@ -163,7 +223,6 @@ fn crumbs(ui: &mut Ui, b: &mut Built, bar: NodeId, s: &State, whole: bool) -> Re
             part(ui, Label::data(&s.folder.parts[to]), to + 1)?;
         }
     }
-    let heading = TextSpec::new(typography::BODY).weight(Weight::Semibold);
     ui.add(bar, Text::new(sides::folder_label(&s.folder)).spec(heading))?;
     Ok(())
 }
@@ -187,7 +246,8 @@ fn toolbar(
     let bar = ui.add_sized(main, flex, Sizing::AUTO.with_height(TOOLBAR))?;
     let back = ui.add(bar, IconButton::new(IconId::Back, Label::key("files.back")))?;
     b.mark(back, Target::Back);
-    ui.set_disabled(back, s.history.back.is_empty())?;
+    let in_folder = s.sides.over.page == crate::overview::Page::Folder;
+    ui.set_disabled(back, in_folder && s.history.back.is_empty())?;
     let forward = ui.add(
         bar,
         IconButton::new(IconId::Forward, Label::key("files.forward")),
@@ -200,6 +260,13 @@ fn toolbar(
             IconButton::new(IconId::Home, Label::key("files.places")),
         )?;
         b.mark(places, Target::PlacesMenu);
+        if s.outside.pick.is_none() {
+            let start = ui.add(
+                bar,
+                IconButton::new(IconId::Clock, Label::key("files.start")),
+            )?;
+            b.mark(start, Target::StartPage);
+        }
     }
     // A window too narrow for the whole toolbar: no count, the search field fills what is left.
     let narrow = !compact && ui.size().w < super::TOOLBAR_WHOLE;
@@ -257,6 +324,7 @@ fn tools(
         ui.set_disabled(new, s.error.is_some())?;
         b.mark(new, Target::NewFolder);
     }
+    wide_tools(ui, b, bar, s, compact)?;
     let view = ui.add(
         bar,
         IconButton::new(IconId::Grid, Label::key("files.view_mode")),
@@ -270,8 +338,42 @@ fn tools(
         } else {
             "files.dual.on"
         };
-        let dual = ui.add(bar, IconButton::new(IconId::Workspaces, Label::key(key)))?;
+        let dual = ui.add(bar, IconButton::new(IconId::Split, Label::key(key)))?;
         b.mark(dual, Target::DualPane);
+    }
+    Ok(())
+}
+
+/// The search scope (`files.scope`) and the preview switch (`files.preview`): only in a wide
+/// window (board ExplorerStart; the toolbar of a narrow one keeps its parts inside).
+fn wide_tools(
+    ui: &mut Ui,
+    b: &mut Built,
+    bar: NodeId,
+    s: &State,
+    compact: bool,
+) -> Result<(), UiError> {
+    let wide = ui.size().w >= super::TOOLBAR_WIDE;
+    if !compact && wide && s.outside.pick.is_none() {
+        let scope = Select::new(
+            Label::key("files.scope"),
+            vec![
+                Label::key("files.scope.here"),
+                Label::key("files.scope.everywhere"),
+            ],
+        )
+        .selected(usize::from(s.sides.over.everywhere));
+        let scope = ui.add(bar, scope)?;
+        b.mark(scope, Target::Scope);
+    }
+    if !compact && wide {
+        let key = if s.sides.over.preview {
+            "files.preview.hide"
+        } else {
+            "files.preview.show"
+        };
+        let preview = ui.add(bar, IconButton::new(IconId::Eye, Label::key(key)))?;
+        b.mark(preview, Target::Preview);
     }
     Ok(())
 }

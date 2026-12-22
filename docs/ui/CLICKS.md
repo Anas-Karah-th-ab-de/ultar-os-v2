@@ -49,7 +49,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 39 | الإعدادات السريعة | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
 | 40 | التقويم والإشعارات | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
 
-## DesktopBottom (28)
+## DesktopBottom (29)
 
 | # | Element (accessible name) | Action | What it does | Ref |
 |---|---|---|---|---|
@@ -64,23 +64,24 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 9 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | §4 |
 | 10 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | §11 |
 | 11 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | NEW |
-| 12 | Search the web privately | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | §11 |
-| 13 | Minimize | `win.min` | Minimises the window. | §5.2 |
-| 14 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
-| 15 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
-| 16 | Trash | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | NEW |
-| 17 | Overview | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | §5.1 |
-| 18 | All apps | `shell.apps` | Opens the app grid (all apps, alphabetical). | §5.1 |
-| 19 | Search | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | NEW |
-| 20 | Files | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
-| 21 | Browser | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
-| 22 | Terminal | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
-| 23 | Text editor | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
-| 24 | Ultar Store | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
-| 25 | Settings | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
-| 26 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
-| 27 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
-| 28 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
+| 12 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | OFFEN-PLAN 9.16 (board 21.12.2026) |
+| 13 | Search the web privately | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | §11 |
+| 14 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 15 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 16 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+| 17 | Trash | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | NEW |
+| 18 | Overview | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | §5.1 |
+| 19 | All apps | `shell.apps` | Opens the app grid (all apps, alphabetical). | §5.1 |
+| 20 | Search | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | NEW |
+| 21 | Files | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 22 | Browser | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 23 | Terminal | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 24 | Text editor | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 25 | Ultar Store | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 26 | Settings | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 27 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 28 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
+| 29 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
 
 ## DesktopTop (40)
 
@@ -2468,6 +2469,294 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 10 | لغة الدليل | `manual.language` | Chooses the language of the handbook: العربية, English, Deutsch. | NEW |
 | 11 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
 | 12 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+## ExplorerStart (44)
+| 1 | مشاريع | `files.pin` | Opens the pinned folder; right click offers "Unpin". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 2 | عقود | `files.pin` | Opens the pinned folder; right click offers "Unpin". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 3 | فواتير 2026 | `files.pin` | Opens the pinned folder; right click offers "Unpin". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 4 | صور العائلة | `files.pin` | Opens the pinned folder; right click offers "Unpin". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 5 | تقرير الربع الرابع.docx | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 6 | ميزانية 2027.xlsx | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 7 | مخطط المكتب.png | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 8 | notes.txt | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 9 | فواتير 2026 | `files.recent` | Opens the recently used file with its app; right click offers "Show in folder". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 10 | فتح تقرير الربع الرابع.docx | `files.preview.open` | Opens the previewed file with its app. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 11 | البداية | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 12 | إغلاق لسان «البداية» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 13 | المستندات | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 14 | إغلاق لسان «المستندات» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 15 | ذاكرة KINGSTON | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 16 | إغلاق لسان «ذاكرة KINGSTON» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 17 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 18 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 19 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | NEW |
+| 20 | ابحث في الأسماء والمحتوى | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | §9 (field in the toolbar: NEW) |
+| 21 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 22 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 23 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 24 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 25 | البداية | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 26 | البداية | `files.start` | Opens the start page: pinned folders and recently used files. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 27 | هذا الجهاز | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 28 | المجلد الرئيسي | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 29 | المستندات | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 30 | التنزيلات | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 31 | الصور | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 32 | إخراج ذاكرة KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 33 | ذاكرة KINGSTON | `files.drive` | Opens the mounted drive in this window. | §9 (click: NEW) |
+| 34 | برامج Linux | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 35 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 36 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 37 | حاوية web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 38 | المجلدات المشتركة | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 39 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 40 | سلة المحذوفات | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | §9 |
+| 41 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 42 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 43 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 44 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## ExplorerDevice (45)
+| 1 | Internal storage | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 2 | Windows | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 3 | Eject KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 4 | KINGSTON | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 5 | Eject SD card | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 6 | SD card | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 7 | Eject KM One | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 8 | KM One | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 9 | Linux programs | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 10 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 11 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 12 | web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 13 | Show all data of the areas | `files.area.all` | Switch "Show all data": the areas show everything, not only "Files of the app". Off by default. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 14 | This device | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 15 | Close tab This device | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 16 | Documents | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 17 | Close tab Documents | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 18 | New tab | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 19 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 20 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | NEW |
+| 21 | Search names and content everywhere | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | §9 (field in the toolbar: NEW) |
+| 22 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 23 | Show as list | `files.view` | Switches the folder between grid and list. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 24 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 25 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 26 | This device | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 27 | Start | `files.start` | Opens the start page: pinned folders and recently used files. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 28 | This device | `files.device` | Opens "This device": every storage as a tile with its usage bar, no drive letters. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 29 | Home folder | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 30 | Documents | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 31 | Downloads | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 32 | Pictures | `files.place` | Opens the place in this window. | §9 (click: NEW) |
+| 33 | Eject KINGSTON drive | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 34 | KINGSTON drive | `files.drive` | Opens the mounted drive in this window. | §9 (click: NEW) |
+| 35 | Linux programs | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 36 | Notepad++ | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 37 | Signal | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 38 | Container web-dev | `files.area` | Opens a separated area (Linux programs, one Windows or Android app, a container). By default only "Files of the app". | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 39 | Shared folders | `files.shared` | Opens the shared folders: folders that several areas see at the same time. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 40 | KM One | `files.peer` | Opens what a paired device shares through Mesh; a device that is not connected is shown disabled. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 41 | Trash | `files.trashplace` | Opens the Trash; items there offer Restore and Delete permanently. | §9 |
+| 42 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 43 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 44 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 45 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## ExplorerTwoSides (30)
+| 1 | مشاريع | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 2 | تقرير الربع الرابع.docx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 3 | ميزانية 2027.xlsx | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 4 | مخطط المكتب.png | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 5 | المستندات | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 6 | إغلاق لسان «المستندات» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 7 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 8 | المجلد الرئيسي | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 9 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 10 | أرشيف 2025 | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 11 | عقد الإيجار.pdf | `files.item` | Single click selects (Ctrl/Shift: several). Double click or Enter opens: a folder in this window, a file with its default app; if that app is missing the Store offers to install it. Space: preview. Right click: context menu. | §7.2, §9 (click kinds: NEW) |
+| 12 | ذاكرة KINGSTON | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 13 | إغلاق لسان «ذاكرة KINGSTON» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 14 | الصور | `files.tab` | Shows this tab. Ctrl+Tab steps through the tabs; a middle click on a folder opens it in a new tab. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 15 | إغلاق لسان «الصور» | `files.tab.close` | Closes this tab (Ctrl+W); Ctrl+Shift+T opens the last closed tab again. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 16 | لسان جديد | `files.tab.new` | Opens a new tab with the start page (Ctrl+T). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 17 | ذاكرة KINGSTON | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 18 | نسخ | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 19 | تفعيل هذه الجهة | `files.side` | Makes this side the active one (accent edge). Shift+F5 copies, Shift+F6 moves the selection to the other side. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 20 | رجوع | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 21 | إلى الأمام | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | NEW |
+| 22 | ابحث هنا | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | §9 (field in the toolbar: NEW) |
+| 23 | أين يُبحث | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 24 | عرض كقائمة | `files.view` | Switches the folder between grid and list. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 25 | جزء المعاينة | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 26 | جهتان متجاورتان | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 27 | المستندات | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 28 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 29 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 30 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## ExplorerSendTo (29)
+| 1 | Q4 report.docx | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | OFFEN-PLAN 6.1d (board 21.12.2026) |
+| 2 | Budget 2027.xlsx | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | OFFEN-PLAN 6.1d (board 21.12.2026) |
+| 3 | Office plan.png | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | OFFEN-PLAN 6.1d (board 21.12.2026) |
+| 4 | Projects | `files.select` | Selects the row; Ctrl and Shift add rows. The menu then applies to all selected items. | OFFEN-PLAN 6.1d (board 21.12.2026) |
+| 5 | Open | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 6 | Open with | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 7 | Send to | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 8 | Share with an app… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 9 | Compress (zip) | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 10 | Copy | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 11 | Move to the Trash | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 12 | Properties | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 13 | Linux programs | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 14 | Signal (Android) | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 15 | KINGSTON drive | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 16 | KM One | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 17 | beelink · not connected | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 18 | Back | `files.back` | Goes back in the folder history of this window (Alt+Left; in Arabic the arrow points right). Disabled when there is no history. | NEW |
+| 19 | Forward | `files.forward` | Goes forward in the folder history of this window. Disabled when there is nothing to go forward to. | NEW |
+| 20 | Search here | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | §9 (field in the toolbar: NEW) |
+| 21 | Search where | `files.scope` | Chooses where the search looks: this folder, or everywhere (all places and areas the person may see). | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 22 | Show as list | `files.view` | Switches the folder between grid and list. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 23 | Preview pane | `files.preview` | Shows or hides the preview pane at the end side. Space opens the quick look; arrow keys step. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 24 | Two sides | `files.split` | Shows two sides next to each other (Ctrl+Shift+D). F6 moves to the other side. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 25 | Home folder | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 26 | Documents | `files.crumb` | Opens this folder of the path. Ctrl+L turns the path into a text field; typing a path is never needed. | OFFEN-PLAN 9.3 (board 21.12.2026) |
+| 27 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 28 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 29 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## CompactExplorer (11)
+| 1 | بحث في كل مكان | `files.search` | Typing filters the current folder by name and content at once; Esc clears and leaves the field. | §9 (field in the toolbar: NEW) |
+| 2 | هذا الهاتف | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 3 | KINGSTON | `files.volume` | Opens this storage (internal, partition, USB, SD card, phone by cable) in this tab; a removable one has Eject beside it. | OFFEN-PLAN 9.4 (board 21.12.2026) |
+| 4 | فتح | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 5 | إرسال إلى… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 6 | مشاركة مع تطبيق… | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 7 | ضغط (zip) | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 8 | الخصائص | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 9 | نقل إلى سلة المحذوفات | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 10 | الإعدادات السريعة | `mobile.status` | Compact: opens the quick settings sheet from the top (a swipe down on the status bar does the same); it closes with a swipe up, Back or the handle. | §5.5 |
+| 11 | الشاشة الرئيسية | `mobile.home` | Gesture bar: tap or swipe up = home screen; swipe up and hold = recent apps; swipe in from the start edge = Back. Screen readers get the three as actions of this button. | §5.5 (gestures: NEW) |
+## MediaVideo (17)
+| 1 | كتم صوت الوسائط | `media.mute` | Mutes or unmutes this app. | OFFEN-PLAN 9.7e (board 21.12.2026) |
+| 2 | صوت الوسائط | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | OFFEN-PLAN 9.7e (board 21.12.2026) |
+| 3 | الموضع | `media.seek` | Position in the file; arrow keys step 10 s. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 4 | الملف السابق | `media.prev` | Previous file of the list. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 5 | إيقاف مؤقت | `media.play` | Plays or pauses (Space). | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 6 | الملف التالي | `media.next` | Next file of the list. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 7 | الترجمة: العربية (في الملف) | `media.subtitles` | Opens the list of subtitle tracks: in the file, beside the file (.srt, .vtt, .ass), off, add a file. | OFFEN-PLAN 9.7c (board 21.12.2026) |
+| 8 | قائمة التشغيل | `media.list` | Shows or hides the play list at the end side. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 9 | ملء الشاشة | `media.fullscreen` | Full screen (F); Esc leaves it. | OFFEN-PLAN 9.7c (board 21.12.2026) |
+| 10 | بلا ترجمة | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | OFFEN-PLAN 9.7c (board 21.12.2026) |
+| 11 | العربية · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | OFFEN-PLAN 9.7c (board 21.12.2026) |
+| 12 | English · في الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | OFFEN-PLAN 9.7c (board 21.12.2026) |
+| 13 | film.fr.srt · بجانب الملف | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | OFFEN-PLAN 9.7c (board 21.12.2026) |
+| 14 | إضافة ملف ترجمة… | `media.subtitle.track` | Chooses the subtitle track; the check marks the shown one. | OFFEN-PLAN 9.7c (board 21.12.2026) |
+| 15 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 16 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 17 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## MediaMusic (18)
+| 1 | Play list | `media.list.choose` | Chooses a saved list or "This folder". | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 2 | Save list | `media.list.save` | Saves the current list under a name (a file in Music). | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 3 | Ya Mal el-Sham | `media.list.item` | Plays this entry; dragging changes the order. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 4 | Lamma Bada | `media.list.item` | Plays this entry; dragging changes the order. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 5 | Zourouni | `media.list.item` | Plays this entry; dragging changes the order. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 6 | Al Bint al Shalabiya | `media.list.item` | Plays this entry; dragging changes the order. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 7 | Nassam Alayna | `media.list.item` | Plays this entry; dragging changes the order. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 8 | Position | `media.seek` | Position in the file; arrow keys step 10 s. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 9 | Random order: on | `media.shuffle` | Switches random order on or off. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 10 | Previous file | `media.prev` | Previous file of the list. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 11 | Pause | `media.play` | Plays or pauses (Space). | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 12 | Next file | `media.next` | Next file of the list. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 13 | Repeat: the list | `media.repeat` | Steps through: no repeat, repeat the list, repeat this file. | OFFEN-PLAN 9.7d (board 21.12.2026) |
+| 14 | Mute Media | `media.mute` | Mutes or unmutes this app. | OFFEN-PLAN 9.7e (board 21.12.2026) |
+| 15 | Volume of Media | `media.volume` | Volume of this app only, on top of the system volume; arrow keys step 5. | OFFEN-PLAN 9.7e (board 21.12.2026) |
+| 16 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 17 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 18 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## ArchivePeek (44)
+| 1 | استخراج صور/ | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 2 | استخراج صور/الواجهة.png | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 3 | استخراج عقد.docx | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 4 | استخراج حسابات.xlsx | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 5 | استخراج README.txt | `files.peek.extract` | Extracts this one entry: the system folder dialog asks where (default: beside the archive). | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 6 | إغلاق | `files.peek.close` | Closes the list. | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 7 | استخراج الكل | `files.peek.extract_all` | Extracts everything into a new folder beside the archive. | OFFEN-PLAN 9.8b (board 21.12.2026) |
+## ArchivePassword (16)
+| 1 | Cancel | `files.peek.close` | Closes the list. | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 2 | Open | `files.peek.unlock` | Opens the archive with the typed password. | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 3 | Password of the archive | `files.peek.password` | Password of the protected archive; a wrong one shows "Wrong password" below the field. | OFFEN-PLAN 9.8b (board 21.12.2026) |
+| 4 | Trash | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | NEW |
+| 5 | Overview | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | §5.1 |
+| 6 | All apps | `shell.apps` | Opens the app grid (all apps, alphabetical). | §5.1 |
+| 7 | Search | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | NEW |
+| 8 | Files | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 9 | Browser | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 10 | Terminal | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 11 | Text editor | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 12 | Ultar Store | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 13 | Settings | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 14 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 15 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
+| 16 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
+## DisksFormat (12)
+| 1 | exFAT | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 2 | FAT32 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 3 | ext4 | `disks.format.fs` | Chooses the file system: FAT32, exFAT or ext4 (one of a radio group). | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 4 | تهيئة فقط | `disks.format.erase` | Chooses "Format only" or "Erase completely" (slow). | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 5 | محو كامل | `disks.format.erase` | Chooses "Format only" or "Erase completely" (slow). | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 6 | اسم وحدة التخزين | `disks.format.name` | Name of the new file system (FAT32 at most 11 characters, exFAT 15, ext4 16); an error text below the field says what does not fit. | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 7 | إلغاء | `disks.format.cancel` | Closes the dialog; nothing is written. | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 8 | تهيئة | `disks.format.go` | Formats after this question; the window shows the progress in percent. | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 9 | إخراج KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 10 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 11 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 12 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## DisksFormatProgress (5)
+| 1 | متابعة التهيئة في الخلفية | `disks.format.cancel` | Closes the dialog; nothing is written. | OFFEN-PLAN 9.13 (board 21.12.2026) |
+| 2 | إخراج KINGSTON | `files.eject` | Ejects the drive safely; a notification says when it may be removed. If files are open on it: names the app and offers "Eject anyway". | NEW |
+| 3 | تصغير | `win.min` | Minimises the window. | §5.2 |
+| 4 | تكبير | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 5 | إغلاق | `win.close` | Closes the window (Alt+F4). | §5.2 |
+## BrowserMenu (42)
+| 1 | code-craft.tech | `browser.tab` | Shows this tab. | §9, §11 |
+| 2 | Close tab code-craft.tech | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | NEW |
+| 3 | New tab | `browser.tab` | Shows this tab. | §9, §11 |
+| 4 | Close tab New tab | `browser.tabclose` | Closes this tab (Ctrl+W); closing the last tab closes the window. | NEW |
+| 5 | New tab | `browser.newtab` | Opens a new tab with the start page and the caret in the address field (Ctrl+T). | §11 |
+| 6 | Tracking protection: on | `browser.shield` | Opens the page panel: blocked trackers and ads of this page, a switch "Protection for this site", the permissions of the site (camera, microphone, location, notifications) and the connection state. It does not switch anything by itself. | NEW |
+| 7 | Browser menu | `browser.menu` | Opens the browser menu below the button (Alt+F); a second click or Esc closes it. | OFFEN-PLAN 9.16 (board 21.12.2026) |
+| 8 | Back | `browser.back` | Back in the history of the tab; disabled without history. | §4 |
+| 9 | Forward | `browser.forward` | Forward in the history of the tab; disabled when there is none. | §4 |
+| 10 | Reload | `browser.reload` | Loads the page again; while loading it stops the load. | §4 |
+| 11 | Search or enter address | `browser.address` | Address field with search: Enter opens the address or searches; suggestions from bookmarks and history. | §11 |
+| 12 | Downloads | `browser.downloads` | Opens the download list of the browser (progress, Open, Show in folder, Clear). | NEW |
+| 13 | Smaller | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | OFFEN-PLAN 9.16 (board 21.12.2026) |
+| 14 | Reset zoom to 100% | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | OFFEN-PLAN 9.16 (board 21.12.2026) |
+| 15 | Larger | `browser.zoom` | Makes the page smaller or larger in steps of 10 % (Ctrl+− / Ctrl++); the middle resets to 100 %. | OFFEN-PLAN 9.16 (board 21.12.2026) |
+| 16 | New tab | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 17 | New private window | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 18 | History | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 19 | Bookmarks | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 20 | Downloads | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 21 | Find in page | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 22 | Print | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 23 | Save page as | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 24 | Continue on another device | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 25 | Browser settings | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 26 | About Ultar Browser | `menu.item` | Runs the command and closes every menu level. An item with a submenu opens it instead (pointer rest, Enter or the arrow toward the end side). Arrows move, a letter jumps to the next item starting with it, Esc closes one level. A long press opens the context menu by touch. | §3 |
+| 27 | Minimize | `win.min` | Minimises the window. | §5.2 |
+| 28 | Maximize | `win.max` | Maximises the window; on a maximised window the icon becomes "restore". | §5.2 |
+| 29 | Close | `win.close` | Closes the window (Alt+F4). | §5.2 |
+| 30 | Trash | `shell.trash` | Click opens the Trash in Files. Files dropped on it are moved to the Trash (with undo). Right click: Open, Empty trash (asks first). | NEW |
+| 31 | Overview | `shell.overview` | Opens the Overview; second click or Esc closes it. No menu, no second meaning. | §5.1 |
+| 32 | All apps | `shell.apps` | Opens the app grid (all apps, alphabetical). | §5.1 |
+| 33 | Search | `shell.search` | Opens the Overview with the caret in its search field; typing searches at once. The bar itself holds no second search. | NEW |
+| 34 | Files | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 35 | Browser | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 36 | Terminal | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 37 | Text editor | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 38 | Ultar Store | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 39 | Settings | `shell.app` | Click: start the app or raise its window; with several windows a preview to choose from. Middle click: new window. Right click: window list, New window, quick actions, Pin/Unpin, Details in Store, Quit. Drag: reorder; a file dropped on it opens with the app. | §5.1 |
+| 40 | Input language: English | `shell.kbd` | Shown only with more than one input language. Click opens a menu: the input languages (choosing one switches at once), "Keyboard settings". Super+Space switches without the menu. | NEW |
+| 41 | Quick settings | `shell.status` | Opens the quick settings sheet above the end of the bar; second click, Esc or a click outside closes it and focus returns to this button. | §5.1 (focus return: NEW) |
+| 42 | Calendar and notifications | `shell.clock` | Opens the calendar and notifications sheet above the end of the bar; closes like the quick settings. Only one of the two sheets is open at a time. | §5.1 (one sheet at a time: NEW) |
 ## Spec additions needed
 
 Behaviour the specification does not define yet. Each line is the definition the artboards assume; add it to `docs/DESKTOP-SPEC.md` (section in brackets) or change the board.

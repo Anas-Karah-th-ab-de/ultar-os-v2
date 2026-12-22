@@ -9872,6 +9872,7 @@ name = "ultar-media"
 version = "0.9.10"
 dependencies = [
  "ultar-i18n",
+ "ultar-pick",
  "ultar-place",
  "ultar-playback",
  "ultar-surface",

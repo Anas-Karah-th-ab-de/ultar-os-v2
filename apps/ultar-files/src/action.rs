@@ -69,6 +69,28 @@ pub enum Target {
     OtherSide,
     /// An item of the other side: its name.
     OtherItem(String),
+    /// "Extract" beside entry `index` of the archive's contents (`files.peek.extract`).
+    PeekEntry(usize),
+    /// The start page in the sidebar (`files.start`).
+    StartPage,
+    /// "This device" in the sidebar (`files.device`).
+    DevicePage,
+    /// A pinned folder of the start page (`files.pin`): its index.
+    Pin(usize),
+    /// A recently used file of the start page (`files.recent`): its index.
+    Recent(usize),
+    /// A storage tile of "This device" (`files.volume`): its index.
+    Volume(usize),
+    /// A hit of the search everywhere: its index.
+    Hit(usize),
+    /// Shows or hides the preview pane (`files.preview`).
+    Preview,
+    /// "Open" in the preview pane (`files.preview.open`).
+    PreviewOpen,
+    /// Where the search looks: here or everywhere (`files.scope`).
+    Scope,
+    /// "Activate" on the other side (`files.side`).
+    ActivateSide,
 }
 
 /// Commands of the context menus and shortcuts.
@@ -119,15 +141,21 @@ pub enum Command {
     OpenInTab,
     /// A quick look at the selected item (Space).
     Glance,
+    /// Pin the selected folder to the start page, or unpin it.
+    Pin,
 }
 
 /// Menu id of the first device in the submenu of "Send to device" (device `i` is
 /// `SEND_TARGET + i`); far above the commands' ids.
 pub const SEND_TARGET: u32 = 1000;
 
+/// Menu id of the drive `i` in the submenu of "Send to" (`SEND_DRIVE + i`, `i` an index of
+/// `State::drives`).
+pub const SEND_DRIVE: u32 = 2000;
+
 impl Command {
     /// Every command in menu id order.
-    pub const ALL: [Command; 22] = [
+    pub const ALL: [Command; 23] = [
         Command::Open,
         Command::Copy,
         Command::Cut,
@@ -150,6 +178,7 @@ impl Command {
         Command::SendToDevice,
         Command::OpenInTab,
         Command::Glance,
+        Command::Pin,
     ];
 
     /// Menu item id.
@@ -187,6 +216,7 @@ impl Command {
             Command::Glance => "files.cmd.glance",
             Command::Format => "files.cmd.format",
             Command::SendToDevice => "files.cmd.send_to_device",
+            Command::Pin => "files.cmd.pin",
         }
     }
 }
@@ -204,6 +234,11 @@ pub enum Effect {
     Glance(crate::fs::Loc),
     /// Unpack an archive; a locked one asks for its password first.
     Unpack(crate::fs::Loc),
+    /// Take one file (its path inside) out of an archive into a folder; a locked one asks
+    /// first.
+    ExtractOne(crate::fs::Loc, String, crate::fs::Loc),
+    /// Pin the selected folder (or the one shown) to the start page, or unpin it.
+    TogglePin,
     /// Erase and format the drive `id` under `name`; `true`: overwrite all of it first.
     Format(String, String, bool),
     /// Open `uri` with `app` (`launcher.start` v2); `fallback` is the Store page to offer

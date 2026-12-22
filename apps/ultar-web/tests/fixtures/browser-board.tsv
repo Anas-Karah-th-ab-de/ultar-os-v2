@@ -8,7 +8,8 @@ browser.newtab	New tab	298.23	8	32	32	298.23	8	32	32	rgba(0, 0, 0, 0)	rgba(0, 0,
 browser.back	Back	12	57	32	32	12	57	32	32	rgba(0, 0, 0, 0)	rgba(0, 0, 0, 0)	rgb(20, 23, 29)	1
 browser.forward	Forward	52	57	32	32	52	57	32	32	rgba(0, 0, 0, 0)	rgba(0, 0, 0, 0)	rgb(20, 23, 29)	1
 browser.reload	Reload	92	57	32	32	92	57	32	32	rgba(0, 0, 0, 0)	rgba(0, 0, 0, 0)	rgb(20, 23, 29)	0
-browser.address	Search or enter address	169	58	696	30	132	57	746	32	rgb(255, 255, 255)	rgb(118, 126, 144)	rgb(20, 23, 29)	0
-browser.shield	Tracking protection: on	886	57	52	32	886	57	52	32	rgba(0, 0, 0, 0)	rgb(27, 109, 54)	rgb(27, 109, 54)	0
-browser.downloads	Downloads	946	57	32	32	946	57	32	32	rgba(0, 0, 0, 0)	rgba(0, 0, 0, 0)	rgb(20, 23, 29)	0
+browser.address	Search or enter address	169	58	656	30	132	57	706	32	rgb(255, 255, 255)	rgb(118, 126, 144)	rgb(20, 23, 29)	0
+browser.shield	Tracking protection: on	846	57	52	32	846	57	52	32	rgba(0, 0, 0, 0)	rgb(27, 109, 54)	rgb(27, 109, 54)	0
+browser.downloads	Downloads	906	57	32	32	906	57	32	32	rgba(0, 0, 0, 0)	rgba(0, 0, 0, 0)	rgb(20, 23, 29)	0
+browser.menu	Browser menu	946	57	32	32	946	57	32	32	rgba(0, 0, 0, 0)	rgba(0, 0, 0, 0)	rgb(20, 23, 29)	0
 browser.address	Search the web privately	292	330.25	430	30	255	329.25	480	32	rgb(255, 255, 255)	rgb(118, 126, 144)	rgb(20, 23, 29)	0

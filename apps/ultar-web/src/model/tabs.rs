@@ -30,6 +30,8 @@ pub struct Tab {
     /// Kind of the page's text field that has the keyboard (a code of `ultar-ime`), as the
     /// engine said it; `None` when no field of the page has it.
     pub text_field: Option<u8>,
+    /// Zoom of the page in percent (`browser.zoom`; 100 as the page is made).
+    pub zoom: u16,
 }
 
 impl Tab {
@@ -48,6 +50,7 @@ impl Tab {
             blocked: None,
             crashed: false,
             text_field: None,
+            zoom: 100,
         }
     }
 

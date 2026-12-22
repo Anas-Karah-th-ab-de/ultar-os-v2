@@ -355,6 +355,8 @@ pub trait WebEngine {
     fn key(&mut self, tab: TabId, input: KeyInput) -> Result<(), EngineError>;
     /// Tracking protection on or off for the tab's current site (exception list).
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError>;
+    /// The zoom of the tab's page in percent (100: as the page is made; `browser.zoom`).
+    fn set_zoom(&mut self, tab: TabId, percent: u16) -> Result<(), EngineError>;
     /// Answers a permission request.
     fn answer_permission(&mut self, request: RequestId, allow: bool) -> Result<(), EngineError>;
     /// Answers a question of the page ([`EngineEvent::PageAsk`]). An engine that asks none

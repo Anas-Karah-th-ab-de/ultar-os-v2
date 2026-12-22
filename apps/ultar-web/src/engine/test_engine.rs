@@ -33,6 +33,8 @@ struct TestTab {
     size: (u32, u32),
     pixels: Vec<u8>,
     protection: bool,
+    /// Zoom of the page in percent (0 until the browser sets one).
+    zoom: u16,
     visible: bool,
     /// Kind of the text field the shown page keeps the keyboard in.
     field: Option<u8>,
@@ -121,6 +123,11 @@ impl TestEngine {
     /// `true` when the tab is private.
     pub fn is_private(&self, tab: TabId) -> Option<bool> {
         self.tabs.get(&tab).map(|t| t.private)
+    }
+
+    /// The zoom the browser set for the tab's page (0: none set).
+    pub fn zoom(&self, tab: TabId) -> Option<u16> {
+        self.tabs.get(&tab).map(|t| t.zoom)
     }
 
     /// `true` when the tab is shown.
@@ -386,6 +393,11 @@ impl WebEngine for TestEngine {
 
     fn set_protection(&mut self, tab: TabId, on: bool) -> Result<(), EngineError> {
         self.tab(tab)?.protection = on;
+        Ok(())
+    }
+
+    fn set_zoom(&mut self, tab: TabId, percent: u16) -> Result<(), EngineError> {
+        self.tab(tab)?.zoom = percent;
         Ok(())
     }
 

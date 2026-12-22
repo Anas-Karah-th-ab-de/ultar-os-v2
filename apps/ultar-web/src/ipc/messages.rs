@@ -1,4 +1,4 @@
-//! The messages of the engine-host protocol (kinds 1–16 commands, 101–114 events).
+//! The messages of the engine-host protocol (kinds 1–17 commands, 101–114 events).
 
 use super::codec::{Reader, Writer};
 use super::{DecodeError, MAX_SIDE};
@@ -7,7 +7,8 @@ use crate::engine::{
 };
 
 /// Version the host announces in [`HostEvent::Ready`].
-pub const PROTOCOL_VERSION: u16 = 1;
+/// 2 (21.12.2026): command 17, the zoom of a page (board BrowserMenu, `browser.zoom`).
+pub const PROTOCOL_VERSION: u16 = 2;
 
 /// A command from the browser to the host.
 #[derive(Debug, Clone, PartialEq)]
@@ -50,7 +51,14 @@ pub enum Command {
     Edit(TabId, crate::engine::page_ui::EditCommand),
     /// Download an address of the tab's page (the context menu's "save picture").
     Download(TabId, String),
+    /// The zoom of the tab's page in percent ([`ZOOM_MIN`]..=[`ZOOM_MAX`]).
+    Zoom(TabId, u16),
 }
+
+/// The smallest zoom of a page in percent.
+pub const ZOOM_MIN: u16 = 30;
+/// The largest zoom of a page in percent.
+pub const ZOOM_MAX: u16 = 300;
 
 fn pointer_fields(p: PointerInput) -> (u8, u8, f32, f32, f32, f32) {
     match p {
@@ -92,6 +100,7 @@ impl Command {
             Command::PageAnswer(r, a) => super::page_ui::encode_answer(*r, a),
             Command::Edit(t, c) => super::page_ui::encode_edit(*t, *c),
             Command::Download(t, url) => tab(19, *t).str(url),
+            Command::Zoom(t, p) => tab(17, *t).u16(*p),
         }
         .finish()
     }
@@ -113,6 +122,13 @@ impl Command {
                 Command::Edit(tab, command)
             }
             19 => Command::Download(TabId(r.u32()?), r.str()?),
+            17 => {
+                let (t, percent) = (TabId(r.u32()?), r.u16()?);
+                if !(ZOOM_MIN..=ZOOM_MAX).contains(&percent) {
+                    return Err(DecodeError::BadValue);
+                }
+                Command::Zoom(t, percent)
+            }
             k => return Err(DecodeError::UnknownKind(k)),
         };
         r.end()?;

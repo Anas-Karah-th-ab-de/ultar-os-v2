@@ -92,12 +92,14 @@ impl Ui {
             None
         };
         self.touch(owner);
+        let part = highlight.and_then(|i| menu.step_part(i, None, true));
         self.layers.menu = Some(MenuState {
             owner,
             menu,
             origin,
             path: Vec::new(),
             highlight,
+            part,
             panels: Vec::new(),
             scrolls: Vec::new(),
         });
@@ -292,6 +294,7 @@ impl Ui {
             }
         }
         if before != (state.path.clone(), state.highlight) {
+            state.first_part();
             self.place_menu();
         }
     }
@@ -301,15 +304,40 @@ impl Ui {
         if let Some((level, item)) = self.menu_hit(pos) {
             if item.is_some() {
                 self.menu_select(level, item, true);
+                self.menu_part_at(level, pos);
             }
         }
         true
     }
 
+    /// Highlights the button of the highlighted row under `pos` (a row of buttons,
+    /// [`crate::widgets::MenuItem::row`]): only an enabled one, none beside them.
+    fn menu_part_at(&mut self, level: usize, pos: Point) {
+        let direction = self.env.direction;
+        let Some(state) = self.layers.menu.as_mut() else {
+            return;
+        };
+        if state.path.len() != level {
+            return;
+        }
+        let part = state.highlight.and_then(|index| {
+            let hit = state.panels.get(level)?.part_at(index, pos, direction)?;
+            let item = state.menu.level(&state.path)?.items.get(index)?;
+            item.row.get(hit).filter(|p| !p.disabled).map(|_| hit)
+        });
+        if part != state.part {
+            state.part = part;
+            self.damage_menu();
+        }
+    }
+
     /// A press while a menu is open: beside all panels it closes the menu.
     pub(crate) fn menu_press(&mut self, pos: Point, out: &mut Vec<Action>) -> bool {
         match self.menu_hit(pos) {
-            Some((level, item)) => self.menu_select(level, item, true),
+            Some((level, item)) => {
+                self.menu_select(level, item, true);
+                self.menu_part_at(level, pos);
+            }
             None => self.close_menu_with(out),
         }
         true
@@ -319,6 +347,7 @@ impl Ui {
     pub(crate) fn menu_release(&mut self, pos: Point, out: &mut Vec<Action>) -> bool {
         if let Some((level, Some(item))) = self.menu_hit(pos) {
             self.menu_select(level, Some(item), true);
+            self.menu_part_at(level, pos);
             let at_level = self
                 .layers
                 .menu
@@ -342,10 +371,20 @@ impl Ui {
         let Some(item) = item.filter(|item| !item.disabled) else {
             return;
         };
+        // a row of buttons: the highlighted button is the command (none: nothing)
+        let item = match (item.row.is_empty(), state.part) {
+            (true, _) => item,
+            (false, Some(part)) => match item.row.get(part).filter(|p| !p.disabled) {
+                Some(button) => button,
+                None => return,
+            },
+            (false, None) => return,
+        };
         if let (Some(submenu), Some(index)) = (&item.submenu, state.highlight) {
             let first = submenu.step(None, true);
             state.path.push(index);
             state.highlight = first;
+            state.first_part();
             self.place_menu();
             return;
         }
@@ -365,6 +404,7 @@ impl Ui {
         match state.path.pop() {
             Some(parent) => {
                 state.highlight = Some(parent);
+                state.first_part();
                 self.place_menu();
                 true
             }
@@ -383,8 +423,28 @@ impl Ui {
             .and_then(|menu| menu.step(from, forward));
         if next != state.highlight {
             state.highlight = next;
+            state.first_part();
             self.place_menu();
         }
+    }
+
+    /// An arrow in a highlighted row of buttons moves to the next button towards the end
+    /// (`towards_end`) or the start; `false` when there is no row or no button that way
+    /// (the arrow then does what it does in any menu).
+    fn menu_row_step(&mut self, towards_end: bool) -> bool {
+        let Some(state) = self.layers.menu.as_mut() else {
+            return false;
+        };
+        let next = state.highlight.and_then(|index| {
+            let level = state.menu.level(&state.path)?;
+            level.step_part(index, state.part, towards_end)
+        });
+        let Some(next) = next else {
+            return false;
+        };
+        state.part = Some(next);
+        self.damage_menu();
+        true
     }
 
     /// A key while a menu is open. Every key is consumed: the menu is modal.
@@ -398,6 +458,9 @@ impl Ui {
                     .is_some_and(|entry| entry.submenu.is_some())
             })
         });
+        if matches!(key, Key::ArrowLeft | Key::ArrowRight) && self.menu_row_step(towards_end) {
+            return true;
+        }
         match key {
             Key::ArrowDown => self.menu_step(true, true),
             Key::ArrowUp => self.menu_step(true, false),
@@ -438,6 +501,7 @@ impl Ui {
         });
         if let (Some(index), Some(state)) = (hit, self.layers.menu.as_mut()) {
             state.highlight = Some(index);
+            state.first_part();
             self.place_menu();
         }
     }
@@ -453,7 +517,8 @@ impl Ui {
             };
             let deepest = depth == state.path.len();
             let highlight = state.highlight.filter(|_| deepest);
-            level.paint(p, cx, panel, highlight, state.path.get(depth).copied());
+            let lit = (highlight, state.part.filter(|_| deepest));
+            level.paint(p, cx, panel, lit, state.path.get(depth).copied());
         }
     }
 }

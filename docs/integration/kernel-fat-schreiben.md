@@ -1,0 +1,73 @@
+# Ultar-Kern – FAT und exFAT schreiben (Wechseldatenträger)
+
+Stand: 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
+
+## Zweck
+
+Ein USB-Stick oder eine Speicherkarte mit FAT16, FAT32 oder exFAT (Kamera, Telefon, Windows) wird unter dem
+Ultar-Kern beschrieben: Dateien, Ordner, Löschen, Umbenennen. Bisher landete Geschriebenes in der
+Arbeitsspeicher-Schicht und ging beim Ausschalten verloren (OFFEN-PLAN 9.10c). Das ext4 eines Wechseldatenträgers
+schreibt der vorhandene ext4-Schreiber des Kerns (`kernel-ext4.md`); Platten anderer Systeme und die eigene
+Startpartition bleiben nur lesbar.
+
+## Aufbau
+
+- `drivers/kernel/fatw` (`ultar-fatw`, `no_std`, ohne Hardwarezugriff): `Fat` (FAT16/FAT32, lange Namen,
+  8.3-Aliase `NAME~N`) und `ExFat` (Eintragssätze mit Prüfsumme, Namens-Hash über die Großschreib-Tabelle des
+  Datenträgers, Belegungs-Bitmap). Die Clustertabelle liegt während des Einhängens im Speicher (höchstens
+  `MAX_TABLE` = 64 MiB; ein größerer Datenträger wird nur lesend eingehängt) und wird geänderter Sektor für
+  geänderter Sektor in alle Kopien geschrieben.
+- `kernel/ultar-kern/src/fs_rw.rs`: das Gerät (`Part`: ganze Sektoren über `driver::read_dev/write_dev`,
+  `flush_dev`), `Rw` als Einhängung `Mnt::Rw` unter `/media/<platte>-<sektor>`; `fs.rs` leitet `store_file`,
+  `mkdir`, `unlink`, das Umbenennen von Ordnern (`disk_dir_movable`, `rename_disk_dir`) dorthin.
+  `/proc/mounts` nennt `vfat`/`exfat` mit `rw`.
+- Wechseldatenträger (`fs_rw::removable`): Platten `usb<n>`, `sd<n>` der kerneigenen Treiber und Platten eines
+  Treiberprozesses hinter einem USB- oder SD-Host-Controller (`svcdev/pci/block.rs` `removable`, nach der
+  PCI-Klasse 0C/03 bzw. 08/05). Nur sie werden beschreibbar eingehängt, beim Start (`fs::mount`) und später
+  (`fs_late.rs`; Zeile „(writable, nachtraeglich)“).
+- `ultar-volumed` zeigt eine beschreibbare Einhängung des Kerns als Laufwerk der Person (`internal: false`, eine
+  hinter einem Treiberprozess als USB), `ultar-hal-linux` `Block::kernel_mount_modes`; der Starter bindet
+  `/media` für eine System-App mit `removable:rw` beschreibbar (`areas::drives_writable`), sonst nur lesend.
+
+## Verhalten und Grenzen
+
+**Harter Stopp.** Jede Änderung setzt zuerst das Schmutz-Bit (FAT: Bit 0 im Bootsektor, Byte 0x41 bzw. 0x25; exFAT:
+`VolumeDirty`) und leert den Schreibcache. Dann in dieser Reihenfolge: Daten, Clusterkette (alle Tabellen;
+exFAT auch Bitmap), der eine Verzeichniseintrag, der sie nennt (bei einer ersetzten Datei derselbe Eintrag an
+derselben Stelle), danach wird die alte Kette frei; am Ende Freizähler (FSInfo, `PercentInUse`), Bit zurück,
+Cache leeren. Nach jedem Schritt ist der Datenträger heil, höchstens mit Clustern, die niemand nennt. Wer beim
+Einhängen ein gesetztes Schmutz-Bit findet (harter Stopp, ein Stick aus einem anderen System gezogen), repariert
+vorher (`Fat::repair`, `ExFat::repair`): lange Namen ohne Kurzeintrag und Eintragssätze mit falscher Prüfsumme
+fallen weg, belegte Einträge hinter dem Endemarker werden geleert, Ketten werden auf die Länge ihres Eintrags
+gekürzt (fehlt Kette, wird die Größe kleiner; teilen sich zwei Einträge Cluster, fällt der zweite weg), `.`/`..`
+zeigen auf ihre Ordner, alle Cluster ohne Eintrag werden frei, Tabellen bzw. Bitmap werden neu geschrieben. Eine
+Datei, die gerade ersetzt wurde, hat danach ihren alten oder ihren neuen Inhalt – nie einen gemischten.
+
+Grenzen: eine Datei wird ganz geschrieben und ganz gelesen (höchstens 2 GiB beim Lesen, FAT: 4 GiB − 1);
+FAT12 wird nicht geschrieben; Umbenennen auf einen vorhandenen Namen lehnt der Treiber ab (der Kern entfernt das
+Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
+
+## Prüfung
+
+- Linux (`cargo test --manifest-path drivers/kernel/fatw/Cargo.toml`, im CI-Schritt der Kern-Kisten von
+  `tools/kern-test/ci.sh`): Datenträger aus `mkfs.fat -F 32`/`-F 16` und `mkfs.exfat`; Dateien (auch 70 000 Byte,
+  lange und arabisch/deutsche Namen), 200 bzw. 300 Dateien in einem Ordner (er wächst), Ersetzen, Umbenennen,
+  Verschieben eines Ordners, Löschen; `fsck.fat -n`/`fsck.exfat -n` ohne Befund, Rücklesen mit `mtype` bzw. dem
+  exFAT-Leser des Kerns. Harter Stopp nach jeder 1/120 der geschriebenen Sektoren (ein Schreibvorgang wird an
+  einer Sektorgrenze abgeschnitten): danach Einhängen mit Reparatur, `fsck` ohne Befund, die vorher vorhandene
+  Datei alt oder neu; Gegenprobe: ohne Reparatur findet `fsck` an manchen Stellen Schäden. Ein schmutziger Stick
+  mit verlorener Kette wird beim Einhängen repariert (Gegenprobe: `fsck` sah den Schaden). Zerstörte Datenträger
+  (60 Runden mit 200 zufälligen Bytes in den ersten 2 MiB) enden mit einer Antwort, nie einem Abbruch.
+- QEMU: `tools/kern-test/stick-schreiben.sh` (Schritt 5p3 in `ci.sh`, braucht root, `mkfs.fat`, `mkfs.exfat`,
+  `fsck.exfat`): drei USB-Sticks (FAT32, exFAT, ext4) hinter `qemu-xhci`, Schreiben in der Maschine,
+  `fsck` und Rücklesen auf dem Wirt, harter Stopp mitten im Schreiben, Reparatur beim nächsten Start.
+  Lauf 21.12.2026 (Builder, Ultar-Kern aus `scripts/build-kern.sh`): „STICK-SCHREIBEN: ALLES OK“ – alle drei
+  `rw` in `/proc/mounts`, `fsck.fat -n`, `fsck.exfat -n` (exfatprogs 1.4.3), `e2fsck -fn` ohne Befund nach dem
+  Schreiben und nach dem harten Stopp, Dateien und MD5 auf dem Wirt gleich. Beim harten Stopp dieses Laufs war
+  keiner der Sticks als schmutzig markiert (der Stopp traf die Pause zwischen zwei Dateien); die Reparatur selbst
+  ist nur in den Linux-Tests belegt. `fremd-platten.sh` (Platten anderer Systeme nur lesend) am selben Tag „ALLES OK“.
+
+## Offen
+
+- siehe OFFEN-PLAN 9.9d – Auswerfen und Formatieren unter dem Ultar-Kern über `volumed`; am Gerät belegen.
+- siehe OFFEN-PLAN 9.10a – große Dateien abschnittsweise (gilt auch hier).

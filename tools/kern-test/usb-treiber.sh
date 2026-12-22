@@ -225,7 +225,7 @@ for CORES in 1 2; do
     "/bin/usbproz absturz" "$START" "?speicher platte" "/bin/plattenproz lies @/drei.bin $(sum_of drei.bin)" \
     "zeige /proc/ultar/pci-griffe" > "$LOG.speicher$CORES" 2>&1 || true
   for pair in "3:speicher platte 1, 64 MB" "3:(treiberprozess, blockbruecke)" "2:PLATTEN-PROBE: ALLES OK" "2:PLATTENPROZ-LIES: ALLES OK" \
-      "1:USBPROZ-PRUEFE: ALLES OK" "1:Fehler: treiberprozess meldet einen fehler" "1:USBPROZ-ABSTURZ: ALLES OK" "1:(nur lesen, nachtraeglich)"; do
+      "1:USBPROZ-PRUEFE: ALLES OK" "1:Fehler: treiberprozess meldet einen fehler" "1:USBPROZ-ABSTURZ: ALLES OK" "1:(writable, nachtraeglich)"; do
     n=$(grep -acF -- "${pair#*:}" "$LOG.speicher$CORES" || true)
     if [ "$n" = "${pair%%:*}" ]; then echo "ok    usb-treiber speicher smp$CORES: ${pair#*:} (x$n)"; else echo "FAIL  usb-treiber speicher smp$CORES: ${pair#*:} (x$n, erwartet ${pair%%:*})"; fail=1; fi
   done

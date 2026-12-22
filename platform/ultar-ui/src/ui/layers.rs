@@ -34,10 +34,23 @@ pub(crate) struct MenuState {
     pub(crate) path: Vec<usize>,
     /// The highlighted item of the deepest open level.
     pub(crate) highlight: Option<usize>,
+    /// The highlighted button of that item's row ([`crate::widgets::MenuItem::row`]).
+    pub(crate) part: Option<usize>,
     /// Geometry of every open level (`path.len() + 1` panels).
     pub(crate) panels: Vec<MenuPanel>,
     /// Scroll offset of every open level (kept when the levels are placed again).
     pub(crate) scrolls: Vec<f32>,
+}
+
+impl MenuState {
+    /// The first enabled button of the highlighted item's row, if it is a row of buttons
+    /// (`None` otherwise): where the keys start in a row.
+    pub(crate) fn first_part(&mut self) {
+        let level = self.menu.level(&self.path);
+        self.part = self
+            .highlight
+            .and_then(|i| level.and_then(|menu| menu.step_part(i, None, true)));
+    }
 }
 
 /// The visible tooltip.

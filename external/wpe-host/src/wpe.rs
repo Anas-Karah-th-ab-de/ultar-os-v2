@@ -128,6 +128,10 @@ impl Engine for Wpe {
         self.tab_protection(tab.0, on);
     }
 
+    fn zoom(&mut self, tab: TabId, percent: u16) {
+        self.tab_zoom(tab.0, percent);
+    }
+
     fn picture(&mut self, tab: TabId) -> Option<Frame<'_>> {
         self.tab_frame(tab.0)
     }

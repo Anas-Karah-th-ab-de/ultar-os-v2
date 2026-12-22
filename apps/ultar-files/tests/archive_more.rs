@@ -384,7 +384,7 @@ fn extract_on_a_locked_archive_opens_the_password_dialog() {
         ActionKind::MenuChosen(Command::Extract.id()),
     );
     assert!(
-        matches!(app.state.dialog, Some(Dialog::Password(_))),
+        matches!(app.state.dialog, Some(Dialog::Password(..))),
         "{:?}",
         app.state.dialog
     );

@@ -158,6 +158,8 @@ pub trait Engine {
     fn key(&mut self, tab: TabId, key: Key);
     /// Content filter on or off.
     fn protection(&mut self, tab: TabId, on: bool);
+    /// The zoom of the tab's page in percent.
+    fn zoom(&mut self, tab: TabId, percent: u16);
     /// The waiting picture of the tab.
     fn picture(&mut self, tab: TabId) -> Option<Self::Picture<'_>>;
     /// The browser has the picture (or does not want it): the engine may render the next.

@@ -19,6 +19,7 @@ mod avi_sound;
 pub mod clock;
 #[cfg(any(test, feature = "fixtures"))]
 pub mod fixtures;
+pub mod gain;
 pub mod player;
 pub mod sink;
 pub mod source;

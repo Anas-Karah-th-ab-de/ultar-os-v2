@@ -466,6 +466,10 @@ impl WebEngine for RemoteEngine {
         self.tab_command(tab, Command::Protection(tab, on))
     }
 
+    fn set_zoom(&mut self, tab: TabId, percent: u16) -> Result<(), EngineError> {
+        self.tab_command(tab, Command::Zoom(tab, percent))
+    }
+
     fn answer_permission(&mut self, request: RequestId, allow: bool) -> Result<(), EngineError> {
         self.command(&Command::Permission(request, allow))
     }

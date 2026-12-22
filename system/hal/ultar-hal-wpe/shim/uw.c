@@ -858,6 +858,18 @@ void uw_tab_protection(uint32_t id, int32_t on)
     tab_apply_filter(tab);
 }
 
+void uw_tab_zoom(uint32_t id, uint32_t percent)
+{
+    UwTab *tab = tab_of(id);
+    if (!tab)
+        return;
+    if (percent < 30)
+        percent = 30;
+    if (percent > 300)
+        percent = 300;
+    webkit_web_view_set_zoom_level(tab->web_view, (double)percent / 100.0);
+}
+
 /* ---- input ---- */
 
 static guint32 event_time(void)

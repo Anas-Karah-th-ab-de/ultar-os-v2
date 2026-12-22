@@ -134,6 +134,7 @@ impl<E: Engine> Host<E> {
             Command::Protection(tab, on) if known(&tab) => self.engine.protection(tab, on),
             Command::Edit(tab, command) if known(&tab) => self.engine.edit(tab, command),
             Command::Download(tab, url) if known(&tab) => self.engine.download(tab, &url),
+            Command::Zoom(tab, percent) if known(&tab) => self.engine.zoom(tab, percent),
             _ => {}
         }
     }

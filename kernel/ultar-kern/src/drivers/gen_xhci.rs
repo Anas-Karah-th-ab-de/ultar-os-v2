@@ -1099,6 +1099,19 @@ impl BlockDev for UsbDisk {
         self.fenster.retain(|(b, _)| *b + FENSTER <= lba || *b >= end);
         Ok(())
     }
+    /// SYNCHRONIZE CACHE (10): what the stick holds in its cache goes to its memory (a writable
+    /// FAT/exFAT/ext4 of a removable drive, `fs_rw.rs`). A stick that refuses the command (SCSI
+    /// status, no cache of its own) has nothing to flush; a failed transfer is an error.
+    fn flush(&mut self) -> Result<()> {
+        let cb = [0x35u8, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        let mut g = HC.lock();
+        let hc = g.iter_mut().find(|h| h.index == self.hc).ok_or("kein Controller")?;
+        match self.scsi(hc, &cb, 0, false) {
+            Ok(_) => Ok(()),
+            Err(e) if e.starts_with("SCSI-Status") => Ok(()),
+            Err(e) => Err(e),
+        }
+    }
 }
 
 // ------------------------------------------------------------------ Controller

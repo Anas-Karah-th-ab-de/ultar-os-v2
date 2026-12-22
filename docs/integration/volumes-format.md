@@ -1,6 +1,6 @@
 # Formatting and erasing a removable drive (`volumes.format`)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests on a 40 MiB image; date of the last run not recorded)
+Status: 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: Linux (tests on a 40 MiB image; date of the last run not recorded)
 
 ## Purpose
 
@@ -58,6 +58,21 @@ encryption with a destroyed key, exFAT/ext4 as target, partitioning, formatting 
 (administrator only), progress in per cent in the window (the helper knows it; only start and end are
 shown).
 
+### File system, name and progress (UI-9, 2026-12-21)
+
+`volumes.format` (version 2) names the file system: `FileSystem::{Fat32, ExFat, Ext4}`. FAT32 is
+written by `fatfs` as before; **exFAT** (`exfat.rs`) and **ext4** (`ext4.rs`) are written by the
+service itself after the erase: exFAT with main and backup boot region and their checksum, one FAT,
+allocation bitmap, a compressed up-case table and the root folder with the label (cluster size as
+Windows chooses it); ext4 with 4 KiB blocks, sparse superblock copies, extents, file types,
+`uninit_bg` (only group 0's inode table is written, the kernel zeroes the others later), no journal,
+the root folder and `lost+found`. The label is kept as the file system can hold it
+(`kept_label`: FAT32 11 ASCII characters, exFAT 11 UTF-16 units, ext4 16 bytes of whole
+characters). While it runs `volumes.state` (version 5) carries `formatting` with the per cent (the
+overwrite is 0–95 %, the new file system the rest); the helper thread hands them to the service's
+loop through a `Poster`. Checked from the outside under Linux: `fsck.exfat -n`, `e2fsck -fn`, a loop
+mount by the Linux kernel with a file written and read (`tests/format_fs.rs`).
+
 ## Verification
 
 - Unit tests of `format.rs` on a 40 MiB image (see Structure); Files: `tests/archive_more.rs`; the
@@ -70,4 +85,4 @@ shown).
 - see OFFEN-PLAN 9.9a – ATA Secure Erase / NVMe Sanitize.
 - see OFFEN-PLAN 9.9b – encryption with a destroyed key.
 - see OFFEN-PLAN 9.9d – evidence on the device (waits for 9.10c/d).
-- see OFFEN-PLAN 9.13.
+- see OFFEN-PLAN 9.13 – partitioning.

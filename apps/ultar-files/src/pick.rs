@@ -16,6 +16,41 @@ pub struct Pick {
     pub ticket: String,
     /// "Save as": the name of the new file (suggested by the request, changed by the person).
     pub name: String,
+    /// A choice this window asks for itself (no requester, nothing goes to the launcher).
+    pub local: Option<Local>,
+}
+
+/// What a folder choice of the window itself is for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Local {
+    /// The file `path` of `archive` goes into the chosen folder ("Extract", board ArchivePeek).
+    Extract {
+        /// The archive.
+        archive: Loc,
+        /// The file inside it.
+        path: String,
+    },
+}
+
+/// The window becomes the folder choice for `local`, starting where the archive is; "Choose"
+/// takes the folder shown, "Cancel" does nothing.
+pub fn choose_folder(s: &mut State, local: Local) -> Vec<Effect> {
+    let Local::Extract { archive, .. } = &local;
+    let start = archive.parent().unwrap_or_else(|| s.folder.clone());
+    s.outside.pick = Some(Pick {
+        purpose: Purpose::Folder,
+        ticket: String::new(),
+        name: String::new(),
+        local: Some(local),
+    });
+    crate::update::go(s, start)
+}
+
+/// The folder `to` was chosen for `local`.
+pub fn local_chosen(local: Local, to: Loc) -> Vec<Effect> {
+    match local {
+        Local::Extract { archive, path } => vec![Effect::ExtractOne(archive, path, to)],
+    }
 }
 
 /// What "Choose" would hand over right now. A folder request takes the folder shown; a file
@@ -113,6 +148,7 @@ mod tests {
             purpose,
             ticket: "0123456789abcdef".into(),
             name: String::new(),
+            local: None,
         });
         for (name, kind) in [
             ("a.pdf", Kind::File),

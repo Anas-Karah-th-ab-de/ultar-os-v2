@@ -1,6 +1,6 @@
 # ultar-disks – the drives app (app id `disks`, "Datenträger")
 
-Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 5 window tests with a stand-in service; mounting again with the real service on a loop device, as root)
+Status: 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: 5 window tests with a stand-in service; mounting again with the real service on a loop device, as root)
 
 ## Purpose
 
@@ -47,6 +47,16 @@ with "Mount" where "Eject" was.
 - Not there: partitioning, built-in disks (administrator), SMART/health, progress of a running
   format, naming the new file system.
 
+### The question and the progress (UI-9, 2026-12-21)
+
+After the boards `DisksFormat` and `DisksFormatProgress`: "Format…" opens a dialog with the name of
+the new file system (its limit per file system is said under the field; FAT32 refuses letters
+outside ASCII), the file system (exFAT preselected, FAT32, ext4, each with who reads it), "Format
+only"/"Erase completely" and the warning; "Format" (red) asks `volumes.format` with `fs`. While the
+service formats, a dialog shows the per cent from `volumes.state.formatting`; "In the background"
+closes it for this format. On a low window or a phone the choices scroll between the title and the
+buttons (`app/question.rs`).
+
 ## Verification
 
 - `cargo test --locked -p ultar-disks` (`tests/window.rs`, 5 tests, green on 2026-12-10): format only
@@ -77,4 +87,4 @@ with "Mount" where "Eject" was.
 
 - see OFFEN-PLAN 9.9c – what the app has and what is missing (built-in disks, partitioning).
 - see OFFEN-PLAN 9.9d – evidence on the device (waits for writable drives on the Ultar kernel, 9.10c/d).
-- see OFFEN-PLAN 9.13.
+- see OFFEN-PLAN 9.13 – partitioning.

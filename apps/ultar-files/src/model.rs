@@ -102,6 +102,9 @@ pub enum JobKind {
     Extract(Loc),
     /// The same for a locked archive, with its password.
     Unlock(Loc, String),
+    /// Take one file (its path inside the archive) out of an archive, beside it; with the
+    /// password of a locked archive.
+    ExtractOne(Loc, String, Option<String>, Option<Loc>),
     /// Pack items into a new zip of this name in a folder.
     Pack(Vec<Loc>, Loc, String),
 }
@@ -136,8 +139,9 @@ pub enum Dialog {
     Failed(FsError, usize),
     /// Install an app from another system (`.deb`, `.exe`, `.msi`, `.apk`).
     Foreign(Box<crate::foreign::Sheet>),
-    /// Ask for the password of a locked archive.
-    Password(Loc),
+    /// Ask for the password of a locked archive (board ArchivePassword): the archive, the one
+    /// entry to take out (`None`: everything) and whether the last password was wrong.
+    Password(Loc, Option<(String, Option<Loc>)>, bool),
     /// Erase and format the drive (id, name): everything on it is lost.
     Format(String, String),
     /// What an archive holds (a look into it, nothing unpacked).
@@ -191,7 +195,7 @@ pub struct State {
     pub edit: Edit,
     /// What the window follows or answers outside itself.
     pub outside: Outside,
-    /// The other tabs and the second side.
+    /// The other tabs, the second side and the pages besides a folder.
     pub sides: Sides,
 }
 
@@ -202,6 +206,8 @@ pub struct Sides {
     pub tabs: Tabs,
     /// The second side of the window (two folders side by side), when shown.
     pub other: Option<Dual>,
+    /// The start page, "This device", the search everywhere, the preview pane.
+    pub over: crate::overview::Over,
 }
 
 /// The granted fixed areas of the sidebar, in order (without the trash; a slice of them is

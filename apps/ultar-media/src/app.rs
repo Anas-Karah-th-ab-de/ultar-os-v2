@@ -2,6 +2,7 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
+use crate::app_state::{Asking, Listing, Sound};
 use crate::files;
 use crate::frame;
 use std::path::PathBuf;
@@ -32,6 +33,24 @@ pub enum Command {
     Forward,
     /// The file after this one in the folder.
     Next,
+    /// Mutes or unmutes this app (`media.mute`).
+    Mute,
+    /// Opens the list of subtitle tracks (`media.subtitles`).
+    Subtitles,
+    /// Full screen and back (`media.fullscreen`).
+    Fullscreen,
+    /// Shows or hides the play list (`media.list`).
+    List,
+    /// Random order on or off (`media.shuffle`).
+    Shuffle,
+    /// No repeat → the list → this file (`media.repeat`).
+    Repeat,
+    /// Asks for the name of the list to save (`media.list.save`).
+    Save,
+    /// Saves the list under the name typed.
+    SaveName,
+    /// Closes the question for the name; nothing is saved.
+    SaveCancel,
 }
 
 impl Command {
@@ -49,6 +68,14 @@ impl Command {
 #[derive(Default)]
 pub(crate) struct Nodes {
     pub(crate) buttons: Vec<(NodeId, Command)>,
+    /// The volume of the app (`media.volume`).
+    pub(crate) volume: Option<NodeId>,
+    /// The choice of the saved list (`media.list.choose`).
+    pub(crate) lists: Option<NodeId>,
+    /// The entries of the play list (`media.list.item`).
+    pub(crate) items: Vec<(NodeId, String)>,
+    /// The field for the name of a list to save.
+    pub(crate) name_field: Option<NodeId>,
     pub(crate) picture: Option<NodeId>,
     pub(crate) slider: Option<NodeId>,
     pub(crate) time: Option<NodeId>,
@@ -70,17 +97,26 @@ struct Seen {
 pub struct MediaApp {
     /// The widget tree (the binary swaps it into its window).
     pub ui: Ui,
-    areas: PathBuf,
-    place: Option<Place>,
-    siblings: Vec<String>,
-    player: Option<Player>,
+    pub(crate) areas: PathBuf,
+    pub(crate) place: Option<Place>,
+    pub(crate) siblings: Vec<String>,
+    pub(crate) player: Option<Player>,
     failed: Option<OpenError>,
     /// The lines of the video's subtitle file.
     pub(crate) cues: Vec<crate::subtitles::Cue>,
+    /// What can be chosen in the subtitle menu, and what is shown (`None`: off).
+    pub(crate) tracks: Vec<crate::files::SubTrack>,
+    pub(crate) track: Option<usize>,
+    /// The play list and the saved lists of the folder.
+    pub(crate) listing: Listing,
+    /// The volume of the app and full screen.
+    pub(crate) sound: Sound,
     pub(crate) nodes: Nodes,
     seen: Seen,
     /// Another sound card node than the system's (tests).
     pub pcm: Option<String>,
+    /// Asks the person for a subtitle file (`launcher.pick`).
+    pub(crate) asking: Asking,
 }
 
 /// `m:ss`, or `h:mm:ss` from an hour on.
@@ -114,9 +150,18 @@ impl MediaApp {
             player: None,
             failed: None,
             cues: Vec::new(),
+            tracks: Vec::new(),
+            track: None,
+            listing: Listing::default(),
+            sound: Sound {
+                volume: 1.0,
+                muted: false,
+                fullscreen: false,
+            },
             nodes: Nodes::default(),
             seen: Seen::default(),
             pcm: pcm.map(str::to_owned),
+            asking: Asking::default(),
         };
         match uri.map(place_of) {
             Some(Some(place)) => app.open(place),
@@ -126,6 +171,11 @@ impl MediaApp {
         }
         app.rebuild()?;
         Ok(app)
+    }
+
+    /// Opens `place` (the play list's entries, `app_more`).
+    pub(crate) fn reopen(&mut self, place: Place) {
+        self.open(place);
     }
 
     fn open(&mut self, place: Place) {
@@ -138,13 +188,34 @@ impl MediaApp {
                 source,
                 siblings,
                 cues,
+                tracks,
+                lists,
             }) => {
                 let mime = files::mime_of(&place.name);
                 (self.siblings, self.cues) = (siblings, cues);
-                self.player = Some(match &self.pcm {
+                self.track = (!tracks.is_empty()).then_some(0);
+                (self.tracks, self.listing.saved) = (tracks, lists);
+                // a list followed from another folder ends with the folder
+                let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
+                if moved {
+                    self.listing.chosen = None;
+                }
+                // the folder's list is kept while it is the same (the round of random order too)
+                if self.listing.chosen.is_none()
+                    && (moved || self.listing.list.names != self.siblings)
+                {
+                    let names = self.siblings.clone();
+                    let (shuffle, repeat) = (self.listing.list.shuffle, self.listing.list.repeat);
+                    self.listing.list = crate::playlist::PlayList::of(names);
+                    (self.listing.list.shuffle, self.listing.list.repeat) = (shuffle, repeat);
+                }
+                let player = match &self.pcm {
                     Some(pcm) => Player::open_with(source, mime, None, pcm),
                     None => Player::open(source, mime, None),
-                });
+                };
+                player.set_volume(self.sound.volume);
+                player.set_muted(self.sound.muted);
+                self.player = Some(player);
             }
             Err(e) => self.failed = Some(e),
         }
@@ -193,14 +264,17 @@ impl MediaApp {
         self.nodes.slider
     }
 
+    /// The file before (`step` < 0) or after this one in the play list.
     fn sibling(&self, step: isize) -> Option<Place> {
         let place = self.place.as_ref()?;
-        let index = self.siblings.iter().position(|n| *n == place.name)?;
-        let name = self.siblings.get(index.checked_add_signed(step)?)?;
-        Some(Place {
-            folder: place.folder.clone(),
-            name: name.clone(),
-        })
+        let name = if step < 0 {
+            self.listing.list.before(&place.name)?
+        } else {
+            // a look ahead that does not draw the random order
+            let mut list = self.listing.list.clone();
+            list.after(&place.name, false)?
+        };
+        Some(crate::playlist::place_in(place, &name))
     }
 
     fn playable(&self) -> bool {
@@ -216,6 +290,15 @@ impl MediaApp {
             Command::Prev => self.sibling(-1).is_some(),
             Command::Next => self.sibling(1).is_some(),
             Command::Back | Command::Toggle | Command::Forward => self.playable(),
+            Command::Mute | Command::List | Command::Shuffle | Command::Repeat => true,
+            // a video: its tracks, or a file the person adds
+            Command::Subtitles => self
+                .place
+                .as_ref()
+                .is_some_and(|p| files::is_video_name(&p.name)),
+            Command::Fullscreen => self.seen.has_picture,
+            Command::Save => self.place.is_some() && !self.listing.list.names.is_empty(),
+            Command::SaveName | Command::SaveCancel => self.listing.naming.is_some(),
         }
     }
 
@@ -224,12 +307,15 @@ impl MediaApp {
         if !self.enabled(command) {
             return Ok(());
         }
+        if self.extra(command)? {
+            return Ok(());
+        }
         let step = match command {
             Command::Prev => Some(-1),
             Command::Next => Some(1),
             _ => None,
         };
-        if let Some(place) = step.and_then(|s| self.sibling(s)) {
+        if let Some(place) = step.and_then(|s| self.step(s)) {
             self.open(place);
             return self.rebuild();
         }
@@ -247,6 +333,9 @@ impl MediaApp {
     /// Handles the actions of one input event.
     pub fn actions(&mut self, actions: Vec<Action>) -> Result<(), UiError> {
         for action in actions {
+            if self.more_action(&action)? {
+                continue;
+            }
             match action.kind {
                 ActionKind::Activated => {
                     let hit = self.nodes.buttons.iter().find(|(n, _)| *n == action.node);
@@ -278,6 +367,9 @@ impl MediaApp {
         let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
         let command = match key {
             Key::Char(' ' | 'k' | 'K') => Command::Toggle,
+            Key::Char('m' | 'M') => Command::Mute,
+            Key::Char('f' | 'F') => Command::Fullscreen,
+            Key::Escape if self.sound.fullscreen => Command::Fullscreen,
             Key::ArrowRight if rtl => Command::Back, // physical
             Key::ArrowLeft if rtl => Command::Forward, // physical
             Key::ArrowRight => Command::Forward,     // physical
@@ -289,17 +381,24 @@ impl MediaApp {
         self.command(command)
     }
 
-    /// A sound file that ended is followed by the next file of its folder.
-    fn follows(&self) -> bool {
-        let sound = self
-            .place
-            .as_ref()
-            .is_some_and(|p| !files::is_video_name(&p.name));
-        sound && self.sibling(1).is_some()
+    /// The file a sound file that ended is followed by (the next of the play list, or the
+    /// same one with "repeat this file"; a video follows only "repeat this file").
+    fn follows(&mut self) -> Option<Place> {
+        let place = self.place.clone()?;
+        let sound = !files::is_video_name(&place.name);
+        let repeat_one = self.listing.list.repeat == crate::playlist::Repeat::One;
+        if !sound && !repeat_one {
+            return None;
+        }
+        let name = self.listing.list.after(&place.name, true)?;
+        Some(crate::playlist::place_in(&place, &name))
     }
 
     /// Takes what the player did since the last call; `true`: the window has to be painted.
     pub fn poll(&mut self) -> Result<bool, UiError> {
+        if self.take_picked()? {
+            return Ok(true);
+        }
         let Some(player) = &self.player else {
             return Ok(false);
         };
@@ -308,8 +407,20 @@ impl MediaApp {
         if Some(&status) != self.seen.status.as_ref() || picture.is_some() != self.seen.has_picture
         {
             let ended = status == Status::Ended && self.seen.status.is_some();
-            if ended && self.follows() {
-                return self.command(Command::Next).map(|()| true);
+            if ended {
+                if let Some(next) = self.follows() {
+                    if Some(&next) == self.place.as_ref() {
+                        // "repeat this file": from the start, without opening it again
+                        if let Some(p) = &self.player {
+                            p.seek(Duration::ZERO);
+                        }
+                        self.seen.status = Some(Status::Playing);
+                        return Ok(true);
+                    }
+                    self.open(next);
+                    self.rebuild()?;
+                    return Ok(true);
+                }
             }
             self.seen.status = Some(status);
             self.seen.has_picture = picture.is_some();
@@ -440,6 +551,8 @@ impl MediaApp {
             self.subtitle_bar()?;
             self.seek_bar()?;
             self.command_bar()?;
+            self.list_pane()?;
+            self.name_dialog()?;
         }
         self.redraw()
     }

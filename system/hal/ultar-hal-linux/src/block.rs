@@ -160,6 +160,24 @@ impl Drives {
         names
     }
 
+    /// [`Block::kernel_mounts`] with whether the kernel mounted each writable (`rw` in its
+    /// mount table: a removable drive under the Ultar kernel, OFFEN-PLAN 9.9d).
+    pub fn kernel_mount_modes(&self) -> Vec<(String, bool)> {
+        let mounts = std::fs::read_to_string(self.root.join("proc/mounts")).unwrap_or_default();
+        let names = self.kernel_mounts();
+        names
+            .into_iter()
+            .map(|name| {
+                let at = format!("ultar /media/{name} ");
+                let rw = mounts
+                    .lines()
+                    .filter(|l| l.starts_with(&at))
+                    .any(|l| l.split_whitespace().skip(3).any(|t| t == "rw"));
+                (name, rw)
+            })
+            .collect()
+    }
+
     fn list(&self, fixed: bool) -> Vec<Volume> {
         let mut out = Vec::new();
         for disk in entries(&self.root.join("sys/block"), 64) {

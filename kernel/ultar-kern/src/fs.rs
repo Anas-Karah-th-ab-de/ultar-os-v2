@@ -21,6 +21,8 @@ mod fs_late;
 pub use fs_late::{mount_late, poll as late_poll, seen_at_start};
 #[path = "fs_ntfs.rs"]
 mod fs_ntfs;
+#[path = "fs_rw.rs"]
+mod fs_rw;
 
 #[derive(Clone)]
 pub struct DirEnt {
@@ -37,7 +39,7 @@ pub enum Node {
 
 struct Fat {
     disk: usize,
-    #[allow(dead_code)] // nothing uses it yet; kept, see docs/OFFEN-WARNUNGEN.md
+    /// First sector of the partition (a removable drive's FAT is opened writable from here).
     part: u64,
     bps: u64,
     spc: u64,
@@ -55,8 +57,11 @@ enum Mnt {
     Exfat(fs_exfat::Exfat),
     /// NTFS, read-only (`fs_ntfs`)
     Ntfs(fs_ntfs::Ntfs),
-    /// ext4; beschreibbar nur bei Ultar-eigenen Partitionen (ultar-compat, ultar-data)
+    /// ext4; beschreibbar bei Ultar-eigenen Partitionen (ultar-compat, ultar-data) und auf
+    /// Wechseldatenträgern (USB, Speicherkarte: `fs_rw::removable`)
     Ext4(crate::ext4::Ext4, bool),
+    /// FAT16/FAT32 or exFAT of a removable drive, writable (`fs_rw`, OFFEN-PLAN 9.10c)
+    Rw(fs_rw::Rw),
 }
 
 /// Einhängepunkte: (Pfad, Dateisystem) – längster passender Pfad gewinnt
@@ -178,6 +183,7 @@ pub fn mount() {
     let mut fats: Vec<(Fat, String, String)> = Vec::new();
     let mut exfats: Vec<(fs_exfat::Exfat, String)> = Vec::new();
     let mut ntfss: Vec<(fs_ntfs::Ntfs, String)> = Vec::new();
+    let mut rws: Vec<(fs_rw::Rw, String, &str, bool)> = Vec::new();
     let mut lukss: Vec<(usize, u64, u64)> = Vec::new();
     let mut volumes: Vec<(String, crate::ext4::Ext4)> = Vec::new();
     // installer mode: only the medium's file systems; the target disks stay unmounted (they are
@@ -213,6 +219,8 @@ pub fn mount() {
                 exts.push((name, x, alloc::format!("{dname}:{p}")));
             } else if let Some(f) = try_fat(disk, p) {
                 fats.push((f, alloc::format!("{dname}:{p}"), name));
+            } else if let Some((x, kind, repaired)) = fs_rw::Rw::probe(disk, p) {
+                rws.push((x, alloc::format!("{dname}:{p}"), kind, repaired));
             } else if let Some(x) = fs_exfat::Exfat::probe(disk, p) {
                 exfats.push((x, alloc::format!("{dname}:{p}")));
             } else if let Some(x) = fs_ntfs::Ntfs::probe(disk, p, sectors) {
@@ -257,7 +265,9 @@ pub fn mount() {
         .iter()
         .position(|e| e.0 == "ultar-compat" && auf_installer(&e.2) == vom_installer)
         .or_else(|| exts.iter().position(|e| e.0 == "ultar-compat"))
-        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data"))
+        // an ext4 without the system's name becomes / only from a built-in disk: a person's stick
+        // with ext4 is their drive below /media (fs_rw::removable), never the system
+        .or_else(|| exts.iter().position(|e| e.0 != "ultar-data" && !fs_rw::removable(e.1.disk)))
         .filter(|_| legacy);
     let mut root_taken = !m.is_empty();
     let mut root_platte = crate::rawpart::boot_disk().map(|d| alloc::format!("{}:", BLOCK.lock()[d].name())).unwrap_or_default();
@@ -283,9 +293,16 @@ pub fn mount() {
     }
     for (name, x, w) in exts {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
-        crate::kprintln!("[fs] ext4 auf {w} als {at} (nur lesen)");
+        // a removable drive's ext4 is written (the person's stick); other systems' disks never
+        let rw = fs_rw::removable(x.disk) && x.writable();
+        crate::kprintln!("[fs] ext4 auf {w} als {at}{}", if rw { "" } else { " (nur lesen)" });
         let _ = name;
-        m.push((at, Mnt::Ext4(x, false)));
+        m.push((at, Mnt::Ext4(x, rw)));
+    }
+    for (x, w, kind, repaired) in rws {
+        let at = alloc::format!("/media/{}", w.replace(':', "-"));
+        crate::kprintln!("[fs] {kind} on {w} as {at} (writable{})", if repaired { ", repaired" } else { "" });
+        m.push((at, Mnt::Rw(x)));
     }
     for (at, x) in volumes {
         crate::kprintln!("[fs] ext4 in a logical volume as {at} (read only)");
@@ -317,6 +334,15 @@ pub fn mount() {
         .or_else(|| fats.iter().position(|(f, _, _)| hat_kern(f)))
         .unwrap_or(0);
     for (i, (f, w, _)) in fats.into_iter().enumerate() {
+        // a FAT of a removable drive that is not the start partition: writable
+        if i != main {
+            if let Some((x, kind, repaired)) = fs_rw::Rw::probe(f.disk, f.part) {
+                let at = alloc::format!("/media/{}", w.replace(':', "-"));
+                crate::kprintln!("[fs] {kind} on {w} as {at} (writable{})", if repaired { ", repaired" } else { "" });
+                m.push((at, Mnt::Rw(x)));
+                continue;
+            }
+        }
         let at = if i == main { String::from(if root_taken { "/boot/efi" } else { "/" }) } else { alloc::format!("/media/{}", w.replace(':', "-")) };
         crate::kprintln!("[fs] FAT{} auf {w} als {at}", if f.fat32 { 32 } else { 16 });
         m.push((at, Mnt::Fat(f)));
@@ -572,6 +598,7 @@ fn mnt_open(m: &Mnt, rel: &str) -> Option<Node> {
             (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
             (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
         },
+        Mnt::Rw(x) => x.open(rel),
         Mnt::Ntfs(x) => match x.lookup(rel)? {
             (false, _) => Some(Node::File(Arc::new(x.read(rel)?))),
             (true, _) => Some(Node::Dir(x.list(rel)?.into_iter().map(|e| DirEnt { name: e.0, dir: e.1, size: e.2 }).collect())),
@@ -823,6 +850,7 @@ pub fn stat(path: &str) -> Option<(u8, u64)> {
                 Mnt::Fat(f) => f.lookup(rel).map(|(d, s, _)| (d as u8, s)),
                 Mnt::Exfat(x) => x.lookup(rel).map(|(d, s)| (d as u8, s)),
                 Mnt::Ntfs(x) => x.lookup(rel).map(|(d, s)| (d as u8, s)),
+                Mnt::Rw(x) => x.lookup(rel).map(|(d, s)| (d as u8, s)),
                 Mnt::Ext4(x, _) => x.lookup(rel).map(|(_, i)| (i.is_dir() as u8, i.size)),
             };
             if r.is_some() {
@@ -864,6 +892,25 @@ pub(crate) fn ext4_target(path: &str) -> Option<(usize, String)> {
     let (i, (p, mnt)) = m.iter().enumerate().filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(_, (p, _))| p.len())?;
     match mnt {
         Mnt::Ext4(x, true) if x.writable() => Some((i, String::from(&path[p.len().min(path.len())..]))),
+        _ => None,
+    }
+}
+
+/// The writable FAT/exFAT mount of a removable drive that holds `path` (`fs_rw`), and the path
+/// inside it.
+pub(crate) fn rw_target(path: &str) -> Option<(usize, String)> {
+    if tmpfs::is_private(path) || nur_ram(path) {
+        return None;
+    }
+    let m = MOUNTS.lock();
+    let (i, (p, mnt)) = m.iter().enumerate().filter(|(_, (p, _))| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(_, (p, _))| p.len())?;
+    matches!(mnt, Mnt::Rw(_)).then(|| (i, String::from(&path[p.len().min(path.len())..])))
+}
+
+fn with_rw<R>(i: usize, f: impl FnOnce(&mut fs_rw::Rw) -> R) -> Option<R> {
+    let mut m = MOUNTS.lock();
+    match &mut m.get_mut(i)?.1 {
+        Mnt::Rw(x) => Some(f(x)),
         _ => None,
     }
 }
@@ -952,7 +999,7 @@ pub fn disk_attr(path: &str) -> Option<(u32, u32, u32)> {
     let (p, mnt) = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match mnt {
         Mnt::Ext4(x, _) => x.lookup(&path[p.len().min(path.len())..]).map(|(_, i)| (i.mode as u32, i.uid, i.gid)),
-        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => None,
+        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) | Mnt::Rw(_) => None,
     }
 }
 
@@ -978,7 +1025,7 @@ pub fn write_file(path: &str, data: Vec<u8>) {
 /// Whether a file at `path` may grow to `len` bytes: the quota of the RAM tree it would be stored in
 /// (a tmpfs or the host's RAM layer). Files that go to a writable disk and control files have none.
 pub fn grow(path: &str, len: u64) -> bool {
-    if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && ext4_target(path).is_some() {
+    if path.starts_with("/proc/") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && (ext4_target(path).is_some() || rw_target(path).is_some()) {
         return true;
     }
     tmpfs::grow(path, len)
@@ -993,7 +1040,7 @@ pub fn ext4_space(path: &str) -> Option<(u64, u64, u64, u64, u64, u64)> {
 }
 
 pub fn ram_usage(path: &str) -> Option<(u64, u64)> {
-    if path.starts_with("/proc") || path.starts_with("/dev") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && ext4_target(path).is_some() {
+    if path.starts_with("/proc") || path.starts_with("/dev") || crate::groups::files::is_tree(path) || !tmpfs::is_private(path) && (ext4_target(path).is_some() || rw_target(path).is_some()) {
         return None;
     }
     // on the FAT test image and without a disk everything written lives in the RAM layer
@@ -1039,6 +1086,14 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     if tmpfs::is_private(path) {
         // a file of a tree that no longer exists is dropped
         return ok(tmpfs::write(path, data));
+    }
+    // a removable drive's FAT or exFAT (fs_rw): on the medium when this returns, else an error
+    if let Some((i, rel)) = rw_target(path) {
+        let r = with_rw(i, |x| x.write_file(&rel, &data)).unwrap_or(Err(-EIO));
+        if r.is_ok() {
+            tmpfs::discard(path);
+        }
+        return r;
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
     match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| x.disk)) {
@@ -1110,6 +1165,7 @@ pub fn mounts() -> Vec<(String, &'static str, bool)> {
             Mnt::Fat(_) => ("vfat", true),
             Mnt::Exfat(_) => ("exfat", false),
             Mnt::Ntfs(_) => ("ntfs", false),
+            Mnt::Rw(x) => (x.kind(), true),
             Mnt::Ext4(_, rw) => ("ext4", *rw),
         };
         (p.clone(), t, rw)
@@ -1158,6 +1214,9 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     if stat(path).is_some() {
         return Err(-EEXIST);
     }
+    if let Some((i, rel)) = rw_target(path) {
+        return with_rw(i, |x| x.mkdir(&rel)).unwrap_or(Err(-EIO));
+    }
     if let Some((i, rel)) = ext4_target(path) {
         return match with_ext4(i, |x| x.mkdir(&rel)) {
             Some(Ok(())) => Ok(()),
@@ -1199,6 +1258,9 @@ pub fn unlink(path: &str) -> bool {
     if tmpfs::discard(path) || tmpfs::discard(&alloc::format!("{path}/")) {
         return true;
     }
+    if let Some((i, rel)) = rw_target(path) {
+        return matches!(with_rw(i, |x| x.remove(&rel)), Some(Ok(())));
+    }
     if let Some((i, rel)) = ext4_target(path) {
         if let Some(Ok(())) = with_ext4(i, |x| x.unlink(&rel)) {
             return true;
@@ -1210,6 +1272,9 @@ pub fn unlink(path: &str) -> bool {
 /// Whether `rename_disk_dir` can move `old` to `new`: both on the same writable ext4 file system and
 /// nothing of the memory layer below `old` (that would stay behind).
 pub fn disk_dir_movable(old: &str, new: &str) -> bool {
+    if let (Some((i, _)), Some((j, _))) = (rw_target(old), rw_target(new)) {
+        return i == j;
+    }
     let (Some((i, _)), Some((j, _))) = (ext4_target(old), ext4_target(new)) else { return false };
     let below = alloc::format!("{old}/");
     i == j && !RAM.lock().keys().any(|k| k.starts_with(&below))
@@ -1218,6 +1283,9 @@ pub fn disk_dir_movable(old: &str, new: &str) -> bool {
 /// Moves a directory with its contents on one writable ext4 file system (`rename`; checked with
 /// [`disk_dir_movable`] first): the error number of a failure.
 pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
+    if let (Some((i, rel_old)), Some((_, rel_new))) = (rw_target(old), rw_target(new)) {
+        return with_rw(i, |x| x.rename(&rel_old, &rel_new)).unwrap_or(Err(-18));
+    }
     let (Some((i, rel_old)), Some((_, rel_new))) = (ext4_target(old), ext4_target(new)) else { return Err(-18) };
     match with_ext4(i, |x| x.rename_dir(&rel_old, &rel_new)) {
         Some(Ok(())) => Ok(()),
@@ -1276,6 +1344,6 @@ pub fn disk_link(path: &str) -> Option<String> {
     let best = m.iter().filter(|(p, _)| p == "/" || path == p || path.starts_with(&alloc::format!("{p}/"))).max_by_key(|(p, _)| p.len())?;
     match &best.1 {
         Mnt::Ext4(x, _) => x.link_at(&path[best.0.len().min(path.len())..]),
-        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) => None,
+        Mnt::Fat(_) | Mnt::Exfat(_) | Mnt::Ntfs(_) | Mnt::Rw(_) => None,
     }
 }

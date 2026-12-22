@@ -109,6 +109,10 @@
 #   5p2. disks of other systems (fremd-platten.sh, FREMD-PLATTEN: ALLES OK; OFFEN 9.10e): an NTFS and an exFAT
 #       partition mounted read-only below /media, an Arabic folder name and a 5 MiB file read back byte for byte;
 #       needs root (loop mounts), mkntfs, ntfs-3g and mkfs.exfat, otherwise skipped,
+#   5p3. removable drives written (stick-schreiben.sh, STICK-SCHREIBEN: ALLES OK; OFFEN 9.10c, 9.9d): three USB
+#       sticks (FAT32, exFAT, ext4) mounted writable, files, folders, renames and removal checked on the host by
+#       fsck.fat, fsck.exfat and e2fsck and read back; a hard stop in the middle of writing, repaired at the next
+#       mount; needs root (loop mounts), mkfs.fat, mkfs.exfat and fsck.exfat, otherwise skipped,
 #   5q. fuzzing of the whole system call entry (sysfuzz.sh, SYSFUZZ: ALLES OK): random numbers and edge-case
 #       arguments as nobody in a pid namespace, unfiltered and under the filter, fixed and new seed, and once
 #       as root with every right but MOUNT, LOAD_DRIVER, RAW_DEVICE, REBOOT and DEVICE_NODES (on a copy of the image),
@@ -274,7 +278,8 @@ echo "ok    ultar-sysfilter unit tests ($(echo "$sfout" | grep -oE '[0-9]+ passe
 # and the WLAN data path: firmware commands, block-ack sessions, reorder buffer, freeing the send queue (drivers/kernel/iwl)
 # and TCP window scaling and congestion control (drivers/kernel/tcp)
 # and USB networking: CDC-NCM transfer blocks and the AX88179 receive/send headers (drivers/kernel/usbnetz)
-for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz; do
+# and writing FAT16/FAT32 and exFAT, with a hard stop after every sector, against fsck.fat/fsck.exfat (drivers/kernel/fatw)
+for crate in intel-gt intel-npu usb4 uac dl3 lvm ext4 iommu cpu-schutz zeiger ringe iwl tcp firewall usbnetz fatw; do
   if ! cout=$(cargo test -q --manifest-path "drivers/kernel/$crate/Cargo.toml" 2>&1); then
     echo "FAIL  $crate unit tests"; echo "$cout" | tail -30; gate_failed
   fi
@@ -650,6 +655,17 @@ if [ "$(id -u)" = 0 ] && command -v mkntfs >/dev/null && command -v ntfs-3g >/de
   fi
 else
   echo "skip  FREMD-PLATTEN (needs root, mkntfs, ntfs-3g and mkfs.exfat)"
+fi
+# removable drives written by the kernel (OFFEN 9.10c, 9.9d): FAT32, exFAT and ext4 sticks, fsck on the host,
+# a hard stop in the middle of writing repaired at the next mount
+if [ "$(id -u)" = 0 ] && command -v mkfs.fat >/dev/null && command -v mkfs.exfat >/dev/null && command -v fsck.exfat >/dev/null; then
+  if SMP="${SMP:-2}" bash tools/kern-test/stick-schreiben.sh > "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" 2>&1; then
+    echo "ok    STICK-SCHREIBEN: FAT32, exFAT and ext4 sticks written, fsck clean, hard stop repaired"
+  else
+    echo "FAIL  STICK-SCHREIBEN"; tail -30 "${STICK_LOG_TXT:-"${TMPDIR:-/tmp}/stick-schreiben.txt"}" || true; gate_failed
+  fi
+else
+  echo "skip  STICK-SCHREIBEN (needs root, mkfs.fat, mkfs.exfat and fsck.exfat)"
 fi
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).

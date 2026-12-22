@@ -6,6 +6,7 @@ mod dialogs;
 mod foreign;
 mod glance;
 mod items;
+mod overview;
 mod sides;
 mod window;
 
@@ -31,6 +32,9 @@ pub const SEARCH: f32 = 4.0 * Space::S48.points() + Space::S8.points();
 /// it stay inside the window (at 1024 × 768 a new window is about 614 wide: the field was cut off
 /// by the window's edge and the buttons behind it could not be reached).
 pub const TOOLBAR_WHOLE: f32 = 720.0;
+/// Window width from which the toolbar also holds the search scope and the preview switch
+/// (boards ExplorerStart: 1440 wide).
+pub const TOOLBAR_WIDE: f32 = 1100.0;
 /// Height of the folder toolbar (boards: 48).
 pub const TOOLBAR: f32 = Space::S48.points();
 
