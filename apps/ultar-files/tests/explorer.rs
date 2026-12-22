@@ -214,3 +214,23 @@ fn on_a_phone_the_start_page_shows_the_storages_and_recent_files() {
     press(&mut app, Target::Volume(1));
     assert_eq!(app.state.folder, Loc::root(AreaId::Drive("USB".into())));
 }
+
+/// The gate `tools/vm/vmware_input_gate.py` clicks the search field by its place (`files_field`,
+/// `files_search`, `files_wide`): whoever moves the field here moves it there too.
+#[test]
+fn the_search_field_stands_where_the_input_gate_clicks() {
+    let r = root();
+    for (width, moved) in [(768.0, 0.0), (1024.0, 0.0), (1152.0, 167.0), (1280.0, 167.0)] {
+        let (mut app, _) = app(&r, Mode::Window, Lang::Ar, Some("files://documents/"));
+        app.ui.set_size(ultar_ui::Size::new(width, 700.0)).unwrap();
+        app.rebuild().unwrap();
+        app.ui.layout();
+        let field = app.ui.rect(app.built().search.unwrap()).unwrap();
+        let click = 160.0 + moved;
+        assert!(
+            field.x < click && click < field.x + field.w,
+            "{width}: {field:?}"
+        );
+        assert!((field.x - 132.0 - moved).abs() <= 2.0, "{width}: {field:?}");
+    }
+}

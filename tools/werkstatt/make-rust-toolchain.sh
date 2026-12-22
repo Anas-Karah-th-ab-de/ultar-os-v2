@@ -16,6 +16,8 @@
 # from the building machine but this repository's SDK crates.
 # Needs: curl, tar, xz, sha256sum, patchelf, strip (binutils), python3, and a cargo on the building machine (for
 # `cargo vendor`, which fetches the crates once – the only step with network).
+# ULTAR_DL_CACHE=<dir>: the pinned files are kept there and fetched only once (the checksum is compared on
+# every use); a broken line continues where it stopped.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 OUT=${1:?out dir}; PREFIX=${2:-/app/rust}
@@ -33,8 +35,20 @@ libgcc.apk https://dl-cdn.alpinelinux.org/alpine/v3.21/main/x86_64/libgcc-14.2.0
 "
 while read -r name url sha; do
   [ -n "$name" ] || continue
-  curl -fsSL --retry 3 -o "$W/$name" "$url" || fail "download $url"
-  echo "$sha  $W/$name" | sha256sum -c --quiet - || fail "checksum of $name"
+  kept=${ULTAR_DL_CACHE:+$ULTAR_DL_CACHE/$sha}
+  if [ -z "$kept" ] || ! cp "$kept" "$W/$name" 2>/dev/null || ! echo "$sha  $W/$name" | sha256sum -c --status -; then
+    rm -f "$W/$name"
+    for try in 1 2 3 4 5 6; do
+      curl -fsSL --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$W/$name" "$url" </dev/null && break
+      [ "$try" -lt 6 ] || fail "download $url"
+      sleep $((try * 5))
+    done
+    echo "$sha  $W/$name" | sha256sum -c --quiet - || fail "checksum of $name"
+    if [ -n "$kept" ]; then
+      mkdir -p "$ULTAR_DL_CACHE"
+      cp "$W/$name" "$kept.$$" && mv -f "$kept.$$" "$kept"
+    fi
+  fi
 done <<<"$FILES"
 
 # 1) rustc, cargo, rust-std into <out> (no docs, no debuggers, no rustdoc: doc tests are not run)
