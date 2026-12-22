@@ -176,7 +176,6 @@ pub(super) fn paint_preview(
         Some(t) => p.image(content, t.width, t.height, &t.xrgb),
         None => {
             let muted = p.color(ColorRole::TextMuted);
-            // without a picture the app's sign carries the card
             let big = Space::S48.points().min(content.h);
             let at = Rect::new(
                 content.x + (content.w - big) / 2.0,
