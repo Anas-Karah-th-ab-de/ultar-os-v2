@@ -292,27 +292,13 @@ impl DialogApp {
         kind: &ActionKind,
     ) -> Vec<DialogEffect> {
         let target = self.host.view(id).and_then(|v| v.target(node)).cloned();
-        let keep = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Keep { .. })
-        );
+        let q = self.dialogs.current().map(|e| &e.question);
+        let keep = matches!(q, Some(Question::Keep { .. }));
         let now = self.clock.now_ms();
-        let pairing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::BtPair(_))
-        );
-        let offered = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Handoff(_))
-        );
-        let signing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::DocSign(_))
-        );
-        let printing = matches!(
-            self.dialogs.current().map(|e| &e.question),
-            Some(Question::Print(_))
-        );
+        let pairing = matches!(q, Some(Question::BtPair(_)));
+        let offered = matches!(q, Some(Question::Handoff(_)));
+        let signing = matches!(q, Some(Question::DocSign(_)));
+        let printing = matches!(q, Some(Question::Print(_)));
         let typing = self.dialogs.passkey_wanted();
         match (target, kind) {
             (Some(Target::Confirm), ActionKind::Activated)

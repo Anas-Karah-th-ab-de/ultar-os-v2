@@ -10,6 +10,10 @@ pub const PAGE: usize = 4096;
 /// buffers of the controller and its devices; a streaming camera takes up to 65 of them.
 const PAGES: usize = 256;
 
+fn exhausted() -> io::Error {
+    io::Error::other("kein DMA-Speicher mehr")
+}
+
 pub struct Arena<'a> {
     buf: DmaBuffer<'a>,
     free: Vec<usize>,
@@ -25,10 +29,7 @@ impl<'a> Arena<'a> {
 
     /// A zeroed page (its offset in the arena).
     pub fn page(&mut self) -> io::Result<usize> {
-        let at = self
-            .free
-            .pop()
-            .ok_or_else(|| io::Error::other("kein DMA-Speicher mehr"))?;
+        let at = self.free.pop().ok_or_else(exhausted)?;
         self.buf.write_bytes(at, &[0u8; PAGE]);
         Ok(at)
     }
@@ -42,7 +43,7 @@ impl<'a> Arena<'a> {
         };
         let first = (0..=PAGES.saturating_sub(n))
             .find(|&i| n > 0 && fits(i))
-            .ok_or_else(|| io::Error::other("kein DMA-Speicher mehr am Stück"))?;
+            .ok_or_else(exhausted)?;
         self.free
             .retain(|&p| !(first * PAGE..(first + n) * PAGE).contains(&p));
         for p in first..first + n {

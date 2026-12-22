@@ -77,88 +77,87 @@ impl Db {
         )
     }
 
+    fn not_found(op: u8, h: u16) -> Option<Vec<u8>> {
+        Some([&[0x01, op][..], &le(h), &[0x0A]].concat())
+    }
+
+    /// Read By Group Type (primary services) and Read By Type (characteristics, 3 a page).
+    fn by_type(&self, op: u8, r: &[u8]) -> Option<Vec<u8>> {
+        let (s, e) = Self::range(r);
+        let mut out = vec![op + 1, if op == 0x10 { 6 } else { 7 }];
+        if op == 0x10 {
+            for a in self.attrs.iter().filter(|a| a.1 == 0x2800 && a.0 >= s) {
+                out.extend_from_slice(&le(a.0));
+                out.extend_from_slice(&le(self.end_of_service(a.0)));
+                out.extend_from_slice(&a.2);
+            }
+        } else {
+            let decls = self
+                .attrs
+                .iter()
+                .filter(|a| a.1 == 0x2803 && (s..=e).contains(&a.0));
+            for a in decls.take(3) {
+                out.extend_from_slice(&le(a.0));
+                out.extend_from_slice(&a.2);
+            }
+        }
+        if out.len() == 2 {
+            Self::not_found(op, s)
+        } else {
+            Some(out)
+        }
+    }
+
+    /// Find Information: the descriptors up to the next declaration.
+    fn infos(&self, r: &[u8]) -> Option<Vec<u8>> {
+        let (s, e) = Self::range(r);
+        let mut out = vec![0x05, 1];
+        for a in self.attrs.iter().filter(|a| (s..=e).contains(&a.0)).take(4) {
+            if matches!(a.1, 0x2800 | 0x2803) {
+                break;
+            }
+            out.extend_from_slice(&le(a.0));
+            out.extend_from_slice(&le(a.1));
+        }
+        if out.len() == 2 {
+            Self::not_found(0x04, s)
+        } else {
+            Some(out)
+        }
+    }
+
+    /// Read and Read Blob (22 octets a part).
+    fn read(&self, op: u8, r: &[u8]) -> Option<Vec<u8>> {
+        let h = u16::from_le_bytes([r[1], r[2]]);
+        let at = if op == 0x0C {
+            usize::from(u16::from_le_bytes([r[3], r[4]]))
+        } else {
+            0
+        };
+        let v = &self.attrs.iter().find(|a| a.0 == h)?.2;
+        if at > v.len() {
+            return Some(vec![0x01, op, r[1], r[2], 0x07]);
+        }
+        Some([&[op + 1][..], &v[at..v.len().min(at + 22)]].concat())
+    }
+
     fn serve(&mut self, r: &[u8]) -> Option<Vec<u8>> {
         let op = *r.first()?;
         if let Some(&(_, code)) = self.refuse.iter().find(|x| x.0 == op) {
             return Some(vec![0x01, op, r[1], r[2], code]);
         }
-        let not_found = |op: u8, h: u16| Some([&[0x01, op][..], &le(h), &[0x0A]].concat());
+        let h = u16::from_le_bytes([*r.get(1)?, *r.get(2)?]);
         match op {
-            0x10 => {
-                let (s, _) = Self::range(r);
-                let mut out = vec![0x11, 6];
-                for a in self.attrs.iter().filter(|a| a.1 == 0x2800 && a.0 >= s) {
-                    out.extend_from_slice(&le(a.0));
-                    out.extend_from_slice(&le(self.end_of_service(a.0)));
-                    out.extend_from_slice(&a.2);
-                }
-                if out.len() == 2 {
-                    not_found(op, s)
-                } else {
-                    Some(out)
-                }
-            }
-            0x08 => {
-                let (s, e) = Self::range(r);
-                let mut out = vec![0x09, 7];
-                for a in self
-                    .attrs
-                    .iter()
-                    .filter(|a| a.1 == 0x2803 && (s..=e).contains(&a.0))
-                    .take(3)
-                {
-                    out.extend_from_slice(&le(a.0));
-                    out.extend_from_slice(&a.2);
-                }
-                if out.len() == 2 {
-                    not_found(op, s)
-                } else {
-                    Some(out)
-                }
-            }
-            0x04 => {
-                let (s, e) = Self::range(r);
-                let mut out = vec![0x05, 1];
-                for a in self
-                    .attrs
-                    .iter()
-                    .filter(|a| (s..=e).contains(&a.0) && a.1 != 0x2803)
-                    .take(4)
-                {
-                    if a.1 == 0x2800 {
-                        break;
-                    }
-                    out.extend_from_slice(&le(a.0));
-                    out.extend_from_slice(&le(a.1));
-                }
-                if out.len() == 2 {
-                    not_found(op, s)
-                } else {
-                    Some(out)
-                }
-            }
-            0x0A | 0x0C => {
-                let h = u16::from_le_bytes([r[1], r[2]]);
-                let at = if op == 0x0C {
-                    usize::from(u16::from_le_bytes([r[3], r[4]]))
-                } else {
-                    0
-                };
-                let v = &self.attrs.iter().find(|a| a.0 == h)?.2;
-                if at > v.len() {
-                    return Some(vec![0x01, op, r[1], r[2], 0x07]);
-                }
-                Some([&[op + 1][..], &v[at..v.len().min(at + 22)]].concat())
-            }
+            0x10 | 0x08 => self.by_type(op, r),
+            0x04 => self.infos(r),
+            0x0A | 0x0C => self.read(op, r),
             0x12 => {
-                let h = u16::from_le_bytes([r[1], r[2]]);
                 if r.get(3..5) == Some(&[1, 0]) {
                     self.on.push(h);
                 }
                 Some(vec![0x13])
             }
             0x52 => {
-                let h = u16::from_le_bytes([r[1], r[2]]);
                 if let Some(a) = self.attrs.iter_mut().find(|a| a.0 == h) {
                     a.2 = r[3..].to_vec();
                 }

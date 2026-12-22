@@ -389,6 +389,40 @@ fn a_wrong_or_too_long_number_leaves_no_bond() {
     }
 }
 
+/// Devices the scan found besides the peripheral, out of reach of this air (`n` of them).
+fn found_besides(air: &mut Air, like: Addr, n: usize) -> Vec<Addr> {
+    let others: Vec<Addr> = (0..n as u8).map(|k| Addr::public([0x30 + k; 6])).collect();
+    for &o in &others {
+        let mut d = air.h[0].devices[&like].clone();
+        d.addr = o;
+        air.h[0].devices.insert(o, d);
+    }
+    others
+}
+
+/// "Yes" on both screens of a numeric comparison (the peripheral first).
+fn answer_both(air: &mut Air) {
+    let (qa, qb) = (air.asks(0), air.asks(1));
+    for (i, q) in [(1, qb), (0, qa)] {
+        let token = q[0].0;
+        let yes = Cmd::Answer {
+            token,
+            accept: true,
+        };
+        air.h[i].command(yes).unwrap();
+        air.run();
+    }
+}
+
+/// The pairings that ended on host 0, in order: (device, reason).
+fn pairings_ended(air: &Air) -> Vec<(Addr, u8)> {
+    let ended = air.ups[0].iter().filter_map(|u| match u {
+        Up::Paired { addr, reason } => Some((*addr, *reason)),
+        _ => None,
+    });
+    ended.collect()
+}
+
 #[test]
 fn a_second_pairing_waits_its_turn_and_a_full_queue_is_busy() {
     use ultar_btd::stack::host::MAX_WANTS;
@@ -396,41 +430,23 @@ fn a_second_pairing_waits_its_turn_and_a_full_queue_is_busy() {
     let b = air.addr(1);
     air.h[0].command(Cmd::Scan(true)).unwrap();
     air.run();
-    // devices the scan found besides (out of reach of this air)
-    let others: Vec<Addr> = (0..=MAX_WANTS as u8)
-        .map(|k| Addr::public([0x30 + k; 6]))
-        .collect();
-    for &o in &others {
-        let mut d = air.h[0].devices[&b].clone();
-        d.addr = o;
-        air.h[0].devices.insert(o, d);
-    }
+    let others = found_besides(&mut air, b, MAX_WANTS + 1);
     air.h[0].command(Cmd::Pair(b)).unwrap();
     for &o in &others[..MAX_WANTS] {
         assert!(air.h[0].command(Cmd::Pair(o)).is_ok(), "waits its turn");
     }
-    assert!(
-        air.h[0].command(Cmd::Pair(others[MAX_WANTS])).is_err(),
-        "queue full"
+    let full = air.h[0].command(Cmd::Pair(others[MAX_WANTS]));
+    let (again, running) = (
+        air.h[0].command(Cmd::Pair(others[0])),
+        air.h[0].command(Cmd::Pair(b)),
     );
     assert!(
-        air.h[0].command(Cmd::Pair(others[0])).is_err(),
-        "already waiting"
+        full.is_err() && again.is_err() && running.is_err(),
+        "full, waiting, running"
     );
-    assert!(air.h[0].command(Cmd::Pair(b)).is_err(), "already running");
     air.run();
     // the first one is answered on both screens and pairs
-    let (qa, qb) = (air.asks(0), air.asks(1));
-    for (i, q) in [(1, qb), (0, qa)] {
-        let token = q[0].0;
-        air.h[i]
-            .command(Cmd::Answer {
-                token,
-                accept: true,
-            })
-            .unwrap();
-        air.run();
-    }
+    answer_both(&mut air);
     assert_eq!(air.paired(0), Some(0));
     assert!(air.h[0].connected(&b));
     // then the next one starts by itself; out of reach, it times out – and the one after it runs
@@ -439,13 +455,7 @@ fn a_second_pairing_waits_its_turn_and_a_full_queue_is_busy() {
     air.run();
     air.h[0].tick(1 + ultar_btd::stack::host::CONNECT_MS);
     air.run();
-    let ended: Vec<(Addr, u8)> = air.ups[0]
-        .iter()
-        .filter_map(|u| match u {
-            Up::Paired { addr, reason } => Some((*addr, *reason)),
-            _ => None,
-        })
-        .collect();
+    let ended = pairings_ended(&air);
     assert_eq!(ended.first().map(|e| e.0), Some(others[0]));
     assert!(ended[0].1 != 0, "timed out");
     assert!(
