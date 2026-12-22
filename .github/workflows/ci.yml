@@ -96,7 +96,7 @@ jobs:
       - name: One version for everything shipped (OFFEN-PLAN 7.29 a)
         run: python3 -I tools/release/versionen.py --selbsttest && python3 -I tools/release/versionen.py
 
-      - name: Release gate and change log of release.yml (P4.10, P7.11)
+      - name: Release gate of release.yml and deliver.yml, change log (P4.10, P7.11)
         run: python3 -I tools/release/release-tor.py --selbsttest
 
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
@@ -280,6 +280,8 @@ jobs:
 
       - name: Production path approvals (two people, unchanged files, no network; SECURITY-AUDIT R-22)
         run: bash tools/release/test-freigabe.sh
+      - name: Offline-root ceremony of the start chain (throw-away keys; OFFEN-PLAN 7.26 a)
+        run: ULTAR_TOOLS=$RUNNER_TEMP/dtools bash tools/release/test-wurzel.sh
       - name: Signing service of the GitHub delivery (approval, window, refusals; throw-away keys)
         run: bash tools/release/test-sign-dienst.sh
 
