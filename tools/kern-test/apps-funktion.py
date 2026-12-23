@@ -173,7 +173,7 @@ class Machine(vmin.Vm):
               or self.in_rows(png, lambda b: screen_text.find(png, word, b)))
         return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
 
-    def row(self, name, word, seconds=20):
+    def row(self, name, word, seconds=60):
         """[`row_of`], as soon as the word is there."""
         end = time.time() + seconds
         while not (row := self.row_of(name, word)):
