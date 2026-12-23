@@ -167,7 +167,7 @@ pub fn own(ip: [u8; 4]) -> bool {
 
 /// Ist `ip` die Rundruf-Adresse des Netzes einer der Karten?
 pub fn broadcast(ip: [u8; 4]) -> bool {
-    crate::dhcp::configs().iter().any(|(_, c)| masked(c.ip, c.mask) == masked(ip, c.mask) && ip == [ip[0] | !c.mask[0], ip[1] | !c.mask[1], ip[2] | !c.mask[2], ip[3] | !c.mask[3]])
+    crate::dhcp::configs().iter().any(|(_, c, _)| masked(c.ip, c.mask) == masked(ip, c.mask) && ip == [ip[0] | !c.mask[0], ip[1] | !c.mask[1], ip[2] | !c.mask[2], ip[3] | !c.mask[3]])
 }
 
 /// Einen zusätzlichen Weg setzen (ein gleicher Weg über dieselbe Karte wird ersetzt).
