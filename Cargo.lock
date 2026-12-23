@@ -9766,6 +9766,7 @@ dependencies = [
  "ultar-pick",
  "ultar-pkg",
  "ultar-service",
+ "ultar-svckit",
  "ultar-sys",
 ]
 
