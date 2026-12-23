@@ -5,7 +5,8 @@
 #   D: never confirms, given up after its 3 attempts → E: power loss while staging and applying (several
 #   points), then confirmed → F: power loss while the loader writes the slot table (6 cuts) → the device
 #   starts the slot the table names → H: a bundle changed after signing, one signed by an untrusted key and an older
-#   one (below the floor) are refused and leave the slot table as it was. Loader time: median over all starts < 50 ms.
+#   one (below the floor) are refused and leave the slot table as it was → I: power loss in the trial start, while it is
+#   confirmed and while the floor is raised, from a log of every write (reordered as a write cache may). Loader time: median over all starts < 50 ms.
 #   The updater runs as ultar-init starts it from the shipped updated.toml (ab-agent: user 841, only the right
 #   raw_device, system call filter app; SECURITY-AUDIT S-09, plan 5.6).
 #   Verified start (OFFEN-PLAN 7.3/7.5): every system image carries a verity area signed with the open development
@@ -200,7 +201,7 @@ CONF
 head -c 32M /dev/urandom >"$W/verity-mess"
 # B is larger than one written file may be on the Ultar kernel (64 MiB): the updater stages it in
 # segments (A is the medium's system: the installer makes each system slot twice its size)
-system a 0.7.0 1 64M; system b 0.8.0 2 100M; system c 0.9.0 3; system d 0.10.0 4; system e 0.11.0 5; system f 0.12.0 6 ; system g 0.13.0 7
+system a 0.7.0 1 64M; system b 0.8.0 2 100M; system c 0.9.0 3; system d 0.10.0 4; system e 0.11.0 5; system f 0.12.0 6 ; system g 0.13.0 7; system i 0.14.0 8
 # G: one block of its root directory's inode table changed after signing (as on a manipulated disk): the
 # manifest is made over the changed image, the updater installs it, the kernel refuses the block at start
 G_AT=$(debugfs -R 'imap <2>' "$W/sys-g.ext4" 2>/dev/null | sed -n 's/.*located at block \([0-9]*\), offset \(0x[0-9a-f]*\).*/\1 \2/p')
@@ -222,10 +223,10 @@ bundle() { # name version index kernel
   "$SIGN" bundle --signed "$M.sig" --out "$W/$1.uup" --payload "kernel=$4" --payload "system=$W/sys-$1.ext4" --lang en >/dev/null
 }
 bundle b 0.8.0 2 "$W/kernel.efi"; bundle c 0.9.0 3 "$W/kernel-panic.efi"
-bundle d 0.10.0 4 "$W/kernel.efi"; bundle e 0.11.0 5 "$W/kernel.efi"; bundle f 0.12.0 6 "$W/kernel.efi"; bundle g 0.13.0 7 "$W/kernel.efi"
+bundle d 0.10.0 4 "$W/kernel.efi"; bundle e 0.11.0 5 "$W/kernel.efi"; bundle f 0.12.0 6 "$W/kernel.efi"; bundle g 0.13.0 7 "$W/kernel.efi"; bundle i 0.14.0 8 "$W/kernel.efi"
 # H (OFFEN-PLAN 7.26 d): bundles the updater must refuse – x: g with one byte of its payload changed after signing;
 # y: g's manifest signed by a key the device does not trust; the older b again (below the floor) needs no file of its own
-cp "$W/g.uup" "$W/x.uup"
+cp "$W/g.uup" "$W/i.uup" "$W/x.uup"
 python3 - "$W/x.uup" <<'PY3'
 import os, sys
 f = open(sys.argv[1], "r+b"); n = os.path.getsize(sys.argv[1]); f.seek(n - 4096); b = f.read(1); f.seek(n - 4096); f.write(bytes([b[0] ^ 0x01]))
