@@ -247,7 +247,7 @@ fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
     assert!(start.ui.is_disabled(node(&start, &Target::PickOk)));
 }
 
-fn picked_replace(fake: &std::rc::Rc<std::cell::RefCell<Fake>>) -> bool {
+fn picked_replace(fake: &std::rc::Rc<std::cell::RefCell<ultar_files::service::Fake>>) -> bool {
     fake.borrow().picked[0].replace
 }
 

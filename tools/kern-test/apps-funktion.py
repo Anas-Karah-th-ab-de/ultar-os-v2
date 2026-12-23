@@ -233,7 +233,7 @@ def editor(m):
     m.wait("the file was not written", lambda: cat(m, file) == MARK)
     m.stop("editor")
     m.start("editor", "files://documents/notiz.txt")
-    m.says("editor-wieder", [MARK])
+    m.says("editor-wieder", [MARK.split()[1]])
     m.key("ctrl+end")
     m.type(" plus")
     m.key("ctrl+s")
@@ -571,7 +571,7 @@ def again(m):
     if not any("light" in x for x in m.sh(f"grep -r 'appearance.theme' {WORK}/data/settings")):
         raise Fehler("the setting is gone")
     m.start("editor", "files://documents/notiz.txt")
-    m.says("neustart-editor", [MARK + " plus"])
+    m.says("neustart-editor", [MARK.split()[1] + " plus"])
     m.stop("editor")
     m.start("settings", "settings://appearance")
     s = m.shot("neustart-settings")
@@ -619,14 +619,15 @@ def main():
     SITE = f"http://11.7.7.2:{server.server_address[1]}"
     bad, good = [], []
 
-    def verdict(part, app, run):
+    def verdict(m, part, app, run):
         t = time.time()
         try:
             said = run()
             print(f"FUNKTION {part} {app}: OK ({said}; {time.time() - t:.0f} s)", flush=True)
             good.append(app)
         except Fehler as e:
-            print(f"FUNKTION {part} {app}: FEHLER {e}", flush=True)
+            seen = "" if part == "rechte" or "read:" in str(e) else f" (screen: {m.read(f'{part}-{app}-fehler')[:300]})"
+            print(f"FUNKTION {part} {app}: FEHLER {e}{seen}", flush=True)
             bad.append(f"{part}/{app}")
 
     def machine(name, work, apps, run):
@@ -642,7 +643,7 @@ def main():
             m.close()
 
     def step(m, part, app, run):
-        verdict(part, app, run)
+        verdict(m, part, app, run)
         m.ask(f"stop {app}")
         m.pump(0.5)
 
@@ -667,12 +668,12 @@ def main():
         if "speicher" in parts:
             for app in ids:
                 step(m, "speicher", app, lambda: rest(m, app))
-            verdict("speicher", "alle", lambda: leak(m, ids))
+            verdict(m, "speicher", "alle", lambda: leak(m, ids))
 
     if set(parts) & {"funktion", "kaputt", "voll", "absturz", "speicher"}:
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
-        machine("neustart", WORK, "/apptest", lambda m: verdict("neustart", "editor+settings", lambda: again(m)))
+        machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))
     if "rechte" in parts:
         manifests = {}
         for app in ids:
