@@ -451,3 +451,25 @@ fn a_note_and_a_highlight_are_taken_off_the_page_again() {
     let again = update(&arc(out), &[Change::Remove { page: 0, id }], STAMP);
     assert_eq!(again.err(), Some(EditError::Missing));
 }
+
+#[test]
+fn a_signature_joins_a_form_whose_field_list_is_an_object_of_its_own() {
+    let mut objects = page_doc("/Annots 6 0 R");
+    objects[0] = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields 5 0 R >> >>";
+    objects.extend(["[ ]", "[]"]);
+    let who = sign::Signing {
+        name: "Person",
+        stamp: STAMP,
+    };
+    let base = arc(classic(&objects));
+    let signed = sign::prepare(&base, 0, &who)
+        .expect("prepared")
+        .finish(&[0x30, 0x00])
+        .expect("written");
+    let tail = String::from_utf8_lossy(&signed[base.len()..]).into_owned();
+    for list in ["\n5 0 obj\n[ ", "\n6 0 obj\n[ "] {
+        let at = tail.find(list).expect("the list again") + list.len();
+        assert!(tail[at..].starts_with(|c: char| c.is_ascii_digit()), "{tail}");
+    }
+    assert!(PdfDoc::open(signed).is_ok());
+}
