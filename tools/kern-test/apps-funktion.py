@@ -175,7 +175,7 @@ class Machine(vmin.Vm):
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
 
     def click_danger(self, name):
-        """The one button in the colour of danger (tesseract does not read its red word)."""
+        """The lowest button in the colour of danger (tesseract does not read its red word)."""
         s = self.shot(name)
         rows = []
         for y in range(0, s.h, 2):
@@ -184,6 +184,8 @@ class Machine(vmin.Vm):
                      if all(abs(row[x * 3 + k] - DANGER[k]) <= 24 for k in range(3))]
         if len(rows) < 20:
             raise Fehler("no button in the colour of danger")
+        low = max(y for _, y in rows)
+        rows = [(x, y) for x, y in rows if y > low - 40]
         xs, ys = [x for x, _ in rows], [y for _, y in rows]
         self.click((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
 
@@ -375,7 +377,8 @@ def manual(m):
     m.type("recovery")
     m.pump(1)
     m.key("ret")
-    m.says("manual-treffer", ["recovery"])
+    m.says("manual-treffer", ["recovery", "two system areas"])
+    m.click_text("manual-suche", "recovery")
     m.key("ctrl+a")
     m.type("xqxqxq")
     m.says("manual-nichts", ["No section has these words"])
