@@ -88,6 +88,14 @@ impl Default for InstallLimits {
 /// Longest wait for the launcher to take a cancel.
 const CANCEL_TIME: Duration = Duration::from_secs(5);
 
+/// Tells the launcher that the person cancelled the installation of `package`.
+fn tell_cancel(bus: &Client, package: &str) {
+    let call = InstallCancel {
+        package: package.to_owned(),
+    };
+    let _ = bus.call(&call, CANCEL_TIME);
+}
+
 /// `launcher.install` for `package`, telling `on` the launcher's share of the work (0–1)
 /// while it checks and unpacks. Answers the launcher's [`InstallReply`] (the app id and the
 /// permissions the package declares).
@@ -145,10 +153,7 @@ pub fn install_followed(
     loop {
         if !told && cancel.load(std::sync::atomic::Ordering::Relaxed) {
             told = true;
-            let call = InstallCancel {
-                package: package.to_owned(),
-            };
-            let _ = bus.call(&call, CANCEL_TIME);
+            tell_cancel(bus, package);
         }
         match answer.recv_timeout(LOOK) {
             Ok(result) => {

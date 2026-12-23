@@ -65,12 +65,12 @@ impl MediaApp {
             return Ok(false);
         }
         self.asking.failed = false;
-        self.tracks.push(SubTrack {
+        self.subs.tracks.push(SubTrack {
             language: None,
             file: Some(name.to_owned()),
             cues,
         });
-        let last = self.tracks.len() - 1;
+        let last = self.subs.tracks.len() - 1;
         self.choose_track(Some(last))?;
         Ok(true)
     }

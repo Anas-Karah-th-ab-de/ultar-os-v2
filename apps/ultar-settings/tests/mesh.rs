@@ -97,7 +97,7 @@ fn without_the_service_the_page_says_so_and_off_shows_no_devices() {
 fn the_device_id_is_copied_and_a_shown_code_ends_when_the_device_is_paired() {
     let (world, mut app) = open(Lang::En, Some(mesh(true)));
     press(&mut app, Act::MeshCopy);
-    let copied = world.borrow().clipboard.clone();
+    let copied = world.borrow().out.clipboard.clone();
     assert_eq!(copied.as_deref(), Some("abcd2345efgh6789ijkl"));
 
     press(&mut app, Act::MeshPair);

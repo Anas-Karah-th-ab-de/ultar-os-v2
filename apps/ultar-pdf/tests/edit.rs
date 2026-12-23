@@ -292,7 +292,6 @@ fn a_signature_is_drawn_with_the_pointer_and_a_finger() {
     dump(&mut app, "edit-sign-done");
 }
 
-/// A one-page form: a text field and a check box (the writer's own test form, in a file).
 /// A stand-in for the signing service: the person says `yes` or not; a yes is signed with a
 /// test key (`ultar-docsign`). It keeps what it was asked.
 struct Signer {
@@ -373,6 +372,7 @@ fn a_digital_signature_needs_the_persons_yes_and_covers_the_whole_file() {
     assert!(PdfDoc::open(saved).is_ok());
 }
 
+/// A one-page form: a text field and a check box (the writer's own test form, in a file).
 fn form_pdf() -> Vec<u8> {
     let objects = [
         "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [5 0 R 6 0 R] >> >>",
@@ -385,30 +385,6 @@ fn form_pdf() -> Vec<u8> {
         "<< /Type /XObject /Subtype /Form /BBox [0 0 24 24] /Length 0 >>\nstream\n\nendstream",
     ];
     pdf_of(&objects)
-}
-
-/// A file of these objects, numbered from 1.
-fn pdf_of(objects: &[&str]) -> Vec<u8> {
-    let mut out = b"%PDF-1.7\n".to_vec();
-    let mut offsets = Vec::new();
-    for (i, body) in objects.iter().enumerate() {
-        offsets.push(out.len());
-        out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
-    }
-    let at = out.len();
-    let mut x = format!("xref\n0 {}\n0000000000 65535 f\r\n", objects.len() + 1);
-    for o in offsets {
-        x.push_str(&format!("{o:010} 00000 n\r\n"));
-    }
-    out.extend_from_slice(x.as_bytes());
-    out.extend_from_slice(
-        format!(
-            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n",
-            objects.len() + 1
-        )
-        .as_bytes(),
-    );
-    out
 }
 
 #[test]

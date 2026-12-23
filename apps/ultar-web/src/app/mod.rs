@@ -148,6 +148,8 @@ pub struct State {
 struct Outside {
     /// The way to the system dialog for site permissions.
     asker: Box<dyn Asker>,
+    /// The request the system dialog is asked about now.
+    asking: Option<Pending>,
     /// The device mesh hears what page is in front (OFFEN-PLAN 6.4), and what it heard last.
     reporter: Box<dyn activity::Reporter>,
     reported: Option<activity::Page>,
@@ -169,8 +171,6 @@ pub struct Browser<E: WebEngine> {
     engine_gone: bool,
     /// The parts of the system it talks to.
     outside: Outside,
-    /// The request the system dialog is asked about now.
-    asking: Option<Pending>,
     /// The typing in a text field of the page (`text.rs`).
     text: text::PageText,
     /// The password vault (`vault.rs`).
@@ -236,10 +236,10 @@ impl<E: WebEngine> Browser<E> {
             engine_gone: false,
             outside: Outside {
                 asker: Box::new(NoDialog),
+                asking: None,
                 reporter: Box::new(activity::NoMesh),
                 reported: None,
             },
-            asking: None,
             text: text::PageText::default(),
             vault: passwords,
             offered: Vec::new(),
@@ -271,7 +271,7 @@ impl<E: WebEngine> Browser<E> {
 
     /// The request the system dialog is asked about now.
     pub fn asking(&self) -> Option<&Pending> {
-        self.asking.as_ref()
+        self.outside.asking.as_ref()
     }
 
     /// Takes the system dialog's answer if it came (the window loop calls this with every
