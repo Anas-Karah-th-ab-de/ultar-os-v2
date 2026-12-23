@@ -1,11 +1,13 @@
 #version 460
 // Sparse-Attention von Qwen4 (QSA), Indexer einer vollen Schicht. Position der Spalte c: p = pos[0] + c.
-// op 0 Ablegen:  ik[p][j] = kr[c][j] (rohe Indexer-Schluessel je Position)
+// op 0 Ablegen:  ik[p mod ring][j] = kr[c][j] (rohe Indexer-Schluessel; gebraucht wird nur der laufende Block,
+//      der Ring reicht dazu ueber einen Block von Spalten und einen Ruecksprung der Spekulation)
 // op 1 Pool + Query (Arbeitsgruppe = DIM Threads je Spalte): ist mit p ein Block von KP Positionen voll,
 //      pk[b] = RoPE(RMSNorm(Mittel ik[b·KP ..]) · kn, b·KP); Query je Kopf qi[c][h] = RoPE(RMSNorm(qi)·qn, p)
-// op 2 Auswahl (eine Arbeitsgruppe je Spalte): nv = (p+1)/KP volle Bloecke; nv <= top: dicht (mask[c][0] = 0).
-//      Sonst Wertung s[b] = Σ_h max(q_h·pk[b], 0)/sqrt(DIM), die top besten Bloecke (bei Gleichstand der
-//      kleinere Index) und der unvollstaendige Rest; Bits der Positionen in mask[c][1 ..], mask[c][0] = 1.
+// op 2 Wertung (eine Subgruppe je Block, viele Arbeitsgruppen; fest 4 Koepfe zu 128): s[b] = Σ_h max(q_h·pk[b], 0)/sqrt(DIM)
+// op 3 Auswahl (eine Arbeitsgruppe je Spalte): nv = (p+1)/KP volle Bloecke; nv <= top: dicht (sel[c][0] = 0).
+//      Sonst die top besten Bloecke (bei Gleichstand der kleinere Index) und der unvollstaendige Rest als
+//      aufsteigende Liste ihrer Positionen in sel[c][1 ..], sel[c][0] = Anzahl.
 // RoPE NEOX ueber die ersten 2·NR Dimensionen mit der Tabelle rope[pos][NR][cos, sin].
 #include "common.glsl"
 layout(local_size_x_id = 0) in;
@@ -13,13 +15,13 @@ layout(local_size_x_id = 0) in;
 layout(push_constant, scalar) uniform PC {
     uint64_t kr;    // f32 [c][DIM]
     uint64_t qi;    // f32 [c][heads][DIM]
-    uint64_t ik;    // f32 [ctx][DIM]
+    uint64_t ik;    // f32 [ring][DIM]
     uint64_t pk;    // f32 [ctx/KP][DIM]
     uint64_t kn;    // f32 [DIM]
     uint64_t qn;    // f32 [DIM]
     uint64_t rope;  // f32 [ctx][NR][2]
     uint64_t pos;   // u32
-    uint64_t mask;  // u32 [c][mw]
+    uint64_t sel;   // u32 [c][mw]
     uint64_t sc;    // f32 [c][ctx/KP] Wertungen
     uint n;
     uint dim;
@@ -27,15 +29,19 @@ layout(push_constant, scalar) uniform PC {
     uint kp;
     uint top;       // Bloecke im Budget
     uint nr;        // gedrehte Paare
-    uint mw;        // Woerter je Spalte in mask
+    uint mw;        // Woerter je Spalte in sel
     uint spc;       // Floats je Spalte in sc
     uint op;
     float eps;
+    uint ring;      // Positionen in ik, Vielfaches von KP
 } pc;
 
 shared float red[64];
 shared float vec_s[512];
-shared uint cnt_s[64];
+shared uint hist[2048];
+shared uint off_s[256];
+shared uint eq_s[256];
+shared uint pick;
 
 // Summe ueber die Arbeitsgruppe (alle Threads rufen auf)
 float wg_sum(float v) {
@@ -45,17 +51,6 @@ float wg_sum(float v) {
     barrier();
     float t = 0.0;
     for (uint i = 0u; i < gl_NumSubgroups; i++) t += red[i];
-    return t;
-}
-
-// Summe ganzer Zahlen ueber die Arbeitsgruppe (alle Threads rufen auf)
-uint wg_add(uint x) {
-    uint v = subgroupAdd(x);
-    barrier();
-    if (subgroupElect()) cnt_s[gl_SubgroupID] = v;
-    barrier();
-    uint t = 0u;
-    for (uint i = 0u; i < gl_NumSubgroups; i++) t += cnt_s[i];
     return t;
 }
 
@@ -85,7 +80,31 @@ void main() {
         uint idx = wg_linear() * gl_WorkGroupSize.x + gl_LocalInvocationID.x;
         if (idx >= pc.n * pc.dim) return;
         uint c = idx / pc.dim, j = idx - c * pc.dim;
-        WF(pc.ik).v[(p0 + c) * pc.dim + j] = RF(pc.kr).v[idx];
+        WF(pc.ik).v[(p0 + c) % pc.ring * pc.dim + j] = RF(pc.kr).v[idx];
+        return;
+    }
+    if (pc.op == 2u) {
+        // Subgruppen zu 16: je Block eine, Lane l haelt die Dimensionen i·16 + l – so liest sie den Schluessel am
+        // Stueck (ein Thread je Block las verstreut und kam nur auf ein Achtel der Bandbreite)
+        uint l = gl_SubgroupInvocationID;
+        uint b0 = wg_linear() * gl_WorkGroupSize.x;
+        float w = 1.0 / sqrt(float(pc.dim));
+        for (uint c = 0u; c < pc.n; c++) {
+            uint nv = (p0 + c + 1u) / pc.kp;
+            if (nv <= pc.top || b0 >= nv) continue;
+            // Query der Spalte in Registern; die Schluessel der wenigen Bloecke je Subgruppe bleiben im Cache
+            RF q = RF(pc.qi + uint64_t(c * pc.heads * pc.dim) * 4u);
+            vec4 qv[8];
+            for (uint i = 0u; i < 8u; i++)
+                qv[i] = vec4(q.v[i * 16u + l], q.v[128u + i * 16u + l], q.v[256u + i * 16u + l], q.v[384u + i * 16u + l]);
+            for (uint b = b0 + gl_SubgroupID; b < min(b0 + gl_WorkGroupSize.x, nv); b += gl_NumSubgroups) {
+                RF k = RF(pc.pk + uint64_t(b * pc.dim) * 4u);
+                vec4 d = vec4(0.0);
+                for (uint i = 0u; i < 8u; i++) d += qv[i] * k.v[i * 16u + l];
+                d = max(subgroupAdd(d), vec4(0.0)) * w;
+                if (l == 0u) WF(pc.sc).v[c * pc.spc + b] = ((d.x + d.y) + d.z) + d.w;
+            }
+        }
         return;
     }
     uint c = wg_linear();
@@ -97,7 +116,7 @@ void main() {
         if ((p + 1u) % pc.kp == 0u) {
             uint b = (p + 1u) / pc.kp - 1u;
             float s = 0.0;
-            for (uint m = 0u; m < pc.kp; m++) s += RF(pc.ik).v[(b * pc.kp + m) * pc.dim + j];
+            for (uint m = 0u; m < pc.kp; m++) s += RF(pc.ik).v[(b * pc.kp + m) % pc.ring * pc.dim + j];
             vec_s[j] = s * (1.0 / float(pc.kp));
             barrier();
             norm_rope(j, RF(pc.kn).v[j], b * pc.kp);
@@ -113,63 +132,79 @@ void main() {
         }
         return;
     }
-    // op 2
-    WU mk = WU(pc.mask + uint64_t(c * pc.mw) * 4u);
+    // op 3
+    WU sel = WU(pc.sel + uint64_t(c * pc.mw) * 4u);
     uint nv = (p + 1u) / pc.kp;
     if (nv <= pc.top) {
-        if (t == 0u) mk.v[0] = 0u;
+        if (t == 0u) sel.v[0] = 0u;
         return;
     }
-    for (uint i = 1u + t; i < pc.mw; i += nt) mk.v[i] = 0u;
-    WF sc = WF(pc.sc + uint64_t(c * pc.spc) * 4u);
-    float w = 1.0 / sqrt(float(pc.dim));
-    for (uint b = t; b < nv; b += nt) {
-        float s = 0.0;
-        for (uint h = 0u; h < pc.heads; h++) {
-            RF q = RF(pc.qi + uint64_t((c * pc.heads + h) * pc.dim) * 4u);
-            RF k = RF(pc.pk + uint64_t(b * pc.dim) * 4u);
-            float d = 0.0;
-            for (uint j = 0u; j < pc.dim; j++) d += q.v[j] * k.v[j];
-            s += max(d, 0.0) * w;
+    // Schwelle = Bitmuster des top-besten Werts (Werte >= 0: Bitmuster steigt mit dem Wert), ziffernweise
+    // von oben (11 + 11 + 10 Bits) ueber ein Histogramm
+    RU sc = RU(pc.sc + uint64_t(c * pc.spc) * 4u);
+    uint thr = 0u, above = 0u;
+    for (uint pass = 0u; pass < 3u; pass++) {
+        uint sh = pass == 0u ? 21u : pass == 1u ? 10u : 0u;
+        uint bits = pass == 2u ? 10u : 11u;
+        for (uint i = t; i < 2048u; i += nt) hist[i] = 0u;
+        barrier();
+        for (uint b = t; b < nv; b += nt) {
+            uint x = sc.v[b];
+            if (pass == 0u || (x >> (sh + bits)) == (thr >> (sh + bits)))
+                atomicAdd(hist[(x >> sh) & ((1u << bits) - 1u)], 1u);
         }
-        sc.v[b] = s;
-    }
-    barrier();
-    memoryBarrierBuffer();
-    barrier();
-    // Schwelle T = Bitmuster des top-besten Werts (Werte >= 0: Bitmuster steigt mit dem Wert)
-    uint thr = 0u;
-    for (int bit = 31; bit >= 0; bit--) {
-        uint cand = thr | (1u << uint(bit));
-        uint cnt = 0u;
-        for (uint b = t; b < nv; b += nt) cnt += floatBitsToUint(sc.v[b]) >= cand ? 1u : 0u;
-        if (wg_add(cnt) >= pc.top) thr = cand;
-    }
-    uint gt = 0u;
-    for (uint b = t; b < nv; b += nt) gt += floatBitsToUint(sc.v[b]) > thr ? 1u : 0u;
-    uint ngt = wg_add(gt);
-    // Bloecke ueber der Schwelle
-    for (uint b = t; b < nv; b += nt) {
-        if (floatBitsToUint(sc.v[b]) > thr) {
-            uint cell = b * pc.kp;
-            for (uint m = 0u; m < pc.kp; m++) atomicOr(mk.v[1u + (cell + m) / 32u], 1u << ((cell + m) % 32u));
-        }
-    }
-    // Gleichstand an der Schwelle: die kleinsten Indizes, bis top voll ist; dazu der Rest
-    if (t == 0u) {
-        uint need = pc.top - ngt;
-        for (uint b = 0u; b < nv && need > 0u; b++) {
-            if (floatBitsToUint(sc.v[b]) == thr) {
-                uint cell = b * pc.kp;
-                for (uint m = 0u; m < pc.kp; m++) atomicOr(mk.v[1u + (cell + m) / 32u], 1u << ((cell + m) % 32u));
-                need--;
+        barrier();
+        if (t == 0u) {
+            uint acc = above;
+            int d = int(1u << bits) - 1;
+            for (; d > 0; d--) {
+                if (acc + hist[d] >= pc.top) break;
+                acc += hist[d];
             }
+            hist[0] = acc;
+            pick = uint(d);
         }
-        uint tail = (p + 1u) % pc.kp;
-        for (uint k = 0u; k < tail; k++) {
-            uint cell = p - k;
-            atomicOr(mk.v[1u + cell / 32u], 1u << (cell % 32u));
+        barrier();
+        above = hist[0];
+        thr |= pick << sh;
+        barrier();
+    }
+    // above = Bloecke ueber der Schwelle; je Thread ein zusammenhaengender Bereich, damit die Liste steigt
+    uint per = (nv + nt - 1u) / nt, from = min(t * per, nv), to = min(from + per, nv);
+    uint gt = 0u, eq = 0u;
+    for (uint b = from; b < to; b++) {
+        uint x = sc.v[b];
+        gt += x > thr ? 1u : 0u;
+        eq += x == thr ? 1u : 0u;
+    }
+    off_s[t] = gt;
+    eq_s[t] = eq;
+    barrier();
+    if (t == 0u) {
+        // Gleichstand an der Schwelle: die kleinsten Indizes, bis top voll ist
+        uint need = pc.top - above, at = 0u;
+        for (uint i = 0u; i < nt; i++) {
+            uint take = min(eq_s[i], need), g = off_s[i];
+            need -= take;
+            eq_s[i] = take;
+            off_s[i] = at;
+            at += g + take;
         }
-        mk.v[0] = 1u;
+    }
+    barrier();
+    uint at = off_s[t], left = eq_s[t];
+    for (uint b = from; b < to; b++) {
+        uint x = sc.v[b];
+        bool tie = x == thr && left > 0u;
+        if (x > thr || tie) {
+            for (uint m = 0u; m < pc.kp; m++) sel.v[1u + at * pc.kp + m] = b * pc.kp + m;
+            at++;
+            if (tie) left--;
+        }
+    }
+    if (t == 0u) {
+        uint tail = (p + 1u) % pc.kp, n = pc.top * pc.kp;
+        for (uint k = 0u; k < tail; k++) sel.v[1u + n + k] = nv * pc.kp + k;
+        sel.v[0] = n + tail;
     }
 }

@@ -1,6 +1,6 @@
 //! Kommandozeile der Grafik-Rechnung (von `main.rs` aufgerufen):
 //!   gen <modell> <prompt|@datei> <n> [--chat] [--q8] [--reps K] [--bs N] [--ctx C]
-//!   bench <modell> [--q8] [--reps K] [--bs N] [--runs R] [--profile]
+//!   bench <modell> [--q8] [--reps K] [--bs N] [--runs R] [--profile] [--pos P,..]
 //!   gcheck <modell> <prompt|@datei> --ref <logits.bin> --force <ids|@datei> [--chat] [--q8] [--bs N] [-v]
 //!   spec <modell> <prompt|@datei> <n> [--chat] [--q8] [--k K]  (MTP-Entwurf, siehe `spec.rs`)
 //! `ULTAR_Q8=1` entspricht `--q8`.
@@ -153,11 +153,19 @@ pub fn bench(args: &[String]) -> Res {
     let o = opts(args);
     let name = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
     let label = format!("{name} q8={}", o.q8);
+    // --pos p1,p2,..: Tempo tief im Kontext, ohne den Prompt davor
+    let pos: String = value(args, "--pos", String::new());
+    let pos: Vec<u32> = pos.split(',').filter_map(|p| p.parse().ok()).collect();
     if o.profile {
-        run::profile(&ctx, &g, &w, o, value(args, "--steps", 10u32))?;
+        let at = pos.first().copied().unwrap_or(0);
+        run::profile(&ctx, &g, &w, o, value(args, "--steps", 10u32), at)?;
         return Ok(());
     }
     let mut m = GpuModel::new(&ctx, &g, &w, o)?;
+    if !pos.is_empty() {
+        run::bench_at(&mut m, &pos, value(args, "--runs", 2usize))?;
+        return Ok(());
+    }
     run::bench(
         &mut m,
         &label,

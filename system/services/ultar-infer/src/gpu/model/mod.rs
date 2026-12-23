@@ -182,7 +182,9 @@ impl<'a> GpuModel<'a> {
         let shape = Shape {
             n_lin,
             n_full,
-            max_chunks: opts.ctx.div_ceil(ATTN_CHUNK),
+            max_chunks: q4::most_cells(&desc, &opts)
+                .unwrap_or(opts.ctx)
+                .div_ceil(ATTN_CHUNK),
         };
         let sizes = Sizes {
             n_lin,

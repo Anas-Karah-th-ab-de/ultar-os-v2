@@ -238,7 +238,7 @@ impl SeqKernels {
     }
 
     /// Volle Attention (Kopf 256, GQA nh/nkv) fuer `ncols` Spalten: geteilte Softmax, dann sigmoid(Gate) →
-    /// out [c][nh·256] (zwei Dispatches); `mask`: Auswahl (Adresse, Woerter je Spalte) oder (0, 0).
+    /// out [c][nh·256] (zwei Dispatches); `sel`: Auswahlliste (Adresse, Woerter je Spalte) oder (0, 0).
     #[allow(clippy::too_many_arguments)]
     pub fn attn(
         &self,
@@ -256,7 +256,7 @@ impl SeqKernels {
         nkv: u32,
         max_chunks: u32,
         ncols: u32,
-        mask: (u64, u32),
+        sel: (u64, u32),
     ) -> VkResult<()> {
         let g = nh / nkv;
         let k1 = self.get("attn_part", 256, 16, &[ATTN_CHUNK, g, self.kv32 as u32], 64)?;
@@ -266,14 +266,14 @@ impl SeqKernels {
             .u64(vc)
             .u64(pos)
             .u64(part)
-            .u64(mask.0)
+            .u64(sel.0)
             .u32(nkv)
             .u32(max_chunks)
-            .u32(mask.1)
+            .u32(sel.1)
             .f32(1.0 / 16.0);
         rec.dispatch(&k1, [max_chunks, nkv, ncols], &p1);
         rec.barrier();
-        let k2 = self.get("attn_reduce", 256, 16, &[], 52)?;
+        let k2 = self.get("attn_reduce", 256, 16, &[], 64)?;
         let p2 = Push::new()
             .u64(part)
             .u64(pos)
@@ -283,7 +283,9 @@ impl SeqKernels {
             .u32(max_chunks)
             .u32(ATTN_CHUNK)
             .u32(qg_stride)
-            .u32(out_stride);
+            .u32(out_stride)
+            .u32(sel.1)
+            .u64(sel.0);
         rec.dispatch(&k2, [nh, ncols, 1], &p2);
         Ok(())
     }

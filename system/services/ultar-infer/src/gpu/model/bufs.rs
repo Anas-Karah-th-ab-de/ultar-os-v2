@@ -63,8 +63,9 @@ pub struct IoBufs {
 pub struct StateBufs {
     pub conv: Buffer,
     pub ssm: Buffer,
-    pub kc: Buffer,
-    pub vc: Buffer,
+    /// KV-Cache, je volle Schicht ein Puffer: bei 1 Mio. Positionen waere einer fuer alle groesser als maxBufferSize
+    pub kc: Vec<Buffer>,
+    pub vc: Vec<Buffer>,
     pub part: Buffer,
     pub rope: Buffer,
     /// Zustaende je Spalte (nur mit `snapshots`)
@@ -174,8 +175,9 @@ impl StateBufs {
     fn new(ctx: &Ctx, opts: &Opts, sz: &Sizes) -> VkResult<StateBufs> {
         // KV-Plaetze: volle Schichten (+1 fuer den MTP-Block)
         let kv_slots = sz.n_full + opts.snapshots as u64;
-        let kv_bytes =
-            kv_slots * opts.ctx as u64 * (NKV * HD) as u64 * if opts.kv32 { 4 } else { 2 };
+        let kv_bytes = opts.ctx as u64 * (NKV * HD) as u64 * if opts.kv32 { 4 } else { 2 };
+        let kv =
+            || -> VkResult<Vec<Buffer>> { (0..kv_slots).map(|_| buf(ctx, kv_bytes)).collect() };
         let sn = SNAPN as u64;
         let hist = |bytes: u64| -> VkResult<Option<Buffer>> {
             Ok(if opts.snapshots {
@@ -187,8 +189,8 @@ impl StateBufs {
         Ok(StateBufs {
             conv: buf(ctx, sz.n_lin * CONV_BYTES)?,
             ssm: buf(ctx, sz.n_lin * SSM_BYTES)?,
-            kc: buf(ctx, kv_bytes)?,
-            vc: buf(ctx, kv_bytes)?,
+            kc: kv()?,
+            vc: kv()?,
             part: buf(ctx, SeqKernels::attn_part_bytes(NH, sz.max_chunks, MAXN))?,
             rope: buf(ctx, opts.ctx as u64 * (sz.n_rot / 2) * 8)?,
             conv_hist: hist(CONV_BYTES)?,

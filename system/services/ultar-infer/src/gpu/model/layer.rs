@@ -345,7 +345,7 @@ impl GpuModel<'_> {
         qx: Option<&QAct>,
         n: u32,
         pos: u64,
-        mask: (u64, u32),
+        sel: (u64, u32),
     ) -> VkResult<()> {
         let b = &self.b;
         rec.mark("Matvec q/k/v");
@@ -355,7 +355,7 @@ impl GpuModel<'_> {
         self.mv(rec, &m.v, xn, D, qx, b.act.vv.addr, NKV * HD, n, false)?;
         rec.barrier();
         rec.mark("Attention (Norm, RoPE, KV, Softmax)");
-        self.rec_attn(rec, m, n, pos, mask)?;
+        self.rec_attn(rec, m, n, pos, sel)?;
         let qo = self.quant(rec, b.act.o.addr, ZD, n, b.act.qo.addr)?;
         rec.mark("Matvec ssm_out/attn_output");
         self.mv(
@@ -378,12 +378,13 @@ impl GpuModel<'_> {
         m: &FullW,
         n: u32,
         pos: u64,
-        mask: (u64, u32),
+        sel: (u64, u32),
     ) -> VkResult<()> {
         let (s, b) = (&self.s, &self.b);
-        let kvoff =
-            m.slot * self.opts.ctx as u64 * (NKV * HD) as u64 * if self.opts.kv32 { 4 } else { 2 };
-        let (kc, vc) = (b.mem.kc.addr + kvoff, b.mem.vc.addr + kvoff);
+        let (kc, vc) = (
+            b.mem.kc[m.slot as usize].addr,
+            b.mem.vc[m.slot as usize].addr,
+        );
         s.attn_prep(
             rec,
             b.act.big.addr,
@@ -420,7 +421,7 @@ impl GpuModel<'_> {
             NKV,
             self.shape.max_chunks,
             n,
-            mask,
+            sel,
         )?;
         rec.barrier();
         Ok(())

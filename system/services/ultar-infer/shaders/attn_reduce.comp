@@ -15,13 +15,16 @@ layout(push_constant, scalar) uniform PC {
     uint chunk;
     uint qg_stride;
     uint out_stride;
+    uint mw;
+    uint64_t sel;    // Auswahl wie in attn_part oder 0
 } pc;
 
 const uint HD = 256u;
 
 void main() {
     uint h = gl_WorkGroupID.x, c = gl_WorkGroupID.y, d = gl_LocalInvocationID.x;
-    uint L = RU(pc.pos).v[0] + c + 1u;
+    uint L = pc.sel != 0ul ? RU(pc.sel).v[c * pc.mw] : 0u;
+    if (L == 0u) L = RU(pc.pos).v[0] + c + 1u;
     uint nch = (L + pc.chunk - 1u) / pc.chunk;
     uint64_t base = pc.part + uint64_t((c * pc.max_chunks) * pc.nh + h) * (HD + 2u) * 4u;
     uint64_t step = uint64_t(pc.nh) * (HD + 2u) * 4u;

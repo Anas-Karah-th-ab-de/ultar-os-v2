@@ -19,6 +19,7 @@ use crate::vk::kernels::{HcDims, HcOp};
 use crate::vk::kernels_seq::SeqKernels;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 use ple::{PleGpu, PleW};
+pub(super) use qsa::most_cells;
 use qsa::QsaBufs;
 
 /// Abstand der Spalten im Puffer lo (Rang 256 + Einspeisung, aufgerundet)
@@ -106,7 +107,7 @@ pub(crate) struct Q4Gpu {
     bufs: HcBufs,
     pub(crate) ple: PleGpu,
     /// Sparse-Attention, nur wenn der Kontext ueber das Budget reicht
-    qsa: Option<QsaBufs>,
+    pub(crate) qsa: Option<QsaBufs>,
 }
 
 impl Q4Gpu {

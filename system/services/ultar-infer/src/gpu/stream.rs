@@ -101,8 +101,8 @@ struct Mark {
     toks: Vec<u32>,
     conv: Buffer,
     ssm: Buffer,
-    /// Qwen4: Verlauf der N-Gramm-Conv
-    ple: Option<Buffer>,
+    /// Qwen4: Verlauf der N-Gramm-Conv und der Ring des Indexers
+    q4: Vec<Buffer>,
 }
 
 /// So viele Prompt-Token werden am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: ein
@@ -378,6 +378,16 @@ impl<'a> Session<'a> {
         (self.m.b.mem.conv.size, self.m.b.mem.ssm.size)
     }
 
+    /// Zustaende, die nur Qwen4 hat und die nicht an der Position haengen
+    fn q4_states(&self) -> Vec<&Buffer> {
+        let Some(q) = &self.m.io.q4 else {
+            return Vec::new();
+        };
+        std::iter::once(&q.ple.st)
+            .chain(q.qsa.as_ref().map(|s| &s.ik))
+            .collect()
+    }
+
     fn save_mark(&mut self, toks: &[u32]) -> VkResult<()> {
         let (cs, ss) = self.state_regions();
         let mk = match self.mark.take() {
@@ -386,18 +396,19 @@ impl<'a> Session<'a> {
                 toks: Vec::new(),
                 conv: self.m.ctx.buffer(cs, MemKind::Device)?,
                 ssm: self.m.ctx.buffer(ss, MemKind::Device)?,
-                ple: match &self.m.io.q4 {
-                    Some(q) => Some(self.m.ctx.buffer(q.ple.st.size, MemKind::Device)?),
-                    None => None,
-                },
+                q4: self
+                    .q4_states()
+                    .iter()
+                    .map(|b| self.m.ctx.buffer(b.size, MemKind::Device))
+                    .collect::<VkResult<_>>()?,
             },
         };
         let mut r = self.m.ctx.recorder()?;
         r.begin()?;
         r.copy(&self.m.b.mem.conv, &mk.conv, &[region(cs)])?;
         r.copy(&self.m.b.mem.ssm, &mk.ssm, &[region(ss)])?;
-        if let (Some(q), Some(p)) = (&self.m.io.q4, &mk.ple) {
-            r.copy(&q.ple.st, p, &[region(q.ple.st.size)])?;
+        for (now, kept) in self.q4_states().into_iter().zip(&mk.q4) {
+            r.copy(now, kept, &[region(now.size)])?;
         }
         r.run()?;
         self.mark = Some(Mark {
@@ -416,8 +427,8 @@ impl<'a> Session<'a> {
         r.begin()?;
         r.copy(&mk.conv, &self.m.b.mem.conv, &[region(cs)])?;
         r.copy(&mk.ssm, &self.m.b.mem.ssm, &[region(ss)])?;
-        if let (Some(q), Some(p)) = (&self.m.io.q4, &mk.ple) {
-            r.copy(p, &q.ple.st, &[region(q.ple.st.size)])?;
+        for (now, kept) in self.q4_states().into_iter().zip(&mk.q4) {
+            r.copy(kept, now, &[region(now.size)])?;
         }
         r.run()?;
         self.seq = mk.toks.clone();

@@ -225,12 +225,12 @@ pub struct QsaAddr {
     pub qn: u64,
     pub rope: u64,
     pub pos: u64,
-    pub mask: u64,
+    pub sel: u64,
     pub sc: u64,
 }
 
 /// Abmessungen des Indexers: Spalten, Kopfdimension, Koepfe, Blockgroesse, Budget (Bloecke), gedrehte Paare,
-/// Woerter der Maske je Spalte, Wertungen je Spalte
+/// Woerter der Auswahlliste je Spalte, Wertungen je Spalte, Positionen im Ring der rohen Schluessel
 #[derive(Clone, Copy)]
 pub struct QsaDims {
     pub n: u32,
@@ -242,13 +242,16 @@ pub struct QsaDims {
     pub mw: u32,
     pub spc: u32,
     pub eps: f32,
+    pub ring: u32,
 }
 
 impl Kernels {
-    /// Indexer: op 0 rohe Schluessel ablegen, op 1 Bloecke poolen + Query normieren/drehen, op 2 Auswahl
+    /// Indexer: op 0 rohe Schluessel ablegen, op 1 Bloecke poolen + Query normieren/drehen, op 2 Wertung,
+    /// op 3 Auswahl
     pub fn qsa(&self, rec: &mut Recorder, op: u32, a: &QsaAddr, d: &QsaDims) -> VkResult<()> {
         let local = if op == 1 { d.dim } else { 256 };
-        let kern = self.get("qsa", local, 0, &[], 120)?;
+        let sub = if op == 2 { 16 } else { 0 };
+        let kern = self.get("qsa", local, sub, &[], 124)?;
         let p = Push::new()
             .u64(a.kr)
             .u64(a.qi)
@@ -258,7 +261,7 @@ impl Kernels {
             .u64(a.qn)
             .u64(a.rope)
             .u64(a.pos)
-            .u64(a.mask)
+            .u64(a.sel)
             .u64(a.sc)
             .u32(d.n)
             .u32(d.dim)
@@ -269,11 +272,12 @@ impl Kernels {
             .u32(d.mw)
             .u32(d.spc)
             .u32(op)
-            .f32(d.eps);
-        let groups = if op == 0 {
-            ((d.n * d.dim) as u64).div_ceil(256)
-        } else {
-            d.n as u64
+            .f32(d.eps)
+            .u32(d.ring);
+        let groups = match op {
+            0 => ((d.n * d.dim) as u64).div_ceil(256),
+            2 => (d.spc as u64).div_ceil(256),
+            _ => d.n as u64,
         };
         rec.dispatch(&kern, self.grid(groups), &p);
         Ok(())

@@ -6,7 +6,8 @@
 //   2) je Kopf Maximum m und Summe l der exp(s - m)
 //   3) o[g][d] = Σ_t exp(s - m) v_t[d]
 // Ausgabe part[c][Abschnitt][Kopf] = (o[256], m, l); leere Abschnitte (t0 >= L) schreiben nichts.
-// Auswahl (Sparse-Attention Qwen4): mask != 0 und mask[c][0] != 0 → nur Positionen mit Bit in mask[c][1 ..].
+// Auswahl (Sparse-Attention Qwen4): sel != 0 und sel[c][0] != 0 → statt aller L Positionen nur die sel[c][0]
+// aus der Liste sel[c][1 ..]; die Abschnitte zaehlen dann ueber die Liste, die Kosten haengen nicht von L ab.
 #include "common.glsl"
 layout(local_size_x_id = 0) in;
 layout(constant_id = 1) const uint CH = 128;  // Positionen je Abschnitt
@@ -19,7 +20,7 @@ layout(push_constant, scalar) uniform PC {
     uint64_t vc;
     uint64_t pos;
     uint64_t part;   // f32 [c][max_chunks][NH][258]
-    uint64_t mask;   // u32 [c][mw] oder 0
+    uint64_t sel;    // u32 [c][mw] oder 0
     uint nkv;
     uint max_chunks;
     uint mw;
@@ -34,7 +35,10 @@ shared float sm[G];
 
 void main() {
     uint ch = gl_WorkGroupID.x, kvh = gl_WorkGroupID.y, c = gl_WorkGroupID.z;
-    uint L = RU(pc.pos).v[0] + c + 1u;
+    RU sl = RU(pc.sel + uint64_t(c * pc.mw) * 4u);
+    uint L = pc.sel != 0ul ? sl.v[0] : 0u;
+    bool listed = L != 0u;
+    if (!listed) L = RU(pc.pos).v[0] + c + 1u;
     uint t0 = ch * CH;
     if (t0 >= L) return;
     uint n = min(CH, L - t0);
@@ -47,16 +51,10 @@ void main() {
     }
     barrier();
     uint sg = gl_SubgroupID, l = gl_SubgroupInvocationID;
-    RU mk = RU(pc.mask + uint64_t(c * pc.mw) * 4u);
-    bool masked = pc.mask != 0ul && mk.v[0] != 0u;
     for (uint tt = sg; tt < CH; tt += gl_NumSubgroups) {
-        bool keep = tt < n;
-        if (keep && masked) {
-            uint cell = t0 + tt;
-            keep = ((mk.v[1u + cell / 32u] >> (cell % 32u)) & 1u) != 0u;
-        }
-        if (keep) {
-            uint64_t kidx = uint64_t((t0 + tt) * pc.nkv + kvh) * HD + l * 16u;
+        if (tt < n) {
+            uint cell = listed ? sl.v[1u + t0 + tt] : t0 + tt;
+            uint64_t kidx = uint64_t(cell * pc.nkv + kvh) * HD + l * 16u;
             float kv[16];
             if (KV32) {
                 RF4 kp = RF4(pc.kc + kidx * 4u);
@@ -94,7 +92,7 @@ void main() {
         m = subgroupMax(m);
         float s = 0.0;
         for (uint i = l; i < CH; i += 16u) {
-            float e = i < n && sc[sg * CH + i] > -1e29 ? exp(sc[sg * CH + i] - m) : 0.0;
+            float e = i < n ? exp(sc[sg * CH + i] - m) : 0.0;
             sc[sg * CH + i] = e;
             s += e;
         }
@@ -104,18 +102,19 @@ void main() {
     barrier();
     float acc[G];
     for (uint g = 0; g < G; g++) acc[g] = 0.0;
-    uint64_t vidx = uint64_t(t0 * pc.nkv + kvh) * HD + tid;
+    // mit Liste ab Position 0 gezaehlt, sonst ab t0
+    uint64_t vidx = uint64_t((listed ? 0u : t0) * pc.nkv + kvh) * HD + tid;
     uint vstep = pc.nkv * HD;
     if (KV32) {
         RF vp = RF(pc.vc + vidx * 4u);
         for (uint t = 0; t < n; t++) {
-            float v = vp.v[t * vstep];
+            float v = vp.v[(listed ? sl.v[1u + t0 + t] : t) * vstep];
             for (uint g = 0; g < G; g++) acc[g] += sc[g * CH + t] * v;
         }
     } else {
         RU16 vp = RU16(pc.vc + vidx * 2u);
         for (uint t = 0; t < n; t++) {
-            float v = unpackHalf2x16(uint(vp.v[t * vstep])).x;
+            float v = unpackHalf2x16(uint(vp.v[(listed ? sl.v[1u + t0 + t] : t) * vstep])).x;
             for (uint g = 0; g < G; g++) acc[g] += sc[g * CH + t] * v;
         }
     }

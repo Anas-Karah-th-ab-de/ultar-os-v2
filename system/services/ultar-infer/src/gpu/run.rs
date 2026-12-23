@@ -100,12 +100,47 @@ pub fn bench(m: &mut GpuModel, label: &str, runs: usize, bs: u32, reps: u32) -> 
     Ok(())
 }
 
-/// Profil eines Decode-Schritts (Marken je Abschnitt), Mittel ueber `steps` Schritte
-pub fn profile(ctx: &Ctx, g: &Gguf, w: &Weights, opts: Opts, steps: u32) -> VkResult<()> {
+/// Tempo an einer tiefen Stelle, ohne den Prompt davor zu lesen: Zaehler auf `pos`, Indexer mit Zufallswerten,
+/// KV-Cache leer. Gelesen wird so viel wie nach einem echten Prompt; der Text ist ohne Sinn.
+pub fn bench_at(m: &mut GpuModel, pos: &[u32], runs: usize) -> VkResult<()> {
+    if let Some(s) = m.io.q4.as_ref().and_then(|q| q.qsa.as_ref()) {
+        s.fill()?;
+    }
+    println!("| Position | Einlesen t/s (256 Token) | Erzeugen t/s (64 Token) |");
+    println!("|--:|--:|--:|");
+    let ids = bench_ids(256, 5);
+    for &p in pos {
+        let (mut pp, mut tg) = (vec![], vec![]);
+        for r in 0..=runs {
+            m.reset()?;
+            m.b.io.st.write(0, &[p])?;
+            let t0 = Instant::now();
+            m.prefill(&ids, 16)?;
+            let t1 = Instant::now();
+            m.decode(64, 1, &|_| false)?;
+            if r > 0 {
+                pp.push(256.0 / (t1 - t0).as_secs_f64());
+                tg.push(64.0 / t1.elapsed().as_secs_f64());
+            }
+        }
+        let ((a, sa), (b, sb)) = (mean_sd(&pp), mean_sd(&tg));
+        println!("| {p} | {a:.2} ± {sa:.2} | {b:.2} ± {sb:.2} |");
+    }
+    Ok(())
+}
+
+/// Profil eines Decode-Schritts (Marken je Abschnitt) ab Position `at`, Mittel ueber `steps` Schritte
+pub fn profile(ctx: &Ctx, g: &Gguf, w: &Weights, opts: Opts, steps: u32, at: u32) -> VkResult<()> {
     let mut o = opts;
     o.profile = true;
     let mut m = GpuModel::new(ctx, g, w, o)?;
     m.reset()?;
+    if at > 0 {
+        if let Some(s) = m.io.q4.as_ref().and_then(|q| q.qsa.as_ref()) {
+            s.fill()?;
+        }
+        m.b.io.st.write(0, &[at])?;
+    }
     m.prefill(&bench_ids(32, 3), 16)?;
     let mut acc: Vec<(&'static str, f64)> = vec![];
     let mut tot = 0.0;
