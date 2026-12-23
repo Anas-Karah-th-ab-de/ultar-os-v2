@@ -534,7 +534,7 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 ## helper-flows · Routines, notes and tasks of the helper
 <!-- such: routine, flow, automation, every day, schedule, remember, note, remind, task, task list, to do -->
 
-What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes) daily at a time, or when a message, a file or a device arrives. A routine can only do what the helper can; dangerous steps ask at every run.
+What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes), daily at a time, or when a message, a file or a device arrives. A routine can only do what the helper can; dangerous steps ask at every run.
 
 Every run shows a card and is in the list of what the helper did.
 
