@@ -285,6 +285,8 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
 * `lieferkette.py --pruefe-abbild <tree>` checks the **finished** image, read back from `system.ext4`: every crate of the lock
   files in `rust-kisten.txt`, every part of the catalogue with its texts, glibc, and BusyBox, firmware and dictionaries when
   they are inside. `build-release.sh` and `reproduzierbar.sh abbild` stop when something is missing.
+* Since 2026-12-23 the workspace counts with all its features: 46 crates that only a feature brings in were neither checked nor in
+  the SBOM nor in the licence texts; the check of the finished image found them.
 * Limits of the SBOM: it is made from lock files, the catalogue and package lists, not from the bytes of the image; crates
   include development and other platforms' dependencies.
 

@@ -96,8 +96,11 @@ def allowed(expr):
 
 
 def metadata(manifest):
+    # the system's programs are built with features (gui, bus, werkzeug …): every one counts, so that no crate goes out
+    # unchecked (46 were missing until 23.12.2026). The kernel as shipped: its feature `displaylink` (GPL) never is
+    features = ["--all-features"] if manifest == "Cargo.toml" else []
     return json.loads(subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--locked", "--manifest-path", manifest],
+        ["cargo", "metadata", "--format-version", "1", "--locked", *features, "--manifest-path", manifest],
         cwd=ROOT, check=True, capture_output=True, text=True).stdout)
 
 
