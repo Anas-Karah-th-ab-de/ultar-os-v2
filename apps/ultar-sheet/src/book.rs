@@ -161,6 +161,11 @@ impl Book {
         self.kept.is_some()
     }
 
+    /// Whether that file was handed over for reading only: saving asks for a new file.
+    pub fn is_read_only(&self) -> bool {
+        self.kept.as_ref().is_some_and(|(_, k)| k.read_only())
+    }
+
     /// Saves `bytes` into the handed-over file the workbook lives in, whole or not at all.
     pub fn save_kept(&mut self, bytes: &[u8]) -> std::io::Result<()> {
         match &mut self.kept {

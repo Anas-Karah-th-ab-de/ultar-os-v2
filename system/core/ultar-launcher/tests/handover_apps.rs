@@ -52,6 +52,26 @@ fn to_edit_an_app_gets_exactly_the_chosen_existing_file_for_reading_and_writing(
     assert_eq!(std::fs::read(&secret).unwrap(), b"secret");
 }
 
+#[test]
+fn a_file_that_cannot_be_written_is_handed_over_to_edit_for_reading_only() {
+    use std::os::unix::fs::PermissionsExt;
+    if ultar_sys::euid() == 0 {
+        eprintln!("skipped: root writes every file");
+        return;
+    }
+    let w = world("edit-read-only", PASS);
+    let chosen = w.write("documents/fest.txt", b"fixed");
+    std::fs::set_permissions(&chosen, std::fs::Permissions::from_mode(0o440)).unwrap();
+    let (reply, mut fds) = w
+        .pick(Purpose::Edit, "", |t| vec![World::chose(t, &chosen)])
+        .unwrap();
+    assert_eq!(reply.name.as_deref(), Some("fest.txt"));
+    let kept = ultar_pick::Kept::from(File::from(fds.remove(0)));
+    assert!(kept.read_only());
+    assert!((&mut kept.file()).write_all(b"x").is_err());
+    assert_eq!(std::fs::read(&chosen).unwrap(), b"fixed");
+}
+
 /// A world in which the person chose `letter.txt` for the editor and the editor offered it; also
 /// `other.txt`, which nobody chose. Returns the world, both paths, the open file and the offer.
 fn offered(tag: &str) -> (World, PathBuf, PathBuf, File, Offer) {
