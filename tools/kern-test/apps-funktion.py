@@ -1345,7 +1345,7 @@ def main():
         def behind(m):
             m.must("setze region.language en")
             latin(m)
-            m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
+            m.must("sh mkdir -p /media && chmod 755 /media")  # as in the image: the drive service looks into it
             for app, run in BEHIND.items():
                 step(m, "dienste", app, lambda: run(m))
 
