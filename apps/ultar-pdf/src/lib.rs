@@ -14,7 +14,8 @@
 //! | [`app`], [`build`], [`paint`], [`input`] | the window: state, tree, pictures, keys/pointer/touch |
 //! | [`keys`], [`touch`] | the shortcut map and the finger gestures |
 //! | [`edit`], [`edit_build`], [`look`] | changing the document: highlight, note, signature, form fields, night mode |
-//! | [`action`] | what the helper may do (APP-RULES §9) |
+//! | [`action`] | what the helper may do in the window (APP-RULES §9) |
+//! | [`helper`] | what it may do with a file, over the bus (`--helper`) |
 //! | [`place`], [`service`] | where a URI lives and the recent files; the mesh report |
 
 #![forbid(unsafe_code)]
@@ -31,6 +32,7 @@ pub mod edit;
 pub mod edit_build;
 pub mod edit_save;
 pub mod edit_sign;
+pub mod helper;
 pub mod i18n;
 pub mod input;
 pub mod keys;

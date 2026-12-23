@@ -133,7 +133,11 @@ pub fn serve_model(world: &World, seen: &Arc<Seen>) {
                 script.remove(0)
             };
             let ok = !text.is_empty();
-            let _ = request.reply(&Completion { ok, text });
+            let _ = request.reply(&Completion {
+                ok,
+                text,
+                ..Completion::default()
+            });
         }
     });
 }

@@ -494,7 +494,9 @@ Paired devices can continue an app on the other device (Super+K), send files, sh
 The helper is the built-in assistant. Super+H opens its sheet: type a request, Enter or "Send". You see every step (which area, what was done, result) and the answer; "Stop" or Esc ends the waiting. The tabs "Automatic · Just answer · Get it done" say how the request is meant.
 
 - It acts only through the system, with a fixed list of tools: open and close apps, open the Store at an app (you install and remove it there yourself), read and change settings, Wi-Fi, Bluetooth, airplane mode, sound, screenshot, lock, notifications, storage, other devices, power, documents, routines, notes and tasks, updates and drivers.
-- Dangerous things (restart, power off, sign out, deleting) you confirm first in the system window.
+- It reads and searches a PDF without opening it ("What is files://documents/offer.pdf about?") and opens it at a page.
+- Dangerous things (restart, power off, sign out, deleting, changing a document) you confirm first in the system window.
+- When the language model does not answer, it tells you why: file missing or damaged, too little memory, battery low, stopped (then it starts again by itself).
 - It thinks with the language model of this device, with the model of a paired device, or with a cloud model if you set one up. Without a model it understands fixed commands (open an app, volume, mute, Wi-Fi on/off, screenshot, lock, my devices) and answers questions from this handbook.
 - Incognito (switch in the sheet or Super+Shift+P): nothing is stored, no model gets a word, the screen is not seen.
 

@@ -252,9 +252,41 @@ pub fn chatml(msgs: &[Msg]) -> String {
     s
 }
 
+/// Der Prompt, nach dem das Modell sofort antwortet statt erst laut zu denken (Antwort als JSON,
+/// `/no_think`; OFFEN-PLAN 5.1e). Woran ein denkendes Modell zu erkennen ist, steht in seiner
+/// eigenen Chat-Vorlage (`tokenizer.chat_template`), nicht in seinem Namen; `arch` zählt nur, wenn
+/// die Datei keine Vorlage hat. Der Denk-Block wird leer vorgegeben, wie es die Vorlagen bei
+/// `enable_thinking=false` tun. Ein Modell ohne Denkphase bekommt den Prompt unverändert.
+pub fn without_thinking(mut prompt: String, template: &str, arch: &str) -> String {
+    // schon geschlossen (die Vorlage selbst gibt den leeren Block vor)
+    if prompt.trim_end().ends_with("</think>") {
+        return prompt;
+    }
+    // die Vorlage öffnet den Block am Ende (DeepSeek-R1, QwQ): nur schließen
+    if prompt.trim_end().ends_with("<think>") {
+        prompt.truncate(prompt.trim_end().len());
+        prompt.push_str("\n\n</think>\n\n");
+        return prompt;
+    }
+    // Harmony (gpt-oss): der Antwortkanal statt des Denkkanals
+    if template.contains("<|channel|>") && prompt.ends_with("<|start|>assistant") {
+        prompt.push_str("<|channel|>final<|message|>");
+        return prompt;
+    }
+    let thinks = template.contains("<think>") || (template.is_empty() && arch.starts_with("qwen3"));
+    // nur am Anfang der Antwort, nie mitten in einem Text
+    let opened = ["assistant\n", "Assistant｜>", "assistant<|end_header_id|>\n\n", "[/INST]"];
+    if thinks && opened.iter().any(|end| prompt.ends_with(end)) {
+        prompt.push_str("<think>\n\n</think>\n\n");
+    }
+    prompt
+}
+
 /// Test-Engine: braucht kein Modell, antwortet deterministisch. Dient Tests, CI und dem Prüfen der Schnittstelle.
 pub struct Mock {
     pub n_ctx: u32,
+    /// So lange braucht ein Wort (`mock:slow`: 100 ms – Abbruch und Absturz mitten in der Antwort)
+    pub word_time: std::time::Duration,
 }
 
 impl Session for Mock {
@@ -340,6 +372,7 @@ impl Session for Mock {
             if i as u32 >= p.max_tokens {
                 break;
             }
+            std::thread::sleep(self.word_time);
             st.completion_tokens += 1;
             let (r, stop) = f.push(ch.as_bytes());
             if !r.is_empty() && !sink(&r) {
@@ -367,6 +400,39 @@ impl Session for Mock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 5.1e: je Bauart der Vorlage der leere Denk-Block, wo er hingehört – und nirgends sonst.
+    #[test]
+    fn nachdenken_wird_nach_der_vorlage_des_modells_abgeschaltet() {
+        let empty = "<think>\n\n</think>\n\n";
+        let ask = "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n";
+        let off = |p: &str, t: &str, a: &str| without_thinking(p.to_owned(), t, a);
+        // Qwen3 (mit Vorlage, und ohne eine nach der Bauart), GLM und andere mit ChatML-Vorlage
+        assert_eq!(off(ask, "{{'<think>'}}", "qwen35moe"), format!("{ask}{empty}"));
+        assert_eq!(off(ask, "", "qwen3"), format!("{ask}{empty}"));
+        assert_eq!(off(ask, "… <think> …", "smollm3"), format!("{ask}{empty}"));
+        // DeepSeek-R1 und Abkömmlinge (auch mit der Bauart llama oder qwen2)
+        let r1 = "<｜User｜>hi<｜Assistant｜>";
+        assert_eq!(off(r1, "<think>", "deepseek2"), format!("{r1}{empty}"));
+        // die Vorlage öffnet den Block schon (QwQ, neuere R1): nur schließen
+        let open = format!("{ask}<think>\n");
+        assert_eq!(off(&open, "<think>", "qwen2"), format!("{ask}{empty}"));
+        // schon geschlossen
+        let shut = format!("{ask}{empty}");
+        assert_eq!(off(&shut, "<think>", "smollm3"), shut);
+        // gpt-oss: der Antwortkanal
+        let harmony = "<|start|>user<|message|>hi<|end|><|start|>assistant";
+        let answer = format!("{harmony}<|channel|>final<|message|>");
+        assert_eq!(off(harmony, "<|channel|>analysis", "gpt-oss"), answer);
+        // ohne Denkphase: unverändert
+        for (prompt, template, arch) in [
+            (ask, "{{ messages }}", "qwen2"),
+            (ask, "", "llama"),
+            ("<start_of_turn>model\n", "<start_of_turn>", "gemma3"),
+        ] {
+            assert_eq!(off(prompt, template, arch), prompt, "{arch}");
+        }
+    }
 
     fn run(stops: &[&str], pieces: &[&[u8]]) -> (String, bool) {
         let mut f = StopFilter::new(&stops.iter().map(|s| s.to_string()).collect::<Vec<_>>());
@@ -405,7 +471,10 @@ mod tests {
 
     #[test]
     fn mock_json() {
-        let mut m = Mock { n_ctx: 512 };
+        let mut m = Mock {
+            n_ctx: 512,
+            word_time: std::time::Duration::ZERO,
+        };
         let pr = m
             .chat_prompt(
                 &[Msg {

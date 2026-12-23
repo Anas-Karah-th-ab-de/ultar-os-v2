@@ -83,15 +83,15 @@ impl<E: WebEngine> Browser<E> {
 
     /// A finished download readable for the system services that open it (the service for
     /// programs of other systems installs a `.deb` from the downloads area): the engine writes
-    /// under the cell's umask 077, which left 0600 and „cannot install this file from here“
-    /// (G1, 18.12.2026).
+    /// under the cell's umask, which left „cannot install this file from here“ (G1, 18.12.2026);
+    /// the files group writes too: Files renames, moves and trashes it.
     fn readable_download(&self, download: DownloadId) {
         use std::os::unix::fs::PermissionsExt;
         let Some(paths) = self.paths.as_ref() else {
             return;
         };
         if let Some(path) = self.state.downloads.path(&paths.downloads, download) {
-            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o664));
         }
     }
 

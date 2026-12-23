@@ -3,6 +3,7 @@
 
 use crate::tools::{find, Call, Limits, TOOLS};
 use std::collections::BTreeMap;
+use ultar_bus::messages::llm::Trouble;
 
 /// Longest answer of the model in tokens.
 pub const MAX_TOKENS: u32 = 256;
@@ -17,6 +18,12 @@ pub trait Thinker {
     /// The same with room for a long answer ([`WORKSHOP_TOKENS`]): a source file in the workshop.
     fn think_long(&self, system: &str, prompt: &str) -> Option<String> {
         self.think(system, prompt)
+    }
+
+    /// Why the last answer did not come, as far as it is known (5.1e): the person reads a
+    /// sentence for it.
+    fn trouble(&self) -> Trouble {
+        Trouble::Other
     }
 }
 
@@ -45,7 +52,10 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          (Arabic when unsure). You can only act through these tools:\n",
     );
     let open =
-        |t: &&crate::tools::Tool| limits.closes(t).is_none() && crate::tools::listed(t, workshop);
+        |t: &&crate::tools::Tool| {
+        let there = !limits.missing.contains(&t.name);
+        there && limits.closes(t).is_none() && crate::tools::listed(t, workshop)
+    };
     for tool in TOOLS.iter().filter(open) {
         text.push_str(&format!(
             "- {}({}): {}\n",
@@ -71,6 +81,7 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          Keep what you say short: at most three sentences of plain text, no lists, no Markdown, \
          no emoji.\n",
     );
+    text.push_str(&crate::offer::told(limits));
     text.push_str(EXAMPLES);
     if workshop {
         text.push_str(WORKSHOP_RULES);
@@ -129,6 +140,12 @@ fn short_form(object: &Object) -> Option<Call> {
 
 /// What the model's answer means; `None` when it kept to no form.
 pub fn read(answer: &str) -> Option<Move> {
+    // a model that thinks aloud all the same: what it thought is no answer, and a tool named
+    // there is not used
+    let answer = answer.rsplit("</think>").next()?;
+    if answer.contains("<think>") {
+        return None;
+    }
     let start = answer.find('{')?;
     let end = answer.rfind('}')?;
     let object: Object = serde_json::from_str(answer.get(start..=end)?).ok()?;
@@ -195,6 +212,19 @@ mod tests {
         let on = read("{\"tool\":\"wifi\",\"args\":{\"on\":true}}").unwrap();
         assert_eq!(on, Move::Use(Call::new("wifi", &[("on", "true")])));
         assert_eq!(read("{\"say\":\"done\"}"), Some(Move::Say("done".into())));
+    }
+
+    /// Thinking aloud before the answer (a model whose thinking cannot be switched off): only
+    /// what stands after it counts, never a tool it merely thought about.
+    #[test]
+    fn what_a_model_thinks_aloud_is_no_answer() {
+        let thought = "<think>maybe {\"tool\":\"power_off\"}</think>\n{\"say\":\"hi\"}";
+        assert_eq!(read(thought), Some(Move::Say("hi".into())));
+        // the opening line was part of the prompt: only the end is in the answer
+        let half = "maybe {\"tool\":\"power_off\"}</think>{\"say\":\"hi\"}";
+        assert_eq!(read(half), Some(Move::Say("hi".into())));
+        // cut off while it still thought
+        assert_eq!(read("<think>maybe {\"tool\":\"power_off\"}"), None);
     }
 
     #[test]

@@ -494,7 +494,9 @@ Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K
 Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tippen, Enter oder „Senden“. Du siehst jeden Schritt (welcher Bereich, was getan, Ergebnis) und die Antwort; „Stopp“ oder Esc beendet das Warten. Die Reiter „Automatisch · Nur antworten · Erledigen“ sagen, wie die Anfrage gemeint ist.
 
 - Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, den Store bei einer App öffnen (installieren und entfernen tust du dort selbst), Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Mitteilungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
-- Gefährliches (Neustart, Ausschalten, Abmelden, Löschen) bestätigst du vorher im Systemfenster.
+- Ein PDF liest und durchsucht er, ohne es zu öffnen („Worum geht es in files://documents/angebot.pdf?“), und öffnet es an einer Seite.
+- Gefährliches (Neustart, Ausschalten, Abmelden, Löschen, ein Dokument ändern) bestätigst du vorher im Systemfenster.
+- Antwortet das Sprachmodell nicht, sagt er dir den Grund: Datei fehlt oder beschädigt, zu wenig Speicher, Akku fast leer, ausgefallen (dann startet es von selbst neu).
 - Er denkt mit dem Sprachmodell dieses Geräts, mit dem Modell eines gekoppelten Geräts oder mit einem Cloud-Modell, wenn du es einrichtest. Ohne Modell versteht er feste Befehle (eine App öffnen, Lautstärke, stumm, WLAN an/aus, Bildschirmfoto, sperren, meine Geräte) und beantwortet Fragen aus diesem Handbuch.
 - Inkognito (Schalter im Blatt oder Super+Umschalt+P): nichts wird gespeichert, kein Modell bekommt ein Wort, der Bildschirm wird nicht gesehen.
 

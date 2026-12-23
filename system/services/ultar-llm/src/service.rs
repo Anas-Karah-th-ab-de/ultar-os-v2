@@ -25,13 +25,54 @@ pub enum Event {
     Started { model: String },
     Text(String),
     Done(Stats),
-    Error { code: u16, msg: String },
+    Error(Fault),
+}
+
+/// Warum es keine Antwort gibt: HTTP-Status, ein festes Wort für Programme (`error.reason`,
+/// OFFEN-PLAN 5.1e; die Brücke zum Bus macht daraus einen Satz für die Person) und Text fürs
+/// Protokoll.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Fault {
+    pub code: u16,
+    /// `missing`, `damaged`, `memory`, `resting`, `too_long`, `request` oder `engine`
+    pub reason: &'static str,
+    pub msg: String,
+}
+
+impl Fault {
+    pub fn new(code: u16, reason: &'static str, msg: impl Into<String>) -> Self {
+        Fault {
+            code,
+            reason,
+            msg: msg.into(),
+        }
+    }
+
+    /// Was beim Rechnen einer Antwort schiefging.
+    fn of_run(msg: String) -> Self {
+        if msg.starts_with("Prompt zu lang") {
+            Fault::new(400, "too_long", msg)
+        } else {
+            Fault::new(500, "engine", msg)
+        }
+    }
+
+    #[cfg(any(feature = "llama", feature = "infer"))]
+    /// Was beim Laden schiefging: kein Platz für den Kontext, sonst taugt die Datei nicht.
+    fn of_load(msg: String) -> Self {
+        let reason = if msg.starts_with("Kontext anlegen") {
+            "memory"
+        } else {
+            "damaged"
+        };
+        Fault::new(503, reason, msg)
+    }
 }
 
 enum Cmd {
     Job(Job),
     Unload(Sender<()>),
-    Load(Option<String>, Sender<Result<ModelInfo, String>>),
+    Load(Option<String>, Sender<Result<ModelInfo, Fault>>),
 }
 
 #[derive(Clone, Debug, Default, Serialize)]
@@ -112,10 +153,8 @@ impl Handle {
     pub fn submit(&self, job: Job) {
         self.state.lock().unwrap().queued += 1;
         if let Err(mpsc::SendError(Cmd::Job(j))) = self.tx.send(Cmd::Job(job)) {
-            let _ = j.events.send(Event::Error {
-                code: 500,
-                msg: "Dienst beendet".into(),
-            });
+            let ended = Fault::new(500, "engine", "Dienst beendet");
+            let _ = j.events.send(Event::Error(ended));
         }
     }
 
@@ -127,12 +166,13 @@ impl Handle {
         }
     }
 
-    pub fn load(&self, model: Option<String>) -> Result<ModelInfo, String> {
+    pub fn load(&self, model: Option<String>) -> Result<ModelInfo, Fault> {
+        let ended = || Fault::new(500, "engine", "Dienst beendet");
         let (t, r) = mpsc::channel();
         self.tx
             .send(Cmd::Load(model, t))
-            .map_err(|_| "Dienst beendet".to_string())?;
-        r.recv().map_err(|_| "Dienst beendet".to_string())?
+            .map_err(|_| ended())?;
+        r.recv().map_err(|_| ended())?
     }
 
     pub fn models(&self) -> Vec<ModelFile> {
@@ -152,7 +192,7 @@ impl Handle {
 }
 
 /// Modell zur Anfrage finden: Kennung oder Dateipfad; "", "local", "default" und Unbekanntes → Standard.
-fn resolve(c: &Config, p: &Profile, want: Option<&str>) -> Result<ModelFile, String> {
+fn resolve(c: &Config, p: &Profile, want: Option<&str>) -> Result<ModelFile, Fault> {
     if let Some(w) = want.filter(|w| !w.is_empty() && !matches!(*w, "local" | "default" | "ultar"))
     {
         if c.model.starts_with("mock:") {
@@ -170,27 +210,55 @@ fn resolve(c: &Config, p: &Profile, want: Option<&str>) -> Result<ModelFile, Str
         }
     }
     config::pick_model(c, p.mem_total).ok_or_else(|| {
-        format!(
+        let msg = format!(
             "kein Modell gefunden (.gguf in {})",
             c.model_dirs.join(", ")
-        )
+        );
+        Fault::new(503, "missing", msg)
     })
 }
 
-fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, String> {
-    if m.path.starts_with("mock:") {
-        return Ok(Box::new(crate::engine::Mock { n_ctx: c.ctx }));
+/// Die Datei ist da und sieht nach einem Modell aus (GGUF-Kennung) – vor dem Rechenkern
+/// geprüft, damit „weg“ und „beschädigt“ in jedem Bau gleich gemeldet werden.
+fn check_file(path: &str) -> Result<(), Fault> {
+    use std::io::Read;
+    let read = std::fs::File::open(path).and_then(|mut f| {
+        let mut magic = [0u8; 4];
+        f.read_exact(&mut magic).map(|()| magic)
+    });
+    match read {
+        Ok(magic) if &magic == b"GGUF" => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            Err(Fault::new(503, "missing", format!("{path}: {e}")))
+        }
+        Ok(_) => {
+            let msg = format!("{path}: keine Modelldatei (GGUF)");
+            Err(Fault::new(503, "damaged", msg))
+        }
+        Err(e) => Err(Fault::new(503, "damaged", format!("{path}: {e}"))),
     }
+}
+
+fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, Fault> {
+    if m.path.starts_with("mock:") {
+        let word_time = Duration::from_millis(if m.path == "mock:slow" { 100 } else { 0 });
+        return Ok(Box::new(crate::engine::Mock {
+            n_ctx: c.ctx,
+            word_time,
+        }));
+    }
+    check_file(&m.path)?;
     // Speicher prüfen: Modell (per mmap) + Kontext + Reserve müssen hineinpassen
     let avail = platform::mem_available();
     let need = m.bytes + c.mem_reserve_mb * 1024 * 1024;
     if avail > 0 && need > avail + platform::meminfo("Cached") / 2 {
-        return Err(format!(
+        let msg = format!(
             "zu wenig freier Speicher: Modell {} MB + Reserve {} MB, frei {} MB",
             m.bytes >> 20,
             c.mem_reserve_mb,
             avail >> 20
-        ));
+        );
+        return Err(Fault::new(503, "memory", msg));
     }
     #[cfg(feature = "infer")]
     let fits = crate::infer::fits(&m.path);
@@ -204,21 +272,22 @@ fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, String> {
                 Err(e) if fallback => {
                     eprintln!("ultar-llm: Rechenkern infer: {e} – weiter mit llama.cpp")
                 }
-                Err(e) => return Err(e),
+                Err(e) => return Err(Fault::of_load(e)),
             }
             #[cfg(not(feature = "infer"))]
             let _ = fallback;
         }
         Pick::Llama => {}
-        Pick::Refuse(e) => return Err(e),
+        Pick::Refuse(e) => return Err(Fault::new(503, "engine", e)),
     }
     #[cfg(feature = "llama")]
     {
-        crate::llama::open(c, &m.id, &m.path)
+        crate::llama::open(c, &m.id, &m.path).map_err(Fault::of_load)
     }
     #[cfg(not(feature = "llama"))]
     {
-        Err("ohne Rechenkern gebaut (Feature llama)".into())
+        let msg = "ohne Rechenkern gebaut (Feature llama)";
+        Err(Fault::new(503, "engine", msg))
     }
 }
 
@@ -318,15 +387,13 @@ fn worker(rx: Receiver<Cmd>, c: Arc<Config>, p: Arc<Profile>, state: Arc<Mutex<S
                         s.state = "idle".into();
                         s.model = None;
                     });
-                    let _ = job.events.send(Event::Error {
-                        code: 503,
-                        msg: why,
-                    });
+                    let resting = Fault::new(503, "resting", why);
+                    let _ = job.events.send(Event::Error(resting));
                     continue;
                 }
                 if let Err(e) = ensure(&c, &p, &mut sess, job.model.as_deref(), &state) {
-                    set(&|s| s.last_error = Some(e.clone()));
-                    let _ = job.events.send(Event::Error { code: 503, msg: e });
+                    set(&|s| s.last_error = Some(e.msg.clone()));
+                    let _ = job.events.send(Event::Error(e));
                     continue;
                 }
                 let (s, mf) = sess.as_mut().unwrap();
@@ -337,7 +404,8 @@ fn worker(rx: Receiver<Cmd>, c: Arc<Config>, p: Arc<Profile>, state: Arc<Mutex<S
                 let prompt = match prompt {
                     Ok(x) => x,
                     Err(e) => {
-                        let _ = job.events.send(Event::Error { code: 400, msg: e });
+                        let fault = Fault::new(400, "request", e);
+                        let _ = job.events.send(Event::Error(fault));
                         continue;
                     }
                 };
@@ -349,13 +417,19 @@ fn worker(rx: Receiver<Cmd>, c: Arc<Config>, p: Arc<Profile>, state: Arc<Mutex<S
                     Input::Text(_) => Vec::new(),
                 };
                 if !images.is_empty() && !s.vision() {
-                    let _ = job.events.send(Event::Error { code: 400, msg: format!("model {} cannot see images – install a vision model with its mmproj file (ultar-llm recommend)", mf.id) });
+                    let msg = format!("model {} cannot see images – install a vision model with its mmproj file (ultar-llm recommend)", mf.id);
+                    let fault = Fault::new(400, "request", msg);
+                    let _ = job.events.send(Event::Error(fault));
+                    continue;
+                }
+                let started = Event::Started {
+                    model: mf.id.clone(),
+                };
+                // der Fragende ist schon weg (beim Laden angehalten): nichts rechnen
+                if job.events.send(started).is_err() {
                     continue;
                 }
                 set(&|s| s.state = "busy".into());
-                let _ = job.events.send(Event::Started {
-                    model: mf.id.clone(),
-                });
                 let ev = job.events.clone();
                 let r = if images.is_empty() {
                     s.generate(&prompt, &job.params, &mut |t| {
@@ -385,12 +459,7 @@ fn worker(rx: Receiver<Cmd>, c: Arc<Config>, p: Arc<Profile>, state: Arc<Mutex<S
                     }
                     Err(e) => {
                         set(&|s| s.last_error = Some(e.clone()));
-                        let code = if e.starts_with("Prompt zu lang") {
-                            400
-                        } else {
-                            500
-                        };
-                        let _ = job.events.send(Event::Error { code, msg: e });
+                        let _ = job.events.send(Event::Error(Fault::of_run(e)));
                     }
                 }
                 set(&|s| s.state = "ready".into());
@@ -406,7 +475,7 @@ fn ensure(
     sess: &mut Option<(Box<dyn Session>, ModelFile)>,
     want: Option<&str>,
     state: &Mutex<State>,
-) -> Result<(), String> {
+) -> Result<(), Fault> {
     let m = resolve(c, p, want)?;
     if let Some((_, cur)) = sess {
         if cur.path == m.path {
@@ -432,7 +501,7 @@ fn ensure(
         Err(e) => {
             let mut s = state.lock().unwrap();
             s.state = "idle".into();
-            s.last_error = Some(e.clone());
+            s.last_error = Some(e.msg.clone());
             Err(e)
         }
     }

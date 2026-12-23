@@ -167,6 +167,7 @@ fn picked(world: &Shared, uri: &str, bytes: Vec<u8>) {
             path: format!("/data/ultar/areas/{}", uri.trim_start_matches("files://")),
             name: "x".into(),
         }),
+        replace: false,
     });
 }
 
@@ -222,6 +223,7 @@ fn a_picture_is_chosen_in_files_checked_and_made_small() {
     world.borrow_mut().system.picker.answers.push(Picked {
         ticket,
         choice: None,
+        replace: false,
     });
     app.poll().expect("poll");
     assert_eq!(log(&world).len(), calls);

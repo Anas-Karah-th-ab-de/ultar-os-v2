@@ -49,6 +49,7 @@ pub const S_IFDIR: u32 = 0o040000;
 const S_IFCHR: u32 = 0o020000;
 const S_IFBLK: u32 = 0o060000;
 const STICKY: u32 = 0o1000;
+const SET_GID: u32 = 0o2000;
 /// Read permission.
 pub const R: u32 = 4;
 /// Write permission.
@@ -244,7 +245,10 @@ pub fn standard_dirs() {
 }
 
 /// A process created the entry at `path`: type `kind`, permission bits `mode & ~umask` (links:
-/// `0777`), owned by the creator's effective ids.
+/// `0777`), owned by the creator's effective ids – below a folder with the set-group-id bit by that
+/// folder's group, and a new folder there carries the bit on (Linux; the person's file areas, whose
+/// files every app with the area reads and writes: `docs/integration/ultar-launcher.md`). The bit on a
+/// folder gives nobody an identity, so a cell inherits it although it can set none itself.
 pub fn created(path: &str, kind: u32, mode: u32) {
     if exempt(path) {
         return;
@@ -253,7 +257,11 @@ pub fn created(path: &str, kind: u32, mode: u32) {
     let cred = at(path, &cred);
     let ids = if may_set_ids() { 0o7777 } else { 0o1777 };
     let perm = if kind == S_IFLNK { 0o777 } else { mode & ids & !umask };
-    store(path, Attr { mode: kind | perm, uid: cred.euid(), gid: cred.egid() });
+    let (gid, carried) = match of(&parent(path)) {
+        Some(dir) if dir.mode & SET_GID != 0 => (dir.gid, if kind == S_IFDIR { SET_GID } else { 0 }),
+        _ => (cred.egid(), 0),
+    };
+    store(path, Attr { mode: kind | perm | carried, uid: cred.euid(), gid });
 }
 
 /// The entry at `path` is gone.

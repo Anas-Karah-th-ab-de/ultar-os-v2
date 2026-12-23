@@ -128,6 +128,10 @@ impl App {
         if self.done {
             return;
         }
+        // the only way here with a file that is there is the answer "Replace"
+        let replace = loc
+            .as_ref()
+            .is_some_and(|loc| crate::pick::replaces(&self.state, loc));
         let choice = match &loc {
             Some(loc) => {
                 let shown = match &loc.area {
@@ -147,6 +151,7 @@ impl App {
         let answer = ultar_bus::messages::filepick::Picked {
             ticket: pick.ticket,
             choice,
+            replace,
         };
         match self.ports.pick.picked(answer) {
             Ok(()) => self.done = true,

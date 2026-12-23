@@ -74,7 +74,9 @@ Bitmaps die Suchen angesehen haben.
 (`spool_finish`) nur im Speicher belegt (`Ext4::reserved`, Liste von Läufen): `alloc_blocks_mode(n, false)` sucht
 freie Bits an der Bitmap vorbei an diesen Läufen und schreibt nichts auf die Platte; `space()` zieht die Reservierung
 vom freien Platz ab. Erst `spool_inode` markiert die Läufe (`commit_runs`) und schreibt danach den Extent-Baum; ein
-Abbruch (`spool_abort`) gibt nur die Reservierung zurück. Vorher markierte jedes Stück seine Blöcke sofort: ein
+Abbruch (`spool_abort`) gibt nur die Reservierung zurück – seit 23.12.2026 auch dann, wenn die letzten Stücke
+keinen Platz fanden (`ofile.rs` `finish` verwarf den Spool vorher ohne Rückgabe: nach einem zu großen Schreibvorgang
+fehlte der ganze Platz bis zum Neustart, QEMU 510 von 512 MiB; Prüfung `apps-funktion.sh`, Teil „voll“). Vorher markierte jedes Stück seine Blöcke sofort: ein
 Neustart mitten im Schreiben ließ sie belegt ohne Besitzer (Gerät 11.12., HW-3 I2: 193 GiB, `e2fsck`
 „Block bitmap differences“, danach `ENOSPC`). Ein Stopp vor dem Abschluss lässt jetzt nichts auf der Platte zurück;
 eine Partition mit altem Rest braucht einmal `e2fsck -fy`.

@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -33,7 +33,7 @@ cell of a program nobody looks at. Rules: `docs/APP-RULES.md` §1.2 / §3; histo
 | own memory group | `<group_root>/apps/<app>`: `memory.max`, `pids.max` from the manifest's `[limits]`, filled and capped by the profile; stage 1 moves itself in before anything else | `plan.rs` (via `ultar_init::groups`) |
 | cell | mount + pid namespaces (+ net without the `network` permission, + ipc where the kernel has it); a 1 MiB tmpfs root holding only mount points; `system_view` read-only (nosuid, nodev); data dir at `/data` (rw, **noexec**); private `/tmp` (tmpfs **nosuid,nodev,noexec**, `0700`, owned by the app, size from the profile; every tmpfs of the cell is noexec – review L-2; the Ultar kernel ignores `noexec`, see Open); own `/proc`; `/dev`: only `null zero full random urandom` bound (Linux) or the kernel's device tree (Ultar: raw devices need `raw_device`); `shares` read-only (socket dirs, e.g. the compositor); `pivot_root`, old root detached, root remounted read-only | `cell/view.rs` |
 | user database | only a native app granted `network` (Tor in the browser asks who it is): the cell's own `/etc/passwd` and `/etc/group` (`root`, `nobody`, `app` with its ids, mode 0644); jobs and apps from other systems get no `/etc`. Mount points of the cell root are made `0755` whatever the umask (the launcher runs with 077; a 0700 `/etc` hid the files – CI/QEMU 10.12.2026, `apps-e2e.sh` with `APPS_ONLY=browser`, ALLES OK) | `cell/view.rs`, `CellPlan::user_db` |
-| identity and rights | `setgroups([])`, gid, uid (read back); `RLIMIT_NPROC` = `pids`, no core dumps, umask 077, `no_new_privs`; **all** Ultar kernel rights dropped (profile allows none; read back); Linux: uid ≠ 0 clears capabilities | `cell/stage.rs` |
+| identity and rights | `setgroups([])`, gid, uid (read back); `RLIMIT_NPROC` = `pids`, no core dumps, umask 077 (007 for an app with file areas), `no_new_privs`; **all** Ultar kernel rights dropped (profile allows none; read back); Linux: uid ≠ 0 clears capabilities | `cell/stage.rs` |
 | permissions | exactly what the signed manifest declares ∩ what the profile may grant ∩ what was granted | `perm.rs`, `profile.rs` |
 
 Profiles (decided by **who signed the package**, never by the app): key in `system_keys` → `app.system` (all
@@ -108,7 +108,10 @@ and a revoke stops the app (a connected client keeps the rights of its `Hello`).
   and re-reads the map when it changed (`ultar-busd/src/apps.rs`: ids outside the range, `system.*`/`app.shared`
   names, a foreign or writable file → nobody). The policy then applies per app id (`app.settings`, `app.files`,
   `app.store`, `app.phone`, `app.km-code-craft.appbuilder`, plus `app.*`); an app without declarations has
-  neither the socket nor a line. Limit: the manifest's `bus` list is a declaration, the policy is the
+  neither the socket nor a line. The test `tests/app_manifests.rs`
+  `what_the_policy_gives_an_app_its_manifest_declares` keeps the two together (2026-12-23: editor, PDF reader,
+  documents and media declared nothing and had no bus at all – "Open", "Save as", printing and signing did
+  nothing). Limit: the manifest's `bus` list is a declaration, the policy is the
   rule – policy rules are written by hand, not generated from `bus` ∩ grants (store apps get only `app.*`).
 
 ### Wiring
@@ -388,8 +391,12 @@ uninstall APP [--keep-data]` (messages ar/en/de; exit 0 / 1 refused / 2 usage).
 
 * **File areas – system apps** (`areas.rs`): `home documents downloads media-* desktop trash` of a system app's
   manifest are bound at `/areas/<name>` (rw noexec for `:rw`), `ULTAR_AREAS=/areas`, the app gets the group
-  `userfiles` (`ids.toml`), the directories below `areas_root` are `0770` launcher:userfiles. Open: store apps (need
-  the user's choice per area), files of one app are `0600` (umask 077) for the others. The drives area
+  `userfiles` (`ids.toml`), the directories below `areas_root` are `2770` launcher:userfiles. What an app makes there belongs to the
+  files group (set-group-id folder) and is `0660`/`2770` (umask 007 in the cell of an app with areas), so every app
+  with the area works on it; at its start the launcher opens what older versions left closed (`areas::share`:
+  folders and files with one name only, no link followed). Until 2026-12-23 each app's files were `0600`: a note
+  the editor saved could not be copied in Files (QEMU, `apps-funktion.sh`). An app's own data stays `0700`. Open: store
+  apps (need the user's choice per area). The drives area
   `removable` is the kernel's `/media` at `/areas/removable`: writable for `removable:rw`
   (`areas::drives_writable`, 21.12.2026, OFFEN-PLAN 9.9d; the kernel writes only removable drives,
   `kernel-fat-schreiben.md`), read-only otherwise.
@@ -678,6 +685,15 @@ Tests in the tree (not run again on 2026-12-05):
   search – `vmware.md`, OFFEN-PLAN 11.18; green in CI since 2026-12-11, run 48672240331). Since 2026-12-11 the
   driver first checks the revoked keys (section "Revoked keys"; `APPTEST: WIDERRUF OK …`, required by the
   script).
+* The apps used as a person uses them, same image and services plus the settings and the task service and an ext4
+  data disk (`tools/kern-test/apps-funktion.sh`, host `apps-funktion.py`, driver `appstest --konsole`, probe
+  `examples/appsprobe.rs`; in `ci.sh` after `apps-e2e.sh`): emulated USB keyboard and tablet, the screen read with
+  tesseract, every claim checked in the files and processes from outside the cell. Parts: `funktion` (each app's
+  work), `kaputt` (damaged files), `voll` (partition full while saving and copying), `absturz` (SIGSEGV and SIGKILL:
+  no process, mount, group or window left, the app starts again), `speicher` (at rest, and 50 × open and close),
+  `neustart` (second start over the same disk), `rechte` (each app's manifest with the probe as its program:
+  areas, foreign places, network, bus calls, processes, user – against manifest and policy). Not in this run: WebKit's
+  engine (the image has the reader engine only: no downloads), drives, camera, telephony, the mesh, a Store catalogue.
 * Device (Beelink, image `634cfaa4`, 2026-12-05): `tests/jobs.rs` 10 of 10 with `--test-threads=1`, 3 of 10 in
   parallel (`StartFailed` / `Platform(Groups)`, unexplained); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives

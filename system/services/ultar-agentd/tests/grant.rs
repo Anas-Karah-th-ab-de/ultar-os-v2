@@ -83,7 +83,11 @@ fn serve(world: &World, seen: &Arc<Seen>) {
                 script.remove(0).to_owned()
             };
             let ok = !text.is_empty();
-            let _ = request.reply(&Completion { ok, text });
+            let _ = request.reply(&Completion {
+                ok,
+                text,
+                ..Completion::default()
+            });
         }
     });
     let s = seen.clone();

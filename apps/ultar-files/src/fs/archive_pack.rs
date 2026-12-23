@@ -97,7 +97,7 @@ pub fn pack(job: &mut Job<'_>, fs: &Fs, sources: &[Loc], folder: &Loc, name: &st
         let part = folder.child(&format!(".{name}.part"))?;
         let dir = fs.dir(folder)?;
         let part_name = part.name().unwrap_or_default().to_owned();
-        let output = Fs::create_in(&dir, &part_name, 0o644)?;
+        let output = Fs::create_in(&dir, &part_name, 0o664)?;
         let mut pack = Pack {
             job,
             fs,
