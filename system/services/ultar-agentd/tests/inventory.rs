@@ -54,7 +54,8 @@ const LINES: [Line; 81] = [
     ("send_text", &[("number", "+4915112345678"), ("text", "hello")], C("call.text")),
     ("flows", &[], Own),
     ("flow_save", &[("name", "Quiet"), ("when", "manual"), ("steps", "mute on=true")], Own),
-    ("flow_run", &[("name", "Quiet")], Own),
+    // its one step (`mute`) reaches the sound service
+    ("flow_run", &[("name", "Quiet")], C("audio.set_mute")),
     ("flow_delete", &[("name", "Quiet")], Own),
     ("check_project", &[("project", APP)], C("appbuilder.check_project")),
     ("build_package", &[("project", APP)], C("appbuilder.build_package")),
@@ -312,8 +313,7 @@ fn every_tool_is_connected_and_allowed_by_the_shipped_policy() {
                 Own => {
                     let (outcome, told) = done.unwrap();
                     assert_eq!(outcome, StepOutcome::Done, "{}: {told}", line.0);
-                    // a flow runs the helper's own tools, nothing else calls anybody
-                    assert!(calls.is_empty() || line.0 == "flow_run", "{}: {calls:?}", line.0);
+                    assert!(calls.is_empty(), "{}: {calls:?}", line.0);
                 }
                 Loop => {}
             }
