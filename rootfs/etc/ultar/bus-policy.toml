@@ -870,9 +870,20 @@ register = ["sheet"]
 identity = "app.doc"
 register = ["doc"]
 
+# Looking something up in the internet (OFFEN-PLAN 5.3c): the browser's own program offers `web`
+# from its cell, always through Tor; the helper, nobody else, calls it – a dangerous tool: the
+# person sees the exact words in the system dialog and says yes every single time.
+[[rule]]
+identity = "app.browser"
+register = ["web"]
+
 [[rule]]
 identity = "system.agentd"
-call     = ["pdf.look", "sheet.look", "sheet.change", "doc.look", "doc.change"]
+call     = ["web.lookup"]
+
+[[rule]]
+identity = "system.agentd"
+call     = ["pdf.look", "pdf.find", "sheet.look", "sheet.change", "doc.look", "doc.change"]
 
 # The broker itself needs no rule: it is not a client of the bus.
 

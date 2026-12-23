@@ -310,6 +310,9 @@ impl BusTools<'_> {
         if let Some(refused) = self.docs_before_dialog(tool.name, call) {
             return Err(refused);
         }
+        if let Some(why) = crate::toolbox_find::refused(tool.name, call) {
+            return Err(done(false, why));
+        }
         if let Some(why) = self.memory_refuses(tool.name, call) {
             return Err(done(false, why));
         }
@@ -418,7 +421,8 @@ impl BusTools<'_> {
             .or_else(|| self.run_store(name, call))
             .or_else(|| self.run_appbuilder(name, call))
             .or_else(|| self.run_codewerk(name, call))
-            .or_else(|| self.run_docs(name, call));
+            .or_else(|| self.run_docs(name, call))
+            .or_else(|| self.run_find(name, call));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))
     }
 

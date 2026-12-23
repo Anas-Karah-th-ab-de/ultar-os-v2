@@ -15,7 +15,7 @@ use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::doc_actions::{DOC, PDF, SHEET};
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::power::PowerActions;
-use ultar_bus::messages::{appbuilder, codewerk, office};
+use ultar_bus::messages::{appbuilder, codewerk, office, web_lookup};
 use ultar_bus::{Client, Topic, TypedSubscription};
 
 /// What a tool needs to be able to work at all.
@@ -40,7 +40,8 @@ fn needs(tool: &str) -> Needs {
         "office_tools" | "office_read" | "office_change" => Needs::App(&[office::APP]),
         "file_open" => Needs::App(&[PDF, SHEET, DOC, office::APP]),
         "file_read" => Needs::App(&[PDF, SHEET, DOC]),
-        "file_search" => Needs::App(&[PDF]),
+        "file_search" | "find_documents" => Needs::App(&[PDF]),
+        "web_lookup" => Needs::App(&[web_lookup::APP]),
         "sheet_write" | "sheet_add" => Needs::App(&[SHEET]),
         "doc_insert" | "doc_replace" => Needs::App(&[DOC]),
         "store_show" => Needs::App(&["store"]),

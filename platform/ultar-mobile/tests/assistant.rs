@@ -160,8 +160,8 @@ fn the_helpers_words_grow_in_the_sheet() {
     m.status.assistant.question.sent = true;
     assert!(m.status.assistant.question.progress(say("Look at")));
     assert!(m.status.assistant.question.progress(say("Look at the volume")));
-    let a = app(Lang::En, ThemeKind::Dark, m.clone());
-    let ui = &a.built().ui;
+    let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
+    let ui = &*a.ui();
     let (mut shown, mut stack) = (String::new(), vec![ui.root()]);
     while let Some(n) = stack.pop() {
         shown.push_str(&format!("{:?}\n", ui.widget(n)));

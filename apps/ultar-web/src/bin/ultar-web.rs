@@ -295,6 +295,10 @@ fn show<E: WebEngine>(
 }
 
 fn main() -> ExitCode {
+    // looking something up for the helper instead of the window (manifest `[service]`)
+    if ultar_bus::doc_service::wanted() {
+        return ultar_web::lookup::main(std::env::args().skip(1));
+    }
     let Some(args) = parse() else {
         let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]");
         return ExitCode::from(2);

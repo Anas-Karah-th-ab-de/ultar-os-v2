@@ -62,6 +62,8 @@ pub enum Way {
     Look,
     /// The service's `change`: confirmed by the person first.
     Change,
+    /// The service's `find`: words across all documents, none is named; it never writes one.
+    Find,
 }
 
 /// One action of a document app.
@@ -92,13 +94,15 @@ const fn action(
 }
 
 /// Every action, as the manifests name them.
-pub const ACTIONS: [Action; 12] = [
+pub const ACTIONS: [Action; 13] = [
     action(PDF, "open", Way::Window, &[]),
     action(PDF, "go_to_page", Way::Window, &["page"]),
     // the pages the words stand on, with the line around them
     action(PDF, "search", Way::Look, &["words"]),
     // `page`: a page number, a span like 2-4, or empty for the document from its start
     action(PDF, "copy_text", Way::Look, &["page"]),
+    // the passages about the words in all documents of the person, each with where it stands
+    action(PDF, "find_documents", Way::Find, &["words"]),
     action(SHEET, "open", Way::Window, &[]),
     // `range`: A1:C5 or Sheet2!A1:C5; empty: the names of the sheets
     action(SHEET, "read_range", Way::Look, &["range"]),
@@ -207,6 +211,38 @@ impl Told {
     }
 }
 
+/// `pdf.find` – words across all documents in the person's areas (OFFEN-PLAN 5.3c). The text of
+/// the answer names each passage's source on a line of its own, `[1] files://… · <place>` (page,
+/// paragraph `¶n` or sheet); every line of a document is indented below it ([`sources`]).
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct FindDocuments {
+    /// What to look for.
+    pub words: String,
+}
+
+impl Message for FindDocuments {
+    const VERSION: u16 = 1;
+}
+
+impl Call for FindDocuments {
+    const SERVICE: &'static str = PDF;
+    const METHOD: &'static str = "find";
+    type Reply = Told;
+}
+
+/// The sources an answer of [`FindDocuments`] (or [`super::web_lookup::Lookup`]) names: number,
+/// address and place (of a web page: its title).
+pub fn sources(told: &str) -> Vec<(u32, &str, &str)> {
+    let source = |line| {
+        let (number, rest) = str::strip_prefix(line, "[")?.split_once("] ")?;
+        let (address, place) = rest.split_once(" · ")?;
+        let web = address.starts_with("https://") && !address.contains(char::is_whitespace);
+        let named = web || (!address.is_empty() && super::office::place_ok(address));
+        named.then_some((number.parse().ok()?, address, place))
+    };
+    told.lines().filter_map(source).collect()
+}
+
 impl Message for Told {
     const VERSION: u16 = 1;
 }
@@ -275,6 +311,16 @@ mod tests {
         }
         // the PDF reader changes nothing
         assert!(!ACTIONS.iter().any(|a| a.app == PDF && a.way == Way::Change));
+    }
+
+    #[test]
+    fn only_lines_of_the_answer_itself_are_sources() {
+        let told = "2 passages:\n[1] files://documents/a%20b.pdf · 3\n    [9] files://documents/x · 1\n\
+                    [2] files://downloads/c.xlsx · Tab · 2\n[3] http://a.b/c · 1\n[4] https://a.b/c · A\n[x] files://a/b · 1\n";
+        let found = sources(told);
+        let first = (1, "files://documents/a%20b.pdf", "3");
+        let second = (2, "files://downloads/c.xlsx", "Tab · 2");
+        assert_eq!(found, [first, second, (4, "https://a.b/c", "A")]);
     }
 
     #[test]

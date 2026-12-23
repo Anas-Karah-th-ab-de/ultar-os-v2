@@ -3,6 +3,7 @@
 
 use crate::audit::Entry;
 use crate::minimal;
+use crate::sources::Sources;
 use crate::model::{self, Move, Thinker};
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
@@ -47,11 +48,13 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 6] = [
+pub const FOREIGN_WORDS: [&str; 8] = [
     "see_screen",
     "office_read",
     "file_read",
     "file_search",
+    "find_documents",
+    "web_lookup",
     "notifications",
     "ask_device",
 ];
@@ -156,6 +159,21 @@ fn checked(words: String, limits: &Limits) -> Text {
     says("agent.says").with(TextArg::Verbatim(words))
 }
 
+/// The answer with where it comes from (OFFEN-PLAN 5.3c): the sources its words name by number,
+/// else everything that was looked at. The list is the helper's own, not the model's words.
+fn sourced(words: String, limits: &Limits, sources: &Sources) -> Text {
+    let Some((key, list)) = sources.named_in(&words) else {
+        return checked(words, limits);
+    };
+    let text = checked(words, limits);
+    Text {
+        key: format!("{}_sources", text.key),
+        ..text
+    }
+    .with(TextArg::Key(key.to_owned()))
+    .with(TextArg::Verbatim(list))
+}
+
 /// What a finished tool call tells the person without further words of a model.
 pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
@@ -231,6 +249,7 @@ pub(crate) fn with_model(
     // request that itself comes from outside (a paired device, S-05) is so from the start
     let nonce = untrusted::nonce();
     let mut tainted = limits.from_outside;
+    let mut sources = Sources::default();
     let mut taken = 0;
     while taken < work.budget {
         taken += 1;
@@ -248,7 +267,7 @@ pub(crate) fn with_model(
             return (!steps.is_empty()).then_some((text, steps));
         };
         match next {
-            Move::Say(text) => return Some((checked(text, limits), steps)),
+            Move::Say(text) => return Some((sourced(text, limits, &sources), steps)),
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
             // the workshop is opened by the work itself, not by a tool of the system
@@ -267,6 +286,11 @@ pub(crate) fn with_model(
                     return Some((result_text(&call, outcome, told), steps));
                 }
                 let (outcome, told) = run(&call, toolbox, limits, &mut steps);
+                let told = if outcome == StepOutcome::Done {
+                    sources.take(&call, told)
+                } else {
+                    told
+                };
                 // some results are the whole answer, in the person's language (a part of
                 // the system that is not on this device): the model is not asked again
                 if let Some(key) = tools::fixed_answer(&told) {

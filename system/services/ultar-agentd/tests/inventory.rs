@@ -166,6 +166,7 @@ const LINES: [Line; 81] = [
         C("settings.set"),
     ),
     ("network_status", &[], T("net.state")),
+    ("web_lookup", &[("words", "x")], C("web.lookup")),
     ("wifi", &[("on", "true")], C("net.set_wifi")),
     ("bluetooth", &[("on", "true")], C("bluetooth.set")),
     ("airplane", &[("on", "true")], C("net.set_airplane")),
@@ -209,6 +210,7 @@ const LINES: [Line; 81] = [
         &[("place", PDF), ("words", "x")],
         C("pdf.look"),
     ),
+    ("find_documents", &[("words", "x")], C("pdf.find")),
     (
         "sheet_write",
         &[("place", XLSX), ("range", "A1"), ("values", "[[1]]")],

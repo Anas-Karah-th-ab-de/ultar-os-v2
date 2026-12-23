@@ -16,6 +16,7 @@
 //! | [`edit`], [`edit_build`], [`look`] | changing the document: highlight, note, signature, form fields, night mode |
 //! | [`action`] | what the helper may do in the window (APP-RULES §9) |
 //! | [`helper`] | what it may do with a file, over the bus (`--helper`) |
+//! | [`library`] | words across all of the person's documents, for the helper |
 //! | [`place`], [`service`] | where a URI lives and the recent files; the mesh report |
 
 #![forbid(unsafe_code)]
@@ -37,6 +38,7 @@ pub mod i18n;
 pub mod input;
 pub mod keys;
 pub mod layout;
+pub mod library;
 pub mod look;
 pub mod paint;
 pub mod place;
