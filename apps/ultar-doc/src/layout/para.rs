@@ -264,7 +264,11 @@ fn fill(toks: &[Tok], avail: f32) -> Vec<(Vec<usize>, bool)> {
         }
         while t.kind == Kind::Word && !cur.is_empty() && w + t.w > avail + 0.5 {
             let parted = |j: &usize| toks[*j].may && toks[*j].kind == Kind::Word;
-            let back = if t.may { None } else { cur.iter().rposition(parted) };
+            let back = if t.may {
+                None
+            } else {
+                cur.iter().rposition(parted)
+            };
             let keep = back.filter(|at| *at > 0).unwrap_or(cur.len());
             let next = cur.split_off(keep);
             w = next.iter().map(|&j| toks[j].w).sum();

@@ -113,7 +113,11 @@ fn the_cameras_microphone_is_taken_back_at_the_sound_server() {
         version: "0.2.0".into(),
         permissions: vec![("network".into(), true)],
     }];
-    ultar_settings::service::system::add_rows(&mut apps, "microphone", &["camera".into(), "gone".into()]);
+    ultar_settings::service::system::add_rows(
+        &mut apps,
+        "microphone",
+        &["camera".into(), "gone".into()],
+    );
     assert_eq!(
         apps.len(),
         1,

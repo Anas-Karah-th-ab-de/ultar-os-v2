@@ -147,7 +147,10 @@ mod tests {
         let page = with(false, "https://example.org/a?b#c", " News\n today ").unwrap();
         assert_eq!(page.url, "https://example.org/a?b#c");
         assert_eq!(page.title, "News  today");
-        assert_eq!(with(false, "http://example.org/", "").unwrap().title, "example.org");
+        assert_eq!(
+            with(false, "http://example.org/", "").unwrap().title,
+            "example.org"
+        );
         assert_eq!(with(true, "https://example.org/", "x"), None, "private");
         for none in [
             "",

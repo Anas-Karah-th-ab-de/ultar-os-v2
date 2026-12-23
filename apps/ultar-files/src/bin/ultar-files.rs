@@ -114,7 +114,10 @@ fn open_window(
             surface: window.window().surface(),
             ticket: ticket.to_owned(),
         };
-        window.client_mut().send(&frame).map_err(|e| e.to_string())?;
+        window
+            .client_mut()
+            .send(&frame)
+            .map_err(|e| e.to_string())?;
     }
     window.set_shortcuts(Some(ultar_files::update::is_shortcut));
     Ok(window)

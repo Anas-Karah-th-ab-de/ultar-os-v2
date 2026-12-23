@@ -368,7 +368,13 @@ fn only_the_helper_has_the_browser_look_something_up() {
     assert!(policy.may_register(&id("app.browser"), "web"));
     assert!(policy.may_call(&id("system.agentd"), "web", "lookup"));
     assert!(!policy.may_call(&id("system.agentd"), "web", "anything"));
-    for other in ["system.mesh", "system.shell", "app.browser", "app.pdf", "app.x"] {
+    for other in [
+        "system.mesh",
+        "system.shell",
+        "app.browser",
+        "app.pdf",
+        "app.x",
+    ] {
         assert!(!policy.may_call(&id(other), "web", "lookup"), "{other}");
         let offers = policy.may_register(&id(other), "web");
         assert_eq!(offers, other == "app.browser", "{other}");

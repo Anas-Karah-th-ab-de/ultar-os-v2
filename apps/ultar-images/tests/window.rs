@@ -385,8 +385,14 @@ fn two_fingers_zoom_around_the_point_between_them_and_one_moves() {
         app.touch(Event::TouchMove { id, pos }).unwrap();
     }
     let after = (app.view().scale(size, area), under(&app));
-    assert!((after.0 / before.0 - 4.0).abs() < 0.05, "{before:?} {after:?}");
-    assert!((after.1 .0 - before.1 .0).abs() < 3.0, "{before:?} {after:?}");
+    assert!(
+        (after.0 / before.0 - 4.0).abs() < 0.05,
+        "{before:?} {after:?}"
+    );
+    assert!(
+        (after.1 .0 - before.1 .0).abs() < 3.0,
+        "{before:?} {after:?}"
+    );
     let (id, pos) = finger(2, 160.0);
     app.touch(Event::TouchUp { id, pos }).unwrap();
     // the finger left moves the picture; the zoom stays

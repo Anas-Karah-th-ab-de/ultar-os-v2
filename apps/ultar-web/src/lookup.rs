@@ -227,7 +227,11 @@ mod tests {
                 let mut buffer = [0u8; 4096];
                 let n = stream.read(&mut buffer).unwrap();
                 let asked = String::from_utf8_lossy(&buffer[..n]).into_owned();
-                let body = if asked.contains("/html/") { FOUND } else { PAGE_HTML };
+                let body = if asked.contains("/html/") {
+                    FOUND
+                } else {
+                    PAGE_HTML
+                };
                 let _ = tx.send(asked);
                 let _ = write!(
                     stream,
@@ -254,11 +258,19 @@ mod tests {
         let told = look_up(&client(true), &results_at, "gold price & more").unwrap();
         let request = asked.recv().unwrap();
         assert!(request.starts_with("GET /html/?q=gold"), "{request}");
-        assert!(!request.contains("& more"), "the words are encoded: {request}");
+        assert!(
+            !request.contains("& more"),
+            "the words are encoded: {request}"
+        );
         assert!(!request.to_ascii_lowercase().contains("cookie:"));
         let found = sources(&told.text);
         let first = (1, "https://example.org/gold?a=1", "Gold price · today");
-        assert_eq!(found, [first, (2, "https://b.example/", "B")], "{}", told.text);
+        assert_eq!(
+            found,
+            [first, (2, "https://b.example/", "B")],
+            "{}",
+            told.text
+        );
         assert!(told.text.contains("    Gold costs 2,000."));
     }
 
@@ -267,7 +279,10 @@ mod tests {
         let page = html::read(PAGE_HTML, "https://example.org/gold");
         let text = page_text("https://example.org/gold", &page);
         assert_eq!(sources(&text), [(1, "https://example.org/gold", "Gold")]);
-        assert!(text.contains("It costs 2,000.") && !text.contains("secret"), "{text}");
+        assert!(
+            text.contains("It costs 2,000.") && !text.contains("secret"),
+            "{text}"
+        );
     }
 
     #[test]

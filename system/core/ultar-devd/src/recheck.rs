@@ -67,7 +67,9 @@ impl<L: DriverLoader, H: HealthCheck, S: ChoiceStore, K: CapabilitySink> DeviceM
                     if *strikes < HEALTH_STRIKES {
                         result.suspect.push(address);
                     } else {
-                        result.changed.push(self.give_up(&address, &driver, failure)?);
+                        result
+                            .changed
+                            .push(self.give_up(&address, &driver, failure)?);
                     }
                 }
             }
@@ -96,7 +98,11 @@ impl<L: DriverLoader, H: HealthCheck, S: ChoiceStore, K: CapabilitySink> DeviceM
         let order: Vec<Candidate> = self
             .candidates_for(&device)
             .into_iter()
-            .filter(|c| self.state.quarantined(&identity, &DriverKey::of(c)).is_none())
+            .filter(|c| {
+                self.state
+                    .quarantined(&identity, &DriverKey::of(c))
+                    .is_none()
+            })
             .collect();
         let end = self.run(address, &order, &mut report)?;
         debug_assert!(end != RunEnd::Active || report.active.as_ref() != Some(&failed));

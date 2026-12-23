@@ -132,7 +132,11 @@ fn the_asking_app_waits_behind_its_picker_and_other_apps_do_not() {
     app.pump(&mut comp);
     app.take();
     // a click into the app's own window: no button for the app, the picker keeps the keys
-    let w = comp.state.windows.iter().find(|w| w.key.surface == a && !w.framed());
+    let w = comp
+        .state
+        .windows
+        .iter()
+        .find(|w| w.key.surface == a && !w.framed());
     let c = w.unwrap().content();
     click(&mut comp, f64::from(c.x + 3), f64::from(c.y + 3));
     key(&mut comp, KEY_A, true);
@@ -140,8 +144,7 @@ fn the_asking_app_waits_behind_its_picker_and_other_apps_do_not() {
     app.pump(&mut comp);
     let events = app.take();
     assert!(
-        !(events.iter())
-            .any(|e| matches!(e, Event::PointerButton { .. } | Event::Key { .. })),
+        !(events.iter()).any(|e| matches!(e, Event::PointerButton { .. } | Event::Key { .. })),
         "{events:?}"
     );
     assert!(got_key(&mut files, &mut comp));
@@ -156,8 +159,19 @@ fn the_asking_app_waits_behind_its_picker_and_other_apps_do_not() {
     // another app works on
     let mut other = Peer::hello_as(&mut comp, OTHER);
     let o = other.window(&mut comp, 7, 0x00ff00);
-    let c = (comp.state.windows.iter().find(|w| w.key.surface == o).unwrap()).content();
-    let i = comp.state.windows.iter().position(|w| w.key.surface == o).unwrap();
+    let c = (comp
+        .state
+        .windows
+        .iter()
+        .find(|w| w.key.surface == o)
+        .unwrap())
+    .content();
+    let i = comp
+        .state
+        .windows
+        .iter()
+        .position(|w| w.key.surface == o)
+        .unwrap();
     let key_o = comp.state.windows[i].key;
     comp.state.focus_window(key_o);
     click(&mut comp, f64::from(c.x + 9), f64::from(c.y + 9));
@@ -167,7 +181,13 @@ fn the_asking_app_waits_behind_its_picker_and_other_apps_do_not() {
     // the choice is made: the app has its keys back
     files.send(&Request::DestroySurface { surface: f });
     files.pump(&mut comp);
-    let key_a = (comp.state.windows.iter().find(|w| w.key.surface == a).unwrap()).key;
+    let key_a = (comp
+        .state
+        .windows
+        .iter()
+        .find(|w| w.key.surface == a)
+        .unwrap())
+    .key;
     comp.state.focus_window(key_a);
     key(&mut comp, KEY_A, true);
     key(&mut comp, KEY_A, false);

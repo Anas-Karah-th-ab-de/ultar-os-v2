@@ -227,7 +227,12 @@ mod tests {
         assert_eq!(s.dialog, Some(Dialog::Failed(FsError::BadArchive, 1)));
         assert!(s.notice.is_none(), "{:?}", s.notice);
         // a damaged record of the trash is still called that
-        job_done(&mut s, JobKind::Restore(vec!["halb.rar".into()]), &report, None);
+        job_done(
+            &mut s,
+            JobKind::Restore(vec!["halb.rar".into()]),
+            &report,
+            None,
+        );
         assert_eq!(s.dialog, Some(Dialog::Failed(FsError::BadRecord, 1)));
     }
 }

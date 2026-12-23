@@ -82,8 +82,6 @@ pub use broker::{
     Broker, BrokerBuilder, BrokerConfig, BrokerEvent, BrokerObserver, BrokerStats, Needs,
     Operation, SocketAccess,
 };
-/// The catalogs, for the parts of the operator lines ([`msg::operator_text`]).
-pub use ultar_i18n as i18n;
 pub use client::{
     Client, ClientOptions, IncomingRequest, Kept, RawEvent, ServiceEndpoint, Subscription,
     TypedSubscription,
@@ -97,3 +95,5 @@ pub use message::{decode, decode_versioned, encode, Call, Message, Text, TextArg
 pub use policy::{Policy, Rule};
 pub use policy_text::{PolicyError, PolicyErrorKind};
 pub use topic::{is_valid_name, is_valid_segment_name, Pattern, MAX_NAME_LEN};
+/// The catalogs, for the parts of the operator lines ([`msg::operator_text`]).
+pub use ultar_i18n as i18n;

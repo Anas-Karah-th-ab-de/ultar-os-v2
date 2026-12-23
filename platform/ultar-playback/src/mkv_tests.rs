@@ -95,7 +95,10 @@ fn the_pictures_of_a_matroska_file_come_in_the_order_of_showing() {
 fn both_text_tracks_become_lines_in_time() {
     let t = tracks(FILE.to_vec());
     assert_eq!(t.len(), 2);
-    assert_eq!((t[0].language.as_str(), t[1].language.as_str()), ("ara", "eng"));
+    assert_eq!(
+        (t[0].language.as_str(), t[1].language.as_str()),
+        ("ara", "eng")
+    );
     let first = [(200, 900, "مرحبا\nبكم"), (1000, 1500, "<i>Second</i>")];
     assert_eq!(seen(&t[0]), first);
     assert_eq!(seen(&t[1]), [(500, 1200, "{\\an8}One,\ntwo")]);
@@ -113,11 +116,14 @@ fn a_webm_file_names_its_codec_and_gives_its_text() {
 
 #[test]
 fn lines_without_a_length_packed_text_and_live_files() {
-    let c = [cluster(1000, &[
-        el(SIMPLE_BLOCK, &block(0, b"one")),
-        el(SIMPLE_BLOCK, &block(500, b"two")),
-        group(600, 100, b""),
-    ])];
+    let c = [cluster(
+        1000,
+        &[
+            el(SIMPLE_BLOCK, &block(0, b"one")),
+            el(SIMPLE_BLOCK, &block(500, b"two")),
+            group(600, 100, b""),
+        ],
+    )];
     let t = tracks(text_file("S_TEXT/UTF8", &[], &c));
     // the next line ends one without a length, the last one ends after five seconds
     assert_eq!(seen(&t[0]), [(1000, 1500, "one"), (1500, 6500, "two")]);

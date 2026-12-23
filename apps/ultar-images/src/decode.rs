@@ -157,7 +157,11 @@ pub fn film(bytes: &[u8]) -> Option<Film> {
         // a file cut in the middle plays what is there
         let Ok(frame) = frame else { break };
         let delay = Duration::from(frame.delay());
-        let delay = if delay < MIN_DELAY { DEFAULT_DELAY } else { delay };
+        let delay = if delay < MIN_DELAY {
+            DEFAULT_DELAY
+        } else {
+            delay
+        };
         let rgba = frame.into_buffer();
         let (width, height) = rgba.dimensions();
         let picture = Picture::new(width, height, rgba.into_raw())?;

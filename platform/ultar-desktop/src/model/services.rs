@@ -375,7 +375,10 @@ mod tests {
         };
         let mut svc = Services::default();
         assert_eq!(svc.brightness_of("eDP-1"), None);
-        svc.displays = vec![output("BOE-1", "edp-1", true), output("DEL-2", "dp-1", false)];
+        svc.displays = vec![
+            output("BOE-1", "edp-1", true),
+            output("DEL-2", "dp-1", false),
+        ];
         assert_eq!(svc.brightness_of("eDP-1").as_deref(), Some("BOE-1"));
         assert_eq!(svc.brightness_of("DP-1"), None);
     }

@@ -7,7 +7,10 @@ fn der_prompt_kommt_in_ganzen_bloecken() {
     assert_eq!(ASK_EVERY % MAXN as usize, 0);
     let all: Vec<_> = pieces(5, 2 * ASK_EVERY + 6).collect();
     let e = ASK_EVERY;
-    assert_eq!(all, [(5, 5 + e), (5 + e, 5 + 2 * e), (5 + 2 * e, 6 + 2 * e)]);
+    assert_eq!(
+        all,
+        [(5, 5 + e), (5 + e, 5 + 2 * e), (5 + 2 * e, 6 + 2 * e)]
+    );
     assert_eq!(pieces(7, 7).count(), 0);
 }
 

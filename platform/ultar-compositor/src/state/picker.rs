@@ -85,7 +85,9 @@ impl State {
     pub(super) fn picker_over(&self, client: ClientId) -> Option<SurfaceKey> {
         let uid = self.uid_of(client).filter(|&uid| uid != 0)?;
         let holds = |w: &&Window| {
-            w.visible() && w.key.client != client && w.picker.as_ref().is_some_and(|p| p.asker == uid)
+            w.visible()
+                && w.key.client != client
+                && w.picker.as_ref().is_some_and(|p| p.asker == uid)
         };
         self.windows.iter().rev().find(holds).map(|w| w.key)
     }

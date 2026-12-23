@@ -25,8 +25,8 @@ pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 
 use crate::chrome::{Chrome, TabView, View};
 use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
-use crate::model::downloads::Downloads;
 use crate::model::bookmarks::Bookmarks;
+use crate::model::downloads::Downloads;
 use crate::model::history::History;
 use crate::model::permissions::SitePermissions;
 use crate::model::settings::Settings;

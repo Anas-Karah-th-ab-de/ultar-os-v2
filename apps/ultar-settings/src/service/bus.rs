@@ -16,11 +16,11 @@ use ultar_bus::messages::audio::AudioState;
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::device_service as dev;
 use ultar_bus::messages::display_service as disp;
+use ultar_bus::messages::launcher::LocalesChanged;
 use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::settings::{
     Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue,
 };
-use ultar_bus::messages::launcher::LocalesChanged;
 use ultar_bus::{BusError, Call, Client, ErrorCode, TypedSubscription};
 
 /// How long a call may take before the app reports it failed.

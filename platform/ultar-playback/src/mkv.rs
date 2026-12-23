@@ -502,7 +502,11 @@ fn ass_text(block: &str) -> Option<String> {
     if ["\\p1", "\\p2", "\\p4"].iter().any(|p| text.contains(p)) {
         return None;
     }
-    Some(text.replace("\\N", "\n").replace("\\n", "\n").replace("\\h", " "))
+    Some(
+        text.replace("\\N", "\n")
+            .replace("\\n", "\n")
+            .replace("\\h", " "),
+    )
 }
 
 /// The text of one block of a text track of the form `codec`.

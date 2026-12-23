@@ -171,7 +171,11 @@ fn a_note_is_placed_with_a_click_and_read_again() {
     click(&mut app, "pdf.edit.remove");
     assert!(!app.edit_asking());
     written(&mut app);
-    assert!(pump_until(&mut app, LIMIT, |a| a.doc.marks.notes.is_empty()));
+    assert!(pump_until(&mut app, LIMIT, |a| a
+        .doc
+        .marks
+        .notes
+        .is_empty()));
     ctrl(&mut app, 'z');
     assert!(pump_until(&mut app, LIMIT, |a| a.doc.marks.notes.len() == 1));
 }
@@ -231,7 +235,10 @@ fn a_radio_button_and_a_list_are_filled_in() {
     click(&mut app, "pdf.edit.apply");
     written(&mut app);
     let kept = |a: &App| a.doc.marks.fields[2].value == "x2";
-    assert!(pump_until(&mut app, LIMIT, kept), "the value, not its label");
+    assert!(
+        pump_until(&mut app, LIMIT, kept),
+        "the value, not its label"
+    );
 }
 
 #[test]
