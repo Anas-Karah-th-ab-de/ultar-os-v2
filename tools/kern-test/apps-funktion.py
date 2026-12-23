@@ -164,17 +164,27 @@ class Machine(vmin.Vm):
 
     def click_text(self, name, phrase):
         _, png = self.picture(name)
-        at = screen_text.find(png, phrase, (0, 0, *self.size))
+        at = (screen_text.find(png, phrase, (0, 0, *self.size))
+              or self.in_rows(png, lambda b: screen_text.find(png, phrase, b)))
         if at is None:
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
         self.click(*at)
+
+    def in_rows(self, png, look):
+        """What `look` finds row by row: tesseract leaves a word out of the whole screen that it reads in its row."""
+        w, h = self.size
+        return next((x for x in (look((0, y, w, min(h, y + 90))) for y in range(0, h - 30, 60)) if x), None)
 
     def click_word(self, name, word, beside=None):
         """Clicks exactly `word` (a button), the one in the row of the word `beside`."""
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
-        hits = [b for w, b, _ in words if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+        def fits(found):
+            return [b for w, b, _ in found
+                    if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+
+        hits = fits(words) or self.in_rows(png, lambda b: fits(screen_text.words(png, b)))
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
