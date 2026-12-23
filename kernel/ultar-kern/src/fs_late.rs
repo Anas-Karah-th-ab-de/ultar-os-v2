@@ -124,6 +124,17 @@ pub fn taken_out(path: &str) -> bool {
     path.starts_with("/media/") && LOST.lock().iter().any(|p| path == p || path.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')))
 }
 
+/// The group of the person's files (`userfiles`, rootfs/etc/ultar/ids.toml): the apps that show them.
+pub const FILES_GROUP: u32 = 836;
+
+/// Whether `path` lies on a removable drive without owners of its own (FAT, exFAT) that the kernel writes:
+/// it belongs to root and the files group, which writes there (`perm::of`). Before 23.12.2026 only root
+/// did, and no app of the person could store anything on a stick.
+pub fn persons_drive(path: &str) -> bool {
+    let below = |p: &str| path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    path.starts_with("/media/") && MOUNTS.lock().iter().any(|(p, m)| matches!(m, Mnt::Rw(_)) && below(p))
+}
+
 /// Mounts `m` at `at`.
 fn put(at: String, m: Mnt) {
     LOST.lock().retain(|p| *p != at);

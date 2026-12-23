@@ -64,6 +64,10 @@ xHCI-Treiber, `BlockDev::gone`), verschwinden seine Einhängungen; Schreiben an 
 im Arbeitsspeicher. Ein Stick hinter einem Treiberprozess (`ultar-usbtreiber`) wird beim Einstecken eingehängt, sein Abziehen
 meldet der Kern noch nicht.
 
+**Rechte.** FAT und exFAT kennen keine Besitzer: auf einem beschreibbaren Wechseldatenträger gehört alles root und der
+Dateigruppe 836, die dort schreibt (`fs::persons_drive`, `perm::of`; seit 23.12.2026, vorher nur root). ext4 behält seine Besitzer.
+`umount` eines Datenträgers, den der Aufrufer nicht erreicht, ist ein Fehler, nicht mehr „erledigt“.
+
 Grenzen: FAT höchstens 4 GiB − 1 je Datei;
 FAT12 wird nicht geschrieben; Umbenennen auf einen vorhandenen Namen lehnt der Treiber ab (der Kern entfernt das
 Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
@@ -91,9 +95,10 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 - Linux 23.12.2026: 8 Tests, neu `a_file_is_read_from_any_byte`, `a_file_grows_piece_by_piece` (während andere Dateien
   entstehen und eine Änderung scheitert), `a_hard_stop_while_a_file_grows_is_put_right` (40 Abbrüche je Art, `fsck`
   ohne Befund, alter oder neuer Inhalt).
-- QEMU/KVM 23.12.2026: @@STICK@@
+- QEMU/KVM 23.12.2026 (server1): `stick-wechsel.sh` „STICK-WECHSEL: ALLES OK“; Auswerfen in der App siehe
+  `ultar-disks.md`. Zu `stick-schreiben.sh` liegt für den Stand mit großen Dateien hier kein Beleg vor.
 
 ## Offen
 
-- siehe OFFEN-PLAN 9.9d – Auswerfen und Formatieren unter dem Ultar-Kern über `volumed`; am Gerät belegen.
+- siehe OFFEN-PLAN 9.9d – Formatieren unter dem Ultar-Kern über `volumed`; am Gerät belegen.
 - siehe OFFEN-PLAN 9.10d – Abziehen hinter einem Treiberprozess; am Gerät.
