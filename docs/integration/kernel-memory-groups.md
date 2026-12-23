@@ -505,9 +505,9 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
   xorshift sequence from `seed`. Forced requests and page faults are never touched (the kernel promises them).
   After the program the console prints `[zuteilfehler] 1/<n> Saat <seed>: <k> von <m> Anfragen verweigert; frei
   vorher … nachher … Seiten; …; Fehlfreigaben …`.
-* **Who can switch it on.** Only the kernel console, which an installed system offers only with developer
-  access (`shell::console_open`); it is in the shipped kernel (no build feature), but no ring-3 code can reach
-  it, and it only makes the marked processes' own calls fail.
+* **Who can switch it on.** Only the console of the test kernel (cargo feature `konsole`, since 23.12.2026); the shipped
+  kernel has neither the console nor the command, no ring-3 code can reach it, and it only makes the marked
+  processes' own calls fail.
 * **The test** (`tools/kern-test/zuteilfehler.sh`, step 5p of `ci.sh`, QEMU TCG 2026-12-06, about 20 s):
   `zuteiltest` (mmap with `MAP_POPULATE`, `mremap`, fork, posix_spawn, execve with 64 KiB of arguments, pipe, Unix
   stream and datagram pairs, UDP and TCP on the loopback, a 256 KiB file, memfd + shared mapping, a thread, epoll

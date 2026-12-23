@@ -12,7 +12,7 @@ Schlüssel, nur wenn er eingeschaltet ist.
 
 - `ultar-sshd` ist reines Rust (russh, russh-sftp, tokio), statisch gebaut und läuft direkt auf dem
   Ultar-Kern (Linux-ABI) – **kein Ubuntu-Bereich, kein OpenSSH**.
-- Den Start macht der Ultar-Kern selbst (`kernel/ultar-kern/src/shell.rs`, Port **2222**), wenn der Zugang
+- Den Start macht der Ultar-Kern selbst (`kernel/ultar-kern/src/start.rs`, Port **2222**), wenn der Zugang
   eingeschaltet ist; die Dienstdatei `entwickler.toml` ist seit 04.12.2026 gestrichen (kein Abbild nahm sie auf). Die früheren
   `sshd.toml` der Server-/Desktop-Ausgabe (OpenSSH aus dem Ubuntu-Bereich) sind entfernt – zwei
   Dienste hätten um denselben Port gestritten.
@@ -148,13 +148,13 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
 * Die Schlüsselliste schreiben der Schalter (Benutzer 850) und der Installer (Besitzer 850); der SSH-Dienst nimmt
   seit 10.12.2026 nur Dateien dieses Besitzers mit 0600 an.
 * **Seit SA-5 (14.12.2026, SECURITY-AUDIT V-15) nicht mehr root:** der Kern startet den Lauscher als Nutzer 850 (Besitzer
-  des Entwicklerordners, `shell.rs` `spawn_hintergrund_als`), Port nur für 850 (`offen 2222 nutzer 850`); Sitzungen laufen
+  des Entwicklerordners, `start.rs` `spawn_hintergrund_als`), Port nur für 850 (`offen 2222 nutzer 850`); Sitzungen laufen
   weiter als 851 (`sitzung.rs` `als()`: Server root oder 850). Ssh-e2e prüft `850 850 308 … ultar-sshd`.
 * **Seit SA-6 (14.12.2026, V-15) begrenzt das Kennungsfenster auch `file_admin`** (`cred::IdWindow::files`, `perm.rs`
   `admin_reaches`): der Lauscher liest und schreibt Einträge von 850 und 851, Geräteknoten (Bildschirm, Eingabe) und
   `/run/ultar`; nur lesend die eigenen Dateien des Abbilds (`/etc/ultar/entwickler*`) und was die Fernsteuerung liest
   (`/data/ultar/screen.png`, `tastatur`, `settings.toml`, `settings/system.toml`) – keine andere Datei von root, einer
-  Person, einer App oder eines anderen Dienstes, auch nicht über `chown` an 851. Das Sitzungsheim `/data/ultar/entwickler-heim` legt deshalb der Kern an (`shell.rs`), bevor er den Lauscher
+  Person, einer App oder eines anderen Dienstes, auch nicht über `chown` an 851. Das Sitzungsheim `/data/ultar/entwickler-heim` legt deshalb der Kern an (`start.rs`), bevor er den Lauscher
   startet. Beleg: `rechtetest` „Dateifenster“ (14 Prüfungen) und `ssh-e2e.sh` 24/24 (QEMU/TCG, 14.12.2026); die
   Fernsteuerung (Bildschirmfoto, Eingabe) ist mit der Grenze **nicht** gelaufen – am Gerät prüfen.
 * **Restrisiko:** der lauschende Prozess verarbeitet Daten vor der Anmeldung mit `kill_any`,
@@ -202,7 +202,7 @@ Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `do
 
 * siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
 * siehe OFFEN-PLAN 7.6a – Seite für die Schlüssel in den Einstellungen; Lauf in QEMU/am Gerät. Einschalten zur Laufzeit startet den
-  Dienst seit 15.12.2026: der Kern sieht alle 2 s nach dem Schalter (`shell.rs` `entwickler_nachsehen`, aus der Prozess- und der
+  Dienst seit 15.12.2026: der Kern sieht alle 2 s nach dem Schalter (`start.rs` `entwickler_nachsehen`, aus der Prozess- und der
   Leerlaufschleife), bis er den Dienst einmal gestartet hat – gleicher Schalter, gleicher versiegelter Ordner, gleiche Rechte wie beim
   Hochfahren; ausgeschaltet und wieder eingeschaltet in derselben Sitzung braucht weiter einen Neustart. Anlass: G1, nach jeder
   Installation blieb Port 2222 bis zum zweiten Start zu (der erste Start schreibt `an` erst nach dem Blick des Kerns).
