@@ -472,6 +472,11 @@ mod tests {
             }
         }
         assert_eq!(take(|_| 0, true), None);
+        // counter-check: read in ascending order, the entry arriving before the last word is the
+        // answer of a device that is not to be trusted
+        let mixed = [0, 0, 0, new[3]];
+        assert!(fresh(&mixed, true));
+        assert_eq!(verdict(&mixed, 70, 1), Verdict::Wrong);
     }
 
     #[test]

@@ -143,6 +143,17 @@ mod tests {
             }
         }
         assert_eq!(stand(0, false).sekunden(), neu);
+        // Gegenprobe: UIP einmal geprüft, dann der Reihe nach gelesen (so las der Kern bis 23.12.2026) mischt
+        let einmal = |nach: usize| {
+            let mut n = 0;
+            let roh = [0u8, 2, 4, 7, 8, 9].map(|reg| {
+                n += 1;
+                if n > nach { NEU[feld(reg)] } else { ALT[feld(reg)] }
+            });
+            umrechnen(roh, H24).unwrap().sekunden()
+        };
+        assert_eq!(einmal(1), alt + 60, "eine Minute vor");
+        assert!((1..6).all(|nach| einmal(nach) != alt && einmal(nach) != neu));
     }
 
     #[test]

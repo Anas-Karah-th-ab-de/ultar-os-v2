@@ -60,7 +60,10 @@ Absturzes je Treiber: Matrix in `integration/treiber-sicherheit.md`. Stufe 3/5 �
 Transaktionen, FLR oder PM-Reset, Prüfung der Rückmeldung, Puffer eines hängenden Geräts behalten, DMA-Stopp mit
 Grund, `EIO` an den Prozess, Aufheben nur eines Sturms nach vollständigem Reset (`integration/pci-griff.md`). Belegt
 in QEMU mit virtio-rng (FLR hinter einem Wurzelport, ohne Reset am Wurzelbus); die anderen Prozess-Treiber laufen mit
-demselben Abbau ihre bisherigen Prüfungen grün (G2 19.12.: `netz-treiber.sh` mit virtio, e1000e, e1000, rtl8139, igb, vmxnet3; `usb-treiber.sh`, `ton-treiber.sh`, `anzeige-treiber.sh`, `platten-treiber.sh`, `iommu-fehler.sh`, `pci-griff.sh` auch mit AMD-Vi; `STAND.md` 1.1g). **Nicht belegt:** ein echtes Gerät, das nach dem Reset
+demselben Abbau ihre bisherigen Prüfungen grün (G2 19.12.: `netz-treiber.sh` mit virtio, e1000e, e1000, rtl8139, igb, vmxnet3; `usb-treiber.sh`, `ton-treiber.sh`, `anzeige-treiber.sh`, `platten-treiber.sh`, `iommu-fehler.sh`, `pci-griff.sh` auch mit AMD-Vi; `STAND.md` 1.1g). Seit 23.12.2026 fährt
+`treiber-recovery.sh` (Kern-CI, Block 2) dieselben Fehler für jede Klasse aus einem Injektor im Testkern: SIGKILL im Leerlauf
+und mitten in der Arbeit, Hänger, Unsinn in allen DMA-Puffern, echte DMA-Fehler, Absturzschleife mit Leckprüfung (Tabelle in
+`integration/treiber-sicherheit.md`; QEMU/KVM, server3). **Nicht belegt:** ein echtes Gerät, das nach dem Reset
 nicht antwortet oder Transaktionen aussteht (in QEMU nicht nachzubilden); PM-Reset an echter Hardware; ein echter
 Fehlersturm am Gerät.
 
