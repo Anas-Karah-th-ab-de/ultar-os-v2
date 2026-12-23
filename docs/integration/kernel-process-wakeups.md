@@ -223,7 +223,7 @@ twice on 2026-12-05 (`docs/STAND.md`); a run of `weckertest` on the device is no
 * OFFEN-PLAN 3.10 – waiting per object, rest: input-node deadline and recheck; measuring the 2026-12-05 changes on the device.
 * OFFEN-PLAN 3.11 – measure the wake IPI rate on the device.
 
-## Every core busy (OFFEN-PLAN K-8, 2026-12-23)
+### Every core busy (K-8, 2026-12-23)
 
 Who sleeps until a point in time, or waits for something that happened meanwhile, becomes ready in a wake pass
 (`proc::wake`). Only the scheduler ran one. With a busy thread on every core and nobody ready, the time slice ended without
