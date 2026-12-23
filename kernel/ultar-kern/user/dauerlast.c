@@ -152,7 +152,7 @@ static void start(unsigned long r) {
     close(e);
     if (k < 0) bad("fork");
     else if (waitpid(k, &st, 0) != k || st) {
-        char what[80];
+        char what[120];
         snprintf(what, sizeof what, "the program after execve ended with status %#x (0x100: prctl values, 0x200: no execve)", st);
         bad(what);
     }
