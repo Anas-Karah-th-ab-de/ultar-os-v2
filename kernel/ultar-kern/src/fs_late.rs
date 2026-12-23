@@ -216,6 +216,11 @@ pub fn mount_late() -> Vec<String> {
     let from = SEEN.swap(n, Ordering::Relaxed).min(n);
     for disk in from..n {
         let dname = BLOCK.lock()[disk].name().replace([' ', ':', '.'], "-");
+        // the opened data partition is `/data` (`attach_data`) and nothing else: a second mount of it showed
+        // everything a second time, and as its blocks lay before the changes still in the journal
+        if dname == crate::crypt::NAME {
+            continue;
+        }
         let mut found = 0;
         for (p, sectors) in starts(disk) {
             let at = alloc::format!("/media/{dname}-{p}");

@@ -59,6 +59,7 @@ grep -aq "Falsches Passwort" "$W/log2" || { echo "FAIL  wrong passphrase not rep
 grep -aq "Daten entsperrt" "$W/log2" || { echo "FAIL  ultar-luks unlock did not open the data"; fail=1; }
 grep -aq "ultar luks probe" "$W/log2" || { echo "FAIL  /data not readable after unlock"; fail=1; }
 grep -aq "$PASS" "$W/log2" && { echo "FAIL  the passphrase was echoed"; fail=1; }
+grep -aq "/media/ultar-data-crypt" "$W/log2" && { echo "FAIL  the opened data partition is mounted a second time"; fail=1; }
 [ "$fail" = 0 ] || { tail -30 "$W/log2"; exit 1; }
 echo "ok    ultar-luks unlock: wrong passphrase refused, right one opens /data in the kernel"
 
