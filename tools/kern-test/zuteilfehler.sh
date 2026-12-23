@@ -72,7 +72,7 @@ if command -v mke2fs >/dev/null && command -v debugfs >/dev/null && command -v e
   e2fsck -y -E journal_only "$D" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
   [ -z "${ZUTEIL_DISK:-}" ] || cp "$D" "$ZUTEIL_DISK"   # keep the file system for a look with debugfs
   ok2=1
-  [ "$(grep -ac '^ZUTEILTEST: ALLES OK' "$L2" || true)" = 2 ] || { echo "FAIL  ZUTEILTEST on ext4"; grep -aE "^(FEHLER|ZUTEILTEST|\[zuteilfehler\])" "$L2" | tail -20; ok2=0; }
+  [ "$(grep -ac '^ZUTEILTEST: ALLES OK' "$L2" || true)" = 2 ] || { echo "FAIL  ZUTEILTEST on ext4"; grep -aE "^(FEHLER|ZUTEILTEST|\[zuteilfehler\])" "$L2" | tail -20; tail -n 6 "$L2" | cut -c1-200; ok2=0; }
   grep -aqiE "$STOP_RE" "$L2" && { echo "FAIL  kernel stop (ext4)"; ok2=0; }
   e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the injected directory changes"; e2fsck -fn "$D" 2>&1 | tail -12; ok2=0; }
   names=$(debugfs -R "ls -l /voll" "$D" 2>/dev/null)
