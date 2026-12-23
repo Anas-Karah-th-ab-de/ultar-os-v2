@@ -269,30 +269,7 @@ impl Volume {
                 data: Data::Small(small),
             });
         }
-        let mut runs = Runs::default();
-        let mut add = |run: ntfs::attribute_value::NtfsDataRun| {
-            let at = run.data_position().value().map(|p| p.get());
-            runs.push(at, run.allocated_size())
-        };
-        match &value {
-            NtfsAttributeValue::NonResident(v) => {
-                for run in v.data_runs() {
-                    if !add(run.map_err(|_| Error::Damaged)?) {
-                        return Err(Error::Unsupported);
-                    }
-                }
-            }
-            // a strongly fragmented file: its runs lie in several file records
-            NtfsAttributeValue::AttributeListNonResident(v) => {
-                if !v
-                    .each_data_run(&mut stream, &mut add)
-                    .map_err(|_| Error::Damaged)?
-                {
-                    return Err(Error::Unsupported);
-                }
-            }
-            NtfsAttributeValue::Resident(_) => return Err(Error::Damaged),
-        }
+        let runs = Runs::of(&value, &mut stream)?;
         let data = if flags & 0x00FF == FLAG_LZNT1 {
             let unit = u64::from(self.ntfs.cluster_size())
                 .checked_shl(u32::from(attribute.compression_unit_exponent()))
@@ -329,6 +306,35 @@ enum Data {
 struct Runs(Vec<(u64, Option<u64>, u64)>);
 
 impl Runs {
+    /// All runs of `value`, also when they lie in several file records.
+    fn of<D: Disk>(value: &NtfsAttributeValue, stream: &mut Stream<'_, D>) -> Result<Runs, Error> {
+        let mut runs = Runs::default();
+        let mut add = |run: ntfs::attribute_value::NtfsDataRun| {
+            let at = run.data_position().value().map(|p| p.get());
+            runs.push(at, run.allocated_size())
+        };
+        match value {
+            NtfsAttributeValue::NonResident(v) => {
+                for run in v.data_runs() {
+                    if !add(run.map_err(|_| Error::Damaged)?) {
+                        return Err(Error::Unsupported);
+                    }
+                }
+            }
+            // a strongly fragmented file: its runs lie in several file records
+            NtfsAttributeValue::AttributeListNonResident(v) => {
+                if !v
+                    .each_data_run(stream, &mut add)
+                    .map_err(|_| Error::Damaged)?
+                {
+                    return Err(Error::Unsupported);
+                }
+            }
+            NtfsAttributeValue::Resident(_) => return Err(Error::Damaged),
+        }
+        Ok(runs)
+    }
+
     /// Adds a run; `false`: too many.
     fn push(&mut self, disk: Option<u64>, length: u64) -> bool {
         let at = self.0.last().map_or(0, |r| r.0.saturating_add(r.2));

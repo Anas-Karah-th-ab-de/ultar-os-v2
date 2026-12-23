@@ -6,6 +6,7 @@
 //! commit block. It counts only with its commit block, so either all of its blocks reach their
 //! places or none. Everything in the journal is big-endian.
 
+use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 const MAGIC: u32 = 0xC03B_3998;
@@ -329,9 +330,57 @@ pub enum Refused {
     Damaged,
 }
 
+/// What the walk through a journal found.
+#[derive(Default)]
+struct Walk {
+    /// Of all committed transactions: sequence, journal block of the data, tag.
+    found: Vec<(u32, u32, Tag)>,
+    /// The last transaction that revoked each block.
+    revoked: BTreeMap<u64, u32>,
+    /// The number of the next transaction.
+    sequence: u32,
+}
+
+/// Follows the transactions of the journal `s` from its start to the last committed one.
+fn walk(s: &Super, f: &Format, read: &mut dyn FnMut(u32) -> Option<Vec<u8>>) -> Result<Walk, Refused> {
+    let mut out = Walk {
+        sequence: s.sequence,
+        ..Walk::default()
+    };
+    let (mut at, mut walked) = (s.start, 0u32);
+    let (mut open, mut open_revoked) = (Vec::new(), Vec::new());
+    while walked < s.maxlen - s.first {
+        let block = read(at).ok_or(Refused::Device)?;
+        let Some(record) = f.record(&block, out.sequence) else {
+            break;
+        };
+        let mut step = 1;
+        match record {
+            Record::Descriptor(tags) => {
+                for tag in tags {
+                    open.push((out.sequence, s.after(at, step), tag));
+                    step += 1;
+                }
+            }
+            Record::Revoke(list) => open_revoked.extend(list),
+            Record::Commit => {
+                out.found.append(&mut open);
+                for b in open_revoked.drain(..) {
+                    out.revoked.insert(b, out.sequence);
+                }
+                out.sequence = out.sequence.wrapping_add(1);
+            }
+        }
+        walked = walked.saturating_add(step);
+        at = s.after(at, step);
+    }
+    Ok(out)
+}
+
 /// Brings every committed transaction of the journal `s` to its place. `read` gives a journal
-/// block, `write` puts one block of the file system. The number of the next transaction and how
-/// many blocks were written. Running it twice (a power cut in the middle) ends in the same state.
+/// block, `write` puts one block of the file system: each block once, in its last version, in rising
+/// order. The number of the next transaction and how many blocks were written. Running it twice (a
+/// power cut in the middle) ends in the same state.
 ///
 /// Every checksum is looked at before the first block is written.
 pub fn replay(
@@ -344,59 +393,32 @@ pub fn replay(
     if s.start == 0 {
         return Ok((s.sequence, 0));
     }
-    // (sequence, journal block of the data, tag) of all committed transactions, and the last
-    // transaction that revoked each block
-    let mut found: Vec<(u32, u32, Tag)> = Vec::new();
-    let mut revoked: alloc::collections::BTreeMap<u64, u32> = alloc::collections::BTreeMap::new();
-    let (mut at, mut sequence, mut walked) = (s.start, s.sequence, 0u32);
-    let room = s.maxlen - s.first;
-    let (mut open, mut open_revoked) = (Vec::new(), Vec::new());
-    while walked < room {
-        let block = read(at).ok_or(Refused::Device)?;
-        let Some(record) = f.record(&block, sequence) else { break };
-        let mut step = 1;
-        match record {
-            Record::Descriptor(tags) => {
-                for tag in tags {
-                    open.push((sequence, s.after(at, step), tag));
-                    step += 1;
-                }
-            }
-            Record::Revoke(list) => open_revoked.extend(list),
-            Record::Commit => {
-                found.append(&mut open);
-                for b in open_revoked.drain(..) {
-                    revoked.insert(b, sequence);
-                }
-                sequence = sequence.wrapping_add(1);
-            }
+    let Walk {
+        found,
+        revoked,
+        sequence,
+    } = walk(s, &f, read)?;
+    let mut last = BTreeMap::new();
+    for (seq, place, tag) in found {
+        // a block revoked by the same or a later transaction holds something else by now
+        let gone = |r: &u32| r.wrapping_sub(seq) as i32 >= 0;
+        if revoked.get(&tag.block).is_some_and(gone) {
+            continue;
         }
-        walked = walked.saturating_add(step);
-        at = s.after(at, step);
-    }
-    let mut written = 0;
-    for check in [true, false] {
-        for (seq, place, tag) in &found {
-            // a block revoked by the same or a later transaction holds something else by now
-            if revoked.get(&tag.block).is_some_and(|r| r.wrapping_sub(*seq) as i32 >= 0) {
-                continue;
-            }
-            let mut data = read(*place).ok_or(Refused::Device)?;
-            if check {
-                let sum = f.data_sum(*seq, &data);
-                if f.v3 && sum != tag.sum || !f.v3 && f.v2 && sum & 0xffff != tag.sum {
-                    return Err(Refused::Damaged);
-                }
-                continue;
-            }
-            if tag.flags & ESCAPED != 0 {
-                put(&mut data, 0, MAGIC);
-            }
-            write(tag.block, &data).ok_or(Refused::Device)?;
-            written += 1;
+        let sum = f.data_sum(seq, &read(place).ok_or(Refused::Device)?);
+        if f.v3 && sum != tag.sum || !f.v3 && f.v2 && sum & 0xffff != tag.sum {
+            return Err(Refused::Damaged);
         }
+        last.insert(tag.block, (place, tag.flags));
     }
-    Ok((sequence, written))
+    for (block, (place, flags)) in &last {
+        let mut data = read(*place).ok_or(Refused::Device)?;
+        if flags & ESCAPED != 0 {
+            put(&mut data, 0, MAGIC);
+        }
+        write(*block, &data).ok_or(Refused::Device)?;
+    }
+    Ok((sequence, last.len() as u64))
 }
 
 /// The four bytes that, put at `at` of `data`, make the CRC-32C over all of `data` (started with

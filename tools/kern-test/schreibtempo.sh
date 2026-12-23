@@ -22,7 +22,7 @@ for v in ohne mit; do
 done
 boot() { # log, command
   QARGS="-drive file=$W/d.img,if=none,id=c,format=raw,cache=none -device nvme,drive=c,serial=tempo" SMP=2 MEM=1024 WAIT=8 \
-    timeout 600 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" "%5000" "$2" >> "$1" 2>&1 || true
+    timeout 600 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" "%300" "$2" >> "$1" 2>&1 || true
 }
 for r in $(seq 1 "${RUNDEN:-3}"); do for v in ohne mit; do
   cp --sparse=never "$W/rein-$v.img" "$W/d.img"

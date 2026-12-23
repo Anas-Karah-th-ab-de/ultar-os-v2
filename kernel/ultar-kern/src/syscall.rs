@@ -2301,9 +2301,13 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     if matches!(fs::stat(&ol.host), Some((1, _))) {
         return rename_empty_dir(&ol.host, &nl.host);
     }
+    let onto_link = link_at(&nl).is_some();
+    rename_file(ol.host, nl.host, onto_link)
+}
+
+/// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there.
+fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     // a link at the new name is replaced, not written through
-    let replaced_link = link_at(&nl).is_some();
-    let (o, n) = (ol.host, nl.host);
     if fs::stat(&o).is_none() {
         return -ENOENT;
     }
@@ -4447,11 +4451,8 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         if let Some(e) = file_unmappable(fd) {
             return e;
         }
-        if let Some(r) = mmap_file_large(addr, len, prot, flags, fd, off) {
-            return r;
-        }
-        // a memory object or the framebuffer: shared pages or a copy
-        if let Some(r) = crate::shm::mmap(addr, len, prot, flags, fd, off) {
+        // a file not held in memory; a memory object or the framebuffer: shared pages or a copy
+        if let Some(r) = mmap_file_large(addr, len, prot, flags, fd, off).or_else(|| crate::shm::mmap(addr, len, prot, flags, fd, off)) {
             return r;
         }
     }

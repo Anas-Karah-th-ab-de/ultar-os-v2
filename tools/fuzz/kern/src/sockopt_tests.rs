@@ -45,6 +45,10 @@ fn what_the_system_sets_is_taken() {
             assert_eq!(ignored(f, 1, opt), Ok(()), "{f:?} {name}");
         }
     }
+}
+
+#[test]
+fn what_the_system_sets_on_internet_sockets_is_taken() {
     let ip = [
         ("IP_TOS", 1),
         ("IP_TTL", 2),

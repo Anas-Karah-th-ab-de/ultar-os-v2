@@ -162,6 +162,55 @@ struct Found {
     contents: usize,
 }
 
+/// The disk while the record runs: what a flush made durable, and what was written since, sector by
+/// sector in every version.
+struct Medium<'a> {
+    fixed: Vec<u8>,
+    open: BTreeMap<u64, Vec<&'a [u8]>>,
+    /// The last mark reached, and the last one all of which is durable.
+    reached: usize,
+    synced: usize,
+}
+
+impl<'a> Medium<'a> {
+    fn take(&mut self, told: &'a [Told], flushes: bool) {
+        for t in told {
+            match t {
+                Told::Write(lba, data) => {
+                    for (k, s) in data.chunks(512).enumerate() {
+                        self.open.entry(lba + k as u64).or_default().push(s);
+                    }
+                }
+                Told::Flush if flushes => {
+                    for (s, v) in std::mem::take(&mut self.open) {
+                        self.fixed[s as usize * 512..][..512].copy_from_slice(v[v.len() - 1]);
+                    }
+                }
+                Told::Flush => {}
+                Told::Mark(n) => {
+                    // marks after a sync are odd ones of the pairs `work` makes: told apart by the flush
+                    if self.open.is_empty() {
+                        self.synced = *n;
+                    }
+                    self.reached = *n;
+                }
+            }
+        }
+    }
+
+    /// What a power cut may leave: of every sector not durable yet any version, or none.
+    fn cut(&self, dice: &mut Dice) -> Vec<u8> {
+        let mut state = self.fixed.clone();
+        for (s, v) in &self.open {
+            let k = dice.below(v.len() + 1);
+            if k > 0 {
+                state[*s as usize * 512..][..512].copy_from_slice(v[k - 1]);
+            }
+        }
+        state
+    }
+}
+
 /// `states` cuts at random places of the record of `rounds` rounds on `img`.
 fn cuts(
     dir: &Path,
@@ -185,40 +234,17 @@ fn cuts(
     let mut dice = Dice(seed);
     let mut at: Vec<usize> = (0..states).map(|_| 1 + dice.below(told.len())).collect();
     at.sort_unstable();
-    let (mut fixed, mut open) = (before, BTreeMap::<u64, Vec<&[u8]>>::new());
-    let (mut next, mut reached, mut synced, mut found) = (0, 0, 0, Found::default());
-    let mut said = 0;
+    let mut medium = Medium {
+        fixed: before,
+        open: BTreeMap::new(),
+        reached: 0,
+        synced: 0,
+    };
+    let (mut next, mut found, mut said) = (0, Found::default(), 0);
     for cut in at {
-        for t in &told[next..cut] {
-            match t {
-                Told::Write(lba, data) => {
-                    for (k, s) in data.chunks(512).enumerate() {
-                        open.entry(lba + k as u64).or_default().push(s);
-                    }
-                }
-                Told::Flush if flushes => {
-                    for (s, v) in std::mem::take(&mut open) {
-                        fixed[s as usize * 512..][..512].copy_from_slice(v[v.len() - 1]);
-                    }
-                }
-                Told::Flush => {}
-                Told::Mark(n) => {
-                    // marks after a sync are odd ones of the pairs `work` makes: told apart by the flush
-                    if open.is_empty() {
-                        synced = *n;
-                    }
-                    reached = *n;
-                }
-            }
-        }
+        medium.take(&told[next..cut], flushes);
         next = cut;
-        let mut state = fixed.clone();
-        for (s, v) in &open {
-            let k = dice.below(v.len() + 1);
-            if k > 0 {
-                state[*s as usize * 512..][..512].copy_from_slice(v[k - 1]);
-            }
-        }
+        let state = medium.cut(&mut dice);
         std::fs::write(&img, &state).unwrap();
         let mut say = |what: &str, e: String| {
             said += 1;
@@ -242,7 +268,7 @@ fn cuts(
             found.own += 1;
             say("own replay", e);
         }
-        if let Some(Err(e)) = fs.map(|f| contents_fit(&f, &h, synced, reached)) {
+        if let Some(Err(e)) = fs.map(|f| contents_fit(&f, &h, medium.synced, medium.reached)) {
             found.contents += 1;
             say("contents", e);
         }
