@@ -554,7 +554,7 @@ impl<'a> Painter<'a> {
         else {
             return;
         };
-        ink.clear(Color::rgb(255, 255, 255));
+        ink.clear(Color::WHITE);
         let area = Rect::new(lean, 0.0, w, layout.height);
         self.resources
             .text
