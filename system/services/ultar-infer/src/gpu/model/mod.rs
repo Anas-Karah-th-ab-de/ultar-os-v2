@@ -17,6 +17,7 @@ use crate::vk::kernels_seq::{SeqKernels, ATTN_CHUNK};
 
 mod bufs;
 mod head;
+mod kopf;
 mod layer;
 mod moe;
 mod q4;
@@ -26,6 +27,7 @@ use crate::vk::{
 };
 use bufs::Sizes;
 pub use bufs::{ActBufs, Bufs, IoBufs, MoeBufs, StateBufs};
+pub use kopf::{Kopf, VOLL};
 pub(crate) use layer::LayerW;
 use layer::{load_layers, Mix};
 pub(crate) use q4::Q4Mtp;
@@ -126,6 +128,8 @@ pub struct GpuModel<'a> {
     pub(crate) layers: Vec<LayerW>,
     pub io: Io,
     pub output: WRef,
+    /// zweistufiger Ausgabekopf fuer den Pruefblock der Spekulation
+    kopf: Option<Kopf>,
     pub b: Bufs,
     pub opts: Opts,
     pub eps: f32,
@@ -189,9 +193,17 @@ impl<'a> GpuModel<'a> {
         };
         let b = Bufs::new(ctx, &opts, &sizes)?;
         b.mem.rope.write(0, &rope_table(&desc, opts.ctx))?;
+        let output = wget(g, w, "output.weight")?;
+        // nur fuer die Pruefung von Entwuerfen (dort zaehlt allein das Argmax)
+        let kopf = if opts.snapshots && desc.q4.is_none() && !opts.q8 {
+            Kopf::new(ctx, g, &output)?
+        } else {
+            None
+        };
         let m = GpuModel {
             ctx,
             g,
+            kopf,
             k: Kernels::new(ctx)?,
             s: {
                 let mut s = SeqKernels::new(ctx)?;
@@ -204,7 +216,7 @@ impl<'a> GpuModel<'a> {
                 emb: wget(g, w, "token_embd.weight")?,
                 q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts)?,
             },
-            output: wget(g, w, "output.weight")?,
+            output,
             b,
             opts,
             eps: desc.rms_eps,

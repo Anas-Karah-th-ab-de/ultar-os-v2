@@ -1,0 +1,28 @@
+#version 460
+// Ausgabekopf Stufe 2: Zeilen, deren obere Schranke (Naeherung + |r|·|x|, Cauchy-Schwarz) den exakten Wert der
+// Bezugszeile erreicht, in die Liste der Spalte. Raster: x = Abschnitt zu 4096 Zeilen, y = Spalte.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t y;      // Naeherung f32 [c][M]
+    uint64_t rn;     // |r| je Zeile f32 [M]
+    uint64_t nx;     // |x| je Spalte
+    uint64_t t;      // exakter Wert der Bezugszeile je Spalte
+    uint64_t cnt;    // u32 [c]
+    uint64_t list;   // u32 [c][CAP]
+    uint M;
+    uint cap;
+} pc;
+
+void main() {
+    uint col = gl_WorkGroupID.y;
+    // Aufschlag: 1 % der Schranke, weit ueber den Rundungsfehlern beider f32-Rechnungen
+    float nx = RF(pc.nx).v[col] * 1.01, t = RF(pc.t).v[col];
+    uint lo = gl_WorkGroupID.x * 4096u, hi = min(lo + 4096u, pc.M);
+    for (uint r = lo + gl_LocalInvocationID.x; r < hi; r += gl_WorkGroupSize.x) {
+        if (RF(pc.y).v[col * pc.M + r] + RF(pc.rn).v[r] * nx < t) continue;
+        uint i = atomicAdd(WU(pc.cnt).v[col], 1u);
+        if (i < pc.cap) WU(pc.list).v[col * pc.cap + i] = r;
+    }
+}

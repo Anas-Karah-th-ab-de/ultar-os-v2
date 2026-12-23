@@ -157,7 +157,13 @@ impl GpuModel<'_> {
         match key.out {
             Out::None => {}
             Out::Last => self.rec_head(rec, n - 1, 1, dst)?,
-            Out::All => self.rec_head(rec, 0, n, dst)?,
+            // Pruefblock der Spekulation: nur das Argmax zaehlt, die Endzustaende liegen in hm
+            Out::All => match &self.kopf {
+                Some(kp) if key.adv & (ADV_HM | ADV_VOUT) == ADV_HM | ADV_VOUT => {
+                    self.rec_kopf(rec, kp, n, dst)?
+                }
+                _ => self.rec_head(rec, 0, n, dst)?,
+            },
         }
         if key.adv & ADV_SKIP == 0 {
             rec.mark("Schrittzaehler");

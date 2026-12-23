@@ -1072,6 +1072,13 @@ Offen: Prüfblock mit mehreren Spalten billiger (dann mehr als ein Entwurf), 8-B
 Ausgabekopf Q6_K (9,1 statt ~5 ms Bytes), Prefill (49 Token/s), Lauf unter dem Ultar-Kern
 (am Beelink gelaufen; Laden jetzt wie Ubuntu, beim Erzeugen rund 16 % hinter Linux xe – Takt und Bandbreite gleich, Kosten je Auftrag messen), Qwen4 als Vorgabemodell.
 
+### Teil H – Arabisch mit Qwen3.6 (23.12.2026, Zweig `offen/5.1g-arabisch`, server3 Ubuntu)
+
+Übersicht mit allen Zahlen: `docs/ARABIC-INFERENCE-PERFORMANCE.md`. Neu: Entwurfslänge nach der Sicherheit der Entwürfe
+(`spec::Gate`, im Dienst `spec::GATE` für `qwen35moe`), zweistufiger Ausgabekopf für den Prüfblock (`gpu/model/kopf.rs`,
+`ULTAR_KOPF=voll` schaltet ihn ab), `arbench` mit `--pause`. **Messregel:** unter Dauerlast fällt die Speicherbandbreite am GTi15
+von 80 auf 56 GB/s; ältere Zahlen dieses Dokuments ohne Pausen können davon betroffen sein.
+
 ## Offen
 
 OFFEN-PLAN 5.1g.

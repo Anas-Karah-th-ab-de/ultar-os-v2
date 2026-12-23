@@ -1,0 +1,1 @@
+اشرح بالعربية الفرق بين REST API و GraphQL و gRPC، مع ذكر المصطلحات الإنجليزية مثل request و schema و streaming، ومثال قصير بصيغة JSON.

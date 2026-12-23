@@ -1,0 +1,29 @@
+#version 460
+// Ausgabekopf: |x_c| je Spalte (2048 Werte) und Listenzaehler auf 0. Raster: x = Spalte.
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;      // f32 [c][2048]
+    uint64_t nx;     // f32 [c]
+    uint64_t cnt;    // u32 [c]
+} pc;
+
+shared float red[64];
+
+void main() {
+    uint c = gl_WorkGroupID.x;
+    float s = 0.0;
+    for (uint i = gl_LocalInvocationID.x; i < 2048u; i += gl_WorkGroupSize.x) {
+        float v = RF(pc.x).v[c * 2048u + i];
+        s += v * v;
+    }
+    s = subgroupAdd(s);
+    if (subgroupElect()) red[gl_SubgroupID] = s;
+    barrier();
+    if (gl_LocalInvocationID.x != 0u) return;
+    float t = 0.0;
+    for (uint i = 0u; i < gl_NumSubgroups; i++) t += red[i];
+    WF(pc.nx).v[c] = sqrt(t);
+    WU(pc.cnt).v[c] = 0u;
+}

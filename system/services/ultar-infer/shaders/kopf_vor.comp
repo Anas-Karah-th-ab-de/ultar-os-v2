@@ -1,0 +1,49 @@
+#version 460
+// Ausgabekopf Stufe 1: obere 4 Bit der Q8_0-Gewichte × f32-x fuer alle Zeilen (siehe `gpu/model/kopf.rs`).
+// Zeile = 32 Einheiten zu 36 Byte: zwei Bloecke zu 32 Werten (je 16 Byte, unteres Halbbyte = Wert i, oberes = Wert
+// i + 16, gespeichert als (q >> 4) + 8) und zwei f16-Skalen. Naeherung je Gewicht: 16·n − 120,5 (Mitte des Intervalls).
+#extension GL_EXT_control_flow_attributes : require
+#include "common.glsl"
+layout(local_size_x_id = 0) in;
+layout(constant_id = 1) const uint NCOLS = 1;
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer RU4a { uvec4 v[]; };
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t w;
+    uint64_t x;      // f32 [c][2048]
+    uint64_t y;      // f32 [c][M]
+    uint M;
+} pc;
+
+const uint UNITS = 32u, UB = 36u;
+
+float block_dot(uvec4 a, RF4 xp, uint o, float sc) {
+    vec4 s = vec4(0.0), t = vec4(0.0);
+    for (uint k = 0u; k < 4u; k++) {
+        vec4 x0 = xp.v[o + k], x1 = xp.v[o + 4u + k];
+        s += u8x4(a[k] & 0x0F0F0F0Fu) * x0 + u8x4((a[k] >> 4) & 0x0F0F0F0Fu) * x1;
+        t += x0 + x1;
+    }
+    return sc * (16.0 * hsum(s) - 120.5 * hsum(t));
+}
+
+void main() {
+    uint row = wg_linear() * gl_NumSubgroups + gl_SubgroupID;
+    if (row >= pc.M) return;
+    uint64_t ra = pc.w + uint64_t(row) * uint64_t(UNITS * UB);
+    float acc[NCOLS];
+    for (uint c = 0u; c < NCOLS; c++) acc[c] = 0.0;
+    for (uint u = gl_SubgroupInvocationID; u < UNITS; u += gl_SubgroupSize) {
+        uint64_t ba = ra + uint64_t(u * UB);
+        uvec4 a = RU4a(ba).v[0], b = RU4a(ba).v[1];
+        vec2 sc = unpackHalf2x16(RU(ba + 32u).v[0]);
+        [[dont_unroll]] for (uint c = 0u; c < NCOLS; c++) {
+            RF4 xp = RF4(pc.x + uint64_t(c * 2048u + u * 64u) * 4u);
+            acc[c] += block_dot(a, xp, 0u, sc.x) + block_dot(b, xp, 8u, sc.y);
+        }
+    }
+    for (uint c = 0u; c < NCOLS; c++) {
+        float s = subgroupAdd(acc[c]);
+        if (subgroupElect()) WF(pc.y + uint64_t(c * pc.M + row) * 4u).v[0] = s;
+    }
+}
