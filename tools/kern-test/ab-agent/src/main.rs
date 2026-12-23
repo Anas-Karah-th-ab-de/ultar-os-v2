@@ -319,8 +319,8 @@ mod tests {
         let app = ultar_sys::sysfilter::Profil::App.filter().anzahl();
         let table = format!(
             "     pid    uid    gid rechte gruppe filter netz name\n\
-             7 0 0 1ffff 2 - ja ab-agent\n\
-             9 841 841 20 2 {app} ja ultar-updated\n"
+             7 0 0 1ffff 2 - an ab-agent\n\
+             9 841 841 20 2 {app} aus ultar-updated\n"
         );
         assert_eq!(confinement(&table, 9), "uid=841 rights=20 filter=app");
         assert_eq!(confinement(&table, 7), "uid=0 rights=1ffff filter=-");

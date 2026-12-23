@@ -124,7 +124,7 @@ def kopieren(z, text, nach, stick=False):
 
 def pruefdateien_weg(z):
     """Ohne sie läuft keine Frist: eine Reparatur darf nicht mitten im Schreiben neu gestartet werden."""
-    for name in ("ferntest", "pruefung.sh", "kernlog.txt"):
+    for name in ("ferntest", "pruefung.sh", "kernlog.txt", "labor-pin"):
         try:
             g.fat(z, "mdel", f"::/ultar/{name}")
         except Abbruch:
@@ -142,9 +142,9 @@ def ultar_start(z, phase):
         if len(auftrag.encode()) > 16 * 1024:
             raise Abbruch("auftrag.sh ist länger als 16 KiB")
     pruefdateien_weg(z)
-    if phase == "erststart":
-        # der Laborlader gibt die bekannte Labor-PIN selbst ein (ultar_slots::seal::LAB_PIN)
-        kopieren(z, "labor\n", "::/ultar/labor-pin")
+    # der Laborlader gibt die bekannte Labor-PIN selbst ein (ultar_slots::seal::LAB_PIN); jedes Mal, denn die
+    # Reparatur schreibt die Startpartition neu
+    kopieren(z, "labor\n", "::/ultar/labor-pin")
     if auftrag:
         kopieren(z, auftrag, "::/ultar/pruefung.sh")
     kopieren(z, " " * (256 * 1024), "::/ultar/kernlog.txt")
