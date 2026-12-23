@@ -81,8 +81,8 @@ struct Nodes {
     open: Option<NodeId>,
     save: Option<NodeId>,
     save_as: Option<NodeId>,
-    undo: Option<NodeId>,
-    redo: Option<NodeId>,
+    /// Undo and redo.
+    steps: [Option<NodeId>; 2],
     find: Option<NodeId>,
     title: Option<NodeId>,
     dialog: Option<NodeId>,
@@ -225,8 +225,8 @@ impl Editor {
         self.nodes.open = Some(ui.add(bar, plain("editor.open"))?);
         self.nodes.save = Some(ui.add(bar, Button::new(Label::key("editor.save")))?);
         self.nodes.save_as = Some(ui.add(bar, plain("editor.save_as"))?);
-        self.nodes.undo = Some(ui.add(bar, plain("editor.undo"))?);
-        self.nodes.redo = Some(ui.add(bar, plain("editor.redo"))?);
+        self.nodes.steps[0] = Some(ui.add(bar, plain("editor.undo"))?);
+        self.nodes.steps[1] = Some(ui.add(bar, plain("editor.redo"))?);
         self.nodes.find = Some(ui.add(bar, plain("editor.find"))?);
         self.nodes.finder.spell.open = Some(ui.add(bar, plain("editor.spell"))?);
         let name = self
@@ -244,18 +244,10 @@ impl Editor {
             Sizing::grow(1),
         )?;
         self.nodes.text = Some(text);
-        self.nodes.status = Some(
-            ui.add(
-                root,
-                Flex::row()
-                    .padding(Padding::all(Space::S4))
-                    .main(MainAlign::Start),
-            )?,
-        );
-        self.nodes.status = Some(ui.add(
-            self.nodes.status.unwrap_or(root),
-            Text::new(Label::data("")).color(ColorRole::TextMuted),
-        )?);
+        let row = Flex::row().padding(Padding::all(Space::S4));
+        let row = ui.add(root, row.main(MainAlign::Start))?;
+        let status = Text::new(Label::data("")).color(ColorRole::TextMuted);
+        self.nodes.status = Some(ui.add(row, status)?);
         self.build_dialog()?;
         if self.ask.is_none() {
             let _ = self.ui.focus(text);
@@ -269,8 +261,8 @@ impl Editor {
     fn buttons(&mut self) -> Result<(), UiError> {
         let b = &self.doc.buffer;
         let states = [
-            (self.nodes.undo, !b.can_undo()),
-            (self.nodes.redo, !b.can_redo()),
+            (self.nodes.steps[0], !b.can_undo()),
+            (self.nodes.steps[1], !b.can_redo()),
         ];
         for (node, off) in states {
             if let Some(n) = node {
@@ -489,11 +481,11 @@ impl Editor {
                 self.after(Effect::Find(false))?;
             } else if node == n.finder.spell.open {
                 self.after(Effect::Spell)?;
-            } else if node == n.undo {
+            } else if node == n.steps[0] {
                 let did = self.doc.buffer.undo();
                 self.doc.reindex();
                 self.after(if did { Effect::Changed } else { Effect::None })?;
-            } else if node == n.redo {
+            } else if node == n.steps[1] {
                 let did = self.doc.buffer.redo();
                 self.doc.reindex();
                 self.after(if did { Effect::Changed } else { Effect::None })?;

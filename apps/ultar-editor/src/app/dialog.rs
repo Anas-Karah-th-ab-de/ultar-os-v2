@@ -271,22 +271,27 @@ impl Editor {
             };
         }
         if node == n.ask_save || node == n.name_field {
-            match ask {
-                Some(Ask::Unsaved(then)) => {
-                    self.ask = None;
-                    self.rebuild()?;
-                    self.save(then)?;
-                }
-                Some(Ask::Outside(then)) => {
-                    self.ask = None;
-                    self.rebuild()?;
-                    self.save_copy(then)?;
-                }
-                Some(Ask::Name(then)) => self.save_named(then)?,
-                Some(Ask::Recover) => self.recover_take()?,
-                _ => {}
-            }
+            return self.dialog_save(ask);
         }
         Ok(())
+    }
+
+    /// The saving button (or Enter in the name field) of the question `ask`.
+    fn dialog_save(&mut self, ask: Option<Ask>) -> Result<(), UiError> {
+        match ask {
+            Some(Ask::Unsaved(then)) => {
+                self.ask = None;
+                self.rebuild()?;
+                self.save(then)
+            }
+            Some(Ask::Outside(then)) => {
+                self.ask = None;
+                self.rebuild()?;
+                self.save_copy(then)
+            }
+            Some(Ask::Name(then)) => self.save_named(then),
+            Some(Ask::Recover) => self.recover_take(),
+            _ => Ok(()),
+        }
     }
 }
