@@ -5,6 +5,7 @@
 //! drive this type headless.
 
 mod actions;
+pub mod activity;
 pub mod ask;
 mod events;
 pub mod handoff;
@@ -152,6 +153,9 @@ pub struct Browser<E: WebEngine> {
     engine_gone: bool,
     /// The way to the system dialog for site permissions.
     asker: Box<dyn Asker>,
+    /// The device mesh hears what page is in front (OFFEN-PLAN 6.4), and what it heard last.
+    reporter: Box<dyn activity::Reporter>,
+    reported: Option<activity::Page>,
     /// The request the system dialog is asked about now.
     asking: Option<Pending>,
     /// The typing in a text field of the page (`text.rs`).
@@ -215,12 +219,28 @@ impl<E: WebEngine> Browser<E> {
             closed: false,
             engine_gone: false,
             asker: Box::new(NoDialog),
+            reporter: Box::new(activity::NoMesh),
+            reported: None,
             asking: None,
             text: text::PageText::default(),
             vault: passwords,
         };
         browser.new_tab(false)?;
         Ok(browser)
+    }
+
+    /// The page in front is told to `reporter` (the device mesh).
+    pub fn with_reporter(mut self, reporter: Box<dyn activity::Reporter>) -> Browser<E> {
+        self.reporter = reporter;
+        self
+    }
+
+    fn report_page(&mut self) {
+        let now = activity::in_front(&self.state.tabs);
+        if self.reported != now {
+            self.reporter.tell(now.clone());
+            self.reported = now;
+        }
     }
 
     /// Site permissions are asked through `asker` (the system dialog); without one every
@@ -320,6 +340,7 @@ impl<E: WebEngine> Browser<E> {
         }
         self.resize_page()?;
         self.show_next_prompt()?;
+        self.report_page();
         Ok(())
     }
 

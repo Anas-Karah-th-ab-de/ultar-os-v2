@@ -275,6 +275,9 @@ fn show<E: WebEngine>(
         // a page's file field: the Files window chooses, the file comes open (launcher.pick)
         let picker = ultar_pick::Picker::connect(Some(&socket), "browser");
         browser = browser
+            .with_reporter(Box::new(ultar_web::app::activity::BusReporter::new(
+                socket.clone(),
+            )))
             .with_asker(Box::new(ultar_web::app::ask::BusAsker::new(socket)))
             .with_files(Box::new(ultar_web::app::page_ui::PickedFiles(picker)));
     }
