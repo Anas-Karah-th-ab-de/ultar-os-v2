@@ -24,7 +24,10 @@ impl Reading {
 
 /// The clusters that readers hold: runs `(first, behind the last)` in rising order.
 #[derive(Default)]
-pub(crate) struct Held(Vec<(Weak<()>, Vec<(u32, u32)>)>);
+pub(crate) struct Held(Vec<Reader>);
+
+/// Gone when nobody has its [`Reading`] any more; its runs of clusters.
+type Reader = (Weak<()>, Vec<(u32, u32)>);
 
 impl Held {
     /// Holds `chain` while the answer lives.

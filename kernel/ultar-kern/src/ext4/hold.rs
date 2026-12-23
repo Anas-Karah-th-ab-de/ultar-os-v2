@@ -13,7 +13,10 @@ pub type Hold = Arc<()>;
 
 /// The runs of every reader.
 #[derive(Default)]
-pub(super) struct Held(spin::Mutex<Vec<(Weak<()>, Vec<(u64, u64)>)>>);
+pub(super) struct Held(spin::Mutex<Vec<Reader>>);
+
+/// Gone when nobody has its [`Hold`] any more; its runs of blocks.
+type Reader = (Weak<()>, Vec<(u64, u64)>);
 
 impl Ext4 {
     /// Keeps the blocks of `runs` from being given to anybody while the answer lives.

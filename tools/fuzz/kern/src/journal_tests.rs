@@ -474,12 +474,12 @@ fn a_lost_superblock_ends_writing() {
             fs.mkdir("vorher").unwrap();
         }
         let mut damaged = disk();
-        damaged[1024..2048].fill(0);
-        set_disk(damaged);
+        damaged[1024 + 56..1024 + 58].fill(0);
+        set_disk(damaged.clone());
         assert_eq!(fs.mkdir("eins").is_ok(), waiting);
         assert!(!waiting || !fs.sync());
         assert!(fs.mkdir("zwei").is_err() || !fs.sync());
-        assert!(disk()[1024..2048].iter().all(|b| *b == 0), "{waiting}");
+        assert!(disk()[1024..2048] == damaged[1024..2048], "{waiting}");
         let _ = std::fs::remove_dir_all(dir);
     }
 }
