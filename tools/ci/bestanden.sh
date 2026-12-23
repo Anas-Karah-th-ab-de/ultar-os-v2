@@ -6,6 +6,9 @@
 # "Run workflow" (they run every job in full, also to catch a flaky pass), and only a passed run is remembered.
 #   bestanden.sh pruefen <job>   writes treffer=true|false to $GITHUB_OUTPUT
 #   bestanden.sh merken <job>    remembers the pass of <job> for this tree
+# A merge onto main (23.12.2026): when the merged branch was a merge train (`offen/zug-*`, full depth) and the merge gives
+# exactly its tree, a job that passed in the train's CI run passed for this tree too, whichever computer it ran on
+# (`zug_bestanden`, GitHub API): main does not test the same bytes a second time.
 # pruefen first asks GitHub whether this run is still wanted: a job of a run that was cancelled (GitHub has handed such
 # jobs to the runners after the cancel, 17.12.2026) fails at once instead of holding a runner for an hour (needs
 # GH_TOKEN with actions:read; when GitHub does not answer, the job runs).
@@ -52,6 +55,23 @@ case "$job" in *-schnell)
   voll=$dir/${job%-schnell}-$(printf '%s\n%s\n%s\n' "${job%-schnell}" "$tree" "$tools" | sha256sum | cut -c1-40) ;;
 esac
 
+# the job's name in ci.yml, as the API lists it
+job_name() {
+  case "$1" in
+    kernel-[1-5]) echo "Kernel gates in QEMU (part ${1#kernel-} of 5)" ;;
+    installer) echo "Graphical installation on the Ultar kernel (QEMU, A to Z)" ;;
+    vmware-1) echo "VMware disk driven by emulated input (QEMU, lock screen to apps; usb ps2 usb-hd)" ;;
+    vmware-2) echo "VMware disk driven by emulated input (QEMU, lock screen to apps; usb-xga bt)" ;;
+    apps_kern) echo "Every system app on the Ultar kernel (QEMU, launcher to window)" ;;
+  esac
+}
+# prints the train's run when this push merged a train with the same tree in which <job> passed
+zug_bestanden() {
+  local name; name=$(job_name "$1")
+  [ -n "$name" ] && [ "${GITHUB_EVENT_NAME:-}" = push ] && [ "${GITHUB_REF:-}" = refs/heads/main ] && [ -n "${GH_TOKEN:-}" ] || return 1
+  JOB_NAME=$name TREE=$tree timeout 90 python3 -I "$(dirname "${BASH_SOURCE[0]}")/zug_bestanden.py"
+}
+
 case "$cmd" in
   pruefen)
     [ -f "$mark" ] || { [ -n "$voll" ] && [ -f "$voll" ] && mark=$voll; }
@@ -61,6 +81,10 @@ case "$cmd" in
       echo "treffer=true" >>"$out"
       { echo "### $job: schon bestanden"; echo; echo "Gleicher Quellbaum \`$tree\`, gleiche Werkzeuge, auf $(hostname):"; echo; sed 's/^/    /' "$mark"; } \
         >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
+    elif zug=$(zug_bestanden "$job"); then
+      echo "BESTANDEN: Treffer - $job hat mit Baum $tree im Merge-Zug bestanden: $zug"
+      echo "treffer=true" >>"$out"
+      printf '### %s: im Merge-Zug bestanden\n\nGleicher Quellbaum `%s`: %s\n' "$job" "$tree" "$zug" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"
     else
       echo "BESTANDEN: kein Treffer ($job, Baum $tree) - der Job läuft"
       echo "treffer=false" >>"$out"

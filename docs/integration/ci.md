@@ -120,6 +120,14 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   die ihre Skripte mit `-p` nennen, die System-Apps aus `tools/vm/system-apps.sh`, Kern und Lader, mit allen
   Pfad-Abhängigkeiten). Eine Crate-Änderung außerhalb davon startet sie nicht; `kernel` und `vmware-input` prüfen das
   ganze System und laufen weiter bei jeder Crate-Änderung. Die Pakete werden bei jedem Lauf aus den Skripten gelesen.
+- **Kern-Tore in fünf Teilen nebeneinander (23.12.2026, Auftrag des Inhabers: Runner auslasten):** der Kern-Job lief 95
+  Minuten nacheinander, während die Rechner fast leer standen (Last 0,35 bei 16 Kernen). `KERN_TEIL=1..5` fährt je einen Teil
+  von `tools/kern-test/ci.sh` (Job „Kernel gates in QEMU (part N of 5)“, je rund 20 Minuten); ohne die Variable laufen alle.
+  Der Job „Ultar kernel in QEMU“ fasst sie zusammen: grün nur, wenn alle fünf grün sind, und prüft `nachweise.py` über die
+  Protokolle aller Teile. Ein neues Tor kommt in genau einen `if teil N`-Block.
+- **Treffer über Rechner hinweg (`tools/ci/zug_bestanden.py`):** ergibt der Merge eines Zugs (`offen/zug-*`) auf `main` genau
+  dessen Quellbaum, gilt je QEMU-Job das grüne Ergebnis des Zugs, auch wenn der Runner ein anderer ist. Nachtlauf und
+  „Run workflow“ prüfen weiter alles.
 - **Ergebnis-Cache der QEMU-Jobs** (`tools/ci/bestanden.sh`): auf den eigenen Runnern überspringt ein QEMU-Job einen
   Quellbaum (`HEAD^{tree}`), der dort mit denselben Werkzeugen (Rust, QEMU, OVMF, Kernel des Runners) schon bestanden
   hat – typisch der Merge eines Pull Requests, dessen Baum der PR-Lauf schon geprüft hat. Merkt nur bestandene Läufe,
