@@ -688,7 +688,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).unwrap_or(0)),
+        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or(0)),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -3671,11 +3671,46 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
     // back inside the call) must wake the wait, not happen before it starts – the call blocked for good
     let gen = crate::socket::gen(id);
     match crate::socket::connect(id, ip, port) {
-        Ok(true) => Res::Val(0),
+        Ok(true) => sock_done(id, true, Res::Val(0)),
         Ok(false) if crate::socket::is_nonblock(id) => Res::Val(-115),
-        Ok(false) => Res::Block(Wait::Net(gen)),
-        Err(e) => Res::Val(e),
+        Ok(false) => sock_wait(id, true, gen, -115),
+        Err(e) => sock_done(id, true, Res::Val(e)),
     }
+}
+
+/// `SO_RCVTIMEO`/`SO_SNDTIMEO` of an internet socket; `None`: another option or descriptor. (Until
+/// 23.12.2026 the call succeeded without effect: a read with a timeout – Rust's `set_read_timeout`,
+/// curl, every client that expects a silent server – waited for ever.)
+fn sock_timeout(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
+    use crate::uds::{timeval_ms, SO_RCVTIMEO, SO_SNDTIMEO};
+    if level != 1 || !matches!(opt, SO_RCVTIMEO | SO_SNDTIMEO) {
+        return None;
+    }
+    let id = sock_id(fd)?;
+    Some(timeval_ms(val, len).map_or_else(|e| e, |ms| {
+        crate::socket::set_timeout(id, opt == SO_SNDTIMEO, ms);
+        0
+    }))
+}
+
+/// A blocking call on socket `id` finds nothing to do and waits for what comes after `seen` – with a
+/// timeout of the socket at most that long over all repeats of the call, then it answers `late`.
+fn sock_wait(id: usize, send: bool, seen: crate::waitkey::Seen, late: i64) -> Res {
+    match crate::socket::timeout(id, send) {
+        0 => Res::Block(Wait::Net(seen)),
+        ms => match poll_wait(ms as i64, 0, seen) {
+            Res::Val(_) => Res::Val(late),
+            wait => wait,
+        },
+    }
+}
+
+/// The call on a socket is over: the deadline its waits kept ends (`r` passed through).
+fn sock_done(id: usize, send: bool, r: Res) -> Res {
+    if crate::socket::timeout(id, send) != 0 {
+        poll_done();
+    }
+    r
 }
 
 /// `shutdown`. Unix stream: `SHUT_RD` (0) ends our reading (end of file once the buffer is empty;
@@ -3687,6 +3722,9 @@ fn sys_shutdown(fd: u64, how: u64) -> i64 {
         return -EINVAL;
     }
     if let Some(id) = sock_id(fd) {
+        if how != 1 {
+            crate::socket::stop_listening(id);
+        }
         if how >= 1 {
             crate::socket::shutdown_write(id);
         }
@@ -3765,10 +3803,12 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
             }
             let h = Arc::new(crate::socket::Handle(nid));
             crate::socket::set_nonblock(nid, flags & 0x800 != 0);
-            Res::Val(with(|p| p.add_fd(Fd { kind: FdKind::Sock(h), cloexec: flags & 0x80000 != 0, flags: 2 }, 0)).unwrap_or(-EBADF))
+            sock_done(id, false, Res::Val(with(|p| p.add_fd(Fd { kind: FdKind::Sock(h), cloexec: flags & 0x80000 != 0, flags: 2 }, 0)).unwrap_or(-EBADF)))
         }
+        // not (or no longer) listening: nothing will ever come
+        None if !crate::socket::kind(id).1 => sock_done(id, false, Res::Val(-EINVAL)),
         None if crate::socket::is_nonblock(id) => Res::Val(-crate::socket::EAGAIN),
-        None => Res::Block(Wait::Net(seen)),
+        None => sock_wait(id, false, seen, -crate::socket::EAGAIN),
     }
 }
 
@@ -3783,15 +3823,15 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
                     put(lenp, &16u32.to_le_bytes());
                 }
             }
-            Res::Val(if put(buf, &d) || d.is_empty() { d.len() as i64 } else { -EFAULT })
+            sock_done(id, false, Res::Val(if put(buf, &d) || d.is_empty() { d.len() as i64 } else { -EFAULT }))
         }
-        crate::socket::Recv::Eof => Res::Val(0),
-        crate::socket::Recv::Err(e) => Res::Val(e),
+        crate::socket::Recv::Eof => sock_done(id, false, Res::Val(0)),
+        crate::socket::Recv::Err(e) => sock_done(id, false, Res::Val(e)),
         crate::socket::Recv::Wait => {
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(seen))
+                sock_wait(id, false, seen, -crate::socket::EAGAIN)
             }
         }
     }
@@ -3826,13 +3866,24 @@ fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 
     let done = || with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64;
     match (sent, r) {
         // pieces went out whole or in part: the window is full now, the rest waits for room
-        (n, _) if n > 0 && n < want && blocking => Res::Partial(n as u64, Wait::Net(seen)),
-        (n, _) if n > 0 => Res::Val(n as i64 + done()),
-        (_, e) if e == -crate::socket::EAGAIN && blocking => Res::Block(Wait::Net(seen)),
-        (_, e) => match done() {
-            0 => Res::Val(e),
-            d => Res::Val(d),
+        (n, _) if n > 0 && n < want && blocking => match sock_wait(id, true, seen, 0) {
+            Res::Block(w) => Res::Partial(n as u64, w),
+            _ => Res::Val(n as i64 + done()),
         },
+        (n, _) if n > 0 => sock_done(id, true, Res::Val(n as i64 + done())),
+        (_, e) => {
+            if e == -crate::socket::EAGAIN && blocking {
+                if let Res::Block(w) = sock_wait(id, true, seen, 0) {
+                    return Res::Block(w);
+                }
+            } else {
+                sock_done(id, true, Res::Val(0));
+            }
+            match done() {
+                0 => Res::Val(e),
+                d => Res::Val(d),
+            }
+        }
     }
 }
 
@@ -3955,8 +4006,8 @@ fn sys_sendmsg(fd: u64, m: u64, flags: u64) -> Res {
     match crate::socket::send(id, &data, to) {
         // the message is gathered from several buffers, the call cannot be continued: a full send
         // window waits, what fit is a short send (the caller sends the rest)
-        r if r == -crate::socket::EAGAIN && flags & crate::scm::MSG_DONTWAIT == 0 && !crate::socket::is_nonblock(id) => Res::Block(Wait::Net(seen)),
-        r => Res::Val(r),
+        r if r == -crate::socket::EAGAIN && flags & crate::scm::MSG_DONTWAIT == 0 && !crate::socket::is_nonblock(id) => sock_wait(id, true, seen, r),
+        r => sock_done(id, true, Res::Val(r)),
     }
 }
 
@@ -4031,15 +4082,15 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
             }
             put(m + 40, &0u64.to_le_bytes());
             put(m + 48, &0u32.to_le_bytes());
-            Res::Val(d.len() as i64)
+            sock_done(id, false, Res::Val(d.len() as i64))
         }
-        crate::socket::Recv::Eof => Res::Val(0),
-        crate::socket::Recv::Err(e) => Res::Val(e),
+        crate::socket::Recv::Eof => sock_done(id, false, Res::Val(0)),
+        crate::socket::Recv::Err(e) => sock_done(id, false, Res::Val(e)),
         crate::socket::Recv::Wait => {
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(seen))
+                sock_wait(id, false, seen, -crate::socket::EAGAIN)
             }
         }
     }
@@ -4109,13 +4160,18 @@ fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
 
 fn sys_getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     let Some(id) = sock_id(fd) else { return crate::uds::getsockopt(fd, level, opt, val, lenp) };
-    let stream = crate::socket::names(id).is_some();
+    if level == 1 && matches!(opt, crate::uds::SO_RCVTIMEO | crate::uds::SO_SNDTIMEO) {
+        return crate::uds::reply_timeval(val, lenp, crate::socket::timeout(id, opt == crate::uds::SO_SNDTIMEO));
+    }
+    let (stream, listens) = crate::socket::kind(id);
     let v: i32 = match (level, opt) {
         (1, 4) => -(crate::socket::pending_error(id) as i32),
         // SO_TYPE, SO_DOMAIN (AF_INET), SO_PROTOCOL (TCP / UDP)
         (1, 3) => if stream { 1 } else { 2 },
         (1, 39) => 2,
         (1, 38) => if stream { 6 } else { 17 },
+        // SO_ACCEPTCONN
+        (1, 30) => listens as i32,
         _ => 0,
     };
     put(val, &v.to_le_bytes());

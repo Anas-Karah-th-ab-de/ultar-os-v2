@@ -64,6 +64,12 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   keine `uptFeatures`; e1000/e1000e/igb/ixgbe/E610, rtl und USB-Netz: Meldungen der Karte werden nicht gelesen), und
   dem Kennzeichen eines Treiberprozesses könnte der Kern nicht trauen. Rahmen der Loopback verlassen den Speicher nicht und
   werden bei TCP nicht geprüft.
+* **Fristen** (seit 23.12.2026): `SO_RCVTIMEO` gilt für Lesen und `accept`, `SO_SNDTIMEO` für Schreiben und `connect`
+  (danach `EAGAIN` bzw. die schon gesendete Zahl, bei `connect` `EINPROGRESS`), auch bei UDP und ICMP; `getsockopt` liest
+  sie zurück. Vorher meldete `setsockopt` Erfolg, ohne etwas zu tun: ein Lesen mit Frist wartete ohne Ende, wenn die
+  Gegenstelle schwieg. `accept` an einem Socket, der nicht lauscht, ist `EINVAL` (vorher Warten ohne Ende); `shutdown`
+  eines Lauschers beendet das Lauschen und weckt ein wartendes `accept`; `SO_TYPE` unterscheidet UDP von TCP.
+  Andere Optionen, die der Kern nicht kennt, nimmt `setsockopt` weiter ohne Wirkung an.
 * **Ende eines Lauschers** (seit 23.12.2026): schließt ein Programm seinen lauschenden Socket (oder endet es), werden
   alle Verbindungen, die niemand mit `accept` genommen hat – fertige in der Warteschlange und halboffene – mit RST beendet
   und vergessen. Vorher blieben sie bis zum nächsten Start in der Tabelle: unerreichbar, mit ihren Puffern, auf

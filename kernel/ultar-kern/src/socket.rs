@@ -75,6 +75,8 @@ pub struct Sock {
     /// alone. Before, nobody but the listener knows it, and it ends with the listener ([`close`]).
     taken: bool,
     pub nonblock: bool,
+    /// `SO_RCVTIMEO` and `SO_SNDTIMEO` in milliseconds (0: a blocking call waits without limit)
+    timeouts: [u64; 2],
     peer_win: u32,
     /// UDP: Gegenstellen, an die dieses Socket gesendet hat (deren Antworten dürfen herein)
     peers: Vec<([u8; 4], u16)>,
@@ -129,6 +131,7 @@ impl Sock {
             parent: None,
             taken: false,
             nonblock: false,
+            timeouts: [0; 2],
             peer_win: 65535,
             peers: Vec::new(),
             owner: crate::heap::context(),
@@ -1543,6 +1546,36 @@ pub fn set_nonblock(id: usize, nb: bool) {
 
 pub fn is_nonblock(id: usize) -> bool {
     SOCKS.lock().get(&id).map(|s| s.nonblock).unwrap_or(false)
+}
+
+/// Longest a blocking call on the socket waits, in milliseconds (0: without limit); `send`: `SO_SNDTIMEO`
+/// (sending, connecting), else `SO_RCVTIMEO` (receiving, accepting).
+pub fn timeout(id: usize, send: bool) -> u64 {
+    SOCKS.lock().get(&id).map_or(0, |s| s.timeouts[send as usize])
+}
+
+pub fn set_timeout(id: usize, send: bool, ms: u64) {
+    if let Some(s) = SOCKS.lock().get_mut(&id) {
+        s.timeouts[send as usize] = ms;
+    }
+}
+
+/// Whether the socket is a TCP one (else UDP or ICMP), and whether it listens.
+pub fn kind(id: usize) -> (bool, bool) {
+    SOCKS.lock().get(&id).map_or((false, false), |s| (!s.udp, !s.udp && s.st == Tcp::Listen))
+}
+
+/// `shutdown` for reading on a listener: it stops listening, its connections nobody accepted end, and
+/// a thread waiting in `accept` wakes up.
+pub fn stop_listening(id: usize) {
+    let mut ss = SOCKS.lock();
+    let Some(s) = ss.get_mut(&id).filter(|s| !s.udp && s.st == Tcp::Listen) else { return };
+    s.st = Tcp::Closed;
+    s.backlog.clear();
+    end_unaccepted(&mut ss, id);
+    drop(ss);
+    key(id).changed(crate::kernspeed::Src::Tcp);
+    flush();
 }
 
 pub fn pending_error(id: usize) -> i64 {
