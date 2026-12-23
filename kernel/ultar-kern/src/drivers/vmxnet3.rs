@@ -99,10 +99,13 @@ struct Nic {
 /// Rings and buffers go back (only after `remove` stopped and reset the device).
 impl Drop for Nic {
     fn drop(&mut self) {
-        let ring = |r: &Ring| dma_free(r.base, (r.size * 16).div_ceil(4096));
-        [&self.tx, &self.tx_comp, &self.rx[0], &self.rx[1], &self.rx_comp].map(ring);
+        for r in [&self.tx, &self.tx_comp, &self.rx[0], &self.rx[1], &self.rx_comp] {
+            dma_free(r.base, (r.size * 16).div_ceil(4096));
+        }
         dma_free(self.tx_bufs, TXN * BUF / 4096);
-        self.rx_bufs.map(|b| dma_free(b, RXN * BUF / 4096));
+        for b in self.rx_bufs {
+            dma_free(b, RXN * BUF / 4096);
+        }
         dma_free(self.tx_data, (TXN * DATA_DESC).div_ceil(4096));
         dma_free(self.qd, 1);
         dma_free(self.shared, 1);
