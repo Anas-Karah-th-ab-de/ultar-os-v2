@@ -150,6 +150,22 @@ pub fn ac97_position(civ: u8, picb: u16) -> u32 {
     ((civ * AC97_PART + AC97_PART - rest) % RING) as u32
 }
 
+/// AC'97: the position read from the live registers. CIV and PICB belong together only when CIV is the
+/// same before and after: a change of entry in between puts the position one entry off, and the step
+/// back that follows would count as almost a whole ring played.
+pub fn ac97_look(mut civ: impl FnMut() -> u8, mut picb: impl FnMut() -> u16) -> u32 {
+    let mut entry = civ();
+    for _ in 0..8 {
+        let left = picb();
+        let again = civ();
+        if again == entry {
+            return ac97_position(entry, left);
+        }
+        entry = again;
+    }
+    ac97_position(entry, (AC97_PART / 2) as u16)
+}
+
 /// AC'97: the last valid entry (LVI) one behind the current one, so the bus master never reaches
 /// the end of the list and stops.
 pub fn ac97_last(civ: u8) -> u8 {

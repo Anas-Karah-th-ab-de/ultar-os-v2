@@ -207,10 +207,20 @@ impl Ac97 {
     }
 
     /// Lage des Controllers im Ring: Eintrag CIV, darin die schon gespielten Bytes (PICB = Rest in Werten).
+    /// Beide Register gehören nur zusammen, wenn CIV davor und danach gleich ist: wechselt der Controller dazwischen
+    /// den Eintrag, läge die Lage einen Eintrag zurück und `advance` zählte fast einen ganzen Ring als gespielt
+    /// (150 ms Ton zu viel angenommen, CI 23.12.2026).
     fn pos(&self) -> usize {
-        let civ = r8(self.nabm, PO_CIV) as usize % ENTRIES;
-        let rest = (r16(self.nabm, PO_PICB) as usize * 2).min(PART);
-        (civ * PART + PART - rest) % RING
+        let mut civ = r8(self.nabm, PO_CIV) as usize % ENTRIES;
+        for _ in 0..8 {
+            let rest = (r16(self.nabm, PO_PICB) as usize * 2).min(PART);
+            let again = r8(self.nabm, PO_CIV) as usize % ENTRIES;
+            if again == civ {
+                return (civ * PART + PART - rest) % RING;
+            }
+            civ = again;
+        }
+        civ * PART
     }
 
     /// Folgt dem Controller; gibt den seit dem letzten Blick gespielten Bereich zurück und schiebt das
