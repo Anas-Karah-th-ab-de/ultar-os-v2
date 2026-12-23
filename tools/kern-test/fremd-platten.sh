@@ -62,9 +62,9 @@ gpt "$T/ntfs.img" "$T/ntfs.disk" windaten; gpt "$T/exfat.img" "$T/exfat.disk" st
 SH='for d in /media/vdb-2048 /media/vdc-2048; do echo "ORT $d"; ls "$d"; echo "TEXT $(cat "$d/hallo.txt")"; echo "TIEF $(cat "$d/صور/tief/datei.txt")"; echo "GROSS $(wc -c < "$d/gross.bin") $(md5sum < "$d/gross.bin")"; echo "RIESIG $(wc -c < "$d/riesig.bin") $(md5sum < "$d/riesig.bin")"; echo "ENDE $(tail -c 23 "$d/riesig.bin" | cut -c1-12)"; rm -f /tmp/x; done; echo FERTIG'
 # the same file read by a group of 64 MiB, less than a quarter of the free memory: as the update service reads a bundle off
 # a stick (device G1, 23.12.2026: it ended with a storage error after 84 MiB, the pages read were never given back). Read on from byte 547, as behind the bundle's header:
-# every read starts in a page the one before has fetched
+# every read starts in a page the one before has fetched; 64 KiB at a time (smaller reads got through by short reads)
 G=/sys/fs/cgroup/apps/knapp
-SH2="mkdir $G; echo 64M > $G/memory.max; for d in /media/vdb-2048 /media/vdc-2048; do echo \"KNAPP \$(/bin/busybox sh -c \"echo 0 > $G/cgroup.procs; (dd bs=547 count=1 of=/dev/null 2>/dev/null; md5sum) < \$d/riesig.bin\")\"; done; echo \"GRENZE \$(cat $G/memory.max)\"; echo FERTIG"
+SH2="mkdir $G; echo 64M > $G/memory.max; for d in /media/vdb-2048 /media/vdc-2048; do echo \"KNAPP \$(/bin/busybox sh -c \"echo 0 > $G/cgroup.procs; (dd bs=547 count=1 of=/dev/null; dd bs=65536) 2>/dev/null < \$d/riesig.bin | md5sum\")\"; done; echo \"GRENZE \$(cat $G/memory.max)\"; echo FERTIG"
 QARGS="-drive file=$T/ntfs.disk,if=none,id=c,format=raw -device virtio-blk-pci,drive=c -drive file=$T/exfat.disk,if=none,id=e,format=raw -device virtio-blk-pci,drive=e" \
   SMP="${SMP:-2}" WAIT="${WAIT:-400}" timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img \
   "cat /proc/mounts" "/bin/busybox sh -c '$SH'" "/bin/busybox sh -c '$SH2'" > "$LOG" 2>&1 || true
