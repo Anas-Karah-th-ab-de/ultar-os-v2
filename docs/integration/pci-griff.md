@@ -281,6 +281,10 @@ Eine vom Schalter genannte Platte (Klasse 01) wird nur abgegeben, wenn der Kern 
   gestoppt (`abgelehnt: dma gestoppt (…) - kein neues binden bis zum neustart`, `EIO`). Sichtbar in
   `/proc/ultar/iommu` (`dma gestoppt (bus-master aus): bb:dd.f (grund)`, `behalten (haengende geraete)`). Prüfbefehl
   der Konsole: `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`.
+* **Anhaltende DMA-Fehler unter der Sturmgrenze (7.27, 23.12.2026):** `sturm.rs::dma_fehler` beendet den Treiberprozess, wenn
+  sein Gerät länger als 500 ms nach dem ersten Fehler weiter Fehler macht (`ultar_iommu::persist`; eine Minute Ruhe vergisst
+  sie). Eine RTL8139 meldet jeden Rahmen als gesendet und merkt es selbst nicht. Zähler `dma-fehler-beendet:` in
+  `/proc/ultar/pci-griffe`.
 
 ## Prüfung
 
@@ -345,8 +349,8 @@ IOMMU-Fehler an der alten Adresse, kein Treiber nach dem Neustart); (2) `ultar-n
 `EIO` (gestoppt) und nimmt den nächsten (vorher endete er am gestoppten Port, `eth0` blieb ohne Treiber).
 
 `bash tools/kern-test/treiber-recovery.sh [<Klasse> … | alle]` (Kern-CI, Block 2; 23.12.2026): der Injektor oben gegen jede
-Treiberklasse, je Klasse eine VM. Ohne Angabe sieben Klassen (virtio-blk, NVMe, AHCI, xHCI, virtio-net, vmxnet3, HDA),
-mit `alle` dazu SDHCI, IDE, e1000e, igb und RTL8139. Ergebnisse: `treiber-sicherheit.md`, Tabelle „Fehler je Treiberklasse“; am Gerät nicht gelaufen.
+Treiberklasse, je Klasse eine VM. Ohne Angabe acht Klassen (virtio-blk, NVMe, AHCI, xHCI, virtio-net, RTL8139, vmxnet3, HDA),
+mit `alle` dazu SDHCI, IDE, e1000e und igb. Ergebnisse: `treiber-sicherheit.md`, Tabelle „Fehler je Treiberklasse“; am Gerät nicht gelaufen.
 
 ## Offen
 

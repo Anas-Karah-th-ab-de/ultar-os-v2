@@ -83,6 +83,11 @@ remote-test = []
 # deadline restart, kernel log on the start partition, DMA protection off on request. Never in a
 # shipped kernel: without this feature the flag file is not even looked at.
 ferntest = []
+# The kernel console (src/shell.rs): commands on the serial line and the keyboard, with the kernel's rights and
+# without a login, for the kernel tests (tools/kern-test/qtest.py). Only in the kernel of the test image
+# (scripts/build-kern.sh IMG=1 or KERN_KONSOLE=1). Never in a shipped kernel: tools/release/check-kern-konsole.sh and
+# release-guard.sh refuse it (mark ULTAR-KENNUNG:KONSOLE=AN).
+konsole = []
 # Laboratory build of the verified start (src/verity.rs): a slot without a signed verity area starts
 # unverified ("ungeprueft" in the log and /proc/ultar/verity), and the open development key is trusted.
 # Never in a shipped kernel: tools/release/check-kern-verity.sh refuses it (mark ULTAR-KENNUNG:VERITY=…).

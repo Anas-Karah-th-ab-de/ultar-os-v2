@@ -260,7 +260,7 @@ static void abi_register_list(void) {
     check("Liste: Plattformgerät serial8250 mit Treiber", in_dir("/sys/bus/platform/devices", "serial8250") && file_has("/sys/bus/platform/devices/serial8250/uevent", "DRIVER=serial8250"));
     check("Register: virtio-blk, virtio-net, nvme, gen-intel-eth, gen-xhci", in_dir(PCI "/drivers", "virtio-blk") && in_dir(PCI "/drivers", "virtio-net") && in_dir(PCI "/drivers", "nvme") && in_dir(PCI "/drivers", "gen-intel-eth") && in_dir(PCI "/drivers", "gen-xhci"));
     check("Register: Herkunft werkstatt / hand", file_is(PCI "/drivers/gen-intel-eth/ultar_origin", "werkstatt\n") && file_is(PCI "/drivers/virtio-blk/ultar_origin", "hand\n"));
-    check("Register: Abbau unterstützt (gen-intel-eth) / nicht (virtio-blk) – sagt warum", file_is(PCI "/drivers/gen-intel-eth/ultar_unbind", "supported\n") && file_has(PCI "/drivers/virtio-blk/ultar_unbind", "unsupported: "));
+    check("Register: Abbau unterstützt (gen-intel-eth) / nicht (bruecke) – sagt warum", file_is(PCI "/drivers/gen-intel-eth/ultar_unbind", "supported\n") && file_has(PCI "/drivers/bruecke/ultar_unbind", "unsupported: "));
     check("Register: /sys/kernel/ultar/drivers nennt jeden Treiber mit genau seinen Geräten", lines("/sys/kernel/ultar/drivers") >= count_dir(PCI "/drivers") && register_complete());
     int agree = 1;
     const char *tables[] = {"/sys/kernel/ultar/devices", "/sys/kernel/ultar/drivers", "/sys/kernel/ultar/uevents", "/sys/kernel/ultar/driver_abi", "/sys/kernel/uevent_seqnum"};
@@ -309,7 +309,7 @@ static void refusals(void) {
     char disk[64];
     denied("Rechte: Gerätedatei vendor zum Schreiben öffnen", open(PCI "/devices/0000:00:00.0/vendor", O_WRONLY), EACCES);
     if (find_by_driver("virtio-blk", disk, sizeof disk))
-        denied("Abbau: Startplatte (virtio-blk, kein Abbaupfad) lösen", put(PCI "/drivers/virtio-blk/unbind", disk), EOPNOTSUPP);
+        denied("Abbau: Startplatte (virtio-blk, eingehängt) lösen", put(PCI "/drivers/virtio-blk/unbind", disk), EBUSY);
     if (find_by_driver("bruecke", disk, sizeof disk))
         denied("Abbau: Brücke ohne Abbaupfad lösen", put(PCI "/drivers/bruecke/unbind", disk), EOPNOTSUPP);
     denied("Binden: unbekannter Treiber gibt es nicht", open(PCI "/drivers/gibt-es-nicht/bind", O_WRONLY), ENOENT);
@@ -550,7 +550,70 @@ static int e1000_helper(const char *what) {
     return 0;
 }
 
+static long mem_free_kib(void) {
+    char b[2048];
+    const char *p = strstr(slurp("/proc/meminfo", b, sizeof b), "MemFree:");
+    return p ? atol(p + 8) : -1;
+}
+
+/* --abbau <driver> <rounds>: every device of the driver that is not in use is unbound and bound again <rounds> times
+   (konsole: tools/kern-test/treiber-abbau.sh). Each round: unbound, no bus mastering, bound again, healthy (a disk:
+   sector 0 read). After the first round the free memory must not fall any more: buffers, vectors and pages go back. */
+static int teardown(const char *drv, int rounds) {
+    char dev[64], p[256], b[1024];
+    snprintf(p, sizeof p, PCI "/drivers/%s", drv);
+    DIR *d = opendir(p);
+    struct dirent *e;
+    int free_devices = 0, held = 0;
+    dev[0] = 0;
+    while (d && (e = readdir(d))) {
+        if (strncmp(e->d_name, "0000:", 5) != 0) continue;
+        snprintf(p, sizeof p, PCI "/devices/%.60s/ultar_unbind", e->d_name);
+        if (file_is(p, "supported\n")) {
+            free_devices++;
+            snprintf(dev, sizeof dev, "%.60s", e->d_name);
+        } else {
+            char u[256];
+            held++;
+            snprintf(u, sizeof u, PCI "/drivers/%s/unbind", drv);
+            say("--     %s: %s", e->d_name, slurp(p, b, sizeof b));
+            check("Abbau: gehaltene Platte wird mit EBUSY abgelehnt", put(u, e->d_name) < 0 && errno == EBUSY);
+        }
+    }
+    if (d) closedir(d);
+    say("--     %s: %d lösbar, %d gehalten\n", drv, free_devices, held);
+    check("Abbau: ein lösbares Gerät ist da", dev[0] != 0);
+    if (!dev[0]) return 1;
+    long after_first = 0;
+    int good = 0;
+    for (int i = 0; i < rounds; i++) {
+        char bind[256], unbind[256], health[256], state[256];
+        snprintf(bind, sizeof bind, PCI "/drivers/%s/bind", drv);
+        snprintf(unbind, sizeof unbind, PCI "/drivers/%s/unbind", drv);
+        dev_path(health, sizeof health, dev, "ultar_health");
+        dev_path(state, sizeof state, dev, "ultar_state");
+        if (put(unbind, dev) != 0) { say("FEHLER Runde %d: unbind: %s\n", i, strerror(errno)); break; }
+        if (!file_is(state, "unbound\n") || !file_has(health, "bus_master=off\n")) { say("FEHLER Runde %d: nicht still\n", i); break; }
+        if (put(bind, dev) != 0) { say("FEHLER Runde %d: bind: %s\n", i, strerror(errno)); break; }
+        slurp(health, b, sizeof b);
+        if (!strstr(b, "probe=ok\n") || strstr(b, "media=failed") || strstr(b, "media=missing") || !strstr(b, "bus_master=on\n")) {
+            say("FEHLER Runde %d: %s\n", i, b);
+            break;
+        }
+        if (i == 0) after_first = mem_free_kib();
+        good++;
+    }
+    long end = mem_free_kib();
+    say("--     %s: %d von %d Runden, frei nach der ersten %ld KiB, am Ende %ld KiB\n", drv, good, rounds, after_first, end);
+    check("Abbau: jede Runde gelöst, still, wieder gebunden und gesund", good == rounds);
+    /* one page a round would be 4 KiB * rounds; the kernel heap may still move by a few hundred KiB */
+    check("Abbau: kein Speicher bleibt liegen", after_first - end < rounds * 2L);
+    say("GERAETETEST-ABBAU %s: %s\n", drv, fails == 0 ? "ALLES OK" : "SIEHE OBEN");
+    return fails != 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc > 3 && strcmp(argv[1], "--abbau") == 0) return teardown(argv[2], atoi(argv[3]));
     if (argc > 1 && strcmp(argv[1], "--hotplug") == 0) return hotplug();
     if (argc > 1 && strncmp(argv[1], "--", 2) == 0 && strstr(argv[1], "e1000")) return e1000_helper(argv[1]);
     say("GERAETETEST: Geräteliste, Treiberregister, Binden, ABI, Ereignisse, Gesundheit, Rechte\n");

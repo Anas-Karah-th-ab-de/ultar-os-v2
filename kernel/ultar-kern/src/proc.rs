@@ -1062,6 +1062,11 @@ fn vordergrund_aktiv() -> bool {
     ps.iter().any(|p| !matches!(p.state, State::Dead | State::Zombie(_)) && !ist_hintergrund(&ps, p, &bg))
 }
 
+/// Whether process `pid` (a thread group) still runs.
+pub fn laeuft(pid: u64) -> bool {
+    PROCS.lock().iter().any(|p| p.pid == pid && !matches!(p.state, State::Dead | State::Zombie(_)))
+}
+
 fn hat_hintergrund() -> bool {
     !HINTERGRUND.lock().is_empty()
 }
@@ -1076,7 +1081,7 @@ fn waechter() {
     }
 }
 
-/// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf der Kern-Konsole, Startseite)
+/// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf ohne Vordergrund, `start::leerlauf`)
 pub fn hintergrund_schritt() {
     if !hat_hintergrund() || PROCS.lock().is_empty() {
         return;
@@ -1420,25 +1425,43 @@ pub fn vordergrund_laeuft() -> bool {
     VORDERGRUND_LAEUFT.load(Ordering::Relaxed)
 }
 
+/// PID 1 ended (`end_group`) while [`run_all`] ran the session: without it no service is watched, started or
+/// stopped, so the rest of the session ends too and the caller starts a new one (`start::sitzung`).
+static INIT_WEG: AtomicBool = AtomicBool::new(false);
+/// When core 0 last turned its loop (ms since start), and how long it may stay away from it in a program.
+static TURN: AtomicU64 = AtomicU64::new(0);
+const TURN_MS: u64 = 500;
+
 pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
+    INIT_WEG.store(false, Ordering::Relaxed);
     VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
+    let mut gemeldet = false;
     loop {
+        TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
         reap_orphans();
         let ran = match run_one() {
             None => break,
             Some(r) => r,
         };
-        // nur noch Hintergrund-Dienste übrig: zurück zur Konsole/Startseite (sie laufen dort weiter)
+        // nur noch Hintergrund-Dienste übrig: zurück (sie laufen in `start::leerlauf` weiter)
         if hat_hintergrund() && !vordergrund_aktiv() {
             break;
+        }
+        if INIT_WEG.load(Ordering::Relaxed) {
+            // again at every turn: a thread on another core ends only at its next entry
+            if !gemeldet && vordergrund_aktiv() {
+                gemeldet = true;
+                crate::kprintln!("{}", crate::msg::SESSION_INIT_GONE);
+            }
+            kill_vordergrund();
         }
         crate::syscall::poll_input();
         crate::socket::poll();
         crate::ferntest::tick();
         crate::selftest::tick();
         waechter();
-        crate::shell::entwickler_nachsehen();
+        crate::start::entwickler_nachsehen();
         if INTERRUPT.swap(false, Ordering::Relaxed) {
             crate::kprintln!("^C");
             let now = crate::arch::uptime_ms();
@@ -1791,6 +1814,9 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         t.state = if t.pid == tgid { State::Zombie(status) } else { State::Dead };
         g = Some(t.g.clone());
     }
+    if tgid == 1 {
+        INIT_WEG.store(true, Ordering::Relaxed);
+    }
     if let Some(mut g) = g {
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
         crate::acct::note_rss(&mut g);
@@ -2003,6 +2029,12 @@ pub fn on_timer(f: &mut TrapFrame) {
     }
     crate::syscall::poll_input();
     if INTERRUPT.load(Ordering::Relaxed) {
+        switch_out(f, None);
+    }
+    // core 0 turns its loop (`run_all`: end of the session, `waechter`, the switches) also while one computing
+    // thread has the core to itself; found with a session whose PID 1 died beside such a thread
+    if cpu == 0 && (INIT_WEG.load(Ordering::Relaxed) || crate::arch::uptime_ms().saturating_sub(TURN.load(Ordering::Relaxed)) >= TURN_MS) {
+        TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
         switch_out(f, None);
     }
     if others > 0 {

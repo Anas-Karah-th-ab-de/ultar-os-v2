@@ -236,7 +236,7 @@ Nothing in the system follows these. Each line says what it waits for.
 
 #### SSH
 
-`ultar-sshd` is shipped (started by the kernel, `shell.rs`): a root developer shell that starts only when
+`ultar-sshd` is shipped (started by the kernel, `start.rs`): a root developer shell that starts only when
 `/data/ultar/entwickler/an` exists. `sharing.ssh` is not wired on purpose: switching it
 on needs a privileged component that writes that file and starts the service on a setting an
 administrator confirmed, and the service it opens is a root shell with input injection. That bridge

@@ -16,8 +16,6 @@ pub(crate) const MUTED: u32 = 0x9AA0AC;
 pub(crate) const GOLD: u32 = 0xC9A227;
 pub(crate) const GOLD2: u32 = 0xE6C65A;
 pub(crate) const DARK: u32 = 0x10100A;
-pub(crate) const RED: u32 = 0xE5484D;
-pub(crate) const GREEN: u32 = 0x46A758;
 
 // ------------------------------------------------------------------ Vektorschrift
 

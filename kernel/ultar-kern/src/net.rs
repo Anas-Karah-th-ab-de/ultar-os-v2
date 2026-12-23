@@ -133,23 +133,64 @@ pub(crate) fn udp(sport: u16, dport: u16, payload: &[u8]) -> Vec<u8> {
     u
 }
 
-fn wait_frame(n: usize, ms: u64, mut f: impl FnMut(&[u8]) -> bool) -> bool {
-    let end = crate::arch::uptime_ms() + ms;
-    let mut buf = [0u8; 2048];
-    while crate::arch::uptime_ms() < end {
-        let got = NET.lock().get_mut(n).and_then(|d| d.recv(&mut buf));
-        if let Some(len) = got {
-            count_rx(n, len);
-            if f(&buf[..len]) {
-                return true;
-            }
-        } else {
-            // a card without MSI behind a driver process reports only where its line is looked at
-            crate::svcdev::pci::poll_lines();
-            crate::arch::pause();
+/// The kernel's own waits for an answer (`ping`, ARP before it): number, interface and the ARP and ICMP frames that
+/// `socket::poll` took from the card meanwhile. That one runs on any core as soon as programs run (a driver process
+/// that hands its frames over): it took the answer first and the ping reported none, although the card worked - what
+/// looked like a card dead after DMA faults (OFFEN-PLAN 7.27, e1000e "1 of 7").
+static WAITS: Mutex<Vec<(u64, usize, Vec<Vec<u8>>)>> = Mutex::new(Vec::new());
+static WAIT_NR: AtomicU64 = AtomicU64::new(1);
+/// Frames kept for one wait at most.
+const WAIT_FRAMES: usize = 32;
+
+/// `socket::poll` received `f` on interface `nic`: a copy for every wait on it.
+pub fn overheard(nic: usize, f: &[u8]) {
+    let arp = f.len() >= 42 && f[12..14] == [8, 6];
+    let icmp = f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1;
+    if arp || icmp {
+        for w in WAITS.lock().iter_mut().filter(|w| w.1 == nic && w.2.len() < WAIT_FRAMES) {
+            w.2.push(f.to_vec());
         }
     }
-    false
+}
+
+/// One wait for an answer on an interface; begins before the question is sent.
+struct Wait(u64, usize);
+
+impl Wait {
+    fn on(nic: usize) -> Wait {
+        let nr = WAIT_NR.fetch_add(1, Ordering::Relaxed);
+        crate::heap::kernel(|| WAITS.lock().push((nr, nic, Vec::new())));
+        Wait(nr, nic)
+    }
+
+    fn frame(&self, ms: u64, mut f: impl FnMut(&[u8]) -> bool) -> bool {
+        let end = crate::arch::uptime_ms() + ms;
+        let mut buf = [0u8; 2048];
+        while crate::arch::uptime_ms() < end {
+            let heard = WAITS.lock().iter_mut().find(|w| w.0 == self.0).map(|w| core::mem::take(&mut w.2)).unwrap_or_default();
+            if heard.iter().any(|x| f(x)) {
+                return true;
+            }
+            let got = NET.lock().get_mut(self.1).and_then(|d| d.recv(&mut buf));
+            if let Some(len) = got {
+                count_rx(self.1, len);
+                if f(&buf[..len]) {
+                    return true;
+                }
+            } else {
+                // a card without MSI behind a driver process reports only where its line is looked at
+                crate::svcdev::pci::poll_lines();
+                crate::arch::pause();
+            }
+        }
+        false
+    }
+}
+
+impl Drop for Wait {
+    fn drop(&mut self) {
+        WAITS.lock().retain(|w| w.0 != self.0);
+    }
 }
 
 fn arp_resolve(n: usize, mac: [u8; 6], my: [u8; 4], target: [u8; 4]) -> Option<[u8; 6]> {
@@ -159,10 +200,11 @@ fn arp_resolve(n: usize, mac: [u8; 6], my: [u8; 4], target: [u8; 4]) -> Option<[
     a.extend_from_slice(&[0; 6]);
     a.extend_from_slice(&target);
     let frame = eth([0xff; 6], mac, 0x0806, &a);
+    let wait = Wait::on(n);
     count_tx(n, frame.len());
     NET.lock().get_mut(n)?.send(&frame).ok()?;
     let mut res = None;
-    wait_frame(n, 1000, |f| {
+    wait.frame(1000, |f| {
         if f.len() >= 42 && f[12..14] == [8, 6] && f[20..22] == [0, 2] && f[28..32] == target {
             let mut m = [0u8; 6];
             m.copy_from_slice(&f[22..28]);
@@ -188,10 +230,11 @@ pub fn ping(n: usize, dst: [u8; 4]) -> Option<u64> {
     icmp[2] = (c >> 8) as u8;
     icmp[3] = c as u8;
     let t0 = crate::arch::uptime_ms();
+    let wait = Wait::on(n);
     let frame = eth(hmac, mac, 0x0800, &ipv4(cfg.ip, dst, 1, &icmp));
     count_tx(n, frame.len());
     NET.lock().get_mut(n)?.send(&frame).ok()?;
-    let ok = wait_frame(n, 2000, |f| f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1 && f[26..30] == dst && f[34] == 0);
+    let ok = wait.frame(2000, |f| f.len() >= 42 && f[12..14] == [8, 0] && f[23] == 1 && f[26..30] == dst && f[34] == 0);
     ok.then(|| crate::arch::uptime_ms() - t0)
 }
 

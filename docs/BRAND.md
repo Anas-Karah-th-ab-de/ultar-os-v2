@@ -88,7 +88,7 @@ Status on `main` after this change. "Branch" = not on `main`; the owner of that 
 |---|---|---|
 | UEFI loader messages (`kernel/ultar-loader/src/msg.rs`) | fixed | every line starts with `product!()`; tested |
 | Kernel start line, console title, `version`, `uname`, `/proc/version` | fixed | `product_caps!()` · `vendor!()` · `developer!()` |
-| Kernel boot picture and start page (`startseite.rs`) | fixed | company logo above the word mark (`Canvas::logo`, area-scaled bitmap, 360 px), word mark `product_caps!()`, sub line `brand.boot.subline` |
+| Kernel boot picture and the two keys without a session (`startseite.rs`) | fixed | company logo above the word mark (`Canvas::logo`, area-scaled bitmap, 360 px), word mark `product_caps!()`, sub line `brand.boot.subline` |
 | Kernel text installer, language step | fixed | company logo 220 px under the languages when the card has room |
 | Kernel stop / panic text | fixed | `brand.crash.kernel` (now with the contact address), same text for trap, halt and panic |
 | Kernel installer header, welcome, target, progress, done | fixed | `product!()` / `product_caps!()` / `vendor!()` |

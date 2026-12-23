@@ -277,7 +277,7 @@ fn befehl() {
     match words.as_slice() {
         ["iommu", "stopp", dev, rest @ ..] if rest.len() <= 1 => {
             crate::kprintln!("[ferntest] befehl: {line}");
-            crate::shell::iommu_stopp(dev, rest.first().copied().unwrap_or("sturm"));
+            crate::start::iommu_stopp(dev, rest.first().copied().unwrap_or("sturm"));
         }
         _ => crate::kprintln!("[ferntest] befehl verworfen (nur `iommu stopp`): {line}"),
     }

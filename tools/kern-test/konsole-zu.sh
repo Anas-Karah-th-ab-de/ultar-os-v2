@@ -1,12 +1,17 @@
 #!/usr/bin/env bash
-# Console gate: the kernel console runs every command with the kernel's rights and without a login, so an
+# Console gate (OFFEN-PLAN 3.7a, 3.7c): the kernel console runs every command with the kernel's rights and without a login, so an
 # installed system takes commands there only with developer access (shell::console_open).
 #   1. test image (not installed): console open - `sicherheit` answers, a program runs;
 #   2. installed (system language on the start partition), no developer access, no screen: console closed -
 #      `sicherheit`, `firewall` and a program are refused, nothing of them runs;
-#   3. the same with a screen: start page without the terminal tile - key 1 leads to no console;
-#   4. installed with developer access (/etc/ultar/entwickler), no screen: console open;
-#   5. the same with a screen: tile 1 is the terminal.
+#   3. the same with a screen: the two keys (restart, power off), no console, no command answered;
+#   4. installed with developer access (/etc/ultar/entwickler), with and without a screen: console open.
+# These run the kernel of the test image (cargo feature `konsole`). The shipped kernel has no console at all:
+#   5. its file carries no text of the console, and the check that says so refuses the test kernel;
+#   6. test image, installed, installed with developer access: typed commands do nothing, key 2 powers off, key 1 restarts;
+#   7. the self test of the shipped kernel runs the same ring-3 programs from the start medium, without a console;
+#   8. the session ends (PID 1 dies while its children live): the children are ended, the session starts again three
+#      times, then the two keys follow (OFFEN-PLAN 3.7a).
 # Verdict line: "KONSOLE-ZU: ALLES OK (<n> checks)" or "KONSOLE-ZU: FEHLER"; exit code 0 only when all passed.
 # IMG=<start image> (default out/ultar-kern-esp.img, from IMG=1 scripts/build-kern.sh).
 # Needs: qemu-system-x86, ovmf, mtools, python3.
@@ -19,7 +24,9 @@ ANSWER="tcp-folgenummern zufaellig"   # only the command `sicherheit` prints thi
 PROGRAM="Ergebnis: ALLES OK"          # /bin/kerntest
 CLOSED="console closed: installed system without developer access"
 PROMPT="ultar-kern:[^>]*> "
-PAGE="\[oberflaeche\] Startseite"
+PAGE="\[sitzung\] keine Sitzung: 1 = neu starten, 2 = ausschalten"
+SHIPPED="${KERN:-kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi}"
+TESTKERN="${TESTKERN:-kernel/ultar-kern/target/konsole/ultar-kern.efi}"
 n=0; fail=0
 ok() { n=$((n + 1)); echo "ok    $1"; }
 bad() { fail=1; echo "FAIL  $1"; }
@@ -38,7 +45,7 @@ image() { # name [installed] [developer]
 }
 run() { # name, QEMU arguments, commands...
   local name=$1 qargs=$2; shift 2
-  QARGS="$qargs" timeout 300 python3 tools/kern-test/qtest.py "$W/$name.img" "$@" > "$W/$name.log" 2>&1 || true
+  QARGS="$qargs" timeout 900 python3 tools/kern-test/qtest.py "$W/$name.img" "$@" > "$W/$name.log" 2>&1 || true
 }
 
 image plain
@@ -55,11 +62,12 @@ wantnot closed "installed, no screen: no kernel command answered" "$ANSWER"
 wantnot closed "installed, no screen: no program ran" "$PROGRAM"
 
 image page installed
-run page "" "@1" "sicherheit" "/bin/kerntest"
-want page "installed, screen: start page shown" "$PAGE"
-wantnot page "installed, screen: no console behind key 1" "$PROMPT"
+START="keine Sitzung" run page "" "=sicherheit" "=/bin/kerntest" "=2" "?NIE"
+want page "installed, screen: the two keys" "$PAGE"
+wantnot page "installed, screen: no console" "$PROMPT"
 wantnot page "installed, screen: no kernel command answered" "$ANSWER"
 wantnot page "installed, screen: no program ran" "$PROGRAM"
+want page "installed, screen: key 2 powers off" "QEMU-ENDE: selbst 0"
 
 image open installed developer
 run open "-vga none" "sicherheit" "/bin/kerntest"
@@ -68,13 +76,55 @@ want open "installed, developer access, no screen: a program runs" "$PROGRAM"
 wantnot open "installed, developer access, no screen: nothing refused" "$CLOSED"
 
 image tile installed developer
-# the Enter after key 1 gives a second prompt: `pwd` before and after keeps the answers in step
-run tile "" "@1" "pwd" "sicherheit" "pwd"
-want tile "installed, developer access, screen: start page shown" "$PAGE"
-want tile "installed, developer access, screen: tile 1 is the terminal" "$PROMPT"
+run tile "" "sicherheit"
 want tile "installed, developer access, screen: console answers" "$ANSWER"
 
-for l in plain closed page open tile; do
+# --- the shipped kernel
+if bash tools/release/check-kern-konsole.sh "$SHIPPED"; then ok "shipped kernel: no console in the file"; else bad "shipped kernel: no console in the file"; fi
+if bash tools/release/check-kern-konsole.sh "$TESTKERN" >/dev/null 2>&1; then bad "the check refuses the test kernel"; else ok "the check refuses the test kernel"; fi
+if KONSOLE_TEST=1 bash tools/release/check-kern-konsole.sh "$TESTKERN"; then ok "the test kernel has every text the check looks for"; else bad "the test kernel has every text the check looks for"; fi
+shipped() { mcopy -o -i "$W/$1.img" "$SHIPPED" ::/EFI/BOOT/BOOTX64.EFI; }
+# each: what is typed (a line with Enter would press the chosen key, so without one), then the key and what it does
+for v in "s-plain - -" "s-inst installed -" "s-dev installed developer" "s-ohnebild installed developer"; do
+  read -r name inst dev <<< "$v"
+  image "$name" "$inst" "$dev"; shipped "$name"
+  screen=""; [ "$name" != s-ohnebild ] || screen="-vga none"
+  key=2; what="powers off"; [ "$name" != s-inst ] || { key=1; what="restarts"; }
+  START="keine Sitzung" run "$name" "$screen" "=sicherheit" "=/bin/kerntest" "=$key" "?NIE"
+  want "$name" "shipped kernel ($name): the two keys" "$PAGE"
+  wantnot "$name" "shipped kernel ($name): no console, no answer, no program" "$PROMPT|$ANSWER|$PROGRAM|console closed"
+  want "$name" "shipped kernel ($name): key $key $what" "QEMU-ENDE: selbst 0"
+done
+
+# what the test kernel proves through its console the shipped kernel proves through its self test: the same programs
+image s-test; shipped s-test
+mmd -i "$W/s-test.img" ::/ultar-kern; head -c 262144 /dev/zero | tr '\0' ' ' > "$W/selbsttest.txt"
+mcopy -i "$W/s-test.img" "$W/selbsttest.txt" ::/ultar-kern/selbsttest.txt
+START="keine Sitzung" ANFANG=600 run s-test "-netdev user,id=n2 -device e1000,netdev=n2" "=2" "?NIE"
+for p in "Ergebnis: ALLES OK" "ZELLTEST: ALLES OK" "RECHTETEST: ALLES OK" "GERAETETEST: ALLES OK" "WECKERTEST: ALLES OK" \
+  "SPAWNTEST: ALLES OK" "FENSTERTEST: ALLES OK" "\[test\] fertig" "$PAGE"; do
+  want s-test "shipped kernel, self test: $p" "$p"
+done
+
+# the session ends: PID 1 dies, its children (one waits, one computes) live on
+for v in "e-shipped shipped" "e-test test"; do
+  read -r name kern <<< "$v"
+  image "$name" installed
+  [ "$kern" = test ] || shipped "$name"
+  printf 'init\n' > "$W/session"; mmd -i "$W/$name.img" ::/etc ::/etc/ultar ::/sbin 2>/dev/null || true
+  mcopy -o -i "$W/$name.img" "$W/session" ::/etc/ultar/session
+  mcopy -o -i "$W/$name.img" kernel/ultar-kern/user/sitzungstest ::/sbin/ultar-init
+  START="keine Sitzung" run "$name" "" "=2" "?NIE"
+  c() { grep -acE "$1" "$W/$name.log" || true; }
+  [ "$(c 'SITZUNGSTEST: pid 1, andere prozesse keine')" = 4 ] && ok "session ends ($kern): four starts, nothing left from the one before" \
+    || bad "session ends ($kern): four starts, nothing left from the one before ($(c 'SITZUNGSTEST: pid 1, andere prozesse keine'))"
+  [ "$(c 'PID 1 ist beendet: die übrigen')" = 4 ] && ok "session ends ($kern): its children are ended" || bad "session ends ($kern): its children are ended"
+  [ "$(c 'beendet: Neustart der Sitzung [123] von 3')" = 3 ] && ok "session ends ($kern): started again three times" || bad "session ends ($kern): started again three times"
+  want "$name" "session ends ($kern): then no further try" "nach 3 Neustarts wieder beendet: kein weiterer Versuch"
+  want "$name" "session ends ($kern): the two keys, key 2 powers off" "QEMU-ENDE: selbst 0"
+done
+
+for l in plain closed page open tile s-plain s-inst s-dev s-ohnebild s-test e-shipped e-test; do
   if grep -aqiE "kernel panic|PANIK" "$W/$l.log"; then bad "kernel panic ($l)"; fi
 done
 if [ "$fail" = 0 ]; then echo "KONSOLE-ZU: ALLES OK ($n checks)"; else

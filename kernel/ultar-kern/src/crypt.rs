@@ -167,6 +167,10 @@ fn buffer(len: usize) -> Option<Vec<u8>> {
 }
 
 impl Mapping {
+    /// The block device this one lies on.
+    pub fn disk(&self) -> usize {
+        self.inner
+    }
     fn place(&self, lba: u64, len: usize) -> Result<u64> {
         let n = len as u64 / SECTOR;
         if len as u64 % SECTOR != 0 || lba.checked_add(n).is_none_or(|end| end > self.sectors) {

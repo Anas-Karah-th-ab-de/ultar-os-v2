@@ -53,6 +53,17 @@ pub(super) fn setup(d: &PciDev, m: u64) -> Result<u8, &'static str> {
     Ok(vector)
 }
 
+/// Takes the interrupt of the controller at `m` away (its driver is unbound).
+pub(super) fn release(m: u64) {
+    w32(m + INTCTL, 0);
+    if BASE.compare_exchange(m, 0, Ordering::Relaxed, Ordering::Relaxed).is_ok() {
+        let vector = VECTOR.swap(0, Ordering::Relaxed);
+        if vector != 0 {
+            crate::msi::free(vector);
+        }
+    }
+}
+
 /// Whether the stream with descriptor `sd` may ask for interrupts; switches its line on.
 pub(super) fn enable(sd: u64) -> bool {
     let m = BASE.load(Ordering::Relaxed);

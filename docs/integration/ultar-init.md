@@ -23,11 +23,15 @@ times are started on demand (`docs/architecture/dienste-bei-bedarf.md`).
 | `rootfs/etc/ultar/bus-policy.toml` | `system.init` registers `init`; `system.admin` may call `init.*` |
 | `tools/kern-test/init-e2e.sh`, `examples/inittest.rs` | the end-to-end run on the Ultar kernel |
 
-The kernel starts `ultar-init` as PID 1 itself (`kernel/ultar-kern/src/shell.rs`, `spawn_init`). Every program the
+The kernel starts `ultar-init` as PID 1 itself (`kernel/ultar-kern/src/start.rs`, `spawn_init`). Every program the
 kernel starts on its own is listed with its reason in `system/core/ultar-init/tests/kernel_started.rs`
-(`KERNEL_STARTED`, five entries): `ultar-init`, `ultar-shell` and programs typed at the kernel console, `ultar-sshd`
-(developer access, port 2222, keys only), `/bin/sh` with the record loop of the remote hardware test, and the
-kernel's test programs. `ultar-sshd` therefore has no service file and runs as root.
+(`KERNEL_STARTED`): `ultar-init`, `ultar-shell`, `ultar-sshd` (developer access, port 2222, keys only, as user 850), in a
+test kernel the programs typed at its console, in a laboratory kernel `/bin/sh` with the record loop of the remote
+hardware test, and the kernel's test programs. `ultar-sshd` therefore has no service file.
+
+When PID 1 ends while its services live, the kernel ends them too and starts the session again, at most three times in a
+row (`start::sitzung`; ten minutes of running count as a fresh start); then the screen offers restart and power off
+(`docs/architecture/kern-altlast-3.7.md`, S5).
 
 ### Service files – keys
 

@@ -52,6 +52,7 @@ pub mod hang;
 pub mod inval;
 pub mod irte;
 pub mod policy;
+pub mod persist;
 pub mod qi;
 pub mod space;
 pub mod stop;

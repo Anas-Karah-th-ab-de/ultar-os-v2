@@ -118,7 +118,7 @@ use bar::{bar_mappable, clear_of_msix, info, msix_layout};
 mod abbau;
 mod reset;
 mod sturm;
-pub use sturm::{dma_stopped, dma_sturm};
+pub use sturm::{dma_fehler, dma_stopped, dma_sturm};
 mod haenger;
 pub use haenger::watch;
 pub mod einspeisen;

@@ -35,7 +35,7 @@ listed as driverless) – that is expected and does not stop anything.
 
 ### Session start by the kernel: `/etc/ultar/session`
 
-In `shell::init_starten` (called from `main.rs` on an installed system): when the system partition holds
+In `start::init_starten` (called from `main.rs` on an installed system): when the system partition holds
 `/etc/ultar/session` with the word `init`, the kernel starts `/sbin/ultar-init` (else `/usr/bin/ultar-init`)
 as PID 1 with the system language in `ULTAR_LANG`, instead of `ultar-shell`. Without the file, with another
 word, or when the program is missing or does not start, everything is as before (`ultar-shell`, then the

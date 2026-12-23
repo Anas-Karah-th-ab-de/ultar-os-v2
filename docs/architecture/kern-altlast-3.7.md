@@ -1,8 +1,8 @@
 # Kern-Altlast 3.7: Installer, Startseite und Konsole aus dem Kern
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (S0–S4: `konsole-zu.sh` 17/17, AB-TEST 44/44, INSTALLER-E2E, `vmware-input-e2e.sh`; ganze `ci.sh` nach S4 nicht gelaufen)
+Stand: 23.12.2026 (S5–S7, Zweig `offen/prod-konsole`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: QEMU (S0–S4: `konsole-zu.sh` 17/17, AB-TEST 44/44, INSTALLER-E2E, `vmware-input-e2e.sh`; ganze `ci.sh` nach S4 nicht gelaufen)
 
-Status: **S0–S4 umgesetzt und auf `main`** (Zweige `offen/kern-raus2`, `offen/s4-kern-installer`, Merge 5f80fbb1; am Code geprüft: `install.rs` 50 Zeilen, `install_ab.rs` und der Befehl `installieren` gibt es nicht mehr). **S5–S7 offen** – `docs/OFFEN-PLAN.md` 3.7a–3.7d
+Status: **S0–S4 umgesetzt und auf `main`** (Zweige `offen/kern-raus2`, `offen/s4-kern-installer`, Merge 5f80fbb1; am Code geprüft: `install.rs` 50 Zeilen, `install_ab.rs` und der Befehl `installieren` gibt es nicht mehr). **S5 umgesetzt, S6/S7 über ein Bau-Feature gelöst** (23.12.2026, Abschnitt 7): der ausgelieferte Kern enthält keine Konsole und keine Startseite
 
 ## 1. Bestandsaufnahme
 
@@ -51,9 +51,9 @@ Assistenten, keine Startseite und keine Befehlszeile.
 | S2 | Doppelte Logik weg: `crc32` und Kopf-/Tabellenbau in `install.rs`, dazu die Kopie von Layout, Startsteuerungs-Abbild und GPT in `install_ab.rs` → `ultar_slots::install` (`tables` dort öffentlich) | AB-TEST 40/40 (fährt `install_ab.rs`); `gpt_bauen` (Medium ohne `ultar-kernel`) fährt kein Lauf – deshalb Host-Vergleich alter gegen neuer Code vor dem Löschen: 200 Fälle bytegleich; `ultar-slots` 28 Tests | **umgesetzt 05.12.** (`1f60c67`) |
 | S3 | `ultar-install-headless` (Prüfwerkzeug ohne Bildschirm: derselbe `Wizard`, dieselbe `engine`, Vorgaben aus einer Datei); `ab-test.sh` installiert damit – Medium mit `session=init`, der Dienstverwalter startet es als Nutzer 840 mit dem Recht `raw_device` | AB-TEST 40/40, INSTALLER-DISK, Host-Tests `tests/headless.rs` | **umgesetzt 05.12.** |
 | S4 | Kern-Installer löschen: Assistent in `install.rs`, `install_ab.rs`, Befehl `installieren`, `qinstall.py`; Medium ohne `session=`-Zeile meldet das. Etwa 1000 Zeilen und Schreiben auf rohe Platten weniger im Kern | INSTALLER-E2E, AB-TEST, INSTALLER-DISK, Grundprüfung | **umgesetzt 05.12.** (siehe 6) |
-| S5 | Sitzung endet → Neustart der Sitzung, dann Zwei-Tasten-Bild; `startseite::run` löschen | neue Prüfung „Sitzung endet“, `desktop-e2e.sh`, `vmware-input-e2e.sh` | offen |
-| S6 | Prüf-Einstieg: Testabbild startet `sh` an der seriellen Leitung (Marke auf der Startpartition wie `ultar/testprogramm`); `qtest.py` wartet auf dessen Eingabezeichen; Kern-Befehle der Prüfungen durch `/proc/ultar/*` und Werkzeuge ersetzen. Skript für Skript, beide Wege parallel, bis alle grün sind | jede umgestellte Prüfung einzeln, am Ende ganze `ci.sh` | offen, der große Brocken |
-| S7 | `shell::run`/`exec` löschen; Starthelfer nach `start.rs` | ganze `ci.sh` | offen, braucht S4–S6 |
+| S5 | Sitzung endet → Neustart der Sitzung, dann Zwei-Tasten-Bild; `startseite::run` löschen | neue Prüfung „Sitzung endet“, `desktop-e2e.sh`, `vmware-input-e2e.sh` | **umgesetzt 23.12.** (Abschnitt 7) |
+| S6 | Prüf-Einstieg: Testabbild startet `sh` an der seriellen Leitung (Marke auf der Startpartition wie `ultar/testprogramm`); `qtest.py` wartet auf dessen Eingabezeichen; Kern-Befehle der Prüfungen durch `/proc/ultar/*` und Werkzeuge ersetzen. Skript für Skript, beide Wege parallel, bis alle grün sind | jede umgestellte Prüfung einzeln, am Ende ganze `ci.sh` | **ersetzt 23.12.**: die Prüfungen fahren einen Testkern (Abschnitt 7) |
+| S7 | `shell::run`/`exec` löschen; Starthelfer nach `start.rs` | ganze `ci.sh` | **umgesetzt 23.12.** für den ausgelieferten Kern: `shell.rs` nur mit dem Feature `konsole` |
 
 ## 4. Risiken
 
@@ -142,3 +142,28 @@ INSTALLER-E2E (Installation mit der Oberfläche 500 s, Start von der installiert
 `vmware-input-e2e.sh` ALLES OK (usb, ps2, usb-hd, usb-xga, bt, je ein Lauf; der bekannte Befund „usb-xga high contrast did not survive a restart“ trat in diesem Lauf nicht auf).
 **Nicht gelaufen:** ganze `ci.sh`, INSTALLER-DISK, Grundprüfung, `build-release.sh` (INSTALLER-CHECK),
 `scripts/wsl-x11.py`, das VMware-Abbild in VMware Workstation selbst.
+
+## 7. S5 bis S7 (23.12.2026)
+
+**S5, Sitzungsende (`src/start.rs` `sitzung`):** Endet PID 1, beendet der Kern den Rest der Sitzung und startet sie neu,
+höchstens dreimal hintereinander (Pausen 1, 2, 3 s; nach zehn Minuten Laufzeit zählt es von vorn). Vorher startete nichts neu,
+und nach einem Absturz von PID 1 liefen seine Dienste ohne Verwalter weiter. Danach kommt das Bild mit zwei Tasten
+(`startseite::ende`: neu starten, ausschalten) für Tastatur, Maus und serielle Leitung (1, 2, Tab, Pfeile, Enter), Deutsch,
+Englisch, Arabisch. Startseite mit Kacheln: gelöscht. Auf der Ersatzanzeige (3.26, kein Bildschirm) wird nichts gemalt; die
+Tasten der seriellen Leitung gelten trotzdem, und ein später angesteckter Bildschirm bekommt das Bild.
+
+**S6/S7, Konsole:** Die Prüfskripte fahren weiter über `qtest.py` an der Kern-Konsole; umgestellt ist keins. Die Konsole
+(`src/shell.rs`) liegt dafür hinter dem cargo-Feature `konsole`, das nur Testkerne haben. Ohne Feature tritt `konsole_aus.rs`
+an ihre Stelle: keine Eingabezeile, kein Befehl, nur die zwei Tasten, auch mit Entwicklerzugang.
+
+| Datei | Kern |
+|---|---|
+| `kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi` | ausgeliefert, ohne Konsole (jeder Bau von `build-kern.sh`) |
+| `kernel/ultar-kern/target/konsole/ultar-kern.efi` | Testkern (`IMG=1`, `RUN=1`, `KERN_KONSOLE=1`), kommt nur in `out/ultar-kern-esp.img` |
+
+Tor: `tools/release/check-kern-konsole.sh` liest die Kerndatei (Kennung `ULTAR-KENNUNG:KONSOLE=AN/AUS` und Texte der Konsole;
+`KONSOLE_TEST=1` ist die Gegenprobe am Testkern). Es läuft in `build-kern.sh`, `make-vmware.sh` und `ci.sh`;
+`release-guard.sh` lehnt jede Veröffentlichung mit einem Testkern ab. Verhalten: `konsole-zu.sh` startet beide Kerne.
+
+**Folge am Gerät:** Auch mit Entwicklerzugang gibt es keine Kern-Konsole mehr. Rettung: SSH, die zwei Tasten, das
+Installationsmedium. Kern-Befehle in Testanleitungen brauchen einen Testkern.

@@ -954,6 +954,17 @@ pub(crate) fn ext4_target(path: &str) -> Option<(usize, String)> {
     }
 }
 
+/// Whether a file system of block device `disk` is mounted.
+pub fn mounted(disk: usize) -> bool {
+    MOUNTS.lock().iter().any(|(_, m)| disk == match m {
+        Mnt::Fat(x) => x.disk,
+        Mnt::Exfat(x) => x.disk,
+        Mnt::Ntfs(x) => x.disk(),
+        Mnt::Ext4(x, _) => x.disk,
+        Mnt::Rw(x) => x.disk(),
+    })
+}
+
 /// The writable FAT/exFAT mount of a removable drive that holds `path` (`fs_rw`), and the path
 /// inside it.
 pub(crate) fn rw_target(path: &str) -> Option<(usize, String)> {
