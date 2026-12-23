@@ -14,7 +14,8 @@ set -euo pipefail
 SCRATCH=$(mktemp -d "${TMPDIR:-/tmp}/ultar-kern.XXXXXX")
 trap 'rm -rf "$SCRATCH"' EXIT
 cd "$(dirname "$0")/../kernel/ultar-kern"
-[ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
+# RUST_PAKET=0: rustup's toolchain although Ubuntu's package is there (tools/ci/reproduzierbar.sh)
+[ "${RUST_PAKET:-1}" != 0 ] && [ -d /usr/lib/rust-1.97/bin ] && export PATH=/usr/lib/rust-1.97/bin:$PATH
 export RUSTC_BOOTSTRAP=1
 # through the fixed build path (reproducible, scripts/baupfad.sh)
 source ../../scripts/baupfad.sh

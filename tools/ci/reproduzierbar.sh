@@ -169,6 +169,10 @@ export SOURCE_DATE_EPOCH; SOURCE_DATE_EPOCH=$(git -C "$SRC" log -1 --format=%ct)
 for v in $(env | sed -n 's/^\(ULTAR_[A-Z0-9_]*\)=.*/\1/p'); do unset "$v"; done
 unset CARGO_TARGET_DIR RUSTFLAGS CARGO_ENCODED_RUSTFLAGS CARGO_BUILD_RUSTFLAGS KERN_FEATURES LOADER_FEATURES
 
+# der Vergleich gilt der Werkzeugkette von rustup (release.md „Reproducible builds“): ein Rechner mit Ubuntus rustc-1.97
+# nähme sonst für Kern und Lader diesen anderen Bau des Übersetzers (server3, 23.12.2026: Bauer c brach ab)
+if command -v rustup >/dev/null; then export RUST_PAKET=0; fi
+
 mkdir -p "${REPRO_DIR:-${TMPDIR:-/tmp}}"
 BASE=$(mktemp -d "${REPRO_DIR:-${TMPDIR:-/tmp}}/ultar-repro.XXXXXX")
 BASE=$(cd "$BASE" && pwd -P)
