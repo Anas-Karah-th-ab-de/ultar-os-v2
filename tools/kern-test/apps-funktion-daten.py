@@ -42,7 +42,7 @@ with open(at("media-pictures", "bild.png"), "rb") as f:
 heads = {"kaputt.png": good[:200], "kaputt.jpg": b"\xff\xd8\xff\xe0\0\x10JFIF\0",
          "kaputt.pdf": b"%PDF-1.7\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\n",
          "kaputt.wav": b"RIFF\xff\xff\xff\x7fWAVEfmt \x10\0\0\0\1\0\2\0", "kaputt.mp4": b"\0\0\0\x18ftypmp42",
-         "kaputt.txt": b"\xff\xfe\0\xd8", "kaputt.zip": b"PK\3\4\x14\0\0\0\x08\0"}
+         "kaputt.txt": b"\x7fELF\0\0\0", "kaputt.zip": b"PK\3\4\x14\0\0\0\x08\0"}
 for name, head in heads.items():
     with open(at("documents", name), "wb") as f:
         f.write(head + junk)

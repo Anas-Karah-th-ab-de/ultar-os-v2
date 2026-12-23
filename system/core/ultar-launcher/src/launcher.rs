@@ -228,9 +228,14 @@ impl Core {
 /// programs of packages live. One that cannot be made only switches its feature off (no app
 /// gets a publish directory; a package with a program of its own is refused).
 fn public_roots(config: &Config) {
-    // the person's file areas (0770, the files group) first
+    // the person's file areas (2770, the files group) first
     if let (Some(root), Some(group)) = (&config.paths.areas_root, config.areas_group) {
         crate::areas::ensure(root, group);
+        // beside the start: a full home folder takes a while
+        let root = root.clone();
+        let _ = std::thread::Builder::new()
+            .name("areas-share".into())
+            .spawn(move || crate::areas::share(&root, group));
     }
     if let Some(root) = &config.paths.apps.publish_root {
         let _ = datadir::ensure_public_dir(root);

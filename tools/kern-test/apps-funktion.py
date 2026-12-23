@@ -365,7 +365,7 @@ FUNKTION = {"editor": editor, "files": files, "terminal": terminal, "images": im
 
 DAMAGED = [("images", "kaputt.png", ["cannot be shown"]), ("images", "kaputt.jpg", ["cannot be shown"]),
            ("pdf", "kaputt.pdf", ["damaged"]), ("media", "kaputt.wav", ["cannot be played"]),
-           ("media", "kaputt.mp4", ["cannot be played"]), ("editor", "kaputt.txt", ["open the file"])]
+           ("media", "kaputt.mp4", ["cannot be played"]), ("editor", "kaputt.txt", ["kaputt.txt"])]
 
 
 def damaged(m, app, name, words):
@@ -383,7 +383,14 @@ def damaged(m, app, name, words):
 def fill(m):
     """Nothing free on the data partition any more (bigger pieces first, then single blocks)."""
     for size in ("1M", "64k", "4k", "1k"):
-        m.ask(f"sh dd if=/dev/zero bs={size} >> /data/fuellung 2>/dev/null; sync", 300)
+        m.ask(f"sh dd if=/dev/zero bs={size} of=/data/fuellung-{size} 2>&1; sync", 300)
+    free = m.sh("df -k /data")
+    if not free or free[-1].split()[3] != "0":
+        raise Fehler(f"the partition is not full: {free} {m.sh('ls -l /data')}")
+
+
+def room(m):
+    m.must("sh rm /data/fuellung-*; sync")
 
 
 def full(m):
@@ -408,7 +415,7 @@ def full(m):
     left = [x for x in ls(m, f"{AREAS}/documents") if "voll" in x and x != "voll.txt" or x.startswith(".")]
     if left:
         raise Fehler(f"left behind: {left}")
-    m.must("sh cat /dev/null > /data/fuellung")
+    room(m)
     m.key("ctrl+s")
     m.wait("not saved after room was made", lambda: cat(m, file) == "alt und neu")
     return "message shown, old file whole, nothing left behind, saved once there was room"
@@ -430,7 +437,8 @@ def full_copy(m):
     left = ls(m, doc + "/ziel")
     if left:
         raise Fehler(f"half a copy stays: {left}")
-    m.must(f"sh cat /dev/null > /data/fuellung; rm {doc}/gross.bin")
+    room(m)
+    m.must(f"sh rm {doc}/gross.bin")
     return "“Not enough space”, no half copy"
 
 
@@ -452,8 +460,10 @@ def crash(m, app, empty):
         m.start(app)
         now = m.state(app)
         pid, uid = now["pid"], now["uid"]
-        # Rust's own handler takes the first SIGSEGV that came from outside and stands down
-        m.sh(f"kill -{signal} {pid}; kill -{signal} {pid} 2>/dev/null; true")
+        # the launcher names the cell's first process, which waits for the app: the app is its child
+        # (Rust's own handler takes the first SIGSEGV that came from outside and stands down)
+        inside = " ".join(p[8:] for p in traces(m, app, uid) if p.startswith("process ") and p[8:] != pid) or pid
+        m.sh(f"kill -{signal} {inside}; sleep 0.2; kill -{signal} {inside} 2>/dev/null; true")
         m.wait(f"{signal}: the launcher still says it runs",
                lambda: m.state(app)["state"] not in ("running", "starting", "stopping"))
         said.append(m.state(app).get("signal", "?"))

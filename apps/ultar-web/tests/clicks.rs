@@ -553,3 +553,13 @@ fn the_back_key_of_a_remote_goes_back_and_leaves_the_address_field() {
     assert_eq!(b.ui().focused(), Some(page));
     assert_eq!(b.state().tabs.active().unwrap().url, "https://a.example/");
 }
+
+#[test]
+fn ctrl_l_marks_the_address_so_that_typing_replaces_it() {
+    let mut b = browser(Lang::En, ThemeKind::Light);
+    open(&mut b, "a.example");
+    shortcut(&mut b, 38, 2);
+    assert_eq!(b.ui().focused(), Some(b.chrome().address));
+    type_enter(&mut b, "b.example");
+    assert_eq!(b.state().tabs.active().unwrap().url, "https://b.example/");
+}

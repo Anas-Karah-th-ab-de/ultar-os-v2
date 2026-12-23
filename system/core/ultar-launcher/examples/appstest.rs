@@ -112,6 +112,10 @@ const ETC: [(&str, &str); 3] = [
     ),
 ];
 const LAUNCHER: &str = include_str!("../../../../rootfs/etc/ultar/launcher.toml");
+/// The machine of the function test: a desktop with a display.
+const PROFILE: &str = "device_id = \"appstest\"\nform_factor = \"desktop\"\nedition = \"desktop\"\n\
+    [capabilities]\nflags = [\"keyboard\", \"pointer\"]\ndisplay_count = 1\nmemory_mb = 3072\n\
+    [capabilities.primary_display]\nwidth_px = 1280\nheight_px = 800\n";
 /// The shipped run directory: kept, the apps' arguments and defaults name it.
 const RUN: &str = "/run/ultar";
 /// The image's system key is named after its publisher (tools/vm/make-vmware.sh).
@@ -208,9 +212,16 @@ impl Run {
                 .map_err(|e| io(name, e))?;
         }
         for (name, text) in MORE_SERVICES.iter().filter(|_| self.console) {
-            std::fs::write(services.join(format!("{name}.toml")), self.moved(text))
+            // without the device service nobody reports a display: the settings read a profile
+            let profile = format!("args = [\n    \"--profile\", \"{}\",", self.at("etc/profile.toml").display());
+            let mut text = self.moved(text);
+            if *name == "settingsd" {
+                text = text.replacen("args = [", &profile, 1);
+            }
+            std::fs::write(services.join(format!("{name}.toml")), text)
                 .map_err(|e| io(name, e))?;
         }
+        std::fs::write(self.at("etc/profile.toml"), PROFILE).map_err(|e| io("profile", e))?;
         for (name, text) in ETC {
             std::fs::write(self.at(&format!("etc/{name}")), self.moved(text))
                 .map_err(|e| io(name, e))?;
