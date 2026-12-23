@@ -126,7 +126,7 @@ fn save(core: &Core, path: &Path) -> Result<(), u32> {
 /// Copies a workbook with parts the model does not keep to `<name>.original.xlsx` (once).
 fn keep_original(path: &Path) -> Result<(), u32> {
     let bytes = std::fs::read(path).map_err(|_| ERROR_PLACE)?;
-    let holds = |part: &&[u8]| bytes.windows(part.len()).any(|w| w == **part);
+    let holds = |part: &&[u8]| bytes.windows(part.len()).any(|w| w == *part);
     if !NOT_KEPT.iter().any(holds) {
         return Ok(());
     }

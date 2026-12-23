@@ -8,7 +8,7 @@ use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
 use ultar_bus::messages::launcher::{FileOfferArm, PickTicket, PICK_CALL_SECONDS};
-use ultar_bus::messages::llm::Complete;
+use ultar_bus::messages::llm::{Complete, Completion, Trouble};
 use ultar_bus::messages::llm_cloud::CloudComplete;
 use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
 use ultar_bus::messages::mesh_model::Think;
@@ -16,7 +16,7 @@ use ultar_bus::messages::mesh_remote::Act;
 use ultar_bus::messages::net::{NetOutcome, SetWifi};
 use ultar_bus::messages::power::{ActionOutcome, PowerOff, Restart};
 use ultar_bus::messages::sysdialog::{self, ActionSubject, AuthResult, Authenticate, Grant};
-use ultar_bus::{Client, Text, TextArg};
+use ultar_bus::{BusError, Client, ErrorCode, Text, TextArg};
 
 pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
 /// How long another device's helper may take.
@@ -389,6 +389,8 @@ pub struct BusThinker<'a> {
     pub client: &'a Client,
     /// Where to think.
     pub brain: Brain,
+    /// Why the last answer did not come.
+    trouble: std::cell::Cell<Trouble>,
 }
 
 impl BusTools<'_> {
@@ -448,9 +450,36 @@ impl Thinker for BusThinker<'_> {
     fn think_long(&self, system: &str, prompt: &str) -> Option<String> {
         self.ask(system, prompt, WORKSHOP_TOKENS, WORKSHOP_THINK_TIME)
     }
+
+    fn trouble(&self) -> Trouble {
+        self.trouble.get()
+    }
 }
 
-impl BusThinker<'_> {
+impl<'a> BusThinker<'a> {
+    /// The model at `brain`.
+    pub fn new(client: &'a Client, brain: Brain) -> Self {
+        Self {
+            client,
+            brain,
+            trouble: Default::default(),
+        }
+    }
+
+    /// The model's words, or none – then why is kept for the person.
+    fn heard(&self, reply: Result<Completion, BusError>) -> Option<String> {
+        let trouble = match reply {
+            Ok(said) if said.ok => return Some(said.text),
+            Ok(said) => said.trouble,
+            Err(BusError::Timeout) => Trouble::Slow,
+            // the service that has the model is not on the bus (it ended, it is starting)
+            Err(BusError::Remote(ErrorCode::UnknownService)) => Trouble::Gone,
+            Err(_) => Trouble::Other,
+        };
+        self.trouble.set(trouble);
+        None
+    }
+
     fn ask(&self, system: &str, prompt: &str, max_tokens: u32, wait: Duration) -> Option<String> {
         let (system, prompt) = (system.to_owned(), prompt.to_owned());
         match &self.brain {
@@ -461,8 +490,7 @@ impl BusThinker<'_> {
                     prompt,
                     max_tokens,
                 };
-                let reply = self.client.call(&ask, wait).ok()?;
-                reply.ok.then_some(reply.text)
+                self.heard(self.client.call(&ask, wait))
             }
             Brain::Cloud => {
                 let ask = CloudComplete {
@@ -470,8 +498,7 @@ impl BusThinker<'_> {
                     prompt,
                     max_tokens,
                 };
-                let reply = self.client.call(&ask, wait).ok()?;
-                reply.ok.then_some(reply.text)
+                self.heard(self.client.call(&ask, wait))
             }
             Brain::Mesh(device) => {
                 let ask = Think {

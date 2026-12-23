@@ -1,12 +1,15 @@
 //! Talking to the model service: three requests over its Unix socket (HTTP/1.1 with JSON,
-//! the service's own interface).
+//! the service's own interface). Why there is no answer is told apart ([`Trouble`], OFFEN-PLAN
+//! 5.1e): the service names it, or its connection ended, or the time is over.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
-use ultar_bus::messages::llm::{LlmState, ModelClass, MAX_ANSWER};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use ultar_bus::messages::llm::{LlmState, ModelClass, Trouble, MAX_ANSWER};
 
 /// Models up to this size count as small (about 2 billion parameters, 4-bit).
 pub const SMALL_BYTES: u64 = 1_700_000_000;
@@ -94,7 +97,7 @@ pub enum StreamLine {
     /// The answer is complete (`data: [DONE]`).
     End,
     /// The model service failed in the middle of the answer.
-    Failed,
+    Failed(Trouble),
     /// Nothing for the answer (an empty line, the role, the finish reason, the usage).
     Nothing,
 }
@@ -109,10 +112,10 @@ pub fn stream_line(line: &str) -> StreamLine {
         return StreamLine::End;
     }
     let Ok(value) = serde_json::from_str::<Value>(data) else {
-        return StreamLine::Failed;
+        return StreamLine::Failed(Trouble::Other);
     };
     if !value["error"].is_null() {
-        return StreamLine::Failed;
+        return StreamLine::Failed(reason_of(&value));
     }
     match value["choices"][0]["delta"]["content"].as_str() {
         Some(words) if !words.is_empty() => StreamLine::Words(words.to_owned()),
@@ -129,32 +132,131 @@ fn cut(text: &str, max: usize) -> &str {
     &text[..end]
 }
 
-/// The time left until `until` (`None`: it is over).
-fn left(until: std::time::Instant) -> Option<Duration> {
-    until.checked_duration_since(std::time::Instant::now())
+/// How often a waiting answer looks whether its caller stopped it.
+const LOOK_AROUND: Duration = Duration::from_millis(200);
+
+/// How long an answer may take, and whether its caller stopped it meanwhile.
+#[derive(Clone, Debug)]
+pub struct Until {
+    end: Instant,
+    stop: Arc<AtomicBool>,
 }
 
-/// Reads the events of an answer until `[DONE]`; `words` gets each piece. `None` when the
-/// stream failed, ended without `[DONE]` or the time ran out.
-fn read_events(
-    reader: &mut BufReader<std::io::Take<UnixStream>>,
-    until: std::time::Instant,
-    words: &mut dyn FnMut(&str),
-) -> Option<String> {
-    let mut text = String::new();
-    let mut line = String::new();
-    loop {
-        line.clear();
-        reader
-            .get_ref()
-            .get_ref()
-            .set_read_timeout(Some(left(until)?))
-            .ok()?;
-        // the stream ended without [DONE]: the answer is not whole
-        if reader.read_line(&mut line).ok()? == 0 {
-            return None;
+impl Until {
+    /// At most `wait` from now; `stop` ends it earlier.
+    pub fn new(wait: Duration, stop: &Arc<AtomicBool>) -> Self {
+        Self {
+            end: Instant::now() + wait,
+            stop: Arc::clone(stop),
         }
-        match stream_line(&line) {
+    }
+
+    /// At most `wait` from now.
+    pub fn within(wait: Duration) -> Self {
+        Self::new(wait, &Arc::default())
+    }
+
+    /// The time for the next read (`Err`: it is over).
+    fn next(&self) -> Result<Duration, Trouble> {
+        if self.stop.load(Ordering::SeqCst) {
+            return Err(Trouble::Stopped);
+        }
+        let left = self.end.checked_duration_since(Instant::now());
+        match left.filter(|d| !d.is_zero()) {
+            Some(left) => Ok(left.min(LOOK_AROUND)),
+            None => Err(Trouble::Slow),
+        }
+    }
+}
+
+/// The reply of the model service, read line by line or to its end; every read ends when the
+/// time is over or the caller stopped the answer.
+struct Reply {
+    reader: BufReader<std::io::Take<UnixStream>>,
+    until: Until,
+}
+
+impl Reply {
+    /// The next line without its end; `Gone` when the model service closed the connection
+    /// (it ended, or it crashed).
+    fn line(&mut self) -> Result<String, Trouble> {
+        let mut line = Vec::new();
+        loop {
+            let wait = self.until.next()?;
+            let _ = self.reader.get_ref().get_ref().set_read_timeout(Some(wait));
+            match self.reader.read_until(b'\n', &mut line) {
+                Ok(_) if line.ends_with(b"\n") => {
+                    return Ok(String::from_utf8_lossy(&line).trim_end().to_owned())
+                }
+                Ok(_) => return Err(Trouble::Gone),
+                // nothing yet: what came of the line stays in `line`
+                Err(e) if waits(&e) => {}
+                Err(_) => return Err(Trouble::Gone),
+            }
+        }
+    }
+
+    /// Everything to the end of the reply.
+    fn rest(&mut self) -> Result<Vec<u8>, Trouble> {
+        let mut all = Vec::new();
+        let mut some = [0u8; 8192];
+        loop {
+            let wait = self.until.next()?;
+            let _ = self.reader.get_ref().get_ref().set_read_timeout(Some(wait));
+            match self.reader.read(&mut some) {
+                Ok(0) => return Ok(all),
+                Ok(n) => all.extend_from_slice(&some[..n]),
+                Err(e) if waits(&e) => {}
+                Err(_) => return Err(Trouble::Gone),
+            }
+        }
+    }
+
+    /// Status and whether an event stream follows; the reader then stands at the body.
+    fn head(&mut self) -> Result<(u16, bool), Trouble> {
+        let status = self.line()?;
+        let status = status.split_whitespace().nth(1);
+        let status = status.and_then(|s| s.parse().ok()).ok_or(Trouble::Other)?;
+        let mut events = false;
+        loop {
+            let line = self.line()?.to_ascii_lowercase();
+            if line.is_empty() {
+                return Ok((status, events));
+            }
+            events |= line.starts_with("content-type:") && line.contains("text/event-stream");
+        }
+    }
+
+    /// The body as JSON; for a refusal its reason.
+    fn json(&mut self, status: u16) -> Result<Value, Trouble> {
+        let body = self.rest()?;
+        let value: Option<Value> = serde_json::from_slice(&body).ok();
+        match (status, value) {
+            (200, Some(value)) => Ok(value),
+            // cut off in the middle
+            (200, None) => Err(Trouble::Gone),
+            (_, value) => Err(value.map_or(Trouble::Other, |v| reason_of(&v))),
+        }
+    }
+}
+
+fn waits(error: &std::io::Error) -> bool {
+    use std::io::ErrorKind::{Interrupted, TimedOut, WouldBlock};
+    matches!(error.kind(), Interrupted | TimedOut | WouldBlock)
+}
+
+/// The reason an error of the model service names (`error.reason`).
+fn reason_of(reply: &Value) -> Trouble {
+    let word = reply["error"]["reason"].as_str().unwrap_or_default();
+    Trouble::of_word(word)
+}
+
+/// Reads the events of an answer until `[DONE]`; `words` gets each piece. An answer that
+/// failed or ended without `[DONE]` is none.
+fn read_events(reply: &mut Reply, words: &mut dyn FnMut(&str)) -> Result<String, Trouble> {
+    let mut text = String::new();
+    loop {
+        match stream_line(&reply.line()?) {
             StreamLine::Words(w) => {
                 let w = cut(&w, MAX_ANSWER - text.len());
                 if !w.is_empty() {
@@ -162,25 +264,29 @@ fn read_events(
                     words(w);
                 }
             }
-            StreamLine::End => return (!text.is_empty()).then_some(text),
-            StreamLine::Failed => return None,
+            StreamLine::End if text.is_empty() => return Err(Trouble::Other),
+            StreamLine::End => return Ok(text),
+            StreamLine::Failed(trouble) => return Err(trouble),
             StreamLine::Nothing => {}
         }
     }
+}
+
+/// What a model is asked.
+#[derive(Clone, Copy, Debug)]
+pub struct Asked<'a> {
+    /// What the model is and may do.
+    pub system: &'a str,
+    /// What it is asked.
+    pub prompt: &'a str,
+    /// Longest answer in tokens.
+    pub max_tokens: u32,
 }
 
 /// The model service behind its socket.
 #[derive(Clone, Debug)]
 pub struct Backend {
     socket: PathBuf,
-}
-
-/// The body of an HTTP reply with status 200; `None` for anything else.
-pub fn body_of(reply: &[u8]) -> Option<&[u8]> {
-    let end = reply.windows(4).position(|w| w == b"\r\n\r\n")?;
-    let head = std::str::from_utf8(&reply[..end]).ok()?;
-    let status = head.lines().next()?.split_whitespace().nth(1)?;
-    (status == "200").then(|| &reply[end + 4..])
 }
 
 impl Backend {
@@ -191,20 +297,36 @@ impl Backend {
         }
     }
 
-    fn request(&self, method: &str, path: &str, body: &str, wait: Duration) -> Option<Value> {
-        let mut stream = UnixStream::connect(&self.socket).ok()?;
-        stream.set_read_timeout(Some(wait)).ok()?;
-        stream.set_write_timeout(Some(LOOK_TIME)).ok()?;
+    /// Sends one request; the reply is read by the caller.
+    fn send(&self, method: &str, path: &str, body: &str, until: Until) -> Result<Reply, Trouble> {
+        let gone = |_| Trouble::Gone;
+        let mut stream = UnixStream::connect(&self.socket).map_err(gone)?;
+        stream.set_write_timeout(Some(LOOK_TIME)).map_err(gone)?;
         let head = format!(
             "{method} {path} HTTP/1.1\r\nHost: llm\r\nConnection: close\r\n\
              Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
             body.len()
         );
-        stream.write_all(head.as_bytes()).ok()?;
-        stream.write_all(body.as_bytes()).ok()?;
-        let mut reply = Vec::new();
-        stream.take(LONGEST_REPLY).read_to_end(&mut reply).ok()?;
-        serde_json::from_slice(body_of(&reply)?).ok()
+        stream.write_all(head.as_bytes()).map_err(gone)?;
+        stream.write_all(body.as_bytes()).map_err(gone)?;
+        let reader = BufReader::new(stream.take(LONGEST_REPLY));
+        Ok(Reply { reader, until })
+    }
+
+    fn request(
+        &self,
+        method: &str,
+        path: &str,
+        body: &str,
+        until: Until,
+    ) -> Result<Value, Trouble> {
+        let mut reply = self.send(method, path, body, until)?;
+        let (status, _) = reply.head()?;
+        reply.json(status)
+    }
+
+    fn get(&self, path: &str) -> Option<Value> {
+        self.request("GET", path, "", Until::within(LOOK_TIME)).ok()
     }
 
     /// What the model service can do now: ready when it answers and a model is installed;
@@ -217,8 +339,8 @@ impl Backend {
     /// (`assistant.model`); when none of that class is installed, the model in use or the
     /// largest installed one counts, as without a choice.
     pub fn state_with(&self, want: Option<ModelClass>) -> LlmState {
-        let health = self.request("GET", "/health", "", LOOK_TIME);
-        let models = self.request("GET", "/v1/models", "", LOOK_TIME);
+        let health = self.get("/health");
+        let models = self.get("/v1/models");
         let (Some(health), Some(models)) = (health, models) else {
             return LlmState::default();
         };
@@ -242,125 +364,48 @@ impl Backend {
         }
     }
 
-    /// Lets the model answer; `None` when it did not.
+    /// Lets the model answer; the largest installed model of the wanted class answers
+    /// (`assistant.model`), and when none of that class is installed, the model service picks its
+    /// own. The model service sends its answer as it writes it (`stream: true`) – so an answer the
+    /// caller stopped is no longer computed – and `words` gets each piece as it comes (never more
+    /// than [`MAX_ANSWER`] bytes in all). The whole answer is returned at the end, or why there is
+    /// none: the model service refused or failed, the time ran out, or the caller stopped it.
     pub fn complete(
         &self,
-        system: &str,
-        prompt: &str,
-        max_tokens: u32,
-        wait: Duration,
-    ) -> Option<String> {
-        self.complete_with(None, system, prompt, max_tokens, wait)
-    }
-
-    /// Like [`Backend::complete`], but the largest installed model of the wanted class
-    /// answers (`assistant.model`); when none of that class is installed, the model service
-    /// picks its own.
-    pub fn complete_with(
-        &self,
         want: Option<ModelClass>,
-        system: &str,
-        prompt: &str,
-        max_tokens: u32,
-        wait: Duration,
-    ) -> Option<String> {
-        let model = want.and_then(|c| pick_class(&self.models(), c).map(|(id, _)| id.clone()));
-        let mut body = json!({
-            "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": prompt},
-            ],
-            "max_tokens": max_tokens,
-            "stream": false,
-        });
-        if let Some(m) = model {
-            body["model"] = json!(m);
-        }
-        if wants_json(system) {
-            // a decision in a fixed form (which tool, which argument): the likeliest answer,
-            // not a sampled one – the same request gives the same step
-            body["response_format"] = json!({"type": "json_object"});
-            body["temperature"] = json!(0);
-        }
-        let reply = self.request("POST", "/v1/chat/completions", &body.to_string(), wait)?;
-        let text = reply["choices"][0]["message"]["content"].as_str()?;
-        let mut end = text.len().min(MAX_ANSWER);
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        (end > 0).then(|| text[..end].to_owned())
-    }
-
-    /// Like [`Backend::complete_with`], but the model service sends its answer as it writes it
-    /// (`stream: true`); `words` gets each piece as it comes (never more than
-    /// [`MAX_ANSWER`] bytes in all). The whole answer is returned at the end; `None` when the
-    /// model service did not answer, failed in the middle or the time ran out.
-    pub fn complete_stream_with(
-        &self,
-        want: Option<ModelClass>,
-        system: &str,
-        prompt: &str,
-        max_tokens: u32,
-        wait: Duration,
+        ask: &Asked<'_>,
+        until: Until,
         words: &mut dyn FnMut(&str),
-    ) -> Option<String> {
+    ) -> Result<String, Trouble> {
         let model = want.and_then(|c| pick_class(&self.models(), c).map(|(id, _)| id.clone()));
         let mut body = json!({
             "messages": [
-                {"role": "system", "content": system},
-                {"role": "user", "content": prompt},
+                {"role": "system", "content": ask.system},
+                {"role": "user", "content": ask.prompt},
             ],
-            "max_tokens": max_tokens,
+            "max_tokens": ask.max_tokens,
             "stream": true,
         });
         if let Some(m) = model {
             body["model"] = json!(m);
         }
-        if wants_json(system) {
+        if wants_json(ask.system) {
+            // a decision in a fixed form (which tool, which argument): the likeliest answer,
+            // not a sampled one – the same request gives the same step
             body["response_format"] = json!({"type": "json_object"});
             body["temperature"] = json!(0);
         }
-        let until = std::time::Instant::now() + wait;
-        let mut reader = self.open_events(&body.to_string(), until)?;
-        read_events(&mut reader, until, words)
-    }
-
-    /// Sends a streaming request and reads the head: the reader stands at the first event
-    /// when the reply is a status 200 with an event stream (`None` otherwise – an error comes
-    /// as JSON).
-    fn open_events(
-        &self,
-        body: &str,
-        until: std::time::Instant,
-    ) -> Option<BufReader<std::io::Take<UnixStream>>> {
-        let mut stream = UnixStream::connect(&self.socket).ok()?;
-        stream.set_write_timeout(Some(LOOK_TIME)).ok()?;
-        let head = format!(
-            "POST /v1/chat/completions HTTP/1.1\r\nHost: llm\r\nConnection: close\r\n\
-             Content-Type: application/json\r\nContent-Length: {}\r\n\r\n",
-            body.len()
-        );
-        stream.write_all(head.as_bytes()).ok()?;
-        stream.write_all(body.as_bytes()).ok()?;
-        stream.set_read_timeout(Some(left(until)?)).ok()?;
-        let mut reader = BufReader::new(stream.take(LONGEST_REPLY));
-        let mut line = String::new();
-        reader.read_line(&mut line).ok()?;
-        if line.split_whitespace().nth(1) != Some("200") {
-            return None;
+        // `llama-server` in place of the system's model service reads this (that one switches
+        // thinking off for JSON by itself)
+        body["chat_template_kwargs"] = json!({"enable_thinking": false});
+        let path = "/v1/chat/completions";
+        let mut reply = self.send("POST", path, &body.to_string(), until)?;
+        let (status, events) = reply.head()?;
+        if status == 200 && events {
+            return read_events(&mut reply, words);
         }
-        let mut events = false;
-        loop {
-            line.clear();
-            if reader.read_line(&mut line).ok()? == 0 {
-                return None;
-            }
-            let lower = line.to_ascii_lowercase();
-            events |= lower.starts_with("content-type:") && lower.contains("text/event-stream");
-            if line.trim_end().is_empty() {
-                return events.then_some(reader);
-            }
-        }
+        // a refusal comes as JSON before anything was written
+        reply.json(status).and(Err(Trouble::Other))
     }
 
     /// Lets an installed model that sees pictures answer about `jpeg`; `None` when there is
@@ -371,23 +416,24 @@ impl Backend {
         prompt: &str,
         jpeg: &[u8],
         max_tokens: u32,
-        wait: Duration,
-    ) -> Option<String> {
-        let list = self.request("GET", "/v1/models", "", LOOK_TIME)?;
-        let model = seeing_models(&list).into_iter().next()?;
+        until: Until,
+    ) -> Result<String, Trouble> {
+        let list = self.get("/v1/models").ok_or(Trouble::Gone)?;
+        let model = seeing_models(&list).into_iter().next();
+        let model = model.ok_or(Trouble::Missing)?;
         let body = see_body(&model, system, prompt, jpeg, max_tokens);
-        let reply = self.request("POST", "/v1/chat/completions", &body.to_string(), wait)?;
-        let text = reply["choices"][0]["message"]["content"].as_str()?;
-        let mut end = text.len().min(MAX_ANSWER);
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        (end > 0).then(|| text[..end].to_owned())
+        let path = "/v1/chat/completions";
+        let reply = self.request("POST", path, &body.to_string(), until)?;
+        let text = reply["choices"][0]["message"]["content"].as_str();
+        let text = cut(text.unwrap_or_default(), MAX_ANSWER);
+        (!text.is_empty())
+            .then(|| text.to_owned())
+            .ok_or(Trouble::Other)
     }
 
     /// The installed models: id and size in bytes (empty when the service does not answer).
     pub fn models(&self) -> Vec<(String, u64)> {
-        self.request("GET", "/v1/models", "", LOOK_TIME)
+        self.get("/v1/models")
             .map(|reply| model_list(&reply))
             .unwrap_or_default()
     }
@@ -417,9 +463,11 @@ mod tests {
         assert_eq!(stream_line("data: [DONE]\n"), StreamLine::End);
         assert_eq!(stream_line("\n"), StreamLine::Nothing);
         assert_eq!(stream_line(": keep-alive"), StreamLine::Nothing);
-        let failed = r#"data: {"error":{"message":"out of memory","code":500}}"#;
-        assert_eq!(stream_line(failed), StreamLine::Failed);
-        assert_eq!(stream_line("data: {broken"), StreamLine::Failed);
+        let failed =
+            r#"data: {"error":{"message":"no room","code":500,"reason":"memory"}}"#;
+        assert_eq!(stream_line(failed), StreamLine::Failed(Trouble::Memory));
+        let broken = StreamLine::Failed(Trouble::Other);
+        assert_eq!(stream_line("data: {broken"), broken);
         assert_eq!(cut("مرحبا", 3), "م");
     }
 
@@ -438,16 +486,6 @@ mod tests {
         assert_eq!(class_of(2_500_000_000), ModelClass::Medium);
         assert_eq!(class_of(5_000_000_000), ModelClass::Medium);
         assert_eq!(class_of(20_000_000_000), ModelClass::Large);
-    }
-
-    #[test]
-    fn only_a_good_reply_has_a_body() {
-        assert_eq!(
-            body_of(b"HTTP/1.1 200 OK\r\nA: b\r\n\r\n{}"),
-            Some(&b"{}"[..])
-        );
-        assert_eq!(body_of(b"HTTP/1.1 503 Busy\r\n\r\n{}"), None);
-        assert_eq!(body_of(b"garbage"), None);
     }
 
     #[test]
@@ -478,11 +516,16 @@ mod tests {
     fn a_missing_model_service_means_no_model() {
         let nowhere = Backend::new(Path::new("/nonexistent/llm.sock"));
         assert_eq!(nowhere.state(), LlmState::default());
-        assert_eq!(nowhere.complete("s", "p", 8, LOOK_TIME), None);
-        assert_eq!(
-            nowhere.see("s", "p", &[0xff, 0xd8, 0xff], 8, LOOK_TIME),
-            None
-        );
+        let until = Until::within(LOOK_TIME);
+        let ask = Asked {
+            system: "s",
+            prompt: "p",
+            max_tokens: 8,
+        };
+        let answer = nowhere.complete(None, &ask, until.clone(), &mut |_| {});
+        assert_eq!(answer, Err(Trouble::Gone));
+        let seen = nowhere.see("s", "p", &[0xff, 0xd8, 0xff], 8, until);
+        assert_eq!(seen, Err(Trouble::Gone));
     }
 
     #[test]

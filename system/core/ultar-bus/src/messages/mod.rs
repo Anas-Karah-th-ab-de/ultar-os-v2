@@ -108,6 +108,7 @@
 //! | `mesh.act` | call | – | device mesh (the helper of a paired device acts there, see [`mesh_remote`]) |
 //! | `llm.state` | topic | yes | language-model service (see [`llm`]) |
 //! | `llm.complete` | call | – | language-model service |
+//! | `llm.cancel` | call | – | language-model service: ends the answers the caller waits for (the helper only) |
 //! | `llm.complete_stream` / `llm.piece` | call / topic | – / no | language-model service: the answer piece by piece while the model writes (the helper only) |
 //! | `llmcloud.state` | topic | yes | cloud model, the helper's last way to think (see [`llm_cloud`]) |
 //! | `llmcloud.set_key`, `llmcloud.clear_key`, `llmcloud.complete` | call | – | cloud model |

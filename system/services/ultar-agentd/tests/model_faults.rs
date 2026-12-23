@@ -1,0 +1,144 @@
+//! OFFEN-PLAN 5.1e with the real `ultar-agentd` and the shipped bus policy: the model of the
+//! device is missing, damaged, too large for the memory, slow or crashed – the person reads
+//! which, quickly, and the next request works; a stopped request also stops the model.
+
+mod log_sink;
+mod office_bench;
+
+use office_bench::{call, latest, serve_dialog, serve_settings, Seen};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, Cancel, Reach};
+use ultar_bus::messages::llm::{
+    AnswersCancelled, CancelAnswers, Complete, Completion, LlmState, ModelClass, Trouble,
+};
+use ultar_bus::{Call, Client, IncomingRequest};
+use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+
+const SHIPPED: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml");
+const STAND_IN: &str = r#"
+[[rule]]
+identity = "system.stand_in"
+register = ["llm", "settings", "sysdialog"]
+publish = ["llm.state"]
+"#;
+
+/// What the model does with the next request.
+#[derive(Clone)]
+enum Next {
+    Says(&'static str),
+    Fails(Trouble),
+    /// It thinks until it is stopped.
+    Thinks,
+}
+
+struct Bench {
+    world: World,
+    _daemon: Daemon,
+    shell: Client,
+    next: Arc<Mutex<Next>>,
+    stopped: Arc<AtomicUsize>,
+    /// How many requests the model is thinking about.
+    thinking: Arc<AtomicUsize>,
+}
+
+fn bench(tag: &str) -> Bench {
+    let ids = [
+        "system.agentd",
+        "system.stand_in",
+        "system.shell",
+        "app.settings",
+    ];
+    let world = World::new(tag, &format!("{SHIPPED}{STAND_IN}"), &ids);
+    let seen = Arc::new(Seen::default());
+    serve_settings(&world);
+    serve_dialog(&world, &seen);
+    let next = Arc::new(Mutex::new(Next::Says("{\"say\":\"ok\"}")));
+    let stopped = Arc::new(AtomicUsize::new(0));
+    let thinking = Arc::new(AtomicUsize::new(0));
+    let (n, s, t) = (next.clone(), stopped.clone(), thinking.clone());
+    let mut held: Vec<IncomingRequest> = Vec::new();
+    world.serve("system.stand_in", "llm", move |request| {
+        if request.method() == CancelAnswers::METHOD {
+            s.fetch_add(held.len(), Ordering::SeqCst);
+            for waiting in held.drain(..) {
+                let _ = waiting.reply(&Completion::of(Err(Trouble::Stopped)));
+            }
+            let _ = request.reply(&AnswersCancelled { stopped: 1 });
+        } else if request.decode::<Complete>().is_ok() {
+            match n.lock().unwrap().clone() {
+                Next::Says(text) => {
+                    let _ = request.reply(&Completion::of(Ok(text.to_owned())));
+                }
+                Next::Fails(trouble) => {
+                    let _ = request.reply(&Completion::of(Err(trouble)));
+                }
+                Next::Thinks => {
+                    held.push(request);
+                    t.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        }
+    });
+    let state = LlmState {
+        ready: true,
+        model: "own".into(),
+        class: ModelClass::Small,
+    };
+    world.client("system.stand_in").publish(&state).unwrap();
+    let log = log_sink::LogSink::new(&world.dir);
+    let args = ["--log-socket", &log.arg()];
+    let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
+    latest::<Reach>(&world.client("app.settings"), |r| r.acts);
+    let shell = world.client("system.shell");
+    latest::<AgentState>(&shell, |s| s.brain == Brain::Local);
+    Bench {
+        shell,
+        world,
+        _daemon: daemon,
+        next,
+        stopped,
+        thinking,
+    }
+}
+
+fn ask(b: &Bench, next: Next) -> Answer {
+    *b.next.lock().unwrap() = next;
+    call(&b.shell, &Ask::new("tell me a story")).unwrap()
+}
+
+#[test]
+fn the_person_reads_why_the_model_did_not_answer_and_the_next_request_works() {
+    let b = bench("model-faults");
+    for (trouble, key) in [
+        (Trouble::Missing, "agent.model.missing"),
+        (Trouble::Damaged, "agent.model.damaged"),
+        (Trouble::Memory, "agent.model.memory"),
+        (Trouble::Resting, "agent.model.resting"),
+        (Trouble::TooLong, "agent.model.too_long"),
+        (Trouble::Slow, "agent.model.slow"),
+        (Trouble::Gone, "agent.model.gone"),
+    ] {
+        let begun = Instant::now();
+        assert_eq!(ask(&b, Next::Fails(trouble)).text.key, key);
+        assert!(begun.elapsed() < Duration::from_secs(5), "{key}");
+        let after = ask(&b, Next::Says("{\"say\":\"ok\"}"));
+        assert_eq!((after.text.key.as_str(), after.brain), ("agent.says", Brain::Local));
+    }
+}
+
+#[test]
+fn stop_ends_the_request_and_the_model_behind_it() {
+    let b = bench("model-stop");
+    *b.next.lock().unwrap() = Next::Thinks;
+    let shell = b.world.client("system.shell");
+    let waiting = std::thread::spawn(move || call(&shell, &Ask::new("a long story")).unwrap());
+    assert!(wait_until(WAIT, || b.thinking.load(Ordering::SeqCst) == 1));
+    assert_eq!(call(&b.shell, &Cancel {}).unwrap().stopped, 1);
+    assert_eq!(waiting.join().unwrap().text.key, "agent.stopped");
+    // the model was told: it no longer computes an answer nobody waits for
+    assert!(wait_until(WAIT, || b.stopped.load(Ordering::SeqCst) == 1));
+    let after = ask(&b, Next::Says("{\"say\":\"ok\"}"));
+    assert_eq!(after.text.key, "agent.says");
+}

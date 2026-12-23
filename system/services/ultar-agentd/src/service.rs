@@ -21,7 +21,7 @@ use ultar_bus::messages::agent::{
     ClearActivity, Cleared, Reach, Undo, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
 };
 use ultar_bus::messages::folder_watch::FolderAdded;
-use ultar_bus::messages::llm::LlmState;
+use ultar_bus::messages::llm::{CancelAnswers, LlmState};
 use ultar_bus::messages::llm_cloud::CloudState;
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::MeshState;
@@ -333,10 +333,7 @@ impl AgentService {
             if brain != Brain::Minimal {
                 limits.missing = offer::missing(&here.with_apps(client));
             }
-            let thinker = BusThinker {
-                client,
-                brain: brain.clone(),
-            };
+            let thinker = BusThinker::new(client, brain.clone());
             let tools = BusTools {
                 client,
                 reach,
@@ -437,6 +434,13 @@ impl AgentService {
                 steps: Vec::new(),
             };
             self.finish(*id, &answer, CardState::Stopped, bus);
+        }
+        // the model of this device stops computing the answers nobody waits for any more
+        if !ids.is_empty() && brain == Brain::Local {
+            let _ = bus.later(|client| {
+                let _ = client.call(&CancelAnswers {}, CALL_TIME);
+                Box::new(|_: &mut Self, _: &Bus<'_, Self>| {})
+            });
         }
         ids.len() as u32
     }

@@ -49,13 +49,85 @@ pub struct Complete {
     pub max_tokens: u32,
 }
 
-/// Answer to [`Complete`].
+/// Why the model gave no answer, as far as the model service can tell (OFFEN-PLAN 5.1e): the
+/// person reads another sentence for each.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Trouble {
+    /// Not known more closely.
+    #[default]
+    Other,
+    /// No model file is there (none installed, or it was removed).
+    Missing,
+    /// The model file is damaged or no model this device can compute.
+    Damaged,
+    /// Too little free memory for the model.
+    Memory,
+    /// The device spares itself: the battery is low or it is too hot.
+    Resting,
+    /// The request is longer than the model can take in.
+    TooLong,
+    /// The answer took longer than it may.
+    Slow,
+    /// The model service is not there, or it ended in the middle of the answer (it is started
+    /// again by itself).
+    Gone,
+    /// The caller stopped the answer ([`CancelAnswers`]).
+    Stopped,
+}
+
+impl Trouble {
+    /// The trouble the model service names with `word` (`error.reason` of its answer).
+    pub fn of_word(word: &str) -> Self {
+        match word {
+            "missing" => Self::Missing,
+            "damaged" => Self::Damaged,
+            "memory" => Self::Memory,
+            "resting" => Self::Resting,
+            "too_long" => Self::TooLong,
+            _ => Self::Other,
+        }
+    }
+}
+
+/// Answer to [`Complete`]. Version 2: with the reason when there is none.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
 pub struct Completion {
     /// The model answered.
     pub ok: bool,
     /// Its answer (empty when it did not).
     pub text: String,
+    /// Why there is no answer (means nothing when `ok`).
+    pub trouble: Trouble,
+}
+
+impl Completion {
+    /// The answer, or why there is none.
+    pub fn of(answer: Result<String, Trouble>) -> Self {
+        match answer {
+            Ok(text) => Self {
+                ok: true,
+                text,
+                trouble: Trouble::default(),
+            },
+            Err(trouble) => Self {
+                trouble,
+                ..Self::default()
+            },
+        }
+    }
+}
+
+/// `llm.cancel` – ends every answer the caller is waiting for ([`Complete`],
+/// [`CompleteStream`], [`See`]): each comes back at once with [`Trouble::Stopped`], and the
+/// model stops computing it. Answers of other callers go on.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct CancelAnswers {}
+
+/// Reply to [`CancelAnswers`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct AnswersCancelled {
+    /// How many answers were stopped.
+    pub stopped: u32,
 }
 
 /// `llm.complete_stream` – like [`Complete`], but while the model writes, its words arrive as
@@ -136,8 +208,21 @@ impl Message for Complete {
     const VERSION: u16 = 1;
 }
 impl Message for Completion {
+    const VERSION: u16 = 2;
+}
+impl Message for CancelAnswers {
     const VERSION: u16 = 1;
 }
+impl Message for AnswersCancelled {
+    const VERSION: u16 = 1;
+}
+
+impl Call for CancelAnswers {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "cancel";
+    type Reply = AnswersCancelled;
+}
+
 impl Message for CompleteStream {
     const VERSION: u16 = 1;
 }

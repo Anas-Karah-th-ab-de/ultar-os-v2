@@ -302,7 +302,7 @@ fn model(d: &Device) -> Client {
     d.world.serve("system.llm", "llm", |request| {
         if let Ok(ask) = request.decode::<Complete>() {
             let text = ask.prompt.chars().rev().collect();
-            let _ = request.reply(&Completion { ok: true, text });
+            let _ = request.reply(&Completion::of(Ok(text)));
         }
     });
     let llm = d.world.client("system.llm");

@@ -229,6 +229,7 @@ pub fn serve_models(world: &World, seen: &Arc<Seen>, lender: Option<ModelClass>)
             let _ = request.reply(&Completion {
                 ok: !text.is_empty(),
                 text,
+                ..Completion::default()
             });
         }
     });
