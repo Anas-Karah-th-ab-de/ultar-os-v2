@@ -1074,7 +1074,7 @@ fn waechter() {
     }
 }
 
-/// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf der Kern-Konsole, Startseite)
+/// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf ohne Vordergrund, `start::leerlauf`)
 pub fn hintergrund_schritt() {
     if !hat_hintergrund() || PROCS.lock().is_empty() {
         return;
@@ -1418,25 +1418,39 @@ pub fn vordergrund_laeuft() -> bool {
     VORDERGRUND_LAEUFT.load(Ordering::Relaxed)
 }
 
+/// PID 1 ended (`end_group`) while [`run_all`] ran the session: without it no service is watched, started or
+/// stopped, so the rest of the session ends too and the caller starts a new one (`start::sitzung`).
+static INIT_WEG: AtomicBool = AtomicBool::new(false);
+
 pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
+    INIT_WEG.store(false, Ordering::Relaxed);
     VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
+    let mut gemeldet = false;
     loop {
         reap_orphans();
         let ran = match run_one() {
             None => break,
             Some(r) => r,
         };
-        // nur noch Hintergrund-Dienste übrig: zurück zur Konsole/Startseite (sie laufen dort weiter)
+        // nur noch Hintergrund-Dienste übrig: zurück (sie laufen in `start::leerlauf` weiter)
         if hat_hintergrund() && !vordergrund_aktiv() {
             break;
+        }
+        if INIT_WEG.load(Ordering::Relaxed) {
+            // again at every turn: a thread on another core ends only at its next entry
+            if !gemeldet && vordergrund_aktiv() {
+                gemeldet = true;
+                crate::kprintln!("{}", crate::msg::SESSION_INIT_GONE);
+            }
+            kill_vordergrund();
         }
         crate::syscall::poll_input();
         crate::socket::poll();
         crate::ferntest::tick();
         crate::selftest::tick();
         waechter();
-        crate::shell::entwickler_nachsehen();
+        crate::start::entwickler_nachsehen();
         if INTERRUPT.swap(false, Ordering::Relaxed) {
             crate::kprintln!("^C");
             let now = crate::arch::uptime_ms();
@@ -1788,6 +1802,9 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     for t in ps.iter_mut().filter(|t| t.tgid == tgid) {
         t.state = if t.pid == tgid { State::Zombie(status) } else { State::Dead };
         g = Some(t.g.clone());
+    }
+    if tgid == 1 {
+        INIT_WEG.store(true, Ordering::Relaxed);
     }
     if let Some(mut g) = g {
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)

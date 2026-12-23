@@ -4,7 +4,7 @@
 //! FAT-Verwaltung zu ändern). Auf den Datenträgern des Rechners wird nichts geschrieben.
 
 use crate::driver::{BLOCK, DEVICES, NET};
-use crate::{kprintln, shell};
+use crate::{kprintln, start};
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
@@ -106,7 +106,7 @@ pub fn run() {
     RUNNING.store(true, Ordering::Relaxed);
     kprintln!("=== Ultar-Kern Selbsttest (Version {}) ===", env!("CARGO_PKG_VERSION"));
     kprintln!("Zeit (RTC, UTC): {} s seit 1970", crate::syscall::epoch_secs());
-    shell::info();
+    start::info();
     let (on, all) = crate::apic::cpu_count();
     kprintln!("[test] Prozessorkerne: {on} von {all} gestartet {}", if on as usize == all { "OK" } else { "– TEILWEISE" });
     match crate::kstack::KStack::new(4096) {
@@ -159,7 +159,7 @@ pub fn run() {
             (d.name(), d.sectors() * d.sector_size() as u64 >> 20, ok, crate::arch::uptime_ms() - t)
         };
         kprintln!("  {}: {} MB, Sektor 0 lesen {} ({} ms)", r.0, r.1, if r.2 { "OK" } else { "FEHLER" }, r.3);
-        shell::partitions(i);
+        start::partitions(i);
     }
     kprintln!("[test] Dateisysteme:");
     for (p, t, rw) in crate::fs::mounts() {
@@ -259,5 +259,5 @@ pub fn run() {
         crate::arch::sleep_us(5_000_000);
         crate::power::aus()
     }
-    kprintln!("[test] fertig – `aus` schaltet aus, `neustart` startet neu");
+    kprintln!("[test] fertig");
 }

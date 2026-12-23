@@ -50,7 +50,7 @@ pub fn geraet(args: &[&str]) -> bool {
             );
             true
         }
-        ["geraet", id, art] => crate::shell::geraet_adresse(id).is_some_and(|bdf| crate::svcdev::pci::einspeisen::ausloesen(bdf, art)),
+        ["geraet", id, art] => crate::start::geraet_adresse(id).is_some_and(|bdf| crate::svcdev::pci::einspeisen::ausloesen(bdf, art)),
         _ => false,
     }
 }

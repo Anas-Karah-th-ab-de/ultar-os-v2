@@ -29,8 +29,8 @@
 #       owner/group/mode of device nodes, evdev capability ioctls, /sys/class/input; a USB keyboard that
 #       comes and goes gets its own event node (geraete-hotplug.py),
 #   5e2. power off and restart from a process end the machine (ausschalten.sh, AUSSCHALTEN: ALLES OK),
-#   5e3. the kernel console of an installed system takes commands only with developer access
-#       (konsole-zu.sh, KONSOLE-ZU: ALLES OK),
+#   5e3. the shipped kernel has no console, the test kernel's takes commands on an installed system only with
+#       developer access; a session whose PID 1 dies starts again (konsole-zu.sh, KONSOLE-ZU: ALLES OK),
 #   5f. the same programs on VMware-like hardware without virtio (vmware-like.sh),
 #   5f2. virtio-gpu, the kernel's own display driver in VMs: bound, picture, mode change, display-changed event
 #       (virtio-gpu.sh, VIRTIO-GPU: ALLES OK; VIRTIO_GPU=0 skips it),
@@ -195,9 +195,13 @@ echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
 DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
   || { echo "FAIL  kernel built with displaylink (GPL)"; exit 1; }
 echo "ok    kernel without GPL code (mark DISPLAYLINK=AUS)"
+# ... and without the kernel console, which the test image's kernel has for the gates (cargo feature konsole)
+bash tools/release/check-kern-konsole.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
+  || { echo "FAIL  kernel built with the console"; exit 1; }
+echo "ok    kernel without console (mark KONSOLE=AUS)"
 # SA-1 V-09: a red gate does not end the run – the gates after it still run, so one failure never hides another
 # (before, everything behind the first red gate simply did not run). The run is red at its end; only the build and
-# the three checks of the built kernel above stop at once, for nothing after them would mean anything.
+# the four checks of the built kernel above stop at once, for nothing after them would mean anything.
 GATES_FAILED=0
 gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
 # KERN_TEIL=1..5 runs only that share of the gates (the CI runs the five side by side, about 20 minutes each instead of
@@ -249,7 +253,7 @@ elif ! command -v swtpm >/dev/null || ! command -v cryptsetup >/dev/null; then
   echo "skip  SEAL-E2E (no swtpm or cryptsetup)"
 else
   SEALLOG=$(mktemp)
-  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1500 bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
+  KERN=kernel/ultar-kern/target/konsole/ultar-kern.efi timeout 1500 bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
   if grep -q "^SEAL-E2E: ALLES OK" "$SEALLOG"; then
     echo "ok    $(grep '^SEAL-E2E:' "$SEALLOG")"
   else
@@ -258,7 +262,7 @@ else
   # the same with a CRB TPM (start method 7, as most firmware TPMs): TPM2_Shutdown at power-off over the
   # command buffer interface (OFFEN-PLAN 7.25/7.26 c). SEAL_CRB=0 skips it.
   if [ "${SEAL_CRB:-1}" = 1 ]; then
-    SEAL_TPM_DEVICE=tpm-crb KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1500 \
+    SEAL_TPM_DEVICE=tpm-crb KERN=kernel/ultar-kern/target/konsole/ultar-kern.efi timeout 1500 \
       bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
     if grep -q "^SEAL-E2E: ALLES OK" "$SEALLOG"; then
       echo "ok    $(grep '^SEAL-E2E:' "$SEALLOG") (tpm-crb)"
@@ -482,7 +486,8 @@ else
   echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" || true; gate_failed
 fi
 # The kernel console runs every command with the kernel's rights and without a login: an installed system
-# offers it (and the start page's terminal tile) only with developer access (konsole-zu.sh).
+# offers it only with developer access, and the shipped kernel does not contain it; a session that ends starts again
+# (konsole-zu.sh).
 if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}" 2>&1; then
   echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}")"
 else

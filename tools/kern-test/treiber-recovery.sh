@@ -24,7 +24,7 @@ rm -rf "$OUT"; mkdir -p "$OUT"; OUT=$(cd "$OUT" && pwd)
 if [ -z "${TESTKERN:-}" ]; then
   # shellcheck source=scripts/baupfad.sh
   ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_HAENGER_S=4 RUSTC_BOOTSTRAP=1 \
-    baupfad_cargo kernel/ultar-kern build --locked --release --target-dir "$PWD/target/testkern" ) > "$OUT/bau.log" 2>&1 \
+    baupfad_cargo kernel/ultar-kern build --locked --release --features konsole --target-dir "$PWD/target/testkern" ) > "$OUT/bau.log" 2>&1 \
     || { tail -20 "$OUT/bau.log"; echo "TREIBER-RECOVERY: FEHLER (test kernel build)"; exit 1; }
   TESTKERN=kernel/ultar-kern/target/testkern/x86_64-unknown-uefi/release/ultar-kern.efi
 fi
