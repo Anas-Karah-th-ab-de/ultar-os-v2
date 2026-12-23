@@ -316,6 +316,36 @@ def files(m):
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
 
+def rar(m):
+    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
+    folder = f"{AREAS}/downloads"
+    m.start("files", "files://downloads")
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("rar-ordner", "alt.rar")
+    m.key("ret")
+    want = {"metin.txt": "b14594733702bf311a0315d07ad6ecac1a09c7e2d970675caf2651723bf0898e",
+            "metin2.txt": "3f06f5f38653d44e00f7ff828f34ccc9959abbf1f87e3e0942f68e09323a82c9"}
+
+    def sums():
+        lines = m.sh(f"cd {folder}/alt 2>/dev/null && sha256sum metin.txt metin2.txt 2>/dev/null")
+        return {x.split()[1]: x.split()[0] for x in lines if len(x.split()) == 2}
+
+    m.wait(f"not unpacked: {ls(m, folder)} {sums()}", lambda: sums() == want, 40)
+    if m.sh("pidof ultar-unrar"):
+        raise Fehler("the unpacker still runs")
+    # damaged: said, nothing left behind
+    m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
+    m.key("f5")
+    m.pump(1.5)
+    m.click_text("rar-halb", "halb.rar")
+    m.key("ret")
+    m.pump(4)
+    if "halb" in ls(m, folder) or m.state("files")["state"] != "running":
+        raise Fehler(f"a damaged archive left something: {ls(m, folder)}")
+    return "a RAR archive unpacked byte for byte, a damaged one leaves nothing"
+
+
 def terminal(m):
     m.start("terminal")
     m.type("echo antwort-4711")
@@ -425,7 +455,7 @@ def browser(m):
     return "local page shown; a file that is no page: said so (downloads are the full engine's, not in this image)"
 
 
-FUNKTION = {"editor": editor, "files": files, "terminal": terminal, "images": images, "pdf": pdf, "media": media,
+FUNKTION = {"editor": editor, "files": files, "rar": rar, "terminal": terminal, "images": images, "pdf": pdf, "media": media,
             "tasks": tasks, "manual": manual, "browser": browser, "settings": settings,
             **{app: (lambda m, app=app: without(m, app)) for app in WITHOUT}}
 
@@ -863,7 +893,7 @@ def main():
 
     def step(m, part, app, run):
         verdict(m, part, app, run)
-        m.ask(f"stop {app}")
+        m.ask(f"stop {'files' if app == 'rar' else app}")
         m.ask("stop terminal")  # (part funktion, tasks: the app it ends)
         m.pump(0.5)
 
