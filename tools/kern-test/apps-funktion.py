@@ -336,8 +336,8 @@ def rar(m):
         raise Fehler("the unpacker still runs")
     # damaged: said, nothing left behind
     m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
-    m.key("f5")
-    m.pump(1.5)
+    m.stop("files")
+    m.start("files", "files://downloads")
     m.click_text("rar-halb", "halb.rar")
     m.key("ret")
     m.pump(4)
