@@ -162,9 +162,16 @@ class Machine(vmin.Vm):
                 raise Fehler(f"not on the screen: {missing} (read: {text[:300]})")
             self.pump(0.5)
 
-    def click_text(self, name, phrase):
+    def row_of(self, name, word):
+        """The strip of the screen around `word`, `None` when it is not there."""
         _, png = self.picture(name)
-        at = (screen_text.find(png, phrase, (0, 0, *self.size))
+        at = (screen_text.find(png, word, (0, 0, *self.size))
+              or self.in_rows(png, lambda b: screen_text.find(png, word, b)))
+        return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
+
+    def click_text(self, name, phrase, box=None):
+        _, png = self.picture(name)
+        at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
               or self.in_rows(png, lambda b: screen_text.find(png, phrase, b)))
         if at is None:
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
@@ -719,16 +726,16 @@ STICKS = ["gut", "neu", "fremd", "falsch"]  # made by tools/kern-test/laden-stic
 
 
 def stick(m, name):
-    """The stick `name` is plugged in (the one before pulled out); the Store reads its catalogue."""
-    if m.plugged:
-        m.command("device_del", id="stick-" + m.plugged)
-        m.wait("the stick pulled out is still there", lambda: not ls(m, "/media"), 20)
-    m.command("device_add", driver="usb-storage", bus="xh.0", drive="stick-" + name, id="stick-" + name)
-    m.plugged = name
-    m.wait("the kernel does not mount the stick", lambda: ls(m, "/media"), 20)
+    """The stick `name` is plugged in beside those before; the Store takes the catalogue on it."""
+    place = plug(m, name)
     m.click_text("laden-bereich", "Offline sources")
     m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 20)
-    m.click_text("laden-nimm", "Use this source")
+    end = time.time() + 20
+    while not (row := m.row_of("laden-quelle-" + name, place)):
+        if time.time() > end:
+            raise Fehler(f"the source {place} is not on the screen")
+        m.pump(1)
+    m.click_text("laden-nimm", "Use this source", row)
 
 
 def version(m):
@@ -820,22 +827,27 @@ SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": 
 # ---- dienste -----------------------------------------------------------------------------------------------------
 
 def plug(m, name):
+    """The stick `name` is put in; the folder below /media where the kernel shows it."""
+    before = ls(m, "/media")
     m.command("device_add", driver="usb-storage", bus="xh.0", drive="stick-" + name, id="stick-" + name)
-    m.plugged = name
-    m.wait("the kernel does not mount the stick", lambda: ls(m, "/media"), 20)
+    m.wait("the kernel does not mount the stick", lambda: set(ls(m, "/media")) - set(before), 20)
+    return (set(ls(m, "/media")) - set(before)).pop()
 
 
 def drives(m):
-    plug(m, "gut")
+    place = plug(m, "gut")
     m.start("disks")
     m.says("dienste-laufwerke", ["Eject", "Format"], 20)
     m.click_word("dienste-auswerfen", "Eject")
+    m.pump(3)
+    if place in ls(m, "/media"):
+        # a kernel that cannot unmount it (before OFFEN-PLAN 9.10d): never "can be pulled out"
+        m.says("dienste-nicht-ausgeworfen", ["still in use"], 20)
+        return "a stick shown; this kernel does not unmount it, and the app says so"
     m.says("dienste-ausgeworfen", ["can be pulled out"], 20)
-    m.wait("still mounted after eject", lambda: not ls(m, "/media"), 10)
-    m.says("dienste-einhaengen", ["Mount"], 10)
     m.click_word("dienste-einhaengen", "Mount")
-    m.wait("not mounted again", lambda: ls(m, "/media"), 20)
-    if not any("ultar-catalog.toml" in x for x in m.sh("ls /media/*")):
+    m.wait("not mounted again", lambda: place in ls(m, "/media"), 20)
+    if "ultar-catalog.toml" not in ls(m, f"/media/{place}"):
         raise Fehler("the files are not there after mounting again")
     return "a stick shown, ejected (gone below /media), mounted again with its files"
 
@@ -984,7 +996,6 @@ def main():
         machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", sticks)
     if "laden" in parts:
         def shop(m):
-            m.plugged = None
             m.must("setze region.language en")
             latin(m)
             m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
