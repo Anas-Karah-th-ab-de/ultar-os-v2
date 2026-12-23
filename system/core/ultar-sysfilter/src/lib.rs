@@ -29,6 +29,7 @@
 #![warn(missing_docs)]
 
 pub mod argumente;
+pub mod prctl;
 
 /// Anzahl der Nummern, die das Bitfeld abdeckt. Jede höhere Nummer ist unter einem Filter verboten.
 pub const NUMMERN: usize = 512;

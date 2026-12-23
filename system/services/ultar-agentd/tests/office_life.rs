@@ -28,6 +28,14 @@ fn what_the_helper_reaches_names_the_documents_and_marks_the_change() {
         ("office_tools", ToolRisk::Reads),
         ("office_read", ToolRisk::Reads),
         ("office_change", ToolRisk::Confirms),
+        // the document apps of the system (OFFEN-PLAN 5.11)
+        ("file_open", ToolRisk::Changes),
+        ("file_read", ToolRisk::Reads),
+        ("file_search", ToolRisk::Reads),
+        ("sheet_write", ToolRisk::Confirms),
+        ("sheet_add", ToolRisk::Confirms),
+        ("doc_insert", ToolRisk::Confirms),
+        ("doc_replace", ToolRisk::Confirms),
     ];
     assert_eq!(tools, expected);
     assert!(area.allowed);

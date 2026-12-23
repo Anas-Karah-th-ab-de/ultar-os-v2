@@ -4,19 +4,21 @@
 //! (`assistant.enabled` → `init.switch`). The model size the person chose
 //! (`assistant.model`) decides which installed model answers and what the state reports.
 
-use crate::backend::Backend;
+use crate::backend::{Asked, Backend, Until};
 use crate::choice::{self, MODEL_KEY};
 use crate::place::{self, PLACE_KEY};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::init::{Switch, ERROR_UNKNOWN_SERVICE};
 use ultar_bus::messages::llm::{
-    Complete, CompleteStream, Completion, LlmState, ModelClass, Piece, See, MAX_PIECE, MAX_PROMPT,
-    PIECE_EVERY_MS, SERVICE,
+    AnswersCancelled, CancelAnswers, Complete, CompleteStream, Completion, LlmState, ModelClass,
+    Piece, See, Trouble, MAX_PIECE, MAX_PROMPT, PIECE_EVERY_MS, SERVICE,
 };
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::Topic;
-use ultar_bus::{Call, ErrorCode, IncomingRequest};
+use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};
 use ultar_svckit::{Bus, Service};
 
 /// How often the model service is asked what it can do.
@@ -42,7 +44,7 @@ pub struct LlmBus {
     backend: Backend,
     last: Option<LlmState>,
     next: u64,
-    waiting: Vec<(u64, IncomingRequest)>,
+    waiting: Vec<Waiting>,
     /// What the service manager was last told (`None`: nothing yet).
     switched: Option<bool>,
     /// The model size the person chose (`assistant.model`, default small).
@@ -179,38 +181,76 @@ impl LlmBus {
         });
     }
 
-    fn answer(&mut self, id: u64, text: Option<String>) {
-        if let Some(at) = self.waiting.iter().position(|(i, _)| *i == id) {
-            let (_, request) = self.waiting.remove(at);
-            let reply = Completion {
-                ok: text.is_some(),
-                text: text.unwrap_or_default(),
-            };
-            let _ = request.reply(&reply);
+    /// The answer to request `id`, or why there is none.
+    fn answer(&mut self, id: u64, answer: Result<String, Trouble>, bus: &Bus<'_, Self>) {
+        if let Some(at) = self.waiting.iter().position(|w| w.id == id) {
+            let waiting = self.waiting.remove(at);
+            let trouble = answer.as_ref().err().copied();
+            let _ = waiting.request.reply(&Completion::of(answer));
+            // a model that is gone: the state on the bus says so at once, not with the next look
+            if trouble.is_some_and(|t| t != Trouble::Stopped) {
+                self.look(bus);
+            }
         }
     }
 
-    fn complete(&mut self, request: IncomingRequest, ask: Complete, bus: &Bus<'_, Self>) {
+    /// Lets `work` answer `request` beside the service; the caller may stop it
+    /// ([`CancelAnswers`]).
+    fn begin(
+        &mut self,
+        request: IncomingRequest,
+        max_tokens: u32,
+        bus: &Bus<'_, Self>,
+        work: impl FnOnce(&Client, Backend, Until) -> Result<String, Trouble> + Send + 'static,
+    ) {
         self.next += 1;
         let id = self.next;
+        let stop = Arc::default();
+        let until = Until::new(think_time(max_tokens), &stop);
         let backend = self.backend.clone();
-        let choice = self.choice;
-        let started = bus.later(move |_| {
-            let text = backend.complete_with(
-                Some(choice),
-                &ask.system,
-                &ask.prompt,
-                ask.max_tokens,
-                think_time(ask.max_tokens),
-            );
-            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| service.answer(id, text))
+        let started = bus.later(move |client| {
+            let answer = work(client, backend, until);
+            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
+                service.answer(id, answer, bus);
+            })
         });
         if started {
-            self.waiting.push((id, request));
+            self.waiting.push(Waiting { id, request, stop });
         } else {
             let _ = request.fail(ErrorCode::ServiceBusy);
         }
     }
+
+    fn complete(&mut self, request: IncomingRequest, ask: Complete, bus: &Bus<'_, Self>) {
+        let choice = self.choice;
+        self.begin(request, ask.max_tokens, bus, move |_, backend, until| {
+            let asked = Asked {
+                system: &ask.system,
+                prompt: &ask.prompt,
+                max_tokens: ask.max_tokens,
+            };
+            backend.complete(Some(choice), &asked, until, &mut |_| {})
+        });
+    }
+
+    /// `llm.cancel`: every answer `caller` waits for ends now; the connection to the model
+    /// service is closed with it, so the model stops computing it.
+    fn cancel(&mut self, caller: &str) -> AnswersCancelled {
+        let own = self.waiting.iter().filter(|w| w.request.caller() == caller);
+        let mut stopped = 0;
+        for waiting in own {
+            waiting.stop.store(true, Ordering::SeqCst);
+            stopped += 1;
+        }
+        AnswersCancelled { stopped }
+    }
+}
+
+/// A request whose answer the model is working on.
+struct Waiting {
+    id: u64,
+    request: IncomingRequest,
+    stop: Arc<AtomicBool>,
 }
 
 /// Gathers the words of an answer into pieces of at most [`MAX_PIECE`] bytes, sent at least
@@ -272,54 +312,31 @@ impl LlmBus {
         ask: CompleteStream,
         bus: &Bus<'_, Self>,
     ) {
-        self.next += 1;
-        let id = self.next;
-        let backend = self.backend.clone();
         let choice = self.choice;
-        let started = bus.later(move |client| {
+        let max_tokens = ask.max_tokens;
+        self.begin(request, max_tokens, bus, move |client, backend, until| {
             let mut send = |piece: Piece| {
                 let _ = client.publish(&piece);
             };
             let mut pieces = Pieces::new(ask.stream, &mut send);
-            let text = backend.complete_stream_with(
-                Some(choice),
-                &ask.system,
-                &ask.prompt,
-                ask.max_tokens,
-                think_time(ask.max_tokens),
-                &mut |words| pieces.words(words),
-            );
+            let asked = Asked {
+                system: &ask.system,
+                prompt: &ask.prompt,
+                max_tokens,
+            };
+            let mut words = |words: &str| pieces.words(words);
+            let answer = backend.complete(Some(choice), &asked, until, &mut words);
             pieces.flush();
-            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| service.answer(id, text))
+            answer
         });
-        if started {
-            self.waiting.push((id, request));
-        } else {
-            let _ = request.fail(ErrorCode::ServiceBusy);
-        }
     }
 
     /// `llm.see`: a model that sees pictures answers about one; without one the answer is
     /// `ok: false` at once (the model service is asked for its list, nothing is loaded).
     fn see(&mut self, request: IncomingRequest, ask: See, bus: &Bus<'_, Self>) {
-        self.next += 1;
-        let id = self.next;
-        let backend = self.backend.clone();
-        let started = bus.later(move |_| {
-            let text = backend.see(
-                &ask.system,
-                &ask.prompt,
-                &ask.jpeg,
-                ask.max_tokens,
-                think_time(ask.max_tokens),
-            );
-            Box::new(move |service: &mut Self, _: &Bus<'_, Self>| service.answer(id, text))
+        self.begin(request, ask.max_tokens, bus, move |_, backend, until| {
+            backend.see(&ask.system, &ask.prompt, &ask.jpeg, ask.max_tokens, until)
         });
-        if started {
-            self.waiting.push((id, request));
-        } else {
-            let _ = request.fail(ErrorCode::ServiceBusy);
-        }
     }
 }
 
@@ -370,6 +387,11 @@ impl Service for LlmBus {
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.method() == CancelAnswers::METHOD {
+            let reply = self.cancel(request.caller());
+            let _ = request.reply(&reply);
+            return;
+        }
         if request.method() == See::METHOD {
             match request.decode::<See>() {
                 Ok(ask) if ask.fits() => self.see(request, ask, bus),

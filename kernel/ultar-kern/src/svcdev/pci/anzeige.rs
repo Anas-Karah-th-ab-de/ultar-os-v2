@@ -159,13 +159,14 @@ fn modes(b: &Bound, arg: u64) -> i64 {
         return 0;
     }
     // taking the scanout replaces the firmware's picture: not under a program (it retries)
-    if crate::eingabe::fb_offen() || crate::memfd::fb_mapped(0) {
+    if crate::grafik::belegt() {
         return -EBUSY;
     }
     let had_screen = crate::console::framebuffer().is_some();
     if let Some(p) = PICTURE.lock().as_mut() {
         p.console = true;
     }
+    let first = crate::heap::kernel(|| crate::grafik::erste_groesse(&Bridged.modi(), first));
     crate::heap::kernel(|| crate::grafik::anmelden(Box::new(Bridged)));
     match crate::grafik::modus(first.0, first.1) {
         Ok(_) if !had_screen => {

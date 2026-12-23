@@ -160,15 +160,18 @@ pub fn make_rotation(
         created,
         public_keys,
         &ultar_signer::Ed25519Key::from_secret(secret),
+        false,
     )
 }
 
-/// [`make_rotation`] with a key file's secret or a key of the signer program.
+/// [`make_rotation`] with a key file's secret or a key of the signer program; `as_root`: signed as the
+/// offline root (`crate::keys`, "Offline root").
 pub fn make_rotation_with(
     serial: u64,
     created: u64,
     public_keys: &[PublicKey],
     key: &ultar_signer::Ed25519Key,
+    as_root: bool,
 ) -> Result<Vec<u8>, UpdateError> {
     let mut keys = public_keys.to_vec();
     keys.sort_unstable();
@@ -177,7 +180,11 @@ pub fn make_rotation_with(
         set: KeySet { serial, keys },
         created,
     };
-    rotation.sign_with(key)
+    if as_root {
+        rotation.sign_as_root(key)
+    } else {
+        rotation.sign_with(key)
+    }
 }
 
 /// Writes a bundle to `out` (via a temporary file) and verifies while writing that every

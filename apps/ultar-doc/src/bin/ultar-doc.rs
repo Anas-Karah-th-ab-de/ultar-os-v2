@@ -6,6 +6,8 @@
 //! `--compositor` defaults to `$ULTAR_COMPOSITOR`, `--areas` to `$ULTAR_AREAS` or `/areas`,
 //! `--bus` to `$ULTAR_BUS_SOCKET`, the URI to `$ULTAR_OPEN_URI` (a `files://...` document, with an
 //! optional `#b<block>` place).
+//!
+//! `ultar-doc --helper [--bus PATH] [--areas DIR]`: no window, the helper's door ([`ultar_doc::helper`]).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -225,6 +227,11 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // the helper's door instead of the window (manifest `[service]`)
+    if ultar_bus::doc_service::wanted() {
+        let args = std::env::args().skip(1);
+        return ultar_bus::doc_service::main(&ultar_doc::helper::ACTIONS, args);
+    }
     match parse(std::env::args().skip(1)) {
         Some(o) => match run(o) {
             Ok(()) => ExitCode::SUCCESS,

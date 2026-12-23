@@ -16,6 +16,8 @@ args = [
 user = 837
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Netz: braucht es (tests/shipped_services.rs, NETWORK_FACING)
+netz = "an"
 dirs = ["/data/ultar/llm-cloud", "/data/ultar/llm-cloud-seal"]
 notify = true
 # Starts with the system to say once whether a cloud model can be used (retained state), then

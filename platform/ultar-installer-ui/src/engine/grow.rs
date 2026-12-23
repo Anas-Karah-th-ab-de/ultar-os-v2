@@ -80,9 +80,18 @@ impl Disk for Checked<'_> {
             .map_err(|e| std::io::Error::other(format!("{e:?}")))
     }
     fn write_at(&mut self, off: u64, buf: &[u8]) -> std::io::Result<()> {
-        let mut scratch = zeroize::Zeroizing::new(vec![0u8; buf.len()]);
+        let room = ultar_integritaet::platz_schreiben(off / 512, buf.len() as u64 / 512);
+        let mut scratch = zeroize::Zeroizing::new(vec![0u8; room]);
+        let mut stand = ultar_integritaet::Stand::neu([]);
         self.integ
-            .schreiben(&mut self.seg, &self.xts, off / 512, buf, &mut scratch)
+            .schreiben(
+                &mut self.seg,
+                &self.xts,
+                off / 512,
+                buf,
+                &mut scratch,
+                &mut stand,
+            )
             .map_err(|e| std::io::Error::other(format!("{e:?}")))
     }
 }

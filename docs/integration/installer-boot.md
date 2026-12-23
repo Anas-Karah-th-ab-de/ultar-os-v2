@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-23 · life cycle test, power cuts and faults, repair without a screen, device scripts, branch `offen/prod-installer` (Linux, QEMU/KVM) · 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -209,12 +209,17 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      (`Plan::integrity`), an HMAC-SHA256 mark (16 bytes) per 512-byte sector over the sector number and the
      ciphertext, with a key derived from the master key (`system/core/ultar-integritaet`). Layout behind the LUKS2
      metadata: sector 0 a head (`ULTINT01`, usable sectors, HMAC), then groups of 16 data sectors and one mark sector
-     with two marks per data sector (new and previous): a write puts the mark sector first, then the data, so a power
-     cut in between leaves the old data readable without a journal (there is no flush between the two: a disk with a
-     volatile write cache may swap them, then a sector not yet confirmed by `fsync` is unreadable, never silently wrong);
+     with two marks per data sector (new and previous). **Power cut (since 2026-12-23, OFFEN-PLAN 7.34 c):** a disk with a
+     volatile write cache may make any selection of what it got since the last flush durable, in any order, so the write
+     path (`ultar-integritaet/src/schreiben.rs`) keeps one rule: every version of a sector that can be on the medium
+     fits every version of its entry that can be there. Written over: marks (new, previous), **flush**, data. Never
+     written (entry of zeros, reads as zeros): data, **flush**, mark. Written over twice without a flush in between: one
+     more flush first. After opening, a group is read and its valid mark found out before it is first written over, so
+     any number of cuts in a row is fine too. The format did not change; an older kernel reads such a partition and the
+     other way round. Before, there was no flush (sectors became unreadable, never silently wrong);
      since head version 2 (2026-12-22) the tweak of a data sector lies outside every segment without checksums, so the
      ciphertext reads only together with its head and marks (version 1, laboratory images of 21/22 December, is still read);
-     data and marks of up to 15 groups are read with one command, writes stay mark, then data, per group; 1/17 ≈ 5.9 % of the space. The kernel
+     data and marks of up to 15 groups are read with one command, a write goes out in two passes with one flush between them; 1/17 ≈ 5.9 % of the space. The kernel
      (`crypt.rs`) finds the head when `/data` is opened (TPM or passphrase), checks every mark before decrypting,
      refuses a changed sector with `EIO`, logs `[integritaet] /data: Block N veraendert` and counts it in
      `/proc/ultar/integritaet`; a head that does not verify keeps `/data` closed (`EKEYREJECTED`). The installer
@@ -222,15 +227,31 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      size through them; `ultar-luks format --pruefsumme` and `decrypt` do the same on the host. Limits: Linux
      `cryptsetup` still opens the header with the recovery key, but the data segment is not a plain dm-crypt
      volume any more (`ultar-luks decrypt` reads it); resetting a sector by exactly one write, resetting the whole
-     partition, or emptying a mark entry (the sector then reads as zeros) is not detected; two power cuts between
-     mark and data of the same sector make it unreadable (false alarm, never silent). Older installations without the
-     head stay as they are. Tests: `ultar-integritaet` (15, with power cut and replay), `ultar-luks` `pruefsumme`,
+     partition, or emptying a mark entry (the sector then reads as zeros) is not detected. Older installations without the
+     head stay as they are. Tests: `ultar-integritaet` (21; `tests/stromausfall.rs` cuts before every single command and checks every pair of
+     versions of data and mark sector, counter-check with the old order), `tools/kern-test/stromausfall.sh` (QEMU, below), `ultar-luks` `pruefsumme`,
      installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
      a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
      build server: block 12946 refused and counted; 32 MiB written with `fsync` 6.90 s with / 5.66 s without (+22 %),
      read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device; runs under KVM
      on 2026-12-22, 32 MiB, before the reads in one piece: written 1.22 s / 0.65 s (+88 %), read 0.94 s / 0.69 s
-     (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely; not measured since).
+     (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely).
+     **Cost (OFFEN-PLAN 7.34 d), `tools/kern-test/schreibtempo.sh`,** QEMU/KVM on the build server 2026-12-23, NVMe device,
+     `cache=none` (a flush is a real one of the host's SSD, about 2 ms), median of 3 runs, not measured on a device:
+
+     | Work on `/data` | without marks | marks, no flush (before 7.34 c) | marks with flush (now) |
+     |---|---|---|---|
+     | 64 MiB new, written and `fsync` | 37 MiB/s | 26 MiB/s | 23 MiB/s |
+     | the same file written over | 21–23 MiB/s | 16 MiB/s | 14 MiB/s |
+     | new file of 4 KiB with `fsync` | 7.6 ms | 10.7 ms | 33.5 ms |
+     | 4 KiB at a random place of a 1-MiB file, `fsync` | 26.5 ms | 44.6 ms | 51.4 ms |
+     | 64 MiB read cold | 39 MiB/s | 43 MiB/s | 39 MiB/s |
+
+     The small file pays one flush per metadata block (bitmap, descriptor, superblock, inode, directory …). Collecting them under
+     one flush would bring it back to about 11 ms and is deliberately **not** done: the kernel writes ext4 without a journal,
+     and the flush per write is what keeps those blocks in order on the medium. `stromausfall.sh` over 60 states each: before,
+     41 with an unreadable sector; now none, only leftovers `e2fsck` clears (blocks taken without an owner,
+     counters), or a superblock cut between its two sectors, which the kernel opens as it is.
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
@@ -373,6 +394,64 @@ target and size (the disk name typed again), and only if the table on the disk i
 data key (TPM NV index, PCR 0/2/4/7) and the rollback floor are not touched. Tests: `tests/repair.rs` (data and table
 bit for bit, system rewritten, other disks, the medium and changed tables refused). The wizard offers the mode once the
 owner has approved the board `design/entwuerfe` `InstallerRepair` (draft, approval open).
+
+**Without a screen** (2026-12-23): a spec with `disk`, `repair` (the same name again, or `*` for both: the one disk that
+holds a complete installation) and optionally `require` repairs instead of installing – in `ultar-install-headless` and
+in the remote installation (`ultar-fern.conf`); any other key, above all `erase`, is refused (`headless_repair`).
+`ULTAR-BOOTCTL` is zeroed first and flushed, so a repair that is cut off leaves no slot to start (rescue image, or
+nothing while the start partition is half written) and simply runs again. A medium older than the newest confirmed kernel
+on the disk is refused before anything is written (`installer.repair.older`): the loader's rollback floor would refuse
+it and the machine would only start the rescue image. The version is read from the start-image signature, it is not
+checked there; a kernel whose headers are destroyed has none and does not count.
+
+### Power cut and faults while installing (2026-12-23)
+
+Whole disk: the old partition table is zeroed and flushed before the first copy, the new table is written after a flush
+of everything else, the backup first. So a cut leaves the old system untouched (before the first write), no table at all
+(the firmware starts nothing, the medium installs again) or the complete system. Beside another system its table stays
+valid until the end; partitions the user removes in the manual layout leave the table first, or an old Ultar reused in
+place could half start. Before 2026-12-23 no flush stood between these steps: a disk with a volatile write cache could
+have kept the old table over new content.
+
+| Fault | What happens |
+|---|---|
+| disk too small | refused on the disk step (`installer.reason.space`), nothing written |
+| disk reports an error or reads back something else | `installer.error.io` / `installer.error.verify`, the disk starts nothing |
+| medium pulled out | `installer.error.medium` ("can no longer be read …"); a pulled USB stick now fails at once (`gen_xhci.rs`, `gone`), before each access waited 30 s and the installer seemed to hang |
+| full start partition | cannot happen: the installer copies the partition as a whole and never adds files; a start partition that is too small is refused (repair: `installer.error.too_small`, manual layout: `installer.manual.too_small`) |
+
+The installation stick may stay plugged in at the first start. Until 2026-12-23 its plain `ultar-data` kept the
+installed disk's encrypted one closed (`fs.rs`): `/data` was in memory and the account made there was gone after the
+next restart. Now only the boot disk's data partition counts; step 2 of the life cycle test keeps the stick plugged in.
+
+After a failure the graphical installer shows the message with the button "Restart" (before: no way out but the power
+button).
+
+### Life cycle test
+
+`tools/kern-test/lebenszyklus.sh`: one disk, one variable store with Secure Boot on (laboratory keys) and one swtpm go
+through installation, first start (account, sealed key), update N → N+1, confirmation, floor, a broken release with
+automatic return, refusal of N−1, two damaged kernels, rescue image, repair and the check of the person's files (SHA-256
+inside and on the host, every block checksum, `e2fsck`). `TEIL=fehler` runs the faults above and a repair cut off;
+`TEIL=geraet` the dry run of the next section. Installed with `ultar-install-headless` and `encrypt = labor` (the
+graphical way is `installer-e2e.sh`). `LZ_STOERUNG=daten` is the counter check: the run must fail.
+QEMU 8.2.2 with KVM on server1, 2026-12-23: `LEBENSZYKLUS: ALLES OK (34 checks)` in 13 starts and 116 s (counter check: 2
+checks fail), `INSTALLER-FEHLER: ALLES OK (40 checks)` in 173 s, `GERAET-TROCKEN: ALLES OK (118 checks)` in 18 min.
+
+### Life cycle on a device
+
+`tools/geraet-lebenszyklus/`: the same steps on a real machine that has Ubuntu on a disk of its own. `paket.sh` (build
+server) makes two sticks and the update bundles from one laboratory medium; `vorbereiten.py PHASE` and `auswerten.py
+PHASE` run on the machine under Ubuntu as root, in the fixed order of twelve phases. Before every write a guard stops the
+run unless the target has exactly the approved serial number, is a fixed NVMe disk with only Ultar partitions, nothing
+of it is mounted, the running system lies on the Ubuntu disk alone and that disk's partition table is unchanged; the
+Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends after a
+limit by itself (`ferntest`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
+kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)
+and which is therefore a mandatory argument; the run raises it for good by one. The dry run replaces disks by
+image files, the TPM by swtpm and `efibootmgr` by a log line, and installs with `ultar-install-headless`; `lsblk`,
+`/dev/tpmrm0`, a full medium of `make-vmware.sh` and the spec through `ultar-installer-ui --auto` with `encrypt = labor` or
+`repair` are not covered by it. Not run on a device.
 
 ## Open
 

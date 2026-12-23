@@ -18,6 +18,7 @@
 //! | wait for descriptors ([`wait_readable`], [`poll_readable`]) | `rustix::event::poll` |
 //! | type of an inherited descriptor ([`take_inherited`]) | `rustix::fs::fstat` |
 //! | no new privileges ([`set_no_new_privileges`]) | `rustix::thread::set_no_new_privs` |
+//! | processes of other users ([`procs`]) | `/proc/<pid>/status`, `/proc/<pid>/comm` (files, no system call) |
 //! | ended first when memory runs out ([`raise_oom_score`]) | `/proc/self/oom_score_adj` (a file, no system call) |
 //! | kernel device events ([`uevent::UeventSocket`]) | `rustix::net::{socket_with, bind, recv}` (`AF_NETLINK`, `NETLINK_KOBJECT_UEVENT`) |
 //! | ids of a launched service ([`switch_identity`]), session ([`new_session`]), inherited descriptors ([`set_inherited`]) | `rustix::thread::set_thread_*`, `rustix::process::setsid`, `rustix::io::fcntl_setfd` |
@@ -31,7 +32,7 @@
 //! |---|---|
 //! | [`block_signals`], [`set_signal_mask`], [`signal_fd`] | no `signalfd` at all (listed under `not_implemented`); `sigprocmask` only in the unsupported `runtime` feature |
 //! | [`peer_credentials`] | `rustix::net::sockopt::socket_peercred` **panics** when the kernel returns fewer than 12 bytes and builds a non-zero process id type from whatever it got. The Ultar kernel answers unknown socket options with 4 zero bytes; this crate has to recognise that and fail closed |
-//! | [`ultar_rights`], [`ultar_drop_rights`], [`ultar_id_window`], [`ultar_id_window_cell_root`], [`ultar_net_guard`], [`ultar_net_guarded`], [`ultar_syscall_profile`], [`ultar_syscall_args`], [`ultar_syscalls_filtered`] | `prctl` options of the Ultar kernel, unknown to `rustix` |
+//! | [`ultar_rights`], [`ultar_drop_rights`], [`ultar_id_window`], [`ultar_id_window_cell_root`], [`ultar_net_guard`], [`ultar_net_guarded`], [`ultar_net_off`], [`ultar_net_is_off`], [`ultar_syscall_profile`], [`ultar_syscall_args`], [`ultar_syscalls_filtered`] | `prctl` options of the Ultar kernel, unknown to `rustix` |
 //! | [`cell::unshare`] | `rustix` marks `unshare` unsafe because of `CLONE_FILES`; the raw call here passes namespace flags only |
 //! | [`kernel_log`] | `syslog(2)` is not in `rustix` |
 //! | [`seccomp`]: a Linux system call filter for a process that cannot be put into a cell | `rustix::thread::set_secure_computing_mode` passes the mode only, not the filter program |
@@ -61,6 +62,7 @@ pub mod fdpass;
 mod identity;
 pub mod inherit;
 pub mod machine;
+pub mod procs;
 pub mod seccomp;
 pub mod uevent;
 mod wait;
@@ -74,8 +76,9 @@ pub use raw::{
     block_signals, is_open, kernel_log, key_bits, peer_credentials, set_signal_mask, signal_fd,
     ultar_device_window, ultar_device_window_get, ultar_drop_rights, ultar_id_window,
     ultar_id_window_cell_root, ultar_id_window_cell_root_get, ultar_id_window_files,
-    ultar_id_window_get, ultar_net_guard, ultar_net_guarded, ultar_rights, ultar_syscall_args,
-    ultar_syscall_profile, ultar_syscalls_filtered, Ucred, KEY_BITS_BYTES,
+    ultar_id_window_get, ultar_net_guard, ultar_net_guarded, ultar_net_is_off, ultar_net_off,
+    ultar_rights, ultar_syscall_args, ultar_syscall_profile, ultar_syscalls_filtered, Ucred,
+    KEY_BITS_BYTES,
 };
 /// The system call filter's profiles and bitmap (`ultar-sysfilter`).
 pub use ultar_sysfilter as sysfilter;

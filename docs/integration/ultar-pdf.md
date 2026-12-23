@@ -1,6 +1,6 @@
 # ultar-pdf – der PDF-Leser
 
-Stand: 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -122,8 +122,16 @@ Passwort fragt noch einmal.
 `open`, `go_to_page`, `search`, `copy_text` – alle frei (sie zeigen oder lesen nur, was der Nutzer
 von Hand auch kann), `confirm = []`. Jede zeigt eine Meldung („Der Helfer …“). Umgesetzt in
 `App::agent(AgentAction)` mit den Antworten `Done`, `NotOpen`, `OutOfRange { pages }`, `Invalid`.
-Ein Bus-Vertrag, der den Helfer an diese Methoden bindet, existiert nicht (an 4eee87dd: kein Treffer für die
-Handlungsnamen in `system/` und `platform/`); die Namen stehen im Manifest und in `action::NAMES`.
+**Über den Bus (seit 23.12.2026, OFFEN-PLAN 5.11, `src/helper.rs`):** dasselbe Programm mit `--helper` öffnet kein Fenster,
+sondern bietet dem Helfer den Dienst `pdf` an: `pdf.look` (`search`, `copy_text`). Vertrag `ultar_bus::messages::doc_actions`,
+Dienstschleife `ultar_bus::doc_service`. Der Starter startet es nur auf Anfrage in der Zelle der App (`[service]`,
+`start = "on-call"`), nach 120 s Ruhe endet es. Jede Anfrage nennt das Dokument als `files://<bereich>/<pfad>`; das
+Programm öffnet es selbst und folgt keinem Verweis. `open` und `go_to_page` laufen über den Starter (Fenster mit der Adresse, `#page=N`).
+Ein PDF mit Kennwort bleibt für den Helfer zu; ändern kann er keines (`pdf.change` gibt es nicht).
+
+Seit dem 23.12.2026 nennt das Manifest unter `bus`, was die App ruft. Vorher stand dort nichts, und der Starter bindet
+den App-Bus nur, wenn etwas genannt ist (`declares_bus`): Systemauswahl, Drucken und Signieren hatten in der
+ausgelieferten Zelle keinen Bus (am Code gelesen, nicht am Gerät nachgestellt).
 
 ### Bearbeiten (seit 10.12.2026, OFFEN-PLAN 11.3)
 
@@ -233,12 +241,16 @@ PWG-Raster lasen `ippevepcl` und `ippeveps` (CUPS 2.4).
 
 Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`).
 
+Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-Tests in `src/helper.rs` (Seitenspanne, Manifest gleich Vertrag);
+`ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
+dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
+
 ## Offen
 
 - siehe OFFEN-PLAN 9.2g – ohne Bus fragt der Leser noch nach einer getippten Adresse.
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
-- siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
+- siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
 - siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, Zeitstempel und Zertifizierungsstelle der Signatur).
 - siehe OFFEN-PLAN 11.20 – Drucken: Reste (Suche im Netz, IPPS, beidseitig, weitere Apps, Beleg am Drucker).

@@ -28,12 +28,22 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
+//!          [--konsole] [--shell BUSYBOX] [--wieder]
 //! ```
+//!
+//! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
+//! `tools/kern-test/apps-funktion.sh`); the settings and the task service run too.
+//! `--wieder`: a second start over the same work directory (the machine was restarted): nothing
+//! is installed again.
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
 //! run where a bus already lives there.
 
+#[path = "appstest/konsole.rs"]
+mod konsole;
+#[path = "appstest/layout.rs"]
+mod layout;
 #[path = "appstest/widerruf.rs"]
 mod widerruf;
 
@@ -77,6 +87,17 @@ const SERVICES: [(&str, &str, u32); 5] = [
         805,
     ),
 ];
+/// The services only the function test needs (`--konsole`); the task service starts when it is called.
+const MORE_SERVICES: [(&str, &str); 2] = [
+    (
+        "settingsd",
+        include_str!("../../../../rootfs/etc/ultar/services/settingsd.toml"),
+    ),
+    (
+        "taskd",
+        include_str!("../../../../rootfs/etc/ultar/services/taskd.toml"),
+    ),
+];
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (
@@ -93,6 +114,11 @@ const ETC: [(&str, &str); 3] = [
     ),
 ];
 const LAUNCHER: &str = include_str!("../../../../rootfs/etc/ultar/launcher.toml");
+/// The machine of the function test: a desktop with a display.
+const PROFILE: &str =
+    "device_id = \"appstest\"\nform_factor = \"desktop\"\nedition = \"desktop\"\n\
+    [capabilities]\nflags = [\"keyboard\", \"pointer\"]\ndisplay_count = 1\nmemory_mb = 3072\n\
+    [capabilities.primary_display]\nwidth_px = 1280\nheight_px = 800\n";
 /// The shipped run directory: kept, the apps' arguments and defaults name it.
 const RUN: &str = "/run/ultar";
 /// The image's system key is named after its publisher (tools/vm/make-vmware.sh).
@@ -105,127 +131,12 @@ struct Run {
     work: PathBuf,
     apps: PathBuf,
     groups: Option<PathBuf>,
-}
-
-impl Run {
-    fn at(&self, path: &str) -> PathBuf {
-        self.work.join(path)
-    }
-
-    /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays).
-    fn moved(&self, text: &str) -> String {
-        let work = self.work.display().to_string();
-        text.replace("/data/ultar/", &format!("{work}/data/"))
-            .replace("/etc/ultar/", &format!("{work}/etc/"))
-            .replace("/usr/bin/", &format!("{}/", self.bin.display()))
-    }
-
-    /// The shipped definition, moved, started at once on any edition (`manual = true` dropped,
-    /// a `[profiles]` table's `system = "manual"` made `start`).
-    fn service(&self, text: &str) -> String {
-        self.moved(text)
-            .lines()
-            .filter(|l| !l.starts_with("manual") && !l.starts_with("editions"))
-            .map(|l| {
-                if l.trim() == "system = \"manual\"" {
-                    "system = \"start\""
-                } else {
-                    l
-                }
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    /// The launcher's configuration as the image ships it (missing network namespaces
-    /// accepted, tools/vm/make-vmware.sh), its system view this machine's.
-    fn launcher_config(&self) -> String {
-        let mut view = vec!["\"/bin\"".to_owned(), "\"/usr\"".to_owned()];
-        let bin = format!("\"{}\"", self.bin.display());
-        if !view.contains(&bin) {
-            view.push(bin);
-        }
-        let group_root = self
-            .groups
-            .as_ref()
-            .map(|g| format!("group_root = \"{}\"", g.display()));
-        self.moved(LAUNCHER)
-            .lines()
-            .filter(|l| group_root.is_some() || !l.starts_with("group_root"))
-            .map(|l| match l {
-                l if l.starts_with("system_view") => format!("system_view = [{}]", view.join(", ")),
-                l if l.starts_with("accept_missing") => "accept_missing = [\"net\"]".to_owned(),
-                l if l.starts_with("group_root") => group_root.clone().unwrap_or_default(),
-                l => l.to_owned(),
-            })
-            .collect::<Vec<_>>()
-            .join("\n")
-    }
-
-    fn layout(&self) -> Result<PathBuf, String> {
-        let services = self.at("etc/services");
-        let io = |what: &str, e: std::io::Error| format!("layout {what}: {e}");
-        std::fs::create_dir_all(&services).map_err(|e| io("services", e))?;
-        std::fs::create_dir_all(self.at("etc/trusted-keys/system")).map_err(|e| io("keys", e))?;
-        for (name, text, _) in SERVICES {
-            let mut service = self.service(text);
-            if name == "compositor" {
-                // the session after the first unlock: no lock screen in this run
-                let before = service.lines().count();
-                service = service
-                    .lines()
-                    .filter(|l| !l.trim_start().starts_with("\"--start-locked-in\""))
-                    .collect::<Vec<_>>()
-                    .join("\n");
-                if service.lines().count() + 1 != before {
-                    return Err("compositor.toml: no \"--start-locked-in\" line".into());
-                }
-            }
-            std::fs::write(services.join(format!("{name}.toml")), service)
-                .map_err(|e| io(name, e))?;
-        }
-        for (name, text) in ETC {
-            std::fs::write(self.at(&format!("etc/{name}")), self.moved(text))
-                .map_err(|e| io(name, e))?;
-        }
-        std::fs::write(self.at("etc/launcher.toml"), self.launcher_config())
-            .map_err(|e| io("launcher.toml", e))?;
-        let group_root = match &self.groups {
-            Some(root) => format!("group_root = \"{}\"\n", root.display()),
-            None => String::new(),
-        };
-        let config = self.at("etc/init.toml");
-        std::fs::write(
-            &config,
-            format!(
-                "shutdown_grace_ms = 5000\nservice_dirs = [\"{}\"]\noutput_socket = \"{RUN}/log/init.sock\"\n\
-                 bus_socket = \"{RUN}/bus/init.sock\"\nbus_policy = \"{}\"\ncontrol_socket = \"{}\"\n\
-                 launcher = \"{}\"\n{group_root}",
-                services.display(),
-                self.at("etc/bus-policy.toml").display(),
-                self.at("ctl.sock").display(),
-                self.bin.join("ultar-init").display(),
-            ),
-        )
-        .map_err(|e| io("init.toml", e))?;
-        Ok(config)
-    }
-
-    /// The ids of `apps.txt`, in order.
-    fn app_ids(&self) -> Result<Vec<String>, String> {
-        let text = std::fs::read_to_string(self.apps.join("apps.txt"))
-            .map_err(|e| format!("apps.txt {e}"))?;
-        let ids: Vec<String> = text
-            .lines()
-            .map(str::trim)
-            .filter(|l| !l.is_empty())
-            .map(str::to_owned)
-            .collect();
-        if ids.is_empty() {
-            return Err("apps.txt names no app".into());
-        }
-        Ok(ids)
-    }
+    /// The host drives with commands (`konsole.rs`).
+    console: bool,
+    /// The shell program for the host's `sh` lines (`--shell`; none: they are refused).
+    shell: Option<PathBuf>,
+    /// A second start over the same work directory: the apps are installed.
+    again: bool,
 }
 
 /// Signs every manifest with a fresh system key (its public half trusted as the image's) and
@@ -503,7 +414,12 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .stdin(Stdio::null())
         .spawn()
         .map_err(|e| format!("init {e}"))?;
-    let host = answers();
+    // the commands and the answers share the one console: only one of them reads it
+    let host = if run.console {
+        std::sync::mpsc::channel().1
+    } else {
+        answers()
+    };
     let options = ClientOptions {
         connect_retry_for: WAIT,
         ..ClientOptions::named("appstest")
@@ -512,6 +428,12 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .map_err(|e| format!("bus {e}"))
         .and_then(|admin| {
             wait_running(&admin)?;
+            if run.console {
+                if !run.again {
+                    install_all(run, &admin, &ids)?;
+                }
+                return konsole::run(&admin, run.shell.as_deref());
+            }
             let system = install_all(run, &admin, &ids)?;
             let revoked = widerruf::check(run, &admin, &ids[0], &system)
                 .map_err(|e| format!("widerruf {e}"))?;
@@ -543,7 +465,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--wieder]"
         );
         return;
     };
@@ -555,6 +477,9 @@ fn main() {
         work: PathBuf::from(work),
         apps: PathBuf::from(apps),
         groups: value("--group-root").map(PathBuf::from),
+        console: words.iter().any(|w| w == "--konsole"),
+        shell: value("--shell").map(PathBuf::from),
+        again: words.iter().any(|w| w == "--wieder"),
     };
     match test(&run, answer_wait) {
         Ok(()) => println!("APPTEST: ALLES OK"),

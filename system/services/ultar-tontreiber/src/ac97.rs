@@ -204,6 +204,10 @@ impl Card for Ac97<'_> {
         self.pos.sw += data.len() as u64;
     }
 
+    fn played(&self) -> u64 {
+        self.pos.hw
+    }
+
     fn in_read(&mut self, _out: &mut [u8]) -> usize {
         0
     }

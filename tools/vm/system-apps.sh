@@ -20,7 +20,7 @@ system_apps() {
 }
 
 system_app_manifest() {
-  local id=$1 prog=$2 args=$3 version=$4 dir=${5:-/usr/bin} perms="" open="" limits="memory_mb = 384"
+  local id=$1 prog=$2 args=$3 version=$4 dir=${5:-/usr/bin} perms="" open="" service="" limits="memory_mb = 384"
   # what the app declares: the [permissions] table of its own manifest (apps/<crate>/ultar-app.toml,
   # one source with the release packages) - bus access (the launcher binds the apps' bus socket only
   # then and names the app to the broker as app.<id>), file areas, network, ui rights. An app without
@@ -44,6 +44,12 @@ system_app_manifest() {
       awk -F= '$1 ~ /^[[:space:]]*memory_mb[[:space:]]*$/ { v = $2 + 0; if (v < 384) v = 384; print "memory_mb = " v; m = 1; next } { print }
                END { if (!m) print "memory_mb = 384" }')
   fi
+  # its service for the helper (OFFEN-PLAN 5.11): the [service] table of its own manifest, with the program of
+  # the image and the apps' bus socket (as for the window: the launcher passes no arguments of its own)
+  if [ -f "apps/$prog/ultar-app.toml" ] && grep -q '^\[service\]' "apps/$prog/ultar-app.toml"; then
+    service=$'[service]\n'$(awk '/^\[service\]/{p=1;next} /^\[/{p=0} p' "apps/$prog/ultar-app.toml" |
+      sed -E "s|^(exec[[:space:]]*= )\"/app/|\1\"$dir/|; s|^(args[[:space:]]*= \[.*)\]|\1, \"--bus\", \"/run/ultar/appbus/bus.sock\"]|; /^#/d")$'\n'
+  fi
   [ "$id" = settings ] && open=$'[open]\nschemes = ["settings"]\npage_arg = "--area"\n'
   cat <<MANIFEST
 id = "$id"
@@ -58,6 +64,7 @@ $open
 [permissions]
 $perms
 
+$service
 [limits]
 $limits
 MANIFEST

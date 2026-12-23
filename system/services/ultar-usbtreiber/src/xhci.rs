@@ -35,6 +35,8 @@ pub struct Controller<'a> {
     pub reports: VecDeque<Event>,
     pub changed: Vec<u32>,
     pub dropped: u64,
+    /// Commands in a row that got no answer at all.
+    silent: u32,
 }
 
 /// Offsets of the operational registers, the runtime registers and the doorbells in BAR 0.
@@ -43,6 +45,9 @@ struct Offsets {
     rt: usize,
     db: usize,
 }
+
+/// Commands without an answer (a second each) after which the controller counts as dead.
+const SILENT_MAX: u32 = 2;
 
 /// The event ring: its page, the next entry to read and the cycle bit that marks a new one.
 struct EventRing {
@@ -150,6 +155,7 @@ impl<'a> Controller<'a> {
             reports: VecDeque::new(),
             changed: Vec::new(),
             dropped: 0,
+            silent: 0,
         };
         c.reset()?;
         c.memory(hcs2)?;
@@ -230,10 +236,25 @@ impl<'a> Controller<'a> {
     pub fn doorbell(&self, slot: u32, target: u32) {
         self.w(self.at.db + slot as usize * 4, target);
     }
-    /// Whether the controller is still there and running (no host system error, not halted).
+    /// Whether the controller is still there and running (no host system error, not halted) and
+    /// answers commands. A running controller answers every command, also with an error; one whose
+    /// events no longer arrive (its rings are broken) looks fine in its registers for ever.
     pub fn alive(&self) -> bool {
         let sts = self.r(self.at.op + 4);
-        sts != u32::MAX && sts & (1 | 1 << 2) == 0
+        sts != u32::MAX && sts & (1 | 1 << 2) == 0 && self.silent < SILENT_MAX
+    }
+
+    /// After a transfer that got no answer: asks the controller itself (No Op commands). The device
+    /// alone may be the broken part; [`Controller::alive`] says which of the two it was.
+    pub fn probe(&mut self, is_report: &dyn Fn(u32, u32) -> bool) {
+        for _ in 0..SILENT_MAX {
+            if self
+                .command(is_report, 0, trb::NOOP_COMMAND << 10)
+                .is_some()
+            {
+                return;
+            }
+        }
     }
 
     /// Acknowledges the interrupt (status and interrupter) so that the next event raises a new one.
@@ -337,8 +358,9 @@ impl<'a> Controller<'a> {
             is_report,
             |e| e.typ() == trb::EV_COMMAND && e.param == at,
             1000,
-        )?;
-        (e.code() == 1).then_some(e)
+        );
+        self.silent = if e.is_some() { 0 } else { self.silent + 1 };
+        e.filter(|e| e.code() == 1)
     }
 
     /// A control transfer on endpoint 0 of `slot` over `ring`; `buf`: arena offset of the data page.

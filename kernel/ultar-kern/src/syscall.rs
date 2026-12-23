@@ -197,24 +197,13 @@ fn cmos(r: u8) -> u8 {
     }
 }
 
-/// Uhrzeit aus der Echtzeituhr (CMOS) lesen – einmal beim Start
+/// Uhrzeit aus der Echtzeituhr (CMOS) lesen – einmal beim Start (`ultar_ringe::uhr`: nie ein Stand, den die Uhr
+/// zwischen zwei Registern weitergestellt hat). Ohne gültige Uhr bleibt es bei 1970, bis jemand die Zeit stellt.
 pub fn init_clock() {
-    let mut n = 0;
-    while cmos(0x0A) & 0x80 != 0 && n < 100_000 {
-        n += 1;
+    match ultar_ringe::uhr::lesen(cmos) {
+        Some(t) => EPOCH.store(t.sekunden().saturating_sub(crate::arch::uptime_ms() / 1000), Ordering::Relaxed),
+        None => crate::kprintln!("[zeit] Echtzeituhr ohne gueltige Zeit"),
     }
-    let b = cmos(0x0B);
-    let bcd = |v: u8| if b & 4 == 0 { (v & 0x0f) + (v >> 4) * 10 } else { v };
-    let (s, mi, h, d, mo, y) = (bcd(cmos(0)) as u64, bcd(cmos(2)) as u64, bcd(cmos(4) & 0x7f) as u64, bcd(cmos(7)) as u64, bcd(cmos(8)) as u64, bcd(cmos(9)) as u64 + 2000);
-    // Tage seit 1970 (Algorithmus nach Howard Hinnant)
-    let (y2, m2) = if mo <= 2 { (y - 1, mo + 9) } else { (y, mo - 3) };
-    let era = y2 / 400;
-    let yoe = y2 - era * 400;
-    let doy = (153 * m2 + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146097 + doe - 719468;
-    let now = days * 86400 + h * 3600 + mi * 60 + s;
-    EPOCH.store(now.saturating_sub(crate::arch::uptime_ms() / 1000), Ordering::Relaxed);
 }
 
 pub fn epoch_secs() -> u64 {
@@ -616,11 +605,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         89 => Res::Val(sys_readlink(-100, a[0], a[1], a[2])),
         267 => Res::Val(sys_readlink(a[0] as i32 as i64, a[1], a[2], a[3])),
         40 => sys_sendfile(a[0], a[1], a[2], a[3]),
-        // prctl: PR_GET_AUXV (Linux 6.4+) gibt es hier nicht – wie ältere Kernel mit EINVAL antworten, damit glibc/Rust
-        // ihren Rückfallweg nehmen (sonst lesen Ubuntu-26-Programme eine leere Hilfstabelle und stürzen ab)
+        // prctl: was der Kern nicht kennt, ist EINVAL (`ultar_sysfilter::prctl`) – auch PR_GET_AUXV (Linux 6.4+):
+        // glibc/Rust nehmen dann ihren Rückfallweg (sonst lesen Ubuntu-26-Programme eine leere Hilfstabelle)
         // PR_GET/SET_SPECULATION_CTRL take five arguments (cpuschutz.rs)
         157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
-        157 => Res::Val(calls::sys_prctl(a[0], a[1])),
+        157 => Res::Val(calls::sys_prctl(a[0], [a[1], a[2], a[3], a[4]])),
         // sync, syncfs: nothing is ever held back – every write to a disk is done when its call returns
         170 | 171 | 203 | 221 | 162 | 306 => Res::Val(0),
         // utimensat/utimes/utime: times are not kept, but a missing file is ENOENT – `touch` creates
@@ -688,7 +677,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).unwrap_or(0)),
+        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or(0)),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -1410,7 +1399,7 @@ fn control_write(path: &str, data: &[u8]) -> i64 {
     let text = core::str::from_utf8(data).unwrap_or("").trim();
     // the maps of a user namespace (isolation/userns.rs): the process itself, once
     if let Some((pid, file)) = crate::isolation::userns::map_file(path) {
-        return calls::write_map(pid, file, text).map_or_else(|e| e, |()| data.len() as i64);
+        return crate::isolation::idmaps::write_map(pid, file, text).map_or_else(|e| e, |()| data.len() as i64);
     }
     if crate::devices::sysfs::is_control(path) {
         if !calls::holds(crate::devices::sysfs::right_for(path)) {
@@ -1614,7 +1603,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // the maps of a user namespace: only the process itself, only while its own namespace is new
     let map = crate::isolation::userns::map_file(&path).map(|(pid, _)| String::from(pid));
     if let (Some(pid), true) = (&map, acc != 0) {
-        if !calls::may_write_map(pid) {
+        if !crate::isolation::idmaps::may_write_map(pid) {
             return -EACCES;
         }
     } else if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {
@@ -3546,6 +3535,9 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     if domain != 2 {
         return -97;
     }
+    if let Err(e) = crate::isolation::net::may_open() {
+        return e;
+    }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
         (2 | 3, 1) => crate::socket::icmp_socket(typ & 0xf == 3),
@@ -3671,11 +3663,46 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
     // back inside the call) must wake the wait, not happen before it starts – the call blocked for good
     let gen = crate::socket::gen(id);
     match crate::socket::connect(id, ip, port) {
-        Ok(true) => Res::Val(0),
+        Ok(true) => sock_done(id, true, Res::Val(0)),
         Ok(false) if crate::socket::is_nonblock(id) => Res::Val(-115),
-        Ok(false) => Res::Block(Wait::Net(gen)),
-        Err(e) => Res::Val(e),
+        Ok(false) => sock_wait(id, true, gen, -115),
+        Err(e) => sock_done(id, true, Res::Val(e)),
     }
+}
+
+/// `SO_RCVTIMEO`/`SO_SNDTIMEO` of an internet socket; `None`: another option or descriptor. (Until
+/// 23.12.2026 the call succeeded without effect: a read with a timeout – Rust's `set_read_timeout`,
+/// curl, every client that expects a silent server – waited for ever.)
+fn sock_timeout(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
+    use crate::uds::{timeval_ms, SO_RCVTIMEO, SO_SNDTIMEO};
+    if level != 1 || !matches!(opt, SO_RCVTIMEO | SO_SNDTIMEO) {
+        return None;
+    }
+    let id = sock_id(fd)?;
+    Some(timeval_ms(val, len).map_or_else(|e| e, |ms| {
+        crate::socket::set_timeout(id, opt == SO_SNDTIMEO, ms);
+        0
+    }))
+}
+
+/// A blocking call on socket `id` finds nothing to do and waits for what comes after `seen` – with a
+/// timeout of the socket at most that long over all repeats of the call, then it answers `late`.
+fn sock_wait(id: usize, send: bool, seen: crate::waitkey::Seen, late: i64) -> Res {
+    match crate::socket::timeout(id, send) {
+        0 => Res::Block(Wait::Net(seen)),
+        ms => match poll_wait(ms as i64, 0, seen) {
+            Res::Val(_) => Res::Val(late),
+            wait => wait,
+        },
+    }
+}
+
+/// The call on a socket is over: the deadline its waits kept ends (`r` passed through).
+fn sock_done(id: usize, send: bool, r: Res) -> Res {
+    if crate::socket::timeout(id, send) != 0 {
+        poll_done();
+    }
+    r
 }
 
 /// `shutdown`. Unix stream: `SHUT_RD` (0) ends our reading (end of file once the buffer is empty;
@@ -3687,6 +3714,9 @@ fn sys_shutdown(fd: u64, how: u64) -> i64 {
         return -EINVAL;
     }
     if let Some(id) = sock_id(fd) {
+        if how != 1 {
+            crate::socket::stop_listening(id);
+        }
         if how >= 1 {
             crate::socket::shutdown_write(id);
         }
@@ -3765,10 +3795,12 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
             }
             let h = Arc::new(crate::socket::Handle(nid));
             crate::socket::set_nonblock(nid, flags & 0x800 != 0);
-            Res::Val(with(|p| p.add_fd(Fd { kind: FdKind::Sock(h), cloexec: flags & 0x80000 != 0, flags: 2 }, 0)).unwrap_or(-EBADF))
+            sock_done(id, false, Res::Val(with(|p| p.add_fd(Fd { kind: FdKind::Sock(h), cloexec: flags & 0x80000 != 0, flags: 2 }, 0)).unwrap_or(-EBADF)))
         }
+        // not (or no longer) listening: nothing will ever come
+        None if !crate::socket::kind(id).1 => sock_done(id, false, Res::Val(-EINVAL)),
         None if crate::socket::is_nonblock(id) => Res::Val(-crate::socket::EAGAIN),
-        None => Res::Block(Wait::Net(seen)),
+        None => sock_wait(id, false, seen, -crate::socket::EAGAIN),
     }
 }
 
@@ -3783,15 +3815,15 @@ fn sock_recv(id: usize, buf: u64, n: u64, flags: u64, addr: u64, lenp: u64) -> R
                     put(lenp, &16u32.to_le_bytes());
                 }
             }
-            Res::Val(if put(buf, &d) || d.is_empty() { d.len() as i64 } else { -EFAULT })
+            sock_done(id, false, Res::Val(if put(buf, &d) || d.is_empty() { d.len() as i64 } else { -EFAULT }))
         }
-        crate::socket::Recv::Eof => Res::Val(0),
-        crate::socket::Recv::Err(e) => Res::Val(e),
+        crate::socket::Recv::Eof => sock_done(id, false, Res::Val(0)),
+        crate::socket::Recv::Err(e) => sock_done(id, false, Res::Val(e)),
         crate::socket::Recv::Wait => {
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(seen))
+                sock_wait(id, false, seen, -crate::socket::EAGAIN)
             }
         }
     }
@@ -3826,13 +3858,24 @@ fn sock_send(id: usize, buf: u64, first: Vec<u8>, want: usize, to: Option<([u8; 
     let done = || with(|p| core::mem::take(&mut p.io_done)).unwrap_or(0) as i64;
     match (sent, r) {
         // pieces went out whole or in part: the window is full now, the rest waits for room
-        (n, _) if n > 0 && n < want && blocking => Res::Partial(n as u64, Wait::Net(seen)),
-        (n, _) if n > 0 => Res::Val(n as i64 + done()),
-        (_, e) if e == -crate::socket::EAGAIN && blocking => Res::Block(Wait::Net(seen)),
-        (_, e) => match done() {
-            0 => Res::Val(e),
-            d => Res::Val(d),
+        (n, _) if n > 0 && n < want && blocking => match sock_wait(id, true, seen, 0) {
+            Res::Block(w) => Res::Partial(n as u64, w),
+            _ => Res::Val(n as i64 + done()),
         },
+        (n, _) if n > 0 => sock_done(id, true, Res::Val(n as i64 + done())),
+        (_, e) => {
+            if e == -crate::socket::EAGAIN && blocking {
+                if let Res::Block(w) = sock_wait(id, true, seen, 0) {
+                    return Res::Block(w);
+                }
+            } else {
+                sock_done(id, true, Res::Val(0));
+            }
+            match done() {
+                0 => Res::Val(e),
+                d => Res::Val(d),
+            }
+        }
     }
 }
 
@@ -3955,8 +3998,8 @@ fn sys_sendmsg(fd: u64, m: u64, flags: u64) -> Res {
     match crate::socket::send(id, &data, to) {
         // the message is gathered from several buffers, the call cannot be continued: a full send
         // window waits, what fit is a short send (the caller sends the rest)
-        r if r == -crate::socket::EAGAIN && flags & crate::scm::MSG_DONTWAIT == 0 && !crate::socket::is_nonblock(id) => Res::Block(Wait::Net(seen)),
-        r => Res::Val(r),
+        r if r == -crate::socket::EAGAIN && flags & crate::scm::MSG_DONTWAIT == 0 && !crate::socket::is_nonblock(id) => sock_wait(id, true, seen, r),
+        r => sock_done(id, true, Res::Val(r)),
     }
 }
 
@@ -4031,15 +4074,15 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
             }
             put(m + 40, &0u64.to_le_bytes());
             put(m + 48, &0u32.to_le_bytes());
-            Res::Val(d.len() as i64)
+            sock_done(id, false, Res::Val(d.len() as i64))
         }
-        crate::socket::Recv::Eof => Res::Val(0),
-        crate::socket::Recv::Err(e) => Res::Val(e),
+        crate::socket::Recv::Eof => sock_done(id, false, Res::Val(0)),
+        crate::socket::Recv::Err(e) => sock_done(id, false, Res::Val(e)),
         crate::socket::Recv::Wait => {
             if flags & 0x40 != 0 || crate::socket::is_nonblock(id) {
                 Res::Val(-crate::socket::EAGAIN)
             } else {
-                Res::Block(Wait::Net(seen))
+                sock_wait(id, false, seen, -crate::socket::EAGAIN)
             }
         }
     }
@@ -4109,13 +4152,18 @@ fn sys_sockname(fd: u64, addr: u64, lenp: u64, peer: bool) -> i64 {
 
 fn sys_getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     let Some(id) = sock_id(fd) else { return crate::uds::getsockopt(fd, level, opt, val, lenp) };
-    let stream = crate::socket::names(id).is_some();
+    if level == 1 && matches!(opt, crate::uds::SO_RCVTIMEO | crate::uds::SO_SNDTIMEO) {
+        return crate::uds::reply_timeval(val, lenp, crate::socket::timeout(id, opt == crate::uds::SO_SNDTIMEO));
+    }
+    let (stream, listens) = crate::socket::kind(id);
     let v: i32 = match (level, opt) {
         (1, 4) => -(crate::socket::pending_error(id) as i32),
         // SO_TYPE, SO_DOMAIN (AF_INET), SO_PROTOCOL (TCP / UDP)
         (1, 3) => if stream { 1 } else { 2 },
         (1, 39) => 2,
         (1, 38) => if stream { 6 } else { 17 },
+        // SO_ACCEPTCONN
+        (1, 30) => listens as i32,
         _ => 0,
     };
     put(val, &v.to_le_bytes());
@@ -4439,6 +4487,7 @@ fn sys_munmap(addr: u64, len: u64) -> i64 {
         }
         p.space().unmap_shared(addr, (len + 4095) & !4095);
         p.space().unmap_range(addr, addr + ((len + 4095) & !4095));
+        p.space().prune(addr, addr + ((len + 4095) & !4095), p.g.vm.mmap_next);
         // the pages are freed once no other core can reach them any more (paging/mark.rs)
         0
     })
@@ -4633,6 +4682,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             zuteilfehler: p.zuteilfehler,
             // PR_SET_SPECULATION_CTRL goes to every child (as Linux)
             spek: p.spek,
+            prctl: p.prctl,
         }))
         })
         .and_then(|(seen, child)| {
@@ -4778,7 +4828,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
-        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room };
+        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room };
         p.fs_base = 0;
         p.gs_base = 0;
         p.tls = [0; crate::arch::TLS_COUNT];
@@ -4844,6 +4894,7 @@ fn reset_at_exec(p: &mut Proc) {
     p.clear_tid = 0;
     // PR_SPEC_DISABLE_NOEXEC ends with the old program (ultar_cpu_schutz::spek)
     p.spek = p.spek.nach_exec();
+    p.prctl = p.prctl.nach_exec();
 }
 
 fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {

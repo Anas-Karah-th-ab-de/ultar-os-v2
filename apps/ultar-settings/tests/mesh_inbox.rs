@@ -52,6 +52,7 @@ fn answer(ticket: &str, uri: Option<&str>) -> Picked {
             path: String::new(),
             name: "x".into(),
         }),
+        replace: false,
     }
 }
 

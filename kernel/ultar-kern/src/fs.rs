@@ -248,8 +248,15 @@ pub fn mount() {
             }
         }
     }
-    // encrypted data partition (crypt.rs): only on the boot disk, only without a plain one
     let boot = crate::rawpart::boot_disk();
+    // only the boot disk's data partition counts, before anything looks for one: the plain `ultar-data` of an
+    // installation stick still plugged in kept the encrypted one closed, /data stayed in memory and the
+    // first start's account was gone after the next restart (dry run of the device check, 2026-12-23)
+    if let Some(disk) = boot {
+        let own = alloc::format!("{}:", BLOCK.lock()[disk].name());
+        exts.retain(|e| e.0 != ultar_slots::layout::DATA_PART || e.2.starts_with(own.as_str()));
+    }
+    // encrypted data partition (crypt.rs): only on the boot disk, only without a plain one
     if let Some(&(disk, first, sectors)) = lukss.iter().find(|c| boot.is_none_or(|b| b == c.0)) {
         if !exts.iter().any(|e| e.0 == ultar_slots::layout::DATA_PART) {
             crate::crypt::found(disk, first, sectors);
@@ -260,10 +267,6 @@ pub fn mount() {
     let floor = if crate::bootslot::slot().is_some() { floor_files(&exts) } else { [None, None] };
     let slot_root = crate::bootslot::slot().map(|s| take_slot_root(&mut exts, s, floor));
     exts.retain(|e| !crate::rawpart::is_ab_name(&e.0));
-    if let Some(disk) = crate::rawpart::boot_disk() {
-        let own = alloc::format!("{}:", BLOCK.lock()[disk].name());
-        exts.retain(|e| e.0 != "ultar-data" || e.2.starts_with(own.as_str()));
-    }
     let mut m = MOUNTS.lock();
     if crate::bootslot::slot().is_some() || crate::bootslot::refused() || crate::bootslot::rescue() {
         exts.retain(|e| e.0 != "ultar-compat");

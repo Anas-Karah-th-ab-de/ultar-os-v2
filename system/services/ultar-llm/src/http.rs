@@ -10,7 +10,7 @@
 
 use crate::engine::{GenParams, Msg, JSON_GBNF};
 use crate::platform;
-use crate::service::{gate, Event, Handle, Input, Job};
+use crate::service::{gate, Event, Fault, Handle, Input, Job};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -19,6 +19,10 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const MAX_BODY: usize = 8 << 20;
 const MAX_CONN: usize = 64;
+/// So oft prüft ein Ereignisstrom, ob der Fragende noch da ist.
+const ALIVE: Duration = Duration::from_millis(500);
+/// Längste Wartezeit auf den Beginn einer Antwort (Warteschlange, Laden).
+const LONGEST: Duration = Duration::from_secs(1800);
 static CONNS: AtomicUsize = AtomicUsize::new(0);
 
 pub trait Conn: Read + Write + Send {}
@@ -119,8 +123,17 @@ fn err(w: &mut dyn Conn, code: u16, msg: &str) {
     respond(
         w,
         code,
-        &json!({"error": {"message": msg, "type": ty, "code": code}}),
+        &json!({"error": {"message": msg, "type": ty, "code": code, "reason": "request"}}),
     );
+}
+
+/// Fehler des Rechenkerns: mit dem Wort, an dem Programme ihn erkennen (`reason`).
+fn fault(w: &mut dyn Conn, f: &Fault) {
+    respond(w, f.code, &fault_body(f));
+}
+
+fn fault_body(f: &Fault) -> Value {
+    json!({"error": {"message": f.msg, "type": "unavailable_error", "code": f.code, "reason": f.reason}})
 }
 
 fn now() -> u64 {
@@ -236,7 +249,7 @@ fn route(h: &Handle, w: &mut dyn Conn, req: Request) {
         ("POST", "/ultar/load") => {
             match h.load(body.get("model").and_then(|m| m.as_str()).map(String::from)) {
                 Ok(info) => respond(w, 200, &json!({"ok": true, "model": info})),
-                Err(e) => err(w, 503, &e),
+                Err(e) => fault(w, &e),
             }
         }
         ("POST", "/v1/chat/completions") | ("POST", "/chat/completions") => {
@@ -513,7 +526,7 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
                                         "prompt_per_second": st.prompt_tps(), "predicted_per_second": st.gen_tps()}}),
                     );
                 }
-                Ok(Event::Error { code, msg }) => return err(w, code, &msg),
+                Ok(Event::Error(f)) => return fault(w, &f),
                 Err(_) => return err(w, 500, "keine Antwort vom Rechenkern"),
             }
         }
@@ -521,6 +534,7 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
 
     // Server-Sent Events (OpenAI-Format). Kopf erst senden, wenn die Arbeit beginnt – Fehler davor als JSON.
     let mut started = false;
+    let begun = std::time::Instant::now();
     let mut model = String::new();
     let chunk = |model: &str, delta: Value, finish: Value| -> String {
         let c = if chat {
@@ -534,8 +548,18 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
         )
     };
     loop {
-        let ev = match rx.recv_timeout(Duration::from_secs(1800)) {
+        let ev = match rx.recv_timeout(ALIVE) {
             Ok(e) => e,
+            // noch kein Wort: eine Kommentarzeile (SSE) zeigt, ob der Fragende noch da ist – sonst
+            // rx fallen lassen, der Arbeits-Thread hört auf
+            Err(mpsc::RecvTimeoutError::Timeout) if started => {
+                if w.write_all(b": \n\n").is_err() || w.flush().is_err() {
+                    return;
+                }
+                continue;
+            }
+            // Laden oder Warteschlange: vor dem Kopf darf nichts geschrieben werden
+            Err(mpsc::RecvTimeoutError::Timeout) if begun.elapsed() < LONGEST => continue,
             Err(_) => return,
         };
         match ev {
@@ -558,6 +582,8 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
                 }
                 let _ = w.flush();
             }
+            // Zwischenruf beim Einlesen des Prompts („bist du noch da?“): nichts zu schreiben
+            Event::Text(t) if t.is_empty() => {}
             Event::Text(t) => {
                 // Schreibfehler = Nutzer hat abgebrochen → rx fallen lassen, Arbeits-Thread bricht ab
                 if w.write_all(chunk(&model, json!({"content": t}), Value::Null).as_bytes())
@@ -578,17 +604,12 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
                 let _ = w.flush();
                 return;
             }
-            Event::Error { code, msg } => {
+            Event::Error(f) => {
                 if !started {
-                    return err(w, code, &msg);
+                    return fault(w, &f);
                 }
-                let _ = w.write_all(
-                    format!(
-                        "data: {}\n\ndata: [DONE]\n\n",
-                        json!({"error": {"message": msg, "code": code}})
-                    )
-                    .as_bytes(),
-                );
+                let body = fault_body(&f);
+                let _ = w.write_all(format!("data: {body}\n\ndata: [DONE]\n\n").as_bytes());
                 return;
             }
         }

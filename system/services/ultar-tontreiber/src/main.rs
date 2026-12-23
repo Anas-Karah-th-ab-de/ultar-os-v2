@@ -9,7 +9,9 @@ mod hda;
 
 use std::io;
 use std::process::ExitCode;
+use std::time::Instant;
 use ultar_hal_pci::{Device, MAX_SOUND_IO, SND_PENDING};
+use ultar_tontreiber::Progress;
 
 /// PCI class of an HDA controller: multimedia, audio device (interface 0).
 const HDA: u32 = 0x04_0300;
@@ -33,6 +35,8 @@ pub trait Card {
     fn out_write(&mut self, data: &[u8]);
     /// Input: reads what was recorded into `out`; the bytes read.
     fn in_read(&mut self, out: &mut [u8]) -> usize;
+    /// Output: bytes the card passed since the start, as of the last [`Card::out_room`].
+    fn played(&self) -> u64;
 }
 
 impl Card for hda::Controller<'_> {
@@ -57,10 +61,13 @@ impl Card for hda::Controller<'_> {
     fn in_read(&mut self, out: &mut [u8]) -> usize {
         hda::Controller::in_read(self, out)
     }
+    fn played(&self) -> u64 {
+        self.out.pos.hw
+    }
 }
 
 fn say(text: &str) {
-    eprintln!("tontreiber: {text}");
+    ultar_hal_pci::meldung!("tontreiber: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {
@@ -139,6 +146,7 @@ fn serve(
 ) -> io::Result<()> {
     let mut buf = vec![0u8; MAX_SOUND_IO.min(ultar_tontreiber::AHEAD as usize)];
     let mut running = false;
+    let mut progress = Progress::started(Instant::now());
     // a program may already hold the node (this process was restarted)
     let mut mask = SND_PENDING;
     loop {
@@ -151,9 +159,17 @@ fn serve(
         let open = dev.snd_open()?;
         if open && !running {
             c.start(input);
+            progress = Progress::started(Instant::now());
             moved.starts += 1;
-        } else if !open && running {
-            c.stop();
+        } else if running {
+            // (also when the program let go: a card that never moved wakes nobody before that)
+            c.out_room();
+            if !progress.look(c.played(), Instant::now()) {
+                return Err(hda::untrusted("ausgabe steht still"));
+            }
+            if !open {
+                c.stop();
+            }
         }
         running = open;
         if running {

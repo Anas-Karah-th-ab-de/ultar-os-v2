@@ -82,6 +82,7 @@ fn answer(ticket: &str, path: Option<&str>) -> Picked {
             path: p.into(),
             name: "x".into(),
         }),
+        replace: false,
     }
 }
 

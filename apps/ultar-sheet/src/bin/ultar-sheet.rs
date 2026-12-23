@@ -9,6 +9,8 @@
 //! (where the cell binds the user's places), `--recover` to `$ULTAR_SHEET_RECOVER` or a
 //! folder under the user's data, the URI (`files://documents/a.xlsx#sheet=Sheet1&cell=B2`)
 //! to `$ULTAR_OPEN_URI` (set by the launcher when Files opens a workbook).
+//!
+//! `ultar-sheet --helper [--bus PATH] [--areas DIR]`: no window, the helper's door ([`ultar_sheet::helper`]).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -287,6 +289,11 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // the helper's door instead of the window (manifest `[service]`)
+    if ultar_bus::doc_service::wanted() {
+        let args = std::env::args().skip(1);
+        return ultar_bus::doc_service::main(&ultar_sheet::helper::ACTIONS, args);
+    }
     match parse(std::env::args().skip(1)) {
         Some(o) => match run(o) {
             Ok(()) => ExitCode::SUCCESS,

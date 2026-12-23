@@ -14,7 +14,9 @@
 //! Lines on standard error (never a value from the spec): `[install-headless] step=…` for
 //! every step of the wizard, `[install-headless] written N %`, then
 //! `[install-headless] installed: A/B layout, N partitions, slot A active` or
-//! `[install-headless] failed: …`. Exit status: 0 installed, 1 failure (nothing is written
+//! `[install-headless] failed: …`. A spec with the line `repair` (`headless_repair`) writes the system of an
+//! installed disk anew and keeps its data: `[install-headless] repaired: N partitions, data kept`. Exit
+//! status: 0 installed or repaired, 1 failure (nothing is written
 //! before the wizard has confirmed), 2 usage.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
@@ -22,6 +24,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use ultar_installer_ui::headless::{self, disks_in, read_spec, Spec};
+use ultar_installer_ui::headless_repair::{self, RepairSpec};
 
 /// One line on standard error in a single write: the console is shared with the service manager and
 /// the kernel, and a line written in pieces gets theirs in between (the gate reads these lines).
@@ -61,12 +64,20 @@ fn parse(mut args: impl Iterator<Item = String>) -> Option<Options> {
     })
 }
 
-/// Installs; returns the number of partitions written.
-fn install(o: Options) -> Result<usize, String> {
-    let spec = Spec::parse(&read_spec(&o.spec)?).map_err(|e| format!("spec: {e}"))?;
-    headless::install(&spec, o.source, &o.disks, &mut |line| {
-        say!("[install-headless] {line}")
-    })
+/// Installs or repairs; returns the line that says what was done.
+fn install(o: Options) -> Result<String, String> {
+    let mut hear = |line: String| say!("[install-headless] {line}");
+    let text = read_spec(&o.spec)?;
+    if let Some(spec) = RepairSpec::parse(&text) {
+        let spec = spec.map_err(|e| format!("spec: {e}"))?;
+        let parts = headless_repair::run(&spec, &o.source, &o.disks, &mut hear)?;
+        return Ok(format!("repaired: {parts} partitions, data kept"));
+    }
+    let spec = Spec::parse(&text).map_err(|e| format!("spec: {e}"))?;
+    let parts = headless::install(&spec, o.source, &o.disks, &mut hear)?;
+    Ok(format!(
+        "installed: A/B layout, {parts} partitions, slot A active"
+    ))
 }
 
 fn main() -> ExitCode {
@@ -77,8 +88,8 @@ fn main() -> ExitCode {
         return ExitCode::from(2);
     };
     match install(options) {
-        Ok(parts) => {
-            say!("[install-headless] installed: A/B layout, {parts} partitions, slot A active");
+        Ok(done) => {
+            say!("[install-headless] {done}");
             ExitCode::SUCCESS
         }
         Err(reason) => {

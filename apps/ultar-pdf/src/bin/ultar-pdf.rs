@@ -8,6 +8,8 @@
 //! `$ULTAR_AREAS` or `/areas`, `--data` to `$ULTAR_APP_DATA` or `/data` (the recents list), the
 //! URI (`files://documents/a.pdf[#page=N]`) to `$ULTAR_OPEN_URI` (set by the launcher when Files
 //! opens a PDF).
+//!
+//! `ultar-pdf --helper [--bus PATH] [--areas DIR]`: no window, the helper's door ([`ultar_pdf::helper`]).
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
@@ -232,6 +234,11 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // the helper's door instead of the window (manifest `[service]`)
+    if ultar_bus::doc_service::wanted() {
+        let args = std::env::args().skip(1);
+        return ultar_bus::doc_service::main(&ultar_pdf::helper::ACTIONS, args);
+    }
     match parse(std::env::args().skip(1)) {
         Some(o) => match run(o) {
             Ok(()) => ExitCode::SUCCESS,

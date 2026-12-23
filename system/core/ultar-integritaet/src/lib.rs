@@ -21,26 +21,35 @@
 //! und Marken lesbar; ein Segment, dem sie genommen wurden, öffnet nicht als eines ohne Prüfsummen.
 //! Segmente der Fassung 1 (Laborabbilder vom 21./22.12.2026, ohne Versatz) werden weiter gelesen.
 //!
-//! **Warum zwei Marken statt eines Journals:** beim Schreiben kommt zuerst der Markensektor (neue Marke,
-//! die bisherige als vorige), dann die Daten. Bricht der Strom dazwischen, liegen auf der Platte noch die
-//! alten Daten – sie passen zur vorigen Marke und werden gelesen. Ein Journal (wie `dm-integrity`) wäre
-//! ein zweiter Schreibvorgang je Block; so kostet ein Schreiben einen Markensektor je Gruppe (lesen und
-//! schreiben), ein Lesen einen Markensektor je Gruppe. Platz: 1/17 ≈ 5,9 % (die Schätzung „ca. 3 %“
-//! der Entscheidung galt einer Marke je Sektor; die zweite macht das Journal überflüssig).
+//! **Stromausfall (warum zwei Marken statt eines Journals):** eine Platte mit flüchtigem Schreibspeicher
+//! darf alles, was seit dem letzten Flush kam, in beliebiger Reihenfolge und Auswahl festschreiben. Der
+//! Schreibweg ([`Integritaet::schreiben`]) hält deshalb eine Regel ein: **jede Fassung eines Sektors, die nach
+//! einem Abbruch auf der Platte liegen kann, passt zu jeder Fassung seines Eintrags, die dort liegen kann.**
+//!
+//! * Überschreiben: erst der Markensektor (neue Marke, bisherige als vorige), **Flush**, dann die Daten. Bis
+//!   die Daten fest sind, passen die alten zur vorigen Marke.
+//! * Nie geschriebener Sektor (Eintrag aus Nullen, liest sich als Nullen): erst die Daten, **Flush**, dann die
+//!   Marke. Bis sie fest ist, gilt der Sektor als nie geschrieben.
+//! * Ein Sektor, dessen letztes Überschreiben noch nicht fest ist, bekommt vor dem nächsten einen Flush
+//!   (sonst stünden drei Fassungen gegen zwei Marken).
+//! * Nach dem Öffnen weiß niemand, ob ein Eintrag seine neue oder seine vorige Marke meint: die Gruppe wird
+//!   vor ihrem ersten Überschreiben gelesen, die passende Marke gilt ([`Stand`]). So übersteht ein Sektor
+//!   auch beliebig viele Abbrüche nacheinander.
+//!
+//! Ein Journal (wie `dm-integrity`) schriebe die Daten zweimal; hier kostet ein Auftrag einen Flush und je
+//! Gruppe einen Markensektor. Platz: 1/17 ≈ 5,9 % (die Schätzung „ca. 3 %“ der Entscheidung galt einer Marke je
+//! Sektor; die zweite macht das Journal überflüssig). Vorausgesetzt ist, was jedes Dateisystem voraussetzt: ein
+//! 512-Byte-Sektor steht ganz oder gar nicht, und ein Flush, der Erfolg meldet, hat stattgefunden.
 //!
 //! **Was die Marken nicht verhindern (Restrisiko):** das Zurücksetzen eines Sektors um genau einen
 //! Schreibvorgang (Daten und Markensektor zusammen auf den vorigen Stand), das Zurücksetzen der ganzen
 //! Partition auf einen früheren Stand (wie bei `dm-integrity` ohne Zähler), und das Leeren eines Eintrags:
 //! ein Eintrag aus Nullen heißt „nie geschrieben“, der Sektor liest sich als Nullen (kein fremder Inhalt).
-//! Zwei Abbrüche hintereinander zwischen Marke und Daten desselben Sektors machen ihn unlesbar
-//! (Fehlalarm statt stiller Änderung). Die Reihenfolge „Marke vor Daten“ gilt für die Befehle an die
-//! Platte; zwischen beiden steht kein Flush. Eine Platte mit flüchtigem Schreibspeicher kann sie bei
-//! Stromausfall umkehren: dann ist ein noch nicht mit `fsync` bestätigter Sektor ebenso unlesbar.
 //!
 //! **Kosten:** die Marken eines größeren Zugriffs werden am Stück gelesen (mit den Daten dazwischen, ein
 //! Befehl für bis zu [`GRUPPEN_AM_STUECK`] Gruppen), wenn der Aufrufer Platz dafür gibt
-//! ([`platz_lesen`], [`platz_schreiben`]). Geprüft wird jeder Sektor wie zuvor, und geschrieben wird
-//! weiter je Gruppe: erst der Markensektor, dann die Daten.
+//! ([`platz_lesen`], [`platz_schreiben`]). Geprüft wird jeder Sektor wie zuvor. Geschrieben wird je Auftrag in
+//! zwei Durchgängen mit einem Flush dazwischen, zusammenhängende Sektoren in einem Befehl.
 //!
 //! Rein: keine Ein-/Ausgabe außer über [`Platte`], keine Speicheranforderung, `no_std`.
 #![cfg_attr(not(test), no_std)]
@@ -48,6 +57,9 @@
 #![warn(missing_docs)]
 
 use sha2::{Digest, Sha256};
+
+mod schreiben;
+pub use schreiben::{Fach, Stand};
 
 /// Größe eines Sektors.
 pub const SEKTOR: usize = 512;
@@ -163,15 +175,14 @@ pub const fn platz_lesen(lba: u64, sektoren: u64) -> usize {
     (g * GRUPPE) as usize * SEKTOR
 }
 
-/// Bytes Zwischenspeicher, mit denen [`Integritaet::schreiben`] die Marken am Stück liest: die Daten
-/// (nötig) und bei mehr als einer Gruppe das Lesefenster dahinter.
+/// Bytes Zwischenspeicher, mit denen [`Integritaet::schreiben`] den Auftrag am Stück schreibt (die berührten
+/// Gruppen, wie sie auf der Platte liegen).
 pub const fn platz_schreiben(lba: u64, sektoren: u64) -> usize {
-    let daten = sektoren as usize * SEKTOR;
-    if gruppen(lba, sektoren) < 2 {
-        return daten;
-    }
-    daten + platz_lesen(lba, sektoren)
+    (gruppen(lba, sektoren) * GRUPPE) as usize * SEKTOR
 }
+
+/// Bytes Zwischenspeicher, die [`Integritaet::schreiben`] mindestens braucht (eine Gruppe).
+pub const PLATZ_MIN: usize = GRUPPE as usize * SEKTOR;
 
 /// Der Kopf (Sektor 0) für ein neues Segment mit `logisch` nutzbaren Sektoren.
 pub fn kopf(k: &Schluessel, logisch: u64) -> [u8; SEKTOR] {
@@ -243,6 +254,9 @@ pub trait Platte {
     fn lesen(&mut self, sektor: u64, buf: &mut [u8]) -> Result<(), Plattenfehler>;
     /// Schreibt `buf.len() / 512` Sektoren ab `sektor`.
     fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> Result<(), Plattenfehler>;
+    /// Flush: macht alles bisher Geschriebene fest. Wer ein Segment beschreibt, das nach einem Abbruch ohnehin
+    /// neu angelegt wird (Installer, Werkzeuge auf Abbilddateien), darf hier nichts tun.
+    fn sichern(&mut self) -> Result<(), Plattenfehler>;
 }
 
 /// Die Verschlüsselung der Datensektoren; `lba` ist der Tweak des ersten Sektors (seine logische Nummer
@@ -375,63 +389,6 @@ impl Integritaet {
                 teil.copy_from_slice(&zwischen[d..d + teil.len()]);
                 self.pruefen_und_entschluesseln(c, l, teil, &zwischen[m..m + SEKTOR])?;
             }
-            fertig += lauf;
-        }
-        Ok(())
-    }
-
-    /// Schreibt `data` ab dem logischen Sektor `lba`: je Gruppe zuerst der Markensektor (neue Marke,
-    /// bisherige als vorige), dann die verschlüsselten Daten. `zwischen` muss so groß sein wie `data`;
-    /// mit [`platz_schreiben`] werden die bisherigen Marken am Stück gelesen.
-    pub fn schreiben(
-        &self,
-        p: &mut dyn Platte,
-        c: &dyn Chiffre,
-        lba: u64,
-        data: &[u8],
-        zwischen: &mut [u8],
-    ) -> Result<(), Fehler> {
-        let n = self.bereich(lba, data.len())?;
-        if zwischen.len() < data.len() {
-            return Err(Fehler::Zwischenspeicher);
-        }
-        let (ct, platz) = zwischen.split_at_mut(data.len());
-        ct.copy_from_slice(data);
-        c.verschluesseln(self.versatz + lba, ct);
-        let fenster = (platz.len() / SEKTOR) as u64 / GRUPPE;
-        let mut fertig = 0u64;
-        let mut marken = [0u8; SEKTOR];
-        // das Stück der Platte in `platz`: von Markensektor `von` bis vor `bis`
-        let (mut von, mut bis) = (0u64, 0u64);
-        while fertig < n {
-            let l = lba + fertig;
-            let i = (l % JE_GRUPPE) as usize;
-            let lauf = (JE_GRUPPE - l % JE_GRUPPE).min(n - fertig);
-            let teil = &ct[fertig as usize * SEKTOR..(fertig + lauf) as usize * SEKTOR];
-            let ms = marken_sektor(l);
-            if ms >= bis {
-                let g = gruppen(l, n - fertig).min(fenster);
-                if g > 1 {
-                    von = ms;
-                    bis = ms + (g - 1) * GRUPPE + 1;
-                    p.lesen(von, &mut platz[..(bis - von) as usize * SEKTOR])
-                        .map_err(|_| Fehler::Platte)?;
-                }
-            }
-            if ms < bis {
-                let m = (ms - von) as usize * SEKTOR;
-                marken.copy_from_slice(&platz[m..m + SEKTOR]);
-            } else {
-                p.lesen(ms, &mut marken).map_err(|_| Fehler::Platte)?;
-            }
-            for (j, s) in teil.chunks_exact(SEKTOR).enumerate() {
-                let e = &mut marken[(i + j) * EINTRAG..(i + j + 1) * EINTRAG];
-                e.copy_within(..MARKE, MARKE);
-                e[..MARKE].copy_from_slice(&self.k.marke(l + j as u64, s));
-            }
-            p.schreiben(ms, &marken).map_err(|_| Fehler::Platte)?;
-            p.schreiben(daten_sektor(l), teil)
-                .map_err(|_| Fehler::Platte)?;
             fertig += lauf;
         }
         Ok(())

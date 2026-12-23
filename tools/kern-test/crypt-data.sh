@@ -154,6 +154,32 @@ EOF
   grep -aqiE "kernel panic|PANIK" "$W"/log4-* && { echo "FAIL  kernel panic"; fail=1; }
   [ "$fail" = 0 ] || { tail -30 "$W/log4-mit-c"; exit 1; }
   echo "ok    PRUEFSUMME: head found, /data through the marks, changed block $L refused and counted (QEMU)"
+  # damaged marks instead of data (OFFEN-PLAN 7.34): the block put right again, both marks of its entry changed - it is refused
+  # like a changed block, the rest of /data reads and writes; then the head changed - /data stays closed, the system runs
+  kippen() { # <image> <byte offset>...
+    python3 - "$@" <<'PY'
+import sys
+with open(sys.argv[1], "r+b") as f:
+    for at in map(int, sys.argv[2:]):
+        f.seek(at); b = f.read(1); f.seek(at); f.write(bytes([b[0] ^ 0x20]))
+PY
+  }
+  M=$(( 1048576 + OFF + (1 + L / 16 * 17 + 16) * 512 + L % 16 * 32 ))
+  kippen "$W/d-mit.img" "$P" "$((M + 3))" "$((M + 19))"
+  run4 "$W/d-mit.img" "$W/log4-mit-d" "/bin/cat /data/probe.txt" "/bin/busybox dd if=/dev/zero of=/data/neben bs=4096 count=3 conv=fsync" \
+    "/bin/busybox wc -c /data/neben" "/bin/cat /proc/ultar/integritaet"
+  grep -aq "\[integritaet\] /data: Block $L veraendert" "$W/log4-mit-d" && ! grep -aq "ultar luks probe" "$W/log4-mit-d" \
+    && grep -aq "^12288 /data/neben" "$W/log4-mit-d" || { echo "FAIL  damaged marks: block $L not refused, or the rest of /data not usable"; tail -12 "$W/log4-mit-d"; fail=1; }
+  kippen "$W/d-mit.img" "$((M + 3))" "$((M + 19))" "$((1048576 + OFF + 17))"
+  run4 "$W/d-mit.img" "$W/log4-mit-e" "/bin/cat /sys/kernel/ultar/crypt" "/bin/cat /data/probe.txt"
+  grep -aq "Kopf der Pruefsummen ungueltig" "$W/log4-mit-e" && grep -aq "^locked" "$W/log4-mit-e" && ! grep -aq "ultar luks probe" "$W/log4-mit-e" \
+    || { echo "FAIL  damaged head: /data was opened, or not said why"; tail -12 "$W/log4-mit-e"; fail=1; }
+  # put right again, everything reads: nothing was lost by the refusals
+  kippen "$W/d-mit.img" "$((1048576 + OFF + 17))"
+  run4 "$W/d-mit.img" "$W/log4-mit-f" "/bin/cat /data/probe.txt"
+  grep -aq "ultar luks probe" "$W/log4-mit-f" || { echo "FAIL  /data after the damage was undone"; fail=1; }
+  [ "$fail" = 0 ] || exit 1
+  echo "ok    PRUEFSUMME: damaged marks refuse only their block, a damaged head keeps /data closed (QEMU)"
 elif [ "${PRUEFSUMME:-1}" = 1 ]; then
   echo "SKIP  PRUEFSUMME: no /bin/busybox in the image (scripts/static-busybox.sh) – part 4 did not run"
 fi

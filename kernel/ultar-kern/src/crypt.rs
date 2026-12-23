@@ -56,7 +56,14 @@ pub struct Mapping {
     /// Checksum per block (`ultar-integritaet`): `sectors` counts the usable sectors then, the data
     /// segment's own sector numbers are the crate's (head at 0).
     integ: Option<ultar_integritaet::Integritaet>,
+    /// What the write path of `integ` remembers between two writes (which groups were looked at, what may
+    /// still be in the device's cache). Taken with `driver::BLOCK` held, as every access here.
+    stand: Mutex<ultar_integritaet::Stand<Vec<ultar_integritaet::Fach>>>,
 }
+
+/// Compartments of [`Mapping::stand`]: 1024 × 4 MiB of data (72 KiB of memory); a group that fell out
+/// is read and checked again before it is written over.
+const FAECHER: usize = 1024;
 
 /// Sectors refused because their mark did not match, and the last one (`/proc/ultar/integritaet`).
 static MANIPULIERT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
@@ -87,6 +94,9 @@ impl ultar_integritaet::Platte for Segment<'_> {
     }
     fn schreiben(&mut self, sektor: u64, buf: &[u8]) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
         self.dev.write(self.first + sektor, buf).map_err(|_| ultar_integritaet::Plattenfehler)
+    }
+    fn sichern(&mut self) -> core::result::Result<(), ultar_integritaet::Plattenfehler> {
+        self.dev.flush().map_err(|_| ultar_integritaet::Plattenfehler)
     }
 }
 
@@ -146,6 +156,16 @@ pub fn wipe(bytes: &mut [u8]) {
     }
 }
 
+/// The buffer between the file system and the disk for one read or write. Charged to the kernel, not to
+/// the process: the writer of a file may stand right below its group's `memory.max` with the file itself
+/// (the update service, 96 MiB, with a 64 MiB piece of a bundle), and a refused buffer was an `EIO` for a
+/// disk with room – no update could be downloaded on an encrypted device (life cycle test 2026-12-23,
+/// docs/integration/kernel-memory-groups.md). Bounded: the block device list is locked for the whole
+/// access, so there is one at a time, of the size of one transfer of the file system.
+fn buffer(len: usize) -> Option<Vec<u8>> {
+    crate::heap::kernel(|| crate::mem::try_vec(len))
+}
+
 impl Mapping {
     fn place(&self, lba: u64, len: usize) -> Result<u64> {
         let n = len as u64 / SECTOR;
@@ -161,7 +181,7 @@ impl Mapping {
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
             // room to read data and marks in one piece; refused memory only costs more commands
-            let mut scratch = crate::mem::try_vec(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
+            let mut scratch = buffer(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
             return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, buf, &mut scratch).map_err(integ_error);
         }
         let at = self.place(lba, buf.len())?;
@@ -174,17 +194,19 @@ impl Mapping {
 
     pub fn write(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, data: &[u8]) -> Result<()> {
         if let Some(integ) = &self.integ {
-            let room = ultar_integritaet::platz_schreiben(lba, data.len() as u64 / SECTOR).max(data.len());
-            let mut scratch = crate::mem::try_vec(room).or_else(|| crate::mem::try_vec(data.len())).ok_or_else(|| String::from("no memory"))?;
+            // marks, flush, data (and the other way round for a sector never written): after a power cut every
+            // sector reads, whatever the disk made durable (7.34 c). Less memory only costs more flushes.
+            let room = ultar_integritaet::platz_schreiben(lba, data.len() as u64 / SECTOR);
+            let mut scratch = buffer(room).or_else(|| buffer(ultar_integritaet::PLATZ_MIN)).ok_or_else(|| String::from("no memory"))?;
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
-            let r = integ.schreiben(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, data, &mut scratch);
+            let r = integ.schreiben(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, data, &mut scratch, &mut self.stand.lock());
             wipe(&mut scratch);
             return r.map_err(integ_error);
         }
         let at = self.place(lba, data.len())?;
-        let mut sealed = crate::mem::try_vec(data.len()).ok_or_else(|| String::from("no memory"))?;
+        let mut sealed = buffer(data.len()).ok_or_else(|| String::from("no memory"))?;
         sealed.copy_from_slice(data);
         {
             let xts = self.xts.lock();
@@ -195,7 +217,9 @@ impl Mapping {
     }
 
     pub fn flush(&self, bl: &mut [Box<dyn BlockDev>]) -> Result<()> {
-        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.flush()
+        bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?.flush()?;
+        self.stand.lock().gesichert();
+        Ok(())
     }
 }
 
@@ -405,7 +429,8 @@ fn open_key(l: Locked, off: u64, key: &mut [u8; 64]) -> core::result::Result<(),
     };
     let sectors = integ.as_ref().map_or(physical, |i| i.sektoren());
     INTEG_AN.store(integ.is_some(), core::sync::atomic::Ordering::Relaxed);
-    let map = Arc::new(Mapping { inner: l.disk, first, sectors, xts: Mutex::new(Some(xts)), integ });
+    let faecher = alloc::vec![ultar_integritaet::Fach::default(); if integ.is_some() { FAECHER } else { 0 }];
+    let map = Arc::new(Mapping { inner: l.disk, first, sectors, xts: Mutex::new(Some(xts)), integ, stand: Mutex::new(ultar_integritaet::Stand::neu(faecher)) });
     let keep = map.clone();
     let index = {
         let mut bl = BLOCK.lock();

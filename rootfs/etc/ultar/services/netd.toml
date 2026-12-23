@@ -28,6 +28,8 @@ rights = ["net_admin", "set_time"]
 # call of the right set_time, clock_settime (src/time.rs); DHCP, Wi-Fi (nl80211), DNS, the TUN of the
 # VPN and the radio switches are sockets, ioctls and files, which app allows.
 syscalls = "time"
+# Netz: braucht es (tests/shipped_services.rs, NETWORK_FACING)
+netz = "an"
 notify = true
 after = ["bus"]
 restart = "always"

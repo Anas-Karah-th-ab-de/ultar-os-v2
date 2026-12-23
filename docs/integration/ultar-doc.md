@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -160,9 +160,16 @@ Das Manifest `ultar-app.toml` nennt `open` und `read_text` (frei) sowie `insert_
   "Ja" ändert sich das Dokument, als genau ein Rückgängig-Schritt. Bei "Nein" bleibt alles
   unverändert und der Assistent bekommt "declined".
 
-Einen Bus-Kanal für App-Aktionen gibt es nicht. Die Aktionen laufen
-deshalb nur im Prozess (`App::agent`, `App::take_agent_results`) und sind durch Tests belegt
-(`tests/flow.rs`); ein Test prüft, dass die Namen im Manifest stehen.
+Im Fenster laufen sie im Prozess (`App::agent`, `App::take_agent_results`, Tests in `tests/flow.rs`).
+
+**Über den Bus (seit 23.12.2026, OFFEN-PLAN 5.11, `src/helper.rs`):** dasselbe Programm mit `--helper` öffnet kein Fenster,
+sondern bietet dem Helfer den Dienst `doc` an: `doc.look` (`read_text`) und `doc.change` (`insert_text`: neue Absätze am Ende, `replace`: genaue Worte überall). Vertrag `ultar_bus::messages::doc_actions`,
+Dienstschleife `ultar_bus::doc_service`. Der Starter startet es nur auf Anfrage in der Zelle der App (`[service]`,
+`start = "on-call"`), nach 120 s Ruhe endet es. Jede Anfrage nennt das Dokument als `files://<bereich>/<pfad>`; das
+Programm öffnet es selbst und folgt keinem Verweis. `open` läuft über den Starter (Fenster mit der Adresse).
+Geschrieben wird nur in `.docx`, erst nachdem die Person im **Systemdialog** des Helfers Dokument und Worte gesehen
+und bestätigt hat, wie beim Speichern im Fenster (ganz oder gar nicht, Kopie `<name>.original.docx` bei Teilen, die
+das Modell nicht hält) und nicht über eine Datei, die ein anderes Programm inzwischen schrieb (`ERROR_BUSY`).
 
 ### Verbund
 
@@ -235,10 +242,14 @@ Bilder von `tests/window.rs` hat noch niemand angesehen; die
   behält keine Frage, die niemand sieht (`tests/input.rs`
   `a_file_with_parts_the_model_cannot_keep_warns_and_keeps_the_original`).
 
+Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-Tests in `src/helper.rs` (lesen, ersetzen, anfügen, `.txt` bleibt unverändert, Manifest gleich Vertrag);
+`ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
+dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
+
 ## Offen
 
 - siehe OFFEN-PLAN 9.2g – kein „Öffnen“ in der App.
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
-- siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
+- siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

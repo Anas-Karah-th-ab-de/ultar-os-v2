@@ -58,7 +58,7 @@ impl Driver for Drv {
         t.negotiate(0)?;
         let q = t.queue(0, 64)?;
         t.ready();
-        let sectors = t.dev_r32(0) as u64 | (t.dev_r32(4) as u64) << 32;
+        let sectors = t.dev_r64(0);
         let req = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
         let data = dma_alloc(t.dma, 16).ok_or("kein Speicher")?;
         let mut bl = BLOCK.lock();

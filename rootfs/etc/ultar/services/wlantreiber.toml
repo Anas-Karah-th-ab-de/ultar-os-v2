@@ -8,16 +8,18 @@
 # kernel resets the card and init starts it again. QEMU has no model of the card: proven on the
 # device only.
 #
-# Its own user (874), the one right device_handle, only Intel network controllers (8086:ffff = every
-# one of the vendor the kernel leaves to user mode; the program binds only the Wi-Fi cards it knows);
+# Its own user (874), the one right device_handle, only the Intel Wi-Fi cards it knows (8086:fff9,
+# svcdev/pci/familien.rs) and of these only what the kernel leaves to user mode;
 # reads its firmware from /lib/firmware; no bus, no socket.
 exec = "/usr/bin/ultar-wlantreiber"
 user = 874
 # right device_handle: binds the Wi-Fi card of its window through /dev/ultar/pci (svcdev/pci.rs)
 rights = ["device_handle"]
-geraete = ["8086:ffff"]
+geraete = ["8086:fff9"]
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 restart = "on-failure"
 
 [cgroup]

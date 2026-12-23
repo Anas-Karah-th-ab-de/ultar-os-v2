@@ -1,7 +1,8 @@
 # Ultar OS – frame budgets of the UI toolkit (docs/PLAN.md §3.6: 8 ms PC incl. 4K, 16 ms
 # phone), enforced on every change of ultar-ui, the design tokens or this workflow.
 #
-# Shared GitHub runners are too noisy for single frames: here the MEDIAN of every
+# On the owner's build runner (ULTAR_BAU_RUNNER) or a hosted one; both share their processors.
+# Shared runners are too noisy for single frames: here the MEDIAN of every
 # measurement is asserted against the budget (ULTAR_PERF_STAT=median). The 99th percentile –
 # the figure of the plan – is asserted by the same tests without the variable, on a quiet
 # machine before a release (docs/integration/ultar-ui.md, "Frame budgets").
@@ -31,10 +32,14 @@ env:
 jobs:
   budgets:
     name: Frame budgets (release, median)
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config
 
       - name: Rust toolchain
         run: |
@@ -42,6 +47,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -61,7 +67,7 @@ jobs:
     # opt-level 3 everywhere – the build in which helpers that only run fast when inlined
     # across units show up (review round 6).
     name: A/B benchmark (${{ matrix.profile }})
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     strategy:
       fail-fast: false
@@ -75,6 +81,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          clean: false
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config
 
       - name: Rust toolchain
         run: |

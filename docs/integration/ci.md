@@ -1,6 +1,6 @@
 # CI – Jobauswahl nach der Änderung
 
-Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 20.12.2026 · geprüft gegen `main` b9e718fd5 (Fuzz-Ziele `bus`/`usb`/`netlink`, Zeitgrenze und Kern-Dateien `gen_xhci/hid.rs`, `rtnl.rs`, `genl.rs` der Auswahl: Zweig `offen/7.30-fuzz-bus-usb` auf `main` 728cc4b, Linux 20.12.2026; Zweig `claude/project-thread-sda9en`; Jobs `fuzz`, `reproducible-image`, `reproducible-image-compare` und die Bereiche `tools/fuzz/`, `image-tools`: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1/6.2, Selbsttest 33 Fälle 10.12.2026, erster CI-Lauf ausstehend) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
+Stand: 23.12.2026 (PROD-1, Zweig `offen/prod-ci`, Basis `main` 3d00280d3: eigene Bau-Runner, Bauwurzel, Minuten, Zug-Ergebnis für alle Jobs; Beleg Linux, server3, kein Lauf auf GitHub) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 20.12.2026 · geprüft gegen `main` b9e718fd5 (Fuzz-Ziele `bus`/`usb`/`netlink`, Zeitgrenze und Kern-Dateien `gen_xhci/hid.rs`, `rtnl.rs`, `genl.rs` der Auswahl: Zweig `offen/7.30-fuzz-bus-usb` auf `main` 728cc4b, Linux 20.12.2026; Zweig `claude/project-thread-sda9en`; Jobs `fuzz`, `reproducible-image`, `reproducible-image-compare` und die Bereiche `tools/fuzz/`, `image-tools`: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 6.1/6.2, Selbsttest 33 Fälle 10.12.2026, erster CI-Lauf ausstehend) · Beleg: Linux (Selbsttest von `tools/ci/betroffen.py`, 30 zusammengeführte Pull Requests nachgerechnet, `actionlint` 1.7.12; PR #73: `gate` mit Selbsttest und Auswahl-Job auf GitHub grün, Lauf 48580919063)
 
 ## Zweck
 
@@ -33,7 +33,7 @@ können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssper
 | Regeln | `tools/ultar-check/`, `tools/check-baseline.toml`, `tools/check-layers.toml`, `tools/budgets.toml` | test, static |
 | Lieferkette | `deny.toml` | supply-chain |
 | Lizenztexte | `tools/ci/lieferkette.py`, `tools/ci/fremdbestandteile.toml` | supply-chain, vmware, reproducible-image |
-| Reproduzierbar | `tools/ci/reproduzierbar.sh` | reproducible, repro_image |
+| Reproduzierbar | `tools/ci/reproduzierbar.sh`, `tools/ci/bau-wurzel.sh` | reproducible, repro_image |
 | Abbild-Werkzeug | `tools/kern-test/gptimg.py` | QEMU-Gruppe, sign-chain-staging, repro_image |
 | Fuzzing | `tools/fuzz/` (eigener Workspace) | fuzz |
 | Angriffstest | `tools/angriffstest/` (Vergleich mit Ubuntu, Prompt; eigener Workflow `vergleich.yml`, `docs/integration/angriffstest.md`) | keiner |
@@ -72,6 +72,73 @@ spielen sie erneut ab. In der CI: Harness-Tests, dann `run.sh` mit 60 s je Ziel,
 Korpus im Cache, Artefakt `fuzz` (30 Tage). Beim Aufbau am 10.12.2026 fand er 5 Fehler (ext4 des Kerns ×3, NTFS ×2;
 dazu beim Lesen LVM und Verity), alle behoben. FAT32 des Kerns (`try_fat` in `fs.rs`) ist nicht host-baubar und nicht
 gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umformatiert).
+
+### Minutenverbrauch und eigene Bau-Runner (PROD-1, 23.12.2026)
+
+Das Repository ist seit dem 23.12.2026 privat: Jobs auf GitHubs Rechnern verbrauchen die Freimenge (GitHub Free: 2000
+Minuten im Monat, je Job aufgerundet, Windows zählt doppelt; Artefakte 500 MB; bei erschöpfter Menge ohne Zahlungsmittel starten sie nicht
+mehr). Ein gehosteter Rechner hat für ein privates Repository 2 statt 4 Prozessoren; Bauten dauern dort etwa doppelt so
+lang. Eigene Runner sind frei. `python3 tools/ci/minuten.py [--tage N]` misst aus den Läufen je Art und Job, rechnet
+auf 30 Tage hoch und nennt den Platz der Artefakte (Ende mit 1 über 2000); Selbsttest im Job `gate`.
+
+| Variable (Inhaber, Einstellungen → Actions → Variables) | Wirkung | ohne sie |
+|---|---|---|
+| `ULTAR_BAU_RUNNER` (z. B. `["self-hosted","ultar-bau"]`) | alle Jobs ohne QEMU: `gate`, `changes`, Signierkette, Lieferkette, Reproduzierbarkeit (Bauer a und c, Vergleich), Design, statischer Bau, Fuzzing, `CI result`, `ui-budgets.yml` | gehostet |
+| `ULTAR_BAU2_RUNNER` (z. B. `["self-hosted","ultar-bau2"]`) | Bauer b des Abbilds, muss ein **anderer Rechner** sein | gehostet |
+| `ULTAR_STABIL_RUNNER` | `stabilitaet.yml` (sonst `ULTAR_BAU_RUNNER`) | nach Plan gar nicht: die Nacht zählt als nicht gemessen und ist rot; „Run workflow“ läuft gehostet |
+| `ULTAR_QEMU_RUNNER` | wie bisher QEMU-Jobs, `test`, `vergleich.yml`, Teile von Ultar Office | gehostet |
+
+- **Nicht auf dem Signierrechner:** der erste Schritt jedes Bau-Jobs (`tools/ci/bau-rechner.sh`) bricht ab, wenn der Rechner
+  den Signierdienst oder seinen Schlüsselordner trägt. Das Label `qemu-8` taugt darum nicht für `ULTAR_BAU_RUNNER`: es liegt
+  auch auf den Runnern des Signierrechners. Dort läuft nichts Zusätzliches.
+- **Eigene Instanz:** ein Runner fährt einen Job zur Zeit. Ein Label auf den vorhandenen QEMU-Runnern ließe `changes` und
+  `CI result` hinter einem Kern-Job warten; gedacht sind zusätzliche Runner-Instanzen.
+- **Was der Rechner braucht:** `git gh curl unzip python3 gcc rustup`, `sudo -n` oder vorab installiert: `build-essential
+  binutils clang pkg-config file python3-venv python3-cryptography mmdebstrap ubuntu-keyring mtools dosfstools qemu-utils
+  e2fsprogs xz-utils sbsigntool openssl osslsigncode`. Der Design-Abgleich holt Chromium über Playwright in den Ordner des Benutzers.
+- **Rückfall:** Variable löschen, dann laufen die Jobs wieder gehostet (und kosten Minuten).
+- **Auf `main` nichts doppelt:** ergibt der Merge eines Zugs genau dessen Quellbaum, startet `changes` keinen der Jobs
+  `test`, `design`, `static`, `sign_chain`, `reproducible`, `repro_image`, `fuzz`, der im Zug bestanden hat
+  (`zug_bestanden.py --jobs`, `betroffen.py --bestanden`); `letzter_erfolg.py` zählt sie an diesem Commit als bestanden. Die QEMU-Jobs
+  starten weiter und nehmen den Treffer im ersten Schritt (das Release-Tor will den Job `Ultar kernel in QEMU` im
+  `main`-Lauf selbst sehen), `supply_chain` läuft immer (Sicherheitsmeldungen ändern sich ohne Änderung am Baum). Ein
+  Fehler der Abfrage startet alles.
+- **`repro_image` nur im Zug**, auf `main`, nachts und mit `ci-qemu`/`ci-voll` – wie die QEMU-Jobs; der einzelne Pull
+  Request baut Kern, Lader und sechs Programme doppelt (`reproducible`).
+- **Artefakte:** gemessen am 23.12.2026 lagen 28,8 GB, davon 26 GB die Dateien der beiden Abbild-Bauer und 2,2 GB der
+  Fuzz-Korpus. Beide werden nicht mehr hochgeladen (Dateien nur bei „Run workflow“ oder Label `ci-repro-dateien`; eigene Bauer behalten
+  ihre letzten drei unter `~/.cache/ultar-repro/<Lauf>-<Bauer>`); die Listen, Funde und Protokolle bleiben.
+
+Gemessen 16.–23.12.2026 (449 Läufe), auf 30 Tage hochgerechnet; „nachher“ sind dieselben Läufe nach den neuen Regeln
+gerechnet, nicht gemessen:
+
+| Lauf | vorher (min/30 Tage) | nachher mit den Variablen | nachher ohne Variablen |
+|---|---|---|---|
+| Pull Requests | 41 250 | 0 | 37 470 |
+| `main` | 17 516 | 0 | 1 371 |
+| `stabilitaet.yml` (vier Nächte in der Woche der Messung; jede Nacht: rund 18 000) | 12 990 | 0 | 0 (Nacht fehlt) |
+| Merge-Züge | 3 253 | 0 | 6 261 (2 Prozessoren) |
+| Nacht und von Hand | 2 665 | rund 215 (sonntags Bauer b und c bei GitHub) | 5 185 |
+| `ui-budgets.yml` | 1 054 | 0 | 1 054 |
+| Lieferungen und `release.yml` (22 Läufe in der Woche) | 2 815 | 1 630 (Bau gehostet, 1,5-fach) | 1 630 |
+| **zusammen** | **81 544** | **rund 1 850** (bei vier bis acht Lieferungen im Monat rund 600) | 52 970 |
+
+Ohne die Variablen reicht die Freimenge also auch nach dem Umbau nicht.
+
+### Bauwurzel: das Abbild auf zwei verschiedenen Rechnern
+
+`tools/ci/bau-wurzel.sh` legt mit `mmdebstrap` ein Ubuntu 24.04 mit festen Paketständen an (`snapshot.ubuntu.com`, Zeitpunkt im
+Skript, Signatur des Ubuntu-Archivs geprüft) und führt darin den Bau aus: eigene Namensräume, eigenes `/tmp`, der Benutzer des
+Runners. Bauer a und b bauen so mit derselben C-Bibliothek und denselben Abbild-Werkzeugen, auch wenn ihre Rechner
+verschiedene Ubuntu-Fassungen haben (server3: 26.10); vorher ging der Vergleich nur zwischen zwei gleichen gehosteten
+Rechnern und hing an deren Abbildstand.
+
+Zwei Umgebungen bleiben es, denn was die Bauwurzel nicht festlegt, ist genau das, was nicht durchschlagen darf: Rechner,
+Prozessor, laufender Kern, Last, dazu je Variante Ordner, umask, Zeitzone, Sprache, `CARGO_HOME` und Dateizeiten. Jede
+Liste nennt ihren Rechner (`# rechner`, ein Kürzel der Rechnerkennung), und `--vergleich … --zwei-rechner` ist rot, wenn a und b
+derselbe sind. Bauer c baut Kern und Lader ohne Bauwurzel im Ubuntu seines Rechners. **Sonntags** bauen b und c auf
+GitHubs Rechnern (`fremd`), auch bei unverändertem `main`: sonst stünden alle Bauer unter einer Hand, und ein veränderter
+eigener Rechner fiele nicht auf.
 
 ## Verhalten und Grenzen
 
@@ -125,7 +192,7 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
   von `tools/kern-test/ci.sh` (Job „Kernel gates in QEMU (part N of 5)“, je rund 20 Minuten); ohne die Variable laufen alle.
   Der Job „Ultar kernel in QEMU“ fasst sie zusammen: grün nur, wenn alle fünf grün sind, und prüft `nachweise.py` über die
   Protokolle aller Teile. Ein neues Tor kommt in genau einen `if teil N`-Block.
-- **Treffer über Rechner hinweg (`tools/ci/zug_bestanden.py`):** ergibt der Merge eines Zugs (`offen/zug-*`) auf `main` genau
+- **Treffer über Rechner hinweg (`tools/ci/zug_bestanden.py`; für die übrigen Jobs siehe „Auf `main` nichts doppelt“):** ergibt der Merge eines Zugs (`offen/zug-*`) auf `main` genau
   dessen Quellbaum, gilt je QEMU-Job das grüne Ergebnis des Zugs, auch wenn der Runner ein anderer ist. Nachtlauf und
   „Run workflow“ prüfen weiter alles.
 - **Ergebnis-Cache der QEMU-Jobs** (`tools/ci/bestanden.sh`): auf den eigenen Runnern überspringt ein QEMU-Job einen
@@ -166,10 +233,20 @@ gefuzzt. In `tools/fuzz` nur `cargo fmt` ohne `--all` (sonst wird Kern-Code umfo
 - Stabilität (OFFEN-PLAN 7.28 b, ab 19.12.2026): Workflow `stabilitaet.yml` fährt nachts (03:41 UTC) die ganze
   Kern-Kette (`ci.sh`) fünfmal nebeneinander auf dem Kopf von `main`; `tools/ci/stabilitaet.py` zählt je Tor die
   bestandenen Läufe (Zustand stabil/wackelt/rot) und fasst die letzten Nächte zusammen; ein Tor, das nicht in jedem Lauf
-  besteht, macht den Workflow rot. Selbsttest im Job `gate`. Erster Lauf steht aus.
+  besteht, macht den Workflow rot. Selbsttest im Job `gate`. Vier Nächte seit 20.12.2026, alle rot; seit 23.12.2026 nach
+  Plan nur auf eigenen Runnern. Der Zähler `release-tor.py stand` nennt die grünen Nächte in Folge (`release.md`).
 - Nachweise (OFFEN-PLAN 7.30 a, ab 19.12.2026): `tools/ci/nachweise.py` im Job `gate` (jede PASS-Zeile von
   `PRE-PRODUCTION-READINESS.md` nennt ein Tor, das es gibt) und im Kern-Job bei voller Tiefe gegen die eigene Ausgabe
   (`out/ci-kern.log`): ein PASS, dessen Tor im Lauf rot war, macht den Job rot.
+
+- PROD-1 (23.12.2026, **Linux**, server3 mit Ubuntu 26.10): Abbild in der Bauwurzel (Ubuntu 24.04)
+  in Variante a und b nacheinander auf einem Rechner: 287 Einträge gleich (`REPRODUZIERBAR: ALLES OK`), Bauzeit 13 und 16
+  Minuten; Kern und Lader ohne Bauwurzel mit Ubuntu 26.10 gleich denen aus der Bauwurzel (Bauer c), erst nachdem
+  `reproduzierbar.sh` die Werkzeugkette von rustup erzwingt (`RUST_PAKET=0`; Ubuntus `rustc-1.97` brach ab); `--zwei-rechner` lehnt
+  zwei Listen eines Rechners ab. Schritte der Jobs `gate` (ohne Format, `ultar-check`), `design-conformance` (mit
+  Tafel-Zeichner), `static-aarch64`, `fuzz` (15 s je Ziel), `sign-chain-staging` (Lieferung) von Hand gelaufen. Zug-Ergebnis gegen die echte
+  Historie: für den Merge e344c63cb entfallen alle sieben Jobs. **Nicht gelaufen:** ein Lauf auf GitHub, der Vergleich zweier
+  verschiedener Rechner, `stabilitaet.yml` und `ui-budgets.yml` auf einem eigenen Runner.
 
 ## Offen
 
@@ -183,3 +260,5 @@ OFFEN-PLAN 1.11, 7.28.
   läuft im eigenen Workflow `vergleich.yml` (`integration/angriffstest.md`).
 - 21.12.2026 (FN-11, Zweig `offen/fn11-apps`): `vmware-input` in zwei Matrix-Jobs (OFFEN-PLAN 1.11); AB-TEST/PANIK-TEST
   bleiben im Job `kernel`.
+- 23.12.2026 (PROD-1, Zweig `offen/prod-ci`): Bau-Jobs auf eigene Runner, Bauwurzel, Zug-Ergebnis für alle Jobs auf `main`,
+  `minuten.py`; Anlass: das Repository ist privat.

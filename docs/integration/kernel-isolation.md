@@ -1,6 +1,6 @@
 # Ultar kernel – isolation stage 1: mount and pid namespaces, per-process rights
 
-Status: 2026-12-22 (Firewall: impossible senders, fragments, loopback-bound sockets, table of allowed connections; branch `offen/inv-kern`) / 2026-12-21 (symbolic links: `eigentmp`, branch `offen/fn3-kern`, Linux) / 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
+Status: 2026-12-23 (`prctl`: unknown options are `EINVAL`; branch `offen/prod-kern`) / 2026-12-22 (Firewall: impossible senders, fragments, loopback-bound sockets, table of allowed connections; branch `offen/inv-kern`) / 2026-12-21 (symbolic links: `eigentmp`, branch `offen/fn3-kern`, Linux) / 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
 
 ## Purpose
 
@@ -40,7 +40,17 @@ Changed:
   read-only, remount, `MNT_DETACH`); **in the initial namespace still "return 0, no effect"** as before, plus
   the `MOUNT` right check.
 * `prctl` (157): `PR_CAPBSET_READ`/`PR_CAPBSET_DROP` for the modelled capabilities, `PR_ULTAR_RIGHTS_GET`
-  (0x554c5200), `PR_ULTAR_RIGHTS_DROP` (0x554c5201); everything else returns 0 as before.
+  (0x554c5200), `PR_ULTAR_RIGHTS_DROP` (0x554c5201), the other Ultar options named below, and since 2026-12-23 exactly
+  these options of Linux (`ultar_sysfilter::prctl`, host-tested): `PR_SET/GET_NAME` (per thread, 15 bytes; also shown as
+  `/proc/<pid>/comm` – the kernel's own lists and messages keep the program's name), `PR_SET/GET_PDEATHSIG`,
+  `PR_SET/GET_DUMPABLE`, `PR_SET/GET_KEEPCAPS`, `PR_SET/GET_NO_NEW_PRIVS` (`NoNewPrivs:` in `/proc/<pid>/status`),
+  `PR_GET/SET_SPECULATION_CTRL`. A child inherits the values, `execve` leaves only no_new_privs. The kernel writes no
+  memory dumps, shows nobody another program's memory or descriptors, honours no set-id bits and keeps rights over a
+  change of user, so these switches need no further effect. **Every other option is `EINVAL`** and named once in the
+  kernel log (`[prctl] option … is not provided`). Before, an unknown option returned 0: a program took a protection
+  for switched on that does not exist (`PR_SET_SECCOMP`, `PR_SET_MDWE`, `PR_SET_SECUREBITS`), and `PR_GET_NAME` left the
+  buffer as it was. `PR_CAP_AMBIENT` is `EINVAL` on purpose: rights always pass to a child and over `execve`, there is no
+  second set to clear.
 * Path calls now resolve through the caller's view: `open`, `openat`, `stat`, `lstat` (now really no-follow,
   only matters where links exist), `newfstatat`, `access`, `faccessat`, `mkdir(at)`, `unlink(at)`, `rmdir`,
   `rename(at)`, `readlink(at)`, `chdir`, `execve` (program, `#!` interpreter, ld.so), `bind`/`connect` of
@@ -87,7 +97,7 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | in, new | uid 833 (`ultar-mesh`) | TCP and UDP 47810, only while it listens |
 | in, new | uid 854 (`ultar-printd`) | UDP 5353, only during a search |
 | in, new | uid 850 (`ultar-sshd`) | the developer access's port, only when it is switched on |
-| in, new | any user | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on – not bound to a uid |
+| in, new | uid 852 (`ultar-verbund` v1, test disk only) | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on and only to that user's sockets (since 2026-12-23, `ultar_firewall::verbund_offen`; before, any program that held the port) |
 | in | – | ping is not answered (`ping aus`); closed ports stay silent (no reset, no ICMP) |
 | out | every process in the host's network namespace – **services included, whatever right they hold** | everything but `sperre …` (shipped: `169.254.169.254`, all protocols, since 2026-12-22 ping too) |
 | out | cell with the `network` right | internet and the configured DNS servers on port 53; no private or link-local range, not this device |
@@ -130,6 +140,8 @@ An **allowlist per thread**: a bitmap over the call numbers 0–511 (`ultar_sysf
 | `prctl(PR_ULTAR_SYSCALLS_ARGS 0x554c520f, 1)` | same | switches on the **argument rules** of `app` (`ultar_sysfilter::argumente`) for the thread and every later child, never off; `0` reads them (0/1). Under them `clone` with a namespace flag, `ioctl` `TIOCSTI`/`TIOCLINUX`, `socket`/`socketpair` other than `AF_UNIX`, `AF_INET`, `AF_INET6` and Netlink `NETLINK_ROUTE`, and the `prctl` options that set id or device windows, the protection probes and `PR_SET_MM` are `EPERM` (checked in `syscall::dispatch` before the call, counted like a refused number). Every cell switches them on after `app` (launcher stage, mesh jobs, foreign-package cells); services with `syscalls = "app"` do not (`devd`, `seat`, `compositor` read device events over Netlink) – since SEC-7 (2026-12-21, OFFEN-PLAN 7.13 (3)) |
 | `/proc/ultar/sysfilter` | same, `src/procfs.rs` | `verweigert <n>` (refused calls since start) and `letzter <nr>` (`-` before the first); readable by all, since SEC-7 (2026-12-21, `schutztest`) |
 | `/proc/<pid>/status` `Seccomp:` | `src/procfs.rs` | 0 without, 2 with a filter (as Linux) |
+| `prctl(PR_ULTAR_NET_OFF 0x554c5210)` / `_GET 0x554c5211` | `isolation/net.rs`, `Isolation::netz_aus` | not part of the filter, but set beside it by `ultar-init` (`netz = "aus"`): `socket(AF_INET, …)` (TCP, UDP, ICMP) is `EACCES` for the process and every later child, across `execve` and in a new network namespace; no option clears it. A socket another process hands over (`SCM_RIGHTS`) keeps working. Driver processes the kernel starts itself carry it too. Since 2026-12-23 (`zell-netz-e2e.sh`) |
+| `/proc/ultar/rechte` column `netz` | `src/procfs.rs` | `aus` with that lock, else `an`; `init-e2e.sh` and `dienste-e2e.sh` compare it with the service file |
 | `/proc/ultar/rechte` column `filter` | same | number of allowed calls, `-` = none |
 
 Profile `app` (`Profil::App`): every number Linux x86_64 has assigned (0–334, 424–469) except 67 calls an app never
@@ -474,7 +486,7 @@ serial log incrementally since then (a UTF-8 character split across two reads ha
 ### User namespaces (OFFEN-PLAN 3.18, built 2026-12-21 as drafted)
 
 The id window (`cred.rs`) made general, not a new privilege path (`src/isolation/userns.rs`, rules pure and tested on
-the host in `tools/fuzz/kern`, `userns_tests.rs`; glue in `isolation/calls.rs`):
+the host in `tools/fuzz/kern`, `userns_tests.rs`; glue in `isolation/calls.rs`, `isolation/idmaps.rs`):
 
 1. `unshare(CLONE_NEWUSER)` only with the right `set_id`, only single-threaded, once per process (no nesting), and
    only if the id window allows id 0 inside (no window, or one with `root_in_cell`); otherwise `EPERM`/`EINVAL`.

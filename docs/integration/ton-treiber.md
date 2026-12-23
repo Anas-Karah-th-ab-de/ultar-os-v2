@@ -1,6 +1,6 @@
 # Ton-Controller als Prozess (`ultar-tontreiber`)
 
-Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 23.12.2026 (stillstehende Ausgabe, Zweig `offen/prod-treiber`, QEMU/KVM) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -62,6 +62,12 @@ Aufnahme fasst ≈ 341 ms; ein Leser, der weiter zurückfällt, verliert das Äl
   Prüfton dann über `/dev/ultar/pcm` (`pcmtest`).
 * Ein Controller, ein Codec (der erste mit Ausgabeweg), ein Ausgabe- und ein Eingabestrom, nur 48 kHz / 16 Bit /
   Stereo – wie `gen-hda`. HDMI-Ton der Grafik und mehrere Karten fehlen auch dort.
+
+* **Ausgabe steht still** (23.12.2026): bewegt sich die Position eines laufenden Stroms 1 s lang nicht (die Karte erreicht
+  ihre Pufferliste nicht mehr), endet der Treiber mit „ausgabe steht still“ und wird neu gestartet (`lib.rs` `Progress`). Die
+  Karte weckt dann niemanden mehr; nachgesehen wird deshalb auch, wenn das Programm den Knoten schließt.
+* **LPIB geprüft auf den Fehler des AC'97** (Lage aus zwei nicht zusammen gelesenen Registern, 23.12.2026): HDA liest die
+  Lage aus einem einzigen 32-Bit-Register, im Kern (`gen_hda/strom.rs`) wie im Prozess; der Fehler kann dort nicht auftreten.
 
 ## Prüfung
 

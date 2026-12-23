@@ -213,6 +213,7 @@ files.pick.cancel = Cancel
 files.pick.save = Save in “{place}” as
 files.pick.name = File name
 files.pick.save_here = Save
+files.pick.replace = The new file takes the place of the one there; its contents are lost.
 files.pick.title.save = Save a file
 files.cmd.extract = Extract here
 files.cmd.compress = Compress to zip

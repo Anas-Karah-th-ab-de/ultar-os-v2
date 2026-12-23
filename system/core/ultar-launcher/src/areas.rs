@@ -5,11 +5,13 @@
 //! key) is bound at `/areas/<name>` (`ULTAR_AREAS=/areas`), writable but never
 //! executable when the manifest says `:rw`, read-only otherwise; the app gets
 //! the user's files group (`areas_group`) as its only supplementary group, the
-//! area directories are `0770` launcher:`areas_group`. Store apps get no area
+//! area directories are `2770` launcher:`areas_group` (what is made inside belongs to that group). Store apps get no area
 //! yet (they need the user's choice per area – open point, ultar-launcher.md).
 //! `app:data` is the app's own `/data`; `removable` comes from the volume
 //! service; any other name is unknown and left out (default deny).
 
+use rustix::fs::{AtFlags, FileType, Gid, Mode, OFlags};
+use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
 /// The areas the launcher knows (names below `/areas`).
@@ -67,7 +69,16 @@ pub fn host(root: &Path, name: &str) -> PathBuf {
     root.join(name)
 }
 
-/// Makes the area directories (`0770`, group `group`) below `root`; an area
+/// Mode of an area and of the folders in it: the files group reads and writes, and what is made
+/// inside belongs to that group too (set-group-id).
+const SHARED_DIR: u32 = 0o2770;
+/// Bits every file in an area needs so that each app with the area can work on it.
+const SHARED_FILE: u32 = 0o660;
+/// Most entries [`share`] looks at in one run, and the deepest folder.
+const MAX_SHARED: usize = 200_000;
+const MAX_DEPTH: usize = 32;
+
+/// Makes the area directories (`2770`, group `group`) below `root`; an area
 /// that cannot be made is left out (the app shows it as missing).
 pub fn ensure(root: &Path, group: u32) {
     use std::os::unix::fs::PermissionsExt;
@@ -77,7 +88,7 @@ pub fn ensure(root: &Path, group: u32) {
         }
         let _ = std::fs::create_dir_all(dir);
         let _ = std::os::unix::fs::chown(dir, None, Some(group));
-        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o770));
+        let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(SHARED_DIR));
     };
     make(root);
     for name in KNOWN {
@@ -85,9 +96,120 @@ pub fn ensure(root: &Path, group: u32) {
     }
 }
 
+/// Opens what is in the areas for the files group: until 23.12.2026 an app made its files `0600`
+/// and its folders `0700` in a group of its own, so that a note the editor saved could not be
+/// copied in Files or sent, printed, opened by any other app. Folders and regular files only,
+/// opened one name at a time without following a link; a file with another name elsewhere (a hard
+/// link) is left alone. Answers how many entries were changed.
+pub fn share(root: &Path, group: u32) -> usize {
+    let mut left = MAX_SHARED;
+    let mut changed = 0;
+    for name in KNOWN {
+        let Ok(dir) = rustix::fs::open(host(root, name), DIR, Mode::empty()) else {
+            continue;
+        };
+        share_dir(&dir, group, 0, &mut left, &mut changed);
+    }
+    changed
+}
+
+const DIR: OFlags = OFlags::RDONLY
+    .union(OFlags::DIRECTORY)
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::CLOEXEC);
+/// (non-blocking: a pipe planted under the name must not hold the launcher)
+const FILE: OFlags = OFlags::RDONLY
+    .union(OFlags::NONBLOCK)
+    .union(OFlags::NOFOLLOW)
+    .union(OFlags::CLOEXEC);
+
+fn share_dir(dir: &OwnedFd, group: u32, depth: usize, left: &mut usize, changed: &mut usize) {
+    let Ok(entries) = rustix::fs::Dir::read_from(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name == c"." || name == c".." {
+            continue;
+        }
+        if *left == 0 {
+            return;
+        }
+        *left -= 1;
+        let Ok(stat) = rustix::fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW) else {
+            continue;
+        };
+        let kind = FileType::from_raw_mode(stat.st_mode);
+        let (flags, bits) = match kind {
+            FileType::Directory => (DIR, SHARED_DIR),
+            FileType::RegularFile if stat.st_nlink == 1 => (FILE, SHARED_FILE),
+            _ => continue,
+        };
+        let right = stat.st_gid == group && stat.st_mode & bits == bits;
+        if right && kind != FileType::Directory {
+            continue;
+        }
+        let Ok(fd) = rustix::fs::openat(dir, name, flags, Mode::empty()) else {
+            continue;
+        };
+        if !right && open_for_group(&fd, kind, group, bits) {
+            *changed += 1;
+        }
+        if kind == FileType::Directory && depth < MAX_DEPTH {
+            share_dir(&fd, group, depth + 1, left, changed);
+        }
+    }
+}
+
+/// The entry behind `fd` (still of `kind`) for `group`, its other bits as they are.
+fn open_for_group(fd: &OwnedFd, kind: FileType, group: u32, bits: u32) -> bool {
+    let Ok(stat) = rustix::fs::fstat(fd) else {
+        return false;
+    };
+    if FileType::from_raw_mode(stat.st_mode) != kind {
+        return false;
+    }
+    let mode = Mode::from_raw_mode(stat.st_mode & 0o777 | bits);
+    rustix::fs::fchown(fd, None, Some(Gid::from_raw(group))).is_ok()
+        && rustix::fs::fchmod(fd, mode).is_ok()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The own group stands for the files group (a test runs without the right to use another).
+    #[test]
+    fn what_an_app_kept_to_itself_opens_for_the_files_group() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let root = std::env::temp_dir().join(format!("ultar-areas-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        let group = ultar_sys::gid();
+        ensure(&root, group);
+        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+        assert_eq!(mode(&root.join("documents")), 0o2770);
+        let set = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap();
+        };
+        let folder = root.join("documents/projekt");
+        std::fs::create_dir(&folder).unwrap();
+        let note = folder.join("notiz.txt");
+        std::fs::write(&note, b"n").unwrap();
+        set(&note, 0o600);
+        set(&folder, 0o700);
+        // a file outside, reached by a link and by a second name: both stay as they are
+        let outside = root.join("draussen");
+        std::fs::write(&outside, b"o").unwrap();
+        set(&outside, 0o600);
+        std::os::unix::fs::symlink(&outside, folder.join("verweis")).unwrap();
+        std::fs::hard_link(&outside, folder.join("zweiter-name")).unwrap();
+        assert_eq!(share(&root, group), 2);
+        assert_eq!((mode(&folder), mode(&note)), (0o2770, 0o660));
+        assert_eq!(std::fs::metadata(&note).unwrap().gid(), group);
+        assert_eq!(mode(&outside), 0o600);
+        assert_eq!(share(&root, group), 0, "a second run finds nothing to do");
+        let _ = std::fs::remove_dir_all(&root);
+    }
 
     #[test]
     fn the_drives_area_is_asked_for_by_name() {

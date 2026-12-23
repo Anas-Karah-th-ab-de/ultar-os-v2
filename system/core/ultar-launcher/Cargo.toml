@@ -35,6 +35,11 @@ path = "examples/launchtest/main.rs"
 name = "appstest"
 path = "examples/appstest.rs"
 
+# What an app's cell really gives it (tools/kern-test/apps-funktion.sh, part "rechte").
+[[example]]
+name = "appsprobe"
+path = "examples/appsprobe.rs"
+
 [[example]]
 name = "foreignapp"
 path = "examples/foreignapp/main.rs"

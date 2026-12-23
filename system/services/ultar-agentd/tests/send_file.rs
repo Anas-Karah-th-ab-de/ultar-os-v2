@@ -210,6 +210,7 @@ impl Scene {
                 path: path.display().to_string(),
                 name: "shown name".into(),
             }),
+            replace: false,
         };
         self.world.client("app.files").publish(&picked).unwrap();
         running.join().unwrap()

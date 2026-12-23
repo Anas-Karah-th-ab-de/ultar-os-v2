@@ -343,6 +343,7 @@ impl World {
                 path: path.display().to_string(),
                 name: "shown name".into(),
             }),
+            replace: false,
         }
     }
 }

@@ -101,10 +101,10 @@ impl Content {
         let flushed = self.spool_out(true);
         let Some(mut sp) = self.spool.take() else { return true };
         self.dirty = false;
-        let done = match (flushed, sp.disk.take()) {
-            (true, Some(disk)) => crate::fs::spool_finish(sp.mount, disk, sp.base),
-            _ => false,
-        };
+        // not flushed (no room): the pieces stay in `sp`, whose drop gives their blocks back. Taken out here
+        // they were dropped without that – after one large write that did not fit, the room it had taken
+        // was gone until the next start (23.12.2026: 510 of 512 MiB)
+        let done = flushed && sp.disk.take().is_some_and(|disk| crate::fs::spool_finish(sp.mount, disk, sp.base));
         if done {
             crate::bigfile::forget(&path);
         }

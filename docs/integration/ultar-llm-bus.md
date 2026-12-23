@@ -1,6 +1,6 @@
 # ultar-llm-bus – das Sprachmodell am Systembus
 
-Stand: 21.12.2026 · geprüft gegen `main` 93c369e (Antwort Stück für Stück, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
+Stand: 23.12.2026 (Gründe statt Schweigen, `llm.cancel`, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 · geprüft gegen `main` 93c369e (Antwort Stück für Stück, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
 
 ## Zweck
 
@@ -23,7 +23,8 @@ Crate `system/services/ultar-llm-bus` (`src/backend.rs` Weg zum Modell-Dienst, `
 | Name | Art | Inhalt |
 |---|---|---|
 | `llm.state` | Thema, gehalten | `ready`, `model`, `class` (klein, mittel, groß) |
-| `llm.complete` | Aufruf | `system`, `prompt`, `max_tokens` → `ok`, `text` |
+| `llm.complete` | Aufruf | `system`, `prompt`, `max_tokens` → `ok`, `text`, `trouble` (Antwort Version 2 seit 23.12.2026: warum es keine gibt) |
+| `llm.cancel` (seit 23.12.2026) | Aufruf | beendet alle Antworten, auf die der Aufrufer wartet (`Trouble::Stopped`) → `stopped` |
 | `llm.complete_stream` (seit 21.12.2026) | Aufruf | wie `llm.complete`, dazu `stream` (Nummer des Aufrufers) → die ganze Antwort wie bei `llm.complete` |
 | `llm.piece` (seit 21.12.2026) | Thema, nicht gehalten | `stream`, `seq` (ab 0), `text` (ganze Zeichen, höchstens 512 Bytes): die nächsten Worte, solange das Modell schreibt |
 
@@ -42,9 +43,16 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
 - Klasse nach Dateigröße: bis 1,7 GB klein, bis 5,8 GB mittel, darüber groß.
 - `llm.complete` geht als `/v1/chat/completions` weiter; Wartezeit `think_time(max_tokens)`: 110 s, bei vielen erbetenen Token 0,1 s je Token (die Werkstatt des Helfers bittet um 4096 Token → 410 s); Antwort höchstens 32 KiB (seit 13.12.2026, vorher 16 KiB).
 - Läuft der Modell-Dienst nicht, heißt der Zustand „kein Modell“ und jeder Aufruf endet mit `ok = false`.
-- `llm.complete` geht mit `"stream": false` an den Modell-Dienst (`src/backend.rs`): die Antwort kommt als Ganzes.
+- **Warum es keine Antwort gibt** (`Trouble`, OFFEN-PLAN 5.1e): `Missing` (keine Modelldatei), `Damaged` (beschädigt
+  oder nicht rechenbar), `Memory`, `Resting` (Akku, Hitze), `TooLong` – so nennt es `ultar-llm` in `error.reason`
+  (`service.rs` `Fault`); `Gone` (Dienst nicht da, oder die Verbindung endete mitten in der Antwort: abgestürzt), `Slow`
+  (Zeit um), `Stopped` sieht dieser Dienst selbst. Nach jedem Fehler wird der Zustand sofort neu gelesen.
+- **Abbruch bis in den Rechenkern:** auch `llm.complete` geht seit 23.12.2026 mit `"stream": true` an den Modell-Dienst.
+  `llm.cancel` schließt dessen Verbindung (höchstens 0,2 s später); `ultar-llm` prüft bei jedem Stück und sonst alle
+  0,5 s (SSE-Kommentarzeile), ob noch jemand zuhört, und hört auf zu rechnen – mit llama.cpp auch zwischen den Blöcken
+  eines langen Prompts, im eigenen Rechenkern `infer` erst ab dem ersten Token.
 - `llm.complete_stream` (OFFEN-PLAN 5.1b) geht mit `"stream": true`: der Modell-Dienst schickt Server-Sent Events
-  (`data: {…delta.content…}`, am Ende `data: [DONE]`, `ultar-llm` `src/http.rs`); `Backend::complete_stream_with`
+  (`data: {…delta.content…}`, am Ende `data: [DONE]`, `ultar-llm` `src/http.rs`); `Backend::complete`
   liest Zeile für Zeile (`stream_line`), der Dienst sammelt die Worte zu Stücken (`Pieces`: höchstens 512 Bytes oder
   150 ms) und veröffentlicht sie als `llm.piece` mit der Nummer des Aufrufers, in Reihenfolge. Die Antwort auf den
   Aufruf ist der ganze Text; bricht der Strom ab (Fehlerzeile, kein `[DONE]`, Zeit um), ist sie `ok = false`, auch wenn
@@ -98,6 +106,12 @@ Am 10.12.2026 mit `cargo test --locked -p ultar-llm-bus` alle 15 grün (Linux). 
 `stream_line` (Zeilen des Stroms), `Pieces` (Stücke aus ganzen Zeichen, in Reihenfolge) und als Prozess
 `an_answer_arrives_piece_by_piece_and_whole` (Stücke ergeben zusammen die Antwort; Abbruch mitten im Strom → keine
 Antwort). Gegen den echten `ultar-llm` nicht gelaufen.
+
+Gründe und Abbruch (23.12.2026, Linux, server3, grün): `tests/process.rs`
+`why_there_is_no_answer_is_told_and_the_next_one_comes` (acht Gründe, danach geht jede nächste Anfrage; Buchse weg →
+sofort `Gone`) und `a_stopped_answer_comes_back_at_once_and_is_no_longer_computed`; `ultar-llm` `tests/faults.rs` (echter
+Dienst mit Test-Engine: fehlt, beschädigt, Speicher, Abbruch gibt das Modell frei, Absturz mitten in der Antwort und
+Neustart). Mit echtem Modell: siehe `ultar-agentd.md`, „Eingeschleuste Anweisungen“.
 
 ## Offen
 

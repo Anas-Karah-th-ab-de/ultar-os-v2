@@ -78,8 +78,8 @@ installer's confirmation screen; carrying `ultar-data` over is not implemented.
   bytes. Check order (no heap): magic, role, zero and reserved bytes, length, certificate form, role in the mask,
   first ≤ version ≤ last, root id among the built-in roots, root signature, revocation list (subkey or root id),
   subkey signature, image digest. Reasons: `malformed-cert`, `cert-role`, `cert-range`, `unknown-root`,
-  `bad-cert-signature`, `revoked-key`. Roots: `system/core/ultar-secure/keys/boot-root.ed25519` (for now the update
-  key, until the owner's offline root replaces it); revocation list `boot-revoked.keyids` (empty; an unusable list
+  `bad-cert-signature`, `revoked-key`. Roots: `system/core/ultar-secure/keys/boot-root.ed25519` (the owner's
+  offline root since 2026-12-23); revocation list `boot-revoked.keyids` (empty; an unusable list
   starts nothing). A root may certify itself (`uverity-mk kern-sign` without `--cert`: root = subkey, the role
   asked for, versions 0 … 2^64−1) – that is how laboratory images and, until the key ceremony, release images are
   signed.
@@ -355,6 +355,11 @@ with `-global ICH9-LPC.noreboot=false`. Result 2026-12-05: `AB-TEST: ALLES OK (5
 cores; loader median 20 ms). The first run found that a kernel panic before the heap is set up panicked again in
 `trap::stop_details` (an allocation) until a double fault, so C's trial never restarted; `stop_details` now
 writes without the heap.
+Since 2026-12-23 part I (OFFEN-PLAN 7.26 d): the start that confirms a release runs once with every write of the disk logged
+(QEMU `blklogwrites`); from the log the disk is put together as a power cut would leave it – what was not flushed in any
+selection – before and after every write to the slot table and to the updater's floor files and at places in between, and
+started again: the new release runs and is confirmed, the floor is never above what the table calls confirmed. On the host
+`ultar-update/tests/power_loss.rs` and `r3_crash_walk.rs` stop at every step of the same path.
 
 Gate runs on 6e4854d, before the kernel's installer was removed (QEMU 8 TCG, OVMF 4M, 2 shared cores): `ab-test.sh` 3 of 3
 `AB-TEST: ALLES OK` (44 checks each; 46 when no cut of E lands after its apply), 23–24 QEMU starts

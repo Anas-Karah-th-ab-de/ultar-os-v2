@@ -40,7 +40,11 @@ rights are dropped and read back, `kernel-identities.md`; launcher `20000-50015`
 `file_admin` as a whole – launch step `--ids-dateien`, kernel `IdWindow::files`; launcher since SA-8; default: off), `slice` (`system` | `session` |
 `apps`, default `system`), `dirs` (created, owned by the service, `0700`; what lies below and belongs to someone
 else – state of releases that ran the service as root – is handed over, links not followed, ≤ 10 000 entries),
-`public_dirs` (the same with `0755`, for socket directories), `notify` (started only when `READY` arrived),
+`public_dirs` (the same with `0755`, for socket directories), `netz` (`"aus"` | `"an"`, OFFEN-PLAN 7.33 a: with `aus` the
+kernel refuses the service and every child any internet socket, loopback included, `EACCES`; Unix sockets stay – launch
+step `--netz aus`, `prctl(PR_ULTAR_NET_OFF)`, read back, a kernel without it starts nothing. **Without the key the service has
+the network** and its start record says so: `start NAME pid=N netz=ohne-angabe`. Every shipped file names one of the two;
+`an` only for the services listed with a reason in `tests/shipped_services.rs`, never for a driver process), `notify` (started only when `READY` arrived),
 `start_timeout_ms` (default 10 s), `stop_timeout_ms` (default `shutdown_grace_ms`). Unknown keys, unknown rights,
 relative paths, bad names, out-of-bound values: the file is refused as a whole (`refused file=… reason=…`).
 The internal rights are fixed to services in `spec.rs`: `compute` only for `llm`, `voiced` and `ocrd` (`COMPUTE_SERVICES`; GPU and NPU nodes),

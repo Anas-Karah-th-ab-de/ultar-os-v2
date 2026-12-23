@@ -2,9 +2,11 @@
 # Das alte Linux-Abbild (initramfs, PC-/Server-Abbild mit Linux-Kernel) wird nicht mehr gebaut; die Abbilder
 # mit dem Ultar-Kern baut tools/release/build-release.sh (nicht in diesem Lauf).
 # Lieferkette (PRE-PRODUCTION-REMEDIATION-PLAN 2.3, S-02): jeder Schritt muss gelingen (kein continue-on-error),
-# die SBOM (CycloneDX) liegt als Asset bei, jede Datei in dist/ bekommt eine signierte Herkunfts-Attestation
-# (SLSA-Provenance über Sigstore, prüfbar mit `gh attestation verify <datei> --repo <owner>/ultar-os-v2`), Actions sind
-# per Commit-SHA gepinnt. Die Abbilder des Betriebssystems signiert weiter der Release-Server (SSHSIG, publish-release.sh).
+# SBOM (CycloneDX) und Herkunft (SLSA-Provenance, tools/release/nachweis.py) liegen als Assets bei, Actions sind per
+# Commit-SHA gepinnt. Attestationen von GitHub (Sigstore) gibt es für ein privates Repository nur mit GitHub Enterprise
+# Cloud: der Schritt läuft nur, solange das Repository öffentlich ist; ohne ihn ist die Herkunft nicht signiert und das
+# Release wird nur als Vorabversion veröffentlicht. Die signierten Lieferungen an Geräte macht deliver.yml.
+# Die Abbilder des Betriebssystems signiert weiter der Release-Server (SSHSIG, publish-release.sh).
 name: Release
 # Auslösen: Tag v<version> pushen ODER auf GitHub unter Actions -> Release -> "Run workflow" klicken
 # (dann wird der Tag v<version> aus Cargo.toml selbst angelegt).
@@ -38,11 +40,15 @@ jobs:
       - name: Werkzeuge installieren
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update
-          sudo apt-get install -y zip mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil libmono-system-io-compression4.0-cil libmono-system-io-compression-filesystem4.0-cil mono-devel wixl cmake
-      - name: Version bestimmen (Tag muss zur Version passen)
+          sudo apt-get install -y zip mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil libmono-system-io-compression4.0-cil libmono-system-io-compression-filesystem4.0-cil mono-devel wixl cmake lz4
+      - name: Version bestimmen (Tag v<Version> oder v<Version>-rcN)
         run: |
           TAG="v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
-          if [ "$GITHUB_REF_TYPE" = tag ]; then test "$GITHUB_REF_NAME" = "$TAG"; fi
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            # ein Kandidat (docs/integration/release.md, „Release and recall“) trägt die Nummer der Version, die er werden soll
+            [ "${GITHUB_REF_NAME%-rc[0-9]*}" = "$TAG" ] || { echo "::error::Tag $GITHUB_REF_NAME passt nicht zur Version $TAG"; exit 1; }
+            TAG=$GITHUB_REF_NAME
+          fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
       - name: Ultar Flash bauen (MSI, ZIP, Prüfsummen nach dist/)
         run: |
@@ -74,33 +80,48 @@ jobs:
           (cd dist && rm -f SHA256SUMS && sha256sum * > SHA256SUMS)
       - name: Ultar Flash prüfen
         run: LANG=C.UTF-8 tools/ultar-flash/test/run-tests.sh
-      - name: Herkunft signieren (SLSA-Provenance, Sigstore)
+      - name: Herkunft (SLSA-Provenance als Asset, ohne Signatur)
+        run: |
+          python3 -I tools/release/nachweis.py release dist "$TAG" "$GITHUB_SHA"
+          (cd dist && rm -f SHA256SUMS && sha256sum * > SHA256SUMS)
+      - name: Herkunft signieren (Attestation von GitHub, Sigstore; nur öffentliches Repository)
+        id: attest
+        if: github.event.repository.visibility == 'public'
         uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
           subject-path: dist/*
-      - name: Wurzel der Startkette offline? (OFFEN-PLAN 7.26 a, SECURITY-AUDIT V-02)
-        # Ist die Wurzel zugleich ein Online-Schlüssel (Update-Anker), wird das Release als Vorabversion mit dem
-        # Vermerk "nicht für den Produktivbetrieb" veröffentlicht – nie als normales Release.
+      - name: Für den Produktivbetrieb? (Stufe „Produktion“, OFFEN-PLAN 7.26 a, 7.28; signierte Herkunft)
+        # Fehlt etwas – 20 grüne main-Läufe und 14 grüne Nächte in Folge, Wurzel der Startkette offline, signierte
+        # Herkunft –, wird das Release nur als Vorabversion mit den offenen Punkten veröffentlicht, nie als normales.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ATTEST: ${{ steps.attest.outcome }}
         run: |
-          if bash tools/release/freigabe.sh wurzel; then echo "PRODUKTION=ja" >> "$GITHUB_ENV"
-          else
-            echo "PRODUKTION=nein" >> "$GITHUB_ENV"
-            echo "::warning::Wurzel der Startkette ist ein Online-Schlüssel: Release nur als Vorabversion (Inhaber-Schritt B32)"
-          fi
+          python3 -I tools/release/release-tor.py stufe "$GITHUB_SHA" produktion > "$RUNNER_TEMP/stufe.txt" || true
+          cat "$RUNNER_TEMP/stufe.txt"
+          grep -q '^RELEASE-STUFE produktion: ERREICHT' "$RUNNER_TEMP/stufe.txt" || STUFE=nein
+          [ "$ATTEST" = success ] || { STUFE=nein; echo "OFFEN Herkunft nicht signiert (privates Repository ohne GitHub-Attestation)" >> "$RUNNER_TEMP/stufe.txt"; }
+          case "$TAG" in *-rc*) STUFE=nein; echo "OFFEN Release-Kandidat" >> "$RUNNER_TEMP/stufe.txt" ;; esac
+          echo "PRODUKTION=${STUFE:-ja}" >> "$GITHUB_ENV"
+          [ "${STUFE:-ja}" = ja ] || echo "::warning::Release nur als Vorabversion (offene Punkte oben)"
       - name: Release veröffentlichen
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VORAB=()
+          # GitHub nimmt höchstens 125 000 Zeichen Text; ohne früheren Tag nennt das Protokoll jeden Commit (23.12.2026: 290 KB)
+          N=$RUNNER_TEMP/notes.md VORAB=()
           if [ "$PRODUKTION" != ja ]; then
-            { echo "**Nicht für den Produktivbetrieb:** die Wurzel der Startkette ist noch der Online-Update-Schlüssel (OFFEN-PLAN 7.26 a, B32)."; echo; cat "dist/CHANGELOG-$TAG.md"; } > "$RUNNER_TEMP/notes.md"
-            VORAB=(--prerelease --notes-file "$RUNNER_TEMP/notes.md")
+            { echo "**Nicht für den Produktivbetrieb:**"; echo; sed -n 's/^OFFEN /- /p' "$RUNNER_TEMP/stufe.txt"; echo; } > "$N"
+            VORAB=(--prerelease)
+          else : > "$N"; fi
+          if [ "$(stat -c %s "dist/CHANGELOG-$TAG.md")" -le 100000 ]; then cat "dist/CHANGELOG-$TAG.md" >> "$N"
+          else
+            head -c 100000 "dist/CHANGELOG-$TAG.md" | sed '$d' >> "$N"
+            printf '\n… gekürzt, vollständig in `CHANGELOG-%s.md`\n' "$TAG" >> "$N"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
             [ "$PRODUKTION" = ja ] || gh release edit "$TAG" --prerelease
-          elif [ "$PRODUKTION" = ja ]; then
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" --notes-file "dist/CHANGELOG-$TAG.md"
           else
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" "${VORAB[@]}"
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" --notes-file "$N" "${VORAB[@]}"
           fi

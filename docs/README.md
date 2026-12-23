@@ -106,6 +106,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 |---|---|
 | `SECURITY-AUDIT.md` | Read-only-Sicherheitsprüfung von `main` mit Befunden und Schweregrad (ersetzt `SECURITY-REVIEW.md`) |
 | `PRE-PRODUCTION-READINESS.md` | Reifegrade getrennt (Sicherheit, Technik, Produkt) und alle Kriterien mit PASS/PARTIAL/FAIL/NOT VERIFIED |
+| `PRODUCTION-READINESS.md` | Produktionsreife x86-64-Desktop (PROD-1, vom Inhaber verlangt): Sperren mit Abnahmekriterium, jede offene Nummer mit Status und Umfang |
 | `PRE-PRODUCTION-REMEDIATION-PLAN.md` | Behebungsplan in Phasen 0–7 mit Nachweis je Aufgabe |
 | `HARDWARE-TESTANLEITUNG.md` | Prüfliste A bis Z der Hardware-Prüfung am Beelink (Prüfweg, Befehl, Erwartung je Punkt) mit fester Berichtsvorlage und Vollständigkeitsprüfung, für `main` ab 5f25456e; Ergebnisse gehen in `STAND.md`, `OFFEN-PLAN.md`, `TREIBER-STAND.md` |
 | `security/SECURITY-EXECUTIVE-SUMMARY.md` | Sicherheitsaudit SA-1 (13.12.2026, gegen `main` aa9ca905): Antworten, Noten 0–10, Index der zehn Berichte |

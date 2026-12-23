@@ -3,7 +3,8 @@
 //!
 //! ```text
 //! 0   "UKC1"
-//! 4   role mask (bit 0 = slot kernel, bit 1 = rescue image; no other bit), 3 zero bytes
+//! 4   role mask (bit 0 = slot kernel, bit 1 = rescue image; or bit 2 alone = verity.conf of a system
+//!     image, `sign`), 3 zero bytes
 //! 8   u64 LE  first version the subkey may sign
 //! 16  u64 LE  last version the subkey may sign (inclusive)
 //! 24  public subkey (32 bytes)
@@ -31,6 +32,9 @@ const CERT_SIGNED_LEN: usize = 64;
 pub const ROLE_KERNEL: u8 = 1;
 /// Role mask bit of the rescue image.
 pub const ROLE_RESCUE: u8 = 2;
+/// Role mask bit of the signature over a system image's `verity.conf` ([`crate::sign`], `UVR2`). It stands
+/// alone: a subkey that signs system partitions never signs kernels (OFFEN-PLAN 7.34 b).
+pub const ROLE_SYSTEM: u8 = 4;
 const ROLES_ALL: u8 = ROLE_KERNEL | ROLE_RESCUE;
 /// Most key ids a revocation list holds.
 pub const MAX_REVOKED: usize = 32;
@@ -82,7 +86,7 @@ impl Cert {
         let form = c[..4] == CERT_MAGIC
             && c[5..8] == [0, 0, 0]
             && roles != 0
-            && roles & !ROLES_ALL == 0
+            && (roles & !ROLES_ALL == 0 || roles == ROLE_SYSTEM)
             && cert.valid_from <= cert.valid_until;
         if form {
             Ok(cert)
@@ -177,13 +181,14 @@ pub fn certificate_by<E>(
     Ok(c)
 }
 
-/// The role mask of a list like `kernel,rescue`; `None` for an empty list or an unknown word.
+/// The role mask of a list like `kernel,rescue`, or of `system` alone; `None` for an empty list, an
+/// unknown word or `system` beside another role.
 pub fn roles_from_names(list: &str) -> Option<u8> {
     let mut mask = 0;
     for name in list.split(',').map(str::trim) {
         mask |= Role::from_name(name)?.bit();
     }
-    (mask != 0).then_some(mask)
+    (mask != 0 && (mask & ROLE_SYSTEM == 0 || mask == ROLE_SYSTEM)).then_some(mask)
 }
 
 /// Revoked key ids (fixed capacity, no heap).
@@ -232,5 +237,13 @@ impl Revoked {
     /// The ids.
     pub fn as_slice(&self) -> &[[u8; 8]] {
         &self.ids[..self.n]
+    }
+
+    /// Whether the subkey of `cert` or the root that issued it is on the list.
+    pub fn names(&self, cert: &Cert) -> bool {
+        let id = key_id(&cert.subkey);
+        self.as_slice()
+            .iter()
+            .any(|r| *r == id || *r == cert.root_id)
     }
 }

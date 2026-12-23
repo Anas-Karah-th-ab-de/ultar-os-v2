@@ -26,10 +26,14 @@ multi_window = true
 [permissions]
 # The user's places: open and save workbooks (the cell binds each at /areas/<name>).
 # mesh.set_activity: tells the device mesh which workbook, sheet and cell is open.
-bus         = ["mesh.set_activity"]
+# launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file
+# the person chose there (bus-policy.toml, rule app.sheet). Without a bus entry the cell has no bus at all.
+# `sheet`: the helper's door ([service] below).
+bus         = ["mesh.set_activity", "launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "sheet"]
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"
-background  = false
+# Needed for the [service] program; it does not stay.
+background  = true
 
 [agent]
 # open: a workbook by URI; read_range: the values (and formulas) of a range, e.g. A1:C5.
@@ -37,6 +41,15 @@ background  = false
 # each is one undo step.
 actions     = ["open", "read_range"]
 confirm     = ["write_range", "add_sheet"]
+
+# The helper's door (OFFEN-PLAN 5.11, contract ultar_bus::messages::doc_actions): the same
+# program with --helper, no window. It starts only when the helper calls, answers from the
+# app's cell and leaves after two minutes without a call.
+[service]
+exec        = "/app/ultar-sheet"
+args        = ["--helper"]
+restart     = "never"
+start       = "on-call"
 
 [limits]
 memory_mb   = 256

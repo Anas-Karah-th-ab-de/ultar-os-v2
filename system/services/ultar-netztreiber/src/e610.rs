@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::e610::{self, Rx, RxCheck, BUF, LINK_LEN, RING};
 use ultar_netztreiber::sendable;
+use ultar_netztreiber::sendewache::{finished, Traffic};
 
 const CTRL: usize = 0x00000;
 const STATUS: usize = 0x00008;
@@ -100,8 +101,7 @@ pub struct Card<'a> {
     tx_next: usize,
     link: (bool, u32),
     link_asked: Instant,
-    pub frames_in: u64,
-    pub frames_out: u64,
+    pub traffic: Traffic,
     pub kind: Kind,
 }
 
@@ -144,8 +144,7 @@ impl<'a> Card<'a> {
             tx_next: 0,
             link: (false, 0),
             link_asked: Instant::now(),
-            frames_in: 0,
-            frames_out: 0,
+            traffic: Traffic::new(),
             kind: Kind::Links,
         };
         if card.r(STATUS) == u32::MAX {
@@ -361,6 +360,7 @@ impl<'a> Card<'a> {
             self.rx_ring.write64(d + 8, 0);
             last = Some(self.rx_next);
             self.rx_next = (self.rx_next + 1) % RING;
+            self.traffic.taken += 1;
         }
         if let Some(i) = last {
             self.w(RDT, i as u32);
@@ -369,7 +369,7 @@ impl<'a> Card<'a> {
         for (i, f) in frames.iter().enumerate() {
             self.dev.net_deliver(f, i + 1 != count)?;
         }
-        self.frames_in += count as u64;
+        self.traffic.received += count as u64;
         Ok(())
     }
 
@@ -397,7 +397,7 @@ impl<'a> Card<'a> {
             self.tx_ring
                 .write64(d + 8, n.max(60) as u64 | (1u64 | 2 | 8) << 24);
             self.tx_next = (self.tx_next + 1) % RING;
-            self.frames_out += 1;
+            self.traffic.sent += 1;
             sent = true;
         }
         if sent {
@@ -419,7 +419,7 @@ impl<'a> Card<'a> {
                 let before = self.link;
                 if self.ask_link() != before {
                     self.dev.net_link(self.link.0, self.link.1)?;
-                    eprintln!(
+                    ultar_hal_pci::meldung!(
                         "netztreiber: verbindung {}",
                         if self.link.0 {
                             format!("da ({} Mbit/s)", self.link.1)
@@ -435,6 +435,18 @@ impl<'a> Card<'a> {
             }
             if mask & (NET_PENDING | 1) != 0 {
                 self.send()?;
+                let sent = self.traffic.sent;
+                let slot = |i: usize| self.tx_ring.read8(i * 16 + 12).unwrap_or(0) & 1 != 0;
+                let done = |n| finished(n, sent, RING, slot);
+                self.traffic
+                    .sending
+                    .look(self.link.0, sent, done, Instant::now())?;
+                // (also woken by a frame to send: a card out of step may raise no message any more)
+                let ahead = self.r(RDH) as usize % RING != self.rx_next;
+                let taken = self.traffic.taken;
+                self.traffic
+                    .receiving
+                    .received(ahead, taken, Instant::now())?;
             }
         }
     }

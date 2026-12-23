@@ -30,6 +30,8 @@ pub const MAX_LISTED: usize = 128;
 pub enum EngineError {
     /// Reading or writing a device failed (operation, OS error kind).
     Io(&'static str, std::io::ErrorKind),
+    /// The installation medium could not be read while copying (OS error kind) – e.g. pulled out.
+    Medium(std::io::ErrorKind),
     /// The medium has no valid A/B source (missing partition).
     NoSource(&'static str),
     /// The target disk is too small (needed, available bytes).
@@ -50,13 +52,26 @@ pub enum EngineError {
     Manual(&'static str),
     /// The disk cannot be repaired (catalog key of the reason, [`repair`]).
     Repair(&'static str),
+    /// Repair: the medium's system is older than the confirmed one on the disk (rollback numbers of
+    /// medium and disk): the loader would refuse to start it.
+    Older(u64, u64),
 }
 
 impl EngineError {
+    /// A read error of the medium, told apart from one of the target disk.
+    pub(crate) fn of_medium(self) -> EngineError {
+        match self {
+            EngineError::Io(_, kind) => EngineError::Medium(kind),
+            other => other,
+        }
+    }
+
     /// i18n key.
     pub fn key(&self) -> &'static str {
         match self {
             EngineError::Io(..) => "installer.error.io",
+            EngineError::Medium(_) => "installer.error.medium",
+            EngineError::Older(..) => "installer.repair.older",
             EngineError::NoSource(_) => "installer.error.no_source",
             EngineError::TooSmall(..) => "installer.error.too_small",
             EngineError::TargetIsSource => "installer.error.target_is_source",

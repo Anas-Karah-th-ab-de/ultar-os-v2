@@ -48,6 +48,7 @@ extern crate alloc;
 pub mod amd;
 pub mod fault;
 pub mod gcmd;
+pub mod hang;
 pub mod inval;
 pub mod irte;
 pub mod policy;
