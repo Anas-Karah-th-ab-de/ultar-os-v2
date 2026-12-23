@@ -332,8 +332,14 @@ impl Seite {
                 crate::sprache::speichern();
                 self.netz_pruefen(false);
             }
-            Aktion::Neustart => crate::power::neustart(),
-            Aktion::Aus => crate::power::aus(),
+            Aktion::Neustart => {
+                crate::fs::settle_all();
+                crate::power::neustart()
+            }
+            Aktion::Aus => {
+                crate::fs::settle_all();
+                crate::power::aus()
+            }
         }
         false
     }

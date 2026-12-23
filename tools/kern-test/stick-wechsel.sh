@@ -1,0 +1,69 @@
+#!/usr/bin/env bash
+# Sticks that come and go while the system runs (OFFEN-PLAN 9.10d): one is put in after the start and is
+# mounted below /media; `umount` takes it away (refused while a file on it is open), `mount` brings it back;
+# pulled out while mounted it goes from /proc/mounts, and writing there is an error instead of a file in
+# memory; put in again it is a new drive with the files written before. fsck finds nothing on both.
+# Needs: mkfs.fat, mkfs.ext4, fsck.fat, e2fsck, mtools, debugfs, python3, the image from
+# `IMG=1 scripts/build-kern.sh`.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+IMG="${IMG:-out/ultar-kern-esp.img}"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+LOG="${WECHSEL_LOG:-$T/log}"
+truncate -s 64M "$T/fat.img" "$T/ext4.img"
+mkfs.fat -F 32 -n FATSTICK "$T/fat.img" >/dev/null
+mkfs.ext4 -q -F -L EXTSTICK "$T/ext4.img"
+Q="-monitor unix:$T/mon,server,nowait -device qemu-xhci,id=xhci"
+for k in fat ext4; do Q="$Q -blockdev driver=file,node-name=f$k,filename=$T/$k.img -blockdev driver=raw,node-name=s$k,file=f$k"; done
+# the drives are named after their place in the list of disks: found by pattern
+cat > "$T/a.sh" <<'EOS'
+b=/bin/busybox
+d=$($b ls -d /media/usb*-0 | $b tail -n 1)
+echo "ORT $d"
+case $1 in
+schreiben)
+  echo "inhalt $2" > $d/datei.txt && echo "GESCHRIEBEN $2"
+  $b sleep 1000 < $d/datei.txt &
+  $b umount $d 2>/dev/null && echo "FALSCH: ausgehaengt mit offener datei" || echo "BELEGT $2"
+  kill $!; wait 2>/dev/null
+  $b umount $d && echo "AUSGEHAENGT $2"
+  $b grep -q " $d " /proc/mounts && echo "FALSCH: noch in /proc/mounts"
+  echo x > $d/nachher.txt 2>/dev/null && echo "FALSCH: in den speicher geschrieben" || echo "KEIN-ORT $2"
+  $b mount -t auto none $d && echo "WIEDER $2 $($b cat $d/datei.txt)"
+  echo "zweite" > $d/zweite.txt; echo $d > /tmp/ort ;;
+weg)
+  d=$($b cat /tmp/ort)
+  $b grep -q " $d " /proc/mounts && echo "FALSCH: noch in /proc/mounts nach dem abziehen" || echo "WEG $2"
+  echo x > $d/verloren.txt 2>/dev/null && echo "FALSCH: nach dem abziehen geschrieben" || echo "FEHLER-STATT-SPEICHER $2" ;;
+lesen) echo "DA $2 $($b cat $d/datei.txt) $($b cat $d/zweite.txt)" ;;
+esac
+EOS
+cp "$IMG" "$T/esp.img"; mcopy -o -i "$T/esp.img" "$T/a.sh" ::/bin/wechsel.sh
+steps=()
+for k in fat ext4; do
+  steps+=("!device_add usb-storage,id=u$k,bus=xhci.0,drive=s$k" "?nachtraeglich" "/bin/busybox sh /bin/wechsel.sh schreiben $k"
+    "/bin/busybox sleep 4" "!device_del u$k" "?abgezogen - ausgehaengt" "/bin/busybox sh /bin/wechsel.sh weg $k")
+done
+# the first one again: a new disk with the files of before
+steps+=("!device_add usb-storage,id=u3,bus=xhci.0,drive=sfat" "?nachtraeglich" "/bin/busybox sh /bin/wechsel.sh lesen fat" "/bin/busybox sleep 4")
+MONITOR="$T/mon" QARGS="$Q" SMP="${SMP:-2}" MEM=1024 WAIT="${WAIT:-60}" timeout 900 python3 tools/kern-test/qtest.py "$T/esp.img" "${steps[@]}" > "$LOG" 2>&1 || true
+fail=0
+want() { grep -aq -- "^$1" "$LOG" && echo "ok    $2" || { echo "FAIL  $2"; fail=1; }; }
+for k in fat ext4; do
+  want "GESCHRIEBEN $k" "$k: put in after the start, mounted and written"
+  want "BELEGT $k" "$k: umount refused while a file is open"
+  want "AUSGEHAENGT $k" "$k: umount"
+  want "KEIN-ORT $k" "$k: no file in memory where the drive was"
+  want "WIEDER $k inhalt $k" "$k: mounted again with its file"
+  want "WEG $k" "$k: pulled out, gone from /proc/mounts"
+  want "FEHLER-STATT-SPEICHER $k" "$k: writing after that is an error"
+done
+want "DA fat inhalt fat zweite" "put in again: its files are there"
+grep -aq "FALSCH" "$LOG" && { echo "FAIL  $(grep -a FALSCH "$LOG" | head -3)"; fail=1; }
+fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n" || { echo "FAIL  fsck.fat -n"; tail -5 "$T/f1"; fail=1; }
+# (no journal replay first: after a quiet moment the kernel has emptied it)
+e2fsck -fn "$T/ext4.img" > "$T/f2" 2>&1 && echo "ok    e2fsck -fn" || { echo "FAIL  e2fsck -fn"; tail -5 "$T/f2"; fail=1; }
+[ "$(debugfs -R 'cat /zweite.txt' "$T/ext4.img" 2>/dev/null)" = zweite ] || { echo "FAIL  the ext4 stick's file on the host"; fail=1; }
+grep -aqiE "kernel panic|PANIK" "$LOG" && { echo "FAIL  kernel panic"; fail=1; }
+[ $fail = 0 ] && echo "STICK-WECHSEL: ALLES OK" || { echo "--- log (end) ---"; tail -60 "$LOG"; }
+exit $fail
