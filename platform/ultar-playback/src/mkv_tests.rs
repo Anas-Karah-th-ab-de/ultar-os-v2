@@ -1,8 +1,10 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use crate::source::Bytes;
+use crate::text::{Line, Track};
 use crate::video::tests::brighter_each;
 use crate::video::VideoStream;
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 
 /// `ffmpeg`: the pictures of `bframes.mp4`, an Arabic `S_TEXT/UTF8` and an English

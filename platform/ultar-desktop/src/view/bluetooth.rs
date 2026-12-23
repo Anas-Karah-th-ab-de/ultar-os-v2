@@ -122,9 +122,9 @@ pub fn page(view: &mut View, card: NodeId, d: &Desktop) -> Result<(), UiError> {
         view.ui
             .add(card, Progress::new(Label::key("desk.bt.searching")))?;
     }
-    let devices = order(&d.svc.bt_devices);
+    let devices = order(&d.svc.bt_found.devices);
     if devices.is_empty() {
-        let key = match (scanning, d.svc.bt_searched) {
+        let key = match (scanning, d.svc.bt_found.searched) {
             (true, _) => "desk.bt.searching",
             (false, true) => "desk.bt.not_found",
             (false, false) => "desk.bt.none",
