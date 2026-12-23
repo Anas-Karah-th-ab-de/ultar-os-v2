@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Answer, Ask, Reach, ACT_KEY};
 use ultar_bus::messages::launcher::{InstanceState, Role, Start, StartReply};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, Topic};
@@ -21,9 +21,9 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card",
            "agent.operating"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "settings.get", "sysdialog.authenticate", "launcher.start",
+call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "launcher.start",
         "office.tools", "office.read", "office.change"]
 
 [[rule]]
@@ -43,6 +43,10 @@ subscribe = ["agent.operating"]
 [[rule]]
 identity = "app.settings"
 subscribe = ["agent.reach"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 pub const PLACE: &str = "files://documents/a.docx";
@@ -124,7 +128,7 @@ pub fn start_office(dir: &Path, socket: &Path, idle_s: u64, time_ms: u64) -> Dae
 pub fn serve_model(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if let Ok(ask) = request.decode::<Complete>() {
+        if let Ok(ask) = ultar_svckit::testkit::completion_asked(&request) {
             s.prompts.lock().unwrap().push(ask.prompt);
             let mut script = s.script.lock().unwrap();
             let text = if script.is_empty() {
@@ -235,6 +239,7 @@ pub fn bench(tag: &str, installed: bool, idle_s: u64, time_ms: u64) -> Bench {
         "--state",
         state_dir.to_str().unwrap(),
     ];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let b = Bench {
         shell: world.client("system.shell"),

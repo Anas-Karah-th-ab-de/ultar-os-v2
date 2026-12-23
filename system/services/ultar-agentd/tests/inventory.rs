@@ -46,7 +46,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 81] = [
+const LINES: [Line; 83] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_show", &[("app", "updates")], C("launcher.start")),
@@ -166,6 +166,7 @@ const LINES: [Line; 81] = [
         C("settings.set"),
     ),
     ("network_status", &[], T("net.state")),
+    ("web_lookup", &[("words", "x")], C("web.lookup")),
     ("wifi", &[("on", "true")], C("net.set_wifi")),
     ("bluetooth", &[("on", "true")], C("bluetooth.set")),
     ("airplane", &[("on", "true")], C("net.set_airplane")),
@@ -209,6 +210,7 @@ const LINES: [Line; 81] = [
         &[("place", PDF), ("words", "x")],
         C("pdf.look"),
     ),
+    ("find_documents", &[("words", "x")], C("pdf.find")),
     (
         "sheet_write",
         &[("place", XLSX), ("range", "A1"), ("values", "[[1]]")],

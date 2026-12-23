@@ -113,6 +113,7 @@ fn without_the_log_service_the_helper_changes_nothing() {
     // a log socket nobody listens on
     let gone = world.dir.join("gone.sock");
     let args = ["--log-socket", gone.to_str().unwrap()];
+    world.person_in_front(Some("amal"));
     let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let shell = world.client("system.shell");
     let reach = shell.subscribe::<Reach>().unwrap();

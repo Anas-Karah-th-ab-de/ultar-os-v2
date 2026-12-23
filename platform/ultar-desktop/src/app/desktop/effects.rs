@@ -66,6 +66,12 @@ impl DesktopApp {
         self.rebuild(outcome)
     }
 
+    /// Asks for the clipboard's text for the helper's tab "Selection" (OFFEN-PLAN 5.2a).
+    fn read_passage(&mut self) -> Result<(), AppError> {
+        self.host.read_clipboard()?;
+        Ok(())
+    }
+
     fn run_effect(&mut self, effect: &Effect) -> Result<(), AppError> {
         match effect {
             Effect::Launch { app, open } => {
@@ -113,6 +119,7 @@ impl DesktopApp {
                     })?;
                 }
             }
+            Effect::ReadPassage => self.read_passage()?,
             Effect::Service(call) => self.service(call),
             Effect::Layout(index) => {
                 self.host
@@ -219,10 +226,7 @@ impl DesktopApp {
             Ok(Answer::Helper(answer)) => {
                 // asked in the helper's sheet: the answer goes there, and into a
                 // notification only when the sheet was closed meanwhile
-                let asked = match call {
-                    Call::AskHelper(text, _) => text.as_str(),
-                    _ => "",
-                };
+                let asked = call.asked().unwrap_or_default();
                 let taken = d.overview.helper.answer(asked, answer.clone());
                 if taken && d.open == Open::Helper {
                     return;
@@ -236,11 +240,8 @@ impl DesktopApp {
                 };
                 d.notes.post_said(SHELL, title, answer.text, now);
             }
-            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::AskHelper(..)) => {
-                let asked = match call {
-                    Call::AskHelper(text, _) => text.as_str(),
-                    _ => "",
-                };
+            Ok(Answer::NotDone) | Err(_) if call.asked().is_some() => {
+                let asked = call.asked().unwrap_or_default();
                 if d.overview.helper.failed(asked) && d.open == Open::Helper {
                     return;
                 }

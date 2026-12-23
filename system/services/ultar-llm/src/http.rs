@@ -536,6 +536,7 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
     let mut started = false;
     let begun = std::time::Instant::now();
     let mut model = String::new();
+    let mut told = std::time::Instant::now();
     let chunk = |model: &str, delta: Value, finish: Value| -> String {
         let c = if chat {
             json!({"index": 0, "delta": delta, "finish_reason": finish})
@@ -582,8 +583,16 @@ fn completion(h: &Handle, w: &mut dyn Conn, b: &Value, chat: bool) {
                 }
                 let _ = w.flush();
             }
-            // Zwischenruf beim Einlesen des Prompts („bist du noch da?“): nichts zu schreiben
-            Event::Text(t) if t.is_empty() => {}
+            // Zwischenruf beim Einlesen des Prompts („bist du noch da?“): kommt er oft, läuft oben keine
+            // Wartezeit ab – die Kommentarzeile dann hier, sonst fiele ein fortgegangener Fragender nicht auf
+            Event::Text(t) if t.is_empty() => {
+                if told.elapsed() >= ALIVE {
+                    told = std::time::Instant::now();
+                    if w.write_all(b": \n\n").is_err() || w.flush().is_err() {
+                        return;
+                    }
+                }
+            }
             Event::Text(t) => {
                 // Schreibfehler = Nutzer hat abgebrochen → rx fallen lassen, Arbeits-Thread bricht ab
                 if w.write_all(chunk(&model, json!({"content": t}), Value::Null).as_bytes())

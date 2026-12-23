@@ -298,6 +298,18 @@ pub struct Dual {
     pub at_start: bool,
 }
 
+/// "Send to ▸" asked for from the desktop: the targets as a menu on the item.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Offer {
+    /// Not asked for, or answered.
+    #[default]
+    No,
+    /// Asked for; the menu opens as soon as there is a target.
+    Wanted,
+    /// The menu is open.
+    Open,
+}
+
 /// What the window follows or answers outside itself.
 #[derive(Debug, Default)]
 pub struct Outside {
@@ -312,6 +324,8 @@ pub struct Outside {
     /// The paired devices a file can be sent to right now (`mesh.state`: paired,
     /// connected, keeping files) – the submenu of "Send to device".
     pub devices: Vec<crate::service::Device>,
+    /// The desktop asked for "Send to ▸" of the selected item.
+    pub offer: Offer,
     /// The separated areas, "show all data" and the shares (`crate::outer`).
     pub outer: crate::outer::Outer,
 }

@@ -30,6 +30,8 @@ pub mod chrome;
 pub mod engine;
 pub mod filter;
 pub mod ipc;
+#[cfg(all(feature = "tor", feature = "bus"))]
+pub mod lookup;
 pub mod media;
 pub mod model;
 pub mod privacy;

@@ -106,6 +106,8 @@ pub enum Call {
     OfferCancel(u64),
     /// `agent.ask`: the helper does or answers this, meant as the tab says.
     AskHelper(String, ultar_bus::messages::agent::AskMode),
+    /// `agent.ask` about a passage: the request, and the passage as data of its own.
+    AskPassage(String, String),
     /// `agent.cancel`: the helper stops what it is doing (Esc, "Stop").
     StopHelper,
     /// `model.install {id}`: install the helper's language model (the model-pack service
@@ -135,7 +137,16 @@ impl Call {
                 | Call::SetVpn(..)
                 | Call::MeshSend(..)
                 | Call::AskHelper(..)
+                | Call::AskPassage(..)
         )
+    }
+
+    /// The words of a request to the helper (`None`: another call).
+    pub fn asked(&self) -> Option<&str> {
+        match self {
+            Call::AskHelper(asked, _) | Call::AskPassage(asked, _) => Some(asked),
+            _ => None,
+        }
     }
 }
 

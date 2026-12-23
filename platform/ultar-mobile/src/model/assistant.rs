@@ -2,6 +2,7 @@
 //! packs as the model-pack service reports them (`model.state`), the size the person chose, and
 //! "Later". Installing asks in the system dialog of the model-pack service.
 
+use ultar_bus::messages::agent::Progress;
 use ultar_bus::messages::model::{Fit, ModelState, Pack, Phase};
 
 /// The card's state.
@@ -28,6 +29,8 @@ pub struct Question {
     pub text: String,
     /// The person sent it.
     pub sent: bool,
+    /// What the helper says so far, while its model still writes (OFFEN-PLAN 5.1b).
+    pub saying: Option<String>,
     /// The helper's answer (`Some(None)`: it could not be asked).
     pub answer: Option<Option<String>>,
 }
@@ -40,6 +43,18 @@ impl Question {
             text,
             ..Question::default()
         }
+    }
+
+    /// The helper moved on; `false` when nothing asked here waits for it.
+    pub fn progress(&mut self, progress: Progress) -> bool {
+        if !self.sent || self.answer.is_some() {
+            return false;
+        }
+        self.saying = match progress {
+            Progress::Saying(words) => Some(words),
+            Progress::Step(_) | Progress::Waiting(_) => None,
+        };
+        true
     }
 }
 

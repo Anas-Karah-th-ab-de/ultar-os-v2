@@ -21,6 +21,12 @@ pub fn not_of(uid: u32) -> Vec<(u32, String)> {
         .collect()
 }
 
+/// The user the process `pid` runs as (`None`: there is no such process, or it cannot be seen).
+pub fn user_of(pid: u32) -> Option<u32> {
+    let meta = std::fs::metadata(format!("/proc/{pid}")).ok()?;
+    Some(std::os::unix::fs::MetadataExt::uid(&meta))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -33,5 +39,7 @@ mod tests {
         assert!(listed(crate::uid().wrapping_add(1)));
         let all = not_of(crate::uid().wrapping_add(1));
         assert!(all.iter().any(|(pid, name)| *pid == me && !name.is_empty()));
+        assert_eq!(user_of(me), Some(crate::uid()));
+        assert_eq!(user_of(u32::MAX), None);
     }
 }

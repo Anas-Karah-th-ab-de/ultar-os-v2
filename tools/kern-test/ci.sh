@@ -132,6 +132,8 @@
 #       a restart, memory and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
 #   7a. the app launcher runs apps as their own users in their cells, a malicious app stays in its cell
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
+#   7a2. the helper reads and changes documents through the apps' services in their cells, changes only after a
+#       yes (helfer-e2e.sh, HELFER: ALLES OK),
 #   7b. the display and account services under the service manager (svc-e2e.sh, SVC: ALLES OK),
 #   7b2. every page of the Settings app on the real settings service (settings-e2e.sh, SETTINGS: ALLES OK),
 #   7c. the system services behind the desktop shell (dienste-e2e.sh, DIENSTE: ALLES OK); in /proc/ultar/rechte
@@ -734,6 +736,7 @@ done
 IMG=out/ultar-kern-esp.img bash tools/kern-test/init-e2e.sh || gate_failed
 # The app launcher: apps in cells with their own users, groups and permissions; a malicious app.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/launcher-e2e.sh || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/helfer-e2e.sh || gate_failed # the helper and the document apps in their cells
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users;
 # locked with Super+L and unlocked with the test password through the virtual keyboard (DESKTOP: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh || gate_failed

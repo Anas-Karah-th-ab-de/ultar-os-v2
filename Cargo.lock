@@ -9767,6 +9767,7 @@ dependencies = [
  "ultar-pick",
  "ultar-pkg",
  "ultar-service",
+ "ultar-svckit",
  "ultar-sys",
 ]
 
@@ -10117,6 +10118,8 @@ dependencies = [
 name = "ultar-pdf"
 version = "0.9.10"
 dependencies = [
+ "serde",
+ "serde_json",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",

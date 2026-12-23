@@ -91,6 +91,19 @@ impl Grants {
         self.once.remove(id);
     }
 
+    /// The apps allowed "always", sorted.
+    pub fn always(&self) -> Vec<String> {
+        self.always.iter().cloned().collect()
+    }
+
+    /// The person takes the camera of `id` back. `false`: no launcher id, or it could not be
+    /// written down – the app has it no more now, but would again after a restart.
+    pub fn forget(&mut self, id: &str) -> bool {
+        self.once.remove(id);
+        let kept = self.always.remove(id);
+        id_ok(id) && (!kept || self.save().is_ok())
+    }
+
     /// Writes "always" whole (a new file, then renamed over the old one).
     fn save(&self) -> std::io::Result<()> {
         let Some(file) = self.file.as_deref() else {
@@ -142,6 +155,25 @@ mod tests {
         assert!(read.allows("camera") && read.allows("web") && !read.allows("../x"));
         assert!(!read.allows("A"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn what_was_taken_back_stays_taken_back() {
+        let dir = std::env::temp_dir().join(format!("camerad-forget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("apps");
+        let mut g = Grants::load(Some(file.clone()));
+        g.decide("camera", Some(Decision::AllowAlways));
+        g.decide("scanner", Some(Decision::AllowAlways));
+        g.decide("web", Some(Decision::AllowOnce));
+        assert_eq!(g.always(), ["camera", "scanner"]);
+        assert!(g.forget("camera") && g.forget("web") && g.forget("never-asked"));
+        assert!(!g.allows("camera") && !g.allows("web") && g.allows("scanner"));
+        assert_eq!(Grants::load(Some(file)).always(), ["scanner"]);
+        assert!(!g.forget("../x"));
+        // it cannot be written down: said, and gone at least for now
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!g.forget("scanner") && !g.allows("scanner"));
     }
 
     #[test]

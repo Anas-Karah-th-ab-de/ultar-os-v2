@@ -275,6 +275,9 @@ fn show<E: WebEngine>(
         // a page's file field: the Files window chooses, the file comes open (launcher.pick)
         let picker = ultar_pick::Picker::connect(Some(&socket), "browser");
         browser = browser
+            .with_reporter(Box::new(ultar_web::app::activity::BusReporter::new(
+                socket.clone(),
+            )))
             .with_asker(Box::new(ultar_web::app::ask::BusAsker::new(socket)))
             .with_files(Box::new(ultar_web::app::page_ui::PickedFiles(picker)));
     }
@@ -295,6 +298,10 @@ fn show<E: WebEngine>(
 }
 
 fn main() -> ExitCode {
+    // looking something up for the helper instead of the window (manifest `[service]`)
+    if ultar_bus::doc_service::wanted() {
+        return ultar_web::lookup::main(std::env::args().skip(1));
+    }
     let Some(args) = parse() else {
         let _ = writeln!(std::io::stderr(), "usage: ultar-web [ADDRESS] [--socket PATH] [--engine PROGRAM] [--profile DIR] [--downloads DIR] [--filter FILE] [--lang ar|en|de] [--light] [--private] [--dpad] [--direct]");
         return ExitCode::from(2);

@@ -120,3 +120,16 @@ fn the_bluetooth_devices_and_their_battery_are_for_the_shell_and_settings_only()
         assert!(!policy.may_call(&id(who), "sysdialog", "bt_pair"), "{who}");
     }
 }
+
+/// The camera "always" of a system app (OFFEN-PLAN 7.10a) is listed and taken back in Settings
+/// only; an app never changes its own or another's answer.
+#[test]
+fn only_settings_takes_the_camera_back() {
+    let policy = policy();
+    for method in ["apps", "forget"] {
+        assert!(policy.may_call(&id("app.settings"), "camera", method));
+        for other in ["app.camera", "app.files", "system.shell", "system.agentd"] {
+            assert!(!policy.may_call(&id(other), "camera", method), "{other}");
+        }
+    }
+}

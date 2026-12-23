@@ -216,6 +216,7 @@ pub mod update;
 pub mod voice;
 pub mod volumes;
 pub mod vpn;
+pub mod web_lookup;
 
 #[cfg(test)]
 mod tests {

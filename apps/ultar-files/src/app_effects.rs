@@ -7,7 +7,7 @@ use crate::fs::copy::Cancel;
 use crate::fs::undo::Undo;
 use crate::fs::{free_name, AreaId, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg};
-use crate::model::{Dialog, JobKind, Notice};
+use crate::model::{Dialog, JobKind, Notice, Offer};
 use crate::service::bus::STORE;
 use crate::service::PortError;
 use crate::update;
@@ -82,6 +82,7 @@ impl App {
             UriAction::Rename => Command::Rename,
             UriAction::Trash => Command::Trash,
             UriAction::Properties => Command::Properties,
+            UriAction::Send => Command::SendToDevice,
         };
         let item = self.state.folder.clone();
         if let (Some(parent), Some(name)) = (item.parent(), item.name()) {
@@ -92,6 +93,11 @@ impl App {
                 return Vec::new();
             }
             self.state.selected = vec![name];
+        }
+        // nothing is sent by an address: Files shows the targets, the person chooses
+        if action == UriAction::Send {
+            self.state.outside.offer = Offer::Wanted;
+            return Vec::new();
         }
         update::command(&mut self.state, cmd)
     }

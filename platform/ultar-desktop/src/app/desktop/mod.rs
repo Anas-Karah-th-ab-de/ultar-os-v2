@@ -141,6 +141,7 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
         d.overview.history.clear();
     }
     d.places.shortcuts = crate::model::places::load(state, user);
+    d.overview.helper.figure_at = crate::model::figure::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
     }
@@ -444,6 +445,7 @@ impl DesktopApp {
             }
             HostEvent::Resized(id, _) if id == self.bar => self.resized()?,
             HostEvent::Compositor(e) => self.compositor(e)?,
+            HostEvent::Clipboard(text) => self.shell.on_passage(&text),
             _ => Outcome::none(),
         };
         self.shell.opened_at(before, control);

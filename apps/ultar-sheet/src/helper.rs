@@ -21,6 +21,7 @@ pub const ACTIONS: Actions = Actions {
     app: SHEET,
     look,
     change: Some(change),
+    find: None,
 };
 
 /// Parts of an `.xlsx` the workbook model does not keep: with one of them in the file, the

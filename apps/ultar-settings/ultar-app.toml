@@ -28,6 +28,7 @@ schemes      = ["settings"]
 # display.*: display names/modes, show numbers, look for displays.
 # update.*: firmware updates on the drivers page.
 # account.*: the Ultar account page (§12.1) and the users.
+# camera.apps, camera.forget: taking back an "Always" for the camera (OFFEN-PLAN 7.10a).
 # net.*, vpn.*, bluetooth.*, audio.*, power.*: the Network, Bluetooth, Sound pages and the energy state.
 # launcher.*: the Apps page (installed apps, their permissions, taking one back).
 # volumes.*: how full the storage and the mounted drives are (Storage page).
@@ -39,6 +40,6 @@ schemes      = ["settings"]
 # agent.*, sysdialog.memory_forget, folders.*, llmcloud.*, model.*, voice.*: the helper's pages (memory, flows,
 # watched folders, models, voice); mesh.*: paired devices; ssh.*: developer access; foreign.*: apps from
 # other systems; modem.imei: the About page.
-bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "power.*", "launcher.*", "volumes.*", "modem.summary", "modem.imei",
+bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "camera.apps", "camera.forget", "power.*", "launcher.*", "volumes.*", "modem.summary", "modem.imei",
                "agent.*", "sysdialog.memory_forget", "folders.*", "llmcloud.*", "model.*", "voice.*", "mesh.*", "ssh.*", "foreign.*"]
 files       = ["documents", "home", "downloads", "media:pictures", "desktop"]

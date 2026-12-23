@@ -30,9 +30,9 @@ identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card",
            "agent.operating"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "settings.get", "sysdialog.authenticate", "launcher.start",
+call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "launcher.start",
         "appbuilder.check_project", "appbuilder.build_package", "appbuilder.install_package",
         "appbuilder.app_start", "appbuilder.app_change"]
 
@@ -53,6 +53,10 @@ subscribe = ["agent.operating"]
 [[rule]]
 identity = "app.settings"
 subscribe = ["agent.reach"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 const PROJECT: &str = "files://documents/Apps/notes";
@@ -168,6 +172,7 @@ fn bench(tag: &str, there: bool) -> (Bench, Arc<Mutex<Vec<String>>>) {
         "--state",
         state_dir.to_str().unwrap(),
     ];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let b = Bench {
         shell: world.client("system.shell"),
