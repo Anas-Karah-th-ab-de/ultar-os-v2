@@ -35,6 +35,8 @@ const DATA: &str = "/data/lebenslauf";
 /// The administrator's socket of the system's bus (`rootfs/etc/ultar/services/bus.toml`).
 const BUS: &str = "/run/ultar/bus/system.sock";
 const UPDATE: &str = "/usr/bin/uupdate";
+/// Sectors decrypted at a time (a multiple of the 16 data sectors of a checksum group).
+const PIECE: u64 = 4096;
 /// Files written, and their sizes in turn (bytes).
 const FILES: usize = 48;
 const SIZES: [usize; 6] = [0, 1, 4095, 65_536, 262_147, 1_500_001];
@@ -240,26 +242,43 @@ fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(
     image.read_exact_at(&mut head, base).map_err(text)?;
     let integ = ultar_luks::pruefsumme::oeffnen(&key, &head).ok_or("no head for this key")?;
     let sectors = ultar_luks::Sectors::from_key(&key);
-    let mut out = File::create(out).map_err(text)?;
-    let mut buf = vec![0u8; 1 << 20];
-    let mut lba = 0;
     let end = integ.sektoren().min(bytes / 512);
-    while lba < end {
-        let n = (end - lba).min(2048);
-        let part = &mut buf[..n as usize * 512];
-        integ
-            .lesen(
-                &mut Segment(&image, base),
-                &ultar_luks::pruefsumme::Xts(&sectors),
-                lba,
-                part,
-                &mut [],
-            )
-            .map_err(|e| format!("sector {lba}: {e:?}"))?;
-        out.write_all(part).map_err(text)?;
-        lba += n;
-    }
-    Ok(())
+    let out = File::create(out).map_err(text)?;
+    out.set_len(end * 512).map_err(text)?;
+    // a device's partition has hundreds of GiB, most of them never written: several readers, and zeros
+    // stay holes in the file
+    let next = std::sync::atomic::AtomicU64::new(0);
+    let reader = || -> Result<(), String> {
+        let mut buf = vec![0u8; PIECE as usize * 512];
+        let mut scratch = vec![0u8; ultar_integritaet::platz_lesen(0, PIECE)];
+        loop {
+            let lba = next.fetch_add(PIECE, std::sync::atomic::Ordering::Relaxed);
+            if lba >= end {
+                return Ok(());
+            }
+            let part = &mut buf[..(end - lba).min(PIECE) as usize * 512];
+            let mut seg = Segment(&image, base);
+            integ
+                .lesen(
+                    &mut seg,
+                    &ultar_luks::pruefsumme::Xts(&sectors),
+                    lba,
+                    part,
+                    &mut scratch,
+                )
+                .map_err(|e| format!("sector {lba}: {e:?}"))?;
+            if part.iter().any(|b| *b != 0) {
+                out.write_all_at(part, lba * 512).map_err(text)?;
+            }
+        }
+    };
+    std::thread::scope(|s| {
+        let readers: Vec<_> = (0..8).map(|_| s.spawn(reader)).collect();
+        readers
+            .into_iter()
+            .map(|r| r.join().unwrap_or_else(|_| Err("reader ended".to_owned())))
+            .collect()
+    })
 }
 
 fn main() -> ExitCode {
