@@ -7,7 +7,8 @@
    festschreiben, Sektor für Sektor. Je Zustand: ein Abbruch vor einem Eintrag des Protokolls; alles bis zum letzten
    Flush davor steht auf der Platte, von jedem Sektor danach eine zufällige der möglichen Fassungen (fester Startwert).
    Geprüft wird, dass die Datenpartition ganz lesbar ist (jede Marke passt: `ultar-luks decrypt`), und was e2fsck sagt.
-   Umgebung: SAAT=1, BEHALTEN=<Datei> (der letzte Zustand bleibt dort liegen, zum Starten)."""
+   Umgebung: SAAT=1, BEHALTEN=<Datei> (ein Zustand bleibt dort liegen, zum Starten: einer mit halb
+   geschriebenem Superblock, sonst der letzte)."""
 import os, random, re, shutil, struct, subprocess, sys
 
 vorher, log, d, luks, kennwort, anfang, nutzbar = sys.argv[1:8]
@@ -39,7 +40,7 @@ shutil.copyfile(vorher, fest)
 groesse = os.path.getsize(vorher)
 # die Abbrüche: gleichmäßig über das Protokoll, dazu die dichtesten Stellen (viele Schreibbefehle seit dem letzten Flush)
 stellen = sorted(set(rnd.sample(range(1, len(eintraege) + 1), min(zahl, len(eintraege)))))
-unlesbar = unsauber = kaputt = 0
+unlesbar = unsauber = kaputt = zerrissen = 0
 arten = {}
 offen = {}      # Sektor -> mögliche Fassungen nach dem letzten Flush
 i = 0
@@ -78,6 +79,15 @@ with open(fest, "r+b", buffering=0) as f:
         r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
         if r.returncode:
             unsauber += 1
+            # „+“ in den Bitmap-Unterschieden: benutzt, aber als frei vermerkt (könnte zweimal vergeben werden)
+            if re.search(r"bitmap differences:.*\+", r.stdout):
+                arten["GEFÄHRLICH: benutzt, aber frei vermerkt"] = arten.get("GEFÄHRLICH: benutzt, aber frei vermerkt", 0) + 1
+            if "superblock\nis corrupt" in r.stdout + r.stderr or "Bad magic" in r.stdout + r.stderr or "checksum" in r.stdout + r.stderr:
+                # der Superblock (1024 Byte) endete zwischen seinen zwei Sektoren: der Kern öffnet ihn trotzdem (dieser
+                # Zustand wird zum Starten aufgehoben), Linux braucht einmal die Sicherung in Gruppe 1
+                zerrissen += 1
+                shutil.copyfile(zustand, os.path.join(d, "zerrissen.img"))
+                subprocess.run(["e2fsck", "-fy", "-b", "8193", "-B", "1024", klar], capture_output=True)
             for z in {re.sub(r"[0-9]+", "N", z.split("  ")[0].split(":")[0]) for z in r.stdout.splitlines()
                       if re.search(r"Fix|Clear|Connect|bitmap diff|count wrong", z)}:
                 arten[z.strip()[:90]] = arten.get(z.strip()[:90], 0) + 1
@@ -90,9 +100,10 @@ with open(fest, "r+b", buffering=0) as f:
                 kaputt += 1
                 print(f"KAPUTT    {wo}: e2fsck -y stellt das Dateisystem nicht her: {r.stdout.strip()[-300:]}")
 if os.environ.get("BEHALTEN"):
-    shutil.copyfile(zustand, os.environ["BEHALTEN"])
+    z = os.path.join(d, "zerrissen.img")
+    shutil.copyfile(z if os.path.exists(z) else zustand, os.environ["BEHALTEN"])
 for z, k in sorted(arten.items(), key=lambda x: -x[1]):
     print(f"  e2fsck {k:3}x {z}")
 print(f"STROMAUSFALL: {len(stellen)} Zustände, {unlesbar} mit unlesbarem Sektor, {unsauber} mit e2fsck-Befund, "
-      f"{kaputt} nicht herstellbar")
+      f"{zerrissen} davon Superblock halb geschrieben, {kaputt} nicht herstellbar")
 sys.exit(1 if unlesbar or kaputt else 0)

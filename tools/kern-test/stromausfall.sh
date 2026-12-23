@@ -14,7 +14,7 @@ PASS="kern-test-passwort"
 RUSTFLAGS="-C target-feature=+crt-static" cargo build --release -q --target x86_64-unknown-linux-gnu -p ultar-luks
 TOOL=${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release/ultar-luks
 mkdir "$W/tree"; for i in $(seq 1 20); do head -c $((i * 3000)) /dev/urandom > "$W/tree/alt$i"; done
-mke2fs -q -t ext4 -d "$W/tree" "$W/plain.img" 48M
+mke2fs -q -t ext4 -b 1024 -d "$W/tree" "$W/plain.img" 48M
 truncate -s 72M "$W/luks.img"
 echo "$PASS" | "$TOOL" format "$W/luks.img" "$W/plain.img" --test --pruefsumme
 python3 tools/kern-test/gptimg.py "$W/disk.img" "ultar-data:linux:$W/luks.img"
