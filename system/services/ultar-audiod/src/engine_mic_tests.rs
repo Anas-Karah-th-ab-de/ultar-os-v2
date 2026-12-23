@@ -423,8 +423,9 @@ fn the_master_switch_ends_recordings_and_a_call_sends_silence() {
     assert!(!r.events.iter().any(chunk), "nothing for the bus");
     let nobody = |e: &Event| matches!(e, Event::Mic(u) if u.is_empty());
     assert!(r.events.iter().any(nobody), "the mark goes out");
-    let again = r.connect("system.voiced", capture(16_000, 1));
-    assert!(matches!(again, Err(ConnectError::Refused(Status::Denied))));
+    let again = r.connect("system.voiced", capture(16_000, 1)).err();
+    let denied = matches!(again, Some(ConnectError::Refused(Status::Denied)));
+    assert!(denied, "{again:?}");
     // on again: the call has the microphone, without what was said meanwhile
     r.eng.set_mic_on(true);
     heard.clear();
