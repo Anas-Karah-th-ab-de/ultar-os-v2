@@ -8,6 +8,8 @@
 # the target found by its old ultar-data, a second foreign disk untouched).
 # G1=1 with FERN=1: the same on the disks of the test device (another system's NVMe first, the old Ultar NVMe second,
 # the medium a USB stick with a further FAT partition) with the spec of the device check: data encrypted, TPM.
+# FEHLT=1 with FERN=1: the spec asks for a partition no disk has. The installer says so on the console, in ultar-fern.log
+# on the medium and on step 1; Ctrl+Alt+Del restarts; started again, Cancel restarts too. No disk is written.
 # Verdict line: "INSTALLER: ALLES OK".
 # BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd, ultar-devd-seat, ultar-compositor,
 # ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs.
@@ -144,7 +146,9 @@ SPEC
 s = open("tools/geraet-lebenszyklus/vorbereiten.py").read()
 print(eval(re.search(r"^SPEC = (\(.*?\))$", s, re.M | re.S).group(1)).format(pw=sys.argv[1]).replace("user = pruefer", "user = anas"), end="")' "$INSTALL_PW" >"$W/fern.conf"
   fi
+  [ "${FEHLT:-0}" = 1 ] && sed -i 's/^require = .*/require = gibt-es-nicht/' "$W/fern.conf"
   mcopy -i "$W/install.fat" "$W/fern.conf" ::/ultar-fern.conf
+  printf '%4096s' '' | mcopy -i "$W/install.fat" - ::/ultar-fern.log
 fi
 truncate -s 64M "$W/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
@@ -178,7 +182,7 @@ if [ "${FERN:-0}" = 1 ]; then
 fi
 PREFIX="${KEEP_LOG:-$W}/installer-e2e"
 # a refused system call of a filtered service (installer, first start; plan 5.6) fails the run
-LOGS=("$PREFIX-install.log" "$PREFIX-first.log")
+LOGS=("$PREFIX-install.log" "$PREFIX-first.log" "$PREFIX-again.log")
 if out=$(SMP="${SMP:-2}" timeout 3600 python3 tools/kern-test/installer-e2e.py "$W/medium.img" "$W/target.raw" "$PREFIX") \
   && ! grep -aqs "\[filter\].*verweigert" "${LOGS[@]}"; then
   echo "$out"; echo "INSTALLER: ALLES OK"

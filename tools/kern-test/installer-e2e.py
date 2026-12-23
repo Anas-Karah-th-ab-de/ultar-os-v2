@@ -24,7 +24,9 @@ Environment: SMP (2), MEM (1024), WAIT (seconds per phase, 900), USER_NAME (anas
 FERN=<other disk>: remote installation – the medium carries ultar-fern.conf (installer-e2e.sh writes it), no key is
 pressed; the installer installs onto the target (which holds an old ultar-data) by itself and restarts; <other disk>
 (a second, foreign disk) stays unchanged. Its data is not encrypted (the spec installs plain), so the first start
-does not check the TPM sealing."""
+does not check the TPM sealing.
+FEHLT=1 with FERN: the spec cannot be carried out (installer-e2e.sh) – the reason, the log on the medium and the two
+ways out (Ctrl+Alt+Del, Cancel) are checked instead of an installation."""
 import os, re, select, shutil, socket, subprocess, sys, tempfile, time
 
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
@@ -338,7 +340,73 @@ def remote(medium, target, other, prefix, tpm):
         vm.end()
     if sha(other) != before:
         return "the other disk was changed"
+    text = fern_log(medium)
+    if "\ninstalled: " not in text or "\nwriting\n" not in text:
+        return "ultar-fern.log on the medium does not tell of the installation: " + repr(text[-300:])
     return spec_left(medium)
+
+
+def fern_log(medium):
+    """ultar-fern.log on the medium's first partition, without the spaces it is filled up with."""
+    first = 0
+    with open(medium, "rb") as f:
+        f.seek(1024)
+        first = int.from_bytes(f.read(128)[32:40], "little")
+    r = subprocess.run(["mtype", "-i", f"{medium}@@{first * 512}", "::/ultar-fern.log"], capture_output=True)
+    return "\n".join(x.rstrip() for x in r.stdout.decode(errors="replace").splitlines() if x.strip()) + "\n"
+
+
+def ends_in_order(vm, mark):
+    """The machine restarts through the service manager (QEMU: -no-reboot)."""
+    end = time.time() + WAIT
+    while time.time() < end and vm.p.poll() is None:
+        vm.pump(0.5)
+    while vm.pump(0.1):
+        pass
+    if vm.p.poll() is None:
+        return "the machine did not restart"
+    return None if re.search(rb"halt Reboot", vm.buf[mark:]) else "no ordered restart"
+
+
+def refused(medium, target, other, prefix, tpm):
+    """FEHLT: nothing is installed, the person learns why and gets out of the installer twice."""
+    before = sha(other), sha(target)
+    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")] if G1 else [(medium, "ahci"), (target, "nvme"), (other, "nvme")]
+    for log, reason, way in (("install", "no offered disk holds", "Ctrl+Alt+Del"), ("again", "password missing", "Cancel")):
+        vm = Vm(disks, f"{prefix}-{log}.log", tpm)
+        d = Driver(vm)
+        try:
+            failed = vm.wait_for(re.compile(rb"\[installer-ui\] remote: failed: ([^\n]*)\n"), WAIT)
+            if not failed or reason.encode() not in failed.group(1):
+                return f"{way}: not the expected reason: {failed and failed.group(1)}"
+            if not vm.wait_for(REPORT, WAIT):
+                return "the graphical installer did not open after the failure"
+            vm.rest(5)
+            vm.monitor(f"screendump {prefix}-{log}.ppm")
+            mark = len(vm.buf)
+            if way == "Cancel":
+                if not d.focus("Cancel"):
+                    return "Tab does not reach Cancel"
+                d.press("ret", settle=5)
+                if not d.focus("CancelYes"):
+                    return "Tab does not reach the dialog's Cancel"
+                vm.monitor(f"sendkey ret {HOLD_MS}")
+            else:
+                vm.monitor(f"sendkey ctrl-alt-delete {HOLD_MS}")
+            err = ends_in_order(vm, mark)
+            if err:
+                return f"{way}: {err}"
+        finally:
+            vm.end()
+        text = fern_log(medium)
+        if reason not in text:
+            return f"ultar-fern.log does not give the reason ({reason}): {text[-300:]!r}"
+    if text.count("--- start") != 2:
+        return "ultar-fern.log does not hold both starts"
+    if (sha(other), sha(target)) != before:
+        return "a disk was changed"
+    with open(medium, "rb") as f:
+        return "the password of the spec is still on the medium (N-16)" if PASSWORD.encode() in f.read() else None
 
 
 def spec_left(medium):
@@ -409,6 +477,11 @@ def main():
     tpm = tempfile.mkdtemp(prefix="ultar-inst-tpm-")
     t0 = time.time()
     fern = os.environ.get("FERN")
+    if fern and os.environ.get("FEHLT") == "1":
+        err = refused(medium, target, fern, prefix, tpm)
+        print(f"INSTALLER-E2E: FEHLER ({err})" if err else f"INSTALLER-E2E: OK (refused spec: reason on console and medium, "
+              f"Ctrl+Alt+Del and Cancel restart, disks unchanged, {time.time() - t0:.0f} s)")
+        return 1 if err else 0
     err = remote(medium, target, fern, prefix, tpm) if fern else install(medium, target, prefix, tpm)
     if err:
         print(f"INSTALLER-E2E: FEHLER (installation: {err}; log {prefix}-install.log)")

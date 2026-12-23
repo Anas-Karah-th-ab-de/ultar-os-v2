@@ -20,7 +20,7 @@ use ultar_ui::widgets::{Toast, Tone};
 /// How the installer ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Exit {
-    /// Cancelled (or "try"): back to the live session; nothing was written.
+    /// Cancelled: nothing was written; the caller restarts the machine (the medium has no other session).
     Cancelled,
     /// Installed; restart into the new system.
     Restart,
@@ -101,6 +101,16 @@ impl InstallerApp {
     /// How the installer ended, once it did.
     pub fn exit(&self) -> Option<Exit> {
         self.exit
+    }
+
+    /// The window's close request: the same question as "Cancel installation" – the installer is the only
+    /// window of its session, closing it without one left an empty screen (device G1, 2026-12-23).
+    pub fn ask_cancel(&mut self) -> Result<(), UiError> {
+        if self.model.wizard.step >= Step::Install || self.model.cancel_dialog {
+            return Ok(());
+        }
+        self.model.cancel_dialog = true;
+        self.rebuild()
     }
 
     /// The confirmed installation, once (the caller writes it).

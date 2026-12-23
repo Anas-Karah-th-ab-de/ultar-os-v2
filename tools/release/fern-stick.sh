@@ -2,7 +2,9 @@
 # Prepares an installation medium (stick or image) for the remote installation, or takes the spec off again
 # (docs/integration/installer-boot.md, "Remote installation"):
 #   fern-stick.sh put    MEDIUM SPEC   copies SPEC as \ultar-fern.conf onto the medium's ULTAR-INSTALL partition
-#   fern-stick.sh remove MEDIUM        deletes it (the spec holds a password in clear text: remove it afterwards)
+#                                      and an empty ultar-fern.log beside it, which the installer fills in
+#   fern-stick.sh log    MEDIUM        prints that log: how the remote installation went, or why it did not
+#   fern-stick.sh remove MEDIUM        deletes both (the spec holds a password in clear text: remove it afterwards)
 #   fern-stick.sh show   MEDIUM        prints the spec without the password line
 # Started from such a medium, ultar-installer-ui (installer.toml --auto ultar-fern.conf) installs from the spec without
 # a screen and restarts. The spec must name `require` (a partition the target holds now, e.g. ultar-data) – the
@@ -20,7 +22,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 what=${1:-}; medium=${2:-}
-[ -n "$what" ] && [ -n "$medium" ] || { sed -n 2,19p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ -n "$what" ] && [ -n "$medium" ] || { sed -n 2,21p "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 off=$(python3 - "$medium" <<'PY'
 import struct, sys
 with open(sys.argv[1], "rb") as f:
@@ -41,13 +43,18 @@ case "$what" in
     spec=${3:?spec file}
     grep -q '^ *require *= *[^ ]' "$spec" || { echo "fern-stick: the spec has no require = <partition> – refused"; exit 1; }
     mcopy -o -i "$medium@@$off" "$spec" ::/ultar-fern.conf
+    # the kernel writes a file of ULTAR-INSTALL only at its own length: the log needs its room beforehand
+    printf '%4096s' '' | mcopy -o -i "$medium@@$off" - ::/ultar-fern.log
     sync
     echo "FERN-STICK: spec on $medium (ULTAR-INSTALL)" ;;
   remove)
     mdel -i "$medium@@$off" ::/ultar-fern.conf 2>/dev/null || true
+    mdel -i "$medium@@$off" ::/ultar-fern.log 2>/dev/null || true
     sync
     echo "FERN-STICK: no spec on $medium" ;;
   show)
     mtype -i "$medium@@$off" ::/ultar-fern.conf | grep -v '^ *password' ;;
-  *) echo "fern-stick: put|remove|show"; exit 2 ;;
+  log)
+    mtype -i "$medium@@$off" ::/ultar-fern.log | sed 's/ *$//' | grep . || echo "FERN-STICK: log empty (the installer has not run)" ;;
+  *) echo "fern-stick: put|log|remove|show"; exit 2 ;;
 esac

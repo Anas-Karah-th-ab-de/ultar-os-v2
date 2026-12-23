@@ -36,6 +36,19 @@ def hole(z, phase):
     return out
 
 
+def fernbericht(z):
+    """Was der Installer in ultar-fern.log neben die Spec geschrieben hat (dort steht auch, warum nichts lief)."""
+    ziel = os.path.join(g.ABLAGE, "ultar-fern.log")
+    try:
+        g.fat(z, "mcopy", "-n", "-o", "::/ultar-fern.log", ziel, stick="ULTAR-INSTALL")
+        with open(ziel, encoding="utf-8", errors="replace") as f:
+            zeilen = [x.strip() for x in f if x.strip()]
+    except Abbruch as e:
+        zeilen = [str(e)]
+    for x in zeilen or ["leer: der Installer hat die Spec nicht verarbeitet"]:
+        protokoll(f"note  Installer: {x}")
+
+
 def installiert(z, neu):
     ziel, _ = g.waechter(z)
     t = g.gpt(ziel)
@@ -108,6 +121,7 @@ def werte(name):
     n, tab = z["fassung"], g.slottabelle(ziel)
     text, kern = hole(z, name)
     if name in ("installieren", "reparieren"):
+        fernbericht(z)
         installiert(z, name == "installieren")
     elif name == "erststart":
         s = lief(z, text, "a", n)

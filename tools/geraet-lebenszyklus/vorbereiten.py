@@ -110,6 +110,8 @@ def stick_schreiben(z, abbild, spec):
         g.lauf("blockdev", "--rereadpt", stick, ok=False)
         g.lauf("udevadm", "settle", ok=False)
     kopieren(z, spec, "::/ultar-fern.conf", stick="ULTAR-INSTALL")
+    # Platz für den Bericht des Installers: der Kern schreibt auf ULTAR-INSTALL nur in gleicher Länge
+    kopieren(z, " " * 4096, "::/ultar-fern.log", stick="ULTAR-INSTALL")
     protokoll(f"STICK {abbild} geschrieben und zurückgelesen ({h.hexdigest()[:16]}…)")
     g.eintrag_setzen(z, stick, g.gpt(stick)["ULTAR-INSTALL"][0][2])
 

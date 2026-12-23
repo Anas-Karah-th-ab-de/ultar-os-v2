@@ -217,7 +217,12 @@ fn cancel_dialog(cx: &mut Cx<'_>, root: NodeId) -> Result<(), UiError> {
         Dialog::new(k("installer.cancel.title")).flex(Flex::column().gap(Space::S16)),
     )?;
     cx.view.dialog = Some(dialog);
-    muted(cx.ui, dialog, k("installer.cancel.text"))?;
+    let text = if cx.model.written {
+        "installer.cancel.text.written"
+    } else {
+        "installer.cancel.text"
+    };
+    muted(cx.ui, dialog, k(text))?;
     let row = cx.ui.add(
         dialog,
         Flex::row()
