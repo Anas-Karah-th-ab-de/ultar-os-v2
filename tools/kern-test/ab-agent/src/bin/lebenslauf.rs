@@ -333,7 +333,9 @@ fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(
             match whole {
                 Ok(()) => {}
                 Err(ultar_integritaet::Fehler::Manipuliert(_)) => {
-                    bad.extend(block_by_block(&integ, &image, base, &xts, lba, part).map_err(text)?);
+                    bad.extend(
+                        block_by_block(&integ, &image, base, &xts, lba, part).map_err(text)?,
+                    );
                 }
                 Err(e) => return Err(format!("sector {lba}: {e:?}")),
             }
