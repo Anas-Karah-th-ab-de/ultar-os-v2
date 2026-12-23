@@ -6,13 +6,17 @@
 //! uverity-mk conf   --image <file> [--offset <bytes>] --out <verity.conf>       the verity.conf to sign
 //! uverity-mk embed  --image <file> [--offset <bytes>] --sig <verity.sig>        puts the signature into the header
 //! uverity-mk check  --image <file> [--offset <bytes>] [--length <bytes>] [--lab] [--record-root <hex>] [--floor <n>]
+//!                   [--root <hex>: this root of the start chain instead of the built-in ones, for tests]
 //!                   the kernel's start decision, then every data block against the tree
 //! uverity-mk sign-lab --image <file> [--offset <bytes>] --key <secret>          laboratory: seal + embed in one step
+//! uverity-mk sign   --image <file> [--offset <bytes>] --key <secret|ext:name> [--cert <file>]
+//!                   signs the verity.conf and puts the signature into the header: with --cert the form UVR2 (--key is the
+//!                   subkey the certificate of the offline root names, role system), without it the form UVR1
 //! uverity-mk kern-sign  --image <file> [--part <name>] --role kernel|rescue --version <n> --key <secret|ext:name> [--cert <file>]
 //!                   start-image signature (kernsig, UKS2) behind the PE image; a plain file is cut to image + trailer.
 //!                   With --cert, --key is the subkey that certificate names; without, the key certifies itself
 //!                   (root = subkey, the role asked for, every version: laboratory, or the root itself)
-//! uverity-mk kern-cert --root <secret|ext:name> --sub <64 hex | secret file | ext:name> --roles kernel,rescue --from <n> --until <n> --out <file>
+//! uverity-mk kern-cert --root <secret|ext:name> --sub <64 hex | secret file | ext:name> --roles kernel,rescue|system --from <n> --until <n> --out <file>
 //!                   (ext:<name>: a key of the signer program in ULTAR_SIGNER – a key service, docs/integration/delivery.md)
 //!                   the 128-byte certificate (UKC1) by which a root allows a subkey roles and versions
 //! uverity-mk kern-keygen --out <secret file>                                   a new key (0600); prints public key and id
@@ -264,6 +268,29 @@ fn sign_lab(a: &Args) -> Result<(), String> {
     put_sig(&mut f, off, &sig)
 }
 
+/// `sign`: the release's signature over the image's `verity.conf`, embedded.
+fn sign_conf(a: &Args) -> Result<String, String> {
+    let (mut f, off) = open(a, true)?;
+    let key = signing_key(a.get("--key").ok_or("--key missing")?)?;
+    let (_, region) = locate(&mut f, off)?;
+    let (c, _) = header_conf(&region)?;
+    let version = conf::parse(&c).ok_or("verity.conf unusable")?.rollback_index;
+    let (sig, form) = if a.get("--cert").is_some() {
+        let cert = kern_cert_for(a, kernsig::Role::System, version, &key)?;
+        (sign::seal_cert_with(&c, &cert, |m| key.sign(m)), "UVR2")
+    } else {
+        (sign::seal_with(&c, &key.public(), |m| key.sign(m)), "UVR1")
+    };
+    let sig = sig
+        .map_err(|e| e.to_string())?
+        .ok_or("verity.conf too long")?;
+    put_sig(&mut f, off, &sig)?;
+    Ok(format!(
+        "verity.conf signed: {form}, version {version}, key {}",
+        hex::encode(&kernsig::key_id(&key.public()))
+    ))
+}
+
 /// The start image's region: (file, offset, length). A plain file (no `--part`/`--offset`) is the
 /// whole file; a partition of a disk image is the partition.
 fn kern_region(a: &Args, write: bool) -> Result<(File, u64, u64, bool), String> {
@@ -278,7 +305,9 @@ fn kern_region(a: &Args, write: bool) -> Result<(File, u64, u64, bool), String> 
 
 fn kern_role(a: &Args) -> Result<kernsig::Role, String> {
     let name = a.get("--role").ok_or("--role kernel|rescue missing")?;
-    kernsig::Role::from_name(name).ok_or_else(|| format!("--role {name}: kernel or rescue"))
+    kernsig::Role::from_name(name)
+        .filter(|r| *r != kernsig::Role::System)
+        .ok_or_else(|| format!("--role {name}: kernel or rescue"))
 }
 
 /// The certificate for `kern-sign`: `--cert <file>` (it must name the subkey `key` and allow
@@ -354,7 +383,8 @@ fn sub_public(arg: &str) -> Result<[u8; 32], String> {
 }
 
 fn roles_text(mask: u8) -> String {
-    let names: Vec<&str> = [kernsig::Role::Kernel, kernsig::Role::Rescue]
+    use kernsig::Role::{Kernel, Rescue, System};
+    let names: Vec<&str> = [Kernel, Rescue, System]
         .into_iter()
         .filter(|r| mask & r.bit() != 0)
         .map(kernsig::Role::name)
@@ -367,7 +397,7 @@ fn kern_cert(a: &Args) -> Result<String, String> {
     let sub = sub_public(a.get("--sub").ok_or("--sub missing")?)?;
     let list = a.get("--roles").ok_or("--roles missing")?;
     let roles =
-        kerncert::roles_from_names(list).ok_or("--roles: kernel, rescue or kernel,rescue")?;
+        kerncert::roles_from_names(list).ok_or("--roles: kernel, rescue, kernel,rescue or system")?;
     let from = a.num("--from")?.ok_or("--from missing")?;
     let until = a.num("--until")?.ok_or("--until missing")?;
     if from > until {
@@ -489,6 +519,14 @@ fn check(a: &Args) -> Result<String, String> {
         None => None,
     };
     let keys = sign::trusted_keys(a.flag("--lab"));
+    let mut roots = kernsig::Keys::builtin(a.flag("--lab"));
+    // the chain test with throw-away keys (tools/release/test-wurzel.sh): another root than the built-in ones
+    if let Some(root) = a.get("--root") {
+        roots = kernsig::Keys::empty();
+        if !roots.add_text(root) {
+            return Err("--root: 64 hex digits".into());
+        }
+    }
     let facts = Facts {
         lab: a.flag("--lab"),
         data_bytes: d,
@@ -497,6 +535,7 @@ fn check(a: &Args) -> Result<String, String> {
         record_root,
         floor: Ok(a.num("--floor")?.unwrap_or(0)),
         keys: &keys,
+        roots: roots.as_slice(),
     };
     let c = match policy::decide(&facts) {
         Decision::Refused(r) => return Err(format!("start refused: {}", r.text())),
@@ -548,6 +587,7 @@ fn main() -> ExitCode {
         "conf" => conf_out(&a),
         "embed" => embed(&a),
         "sign-lab" => sign_lab(&a),
+        "sign" => sign_conf(&a).map(|s| println!("{s}")),
         "part" => (|| {
             let path = a.get("--image").ok_or("--image missing")?;
             let mut f = File::open(path).map_err(|e| format!("{path}: {e}"))?;
