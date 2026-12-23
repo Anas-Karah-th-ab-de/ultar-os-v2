@@ -407,3 +407,32 @@ fn endpoint_bell_rings_for_a_request_and_for_the_end() {
     );
     assert!(matches!(endpoint.try_recv(), Err(BusError::Closed)));
 }
+
+/// A person takes minutes over a choice (`launcher.pick`) while other calls go unanswered: the
+/// broker forgets those, and the choice still arrives (OFFEN-PLAN 2.6a).
+#[test]
+fn a_call_a_person_answers_outlives_the_purge_of_forgotten_ones() {
+    let config = ultar_bus::BrokerConfig {
+        pending_ttl: Duration::ZERO,
+        ..Default::default()
+    };
+    let (_broker, path) = common::start("asking", Policy::allow_all(), config);
+    let service = client(&path, "launcher");
+    let launcher = service.register("launcher").unwrap();
+    let mute = service.register("mute").unwrap();
+    let app = client(&path, "app");
+    let asking = thread::spawn(move || app.request::<_, String>("launcher", "pick", &(), WAIT));
+    let request = launcher.recv().unwrap();
+    // more calls nobody answers than the broker keeps before it looks for expired ones, twice
+    // with the pause between two looks
+    let other = client(&path, "other");
+    for _ in 0..2 {
+        for _ in 0..300 {
+            let _ = other.request::<_, ()>("mute", "x", &(), Duration::from_micros(1));
+        }
+        thread::sleep(Duration::from_millis(1100));
+    }
+    request.reply_raw(&"gewählt").unwrap();
+    assert_eq!(asking.join().unwrap().unwrap(), "gewählt");
+    drop(mute);
+}
