@@ -482,8 +482,10 @@ and which is therefore a mandatory argument; the run raises it for good by one. 
 image files, the TPM by swtpm and `efibootmgr` by a log line, and installs with `ultar-install-headless`; `lsblk`,
 `/dev/tpmrm0` and `ultar-installer-ui --auto` are not covered by it. **Runs on G1 (2026-12-23):** the first two
 ended in `installieren`: everything was written, but the check after it met block marks of an earlier use of the disk
-(`ultar-integritaet`, OFFEN-PLAN 7.35 i; in QEMU only with a used disk, `USED=1 installer-e2e.sh`). The third (package of
-fefe7f11e) passed `installieren` and `erststart` (6 checks each) and failed in `update` after 84 MiB of the bundle (7.35 m).
+(`ultar-integritaet`, OFFEN-PLAN 7.35 i; in QEMU only with a used disk, `USED=1 installer-e2e.sh`). The third and
+fourth failed in `update` after 84 MiB of the bundle (7.35 m). **The fifth (package 9014 of 4f9594c70, Secure Boot off) passed
+all twelve phases, 64 checks: `GERAET-LEBENSZYKLUS: ALLES OK`** (2026-12-24). One check of `abschluss` was corrected and run again on
+the same disk: copies of the reserved descriptor blocks (inode 7) are never written and do not count as content.
 
 ## Open
 
