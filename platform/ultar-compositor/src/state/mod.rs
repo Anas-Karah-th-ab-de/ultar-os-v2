@@ -35,6 +35,7 @@ mod tags;
 mod text;
 mod transfer;
 mod visual;
+mod window;
 mod windows;
 mod workspaces;
 
@@ -50,7 +51,7 @@ pub use session::{Grant, Session, INDICATOR_MS};
 pub use shell::ShellSession;
 pub use transfer::Transfers;
 pub use visual::Visual;
-pub use windows::Window;
+pub use window::Window;
 pub use workspaces::{fit as thumbnail_fit, Workspaces};
 
 use crate::config::Config;

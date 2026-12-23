@@ -79,8 +79,8 @@ pub mod wire;
 #[cfg(feature = "fuzzing")]
 pub use broker::fuzzing;
 pub use broker::{
-    Broker, BrokerBuilder, BrokerConfig, BrokerEvent, BrokerObserver, BrokerStats, Needs,
-    Operation, SocketAccess,
+    Broker, BrokerBuilder, BrokerConfig, BrokerEvent, BrokerObserver, BrokerStats, HeldLimits,
+    Needs, Operation, SocketAccess,
 };
 pub use client::{
     Client, ClientOptions, IncomingRequest, Kept, RawEvent, ServiceEndpoint, Subscription,
