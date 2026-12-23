@@ -50,6 +50,9 @@ fn my_uid() -> u32 {
 struct Seen {
     screen: Option<Screen>,
     dnd: bool,
+    /// How many apps the home screen has, and whether there is a torch.
+    apps: usize,
+    torch: bool,
     shell: Vec<(Click, Rect)>,
     lock: Vec<(Click, Rect)>,
     field: Option<Rect>,
@@ -113,7 +116,9 @@ impl World {
         std::mem::forget(broker);
         let stop = Arc::new(AtomicBool::new(false));
         let starts = Arc::new(Mutex::new(Vec::new()));
-        services(&bus, &stop, &starts);
+        if tag != "lateservices" {
+            services(&bus, &stop, &starts);
+        }
         if tag != "lateauth" {
             auth(&bus, &stop, tag != "noaccount");
         }
@@ -150,6 +155,8 @@ impl World {
                 let mut s = seen.lock().unwrap();
                 s.screen = Some(app.model.screen);
                 s.dnd = app.model.quick.is_on(Toggle::Dnd);
+                s.apps = app.model.launcher.apps.len();
+                s.torch = app.model.hardware.torch;
                 s.recents = app.model.recents.clone();
                 s.shell = SHELL_CLICKS
                     .iter()
@@ -392,6 +399,20 @@ fn the_shell_shows_its_bars_and_home_and_every_tap_works() {
     w.tap(&Click::Back, false);
     w.until("home after back", |w| w.screen() == Some(Screen::Home));
     an_apps_window_follows_the_shell(&mut w);
+}
+
+/// The shell and the services start together: what a late service has to say is asked again.
+#[test]
+fn services_that_start_after_the_shell_are_asked_again() {
+    let mut w = World::new("lateservices");
+    w.spawn_shell();
+    w.until("home", |w| w.screen() == Some(Screen::Home));
+    assert!(!w.seen.lock().unwrap().torch);
+    services(&w.bus, &w.stop, &w.starts);
+    w.until("the launcher's apps and the torch", |w| {
+        let seen = w.seen.lock().unwrap();
+        seen.apps == 5 && seen.torch
+    });
 }
 
 /// An app's window: it shows in the recent apps; home puts it away; its icon brings it back.

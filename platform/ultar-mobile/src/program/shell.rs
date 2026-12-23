@@ -85,8 +85,7 @@ impl ShellProgram {
         let mut link = options.bus.as_deref().and_then(Link::connect);
         if let Some(link) = link.as_mut() {
             link.start_theme(theme);
-            link.load(&mut model, &tr);
-            link.report_display(&mut model, host.client.outputs());
+            link.load(&mut model, &tr, host.client.outputs());
         }
         let offset = zone_offset(link.as_ref().map_or(super::tz::DEFAULT, Link::zone));
         model.now = local_now(offset);

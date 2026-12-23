@@ -122,7 +122,7 @@ auf der sicheren Antwort. Texte unter `mobile.dialog.*` (gleicher Wortlaut wie `
 | Ansicht | `src/view/` | ein Baum je Bildschirm, in Teilen (Statusleiste, Navigationsleiste, Inhalt); nur `ultar-ui`; Punktmatrix-Uhr in `clock.rs` |
 | Flächen | `src/program/shown.rs` | Baum und Bedeutung seiner Knoten: ein Tippen, während dessen der Baum neu gebaut wird, geht auf dasselbe Bedienelement über |
 | Klicks | `src/click.rs`, `src/app.rs` | was jeder Knoten bedeutet; Eingabe → Modell → Wirkungen (`Effect`) |
-| Programme | `src/program/` | Compositor und Bus: `shell.rs`, `lock.rs`, `dialog.rs`, `bus.rs`, `bus_map.rs`, `lock_bus.rs`, `dialog_bus.rs` |
+| Programme | `src/program/` | Compositor und Bus: `shell.rs`, `lock.rs`, `dialog.rs`, `bus.rs`, `bus_load.rs` (Fragen beim Start; ein Dienst, der noch fehlt, wird erneut gefragt), `bus_map.rs`, `lock_bus.rs`, `dialog_bus.rs` |
 | Systemdialoge | `src/dialog/` | Blatt (`sheet.rs`), Angebot eines anderen Geräts (`handoff.rs`), übrige Fragen (`questions.rs`); `choose` = was ein Tipp für den gemeinsamen Dialogzustand bedeutet |
 
 ## Prüfung
