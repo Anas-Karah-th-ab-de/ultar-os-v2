@@ -32,6 +32,7 @@ grep -aq "CRYPTTEST: ALLES OK" "$W/log" || { echo "FAIL  CRYPTTEST"; grep -a "FE
 grep -aqiE "kernel panic|PANIK" "$W/log" && { echo "FAIL  kernel panic"; fail=1; }
 dd if="$W/disk.img" of="$W/luks.img" bs=512 skip=2048 count=$(( $(stat -c %s "$W/luks.img") / 512 )) conv=notrunc status=none
 printf '%s' "$PASS" | sudo -n cryptsetup open --key-file=- "$W/luks.img" ultar-crypt-t
+sudo -n e2fsck -y -E journal_only /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
 sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || { echo "FAIL  e2fsck in the volume"; sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t 2>&1 | tail -8; fail=1; }
 sudo -n debugfs -R "cat /neu.txt" /dev/mapper/ultar-crypt-t 2>/dev/null | grep -q "verschluesselt" || { echo "FAIL  the kernel's file is not in the volume"; fail=1; }
 sudo -n cryptsetup close ultar-crypt-t

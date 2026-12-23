@@ -43,6 +43,7 @@ fstype() { case $1 in fat) echo vfat ;; *) echo "$1" ;; esac; }
 fsck_all() { # what
   fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n $1" || { echo "FAIL  fsck.fat -n $1"; tail -8 "$T/f1"; fail=1; }
   fsck.exfat -n "$T/exfat.img" > "$T/f2" 2>&1 && echo "ok    fsck.exfat -n $1" || { echo "FAIL  fsck.exfat -n $1"; tail -8 "$T/f2"; fail=1; }
+  e2fsck -y -E journal_only "$T/ext4.img" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
   e2fsck -fn "$T/ext4.img" > "$T/f3" 2>&1 && echo "ok    e2fsck -fn $1" || { echo "FAIL  e2fsck -fn $1"; tail -8 "$T/f3"; fail=1; }
 }
 fsck_all "after writing"

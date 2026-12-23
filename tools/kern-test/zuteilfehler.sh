@@ -69,6 +69,7 @@ if command -v mke2fs >/dev/null && command -v debugfs >/dev/null && command -v e
     timeout 120 python3 tools/kern-test/qtest.py "$IMG" "zuteilfehler ${ZUTEIL_EXT4:-6 21} /bin/zuteiltest 60 still datei /data/voll" \
     "zuteilfehler 0 1 /bin/zuteiltest 1 still datei /data/voll" > "$L2" 2>&1 || true
   dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
+  e2fsck -y -E journal_only "$D" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
   [ -z "${ZUTEIL_DISK:-}" ] || cp "$D" "$ZUTEIL_DISK"   # keep the file system for a look with debugfs
   ok2=1
   [ "$(grep -ac '^ZUTEILTEST: ALLES OK' "$L2" || true)" = 2 ] || { echo "FAIL  ZUTEILTEST on ext4"; grep -aE "^(FEHLER|ZUTEILTEST|\[zuteilfehler\])" "$L2" | tail -20; ok2=0; }

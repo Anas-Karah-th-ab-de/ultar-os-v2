@@ -425,17 +425,20 @@ impl Ext4 {
                 self.set_recover(&mut b[sbo..sbo + 1024], true);
             }
             let list: Vec<(u64, &[u8])> = t.blocks.iter().map(|(b, d)| (*b, d.as_slice())).collect();
-            let body = l.format.body(l.sup.sequence, &list);
+            // the commit block's place is emptied with the body: only its first sector is written later,
+            // so a cut leaves it there or not, never half beside what stood there before
+            let mut body = l.format.body(l.sup.sequence, &list);
+            body.resize(need as usize * self.bs as usize, 0);
             let commit = l.format.commit(l.sup.sequence, super::now_secs());
-            let body_at = l.place(l.head, need - 1).ok_or(WRITE_FAILED)?;
+            let body_at = l.place(l.head, need).ok_or(WRITE_FAILED)?;
             let commit_at = l.place(l.sup.after(l.head, need - 1), 1).ok_or(WRITE_FAILED)?;
-            (body, commit, body_at, commit_at)
+            (body, commit, body_at, commit_at[0].0)
         };
         self.write_runs_at(&body_at, &body)?;
         // body and data first; this also makes the changes before this one durable
         self.flush_disk()?;
         self.durable();
-        self.write_runs_at(&commit_at, &commit)?;
+        wr(self.disk, self.lba(commit_at, 1).ok_or(WRITE_FAILED)?, &commit[..512]).ok_or(WRITE_FAILED)?;
         let full = {
             let mut log = self.log.lock();
             let l = log.as_mut().ok_or(WRITE_FAILED)?;

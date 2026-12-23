@@ -2,7 +2,8 @@
 # Power cut on /data with checksums (OFFEN-PLAN 7.34 c): the kernel works on an encrypted data partition with
 # marks behind an NVMe controller with a volatile write cache; QEMU logs every write and every flush
 # (blklogwrites). stromausfall.py then builds the states a power cut can leave – any selection of what was not
-# flushed – and every one must be readable to the last sector. Two of them are started again: every file
+# flushed – and every one must be readable to the last sector and, its journal replayed, without any finding of
+# e2fsck (OFFEN-PLAN 7.35 a). Two of them are started again: every file
 # reads, no block refused, and writing goes on.
 # ZUSTAENDE=60: number of states. KERN_ESP=<image>: another kernel (counter-check with an older one).
 # Needs: mke2fs, e2fsck, python3, QEMU with blklogwrites, the image from `IMG=1 scripts/build-kern.sh`.

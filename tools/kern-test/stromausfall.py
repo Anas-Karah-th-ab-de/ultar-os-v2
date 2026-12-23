@@ -6,7 +6,8 @@
    Eine Platte mit flüchtigem Schreibspeicher darf alles, was seit dem letzten Flush kam, in beliebiger Auswahl
    festschreiben, Sektor für Sektor. Je Zustand: ein Abbruch vor einem Eintrag des Protokolls; alles bis zum letzten
    Flush davor steht auf der Platte, von jedem Sektor danach eine zufällige der möglichen Fassungen (fester Startwert).
-   Geprüft wird, dass die Datenpartition ganz lesbar ist (jede Marke passt: `ultar-luks decrypt`), und was e2fsck sagt.
+   Geprüft wird, dass die Datenpartition ganz lesbar ist (jede Marke passt: `ultar-luks decrypt`) und dass e2fsck nach
+   dem Nachholen des Journals keinen einzigen Befund hat.
    Umgebung: SAAT=1, BEHALTEN=<Datei> (ein Zustand bleibt dort liegen, zum Starten: einer mit halb
    geschriebenem Superblock, sonst der letzte)."""
 import os, random, re, shutil, struct, subprocess, sys
@@ -40,7 +41,7 @@ shutil.copyfile(vorher, fest)
 groesse = os.path.getsize(vorher)
 # die Abbrüche: gleichmäßig über das Protokoll, dazu die dichtesten Stellen (viele Schreibbefehle seit dem letzten Flush)
 stellen = sorted(set(rnd.sample(range(1, len(eintraege) + 1), min(zahl, len(eintraege)))))
-unlesbar = unsauber = kaputt = zerrissen = 0
+unlesbar = unsauber = kaputt = zerrissen = nachgeholt = 0
 arten = {}
 offen = {}      # Sektor -> mögliche Fassungen nach dem letzten Flush
 i = 0
@@ -76,13 +77,16 @@ with open(fest, "r+b", buffering=0) as f:
             if unlesbar <= 5:
                 print(f"UNLESBAR  {wo}: {(r.stderr + r.stdout).decode(errors='replace').strip()[-160:]}")
             continue
+        # das Journal nachholen, wie es der Kern (und Linux) beim Einhängen tut; danach muss alles stimmen
+        j = subprocess.run(["e2fsck", "-y", "-E", "journal_only", klar], capture_output=True, text=True, errors="replace")
+        nachgeholt += "recovering journal" in j.stdout + j.stderr
         r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
-        if r.returncode:
+        if r.returncode or j.returncode > 1:
             unsauber += 1
             alles = r.stdout + r.stderr
             if re.search(r"superblock\s+is corrupt|Superblock checksum|superblock checksum|backup blocks", alles):
-                # der Superblock (1024 Byte) endete zwischen seinen zwei Sektoren: der Kern öffnet ihn trotzdem (dieser
-                # Zustand wird zum Starten aufgehoben), Linux braucht einmal die Sicherung in Gruppe 1
+                # der Superblock (1024 Byte) endete zwischen seinen zwei Sektoren (Kerne bis 23.12.2026): der Kern öffnet
+                # ihn trotzdem, Linux braucht einmal die Sicherung in Gruppe 1
                 zerrissen += 1
                 shutil.copyfile(zustand, os.path.join(d, "zerrissen.img"))
                 subprocess.run(["e2fsck", "-fy", "-b", "8193", "-B", "1024", klar], capture_output=True)
@@ -94,8 +98,7 @@ with open(fest, "r+b", buffering=0) as f:
             for z in {re.sub(r"[0-9]+", "N", z.split("  ")[0].split(":")[0]) for z in r.stdout.splitlines()
                       if re.search(r"Fix|Clear|Connect|bitmap diff|count wrong", z)}:
                 arten[z.strip()[:90]] = arten.get(z.strip()[:90], 0) + 1
-            # der Kern schreibt ext4 ohne Journal: Reste (belegte Blöcke ohne Besitzer) räumt e2fsck auf, im
-            # zweiten Durchgang auch, was der erste erst sichtbar machte
+            # wie schlimm: Reste (belegte Blöcke ohne Besitzer) räumt e2fsck auf, im zweiten Durchgang auch, was der erste erst sichtbar machte
             for _ in range(2):
                 subprocess.run(["e2fsck", "-fy", klar], capture_output=True)
             r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
@@ -108,5 +111,5 @@ if os.environ.get("BEHALTEN"):
 for z, k in sorted(arten.items(), key=lambda x: -x[1]):
     print(f"  e2fsck {k:3}x {z}")
 print(f"STROMAUSFALL: {len(stellen)} Zustände, {unlesbar} mit unlesbarem Sektor, {unsauber} mit e2fsck-Befund, "
-      f"{zerrissen} davon Superblock halb geschrieben, {kaputt} nicht herstellbar")
-sys.exit(1 if unlesbar or kaputt else 0)
+      f"{zerrissen} davon Superblock halb geschrieben, {kaputt} nicht herstellbar; {nachgeholt} mit offenem Journal")
+sys.exit(1 if unlesbar or unsauber or kaputt else 0)
