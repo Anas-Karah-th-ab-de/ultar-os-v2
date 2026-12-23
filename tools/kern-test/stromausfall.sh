@@ -56,7 +56,7 @@ OFF=$(echo "$PASS" | "$TOOL" check "$W/luks.img" | sed -n 's/^ok offset=//p')
 S=$(( ($(stat -c %s "$W/luks.img") - OFF) / 512 ))
 NUTZ=$(( (S - 1) / 17 * 16 * 512 ))
 BEHALTEN="$W/wieder.img" python3 tools/kern-test/stromausfall.py "$W/vorher.img" "$W/log.img" "$W" "$TOOL" "$PASS" "$SEG" "$NUTZ" \
-  "${ZUSTAENDE:-60}" || { echo "FAIL  STROMAUSFALL: a sector of /data is unreadable after a power cut"; exit 1; }
+  "${ZUSTAENDE:-60}" || { echo "FAIL  STROMAUSFALL: /data after a power cut (see above)"; exit 1; }
 # the machine starts again on such a state, twice
 for n in 1 2; do
   QARGS="-drive file=$W/wieder.img,if=none,id=c,format=raw -device nvme,drive=c,serial=strom" SMP=2 MEM=1024 WAIT=10 \

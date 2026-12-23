@@ -8,7 +8,7 @@
    Flush davor steht auf der Platte, von jedem Sektor danach eine zufällige der möglichen Fassungen (fester Startwert).
    Geprüft wird, dass die Datenpartition ganz lesbar ist (jede Marke passt: `ultar-luks decrypt`), und was e2fsck sagt.
    Umgebung: SAAT=1, BEHALTEN=<Datei> (der letzte Zustand bleibt dort liegen, zum Starten)."""
-import os, random, shutil, struct, subprocess, sys
+import os, random, re, shutil, struct, subprocess, sys
 
 vorher, log, d, luks, kennwort, anfang, nutzbar = sys.argv[1:8]
 anfang, nutzbar = int(anfang), int(nutzbar)
@@ -40,6 +40,7 @@ groesse = os.path.getsize(vorher)
 # die Abbrüche: gleichmäßig über das Protokoll, dazu die dichtesten Stellen (viele Schreibbefehle seit dem letzten Flush)
 stellen = sorted(set(rnd.sample(range(1, len(eintraege) + 1), min(zahl, len(eintraege)))))
 unlesbar = unsauber = kaputt = 0
+arten = {}
 offen = {}      # Sektor -> mögliche Fassungen nach dem letzten Flush
 i = 0
 with open(fest, "r+b", buffering=0) as f:
@@ -74,15 +75,24 @@ with open(fest, "r+b", buffering=0) as f:
             if unlesbar <= 5:
                 print(f"UNLESBAR  {wo}: {(r.stderr + r.stdout).decode(errors='replace').strip()[-160:]}")
             continue
-        if subprocess.run(["e2fsck", "-fn", klar], capture_output=True).returncode:
+        r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
+        if r.returncode:
             unsauber += 1
-            # der Kern schreibt ext4 ohne Journal: Reste (belegte Blöcke ohne Besitzer) räumt e2fsck auf
-            subprocess.run(["e2fsck", "-fy", klar], capture_output=True)
-            if subprocess.run(["e2fsck", "-fn", klar], capture_output=True).returncode:
+            for z in {re.sub(r"[0-9]+", "N", z.split("  ")[0].split(":")[0]) for z in r.stdout.splitlines()
+                      if re.search(r"Fix|Clear|Connect|bitmap diff|count wrong", z)}:
+                arten[z.strip()[:90]] = arten.get(z.strip()[:90], 0) + 1
+            # der Kern schreibt ext4 ohne Journal: Reste (belegte Blöcke ohne Besitzer) räumt e2fsck auf, im
+            # zweiten Durchgang auch, was der erste erst sichtbar machte
+            for _ in range(2):
+                subprocess.run(["e2fsck", "-fy", klar], capture_output=True)
+            r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
+            if r.returncode:
                 kaputt += 1
-                print(f"KAPUTT    {wo}: e2fsck -y stellt das Dateisystem nicht her")
+                print(f"KAPUTT    {wo}: e2fsck -y stellt das Dateisystem nicht her: {r.stdout.strip()[-300:]}")
 if os.environ.get("BEHALTEN"):
     shutil.copyfile(zustand, os.environ["BEHALTEN"])
+for z, k in sorted(arten.items(), key=lambda x: -x[1]):
+    print(f"  e2fsck {k:3}x {z}")
 print(f"STROMAUSFALL: {len(stellen)} Zustände, {unlesbar} mit unlesbarem Sektor, {unsauber} mit e2fsck-Befund, "
       f"{kaputt} nicht herstellbar")
 sys.exit(1 if unlesbar or kaputt else 0)
