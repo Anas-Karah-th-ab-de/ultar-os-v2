@@ -224,7 +224,8 @@ impl Format {
                     let sum = self.data_sum(sequence, &data[from..]);
                     put(&mut desc, o + 12, sum);
                 } else {
-                    let sum = if self.v2 { self.data_sum(sequence, &data[from..]) & 0xffff } else { 0 };
+                    let sum = self.data_sum(sequence, &data[from..]) & 0xffff;
+                    let sum = if self.v2 { sum } else { 0 };
                     put(&mut desc, o + 4, sum << 16 | flags);
                     if self.wide {
                         put(&mut desc, o + 8, (*block >> 32) as u32);
@@ -282,7 +283,11 @@ impl Format {
             }
             let low = u64::from(be32(b, o)?);
             let word = be32(b, o + 4)?;
-            let (flags, sum) = if self.v3 { (word, be32(b, o + 12)?) } else { (word & 0xffff, word >> 16) };
+            let (flags, sum) = if self.v3 {
+                (word, be32(b, o + 12)?)
+            } else {
+                (word & 0xffff, word >> 16)
+            };
             let high = if self.v3 || self.wide { u64::from(be32(b, o + 8)?) } else { 0 };
             out.push(Tag { block: high << 32 | low, flags, sum });
             o += self.tag_bytes();
@@ -307,7 +312,8 @@ impl Format {
                 let size = if self.wide { 8 } else { 4 };
                 let used = be32(b, 12)? as usize;
                 let list = b.get(16..used.min(self.bs))?;
-                Some(Record::Revoke(list.chunks_exact(size).map(|c| c.iter().fold(0u64, |v, x| v << 8 | u64::from(*x))).collect()))
+                let number = |c: &[u8]| c.iter().fold(0u64, |v, x| v << 8 | u64::from(*x));
+                Some(Record::Revoke(list.chunks_exact(size).map(number).collect()))
             }
             _ => None,
         }

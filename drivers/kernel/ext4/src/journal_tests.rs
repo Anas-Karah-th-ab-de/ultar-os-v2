@@ -30,7 +30,14 @@ fn block(n: u8) -> Vec<u8> {
 }
 
 /// Puts transaction `sequence` at journal block `at` (round the end); the block after it.
-fn write(s: &Super, log: &mut [Vec<u8>], at: u32, sequence: u32, blocks: &[(u64, &[u8])], commit: bool) -> u32 {
+fn write(
+    s: &Super,
+    log: &mut [Vec<u8>],
+    at: u32,
+    sequence: u32,
+    blocks: &[(u64, &[u8])],
+    commit: bool,
+) -> u32 {
     let f = s.format(crc);
     let mut all = f.body(sequence, blocks);
     if commit {
@@ -44,7 +51,10 @@ fn write(s: &Super, log: &mut [Vec<u8>], at: u32, sequence: u32, blocks: &[(u64,
     s.after(at, n)
 }
 
-fn run(s: &Super, log: &[Vec<u8>]) -> (Result<(u32, u64), Refused>, BTreeMap<u64, Vec<u8>>) {
+/// The answer of the replay and the blocks it wrote.
+type Replayed = (Result<(u32, u64), Refused>, BTreeMap<u64, Vec<u8>>);
+
+fn run(s: &Super, log: &[Vec<u8>]) -> Replayed {
     let mut home = BTreeMap::new();
     let r = replay(s, crc, &mut |b| log.get(b as usize).cloned(), &mut |b, d| {
         home.insert(b, d.to_vec());
@@ -64,11 +74,14 @@ fn committed_transactions_come_back_and_others_do_not() {
         let mut magic = block(3);
         magic[..4].copy_from_slice(&0xC03B_3998u32.to_be_bytes());
         let at = write(&s, &mut log, s.start, 7, &[(3, &block(1)), (far, &magic)], true);
-        let at = write(&s, &mut log, at, 8, &[(3, &block(2)), (4, &block(4)), (5, &block(5)), (6, &block(6))], true);
+        let second = [2, 4, 5, 6].map(block);
+        let list: Vec<(u64, &[u8])> = (3..).zip(second.iter().map(Vec::as_slice)).collect();
+        let at = write(&s, &mut log, at, 8, &list, true);
         write(&s, &mut log, at, 9, &[(3, &block(9))], false);
         let (r, home) = run(&s, &log);
         assert_eq!(r, Ok((9, 6)), "{incompat:#x}");
-        let want: BTreeMap<u64, Vec<u8>> = [(3, block(2)), (4, block(4)), (5, block(5)), (6, block(6)), (far, magic)].into();
+        let mut want: BTreeMap<u64, Vec<u8>> = (3..).zip(second).collect();
+        want.insert(far, magic);
         assert!(home == want, "{incompat:#x}");
     }
 }
@@ -79,7 +92,7 @@ fn a_transaction_with_several_descriptor_blocks_comes_back() {
     let s = Super { maxlen: 400, ..sup(0x12) };
     let mut log = vec![vec![0u8; BS]; 400];
     let all: Vec<Vec<u8>> = (0..200u8).map(block).collect();
-    let list: Vec<(u64, &[u8])> = all.iter().enumerate().map(|(i, b)| (1000 + i as u64, b.as_slice())).collect();
+    let list: Vec<(u64, &[u8])> = (1000..).zip(all.iter().map(Vec::as_slice)).collect();
     write(&s, &mut log, 30, 7, &list, true);
     let (r, home) = run(&s, &log);
     assert_eq!(r, Ok((8, 200)));

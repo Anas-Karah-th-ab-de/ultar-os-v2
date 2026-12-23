@@ -1,8 +1,8 @@
 //! FAT16 and FAT32: the volume, its dirty bit, and the changes a person makes on a stick.
 
 use crate::common::{
-    dos_time, flush, le16, le32, put32, read_bytes, read_chain, split, write_bytes, write_chain, Dev,
-    Error, R,
+    dos_time, flush, le16, le32, put32, read_bytes, read_chain, split, write_bytes, write_chain,
+    Dev, Error, R,
 };
 use crate::fat_dir::{long_entries, set_first, short_entry, Ent, Listing, DIR, FREE, MAX_SLOTS};
 use crate::grow::Growing;

@@ -33,7 +33,9 @@ fn content(i: usize) -> Vec<u8> {
 fn work(fs: &Ext4, rounds: usize) -> History {
     let mut h = History::new();
     let mut step = 0;
-    let mut note = |name: String, c: Option<Vec<u8>>, step: usize| h.entry(name).or_default().push((step, c));
+    let mut note = |name: String, c: Option<Vec<u8>>, step: usize| {
+        h.entry(name).or_default().push((step, c));
+    };
     fs.mkdir("ordner").unwrap();
     for i in 0..rounds {
         step += 1;
@@ -87,7 +89,11 @@ fn work(fs: &Ext4, rounds: usize) -> History {
 fn linux_finds_it_whole(img: &Path) -> Result<(), String> {
     let run = |args: &[&str]| {
         let o = Command::new("e2fsck").args(args).arg(img).output().expect("e2fsck");
-        (o.status.code().unwrap_or(99), String::from_utf8_lossy(&o.stdout).into_owned() + &String::from_utf8_lossy(&o.stderr))
+        let text = String::from_utf8_lossy(&o.stdout).into_owned();
+        (
+            o.status.code().unwrap_or(99),
+            text + &String::from_utf8_lossy(&o.stderr),
+        )
     };
     let (code, text) = run(&["-y", "-E", "journal_only"]);
     if code > 1 || text.contains("orrupt") || text.contains("nvalid") {
@@ -105,7 +111,8 @@ fn contents_fit(fs: &Ext4, h: &History, synced: usize, reached: usize) -> Result
         let there = fs.lookup(name).map(|(_, n)| fs.read(&n, 64 << 20));
         // the last content of the time before the sync, and everything begun since
         let from = all.iter().rposition(|v| v.0 < synced);
-        let mut may: Vec<Option<&Vec<u8>>> = all[from.unwrap_or(0)..].iter().filter(|v| v.0 <= reached).map(|v| v.1.as_ref()).collect();
+        let since = all[from.unwrap_or(0)..].iter().filter(|v| v.0 <= reached);
+        let mut may: Vec<Option<&Vec<u8>>> = since.map(|v| v.1.as_ref()).collect();
         if from.is_none() {
             may.push(None);
         }
@@ -115,7 +122,10 @@ fn contents_fit(fs: &Ext4, h: &History, synced: usize, reached: usize) -> Result
             may.push(Some(&empty));
         }
         if !may.contains(&there.as_ref()) {
-            return Err(format!("{name}: {:?} bytes fit nothing written since mark {synced}", there.map(|t| t.len())));
+            let len = there.map(|t| t.len());
+            return Err(format!(
+                "{name}: {len:?} bytes fit nothing written since mark {synced}"
+            ));
         }
     }
     Ok(())
@@ -153,7 +163,14 @@ struct Found {
 }
 
 /// `states` cuts at random places of the record of `rounds` rounds on `img`.
-fn cuts(dir: &Path, opts: &[&str], rounds: usize, states: usize, seed: u64, flushes: bool) -> Found {
+fn cuts(
+    dir: &Path,
+    opts: &[&str],
+    rounds: usize,
+    states: usize,
+    seed: u64,
+    flushes: bool,
+) -> Found {
     let img = mkfs(dir, opts, "24M", None);
     let before = std::fs::read(&img).unwrap();
     set_disk(before.clone());
