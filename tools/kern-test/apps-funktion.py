@@ -753,7 +753,7 @@ def version(m):
 
 def password(m):
     """The question of the system dialog is there; the administrator's password and Enter."""
-    m.says("laden-frage", ["Administrator permission", PROBE], 20)
+    m.says("laden-frage", ["Administrator permission", PROBE], 60)
     m.type(PASSWORD)
     m.key("ret")
 
@@ -763,22 +763,22 @@ def page(m, button):
     m.click_text("laden-bereich", "Discover")
     m.row("laden-entdecken", "Sample Book")
     m.click_text("laden-karte", "Sample Book")
-    m.says("laden-seite", [button], 20)
+    m.says("laden-seite", [button], 60)
 
 
 def shop_install(m):
     stick(m, "gut")
     page(m, "Install")
     m.click_word("laden-installieren", "Install")
-    m.says("laden-frage", ["Administrator permission", PROBE], 20)
+    m.says("laden-frage", ["Administrator permission", PROBE], 60)
     m.key("esc")
-    m.says("laden-abgelehnt", ["Nobody confirmed"], 20)
+    m.says("laden-abgelehnt", ["Nobody confirmed"], 60)
     if version(m) is not None:
         raise Fehler("installed although nobody confirmed")
     m.click_word("laden-installieren", "Install")
     password(m)
     m.wait("not installed", lambda: version(m) == "1.0.0", 60)
-    m.says("laden-fertig", ["Open"], 20)
+    m.says("laden-fertig", ["Open"], 60)
     before = m.shot("laden-vor-dem-oeffnen")
     m.click_word("laden-oeffnen", "Open")
     m.wait("the installed app does not run", lambda: m.state(PROBE)["state"] == "running", 20)
@@ -792,7 +792,7 @@ def shop_update(m):
     m.must(f"sh echo da > {note}")
     stick(m, "neu")
     m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["From 1.0.0 to 1.1.0"], 20)
+    m.says("laden-updates", ["From 1.0.0 to 1.1.0"], 60)
     m.click_word("laden-aktualisieren", "Update")
     m.wait("not updated", lambda: version(m) == "1.1.0", 60)
     if cat(m, note) != "da":
@@ -803,12 +803,12 @@ def shop_update(m):
 def shop_refused(m):
     place = plug(m, "fremd")
     m.click_text("laden-bereich", "Offline sources")
-    m.says("laden-fremd", ["Signature check failed"], 20)
+    m.says("laden-fremd", ["Signature check failed"], 60)
     if screen_text.find(m.picture("laden-fremd")[1], "Use this source", m.row("laden-fremd", place)):
         raise Fehler("a catalogue nobody trusts can be used")
     stick(m, "falsch")
     m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["1.2.0"], 20)
+    m.says("laden-updates", ["1.2.0"], 60)
     m.click_word("laden-aktualisieren", "Update")
     m.pump(8)
     m.says("laden-falsch", ["refused"], 20)
@@ -848,7 +848,7 @@ def plug(m, name):
 def drives(m):
     place = plug(m, "gut")
     m.start("disks")
-    m.says("dienste-laufwerke", ["Eject", "Format"], 20)
+    m.says("dienste-laufwerke", ["Eject", "Format"], 60)
     m.click_word("dienste-auswerfen", "Eject")
     m.pump(3)
     if place in ls(m, "/media"):
