@@ -239,7 +239,7 @@ class Machine(vmin.Vm):
 
     def click_filled(self, name, colour):
         """The widest area filled with `colour`: a main button (tesseract does not always read its dark word)."""
-        s, best = self.shot(name), (0, 0, 0)
+        s, runs = self.shot(name), []
         for y in range(0, s.h, 2):
             row, begin = s.px[y * s.w * 3:(y + 1) * s.w * 3], None
             for x in range(0, s.w + 2, 2):
@@ -247,10 +247,14 @@ class Machine(vmin.Vm):
                 if fits and begin is None:
                     begin = x
                 elif not fits and begin is not None:
-                    best, begin = max(best, (x - begin, begin, y)), None
-        if best[0] < 60:
+                    runs.append((x - begin, begin, y))
+                    begin = None
+        wide, left, _ = max(runs, default=(0, 0, 0))
+        if wide < 60:
             raise Fehler("no filled button")
-        self.click(best[1] + best[0] // 2, best[2] - 2)
+        # its first and last line (between them it may be shaded): the click goes to the middle
+        ys = [y for w, x, y in runs if abs(x - left) < 16 and abs(w - wide) < 32]
+        self.click(left + wide // 2, (min(ys) + max(ys)) // 2)
 
     def click_danger(self, name):
         """The lowest button in the colour of danger (tesseract does not read its red word)."""
