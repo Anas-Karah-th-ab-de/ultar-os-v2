@@ -19,10 +19,10 @@ use ultar_svckit::{Bus, Service};
 
 mod android;
 
-/// The service.
 /// What an installation runs on a worker thread.
 type Work = fn(&Ctx, &Client, &State, &Request) -> Result<Option<Vec<AppRecord>>, Failure>;
 
+/// The service.
 pub struct ForeignService {
     ctx: Ctx,
     state: State,
