@@ -3,10 +3,13 @@
 # authd, compositor, lock, sysdialog and desktop definitions, each as its own user; the session starts locked,
 # the host unlocks it, locks with Super+L, types the test password through the virtual USB keyboard and judges
 # the screenshots
-# (tools/kern-test/desktop-qemu.py). Verdict line: "DESKTOP: ALLES OK".
+# (tools/kern-test/desktop-qemu.py); while it is locked the phone rings (the shipped call service with a stand-in
+# modem): the band with the caller is over the lock screen, "Decline" and "Answer" reach the modem, the session
+# stays locked (OFFEN-PLAN 7.4). Verdict line: "DESKTOP: ALLES OK".
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);
 # DESK_BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd-seat, ultar-authd,
-# ultar-compositor, ultar-lock, ultar-sysdialog, ultar-desktop and examples/desktoptest (else built here).
+# ultar-compositor, ultar-lock, ultar-sysdialog, ultar-desktop, ultar-calld, examples/desktoptest and
+# examples/modemdoppel (else built here).
 # DESK_MACHINE/DESK_DEV/DESK_NIC/DESK_VGA: other hardware (vmware-like.sh), DESK_LABEL names the run.
 # SHOTS=<prefix> keeps the screenshots (<prefix>-desktop.ppm, -locked.ppm, -unlocked.ppm).
 set -euo pipefail
@@ -17,6 +20,8 @@ if [ -z "${DESK_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-busd -p ultar-logd -p ultar-devd -p ultar-auth -p ultar-compositor -p ultar-desktop \
     --features ultar-compositor/test-hooks --bins --examples
+  RUSTFLAGS="-C target-feature=+crt-static" cargo build --release --target x86_64-unknown-linux-gnu \
+    -p ultar-call --bin ultar-calld -p phone-e2e --example modemdoppel
   DESK_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
 fi
 WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
@@ -25,7 +30,7 @@ truncate -s 512M "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" 
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
 mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
 for b in ultar-init ultar-busd ultar-logd ultar-devd-seat ultar-authd ultar-compositor ultar-lock \
-         ultar-sysdialog ultar-desktop examples/desktoptest; do
+         ultar-sysdialog ultar-desktop ultar-calld examples/desktoptest examples/modemdoppel; do
   cp "$DESK_BIN/$b" "$WORK/$(basename "$b")"; strip "$WORK/$(basename "$b")" 2>/dev/null || true
   mcopy -o -i "$WORK/esp.img" "$WORK/$(basename "$b")" ::/bin/
 done

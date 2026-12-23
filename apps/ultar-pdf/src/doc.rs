@@ -6,6 +6,7 @@ use crate::cache::{Cache, Key};
 use crate::place::ReadError;
 use crate::search::Hit;
 use crate::text::PageText;
+use crate::tiles::{Tile, Tiles};
 use crate::worker::{self, Cmd, Evt, Failure, Source, Want};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::Path;
@@ -92,8 +93,15 @@ pub struct Doc {
     source: Option<Source>,
     pages: Cache,
     thumbs: Cache,
+    tiles: Tiles,
     texts: Texts,
     failed: HashSet<usize>,
+    link: Link,
+}
+
+/// The window's end of the render worker.
+struct Link {
+    /// What the worker was last asked for.
     asked: Want,
     /// The channels to and from the worker.
     chan: Option<(Sender<Cmd>, Receiver<Evt>)>,
@@ -118,10 +126,13 @@ impl Doc {
             source,
             pages: Cache::new(PAGE_BUDGET),
             thumbs: Cache::new(THUMB_BUDGET),
+            tiles: Tiles::default(),
             texts: Texts::default(),
             failed: HashSet::new(),
-            asked: Want::default(),
-            chan: channels,
+            link: Link {
+                asked: Want::default(),
+                chan: channels,
+            },
         }
     }
 
@@ -228,7 +239,7 @@ impl Doc {
     }
 
     fn send(&self, cmd: Cmd) {
-        if let Some((tx, _)) = &self.chan {
+        if let Some((tx, _)) = &self.link.chan {
             let _ = tx.send(cmd);
         }
     }
@@ -236,7 +247,7 @@ impl Doc {
     /// Takes what the worker sent since the last call and applies it.
     pub fn poll(&mut self) -> Vec<Change> {
         let mut events = Vec::new();
-        if let Some((_, rx)) = &self.chan {
+        if let Some((_, rx)) = &self.link.chan {
             while let Ok(evt) = rx.try_recv() {
                 events.push(evt);
             }
@@ -274,6 +285,10 @@ impl Doc {
                 self.pages.insert(Key::new(page, scale), img);
                 Some(Change::Picture)
             }
+            Evt::Tile { tile, img } => {
+                self.tiles.insert(tile, img);
+                Some(Change::Picture)
+            }
             Evt::Thumb { page, scale, img } => {
                 self.thumbs.insert(Key::new(page, scale), img);
                 Some(Change::Thumb)
@@ -304,10 +319,14 @@ impl Doc {
     pub fn want(
         &mut self,
         renders: Vec<(usize, f32)>,
+        mut tiles: Vec<Tile>,
         texts: Vec<usize>,
         thumbs: Vec<(usize, f32)>,
     ) {
+        self.tiles.touch(&tiles);
+        tiles.retain(|t| !self.tiles.has(*t));
         let want = Want {
+            tiles,
             renders: renders
                 .into_iter()
                 .filter(|&(p, s)| !self.pages.has(Key::new(p, s)) && !self.failed.contains(&p))
@@ -321,8 +340,8 @@ impl Doc {
                 .filter(|&(p, s)| !self.thumbs.has(Key::new(p, s)) && !self.failed.contains(&p))
                 .collect(),
         };
-        if want != self.asked {
-            self.asked = want.clone();
+        if want != self.link.asked {
+            self.link.asked = want.clone();
             self.send(Cmd::Want(want));
         }
     }
@@ -337,10 +356,11 @@ impl Doc {
         if self.state == DocState::Opening {
             return true;
         }
-        let a = &self.asked;
+        let a = &self.link.asked;
         a.renders
             .iter()
             .any(|&(p, s)| !self.pages.has(Key::new(p, s)) && !self.failed.contains(&p))
+            || a.tiles.iter().any(|t| !self.tiles.has(*t))
             || a.texts.iter().any(|p| !self.texts.by_page.contains_key(p))
             || a.thumbs
                 .iter()
@@ -349,7 +369,7 @@ impl Doc {
 
     /// What is still missing, for the logs and the tests: (pictures, texts, thumbnails).
     pub fn missing(&self) -> Missing {
-        let a = &self.asked;
+        let a = &self.link.asked;
         let pictures = a
             .renders
             .iter()
@@ -381,6 +401,11 @@ impl Doc {
         self.pages.newest_of(page)
     }
 
+    /// The sharp parts of `page` at `scale` that have arrived.
+    pub fn tiles(&self, page: usize, scale: f32) -> impl Iterator<Item = &(Tile, Arc<PageImage>)> {
+        self.tiles.of(page, scale)
+    }
+
     /// The newest thumbnail of `page`.
     pub fn thumb(&self, page: usize) -> Option<Arc<PageImage>> {
         self.thumbs.newest_of(page)
@@ -398,7 +423,7 @@ impl Doc {
 
     /// Bytes held by page pictures and thumbnails.
     pub fn cache_bytes(&self) -> usize {
-        self.pages.bytes() + self.thumbs.bytes()
+        self.pages.bytes() + self.thumbs.bytes() + self.tiles.bytes()
     }
 }
 

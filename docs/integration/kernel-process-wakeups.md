@@ -20,7 +20,8 @@ thread waits on), `pipe.rs` (Unix sockets, `shut` flag per direction), `irqwait.
 
 `ultar_sys::uevent::{UeventSocket, Uevent}`: safe netlink socket (`rustix::net`, feature `net` added; no new crate)
 that joins the kernel's event group, waits with a timeout and parses messages (`libudev` re-broadcasts skipped).
-ultar-devd waits for its bus endpoint and this socket together in one `poll` without a time limit
+ultar-devd waits for its bus endpoint and this socket together in one `poll`, with
+no time limit but the next health check (every 10 minutes, `ultar-devd-daemon.md`)
 (`Daemon::serve`): the endpoint's requests sit in a channel of the bus client, so the endpoint has a bell
 (`ServiceEndpoint::bell`, an eventfd `ultar_sys::Bell`) that the client's reader thread rings after each request it
 puts into the inbox and when the slot goes (connection closed, service released). The daemon quiets the bell, takes

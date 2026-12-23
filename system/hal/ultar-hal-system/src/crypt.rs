@@ -26,6 +26,8 @@ pub fn locked() -> bool {
 /// VS-1: the kernel's word about the TPM-sealed key (`/sys/kernel/ultar/seal`: `none`, `key`,
 /// `changed`, `tpm-locked`, `wrong-pin`, `tpm-failed`, `rejected`) and whether the machine has a TPM.
 pub const SEAL: &str = "/sys/kernel/ultar/seal";
+/// The loader's rollback floor as the firmware and the TPM hold it (`kernel/ultar-kern/src/efi/floor.rs`).
+pub const FLOOR: &str = "/sys/kernel/ultar/floor";
 /// Raw boot control partition (the enrolment record lies on it).
 pub const BOOTCTL_NODE: &str = "/dev/ultar/part/ULTAR-BOOTCTL";
 

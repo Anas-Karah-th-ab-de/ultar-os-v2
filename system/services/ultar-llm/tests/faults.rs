@@ -151,6 +151,28 @@ fn ein_abbruch_mitten_in_der_antwort_gibt_das_modell_sofort_frei() {
     );
 }
 
+/// OFFEN-PLAN 7.35 (c): dasselbe, solange der Prompt noch eingelesen wird und kein Wort da ist.
+#[test]
+fn ein_abbruch_beim_einlesen_gibt_das_modell_sofort_frei() {
+    let s = service("einlesen", "model = \"mock:read\"");
+    // 200 Wörter Prompt zu je 100 ms: 20 s ohne ein Wort der Antwort
+    let mut first = s.send(&"wort ".repeat(200), true);
+    let mut some = [0u8; 400];
+    assert!(first.read(&mut some).unwrap() > 0, "der Kopf kommt gleich");
+    drop(first);
+    let begun = Instant::now();
+    let reply = s.ask("kurz", true);
+    assert!(
+        reply.contains("echo:") && reply.contains("[DONE]"),
+        "{reply}"
+    );
+    let waited = begun.elapsed();
+    assert!(
+        waited < Duration::from_secs(5),
+        "wartete {waited:?} auf einen Prompt für niemanden"
+    );
+}
+
 #[test]
 fn nach_einem_absturz_mitten_in_der_antwort_geht_der_neustart() {
     let mut s = service("absturz", "model = \"mock:slow\"");

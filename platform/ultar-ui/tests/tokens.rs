@@ -314,7 +314,7 @@ fn no_colour_or_spacing_literal_outside_the_tokens() {
             .unwrap()
             .to_string_lossy()
             .replace('\\', "/");
-        // color.rs defines the type and its two value-free constants; build.rs is the token
+        // color.rs defines the type and its value-free constants; build.rs is the token
         // generator (it writes the constructor calls); this file holds the scanner's inputs.
         let colour_module = relative == "src/color.rs";
         let this_file = relative == "tests/tokens.rs";

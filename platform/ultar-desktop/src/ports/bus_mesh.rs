@@ -75,9 +75,16 @@ impl BusPorts {
                     .map(|_| Answer::Done)
                     .map_err(|_| PortError::Unavailable)
             }
-            Call::AskHelper(text, mode) => {
+            Call::AskHelper(text, _) | Call::AskPassage(text, _) => {
                 let mut ask = ultar_bus::messages::agent::Ask::new(text.clone());
-                ask.mode = *mode;
+                match call {
+                    Call::AskHelper(_, mode) => ask.mode = *mode,
+                    Call::AskPassage(_, passage) => {
+                        ask.mode = ultar_bus::messages::agent::AskMode::Clip;
+                        ask.attach.clone_from(passage);
+                    }
+                    _ => {}
+                }
                 let reply = self.client().call(&ask, HELPER_TIMEOUT);
                 reply
                     .map(Answer::Helper)

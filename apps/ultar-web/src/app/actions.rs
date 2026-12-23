@@ -2,12 +2,11 @@
 
 use super::{AppError, Browser};
 use crate::chrome::panels::{
-    self, MENU_DOWNLOADS, MENU_NEW_TAB, MENU_PASSWORDS, MENU_PRIVATE, MENU_SETTINGS, MENU_SITE,
-    MENU_ZOOM_IN, MENU_ZOOM_OUT, MENU_ZOOM_RESET,
+    self, MENU_BOOKMARK, MENU_DOWNLOADS, MENU_HISTORY_CLEAR, MENU_NEW_TAB, MENU_PASSWORDS,
+    MENU_PRIVATE, MENU_SETTINGS, MENU_SITE, MENU_ZOOM_IN, MENU_ZOOM_OUT, MENU_ZOOM_RESET,
 };
 use crate::chrome::Act;
 use crate::engine::WebEngine;
-use crate::model::history::MAX_SUGGESTIONS;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
@@ -142,8 +141,9 @@ impl<E: WebEngine> Browser<E> {
         let tab = self.state.tabs.active();
         let on_page = tab.is_some_and(|t| !t.on_start_page());
         let zoom = tab.map_or(100, |t| t.zoom);
+        let places = self.places();
         self.ui
-            .open_menu(self.chrome.menu, panels::menu(on_page, zoom))?;
+            .open_menu(self.chrome.menu, panels::menu(on_page, zoom, places))?;
         Ok(())
     }
 
@@ -177,21 +177,18 @@ impl<E: WebEngine> Browser<E> {
         Ok(())
     }
 
-    /// Opens the history suggestions for the typed address under the field.
+    /// Opens the suggestions from bookmarks and history for the typed address under the field.
     pub fn open_suggestions(&mut self) -> Result<bool, AppError> {
         let typed = self.ui.text(self.chrome.address)?.to_string();
-        let items: Vec<MenuItem> = self
-            .state
-            .history
-            .suggest(&typed)
-            .iter()
-            .take(MAX_SUGGESTIONS)
-            .enumerate()
-            .map(|(i, e)| MenuItem::new(SUGGESTION_BASE + i as u32, Label::data(&e.url)))
-            .collect();
-        if items.is_empty() {
+        let found = self.suggestions(&typed);
+        if found.is_empty() {
             return Ok(false);
         }
+        let item = |(i, url): (usize, &String)| {
+            MenuItem::new(SUGGESTION_BASE + i as u32, Label::data(url))
+        };
+        let items: Vec<MenuItem> = found.iter().enumerate().map(item).collect();
+        self.offered = found;
         self.ui.open_menu(self.chrome.address, Menu::new(items))?;
         Ok(true)
     }
@@ -205,18 +202,13 @@ impl<E: WebEngine> Browser<E> {
             MENU_SETTINGS => self.open_settings(),
             MENU_PASSWORDS => self.open_vault(),
             id if id >= super::page_context::CONTEXT_BASE => self.context_chosen(id),
+            MENU_HISTORY_CLEAR => self.clear_history(),
+            MENU_BOOKMARK => self.toggle_bookmark(),
             MENU_ZOOM_OUT => self.zoom(Some(false)),
             MENU_ZOOM_RESET => self.zoom(None),
             MENU_ZOOM_IN => self.zoom(Some(true)),
             id if id >= SUGGESTION_BASE => {
-                let typed = self.ui.text(self.chrome.address)?.to_string();
-                let url = self
-                    .state
-                    .history
-                    .suggest(&typed)
-                    .get((id - SUGGESTION_BASE) as usize)
-                    .map(|e| e.url.clone());
-                match url {
+                match self.offered.get((id - SUGGESTION_BASE) as usize).cloned() {
                     Some(url) => self.load(&url),
                     None => Ok(()),
                 }

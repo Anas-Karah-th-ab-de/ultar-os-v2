@@ -11,9 +11,10 @@ use ultar_bus::messages::audio::{AppVolume, AudioOutcome, LEVEL_LEASE_SECS};
 pub const LEVEL_LEASE: Duration = Duration::from_secs(LEVEL_LEASE_SECS as u64);
 
 impl Sound {
-    /// `audio.watch_level` of `caller`; `false` when there is no card to watch.
+    /// `audio.watch_level` of `caller`; `false` when there is no card to watch
+    /// or the microphone is switched off.
     pub fn watch_level(&mut self, caller: &str, on: bool, now: Instant) -> bool {
-        if on && !self.card {
+        if on && !(self.card && self.mic_on) {
             return false;
         }
         if on {

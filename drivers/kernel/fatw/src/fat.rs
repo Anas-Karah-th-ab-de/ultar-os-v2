@@ -1,10 +1,12 @@
 //! FAT16 and FAT32: the volume, its dirty bit, and the changes a person makes on a stick.
 
 use crate::common::{
-    dos_time, flush, le16, le32, put32, read_bytes, split, write_bytes, Dev, Error, R,
+    dos_time, flush, le16, le32, put32, read_bytes, split, write_bytes, write_chain, Dev, Error, R,
 };
 use crate::fat_dir::{long_entries, set_first, short_entry, Ent, Listing, DIR, FREE, MAX_SLOTS};
+use crate::grow::Growing;
 use crate::name;
+use crate::reading::Held;
 use crate::table::Table;
 use alloc::string::String;
 use alloc::vec;
@@ -38,6 +40,10 @@ pub struct Fat {
     /// closed cleanly).
     pub(crate) marked: bool,
     pub(crate) hint: u32,
+    /// Files that are being written piece by piece (`grow.rs`).
+    pub(crate) growing: Vec<Growing>,
+    /// Clusters nobody gets while somebody reads them (`reading.rs`).
+    pub(crate) held: Held,
 }
 
 fn geometry(b: &[u8]) -> R<(Geo, u32)> {
@@ -109,6 +115,8 @@ impl Fat {
             marked: flag || table.raw(1) & clean_bit == 0,
             table,
             hint: 2,
+            growing: Vec::new(),
+            held: Held::default(),
             geo,
         };
         if fat.geo.fat32 && !fat.table.valid(fat.geo.root) {
@@ -270,6 +278,10 @@ impl Fat {
         self.table.store(dev, &copies)?;
         self.write_fsinfo(dev)?;
         flush(dev)?;
+        // clusters of a file being written have no name yet: the volume stays marked
+        if !self.growing.is_empty() {
+            return Ok(());
+        }
         self.set_flag(dev, false)?;
         flush(dev)?;
         self.marked = false;
@@ -301,8 +313,10 @@ impl Fat {
         if n == 0 {
             return Ok(Vec::new());
         }
+        self.held.tidy();
+        let held = &self.held;
         let t = &self.table;
-        let got = t.free_from(self.hint, n, |c| t.get(c) != 0);
+        let got = t.free_from(self.hint, n, |c| t.get(c) != 0 || held.has(c));
         if got.len() < n {
             return Err(Error::NoSpace);
         }
@@ -313,21 +327,7 @@ impl Fat {
 
     /// Writes `data` into the clusters `chain` (the tail of the last one is zero).
     pub(crate) fn write_data(&self, dev: &mut impl Dev, chain: &[u32], data: &[u8]) -> R<()> {
-        let cs = self.geo.cluster as usize;
-        let mut i = 0;
-        while i < chain.len() {
-            let mut j = i + 1;
-            while j < chain.len() && chain[j] == chain[j - 1] + 1 && j - i < 256 {
-                j += 1;
-            }
-            let from = (i * cs).min(data.len());
-            let to = (j * cs).min(data.len());
-            let mut buf = vec![0u8; (j - i) * cs];
-            buf[..to - from].copy_from_slice(&data[from..to]);
-            write_bytes(dev, self.offset(chain[i]), &buf)?;
-            i = j;
-        }
-        Ok(())
+        write_chain(dev, (chain, self.geo.cluster), |c| self.offset(c), data)
     }
 
     /// Stores the whole file `data` at `path` (made, or replaced: the old content stays until
@@ -360,9 +360,24 @@ impl Fat {
         let need = data.len().div_ceil(self.geo.cluster as usize);
         let chain = self.alloc(need)?;
         self.write_data(dev, &chain, data)?;
+        let first = chain.first().copied().unwrap_or(0);
+        let ext = (first, size, true);
+        self.name_file(dev, (place, l, old), (n, units), ext, now)
+    }
+
+    /// The entry of a file whose `size` bytes start at cluster `first` (0: none): the one at its name
+    /// changed (its old clusters go when `replaced`), or a new one.
+    pub(crate) fn name_file(
+        &mut self,
+        dev: &mut impl Dev,
+        (place, l, old): (Place, &Listing, Option<Ent>),
+        (n, units): (&str, &[u16]),
+        (first, size, replaced): (u32, u32, bool),
+        now: u64,
+    ) -> R<()> {
+        // the chain is on the disk before a name points at it
         let copies = self.geo.fats.clone();
         self.table.store(dev, &copies)?;
-        let first = chain.first().copied().unwrap_or(0);
         match old {
             Some(e) => {
                 let mut s = read_bytes(dev, l.at[e.slot], 32)?;
@@ -372,7 +387,9 @@ impl Fat {
                 s[22..24].copy_from_slice(&time.to_le_bytes());
                 s[24..26].copy_from_slice(&date.to_le_bytes());
                 write_bytes(dev, l.at[e.slot], &s)?;
-                self.release(e.first);
+                if replaced {
+                    self.release(e.first);
+                }
             }
             None => self.add(dev, place, (n, units), 0x20, (first, size), now)?,
         }
@@ -395,7 +412,7 @@ impl Fat {
         match f(self, dev) {
             Ok(()) => self.end(dev),
             Err(e) => {
-                let _ = self.repair(dev);
+                let _ = self.repair(dev).and_then(|_| self.hold_growing(dev));
                 Err(e)
             }
         }

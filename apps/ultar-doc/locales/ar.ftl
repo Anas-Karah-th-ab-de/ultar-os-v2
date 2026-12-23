@@ -6,6 +6,7 @@ doc.text = نص المستند
 doc.new = جديد
 doc.save = حفظ
 doc.saveas = حفظ باسم
+doc.open = فتح…
 doc.undo = تراجع
 doc.redo = إعادة
 doc.bold = غامق

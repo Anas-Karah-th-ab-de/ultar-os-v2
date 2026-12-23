@@ -309,7 +309,7 @@ zeichnen noch beantworten ([`COMPOSITOR.md`](COMPOSITOR.md), [`APP-RULES.md`](AP
 | 1 | Womit er denkt: hier „Lokal · auf diesem Gerät“ | sonst Modell eines gekoppelten Geräts oder ein Cloud-Modell, wenn eingerichtet |
 | 2 | Eingabe in eigenen Worten, „Senden“ | ohne Sprachmodell versteht er feste Befehle und antwortet aus dem Handbuch |
 | 3 | „Was ist auf dem Bildschirm?“ (Super+Umschalt+H) | schaut erst nach Zustimmung im Systemfenster und nur einmal; Systemfenster sieht er schwarz |
-| 4 | Art der Anfrage: Automatisch, Nur antworten, Zum Bildschirm, Erledigen | |
+| 4 | Art der Anfrage: Auto, Antworten, Bildschirm, Markierung (der zuletzt kopierte Text), Erledigen | |
 | 5 | „Der Helfer erklärt nur“ | Handeln ist aus, bis die Person es unter Einstellungen › Assistent einschaltet |
 | 6 | Jeder Schritt mit Bereich und Ergebnis („Erledigt“) | |
 | 7 | Inkognito (Super+Umschalt+P) | nichts wird gespeichert, kein Modell bekommt ein Wort |

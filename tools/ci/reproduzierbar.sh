@@ -239,7 +239,7 @@ teil_bauen() { # teil (im Bauort, in der Umgebung der Variante)
       target/x86_64-unknown-linux-gnu/release/upkg-sign out/repro/paket/repro.toml rootfs/etc/ultar out/repro/repro.uap "$SCHLUESSEL" >/dev/null
       ;;
     abbild)
-      INSTALLER_IMG=1 CHECK=0 SYSTEM_KEY=$SCHLUESSEL SYSTEM_KEY_PUB=$BASE/system.pub UPDATE_OUT=out/repro/update \
+      INSTALLER_IMG=1 CHECK=0 LICENCE_TEXTS=1 SYSTEM_KEY=$SCHLUESSEL SYSTEM_KEY_PUB=$BASE/system.pub UPDATE_OUT=out/repro/update \
         bash tools/vm/make-vmware.sh
       ;;
   esac

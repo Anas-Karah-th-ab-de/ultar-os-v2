@@ -2,7 +2,7 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
-use crate::app_state::{Asking, Listing, Sound};
+use crate::app_state::{Asking, Inside, Listing, Sound, Subs};
 use crate::files;
 use crate::frame;
 use std::path::PathBuf;
@@ -84,13 +84,13 @@ pub(crate) struct Nodes {
 
 /// What the window last showed of the player (a difference is a reason to paint).
 #[derive(Default)]
-struct Seen {
+pub(crate) struct Seen {
     status: Option<Status>,
     serial: u64,
     has_picture: bool,
     second: Option<u64>,
     /// Start of the subtitle line shown (`None`: none).
-    cue: Option<Duration>,
+    pub(crate) cue: Option<Duration>,
 }
 
 /// The media player's window.
@@ -102,17 +102,14 @@ pub struct MediaApp {
     pub(crate) siblings: Vec<String>,
     pub(crate) player: Option<Player>,
     failed: Option<OpenError>,
-    /// The lines of the video's subtitle file.
-    pub(crate) cues: Vec<crate::subtitles::Cue>,
-    /// What can be chosen in the subtitle menu, and what is shown (`None`: off).
-    pub(crate) tracks: Vec<crate::files::SubTrack>,
-    pub(crate) track: Option<usize>,
+    /// The subtitles of the video.
+    pub(crate) subs: Subs,
     /// The play list and the saved lists of the folder.
     pub(crate) listing: Listing,
     /// The volume of the app and full screen.
     pub(crate) sound: Sound,
     pub(crate) nodes: Nodes,
-    seen: Seen,
+    pub(crate) seen: Seen,
     /// Another sound card node than the system's (tests).
     pub pcm: Option<String>,
     /// Asks the person for a subtitle file (`launcher.pick`).
@@ -149,9 +146,7 @@ impl MediaApp {
             siblings: Vec::new(),
             player: None,
             failed: None,
-            cues: Vec::new(),
-            tracks: Vec::new(),
-            track: None,
+            subs: Subs::default(),
             listing: Listing::default(),
             sound: Sound {
                 volume: 1.0,
@@ -181,7 +176,9 @@ impl MediaApp {
     fn open(&mut self, place: Place) {
         // the old player's threads stop when it is dropped
         (self.player, self.failed) = (None, None);
-        self.cues.clear();
+        self.subs.cues.clear();
+        // the search in the file before ends
+        self.subs.inside = None;
         self.seen = Seen::default();
         match files::open(&self.areas, &place) {
             Ok(files::Opened {
@@ -192,13 +189,21 @@ impl MediaApp {
                 lists,
             }) => {
                 let mime = files::mime_of(&place.name);
-                (self.siblings, self.cues) = (siblings, cues);
-                self.track = (!tracks.is_empty()).then_some(0);
-                (self.tracks, self.listing.saved) = (tracks, lists);
-                // a list followed from another folder ends with the folder
+                (self.siblings, self.subs.cues) = (siblings, cues);
+                self.subs.track = (!tracks.is_empty()).then_some(0);
+                self.subs.tracks = tracks;
+                if files::is_matroska_name(&place.name) {
+                    self.subs.inside = Inside::look(source.clone());
+                }
                 let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
-                if moved {
+                // a saved list goes on while its files play, also those of folders below it
+                let entry = self.listing.entry(&place);
+                let follows = entry.is_some_and(|e| self.listing.list.names.contains(&e));
+                if moved && !follows {
                     self.listing.chosen = None;
+                }
+                if self.listing.chosen.is_none() {
+                    self.listing.saved = lists;
                 }
                 // the folder's list is kept while it is the same (the round of random order too)
                 if self.listing.chosen.is_none()
@@ -267,14 +272,15 @@ impl MediaApp {
     /// The file before (`step` < 0) or after this one in the play list.
     fn sibling(&self, step: isize) -> Option<Place> {
         let place = self.place.as_ref()?;
+        let now = self.listing.entry(place)?;
         let name = if step < 0 {
-            self.listing.list.before(&place.name)?
+            self.listing.list.before(&now)?
         } else {
             // a look ahead that does not draw the random order
             let mut list = self.listing.list.clone();
-            list.after(&place.name, false)?
+            list.after(&now, false)?
         };
-        Some(crate::playlist::place_in(place, &name))
+        Some(self.listing.place(place, &name))
     }
 
     fn playable(&self) -> bool {
@@ -390,13 +396,14 @@ impl MediaApp {
         if !sound && !repeat_one {
             return None;
         }
-        let name = self.listing.list.after(&place.name, true)?;
-        Some(crate::playlist::place_in(&place, &name))
+        let now = self.listing.entry(&place)?;
+        let name = self.listing.list.after(&now, true)?;
+        Some(self.listing.place(&place, &name))
     }
 
     /// Takes what the player did since the last call; `true`: the window has to be painted.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if self.take_picked()? {
+        if self.take_picked()? || self.take_inside()? {
             return Ok(true);
         }
         let Some(player) = &self.player else {
@@ -436,29 +443,6 @@ impl MediaApp {
         }
         let spoken = self.speak()?;
         Ok(self.tick()? || changed || spoken)
-    }
-
-    /// The subtitle line for the time played, as text (`None`: none is shown now).
-    pub fn subtitle(&self) -> Option<&str> {
-        let (now, _) = self.time()?;
-        crate::subtitles::at(&self.cues, now).map(|c| c.text.as_str())
-    }
-
-    /// Puts the subtitle line of this moment below the picture when it changed.
-    fn speak(&mut self) -> Result<bool, UiError> {
-        let Some(node) = self.nodes.subtitle else {
-            return Ok(false);
-        };
-        let now = self.time().map_or(Duration::ZERO, |t| t.0);
-        let cue = crate::subtitles::at(&self.cues, now);
-        let start = cue.map(|c| c.from);
-        if start == self.seen.cue {
-            return Ok(false);
-        }
-        self.seen.cue = start;
-        let text = cue.map_or("", |c| c.text.as_str()).to_owned();
-        self.ui.set_label(node, Label::data(&text))?;
-        Ok(true)
     }
 
     /// Whether pictures are coming (the window then asks more often).

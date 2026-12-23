@@ -28,6 +28,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import tomllib
 from pathlib import Path
 
@@ -99,9 +100,17 @@ def metadata(manifest):
     # the system's programs are built with features (gui, bus, werkzeug …): every one counts, so that no crate goes out
     # unchecked (46 were missing until 23.12.2026). The kernel as shipped: its feature `displaylink` (GPL) never is
     features = ["--all-features"] if manifest == "Cargo.toml" else []
-    return json.loads(subprocess.run(
-        ["cargo", "metadata", "--format-version", "1", "--locked", *features, "--manifest-path", manifest],
-        cwd=ROOT, check=True, capture_output=True, text=True).stdout)
+    cmd = ["cargo", "metadata", "--format-version", "1", "--locked", *features, "--manifest-path", manifest]
+    # with an empty CARGO_HOME it loads the crates' manifests: a broken download gets two more attempts, and what
+    # cargo says is shown (a builder left the licence texts out without a reason, 23.12.2026)
+    for attempt in range(3):
+        run = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+        if run.returncode == 0:
+            return json.loads(run.stdout)
+        print(run.stderr[-2000:], file=sys.stderr)
+        if attempt < 2:
+            time.sleep(20)
+    raise SystemExit(f"cargo metadata failed: {manifest}")
 
 
 def packages(meta):

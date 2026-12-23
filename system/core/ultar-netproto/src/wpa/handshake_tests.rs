@@ -82,8 +82,68 @@ fn keys_are_never_installed_twice() {
     // with the same key is answered, not installed (tested via the parts).
     assert!(matches!(s.receive(&vector("g1")), Ok(Step::Rekey { .. })));
     assert_eq!(s.receive(&vector("g1")), Err(WpaError::Replay));
-    // Message 1 after the handshake is not taken (no PTK rekey here).
+    // Message 1 after the handshake is taken on a link only (`receive_linked`).
     assert_eq!(s.receive(&vector("m1")), Err(WpaError::Unexpected));
+}
+
+/// A message 1 or 3 of a renewal with the nonce `anonce`; message 3 under the key `ptk`.
+fn renewal(replay: u64, anonce: u8, ptk: Option<&Ptk>) -> Vec<u8> {
+    let mut f = KeyFrame::parse(&vector(if ptk.is_some() { "m3" } else { "m1" })).unwrap();
+    f.replay = replay;
+    f.nonce = [anonce; 32];
+    let Some(ptk) = ptk else {
+        return f.to_bytes();
+    };
+    let old: [u8; 16] = vector("kek").try_into().unwrap();
+    let plain = unwrap(&old, &f.data).unwrap();
+    let new: [u8; 16] = ptk.kek().try_into().unwrap();
+    let mut data = vec![0u8; plain.len() + 8];
+    KwAes128::new(&new.into())
+        .wrap_key(&plain, &mut data)
+        .unwrap();
+    f.data = data;
+    f.sign(ptk.kck())
+}
+
+#[test]
+fn the_pairwise_key_is_renewed_inside_a_connection() {
+    let mut s = supplicant();
+    s.receive(&vector("m1")).unwrap();
+    s.receive(&vector("m3")).unwrap();
+    let pmk = Pmk::from_bytes(vector("pmk").try_into().unwrap());
+    let key = |anonce: u8, snonce: u8| {
+        Ptk::derive(&pmk, &mac("aa"), &mac("spa"), &[anonce; 32], &[snonce; 32])
+    };
+    let answer = s.receive_linked(&renewal(20, 7, None), [8; 32]).unwrap();
+    let Step::Send(m2) = answer else {
+        panic!("{answer:?}")
+    };
+    let m2 = KeyFrame::parse(&m2).unwrap();
+    assert_eq!((m2.nonce, m2.replay), ([8; 32], 20));
+    assert!(m2.mic_ok(key(7, 8).kck()));
+    // nothing has changed yet: a message 3 under another key is dropped
+    let forged = renewal(21, 7, Some(&key(7, 9)));
+    assert_eq!(s.receive_linked(&forged, [0; 32]), Err(WpaError::BadMic));
+    // message 1 once more: the same nonce is answered
+    let Ok(Step::Send(again)) = s.receive_linked(&renewal(21, 7, None), [9; 32]) else {
+        panic!("message 1 again")
+    };
+    assert_eq!(KeyFrame::parse(&again).unwrap().nonce, [8; 32]);
+    let m3 = renewal(22, 7, Some(&key(7, 8)));
+    match s.receive_linked(&m3, [0; 32]).unwrap() {
+        Step::Renewed {
+            reply, tk, group, ..
+        } => {
+            assert_eq!(tk.to_vec(), key(7, 8).tk().to_vec());
+            assert_eq!(group, None, "the group key in use is not installed again");
+            assert!(KeyFrame::parse(&reply).unwrap().mic_ok(key(7, 8).kck()));
+        }
+        other => panic!("{other:?}"),
+    }
+    // the same message 3 and an old message 1 are replays: no key comes back
+    assert_eq!(s.receive_linked(&m3, [0; 32]), Err(WpaError::Replay));
+    let old = renewal(21, 7, None);
+    assert_eq!(s.receive_linked(&old, [1; 32]), Err(WpaError::Replay));
 }
 
 #[test]

@@ -128,3 +128,33 @@ fn every_element_is_named_and_translated() {
         }
     }
 }
+
+/// OFFEN-PLAN 6.4: the page in front is told; a private tab in front takes it back.
+#[test]
+fn the_mesh_hears_the_page_in_front_but_no_private_one() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+    use ultar_web::app::activity::{Page, Reporter};
+    #[derive(Default, Clone)]
+    struct Told(Rc<RefCell<Vec<Option<String>>>>);
+    impl Reporter for Told {
+        fn tell(&mut self, page: Option<Page>) {
+            self.0.borrow_mut().push(page.map(|p| p.url));
+        }
+    }
+    let told = Told::default();
+    let b = browser(Lang::En, ThemeKind::Light);
+    let mut b = b.with_reporter(Box::new(told.clone()));
+    open(&mut b, "https://example.org/a");
+    b.new_tab(true).unwrap();
+    open(&mut b, "https://secret.example/");
+    let page = Some("https://example.org/a".to_owned());
+    let heard = told.0.borrow();
+    // told again when its title is known; then the private tab takes it back
+    let (last, before) = heard.split_last().unwrap();
+    assert_eq!(*last, None, "{heard:?}");
+    assert!(
+        !before.is_empty() && before.iter().all(|p| *p == page),
+        "{heard:?}"
+    );
+}

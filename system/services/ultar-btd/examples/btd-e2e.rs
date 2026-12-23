@@ -246,15 +246,21 @@ fn page_shows(state: BluetoothState, devices: Vec<Device>) -> Result<(), String>
     use ultar_desktop::model::{Desktop, Open, QuickPage};
     use ultar_desktop::view::{bluetooth, Look, Target};
     let mut d = Desktop::new(ultar_i18n::Lang::En);
-    d.svc.bt_searched = true;
+    d.svc.bt_found.searched = true;
     d.svc.bluetooth = Some(state);
     d.svc.set_bt_devices(devices);
     d.open = Open::Quick(QuickPage::Bluetooth);
-    let shown: Vec<String> = bluetooth::order(&d.svc.bt_devices)
+    let shown: Vec<String> = bluetooth::order(&d.svc.bt_found.devices)
         .into_iter()
         .map(bluetooth::shown_name)
         .collect();
-    let ids: Vec<String> = d.svc.bt_devices.iter().map(|x| x.id.clone()).collect();
+    let ids: Vec<String> = d
+        .svc
+        .bt_found
+        .devices
+        .iter()
+        .map(|x| x.id.clone())
+        .collect();
     let shell = ultar_desktop::shell::Shell::new(d, std::sync::Arc::new(Fixed), "e2e");
     let look = Look::new(ultar_i18n::Lang::En, ultar_ui::tokens::ThemeKind::Dark);
     let popup =

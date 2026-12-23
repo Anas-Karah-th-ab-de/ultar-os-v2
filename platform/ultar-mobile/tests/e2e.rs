@@ -5,25 +5,28 @@
 //! status bar, the quick settings, the navigation bar and an app; the lock screen lifts the
 //! lock only for the right password.
 
+mod stand_ins;
+
+use stand_ins::{auth, services};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::auth::{
-    Outcome, UserInfo, Users, UsersReply, Verify, VerifyReply, SERVICE as AUTH,
-};
-use ultar_bus::messages::launcher::{AppStatus, List, ListReply, Start, SERVICE as LAUNCHER};
 use ultar_bus::messages::lock::{Lock, LockStatus};
-use ultar_bus::{Broker, Client, ClientOptions, FixedIdentity, Identity, Policy};
+use ultar_bus::{
+    Broker, BusError, Client, ClientOptions, ErrorCode, FixedIdentity, Identity, Policy,
+};
 use ultar_compositor::backend::Headless;
 use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButton};
+use ultar_lock_core::Stage;
 use ultar_mobile::click::Click;
 use ultar_mobile::model::quick::Toggle;
 use ultar_mobile::model::Screen;
 use ultar_mobile::program::{lock::LockProgram, shell::ShellProgram, Options};
 use ultar_surface::proto::{Rights, Role};
+use ultar_svckit::testkit::{wait_until, WAIT};
 use ultar_ui::geom::Rect;
 
 const W: u32 = 360;
@@ -31,6 +34,11 @@ const H: u32 = 760;
 /// "falsch" and "geheim1" as key codes (US layout).
 const FALSCH: [u16; 6] = [33, 30, 38, 31, 46, 35];
 const GEHEIM1: [u16; 7] = [34, 18, 35, 18, 23, 50, 2];
+
+fn now_ms() -> u64 {
+    let since = std::time::SystemTime::UNIX_EPOCH.elapsed();
+    since.map_or(0, |d| d.as_millis() as u64)
+}
 
 fn my_uid() -> u32 {
     let (a, _b) = UnixStream::pair().unwrap();
@@ -42,10 +50,16 @@ fn my_uid() -> u32 {
 struct Seen {
     screen: Option<Screen>,
     dnd: bool,
+    /// How many apps the home screen has, and whether there is a torch.
+    apps: usize,
+    torch: bool,
     shell: Vec<(Click, Rect)>,
     lock: Vec<(Click, Rect)>,
     field: Option<Rect>,
     lock_state: String,
+    /// The password field takes keys (no wait after a wrong try), and how many it holds.
+    ready: bool,
+    typed: usize,
     recents: Vec<String>,
 }
 
@@ -102,7 +116,12 @@ impl World {
         std::mem::forget(broker);
         let stop = Arc::new(AtomicBool::new(false));
         let starts = Arc::new(Mutex::new(Vec::new()));
-        services(&bus, &stop, &starts, tag != "noaccount");
+        if tag != "lateservices" {
+            services(&bus, &stop, &starts);
+        }
+        if tag != "lateauth" {
+            auth(&bus, &stop, tag != "noaccount");
+        }
         World {
             comp,
             bus,
@@ -136,6 +155,8 @@ impl World {
                 let mut s = seen.lock().unwrap();
                 s.screen = Some(app.model.screen);
                 s.dnd = app.model.quick.is_on(Toggle::Dnd);
+                s.apps = app.model.launcher.apps.len();
+                s.torch = app.model.hardware.torch;
                 s.recents = app.model.recents.clone();
                 s.shell = SHELL_CLICKS
                     .iter()
@@ -157,10 +178,17 @@ impl World {
         self.threads.push(std::thread::spawn(move || {
             let mut app = LockProgram::start(&options).unwrap();
             while !stop.load(Ordering::SeqCst) {
+                // over before the turn, and no new wait in it: the turn has shown the open field
+                let (over, wait) = (app.state.wait_ms(now_ms()) == 0, app.state.retry_until_ms);
                 if app.turn().is_err() {
                     break;
                 }
                 let mut s = seen.lock().unwrap();
+                s.ready = over
+                    && wait == app.state.retry_until_ms
+                    && app.state.stage == Stage::SignIn
+                    && app.state.user.is_some();
+                s.typed = app.typed();
                 s.lock = [Click::Unlock, Click::Submit]
                     .iter()
                     .filter_map(|c| app.locate(c).map(|r| (c.clone(), r)))
@@ -188,11 +216,33 @@ impl World {
         while !done(self) {
             assert!(
                 start.elapsed() < Duration::from_secs(20),
-                "timed out waiting for: {what}"
+                "timed out waiting for: {what}; {}",
+                self.what_is_there()
             );
             self.comp.dispatch(Some(Duration::from_millis(10))).unwrap();
         }
         self.pump(60);
+    }
+
+    /// The screen, the surfaces and the windows, for a test that waited in vain.
+    fn what_is_there(&self) -> String {
+        let windows = self
+            .comp
+            .state
+            .windows
+            .iter()
+            .map(|w| (w.state, w.visible()));
+        let seen = self.seen.lock().unwrap();
+        format!(
+            "{:?}, layers {:?}, windows {:?}, places {:?}, recents {:?}, lock {} typed {}",
+            seen.screen,
+            self.roles(),
+            windows.collect::<Vec<_>>(),
+            seen.shell,
+            seen.recents,
+            seen.lock_state,
+            seen.typed
+        )
     }
 
     fn input(&mut self, kind: InputEventKind) {
@@ -226,11 +276,67 @@ impl World {
     }
 
     fn tap(&mut self, click: &Click, lock: bool) {
-        self.until(&format!("{click:?} shown"), |w| {
-            w.rect(click, lock).is_some()
+        self.until(&format!("{click:?} shown and in front"), |w| {
+            w.rect(click, lock).is_some_and(|r| w.in_front(click, r))
         });
         let r = self.rect(click, lock).unwrap();
         self.tap_at(r.x + r.w / 2.0, r.y + r.h / 2.0);
+    }
+
+    /// A finger in the middle of `r` reaches the surface that shows `click`: the program may
+    /// already know where it is while a window or a sheet still covers it.
+    fn in_front(&self, click: &Click, r: Rect) -> bool {
+        let at = (f64::from(r.x + r.w / 2.0), f64::from(r.y + r.h / 2.0));
+        let state = &self.comp.state;
+        let hit = state.hit_test(at.0, at.1);
+        let Some(role) = hit.and_then(|(key, ..)| state.surface(key).map(|s| s.role)) else {
+            return false;
+        };
+        match click {
+            Click::Unlock | Click::Submit => role == Role::Lock,
+            Click::App(_) | Click::Search => role == Role::Background,
+            Click::Toggle(_) => matches!(role, Role::Popup { .. }),
+            // the bars; an open sheet has its own way home and back
+            _ => matches!(role, Role::Panel { .. } | Role::Popup { .. }),
+        }
+    }
+
+    /// Types `keys` into the open password field and submits them.
+    fn sign_in(&mut self, keys: &[u16]) {
+        self.until("the field open", |w| w.seen.lock().unwrap().ready);
+        for code in keys {
+            self.key(*code);
+        }
+        self.until("the password typed", |w| {
+            w.seen.lock().unwrap().typed == keys.len()
+        });
+        self.key(28);
+    }
+
+    /// Asks for the lock as the shell does, once the lock program serves it; what it answered.
+    fn lock(&mut self) -> Option<bool> {
+        let bus = self.bus.clone();
+        let caller = std::thread::spawn(move || {
+            let client = Client::connect(&bus, ClientOptions::named("shell")).unwrap();
+            let mut last = Err(BusError::Timeout);
+            wait_until(WAIT, || {
+                last = client.call(&Lock {}, Duration::from_secs(10));
+                !matches!(last, Err(BusError::Remote(ErrorCode::UnknownService)))
+            });
+            last.ok().map(|r| r.locked)
+        });
+        while !caller.is_finished() {
+            self.pump(20);
+        }
+        caller.join().unwrap()
+    }
+
+    /// The launcher's five apps and the torch of the power service are on the screen.
+    fn until_the_services_are_known(&mut self) {
+        self.until("the launcher's apps and the torch", |w| {
+            let seen = w.seen.lock().unwrap();
+            seen.apps == 5 && seen.torch
+        });
     }
 
     fn screen(&self) -> Option<Screen> {
@@ -267,119 +373,6 @@ impl Drop for World {
     }
 }
 
-/// A launcher (lists four apps, records starts) and an authentication service (account
-/// "anas", password "geheim1") on the bus.
-fn services(
-    bus: &std::path::Path,
-    stop: &Arc<AtomicBool>,
-    starts: &Arc<Mutex<Vec<String>>>,
-    accounts: bool,
-) {
-    let (bus2, stop2, starts2) = (bus.to_owned(), stop.clone(), starts.clone());
-    std::thread::spawn(move || {
-        let client = Client::connect(&bus2, ClientOptions::named("launcher")).unwrap();
-        let endpoint = client.register(LAUNCHER).unwrap();
-        while !stop2.load(Ordering::SeqCst) {
-            let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) else {
-                continue;
-            };
-            if request.decode::<List>().is_ok() {
-                let apps = ["settings", "files", "phone", "store", "browser"]
-                    .iter()
-                    .map(|a| AppStatus {
-                        app: (*a).into(),
-                        uid: 0,
-                        profile: String::new(),
-                        version: String::new(),
-                        instances: Vec::new(),
-                        size_bytes: None,
-                    })
-                    .collect();
-                let _ = request.reply(&ListReply { apps });
-            } else if let Ok(s) = request.decode::<Start>() {
-                starts2.lock().unwrap().push(s.app);
-                let reply = ultar_bus::messages::launcher::StartReply {
-                    state: ultar_bus::messages::launcher::InstanceState::Running,
-                    pid: 1,
-                    already: false,
-                    opened: false,
-                };
-                let _ = request.reply(&reply);
-            }
-        }
-    });
-    auth(bus, stop, accounts);
-    hardware(bus, stop, starts);
-}
-
-/// The power service's torch and the radio service's mobile data: every switch is recorded
-/// in `asked` as `torch=on` / `data=on`.
-fn hardware(bus: &std::path::Path, stop: &Arc<AtomicBool>, asked: &Arc<Mutex<Vec<String>>>) {
-    use ultar_bus::messages::modem::{ModemData, ModemSetData};
-    use ultar_bus::messages::power::{Torch, TorchReply};
-    for service in ["power", "modem"] {
-        let (bus2, stop2, asked2) = (bus.to_owned(), stop.clone(), asked.clone());
-        std::thread::spawn(move || {
-            let client = Client::connect(&bus2, ClientOptions::named(service)).unwrap();
-            let endpoint = client.register(service).unwrap();
-            while !stop2.load(Ordering::SeqCst) {
-                let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) else {
-                    continue;
-                };
-                if let Ok(t) = request.decode::<Torch>() {
-                    if let Some(on) = t.on {
-                        asked2.lock().unwrap().push(format!("torch={on}"));
-                    }
-                    let _ = request.reply(&TorchReply {
-                        present: true,
-                        on: t.on.unwrap_or(false),
-                    });
-                } else if let Ok(d) = request.decode::<ModemSetData>() {
-                    if let Some(on) = d.on {
-                        asked2.lock().unwrap().push(format!("data={on}"));
-                    }
-                    let _ = request.reply(&ModemData {
-                        on: d.on.unwrap_or(false),
-                    });
-                }
-            }
-        });
-    }
-}
-
-/// The authentication service: account "anas", password "geheim1" (none with `accounts` off).
-fn auth(bus: &std::path::Path, stop: &Arc<AtomicBool>, accounts: bool) {
-    let (bus3, stop3) = (bus.to_owned(), stop.clone());
-    std::thread::spawn(move || {
-        let client = Client::connect(&bus3, ClientOptions::named("authd")).unwrap();
-        let endpoint = client.register(AUTH).unwrap();
-        while !stop3.load(Ordering::SeqCst) {
-            let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) else {
-                continue;
-            };
-            if request.decode::<Users>().is_ok() {
-                let anas = UserInfo {
-                    name: "anas".into(),
-                    display_name: "Anas".into(),
-                    has_pin: false,
-                    admin: true,
-                };
-                let users = if accounts { vec![anas] } else { Vec::new() };
-                let _ = request.reply(&UsersReply { users });
-            } else if let Ok(v) = request.decode::<Verify>() {
-                let outcome = if v.user == "anas" && v.secret.expose() == "geheim1" {
-                    Outcome::Granted
-                } else {
-                    Outcome::Denied {
-                        retry_after_ms: 300,
-                    }
-                };
-                let _ = request.reply(&VerifyReply { outcome });
-            }
-        }
-    });
-}
-
 #[test]
 fn the_shell_shows_its_bars_and_home_and_every_tap_works() {
     let mut w = World::new("shell");
@@ -390,6 +383,8 @@ fn the_shell_shows_its_bars_and_home_and_every_tap_works() {
             && r.contains(&Role::Background)
     });
     w.until("home", |w| w.screen() == Some(Screen::Home));
+    // their answers move what is on the screen: no tap before
+    w.until_the_services_are_known();
     // Status bar → quick settings as a sheet between the bars.
     w.tap(&Click::Status, false);
     w.until("quick settings", |w| w.screen() == Some(Screen::Quick));
@@ -419,6 +414,17 @@ fn the_shell_shows_its_bars_and_home_and_every_tap_works() {
     w.tap(&Click::Back, false);
     w.until("home after back", |w| w.screen() == Some(Screen::Home));
     an_apps_window_follows_the_shell(&mut w);
+}
+
+/// The shell and the services start together: what a late service has to say is asked again.
+#[test]
+fn services_that_start_after_the_shell_are_asked_again() {
+    let mut w = World::new("lateservices");
+    w.spawn_shell();
+    w.until("home", |w| w.screen() == Some(Screen::Home));
+    assert!(!w.seen.lock().unwrap().torch);
+    services(&w.bus, &w.stop, &w.starts);
+    w.until_the_services_are_known();
 }
 
 /// An app's window: it shows in the recent apps; home puts it away; its icon brings it back.
@@ -478,19 +484,8 @@ fn the_lock_screen_lifts_the_lock_only_for_the_right_password() {
     let said = follower.subscribe::<LockStatus>().unwrap();
     let mut heard = Vec::new();
     w.spawn_lock();
-    w.pump(300);
-    let bus = w.bus.clone();
-    let caller = std::thread::spawn(move || {
-        Client::connect(&bus, ClientOptions::named("shell"))
-            .unwrap()
-            .call(&Lock {}, Duration::from_secs(10))
-            .map(|r| r.locked)
-    });
+    assert_eq!(w.lock(), Some(true));
     w.until("locked", |w| w.comp.state.locked());
-    while !caller.is_finished() {
-        w.pump(20);
-    }
-    assert_eq!(caller.join().unwrap().ok(), Some(true));
     w.until("lock.state locked", |_| {
         heard.extend(std::iter::from_fn(|| said.try_recv().ok().flatten()));
         heard.last() == Some(&LockStatus { locked: true })
@@ -498,18 +493,13 @@ fn the_lock_screen_lifts_the_lock_only_for_the_right_password() {
     w.tap(&Click::Unlock, true);
     w.until("the sign-in", |w| w.seen.lock().unwrap().field.is_some());
     // Wrong: still locked.
-    for c in FALSCH {
-        w.key(c);
-    }
-    w.key(28);
-    w.pump(800);
+    w.sign_in(&FALSCH);
+    w.until("the wrong password refused", |w| {
+        w.seen.lock().unwrap().lock_state.contains("Some(Wrong)")
+    });
     assert!(w.comp.state.locked(), "a wrong password does not unlock");
     // Right, after the wait.
-    w.pump(500);
-    for c in GEHEIM1 {
-        w.key(c);
-    }
-    w.key(28);
+    w.sign_in(&GEHEIM1);
     let start = Instant::now();
     while w.comp.state.locked() {
         assert!(
@@ -525,29 +515,33 @@ fn the_lock_screen_lifts_the_lock_only_for_the_right_password() {
     });
 }
 
+/// Locks and waits until the lock was there and opened by itself.
+fn locked_and_opened(w: &mut World, then: impl FnOnce(&mut World)) {
+    let follower = Client::connect(&w.bus, ClientOptions::named("helper")).unwrap();
+    let said = follower.subscribe::<LockStatus>().unwrap();
+    let mut heard = Vec::new();
+    w.spawn_lock();
+    assert!(w.lock().is_some(), "the lock program answers");
+    then(w);
+    w.until("locked and open again", |w| {
+        heard.extend(std::iter::from_fn(|| said.try_recv().ok().flatten()));
+        heard.contains(&LockStatus { locked: true }) && !w.comp.state.locked()
+    });
+}
+
 /// A phone without any account (no installer ran): the lock opens by itself.
 #[test]
 fn a_phone_without_accounts_is_not_locked_out() {
-    let mut w = World::new("noaccount");
-    w.spawn_lock();
-    w.pump(300);
-    let bus = w.bus.clone();
-    std::thread::spawn(move || {
-        let _ = Client::connect(&bus, ClientOptions::named("shell"))
-            .unwrap()
-            .call(&Lock {}, Duration::from_secs(10));
+    locked_and_opened(&mut World::new("noaccount"), |_| {});
+}
+
+/// The same when the authentication service is still starting while the lock comes up.
+#[test]
+fn a_phone_without_accounts_opens_once_the_authentication_service_answers() {
+    locked_and_opened(&mut World::new("lateauth"), |w| {
+        w.until("locked", |w| w.comp.state.locked());
+        w.pump(500);
+        assert!(w.comp.state.locked(), "no answer keeps it closed");
+        auth(&w.bus, &w.stop, false);
     });
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(3) && !w.comp.state.locked() {
-        w.pump(20);
-    }
-    let start = Instant::now();
-    while w.comp.state.locked() {
-        assert!(
-            start.elapsed() < Duration::from_secs(10),
-            "still locked: {}",
-            w.seen.lock().unwrap().lock_state
-        );
-        w.pump(20);
-    }
 }

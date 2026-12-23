@@ -5,6 +5,9 @@
 use core::ffi::c_void;
 
 mod datei;
+pub mod floor;
+mod text;
+pub use text::print;
 pub use datei::{datei_lesen, datei_schreiben, load_options, sprache_lesen};
 
 pub type Handle = *mut c_void;
@@ -23,6 +26,7 @@ pub struct TableHeader {
 pub struct SimpleTextOutput {
     pub reset: usize,
     pub output_string: extern "efiapi" fn(*mut SimpleTextOutput, *const u16) -> Status,
+    pub test_string: extern "efiapi" fn(*mut SimpleTextOutput, *const u16) -> Status,
 }
 
 #[repr(C)]
@@ -160,35 +164,6 @@ impl Boot {
         // wrote (loader data, kept after ExitBootServices); read unaligned, `MemDesc` is plain data.
         whole.map(|c| unsafe { core::ptr::read_unaligned(c.as_ptr() as *const MemDesc) })
     }
-}
-
-/// Text on the firmware's console.
-///
-/// # Safety
-/// `st` is the system table the firmware gave, before ExitBootServices (ConOut is valid then).
-// SAFETY: (contract) see `# Safety`; `buf` stays NUL-terminated and `i < buf.len() - 1` on each write.
-pub unsafe fn print(st: *mut SystemTable, s: &str) {
-    let out = (*st).con_out;
-    if out.is_null() {
-        return;
-    }
-    let mut buf = [0u16; 128];
-    let mut i = 0;
-    for c in s.encode_utf16() {
-        if c == b'\n' as u16 {
-            buf[i] = b'\r' as u16;
-            i += 1;
-        }
-        buf[i] = c;
-        i += 1;
-        if i >= buf.len() - 3 {
-            buf[i] = 0;
-            ((*out).output_string)(out, buf.as_ptr());
-            i = 0;
-        }
-    }
-    buf[i] = 0;
-    ((*out).output_string)(out, buf.as_ptr());
 }
 
 /// Entry `idx` of the boot services table (a function address).
@@ -411,10 +386,13 @@ unsafe fn gleiche_platte(st: *mut SystemTable, a: Handle, b: Handle) -> bool {
 /// vom Installationsmedium gestartet (Datei \ultar-installer auf der eigenen Startpartition)
 pub static VOM_INSTALLER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// Started from an installation medium: notes that, reads the loader's rollback floor ([`floor`]) and offers an
+/// installed disk ([`kettenstart`]).
+///
 /// # Safety
 /// As for [`take_over`], but before it: boot services are still valid.
-// SAFETY: (contract) see `# Safety`; the new device path is built on the stack inside its 2 KiB.
-pub unsafe fn kettenstart(image: Handle, st: *mut SystemTable) {
+// SAFETY: (contract) see `# Safety`; the loaded image protocol is checked for null before use.
+pub unsafe fn medium(image: Handle, st: *mut SystemTable) {
     let li = protokoll(st, image, &LOADED_IMAGE_GUID);
     if li.is_null() {
         return;
@@ -425,6 +403,14 @@ pub unsafe fn kettenstart(image: Handle, st: *mut SystemTable) {
         return;
     }
     VOM_INSTALLER.store(true, core::sync::atomic::Ordering::Relaxed);
+    floor::firmware_phase(st);
+    kettenstart(image, st, eigenes);
+}
+
+/// # Safety
+/// As for [`medium`]; `eigenes` is the device this image was started from.
+// SAFETY: (contract) see `# Safety`; the new device path is built on the stack inside its 2 KiB.
+unsafe fn kettenstart(image: Handle, st: *mut SystemTable, eigenes: Handle) {
     let lhb: extern "efiapi" fn(u32, *const Guid, *mut c_void, *mut usize, *mut *mut Handle) -> Status = core::mem::transmute(bs(st, BS_LOCATE_HANDLE_BUFFER));
     let (mut n, mut hs): (usize, *mut Handle) = (0, core::ptr::null_mut());
     if lhb(2, &SIMPLE_FS_GUID, core::ptr::null_mut(), &mut n, &mut hs) != 0 {

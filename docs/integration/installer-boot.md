@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-23 · life cycle test, power cuts and faults, repair without a screen, device scripts, branch `offen/prod-installer` (Linux, QEMU/KVM) · 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-23 · reason of a failed remote installation on the medium and on step 1, Cancel and Ctrl+Alt+Del restart (QEMU/KVM) · life cycle test, power cuts and faults, repair without a screen, device scripts, branch `offen/prod-installer` (Linux, QEMU/KVM) · 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -90,6 +90,32 @@ with the headless path (`headless::install`, the same wizard and writing engine;
 `ultar-install-headless`) and restarts over the bus (`init.power`). Without the file the graphical installer opens as
 before; a spec that is refused or a failed installation (nothing is written before the wizard confirmed) is logged
 and the graphical installer opens.
+
+**When it does not install** (since 2026-12-23): the same lines as on the console – spec found, TPM, every disk with its
+partition names, the steps, the reason – go at once into `ultar-fern.log` beside the spec, and step 1 shows the reason
+(`installer.remote.*`, ar/en/de). The kernel writes a file of `ULTAR-INSTALL` only at its own length, so
+`fern-stick.sh put` and `tools/geraet-lebenszyklus/vorbereiten.py` put 4 KiB of spaces there first; without that file
+there is no log. Each start of the medium adds its lines: a medium started twice is refused the second time (its
+password line is blackened), and only the first start's lines tell why. Never a value of `password` (`remote_log::Log`). Read it with
+`fern-stick.sh log <stick>`; `auswerten.py` copies it. Test: `FEHLT=1 G1=1 FERN=1 tools/kern-test/installer-e2e.sh`
+(CI job `installer`).
+
+**Medium below the rollback floor** (since 2026-12-23): the loader would refuse the installed kernel, after the disk had
+been erased. The medium's kernel reads the floor in force with the loader's own rules (`ultar_loader::{floor, anchor,
+tpm}`: UEFI variable and TPM, nothing is written) before ExitBootServices and shows it at `/sys/kernel/ultar/floor`; the
+installer compares it with the version in the medium's slot kernel while planning (`engine/floor.rs`) – installing,
+repairing and the remote path alike: `installer.repair.older`, no confirmation possible. No floor or no version on
+the medium: as before; nor does it stop when the loader's floor is unreadable. Test: `UNTER=1 FERN=1`
+`tools/kern-test/installer-e2e.sh` (not in CI), `tests/repair.rs`.
+
+**Leaving the installer**: the medium's session holds nothing but the installer, so "Cancel installation" restarts the
+machine (`init.power`), closing the window asks the same question, and Ctrl+Alt+Del restarts in order from PID 1
+(`ultar-init` `cad.rs`, only in the profile `installer`; also while the disk is being written – the target is then
+incomplete, as after a power cut); when the service manager itself no longer answers, the machine restarts after 60 s
+anyway. An installer that ends by a fault (its own, the compositor gone, the restart refused) is started again
+(`restart = "on-failure"`); after a crash loop Ctrl+Alt+Del is left. Before the
+first byte the installer sets the mark `/run/ultar/installer/writing` (memory, `remote_log::Begun`): started again after
+a fault, its Cancel says that the target is partly written, not that nothing was (`ABSTURZ=1 FERN=1`). Before, Cancel left an empty screen and only the power switch helped (G1, 2026-12-23).
 
 Guard against the wrong disk: the remote installation needs `require = <partition name>` – the target must hold a
 partition of that name now; `disk = *` with `erase = *` picks the one offered disk that holds it (none or several:
@@ -248,10 +274,13 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      | 64 MiB read cold | 39 MiB/s | 43 MiB/s | 39 MiB/s |
 
      The small file pays one flush per metadata block (bitmap, descriptor, superblock, inode, directory …). Collecting them under
-     one flush would bring it back to about 11 ms and is deliberately **not** done: the kernel writes ext4 without a journal,
-     and the flush per write is what keeps those blocks in order on the medium. `stromausfall.sh` over 60 states each: before,
-     41 with an unreadable sector; now none, only leftovers `e2fsck` clears (blocks taken without an owner,
-     counters), or a superblock cut between its two sectors, which the kernel opens as it is.
+     one flush was not possible while the kernel wrote ext4 without a journal: the flush per write kept those blocks in order
+     on the medium. Since 2026-12-23 it writes them through the journal (`kernel-ext4.md`), in one piece and one flush.
+     `stromausfall.sh` over 60 states each: before 7.34 c, 41 with an unreadable sector; then none, but 47 with leftovers for
+     `e2fsck`; with the journal none of either.
+     Kernel before and after in turns, three rounds each under other load of the build server (medians, without / with marks): new
+     file of 4 KiB with `fsync` 12.3 / 46.3 ms before, 11.4 / 15.6 ms after; 4 KiB at a random place 55.6 / 62.3 ms before,
+     40.4 / 55.2 ms after; the 64-MiB file written over 15 / 13 MiB/s before, 18 / 14 MiB/s after. Not measured on a device.
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
@@ -445,13 +474,16 @@ server) makes two sticks and the update bundles from one laboratory medium; `vor
 PHASE` run on the machine under Ubuntu as root, in the fixed order of twelve phases. Before every write a guard stops the
 run unless the target has exactly the approved serial number, is a fixed NVMe disk with only Ultar partitions, nothing
 of it is mounted, the running system lies on the Ubuntu disk alone and that disk's partition table is unchanged; the
-Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends after a
-limit by itself (`ferntest`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
+Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends in
+order when its check script is done, else after a limit by itself (`ferntest`, a cold restart) – since 2026-12-23 also the installing and repairing stick (20 min; its own start kernel is
+the laboratory's, the kernel log goes to `ultar/kernlog.txt` on `ULTAR-INSTALL`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
 kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)
 and which is therefore a mandatory argument; the run raises it for good by one. The dry run replaces disks by
 image files, the TPM by swtpm and `efibootmgr` by a log line, and installs with `ultar-install-headless`; `lsblk`,
-`/dev/tpmrm0`, a full medium of `make-vmware.sh` and the spec through `ultar-installer-ui --auto` with `encrypt = labor` or
-`repair` are not covered by it. Not run on a device.
+`/dev/tpmrm0` and `ultar-installer-ui --auto` are not covered by it. **First run on G1 (2026-12-23):** the phase
+`installieren` stopped on step 1 of the graphical installer, nothing was written; cause open. The same stick (full medium
+of `make-vmware.sh`, 9014, this spec, `encrypt = labor`) installs in QEMU from USB with a foreign NVMe first and an old or
+an installed encrypted Ultar second (swtpm). The next stick carries `ultar-fern.log` and the kernel log.
 
 ## Open
 

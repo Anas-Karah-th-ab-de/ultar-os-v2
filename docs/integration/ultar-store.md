@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-23 (cancel in the launcher's part, branch `offen/prod-datei`, Linux tests) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -53,7 +53,7 @@ payload into its program tree and the app runs from `/app` in its cell
 | `ULTAR_STORE_CATALOG` | directory with `ultar-catalog.toml` + `.sig` (stick/folder); unset → the image catalogue |
 | `ULTAR_TRUSTED` | trusted-keys directory (default `/etc/ultar/trusted-keys`, same as `upkg`) |
 | `ULTAR_STORE_DATA` | the app's data area (error reports) |
-| `ULTAR_MEDIA_DIR` | where sticks are looked for (default `/media`) |
+| `ULTAR_MEDIA_DIR` | where sticks are looked for (default `$ULTAR_AREAS/removable`: the drives as the cell shows them) |
 
 The online source (`ULTAR_STORE_URL`, `ULTAR_STORE_OFFLINE`, cache): `docs/integration/release.md`, "Store server".
 
@@ -172,6 +172,11 @@ Behaviour notes:
 - **`store.log`** writes `store-error-report.txt` into `ULTAR_STORE_DATA` and
   reports the path; a failure is shown, not swallowed.
 - **`store.retry`** reloads the catalogue (offline and error surfaces).
+- **What the page says of a stick** (since 2026-12-23): "Catalogue signed and trusted" and the button only after the
+  signature was checked against the device's keys (`find_sources`); otherwise "Signature check failed" with the reason
+  and no button. Before, every folder with a `.sig` file was called trusted (nothing untrusted was ever loaded).
+  The open page looks every 2 s whether a drive came or went (`src/sticks.rs`, since 2026-12-23).
+- **A failed update** started on the updates page is said there too (since 2026-12-23; before, only on the app's page).
 - **`store.offline`** opens Offline sources; `store.source.use` switches the
   active signed catalogue (USB stick / folder).
 
@@ -391,9 +396,13 @@ Not run: anything of the Store on a device.
   `the_app_page_shows_the_download_size_of_the_catalogue`; without a size the dash stays). The step of the CI with
   `--features bus,online` is green in run 50672914325 (`main` 8dbafcb, 2026-12-20).
 
+- 2026-12-23 (OFFEN-PLAN 2.6a (3)): "Cancel" during the launcher's part reaches the launcher (`launcher.install_cancel`,
+  `space::install_followed`). Before, the window showed the operation as cancelled and the app was installed all the
+  same. `tests/space_bus.rs` `a_cancel_during_the_launchers_part_reaches_the_launcher` (Linux).
+
 ## Open
 
-- see OFFEN-PLAN 2.6a – Store and launcher: cache folder per app, the silence between the last step and the answer.
+- see OFFEN-PLAN 2.6a – Store and launcher: cache folder per app.
 - see OFFEN-PLAN 2.6b – on the device: loading with per cent, cancel, a full device, sizes.
 - see OFFEN-PLAN 2.4 – large packages.
 - see OFFEN-PLAN 2.13.

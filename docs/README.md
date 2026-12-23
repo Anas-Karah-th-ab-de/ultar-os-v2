@@ -108,6 +108,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | `SECURITY-AUDIT.md` | Read-only-Sicherheitsprüfung von `main` mit Befunden und Schweregrad (ersetzt `SECURITY-REVIEW.md`) |
 | `PRE-PRODUCTION-READINESS.md` | Reifegrade getrennt (Sicherheit, Technik, Produkt) und alle Kriterien mit PASS/PARTIAL/FAIL/NOT VERIFIED |
 | `PRODUCTION-READINESS.md` | Produktionsreife x86-64-Desktop (PROD-1, vom Inhaber verlangt): Sperren mit Abnahmekriterium, jede offene Nummer mit Status und Umfang |
+| `PRODUCTION-ACCEPTANCE.md` | Produktionsabnahme (PROD-1, vom Inhaber verlangt): Status, Erledigtes, Offenes, Gerätebelege, Noten |
 | `PRE-PRODUCTION-REMEDIATION-PLAN.md` | Behebungsplan in Phasen 0–7 mit Nachweis je Aufgabe |
 | `HARDWARE-TESTANLEITUNG.md` | Prüfliste A bis Z der Hardware-Prüfung am Beelink (Prüfweg, Befehl, Erwartung je Punkt) mit fester Berichtsvorlage und Vollständigkeitsprüfung, für `main` ab 5f25456e; Ergebnisse gehen in `STAND.md`, `OFFEN-PLAN.md`, `TREIBER-STAND.md` |
 | `security/SECURITY-EXECUTIVE-SUMMARY.md` | Sicherheitsaudit SA-1 (13.12.2026, gegen `main` aa9ca905): Antworten, Noten 0–10, Index der zehn Berichte |
@@ -160,7 +161,7 @@ Eine Datei je Baustein, Name = Baustein. Gruppen:
 | Treiber | `treiber-sicherheit.md`, `treiber-herstellerkern.md` (Vorgehen für Treiber über einem fremden Herstellerkern, aus der TV-Box), `intel-display.md`, `intel-gt.md`, `intel-npu.md`, `wlan.md`, `bt-intel.md`, `usb4.md`, `usb-net.md`, `virtio-gpu.md`, `vmware.md`, `netz-ton-mehrfach.md` |
 | Start, Bus, Dienste | `ultar-init.md`, `ultar-bus.md`, `system-services.md`, `ultar-devd-daemon.md`, `ultar-driverpkg-devd.md`, `ultar-hal-profile.md`, `ultar-service-logd.md`, `ultar-settingsd.md`, `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-docsign.md`, `ultar-print.md`, `ultar-voiced.md`, `ultar-folderwatch.md`, `ssh.md` |
 | Oberfläche | `ultar-compositor.md`, `sprachpakete.md`, `kernel-compositor-gaps.md`, `ultar-wayland.md`, `ultar-ui.md`, `desktop-shell.md`, `desktop-shell-matrix.md` (erzeugt von `tools/design-conformance/matrix.py`), `settings-wiring.md`, `settings-installer.md`, `themen.md`, `ultar-i18n.md` |
-| Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `ultar-tasks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `ultar-terminal.md`, `remote-view.md` |
+| Starter, Store, Apps | `ultar-launcher.md`, `ultar-store.md`, `file-picker.md`, `ultar-files.md`, `ultar-editor.md`, `ultar-doc.md`, `ultar-sheet.md`, `ultar-pdf.md`, `ultar-images.md`, `ultar-media.md`, `ultar-disks.md`, `ultar-tasks.md`, `volumes-format.md`, `kamera-app.md`, `ultar-phone.md`, `ultar-terminal.md`, `remote-view.md` |
 | Browser | `ultar-web.md`, `wpe-engine.md` (Servo am 21.12.2026 entfernt: `legacy/servo-engine.md`, `servo-cell.md`, `servo-bundle.md`) |
 | Fremd-Apps | `ultar-foreign.md` |
 | Helfer | `ultar-agentd.md`, `ultar-llm-bus.md`, `ultar-modeld.md` (Modellpakete einrichten), `ultar-llm-cloud.md`, `ultar-infer.md`, `texterkennung.md`, `ultar-codewerk.md` (Code-Werkstatt: programmierte Apps W3, Windows-Nachbau W5) |

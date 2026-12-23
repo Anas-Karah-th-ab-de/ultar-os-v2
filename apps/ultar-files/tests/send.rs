@@ -248,6 +248,37 @@ fn the_entry_offers_the_drives_and_the_devices() {
     assert!(!menu(&app).iter().any(|i| i.id == entry));
 }
 
+/// OFFEN-PLAN 6.1d: "Send to…" in the menu of a desktop icon. Files opens with the item
+/// selected and the targets as a menu; the address itself sends nothing, a choice does.
+#[test]
+fn the_desktop_asks_for_the_targets_and_the_person_chooses() {
+    let root = root();
+    root.write("desktop/Plan.txt", b"x");
+    let uri = "files://desktop/Plan.txt?action=send";
+    let (mut app, fake) = app(&root, Mode::Window, Lang::En, Some(uri));
+    assert_eq!(app.state.selected, ["Plan.txt"]);
+    assert!(app.ui.menu_owner().is_some(), "the drive is offered");
+    // a device appears: the menu stays and names it too
+    fake.borrow_mut().mesh_devices = vec![pc()];
+    app.poll().unwrap();
+    let owner = app.ui.menu_owner().expect("the menu is still open");
+    assert!(fake.borrow().sent.is_empty(), "nothing goes by itself");
+    menu_key(&mut app, Key::ArrowDown);
+    menu_key(&mut app, Key::ArrowDown);
+    menu_key(&mut app, Key::Enter);
+    let sent = fake.borrow().sent.clone();
+    let plan = "/data/ultar/areas/desktop/Plan.txt".to_owned();
+    assert_eq!(sent, [(plan, "pc".to_owned())], "owner {owner:?}");
+    // closed without a choice: it does not come back with the next change
+    let (mut app, fake) = common::app(&root, Mode::Window, Lang::En, Some(uri));
+    menu_key(&mut app, Key::Escape);
+    assert_eq!(app.ui.menu_owner(), None);
+    fake.borrow_mut().mesh_devices = vec![pc()];
+    app.poll().unwrap();
+    assert_eq!(app.ui.menu_owner(), None);
+    assert!(fake.borrow().sent.is_empty());
+}
+
 /// OFFEN-PLAN 6.1d: the context menu of one selected file has "Send to device ▸" with the
 /// paired devices; a click selects the file, the secondary click opens the menu, the keys
 /// go to the entry and into its submenu, and Enter offers the file to the device chosen.

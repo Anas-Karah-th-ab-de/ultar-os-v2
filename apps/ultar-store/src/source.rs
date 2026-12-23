@@ -164,8 +164,10 @@ pub struct FoundSource {
     pub name: String,
     /// Where to read it from.
     pub dir: PathBuf,
-    /// Whether a signed catalogue was found there.
+    /// Whether a catalogue signed by a trusted key is there (checked, not only found).
     pub has_catalog: bool,
+    /// Why the catalogue there cannot be used.
+    pub refused: Option<SourceError>,
 }
 
 /// Package files (`.uap`) sitting in a source directory, by name (shown on
@@ -186,8 +188,10 @@ pub fn package_files(dir: &Path) -> Vec<String> {
 }
 
 /// Lists removable media carrying a catalogue: every subdirectory of `media_dir`
-/// that holds [`CATALOG_FILE`] (the mounted stick layout).
-pub fn find_sources(media_dir: &Path) -> Vec<FoundSource> {
+/// that holds [`CATALOG_FILE`] (the mounted stick layout). Each is checked against the keys in
+/// `trusted`: the page says "signed and trusted" of nothing else (until 23.12.2026 it said so of
+/// every folder with a signature file).
+pub fn find_sources(media_dir: &Path, trusted: &Path) -> Vec<FoundSource> {
     let mut out = Vec::new();
     let Ok(rd) = std::fs::read_dir(media_dir) else {
         return out;
@@ -195,13 +199,12 @@ pub fn find_sources(media_dir: &Path) -> Vec<FoundSource> {
     for entry in rd.flatten() {
         let dir = entry.path();
         if dir.join(CATALOG_FILE).is_file() {
-            let has_catalog = dir
-                .join(format!("{CATALOG_FILE}{CATALOG_SIG_SUFFIX}"))
-                .is_file();
+            let loaded = FileCatalogSource::new(&dir, trusted).load();
             out.push(FoundSource {
                 name: entry.file_name().to_string_lossy().into_owned(),
                 dir,
-                has_catalog,
+                has_catalog: loaded.is_ok(),
+                refused: loaded.err(),
             });
         }
     }
@@ -277,13 +280,29 @@ mod tests {
         let media = unique_dir("media");
         let stick = media.join("USB");
         std::fs::create_dir_all(&stick).unwrap();
-        std::fs::write(stick.join(CATALOG_FILE), "x").unwrap();
-        std::fs::write(stick.join(format!("{CATALOG_FILE}.sig")), "y").unwrap();
+        let body = crate::BUILT_IN_CATALOG;
+        std::fs::write(stick.join(CATALOG_FILE), body).unwrap();
+        let key = ed25519_dalek::SigningKey::from_bytes(&[4u8; 32]);
+        let sig = sign_catalog(body.as_bytes(), &key);
+        std::fs::write(
+            stick.join(format!("{CATALOG_FILE}{CATALOG_SIG_SUFFIX}")),
+            sig,
+        )
+        .unwrap();
+        let trusted = media.join("keys");
+        std::fs::create_dir_all(&trusted).unwrap();
         std::fs::write(stick.join("tool.uap"), "z").unwrap();
         std::fs::create_dir_all(media.join("EMPTY")).unwrap();
-        let found = find_sources(&media);
+        // a signature nobody here trusts is no "signed and trusted"
+        let found = find_sources(&media, &trusted);
+        assert_eq!(found.len(), 1);
+        assert!(!found[0].has_catalog && found[0].refused.is_some());
+        let public = hex::encode(key.verifying_key().to_bytes());
+        std::fs::write(trusted.join("probe.ed25519"), public).unwrap();
+        let found = find_sources(&media, &trusted);
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].name, "USB");
+        assert_eq!(found[0].refused, None);
         assert!(found[0].has_catalog);
         let files = package_files(&stick);
         assert_eq!(files, vec!["tool.uap".to_string()]);

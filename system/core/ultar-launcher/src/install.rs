@@ -10,6 +10,8 @@
 //!   possibly its data kept) is only ever given to a package of the same
 //!   signer, and never in a lower version than the one installed last.
 
+mod staging;
+
 use crate::appid::AppId;
 use crate::config::Config;
 use crate::datadir;
@@ -18,12 +20,13 @@ use crate::launcher::{lock, states, Launcher};
 use crate::manifest::{normalised_absolute, Manifest};
 use crate::perm::{Permission, PermissionSet};
 use crate::profile::ProfileName;
-use crate::programs::{self, Staged};
+use crate::programs::Staged;
 use crate::store::Entry;
 use crate::version::order as version_order;
+use staging::{unpack, usable};
 use std::path::Path;
 use ultar_bus::messages::launcher::{HistoryKind, InstallReply};
-use ultar_pkg::{PayloadLimits, SignedManifest, StreamLimits, StreamedPackage};
+use ultar_pkg::{SignedManifest, StreamLimits, StreamedPackage};
 
 /// Largest package file the launcher takes: 1 GiB, the most the store downloads and the
 /// most a payload may hold unpacked ([`ultar_pkg::PayloadLimits::APP`]). The package is read
@@ -154,67 +157,57 @@ fn admitted(signed: &SignedManifest, profile_name: ProfileName) -> Result<Manife
     Ok(manifest)
 }
 
-/// The second pass: the payload of `streamed` unpacked from the file for `id` – after the
-/// device was asked for room – and only kept if these were the bytes the signature covers.
-/// `None`: the launcher keeps no programs.
-fn unpack(
-    config: &Config,
-    id: &AppId,
-    streamed: &mut StreamedPackage,
-    report: &mut crate::progress::Report,
-) -> Result<Option<Staged>, PackageError> {
-    let Some(root) = &config.paths.apps.programs_root else {
-        return Ok(None);
-    };
-    let unpacked = streamed
-        .unpacked_hint()
-        .unwrap_or_else(|| streamed.payload_len());
-    crate::space::room(root, unpacked, config.install_reserve)?;
-    programs::stage_with(root, id, |dest| {
-        streamed.unpack_payload_watched(dest, PayloadLimits::APP, &mut |done, of| {
-            report.unpacked(done, of)
-        })
-    })
-    .map(Some)
-}
-
 impl Launcher {
     /// Verifies the package at `package`, unpacks its payload as the app's program
     /// directory ([`crate::programs`]) and registers it. A device without room for it
     /// answers `PackageError::NoSpace` and keeps nothing ([`crate::space`]); how far it got
     /// goes out on `launcher.progress` ([`crate::progress`]).
     pub fn install(&self, package: &str) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, None)
+        self.install_with(package, Path::new(package), None)
     }
 
-    /// Like [`Self::install`], but a new app or language pack and an update that wants more
-    /// than the installed version ([`crate::confirm::widens`]) are only installed when `ask`
-    /// says yes (the Store's call, [`crate::confirm`]). The package is verified before the
-    /// question and stays open meanwhile: what is installed is what was asked about.
+    /// Like [`Self::install`], but asks first, as [`Self::install_for`] does for a caller.
     pub fn install_asking(
         &self,
         package: &str,
         ask: &dyn Fn(&crate::confirm::Change) -> bool,
     ) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, Some(ask))
+        self.install_with(package, Path::new(package), Some(ask))
     }
 
+    /// The installation `caller` asks for over the bus: `package` as the caller sees it
+    /// (`crate::callerpath`). With `ask` a new app or language pack and an update that wants more
+    /// than the installed version ([`crate::confirm::widens`]) are only installed when it
+    /// says yes (the Store's call, [`crate::confirm`]). The package is verified before the
+    /// question and stays open meanwhile: what is installed is what was asked about.
+    pub(crate) fn install_for(
+        &self,
+        caller: &str,
+        package: &str,
+        ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
+    ) -> Result<InstallReply, LaunchError> {
+        self.install_with(package, &self.named_by(caller, package)?, ask)
+    }
+
+    /// `package`: as the caller named it (its progress says so); `file`: where it lies.
     fn install_with(
         &self,
         package: &str,
+        file: &Path,
         ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
     ) -> Result<InstallReply, LaunchError> {
         if !normalised_absolute(package) {
             return Err(LaunchError::Invalid);
         }
+        let mark = self.running.begin(package);
         // one installation at a time, and nothing is freed while it unpacks
         let programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
         let mut report = crate::progress::Report::new(self, package);
-        let (mut streamed, profile_name) = verify(&config, Path::new(package), &mut |done, of| {
-            report.checked(done, of)
-        })
-        .map_err(LaunchError::Package)?;
+        let (mut streamed, profile_name) =
+            verify(&config, file, &mut |done, of| report.checked(done, of))
+                .map_err(LaunchError::Package)?;
+        mark.go_on()?;
         let signed = streamed.manifest.clone();
         let locale = crate::locale::package_of(&signed.bytes);
         let manifest = match &locale {
@@ -236,6 +229,7 @@ impl Launcher {
             }
             _ => programs,
         };
+        mark.go_on()?;
         if let Some(pack) = locale {
             return self.install_locale(&config, &pack, &mut streamed, profile_name);
         }
@@ -245,12 +239,7 @@ impl Launcher {
         report.app(&manifest.id);
         let staged = unpack(&config, &manifest.id, &mut streamed, &mut report)
             .map_err(LaunchError::Package)?;
-        if !programs::programs_present(&manifest, staged.as_ref()) {
-            if let Some(staged) = staged {
-                staged.discard();
-            }
-            return Err(LaunchError::Package(PackageError::Program));
-        }
+        let staged = usable(&manifest, staged, &mark)?;
         let _finishing = report.finishing();
         self.register(&manifest, &signed, profile_name, staged)
             .map_err(crate::space::of_install)

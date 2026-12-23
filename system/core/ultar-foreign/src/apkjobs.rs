@@ -49,6 +49,7 @@ pub fn read(ctx: &Ctx, mut opened: crate::detect::Opened, job: u64) -> Result<Re
         mode: Mode::Inspect,
         runtime: ctx.layout.runtime(),
         inbox: Some(dir.clone()),
+        net: false,
         program: vec![internal::INSPECT.into(), format!("{INBOX_IN_CELL}/{COPY}")],
     };
     let report = cellrun::run(&ctx.helper, &cell, READ_LIMIT)
@@ -166,6 +167,7 @@ fn install_cell(
         mode: Mode::Install,
         runtime: ctx.layout.runtime(),
         inbox,
+        net: false,
         program,
     };
     match cellrun::run(&ctx.helper, &cell, limit) {

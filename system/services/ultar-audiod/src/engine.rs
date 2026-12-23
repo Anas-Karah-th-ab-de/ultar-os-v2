@@ -177,6 +177,8 @@ struct EchoState {
     streams_now: Vec<Holder>,
     /// The microphone's level for whoever watches it.
     level: level::Level,
+    /// The person's master switch is off (`privacy.microphone`): nobody hears the microphone.
+    mic_off: bool,
     /// The volume of apps the person turned down (per mille; the others play at 1000).
     app_gain: Vec<(Holder, u16)>,
 }
@@ -230,6 +232,7 @@ impl Engine {
                 mic_now: Vec::new(),
                 streams_now: Vec::new(),
                 level: level::Level::default(),
+                mic_off: false,
                 app_gain: Vec::new(),
             },
             mono: false,
@@ -322,6 +325,16 @@ impl Engine {
             self.echo.bus_acc.clear();
         }
         self.echo.bus_users = users;
+    }
+
+    /// The person's master switch for the microphone. Off, the card is not read, streams that
+    /// only record are refused and the open ones end; a call goes on and sends silence.
+    pub fn set_mic_on(&mut self, on: bool) {
+        self.echo.mic_off = !on;
+        if !on {
+            self.set_bus_capture(Vec::new());
+            self.set_level_watch(Vec::new());
+        }
     }
 
     /// One round: time passes, programs connect, sound is mixed and the microphone fanned
@@ -431,7 +444,8 @@ impl Engine {
             .iter()
             .filter(|o| matches!(o.phase, Phase::Open(_)))
             .count();
-        if !c.rights.allow(h) {
+        let only_records = h.direction.records() && !h.direction.plays();
+        if !c.rights.allow(h) || (self.echo.mic_off && only_records) {
             Status::Denied
         } else if self.card.device.is_none() {
             Status::NoDevice

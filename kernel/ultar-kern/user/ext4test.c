@@ -73,6 +73,8 @@ static void fragment(const char *dir) {
         snprintf(p, sizeof p, "%s/frag%03d", dir, i);
         unlink(p);
     }
+    // the holes are used for new files once their removal is on the medium (ext4/journal.rs)
+    sync();
     free(buf);
     check(1, "free space fragmented (80 holes of 256 KiB)");
 }

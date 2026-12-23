@@ -13,8 +13,10 @@ impl Engine {
     }
 
     pub(super) fn publish_mic(&mut self) {
+        let off = self.echo.mic_off;
         let mut users: Vec<String> = self
             .recorders()
+            .filter(|_| !off)
             .map(|c| c.identity.clone())
             .chain(self.echo.bus_users.iter().cloned())
             .chain(self.echo.level.users.iter().cloned())
@@ -36,34 +38,16 @@ impl Engine {
             self.card.fresh = true;
             return;
         }
-        let mut lost = false;
-        let mut mic48 = Vec::new();
-        if let Some(dev) = self.card.device.as_mut() {
-            let mut buf = vec![0i16; 9600];
-            if self.card.fresh {
-                // what piled up while nobody listened is old: it is thrown away
-                for _ in 0..64 {
-                    if !matches!(dev.read(&mut buf), Ok(n) if n > 0) {
-                        break;
-                    }
-                }
-                self.card.fresh = false;
-            }
-            for _ in 0..4 {
-                match dev.read(&mut buf) {
-                    Ok(0) => break,
-                    Ok(n) => mic48.extend(mono_of(&buf[..n])),
-                    Err(_) => {
-                        lost = true;
-                        break;
-                    }
-                }
-            }
-        }
-        if lost {
-            self.lose_card(self.card.last.unwrap_or_else(Instant::now));
+        if self.echo.mic_off {
+            // what the card hears meanwhile is thrown away when the switch is on again
+            self.card.fresh = true;
+            self.feed_silence(far.len());
             return;
         }
+        let Some(mic48) = self.read_card() else {
+            self.lose_card(self.card.last.unwrap_or_else(Instant::now));
+            return;
+        };
         self.measure(&mic48);
         let echo = self.recorders().any(|c| {
             matches!(&c.phase, Phase::Open(o) if o.rec.as_ref().is_some_and(|r| r.wants_echo_path()))
@@ -83,6 +67,45 @@ impl Engine {
             }
         }
         self.bus_chunks(&m16);
+    }
+
+    /// What the card heard since the last round (48 kHz, mono; empty without a card); `None`
+    /// when the card is lost.
+    fn read_card(&mut self) -> Option<Vec<f32>> {
+        let mut mic48 = Vec::new();
+        let Some(dev) = self.card.device.as_mut() else {
+            return Some(mic48);
+        };
+        let mut buf = vec![0i16; 9600];
+        if self.card.fresh {
+            // what piled up while nobody listened is old: it is thrown away
+            for _ in 0..64 {
+                if !matches!(dev.read(&mut buf), Ok(n) if n > 0) {
+                    break;
+                }
+            }
+            self.card.fresh = false;
+        }
+        for _ in 0..4 {
+            match dev.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => mic48.extend(mono_of(&buf[..n])),
+                Err(_) => return None,
+            }
+        }
+        Some(mic48)
+    }
+
+    /// A call whose microphone is switched off sends silence, so that it does not end.
+    fn feed_silence(&mut self, frames: usize) {
+        let (mic48, mic16) = (vec![0.0; frames], vec![0.0; frames / 3]);
+        for c in &mut self.conns {
+            if let Phase::Open(o) = &mut c.phase {
+                if let Some(rec) = o.rec.as_mut() {
+                    rec.feed(&mic48, &mic16, &mic16);
+                }
+            }
+        }
     }
 
     /// The microphone (16 kHz) in chunks for the bus topic, while somebody asked for it.

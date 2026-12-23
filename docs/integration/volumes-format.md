@@ -78,11 +78,11 @@ mount by the Linux kernel with a file written and read (`tests/format_fs.rs`).
 - Unit tests of `format.rs` on a 40 MiB image (see Structure); Files: `tests/archive_more.rs`; the
   drives app: `apps/ultar-disks/tests/window.rs`.
 - Not run: on a real drive (needs the device node and the kernel right `mount`), on the Ultar kernel
-  (drives are read-only mounts of the kernel there), with a drive pulled out mid-way.
+  (the kernel mounts the drives itself there, formatting is missing: OFFEN-PLAN 9.9d), with a drive pulled out mid-way.
 
 ## Open
 
 - see OFFEN-PLAN 9.9a – ATA Secure Erase / NVMe Sanitize.
 - see OFFEN-PLAN 9.9b – encryption with a destroyed key.
-- see OFFEN-PLAN 9.9d – evidence on the device (waits for 9.10c/d).
+- see OFFEN-PLAN 9.9d – formatting on the Ultar kernel: a raw node for removable drives only, for this service.
 - see OFFEN-PLAN 9.13 – partitioning.

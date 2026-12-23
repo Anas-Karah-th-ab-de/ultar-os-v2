@@ -59,6 +59,8 @@ mod policy_documents_tests;
 #[cfg(test)]
 mod policy_launcher_tests;
 #[cfg(test)]
+mod policy_office_tests;
+#[cfg(test)]
 mod policy_settings_tests;
 #[cfg(test)]
 mod policy_signs_tests;
@@ -72,7 +74,7 @@ use args::{parse_arguments, Arguments, IdentitySource, SOCKET_ENV};
 use std::io::Write;
 use std::process::ExitCode;
 use std::sync::Arc;
-use ultar_bus::msg::{synopsis, text, Lang, MsgKey};
+use ultar_bus::msg::{language, synopsis, text, Lang, MsgKey};
 use ultar_bus::{Broker, BusError, FixedIdentity, Identity, PeerIdentity, Policy};
 use ultar_service::log::{Level, LogTarget, LoggerConfig, Record};
 use ultar_service::{
@@ -86,7 +88,7 @@ fn say(line: &str) {
 }
 
 fn say_key(lang: Lang, key: MsgKey) {
-    say(text(lang, key));
+    say(&text(lang, key));
 }
 
 fn say_detail(lang: Lang, key: MsgKey, detail: &dyn std::fmt::Display) {
@@ -286,17 +288,6 @@ fn serve(arguments: &Arguments, broker: Broker, runtime: &Runtime) {
     );
     // Tells every client `ShuttingDown` and removes the socket files.
     broker.shutdown();
-}
-
-/// The language for operator messages: `--lang` wherever it stands on the
-/// command line (also when the rest could not be parsed), else the
-/// environment.
-fn language(words: &[String]) -> Lang {
-    words
-        .iter()
-        .position(|word| word == "--lang")
-        .and_then(|index| words.get(index + 1))
-        .map_or_else(Lang::from_env, |tag| Lang::from_tag(tag))
 }
 
 fn main() -> ExitCode {

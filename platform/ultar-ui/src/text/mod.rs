@@ -173,6 +173,26 @@ impl TextEngine {
         }
     }
 
+    /// Loads the font pack of every other script `text` is written in (a Hebrew name in an
+    /// Arabic list, a Chinese file name), so that installed packs help in every language, not
+    /// only in their own. Each script is looked for once per engine.
+    fn ensure_fonts_for(&mut self, text: &str) {
+        let mut last: &[&str] = &[];
+        for ch in text.chars() {
+            let scripts = font_packs::scripts_of(ch);
+            if scripts.is_empty() || scripts == last {
+                continue;
+            }
+            last = scripts;
+            for script in scripts {
+                if self.fonts.any_glyph(ch) || !font_packs::room_for_others() {
+                    break;
+                }
+                self.ensure_script(script);
+            }
+        }
+    }
+
     /// Shapes and lays out `text`. `max_width` (pixels) is used by the wrap and ellipsis
     /// overflow rules. Results are cached.
     pub fn layout(
@@ -181,6 +201,7 @@ impl TextEngine {
         style: &TextStyle,
         max_width: Option<f32>,
     ) -> Rc<TextLayout> {
+        self.ensure_fonts_for(text);
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         text.hash(&mut hasher);
         style.hash_into(&mut hasher);

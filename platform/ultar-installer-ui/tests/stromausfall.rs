@@ -130,7 +130,7 @@ fn cuts(path: &Path, log: &[Event], mut judge: impl FnMut(&mut Disk, &str)) {
                     0 => false,
                     1 => newest,
                     2 => true,
-                    _ => dice.next() % 2 == 0,
+                    _ => dice.next().is_multiple_of(2),
                 };
                 let sectors = data.len() / SECTOR;
                 let upto = if kind > 2 && newest {
@@ -297,7 +297,7 @@ fn a_repair_cut_off_leaves_no_slot_to_start() {
     let dir = scratch("strom-reparatur");
     let src = medium(&dir);
     let tgt = installed(&dir, &src, 300 * MIB);
-    let plan = repair::plan(&src, &disk_info(&tgt, "Disk")).unwrap();
+    let plan = repair::plan(&src, &disk_info(&tgt, "Disk"), None).unwrap();
     // damage in every copied part, so that "old" and "new" differ
     let f = std::fs::OpenOptions::new().write(true).open(&tgt).unwrap();
     for (t, e) in &plan.parts {

@@ -39,6 +39,8 @@ const IDLE: Duration = Duration::from_millis(20);
 
 /// What the service tells the engine thread.
 pub enum Cmd {
+    /// The person's master switch for the microphone.
+    MicOn(bool),
     /// Who has the microphone over the bus now.
     Capture(Vec<String>),
     /// `accessibility.mono_audio` changed.
@@ -167,15 +169,23 @@ pub struct Sound {
     apps: Vec<(String, Uid)>,
     /// Launcher profiles whose members the launcher tells.
     profiles: Vec<(String, Members)>,
-    /// Profiles whose apps record only with the person's word, and who has it.
-    mics: Vec<(String, Members)>,
-    /// System apps that record only with the person's word: app id, user id, who may record.
-    app_mics: Vec<(String, Uid, Members)>,
+    /// Who records only with the person's word.
+    mics: AskedMics,
     apps_asked: Option<Instant>,
     /// `audio.streams`: which apps hold a stream, as last told, and the apps' volumes.
     streams: crate::streams::Told,
     /// Who watches the microphone's level (`audio.watch_level`), and until when.
     level: BTreeMap<String, Instant>,
+    /// The person's master switch (`privacy.microphone`); on until the settings say otherwise.
+    pub(crate) mic_on: bool,
+}
+
+/// Who records only with the person's word.
+struct AskedMics {
+    /// Profiles whose apps ask, and who has the word.
+    profiles: Vec<(String, Members)>,
+    /// System apps that ask: app id, user id, who may record.
+    apps: Vec<(String, Uid, Members)>,
 }
 
 /// Puts the user ids the launcher listed into the slots of the apps that wait for one; an
@@ -222,8 +232,10 @@ impl Sound {
         let profiles = engine.profile_slots();
         Self {
             apps,
-            mics: engine.mic_slots(),
-            app_mics: engine.app_mic_slots(),
+            mics: AskedMics {
+                profiles: engine.mic_slots(),
+                apps: engine.app_mic_slots(),
+            },
             profiles,
             apps_asked: None,
             streams: crate::streams::Told::default(),
@@ -236,6 +248,7 @@ impl Sound {
             card: false,
             mic: MicState::default(),
             level: BTreeMap::new(),
+            mic_on: true,
         }
     }
 
@@ -269,23 +282,23 @@ impl Sound {
         self.send_volumes();
         fill_slots(&self.apps, apps);
         fill_members(&self.profiles, apps);
-        fill_mics(&self.mics, apps, recorders);
+        fill_mics(&self.mics.profiles, apps, recorders);
     }
 
     /// Whether anybody's microphone depends on the person's word (then it is asked for).
     pub fn asks_recorders(&self) -> bool {
-        !self.mics.is_empty()
+        !self.mics.profiles.is_empty()
     }
 
     /// Whether the system app `app` records only with the person's word (`audio.prepare_mic`).
     pub fn has_app_mic(&self, app: &str) -> bool {
-        self.app_mics.iter().any(|(id, _, _)| id == app)
+        self.mics.apps.iter().any(|(id, _, _)| id == app)
     }
 
     /// Lets the system apps the person allowed record (`allows`), and nobody else: an app whose
     /// user id is not known yet records nothing.
     pub fn fill_app_mics(&self, allows: impl Fn(&str) -> bool) {
-        for (app, uid, members) in &self.app_mics {
+        for (app, uid, members) in &self.mics.apps {
             let uid = uid.load(Ordering::Relaxed);
             let who = if allows(app) && uid != NO_UID {
                 vec![uid]
@@ -327,7 +340,7 @@ impl Sound {
 
     /// `audio.capture` of `caller`; `false` when there is no card.
     pub fn set_capture(&mut self, caller: &str, on: bool) -> bool {
-        if on && !self.card {
+        if on && !(self.card && self.mic_on) {
             return false;
         }
         if on {
@@ -363,6 +376,17 @@ impl Sound {
     /// Volume and mute of the output as a gain in per mille (cards without a control).
     pub fn set_master(&mut self, per_mille: u16) {
         let _ = self.tx.send(Cmd::Master(per_mille));
+    }
+
+    /// The master switch `privacy.microphone`: off, nobody records (no lease, no level, no
+    /// stream) until it is on again.
+    pub fn set_mic_on(&mut self, on: bool) {
+        if !on {
+            self.leases.clear();
+            self.level.clear();
+        }
+        self.mic_on = on;
+        let _ = self.tx.send(Cmd::MicOn(on));
     }
 
     /// Both channels in every speaker (`accessibility.mono_audio`).
@@ -452,6 +476,7 @@ pub fn is_sound_call(method: &str) -> bool {
 fn apply(eng: &mut Engine, cmd: Cmd) {
     match cmd {
         Cmd::Capture(users) => eng.set_bus_capture(users),
+        Cmd::MicOn(on) => eng.set_mic_on(on),
         Cmd::Mono(on) => eng.set_mono(on),
         Cmd::Output(id) => eng.set_output(id),
         Cmd::Reopen => eng.reopen(),

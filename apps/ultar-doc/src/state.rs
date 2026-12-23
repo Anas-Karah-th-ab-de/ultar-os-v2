@@ -145,7 +145,30 @@ impl Doc {
         // taken before reading: a write in between is asked about, never lost
         let seen = Stamp::of_path(path);
         let bytes = std::fs::read(path).map_err(|e| DocError::of(&e))?;
-        let ext = path
+        let mut d = Doc::read(&bytes, path)?;
+        d.path = Some(path.to_path_buf());
+        d.stamp = seen;
+        Ok(d)
+    }
+
+    /// Reads the document in the open `file` the person chose in the picker to edit; saving
+    /// goes into this same file ([`Doc::saves_in_place`] says when). The app gets no path.
+    pub fn open_kept(file: impl Into<ultar_pick::Kept>, name: &str) -> Result<Doc, DocError> {
+        let kept = file.into();
+        let seen = Stamp::of_file(kept.file());
+        let bytes = ultar_pick::read_bounded(&mut kept.file(), MAX_BYTES)
+            .map_err(|e| DocError::of(&e))?
+            .ok_or(DocError::TooBig)?;
+        let mut d = Doc::read(&bytes, Path::new(name))?;
+        d.label = Some(name.to_owned());
+        d.kept = Some(kept);
+        d.stamp = seen;
+        Ok(d)
+    }
+
+    /// The document in `bytes`, read as the kind of file `name` says.
+    fn read(bytes: &[u8], name: &Path) -> Result<Doc, DocError> {
+        let ext = name
             .extension()
             .and_then(|e| e.to_str())
             .unwrap_or("")
@@ -153,17 +176,15 @@ impl Doc {
         let mut lossy = Vec::new();
         let document = match ext.as_str() {
             "docx" | "docm" | "dotx" => {
-                lossy = ultar_office::docx::lossy_features(&bytes);
-                ultar_office::docx::read(&bytes).map_err(|_| DocError::Damaged)?
+                lossy = ultar_office::docx::lossy_features(bytes);
+                ultar_office::docx::read(bytes).map_err(|_| DocError::Damaged)?
             }
-            "md" | "markdown" => Document::from_markdown(&ultar_office::code::decode(&bytes).0),
-            "txt" | "text" => Document::from_text(&ultar_office::code::decode(&bytes).0),
+            "md" | "markdown" => Document::from_markdown(&ultar_office::code::decode(bytes).0),
+            "txt" | "text" => Document::from_text(&ultar_office::code::decode(bytes).0),
             _ => return Err(DocError::Unsupported),
         };
         let mut d = Doc::from_document(document);
-        d.path = Some(path.to_path_buf());
         d.lossy = lossy;
-        d.stamp = seen;
         Ok(d)
     }
 
@@ -181,10 +202,18 @@ impl Doc {
         self.dirty
     }
 
-    /// `true` when the file can be saved where it is (a `.docx`, or the open file "save
-    /// as" was handed); everything else needs "save as".
+    /// `true` when the file can be saved where it is (a `.docx`, or the open file the app was
+    /// handed); everything else needs "save as". So does a file handed over that is no
+    /// `.docx`, that cannot be written, or that holds parts this app cannot keep: there is no
+    /// place beside it here for a copy of the original.
     pub fn saves_in_place(&self) -> bool {
-        self.kept.is_some() || self.path.as_deref().is_some_and(is_docx)
+        match &self.kept {
+            Some(kept) => {
+                let named = (self.label.as_deref()).is_some_and(|n| is_docx(Path::new(n)));
+                named && self.lossy.is_empty() && !kept.read_only()
+            }
+            None => self.path.as_deref().is_some_and(is_docx),
+        }
     }
 
     /// Saves to its file. A document opened with parts the model cannot keep first gets its
@@ -563,23 +592,5 @@ fn write_doc(path: &Path, d: &Document) -> Result<(), DocError> {
 
 /// Writes `bytes` to a side file and renames it over `path`: a crash never leaves half a file.
 pub(crate) fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), DocError> {
-    let name = path
-        .file_name()
-        .ok_or(DocError::BadName)?
-        .to_string_lossy()
-        .into_owned();
-    let part = path.with_file_name(format!(".{name}.part"));
-    let written = std::fs::File::create(&part).and_then(|mut f| {
-        use std::io::Write;
-        f.write_all(bytes)?;
-        f.sync_all()
-    });
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&part);
-        return Err(DocError::of(&e));
-    }
-    std::fs::rename(&part, path).map_err(|e| {
-        let _ = std::fs::remove_file(&part);
-        DocError::of(&e)
-    })
+    ultar_office::replace::replace(path, bytes).map_err(|e| DocError::of(&e))
 }

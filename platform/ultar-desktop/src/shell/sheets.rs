@@ -67,20 +67,19 @@ pub(super) fn on_popup(s: &mut Shell, target: &Target, kind: &ActionKind) -> Out
 
 /// qs.bluetooth.list: the devices page (bluetooth v2).
 fn bluetooth(s: &Shell, target: &Target, kind: &ActionKind) -> Outcome {
-    let call =
-        match (target, kind) {
-            (Target::BtScan, ActionKind::Toggled(on)) => Some(Call::BtScan(*on)),
-            (Target::BtDevice(id), ActionKind::Activated) => {
-                s.d.svc.bt_devices.iter().find(|d| &d.id == id).map(|d| {
-                    match (d.paired, d.connected) {
-                        (false, _) => Call::BtPair(d.id.clone()),
-                        (true, connected) => Call::BtConnect(d.id.clone(), !connected),
-                    }
+    let call = match (target, kind) {
+        (Target::BtScan, ActionKind::Toggled(on)) => Some(Call::BtScan(*on)),
+        (Target::BtDevice(id), ActionKind::Activated) => {
+            s.d.svc
+                .bt_device(id)
+                .map(|d| match (d.paired, d.connected) {
+                    (false, _) => Call::BtPair(d.id.clone()),
+                    (true, connected) => Call::BtConnect(d.id.clone(), !connected),
                 })
-            }
-            (Target::BtForget(id), ActionKind::Activated) => Some(Call::BtForget(id.clone())),
-            _ => None,
-        };
+        }
+        (Target::BtForget(id), ActionKind::Activated) => Some(Call::BtForget(id.clone())),
+        _ => None,
+    };
     service(call)
 }
 

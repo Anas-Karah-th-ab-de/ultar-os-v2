@@ -152,7 +152,7 @@ fn put_attr(v: &mut Vec<u8>, typ: u16, data: &[u8]) {
     v.extend_from_slice(&(len as u16).to_le_bytes());
     v.extend_from_slice(&typ.to_le_bytes());
     v.extend_from_slice(data);
-    while v.len() % 4 != 0 {
+    while !v.len().is_multiple_of(4) {
         v.push(0);
     }
 }

@@ -29,8 +29,8 @@
 #       owner/group/mode of device nodes, evdev capability ioctls, /sys/class/input; a USB keyboard that
 #       comes and goes gets its own event node (geraete-hotplug.py),
 #   5e2. power off and restart from a process end the machine (ausschalten.sh, AUSSCHALTEN: ALLES OK),
-#   5e3. the kernel console of an installed system takes commands only with developer access
-#       (konsole-zu.sh, KONSOLE-ZU: ALLES OK),
+#   5e3. the shipped kernel has no console, the test kernel's takes commands on an installed system only with
+#       developer access; a session whose PID 1 dies starts again (konsole-zu.sh, KONSOLE-ZU: ALLES OK),
 #   5f. the same programs on VMware-like hardware without virtio (vmware-like.sh),
 #   5f2. virtio-gpu, the kernel's own display driver in VMs: bound, picture, mode change, display-changed event
 #       (virtio-gpu.sh, VIRTIO-GPU: ALLES OK; VIRTIO_GPU=0 skips it),
@@ -100,6 +100,8 @@
 #       SIGKILL and restart, with one processor and with two; without VT-d the kernel driver keeps the disk,
 #   5o8b. recovery of every driver class that runs as a process (treiber-recovery.sh, TREIBER-RECOVERY: ALLES OK): one
 #       fault injector in a test kernel - killed, hanging, garbage in the DMA buffers, DMA faults, crash loop, leaks,
+#   5o8c. kernel drivers unbound and bound again 40 times: disks, sound, network, virtio-gpu (treiber-abbau.sh,
+#       TREIBER-ABBAU: ALLES OK): quiet, healthy, no memory left behind, no DMA fault; a disk in use is refused,
 #   5o9. the boot disk driven by a process (start-platte.sh, START-PLATTE: ALLES OK): a second kernel image built
 #       with KERN_FEATURES=startplatte carries ultar-blocktreiber; the system starts from virtio-blk, NVMe and
 #       AHCI behind VT-d through the block bridge, the driver is killed while a program writes and the process
@@ -130,6 +132,8 @@
 #       a restart, memory and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
 #   7a. the app launcher runs apps as their own users in their cells, a malicious app stays in its cell
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
+#   7a2. the helper reads and changes documents through the apps' services in their cells, changes only after a
+#       yes (helfer-e2e.sh, HELFER: ALLES OK),
 #   7b. the display and account services under the service manager (svc-e2e.sh, SVC: ALLES OK),
 #   7b2. every page of the Settings app on the real settings service (settings-e2e.sh, SETTINGS: ALLES OK),
 #   7c. the system services behind the desktop shell (dienste-e2e.sh, DIENSTE: ALLES OK); in /proc/ultar/rechte
@@ -195,9 +199,13 @@ echo "ok    kernel without ferntest (mark FERNTEST=AUS)"
 DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
   || { echo "FAIL  kernel built with displaylink (GPL)"; exit 1; }
 echo "ok    kernel without GPL code (mark DISPLAYLINK=AUS)"
+# ... and without the kernel console, which the test image's kernel has for the gates (cargo feature konsole)
+bash tools/release/check-kern-konsole.sh kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi \
+  || { echo "FAIL  kernel built with the console"; exit 1; }
+echo "ok    kernel without console (mark KONSOLE=AUS)"
 # SA-1 V-09: a red gate does not end the run – the gates after it still run, so one failure never hides another
 # (before, everything behind the first red gate simply did not run). The run is red at its end; only the build and
-# the three checks of the built kernel above stop at once, for nothing after them would mean anything.
+# the four checks of the built kernel above stop at once, for nothing after them would mean anything.
 GATES_FAILED=0
 gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
 # KERN_TEIL=1..5 runs only that share of the gates (the CI runs the five side by side, about 20 minutes each instead of
@@ -249,7 +257,7 @@ elif ! command -v swtpm >/dev/null || ! command -v cryptsetup >/dev/null; then
   echo "skip  SEAL-E2E (no swtpm or cryptsetup)"
 else
   SEALLOG=$(mktemp)
-  KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1500 bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
+  KERN=kernel/ultar-kern/target/konsole/ultar-kern.efi timeout 1500 bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
   if grep -q "^SEAL-E2E: ALLES OK" "$SEALLOG"; then
     echo "ok    $(grep '^SEAL-E2E:' "$SEALLOG")"
   else
@@ -258,7 +266,7 @@ else
   # the same with a CRB TPM (start method 7, as most firmware TPMs): TPM2_Shutdown at power-off over the
   # command buffer interface (OFFEN-PLAN 7.25/7.26 c). SEAL_CRB=0 skips it.
   if [ "${SEAL_CRB:-1}" = 1 ]; then
-    SEAL_TPM_DEVICE=tpm-crb KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi timeout 1500 \
+    SEAL_TPM_DEVICE=tpm-crb KERN=kernel/ultar-kern/target/konsole/ultar-kern.efi timeout 1500 \
       bash tools/kern-test/seal-e2e.sh >"$SEALLOG" 2>&1 || true
     if grep -q "^SEAL-E2E: ALLES OK" "$SEALLOG"; then
       echo "ok    $(grep '^SEAL-E2E:' "$SEALLOG") (tpm-crb)"
@@ -467,6 +475,8 @@ elif IMG=out/ultar-kern-esp.img bash tools/kern-test/treiber-recovery.sh > "${TM
 else
   echo "FAIL  TREIBER-RECOVERY"; grep -aE "^FAIL|FEHLER" "${TMPDIR:-/tmp}/treiber-recovery.txt" | head -40 || true; gate_failed
 fi
+# Drivers of the kernel taken off their devices and given back 40 times through sysfs (treiber-abbau.sh, OFFEN-PLAN 3.20).
+if bash tools/kern-test/treiber-abbau.sh > "${TMPDIR:-/tmp}/treiber-abbau.txt" 2>&1; then echo "ok    $(tail -1 "${TMPDIR:-/tmp}/treiber-abbau.txt")"; else echo "FAIL  TREIBER-ABBAU"; tail -30 "${TMPDIR:-/tmp}/treiber-abbau.txt"; gate_failed; fi
 # The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
 # block driver inside the image); the script builds it under its own name, the image of the other gates stays
 # as it is (tools/kern-test/start-platte.sh).
@@ -482,7 +492,8 @@ else
   echo "FAIL  AUSSCHALTEN"; tail -30 "${AUS_LOG:-"${TMPDIR:-/tmp}/ausschalten.log"}" || true; gate_failed
 fi
 # The kernel console runs every command with the kernel's rights and without a login: an installed system
-# offers it (and the start page's terminal tile) only with developer access (konsole-zu.sh).
+# offers it only with developer access, and the shipped kernel does not contain it; a session that ends starts again
+# (konsole-zu.sh).
 if bash tools/kern-test/konsole-zu.sh > "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}" 2>&1; then
   echo "ok    $(tail -1 "${KONSOLE_ZU_LOG:-"${TMPDIR:-/tmp}/konsole-zu.log"}")"
 else
@@ -550,6 +561,8 @@ else
     echo "FAIL  ZELL-NETZ"; tail -40 "$ZLOG.out" || true; gate_failed
   fi
 fi
+# DHCP: an address another device has is declined, the next one taken (8.5)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/dhcp-konflikt.sh || gate_failed
 # Attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; SECURITY-AUDIT S-10): an attacker in
 # a Linux network namespace on a tap bridge scans all 65535 ports, sends 15 000 broken frames, ARP and SYN floods
 # and blind RSTs - nothing is reachable while closed (also not a port open only for another user), the opened port
@@ -693,6 +706,7 @@ if [ "$(id -u)" = 0 ] && command -v mkfs.fat >/dev/null && command -v mkfs.exfat
 else
   echo "skip  STICK-SCHREIBEN (needs root, mkfs.fat, mkfs.exfat and fsck.exfat)"
 fi
+{ command -v fsck.fat && command -v debugfs; } >/dev/null && { bash tools/kern-test/stick-wechsel.sh || gate_failed; } # put in, ejected, pulled out, 9.10d
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).
 ZLOG="${ZUTEIL_LOG:-$(mktemp)}"
@@ -725,6 +739,7 @@ done
 IMG=out/ultar-kern-esp.img bash tools/kern-test/init-e2e.sh || gate_failed
 # The app launcher: apps in cells with their own users, groups and permissions; a malicious app.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/launcher-e2e.sh || gate_failed
+IMG=out/ultar-kern-esp.img bash tools/kern-test/helfer-e2e.sh || gate_failed # the helper and the document apps in their cells
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users;
 # locked with Super+L and unlocked with the test password through the virtual keyboard (DESKTOP: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh || gate_failed

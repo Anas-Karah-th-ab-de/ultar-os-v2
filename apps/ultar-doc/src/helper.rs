@@ -18,6 +18,7 @@ pub const ACTIONS: Actions = Actions {
     app: DOC,
     look,
     change: Some(change),
+    find: None,
 };
 
 fn open(path: &Path) -> Result<Doc, u32> {
@@ -84,6 +85,7 @@ fn replace(doc: &mut Doc, find: &str, with: &str) -> Told {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
     use std::path::PathBuf;

@@ -28,7 +28,7 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
-//!          [--konsole] [--shell BUSYBOX] [--wieder]
+//!          [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste]
 //! ```
 //!
 //! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
@@ -36,10 +36,17 @@
 //! `--wieder`: a second start over the same work directory (the machine was restarted): nothing
 //! is installed again.
 //!
+//! `--laden KEY` (with `--konsole`): the Store's part – KEY is the public key of the test's publisher
+//! (`<publisher>.ed25519`, trusted like a store key), the authentication service and the system
+//! dialogs run too, with one administrator (`appstest/asking.rs`). `--dienste`: those two and the services behind
+//! the apps for drives and the phone, with a stand-in modem ([`BEHIND`]).
+//!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
 //! run where a bus already lives there.
 
+#[path = "appstest/asking.rs"]
+mod asking;
 #[path = "appstest/konsole.rs"]
 mod konsole;
 #[path = "appstest/layout.rs"]
@@ -98,6 +105,35 @@ const MORE_SERVICES: [(&str, &str); 2] = [
         include_str!("../../../../rootfs/etc/ultar/services/taskd.toml"),
     ),
 ];
+/// The services the parts `--laden` and `--dienste` need besides: the launcher asks an administrator in the
+/// system dialog before it installs or removes for the Store.
+const ASKING: [(&str, &str); 3] = [
+    // who is in front: the question is that person's, and so are the drives
+    (
+        "sessiond",
+        include_str!("../../../../rootfs/etc/ultar/services/sessiond.toml"),
+    ),
+    (
+        "authd",
+        include_str!("../../../../rootfs/etc/ultar/services/authd.toml"),
+    ),
+    (
+        "sysdialog",
+        include_str!("../../../../rootfs/etc/ultar/services/sysdialog.toml"),
+    ),
+];
+/// The services behind the apps that show nothing without them (`--dienste`): the drives and the phone
+/// (its modem is `modemdoppel`, tools/phone-e2e).
+const BEHIND: [(&str, &str); 2] = [
+    (
+        "volumed",
+        include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
+    ),
+    (
+        "call",
+        include_str!("../../../../rootfs/etc/ultar/services/call.toml"),
+    ),
+];
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (
@@ -119,10 +155,14 @@ const PROFILE: &str =
     "device_id = \"appstest\"\nform_factor = \"desktop\"\nedition = \"desktop\"\n\
     [capabilities]\nflags = [\"keyboard\", \"pointer\"]\ndisplay_count = 1\nmemory_mb = 3072\n\
     [capabilities.primary_display]\nwidth_px = 1280\nheight_px = 800\n";
+/// The person's areas, where the image has them.
+const AREAS: &str = "/data/ultar/areas";
 /// The shipped run directory: kept, the apps' arguments and defaults name it.
 const RUN: &str = "/run/ultar";
 /// The image's system key is named after its publisher (tools/vm/make-vmware.sh).
 const SYSTEM_KEY: &str = "km-code-craft.ed25519";
+/// Where the Store finds the trusted keys (its default, in every cell's view of the image).
+const TRUSTED: &str = "/etc/ultar/trusted-keys";
 const WAIT: Duration = Duration::from_secs(240);
 const CALL: Duration = Duration::from_secs(30);
 
@@ -137,6 +177,10 @@ struct Run {
     shell: Option<PathBuf>,
     /// A second start over the same work directory: the apps are installed.
     again: bool,
+    /// The Store's part: the public key of the test's publisher.
+    publisher: Option<PathBuf>,
+    /// The part of the apps with their services.
+    behind: bool,
 }
 
 /// Signs every manifest with a fresh system key (its public half trusted as the image's) and
@@ -408,6 +452,7 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
     }
     let ids = run.app_ids()?;
     let config = run.layout()?;
+    run.prepare()?;
     let init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")
         .arg(config)
@@ -465,7 +510,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--wieder]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--shell BUSYBOX] [--wieder] [--laden KEY] [--dienste]"
         );
         return;
     };
@@ -480,6 +525,8 @@ fn main() {
         console: words.iter().any(|w| w == "--konsole"),
         shell: value("--shell").map(PathBuf::from),
         again: words.iter().any(|w| w == "--wieder"),
+        publisher: value("--laden").map(PathBuf::from),
+        behind: words.iter().any(|w| w == "--dienste"),
     };
     match test(&run, answer_wait) {
         Ok(()) => println!("APPTEST: ALLES OK"),

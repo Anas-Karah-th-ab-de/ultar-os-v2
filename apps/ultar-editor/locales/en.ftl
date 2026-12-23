@@ -51,5 +51,13 @@ editor.outside.message = Another program wrote this file after it was opened her
 editor.outside.overwrite = Overwrite
 editor.outside.copy = Save as copy
 editor.outside.copied = Saved as a copy, “{name}”; the changed file stays as it is
+editor.save_as = Save as
+editor.find.regex = Regular expression
+editor.find.invalid = This is not a valid expression
+editor.recover.title = Restore unsaved changes?
+editor.recover.message = A copy with changes that were not saved was found, probably after an unexpected close. The file itself stays as it is until you save.
+editor.recover.ok = Restore
+editor.recover.discard = Discard copy
+editor.recover.done = Unsaved changes restored
 
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

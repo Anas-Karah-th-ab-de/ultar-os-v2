@@ -1,5 +1,6 @@
 //! What a Windows installer database (`.msi`) says about itself: `ProductName`,
-//! `ProductVersion` and `Manufacturer` from its `Property` table – read, never run.
+//! `ProductVersion` and `Manufacturer` from its `Property` table, and the symbol it shows in the list
+//! of programs (`ARPPRODUCTICON`, a stream of the table `Icon`) – read, never run.
 //!
 //! An `.msi` is a compound file (sectors, a FAT, a directory, a mini stream) holding
 //! the database's tables as streams with encoded names; its texts live in a string
@@ -12,6 +13,10 @@ use crate::winread::{utf16_z, ReadAt};
 
 /// Largest stream read (string data of large databases included).
 const MAX_STREAM: usize = 32 << 20;
+/// Largest stream of the table `Icon` read (a program with icons lies there whole).
+const MAX_ICON_STREAM: u64 = 8 << 20;
+/// Most icons tried when the product names none.
+const MAX_ICONS: usize = 8;
 /// Most directory entries.
 const MAX_ENTRIES: usize = 65536;
 /// Most strings of the pool.
@@ -28,6 +33,8 @@ pub struct MsiInfo {
     pub version: String,
     /// `Manufacturer`.
     pub manufacturer: String,
+    /// The symbol as a PNG.
+    pub icon: Option<Vec<u8>>,
 }
 
 struct Cfb<'a> {
@@ -60,6 +67,7 @@ pub fn read(file: &dyn ReadAt) -> Option<MsiInfo> {
     let property = stream("Property")?;
     let strings = Strings::load(&pool, &data)?;
     let mut info = MsiInfo::default();
+    let mut icon = String::new();
     let refs = strings.ref_bytes;
     let rows = property.len() / (2 * refs);
     for row in 0..rows {
@@ -69,10 +77,34 @@ pub fn read(file: &dyn ReadAt) -> Option<MsiInfo> {
             "ProductName" => info.product = clean(&value),
             "ProductVersion" => info.version = clean(&value),
             "Manufacturer" => info.manufacturer = clean(&value),
+            "ARPPRODUCTICON" => icon = value,
             _ => {}
         }
     }
+    info.icon = symbol(&cfb, &entries, &icon);
     Some(info)
+}
+
+/// The symbol: the icon the product names, else the first one there is (shortcuts have theirs in
+/// the same table). Such a stream holds an `.ico` file or a program with icons.
+fn symbol(cfb: &Cfb<'_>, entries: &[Entry], named: &str) -> Option<Vec<u8>> {
+    let small = |e: &&Entry| e.kind == 2 && e.size <= MAX_ICON_STREAM;
+    let of = |e: &Entry| {
+        let bytes = cfb.stream(e)?;
+        crate::ico::of_file(&bytes).or_else(|| crate::pe::png_icon(&bytes.as_slice()))
+    };
+    let wanted = pack(&format!("Icon.{named}"));
+    let own = entries.iter().filter(small).find(|e| e.name == wanted);
+    // ("Icon." and the first character of its key share a unit: four letters are two units)
+    let table = pack("Icon");
+    let others = || {
+        entries
+            .iter()
+            .filter(small)
+            .filter(|e| e.name.starts_with(&table))
+    };
+    own.and_then(of)
+        .or_else(|| others().take(MAX_ICONS).find_map(of))
 }
 
 fn read_ref(b: &[u8], at: usize, n: usize) -> Option<usize> {
@@ -242,8 +274,13 @@ fn entry(b: &[u8]) -> Option<Entry> {
     })
 }
 
-/// The stream name of table `name` (`!`-prefixed, two characters per unit).
+/// The stream name of table `name` (marked as a table, two characters per unit).
 fn encode(name: &str) -> Vec<u16> {
+    [vec![0x4840], pack(name)].concat()
+}
+
+/// A stream name of the database: two characters per unit where both are plain.
+fn pack(name: &str) -> Vec<u16> {
     fn mime(c: u8) -> Option<u16> {
         Some(u16::from(match c {
             b'0'..=b'9' => c - b'0',
@@ -255,7 +292,7 @@ fn encode(name: &str) -> Vec<u16> {
         }))
     }
     let b = name.as_bytes();
-    let mut out = vec![0x4840];
+    let mut out = Vec::new();
     let mut i = 0;
     while i < b.len() {
         let c = b[i];
@@ -421,7 +458,7 @@ mod tests {
             };
             put(name, 2, starts[i], data.len() as u32, FREE, right);
         }
-        dir.resize(512, 0);
+        dir.resize(dir.len().next_multiple_of(512), 0);
         dir
     }
 
@@ -438,18 +475,32 @@ mod tests {
                 4 + k as u32
             });
         }
+        // what the directory needs beyond its first sector lies behind the mini stream
+        let dir = directory(streams, &starts, mini.len());
+        for k in 1..dir.len() / 512 {
+            let last = if k == 1 { 1 } else { fat.len() - 1 };
+            fat[last] = fat.len() as u32;
+            fat.push(END_OF_CHAIN);
+        }
+        assert!(fat.len() <= 128, "one FAT sector");
         fat.resize(128, FREE);
         let mut out = header();
         out.extend(fat.iter().flat_map(|v| v.to_le_bytes()));
-        out.extend(directory(streams, &starts, mini.len()));
+        out.extend(&dir[..512]);
         let mut mf: Vec<u8> = minifat.iter().flat_map(|v| v.to_le_bytes()).collect();
         mf.resize(512, 0xFF);
         out.extend(mf);
         out.extend(mini);
+        out.extend(&dir[512..]);
         out
     }
 
     pub(crate) fn sample(props: &[(&str, &str)]) -> Vec<u8> {
+        sample_with(props, &[])
+    }
+
+    /// Like [`sample`], with the streams `icons` of the table `Icon`.
+    pub(crate) fn sample_with(props: &[(&str, &str)], icons: &[(&str, Vec<u8>)]) -> Vec<u8> {
         let mut texts: Vec<&str> = Vec::new();
         for (k, v) in props {
             texts.push(k);
@@ -470,11 +521,31 @@ mod tests {
         for i in 0..props.len() {
             table.extend(((2 * i + 2) as u16).to_le_bytes());
         }
-        compound(&[
+        let mut streams = vec![
             (encode("_StringPool"), pool),
             (encode("_StringData"), data),
             (encode("Property"), table),
-        ])
+        ];
+        let icon = |(key, bytes): &(&str, Vec<u8>)| (pack(&format!("Icon.{key}")), bytes.clone());
+        streams.extend(icons.iter().map(icon));
+        compound(&streams)
+    }
+
+    #[test]
+    fn the_symbol_is_the_products_icon_or_the_first_one() {
+        use crate::ico::tests::{file, small};
+        let (wrong, right) = (file(&[&small(4)]), file(&[&small(24)]));
+        let icons = [("a.ico", wrong.clone()), ("App.exe", right.clone())];
+        let named = sample_with(&[("ARPPRODUCTICON", "App.exe")], &icons);
+        let symbol = |msi: &[u8]| read(&msi).unwrap().icon;
+        assert_eq!(symbol(&named), crate::ico::of_file(&right));
+        let missing = sample_with(&[("ARPPRODUCTICON", "weg.ico")], &icons);
+        assert_eq!(symbol(&missing), crate::ico::of_file(&wrong));
+        // a program in the stream: its own icon
+        let program = crate::pe::tests::sample_with_icon(&[], &[], Some(&small(24)));
+        let in_program = sample_with(&[("ARPPRODUCTICON", "p")], &[("p", program)]);
+        assert_eq!(symbol(&in_program), crate::ico::of_file(&right));
+        assert_eq!(symbol(&sample(&[("ProductName", "P")])), None);
     }
 
     #[test]

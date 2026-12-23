@@ -39,7 +39,7 @@ call     = ["launcher.file_send", "launcher.file_receive", "launcher.file_keep"]
 
 [[rule]]
 identity = "app.editor"
-call     = ["launcher.pick", "launcher.pick_ticket", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
+call     = ["launcher.pick", "launcher.pick_ticket", "launcher.pick_place", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end"]
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin"]
 
 [[rule]]

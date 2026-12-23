@@ -20,12 +20,15 @@ impl App {
     /// What the keyboard is doing now (for the key map and the window's shortcut filter).
     pub fn key_context(&self) -> Context {
         let focus = self.ui.focused();
-        let typing = focus.is_some()
-            && (focus == self.nodes.finder.search_field
-                || focus == self.nodes.bar.page_field
-                || focus == self.nodes.dialogs.open_field
-                || focus == self.nodes.dialogs.password_field
-                || focus == self.nodes.edit.field);
+        // in a dialog Space and the arrows belong to its button or list, not to the page
+        let asking = self.ask.is_some() || self.edit.ask.is_some();
+        let typing = asking
+            || focus.is_some()
+                && (focus == self.nodes.finder.search_field
+                    || focus == self.nodes.bar.page_field
+                    || focus == self.nodes.dialogs.open_field
+                    || focus == self.nodes.dialogs.password_field
+                    || focus == self.nodes.edit.ask.field);
         Context {
             searching: self.find.open,
             typing,

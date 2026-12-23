@@ -177,8 +177,13 @@ fn handle(f: Fault, action: Action) {
     let (b, d, func) = f.bdf();
     let n = SEEN.fetch_add(1, Ordering::Relaxed);
     LAST_REASON.store(f.reason, Ordering::Relaxed);
+    let message = ultar_iommu::irte::fault_reason(f.reason).or(ultar_iommu::amd::reason(f.reason).filter(|_| f.reason & ultar_iommu::amd::REASON_INTERRUPT != 0));
+    if message.is_none() && action != Action::Stop {
+        // a device of a driver process that goes on faulting: the process ends and starts again
+        crate::svcdev::pci::dma_fehler(b, d, func);
+    }
     match action {
-        Action::Log => match ultar_iommu::irte::fault_reason(f.reason).or(ultar_iommu::amd::reason(f.reason).filter(|_| f.reason & ultar_iommu::amd::REASON_INTERRUPT != 0)) {
+        Action::Log => match message {
             Some(why) => crate::kprintln!(
                 "[iommu] fault {n}: device {b:02x}:{d:02x}.{func} interrupt message blocked: {why} (reason {:#x})",
                 f.reason

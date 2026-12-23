@@ -65,12 +65,12 @@ impl MediaApp {
             return Ok(false);
         }
         self.asking.failed = false;
-        self.tracks.push(SubTrack {
+        self.subs.tracks.push(SubTrack {
             language: None,
             file: Some(name.to_owned()),
             cues,
         });
-        let last = self.tracks.len() - 1;
+        let last = self.subs.tracks.len() - 1;
         self.choose_track(Some(last))?;
         Ok(true)
     }
@@ -122,8 +122,12 @@ impl MediaApp {
         let Some(place) = self.place.clone() else {
             return Ok(());
         };
-        let saved =
-            crate::files::save_list_as(&self.areas, &place.folder, &file, &self.listing.list);
+        if self.listing.chosen.is_none() {
+            self.listing.base = place.folder;
+        }
+        // beside the list it came from: its entries are named from there
+        let (base, list) = (&self.listing.base, &self.listing.list);
+        let saved = crate::files::save_list_as(&self.areas, base, &file, list);
         let Some(name) = saved else {
             return self
                 .ui

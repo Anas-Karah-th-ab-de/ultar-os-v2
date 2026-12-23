@@ -75,7 +75,7 @@ with `offen [tcp|udp] <port> [nutzer <uid>]` get in. With `nutzer` a port counts
 created (the kernel keeps the creator's effective uid per socket, `Sock::uid`): `offen 47810 nutzer 833` makes the
 mesh port reachable only while `ultar-mesh` is on and listens itself – off, crashed or another program (root
 included) on the port means closed, and the service needs no `net_admin`. The developer access opens 2222 the same
-way for uid 850 (`shell.rs`, `integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
+way for uid 850 (`start.rs`, `integration/ssh.md`). Frames from a network card with a loopback source or destination are dropped
 (before, any `127.x` sender passed – a one-way UDP injection into services that trust the loopback). Since
 2026-12-22 also dropped: a sender nobody can be (`0.0.0.0/8`, multicast, reserved, broadcast) or that is this device's
 own address, and every IP fragment (the kernel reassembles nothing; `ultar_firewall::ipv4`). A socket bound to

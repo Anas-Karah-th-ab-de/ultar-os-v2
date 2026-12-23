@@ -126,7 +126,8 @@ impl World {
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).unwrap();
         let socket = dir.join("bus.sock");
         let mut auth = TokenIdentity::new();
-        for name in identities {
+        // (whoever tells who is in front, [`World::person_in_front`])
+        for name in identities.iter().chain(&["system.sessiond"]) {
             auth = auth.with_token(name, Identity::new(name).unwrap());
         }
         let broker = Broker::builder(Policy::from_toml_str(policy).unwrap())
@@ -158,6 +159,20 @@ impl World {
     /// A client with `identity`.
     pub fn client(&self, identity: &str) -> Client {
         connect(&self.socket, identity)
+    }
+
+    /// `name` is the person in front (`session.state`), told as the session service does; it
+    /// stays so until the next call. The world's
+    /// policy lets `system.sessiond` publish the topic (the shipped one does).
+    pub fn person_in_front(&self, name: Option<&str>) {
+        let state = ultar_bus::messages::session::SessionState {
+            user: name.map(str::to_owned),
+            signed_in: name.iter().map(|n| (*n).to_owned()).collect(),
+        };
+        let client = self.client("system.sessiond");
+        client.publish(&state).unwrap();
+        // (the topic is kept as long as its publisher is on the bus)
+        std::mem::forget(client);
     }
 
     /// Starts `program` as `identity` with `args` (plus `--bus`, `--token-file` and,
@@ -223,4 +238,21 @@ pub fn dialog_answer(
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
     ultar_bus::messages::sysdialog::AuthenticateReply::to(ask, result, nonce, issued_ms)
+}
+
+/// What a stand-in for the model is asked, whole (`llm.complete`) or piece by piece
+/// (`llm.complete_stream`, as the helper asks this device's model): a stand-in that sends no
+/// pieces answers both alike.
+pub fn completion_asked(
+    request: &IncomingRequest,
+) -> Result<ultar_bus::messages::llm::Complete, ultar_bus::BusError> {
+    use ultar_bus::messages::llm::{Complete, CompleteStream};
+    request.decode::<Complete>().or_else(|_| {
+        let ask = request.decode::<CompleteStream>()?;
+        Ok(Complete {
+            system: ask.system,
+            prompt: ask.prompt,
+            max_tokens: ask.max_tokens,
+        })
+    })
 }

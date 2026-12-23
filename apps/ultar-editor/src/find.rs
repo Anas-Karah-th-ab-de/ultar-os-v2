@@ -3,9 +3,13 @@
 //! and teh-marbuta forms count as one letter; upper and lower case are the same unless the
 //! person asks otherwise. Hits are byte ranges of the real text, so selecting and replacing
 //! work on it unchanged.
+//!
+//! As a regular expression the text is searched exactly as it stands (no letter forms, so that
+//! an expression means what it says); `$1` in the replacement is the first group.
 
 use crate::doc::Doc;
 use ultar_i18n::arabic::{fold_letter, is_ignorable, is_tashkeel};
+use ultar_office::code::{self, FindOpt};
 
 /// The state of the find question: what is searched, what replaces it, the hits.
 #[derive(Debug, Clone, Default)]
@@ -16,6 +20,10 @@ pub struct Find {
     pub repl: String,
     /// Upper and lower case differ.
     pub match_case: bool,
+    /// The needle is a regular expression.
+    pub regex: bool,
+    /// The needle is meant as a regular expression and is none (nothing is found).
+    pub invalid: bool,
     /// The hits in the text (byte ranges, in order).
     pub hits: Vec<(usize, usize)>,
 }
@@ -69,7 +77,32 @@ pub fn hits(text: &str, needle: &str, match_case: bool) -> Vec<(usize, usize)> {
 impl Find {
     /// Searches the text of `doc` again (after a change of the text, the needle or the case).
     pub fn run(&mut self, doc: &Doc) {
-        self.hits = hits(&doc.buffer.text, &self.needle, self.match_case);
+        let text = &doc.buffer.text;
+        self.invalid = false;
+        self.hits = if self.regex {
+            self.invalid = !self.needle.is_empty() && !code::valid(&self.needle, &self.opt());
+            code::find_all(text, &self.needle, &self.opt())
+        } else {
+            hits(text, &self.needle, self.match_case)
+        };
+    }
+
+    fn opt(&self) -> FindOpt {
+        FindOpt {
+            case: self.match_case,
+            word: false,
+            regex: self.regex,
+        }
+    }
+
+    /// The hits in `text` with what replaces each (after [`Find::run`]).
+    fn replacements(&self, text: &str) -> Vec<(usize, usize, String)> {
+        if self.regex {
+            let found = code::find_and_expand(text, &self.needle, &self.repl, &self.opt());
+            return found.unwrap_or_default();
+        }
+        let plain = self.hits.iter();
+        plain.map(|h| (h.0, h.1, self.repl.clone())).collect()
     }
 
     /// The hit that is selected right now, if any.
@@ -109,9 +142,13 @@ impl Find {
             return false;
         };
         let text = &doc.buffer.text;
-        let new = format!("{}{}{}", &text[..start], self.repl, &text[end..]);
+        let all = self.replacements(text);
+        let Some((_, _, repl)) = all.into_iter().find(|r| (r.0, r.1) == (start, end)) else {
+            return false;
+        };
+        let new = format!("{}{}{}", &text[..start], repl, &text[end..]);
         doc.buffer.set_text(&new);
-        doc.buffer.cur = start + self.repl.len();
+        doc.buffer.cur = start + repl.len();
         doc.reindex();
         self.step(doc, true);
         true
@@ -126,13 +163,14 @@ impl Find {
         let text = &doc.buffer.text;
         let mut new = String::with_capacity(text.len());
         let mut last = 0;
-        for &(start, end) in &self.hits {
-            new.push_str(&text[last..start]);
-            new.push_str(&self.repl);
-            last = end;
+        let all = self.replacements(text);
+        for (start, end, repl) in &all {
+            new.push_str(&text[last..*start]);
+            new.push_str(repl);
+            last = *end;
         }
         new.push_str(&text[last..]);
-        let n = self.hits.len();
+        let n = all.len();
         doc.buffer.set_text(&new);
         doc.reindex();
         self.run(doc);
@@ -157,7 +195,7 @@ mod tests {
             needle: needle.into(),
             repl: repl.into(),
             match_case,
-            hits: Vec::new(),
+            ..Find::default()
         }
     }
 
@@ -226,5 +264,31 @@ mod tests {
         assert_eq!(d.buffer.text, "هرة وقطه وقِطّة");
         assert!(d.buffer.undo());
         assert_eq!(d.buffer.text, "قطة وقطه وقِطّة");
+    }
+
+    #[test]
+    fn a_regular_expression_finds_and_replaces_with_its_groups() {
+        let mut d = doc("a=1\nbb=22\nقيمة=3");
+        let mut f = find(r"^(\w+)=(\d+)$", "$2:$1", false);
+        f.run(&d);
+        assert!(f.hits.is_empty(), "not asked as one: taken literally");
+        f.regex = true;
+        f.run(&d);
+        assert_eq!(f.hits.len(), 3);
+        assert!(!f.invalid);
+        // one: selected first, then replaced – the line anchors hold at its place
+        assert!(!f.replace_current(&mut d));
+        assert!(f.replace_current(&mut d));
+        assert_eq!(d.buffer.text, "1:a\nbb=22\nقيمة=3");
+        assert_eq!(f.replace_all(&mut d), 2);
+        assert_eq!(d.buffer.text, "1:a\n22:bb\n3:قيمة");
+        // a needle that is no expression finds nothing and says so
+        f.needle = "(".into();
+        f.run(&d);
+        assert!(f.invalid && f.hits.is_empty());
+        assert_eq!(f.replace_all(&mut d), 0);
+        // an expression that fits the empty text replaces nothing
+        f.needle = "x*".into();
+        assert_eq!(f.replace_all(&mut d), 0);
     }
 }

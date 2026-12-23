@@ -5,10 +5,11 @@ use crate::audit::Entry;
 use crate::minimal;
 use crate::model::{self, Move, Thinker};
 use crate::planner::{self, Planner};
+use crate::sources::Sources;
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
-use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
+use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome, MAX_SAYING};
 use ultar_bus::messages::llm::Trouble;
 use ultar_bus::{Text, TextArg};
 
@@ -48,11 +49,13 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 6] = [
+pub const FOREIGN_WORDS: [&str; 8] = [
     "see_screen",
     "office_read",
     "file_read",
     "file_search",
+    "find_documents",
+    "web_lookup",
     "notifications",
     "ask_device",
 ];
@@ -157,6 +160,21 @@ fn checked(words: String, limits: &Limits) -> Text {
     says("agent.says").with(TextArg::Verbatim(words))
 }
 
+/// The answer with where it comes from (OFFEN-PLAN 5.3c): the sources its words name by number,
+/// else everything that was looked at. The list is the helper's own, not the model's words.
+fn sourced(words: String, limits: &Limits, sources: &Sources) -> Text {
+    let Some((key, list)) = sources.named_in(&words) else {
+        return checked(words, limits);
+    };
+    let text = checked(words, limits);
+    Text {
+        key: format!("{}_sources", text.key),
+        ..text
+    }
+    .with(TextArg::Key(key.to_owned()))
+    .with(TextArg::Verbatim(list))
+}
+
 /// What a finished tool call tells the person without further words of a model.
 pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
@@ -191,12 +209,30 @@ fn trouble_key(trouble: Trouble) -> &'static str {
 
 /// What the model asks for next; one more try (with [`RETRY`]) when its answer cannot be read.
 /// Nothing was done for an unreadable answer, so asking again changes nothing on the device.
-fn next_move(work: &mut crate::workshop::Work, thinker: &dyn Thinker) -> Option<Move> {
-    if let Some(m) = model::read(&work.think(thinker)?) {
+fn next_move(
+    work: &mut crate::workshop::Work,
+    thinker: &dyn Thinker,
+    toolbox: &dyn Toolbox,
+    limits: &Limits,
+) -> Option<Move> {
+    let mut show = |answer: &str| show_words(answer, toolbox, limits);
+    if let Some(m) = model::read(&work.think(thinker, &mut show)?) {
         return Some(m);
     }
     work.add(RETRY);
-    model::read(&work.think(thinker)?)
+    model::read(&work.think(thinker, &mut show)?)
+}
+
+/// Shows the person what the model says so far (5.1b): only words meant for them, nothing after
+/// they stopped, and nothing with a link the warning belongs to – that comes with the answer.
+fn show_words(answer: &str, toolbox: &dyn Toolbox, limits: &Limits) {
+    let Some(words) = model::said_so_far(answer).filter(|w| w.len() <= MAX_SAYING) else {
+        return;
+    };
+    let warns = limits.check_links && crate::links::first_suspicious(&words).is_some();
+    if !warns && !toolbox.stopped() {
+        toolbox.note(&Progress::Saying(words));
+    }
 }
 
 /// Lets a model work on the request; `None` when the model did not keep to the form, also after
@@ -217,7 +253,7 @@ pub(crate) fn with_model(
         if toolbox.stopped() {
             return Some((says("agent.stopped"), turn.steps));
         }
-        let Some(next) = next_move(&mut work, thinker) else {
+        let Some(next) = next_move(&mut work, thinker, toolbox, limits) else {
             return turn.model_gone(said, thinker, toolbox, limits);
         };
         match next {
@@ -230,7 +266,7 @@ pub(crate) fn with_model(
                     said = Some(text);
                     work.add(&why);
                 }
-                None => return Some((checked(text, limits), turn.steps)),
+                None => return Some((sourced(text, limits, &turn.sources), turn.steps)),
             },
             Move::Plan(plan) => {
                 turn.planner.keep(plan);
@@ -254,12 +290,28 @@ pub(crate) fn with_model(
     }
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
-    if !toolbox.stopped() {
-        if let Some(Move::Say(text)) = work.think(thinker).as_deref().and_then(model::read) {
-            return Some((checked(text, limits), turn.steps));
-        }
+    let text = last_words(&mut work, thinker, toolbox, limits).map_or_else(
+        || says("agent.too_many_steps"),
+        |words| sourced(words, limits, &turn.sources),
+    );
+    Some((text, turn.steps))
+}
+
+/// The one answer after the last step; `None` when there is none or the person stopped.
+fn last_words(
+    work: &mut crate::workshop::Work,
+    thinker: &dyn Thinker,
+    toolbox: &dyn Toolbox,
+    limits: &Limits,
+) -> Option<String> {
+    if toolbox.stopped() {
+        return None;
     }
-    Some((says("agent.too_many_steps"), turn.steps))
+    let mut show = |answer: &str| show_words(answer, toolbox, limits);
+    match model::read(&work.think(thinker, &mut show)?)? {
+        Move::Say(text) => Some(text),
+        _ => None,
+    }
 }
 
 /// What a request with a model has done so far.
@@ -271,6 +323,8 @@ struct Turn {
     tainted: bool,
     /// The last use of a tool and its result.
     last: Option<(Call, tools::Outcome)>,
+    /// What was looked at, for the answer's list of sources (5.3c).
+    sources: Sources,
     steps: Vec<Step>,
     planner: Planner,
     /// A part of the system that is not here, while no other way has worked: its translated
@@ -284,6 +338,7 @@ impl Turn {
             nonce: untrusted::nonce(),
             tainted: limits.from_outside,
             last: None,
+            sources: Sources::default(),
             steps: Vec::new(),
             planner: Planner::default(),
             away: None,
@@ -303,7 +358,7 @@ impl Turn {
             return Some((says(key), self.steps));
         }
         if let Some(text) = said.filter(|_| !stopped) {
-            return Some((checked(text, limits), self.steps));
+            return Some((sourced(text, limits, &self.sources), self.steps));
         }
         // the model failed in the middle: what was done stays done and is told, and nothing
         // is done a second time by the smallest help
@@ -335,8 +390,11 @@ impl Turn {
         if let Some((_, (outcome, told))) = again {
             return Some(result_text(&call, outcome, told));
         }
-        let result = run(&call, toolbox, limits, &mut self.steps);
+        let mut result = run(&call, toolbox, limits, &mut self.steps);
         let outcome = result.0;
+        if outcome == StepOutcome::Done {
+            result.1 = self.sources.take(&call, result.1);
+        }
         // some results are the whole answer, in the person's language (a part of the system
         // that is not on this device): the model is not asked again – unless another tool here
         // reaches the same: then the work goes on with that (a document has three readers; the

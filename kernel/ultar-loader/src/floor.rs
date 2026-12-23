@@ -1,7 +1,7 @@
 //! The loader's rollback floor (OFFEN-PLAN P3.3): the oldest kernel version it still starts.
 //!
 //! The version is the one in the start-image signature (`ultar_verity::kernsig`, the release's
-//! `rollback_index`). The floor lives in the UEFI variable [`NAME`] (vendor GUID in `main.rs`) with
+//! `rollback_index`). The floor lives in the UEFI variable [`NAME`] (vendor GUID [`VENDOR`]) with
 //! the attributes [`ATTRS`] = non-volatile + boot services only. Without the runtime attribute the
 //! running system can neither read nor write it after `ExitBootServices`: only code that runs
 //! before (firmware, this loader, any other boot program the firmware accepts) can lower it.
@@ -21,6 +21,13 @@ use crate::image::ImageError;
 
 /// Name of the UEFI variable.
 pub const NAME: &str = "UltarKernelFloor";
+/// Vendor GUID of the loader's variables (`UltarKernelFloor`, `UltarRescueFloor`).
+pub const VENDOR: (u32, u16, u16, [u8; 8]) = (
+    0x62e253e5,
+    0x4fb7,
+    0x4346,
+    [0x9a, 0x54, 0x50, 0xa1, 0x50, 0x0e, 0x19, 0xd2],
+);
 /// `EFI_VARIABLE_NON_VOLATILE`.
 pub const ATTR_NV: u32 = 1;
 /// `EFI_VARIABLE_BOOTSERVICE_ACCESS`.

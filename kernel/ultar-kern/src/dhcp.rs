@@ -1,5 +1,7 @@
 //! DHCP-Client des Kerns je Schnittstelle: Lease, Erneuerung (T1/T2), Ablauf, Neustart nach
-//! Kabelwechsel, feste Adressen. Zustand unter `/sys/class/net/<if>/ultar_ipv4` (lesen; schreiben:
+//! Kabelwechsel, feste Adressen. Eine neue Adresse wird vor dem Gebrauch im Netz gesucht (ARP, RFC 2131
+//! §4.4.1, RFC 5227): meldet sich ein anderes Gerät mit ihr, lehnt der Client sie ab (DECLINE) und
+//! fragt nach zehn Sekunden neu. Zustand unter `/sys/class/net/<if>/ultar_ipv4` (lesen; schreiben:
 //! `dhcp`, `renew`, `static <a.b.c.d>/<nn> [router|-] [dns[,dns2]]`).
 
 use crate::driver::NET;
@@ -126,6 +128,8 @@ pub enum Phase {
     Selecting,
     /// DHCP: REQUEST for an offer sent.
     Requesting,
+    /// DHCP: lease given; the network is asked whether somebody else has the address.
+    Checking,
     /// DHCP: lease held.
     Bound,
     /// DHCP: T1 passed, renewing with the server.
@@ -143,6 +147,7 @@ impl Phase {
             Phase::NoLink => "nolink",
             Phase::Selecting => "selecting",
             Phase::Requesting => "requesting",
+            Phase::Checking => "checking",
             Phase::Bound => "bound",
             Phase::Renewing => "renewing",
             Phase::Rebinding => "rebinding",
@@ -171,6 +176,8 @@ struct IfState {
     tries: u32,
     lease: Option<Lease>,
     cfg: Option<Config>,
+    /// the configuration that comes into force when nobody answers for its address
+    candidate: Option<Config>,
     /// link as seen at the last look (`None`: not looked yet)
     link: Option<bool>,
     link_changes: u32,
@@ -181,7 +188,7 @@ struct IfState {
 }
 
 impl IfState {
-    const NEW: IfState = IfState { fixed: None, phase: Phase::Idle, xid: 0, offer: None, next_tx: 0, tries: 0, lease: None, cfg: None, link: None, link_changes: 0, metric_fixed: None, metric: 25 };
+    const NEW: IfState = IfState { fixed: None, phase: Phase::Idle, xid: 0, offer: None, next_tx: 0, tries: 0, lease: None, cfg: None, candidate: None, link: None, link_changes: 0, metric_fixed: None, metric: 25 };
 }
 
 static IFS: Mutex<Vec<IfState>> = Mutex::new(Vec::new());
@@ -296,6 +303,11 @@ fn send_for(n: usize, s: &IfState) {
                 bcast_dhcp(n, mac, [0; 4], &dhcp_msg(mac, s.xid, 3, [0; 4], Some(ip), Some(srv)));
             }
         }
+        Phase::Checking => {
+            if let Some(c) = s.candidate {
+                arp_probe(n, mac, c.ip);
+            }
+        }
         Phase::Renewing | Phase::Rebinding => {
             if let Some(c) = s.cfg {
                 bcast_dhcp(n, mac, c.ip, &dhcp_msg(mac, s.xid, 3, c.ip, None, None));
@@ -307,6 +319,7 @@ fn send_for(n: usize, s: &IfState) {
 
 /// Timers of interface `n`: retransmissions, T1/T2, the end of a lease.
 fn dhcp_timers(n: usize, now: u64) {
+    take_checked(n, now);
     let (send, state) = with_if(n, |s| {
         if let (Some(l), Phase::Bound | Phase::Renewing | Phase::Rebinding) = (s.lease, s.phase) {
             if now >= l.end {
@@ -328,7 +341,7 @@ fn dhcp_timers(n: usize, now: u64) {
                 s.next_tx = 0;
             }
         }
-        if !matches!(s.phase, Phase::Selecting | Phase::Requesting | Phase::Renewing | Phase::Rebinding) || now < s.next_tx {
+        if !matches!(s.phase, Phase::Selecting | Phase::Requesting | Phase::Checking | Phase::Renewing | Phase::Rebinding) || now < s.next_tx {
             return (false, *s);
         }
         if s.phase == Phase::Requesting && s.tries >= 4 {
@@ -339,6 +352,7 @@ fn dhcp_timers(n: usize, now: u64) {
         // 1, 2, 4, 8 s, then every 16 s (RFC 2131 §4.1); renewing: every 10 s
         let wait = match s.phase {
             Phase::Renewing | Phase::Rebinding => 10_000,
+            Phase::Checking => CHECK_MS,
             _ => 1000u64 << s.tries.min(4),
         };
         s.tries += 1;
@@ -350,8 +364,17 @@ fn dhcp_timers(n: usize, now: u64) {
     }
 }
 
+/// The answer sets address, router and name server: a damaged one is dropped like any datagram.
+fn whole(f: &[u8]) -> bool {
+    crate::firewall::ipv4(&f[14..]).is_some_and(|k| ultar_tcp::checksum::udp(k.quelle, k.ziel, &f[14 + k.inhalt..14 + k.ende]).is_some())
+}
+
 /// A frame received on interface `n`: `true` if it was a DHCP answer for it.
 pub fn input(n: usize, f: &[u8]) -> bool {
+    if f.len() >= 42 && f[12..14] == [8, 6] {
+        arp_seen(n, f);
+        return false;
+    }
     // fast path: only UDP to port 68
     if f.len() < 14 + 20 + 8 || f[12..14] != [8, 0] || f[23] != 17 {
         return false;
@@ -360,9 +383,7 @@ pub fn input(n: usize, f: &[u8]) -> bool {
     if f.len() < 14 + ihl + 4 || f[14 + ihl + 2..14 + ihl + 4] != [0, 68] {
         return false;
     }
-    // the answer sets address, router and name server: a damaged one is dropped like any datagram
-    let whole = crate::firewall::ipv4(&f[14..]).is_some_and(|k| ultar_tcp::checksum::udp(k.quelle, k.ziel, &f[14 + k.inhalt..14 + k.ende]).is_some());
-    if !whole {
+    if !whole(f) {
         crate::firewall::beschaedigt();
         return true;
     }
@@ -386,10 +407,9 @@ pub fn input(n: usize, f: &[u8]) -> bool {
             if cfg.ip == [0; 4] {
                 cfg.ip = r.yiaddr;
             }
-            s.cfg = Some(cfg);
             s.lease = Some(Lease { server: r.server, secs, t1: ms(t1), t2: ms(t2), end: if r.lease == u32::MAX { u64::MAX } else { ms(secs) } });
-            s.phase = Phase::Bound;
             s.offer = None;
+            granted(s, cfg);
             changed = true;
         }
         (Phase::Requesting | Phase::Renewing | Phase::Rebinding, 6) => {
@@ -554,5 +574,7 @@ pub fn if_config(n: usize) -> Option<Config> {
     with_if(n, |s| s.cfg)
 }
 
+mod check;
+use check::{arp_probe, arp_seen, granted, take_checked, CHECK_MS};
 mod text;
 pub use text::{ipv4_text, ipv4_write};

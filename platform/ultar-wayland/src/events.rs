@@ -51,6 +51,7 @@ fn input(state: &mut State, event: Event) {
             serial,
             ..
         } => i::key(state, code, st, modifiers, character, serial),
+        Event::Text { text, .. } => crate::textinput::text(state, &text),
         Event::TouchDown {
             surface,
             id,

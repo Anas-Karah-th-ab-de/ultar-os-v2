@@ -181,6 +181,7 @@ fn turn(
 fn deliver(picker: &Picker, app: &mut App) -> Result<(), ultar_ui::ui::UiError> {
     while let Some(picked) = picker.take() {
         match picked {
+            Picked::Open(file, name) if app.picks_document() => app.picked_doc(file, &name)?,
             Picked::Open(file, name) => app.picked_open(&mut file.file(), &name)?,
             Picked::Save(file, name) => app.picked_save(file, &name)?,
             Picked::Failed => app.pick_failed()?,
@@ -193,6 +194,7 @@ fn follow(window: &mut UiWindow, o: Out, picker: &Picker) -> Result<bool, String
     match o {
         Out::Close => return Ok(false),
         Out::PickOpen => picker.ask(Purpose::File, String::new()),
+        Out::PickEdit => picker.ask(Purpose::Edit, String::new()),
         Out::PickSave(name) => picker.ask(Purpose::Save, ultar_pick::save_start(&name)),
         Out::Copy(text) => window.offer_text(text).map_err(|e| e.to_string())?,
         Out::Paste => window.request_paste().map_err(|e| e.to_string())?,

@@ -5,6 +5,7 @@
 
 use super::{app_name, chrome, loc_label, muted, rows, size_text, spacer, HitMap};
 use crate::action::StoreAction;
+use crate::error::StoreError;
 use crate::state::{Area, Store};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
@@ -185,6 +186,11 @@ pub(crate) fn updates_page(
         body,
         Text::new(Label::key("store.updates.keep-data")).color(ColorRole::TextMuted),
     )?;
+    // (an update started here that failed: until 23.12.2026 only the app's own page said so)
+    let failed = |a: &&crate::catalog::CatalogApp| super::app_page::failed_reason(store, &a.id);
+    if let Some(reason) = updates.iter().find_map(failed) {
+        ui.add(body, Text::new(Label::key(reason)).color(ColorRole::Danger))?;
+    }
     let list = ui.add_sized(
         body,
         List::new().name(Label::key("store.updates.apps")),
@@ -337,14 +343,19 @@ pub(crate) fn offline_sources_page(
         Sizing::grow(1),
     )?;
     for source in &store.catalog.sources {
+        let refused = source
+            .refused
+            .clone()
+            .map(|e| StoreError::Source(e).message_key());
+        let reason = refused.map(|key| Label::key(key).resolve(ui.translator()).into_owned());
+        let said = match &reason {
+            Some(reason) => Label::key_with("store.offline.sign-bad", &[("reason", reason)]),
+            None => Label::key("store.offline.sign-ok"),
+        };
         let item = ui.add(
             list,
             ListItem::new(Label::data(&source.name))
-                .sublabel(Label::key(if source.has_catalog {
-                    "store.offline.sign-ok"
-                } else {
-                    "store.offline.usb"
-                }))
+                .sublabel(said)
                 .icon(IconId::Usb),
         )?;
         if source.has_catalog {

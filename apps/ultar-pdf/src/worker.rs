@@ -6,6 +6,7 @@
 use crate::place::ReadError;
 use crate::search::{find_in_text, Hit};
 use crate::text::PageText;
+use crate::tiles::Tile;
 use std::collections::{HashMap, VecDeque};
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::PathBuf;
@@ -14,7 +15,8 @@ use std::sync::Arc;
 use ultar_office::pdf::{OpenError, OutlineItem, PageImage, PdfDoc, PdfInfo};
 use ultar_office::pdfedit::PageMarks;
 
-/// Most pixels of one page picture (a larger zoom is drawn from a smaller picture).
+/// Most pixels of one page picture (a larger zoom is drawn from a smaller picture, with sharp
+/// tiles over it).
 pub const MAX_PAGE_PIXELS: f32 = 4_000_000.0;
 /// Most pixels of one thumbnail.
 pub const MAX_THUMB_PIXELS: f32 = 120_000.0;
@@ -54,6 +56,8 @@ pub struct Opened {
 pub struct Want {
     /// (page, scale) pictures.
     pub renders: Vec<(usize, f32)>,
+    /// Sharp parts of pages (`tiles.rs`).
+    pub tiles: Vec<Tile>,
     /// Pages whose text layer is needed (selection, highlights).
     pub texts: Vec<usize>,
     /// (page, scale) thumbnails.
@@ -76,6 +80,10 @@ pub enum Evt {
     Rendered {
         page: usize,
         scale: f32,
+        img: Arc<PageImage>,
+    },
+    Tile {
+        tile: Tile,
         img: Arc<PageImage>,
     },
     Thumb {
@@ -186,6 +194,7 @@ pub fn run(source: Source, password: Option<String>, rx: Receiver<Cmd>, tx: Send
 impl Worker {
     fn idle(&self) -> bool {
         self.want.renders.is_empty()
+            && self.want.tiles.is_empty()
             && self.want.texts.is_empty()
             && self.want.thumbs.is_empty()
             && self.scan.is_none()
@@ -244,11 +253,28 @@ impl Worker {
             let text = self.text_of(page);
             return self.tx.send(Evt::Text { page, text }).is_ok();
         }
+        if !self.want.tiles.is_empty() {
+            let tile = self.want.tiles.remove(0);
+            return self.draw_tile(tile);
+        }
         if !self.want.thumbs.is_empty() {
             let (page, scale) = self.want.thumbs.remove(0);
             return self.draw(page, scale, MAX_THUMB_PIXELS, true);
         }
         self.scan_page()
+    }
+
+    /// A tile that cannot be drawn is left out: the page's picture stays under it.
+    fn draw_tile(&mut self, tile: Tile) -> bool {
+        let area = tile.area(self.doc.page_size(tile.page));
+        let img = catch_unwind(AssertUnwindSafe(|| {
+            self.doc.render_part(tile.page, tile.scale(), area)
+        }));
+        let Some(img) = img.ok().flatten() else {
+            return true;
+        };
+        let img = Arc::new(img);
+        self.tx.send(Evt::Tile { tile, img }).is_ok()
     }
 
     fn draw(&mut self, page: usize, scale: f32, max_pixels: f32, thumb: bool) -> bool {

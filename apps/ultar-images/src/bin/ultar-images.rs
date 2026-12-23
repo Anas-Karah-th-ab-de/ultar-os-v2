@@ -114,12 +114,15 @@ fn run(o: Options) -> Result<(), String> {
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);
     loop {
-        let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
+        let actions = window
+            .dispatch(Some(app.wait(POLL)))
+            .map_err(|e| e.to_string())?;
         if window.window().close_requested() {
             return Ok(());
         }
         let keys = window.take_unhandled_keys();
         let pointer = window.take_pointer_events();
+        let touches = window.take_touch_events();
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let result = (|| {
             if app.ui.size() != size {
@@ -129,6 +132,7 @@ fn run(o: Options) -> Result<(), String> {
             app.poll()?;
             app.actions(actions)?;
             pointer.into_iter().try_for_each(|e| app.pointer(e))?;
+            touches.into_iter().try_for_each(|e| app.touch(e))?;
             keys.into_iter().try_for_each(|k| app.key(k))
         })();
         let copy = app.take_copy();

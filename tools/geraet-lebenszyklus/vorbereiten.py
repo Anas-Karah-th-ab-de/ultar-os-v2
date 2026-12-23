@@ -26,7 +26,8 @@ import gemeinsam as g
 from gemeinsam import Abbruch, protokoll
 
 # Sekunden bis zum Kaltstart (ultar/ferntest); Update-Phasen lesen das Bündel vom Stick
-FRIST = {"erststart": 420, "update": 1800, "probe": 600, "defekt": 1800, "rueckkehr": 900, "rettung": 120, "abschluss": 600}
+FRIST = {"installieren": 1200, "reparieren": 1200,
+         "erststart": 420, "update": 1800, "probe": 600, "defekt": 1800, "rueckkehr": 900, "rettung": 120, "abschluss": 600}
 HOECHSTENS = int(os.environ.get("GL_FRIST", "3600"))  # der Trockenlauf wartet nicht so lange
 SPEC = ("disk = *\nerase = *\nrequire = ultar-data\nuser = pruefer\nfull_name = Pruefer\npassword = {pw}\nlang = de\n"
         "keyboard = de\ntimezone = UTC\ndevice = ultar-pruef\nencrypt = labor\n")
@@ -84,7 +85,7 @@ def pruefen(a):
     g.sichere(z)
 
 
-def stick_schreiben(z, abbild, spec):
+def stick_schreiben(z, phase, abbild, spec):
     """Das Stickabbild, dann die Spec auf ULTAR-INSTALL; zurückgelesen. Zerstört den Inhalt des Sticks."""
     _, stick = g.waechter(z, stick=True)
     quelle = os.path.join(z["paket"], abbild)
@@ -110,6 +111,14 @@ def stick_schreiben(z, abbild, spec):
         g.lauf("blockdev", "--rereadpt", stick, ok=False)
         g.lauf("udevadm", "settle", ok=False)
     kopieren(z, spec, "::/ultar-fern.conf", stick="ULTAR-INSTALL")
+    # Platz für den Bericht des Installers: der Kern schreibt auf ULTAR-INSTALL nur in gleicher Länge
+    kopieren(z, " " * 4096, "::/ultar-fern.log", stick="ULTAR-INSTALL")
+    # Frist und Kernprotokoll auch hier: bleibt der Installer stehen, startet das Gerät von selbst kalt zu Ubuntu.
+    # Lang genug, dass sie das Schreiben (1,5 min am G1) nicht trifft, und nie gekürzt.
+    # Auf ULTAR-INSTALL, nicht auf der Startpartition des Ziels: der installierte Kern sieht die Frist nicht
+    g.fat(z, "mmd", "-D", "s", "::/ultar", stick="ULTAR-INSTALL")
+    kopieren(z, " " * (256 * 1024), "::/ultar/kernlog.txt", stick="ULTAR-INSTALL")
+    kopieren(z, f"{FRIST[phase]} kalt\n", "::/ultar/ferntest", stick="ULTAR-INSTALL")
     protokoll(f"STICK {abbild} geschrieben und zurückgelesen ({h.hexdigest()[:16]}…)")
     g.eintrag_setzen(z, stick, g.gpt(stick)["ULTAR-INSTALL"][0][2])
 
@@ -142,6 +151,12 @@ def ultar_start(z, phase):
         if len(auftrag.encode()) > 16 * 1024:
             raise Abbruch("auftrag.sh ist länger als 16 KiB")
     pruefdateien_weg(z)
+    # vom Installationslauf: der Kern nähme sonst das Protokoll des steckenden Sticks statt das der Startpartition
+    for name in ("ferntest", "kernlog.txt"):
+        try:
+            g.fat(z, "mdel", f"::/ultar/{name}", stick="ULTAR-INSTALL")
+        except Abbruch:
+            pass
     # der Laborlader gibt die bekannte Labor-PIN selbst ein (ultar_slots::seal::LAB_PIN); jedes Mal, denn die
     # Reparatur schreibt die Startpartition neu
     kopieren(z, "labor\n", "::/ultar/labor-pin")
@@ -170,10 +185,10 @@ def phase(name, neustart):
         raise Abbruch(f"TPM kurz vor der Sperre ({tpm['sperrzaehler']} von {tpm['sperre_ab']}): warten oder zurücksetzen")
     protokoll(f"PHASE {name}: vorbereiten; " + json.dumps(g.zustand(z)))
     if name == "installieren":
-        stick_schreiben(z, "stick-n.img", SPEC.format(pw="p" + os.urandom(9).hex() + "-Zx"))
+        stick_schreiben(z, name, "stick-n.img", SPEC.format(pw="p" + os.urandom(9).hex() + "-Zx"))
     elif name == "reparieren":
         pruefdateien_weg(z)
-        stick_schreiben(z, "stick-n1.img", REPARATUR)
+        stick_schreiben(z, name, "stick-n1.img", REPARATUR)
     else:
         if name == "rettung":
             kerne_beschaedigen(z)

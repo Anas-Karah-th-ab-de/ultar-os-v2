@@ -1,12 +1,13 @@
 //! Form fields (PDF 32000-1 §12.7) and notes of a document as the reader shows them, and the
 //! changes of a field's value. Fields the reader fills: single- and multi-line text fields,
-//! check boxes. Radio buttons, push buttons, choice lists, password, file and signature
-//! fields are listed in [`PageMarks::other_fields`] and left alone.
+//! check boxes, radio buttons, and lists and combo boxes with one choice. Push buttons, lists
+//! with several choices, password, file and signature fields are listed in
+//! [`PageMarks::other_fields`] and left alone.
 
 use super::raw;
 use super::{EditError, FieldId, Section};
 use hayro::hayro_interpret::util::TransformExt;
-use hayro::hayro_syntax::object::{Dict, Name, ObjRef, Rect};
+use hayro::hayro_syntax::object::{Array, Dict, MaybeRef, Name, ObjRef, Object, Rect};
 use hayro::hayro_syntax::Pdf;
 use hayro::kurbo::Point;
 
@@ -21,14 +22,32 @@ const PASSWORD: u32 = 1 << 13;
 const RADIO: u32 = 1 << 15;
 const PUSH: u32 = 1 << 16;
 const FILE_SELECT: u32 = 1 << 20;
+const MULTI_SELECT: u32 = 1 << 21;
+/// Most options read of one list.
+const MAX_OPTIONS: usize = 500;
 // Annotation flags: hidden, no view.
 const HIDDEN: u32 = 2 | 32;
+// Annotation flags: read-only, locked – such an annotation is not taken away.
+const LOCKED: u32 = 64 | 128;
 
 /// What kind of field the reader can fill.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FieldKind {
     Text,
     Check,
+    /// One button of a group: choosing it clears the others.
+    Radio,
+    /// A list or combo box with one choice of [`FormField::options`].
+    Choice,
+}
+
+/// One option of a [`FieldKind::Choice`] field.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldOption {
+    /// What the file keeps as the field's value.
+    pub value: String,
+    /// What the person reads.
+    pub shown: String,
 }
 
 /// A form field on a page.
@@ -51,11 +70,15 @@ pub struct FormField {
     pub multiline: bool,
     /// Most characters a text field takes (`/MaxLen`).
     pub max_len: Option<usize>,
+    /// The options of a choice field.
+    pub options: Vec<FieldOption>,
 }
 
 /// A note (`/Text` annotation) on a page: where its icon is and what it says.
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteMark {
+    /// Its object (`None`: written into the page itself, or locked – it stays).
+    pub id: Option<FieldId>,
     pub page: usize,
     pub rect: [f32; 4],
     pub text: String,
@@ -66,6 +89,8 @@ pub struct NoteMark {
 pub struct PageMarks {
     pub fields: Vec<FormField>,
     pub notes: Vec<NoteMark>,
+    /// Highlights over text (their text is empty).
+    pub highlights: Vec<NoteMark>,
     /// Fields of kinds the reader does not fill.
     pub other_fields: usize,
 }
@@ -82,10 +107,11 @@ pub fn marks(pdf: &Pdf) -> PageMarks {
         };
         let to_view = p.initial_transform(false).to_kurbo();
         for a in annots.iter::<Dict<'_>>() {
-            if out.fields.len() + out.notes.len() >= MAX_MARKS {
+            if out.fields.len() + out.notes.len() + out.highlights.len() >= MAX_MARKS {
                 return out;
             }
-            if a.get::<u32>(b"F").unwrap_or(0) & HIDDEN != 0 {
+            let flags = a.get::<u32>(b"F").unwrap_or(0);
+            if flags & HIDDEN != 0 {
                 continue;
             }
             let Some(r) = a.get::<Rect>(b"Rect") else {
@@ -100,13 +126,16 @@ pub fn marks(pdf: &Pdf) -> PageMarks {
                 corners.iter().map(|c| c.y).fold(f64::MIN, f64::max) as f32,
             ];
             let size = ((r.x1 - r.x0).abs() as f32, (r.y1 - r.y0).abs() as f32);
+            let note = |text| NoteMark {
+                id: a.obj_id().filter(|_| flags & LOCKED == 0).map(Into::into),
+                page,
+                rect,
+                text,
+            };
             match a.get::<Name<'_>>(b"Subtype").as_deref() {
                 Some(b"Widget") => field(&a, page, rect, size, &mut out),
-                Some(b"Text") => out.notes.push(NoteMark {
-                    page,
-                    rect,
-                    text: text_of(&a, b"Contents"),
-                }),
+                Some(b"Text") => out.notes.push(note(text_of(&a, b"Contents"))),
+                Some(b"Highlight") => out.highlights.push(note(String::new())),
                 _ => {}
             }
         }
@@ -123,6 +152,8 @@ fn field(a: &Dict<'_>, page: usize, rect: [f32; 4], size: (f32, f32), out: &mut 
     let kind = match inherited(a, |d| d.get::<Name<'_>>(b"FT")).as_deref() {
         Some(b"Tx") if flags & (PASSWORD | FILE_SELECT) == 0 => FieldKind::Text,
         Some(b"Btn") if flags & (RADIO | PUSH) == 0 => FieldKind::Check,
+        Some(b"Btn") if flags & PUSH == 0 => FieldKind::Radio,
+        Some(b"Ch") if flags & MULTI_SELECT == 0 => FieldKind::Choice,
         _ => {
             out.other_fields += 1;
             return;
@@ -136,6 +167,12 @@ fn field(a: &Dict<'_>, page: usize, rect: [f32; 4], size: (f32, f32), out: &mut 
             .map(|s| crate::pdf::bytes_text(s.as_ref()))
     })
     .unwrap_or_default();
+    let options = match kind {
+        FieldKind::Choice => inherited(a, |d| d.get::<Array<'_>>(b"Opt"))
+            .map(|o| options(&o))
+            .unwrap_or_default(),
+        _ => Vec::new(),
+    };
     out.fields.push(FormField {
         id: id.into(),
         page,
@@ -149,7 +186,26 @@ fn field(a: &Dict<'_>, page: usize, rect: [f32; 4], size: (f32, f32), out: &mut 
         read_only: flags & READ_ONLY != 0,
         multiline: flags & MULTILINE != 0,
         max_len: inherited(a, |d| d.get::<u32>(b"MaxLen")).map(|n| n as usize),
+        options,
     });
+}
+
+/// The options of a choice field: a text, or a pair of the value kept and the text shown.
+fn options(list: &Array<'_>) -> Vec<FieldOption> {
+    let text = |o: Object<'_>| o.into_string().map(|s| crate::pdf::bytes_text(s.as_ref()));
+    let mut out = Vec::new();
+    for o in list.iter::<Object<'_>>().take(MAX_OPTIONS) {
+        let mut pair = match o {
+            Object::Array(pair) => pair.iter::<Object<'_>>().filter_map(text).collect(),
+            other => Vec::from_iter(text(other)),
+        }
+        .into_iter();
+        if let Some(value) = pair.next() {
+            let shown = pair.next().unwrap_or_else(|| value.clone());
+            out.push(FieldOption { value, shown });
+        }
+    }
+    out
 }
 
 /// An entry of the field or of a parent up the tree.
@@ -187,18 +243,65 @@ fn widget<'a>(pdf: &'a Pdf, field: FieldId) -> Result<(Dict<'a>, Option<ObjRef>)
     Ok((w, owner))
 }
 
+/// The name of the widget's appearance that is not `Off`.
+fn on_name(w: &Dict<'_>) -> Vec<u8> {
+    w.get::<Dict<'_>>(b"AP")
+        .and_then(|ap| ap.get::<Dict<'_>>(b"N"))
+        .and_then(|n| n.keys().find(|k| k.as_ref() != b"Off").map(|k| k.to_vec()))
+        .unwrap_or_else(|| b"Yes".to_vec())
+}
+
+/// Chooses one button of a radio group: it shows its "on" state, every other button of the
+/// group `Off` (those with the same "on" name go with it when the group says so, §12.7.4.2.4),
+/// and the group's value is the name of the state.
+pub(super) fn set_radio(sec: &mut Section, pdf: &Pdf, field: FieldId) -> Result<(), EditError> {
+    /// The buttons of one name turn on together (`RadiosInUnison`).
+    const UNISON: u32 = 1 << 25;
+    let (w, owner) = widget(pdf, field)?;
+    let Some(owner) = owner else {
+        return set_check(sec, pdf, field, true);
+    };
+    let group = pdf
+        .xref()
+        .get::<Dict<'_>>(owner.into())
+        .ok_or(EditError::Unreadable)?;
+    let unison = inherited(&group, |d| d.get::<u32>(b"Ff")).unwrap_or(0) & UNISON != 0;
+    let chosen = on_name(&w);
+    let kids = group
+        .get::<Array<'_>>(b"Kids")
+        .ok_or(EditError::Unreadable)?;
+    for kid in kids.raw_iter().take(MAX_MARKS) {
+        let MaybeRef::Ref(r) = kid else {
+            return Err(EditError::Unreadable);
+        };
+        let d = pdf
+            .xref()
+            .get::<Dict<'_>>(r.into())
+            .ok_or(EditError::Unreadable)?;
+        let on = FieldId::from(r) == field || unison && on_name(&d) == chosen;
+        let mut state = Vec::new();
+        raw::name(&mut state, if on { &chosen } else { b"Off" });
+        let body = raw::rewrite(d.data(), &[(b"AS", &state)], &[]).ok_or(EditError::Unreadable)?;
+        sec.object(r, &body);
+    }
+    let mut value = Vec::new();
+    raw::name(&mut value, &chosen);
+    set_owner(sec, pdf, owner, &value)
+}
+
 /// Writes the parent that holds the field's value with `/V` set to `value` (raw).
 fn set_owner(sec: &mut Section, pdf: &Pdf, owner: ObjRef, value: &[u8]) -> Result<(), EditError> {
     let d = pdf
         .xref()
         .get::<Dict<'_>>(owner.into())
         .ok_or(EditError::Unreadable)?;
-    let body = raw::rewrite(d.data(), &[(b"V", value)], &[]).ok_or(EditError::Unreadable)?;
+    let body = raw::rewrite(d.data(), &[(b"V", value)], &[b"I"]).ok_or(EditError::Unreadable)?;
     sec.object(owner, &body);
     Ok(())
 }
 
-/// A text field's new value with its look as the widget's normal appearance.
+/// A text or choice field's new value with its look as the widget's normal appearance (the
+/// indices of a list's old choice, `/I`, go: they would contradict the value).
 pub(super) fn set_text(
     sec: &mut Section,
     pdf: &Pdf,
@@ -230,7 +333,7 @@ pub(super) fn set_text(
     if owner.is_none() {
         set.push((b"V", &v));
     }
-    let body = raw::rewrite(w.data(), &set, &[b"AS"]).ok_or(EditError::Unreadable)?;
+    let body = raw::rewrite(w.data(), &set, &[b"AS", b"I"]).ok_or(EditError::Unreadable)?;
     sec.object(ObjRef::new(field.num, field.gen), &body);
     match owner {
         Some(o) => set_owner(sec, pdf, o, &v),
@@ -247,11 +350,7 @@ pub(super) fn set_check(
     on: bool,
 ) -> Result<(), EditError> {
     let (w, owner) = widget(pdf, field)?;
-    let on_name = w
-        .get::<Dict<'_>>(b"AP")
-        .and_then(|ap| ap.get::<Dict<'_>>(b"N"))
-        .and_then(|n| n.keys().find(|k| k.as_ref() != b"Off").map(|k| k.to_vec()))
-        .unwrap_or_else(|| b"Yes".to_vec());
+    let on_name = on_name(&w);
     let mut state = Vec::new();
     raw::name(&mut state, if on { &on_name } else { b"Off" });
     let mut set: Vec<(&[u8], &[u8])> = vec![(b"AS", &state)];

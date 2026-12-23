@@ -161,3 +161,26 @@ fn a_file_from_the_picker_is_edited_in_place_and_save_as_goes_into_the_file_hand
     key(&mut e, Key::Char('o'), true);
     assert!(!e.take_out().contains(&Out::PickOpen));
 }
+
+#[test]
+fn code_is_coloured_by_the_files_kind_and_a_comment_goes_on_over_lines() {
+    use ultar_textview::Source;
+    use ultar_ui::tokens::ColorRole;
+    let a = areas("colours");
+    std::fs::write(a.join("documents/a.rs"), "/* eins\nzwei */ fn a() {}\n").unwrap();
+    std::fs::write(a.join("documents/a.txt"), "fn a() {}\n").unwrap();
+    let mut e = editor(Some("files://documents/a.rs"), &a);
+    let comment = |n| (0, n, ColorRole::TextMuted);
+    assert_eq!(e.doc.colors(0), vec![comment(7)]);
+    let second = e.doc.colors(1);
+    assert_eq!(second[0], comment(7));
+    assert!(
+        second.contains(&(8, 10, ColorRole::AccentText)),
+        "{second:?}"
+    );
+    // the start of the comment is deleted: the next line is no comment any more
+    key(&mut e, Key::Delete, false);
+    assert!(!e.doc.colors(1).contains(&comment(7)));
+    let e = editor(Some("files://documents/a.txt"), &a);
+    assert!(e.doc.colors(0).is_empty(), "plain text has the text colour");
+}

@@ -7,6 +7,7 @@ use super::{Effect, Opening, Outcome, Shell};
 use crate::model::helper::{ModelCard, MAX_ASK};
 use crate::model::services::Call;
 use crate::model::Open;
+use ultar_bus::messages::agent::AskMode;
 
 /// The setting of incognito (`ultar_bus::messages::agent_reach::INCOGNITO_KEY`).
 pub const INCOGNITO: &str = "assistant.incognito";
@@ -36,21 +37,21 @@ fn ask(s: &mut Shell, text: &str) -> Outcome {
     ask_as(s, text, mode, false)
 }
 
-fn ask_as(
-    s: &mut Shell,
-    text: &str,
-    mode: ultar_bus::messages::agent::AskMode,
-    keep: bool,
-) -> Outcome {
+fn ask_as(s: &mut Shell, text: &str, mode: AskMode, keep: bool) -> Outcome {
     if !s.d.overview.sources.helper {
         return Outcome::none();
     }
     let Some(asked) = s.d.overview.helper.ask_keeping(text, keep) else {
         return Outcome::none();
     };
+    let passage = std::mem::take(&mut s.d.overview.helper.passage);
+    let call = if mode == AskMode::Clip && !passage.is_empty() {
+        Call::AskPassage(asked, passage)
+    } else {
+        Call::AskHelper(asked, mode)
+    };
     let mut out = Outcome::surfaces();
-    out.effects
-        .push(Effect::Service(Call::AskHelper(asked, mode)));
+    out.effects.push(Effect::Service(call));
     out
 }
 
@@ -74,17 +75,22 @@ pub(super) fn look(s: &mut Shell) -> Outcome {
         (typed, false)
     };
     s.d.open = Open::Helper;
-    let mut out = ask_as(
-        s,
-        &question,
-        ultar_bus::messages::agent::AskMode::Screen,
-        keep,
-    );
+    let mut out = ask_as(s, &question, AskMode::Screen, keep);
     out.popup = true;
     out
 }
 
 impl Shell {
+    /// The copied text arrived: the passage of the next request, while the tab is still open.
+    pub fn on_passage(&mut self, text: &str) -> Outcome {
+        let open = self.d.open == Open::Helper;
+        if !open || self.d.overview.helper.mode != AskMode::Clip {
+            return Outcome::none();
+        }
+        self.d.overview.helper.take_passage(text);
+        Outcome::surfaces()
+    }
+
     /// The helper's figure was clicked: the sheet opens or closes (as Super+H).
     pub fn toggle_helper(&mut self) -> Outcome {
         toggle(self)
@@ -138,11 +144,16 @@ pub(super) fn settings(s: &mut Shell) -> Outcome {
 
 /// A tab of the quick question: how the next request is meant.
 pub(super) fn mode(s: &mut Shell, index: usize) -> Outcome {
-    if s.d.overview.helper.choose(index) {
-        Outcome::surfaces()
-    } else {
-        Outcome::none()
+    if !s.d.overview.helper.choose(index) {
+        return Outcome::none();
     }
+    let mut out = Outcome::surfaces();
+    s.d.overview.helper.passage.clear();
+    if s.d.overview.helper.mode == AskMode::Clip {
+        // what the person copied, read now that they chose to ask about it – never before
+        out.effects.push(Effect::ReadPassage);
+    }
+    out
 }
 
 /// Incognito on or off (Super+Shift+P, the switch of the sheet): the setting is the truth,

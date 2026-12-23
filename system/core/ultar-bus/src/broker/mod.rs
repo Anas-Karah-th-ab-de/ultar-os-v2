@@ -71,13 +71,23 @@ pub struct BrokerConfig {
     pub write_timeout: Duration,
     /// How long the broker remembers an unanswered request.
     pub pending_ttl: Duration,
+    /// How long it remembers a call a person answers (a choice in the Files window, an
+    /// installation that asks an administrator).
+    pub asking_ttl: Duration,
     /// How long a call waits for a service that is started for it ("a call wakes the
     /// service"); zero: no call waits, an absent service is unknown at once.
     pub wake_wait: Duration,
-    /// Most calls that wait for services being started, and most bytes they hold.
-    pub max_held: usize,
-    /// See [`BrokerConfig::max_held`].
-    pub max_held_bytes: usize,
+    /// How much may wait for services being started.
+    pub max_held: HeldLimits,
+}
+
+/// Limits of the calls that wait for services being started.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct HeldLimits {
+    /// Most calls.
+    pub calls: usize,
+    /// Most bytes they hold.
+    pub bytes: usize,
 }
 
 impl Default for BrokerConfig {
@@ -95,9 +105,12 @@ impl Default for BrokerConfig {
             handshake_timeout: Duration::from_secs(2),
             write_timeout: Duration::from_secs(2),
             pending_ttl: Duration::from_secs(60),
+            asking_ttl: Duration::from_secs(15 * 60),
             wake_wait: Duration::from_secs(20),
-            max_held: 64,
-            max_held_bytes: 4 << 20,
+            max_held: HeldLimits {
+                calls: 64,
+                bytes: 4 << 20,
+            },
         }
     }
 }

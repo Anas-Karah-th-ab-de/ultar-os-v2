@@ -19,6 +19,7 @@ use ultar_ui::widgets::{Button, ButtonVariant, Label, PixelArea, Text};
 mod dialog;
 mod files;
 mod menu;
+mod recovery;
 mod spell;
 
 pub use menu::{item as menu_item, PasteFrom};
@@ -66,6 +67,8 @@ enum Ask {
     Outside(Then),
     /// Find and replace (`true`: opened to replace, the replacement field has the focus).
     Find(bool),
+    /// A copy with unsaved text was found at the start: restore it, discard it, or later.
+    Recover,
     /// A word the dictionaries do not know (F7): a suggestion, skip, ignore, or close.
     Spell,
 }
@@ -77,8 +80,9 @@ struct Nodes {
     new: Option<NodeId>,
     open: Option<NodeId>,
     save: Option<NodeId>,
-    undo: Option<NodeId>,
-    redo: Option<NodeId>,
+    save_as: Option<NodeId>,
+    /// Undo and redo.
+    steps: [Option<NodeId>; 2],
     find: Option<NodeId>,
     title: Option<NodeId>,
     dialog: Option<NodeId>,
@@ -110,6 +114,10 @@ pub struct Editor {
     spell: spell::Spelling,
     /// Another device's entry on the clipboard (the menu says "Paste from …").
     paste_from: Option<PasteFrom>,
+    /// The copy of unsaved text (crash, end of the session).
+    recovery: crate::recover::Recovery,
+    /// The copy found at the start, while it is asked about.
+    found: Option<crate::recover::Found>,
 }
 
 impl Editor {
@@ -131,6 +139,8 @@ impl Editor {
             pick_then: None,
             spell: spell::Spelling::default(),
             paste_from: None,
+            recovery: crate::recover::Recovery::default(),
+            found: None,
         };
         e.rebuild().map_err(|err| ViewError(format!("{err:?}")))?;
         let title = e.title();
@@ -214,8 +224,9 @@ impl Editor {
         self.nodes.new = Some(ui.add(bar, plain("editor.new"))?);
         self.nodes.open = Some(ui.add(bar, plain("editor.open"))?);
         self.nodes.save = Some(ui.add(bar, Button::new(Label::key("editor.save")))?);
-        self.nodes.undo = Some(ui.add(bar, plain("editor.undo"))?);
-        self.nodes.redo = Some(ui.add(bar, plain("editor.redo"))?);
+        self.nodes.save_as = Some(ui.add(bar, plain("editor.save_as"))?);
+        self.nodes.steps[0] = Some(ui.add(bar, plain("editor.undo"))?);
+        self.nodes.steps[1] = Some(ui.add(bar, plain("editor.redo"))?);
         self.nodes.find = Some(ui.add(bar, plain("editor.find"))?);
         self.nodes.finder.spell.open = Some(ui.add(bar, plain("editor.spell"))?);
         let name = self
@@ -233,18 +244,10 @@ impl Editor {
             Sizing::grow(1),
         )?;
         self.nodes.text = Some(text);
-        self.nodes.status = Some(
-            ui.add(
-                root,
-                Flex::row()
-                    .padding(Padding::all(Space::S4))
-                    .main(MainAlign::Start),
-            )?,
-        );
-        self.nodes.status = Some(ui.add(
-            self.nodes.status.unwrap_or(root),
-            Text::new(Label::data("")).color(ColorRole::TextMuted),
-        )?);
+        let row = Flex::row().padding(Padding::all(Space::S4));
+        let row = ui.add(root, row.main(MainAlign::Start))?;
+        let status = Text::new(Label::data("")).color(ColorRole::TextMuted);
+        self.nodes.status = Some(ui.add(row, status)?);
         self.build_dialog()?;
         if self.ask.is_none() {
             let _ = self.ui.focus(text);
@@ -258,8 +261,8 @@ impl Editor {
     fn buttons(&mut self) -> Result<(), UiError> {
         let b = &self.doc.buffer;
         let states = [
-            (self.nodes.undo, !b.can_undo()),
-            (self.nodes.redo, !b.can_redo()),
+            (self.nodes.steps[0], !b.can_undo()),
+            (self.nodes.steps[1], !b.can_redo()),
         ];
         for (node, off) in states {
             if let Some(n) = node {
@@ -468,6 +471,8 @@ impl Editor {
             let node = Some(a.node);
             if node == n.save {
                 self.save(Then::Stay)?;
+            } else if node == n.save_as {
+                self.after(Effect::SaveAs)?;
             } else if node == n.new {
                 self.after(Effect::New)?;
             } else if node == n.open {
@@ -476,11 +481,11 @@ impl Editor {
                 self.after(Effect::Find(false))?;
             } else if node == n.finder.spell.open {
                 self.after(Effect::Spell)?;
-            } else if node == n.undo {
+            } else if node == n.steps[0] {
                 let did = self.doc.buffer.undo();
                 self.doc.reindex();
                 self.after(if did { Effect::Changed } else { Effect::None })?;
-            } else if node == n.redo {
+            } else if node == n.steps[1] {
                 let did = self.doc.buffer.redo();
                 self.doc.reindex();
                 self.after(if did { Effect::Changed } else { Effect::None })?;

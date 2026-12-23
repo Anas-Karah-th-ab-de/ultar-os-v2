@@ -55,7 +55,7 @@ fn repair_rewrites_the_system_and_keeps_data_and_table() {
     let gpt_before = bytes(&tgt, 0, 34 * 512);
     let disk = disk_info(&tgt, "Disk");
     assert!(repair::possible(&disk));
-    let plan = repair::plan(&src, &disk).unwrap();
+    let plan = repair::plan(&src, &disk, None).unwrap();
     // the user must type the shown name
     assert!(plan.confirm("Disk", "disk").is_none());
     assert!(plan.confirm("", "").is_none());
@@ -99,17 +99,17 @@ fn repair_refuses_other_disks_changed_tables_and_the_medium() {
     let info = disk_info(&other, "Other");
     assert!(!repair::possible(&info));
     assert_eq!(
-        repair::plan(&src, &info),
+        repair::plan(&src, &info, None),
         Err(EngineError::Repair("installer.repair.not_ultar"))
     );
     // the medium itself
     assert_eq!(
-        repair::plan(&src, &disk_info(&src, "Medium")),
+        repair::plan(&src, &disk_info(&src, "Medium"), None),
         Err(EngineError::TargetIsSource)
     );
     // the table changed after planning: nothing is written
     let disk = disk_info(&tgt, "Disk");
-    let plan = repair::plan(&src, &disk).unwrap();
+    let plan = repair::plan(&src, &disk, None).unwrap();
     let confirm = plan.confirm("Disk", "Disk").unwrap();
     let mut changed = plan.clone();
     changed.table[0].last += 1;
@@ -158,13 +158,55 @@ fn a_medium_older_than_the_confirmed_system_is_refused_before_writing() {
     // the same version, and a newer one in slot B that was never confirmed (factory table: only A)
     put_kernel(&tgt, a.first * 512, 5);
     put_kernel(&tgt, b.first * 512, 9);
-    assert!(repair::plan(&src, &disk).is_ok());
+    assert!(repair::plan(&src, &disk, None).is_ok());
     put_kernel(&tgt, a.first * 512, 6);
-    assert_eq!(repair::plan(&src, &disk), Err(EngineError::Older(5, 6)));
+    assert_eq!(
+        repair::plan(&src, &disk, None),
+        Err(EngineError::Older(5, 6))
+    );
     // no readable slot table: both slots count
     let ctl = part(&tgt, "ULTAR-BOOTCTL").first * 512;
     poke(&tgt, ctl, &[0; 64]);
     poke(&tgt, ctl + 32 * 1024, &[0; 64]);
-    assert_eq!(repair::plan(&src, &disk), Err(EngineError::Older(5, 9)));
+    assert_eq!(
+        repair::plan(&src, &disk, None),
+        Err(EngineError::Older(5, 9))
+    );
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+/// OFFEN-PLAN 7.35 l: a medium below this machine's rollback floor would erase the disk and then not start.
+#[test]
+fn a_medium_below_the_rollback_floor_is_refused_by_repair_and_installation() {
+    use ultar_installer_ui::wizard::Wizard;
+    let dir = scratch("floor");
+    let (src, tgt) = installed(&dir);
+    let disk = disk_info(&tgt, "Disk");
+    put_kernel(&src, part(&src, "ultar-kernel").first * 512, 5);
+    let before = sha(&tgt);
+    // the repair: the disk's own kernels carry no version here, the machine's floor alone decides
+    assert_eq!(
+        repair::plan(&src, &disk, Some(6)),
+        Err(EngineError::Older(5, 6))
+    );
+    assert!(repair::plan(&src, &disk, Some(5)).is_ok());
+    // the installation: planned again with every choice, blocked with the same text
+    for (floor, reason) in [
+        (Some(6), Some("installer.repair.older")),
+        (Some(5), None),
+        (None, None),
+    ] {
+        let mut w = Wizard::with_tpm(src.clone(), vec![disk.clone()], false);
+        w.encryption = ultar_installer_ui::wizard::Encryption::None;
+        w.machine.floor = floor;
+        w.choose_disk(0);
+        w.step = Step::Disk;
+        assert_eq!(w.blocked(), reason, "{floor:?}");
+        // no way round it: the summary gives no confirmation either
+        w.step = Step::Summary;
+        w.erase_confirmed = true;
+        assert_eq!(w.confirm_install().is_err(), reason.is_some(), "{floor:?}");
+    }
+    assert_eq!(sha(&tgt), before, "nothing written");
     std::fs::remove_dir_all(dir).unwrap();
 }

@@ -111,12 +111,12 @@ impl<E: WebEngine> Browser<E> {
     /// Asks the system dialog about the next waiting permission request when no question is
     /// on its way (OFFEN-PLAN 7.11). A request that cannot be asked is refused at once.
     pub(super) fn show_next_prompt(&mut self) -> Result<(), AppError> {
-        while self.asking.is_none() {
+        while self.outside.asking.is_none() {
             let Some(pending) = self.state.prompts.pop_front() else {
                 return Ok(());
             };
-            if self.asker.start(&pending.host, pending.kind) {
-                self.asking = Some(pending);
+            if self.outside.asker.start(&pending.host, pending.kind) {
+                self.outside.asking = Some(pending);
             } else {
                 self.engine.answer_permission(pending.request, false)?;
             }
@@ -128,13 +128,13 @@ impl<E: WebEngine> Browser<E> {
     /// for the site (in a private tab only until the window closes), then the next request is
     /// asked about. "No" is not kept: the site may ask again.
     pub(super) fn take_answer(&mut self) -> Result<(), AppError> {
-        if self.asking.is_none() {
+        if self.outside.asking.is_none() {
             return Ok(());
         }
-        let Some(answer) = self.asker.poll() else {
+        let Some(answer) = self.outside.asker.poll() else {
             return Ok(());
         };
-        let Some(pending) = self.asking.take() else {
+        let Some(pending) = self.outside.asking.take() else {
             return Ok(());
         };
         // the tab may have closed while the person was asked
@@ -274,8 +274,7 @@ impl<E: WebEngine> Browser<E> {
                 self.notify("web.settings.tor-restart");
             }
             ActionKind::Activated if action.node == d.clear => {
-                self.state.history.clear();
-                self.notify("web.settings.clear");
+                return self.clear_history().map(|()| true);
             }
             ActionKind::Activated if action.node == d.close => {
                 self.close_overlay()?;

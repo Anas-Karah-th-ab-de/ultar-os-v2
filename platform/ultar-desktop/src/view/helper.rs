@@ -26,6 +26,9 @@ pub const WIDTH: f32 = 128.0 * Space::S4.points();
 /// Requests shown, newest last (older ones are in Settings › Assistant).
 pub const SHOWN: usize = 2;
 
+/// Characters of the passage shown under the tabs.
+const PASSAGE: usize = 160;
+
 /// Icon of an area.
 pub fn area_icon(area: Area) -> IconId {
     match area {
@@ -137,6 +140,19 @@ fn modes(view: &mut View, card: NodeId, helper: &Helper) -> Result<(), UiError> 
     tabs.selected = MODES.iter().position(|m| *m == helper.mode).unwrap_or(0);
     let tabs = view.ui.add(card, tabs)?;
     view.mark(tabs, Target::HelperMode);
+    if helper.mode == AskMode::Clip {
+        // the beginning of the passage, or how to give one
+        let mut some: String = helper.passage.chars().take(PASSAGE).collect();
+        if some.len() < helper.passage.len() {
+            some.push('…');
+        }
+        let line = if some.is_empty() {
+            Label::key("desk.helper.clip.empty")
+        } else {
+            Label::key_with("desk.helper.clip.text", &[("text", &some)])
+        };
+        view.ui.add(card, muted(line))?;
+    }
     if helper.incognito {
         let note = InfoBar::new(Tone::Neutral, Label::key("desk.helper.incognito.note"));
         view.ui.add(card, note)?;

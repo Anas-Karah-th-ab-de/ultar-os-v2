@@ -12,6 +12,7 @@ pub(super) struct FindNodes {
     field: Option<NodeId>,
     repl: Option<NodeId>,
     case: Option<NodeId>,
+    regex: Option<NodeId>,
     hits: Option<NodeId>,
     prev: Option<NodeId>,
     one: Option<NodeId>,
@@ -35,6 +36,7 @@ impl Editor {
             Ask::Outside(_) => Label::key_with("editor.outside.title", &[("name", &name)]),
             Ask::Find(_) => Label::key("editor.find.title"),
             Ask::Spell => Label::key("editor.spell.title"),
+            Ask::Recover => Label::key("editor.recover.title"),
         };
         let dialog = self.ui.add(root, Dialog::new(title))?;
         self.nodes.dialog = Some(dialog);
@@ -52,6 +54,12 @@ impl Editor {
             }
             Ask::Find(_) => self.find_body(dialog)?,
             Ask::Spell => self.spell_body(dialog)?,
+            Ask::Recover => {
+                let of = self.found.as_ref().and_then(|f| f.name.clone());
+                let of = of.map_or_else(|| Label::key("editor.untitled"), |n| Label::data(&n));
+                self.ui.add(dialog, Text::new(of))?;
+                self.ui.add(dialog, muted("editor.recover.message"))?;
+            }
         }
         self.dialog_buttons(dialog, ask)?;
         self.ui.open_dialog(dialog)?;
@@ -74,6 +82,8 @@ impl Editor {
         self.ui.set_text(repl, &self.find.repl.clone())?;
         let case = Checkbox::new(Label::key("editor.find.case"), self.find.match_case);
         self.nodes.finder.case = Some(self.ui.add(dialog, case)?);
+        let regex = Checkbox::new(Label::key("editor.find.regex"), self.find.regex);
+        self.nodes.finder.regex = Some(self.ui.add(dialog, regex)?);
         let hits = Text::new(self.hits_label()).color(ColorRole::TextMuted);
         self.nodes.finder.hits = Some(self.ui.add(dialog, hits)?);
         self.nodes.finder.field = Some(find);
@@ -82,6 +92,9 @@ impl Editor {
     }
 
     fn hits_label(&self) -> Label {
+        if self.find.invalid {
+            return Label::key("editor.find.invalid");
+        }
         let n = self.find.hits.len().to_string();
         Label::key_with("editor.find.count", &[("n", &n)])
     }
@@ -109,6 +122,10 @@ impl Editor {
             Ask::Outside(_) => {
                 self.nodes.ask_discard = Some(button("editor.outside.overwrite", danger)?);
                 "editor.outside.copy"
+            }
+            Ask::Recover => {
+                self.nodes.ask_discard = Some(button("editor.recover.discard", danger)?);
+                "editor.recover.ok"
             }
             Ask::Name(_) => "editor.name.ok",
             Ask::Find(_) => {
@@ -155,6 +172,9 @@ impl Editor {
         self.find.repl = text(self.nodes.finder.repl);
         if let Some(c) = self.nodes.finder.case {
             self.find.match_case = self.ui.is_checked(c).unwrap_or(false);
+        }
+        if let Some(r) = self.nodes.finder.regex {
+            self.find.regex = self.ui.is_checked(r).unwrap_or(false);
         }
         self.find.run(&self.doc);
     }
@@ -216,6 +236,7 @@ impl Editor {
             }
             ActionKind::Closed if node == self.nodes.dialog => {
                 // Escape: the cancelling button already answered; nothing else stays open
+                self.recover_later();
                 self.ask = None;
                 return self.rebuild();
             }
@@ -232,6 +253,7 @@ impl Editor {
         }
         let n = &self.nodes;
         if node == n.ask_cancel {
+            self.recover_later();
             self.ask = None;
             return self.rebuild();
         }
@@ -244,25 +266,32 @@ impl Editor {
                     self.rebuild()?;
                     self.save_over(then)
                 }
+                Some(Ask::Recover) => self.recover_discard(),
                 _ => self.rebuild(),
             };
         }
         if node == n.ask_save || node == n.name_field {
-            match ask {
-                Some(Ask::Unsaved(then)) => {
-                    self.ask = None;
-                    self.rebuild()?;
-                    self.save(then)?;
-                }
-                Some(Ask::Outside(then)) => {
-                    self.ask = None;
-                    self.rebuild()?;
-                    self.save_copy(then)?;
-                }
-                Some(Ask::Name(then)) => self.save_named(then)?,
-                _ => {}
-            }
+            return self.dialog_save(ask);
         }
         Ok(())
+    }
+
+    /// The saving button (or Enter in the name field) of the question `ask`.
+    fn dialog_save(&mut self, ask: Option<Ask>) -> Result<(), UiError> {
+        match ask {
+            Some(Ask::Unsaved(then)) => {
+                self.ask = None;
+                self.rebuild()?;
+                self.save(then)
+            }
+            Some(Ask::Outside(then)) => {
+                self.ask = None;
+                self.rebuild()?;
+                self.save_copy(then)
+            }
+            Some(Ask::Name(then)) => self.save_named(then),
+            Some(Ask::Recover) => self.recover_take(),
+            _ => Ok(()),
+        }
     }
 }

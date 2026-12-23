@@ -4,7 +4,7 @@
 //! | Cell | Linux area | User | Network | Used for |
 //! |---|---|---|---|---|
 //! | `inspect` | read-only | `nobody` | none (own namespace) | `dpkg-deb --field` of a file |
-//! | `install` | writable | root of the cell, every kernel right dropped | none, or the kernel's barrier "internet only" once it exists (stage P0) | `apt-get install`/`remove`, `upgrade` |
+//! | `install` | writable | root of the cell, every kernel right dropped | none; with [`CellJob::net`] the kernel's barrier "internet only", to load packages, never to install them (`sources.rs`) | `apt-get install`/`remove`, `upgrade` |
 //!
 //! Both: mount + pid namespaces, the area as `/` (`nosuid`, `nodev`), private `/run` and
 //! `/tmp`, own `/proc`, only the harmless device nodes, the file in `/run/inbox`
@@ -66,11 +66,13 @@ pub enum SetupStep {
     Rights = 11,
     /// No new privileges.
     NoNewPrivileges = 12,
+    /// The barrier "internet only" of a cell with the network (stage 1).
+    NetGuard = 13,
 }
 
 impl SetupStep {
     /// All steps.
-    pub const ALL: [SetupStep; 13] = [
+    pub const ALL: [SetupStep; 14] = [
         Self::Namespaces,
         Self::Private,
         Self::Area,
@@ -84,6 +86,7 @@ impl SetupStep {
         Self::Identity,
         Self::Rights,
         Self::NoNewPrivileges,
+        Self::NetGuard,
     ];
 
     /// The step an exit code names.
@@ -133,6 +136,10 @@ pub struct CellJob {
     pub runtime: PathBuf,
     /// A host directory shown read-only at [`INBOX_IN_CELL`].
     pub inbox: Option<PathBuf>,
+    /// The cell reaches the internet, and nothing else, behind the kernel's barrier (never the
+    /// device, never the local network). Without the barrier such a cell is not built. Only for
+    /// [`Mode::Install`].
+    pub net: bool,
     /// The program and its arguments (as the cell sees them).
     pub program: Vec<String>,
 }
@@ -148,6 +155,9 @@ impl CellJob {
         if let Some(dir) = &self.inbox {
             args.extend(["--inbox".into(), dir.to_string_lossy().into_owned()]);
         }
+        if self.net {
+            args.extend(["--net".into(), "internet".into()]);
+        }
         args.push("--".into());
         args.extend(self.program.iter().cloned());
         args
@@ -155,6 +165,7 @@ impl CellJob {
 
     fn parse(words: &[String]) -> Option<Self> {
         let (mut mode, mut runtime, mut inbox) = (None, None, None);
+        let mut net = false;
         let mut rest = words.iter();
         loop {
             let option = rest.next()?;
@@ -175,15 +186,18 @@ impl CellJob {
                 }
                 "--runtime" => runtime = Some(absolute()?),
                 "--inbox" => inbox = Some(absolute()?),
+                "--net" if value == "internet" => net = true,
                 _ => return None,
             }
         }
         let program: Vec<String> = rest.cloned().collect();
         let first_ok = program.first().is_some_and(|p| p.starts_with('/'));
-        first_ok.then_some(Self {
-            mode: mode?,
+        let mode = mode?;
+        (first_ok && (!net || mode == Mode::Install)).then_some(Self {
+            mode,
             runtime: runtime?,
             inbox,
+            net,
             program,
         })
     }
@@ -231,12 +245,17 @@ pub fn run(helper: &Path, job: &CellJob, limit: Duration) -> std::io::Result<Ran
     Ok(Ran { code, output })
 }
 
+/// Whether the barrier "internet only" holds for this process.
+fn guarded() -> bool {
+    matches!(ultar_sys::ultar_net_guarded(), Ok(true))
+}
+
 /// Stage 1 (`--cell`): new mount, pid and network namespaces, then stage 2 as pid 1.
 pub fn stage_one(words: &[String]) -> i32 {
     let _ = sys_cell::kill_with_parent();
-    if CellJob::parse(words).is_none() {
+    let Some(job) = CellJob::parse(words) else {
         return SETUP_FAILED;
-    }
+    };
     let ns = Namespaces {
         mount: true,
         pid: true,
@@ -245,6 +264,10 @@ pub fn stage_one(words: &[String]) -> i32 {
     };
     if sys_cell::unshare(ns).is_err() {
         return SetupStep::Namespaces.code();
+    }
+    // (inherited by stage 2 and the program, never cleared; read back: no unguarded network)
+    if job.net && (ultar_sys::ultar_net_guard().is_err() || !guarded()) {
+        return SetupStep::NetGuard.code();
     }
     let Ok(me) = std::env::current_exe() else {
         return SETUP_FAILED;
@@ -471,6 +494,9 @@ pub fn stage_two(words: &[String]) -> i32 {
     let Some(job) = CellJob::parse(words) else {
         return SETUP_FAILED;
     };
+    if job.net && !guarded() {
+        return SetupStep::NetGuard.code();
+    }
     if let Err(step) = build_view(&job).and_then(|()| confine(job.mode)) {
         return step.code();
     }
@@ -525,73 +551,4 @@ pub fn stage_two(words: &[String]) -> i32 {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_cells_of_foreign_packages_are_filtered_on_the_ultar_kernel() {
-        assert_eq!(cell_filter(true), Some(ultar_sys::sysfilter::Profil::App));
-        assert_eq!(cell_filter(false), None);
-    }
-
-    #[test]
-    fn mount_points_are_open_to_the_cell_whatever_the_umask() {
-        use std::os::unix::fs::PermissionsExt;
-        let root = std::env::temp_dir().join(format!("ultar-mp-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        std::fs::create_dir_all(root.join("tmp")).unwrap();
-        std::fs::set_permissions(root.join("tmp"), std::fs::Permissions::from_mode(0o1777))
-            .unwrap();
-        // the service's strict umask
-        let old = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
-        let inbox = mount_point(&root, INBOX_IN_CELL);
-        let tmp = mount_point(&root, "/tmp");
-        rustix::process::umask(old);
-        let mode = |p: &Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
-        assert_eq!(inbox, Ok(root.join(INBOX_IN_CELL.trim_start_matches('/'))));
-        assert_eq!(mode(&root.join("run")), 0o755);
-        assert_eq!(
-            mode(&root.join(INBOX_IN_CELL.trim_start_matches('/'))),
-            0o755
-        );
-        // an existing directory keeps its mode
-        assert_eq!(tmp, Ok(root.join("tmp")));
-        assert_eq!(mode(&root.join("tmp")), 0o1777);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn a_job_survives_its_command_line_and_nothing_else_is_taken() {
-        let job = CellJob {
-            mode: Mode::Install,
-            runtime: "/data/ultar/foreign/linux".into(),
-            inbox: Some("/data/ultar/foreign/inbox/7".into()),
-            program: vec!["/usr/bin/apt-get".into(), "install".into(), "-y".into()],
-        };
-        assert_eq!(CellJob::parse(&job.to_args()), Some(job.clone()));
-        let mut bad = job.to_args();
-        bad[1] = "root".into();
-        assert_eq!(CellJob::parse(&bad), None);
-        let relative = CellJob {
-            program: vec!["apt-get".into()],
-            ..job
-        };
-        assert_eq!(CellJob::parse(&relative.to_args()), None);
-    }
-
-    #[test]
-    fn a_helper_that_cannot_start_is_an_error() {
-        let job = CellJob {
-            mode: Mode::Inspect,
-            runtime: "/nonexistent".into(),
-            inbox: None,
-            program: vec!["/bin/true".into()],
-        };
-        assert!(run(
-            Path::new("/nonexistent/helper"),
-            &job,
-            Duration::from_secs(1)
-        )
-        .is_err());
-    }
-}
+mod tests;

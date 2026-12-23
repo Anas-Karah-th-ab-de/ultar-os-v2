@@ -13,6 +13,9 @@ use std::path::{Path, PathBuf};
 pub const NODE_DIRS: [(&str, &str); 3] =
     [("dev", ""), ("dev/input", "input/"), ("dev/dri", "dri/")];
 
+/// The folder of the input event nodes.
+pub const INPUT_DIR: &str = "/dev/input";
+
 /// The node directory `/dev` below `root`.
 pub fn dev_dir(root: &Path) -> PathBuf {
     root.join("dev")

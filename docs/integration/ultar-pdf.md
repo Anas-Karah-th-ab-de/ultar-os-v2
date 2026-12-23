@@ -1,6 +1,6 @@
 # ultar-pdf – der PDF-Leser
 
-Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (Optionsfelder, Listen, Entfernen, 11.3; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 (OFFEN-PLAN 5.3c: Suche in allen Dokumenten; 5.11: Dienst in der Zelle unter dem echten Starter, QEMU; Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -21,7 +21,7 @@ Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten d
 | `state`, `layout` | reine Logik: Zoom (50 bis 400 %), Einpassen, Drehen, Seitengeometrie, Lesestelle |
 | `text`, `search` | Wörter einer Seite mit Rahmen, Suche seitenweise, Treffer „n von m“ |
 | `doc`, `worker`, `cache` | das Dokument, sein Render-Thread und der Bildspeicher mit Byte-Grenze |
-| `app`, `app_open`, `app_search` | Zustand des Fensters: Ansicht, Öffnen, Suche |
+| `app`, `app_open`, `app_search`, `app_wants` | Zustand des Fensters: Ansicht, Öffnen, Suche, Wünsche an den Worker |
 | `build`, `paint`, `raster` | Widget-Baum, Seitenbild (BGRX in `PixelArea`), Hervorhebungen |
 | `input`, `keys`, `touch` | Tasten, Zeiger, Wischen und Zwei-Finger-Zoom |
 | `action` | die Handlungen des Helfers (APP-RULES §9) |
@@ -119,7 +119,7 @@ Passwort fragt noch einmal.
 
 ### Handlungen des Helfers (`[agent]`)
 
-`open`, `go_to_page`, `search`, `copy_text` – alle frei (sie zeigen oder lesen nur, was der Nutzer
+`open`, `go_to_page`, `search`, `copy_text`, `find_documents` – alle frei (sie zeigen oder lesen nur, was der Nutzer
 von Hand auch kann), `confirm = []`. Jede zeigt eine Meldung („Der Helfer …“). Umgesetzt in
 `App::agent(AgentAction)` mit den Antworten `Done`, `NotOpen`, `OutOfRange { pages }`, `Invalid`.
 **Über den Bus (seit 23.12.2026, OFFEN-PLAN 5.11, `src/helper.rs`):** dasselbe Programm mit `--helper` öffnet kein Fenster,
@@ -127,6 +127,11 @@ sondern bietet dem Helfer den Dienst `pdf` an: `pdf.look` (`search`, `copy_text`
 Dienstschleife `ultar_bus::doc_service`. Der Starter startet es nur auf Anfrage in der Zelle der App (`[service]`,
 `start = "on-call"`), nach 120 s Ruhe endet es. Jede Anfrage nennt das Dokument als `files://<bereich>/<pfad>`; das
 Programm öffnet es selbst und folgt keinem Verweis. `open` und `go_to_page` laufen über den Starter (Fenster mit der Adresse, `#page=N`).
+**Suche in allen Dokumenten (seit 23.12.2026, OFFEN-PLAN 5.3c, `src/library.rs`):** `pdf.find` (`find_documents`) sucht Wörter
+in PDF, docx, xlsx, csv, txt und md unter Dokumente, Downloads, Schreibtisch und Persönlicher Ordner. Der Index liegt im
+eigenen Ordner der App (`library.json`, 0600) und verlässt das Gerät nicht; er wird nur bei einer Frage nachgeführt
+(höchstens 25 s je Frage, der Rest beim nächsten Mal), folgt keinem Verweis und lässt versteckte Dateien aus. Seltene
+Wörter zählen mehr; zurück kommen Ort, Stelle und ein Ausschnitt.
 Ein PDF mit Kennwort bleibt für den Helfer zu; ändern kann er keines (`pdf.change` gibt es nicht).
 
 Seit dem 23.12.2026 nennt das Manifest unter `bus`, was die App ruft. Vorher stand dort nichts, und der Starter bindet
@@ -142,6 +147,10 @@ ausgelieferten Zelle keinen Bus (am Code gelesen, nicht am Gerät nachgestellt).
 | Unterschreiben | „Unterschreiben“, mit Zeiger oder Finger zeichnen (bis 64 Striche, 4096 Punkte), „Fertig“ | Anmerkung `/Ink` je Seite, runde Strichenden; „Verwerfen“ nimmt die Striche zurück |
 | Textfeld | Klick oder Tippen auf das Feld, Wert eingeben (`/MaxLen` oder 500 Zeichen) | `/V` am Feld (oder an seinem Elternfeld) und ein neues Erscheinungsbild |
 | Kontrollkästchen | Klick oder Tippen | `/V` und `/AS` (An-Zustand aus `/AP /N`) |
+| Optionsfeld | Klick oder Tippen | `/AS` an jedem Knopf der Gruppe, `/V` an der Gruppe |
+| Auswahlliste, Kombinationsfeld | Klick oder Tippen, im Fenster wählen, „Übernehmen“ | `/V` mit dem Wert der Option (nicht ihrer Beschriftung), neues Erscheinungsbild, alter Index `/I` entfällt |
+| Notiz löschen | Notiz anklicken, „Löschen“ | der Eintrag und sein Aufklappfenster verschwinden aus `/Annots`; gesperrte Notizen bleiben |
+| Markierung entfernen | markierten Text auswählen, wieder „Markieren“ | der Eintrag verschwindet aus `/Annots` |
 | Digital signieren | „Digital signieren“ (nur mit Bus), dann Ja im Systemdialog | unsichtbares Signaturfeld auf der gezeigten Seite, `/Sig` mit `/SubFilter /ETSI.CAdES.detached`, `/ByteRange` über die ganze Datei, CMS-Signatur (ECDSA P-256) in `/Contents` |
 
 Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhabers vom 10.12.2026):
@@ -191,12 +200,15 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 
 ### Grenzen
 
-- Kein Kachel-Rendern: Bei sehr starkem Zoom wird das 4-Megapixel-Bild gedehnt.
+- Starker Zoom: ein Seitenbild hat höchstens 4 Megapixel und wird darüber gedehnt; der sichtbare Teil kommt danach
+  scharf in Kacheln von 1024 Pixeln (`tiles.rs`, höchstens 9 zugleich = 36 MB, die Mitte zuerst; seit 23.12.2026). Auf
+  einem 4K-Bildschirm reichen 9 Kacheln nicht für das ganze Fenster: der Rand bleibt gedehnt.
 - Auswahl nur innerhalb einer Seite, wortweise.
-- Bearbeiten: nur Textfelder (nicht Kennwort, nicht Datei) und Kontrollkästchen; Options-, Auswahl- und
-  Signaturfelder werden gezählt, aber nicht angeboten. Vorhandene Anmerkungen lassen sich nicht löschen
-  oder verschieben (Rückgängig nur für eigene, noch nicht gespeicherte Änderungen). Höchstens 2000
-  Felder und Notizen je Dokument werden gelesen.
+- Bearbeiten: keine Kennwort-, Datei- und Signaturfelder, keine Listen mit Mehrfachauswahl (sie werden gezählt, aber
+  nicht angeboten). Vorhandene Notizen und Markierungen lassen sich entfernen, nicht verschieben; Tinte und andere
+  Anmerkungen bleiben. Entferntes ist nicht mehr zu sehen, steht aber weiter in der früheren Fassung in der Datei
+  (nur Anhängen, siehe oben) – das Entfernen ist kein Schwärzen. Höchstens 2000 Felder, Notizen und Markierungen je
+  Dokument werden gelesen.
 - Drucken: kein Seitenbereich, kein beidseitiger Druck, keine Papierwahl (OFFEN-PLAN 11.20).
 - Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
   umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
@@ -245,12 +257,17 @@ Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-T
 `ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
 dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
 
+23.12.2026 (Zweig `offen/prod-apps2`, Linux, server1): `ultar-office` `pdfedit` (`a_radio_group_keeps_one_button_and_a_list_one_of_its_options`,
+`a_note_and_a_highlight_are_taken_off_the_page_again`, `a_signature_joins_a_form_whose_field_list_is_an_object_of_its_own`),
+`tests/edit.rs` (dasselbe mit Klicks). Behoben: Dateien, deren `/Annots` oder `/Fields` ein eigenes Objekt ist (so schreiben
+es viele Programme), ließen sich nicht ändern oder signieren („Aufbau nicht lesbar“).
+
 ## Offen
 
 - siehe OFFEN-PLAN 9.2g – ohne Bus fragt der Leser noch nach einer getippten Adresse.
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
-- siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
+- siehe OFFEN-PLAN 5.11, 5.3c – Handlungen des Helfers und die Suche: Lauf am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
 - siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, Zeitstempel und Zertifizierungsstelle der Signatur).
 - siehe OFFEN-PLAN 11.20 – Drucken: Reste (Suche im Netz, IPPS, beidseitig, weitere Apps, Beleg am Drucker).

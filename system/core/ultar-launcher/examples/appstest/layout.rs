@@ -1,7 +1,9 @@
 //! The run's own copy of the system's configuration below its work directory: the shipped service
 //! files and policies with their paths moved there, the launcher's and init's settings.
 
-use super::{Run, ETC, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES};
+use super::{
+    Run, AREAS, ASKING, BEHIND, ETC, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES, TRUSTED,
+};
 use std::path::{Path, PathBuf};
 
 fn io(what: &str, e: std::io::Error) -> String {
@@ -13,10 +15,13 @@ impl Run {
         self.work.join(path)
     }
 
-    /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays).
+    /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays, and so do the
+    /// person's areas: their path is part of what Files, Settings and the launcher say, `files.picked`).
     fn moved(&self, text: &str) -> String {
         let work = self.work.display().to_string();
-        text.replace("/data/ultar/", &format!("{work}/data/"))
+        text.replace(AREAS, "\0areas")
+            .replace("/data/ultar/", &format!("{work}/data/"))
+            .replace("\0areas", AREAS)
             .replace("/etc/ultar/", &format!("{work}/etc/"))
             .replace("/usr/bin/", &format!("{}/", self.bin.display()))
     }
@@ -42,6 +47,10 @@ impl Run {
     /// accepted, tools/vm/make-vmware.sh), its system view this machine's.
     fn launcher_config(&self) -> String {
         let mut view = vec!["\"/bin\"".to_owned(), "\"/usr\"".to_owned()];
+        // the Store checks catalogues against the keys at their shipped place
+        if self.publisher.is_some() {
+            view.push(format!("\"{TRUSTED}\""));
+        }
         let bin = format!("\"{}\"", self.bin.display());
         if !view.contains(&bin) {
             view.push(bin);
@@ -94,12 +103,18 @@ impl Run {
             }
             std::fs::write(services.join(format!("{name}.toml")), text).map_err(|e| io(name, e))?;
         }
+        let asking = ASKING.iter().filter(|_| self.asks());
+        for (name, text) in asking.chain(BEHIND.iter().filter(|_| self.behind)) {
+            std::fs::write(services.join(format!("{name}.toml")), self.service(text))
+                .map_err(|e| io(name, e))?;
+        }
         Ok(())
     }
 
     pub(super) fn layout(&self) -> Result<PathBuf, String> {
         let services = self.at("etc/services");
         std::fs::create_dir_all(&services).map_err(|e| io("services", e))?;
+        std::fs::create_dir_all("/data/ultar").map_err(|e| io("/data/ultar", e))?;
         std::fs::create_dir_all(self.at("etc/trusted-keys/system")).map_err(|e| io("keys", e))?;
         self.write_services(&services)?;
         std::fs::write(self.at("etc/profile.toml"), PROFILE).map_err(|e| io("profile", e))?;

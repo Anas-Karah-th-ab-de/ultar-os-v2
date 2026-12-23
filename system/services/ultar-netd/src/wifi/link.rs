@@ -1,4 +1,4 @@
-//! The link to an access point after the join: group rekeying, DHCP,
+//! The link to an access point after the join: rekeying (group and pairwise), DHCP,
 //! signal, and its end.
 
 use super::core::WifiCore;
@@ -88,7 +88,28 @@ impl WifiCore {
         let Some(sup) = l.sup.as_mut().filter(|_| l.bssid == from) else {
             return;
         };
-        match sup.receive(frame) {
+        // (without random numbers no renewal of the pairwise key begins; the rest goes on)
+        let mut snonce = [0u8; 32];
+        let step = if (self.random)(&mut snonce) {
+            sup.receive_linked(frame, snonce)
+        } else {
+            sup.receive(frame)
+        };
+        match step {
+            // message 4 goes out under the old key, then the new one takes over
+            Ok(Step::Renewed {
+                reply,
+                tk,
+                group,
+                igtk,
+            }) => {
+                if d.send_eapol(i.index, from, &reply, true).is_ok() {
+                    let _ = d.install_key(i.index, Some(from), 0, &tk, &[0; 8]);
+                    for k in group.into_iter().chain(igtk) {
+                        let _ = d.install_key(i.index, None, k.index, &k.key, &k.rsc);
+                    }
+                }
+            }
             Ok(Step::Rekey { reply, group, igtk }) => {
                 if d.send_eapol(i.index, from, &reply, true).is_ok() {
                     let _ = d.install_key(i.index, None, group.index, &group.key, &group.rsc);

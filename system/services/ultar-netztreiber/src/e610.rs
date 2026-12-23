@@ -377,10 +377,12 @@ impl<'a> Card<'a> {
     fn send(&mut self) -> io::Result<()> {
         let mut frame = [0u8; BUF];
         let mut sent = false;
+        self.traffic.blocked = false;
         loop {
             let d = self.tx_next * 16;
             let used = self.tx_ring.read64(d + 8).unwrap_or(0) != 0;
             if used && self.tx_ring.read8(d + 12).unwrap_or(0) & 1 == 0 {
+                self.traffic.blocked = true;
                 break; // the card still owns it
             }
             let Some(n) = self.dev.net_fetch(&mut frame)? else {
@@ -441,6 +443,8 @@ impl<'a> Card<'a> {
                 self.traffic
                     .sending
                     .look(self.link.0, sent, done, Instant::now())?;
+                let blocked = self.link.0 && self.traffic.blocked;
+                self.traffic.full.blocked(blocked, sent, Instant::now())?;
                 // (also woken by a frame to send: a card out of step may raise no message any more)
                 let ahead = self.r(RDH) as usize % RING != self.rx_next;
                 let taken = self.traffic.taken;

@@ -204,8 +204,8 @@ With a TPM, a failed measurement refuses the kernel like a refused signature (`s
 medium's `ULTAR-EFI`, the installer copies that partition). With `ultar.rescue=1` the kernel mounts no system
 partition (as with refused options; `ultar-compat` neither), prints
 `[boot] RETTUNGSMODUS: der Lader konnte keinen Systembereich starten …` and the English line `[boot] rescue mode: …`,
-mounts `ultar-data` of the disk the loader named, and counts as installed: its console takes commands only with
-developer access (`shell::console_open`), otherwise it offers restart and power off. It repairs nothing itself; the
+mounts `ultar-data` of the disk the loader named, and counts as installed: it offers
+restart and power off (`startseite::ende`, two keys; the shipped kernel has no console, `kern-altlast-3.7.md`). It repairs nothing itself; the
 way back is the installation medium.
 
 **Kernel**: options read before ExitBootServices; `[boot] slot b (trial), loader N us` in the log;
@@ -315,6 +315,11 @@ loader's two shared functions, for tests and VMs without the loader).
 * **Updater notice.** The "release did not start / failed its check" message is derived from the history (last
   entry `rolled back`) whenever the status is refreshed, so it survives the first automatic run and a daemon
   restart and ends with the next history entry (`tests/r4_boot_notice.rs`).
+
+* **Messages on the firmware console** come in Arabic, English and German. A line whose letters the firmware's font does
+  not have is left out (`ultar_slots::console::drawable`, asks `TestString`; loader and kernel, the "installer starts in 3 s" of a medium too); a text without any line the font can show is written as it
+  is. On G1 (AMI) the Arabic line of the medium's kernel was a row of boxes (2026-12-23); whether that firmware answers `TestString` correctly
+  is not checked on the device. Unit test `a_line_the_font_does_not_have_is_left_out`.
 
 ## Verification
 

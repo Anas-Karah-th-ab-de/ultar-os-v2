@@ -60,6 +60,8 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         "join_hidden",
         "saved",
         "set_auto_connect",
+        "rules",
+        "set_rule",
         "try_ipv4",
         "keep_ipv4",
         "revert_ipv4",
@@ -119,4 +121,35 @@ fn the_bluetooth_devices_and_their_battery_are_for_the_shell_and_settings_only()
     for who in ["app.some-store-app", "app.settings", "system.shell"] {
         assert!(!policy.may_call(&id(who), "sysdialog", "bt_pair"), "{who}");
     }
+}
+
+/// The camera "always" of a system app (OFFEN-PLAN 7.10a) is listed and taken back in Settings
+/// only; an app never changes its own or another's answer.
+#[test]
+fn only_settings_takes_the_camera_back() {
+    let policy = policy();
+    for method in ["apps", "forget"] {
+        assert!(policy.may_call(&id("app.settings"), "camera", method));
+        for other in ["app.camera", "app.files", "system.shell", "system.agentd"] {
+            assert!(!policy.may_call(&id(other), "camera", method), "{other}");
+        }
+    }
+}
+
+/// One service tells the settings which displays there are and arranges them; the shell asks
+/// it (Super+P) and reads what it says (OFFEN-PLAN 4.15).
+#[test]
+fn only_the_display_service_reports_displays_and_the_shell_asks_it() {
+    let policy = policy();
+    for who in identities() {
+        let reports = who.as_str() == "system.displayd";
+        let may = policy.may_call(&who, "settings", "set_displays");
+        // an administrator's identity holds the whole of `settings.*`
+        let admin = policy.may_call(&who, "settings", "admin");
+        assert!(may == reports || admin, "{who}");
+    }
+    let shell = id("system.shell");
+    assert!(policy.may_call(&shell, "display", "apply"));
+    let outputs = Pattern::parse("display.outputs").unwrap();
+    assert!(policy.may_subscribe(&shell, &outputs));
 }

@@ -225,10 +225,13 @@ impl Handover {
     ) -> Result<(File, bool), Refusal> {
         let existing = |access| self.existing(place, access).map(|(file, _)| (file, false));
         match purpose {
-            // a drive's file is only read (9.2f): not edited, nothing made there
-            _ if place.drive && purpose != Purpose::File => Err(Refusal::Invalid),
+            // a drive's file is only read (9.2f): nothing is made there
+            Purpose::Save if place.drive => Err(Refusal::Invalid),
             Purpose::File => existing(OFlags::RDONLY),
-            Purpose::Edit => existing(OFlags::RDWR),
+            // chosen to edit where nothing can be written: for reading only, the app saves
+            // into a new file (`Kept::read_only`)
+            Purpose::Edit if place.drive => existing(OFlags::RDONLY),
+            Purpose::Edit => existing(OFlags::RDWR).or_else(|_| existing(OFlags::RDONLY)),
             Purpose::Save => match self.create(place) {
                 Err(Refusal::Invalid) if replace => existing(OFlags::WRONLY),
                 made => made.map(|file| (file, true)),

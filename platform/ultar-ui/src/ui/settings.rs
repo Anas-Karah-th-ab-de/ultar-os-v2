@@ -173,7 +173,8 @@ impl Ui {
         }
     }
 
-    pub(crate) fn reduce_motion(&self) -> bool {
+    /// Whether the person wants less motion (an app that moves pictures itself asks).
+    pub fn reduce_motion(&self) -> bool {
         self.access.reduce_motion
     }
 

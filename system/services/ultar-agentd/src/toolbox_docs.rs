@@ -291,6 +291,7 @@ mod tests {
             let tool = match (action.app, action.name) {
                 (_, "open" | "go_to_page") => "file_open",
                 (PDF, "search") => "file_search",
+                (PDF, "find_documents") => "find_documents",
                 (_, "copy_text" | "read_range" | "read_text") => "file_read",
                 (_, "write_range") => "sheet_write",
                 (_, "add_sheet") => "sheet_add",
@@ -301,7 +302,7 @@ mod tests {
             let tool = find(tool).unwrap();
             let risk = match action.way {
                 Way::Window => Risk::Changes,
-                Way::Look => Risk::Reads,
+                Way::Look | Way::Find => Risk::Reads,
                 Way::Change => Risk::Dangerous,
             };
             assert_eq!(

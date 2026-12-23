@@ -46,12 +46,21 @@ pub struct World {
     pub refuse: Option<Text>,
     /// Every call in order (`service.method key/arg`).
     pub log: Vec<String>,
+    /// What the pages handed out: saved files, copied text.
+    pub out: OutWorld,
+    /// settings changed elsewhere since the last poll.
+    pub changed: bool,
+    /// A language pack came or went since the last poll.
+    pub locales_changed: bool,
+}
+
+/// What the pages handed out.
+#[derive(Debug, Clone, Default)]
+pub struct OutWorld {
     /// Files saved: (name, bytes).
     pub files: Vec<(String, Vec<u8>)>,
     /// Clipboard content.
     pub clipboard: Option<String>,
-    /// settings changed elsewhere since the last poll.
-    pub changed: bool,
 }
 
 /// About: the os-release file and the device identity.
@@ -115,6 +124,10 @@ impl SettingsPort for Fake {
 
     fn changed(&mut self) -> bool {
         std::mem::take(&mut self.0.borrow_mut().changed)
+    }
+
+    fn locales_changed(&mut self) -> bool {
+        std::mem::take(&mut self.0.borrow_mut().locales_changed)
     }
 
     /// As settingsd: a listed value, or the theme in effect derived from the listed choice.
@@ -335,6 +348,7 @@ impl FilesPort for Fake {
         self.call(format!("files.save {name}"))?;
         self.0
             .borrow_mut()
+            .out
             .files
             .push((name.to_owned(), bytes.to_vec()));
         Ok(format!("documents/{name}"))
@@ -344,7 +358,7 @@ impl FilesPort for Fake {
 impl ClipboardPort for Fake {
     fn copy(&mut self, text: &str) -> PortResult<()> {
         self.call(format!("clipboard.copy {text}"))?;
-        self.0.borrow_mut().clipboard = Some(text.to_owned());
+        self.0.borrow_mut().out.clipboard = Some(text.to_owned());
         Ok(())
     }
 }

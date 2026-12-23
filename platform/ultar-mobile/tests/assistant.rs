@@ -147,3 +147,31 @@ fn words_of_an_app_never_become_the_question() {
     apply_click(&mut m, Click::AskSend, 16, &mut effects);
     assert!(effects.is_empty());
 }
+
+/// OFFEN-PLAN 5.1b: the helper's words grow in the sheet while its model writes – only for the
+/// question the person sent here.
+#[test]
+fn the_helpers_words_grow_in_the_sheet() {
+    use ultar_bus::messages::agent::Progress;
+    let say = |words: &str| Progress::Saying(words.to_owned());
+    let mut m = sample(false);
+    assert!(asked(&mut m, "fix-sound"));
+    assert!(!m.status.assistant.question.progress(say("not asked yet")));
+    m.status.assistant.question.sent = true;
+    assert!(m.status.assistant.question.progress(say("Look at")));
+    assert!(m
+        .status
+        .assistant
+        .question
+        .progress(say("Look at the volume")));
+    let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
+    let ui = &*a.ui();
+    let (mut shown, mut stack) = (String::new(), vec![ui.root()]);
+    while let Some(n) = stack.pop() {
+        shown.push_str(&format!("{:?}\n", ui.widget(n)));
+        stack.extend(ui.children(n).iter());
+    }
+    assert!(shown.contains("Look at the volume") && !shown.contains("helper.thinking"));
+    m.status.assistant.question.answer = Some(Some("Look.".to_owned()));
+    assert!(!m.status.assistant.question.progress(say("late")));
+}

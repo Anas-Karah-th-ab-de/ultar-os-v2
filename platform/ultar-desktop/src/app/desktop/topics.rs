@@ -7,6 +7,7 @@ use ultar_bus::messages::agent_marks::Operating;
 use ultar_bus::messages::audio::{AudioState, InputLevel, MicState};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::Changed as CalendarChanged;
+use ultar_bus::messages::display_service::Outputs;
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::mesh::{HandoffProgress, MeshState};
 use ultar_bus::messages::mesh_calls::{CallIncoming, CallProgress, MeshCallState};
@@ -34,18 +35,24 @@ pub struct ServiceTopics {
     power: Option<TypedSubscription<PowerActions>>,
     session: Option<TypedSubscription<SessionState>>,
     audio: SoundTopics,
-    net: Option<TypedSubscription<NetState>>,
+    net: NetTopics,
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     volumes: Option<TypedSubscription<VolumesState>>,
+    displays: Option<TypedSubscription<Outputs>>,
     media: Option<TypedSubscription<MediaState>>,
     dismissed: Option<TypedSubscription<Dismissed>>,
     again: AgainTopics,
-    wifi: Option<TypedSubscription<WifiLink>>,
-    vpn: Option<TypedSubscription<VpnState>>,
     handoff: MeshFlow,
     signs: SignTopics,
     agent: AgentTopics,
     phone: CallTopics,
+}
+
+/// The network: its state, the Wi-Fi link and the tunnel.
+struct NetTopics {
+    state: Option<TypedSubscription<NetState>>,
+    wifi: Option<TypedSubscription<WifiLink>>,
+    vpn: Option<TypedSubscription<VpnState>>,
 }
 
 /// The sound card's state and the microphone's level (`audio.level`: only while the sound
@@ -120,17 +127,20 @@ impl ServiceTopics {
                 state: client.subscribe().ok(),
                 level: client.subscribe().ok(),
             },
-            net: client.subscribe().ok(),
+            net: NetTopics {
+                state: client.subscribe().ok(),
+                wifi: client.subscribe().ok(),
+                vpn: client.subscribe().ok(),
+            },
             bluetooth: client.subscribe().ok(),
             volumes: client.subscribe().ok(),
+            displays: client.subscribe().ok(),
             media: client.subscribe().ok(),
             dismissed: client.subscribe().ok(),
             again: AgainTopics {
                 calendar: client.subscribe().ok(),
                 locales: client.subscribe().ok(),
             },
-            wifi: client.subscribe().ok(),
-            vpn: client.subscribe().ok(),
             handoff: MeshFlow {
                 state: client.subscribe().ok(),
                 progress: client.subscribe().ok(),
@@ -168,16 +178,17 @@ impl ServiceTopics {
         any |= drain(&self.audio.level, |m| {
             svc.more.mic_level = Some(m.percent.min(100));
         });
-        any |= drain(&self.net, |m| svc.net = Some(m));
+        any |= drain(&self.net.state, |m| svc.net = Some(m));
         any |= drain(&self.bluetooth, |m| {
             // a scan ran: an empty list after it reads "no devices found"
-            svc.bt_searched |= m.scanning;
+            svc.bt_found.searched |= m.scanning;
             svc.bluetooth = Some(m);
         });
         any |= drain(&self.volumes, |m| svc.set_drives(m.mounted));
+        any |= drain(&self.displays, |m| svc.displays = m.outputs);
         any |= drain(&self.media, |m| svc.media = m.now);
-        any |= drain(&self.wifi, |m| svc.wifi.link = Some(m));
-        any |= drain(&self.vpn, |m| svc.vpn = Some(m));
+        any |= drain(&self.net.wifi, |m| svc.wifi.link = Some(m));
+        any |= drain(&self.net.vpn, |m| svc.vpn = Some(m));
         any |= drain(&self.handoff.state, |m| svc.mesh.state = Some(m));
         any |= self.signs.poll(&mut svc.signs);
         any |= self.poll_people(d, now);

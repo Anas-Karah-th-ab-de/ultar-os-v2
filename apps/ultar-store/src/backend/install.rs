@@ -4,7 +4,7 @@
 use super::{bus_error, SystemBackend};
 use crate::action::StoreEvent;
 use crate::component::OpPhase;
-use crate::error::{BackendError, StoreError};
+use crate::error::{BackendError, SourceError, StoreError};
 use crate::source::PackageWatch;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -17,8 +17,9 @@ impl SystemBackend {
     /// ERROR_PACKAGE_REFUSED and nothing is written; a device without room for it answers
     /// ERROR_NO_SPACE. Each part names itself before its percent ([`StoreEvent::Phase`]:
     /// the download when it really loads, then the launcher's check and unpacking), which
-    /// also takes the number of the part before back. After a cancel nothing is installed
-    /// and nothing is reported (the model already took the operation away).
+    /// also takes the number of the part before back. After a cancel – during the download or
+    /// the launcher's part – nothing is installed and nothing is reported (the model already
+    /// took the operation away); one that came too late reports the installed app.
     ///
     /// The launcher's answer names the permissions the package declares. A package installed
     /// from the catalogue may declare none its signed entry does not show (the person agreed
@@ -42,37 +43,16 @@ impl SystemBackend {
             });
             return;
         }
-        let phase = |phase| StoreEvent::Phase {
-            app: app.clone(),
-            phase,
-        };
-        let (fetched, disk_full) = {
-            let mut loading = false;
-            let mut progress = |share: f32| {
-                if !std::mem::replace(&mut loading, true) {
-                    send(phase(OpPhase::Download));
-                }
-                send(StoreEvent::Progress {
-                    app: app.clone(),
-                    percent: Some(share),
-                });
-            };
-            let mut watch = PackageWatch {
-                cancel: Some(&self.cancel),
-                progress: Some(&mut progress),
-                disk_full: false,
-            };
-            let fetched = self
-                .source_now()
-                .ensure_package(Path::new(&path), &mut watch);
-            (fetched, watch.disk_full)
-        };
+        let (fetched, disk_full) = self.fetch_package(&app, Path::new(&path), send);
         if self.cancel.load(Ordering::Relaxed) {
             return;
         }
         let result = match fetched {
             Ok(()) => {
-                send(phase(OpPhase::Unpack));
+                send(StoreEvent::Phase {
+                    app: app.clone(),
+                    phase: OpPhase::Unpack,
+                });
                 self.install_package(&app, &path, catalog_permissions.as_deref(), send)
                     .map_err(StoreError::Backend)
             }
@@ -80,7 +60,42 @@ impl SystemBackend {
             Err(e) => Err(StoreError::Source(e)),
         };
         self.settle_package(Path::new(&path), &result);
+        // cancelled in the launcher's part: nothing was installed, nothing to report
+        let declined = matches!(result, Err(StoreError::Backend(BackendError::Declined)));
+        if declined && self.cancel.load(Ordering::Relaxed) {
+            return;
+        }
         send(StoreEvent::OperationDone { app, result });
+    }
+
+    /// The source's part of an installation: loads the package when it is not there yet and
+    /// reports the loaded share; also answers whether the disk ran full meanwhile.
+    fn fetch_package(
+        &self,
+        app: &str,
+        path: &Path,
+        send: &mut dyn FnMut(StoreEvent),
+    ) -> (Result<(), SourceError>, bool) {
+        let mut loading = false;
+        let mut progress = |share: f32| {
+            if !std::mem::replace(&mut loading, true) {
+                send(StoreEvent::Phase {
+                    app: app.to_owned(),
+                    phase: OpPhase::Download,
+                });
+            }
+            send(StoreEvent::Progress {
+                app: app.to_owned(),
+                percent: Some(share),
+            });
+        };
+        let mut watch = PackageWatch {
+            cancel: Some(&self.cancel),
+            progress: Some(&mut progress),
+            disk_full: false,
+        };
+        let fetched = self.source_now().ensure_package(path, &mut watch);
+        (fetched, watch.disk_full)
     }
 
     /// The launcher's part of an installation, with its share of the work as the percent,
@@ -99,8 +114,14 @@ impl SystemBackend {
                 percent: Some(share),
             });
         };
-        let reply = crate::space::install_followed(bus, package, self.install_limits, &mut step)
-            .map_err(bus_error)?;
+        let reply = crate::space::install_followed(
+            bus,
+            package,
+            self.install_limits,
+            &self.cancel,
+            &mut step,
+        )
+        .map_err(bus_error)?;
         let Some(allowed) = catalog_permissions else {
             return Ok(());
         };

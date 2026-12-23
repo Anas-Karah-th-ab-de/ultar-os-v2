@@ -17,6 +17,10 @@ pub const MAX_THUMBNAILS_PER_SECOND: u32 = 32;
 pub const MAX_WORKSPACES: usize = 8;
 /// Workspace index of a window shown on every workspace.
 pub const ALL_WORKSPACES: u8 = u8::MAX;
+/// Opcode of `Request::PickerFrame`.
+pub(super) const PICKER_FRAME: u16 = 69;
+/// Longest ticket of `Request::PickerFrame`.
+pub const MAX_PICKER_TICKET: usize = 32;
 /// Most keyboard layouts announced.
 pub const MAX_LAYOUTS: usize = 8;
 /// Longest layout name (`ar`, `en`, `de-neo` …).

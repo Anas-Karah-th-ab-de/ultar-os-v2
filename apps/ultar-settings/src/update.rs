@@ -280,6 +280,12 @@ pub fn poll_pairing(state: &mut State, now: std::time::Instant) -> Option<Outcom
 /// be redrawn.
 pub fn poll_picker(state: &mut State, ports: &mut Ports) -> Option<Outcome> {
     let answers = ports.picker.picked();
+    if ports.picker.failed() {
+        return Some(Outcome::toast(
+            Tone::Danger,
+            "app.settings.place.unavailable",
+        ));
+    }
     if answers.is_empty() {
         return None;
     }

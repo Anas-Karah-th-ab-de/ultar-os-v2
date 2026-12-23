@@ -107,6 +107,24 @@ class Tpm:
             return None
         return {"floor": (c - b) % 2**64, "counter": c, "base": b, "counter_attrs": pc[0], "base_attrs": pb[0]}
 
+    def provision(self, floor):
+        """Both indices as the loader makes them, so that the TPM's floor is `floor` (a used machine)."""
+        common = 1 << 2 | 1 << 17 | 1 << 18 | 1 << 25  # AUTHWRITE, OWNERREAD, AUTHREAD, NO_DA
+        def ok(what, code, body):
+            rc, _ = self.send(_cmd(0x8002, code, body))
+            if rc:
+                raise TpmError(f"{what}: {rc:#x}")
+        def define(index, attrs):
+            public = struct.pack(">IHIHH", index, 0x000B, attrs, 0, 8)
+            ok("define", 0x12A, struct.pack(">I", RH_OWNER) + AUTH + struct.pack(">HH", 0, len(public)) + public)
+        both = lambda index: struct.pack(">II", index, index) + AUTH
+        define(COUNTER, common | 1 << 4)
+        ok("increment", 0x134, both(COUNTER))
+        define(BASE, common | 1 << 13)
+        base = (self.read(COUNTER) - floor) % 2**64
+        ok("write", 0x137, both(BASE) + struct.pack(">HQH", 8, base, 0))
+        ok("lock", 0x138, both(BASE))
+
     def remove(self):
         """Undefines both indices (owner authorization, empty): what root can do in a running system."""
         out = []

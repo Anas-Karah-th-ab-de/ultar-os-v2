@@ -218,6 +218,9 @@ pub fn of(path: &str) -> Option<Attr> {
     };
     // a process's entries belong to its effective ids (only shown: `/proc` is mode-free, `exempt`)
     let (uid, gid) = crate::procfs::owner(path).unwrap_or((0, 0));
+    if fs::persons_drive(path) {
+        return Some(Attr { mode: mode | 0o020, uid, gid: fs::FILES_GROUP });
+    }
     Some(Attr { mode, uid, gid })
 }
 

@@ -33,6 +33,7 @@ mod follow;
 pub mod format;
 mod format_job;
 pub mod jobs;
+mod kernel_drives;
 mod offer;
 mod present;
 mod remount;

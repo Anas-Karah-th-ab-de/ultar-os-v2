@@ -8,6 +8,7 @@
 //! an older copy.
 
 use crate::memfd::MemObj;
+use crate::ofile::OpenFile;
 use crate::proc::{FdKind, Proc};
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -22,6 +23,9 @@ struct Entry {
     /// The file content last found equal to the object (`object_same`): the same bytes of the same
     /// open file are not compared again while they exist.
     checked: alloc::sync::Weak<Vec<u8>>,
+    /// A file that is not held in memory (`ofile/large.rs`): the pages come from it when they are first
+    /// used, and what a mapping changed goes back into it page by page.
+    large: Option<Arc<OpenFile>>,
 }
 
 static FILES: Mutex<Vec<Entry>> = Mutex::new(Vec::new());
@@ -42,8 +46,49 @@ pub fn object(path: &str, data: &[u8], writable: bool) -> Option<Arc<MemObj>> {
     if !crate::mem::try_reserve(&mut l, 1) {
         return None;
     }
-    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable, checked: alloc::sync::Weak::new() });
+    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable, checked: alloc::sync::Weak::new(), large: None });
     Some(obj)
+}
+
+/// The object of a file that is not held in memory (`of`, its description), as [`object`].
+pub fn object_large(path: &str, of: &Arc<OpenFile>, writable: bool) -> Option<Arc<MemObj>> {
+    let mut l = FILES.lock();
+    if let Some(e) = l.iter_mut().find(|e| e.path == path) {
+        e.written |= writable;
+        return Some(e.obj.clone());
+    }
+    let obj = Arc::new(large_pages(of)?);
+    if !crate::mem::try_reserve(&mut l, 1) {
+        return None;
+    }
+    l.push(Entry { path: String::from(path), obj: obj.clone(), written: writable, checked: alloc::sync::Weak::new(), large: Some(of.clone()) });
+    Some(obj)
+}
+
+/// An object over the pages of the large file `of` as it is now.
+pub fn large_pages(of: &Arc<OpenFile>) -> Option<MemObj> {
+    let source = of.clone();
+    MemObj::from_file(of.len(), alloc::boxed::Box::new(move |first, n| source.pages(first, n)))
+}
+
+/// Pages stored at once.
+const BACK: usize = 256;
+
+/// Writes the pages of `obj` that have memory back into the large file `of` and stores it.
+fn store_large(obj: &MemObj, of: &OpenFile) -> bool {
+    let mut next = 0;
+    while let Some((first, n)) = obj.present(next, BACK) {
+        let pos = first as u64 * 4096;
+        match obj.read(pos, n * 4096) {
+            Ok(b) if of.put_back(pos, &b) => {}
+            _ => {
+                crate::kprintln!("[filemap] a mapped large file could not be stored whole");
+                return false;
+            }
+        }
+        next = first + n;
+    }
+    of.sync_spooled() != Some(false)
 }
 
 /// The object for a private read-only mapping of the file `path` whose content is `data`: the pages
@@ -103,9 +148,15 @@ pub fn live(path: &str) -> Option<Arc<MemObj>> {
     FILES.lock().iter().find(|e| e.path == path).map(|e| e.obj.clone())
 }
 
+/// Whether a file below the directory `at` is mapped.
+pub fn mapped_below(at: &str) -> bool {
+    let below = alloc::format!("{at}/");
+    FILES.lock().iter().any(|e| e.path.starts_with(&below))
+}
+
 /// The path of a file object (`None`: `obj` is a memory object of `memfd_create`, not a file).
-fn path_of(obj: &Arc<MemObj>) -> Option<(String, bool)> {
-    FILES.lock().iter().find(|e| Arc::ptr_eq(&e.obj, obj)).map(|e| (e.path.clone(), e.written))
+fn path_of(obj: &Arc<MemObj>) -> Option<(String, Option<Arc<OpenFile>>)> {
+    FILES.lock().iter().find(|e| Arc::ptr_eq(&e.obj, obj)).map(|e| (e.path.clone(), e.large.clone()))
 }
 
 /// The bytes of a file object as one stored file. `None`: they could not all be read (no
@@ -145,7 +196,11 @@ pub fn sync_range(va: u64, len: u64) {
     })
     .unwrap_or_default();
     for o in objs {
-        let Some((path, _)) = path_of(&o) else { continue };
+        let Some((path, large)) = path_of(&o) else { continue };
+        if let Some(of) = large {
+            store_large(&o, &of);
+            continue;
+        }
         let Some(bytes) = content(&o) else { continue };
         if crate::fs::store_file(&path, bytes.clone()) {
             crate::syscall::with(|p| refresh_fds(p, &path, &bytes));
@@ -184,11 +239,16 @@ pub fn settle() {
     if !ENDED.swap(false, core::sync::atomic::Ordering::AcqRel) {
         return;
     }
-    let ended: Vec<(String, Arc<MemObj>, bool)> =
-        FILES.lock().iter().filter(|e| e.obj.map_count() == 0).map(|e| (e.path.clone(), e.obj.clone(), e.written)).collect();
-    for (path, obj, written) in ended {
+    type Ended = (String, Arc<MemObj>, bool, Option<Arc<OpenFile>>);
+    let ended: Vec<Ended> =
+        FILES.lock().iter().filter(|e| e.obj.map_count() == 0).map(|e| (e.path.clone(), e.obj.clone(), e.written, e.large.clone())).collect();
+    for (path, obj, written, large) in ended {
         // stored first, forgotten after: in between a `read` of the path still sees the object
-        if written {
+        if let Some(of) = &large {
+            if written {
+                store_large(&obj, of);
+            }
+        } else if written {
             if let Some(bytes) = content(&obj) {
                 crate::fs::store_file(&path, bytes);
             }
@@ -196,7 +256,10 @@ pub fn settle() {
         let mut l = FILES.lock();
         // mapped again meanwhile: the entry stays, its new last mapping stores it
         if let Some(i) = l.iter().position(|e| Arc::ptr_eq(&e.obj, &obj) && e.obj.map_count() == 0) {
-            l.swap_remove(i);
+            let gone = l.swap_remove(i);
+            drop(l);
+            // (the last description of a large file may go with it: that stores to the disk)
+            drop(gone);
         }
     }
 }

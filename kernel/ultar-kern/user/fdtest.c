@@ -17,8 +17,10 @@
 //     with a descriptor sent along), getsockname names AF_UNIX, SO_TYPE/SO_DOMAIN/SO_PROTOCOL answer.
 //  6. a written file whose descriptor dup2 replaces or execve closes (close-on-exec) is stored, as at
 //     close (the kernel lets it go after the process table is released, OFFEN-PLAN 3.9 (d)).
+//  7. SO_PASSCRED (fdtest-absender.c).
 // Verdict line: "FDTEST: ALLES OK".
 #define _GNU_SOURCE
+#include "fdtest.h"
 #include <arpa/inet.h>
 #include <errno.h>
 #include <netinet/in.h>
@@ -50,7 +52,7 @@
 
 static int failures;
 
-static void check(int ok, const char *what) {
+void check(int ok, const char *what) {
     printf("%s %s\n", ok ? "ok    " : "FEHLER", what);
     if (!ok) failures++;
 }
@@ -575,6 +577,7 @@ int main(int argc, char **argv) {
     tcp_table();
     seqpacket();
     stored_when_replaced();
+    senders();
     static const char *const made[] = {"ersetzt", "beiexec", "sink", "secret", "fresh", "both", "public", "x", "made", "y", "l", "s"};
     for (unsigned i = 0; i < sizeof made / sizeof *made; i++) unlink(made[i]);
     rmdir("d");

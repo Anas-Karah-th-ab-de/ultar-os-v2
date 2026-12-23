@@ -29,6 +29,7 @@ pub mod session;
 pub mod snapshot;
 pub mod text;
 pub mod tokens;
+pub mod touch;
 pub mod ui;
 pub mod widgets;
 

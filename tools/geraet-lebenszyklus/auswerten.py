@@ -25,7 +25,8 @@ def hole(z, phase):
     """(Ergebnisdatei vom Stick, Kernprotokoll der Startpartition) – leer, wenn nicht da."""
     out = []
     for name, quelle, stick in ((f"ergebnis-{phase}.txt", f"::/ultar-pruef/ergebnis-{phase}.txt", "ULTAR-PRUEF"),
-                                (f"kernlog-{phase}.txt", "::/ultar/kernlog.txt", False)):
+                                (f"kernlog-{phase}.txt", "::/ultar/kernlog.txt",
+                                 "ULTAR-INSTALL" if phase in ("installieren", "reparieren") else False)):
         ziel = os.path.join(g.ABLAGE, name)
         try:
             g.fat(z, "mcopy", "-n", "-o", quelle, ziel, stick=stick)
@@ -34,6 +35,19 @@ def hole(z, phase):
         except Abbruch:
             out.append("")
     return out
+
+
+def fernbericht(z):
+    """Was der Installer in ultar-fern.log neben die Spec geschrieben hat (dort steht auch, warum nichts lief)."""
+    ziel = os.path.join(g.ABLAGE, "ultar-fern.log")
+    try:
+        g.fat(z, "mcopy", "-n", "-o", "::/ultar-fern.log", ziel, stick="ULTAR-INSTALL")
+        with open(ziel, encoding="utf-8", errors="replace") as f:
+            zeilen = [x.strip() for x in f if x.strip()]
+    except Abbruch as e:
+        zeilen = [str(e)]
+    for x in zeilen or ["leer: der Installer hat die Spec nicht verarbeitet"]:
+        protokoll(f"note  Installer: {x}")
 
 
 def installiert(z, neu):
@@ -108,6 +122,7 @@ def werte(name):
     n, tab = z["fassung"], g.slottabelle(ziel)
     text, kern = hole(z, name)
     if name in ("installieren", "reparieren"):
+        fernbericht(z)
         installiert(z, name == "installieren")
     elif name == "erststart":
         s = lief(z, text, "a", n)

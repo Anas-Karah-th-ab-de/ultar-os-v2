@@ -694,6 +694,32 @@ pub fn replace_all(
     Ok((out, n))
 }
 
+/// Jede Fundstelle eines regulären Ausdrucks mit dem Text, der sie ersetzt (`$1`, `$name`
+/// stehen für Gruppen). Der Fehler ist der des Ausdrucks.
+pub fn find_and_expand(
+    text: &str,
+    q: &str,
+    repl: &str,
+    opt: &FindOpt,
+) -> Result<Vec<(usize, usize, String)>, String> {
+    let re = regex_of(q, opt)?;
+    let mut out = Vec::new();
+    for c in re.captures_iter(text).take(100_000) {
+        let Some(m) = c.get(0).filter(|m| !m.is_empty()) else {
+            continue;
+        };
+        let mut new = String::new();
+        c.expand(repl, &mut new);
+        out.push((m.start(), m.end(), new));
+    }
+    Ok(out)
+}
+
+/// Ob `q` ein gültiger Ausdruck ist.
+pub fn valid(q: &str, opt: &FindOpt) -> bool {
+    regex_of(q, opt).is_ok()
+}
+
 fn prev_char(s: &str, p: usize) -> usize {
     if p == 0 {
         return 0;

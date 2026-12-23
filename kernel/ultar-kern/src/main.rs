@@ -8,6 +8,10 @@
 #![no_std]
 #![no_main]
 #![feature(abi_x86_interrupt)]
+// What only the console of the test kernel calls (`shell.rs`) is unused in the shipped kernel and left out by the
+// linker. The test kernel is built from the same sources with the lints on: dead code of both shows there
+// (docs/OFFEN-WARNUNGEN.md).
+#![cfg_attr(not(feature = "konsole"), allow(dead_code, unused_imports))]
 
 extern crate alloc;
 
@@ -91,12 +95,19 @@ mod verity;
 mod route;
 mod rtnl;
 mod genl;
+mod start;
+#[cfg(feature = "konsole")]
+mod shell;
+// shipped kernel: the console of the kernel tests is not compiled at all
+#[cfg(not(feature = "konsole"))]
+#[path = "konsole_aus.rs"]
 mod shell;
 mod bigfile;
 mod selftest;
 mod signal;
 mod slab;
 mod socket;
+mod sockopt;
 mod syscall;
 mod testfehler;
 mod trap;
@@ -202,7 +213,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { efi::print(st, concat!(ultar_brand::product!(), " ...\n")) };
     // Installationsmedium neben einer installierten Platte: die Installation startet; Taste S in 3 s startet die installierte Platte
     // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
-    unsafe { efi::kettenstart(image, st) };
+    unsafe { efi::medium(image, st) };
     // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own
     // SAFETY: firmware phase; `st` is what the firmware passed.
     unsafe { paging::wx::firmware::read_mat(st) };
@@ -290,7 +301,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     tpm::init(boot.rsdp);
     grafik::init_gop(boot.fb);
     geraet::init(boot.smbios, boot.rsdp);
-    shell::info();
+    start::info();
 
     kernspeed::mark("hardware");
     startseite::startbild(35, "p_hw");
@@ -321,13 +332,13 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     if !driver::NET.lock().is_empty() {
         // nicht lange auf den Server warten: was nicht gleich antwortet, holt `dhcp::tick` nach
         dhcp::DHCP_WAIT_MS.store(500, core::sync::atomic::Ordering::Relaxed);
-        shell::dhcp();
+        start::dhcp();
         dhcp::DHCP_WAIT_MS.store(4500, core::sync::atomic::Ordering::Relaxed);
     }
     kernspeed::mark("dhcp");
     let n = driver::BLOCK.lock().len();
     for i in 0..n {
-        shell::partitions(i);
+        start::partitions(i);
     }
     kernspeed::mark("platten");
     startseite::startbild(80, "p_disk");
@@ -345,7 +356,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     firewall::laden();
     syscall::init_clock();
     proc::check_window();
-    shell::entwickler_starten();
+    start::entwickler_starten();
     ferntest::starten();
     verity::kennung();
     kernspeed::mark("bereit");
@@ -355,33 +366,24 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
         werkstatt::report();
     }
     kprintln!("{}", sprache::t("bereit").replace("{}", &alloc::format!("{}", arch::uptime_ms())));
-    // an installed system (quiet start, started by the A/B loader, or with a system language) offers the
-    // kernel console only with developer access; a test image or an installation medium keeps it
-    shell::set_installed(
-        // the rescue image of the loader counts as installed: its console stays closed without developer access
-        bootslot::rescue()
-            || (!install::startmedium_ist_installer()
-                && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some())),
-    );
+    // an installed system (quiet start, started by the A/B loader, or with a system language): the test kernel's
+    // console is open there only with developer access; the rescue image of the loader counts as installed
+    let installiert = bootslot::rescue()
+        || (!install::startmedium_ist_installer() && (ruhig || bootslot::slot().is_some() || fs::stat("/etc/ultar/sprache").is_some()));
+    start::set_installed(installiert);
     // Installationsmedium (Startpartition ULTAR-INSTALL): die Sitzung des Installers starten (ultar-init, Profil
-    // installer: ultar-installer-ui). Der Kern selbst hat keinen Installer; ohne Sitzung folgt die Konsole.
+    // installer: ultar-installer-ui). Der Kern selbst hat keinen Installer.
     if install::startmedium_ist_installer() {
         if !install::sitzung_starten() {
-            kprintln!("[installer] no installer session: the medium's marker has no line session=init (or ultar-init did not start); the kernel has no installer of its own, the console follows");
+            kprintln!("[installer] no installer session: the medium's marker has no line session=init (or ultar-init did not start); the kernel has no installer of its own");
         }
     } else if !selftest::wanted() && (ruhig || fs::read_all("/etc/ultar/sprache").is_some()) {
-        // installiertes System: Oberfläche in der Systemsprache; „Terminal“ führt zur Konsole
+        // installiertes System: Oberfläche in der Systemsprache; endet die Sitzung, startet sie neu
         startseite::startbild(100, "p_fertig");
-        // Desktop-Oberfläche ohne Linux (ultar-shell als Programm auf dem Ultar-Kern); ohne sie die Startseite
-        // endet sie (oder fehlt sie), folgt die Startseite des Kerns
-        // with `/etc/ultar/session` = init the service manager owns the session (services, compositor)
-        if !shell::init_starten() {
-            let _ = shell::desktop_starten();
-        }
-        startseite::run();
+        start::sitzung();
     }
-    console::grafik(false);
-    shell::run(boot.runtime)
+    // keine Sitzung (mehr): zwei Tasten; ein Testkern hat hier seine Konsole
+    shell::nach_dem_start(boot.runtime, installiert)
 }
 
 /// Angriffsfläche auf einen Blick (/proc/ultar/sicherheit, Konsole `sicherheit`)

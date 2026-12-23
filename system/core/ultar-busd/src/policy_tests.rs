@@ -134,15 +134,18 @@ fn each_app_gets_what_its_pages_need() {
     let files = id("app.files");
     assert!(policy.may_call(&files, "launcher", "start"));
     assert!(policy.may_subscribe(&files, &topic("volumes.state")));
-    // a place is chosen in Files, never typed: Settings starts the picker and hears the
-    // answer, which only Files may give (docs/integration/file-picker.md)
+    // a place is chosen in Files, never typed: Settings asks the launcher, which
+    // alone hears what Files says (docs/integration/file-picker.md)
     assert!(policy.may_call(&settings, "launcher", "start"));
-    assert!(policy.may_subscribe(&settings, &topic("files.picked")));
+    assert!(policy.may_call(&settings, "launcher", "pick_place"));
+    assert!(!policy.may_subscribe(&settings, &topic("files.picked")));
     assert!(policy.may_publish(&files, "files.picked"));
     assert!(!policy.may_publish(&settings, "files.picked"));
     let stranger = id("app.some-store-app");
     assert!(policy.may_call(&stranger, "notify", "post"));
     assert!(!policy.may_publish(&stranger, "files.picked"));
+    assert!(!policy.may_call(&stranger, "launcher", "pick_place"));
+    assert!(!policy.may_call(&files, "launcher", "pick_place"));
     // the picture viewer reads the text of its picture; nobody else among the apps does
     assert!(policy.may_call(&id("app.images"), "ocr", "read"));
     // the drives app may format and mount an ejected drive again; an app that only looks at
@@ -463,111 +466,6 @@ fn the_contacts_service_gets_exactly_its_part() {
         );
         for method in methods {
             assert!(!policy.may_call(&other, "contacts", method), "{other}");
-        }
-    }
-}
-
-/// The person's documents: the office suite offers `office` from its cell and gets nothing
-/// else new – beyond that it has only what every app has.
-#[test]
-fn the_office_service_gets_exactly_its_part() {
-    let policy = policy();
-    let topic = |name: &str| Pattern::parse(name).unwrap();
-    let office = id("app.office-suite");
-    assert!(policy.may_register(&office, "office"));
-    // nothing beyond what every app has
-    for name in ["agent", "launcher", "settings", "sysdialog", "files", "ocr"] {
-        assert!(!policy.may_register(&office, name), "{name}");
-    }
-    for (service, method) in [
-        ("office", "read"),
-        ("office", "change"),
-        ("office", "tools"),
-        ("agent", "ask"),
-        ("launcher", "start"),
-        ("launcher", "list"),
-        ("settings", "get"),
-        ("settings", "set"),
-        ("sysdialog", "authenticate"),
-        ("sysdialog", "permission"),
-        ("llm", "complete"),
-        ("capture", "screenshot"),
-        ("volumes", "eject"),
-        ("power", "off"),
-    ] {
-        assert!(
-            !policy.may_call(&office, service, method),
-            "{service}.{method}"
-        );
-    }
-    for name in [
-        "office.state",
-        "agent.reach",
-        "settings.changed",
-        "notify.posted",
-    ] {
-        assert!(!policy.may_publish(&office, name), "{name}");
-    }
-    for name in [
-        "agent.activity",
-        "agent.progress",
-        "settings.changed",
-        "session.state",
-    ] {
-        assert!(!policy.may_subscribe(&office, &topic(name)), "{name}");
-    }
-    // what every app may do is all it has besides
-    let any_app = id("app.some-other");
-    for (service, method) in [
-        ("notify", "post"),
-        ("update", "status"),
-        ("mesh", "set_activity"),
-    ] {
-        assert_eq!(
-            policy.may_call(&office, service, method),
-            policy.may_call(&any_app, service, method),
-            "{service}.{method}"
-        );
-    }
-}
-
-/// The callers of the office service: the helper calls exactly its three methods; nobody else
-/// registers the service or calls it.
-#[test]
-fn the_helper_and_nobody_else_calls_the_office_service() {
-    let policy = policy();
-    let helper = id("system.agentd");
-    for method in ["tools", "read", "change"] {
-        assert!(policy.may_call(&helper, "office", method), "{method}");
-    }
-    for method in ["admin", "system", "write", "open", "export", "shutdown"] {
-        assert!(!policy.may_call(&helper, "office", method), "{method}");
-    }
-    assert!(!policy.may_register(&helper, "office"));
-
-    for other in [
-        "system.shell",
-        "system.admin",
-        "system.launcher",
-        "system.mesh",
-        "system.voiced",
-        "system.captured",
-        "system.foreign",
-        "app.settings",
-        "app.files",
-        "app.store",
-        "app.browser",
-        "app.foreign",
-        "app.some-other",
-        "app.km-code-craft.appbuilder",
-    ] {
-        let other = id(other);
-        assert!(!policy.may_register(&other, "office"), "{other}");
-        for method in ["tools", "read", "change"] {
-            assert!(
-                !policy.may_call(&other, "office", method),
-                "{other} {method}"
-            );
         }
     }
 }

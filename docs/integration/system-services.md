@@ -1,6 +1,6 @@
 # System services behind the desktop shell and the Settings app
 
-Status: 2026-12-22 (`ultar-btd` report protocol, battery notifications, pairings in turn, passkey entry; branch `offen/hwx1-ohne-geraet`, Linux; device test dropped – no hardware with the owner, decision 2026-12-21) · 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
+Status: 2026-12-23 (display bridge of the shell removed; branch `offen/prod-apps2`, Linux) / 2026-12-22 (`ultar-btd` report protocol, battery notifications, pairings in turn, passkey entry; branch `offen/hwx1-ohne-geraet`, Linux; device test dropped – no hardware with the owner, decision 2026-12-21) · 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
 
 ## Purpose
 
@@ -20,7 +20,7 @@ with a document of their own: `ultar-audiod.md`, `ultar-contactsd.md`, `ultar-se
 | power | `system/services/ultar-powerd` | 819 | `power` | battery/charger/temperature (`power.state`), sleep only where the kernel offers `mem` (screen locked first, fail closed), restart/power off through `init.power` (ordered shutdown), administrator dialog when others are signed in; torch (`power.torch`) and the vibration motor (`power.vibrate`, only `system.calld`, each pulse at most 5 s and ended by the kernel) through files `ultar-devd-seat` gives to group 819 | – |
 | session | `system/services/ultar-sessiond` | 820 | `session` | signed-in people, person in front, switch (lock first), sign out (lock first), kept in `/run` across crashes, drops removed accounts | – |
 | notifications | `system/services/ultar-notifyd` | 821 | `notify` | numbered notifications with ≤ 3 buttons, sender identity, buttons back to the sender only, limits (64 open, 30/min/sender) | – |
-| calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic), day view for the shell, add/remove for `app.calendar` | – |
+| calendar | `system/services/ultar-calendard` | 822 | `calendar` | events per person (checked file, atomic), day view for the shell, add/edit/remove for `app.calendar` (`calendar.edit` keeps the id; no such app is shipped yet) | – |
 | contacts | `system/services/ultar-contactsd` | 847 | `contacts` | contacts per person (checked file, atomic), list/get/add/update/remove for `app.phone`, list only for `system.foreign`; `docs/integration/ultar-contactsd.md` | – |
 | document signing | `system/services/ultar-docsign` (`ultar-docsignd`) | 853 | `docsign` | each person's signing key (ECDSA P-256, made at their first yes), PAdES signature over a hash from `app.pdf` only after `sysdialog.doc_sign`; `docs/integration/ultar-docsign.md` | – |
 | printing | `system/services/ultar-print` (`ultar-printd`) | 854 | `print` | printers the person added (IPP Everywhere, home network only), jobs from `app.pdf` as a pipe, each after `sysdialog.print`; `docs/integration/ultar-print.md` | – (network to the home network) |
@@ -365,8 +365,12 @@ Display:
 - Orientation is stored and planned but the compositor draws only upright (`Transform::Normal`): a turned
   display is shown upright and logged `displayd.orientation_unsupported`. HDR, brightness (DDC/backlight) and
   colour profiles are reported `false`/empty in `display.outputs`. (As recorded when written; unchecked on 4eee87dd.)
-- `platform/ultar-desktop` still contains `SetDisplayMode` / `set_displays` code; whether the shell's own display
-  bridge is still active beside `ultar-displayd`: unchecked.
+- The shell has no display bridge of its own since 2026-12-23 (OFFEN-PLAN 4.15). Before, it called
+  `settings.set_displays`, which settingsd refused (no administrator), so Super+P "only this device" / "only the
+  second" did nothing, and it sent `SetDisplayMode` to the compositor beside displayd. Now Super+P is `display.apply`
+  (`Change::Projection`), the main display's settings id comes from `display.outputs`, and the brightness slider shows
+  only for a display that reports `brightness` (none does until a backlight or DDC service exists). `SetDisplayMode`
+  stays in the compositor's protocol for the shell right; nothing sends it.
 
 Accounts:
 - **Linux without capabilities:** accountd keeps the kernel right `file_admin` (enforced on the Ultar kernel);
@@ -381,10 +385,13 @@ Network:
   DHCP on the wired link is built (`ultar-netd/src/wired.rs`). What runs on the device: `docs/integration/wlan.md`.
 - Hidden networks are built (`net.join_hidden`, the name is probed for in each scan;
   `ultar-netd/src/wifi/hidden_tests.rs` 3 and `calls_saved` 1 – Linux, 2026-12-21).
-- Not built (checked against the code 2026-12-21): enterprise (802.1X), WEP/WPA1 (refused), PTK rekeying inside a
-  connection (`wpa/handshake.rs` takes message 1 after the handshake as no rekey), IPv6 on Wi-Fi, the ARP check of
-  an offered address (RFC 5227; the DHCP client works over UDP only – a probe needs a link-layer socket the
-  service does not have).
+- The access point may renew the pairwise key inside a connection (since 2026-12-23, `Supplicant::receive_linked`):
+  message 1 starts a second handshake with a fresh nonce, the keys in use stay until message 3 proves the new one,
+  a key in use is never installed again (Linux tests; no access point that does it was at hand).
+- A new DHCP address is looked for in the network before use (since 2026-12-23, kernel DHCP client `dhcp.rs`, RFC 5227:
+  three ARP questions, 200 ms apart); another device's address is declined (`DHCPDECLINE`) and asked for anew after
+  10 s. State word `checking`. On a Linux base the service's own client (`ultar-netproto`) does not check.
+- Not built: enterprise (802.1X), WEP/WPA1 (refused), IPv6.
   Drivers without `CONTROL_PORT_OVER_NL80211` cannot run the handshake: join answers `Failed`.
 - VPN: one peer per tunnel, no kill switch, server names are resolved once at switch-on, no live reconfiguration.
   Without a TUN device `vpn.state` says `available = false, NoTun`; the Ultar kernel has no TUN device (no

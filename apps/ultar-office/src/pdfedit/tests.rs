@@ -363,3 +363,116 @@ fn a_second_signature_joins_the_form_and_too_large_a_signature_is_refused() {
         EditError::Missing
     );
 }
+
+/// A radio group (object 9, buttons 5 and 6), a list (10) and a combo box whose options
+/// keep a value of their own (11).
+fn choice_doc() -> Vec<u8> {
+    let mut objects = page_doc("/Annots [5 0 R 6 0 R 10 0 R 11 0 R]");
+    objects[0] = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R 10 0 R 11 0 R] >> >>";
+    objects.extend([
+        "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /AS /Off /Rect [20 20 40 40] /P 3 0 R /AP << /N << /m 7 0 R /Off 8 0 R >> >> >>",
+        "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /AS /w /Rect [60 20 80 40] /P 3 0 R /AP << /N << /w 7 0 R /Off 8 0 R >> >> >>",
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 15 >>\nstream\n0 g 0 0 20 20 re f\nendstream",
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 20 20] /Length 0 >>\nstream\n\nendstream",
+        "<< /FT /Btn /Ff 49152 /T (kind) /V /w /Kids [5 0 R 6 0 R] >>",
+        "<< /Type /Annot /Subtype /Widget /FT /Ch /T (city) /Opt [(Aleppo) (Homs)] /V (Homs) /I [1] /Rect [20 60 120 80] /P 3 0 R >>",
+        "<< /Type /Annot /Subtype /Widget /FT /Ch /Ff 131072 /T (land) /Opt [[(sy) (Syria)] [(de) <FEFF0644>]] /Rect [20 90 120 110] /P 3 0 R >>",
+    ]);
+    classic(&objects)
+}
+
+#[test]
+fn a_radio_group_keeps_one_button_and_a_list_one_of_its_options() {
+    use FieldKind::{Choice, Radio};
+    let base = choice_doc();
+    let marks = PdfDoc::open(base.clone()).expect("opens").marks();
+    let kinds: Vec<FieldKind> = marks.fields.iter().map(|f| f.kind).collect();
+    assert_eq!(kinds, [Radio, Radio, Choice, Choice]);
+    assert_eq!(marks.other_fields, 0);
+    assert_eq!((marks.fields[0].on, marks.fields[1].on), (false, true));
+    assert_eq!(marks.fields[2].value, "Homs");
+    let shown: Vec<&str> = marks.fields[3]
+        .options
+        .iter()
+        .map(|o| o.shown.as_str())
+        .collect();
+    assert_eq!(shown, ["Syria", "ل"]);
+    let field = marks.fields[0].id;
+    let changes = [
+        Change::Radio { field },
+        Change::Text {
+            field: marks.fields[2].id,
+            value: "Aleppo".into(),
+            look: b"0 g 2 2 30 10 re f".to_vec(),
+        },
+    ];
+    let start = base.len();
+    let out = update(&arc(base), &changes, STAMP).expect("written");
+    let after = PdfDoc::open(out.clone()).expect("opens").marks();
+    assert_eq!((after.fields[0].on, after.fields[1].on), (true, false));
+    assert_eq!(after.fields[2].value, "Aleppo");
+    assert_eq!(colour(&out, 0, 30, 30), (0, 0, 0), "the chosen button");
+    assert_ne!(colour(&out, 0, 70, 30), (0, 0, 0), "the other is cleared");
+    let added = String::from_utf8_lossy(&out[start..]).into_owned();
+    assert!(added.contains("/V /m"), "the group's value: {added}");
+    assert!(!added.contains("/I [1]"), "no old index beside a new value");
+}
+
+#[test]
+fn a_note_and_a_highlight_are_taken_off_the_page_again() {
+    // `/Annots` is an object of its own here, as most programs write it
+    let mut objects = page_doc("/Annots 5 0 R");
+    objects.extend([
+        "[6 0 R 7 0 R 8 0 R]",
+        "<< /Type /Annot /Subtype /Text /Contents (old) /Rect [20 20 40 40] /Popup 7 0 R >>",
+        "<< /Type /Annot /Subtype /Popup /Rect [50 20 90 40] /Parent 6 0 R >>",
+        "<< /Type /Annot /Subtype /Text /F 128 /Contents (locked) /Rect [20 60 40 80] >>",
+    ]);
+    let base = arc(classic(&objects));
+    let marks = PdfDoc::open(base.to_vec()).expect("opens").marks();
+    assert_eq!(marks.notes[1].id, None, "a locked note stays");
+    let id = marks.notes[0].id.expect("an object");
+    let mark = highlight(0, [20.0, 100.0, 80.0, 112.0]);
+    let marked = update(&base, &[mark], STAMP).expect("written");
+    let seen = PdfDoc::open(marked.clone()).expect("opens").marks();
+    assert_eq!((seen.notes.len(), seen.highlights.len()), (2, 1));
+    let over = seen.highlights[0].id.expect("an object");
+    let gone = [id, over].map(|id| Change::Remove { page: 0, id });
+    let out = update(&arc(marked), &gone, STAMP).expect("written");
+    let left = PdfDoc::open(out.clone()).expect("opens").marks();
+    assert_eq!((left.notes.len(), left.highlights.len()), (1, 0));
+    assert_eq!(left.notes[0].text, "locked");
+    let list = String::from_utf8_lossy(&out).into_owned();
+    let last = list.rfind("5 0 obj").expect("the list");
+    assert!(
+        list[last..].starts_with("5 0 obj\n[ 8 0 R ]"),
+        "with its pop-up"
+    );
+    let again = update(&arc(out), &[Change::Remove { page: 0, id }], STAMP);
+    assert_eq!(again.err(), Some(EditError::Missing));
+}
+
+#[test]
+fn a_signature_joins_a_form_whose_field_list_is_an_object_of_its_own() {
+    let mut objects = page_doc("/Annots 6 0 R");
+    objects[0] = "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields 5 0 R >> >>";
+    objects.extend(["[ ]", "[]"]);
+    let who = sign::Signing {
+        name: "Person",
+        stamp: STAMP,
+    };
+    let base = arc(classic(&objects));
+    let signed = sign::prepare(&base, 0, &who)
+        .expect("prepared")
+        .finish(&[0x30, 0x00])
+        .expect("written");
+    let tail = String::from_utf8_lossy(&signed[base.len()..]).into_owned();
+    for list in ["\n5 0 obj\n[ ", "\n6 0 obj\n[ "] {
+        let at = tail.find(list).expect("the list again") + list.len();
+        assert!(
+            tail[at..].starts_with(|c: char| c.is_ascii_digit()),
+            "{tail}"
+        );
+    }
+    assert!(PdfDoc::open(signed).is_ok());
+}

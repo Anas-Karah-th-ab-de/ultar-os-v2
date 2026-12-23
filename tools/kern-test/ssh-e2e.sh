@@ -17,7 +17,9 @@
 #      `ultar-sshd schluessel` and an sftp put into the folder fail, a foreign key stays rejected;
 #   j) the switch decides: a disk with program and key but no switch starts nothing, opens no firewall port and
 #      answers on no port (what a shipped system is); a disk switched on like a device (/data/ultar/entwickler/an
-#      in the folder of 850, key in authorized_keys there) is reachable, as user 851.
+#      in the folder of 850, key in authorized_keys there) is reachable, as user 851;
+#   m) the first of these disks, switched on while it runs (`ultar-sshd an`), is reachable without a restart, also after
+#      off and on again (7.6a).
 # KERNPASSTHROUGH=1 / VIRTIO=0 / SHUTDOWN=0 as in other e2e tests. Verdict line: "SSH: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -312,15 +314,23 @@ stop_qemu() {
   for _ in $(seq 1 40); do kill -0 "$QEMU" 2>/dev/null || break; sleep 0.25; done
   QEMU=""
 }
-boot() { # disk, log: the same machine and port forward as above
+boot() { # disk, log [console socket]: the same machine and port forward as above
+  local serial=(-serial "file:$2")
+  [ -n "${3:-}" ] && serial=(-chardev "socket,id=con,path=$3,server=on,wait=off,logfile=$2" -serial chardev:con)
   cp /usr/share/OVMF/OVMF_VARS_4M.fd "$WORK/vars.fd"; rm -f "$WORK/qemu.pid"
   qemu-system-x86_64 -machine q35 -m "${MEM:-1024}" -smp "${SMP:-2}" -cpu max -display none -no-reboot \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive if=pflash,format=raw,file="$WORK/vars.fd" \
     -drive "file=$1,if=none,id=b,format=raw" -device virtio-blk-pci,drive=b \
     -netdev "user,id=n,hostfwd=tcp:127.0.0.1:$PORT-:2222" -device virtio-net-pci,netdev=n \
-    -serial "file:$2" -monitor none -daemonize -pidfile "$WORK/qemu.pid"
+    "${serial[@]}" -monitor none -daemonize -pidfile "$WORK/qemu.pid"
   QEMU=$(cat "$WORK/qemu.pid")
+}
+konsole() { # socket, line: typed at the test kernel's serial console
+  python3 -c 'import socket,sys,time
+s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); time.sleep(1)
+for c in sys.argv[2].encode()+b"\r": s.send(bytes([c])); time.sleep(0.02)
+time.sleep(2)' "$1" "$2" || true
 }
 up() { # log: the kernel finished its start (the access would have been started before this line)
   for _ in $(seq 1 300); do
@@ -341,7 +351,7 @@ except OSError:
 stop_qemu
 OHNE=$OUT/ultar-kern-ssh-e2e-ohne.img
 ROOT_MB="${ROOT_MB:-256}" ENTWICKLER=1 ENTWICKLER_SCHALTER=ohne ENTWICKLER_SCHLUESSEL="$KEY.pub" DISK="$OHNE" tools/kern-test/make-test-disk.sh >/dev/null
-boot "$OHNE" "$WORK/ohne.log"
+boot "$OHNE" "$WORK/ohne.log" "$WORK/ohne.sock"
 if up "$WORK/ohne.log"; then
   sleep 10   # longer than the 2 s in which a started service would look at its switch
   if grep -aq '\[entwickler\]' "$WORK/ohne.log"; then
@@ -360,6 +370,29 @@ if up "$WORK/ohne.log"; then
   else
     bad "no switch: the port answers ($b)"
   fi
+  # m) switched on while the system runs (OFFEN-PLAN 7.6a): the kernel looks every 2 s, no restart
+  konsole "$WORK/ohne.sock" "/usr/bin/ultar-sshd an"
+  reached=0
+  for _ in $(seq 1 20); do
+    if "${SSH[@]}" -o ConnectTimeout=3 'id -u' 2>/dev/null | grep -qx 851; then reached=1; break; fi
+    sleep 1
+  done
+  if [ "$reached" = 1 ] && grep -aqE '\[firewall\] offen tcp 2222' "$WORK/ohne.log"; then
+    ok "switched on at run time: reachable without a restart, session as 851"
+  else
+    bad "switched on at run time: not reachable"; tail -15 "$WORK/ohne.log"
+  fi
+  # and off and on again: the listener ends when the switch goes off, the kernel starts a new one
+  "${SSH[@]}" 'ultar-sshd aus' >/dev/null 2>&1 || true
+  zu=0; for _ in $(seq 1 15); do sleep 1; [ -z "$(banner)" ] && { zu=1; break; }; done
+  konsole "$WORK/ohne.sock" "/usr/bin/ultar-sshd an"
+  reached=0
+  for _ in $(seq 1 30); do
+    if "${SSH[@]}" -o ConnectTimeout=3 'id -u' 2>/dev/null | grep -qx 851; then reached=1; break; fi
+    sleep 1
+  done
+  if [ "$zu$reached" = 11 ]; then ok "switched off and on again at run time: closed, then reachable without a restart"
+  else bad "switched off and on again at run time (closed: $zu, reachable again: $reached)"; tail -15 "$WORK/ohne.log"; fi
 else
   bad "no switch: the kernel did not come up"; tail -20 "$WORK/ohne.log"
 fi

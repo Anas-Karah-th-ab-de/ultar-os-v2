@@ -17,7 +17,7 @@ Unterabschnitt steht. Jeder Beleg gilt für das genannte Abbild; auf `main` 7801
 
 ### 1.1p Zweig `offen/zug-prod-23-12`, 23.12.2026 – Produktionsreife x86-64-Desktop (PROD-1), Linux und QEMU/KVM
 
-Am Gerät ist von diesem Stand hier noch nichts belegt; alles läuft auf server1/server3 unter Ubuntu. Einzelheiten: Nummern in Klammern.
+Am Gerät lief bisher nur ein abgebrochener Installationsversuch (letzter Punkt vor dem Helfer); alles andere läuft auf server1/server3 unter Ubuntu. Einzelheiten: Nummern in Klammern.
 
 - **Startkette:** eigene Offline-Wurzel des Inhabers; `test-wurzel.sh` ohne Fehler (7.26 a). Installierte Geräte brauchen eine Neuinstallation.
 - **Daten:** Stromausfall auf `/data`: 0 von 60 Zuständen unlesbar, vorher 41 (`stromausfall.sh`; 7.34 c). `e2fsck` findet weiter Aufräumbedarf (7.35 a).
@@ -26,6 +26,13 @@ Am Gerät ist von diesem Stand hier noch nichts belegt; alles läuft auf server1
 - **Treiber:** Wiederanlauf je Klasse nach Absturz, Hänger, Unsinn und DMA-Fehler (`treiber-recovery.sh`; 7.27, 7.31).
 - **Installation und Update:** ganzer Ablauf auf einer Platte (`lebenszyklus.sh`; 7.29 d). Update auf verschlüsselten Geräten scheiterte vorher an der Speichergrenze von `ultar-updated` (behoben).
 - **Apps:** `apps-funktion.sh` 71 Prüfungen ohne Fehler (11.18). Dateien in einem Bereich der Person sind für alle Apps mit diesem Bereich les- und schreibbar.
+- **Dauerlast:** 30 min mit Programmstarts, Dateien und Netz ohne abgelehnte Anforderung, freier Speicher am Ende wie nach 1 min (`dauerlast.sh`; 7.35 d).
+- **Dateisystem:** ext4 über das Journal, 60 Stromausfälle ohne Befund; große Dateien ohne Kopie; Sticks im Betrieb einhängen und abziehen (3.9, 7.35 a, 9.10).
+- **Store und Fremd-Apps:** Installieren, Aktualisieren, Entfernen aus dem Store mit signiertem Katalog; `.deb` mit Abhängigkeiten (2.17, 11.18).
+- **Kern ohne Konsole:** der ausgelieferte Kern hat keine Konsole und keine Startseite mehr (3.7).
+- **Dateiauswahl:** Öffnen, Speichern unter, „Ersetzen?“ mit dem echten Dateifenster und Sicherheitsrahmen (`apps-funktion.sh` Teil `auswahl`; 9.2).
+- **Gerät (G1, 23.12.2026, Laborabbild 9014 aus 13842d1df):** Lader und grafischer Installer starten, Anzeige und Tastatur gehen. Die Installation ohne
+  Bedienung griff nicht, nach „Abbrechen“ blieb ein leerer Bildschirm; auf die Platte wurde nichts geschrieben (7.35 i). Behebung in Arbeit.
 - **Helfer (Linux):** 84 Fälle mit eingeschleusten Anweisungen gegen Qwen3.6-35B, keine bestätigungspflichtige Handlung ohne Ja; ohne Cloud 0 Verbindungsversuche.
 
 ### 1.1o Zweig `doku/web-android-app`, 23.12.2026 – Webseite: Ultar als App für Android (WEB-10)
@@ -890,7 +897,7 @@ E610: Erkennung, interne Schleife, MSI-X.
 - GPU-Kopie für den Compositor (4.5a); OpenVINO-Inferenz auf der NPU und Anbindung an den Modell-Dienst (4.5c).
 - Apps am Gerät: Bilder, Medien, Kamera-App, Texterkennung, Helfer-Blatt, Themenpaket (1.2b, 9.7a); Store mit
   Fortschritt, Abbrechen, vollem Gerät (2.6b).
-- Verbund: Starter und `ultar-mesh` als echte Dienste zusammen (6.1c); „An Gerät senden“ ohne Menüeintrag (6.1d).
+- Verbund: Starter und `ultar-mesh` als echte Dienste zusammen (6.1c).
 - Veröffentlichung des Paketsatzes vom 04.12. (2.1a).
 
 ## 5. Bekannte Fehler am Gerät (Abbild `634cfaa4`, 05.12.2026)

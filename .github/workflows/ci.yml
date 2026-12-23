@@ -92,34 +92,45 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      # each rule reports on its own: a format difference does not hide the rest until the next run
       - name: Repository rules (ultar-check all)
+        if: ${{ !cancelled() }}
         run: cargo run --locked -p ultar-check -- all
 
       - name: Document rules (doku-check)
+        if: ${{ !cancelled() }}
         run: python3 tools/doku-check.py
 
       - name: One version for everything shipped (OFFEN-PLAN 7.29 a)
+        if: ${{ !cancelled() }}
         run: python3 -I tools/release/versionen.py --selbsttest && python3 -I tools/release/versionen.py
 
       - name: Release gate of release.yml and deliver.yml, change log (P4.10, P7.11)
+        if: ${{ !cancelled() }}
         run: python3 -I tools/release/release-tor.py --selbsttest && python3 -I tools/ci/zug_bestanden.py --selbsttest && python3 -I tools/release/quellen.py --selbsttest
 
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
+        if: ${{ !cancelled() }}
         run: python3 -I tools/ci/binaerdateien.py
 
       - name: Parts of others have an entry, firmware has its licence text
+        if: ${{ !cancelled() }}
         run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
+        if: ${{ !cancelled() }}
         run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/letzter_erfolg.py --selbsttest && python3 -I tools/ci/minuten.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py
 
       - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
+        if: ${{ !cancelled() }}
         run: python3 -I tools/vm/vmware-vm.py selftest
 
       - name: Publication lock (no PRIVATE, no laboratory loader or kernel)
+        if: ${{ !cancelled() }}
         run: bash tools/release/test-release-guard.sh
 
       - name: A red ART self-test stops packing „Android-Apps“ (OFFEN-PLAN 2.18)
+        if: ${{ !cancelled() }}
         run: sh tools/foreign/test-art-selftest.sh
 
       - name: Rule report (JSON)
@@ -451,7 +462,11 @@ jobs:
             cargo deny --locked check advisories bans sources; exit 1; }
           cargo deny --locked check advisories bans sources
       - name: Licences and SBOM
-        run: python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json | tee out/supply-chain/licences.txt
+        # pipefail: without it `tee` hid a failed run (an outdated Cargo.lock of external/wpe-host, 23.12.2026)
+        run: |
+          set -o pipefail
+          python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json | tee out/supply-chain/licences.txt
+          grep -q "^LIEFERKETTE: ALLES OK" out/supply-chain/licences.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
@@ -970,6 +985,29 @@ jobs:
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs \
             bash tools/kern-test/installer-e2e.sh | tee out/installer.log
           grep -q "^INSTALLER: ALLES OK" out/installer.log
+      # a remote installation that cannot be carried out: reason on console, medium and step 1; Ctrl+Alt+Del and Cancel
+      # (mouse and keys of a combined USB device) restart; no disk written. About 75 s with KVM, everything is built
+      - name: A spec that cannot be carried out, and the ways out of the installer
+        if: steps.bestanden.outputs.treffer != 'true'
+        run: |
+          mkdir -p out/installer-logs/fehlt
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/fehlt \
+            FEHLT=1 FERN=1 G1=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-fehlt.log
+          grep -q "^INSTALLER: ALLES OK" out/installer-fehlt.log
+      # the installer killed while it writes: init starts it again, Cancel says that the target is partly written
+      - name: The installer ended while writing
+        if: steps.bestanden.outputs.treffer != 'true'
+        run: |
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/absturz \
+            ABSTURZ=1 FERN=1 G1=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-absturz.log
+          grep -q "^INSTALLER: ALLES OK" out/installer-absturz.log
+      # a medium below the rollback floor is refused before anything is erased (OFFEN-PLAN 7.35 l)
+      - name: A medium that is too old
+        if: steps.bestanden.outputs.treffer != 'true'
+        run: |
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/unter \
+            UNTER=1 FERN=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-unter.log
+          grep -q "^INSTALLER: ALLES OK" out/installer-unter.log
 
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
       # each cut to its last 4 MiB, no images)

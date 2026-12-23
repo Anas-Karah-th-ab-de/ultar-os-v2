@@ -12,8 +12,8 @@
 //   grossdatei verify-sync <dir>  reads the file back with the fsynced part
 //   grossdatei offen <dir>    appends without closing, prints "GROSSDATEI: OFFEN" and waits: the
 //                             machine is stopped hard, and the file must be what it was before
-// Also checked: the size while writing, and that writing into the middle, cutting and mapping
-// such a file are refused (ESPIPE, EINVAL, ENOMEM) instead of damaging it.
+// Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
+// such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -89,20 +89,61 @@ static uint64_t size_of(int fd, const char *path) {
   return st.st_size;
 }
 
-// what such a file refuses: a write into the middle, cutting it, a mapping
-static int refusals(int fd) {
+// what such a file takes besides growing at its end (OFFEN-PLAN 3.9 (a)); it ends as it was: `size` bytes of
+// its content. `rdwr`: the descriptor may read (a mapping needs that)
+static int changes(int fd, uint64_t size, int rdwr) {
+  static unsigned char mine[3 * 4096 + 11];
+  uint64_t at[] = {5, size / 2 - 4097, size - 100000, size - 7};
   int ok = 1;
-  errno = 0;
-  int w = pwrite(fd, "x", 1, 5) < 0 && errno == ESPIPE;
-  printf("GROSSDATEI: %s writing into the middle is refused (errno %d, expected %d)\n", w ? "ok  " : "FAIL", errno, ESPIPE);
-  errno = 0;
-  int t = ftruncate(fd, 10) < 0 && errno == EINVAL;
-  printf("GROSSDATEI: %s cutting the file is refused (errno %d, expected %d)\n", t ? "ok  " : "FAIL", errno, EINVAL);
-  errno = 0;
-  // (a descriptor opened for writing only is refused for its access mode first, as on Linux)
-  int m = mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED && (errno == ENOMEM || errno == EACCES);
-  printf("GROSSDATEI: %s mapping the file is refused (errno %d, expected %d or %d)\n", m ? "ok  " : "FAIL", errno, ENOMEM, EACCES);
-  return ok && w && t && m;
+  memset(mine, 0xa5, sizeof mine);
+  // over the middle, across block boundaries, and over the end
+  for (int i = 0; i < 3; i++) ok = pwrite(fd, mine, sizeof mine, at[i]) == (ssize_t)sizeof mine && ok;
+  ok = line(ok && size_of(fd, 0) == size, "writing into the middle") && ok;
+  if (rdwr) {
+    int r = 1;
+    for (int i = 0; i < 3; i++) r = pread(fd, got, sizeof mine, at[i]) == (ssize_t)sizeof mine && !memcmp(got, mine, sizeof mine) && r;
+    // the bytes beside them stayed
+    r = r && same(fd, at[1] - 300, 300, 0) && same(fd, at[1] + sizeof mine, 5000, 0);
+    ok = line(r, "the new bytes are read, their neighbours stayed") && ok;
+  }
+  for (int i = 0; i < 3; i++) { gen(at[i], want, sizeof mine); ok = pwrite(fd, want, sizeof mine, at[i]) == (ssize_t)sizeof mine && ok; }
+  // cut in the middle of a block, then a write past the end: zeros between
+  uint64_t cut = size - 5 * MB - 123, far = size - 2 * MB + 17;
+  int t = ftruncate(fd, cut) == 0 && size_of(fd, 0) == cut;
+  t = t && pwrite(fd, "x", 1, far) == 1 && size_of(fd, 0) == far + 1;
+  if (t && rdwr) {
+    t = pread(fd, got, 4096, cut) == 4096 && pread(fd, want, 4096, far - 4096) == 4096;
+    for (int i = 0; i < 4096; i++) t = t && got[i] == 0 && want[i] == 0;
+    t = t && same(fd, cut - 5000, 5000, 0);
+  }
+  t = t && ftruncate(fd, size) == 0 && size_of(fd, 0) == size;
+  ok = line(t, "cutting, growing, a write past the end") && ok;
+  off_t was = lseek(fd, 0, SEEK_CUR);
+  ok = lseek(fd, cut, SEEK_SET) == (off_t)cut && put(fd, cut, size - cut) && lseek(fd, was, SEEK_SET) == was && ok;
+  if (rdwr) {
+    // a shared mapping: sees the file, its bytes reach the file with msync, write() reaches the mapping
+    uint64_t off = 64 * (uint64_t)MB;
+    unsigned char *m = mmap(0, MB, PROT_READ | PROT_WRITE, MAP_SHARED, fd, off);
+    int k = m != MAP_FAILED;
+    if (k) {
+      gen(off, want, MB);
+      k = !memcmp(m, want, MB);
+      memset(m + 5000, 0x3c, 9000);
+      k = k && msync(m, MB, MS_SYNC) == 0 && pread(fd, got, 9000, off + 5000) == 9000 && got[0] == 0x3c && got[8999] == 0x3c;
+      k = k && pwrite(fd, want + 5000, 9000, off + 5000) == 9000 && !memcmp(m, want, MB);
+      k = munmap(m, MB) == 0 && k;
+      k = k && same(fd, off, MB, 0);
+    } else printf("GROSSDATEI: mmap: %s\n", strerror(errno));
+    unsigned char *c = mmap(0, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, off + 4096);
+    k = k && c != MAP_FAILED && !memcmp(c, want + 4096, 8192);
+    if (k) c[0] ^= 1;
+    k = k && munmap(c, 8192) == 0 && same(fd, off, 8192, 0);
+    ok = line(k, "mapped shared and private") && ok;
+  } else {
+    errno = 0;
+    ok = line(mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED && errno == EACCES, "no mapping without the right to read") && ok;
+  }
+  return ok;
 }
 
 // a second descriptor reads what was written so far (on the disk already, and still in memory)
@@ -149,7 +190,7 @@ static int do_write(const char *path) {
     if (mb + 1 == 100) ok = read_while_written(path, (mb + 1) * MB) && ok;
   }
   ok = line(size_of(fd, 0) == BASE, "size while open") && ok;
-  ok = refusals(fd) && ok;
+  ok = changes(fd, BASE, 0) && ok;
   if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
   if (size_of(-1, path) != BASE) return printf("GROSSDATEI: FEHLER size after close: %lld\n", (long long)size_of(-1, path)), 1;
   allocation_line();
@@ -176,7 +217,7 @@ static int do_append(const char *path) {
   ok = line(size_of(fd, 0) == BASE, "the existing file opens for writing with its size") && ok;
   ok = line(same(fd, 0, BASE, 1), "the existing file is read through the writing descriptor") && ok;
   ok = line(same(fd, BASE / 2 - 4097, 3 * 4096 + 5, 0), "pread across block boundaries") && ok;
-  ok = refusals(fd) && ok;
+  ok = changes(fd, BASE, 1) && ok;
   // the position is at the end now: the next bytes are appended
   ok = line(lseek(fd, 0, SEEK_END) == (off_t)BASE && put(fd, BASE, ADD1) && size_of(fd, 0) == BASE + ADD1, "appended at the end") && ok;
   ok = line(same(fd, BASE - 5000, 3 * MB, 0) && same(fd, BASE + ADD1 - 70001, 70001, 0), "old and new bytes read while the file is open") && ok;
@@ -222,11 +263,74 @@ static int do_sync(const char *path) {
   for (;;) sleep(1000);
 }
 
+// What rename says about names (a program that moves away what may not be there counts on ENOENT: the
+// launcher could not install an app while this was EIO, 23.12.2026)
+static int do_names(const char *dir) {
+  char a[512], b[512], d[512], x[512];
+  snprintf(a, sizeof a, "%s/name-a", dir);
+  snprintf(b, sizeof b, "%s/name-b", dir);
+  snprintf(d, sizeof d, "%s/name-ordner", dir);
+  snprintf(x, sizeof x, "%s/fehlt/x", dir);
+  unlink(a), unlink(b), rmdir(d);
+  int ok = line(rename(a, b) < 0 && errno == ENOENT, "rename of a name that is not there: ENOENT");
+  int fd = open(a, O_CREAT | O_WRONLY, 0640);
+  ok = line(fd >= 0 && write(fd, "eins", 4) == 4 && close(fd) == 0, "a small file") && ok;
+  ok = line(rename(a, x) < 0 && errno == ENOENT, "into a folder that is not there: ENOENT") && ok;
+  ok = line(mkdir(d, 0755) == 0 && rename(a, d) < 0 && errno == EISDIR, "onto a folder: EISDIR") && ok;
+  ok = line(rename(d, a) < 0 && errno == ENOTDIR, "a folder onto a file: ENOTDIR") && ok;
+  ok = line(rename(a, a) == 0 && size_of(-1, a) == 4, "onto itself: nothing changes") && ok;
+  struct stat s;
+  ok = line(rename(a, b) == 0 && stat(b, &s) == 0 && s.st_size == 4 && (s.st_mode & 07777) == 0640,
+            "moved with its bytes and mode") && ok;
+  ok = line(stat(a, &s) < 0 && errno == ENOENT, "the old name is gone") && ok;
+  fd = open(a, O_CREAT | O_WRONLY, 0600);
+  ok = line(fd >= 0 && write(fd, "zweite", 6) == 6 && rename(a, b) == 0 && write(fd, "!", 1) == 1 && close(fd) == 0
+            && size_of(-1, b) == 7, "over a file, written on through the open descriptor") && ok;
+  unlink(b), rmdir(d);
+  return ok;
+}
+
+// A large file that is only read: what was opened stays what is read, also when the file is removed or
+// replaced meanwhile and another one is written (it gets the freed blocks first)
+#define HELD ((uint64_t)72 * MB)
+static int fill_with(const char *path, int c) {
+  static char b[1 << 20];
+  memset(b, c, sizeof b);
+  int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644), ok = fd >= 0;
+  for (uint64_t n = 0; ok && n < HELD; n += sizeof b) ok = write(fd, b, sizeof b) == (ssize_t)sizeof b;
+  return ok && fsync(fd) == 0 && close(fd) == 0;
+}
+static int all_is(int fd, int c) {
+  static unsigned char b[1 << 20];
+  for (uint64_t n = 0; n < HELD; n += sizeof b) {
+    if (pread(fd, b, sizeof b, (off_t)n) != (ssize_t)sizeof b) return 0;
+    for (size_t i = 0; i < sizeof b; i++) if (b[i] != c) return 0;
+  }
+  return 1;
+}
+static int do_held(const char *dir) {
+  char a[512], b[512];
+  snprintf(a, sizeof a, "%s/gelesen", dir);
+  snprintf(b, sizeof b, "%s/anderes", dir);
+  int ok = line(fill_with(a, 0x11), "a large file");
+  int fd = open(a, O_RDONLY);
+  ok = line(fd >= 0 && unlink(a) == 0 && fill_with(b, 0xEE) && all_is(fd, 0x11), "removed while it is read, another one written: the reader sees its own") && ok;
+  close(fd);
+  fd = open(b, O_RDONLY);
+  ok = line(fd >= 0 && fill_with(a, 0x22) && rename(a, b) == 0 && fill_with(a, 0x33) && all_is(fd, 0xEE), "replaced while it is read: the reader sees the old one") && ok;
+  int now = open(b, O_RDONLY);
+  ok = line(now >= 0 && all_is(now, 0x22), "who opens it now sees the new one") && ok;
+  close(fd), close(now), unlink(a), unlink(b);
+  return ok ? printf("GROSSDATEI: GEHALTEN OK\n"), 0 : 1;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
-  if (strcmp(argv[1], "write") == 0) return do_write(path);
+  if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
+  if (strcmp(argv[1], "held") == 0) return do_held(argv[2]);
+  if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);

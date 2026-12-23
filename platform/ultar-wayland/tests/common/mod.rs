@@ -11,9 +11,9 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 use ultar_compositor::backend::Headless;
-use ultar_compositor::{Compositor, Config, MonotonicClock};
+use ultar_compositor::{Compositor, Config, MonotonicClock, RightsTable};
 use ultar_hal::{InputDeviceId, InputEvent, InputEventKind, KeyState, PointerButton};
-use ultar_surface::proto::OutputId;
+use ultar_surface::proto::{OutputId, Rights};
 
 /// Screen size of the tests.
 pub const SCREEN: (u32, u32) = (1280, 800);
@@ -40,6 +40,19 @@ impl Harness {
             ..Config::default()
         };
         Harness::launch(name, program, env, config)
+    }
+
+    /// Same, for a compositor whose clients all hold `rights` (they run as this user).
+    pub fn start_rights(name: &str, program: &[&str], rights: Rights) -> Harness {
+        let mut table = RightsTable::default();
+        table.grant(rustix::process::getuid().as_raw(), rights);
+        let config = Config {
+            lang: ultar_ui::Lang::En,
+            cursor: false,
+            rights: table,
+            ..Config::default()
+        };
+        Harness::launch(name, program, &[], config)
     }
 
     /// Same, with the English layout first (typing ASCII into real apps).

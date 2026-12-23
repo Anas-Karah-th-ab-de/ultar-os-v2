@@ -6,15 +6,15 @@
 //!
 //! Every change is on the medium when the call returns (the device's write cache flushed), and
 //! the volume is marked clean again; a volume found dirty at the mount (a hard stop, a stick
-//! pulled out elsewhere) is repaired first. A file is written whole, as the ext4 writer does
-//! without its spool: one larger than the memory that may be asked for is refused, never cut.
+//! pulled out elsewhere) is repaired first. A file larger than the memory it may take is written
+//! piece by piece (`fs_piece.rs`), a large one read page by page (`bigfile.rs`).
 
 use super::{rd, DirEnt, Node};
 use crate::driver::BLOCK;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use ultar_fatw::{Dev, Error, ExFat, Fat};
+use ultar_fatw::{Dev, Error, ExFat, Fat, Reading};
 
 /// Sectors read or written at once.
 const RUN: u64 = 1024;
@@ -80,6 +80,10 @@ pub fn removable(disk: usize) -> bool {
 }
 
 impl Rw {
+    /// The block device this one lies on.
+    pub fn disk(&self) -> usize {
+        self.disk
+    }
     /// The writable FAT or exFAT volume at sector `start` of a removable `disk` (repaired first
     /// when it is marked dirty); the line for the log.
     pub fn probe(disk: usize, start: u64) -> Option<(Rw, &'static str, bool)> {
@@ -153,6 +157,33 @@ impl Rw {
         Some(data.map_or(Node::Dev(super::EIO_NODE), |d| Node::File(Arc::new(d))))
     }
 
+    /// Reads the file at `rel` from byte `at` on; the bytes read.
+    pub fn read_at(&self, rel: &str, at: u64, buf: &mut [u8]) -> Option<usize> {
+        let mut p = self.part();
+        match &self.vol {
+            Vol::Fat(f) => f.read_at(&mut p, rel, at, buf).ok(),
+            Vol::Exfat(x) => x.read_at(&mut p, rel, at, buf).ok(),
+        }
+    }
+
+    /// Opens the file at `rel` to be read as it is now, whatever happens to it (`bigfile.rs`).
+    pub fn read_open(&mut self, rel: &str) -> Option<Reading> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.read_open(p, rel),
+            Vol::Exfat(x) => x.read_open(p, rel),
+        })
+        .ok()
+    }
+
+    /// Reads it from byte `at` on; the bytes read.
+    pub fn read_held(&self, r: &Reading, at: u64, buf: &mut [u8]) -> Option<usize> {
+        let mut p = self.part();
+        match &self.vol {
+            Vol::Fat(f) => f.read_held(&mut p, r, at, buf).ok(),
+            Vol::Exfat(x) => x.read_held(&mut p, r, at, buf).ok(),
+        }
+    }
+
     fn run<T>(&mut self, f: impl FnOnce(&mut Vol, &mut Part) -> Result<T, Error>) -> Result<T, i64> {
         let mut p = self.part();
         f(&mut self.vol, &mut p).map_err(errno)
@@ -164,6 +195,72 @@ impl Rw {
         self.run(|v, p| match v {
             Vol::Fat(f) => f.write_file(p, rel, data, now),
             Vol::Exfat(x) => x.write_file(p, rel, data, now),
+        })
+    }
+
+    /// Starts a file written piece by piece (`fs_piece.rs`); its number.
+    pub fn grow_begin(&mut self) -> Result<u32, i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_begin(p),
+            Vol::Exfat(x) => x.grow_begin(p),
+        })
+    }
+
+    /// Opens the existing file at `rel` to grow; its number and size.
+    pub fn grow_open(&mut self, rel: &str) -> Result<(u32, u64), i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_open(p, rel),
+            Vol::Exfat(x) => x.grow_open(p, rel),
+        })
+    }
+
+    /// Appends to file number `id`.
+    pub fn grow(&mut self, id: u32, data: &[u8]) -> Result<(), i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_add(p, id, data),
+            Vol::Exfat(x) => x.grow_add(p, id, data),
+        })
+    }
+
+    /// Reads it from `at` on; the bytes read.
+    pub fn grow_read(&mut self, id: u32, at: u64, buf: &mut [u8]) -> Option<usize> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_read(p, id, at, buf),
+            Vol::Exfat(x) => x.grow_read(p, id, at, buf),
+        })
+        .ok()
+    }
+
+    /// Overwrites it from `at` on.
+    pub fn grow_over(&mut self, id: u32, at: u64, data: &[u8]) -> Result<(), i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_over(p, id, at, data),
+            Vol::Exfat(x) => x.grow_over(p, id, at, data),
+        })
+    }
+
+    /// Cuts it to `len` bytes.
+    pub fn grow_cut(&mut self, id: u32, len: u64) -> Result<(), i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_cut(p, id, len),
+            Vol::Exfat(x) => x.grow_cut(p, id, len),
+        })
+    }
+
+    /// It is complete: the content of `rel`.
+    pub fn grow_end(&mut self, id: u32, rel: &str) -> Result<(), i64> {
+        let now = crate::syscall::epoch_secs();
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_end(p, id, rel, now),
+            Vol::Exfat(x) => x.grow_end(p, id, rel, now),
+        })
+    }
+
+    /// It is given up.
+    pub fn grow_drop(&mut self, id: u32) -> Result<(), i64> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.grow_drop(p, id),
+            Vol::Exfat(x) => x.grow_drop(p, id),
         })
     }
 

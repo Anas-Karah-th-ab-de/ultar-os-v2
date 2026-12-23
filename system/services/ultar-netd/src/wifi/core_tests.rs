@@ -115,6 +115,37 @@ fn wpa2_handshake_installs_the_right_keys_and_opens_the_port() {
     );
 }
 
+/// The access point renews the pairwise key inside the connection (12.7.6.1): the new key is
+/// installed once, the connection stays, a group key after it comes under the new key.
+#[test]
+fn a_renewed_pairwise_key_is_installed_and_the_link_stays() {
+    let mut r = Rig::new("renew");
+    let joined = r.join("home", Some("correct horse battery"), true);
+    assert_eq!(joined, JoinOutcome::Connected);
+    r.run(500);
+    let before = r.air.lock().unwrap().keys.len();
+    r.air.lock().unwrap().renew([0x77; 32]);
+    let first = r.air.lock().unwrap().events.back().cloned().unwrap();
+    r.run(200);
+    {
+        let air = r.air.lock().unwrap();
+        assert!(air.done, "message 4 checked by the access point");
+        let tk = air.aps[0].ptk.as_ref().unwrap().tk().to_vec();
+        let new = (Some([2, 0, 0, 0, 0, 1]), 0, tk);
+        assert_eq!(air.keys[before..], [new], "the pairwise key alone");
+        assert_ne!(air.keys[0].2, air.keys[before].2);
+    }
+    // the first message again: a replay, nothing is installed
+    r.air.lock().unwrap().events.push_back(first);
+    r.run(200);
+    assert_eq!(r.air.lock().unwrap().keys.len(), before + 1);
+    r.air.lock().unwrap().rekey(&[0x99; 16]);
+    r.run(200);
+    let last = r.air.lock().unwrap().keys.last().cloned();
+    assert_eq!(last, Some((None, 2, vec![0x99; 16])));
+    assert_eq!(r.core.status().phase, WifiPhase::Connected);
+}
+
 #[test]
 fn wrong_password_unsupported_and_refusals() {
     let mut r = Rig::new("wrong");

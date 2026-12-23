@@ -127,6 +127,13 @@ Desktop und Telefon zeigen dafür zwei Knöpfe („Video ohne Ton“ = Nein, „
 CompactCameraMic). Die Einstellungen (`app.settings`) lesen die Liste mit `audio.mic_apps` und nehmen „Immer“ mit
 `audio.forget_mic` zurück; das beendet auch eine laufende Aufnahme (`end_revoked`).
 
+**Hauptschalter „Mikrofon“** (`privacy.microphone`, Einstellungen › Datenschutz, OFFEN-PLAN 11.12, seit 23.12.2026):
+aus heißt, niemand hört das Mikrofon – die Karte wird nicht gelesen, ein Strom, der nur aufnimmt, endet sofort und
+wird neu mit `Denied` abgewiesen, `audio.capture` und `audio.watch_level` antworten „nein“, `audio.prepare_mic` fragt
+niemanden. Ein Gespräch (Duplex) läuft weiter und sendet Stille. Wieder an gelten die Antworten der Person wie vorher;
+was die Karte inzwischen gesammelt hat, wird verworfen. Der gespeicherte Wert wird beim Start auf einem Hilfsfaden
+gelesen und bis zur ersten Antwort bei jedem Takt (5 s) erneut; bis dahin gilt „an“ (wie bei der Kamera).
+
 Die **Einstellung Mono** (`accessibility.mono_audio`) wirkt im Mischer von `audiod` (beide Kanäle in jeden
 Lautsprecher, für alle Ströme); `audiod` liest und abonniert sie über den Bus. Der Kernel-Schalter
 `/dev/ultar/pcm-mono` wird nicht benutzt.
@@ -304,6 +311,9 @@ Am 05.12.2026 nicht neu ausgeführt; Zahlen aus dem Baum gezählt.
   Einheitentests (Datei, „Dieses Mal“, Kennungen). `always_is_taken_back_in_settings_and_a_running_recording_ends`:
   Einstellungen sehen die Kamera in `audio.mic_apps`, `audio.forget_mic` beendet die laufende Aufnahme, die nächste
   fragt wieder; die Kamera selbst darf `audio.forget_mic` nicht rufen (Bus-Regel).
+* Hauptschalter: `tests/camera_mic_process.rs` (`the_privacy_switch_takes_the_microphone_from_every_app`,
+  `a_switch_stored_as_off_is_off_after_a_restart`), `src/engine_mic_tests.rs`
+  (`the_master_switch_ends_recordings_and_a_call_sends_silence`), Linux 23.12.2026.
 * Browser: der Test mit dem echten Servo-Host (`tests/browser_sound.rs`) ist mit dem Host am 21.12.2026 entfernt
   (Entscheidung des Inhabers: WPE ist die einzige Engine, OFFEN-PLAN 2.10); Ton des WPE-Hosts siehe
   `integration/wpe-engine.md`.

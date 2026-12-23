@@ -6,11 +6,11 @@
 
 use crate::jobs::{self, Ctx, Request};
 use crate::layout::{size_of, Layout};
-use crate::state::State;
+use crate::state::{AppRecord, State};
 use std::path::PathBuf;
 use ultar_bus::messages::foreign::{
-    Cameras, Changed, Failure, Inspect, InspectReply, Install, InstallFrom, InstallOutcome,
-    InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
+    Cameras, Changed, Choices, Failure, Inspect, InspectReply, Install, InstallFrom,
+    InstallOutcome, InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
     RuntimeStateReply, RuntimeUpdate, SetChoices, Source, Step, SERVICE,
 };
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};
@@ -18,6 +18,9 @@ use ultar_service::log::{Level, Record};
 use ultar_svckit::{Bus, Service};
 
 mod android;
+
+/// What an installation runs on a worker thread.
+type Work = fn(&Ctx, &Client, &State, &Request) -> Result<Option<Vec<AppRecord>>, Failure>;
 
 /// The service.
 pub struct ForeignService {
@@ -159,12 +162,10 @@ impl ForeignService {
         }
         let path = match install.from {
             InstallFrom::File(path) if crate::detect::path_ok(&path) => path,
-            InstallFrom::File(_) => return InstallOutcome::Invalid,
-            // packages of the sources need the network, which the installation cell gets
-            // only with the kernel's barrier (stage P0, docs/FREMD-APPS.md)
-            InstallFrom::Archive(name) => {
-                return self.fail_now(&name, Failure::Network, bus);
+            InstallFrom::Archive(name) if crate::desktop::package_name_ok(&name) => {
+                return self.install_job(name, install.choices, caller, bus, jobs::install_archive);
             }
+            _ => return InstallOutcome::Invalid,
         };
         let windows = match crate::detect::open_source(&self.ctx.sources, &path).map(|o| o.source) {
             Ok(Source::Deb) => false,
@@ -173,20 +174,33 @@ impl ForeignService {
             Ok(Source::Unknown) | Err(_) => return InstallOutcome::Invalid,
             Ok(_) => return InstallOutcome::NotAvailable,
         };
+        let work = if windows {
+            crate::windows::install
+        } else {
+            jobs::install_file
+        };
+        self.install_job(path, install.choices, caller, bus, work)
+    }
+
+    /// `work` for `path` (a file, or a package's name) on a worker thread.
+    fn install_job(
+        &mut self,
+        path: String,
+        choices: Choices,
+        caller: String,
+        bus: &Bus<'_, Self>,
+        work: Work,
+    ) -> InstallOutcome {
         let job = self.job_id();
         let (ctx, state) = (self.ctx.clone(), self.state.clone());
         let request = Request {
             job,
             caller,
             path,
-            choices: install.choices,
+            choices,
         };
         self.busy = bus.later(move |client| {
-            let result = if windows {
-                crate::windows::install(&ctx, client, &state, &request)
-            } else {
-                jobs::install_file(&ctx, client, &state, &request)
-            };
+            let result = work(&ctx, client, &state, &request);
             Box::new(move |s: &mut ForeignService, bus| s.finished(job, result, bus))
         });
         if self.busy {
@@ -194,21 +208,6 @@ impl ForeignService {
         } else {
             InstallOutcome::Busy
         }
-    }
-
-    /// A job that cannot start: its end is published at once.
-    fn fail_now(&mut self, name: &str, failure: Failure, bus: &Bus<'_, Self>) -> InstallOutcome {
-        if !crate::desktop::package_name_ok(name) {
-            return InstallOutcome::Invalid;
-        }
-        let job = self.job_id();
-        bus.publish(&ultar_bus::messages::foreign::Progress {
-            job,
-            step: Step::Failed(failure),
-            percent: 100,
-            apps: Vec::new(),
-        });
-        InstallOutcome::Started(job)
     }
 
     fn finished(
@@ -462,8 +461,8 @@ impl Service for ForeignService {
                 answer::<RuntimeState>(request, |_| reply);
             }
             m if m == RuntimeUpdate::METHOD => {
-                // a signed component on a drive or in the areas (the Store's downloads);
-                // without one, the area's sources would need the network (see `install`)
+                // a signed component on a drive or in the areas (the Store's downloads); without
+                // one, or with programs of the person in the area, the packages of its sources
                 answer::<RuntimeUpdate>(request, |u| InstallReply {
                     outcome: self.runtime_update(u, caller, bus),
                 });

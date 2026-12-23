@@ -116,6 +116,8 @@ fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 # the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
 [ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
+# ... and never the kernel of the test image with its console (feature konsole, OFFEN-PLAN 3.7c)
+[ -n "$TREE_ONLY" ] || bash tools/release/check-kern-konsole.sh "$KERNEL" || fail "kernel built with the console"
 if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$KERNEL" || fail "kernel built with verity-labor"
   # no GPL-2.0 code in a kernel that is given to others (DisplayLink driver, cargo feature displaylink)
@@ -279,7 +281,7 @@ mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/
 # the licence texts of the parts of others (crates, fonts, models …): their licences want them in every copy.
 # LICENCE_TEXTS=1 (release builds) makes a failure stop the build; by default it is said aloud.
 if ! python3 tools/ci/lieferkette.py --lizenztexte "$R/usr/share/ultar/lizenzen" >"$W/lizenztexte.log" 2>&1; then
-  tail -5 "$W/lizenztexte.log"
+  tail -20 "$W/lizenztexte.log"
   [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence texts (tools/ci/lieferkette.py --lizenztexte)"
   echo "MAKE-VMWARE: WARNUNG: Lizenztexte der fremden Bestandteile fehlen im Abbild"
 fi

@@ -160,6 +160,13 @@ impl Drives {
         names
     }
 
+    /// The kernel's own drives that were unmounted and are still put in, by the names of
+    /// [`Drives::kernel_mounts`]; `None`: a kernel that does not say so.
+    pub fn kernel_ejected(&self) -> Option<Vec<String>> {
+        let text = std::fs::read_to_string(self.root.join("proc/ultar/ausgeworfen")).ok()?;
+        Some(text.lines().map(str::to_owned).collect())
+    }
+
     /// [`Block::kernel_mounts`] with whether the kernel mounted each writable (`rw` in its
     /// mount table: a removable drive under the Ultar kernel, OFFEN-PLAN 9.9d).
     pub fn kernel_mount_modes(&self) -> Vec<(String, bool)> {
@@ -241,6 +248,23 @@ impl Drives {
         .map_err(|e| match e {
             rustix::io::Errno::PERM | rustix::io::Errno::ACCESS => HalError::PermissionDenied,
             rustix::io::Errno::NODEV | rustix::io::Errno::NOSYS => HalError::NotSupported,
+            rustix::io::Errno::BUSY => HalError::Busy,
+            other => HalError::Io(other.raw_os_error()),
+        })
+    }
+
+    /// Asks the Ultar kernel to mount its own drive `/media/<name>` again after it was unmounted
+    /// (`mount none /media/<name>`: place, type and options are the kernel's). `NotSupported`: no
+    /// such drive is put in.
+    pub fn mount_by_kernel(&self, name: &str) -> HalResult<()> {
+        use rustix::mount::{mount, MountFlags};
+        if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+            return Err(HalError::InvalidArgument);
+        }
+        let target = self.root.join("media").join(name);
+        mount(c"none", &target, c"none", MountFlags::empty(), c"").map_err(|e| match e {
+            rustix::io::Errno::NODEV | rustix::io::Errno::NOENT => HalError::NotSupported,
+            rustix::io::Errno::PERM => HalError::PermissionDenied,
             rustix::io::Errno::BUSY => HalError::Busy,
             other => HalError::Io(other.raw_os_error()),
         })

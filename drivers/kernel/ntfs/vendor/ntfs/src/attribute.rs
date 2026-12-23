@@ -317,6 +317,15 @@ impl<'n, 'f> NtfsAttribute<'n, 'f> {
         Ok((data, position))
     }
 
+    /// Ultar: bytes of a non-resident value that were ever written; what lies behind reads as zeros.
+    pub fn initialized_size(&self) -> u64 {
+        if self.is_resident() {
+            return self.value_length();
+        }
+        let start = self.offset + offset_of!(NtfsNonResidentAttributeHeader, initialized_size);
+        LittleEndian::read_u64(&self.file.record_data()[start..])
+    }
+
     fn non_resident_value_data_size(&self) -> u64 {
         debug_assert!(!self.is_resident());
         let start = self.offset + offset_of!(NtfsNonResidentAttributeHeader, data_size);
@@ -520,8 +529,6 @@ impl<'n, 'f> NtfsAttribute<'n, 'f> {
                 self.file.ntfs(),
                 fs,
                 list_entries.clone(),
-                self.instance(),
-                self.ty()?,
                 data_size,
             )?;
             Ok(NtfsAttributeValue::AttributeListNonResident(value))
@@ -558,7 +565,6 @@ impl<'n, 'f> NtfsAttribute<'n, 'f> {
 pub struct NtfsAttributes<'n, 'f> {
     raw_iter: NtfsAttributesRaw<'n, 'f>,
     list_entries: Option<NtfsAttributeListEntries<'n, 'f>>,
-    list_skip_info: Option<(u16, NtfsAttributeType)>,
 }
 
 impl<'n, 'f> NtfsAttributes<'n, 'f> {
@@ -566,7 +572,6 @@ impl<'n, 'f> NtfsAttributes<'n, 'f> {
         Self {
             raw_iter: NtfsAttributesRaw::new(file),
             list_entries: None,
-            list_skip_info: None,
         }
     }
 
@@ -600,24 +605,37 @@ impl<'n, 'f> NtfsAttributes<'n, 'f> {
                         Some(Err(e)) => return Some(Err(e)),
                         None => break,
                     };
-                    let entry_instance = entry.instance();
                     let entry_record_number = entry.base_file_reference().file_record_number();
-                    let entry_ty = iter_try!(entry.ty());
 
                     // Ignore all Attribute List entries that just repeat attributes of the raw iterator.
+                    // Ultar: except one that is continued in other File Records - the raw iterator would give
+                    // only its first part, and its other parts were returned as attributes of their own
+                    // (a strongly fragmented file read as empty). It comes once more, alone, from the raw
+                    // iterator later; whoever looks for an attribute takes the first.
                     if entry_record_number == self.raw_iter.file.file_record_number() {
-                        continue;
+                        let mut following = attribute_list_entries.clone();
+                        let continued = match following.next(fs) {
+                            Some(next) => iter_try!(next).continues(&entry),
+                            None => false,
+                        };
+                        if entry.lowest_vcn().value() != 0 || !continued {
+                            continue;
+                        }
+                        let attribute = iter_try!(entry.to_attribute(self.raw_iter.file));
+                        return Some(Ok(NtfsAttributeItem {
+                            attribute_file: self.raw_iter.file,
+                            attribute_value_file: None,
+                            attribute_offset: attribute.offset(),
+                            list_entries: Some(attribute_list_entries_clone),
+                        }));
                     }
 
                     // Ignore all Attribute List entries that are connected attributes of a previous one.
-                    if let Some((skip_instance, skip_ty)) = self.list_skip_info {
-                        if entry_instance == skip_instance && entry_ty == skip_ty {
-                            continue;
-                        }
+                    if entry.lowest_vcn().value() != 0 {
+                        continue;
                     }
 
                     // We found an attribute that we want to return.
-                    self.list_skip_info = None;
 
                     let ntfs = self.raw_iter.file.ntfs();
                     let entry_file = iter_try!(entry.to_file(ntfs, fs));
@@ -627,7 +645,6 @@ impl<'n, 'f> NtfsAttributes<'n, 'f> {
                     let mut list_entries = None;
                     if !entry_attribute.is_resident() {
                         list_entries = Some(attribute_list_entries_clone);
-                        self.list_skip_info = Some((entry_instance, entry_ty));
                     }
 
                     let item = NtfsAttributeItem {

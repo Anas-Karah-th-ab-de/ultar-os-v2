@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -96,8 +96,9 @@ zellbind: zellbind.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 
 # what programs of other systems need: exec signal reset, rmdir/unlink, close_range, fchdir, pseudo-terminals (tools/kern-test/fremd-kern.sh)
+# position independent as the Android runtime: a fixed program keeps the first low window for its break (heap check)
 fremdtest: fremdtest.c
-	gcc -O2 -Wall -Wextra -static -o $@ $<
+	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
 
 # what Wine and other programs need: mmap placement, waitid, GS base, sigaltstack, fault siginfo, MAP_SHARED files (tools/kern-test/wine-kern.sh)
 winetest: winetest.c
@@ -120,8 +121,8 @@ stapeltest: stapeltest.c
 # address-space layout randomisation: program, stack, mmap and heap differ at every start (tools/kern-test/ci.sh)
 aslrtest: aslrtest.c
 	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
-fdtest: fdtest.c
-	gcc -O2 -Wall -Wextra -static -o $@ $<
+fdtest: fdtest.c fdtest-absender.c fdtest.h
+	gcc -O2 -Wall -Wextra -static -o $@ fdtest.c fdtest-absender.c
 
 # developer loop on a real machine: restart into the same boot entry (tools/kern-test/s3dev.sh)
 neustart-ultar: neustart-ultar.c
@@ -149,4 +150,7 @@ ersatzbild: ersatzbild.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # load for a long time while memory, sockets, processes and descriptors are watched (tools/kern-test/dauerlast.sh)
 dauerlast: dauerlast.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# a session whose PID 1 dies while its children live (konsole-zu.sh)
+sitzungstest: sitzungstest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<

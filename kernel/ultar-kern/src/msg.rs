@@ -7,6 +7,14 @@ pub const EXT4_NO_SPACE: &str = "Datenträger voll";
 pub const EXT4_NO_DIR: &str = "Verzeichnis fehlt";
 /// The place a new entry belongs to is not a directory (the caller maps it to `ENOTDIR`).
 pub const EXT4_NOT_DIR: &str = "kein Verzeichnis";
+/// ext4: the entry is not there.
+pub const EXT4_NOT_FOUND: &str = "nicht gefunden";
+/// ext4: the entry exists.
+pub const EXT4_EXISTS: &str = "existiert";
+/// ext4: a directory where a file is meant.
+pub const EXT4_IS_DIR: &str = "ist ein Verzeichnis";
+/// ext4: a directory with entries.
+pub const EXT4_NOT_EMPTY: &str = "Verzeichnis nicht leer";
 /// A file whose blocks need more extent leaves than the writer builds.
 pub const EXT4_FRAGMENTED: &str = "Datei zu zerstückelt";
 /// Inline data (EXT4_INLINE_DATA_FL) is read, never written.
@@ -21,6 +29,31 @@ pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
 pub const EXT4_READ: &str = "Lesefehler";
 /// A new name in an encrypted directory (the writer does not encrypt names).
 pub const EXT4_ENCRYPTED: &str = "verschlüsseltes Verzeichnis";
+/// The journal of an ext4 cannot be used and holds changes: the file system stays read-only.
+pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nicht verwendbar ({why}) – nur lesen")
+}
+/// After a power cut: the committed changes were brought to their places.
+pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nachgeholt ({blocks} Blöcke)")
+}
+/// A write to the journal failed: no change is made any more.
+pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nicht schreibbar – ab jetzt nur lesen")
+}
+/// The session is not running: what the keys do (also on the serial line, `startseite::ende`).
+pub const SESSION_END_KEYS: &str = "[sitzung] keine Sitzung: 1 = neu starten, 2 = ausschalten";
+/// PID 1 ended while its services still ran: they are ended too, the session starts again.
+pub const SESSION_INIT_GONE: &str = "[sitzung] PID 1 ist beendet: die übrigen Prozesse der Sitzung werden beendet";
+/// The session ended: it starts again, `n` of at most `max` times in a row.
+pub fn session_again(n: u32, max: u32) -> alloc::string::String {
+    alloc::format!("[sitzung] beendet: Neustart der Sitzung {n} von {max}")
+}
+/// The session ended too often in a row: the kernel stops starting it.
+pub fn session_given_up(max: u32) -> alloc::string::String {
+    alloc::format!("[sitzung] nach {max} Neustarts wieder beendet: kein weiterer Versuch")
+}
+
 /// Boot line: the second low window belongs to processes.
 pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.
@@ -123,3 +156,10 @@ pub fn probe_caught(what: &str, addr: u64, err: u64) -> alloc::string::String {
 pub fn probe_missing(what: &str) -> alloc::string::String {
     alloc::format!("[schutz] {what} UNGESCHUETZT: der kern erreichte eine benutzerseite ohne fehler")
 }
+
+/// The developer access is up: port, process, its user and the ids its rights reach (`ssh-e2e.sh` reads this line).
+pub fn ssh_open(port: u16, pid: u64, user: u32, window: (u32, u32)) -> alloc::string::String {
+    alloc::format!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid} als Nutzer {user}, Kennungsfenster {}-{}", window.0, window.1)
+}
+/// No network card has a driver.
+pub const NO_NIC: &str = "[netz] kein Netzwerkgerät mit Treiber";

@@ -10,6 +10,7 @@
 //! phone's sheet ([`crate::dialog`]).
 
 use super::dialog_bus::{reply, DialogLink};
+use super::shown::Shown;
 use super::{now_ms, screen_size, Options, ProgramError};
 use crate::dialog::{self, Choice, DialogBuilt, DialogClick};
 use std::collections::BTreeMap;
@@ -35,7 +36,7 @@ type Signature = (u64, u64, bool, u64);
 
 /// The running dialog program.
 pub struct DialogProgram {
-    host: Host<Ui>,
+    host: Host<Shown>,
     /// The questions (tests).
     pub dialogs: Dialogs,
     env: PaintEnv,
@@ -275,6 +276,7 @@ impl DialogProgram {
         let Some(built) = dialog::build(&mut ui, &self.dialogs, now)? else {
             return Ok(());
         };
+        let ui = Shown::dialog(ui, &built);
         self.built = built;
         match same {
             Some((surface, _)) => self.host.replace(surface, ui, None),

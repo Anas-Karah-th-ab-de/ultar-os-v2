@@ -342,7 +342,7 @@ fn the_bluetooth_page_follows_a_scan_and_says_when_nothing_was_found() {
 
     // scanning, nothing yet: busy bar and "searching"
     h.shell.d.svc.bluetooth.as_mut().unwrap().scanning = true;
-    h.shell.d.svc.bt_searched = true;
+    h.shell.d.svc.bt_found.searched = true;
     h.apply(Outcome::surfaces());
     let text = popup_widgets(&h);
     assert!(text.contains("Progress"), "busy bar while scanning");

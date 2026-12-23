@@ -239,3 +239,13 @@ pub fn put(app: &mut SheetApp, r: u32, c: u32, text: &str) {
     type_text(app, text);
     plain(app, Key::Enter);
 }
+
+/// Waits until the workbook the picker handed over has been read.
+pub fn picked(app: &mut SheetApp) {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while matches!(app.state(), ultar_sheet::app::State::Loading(_)) {
+        assert!(std::time::Instant::now() < end, "still being read");
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        app.take_picked().unwrap();
+    }
+}

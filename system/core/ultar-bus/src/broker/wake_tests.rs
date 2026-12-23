@@ -203,7 +203,7 @@ fn only_a_permitted_call_wakes_and_only_the_service_manager_answers() {
 #[test]
 fn waiting_is_bounded_in_number_time_and_by_the_caller_staying() {
     let mut bench = Bench::new(Policy::allow_all());
-    bench.config.max_held = 2;
+    bench.config.max_held.calls = 2;
     bench.config.wake_wait = Duration::from_millis(30);
     bench.call(1, "ocr");
     bench.call(2, "ocr");

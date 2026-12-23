@@ -40,9 +40,10 @@ trap cleanup EXIT
 # laboratory kernel of the verified start (trusts the development key the images are signed with); a short trial
 # deadline and watchdog time-out so that the hang of D is ended within minutes (bootslot.rs, wachhund.rs)
 export ULTAR_PROBE_S=${ULTAR_PROBE_S:-200} ULTAR_WDT_S=${ULTAR_WDT_S:-20}
-KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 \
+# ... with the console of the kernel tests, through which the gate drives the installed system (feature konsole)
+KERN_KONSOLE=1 KERN_FEATURES=verity-labor env -u CARGO_TARGET_DIR bash scripts/build-kern.sh >"$W/build-kern.log" 2>&1 \
   || { tail -20 "$W/build-kern.log"; echo "AB-TEST: FEHLER (kernel build)"; exit 1; }
-KERN=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
+KERN=kernel/ultar-kern/target/konsole/ultar-kern.efi
 cp "$KERN" "$W/kernel.efi"
 # The broken release: a copy of the kernel source with one panic right after the clock is set up
 # (the product source has no such hook)
@@ -62,7 +63,9 @@ copy_kept kernel/ultar-kern "$KP/kernel/ultar-kern"
 cp -a assets/fonts assets/brand "$KP/assets/"   # the kernel draws the brand mark (ultar-brand, feature bitmaps)
 # every path dependency of the kernel, read from its manifest (a new one - the Intel GT and NPU
 # drivers - was missing from a fixed list: the copy did not build and the gate ended without a word)
-for dep in $(sed -n 's/.*path = "\.\.\/\.\.\/\([^"]*\)".*/\1/p' kernel/ultar-kern/Cargo.toml); do
+# and of the loader, whose library the kernel uses (kernel/ultar-loader)
+copy_kept kernel/ultar-loader "$KP/kernel/ultar-loader"
+for dep in $(sed -n 's/.*path = "\.\.\/\.\.\/\([^"]*\)".*/\1/p' kernel/ultar-kern/Cargo.toml kernel/ultar-loader/Cargo.toml | sort -u); do
   copy_kept "$dep" "$KP/$dep"
 done
 # files the dependencies build in (ultar-verity: the release key and the development key)
@@ -183,8 +186,8 @@ offline_root=/media
 reserve_mib=1
 health_service=none
 CONF
-  # the gate drives the installed system through the kernel console; an installed system offers it only
-  # with developer access (shell::console_open, tools/kern-test/konsole-zu.sh)
+  # the gate drives the installed system through the test kernel's console; on an installed system that is open
+  # only with developer access (shell::console_open, tools/kern-test/konsole-zu.sh)
   printf '# developer access on (test system)\n' > "$R/etc/ultar/entwickler"
   # a file the gate changes on the disk to see EIO (64 KiB of a pattern it finds again)
   python3 -c "import sys; sys.stdout.write('VERITY-PROBE-$1 ' * 4096)" > "$R/verity-probe"

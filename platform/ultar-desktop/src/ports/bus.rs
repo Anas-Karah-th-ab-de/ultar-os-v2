@@ -1,14 +1,13 @@
 //! The ports over `ultar-bus`.
 
-use super::{AuthPort, LauncherPort, LockPort, PortError, SettingsPort};
+use super::{AuthPort, DisplayPort, LauncherPort, LockPort, PortError, SettingsPort};
 use crate::shell::Opening;
 use std::time::Duration;
 use ultar_bus::messages::auth::{self, Method, Outcome as AuthOutcome, Secret, UserInfo};
+use ultar_bus::messages::display_service::{Apply, Change, Projection};
 use ultar_bus::messages::launcher::{List, Resolve, Role, Start, Stop};
 use ultar_bus::messages::lock::Lock;
-use ultar_bus::messages::settings::{
-    Confirm, DisplayDescriptor, Get, Revert, Set, SetDisplays, SettingValue,
-};
+use ultar_bus::messages::settings::{Confirm, Get, Revert, Set, SettingValue};
 use ultar_bus::messages::shell::ShellWindows;
 use ultar_bus::{BusError, Client, ErrorCode};
 use ultar_surface::proto::{ShellWindow, WindowState};
@@ -97,16 +96,15 @@ impl SettingsPort for BusPorts {
             .map_err(port_error)?;
         Ok(())
     }
+}
 
-    fn set_displays(&self, displays: &[DisplayDescriptor]) -> Result<Vec<String>, PortError> {
-        let request = SetDisplays {
-            displays: displays.to_vec(),
-        };
-        let reply = self
-            .client
-            .call(&request, CALL_TIMEOUT)
+impl DisplayPort for BusPorts {
+    fn project(&self, how: Projection) -> Result<(), PortError> {
+        let change = Change::Projection(how);
+        self.client
+            .call(&Apply { change }, CALL_TIMEOUT)
             .map_err(port_error)?;
-        Ok(reply.ids)
+        Ok(())
     }
 }
 

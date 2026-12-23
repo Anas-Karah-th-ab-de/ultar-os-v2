@@ -24,6 +24,10 @@ pub trait Anzeige: Send {
     fn modi(&self) -> Vec<(u32, u32)>;
     /// Auflösung einstellen, liefert den neuen Bildspeicher
     fn setzen(&mut self, w: u32, h: u32) -> Result<Framebuffer, String>;
+    /// Lage eines festen Bildspeichers (der Firmware)
+    fn speicher(&self) -> Option<u64> {
+        None
+    }
     /// Die Konsole zeichnet jetzt in den neuen Bildspeicher: der alte darf freigegeben werden
     fn umgeschaltet(&mut self) {}
     /// Modes with refresh rate (width, height, mHz; 0 = not known), preferred first
@@ -60,6 +64,9 @@ impl Anzeige for Gop {
     }
     fn modi(&self) -> Vec<(u32, u32)> {
         alloc::vec![(self.fb.width, self.fb.height)]
+    }
+    fn speicher(&self) -> Option<u64> {
+        Some(self.fb.base)
     }
     fn setzen(&mut self, w: u32, h: u32) -> Result<Framebuffer, String> {
         if (w, h) == (self.fb.width, self.fb.height) {
@@ -110,7 +117,26 @@ impl Anzeige for Ersatz {
 
 /// Nach dem Binden der Treiber: hat weder die Firmware noch ein Treiber ein Bild, die Ersatzanzeige einrichten.
 pub fn ersatz_einrichten() {
-    if crate::console::framebuffer().is_some() {
+    if crate::console::framebuffer().is_none() {
+        ersatz_zeigen();
+    }
+}
+
+/// Die Ersatzanzeige wird die aktive Anzeige, Konsole und `/dev/fb0` gehen auf sie über.
+fn ersatz_zeigen() {
+    // schon einmal eingerichtet: derselbe Speicher (er wird nie freigegeben)
+    let alt = {
+        let mut g = ANZEIGEN.lock();
+        g.iter().position(|a| a.name() == ERSATZ).map(|i| {
+            let a = g.remove(i);
+            g.push(a);
+        })
+    };
+    if alt.is_some() {
+        let base = ERSATZ_BASIS.load(core::sync::atomic::Ordering::SeqCst);
+        let (w, h) = ANZEIGEN.lock().last().and_then(|a| a.modi().first().copied()).unwrap_or(ERSATZ_GROESSEN[0]);
+        crate::console::screen_init(Some(Framebuffer { base, width: w, height: h, stride: w, bgr: true }));
+        crate::kprintln!("[anzeige] kein Bildschirm: Ersatzanzeige {w}x{h} im Speicher (/dev/fb0), bis einer da ist");
         return;
     }
     for (w, h) in ERSATZ_GROESSEN {
@@ -186,6 +212,18 @@ fn bild_wechseln(fb: Framebuffer) {
         let vars = [("DEVNAME", String::from("fb0")), ("MAJOR", String::from("29")), ("MINOR", String::from("0"))];
         crate::devices::events::emit("change", "/devices/virtual/graphics/fb0", "graphics", &vars);
     });
+}
+
+/// Der Treiber `name` wird von seinem Gerät genommen (`devices::unbind`): seine Anzeige geht, und solange `/dev/fb0` auf
+/// seinen Bildspeicher `base` oder in ein Fenster des Geräts `d` zeigte, gilt die Ersatzanzeige – nicht der Bildspeicher der Firmware, der in einem Fenster
+/// desselben Geräts liegen kann, das gleich zugeht. Vorher ist geprüft, dass kein Programm ihn benutzt ([`belegt`]).
+pub fn abmelden(name: &str, base: u64, d: &crate::pci::PciDev) {
+    let weg = |b: u64| b == base || d.bars.iter().flatten().any(|x| !x.io && b >= x.addr && b < x.addr + x.size);
+    ANZEIGEN.lock().retain(|a| a.name() != name && !a.speicher().is_some_and(weg));
+    if crate::console::framebuffer().is_none_or(|f| weg(f.base)) {
+        ersatz_zeigen();
+    }
+    crate::kprintln!("[anzeige] {name} abgemeldet");
 }
 
 /// Eigener Anzeigetreiber meldet sich an; er übernimmt das Umschalten (die Firmware-Anzeige bleibt als Rückfall)

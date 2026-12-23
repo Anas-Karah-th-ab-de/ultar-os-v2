@@ -20,6 +20,7 @@ fail=0
 grep -aq "GROWTEST: ALLES OK" "$W/log" || { echo "FAIL  GROWTEST"; grep -a "FEHLER\|ok  " "$W/log" | tail -8; fail=1; }
 grep -aqiE "kernel panic|PANIK" "$W/log" && { echo "FAIL  kernel panic"; fail=1; }
 dd if="$W/disk.img" of="$W/fs.img" bs=512 skip=2048 count=$(( $(stat -c %s "$W/fs.img") / 512 )) conv=notrunc status=none
+e2fsck -y -E journal_only "$W/fs.img" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
 e2fsck -fn "$W/fs.img" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the kernel wrote"; e2fsck -fn "$W/fs.img" 2>&1 | tail -12; fail=1; }
 debugfs -R "stat /gross" "$W/fs.img" 2>/dev/null | grep -q "Size: 62914560" || { echo "FAIL  /gross incomplete"; fail=1; }
 debugfs -R "cat /n399" "$W/fs.img" 2>/dev/null | grep -q "datei 399" || { echo "FAIL  /n399 missing"; fail=1; }

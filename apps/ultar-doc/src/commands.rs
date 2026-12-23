@@ -13,6 +13,7 @@ pub enum Cmd {
     New,
     Save,
     SaveAs,
+    Open,
     Undo,
     Redo,
     Bold,
@@ -60,7 +61,7 @@ pub enum Cmd {
 use Cmd::*;
 
 /// All commands in tool bar order.
-pub const ALL: [Cmd; 45] = [
+pub const ALL: [Cmd; 46] = [
     New,
     Save,
     Undo,
@@ -92,6 +93,7 @@ pub const ALL: [Cmd; 45] = [
     ZoomIn,
     ZoomOut,
     PageToggle,
+    Open,
     SaveAs,
     Table,
     RowAdd,
@@ -172,6 +174,7 @@ pub fn key(cmd: Cmd) -> &'static str {
         New => "doc.new",
         Save => "doc.save",
         SaveAs => "doc.saveas",
+        Open => "doc.open",
         Undo => "doc.undo",
         Redo => "doc.redo",
         Bold => "doc.bold",
@@ -275,6 +278,7 @@ impl App {
         match cmd {
             New => return self.new_doc(),
             Save => return self.save(Then::Stay),
+            Open => return self.open_other(),
             SaveAs => return self.ask_file(Then::Stay, Purpose::Save),
             Find => return self.ask_for(Ask::Find),
             Pdf => return self.ask_file(Then::Stay, Purpose::Pdf),

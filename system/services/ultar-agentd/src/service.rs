@@ -7,7 +7,7 @@ use crate::flows::{self, Store};
 use crate::memory::Book;
 use crate::tools::{self, Limits};
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -23,6 +23,7 @@ use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::mesh::MeshState;
 use ultar_bus::messages::mesh_model::{Lender, Models};
 use ultar_bus::messages::notify::Posted;
+use ultar_bus::messages::session::SessionState;
 use ultar_bus::messages::settings::{Changed, Get, Set, SettingValue};
 use ultar_bus::messages::volumes::VolumesState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Text, TextArg, Topic};
@@ -45,9 +46,15 @@ mod asking;
 #[path = "service_flows.rs"]
 mod flows_side;
 
+// another person is in front (OFFEN-PLAN 5.3a)
+#[path = "service_person.rs"]
+mod person_side;
+
 /// The helper service.
 #[derive(Default)]
 pub struct AgentService {
+    /// Whose helper it is right now.
+    front: Front,
     local: LlmState,
     cloud: CloudState,
     mesh: Paired,
@@ -60,9 +67,7 @@ pub struct AgentService {
     limits: Limits,
     reach: Option<Reach>,
     log: Log,
-    /// The settings service told what the person allowed.
-    settings_known: bool,
-    /// What is kept for the person (nothing without a folder).
+    /// What is kept for the person in front (nothing without a folder or a person).
     kept: Option<Kept>,
     /// The person's time zone (`datetime.timezone.name`; UTC until known).
     zone: String,
@@ -70,6 +75,19 @@ pub struct AgentService {
     triggers: flows_side::Triggers,
     /// The audit log, whether the session is locked, and what can be taken back.
     guard: guard::Guard,
+}
+
+/// The person in front, and the folder of what is kept for each.
+#[derive(Default)]
+struct Front {
+    /// The helper's own folder; what it keeps lies there in one folder per person.
+    dir: Option<PathBuf>,
+    /// The person in front (`session.state`; `None`: nobody, or not told yet).
+    person: Option<String>,
+    /// Counts the persons who came to the front: settings read for an earlier one are dropped.
+    era: u64,
+    /// The settings service told what this person allowed.
+    settings_known: bool,
 }
 
 /// The person's other devices.
@@ -123,7 +141,7 @@ fn now() -> u64 {
 }
 
 impl AgentService {
-    /// The helper; what it did is kept in `dir` (nowhere when `None`).
+    /// The helper; what it keeps lies in `dir`, per person (nowhere when `None`).
     pub fn new(dir: Option<&Path>) -> Self {
         Self::with_audit(dir, Audit::missing())
     }
@@ -132,11 +150,10 @@ impl AgentService {
     pub fn with_audit(dir: Option<&Path>, audit: Audit) -> Self {
         Self {
             guard: guard::Guard::new(audit),
-            log: Log::open(dir),
-            kept: dir.map(|dir| Kept {
-                flows: Store::open(dir),
-                memory: Book::open(dir),
-            }),
+            front: Front {
+                dir: dir.map(Path::to_owned),
+                ..Front::default()
+            },
             // Acting is off until the person switched it on (`assistant.act`); seeing the
             // screen is off until the person allowed it (`assistant.see_screen`).
             limits: Limits {
@@ -194,10 +211,12 @@ impl AgentService {
     /// answered). Until then the helper only looks: it never acts on a guess of what the
     /// person allowed.
     fn read_settings(&self, bus: &Bus<'_, Self>) {
-        if self.settings_known {
+        if self.front.settings_known {
             return;
         }
-        let _ = bus.later(|client| {
+        // incognito is not read at the start: it is switched off (`reset_incognito`)
+        let (era, hidden) = (self.front.era, self.incognito.reset);
+        let _ = bus.later(move |client| {
             let mut keys: Vec<String> = Area::ALL.into_iter().filter_map(Area::setting).collect();
             keys.extend([
                 HISTORY_KEY.to_owned(),
@@ -206,17 +225,24 @@ impl AgentService {
                 CHECK_LINKS_KEY.to_owned(),
                 ZONE_KEY.to_owned(),
             ]);
-            // incognito is not read at the start: it is switched off (`reset_incognito`)
+            if hidden {
+                keys.push(INCOGNITO_KEY.to_owned());
+            }
             let mut answered = false;
             let mut values: Vec<(String, SettingValue)> = Vec::new();
             for key in keys {
                 if let Ok(reply) = client.call(&Get { key: key.clone() }, CALL_TIME) {
                     answered = true;
-                    values.extend(reply.value.map(|value| (key, value)));
+                    // (a value nobody set ends "nothing is written down" of `follow_person`)
+                    let shown = (key == INCOGNITO_KEY).then_some(SettingValue::Flag(false));
+                    values.extend(reply.value.or(shown).map(|value| (key, value)));
                 }
             }
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.settings_known |= answered;
+                if service.front.era != era {
+                    return; // the settings of the person before
+                }
+                service.front.settings_known |= answered;
                 for (key, value) in &values {
                     service.setting(key, value, bus);
                 }
@@ -368,7 +394,8 @@ impl AgentService {
 
     /// Incognito never survives a start: the setting goes off once the settings service is there.
     fn reset_incognito(&mut self, bus: &Bus<'_, Self>) {
-        if self.incognito.reset || !self.settings_known {
+        // (what is set while nobody is in front is nobody's: it would still be on for them)
+        if self.incognito.reset || !self.front.settings_known || self.front.person.is_none() {
             return;
         }
         self.incognito.reset = true;
@@ -396,6 +423,8 @@ impl Service for AgentService {
             CloudState::TOPIC,
             Changed::TOPIC,
             LockStatus::TOPIC,
+            // whose notes, flows and settings count
+            SessionState::TOPIC,
             // events that start flows (5.10)
             Posted::TOPIC,
             VolumesState::TOPIC,
@@ -477,6 +506,8 @@ impl Service for AgentService {
             if let Ok(changed) = event.decode::<Changed>() {
                 self.setting(&changed.key, &changed.value, bus);
             }
+        } else if event.topic == SessionState::TOPIC {
+            self.follow_person(&event, bus);
         } else if event.topic == LockStatus::TOPIC {
             self.follow_lock(&event);
             // a flow that waited for the person to be back may start now

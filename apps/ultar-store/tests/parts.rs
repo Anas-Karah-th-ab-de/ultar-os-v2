@@ -8,7 +8,8 @@ mod common;
 use common::{no_space_store, Scene};
 use ultar_store::action::{StoreAction, StoreEvent};
 use ultar_store::component::OpPhase;
-use ultar_store::state::{Area, FreeEntry, OpState};
+use ultar_store::error::{BackendError, StoreError};
+use ultar_store::state::{Area, FreeEntry, InstalledApp, OpState};
 use ultar_ui::Lang;
 
 /// The two labels per language, as they read at 37 percent.
@@ -135,4 +136,54 @@ fn the_stores_own_packages_are_a_line_of_the_free_list_in_every_language() {
         };
         assert_eq!(cmds, [free]);
     }
+}
+
+/// The board's four cards in a row need the board's width: in the window a 1280-point screen opens
+/// (some 770 points) four left "…" of every name.
+#[test]
+fn a_card_keeps_room_for_the_name_in_a_narrower_window() {
+    let open = |s: &Scene| -> Vec<ultar_ui::Rect> {
+        let nodes = s.hits.nodes_for_id("store.open");
+        nodes.iter().filter_map(|n| s.ui.rect(*n)).collect()
+    };
+    for (width, in_a_row) in [(1280.0, 4), (1000.0, 3), (770.0, 2)] {
+        let size = ultar_ui::Size::new(width, 700.0);
+        let s = Scene::new(common::ready_store(), Lang::En, common::dark(), size);
+        let cards = open(&s);
+        let first = cards.first().expect("cards");
+        let row = cards.iter().filter(|r| (r.y - first.y).abs() < 1.0);
+        assert_eq!(row.count(), in_a_row, "{width}");
+        assert!(first.w >= 190.0, "{width}: {}", first.w);
+    }
+}
+
+/// An update started on the updates page that the launcher refuses is said there, not only on the
+/// app's own page.
+#[test]
+fn a_refused_update_is_said_on_the_updates_page() {
+    let mut s = Scene::ready(Lang::En, common::dark(), true);
+    let mut offered = common::loaded_from_asset();
+    let media = offered.catalog.apps.iter_mut().find(|a| a.id == "media");
+    media.expect("media").version = Some("1.1.0".into());
+    let _ = s.answer(StoreEvent::CatalogLoaded(Ok(offered)));
+    let _ = s.answer(StoreEvent::Installed(vec![InstalledApp {
+        id: "media".into(),
+        version: "1.0.0".into(),
+        size: None,
+        last_used_ms: None,
+    }]));
+    s.store.act(StoreAction::Area(Area::Updates));
+    s.rebuild();
+    assert!(!shows(&mut s, "The package was refused"));
+    let _ = s.click(&StoreAction::Install("media".into()));
+    let _ = s.answer(StoreEvent::OperationDone {
+        app: "media".into(),
+        result: Err(StoreError::from(BackendError::PackageRefused)),
+    });
+    assert_eq!(s.store.area, Area::Updates);
+    assert!(
+        shows(&mut s, "The package was refused"),
+        "{:?}",
+        s.a11y_texts()
+    );
 }

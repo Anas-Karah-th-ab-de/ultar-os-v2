@@ -2,18 +2,20 @@
 //! and the commands; the picture; on a phone the zoom commands in a second bar below it.
 //! The picture is read and decoded on its own thread; the window stays usable meanwhile.
 
-use crate::decode::{self, Picture};
+use crate::decode::{self, Film, Picture};
 use crate::place::{self, Place, ReadError};
 use crate::text::Reader;
 use crate::view::{self, View, Zoom};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use ultar_ui::canvas::Canvas;
-use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
+use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::ColorRole;
+use ultar_ui::touch::Touches;
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{EmptyState, Label, PixelArea};
 use ultar_ui::Point;
@@ -79,7 +81,33 @@ impl Command {
     }
 }
 
-type Loaded = (u64, Result<Picture, ReadError>);
+type Loaded = (u64, Result<Read, ReadError>);
+
+/// A picture file read: its (first) picture, and the animation if it is one.
+pub struct Read {
+    /// The picture.
+    pub picture: Picture,
+    /// Its animation.
+    pub film: Option<Film>,
+}
+
+/// The animation that plays.
+struct Playing {
+    film: Film,
+    /// The picture shown, and until when.
+    at: usize,
+    until: Instant,
+    /// Rounds still to play (`None`: no end).
+    remaining: Option<u32>,
+}
+
+/// The open picture's file and the pictures beside it.
+struct Folder {
+    /// The granted areas.
+    areas: PathBuf,
+    place: Option<Place>,
+    siblings: Vec<String>,
+}
 
 /// A window narrower than this cannot hold every command in one bar: it gets the phone's
 /// two bars below the picture.
@@ -89,14 +117,17 @@ pub const WIDE_BAR: f32 = 820.0;
 pub struct ImagesApp {
     /// The widget tree (the binary swaps it into its window).
     pub ui: Ui,
-    pub(crate) areas: PathBuf,
-    place: Option<Place>,
-    siblings: Vec<String>,
+    folder: Folder,
     pub(crate) shown: Shown,
     pub(crate) view: View,
     pub(crate) buttons: Vec<(NodeId, Command)>,
     pub(crate) picture: Option<NodeId>,
     pub(crate) drag: Option<Point>,
+    playing: Option<Playing>,
+    /// The fingers on the picture, and the zoom when the second one came down.
+    pub(crate) touches: Touches,
+    /// The zoom when the pinch began and the picture's point between the fingers.
+    pub(crate) pinch: Option<(f32, (f32, f32))>,
     load: Option<Receiver<Loaded>>,
     pub(crate) serial: u64,
     /// The picture area's size in pixels at the last painting (the zoom shown in the bar).
@@ -109,10 +140,13 @@ pub struct ImagesApp {
 
 /// Reads and decodes the picture at `place` (every name opened from its folder, no link
 /// followed).
-pub fn read(areas: &std::path::Path, place: &Place) -> Result<Picture, ReadError> {
+pub fn read(areas: &std::path::Path, place: &Place) -> Result<Read, ReadError> {
     let folder = place::open_folder(areas, &place.folder)?;
     let file = place::open_file(&folder, &place.name)?;
-    decode::decode(&decode::read_file(file)?)
+    let bytes = decode::read_file(file)?;
+    let picture = decode::decode(&bytes)?;
+    let film = decode::film(&bytes);
+    Ok(Read { picture, film })
 }
 
 impl ImagesApp {
@@ -136,14 +170,19 @@ impl ImagesApp {
     ) -> Result<ImagesApp, UiError> {
         let mut app = ImagesApp {
             ui,
-            areas,
-            place: None,
-            siblings: Vec::new(),
+            folder: Folder {
+                areas,
+                place: None,
+                siblings: Vec::new(),
+            },
             shown: Shown::Nothing,
             view: View::default(),
             buttons: Vec::new(),
             picture: None,
             drag: None,
+            playing: None,
+            touches: Touches::default(),
+            pinch: None,
             load: None,
             serial: 0,
             area_seen: None,
@@ -172,9 +211,10 @@ impl ImagesApp {
 
     /// The open picture's name and its place among the folder's pictures (1-based, count).
     pub fn position(&self) -> Option<(&str, usize, usize)> {
-        let place = self.place.as_ref()?;
-        let index = self.siblings.iter().position(|n| *n == place.name)?;
-        Some((place.name.as_str(), index + 1, self.siblings.len()))
+        let place = self.folder.place.as_ref()?;
+        let index = self.folder.siblings.iter().position(|n| *n == place.name)?;
+        let count = self.folder.siblings.len();
+        Some((place.name.as_str(), index + 1, count))
     }
 
     /// The node of the picture area (while a picture is shown).
@@ -192,13 +232,14 @@ impl ImagesApp {
 
     /// Opens the picture at `place` and lists its folder's pictures.
     fn open(&mut self, place: Place) {
-        self.siblings = place::open_folder(&self.areas, &place.folder)
+        self.folder.siblings = place::open_folder(&self.folder.areas, &place.folder)
             .map(|folder| place::pictures_in(&folder))
             .unwrap_or_default();
         // a picture with an ending the viewer does not list is still the one that was asked for
-        if !self.siblings.contains(&place.name) {
-            self.siblings.push(place.name.clone());
-            self.siblings
+        if !self.folder.siblings.contains(&place.name) {
+            self.folder.siblings.push(place.name.clone());
+            self.folder
+                .siblings
                 .sort_by_cached_key(|n| (n.to_lowercase(), n.clone()));
         }
         self.start(place);
@@ -209,19 +250,20 @@ impl ImagesApp {
         self.text.reset();
         self.serial += 1;
         self.shown = Shown::Loading;
+        self.playing = None;
         self.drag = None;
         if self.inline_work {
-            let result = read(&self.areas, &place);
-            self.place = Some(place);
+            let result = read(&self.folder.areas, &place);
+            self.folder.place = Some(place);
             self.take((self.serial, result));
             return;
         }
         let (tx, rx) = channel();
-        let (areas, serial, at) = (self.areas.clone(), self.serial, place.clone());
+        let (areas, serial, at) = (self.folder.areas.clone(), self.serial, place.clone());
         std::thread::spawn(move || {
             let _ = tx.send((serial, read(&areas, &at)));
         });
-        self.place = Some(place);
+        self.folder.place = Some(place);
         self.load = Some(rx);
     }
 
@@ -230,9 +272,18 @@ impl ImagesApp {
             return;
         }
         self.shown = match result {
-            Ok(picture) => {
+            Ok(Read { picture, film }) => {
                 self.view = View::of((picture.width, picture.height));
-                Shown::Picture(Arc::new(picture))
+                let start = |film: Film| Playing {
+                    at: 0,
+                    until: Instant::now() + film.frames[0].1,
+                    remaining: film.times,
+                    film,
+                };
+                let first = film.as_ref().map(|f| f.frames[0].0.clone());
+                // "less motion": an animation stands still
+                self.playing = film.filter(|_| !self.ui.reduce_motion()).map(start);
+                Shown::Picture(first.unwrap_or_else(|| Arc::new(picture)))
             }
             Err(e) => Shown::Failed(e),
         };
@@ -242,6 +293,10 @@ impl ImagesApp {
     pub fn poll(&mut self) -> Result<bool, UiError> {
         if self.poll_text() {
             self.rebuild()?;
+            return Ok(true);
+        }
+        if self.play(Instant::now()) {
+            self.redraw()?;
             return Ok(true);
         }
         let Some(rx) = self.load.take() else {
@@ -263,6 +318,53 @@ impl ImagesApp {
                 Ok(true)
             }
         }
+    }
+
+    /// Moves an animation on to the picture of the moment `now`; `true` when another one is
+    /// shown. While the text of the picture is read or marked it stands still.
+    pub fn play(&mut self, now: Instant) -> bool {
+        if self.text.busy() {
+            return false;
+        }
+        let Some(p) = &mut self.playing else {
+            return false;
+        };
+        let before = p.at;
+        while now >= p.until {
+            if p.at + 1 == p.film.frames.len() {
+                if let Some(remaining) = &mut p.remaining {
+                    *remaining = remaining.saturating_sub(1);
+                    if *remaining == 0 {
+                        // the last picture stays
+                        break;
+                    }
+                }
+                p.at = 0;
+            } else {
+                p.at += 1;
+            }
+            let shown_for = p.film.frames[p.at].1;
+            // after a pause (window hidden, a slow machine) it goes on, it does not race
+            p.until = (p.until + shown_for).max(now);
+            if p.until == now {
+                p.until += shown_for;
+                break;
+            }
+        }
+        if p.at != before {
+            self.shown = Shown::Picture(p.film.frames[p.at].0.clone());
+        }
+        p.at != before
+    }
+
+    /// How long the window may wait before it asks again: until the next picture of an
+    /// animation, at most `most`.
+    pub fn wait(&self, most: Duration) -> Duration {
+        let next = self.playing.as_ref().filter(|p| p.remaining != Some(0));
+        next.map_or(most, |p| {
+            let rest = p.until.saturating_duration_since(Instant::now());
+            rest.clamp(Duration::from_millis(5), most)
+        })
     }
 
     pub(crate) fn size(&self) -> Option<(u32, u32)> {
@@ -294,10 +396,10 @@ impl ImagesApp {
             _ => None,
         };
         if let (Some(step), Some(place), Some((_, index, _))) =
-            (step, self.place.clone(), self.position())
+            (step, self.folder.place.clone(), self.position())
         {
             let next = (index as isize - 1 + step) as usize;
-            if let Some(name) = self.siblings.get(next).cloned() {
+            if let Some(name) = self.folder.siblings.get(next).cloned() {
                 self.start(Place { name, ..place });
             }
             return self.rebuild();
@@ -334,77 +436,6 @@ impl ImagesApp {
             if let Some((_, command)) = hit.copied() {
                 self.command(command)?;
             }
-        }
-        Ok(())
-    }
-
-    /// A key the widgets did not use.
-    pub fn key(&mut self, event: Event) -> Result<(), UiError> {
-        let Event::Key { key, modifiers } = event else {
-            return Ok(());
-        };
-        if modifiers.ctrl || modifiers.alt {
-            return Ok(());
-        }
-        // the arrow towards the end of the line is "next": right in English, left in Arabic
-        let rtl = self.ui.env().direction == ultar_ui::Direction::Rtl;
-        let command = match key {
-            Key::ArrowRight if rtl => Command::Prev,          // physical
-            Key::ArrowLeft if rtl => Command::Next,           // physical
-            Key::ArrowRight | Key::PageDown => Command::Next, // physical
-            Key::ArrowLeft | Key::PageUp => Command::Prev,    // physical
-            Key::Char('+' | '=') => Command::ZoomIn,
-            Key::Char('-') => Command::ZoomOut,
-            Key::Char('0') => Command::Fit,
-            Key::Char('1') => Command::Actual,
-            Key::Char('r' | 'R') => Command::Turn,
-            Key::Char('t' | 'T') => Command::Text,
-            _ => return Ok(()),
-        };
-        self.command(command)
-    }
-
-    /// Pointer input: dragging moves a picture larger than the window, the wheel zooms.
-    pub fn pointer(&mut self, event: Event) -> Result<(), UiError> {
-        let inside = |app: &mut ImagesApp, pos: Point| {
-            app.rect().is_some_and(|r| {
-                pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3
-            })
-        };
-        match event {
-            Event::PointerDown {
-                pos,
-                button: PointerButton::Primary,
-            } if inside(self, pos) => {
-                self.drag = Some(pos);
-                self.text.pressed = Some(pos);
-            }
-            Event::PointerMove { pos } => {
-                let (Some(from), Some(size), Some(area)) = (self.drag, self.size(), self.area())
-                else {
-                    return Ok(());
-                };
-                let s = self.ui.env().scale;
-                self.view
-                    .move_by((pos.x - from.x) * s, (pos.y - from.y) * s, size, area);
-                self.drag = Some(pos);
-                return self.redraw();
-            }
-            Event::PointerUp { pos, .. } => {
-                self.drag = None;
-                // a press that did not move is a click: on a line of text it copies the line
-                return self.text_click(pos);
-            }
-            Event::PointerLeave => self.drag = None,
-            Event::Scroll { pos, lines } if inside(self, pos) && lines != 0.0 => {
-                let command = if lines < 0.0 {
-                    Command::ZoomIn
-                } else {
-                    Command::ZoomOut
-                };
-                return self.command(command);
-            }
-            _ => {}
         }
         Ok(())
     }

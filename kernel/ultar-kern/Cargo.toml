@@ -22,6 +22,8 @@ ab_glyph = { version = "0.2", default-features = false, features = ["libm"] }
 spin = { version = "0.9", default-features = false, features = ["mutex", "spin_mutex", "once"] }
 # A/B boot contract shared with the loader and the updater (slot names, load options, GPT reader)
 ultar-slots = { path = "../../system/core/ultar-slots" }
+# the loader's pure part: the rollback floor (UEFI variable + TPM anchor) an installation medium looks at (efi/floor.rs)
+ultar-loader = { path = "../ultar-loader" }
 # random service logic (SHA-256 pool, ChaCha20 DRBG, SP 800-90B health tests), tested on the host
 ultar-zufall = { path = "../../system/core/ultar-zufall" }
 # verified start: hash tree, signed verity.conf, rollback floor, start decision (pure, host-tested)
@@ -83,6 +85,11 @@ remote-test = []
 # deadline restart, kernel log on the start partition, DMA protection off on request. Never in a
 # shipped kernel: without this feature the flag file is not even looked at.
 ferntest = []
+# The kernel console (src/shell.rs): commands on the serial line and the keyboard, with the kernel's rights and
+# without a login, for the kernel tests (tools/kern-test/qtest.py). Only in the kernel of the test image
+# (scripts/build-kern.sh IMG=1 or KERN_KONSOLE=1). Never in a shipped kernel: tools/release/check-kern-konsole.sh and
+# release-guard.sh refuse it (mark ULTAR-KENNUNG:KONSOLE=AN).
+konsole = []
 # Laboratory build of the verified start (src/verity.rs): a slot without a signed verity area starts
 # unverified ("ungeprueft" in the log and /proc/ultar/verity), and the open development key is trusted.
 # Never in a shipped kernel: tools/release/check-kern-verity.sh refuses it (mark ULTAR-KENNUNG:VERITY=…).

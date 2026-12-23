@@ -6,7 +6,7 @@ use ultar_bus::messages::launcher::{Exit, InstanceState as S, Role, Stop, Uninst
 use ultar_bus::Client;
 
 /// Waits until the launcher answers on the bus.
-fn wait_ready(admin: &Client) -> Result<(), String> {
+pub(super) fn wait_ready(admin: &Client) -> Result<(), String> {
     let deadline = std::time::Instant::now() + super::WAIT;
     while apps(admin).is_err() {
         if std::time::Instant::now() > deadline {

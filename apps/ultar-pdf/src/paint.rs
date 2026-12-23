@@ -67,6 +67,7 @@ impl App {
             .or_else(|| self.doc.stale_image(page));
         if let Some(img) = img {
             buf.picture(ox, oy, w, h, &img, self.view.rot);
+            self.paint_tiles(buf, page, (ox, oy));
         } else if self.doc.page_failed(page) {
             let muted = self.ui.env().palette().get(ColorRole::TextMuted);
             buf.cross(ox, oy, w, h, rgba(muted, 120));
@@ -76,6 +77,19 @@ impl App {
         }
         self.paint_marks(buf, page, (ox, oy));
         self.paint_edits(buf, page, (ox, oy));
+    }
+
+    /// The sharp parts of the page over its stretched picture.
+    fn paint_tiles(&self, buf: &mut Buf, page: usize, (ox, oy): (i32, i32)) {
+        let Some(size) = self.doc.sizes.get(page).copied() else {
+            return;
+        };
+        for (tile, img) in self.doc.tiles(page, self.view.scale) {
+            let (l, t, r, b) = tile.shown(size, self.view.rot);
+            let (l, t) = (l.round() as i32, t.round() as i32);
+            let (w, h) = (r.round() as i32 - l, b.round() as i32 - t);
+            buf.picture(ox + l, oy + t, w, h, img, self.view.rot);
+        }
     }
 
     /// The fields that can be filled in (a light frame) and the strokes of a signature that

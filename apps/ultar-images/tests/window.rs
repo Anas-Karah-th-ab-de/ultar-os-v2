@@ -309,3 +309,97 @@ fn a_picture_read_in_the_background_arrives() {
     }
     assert_eq!(size_of(&app), (400, 200));
 }
+
+/// An animated GIF of `n` pictures of 8×4, each redder, 5 s apart, playing `repeat` times.
+fn animation(n: u8, repeat: image::codecs::gif::Repeat) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut e = image::codecs::gif::GifEncoder::new(&mut out);
+    e.set_repeat(repeat).unwrap();
+    for i in 0..n {
+        let px = image::RgbaImage::from_pixel(8, 4, image::Rgba([20 + i * 60, 0, 0, 255]));
+        let delay = image::Delay::from_numer_denom_ms(5000, 1);
+        let frame = image::Frame::from_parts(px, 0, 0, delay);
+        e.encode_frame(frame).unwrap();
+    }
+    drop(e);
+    out
+}
+
+fn redness(app: &ImagesApp) -> u8 {
+    match app.shown() {
+        Shown::Picture(p) => p.rgba[0],
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn an_animation_plays_and_stands_still_when_asked_to() {
+    use image::codecs::gif::Repeat;
+    use std::time::{Duration, Instant};
+    let root = trip();
+    let gif = "files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/x.gif";
+    let path = root.0.join("media-pictures/رحلة/x.gif");
+    std::fs::write(&path, animation(3, Repeat::Finite(2))).unwrap();
+    let mut app = open(&root, Some(gif), WIDE);
+    let start = Instant::now();
+    let at = |ms: u64| start + Duration::from_millis(ms);
+    let first = redness(&app);
+    assert!(!app.play(start), "its time is not over");
+    let mut seen = vec![first];
+    for step in 1..=20 {
+        if app.play(at(step * 5200)) {
+            seen.push(redness(&app));
+        }
+    }
+    // two rounds, then the last picture stays
+    assert_eq!(seen.len(), 6, "{seen:?}");
+    assert!(seen[0] < seen[1] && seen[1] < seen[2]);
+    assert_eq!(seen[..3], seen[3..]);
+    // "less motion": the first picture only
+    let mut still = ui(Lang::En, WIDE);
+    still.set_reduce_motion(true);
+    let mut app = ImagesApp::with(still, root.0.clone(), Some(gif), true).unwrap();
+    assert!(!app.play(Instant::now() + Duration::from_secs(60)));
+    assert_eq!(redness(&app), first);
+}
+
+#[test]
+fn two_fingers_zoom_around_the_point_between_them_and_one_moves() {
+    let root = trip();
+    let c = "files://media-pictures/%D8%B1%D8%AD%D9%84%D8%A9/c.bmp";
+    let mut app = open(&root, Some(c), WIDE);
+    let r = app.picture_node().and_then(|n| app.ui.rect(n)).unwrap();
+    let mid = Point::new(r.x + r.w / 4.0, r.y + r.h / 2.0);
+    let size = (2000, 1000);
+    let area = (r.w.round() as u32, r.h.round() as u32);
+    let under = |app: &ImagesApp| {
+        let at = (mid.x - r.x, mid.y - r.y);
+        app.view().point_at(size, area, at)
+    };
+    let before = (app.view().scale(size, area), under(&app));
+    let finger = |id: u64, dx: f32| (id, Point::new(mid.x + dx, mid.y));
+    for (id, pos) in [finger(1, -40.0), finger(2, 40.0)] {
+        app.touch(Event::TouchDown { id, pos }).unwrap();
+    }
+    for (id, pos) in [finger(1, -160.0), finger(2, 160.0)] {
+        app.touch(Event::TouchMove { id, pos }).unwrap();
+    }
+    let after = (app.view().scale(size, area), under(&app));
+    assert!(
+        (after.0 / before.0 - 4.0).abs() < 0.05,
+        "{before:?} {after:?}"
+    );
+    assert!(
+        (after.1 .0 - before.1 .0).abs() < 3.0,
+        "{before:?} {after:?}"
+    );
+    let (id, pos) = finger(2, 160.0);
+    app.touch(Event::TouchUp { id, pos }).unwrap();
+    // the finger left moves the picture; the zoom stays
+    let centre = app.view().centre;
+    let (id, pos) = finger(1, -100.0);
+    app.touch(Event::TouchMove { id, pos }).unwrap();
+    assert!(app.view().centre.0 < centre.0, "dragged to the right");
+    assert_eq!(app.view().scale(size, area), after.0);
+    assert!(app.button(Command::Fit).is_some(), "the bar is there again");
+}

@@ -18,6 +18,8 @@
 # hello.dex; DEB= e.g. the Linux area's mousepad.deb) foreigntest also lets ART run hello.dex (check android-art).
 # SOUND_BIN=<static ultar-sound> and an area with aplay/arecord (TEST_EXTRA=alsa-utils): the check area-sound –
 # the area's ALSA devices play and record through a socket on the kernel (foreigntest is the sound server).
+# QUELLEN=0 leaves out the area's sources (checks sources-*): else a small archive made here (foreign-quelle.sh) is
+# served to the machine under a public address of its emulated network, the only kind the barrier lets through.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 AREA="${AREA:-out/foreign-linux}"
@@ -60,6 +62,18 @@ if [ -n "${SOUND_BIN:-}" ]; then
 fi
 DEXARG=""
 if [ -f "$AREA/hello.dex" ]; then cp "$AREA/hello.dex" "$WORK/data/foreign/hello.dex"; DEXARG="--dex /data/foreign/hello.dex"; fi
+# the archive of the checks sources-*; 11.7.7.2 is this computer in the emulated network
+NETDEV="user,id=n"; SOURCEARG=""
+if [ "${QUELLEN:-1}" != 0 ]; then
+  bash tools/kern-test/foreign-quelle.sh "$WORK/quelle"
+  python3 -m http.server --bind 127.0.0.1 --directory "$WORK/quelle" 0 >"$WORK/quelle.log" 2>&1 &
+  trap 'kill %1 2>/dev/null; rm -rf "$WORK"' EXIT
+  for _ in $(seq 50); do PORT=$(ss -Hltnp 2>/dev/null | sed -n "s/.*127\.0\.0\.1:\([0-9]*\) .*pid=$!,.*/\1/p"); [ -n "$PORT" ] && break; sleep 0.1; done
+  [ -n "$PORT" ] || { echo "FAIL  no server for the archive"; exit 1; }
+  cp "$WORK/quelle/probe-datei.deb" "$WORK/data/foreign/"
+  NETDEV="user,id=n,net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.3,dhcpstart=11.7.7.15"
+  SOURCEARG="--sources http://11.7.7.2:$PORT"
+fi
 size=$(( $(du -sm "$WORK/data" | cut -f1) * 3 / 2 + 128 ))
 mke2fs -q -t ext4 -m 0 -E root_owner=0:0 -d "$WORK/data" "$WORK/data.ext4" "${size}M"
 rm -rf "$WORK/data"
@@ -67,8 +81,8 @@ python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.
 rm -f "$WORK/data.ext4"
 LOG="${LOG:-$WORK/foreign-e2e.log}"
 QARGS="-drive file=$WORK/disk.img,if=none,id=c,format=raw -device virtio-blk-pci,drive=c" \
-  SMP="${SMP:-2}" MEM="${MEM:-2048}" WAIT="${WAIT:-1500}" timeout 2400 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
-  ${FOREIGN_PRE:+"$FOREIGN_PRE"} "/bin/foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux $DEB_ARG $DEXARG $SOUNDARG" \
+  NETDEV="$NETDEV" SMP="${SMP:-2}" MEM="${MEM:-2048}" WAIT="${WAIT:-1500}" timeout 2400 python3 tools/kern-test/qtest.py "$WORK/esp.img" \
+  ${FOREIGN_PRE:+"$FOREIGN_PRE"} "/bin/foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux $DEB_ARG $DEXARG $SOUNDARG $SOURCEARG" \
   > "$LOG" 2>&1 || true
 grep -aE "^FOREIGN" "$LOG" | tr -d '\r' || true
 tr -d '\r' <"$LOG" | awk '/FOREIGN-WINDOWS: start/{on=1} /FOREIGN-WINDOWS: end/{on=0}

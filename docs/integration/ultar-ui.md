@@ -1,6 +1,6 @@
 # ultar-ui – the UI toolkit
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (every surface of the desktop session on the Beelink is drawn with it, `docs/STAND.md`); Linux (crate tests, snapshots, design conformance)
+Status: 2026-12-23 (line breaking, font packs per script, slant, touch; branch `offen/prod-apps2`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (every surface of the desktop session on the Beelink is drawn with it, `docs/STAND.md`); Linux (crate tests, snapshots, design conformance)
 
 ## Purpose
 
@@ -398,11 +398,15 @@ hides it (toggle button, `pressed` announced). `Debug` of a password field print
 - Limits: glyph cache 2 × 1 MiB, layout cache 2 × 1 MiB, icon masks 512 KiB, damage 16 rects,
   4096 nodes, depth 64, text field 4096 bytes (configurable), 6 visible select options.
 - Software path only: no renderer trait, no GPU.
-- Text: line breaks only at whitespace (no UAX #14, no hyphenation, no kashida justification); ellipsis may cut
-  inside a word; no hinting, no synthetic bold or italic, no colour glyphs (emoji), no font fallback beyond the
-  shipped files (other scripts render as missing glyphs). As recorded when written; unchecked on 4eee87dd. The
-  text field has selection and clipboard code today (`src/widgets/text_field.rs`; not looked at in detail).
-- Events: no multi-touch gestures.
+- Text: lines break where UAX #14 allows it (`unicode-linebreak`; Chinese, Japanese and Thai text without spaces,
+  after a hyphen, not inside a number or before a closing mark); no hyphenation, no kashida justification; ellipsis
+  may cut inside a word; no hinting; italic is a slant (`Painter::text_slanted`, the fonts have no italic faces).
+- Other scripts: the font pack of every script found in a text is loaded when it is first shown
+  (`font_packs::scripts_of`, `TextEngine::ensure_fonts_for`), not only the one of the language. A script without an
+  installed pack shows missing glyphs. No emoji: the engine looks for the pack `Zsye`, none is shipped, and glyphs
+  have one colour.
+- Events: one gesture helper for pictures (`src/touch.rs`: one finger pans, two pinch), used by the PDF reader and
+  the picture viewer; widgets themselves take no multi-touch.
 - Whether the accessibility nodes reach a screen reader: unchecked.
 - `Ui` is single-threaded (`Rc`, `RefCell` inside). `Ui::paint` assumes the canvas is the one it painted last.
 - Illustrations of the display-mode tiles (`data-illus`) are not part of the icon set: not drawn.
@@ -433,6 +437,9 @@ asserts every item (tests `design_conformance`, `design_conformance_clicks`,
   themes; control border and focus ring pairs ≥ 3:1.
 - Review: `docs/review/ultar-ui-runde-1.md` (its smaller findings are not all re-checked).
 
+- 2026-12-23 (branch `offen/prod-apps2`, Linux, server1, debug build): `cargo test --locked -p ultar-ui`, with
+  `text/tests.rs` (UAX #14) and `tests/font_packs.rs` (a script of another language inside a text). Not seen on a device.
+
 ## Open
 
 - see OFFEN-PLAN B6 – Arabic texts to be proofread by the owner.
@@ -447,3 +454,4 @@ asserts every item (tests `design_conformance`, `design_conformance_clicks`,
 - 2026-11-24: design conformance at ±1 point; bricks for settings/installer (G1–G13), the desktop shell and the
   phone boards.
 - Later: theme packs (`src/pack.rs`), high contrast.
+- 2026-12-23 (OFFEN-PLAN 1.5): line breaking by UAX #14, font packs for every script in a text, slanted text.

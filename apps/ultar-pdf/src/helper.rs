@@ -23,7 +23,14 @@ pub const ACTIONS: Actions = Actions {
     app: PDF,
     look,
     change: None,
+    find: Some(find),
 };
+
+fn find(words: &str, areas: &Path) -> Result<Told, u32> {
+    let data = std::env::var_os("ULTAR_APP_DATA").filter(|v| !v.is_empty());
+    let data = data.map_or_else(|| "/data".into(), std::path::PathBuf::from);
+    crate::library::find(words, areas, &data, crate::library::READ_FOR)
+}
 
 fn open(path: &Path) -> Result<PdfDoc, u32> {
     let bytes = load(Source::Path(path.to_path_buf())).map_err(|e| match e {
@@ -116,6 +123,7 @@ fn copy_text(doc: &PdfDoc, wanted: &str) -> Told {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

@@ -1,6 +1,6 @@
 # Ultar kernel – identities, file modes, Unix socket nodes, fsync
 
-Status: 2026-12-23 (set-group-id folders, branch `offen/prod-apps`, QEMU) · 2026-12-21 (`/proc` owners and `st_dev`: branch `offen/fn3-kern`, built and host-tested) / 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
+Status: 2026-12-23 (`SO_PASSCRED`, branch `offen/prod-kernfs`, QEMU) · 2026-12-23 (set-group-id folders, branch `offen/prod-apps`, QEMU) · 2026-12-21 (`/proc` owners and `st_dev`: branch `offen/fn3-kern`, built and host-tested) / 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
 
 ## Purpose
 
@@ -140,8 +140,11 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
   (client) / `bind`+`listen` (server) / `socketpair` time, as on Linux. Before it answered `ENOPROTOOPT`.
 * `getsockopt` on Unix sockets also answers `SO_TYPE`, `SO_ERROR`, `SO_DOMAIN`, `SO_PASSCRED`,
   `SO_ACCEPTCONN`, `SO_SNDBUF`, `SO_RCVBUF`; other options `ENOPROTOOPT`.
-* **`SCM_CREDENTIALS` is not implemented** (ancillary data is not carried on this kernel's Unix sockets; not
-  cheap). `SO_PASSCRED` reads 0.
+* `SO_PASSCRED` (since 2026-12-23): every `recvmsg` of that socket gets `SCM_CREDENTIALS` – the process id (in the
+  receiver's pid namespace, 0 if not visible there) and real ids the kernel noted at the write, or what the sender
+  attached and may claim. Bytes of two processes never arrive together; no room for the message is `MSG_CTRUNC`; a
+  listener's setting holds for the connections it takes. On netlink sockets the sender is process 0, user 0. Unlike
+  Linux, bytes sent before the option was set name their sender too. Check: `fdtest` part 7 (same program on Linux).
 
 ### fsync / fdatasync (74, 75)
 
@@ -182,7 +185,7 @@ path keep 1.
 
 ### Limits
 
-* `SCM_CREDENTIALS`, device cache flush (above), set-id bits on `execve`, POSIX ACLs/xattrs, `O_TMPFILE`.
+* Device cache flush (above), set-id bits on `execve`, POSIX ACLs/xattrs, `O_TMPFILE`.
 * Attributes of RAM/tmpfs entries are not charged to a memory group (kernel table, bounded by the entries).
 * Services: the runtime half of review finding R3-K1 (warning `bus.identity.unenforced`, `--token-fd`) was not part of
   this change (state on current `main` not checked);

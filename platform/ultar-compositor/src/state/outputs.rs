@@ -38,7 +38,7 @@ impl State {
                         .unwrap_or(bounds);
                     let target = wm::place_new(work, frame.w, frame.h - TITLEBAR, TITLEBAR, 0);
                     self.windows[i].frame = target;
-                    self.windows[i].restore = target;
+                    self.windows[i].back.frame = target;
                     self.configure_window(i, target);
                 }
                 _ => {

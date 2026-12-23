@@ -37,6 +37,7 @@ bus         = [
     "launcher.list",
     "launcher.start",
     "launcher.install",
+    "launcher.install_cancel", # cancelled while the launcher checks or unpacks
     "launcher.uninstall",
     "launcher.free_items",
     "launcher.free",
@@ -48,8 +49,9 @@ bus         = [
     "foreign.runtime_update",  # hand a downloaded component to the service
 ]
 # app:data – the saved error report and the verified catalogue cache;
-# downloads – the two files of a runtime component, where the service `foreign` looks for them
-files       = ["app:data:rw", "downloads:rw"]
+# downloads – the two files of a runtime component, where the service `foreign` looks for them;
+# removable – a stick with a signed catalogue (the page "Offline sources"), read-only
+files       = ["app:data:rw", "downloads:rw", "removable"]
 network     = "allowed"        # HTTPS to the store server only; offline first (local/stick catalogue keeps working)
 background  = true             # the check for app updates while the window is closed ([service])
 

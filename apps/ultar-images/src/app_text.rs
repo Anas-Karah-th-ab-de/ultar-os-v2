@@ -66,6 +66,11 @@ impl TextPart {
         self.pressed = None;
     }
 
+    /// The text is read or marked: it belongs to the picture shown now.
+    pub(crate) fn busy(&self) -> bool {
+        self.state != TextState::Off
+    }
+
     /// There is a service to ask and no reading under way.
     pub(crate) fn can_read(&self) -> bool {
         self.reader.is_some() && self.state != TextState::Reading

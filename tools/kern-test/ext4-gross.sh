@@ -45,7 +45,12 @@ step() { # log, command, expected line, name, [text that ends the run]
   run "$1" "$2" "${5:-}"
   grep -aq "$3" "$LOGS/$1" || { echo "FAIL  GROSSDATEI ($4)"; grep -a "GROSSDATEI\|\[fs\]" "$LOGS/$1" | tail -12; fail=1; }
 }
-from_disk() { dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none; }
+from_disk() { # the partition as the hard stop left it; its journal first, as at every mount (7.35 a)
+  dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
+  e2fsck -y -E journal_only "$D" >/dev/null 2>&1 || true
+}
+# what rename answers, in memory; on the ext4 the same is part of step 1
+step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"
@@ -69,6 +74,11 @@ from_disk
 debugfs -R "stat /gross" "$D" 2>/dev/null | grep -q "Size: $SYNCED" || { echo "FAIL  /gross does not have the $SYNCED bytes fsync stored"; fail=1; }
 e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after fsync and the hard stop"; tail -12 "$LOGS/fsck"; fail=1; }
 step 9 "/bin/grossdatei verify-sync /data" "GROSSDATEI: ALLES OK" "the file fsync stored, read back after the hard stop"
+# 10: a large file removed or replaced while it is read stays what the reader opened: its blocks go to nobody
+# else before (before 23.12.2026 the reader saw what the next file had written into them)
+step 10 "/bin/busybox sh -c 'rm /data/gross; /bin/grossdatei held /data'" "GROSSDATEI: GEHALTEN OK" "read while it is removed or replaced"
+from_disk
+e2fsck -fn "$D" >"$LOGS/fsck" 2>&1 || { echo "FAIL  e2fsck after files removed while they were read"; tail -12 "$LOGS/fsck"; fail=1; }
 # 7: many groups - the search for free blocks does not walk over the file's own full groups again
 truncate -s 0 "$D"; mke2fs -q -t ext4 -g 2048 "$D" 600M
 dumpe2fs -h "$D" 2>/dev/null | grep -q meta_bg && { echo "FAIL  GROSSDATEI (mke2fs chose meta_bg for the small groups: this step counts bitmaps of the classic layout)"; fail=1; }
@@ -80,6 +90,6 @@ if [ -z "$BITMAPS" ] || [ "$BITMAPS" -gt 100 ]; then
 fi
 from_disk
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the write onto small groups"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
-cat "$LOGS"/[1-9] | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
+cat "$LOGS"/[1-9] "$LOGS/10" | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 [ "$fail" = 0 ] || { tail -20 "$LOGS/1"; exit 1; }
-echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"
+echo "ok    GROSSDATEI: ALLES OK (300 MiB written piece by piece with a 64 MiB memory limit and read while written; the existing file read and grown by 43 MiB through a writing descriptor; over 2000 extents in a tree of depth 2; read back after hard stops; an append left open changes nothing and leaves no block taken; a file removed or replaced while it is read stays what its reader opened; e2fsck clean; onto 76 small groups the searches for free blocks looked at $BITMAPS bitmaps)"

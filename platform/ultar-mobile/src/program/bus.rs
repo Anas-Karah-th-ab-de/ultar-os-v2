@@ -7,6 +7,9 @@ pub use super::bus_map::{
     apply_modem, apply_net, apply_vpn, apps_from, bars, launcher_id, next_of, note_from, shell_id,
     text_of,
 };
+#[path = "bus_load.rs"]
+mod load;
+
 use super::bus_topics::store_uri;
 use crate::app::Effect;
 use crate::model::quick::Toggle;
@@ -24,7 +27,7 @@ use ultar_bus::messages::vpn::VpnState;
 use ultar_bus::messages::{
     audio, bluetooth, calendar, launcher, lock, mesh, modem, net, notify, power, settings,
 };
-use ultar_bus::{Client, ClientOptions, Kept, TypedSubscription};
+use ultar_bus::{BusError, Client, ClientOptions, ErrorCode, Kept, TypedSubscription};
 use ultar_i18n::Translator;
 use ultar_surface::proto::ShellWindow;
 
@@ -121,6 +124,8 @@ pub struct Link {
     /// Answers of the network service that took their time.
     net_tx: Sender<NetAnswer>,
     net_rx: Receiver<NetAnswer>,
+    /// What the services still have to say about the start.
+    start: load::Start,
 }
 
 impl std::fmt::Debug for Link {
@@ -163,6 +168,7 @@ impl Link {
             look: super::look::Follow::default(),
             net_tx,
             net_rx,
+            start: load::Start::default(),
         })
     }
 
@@ -171,74 +177,6 @@ impl Link {
     pub fn show(&mut self, windows: &[ShellWindow]) {
         self.shown
             .set(&self.client, super::bus_map::shown_apps(windows));
-    }
-
-    /// What is there at the start: apps, notifications, settings, today's next appointment.
-    pub fn load(&mut self, m: &mut Mobile, tr: &Translator) {
-        if let Ok(r) = self.client.call(&launcher::List {}, CALL) {
-            let listed: Vec<String> = r.apps.into_iter().map(|a| a.app).collect();
-            if !listed.is_empty() {
-                m.launcher.apps = apps_from(&listed);
-            }
-        }
-        if let Ok(r) = self.client.call(&notify::List {}, CALL) {
-            let off = super::zone_offset(&self.zone);
-            m.notes = r
-                .notes
-                .iter()
-                .rev()
-                .map(|p| note_from(p, tr, off))
-                .collect();
-        }
-        for (key, t) in [
-            (DND, Toggle::Dnd),
-            (NIGHT, Toggle::NightLight),
-            (LOCATION, Toggle::Location),
-        ] {
-            if let Some(settings::SettingValue::Flag(on)) = self.get(key) {
-                m.quick.set(t, on);
-            }
-        }
-        if let Some(settings::SettingValue::Text(zone)) = self.get(ZONE) {
-            self.zone = zone;
-        }
-        self.look.read(&self.client);
-        if let Ok(d) = self.client.call(&modem::ModemSetData { on: None }, CALL) {
-            m.quick.set(Toggle::MobileData, d.on);
-        }
-        if let Ok(t) = self.client.call(&power::Torch { on: None }, CALL) {
-            m.hardware.torch = t.present;
-            m.quick.set(Toggle::Torch, t.on);
-        }
-        if let Some(settings::SettingValue::Text(mode)) = self.get(POWER_MODE) {
-            m.quick.set(Toggle::Saver, mode == "saver");
-        }
-        self.load_next(m);
-    }
-
-    /// Tells the settings service the phone's panel and reads its brightness.
-    pub fn report_display(&mut self, m: &mut Mobile, outputs: &[ultar_surface::proto::OutputInfo]) {
-        let displays: Vec<settings::DisplayDescriptor> = outputs
-            .iter()
-            .map(|o| settings::DisplayDescriptor {
-                connector: o.name.to_ascii_lowercase(),
-                internal: true,
-                width_px: o.width,
-                height_px: o.height,
-                refresh_mhz: o.refresh_millihertz,
-                ..settings::DisplayDescriptor::default()
-            })
-            .collect();
-        let Ok(r) = self.client.call(&settings::SetDisplays { displays }, CALL) else {
-            return;
-        };
-        self.brightness = r.ids.first().map(|id| format!("display.{id}.brightness"));
-        m.hardware.brightness = self.brightness.is_some();
-        if let Some(key) = self.brightness.clone() {
-            if let Some(settings::SettingValue::Integer(v)) = self.get(&key) {
-                m.quick.brightness = v.clamp(0, 100) as u8;
-            }
-        }
     }
 
     /// The time zone's name.
@@ -254,15 +192,22 @@ impl Link {
         r.value
     }
 
-    fn load_next(&self, m: &mut Mobile) {
-        let Some(now) = m.now else { return };
+    /// Today's next appointment; `true` when it has to be asked again: nobody offers the calendar
+    /// yet, or the shell does not know the date yet.
+    fn load_next(&self, m: &mut Mobile) -> bool {
+        let Some(now) = m.now else { return true };
         let date = calendar::Date {
             year: u16::try_from(now.date.year()).unwrap_or(0),
             month: now.date.month(),
             day: now.date.day(),
         };
-        if let Ok(r) = self.client.call(&calendar::Day { date }, CALL) {
-            m.status.next = next_of(&r.events, u16::from(now.hour) * 60 + u16::from(now.minute));
+        match self.client.call(&calendar::Day { date }, CALL) {
+            Ok(r) => {
+                let minute = u16::from(now.hour) * 60 + u16::from(now.minute);
+                m.status.next = next_of(&r.events, minute);
+                false
+            }
+            Err(e) => matches!(e, BusError::Remote(ErrorCode::UnknownService)),
         }
     }
 
@@ -270,8 +215,8 @@ impl Link {
     pub fn poll(&mut self, m: &mut Mobile, tr: &Translator) -> bool {
         // told again where a restarted broker does not have it (one comparison otherwise)
         self.shown.flush(&self.client);
+        let mut changed = self.ask_again(m, tr);
         let t = &self.topics;
-        let mut changed = false;
         while let Some(n) = next(&t.net) {
             apply_net(m, &n);
             changed = true;

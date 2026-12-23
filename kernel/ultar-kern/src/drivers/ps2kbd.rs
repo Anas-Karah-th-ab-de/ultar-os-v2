@@ -91,7 +91,7 @@ pub fn poll() -> Option<char> {
         return Some(c);
     }
     // while a program reads the input nodes (`eingabe::roh`), the keys are its own: the kernel
-    // console keeps polling here while background services run (`shell::run`), and under KVM it
+    // keeps polling here while background services run (`startseite::ende`, a test kernel's console), and under KVM it
     // won the race for the i8042 and took the installer's keys (seen as a lone release byte)
     if crate::eingabe::roh() {
         return None;

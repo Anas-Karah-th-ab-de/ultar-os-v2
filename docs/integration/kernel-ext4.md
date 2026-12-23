@@ -1,6 +1,6 @@
 # Ultar-Kern – ext4 (Lesen, Schreiben, Zwischenspeicher für Metadaten)
 
-Stand: 21.12.2026 · geprüft gegen `main` 93c369e (HTree-Einträge, Extent-Bäume jeder Tiefe, `meta_bg`/`sparse_super2`, `fsync` großer Dateien: Zweig `offen/fn3-kern`, Beleg Linux 21.12.2026, QEMU/Gerät offen) · davor gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
+Stand: 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (Journal, Umbenennen ohne Kopie, Schreiben in die Mitte, Kürzen: Beleg Linux und QEMU/KVM 23.12.2026, Gerät offen) · davor gegen `main` 93c369e (HTree-Einträge, Extent-Bäume jeder Tiefe, `meta_bg`/`sparse_super2`, `fsync` großer Dateien: Zweig `offen/fn3-kern`, Beleg Linux 21.12.2026, QEMU/Gerät offen) · davor gegen `main` eaf94e2a (Indizes aus der Platte, K-07: Zweig `offen/produktionsreife` auf `main` 871a2c57e; Extent-Baum Tiefe 2, HW-5: Zweig `claude/project-thread-masay7`; Spool-Reservierung: `main` 8d7b36cb) · Beleg: QEMU (Zwischenspeicher: `zell-ext4.sh`, `rechte-ext4.sh`, `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, 05.12.2026; Spool-Reservierung: `ext4-gross.sh` 11.12.2026); Gerät: Messung offen (3.12), Spool-Reservierung offen (HW-3 I2)
 
 ## Zweck
 
@@ -12,11 +12,14 @@ ohne Plattenzugriff je Pfadteil erlaubt (`OFFEN-PLAN.md` 3.12: am Gerät 33 NVMe
 
 | Datei | Inhalt |
 |---|---|
-| `kernel/ultar-kern/src/ext4.rs` | Superblock, Gruppendeskriptoren, Inodes, Extent-Bäume und Blockzeiger, Verzeichnisse, Verknüpfungen; Schreiben ohne Journal mit allen Prüfsummen; der Zwischenspeicher `CACHE` und seine Anbindung (`meta_blocks`, `disk_written`, `cache_clear`, `cache_text`) |
+| `kernel/ultar-kern/src/ext4.rs` | Superblock, Gruppendeskriptoren, Inodes, Extent-Bäume und Blockzeiger, Verzeichnisse, Verknüpfungen; Schreiben mit allen Prüfsummen; der Zwischenspeicher `CACHE` und seine Anbindung (`meta_blocks`, `disk_written`, `cache_clear`, `cache_text`) |
 | `kernel/ultar-kern/src/ext4/spool.rs` | große Dateien stückweise (siehe 3.9) |
+| `kernel/ultar-kern/src/ext4/hold.rs` | Blöcke, die gerade jemand liest, bekommt niemand sonst |
+| `kernel/ultar-kern/src/ext4/journal.rs` | jede Änderung als Transaktion im Journal, Nachholen beim Einhängen, Leeren nach Ruhe (7.35 (a)) |
+| `kernel/ultar-kern/src/fs_sync.rs` | `sync`, `fsync` eines Verzeichnisses, Leeren der Journale nach Ruhe und vor dem Ausschalten |
 | `kernel/ultar-kern/src/ext4/dx.rs` | neue Namen in indizierten (HTree-)Verzeichnissen: Weg durch den Index, Blatt teilen, Indexblöcke, Index entfernen (3.15) |
-| `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben), `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock), `htree` (Namens-Hash `legacy`/`half_md4`/`tea`, Indexblöcke lesen, einfügen, teilen), `extent_levels` (Tiefe eines Extent-Baums), `Geometry` (Superblock-Kopien und Deskriptorblöcke mit `meta_bg`/`sparse_super2`) |
-| `tools/fuzz/kern` (`writer_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs` |
+| `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben), `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock), `htree` (Namens-Hash `legacy`/`half_md4`/`tea`, Indexblöcke lesen, einfügen, teilen), `extent_levels` (Tiefe eines Extent-Baums), `Geometry` (Superblock-Kopien und Deskriptorblöcke mit `meta_bg`/`sparse_super2`), `journal` (Aufbau des Journals, JBD2: Transaktion schreiben, nachholen) |
+| `tools/fuzz/kern` (`writer_tests.rs`, `journal_tests.rs`, `hold_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs`; Stromausfälle als Modell |
 | `kernel/ultar-kern/src/driver.rs` | `write_dev` meldet jeden Schreibvorgang an `ext4::disk_written` |
 | `kernel/ultar-kern/src/rawpart.rs` | Schreiben über einen Geräteknoten leert den Zwischenspeicher ganz (`ext4::cache_clear`) |
 | `/proc/ultar/ext4` | Zähler des Zwischenspeichers; zweite Zeile: Aufrufe der Blockzuteilung und dabei angesehene Bitmaps |
@@ -32,6 +35,42 @@ Zwei Zwischenspeicher:
   Einträge, damit ein später an derselben Geräte-Nummer erkanntes Dateisystem nichts Fremdes sieht).
 
 ## Verhalten und Grenzen
+
+**Journal (OFFEN-PLAN 7.35 (a), `ext4/journal.rs`).** Vorher schrieb eine Änderung ihre Blöcke einzeln an ihren Ort;
+ein Stromausfall dazwischen ließ Blöcke belegt ohne Besitzer, die auf dem Gerät niemand freigab (47 von 60 Zuständen in
+`stromausfall.sh`). Jetzt ist jede Änderung (Datei speichern, `mkdir`, `unlink`, `link`, Umbenennen, Attribute, Abschluss
+einer großen Datei) eine Transaktion im Journal des Dateisystems (Format JBD2 von Linux, Prüfsummen v3; Linux und e2fsck
+holen es nach, dieser Kern holt ihres nach):
+
+1. `op` sammelt die Metadaten-Blöcke der Änderung im Speicher; Daten gehen sofort in Blöcke, die noch niemand nennt. Ein
+   Fehler verwirft die ganze Änderung (auch einen neuen Namen: vorher blieb eine leere Datei).
+2. Fertige Änderungen warten zusammen (`Log::open`), bis etwas sie auf dem Medium verlangt (`fsync`, `sync`, `fsync` eines
+   Verzeichnisses, das Schließen einer beschriebenen Datei), höchstens etwa eine Sekunde oder 1 MiB. Dann sind sie **eine**
+   Transaktion: Blöcke ins Journal, Flush, Commit-Block. Er belegt einen einzigen Sektor (sein Platz wird vorher geleert),
+   ist also da oder nicht. Nach einem Stromausfall gilt alles bis zu einem Zeitpunkt – nie eine spätere Änderung ohne die
+   frühere. Was ohne `fsync` und Schließen in der letzten Sekunde geschah (`mkdir`, ein leerer Name), kann fehlen, wie unter Linux.
+3. An ihren Ort kommen die Blöcke später, viele Änderungen auf einmal (`checkpoint`: Journal zu drei Vierteln voll, 4 MiB im
+   Speicher oder Ruhe). Bis dahin liest jeder Leser sie zuerst aus dem Speicher (`overlay`).
+4. Freigegebene Blöcke werden erst wieder vergeben, wenn die Freigabe fest ist (`Log::held`); solche, deren alter Inhalt noch
+   an seinen Ort geschrieben werden könnte, erst nach dem nächsten `checkpoint` – darum braucht es keine Revoke-Einträge
+   (die von Linux werden beim Nachholen beachtet). Fehlt Platz, holt `make_room` sie vorher zurück.
+5. Nach zwei Sekunden ohne Änderung und vor dem Ausschalten wird das Journal geleert und das Dateisystem sauber vermerkt
+   (`idle`, `settle`). Ein Kern von vor dem Journal schreibt nicht auf ein Dateisystem mit offenem Journal; ein
+   **unbestätigter Probestart** (A/B) benutzt es deshalb nicht (`bootslot::unconfirmed`) und schreibt wie früher.
+
+Der Superblock ändert sich nur in seinem ersten Sektor: seine Prüfsumme liegt im zweiten, vier unbenutzte Bytes des ersten
+(`s_snapshot_id`) werden so gewählt, dass sie gleich bleibt (`journal::keep_crc`) – halb geschrieben gibt es ihn nicht mehr.
+Grenzen: ein Dateisystem ohne Journal (`^has_journal`, unter 512 Journalblöcken, mit Fast-Commit) wird wie früher
+geschrieben; eine Änderung über mehr als ein Viertel des Journals (eine Datei über Tausende Blockgruppen) geht in mehreren
+Transaktionen, ein Stromausfall dazwischen lässt belegte Blöcke ohne Besitzer; was vor dem 23.12.2026 an solchen Resten
+entstand, räumt nur `e2fsck -fy` auf. Schreibfehler im Journal: das Dateisystem ist ab da nur lesbar (`EIO`).
+
+**Umbenennen (`rename_file`).** Mit Journal wandert nur der Name, in einer Transaktion: eine Datei jeder Größe sofort, nach
+einem Stromausfall der alte oder der neue Stand. Vorher wurde die Datei ganz gelesen und neu geschrieben (über 2 GiB
+unmöglich). Ohne Journal bleibt die Kopie: sonst gäbe es einen Augenblick ohne beide Namen. Antworten wie Linux: ein Name,
+den es nicht gibt, oder ein fehlender Ordner `ENOENT`, auf einen Ordner `EISDIR`, auf sich selbst nichts (`EIO` heißt nur
+noch: die Platte). Programme verlassen sich darauf – der Starter schiebt vor jeder Installation einen Ordner beiseite, den es
+meist nicht gibt.
 
 **Gleichheit mit der Platte.** Der Zwischenspeicher macht ungültig statt durchzuschreiben:
 
@@ -82,6 +121,18 @@ Neustart mitten im Schreiben ließ sie belegt ohne Besitzer (Gerät 11.12., HW-3
 eine Partition mit altem Rest braucht einmal `e2fsck -fy`.
 
 **`fsync` einer stückweise geschriebenen Datei (OFFEN-PLAN 3.9 (b)).** Vorher speicherte `fsync` nichts (`take_written` gibt bei einem Spool nichts her), die Daten waren erst mit `close` auf der Platte. Jetzt (`ofile/large.rs` `sync_spooled`): der Rest des Puffers und die Stücke werden die Datei (`finish`: Extent-Baum, Inode, Platten-Cache geleert), danach wird sie zum Wachsen am Ende wieder geöffnet (`spool_open`, ihr teilweise gefüllter letzter Block wird weiter gefüllt) – weitere Schreibvorgänge gehen dort weiter. Die Platte wird ohne die Sperre `PROCS` beschrieben.
+
+**Wer liest, behält, was er geöffnet hat (`hold.rs`).** Eine große Datei wird nach ihren Blöcken gelesen (`bigfile.rs`),
+auch nachdem sie gelöscht, ersetzt oder gekürzt wurde. Auf der Platte sind ihre Blöcke dann sofort frei – ein Stromausfall
+lässt nichts ohne Besitzer zurück –, die Zuteilung übergeht sie aber, bis der letzte Leser schließt oder die Abbildung
+endet. Vorher (bis 23.12.2026) sah er, was die nächste Datei hineinschrieb. Reicht der Platz nur mit solchen Blöcken, ist
+es `ENOSPC`, wie unter Linux bei einer gelöschten offenen Datei; `df` zählt sie hier schon als frei.
+
+**Große Dateien ändern (3.9 (a), `ofile/large.rs`).** Schreiben in die Mitte ändert die Blöcke an ihrem Ort
+(`spool_overwrite`; ein Stromausfall lässt je Sektor Altes oder Neues, wie Linux), Schreiben hinter das Ende füllt die Lücke
+mit Nullen (echte Blöcke, vorher Platz geprüft), `ftruncate` kürzt auf der Platte (`Ext4::truncate`) oder füllt auf;
+`mmap` nimmt die Seiten aus der Datei, wenn sie berührt werden, geänderte gehen mit `msync`/`munmap` zurück
+(`filemap.rs` `store_large`). Vorher `ESPIPE`, `EINVAL`, `ENOMEM`. Dateien mit Lücken oder ohne Extents bleiben `EFBIG`.
 
 **Was von der Platte kommt, hält den Kern nicht an (SECURITY-AUDIT K-07).** Satzlängen, Namenslängen, Extents und
 Gruppendeskriptoren sind Fremddaten (ein Stick, eine Karte). Beim Schreiben eines Verzeichnisses sucht
@@ -142,12 +193,27 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
   falsche Deskriptoren). QEMU und Gerät: nicht gelaufen.
 - Am Gerät nicht gemessen: Unterbrechungen je `stat`, Rechenzeit von `ultar-voiced` (3.12); Spool-Reservierung (HW-3 I2). Eine Datei über 170 GiB: am Gerät 11.12. bis 199 GB ohne `ENOSPC` geschrieben (Tiefe 2, HW-5f70e717 I3); das Tempo mit der neuen Suche und das Vollschreiben bis `ENOSPC` sind am Gerät offen.
 
+- Linux (23.12.2026, Zweig `offen/prod-kernfs`): `drivers/kernel/ext4` 40 Tests (neu 6: alle Journal-Formate, Umbruch,
+  Revoke, beschädigter Block, Superblock); `ultar-fuzz-kern` `journal_tests`: je 250 Stromausfälle mit 1 KiB, 4 KiB und ohne
+  Prüfsummen, jeder Sektor seit dem letzten Flush in zufälliger Fassung – e2fsck nach dem Nachholen ohne Befund, das eigene
+  Nachholen (selbst einmal abgebrochen) ebenso, jede Datei mit einem geschriebenen Inhalt, nie älter als das letzte
+  `sync`. Gegenprobe: eine Platte, die Flushes nicht beachtet, fällt auf. Eine neue kleine Datei mit `fsync` kostet zwei
+  Flushes (`a_new_file_with_fsync_costs_two_flushes`).
+- QEMU/KVM (server1, 23.12.2026): `stromausfall.sh` 60 Zustände, 0 unlesbar, 0 mit e2fsck-Befund, 59 mit offenem Journal (vorher 47 mit
+  Befund); `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, `rechte-ext4.sh`, `zell-ext4.sh`,
+  `start-platte.sh`, `lebenszyklus.sh` (34 Punkte) und `apps-funktion.sh` ALLES OK. `ext4-gross.sh` Schritt 10
+  (`grossdatei held`: 72 MiB lesen, während die Datei gelöscht, ersetzt und der Platz neu beschrieben wird) scheiterte an
+  einem Kern, der die Blöcke beim Öffnen gleich wieder losließ, und besteht jetzt; Linux: `hold_tests.rs`, Gegenprobe ohne
+  `mark_held` rot. Zeiten: `installer-boot.md`. Gerät: offen.
+
 ## Offen
 
-- `OFFEN-PLAN.md` 3.12 (Messung am Gerät), 3.9, 3.11, 3.16.
+- `OFFEN-PLAN.md` 3.12 (Messung am Gerät), 3.9, 3.11, 3.16, 7.35.
 
 ## Verlauf
 
+- 23.12.2026: Journal, Nachholen beim Einhängen, Superblock in einem Sektor (7.35 (a)); Änderungen bis zum nächsten `fsync` in einer Transaktion (7.35 (b)); Umbenennen ohne Kopie, Schreiben in
+  die Mitte, Kürzen und Abbilden großer Dateien (3.9 (a)).
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
 - 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).
 - 11.12.2026: Extent-Bäume der Tiefe 2 beim Schreiben (HW-8d7b36cb I3); `/proc/mounts` nennt `rw`/`ro` je Einhängepunkt (ZB6).

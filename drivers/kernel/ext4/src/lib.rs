@@ -15,6 +15,7 @@
 //! * [`dirent`]: where a new entry fits in a directory block and where a name lies, without an
 //!   index past a block that comes broken from the disk;
 //! * [`htree`]: the name hash and the index blocks of indexed (HTree) directories;
+//! * [`journal`]: the journal's layout (JBD2): writing a transaction, replaying after a power cut;
 //! * [`extent_levels`]: how deep an extent tree over a number of extents must be.
 //!
 //! A *run* is `(first disk block, number of blocks)`; the runs of a file are kept in file order
@@ -29,6 +30,9 @@ extern crate alloc;
 
 use alloc::vec::Vec;
 
+/// Runs of a file: `(first disk block, number of blocks)`, in file order.
+pub type Runs = Vec<(u64, u64)>;
+
 pub mod cache;
 #[cfg(test)]
 mod cache_tests;
@@ -38,6 +42,9 @@ mod dirent_tests;
 pub mod htree;
 #[cfg(test)]
 mod htree_tests;
+pub mod journal;
+#[cfg(test)]
+mod journal_tests;
 #[cfg(test)]
 mod tests;
 

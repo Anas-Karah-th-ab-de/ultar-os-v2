@@ -8,6 +8,13 @@ agent.act_off = Acting is switched off. Switch on "Let the assistant act" under 
 agent.says = {arg0}
 agent.says_checked = {arg0}
     {arg1}
+agent.says_sources = {arg0}
+    {arg1} {arg2}
+agent.says_checked_sources = {arg0}
+    {arg1}
+    {arg2} {arg3}
+agent.sources = Sources:
+agent.looked = Looked at:
 agent.reminder = Reminder: {arg0}
 agent.link_warning = Be careful: this answer contains a link that looks suspicious. Check it before you open it.
 agent.too_many_steps = I stop here: the steps for this request are used up. What is already done is in the list below – tell me what to go on with.
@@ -28,6 +35,7 @@ agent.action.flow_delete = Delete the flow "{arg0}"
 agent.action.forget = Forget the note {arg0} the helper keeps for you (all = every note)
 agent.action.task_delete = Delete the task {arg0} from your list (all = every task)
 agent.action.close_app = Close the app {arg0}; unsaved work in it is lost
+agent.action.web_lookup = Look up in the internet: “{arg0}” – exactly these words go out, encrypted and anonymous (Tor)
 agent.action.send_text = Send a message to {arg0} with exactly these words: “{arg1}”
 agent.action.sign_out = Sign out and close the open apps
 agent.action.see_screen = Show the helper once what the screen shows (system windows, the on-screen keyboard and notifications stay black; nothing is saved)

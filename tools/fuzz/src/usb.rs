@@ -92,7 +92,7 @@ fn net_transfer(b: &[u8]) {
     }
     assert!(inside(&ultar_usbnetz::ax88179::empfang(b)), "AX88179 frame outside");
     assert!(inside(&ultar_usbnetz::rtl8153::empfang(b)), "RTL8153 frame outside");
-    let _ = ultar_uac::pace::feedback_rate(b, b.len() % 2 == 0);
+    let _ = ultar_uac::pace::feedback_rate(b, b.len().is_multiple_of(2));
 }
 
 /// A HID report descriptor and reports, through the process's and the kernel's reader.
@@ -105,6 +105,7 @@ fn reports(items: &[(u8, &[u8])]) {
         let _ = p.area();
     }
     let layout = kern_hid::parse(desc);
+    let _ = kern_hid::keyboard(desc);
     if let Some(l) = &layout {
         let fields = [Some(&l.x), Some(&l.y), l.wheel.as_ref()];
         for f in fields.into_iter().flatten().chain(l.buttons.iter()) {

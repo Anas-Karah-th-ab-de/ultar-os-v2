@@ -439,12 +439,19 @@ fn trace_error(nr: u64, a: &[u64; 6], v: i64) {
         return;
     }
     let named = match nr {
-        2 | 4 | 6 | 21 | 59 | 85 | 87 | 89 => Some(a[0]),
-        257 | 262 | 263 | 267 | 269 | 332 | 439 => Some(a[1]),
+        2 | 4 | 6 | 21 | 59 | 82..=90 | 92 => Some(a[0]),
+        257 | 258 | 262..=265 | 267..=269 | 316 | 332 | 439 => Some(a[1]),
         _ => None,
     };
     let file = named.and_then(ustr).unwrap_or_default();
-    crate::kprintln!("[spur-fehler {} {name}] {nr}({:#x}, {:#x}, {:#x}, {:#x}) = {v} {file}", proc::current(), a[0], a[1], a[2], a[3]);
+    // the second name of a call that takes two
+    let second = match nr {
+        82 | 86 | 88 => Some(a[1]),
+        264 | 265 | 316 => Some(a[3]),
+        _ => None,
+    };
+    let second = second.and_then(ustr).unwrap_or_default();
+    crate::kprintln!("[spur-fehler {} {name}] {nr}({:#x}, {:#x}, {:#x}, {:#x}) = {v} {file} {second}", proc::current(), a[0], a[1], a[2], a[3]);
 }
 
 /// Carry out the system call in `f`. `allowed`: what the caller's system call filter says
@@ -610,8 +617,12 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // PR_GET/SET_SPECULATION_CTRL take five arguments (cpuschutz.rs)
         157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
         157 => Res::Val(calls::sys_prctl(a[0], [a[1], a[2], a[3], a[4]])),
-        // sync, syncfs: nothing is ever held back – every write to a disk is done when its call returns
-        170 | 171 | 203 | 221 | 162 | 306 => Res::Val(0),
+        170 | 171 | 203 | 221 => Res::Val(0),
+        // sync, syncfs: the changes are in the journals, the devices' write caches still to be emptied
+        162 | 306 => {
+            fs::sync_all();
+            Res::Val(0)
+        }
         // utimensat/utimes/utime: times are not kept, but a missing file is ENOENT – `touch` creates
         // the file only after this fails (a plain 0 made `touch new` create nothing)
         280 if a[1] == 0 => Res::Val(0),
@@ -677,7 +688,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or(0)),
+        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -1285,9 +1296,15 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     }
     // a key of a terminal's line discipline that signals its foreground group (^C …)
     let mut tty_signal: Option<(u64, u64)> = None;
+    // SO_SNDTIMEO of a Unix socket
+    let mut limit = 0;
     let r = with(|p| {
+        let noted = crate::uds::note_writer(p, fd);
         let Some(d) = p.fd(fd) else { return Out::Res(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
+        if !noted {
+            return Out::Res(Res::Val(-ENOMEM));
+        }
         match &mut d.kind {
             FdKind::Console => Out::Echo,
             FdKind::Null | FdKind::Zero | FdKind::Random => Out::Done(data.len()),
@@ -1327,6 +1344,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 // read before the look at the reader's end and the room: a change right after
                 // still ends the wait
                 let seen = pp.key().seen();
+                limit = pp.write_timeout_ms.load(Ordering::Relaxed);
                 // a blocking write that was continued (see `Res::Partial`) reports everything it
                 // delivered, also when the rest fails
                 if pp.read_closed() {
@@ -1355,6 +1373,20 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         // the terminal signals its foreground group (a missing group: nothing to signal)
         let _ = sys_kill(-(group as i64), sig);
     }
+    // the socket waits for room at most `limit` over all repeats of the call, then it reports what it
+    // delivered (`continued` adds the earlier rounds), or EAGAIN
+    let r = match r {
+        r if limit == 0 => r,
+        Out::Res(Res::Partial(k, Wait::Net(seen))) => match timed(limit, seen) {
+            Res::Block(w) => Out::Res(Res::Partial(k, w)),
+            _ => Out::Done(k as usize),
+        },
+        Out::Res(Res::Block(Wait::Net(seen))) => Out::Res(timed(limit, seen)),
+        r => {
+            poll_done();
+            r
+        }
+    };
     Res::Val(match r {
         Out::Echo => {
             // the console's own buffers belong to the kernel, not to the writer
@@ -1377,15 +1409,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         }
         Out::Sock(id) => return sock_send(id, buf, data, want, None, false),
         Out::Fb(i) => crate::eingabe::fb_schreiben(i, 0, &data),
-        Out::Group(path) => {
-            let r = control_write(&path, &data);
-            // the data key passed through this copy: it does not stay in freed memory
-            if path == crate::crypt::CONTROL {
-                let mut data = data;
-                crate::crypt::wipe(&mut data);
-            }
-            r
-        }
+        Out::Group(path) => control_write(&path, data),
         Out::Res(r) => return r,
     })
 }
@@ -1395,7 +1419,16 @@ const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 
 /// A write to a kernel control file takes effect at once and reports its error (the data is not
 /// kept in the descriptor): the group tree and `/proc/sys/fs/pipe-max-size`.
-fn control_write(path: &str, data: &[u8]) -> i64 {
+fn control_write(path: &str, mut data: Vec<u8>) -> i64 {
+    let r = control(path, &data);
+    // the data key passed through this copy: it does not stay in freed memory
+    if path == crate::crypt::CONTROL {
+        crate::crypt::wipe(&mut data);
+    }
+    r
+}
+
+fn control(path: &str, data: &[u8]) -> i64 {
     let text = core::str::from_utf8(data).unwrap_or("").trim();
     // the maps of a user namespace (isolation/userns.rs): the process itself, once
     if let Some((pid, file)) = crate::isolation::userns::map_file(path) {
@@ -1674,7 +1707,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             // O_TRUNC empties the file for every description of it, and the stored file at once (a
             // shell that opened `> file` for a child must not find the old bytes there later)
             let of = if trunc && acc != 0 {
-                fs::store_file(&path, Arc::new(Vec::new()));
+                fs::store_empty(&path);
                 crate::ofile::OpenFile::open_empty(&path)
             } else {
                 crate::ofile::OpenFile::open(&path, data)
@@ -1697,8 +1730,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if path.starts_with("/proc/") || crate::groups::files::is_tree(&path) {
                 return -EPERM;
             }
-            let empty = Arc::new(Vec::new());
-            if !fs::store_file(&path, empty.clone()) {
+            if !fs::store_empty(&path) {
                 return -ENOSPC;
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
@@ -1786,8 +1818,21 @@ fn sys_fsync(fd: u64) -> i64 {
     if let Some(of) = file.filter(|of| of.spooled()) {
         return match of.sync_spooled() {
             Some(false) => -EIO,
-            _ => 0,
+            Some(true) => 0,
+            None if !of.path().is_none_or(|p| fs::sync_path(&p)) => -EIO,
+            None => 0,
         };
+    }
+    // a directory, or a file with nothing new in it: its name, mode and owner, or the names in it, are
+    // durable with the file system's journal (the disk is written without the process table held)
+    let dir = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::Dir { path, .. }) => Some(path.clone()),
+        Some(FdKind::File { of, path, .. }) if !of.written() => Some(path.clone()),
+        _ => None,
+    })
+    .flatten();
+    if let Some(path) = dir {
+        return if fs::sync_path(&path) { 0 } else { -EIO };
     }
     let job = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::File { of, .. }) => Ok(of.take_written().map(|(path, bytes)| (path, bytes, of.clone()))),
@@ -2261,9 +2306,44 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     if matches!(fs::stat(&ol.host), Some((1, _))) {
         return rename_empty_dir(&ol.host, &nl.host);
     }
+    let onto_link = link_at(&nl).is_some();
+    rename_file(ol.host, nl.host, onto_link)
+}
+
+/// `rename` of a file at host path `o` to `n`; `replaced_link`: a symbolic link stands there.
+fn rename_file(o: String, n: String, replaced_link: bool) -> i64 {
     // a link at the new name is replaced, not written through
-    let replaced_link = link_at(&nl).is_some();
-    let (o, n) = (ol.host, nl.host);
+    if fs::stat(&o).is_none() {
+        return -ENOENT;
+    }
+    // onto itself: nothing to do (the copy below removed the file; open descriptions lost its name)
+    if o == n {
+        return 0;
+    }
+    // the folder of the new name must be there (in memory a file was put below a missing one, where
+    // nobody lists it)
+    match fs::stat(&fs::normalize(&n, "..")) {
+        Some((1, _)) => {}
+        Some(_) => return -ENOTDIR,
+        None => return -ENOENT,
+    }
+    if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
+        return -EISDIR;
+    }
+    // on one ext4 only the name moves: a file of any size at once, and a power cut leaves the old or
+    // the new state (3.9, 7.35 a)
+    if let Some(done) = fs::rename_disk_file(&o, &n) {
+        if let Err(e) = done {
+            return e;
+        }
+        // two names of one file: both stay (POSIX)
+        if fs::stat(&o).is_some() {
+            return 0;
+        }
+        crate::perm::moved(&o, &n);
+        crate::ofile::renamed(&o, &n);
+        return 0;
+    }
     let Some(data) = fs::read_all(&o) else { return -ENOENT };
     if replaced_link {
         fs::unlink(&n);
@@ -2462,9 +2542,6 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     // the file is taken under the process lock and changed after it: `fs::grow` asks the mount table,
     // which a call that waits for a disk behind a driver process may hold (proc::lend needs the lock)
     let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { write: true, .. }) if len > max_file_bytes() => Err(-EFBIG),
-        // a file on its way to the disk piece by piece only grows at its end
-        Some(FdKind::File { of, write: true, .. }) if of.spooled() => Err(-EINVAL),
         Some(FdKind::File { of, write: true, path, .. }) => Ok((of.clone(), path.clone())),
         _ => Err(-EINVAL),
     })
@@ -2475,6 +2552,16 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     };
     if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
         return e;
+    }
+    // a file not held in memory, or too large to be: on its disk (ofile/large.rs)
+    if let Some(done) = of.resize(len, max_file_bytes()) {
+        return match done {
+            Ok(()) => {
+                crate::filemap::truncated(&path, len);
+                0
+            }
+            Err(e) => e,
+        };
     }
     let changed = of.change(|data| {
         if len as usize > data.len() && !fs::grow(&path, len) {
@@ -3487,6 +3574,10 @@ fn sys_reboot(cmd: u64, arg: u64) -> i64 {
     }
     // files of processes that ended are closed (and stored) before the machine goes
     proc::bury();
+    // what is in the journals goes to its places, the file systems are marked clean (`ext4/journal.rs`)
+    if !matches!(cmd, 0 | 0x89AB_CDEF) {
+        fs::settle_all();
+    }
     match cmd {
         0 | 0x89AB_CDEF => 0,
         0x0123_4567 => {
@@ -3523,7 +3614,7 @@ fn sys_signalfd(fd: i64, mask: u64, flags: u64) -> i64 {
 
 fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     if domain == 1 {
-        let st = Arc::new(spin::Mutex::new(proc::UnixState::Unbound));
+        let st = Arc::new(proc::UnixSocket::new());
         return with(|p| p.add_fd(Fd { kind: FdKind::UnixSock(st), cloexec: typ & 0x80000 != 0, flags: 2 | (typ as u32 & 0x800) }, 0)).unwrap_or(-EBADF);
     }
     if domain == crate::devices::events::AF_NETLINK {
@@ -3581,13 +3672,13 @@ fn unix_key(host: String, abstract_name: bool) -> String {
 }
 
 /// A listening Unix socket as the list sees it: weak, so the list never keeps a closed listener alive.
-type Listener = alloc::sync::Weak<spin::Mutex<proc::UnixState>>;
+type Listener = alloc::sync::Weak<proc::UnixSocket>;
 
 /// Listening Unix sockets: host path, the socket, and who bound it (what a connector sees as its peer).
 static UNIX_LISTEN: spin::Mutex<Vec<(String, Listener, crate::uds::Peer)>> = spin::Mutex::new(Vec::new());
 
 /// The listening socket `sock` closed (its path may meanwhile belong to a newer listener).
-pub fn unix_unlisten(sock: &Arc<spin::Mutex<proc::UnixState>>) {
+pub fn unix_unlisten(sock: &Arc<proc::UnixSocket>) {
     // the path is copied first: the list is always locked before a socket, never inside one
     let path = match &*sock.lock() {
         proc::UnixState::Listening(p, _) => p.clone(),
@@ -3596,7 +3687,7 @@ pub fn unix_unlisten(sock: &Arc<spin::Mutex<proc::UnixState>>) {
     UNIX_LISTEN.lock().retain(|(p, s, _)| s.strong_count() > 0 && !(*p == path && core::ptr::eq(s.as_ptr(), Arc::as_ptr(sock))));
 }
 
-fn unix_sock(fd: u64) -> Option<Arc<spin::Mutex<proc::UnixState>>> {
+fn unix_sock(fd: u64) -> Option<Arc<proc::UnixSocket>> {
     with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::UnixSock(s)) => Some(s.clone()),
         _ => None,
@@ -3631,7 +3722,7 @@ fn sys_socketpair(domain: u64, _typ: u64, sv: u64) -> i64 {
 }
 
 fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
-    if unix_sock(fd).is_some() {
+    if let Some(own) = unix_sock(fd) {
         let Some((path, abstract_name)) = unix_path(addr, len) else { return Res::Val(-22) };
         // socket paths live in the caller's view like every other path; the node decides who may connect
         let path = match locate(-100, &path, true).and_then(|l| crate::uds::connect_node(&l, abstract_name).map(|_| l.host)) {
@@ -3643,6 +3734,8 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
         let (mine, theirs) = proc::unix_pair();
         if let FdKind::UnixConn(from_them, to_them) = &mine {
             crate::uds::mark(to_them, from_them, listener);
+            // what was set before the connection holds for it
+            crate::uds::inherit(&own, &l, from_them, to_them);
         }
         // Die Zähler von `theirs` gehen auf den Eintrag in der Warteschlange über (FdKind hat kein Drop)
         if let (proc::UnixState::Listening(_, q), FdKind::UnixConn(r, w)) = (&mut *l.lock(), theirs) {
@@ -3683,6 +3776,36 @@ fn sock_timeout(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64
         crate::socket::set_timeout(id, opt == SO_SNDTIMEO, ms);
         0
     }))
+}
+
+/// `setsockopt` with an option nothing acts on: taken when it is only a wish, else refused (sockopt.rs).
+fn sock_ignored(fd: u64, level: u64, opt: u64) -> i64 {
+    use crate::sockopt::Family;
+    const ENOTSOCK: i64 = 88;
+    let family = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::Sock(h)) => Ok(Some(h.0)),
+        Some(FdKind::UnixConn(..) | FdKind::UnixSock(_)) => Ok(None),
+        // (the queue of a device event socket, see below)
+        Some(_) => Err(-ENOTSOCK),
+        None => Err(-EBADF),
+    })
+    .unwrap_or(Err(-EBADF));
+    match family {
+        Ok(Some(id)) => crate::sockopt::ignored(Family::Inet { stream: crate::socket::kind(id).0 }, level, opt),
+        Ok(None) => crate::sockopt::ignored(Family::Unix, level, opt),
+        Err(_) if crate::devices::events::is_event_fd(fd) => crate::sockopt::ignored(Family::Kernel, level, opt),
+        Err(e) => Err(e),
+    }
+    .map_or_else(|e| e, |()| 0)
+}
+
+/// A blocking call that finds nothing to do waits for what comes after `seen`, at most `ms`
+/// milliseconds over all its repeats; then it answers `EAGAIN`.
+fn timed(ms: u64, seen: crate::waitkey::Seen) -> Res {
+    match poll_wait(ms as i64, 0, seen) {
+        Res::Val(_) => Res::Val(-11),
+        wait => wait,
+    }
 }
 
 /// A blocking call on socket `id` finds nothing to do and waits for what comes after `seen` – with a
@@ -3762,6 +3885,10 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
             proc::UnixState::Listening(_, q) => q.pop_front(),
             _ => return Res::Val(-22),
         };
+        let limit = us.timeouts[0].load(Ordering::Relaxed);
+        if limit != 0 && got.is_some() {
+            poll_done();
+        }
         return match got {
             Some((r, w)) => {
                 // unbenannter Gegenüber: nur die Adressfamilie AF_UNIX
@@ -3775,6 +3902,8 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
                 let nb = with(|p| p.fd(fd).map(|d| d.flags & 0x800 != 0)).flatten().unwrap_or(false);
                 if nb {
                     Res::Val(-11)
+                } else if limit != 0 {
+                    timed(limit, seen)
                 } else {
                     Res::Block(Wait::Poll(seen, 0))
                 }
@@ -3833,6 +3962,11 @@ fn sys_sendto(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, alen: u64) -> 
     if let Some(p) = crate::rtnl::route_fd(fd) {
         let Some(data) = get(buf, len.min(1 << 16) as usize) else { return Res::Val(-EFAULT) };
         return Res::Val(crate::rtnl::request(&p, &data));
+    }
+    // (a blocking socket, but this call must not wait: `write_res` knows only the descriptor's flag)
+    if flags & crate::scm::MSG_DONTWAIT != 0 && crate::scm::is_conn(fd) {
+        let Some(data) = get(buf, len.min(1 << 20) as usize) else { return Res::Val(-EFAULT) };
+        return scm_res(crate::scm::send(fd, &data, &[], flags));
     }
     let Some(id) = sock_id(fd) else { return write_res(fd, buf, len) };
     let Some(data) = get(buf, (len as usize).min(SOCK_PIECE)) else { return Res::Val(-EFAULT) };
@@ -3925,10 +4059,7 @@ fn msghdr(m: u64) -> Option<(u64, u64, Vec<(u64, u64)>)> {
 /// A receive on a Unix socket that would wait: with `SO_RCVTIMEO` at most that long (then `EAGAIN`).
 fn scm_recv_res(fd: u64, s: crate::scm::Step) -> Res {
     match (s, unix_read_timeout(fd)) {
-        (crate::scm::Step::Wait(seen), ms) if ms != 0 => match poll_wait(ms as i64, 0, seen) {
-            Res::Val(_) => Res::Val(-11),
-            r => r,
-        },
+        (crate::scm::Step::Wait(seen), ms) if ms != 0 => timed(ms, seen),
         (s, _) => scm_res(s),
     }
 }
@@ -3946,6 +4077,24 @@ fn unix_read_timeout(fd: u64) -> u64 {
 fn recv_ends_wait(fd: u64) {
     if unix_read_timeout(fd) != 0 {
         with(|p| p.poll_dl = None);
+    }
+}
+
+/// The end of a `sendmsg` on a Unix socket, or its wait: with `SO_SNDTIMEO` at most that long.
+fn scm_send_res(fd: u64, s: crate::scm::Step) -> Res {
+    let ms = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::UnixConn(_, tx)) => tx.write_timeout_ms.load(Ordering::Relaxed),
+        _ => 0,
+    })
+    .unwrap_or(0);
+    match s {
+        crate::scm::Step::Wait(seen) if ms != 0 => timed(ms, seen),
+        s => {
+            if ms != 0 {
+                poll_done();
+            }
+            scm_res(s)
+        }
     }
 }
 
@@ -3983,7 +4132,7 @@ fn sys_sendmsg(fd: u64, m: u64, flags: u64) -> Res {
     }
     if crate::scm::is_conn(fd) {
         let Some(ctl) = msg_control(m) else { return Res::Val(-EFAULT) };
-        return scm_res(crate::scm::send(fd, &data, &ctl, flags));
+        return scm_send_res(fd, crate::scm::send(fd, &data, &ctl, flags));
     }
     if let Some(p) = crate::rtnl::route_fd(fd) {
         return Res::Val(crate::rtnl::request(&p, &data));
@@ -4019,16 +4168,6 @@ fn sys_sendmmsg(fd: u64, vec: u64, n: u64) -> Res {
     Res::Val(done)
 }
 
-/// A route socket names the kernel as the sender of what `recvmsg` gets (busybox `ip` checks the length).
-fn route_sender(fd: u64, name: u64, m: u64) {
-    if crate::rtnl::route_fd(fd).is_some() {
-        if name != 0 {
-            put(name, &crate::rtnl::kernel_addr());
-        }
-        put(m + 8, &12u32.to_le_bytes());
-    }
-}
-
 fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
     let Some((name, _, v)) = msghdr(m) else { return Res::Val(-EFAULT) };
     if crate::scm::is_conn(fd) {
@@ -4046,13 +4185,15 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         };
     }
     let Some(id) = sock_id(fd) else {
-        // other descriptors: read into the first buffer, no ancillary data
-        put(m + 40, &0u64.to_le_bytes());
-        route_sender(fd, name, m);
-        return match v.first() {
+        // other descriptors: read into the first buffer
+        let r = match v.first() {
             Some(&(b, l)) => sys_read(fd, b, l, None),
             None => Res::Val(0),
         };
+        if matches!(r, Res::Val(n) if n >= 0) {
+            crate::scm::received(fd, name, m);
+        }
+        return r;
     };
     let total: u64 = v.iter().map(|x| x.1).sum();
     // read before the look at the socket (as in `sock_recv`)
@@ -4258,12 +4399,39 @@ fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u6
 }
 
 /// Why the file behind `fd` cannot be mapped at all: opened write-only, whatever the protection
-/// (Linux: `EACCES`), or not held in memory (`ofile/large.rs`, `ENOMEM`).
+/// (Linux: `EACCES`).
 fn file_unmappable(fd: i64) -> Option<i64> {
-    if with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
+    with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false).then_some(-EACCES)
+}
+
+/// `mmap` of a file that is not held in memory (`ofile/large.rs`; one opened for reading only is a
+/// memory object, `bigfile.rs`): shared, the pages of its object; private, a copy of the range.
+/// `None`: `fd` is no such file.
+fn mmap_file_large(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
+    let (of, path, writable, no_exec) = crate::ofile::spooled_of(fd as u64)?;
+    if off & 0xfff != 0 {
+        return Some(-EINVAL);
+    }
+    if no_exec && prot & PROT_EXEC != 0 {
+        return Some(-EPERM);
+    }
+    let shared = matches!(flags & 0xf, 1 | 3);
+    let want_write = shared && prot & 2 != 0;
+    if want_write && !writable {
         return Some(-EACCES);
     }
-    crate::ofile::spooled_fd(fd as u64).then_some(-ENOMEM)
+    let live = crate::filemap::live(&path);
+    if !shared {
+        return Some(match live {
+            Some(obj) => crate::shm::copy(addr, len, prot, flags, &obj, off),
+            None => match crate::filemap::large_pages(&of) {
+                Some(obj) => crate::shm::copy(addr, len, prot, flags, &obj, off),
+                None => -ENOMEM,
+            },
+        });
+    }
+    let Some(obj) = crate::filemap::object_large(&path, &of, want_write) else { return Some(-ENOMEM) };
+    Some(crate::shm::map(addr, len, flags, crate::memfd::Backing::of(obj, want_write, off)))
 }
 
 fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i64 {
@@ -4279,8 +4447,8 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
         if let Some(e) = file_unmappable(fd) {
             return e;
         }
-        // a memory object or the framebuffer: shared pages or a copy
-        if let Some(r) = crate::shm::mmap(addr, len, prot, flags, fd, off) {
+        // a file not held in memory; a memory object or the framebuffer: shared pages or a copy
+        if let Some(r) = mmap_file_large(addr, len, prot, flags, fd, off).or_else(|| crate::shm::mmap(addr, len, prot, flags, fd, off)) {
             return r;
         }
     }

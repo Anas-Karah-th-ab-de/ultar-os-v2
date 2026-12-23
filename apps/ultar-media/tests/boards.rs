@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use ultar_i18n::Lang;
 use ultar_media::app::{Command, MediaApp};
 use ultar_media::playlist::Repeat;
-use ultar_playback::fixtures::{mp4_file, mp4_file_with_text, wav};
+use ultar_playback::fixtures::{mkv_file, mp4_file, mp4_file_with_text, wav};
 use ultar_playback::player::Status;
 use ultar_ui::event::{Action, ActionKind, Event, Key, Modifiers};
 use ultar_ui::paint::PaintEnv;
@@ -325,4 +325,85 @@ fn a_subtitle_file_chosen_in_the_picker_becomes_a_track() {
     let menu = app.button(Command::Subtitles).unwrap();
     act(&mut app, menu, ActionKind::MenuChosen(2));
     assert!(app.subtitle_failed());
+}
+
+/// OFFEN-PLAN 9.7d: a saved list may name files of folders below its own; it is followed from
+/// folder to folder and back, and a file that is not there or leaves the folder is left out.
+#[test]
+fn a_saved_list_plays_through_several_folders() {
+    let root = Root::new();
+    for n in ["CD 1", "CD 2"] {
+        std::fs::create_dir_all(root.folder().join(n)).unwrap();
+        std::fs::write(root.folder().join(n).join("x.wav"), wav(48_000, 0.3)).unwrap();
+    }
+    std::fs::write(root.0.join("media-music/out.wav"), wav(48_000, 0.3)).unwrap();
+    let list = "#EXTM3U\nCD 1/x.wav\n../out.wav\nb.wav\nCD 2/x.wav\nCD 3/x.wav\n";
+    std::fs::write(root.folder().join("all.m3u8"), list).unwrap();
+    let mut app = open(&root, "a.wav", Lang::En);
+    app.command(Command::List).unwrap();
+    let lists = app.lists_node().unwrap();
+    let choose = |app: &mut MediaApp, node, i| {
+        let kind = ActionKind::Selected(i);
+        app.actions(vec![Action { node, kind }]).unwrap();
+    };
+    choose(&mut app, lists, 1);
+    assert_eq!(app.play_list().names, ["CD 1/x.wav", "b.wav", "CD 2/x.wav"]);
+    // the file that played is not in the list: its first one plays
+    assert!(app.list_item("CD 1/x.wav").is_some());
+    for next in ["b.wav", "x.wav"] {
+        app.command(Command::Next).unwrap();
+        assert_eq!(app.position().unwrap().0, next);
+        assert_eq!(
+            app.saved_lists().1,
+            Some("all.m3u8"),
+            "the list is followed"
+        );
+    }
+    assert!(!app.enabled(Command::Next), "the last one");
+    app.command(Command::Prev).unwrap();
+    assert_eq!(app.position().unwrap().0, "b.wav");
+    // by itself: b ends, the file of the other folder follows and the list stays
+    assert!(until(&mut app, |a| a.position().unwrap().0 == "x.wav"));
+    assert_eq!(
+        app.saved_lists(),
+        (&["all.m3u8".to_owned()][..], Some("all.m3u8"))
+    );
+    // "This folder" now means the folder of the file that plays
+    let lists = app.lists_node().unwrap();
+    choose(&mut app, lists, 0);
+    assert_eq!(app.play_list().names, ["x.wav"]);
+    assert!(app.saved_lists().0.is_empty());
+}
+
+/// OFFEN-PLAN 9.7c: the text tracks inside a Matroska file are listed; the first one is shown
+/// unless a file lies beside the video.
+#[test]
+fn a_matroska_film_shows_its_pictures_and_its_own_subtitles() {
+    let root = Root::new();
+    std::fs::write(root.folder().join("film.mkv"), mkv_file()).unwrap();
+    std::fs::write(root.folder().join("other.mkv"), mkv_file()).unwrap();
+    let beside = "1\n00:00:00,000 --> 00:00:01,900\nbeside\n";
+    std::fs::write(root.folder().join("other.srt"), beside).unwrap();
+    let mut app = open(&root, "film.mkv", Lang::En);
+    assert!(until(&mut app, |a| a.tracks().len() == 2));
+    let languages: Vec<_> = app.tracks().iter().map(|t| t.0).collect();
+    assert_eq!(languages, [Some("ara"), Some("eng")]);
+    assert_eq!(app.track(), Some(0));
+    assert!(until(&mut app, |a| a.picture_node().is_some()), "pictures");
+    let at = |app: &mut MediaApp, seconds: f32| {
+        let node = app.slider().unwrap();
+        let kind = ActionKind::ValueChanged(seconds);
+        app.actions(vec![Action { node, kind }]).unwrap();
+        app.poll().unwrap();
+        app.subtitle().map(str::to_owned)
+    };
+    if app.status() == Some(Status::Playing) {
+        app.command(Command::Toggle).unwrap();
+    }
+    assert_eq!(at(&mut app, 0.6).as_deref(), Some("مرحبا بكم"));
+    app.choose_track(Some(1)).unwrap();
+    assert_eq!(at(&mut app, 0.6).as_deref(), Some("One, two"));
+    let mut other = open(&root, "other.mkv", Lang::En);
+    assert!(until(&mut other, |a| a.tracks().len() == 3));
+    assert_eq!(other.track(), Some(0), "the file beside the video stays");
 }

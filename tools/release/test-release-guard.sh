@@ -24,6 +24,7 @@ mk() { # mk <name> <mark or empty>: random bytes with the mark in the middle
 mk release.efi ''
 mk lader.efi 'ULTAR-KENNUNG:LADER=LABOR'
 mk kern.efi 'ULTAR-KENNUNG:VERITY=LABOR'
+mk konsole.efi 'ULTAR-KENNUNG:KONSOLE=AN'
 mk medium.img ''
 cp "$T/lader.efi" "$T/lab-medium.img"
 xz -T1 -0 -k -c "$T/medium.img" >"$T/ultar-os-installer.img.xz"
@@ -41,6 +42,7 @@ expect 0 "release VMware machine (.zip)" sh "$G" "$T/ok-vmware.zip"
 expect 0 "several release files" sh "$G" "$T/release.efi" "$T/medium.img" "$T/ok-vmware.zip"
 expect 1 "laboratory loader (file)" sh "$G" "$T/lader.efi"
 expect 1 "laboratory kernel (file)" sh "$G" "$T/kern.efi"
+expect 1 "test kernel with the console (file)" sh "$G" "$T/konsole.efi"
 expect 1 "laboratory loader in an image" sh "$G" "$T/lab-medium.img"
 expect 1 "laboratory kernel inside .img.xz" sh "$G" "$T/ultar-os-lab-installer.img.xz"
 expect 1 "laboratory loader inside .gz" sh "$G" "$T/lader.efi.gz"

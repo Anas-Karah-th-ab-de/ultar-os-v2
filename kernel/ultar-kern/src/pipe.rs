@@ -7,9 +7,11 @@
 //! [`max_size`], which a holder of the `MANAGE_GROUPS` right can set through
 //! `/proc/sys/fs/pipe-max-size`. The buffered bytes are charged to the writer's resource group.
 
+mod senders;
+
 use alloc::collections::VecDeque;
 use alloc::sync::Arc;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 
 /// Default capacity of a pipe.
@@ -50,6 +52,14 @@ pub enum PushError {
     TooBig,
 }
 
+/// What a `recvmsg` took ([`Pipe::take_with_rights`]).
+pub struct Taken {
+    pub data: alloc::vec::Vec<u8>,
+    pub fds: alloc::vec::Vec<crate::proc::Fd>,
+    /// With `SO_PASSCRED`: who wrote the bytes, as far as it is known.
+    pub sender: Option<Option<crate::uds::Peer>>,
+}
+
 /// One direction of data flow.
 pub struct Pipe {
     /// Buffered bytes.
@@ -78,6 +88,12 @@ pub struct Pipe {
     pub sock_type: AtomicU64,
     /// Unix socket: `SO_RCVTIMEO` of the end that reads this direction, in milliseconds (0 = none).
     pub read_timeout_ms: AtomicU64,
+    /// Unix socket: `SO_SNDTIMEO` of the end that writes this direction, in milliseconds (0 = none).
+    pub write_timeout_ms: AtomicU64,
+    /// Unix socket: `SO_PASSCRED` of the end that reads this direction.
+    pub pass_cred: AtomicBool,
+    /// Unix socket: who wrote the bytes in `buf`. Always locked after `buf`.
+    senders: Mutex<senders::Senders>,
 }
 
 impl Pipe {
@@ -88,7 +104,7 @@ impl Pipe {
 
     /// Empty pipe with the given capacity and no open ends.
     pub fn with_capacity(cap: u64) -> Arc<Pipe> {
-        Arc::new(Pipe { buf: Mutex::new(VecDeque::new()), readers: AtomicU64::new(0), writers: AtomicU64::new(0), cap: AtomicU64::new(cap), writer: [AtomicU64::new(0), AtomicU64::new(0)], shut: core::sync::atomic::AtomicBool::new(false), lens: Mutex::new(None), rights: Mutex::new(VecDeque::new()), taken: AtomicU64::new(0), sock_type: AtomicU64::new(1), read_timeout_ms: AtomicU64::new(0) })
+        Arc::new(Pipe { buf: Mutex::new(VecDeque::new()), readers: AtomicU64::new(0), writers: AtomicU64::new(0), cap: AtomicU64::new(cap), writer: [AtomicU64::new(0), AtomicU64::new(0)], shut: core::sync::atomic::AtomicBool::new(false), lens: Mutex::new(None), rights: Mutex::new(VecDeque::new()), taken: AtomicU64::new(0), sock_type: AtomicU64::new(1), read_timeout_ms: AtomicU64::new(0), write_timeout_ms: AtomicU64::new(0), pass_cred: AtomicBool::new(false), senders: Mutex::new(senders::Senders::default()) })
     }
 
     /// Empty pipe in packet mode: every [`Pipe::push_packet`] is read back as one message.
@@ -135,6 +151,7 @@ impl Pipe {
         let out = self.take_bytes(buf, max)?;
         self.changed(crate::kernspeed::Src::PipeOut);
         let end = self.taken.fetch_add(out.len() as u64, Ordering::SeqCst) + out.len() as u64;
+        self.senders.lock().read_to(end);
         let mut r = self.rights.lock();
         while r.front().is_some_and(|e| e.0 < end) {
             r.pop_front();
@@ -143,11 +160,14 @@ impl Pipe {
     }
 
     /// `recvmsg` of a stream: like [`Pipe::take`], but the descriptors that travel with the first byte
-    /// come along, and the read stops before the next byte that carries descriptors.
-    pub fn take_with_rights(&self, buf: &mut VecDeque<u8>, max: usize) -> Option<(alloc::vec::Vec<u8>, alloc::vec::Vec<crate::proc::Fd>)> {
+    /// come along, and the read stops before the next byte that carries descriptors. With `SO_PASSCRED`
+    /// also who wrote the bytes; the read stops where another process's begin.
+    pub fn take_with_rights(&self, buf: &mut VecDeque<u8>, max: usize) -> Option<Taken> {
         let start = self.taken.load(Ordering::SeqCst);
+        let asked = self.pass_cred.load(Ordering::Relaxed);
+        let (sender, same) = if asked { self.senders.lock().of(start) } else { (None, None) };
         let mut r = self.rights.lock();
-        let mut limit = max;
+        let mut limit = same.map_or(max, |n| max.min(n as usize));
         let mut i = 0;
         if r.front().is_some_and(|e| e.0 == start) {
             i = 1;
@@ -158,8 +178,9 @@ impl Pipe {
         let out = self.take_bytes(buf, limit)?;
         self.changed(crate::kernspeed::Src::PipeOut);
         self.taken.fetch_add(out.len() as u64, Ordering::SeqCst);
+        self.senders.lock().read_to(start + out.len() as u64);
         let fds = if i == 1 { r.pop_front().map(|e| e.1).unwrap_or_default() } else { alloc::vec::Vec::new() };
-        Some((out, fds))
+        Some(Taken { data: out, fds, sender: asked.then_some(sender) })
     }
 
     /// Whether a Unix socket travels in this direction (a descriptor sent but not yet received).
@@ -193,6 +214,14 @@ impl Pipe {
         buf.drain(..whole - out.len());
         lens.pop_front();
         Some(out)
+    }
+
+    /// Unix socket: what is written next is `who`'s (under the process lock, right before the write).
+    /// `false`: no memory to note it.
+    pub fn sent_by(&self, who: crate::uds::Peer) -> bool {
+        let b = self.buf.lock();
+        let at = self.taken.load(Ordering::SeqCst) + b.len() as u64;
+        self.senders.lock().note(at, who)
     }
 
     /// Unix socket: remember who writes into this direction (see `uds.rs`).

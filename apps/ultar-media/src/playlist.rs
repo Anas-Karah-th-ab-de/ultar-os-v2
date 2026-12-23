@@ -1,10 +1,13 @@
 //! The play list (board MediaMusic, OFFEN-PLAN 9.7d): the files of the folder or a saved list,
 //! the order (also random), repeating the list or the one file, and saved lists as `.m3u8`
-//! files in the person's Music (one name per line, relative to the list's folder; nothing
-//! outside the list's own folder is named, so a list never reaches beyond its place).
+//! files in the person's Music (one name per line, relative to the list's folder: `song.mp3` or,
+//! for a file in a folder below, `CD 2/song.mp3`; nothing outside the list's own folder is
+//! named, so a list never reaches beyond its place).
 
 use ultar_place::Place;
 
+/// Most folders below the list's own in one entry.
+const MAX_DEPTH: usize = 8;
 /// Most entries of a saved list.
 pub const MAX_ENTRIES: usize = 5000;
 /// Ending of a saved list.
@@ -150,15 +153,27 @@ impl PlayList {
     }
 }
 
-/// The names of a saved list: plain names of media files (no folder part, nothing hidden).
+/// An entry of a saved list as this player writes it (`None`: it leaves the list's folder, is
+/// hidden, or no media file). Lists of other players also have `\` between folders and `./`
+/// in front.
+fn entry_of(line: &str) -> Option<String> {
+    let line = line.replace('\\', "/");
+    let line = line.strip_prefix("./").unwrap_or(&line);
+    let parts: Vec<&str> = line.split('/').collect();
+    let hidden = |p: &&str| p.is_empty() || p.starts_with('.') || p.contains(char::is_control);
+    let ok = parts.len() <= MAX_DEPTH + 1
+        && !parts.iter().any(hidden)
+        && parts.last().is_some_and(|n| crate::files::is_media_name(n));
+    ok.then(|| line.to_owned())
+}
+
+/// The names of a saved list: media files of the list's folder and the folders below it.
 pub fn from_m3u(text: &str) -> Vec<String> {
     text.lines()
         .map(str::trim)
         .filter(|l| !l.is_empty() && !l.starts_with('#'))
-        .filter(|l| !l.contains('/') && !l.contains('\\') && !l.starts_with('.'))
-        .filter(|l| crate::files::is_media_name(l))
+        .filter_map(entry_of)
         .take(MAX_ENTRIES)
-        .map(str::to_owned)
         .collect()
 }
 
@@ -181,10 +196,16 @@ pub fn free_name(base: &str, taken: &[String]) -> String {
         .unwrap_or_else(|| format!("{base}.{ENDING}"))
 }
 
-/// The place of a file of the list.
-pub fn place_in(folder: &Place, name: &str) -> Place {
+/// The place of the entry `name` of a list in `folder`.
+pub fn place_in(folder: &[String], name: &str) -> Place {
+    let (below, name) = name.rsplit_once('/').unwrap_or(("", name));
+    let below = below.split('/').filter(|p| !p.is_empty());
     Place {
-        folder: folder.folder.clone(),
+        folder: folder
+            .iter()
+            .cloned()
+            .chain(below.map(str::to_owned))
+            .collect(),
         name: name.to_owned(),
     }
 }
@@ -240,9 +261,15 @@ mod tests {
     fn saved_lists_name_only_files_of_their_folder() {
         let l = PlayList::of(names());
         assert_eq!(from_m3u(&l.to_m3u()), names());
-        let hostile =
-            "#EXTM3U\n../x.mp3\n/etc/passwd\nsub/y.mp3\n.hidden.mp3\nnotes.txt\n ok.ogg \n";
+        let hostile = "#EXTM3U\n../x.mp3\n/etc/a.mp3\nsub/../../y.mp3\n.hidden.mp3\n\
+                       .h/z.mp3\nnotes.txt\n ok.ogg \n";
         assert_eq!(from_m3u(hostile), ["ok.ogg"]);
+        // folders below the list's own, also as other players write them
+        let below = "CD 1/a.mp3\n.\\CD 2\\b.mp3\nx//y.mp3\n1/2/3/4/5/6/7/8/9/deep.mp3\n";
+        assert_eq!(from_m3u(below), ["CD 1/a.mp3", "CD 2/b.mp3"]);
+        let place = place_in(&["music".to_owned()], "CD 1/a.mp3");
+        assert_eq!(place.folder, ["music", "CD 1"]);
+        assert_eq!(place.name, "a.mp3");
         let taken = vec!["List 1.m3u8".to_owned()];
         assert_eq!(free_name("List", &taken), "List 2.m3u8");
     }

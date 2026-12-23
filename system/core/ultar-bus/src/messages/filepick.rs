@@ -127,6 +127,29 @@ pub fn split_request(uri: &str) -> (&str, Option<(Purpose, &str)>) {
     }
 }
 
+/// `uri` (a picker request) with the id of the app that asks. Only the launcher adds it: it
+/// drops whatever a requester wrote there itself.
+pub fn with_asker(uri: &str, app: &str) -> String {
+    format!("{uri}&for={app}")
+}
+
+/// Splits the asking app's id off a picker request ([`with_asker`]).
+pub fn split_asker(uri: &str) -> (&str, Option<&str>) {
+    let id_ok = |id: &str| {
+        !id.is_empty()
+            && id.len() <= 128
+            && id
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b".-_".contains(&b))
+    };
+    match uri.rsplit_once("&for=") {
+        Some((request, app)) if split_request(request).1.is_some() => {
+            (request, Some(app).filter(|id| id_ok(id)))
+        }
+        _ => (uri, None),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +186,21 @@ mod tests {
             );
             assert_eq!(Purpose::parse(purpose.word()), Some(purpose));
         }
+    }
+
+    #[test]
+    fn the_asking_app_is_split_off_a_request_only() {
+        let uri = request_uri("files://home/", Purpose::Edit, TICKET).unwrap();
+        let full = with_asker(&uri, "org.example.notes-2");
+        assert_eq!(
+            split_asker(&full),
+            (uri.as_str(), Some("org.example.notes-2"))
+        );
+        assert_eq!(split_asker(&uri), (uri.as_str(), None));
+        // an id that is none is dropped, a file name that looks like one stays
+        assert_eq!(split_asker(&with_asker(&uri, "A B")), (uri.as_str(), None));
+        let name = "files://documents/a&for=b";
+        assert_eq!(split_asker(name), (name, None));
     }
 
     #[test]

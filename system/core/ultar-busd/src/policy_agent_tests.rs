@@ -27,6 +27,10 @@ fn only_the_lock_screen_says_whether_the_session_is_locked() {
     for follower in ["system.agentd", "system.voiced"] {
         assert!(policy.may_subscribe(&id(follower), &pattern), "{follower}");
     }
+    // whose notes, flows and settings count is told by the session service alone (5.3a)
+    let person = Pattern::parse("session.state").unwrap();
+    assert!(policy.may_subscribe(&id("system.agentd"), &person));
+    assert!(!policy.may_publish(&id("system.agentd"), "session.state"));
     // the mesh asks the helper (as a request from outside, see ultar-agentd), never as the lock
     let mesh = id("system.mesh");
     assert!(policy.may_call(&mesh, "agent", "ask"));
@@ -339,6 +343,7 @@ fn the_helper_and_nobody_else_calls_the_actions_of_the_document_apps() {
         let helper = id("system.agentd");
         assert!(policy.may_call(&helper, app, "look"));
         assert_eq!(policy.may_call(&helper, app, "change"), app != "pdf");
+        assert_eq!(policy.may_call(&helper, app, "find"), app == "pdf");
         assert!(!policy.may_call(&helper, app, "anything"));
         for other in [
             "system.mesh",
@@ -349,9 +354,29 @@ fn the_helper_and_nobody_else_calls_the_actions_of_the_document_apps() {
             "app.sheet",
             "app.some-other",
         ] {
-            for method in ["look", "change"] {
+            for method in ["look", "change", "find"] {
                 assert!(!policy.may_call(&id(other), app, method), "{other} {app}");
             }
         }
+    }
+}
+
+/// OFFEN-PLAN 5.3c: only the browser offers looking up, only the helper asks for it.
+#[test]
+fn only_the_helper_has_the_browser_look_something_up() {
+    let policy = policy();
+    assert!(policy.may_register(&id("app.browser"), "web"));
+    assert!(policy.may_call(&id("system.agentd"), "web", "lookup"));
+    assert!(!policy.may_call(&id("system.agentd"), "web", "anything"));
+    for other in [
+        "system.mesh",
+        "system.shell",
+        "app.browser",
+        "app.pdf",
+        "app.x",
+    ] {
+        assert!(!policy.may_call(&id(other), "web", "lookup"), "{other}");
+        let offers = policy.may_register(&id(other), "web");
+        assert_eq!(offers, other == "app.browser", "{other}");
     }
 }

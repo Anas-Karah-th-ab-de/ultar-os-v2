@@ -131,6 +131,7 @@ for CORES in ${START_KERNE:-1 2}; do
   # the data partition as the machine left it: both files as written, the file system clean
   # shellcheck disable=SC2086
   dd if="$SCRATCH/$RUN.img" of="$SCRATCH/nachher.img" bs=512 skip=${WHERE% *} count=${WHERE#* } status=none
+  e2fsck -y -E journal_only "$SCRATCH/nachher.img" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
   for f in "w.bin 16" "v.bin 8" "m.bin 4"; do
     # shellcheck disable=SC2086
     if written "$SCRATCH/nachher.img" $f; then echo "ok    start-platte $RUN: ${f% *} on the disk as written"; else echo "FAIL  start-platte $RUN: ${f% *} on the disk"; fail=1; fi

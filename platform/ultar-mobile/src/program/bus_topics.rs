@@ -4,6 +4,7 @@
 
 use crate::model::assistant::Question;
 use crate::model::{Mobile, Screen};
+use ultar_bus::messages::agent::Progress;
 use ultar_bus::messages::mesh;
 use ultar_bus::messages::mesh_received::FileReceived;
 use ultar_bus::messages::model::ModelState;
@@ -18,6 +19,7 @@ pub struct Others {
     received: Option<TypedSubscription<FileReceived>>,
     models: Option<TypedSubscription<ModelState>>,
     about: Option<TypedSubscription<AskAbout>>,
+    helper: Option<TypedSubscription<Progress>>,
 }
 
 fn next<T: Topic>(sub: &Option<TypedSubscription<T>>) -> Option<T> {
@@ -33,6 +35,7 @@ impl Others {
             received: client.subscribe().ok(),
             models: client.subscribe().ok(),
             about: client.subscribe().ok(),
+            helper: client.subscribe().ok(),
         }
     }
 
@@ -58,6 +61,9 @@ impl Others {
         }
         while let Some(a) = next(&self.about) {
             changed |= ask_about(m, a, tr);
+        }
+        while let Some(p) = next(&self.helper) {
+            changed |= m.status.assistant.question.progress(p);
         }
         changed
     }

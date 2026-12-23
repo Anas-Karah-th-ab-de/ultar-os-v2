@@ -167,6 +167,10 @@ fn buffer(len: usize) -> Option<Vec<u8>> {
 }
 
 impl Mapping {
+    /// The block device this one lies on.
+    pub fn disk(&self) -> usize {
+        self.inner
+    }
     fn place(&self, lba: u64, len: usize) -> Result<u64> {
         let n = len as u64 / SECTOR;
         if len as u64 % SECTOR != 0 || lba.checked_add(n).is_none_or(|end| end > self.sectors) {
@@ -223,12 +227,15 @@ impl Mapping {
     }
 }
 
-/// The mapped device in the block device list (`ultar-data-crypt`).
+/// The name of the mapped device in the block device list.
+pub const NAME: &str = "ultar-data-crypt";
+
+/// The mapped device in the block device list ([`NAME`]).
 struct CryptDev(Arc<Mapping>);
 
 impl BlockDev for CryptDev {
     fn name(&self) -> String {
-        String::from("ultar-data-crypt")
+        String::from(NAME)
     }
     fn sectors(&self) -> u64 {
         self.0.sectors
