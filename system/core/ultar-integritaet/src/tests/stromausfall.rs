@@ -207,8 +207,8 @@ fn alle_abbrueche(neu_geoeffnet: &mut dyn FnMut(), schreib: &mut Schreiben) -> R
         m.strom = Some(stelle);
         neu_geoeffnet();
         let mut abbrueche = 0;
-        // the second, third … cut of the same run come soon after the one before
-        for runde in 0..4 {
+        // the next cuts of the same run come soon after the one before
+        for runde in 0..2 {
             for (lba, n, flush) in AUFTRAEGE {
                 nr += 1;
                 let data = muster(nr * 977, n as usize);

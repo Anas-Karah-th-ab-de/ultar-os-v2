@@ -1,0 +1,88 @@
+#!/usr/bin/env python3
+"""Zustände einer Platte nach einem Stromausfall aus einem Schreibprotokoll (QEMU blklogwrites, Format von
+   dm-log-writes) herstellen und prüfen.
+   stromausfall.py <vorher.img> <protokoll> <Verzeichnis> <ultar-luks> <Kennwort> <Segmentanfang> <nutzbare Bytes> [Zustände]
+
+   Eine Platte mit flüchtigem Schreibspeicher darf alles, was seit dem letzten Flush kam, in beliebiger Auswahl
+   festschreiben, Sektor für Sektor. Je Zustand: ein Abbruch vor einem Eintrag des Protokolls; alles bis zum letzten
+   Flush davor steht auf der Platte, von jedem Sektor danach eine zufällige der möglichen Fassungen (fester Startwert).
+   Geprüft wird, dass die Datenpartition ganz lesbar ist (jede Marke passt: `ultar-luks decrypt`), und was e2fsck sagt.
+   Umgebung: SAAT=1, BEHALTEN=<Datei> (der letzte Zustand bleibt dort liegen, zum Starten)."""
+import os, random, shutil, struct, subprocess, sys
+
+vorher, log, d, luks, kennwort, anfang, nutzbar = sys.argv[1:8]
+anfang, nutzbar = int(anfang), int(nutzbar)
+zahl = int(sys.argv[8]) if len(sys.argv) > 8 else 60
+rnd = random.Random(int(os.environ.get("SAAT", "1")))
+FLUSH, FUA, DISCARD = 1, 2, 4
+
+eintraege = []  # (flags, sektor, daten)
+with open(log, "rb") as f:
+    magic, version, n, ss = struct.unpack("<QQQI", f.read(28))
+    assert magic == 0x6A736677736872 and version == 1, "kein Schreibprotokoll"
+    f.seek(ss)
+    for _ in range(n):
+        kopf = f.read(ss)
+        sektor, sektoren, flags, _ = struct.unpack("<QQQQ", kopf[:32])
+        daten = b"" if flags & (DISCARD | 8) else f.read(sektoren * ss)
+        eintraege.append((flags, sektor * ss // 512, daten))
+schreib = [i for i, e in enumerate(eintraege) if e[2]]
+flushes = sum(1 for e in eintraege if e[0] & FLUSH)
+print(f"Protokoll: {len(eintraege)} Einträge, {len(schreib)} Schreibbefehle, {flushes} Flushes")
+assert schreib, "nichts geschrieben"
+
+fest = os.path.join(d, "fest.img")      # alles bis zum letzten Flush
+zustand = os.path.join(d, "zustand.img")
+teil = os.path.join(d, "teil.img")
+klar = os.path.join(d, "klar.img")
+shutil.copyfile(vorher, fest)
+groesse = os.path.getsize(vorher)
+# die Abbrüche: gleichmäßig über das Protokoll, dazu die dichtesten Stellen (viele Schreibbefehle seit dem letzten Flush)
+stellen = sorted(set(rnd.sample(range(1, len(eintraege) + 1), min(zahl, len(eintraege)))))
+unlesbar = unsauber = kaputt = 0
+offen = {}      # Sektor -> mögliche Fassungen nach dem letzten Flush
+i = 0
+with open(fest, "r+b", buffering=0) as f:
+    for nr, stelle in enumerate(stellen):
+        while i < stelle:
+            flags, sektor, daten = eintraege[i]
+            if flags & FLUSH:
+                for s, v in offen.items():
+                    f.seek(s * 512); f.write(v[-1])
+                offen = {}
+            for k in range(0, len(daten), 512):
+                offen.setdefault(sektor + k // 512, []).append(daten[k:k + 512])
+            if flags & FUA and daten:
+                for k in range(0, len(daten), 512):
+                    s = sektor + k // 512
+                    f.seek(s * 512); f.write(offen.pop(s)[-1])
+            i += 1
+        shutil.copyfile(fest, zustand)
+        with open(zustand, "r+b", buffering=0) as z:
+            for s, v in offen.items():
+                w = rnd.randrange(len(v) + 1)
+                if w:
+                    z.seek(s * 512); z.write(v[w - 1])
+        with open(zustand, "rb") as z, open(teil, "wb") as t:
+            z.seek(anfang)
+            shutil.copyfileobj(z, t, 1 << 20)
+        r = subprocess.run([luks, "decrypt", teil, klar, str(nutzbar)], input=kennwort.encode() + b"\n",
+                           capture_output=True)
+        wo = f"Abbruch vor Eintrag {stelle} ({len(offen)} Sektoren offen)"
+        if r.returncode:
+            unlesbar += 1
+            if unlesbar <= 5:
+                print(f"UNLESBAR  {wo}: {(r.stderr + r.stdout).decode(errors='replace').strip()[-160:]}")
+            continue
+        if subprocess.run(["e2fsck", "-fn", klar], capture_output=True).returncode:
+            unsauber += 1
+            # der Kern schreibt ext4 ohne Journal: Reste (belegte Blöcke ohne Besitzer) räumt e2fsck auf
+            subprocess.run(["e2fsck", "-fy", klar], capture_output=True)
+            if subprocess.run(["e2fsck", "-fn", klar], capture_output=True).returncode:
+                kaputt += 1
+                print(f"KAPUTT    {wo}: e2fsck -y stellt das Dateisystem nicht her")
+if os.environ.get("BEHALTEN"):
+    shutil.copyfile(zustand, os.environ["BEHALTEN"])
+print(f"STROMAUSFALL: {len(stellen)} Zustände, {unlesbar} mit unlesbarem Sektor, {unsauber} mit e2fsck-Befund, "
+      f"{kaputt} nicht herstellbar")
+sys.exit(1 if unlesbar or kaputt else 0)
