@@ -161,7 +161,13 @@ fn the_helpers_words_grow_in_the_sheet() {
     assert!(m.status.assistant.question.progress(say("Look at")));
     assert!(m.status.assistant.question.progress(say("Look at the volume")));
     let a = app(Lang::En, ThemeKind::Dark, m.clone());
-    assert!(format!("{:?}", a.built().ui.semantics()).contains("Look at the volume"));
+    let ui = &a.built().ui;
+    let (mut shown, mut stack) = (String::new(), vec![ui.root()]);
+    while let Some(n) = stack.pop() {
+        shown.push_str(&format!("{:?}\n", ui.widget(n)));
+        stack.extend(ui.children(n).iter());
+    }
+    assert!(shown.contains("Look at the volume") && !shown.contains("helper.thinking"));
     m.status.assistant.question.answer = Some(Some("Look.".to_owned()));
     assert!(!m.status.assistant.question.progress(say("late")));
 }
