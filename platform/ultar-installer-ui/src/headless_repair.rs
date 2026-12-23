@@ -104,17 +104,14 @@ pub fn run(
     disks: &[(PathBuf, String)],
     say: &mut dyn FnMut(String),
 ) -> Result<usize, String> {
-    let disks: Vec<DiskInfo> = disks
-        .iter()
-        .filter_map(|(path, name)| crate::engine::inspect(path, name).ok())
-        .collect();
-    say(format!("disks offered: {}", disks.len()));
+    let disks = crate::headless::offered(disks, say);
     let disk = target(&disks, spec)?;
     let plan = repair::plan(source, disk).map_err(|e| e.to_string())?;
     // the spec named the disk twice (`parse`): the typed confirmation of the board
     let confirm = plan
         .confirm(&disk.name, &disk.name)
         .ok_or("the disk has no name")?;
+    say(crate::remote_log::WRITING.to_owned());
     let mut tenth = 0;
     let mut progress = |done: u64, total: u64| {
         let now = done.saturating_mul(10) / total.max(1);

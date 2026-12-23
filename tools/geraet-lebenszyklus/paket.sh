@@ -120,6 +120,8 @@ truncate -s "${MIB}M" "$T/pruef.fat"; mkfs.vfat -F 32 -n ULTAR-PRUEF "$T/pruef.f
 mmd -i "$T/pruef.fat" ::/ultar-pruef
 printf 'Ultar Lebenszyklus\n' >"$T/kennung"
 mcopy -i "$T/pruef.fat" "$T/kennung" "$T/n0.uup" "$T/n1.uup" "$T/defekt.uup" ::/ultar-pruef/
+# auch der Kern, der das Medium startet, kennt die Frist: ein Installationslauf ohne Bedienung kommt sonst nicht zurück
+mcopy -o -i "$T/install.fat" "$KERN_FERNTEST" ::/EFI/BOOT/BOOTX64.EFI || fail "Startkern des Mediums"
 for i in 0 1; do
   cp "$T/esp.fat" "$T/esp-$i.fat"; mcopy -o -i "$T/esp-$i.fat" "$T/rescue-$i.efi" ::/EFI/ULTAR/RESCUE.EFI
   NAME=stick-n.img; [ $i = 0 ] || NAME=stick-n1.img

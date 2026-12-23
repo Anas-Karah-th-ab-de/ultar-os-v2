@@ -122,6 +122,12 @@ fn switch_rows(
 fn simple(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError> {
     let p = cx.model.wizard.prefs.clone();
     if step == Step::Language {
+        if let Some(reason) = &cx.model.remote_failure {
+            let bar = InfoBar::new(Tone::Danger, k("installer.remote.failed"))
+                .message(crate::i18n::label(reason, cx.tr));
+            cx.ui.add(content, bar)?;
+            muted(cx.ui, content, k("installer.remote.log"))?;
+        }
         welcome(cx, content)?;
     }
     let card = cx.ui.add(content, Card::new())?;

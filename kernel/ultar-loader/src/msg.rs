@@ -1,5 +1,8 @@
-//! The loader's messages (firmware console, Arabic first). The firmware console may not draw
-//! Arabic letters; the English and German lines carry the same text.
+//! The loader's messages (firmware console, Arabic first). The firmware console may not have Arabic letters – it then
+//! shows a box for each (device G1, AMI Aptio, 2026-12-23); [`drawable`] leaves such a line out, the English and
+//! German lines carry the same text.
+
+pub use ultar_slots::console::drawable;
 
 /// No slot can be started (both damaged, or the table is unreadable).
 pub const NO_SLOT: &str = concat!(

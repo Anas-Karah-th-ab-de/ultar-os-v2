@@ -40,3 +40,6 @@ case $PHASE in
 esac
 sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"
 sag FERTIG; ablegen
+# geordnet zu Ende (init beendet die Dienste, /data wird ausgehängt): der Kaltstart der Frist ist ein Stromausfall, und das
+# Dateisystem hat kein Journal – er konnte eine Datei halb gelöscht hinterlassen. Die Frist bleibt für den Fehlerfall.
+sync; kill -INT 1

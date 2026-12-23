@@ -111,7 +111,34 @@ fn input(st: &mut State, flags: u32, found: &mut Layout, have: &mut bool) {
 
 /// The pointer layout described by `desc`; `None` without X and Y.
 pub fn parse(desc: &[u8]) -> Option<Layout> {
-    let (mut st, mut found, mut have) = (State::default(), Layout::default(), false);
+    let (mut found, mut have) = (Layout::default(), false);
+    walk(desc, &mut |st, flags| input(st, flags, &mut found, &mut have))?;
+    (have && found.y.size > 0).then_some(found)
+}
+
+/// Report id of a keyboard whose report behind the id byte is laid out as the boot report (HID 1.11
+/// appendix B.1: eight modifier bits, one byte unused, six key codes); `None`: no such report, or it has no id.
+pub fn keyboard(desc: &[u8]) -> Option<u8> {
+    let (mut modifiers, mut codes) = (None, None);
+    walk(desc, &mut |st, flags| {
+        let start = st.bits;
+        st.bits = st.size.checked_mul(st.count).and_then(|b| b.checked_add(start)).filter(|e| *e <= BITS_MAX).unwrap_or(BITS_MAX + 1);
+        if st.page != 7 || st.id == 0 {
+            return;
+        }
+        match (flags & 3, st.size, st.count, start) {
+            (2, 1, 8, 0) if st.range == Some((0xe0, 0xe7)) => modifiers = Some(st.id),
+            (0, 8, 6.., 16) => codes = Some(st.id),
+            _ => {}
+        }
+    })?;
+    modifiers.filter(|id| codes == Some(*id))
+}
+
+/// Goes through the items of `desc` and calls `on_input` with the state and the flags of every `Input`
+/// item; `None` when the descriptor ends inside an item.
+fn walk(desc: &[u8], on_input: &mut dyn FnMut(&mut State, u32)) -> Option<()> {
+    let mut st = State::default();
     let mut at = 0usize;
     while at < desc.len() {
         let prefix = desc[at];
@@ -125,7 +152,7 @@ pub fn parse(desc: &[u8]) -> Option<Layout> {
         at += 1 + len;
         let unsigned = value(data, false) as u32;
         match prefix & 0xfc {
-            0x80 => input(&mut st, unsigned, &mut found, &mut have),
+            0x80 => on_input(&mut st, unsigned),
             0x90 | 0xb0 | 0xa0 | 0xc0 => {}
             0x04 => st.page = unsigned,
             0x14 => st.min = value(data, true),
@@ -144,5 +171,5 @@ pub fn parse(desc: &[u8]) -> Option<Layout> {
             st.range = None;
         }
     }
-    (have && found.y.size > 0).then_some(found)
+    Some(())
 }

@@ -19,6 +19,11 @@ pub struct Model {
     pub progress: (u64, u64),
     /// Why the installation failed (step 15).
     pub failure: Option<Text>,
+    /// Why the installation from the medium's spec (`--auto`) did not happen: shown on step 1.
+    pub remote_failure: Option<Text>,
+    /// An installation has begun to write, also in an installer that ended ([`crate::remote_log::Begun`]):
+    /// "nothing was written" no longer holds.
+    pub written: bool,
     /// The "Cancel the installation?" dialog is open.
     pub cancel_dialog: bool,
     /// Version of the system to be installed (`VERSION_ID` of the medium's os-release).

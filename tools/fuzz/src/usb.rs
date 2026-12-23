@@ -105,6 +105,7 @@ fn reports(items: &[(u8, &[u8])]) {
         let _ = p.area();
     }
     let layout = kern_hid::parse(desc);
+    let _ = kern_hid::keyboard(desc);
     if let Some(l) = &layout {
         let fields = [Some(&l.x), Some(&l.y), l.wheel.as_ref()];
         for f in fields.into_iter().flatten().chain(l.buttons.iter()) {

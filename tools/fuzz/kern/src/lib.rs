@@ -56,6 +56,8 @@ pub use netlink::{dhcp, drivers, isolation, pipe, proc, route};
 #[path = "../../../../kernel/ultar-kern/src/drivers/gen_xhci/hid.rs"]
 #[rustfmt::skip]
 pub mod hid;
+#[cfg(test)]
+mod hid_tests;
 
 /// Most bytes one refusable allocation may take (the kernel refuses what it cannot hold).
 pub const MEMORY_LIMIT: usize = 64 << 20;
