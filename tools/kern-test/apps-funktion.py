@@ -163,6 +163,16 @@ class Machine(vmin.Vm):
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
         self.click(*at)
 
+    def click_word(self, name, word, beside=None):
+        """Clicks exactly `word` (a button), the one in the row of the word `beside`."""
+        _, png = self.picture(name)
+        words = screen_text.words(png, (0, 0, *self.size))
+        row = [b[1] for w, b, _ in words if beside and beside in w]
+        hits = [b for w, b, _ in words if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 12)]
+        if not hits:
+            raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
+        self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
+
     # the apps
     def start(self, app, uri=""):
         before = self.shot("vorher")
@@ -331,8 +341,40 @@ def tasks(m):
     m.start("terminal")
     m.start("tasks")
     m.says("tasks-liste", ["Processes", "terminal"], 20)
-    m.stop("terminal")
-    return "processes listed"
+    m.click_text("tasks-feld", "Search processes")
+    m.type("terminal")
+    m.pump(2.5)
+    m.click_word("tasks-treffer", "End")
+    m.says("tasks-frage", ["The app is closed", "Cancel"])
+    m.click_word("tasks-frage", "End", beside="Cancel")
+    m.wait("the terminal still runs", lambda: m.state("terminal")["state"] not in ("running", "stopping"))
+    return "processes listed and searched, an app ended after the question"
+
+
+def manual(m):
+    m.start("manual")
+    m.says("manual-start", ["Handbook"])
+    m.click_text("manual-suche", "Search the")
+    m.type("recovery")
+    m.pump(1)
+    found = m.read("manual-treffer")
+    if "No section" in found:
+        raise Fehler(f"nothing found (read: {found[:300]})")
+    m.key("ctrl+a")
+    m.type("xqxqxq")
+    m.says("manual-nichts", ["No section has these words"])
+    return "sections shown, search finds and says when nothing fits"
+
+
+# Apps whose work needs a service or a device this image does not have: they must say so and stay usable.
+WITHOUT = {"disks": ["No drive service"], "camera": ["No camera"], "remote": ["No device to look at"],
+           "phone": ["Sign in"], "store": ["No apps"]}
+
+
+def without(m, app):
+    m.start(app)
+    m.says("ohne-" + app, WITHOUT[app], 20)
+    return f"without its service or device it says “{WITHOUT[app][0]}”"
 
 
 def settings(m):
@@ -359,7 +401,8 @@ def browser(m):
 
 
 FUNKTION = {"editor": editor, "files": files, "terminal": terminal, "images": images, "pdf": pdf, "media": media,
-            "tasks": tasks, "browser": browser, "settings": settings}
+            "tasks": tasks, "manual": manual, "browser": browser, "settings": settings,
+            **{app: (lambda m, app=app: without(m, app)) for app in WITHOUT}}
 
 # ---- kaputt ------------------------------------------------------------------------------------------------------
 
