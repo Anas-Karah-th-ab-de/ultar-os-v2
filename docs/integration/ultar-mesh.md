@@ -407,7 +407,8 @@ confirmation on the joining device.
 * The phone shell sets its own activity (app and title, no file) right before it hands over
   (`ultar-mobile/src/program/bus.rs`, as before): from the phone the app's offered file does not travel
   until the phone shell passes the app's activity on. Not changed here.
-* The dialog on the receiving side and what the browser and Ultar Office report (6.4) are untouched.
+* Ultar Office reports nothing itself (6.4); the browser does since 2026-12-23 (`ultar-web.md`). The receiving
+  dialog is built (boards MeshIncoming, CompactMeshIncoming; `dialog/handoff.rs` of the desktop and the phone).
 * Unsaved changes do not travel (`editor`, `doc`, `pdf` offer the saved file; `sheet` offers nothing
   while there are changes).
 * The gesture arms the next offer the mesh redeems, whichever app made it; the mesh redeems the one of the
@@ -556,10 +557,9 @@ real devices.
 
 - see OFFEN-PLAN 6.1b – the link test of `files_gate` on the device (3.13: `symlink()` in `/tmp`).
 - see OFFEN-PLAN 6.1c – launcher and mesh together as real services.
-- see OFFEN-PLAN 6.1d – "Send to device": the board for the entry, several files, folders, drives.
 - see OFFEN-PLAN 6.2 – two real devices.
 - see OFFEN-PLAN 6.3a–6.3e – roll out the statement on the real server; freshness; relay state in Settings.
-- see OFFEN-PLAN 6.4 – "continue there": dialog on the receiving side, browser, Ultar Office, unsaved changes.
+- see OFFEN-PLAN 6.4 – "continue there": Ultar Office, unsaved changes, the place in the file (the dialog is built, the browser reports).
 - see OFFEN-PLAN 6.5a–6.5c – `jobs` in parallel on the device; real services; nothing is lent in the image.
 - see OFFEN-PLAN 6.6 – an image without the mesh.
 - see OFFEN-PLAN 5.12.

@@ -119,7 +119,7 @@ Passwort fragt noch einmal.
 
 ### Handlungen des Helfers (`[agent]`)
 
-`open`, `go_to_page`, `search`, `copy_text` – alle frei (sie zeigen oder lesen nur, was der Nutzer
+`open`, `go_to_page`, `search`, `copy_text`, `find_documents` – alle frei (sie zeigen oder lesen nur, was der Nutzer
 von Hand auch kann), `confirm = []`. Jede zeigt eine Meldung („Der Helfer …“). Umgesetzt in
 `App::agent(AgentAction)` mit den Antworten `Done`, `NotOpen`, `OutOfRange { pages }`, `Invalid`.
 **Über den Bus (seit 23.12.2026, OFFEN-PLAN 5.11, `src/helper.rs`):** dasselbe Programm mit `--helper` öffnet kein Fenster,
@@ -127,6 +127,11 @@ sondern bietet dem Helfer den Dienst `pdf` an: `pdf.look` (`search`, `copy_text`
 Dienstschleife `ultar_bus::doc_service`. Der Starter startet es nur auf Anfrage in der Zelle der App (`[service]`,
 `start = "on-call"`), nach 120 s Ruhe endet es. Jede Anfrage nennt das Dokument als `files://<bereich>/<pfad>`; das
 Programm öffnet es selbst und folgt keinem Verweis. `open` und `go_to_page` laufen über den Starter (Fenster mit der Adresse, `#page=N`).
+**Suche in allen Dokumenten (seit 23.12.2026, OFFEN-PLAN 5.3c, `src/library.rs`):** `pdf.find` (`find_documents`) sucht Wörter
+in PDF, docx, xlsx, csv, txt und md unter Dokumente, Downloads, Schreibtisch und Persönlicher Ordner. Der Index liegt im
+eigenen Ordner der App (`library.json`, 0600) und verlässt das Gerät nicht; er wird nur bei einer Frage nachgeführt
+(höchstens 25 s je Frage, der Rest beim nächsten Mal), folgt keinem Verweis und lässt versteckte Dateien aus. Seltene
+Wörter zählen mehr; zurück kommen Ort, Stelle und ein Ausschnitt.
 Ein PDF mit Kennwort bleibt für den Helfer zu; ändern kann er keines (`pdf.change` gibt es nicht).
 
 Seit dem 23.12.2026 nennt das Manifest unter `bus`, was die App ruft. Vorher stand dort nichts, und der Starter bindet
@@ -250,7 +255,7 @@ dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
 - siehe OFFEN-PLAN 9.2g – ohne Bus fragt der Leser noch nach einer getippten Adresse.
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
-- siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
+- siehe OFFEN-PLAN 5.11, 5.3c – Handlungen des Helfers und die Suche: Lauf am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
 - siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, Zeitstempel und Zertifizierungsstelle der Signatur).
 - siehe OFFEN-PLAN 11.20 – Drucken: Reste (Suche im Netz, IPPS, beidseitig, weitere Apps, Beleg am Drucker).

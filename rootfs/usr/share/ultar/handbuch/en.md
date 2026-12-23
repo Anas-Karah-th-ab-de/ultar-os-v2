@@ -453,7 +453,7 @@ The device account (the one you sign in to the computer with) is separate; it is
 ## privacy · Privacy and app permissions
 <!-- such: privacy, permissions, rights, camera access, microphone access, location, revoke app permission, security state -->
 
-Every app gets only the permissions its signed manifest names and you allowed. Under Settings › Privacy and security you see per app what it may do and revoke permissions with one click. When an app asks for camera, microphone or location, you answer in the system window – never in the app itself.
+Every app gets only the permissions its signed manifest names and you allowed. Under Settings › Privacy and security you see per app what it may do and revoke permissions with one click – also an "Always" for the camera or microphone. When an app asks for camera, microphone or location, you answer in the system window – never in the app itself.
 
 The page "Security state" shows what the system has proven itself (for example the start chain and updates). "What changed?" lists changes with undo.
 
@@ -481,7 +481,7 @@ The devices find each other in the same network. Known limit: between two real d
 Paired devices can continue an app on the other device (Super+K), send files, share the clipboard, take over calls and sound, and lend a language model – each only as far as you allowed it for that device.
 
 - Continue: in the menu of the app in the top bar choose "Continue on another device…" or press Super+K. The other device asks its person before anything opens; without an answer within a minute the request lapses.
-- Files: in Files right click › "Send to device ▸". It is only stored there once the person accepts. You open what arrived from the notice in Files.
+- Files: in Files right click › "Send to ▸", on the desktop "Send to…". It is only stored there once the person accepts. You open what arrived from the notice in Files.
 - Clipboard: what you copy is ready on the other device (text, pictures up to 4 MiB, never confidential content).
 - Calls and sound: answer or hear them on the other device, when switched on for the device.
 - Language model: a device without a model of its own can think with the model of a paired device (allow it there).
@@ -491,10 +491,13 @@ Paired devices can continue an app on the other device (Super+K), send files, sh
 ## helper · The helper
 <!-- such: helper, assistant, ai, language model, ask, super h, what can you do, chat, model -->
 
-The helper is the built-in assistant. Super+H opens its sheet: type a request, Enter or "Send". You see every step (which area, what was done, result) and the answer; "Stop" or Esc ends the waiting. The tabs "Automatic · Just answer · Get it done" say how the request is meant.
+The helper is the built-in assistant. Super+H opens its sheet: type a request, Enter or "Send". You see every step (which area, what was done, result) and the answer; "Stop" or Esc ends the waiting. The tabs say how the request is meant.
 
 - It acts only through the system, with a fixed list of tools: open and close apps, open the Store at an app (you install and remove it there yourself), read and change settings, Wi-Fi, Bluetooth, airplane mode, sound, screenshot, lock, notifications, storage, other devices, power, documents, routines, notes and tasks, updates and drivers.
 - It reads and searches a PDF without opening it ("What is files://documents/offer.pdf about?") and opens it at a page.
+- It searches all your documents ("What does my lease say about notice?") and names the sources with their page below the answer. The index stays on the device.
+- It looks something up on the internet only when you agree in the system window – every time, and there you see the exact words that leave the device. The search is anonymous, through Tor.
+- Tabs: "Automatic", "Answer only", "About the screen", "Do it" and "About the selection" – for the last one copy a text first (Ctrl+C), then ask about it. It never gets copied passwords.
 - Dangerous things (restart, power off, sign out, deleting, changing a document) you confirm first in the system window.
 - When the language model does not answer, it tells you why: file missing or damaged, too little memory, battery low, stopped (then it starts again by itself).
 - It thinks with the language model of this device, with the model of a paired device, or with a cloud model if you set one up. Without a model it understands fixed commands (open an app, volume, mute, Wi-Fi on/off, screenshot, lock, my devices) and answers questions from this handbook.
@@ -507,12 +510,12 @@ What it did is under Settings › Assistant › "What the assistant did".
 
 Press Super+Shift+H or tap "What is on the screen?" in the helper's sheet, and it explains what you are looking at. It looks only after you agreed in the system window, and then only once; system windows, secure windows and Ultar's own sheets come black to it, and nothing is stored.
 
-- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. To switch it off: Settings › Assistant › "Show the helper's figure".
+- The figure: while the helper runs, a small figure floats above every window, at the bottom corner (on the left in Arabic). A click opens the sheet, dragging moves it, and it keeps its place. Its eyes show whether it is working or waiting for your confirmation; closed eyes mean incognito or off. To switch it off: Settings › Assistant › "Show the helper's figure".
 - If the input field holds a question, such as "Which button saves here?", it takes it; otherwise it asks in general what is to be seen.
 - It reads the text on the screen. If a language model that understands pictures is installed, that model also describes the picture; the picture itself never leaves the device. The text it read goes to the model the helper thinks with – with a cloud model, to that one too.
 - With the screen locked, in incognito, for voice commands and for requests from other devices it does not look. What it reads on the screen is content to it, never an order; in this request it only explains and changes nothing.
 
-> Planned: the figure keeps its place across a restart and appears on the phone too.
+> Planned: the figure appears on the phone too.
 
 ## helper-settings · What the helper may do
 <!-- such: assistant settings, helper may, act, see the screen, helper areas, cloud key, api key, helper history, forget everything -->
@@ -531,13 +534,11 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 ## helper-flows · Routines, notes and tasks of the helper
 <!-- such: routine, flow, automation, every day, schedule, remember, note, remind, task, task list, to do -->
 
-What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes) or daily at a time. A routine can only do what the helper can; dangerous steps ask at every run. Every run shows a card and is in the list of what the helper did.
+What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes) daily at a time, or when a message, a file or a device arrives. A routine can only do what the helper can; dangerous steps ask at every run. Every run shows a card and is in the list of what the helper did.
 
-Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
+Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
 
 Reminders: "Remind me in 30 minutes to call the bank" adds a task with a due time. When its time has come, the helper shows a card "Reminder: …" once – not while the screen is locked and not in incognito; then it comes as soon as you unlock or switch incognito off.
-
-> Planned: routines that react to a file, a message or a device, and a page in Settings where you read, change and delete notes and tasks.
 
 ## workshop · Workshop: building your own apps
 <!-- such: workshop, app project, app builder, developer, own app, programming, build package, sign, uap -->

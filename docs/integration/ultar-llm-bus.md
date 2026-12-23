@@ -50,7 +50,7 @@ und seine Dienstdatei `llm` (`rootfs/etc/ultar/services/llm.toml`: Benutzer 810,
 - **Abbruch bis in den Rechenkern:** auch `llm.complete` geht seit 23.12.2026 mit `"stream": true` an den Modell-Dienst.
   `llm.cancel` schließt dessen Verbindung (höchstens 0,2 s später); `ultar-llm` prüft bei jedem Stück und sonst alle
   0,5 s (SSE-Kommentarzeile), ob noch jemand zuhört, und hört auf zu rechnen – mit llama.cpp auch zwischen den Blöcken
-  eines langen Prompts, im eigenen Rechenkern `infer` erst ab dem ersten Token.
+  eines langen Prompts, im eigenen Rechenkern `infer` nach je 64 Token des Prompts (seit 23.12.2026, OFFEN-PLAN 7.35 c).
 - `llm.complete_stream` (OFFEN-PLAN 5.1b) geht mit `"stream": true`: der Modell-Dienst schickt Server-Sent Events
   (`data: {…delta.content…}`, am Ende `data: [DONE]`, `ultar-llm` `src/http.rs`); `Backend::complete`
   liest Zeile für Zeile (`stream_line`), der Dienst sammelt die Worte zu Stücken (`Pieces`: höchstens 512 Bytes oder

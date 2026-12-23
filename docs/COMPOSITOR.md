@@ -275,6 +275,9 @@ Guarantees and how they are tested:
 * **Clipboard/drag only on user action**: serials + focus (§7); a drop can be read only by its
   target, once, within 10 s; data flows through the compositor in ≤ 1 MiB chunks, ≤ 16 MiB per
   transfer, one transfer per reader.
+  The shell may read the clipboard while none of its windows has the focus only gets `TransferCancelled`
+  (2026-12-23: before, the error ended its connection), and never a confidential selection (a copied
+  password); tests `clipboard_shell.rs`.
 * **Bounded resources**: per client 64 surfaces, 64 buffers, 8 popups per toplevel, 256 MiB pixel
   memory (buffers + committed copies), 8 MiB unsent events (a client that does not read is dropped –
   test `a_client_that_never_reads_is_dropped`), 2 MiB read per loop turn (fairness under flood – test

@@ -151,8 +151,11 @@ than "could not be unpacked", locked archives in "Show contents" when the list i
   selection (`app/selection.rs` `sync_menus`): before 2026-12-10 they kept the selection of the last
   build, so the menu of a file just clicked lacked "Install", "Extract" and "Show contents". Tests:
   `tests/send.rs` (5, one through click, secondary click and the keys of the open menu),
-  `tests/foreign.rs` `the_menu_of_a_package_just_clicked_offers_install` (Linux 2026-12-10). No approved
-  board for the entry (OFFEN-PLAN 6.1d).
+  `tests/foreign.rs` `the_menu_of_a_package_just_clicked_offers_install` (Linux 2026-12-10). The entry follows
+  the board ExplorerSendTo (2026-12-21).
+- From a desktop icon (2026-12-23, OFFEN-PLAN 6.1d): "Send to…" in the shell's menu (`desk_items.rs`, shown while there
+  is a drive or a paired device that takes files) opens `files://desktop/<name>?action=send`. Files selects the item
+  and opens the targets as a menu; the address itself sends nothing, the person chooses (`tests/send.rs`).
 - The binary knows no `--select <file>`. The browser starts Files that way for "show in folder"
   (`apps/ultar-web/src/app/handoff.rs`); what Files does with the unknown argument: unchecked.
 

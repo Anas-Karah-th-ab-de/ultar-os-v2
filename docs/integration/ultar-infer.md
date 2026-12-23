@@ -908,6 +908,13 @@ die Zustände zuerst auf die letzte behaltene Spalte zurück; (b) Sicherungspunk
 KV ab der Wiederaufnahme wird überschrieben; der KV-Platz des MTP-Blocks kann an der Nahtstelle veraltet sein, das
 ändert nur Entwürfe. Bei einem Fehler verwirft die Sitzung beides und rechnet beim nächsten Mal von vorn.
 
+**Abbruch beim Einlesen (23.12.2026, OFFEN-PLAN 7.35 c).** Der Prompt geht in Stücken von `ASK_EVERY` (64 Token) auf die
+Grafik; nach jedem Stück fragt `generate` den Abnehmer (`sink(None)`), ob noch jemand wartet. Hört niemand zu, endet das
+Einlesen dort, und das bisher Gelesene bleibt als Anfang der nächsten Anfrage nutzbar. Dabei behoben: ein Sicherungspunkt
+blieb gültig, nachdem ein anderer Prompt ohne Sicherungspunkt seine KV-Plätze überschrieben hatte – die nächste Anfrage
+hätte auf fremdem Stand gerechnet. `tests/stream.rs` hat dafür `cancelled_while_reading` und `another_prompt_between`;
+**beide sind noch nicht gelaufen** (server1: lavapipe rechnet ohne AVX-512 nur mit 256 Bit, die Grafik ist belegt).
+
 **Testmodelle.** `tools/mini-model.py` (Python `gguf`) schreibt `qwen35moe` mit den festen Breiten (2048, 16 Köpfe,
 DeltaNet 32×128), 4 Hauptschichten + MTP-Block, 16 Experten, 268 Token (440 MB, Q8_0/F32, Zufall). `--echo`:
 Ausgangsmatrizen aller Mixer/FFN = 0 und MTP-Eingang = Embedding → nächstes Token hängt nur vom aktuellen ab, der

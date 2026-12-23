@@ -263,6 +263,19 @@ press of the last 8 s); `tools/web-e2e/tests/clipboard.rs` (the real window loop
 the compositor's input on a page of the test engine, the clipboard bridge client is told of the copy and reads the
 page's text); with the real WebKit through the engine host: `wpe-engine.md` „Prüfung“; each
 engine is tested alone; bookmarks, a history page, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9) are not built;
+### Looking something up for the helper (OFFEN-PLAN 5.3c, 2026-12-23)
+
+`ultar-web --helper` (no window, `[service]`, `start = "on-call"`, bus service `web`, `src/lookup.rs`) answers
+`web.lookup { words }` with titles, addresses and short texts. Only `system.agentd` may call it, and the helper calls it
+only after the person confirmed the exact words in the system dialog, each time. It always goes through Tor (a Tor
+folder of its own), asks one search page over https, and refuses local addresses. It leaves after two minutes without
+a call. For it the manifest asks for the right `background`. Not run against the real network yet.
+
+### Continue on another device (OFFEN-PLAN 6.4, 2026-12-23)
+
+`src/app/activity.rs` tells the mesh the page in front (`mesh.set_activity`: title and address) and takes it back when
+nothing or a **private** tab is in front; a private page is never named. Only http(s) pages count.
+
 "Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
@@ -270,7 +283,7 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
 - see OFFEN-PLAN 2.5c – the WPE engine of the PC in the image and on the device.
 - see OFFEN-PLAN 9.2c – the browser uses the picker for file fields and "Save image as" (2.10b), not for downloads.
 - see OFFEN-PLAN 2.10b – questions of the page on the device; CJK/Thai fonts.
-- see OFFEN-PLAN 6.4 – no activity reported for "continue there".
+- see OFFEN-PLAN 6.4, 5.3c – "continue there" and the lookup on the device and over the real network.
 - see OFFEN-PLAN Abschnitt D.
 
 ## History

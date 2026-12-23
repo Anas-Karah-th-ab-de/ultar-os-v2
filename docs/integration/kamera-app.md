@@ -175,13 +175,14 @@ mit Ablehnung); `ultar-playback` `a_recording_with_sound_still_gives_its_picture
 
 * siehe OFFEN-PLAN 1.2b – Kamera-App am Gerät ansehen (Prüfschritte oben).
 * siehe OFFEN-PLAN 4.1c – Ton im Kamera-Video: Rest (Lauf am Gerät).
-* siehe OFFEN-PLAN 7.10a – „Immer“ für die Kamera in den Einstellungen zurücknehmen.
 * siehe OFFEN-PLAN 7.10b – Bildstrom in geteiltem Speicher statt Kopie je Leser.
 * siehe OFFEN-PLAN 9.11 – Kamera-App: Reste.
 * siehe OFFEN-PLAN 6.13 – Kopplung über einen QR-Code: Reste.
 
 ## Verlauf
 
+* 23.12.2026: „Immer“ für die Kamera lässt sich in Einstellungen › Apps zurücknehmen (OFFEN-PLAN 7.10a): die Seite
+  fragt `ultar-camerad` (`camera.apps`) und nimmt es dort zurück (`camera.forget`; Bus-Regel: nur `app.settings`).
 * 21.12.2026: Ton im Video nach Ja im Systemdialog (Entscheidung des Inhabers, OFFEN-PLAN 4.1c): Frage über
   `audio.prepare_mic` an `ultar-audiod`, Bus-Regel `app.camera.mic`, zweiter Strom in der AVI-Datei.
 * 21.12.2026: Tafeln CameraMic (Fenster) und CompactCameraMic (Telefon, `design/boards/b12.py`): Systemfrage mit zwei

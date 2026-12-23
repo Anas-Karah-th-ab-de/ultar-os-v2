@@ -193,7 +193,8 @@ cpu         = "foreground"            # foreground | background | frozen-when-hi
 - Jede App, die der Agent bedienen darf, meldet ihre **Aktionen** (aus `action.rs`) mit Name, Parametern und arabischer/englischer Beschreibung über den Bus an.
 - Weg (seit 23.12.2026, OFFEN-PLAN 5.11): die App bietet ihre Aktionen als Dienst aus ihrer eigenen Zelle an (`[service]` mit
   `start = "on-call"`), lesende und schreibende als **getrennte Methoden**, damit die Bus-Regel sie trennen kann; nur
-  `system.agentd` darf rufen. Muster: `ultar_bus::messages::doc_actions` mit `ultar_bus::doc_service` (pdf, sheet, doc).
+  `system.agentd` darf rufen. Muster: `ultar_bus::messages::doc_actions` mit `ultar_bus::doc_service` (pdf, sheet, doc; die Suche
+  über alle Dokumente der Person: `find_documents`, `pdf.find`).
   Schreibende Aktionen sind im Helfer gefährliche Werkzeuge: der Systemdialog nennt Dokument und Änderung.
 - Drei Stufen: **frei** (öffnen, anzeigen, suchen) · **bestätigen** (senden, anrufen, löschen, kaufen, Einstellungen ändern) · **nie** (Kennwörter, Schlüssel, Zahlungsdaten).
 - Der Agent bekommt nur, was die App über die Aktion herausgibt – keinen Zugriff auf `app:data`.

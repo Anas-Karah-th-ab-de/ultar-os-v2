@@ -264,14 +264,6 @@ impl State {
         match request {
             Request::SetSelection { serial, mimes } => {
                 if !self.user_action(client, serial) || self.focused_client() != Some(client) {
-                    // The shell's sheets lose the keyboard while a press is on its way (another
-                    // window comes up): it gets nothing – and keeps its connection, the desktop
-                    // hangs on it (OFFEN-PLAN 5.2a). Everybody else must know its focus.
-                    if self.is_shell(client) {
-                        let transfer = self.transfers.empty();
-                        self.send(client, Event::TransferCancelled { transfer });
-                        return Ok(());
-                    }
                     return Err(ErrorCode::Permission);
                 }
                 let confidential = self.focused_field_purpose() == Some(PASSWORD_PURPOSE);
@@ -295,6 +287,14 @@ impl State {
             }
             Request::ReadSelection { serial, mime } => {
                 if !self.user_action(client, serial) || self.focused_client() != Some(client) {
+                    // The shell's sheets lose the keyboard while a press is on its way (another
+                    // window comes up): it gets nothing – and keeps its connection, the desktop
+                    // hangs on it (OFFEN-PLAN 5.2a). Everybody else must know its focus.
+                    if self.is_shell(client) {
+                        let transfer = self.transfers.empty();
+                        self.send(client, Event::TransferCancelled { transfer });
+                        return Ok(());
+                    }
                     return Err(ErrorCode::Permission);
                 }
                 // What was copied from a password field is never a passage to ask about.
