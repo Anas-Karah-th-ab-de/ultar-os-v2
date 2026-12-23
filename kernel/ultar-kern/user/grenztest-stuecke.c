@@ -132,14 +132,17 @@ static void long_runs(void) {
     int up = c > 0 && poll(&w, 1, 60000) == 1;
     say_line("/proc/ultar/gruppen", "freie-bloecke");
     say("       (frei %ld KiB)\n", free_kb());
-    int started = 0, files = 0;
+    /* a child copies this program's touched pages (about 3 MiB): together at most half of what is free, so that
+     * only missing long runs can refuse one */
+    int started = 0, files = 0, want = (int)(free_kb() / 1024 / 2 / 3);
+    want = want > 64 ? 64 : want;
     pid_t kids[64];
-    for (int i = 0; up && i < 64; i++) {
+    for (int i = 0; up && i < want; i++) {
         kids[i] = fork();
         if (kids[i] == 0) { nap_ms(200); _exit(0); }
         started += kids[i] > 0;
     }
-    for (int i = 0; up && i < 64; i++) if (kids[i] > 0) waitpid(kids[i], NULL, 0);
+    for (int i = 0; up && i < want; i++) if (kids[i] > 0) waitpid(kids[i], NULL, 0);
     memset(block, 5, sizeof block);
     for (int i = 0; up && i < 16; i++) {
         int fd = open(pf("/tmp/stueck%d", i), O_CREAT | O_TRUNC | O_WRONLY, 0600);
@@ -152,7 +155,7 @@ static void long_runs(void) {
     int done = c > 0 && wait_ms(c, &st, 20000);
     if (c > 0 && !done) kill(c, SIGKILL), waitpid(c, &st, 0);
     check("Stücke: Belegung aufgebaut und beendet", up && done && WIFEXITED(st) && WEXITSTATUS(st) == 0);
-    check(pf("Stücke: 64 Prozesse starten bei zerstückeltem Speicher (%d)", started), started == 64);
+    check(pf("Stücke: %d Prozesse starten bei zerstückeltem Speicher (%d)", want, started), want >= 8 && started == want);
     check(pf("Stücke: 16 Dateien zu 256 KiB auf /tmp bei zerstückeltem Speicher (%d)", files), files == 16);
     close(ready);
     close(end);
