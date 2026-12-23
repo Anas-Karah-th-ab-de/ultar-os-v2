@@ -25,10 +25,8 @@ fn account_signed_in_clicks() {
     let (world, mut app) = wide("accounts", true);
     let copy = node(&app, Act::AccountCopy);
     click(&mut app, copy);
-    assert_eq!(
-        world.borrow().out.clipboard.as_deref(),
-        Some("UOS-XXXX-XXXX")
-    );
+    let copied = world.borrow().out.clipboard.clone();
+    assert_eq!(copied.as_deref(), Some("UOS-XXXX-XXXX"));
     let qr = node(&app, Act::AccountQr);
     click(&mut app, qr);
     assert_eq!(
