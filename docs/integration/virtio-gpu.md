@@ -45,7 +45,9 @@ the driver's lock.
 - Damage is found by comparing, not reported: costs one pass over the picture per look (2–5 ms at 1280x800
   under TCG) and the picture follows up to one period late.
 - One scanout, one device; no cursor queue (the compositor draws its pointer itself), no VIRGL/blob resources.
-- No teardown path (`can_remove`): the device cannot be unbound.
+- Unbinding (`remove`) is refused with `EBUSY` while a program draws on the screen or has it mapped. Otherwise console and
+  `/dev/fb0` go to the picture in memory (`grafik::abmelden`), never back to the firmware's picture: that may lie in a
+  window of the same device.
 - The kernel does not switch the mode by itself when the host's window changes; the display service has to
   set the new first mode.
 - Not run on anything but QEMU (no cloud host, no crosvm/cloud-hypervisor). VMware has no virtio-gpu.
@@ -67,4 +69,4 @@ unlock: `DESKTOP: ALLES OK`). The whole `ci.sh` was not run with this change.
 
 ## Open
 
-* OFFEN-PLAN 4.6 – interrupts instead of polling, damage regions, second scanout, unbinding.
+* OFFEN-PLAN 4.6 – interrupts instead of polling, damage regions, second scanout. Unbinding: done (`treiber-abbau.sh`).

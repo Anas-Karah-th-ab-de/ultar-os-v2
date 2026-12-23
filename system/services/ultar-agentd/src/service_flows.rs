@@ -93,7 +93,7 @@ impl AgentService {
     fn flow_may_start(&self) -> bool {
         !self.triggers.running
             && !self.limits.read_only
-            && self.settings_known
+            && self.front.settings_known
             && self.guard.session_open()
     }
 

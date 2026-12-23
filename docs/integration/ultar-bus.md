@@ -1,6 +1,6 @@
 # ultar-bus – the system bus (library, contracts, broker)
 
-Status: 2026-12-11 · checked against `main` 1b79a82d (`launcher.file_receive` with its folder; the rest against 4eee87dd; broker budget 4096 descriptors: `main` 8d7b36cb + branch `claude/project-thread-masay7`, QEMU `dienste-e2e.sh` 2026-12-11) · Evidence: device (descriptor passing `fd_pass` 5 of 5 on the Beelink, 2026-12-05; the broker runs in the booted image); Linux (crate tests)
+Status: 2026-12-23 (`launcher.pick_place`, `asking_ttl`, branch `offen/prod-datei`, Linux tests) · 2026-12-11 · checked against `main` 1b79a82d (`launcher.file_receive` with its folder; the rest against 4eee87dd; broker budget 4096 descriptors: `main` 8d7b36cb + branch `claude/project-thread-masay7`, QEMU `dienste-e2e.sh` 2026-12-11) · Evidence: device (descriptor passing `fd_pass` 5 of 5 on the Beelink, 2026-12-05; the broker runs in the booted image); Linux (crate tests)
 
 ## Purpose
 
@@ -175,7 +175,7 @@ person's file areas (`ultar-launcher/src/handover.rs`, contract `messages/launch
 |---|---|---|
 | `launcher.file_send` | `system.mesh` (also needs the pseudo method `launcher.files`) | the one regular file of an area the person chose to send, `O_RDONLY` – only against a ticket (`launcher.file_ticket`: `app.files`; `launcher.pick_ticket`: `system.agentd`; neither carries a descriptor), good once |
 | `launcher.file_receive` (ended by `file_keep`, no descriptor) | `system.mesh` (same) | a new hidden part file in the downloads, `O_WRONLY`; named only when whole, never replacing, in the folder of the person's areas the person chose (`folder`, version 2; `mesh.set_inbox`) or in the downloads |
-| `launcher.pick` | `app.editor`, `app.doc`, `app.sheet`, `app.pdf` | the file the person chose in the Files window: `O_RDONLY`; to edit (`Purpose::Edit`) that same existing file `O_RDWR`; or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
+| `launcher.pick` | `app.editor`, `app.doc`, `app.sheet`, `app.pdf`, `app.media`, `app.browser` | the file the person chose in the Files window: `O_RDONLY`; to edit (`Purpose::Edit`) that same existing file `O_RDWR` (`O_RDONLY` where nothing can be written); or for "save as" a file just made (`O_CREAT \| O_EXCL`), `O_WRONLY` |
 | `launcher.save_begin` | `app.editor`, `app.doc`, `app.sheet`, `app.pdf` | a new hidden copy beside a file the person chose for the caller, `O_WRONLY`; `launcher.save_end` moves it onto the file |
 
 Shipped rule: `system.launcher` has `pass_fd = ["launcher.file_send", "launcher.file_receive",
@@ -210,6 +210,10 @@ after 24 hours).
 - A receiver cannot turn down descriptors it did not ask for other than by dropping them (which closes them).
 - Eviction of a real `Client` by a real broker (→ `Lagged` + reconnect) is only tested against a scripted fake broker;
   the broker side of eviction is tested with raw sockets.
+- Calls a person answers (`launcher.pick`, `pick_ticket`, `pick_place`, `install`, `install_foreign`, `uninstall`,
+  `rollback`) are remembered for `asking_ttl` (15 min) instead of `pending_ttl` (60 s): from 256 unanswered calls on the
+  purge dropped them after a minute, and the chosen file was lost (`tests/request.rs`
+  `a_call_a_person_answers_outlives_the_purge_of_forgotten_ones`).
 - `ServiceBusy`, subscription/retained limits and lazy purge of unanswered requests (`pending_ttl`) are unit-tested
   on the router only, not over sockets. `Lang::from_env` and `ultar-busd`'s `main` are only smoke-tested by hand.
 - A burst larger than `queue_capacity` drops even a healthy subscriber that is momentarily not scheduled

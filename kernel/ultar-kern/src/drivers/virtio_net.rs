@@ -2,7 +2,7 @@
 
 use super::virtio::{device_type, Buf, Queue, Transport};
 use crate::driver::{Driver, NetDev, Result, NET};
-use crate::iommu::dma_alloc;
+use crate::iommu::{dma_alloc, dma_free};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -27,6 +27,8 @@ struct Nic {
     mac: [u8; 6],
     rx: Queue,
     tx: Queue,
+    /// The receive buffers' pages, and each buffer in them.
+    rxpages: u64,
     rxbufs: Vec<u64>,
     txbuf: u64,
     /// device configuration (virtio-net config space) and the features taken
@@ -66,7 +68,7 @@ impl Driver for Drv {
         let mut nl = NET.lock();
         let name = format!("eth{}", nl.len());
         crate::kprintln!("[virtio-net] {name}: MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x}", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-        nl.push(Box::new(Nic { name, mac, rx, tx, rxbufs, txbuf, cfg: t.device, features: f }));
+        nl.push(Box::new(Nic { name, mac, rx, tx, rxpages: pages, rxbufs, txbuf, cfg: t.device, features: f }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -79,6 +81,16 @@ impl Driver for Drv {
         } else {
             Err(String::from("reset not confirmed"))
         }
+    }
+}
+
+/// Queues and buffers go back (only after `remove` reset the device).
+impl Drop for Nic {
+    fn drop(&mut self) {
+        self.rx.free();
+        self.tx.free();
+        dma_free(self.rxpages, (RXN as usize * BUFSZ as usize).div_ceil(4096));
+        dma_free(self.txbuf, 1);
     }
 }
 

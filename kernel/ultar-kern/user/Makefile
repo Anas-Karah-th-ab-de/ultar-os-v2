@@ -1,11 +1,11 @@
 # Testprogramme für den Ultar-Kern (Ring 3, statisch, Linux-Systemaufrufe)
-all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast
+all: hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest
 hallo: hallo.c
 	gcc -Os -fno-builtin -ffreestanding -static -nostdlib -fno-pie -no-pie -fno-stack-protector -o $@ $<
 hallo-glibc: hallo-glibc.c
 	gcc -O2 -static -o $@ $<
 clean:
-	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast
+	rm -f hallo hallo-glibc kerntest ereignis fadentest blocktest lauscher zelltest grenztest ausbruch rechtetest geraetetest weckertest spawntest ext4test grossdatei mehrkern schlaftest fenstertest installtest bttest ausschalttest nettest dritest avxtest schutztest crypttest growtest zellnetz zellbind fremdtest winetest neustart-ultar fdtest weckziel filtertest zuteiltest sysfuzz stapeltest aslrtest pcitest netzproz usbproz tonproz plattenproz eigentmp ersatzbild dauerlast sitzungstest
 kerntest: kerntest.c
 	gcc -O2 -static -pthread -o $@ $<
 ereignis: ereignis.c
@@ -18,8 +18,8 @@ lauscher: lauscher.c
 	gcc -O2 -static -o $@ $<
 zelltest: zelltest.c zelltest-zelle.c zelltest.h
 	gcc -O2 -Wall -Wextra -static -o $@ zelltest.c zelltest-zelle.c
-grenztest: grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest.h
-	gcc -O2 -Wall -Wextra -static -o $@ grenztest.c grenztest-grenzen.c grenztest-angriff.c
+grenztest: grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest-stuecke.c grenztest.h
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest-stuecke.c
 # the security reviewer's attack program (its --dos modes are run by grenztest)
 ausbruch: ../../../tools/kern-test/attacks/ausbruch.c
 	gcc -O2 -static -pthread -Wno-unused-result -o $@ $<
@@ -149,4 +149,7 @@ ersatzbild: ersatzbild.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 # load for a long time while memory, sockets, processes and descriptors are watched (tools/kern-test/dauerlast.sh)
 dauerlast: dauerlast.c
+	gcc -O2 -Wall -Wextra -static -o $@ $<
+# a session whose PID 1 dies while its children live (konsole-zu.sh)
+sitzungstest: sitzungstest.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<

@@ -11,8 +11,9 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{
-    Free, FreeItem, FreeItems, FreeItemsReply, FreeKind, FreeRef, FreeReply, Install, InstallReply,
-    PermissionState, Progress, Uninstall, UninstallReply, ERROR_NO_SPACE, ERROR_PROTECTED,
+    Free, FreeItem, FreeItems, FreeItemsReply, FreeKind, FreeRef, FreeReply, Install,
+    InstallCancel, InstallCancelReply, InstallReply, PermissionState, Progress, Uninstall,
+    UninstallReply, ERROR_DECLINED, ERROR_NO_SPACE, ERROR_PROTECTED,
 };
 use ultar_bus::{
     Broker, Client, ClientOptions, ErrorCode, Identity, IncomingRequest, Policy, TokenIdentity,
@@ -90,7 +91,22 @@ fn serve(service: Client, freed: Arc<Mutex<Vec<FreeRef>>>) {
     let endpoint = service.register("launcher").unwrap();
     std::thread::spawn(move || {
         endpoint.run(|request| match request.method() {
-            "install" => answer_install(&service, request),
+            "install" => match request.decode::<Install>() {
+                Ok(i) if i.package.ends_with("waits.uap") => *lock(&WAITING) = Some(request),
+                _ => answer_install(&service, request),
+            },
+            // the person cancelled: the installation that waits ends as declined
+            "install_cancel" => {
+                let waiting = lock(&WAITING).take();
+                let running = waiting.is_some();
+                let _ = request.respond::<InstallCancel>(|c| {
+                    assert!(c.package.ends_with("waits.uap"));
+                    Ok(InstallCancelReply { running })
+                });
+                if let Some(waiting) = waiting {
+                    let _ = waiting.fail(ErrorCode::Service(ERROR_DECLINED));
+                }
+            }
             "uninstall" => {
                 let _ = request.respond::<Uninstall>(uninstall);
             }
@@ -119,6 +135,9 @@ fn serve(service: Client, freed: Arc<Mutex<Vec<FreeRef>>>) {
         });
     });
 }
+
+/// The installation of `waits.uap`, which the launcher double answers only when it is cancelled.
+static WAITING: Mutex<Option<IncomingRequest>> = Mutex::new(None);
 
 /// The double's `install`: see [`serve`]; [`greedy`] and [`paced`] packages answer their own way.
 fn answer_install(service: &Client, request: IncomingRequest) {
@@ -325,6 +344,23 @@ fn steps_without_end_stop_at_the_hard_limit() {
     assert!(waited >= LIMITS.total && waited < Duration::from_millis(2800));
     assert_eq!(outcome(&events), Some(Err(UNREACHABLE)));
     assert!(steps(&events) >= 10);
+}
+
+/// OFFEN-PLAN 2.6a (3): "Cancel" during the launcher's part reaches the launcher, and nothing
+/// is reported any more (the model took the operation away).
+#[test]
+fn a_cancel_during_the_launchers_part_reaches_the_launcher() {
+    let (_broker, backend, _) = world("cancel");
+    let cancel = backend.cancel_flag();
+    let person = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(200));
+        cancel.store(true, std::sync::atomic::Ordering::SeqCst);
+    });
+    let started = Instant::now();
+    let events = run(&backend, install("/cache/waits.uap"));
+    person.join().unwrap();
+    assert_eq!(events, [unpack()], "no result: it was cancelled");
+    assert!(started.elapsed() < LIMITS.quiet, "answered, not timed out");
 }
 
 fn done_with(error: StoreError) -> StoreEvent {

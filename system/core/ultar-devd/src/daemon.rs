@@ -37,7 +37,7 @@ use ultar_driverpkg::Version;
 use ultar_hal_system::{
     kernel_abi, uevent_seqnum, ControlInterface, HardwareError, HardwareReader,
 };
-use ultar_service::log::Logger;
+use ultar_service::log::{Level, Logger, Record};
 
 /// Where the daemon finds its inputs and keeps its state.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -426,6 +426,35 @@ impl Daemon {
             added: scan.added,
             removed: scan.removed,
         }
+    }
+
+    /// The recurring look at the active drivers ([`crate::recheck`]): the kernel's register and the
+    /// health of every device are read again; what changed is published and recorded. Returns when
+    /// to look next.
+    pub fn recheck(&mut self) -> std::time::Duration {
+        if self.builtin.refresh().is_err() {
+            // the register cannot be read now: says nothing about a driver
+            return crate::recheck::HEALTH_RETRY;
+        }
+        self.sink.hold();
+        let result = self.manager.recheck();
+        self.publish();
+        self.note_kernel_events();
+        let Ok(result) = result else {
+            return crate::recheck::HEALTH_RETRY;
+        };
+        for address in &result.suspect {
+            self.log_health("devd.health_suspect", address);
+        }
+        for report in &result.changed {
+            self.log_health("devd.health_lost", &report.address);
+        }
+        result.next()
+    }
+
+    fn log_health(&self, event: &'static str, address: &str) {
+        self.logger
+            .emit(Record::new(Level::Warn, event).id_or_invalid("device", address));
     }
 
     fn reload(&mut self) -> Result<ScanResult, Refusal> {

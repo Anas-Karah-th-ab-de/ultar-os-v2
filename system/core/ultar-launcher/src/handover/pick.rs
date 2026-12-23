@@ -22,21 +22,32 @@ impl Handover {
         Some(picks.swap_remove(found))
     }
 
-    /// What `request` (`pick` or `pick_ticket`) wants, and where the window starts.
+    /// What `request` (`pick`, `pick_ticket` or `pick_place`) wants, and where the window starts.
     pub(super) fn asked(request: &IncomingRequest) -> Result<(Want, String), ErrorCode> {
-        if request.method() == PickTicket::METHOD {
-            decoded::<PickTicket>(request).map(|call| (Want::Ticket(call.service), call.start))
-        } else {
-            decoded::<Pick>(request).map(|call| (Want::Descriptor(call.purpose), call.start))
+        match request.method() {
+            PickTicket::METHOD => {
+                decoded::<PickTicket>(request).map(|call| (Want::Ticket(call.service), call.start))
+            }
+            PickPlace::METHOD => match decoded::<PickPlace>(request)? {
+                // a setting names what is there: never a new file, nothing is written
+                PickPlace { purpose, start }
+                    if matches!(purpose, Purpose::File | Purpose::Folder) =>
+                {
+                    Ok((Want::Place(purpose), start))
+                }
+                _ => Err(Refusal::Invalid.code()),
+            },
+            // no folder is ever handed over
+            _ => match decoded::<Pick>(request)? {
+                call if call.purpose == Purpose::Folder => Err(Refusal::Invalid.code()),
+                call => Ok((Want::Descriptor(call.purpose), call.start)),
+            },
         }
     }
 
     /// The picker request for `purpose` at `start`: its ticket and the URI that starts
     /// Files with it.
     pub(super) fn pick_request(purpose: Purpose, start: &str) -> Result<(String, String), Refusal> {
-        if purpose == Purpose::Folder {
-            return Err(Refusal::Invalid);
-        }
         let start = if start.is_empty() { PICK_START } else { start };
         if start.len() > MAX_PLACE || start.chars().any(char::is_control) {
             return Err(Refusal::Invalid);
@@ -46,8 +57,9 @@ impl Handover {
         Ok((ticket, uri))
     }
 
-    /// `launcher.pick` and `launcher.pick_ticket`: starts the Files window as the picker (`start_picker` gets the
-    /// URI and says whether it started) and keeps `request` until [`Self::picked`].
+    /// `launcher.pick`, `launcher.pick_ticket` and `launcher.pick_place`: starts the Files window
+    /// as the picker (`start_picker` gets the URI and says whether it started) and keeps
+    /// `request` until [`Self::picked`].
     pub fn pick(&self, request: IncomingRequest, start_picker: &dyn Fn(&str) -> bool) {
         let asked = Self::asked(&request).and_then(|(want, start)| {
             Self::pick_request(want.shown(), &start)
@@ -105,6 +117,12 @@ impl Handover {
             caller,
             ..
         } = waiting;
+        if let Want::Place(_) = want {
+            // only Files says what was chosen; the service that follows the setting checks it
+            let choice = Some(choice.clone());
+            let _ = request.reply(&PickPlaceReply { choice });
+            return;
+        }
         let Some(place) = self.place_of(&choice.path) else {
             let _ = request.fail(Refusal::Invalid.code());
             return;
@@ -119,6 +137,7 @@ impl Handover {
                 }
                 Err(refusal) => request.fail(refusal.code()),
             },
+            Want::Place(_) => return,
             Want::Ticket(service) => match self.issue(&service, &place) {
                 Ok(ticket) => request.reply(&PickTicketReply {
                     chosen: Some(ticket),

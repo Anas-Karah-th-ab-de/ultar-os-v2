@@ -400,6 +400,35 @@ fn drop_removed(
     dst.flush()
 }
 
+/// Writes the new partition table, last of all: first the back copy, then the front one.
+fn write_table(
+    plan: &Plan,
+    dst: &mut dyn BlockDevice,
+    kept: &Option<KeptTable>,
+    sectors: u64,
+) -> Result<(), EngineError> {
+    let (guids, disk) = random_guids()?;
+    let (mut front, mut back) = (Box::new([0u8; FRONT_BYTES]), Box::new([0u8; BACK_BYTES]));
+    let back_lba = match kept {
+        Some((entries, old_disk)) => install::gpt_keeping(
+            &plan.layout,
+            entries,
+            sectors,
+            &guids,
+            *old_disk,
+            &mut front,
+            &mut back,
+        ),
+        None => install::gpt(&plan.layout, sectors, &guids, disk, &mut front, &mut back),
+    }
+    .ok_or(EngineError::Gpt)?;
+    dst.flush()?;
+    write_verified(dst, back_lba * 512, &back[..], "GPT")?;
+    dst.flush()?;
+    write_verified(dst, 0, &front[..], "GPT")?;
+    dst.flush()
+}
+
 /// Writes `plan` from `src` onto `dst`. Needs the user's [`EraseConfirmation`] for exactly
 /// this target and size.
 pub fn execute_on(
@@ -443,26 +472,7 @@ pub fn execute_on(
     }
     let master = write_parts(plan, src, dst, progress)?;
     write_enrol(plan, dst, master)?;
-    let (guids, disk) = random_guids()?;
-    let (mut front, mut back) = (Box::new([0u8; FRONT_BYTES]), Box::new([0u8; BACK_BYTES]));
-    let back_lba = match &kept {
-        Some((entries, old_disk)) => install::gpt_keeping(
-            &plan.layout,
-            entries,
-            sectors,
-            &guids,
-            *old_disk,
-            &mut front,
-            &mut back,
-        ),
-        None => install::gpt(&plan.layout, sectors, &guids, disk, &mut front, &mut back),
-    }
-    .ok_or(EngineError::Gpt)?;
-    dst.flush()?;
-    write_verified(dst, back_lba * 512, &back[..], "GPT")?;
-    dst.flush()?;
-    write_verified(dst, 0, &front[..], "GPT")?;
-    dst.flush()?;
+    write_table(plan, dst, &kept, sectors)?;
     let total = plan.copy_bytes().max(1);
     let mut header = [0u8; 512];
     dst.read_at(512, &mut header)?;

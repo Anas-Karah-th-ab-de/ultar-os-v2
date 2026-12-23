@@ -233,9 +233,9 @@ impl Doc {
 }
 
 impl Doc {
-    /// `true` when saving needs no question: the document has a file.
+    /// `true` when saving needs no question: the document has a file that can be written.
     pub fn has_place(&self) -> bool {
-        self.path.is_some() || self.kept.is_some()
+        self.path.is_some() || self.kept.as_ref().is_some_and(|k| !k.read_only())
     }
 
     /// Reads a document from the open `file` the person chose in the picker. The editor

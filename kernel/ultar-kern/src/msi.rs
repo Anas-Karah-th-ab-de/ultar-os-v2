@@ -182,6 +182,16 @@ pub fn program_msix(dev: &PciDev, entries: &[MsixEntry], dest_apic: u32) -> Resu
     Ok(())
 }
 
+/// Schaltet MSI und MSI-X des Geräts aus (Abbau seines Treibers).
+pub fn off(dev: &PciDev) {
+    if let Some(cap) = cap_offset(dev, PCI_CAP_MSI) {
+        dev.w32(cap, dev.r32(cap) & !(1 << 16));
+    }
+    if let Some(cap) = cap_offset(dev, PCI_CAP_MSIX) {
+        dev.w32(cap, dev.r32(cap) & !(1 << 31));
+    }
+}
+
 /// Ob ein Gerät MSI-X anbietet.
 pub fn has_msix(dev: &PciDev) -> bool {
     cap_offset(dev, PCI_CAP_MSIX).is_some()

@@ -59,6 +59,9 @@ impl SheetApp {
     /// Saves to the workbook's file as it is now (asks for a name when it has none), then
     /// does `then`; [`SheetApp::save`] asks first when another program changed the file.
     pub(crate) fn save_over(&mut self, then: Then) -> Result<(), UiError> {
+        if self.core.book.is_read_only() {
+            return self.ask_name(then);
+        }
         if self.core.book.is_kept() {
             return self.save_kept(then);
         }

@@ -31,3 +31,5 @@ fend-core = "=1.5.9"
 ultar-launcher = { path = "../../core/ultar-launcher" }
 ultar-update = { path = "../../core/ultar-update" }
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
+# what a network has sent out, by the kernel's counters (examples/datenschutz.rs)
+ultar-hal-linux = { path = "../../hal/ultar-hal-linux" }

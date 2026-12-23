@@ -66,6 +66,12 @@ impl DesktopApp {
         self.rebuild(outcome)
     }
 
+    /// Asks for the clipboard's text for the helper's tab "Selection" (OFFEN-PLAN 5.2a).
+    fn read_passage(&mut self) -> Result<(), AppError> {
+        self.host.read_clipboard()?;
+        Ok(())
+    }
+
     fn run_effect(&mut self, effect: &Effect) -> Result<(), AppError> {
         match effect {
             Effect::Launch { app, open } => {
@@ -113,9 +119,7 @@ impl DesktopApp {
                     })?;
                 }
             }
-            Effect::ReadPassage => {
-                self.host.read_clipboard()?;
-            }
+            Effect::ReadPassage => self.read_passage()?,
             Effect::Service(call) => self.service(call),
             Effect::Layout(index) => {
                 self.host

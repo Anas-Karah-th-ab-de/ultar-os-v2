@@ -473,6 +473,15 @@ pub enum Request {
         /// Draws its own header.
         on: bool,
     },
+    /// This toplevel lets the person choose a file for the app that asked: the compositor
+    /// draws the security frame and header around it and keeps it in front of that app's
+    /// windows. Only for the Files window the app launcher started with `ticket`.
+    PickerFrame {
+        /// The toplevel.
+        surface: SurfaceId,
+        /// The launcher's ticket (lower-case hex, at most [`super::MAX_PICKER_TICKET`]).
+        ticket: String,
+    },
     /// Marks a window the helper operates now: its title bar shows the badge "Helper"
     /// (needs [`Rights::SHELL`]; no app can set or clear it, rule R8).
     MarkWindow {
@@ -567,6 +576,7 @@ impl Request {
             Request::ConfigureIdle { .. } => 62,
             Request::ConfigureWindows { .. } => 63,
             Request::SetPanelHidden { .. } => 64,
+            Request::PickerFrame { .. } => super::PICKER_FRAME,
             Request::ConfigureAppLook(_) => super::app_look::REQUEST_OPCODE,
             Request::BridgeSetOrigin(_) => super::clip_origin::REQUEST_OPCODE,
             Request::MarkWindow { .. } => super::marks::MARK_WINDOW,
@@ -757,6 +767,9 @@ impl Request {
             }
             Request::ClientHeader { surface, on } => {
                 w.u32(surface.0).u8(u8::from(*on));
+            }
+            Request::PickerFrame { surface, ticket } => {
+                w.u32(surface.0).str(ticket, super::MAX_PICKER_TICKET);
             }
             Request::SetKeyboardLayouts { names } => {
                 let names = &names[..names.len().min(super::MAX_LAYOUTS)];

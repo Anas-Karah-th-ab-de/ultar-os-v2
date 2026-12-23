@@ -9,7 +9,7 @@ use crate::action::Out;
 use crate::app::App;
 use crate::dialogs::{Ask, Purpose, Then};
 use crate::picture::{is_jpeg, is_png, jpeg_size, png_size};
-use crate::state::{write_replacing, DocError};
+use crate::state::{write_replacing, Doc, DocError};
 use crate::{place, recovery};
 use ultar_office::doc::Picture;
 use ultar_ui::ui::UiError;
@@ -28,6 +28,7 @@ impl App {
             Purpose::Save => self.save_named(&name),
             Purpose::Pdf => self.export_pdf(&name),
             Purpose::Picture => self.insert_picture_file(&name),
+            Purpose::Open => Err(DocError::Denied),
         };
         self.ask = None;
         match result {
@@ -145,12 +146,50 @@ impl App {
         }
         self.io.picking = Some((purpose, then));
         let asked = match purpose {
+            Purpose::Open => Out::PickEdit,
             Purpose::Picture => Out::PickOpen,
             Purpose::Save => Out::PickSave(self.suggested("docx")),
             Purpose::Pdf => Out::PickSave(self.suggested("pdf")),
         };
         self.io.out.push(asked);
         self.close_ask()
+    }
+
+    /// "Open": another document in place of this one; unsaved changes are asked about first.
+    pub(crate) fn open_other(&mut self) -> Result<(), UiError> {
+        if self.doc.dirty() {
+            return self.ask_for(Ask::Unsaved { then: Then::Open });
+        }
+        self.ask_open()
+    }
+
+    /// Asks for the document in the system picker; without one there is nothing to ask (no
+    /// address is ever typed) and the status line says so.
+    pub(crate) fn ask_open(&mut self) -> Result<(), UiError> {
+        if !self.io.picker {
+            self.close_ask()?;
+            return self.open_failed(DocError::Denied);
+        }
+        self.ask_file(Then::Stay, Purpose::Open)
+    }
+
+    /// The picker handed over the document the person chose to edit, open. One that cannot be
+    /// read leaves the document shown as it is, with the reason.
+    pub fn picked_doc(
+        &mut self,
+        file: impl Into<ultar_pick::Kept>,
+        name: &str,
+    ) -> Result<(), UiError> {
+        self.io.picking = None;
+        match Doc::open_kept(file, name) {
+            Ok(doc) => self.install(doc, None),
+            Err(e) => self.open_failed(e),
+        }
+    }
+
+    /// Whether the picker was asked for a document (and not for a picture).
+    pub fn picks_document(&self) -> bool {
+        matches!(self.io.picking, Some((Purpose::Open, _)))
     }
 
     /// The document's name with the ending `ext`: what the picker suggests.
@@ -195,7 +234,7 @@ impl App {
         name: &str,
     ) -> Result<(), UiError> {
         let (purpose, then) = match self.io.picking.take() {
-            Some((Purpose::Picture, _)) | None => return Ok(()),
+            Some((Purpose::Picture | Purpose::Open, _)) | None => return Ok(()),
             Some(asked) => asked,
         };
         let saving = purpose == Purpose::Save;
@@ -233,6 +272,7 @@ impl App {
                 self.io.out.push(Out::Close);
                 self.rebuild()
             }
+            Then::Open => self.ask_open(),
             Then::New => {
                 let said = self.message.take();
                 self.reset_doc()?;

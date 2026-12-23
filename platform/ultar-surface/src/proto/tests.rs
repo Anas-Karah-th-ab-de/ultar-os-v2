@@ -49,6 +49,7 @@ fn sample_requests() -> Vec<Request> {
         Request::ShellFocus { surface: s },
         Request::ShellFocus { surface: SurfaceId(0) },
         Request::SetPanelHidden { surface: s, hidden: true },
+        Request::PickerFrame { surface: s, ticket: "0123456789abcdef".into() },
         Request::WindowAction { window: 7, action: WindowAction::Activate },
         Request::WindowAction { window: 7, action: WindowAction::Minimize },
         Request::WindowAction { window: 7, action: WindowAction::ToggleMaximize },

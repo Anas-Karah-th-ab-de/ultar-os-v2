@@ -494,6 +494,26 @@ impl Driver for Drv {
         }
         Ok(())
     }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// A program draws on the screen (or has its memory mapped).
+    fn in_use(&self, _d: &PciDev) -> bool {
+        crate::grafik::belegt()
+    }
+    /// Teardown: the picture is no longer sent, console and `/dev/fb0` go to the picture in memory, then the device is
+    /// reset (virtio 1.2 §2.1: it stops using the queue and forgets its resources with their backing). The command
+    /// pages and the picture memory stay for the next start ([`KEPT`]).
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        ACTIVE.store(false, Ordering::Release);
+        let gpu = GPU.lock().take().ok_or("not driven")?;
+        crate::grafik::abmelden("virtio-gpu", gpu.backing.base, d);
+        if !Transport::new(d)?.reset() {
+            return Err("reset not confirmed".into());
+        }
+        gpu.ctrl.free();
+        Ok(())
+    }
 }
 
 /// From the timer interrupt of every core: one look at the picture when it is due, and now and

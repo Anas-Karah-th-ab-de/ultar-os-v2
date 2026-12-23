@@ -1,7 +1,7 @@
 /* grenztest – resource groups of the Ultar kernel: limits, dynamic protection, no panic without memory.
  * One line per check ("ok" / "FEHLER"); the last line is "GRENZTEST: ALLES OK" when every check passed.
  *   grenztest            everything
- *   grenztest <section>  positiv | grenzen | angriffe | dynamik
+ *   grenztest <section>  positiv | stuecke | grenzen | angriffe | dynamik
  * Runs as a program started by the kernel (group `session`, every right). */
 #include "grenztest.h"
 
@@ -447,6 +447,7 @@ int main(int argc, char **argv) {
         return 2;
     }
     if (!*only || !strcmp(only, "positiv")) positive_tests();
+    if (!*only || !strcmp(only, "stuecke")) piece_tests();
     if (!*only || !strcmp(only, "grenzen")) limit_tests();
     if (!*only || !strcmp(only, "angriffe")) attack_tests();
     if (!*only || !strcmp(only, "dynamik")) dynamic_tests();

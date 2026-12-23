@@ -1,6 +1,6 @@
 # ultar-store – the Ultar Store
 
-Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
+Status: 2026-12-23 (cancel in the launcher's part, branch `offen/prod-datei`, Linux tests) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e; free space before a download, the package of a cancelled installation, the service's sweep – Linux 2026-12-21) and `main` 1b79a82d · Evidence: Linux (unit, click, flow and real-bus tests with a launcher double, run 2026-12-10, also with `--features bus,online`; the question before a Store change against the real launcher in `ultar-launcher/tests/store_confirm.rs`, 2026-12-05); published sets on the release server 2026-12-02/03 (`portal-publish.md`); on a device: untested
 
 ## Purpose
 
@@ -391,9 +391,13 @@ Not run: anything of the Store on a device.
   `the_app_page_shows_the_download_size_of_the_catalogue`; without a size the dash stays). The step of the CI with
   `--features bus,online` is green in run 50672914325 (`main` 8dbafcb, 2026-12-20).
 
+- 2026-12-23 (OFFEN-PLAN 2.6a (3)): "Cancel" during the launcher's part reaches the launcher (`launcher.install_cancel`,
+  `space::install_followed`). Before, the window showed the operation as cancelled and the app was installed all the
+  same. `tests/space_bus.rs` `a_cancel_during_the_launchers_part_reaches_the_launcher` (Linux).
+
 ## Open
 
-- see OFFEN-PLAN 2.6a – Store and launcher: cache folder per app, the silence between the last step and the answer.
+- see OFFEN-PLAN 2.6a – Store and launcher: cache folder per app.
 - see OFFEN-PLAN 2.6b – on the device: loading with per cent, cancel, a full device, sizes.
 - see OFFEN-PLAN 2.4 – large packages.
 - see OFFEN-PLAN 2.13.

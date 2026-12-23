@@ -38,10 +38,12 @@ for entry in "${app_list[@]}"; do
   cp "$APPS_BIN/$prog" "$WORK/bin/"
 done
 cp "$WORK/apptest/apps.txt" "$WORK/apptest/probe/"
-for b in $SERVICES examples/appstest examples/appsprobe; do cp "$APPS_BIN/$b" "$WORK/bin/"; done
+# (ultar-unrar: Files starts it beside itself, in its own cell)
+for b in $SERVICES ultar-unrar examples/appstest examples/appsprobe; do cp "$APPS_BIN/$b" "$WORK/bin/"; done
 strip "$WORK"/bin/* 2>/dev/null || true
 python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
 cp apps/ultar-pdf/tests/fixtures/plain3.pdf "$WORK/apptest/daten/documents/"
+cp apps/ultar-files/tests/data/rar/ppmd.rar "$WORK/apptest/daten/downloads/alt.rar"
 size=$(( $(du -sm "$WORK/bin" | cut -f1) + 256 ))
 truncate -s "${size}M" "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
 mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
@@ -56,7 +58,7 @@ SHOTS="${SHOTS:-out/apps-funktion/bild}"; mkdir -p "$(dirname "$SHOTS")"
 LOG="${LOG:-$WORK/lauf.log}"
 # shellcheck disable=SC2086
 timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" \
-  ${PARTS:-funktion kaputt voll absturz speicher neustart rechte} 2>&1 | tee "$LOG" || true
+  ${PARTS:-funktion auswahl kaputt voll absturz speicher neustart rechte} 2>&1 | tee "$LOG" || true
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
 if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
   grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1

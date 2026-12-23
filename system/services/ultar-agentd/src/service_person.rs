@@ -19,13 +19,13 @@ impl AgentService {
         let Ok(state) = event.decode::<SessionState>() else {
             return;
         };
-        if state.user == self.person {
+        if state.user == self.front.person {
             return;
         }
         self.cancel(bus);
-        self.person = state.user;
-        let person = self.person.as_deref();
-        let home = person.and_then(|name| person::home(self.state_dir.as_deref()?, name));
+        self.front.person = state.user;
+        let person = self.front.person.as_deref();
+        let home = person.and_then(|name| person::home(self.front.dir.as_deref()?, name));
         self.log = Log::open(home.as_deref());
         self.kept = home.map(|dir| Kept {
             flows: Store::open(&dir),
@@ -33,8 +33,8 @@ impl AgentService {
         });
         self.guard.undo = Default::default();
         self.triggers.forget_flows();
-        self.era += 1;
-        self.settings_known = false;
+        self.front.era += 1;
+        self.front.settings_known = false;
         // (the first person after the start: incognito is switched off, `reset_incognito`)
         self.incognito.on = self.incognito.reset;
         self.limits = Limits {

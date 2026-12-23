@@ -155,6 +155,7 @@ impl App {
     /// (`?pick=…&ticket=…`: a window becomes the picker, without trash) or an action of the
     /// desktop's menus (returned; never together with a request).
     fn take_uri(&mut self, uri: &str) -> Option<crate::uri::UriAction> {
+        let (uri, _) = ultar_bus::messages::filepick::split_asker(uri);
         let (uri, pick) = ultar_bus::messages::filepick::split_request(uri);
         if let (Mode::Window, Some((purpose, ticket))) = (self.mode, pick) {
             self.state.places.trash = false;
@@ -354,6 +355,12 @@ impl App {
             let _ = self.ui.set_scroll_offset(scroll, offset);
         }
         self.sync_pick();
+        self.show_notice()?;
+        self.show_offer(menu_open)
+    }
+
+    /// The notice of the state as a toast.
+    fn show_notice(&mut self) -> Result<(), UiError> {
         if let Some(n) = &self.state.notice {
             let label = Label::key_with(n.key, &[("name", &n.name)]);
             let label = match label {
@@ -372,7 +379,7 @@ impl App {
             }
             self.ui.show_toast(toast)?;
         }
-        self.show_offer(menu_open)
+        Ok(())
     }
 
     /// Handles the actions of one input event (`key_input`: it was a key press).
@@ -380,10 +387,7 @@ impl App {
         let mut effects = Vec::new();
         let mut rebuild = false;
         let before = fingerprint(&self.state);
-        if !actions.is_empty() {
-            // the person goes on: a menu that did not open yet does not come any more
-            self.state.outside.offer = Offer::No;
-        }
+        self.drop_offer(&actions);
         if self.is_space_on_items(&actions, key_input) {
             let effects = self.space_glance(actions);
             return self.finish(effects, true);

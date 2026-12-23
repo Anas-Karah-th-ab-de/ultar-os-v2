@@ -29,14 +29,26 @@ if [ "${WURZEL_TRESOR_INNEN:-0}" != 1 ]; then
     cargo build -q --release --locked -p ultar-update --bin uupdate-sign --manifest-path "$REPO/Cargo.toml" || fail "uupdate-sign"
   fi
   # a user namespace of its own: a network namespace with nothing in it, a tmpfs nobody else sees
-  WURZEL_TRESOR_INNEN=1 UVERITY_MK=$MK UUPDATE_SIGN=$US exec unshare --user --map-root-user --net --mount --fork "$0" "$@"
+  if unshare --user --map-root-user --net --mount true 2>/dev/null; then
+    WURZEL_TRESOR_INNEN=1 UVERITY_MK=$MK UUPDATE_SIGN=$US exec unshare --user --map-root-user --net --mount --fork "$0" "$@"
+  fi
+  # Ubuntu 24.04 without the AppArmor exception refuses user namespaces: the same namespaces through sudo, files stay the caller's
+  SU=(sudo); [ "${WURZEL_TRESOR_TEST:-0}" != 1 ] || SU=(sudo -n)
+  exec "${SU[@]}" env WURZEL_TRESOR_INNEN=1 WURZEL_TRESOR_TEST="${WURZEL_TRESOR_TEST:-0}" UVERITY_MK="$MK" UUPDATE_SIGN="$US" \
+    unshare --net --mount --fork "$0" "$@"
 fi
 
 mount -t sysfs none /sys || fail "sysfs"  # shows the empty network of this namespace, freigabe.sh offline reads it
 umask 077
 O=$(mktemp -d)  # the public half of the work: a copy of the files the ceremony changes
 R=$(mktemp -d); mount -t tmpfs -o size=4m,mode=0700,nosuid,nodev,noexec none "$R" || fail "tmpfs"
-trap 'find "$R" -type f -exec shred -u {} + 2>/dev/null; umount "$R" 2>/dev/null; rmdir "$R" 2>/dev/null; rm -rf "$O"' EXIT
+eigner() { # what this run wrote belongs to who called sudo
+  [ -n "${SUDO_UID:-}" ] || return 0
+  chown -R "$SUDO_UID:$SUDO_GID" "$REPO"/{system/core/ultar-secure/keys,tools/release/keys,rootfs/etc/ultar/update-keys} 2>/dev/null
+  [ "$WAS" != neu ] || [ ! -e "$AUS" ] || chown "$SUDO_UID:$SUDO_GID" "$AUS"
+}
+WAS=$1; AUS=${4:-}
+trap 'eigner; find "$R" -type f -exec shred -u {} + 2>/dev/null; umount "$R" 2>/dev/null; rmdir "$R" 2>/dev/null; rm -rf "$O"' EXIT
 mkdir "$R/gpg"; export GNUPGHOME=$R/gpg
 frage() { # <text>
   if [ "${WURZEL_TRESOR_TEST:-0}" = 1 ]; then IFS= read -r KW; else

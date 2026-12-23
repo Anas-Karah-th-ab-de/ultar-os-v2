@@ -10,9 +10,11 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, Cancel, Reach};
+use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::llm::{
     AnswersCancelled, CancelAnswers, Completion, LlmState, ModelClass, Trouble,
 };
+use ultar_bus::messages::net::NetState;
 use ultar_bus::{Call, Client, IncomingRequest};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
 
@@ -147,26 +149,15 @@ fn stop_ends_the_request_and_the_model_behind_it() {
     assert_eq!(after.text.key, "agent.says");
 }
 
-/// Only what can work here is offered to the model: the rules it gets hold no tool of a missing
-/// app, of a radio the device does not have, or of paired devices when there are none.
-#[test]
-fn the_model_is_told_only_of_tools_that_can_work_here() {
-    use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
-    use ultar_bus::messages::net::NetState;
-    let rule = r#"
+const OFFER: &str = r#"
 [[rule]]
 identity = "system.stand_in"
 register = ["llm", "settings", "launcher"]
 publish = ["llm.state", "net.state"]
 "#;
-    let ids = [
-        "system.agentd",
-        "system.stand_in",
-        "system.shell",
-        "app.settings",
-    ];
-    let world = World::new("model-offer", &format!("{SHIPPED}{rule}"), &ids);
-    serve_settings(&world);
+
+/// Two apps are installed: the document reader and the store.
+fn serve_apps(world: &World) {
     world.serve("system.stand_in", "launcher", |request| {
         let app = |id: &str| AppStatus {
             app: id.to_owned(),
@@ -181,6 +172,10 @@ publish = ["llm.state", "net.state"]
             let _ = request.reply(&ListReply { apps });
         }
     });
+}
+
+/// A model that says "ok" and keeps the rules it got.
+fn serve_rules(world: &World) -> Arc<Mutex<String>> {
     let rules = Arc::new(Mutex::new(String::new()));
     let kept = rules.clone();
     world.serve("system.stand_in", "llm", move |request| {
@@ -189,6 +184,23 @@ publish = ["llm.state", "net.state"]
             let _ = request.reply(&Completion::of(Ok("{\"say\":\"ok\"}".to_owned())));
         }
     });
+    rules
+}
+
+/// Only what can work here is offered to the model: the rules it gets hold no tool of a missing
+/// app, of a radio the device does not have, or of paired devices when there are none.
+#[test]
+fn the_model_is_told_only_of_tools_that_can_work_here() {
+    let ids = [
+        "system.agentd",
+        "system.stand_in",
+        "system.shell",
+        "app.settings",
+    ];
+    let world = World::new("model-offer", &format!("{SHIPPED}{OFFER}"), &ids);
+    serve_settings(&world);
+    serve_apps(&world);
+    let rules = serve_rules(&world);
     let stand_in = world.client("system.stand_in");
     let state = LlmState {
         ready: true,

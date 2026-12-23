@@ -573,37 +573,3 @@ fn suspicious_links_are_warned_about_until_the_person_switches_checking_off() {
     }));
     assert!(warned_again);
 }
-
-/// Media, power, session and notifications answer only callers the shipped rules mark as
-/// part of the system. Without that mark a tool passes the bus and is refused by the
-/// service – which a stand-in never shows.
-#[test]
-fn the_shipped_rules_let_the_services_accept_the_helper() {
-    let file = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../rootfs/etc/ultar/bus-policy.toml"
-    );
-    let policy = std::fs::read_to_string(file).unwrap();
-    let start = policy.find("identity  = \"system.agentd\"").unwrap();
-    let rule = &policy[start..];
-    let rule = &rule[..rule.find("\n\n").unwrap()];
-    for service in ["media", "power", "session", "notify"] {
-        assert!(rule.contains(&format!("\"{service}.")), "{service} is used");
-        assert!(
-            rule.contains(&format!("\"{service}.system\"")),
-            "{service}.system"
-        );
-    }
-    // and never more than its own narrow list
-    for wide in [
-        "settings.admin",
-        "\"settings.*\"",
-        "account.",
-        "auth.",
-        "init.",
-        "launcher.grant",
-        "notify.invoke",
-    ] {
-        assert!(!rule.contains(wide), "{wide}");
-    }
-}

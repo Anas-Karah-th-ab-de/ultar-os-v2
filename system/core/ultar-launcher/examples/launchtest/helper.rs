@@ -12,7 +12,7 @@ use super::{apps, install, Packages, Run, WAIT};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{Answer, Ask, StepOutcome, ACT_KEY};
 use ultar_bus::messages::launcher::{Exit, InstanceState, InstanceStatus, Role};
@@ -99,7 +99,7 @@ fn stand_ins(run: &Run, seen: &Arc<Seen>) -> Result<(), String> {
             let _ = request.fail(ErrorCode::UnknownMethod);
             return;
         };
-        s.asked.lock().unwrap().push(ask.action.key.clone());
+        held(&s.asked).push(ask.action.key.clone());
         let result = if s.confirm.load(Ordering::SeqCst) {
             AuthResult::Authorized
         } else {
@@ -117,8 +117,8 @@ fn stand_ins(run: &Run, seen: &Arc<Seen>) -> Result<(), String> {
                 return;
             }
         };
-        s.prompts.lock().unwrap().push(prompt.unwrap_or_default());
-        let mut script = s.script.lock().unwrap();
+        held(&s.prompts).push(prompt.unwrap_or_default());
+        let mut script = held(&s.script);
         let text = if script.is_empty() {
             String::new()
         } else {
@@ -153,7 +153,7 @@ impl Bench<'_> {
         let step = format!("{{\"tool\":{},\"args\":{{{}}}}}", quoted(tool), pairs.join(","));
         let deadline = Instant::now() + WAIT;
         loop {
-            *self.seen.script.lock().unwrap() = vec![step.clone(), "{\"say\":\"ok\"}".into()];
+            *held(&self.seen.script) = vec![step.clone(), "{\"say\":\"ok\"}".into()];
             let answer: Result<Answer, _> = self.shell.call(&Ask::new("my document"), WAIT);
             match answer {
                 Ok(a) if a.steps.len() == 1 => return Ok(a.steps[0].outcome),
@@ -164,7 +164,7 @@ impl Bench<'_> {
         }
     }
 
-    fn expect(
+    fn wants(
         &self,
         tool: &str,
         args: &[(&str, &str)],
@@ -172,7 +172,7 @@ impl Bench<'_> {
         told: &str,
     ) -> Result<(), String> {
         let got = self.ask(tool, args)?;
-        let prompt = self.seen.prompts.lock().unwrap().last().cloned();
+        let prompt = held(&self.seen.prompts).last().cloned();
         let prompt = prompt.unwrap_or_default();
         if got != outcome || !prompt.contains(told) {
             let end: String = prompt.chars().rev().take(700).collect();
@@ -201,7 +201,7 @@ impl Bench<'_> {
     }
 
     fn asked(&self) -> Vec<String> {
-        self.seen.asked.lock().unwrap().clone()
+        held(&self.seen.asked).clone()
     }
 }
 
@@ -230,13 +230,17 @@ fn fill(run: &Run, documents: &Path) -> std::io::Result<()> {
     }
 }
 
+/// What `kept` holds (a stand-in that broke off leaves it readable).
+fn held<T>(kept: &Mutex<T>) -> MutexGuard<'_, T> {
+    kept.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 /// The process runs as the app's user, not as the launcher or root.
 fn own_user(pid: u32, uid: u32) -> Result<(), String> {
-    let meta = std::fs::metadata(format!("/proc/{pid}")).map_err(|e| format!("pid {pid} {e}"))?;
-    if meta.uid() != uid {
-        return Err(format!("pid {pid} runs as {}, not {uid}", meta.uid()));
+    match ultar_sys::procs::user_of(pid) {
+        Some(user) if user == uid => Ok(()),
+        other => Err(format!("pid {pid} runs as {other:?}, not {uid}")),
     }
-    Ok(())
 }
 
 fn reading(b: &Bench, uid: u32) -> Result<(), String> {
@@ -246,10 +250,10 @@ fn reading(b: &Bench, uid: u32) -> Result<(), String> {
             return Err("pdf: its service ran before anybody asked".into());
         }
     }
-    b.expect("file_read", &[("place", PDF), ("part", "2")], done, "page 2 of 3")?;
+    b.wants("file_read", &[("place", PDF), ("part", "2")], done, "page 2 of 3")?;
     let first = b.service("pdf")?;
     own_user(first.pid, uid)?;
-    b.expect("file_search", &[("place", PDF), ("words", "secret")], done, "page 3:")?;
+    b.wants("file_search", &[("place", PDF), ("words", "secret")], done, "page 3:")?;
     let second = b.service("pdf")?;
     if first.pid != second.pid {
         return Err(format!("pdf: two services: {first:?} {second:?}"));
@@ -259,7 +263,7 @@ fn reading(b: &Bench, uid: u32) -> Result<(), String> {
     for out in ["link.pdf", "..%2F..%2Fsecret.pdf"] {
         let place = format!("files://documents/{out}");
         let read = [("place", place.as_str()), ("part", "")];
-        b.expect("file_read", &read, StepOutcome::Failed, "")?;
+        b.wants("file_read", &read, StepOutcome::Failed, "")?;
     }
     match b.asked() {
         none if none.is_empty() => Ok(()),
@@ -277,7 +281,7 @@ fn changing(
 ) -> Result<(), String> {
     let before = b.file(file)?;
     b.seen.confirm.store(false, Ordering::SeqCst);
-    b.expect(tool, args, StepOutcome::NotConfirmed, "")?;
+    b.wants(tool, args, StepOutcome::NotConfirmed, "")?;
     if b.asked().last() != Some(&format!("agent.action.{tool}")) {
         return Err(format!("{tool}: the dialog was asked {:?}", b.asked()));
     }
@@ -285,7 +289,7 @@ fn changing(
         return Err(format!("{tool}: a no changed {file}"));
     }
     b.seen.confirm.store(true, Ordering::SeqCst);
-    b.expect(tool, args, StepOutcome::Done, "")?;
+    b.wants(tool, args, StepOutcome::Done, "")?;
     if b.file(file)? == before {
         return Err(format!("{tool}: a yes changed nothing in {file}"));
     }
@@ -296,7 +300,7 @@ fn changing(
     let read = [("place", args[0].1), ("part", "")];
     let part = [("place", args[0].1), ("part", "A1:B2")];
     let read = if file == "stock.csv" { &part } else { &read };
-    b.expect("file_read", read, StepOutcome::Done, wanted)
+    b.wants("file_read", read, StepOutcome::Done, wanted)
 }
 
 /// The service of `app` leaves by itself, with code 0, and is not started again.
@@ -357,7 +361,7 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client, dir: &Path) -> Result
     rest(&b, "pdf")?;
     // … and comes again when it is needed
     let again = [("place", PDF), ("part", "1")];
-    b.expect("file_read", &again, StepOutcome::Done, "page 1 of 3")
+    b.wants("file_read", &again, StepOutcome::Done, "page 1 of 3")
         .and_then(|()| b.service("pdf"))
         .and_then(|now| own_user(now.pid, uids[0]))?;
     Ok(())

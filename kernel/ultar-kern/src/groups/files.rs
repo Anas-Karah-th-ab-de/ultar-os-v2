@@ -346,6 +346,7 @@ pub fn table() -> String {
         crate::kernspeed::heap_text(),
         crate::kernspeed::proc_text(),
     );
+    s.push_str(&crate::mem::pieces_text());
     s.push_str("gruppe speicher grenze spitze prozesse grenze\n");
     table_row(ROOT, &mut s);
     s

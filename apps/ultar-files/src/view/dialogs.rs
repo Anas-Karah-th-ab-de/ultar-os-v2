@@ -15,7 +15,26 @@ use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Row, Text, TextFie
 pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiError> {
     let Some(d) = &s.dialog else { return Ok(()) };
     let root = ui.root();
-    let (title, alert) = match d {
+    let (title, alert) = heading(d);
+    let mut dialog = Dialog::new(title);
+    if alert {
+        dialog = dialog.alert();
+    }
+    let id = ui.add(root, dialog)?;
+    b.dialog = Some(id);
+    body(ui, b, id, s, d, fs)?;
+    let ok = buttons(ui, b, id, d)?;
+    ui.set_default_action(id, ok)?;
+    ui.open_dialog(id)?;
+    if let Some(field) = b.rename {
+        ui.focus(field)?;
+    }
+    Ok(())
+}
+
+/// The title of the dialog `d`, and whether it is an alert.
+fn heading(d: &D) -> (Label, bool) {
+    match d {
         D::Rename(loc) => (
             Label::key_with(
                 "files.rename.title",
@@ -62,21 +81,7 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
             false,
         ),
         D::Glance(loc, _) => (Label::data(&display_name(loc)), false),
-    };
-    let mut dialog = Dialog::new(title);
-    if alert {
-        dialog = dialog.alert();
     }
-    let id = ui.add(root, dialog)?;
-    b.dialog = Some(id);
-    body(ui, b, id, s, d, fs)?;
-    let ok = buttons(ui, b, id, d)?;
-    ui.set_default_action(id, ok)?;
-    ui.open_dialog(id)?;
-    if let Some(field) = b.rename {
-        ui.focus(field)?;
-    }
-    Ok(())
 }
 
 fn display_name(loc: &Loc) -> String {

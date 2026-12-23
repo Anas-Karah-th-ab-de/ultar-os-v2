@@ -1,6 +1,6 @@
 # ultar-files – the Files app (and the desktop icons)
 
-Status: 2026-12-23 ("Send to…" from a desktop icon, 6.1d; branch `offen/prod-hlf2`, Linux tests) · 2026-12-22 (UI-10, separated areas, shares, paired devices as places, branch `offen/ui10-bereiche`, Linux tests in the cloud container) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
+Status: 2026-12-23 ("Send to…" from a desktop icon, 6.1d; branch `offen/prod-hlf2`, Linux tests) · 2026-12-23 (RAR on the Ultar kernel, damaged archives, branch `offen/prod-datei`, QEMU/KVM and Linux) · 2026-12-22 (UI-10, separated areas, shares, paired devices as places, branch `offen/ui10-bereiche`, Linux tests in the cloud container) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-17 (content search through `grep-searcher`, GH-1, branch `claude/project-thread-4a93zy`) · 2026-12-16 · checked against `main` 9b106c4a · Evidence: Linux (2026-12-16: whole crate green, RAR through `ultar-unrar` with part sets included, tabs, two sides and the look by Space driven by keys and clicks; window pictures headless, no device; `ultar-unrar` not run under the Ultar kernel)
 
 ## Purpose
 
@@ -128,6 +128,11 @@ indexing, raw copies of matches) and reads hostile input, so **it never runs ins
   names; a `\` is a separator, so `..\x` is refused too), links are reported and never made, the bounds of
   `archive.rs` (200,000 entries, 64 GiB) hold, a file that fails (checksum, a stop of the program) is
   removed, and a program silent for 60 s or a cancel ends it (`kill` + `wait` when the run is dropped).
+- On the Ultar kernel (QEMU/KVM, 2026-12-23, `apps-funktion.sh` part `funktion`, step `rar`): started from Files' cell,
+  a PPMd archive unpacked byte for byte (SHA-256), no process left; a cut archive is said to be damaged and leaves no
+  piece of a file. An archive that breaks off (any kind) says "The archive is damaged …" and no longer "A trash record
+  is damaged" together with "was extracted" (`FsError::BadArchive`, `update_jobs.rs`); what was whole stays, Undo
+  takes it away.
 - Part sets (`name.part1.rar` …, or `name.rar` with `name.r00` …; `src/fs/rar_set.rs`): the decoder finds
   the parts by name beside the one it opens. Files first checks that every part of the set there is a plain
   file (a link anywhere in the set: the program gets only the one descriptor, the set reads as damaged),
@@ -372,5 +377,5 @@ Not run: the app on a device with its window looked at; archives on a device. On
 - see OFFEN-PLAN 9.3, 9.4 – the rest of the new explorer: check boxes in rows, a board for the page
   "Shared folders".
 - see OFFEN-PLAN 9.6b – network places.
-- see OFFEN-PLAN 9.8a, 9.8b – a run of `ultar-unrar` under the Ultar kernel; packing other than zip.
+- see OFFEN-PLAN 9.8a, 9.8b – limits of `ultar-unrar` under the Ultar kernel, part sets there; packing other than zip.
 - see OFFEN-PLAN Abschnitt D.

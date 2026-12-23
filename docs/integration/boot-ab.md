@@ -204,8 +204,8 @@ With a TPM, a failed measurement refuses the kernel like a refused signature (`s
 medium's `ULTAR-EFI`, the installer copies that partition). With `ultar.rescue=1` the kernel mounts no system
 partition (as with refused options; `ultar-compat` neither), prints
 `[boot] RETTUNGSMODUS: der Lader konnte keinen Systembereich starten …` and the English line `[boot] rescue mode: …`,
-mounts `ultar-data` of the disk the loader named, and counts as installed: its console takes commands only with
-developer access (`shell::console_open`), otherwise it offers restart and power off. It repairs nothing itself; the
+mounts `ultar-data` of the disk the loader named, and counts as installed: it offers
+restart and power off (`startseite::ende`, two keys; the shipped kernel has no console, `kern-altlast-3.7.md`). It repairs nothing itself; the
 way back is the installation medium.
 
 **Kernel**: options read before ExitBootServices; `[boot] slot b (trial), loader N us` in the log;

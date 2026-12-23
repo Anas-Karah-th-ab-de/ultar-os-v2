@@ -1,6 +1,6 @@
 # Dienste: gebündelt und nur bei Bedarf
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (Messung 02.12.2026, server3); Wecken und Schlafen der Dienste am Gerät ungeprüft (`docs/OFFEN-PLAN.md` 1.2b, 3.6)
+Stand: 23.12.2026 (Zahl der Dienste, `updated`) / 05.12.2026 · geprüft gegen `main` 4eee87dd · Beleg: Gerät (Messung 02.12.2026, server3); Wecken und Schlafen der Dienste am Gerät ungeprüft (`docs/OFFEN-PLAN.md` 1.2b, 3.6)
 
 Vorgabe des Inhabers (02.12.2026): Das System hält nicht viele Dienste im Hintergrund bereit. Es startet, was die Person
 gerade braucht. Verwandte Dienste gehören in ein Bündel; ein **Hauptdienst** ruft seine **Unterdienste** – so geht das
@@ -36,6 +36,17 @@ System strukturiert vor und sein Handeln bleibt nachvollziehbar.
 | Helfer | `llmbus` | `llm` (Sprachmodell) | schon so (schaltet nach der Einstellung „Assistent“), aber nach der **Einstellung**, nicht nach dem Gebrauch |
 | Kamera | `foreign` (ruft `camera.prepare` nur für eine erlaubte Android-App) | `camerad` (Kamera für Apps aus anderen Systemen) | **gebaut 02.12.**: `wake = ["call:camera"]`, `idle_stop = 30`, bleibt solange jemand verbunden ist (`in_use`). Mit echtem Vermittler und echtem Dienst geprüft (bleibt über die Ruhezeit, geht danach von selbst), Wecken über den Dienstverwalter und am Gerät ungeprüft. Die Kamera-App liest weiter selbst, solange ihr Fenster offen ist |
 | Helfer | `agentd` (startet über `launcher.start`, Rolle `Service`) | `ultar-office-agent` (Dienst `office` in der Zelle von Ultar Office) | **gebaut 03.12.**: `restart = "never"`, geht selbst nach 120 s Ruhe; der Helfer lässt ihn bei Bedarf starten. Der Starter kennt für App-Dienste kein Wecken durch Aufruf und startet ihn deshalb zusätzlich einmal nach der Anmeldung. Mit echtem Vermittler und Ersatz-Starter geprüft, unter `ultar-launcher` ungeprüft |
+| Papier, Aufgaben | – | `docsignd`, `printd`, `taskd` | `wake = ["call:docsign"]`, `["call:print"]`, `["call:tasks"]`; `idle_stop` 60, 120, 60 s (Dienstdateien, 23.12.2026) |
+
+Neun der 68 Dienstdateien haben damit ein `wake` (23.12.2026), alle mit `call:`. Die Auslöser `topic:`, `path:` und `timer:`
+sind gebaut und geprüft, aber von keinem ausgelieferten Dienst benutzt.
+
+**Warum `updated` noch kein Zeitgeber-Dienst ist (geprüft am Code, 23.12.2026):** Er hält drei Dinge nur im Speicher, die nach
+dem Schlafen falsch wären: ob das Netz getaktet ist (`update.network`; unbekannt gilt als getaktet, die automatische
+Aktualisierung bliebe also aus), welche Datenträger er schon angeboten hat (jedes Wecken böte denselben Stick neu an) und
+dass eine Fassung bereitliegt. Zuerst müssen diese Zustände auf die Platte (`/data/ultar/update`), dann `wake =
+["call:update", "timer:1h", "topic:volumes.state"]` und Schlafen nur in der Ruhephase, nie während Laden, Schreiben oder
+Probestart. Gewinn: 4,9 MB.
 
 ## Dauerläufer heute (38) und Vorschlag
 

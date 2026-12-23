@@ -137,6 +137,15 @@ pub struct State {
     unsaved_visits: u32,
 }
 
+/// The parts of the system the browser talks to.
+struct Outside {
+    /// The way to the system dialog for site permissions.
+    asker: Box<dyn Asker>,
+    /// The device mesh hears what page is in front (OFFEN-PLAN 6.4), and what it heard last.
+    reporter: Box<dyn activity::Reporter>,
+    reported: Option<activity::Page>,
+}
+
 /// One browser window.
 pub struct Browser<E: WebEngine> {
     engine: E,
@@ -151,11 +160,8 @@ pub struct Browser<E: WebEngine> {
     closed: bool,
     /// The engine host is gone; the window stays ([`Browser::engine_lost`]).
     engine_gone: bool,
-    /// The way to the system dialog for site permissions.
-    asker: Box<dyn Asker>,
-    /// The device mesh hears what page is in front (OFFEN-PLAN 6.4), and what it heard last.
-    reporter: Box<dyn activity::Reporter>,
-    reported: Option<activity::Page>,
+    /// The parts of the system it talks to.
+    outside: Outside,
     /// The request the system dialog is asked about now.
     asking: Option<Pending>,
     /// The typing in a text field of the page (`text.rs`).
@@ -218,9 +224,11 @@ impl<E: WebEngine> Browser<E> {
             toast_id: 0,
             closed: false,
             engine_gone: false,
-            asker: Box::new(NoDialog),
-            reporter: Box::new(activity::NoMesh),
-            reported: None,
+            outside: Outside {
+                asker: Box::new(NoDialog),
+                reporter: Box::new(activity::NoMesh),
+                reported: None,
+            },
             asking: None,
             text: text::PageText::default(),
             vault: passwords,
@@ -231,22 +239,22 @@ impl<E: WebEngine> Browser<E> {
 
     /// The page in front is told to `reporter` (the device mesh).
     pub fn with_reporter(mut self, reporter: Box<dyn activity::Reporter>) -> Browser<E> {
-        self.reporter = reporter;
+        self.outside.reporter = reporter;
         self
     }
 
     fn report_page(&mut self) {
         let now = activity::in_front(&self.state.tabs);
-        if self.reported != now {
-            self.reporter.tell(now.clone());
-            self.reported = now;
+        if self.outside.reported != now {
+            self.outside.reporter.tell(now.clone());
+            self.outside.reported = now;
         }
     }
 
     /// Site permissions are asked through `asker` (the system dialog); without one every
     /// request is refused.
     pub fn with_asker(mut self, asker: Box<dyn Asker>) -> Browser<E> {
-        self.asker = asker;
+        self.outside.asker = asker;
         self
     }
 

@@ -92,6 +92,13 @@ impl App {
         Ok(())
     }
 
+    /// The person goes on: a "Send to ▸" menu that did not open yet does not come any more.
+    pub(super) fn drop_offer(&mut self, actions: &[Action]) {
+        if !actions.is_empty() {
+            self.state.outside.offer = Offer::No;
+        }
+    }
+
     pub(crate) fn read_selection(&mut self) {
         let names = self.selected_in_tree();
         update::select(&mut self.state, names);

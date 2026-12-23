@@ -18,6 +18,7 @@
 #![warn(missing_docs)]
 
 pub mod app_origin;
+pub mod app_pickers;
 pub mod app_rights;
 pub mod backend;
 pub mod clock;

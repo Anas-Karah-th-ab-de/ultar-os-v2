@@ -70,18 +70,17 @@ pub struct Card<'a> {
     tx: Pos,
     tx_comp: Pos,
     tx_busy: usize,
-    watch: RingWatch,
     rx: [Pos; 2],
     rx_comp: Pos,
     link: (bool, u32),
     pub frames: Frames,
 }
 
-/// Frames received and sent.
-#[derive(Default)]
+/// Frames received and sent, and the watch over those sent.
 pub struct Frames {
     pub received: u64,
     pub sent: u64,
+    watch: RingWatch,
 }
 
 impl<'a> Card<'a> {
@@ -127,11 +126,14 @@ impl<'a> Card<'a> {
             tx: Pos::new(TXN),
             tx_comp: Pos::new(TXN),
             tx_busy: 0,
-            watch: RingWatch::sending(),
             rx: [Pos::new(RXN), Pos::new(RXN)],
             rx_comp: Pos::new(RX_COMP),
             link: (false, 0),
-            frames: Frames::default(),
+            frames: Frames {
+                received: 0,
+                sent: 0,
+                watch: RingWatch::sending(),
+            },
         };
         card.describe();
         card.activate()?;
@@ -354,7 +356,8 @@ impl<'a> Card<'a> {
                 self.send()?;
                 // completions come in the order of the frames
                 let (sent, busy) = (self.frames.sent, self.tx_busy as u64);
-                self.watch
+                self.frames
+                    .watch
                     .look(self.link.0, sent, |n| n < sent - busy, Instant::now())?;
             }
         }

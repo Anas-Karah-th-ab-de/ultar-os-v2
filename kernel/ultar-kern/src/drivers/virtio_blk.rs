@@ -2,7 +2,7 @@
 
 use super::virtio::{device_type, Buf, Queue, Transport};
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::iommu::dma_alloc;
+use crate::iommu::{dma_alloc, dma_free};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -62,10 +62,30 @@ impl Driver for Drv {
         let req = dma_alloc(t.dma, 1).ok_or("kein Speicher")?;
         let data = dma_alloc(t.dma, 16).ok_or("kein Speicher")?;
         let mut bl = BLOCK.lock();
-        let name = format!("vd{}", (b'a' + bl.len() as u8) as char);
+        let name = crate::driver::disk_name(format!("vd{}", (b'a' + bl.len() as u8) as char));
         crate::kprintln!("[virtio-blk] {name}: {} MB", sectors / 2048);
         bl.push(Box::new(Disk { name, q, sectors, req, data, late: None }));
         Ok(())
+    }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// Teardown: device reset (virtio 1.2 §2.1: the device stops using the queue).
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        if Transport::new(d)?.reset() {
+            Ok(())
+        } else {
+            Err(String::from("reset not confirmed"))
+        }
+    }
+}
+
+/// Queue and buffers go back (only after `remove` reset the device).
+impl Drop for Disk {
+    fn drop(&mut self) {
+        self.q.free();
+        dma_free(self.req, 1);
+        dma_free(self.data, 16);
     }
 }
 

@@ -12,7 +12,7 @@ Schlüssel, nur wenn er eingeschaltet ist.
 
 - `ultar-sshd` ist reines Rust (russh, russh-sftp, tokio), statisch gebaut und läuft direkt auf dem
   Ultar-Kern (Linux-ABI) – **kein Ubuntu-Bereich, kein OpenSSH**.
-- Den Start macht der Ultar-Kern selbst (`kernel/ultar-kern/src/shell.rs`, Port **2222**), wenn der Zugang
+- Den Start macht der Ultar-Kern selbst (`kernel/ultar-kern/src/start.rs`, Port **2222**), wenn der Zugang
   eingeschaltet ist; die Dienstdatei `entwickler.toml` ist seit 04.12.2026 gestrichen (kein Abbild nahm sie auf). Die früheren
   `sshd.toml` der Server-/Desktop-Ausgabe (OpenSSH aus dem Ubuntu-Bereich) sind entfernt – zwei
   Dienste hätten um denselben Port gestritten.
@@ -59,9 +59,9 @@ Schlüssel, nur wenn er eingeschaltet ist.
   Ablehnung), höchstens 16 Verbindungen. Folge: ein Befehl ohne Ausgabe für 15 min wird abgebrochen.
   **Was ein Entwickler über SSH nicht mehr kann:** Treiber laden, die Kernpartition schreiben (`kern-schreiben`;
   `s3dev.sh` geht deshalb nicht mehr), neu starten, die Brandmauer ändern, Dienst- oder root-Dateien schreiben, die
-  Schlüsselliste ändern, fremde Prozesse signalisieren. Root-Schritte gehen nur an der Gerätekonsole. Die
-  Hardware-Testanleitung liest über SSH nur (Sitzung 851) und führt Root-Schritte über einen Laborkern oder die
-  Gerätekonsole aus (Prüfwege „Labor+“ und „Konsole“).
+  Schlüsselliste ändern, fremde Prozesse signalisieren. Eine root-Befehlszeile hat ein installiertes
+  Gerät nirgends mehr (die Kern-Konsole gibt es seit 23.12.2026 nur in Testkernen, `architecture/kern-altlast-3.7.md`). Die
+  Hardware-Testanleitung liest über SSH nur (Sitzung 851) und führt Root-Schritte über einen Laborkern aus (Prüfweg „Labor+“).
   Der Dienst steht weiter mit Bedingung und Grund in der Liste der vom Kern gestarteten Programme
   (`system/core/ultar-init/tests/kernel_started.rs`).
 - **Installationsabbild** (`tools/vm/make-vmware.sh`, Desktop): enthält `ultar-sshd` seit 0.9. Der Kern startet es
@@ -143,18 +143,19 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
   Auftrag, der länger laufen soll als die Sitzung (`nohup … &`), geht über SSH nicht – dafür ist der Prüfweg am
   Gerät da (`ultar/pruefung.sh`). Ein Befehl, der länger als 15 Minuten nichts ausgibt, wird getrennt und beendet:
   lange Läufe müssen etwas ausgeben.
-* **Einschalten zur Laufzeit** öffnet den Port innerhalb von 2 s: der Kern sieht nach dem Schalter, bis er `ultar-sshd`
-  in diesem Start einmal gestartet hat (seit 15.12.2026, „Offen“). Ausschalten wirkt sofort.
+* **Einschalten zur Laufzeit** öffnet den Port innerhalb von 2 s: der Kern sieht alle 2 s nach dem Schalter
+  (`start.rs` `entwickler_nachsehen`, seit 15.12.2026). Ausschalten wirkt sofort und beendet den Dienst; seit 23.12.2026
+  startet ihn der Kern nach dem Wiedereinschalten neu, ebenso nach einem Absturz (frühestens 10 s nach dem letzten Start).
 * Die Schlüsselliste schreiben der Schalter (Benutzer 850) und der Installer (Besitzer 850); der SSH-Dienst nimmt
   seit 10.12.2026 nur Dateien dieses Besitzers mit 0600 an.
 * **Seit SA-5 (14.12.2026, SECURITY-AUDIT V-15) nicht mehr root:** der Kern startet den Lauscher als Nutzer 850 (Besitzer
-  des Entwicklerordners, `shell.rs` `spawn_hintergrund_als`), Port nur für 850 (`offen 2222 nutzer 850`); Sitzungen laufen
+  des Entwicklerordners, `start.rs` `spawn_hintergrund_als`), Port nur für 850 (`offen 2222 nutzer 850`); Sitzungen laufen
   weiter als 851 (`sitzung.rs` `als()`: Server root oder 850). Ssh-e2e prüft `850 850 308 … ultar-sshd`.
 * **Seit SA-6 (14.12.2026, V-15) begrenzt das Kennungsfenster auch `file_admin`** (`cred::IdWindow::files`, `perm.rs`
   `admin_reaches`): der Lauscher liest und schreibt Einträge von 850 und 851, Geräteknoten (Bildschirm, Eingabe) und
   `/run/ultar`; nur lesend die eigenen Dateien des Abbilds (`/etc/ultar/entwickler*`) und was die Fernsteuerung liest
   (`/data/ultar/screen.png`, `tastatur`, `settings.toml`, `settings/system.toml`) – keine andere Datei von root, einer
-  Person, einer App oder eines anderen Dienstes, auch nicht über `chown` an 851. Das Sitzungsheim `/data/ultar/entwickler-heim` legt deshalb der Kern an (`shell.rs`), bevor er den Lauscher
+  Person, einer App oder eines anderen Dienstes, auch nicht über `chown` an 851. Das Sitzungsheim `/data/ultar/entwickler-heim` legt deshalb der Kern an (`start.rs`), bevor er den Lauscher
   startet. Beleg: `rechtetest` „Dateifenster“ (14 Prüfungen) und `ssh-e2e.sh` 24/24 (QEMU/TCG, 14.12.2026); die
   Fernsteuerung (Bildschirmfoto, Eingabe) ist mit der Grenze **nicht** gelaufen – am Gerät prüfen.
 * **Restrisiko:** der lauschende Prozess verarbeitet Daten vor der Anmeldung mit `kill_any`,
@@ -173,7 +174,7 @@ Zeitablauf. Jetzt (`kernel/ultar-kern/src/socket.rs`):
 QEMU mit dem Ultar-Kern, frischer Test-Schlüssel: erreichbar; Befehl + `uname` (Ultar-Kern); Exit-Code 7
 kommt an; scp 1 MiB hin und zurück (sha256 gleich); sftp `ls`; fremder Schlüssel abgewiesen;
 Kennwort abgewiesen; 3 Sitzungen nacheinander und 2 gleichzeitig; Hochladen hält mit dem Herunterladen
-Schritt; `ultar-sshd aus` schließt den Zugang zur Laufzeit. Grün auf .12 und .8.
+Schritt; `ultar-sshd aus` schließt den Zugang zur Laufzeit; Einschalten im laufenden System, aus und wieder an (23.12.2026). Grün auf .12 und .8.
 Seit 10.12.2026 (Behebungsplan 5.1) dazu: eine Sitzung ist 851 ohne Kern-Rechte (`UltarRights 00000`, `id -u` 851),
 der Dienst root nur mit `308` und Kennungsfenster 850–851 (seit 13.12.2026), Port 2222 nur für uid 0; die Schlüsselliste ist aus einer Sitzung weder lesbar noch
 änderbar (Ordner, Abbild-Liste, `ultar-sshd schluessel`, sftp put). scp schreibt als 851 nach `/tmp`: der Kern
@@ -202,8 +203,8 @@ Schlüssel; die Prüfläufe vom 05.12.2026 liefen darüber (`docs/STAND.md`, `do
 
 * siehe OFFEN-PLAN 7.1a – Konsolen-Sperre am Gerät; der Entwicklerzugang (und damit SSH) ist dort gewollt an.
 * siehe OFFEN-PLAN 7.6a – Seite für die Schlüssel in den Einstellungen; Lauf in QEMU/am Gerät. Einschalten zur Laufzeit startet den
-  Dienst seit 15.12.2026: der Kern sieht alle 2 s nach dem Schalter (`shell.rs` `entwickler_nachsehen`, aus der Prozess- und der
-  Leerlaufschleife), bis er den Dienst einmal gestartet hat – gleicher Schalter, gleicher versiegelter Ordner, gleiche Rechte wie beim
-  Hochfahren; ausgeschaltet und wieder eingeschaltet in derselben Sitzung braucht weiter einen Neustart. Anlass: G1, nach jeder
+  Dienst seit 15.12.2026: der Kern sieht alle 2 s nach dem Schalter (`start.rs` `entwickler_nachsehen`, aus der Prozess- und der
+  Leerlaufschleife) – gleicher Schalter, gleicher versiegelter Ordner, gleiche Rechte wie beim
+  Hochfahren; aus und wieder an ohne Neustart seit 23.12.2026. Anlass: G1, nach jeder
   Installation blieb Port 2222 bis zum zweiten Start zu (der erste Start schreibt `an` erst nach dem Blick des Kerns).
 * siehe OFFEN-PLAN 8.3 – TCP-Durchsatz am Gerät nicht gemessen (Fensterskalierung seit 10.12. gebaut).
