@@ -103,15 +103,16 @@ fn a_piece_is_drawn_in_its_colour_and_the_letters_keep_their_places() {
     let c = Coloured(text, pieces);
     let coloured = v.render(300, 40, &c, &marks).unwrap();
     let ground = v.ground();
-    let env = v.env();
-    let palette = env.palette();
     let mut seen = [false; 2];
     for y in 0..40 {
         for x in 0..300 {
             let (a, b) = (plain.pixel(x, y), coloured.pixel(x, y));
             assert_eq!(a == Some(ground), b == Some(ground), "ink moved at {x},{y}");
-            seen[0] |= b == Some(palette.get(ColorRole::Danger));
-            seen[1] |= b == Some(palette.get(ColorRole::Success));
+            // thin letters: the ink is mixed with the ground, its hue tells the role
+            let Some(c) = b else { continue };
+            let (r, g) = (i16::from(c.r), i16::from(c.g));
+            seen[0] |= r > g + 40;
+            seen[1] |= g > r + 40;
         }
     }
     assert_eq!(seen, [true, true], "both colours are drawn");

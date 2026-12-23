@@ -311,3 +311,5 @@ calls is said with that service's own text (`settings-installer.md`, Settings).
   still waits.
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`): `privacy.camera` followed by `ultar-camerad` (OFFEN-PLAN 11.12);
   `privacy.microphone`, `privacy.sensors` and `search.file_places` still wait.
+- 2026-12-23 (branch `offen/prod-apps2`): `privacy.microphone` followed by `ultar-audiod` (OFFEN-PLAN 11.12).
+  `privacy.sensors` has nothing to switch yet: no service hands sensors to apps; its row stays disabled.
