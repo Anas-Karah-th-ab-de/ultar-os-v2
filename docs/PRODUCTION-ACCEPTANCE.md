@@ -1,0 +1,95 @@
+# Produktionsabnahme x86-64-Desktop
+
+Stand: 23.12.2026 · geprüft gegen `main` cc082070e und dem Zweig `offen/zug4-prod` · Art: Stand · Gilt: ja
+
+Abschlussbericht zum Auftrag PROD-1 des Inhabers. Aufgaben und Sperren stehen in `PRODUCTION-READINESS.md`, Einzelheiten je Nummer nur in
+`OFFEN-PLAN.md`. Hier steht, was belegt ist und was nicht. QEMU gilt nicht als Hardwarebeleg.
+
+## A. Gesamtstatus
+
+**`NOT PRODUCTION READY`** (Abschnitt F). Der Code ist in QEMU und unter Linux weit geprüft. Auf dem Referenzgerät ist der heutige Stand
+nicht belegt: der einzige Lauf blieb vor der Installation stehen. Einen Release-Kandidaten gibt es nicht.
+
+## B. Erledigt (23.12.2026)
+
+| Bereich | Ergebnis | Agent | Commit | Test | Ort |
+|---|---|---|---|---|---|
+| Offline-Wurzel | neue Wurzel aus der Zeremonie des Inhabers, Zertifikate für Kern und Rettung ab 9010 | Inhaber, 0 | e82fd42a3 | `test-wurzel.sh` | Linux |
+| Stromausfall | kein Sektor unlesbar, ext4 über das Journal ohne `e2fsck`-Befund | 2, 1 | daf33b656, 42178d5fb | `stromausfall.sh`, 60 Zustände | QEMU/KVM |
+| Netzsperre je Dienst | Kern setzt sie durch, vererbt, nicht rücknehmbar | 2 | bb27d17d7 | `zell-netz-e2e.sh` | QEMU/KVM |
+| NVMe-Treiber | unstetes Tor: Phasenwort wurde zu spät gelesen | 3 | 65f65406c | 40 von 40 Läufen | QEMU/KVM |
+| Neustart der Treiberprozesse | sieben Klassen mit eingespeisten Fehlern | 3 | `offen/prod-treiber` | `treiber-recovery.sh` | QEMU/KVM |
+| Kern unter Dauerlast | Speicher zerstückelte, Adressraum ging aus, Schläfer wurden nicht geweckt | 1 | 7f97491cd, ef93ed474 | `dauerlast.sh`, 30 min | QEMU/KVM |
+| Lebenszyklus | Installation, Update, Rückfall, Rettung, Reparatur auf einer Platte | 4 | c945da223 | `lebenszyklus.sh`, 34 Prüfungen | QEMU/KVM |
+| Fehler beim Installieren | Stromausfall, Schreibfehler, Absturz, zu altes Medium | 4 | e51fcea65 | `installer-fehler.sh`, 40 Prüfungen | QEMU/KVM |
+| System-Apps | Funktion, Rechte, Absturz, volle Platte | 5 | 601e36092, 087f8e3b4 | `apps-funktion.sh`, 80 Prüfungen | QEMU/KVM |
+| Store | Installieren, Aktualisieren, Entfernen, Fremdes abweisen; vorher scheiterte jede Installation | 5 | d949cddbd | `apps-funktion.sh` Teil `laden` | QEMU/KVM |
+| Helfer | 84 eingeschleuste Anweisungen, ohne Ja geschah nichts | 6 | c97d91ec2 | `injektion.sh`, ein Modell | Linux |
+| Lieferkette | SBOM, signierte Herkunft, Quelltextpaket | 7 | 246bc53db | Lieferprobe, Wegwerfschlüssel | Linux |
+| Abbild | auf zwei Rechnern bitgleich | 7, 0 | ef44146df | CI-Lauf 51325448289 | CI |
+| Zusammenführung | Zug 1 mit allen Pflichtprüfungen grün auf `main` | 0 | cc082070e | CI-Läufe 51325448289, 51338956463 | CI |
+
+## C. Offen
+
+| Punkt | Priorität | Risiko und Auswirkung | Ursache | Abhängig von | Maßnahme |
+|---|---|---|---|---|---|
+| Installation am G1 | kritisch | kein Kunde könnte installieren | unbekannt; in QEMU nicht nachstellbar | Zugang zum Gerät | neues Medium, Protokoll auf dem Stick auswerten |
+| Update, Rückfall, Rettung am G1 | kritisch | Gerät könnte nach Update ausfallen | nie gelaufen | Installation am G1 | zwölf Phasen mit `tools/geraet-lebenszyklus/` |
+| Release-Kandidat | kritisch | Abnahme gilt nur für ausgelieferte Dateien | kein Tag, keine Produktionssignatur | Inhaber | Tag setzen, Abnahme darauf wiederholen |
+| Lizenz | kritisch | Verstoß bei Auslieferung | AGPL-Office in eigenen Teilen, keine Projektlizenz | Inhaber, Anwalt | entscheiden: Quelltext, Lizenz kaufen oder trennen |
+| Secure Boot und TPM am G1 | hoch | Schutz der Daten nur nachgebildet belegt | am Gerät ausgeschaltet | Installation am G1 | eigener Lauf mit Wiederherstellungsplan |
+| Stabilität | hoch | seltene Fehler bleiben unentdeckt | 20 Läufe und 14 Nächte brauchen Zeit | – | Zähler laufen lassen |
+| Dauerlauf 72 h am G1 | hoch | Abfluss oder Überhitzung | nicht gelaufen | Installation am G1 | Lauf mit Last und Messung |
+| Eine Person für alles | hoch | Fehler oder Missbrauch ohne Gegenprüfung | keine zweite Person | Inhaber | zweite Person, `enforce_admins` |
+| Signierrechner führt CI-Läufe aus | hoch | Prüfcode erreicht den Rechner mit Schlüsseln | gemeinsame Nutzung | Inhaber | Runner dort abschalten |
+| Intel-Grafik ohne Neustart nach Absturz | mittel | Bild steht, Neustart nötig | Treiber im Kern | – | Neustart bauen oder Einschränkung festlegen |
+| Zweite Hardware | mittel | Umfang gilt nur für ein Modell | nur ein Gerätetyp vorhanden | Inhaber | weitere Geräte |
+
+Alle weiteren Nummern: `PRODUCTION-READINESS.md`, Tabelle der offenen Punkte.
+
+## D. Hardware-Nachweise
+
+Server3 und G1 sind dasselbe Gerät (Beelink GTi15 Ultra); es gibt keinen zweiten unabhängigen Beleg.
+
+**Server3 (unter Ubuntu):** Bau, Linux-Tests, QEMU-Läufe. Kein Nachweis für Ultar auf Hardware.
+
+**G1 (unter Ultar), 23.12.2026:**
+
+| Feld | Wert |
+|---|---|
+| Hardware | Beelink GTi15 Ultra, Zielplatte 2533EADAD8B6, Firmware GTi15T203, Secure Boot aus |
+| Abbild | Laborfassung 9014 aus 13842d1df, Stick 7df083bb0fd2a1b8…, Kern ed1b6fa46861e6ce… |
+| Schritte | Stick starten, Installation ohne Bedienung abwarten, danach Bedienung über USB-Tastatur |
+| Soll | Installation auf die Ultar-Platte, Rückkehr zu Ubuntu |
+| Ist | Lader und Installer starten, Anzeige und Tastatur gehen; die Installation begann nicht, nach „Abbrechen“ blieb der Bildschirm leer |
+| Wiederholung | keine |
+| Entscheidung | **nicht bestanden** |
+
+Ältere Geräteläufe (0.9.8, 0.9.9, bis 21.12.) stehen in `STAND.md`; für den heutigen Stand zählen sie nicht.
+
+## E. Noten (0 bis 10)
+
+Einschätzung, keine Messung. Ohne Gerätebeleg höchstens 7.
+
+| Bereich | Note | Grund |
+|---|---|---|
+| Architektur | 7 | klare Trennung von Kern, Diensten und Apps; Grafik im Kern |
+| Kernel | 6 | viele Tore grün; drei schwere Fehler erst an diesem Tag gefunden |
+| Hardware und Treiber | 5 | Neustart nach Fehlern in QEMU; nur ein Gerätetyp |
+| Installation, Update, Wiederherstellung | 4 | QEMU vollständig, Gerät nicht bestanden |
+| Sicherheit | 6 | Offline-Wurzel, Netzsperre; keine Prüfung von außen |
+| Startkette und Schlüssel | 6 | getrennte Wurzel; Secure Boot am Gerät mit diesem Stand offen |
+| Datensicherheit | 7 | Stromausfall an 60 Stellen ohne Verlust; am Gerät offen |
+| Stabilität | 4 | 30 min Dauerlast; 72 h und Nächte fehlen |
+| Apps und Oberfläche | 6 | Funktionen geprüft; Kamera, Fernzugriff und Drucken nicht |
+| KI-Helfer | 6 | nichts ohne Ja; ein Modell geprüft, nicht am Gerät |
+| CI und Lieferkette | 6 | bitgleiches Abbild, SBOM; Prüfungen teils unter Last unstet |
+| Betrieb und Recht | 3 | Lizenz ungeklärt, eine Person, kein Release-Kandidat |
+| **Gesamt** | **5** | die Geräteabnahme entscheidet, nicht der Mittelwert |
+
+## F. Status
+
+`NOT PRODUCTION READY`
+
+Nächste Stufe `LIMITED PILOT READY`: Lebenszyklus am G1 bestanden, Secure Boot und TPM am Gerät belegt, 72 h ohne Ausfall, Lizenz geklärt.
+`PRODUCTION CANDIDATE` verlangt zusätzlich 20 grüne Läufe, 14 fehlerfreie Nächte und die Abnahme auf signierten Release-Dateien.
