@@ -58,10 +58,14 @@ env:
 jobs:
   gate:
     name: Format and repository rules
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh
 
       - name: File names that Windows cannot check out
         run: |
@@ -74,6 +78,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -106,7 +111,7 @@ jobs:
         run: python3 -I tools/ci/lieferkette.py --selbsttest && python3 -I tools/ci/lieferkette.py --katalog && bash tools/vm/test-firmware.sh
 
       - name: Job selection rules (betroffen.py against earlier changes, every crate folder in its area)
-        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py
+        run: python3 -I tools/ci/betroffen.py --selbsttest && python3 -I tools/ci/letzter_erfolg.py --selbsttest && python3 -I tools/ci/minuten.py --selbsttest && python3 -I tools/ci/stabilitaet.py --selbsttest && python3 -I tools/ci/nachweise.py --selbsttest && python3 -I tools/ci/nachweise.py
 
       - name: Fixed .vmdk content id (short ids of qemu-img, vmware-vm.py selftest)
         run: python3 -I tools/vm/vmware-vm.py selftest
@@ -126,13 +131,14 @@ jobs:
         with:
           name: ultar-check-report
           path: ultar-check.json
+          retention-days: 14
           if-no-files-found: ignore
 
   # Which jobs this change needs (tools/ci/betroffen.py, table in the run's summary). Every job below reads its
   # output; an output that is missing counts as "run" (`!= 'false'`), and if this job fails, `CI result` fails.
   changes:
     name: Choose the jobs from the change
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     permissions:
       contents: read
@@ -144,13 +150,17 @@ jobs:
       sign_chain: ${{ steps.choose.outputs.sign_chain }}
       supply_chain: ${{ steps.choose.outputs.supply_chain }}
       reproducible: ${{ steps.choose.outputs.reproducible }}
-      repro_image: ${{ steps.choose.outputs.repro_image }}
+      # the image on two builders (2 x 20 minutes): like the QEMU jobs in the train, not in a single pull request –
+      # that one builds kernel, loader and six programs twice (`reproducible`)
+      repro_image: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.repro_image }}
       # the QEMU jobs: not for a single pull request (step `spur`), its train runs them once for all
       kernel: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.kernel }}
       installer: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.installer }}
       vmware: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.vmware }}
       apps_kern: ${{ steps.spur.outputs.qemu == 'nein' && 'false' || steps.choose.outputs.apps_kern }}
       fuzz: ${{ steps.choose.outputs.fuzz }}
+      # true: this run builds the image also on GitHub's own computers (Sunday night), see reproducible-image
+      fremd: ${{ steps.choose.outputs.fremd }}
       # schnell: a single pull request; voll: a train (offen/zug-…), a pull request labelled ci-voll, everything else
       tiefe: ${{ steps.spur.outputs.tiefe }}
     steps:
@@ -200,6 +210,9 @@ jobs:
               # everything since the last main run that passed (a cancelled run's push included); without one main
               # before this push (a new branch: 000…, then every job runs)
               base=$(last_green push); base=${base:-$BEFORE}
+              # what the merged train already passed for exactly this tree does not start again (zug_bestanden.py)
+              TREE=$(git rev-parse 'HEAD^{tree}') python3 -I tools/ci/zug_bestanden.py --jobs >"$RUNNER_TEMP/zug.json" \
+                || echo '{}' >"$RUNNER_TEMP/zug.json"
               git fetch -q --depth=1 origin "$base" 2>/dev/null || true
               # per job against the commit of its own last pass on main (tools/ci/letzter_erfolg.py): a job that
               # passed need not run again only because another job of that run failed
@@ -207,13 +220,15 @@ jobs:
                 for sha in $(python3 -I -c 'import json,sys; print(" ".join(set(json.load(open(sys.argv[1])).values())))' "$RUNNER_TEMP/basen.json"); do
                   git fetch -q --depth=1 origin "$sha" 2>/dev/null || true
                 done
-                python3 -I tools/ci/betroffen.py --basis "$base" --basen "$RUNNER_TEMP/basen.json"
+                python3 -I tools/ci/betroffen.py --basis "$base" --basen "$RUNNER_TEMP/basen.json" --bestanden "$RUNNER_TEMP/zug.json"
               else
-                python3 -I tools/ci/betroffen.py --basis "$base"
+                python3 -I tools/ci/betroffen.py --basis "$base" --bestanden "$RUNNER_TEMP/zug.json"
               fi ;;
             schedule)
+              nur=supply_chain
+              if [ "$(date -u +%u)" = 7 ]; then nur=supply_chain,repro_image; echo "fremd=true" >> "$GITHUB_OUTPUT"; fi
               if [ "$(last_green schedule)" = "$GITHUB_SHA" ]; then
-                python3 -I tools/ci/betroffen.py --nur supply_chain "nightly: main unchanged since the last nightly run that passed"
+                python3 -I tools/ci/betroffen.py --nur "$nur" "nightly: main unchanged since the last nightly run that passed"
               else
                 python3 -I tools/ci/betroffen.py --alles schedule
               fi ;;
@@ -231,10 +246,14 @@ jobs:
     name: Signing chain (staging run, throw-away keys)
     needs: changes
     if: needs.changes.outputs.sign_chain != 'false'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl osslsigncode build-essential
 
       - name: Rust toolchain
         run: |
@@ -242,6 +261,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -252,9 +272,6 @@ jobs:
             server/ultar-signd/target
           key: sign-chain-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: sign-chain-${{ runner.os }}-
-
-      - name: Packages (FAT tools, qemu-img for the VMware medium, python3-cryptography for the stand-in signer)
-        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs xz-utils unzip python3-cryptography sbsigntool openssl osslsigncode
 
       - name: Signing service (fmt, clippy, tests, release binary)
         run: bash tools/release/ci-release.sh signd
@@ -402,15 +419,20 @@ jobs:
     name: Supply chain (advisories, licences, SBOM)
     needs: changes
     if: needs.changes.outputs.supply_chain != 'false'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential pkg-config
       - name: Rust toolchain
         run: |
           rustup toolchain install 1.97.0 --profile minimal
           rustup default 1.97.0
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -448,10 +470,14 @@ jobs:
     # not when reproducible-image runs: its builders build kernel, loader and every program of the image on two
     # runners and compare every file – this job's check and more
     if: needs.changes.outputs.reproducible != 'false' && needs.changes.outputs.repro_image != 'true'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential binutils
 
       - name: Rust toolchain (rust-src for the UEFI builds)
         run: |
@@ -459,6 +485,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -482,21 +509,30 @@ jobs:
   # Kept: the lists and the build log (30 days); the artefacts up to 64 MiB - kernel, loader, every file of the
   # system tree - for diffoscope (3 days); the images themselves only as SHA-256.
   reproducible-image:
-    name: Reproducible image (builder ${{ matrix.builder }}, ${{ matrix.os }})
+    name: Reproducible image (builder ${{ matrix.builder }})
     needs: changes
     if: needs.changes.outputs.repro_image != 'false'
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { builder: a, os: ubuntu-24.04, variante: a, teile: kern lader abbild, minuten: 150 }
-          - { builder: b, os: ubuntu-24.04, variante: b, teile: kern lader abbild, minuten: 150 }
-          - { builder: c, os: ubuntu-22.04, variante: b, teile: kern lader, minuten: 40 }
-    runs-on: ${{ matrix.os }}
-    # one cold build of every program of the image: about an hour on 4 processors
+          - { builder: a, variante: a, teile: kern lader abbild, minuten: 150 }
+          - { builder: b, variante: b, teile: kern lader abbild, minuten: 150 }
+          - { builder: c, variante: b, teile: kern lader, minuten: 60 }
+    # a: the owner's build runner. b: a second computer of the owner (ULTAR_BAU2_RUNNER); without one, and every Sunday
+    # night (`fremd`), GitHub's: a computer nobody here administers. c: kernel and loader on another Ubuntu.
+    runs-on: >-
+      ${{ fromJSON(matrix.builder == 'a' && (vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"')
+      || matrix.builder == 'b' && (needs.changes.outputs.fremd != 'true' && vars.ULTAR_BAU2_RUNNER || '"ubuntu-24.04"')
+      || (needs.changes.outputs.fremd != 'true' && vars.ULTAR_BAU_RUNNER || '"ubuntu-22.04"')) }}
+    # one cold build of every program of the image: about 40 minutes on 4 processors, more on a hosted runner's 2
     timeout-minutes: ${{ matrix.minuten }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential binutils mmdebstrap ubuntu-keyring
 
       - name: Room on a hosted runner (preinstalled SDKs the build does not use)
         if: runner.environment == 'github-hosted' && matrix.builder != 'c'
@@ -508,27 +544,43 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache (sources only; every build is cold)
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
             ~/.cargo/registry/cache
             ~/.cargo/git/db
-          key: repro-image-${{ matrix.os }}-${{ hashFiles('**/Cargo.lock') }}
-          restore-keys: repro-image-${{ matrix.os }}-
+          key: repro-image-${{ matrix.builder }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: repro-image-${{ matrix.builder }}-
 
-      - name: Packages of the image build (no QEMU; busybox-static as in a release image)
-        if: matrix.builder != 'c'
-        run: sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends mtools dosfstools qemu-utils e2fsprogs busybox-static
-
+      # a and b in the same pinned Ubuntu 24.04 (tools/ci/bau-wurzel.sh), whatever Ubuntu their computers run; c in the
+      # Ubuntu of its computer
       - name: Build once and list every artefact
         env:
           TEILE: ${{ matrix.teile }}
           VARIANTE: ${{ matrix.variante }}
+          BUILDER: ${{ matrix.builder }}
+          EINMAL: "1"
+          OUT: out/repro-image-${{ matrix.builder }}
         run: |
-          mkdir -p out
-          EINMAL=1 OUT=out/repro-image-${{ matrix.builder }} JOBS=4 bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
+          set -o pipefail
+          rm -rf "$OUT"; mkdir -p "$OUT"
+          # who built: the compare job refuses two builds of one computer
+          if [ "$RUNNER_ENVIRONMENT" = github-hosted ]; then export RECHNER=github-$BUILDER
+          else RECHNER=eigen-$(sha256sum /etc/machine-id | cut -c1-12); export RECHNER; fi
+          JOBS=$(( $(nproc) > 8 ? 8 : $(nproc) )); export JOBS
+          if [ "$BUILDER" = c ]; then bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
+          else
+            W=$HOME/.cache/ultar-bau-wurzel
+            bash tools/ci/bau-wurzel.sh bauen "$W"
+            bash tools/ci/bau-wurzel.sh starten "$W" bash tools/ci/reproduzierbar.sh $TEILE | tee out/repro-image.log
+          fi
           grep -q "^REPRODUZIERBAR: BAU OK" out/repro-image.log
+          if [ "$RUNNER_ENVIRONMENT" != github-hosted ]; then   # for diffoscope: the last three builds stay here
+            A=$HOME/.cache/ultar-repro/$GITHUB_RUN_ID-$BUILDER; mkdir -p "$A"; cp -r "$OUT/dateien" "$OUT/sha256.txt" "$A/"
+            ls -1dt "$HOME"/.cache/ultar-repro/*-"$BUILDER" | tail -n +4 | xargs -r rm -rf
+          fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -542,11 +594,13 @@ jobs:
           if-no-files-found: ignore
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        # 130 MB per builder and run: more than a private repository has room for (500 MB). Only when somebody looks for
+        # a difference: "Run workflow", or a pull request with the label ci-repro-dateien
+        if: always() && (github.event_name == 'workflow_dispatch' || contains(github.event.pull_request.labels.*.name, 'ci-repro-dateien'))
         with:
           name: repro-image-${{ matrix.builder }}-dateien
           path: out/repro-image-${{ matrix.builder }}/dateien
-          retention-days: 3
+          retention-days: 1
           include-hidden-files: true
           if-no-files-found: ignore
 
@@ -555,10 +609,13 @@ jobs:
     needs: [changes, reproducible-image]
     # also after a failed builder: its list tells how far it came
     if: ${{ !cancelled() && needs.reproducible-image.result != 'skipped' }}
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Nothing of an earlier run
+        run: rm -rf out/repro
 
       - name: The lists of the builders
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -569,13 +626,15 @@ jobs:
       - name: a and b equal in everything, c equal to a in kernel and loader
         run: |
           mkdir -p out/repro
-          bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-b | tee out/repro/vergleich.txt
+          bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-b --zwei-rechner | tee out/repro/vergleich.txt
           bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-c --teilmenge | tee -a out/repro/vergleich.txt
           [ "$(grep -c "^REPRODUZIERBAR: ALLES OK" out/repro/vergleich.txt)" = 2 ]
 
-      # only when something differs: the artefacts of both builders and diffoscope on the files that differ
+      # only when something differs and the artefacts were kept (see above): diffoscope on the files that differ. Else the
+      # lists name every file that differs, and the owner's builders keep theirs in ~/.cache/ultar-repro/<run>-<builder>
       - name: The artefacts of the builders
         if: failure()
+        continue-on-error: true   # not kept in every run
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: repro-image-[abc]-dateien
@@ -584,7 +643,7 @@ jobs:
       - name: diffoscope on the files that differ
         if: failure()
         run: |
-          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends diffoscope-minimal binutils || true
+          bash tools/ci/bau-rechner.sh diffoscope-minimal binutils || true
           { bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-b || true
             bash tools/ci/reproduzierbar.sh --vergleich out/repro/repro-image-a out/repro/repro-image-c --teilmenge || true
           } > out/repro/diffoscope.txt 2>&1
@@ -604,12 +663,17 @@ jobs:
     name: Design conformance (artboards vs. implementation)
     needs: changes
     if: needs.changes.outputs.design != 'false'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential python3-venv
 
       - name: Free disk space
+        if: runner.environment == 'github-hosted'
         # the restored cache filled the runner's disk (23.12.2026), as in the QEMU jobs on hosted runners
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
 
@@ -619,6 +683,7 @@ jobs:
           rustup default 1.97.0
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -631,13 +696,22 @@ jobs:
           # when Cargo.lock changed and the exact key misses ("No space left on device", 13.12.2026)
           restore-keys: conformance-${{ runner.os }}-
 
-      - name: Board renderer (playwright with the runner's Chrome, Pillow)
-        # Into the system's site-packages: the conformance scripts run with `python3 -I`,
-        # which does not look into the user's (`--user`) packages.
-        run: sudo python3 -m pip install --break-system-packages playwright==1.49.1 pillow
+      - name: Board renderer (playwright, Pillow; Chrome of a hosted runner, else playwright's own Chromium)
+        # in an environment of its own: the conformance scripts run with `python3 -I`, which does not look into the
+        # user's packages, and an own runner's system packages stay as they are
+        run: |
+          python3 -m venv "$RUNNER_TEMP/tafeln"
+          "$RUNNER_TEMP/tafeln/bin/pip" install -q playwright==1.49.1 pillow
+          chrome=$(command -v google-chrome || true)
+          if [ -z "$chrome" ]; then
+            "$RUNNER_TEMP/tafeln/bin/playwright" install chromium
+            chrome=$("$RUNNER_TEMP/tafeln/bin/python" -I -c 'from playwright.sync_api import sync_playwright as p; q = p().start(); print(q.chromium.executable_path); q.stop()')
+          fi
+          echo "CHROME=$chrome" >> "$GITHUB_ENV"
+          echo "$RUNNER_TEMP/tafeln/bin" >> "$GITHUB_PATH"
 
       - name: Boards against toolkit, compositor and click list
-        run: CHROME=$(command -v google-chrome) sh tools/design-conformance/run.sh "$RUNNER_TEMP/design-conformance"
+        run: sh tools/design-conformance/run.sh "$RUNNER_TEMP/design-conformance"
 
       - name: Side-by-side pictures
         if: always()
@@ -645,12 +719,13 @@ jobs:
         with:
           name: design-conformance
           path: ${{ runner.temp }}/design-conformance/*.png
+          retention-days: 7
 
   static-aarch64:
     name: Static aarch64 build
     needs: changes
     if: needs.changes.outputs.static != 'false'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 60
     env:
       TARGET: aarch64-unknown-linux-musl
@@ -660,6 +735,10 @@ jobs:
       CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER: rust-lld
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential file
 
       - name: Rust toolchain and target
         run: |
@@ -668,6 +747,7 @@ jobs:
           rustup target add "$TARGET"
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -816,7 +896,7 @@ jobs:
     name: Ultar kernel in QEMU (drivers, ring 3, bus)
     needs: [changes, kernel-teile]
     if: always() && needs.changes.outputs.kernel != 'false' && needs.changes.result == 'success'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 10
     steps:
       - name: Every share passed
@@ -831,7 +911,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p teile
+          rm -rf teile ci-kern.log; mkdir -p teile
           gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -p 'kernel-logs-*' -D teile || true
           n=0; : > ci-kern.log
           for t in 1 2 3 4 5; do
@@ -1070,7 +1150,7 @@ jobs:
     name: Fuzzing (cargo-fuzz, coverage-guided)
     needs: changes
     if: needs.changes.outputs.fuzz != 'false'
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 85
     env:
       # cargo-fuzz needs a nightly compiler (-Zsanitizer); pinned like the stable one
@@ -1080,11 +1160,16 @@ jobs:
       CARGO_TARGET_DIR: ${{ github.workspace }}/target
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          clean: false   # target/ stays on the owner's runner (bau-rechner.sh clears the rest)
+      - name: Computer of this job (own build runner or hosted; packages)
+        run: bash tools/ci/bau-rechner.sh build-essential clang
 
       - name: Nightly toolchain
         run: rustup toolchain install "$FUZZ_TOOLCHAIN" --profile minimal
 
       - name: Cargo cache
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -1096,7 +1181,9 @@ jobs:
           restore-keys: fuzz-${{ runner.os }}-${{ env.FUZZ_TOOLCHAIN }}-
 
       # the corpus grows from run to run: restored from the newest one, saved under this run's id
+      # an own runner keeps it on its disk (FUZZ_OUT)
       - name: Corpus of earlier runs
+        if: runner.environment == 'github-hosted'
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: out/fuzz/corpus
@@ -1110,7 +1197,12 @@ jobs:
         run: cargo +"$FUZZ_TOOLCHAIN" test --locked --manifest-path tools/fuzz/Cargo.toml --workspace --lib --target-dir target/fuzz
 
       - name: Regression inputs, then every target
-        run: bash tools/fuzz/run.sh
+        run: |
+          if [ "$RUNNER_ENVIRONMENT" != github-hosted ]; then   # the corpus grows on the runner's disk, findings are of this run
+            mkdir -p "$HOME/.cache/ultar-fuzz-corpus" out/fuzz
+            ln -sfn "$HOME/.cache/ultar-fuzz-corpus" out/fuzz/corpus
+          fi
+          bash tools/fuzz/run.sh
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -1120,7 +1212,7 @@ jobs:
             out/fuzz/summary.txt
             out/fuzz/findings
             out/fuzz/logs
-            out/fuzz/corpus
+          # not the corpus (60 MB per run, cache or the runner's disk): a private repository has 500 MB for artefacts
           retention-days: 30
           if-no-files-found: ignore
 
@@ -1132,7 +1224,7 @@ jobs:
     needs: [gate, changes, sign-chain-staging, test, supply-chain, reproducible, reproducible-image,
             reproducible-image-compare, design-conformance, static-aarch64, kernel, installer, vmware-input, apps-kern, fuzz]
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 5
     steps:
       - name: Every job that had to run passed

@@ -10,7 +10,7 @@
 #                                                eigenem /tmp, mit CARGO_HOME und RUSTUP_HOME des Rechners
 #   bau-wurzel.sh kennung                        die Kennung (Zeitpunkt, Pakete)
 # In eigenen Namensräumen (unshare): nach dem Befehl bleibt keine Einhängung zurück.
-# Umgebung, die weitergegeben wird: EINMAL VARIANTE OUT JOBS PROGRAMME TEILE DATEI_MAX (OUT: Pfad im Checkout).
+# Umgebung, die weitergegeben wird: EINMAL VARIANTE OUT JOBS PROGRAMME TEILE DATEI_MAX RECHNER (OUT: Pfad im Checkout).
 set -euo pipefail
 ZEITPUNKT=20261201T000000Z
 SPIEGEL=${ULTAR_BAU_SPIEGEL:-https://snapshot.ubuntu.com/ubuntu/$ZEITPUNKT}
@@ -56,7 +56,7 @@ starten() {
   [ -d "$RUSTUP_HOME/toolchains" ] || fail "keine Rust-Werkzeugkette in $RUSTUP_HOME"
   mkdir -p "$CARGO_HOME"
   local tk; tk=$(cd "$SRC" && rustup which cargo) || fail "rustup which cargo"
-  for v in EINMAL VARIANTE OUT JOBS PROGRAMME TEILE DATEI_MAX; do [ -z "${!v+x}" ] || weiter+=("$v=${!v}"); done
+  for v in EINMAL VARIANTE OUT JOBS PROGRAMME TEILE DATEI_MAX RECHNER; do [ -z "${!v+x}" ] || weiter+=("$v=${!v}"); done
   als_root unshare --mount --pid --ipc --fork --kill-child bash -euc '
     w=$1 src=$2 ch=$3 rh=$4 uid=$5 gid=$6 tk=$7; shift 7
     mount --make-rprivate /

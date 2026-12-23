@@ -18,10 +18,13 @@
 #                           reproducible-image): <ordner>/sha256.txt (die Liste), dateien/ (jedes gelistete Artefakt bis
 #                           DATEI_MAX Bytes, Vorgabe 64 MiB; Abbilder nur als Prüfsumme), diagnose/ (Aufbau von
 #                           system.ext4: dumpe2fs, Inodes jedes Ordners), bau.log
-#   --vergleich <ordner-a> <ordner-b> [--teilmenge]
+#   --vergleich <ordner-a> <ordner-b> [--teilmenge] [--zwei-rechner]
 #                           vergleicht zwei solche Ordner (dateien/ darin oder daneben als <ordner>-dateien);
 #                           --teilmenge: nur die Einträge des zweiten (ein Bau mit weniger Teilen, z. B. Kern und Lader
 #                           auf einer anderen Ubuntu-Version)
+#                           --zwei-rechner: Fehler, wenn beide Listen vom selben Rechner stammen oder einer sich nicht
+#                           nennt (Zeile „# rechner“, Umgebung RECHNER beim Bau): zwei Bauten auf einem Rechner sind
+#                           kein Vergleich zweier Umgebungen
 # Die Varianten: a in …/a/ultar-os, umask 022, TZ=UTC, LANG=C.UTF-8, CARGO_HOME wie eingestellt; b in
 # …/b/ein/anderer/pfad/ultar-os, umask 002 (Gruppen-Schreibrecht auf allen Dateien), TZ=Pacific/Kiritimati,
 # LANG=de_DE.UTF-8, CARGO_HOME über einen anderen Pfad, alle Dateien des Checkouts eine Stunde jünger.
@@ -70,8 +73,9 @@ dateien_von() { # Listenordner → sein Ordner mit den Dateien (dateien/ darin o
 }
 
 # vergleiche <ordner-a> <ordner-b> <teilmenge 0|1>: Urteil über zwei Listen, Exit 0 nur wenn alles gleich ist
-vergleiche() {
-  local da=$1 db=$2 teil=$3 la=$1/sha256.txt lb=$2/sha256.txt
+vergleiche() { # viertes Argument 1: die Listen müssen von zwei Rechnern sein
+  local ra rb
+  local da=$1 db=$2 teil=$3 zwei=${4:-0} la=$1/sha256.txt lb=$2/sha256.txt
   local fehler=0 gleich=0 verschieden=0 fehlt=0 grund="" h name ha hb fa fb l f orta ortb dda ddb ca cb
   local -A HA=() HB=()
   local -a NAMEN=()
@@ -81,6 +85,11 @@ vergleiche() {
   for l in "$la" "$lb"; do sed -n 's/^# bau /   /p' "$l"; done
   ca=$(sed -n 's/^# bau commit \([0-9a-f]*\) .*/\1/p' "$la") cb=$(sed -n 's/^# bau commit \([0-9a-f]*\) .*/\1/p' "$lb")
   if [ -z "$ca" ] || [ "$ca" != "$cb" ]; then echo "VERSCHIEDEN  Commit (a ${ca:-?}, b ${cb:-?})"; fehler=1 grund="$grund, andere Commits"; fi
+  ra=$(sed -n 's/^# rechner //p' "$la") rb=$(sed -n 's/^# rechner //p' "$lb")
+  echo "   Rechner: a ${ra:-?}, b ${rb:-?}"
+  if [ "$zwei" = 1 ] && { [ -z "$ra" ] || [ -z "$rb" ] || [ "$ra" = "$rb" ]; }; then
+    echo "GLEICHER RECHNER (a ${ra:-ohne Angabe}, b ${rb:-ohne Angabe})"; fehler=1 grund="$grund, nicht zwei Rechner"
+  fi
   # die Umgebungen (Werkzeuge, Runner-Abbild): ein Hinweis, warum etwas verschieden sein kann
   diff <(grep '^# umgebung ' "$la" || true) <(grep '^# umgebung ' "$lb" || true) |
     sed -n 's/^< # umgebung /   Umgebung a: /p; s/^> # umgebung /   Umgebung b: /p' || true
@@ -134,8 +143,10 @@ vergleiche() {
 }
 
 if [ "${1:-}" = --vergleich ]; then
-  [ $# -ge 3 ] || { echo "Aufruf: reproduzierbar.sh --vergleich <ordner-a> <ordner-b> [--teilmenge]"; exit 2; }
-  vergleiche "$2" "$3" "$([ "${4:-}" = --teilmenge ] && echo 1 || echo 0)"
+  [ $# -ge 3 ] || { echo "Aufruf: reproduzierbar.sh --vergleich <ordner-a> <ordner-b> [--teilmenge] [--zwei-rechner]"; exit 2; }
+  a=$2 b=$3 teilmenge=0 zwei=0; shift 3
+  for o in "$@"; do case $o in --teilmenge) teilmenge=1 ;; --zwei-rechner) zwei=1 ;; *) echo "unbekannt: $o"; exit 2 ;; esac; done
+  vergleiche "$a" "$b" "$teilmenge" "$zwei"
   exit 0
 fi
 
@@ -384,6 +395,7 @@ bau() { # variante protokoll: baut jeden Teil in ihrem Bauort und trägt ihn sof
   auschecken "$v"
   { echo "# bau commit $(git -C "$SRC" rev-parse HEAD)$([ -s "$BASE/aenderungen.diff" ] && echo " mit-aenderungen") source_date_epoch $SOURCE_DATE_EPOCH variante $v teile $TEILE"
     echo "# ort $d"
+    [ -z "${RECHNER:-}" ] || echo "# rechner $RECHNER"
     LC_ALL=C umgebung "$d"; } >"$LISTE"
   echo "== Bau $v in $d (umask $um, TZ=$tz, LANG=$lang, CARGO_HOME=$ch)"
   for t in $TEILE; do
