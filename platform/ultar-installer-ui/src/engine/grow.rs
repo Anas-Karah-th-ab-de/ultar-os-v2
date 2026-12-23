@@ -84,7 +84,14 @@ impl Disk for Checked<'_> {
         let mut scratch = zeroize::Zeroizing::new(vec![0u8; room]);
         let mut stand = ultar_integritaet::Stand::neu([]);
         self.integ
-            .schreiben(&mut self.seg, &self.xts, off / 512, buf, &mut scratch, &mut stand)
+            .schreiben(
+                &mut self.seg,
+                &self.xts,
+                off / 512,
+                buf,
+                &mut scratch,
+                &mut stand,
+            )
             .map_err(|e| std::io::Error::other(format!("{e:?}")))
     }
 }

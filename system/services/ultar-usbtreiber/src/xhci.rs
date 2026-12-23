@@ -248,7 +248,10 @@ impl<'a> Controller<'a> {
     /// alone may be the broken part; [`Controller::alive`] says which of the two it was.
     pub fn probe(&mut self, is_report: &dyn Fn(u32, u32) -> bool) {
         for _ in 0..SILENT_MAX {
-            if self.command(is_report, 0, trb::NOOP_COMMAND << 10).is_some() {
+            if self
+                .command(is_report, 0, trb::NOOP_COMMAND << 10)
+                .is_some()
+            {
                 return;
             }
         }

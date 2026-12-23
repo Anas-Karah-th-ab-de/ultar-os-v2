@@ -217,10 +217,7 @@ fn stromausfall_zwischen_marke_und_daten_laesst_den_alten_stand_lesbar() {
     schreib(&d, &mut m, 5, &alt).unwrap();
     // the mark sector goes out, the data does not
     m.strom = Some(1);
-    assert_eq!(
-        schreib(&d, &mut m, 5, &muster(99, 1)),
-        Err(Fehler::Platte)
-    );
+    assert_eq!(schreib(&d, &mut m, 5, &muster(99, 1)), Err(Fehler::Platte));
     m.strom = None;
     let mut b = vec![0u8; SEKTOR];
     d.lesen(&mut m, &Xor, 5, &mut b, &mut []).unwrap();

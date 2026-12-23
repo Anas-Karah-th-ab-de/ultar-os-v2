@@ -230,7 +230,11 @@ fn the_offline_root_replaces_a_lost_update_key() {
     let (_dir, burned, state) = device(&[K1]);
     with_root(&burned, false);
     let mut trust = TrustStore::open(&burned, &state).unwrap();
-    assert_eq!(trust.keys(), set(0, &[K1]).keys.as_slice(), "the root is no update key");
+    assert_eq!(
+        trust.keys(),
+        set(0, &[K1]).keys.as_slice(),
+        "the root is no update key"
+    );
     assert!(trust.accept(&rotation(1, &[K1, K2], &K1)).unwrap());
     assert!(trust.accept(&root_rotation(2, &[K3], &ROOT)).unwrap());
     let mut trust = TrustStore::open(&burned, &state).unwrap();

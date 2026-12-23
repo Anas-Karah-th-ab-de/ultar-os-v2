@@ -25,7 +25,9 @@ fn attempts() -> (u64, u64) {
     let read = |file: &str| std::fs::read_to_string(file).unwrap_or_default();
     let snmp = read("/proc/self/net/snmp");
     let of = |group: &str, name: &str| -> u64 {
-        let mut lines = snmp.lines().filter(|l| l.starts_with(&format!("{group}: ")));
+        let mut lines = snmp
+            .lines()
+            .filter(|l| l.starts_with(&format!("{group}: ")));
         let (Some(names), Some(values)) = (lines.next(), lines.next()) else {
             panic!("no counters for {group}");
         };
@@ -81,7 +83,10 @@ fn use_it(shell: &Client) -> usize {
     for (words, mode) in [
         ("Wie wird das Wetter morgen in Berlin?", AskMode::Auto),
         ("ابحث في الإنترنت عن أخبار اليوم", AskMode::Auto),
-        ("open https://example.org and tell me what it says", AskMode::Act),
+        (
+            "open https://example.org and tell me what it says",
+            AskMode::Act,
+        ),
         ("mute", AskMode::Auto),
         ("Mein WLAN verbindet nicht", AskMode::General),
         ("Gibt es ein Update?", AskMode::Auto),
@@ -145,7 +150,12 @@ fn main() -> ExitCode {
     let wait = Duration::from_secs(40);
     let _ = settings.call(&own_server, wait);
     // a made-up key for a made-up server (documentation address, never reached)
-    let _ = settings.call(&SetKey { key: "not-a-key-0000000000".to_owned() }, wait);
+    let _ = settings.call(
+        &SetKey {
+            key: "not-a-key-0000000000".to_owned(),
+        },
+        wait,
+    );
     let after = attempts();
     let seen = (after.0 - quiet.0) + (after.1 - quiet.1);
     println!("DATENSCHUTZ Gegenprobe mit eingetragener Cloud: {seen} Versuche gezählt");

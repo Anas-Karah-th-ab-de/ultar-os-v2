@@ -169,9 +169,7 @@ impl Handle {
     pub fn load(&self, model: Option<String>) -> Result<ModelInfo, Fault> {
         let ended = || Fault::new(500, "engine", "Dienst beendet");
         let (t, r) = mpsc::channel();
-        self.tx
-            .send(Cmd::Load(model, t))
-            .map_err(|_| ended())?;
+        self.tx.send(Cmd::Load(model, t)).map_err(|_| ended())?;
         r.recv().map_err(|_| ended())?
     }
 

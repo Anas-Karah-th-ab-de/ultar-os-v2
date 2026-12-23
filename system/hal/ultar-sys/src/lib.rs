@@ -75,7 +75,8 @@ pub use raw::{
     ultar_device_window, ultar_device_window_get, ultar_drop_rights, ultar_id_window,
     ultar_id_window_cell_root, ultar_id_window_cell_root_get, ultar_id_window_files,
     ultar_id_window_get, ultar_net_guard, ultar_net_guarded, ultar_net_is_off, ultar_net_off,
-    ultar_rights, ultar_syscall_args, ultar_syscall_profile, ultar_syscalls_filtered, Ucred, KEY_BITS_BYTES,
+    ultar_rights, ultar_syscall_args, ultar_syscall_profile, ultar_syscalls_filtered, Ucred,
+    KEY_BITS_BYTES,
 };
 /// The system call filter's profiles and bitmap (`ultar-sysfilter`).
 pub use ultar_sysfilter as sysfilter;

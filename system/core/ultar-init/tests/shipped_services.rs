@@ -90,7 +90,10 @@ const NETWORK_FACING: [(&str, &str, &str); 9] = [
 /// Services beside [`NETWORK_FACING`] that keep the network (`netz = "an"`), and why. Every other shipped
 /// file says `netz = "aus"` (OFFEN-PLAN 7.33 a): the kernel then refuses it every internet socket.
 const NETWORK_KEPT: [(&str, &str); 4] = [
-    ("launcher", "the apps it starts inherit its state, and apps use the network"),
+    (
+        "launcher",
+        "the apps it starts inherit its state, and apps use the network",
+    ),
     ("foreign", "the cells of foreign programs inherit its state"),
     ("printd", "sends print jobs to printers over IPP"),
     ("voiced", "talks to its own whisper server on 127.0.0.1"),
@@ -595,10 +598,17 @@ fn every_shipped_service_says_whether_it_has_the_network() {
     let facing = NETWORK_FACING.iter().map(|(name, _, _)| *name);
     let kept: Vec<&str> = facing.chain(NETWORK_KEPT.iter().map(|(n, _)| *n)).collect();
     for name in &kept {
-        assert!(shipped.iter().any(|(_, _, s)| s.name == *name), "stale {name}");
+        assert!(
+            shipped.iter().any(|(_, _, s)| s.name == *name),
+            "stale {name}"
+        );
     }
     for (path, _, spec) in &shipped {
-        let want = if kept.contains(&spec.name.as_str()) { Netz::An } else { Netz::Aus };
+        let want = if kept.contains(&spec.name.as_str()) {
+            Netz::An
+        } else {
+            Netz::Aus
+        };
         assert_eq!(spec.confinement.netz, Some(want), "{path:?}");
         // a driver process never has the network, whatever its name
         if spec.confinement.devices.is_some() {

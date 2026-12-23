@@ -35,10 +35,8 @@ impl RepairSpec {
                 .map(|(i, l)| (i + 1, l.trim()))
                 .filter(|(_, l)| !l.is_empty() && !l.starts_with('#'))
         };
-        let is_repair = lines().any(|(_, l)| {
-            l.split_once('=')
-                .is_some_and(|(k, _)| k.trim() == "repair")
-        });
+        let is_repair =
+            lines().any(|(_, l)| l.split_once('=').is_some_and(|(k, _)| k.trim() == "repair"));
         if !is_repair {
             return None;
         }

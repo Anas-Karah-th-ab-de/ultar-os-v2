@@ -48,7 +48,9 @@ fn each_family_is_what_its_driver_takes() {
     assert_eq!(family("IGB").2, igb_cards);
     assert_eq!(family("IXGBE").2, set(&[&e610::DEVICES_LINKS]));
     let cards = include_str!("../../../../drivers/kernel/iwl-pcie/src/cards.rs");
-    let known = cards.split_once("KNOWN").and_then(|(_, r)| r.split_once("];"));
+    let known = cards
+        .split_once("KNOWN")
+        .and_then(|(_, r)| r.split_once("];"));
     assert_eq!(family("WLAN").2, set(&[&hex(known.expect("KNOWN").0)]));
     // Realtek: the driver also takes copies of other vendors; the window names Realtek's own
     let rtl = include_str!("../src/rtl8168.rs");

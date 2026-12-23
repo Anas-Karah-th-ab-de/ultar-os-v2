@@ -475,8 +475,7 @@ mod tests {
         assert_eq!(stream_line("data: [DONE]\n"), StreamLine::End);
         assert_eq!(stream_line("\n"), StreamLine::Nothing);
         assert_eq!(stream_line(": keep-alive"), StreamLine::Nothing);
-        let failed =
-            r#"data: {"error":{"message":"no room","code":500,"reason":"memory"}}"#;
+        let failed = r#"data: {"error":{"message":"no room","code":500,"reason":"memory"}}"#;
         assert_eq!(stream_line(failed), StreamLine::Failed(Trouble::Memory));
         let broken = StreamLine::Failed(Trouble::Other);
         assert_eq!(stream_line("data: {broken"), broken);

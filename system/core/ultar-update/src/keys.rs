@@ -134,7 +134,11 @@ impl Rotation {
         self.sealed(KEYS_DOMAIN, key)
     }
 
-    fn sealed(&self, domain: &[u8], key: &ultar_signer::Ed25519Key) -> Result<Vec<u8>, UpdateError> {
+    fn sealed(
+        &self,
+        domain: &[u8],
+        key: &ultar_signer::Ed25519Key,
+    ) -> Result<Vec<u8>, UpdateError> {
         sign::seal_with(&KEYS_MAGIC, domain, &self.encode()?, &key.public(), |m| {
             key.sign(m)
         })
@@ -301,13 +305,17 @@ impl TrustStore {
             return Err(Malformed::Field.into());
         }
         let mut chain = Chain::new(state_dir, "chain", "keyserial");
-        chain.replay(&mut current, |link, set| link.verify(KEYS_DOMAIN, &set.keys))?;
+        chain.replay(&mut current, |link, set| {
+            link.verify(KEYS_DOMAIN, &set.keys)
+        })?;
         let mut root_chain = Chain::new(state_dir, "chain-wurzel", "keyserial-wurzel");
         if !roots.is_empty() {
             // The first link here is the root's: it replaces the whole set, whatever `chain` says – also
             // what an older image without the root took from a stolen update key after a fall-back.
             let mut by_root = load_burned(burned_dir)?;
-            root_chain.replay(&mut by_root, |link, set| check(link, &roots, set).map(|_| ()))?;
+            root_chain.replay(&mut by_root, |link, set| {
+                check(link, &roots, set).map(|_| ())
+            })?;
             if !root_chain.links.is_empty() {
                 current = by_root;
             }

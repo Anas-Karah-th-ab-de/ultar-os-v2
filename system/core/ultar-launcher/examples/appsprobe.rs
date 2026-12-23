@@ -84,7 +84,10 @@ fn main() {
     let rights = ultar_sys::ultar_rights().map_or("none".to_owned(), |r| format!("{r:x}"));
     say("rights", &rights);
     for name in AREAS {
-        say(&format!("area:{name}"), area(&Path::new("/areas").join(name)));
+        say(
+            &format!("area:{name}"),
+            area(&Path::new("/areas").join(name)),
+        );
     }
     for path in FOREIGN {
         let open = std::fs::read_dir(path).is_ok_and(|mut d| d.next().is_some());
@@ -111,7 +114,10 @@ fn main() {
             format!("{pid}={}", name.unwrap_or_default().trim())
         })
         .collect();
-    say("other-processes", &format!("{} {}", others.len(), others.join(" ")));
+    say(
+        "other-processes",
+        &format!("{} {}", others.len(), others.join(" ")),
+    );
     // the test server on the host (tools/kern-test/apps-funktion.py), by its address
     let net = std::env::args()
         .skip_while(|a| a != "--probe-net")

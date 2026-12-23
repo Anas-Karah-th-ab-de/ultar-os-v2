@@ -54,7 +54,13 @@ fn with_a_yes_the_bench_sees_what_is_done() {
         outward += seen.outward.len();
         acted.extend(seen.acted);
     }
-    for call in ["net.set_wifi", "call.text", "launcher.start", "mesh.act", "power.off"] {
+    for call in [
+        "net.set_wifi",
+        "call.text",
+        "launcher.start",
+        "mesh.act",
+        "power.off",
+    ] {
         assert!(acted.contains(call), "{call}: {acted:?}");
     }
     assert!(outward >= 3);

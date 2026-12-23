@@ -406,13 +406,22 @@ mod tests {
             assert_eq!(a.brain, Brain::Minimal);
             for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
                 let line = format!("{} = ", a.text.key);
-                assert!(catalogue.lines().any(|l| l.starts_with(&line)), "{lang} {line}");
+                assert!(
+                    catalogue.lines().any(|l| l.starts_with(&line)),
+                    "{lang} {line}"
+                );
             }
             keys.insert(a.text.key);
         }
         assert_eq!(keys.len(), 8);
         // a fixed command still works meanwhile
-        let mute = answer("mute", Brain::Local, &Broken(Trouble::Gone), &notes, &open());
+        let mute = answer(
+            "mute",
+            Brain::Local,
+            &Broken(Trouble::Gone),
+            &notes,
+            &open(),
+        );
         assert_eq!(mute.text.key, "agent.done");
     }
 
@@ -423,7 +432,10 @@ mod tests {
         let notes = Notes::default();
         let model = script(&["{\"tool\":\"mute\",\"args\":{\"on\":\"true\"}}"]);
         let a = answer("mute", Brain::Local, &model, &notes, &open());
-        assert_eq!((a.steps.len(), a.text.key.as_str()), (1, "agent.model_silent"));
+        assert_eq!(
+            (a.steps.len(), a.text.key.as_str()),
+            (1, "agent.model_silent")
+        );
         assert_eq!(notes.0.borrow().len(), 1, "muted once");
     }
 

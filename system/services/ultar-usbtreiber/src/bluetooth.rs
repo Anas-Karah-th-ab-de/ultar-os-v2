@@ -241,7 +241,8 @@ impl Usb<'_> {
                 if self.control(d, (0x20, 0, 0, 0, p.len() as u16)).is_none() {
                     ultar_hal_pci::meldung!(
                         "usbtreiber: bluetooth: befehl {:02x}{:02x} nicht angenommen",
-                        p[1], p[0]
+                        p[1],
+                        p[0]
                     );
                 }
             }

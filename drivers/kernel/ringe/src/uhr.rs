@@ -148,7 +148,11 @@ mod tests {
             let mut n = 0;
             let roh = [0u8, 2, 4, 7, 8, 9].map(|reg| {
                 n += 1;
-                if n > nach { NEU[feld(reg)] } else { ALT[feld(reg)] }
+                if n > nach {
+                    NEU[feld(reg)]
+                } else {
+                    ALT[feld(reg)]
+                }
             });
             umrechnen(roh, H24).unwrap().sekunden()
         };
@@ -158,8 +162,13 @@ mod tests {
 
     #[test]
     fn zwoelf_stunden_binaer_und_unsinn() {
-        let h = |v, b| umrechnen([0, 0, v, 1, 1, if b & BINAER != 0 { 26 } else { 0x26 }], b).map(|s| s.stunde);
-        assert_eq!([h(0x12, 0), h(0x92, 0), h(0x01, 0), h(0x91, 0)], [Some(0), Some(12), Some(1), Some(23)]);
+        let h = |v, b| {
+            umrechnen([0, 0, v, 1, 1, if b & BINAER != 0 { 26 } else { 0x26 }], b).map(|s| s.stunde)
+        };
+        assert_eq!(
+            [h(0x12, 0), h(0x92, 0), h(0x01, 0), h(0x91, 0)],
+            [Some(0), Some(12), Some(1), Some(23)]
+        );
         assert_eq!([h(23, BINAER | H24), h(0x23, H24)], [Some(23), Some(23)]);
         assert_eq!([h(0x24, H24), h(0x1a, H24), h(0x13, 0), h(0, 0)], [None; 4]);
         // eine Uhr, die nicht da ist (lauter Einsen), und eine, die nie zur Ruhe kommt, enden beide
@@ -167,7 +176,11 @@ mod tests {
         let mut n = 0u8;
         let _ = lesen(|reg| {
             n = n.wrapping_add(1);
-            if reg == 0x0a { 0 } else { n }
+            if reg == 0x0a {
+                0
+            } else {
+                n
+            }
         });
     }
 }

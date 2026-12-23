@@ -230,7 +230,14 @@ fn copy_checked(
             .map_err(EngineError::of_medium)?;
         let mut seg = DevSegment { dev: dst, base };
         integ
-            .schreiben(&mut seg, &xts, off / 512, &buf[..n], &mut scratch, &mut stand)
+            .schreiben(
+                &mut seg,
+                &xts,
+                off / 512,
+                &buf[..n],
+                &mut scratch,
+                &mut stand,
+            )
             .map_err(fail)?;
         integ
             .lesen(&mut seg, &xts, off / 512, &mut back[..n], &mut [])

@@ -152,7 +152,11 @@ impl Session for LlamaSession {
         if !no_think {
             return Ok(p);
         }
-        Ok(crate::engine::without_thinking(p, &self.template, &self.arch))
+        Ok(crate::engine::without_thinking(
+            p,
+            &self.template,
+            &self.arch,
+        ))
     }
 
     fn generate(

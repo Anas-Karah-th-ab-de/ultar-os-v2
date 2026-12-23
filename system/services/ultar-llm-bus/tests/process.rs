@@ -240,7 +240,10 @@ fn a_stopped_answer_comes_back_at_once_and_is_no_longer_computed() {
     let begun = std::time::Instant::now();
     let answer = waiting.join().unwrap();
     assert!(begun.elapsed() < Duration::from_secs(2));
-    assert_eq!((stopped, answer.ok, answer.trouble), (1, false, Trouble::Stopped));
+    assert_eq!(
+        (stopped, answer.ok, answer.trouble),
+        (1, false, Trouble::Stopped)
+    );
     assert!(wait_until(WAIT, || {
         LEFT.load(std::sync::atomic::Ordering::SeqCst) == 1
     }));

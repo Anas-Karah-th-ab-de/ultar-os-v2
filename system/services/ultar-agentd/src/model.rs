@@ -51,8 +51,7 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
         "You are the helper of this device. You answer in the language the person wrote in \
          (Arabic when unsure). You can only act through these tools:\n",
     );
-    let open =
-        |t: &&crate::tools::Tool| {
+    let open = |t: &&crate::tools::Tool| {
         let there = !limits.missing.contains(&t.name);
         there && limits.closes(t).is_none() && crate::tools::listed(t, workshop)
     };

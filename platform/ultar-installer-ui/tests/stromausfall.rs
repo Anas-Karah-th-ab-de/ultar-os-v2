@@ -204,11 +204,19 @@ fn install_cuts(src: &Path, tgt: &Path, w: Wizard) -> (usize, usize, usize) {
         let table = existing(&h, &e);
         for k in &kept {
             assert!(table.contains(k), "{cut}: {} left the table", k.name);
-            assert!(same(disk, &mut before, k.first, k.last), "{cut}: {}", k.name);
+            assert!(
+                same(disk, &mut before, k.first, k.last),
+                "{cut}: {}",
+                k.name
+            );
         }
         if table == old {
             for o in &old {
-                assert!(same(disk, &mut before, o.first, o.last), "{cut}: old {}", o.name);
+                assert!(
+                    same(disk, &mut before, o.first, o.last),
+                    "{cut}: old {}",
+                    o.name
+                );
             }
             untouched += 1;
         } else if table == kept {
@@ -251,11 +259,7 @@ fn beside_another_system_it_always_keeps_starting() {
 /// An installed disk image.
 fn installed(dir: &Path, src: &Path, bytes: u64) -> PathBuf {
     let tgt = target(dir, bytes);
-    let (confirm, plan) = confirmed(wizard_at(
-        src,
-        vec![disk_info(&tgt, "Disk")],
-        Step::Summary,
-    ));
+    let (confirm, plan) = confirmed(wizard_at(src, vec![disk_info(&tgt, "Disk")], Step::Summary));
     write::execute(&plan, &confirm, &mut |_: u64, _: u64| {}).unwrap();
     tgt
 }
@@ -331,7 +335,10 @@ fn a_repair_cut_off_leaves_no_slot_to_start() {
             none += 1;
             return;
         };
-        if copied.iter().all(|(f, l, _)| same(disk, &mut before, *f, *l)) {
+        if copied
+            .iter()
+            .all(|(f, l, _)| same(disk, &mut before, *f, *l))
+        {
             old += 1;
             return;
         }

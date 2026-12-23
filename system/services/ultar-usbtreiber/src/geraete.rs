@@ -197,7 +197,9 @@ impl<'a> Usb<'a> {
                 (false, true) => self.detach_under(&Place::root(p)),
                 (true, false) => match self.enable_port(p) {
                     Some(speed) => self.attach(Place::root(p), speed),
-                    None => ultar_hal_pci::meldung!("usbtreiber: anschluss {p}: geraet meldet sich nicht"),
+                    None => ultar_hal_pci::meldung!(
+                        "usbtreiber: anschluss {p}: geraet meldet sich nicht"
+                    ),
                 },
                 _ => {}
             }

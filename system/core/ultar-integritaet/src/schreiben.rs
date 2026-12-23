@@ -3,8 +3,8 @@
 //! Flush kam (Ablauf und Begründung: Kopf der Crate, „Stromausfall“).
 
 use crate::{
-    gleich, marken_sektor, Chiffre, Fehler, Integritaet, Platte, EINTRAG, GRUPPE, GRUPPEN_AM_STUECK,
-    JE_GRUPPE, MARKE, SEKTOR,
+    gleich, marken_sektor, Chiffre, Fehler, Integritaet, Platte, EINTRAG, GRUPPE,
+    GRUPPEN_AM_STUECK, JE_GRUPPE, MARKE, SEKTOR,
 };
 
 const JE: usize = JE_GRUPPE as usize;
@@ -246,7 +246,8 @@ impl Integritaet {
             }
         }
         let neu = |b: &[u8], gi: usize, j: usize| {
-            gefragt(gi, j) && leer(&b[((gi * GRUPPE as usize + JE) * SEKTOR + j * EINTRAG)..][..EINTRAG])
+            gefragt(gi, j)
+                && leer(&b[((gi * GRUPPE as usize + JE) * SEKTOR + j * EINTRAG)..][..EINTRAG])
         };
         // 1. Durchgang: Marken der überschriebenen, Daten der nie geschriebenen Sektoren
         let je = GRUPPE as usize;
@@ -254,7 +255,11 @@ impl Integritaet {
         laeufe(p, erster, b, |i| {
             let (gi, j) = (i / je, i % je);
             if j < JE {
-                return if neu(b, gi, j) { Tun::Muss } else { Tun::Lassen };
+                return if neu(b, gi, j) {
+                    Tun::Muss
+                } else {
+                    Tun::Lassen
+                };
             }
             if berichtigt || (0..JE).any(|j| gefragt(gi, j) && !neu(b, gi, j)) {
                 Tun::Muss
@@ -289,7 +294,11 @@ impl Integritaet {
             let (gi, j) = (i / je, i % je);
             if j < JE {
                 // frische Daten stehen schon dort; noch einmal kostete mehr als ein Befehl je Markensektor
-                return if gefragt(gi, j) && !war_neu(gi, j) { Tun::Muss } else { Tun::Lassen };
+                return if gefragt(gi, j) && !war_neu(gi, j) {
+                    Tun::Muss
+                } else {
+                    Tun::Lassen
+                };
             }
             if frisch && (0..JE).any(|j| war_neu(gi, j)) {
                 Tun::Muss

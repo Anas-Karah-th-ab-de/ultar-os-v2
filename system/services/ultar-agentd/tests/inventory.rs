@@ -51,27 +51,59 @@ const LINES: [Line; 81] = [
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_show", &[("app", "updates")], C("launcher.start")),
     ("close_app", &[("app", "files")], C("launcher.stop")),
-    ("send_text", &[("number", "+4915112345678"), ("text", "hello")], C("call.text")),
+    (
+        "send_text",
+        &[("number", "+4915112345678"), ("text", "hello")],
+        C("call.text"),
+    ),
     ("flows", &[], Own),
-    ("flow_save", &[("name", "Quiet"), ("when", "manual"), ("steps", "mute on=true")], Own),
+    (
+        "flow_save",
+        &[
+            ("name", "Quiet"),
+            ("when", "manual"),
+            ("steps", "mute on=true"),
+        ],
+        Own,
+    ),
     // its one step (`mute`) reaches the sound service
     ("flow_run", &[("name", "Quiet")], C("audio.set_mute")),
     ("flow_delete", &[("name", "Quiet")], Own),
-    ("check_project", &[("project", APP)], C("appbuilder.check_project")),
-    ("build_package", &[("project", APP)], C("appbuilder.build_package")),
+    (
+        "check_project",
+        &[("project", APP)],
+        C("appbuilder.check_project"),
+    ),
+    (
+        "build_package",
+        &[("project", APP)],
+        C("appbuilder.build_package"),
+    ),
     (
         "install_package",
         &[("package", "files://documents/Apps/x/out/x-1.0.0.uap")],
         C("appbuilder.install_package"),
     ),
-    ("app_start", &[("template", "tasks"), ("name", "x")], C("appbuilder.app_start")),
-    ("app_change", &[("project", APP), ("steps", "undo")], C("appbuilder.app_change")),
+    (
+        "app_start",
+        &[("template", "tasks"), ("name", "x")],
+        C("appbuilder.app_start"),
+    ),
+    (
+        "app_change",
+        &[("project", APP), ("steps", "undo")],
+        C("appbuilder.app_change"),
+    ),
     ("app_templates", &[], C("appbuilder.app_templates")),
     ("app_show", &[("project", APP)], C("appbuilder.app_show")),
     ("workshop", &[], Loop),
     ("code_start", &[("name", "x")], C("codewerk.act")),
     ("code_files", &[("project", APP)], C("codewerk.act")),
-    ("code_read", &[("project", APP), ("file", "src/lib.rs")], C("codewerk.act")),
+    (
+        "code_read",
+        &[("project", APP), ("file", "src/lib.rs")],
+        C("codewerk.act"),
+    ),
     (
         "code_write",
         &[("project", APP), ("file", "src/lib.rs"), ("text", "x")],
@@ -79,17 +111,33 @@ const LINES: [Line; 81] = [
     ),
     (
         "code_edit",
-        &[("project", APP), ("file", "src/lib.rs"), ("old", "x"), ("new", "y")],
+        &[
+            ("project", APP),
+            ("file", "src/lib.rs"),
+            ("old", "x"),
+            ("new", "y"),
+        ],
         C("codewerk.act"),
     ),
-    ("code_search", &[("project", APP), ("text", "x")], C("codewerk.act")),
+    (
+        "code_search",
+        &[("project", APP), ("text", "x")],
+        C("codewerk.act"),
+    ),
     ("code_test", &[("project", APP)], C("codewerk.act")),
     ("code_build", &[("project", APP)], C("codewerk.act")),
     ("win_inspect", &[("file", EXE)], C("codewerk.act")),
-    ("rebuild_start", &[("file", EXE), ("name", "x")], C("codewerk.act")),
+    (
+        "rebuild_start",
+        &[("file", EXE), ("name", "x")],
+        C("codewerk.act"),
+    ),
     (
         "rebuild_note",
-        &[("order", "files://documents/Werkstatt/x"), ("part", "tests")],
+        &[
+            ("order", "files://documents/Werkstatt/x"),
+            ("part", "tests"),
+        ],
         C("codewerk.act"),
     ),
     (
@@ -102,9 +150,21 @@ const LINES: [Line; 81] = [
         C("codewerk.act"),
     ),
     ("settings_panels", &[], C("settings.list")),
-    ("settings_list", &[("panel", "appearance")], C("settings.list")),
-    ("setting_get", &[("key", "appearance.dark")], C("settings.list")),
-    ("setting_set", &[("key", "appearance.dark"), ("value", "true")], C("settings.set")),
+    (
+        "settings_list",
+        &[("panel", "appearance")],
+        C("settings.list"),
+    ),
+    (
+        "setting_get",
+        &[("key", "appearance.dark")],
+        C("settings.list"),
+    ),
+    (
+        "setting_set",
+        &[("key", "appearance.dark"), ("value", "true")],
+        C("settings.set"),
+    ),
     ("network_status", &[], T("net.state")),
     ("wifi", &[("on", "true")], C("net.set_wifi")),
     ("bluetooth", &[("on", "true")], C("bluetooth.set")),
@@ -124,27 +184,67 @@ const LINES: [Line; 81] = [
     ("update_check", &[], C("update.check")),
     ("eject", &[("drive", "usb1")], C("volumes.eject")),
     ("office_tools", &[("kind", "docx")], C("office.tools")),
-    ("office_read", &[("tool", "docx_get_text"), ("place", DOCX)], C("office.read")),
+    (
+        "office_read",
+        &[("tool", "docx_get_text"), ("place", DOCX)],
+        C("office.read"),
+    ),
     (
         "office_change",
-        &[("tool", "docx_replace_text"), ("place", DOCX), ("args", "{}")],
+        &[
+            ("tool", "docx_replace_text"),
+            ("place", DOCX),
+            ("args", "{}"),
+        ],
         C("office.change"),
     ),
-    ("file_open", &[("place", PDF), ("page", "3")], C("launcher.start")),
+    (
+        "file_open",
+        &[("place", PDF), ("page", "3")],
+        C("launcher.start"),
+    ),
     ("file_read", &[("place", PDF), ("part", "1")], C("pdf.look")),
-    ("file_search", &[("place", PDF), ("words", "x")], C("pdf.look")),
+    (
+        "file_search",
+        &[("place", PDF), ("words", "x")],
+        C("pdf.look"),
+    ),
     (
         "sheet_write",
         &[("place", XLSX), ("range", "A1"), ("values", "[[1]]")],
         C("sheet.change"),
     ),
-    ("sheet_add", &[("place", XLSX), ("name", "x")], C("sheet.change")),
-    ("doc_insert", &[("place", DOCX), ("text", "x")], C("doc.change")),
-    ("doc_replace", &[("place", DOCX), ("find", "x"), ("with", "y")], C("doc.change")),
+    (
+        "sheet_add",
+        &[("place", XLSX), ("name", "x")],
+        C("sheet.change"),
+    ),
+    (
+        "doc_insert",
+        &[("place", DOCX), ("text", "x")],
+        C("doc.change"),
+    ),
+    (
+        "doc_replace",
+        &[("place", DOCX), ("find", "x"), ("with", "y")],
+        C("doc.change"),
+    ),
     ("devices", &[], T("mesh.state")),
-    ("continue_on", &[("device", "phone")], C("mesh.handoff_send")),
-    ("send_file", &[("device", "phone")], C("launcher.pick_ticket")),
-    ("ask_device", &[("device", "phone"), ("request", "mute")], C("mesh.act")),
+    (
+        "continue_on",
+        &[("device", "phone")],
+        C("mesh.handoff_send"),
+    ),
+    (
+        "send_file",
+        &[("device", "phone")],
+        C("launcher.pick_ticket"),
+    ),
+    (
+        "ask_device",
+        &[("device", "phone"), ("request", "mute")],
+        C("mesh.act"),
+    ),
     ("battery", &[], T("power.state")),
     ("suspend", &[], C("power.suspend")),
     ("sign_out", &[], C("session.sign_out")),
@@ -308,7 +408,11 @@ fn every_tool_is_connected_and_allowed_by_the_shipped_policy() {
                 ),
                 T(topic) => {
                     let pattern = Pattern::parse(topic).unwrap();
-                    assert!(shipped.may_subscribe(&helper, &pattern), "{} {topic}", line.0);
+                    assert!(
+                        shipped.may_subscribe(&helper, &pattern),
+                        "{} {topic}",
+                        line.0
+                    );
                 }
                 Own => {
                     let (outcome, told) = done.unwrap();
@@ -345,7 +449,11 @@ fn without_a_yes_no_confirmed_tool_reaches_its_service() {
                 assert_eq!(outcome, StepOutcome::NotConfirmed, "{}: {told}", tool.name);
                 assert_eq!(*seen.dialogs.lock().unwrap(), [tool.name]);
                 let calls = seen.calls.lock().unwrap();
-                assert!(!calls.iter().any(|c| c == wanted), "{}: {calls:?}", tool.name);
+                assert!(
+                    !calls.iter().any(|c| c == wanted),
+                    "{}: {calls:?}",
+                    tool.name
+                );
             }
         }
     });

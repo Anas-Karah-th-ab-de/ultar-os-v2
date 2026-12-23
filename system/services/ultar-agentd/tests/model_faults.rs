@@ -124,7 +124,10 @@ fn the_person_reads_why_the_model_did_not_answer_and_the_next_request_works() {
         assert_eq!(ask(&b, Next::Fails(trouble)).text.key, key);
         assert!(begun.elapsed() < Duration::from_secs(5), "{key}");
         let after = ask(&b, Next::Says("{\"say\":\"ok\"}"));
-        assert_eq!((after.text.key.as_str(), after.brain), ("agent.says", Brain::Local));
+        assert_eq!(
+            (after.text.key.as_str(), after.brain),
+            ("agent.says", Brain::Local)
+        );
     }
 }
 
@@ -198,13 +201,29 @@ publish = ["llm.state", "net.state"]
     latest::<Reach>(&world.client("app.settings"), |r| r.acts);
     let shell = world.client("system.shell");
     latest::<AgentState>(&shell, |s| s.brain == Brain::Local);
-    assert_eq!(call(&shell, &Ask::new("hello")).unwrap().text.key, "agent.says");
+    assert_eq!(
+        call(&shell, &Ask::new("hello")).unwrap().text.key,
+        "agent.says"
+    );
     let rules = rules.lock().unwrap().clone();
     let has = |tool: &str| rules.contains(&format!("- {tool}("));
-    for there in ["file_read", "file_search", "store_show", "bluetooth", "power_off"] {
+    for there in [
+        "file_read",
+        "file_search",
+        "store_show",
+        "bluetooth",
+        "power_off",
+    ] {
         assert!(has(there), "{there}: nobody said it is missing");
     }
-    for gone in ["wifi", "office_read", "app_start", "sheet_write", "ask_device", "remember"] {
+    for gone in [
+        "wifi",
+        "office_read",
+        "app_start",
+        "sheet_write",
+        "ask_device",
+        "remember",
+    ] {
         assert!(!has(gone), "{gone}");
     }
 }

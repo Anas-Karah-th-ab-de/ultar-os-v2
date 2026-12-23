@@ -275,7 +275,12 @@ pub fn without_thinking(mut prompt: String, template: &str, arch: &str) -> Strin
     }
     let thinks = template.contains("<think>") || (template.is_empty() && arch.starts_with("qwen3"));
     // nur am Anfang der Antwort, nie mitten in einem Text
-    let opened = ["assistant\n", "Assistant｜>", "assistant<|end_header_id|>\n\n", "[/INST]"];
+    let opened = [
+        "assistant\n",
+        "Assistant｜>",
+        "assistant<|end_header_id|>\n\n",
+        "[/INST]",
+    ];
     if thinks && opened.iter().any(|end| prompt.ends_with(end)) {
         prompt.push_str("<think>\n\n</think>\n\n");
     }
@@ -408,7 +413,10 @@ mod tests {
         let ask = "<|im_start|>user\nhi<|im_end|>\n<|im_start|>assistant\n";
         let off = |p: &str, t: &str, a: &str| without_thinking(p.to_owned(), t, a);
         // Qwen3 (mit Vorlage, und ohne eine nach der Bauart), GLM und andere mit ChatML-Vorlage
-        assert_eq!(off(ask, "{{'<think>'}}", "qwen35moe"), format!("{ask}{empty}"));
+        assert_eq!(
+            off(ask, "{{'<think>'}}", "qwen35moe"),
+            format!("{ask}{empty}")
+        );
         assert_eq!(off(ask, "", "qwen3"), format!("{ask}{empty}"));
         assert_eq!(off(ask, "… <think> …", "smollm3"), format!("{ask}{empty}"));
         // DeepSeek-R1 und Abkömmlinge (auch mit der Bauart llama oder qwen2)

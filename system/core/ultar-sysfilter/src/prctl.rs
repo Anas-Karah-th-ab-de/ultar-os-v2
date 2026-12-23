@@ -57,7 +57,10 @@ pub enum Linux {
 
 /// Kennt der Kern die Option? (Falsche Argumente einer bekannten sind auch `EINVAL`.)
 pub fn bekannt(option: u64) -> bool {
-    matches!(option & 0xffff_ffff, 1..=4 | 7 | 8 | 15 | 16 | 23 | 24 | 38 | 39)
+    matches!(
+        option & 0xffff_ffff,
+        1..=4 | 7 | 8 | 15 | 16 | 23 | 24 | 38 | 39
+    )
 }
 
 /// Liest die Option `option` mit den Argumenten zwei bis fünf. `Err`: die negative Fehlernummer.
@@ -70,7 +73,12 @@ pub fn lesen(option: u64, a: [u64; 4]) -> Result<Linux, i64> {
     let faehigkeit = |c: u64| if c <= CAP_LAST { Ok(c) } else { Err(-EINVAL) };
     // die Option ist ein `int`
     Ok(match option & 0xffff_ffff {
-        1 => Linux::SetPdeathsig(u8::try_from(a[0]).ok().filter(|s| *s <= 64).ok_or(-EINVAL)?),
+        1 => Linux::SetPdeathsig(
+            u8::try_from(a[0])
+                .ok()
+                .filter(|s| *s <= 64)
+                .ok_or(-EINVAL)?,
+        ),
         2 => Linux::GetPdeathsig(a[0]),
         3 => Linux::GetDumpable,
         4 => Linux::SetDumpable(schalter(a[0])?),
@@ -134,7 +142,11 @@ impl Gemerkt {
 /// `roh` bis zur ersten Null auf 15 Bytes gekürzt, der Rest Nullen.
 fn auf_laenge(roh: &[u8]) -> [u8; NAME] {
     let mut n = [0; NAME];
-    for (ziel, b) in n.iter_mut().take(NAME - 1).zip(roh.iter().take_while(|b| **b != 0)) {
+    for (ziel, b) in n
+        .iter_mut()
+        .take(NAME - 1)
+        .zip(roh.iter().take_while(|b| **b != 0))
+    {
         *ziel = *b;
     }
     n
@@ -151,11 +163,23 @@ mod tests {
         let bekannt = [1, 2, 3, 4, 7, 8, 15, 16, 23, 24, 39];
         for o in 0..4096 {
             assert_eq!(lesen(o, OHNE).is_ok(), bekannt.contains(&o), "Option {o}");
-            assert_eq!(super::bekannt(o), bekannt.contains(&o) || o == 38, "Option {o}");
+            assert_eq!(
+                super::bekannt(o),
+                bekannt.contains(&o) || o == 38,
+                "Option {o}"
+            );
         }
         // PR_SET_SECCOMP (Filter), PR_CAP_AMBIENT, PR_SET_SYSCALL_USER_DISPATCH, PR_SET_MDWE, PR_SET_VMA,
         // PR_SET_PTRACER, PR_GET_AUXV
-        for (o, a) in [(22, 2), (47, 4), (59, 1), (65, 1), (0x5356_4d41, 0), (0x5961_6d61, 1), (0x4155_5856, 1)] {
+        for (o, a) in [
+            (22, 2),
+            (47, 4),
+            (59, 1),
+            (65, 1),
+            (0x5356_4d41, 0),
+            (0x5961_6d61, 1),
+            (0x4155_5856, 1),
+        ] {
             assert_eq!(lesen(o, [a, 0, 0, 0]), Err(-EINVAL), "Option {o:#x}");
         }
     }

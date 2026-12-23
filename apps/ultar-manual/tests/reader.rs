@@ -207,5 +207,8 @@ fn the_list_and_the_text_have_room_in_the_window() {
 }
 
 fn is_scroll(app: &ManualApp, node: ultar_ui::ui::NodeId) -> bool {
-    matches!(app.ui.widget(node), Some(ultar_ui::widgets::Widget::Scroll(_)))
+    matches!(
+        app.ui.widget(node),
+        Some(ultar_ui::widgets::Widget::Scroll(_))
+    )
 }

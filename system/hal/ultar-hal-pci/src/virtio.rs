@@ -431,7 +431,10 @@ mod tests {
                 || value().0,
                 || value().1 & 0xffff_ffff | value().1 >> 32 << 32,
             );
-            assert!(seen == old || seen == new, "changed after {at} reads: {seen:#x}");
+            assert!(
+                seen == old || seen == new,
+                "changed after {at} reads: {seen:#x}"
+            );
         }
         // a generation that never rests: an answer all the same
         let n = Cell::new(0u8);

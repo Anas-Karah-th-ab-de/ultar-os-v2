@@ -274,7 +274,9 @@ fn sign_conf(a: &Args) -> Result<String, String> {
     let key = signing_key(a.get("--key").ok_or("--key missing")?)?;
     let (_, region) = locate(&mut f, off)?;
     let (c, _) = header_conf(&region)?;
-    let version = conf::parse(&c).ok_or("verity.conf unusable")?.rollback_index;
+    let version = conf::parse(&c)
+        .ok_or("verity.conf unusable")?
+        .rollback_index;
     let (sig, form) = if a.get("--cert").is_some() {
         let cert = kern_cert_for(a, kernsig::Role::System, version, &key)?;
         (sign::seal_cert_with(&c, &cert, |m| key.sign(m)), "UVR2")
@@ -396,8 +398,8 @@ fn kern_cert(a: &Args) -> Result<String, String> {
     let root = signing_key(a.get("--root").ok_or("--root missing")?)?;
     let sub = sub_public(a.get("--sub").ok_or("--sub missing")?)?;
     let list = a.get("--roles").ok_or("--roles missing")?;
-    let roles =
-        kerncert::roles_from_names(list).ok_or("--roles: kernel, rescue, kernel,rescue or system")?;
+    let roles = kerncert::roles_from_names(list)
+        .ok_or("--roles: kernel, rescue, kernel,rescue or system")?;
     let from = a.num("--from")?.ok_or("--from missing")?;
     let until = a.num("--until")?.ok_or("--until missing")?;
     if from > until {

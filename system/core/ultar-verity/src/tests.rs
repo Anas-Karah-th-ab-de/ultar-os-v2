@@ -678,7 +678,10 @@ mod unter_der_wurzel {
             sign::verify(&p.conf, &chained, &keys),
             Err(SignError::Malformed)
         );
-        assert_eq!(sign::trusted_keys(false).is_empty(), cfg!(feature = "nur-wurzel"));
+        assert_eq!(
+            sign::trusted_keys(false).is_empty(),
+            cfg!(feature = "nur-wurzel")
+        );
         assert_eq!(
             sign::verify_any(&p.conf, &direct, &[], &root),
             Err(SignError::NoTrustedKeys)

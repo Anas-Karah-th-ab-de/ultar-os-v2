@@ -63,7 +63,13 @@ fn a_certificate_for_another_role_is_refused() {
         Err(KernSigError::CertRole)
     );
     // the subkey of the system partition's signature (role `system`, `sign`) signs no kernel either
-    let region = chained(Role::Kernel, &ROOT, crate::kerncert::ROLE_SYSTEM, 0, u64::MAX);
+    let region = chained(
+        Role::Kernel,
+        &ROOT,
+        crate::kerncert::ROLE_SYSTEM,
+        0,
+        u64::MAX,
+    );
     assert_eq!(
         check(&region, Role::Kernel, roots().as_slice()),
         Err(KernSigError::CertRole)

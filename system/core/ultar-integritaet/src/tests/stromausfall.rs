@@ -197,7 +197,10 @@ const AUFTRAEGE: [(u64, u64, bool); 9] = [
 
 /// Runs [`AUFTRAEGE`] with a cut before every single command, checks every state the medium can be in at
 /// that moment, and goes on after the cut from states picked at random, with cuts there too.
-fn alle_abbrueche(neu_geoeffnet: &mut dyn FnMut(), schreib: &mut Schreiben) -> Result<usize, String> {
+fn alle_abbrueche(
+    neu_geoeffnet: &mut dyn FnMut(),
+    schreib: &mut Schreiben,
+) -> Result<usize, String> {
     let d = segment();
     let (mut paare, mut nr) = (0, 0u64);
     for stelle in 0.. {
@@ -218,15 +221,16 @@ fn alle_abbrueche(neu_geoeffnet: &mut dyn FnMut(), schreib: &mut Schreiben) -> R
                         .or_insert_with(|| vec![[0; SEKTOR]])
                         .push(s.try_into().unwrap());
                 }
-                let r = schreib(&d, &mut m, lba, &data)
-                    .and_then(|()| match flush {
-                        true => m.sichern().map_err(|_| Fehler::Platte),
-                        false => Ok(()),
-                    });
+                let r = schreib(&d, &mut m, lba, &data).and_then(|()| match flush {
+                    true => m.sichern().map_err(|_| Fehler::Platte),
+                    false => Ok(()),
+                });
                 // (a cut right after a finished job is the cut before the next command)
                 if r.is_ok() {
                     if flush {
-                        erlaubt.values_mut().for_each(|v| *v = vec![*v.last().unwrap()]);
+                        erlaubt
+                            .values_mut()
+                            .for_each(|v| *v = vec![*v.last().unwrap()]);
                     }
                     continue;
                 }
@@ -276,7 +280,14 @@ fn auch_in_teilen_geschrieben() {
     alle_abbrueche(
         &mut || *stand.borrow_mut() = Stand::neu([Fach::default(); 2]),
         &mut |d, m, lba, data| {
-            d.schreiben(m, &Xor, lba, data, &mut [0; PLATZ_MIN], &mut stand.borrow_mut())
+            d.schreiben(
+                m,
+                &Xor,
+                lba,
+                data,
+                &mut [0; PLATZ_MIN],
+                &mut stand.borrow_mut(),
+            )
         },
     )
     .unwrap();
