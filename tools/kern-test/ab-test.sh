@@ -226,7 +226,7 @@ bundle b 0.8.0 2 "$W/kernel.efi"; bundle c 0.9.0 3 "$W/kernel-panic.efi"
 bundle d 0.10.0 4 "$W/kernel.efi"; bundle e 0.11.0 5 "$W/kernel.efi"; bundle f 0.12.0 6 "$W/kernel.efi"; bundle g 0.13.0 7 "$W/kernel.efi"; bundle i 0.14.0 8 "$W/kernel.efi"
 # H (OFFEN-PLAN 7.26 d): bundles the updater must refuse – x: g with one byte of its payload changed after signing;
 # y: g's manifest signed by a key the device does not trust; the older b again (below the floor) needs no file of its own
-cp "$W/g.uup" "$W/i.uup" "$W/x.uup"
+cp "$W/g.uup" "$W/x.uup"
 python3 - "$W/x.uup" <<'PY3'
 import os, sys
 f = open(sys.argv[1], "r+b"); n = os.path.getsize(sys.argv[1]); f.seek(n - 4096); b = f.read(1); f.seek(n - 4096); f.write(bytes([b[0] ^ 0x01]))
@@ -250,7 +250,7 @@ python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.
 python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 # 4) The stick with the offline bundles (FAT32, no partition table)
 rm -f "$W/stick.img"; truncate -s 512M "$W/stick.img"; mkfs.vfat -F 32 -n UPDATES "$W/stick.img" >/dev/null
-mcopy -i "$W/stick.img" "$W/b.uup" "$W/c.uup" "$W/d.uup" "$W/e.uup" "$W/f.uup" "$W/g.uup" "$W/x.uup" "$W/y.uup" ::/
+mcopy -i "$W/stick.img" "$W/b.uup" "$W/c.uup" "$W/d.uup" "$W/e.uup" "$W/f.uup" "$W/g.uup" "$W/i.uup" "$W/x.uup" "$W/y.uup" ::/
 rm -f "$W"/sys-*.ext4 "$W"/*.fat "$W/data.ext4"
 
 # 5) The runs in QEMU
