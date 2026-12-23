@@ -289,6 +289,11 @@ fn run(o: Options) -> Result<(), String> {
 }
 
 fn main() -> ExitCode {
+    // TODAY() and NOW() are the person's day and hour
+    let unix = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| i64::try_from(d.as_secs()).unwrap_or(0));
+    ultar_office::sheet::set_zone_offset(ultar_i18n::tz::session_offset(unix));
     // the helper's door instead of the window (manifest `[service]`)
     if ultar_bus::doc_service::wanted() {
         let args = std::env::args().skip(1);

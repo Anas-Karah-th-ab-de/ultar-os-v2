@@ -198,7 +198,7 @@ impl CameraApp {
         let Some(dir) = self.places.videos.clone() else {
             return self.say(Notice::NoPlace);
         };
-        let stem = format!("Video_{}", store::stamp(wall));
+        let stem = format!("Video_{}", store::stamp(store::local(wall)));
         let opened = store::fresh(&dir, &stem, "avi").and_then(|(part, path)| {
             let file = std::fs::File::create(&part)?;
             let recorder = match mic {
@@ -279,7 +279,7 @@ impl CameraApp {
         }
         let notice = match self.mode {
             Mode::Photo => {
-                let stem = format!("Foto_{}", store::stamp(wall));
+                let stem = format!("Foto_{}", store::stamp(store::local(wall)));
                 Self::keep(self.places.photos.as_deref(), &stem, "jpg", &self.live.jpeg)
             }
             Mode::Video if self.rec.is_some() => return self.stop_recording(now),
@@ -295,7 +295,7 @@ impl CameraApp {
         let Some(file) = pdf::write(&self.pages) else {
             return Ok(());
         };
-        let stem = format!("Scan_{}", store::stamp(wall));
+        let stem = format!("Scan_{}", store::stamp(store::local(wall)));
         let notice = Self::keep(self.places.scans.as_deref(), &stem, "pdf", &file);
         if matches!(notice, Notice::Saved(_)) {
             self.pages.clear();

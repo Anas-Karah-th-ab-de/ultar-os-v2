@@ -8,11 +8,21 @@ use crate::geom::Point;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Gesture {
     /// One finger moved by this much (logical points).
-    Pan { dx: f32, dy: f32 },
+    Pan {
+        /// To the right.
+        dx: f32,
+        /// Downwards.
+        dy: f32,
+    },
     /// A second finger came down: the pinch starts.
     PinchStart,
     /// Two fingers: their distance at the start and now.
-    PinchMove { start: f32, dist: f32 },
+    PinchMove {
+        /// The distance when the pinch started.
+        start: f32,
+        /// The distance now.
+        dist: f32,
+    },
     /// One of the two fingers left.
     PinchEnd,
 }

@@ -86,7 +86,8 @@ pub const WIRED: &[(&str, &str)] = &[
     ("region.keyboard.active", "shell + lock"),
     // The clock of the bar and of the lock screen: the zone (with summer time), 12/24 h,
     // seconds, weekday, date and the Hijri date.
-    ("datetime.timezone.name", "shell + lock"),
+    // … and handed to every app as ULTAR_ZONE: file names of the camera, dates in Files
+    ("datetime.timezone.name", "shell + lock + launcher"),
     ("datetime.clock_format", "shell + lock"),
     ("bar.clock.show_seconds", "shell"),
     // the calendar sheet of the bar starts its weeks on this day

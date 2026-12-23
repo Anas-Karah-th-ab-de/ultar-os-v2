@@ -61,7 +61,14 @@ pub fn moment(secs: u64) -> (u64, u64, u64, u64, u64, u64) {
     (year, month, day, rest / 3600, rest % 3600 / 60, rest % 60)
 }
 
-/// The name of something taken at `secs`: `2026-12-02_14-03-09`.
+/// `secs` on the person's clock (the zone the app launcher handed the app): what a file is
+/// named by. Someone who takes a picture at 14:03 finds it as 14-03.
+pub fn local(secs: u64) -> u64 {
+    let at = i64::try_from(secs).unwrap_or(0);
+    secs.saturating_add_signed(i64::from(ultar_i18n::tz::session_offset(at)))
+}
+
+/// The name of something taken at `secs` ([`local`] time): `2026-12-02_14-03-09`.
 pub fn stamp(secs: u64) -> String {
     let (y, mo, d, h, mi, s) = moment(secs);
     format!("{y:04}-{mo:02}-{d:02}_{h:02}-{mi:02}-{s:02}")

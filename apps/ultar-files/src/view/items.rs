@@ -167,13 +167,14 @@ pub(super) const COLUMNS: [&str; 4] = [
     "files.col.kind",
 ];
 
-/// A date as the user's locale writes it, in the person's order of day, month and year.
+/// A date as the user's locale writes it, in the person's time zone and order of day, month
+/// and year.
 pub fn date(
     seconds: i64,
     order: ultar_i18n::datefmt::DateOrder,
     tr: &ultar_i18n::Translator,
 ) -> String {
-    ultar_i18n::calendar::Date::from_unix_seconds(seconds, 0)
+    ultar_i18n::calendar::Date::from_unix_seconds(seconds, ultar_i18n::tz::session_offset(seconds))
         .map(|d| ultar_i18n::datefmt::format_date_ordered(d, order, tr))
         .unwrap_or_default()
 }
