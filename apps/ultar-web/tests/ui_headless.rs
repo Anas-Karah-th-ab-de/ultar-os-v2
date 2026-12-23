@@ -129,7 +129,7 @@ fn every_element_is_named_and_translated() {
     }
 }
 
-/// OFFEN-PLAN 6.4: the page in front is told once; a private tab in front takes it back.
+/// OFFEN-PLAN 6.4: the page in front is told; a private tab in front takes it back.
 #[test]
 fn the_mesh_hears_the_page_in_front_but_no_private_one() {
     use std::cell::RefCell;
@@ -150,8 +150,8 @@ fn the_mesh_hears_the_page_in_front_but_no_private_one() {
     open(&mut b, "https://secret.example/");
     let page = Some("https://example.org/a".to_owned());
     let heard = told.0.borrow();
-    // (while it loads nothing is told yet)
-    assert_eq!(heard.last(), Some(&None), "{heard:?}");
-    assert_eq!(heard.iter().filter(|p| **p == page).count(), 1, "{heard:?}");
-    assert!(!format!("{heard:?}").contains("secret"));
+    // told again when its title is known; then the private tab takes it back
+    let (last, before) = heard.split_last().unwrap();
+    assert_eq!(*last, None, "{heard:?}");
+    assert!(!before.is_empty() && before.iter().all(|p| *p == page), "{heard:?}");
 }
