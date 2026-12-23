@@ -7,7 +7,7 @@ use std::path::Path;
 
 use ultar_infer::gguf::Gguf;
 use ultar_infer::gpu::model::{GpuModel, Opts};
-use ultar_infer::gpu::stream::{argmax, End, Greedy, Policy, Session, SessionOpts};
+use ultar_infer::gpu::stream::{argmax, End, Greedy, Policy, Session, SessionOpts, ASK_EVERY};
 use ultar_infer::vk::{self, Ctx, Weights};
 
 struct Loaded {
@@ -84,7 +84,7 @@ fn gen(
     let mut seen = vec![];
     let r = s
         .generate(prompt, mark, n, &[], pol, &mut |t| {
-            seen.push(t);
+            seen.extend(t);
             true
         })
         .expect("erzeugen");
@@ -138,6 +138,62 @@ fn erzeugen_fuer_den_dienst() {
     check_model("ULTAR_INFER_MINI", false);
     check_model("ULTAR_INFER_ECHO", true);
     resume();
+    cancelled_while_reading();
+    another_prompt_between();
+}
+
+/// OFFEN-PLAN 7.35 (c): Wer beim Einlesen des Prompts nicht mehr wartet, beendet es nach höchstens
+/// `ASK_EVERY` Token; das Eingelesene bleibt brauchbar und die nächste Antwort ist dieselbe wie sonst.
+fn cancelled_while_reading() {
+    for var in ["ULTAR_INFER_ECHO", "ULTAR_INFER_MINI"] {
+        let Some(l) = load(var) else {
+            eprintln!("{var} fehlt – Test uebersprungen");
+            return;
+        };
+        for draft in [4, 0] {
+            let long = prompt(6, 5 * ASK_EVERY + 7);
+            let mut s = session(&l, draft);
+            let mut asked = 0;
+            let run = s
+                .generate(&long, None, 12, &[], &mut Greedy, &mut |t| {
+                    assert_eq!(t, None, "kein Token vor dem Ende des Einlesens");
+                    asked += 1;
+                    asked < 3
+                })
+                .expect("abgebrochen");
+            assert_eq!((run.end, run.tokens.len(), asked), (End::Stopped, 0, 3));
+            let mut out = vec![];
+            let again = s
+                .generate(&long, None, 12, &[], &mut Greedy, &mut |t| {
+                    out.extend(t);
+                    true
+                })
+                .expect("noch einmal");
+            let cached = again.cached as usize;
+            assert_eq!(cached, 2 * ASK_EVERY, "{var}: nur der Rest wird gelesen");
+            assert_eq!(out, reference(&l, &long, 12, &|_| true), "{var} {draft}");
+        }
+    }
+}
+
+/// Eine fremde Anfrage ohne Sicherungspunkt überschreibt die KV-Einträge: der alte Punkt gilt nicht mehr.
+fn another_prompt_between() {
+    for var in ["ULTAR_INFER_ECHO", "ULTAR_INFER_MINI"] {
+        let Some(l) = load(var) else {
+            eprintln!("{var} fehlt – Test uebersprungen");
+            return;
+        };
+        for draft in [4, 0] {
+            let a = prompt(2, 40);
+            let with = |seed| [a.clone(), prompt(seed, 9)].concat();
+            let mut s = session(&l, draft);
+            gen(&mut s, &with(3), Some(a.len()), 6, &mut Greedy);
+            gen(&mut s, &prompt(7, 60), None, 6, &mut Greedy);
+            let p = with(5);
+            let out = gen(&mut s, &p, Some(a.len()), 12, &mut Greedy);
+            assert_eq!(out, reference(&l, &p, 12, &|_| true), "{var} {draft}");
+        }
+    }
 }
 
 /// Wiederaufnahme: Gespräch geht weiter (Stand der letzten Anfrage) und Sicherungspunkt (gleicher Anfang)

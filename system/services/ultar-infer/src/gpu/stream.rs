@@ -13,7 +13,7 @@
 
 use std::time::Instant;
 
-use super::model::{GpuModel, Key, Opts, Out, ADV_POS};
+use super::model::{GpuModel, Key, Opts, Out, ADV_POS, MAXN};
 use super::spec::{Mtp, SpecStats};
 use crate::gguf::Gguf;
 use crate::vk::{Buffer, CopyRegion, Ctx, MemKind, VkError, VkResult, Weights};
@@ -105,6 +105,20 @@ struct Mark {
     ple: Option<Buffer>,
 }
 
+/// So viele Prompt-Token werden am Stück eingelesen, bevor gefragt wird, ob noch jemand wartet: ein
+/// Vielfaches der Blöcke des Modells (`MAXN`), damit genau dieselben Blöcke gerechnet werden wie am Stück.
+pub const ASK_EVERY: usize = 4 * MAXN as usize;
+
+/// Argmax nach dem Einlesen, dazu die Logits, wenn es nicht zugelassen ist
+type Read = (u32, Option<Vec<f32>>);
+
+/// `from..to` in Stücken von höchstens [`ASK_EVERY`]
+fn pieces(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
+    (from..to)
+        .step_by(ASK_EVERY)
+        .map(move |a| (a, (a + ASK_EVERY).min(to)))
+}
+
 /// Ein geladenes Modell für viele Anfragen
 pub struct Session<'a> {
     pub m: GpuModel<'a>,
@@ -171,7 +185,9 @@ impl<'a> Session<'a> {
     }
 
     /// Erzeugen. `mark_at`: Sicherungspunkt im Prompt (Position), `sink` bekommt jedes Token und gibt
-    /// `false` zurück, um abzubrechen.
+    /// `false` zurück, um abzubrechen. Beim Einlesen des Prompts wird `sink` alle [`ASK_EVERY`] Token
+    /// mit `None` gefragt, ob noch jemand wartet (OFFEN-PLAN 7.35 c); was bis dahin eingelesen ist, bleibt
+    /// für die nächste Anfrage mit demselben Anfang.
     pub fn generate(
         &mut self,
         prompt: &[u32],
@@ -179,7 +195,7 @@ impl<'a> Session<'a> {
         max: u32,
         eos: &[u32],
         pol: &mut dyn Policy,
-        sink: &mut dyn FnMut(u32) -> bool,
+        sink: &mut dyn FnMut(Option<u32>) -> bool,
     ) -> VkResult<Run> {
         let res = self.generate_inner(prompt, mark_at, max, eos, pol, sink);
         if res.is_err() {
@@ -197,7 +213,7 @@ impl<'a> Session<'a> {
         max: u32,
         eos: &[u32],
         pol: &mut dyn Policy,
-        sink: &mut dyn FnMut(u32) -> bool,
+        sink: &mut dyn FnMut(Option<u32>) -> bool,
     ) -> VkResult<Run> {
         if prompt.is_empty() {
             return Err(VkError("leerer Prompt".into()));
@@ -213,8 +229,8 @@ impl<'a> Session<'a> {
         let t0 = Instant::now();
         let greedy = pol.greedy();
         let keep = |t: u32| greedy && pol.allows(t);
-        let (start, first, logits) = self.prefill_prompt(prompt, mark_at, &keep)?;
-        self.seq = prompt.to_vec();
+        let start = self.resume(prompt)?;
+        let read = self.prefill_prompt(prompt, (start, mark_at), &keep, &mut || sink(None))?;
         let prompt_s = t0.elapsed().as_secs_f64();
         let t1 = Instant::now();
         let mut run = Run {
@@ -227,6 +243,10 @@ impl<'a> Session<'a> {
                 hist: vec![0; k as usize + 1],
                 ..Default::default()
             },
+        };
+        let Some((first, logits)) = read else {
+            run.end = End::Stopped;
+            return Ok(run);
         };
         // erstes Token: Argmax des Prefills, sonst Wahl aus den Logits
         let first = match logits {
@@ -247,24 +267,25 @@ impl<'a> Session<'a> {
         Ok(run)
     }
 
-    /// Prompt einspeisen, ab dem wiederverwendbaren Anfang; am Sicherungspunkt die Zustände sichern.
-    /// Liefert (wiederverwendete Token, Argmax danach, Logits falls `keep` das Argmax ablehnt).
+    /// Prompt ab `start` einspeisen; am Sicherungspunkt die Zustände sichern. Liefert Argmax danach und
+    /// Logits falls `keep` das Argmax ablehnt; `None`: niemand wartet mehr (`wanted`).
     fn prefill_prompt(
         &mut self,
         prompt: &[u32],
-        mark_at: Option<usize>,
+        (start, mark_at): (usize, Option<usize>),
         keep: &dyn Fn(u32) -> bool,
-    ) -> VkResult<(usize, u32, Option<Vec<f32>>)> {
-        let start = self.resume(prompt)?;
-        let (first, logits) = match mark_at.filter(|&s| s > start && s < prompt.len()) {
+        wanted: &mut dyn FnMut() -> bool,
+    ) -> VkResult<Option<Read>> {
+        match mark_at.filter(|&s| s > start && s < prompt.len()) {
             Some(s) => {
-                self.prefill(prompt, (start, s), keep)?;
+                if self.prefill(prompt, (start, s), keep, wanted)?.is_none() {
+                    return Ok(None);
+                }
                 self.save_mark(&prompt[..s])?;
-                self.prefill(prompt, (s, prompt.len()), keep)?
+                self.prefill(prompt, (s, prompt.len()), keep, wanted)
             }
-            None => self.prefill(prompt, (start, prompt.len()), keep)?,
-        };
-        Ok((start, first, logits))
+            None => self.prefill(prompt, (start, prompt.len()), keep, wanted),
+        }
     }
 
     /// Wo weitermachen? Stand der letzten Anfrage, Sicherungspunkt oder von vorn.
@@ -275,24 +296,50 @@ impl<'a> Session<'a> {
         let use_mark = self
             .mark
             .as_ref()
+            .filter(|mk| !mk.toks.is_empty())
             .is_some_and(|mk| mk.toks.len() < prompt.len() && prompt.starts_with(&mk.toks));
         if use_mark {
             self.load_mark()?;
             return Ok(self.mark.as_ref().map_or(0, |mk| mk.toks.len()));
         }
         self.seq.clear();
+        // Der Sicherungspunkt hält nur conv/ssm; die KV-Einträge davor stehen im Modell und werden ab
+        // hier überschrieben – auch wenn dieser Prompt keinen neuen Sicherungspunkt setzt.
+        if let Some(mk) = self.mark.as_mut() {
+            mk.toks.clear();
+        }
         self.m.reset()?;
         Ok(0)
     }
 
     /// prompt[from..to] einspeisen; liefert das Argmax nach dem letzten Prompt-Token (wenn `to` das Ende ist)
-    /// und die Logits dazu, wenn `keep` das Argmax nicht annimmt
+    /// und die Logits dazu, wenn `keep` das Argmax nicht annimmt. In Stücken von [`ASK_EVERY`] Token; will
+    /// davor niemand mehr die Antwort, endet es dort mit `None`. `seq` ist immer, was eingespeist ist.
     fn prefill(
         &mut self,
         prompt: &[u32],
         (from, to): (usize, usize),
         keep: &dyn Fn(u32) -> bool,
-    ) -> VkResult<(u32, Option<Vec<f32>>)> {
+        wanted: &mut dyn FnMut() -> bool,
+    ) -> VkResult<Option<Read>> {
+        let mut read = (0, None);
+        for (a, b) in pieces(from, to) {
+            if !wanted() {
+                return Ok(None);
+            }
+            read = self.prefill_piece(prompt, (a, b), keep)?;
+            self.seq.truncate(a);
+            self.seq.extend_from_slice(&prompt[a..b]);
+        }
+        Ok(Some(read))
+    }
+
+    fn prefill_piece(
+        &mut self,
+        prompt: &[u32],
+        (from, to): (usize, usize),
+        keep: &dyn Fn(u32) -> bool,
+    ) -> VkResult<Read> {
         match self.mtp.as_mut() {
             Some(t) => {
                 let k = first_k(t);
@@ -368,7 +415,7 @@ impl<'a> Session<'a> {
         max: u32,
         eos: &[u32],
         pol: &mut dyn Policy,
-        sink: &mut dyn FnMut(u32) -> bool,
+        sink: &mut dyn FnMut(Option<u32>) -> bool,
         run: &mut Run,
     ) -> bool {
         if eos.contains(&t) {
@@ -377,7 +424,7 @@ impl<'a> Session<'a> {
         }
         pol.accept(t);
         run.tokens.push(t);
-        if !sink(t) {
+        if !sink(Some(t)) {
             run.end = End::Stopped;
             return false;
         }
@@ -395,7 +442,7 @@ impl<'a> Session<'a> {
         max: u32,
         eos: &[u32],
         pol: &mut dyn Policy,
-        sink: &mut dyn FnMut(u32) -> bool,
+        sink: &mut dyn FnMut(Option<u32>) -> bool,
         run: &mut Run,
     ) -> VkResult<()> {
         loop {
@@ -438,7 +485,7 @@ impl<'a> Session<'a> {
         max: u32,
         eos: &[u32],
         pol: &mut dyn Policy,
-        sink: &mut dyn FnMut(u32) -> bool,
+        sink: &mut dyn FnMut(Option<u32>) -> bool,
         run: &mut Run,
     ) -> VkResult<()> {
         let Some(mut t) = self.mtp.take() else {
@@ -457,7 +504,7 @@ impl<'a> Session<'a> {
         max: u32,
         eos: &[u32],
         pol: &mut dyn Policy,
-        sink: &mut dyn FnMut(u32) -> bool,
+        sink: &mut dyn FnMut(Option<u32>) -> bool,
         run: &mut Run,
     ) -> VkResult<()> {
         let mut k = first_k(t);
@@ -525,4 +572,18 @@ fn region(size: u64) -> CopyRegion {
 fn n_main(g: &Gguf) -> u64 {
     let bc = g.arch_u64("block_count").unwrap_or(0);
     bc - g.arch_u64("nextn_predict_layers").unwrap_or(0).min(bc)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn der_prompt_kommt_in_ganzen_bloecken() {
+        assert_eq!(ASK_EVERY % MAXN as usize, 0);
+        let all: Vec<_> = pieces(5, 2 * ASK_EVERY + 6).collect();
+        let e = ASK_EVERY;
+        assert_eq!(all, [(5, 5 + e), (5 + e, 5 + 2 * e), (5 + 2 * e, 6 + 2 * e)]);
+        assert_eq!(pieces(7, 7).count(), 0);
+    }
 }
