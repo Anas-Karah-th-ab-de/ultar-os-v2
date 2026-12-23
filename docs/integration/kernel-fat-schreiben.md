@@ -1,6 +1,6 @@
 # Ultar-Kern – FAT und exFAT schreiben (Wechseldatenträger)
 
-Stand: 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
+Stand: 23.12.2026 · geprüft gegen Zweig `offen/prod-kernfs` (große Dateien, Aushängen, Abziehen: Linux und QEMU/KVM 23.12.2026) · davor 21.12.2026 · Zweig `offen/ui9-dateien-tafeln` (UI-9, Auftrag des Inhabers 21.12.2026, auf `offen/fn3-kern`) · Beleg: Linux (Builder 192.168.10.163, `drivers/kernel/fatw` Tests mit dosfstools 4.2 und exfatprogs 1.4.3, 21.12.2026); QEMU/TCG 21.12.2026 (`stick-schreiben.sh`); Gerät offen
 
 ## Zweck
 
@@ -43,7 +43,23 @@ gekürzt (fehlt Kette, wird die Größe kleiner; teilen sich zwei Einträge Clus
 zeigen auf ihre Ordner, alle Cluster ohne Eintrag werden frei, Tabellen bzw. Bitmap werden neu geschrieben. Eine
 Datei, die gerade ersetzt wurde, hat danach ihren alten oder ihren neuen Inhalt – nie einen gemischten.
 
-Grenzen: eine Datei wird ganz geschrieben und ganz gelesen (höchstens 2 GiB beim Lesen, FAT: 4 GiB − 1);
+**Große Dateien (9.10a).** Ab 64 MiB wird eine Datei auf FAT, exFAT, NTFS und ext4 beim Öffnen zum Lesen nicht mehr ganz
+geholt, sondern seitenweise (`bigfile.rs`, `fs::foreign_read`, `read_at` der Kisten), ohne Größengrenze; wird sie nur
+gelesen und nicht abgebildet, bleibt davon höchstens ein Viertel des freien Speichers liegen (`MemObj::make_room`).
+Geschrieben wird eine Datei, die nicht in den Speicher darf, stückweise (`fs_piece.rs`, `grow.rs` der Kiste): Cluster
+belegen und beschreiben, erst am Ende zeigt der Name darauf – eine ersetzte Datei behält bis dahin ihren Inhalt, der
+Datenträger bleibt schmutzig vermerkt, die Reparatur gibt die Cluster nach einem harten Stopp frei. Auch eine vorhandene
+große Datei wächst so am Ende, wird überschrieben und gekürzt. Vorher endete das Kopieren eines Films auf einen
+Stick mit `EFBIG` und das Lesen über 2 GiB mit einem Fehler.
+
+**Kommen und Gehen (9.10d, `fs_late.rs`).** Ein Stick, der im Betrieb eingesteckt wird, wird beim nächsten Umlauf der
+Netz- und Geräteabfrage eingehängt. `umount /media/<name>` (Recht MOUNT) schreibt alles fest und nimmt ihn weg – `EBUSY`,
+solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder. Wird er gezogen (kerneigener
+xHCI-Treiber, `BlockDev::gone`), verschwinden seine Einhängungen; Schreiben an den alten Ort ist `EIO` statt einer Datei
+im Arbeitsspeicher. Ein Stick hinter einem Treiberprozess (`ultar-usbtreiber`) wird beim Einstecken eingehängt, sein Abziehen
+meldet der Kern noch nicht.
+
+Grenzen: FAT höchstens 4 GiB − 1 je Datei;
 FAT12 wird nicht geschrieben; Umbenennen auf einen vorhandenen Namen lehnt der Treiber ab (der Kern entfernt das
 Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 
@@ -67,7 +83,12 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
   keiner der Sticks als schmutzig markiert (der Stopp traf die Pause zwischen zwei Dateien); die Reparatur selbst
   ist nur in den Linux-Tests belegt. `fremd-platten.sh` (Platten anderer Systeme nur lesend) am selben Tag „ALLES OK“.
 
+- Linux 23.12.2026: 8 Tests, neu `a_file_is_read_from_any_byte`, `a_file_grows_piece_by_piece` (während andere Dateien
+  entstehen und eine Änderung scheitert), `a_hard_stop_while_a_file_grows_is_put_right` (40 Abbrüche je Art, `fsck`
+  ohne Befund, alter oder neuer Inhalt).
+- QEMU/KVM 23.12.2026: @@STICK@@
+
 ## Offen
 
 - siehe OFFEN-PLAN 9.9d – Auswerfen und Formatieren unter dem Ultar-Kern über `volumed`; am Gerät belegen.
-- siehe OFFEN-PLAN 9.10a – große Dateien abschnittsweise (gilt auch hier).
+- siehe OFFEN-PLAN 9.10d – Abziehen hinter einem Treiberprozess; am Gerät.

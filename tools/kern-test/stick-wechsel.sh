@@ -18,7 +18,7 @@ for k in fat ext4; do Q="$Q -blockdev driver=file,node-name=f$k,filename=$T/$k.i
 # the drives are named after their place in the list of disks: found by pattern
 cat > "$T/a.sh" <<'EOS'
 b=/bin/busybox
-d=$($b ls -d /media/usb*-0 | $b tail -n 1)
+d=$($b grep -o "/media/usb[0-9]*-0" /proc/mounts | $b tail -n 1)
 echo "ORT $d"
 case $1 in
 schreiben)
@@ -29,7 +29,7 @@ schreiben)
   $b umount $d && echo "AUSGEHAENGT $2"
   $b grep -q " $d " /proc/mounts && echo "FALSCH: noch in /proc/mounts"
   echo x > $d/nachher.txt 2>/dev/null && echo "FALSCH: in den speicher geschrieben" || echo "KEIN-ORT $2"
-  $b mount -t auto none $d && echo "WIEDER $2 $($b cat $d/datei.txt)"
+  $b mount -t vfat none $d && echo "WIEDER $2 $($b cat $d/datei.txt)"
   echo "zweite" > $d/zweite.txt; echo $d > /tmp/ort ;;
 weg)
   d=$($b cat /tmp/ort)
