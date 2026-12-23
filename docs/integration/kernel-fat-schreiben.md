@@ -57,6 +57,11 @@ Datenträger bleibt schmutzig vermerkt, die Reparatur gibt die Cluster nach eine
 große Datei wächst so am Ende, wird überschrieben und gekürzt. Vorher endete das Kopieren eines Films auf einen
 Stick mit `EFBIG` und das Lesen über 2 GiB mit einem Fehler.
 
+Wer eine große Datei auf einem beschriebenen FAT oder exFAT offen hat, liest sie nach ihren Clustern (`reading.rs`,
+`Reading`): wird sie gelöscht, ersetzt oder gekürzt, sieht er weiter die geöffnete Fassung, und ihre Cluster bekommt bis zum
+Schließen niemand sonst. Eine Datei, die gelöscht wird, während sie wächst, gibt nur ihre eigenen Cluster frei (vorher auch
+solche, die inzwischen einer anderen gehörten).
+
 **Kommen und Gehen (9.10d, `fs_late.rs`).** Ein Stick, der im Betrieb eingesteckt wird, wird beim nächsten Umlauf der
 Netz- und Geräteabfrage eingehängt. `umount /media/<name>` (Recht MOUNT) schreibt alles fest und nimmt ihn weg – `EBUSY`,
 solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder. Wird er gezogen (kerneigener
@@ -90,8 +95,10 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 
 - Linux 23.12.2026: 8 Tests, neu `a_file_is_read_from_any_byte`, `a_file_grows_piece_by_piece` (während andere Dateien
   entstehen und eine Änderung scheitert), `a_hard_stop_while_a_file_grows_is_put_right` (40 Abbrüche je Art, `fsck`
-  ohne Befund, alter oder neuer Inhalt).
-- QEMU/KVM 23.12.2026: `stick-schreiben.sh` (drei Sticks, dabei je eine Datei von 150 MiB, harter Stopp), `stick-wechsel.sh`
+  ohne Befund, alter oder neuer Inhalt); dazu `tests/held.rs` (lesen, während die Datei verschwindet; löschen, während sie
+  wächst; Gegenprobe ohne `Held::has` rot).
+- QEMU/KVM 23.12.2026: `stick-schreiben.sh` (drei Sticks, dabei je eine Datei von 150 MiB und
+  eine von 72 MiB, die beim Lesen gelöscht und ersetzt wird, harter Stopp), `stick-wechsel.sh`
   (einstecken, `umount`, `mount`, abziehen, wieder einstecken; FAT und ext4) und `fremd-platten.sh` (je eine Datei von 2,2 GiB
   auf exFAT und zerstückelt auf NTFS, MD5 gleich) ALLES OK. Gerät: offen.
 

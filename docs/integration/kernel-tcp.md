@@ -72,8 +72,8 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   Andere Optionen (`sockopt.rs`): ein Wunsch, von dem nichts abhängt (Puffer, `TCP_NODELAY`, Keep-Alive, TOS …), gilt als
   gesetzt; was bestimmt, was wohin geht oder hereinkommt und der Kern nicht tut, ist `ENOPROTOOPT` – `TCP_ULP` (das
   Programm schickte seine TLS-Daten sonst im Klartext), `SO_BINDTODEVICE`, `SO_ATTACH_FILTER`, `SO_MARK`, `SO_ZEROCOPY`,
-  unbekannte Nummern; kein Socket `ENOTSOCK`. Vorher meldete jede Option Erfolg (7.33, K-4). `SO_PASSCRED` wird
-  angenommen, die Kennungen kommen nicht mit (`getsockopt` nennt 0). Was die Programme des Systems und ihre Bibliotheken
+  unbekannte Nummern; kein Socket `ENOTSOCK`. Vorher meldete jede Option Erfolg (7.33, K-4). `SO_PASSCRED` wirkt
+  (`kernel-identities.md`). Was die Programme des Systems und ihre Bibliotheken
   setzen, steht Name für Name in `tools/fuzz/kern/src/sockopt_tests.rs`; Fristen an Unix- und Netlink-Sockets:
   `kernel-xsave-unix-sockets.md`.
 * **Ende eines Lauschers** (seit 23.12.2026): schließt ein Programm seinen lauschenden Socket (oder endet es), werden

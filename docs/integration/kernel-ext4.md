@@ -14,11 +14,12 @@ ohne Plattenzugriff je Pfadteil erlaubt (`OFFEN-PLAN.md` 3.12: am Gerät 33 NVMe
 |---|---|
 | `kernel/ultar-kern/src/ext4.rs` | Superblock, Gruppendeskriptoren, Inodes, Extent-Bäume und Blockzeiger, Verzeichnisse, Verknüpfungen; Schreiben mit allen Prüfsummen; der Zwischenspeicher `CACHE` und seine Anbindung (`meta_blocks`, `disk_written`, `cache_clear`, `cache_text`) |
 | `kernel/ultar-kern/src/ext4/spool.rs` | große Dateien stückweise (siehe 3.9) |
+| `kernel/ultar-kern/src/ext4/hold.rs` | Blöcke, die gerade jemand liest, bekommt niemand sonst |
 | `kernel/ultar-kern/src/ext4/journal.rs` | jede Änderung als Transaktion im Journal, Nachholen beim Einhängen, Leeren nach Ruhe (7.35 (a)) |
 | `kernel/ultar-kern/src/fs_sync.rs` | `sync`, `fsync` eines Verzeichnisses, Leeren der Journale nach Ruhe und vor dem Ausschalten |
 | `kernel/ultar-kern/src/ext4/dx.rs` | neue Namen in indizierten (HTree-)Verzeichnissen: Weg durch den Index, Blatt teilen, Indexblöcke, Index entfernen (3.15) |
 | `drivers/kernel/ext4` (Crate `ultar-ext4`, `no_std`) | reine Logik mit Host-Tests: Blockläufe großer Dateien, `cache::BlockCache` (begrenzter LRU-Speicher, Ungültigmachen beim Schreiben), `dirent` (Platz für einen neuen Eintrag und Suche eines Namens in einem Verzeichnisblock), `htree` (Namens-Hash `legacy`/`half_md4`/`tea`, Indexblöcke lesen, einfügen, teilen), `extent_levels` (Tiefe eines Extent-Baums), `Geometry` (Superblock-Kopien und Deskriptorblöcke mit `meta_bg`/`sparse_super2`), `journal` (Aufbau des Journals, JBD2: Transaktion schreiben, nachholen) |
-| `tools/fuzz/kern` (`writer_tests.rs`, `journal_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs`; Stromausfälle als Modell |
+| `tools/fuzz/kern` (`writer_tests.rs`, `journal_tests.rs`, `hold_tests.rs`) | `ext4.rs` unverändert auf dem Host gegen Abbilder von `mke2fs`, geprüft mit `e2fsck -fn` und `debugfs`; Stromausfälle als Modell |
 | `kernel/ultar-kern/src/driver.rs` | `write_dev` meldet jeden Schreibvorgang an `ext4::disk_written` |
 | `kernel/ultar-kern/src/rawpart.rs` | Schreiben über einen Geräteknoten leert den Zwischenspeicher ganz (`ext4::cache_clear`) |
 | `/proc/ultar/ext4` | Zähler des Zwischenspeichers; zweite Zeile: Aufrufe der Blockzuteilung und dabei angesehene Bitmaps |
@@ -121,6 +122,12 @@ eine Partition mit altem Rest braucht einmal `e2fsck -fy`.
 
 **`fsync` einer stückweise geschriebenen Datei (OFFEN-PLAN 3.9 (b)).** Vorher speicherte `fsync` nichts (`take_written` gibt bei einem Spool nichts her), die Daten waren erst mit `close` auf der Platte. Jetzt (`ofile/large.rs` `sync_spooled`): der Rest des Puffers und die Stücke werden die Datei (`finish`: Extent-Baum, Inode, Platten-Cache geleert), danach wird sie zum Wachsen am Ende wieder geöffnet (`spool_open`, ihr teilweise gefüllter letzter Block wird weiter gefüllt) – weitere Schreibvorgänge gehen dort weiter. Die Platte wird ohne die Sperre `PROCS` beschrieben.
 
+**Wer liest, behält, was er geöffnet hat (`hold.rs`).** Eine große Datei wird nach ihren Blöcken gelesen (`bigfile.rs`),
+auch nachdem sie gelöscht, ersetzt oder gekürzt wurde. Auf der Platte sind ihre Blöcke dann sofort frei – ein Stromausfall
+lässt nichts ohne Besitzer zurück –, die Zuteilung übergeht sie aber, bis der letzte Leser schließt oder die Abbildung
+endet. Vorher (bis 23.12.2026) sah er, was die nächste Datei hineinschrieb. Reicht der Platz nur mit solchen Blöcken, ist
+es `ENOSPC`, wie unter Linux bei einer gelöschten offenen Datei; `df` zählt sie hier schon als frei.
+
 **Große Dateien ändern (3.9 (a), `ofile/large.rs`).** Schreiben in die Mitte ändert die Blöcke an ihrem Ort
 (`spool_overwrite`; ein Stromausfall lässt je Sektor Altes oder Neues, wie Linux), Schreiben hinter das Ende füllt die Lücke
 mit Nullen (echte Blöcke, vorher Platz geprüft), `ftruncate` kürzt auf der Platte (`Ext4::truncate`) oder füllt auf;
@@ -194,7 +201,10 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
   Flushes (`a_new_file_with_fsync_costs_two_flushes`).
 - QEMU/KVM (server1, 23.12.2026): `stromausfall.sh` 60 Zustände, 0 unlesbar, 0 mit e2fsck-Befund, 59 mit offenem Journal (vorher 47 mit
   Befund); `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, `rechte-ext4.sh`, `zell-ext4.sh`,
-  `start-platte.sh`, `lebenszyklus.sh` (34 Punkte) und `apps-funktion.sh` ALLES OK. Zeiten: `installer-boot.md`. Gerät: offen.
+  `start-platte.sh`, `lebenszyklus.sh` (34 Punkte) und `apps-funktion.sh` ALLES OK. `ext4-gross.sh` Schritt 10
+  (`grossdatei held`: 72 MiB lesen, während die Datei gelöscht, ersetzt und der Platz neu beschrieben wird) scheiterte an
+  einem Kern, der die Blöcke beim Öffnen gleich wieder losließ, und besteht jetzt; Linux: `hold_tests.rs`, Gegenprobe ohne
+  `mark_held` rot. Zeiten: `installer-boot.md`. Gerät: offen.
 
 ## Offen
 
