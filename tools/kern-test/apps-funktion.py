@@ -629,7 +629,10 @@ def pick_setting(m):
     rows = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if "location" in w]
     if not rows:
         raise Fehler("the row “Model location” is not read")
-    found = buttons(s, 0, rows[-1][0] - 8, max(0, rows[-1][1] - 12), min(s.h, rows[-1][3] + 30))
+    x0, y0, _, y1 = rows[-1]
+    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(x0)]
+    card = next((x for x in range(x0 - 1, 0, -1) if line[x] != line[-1]), 0)  # the left edge of the row's card
+    found = buttons(s, card + 4, x0 - 8, y0 - 10, min(s.h, y1 + 34))
     if not found:
         raise Fehler("no button in the row “Model location”")
     m.click((found[0][0] + found[0][1]) // 2, found[0][2])
