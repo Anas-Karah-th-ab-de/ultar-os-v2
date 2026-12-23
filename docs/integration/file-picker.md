@@ -266,9 +266,26 @@ only (`EPERM`). On the device (2026-12-05, image `634cfaa4`, `docs/STAND.md`): `
 findings (a second save refused; another inode after saving), four tests fail only at `symlink()` = `EPERM`
 in `/tmp`.
 
-**Not run:** Settings and Files together on a device or in QEMU on the Ultar kernel (launcher starts Files
-with the request, the answer crosses the real broker); the launcher starting the real Files window for
-`launcher.pick`; the apps' shortcuts in a real window; the phone layout of the picker's bar.
+**The real windows together** (QEMU/KVM on the Ultar kernel, 2026-12-23): `PARTS=auswahl bash
+tools/kern-test/apps-funktion.sh` (part of the CI step APPS-FUNKTION) with the shipped services, bus policy and
+manifests, used with keyboard and pointer:
+
+- `editor`: Ctrl+O opens Files with the security frame; what is typed and a press on the editor reach the picker and
+  not the editor; "Cancel"; a chosen file opened and saved with Ctrl+S into the same file; Ctrl+Shift+S makes the new
+  file with the text; a name that exists is asked about – Esc changes nothing, "Replace" replaces; no `.ultar-save-*`
+  is left, the files stay `0660` with the files group.
+- Settings › Assistant › "Model location": "Choose…" opens Files, the folder walked to is stored as
+  `assistant.model_place` and shown in the row.
+
+Found by this run and closed: the picker appeared without the keyboard when it drew before it named its ticket (what
+was typed went into the document of the waiting app); test `a_picker_that_names_its_ticket_late_gets_the_focus_too`.
+
+Counter-checks on 2026-12-23 (fault built in, test red, taken back): the picker holds nothing back; the uid of the
+client is not compared; a late ticket gives no focus (`picker_frame.rs`); the broker's ordinary time for a choice
+(`request.rs`); a drive's file opened for writing (`handover.rs`); `pick_place` takes "save" (`handover_apps.rs`);
+`doc` saves over a file it cannot keep (`pick.rs`).
+
+**Not run:** the same on a device; the phone layout of the picker's bar.
 
 ### A user's picture (05.12.2026)
 
@@ -285,8 +302,7 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
 
 - see OFFEN-PLAN 6.1a – the two findings of `handover` on the device.
 - see OFFEN-PLAN 6.1b, 3.13 – link tests on the device (`symlink()` in `/tmp` gives `EPERM`).
-- see OFFEN-PLAN 9.1 – Settings and Files in one run.
-- see OFFEN-PLAN 9.2a – `launcher.pick` with the real Files window.
+- see OFFEN-PLAN 9.1, 9.2a – the same runs on a device.
 - see OFFEN-PLAN 9.2b – the frame in phone mode.
 - see OFFEN-PLAN 9.2d – Store apps and Ultar Office.
 - see OFFEN-PLAN 9.6d – the picker for apps of other systems.
@@ -298,3 +314,5 @@ reason stands at the user's row, nothing is sent. Tests: `cargo test -p ultar-se
 - 2026-12-04: `launcher.pick` hands over a descriptor (D1b); the editor uses it; four kernel answers corrected.
 - 2026-12-05: `Purpose::Edit`, `platform/ultar-pick`, `doc`/`sheet`/`pdf` moved; offer, save whole, discard.
 - 2026-12-10: the PDF reader saves its changes to a document handed over for reading into a new file ("save as", OFFEN-PLAN 11.3).
+- 2026-12-23: the trusted frame, `launcher.pick_place` (Settings no longer hears `files.picked`), read-only hand-over to
+  edit, "Open" in `doc`, "Save link as" in the browser; first run of the real windows together (QEMU).
