@@ -32,7 +32,8 @@ with "Mount" where "Eject" was.
 - On the Ultar kernel the kernel mounts drives itself, removable ones writable, built-in ones read-only: eject and
   "Mount" work through the service (`ultar-volumed/src/kernel_drives.rs`, since 2026-12-23). A stick with an open file
   is refused ("still in use"), an ejected one that is pulled out leaves the list (`/proc/ultar/ausgeworfen`). Format is
-  refused there (OFFEN-PLAN 9.9d).
+  refused there (OFFEN-PLAN 9.9d). Evidence: `PARTS=dienste apps-funktion.sh`, QEMU 2026-12-23: FAT and ext4 stick
+  refused in use, ejected, mounted again, pulled; `fsck.fat -n` and `e2fsck -fn` find nothing, the files are the same.
 - Every 10 s the window asks the service for the free space again; it is built anew only when
   something changed, and the focused button keeps the focus (before 2026-12-10 the regular look
   took it away, also in the middle of the format question).
@@ -88,5 +89,5 @@ buttons (`app/question.rs`).
 ## Open
 
 - see OFFEN-PLAN 9.9c – what the app has and what is missing (built-in disks, partitioning).
-- see OFFEN-PLAN 9.9d – evidence on the device (waits for writable drives on the Ultar kernel, 9.10c/d).
+- see OFFEN-PLAN 9.9d – formatting on the Ultar kernel; evidence on the device.
 - see OFFEN-PLAN 9.13 – partitioning.

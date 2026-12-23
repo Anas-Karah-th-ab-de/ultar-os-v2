@@ -59,7 +59,7 @@ Stick mit `EFBIG` und das Lesen über 2 GiB mit einem Fehler.
 
 **Kommen und Gehen (9.10d, `fs_late.rs`).** Ein Stick, der im Betrieb eingesteckt wird, wird beim nächsten Umlauf der
 Netz- und Geräteabfrage eingehängt. `umount /media/<name>` (Recht MOUNT) schreibt alles fest und nimmt ihn weg – `EBUSY`,
-solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder. Wird er gezogen (kerneigener
+solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder; bis dahin nennt ihn `/proc/ultar/ausgeworfen`, solange er steckt. Wird er gezogen (kerneigener
 xHCI-Treiber, `BlockDev::gone`), verschwinden seine Einhängungen; Schreiben an den alten Ort ist `EIO` statt einer Datei
 im Arbeitsspeicher. Ein Stick hinter einem Treiberprozess (`ultar-usbtreiber`) wird beim Einstecken eingehängt, sein Abziehen
 meldet der Kern noch nicht.
@@ -95,8 +95,8 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 - Linux 23.12.2026: 8 Tests, neu `a_file_is_read_from_any_byte`, `a_file_grows_piece_by_piece` (während andere Dateien
   entstehen und eine Änderung scheitert), `a_hard_stop_while_a_file_grows_is_put_right` (40 Abbrüche je Art, `fsck`
   ohne Befund, alter oder neuer Inhalt).
-- QEMU/KVM 23.12.2026 (server1): `stick-wechsel.sh` „STICK-WECHSEL: ALLES OK“; Auswerfen in der App siehe
-  `ultar-disks.md`. Zu `stick-schreiben.sh` liegt für den Stand mit großen Dateien hier kein Beleg vor.
+- QEMU/KVM 23.12.2026 (server1): `stick-wechsel.sh` „STICK-WECHSEL: ALLES OK“; `stick-schreiben.sh` mit
+  einem Film von 150 MiB „ALLES OK“ (vor der Änderung der Rechte); Auswerfen in der App siehe `ultar-disks.md`.
 
 ## Offen
 
