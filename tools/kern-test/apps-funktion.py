@@ -776,13 +776,13 @@ def page(m, button):
 def shop_install(m):
     stick(m, "gut")
     page(m, "Install")
-    m.click_word("laden-installieren", "Install")
+    m.click_filled("laden-installieren", ACCENT)  # "Install" is also in the sidebar
     m.says("laden-frage", ["Administrator permission", PROBE], 60)
     m.key("esc")
     m.says("laden-abgelehnt", ["Nobody confirmed"], 60)
     if version(m) is not None:
         raise Fehler("installed although nobody confirmed")
-    m.click_word("laden-installieren", "Install")
+    m.click_filled("laden-installieren", ACCENT)  # "Install" is also in the sidebar
     password(m)
     m.wait("not installed", lambda: version(m) == "1.0.0", 60)
     m.says("laden-fertig", ["Open"], 60)
