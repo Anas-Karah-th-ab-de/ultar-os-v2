@@ -4828,7 +4828,7 @@ fn exec_image(f: &mut TrapFrame, data: &[u8], argv: Vec<String>, envp: Vec<Strin
         p.g.brk = proc::Brk { start: img.brk, end: img.brk, limit: img.brk_limit };
         // RLIMIT_STACK as it stands now sets the stack's room for this program (OFFEN-PLAN 7.15)
         let stack_room = crate::rlimit::regel::stapel_raum(p.g.rlim.weich(crate::rlimit::STACK));
-        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room };
+        p.g.vm = crate::proc::Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room };
         p.fs_base = 0;
         p.gs_base = 0;
         p.tls = [0; crate::arch::TLS_COUNT];

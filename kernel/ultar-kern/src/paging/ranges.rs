@@ -224,6 +224,38 @@ impl AddrSpace {
         }
         !self.any_page(va, end)
     }
+    /// The lowest address in `[lo, hi)` where `len` bytes are free with a page of distance to what lies
+    /// before and behind; `Ok(None)`: no such gap. `Err`: no memory for the list of ranges.
+    pub fn gap(&self, lo: u64, hi: u64, len: u64) -> Result<Option<u64>, i64> {
+        let mut taken: alloc::vec::Vec<(u64, u64)> = alloc::vec::Vec::new();
+        {
+            let (lazy, shared) = (self.lazy.lock(), self.shared.lock());
+            if !crate::mem::try_reserve(&mut taken, lazy.len() + shared.len()) {
+                return Err(-12);
+            }
+            taken.extend(lazy.iter().map(|r| (r.0, r.1)).filter(|r| r.1 > lo && r.0 < hi));
+            taken.extend(shared.iter().map(|r| (r.0, r.1)).filter(|r| r.1 > lo && r.0 < hi));
+        }
+        taken.sort_unstable();
+        let (mut v, mut i) = (lo, 0);
+        loop {
+            // past every range that ends before the place or reaches into it
+            while i < taken.len() && taken[i].0 < v + len + 4096 {
+                if taken[i].1 + 4096 > v {
+                    v = taken[i].1 + 4096;
+                }
+                i += 1;
+            }
+            if v + len + 4096 > hi {
+                return Ok(None);
+            }
+            // own pages without a range (the loader's image, private copies of files)
+            match self.first_page(v, v + len + 4096) {
+                Some(page) => v = page + 2 * 4096,
+                None => return Ok(Some(v)),
+            }
+        }
+    }
     /// Rights (write, execute) of the reserved range holding `va`. A page fault mostly lands in the
     /// range of the fault before (a program touches a fresh mapping page by page), and the newest
     /// range is the last in the list: the range of the last hit is tried first, then the list from
@@ -243,6 +275,10 @@ impl AddrSpace {
     /// Whether an own user page lies in `[va, end)`; tables that are absent or the kernel's are skipped
     /// a whole level at a time (a reservation of gigabytes costs a few steps).
     pub(super) fn any_page(&self, va: u64, end: u64) -> bool {
+        self.first_page(va, end).is_some()
+    }
+    /// The lowest page in `[va, end)` that is mapped.
+    fn first_page(&self, va: u64, end: u64) -> Option<u64> {
         let mut a = va;
         'outer: while a < end {
             let mut t = self.pml4;
@@ -255,10 +291,10 @@ impl AddrSpace {
                 t = e & ADDR;
             }
             if tab(t)[((a >> 12) & 511) as usize] & P != 0 {
-                return true;
+                return Some(a);
             }
             a += 4096;
         }
-        false
+        None
     }
 }

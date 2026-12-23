@@ -2,6 +2,7 @@
  * 1. mmap/munmap again and again leaves no page tables behind while the program lives.
  * 2. Free memory lying in pieces is used up for single pages before large blocks are broken: afterwards the
  *    kernel still finds long runs (kernel stacks of 33 pages, file buffers).
+ *    Addresses are used again, too: a program is not limited to one walk through its mmap area (K-7).
  * 3. Threads on several cores map, fill, check and unmap at the same time: a page table given back is never
  *    reached by another core, nothing of a neighbour's mapping changes. */
 #include "grenztest.h"
@@ -51,6 +52,29 @@ static void page_tables(void) {
     after = group_mem("/session");
     say("       (1024-mal mit mremap verschoben: session vorher %ld, jetzt %ld Bytes)\n", before, after);
     check("Stücke: mremap hinterlässt keine Seitentabellen, Inhalt stimmt", ok && after - before < 256 * 1024);
+}
+
+/* the mmap area is 1 to 2 TiB: 8 TiB in turn only work when addresses are used again; what stays mapped stays whole */
+static void addresses(void) {
+    unsigned long *keep[64];
+    int kept = 0, rounds = 0, ok = 1;
+    for (; rounds < 128 && ok; rounds++) {
+        char *a = mmap(NULL, 64L << 30, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        ok = a != MAP_FAILED;
+        if (!ok) break;
+        a[0] = 1;
+        ok = munmap(a, 64L << 30) == 0;
+        if (rounds & 1) {
+            unsigned long *k = mmap(NULL, 3 * 4096, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+            if (k == MAP_FAILED) { ok = 0; break; }
+            k[0] = k[1535] = 0x5a00UL + kept;
+            keep[kept++] = k;
+        }
+    }
+    int whole = 1;
+    for (int i = 0; i < kept; i++) whole &= keep[i][0] == 0x5a00UL + i && keep[i][1535] == 0x5a00UL + i && munmap(keep[i], 3 * 4096) == 0;
+    check(pf("Stücke: 128-mal 64 GiB Adressen reserviert und zurückgegeben (%d)", rounds), ok && rounds == 128);
+    check("Stücke: was dazwischen belegt blieb, ist unverändert", whole && kept == 64);
 }
 
 static volatile int threads_stop;
@@ -138,6 +162,7 @@ void piece_tests(void) {
     say("== Speicher in Stücken\n");
     mkdir("/tmp", 0755);
     page_tables();
+    addresses();
     several_cores();
     long_runs();
 }

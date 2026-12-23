@@ -319,6 +319,8 @@ pub struct Brk {
 #[derive(Clone, Copy)]
 pub struct Places {
     pub mmap_next: u64,
+    /// lowest address of the mmap area: where the search starts again once its upper end is reached
+    pub mmap_base: u64,
     pub stack_top: u64,
     /// room the main stack may grow into below `stack_top`, set from `RLIMIT_STACK` at `execve`
     /// (`rlimit::regel::stapel_raum`; the first program: [`STACK_MAX`])
@@ -1136,7 +1138,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
+        vm: Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),

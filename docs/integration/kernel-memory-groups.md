@@ -125,7 +125,11 @@ failed with `ENOMEM` although 700 MB were free. No limit was reached and nothing
   1, 2, 4, 8 and 16 pages, and these were not used while a larger block was left: 5 900 pages in use broke up all of the
   700 MB. A kernel stack needs 33 pages in one run, a file buffer up to its size.
 
-`/proc/ultar/gruppen` shows it: `freie-bloecke` (free blocks of 1, 2, 4 … pages), `abgelehnt` (refused requests by size; the
+**Addresses are used again (K-7, 23.12.2026).** `mmap` without a wish only ever went upwards, and the mmap area ends 1 to 2 TiB
+above its start (ASLR draws the start): after that much mapping and unmapping in total every `mmap` failed with `ENOMEM` for
+the rest of the program's life. At the end of the area the search now starts again at its bottom (`AddrSpace::gap`).
+
+`/proc/ultar/gruppen` shows the pieces: `freie-bloecke` (free blocks of 1, 2, 4 … pages), `abgelehnt` (refused requests by size; the
 last one with the free pages at that moment). What is left: the kernel does not move pages, so long runs can still
 become scarce when long-lived single pages are spread over all memory; a large file buffer then gets `ENOMEM`.
 
