@@ -1,6 +1,6 @@
 # System services behind the desktop shell and the Settings app
 
-Status: 2026-12-22 (`ultar-btd` report protocol, battery notifications, pairings in turn, passkey entry; branch `offen/hwx1-ohne-geraet`, Linux; device test dropped – no hardware with the owner, decision 2026-12-21) · 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
+Status: 2026-12-23 (display bridge of the shell removed; branch `offen/prod-apps2`, Linux) / 2026-12-22 (`ultar-btd` report protocol, battery notifications, pairings in turn, passkey entry; branch `offen/hwx1-ohne-geraet`, Linux; device test dropped – no hardware with the owner, decision 2026-12-21) · 2026-12-21 (network limits re-checked against `main` 93c369e, branch `offen/fn6-verbund-netz`) · 2026-12-21 (`ultar-btd` sleeps without a poll, battery level; branch `offen/fn4-treiber`, Linux) / 2026-12-05 · checked against `main` 93c369e resp. 4eee87dd · Evidence: QEMU (`dienste-e2e.sh`, `svc-e2e.sh`, `bt-e2e.sh` are steps of `tools/kern-test/ci.sh`); device evidence for Wi-Fi and Bluetooth is in `docs/integration/wlan.md`, `bt-intel.md` and `docs/STAND.md`
 
 ## Purpose
 
@@ -365,8 +365,12 @@ Display:
 - Orientation is stored and planned but the compositor draws only upright (`Transform::Normal`): a turned
   display is shown upright and logged `displayd.orientation_unsupported`. HDR, brightness (DDC/backlight) and
   colour profiles are reported `false`/empty in `display.outputs`. (As recorded when written; unchecked on 4eee87dd.)
-- `platform/ultar-desktop` still contains `SetDisplayMode` / `set_displays` code; whether the shell's own display
-  bridge is still active beside `ultar-displayd`: unchecked.
+- The shell has no display bridge of its own since 2026-12-23 (OFFEN-PLAN 4.15). Before, it called
+  `settings.set_displays`, which settingsd refused (no administrator), so Super+P "only this device" / "only the
+  second" did nothing, and it sent `SetDisplayMode` to the compositor beside displayd. Now Super+P is `display.apply`
+  (`Change::Projection`), the main display's settings id comes from `display.outputs`, and the brightness slider shows
+  only for a display that reports `brightness` (none does until a backlight or DDC service exists). `SetDisplayMode`
+  stays in the compositor's protocol for the shell right; nothing sends it.
 
 Accounts:
 - **Linux without capabilities:** accountd keeps the kernel right `file_admin` (enforced on the Ultar kernel);

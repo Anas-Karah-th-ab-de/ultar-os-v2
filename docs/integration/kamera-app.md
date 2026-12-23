@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 22.12.2026 (Ton im Video: Schreiber aus `offen/fn4-treiber` und Systemfrage aus `offen/ent1-entscheidungen` zusammengeführt, Linux) / 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux; Tafeln CameraMic/CompactCameraMic, Medien-App spielt den Ton, Zurücknehmen in den Einstellungen) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
+Stand: 23.12.2026 (Ortszeit, Zweig `offen/prod-apps2`, Linux) / 22.12.2026 (Ton im Video: Schreiber aus `offen/fn4-treiber` und Systemfrage aus `offen/ent1-entscheidungen` zusammengeführt, Linux) / 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux; Tafeln CameraMic/CompactCameraMic, Medien-App spielt den Ton, Zurücknehmen in den Einstellungen) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -93,7 +93,8 @@ Bekannte Grenzen:
   Strichcodes.
 * Keine Texterkennung in dieser App. Die Texterkennung ist ein Baustein des Systems (`ultar-ocrd` hinter dem Bus,
   `docs/integration/texterkennung.md`); der Bildbetrachter nutzt sie (`ocr.read`), die Kamera-App nicht.
-* Dateinamen in Weltzeit (UTC), nicht in der Zeitzone des Geräts.
+* Dateinamen in der Zeitzone der Person (`ULTAR_ZONE` vom Starter, seit 23.12.2026; Test `tests/zone.rs`); ohne diese
+  Angabe Weltzeit. Eine laufende App behält die Zone ihres Starts.
 * Handy-Layout nicht eigens entworfen (die Leisten sind dieselben).
 * Galerie (Entscheidungen vom 10.12.2026, selbst getroffen nach Sicherheit und Leistung): sie zeigt nur, was die Kamera
   benannt hat (`.jpg`, `.avi` in den Ordnern `Kamera`; eine laufende Aufnahme `.part` nicht), höchstens 60 Aufnahmen,
@@ -182,6 +183,7 @@ mit Ablehnung); `ultar-playback` `a_recording_with_sound_still_gives_its_picture
 
 ## Verlauf
 
+* 23.12.2026: Dateinamen in Ortszeit (OFFEN-PLAN 9.11).
 * 21.12.2026: Ton im Video nach Ja im Systemdialog (Entscheidung des Inhabers, OFFEN-PLAN 4.1c): Frage über
   `audio.prepare_mic` an `ultar-audiod`, Bus-Regel `app.camera.mic`, zweiter Strom in der AVI-Datei.
 * 21.12.2026: Tafeln CameraMic (Fenster) und CompactCameraMic (Telefon, `design/boards/b12.py`): Systemfrage mit zwei

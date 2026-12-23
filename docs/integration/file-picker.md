@@ -105,7 +105,7 @@ a launcher (tests, no bus) `Kept::save` still writes in place.
 
 | App | What asks the picker | What it gets | Not changed |
 |---|---|---|---|
-| `editor` | Ctrl+O and the "Open" button (since 2026-12-10), Ctrl+Shift+S (no button) | open: `Edit` – Ctrl+S saves into the chosen file; save as: a new file; with unsaved changes Ctrl+O asks about them first | the name question of a new document's first Ctrl+S |
+| `editor` | Ctrl+O and the "Open" button (since 2026-12-10), Ctrl+Shift+S | open: `Edit` – Ctrl+S saves into the chosen file; save as: a new file (button since 2026-12-23); with unsaved changes Ctrl+O asks about them first | the name question of a new document's first Ctrl+S |
 | `doc` | "Save as" and the first save of a new document, "Export as PDF", "Insert picture" | a new `.docx` (later Ctrl+S goes into it), a new `.pdf`, the picture read-only | the app has no "open" command – none was added; opening by URI from Files as before |
 | `sheet` | "Open", "Save as" and the first save of a new workbook | open: `Edit` – Ctrl+S saves into the chosen workbook; save as: a new `.xlsx`/`.csv`/`.txt`/`.tsv` | opening by URI as before |
 | `pdf` | Ctrl+O and the two "open" buttons; since 2026-12-10 Ctrl+S with changes (highlights, notes, signature, form values) to a document handed over | open: the document read-only; the worker reads the open file (again for a password); save: a new `.pdf` (`Purpose::Save`, later Ctrl+S goes into it) – the file that was read stays as it was | – |

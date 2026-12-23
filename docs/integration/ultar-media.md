@@ -1,6 +1,6 @@
 # ultar-media – the media player (app id `media`)
 
-Status: 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
+Status: 2026-12-23 (Matroska, B pictures, lists with subfolders; branch `offen/prod-apps2`, Linux) / 2026-12-21 (sound of camera videos, OFFEN-PLAN 4.1c, branch `offen/ent1-entscheidungen`; Linux) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (2026-12-10: `ultar-playback` 24, `ultar-place` 2, `ultar-media` 12 tests green, without a sound server; 2026-12-21: `ultar-playback` with the AVI sound tests, server 192.168.10.163)
 
 ## Purpose
 
@@ -50,8 +50,11 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 ## Behaviour and limits
 
 - **Formats**: sound MP3, AAC (MP4/M4A), FLAC, Vorbis (Ogg), Opus (Ogg), WAV/PCM, sound tracks of
-  Matroska/WebM; video H.264 in MP4 and Motion JPEG in AVI (the camera's recordings, since
-  2026-12-10). Other video formats (WebM, an AVI with another codec, the rest) are named and refused.
+  Matroska/WebM; video H.264 in MP4 and Matroska (`mkv.rs`, since 2026-12-23) and Motion JPEG
+  in AVI (the camera's recordings, since 2026-12-10). Other video formats (VP8/VP9/AV1 in WebM, H.265, an AVI with
+  another codec, the rest) are named and refused.
+- **B pictures** (nearly every film): shown in the order of their times (`h264.rs`); before 2026-12-23 they came in the
+  order of the file. The edit list of an MP4 (`elst`) shifts the pictures.
 - **AVI**: its sound is played when it is 16-bit PCM (1–2 channels, 8–192 kHz) – what the camera
   records after the yes to the microphone since 2026-12-21 (`avi_sound.rs`: the `auds` stream of the
   head, its `NNwb` chunks in file order, resampled to 48 kHz stereo like every other sound; `audio.rs`
@@ -64,9 +67,10 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
   only (the camera writes one part up to 3 GiB).
 - **Subtitles**: `<video name>.srt` beside the video is read (at most 2 MiB, 20 000 lines, 300
   characters a line; markup taken out; a link is not followed) and its line shown below the picture
-  (`subtitles.rs`). Not there: subtitles inside the file, `.ass`/`.vtt`, choosing among several.
+  (`subtitles.rs`). Also `.vtt`, `.ass`/`.ssa` and the text tracks inside MP4 and Matroska/WebM (S_TEXT/UTF8,
+  ASS/SSA, WebVTT; `mkv.rs`), found on a thread of its own; choosing among them: see the boards below.
 - **Playlist**: the media files of the folder in name order are the list (previous/next, a song is
-  followed by the next file). Not there: a saved list, shuffle, repeat.
+  followed by the next file). Saved lists, random order and repeat: see the boards below.
 
 ### Security
 
@@ -79,9 +83,8 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 
 ### Not there
 
-WebM/VP8/VP9/AV1 video and H.265 (see below), MP4 with fragmented (`moof`) layout,
-subtitles inside the file, several sound tracks, saved playlists, volume in the app (the system's volume applies), cover
-art, background playing with the window closed, hardware decoding, a slider without its value text
+VP8/VP9/AV1 video and H.265 (see below), MP4 with fragmented (`moof`) layout,
+choosing among several sound tracks, picture subtitles (PGS, VobSub), cover art, background playing with the window closed, hardware decoding, a slider without its value text
 (the toolkit's slider always writes one). In Arabic the bar follows the line (previous at the
 right); whether media controls should rather stay left-to-right is the owner's call.
 
@@ -90,7 +93,7 @@ right); whether media controls should rather stay left-to-right is the owner's c
 - **AV1**: `rav1d` (the Rust port of dav1d) is the candidate, but it offers a C interface (unsafe
   calls, which this workspace forbids in apps and platform crates); the forks with a safe interface
   are young and unreviewed. Needs: a reviewed safe wrapper, a WebM demuxer (`matroska-demuxer`), a
-  build with its assembly (nasm) in the image builders.
+  build with its assembly (nasm) in the image builders. The WebM reader exists since 2026-12-23 (`mkv.rs`).
 - **VP9**: no established decoder in Rust; the ones on crates.io are new and unreviewed.
 - **H.265**: no permissively licensed decoder in Rust, and the codec carries patent licences – the
   owner's decision.
@@ -102,15 +105,16 @@ A decoder parses hostile input inside the app's cell; an unreviewed one is not p
   scale the samples of the app's own stream before they reach the sound server (`Player::set_volume`,
   `set_muted`); the system volume stays on top. Kept from file to file.
 - **Subtitle tracks:** the menu "Subtitles" lists "No subtitles", every file beside the video (`.srt`,
-  `.vtt`, `.ass`, `.ssa`) and every text track inside an MP4 (`files::SubTrack`); the first is shown.
+  `.vtt`, `.ass`, `.ssa`) and every text track inside an MP4 or Matroska/WebM file (`files::SubTrack`); the first is shown.
   "Add a subtitle file…" asks the system picker (`launcher.pick`, purpose File; the bus rule lets
   `app.media` call it; `app_list.rs`); a file that cannot be read is named under the menu.
 - **Full screen** (button, F, Esc): the binary asks the compositor with `SetState { Fullscreen }`.
 - **Play list** (`playlist.rs`): shown below the player; "This folder" or a saved list; random order
   plays every file once per round; repeat off / the list / this file; an entry dragged onto
   another one moves there; "Save list" asks the list's name ("List N" proposed) and writes
-  `NAME.m3u8` beside the music under a free name. A saved list names only files of its own folder (no `/`, `\`,
-  leading dot; at most 5000 names); names of files that are not there are left out.
+  `NAME.m3u8` beside the music under a free name. A saved list names files of its own folder and of folders below it
+  (`Album/song.mp3`, also with `\` and `./` as other players write them; no `..`, no absolute path, nothing hidden; at
+  most 5000 names); names of files that are not there are left out.
 
 ## Verification
 
@@ -136,6 +140,9 @@ and wide),
   and `audio.rs` (`the_sound_of_a_camera_video_is_played`: a recording of the camera's own recorder with
   sound gives the tone it was given, at 48 kHz stereo; counter-check: before `avi_sound.rs` the stream
   had no sound; `the_sound_goes_on_where_it_is_moved_to`). Not heard: no sound server in the test.
+- 2026-12-23 (branch `offen/prod-apps2`, Linux, server1): `ultar-playback` `mkv_tests.rs`, `video_tests.rs` with files of
+  x264 (`src/testdata/bframes.mp4`, `bframes.mkv`; every picture brighter than the one before, so a wrong order is seen),
+  `vp9.webm` is named and refused; `ultar-media` `tests/boards.rs` (text track of an MKV, list with files of subfolders).
 - Not run: with a real sound server (the tests have none: the sound is decoded and timed, not
 heard), on the Ultar kernel or a device, the image build with the app, real-world files (long films,
 variable frame rate, B-frames in bulk, a real camera recording of minutes at 720p – the decoding
@@ -146,5 +153,5 @@ speed of `zune-jpeg` there is not measured), A/V sync by ear.
 
 - see OFFEN-PLAN 9.7a – start `media` on the device.
 - see OFFEN-PLAN 9.7b – VP9, AV1, H.265.
-- see OFFEN-PLAN 9.7c – subtitles in MKV/WebM.
-- see OFFEN-PLAN 9.7d – lists over several folders.
+- see OFFEN-PLAN 9.7c – subtitles, rest.
+- see OFFEN-PLAN 9.7d – play list, rest.

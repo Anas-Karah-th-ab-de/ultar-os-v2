@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -218,7 +218,7 @@ Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-doc` 88 g
 10 Ablauf, 8 Eingabe, 2 Zeit, 6 außen, 4 Auswahl, 4 Fenster), `cargo test -p ultar-office` 92 grün. Gegenprobe:
 ohne den Vergleich vor dem Speichern werden 5 der 6 Tests in `tests/outside.rs` rot. Früher am selben Tag:
 `cargo test -p ultar-launcher --test handover_apps` 7 grün (Speichern über den Starter; in dieser Runde nicht
-erneut gelaufen). Der Release-Lauf von `latency` und ein Austausch mit Word/LibreOffice liefen nicht.
+erneut gelaufen). Der Release-Lauf von `latency` lief nicht.
 
 ### Antwortzeit
 
@@ -245,6 +245,12 @@ Bilder von `tests/window.rs` hat noch niemand angesehen; die
 Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-Tests in `src/helper.rs` (lesen, ersetzen, anfügen, `.txt` bleibt unverändert, Manifest gleich Vertrag);
 `ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
 dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
+
+Austausch mit LibreOffice (23.12.2026, Linux): eine von LibreOffice 24.2 gespeicherte `.docx`
+(`apps/ultar-office/tests/fixtures/libreoffice.docx`) wird gelesen und geschrieben
+(`docx_fixture.rs` `a_file_saved_by_libreoffice_is_read_and_written_again`). Mit Word selbst ist nichts geprüft.
+Zeilenumbruch nach UAX #14, auch über Formatwechsel im Wort: `layout` `lines_end_where_uax_14_allows_it`. Eine
+schreibgeschützte Datei wird nicht überschrieben, eine ausführbare bleibt es (`tests/outside.rs`, OFFEN-PLAN 11.1).
 
 ## Offen
 
