@@ -239,7 +239,14 @@ eigener Rechner fiele nicht auf.
   `PRE-PRODUCTION-READINESS.md` nennt ein Tor, das es gibt) und im Kern-Job bei voller Tiefe gegen die eigene Ausgabe
   (`out/ci-kern.log`): ein PASS, dessen Tor im Lauf rot war, macht den Job rot.
 
-- PROD-1 (23.12.2026, **Linux**, server3 mit Ubuntu 26.10): @@BELEG@@
+- PROD-1 (23.12.2026, **Linux**, server3 mit Ubuntu 26.10): Abbild in der Bauwurzel (Ubuntu 24.04)
+  in Variante a und b nacheinander auf einem Rechner: 287 Einträge gleich (`REPRODUZIERBAR: ALLES OK`), Bauzeit 13 und 16
+  Minuten; Kern und Lader ohne Bauwurzel mit Ubuntu 26.10 gleich denen aus der Bauwurzel (Bauer c), erst nachdem
+  `reproduzierbar.sh` die Werkzeugkette von rustup erzwingt (`RUST_PAKET=0`; Ubuntus `rustc-1.97` brach ab); `--zwei-rechner` lehnt
+  zwei Listen eines Rechners ab. Schritte der Jobs `gate` (ohne Format, `ultar-check`), `design-conformance` (mit
+  Tafel-Zeichner), `static-aarch64`, `fuzz` (15 s je Ziel), `sign-chain-staging` (Lieferung) von Hand gelaufen. Zug-Ergebnis gegen die echte
+  Historie: für den Merge e344c63cb entfallen alle sieben Jobs. **Nicht gelaufen:** ein Lauf auf GitHub, der Vergleich zweier
+  verschiedener Rechner, `stabilitaet.yml` und `ui-budgets.yml` auf einem eigenen Runner.
 
 ## Offen
 
