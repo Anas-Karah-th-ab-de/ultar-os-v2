@@ -111,6 +111,9 @@ jedem Fall: Gerät neu gebunden und benutzt, zweiter Treiberprozess (virtio-rng)
 scheitert. Der Kern beendet deshalb den Prozess selbst, wenn die DMA-Fehler seines Geräts anhalten (`ultar_iommu::persist`:
 nicht ein einzelner Stoß; vergessen nach einer Minute Ruhe; `svcdev/pci/sturm.rs::dma_fehler`), gezählt als
 `dma-fehler-beendet:` in `/proc/ultar/pci-griffe`. Der Fehlersturm (32 je Sekunde) stoppt weiter zusätzlich den Bus-Master.
+**igb, Unsinn in den Puffern (23.12.2026):** trug der nächste Sendeplatz Zufallswörter ohne Fertig-Bit, wartete der Treiber für immer auf ihn,
+während alle übergebenen Rahmen als fertig galten: kein Netz, kein Ende. Seitdem endet er nach 10 s ohne freien Sendeplatz
+(`sendewache.rs` `blocked`; e1000-Familie, E610, RTL8168).
 **e1000e „1 von 7 ohne Netz“: Ursache gefunden (23.12.2026), es war nicht die Karte.** Der Ausfall kam auch vor jedem Fehler vor.
 Der `ping` des Kerns wartete selbst an der Karte auf die Antwort; läuft gleichzeitig ein Programm auf einem anderen Kern
 (der Treiberprozess, der seine Rahmen übergibt), holte `socket::poll` die Antwort vorher ab und warf sie weg. Je nach Zeit traf es

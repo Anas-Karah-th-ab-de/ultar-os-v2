@@ -34,6 +34,22 @@ impl RingWatch {
         }
     }
 
+    /// The watch over the next send descriptor while the card holds it ([`RingWatch::blocked`]).
+    pub fn full() -> RingWatch {
+        RingWatch {
+            what: "gibt keinen sendeplatz frei",
+            mark: None,
+        }
+    }
+
+    /// One look after sending: `waits` - a frame could not be handed over because the next
+    /// descriptor is not free; `sent` - frames handed over so far. A full ring moves on; a
+    /// descriptor that nobody finishes (overwritten) stops all sending while every frame handed
+    /// over counts as finished (igb, garbage in the ring, 23.12.2026).
+    pub fn blocked(&mut self, waits: bool, sent: u64, now: Instant) -> io::Result<()> {
+        self.look(waits, sent + 1, |n| n < sent, now)
+    }
+
     /// One look at the receive ring: `taken` - descriptors the driver took so far; `ahead` - the
     /// card's head is past the descriptor the driver waits for. Moments of that are normal (the
     /// descriptor is still being written); a ring that stays so is out of step.
@@ -94,6 +110,21 @@ mod tests {
         assert!(w.look(true, 5, |_| false, at(t, 100)).is_ok());
         assert!(w.look(true, 9, |_| false, at(t, 109)).is_ok());
         assert!(w.look(true, 9, |_| false, at(t, 110)).is_err());
+    }
+
+    #[test]
+    fn a_send_descriptor_nobody_frees_is_reported_after_the_limit() {
+        let (mut w, t) = (RingWatch::full(), Instant::now());
+        assert!(w.blocked(true, 7, t).is_ok());
+        assert!(w.blocked(true, 7, at(t, 9)).is_ok());
+        assert!(w.blocked(true, 7, at(t, 10)).is_err());
+        // a full ring that moves on, and one that is free again
+        let mut w = RingWatch::full();
+        for s in 0..60 {
+            assert!(w.blocked(true, 7 + s, at(t, s)).is_ok());
+        }
+        assert!(w.blocked(false, 70, at(t, 61)).is_ok());
+        assert!(w.blocked(true, 70, at(t, 80)).is_ok());
     }
 
     #[test]
