@@ -34,6 +34,8 @@ WAIT = float(os.environ.get("WAIT", "900"))
 # 2x accessibility, device name, chosen components: firstboot_settings.rs)
 SETTINGS_STORED = 9
 USER = os.environ.get("USER_NAME", "anas")
+# G1=1 with FERN: disks and spec of the device check (tools/geraet-lebenszyklus) - installer-e2e.sh
+G1 = os.environ.get("G1") == "1"
 FULL = "Anas Kara"
 # the password of this run (installer-e2e.sh makes one); run alone: one of its own
 PASSWORD = os.environ.get("INSTALL_PW") or "k" + os.urandom(6).hex() + "-Zx"
@@ -81,7 +83,8 @@ class Vm:
                      "-device", "tpm-tis,tpmdev=tpm0"]
         for i, (path, controller) in enumerate(disks):
             args += ["-drive", f"file={path},if=none,id=d{i},format=raw"]
-            args += ["-device", f"nvme,serial=ultar{i},drive=d{i}" if controller == "nvme" else f"ide-hd,bus=ide.{i},drive=d{i}"]
+            args += ["-device", {"nvme": f"nvme,serial=ultar{i},drive=d{i}", "ahci": f"ide-hd,bus=ide.{i},drive=d{i}",
+                                 "usb": f"usb-storage,bus=xh.0,drive=d{i},bootindex=0"}[controller]]
         self.p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.buf = b""
         self.log = open(log, "wb")
@@ -313,7 +316,9 @@ def install(medium, target, prefix, tpm):
 def remote(medium, target, other, prefix, tpm):
     """FERN: nothing typed – the installer finds the spec on the medium, installs and restarts."""
     before = sha(other)
-    vm = Vm([(medium, "ahci"), (target, "nvme"), (other, "nvme")], prefix + "-install.log", tpm)
+    # G1: the disks as on the test device - the other system's disk first, the medium a USB stick
+    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")] if G1 else [(medium, "ahci"), (target, "nvme"), (other, "nvme")]
+    vm = Vm(disks, prefix + "-install.log", tpm)
     try:
         done = vm.wait_for(re.compile(rb"\[installer-ui\] remote: (installed[^\n]*|failed[^\n]*)"), WAIT)
         if not done:
@@ -374,11 +379,11 @@ def first_start(target, prefix, tpm):
             problems.append("the first start did not report the settings")
         elif int(settings.group(1)) < SETTINGS_STORED or settings.group(2) or settings.group(3) or settings.group(4) != b"true":
             problems.append("settings not applied: " + settings.group(0).decode(errors="replace"))
-        elif settings.group(5) != b"Added":
+        elif settings.group(5) != b"Added" and not G1:
             problems.append("the SSH key of the installer was not added: " + settings.group(0).decode(errors="replace"))
-        elif os.environ.get("FERN") and not re.search(rb"\[firstboot\] settings .*ssh_on=true", vm.buf):
+        elif os.environ.get("FERN") and not G1 and not re.search(rb"\[firstboot\] settings .*ssh_on=true", vm.buf):
             problems.append("the remote installation's ssh = on did not switch the developer access on")
-        if os.environ.get("FERN"):
+        if os.environ.get("FERN") and not G1:
             pass  # the spec installs plain data: nothing sealed
         elif not re.search(rb"data key sealed in the TPM", vm.buf):
             problems.append("the loader did not seal the data key in the TPM")
