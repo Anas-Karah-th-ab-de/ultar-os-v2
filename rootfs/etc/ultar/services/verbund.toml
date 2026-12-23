@@ -15,6 +15,8 @@ user = 852
 # System call filter of the Ultar kernel (S4): profile app – sockets, files and child processes need
 # nothing it refuses.
 syscalls = "app"
+# Netz: braucht es (tests/shipped_services.rs, NETWORK_FACING)
+netz = "an"
 # Its keys and pairings and the exchange with its own virtual surface: its user's alone (0700).
 dirs = ["/data/ultar/verbund", "/run/ultar/verbund"]
 # Received files: the surface opens them and the user takes them from there (0755).

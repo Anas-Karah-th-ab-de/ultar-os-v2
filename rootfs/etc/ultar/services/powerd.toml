@@ -17,6 +17,8 @@ user = 819
 # System call filter of the Ultar kernel (S4, SECURITY-AUDIT S-09): profile app – restart and power off
 # go through init.power on the bus, sleep is a write to /sys/power/state; no reboot call of its own.
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 notify = true
 after = ["bus"]
 restart = "always"

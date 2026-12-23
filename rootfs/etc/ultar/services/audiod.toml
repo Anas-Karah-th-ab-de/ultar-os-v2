@@ -39,6 +39,8 @@ rights = ["sound"]
 user = 823
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 groups = [830]
 dirs = ["/data/ultar/audio"]
 # app.foreign: the directory of the one socket of the apps from other systems (the launcher binds

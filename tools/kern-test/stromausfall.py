@@ -79,15 +79,18 @@ with open(fest, "r+b", buffering=0) as f:
         r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
         if r.returncode:
             unsauber += 1
-            # „+“ in den Bitmap-Unterschieden: benutzt, aber als frei vermerkt (könnte zweimal vergeben werden)
-            if re.search(r"bitmap differences:.*\+", r.stdout):
-                arten["GEFÄHRLICH: benutzt, aber frei vermerkt"] = arten.get("GEFÄHRLICH: benutzt, aber frei vermerkt", 0) + 1
-            if "superblock\nis corrupt" in r.stdout + r.stderr or "Bad magic" in r.stdout + r.stderr or "checksum" in r.stdout + r.stderr:
+            alles = r.stdout + r.stderr
+            if re.search(r"superblock\s+is corrupt|Superblock checksum|superblock checksum|backup blocks", alles):
                 # der Superblock (1024 Byte) endete zwischen seinen zwei Sektoren: der Kern öffnet ihn trotzdem (dieser
                 # Zustand wird zum Starten aufgehoben), Linux braucht einmal die Sicherung in Gruppe 1
                 zerrissen += 1
                 shutil.copyfile(zustand, os.path.join(d, "zerrissen.img"))
                 subprocess.run(["e2fsck", "-fy", "-b", "8193", "-B", "1024", klar], capture_output=True)
+                r = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True, errors="replace")
+            # „+“ in den Bitmap-Unterschieden: benutzt, aber als frei vermerkt (könnte zweimal vergeben werden)
+            if re.search(r"bitmap differences:.*\+", r.stdout):
+                arten["GEFÄHRLICH: benutzt, aber frei vermerkt"] = arten.get("GEFÄHRLICH: benutzt, aber frei vermerkt", 0) + 1
+                print(f"  {wo}: " + " / ".join(z for z in r.stdout.splitlines() if "bitmap" in z)[:300])
             for z in {re.sub(r"[0-9]+", "N", z.split("  ")[0].split(":")[0]) for z in r.stdout.splitlines()
                       if re.search(r"Fix|Clear|Connect|bitmap diff|count wrong", z)}:
                 arten[z.strip()[:90]] = arten.get(z.strip()[:90], 0) + 1

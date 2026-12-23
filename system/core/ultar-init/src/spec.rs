@@ -23,6 +23,7 @@
 //! | `public_dirs` | the same with mode `0755` (others may pass through to its sockets) | none |
 //! | `root_on_linux` | on a kernel without rights (Linux) the service stays root instead of `user` – its rights would not survive the change of user there | `false` |
 //! | `syscalls` | system call filter profile of the Ultar kernel (`app`; `time`/`mount` add the one call of the right `set_time`/`mount`, `cell` the four calls that build cells under the right `mount`, see `ultar-sysfilter`): every call outside it is `EPERM`; set last before the program runs, inherited by its children, never widened | none |
+//! | `netz` | `"aus"`: no internet socket for it and its children on the Ultar kernel (`EACCES`, loopback included; Unix sockets stay), never taken back; `"an"`: it needs the network. Every shipped file says one of the two (`tests/shipped_services.rs`) | the network, named in the start record (`netz=ohne-angabe`) |
 //! | `notify` | started only when it reports `READY` | `false` |
 //! | `start_timeout_ms`, `stop_timeout_ms` | deadlines for readiness and for a stop | 10 s, `shutdown_grace_ms` |
 
@@ -237,6 +238,18 @@ struct ConfineFile {
     root_on_linux: bool,
     #[serde(default)]
     syscalls: Option<String>,
+    #[serde(default)]
+    netz: Option<Netz>,
+}
+
+/// Whether a service may open internet sockets (`netz`).
+#[derive(Debug, Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Netz {
+    /// It needs the network.
+    An,
+    /// No internet sockets, for it and every child (Ultar kernel).
+    Aus,
 }
 
 /// How a service starts in a boot profile (`[profiles]` of a service file).
@@ -330,6 +343,8 @@ pub struct Confinement {
     pub root_on_linux: bool,
     /// System call filter profile (`syscalls`); `None`: no filter.
     pub syscalls: Option<ultar_sys::sysfilter::Profil>,
+    /// The network (`netz`); `None`: the file does not say, the service has it.
+    pub netz: Option<Netz>,
 }
 
 /// A checked service definition.

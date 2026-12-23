@@ -178,16 +178,16 @@ fn check_filters() -> Result<(), String> {
     let rows: Vec<Vec<&str>> = table
         .lines()
         .map(|l| l.split_whitespace().collect::<Vec<_>>())
-        .filter(|f| f.len() == 7)
+        .filter(|f| f.len() == 8)
         .collect();
     let root_allowed = ["inittest", "ultar-init"];
     if let Some(f) = rows
         .iter()
-        .find(|f| f[1] == "0" && !root_allowed.contains(&f[6]))
+        .find(|f| f[1] == "0" && !root_allowed.contains(&f[7]))
     {
         return Err(format!(
             "root process {} {} beyond {root_allowed:?}",
-            f[0], f[6]
+            f[0], f[7]
         ));
     }
     for (name, text, _) in SERVICES {

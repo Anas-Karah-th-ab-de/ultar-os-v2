@@ -1005,6 +1005,7 @@ pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: c
     let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights));
     let mut p = made?;
     p.g.iso.devices = Some(window);
+    p.g.iso.netz_aus = true; // as `netz = "aus"` in the service files of the drivers
     let pid = p.pid;
     PROCS.lock().push(p);
     crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
@@ -1017,6 +1018,7 @@ pub fn spawn_treiber_image(data: &[u8], name: &str, argv: Vec<String>, window: c
     let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(data, name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
     let mut p = made?;
     p.g.iso.devices = Some(window);
+    p.g.iso.netz_aus = true; // as `netz = "aus"` in the service files of the drivers
     let pid = p.pid;
     PROCS.lock().push(p);
     crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
