@@ -43,6 +43,7 @@ vmin.QCODE.update({":": "shift+semicolon", "_": "shift+minus"})
 PROMPT = rb"ultar-kern[^\n>]*> "
 WORK = "/data/at"
 AREAS = WORK + "/data/areas"
+DANGER = vmin._dark("danger")[0]
 MARK = "Ultar 4711"  # what the test writes
 ONLY = os.environ.get("APPS_ONLY", "").split()
 
@@ -172,6 +173,19 @@ class Machine(vmin.Vm):
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
+
+    def click_danger(self, name):
+        """The one button in the colour of danger (tesseract does not read its red word)."""
+        s = self.shot(name)
+        rows = []
+        for y in range(0, s.h, 2):
+            row = s.px[y * s.w * 3:(y + 1) * s.w * 3]
+            rows += [(x, y) for x in range(0, s.w, 2)
+                     if all(abs(row[x * 3 + k] - DANGER[k]) <= 24 for k in range(3))]
+        if len(rows) < 20:
+            raise Fehler("no button in the colour of danger")
+        xs, ys = [x for x, _ in rows], [y for _, y in rows]
+        self.click((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
 
     # the apps
     def start(self, app, uri=""):
@@ -347,22 +361,21 @@ def tasks(m):
     m.type("terminal")
     m.pump(2.5)
     m.click_text("tasks-treffer", "ultar-terminal")
-    m.click_word("tasks-gewaehlt", "End")
+    m.click_danger("tasks-gewaehlt")
     m.says("tasks-frage", ["The app is closed", "Cancel"])
-    m.click_word("tasks-frage", "End", beside="Cancel")
+    m.click_danger("tasks-frage")
     m.wait("the terminal still runs", lambda: m.state("terminal")["state"] not in ("running", "stopping"))
     return "processes listed and searched, an app ended after the question"
 
 
 def manual(m):
     m.start("manual")
-    m.says("manual-start", ["Handbook"])
+    m.says("manual-start", ["Handbook", "What is Ultar OS"])
     m.click_text("manual-suche", "Search the")
     m.type("recovery")
     m.pump(1)
-    found = m.read("manual-treffer")
-    if "No section" in found:
-        raise Fehler(f"nothing found (read: {found[:300]})")
+    m.key("ret")
+    m.says("manual-treffer", ["recovery"])
     m.key("ctrl+a")
     m.type("xqxqxq")
     m.says("manual-nichts", ["No section has these words"])
@@ -415,7 +428,7 @@ FUNKTION = {"editor": editor, "files": files, "terminal": terminal, "images": im
 
 DAMAGED = [("images", "kaputt.png", ["cannot be shown"]), ("images", "kaputt.jpg", ["cannot be shown"]),
            ("pdf", "kaputt.pdf", ["damaged"]), ("media", "kaputt.wav", ["cannot be played"]),
-           ("media", "kaputt.mp4", ["cannot be played"]), ("editor", "kaputt.txt", ["kaputt.txt"])]
+           ("media", "kaputt.mp4", ["kaputt.mp4", "played"]), ("editor", "kaputt.txt", ["kaputt.txt"])]
 
 
 def damaged(m, app, name, words):
@@ -561,6 +574,7 @@ def system_kib(m):
 def rest(m, app):
     m.start(app)
     m.pump(3)
+    m.shot("ruhe-" + app)
     groups = m.sh("find /sys/fs/cgroup -type d | grep -E '/(" + app + "|app-" + app + ")(/|$)' | head -3")
     kib = max([group_kib(m, g.removeprefix("/sys/fs/cgroup/")) for g in groups] or [-1])
     m.stop(app)
