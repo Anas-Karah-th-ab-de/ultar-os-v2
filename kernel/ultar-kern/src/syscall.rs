@@ -4487,6 +4487,7 @@ fn sys_munmap(addr: u64, len: u64) -> i64 {
         }
         p.space().unmap_shared(addr, (len + 4095) & !4095);
         p.space().unmap_range(addr, addr + ((len + 4095) & !4095));
+        p.space().prune(addr, addr + ((len + 4095) & !4095), p.g.vm.mmap_next);
         // the pages are freed once no other core can reach them any more (paging/mark.rs)
         0
     })
