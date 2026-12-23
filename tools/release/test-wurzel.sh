@@ -70,5 +70,5 @@ ok "Tresor: Tor danach offen" wurzel
 refused "Tresor: überschreibt nichts" "gibt es schon" tresor "$G\\n$G\\n" neu 5 7 "$W/t.gpg"
 refused "Tresor: falsches Kennwort" "Kennwort falsch" tresor "falsches-kennwort-0000\\n" zertifikate "$W/t.gpg" 8 9
 ok "Tresor: später neu zertifizieren" tresor "$G\\n" zertifikate "$W/t.gpg" 8 9
-grep -qaE "boot-root|secret" "$W/t.gpg" && { echo "FAIL  Tresor: Klartext in der Datei"; fail=1; } || echo "ok    Tresor: kein Klartext in der Datei"
+{ [ ! -s "$W/t.gpg" ] || grep -qaE "boot-root|secret" "$W/t.gpg"; } && { echo "FAIL  Tresor: Klartext in der Datei"; fail=1; } || echo "ok    Tresor: kein Klartext in der Datei"
 [ "$fail" = 0 ] && echo "WURZEL-TEST: ALLES OK" || { echo "WURZEL-TEST: FEHLER"; exit 1; }

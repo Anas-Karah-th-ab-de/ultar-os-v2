@@ -25,8 +25,9 @@ fi
 
 mount -t sysfs none /sys || fail "sysfs"  # shows the empty network of this namespace, freigabe.sh offline reads it
 umask 077
+O=$(mktemp -d)  # the public half of the work: a copy of the files the ceremony changes
 R=$(mktemp -d); mount -t tmpfs -o size=4m,mode=0700,nosuid,nodev,noexec none "$R" || fail "tmpfs"
-trap 'find "$R" -type f -exec shred -u {} + 2>/dev/null; umount "$R" 2>/dev/null; rmdir "$R" 2>/dev/null' EXIT
+trap 'find "$R" -type f -exec shred -u {} + 2>/dev/null; umount "$R" 2>/dev/null; rmdir "$R" 2>/dev/null; rm -rf "$O"' EXIT
 mkdir "$R/gpg"; export GNUPGHOME=$R/gpg
 frage() { # <text>
   if [ "${WURZEL_TRESOR_TEST:-0}" = 1 ]; then IFS= read -r KW; else
@@ -45,8 +46,8 @@ neu)
   [ ${#K1} -ge 16 ] || fail "Kennwort zu kurz (mindestens 16 Zeichen)"
   frage "Noch einmal"; [ "$K1" = "$KW" ] || fail "Kennwörter verschieden"
   # the encrypted file is written and read back before anything in the repository changes
-  B=$R/baum; mkdir -p "$B/tools" "$B/system/core/ultar-secure" "$B/rootfs/etc"
-  cp -r "$REPO/tools/release" "$B/tools/"; cp -r "$REPO/system/core/ultar-secure/keys" "$B/system/core/ultar-secure/"
+  B=$O/baum; mkdir -p "$B/tools/release" "$B/system/core/ultar-secure" "$B/rootfs/etc"
+  cp -r "$REPO"/tools/release/{key-ceremony.sh,freigabe.sh,keys} "$B/tools/release/"; cp -r "$REPO/system/core/ultar-secure/keys" "$B/system/core/ultar-secure/"
   cp -r "$REPO/rootfs/etc/ultar" "$B/rootfs/etc/"
   bash "$B/tools/release/key-ceremony.sh" wurzel "$R/w" || fail "Wurzel"
   bash "$B/tools/release/key-ceremony.sh" zertifikate "$R/w" "$2" "$3" || fail "Zertifikate"
