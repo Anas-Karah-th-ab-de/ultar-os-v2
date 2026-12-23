@@ -10,7 +10,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{
-    Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, StepOutcome,
+    Activity, Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, StepOutcome,
     ACT_KEY, INCOGNITO_KEY,
 };
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
@@ -27,7 +27,7 @@ register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "settings.get", "settings.set", "sysdialog.authenticate"]
+call = ["llm.complete", "llm.complete_stream", "settings.get", "settings.set", "sysdialog.authenticate"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -46,6 +46,7 @@ publish = ["lock.state"]
 [[rule]]
 identity = "app.settings"
 call = ["agent.memory", "agent.memory_forget", "agent.memory_edit"]
+subscribe = ["agent.activity"]
 
 [[rule]]
 identity = "system.sessiond"
@@ -420,14 +421,15 @@ fn a_due_task_shows_as_a_card_once_and_not_while_locked() {
 #[test]
 fn each_person_has_notes_and_a_list_of_their_own() {
     let b = bench("agent-memory-people");
+    let settings = b.world.client("app.settings");
     let mine = "the door code is 4711";
     ask(&b, &tool("remember", "text", mine), StepOutcome::Done);
     let notes = |wanted: usize| {
         wait_until(WAIT, || {
-            call(&b.settings, &Memory {}).is_ok_and(|m| m.notes.len() == wanted && !m.kept_nowhere)
+            call(&settings, &Memory {}).is_ok_and(|m| m.notes.len() == wanted && !m.kept_nowhere)
         })
     };
-    let log = b.settings.subscribe::<Activity>().unwrap();
+    let log = settings.subscribe::<Activity>().unwrap();
     let mut last = Activity::default();
     let mut listed = |holds: bool| {
         wait_until(WAIT, || {
@@ -454,7 +456,7 @@ fn each_person_has_notes_and_a_list_of_their_own() {
     // nobody in front: nothing is kept or shown
     b.world.person_in_front(None);
     assert!(wait_until(WAIT, || {
-        call(&b.settings, &Memory {}).is_ok_and(|m| m.kept_nowhere && m.notes.is_empty())
+        call(&settings, &Memory {}).is_ok_and(|m| m.kept_nowhere && m.notes.is_empty())
     }));
     assert!(listed(false));
     // back again: the first person's own

@@ -23,7 +23,7 @@ register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["mesh.models", "llm.complete", "sysdialog.authenticate", "power.off", "settings.get"]
+call = ["mesh.models", "llm.complete", "llm.complete_stream", "sysdialog.authenticate", "power.off", "settings.get"]
 
 [[rule]]
 identity = "system.stand_in"

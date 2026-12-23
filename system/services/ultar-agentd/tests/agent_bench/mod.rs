@@ -30,7 +30,7 @@ subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "sett
              "audio.state", "net.state", "notify.posted", "volumes.state", "folders.added"]
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
-        "llm.complete", "llmcloud.complete",
+        "llm.complete", "llm.complete_stream", "llmcloud.complete",
         "sysdialog.authenticate", "power.restart", "power.off", "settings.get", "settings.set"]
 
 [[rule]]

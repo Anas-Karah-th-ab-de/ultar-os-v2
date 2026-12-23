@@ -23,7 +23,7 @@ publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "ag
            "agent.operating"]
 subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "settings.get", "sysdialog.authenticate", "launcher.start",
+call = ["llm.complete", "llm.complete_stream", "settings.get", "sysdialog.authenticate", "launcher.start",
         "office.tools", "office.read", "office.change"]
 
 [[rule]]
