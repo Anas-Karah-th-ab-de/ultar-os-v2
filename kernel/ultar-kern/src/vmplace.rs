@@ -1,5 +1,5 @@
 //! Where a new mapping goes (`mmap`, `mremap`): a fixed address, an address wish, `MAP_FIXED_NOREPLACE`,
-//! `MAP_32BIT`, or the next free address above everything (docs/integration/kern-wine.md).
+//! `MAP_32BIT`, or the next free address above the last one, from the bottom again at the end (docs/integration/kern-wine.md).
 //!
 //! The user half has three areas (paging.rs): the window for fixed-address programs, the second low
 //! window (Wine's preloader, the Windows shared user data page) and the upper user area. Below the
@@ -50,16 +50,19 @@ pub fn place(p: &mut Proc, addr: u64, len: u64, flags: u64) -> Result<u64, i64> 
     // the next free place upwards: a mapping put at an address wish or grown in place by `mremap`
     // may already lie above `mmap_next` – handing that range out again would give two mappings one
     // address (glibc then unmaps the old block and takes the new one with it)
-    let mut v = p.g.vm.mmap_next;
-    loop {
-        if v + len + 4096 > p.g.vm.stack_top - (1 << 30) {
-            return Err(-ENOMEM);
-        }
-        if usable(p, v, len) {
-            break;
-        }
-        v += GRANULE;
-    }
+    let (base, next) = (p.g.vm.mmap_base, p.g.vm.mmap_next);
+    let top = p.g.vm.stack_top - p.g.vm.stack_room.max(1 << 30) - STACK_GAP;
+    let v = if next + len + 4096 <= top && usable(p, next, len) {
+        next
+    } else {
+        // Past the end the search starts again at the bottom, where most is free again. Before, it only
+        // ever went up: a program had the 1 to 2 TiB of its mmap area once, and after that much mapping
+        // and unmapping (hours for a compositor, seconds for four busy threads) every `mmap` was refused
+        // although nothing was mapped (OFFEN-PLAN K-7).
+        let gap = p.space().gap(next, top, len)?;
+        let gap = if gap.is_none() { p.space().gap(base, top, len)? } else { gap };
+        gap.filter(|&v| usable(p, v, len)).ok_or(-ENOMEM)?
+    };
     p.g.vm.mmap_next = v + len + 4096;
     Ok(v)
 }
