@@ -17,12 +17,12 @@ for d in virtio nvme ahci sd ide; do truncate -s 32M "$W/leer-$d.img"; done
 truncate -s 32M "$W/voll.img"; mkfs.vfat "$W/voll.img" >/dev/null
 Q="-device intel-iommu,intremap=off,caching-mode=on,device-iotlb=on"
 V="disable-legacy=on,iommu_platform=on,ats=on"
-D=""
+D="-audiodev none,id=stumm"
 for d in virtio nvme ahci sd ide; do D="$D -drive file=$W/leer-$d.img,if=none,id=l$d,format=raw"; done
 D="$D -drive file=$W/voll.img,if=none,id=voll,format=raw -device virtio-blk-pci,drive=voll,$V"
 D="$D -device virtio-blk-pci,drive=lvirtio,$V -device nvme,drive=lnvme,serial=abbau -device ich9-ahci,id=ab"
-D="$D -device ide-hd,bus=ab.0,drive=lahci -device intel-hda -device hda-duplex -device virtio-gpu-pci,$V"
-D="$D -device sdhci-pci -device sd-card,drive=lsd -device piix3-ide,id=pide -device ide-hd,bus=pide.0,drive=lide -audiodev none,id=stumm -device AC97,audiodev=stumm"
+D="$D -device ide-hd,bus=ab.0,drive=lahci -device intel-hda -device hda-duplex,audiodev=stumm -device virtio-gpu-pci,$V"
+D="$D -device sdhci-pci -device sd-card,drive=lsd -device piix3-ide,id=pide -device ide-hd,bus=pide.0,drive=lide -device AC97,audiodev=stumm"
 i=0; for n in "virtio-net-pci,$V" e1000 rtl8139 vmxnet3; do i=$((i + 1)); D="$D -netdev user,id=a$i -device $n,netdev=a$i"; done
 set --
 T="virtio-blk nvme gen-ahci gen-sdhci gen-ide gen-hda gen-ac97 virtio-net gen-intel-eth gen-rtl8139 vmxnet3 virtio-gpu gen-bochs-vga"
