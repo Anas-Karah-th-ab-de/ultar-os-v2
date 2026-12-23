@@ -52,6 +52,8 @@ pub enum Role {
     Kernel,
     /// The rescue image (`\EFI\ULTAR\RESCUE.EFI`).
     Rescue,
+    /// The `verity.conf` of a system image ([`crate::sign`]): only in certificates, never in a trailer.
+    System,
 }
 
 impl Role {
@@ -59,6 +61,8 @@ impl Role {
         match self {
             Role::Kernel => 1,
             Role::Rescue => 2,
+            // no trailer byte: `from_byte` knows none, so such a trailer is refused as malformed
+            Role::System => 0,
         }
     }
     fn from_byte(b: u8) -> Option<Self> {
@@ -73,20 +77,23 @@ impl Role {
         match self {
             Role::Kernel => kerncert::ROLE_KERNEL,
             Role::Rescue => kerncert::ROLE_RESCUE,
+            Role::System => kerncert::ROLE_SYSTEM,
         }
     }
-    /// The word used by the tools (`kernel`, `rescue`).
+    /// The word used by the tools (`kernel`, `rescue`, `system`).
     pub fn name(self) -> &'static str {
         match self {
             Role::Kernel => "kernel",
             Role::Rescue => "rescue",
+            Role::System => "system",
         }
     }
-    /// The role named `kernel` or `rescue`.
+    /// The role named `kernel`, `rescue` or `system`.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
             "kernel" => Some(Role::Kernel),
             "rescue" => Some(Role::Rescue),
+            "system" => Some(Role::System),
             _ => None,
         }
     }

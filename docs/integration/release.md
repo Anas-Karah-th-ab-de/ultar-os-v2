@@ -54,12 +54,11 @@ and in `release.yml`; `versionen.py --set X.Y.Z` raises the version everywhere a
   subkey whose certificate chains to a root built into the loader (`system/core/ultar-secure/keys/boot-root.ed25519`);
   format and policy in `docs/integration/boot-ab.md` ("Start-image signature", "Certificate"). The release loader
   trusts only those roots (`ULTAR-KENNUNG:LADER=PFLICHT`, `tools/release/check-loader.sh`); `make-vmware.sh` with
-  `INSTALLER_IMG` refuses a laboratory loader. **For now the root is the update key itself**, which also signs
-  directly (it certifies itself): until the ceremony below is done, taking over the release server still gives
-  valid start images (SECURITY-AUDIT B-01 open).
+  `INSTALLER_IMG` refuses a laboratory loader. Since 2026-12-23 the only root is the owner's offline
+  root ("Chain of trust" below); loaders built before know the update key as their root.
 * In the GitHub delivery all online keys (store, system, os, update, the two start-image subkeys, Secure Boot db)
-  are secrets of the protected environment `ultar-release` (AWS KMS optional); the roots are meant to stay offline, but until
-  the owner's ceremony the root of the start chain is the online update key itself (OFFEN-PLAN 7.26, B32) (`delivery.md`, "Keys"; ceremony `tools/release/key-ceremony.sh`).
+  are secrets of the protected environment `ultar-release` (AWS KMS optional); the roots stay offline
+  (start chain: since the owner's ceremony of 2026-12-23, OFFEN-PLAN 7.26, B32; `delivery.md`, "Keys"; `tools/release/key-ceremony.sh`, `wurzel-tresor.sh`).
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).
@@ -77,8 +76,9 @@ Checked at the code on 2026-12-22. "Service" = the owner's signing service with 
 | Launcher, Store | packages, catalogue, list of revoked keys | system and store key (service) | packages of that kind until the key is on a signed revocation list |
 | Data (`/data`) | LUKS2 passphrase or TPM (PCR 0/2/4/7 and PIN), then a mark per sector | the device's own | – |
 
-**Today the root of the start chain is the update key** (SECURITY-AUDIT B-01): whoever has it signs kernels, system
-partitions and updates. The ceremony below takes the kernel and the loader's trust out of its reach. It does **not** make
+**Since 2026-12-23 the root of the start chain is the owner's offline root** (`2aaf28ad…4b30`, made with
+`tools/release/wurzel-tresor.sh`; its secret exists only encrypted with the owner's passphrase). Before, it was the update key
+(SECURITY-AUDIT B-01): whoever had it signed kernels, system partitions and updates. The ceremony took the kernel and the loader's trust out of its reach. It does **not** make
 the update key harmless: that key still signs the system partition and the bundle, and the start subkeys sit in the same
 service. What bounds a takeover of the service after the ceremony is the version range of the certificates, the
 Secure Boot KEK and a new loader from the offline root; devices are then set up again from a medium.
@@ -97,6 +97,8 @@ Secure Boot KEK and a new loader from the offline root; devices are then set up 
 4. Only `boot-root.ed25519` and `boot-kernel.cert`, `boot-rescue.cert` go back online: commit, pull request, green CI.
 5. Delivery `os`; **installed devices are installed again from that medium**: their loader knows only the old root and
    refuses kernels of the new one (`unknown-root`), so an update alone falls back to the old slot. Secure Boot keys stay.
+   Without a second computer: `wurzel-tresor.sh neu|zertifikate|rotation-wurzel` does steps 2–3 with the secret only in a
+   tmpfs of a namespace without a network and keeps it encrypted (weaker than a computer that never had a network).
 6. "Key setup" is not run again (`key-ceremony.sh fresh` refuses while the root is an offline key).
 
 Rehearsed with throw-away keys only: `tools/release/test-wurzel.sh`.

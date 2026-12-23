@@ -85,6 +85,14 @@ package or a driver index can never be taken for an update). Key id: first 8 byt
   cannot bring a revoked key back. At most 64 links are kept; when the chain is full, links not above the
   burned-in serial of the running image are dropped (not earlier, so that a fall-back to an older image still
   finds its way through the chain). Only if none can be dropped is a further rotation refused.
+* **Rotation by the offline root (OFFEN-PLAN 7.34 b, since 2026-12-23).** `/etc/ultar/update-keys/wurzel/*.ed25519` names the root
+  of the start chain. The same document signed by it (domain `"ultar-update-keys-root-v1\n"`) is accepted too: it replaces an
+  update key that was lost or stolen. Links from the first one of the root on are kept in `trust/chain-wurzel` with
+  `state/keyserial-wurzel`, so an older image after a fall-back still opens its own `trust/chain`; what that image accepts
+  meanwhile does not outrank the root's set. A file `wurzel/pflicht` (not shipped) lets **only** the root rotate. A bundle
+  for old and new devices carries both links with the same serial, the old update key's first
+  (`update-rotation-N.uuk`, then `update-rotation-N.wurzel.uuk`); a device that does not know the root refuses a bundle with
+  the root's link alone. Made with `wurzel-tresor.sh rotation-wurzel` / `key-ceremony.sh rotation-wurzel`.
 * Rotations travel inside bundles (§2.4), so they need no server support and work offline.
 * Release side: `publish-update.sh` puts every `update-rotation-*.uuk` of `ULTAR_UPDATE_ROTATIONS` into the bundle
   (`--rotation`); the GitHub delivery does so for the move to its own update key

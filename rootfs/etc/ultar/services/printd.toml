@@ -17,6 +17,8 @@ args = [
 user = 854
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Netz: druckt über IPP
+netz = "an"
 dirs = ["/data/ultar/print"]
 notify = true
 # Runs only while it is needed (docs/architecture/adr-wecken-und-ruhe.md): a call of `print`

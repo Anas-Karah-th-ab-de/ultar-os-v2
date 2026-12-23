@@ -40,6 +40,8 @@ after = ["bus", "launcher"]
 # System call filter of the Ultar kernel (S4): profile cell – app and the four calls that
 # builds the cells of foreign packages: unshare, pivot_root, mount, umount2 (OFFEN-PLAN 7.13); every cell narrows it to app.
 syscalls = "cell"
+# Netz: die Zellen fremder Programme erben seinen Stand
+netz = "an"
 restart = "always"
 
 [cgroup]

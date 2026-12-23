@@ -209,12 +209,17 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      (`Plan::integrity`), an HMAC-SHA256 mark (16 bytes) per 512-byte sector over the sector number and the
      ciphertext, with a key derived from the master key (`system/core/ultar-integritaet`). Layout behind the LUKS2
      metadata: sector 0 a head (`ULTINT01`, usable sectors, HMAC), then groups of 16 data sectors and one mark sector
-     with two marks per data sector (new and previous): a write puts the mark sector first, then the data, so a power
-     cut in between leaves the old data readable without a journal (there is no flush between the two: a disk with a
-     volatile write cache may swap them, then a sector not yet confirmed by `fsync` is unreadable, never silently wrong);
+     with two marks per data sector (new and previous). **Power cut (since 2026-12-23, OFFEN-PLAN 7.34 c):** a disk with a
+     volatile write cache may make any selection of what it got since the last flush durable, in any order, so the write
+     path (`ultar-integritaet/src/schreiben.rs`) keeps one rule: every version of a sector that can be on the medium
+     fits every version of its entry that can be there. Written over: marks (new, previous), **flush**, data. Never
+     written (entry of zeros, reads as zeros): data, **flush**, mark. Written over twice without a flush in between: one
+     more flush first. After opening, a group is read and its valid mark found out before it is first written over, so
+     any number of cuts in a row is fine too. The format did not change; an older kernel reads such a partition and the
+     other way round. Before, there was no flush (sectors became unreadable, never silently wrong);
      since head version 2 (2026-12-22) the tweak of a data sector lies outside every segment without checksums, so the
      ciphertext reads only together with its head and marks (version 1, laboratory images of 21/22 December, is still read);
-     data and marks of up to 15 groups are read with one command, writes stay mark, then data, per group; 1/17 ≈ 5.9 % of the space. The kernel
+     data and marks of up to 15 groups are read with one command, a write goes out in two passes with one flush between them; 1/17 ≈ 5.9 % of the space. The kernel
      (`crypt.rs`) finds the head when `/data` is opened (TPM or passphrase), checks every mark before decrypting,
      refuses a changed sector with `EIO`, logs `[integritaet] /data: Block N veraendert` and counts it in
      `/proc/ultar/integritaet`; a head that does not verify keeps `/data` closed (`EKEYREJECTED`). The installer
@@ -222,15 +227,31 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      size through them; `ultar-luks format --pruefsumme` and `decrypt` do the same on the host. Limits: Linux
      `cryptsetup` still opens the header with the recovery key, but the data segment is not a plain dm-crypt
      volume any more (`ultar-luks decrypt` reads it); resetting a sector by exactly one write, resetting the whole
-     partition, or emptying a mark entry (the sector then reads as zeros) is not detected; two power cuts between
-     mark and data of the same sector make it unreadable (false alarm, never silent). Older installations without the
-     head stay as they are. Tests: `ultar-integritaet` (15, with power cut and replay), `ultar-luks` `pruefsumme`,
+     partition, or emptying a mark entry (the sector then reads as zeros) is not detected. Older installations without the
+     head stay as they are. Tests: `ultar-integritaet` (21; `tests/stromausfall.rs` cuts before every single command and checks every pair of
+     versions of data and mark sector, counter-check with the old order), `tools/kern-test/stromausfall.sh` (QEMU, below), `ultar-luks` `pruefsumme`,
      installer `tests/integritaet.rs` and `tests/grow.rs`, `tools/kern-test/crypt-data.sh` part 4 (QEMU: head found,
      a changed block refused and counted, throughput with and without; green on 2026-12-21 under QEMU/KVM on the
      build server: block 12946 refused and counted; 32 MiB written with `fsync` 6.90 s with / 5.66 s without (+22 %),
      read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device; runs under KVM
      on 2026-12-22, 32 MiB, before the reads in one piece: written 1.22 s / 0.65 s (+88 %), read 0.94 s / 0.69 s
-     (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely; not measured since).
+     (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely).
+     **Cost (OFFEN-PLAN 7.34 d), `tools/kern-test/schreibtempo.sh`,** QEMU/KVM on the build server 2026-12-23, NVMe device,
+     `cache=none` (a flush is a real one of the host's SSD, about 2 ms), median of 3 runs, not measured on a device:
+
+     | Work on `/data` | without marks | marks, no flush (before 7.34 c) | marks with flush (now) |
+     |---|---|---|---|
+     | 64 MiB new, written and `fsync` | 37 MiB/s | 26 MiB/s | 23 MiB/s |
+     | the same file written over | 21–23 MiB/s | 16 MiB/s | 14 MiB/s |
+     | new file of 4 KiB with `fsync` | 7.6 ms | 10.7 ms | 33.5 ms |
+     | 4 KiB at a random place of a 1-MiB file, `fsync` | 26.5 ms | 44.6 ms | 51.4 ms |
+     | 64 MiB read cold | 39 MiB/s | 43 MiB/s | 39 MiB/s |
+
+     The small file pays one flush per metadata block (bitmap, descriptor, superblock, inode, directory …). Collecting them under
+     one flush would bring it back to about 11 ms and is deliberately **not** done: the kernel writes ext4 without a journal,
+     and the flush per write is what keeps those blocks in order on the medium. `stromausfall.sh` over 60 states each: before,
+     41 with an unreadable sector; now none, only leftovers `e2fsck` clears (blocks taken without an owner,
+     counters), or a superblock cut between its two sectors, which the kernel opens as it is.
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.

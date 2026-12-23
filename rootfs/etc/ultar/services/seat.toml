@@ -18,6 +18,8 @@ args = [
 user = 848
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 # right device_nodes: group and mode of the seat nodes below /dev (root:seat 0660) and
 #   announcing an input node again; no file, no other tree, never to its own gain
 rights = ["device_nodes"]

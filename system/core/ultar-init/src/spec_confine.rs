@@ -42,5 +42,6 @@ pub(super) fn confinement(confine: ConfineFile) -> Result<Confinement, SpecError
                 ultar_sys::sysfilter::Profil::aus_wort(word).ok_or(SpecError::Bound("syscalls"))?,
             ),
         },
+        netz: confine.netz,
     })
 }

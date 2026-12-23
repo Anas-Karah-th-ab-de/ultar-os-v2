@@ -117,13 +117,16 @@ if not roots or len(roots) != len(entries):
 online = {}
 for d in ("rootfs/etc/ultar/update-keys", "rootfs/etc/ultar/trusted-keys", "tools/release/keys"):
     for f in sorted(pathlib.Path(d).rglob("*")):
-        if f.is_file():
+        # update-keys/wurzel names the offline root for the updater (checked below), not an online key
+        if f.is_file() and f.parent != pathlib.Path("rootfs/etc/ultar/update-keys/wurzel"):
             online.update((k, f) for k in keys(f))
 release = pathlib.Path("tools/release/keys")
 signers = release / "ultar-allowed-signers"
 for m in re.finditer(r"ssh-ed25519 ([A-Za-z0-9+/=]+)", signers.read_text(encoding="utf-8")):
     online[base64.b64decode(m[1])[-32:].hex()] = signers
 certs = [release / "boot-kernel.cert", release / "boot-rescue.cert"]
+# the subkey of the system partition's signature, once there is one (OFFEN-PLAN 7.34 b)
+certs += [c for c in [release / "verity.cert"] if c.exists()]
 for c in certs:
     data = c.read_bytes()
     if len(data) != 128 or data[:4] != b"UKC1":
@@ -135,6 +138,10 @@ for r in roots:
 for c in certs:
     if c.read_bytes()[56:64] not in [key_id(r) for r in roots]:
         sys.exit(f"{c} stammt nicht von der Wurzel (key-ceremony.sh zertifikate)")
+for f in sorted(pathlib.Path("rootfs/etc/ultar/update-keys/wurzel").glob("*.ed25519")):
+    for k in keys(f) or [""]:
+        if k not in roots:
+            sys.exit(f"{f} nennt eine andere Wurzel als boot-root.ed25519")
 print("Wurzel", " ".join(roots), "ist kein Online-Schlüssel, Unterschlüssel von ihr zertifiziert")
 PY
 }

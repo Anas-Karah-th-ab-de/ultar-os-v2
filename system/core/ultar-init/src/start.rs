@@ -232,6 +232,8 @@ pub fn start(spec: &ServiceSpec, env: &Environment, now: Instant) -> Result<Run,
         devices: confinement.devices.filter(|_| env.kernel_rights),
         // the system call filter exists on the Ultar kernel only (the kernel with rights)
         syscalls: confinement.syscalls.filter(|_| env.kernel_rights),
+        // the network lock too: Ultar kernel only
+        net_off: env.kernel_rights && confinement.netz == Some(crate::spec::Netz::Aus),
         group_dir: group.as_ref().map(|prepared| prepared.dir.clone()),
         workdir: spec.program.workdir.clone(),
         console: spec.program.console,

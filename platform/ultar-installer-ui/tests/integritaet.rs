@@ -32,6 +32,9 @@ impl Platte for Seg<'_> {
             .write_all_at(b, self.1 + s * 512)
             .map_err(|_| ultar_integritaet::Plattenfehler)
     }
+    fn sichern(&mut self) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Ok(())
+    }
 }
 
 /// Installs `src` onto `tgt` encrypted with a passphrase; the plan as written.

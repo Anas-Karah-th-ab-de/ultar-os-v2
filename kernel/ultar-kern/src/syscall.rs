@@ -3546,6 +3546,9 @@ fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     if domain != 2 {
         return -97;
     }
+    if let Err(e) = crate::isolation::net::may_open() {
+        return e;
+    }
     // IPPROTO_ICMP: echo sockets for `ping` – datagram for everyone, raw only for root (`socket/icmp.rs`)
     let made = match (typ & 0xf, proto) {
         (2 | 3, 1) => crate::socket::icmp_socket(typ & 0xf == 3),

@@ -11,6 +11,8 @@ args = [
 user = 803
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app, belegt mit init-e2e.sh und launcher-e2e.sh
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 dirs = ["/data/ultar/settings"]
 notify = true
 after = ["bus"]

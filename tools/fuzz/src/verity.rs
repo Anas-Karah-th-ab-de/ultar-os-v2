@@ -130,6 +130,7 @@ fn decide(image: &[u8], header: Option<&[u8]>) -> Decision {
         record_root: Some(base().conf.root).filter(|_| header.is_none()),
         floor: Ok(0),
         keys: &keys,
+        roots: &keys,
     };
     policy::decide(&facts)
 }
@@ -173,6 +174,7 @@ fn start_image(region: &[u8]) {
     let _ = floor::decode(region);
     let _ = sign::body(region);
     let _ = sign::verify(region, region, &roots);
+    let _ = sign::verify_any(region, region, &roots, &roots);
 }
 
 /// See the module documentation.
