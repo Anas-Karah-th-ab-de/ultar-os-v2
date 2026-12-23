@@ -379,7 +379,10 @@ def runtime_components():
     if "--baurechner" in sys.argv:
         comps, missing, found = laufzeit_sbom.debian_components("/", "baurechner", laufzeit_sbom.BAURECHNER)
         out, bad = out + comps, bad + missing
-        bad += [f"baurechner: {n} nicht installiert" for n in ("libc6-dev", "busybox-static") if n not in found]
+        # the image gets BusyBox only when this computer has a static one (scripts/static-busybox.sh, make-vmware.sh)
+        static = subprocess.run(["bash", "scripts/static-busybox.sh"], cwd=ROOT, check=True, capture_output=True, text=True).stdout
+        need = ["libc6-dev"] + (["busybox-static"] if static.strip() else [])
+        bad += [f"baurechner: {n} nicht installiert" for n in need if n not in found]
     for tree in arguments("--bereich"):
         comps, missing, _ = laufzeit_sbom.debian_components(tree, tree.name)
         out, bad = out + comps, bad + missing

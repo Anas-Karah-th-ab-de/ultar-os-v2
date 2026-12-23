@@ -184,7 +184,8 @@ def collect(to, kind, opts, keep):
 
     if kind in ("os", "update", "apps"):
         host = {"libc6-dev": "GNU C Library, statisch in den Programmen (LGPL-2.1-or-later)"}
-        if kind != "apps":
+        static = subprocess.run(["bash", str(ROOT / "scripts/static-busybox.sh")], check=True, capture_output=True, text=True).stdout
+        if kind != "apps" and static.strip():   # else make-vmware.sh had none to put into the image
             host["busybox-static"] = "BusyBox, /bin/busybox (GPL-2.0-only)"
         for name, (src, version) in installed(host).items():
             fetch(f"ubuntu/{src}_{version.replace(':', '%3a')}", lambda d, s=src, v=version: debian_source(s, v, d))
