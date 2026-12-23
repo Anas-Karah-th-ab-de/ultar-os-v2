@@ -216,9 +216,9 @@ def ring(name, number, colour, answer):
         # the band: its ground over the top of the lock screen, with the button in its colour
         if s and len(spots(s, RAISED)) > s[0] * s[1] * 3 // 10 // 4 // 2:
             button = spots(s, colour, 6)
-            if len(button) > 40:
+            if len(button) > 16:  # "Decline" is not filled: only its text has the colour
                 break
-    if len(button) <= 40:
+    if len(button) <= 16:
         return "no call band over the lock screen"
     xs, ys = sorted(x for x, _ in button), sorted(y for _, y in button)
     print(f"screen {name}: band, button at {xs[len(xs) // 2]},{ys[len(ys) // 2]}")
