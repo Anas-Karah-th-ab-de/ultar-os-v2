@@ -6,7 +6,7 @@
 #   Port, der nur für einen anderen Benutzer offen ist), der Kern darf nicht abstürzen.
 # Phase 2 (Port 8080 für alle geöffnet): echte Verbindung geht, SYN-Flut auf den offenen Port, blind eingeschleuste
 #   RSTs, 3000 halboffene Verbindungen mit RST (nmap -sS, N-12) → der Dienst bleibt erreichbar, keine Verbindung
-#   bleibt als CLOSE zurück. Danach: Speicher stabil, Kern antwortet.
+#   bleibt als CLOSE zurück. TCP und UDP mit falscher Prüfsumme kommen nicht an, mit richtiger schon. Danach: Speicher stabil, Kern antwortet.
 #   tools/kern-test/angriff-test.sh   (als root oder mit sudo ohne Passwort: Brücke, tap und Namensraum des
 #   Angreifers; QEMU selbst läuft als der Aufrufer). IMG=<ESP-Abbild> (sonst baut scripts/build-kern.sh eins).
 #   Urteil: „ANGRIFF: ALLES OK“; ci.sh ruft es auf (ANGRIFF=0 überspringt es). Dauer etwa 4 Minuten.
@@ -59,6 +59,7 @@ grep -aq "^PHASE2" $T/qemu.txt && echo "WARNUNG: Phase 1 dauerte zu lange" > $T/
 for i in $(seq 300); do grep -aq "^PHASE2" $T/qemu.txt && break; sleep 1; done
 sleep 1
 A hallo 10.79.0.2 8080 8 > $T/hallo2.json
+A summen 10.79.0.2 e0 8080 8082 > $T/summen.json
 # before the SYN flood: its half-open connections (from senders that never answer) fill the 64 places per port for
 # minutes, and then the kernel answers statelessly (cookie) – the half-open connections ended by RST need the places
 A synrst 10.79.0.2 e0 3000 8080 > $T/synrst.json
@@ -89,10 +90,14 @@ c "3000 blind eingeschleuste RST trennen die Verbindung nicht" "grep -q '\"hallo
 c "3000 halboffene Verbindungen mit RST (wie nmap -sS): keine bleibt zurück, Dienst erreichbar" "grep -q '\"hallo\"' $T/hallo4.json && [ \"\$(grep -a '^TCP-GESCHLOSSEN' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -lt 16 ]"
 c "300 halboffene Verbindungen mit Daten, FIN und falscher Bestätigung: keine bleibt in CLOSE-WAIT" "grep -q gesendet $T/halbfin.json && [ \"\$(grep -a '^TCP-WARTEND' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -lt 16 ]"
 c "unmögliche Absender (0.0.0.0:0, Rundruf, das Ziel selbst) und Bruchstücke erreichen den geschlossenen UDP-Port nicht" "grep -q gesendet $T/absender.json && ! grep -aq UDP-ANGEKOMMEN $T/qemu.txt"
+c "TCP mit falscher Prüfsumme (auch 0) bleibt ohne Antwort, mit richtiger kommt die SYN-ACK" "[ \"\$(j $T/summen.json 'd[\"syn_falsch\"],d[\"syn_null\"],d[\"syn_richtig\"]')\" = 'False False True' ]"
+c "UDP mit falscher Prüfsumme oder Länge verworfen, mit richtiger und ohne (0) angekommen" "[ \"\$(grep -a '^SUMMEN-ANGEKOMMEN' $T/qemu.txt | tr -d '\r' | awk '{print \$2}' | sort | xargs)\" = 'ohne richtig' ]"
+c "beschädigte Pakete werden gezählt" "[ \"\$(grep -a '^beschaedigt' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -ge 6 ]"
 c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]')\" = '[8080]' ]"
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"
 c "Kern lebt und antwortet" "grep -aq KERN-42-LEBT $T/qemu.txt"
+cat $T/summen.json; grep -a "beschaedigt" $T/qemu.txt | tail -1
 grep -a "verworfen" $T/qemu.txt | tail -1; grep -a "^TCP-GESCHLOSSEN" $T/qemu.txt | tail -1
 cat $T/zeiten.txt
 echo "$ok bestanden, $fehl fehlgeschlagen"

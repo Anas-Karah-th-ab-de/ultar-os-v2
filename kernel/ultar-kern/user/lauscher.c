@@ -1,5 +1,6 @@
 // Testdienst für den Angriffstest (tools/kern-test/angriff-test.sh): TCP 8080 und UDP 8081 antworten „hallo“
-// (nur erreichbar, wenn die Brandmauer es erlaubt).
+// (nur erreichbar, wenn die Brandmauer es erlaubt); UDP 8082 (offen ab PHASE2) nennt jedes Datagramm, das ankommt:
+// „SUMMEN-ANGEKOMMEN <Text>“ (angriff.py summen).
 //   lauscher                  nur der Dienst
 //   lauscher <p1> <p2>        die ganze Gastseite des Angriffstests: Port 8080 nur für Benutzer 4242 öffnen (der
 //                             Dienst läuft als root und bleibt dadurch unsichtbar), Dienst starten; nach <p1> s 8080
@@ -17,18 +18,21 @@
 #include <signal.h>
 
 static int serve(void) {
-  int t = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0), on = 1;
+  int t = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0), w = socket(AF_INET, SOCK_DGRAM, 0), on = 1;
   setsockopt(t, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
   struct sockaddr_in a = {AF_INET, htons(8080), {0}};
   if (bind(t, (void *)&a, sizeof a) || listen(t, 16)) { perror("tcp"); return 1; }
   a.sin_port = htons(8081);
   if (bind(u, (void *)&a, sizeof a)) { perror("udp"); return 1; }
+  a.sin_port = htons(8082);
+  if (bind(w, (void *)&a, sizeof a)) { perror("udp 8082"); return 1; }
   printf("LAUSCHER BEREIT tcp 8080 udp 8081\n"); fflush(stdout);
   signal(SIGCHLD, SIG_IGN);
   int n = 0;
   for (;;) {
-    struct pollfd p[2] = {{t, POLLIN, 0}, {u, POLLIN, 0}};
-    if (poll(p, 2, -1) <= 0) continue;
+    struct pollfd p[3] = {{t, POLLIN, 0}, {u, POLLIN, 0}, {w, POLLIN, 0}};
+    if (poll(p, 3, -1) <= 0) continue;
+    if (p[2].revents & POLLIN) { char b[64]; int k = recv(w, b, sizeof b - 1, 0); if (k >= 0) { b[k] = 0; printf("SUMMEN-ANGEKOMMEN %s\n", b); fflush(stdout); } }
     if (p[0].revents & POLLIN) { int c = accept(t, 0, 0); if (c >= 0) { if (fork() == 0) { sleep(2); write(c, "hallo\n", 6); _exit(0); } close(c); n++; } }
     if (p[1].revents & POLLIN) { char b[512]; struct sockaddr_in v; socklen_t l = sizeof v;
       int k = recvfrom(u, b, sizeof b, 0, (void *)&v, &l); if (k >= 0) { printf("UDP-ANGEKOMMEN %d\n", k); fflush(stdout); } if (k >= 0) sendto(u, "hallo\n", 6, 0, (void *)&v, l); }
@@ -75,7 +79,7 @@ int main(int argc, char **argv) {
   pid_t d = fork();
   if (d == 0) _exit(serve());
   sleep(p1);
-  rule("offen 8080\n");
+  rule("offen 8080\noffen udp 8082\n");
   printf("PHASE2\n"); fflush(stdout);
   sleep(p2);
   show("/proc/meminfo", 2);

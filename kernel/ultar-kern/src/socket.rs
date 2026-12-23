@@ -17,6 +17,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::sync::atomic::{AtomicU64, Ordering};
 use spin::Mutex;
+use ultar_tcp::checksum;
 use ultar_tcp::congestion::{Act, Congestion};
 use ultar_tcp::window::{self as tcpwin, Scale};
 use ultar_tcp::MSS;
@@ -549,16 +550,6 @@ fn ask_arp(nic: usize, my: [u8; 6], ip: [u8; 4], hop: [u8; 4], now: u64) {
     }
 }
 
-fn tcp_csum(src: [u8; 4], dst: [u8; 4], seg: &[u8]) -> u16 {
-    let mut ph = Vec::with_capacity(12 + seg.len());
-    ph.extend_from_slice(&src);
-    ph.extend_from_slice(&dst);
-    ph.extend_from_slice(&[0, 6]);
-    ph.extend_from_slice(&(seg.len() as u16).to_be_bytes());
-    ph.extend_from_slice(seg);
-    csum(&ph)
-}
-
 const FIN: u8 = 1;
 const SYN: u8 = 2;
 const RST: u8 = 4;
@@ -590,7 +581,7 @@ fn tcp_out(s: &Sock, seq: u32, flags: u8, data: &[u8]) {
     } else {
         src_for(s.rip)
     };
-    let c = tcp_csum(src, s.rip, &t);
+    let c = checksum::tcp(src, s.rip, &t);
     t[16..18].copy_from_slice(&c.to_be_bytes());
     send_ip_from(s.ns, src, s.rip, 6, &t);
 }
@@ -709,10 +700,13 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
         }
         // an echo reply: only to the ping sockets that sent the request (`socket/icmp.rs`)
         1 if body.len() >= 8 && body[0] == 0 && body[1] == 0 => icmp::reply_in(ns, src, &ip[..tot], body),
-        17 if body.len() >= 8 => {
+        17 => {
+            let Some(body) = checksum::udp(src, dst, body) else {
+                crate::firewall::beschaedigt();
+                return;
+            };
             let sp = u16::from_be_bytes([body[0], body[1]]);
             let dp = u16::from_be_bytes([body[2], body[3]]);
-            let len = (u16::from_be_bytes([body[4], body[5]]) as usize).clamp(8, body.len());
             if !crate::verbund::erlaubt(17, sp, dp) {
                 return;
             }
@@ -727,10 +721,10 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
                 }
                 // bounded in count and bytes; charged to the socket's owner, dropped if that group gets no memory
                 let waiting: usize = s.dgrams.iter().map(|d| d.2.len()).sum();
-                if s.dgrams.len() < 256 && waiting + (len - 8) <= MAX_RX {
+                if s.dgrams.len() < 256 && waiting + (body.len() - 8) <= MAX_RX {
                     let owner = s.owner;
                     let dgrams = &mut s.dgrams;
-                    let stored = crate::heap::scope(owner, || match crate::mem::try_copy(&body[8..len]) {
+                    let stored = crate::heap::scope(owner, || match crate::mem::try_copy(&body[8..]) {
                         Some(d) if crate::heap::fallible(|| dgrams.try_reserve(1)).is_ok() => {
                             dgrams.push_back((src, sp, d));
                             true
@@ -743,10 +737,15 @@ fn handle_on(ns: u64, nic: Option<usize>, f: &[u8]) {
                 }
             } else if dp == crate::verbund::UDP_PORT && ns == netns::HOST {
                 drop(ss);
-                crate::verbund::meldung(src, &body[8..len]);
+                crate::verbund::meldung(src, &body[8..]);
             }
         }
         6 if body.len() >= 20 => {
+            // (a segment of the loopback never left this memory)
+            if nic.is_some() && !checksum::tcp_ok(src, dst, body) {
+                crate::firewall::beschaedigt();
+                return;
+            }
             let (sp, dp) = (u16::from_be_bytes([body[0], body[1]]), u16::from_be_bytes([body[2], body[3]]));
             if crate::verbund::erlaubt(6, sp, dp) {
                 tcp_in(ns, src, dst, body)

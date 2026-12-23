@@ -23,6 +23,8 @@ use ultar_firewall::{Regeln, TCP, UDP};
 static REGELN: Mutex<Regeln> = Mutex::new(Regeln::new());
 pub static PING: AtomicBool = AtomicBool::new(false);
 pub static VERWORFEN: AtomicU64 = AtomicU64::new(0);
+/// Pakete von einer Netzkarte mit falscher TCP- oder UDP-Prüfsumme (oder einer UDP-Länge, die nicht passt)
+static BESCHAEDIGT: AtomicU64 = AtomicU64::new(0);
 /// ausgehende Verbindungen und Datagramme, die eine Sperre traf
 pub static GESPERRT: AtomicU64 = AtomicU64::new(0);
 
@@ -62,6 +64,11 @@ pub fn verworfen() {
     VERWORFEN.fetch_add(1, Ordering::Relaxed);
 }
 
+/// ein eingegangenes Paket war beschädigt und wurde verworfen
+pub fn beschaedigt() {
+    BESCHAEDIGT.fetch_add(1, Ordering::Relaxed);
+}
+
 /// Befehl ausführen: „offen 22“, „offen udp 53“, „offen 47810 nutzer 833“, „zu 22“, „sperre tcp 25“,
 /// „sperre ziel 10.0.0.0/8“, „entsperre …“, „ping an|aus“; leer: den Satz zeigen
 pub fn befehl(z: &str) -> Result<String, String> {
@@ -81,7 +88,7 @@ pub fn text() -> String {
     if crate::verbund::aktiv() {
         s += &alloc::format!("offen verbund udp {} tcp {}\n", crate::verbund::UDP_PORT, crate::verbund::TCP_PORT);
     }
-    s += &alloc::format!("verworfen {}\ngesperrt {}\n", VERWORFEN.load(Ordering::Relaxed), GESPERRT.load(Ordering::Relaxed));
+    s += &alloc::format!("verworfen {}\ngesperrt {}\nbeschaedigt {}\n", VERWORFEN.load(Ordering::Relaxed), GESPERRT.load(Ordering::Relaxed), BESCHAEDIGT.load(Ordering::Relaxed));
     s
 }
 
