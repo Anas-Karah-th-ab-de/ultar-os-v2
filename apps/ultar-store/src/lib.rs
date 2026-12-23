@@ -47,6 +47,7 @@ pub mod source;
 #[cfg(feature = "bus")]
 pub mod space;
 pub mod state;
+pub mod sticks;
 pub mod update;
 pub mod versions;
 pub mod view;

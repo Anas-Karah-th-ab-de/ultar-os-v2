@@ -77,7 +77,7 @@ fn area_dir(name: &str) -> PathBuf {
 /// Where sticks are looked for: `ULTAR_MEDIA_DIR`, else the drives as the cell shows them
 /// (the host's `/media` is not in it: until 23.12.2026 no stick was ever found there).
 #[cfg(feature = "bus")]
-fn media_dir() -> PathBuf {
+pub fn media_dir() -> PathBuf {
     std::env::var_os("ULTAR_MEDIA_DIR").map_or_else(|| area_dir("removable"), PathBuf::from)
 }
 

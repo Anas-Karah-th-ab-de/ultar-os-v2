@@ -998,10 +998,11 @@ PROBE = "probe.tool"
 STICKS = ["gut", "neu", "fremd", "falsch"]  # made by tools/kern-test/laden-sticks.sh
 
 
-def stick(m, name):
+def stick(m, name, page_open=False):
     """The stick `name` is plugged in beside those before; the Store takes the catalogue on it."""
     plug(m, name)
-    m.click_text("laden-bereich", "Offline sources")
+    if not page_open:  # (an open page notices the stick by itself)
+        m.click_text("laden-bereich", "Offline sources")
     m.pump(12)  # the page lists what the kernel mounted; the newest stick stands last
     m.scroll(10)
     m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 60)
@@ -1083,7 +1084,7 @@ def shop_refused(m):
     plug(m, "fremd")
     m.click_text("laden-bereich", "Offline sources")
     m.says("laden-fremd", ["Signature check failed"], 60)
-    stick(m, "falsch")
+    stick(m, "falsch", page_open=True)
     m.click_text("laden-bereich", "Updates")
     m.says("laden-updates", ["1.2.0"], 60)
     m.click_word("laden-aktualisieren", "Update")
