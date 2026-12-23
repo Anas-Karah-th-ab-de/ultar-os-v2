@@ -58,10 +58,9 @@ def pruefen(a):
     ziel, stick = g.waechter(z, stick=True)
     tpm = g.tpm_lesen()
     # Rollback-Falle (docs/STAND.md 1.1m): ein Paket unter der Untergrenze startet nach dem Löschen nie
-    grenzen = [a.untergrenze, tpm["untergrenze"] or 0, g.kernfassung(ziel, "ultar-kernel-a") or 0 if
-               (g.slottabelle(ziel) or {}).get("a") == 3 and g.gpt(ziel).get("ultar-kernel-a") else 0]
-    if g.gpt(ziel).get("ultar-kernel-b") and (g.slottabelle(ziel) or {}).get("b") == 3:
-        grenzen.append(g.kernfassung(ziel, "ultar-kernel-b") or 0)
+    tabelle = g.slottabelle(ziel) or {"a": 3, "b": 3}  # ohne lesbare Tabelle zählen beide Kerne
+    grenzen = [a.untergrenze, tpm["untergrenze"] or 0]
+    grenzen += [g.kernfassung(ziel, f"ultar-kernel-{s}") or 0 for s in "ab" if tabelle[s] == 3]
     if p["fassung"] < max(grenzen):
         raise Abbruch(f"Paket hat Fassung {p['fassung']}, das Gerät verlangt mindestens {max(grenzen)} "
                       "(Untergrenze des Laders): es würde nach der Installation nicht starten")
@@ -217,6 +216,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except (Abbruch, OSError) as e:
+    except (Abbruch, OSError, KeyError, ValueError) as e:
         protokoll(f"ABBRUCH: {e}")
         sys.exit(1)

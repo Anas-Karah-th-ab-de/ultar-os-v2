@@ -161,6 +161,6 @@ if __name__ == "__main__":
             print(__doc__)
             sys.exit(2)
         sys.exit(werte(sys.argv[1]))
-    except (Abbruch, OSError) as e:
+    except (Abbruch, OSError, KeyError, ValueError) as e:
         protokoll(f"ABBRUCH: {e}")
         sys.exit(1)

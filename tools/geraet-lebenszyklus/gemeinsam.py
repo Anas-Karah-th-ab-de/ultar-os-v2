@@ -184,7 +184,7 @@ def zum_schreiben(pfad):
 def schreibe_teil(z, name, versatz, daten):
     """Schreibt in EINE Partition der Zielplatte; der Wächter läuft unmittelbar davor."""
     ziel, _ = waechter(z)
-    (at, n, _), = gpt(ziel)[name]
+    at, n, _ = teil(ziel, name) or (0, 0, 0)
     if versatz < 0 or versatz + len(daten) > n:
         raise Abbruch(f"{name}: außerhalb der Partition")
     with zum_schreiben(ziel) as f:
@@ -193,8 +193,16 @@ def schreibe_teil(z, name, versatz, daten):
         os.fsync(f.fileno())
 
 
+def teil(pfad, name):
+    """(Byte-Anfang, Bytes, Nummer) der einen Partition `name`; None, wenn es sie nicht genau einmal gibt."""
+    funde = gpt(pfad).get(name, [])
+    return funde[0] if len(funde) == 1 else None
+
+
 def lies_teil(pfad, name, versatz, n):
-    (at, _, _), = gpt(pfad)[name]
+    if not teil(pfad, name):
+        raise Abbruch(f"{pfad}: keine (eindeutige) Partition {name}")
+    at = teil(pfad, name)[0]
     with open(pfad, "rb") as f:
         f.seek(at + versatz)
         return f.read(n)
@@ -204,7 +212,9 @@ def fat(z, *werkzeug, stick=False):
     """mtools auf ULTAR-EFI der Zielplatte (oder ULTAR-PRUEF/ULTAR-INSTALL des Sticks: `stick` = Name)."""
     ziel, stickpfad = waechter(z, stick=bool(stick))
     pfad, name = (stickpfad, stick) if stick else (ziel, "ULTAR-EFI")
-    (at, _, _), = gpt(pfad)[name]
+    if not teil(pfad, name):
+        raise Abbruch(f"{pfad}: keine Partition {name}")
+    at = teil(pfad, name)[0]
     return lauf(werkzeug[0], "-i", f"{pfad}@@{at}", *werkzeug[1:])
 
 
@@ -212,7 +222,9 @@ def fat(z, *werkzeug, stick=False):
 
 def kernfassung(pfad, name):
     """Rollback-Nummer im Startbild-Trailer (UKS2) hinter dem Kern der Partition; None ohne."""
-    (at, n, _), = gpt(pfad)[name]
+    if not teil(pfad, name):
+        return None
+    at, n, _ = teil(pfad, name)
     with open(pfad, "rb") as f:
         f.seek(at)
         k = f.read(65536)
@@ -241,6 +253,8 @@ def kernfassung(pfad, name):
 
 def slottabelle(pfad):
     beste = None
+    if not teil(pfad, "ULTAR-BOOTCTL"):
+        return None
     for v in (0, 32768):
         t = lies_teil(pfad, "ULTAR-BOOTCTL", v, 64)
         if t[:5] == b"USLT\x01" and zlib.crc32(t[:60]) == struct.unpack_from("<I", t, 60)[0]:
