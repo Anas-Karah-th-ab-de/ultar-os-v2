@@ -9,7 +9,7 @@ use crate::action::Out;
 use crate::app::App;
 use crate::dialogs::{Ask, Purpose, Then};
 use crate::picture::{is_jpeg, is_png, jpeg_size, png_size};
-use crate::state::{write_replacing, DocError};
+use crate::state::{write_replacing, Doc, DocError};
 use crate::{place, recovery};
 use ultar_office::doc::Picture;
 use ultar_ui::ui::UiError;
