@@ -310,3 +310,40 @@ fn a_nearly_full_disk_goes_on() {
     linux_finds_it_whole(&img).unwrap();
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A stick prepared by hand: a journal in use with bytes changed at random – opening it ends with an
+/// answer, never a panic or a loop, and what follows (reading, writing) too.
+#[test]
+fn a_damaged_journal_never_stops_the_kernel() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("hostile");
+    let mut dice = Dice(0xFEED_F00D_1234);
+    for opts in [["-O", "^metadata_csum,^64bit"], ["-O", "metadata_csum"]] {
+        let img = mkfs(&dir, &[opts[0], opts[1], "-b", "1024"], "12M", None);
+        set_disk(std::fs::read(&img).unwrap());
+        let fs = Ext4::probe(0, 0).unwrap();
+        assert!(fs.open_rw());
+        work(&fs, 9);
+        let (state, places) = (disk(), fs.journal_places());
+        drop(fs);
+        for round in 0..200 {
+            let mut bad = state.clone();
+            for _ in 0..1 + dice.below(30) {
+                // half of the bytes in the first blocks: superblock and descriptors
+                let near = if dice.below(2) == 0 { 4 } else { 200 };
+                let block = places + dice.below(near) as u64;
+                let at = block as usize * 1024 + dice.below(if near == 4 { 64 } else { 1024 });
+                bad[at] = [0, 1, 0xFF, dice.below(256) as u8][dice.below(4)];
+            }
+            set_disk(bad);
+            let Some(fs) = Ext4::probe(0, 0) else { continue };
+            if fs.open_rw() {
+                let _ = fs.write_file("danach", &content(round));
+                let _ = fs.unlink("ordner/f1");
+                let _ = fs.settle();
+            }
+            let _ = fs.lookup("ordner/f2").map(|(_, n)| fs.read(&n, 1 << 20));
+        }
+    }
+    let _ = std::fs::remove_dir_all(dir);
+}

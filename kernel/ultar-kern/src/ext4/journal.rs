@@ -32,6 +32,9 @@ const RECOVER: u64 = 4;
 const WAITING_MAX: usize = 4 << 20;
 /// Most runs of blocks given back that wait (a search for free blocks walks them).
 const HELD_MAX: usize = 4096;
+/// Most blocks of a journal that is used (Linux makes at most 1 GiB): on a prepared stick every block of it
+/// may be the same one, read again and again.
+const JOURNAL_MAX: u64 = 1 << 18;
 /// Without a change for this long the journal is emptied.
 const IDLE_MS: u64 = 2000;
 /// Bytes written at once.
@@ -128,6 +131,9 @@ impl Ext4 {
         }
         let Some(runs) = self.journal_runs(le32(&sb, 0xE0)) else { return none("journal inode") };
         let blocks: u64 = runs.iter().map(|r| r.1).sum();
+        if blocks > JOURNAL_MAX {
+            return none("journal size");
+        }
         let raw = self.read_blocks(runs[0].0, 1).ok_or(READ_FAILED)?;
         let Some(mut sup) = Super::parse(&raw, self.bs, blocks).filter(|s| s.checksum_ok(&raw, crc32c)) else { return none("journal superblock") };
         let mut raw = raw;
@@ -189,6 +195,10 @@ impl Ext4 {
         self.mark_recover(false)?;
         self.flush_disk()?;
         crate::kprintln!("[ext4] {}", crate::msg::ext4_journal_replayed(self.disk, written));
+        // (a file system that was being resized: what is known of it here is the old layout)
+        if Ext4::probe(self.disk, self.part).is_none_or(|now| now.blocks != self.blocks || now.geo != self.geo) {
+            return Err("layout changed, usable after the next start");
+        }
         Ok(())
     }
 
@@ -212,6 +222,12 @@ impl Ext4 {
     /// Whether the journal is in use (the mark on the disk is this kernel's own).
     pub(super) fn journaling(&self) -> bool {
         self.log.lock().as_ref().is_some_and(|l| l.armed && !l.broken)
+    }
+
+    /// The first disk block of the journal in use (for the tests on the host).
+    #[allow(dead_code)] // only `tools/fuzz/kern` calls it
+    pub fn journal_places(&self) -> u64 {
+        self.log.lock().as_ref().map_or(0, |l| l.runs[0].0)
     }
 
     /// Whether changes go through a journal.
