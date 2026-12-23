@@ -28,13 +28,17 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
-//!          [--konsole] [--wieder]
+//!          [--konsole] [--wieder] [--laden KEY]
 //! ```
 //!
 //! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
 //! `tools/kern-test/apps-funktion.sh`); the settings and the task service run too.
 //! `--wieder`: a second start over the same work directory (the machine was restarted): nothing
 //! is installed again.
+//!
+//! `--laden KEY` (with `--konsole`): the Store's part – KEY is the public key of the test's publisher
+//! (`<publisher>.ed25519`, trusted like a store key), the authentication service and the system
+//! dialogs run too, with one administrator ([`ADMIN`]).
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
@@ -45,7 +49,7 @@ mod konsole;
 #[path = "appstest/widerruf.rs"]
 mod widerruf;
 
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
@@ -96,6 +100,23 @@ const MORE_SERVICES: [(&str, &str); 2] = [
         include_str!("../../../../rootfs/etc/ultar/services/taskd.toml"),
     ),
 ];
+/// The services the Store's part needs besides (`--laden`): the launcher asks an administrator in the
+/// system dialog before it installs or removes for the Store.
+const ASKING: [(&str, &str); 2] = [
+    (
+        "authd",
+        include_str!("../../../../rootfs/etc/ultar/services/authd.toml"),
+    ),
+    (
+        "sysdialog",
+        include_str!("../../../../rootfs/etc/ultar/services/sysdialog.toml"),
+    ),
+];
+/// The administrator of the Store's part and the password (digits: the same keys in every layout;
+/// a throw-away value of this test, as in `desktoptest`).
+const ADMIN: (&str, &str) = ("tester", "739104826153");
+/// The user the authentication service runs as.
+const AUTHD_UID: u32 = 813;
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (
@@ -121,6 +142,8 @@ const PROFILE: &str =
 const RUN: &str = "/run/ultar";
 /// The image's system key is named after its publisher (tools/vm/make-vmware.sh).
 const SYSTEM_KEY: &str = "km-code-craft.ed25519";
+/// Where the Store finds the trusted keys (its default, in every cell's view of the image).
+const TRUSTED: &str = "/etc/ultar/trusted-keys";
 const WAIT: Duration = Duration::from_secs(240);
 const CALL: Duration = Duration::from_secs(30);
 
@@ -133,6 +156,8 @@ struct Run {
     console: bool,
     /// A second start over the same work directory: the apps are installed.
     again: bool,
+    /// The Store's part: the public key of the test's publisher.
+    publisher: Option<PathBuf>,
 }
 
 impl Run {
@@ -169,6 +194,10 @@ impl Run {
     /// accepted, tools/vm/make-vmware.sh), its system view this machine's.
     fn launcher_config(&self) -> String {
         let mut view = vec!["\"/bin\"".to_owned(), "\"/usr\"".to_owned()];
+        // the Store checks catalogues against the keys at their shipped place
+        if self.publisher.is_some() {
+            view.push(format!("\"{TRUSTED}\""));
+        }
         let bin = format!("\"{}\"", self.bin.display());
         if !view.contains(&bin) {
             view.push(bin);
@@ -224,6 +253,10 @@ impl Run {
             }
             std::fs::write(services.join(format!("{name}.toml")), text).map_err(|e| io(name, e))?;
         }
+        for (name, text) in ASKING.iter().filter(|_| self.publisher.is_some()) {
+            std::fs::write(services.join(format!("{name}.toml")), self.service(text))
+                .map_err(|e| io(name, e))?;
+        }
         std::fs::write(self.at("etc/profile.toml"), PROFILE).map_err(|e| io("profile", e))?;
         for (name, text) in ETC {
             std::fs::write(self.at(&format!("etc/{name}")), self.moved(text))
@@ -252,6 +285,31 @@ impl Run {
         Ok(config)
     }
 
+    /// The Store's part: the publisher's key trusted by the launcher, and the administrator with a
+    /// password (typed on standard input, never an argument).
+    fn store_part(&self, key: &Path) -> Result<(), String> {
+        let name = key.file_name().ok_or("publisher key without a name")?;
+        std::fs::copy(key, self.at("etc/trusted-keys").join(name))
+            .map_err(|e| format!("publisher key {e}"))?;
+        let dir = self.at("data/auth");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("auth {e}"))?;
+        let mut child = Command::new(self.bin.join("ultar-authd"))
+            .arg("--dir")
+            .arg(&dir)
+            .args(["passwd", ADMIN.0, "--display", "Tester", "--lang", "en"])
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("authd passwd {e}"))?;
+        if let Some(mut stdin) = child.stdin.take() {
+            writeln!(stdin, "{0}\n{0}", ADMIN.1).map_err(|e| format!("authd passwd {e}"))?;
+        }
+        let status = child.wait().map_err(|e| format!("authd passwd {e}"))?;
+        if !status.success() {
+            return Err(format!("authd passwd ended {status}"));
+        }
+        own_tree(&dir, AUTHD_UID).map_err(|e| format!("auth {e}"))
+    }
+
     /// The ids of `apps.txt`, in order.
     fn app_ids(&self) -> Result<Vec<String>, String> {
         let text = std::fs::read_to_string(self.apps.join("apps.txt"))
@@ -267,6 +325,16 @@ impl Run {
         }
         Ok(ids)
     }
+}
+
+fn own_tree(path: &Path, uid: u32) -> std::io::Result<()> {
+    std::os::unix::fs::chown(path, Some(uid), Some(uid))?;
+    if path.is_dir() {
+        for entry in std::fs::read_dir(path)? {
+            own_tree(&entry?.path(), uid)?;
+        }
+    }
+    Ok(())
 }
 
 /// Signs every manifest with a fresh system key (its public half trusted as the image's) and
@@ -538,6 +606,9 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
     }
     let ids = run.app_ids()?;
     let config = run.layout()?;
+    if let Some(key) = &run.publisher {
+        run.store_part(key)?;
+    }
     let init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")
         .arg(config)
@@ -595,7 +666,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--wieder]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--wieder] [--laden KEY]"
         );
         return;
     };
@@ -609,6 +680,7 @@ fn main() {
         groups: value("--group-root").map(PathBuf::from),
         console: words.iter().any(|w| w == "--konsole"),
         again: words.iter().any(|w| w == "--wieder"),
+        publisher: value("--laden").map(PathBuf::from),
     };
     match test(&run, answer_wait) {
         Ok(()) => println!("APPTEST: ALLES OK"),

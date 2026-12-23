@@ -66,12 +66,19 @@ mod install;
 #[cfg(feature = "bus")]
 pub mod versions;
 
-/// The person's Downloads area as the Store's cell sees it (`ULTAR_AREAS`, default
-/// `/areas`; manifest permission `downloads:rw`).
+/// The person's area `name` as the Store's cell sees it (`ULTAR_AREAS`, default `/areas`):
+/// `downloads` (manifest permission `downloads:rw`), `removable` (the drives, read-only).
 #[cfg(feature = "bus")]
-fn downloads_dir() -> PathBuf {
+fn area_dir(name: &str) -> PathBuf {
     let areas = std::env::var("ULTAR_AREAS").unwrap_or_else(|_| "/areas".to_string());
-    PathBuf::from(areas).join("downloads")
+    PathBuf::from(areas).join(name)
+}
+
+/// Where sticks are looked for: `ULTAR_MEDIA_DIR`, else the drives as the cell shows them
+/// (the host's `/media` is not in it: until 23.12.2026 no stick was ever found there).
+#[cfg(feature = "bus")]
+fn media_dir() -> PathBuf {
+    std::env::var_os("ULTAR_MEDIA_DIR").map_or_else(|| area_dir("removable"), PathBuf::from)
 }
 
 #[cfg(feature = "bus")]
@@ -119,10 +126,10 @@ impl SystemBackend {
             default_source: source,
             location: Mutex::new(CatalogLocation::BuiltIn),
             bus: None,
-            media_dir: PathBuf::from("/media"),
+            media_dir: media_dir(),
             log_dir: crate::data_dir(),
             trusted_dir: trusted_dir_from_env(),
-            downloads: downloads_dir(),
+            downloads: area_dir("downloads"),
             cancel: Arc::default(),
             package_cache: crate::pkgcache::dir(),
             blocked: Mutex::new(None),

@@ -15,6 +15,9 @@ Parts:
    absturz     every app killed (SIGSEGV, SIGKILL): the compositor lives, nothing is left, the app starts again
    speicher    memory of every app at rest, and CYCLES × open and close without a leak
    neustart    the machine restarted over the same data disk: what was saved is still there
+   laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
+               administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
+               publisher and a package that is not the catalogue's are refused
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
@@ -55,7 +58,7 @@ class Fehler(Exception):
 class Machine(vmin.Vm):
     """The test image with the emulated keyboard and tablet, the serial console as command line."""
 
-    def __init__(self, img, disk, prefix, net):
+    def __init__(self, img, disk, prefix, net, extra=()):
         self.dir = tempfile.mkdtemp(prefix="ultar-apps-fn-")
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
@@ -69,7 +72,7 @@ class Machine(vmin.Vm):
                 "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
                 "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
-                "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio"]
+                "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   env=dict(os.environ, TMPDIR=self.dir))
         self.buf, self.qmp, self.size, self.bt = b"", None, (0, 0), None
@@ -676,6 +679,112 @@ def again(m):
     return "the document and the light theme are there; a file an older version closed is open for the files group"
 
 
+# ---- laden -------------------------------------------------------------------------------------------------------
+
+PASSWORD = "739104826153"  # the administrator of the test (examples/appstest.rs ADMIN)
+PROBE = "probe.tool"
+STICKS = ["gut", "neu", "fremd", "falsch"]  # made by tools/kern-test/laden-sticks.sh
+
+
+def stick(m, name):
+    """The stick `name` is plugged in (the one before pulled out); the Store reads its catalogue."""
+    if m.plugged:
+        m.command("device_del", id="stick-" + m.plugged)
+        m.wait("the stick pulled out is still there", lambda: not ls(m, "/media"), 20)
+    m.command("device_add", driver="usb-storage", bus="xh.0", drive="stick-" + name, id="stick-" + name)
+    m.plugged = name
+    m.wait("the kernel does not mount the stick", lambda: ls(m, "/media"), 20)
+    m.click_text("laden-bereich", "Offline sources")
+    m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 20)
+    m.click_text("laden-nimm", "Use this source")
+
+
+def version(m):
+    ok, text, _ = m.ask(f"stand {PROBE}")
+    return dict(p.split("=", 1) for p in text.split() if "=" in p)["version"] if ok else None
+
+
+def password(m):
+    """The question of the system dialog is there; the administrator's password and Enter."""
+    m.says("laden-frage", ["Administrator permission", PROBE], 20)
+    m.type(PASSWORD)
+    m.key("ret")
+
+
+def page(m, button):
+    """The app's page, and its button."""
+    m.click_text("laden-bereich", "Discover")
+    m.says("laden-entdecken", ["Prueftool"], 20)
+    m.click_text("laden-karte", "Prueftool")
+    m.says("laden-seite", [button], 20)
+
+
+def shop_install(m):
+    stick(m, "gut")
+    page(m, "Install")
+    m.click_word("laden-installieren", "Install")
+    m.says("laden-frage", ["Administrator permission", PROBE], 20)
+    m.key("esc")
+    m.says("laden-abgelehnt", ["Nobody confirmed"], 20)
+    if version(m) is not None:
+        raise Fehler("installed although nobody confirmed")
+    m.click_word("laden-installieren", "Install")
+    password(m)
+    m.wait("not installed", lambda: version(m) == "1.0.0", 60)
+    m.says("laden-fertig", ["Open"], 20)
+    before = m.shot("laden-vor-dem-oeffnen")
+    m.click_word("laden-oeffnen", "Open")
+    m.wait("the installed app does not run", lambda: m.state(PROBE)["state"] == "running", 20)
+    m.wait("the installed app has no window", lambda: m.change(before, m.shot("laden-app"))[0] > 0.03, 20)
+    m.must(f"stop {PROBE}")
+    return "from a stick: declined – nothing installed; confirmed with the password – 1.0.0 installed, opened"
+
+
+def shop_update(m):
+    note = f"{WORK_SHOP}/data/appdata/{PROBE}/notiz"
+    m.must(f"sh echo da > {note}")
+    stick(m, "neu")
+    m.click_text("laden-bereich", "Updates")
+    m.says("laden-updates", ["From 1.0.0 to 1.1.0"], 20)
+    m.click_word("laden-aktualisieren", "Update")
+    m.wait("not updated", lambda: version(m) == "1.1.0", 60)
+    if cat(m, note) != "da":
+        raise Fehler("the app's data are gone after the update")
+    return "1.0.0 → 1.1.0 from the next stick without a question (no new rights), the data stay"
+
+
+def shop_refused(m):
+    stick(m, "fremd")
+    m.says("laden-fremd", ["not signed by a key trusted"], 20)
+    stick(m, "falsch")
+    m.click_text("laden-bereich", "Updates")
+    m.says("laden-updates", ["1.2.0"], 20)
+    m.click_word("laden-aktualisieren", "Update")
+    m.pump(8)
+    m.says("laden-falsch", ["refused"], 20)
+    if version(m) != "1.1.0":
+        raise Fehler(f"a package nobody signed was installed: {version(m)}")
+    return "a catalogue of an unknown publisher and a package with a changed byte: refused, 1.1.0 stays"
+
+
+def shop_remove(m):
+    page(m, "Remove")
+    m.click_word("laden-entfernen", "Remove")
+    m.says("laden-entfernen-frage", ["Remove and delete the data"], 20)
+    m.click_text("laden-loeschen", "Remove and delete the data")
+    password(m)
+    m.wait("still installed", lambda: version(m) is None, 60)
+    left = [d for d in ("programs", "appdata") if PROBE in ls(m, f"{WORK_SHOP}/data/{d}")]
+    if left:
+        raise Fehler(f"left behind in {left}")
+    return "asked, confirmed with the password; program and data gone"
+
+
+WORK_SHOP = "/data/laden"
+SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": shop_refused,
+        "entfernen": shop_remove}
+
+
 # ---- the test server on this computer ----------------------------------------------------------------------------
 
 SITE = ""
@@ -724,11 +833,11 @@ def main():
             print(f"FUNKTION {part} {app}: FEHLER {e}{seen}", flush=True)
             bad.append(f"{part}/{app}")
 
-    def machine(name, work, apps, run):
-        m = Machine(img, disk, f"{prefix}-{name}", net)
+    def machine(name, work, apps, run, options="", extra=()):
+        m = Machine(img, disk, f"{prefix}-{name}", net, extra)
         try:
             m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole"
-                   + (" --wieder" if name == "neustart" else ""))
+                   + (" --wieder" if name == "neustart" else "") + options)
             run(m)
         except Fehler as e:
             print(f"FUNKTION {name}: FEHLER {e}", flush=True)
@@ -774,6 +883,19 @@ def main():
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
         machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))
+    if "laden" in parts:
+        def shop(m):
+            m.plugged = None
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
+            m.start("store")
+            for name, run in SHOP.items():
+                verdict(m, "laden", name, lambda: run(m))
+
+        sticks = [x for n in STICKS for x in (
+            "-drive", f"if=none,id=stick-{n},format=raw,snapshot=on,file={apps_dir}/../sticks/{n}.img")]
+        machine("laden", WORK_SHOP, "/apptest", shop, " --laden /apptest/laden/probe.ed25519", sticks)
     if "rechte" in parts:
         manifests = {}
         for app in ids:

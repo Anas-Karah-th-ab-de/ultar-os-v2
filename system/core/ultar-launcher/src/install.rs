@@ -184,24 +184,28 @@ impl Launcher {
     /// answers `PackageError::NoSpace` and keeps nothing ([`crate::space`]); how far it got
     /// goes out on `launcher.progress` ([`crate::progress`]).
     pub fn install(&self, package: &str) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, None)
+        self.install_with(package, Path::new(package), None)
     }
 
-    /// Like [`Self::install`], but a new app or language pack and an update that wants more
-    /// than the installed version ([`crate::confirm::widens`]) are only installed when `ask`
+    /// The installation `caller` asks for over the bus: `package` as the caller sees it
+    /// (`crate::callerpath`). With `ask` a new app or language pack and an update that wants more
+    /// than the installed version ([`crate::confirm::widens`]) are only installed when it
     /// says yes (the Store's call, [`crate::confirm`]). The package is verified before the
     /// question and stays open meanwhile: what is installed is what was asked about.
-    pub fn install_asking(
+    pub(crate) fn install_for(
         &self,
+        caller: &str,
         package: &str,
-        ask: &dyn Fn(&crate::confirm::Change) -> bool,
+        ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
     ) -> Result<InstallReply, LaunchError> {
-        self.install_with(package, Some(ask))
+        self.install_with(package, &self.named_by(caller, package)?, ask)
     }
 
+    /// `package`: as the caller named it (its progress says so); `file`: where it lies.
     fn install_with(
         &self,
         package: &str,
+        file: &Path,
         ask: Option<&dyn Fn(&crate::confirm::Change) -> bool>,
     ) -> Result<InstallReply, LaunchError> {
         if !normalised_absolute(package) {
@@ -211,7 +215,7 @@ impl Launcher {
         let programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
         let mut report = crate::progress::Report::new(self, package);
-        let (mut streamed, profile_name) = verify(&config, Path::new(package), &mut |done, of| {
+        let (mut streamed, profile_name) = verify(&config, file, &mut |done, of| {
             report.checked(done, of)
         })
         .map_err(LaunchError::Package)?;

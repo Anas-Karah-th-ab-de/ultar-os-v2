@@ -53,7 +53,7 @@ payload into its program tree and the app runs from `/app` in its cell
 | `ULTAR_STORE_CATALOG` | directory with `ultar-catalog.toml` + `.sig` (stick/folder); unset → the image catalogue |
 | `ULTAR_TRUSTED` | trusted-keys directory (default `/etc/ultar/trusted-keys`, same as `upkg`) |
 | `ULTAR_STORE_DATA` | the app's data area (error reports) |
-| `ULTAR_MEDIA_DIR` | where sticks are looked for (default `/media`) |
+| `ULTAR_MEDIA_DIR` | where sticks are looked for (default `$ULTAR_AREAS/removable`: the drives as the cell shows them) |
 
 The online source (`ULTAR_STORE_URL`, `ULTAR_STORE_OFFLINE`, cache): `docs/integration/release.md`, "Store server".
 
