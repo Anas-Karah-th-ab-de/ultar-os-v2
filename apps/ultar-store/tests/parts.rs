@@ -162,15 +162,16 @@ fn a_card_keeps_room_for_the_name_in_a_narrower_window() {
 #[test]
 fn a_refused_update_is_said_on_the_updates_page() {
     let mut s = Scene::ready(Lang::En, common::dark(), true);
-    let mut installed = s.store.installed.clone();
-    installed.retain(|a| a.id != "media");
-    installed.push(InstalledApp {
+    let mut offered = common::loaded_from_asset();
+    let media = offered.catalog.apps.iter_mut().find(|a| a.id == "media");
+    media.expect("media").version = Some("1.1.0".into());
+    let _ = s.answer(StoreEvent::CatalogLoaded(Ok(offered)));
+    let _ = s.answer(StoreEvent::Installed(vec![InstalledApp {
         id: "media".into(),
-        version: "0.0.1".into(),
+        version: "1.0.0".into(),
         size: None,
         last_used_ms: None,
-    });
-    let _ = s.answer(StoreEvent::Installed(installed));
+    }]));
     s.store.act(StoreAction::Area(Area::Updates));
     s.rebuild();
     assert!(!shows(&mut s, "The package was refused"));

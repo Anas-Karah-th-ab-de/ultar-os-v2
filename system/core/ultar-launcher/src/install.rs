@@ -187,6 +187,15 @@ impl Launcher {
         self.install_with(package, Path::new(package), None)
     }
 
+    /// Like [`Self::install`], but asks first, as [`Self::install_for`] does for a caller.
+    pub fn install_asking(
+        &self,
+        package: &str,
+        ask: &dyn Fn(&crate::confirm::Change) -> bool,
+    ) -> Result<InstallReply, LaunchError> {
+        self.install_with(package, Path::new(package), Some(ask))
+    }
+
     /// The installation `caller` asks for over the bus: `package` as the caller sees it
     /// (`crate::callerpath`). With `ask` a new app or language pack and an update that wants more
     /// than the installed version ([`crate::confirm::widens`]) are only installed when it
