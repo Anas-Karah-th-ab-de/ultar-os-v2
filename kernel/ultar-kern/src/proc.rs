@@ -437,6 +437,8 @@ pub struct Proc {
     /// `PR_SET_SPECULATION_CTRL`: SSBD/STIBP für diesen Faden (`cpuschutz::spek_anwenden`); ein Kind
     /// erbt sie, `execve` nimmt nur `PR_SPEC_DISABLE_NOEXEC` zurück.
     pub spek: ultar_cpu_schutz::spek::Wahl,
+    /// What the thread set with the `prctl` options of Linux (name, no_new_privs …); a child inherits it.
+    pub prctl: ultar_sysfilter::prctl::Gemerkt,
 }
 
 impl Proc {
@@ -1167,6 +1169,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
         spek: Default::default(),
+        prctl: Default::default(),
     };
     Ok(Box::new(p))
 }

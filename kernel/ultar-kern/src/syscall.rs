@@ -616,11 +616,11 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         89 => Res::Val(sys_readlink(-100, a[0], a[1], a[2])),
         267 => Res::Val(sys_readlink(a[0] as i32 as i64, a[1], a[2], a[3])),
         40 => sys_sendfile(a[0], a[1], a[2], a[3]),
-        // prctl: PR_GET_AUXV (Linux 6.4+) gibt es hier nicht – wie ältere Kernel mit EINVAL antworten, damit glibc/Rust
-        // ihren Rückfallweg nehmen (sonst lesen Ubuntu-26-Programme eine leere Hilfstabelle und stürzen ab)
+        // prctl: was der Kern nicht kennt, ist EINVAL (`ultar_sysfilter::prctl`) – auch PR_GET_AUXV (Linux 6.4+):
+        // glibc/Rust nehmen dann ihren Rückfallweg (sonst lesen Ubuntu-26-Programme eine leere Hilfstabelle)
         // PR_GET/SET_SPECULATION_CTRL take five arguments (cpuschutz.rs)
         157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
-        157 => Res::Val(calls::sys_prctl(a[0], a[1])),
+        157 => Res::Val(calls::sys_prctl(a[0], [a[1], a[2], a[3], a[4]])),
         // sync, syncfs: nothing is ever held back – every write to a disk is done when its call returns
         170 | 171 | 203 | 221 | 162 | 306 => Res::Val(0),
         // utimensat/utimes/utime: times are not kept, but a missing file is ENOENT – `touch` creates
@@ -4633,6 +4633,7 @@ fn sys_fork(f: &mut TrapFrame, flags: u64, stack: u64, ptid: u64, ctid: u64, tls
             zuteilfehler: p.zuteilfehler,
             // PR_SET_SPECULATION_CTRL goes to every child (as Linux)
             spek: p.spek,
+            prctl: p.prctl,
         }))
         })
         .and_then(|(seen, child)| {
@@ -4844,6 +4845,7 @@ fn reset_at_exec(p: &mut Proc) {
     p.clear_tid = 0;
     // PR_SPEC_DISABLE_NOEXEC ends with the old program (ultar_cpu_schutz::spek)
     p.spek = p.spek.nach_exec();
+    p.prctl = p.prctl.nach_exec();
 }
 
 fn sys_wait4(pid: i64, status: u64, opts: u64, usage: u64) -> Res {

@@ -225,7 +225,9 @@ pub fn open(path: &str) -> Option<Node> {
                     }
                     file(s)
                 }
-                "comm" => file(format!("{}\n", p.name.rsplit('/').next().unwrap_or(""))),
+                // the name the program gave itself (`PR_SET_NAME` of its first thread), else the program's; the
+                // kernel's own lists and messages keep the program's name - nobody hides there
+                "comm" => file(format!("{}\n", chosen_name(p.global).as_deref().unwrap_or(p.name.rsplit('/').next().unwrap_or("")))),
                 // the program's file. Never a path below /proc again: a process started through
                 // `/proc/self/exe` had that path recorded as its program, and opening it led back here
                 // without end – the kernel stack ran over by megabytes into whatever lay below it
@@ -265,8 +267,15 @@ fn rechenzeit() -> String {
 
 /// Ids, rights (raw mask) and the number of system calls the filter allows (`None`: unfiltered,
 /// `isolation/sysfilter.rs`) of the thread with kernel-wide id `global`; `None` once it is gone.
-fn identity(global: u64) -> Option<(crate::cred::Cred, u64, Option<u32>)> {
-    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits(), p.sysfilter.as_ref().map(|f| f.anzahl())))
+fn identity(global: u64) -> Option<(crate::cred::Cred, u64, Option<u32>, bool)> {
+    proc::PROCS.lock().iter().find(|p| p.pid == global).map(|p| (p.g.iso.cred, p.g.iso.rights.bits(), p.sysfilter.as_ref().map(|f| f.anzahl()), p.prctl.keine_neuen_rechte))
+}
+
+/// The name the first thread of process `global` set with `PR_SET_NAME`.
+fn chosen_name(global: u64) -> Option<String> {
+    let name = proc::PROCS.lock().iter().find(|p| p.pid == global)?.prctl.name?;
+    let end = name.iter().position(|b| *b == 0).unwrap_or(name.len());
+    Some(String::from_utf8_lossy(&name[..end]).into_owned())
 }
 
 /// Owner of `/proc/<pid>` and everything below it, as Linux shows it: the effective user and group
@@ -294,10 +303,11 @@ pub fn owner(path: &str) -> Option<(u32, u32)> {
 /// id), `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`),
 /// and `Seccomp:` as Linux shows it (0 = no system call filter, 2 = a filter).
 fn status_ids(global: u64) -> String {
-    let Some((c, rights, filter)) = identity(global) else { return String::new() };
+    let Some((c, rights, filter, nnp)) = identity(global) else { return String::new() };
     format!(
-        "Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\nSeccomp:\t{}\n",
+        "Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\nNoNewPrivs:\t{}\nSeccomp:\t{}\n",
         c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1],
+        nnp as u8,
         if filter.is_some() { 2 } else { 0 }
     )
 }
@@ -308,7 +318,7 @@ fn status_ids(global: u64) -> String {
 fn rechte() -> String {
     let mut s = String::from("     pid    uid    gid rechte gruppe filter name\n");
     for p in proc::infos() {
-        let Some((c, rights, filter)) = identity(p.global) else { continue };
+        let Some((c, rights, filter, _)) = identity(p.global) else { continue };
         let filter = filter.map_or(String::from("-"), |n| format!("{n}"));
         s += &format!("{:>8} {:>6} {:>6} {:>6x} {:>6} {:>6} {}\n", p.pid, c.euid(), c.egid(), rights, p.res, filter, p.name.rsplit('/').next().unwrap_or(""));
     }

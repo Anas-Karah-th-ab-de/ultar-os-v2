@@ -1,6 +1,6 @@
 # Ultar kernel – isolation stage 1: mount and pid namespaces, per-process rights
 
-Status: 2026-12-22 (Firewall: impossible senders, fragments, loopback-bound sockets, table of allowed connections; branch `offen/inv-kern`) / 2026-12-21 (symbolic links: `eigentmp`, branch `offen/fn3-kern`, Linux) / 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
+Status: 2026-12-23 (`prctl`: unknown options are `EINVAL`; branch `offen/prod-kern`) / 2026-12-22 (Firewall: impossible senders, fragments, loopback-bound sockets, table of allowed connections; branch `offen/inv-kern`) / 2026-12-21 (symbolic links: `eigentmp`, branch `offen/fn3-kern`, Linux) / 2026-12-10 · checked against `main` 03ea567b (branch `offen/p4-fehler-fuzz`); sections "Firewall" and "Profiles of the shipped services" against branch `claude/project-thread-xyrk2o` (remediation plan 5.6, 5.7, 6.3) · Evidence: QEMU (`zelltest`, `zell-ext4.sh`, `filtertest`, `sysfuzz.sh` in `ci.sh`; firewall, `angriff-test.sh`, `filtertest` part 7 and `RECHTETEST-INIT` with the CI of that branch, pending); Linux (2026-12-10: 20 host tests of `drivers/kernel/firewall`, `ultar-init` `shipped_services.rs`, `init_rights.rs`); device: cells in use (`jobs` 10/10 on 2026-12-05), a run of `zelltest` or of the system call filter on the device is not recorded
 
 ## Purpose
 
@@ -40,7 +40,17 @@ Changed:
   read-only, remount, `MNT_DETACH`); **in the initial namespace still "return 0, no effect"** as before, plus
   the `MOUNT` right check.
 * `prctl` (157): `PR_CAPBSET_READ`/`PR_CAPBSET_DROP` for the modelled capabilities, `PR_ULTAR_RIGHTS_GET`
-  (0x554c5200), `PR_ULTAR_RIGHTS_DROP` (0x554c5201); everything else returns 0 as before.
+  (0x554c5200), `PR_ULTAR_RIGHTS_DROP` (0x554c5201), the other Ultar options named below, and since 2026-12-23 exactly
+  these options of Linux (`ultar_sysfilter::prctl`, host-tested): `PR_SET/GET_NAME` (per thread, 15 bytes; also shown as
+  `/proc/<pid>/comm` – the kernel's own lists and messages keep the program's name), `PR_SET/GET_PDEATHSIG`,
+  `PR_SET/GET_DUMPABLE`, `PR_SET/GET_KEEPCAPS`, `PR_SET/GET_NO_NEW_PRIVS` (`NoNewPrivs:` in `/proc/<pid>/status`),
+  `PR_GET/SET_SPECULATION_CTRL`. A child inherits the values, `execve` leaves only no_new_privs. The kernel writes no
+  memory dumps, shows nobody another program's memory or descriptors, honours no set-id bits and keeps rights over a
+  change of user, so these switches need no further effect. **Every other option is `EINVAL`** and named once in the
+  kernel log (`[prctl] option … is not provided`). Before, an unknown option returned 0: a program took a protection
+  for switched on that does not exist (`PR_SET_SECCOMP`, `PR_SET_MDWE`, `PR_SET_SECUREBITS`), and `PR_GET_NAME` left the
+  buffer as it was. `PR_CAP_AMBIENT` is `EINVAL` on purpose: rights always pass to a child and over `execve`, there is no
+  second set to clear.
 * Path calls now resolve through the caller's view: `open`, `openat`, `stat`, `lstat` (now really no-follow,
   only matters where links exist), `newfstatat`, `access`, `faccessat`, `mkdir(at)`, `unlink(at)`, `rmdir`,
   `rename(at)`, `readlink(at)`, `chdir`, `execve` (program, `#!` interpreter, ld.so), `bind`/`connect` of
