@@ -267,7 +267,7 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
 /// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
 /// there) and one entry per paired device that keeps files (the selected files and the files
 /// of the selected folders go there; a device not connected now is greyed out) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
-fn send_entry(s: &State) -> Option<MenuItem> {
+pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
     let mut items: Vec<MenuItem> = crate::update::send_drives(s)
         .into_iter()
         .map(|i| {

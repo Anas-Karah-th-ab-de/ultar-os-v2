@@ -1,7 +1,7 @@
 //! The icons of the desktop besides the app shortcuts (CLICKS `desk.icon`): the home folder,
 //! the mounted drives and the desktop folder's items. A double click opens them (a folder or
 //! drive in Files, a file with its default app); their right-click menus open, show in Files,
-//! rename, move to the trash, show the properties (Files does the changes:
+//! send to a drive or device, rename, move to the trash, show the properties (Files does it:
 //! `files://desktop/<name>?action=…`) and eject a drive.
 
 use super::bar::{launch, FILES};
@@ -9,6 +9,7 @@ use super::{Effect, Opening, Outcome, Shell};
 use crate::model::desk_files::{self, AREA};
 use crate::model::places::DeskItem;
 use crate::model::services::Call;
+use ultar_bus::messages::mesh::Capability;
 use ultar_ui::widgets::{Label, Menu, MenuItem};
 
 /// The home folder in Files.
@@ -28,6 +29,8 @@ pub mod item {
     pub const PROPERTIES: u32 = 5;
     /// Eject the drive.
     pub const EJECT: u32 = 6;
+    /// Send to (Files shows the drives and paired devices to choose from).
+    pub const SEND: u32 = 7;
 }
 
 /// The menu of the home folder, a drive or a desktop folder item.
@@ -49,14 +52,35 @@ pub(super) fn menu(s: &Shell, it: DeskItem) -> Menu {
             entry(item::OPEN, "desk.menu.open"),
             MenuItem::new(item::EJECT, Label::key("desk.menu.eject")).separated(),
         ]),
-        _ => Menu::new(vec![
-            entry(item::OPEN, "desk.menu.open"),
-            entry(item::SHOW, "desk.desk.show_in_files"),
-            entry(item::RENAME, "desk.desk.rename").separated(),
-            entry(item::TRASH, "desk.desk.trash").danger(),
-            entry(item::PROPERTIES, "desk.desk.properties").separated(),
-        ]),
+        _ => {
+            let mut items = vec![
+                entry(item::OPEN, "desk.menu.open"),
+                entry(item::SHOW, "desk.desk.show_in_files"),
+            ];
+            if somewhere_to_send(s) {
+                items.push(entry(item::SEND, "desk.desk.send_to"));
+            }
+            items.extend([
+                entry(item::RENAME, "desk.desk.rename").separated(),
+                entry(item::TRASH, "desk.desk.trash").danger(),
+                entry(item::PROPERTIES, "desk.desk.properties").separated(),
+            ]);
+            Menu::new(items)
+        }
     }
+}
+
+/// A drive that can be pulled out, or a paired device that takes files (as in Files: with
+/// nowhere to send to there is no entry).
+fn somewhere_to_send(s: &Shell) -> bool {
+    let drive = s.d.svc.drives.as_ref().is_some_and(|d| !d.is_empty());
+    let mesh = s.d.mesh.state.as_ref().filter(|m| m.enabled);
+    drive
+        || mesh.is_some_and(|m| {
+            m.peers
+                .iter()
+                .any(|p| p.paired && p.capabilities.contains(&Capability::Files))
+        })
 }
 
 /// Opens the home folder, a drive or a desktop folder item.
@@ -106,13 +130,14 @@ pub(super) fn chosen(s: &mut Shell, it: DeskItem, id: u32) -> Outcome {
         (DeskItem::File(_), item::SHOW) => {
             launch(s, FILES, Opening::uri(format!("files://{AREA}/")))
         }
-        (DeskItem::File(i), item::RENAME | item::TRASH | item::PROPERTIES) => {
+        (DeskItem::File(i), item::RENAME | item::TRASH | item::PROPERTIES | item::SEND) => {
             let Some(name) = s.d.places.files.get(i).map(|f| f.name.clone()) else {
                 return Outcome::none();
             };
             let action = match id {
                 item::RENAME => "rename",
                 item::TRASH => "trash",
+                item::SEND => "send",
                 _ => "properties",
             };
             launch(

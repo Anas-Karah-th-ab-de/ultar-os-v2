@@ -87,6 +87,8 @@ pub enum UriAction {
     Properties,
     /// A new folder in the folder (its name ready to type).
     NewFolder,
+    /// The places it can be sent to ("Send to ▸"); the person chooses one, or none.
+    Send,
 }
 
 /// Splits `?action=…` off a `files://` URI (an unknown action is dropped, the place stays).
@@ -102,6 +104,7 @@ pub fn split_action(uri: &str) -> (&str, Option<UriAction>) {
         "trash" => UriAction::Trash,
         "properties" => UriAction::Properties,
         "new_folder" => UriAction::NewFolder,
+        "send" => UriAction::Send,
         _ => return (base, None),
     };
     (base, Some(action))

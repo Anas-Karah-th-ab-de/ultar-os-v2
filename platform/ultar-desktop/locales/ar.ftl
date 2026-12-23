@@ -591,6 +591,7 @@ desk.desk.rename.save = إعادة التسمية
 desk.desk.rename.cancel = إلغاء
 desk.desk.home = المجلد الرئيسي
 desk.desk.show_in_files = إظهار في الملفات
+desk.desk.send_to = إرسال إلى…
 desk.desk.trash = نقل إلى سلة المهملات
 desk.desk.no_app = لا يوجد تطبيق لفتح هذا الملف
 desk.desk.no_app.body = ثبّت من المتجر تطبيقًا يفتح هذا النوع من الملفات.

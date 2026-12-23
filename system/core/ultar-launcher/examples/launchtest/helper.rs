@@ -220,7 +220,14 @@ fn fill(run: &Run, documents: &Path) -> std::io::Result<()> {
     let secret = run.at("data/secret.pdf");
     std::fs::write(&secret, PAGES)?;
     std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644))?;
-    std::os::unix::fs::symlink(&secret, documents.join("link.pdf"))
+    match std::os::unix::fs::symlink(&secret, documents.join("link.pdf")) {
+        // the Ultar kernel makes no link on a disk for a host program: none can be planted
+        Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
+            println!("HELFER: the kernel makes no link in a person's place");
+            Ok(())
+        }
+        made => made,
+    }
 }
 
 /// The process runs as the app's user, not as the launcher or root.
@@ -248,8 +255,12 @@ fn reading(b: &Bench, uid: u32) -> Result<(), String> {
         return Err(format!("pdf: two services: {first:?} {second:?}"));
     }
     println!("HELFER: pdf service pid={} uid={uid} in its cell", first.pid);
-    let link = [("place", "files://documents/link.pdf"), ("part", "")];
-    b.expect("file_read", &link, StepOutcome::Failed, "")?;
+    // neither a link nor a step upwards leads out of the person's places
+    for out in ["link.pdf", "..%2F..%2Fsecret.pdf"] {
+        let place = format!("files://documents/{out}");
+        let read = [("place", place.as_str()), ("part", "")];
+        b.expect("file_read", &read, StepOutcome::Failed, "")?;
+    }
     match b.asked() {
         none if none.is_empty() => Ok(()),
         asked => Err(format!("looking asked the person: {asked:?}")),

@@ -8,6 +8,7 @@ mod common;
 
 use common::shots::*;
 use common::*;
+use ultar_bus::messages::mesh::{Capability, DeviceKind, MeshState, Peer};
 use ultar_bus::messages::volumes::{DriveKind, Mounted};
 use ultar_desktop::model::desk_files::DeskFile;
 use ultar_desktop::model::places::DeskItem;
@@ -169,6 +170,7 @@ fn the_menus_of_items_drives_and_home_hand_the_change_to_files() {
         (icon_item::RENAME, "rename"),
         (icon_item::TRASH, "trash"),
         (icon_item::PROPERTIES, "properties"),
+        (icon_item::SEND, "send"),
     ] {
         let uri = format!("files://desktop/Bericht%202026.pdf?action={action}");
         assert_eq!(menu(&mut h, file, id), files_open(&uri));
@@ -189,6 +191,44 @@ fn the_menus_of_items_drives_and_home_hand_the_change_to_files() {
         menu(&mut h, DeskItem::Home, icon_item::OPEN),
         files_open(HOME_URI)
     );
+}
+
+/// OFFEN-PLAN 6.1d: "Send to…" stands in the menu of a desktop item while there is a drive or
+/// a paired device that takes files – nowhere to send to: no entry.
+#[test]
+fn an_item_offers_send_to_while_there_is_somewhere_to_send() {
+    let mut h = with_files();
+    let offered = |h: &mut Harness| {
+        let file = Target::Desk(DeskItem::File(1));
+        h.right_background(Some(file), (200, 200));
+        let (_, menu) = open_menu(&h.shell).expect("the item's menu");
+        menu.items.iter().any(|i| i.id == icon_item::SEND)
+    };
+    assert!(offered(&mut h), "the USB drive");
+    h.shell.d.svc.set_drives(Vec::new());
+    assert!(!offered(&mut h), "no drive, no device");
+    let phone = |capabilities, paired| MeshState {
+        enabled: true,
+        id: "me".into(),
+        name: "pc".into(),
+        peers: vec![Peer {
+            id: "phone".into(),
+            name: "KM One".into(),
+            kind: DeviceKind::Phone,
+            capabilities,
+            paired,
+            reachable: true,
+            rights: Vec::new(),
+        }],
+    };
+    for (state, wanted) in [
+        (phone(vec![Capability::Files], true), true),
+        (phone(vec![Capability::Files], false), false),
+        (phone(Vec::new(), true), false),
+    ] {
+        h.shell.d.mesh.state = Some(state);
+        assert_eq!(offered(&mut h), wanted);
+    }
 }
 
 /// Presses an app cell of the open grid and moves it to `to` (popup points), released

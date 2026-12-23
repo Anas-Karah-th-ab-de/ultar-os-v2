@@ -6,7 +6,7 @@ use crate::action::{Effect, Target};
 use crate::fs::copy::Cancel;
 use crate::fs::{trash, AreaId, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg, ThumbMsg};
-use crate::model::{Dialog, Drive, Item, Running, State};
+use crate::model::{Dialog, Drive, Item, Offer, Running, State};
 use crate::service::{ForeignPort, LauncherPort, Mounted, PickPort, VolumesPort};
 use crate::update;
 use crate::view::{self, Built};
@@ -325,6 +325,7 @@ impl App {
             _ => None,
         };
         let sheet = self.built.sheet.and_then(|n| self.ui.scroll_offset(n).ok());
+        let menu_open = self.ui.menu_owner().is_some();
         self.builds += 1;
         self.built = match self.mode {
             Mode::Window => {
@@ -371,7 +372,7 @@ impl App {
             }
             self.ui.show_toast(toast)?;
         }
-        Ok(())
+        self.show_offer(menu_open)
     }
 
     /// Handles the actions of one input event (`key_input`: it was a key press).
@@ -379,6 +380,10 @@ impl App {
         let mut effects = Vec::new();
         let mut rebuild = false;
         let before = fingerprint(&self.state);
+        if !actions.is_empty() {
+            // the person goes on: a menu that did not open yet does not come any more
+            self.state.outside.offer = Offer::No;
+        }
         if self.is_space_on_items(&actions, key_input) {
             let effects = self.space_glance(actions);
             return self.finish(effects, true);

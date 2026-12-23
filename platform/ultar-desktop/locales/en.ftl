@@ -587,6 +587,7 @@ desk.desk.rename.save = Rename
 desk.desk.rename.cancel = Cancel
 desk.desk.home = Home folder
 desk.desk.show_in_files = Show in Files
+desk.desk.send_to = Send to…
 desk.desk.trash = Move to trash
 desk.desk.no_app = No app opens this file
 desk.desk.no_app.body = Install an app for this kind of file from the Store.
