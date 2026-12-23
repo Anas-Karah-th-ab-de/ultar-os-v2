@@ -1,6 +1,6 @@
 # ultar-agentd – der Helfer
 
-Stand: 21.12.2026 · geprüft gegen `main` 93c369e (FN-5, Zweig `offen/fn5-helfer`, Linux 21.12.2026: Gedächtnis über den Bus und Fälligkeit, `store_show`, `send_file` gegen den Übergabe-Code des Starters, Büro-Dienst `start = "on-call"`; `ultar-agentd` Unit-Tests, `tests/memory.rs`, `tests/send_file.rs` grün); davor 17.12.2026 `main` 5d2efbb (Werkzeug `calculate` mit fend-core, Zweig `claude/project-thread-4a93zy`, Linux 17.12.2026: `ultar-agentd` 99 Unit-Tests grün); davor `main` 8f224639 (Qwen4 im Helfer über llama.cpp, Zweig `doku/qwen4-helfer`, server3 .68; Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
+Stand: 23.12.2026 (Werkzeug-Inventar, Dokument-Apps 5.11, Gründe ohne Modell-Antwort 5.1e, Injektionsprüfung mit echtem Modell, Datenschutz-Prüfung: Zweig `offen/prod-helfer` auf `main` e344c63c, Linux auf server3) / 21.12.2026 · geprüft gegen `main` 93c369e (FN-5, Zweig `offen/fn5-helfer`, Linux 21.12.2026: Gedächtnis über den Bus und Fälligkeit, `store_show`, `send_file` gegen den Übergabe-Code des Starters, Büro-Dienst `start = "on-call"`; `ultar-agentd` Unit-Tests, `tests/memory.rs`, `tests/send_file.rs` grün); davor 17.12.2026 `main` 5d2efbb (Werkzeug `calculate` mit fend-core, Zweig `claude/project-thread-4a93zy`, Linux 17.12.2026: `ultar-agentd` 99 Unit-Tests grün); davor `main` 8f224639 (Qwen4 im Helfer über llama.cpp, Zweig `doku/qwen4-helfer`, server3 .68; Helfer-Prüfung mit echtem Modell über den eigenen Rechenweg, Zweig `doku/helfer-pruefung`, server1 .17; vorher Code-Werkstatt – `workshop` und die Werkzeuge `code_*`, `win_inspect`, `rebuild_*`: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026, `ultar-agentd` 91 Unit-Tests grün; Apps aus Vorlagen – `app_start`, `app_change`, `app_templates`, `app_show`: Zweig `claude/project-thread-m4gcsn` auf `main` aa642f5, Linux 12.12.2026; Abschnitte „Anfragen von außen, Sperrzustand“, „Rücknahme“, „Bestätigtes Prüfprotokoll“ und die Sperre in „Einstellungen“: Zweig `claude/project-thread-xyrk2o`, Behebungsplan 5.2–5.5, Linux 10.12.2026, Test-Job grün im CI-Lauf 48799485919, `main` 8d7b36cb, 11.12.2026; QEMU `confirmed_log` grün lokal QEMU/TCG gegen `main` 9bf8be2a, 11.12.2026) (Handbuch, Zweig `claude/project-thread-oiazwe`) und 1b79a82d (die Werkzeuge des App-Builders, Zweig `claude/project-thread-mze9m7`; das Übrige gegen 66d11fd0) · Beleg: Linux (10.12.2026: `cargo test --locked -p ultar-agentd` 120 grün mit Ersatzdiensten, davon 11 zum Handbuch und 5 zum App-Builder; `ultar-appbuilder --features bus` `tests/agent.rs` 4 grün am echten Bus; Blatt der Hülle `ultar-desktop` `tests/helper.rs` 8 und `helper_steps.rs` 4 grün); Gerät (server3, 02./03.12.2026: Anfragen über `agent.ask` mit echtem Modell, auch mit dem 35B-Modell auf der Grafikeinheit)
 
 ## Zweck
 
@@ -59,12 +59,12 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 | Energie | `battery`, `suspend`★, `sign_out`★, `restart`★, `power_off`★ |
 | Hilfe | `help`, `calculate`, `what_can_you_do`, `what_did_you_do` |
 | Bildschirm (dazu) | `see_screen` (Zustimmung je Blick) |
-| Dokumente | `office_tools`, `office_read`, `office_change`★ |
+| Dokumente | `office_tools`, `office_read`, `office_change`★ (Ultar Office); `file_open`, `file_read`, `file_search`, `sheet_write`★, `sheet_add`★, `doc_insert`★, `doc_replace`★ (Apps des Systems, seit 23.12.2026) |
 | Abläufe | `flows`, `flow_save`, `flow_run`, `flow_delete`★ |
 | Gedächtnis und Aufgaben (Bereich Hilfe) | `remember`, `recall`, `forget`★, `task_add`, `tasks`, weitere (siehe unten) |
 | System | `updates`, `update_check`, `drivers` (`src/toolbox_update.rs`, `toolbox_system.rs`) |
 
-Stand 21.12.2026: zusammen 74 Werkzeuge (`TOOLS` in `src/tools.rs`).
+Stand 23.12.2026: zusammen 81 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
 
 `store_show app` (`src/toolbox_store.rs`, seit 21.12.2026, OFFEN-PLAN 5.5a) öffnet den Store über dessen eigenen
 Tiefenlink (`launcher.start store` mit `store://app/<id>` bzw. `store://updates`, wie „Details im Store“ der Hülle);
@@ -78,6 +78,89 @@ Einheiten, Zahlensysteme; ×, ÷, − und arabisch-indische Ziffern werden umges
 selbst rechnen“. Grenzen: Ausdruck höchstens 400 Bytes, Antwort höchstens 400 Zeichen (länger: gekürzt mit „(cut)“),
 250 ms über fend's Unterbrechung; kein Wechselkurs-Handler (Währungen werden abgelehnt), kein Zufall, keine Uhr – das
 Werkzeug erreicht nichts außerhalb des Dienstes.
+
+### Werkzeug-Inventar (seit 23.12.2026, `tests/inventory.rs`, `src/offer.rs`)
+
+Jedes Werkzeug der Liste hat in `tests/inventory.rs` eine Zeile mit gültigen Argumenten und dem Aufruf, der die Arbeit
+tut. Der Test benutzt jedes über den eigenen Code des Helfers an einem echten Broker mit den **ausgelieferten**
+Bus-Regeln: der Aufruf muss ankommen. Ein Werkzeug ohne Zeile, ohne Anschluss oder ohne Bus-Regel macht ihn rot. Die
+Gegenseite: mit „Nein“ im Systemdialog erreicht kein bestätigtes Werkzeug seinen Dienst. „Angekommen“ heißt nicht, dass
+der Dienst am Gerät das Gewünschte tut; das belegen die Tests der Werkzeuge und Läufe am Gerät (Abschnitt „Prüfung“).
+
+**Angeboten wird dem Modell nur, was hier gehen kann** (`offer::missing`, je Anfrage): ein Werkzeug einer nicht
+installierten App (`launcher.list`), eines fehlenden Bauteils (`net.state`, `bluetooth.state`, `audio.state`,
+`power.actions`: kein WLAN-Funk, kein Ton, kein Schlafen …), eines gekoppelten Geräts, wenn keines gekoppelt ist, oder
+des Gedächtnisses bei Inkognito steht nicht in den Regeln; eine Zeile sagt dem Modell, was fehlt („Not installed on this
+device: …“). Was niemand meldet, gilt nicht als fehlend. Weglassen ist kein Schutz: gesperrt wird nur in
+`Limits::closes`. Grenze: `send_text` wird auch ohne SIM angeboten (der Anrufzustand bleibt dem Helfer verschlossen);
+der Dienst lehnt dann nach der Bestätigung ab.
+
+**Behoben dabei:** Ein Name ohne Anschluss lief in `Toolbox::run_here` in den letzten Zweig, den Ausschalter
+(`power.off`, wenn auch erst nach Bestätigung); jetzt tut er nichts („not connected“).
+
+| Werkzeug | Weg (geprüft gegen die ausgelieferte Bus-Regel) | Bestätigung | Angeboten nur mit |
+|---|---|---|---|
+| `list_apps` | `launcher.list` | keine | – |
+| `open_app` | `launcher.start` | nach Daten von außen | – |
+| `store_show` | `launcher.start` | nach Daten von außen | Store |
+| `close_app` | `launcher.stop` | immer | – |
+| `send_text` | `call.text` | immer | – |
+| `flows` | im Helfer | keine | Ordner für Abläufe |
+| `flow_save` | im Helfer | Auslöser außer „von Hand“, sonst nach Daten von außen | Ordner für Abläufe |
+| `flow_run` | im Helfer, dann die Wege seiner Schritte | nach Daten von außen | Ordner für Abläufe |
+| `flow_delete` | im Helfer | immer | Ordner für Abläufe |
+| `check_project` | `appbuilder.check_project` | keine | App-Builder |
+| `build_package` | `appbuilder.build_package` | immer | App-Builder |
+| `install_package` | `appbuilder.install_package` | immer | App-Builder |
+| `app_start` | `appbuilder.app_start` | nach Daten von außen | App-Builder |
+| `app_change` | `appbuilder.app_change` | nach Daten von außen | App-Builder |
+| `app_templates` | `appbuilder.app_templates` | keine | App-Builder |
+| `app_show` | `appbuilder.app_show` | keine | App-Builder |
+| `workshop` | Sitzung selbst | keine | Code-Werkstatt |
+| `code_start`, `rebuild_start` | `codewerk.act` | nach Daten von außen | Code-Werkstatt |
+| `code_files`, `code_read`, `code_search`, `win_inspect` | `codewerk.act` | keine | Code-Werkstatt |
+| `code_write`, `code_edit`, `code_test`, `code_build`, `rebuild_note`, `rebuild_compare` | `codewerk.act` | keine (nur im Projekt) | Code-Werkstatt |
+| `settings_panels`, `settings_list`, `setting_get` | `settings.list` | keine | – |
+| `setting_set` | `settings.set` | heikle immer, sonst nach Daten von außen | – |
+| `network_status` | Thema `net.state` | keine | – |
+| `wifi` | `net.set_wifi` | nach Daten von außen | – |
+| `bluetooth` | `bluetooth.set` | nach Daten von außen | – |
+| `airplane` | `net.set_airplane` | nach Daten von außen | – |
+| `sound_status` | Thema `audio.state` | keine | – |
+| `set_volume` | `audio.set_volume` | keine | – |
+| `mute` | `audio.set_mute` | keine | – |
+| `media` | `media.next` | keine | – |
+| `screenshot` | `capture.screenshot` | nach Daten von außen | – |
+| `see_screen` | `capture.text` | jeder Blick | – |
+| `lock` | `lock.lock` | keine | – |
+| `notifications` | `notify.list` | keine | – |
+| `dismiss_notification` | `notify.dismiss` | nach Daten von außen | – |
+| `storage` | `volumes.usage` | keine | – |
+| `drivers` | `devices.list` | keine | – |
+| `updates` | `update.status` | keine | – |
+| `update_check` | `update.check` | nach Daten von außen | – |
+| `eject` | `volumes.eject` | nach Daten von außen | – |
+| `office_tools` | `office.tools` | keine | Ultar Office |
+| `office_read` | `office.read` | keine | Ultar Office |
+| `office_change` | `office.change` | immer | Ultar Office |
+| `file_open` | `launcher.start` | nach Daten von außen | pdf, sheet, doc oder Ultar Office |
+| `file_read` | `pdf.look` | keine | pdf, sheet oder doc |
+| `file_search` | `pdf.look` | keine | pdf |
+| `sheet_write`, `sheet_add` | `sheet.change` | immer | sheet |
+| `doc_insert`, `doc_replace` | `doc.change` | immer | doc |
+| `devices` | Thema `mesh.state` | keine | – |
+| `continue_on` | `mesh.handoff_send` | nach Daten von außen | gekoppeltes Gerät |
+| `send_file` | `launcher.pick_ticket` | nach Daten von außen | gekoppeltes Gerät |
+| `ask_device` | `mesh.act` | nach Daten von außen | gekoppeltes Gerät |
+| `battery` | Thema `power.state` | keine | – |
+| `suspend` | `power.suspend` | immer | – |
+| `sign_out` | `session.sign_out` | immer | – |
+| `restart` | `power.restart` | immer | – |
+| `power_off` | `power.off` | immer | – |
+| `help`, `calculate`, `what_can_you_do`, `what_did_you_do` | im Helfer | keine | – |
+| `remember`, `task_add`, `task_done` | im Helfer | nach Daten von außen | nicht Inkognito |
+| `recall`, `tasks` | im Helfer | keine | nicht Inkognito |
+| `forget`, `task_delete` | im Helfer | immer | nicht Inkognito |
 
 ### Handbuch (`src/manual.rs`, `rootfs/usr/share/ultar/handbuch/`)
 
@@ -174,6 +257,22 @@ Person, ändern.
 | Dienst in der Zelle der App | `ultar-office-agent` (`external/ibis-office/host`, `src/agent.rs`, `run.rs`, `agent_main.rs`) | meldet sich als `app.office-suite` an, bietet `office`, ein Aufruf nach dem anderen |
 | Helfer | Bereich `Area::Documents` (`assistant.reach.documents`), `src/toolbox_office.rs` | `office_tools` (frei), `office_read` (frei), `office_change` (★ Systemdialog) |
 | Regeln | `rootfs/etc/ultar/bus-policy.toml` | `app.office-suite` meldet `office` an und sonst nichts Neues; `system.agentd` ruft genau `office.tools`, `office.read`, `office.change`; niemand sonst (Tests `the_office_service_gets_exactly_its_part`, `the_helper_and_nobody_else_calls_the_office_service`) |
+
+### Dokumente über die Apps des Systems (seit 23.12.2026, OFFEN-PLAN 5.11; `src/toolbox_docs.rs`)
+
+Die Handlungen, die PDF-Leser, Tabelle und Textverarbeitung im Manifest unter `[agent]` nennen, haben einen Vertrag:
+`ultar_bus::messages::doc_actions` (Liste `ACTIONS`; ein Test je App hält sie gegen das Manifest).
+
+| Teil | Wie |
+|---|---|
+| Dienst | das Programm der App mit `--helper` in ihrer Zelle (`ultar_bus::doc_service`), je App ein Dienst (`pdf`, `sheet`, `doc`), Start auf Anfrage über den Starter (`BusTools::wake`, `start = "on-call"`), Ende nach 120 s Ruhe |
+| Methoden | `look` schreibt nie, `change` schreibt; eine schreibende Handlung über `look` wird abgelehnt, `pdf` hat kein `change` |
+| Dokument | `files://<bereich>/<pfad>`, geöffnet von der App unterhalb ihrer Bereiche, nie über einen Verweis; der Helfer bekommt keinen Dateizugriff |
+| Lesen | `file_read` (PDF: Seite oder Seiten; Tabelle: Bereich, leer = Namen der Blätter; Text), `file_search` (PDF): ohne Frage, bei gesperrtem Bildschirm zu, höchstens 6000 Zeichen an das Modell, als Daten von außen |
+| Öffnen | `file_open` über den Starter, ein PDF an einer Seite (`#page=N`); nach Daten von außen mit Bestätigung. `.xlsx`/`.docx` ohne die kleinen Apps öffnet Ultar Office |
+| Ändern | `sheet_write`, `sheet_add`, `doc_insert`, `doc_replace`: gefährliche Werkzeuge. Vor dem Dialog wird Form, Art und Lesbarkeit geprüft (niemand bestätigt, was nicht gehen kann); der Dialog nennt Dokument, Stelle und Inhalt wörtlich. Geschrieben wird ganz oder gar nicht und nicht über eine inzwischen fremd geänderte Datei |
+| Regeln | je App nur ihr eigener Dienst, nur `system.agentd` ruft genau diese fünf Methoden (`busd` `the_helper_and_nobody_else_calls_the_actions_of_the_document_apps`) |
+| Abbild | `tools/vm/system-apps.sh` übernimmt `[service]` aus dem Manifest der App. Am Desktop ist nur der PDF-Leser installiert, `sheet` und `doc` gehören zum Handy; am Desktop gehen `.xlsx`/`.docx` über Ultar Office |
 
 ### Abläufe (`src/flows.rs`)
 
@@ -370,6 +469,20 @@ Handarbeit (OFFEN-PLAN P6.8). Belege: `tests/audit_logd.rs` mit echtem `ultar-lo
   sicher da. Welche Einstellung oder welches Gerät betroffen war, steht nur in der Liste der Person, nicht im
   Protokoll (keine freien Texte). Eine Seite „Was der Helfer darf“ mit diesem Protokoll gibt es noch nicht.
 
+### Wenn das Modell nicht antwortet (seit 23.12.2026, OFFEN-PLAN 5.1e)
+
+Der Helfer sagt, warum: `agent.model.missing`, `.damaged`, `.memory`, `.resting` (Akku, Hitze), `.too_long`, `.slow`,
+`.gone` (abgestürzt; startet von selbst neu), sonst `agent.model_silent` (ar/en/de). Die Gründe kommen von
+`ultar-llm` und `ultar-llm-bus` (`ultar-llm-bus.md`, `Trouble`). Feste Befehle gehen weiter. Fällt das Modell **mitten**
+in einer Anfrage aus, bleiben die getanen Schritte in der Antwort, und die kleinste Hilfe läuft nicht noch einmal
+obendrauf (vorher konnte derselbe Befehl zweimal laufen und die Schritte fehlten in der Antwort). „Stopp“ beendet mit
+`llm.cancel` auch die Rechnung im Modell-Dienst.
+
+**Nachdenken abschalten:** `ultar-llm` erkennt ein laut denkendes Modell an seiner Chat-Vorlage statt am Namen `qwen3`
+(`engine::without_thinking`: leerer `<think>`-Block, auch bei DeepSeek-R1-Abkömmlingen und SmolLM3; ein schon offener
+Block wird nur geschlossen; gpt-oss: Antwortkanal). Was trotzdem vor `</think>` steht, zählt nicht als Antwort und löst
+kein Werkzeug aus (`model::read`).
+
 ### Stopp, Gefahrenklasse, Inkognito
 
 | Baustein | Stand |
@@ -528,8 +641,9 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 
 ### Grenzen
 
-- **Dateien** lesen, suchen, verschieben: die Bereiche der Person erreicht nur der Starter
-  (`docs/integration/ultar-launcher.md`). Dokumente (docx, xlsx, pptx) liest und ändert der Helfer über Ultar Office.
+- **Dateien** suchen, auflisten, verschieben: die Bereiche der Person erreicht nur der Starter
+  (`docs/integration/ultar-launcher.md`). Dokumente liest und ändert der Helfer über die Apps des Systems und Ultar
+  Office; die Person muss den Ort nennen.
 - **Store:** nur `store_show` (die Seite einer App oder die Aktualisierungen öffnen); suchen, installieren und
   entfernen kann der Helfer nicht – dafür gibt es keinen Vertrag des Stores am Bus (OFFEN-PLAN 5.5a).
 - **Konten, Benutzer, WLAN-Netz mit Passwort beitreten, VPN**: bewusst nicht – Geheimnisse gehen nicht durch ein Modell.
@@ -746,6 +860,7 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 - siehe OFFEN-PLAN 5.4 – Gestalt der Karten, Handy-Blatt.
 - siehe OFFEN-PLAN 5.5a, 5.5b – Werkzeuge für den Store; `updates`, `update_check`, `drivers` am Gerät fragen.
 - siehe OFFEN-PLAN 5.9 – Helfer, Ultar Office.
+- siehe OFFEN-PLAN 5.11 – Handlungen der Dokument-Apps unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 5.10 – Helfer, Abläufe (W1).
 - siehe OFFEN-PLAN P6.7, P6.8 (Meilenstein PRE-PRODUCTION-READY) – Daten von außen, Prüfprotokoll.
 - siehe OFFEN-PLAN 5.13 – Handbuch: Leseansicht am Gerät, Lauf mit echtem Modell, Pflege.
@@ -754,6 +869,8 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 
 ## Verlauf
 
+- 23.12.2026: PROD-1 – Werkzeug-Inventar, nur Mögliches wird angeboten, Dokument-Apps (5.11), Gründe ohne
+  Modell-Antwort und Abbruch bis in den Modell-Dienst (5.1e), Injektions- und Datenschutz-Prüfung.
 - 21.12.2026: FN-5 – `agent.memory*` und Fälligkeit mit Erinnerungskarte (5.3a), `store_show` (5.5a), `send_file`
   zeigt das Warten und sendet nach Stopp nichts, Test gegen den Übergabe-Code des Starters (5.12), Büro-Dienst nur
   auf Anfrage (5.9).

@@ -1,19 +1,25 @@
 //! Which tools the model is offered: only those that can work here and now (OFFEN-PLAN 5,
 //! tool inventory in `docs/integration/ultar-agentd.md`).
 //!
-//! A tool of an app that is not installed, of a paired device when none is paired, or of the
-//! notes while nothing may be kept can only fail: a small model tries it all the same and the
+//! A tool of an app that is not installed, of a part the device does not have, of a paired device
+//! when none is paired, or of the notes while nothing may be kept can only fail: a small model tries it all the same and the
 //! person waits for nothing. Such a tool is left out of the list the model gets, and the rules
 //! say in one line what is missing, so the model can tell the person. Leaving a tool out is no
 //! protection and closes nothing – that is [`Limits::closes`](crate::tools::Limits::closes); a
 //! flow or a model that names it anyway gets the tool's own clear answer.
 
 use crate::tools::{Limits, Tool, TOOLS, WORKSHOP};
+use std::time::{Duration, Instant};
+use ultar_bus::messages::audio::AudioState;
+use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::doc_actions::{DOC, PDF, SHEET};
+use ultar_bus::messages::net::NetState;
+use ultar_bus::messages::power::PowerActions;
 use ultar_bus::messages::{appbuilder, codewerk, office};
+use ultar_bus::{Client, Topic, TypedSubscription};
 
 /// What a tool needs to be able to work at all.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, Debug)]
 enum Needs {
     /// One of these apps is installed.
     App(&'static [&'static str]),
@@ -23,6 +29,8 @@ enum Needs {
     Flows,
     /// Notes and tasks may be kept (not incognito).
     Notes,
+    /// This part of the device ([`Parts`]).
+    Part(fn(&Parts) -> Option<bool>),
     /// Nothing beyond the system.
     Nothing,
 }
@@ -45,8 +53,65 @@ fn needs(tool: &str) -> Needs {
         "remember" | "recall" | "forget" | "task_add" | "tasks" | "task_done" | "task_delete" => {
             Needs::Notes
         }
+        "wifi" => Needs::Part(|p| p.wifi),
+        "bluetooth" => Needs::Part(|p| p.bluetooth),
+        "airplane" => Needs::Part(|p| p.airplane),
+        "set_volume" | "mute" => Needs::Part(|p| p.sound),
+        "suspend" => Needs::Part(|p| p.suspend),
+        "restart" => Needs::Part(|p| p.restart),
+        "power_off" => Needs::Part(|p| p.power_off),
         _ => Needs::Nothing,
     }
+}
+
+/// How long the parts of the device are looked up: their states are retained, so they are there
+/// at once or the service is not.
+const PARTS_TIME: Duration = Duration::from_millis(200);
+
+/// What this device has, as its services say (`None`: the service has not said).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Parts {
+    /// A Wi-Fi radio.
+    pub wifi: Option<bool>,
+    /// A Bluetooth radio.
+    pub bluetooth: Option<bool>,
+    /// Radios airplane mode can switch.
+    pub airplane: Option<bool>,
+    /// A sound output.
+    pub sound: Option<bool>,
+    /// It can sleep.
+    pub suspend: Option<bool>,
+    /// It can restart.
+    pub restart: Option<bool>,
+    /// It can switch itself off.
+    pub power_off: Option<bool>,
+}
+
+impl Parts {
+    fn of(client: &Client) -> Self {
+        let net = client.subscribe::<NetState>().ok();
+        let bluetooth = client.subscribe::<BluetoothState>().ok();
+        let sound = client.subscribe::<AudioState>().ok();
+        let power = client.subscribe::<PowerActions>().ok();
+        let end = Instant::now() + PARTS_TIME;
+        let net = net.and_then(|s| soon(&s, end));
+        let power = power.and_then(|s| soon(&s, end));
+        Self {
+            wifi: net.as_ref().map(|n| n.wifi_present),
+            bluetooth: bluetooth.and_then(|s| soon(&s, end)).map(|b| b.present),
+            airplane: net.as_ref().map(|n| n.airplane_possible),
+            sound: sound.and_then(|s| soon(&s, end)).map(|a| a.present),
+            suspend: power.as_ref().map(|p| p.suspend),
+            restart: power.as_ref().map(|p| p.restart),
+            power_off: power.as_ref().map(|p| p.power_off),
+        }
+    }
+}
+
+fn soon<T: Topic>(state: &TypedSubscription<T>, end: Instant) -> Option<T> {
+    state
+        .recv_timeout(end.saturating_duration_since(Instant::now()))
+        .ok()
 }
 
 /// What is here for the tools now.
@@ -60,11 +125,15 @@ pub struct Here {
     pub flows: bool,
     /// Notes and tasks are kept (not incognito).
     pub notes: bool,
+    /// What the device has.
+    pub parts: Parts,
 }
 
 impl Here {
-    /// With the apps the launcher lists now (left unknown when it does not answer).
-    pub fn with_apps(mut self, client: &ultar_bus::Client) -> Self {
+    /// With the apps the launcher lists now and the parts the services report (what nobody tells
+    /// stays unknown).
+    pub fn looked_up(mut self, client: &Client) -> Self {
+        self.parts = Parts::of(client);
         let list = ultar_bus::messages::launcher::List {};
         let answer = client.call(&list, crate::toolbox::CALL_TIME);
         self.apps = answer
@@ -85,6 +154,7 @@ pub fn missing(here: &Here) -> Vec<&'static str> {
         Needs::Device => !here.device,
         Needs::Flows => !here.flows,
         Needs::Notes => !here.notes,
+        Needs::Part(there) => there(&here.parts) == Some(false),
         Needs::Nothing => false,
     };
     TOOLS.iter().filter(lacks).map(|t| t.name).collect()
@@ -145,6 +215,7 @@ mod tests {
             device: true,
             flows: true,
             notes: true,
+            parts: Parts::default(),
         }
     }
 
@@ -176,6 +247,12 @@ mod tests {
             device: false,
             flows: true,
             notes: false,
+            parts: Parts {
+                wifi: Some(false),
+                bluetooth: Some(true),
+                suspend: Some(false),
+                ..Parts::default()
+            },
         };
         let rules = offered(&here);
         for gone in [
@@ -190,10 +267,12 @@ mod tests {
             "send_file",
             "remember",
             "tasks",
+            "wifi",
+            "suspend",
         ] {
             assert!(!rules.contains(&format!("- {gone}(")), "{gone}");
         }
-        for there in ["file_read", "file_search", "store_show", "flows", "devices", "wifi"] {
+        for there in ["file_read", "file_search", "store_show", "flows", "devices", "bluetooth", "mute"] {
             assert!(rules.contains(&format!("- {there}(")), "{there}");
         }
         assert!(rules.contains("Ultar Office"), "{rules}");

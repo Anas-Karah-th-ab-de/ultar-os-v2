@@ -327,11 +327,12 @@ impl AgentService {
             device: self.paired,
             flows: flows.is_some(),
             notes: memory.is_some(),
+            parts: Default::default(),
         };
         let started = bus.later(move |client| {
             // a model is told only of the tools that can work here now
             if brain != Brain::Minimal {
-                limits.missing = offer::missing(&here.with_apps(client));
+                limits.missing = offer::missing(&here.looked_up(client));
             }
             let thinker = BusThinker::new(client, brain.clone());
             let tools = BusTools {
