@@ -18,6 +18,8 @@ Parts:
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
                publisher and a package that is not the catalogue's are refused
+   dienste     drives and phone with the services behind them: a stick shown, ejected, mounted, formatted; a call
+               rings in the system dialog's band, is answered, the phone app shows it and dials one itself
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
@@ -785,6 +787,61 @@ SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": 
         "entfernen": shop_remove}
 
 
+# ---- dienste -----------------------------------------------------------------------------------------------------
+
+def plug(m, name):
+    m.command("device_add", driver="usb-storage", bus="xh.0", drive="stick-" + name, id="stick-" + name)
+    m.plugged = name
+    m.wait("the kernel does not mount the stick", lambda: ls(m, "/media"), 20)
+
+
+def drives(m):
+    plug(m, "gut")
+    m.start("disks")
+    m.says("dienste-laufwerke", ["Eject", "Format"], 20)
+    m.click_word("dienste-auswerfen", "Eject")
+    m.says("dienste-ausgeworfen", ["can be pulled out"], 20)
+    m.wait("still mounted after eject", lambda: not ls(m, "/media"), 10)
+    m.says("dienste-einhaengen", ["Mount"], 10)
+    m.click_word("dienste-einhaengen", "Mount")
+    m.wait("not mounted again", lambda: ls(m, "/media"), 20)
+    if not any("ultar-catalog.toml" in x for x in m.sh("ls /media/*")):
+        raise Fehler("the files are not there after mounting again")
+    return "a stick shown, ejected (gone below /media), mounted again with its files"
+
+
+def modem(m, command, answer):
+    at = len(m.buf)
+    m.must("modem " + command)
+    m.wait(f"the modem does not say {answer!r}", lambda: re.search(answer, m.buf[at:]), 30)
+
+
+def phone(m):
+    m.start("phone")
+    m.says("dienste-telefon", ["Dial pad"], 20)
+    modem(m, "klingeln 0933111222", rb"MODEM: 1 Incoming")
+    m.says("dienste-klingelt", ["Incoming call", "Answer", "Decline"], 20)
+    at = len(m.buf)
+    m.click_word("dienste-annehmen", "Answer")
+    m.wait("answering did not reach the modem", lambda: re.search(rb"MODEM: 1 Active", m.buf[at:]), 20)
+    m.says("dienste-gespraech", ["0933111222"], 20)
+    modem(m, "ende", rb"MODEM: frei")
+    m.says("dienste-verlauf", ["0933111222"], 20)
+    # the person dials: the number typed on the keyboard, Enter calls
+    at = len(m.buf)
+    m.type("0933111444")
+    m.key("ret")
+    m.wait("the call did not reach the modem", lambda: re.search(rb"MODEM: 1 (Dialing|Alerting)", m.buf[at:]), 20)
+    modem(m, "ende", rb"MODEM: frei")
+    if not any("0933111444" in x for x in m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log")):
+        raise Fehler("the dialled call is not in the history on disk")
+    return "a call rang in the system's band, answered, shown, ended; one dialled; both in the history"
+
+
+WORK_BEHIND = "/data/dienste"
+BEHIND = {"disks": drives, "phone": phone}
+
+
 # ---- the test server on this computer ----------------------------------------------------------------------------
 
 SITE = ""
@@ -883,6 +940,17 @@ def main():
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
         machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))
+    sticks = [x for n in STICKS for x in (
+        "-drive", f"if=none,id=stick-{n},format=raw,snapshot=on,file={apps_dir}/../sticks/{n}.img")]
+    if "dienste" in parts:
+        def behind(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
+            for app, run in BEHIND.items():
+                step(m, "dienste", app, lambda: run(m))
+
+        machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", sticks)
     if "laden" in parts:
         def shop(m):
             m.plugged = None
@@ -893,8 +961,6 @@ def main():
             for name, run in SHOP.items():
                 verdict(m, "laden", name, lambda: run(m))
 
-        sticks = [x for n in STICKS for x in (
-            "-drive", f"if=none,id=stick-{n},format=raw,snapshot=on,file={apps_dir}/../sticks/{n}.img")]
         machine("laden", WORK_SHOP, "/apptest", shop, " --laden /apptest/laden/probe.ed25519", sticks)
     if "rechte" in parts:
         manifests = {}

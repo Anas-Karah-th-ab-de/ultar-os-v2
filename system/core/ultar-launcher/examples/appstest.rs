@@ -28,7 +28,7 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
-//!          [--konsole] [--wieder] [--laden KEY]
+//!          [--konsole] [--wieder] [--laden KEY] [--dienste]
 //! ```
 //!
 //! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
@@ -38,7 +38,8 @@
 //!
 //! `--laden KEY` (with `--konsole`): the Store's part – KEY is the public key of the test's publisher
 //! (`<publisher>.ed25519`, trusted like a store key), the authentication service and the system
-//! dialogs run too, with one administrator ([`ADMIN`]).
+//! dialogs run too, with one administrator ([`ADMIN`]). `--dienste`: those two and the services behind
+//! the apps for drives and the phone, with a stand-in modem ([`BEHIND`]).
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
@@ -100,7 +101,7 @@ const MORE_SERVICES: [(&str, &str); 2] = [
         include_str!("../../../../rootfs/etc/ultar/services/taskd.toml"),
     ),
 ];
-/// The services the Store's part needs besides (`--laden`): the launcher asks an administrator in the
+/// The services the parts `--laden` and `--dienste` need besides: the launcher asks an administrator in the
 /// system dialog before it installs or removes for the Store.
 const ASKING: [(&str, &str); 2] = [
     (
@@ -110,6 +111,18 @@ const ASKING: [(&str, &str); 2] = [
     (
         "sysdialog",
         include_str!("../../../../rootfs/etc/ultar/services/sysdialog.toml"),
+    ),
+];
+/// The services behind the apps that show nothing without them (`--dienste`): the drives and the phone
+/// (its modem is `modemdoppel`, tools/phone-e2e).
+const BEHIND: [(&str, &str); 2] = [
+    (
+        "volumed",
+        include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
+    ),
+    (
+        "call",
+        include_str!("../../../../rootfs/etc/ultar/services/call.toml"),
     ),
 ];
 /// The administrator of the Store's part and the password (digits: the same keys in every layout;
@@ -158,6 +171,8 @@ struct Run {
     again: bool,
     /// The Store's part: the public key of the test's publisher.
     publisher: Option<PathBuf>,
+    /// The part of the apps with their services.
+    behind: bool,
 }
 
 impl Run {
@@ -253,7 +268,8 @@ impl Run {
             }
             std::fs::write(services.join(format!("{name}.toml")), text).map_err(|e| io(name, e))?;
         }
-        for (name, text) in ASKING.iter().filter(|_| self.publisher.is_some()) {
+        let asking = ASKING.iter().filter(|_| self.asks());
+        for (name, text) in asking.chain(BEHIND.iter().filter(|_| self.behind)) {
             std::fs::write(services.join(format!("{name}.toml")), self.service(text))
                 .map_err(|e| io(name, e))?;
         }
@@ -285,12 +301,21 @@ impl Run {
         Ok(config)
     }
 
-    /// The Store's part: the publisher's key trusted by the launcher, and the administrator with a
-    /// password (typed on standard input, never an argument).
-    fn store_part(&self, key: &Path) -> Result<(), String> {
+    /// Whether a part runs in which the system dialog asks an administrator.
+    fn asks(&self) -> bool {
+        self.publisher.is_some() || self.behind
+    }
+
+    /// The Store's part: the publisher's key trusted by the launcher.
+    fn trust(&self, key: &Path) -> Result<(), String> {
         let name = key.file_name().ok_or("publisher key without a name")?;
         std::fs::copy(key, self.at("etc/trusted-keys").join(name))
-            .map_err(|e| format!("publisher key {e}"))?;
+            .map(|_| ())
+            .map_err(|e| format!("publisher key {e}"))
+    }
+
+    /// The administrator with a password (typed on standard input, never an argument).
+    fn administrator(&self) -> Result<(), String> {
         let dir = self.at("data/auth");
         std::fs::create_dir_all(&dir).map_err(|e| format!("auth {e}"))?;
         let mut child = Command::new(self.bin.join("ultar-authd"))
@@ -607,7 +632,10 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
     let ids = run.app_ids()?;
     let config = run.layout()?;
     if let Some(key) = &run.publisher {
-        run.store_part(key)?;
+        run.trust(key)?;
+    }
+    if run.asks() {
+        run.administrator()?;
     }
     let init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")
@@ -666,7 +694,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--wieder] [--laden KEY]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--wieder] [--laden KEY] [--dienste]"
         );
         return;
     };
@@ -681,6 +709,7 @@ fn main() {
         console: words.iter().any(|w| w == "--konsole"),
         again: words.iter().any(|w| w == "--wieder"),
         publisher: value("--laden").map(PathBuf::from),
+        behind: words.iter().any(|w| w == "--dienste"),
     };
     match test(&run, answer_wait) {
         Ok(()) => println!("APPTEST: ALLES OK"),
