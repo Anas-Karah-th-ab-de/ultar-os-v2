@@ -98,4 +98,22 @@ refused "Tresor: überschreibt nichts" "gibt es schon" tresor "$G\\n$G\\n" neu 5
 refused "Tresor: falsches Kennwort" "Kennwort falsch" tresor "falsches-kennwort-0000\\n" zertifikate "$W/t.gpg" 8 9
 ok "Tresor: später neu zertifizieren" tresor "$G\\n" zertifikate "$W/t.gpg" 8 9
 { [ ! -s "$W/t.gpg" ] || grep -qaE "boot-root|secret" "$W/t.gpg"; } && { echo "FAIL  Tresor: Klartext in der Datei"; fail=1; } || echo "ok    Tresor: kein Klartext in der Datei"
+TR=$(grep -xE '[0-9a-f]{64}' "$ROOTS")
+[ "$(cat "$B/rootfs/etc/ultar/update-keys/wurzel/ultar.ed25519")" = "$TR" ] && echo "ok    Tresor: der Updater kennt die neue Wurzel" || { echo "FAIL  Tresor: update-keys/wurzel"; fail=1; }
+abbild "$W/s8" 8
+ok "Tresor: verity.cert gilt für den Verity-Unterschlüssel" "$MK" sign --image "$W/s8" --key "$W/verity.secret" --cert "$K/verity.cert"
+ok "Tresor: der Kern nimmt das Systemabbild unter dieser Wurzel" "$MK" check --image "$W/s8" --root "$TR"
+# without a verity subkey in the tree no certificate for one appears
+rm "$K/verity.ed25519" "$K/verity.cert"
+ok "Tresor: zertifizieren ohne Verity-Unterschlüssel" tresor "$G\\n" zertifikate "$W/t.gpg" 8 9
+[ ! -e "$K/verity.cert" ] && echo "ok    Tresor: dann kein verity.cert" || { echo "FAIL  Tresor: verity.cert ohne Unterschlüssel"; fail=1; }
+refused "Tresor: Rotation mit falschem Kennwort" "Kennwort falsch" tresor "falsches-kennwort-0000\\n" rotation-wurzel "$W/t.gpg" 2 "$W/update-neu.ed25519"
+[ ! -e "$K/update-rotation-2.wurzel.uuk" ] && echo "ok    Tresor: dann kein Rotationsdokument" || { echo "FAIL  Tresor: Rotation trotz falschem Kennwort"; fail=1; }
+ok "Tresor: Rotation der Update-Schlüssel durch die Wurzel" tresor "$G\\n" rotation-wurzel "$W/t.gpg" 2 "$W/update-neu.ed25519"
+grep -aq "key=$NEU" "$K/update-rotation-2.wurzel.uuk" && echo "ok    Tresor: das Dokument nennt den neuen Schlüssel" || { echo "FAIL  Tresor: Rotationsdokument"; fail=1; }
+# the throw-away root's secret itself: nowhere on the disk, neither in the tree nor in what the runs left behind
+GEHEIM=$(printf '%s' "$G" | gpg --batch --quiet --decrypt --pinentry-mode loopback --passphrase-fd 0 "$W/t.gpg" 2>/dev/null | grep -xE '[0-9a-f]{64}')
+if [ -z "$GEHEIM" ]; then echo "FAIL  Tresor: nicht lesbar für die Gegenprobe"; fail=1
+elif grep -rqF "$GEHEIM" "$W" "${TMPDIR:-/tmp}"/tmp.* 2>/dev/null; then echo "FAIL  Tresor: das Geheimnis liegt auf der Platte"; fail=1
+else echo "ok    Tresor: das Geheimnis liegt nirgends auf der Platte"; fi
 [ "$fail" = 0 ] && echo "WURZEL-TEST: ALLES OK" || { echo "WURZEL-TEST: FEHLER"; exit 1; }

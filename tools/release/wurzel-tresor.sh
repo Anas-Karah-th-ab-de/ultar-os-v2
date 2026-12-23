@@ -6,21 +6,30 @@
 # computer during the run can read the secret. Far better than today's root, which is an online key.
 #
 #   wurzel-tresor.sh neu <from> <until> <out.gpg>     new root, certificates for the release numbers, encrypted secret
-#   wurzel-tresor.sh zertifikate <in.gpg> <from> <until>   later: certify again with the kept root
-# UVERITY_MK: the built tool (else it is built before the network is cut). The passphrase comes from the terminal; from
+#   wurzel-tresor.sh zertifikate <in.gpg> <from> <until>   later: certify again with the kept root; with
+#                                                          tools/release/keys/verity.ed25519 also verity.cert (7.34 b)
+#   wurzel-tresor.sh rotation-wurzel <in.gpg> <serial> <public key file>...   the root replaces the devices' update keys
+#                                                          (key-ceremony.sh rotation-wurzel): the key is lost or stolen
+# `neu` and `zertifikate` also keep rootfs/etc/ultar/update-keys/wurzel/ultar.ed25519, the updater's copy of the root.
+# UVERITY_MK, UUPDATE_SIGN: the built tools (else they are built before the network is cut). The passphrase comes from the terminal; from
 # stdin only with WURZEL_TRESOR_TEST=1 (tools/release/test-wurzel.sh).
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
 fail() { echo "WURZEL-TRESOR: FEHLER ($*)" >&2; exit 1; }
-[ $# = 4 ] || { sed -n '2,13p' "$0"; exit 2; }
+hilfe() { sed -n '2,17p' "$0"; exit 2; }
+[ $# = 4 ] || { [ "${1:-}" = rotation-wurzel ] && [ $# -ge 4 ]; } || hilfe
 command -v gpg >/dev/null || fail "gpg fehlt"
 
 if [ "${WURZEL_TRESOR_INNEN:-0}" != 1 ]; then
   MK=${UVERITY_MK:-$REPO/target/release/uverity-mk}
   [ -x "$MK" ] || cargo build -q --release --locked -p ultar-verity --features werkzeug --bin uverity-mk \
     --manifest-path "$REPO/Cargo.toml" || fail "uverity-mk"
+  US=${UUPDATE_SIGN:-$REPO/target/release/uupdate-sign}
+  if [ "$1" = rotation-wurzel ] && [ ! -x "$US" ]; then
+    cargo build -q --release --locked -p ultar-update --bin uupdate-sign --manifest-path "$REPO/Cargo.toml" || fail "uupdate-sign"
+  fi
   # a user namespace of its own: a network namespace with nothing in it, a tmpfs nobody else sees
-  WURZEL_TRESOR_INNEN=1 UVERITY_MK=$MK exec unshare --user --map-root-user --net --mount --fork "$0" "$@"
+  WURZEL_TRESOR_INNEN=1 UVERITY_MK=$MK UUPDATE_SIGN=$US exec unshare --user --map-root-user --net --mount --fork "$0" "$@"
 fi
 
 mount -t sysfs none /sys || fail "sysfs"  # shows the empty network of this namespace, freigabe.sh offline reads it
@@ -56,6 +65,9 @@ neu)
   cp "$R/z.gpg" "$OUT" && cmp -s "$R/z.gpg" "$OUT" || fail "$OUT"
   cp "$B/system/core/ultar-secure/keys/boot-root.ed25519" "$REPO/system/core/ultar-secure/keys/"
   cp "$B"/tools/release/keys/boot-{kernel,rescue}.cert "$REPO/tools/release/keys/"
+  [ ! -e "$B/tools/release/keys/verity.cert" ] || cp "$B/tools/release/keys/verity.cert" "$REPO/tools/release/keys/"
+  mkdir -p "$REPO/rootfs/etc/ultar/update-keys/wurzel"
+  cp "$B/rootfs/etc/ultar/update-keys/wurzel/ultar.ed25519" "$REPO/rootfs/etc/ultar/update-keys/wurzel/"
   echo "WURZEL-TRESOR: OK (verschlüsselt: $OUT; ohne das Kennwort ist die Wurzel verloren)" ;;
 zertifikate)
   [ -r "$2" ] || fail "$2"
@@ -63,5 +75,13 @@ zertifikate)
   mkdir "$R/w"; auf "$2" "$R/w/boot-root.secret" || fail "Kennwort falsch oder Datei beschädigt"
   bash "$REPO/tools/release/key-ceremony.sh" zertifikate "$R/w" "$3" "$4" || fail "Zertifikate"
   echo "WURZEL-TRESOR: OK (Zertifikate für $3..$4)" ;;
-*) sed -n '2,13p' "$0"; exit 2 ;;
+rotation-wurzel)
+  [ -r "$2" ] || fail "$2"
+  SERIAL=$3; TRESOR=$2; shift 3
+  for p in "$@"; do [ -r "$p" ] || fail "$p"; done
+  frage "Kennwort des Wurzelschlüssels"
+  mkdir "$R/w"; auf "$TRESOR" "$R/w/boot-root.secret" || fail "Kennwort falsch oder Datei beschädigt"
+  bash "$REPO/tools/release/key-ceremony.sh" rotation-wurzel "$R/w" "$SERIAL" "$@" || fail "Rotation"
+  echo "WURZEL-TRESOR: OK (Rotation $SERIAL durch die Wurzel)" ;;
+*) hilfe ;;
 esac

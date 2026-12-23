@@ -141,8 +141,21 @@ zertifikate)
   mkdir "$T/before"; cp "$K"/{boot-kernel,boot-rescue}.cert "$T/before/"
   [ ! -e "$K/verity.cert" ] || cp "$K/verity.cert" "$T/before/"
   cp "$T"/*.cert "$K/"
+  # the updater's copy of the root (rotation by the root): the one that signed these certificates
+  WU=$REPO/rootfs/etc/ultar/update-keys/wurzel; mkdir -p "$WU"
+  [ ! -e "$WU/ultar.ed25519" ] || cp "$WU/ultar.ed25519" "$T/before/"
+  python3 -I - "$T/boot-kernel.cert" "$REPO/system/core/ultar-secure/keys/boot-root.ed25519" >"$WU/ultar.ed25519" <<'PY' || true
+import hashlib, sys
+cert = open(sys.argv[1], "rb").read()
+for z in map(str.strip, open(sys.argv[2], encoding="utf-8")):
+    if z and z[0] != "#" and hashlib.sha256(bytes.fromhex(z)).digest()[:8] == cert[56:64]:
+        print(z.lower())
+PY
   bash "$REPO/tools/release/freigabe.sh" wurzel \
-    || { cp "$T"/before/*.cert "$K/"; fail "the certificates do not fit boot-root.ed25519 (nothing changed)"; }
+    || { cp "$T"/before/*.cert "$K/"
+         [ -e "$T/before/verity.cert" ] || rm -f "$K/verity.cert"
+         if [ -e "$T/before/ultar.ed25519" ]; then cp "$T/before/ultar.ed25519" "$WU/"; else rm -f "$WU/ultar.ed25519"; fi
+         fail "the certificates do not fit boot-root.ed25519 (nothing changed)"; }
   echo "KEY-CEREMONY: OK (start subkeys certified for $FROM..$UNTIL; commit boot-root.ed25519, update-keys/wurzel and the certificates, never $D)" ;;
 rotation-wurzel)
   D=${2:?offline directory}; SERIAL=${3:?serial}; shift 3
