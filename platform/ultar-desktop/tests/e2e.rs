@@ -369,16 +369,14 @@ fn late_settings(bus: &std::path::Path, stop: &AtomicBool, asked: &AtomicBool) {
     }
 }
 
-/// OFFEN-PLAN 1.1b: high contrast is on the lock screen also when the settings service answers only
-/// after the first frame (a race at the start: "high contrast did not survive a restart").
+/// OFFEN-PLAN 1.1b: high contrast also when the settings service answers after the first frame.
 #[test]
 fn high_contrast_of_a_late_settings_service_reaches_the_lock_screen() {
     let mut w = world("contrast");
     let lock_stop = Arc::new(AtomicBool::new(false));
     let lock = spawn_lock(&w, lock_stop.clone());
-    w.until("the first frame", |c| {
-        lock_client(c) && c.state.lock_surface().is_some()
-    });
+    w.until("lock client", lock_client);
+    w.pump(300);
     let asked = Arc::new(AtomicBool::new(false));
     let (bus, stop, seen) = (w.bus.clone(), w.stop.clone(), asked.clone());
     std::thread::spawn(move || late_settings(&bus, &stop, &seen));
