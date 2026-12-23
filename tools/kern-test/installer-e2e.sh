@@ -8,6 +8,7 @@
 # the target found by its old ultar-data, a second foreign disk untouched).
 # G1=1 with FERN=1: the same on the disks of the test device (another system's NVMe first, the old Ultar NVMe second,
 # the medium a USB stick with a further FAT partition) with the spec of the device check: data encrypted, TPM.
+# USED=1: the target disk was in use before (old bytes everywhere).
 # FEHLT=1 with FERN=1: the spec asks for a partition no disk has. The installer says so on the console, in ultar-fern.log
 # on the medium and on step 1; Ctrl+Alt+Del restarts; started again, Cancel restarts too. No disk is written.
 # ABSTURZ=1 with FERN=1: the installer is killed while it writes. init starts it again, and Cancel must not say that
@@ -183,6 +184,11 @@ python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.
 python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 rm -rf "$R" "$W/data-root" "$W"/*.fat "$W"/*.ext4
 truncate -s "${DISK_MIB:-2048}M" "$W/target.raw"
+# USED=1: a disk that was in use. Everywhere 16 empty bytes, then 16 others – the pattern that the checksums of /data
+# took for "never written", so that data was left out (device G1, 23.12.2026)
+if [ "${USED:-0}" = 1 ]; then
+  python3 -c 'import sys; b = (bytes(16) + b"\x41" * 16) * 32768; f = open(sys.argv[1], "r+b"); [f.write(b) for _ in range(int(sys.argv[2]))]' "$W/target.raw" "${DISK_MIB:-2048}"
+fi
 if [ "${FERN:-0}" = 1 ]; then
   # the old Ultar disk (only its partition names count) and a foreign disk with data
   truncate -s 1M "$W/part.bin"
