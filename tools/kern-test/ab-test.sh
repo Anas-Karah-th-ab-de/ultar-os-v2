@@ -63,7 +63,9 @@ copy_kept kernel/ultar-kern "$KP/kernel/ultar-kern"
 cp -a assets/fonts assets/brand "$KP/assets/"   # the kernel draws the brand mark (ultar-brand, feature bitmaps)
 # every path dependency of the kernel, read from its manifest (a new one - the Intel GT and NPU
 # drivers - was missing from a fixed list: the copy did not build and the gate ended without a word)
-for dep in $(sed -n 's/.*path = "\.\.\/\.\.\/\([^"]*\)".*/\1/p' kernel/ultar-kern/Cargo.toml); do
+# and of the loader, whose library the kernel uses (kernel/ultar-loader)
+copy_kept kernel/ultar-loader "$KP/kernel/ultar-loader"
+for dep in $(sed -n 's/.*path = "\.\.\/\.\.\/\([^"]*\)".*/\1/p' kernel/ultar-kern/Cargo.toml kernel/ultar-loader/Cargo.toml | sort -u); do
   copy_kept "$dep" "$KP/$dep"
 done
 # files the dependencies build in (ultar-verity: the release key and the development key)

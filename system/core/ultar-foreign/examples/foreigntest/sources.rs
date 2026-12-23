@@ -30,21 +30,19 @@ fn is_version(apt: &Apt, package: &str, want: Option<&str>) -> Result<(), String
     }
 }
 
+/// `script` in the installation's cell of `area`.
+fn in_area(helper: &Path, area: &Path, script: &str) -> Result<String, String> {
+    let command = ["/bin/sh", "-c", script];
+    cell(helper, Mode::Install, area, None, &command)
+}
+
 /// The area's sources behind the barrier "internet only" (`src/sources.rs`): the list, a package by
 /// its name with a dependency, a `.deb` in the inbox whose dependency only the sources have, an
 /// update of the area – from the archive at `base` (a public address of the emulated network,
 /// `foreign-e2e.sh`), and that the packages' scripts had no network.
 pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report) {
     let list = "/etc/apt/sources.list.d/ultar-probe.list";
-    let shell = |script: &str| {
-        cell(
-            helper,
-            Mode::Install,
-            area,
-            None,
-            &["/bin/sh", "-c", script],
-        )
-    };
+    let shell = |script: &str| in_area(helper, area, script);
     if let Err(e) = shell(&only_the_probe(base, list)) {
         report.line("sources-list", Err(e));
         return;

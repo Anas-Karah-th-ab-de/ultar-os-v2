@@ -104,6 +104,22 @@ mod tests {
     use super::*;
     use ultar_bus::messages::volumes::DriveKind;
 
+    /// The stick `usb0-0` as it is noted after amal ejected it; what is shown for it.
+    fn taken_by_amal(s: &mut VolumeService) -> Ejected {
+        let shown = Ejected {
+            id: "kern:usb0-0".into(),
+            name: "usb0-0".into(),
+            internal: false,
+            kind: DriveKind::Usb,
+        };
+        let taken = Taken {
+            owner: "amal".into(),
+            shown: shown.clone(),
+        };
+        s.ejected.kernel.insert("usb0-0".into(), taken);
+        shown
+    }
+
     #[test]
     fn only_the_persons_sticks_are_ejected_and_only_what_was_ejected_is_shown_for_it() {
         let root = std::env::temp_dir().join(format!("volumed-taken-{}", std::process::id()));
@@ -130,17 +146,7 @@ mod tests {
 
         // as after an ejection
         std::fs::write(root.join("proc/mounts"), "").unwrap();
-        let shown = Ejected {
-            id: "kern:usb0-0".into(),
-            name: "usb0-0".into(),
-            internal: false,
-            kind: DriveKind::Usb,
-        };
-        let taken = Taken {
-            owner: "amal".into(),
-            shown: shown.clone(),
-        };
-        s.ejected.kernel.insert("usb0-0".into(), taken);
+        let shown = taken_by_amal(&mut s);
         assert_eq!(s.state().ejected, [shown]);
         s.user = Some("omar".into());
         assert!(s.state().ejected.is_empty(), "another person");
@@ -154,16 +160,7 @@ mod tests {
         s.look_at_taken(&[]);
         assert!(s.state().ejected.is_empty(), "pulled out");
         std::fs::remove_file(root.join("proc/ultar/ausgeworfen")).unwrap();
-        let owner = "amal".into();
-        let shown = Ejected {
-            id: "kern:usb0-0".into(),
-            name: "usb0-0".into(),
-            internal: false,
-            kind: DriveKind::Usb,
-        };
-        s.ejected
-            .kernel
-            .insert("usb0-0".into(), Taken { owner, shown });
+        taken_by_amal(&mut s);
         s.look_at_taken(&["usb0-0".to_owned()]);
         assert!(s.state().ejected.is_empty(), "mounted again");
         std::fs::remove_dir_all(&root).unwrap();

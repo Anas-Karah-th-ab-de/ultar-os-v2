@@ -93,14 +93,18 @@ fn the_on_screen_keyboard_types_into_the_field_of_the_app() {
     assert!(app.roundtrip(&mut h));
     assert_eq!(told(&mut h, &mut osk), Some((true, HIDDEN.1)));
 
-    // no field: the keyboard goes, and text of it goes nowhere
+    without_a_field_text_goes_nowhere(&mut h, &mut app, &mut osk, input);
+}
+
+/// No field: the keyboard goes, and text of it goes nowhere.
+fn without_a_field_text_goes_nowhere(h: &mut Harness, app: &mut App, osk: &mut Peer, input: u32) {
     app.wl.send(input, DISABLE, &[]);
     app.wl.send(input, COMMIT, &[]);
-    assert!(app.roundtrip(&mut h));
-    assert_eq!(told(&mut h, &mut osk).map(|t| t.0), Some(false));
+    assert!(app.roundtrip(h));
+    assert_eq!(told(h, osk).map(|t| t.0), Some(false));
     osk.send(&Request::ImeCommit { text: "x".into() });
     osk.pump(&mut h.comp);
-    assert!(app.roundtrip(&mut h));
+    assert!(app.roundtrip(h));
     assert!(!app.wl.has(input, COMMIT_STRING));
     assert!(app.wl.error().is_none());
 }

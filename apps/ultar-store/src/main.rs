@@ -226,6 +226,23 @@ fn spawn_worker() -> Result<Worker, Box<dyn std::error::Error>> {
     Ok((cmd_tx, event_rx, cancel))
 }
 
+/// Builds the page anew. That clears the input state; the caret stays in the search field while
+/// the user types (it restarts at the end).
+fn rebuild(
+    win: &mut UiWindow,
+    store: &Store,
+    hits: &mut HitMap,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let had_focus = hits
+        .search_field()
+        .is_some_and(|field| win.ui_mut().focused() == Some(field));
+    view::build(win.ui_mut(), store, hits)?;
+    if let Some(field) = hits.search_field().filter(|_| had_focus) {
+        let _ = win.ui_mut().focus(field);
+    }
+    Ok(())
+}
+
 /// The frame loop: answers → state, input → actions → state, redraw on change.
 fn event_loop(
     win: &mut UiWindow,
@@ -257,17 +274,7 @@ fn event_loop(
             dirty = true;
         }
         if dirty {
-            // Rebuilding clears the input state; keep the caret in the
-            // search field while the user types (it restarts at the end).
-            let had_focus = hits
-                .search_field()
-                .is_some_and(|field| win.ui_mut().focused() == Some(field));
-            view::build(win.ui_mut(), store, hits)?;
-            if had_focus {
-                if let Some(field) = hits.search_field() {
-                    let _ = win.ui_mut().focus(field);
-                }
-            }
+            rebuild(win, store, hits)?;
             dirty = false;
         }
         let actions = win.dispatch(Some(Duration::from_millis(30)))?;
