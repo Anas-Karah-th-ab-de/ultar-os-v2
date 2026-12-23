@@ -55,6 +55,11 @@ pub enum Linux {
     GetNoNewPrivs,
 }
 
+/// Kennt der Kern die Option? (Falsche Argumente einer bekannten sind auch `EINVAL`.)
+pub fn bekannt(option: u64) -> bool {
+    matches!(option & 0xffff_ffff, 1..=4 | 7 | 8 | 15 | 16 | 23 | 24 | 38 | 39)
+}
+
 /// Liest die Option `option` mit den Argumenten zwei bis fünf. `Err`: die negative Fehlernummer.
 pub fn lesen(option: u64, a: [u64; 4]) -> Result<Linux, i64> {
     let schalter = |v: u64| match v {
@@ -146,6 +151,7 @@ mod tests {
         let bekannt = [1, 2, 3, 4, 7, 8, 15, 16, 23, 24, 39];
         for o in 0..4096 {
             assert_eq!(lesen(o, OHNE).is_ok(), bekannt.contains(&o), "Option {o}");
+            assert_eq!(super::bekannt(o), bekannt.contains(&o) || o == 38, "Option {o}");
         }
         // PR_SET_SECCOMP (Filter), PR_CAP_AMBIENT, PR_SET_SYSCALL_USER_DISPATCH, PR_SET_MDWE, PR_SET_VMA,
         // PR_SET_PTRACER, PR_GET_AUXV

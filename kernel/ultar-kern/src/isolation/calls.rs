@@ -115,7 +115,9 @@ pub fn sys_prctl(option: u64, a: [u64; 4]) -> i64 {
         _ => match ultar_sysfilter::prctl::lesen(option, a) {
             Ok(known) => linux_prctl(known),
             Err(e) => {
-                unknown_option(option);
+                if !ultar_sysfilter::prctl::bekannt(option) {
+                    unknown_option(option);
+                }
                 e
             }
         },
