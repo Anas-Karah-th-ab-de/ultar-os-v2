@@ -212,6 +212,17 @@ def b_table(head, rows, lang):
     return f'<div class="tbl"><table><thead><tr>{th}</tr></thead><tbody>{trs}</tbody></table></div>'
 
 
+def b_androidfile(label_, facts, now, lang):
+    """Download button and facts of the newest Android app; app.js fills in what ultar-android.json says."""
+    return ('<div class="cta"><a class="btn primary" href="/downloads/ultar-android-0.3.1-test.apk" data-android="file">'
+            f'{html.escape(tx(label_, lang))}</a></div>'
+            f'<p data-android="facts" data-now="{html.escape(tx(now, lang))}">{html.escape(tx(facts, lang))}</p>')
+
+
+def b_androidsha():
+    return '<div data-android="sha" hidden><p>SHA\u2011256:</p><pre dir="ltr"><code></code></pre></div>'
+
+
 def b_rel(kind, lang):
     return (f'<div class="releases" data-releases="{kind}">'
             f'<p class="muted">{inline(tx(P.T["rel_wait"], lang), lang)}</p></div>')
@@ -374,6 +385,10 @@ def render(blk, lang):
         return b_code(blk[1], lang)
     if kind == "table":
         return b_table(blk[1], blk[2], lang)
+    if kind == "androidfile":
+        return b_androidfile(blk[1], blk[2], blk[3], lang)
+    if kind == "androidsha":
+        return b_androidsha()
     if kind == "rel":
         return b_rel(blk[1], lang)
     if kind == "shots":
