@@ -175,11 +175,16 @@ fn a_missing_office_suite_is_answered_with_a_translated_text() {
             true
         }
     }
+    // no other tool of this device reads the document
+    let alone = Limits {
+        missing: vec!["file_read", "file_search", "file_open"],
+        ..open()
+    };
     let model = script(&[
         "{\"tool\":\"office_read\",\"args\":{\"tool\":\"docx_get_text\",\"place\":\"files://documents/a.docx\"}}",
         "{\"say\":\"Something went wrong.\"}",
     ]);
-    let a = answer("read my letter", Brain::Local, &model, &Away, &open());
+    let a = answer("read my letter", Brain::Local, &model, &Away, &alone);
     assert_eq!(a.text.key, "agent.office.unavailable");
     assert!(a.text.args.is_empty());
     assert_eq!(a.steps.len(), 1);
@@ -355,9 +360,10 @@ fn after_stop_no_further_tool_is_used() {
 #[test]
 fn a_model_that_never_stops_is_stopped() {
     let notes = Notes::default();
-    let model = script(&["{\"tool\":\"devices\"}", "{\"tool\":\"battery\"}"].repeat(10));
+    let model = script(&["{\"tool\":\"devices\"}", "{\"tool\":\"battery\"}"].repeat(20));
     let a = answer("loop", Brain::Local, &model, &notes, &open());
-    assert_eq!(a.steps.len(), MAX_STEPS);
+    // the two new things earned one step each, the repetitions nothing
+    assert_eq!(a.steps.len(), MAX_STEPS + 2);
     assert_eq!(a.text.key, "agent.too_many_steps");
 }
 

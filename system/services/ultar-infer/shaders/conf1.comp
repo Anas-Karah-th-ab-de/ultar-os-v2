@@ -1,0 +1,29 @@
+#version 460
+// Sicherheit Stufe 1: je Arbeitsgruppe ein Abschnitt (chunk Logits einer Spalte) → (max, Σ exp(x − max)).
+#include "common.glsl"
+#include "conf.glsl"
+layout(local_size_x_id = 0) in;
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t x;
+    uint64_t part;   // vec2 [nchunks]
+    uint n;
+    uint chunk;
+} pc;
+
+void main() {
+    uint c = gl_WorkGroupID.x;
+    uint lo = c * pc.chunk, hi = min(lo + pc.chunk, pc.n);
+    RF xp = RF(pc.x);
+    float m = -1e30, s = 0.0;
+    for (uint i = lo + gl_LocalInvocationID.x; i < hi; i += gl_WorkGroupSize.x) {
+        float v = xp.v[i], nm = max(m, v);
+        s = s * exp(m - nm) + exp(v - nm);
+        m = nm;
+    }
+    vec2 r = conf_wg(m, s);
+    if (gl_LocalInvocationID.x == 0u) {
+        WF(pc.part).v[2 * c] = r.x;
+        WF(pc.part).v[2 * c + 1] = r.y;
+    }
+}

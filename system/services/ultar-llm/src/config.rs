@@ -88,7 +88,7 @@ impl Config {
                 0
             },
             engine: "auto".into(),
-            draft: 4,
+            draft: 5,
             kv_q8: mobile,
             big_cores_only: false,
             idle_unload_secs: if mobile { 300 } else { 1800 },

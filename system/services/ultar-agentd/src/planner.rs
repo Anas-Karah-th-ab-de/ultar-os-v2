@@ -1,0 +1,327 @@
+//! The planner of one request (OFFEN-PLAN 5.15): it keeps the model at the task instead of letting
+//! it give up. A program, not a model: what it says is fixed and what it decides is counted.
+//!
+//! - **Plan.** A model may answer with `{"plan":["…","…"]}`; the steps are kept and shown to it
+//!   again after every result, so a small model does not lose the thread.
+//! - **Another way.** When a tool fails, the model is told which other tools reach the same thing
+//!   here ([`others`]); an invented tool name gets the nearest real ones ([`nearest`]).
+//! - **More steps for progress.** A request starts with [`START_STEPS`]; each new thing that
+//!   worked adds one, up to [`MOST_STEPS`]. [`STUCK`] failures in a row end the search.
+//! - **An answer at the end.** When the steps are used up the model is asked once to say what was
+//!   found, what was done and what is left.
+//! - **No empty no.** A first answer that only declines, before any tool was used, is sent back
+//!   once ([`gives_up`]). The second answer stands, whatever it is: a model that has a reason to
+//!   say no keeps it.
+//! - **No false yes.** An answer after a change that failed is sent back once with what failed; so
+//!   is one that comes when fewer steps worked than the plan has.
+//!
+//! **What it never does:** look for a way around the person. A step the person did not confirm, or
+//! an area they closed ([`Limits::closes`]), is not a failure: no other tool is named for it, and
+//! the model is told to leave it. Rights, confirmation and the audit log are checked for every
+//! step in [`crate::session::run`] and the toolbox, outside of the model and of this planner.
+
+use crate::tools::{self, Call, Limits, Outcome, Risk, TOOLS};
+use ultar_bus::messages::agent::StepOutcome;
+
+/// Steps a request starts with.
+pub const START_STEPS: usize = 6;
+/// Most steps of a request that keeps getting somewhere.
+pub const MOST_STEPS: usize = 20;
+/// Failures in a row after which the search for another way ends.
+pub const STUCK: usize = 4;
+/// Longest plan, and longest line of it in characters.
+const PLAN_STEPS: usize = 8;
+const PLAN_LINE: usize = 160;
+/// Longest answer that can be nothing but a no, in characters.
+const SHORT_NO: usize = 280;
+
+/// Sent back once when the model gives up before it tried anything.
+pub const TRY: &str = "That does not help the person yet. If it is a question, answer it from \
+what you know, completely, and say what you are not sure of. If it is a task, use a tool; when no \
+tool does all of it, do the part that can be done, name exactly what stands in the way and the \
+next step the person can take. Stay with a no only when doing it would harm someone, and then \
+say why and what you can do instead.";
+
+/// Sent after a plan. Asked to compare its plan with the request first, the real model planned again
+/// and again until the steps were used up (23.12.2026): a plan is followed by a step, always.
+pub const GO: &str = "The plan stands. Do not plan again: answer now with the tool of its first \
+step that is not done, {\"tool\":\"name\",\"args\":{}}. What the person asks for beside the plan is \
+done too.";
+
+/// Sent when no steps are left.
+pub const CLOSE: &str = "No more tools for this request. Tell the person now with \
+{\"say\":\"text\"}: what you found, what was done, what is not done and why, and the next step.";
+
+/// What the planner knows about one request.
+#[derive(Default)]
+pub struct Planner {
+    plan: Vec<String>,
+    tried: Vec<(Call, StepOutcome)>,
+    /// Failures since the last thing that worked.
+    in_a_row: usize,
+    sent_back: bool,
+    checked: bool,
+    counted: bool,
+}
+
+impl Planner {
+    /// Keeps the plan the model made (cut to what is useful); a new one replaces it.
+    pub fn keep(&mut self, plan: Vec<String>) {
+        let line = |s: String| s.split_whitespace().collect::<Vec<_>>().join(" ");
+        self.plan = plan
+            .into_iter()
+            .map(line)
+            .filter(|s| !s.is_empty())
+            .map(|s| s.chars().take(PLAN_LINE).collect())
+            .take(PLAN_STEPS)
+            .collect();
+    }
+
+    /// Notes how a step went; whether it earns the request one more step.
+    pub fn note(&mut self, call: &Call, outcome: StepOutcome) -> bool {
+        let new = !self.tried.iter().any(|(c, _)| c.same_as(call));
+        self.tried.push((call.clone(), outcome));
+        if outcome == StepOutcome::Done {
+            self.in_a_row = 0;
+        } else {
+            self.in_a_row += 1;
+        }
+        new && outcome == StepOutcome::Done
+    }
+
+    /// Too many failures in a row: no further tool is tried.
+    pub fn stuck(&self) -> bool {
+        self.in_a_row >= STUCK
+    }
+
+    /// What the model is told after a step, beside its result.
+    pub fn advice(
+        &self,
+        call: &Call,
+        (outcome, _): &Outcome,
+        limits: &Limits,
+        workshop: bool,
+    ) -> String {
+        let mut text = match (outcome, tools::find(&call.tool)) {
+            (StepOutcome::Done, _) => String::new(),
+            (StepOutcome::NotConfirmed, _) => "The person did not agree to this step. Leave it: \
+                do not ask for it again and do not reach the same by another tool.\n"
+                .to_owned(),
+            (_, None) => named(
+                "There is no tool of that name. The nearest are",
+                &nearest(&call.tool, limits, workshop),
+            ),
+            (StepOutcome::NotAllowed, _) => "This is closed by the person's own settings or by \
+                the state of the device. Do not look for a way around it: tell the person what is \
+                closed, and go on with what is open.\n"
+                .to_owned(),
+            (StepOutcome::Failed, Some(tool)) => format!(
+                "{}Read why it failed; correct the arguments or try another way before you tell \
+                 the person it cannot be done.\n",
+                named(
+                    "Other tools for the same",
+                    &others(tool.name, limits, workshop)
+                )
+            ),
+        };
+        if !self.plan.is_empty() {
+            text.push_str(&self.plan_words());
+            text.push_str("- go on with the first step that is not done.\n");
+        }
+        text
+    }
+
+    /// What is wrong with `text` as the last word of this request; asked at most once for each
+    /// reason, so the model's second answer always stands.
+    pub fn object(&mut self, text: &str) -> Option<String> {
+        if self.tried.is_empty() && !self.sent_back && gives_up(text) {
+            self.sent_back = true;
+            return Some(TRY.to_owned());
+        }
+        let open = self.not_done().join(", ");
+        if !open.is_empty() && !self.checked {
+            self.checked = true;
+            return Some(format!(
+                "Before you tell the person: these steps did not work: {open}. Try another way, \
+                 or say plainly in your answer that they are not done."
+            ));
+        }
+        let worked = self.worked();
+        if worked < self.plan.len() && !self.counted {
+            self.counted = true;
+            return Some(format!(
+                "Your plan has {} steps, {worked} tools worked so far. {}Do now what is still \
+                 missing. If nothing is, give your answer again and name every part of the \
+                 request that is not done.",
+                self.plan.len(),
+                self.plan_words()
+            ));
+        }
+        None
+    }
+
+    /// Different calls that worked.
+    fn worked(&self) -> usize {
+        let done = |i: usize| self.tried[i].1 == StepOutcome::Done;
+        let first = |i: usize| {
+            !self.tried[..i]
+                .iter()
+                .any(|(c, _)| c.same_as(&self.tried[i].0))
+        };
+        (0..self.tried.len())
+            .filter(|&i| done(i) && first(i))
+            .count()
+    }
+
+    fn plan_words(&self) -> String {
+        let mut text = String::from("Your plan: ");
+        for (i, step) in self.plan.iter().enumerate() {
+            text.push_str(&format!("({}) {step} ", i + 1));
+        }
+        text
+    }
+
+    /// Changes that failed and did not work later either (the same tool). What the person
+    /// refused or closed is not listed: they know.
+    fn not_done(&self) -> Vec<&str> {
+        let mut open: Vec<&str> = Vec::new();
+        for (i, (call, outcome)) in self.tried.iter().enumerate() {
+            let changes = tools::find(&call.tool).is_some_and(|t| t.risk != Risk::Reads);
+            let later = self.tried[i + 1..]
+                .iter()
+                .any(|(c, o)| c.tool == call.tool && *o == StepOutcome::Done);
+            if *outcome == StepOutcome::Failed && changes && !later && !open.contains(&&*call.tool)
+            {
+                open.push(&call.tool);
+            }
+        }
+        open
+    }
+}
+
+fn named(lead: &str, tools: &[&str]) -> String {
+    if tools.is_empty() {
+        return String::new();
+    }
+    format!("{lead}: {}.\n", tools.join(", "))
+}
+
+/// A tool the model may be pointed to: listed now, not closed, able to work here.
+fn open(name: &str, limits: &Limits, workshop: bool) -> bool {
+    tools::find(name).is_some_and(|t| {
+        tools::listed(t, workshop)
+            && limits.closes(t).is_none()
+            && !limits.missing.contains(&t.name)
+    })
+}
+
+/// Other tools that reach what `tool` was used for, best first – only those open now.
+pub fn others(tool: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> {
+    let all: &[&'static str] = match tool {
+        "office_read" => &["file_read", "file_search", "file_open"],
+        "file_read" => &["file_search", "office_read", "file_open"],
+        "file_search" => &["file_read", "office_read"],
+        "file_open" => &["file_read", "open_app"],
+        "office_change" => &["sheet_write", "doc_replace", "doc_insert"],
+        "sheet_write" | "sheet_add" | "doc_insert" | "doc_replace" => {
+            &["file_read", "office_change"]
+        }
+        "open_app" | "close_app" => &["list_apps", "store_show"],
+        "store_show" => &["open_app", "list_apps"],
+        "app_start" | "app_change" => &["app_templates", "app_show", "workshop"],
+        "workshop" => &["app_templates", "app_start"],
+        "check_project" | "build_package" | "install_package" => &["app_show", "check_project"],
+        "code_write" | "code_edit" => &["code_read", "code_search", "code_files"],
+        "code_test" | "code_build" => &["code_read", "code_edit", "code_search"],
+        "code_read" | "code_search" => &["code_files"],
+        "setting_set" | "setting_get" => &["settings_list", "settings_panels"],
+        "settings_list" => &["settings_panels"],
+        "wifi" | "bluetooth" | "airplane" => &["network_status", "services", "drivers"],
+        "network_status" => &["services", "drivers", "help"],
+        "set_volume" | "mute" | "media" => &["sound_status", "services", "drivers"],
+        "eject" => &["storage"],
+        "continue_on" | "send_file" | "ask_device" => &["devices"],
+        "flow_run" | "flow_save" | "flow_delete" => &["flows"],
+        "task_done" | "task_delete" => &["tasks"],
+        "forget" => &["recall"],
+        "dismiss_notification" => &["notifications"],
+        "update_check" => &["updates"],
+        "calculate" => &["help"],
+        _ => &[],
+    };
+    all.iter()
+        .copied()
+        .filter(|n| *n != tool && open(n, limits, workshop))
+        .collect()
+}
+
+/// The open tools whose names are nearest to `name`: a word in common counts most, then the
+/// spelling; at most three, none when nothing is near.
+pub fn nearest(name: &str, limits: &Limits, workshop: bool) -> Vec<&'static str> {
+    let wanted = name.to_ascii_lowercase();
+    let words: Vec<&str> = wanted
+        .split(|c: char| !c.is_ascii_alphanumeric())
+        .filter(|w| w.len() > 2)
+        .collect();
+    let mut found: Vec<(usize, &'static str)> = TOOLS
+        .iter()
+        .filter(|t| open(t.name, limits, workshop))
+        .filter_map(|t| {
+            let shared = t
+                .name
+                .split('_')
+                .filter(|w| {
+                    words
+                        .iter()
+                        .any(|x| x.trim_end_matches('s') == w.trim_end_matches('s'))
+                })
+                .count();
+            let far = distance(&wanted, t.name);
+            let near = shared > 0 || far * 3 <= wanted.len();
+            near.then_some((far + 10 * (3 - shared.min(3)), t.name))
+        })
+        .collect();
+    found.sort();
+    found.into_iter().take(3).map(|(_, n)| n).collect()
+}
+
+/// Edits (insert, remove, replace a letter) from `a` to `b`.
+fn distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut before = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let here = (before + usize::from(ca != *cb))
+                .min(row[j] + 1)
+                .min(row[j + 1] + 1);
+            before = std::mem::replace(&mut row[j + 1], here);
+        }
+    }
+    row[b.len()]
+}
+
+/// The words of a bare no in the three languages of the system (data to recognise, never shown).
+const NO: &str = include_str!("planner_no.txt");
+
+/// Whether an answer is nothing but a no: short, and it starts with (or its first sentence is)
+/// one of the phrases of [`NO`]. A long answer that also names a limit is not one.
+pub fn gives_up(text: &str) -> bool {
+    if text.chars().count() > SHORT_NO {
+        return false;
+    }
+    let text = text.to_lowercase().replace('’', "'");
+    let first = text
+        .split(['.', '!', '?', '؟', '\n'])
+        .find(|s| !s.trim().is_empty())
+        .unwrap_or("");
+    NO.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .any(|no| first.contains(no))
+}
+
+#[cfg(test)]
+#[path = "planner_tests.rs"]
+mod tests;

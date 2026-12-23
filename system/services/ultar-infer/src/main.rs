@@ -50,6 +50,7 @@ fn main() {
         Some("spec") if args.len() >= 5 => ultar_infer::gpu::cli::spec(&args[2..]),
         Some("ppl") if args.len() >= 4 => ultar_infer::gpu::cli::ppl(&args[2..]),
         Some("vocab") if args.len() >= 6 => ultar_infer::gpu::spec::vocab_cli(&args[2..]),
+        Some("arbench") if args.len() >= 5 => ultar_infer::gpu::spec::arbench_cli(&args[2..]),
         _ => {
             eprintln!("Aufruf: ultar-infer info|desc|tensors <modell.gguf>");
             eprintln!(

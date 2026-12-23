@@ -1,0 +1,55 @@
+#version 460
+// Ausgabekopf Stufe 3: exakte Q8_0-Zeilen einer Liste, Rechnung wie `mvf_q8_0` (R = 1, 16 Lanes je Zeile).
+// Schreibt Argmax-Schluessel (`argmax2` fasst zusammen) und, wenn verlangt, den Wert. Leere Plaetze: Schluessel 0.
+// Mehr Eintraege als Plaetze: groesster Schluessel mit Index 0xFFFFFFFF → der Prozessor rechnet den vollen Kopf.
+// Raster: x·Subgruppen = Platz, y = Spalte.
+#include "common.glsl"
+#include "argmax.glsl"
+layout(local_size_x_id = 0) in;
+layout(buffer_reference, scalar, buffer_reference_align = 4) readonly buffer RU4a { uvec4 v[]; };
+
+layout(push_constant, scalar) uniform PC {
+    uint64_t w;      // Q8_0-Zeilen (2176 Byte)
+    uint64_t x;      // f32 [c][2048]
+    uint64_t list;   // u32 [c][cap]
+    uint64_t cnt;    // u32 [c]; 0 = alle Plaetze belegt
+    uint64_t keys;   // u64 [c][cap]
+    uint64_t val;    // f32 [c][cap]; 0 = nicht schreiben
+    uint cap;
+} pc;
+
+void main() {
+    uint col = gl_WorkGroupID.y;
+    uint i = gl_WorkGroupID.x * gl_NumSubgroups + gl_SubgroupID;
+    if (i >= pc.cap) return;
+    uint at = col * pc.cap + i;
+    uint n = pc.cnt != 0ul ? RU(pc.cnt).v[col] : pc.cap;
+    if (i >= n || (n > pc.cap && i == 0u)) {
+        if (subgroupElect()) WU64(pc.keys).v[at] = i >= n ? 0ul : (0xFFFFFFFFul << 32);
+        return;
+    }
+    uint row = RU(pc.list).v[at];
+    uint64_t ra = pc.w + uint64_t(row) * 2176ul;
+    float acc = 0.0;
+    for (uint u = gl_SubgroupInvocationID; u < 32u; u += gl_SubgroupSize) {
+        uint64_t ba = ra + uint64_t(u) * 68u;
+        RU4a p = RU4a(ba);
+        uvec4 a = p.v[0], b = p.v[1], c = p.v[2], d = p.v[3];
+        uint e = RU(ba + 64u).v[0];
+        uvec4 q[4] = uvec4[4]((a >> 16) | (uvec4(a.yzw, b.x) << 16), (b >> 16) | (uvec4(b.yzw, c.x) << 16),
+                              uvec4(c.yzw, d.x), uvec4(d.yzw, e));
+        vec2 sc = vec2(unpackHalf2x16(a.x).x, unpackHalf2x16(c.x).y);
+        RF4 xp = RF4(pc.x + uint64_t(col * 2048u + u * 64u) * 4u);
+        vec4 s0 = vec4(0.0), s1 = vec4(0.0);
+        for (uint k = 0u; k < 8u; k++) {
+            s0 += i8x4(q[k >> 2][k & 3u]) * xp.v[k];
+            s1 += i8x4(q[2u + (k >> 2)][k & 3u]) * xp.v[8u + k];
+        }
+        acc += sc.x * hsum(s0) + sc.y * hsum(s1);
+    }
+    for (uint m = gl_SubgroupSize >> 1; m > 0u; m >>= 1) acc += subgroupShuffleXor(acc, m);
+    if (subgroupElect()) {
+        WU64(pc.keys).v[at] = amax_key(acc, row);
+        if (pc.val != 0ul) WF(pc.val).v[at] = acc;
+    }
+}

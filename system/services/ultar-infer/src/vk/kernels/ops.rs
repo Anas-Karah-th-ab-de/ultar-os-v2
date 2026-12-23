@@ -181,6 +181,44 @@ impl Kernels {
         Ok(())
     }
 
+    /// Zweite Stufe von `argmax` über fertige Schlüssel (u64 [c][n]) → `out` (u32 [c])
+    pub fn argmax_keys(
+        &self,
+        rec: &mut Recorder,
+        keys: u64,
+        n: u32,
+        ncols: u32,
+        out: u64,
+    ) -> VkResult<()> {
+        let k = self.get("argmax2", 64, 0, &[], 24)?;
+        let p = Push::new().u64(keys).u64(out).u32(n);
+        rec.dispatch(&k, [ncols, 1, 1], &p);
+        Ok(())
+    }
+
+    /// Wahrscheinlichkeit des größten von n Logits (Softmax über diese n) → `out` (f32 [1]); zwei Stufen
+    pub fn confidence(
+        &self,
+        rec: &mut Recorder,
+        x: u64,
+        n: u32,
+        scratch: u64,
+        out: u64,
+    ) -> VkResult<()> {
+        let nch = n.div_ceil(Self::ARGMAX_CHUNK);
+        let k1 = self.get("conf1", self.local, 0, &[], 24)?;
+        let p1 = Push::new()
+            .u64(x)
+            .u64(scratch)
+            .u32(n)
+            .u32(Self::ARGMAX_CHUNK);
+        rec.dispatch(&k1, [nch, 1, 1], &p1);
+        rec.barrier();
+        let k2 = self.get("conf2", 64, 0, &[], 24)?;
+        rec.dispatch(&k2, [1, 1, 1], &Push::new().u64(scratch).u64(out).u32(nch));
+        Ok(())
+    }
+
     /// Spitzenleistungs-Kern `peak` (MODE siehe `shaders/peak.comp`): `groups` × `local` Threads, `iters` Runden
     #[allow(clippy::too_many_arguments)]
     pub fn peak(

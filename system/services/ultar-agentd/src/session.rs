@@ -4,6 +4,7 @@
 use crate::audit::Entry;
 use crate::minimal;
 use crate::model::{self, Move, Thinker};
+use crate::planner::{self, Planner};
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
@@ -11,8 +12,8 @@ use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
 use ultar_bus::messages::llm::Trouble;
 use ultar_bus::{Text, TextArg};
 
-/// Tools one request may use in a row.
-pub const MAX_STEPS: usize = 6;
+/// Steps one request starts with; what works earns more ([`crate::planner`]).
+pub const MAX_STEPS: usize = planner::START_STEPS;
 /// Longest note of what a step was used on, in bytes.
 const MAX_DETAIL: usize = 96;
 
@@ -209,23 +210,32 @@ pub(crate) fn with_model(
     let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
     let mut turn = Turn::new(limits);
     let mut taken = 0;
-    while taken < work.budget {
+    // an answer the planner sent back once
+    let mut said: Option<String> = None;
+    while taken < work.budget && !turn.planner.stuck() {
         taken += 1;
         if toolbox.stopped() {
             return Some((says("agent.stopped"), turn.steps));
         }
         let Some(next) = next_move(&mut work, thinker) else {
-            // the model failed in the middle: what was done stays done and is told, and nothing
-            // is done a second time by the smallest help
-            let text = says(if toolbox.stopped() {
-                "agent.stopped"
-            } else {
-                trouble_key(thinker.trouble())
-            });
-            return (!turn.steps.is_empty()).then_some((text, turn.steps));
+            return turn.model_gone(said, thinker, toolbox, limits);
         };
         match next {
-            Move::Say(text) => return Some((checked(text, limits), turn.steps)),
+            Move::Say(_) if turn.away.is_some() => {
+                return turn.away.map(|key| (says(key), turn.steps));
+            }
+            Move::Say(text) => match turn.planner.object(&text) {
+                // the model's next answer stands; if none comes, this one does
+                Some(why) => {
+                    said = Some(text);
+                    work.add(&why);
+                }
+                None => return Some((checked(text, limits), turn.steps)),
+            },
+            Move::Plan(plan) => {
+                turn.planner.keep(plan);
+                work.add(planner::GO);
+            }
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => {
                 return Some((says("agent.stopped"), turn.steps));
@@ -242,6 +252,13 @@ pub(crate) fn with_model(
             }
         }
     }
+    // no steps left: one more answer, without tools, tells the person what there is
+    work.add(planner::CLOSE);
+    if !toolbox.stopped() {
+        if let Some(Move::Say(text)) = work.think(thinker).as_deref().and_then(model::read) {
+            return Some((checked(text, limits), turn.steps));
+        }
+    }
     Some((says("agent.too_many_steps"), turn.steps))
 }
 
@@ -255,6 +272,10 @@ struct Turn {
     /// The last use of a tool and its result.
     last: Option<(Call, tools::Outcome)>,
     steps: Vec<Step>,
+    planner: Planner,
+    /// A part of the system that is not here, while no other way has worked: its translated
+    /// sentence is the answer, whatever a model would say.
+    away: Option<&'static str>,
 }
 
 impl Turn {
@@ -264,7 +285,34 @@ impl Turn {
             tainted: limits.from_outside,
             last: None,
             steps: Vec::new(),
+            planner: Planner::default(),
+            away: None,
         }
+    }
+
+    /// The answer when the model gives none any more; `said` is one the planner sent back.
+    fn model_gone(
+        self,
+        said: Option<String>,
+        thinker: &dyn Thinker,
+        toolbox: &dyn Toolbox,
+        limits: &Limits,
+    ) -> Option<(Text, Vec<Step>)> {
+        let stopped = toolbox.stopped();
+        if let Some(key) = self.away.filter(|_| !stopped) {
+            return Some((says(key), self.steps));
+        }
+        if let Some(text) = said.filter(|_| !stopped) {
+            return Some((checked(text, limits), self.steps));
+        }
+        // the model failed in the middle: what was done stays done and is told, and nothing
+        // is done a second time by the smallest help
+        let text = says(if stopped {
+            "agent.stopped"
+        } else {
+            trouble_key(thinker.trouble())
+        });
+        (!self.steps.is_empty()).then_some((text, self.steps))
     }
 
     /// Uses the tool the model asked for and adds what it told to `work`; the answer when the
@@ -279,27 +327,44 @@ impl Turn {
         // after data from outside, a change is confirmed by the person first
         call.tainted = self.tainted;
         // A small model asks for the same thing again instead of answering: the result it
-        // already got is the answer, the tool is not used twice.
-        let again = self.last.take_if(|(before, _)| before.same_as(&call));
+        // already got is the answer, the tool is not used twice. What failed is no answer: the
+        // model goes on with another way.
+        let again = self.last.take_if(|(before, (outcome, _))| {
+            before.same_as(&call) && *outcome != StepOutcome::Failed
+        });
         if let Some((_, (outcome, told))) = again {
             return Some(result_text(&call, outcome, told));
         }
-        let (outcome, told) = run(&call, toolbox, limits, &mut self.steps);
+        let result = run(&call, toolbox, limits, &mut self.steps);
+        let outcome = result.0;
         // some results are the whole answer, in the person's language (a part of the system
-        // that is not on this device): the model is not asked again
-        if let Some(key) = tools::fixed_answer(&told) {
+        // that is not on this device): the model is not asked again – unless another tool here
+        // reaches the same: then the work goes on with that (a document has three readers; the
+        // App-Builder and the workshop have no second)
+        let fixed = tools::fixed_answer(&result.1);
+        let another = result.1 == tools::OFFICE_AWAY
+            && !planner::others(&call.tool, limits, work.workshop).is_empty();
+        if let Some(key) = fixed.filter(|_| !another) {
             return Some(says(key));
         }
+        self.away = match outcome {
+            StepOutcome::Done => None,
+            _ => self.away.or(fixed),
+        };
+        if self.planner.note(&call, outcome) && !work.workshop {
+            work.budget = (work.budget + 1).min(planner::MOST_STEPS);
+        }
+        let advice = self.planner.advice(&call, &result, limits, work.workshop);
         // what the tool told goes back only as data between this request's markers
         let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
-        self.tainted |= untrusted::taints(source, &told);
+        self.tainted |= untrusted::taints(source, &result.1);
         let block = format!(
-            "{source} -> {outcome:?}:\n{}\n{}",
-            untrusted::wrap(&self.nonce, source, &told),
+            "{source} -> {outcome:?}:\n{}\n{advice}{}",
+            untrusted::wrap(&self.nonce, source, &result.1),
             work.next_ask()
         );
         work.add(&block);
-        self.last = Some((call, (outcome, told)));
+        self.last = Some((call, result));
         None
     }
 }
