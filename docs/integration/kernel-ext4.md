@@ -43,8 +43,11 @@ holen es nach, dieser Kern holt ihres nach):
 
 1. `op` sammelt die Metadaten-Blöcke der Änderung im Speicher; Daten gehen sofort in Blöcke, die noch niemand nennt. Ein
    Fehler verwirft die ganze Änderung (auch einen neuen Namen: vorher blieb eine leere Datei).
-2. Am Ende: Blöcke ins Journal, Flush, Commit-Block. Er belegt einen einzigen Sektor (sein Platz wird vorher geleert),
-   ist also da oder nicht. `fsync`, `sync` und `fsync` eines Verzeichnisses leeren danach den Schreibspeicher der Platte.
+2. Fertige Änderungen warten zusammen (`Log::open`), bis etwas sie auf dem Medium verlangt (`fsync`, `sync`, `fsync` eines
+   Verzeichnisses, das Schließen einer beschriebenen Datei), höchstens etwa eine Sekunde oder 1 MiB. Dann sind sie **eine**
+   Transaktion: Blöcke ins Journal, Flush, Commit-Block. Er belegt einen einzigen Sektor (sein Platz wird vorher geleert),
+   ist also da oder nicht. Nach einem Stromausfall gilt alles bis zu einem Zeitpunkt – nie eine spätere Änderung ohne die
+   frühere. Was ohne `fsync` und Schließen in der letzten Sekunde geschah (`mkdir`, ein leerer Name), kann fehlen, wie unter Linux.
 3. An ihren Ort kommen die Blöcke später, viele Änderungen auf einmal (`checkpoint`: Journal zu drei Vierteln voll, 4 MiB im
    Speicher oder Ruhe). Bis dahin liest jeder Leser sie zuerst aus dem Speicher (`overlay`).
 4. Freigegebene Blöcke werden erst wieder vergeben, wenn die Freigabe fest ist (`Log::held`); solche, deren alter Inhalt noch
@@ -63,7 +66,10 @@ entstand, räumt nur `e2fsck -fy` auf. Schreibfehler im Journal: das Dateisystem
 
 **Umbenennen (`rename_file`).** Mit Journal wandert nur der Name, in einer Transaktion: eine Datei jeder Größe sofort, nach
 einem Stromausfall der alte oder der neue Stand. Vorher wurde die Datei ganz gelesen und neu geschrieben (über 2 GiB
-unmöglich). Ohne Journal bleibt die Kopie: sonst gäbe es einen Augenblick ohne beide Namen.
+unmöglich). Ohne Journal bleibt die Kopie: sonst gäbe es einen Augenblick ohne beide Namen. Antworten wie Linux: ein Name,
+den es nicht gibt, oder ein fehlender Ordner `ENOENT`, auf einen Ordner `EISDIR`, auf sich selbst nichts (`EIO` heißt nur
+noch: die Platte). Programme verlassen sich darauf – der Starter schiebt vor jeder Installation einen Ordner beiseite, den es
+meist nicht gibt.
 
 **Gleichheit mit der Platte.** Der Zwischenspeicher macht ungültig statt durchzuschreiben:
 

@@ -1702,7 +1702,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             // O_TRUNC empties the file for every description of it, and the stored file at once (a
             // shell that opened `> file` for a child must not find the old bytes there later)
             let of = if trunc && acc != 0 {
-                fs::store_file(&path, Arc::new(Vec::new()));
+                fs::store_empty(&path);
                 crate::ofile::OpenFile::open_empty(&path)
             } else {
                 crate::ofile::OpenFile::open(&path, data)
@@ -1725,8 +1725,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
             if path.starts_with("/proc/") || crate::groups::files::is_tree(&path) {
                 return -EPERM;
             }
-            let empty = Arc::new(Vec::new());
-            if !fs::store_file(&path, empty.clone()) {
+            if !fs::store_empty(&path) {
                 return -ENOSPC;
             }
             crate::perm::created(&path, crate::perm::S_IFREG, _mode as u32);
@@ -1814,13 +1813,16 @@ fn sys_fsync(fd: u64) -> i64 {
     if let Some(of) = file.filter(|of| of.spooled()) {
         return match of.sync_spooled() {
             Some(false) => -EIO,
-            _ => 0,
+            Some(true) => 0,
+            None if !of.path().is_none_or(|p| fs::sync_path(&p)) => -EIO,
+            None => 0,
         };
     }
-    // a directory: the names in it are durable with the file system's journal (the disk is written
-    // without the process table held)
+    // a directory, or a file with nothing new in it: its name, mode and owner, or the names in it, are
+    // durable with the file system's journal (the disk is written without the process table held)
     let dir = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::Dir { path, .. }) => Some(path.clone()),
+        Some(FdKind::File { of, path, .. }) if !of.written() => Some(path.clone()),
         _ => None,
     })
     .flatten();

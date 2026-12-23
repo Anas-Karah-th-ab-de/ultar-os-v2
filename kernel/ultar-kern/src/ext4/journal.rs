@@ -5,8 +5,12 @@
 //!
 //! * [`Ext4::op`] runs one change. The metadata blocks it writes stay in memory (`Txn`); data goes
 //!   straight to blocks nothing names yet. An error drops the whole change.
-//! * Its end writes the blocks to the journal, flushes, then writes the commit block. From then on
-//!   the change happens – on the medium with the next flush ([`Ext4::sync`], every `fsync`).
+//! * Changes that ended wait together (`Log::open`) until something asks for them on the medium
+//!   ([`Ext4::sync`]: every `fsync`, every file that is closed), for a second at most, or until they are
+//!   many. Then they are one transaction ([`Ext4::commit`]): blocks into the journal, flush, commit
+//!   block. A cut leaves all of them or none – never a later one without an earlier one. (A flush per
+//!   change made the small file with `fsync` pay for its name, its mode and its bytes one by one,
+//!   7.35 (b).)
 //! * The blocks go to their places later, many changes at once ([`Ext4::checkpoint`]); until then
 //!   every read looks at them in memory first ([`Ext4::overlay`]).
 //! * Blocks a change gave back are not used again before that change is durable ([`Log::held`]): a
@@ -37,6 +41,10 @@ const HELD_MAX: usize = 4096;
 const JOURNAL_MAX: u64 = 1 << 18;
 /// Without a change for this long the journal is emptied.
 const IDLE_MS: u64 = 2000;
+/// Changes that nothing asked for wait at most about this long.
+const OPEN_MS: u64 = 1000;
+/// Most bytes of blocks of changes that wait to be written together.
+const OPEN_MAX: usize = 1 << 20;
 /// Bytes written at once.
 const PIECE: usize = 1 << 20;
 
@@ -69,13 +77,25 @@ pub(super) struct Log {
     freed: Vec<(u64, u64)>,
     freed_waiting: Vec<(u64, u64)>,
     txn: Option<Txn>,
+    /// The changes that ended and are not in the journal yet, and since when.
+    open: Txn,
+    open_ms: u64,
     last_ms: u64,
 }
 
 impl Log {
     /// Runs of blocks that are free but must not be used yet.
     fn held(&self) -> impl Iterator<Item = &(u64, u64)> {
-        self.freed.iter().chain(&self.freed_waiting).chain(self.txn.iter().flat_map(|t| &t.freed))
+        self.freed.iter().chain(&self.freed_waiting).chain(self.txn.iter().flat_map(|t| &t.freed)).chain(&self.open.freed)
+    }
+
+    /// The change being made ended well (or a part of it that is whole): it joins those that wait.
+    fn join(&mut self, t: Txn) {
+        if self.open.blocks.is_empty() {
+            self.open_ms = crate::arch::uptime_ms();
+        }
+        self.open.blocks.extend(t.blocks);
+        self.open.freed.extend(t.freed);
     }
 
     /// Journal blocks for transactions.
@@ -92,12 +112,6 @@ impl Log {
         }
         Some(out)
     }
-}
-
-/// How a change goes on after its function ended.
-enum Next {
-    Done,
-    Commit,
 }
 
 impl Ext4 {
@@ -154,7 +168,7 @@ impl Ext4 {
         sup.incompat = Super::features(self.csum(&sb), self.dsize >= 64);
         let format = sup.format(crc32c);
         let head = sup.first;
-        Ok(Some(Log { runs, raw, sup, format, armed: false, broken: false, head, used: 0, waiting: BTreeMap::new(), freed: Vec::new(), freed_waiting: Vec::new(), txn: None, last_ms: 0 }))
+        Ok(Some(Log { runs, raw, sup, format, armed: false, broken: false, head, used: 0, waiting: BTreeMap::new(), freed: Vec::new(), freed_waiting: Vec::new(), txn: None, open: Txn::default(), open_ms: 0, last_ms: 0 }))
     }
 
     /// The disk runs of the journal inode, in order and without holes.
@@ -244,7 +258,7 @@ impl Ext4 {
         let Some(l) = log.as_ref() else { return };
         let bs = self.bs as usize;
         let end = b + (out.len() / bs) as u64;
-        for map in [Some(&l.waiting), l.txn.as_ref().map(|t| &t.blocks)].into_iter().flatten() {
+        for map in [Some(&l.waiting), Some(&l.open.blocks), l.txn.as_ref().map(|t| &t.blocks)].into_iter().flatten() {
             for (at, data) in map.range(b..end) {
                 out[(at - b) as usize * bs..][..bs].copy_from_slice(data);
             }
@@ -255,7 +269,7 @@ impl Ext4 {
     pub(super) fn newer(&self, b: u64) -> Option<Vec<u8>> {
         let log = self.log.lock();
         let l = log.as_ref()?;
-        let data = l.txn.as_ref().and_then(|t| t.blocks.get(&b)).or_else(|| l.waiting.get(&b))?;
+        let data = l.txn.as_ref().and_then(|t| t.blocks.get(&b)).or_else(|| l.open.blocks.get(&b)).or_else(|| l.waiting.get(&b))?;
         let mut out = crate::mem::try_vec(data.len())?;
         out.copy_from_slice(data);
         Some(out)
@@ -274,7 +288,7 @@ impl Ext4 {
     pub(super) fn make_room(&self, n: u64, free: u64) {
         let held: u64 = self.log.lock().as_ref().map_or(0, |l| l.held().map(|r| r.1).sum());
         if held > 0 && free < n.saturating_add(held).saturating_add(self.reserved_total()) {
-            let _ = self.checkpoint();
+            let _ = self.commit().and_then(|()| self.checkpoint());
         }
     }
 
@@ -301,32 +315,39 @@ impl Ext4 {
             }
         }
         let r = f();
-        let next = {
-            let mut log = self.log.lock();
-            let Some(l) = log.as_mut() else { return r };
-            let depth = l.txn.as_mut().map_or(0, |t| {
-                t.depth -= 1;
-                t.depth
-            });
-            if depth > 0 {
-                return r;
-            }
-            match r {
-                Ok(_) if l.txn.as_ref().is_some_and(|t| !t.blocks.is_empty()) => Next::Commit,
-                Ok(_) => {
-                    l.txn = None;
-                    Next::Done
-                }
-                Err(_) => {
-                    l.txn = None;
-                    drop(log);
-                    // descriptors the change had written are in the cache only
-                    self.gd_cache.lock().clear();
-                    Next::Done
-                }
-            }
-        };
-        if let Next::Commit = next {
+        let mut log = self.log.lock();
+        let Some(l) = log.as_mut() else { return r };
+        let depth = l.txn.as_mut().map_or(0, |t| {
+            t.depth -= 1;
+            t.depth
+        });
+        if depth > 0 {
+            return r;
+        }
+        let t = l.txn.take().unwrap_or_default();
+        if r.is_err() {
+            drop(log);
+            // descriptors the change had written are in the cache only
+            self.gd_cache.lock().clear();
+            return r;
+        }
+        if t.blocks.is_empty() {
+            return r;
+        }
+        // all that waits must fit into the journal in one piece
+        let room = l.room() / 4;
+        let first = !l.open.blocks.is_empty() && l.format.blocks_for(l.open.blocks.len() + t.blocks.len()) >= room;
+        if first {
+            drop(log);
+            self.commit()?;
+            log = self.log.lock();
+        }
+        let Some(l) = log.as_mut() else { return r };
+        crate::heap::kernel(|| l.join(t));
+        l.last_ms = crate::arch::uptime_ms();
+        let full = l.open.blocks.len() * self.bs as usize > OPEN_MAX || l.open.freed.len() > HELD_MAX / 2 || l.format.blocks_for(l.open.blocks.len()) >= room || l.last_ms.saturating_sub(l.open_ms) > OPEN_MS * 4;
+        drop(log);
+        if full {
             self.commit()?;
         }
         r
@@ -363,7 +384,7 @@ impl Ext4 {
     pub(super) fn put_data(&self, b: u64, data: &[u8]) -> WResult<()> {
         let n = (data.len() as u64).div_ceil(self.bs);
         let waits = self.log.lock().as_ref().is_some_and(|l| {
-            l.waiting.range(b..b + n).next().is_some() || l.txn.as_ref().is_some_and(|t| t.blocks.range(b..b + n).next().is_some())
+            l.waiting.range(b..b + n).next().is_some() || l.open.blocks.range(b..b + n).next().is_some() || l.txn.as_ref().is_some_and(|t| t.blocks.range(b..b + n).next().is_some())
         });
         if waits {
             return if self.in_op() { self.put_block(b, data) } else { self.op(|| self.put_block(b, data)) };
@@ -382,29 +403,34 @@ impl Ext4 {
     /// is whole: when the change outgrows a quarter of the journal, its first part is committed. A
     /// cut between the parts leaves blocks taken without an owner, as every cut did before.
     pub(super) fn step(&self) -> WResult<()> {
-        let depth = {
-            let log = self.log.lock();
-            let Some(l) = log.as_ref() else { return Ok(()) };
-            let Some(t) = l.txn.as_ref() else { return Ok(()) };
-            if l.format.blocks_for(t.blocks.len()) < l.room() / 4 {
+        let part = {
+            let mut log = self.log.lock();
+            let Some(l) = log.as_mut() else { return Ok(()) };
+            let least = l.room() / 4;
+            let Some(t) = l.txn.as_mut() else { return Ok(()) };
+            if l.format.blocks_for(t.blocks.len()) < least {
                 return Ok(());
             }
-            t.depth
+            let depth = t.depth;
+            core::mem::replace(t, Txn { depth, ..Txn::default() })
         };
+        // those that wait first: together with this part they might not fit
         self.commit()?;
         if let Some(l) = self.log.lock().as_mut() {
-            l.txn = Some(Txn { depth, ..Txn::default() });
+            crate::heap::kernel(|| l.join(part));
         }
-        Ok(())
+        self.commit()
     }
 
-    /// Writes the change to the journal: blocks, flush, commit block.
+    /// Writes the changes that wait ([`Log::open`]) to the journal: blocks, flush, commit block. The
+    /// change being made, if any, is not touched.
     fn commit(&self) -> WResult<()> {
         // never half done for want of memory
         let done = crate::heap::kernel(|| crate::heap::undo(|| self.commit_now()));
         if done.is_err() {
             if let Some(l) = self.log.lock().as_mut() {
                 l.txn = None;
+                l.open = Txn::default();
                 l.broken = true;
             }
             self.gd_cache.lock().clear();
@@ -414,9 +440,8 @@ impl Ext4 {
     }
 
     fn commit_now(&self) -> WResult<()> {
-        let Some((need, room, used, armed)) = self.log.lock().as_ref().and_then(|l| {
-            let t = l.txn.as_ref()?;
-            Some((l.format.blocks_for(t.blocks.len()), l.room(), l.used, l.armed))
+        let Some((need, room, used, armed)) = self.log.lock().as_ref().filter(|l| !l.open.blocks.is_empty()).map(|l| {
+            (l.format.blocks_for(l.open.blocks.len()), l.room(), l.used, l.armed)
         }) else {
             return Ok(());
         };
@@ -434,7 +459,7 @@ impl Ext4 {
             let mut log = self.log.lock();
             let l = log.as_mut().ok_or(WRITE_FAILED)?;
             let (sbb, sbo) = self.sb_place();
-            let t = l.txn.as_mut().ok_or(WRITE_FAILED)?;
+            let t = &mut l.open;
             // the copy of the superblock carries the mark too: it goes to its place while the journal
             // is in use
             if let Some(b) = t.blocks.get_mut(&sbb) {
@@ -458,11 +483,10 @@ impl Ext4 {
         let full = {
             let mut log = self.log.lock();
             let l = log.as_mut().ok_or(WRITE_FAILED)?;
-            let t = l.txn.take().ok_or(WRITE_FAILED)?;
+            let t = core::mem::take(&mut l.open);
             l.head = l.sup.after(l.head, need);
             l.used += need;
             l.sup.sequence = l.sup.sequence.wrapping_add(1);
-            l.last_ms = crate::arch::uptime_ms();
             l.waiting.extend(t.blocks);
             for (start, len) in t.freed {
                 if l.waiting.range(start..start.saturating_add(len)).next().is_some() {
@@ -587,7 +611,7 @@ impl Ext4 {
 
     /// Every change so far is on the medium when this returns `true` (`fsync`, `sync`).
     pub fn sync(&self) -> bool {
-        if self.log.lock().as_ref().is_some_and(|l| l.broken) || self.flush_disk().is_err() {
+        if self.log.lock().as_ref().is_some_and(|l| l.broken) || self.commit().is_err() || self.flush_disk().is_err() {
             return false;
         }
         self.durable();
@@ -597,6 +621,9 @@ impl Ext4 {
     /// Everything in its place, the journal empty, the file system marked clean (before the machine
     /// goes down, before a drive is taken out).
     pub fn settle(&self) -> bool {
+        if self.log.lock().is_some() && self.commit().is_err() {
+            return false;
+        }
         if !self.journaling() {
             return self.sync();
         }
@@ -616,11 +643,17 @@ impl Ext4 {
         done.is_ok()
     }
 
-    /// From the kernel's polling path: [`Ext4::settle`] when nothing changed for a moment.
+    /// From the kernel's polling path: [`Ext4::settle`] when nothing changed for a moment, else changes
+    /// that have waited for a while go to the medium.
     pub fn idle(&self, now_ms: u64) {
-        let due = self.log.lock().as_ref().is_some_and(|l| l.armed && !l.broken && l.txn.is_none() && now_ms.saturating_sub(l.last_ms) > IDLE_MS);
-        if due {
+        let (quiet, old) = self.log.lock().as_ref().filter(|l| !l.broken && l.txn.is_none()).map_or((false, false), |l| {
+            let waits = !l.open.blocks.is_empty();
+            ((l.armed || waits) && now_ms.saturating_sub(l.last_ms) > IDLE_MS, waits && now_ms.saturating_sub(l.open_ms) > OPEN_MS)
+        });
+        if quiet {
             self.settle();
+        } else if old {
+            self.sync();
         }
     }
 

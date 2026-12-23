@@ -248,10 +248,11 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      | 64 MiB read cold | 39 MiB/s | 43 MiB/s | 39 MiB/s |
 
      The small file pays one flush per metadata block (bitmap, descriptor, superblock, inode, directory …). Collecting them under
-     one flush would bring it back to about 11 ms and is deliberately **not** done: the kernel writes ext4 without a journal,
-     and the flush per write is what keeps those blocks in order on the medium. `stromausfall.sh` over 60 states each: before,
-     41 with an unreadable sector; now none, only leftovers `e2fsck` clears (blocks taken without an owner,
-     counters), or a superblock cut between its two sectors, which the kernel opens as it is.
+     one flush was not possible while the kernel wrote ext4 without a journal: the flush per write kept those blocks in order
+     on the medium. Since 2026-12-23 it writes them through the journal (`kernel-ext4.md`), in one piece and one flush.
+     `stromausfall.sh` over 60 states each: before 7.34 c, 41 with an unreadable sector; then none, but 47 with leftovers for
+     `e2fsck`; with the journal none of either.
+     @@TEMPO@@
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.

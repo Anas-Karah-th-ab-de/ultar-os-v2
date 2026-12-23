@@ -1216,8 +1216,18 @@ pub fn store_file(path: &str, data: Arc<Vec<u8>>) -> bool {
 /// place is **not** kept in memory instead: `Err(-ENOSPC)` (no space) or `Err(-EIO)`, and the
 /// disk keeps the old content. RAM trees: `Err(-ENOSPC)` when their quota is exhausted.
 pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
-    let stored = store_file_inner(path, data);
+    let stored = store_file_inner(path, data, true);
     if stored.is_ok() {
+        crate::ftime::touch(path);
+    }
+    stored
+}
+
+/// Makes the file at `path`, or empties it (`open` with `O_CREAT` or `O_TRUNC`): not on the medium by
+/// itself – that comes with what is written, with `fsync`, or a second later (`ext4/journal.rs`).
+pub fn store_empty(path: &str) -> bool {
+    let stored = store_file_inner(path, Arc::new(Vec::new()), false).is_ok();
+    if stored {
         crate::ftime::touch(path);
     }
     stored
@@ -1237,7 +1247,7 @@ fn medium_overwrite(path: &str, data: &[u8]) -> Option<bool> {
     }
 }
 
-fn store_file_inner(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
+fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(), i64> {
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
@@ -1277,10 +1287,10 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
         return Err(-EIO);
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
-    match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| x.sync())) {
-        Some(Ok(durable)) => {
+    match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync())) {
+        Some(Ok(done)) => {
             tmpfs::discard(path);
-            if durable { Ok(()) } else { Err(-EIO) }
+            if done { Ok(()) } else { Err(-EIO) }
         }
         Some(Err(e)) => {
             let mut w = WARNED.lock();

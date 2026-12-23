@@ -274,6 +274,16 @@ impl OpenFile {
         Some((c.path.clone()?, c.data.clone()))
     }
 
+    /// Where the file is now (`None`: it was removed).
+    pub fn path(&self) -> Option<String> {
+        self.content.lock().path.clone()
+    }
+
+    /// Whether something was written that is not stored yet.
+    pub fn written(&self) -> bool {
+        self.content.lock().dirty
+    }
+
     /// Storing what [`OpenFile::take_written`] gave failed: it counts as written again.
     pub fn unstored(&self) {
         self.content.lock().dirty = true;
