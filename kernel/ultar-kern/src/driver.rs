@@ -167,6 +167,14 @@ pub trait NetDev: Send {
 }
 
 pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
+/// Names the disks of a device had before it was unbound, in the order of their probe (`devices::bind` sets them).
+pub static OLD_NAMES: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+/// The name of a disk its driver is about to register: the one it had before its device was unbound, else `new`.
+pub fn disk_name(new: String) -> String {
+    let mut old = OLD_NAMES.lock();
+    if old.is_empty() { new } else { old.remove(0) }
+}
 pub static NET: Mutex<Vec<Box<dyn NetDev>>> = Mutex::new(Vec::new());
 
 /// Platzhalter einer Netzkarte, deren Gerät abgezogen wurde: nichts geht mehr rein oder raus. Er

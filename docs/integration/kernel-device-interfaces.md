@@ -84,11 +84,15 @@ keeps its buffers for good (`EIO`). Drivers with a teardown path (OFFEN-PLAN 3.2
 | gen-rtl8139, gen-rtl8168, vmxnet3 | controller reset |
 | nvme | `CC.EN` 0, `CSTS.RDY` 0 confirmed |
 | gen-ahci | port engines stopped, HBA reset |
+| gen-sdhci | controller reset, card power off (no DMA) |
+| gen-ide | nothing runs between two calls (no DMA) |
 | gen-hda | streams stopped, `CRST` |
+| gen-ac97 | bus master stopped and reset (`PO_CR`) |
+| gen-bochs-vga | as virtio-gpu, display mode off (no DMA) |
 
 A disk is refused while anything holds it (`driver::block_holder`: mounted file system, mapping, start disk, disk offered to
 the installer). Its `BLOCK` index stays as a placeholder that fails every access, and binding the same device again takes
-the same index. Every other driver answers `unsupported: no teardown path in this driver` and is never unbound. Boot binding is unchanged (first match in `drivers::ALL`); stage-A activation is now devd's job.
+the same index and the same name (`driver::disk_name`). Every other driver answers `unsupported: no teardown path in this driver` and is never unbound. Boot binding is unchanged (first match in `drivers::ALL`); stage-A activation is now devd's job.
 
 ### Driver ABI number
 
@@ -136,7 +140,7 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 ### Limits
 
 - PCI hot-plug, ACPI device enumeration: not implemented (see above).
-- No teardown in the kernel drivers for xHCI, Intel graphics, bochs-vga, ixgbe, WLAN, SDHCI, IDE, AC'97, SMBus and bridges:
+- No teardown in the kernel drivers for xHCI, Intel graphics, ixgbe, WLAN, NPU, SMBus and bridges:
   refused, the device is untouched. Where these classes run as a driver process, the kernel takes the device back at any time
   (`pci-griff.md`).
 - USB function drivers cannot be bound or unbound individually; a USB disk that leaves keeps its block entry, which
@@ -151,7 +155,7 @@ configured and registered (`add`), a leaving one and everything behind it (hubs)
 | `geraetetest` (in `ci.sh` with a second NIC `e1000`, and in the hardware self test) | ABI, list (table = PCI + USB + platform entries), register (origin, unbind support, bind files), event socket, rights (`EACCES` without `LOAD_DRIVER`, read without it, cell refused, wrong protocol), refusals (`EOPNOTSUPP` for virtio-blk and a bridge), full cycle on the e1000: unbind (state, link gone, `bus_master=off`, event), second unbind `ENODEV`, wrong driver `ENODEV`, driver off (`EPERM`, `drivers_probe` `ENODEV`), device off/on (`change` events), bind (event with `DRIVER`, `link=up`), `EBUSY`, unbind + `drivers_probe`, `SEQNUM` gap-free and equal to `uevent_seqnum`, history. Without an e1000 (e.g. stage 1 on real hardware) the cycle is skipped and said so. |
 | `geraete-hotplug.py` (in `ci.sh`) | QEMU with `qemu-xhci`: `device_add usb-kbd` → `add` event with `PRODUCT=627/1/…`, device and `usbhid` interface link in sysfs, table line; `device_del` → `remove` event, entry gone, no `SEQNUM` gap |
 | `devd-qemu.sh` (in `ci.sh`) | static `ultar-devd --once` on the kernel: e1000 unbound first, signed test package `qemu-e1000` (activation `gen-intel-eth`) → bound through sysfs, listed `[working]`, kernel reports `bound` |
-| `treiber-abbau.sh` (`geraetetest --abbau <driver> <rounds>`) | virtio-blk, NVMe, AHCI, HDA, virtio-net, e1000, RTL8139, vmxnet3, virtio-gpu behind VT-d: 40 times unbound, quiet (`bus_master=off`), bound again, healthy (a disk: sector 0 read), no memory left behind, no DMA fault; the start disk and a disk with a mounted file system answer `EBUSY` |
+| `treiber-abbau.sh` (`geraetetest --abbau <driver> <rounds>`) | virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA, AC'97, virtio-net, e1000, RTL8139, vmxnet3, virtio-gpu, bochs-vga behind VT-d: 40 times unbound, quiet (`bus_master=off`), bound again, healthy (a disk: sector 0 read), no memory left behind, no DMA fault; the start disk and a disk with a mounted file system answer `EBUSY` |
 | `ultar-hal-system`, `ultar-devd` unit/integration tests | sysfs fixtures in the kernel's format; loader writes `bind`/`unbind`, refuses switching away from a driver without teardown, health from `ultar_health`, event counter triggers a new reading; `tests/service.rs`: the serving thread wakes at most once in 4 s of quiet (4 times with the one-second tick) and a netlink device event leads to a new reading at once (Linux 2026-12-05) |
 
 ## Open

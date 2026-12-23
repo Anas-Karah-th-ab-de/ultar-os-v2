@@ -24,6 +24,10 @@ pub trait Anzeige: Send {
     fn modi(&self) -> Vec<(u32, u32)>;
     /// Auflösung einstellen, liefert den neuen Bildspeicher
     fn setzen(&mut self, w: u32, h: u32) -> Result<Framebuffer, String>;
+    /// Lage eines festen Bildspeichers (der Firmware)
+    fn speicher(&self) -> Option<u64> {
+        None
+    }
     /// Die Konsole zeichnet jetzt in den neuen Bildspeicher: der alte darf freigegeben werden
     fn umgeschaltet(&mut self) {}
     /// Modes with refresh rate (width, height, mHz; 0 = not known), preferred first
@@ -60,6 +64,9 @@ impl Anzeige for Gop {
     }
     fn modi(&self) -> Vec<(u32, u32)> {
         alloc::vec![(self.fb.width, self.fb.height)]
+    }
+    fn speicher(&self) -> Option<u64> {
+        Some(self.fb.base)
     }
     fn setzen(&mut self, w: u32, h: u32) -> Result<Framebuffer, String> {
         if (w, h) == (self.fb.width, self.fb.height) {
@@ -208,11 +215,12 @@ fn bild_wechseln(fb: Framebuffer) {
 }
 
 /// Der Treiber `name` wird von seinem Gerät genommen (`devices::unbind`): seine Anzeige geht, und solange `/dev/fb0` auf
-/// seinen Bildspeicher `base` zeigte, gilt die Ersatzanzeige – nicht der Bildspeicher der Firmware, der in einem Fenster
+/// seinen Bildspeicher `base` oder in ein Fenster des Geräts `d` zeigte, gilt die Ersatzanzeige – nicht der Bildspeicher der Firmware, der in einem Fenster
 /// desselben Geräts liegen kann, das gleich zugeht. Vorher ist geprüft, dass kein Programm ihn benutzt ([`belegt`]).
-pub fn abmelden(name: &str, base: u64) {
-    ANZEIGEN.lock().retain(|a| a.name() != name);
-    if crate::console::framebuffer().is_none_or(|f| f.base == base) {
+pub fn abmelden(name: &str, base: u64, d: &crate::pci::PciDev) {
+    let weg = |b: u64| b == base || d.bars.iter().flatten().any(|x| !x.io && b >= x.addr && b < x.addr + x.size);
+    ANZEIGEN.lock().retain(|a| a.name() != name && !a.speicher().is_some_and(weg));
+    if crate::console::framebuffer().is_none_or(|f| weg(f.base)) {
         ersatz_zeigen();
     }
     crate::kprintln!("[anzeige] {name} abgemeldet");

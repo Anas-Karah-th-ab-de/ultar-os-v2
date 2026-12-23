@@ -507,7 +507,7 @@ impl Driver for Drv {
     fn remove(&self, d: &PciDev) -> Result<()> {
         ACTIVE.store(false, Ordering::Release);
         let gpu = GPU.lock().take().ok_or("not driven")?;
-        crate::grafik::abmelden("virtio-gpu", gpu.backing.base);
+        crate::grafik::abmelden("virtio-gpu", gpu.backing.base, d);
         if !Transport::new(d)?.reset() {
             return Err("reset not confirmed".into());
         }

@@ -373,7 +373,7 @@ impl Driver for Drv {
             slot.store(bar, Ordering::Relaxed);
         }
         let mut bl = BLOCK.lock();
-        let name = format!("nvme{}n1", bl.iter().filter(|b| b.name().starts_with("nvme")).count());
+        let name = crate::driver::disk_name(format!("nvme{}n1", bl.iter().filter(|b| b.name().starts_with("nvme")).count()));
         crate::kprintln!("[nvme] {name}: {model}, {} MB, Block {lba_size} B", nsze * lba_size as u64 / (1 << 20));
         bl.push(Box::new(Nvme { name, admin, io, nsid: 1, lba_size, sectors: nsze, data, prp, big, big_prp, slot_bytes, cid: 10, serial }));
         Ok(())

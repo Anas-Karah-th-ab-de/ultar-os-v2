@@ -164,7 +164,7 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   ein über mehrere Deskriptoren geteilter Rahmen wird ganz verworfen. Nicht geprüft: Deskriptoren aus
   USB-Steuerübertragungen, AHCI, vmxnet3, WLAN, virtio-gpu. Plan für Treiber im Benutzermodus:
   `architecture/adr-treiber-benutzermodus.md`.
-* **Abschalten zur Laufzeit** (Kerntreiber) gibt es für die Treiber in `kernel-device-interfaces.md` (Teardown): Netz, virtio-blk, NVMe, AHCI, HDA, virtio-gpu
+* **Abschalten zur Laufzeit** (Kerntreiber) gibt es für die Treiber in `kernel-device-interfaces.md` (Teardown): Netz, virtio-blk, NVMe, AHCI, SDHCI, IDE, HDA, AC'97, virtio-gpu, bochs-vga
   (und für USB-Geräte hinter dem xHCI). Alle anderen Kerntreiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
 * **Reset zur Laufzeit** im Kerntreiber (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
   NPU-Firmware und GPU-Warteschlangen. NVMe, AHCI, HDA, Netz und xHCI melden Fehler, setzen aber nicht zurück.

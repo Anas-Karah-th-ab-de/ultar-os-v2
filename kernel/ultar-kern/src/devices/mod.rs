@@ -182,7 +182,11 @@ pub fn bind(drv_name: &str, name: &str) -> Result<(), i64> {
         }
         (b.dev.clone(), b.slots.clone())
     };
+    // a disk keeps its name as it keeps its index
+    let names = |i: &usize| BLOCK.lock().get(*i).map(|b| b.name());
+    *crate::driver::OLD_NAMES.lock() = crate::heap::kernel(|| reserved.block.iter().filter_map(names).collect());
     let (r, fresh) = crate::heap::kernel(|| probe_with_slots(drv, &dev));
+    crate::driver::OLD_NAMES.lock().clear();
     let slots = crate::heap::kernel(|| settle(fresh, &reserved));
     let ok = r.is_ok();
     {

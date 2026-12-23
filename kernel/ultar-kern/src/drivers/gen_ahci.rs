@@ -288,7 +288,7 @@ impl Driver for Drv {
             let model = ata_text(&id[27..47]);
             disk.serial = String::from(ata_text(&id[10..20]).trim());
             let mut bl = BLOCK.lock();
-            disk.name = format!("sata{}", bl.iter().filter(|b| b.name().starts_with("sata")).count());
+            disk.name = crate::driver::disk_name(format!("sata{}", bl.iter().filter(|b| b.name().starts_with("sata")).count()));
             crate::kprintln!("[ahci] {}: {}, {} MB (Port {i} von {nports})", disk.name, model.trim(), disk.sectors / 2048);
             bl.push(Box::new(disk));
             found += 1;
