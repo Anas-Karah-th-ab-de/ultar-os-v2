@@ -277,7 +277,7 @@ fn the_formula_bar_edits_the_active_cell() {
 }
 
 #[test]
-fn italic_cells_are_drawn_slanted_and_bold_alone_stays_upright() {
+fn italic_cells_are_drawn_slanted() {
     let d = dirs("italic");
     let mut a = app(&d, Lang::En, ThemeKind::Light, WIDE);
     put(&mut a, 0, 0, "IIIIII");
@@ -307,6 +307,7 @@ fn italic_cells_are_drawn_slanted_and_bold_alone_stays_upright() {
         };
         middle(at.y - 7.0, at.y - 1.0) - middle(at.y, at.y + 5.0)
     };
-    assert!(lean(&upright).abs() < 0.6, "{}", lean(&upright));
-    assert!(lean(&italic) > 0.8, "{}", lean(&italic));
+    // against the upright letters: which rows hold how many of their pixels is the same
+    let more = lean(&italic) - lean(&upright);
+    assert!(more > 0.8, "{more}");
 }

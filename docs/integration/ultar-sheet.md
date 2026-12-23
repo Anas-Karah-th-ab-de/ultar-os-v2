@@ -150,7 +150,7 @@ Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-T
 `ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
 dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
 
-23.12.2026 (Zweig `offen/prod-apps2`, Linux): `tests/window.rs` `italic_cells_are_drawn_slanted_and_bold_alone_stays_upright`,
+23.12.2026 (Zweig `offen/prod-apps2`, Linux): `tests/window.rs` `italic_cells_are_drawn_slanted`,
 `tests/pick.rs` (Lesen im Hintergrund), `ultar-office` `xlsx_fixtures.rs`
 `a_file_saved_by_libreoffice_is_read_and_written_again` (eine von LibreOffice 24.2 gespeicherte Mappe). Mit Excel selbst
 ist nichts geprüft.
