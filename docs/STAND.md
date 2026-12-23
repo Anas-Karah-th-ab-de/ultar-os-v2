@@ -22,6 +22,9 @@ Nur Webseite (`tools/release/site-src`, `site/`), kein Code des Systems. `/downl
 `ultar-android-app` (Commit 48775ef), signiert mit dessen Testschlüssel, nicht mit einem Ultar-Schlüssel; sie liegt in
 `downloads/` auf dem VPS und bleibt beim Ausrollen erhalten. Abgerufen 23.12.2026: Download 200, SHA-256 wie gebaut. Eine
 Vorab-Fassung des Abschnitts wurde am 23.12.2026 direkt auf dem VPS eingesetzt; das nächste Ausrollen ersetzt sie durch diese.
+Nachtrag 23.12.2026 (WEB-11, Zweig `doku/web-android-neueste`): Version, Größe und SHA-256 stehen nicht mehr fest in der Seite,
+sondern kommen aus `/downloads/ultar-android.json` (derzeit 0.3.1); eine neue APK braucht keine Änderung an der Webseite.
+Belegt **lokal** (Playwright), noch nicht ausgerollt.
 
 ### 1.1n Zweig `offen/ent1-entscheidungen`, 21.12.2026 – Entscheidungen des Inhabers vom 21.12., nur Linux und QEMU (ENT-1: 4.1c, 11.24, 2.18, 2.10, 2.10b)
 
