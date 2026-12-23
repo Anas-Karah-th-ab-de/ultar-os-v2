@@ -194,7 +194,7 @@ class Machine(vmin.Vm):
 
     def scroll(self, notches):
         """The wheel, over the middle of the screen."""
-        self.move(self.size[0] * 2 // 3, self.size[1] // 2)
+        self.move(self.size[0] * 2 // 5, self.size[1] // 2)  # (the side bar is at the right)
         for _ in range(notches):
             for down in (True, False):
                 self.events([{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
