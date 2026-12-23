@@ -106,6 +106,8 @@ pub enum Call {
     OfferCancel(u64),
     /// `agent.ask`: the helper does or answers this, meant as the tab says.
     AskHelper(String, ultar_bus::messages::agent::AskMode),
+    /// `agent.ask` about a passage: the request, and the passage as data of its own.
+    AskPassage(String, String),
     /// `agent.cancel`: the helper stops what it is doing (Esc, "Stop").
     StopHelper,
     /// `model.install {id}`: install the helper's language model (the model-pack service
@@ -135,7 +137,16 @@ impl Call {
                 | Call::SetVpn(..)
                 | Call::MeshSend(..)
                 | Call::AskHelper(..)
+                | Call::AskPassage(..)
         )
+    }
+
+    /// The words of a request to the helper (`None`: another call).
+    pub fn asked(&self) -> Option<&str> {
+        match self {
+            Call::AskHelper(asked, _) | Call::AskPassage(asked, _) => Some(asked),
+            _ => None,
+        }
     }
 }
 
@@ -163,8 +174,9 @@ pub struct Services {
     pub bt_devices: Vec<ultar_bus::messages::bluetooth::Device>,
     /// A Bluetooth scan ran since the desktop started (`bluetooth.state` said `scanning`).
     pub bt_searched: bool,
-    /// Settings id of the main display (`display.<id>.*`), once the settings service knows
-    /// the displays.
+    /// `display.outputs`: the connected displays, once the display service told them.
+    pub displays: Vec<ultar_bus::messages::display_service::Output>,
+    /// Settings id of the main display (`display.<id>.*`) when its brightness can be set.
     pub main_display: Option<String>,
     /// Wi-Fi: `net.wifi`, the networks, the saved ones and the join dialog.
     pub wifi: super::wifi::Wifi,
@@ -206,6 +218,14 @@ pub struct PowerReports {
 }
 
 impl Services {
+    /// The settings id of the display on `connector` when its brightness can be set.
+    pub fn brightness_of(&self, connector: &str) -> Option<String> {
+        let mut displays = self.displays.iter();
+        displays
+            .find(|o| o.brightness && o.connector.eq_ignore_ascii_case(connector))
+            .map(|o| o.id.clone())
+    }
+
     /// Keeps the drives of `drives` that can be pulled out, at most [`MAX_DRIVES`].
     pub fn set_drives(&mut self, mut drives: Vec<Mounted>) {
         drives.retain(|d| d.kind.removable());
@@ -330,5 +350,33 @@ mod tests {
         assert_eq!(s.wifi.known.len(), crate::model::wifi::MAX_KNOWN);
         assert!(Call::Join("x".into(), None, true).is_slow() && Call::Networks.is_slow());
         assert!(!Call::Known.is_slow() && !Call::Disconnect.is_slow());
+    }
+
+    #[test]
+    fn only_a_display_whose_brightness_can_be_set_gets_the_slider() {
+        use ultar_bus::messages::display_service::{Mode, Output};
+        let mode = Mode {
+            width: 1920,
+            height: 1080,
+            refresh_mhz: 60_000,
+        };
+        let output = |id: &str, connector: &str, brightness| Output {
+            id: id.into(),
+            connector: connector.into(),
+            name: String::new(),
+            internal: false,
+            diagonal_tenths: 0,
+            preferred: mode,
+            current: mode,
+            modes: vec![mode],
+            hdr: false,
+            brightness,
+            profiles: Vec::new(),
+        };
+        let mut svc = Services::default();
+        assert_eq!(svc.brightness_of("eDP-1"), None);
+        svc.displays = vec![output("BOE-1", "edp-1", true), output("DEL-2", "dp-1", false)];
+        assert_eq!(svc.brightness_of("eDP-1").as_deref(), Some("BOE-1"));
+        assert_eq!(svc.brightness_of("DP-1"), None);
     }
 }

@@ -51,5 +51,13 @@ editor.outside.message = Ein anderes Programm hat die Datei geschrieben, nachdem
 editor.outside.overwrite = Überschreiben
 editor.outside.copy = Als Kopie speichern
 editor.outside.copied = Als Kopie „{name}“ gespeichert; die geänderte Datei bleibt, wie sie ist
+editor.save_as = Speichern unter
+editor.find.regex = Regulärer Ausdruck
+editor.find.invalid = Das ist kein gültiger Ausdruck
+editor.recover.title = Ungespeicherte Änderungen wiederherstellen?
+editor.recover.message = Es gibt eine Kopie mit Änderungen, die nicht gespeichert wurden, vermutlich nach einem unerwarteten Schließen. Die Datei selbst bleibt, wie sie ist, bis gespeichert wird.
+editor.recover.ok = Wiederherstellen
+editor.recover.discard = Kopie verwerfen
+editor.recover.done = Ungespeicherte Änderungen wiederhergestellt
 
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

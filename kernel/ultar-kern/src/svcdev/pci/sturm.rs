@@ -9,11 +9,17 @@
 use core::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use super::SLOTS;
+use ultar_iommu::persist::Faults;
 
 /// Per slot: the process group that bound it (0: free).
 static HOLDER: [AtomicU64; SLOTS] = [const { AtomicU64::new(0) }; SLOTS];
 /// Per slot: bus << 16 | device << 8 | function, + 1 (0: free).
 static ADDR: [AtomicU32; SLOTS] = [const { AtomicU32::new(0) }; SLOTS];
+
+/// Per slot: the DMA faults of its device since it was bound.
+static FAULTS: spin::Mutex<[Faults; SLOTS]> = spin::Mutex::new([const { Faults::NONE }; SLOTS]);
+/// Driver processes ended because their device kept faulting (`/proc/ultar/pci-griffe`).
+static ENDED: AtomicU64 = AtomicU64::new(0);
 
 fn key((bus, dev, func): (u8, u8, u8)) -> u32 {
     ((bus as u32) << 16 | (dev as u32) << 8 | func as u32) + 1
@@ -21,6 +27,7 @@ fn key((bus, dev, func): (u8, u8, u8)) -> u32 {
 
 /// `bind`: slot `slot` now belongs to process group `tgid`.
 pub(super) fn bound(slot: usize, tgid: u64, bdf: (u8, u8, u8)) {
+    FAULTS.lock()[slot] = Faults::NONE;
     HOLDER[slot].store(tgid, Ordering::Release);
     ADDR[slot].store(key(bdf), Ordering::Release);
 }
@@ -49,6 +56,26 @@ pub fn dma_stopped(bus: u8, dev: u8, func: u8) {
     for slot in (0..SLOTS).filter(|&s| ADDR[s].load(Ordering::Acquire) == k) {
         super::key(slot).changed(crate::kernspeed::Src::Geraet);
     }
+}
+
+/// Processes ended so far because of lasting faults below the storm.
+pub(super) fn ended() -> u64 {
+    ENDED.load(Ordering::Relaxed)
+}
+
+/// The IOMMU blocked a DMA of `bus:dev.func`, fewer than a storm: when a driver process holds the device and the faults
+/// go on (`ultar_iommu::persist`), the process ends as after a storm - the driver cannot see it itself (an RTL8139
+/// reports every frame as sent), and only the reset of the handle's teardown brings the device back to what it
+/// was given. Called like [`dma_sturm`].
+pub fn dma_fehler(bus: u8, dev: u8, func: u8) {
+    let Some((slot, tgid)) = slot_of((bus, dev, func)) else { return };
+    if !FAULTS.lock()[slot].fault(crate::arch::uptime_ms()) {
+        return;
+    }
+    FAULTS.lock()[slot] = Faults::NONE;
+    ENDED.fetch_add(1, Ordering::Relaxed);
+    crate::kprintln!("[pci-griff] {bus:02x}:{dev:02x}.{func}: anhaltende dma-fehler - treiberprozess {tgid} wird beendet");
+    crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
 }
 
 /// The IOMMU stopped the device `bus:dev.func` for a fault storm: the driver process holding it ends.

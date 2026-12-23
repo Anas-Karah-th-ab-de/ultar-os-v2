@@ -72,7 +72,7 @@ impl Disk for Part {
 /// A mounted exFAT partition.
 pub struct Exfat {
     fs: ExFat,
-    disk: usize,
+    pub disk: usize,
     start: u64,
     /// The volume's name (for the boot log).
     pub label: String,

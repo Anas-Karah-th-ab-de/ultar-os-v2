@@ -206,6 +206,7 @@ fn remap_shared(p: &mut Proc, old: u64, old_len: u64, new_len: u64, flags: u64, 
     if !p.space().map_shared(va, &frames, w, what) {
         return -ENOMEM;
     }
+    p.space().prune(old, old + old_len, p.g.vm.mmap_next);
     va as i64
 }
 
@@ -222,6 +223,7 @@ fn remap_own(p: &mut Proc, old: u64, old_len: u64, new_len: u64, flags: u64, new
             s.unmap(a);
             a += 4096;
         }
+        s.prune(old + new_len, old + old_len, p.g.vm.mmap_next);
         return old as i64;
     }
     let rights = p.space().reserved_at(old).unwrap_or((true, false));
@@ -252,6 +254,7 @@ fn remap_own(p: &mut Proc, old: u64, old_len: u64, new_len: u64, flags: u64, new
         s.unmap(a);
         a += 4096;
     }
+    s.prune(old, old + old_len, p.g.vm.mmap_next);
     va as i64
 }
 

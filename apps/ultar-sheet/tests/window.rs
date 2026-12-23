@@ -275,3 +275,39 @@ fn the_formula_bar_edits_the_active_cell() {
     a.refresh().unwrap();
     assert_eq!(a.ui.text(f).unwrap(), "=B2*C2");
 }
+
+#[test]
+fn italic_cells_are_drawn_slanted() {
+    let d = dirs("italic");
+    let mut a = app(&d, Lang::En, ThemeKind::Light, WIDE);
+    put(&mut a, 0, 0, "IIIIII");
+    a.core.sel.select(3, 3);
+    a.refresh().unwrap();
+    let upright = shot(&mut a, "sheet-upright");
+    a.core.sel.select(0, 0);
+    a.run(Cmd::Italic).unwrap();
+    a.core.sel.select(3, 3);
+    a.refresh().unwrap();
+    let italic = shot(&mut a, "sheet-italic");
+    let at = cell_pos(&mut a, 0, 0);
+    // how far the dark pixels of the upper half of the text lie right of the lower half's
+    let lean = |img: &ultar_ui::snapshot::Image| {
+        let middle = |y0: f32, y1: f32| {
+            let (mut sum, mut n) = (0.0, 0.0);
+            for y in y0 as usize..y1 as usize {
+                for x in (at.x - 45.0) as usize..(at.x + 45.0) as usize {
+                    if img.rgba[(y * img.width as usize + x) * 4 + 1] < 110 {
+                        sum += x as f64;
+                        n += 1.0;
+                    }
+                }
+            }
+            assert!(n > 10.0, "letters between {y0} and {y1}");
+            sum / n
+        };
+        middle(at.y - 7.0, at.y - 1.0) - middle(at.y, at.y + 5.0)
+    };
+    // against the upright letters: which rows hold how many of their pixels is the same
+    let more = lean(&italic) - lean(&upright);
+    assert!(more > 0.8, "{more}");
+}

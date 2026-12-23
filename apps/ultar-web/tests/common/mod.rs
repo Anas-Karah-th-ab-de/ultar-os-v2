@@ -90,8 +90,8 @@ pub fn click(b: &mut Browser<TestEngine>, node: NodeId) {
     click_at(b, pos, PointerButton::Primary);
 }
 
-/// Types text into the focused field and presses Enter.
-pub fn type_enter<E: WebEngine>(b: &mut Browser<E>, text: &str) {
+/// Types text into the focused field.
+pub fn type_text<E: WebEngine>(b: &mut Browser<E>, text: &str) {
     for c in text.chars() {
         b.key(
             KeyInput {
@@ -107,6 +107,11 @@ pub fn type_enter<E: WebEngine>(b: &mut Browser<E>, text: &str) {
         )
         .unwrap();
     }
+}
+
+/// Types text into the focused field and presses Enter.
+pub fn type_enter<E: WebEngine>(b: &mut Browser<E>, text: &str) {
+    type_text(b, text);
     b.key(
         KeyInput {
             code: 28,

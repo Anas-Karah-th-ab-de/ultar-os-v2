@@ -83,6 +83,10 @@ pub struct Mapping {
 }
 
 impl Mapping {
+    /// The device the partition lies on.
+    pub fn disk(&self) -> usize {
+        self.inner
+    }
     fn read_inner(&self, bl: &mut [Box<dyn BlockDev>], byte: u64, buf: &mut [u8]) -> Result<()> {
         crate::driver::read_dev(bl, self.inner, self.first + byte / self.ss, buf)
     }

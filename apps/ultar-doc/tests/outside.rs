@@ -175,3 +175,18 @@ fn a_file_saved_through_the_picker_is_checked_and_its_copy_goes_through_the_pick
     assert_eq!(text_of(&target), "theirs");
     assert!(!app.doc.dirty());
 }
+
+#[test]
+fn a_write_protected_file_is_not_overwritten_and_the_reason_is_said() {
+    use std::os::unix::fs::PermissionsExt;
+    let (areas, mut app) = changed_here("protected");
+    let file = areas.join("documents/a.docx");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o440)).unwrap();
+    chord(&mut app, 's');
+    let tr = app.ui.translator();
+    let said = app.message.as_ref().map(|m| m.resolve(tr).into_owned());
+    let why = tr.t("doc.reason.denied").into_owned();
+    assert!(said.is_some_and(|s| s.contains(&why)));
+    assert!(app.doc.dirty(), "nothing is lost");
+    assert_eq!(text_of(&file), "eins");
+}

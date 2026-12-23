@@ -12,6 +12,7 @@ mod sides;
 mod window;
 
 pub use items::item_menu;
+pub(crate) use items::send_entry;
 pub use window::build;
 
 use crate::action::Target;

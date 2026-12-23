@@ -292,6 +292,37 @@ pub struct Mock {
     pub n_ctx: u32,
     /// So lange braucht ein Wort (`mock:slow`: 100 ms – Abbruch und Absturz mitten in der Antwort)
     pub word_time: std::time::Duration,
+    /// So lange braucht das Einlesen eines Prompt-Worts (`mock:read`: 100 ms); davor fragt es wie die
+    /// echten Rechenkerne mit einem leeren Stück, ob noch jemand wartet (OFFEN-PLAN 7.35 c)
+    pub read_time: std::time::Duration,
+    /// JSON-Antworten als `{"say":…}` (`mock:say`, 100 ms je Wort): der Helfer am echten Dienst
+    pub says: bool,
+}
+
+impl Mock {
+    /// Liest `words` Wörter des Prompts ein; `false`: niemand wartet mehr.
+    fn read(&self, words: u32, sink: &mut dyn FnMut(&str) -> bool) -> bool {
+        if self.read_time.is_zero() {
+            return true;
+        }
+        (0..words).all(|_| {
+            let wanted = sink("");
+            if wanted {
+                std::thread::sleep(self.read_time);
+            }
+            wanted
+        })
+    }
+
+    /// Was geantwortet wird: die Frage zurück, in der erbetenen Form.
+    fn reply(&self, user: &str, json: bool) -> String {
+        match (json, self.says) {
+            // die Form, in der ein Modell dem Helfer antwortet
+            (true, true) => serde_json::json!({"say": format!("echo: {user}")}).to_string(),
+            (true, false) => serde_json::json!({"answer": format!("echo: {user}")}).to_string(),
+            (false, _) => format!("echo: {user}"),
+        }
+    }
 }
 
 impl Session for Mock {
@@ -362,16 +393,16 @@ impl Session for Mock {
             .unwrap_or(prompt)
             .trim()
             .to_string();
-        let text = if p.grammar.is_some() {
-            serde_json::json!({"answer": format!("echo: {user}")}).to_string()
-        } else {
-            format!("echo: {user}")
-        };
+        let text = self.reply(&user, p.grammar.is_some());
         let mut f = StopFilter::new(&p.stop);
         let mut st = Stats {
             prompt_tokens: prompt.split_whitespace().count() as u32,
             ..Default::default()
         };
+        if !self.read(st.prompt_tokens, sink) {
+            st.finish = "cancelled".into();
+            return Ok(st);
+        }
         st.finish = "length".into();
         for (i, ch) in text.split_inclusive(' ').enumerate() {
             if i as u32 >= p.max_tokens {
@@ -482,6 +513,8 @@ mod tests {
         let mut m = Mock {
             n_ctx: 512,
             word_time: std::time::Duration::ZERO,
+            read_time: std::time::Duration::ZERO,
+            says: false,
         };
         let pr = m
             .chat_prompt(

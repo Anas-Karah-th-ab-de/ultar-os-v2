@@ -255,3 +255,9 @@ pub fn camera_avi_sound(frames: u32, w: u16, h: u16, micros: u64, sound: bool) -
     };
     write().unwrap_or_default()
 }
+
+/// A Matroska file (`ffmpeg`): 50 pictures of 64×48 in H.264 with B pictures at 25 a second, an
+/// Arabic text track (200–900 ms, 1000–1500 ms) and an English one (500–1200 ms).
+pub fn mkv_file() -> Vec<u8> {
+    include_bytes!("testdata/bframes.mkv").to_vec()
+}

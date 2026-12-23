@@ -308,7 +308,7 @@ the dialog ([`COMPOSITOR.md`](COMPOSITOR.md), [`APP-RULES.md`](APP-RULES.md)).
 | 1 | What it thinks with: here “Local · on this device” | otherwise the model of a paired device or a cloud model, if set up |
 | 2 | Request in your own words, “Send” | without a language model it understands fixed commands and answers from the manual |
 | 3 | “What is on the screen?” (Super+Shift+H) | looks only after consent in the system window and only once; system windows appear black to it |
-| 4 | Kind of request: Automatic, Answer only, About the screen, Do it | |
+| 4 | Kind of request: Automatic, Answer, Screen, Selection (the text just copied), Do it | |
 | 5 | “The helper only explains” | acting is off until the person switches it on under Settings › Assistant |
 | 6 | Every step with its area and result (“Done”) | |
 | 7 | Incognito (Super+Shift+P) | nothing is stored, no model gets a word |

@@ -8,6 +8,13 @@ agent.act_off = Handeln ist ausgeschaltet. Schalte unter Einstellungen › Assis
 agent.says = {arg0}
 agent.says_checked = {arg0}
     {arg1}
+agent.says_sources = {arg0}
+    {arg1} {arg2}
+agent.says_checked_sources = {arg0}
+    {arg1}
+    {arg2} {arg3}
+agent.sources = Quellen:
+agent.looked = Nachgesehen in:
 agent.reminder = Erinnerung: {arg0}
 agent.link_warning = Vorsicht: Diese Antwort enthält einen Link, der verdächtig aussieht. Prüfe ihn, bevor du ihn öffnest.
 agent.too_many_steps = Zu viele Schritte. Frag noch einmal kürzer.
@@ -28,6 +35,7 @@ agent.action.flow_delete = Den Ablauf „{arg0}“ löschen
 agent.action.forget = Die Notiz {arg0} vergessen, die der Helfer für dich aufbewahrt (all = alle Notizen)
 agent.action.task_delete = Die Aufgabe {arg0} aus deiner Liste löschen (all = alle Aufgaben)
 agent.action.close_app = Die App {arg0} schließen; Ungespeichertes darin geht verloren
+agent.action.web_lookup = Im Internet nachschlagen: „{arg0}“ – genau diese Worte gehen verschlüsselt und anonym (Tor) hinaus
 agent.action.send_text = Eine Nachricht an {arg0} senden, genau mit diesem Text: „{arg1}“
 agent.action.sign_out = Abmelden und die offenen Apps schließen
 agent.action.see_screen = Dem Helfer einmal zeigen, was der Bildschirm zeigt (Systemfenster, Bildschirmtastatur und Benachrichtigungen bleiben schwarz; nichts wird gespeichert)

@@ -70,6 +70,29 @@ fn an_installation_without_room_says_so_and_leaves_nothing() {
     assert!(reply.available.is_some_and(|free| free < reply.reserve));
 }
 
+/// OFFEN-PLAN 2.6a (3): cancelled while the launcher works, the installation ends where it can
+/// still go back; the same package installs afterwards.
+#[test]
+fn a_cancelled_installation_leaves_nothing_and_the_next_one_goes_on() {
+    let mut world = World::new("space-cancel");
+    let launcher = world.open_default();
+    let package = world.package_own_program("store.tool", "1.0.0", &["run"], false);
+    assert!(!launcher.install_cancel(&package), "nothing runs");
+    let cancelled = launcher.install_asking(&package, &|_| {
+        // the administrator says yes, the person cancels meanwhile
+        assert!(!launcher.install_cancel("/other.uap"));
+        assert!(launcher.install_cancel(&package));
+        true
+    });
+    assert_eq!(cancelled.unwrap_err(), LaunchError::Declined);
+    assert!(launcher.list().is_empty(), "nothing is installed");
+    assert_eq!(names(&world.path("programs")), Vec::<String>::new());
+    assert!(listed(&launcher).is_empty());
+    assert!(!launcher.install_cancel(&package), "it is over");
+    launcher.install_asking(&package, &|_| true).unwrap();
+    assert_eq!(launcher.list().len(), 1);
+}
+
 #[test]
 fn with_room_the_same_package_installs() {
     let mut world = World::new("space-room");

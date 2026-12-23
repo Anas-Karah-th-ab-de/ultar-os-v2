@@ -284,6 +284,12 @@ impl RightsTable {
             apps.refresh();
         }
     }
+
+    /// The app a client of `uid` lets the person choose a file for with `ticket` (0: a system
+    /// service; `None`: the launcher named no such picker).
+    pub fn asker_of(&mut self, ticket: &str, uid: u32) -> Option<u32> {
+        self.apps.as_mut()?.asker_of(ticket, uid)
+    }
 }
 
 #[cfg(test)]

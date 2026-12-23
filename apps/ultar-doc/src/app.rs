@@ -134,7 +134,8 @@ impl App {
     fn first_question(&mut self) {
         if let Some(copy) = recovery::pending(self.doc.path.as_deref(), &self.areas) {
             self.ask = Some(Ask::Recover { copy });
-        } else if !self.doc.lossy.is_empty() {
+        } else if !self.doc.lossy.is_empty() && self.doc.kept.is_none() {
+            // (a file handed over is never written over then, [`Doc::saves_in_place`])
             self.ask = Some(Ask::Lossy);
         }
     }

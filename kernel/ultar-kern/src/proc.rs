@@ -340,6 +340,8 @@ pub struct Brk {
 #[derive(Clone, Copy)]
 pub struct Places {
     pub mmap_next: u64,
+    /// lowest address of the mmap area: where the search starts again once its upper end is reached
+    pub mmap_base: u64,
     pub stack_top: u64,
     /// room the main stack may grow into below `stack_top`, set from `RLIMIT_STACK` at `execve`
     /// (`rlimit::regel::stapel_raum`; the first program: [`STACK_MAX`])
@@ -1081,6 +1083,11 @@ fn vordergrund_aktiv() -> bool {
     ps.iter().any(|p| !matches!(p.state, State::Dead | State::Zombie(_)) && !ist_hintergrund(&ps, p, &bg))
 }
 
+/// Whether process `pid` (a thread group) still runs.
+pub fn laeuft(pid: u64) -> bool {
+    PROCS.lock().iter().any(|p| p.pid == pid && !matches!(p.state, State::Dead | State::Zombie(_)))
+}
+
 fn hat_hintergrund() -> bool {
     !HINTERGRUND.lock().is_empty()
 }
@@ -1095,7 +1102,7 @@ fn waechter() {
     }
 }
 
-/// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf der Kern-Konsole, Startseite)
+/// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf ohne Vordergrund, `start::leerlauf`)
 pub fn hintergrund_schritt() {
     if !hat_hintergrund() || PROCS.lock().is_empty() {
         return;
@@ -1157,7 +1164,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
+        vm: Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),
@@ -1439,25 +1446,43 @@ pub fn vordergrund_laeuft() -> bool {
     VORDERGRUND_LAEUFT.load(Ordering::Relaxed)
 }
 
+/// PID 1 ended (`end_group`) while [`run_all`] ran the session: without it no service is watched, started or
+/// stopped, so the rest of the session ends too and the caller starts a new one (`start::sitzung`).
+static INIT_WEG: AtomicBool = AtomicBool::new(false);
+/// When core 0 last turned its loop (ms since start), and how long it may stay away from it in a program.
+static TURN: AtomicU64 = AtomicU64::new(0);
+const TURN_MS: u64 = 500;
+
 pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
+    INIT_WEG.store(false, Ordering::Relaxed);
     VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
+    let mut gemeldet = false;
     loop {
+        TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
         reap_orphans();
         let ran = match run_one() {
             None => break,
             Some(r) => r,
         };
-        // nur noch Hintergrund-Dienste übrig: zurück zur Konsole/Startseite (sie laufen dort weiter)
+        // nur noch Hintergrund-Dienste übrig: zurück (sie laufen in `start::leerlauf` weiter)
         if hat_hintergrund() && !vordergrund_aktiv() {
             break;
+        }
+        if INIT_WEG.load(Ordering::Relaxed) {
+            // again at every turn: a thread on another core ends only at its next entry
+            if !gemeldet && vordergrund_aktiv() {
+                gemeldet = true;
+                crate::kprintln!("{}", crate::msg::SESSION_INIT_GONE);
+            }
+            kill_vordergrund();
         }
         crate::syscall::poll_input();
         crate::socket::poll();
         crate::ferntest::tick();
         crate::selftest::tick();
         waechter();
-        crate::shell::entwickler_nachsehen();
+        crate::start::entwickler_nachsehen();
         if INTERRUPT.swap(false, Ordering::Relaxed) {
             crate::kprintln!("^C");
             let now = crate::arch::uptime_ms();
@@ -1810,6 +1835,9 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
         t.state = if t.pid == tgid { State::Zombie(status) } else { State::Dead };
         g = Some(t.g.clone());
     }
+    if tgid == 1 {
+        INIT_WEG.store(true, Ordering::Relaxed);
+    }
     if let Some(mut g) = g {
         // the memory it had at the end counts for `ru_maxrss` (a parent's `wait4`)
         crate::acct::note_rss(&mut g);
@@ -1955,14 +1983,10 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
     k
 }
 
-/// Zeitgeber aus einem Benutzerprogramm: anderen Prozessen Rechenzeit geben
-/// The 10-ms window in which each core last looked at its time slice.
-static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::MAXCPU];
-
-pub fn on_timer(f: &mut TrapFrame) {
-    let me = current();
+/// Books the time since the last tick on `me`: the end it was told, and whether its group is held.
+fn book_lap(me: u64) -> (Option<i32>, bool) {
     let (ran, in_kernel) = crate::acct::lap();
-    let (killed, held) = PROCS
+    PROCS
         .lock()
         .iter_mut()
         .find(|p| p.pid == me)
@@ -1972,7 +1996,16 @@ pub fn on_timer(f: &mut TrapFrame) {
             crate::rlimit::cpu_pruefen(p);
             (p.killed, crate::groups::freeze::held(p.g.res))
         })
-        .unwrap_or((None, false));
+        .unwrap_or((None, false))
+}
+
+/// The 10-ms window in which each core last looked at its time slice.
+static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::MAXCPU];
+
+/// Zeitgeber aus einem Benutzerprogramm: anderen Prozessen Rechenzeit geben
+pub fn on_timer(f: &mut TrapFrame) {
+    let me = current();
+    let (killed, held) = book_lap(me);
     if let Some(st) = killed {
         exit_thread(st, true);
     }
@@ -1996,7 +2029,15 @@ pub fn on_timer(f: &mut TrapFrame) {
         return;
     }
     let (others, sig) = {
-        let ps = PROCS.lock();
+        let mut ps = PROCS.lock();
+        // Who sleeps until a point in time, and who waits for something that happened meanwhile, becomes
+        // ready in a wake pass, and only the scheduler ran one: with a busy thread on every core and
+        // nobody ready no core ever came through the scheduler, and every sleeper of the machine slept
+        // on until one of the busy threads blocked (OFFEN-PLAN K-8). The same for due interval timers.
+        crate::heap::kernel(|| {
+            wake(&mut ps);
+            crate::itimer::fire(&mut ps);
+        });
         let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::freeze::held(p.g.res)).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)
@@ -2009,6 +2050,12 @@ pub fn on_timer(f: &mut TrapFrame) {
     }
     crate::syscall::poll_input();
     if INTERRUPT.load(Ordering::Relaxed) {
+        switch_out(f, None);
+    }
+    // core 0 turns its loop (`run_all`: end of the session, `waechter`, the switches) also while one computing
+    // thread has the core to itself; found with a session whose PID 1 died beside such a thread
+    if cpu == 0 && (INIT_WEG.load(Ordering::Relaxed) || crate::arch::uptime_ms().saturating_sub(TURN.load(Ordering::Relaxed)) >= TURN_MS) {
+        TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
         switch_out(f, None);
     }
     if others > 0 {

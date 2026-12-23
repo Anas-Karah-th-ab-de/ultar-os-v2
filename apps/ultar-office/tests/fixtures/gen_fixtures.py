@@ -72,3 +72,6 @@ with zipfile.ZipFile(f"{out}/excel-like.xlsx", "w", zipfile.ZIP_DEFLATED) as z:
     z.writestr("xl/worksheets/sheet1.xml", S1)
     z.writestr("xl/worksheets/sheet2.xml", S2)
 print("ok")
+
+# libreoffice.xlsx and libreoffice.docx are not made here: they are files LibreOffice 24.2.7.2
+# saved itself (soffice --headless --convert-to xlsx|docx) from small openpyxl/python-docx files.

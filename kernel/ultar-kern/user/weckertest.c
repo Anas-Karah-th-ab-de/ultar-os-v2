@@ -23,6 +23,7 @@
 #include <sys/signalfd.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/syscall.h>
 #include <sys/un.h>
 #include <sys/wait.h>
@@ -501,6 +502,46 @@ static void kill_race(void) {
     check("SIGKILL: ein Kind, das gerade in pause() geht, endet immer (300 Runden)", stuck == 0);
 }
 
+/* ---------------------------------------------------------------- every core busy (OFFEN-PLAN K-8) */
+
+static volatile sig_atomic_t alarms;
+static void on_alarm(int s) { (void)s; alarms++; }
+
+/* as many busy processes as cores and nobody ready: a sleeper, a poll with a limit and an interval timer of a
+ * busy process still come in time (before, only a core that came through the scheduler woke anybody) */
+static void busy_cores(void) {
+    long cores = sysconf(_SC_NPROCESSORS_ONLN);
+    pid_t c[64];
+    int n = cores < 1 ? 1 : cores > 64 ? 64 : (int)cores, started = 0;
+    for (; started < n; started++) {
+        if ((c[started] = fork()) == 0) { for (long end = ms() + 6000; ms() < end;) {} _exit(0); }
+        if (c[started] < 0) break;
+    }
+    struct timespec d = {0, 300 * 1000000L};
+    long t0 = ms();
+    nanosleep(&d, NULL);
+    long slept = ms() - t0;
+    t0 = ms();
+    poll(NULL, 0, 300);
+    long polled = ms() - t0;
+    for (int i = 0; i < started; i++) kill(c[i], SIGKILL), waitpid(c[i], NULL, 0);
+    char t[160];
+    snprintf(t, sizeof t, "%d Kerne rechnen: nanosleep(300 ms) kam nach %ld ms zurück", n, slept);
+    check(t, started == n && slept >= 300 && slept < 1500);
+    snprintf(t, sizeof t, "%d Kerne rechnen: poll(300 ms) kam nach %ld ms zurück", n, polled);
+    check(t, polled >= 300 && polled < 1500);
+    signal(SIGALRM, on_alarm);
+    struct itimerval v = {{0, 100000}, {0, 100000}}, off = {{0, 0}, {0, 0}};
+    started = 0;
+    for (; started < n - 1; started++) if ((c[started] = fork()) <= 0) { if (c[started] == 0) for (long end = ms() + 6000; ms() < end;) {} if (c[started] == 0) _exit(0); break; }
+    setitimer(ITIMER_REAL, &v, NULL);
+    for (long end = ms() + 1500; ms() < end;) {}
+    setitimer(ITIMER_REAL, &off, NULL);
+    for (int i = 0; i < started; i++) kill(c[i], SIGKILL), waitpid(c[i], NULL, 0);
+    snprintf(t, sizeof t, "alle Kerne rechnen: setitimer(100 ms) meldete sich %d-mal in 1,5 s", (int)alarms);
+    check(t, alarms >= 5);
+}
+
 int main(int argc, char **argv) {
     if (argc > 2 && strcmp(argv[1], "--sleep") == 0) {
         sleep(atoi(argv[2]));
@@ -518,6 +559,7 @@ int main(int argc, char **argv) {
     signal_checks();
     console_lines();
     kill_race();
+    busy_cores();
     say("WECKERTEST: %d Fehler\n", fails);
     say("WECKERTEST: %s\n", fails == 0 ? "ALLES OK" : "SIEHE OBEN");
     return fails != 0;

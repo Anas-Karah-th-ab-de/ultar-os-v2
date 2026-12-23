@@ -17,7 +17,7 @@
 //! one open file of the person's areas, [`crate::handover`]). `file_ticket` – "the person
 //! chose this file to be sent" – needs `launcher.choice` (the Files window), and like
 //! `pick_ticket` it is only answered for a service that holds `launcher.files` and is
-//! not the caller. `pick` and `pick_ticket` need no pseudo method: the person chooses in
+//! not the caller. `pick`, `pick_place` and `pick_ticket` need no pseudo method: the person chooses in
 //! the Files window what the caller gets. `file_offer`, `file_discard` and `save_begin`
 //! need none either: the caller proves with an open descriptor that it means a file the
 //! person chose for it (`file_offer` is also only answered for a service that holds
@@ -36,7 +36,7 @@ use std::time::Duration;
 use ultar_bus::messages::filepick::Picked;
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Free, FreeItems, History, JobRun, JobStop, JobStopReply, List,
+    Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply, JobRun, JobStop, JobStopReply, List,
     ListReply, Permissions, Resolve, ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall,
     ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE,
     STORE_METHOD,
@@ -177,7 +177,7 @@ impl Admins {
 fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
-        "install" | "free_items" | "free" | "rollback" => {
+        "install" | "install_cancel" | "free_items" | "free" | "rollback" => {
             admins.allows(caller) || admins.allows_store(caller)
         }
         "install_foreign" => admins.allows_foreign(caller),
@@ -232,17 +232,23 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
             Err(error) => request.fail(code(error)),
         };
     }
+    let caller = request.caller().to_owned();
     request.respond::<Start>(|s| {
+        // a request to choose a file, started by the app itself (Settings): framed as one
+        let app = ultar_bus::messages::launcher::launcher_id(&s.app);
+        let uri = s.uri.map(|uri| match app {
+            PICKER_APP => launcher.announce_picker(&caller, PICKER_APP, &uri),
+            _ => uri,
+        });
         let opening = Opening {
             token: s.activation_token,
-            uri: s.uri,
+            uri,
             new_window: s.new_window,
         };
         let started = launcher.start_opening(&s.app, s.role, &opening);
         // a file the app is started to open is one the person chose for it: the app may
         // offer exactly that file for handing over (`launcher.file_offer`)
         if let (Ok(_), Some(uri)) = (&started, &opening.uri) {
-            let app = ultar_bus::messages::launcher::launcher_id(&s.app);
             let identity = crate::rightsfile::bus_identity(app);
             launcher.handover.opened_with(&identity, uri);
         }
@@ -284,11 +290,11 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// Starts the Files window as the picker for the request in `uri` (`launcher.pick`).
-fn start_picker(launcher: &Arc<Launcher>, uri: &str) -> bool {
+/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
+fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
     let opening = Opening {
         token: None,
-        uri: Some(uri.to_owned()),
+        uri: Some(launcher.announce_picker(caller, PICKER_APP, uri)),
         new_window: true,
     };
     let started = launcher.start_opening(PICKER_APP, Role::Ui, &opening);
@@ -305,7 +311,10 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
     let launcher = Arc::clone(launcher);
     let work = move || loop {
         match picks.recv() {
-            Ok(picked) => launcher.handover.picked(&picked),
+            Ok(picked) => {
+                launcher.picker_done(&picked.ticket);
+                launcher.handover.picked(&picked);
+            }
             Err(ultar_bus::BusError::Lagged(_) | ultar_bus::BusError::Malformed) => {}
             Err(_) => return,
         }
@@ -375,10 +384,16 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
-        | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
+        | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
+            let caller = request.caller().to_owned();
+            if method == "pick" && !launcher.may_pick(&caller) {
+                launcher.refused(&caller);
+                let _ = request.fail(ErrorCode::PermissionDenied);
+                return;
+            }
             return launcher
                 .handover
-                .answer(request, &|uri| start_picker(launcher, uri));
+                .answer(request, &|uri| start_picker(launcher, &caller, uri));
         }
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {
@@ -394,6 +409,10 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
         "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
         "install" | "install_foreign" => crate::record::install(request, launcher, None),
+        "install_cancel" => request.respond::<InstallCancel>(|c| {
+            let running = launcher.install_cancel(&c.package);
+            Ok(InstallCancelReply { running })
+        }),
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
         "uninstall" => crate::record::uninstall(request, launcher, None),

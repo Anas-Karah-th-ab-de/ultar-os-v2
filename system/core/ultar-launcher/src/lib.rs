@@ -38,6 +38,7 @@
 pub mod appid;
 pub mod areas;
 pub mod atomic;
+mod cancel;
 pub mod cell;
 pub mod clean;
 pub mod cleanup;
@@ -62,6 +63,7 @@ pub mod manifest;
 pub mod msg;
 pub mod open;
 pub mod perm;
+mod picker_frame;
 pub mod places;
 pub mod plan;
 pub mod platform;

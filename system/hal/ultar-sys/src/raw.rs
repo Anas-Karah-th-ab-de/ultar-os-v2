@@ -13,6 +13,10 @@ use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 
 #[path = "raw_nr.rs"]
 mod nr;
+#[path = "raw_ucred.rs"]
+mod ucred;
+use ucred::parse_ucred;
+pub use ucred::Ucred;
 
 /// Issues one system call with up to five arguments.
 ///
@@ -183,17 +187,6 @@ pub fn signal_fd(mask: u64) -> Result<OwnedFd, Errno> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-/// Credentials of the process on the other end of a Unix socket.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Ucred {
-    /// Process id.
-    pub pid: u32,
-    /// Effective user id at `connect` time.
-    pub uid: u32,
-    /// Effective group id at `connect` time.
-    pub gid: u32,
-}
-
 /// `SOL_SOCKET`.
 const SOL_SOCKET: usize = 1;
 /// `SO_PEERCRED`.
@@ -228,20 +221,6 @@ pub fn peer_credentials(socket: BorrowedFd<'_>) -> Result<Ucred, Errno> {
     };
     check(ret)?;
     parse_ucred(cred, len)
-}
-
-/// Judges the kernel's answer to `SO_PEERCRED`: twelve bytes, and a user id that is not the
-/// "nobody" of a socket that is not connected. A process id of 0 is a real answer (the peer
-/// lives in another pid namespace), not a sign of a missing option.
-fn parse_ucred(cred: [u32; 3], len: u32) -> Result<Ucred, Errno> {
-    if len != 12 || cred[1] == u32::MAX {
-        return Err(Errno::ENOPROTOOPT);
-    }
-    Ok(Ucred {
-        pid: cred[0],
-        uid: cred[1],
-        gid: cred[2],
-    })
 }
 
 /// `F_GETFD`.

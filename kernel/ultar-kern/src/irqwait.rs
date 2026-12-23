@@ -19,6 +19,7 @@
 //! visible before the completion and the handler sees it; a wake-up sent between the look and
 //! `sti; hlt` is pending and ends the `hlt` at once.
 
+use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 /// Per core: it halts inside [`halt_unless`].
@@ -176,6 +177,23 @@ const PROVEN: u64 = 4;
 /// How long a wait spins before it halts (a fast device answers within this).
 const SPIN_NS: u64 = 30_000;
 
+/// The vectors given to devices by [`Line::bind`], for [`unbind`].
+static BOUND: spin::Mutex<Vec<((u8, u8, u8), u8)>> = spin::Mutex::new(Vec::new());
+
+/// The driver of `d` was taken off it: its message interrupts are switched off and their vectors go back to the pool.
+pub fn unbind(d: &crate::pci::PciDev) {
+    crate::msi::off(d);
+    let at = (d.bus, d.dev, d.func);
+    while let Some(vector) = crate::apic::without_interrupts(|| {
+        let mut list = BOUND.lock();
+        let i = list.iter().position(|b| b.0 == at)?;
+        Some(list.swap_remove(i).1)
+    }) {
+        unmark_safe(vector);
+        crate::msi::free(vector);
+    }
+}
+
 impl Line {
     /// A line without an interrupt yet.
     pub const fn new() -> Line {
@@ -234,6 +252,7 @@ impl Line {
             Kind::Msi
         };
         mark_safe(vector);
+        crate::apic::without_interrupts(|| BOUND.lock().push(((d.bus, d.dev, d.func), vector)));
         self.ready.store(true, Ordering::Relaxed);
         Ok((vector, kind))
     }

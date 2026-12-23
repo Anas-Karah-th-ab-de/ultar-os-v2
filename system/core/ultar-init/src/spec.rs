@@ -142,6 +142,12 @@ mod keys;
 pub use keys::KEYS;
 #[path = "spec_confine.rs"]
 mod confine;
+#[path = "spec_error.rs"]
+mod error;
+pub use error::SpecError;
+#[path = "spec_checks.rs"]
+mod checks;
+use checks::{check_lists, check_rights, check_switch, description, profile_table, timeout};
 
 /// A service file as written.
 #[derive(Debug, Deserialize, Clone)]
@@ -307,6 +313,17 @@ pub struct Life {
     pub stop_timeout_ms: Option<u64>,
 }
 
+/// The id window of a service (`id_window` and the two keys that go only beside it).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct IdWindow {
+    /// First and last id.
+    pub ids: (u32, u32),
+    /// The window also reaches id 0 inside a cell (`id_window_cell_root`).
+    pub cell_root: bool,
+    /// The window bounds `file_admin` as a whole (`id_window_files`).
+    pub files: bool,
+}
+
 /// Who a service runs as and what it may do.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Confinement {
@@ -322,11 +339,7 @@ pub struct Confinement {
     /// administrator named the service in `all_rights_allowed`.
     pub all_rights: bool,
     /// The ids `set_id`/`kill_any` still reach (`id_window`); `None`: all.
-    pub id_window: Option<(u32, u32)>,
-    /// The window also reaches id 0 inside a cell (`id_window_cell_root`).
-    pub id_window_cell_root: bool,
-    /// The window bounds `file_admin` as a whole (`id_window_files`).
-    pub id_window_files: bool,
+    pub id_window: Option<IdWindow>,
     /// The PCI devices (`vendor << 16 | device`) the right `device_handle` binds (`geraete`);
     /// `None`: none.
     pub devices: Option<[u32; 2]>,
@@ -360,36 +373,6 @@ pub struct ServiceSpec {
     pub confinement: Confinement,
 }
 
-/// Why a service file was refused.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum SpecError {
-    /// Not readable.
-    Read(String),
-    /// Not TOML or an unknown key.
-    Syntax(String),
-    /// A name that is not `a-z 0-9 - _` (1–32 characters).
-    Name,
-    /// An unknown right.
-    Right(String),
-    /// A value out of its bounds (named).
-    Bound(&'static str),
-    /// A path that is not absolute.
-    Path,
-}
-
-impl std::fmt::Display for SpecError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Read(detail) => write!(f, "unreadable: {detail}"),
-            Self::Syntax(detail) => write!(f, "syntax: {detail}"),
-            Self::Name => f.write_str("invalid name"),
-            Self::Right(name) => write!(f, "unknown right {name}"),
-            Self::Bound(what) => write!(f, "{what} out of bounds"),
-            Self::Path => f.write_str("path not absolute"),
-        }
-    }
-}
-
 /// Whether `name` is a service name (also the name its output is stored
 /// under in the log service).
 pub fn valid_name(name: &str) -> bool {
@@ -411,59 +394,6 @@ pub fn rights_mask(names: &[String]) -> Result<u64, SpecError> {
         mask |= 1 << bit;
     }
     Ok(mask)
-}
-
-fn timeout(value: Option<u64>, what: &'static str) -> Result<Option<u64>, SpecError> {
-    match value {
-        Some(ms) if ms == 0 || ms > MAX_TIMEOUT_MS => Err(SpecError::Bound(what)),
-        other => Ok(other),
-    }
-}
-
-/// `switch` names the one bus identity that may switch the service: a system service,
-/// never an app. Only a service that is started on request, runs as a user of its own
-/// and holds no kernel right (but `compute`) can be given away like that – so the call can never start,
-/// stop or bring back anything that matters to the safety of the system.
-fn check_switch(file: &ServiceFile) -> Result<(), SpecError> {
-    let Some(owner) = &file.life.switch else {
-        return Ok(());
-    };
-    let name = owner.strip_prefix("system.").unwrap_or("");
-    let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-';
-    let named = !name.is_empty() && name.len() <= 48 && name.chars().all(plain);
-    let confine = &file.confine;
-    // `compute` opens the GPU's and the NPU's compute nodes and nothing else: switching such a service decides
-    // where a model is computed, not what the system is protected by
-    let rightless = confine.rights.iter().all(|r| r == "compute");
-    let harmless = file.life.manual && rightless && confine.user.is_some();
-    if named && harmless {
-        Ok(())
-    } else {
-        Err(SpecError::Bound("switch"))
-    }
-}
-
-fn check_lists(file: &ServiceFile) -> Result<(), SpecError> {
-    let (life, confine) = (&file.life, &file.confine);
-    let dirs = confine.dirs.len() + confine.public_dirs.len();
-    if life.after.len() > MAX_LIST || dirs > MAX_LIST || file.program.env.len() > MAX_LIST {
-        return Err(SpecError::Bound("list"));
-    }
-    if confine.groups.len() > ultar_sys::MAX_GROUPS {
-        return Err(SpecError::Bound("groups"));
-    }
-    let relative = confine
-        .dirs
-        .iter()
-        .chain(&confine.public_dirs)
-        .any(|dir| !dir.starts_with('/'));
-    if !file.program.exec.starts_with('/') || relative {
-        return Err(SpecError::Path);
-    }
-    if life.after.iter().any(|name| !valid_name(name)) {
-        return Err(SpecError::Name);
-    }
-    Ok(())
 }
 
 fn paths(list: Vec<String>) -> Vec<PathBuf> {
@@ -491,18 +421,7 @@ impl ServiceSpec {
         }
         check_lists(&file)?;
         check_switch(&file)?;
-        let computes = file.confine.rights.iter().any(|r| r == "compute");
-        if computes && !COMPUTE_SERVICES.contains(&name.as_str()) {
-            return Err(SpecError::Right("compute".to_owned()));
-        }
-        let sets_nodes = file.confine.rights.iter().any(|r| r == "device_nodes");
-        if sets_nodes && !DEVICE_NODE_SERVICES.contains(&name.as_str()) {
-            return Err(SpecError::Right("device_nodes".to_owned()));
-        }
-        crate::spec_devices::check(&file.confine.rights, &file.confine.geraete, &name)?;
-        if file.confine.root_on_linux && file.confine.user.is_none() {
-            return Err(SpecError::Bound("root_on_linux without user"));
-        }
+        check_rights(&file.confine, &name)?;
         let wake = crate::wake::check(
             &file.life.wake,
             file.life.idle_stop,
@@ -510,40 +429,13 @@ impl ServiceSpec {
             file.life.restart,
         )?;
         let (life, confine) = (file.life, file.confine);
-        let profiles = match life.profiles {
-            // a profile table says everything about starting: `manual` beside it is a contradiction
-            Some(_) if life.manual => return Err(SpecError::Bound("manual beside profiles")),
-            Some(table) if table.is_empty() || table.len() > MAX_PROFILES => {
-                return Err(SpecError::Bound("profiles"))
-            }
-            Some(table) if table.keys().any(|name| !valid_name(name)) => {
-                return Err(SpecError::Name)
-            }
-            Some(table) => table,
-            None => {
-                let start = if life.manual {
-                    ProfileStart::Manual
-                } else {
-                    ProfileStart::Start
-                };
-                BTreeMap::from([(SYSTEM_PROFILE.to_owned(), start)])
-            }
-        };
+        let profiles = profile_table(life.profiles, life.manual)?;
         let confinement = confine::confinement(confine)?;
         let life = Life {
             restart: life.restart,
             after: life.after,
             oneshot: life.oneshot,
-            description: match life.description {
-                Some(d)
-                    if d.is_empty()
-                        || d.len() > MAX_DESCRIPTION
-                        || d.chars().any(char::is_control) =>
-                {
-                    return Err(SpecError::Bound("description"))
-                }
-                d => d,
-            },
+            description: description(life.description)?,
             manual: profiles.get(SYSTEM_PROFILE) == Some(&ProfileStart::Manual),
             switch: life.switch,
             wake,

@@ -145,8 +145,9 @@ fn status_says(text: &str) -> bool {
 /// A trial start: until the kernel says that it is confirmed (`/proc/ultar/boot_trial`).
 fn confirmed() -> bool {
     let end = Instant::now() + Duration::from_secs(240);
+    let kernel = ultar_hal_system::SystemSource::running();
     loop {
-        let said = std::fs::read_to_string("/proc/ultar/boot_trial").unwrap_or_default();
+        let said = kernel.boot_trial().unwrap_or_default();
         if said.trim() == "bestaetigt" || Instant::now() > end {
             println!("LEBEN PROBE {}", said.trim());
             return true;

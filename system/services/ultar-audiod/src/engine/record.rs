@@ -13,8 +13,10 @@ impl Engine {
     }
 
     pub(super) fn publish_mic(&mut self) {
+        let off = self.echo.mic_off;
         let mut users: Vec<String> = self
             .recorders()
+            .filter(|_| !off)
             .map(|c| c.identity.clone())
             .chain(self.echo.bus_users.iter().cloned())
             .chain(self.echo.level.users.iter().cloned())
@@ -34,6 +36,12 @@ impl Engine {
             || self.level_watched();
         if !any {
             self.card.fresh = true;
+            return;
+        }
+        if self.echo.mic_off {
+            // what the card hears meanwhile is thrown away when the switch is on again
+            self.card.fresh = true;
+            self.feed_silence(far.len());
             return;
         }
         let mut lost = false;
@@ -83,6 +91,18 @@ impl Engine {
             }
         }
         self.bus_chunks(&m16);
+    }
+
+    /// A call whose microphone is switched off sends silence, so that it does not end.
+    fn feed_silence(&mut self, frames: usize) {
+        let (mic48, mic16) = (vec![0.0; frames], vec![0.0; frames / 3]);
+        for c in &mut self.conns {
+            if let Phase::Open(o) = &mut c.phase {
+                if let Some(rec) = o.rec.as_mut() {
+                    rec.feed(&mic48, &mic16, &mic16);
+                }
+            }
+        }
     }
 
     /// The microphone (16 kHz) in chunks for the bus topic, while somebody asked for it.

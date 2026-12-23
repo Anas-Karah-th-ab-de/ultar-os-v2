@@ -377,7 +377,11 @@ fn the_id_window_bounds_set_id_and_is_checked() {
         |w: &str| ServiceSpec::parse(&format!("exec = \"/usr/bin/a\"\nid_window = \"{w}\""), "a");
     assert_eq!(
         with("20000-50015").unwrap().confinement.id_window,
-        Some((20000, 50015))
+        Some(IdWindow {
+            ids: (20000, 50015),
+            cell_root: false,
+            files: false
+        })
     );
     for bad in ["50015-20000", "x-1", "1", "0-2147483648", ""] {
         assert!(with(bad).is_err(), "{bad}");
@@ -387,22 +391,20 @@ fn the_id_window_bounds_set_id_and_is_checked() {
     // root only in a cell, and only beside a window
     let cell = |more: &str| ServiceSpec::parse(&format!("exec = \"/usr/bin/a\"\n{more}"), "a");
     let foreign = cell("id_window = \"65534-65534\"\nid_window_cell_root = true").unwrap();
-    assert!(foreign.confinement.id_window_cell_root);
+    let root_only = foreign.confinement.id_window.unwrap();
+    assert!(root_only.cell_root && !root_only.files);
     assert!(cell("id_window_cell_root = true").is_err());
-    assert!(
-        cell("id_window = \"20000-50015\"\nid_window_files = true")
-            .unwrap()
-            .confinement
-            .id_window_files
-    );
+    assert!(cell("id_window = \"20000-50015\"\nid_window_files = true")
+        .unwrap()
+        .confinement
+        .id_window
+        .is_some_and(|w| w.files));
     assert!(cell("id_window_files = true").is_err());
-    assert!(!foreign.confinement.id_window_files);
-    assert!(!none.confinement.id_window_cell_root);
     // the launcher's rights over other users never reach root or a service id
     let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../rootfs/etc/ultar/services");
     let (specs, _) = load_dir(&[dir]);
     let launcher = specs.iter().find(|s| s.name == "launcher").unwrap();
-    let (lo, hi) = launcher.confinement.id_window.unwrap();
+    let (lo, hi) = launcher.confinement.id_window.unwrap().ids;
     assert!(lo >= 20000 && hi <= 50015, "{lo}-{hi}");
 }
 

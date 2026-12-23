@@ -9,6 +9,9 @@ use std::path::Path;
 
 /// The zone when nothing is set (settingsd's default).
 pub const DEFAULT: &str = "Asia/Damascus";
+/// Environment variable with the session's zone, set by the app launcher. Not `TZ`: a program
+/// may have to keep its own idea of the time (the Tor browser shows every page UTC).
+pub const SESSION_ZONE: &str = "ULTAR_ZONE";
 /// Where zone files are looked for.
 const DIRS: [&str; 2] = ["/usr/share/zoneinfo", "/compat/usr/share/zoneinfo"];
 /// Zones without summer time: name → seconds east of UTC.
@@ -120,6 +123,12 @@ pub fn offset(name: &str, unix: i64) -> i32 {
         .iter()
         .find(|(n, _)| *n == name)
         .map_or(0, |(_, o)| *o)
+}
+
+/// Seconds east of UTC at `unix` in the zone the app launcher handed this program
+/// ([`SESSION_ZONE`]); 0 when it handed none.
+pub fn session_offset(unix: i64) -> i32 {
+    std::env::var(SESSION_ZONE).map_or(0, |name| offset(&name, unix))
 }
 
 fn be32(b: &[u8], at: usize) -> Option<i32> {

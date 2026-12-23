@@ -39,6 +39,8 @@ const IDLE: Duration = Duration::from_millis(20);
 
 /// What the service tells the engine thread.
 pub enum Cmd {
+    /// The person's master switch for the microphone.
+    MicOn(bool),
     /// Who has the microphone over the bus now.
     Capture(Vec<String>),
     /// `accessibility.mono_audio` changed.
@@ -176,6 +178,8 @@ pub struct Sound {
     streams: crate::streams::Told,
     /// Who watches the microphone's level (`audio.watch_level`), and until when.
     level: BTreeMap<String, Instant>,
+    /// The person's master switch (`privacy.microphone`); on until the settings say otherwise.
+    pub(crate) mic_on: bool,
 }
 
 /// Puts the user ids the launcher listed into the slots of the apps that wait for one; an
@@ -236,6 +240,7 @@ impl Sound {
             card: false,
             mic: MicState::default(),
             level: BTreeMap::new(),
+            mic_on: true,
         }
     }
 
@@ -327,7 +332,7 @@ impl Sound {
 
     /// `audio.capture` of `caller`; `false` when there is no card.
     pub fn set_capture(&mut self, caller: &str, on: bool) -> bool {
-        if on && !self.card {
+        if on && !(self.card && self.mic_on) {
             return false;
         }
         if on {
@@ -363,6 +368,17 @@ impl Sound {
     /// Volume and mute of the output as a gain in per mille (cards without a control).
     pub fn set_master(&mut self, per_mille: u16) {
         let _ = self.tx.send(Cmd::Master(per_mille));
+    }
+
+    /// The master switch `privacy.microphone`: off, nobody records (no lease, no level, no
+    /// stream) until it is on again.
+    pub fn set_mic_on(&mut self, on: bool) {
+        if !on {
+            self.leases.clear();
+            self.level.clear();
+        }
+        self.mic_on = on;
+        let _ = self.tx.send(Cmd::MicOn(on));
     }
 
     /// Both channels in every speaker (`accessibility.mono_audio`).
@@ -452,6 +468,7 @@ pub fn is_sound_call(method: &str) -> bool {
 fn apply(eng: &mut Engine, cmd: Cmd) {
     match cmd {
         Cmd::Capture(users) => eng.set_bus_capture(users),
+        Cmd::MicOn(on) => eng.set_mic_on(on),
         Cmd::Mono(on) => eng.set_mono(on),
         Cmd::Output(id) => eng.set_output(id),
         Cmd::Reopen => eng.reopen(),

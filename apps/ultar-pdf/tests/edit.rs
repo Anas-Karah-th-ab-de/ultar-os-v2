@@ -166,6 +166,72 @@ fn a_note_is_placed_with_a_click_and_read_again() {
     assert!(app.edit_asking());
     click(&mut app, "pdf.edit.close");
     assert!(!app.edit_asking());
+    // and "Delete" takes it off the page; undo brings it back
+    click_at(&mut app, icon);
+    click(&mut app, "pdf.edit.remove");
+    assert!(!app.edit_asking());
+    written(&mut app);
+    assert!(pump_until(&mut app, LIMIT, |a| a.doc.marks.notes.is_empty()));
+    ctrl(&mut app, 'z');
+    assert!(pump_until(&mut app, LIMIT, |a| a.doc.marks.notes.len() == 1));
+}
+
+#[test]
+fn highlighting_the_same_text_again_takes_the_highlight_away() {
+    let (mut app, _) = opened("edit-unmark", "plain3.pdf", Lang::En);
+    click(&mut app, "pdf.edit");
+    for count in [1, 0] {
+        ctrl(&mut app, 'a');
+        click(&mut app, "pdf.edit.highlight");
+        written(&mut app);
+        assert!(
+            pump_until(&mut app, LIMIT, |a| a.doc.marks.highlights.len() == count),
+            "{count} expected, {} there",
+            app.doc.marks.highlights.len()
+        );
+        assert!(pump_until(&mut app, LIMIT, |a| a.doc.text(0).is_some()));
+    }
+}
+
+#[test]
+fn a_radio_button_and_a_list_are_filled_in() {
+    let objects = [
+        "<< /Type /Catalog /Pages 2 0 R /AcroForm << /Fields [9 0 R 10 0 R] >> >>",
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Contents 4 0 R /Annots [5 0 R 6 0 R 10 0 R] >>",
+        "<< /Length 22 >>\nstream\n0 g 20 250 260 20 re f\nendstream",
+        "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /AS /Off /Rect [20 120 44 144] /P 3 0 R /AP << /N << /a 7 0 R /Off 8 0 R >> >> >>",
+        "<< /Type /Annot /Subtype /Widget /Parent 9 0 R /AS /b /Rect [80 120 104 144] /P 3 0 R /AP << /N << /b 7 0 R /Off 8 0 R >> >> >>",
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 24 24] /Length 15 >>\nstream\n0 g 4 4 16 16 re f\nendstream",
+        "<< /Type /XObject /Subtype /Form /BBox [0 0 24 24] /Length 0 >>\nstream\n\nendstream",
+        "<< /FT /Btn /Ff 49152 /T (kind) /V /b /Kids [5 0 R 6 0 R] >>",
+        "<< /Type /Annot /Subtype /Widget /FT /Ch /T (City) /Opt [[(x1) (Aleppo)] [(x2) (Homs)]] /V (x1) /Rect [20 180 220 210] /P 3 0 R >>",
+    ];
+    let a = areas("edit-choice", &[]);
+    std::fs::write(a.join("documents/form.pdf"), pdf_of(&objects)).expect("form");
+    let uri = Some("files://documents/form.pdf");
+    let mut app = reader(uri, &a, Lang::En, ThemeKind::Light, WIDE);
+    open_and_show(&mut app);
+    assert!(pump_until(&mut app, LIMIT, |a| a.doc.marks.fields.len() == 3));
+    let at = |app: &mut App, i: usize| {
+        let r = app.doc.marks.fields[i].rect;
+        app.rect_point(0, r).expect("field")
+    };
+    let radio = at(&mut app, 0);
+    click_at(&mut app, radio);
+    written(&mut app);
+    assert!(pump_until(&mut app, LIMIT, |a| a.doc.marks.fields[0].on));
+    assert!(!app.doc.marks.fields[1].on, "only one of the group");
+    let list = at(&mut app, 2);
+    click_at(&mut app, list);
+    assert!(app.edit_asking(), "a list asks for the choice");
+    for key in [Key::Space, Key::ArrowDown, Key::Enter] {
+        press(&mut app, key);
+    }
+    click(&mut app, "pdf.edit.apply");
+    written(&mut app);
+    let kept = |a: &App| a.doc.marks.fields[2].value == "x2";
+    assert!(pump_until(&mut app, LIMIT, kept), "the value, not its label");
 }
 
 #[test]
@@ -311,6 +377,11 @@ fn form_pdf() -> Vec<u8> {
         "<< /Type /XObject /Subtype /Form /BBox [0 0 24 24] /Length 15 >>\nstream\n0 g 4 4 16 16 re f\nendstream",
         "<< /Type /XObject /Subtype /Form /BBox [0 0 24 24] /Length 0 >>\nstream\n\nendstream",
     ];
+    pdf_of(&objects)
+}
+
+/// A file of these objects, numbered from 1.
+fn pdf_of(objects: &[&str]) -> Vec<u8> {
     let mut out = b"%PDF-1.7\n".to_vec();
     let mut offsets = Vec::new();
     for (i, body) in objects.iter().enumerate() {

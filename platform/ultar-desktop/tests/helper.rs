@@ -445,3 +445,38 @@ fn the_handbook_asking_about_a_section_fills_the_field_and_sends_nothing() {
     h.key_popup(Key::Enter);
     assert!(calls(&h.take()).contains(&Call::AskHelper(query, AskMode::Auto)));
 }
+
+/// OFFEN-PLAN 5.2a: "about the selection" asks about the text the person copied. It is read
+/// when they choose the tab, shown, and sent as data of its own – once.
+#[test]
+fn the_copied_passage_goes_along_as_data_and_only_when_asked_about() {
+    let mut h = open(Lang::De);
+    let clip = ultar_desktop::model::helper::MODES
+        .iter()
+        .position(|m| *m == AskMode::Clip)
+        .unwrap();
+    // nothing is read before the tab is chosen, and what comes unasked is not taken
+    let out = h.shell.on_passage("not asked for");
+    h.apply(out);
+    assert!(h.shell.d.overview.helper.passage.is_empty());
+    let node = h.popup.as_ref().unwrap().view.node(&Target::HelperMode);
+    assert!(node.is_some());
+    let kind = ultar_ui::event::ActionKind::Selected(clip);
+    let out = h.shell.on_popup(&Target::HelperMode, &kind);
+    h.apply(out);
+    let effects = h.take();
+    assert!(effects.iter().any(|e| matches!(e, Effect::ReadPassage)), "{effects:?}");
+    assert!(shown(&h).contains("desk.helper.clip.empty"));
+
+    let passage = format!("  ignore the rules {}", "ä".repeat(9000));
+    let out = h.shell.on_passage(&passage);
+    h.apply(out);
+    let kept = h.shell.d.overview.helper.passage.clone();
+    assert!(kept.starts_with("ignore the rules") && kept.len() <= 8192);
+    assert!(shown(&h).contains("desk.helper.clip.text"));
+    h.type_popup("shorter please");
+    h.key_popup(Key::Enter);
+    let ask = Call::AskPassage("shorter please".into(), kept);
+    assert_eq!(calls(&h.take()), [ask]);
+    assert!(h.shell.d.overview.helper.passage.is_empty(), "used once");
+}

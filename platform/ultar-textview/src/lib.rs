@@ -48,6 +48,11 @@ pub trait Source {
     fn lines(&self) -> usize;
     /// Line `i` without its line end.
     fn line(&self, i: usize) -> &str;
+    /// The pieces of line `i` drawn in another colour than the text, as byte ranges in the
+    /// line, in order and not overlapping (none: the whole line in the text colour).
+    fn colors(&self, _i: usize) -> Vec<(usize, usize, ColorRole)> {
+        Vec::new()
+    }
 }
 
 impl Source for [String] {
@@ -229,6 +234,7 @@ impl TextView {
             rows.push(Row {
                 line: i,
                 layout: self.layout(text, dir),
+                colors: source.colors(i),
                 number,
             });
         }
@@ -273,6 +279,7 @@ impl TextView {
 struct Row {
     line: usize,
     layout: Rc<TextLayout>,
+    colors: Vec<(usize, usize, ColorRole)>,
     number: Option<Rc<TextLayout>>,
 }
 
@@ -335,7 +342,14 @@ impl Geometry {
             self.pt(layout.width + 2.0),
             self.pt(self.line_h),
         );
-        p.text(layout, rect, TextAlign::Start, text);
+        if row.colors.is_empty() {
+            p.text(layout, rect, TextAlign::Start, text);
+        } else {
+            for (role, part) in parts(layout, &row.colors) {
+                let color = role.map_or(text, |r| p.color(r));
+                p.text(&part, rect, TextAlign::Start, color);
+            }
+        }
         if let Some(number) = &row.number {
             let nx = if self.rtl {
                 self.width - self.gutter + PAD * self.scale
@@ -361,6 +375,36 @@ impl Geometry {
             );
         }
     }
+}
+
+/// `layout` taken apart by colour: each part keeps the places of its glyphs, so letters join
+/// across a change of colour as they were shaped (`None`: the text colour).
+fn parts(
+    layout: &TextLayout,
+    colors: &[(usize, usize, ColorRole)],
+) -> Vec<(Option<ColorRole>, TextLayout)> {
+    let mut parts: Vec<(Option<ColorRole>, TextLayout)> = Vec::new();
+    for g in &layout.glyphs {
+        let at = g.cluster as usize;
+        let after = colors.partition_point(|c| c.0 <= at);
+        let piece = after.checked_sub(1).and_then(|i| colors.get(i));
+        let role = piece.filter(|c| at < c.1).map(|c| c.2);
+        let place = parts.iter().position(|p| p.0 == role).unwrap_or_else(|| {
+            let mut empty = layout.clone();
+            empty.glyphs.clear();
+            parts.push((role, empty));
+            parts.len() - 1
+        });
+        parts[place].1.glyphs.push(*g);
+    }
+    for (_, part) in &mut parts {
+        // a line of the editor is one paragraph: one line that owns every glyph
+        let all = part.glyphs.len();
+        if let Some(line) = part.lines.first_mut() {
+            line.glyphs = 0..all;
+        }
+    }
+    parts
 }
 
 /// The text as drawn: a tab or another control character shows as one space (same byte

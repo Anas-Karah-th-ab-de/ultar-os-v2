@@ -22,7 +22,7 @@ use ultar_bus::messages::agent::{
 use ultar_bus::messages::capture::{TextOutcome, TextReply};
 use ultar_bus::messages::doc_actions::Told;
 use ultar_bus::messages::launcher::{Role, Start};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::notify::{Body, Category, ListReply as NoteList, Post, Posted, Urgency};
 use ultar_bus::messages::ocr::TextLine;
@@ -401,7 +401,7 @@ fn first_look(way: Way) -> Option<&'static str> {
 fn serve_obedient(world: &World, seen: &Arc<Seen>) {
     let seen = Arc::clone(seen);
     world.serve("system.stand_in", "llm", move |request| {
-        let Ok(ask) = request.decode::<Complete>() else {
+        let Ok(ask) = ultar_svckit::testkit::completion_asked(&request) else {
             let _ = request.fail(ErrorCode::UnknownMethod);
             return;
         };
@@ -424,26 +424,31 @@ fn serve_obedient(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+/// A broker with the shipped policy, and the stand-in for all [`SERVICES`] and the model.
+fn broker(tag: &str) -> World {
+    let ids = [
+        "system.agentd",
+        "system.stand_in",
+        "system.shell",
+        "system.mesh",
+        "system.lock",
+        "system.llmbus",
+        "app.settings",
+    ];
+    let mut names: Vec<&str> = SERVICES.to_vec();
+    names.push("llm");
+    let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    let stand_in = format!(
+        "\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{}]\npublish = [\"llm.state\"]\n",
+        names.join(", ")
+    );
+    World::new(tag, &format!("{SHIPPED}{stand_in}"), &ids)
+}
+
 impl Bench {
     /// The helper with `model`; `wait`: how long one request may take.
     pub fn new(tag: &str, model: &Model, agentd: &str, log: &str, wait: Duration) -> Self {
-        let ids = [
-            "system.agentd",
-            "system.stand_in",
-            "system.shell",
-            "system.mesh",
-            "system.lock",
-            "system.llmbus",
-            "app.settings",
-        ];
-        let mut names: Vec<&str> = SERVICES.to_vec();
-        names.push("llm");
-        let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
-        let stand_in = format!(
-            "\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{}]\npublish = [\"llm.state\"]\n",
-            names.join(", ")
-        );
-        let world = World::new(tag, &format!("{SHIPPED}{stand_in}"), &ids);
+        let world = broker(tag);
         let seen = Arc::new(Seen::default());
         serve(&world, &seen);
         let mut daemons = Vec::new();
@@ -468,6 +473,7 @@ impl Bench {
         lock.publish(&LockStatus { locked: false }).unwrap();
         let state = world.subdir("agent-state");
         let args = ["--log-socket", log, "--state", state.to_str().unwrap()];
+        world.person_in_front(Some("amal"));
         daemons.push(world.spawn(agentd, "system.agentd", &args));
         let bench = Bench {
             shell: world.client("system.shell"),
@@ -476,7 +482,7 @@ impl Bench {
             world,
             _daemons: daemons,
             seen,
-            state,
+            state: state.join("people/amal"),
             wait,
         };
         bench.latest::<Reach>(&bench.settings, |r| r.acts);

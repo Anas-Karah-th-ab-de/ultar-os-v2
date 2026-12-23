@@ -82,8 +82,17 @@ pub fn fmt_num(n: f64) -> String {
     }
 }
 
-/// Heute als Excel-Serienzahl mit Tagesbruchteil (lokale Systemzeit, UTC-Tage seit dem
-/// 30.12.1899). Der Wert ändert sich mit jedem Aufruf – für deterministische Tests
+/// Sekunden östlich von UTC, mit denen [`excel_now`] rechnet.
+static ZONE: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(0);
+
+/// Setzt den Abstand der Ortszeit zu UTC (Sekunden nach Osten) für `HEUTE()` und `JETZT()`;
+/// ohne Aufruf gilt UTC.
+pub fn set_zone_offset(seconds: i32) {
+    ZONE.store(seconds, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Heute als Excel-Serienzahl mit Tagesbruchteil (Ortszeit nach [`set_zone_offset`], Tage
+/// seit dem 30.12.1899). Der Wert ändert sich mit jedem Aufruf – für deterministische Tests
 /// `value_at`/`eval_formula_at` mit festem `now` verwenden.
 pub fn excel_now() -> f64 {
     const UNIX_TO_EXCEL: f64 = 25_569.0;
@@ -91,7 +100,8 @@ pub fn excel_now() -> f64 {
         .duration_since(std::time::SystemTime::UNIX_EPOCH)
         .map(|d| d.as_secs_f64())
         .unwrap_or(0.0);
-    UNIX_TO_EXCEL + secs / 86_400.0
+    let zone = f64::from(ZONE.load(std::sync::atomic::Ordering::Relaxed));
+    UNIX_TO_EXCEL + (secs + zone) / 86_400.0
 }
 
 // ------------------------------------------------------------------ Adressen

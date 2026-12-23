@@ -42,7 +42,7 @@ pub fn sitzung_starten() -> bool {
     }
     SITZUNG.store(true, core::sync::atomic::Ordering::Relaxed);
     crate::kprintln!("[installer] graphical installer session (ultar-init, profile installer)");
-    let ok = crate::shell::init_starten();
+    let ok = crate::start::init_starten();
     if !ok {
         SITZUNG.store(false, core::sync::atomic::Ordering::Relaxed);
     }

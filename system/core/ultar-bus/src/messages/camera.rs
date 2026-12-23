@@ -24,6 +24,52 @@ pub struct PrepareReply {
     pub present: bool,
 }
 
+/// `camera.apps` – the system apps the person allowed the camera "always" in the system dialog;
+/// for Settings › Apps, where it can be taken back (OFFEN-PLAN 7.10a).
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Apps {}
+
+/// Answer to [`Apps`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug, Default)]
+pub struct AppsReply {
+    /// Launcher ids, sorted.
+    pub apps: Vec<String>,
+}
+
+/// `camera.forget` – takes the camera of a system app back ("always" and "this time"); pictures
+/// it gets now end. The next time it asks, the person is asked again.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Forget {
+    /// The launcher's id of the app.
+    pub app: String,
+}
+
+/// Answer to [`Forget`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Forgotten {
+    /// The app has the camera no more, also after a restart (`false`: no app id, or the
+    /// service could not write it down).
+    pub ok: bool,
+}
+
+macro_rules! call {
+    ($call:ty, $method:literal, $reply:ty) => {
+        impl Message for $call {
+            const VERSION: u16 = 1;
+        }
+        impl Message for $reply {
+            const VERSION: u16 = 1;
+        }
+        impl Call for $call {
+            const SERVICE: &'static str = SERVICE;
+            const METHOD: &'static str = $method;
+            type Reply = $reply;
+        }
+    };
+}
+call!(Apps, "apps", AppsReply);
+call!(Forget, "forget", Forgotten);
+
 impl Message for Prepare {
     const VERSION: u16 = 1;
 }

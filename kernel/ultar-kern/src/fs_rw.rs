@@ -80,6 +80,10 @@ pub fn removable(disk: usize) -> bool {
 }
 
 impl Rw {
+    /// The block device this one lies on.
+    pub fn disk(&self) -> usize {
+        self.disk
+    }
     /// The writable FAT or exFAT volume at sector `start` of a removable `disk` (repaired first
     /// when it is marked dirty); the line for the log.
     pub fn probe(disk: usize, start: u64) -> Option<(Rw, &'static str, bool)> {

@@ -1,6 +1,7 @@
 //! Reading the selection, the search and the name fields of the tree back into the state (moved unchanged out of `app.rs`).
 
 use super::*;
+use ultar_ui::geom::Point;
 
 impl App {
     /// The names the tree shows as selected: the marked tiles (grid) or the marked rows of
@@ -64,6 +65,40 @@ impl App {
             let _ = self.ui.set_context_menu(node, Some(menu.clone()));
         }
         self.built.menus_for = self.state.selected.clone();
+    }
+
+    /// "Send to ▸" asked for from the desktop: its targets open as a menu on the item, once
+    /// there is one, and again after a new tree while it was open (`menu_open`).
+    pub(super) fn show_offer(&mut self, menu_open: bool) -> Result<(), UiError> {
+        match self.state.outside.offer {
+            Offer::No => return Ok(()),
+            Offer::Open if !menu_open => {
+                self.state.outside.offer = Offer::No;
+                return Ok(());
+            }
+            _ => {}
+        }
+        let targets = crate::view::send_entry(&self.state).and_then(|e| e.submenu);
+        let of = |name: &String| self.built.node(&Target::Item(name.clone()));
+        let node = self.state.selected.first().and_then(of);
+        let (Some(menu), Some(node)) = (targets, node.or(self.built.items)) else {
+            return Ok(());
+        };
+        self.ui.layout();
+        let r = self.ui.rect(node).unwrap_or_default();
+        let at = Point::new(r.x + r.w / 2.0, r.y + r.h.min(96.0) / 2.0);
+        self.ui.open_context_menu(node, at, menu)?;
+        self.state.outside.offer = Offer::Open;
+        Ok(())
+    }
+
+    /// The person goes on: a "Send to ▸" menu that did not open yet does not come any more.
+    /// The state before their actions ([`fingerprint`]).
+    pub(super) fn goes_on(&mut self, actions: &[Action]) -> String {
+        if !actions.is_empty() {
+            self.state.outside.offer = Offer::No;
+        }
+        fingerprint(&self.state)
     }
 
     pub(crate) fn read_selection(&mut self) {

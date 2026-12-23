@@ -12,7 +12,9 @@ use super::input::PointerGrab;
 use super::{ClientId, State, SurfaceKey};
 use crate::decor::Part;
 use std::collections::{HashMap, VecDeque};
-use ultar_surface::proto::{ErrorCode, Event, Request, SurfaceId, TransferId, MAX_MIME};
+use ultar_surface::proto::{
+    ErrorCode, Event, Request, Rights, SurfaceId, TransferId, MAX_MIME,
+};
 
 /// One transfer in flight. Flow control is per transfer: the source is
 /// asked for each next chunk (`SendRequest`) only when the reader has
@@ -243,6 +245,13 @@ impl State {
             .is_some_and(|c| c.recent_serial(serial, self.now, max))
     }
 
+    /// The desktop shell (its right, not its name).
+    fn is_shell(&self, client: ClientId) -> bool {
+        self.clients
+            .get(&client)
+            .is_some_and(|c| c.rights.contains(Rights::SHELL))
+    }
+
     pub(super) fn focused_client(&self) -> Option<ClientId> {
         self.focus.map(|k| k.client)
     }
@@ -278,8 +287,18 @@ impl State {
             }
             Request::ReadSelection { serial, mime } => {
                 if !self.user_action(client, serial) || self.focused_client() != Some(client) {
+                    // The shell's sheets lose the keyboard while a press is on its way (another
+                    // window comes up): it gets nothing – and keeps its connection, the desktop
+                    // hangs on it (OFFEN-PLAN 5.2a). Everybody else must know its focus.
+                    if self.is_shell(client) {
+                        let transfer = self.transfers.empty();
+                        self.send(client, Event::TransferCancelled { transfer });
+                        return Ok(());
+                    }
                     return Err(ErrorCode::Permission);
                 }
+                // What was copied from a password field is never a passage to ask about.
+                let secret = self.is_shell(client) && self.transfers.selection_confidential();
                 // An empty clipboard, or one without the wanted type, is not the reader's fault:
                 // it gets a cancelled transfer instead of losing its connection (found in
                 // VMware: Ctrl+V with nothing copied ended the app).
@@ -287,7 +306,7 @@ impl State {
                     .transfers
                     .selection
                     .clone()
-                    .filter(|s| mime.len() <= MAX_MIME && s.mimes.contains(&mime));
+                    .filter(|s| !secret && mime.len() <= MAX_MIME && s.mimes.contains(&mime));
                 let Some(selection) = offered else {
                     let transfer = self.transfers.empty();
                     self.send(client, Event::TransferCancelled { transfer });

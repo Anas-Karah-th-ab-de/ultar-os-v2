@@ -67,7 +67,7 @@ pub fn prepare(
         String::from_utf8_lossy(&raw::text(&format!("Signature{}", who.stamp.trim_start_matches("D:"))))
     );
     sec.object(ObjRef::new(field, 0), body.as_bytes());
-    super::add_annots(&mut sec, &pdf, page, &[field])?;
+    super::set_annots(&mut sec, &pdf, page, &[field], &[])?;
     acro_form(&mut sec, &pdf, &tail, field)?;
     let mut out = Vec::with_capacity(bytes.len() + sec.out.len() + 2 * SIG_SPACE + 512);
     out.extend_from_slice(bytes);

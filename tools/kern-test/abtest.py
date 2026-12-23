@@ -8,8 +8,6 @@ CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 TARGET, MEDIUM, STICK = f"{W}/target.img", f"{W}/medium.img", f"{W}/stick.img"
 VARS = f"{W}/vars.fd"
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
-START_PAGE = b"[oberflaeche] Startseite"
-PROMPT_OR_PAGE = re.compile(rb"ultar-kern[^\n>]*> |\[oberflaeche\] Startseite")
 AGENT = "/bin/ab-agent - /usr/bin/ultar-updated /usr/bin/uupdate /etc/ultar/update.conf"
 BUNDLE = "/media/vda-0"
 PARTS = "/dev/ultar/part"
@@ -176,12 +174,7 @@ def boot(expect_slot=None, trial=None, stick=True, timeout=180, protokoll=None):
     """Starts the installed disk; returns (vm, slot line) once the console is there (vm None if QEMU ended)."""
     disks = ([(STICK, "virtio-blk-pci")] if stick else []) + [(TARGET, "nvme")]
     vm = Vm(disks, protokoll=protokoll)
-    got = vm.read_until(PROMPT_OR_PAGE, timeout)
-    if got is True and START_PAGE in vm.buf:
-        # an installed system may open the start page first: tile 1 is the terminal
-        vm.p.stdin.write(b"1")
-        vm.p.stdin.flush()
-        got = vm.read_until(PROMPT, 60)
+    got = vm.read_until(PROMPT, timeout)
     m = re.search(rb"\[boot\] slot ([ab])( \(trial\))?, loader (\d+) us", vm.buf)
     if m:
         loader_us.append(int(m.group(3)))

@@ -1001,7 +1001,7 @@ impl UsbDisk {
             // a stick that was pulled out fails at once: each try cost its time-outs (10 s) under the
             // controller's lock, and the installer never got to say that its medium is gone
             if self.gone() || hc.gone(self.slot) {
-                return Err("Gerät abgezogen".into());
+                return Err("Geraet abgezogen".into());
             }
             let t0 = crate::arch::uptime_ms();
             let r = self.scsi_once(hc, cb, len, input);
@@ -1011,7 +1011,7 @@ impl UsbDisk {
                 Err(e) => last = e,
             }
             if hc.gone(self.slot) {
-                return Err("Gerät abgezogen".into());
+                return Err("Geraet abgezogen".into());
             }
             let _ = hc.control(self.slot, 0x21, 0xFF, 0, self.iface, 0, 0);
             hc.recover(self.slot, self.din);

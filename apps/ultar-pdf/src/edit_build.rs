@@ -7,6 +7,7 @@ use crate::app::App;
 use crate::doc::DocState;
 use crate::edit::{EditAsk, Tool, MAX_FIELD, MAX_NOTE};
 use crate::state::px_to_page;
+use ultar_office::pdfedit::FieldKind;
 use ultar_ui::event::{Action, ActionKind, Event};
 use ultar_ui::geom::Point;
 use ultar_ui::layout::{CrossAlign, Flex, MainAlign, Padding};
@@ -14,7 +15,7 @@ use ultar_ui::paint::TextSpec;
 use ultar_ui::text::Overflow;
 use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::{NodeId, UiError};
-use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text, TextField};
+use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Select, Text, TextField};
 
 /// The editing's nodes.
 #[derive(Default)]
@@ -34,6 +35,10 @@ pub(crate) struct EditNodes {
     pub discard: Option<NodeId>,
     pub dialog: Option<NodeId>,
     pub field: Option<NodeId>,
+    /// The options of a list field.
+    pub choice: Option<NodeId>,
+    /// "Delete" of a note that is shown.
+    pub remove: Option<NodeId>,
     pub ok: Option<NodeId>,
     pub cancel: Option<NodeId>,
     /// "Don't save" of the leave question.
@@ -162,6 +167,12 @@ impl App {
         if ask == EditAsk::Leave {
             self.nodes.edit.drop = Some(self.ui.add(row, plain("pdf.edit.drop"))?);
         }
+        if let EditAsk::ShowNote(i) = ask {
+            let kept = self.doc.marks.notes.get(i).is_none_or(|n| n.id.is_none());
+            let remove = self.ui.add(row, plain("pdf.edit.remove"))?;
+            self.ui.set_disabled(remove, kept || self.edit.busy())?;
+            self.nodes.edit.remove = Some(remove);
+        }
         let ok = self.ui.add(row, Button::new(Label::key(ok)))?;
         self.nodes.edit.ok = Some(ok);
         self.ui.set_default_action(dialog, Some(ok))?;
@@ -174,6 +185,15 @@ impl App {
             EditAsk::Note { .. } => ("pdf.edit.note_text", String::new(), MAX_NOTE),
             EditAsk::Field(i) => {
                 let f = self.doc.marks.fields.get(*i);
+                if let Some(f) = f.filter(|f| f.kind == FieldKind::Choice) {
+                    let now = f.options.iter().position(|o| o.value == f.value);
+                    let names = f.options.iter().map(|o| Label::data(&o.shown)).collect();
+                    let select = Select::new(Label::key("pdf.edit.field_text"), names)
+                        .selected(now.unwrap_or(0));
+                    let select = self.ui.add(dialog, select)?;
+                    self.nodes.edit.choice = Some(select);
+                    return Ok(Some(select));
+                }
                 let most = f
                     .and_then(|f| f.max_len)
                     .unwrap_or(MAX_FIELD)
@@ -228,7 +248,11 @@ impl App {
                 .and_then(|f| self.ui.text(f).ok())
                 .unwrap_or("")
                 .to_owned();
+            let chosen = n.choice.and_then(|c| self.ui.selected(c).ok());
             match self.edit.ask {
+                Some(EditAsk::Field(_)) if chosen.is_some() => {
+                    self.choose_option(chosen.unwrap_or(0))?
+                }
                 Some(EditAsk::Note { .. }) => self.add_note(&typed)?,
                 Some(EditAsk::Field(_)) => self.set_field(&typed)?,
                 Some(EditAsk::Leave) => {
@@ -241,6 +265,10 @@ impl App {
                     self.rebuild()?;
                 }
             }
+            return Ok(true);
+        }
+        if clicked && node.is_some() && node == n.remove {
+            self.remove_note()?;
             return Ok(true);
         }
         if clicked && node == n.drop {

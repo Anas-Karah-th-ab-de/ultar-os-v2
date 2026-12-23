@@ -121,6 +121,7 @@ files.error.no_area = This place is not available to the app
 files.error.into_itself = A folder cannot go inside itself
 files.error.too_deep = The folder is too deep or too large
 files.error.bad_record = A trash record is damaged
+files.error.bad_archive = The archive is damaged or of a kind that cannot be read
 files.error.busy = The item is in use
 files.error.cancelled = Stopped
 files.error.io = Reading or writing failed

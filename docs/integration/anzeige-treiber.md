@@ -13,7 +13,7 @@ V-07). `ultar-anzeigetreiber` treibt das Gerät stattdessen als Prozess über da
 
 ## Aufbau
 
-**Entwurf: der Bildspeicher bleibt beim Kern.** Konsole, Startseite und `/dev/fb0` zeichnen in einen Bildspeicher (`console::framebuffer()`); Programme bilden ihn
+**Entwurf: der Bildspeicher bleibt beim Kern.** Konsole, Startbild und `/dev/fb0` zeichnen in einen Bildspeicher (`console::framebuffer()`); Programme bilden ihn
 ab. Ginge er mit dem Prozess, zeigte jede Abbildung nach einem Absturz auf freigegebene Seiten. Deshalb:
 
 * **Bildspeicher:** `UPCI_FB_ATTACH` nimmt ihn einmal je Gerät (genullte Seiten in der IOMMU-Domäne des Geräts,

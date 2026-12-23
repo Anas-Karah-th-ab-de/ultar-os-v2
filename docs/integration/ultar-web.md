@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-21 (Servo removed, WPE the only engine; questions of the page – dialogs, `<select>`, file fields, context menu – OFFEN-PLAN 2.10b; branch `offen/ent1-entscheidungen`, Linux tests) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien`, and FN-11, branch `offen/fn11-apps`, both from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-23 (bookmarks and history in the menu, OFFEN-PLAN 11.8; branch `offen/prod-apps2`, Linux tests) · 2026-12-23 (lookup for the helper 5.3c, activity for the mesh 6.4; branch `offen/prod-hlf2`, Linux tests) · 2026-12-23 ("Save link as…", branch `offen/prod-datei`, Linux tests) · 2026-12-21 (Servo removed, WPE the only engine; questions of the page – dialogs, `<select>`, file fields, context menu – OFFEN-PLAN 2.10b; branch `offen/ent1-entscheidungen`, Linux tests) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien`, and FN-11, branch `offen/fn11-apps`, both from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -116,7 +116,9 @@ dialog or menu and answers (`src/engine/page_ui.rs` types, `src/ipc/page_ui.rs` 
   somebody pastes; at most 8192 bytes), "Save image as…" (the person names the file in the picker, `Purpose::Save`;
   then the engine downloads the picture – command 19 `Download` – as an ordinary download; when it is complete the
   browser writes it into the chosen file, at most 256 MiB, and removes the copy from the downloads folder and its
-  line; disabled while the picker is busy), cut/copy/paste/select all, back, forward, reload.
+  line; disabled while the picker is busy), "Save link as…" (2026-12-23, OFFEN-PLAN 9.2c: the same way for what the
+  link names; a file that cannot be written there or is larger than 256 MiB stays in Downloads and the toast says so),
+  cut/copy/paste/select all, back, forward, reload.
 - What WebKit itself copies from the page ("Copy"/"Cut" of the context menu, Ctrl+C) comes as event 120 (`Copied`,
   at most 60 000 bytes) and goes the same way to the system's clipboard. The window offers only while it has the
   keyboard and a key or button press lies back at most 8 s (`window.rs` `Clip`; the compositor takes an offer only
@@ -210,8 +212,8 @@ and asks for the master password; while open it lists the logins for the page wi
   load and every reload then fails at once, and the toast says why (`WebEngine::unable`, `Offline::NoTor` →
   `web.offline.no_tor`, `Offline::NoEngine` → `web.offline.no_engine`) – before 2026-12-10 it said "This page
   stopped working. Reload to try again", which a reload never cured.
-- Downloads go to the download folder only; the system's picker (`platform/ultar-pick`) is not used, there is
-  no upload through it. The browser reports no activity to the mesh.
+- An ordinary download goes to the download folder without a question; where a file goes is chosen with "Save link
+  as…" and "Save image as…". The browser reports no activity to the mesh.
 - `scripts/build-ultar-web.sh` is replaced (2026-12-21) by a note that points to `tools/release/web-pc.sh` (PC,
   `wpe-engine.md`, "PC") and `tools/release/web-bundle.sh` (TV box).
 - Not tested: on a real display/compositor session with the WPE engine started by the browser on the PC, on aarch64,
@@ -252,8 +254,8 @@ Branch `tv-box`, 2026-12-11 (Linux): `cargo test -p ultar-web` green with `tests
 protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real compositor with an input method
 (`docs/integration/tv-box-rk3128.md`, Prüfung).
 
-The choice of engine in `bin/ultar-web` (WPE host → reader engine → offline engine) is checked in its source only
-(`tests/engine_choice.rs`, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); the
+The choice of engine (`engine/choice.rs`: WPE host → reader engine → no pages; with Tor wanted nothing goes out beside it,
+also when Tor's address cannot be read) is tested with stand-ins (`tests/engine_choice.rs`, 2026-12-23; in the source, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); the
 questions of a page (2026-12-21, Linux, server 192.168.10.163): `tests/page_ui.rs` against the test engine (dialogs
 answered, `<select>` offers only what can be chosen, a file field gets the picked file as a copy, several files one after
 the other, closing the "more files" question hands none, context menu opens links and edits, "Copy link address"
@@ -262,15 +264,31 @@ tab's question is answered no, what a page copied is offered); `window.rs` `clip
 press of the last 8 s); `tools/web-e2e/tests/clipboard.rs` (the real window loop in a real compositor: Ctrl+C through
 the compositor's input on a page of the test engine, the clipboard bridge client is told of the copy and reads the
 page's text); with the real WebKit through the engine host: `wpe-engine.md` „Prüfung“; each
-engine is tested alone; bookmarks, a history page, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9) are not built;
+engine is tested alone. Bookmarks and history (2026-12-23, `app/places.rs`, `model/bookmarks.rs`, `tests/places.rs`): the browser
+menu has the submenus History (Ctrl+H) and Bookmarks (Ctrl+Shift+O) of the board BrowserMenu, both feed the suggestions of
+the address field; bookmarks are kept in `bookmarks.tsv`, history as before (switch and clearing unchanged). A page to
+manage bookmarks or the whole history, saving passwords (the KeePass vault is read only) and translation (DESKTOP-SPEC §9)
+are not built;
+### Looking something up for the helper (OFFEN-PLAN 5.3c, 2026-12-23)
+
+`ultar-web --helper` (no window, `[service]`, `start = "on-call"`, bus service `web`, `src/lookup.rs`) answers
+`web.lookup { words }` with titles, addresses and short texts. Only `system.agentd` may call it, and the helper calls it
+only after the person confirmed the exact words in the system dialog, each time. It always goes through Tor (a Tor
+folder of its own), asks one search page over https, and refuses local addresses. It leaves after two minutes without
+a call. For it the manifest asks for the right `background`. Not run against the real network yet.
+
+### Continue on another device (OFFEN-PLAN 6.4, 2026-12-23)
+
+`src/app/activity.rs` tells the mesh the page in front (`mesh.set_activity`: title and address) and takes it back when
+nothing or a **private** tab is in front; a private page is never named. Only http(s) pages count.
+
 "Show in folder" starts `ultar-files --select`, which the Files app refuses (it knows no `--select`).
 
 ## Open
 
 - see OFFEN-PLAN 2.5c – the WPE engine of the PC in the image and on the device.
-- see OFFEN-PLAN 9.2c – the browser uses the picker for file fields and "Save image as" (2.10b), not for downloads.
 - see OFFEN-PLAN 2.10b – questions of the page on the device; CJK/Thai fonts.
-- see OFFEN-PLAN 6.4 – no activity reported for "continue there".
+- see OFFEN-PLAN 6.4, 5.3c – "continue there" and the lookup on the device and over the real network.
 - see OFFEN-PLAN Abschnitt D.
 
 ## History
@@ -293,3 +311,4 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
 - 2026-12-21 (FN-11, branch `offen/fn11-apps`): the address field's paragraph is left to right also in an Arabic
   window (it showed `/https://…` on G1, 2026-12-18); Linux: `tests/typing.rs`
   `the_address_field_is_left_to_right_in_an_arabic_window`; not seen on the device yet.
+- 2026-12-23 (OFFEN-PLAN 11.8): bookmarks, history menu, suggestions from both.

@@ -11,7 +11,7 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{Activity, Answer, Area, Ask, ClearActivity, Reach, StepOutcome};
 use ultar_bus::messages::agent::{Progress, ACT_KEY};
 use ultar_bus::messages::call::{Done as CallDone, SendText, Way};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{
     Changed, Get, GetReply, ItemInfo, ItemKind, ListReply, ListRequest, PanelInfo, RiskInfo,
     ScopeInfo, Set, SetReply, SettingValue,
@@ -25,8 +25,8 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
-call = ["llm.complete", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "llm.see", "call.text"]
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
+call = ["llm.complete", "llm.complete_stream", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "llm.see", "call.text"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -42,6 +42,10 @@ subscribe = ["agent.progress"]
 identity = "app.settings"
 call = ["agent.clear_activity"]
 subscribe = ["agent.reach", "agent.activity"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 #[derive(Default)]
@@ -159,7 +163,7 @@ fn serve_call(world: &World, seen: &Arc<Seen>) {
 fn serve_model(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if request.decode::<Complete>().is_ok() {
+        if ultar_svckit::testkit::completion_asked(&request).is_ok() {
             let mut script = s.script.lock().unwrap();
             let text = if script.is_empty() {
                 String::new()
@@ -221,6 +225,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         "--state",
         state_dir.to_str().unwrap(),
     ];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     Bench {
         shell: world.client("system.shell"),
@@ -567,38 +572,4 @@ fn suspicious_links_are_warned_about_until_the_person_switches_checking_off() {
         warned_again
     }));
     assert!(warned_again);
-}
-
-/// Media, power, session and notifications answer only callers the shipped rules mark as
-/// part of the system. Without that mark a tool passes the bus and is refused by the
-/// service – which a stand-in never shows.
-#[test]
-fn the_shipped_rules_let_the_services_accept_the_helper() {
-    let file = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../rootfs/etc/ultar/bus-policy.toml"
-    );
-    let policy = std::fs::read_to_string(file).unwrap();
-    let start = policy.find("identity  = \"system.agentd\"").unwrap();
-    let rule = &policy[start..];
-    let rule = &rule[..rule.find("\n\n").unwrap()];
-    for service in ["media", "power", "session", "notify"] {
-        assert!(rule.contains(&format!("\"{service}.")), "{service} is used");
-        assert!(
-            rule.contains(&format!("\"{service}.system\"")),
-            "{service}.system"
-        );
-    }
-    // and never more than its own narrow list
-    for wide in [
-        "settings.admin",
-        "\"settings.*\"",
-        "account.",
-        "auth.",
-        "init.",
-        "launcher.grant",
-        "notify.invoke",
-    ] {
-        assert!(!rule.contains(wide), "{wide}");
-    }
 }

@@ -26,7 +26,7 @@ use crate::view::{Look, Target};
 use link::Link;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_surface::proto::{Event, OutputId, Request, SurfaceId};
+use ultar_surface::proto::{Event, Request, SurfaceId};
 use ultar_ui::event::Key;
 use ultar_ui::geom::Size;
 use ultar_ui::tokens::ThemeKind;
@@ -74,7 +74,6 @@ pub struct DesktopApp {
     /// and the helper's figure, which float above the windows as well.
     banners: BannerSurface,
     link: Option<Link>,
-    displays: Vec<(OutputId, String)>,
     /// The app start that waits for its time, and the one that waits for the app's old
     /// program to end ([`relaunch`]).
     starts: relaunch::Starts,
@@ -141,6 +140,7 @@ fn read_kept(d: &mut Desktop, options: &Options, user: &str) {
         d.overview.history.clear();
     }
     d.places.shortcuts = crate::model::places::load(state, user);
+    d.overview.helper.figure_at = crate::model::figure::load(state, user);
     if let Some(pins) = crate::model::start::load(state, user) {
         d.places.start = pins;
     }
@@ -199,7 +199,6 @@ impl DesktopApp {
             popup: None,
             banners: BannerSurface::default(),
             link,
-            displays: Vec::new(),
             starts: relaunch::Starts::default(),
             started: Instant::now(),
             slow: slow::SlowCalls::default(),
@@ -210,7 +209,7 @@ impl DesktopApp {
         app.open_side_panels()?;
         app.sync_background()?;
         app.sync_figure()?;
-        app.report_displays();
+        app.follow_displays();
         Ok(app)
     }
 
@@ -299,14 +298,9 @@ impl DesktopApp {
             let out = self.shell.ask_about(&section);
             self.rebuild(out)?;
         }
+        self.follow_displays();
         self.follow_pages(before, any, calendar, now)?;
         self.react_media()?;
-        if keys
-            .iter()
-            .any(|k| k.starts_with("display.mode") || k == "display.single_display")
-        {
-            self.apply_display_mode();
-        }
         if keys.iter().any(|k| {
             k == keyboard::LAYOUTS || k == keyboard::ACTIVE || k == keyboard::INPUT_LANGUAGES
         }) {
@@ -444,6 +438,7 @@ impl DesktopApp {
             }
             HostEvent::Resized(id, _) if id == self.bar => self.resized()?,
             HostEvent::Compositor(e) => self.compositor(e)?,
+            HostEvent::Clipboard(text) => self.shell.on_passage(&text),
             _ => Outcome::none(),
         };
         self.shell.opened_at(before, control);
@@ -510,7 +505,7 @@ impl DesktopApp {
             }
             Event::Output(_) | Event::OutputRemoved { .. } => {
                 d.outputs = self.host.client.outputs().to_vec();
-                self.report_displays();
+                self.follow_displays();
                 Outcome::surfaces()
             }
             Event::ActivationToken { token } => {

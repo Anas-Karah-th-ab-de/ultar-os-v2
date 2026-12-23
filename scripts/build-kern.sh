@@ -2,6 +2,8 @@
 # Baut den Ultar-Kern (eigener Rust-Kernel, UEFI) und optional ein startfähiges Testabbild.
 #   scripts/build-kern.sh            → kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 #   IMG=1 scripts/build-kern.sh      → zusätzlich out/ultar-kern-esp.img (FAT, \EFI\BOOT\BOOTX64.EFI)
+#                                      mit dem Testkern (Konsole für die Prüfungen, cargo-Feature konsole):
+#                                      kernel/ultar-kern/target/konsole/ultar-kern.efi; KERN_KONSOLE=1 baut nur ihn mit
 #   RUN=1 scripts/build-kern.sh      → in QEMU starten (Konsole auf dem Terminal)
 #   KERN_FEATURES=verity-labor …     → Laborkern des geprüften Starts (Slot ohne Signatur startet ungeprüft,
 #                                      Entwicklungsschlüssel vertraut; nie für ein Release, check-kern-verity.sh)
@@ -34,14 +36,26 @@ esac
 # config's rustflags of the target are joined with this one, not replaced
 RETPOLINE=()
 case " ${KERN_FEATURES:-} " in *" retpoline "*) RETPOLINE=(--config 'target.x86_64-unknown-uefi.rustflags=["-Zretpoline"]') ;; esac
-baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"} "${RETPOLINE[@]}"
 EFI=target/x86_64-unknown-uefi/release/ultar-kern.efi
+# The test image starts a kernel of its own, with the console of the kernel tests (cargo feature `konsole`); it is
+# built first and kept under another name, so that $EFI is always the kernel without it.
+TESTKERN=target/konsole/ultar-kern.efi
+if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then KERN_KONSOLE=1; fi
+if [ "${KERN_KONSOLE:-0}" = 1 ]; then
+  baupfad_cargo kernel/ultar-kern build --locked --release --features "${KERN_FEATURES:+$KERN_FEATURES }konsole" "${RETPOLINE[@]}"
+  mkdir -p target/konsole
+  cp --remove-destination "$EFI" "$TESTKERN"
+  KONSOLE_TEST=1 bash ../../tools/release/check-kern-konsole.sh "$TESTKERN"
+fi
+baupfad_cargo kernel/ultar-kern build --locked --release ${KERN_FEATURES:+--features "$KERN_FEATURES"} "${RETPOLINE[@]}"
 ls -la "$EFI"
 # ohne das Labor-Feature ferntest gebaut (Kennung im Kern, OFFEN-PLAN 7.1b); die CI-Kernprüfung läuft hierüber
 bash ../../tools/release/check-kern-ferntest.sh "$EFI"
 # geprüfter Start (OFFEN-PLAN 7.3a): Release-Kern ohne verity-labor; ein bestellter Laborkern wird als solcher gemeldet
 case " ${KERN_FEATURES:-} " in *verity-labor*) VERITY_LABOR=1 ;; *) VERITY_LABOR=0 ;; esac
 VERITY_LABOR=$VERITY_LABOR bash ../../tools/release/check-kern-verity.sh "$EFI"
+# ohne die Konsole der Kernprüfungen (OFFEN-PLAN 3.7c)
+bash ../../tools/release/check-kern-konsole.sh "$EFI"
 # kein GPL-Code im Kern (DisplayLink-Treiber); ein bestellter Laborkern wird als solcher gemeldet
 case " ${KERN_FEATURES:-} " in *displaylink*) DISPLAYLINK_LABOR=1 ;; *) DISPLAYLINK_LABOR=0 ;; esac
 DISPLAYLINK_LABOR=$DISPLAYLINK_LABOR bash ../../tools/release/check-kern-gpl.sh "$EFI"
@@ -56,12 +70,12 @@ if [ "${IMG:-0}" = 1 ] || [ "${RUN:-0}" = 1 ]; then
   export SOURCE_DATE_EPOCH=${SOURCE_DATE_EPOCH:-$(git log -1 --format=%ct 2>/dev/null || date +%s)} TZ=UTC
   mkfs.vfat --invariant -F 32 -n ULTAR-KERN "$ESP" >/dev/null
   mmd -i "$ESP" ::/EFI ::/EFI/BOOT
-  mcopy -i "$ESP" "$EFI" ::/EFI/BOOT/BOOTX64.EFI
+  mcopy -i "$ESP" "$TESTKERN" ::/EFI/BOOT/BOOTX64.EFI
   # Testprogramme für Ring 3 (statisch) und – falls vorhanden – Ubuntus busybox-static unverändert
   mmd -i "$ESP" ::/bin
   # -B: the test programs are rebuilt every time (checked-in binaries can be older than their sources while a
   # checkout gives both the same time stamp)
-  ( cd user && make -s -B ) && for p in user/hallo user/hallo-glibc user/kerntest user/ereignis user/fadentest user/blocktest user/lauscher user/zelltest user/grenztest user/ausbruch user/rechtetest user/geraetetest user/weckertest user/spawntest user/ext4test user/grossdatei user/mehrkern user/schlaftest user/fenstertest user/installtest user/bttest user/ausschalttest user/nettest user/avxtest user/schutztest user/crypttest user/growtest user/zellnetz user/zellbind user/fremdtest user/winetest user/fdtest user/weckziel user/filtertest user/zuteiltest user/sysfuzz user/stapeltest user/aslrtest user/pcitest user/netzproz user/usbproz user/tonproz user/plattenproz user/eigentmp user/ersatzbild user/dauerlast; do mcopy -i "$ESP" "$p" ::/bin/; done
+  ( cd user && make -s -B ) && for p in user/hallo user/hallo-glibc user/kerntest user/ereignis user/fadentest user/blocktest user/lauscher user/zelltest user/grenztest user/ausbruch user/rechtetest user/geraetetest user/weckertest user/spawntest user/ext4test user/grossdatei user/mehrkern user/schlaftest user/fenstertest user/installtest user/bttest user/ausschalttest user/nettest user/avxtest user/schutztest user/crypttest user/growtest user/zellnetz user/zellbind user/fremdtest user/winetest user/fdtest user/weckziel user/filtertest user/zuteiltest user/sysfuzz user/stapeltest user/aslrtest user/pcitest user/netzproz user/usbproz user/tonproz user/plattenproz user/eigentmp user/ersatzbild user/dauerlast user/sitzungstest; do mcopy -i "$ESP" "$p" ::/bin/; done
   # Compositor + its test client (static builds, docs/integration/ultar-compositor.md), if built
   for p in ultar-compositor ultar-compositor-testclient; do
     b="${COMPOSITOR_BIN:-../../target/x86_64-unknown-linux-gnu/release}/$p"; [ -x "$b" ] && mcopy -i "$ESP" "$b" ::/bin/

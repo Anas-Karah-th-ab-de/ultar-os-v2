@@ -26,6 +26,11 @@ subscribe = ["settings.changed"]
 call = ["settings.get", "launcher.list", "sysdialog.permission"]
 
 [[rule]]
+identity = "system.settingsd"
+register = ["settings"]
+publish = ["settings.changed"]
+
+[[rule]]
 identity = "system.launcher"
 register = ["launcher"]
 
@@ -109,6 +114,7 @@ impl Bench {
                 "system.audiod",
                 "system.launcher",
                 "system.sysdialog",
+                "system.settingsd",
                 "app.camera",
                 "app.settings",
             ],
@@ -261,4 +267,50 @@ fn always_is_taken_back_in_settings_and_a_running_recording_ends() {
     assert_eq!(b.asked.load(Ordering::SeqCst), 2);
     // the camera itself cannot take anybody's microphone back (bus policy)
     assert!(b.camera().call(&forget, Duration::from_secs(2)).is_err());
+}
+
+/// OFFEN-PLAN 11.12: the master switch `privacy.microphone` of the Privacy page. Off, a running
+/// recording ends, a new one is refused and nobody is asked, although the person once said
+/// "always"; on again, that answer counts again (counter-check).
+#[test]
+fn the_privacy_switch_takes_the_microphone_from_every_app() {
+    use ultar_bus::messages::settings::{Changed, SettingValue};
+    let b = Bench::start("cammic-switch", &format!("{BASE}{MIC}"));
+    assert!(wait_until(WAIT * 2, || b.refused()), "never let in");
+    assert!(b.prepare(Decision::AllowAlways));
+    let mut stream = b.record().unwrap();
+    let settings = b.world.client("system.settingsd");
+    let switch = |on: bool| Changed {
+        key: "privacy.microphone".into(),
+        value: SettingValue::Flag(on),
+    };
+    settings.publish(&switch(false)).unwrap();
+    let mut got = Vec::new();
+    assert!(
+        wait_until(WAIT, || stream.pull(&mut got).is_err()),
+        "still recording"
+    );
+    assert!(b.refused());
+    assert!(!b.prepare(Decision::AllowAlways));
+    assert_eq!(b.asked.load(Ordering::SeqCst), 1, "asked in vain");
+    settings.publish(&switch(true)).unwrap();
+    assert!(wait_until(WAIT, || b.record().is_ok()), "still off");
+}
+
+/// The switch as it is stored counts from the start of the service, not only a change.
+#[test]
+fn a_switch_stored_as_off_is_off_after_a_restart() {
+    use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
+    let b = Bench::start("cammic-stored", &format!("{BASE}{MIC}"));
+    assert!(wait_until(WAIT * 2, || b.refused()), "never let in");
+    assert!(b.prepare(Decision::AllowAlways));
+    assert!(b.record().is_ok());
+    // the settings service comes up after the sound server and is asked again
+    b.world.serve("system.settingsd", "settings", |request| {
+        let get = request.decode::<Get>().unwrap();
+        let off = get.key == "privacy.microphone";
+        let value = off.then_some(SettingValue::Flag(false));
+        let _ = request.respond::<Get>(|_| Ok(GetReply { value }));
+    });
+    assert!(wait_until(WAIT * 2, || b.refused()), "the stored switch");
 }

@@ -5,6 +5,7 @@
 //! drive this type headless.
 
 mod actions;
+pub mod activity;
 pub mod ask;
 mod events;
 pub mod handoff;
@@ -13,6 +14,7 @@ mod overlay;
 mod page;
 pub mod page_context;
 pub mod page_ui;
+mod places;
 mod text;
 mod vault;
 
@@ -24,6 +26,7 @@ pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 use crate::chrome::{Chrome, TabView, View};
 use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::downloads::Downloads;
+use crate::model::bookmarks::Bookmarks;
 use crate::model::history::History;
 use crate::model::permissions::SitePermissions;
 use crate::model::settings::Settings;
@@ -54,6 +57,9 @@ impl Paths {
     }
     fn history(&self) -> PathBuf {
         self.profile.join("history.tsv")
+    }
+    fn bookmarks(&self) -> PathBuf {
+        self.profile.join("bookmarks.tsv")
     }
     fn permissions(&self) -> PathBuf {
         self.profile.join("permissions.tsv")
@@ -123,6 +129,8 @@ pub struct State {
     pub settings: Settings,
     /// History (never of private tabs).
     pub history: History,
+    /// The pages the person keeps.
+    pub bookmarks: Bookmarks,
     /// Remembered site permissions.
     pub permissions: SitePermissions,
     /// Answers given in private tabs (forgotten with the window).
@@ -134,6 +142,15 @@ pub struct State {
     /// What pages ask: dialogs, `<select>` lists, files, context menus (`page_ui.rs`).
     page: page_ui::PageQuestions,
     unsaved_visits: u32,
+}
+
+/// The parts of the system the browser talks to.
+struct Outside {
+    /// The way to the system dialog for site permissions.
+    asker: Box<dyn Asker>,
+    /// The device mesh hears what page is in front (OFFEN-PLAN 6.4), and what it heard last.
+    reporter: Box<dyn activity::Reporter>,
+    reported: Option<activity::Page>,
 }
 
 /// One browser window.
@@ -150,14 +167,16 @@ pub struct Browser<E: WebEngine> {
     closed: bool,
     /// The engine host is gone; the window stays ([`Browser::engine_lost`]).
     engine_gone: bool,
-    /// The way to the system dialog for site permissions.
-    asker: Box<dyn Asker>,
+    /// The parts of the system it talks to.
+    outside: Outside,
     /// The request the system dialog is asked about now.
     asking: Option<Pending>,
     /// The typing in a text field of the page (`text.rs`).
     text: text::PageText,
     /// The password vault (`vault.rs`).
     vault: vault::Passwords,
+    /// The addresses the open menu offers, as they were when it opened (`places.rs`).
+    offered: Vec<String>,
 }
 
 impl<E: WebEngine> fmt::Debug for Browser<E> {
@@ -182,6 +201,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(p) = &paths {
             state.settings = Settings::load(&p.settings())?;
             state.history = History::load(&p.history())?;
+            state.bookmarks = Bookmarks::load(&p.bookmarks())?;
             state.permissions = SitePermissions::load(&p.permissions())?;
         }
         let empty = View {
@@ -214,19 +234,38 @@ impl<E: WebEngine> Browser<E> {
             toast_id: 0,
             closed: false,
             engine_gone: false,
-            asker: Box::new(NoDialog),
+            outside: Outside {
+                asker: Box::new(NoDialog),
+                reporter: Box::new(activity::NoMesh),
+                reported: None,
+            },
             asking: None,
             text: text::PageText::default(),
             vault: passwords,
+            offered: Vec::new(),
         };
         browser.new_tab(false)?;
         Ok(browser)
     }
 
+    /// The page in front is told to `reporter` (the device mesh).
+    pub fn with_reporter(mut self, reporter: Box<dyn activity::Reporter>) -> Browser<E> {
+        self.outside.reporter = reporter;
+        self
+    }
+
+    fn report_page(&mut self) {
+        let now = activity::in_front(&self.state.tabs);
+        if self.outside.reported != now {
+            self.outside.reporter.tell(now.clone());
+            self.outside.reported = now;
+        }
+    }
+
     /// Site permissions are asked through `asker` (the system dialog); without one every
     /// request is refused.
     pub fn with_asker(mut self, asker: Box<dyn Asker>) -> Browser<E> {
-        self.asker = asker;
+        self.outside.asker = asker;
         self
     }
 
@@ -320,6 +359,7 @@ impl<E: WebEngine> Browser<E> {
         }
         self.resize_page()?;
         self.show_next_prompt()?;
+        self.report_page();
         Ok(())
     }
 
@@ -383,6 +423,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(p) = &self.paths {
             self.state.settings.save(&p.settings())?;
             self.state.history.save(&p.history())?;
+            self.state.bookmarks.save(&p.bookmarks())?;
             self.state.permissions.save(&p.permissions())?;
             self.state.unsaved_visits = 0;
         }

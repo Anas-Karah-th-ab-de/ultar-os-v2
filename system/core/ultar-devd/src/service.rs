@@ -2,6 +2,8 @@
 
 use crate::access::ADMIN_METHODS;
 use crate::daemon::Daemon;
+use crate::recheck::HEALTH_INTERVAL;
+use std::time::Instant;
 use ultar_bus::messages::device_service::{
     ClearQuarantine, List, Rescan, Rollback, Shutdown, ShutdownReply, Switch, SERVICE,
 };
@@ -72,7 +74,8 @@ impl Daemon {
     /// Serves requests until `devices.shutdown` arrives (`Ok`) or the bus connection ends
     /// for good (`Err`), and reads the hardware again when a device came, went or changed its
     /// binding. It waits for the bus endpoint and the kernel's event socket together in one
-    /// `poll` without a time limit: in the quiet the daemon does not wake at all. Without the
+    /// `poll`; in the quiet the daemon wakes only for the health check of the active drivers
+    /// ([`crate::recheck::HEALTH_INTERVAL`]). Without the
     /// event socket (the kernel refuses it) or the endpoint's bell it looks at the event counter
     /// file every [`KERNEL_EVENT_POLL`] between requests.
     pub fn serve(&mut self, endpoint: &ServiceEndpoint) -> Result<(), BusError> {
@@ -91,6 +94,7 @@ impl Daemon {
         events: &ultar_sys::uevent::UeventSocket,
     ) -> Result<(), BusError> {
         use std::os::fd::AsFd;
+        let mut look = Instant::now() + HEALTH_INTERVAL;
         loop {
             // quiet first, then take every waiting request: one that comes after rings again
             bell.quiet();
@@ -100,9 +104,14 @@ impl Daemon {
                 }
                 self.note_kernel_events();
             }
-            let (_, device) = ultar_sys::wait_readable(bell.as_fd(), events.as_fd())
+            let left = look.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                look = Instant::now() + self.recheck();
+                continue;
+            }
+            let ready = ultar_sys::poll_readable(&[bell.as_fd(), events.as_fd()], Some(left))
                 .map_err(|errno| BusError::Io(std::io::Error::from_raw_os_error(errno.0)))?;
-            if device {
+            if ready.get(1) == Some(&true) {
                 // every event that is there now, then one look at the hardware for all of them
                 let (mut changed, mut broken) = (false, false);
                 loop {
@@ -128,7 +137,11 @@ impl Daemon {
 
     /// [`Self::serve`] without the event socket: the event counter file between requests.
     fn serve_paced(&mut self, endpoint: &ServiceEndpoint) -> Result<(), BusError> {
+        let mut look = Instant::now() + HEALTH_INTERVAL;
         loop {
+            if Instant::now() >= look {
+                look = Instant::now() + self.recheck();
+            }
             match endpoint.recv_timeout(KERNEL_EVENT_POLL) {
                 Ok(request) => {
                     if self.handle(request) == Flow::Stop {

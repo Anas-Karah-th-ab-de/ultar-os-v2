@@ -2,21 +2,18 @@
 //! says what the person chose (`ultar_bus::messages::filepick`,
 //! `docs/integration/file-picker.md`). No page asks for a typed path.
 
-use super::bus::call;
 use super::fake::Shared;
 use super::{PortError, PortResult};
 use std::io::Read;
 use std::path::PathBuf;
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Duration;
-use ultar_bus::messages::filepick::{request_uri, Picked, Purpose};
-use ultar_bus::messages::launcher::{Role, Start};
-use ultar_bus::{Client, Text, TypedSubscription};
+use ultar_bus::messages::filepick::{Picked, Purpose};
+use ultar_bus::messages::launcher::{PickPlace, PICK_CALL_SECONDS};
+use ultar_bus::{Client, Text};
 
-const CALL_TIMEOUT: Duration = Duration::from_secs(5);
 /// Where a picker opens.
 pub const START: &str = "files://home/";
-/// The Files app as the launcher knows it.
-pub const FILES: &str = "files";
 
 /// The picker.
 pub trait PickerPort {
@@ -25,6 +22,11 @@ pub trait PickerPort {
     /// The answers that arrived since the last call (of any requester: the caller keeps
     /// only its ticket).
     fn picked(&mut self) -> Vec<Picked>;
+    /// Whether Files could not be opened since the last call (the launcher says so only after
+    /// [`PickerPort::open`] came back).
+    fn failed(&mut self) -> bool {
+        false
+    }
     /// The bytes of the chosen file `uri` (`files://<area>/…`), at most `max` (a larger file
     /// is refused). Only below the areas the app was granted, never through a link.
     fn read(&mut self, uri: &str, max: u64) -> PortResult<Vec<u8>>;
@@ -35,10 +37,12 @@ pub const UNREADABLE: &str = "app.settings.users.picture.unreadable";
 /// The file is larger than asked.
 pub const TOO_LARGE: &str = "app.settings.users.picture.too_large";
 
-/// The picker over the bus: `launcher.start` and the topic `files.picked`.
+/// The picker over the bus: `launcher.pick_place` on a thread of its own (the person may take
+/// minutes); only this caller gets the answer.
 pub struct BusPicker {
     client: Client,
-    answers: Option<TypedSubscription<Picked>>,
+    answers: (Sender<Option<Picked>>, Receiver<Option<Picked>>),
+    failed: bool,
     /// Where the cell binds the granted areas (`ULTAR_AREAS`, `/areas`).
     areas: PathBuf,
 }
@@ -49,7 +53,8 @@ impl BusPicker {
         let areas = std::env::var_os("ULTAR_AREAS").map_or_else(|| "/areas".into(), PathBuf::from);
         BusPicker {
             client: client.clone(),
-            answers: None,
+            answers: channel(),
+            failed: false,
             areas,
         }
     }
@@ -57,32 +62,41 @@ impl BusPicker {
 
 impl PickerPort for BusPicker {
     fn open(&mut self, purpose: Purpose, ticket: &str) -> PortResult<()> {
-        // listen before the window exists, so its answer cannot be missed
-        if self.answers.is_none() {
-            self.answers = self.client.subscribe::<Picked>().ok();
-        }
-        if self.answers.is_none() {
-            return Err(PortError::Unavailable);
-        }
-        let uri = request_uri(START, purpose, ticket).ok_or(PortError::Failed)?;
-        let start = Start {
-            app: FILES.to_owned(),
-            role: Role::Ui,
-            activation_token: None,
-            uri: Some(uri),
-            new_window: true,
+        let call = PickPlace {
+            purpose,
+            start: START.to_owned(),
         };
-        call(&self.client, &start, CALL_TIMEOUT).map(|_| ())
+        let (client, answers) = (self.client.clone(), self.answers.0.clone());
+        let ticket = ticket.to_owned();
+        let asking = move || {
+            let reply = client.call(&call, Duration::from_secs(PICK_CALL_SECONDS));
+            let answer = reply.ok().map(|reply| Picked {
+                ticket,
+                choice: reply.choice,
+                replace: false,
+            });
+            let _ = answers.send(answer);
+        };
+        let started = std::thread::Builder::new().name("ultar-pick-place".into());
+        started
+            .spawn(asking)
+            .map(|_| ())
+            .map_err(|_| PortError::Unavailable)
     }
 
     fn picked(&mut self) -> Vec<Picked> {
         let mut out = Vec::new();
-        if let Some(answers) = &self.answers {
-            while let Ok(Some(picked)) = answers.try_recv() {
-                out.push(picked);
+        while let Ok(answer) = self.answers.1.try_recv() {
+            match answer {
+                Some(picked) => out.push(picked),
+                None => self.failed = true,
             }
         }
         out
+    }
+
+    fn failed(&mut self) -> bool {
+        std::mem::take(&mut self.failed)
     }
 
     fn read(&mut self, uri: &str, max: u64) -> PortResult<Vec<u8>> {

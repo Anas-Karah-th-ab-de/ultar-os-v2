@@ -18,6 +18,7 @@
 //! | wait for descriptors ([`wait_readable`], [`poll_readable`]) | `rustix::event::poll` |
 //! | type of an inherited descriptor ([`take_inherited`]) | `rustix::fs::fstat` |
 //! | no new privileges ([`set_no_new_privileges`]) | `rustix::thread::set_no_new_privs` |
+//! | processes of other users ([`procs`]) | `/proc/<pid>/status`, `/proc/<pid>/comm` (files, no system call) |
 //! | ended first when memory runs out ([`raise_oom_score`]) | `/proc/self/oom_score_adj` (a file, no system call) |
 //! | kernel device events ([`uevent::UeventSocket`]) | `rustix::net::{socket_with, bind, recv}` (`AF_NETLINK`, `NETLINK_KOBJECT_UEVENT`) |
 //! | ids of a launched service ([`switch_identity`]), session ([`new_session`]), inherited descriptors ([`set_inherited`]) | `rustix::thread::set_thread_*`, `rustix::process::setsid`, `rustix::io::fcntl_setfd` |
@@ -61,6 +62,7 @@ pub mod fdpass;
 mod identity;
 pub mod inherit;
 pub mod machine;
+pub mod procs;
 pub mod seccomp;
 pub mod uevent;
 mod wait;

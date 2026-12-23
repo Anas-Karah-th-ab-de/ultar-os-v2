@@ -39,6 +39,10 @@ pub struct Ntfs {
 }
 
 impl Ntfs {
+    /// The block device this one lies on.
+    pub fn disk(&self) -> usize {
+        self.disk
+    }
     /// Bytes of the volume.
     pub fn bytes(&self) -> u64 {
         self.bytes

@@ -4,10 +4,11 @@
 use crate::audit::Entry;
 use crate::minimal;
 use crate::model::{self, Move, Thinker};
+use crate::sources::Sources;
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
-use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
+use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome, MAX_SAYING};
 use ultar_bus::messages::llm::Trouble;
 use ultar_bus::{Text, TextArg};
 
@@ -47,11 +48,13 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 6] = [
+pub const FOREIGN_WORDS: [&str; 8] = [
     "see_screen",
     "office_read",
     "file_read",
     "file_search",
+    "find_documents",
+    "web_lookup",
     "notifications",
     "ask_device",
 ];
@@ -156,6 +159,21 @@ fn checked(words: String, limits: &Limits) -> Text {
     says("agent.says").with(TextArg::Verbatim(words))
 }
 
+/// The answer with where it comes from (OFFEN-PLAN 5.3c): the sources its words name by number,
+/// else everything that was looked at. The list is the helper's own, not the model's words.
+fn sourced(words: String, limits: &Limits, sources: &Sources) -> Text {
+    let Some((key, list)) = sources.named_in(&words) else {
+        return checked(words, limits);
+    };
+    let text = checked(words, limits);
+    Text {
+        key: format!("{}_sources", text.key),
+        ..text
+    }
+    .with(TextArg::Key(key.to_owned()))
+    .with(TextArg::Verbatim(list))
+}
+
 /// What a finished tool call tells the person without further words of a model.
 pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Text {
     let reads = tools::find(&call.tool).is_some_and(|t| t.risk == tools::Risk::Reads);
@@ -190,12 +208,30 @@ fn trouble_key(trouble: Trouble) -> &'static str {
 
 /// What the model asks for next; one more try (with [`RETRY`]) when its answer cannot be read.
 /// Nothing was done for an unreadable answer, so asking again changes nothing on the device.
-fn next_move(work: &mut crate::workshop::Work, thinker: &dyn Thinker) -> Option<Move> {
-    if let Some(m) = model::read(&work.think(thinker)?) {
+fn next_move(
+    work: &mut crate::workshop::Work,
+    thinker: &dyn Thinker,
+    toolbox: &dyn Toolbox,
+    limits: &Limits,
+) -> Option<Move> {
+    let mut show = |answer: &str| show_words(answer, toolbox, limits);
+    if let Some(m) = model::read(&work.think(thinker, &mut show)?) {
         return Some(m);
     }
     work.add(RETRY);
-    model::read(&work.think(thinker)?)
+    model::read(&work.think(thinker, &mut show)?)
+}
+
+/// Shows the person what the model says so far (5.1b): only words meant for them, nothing after
+/// they stopped, and nothing with a link the warning belongs to – that comes with the answer.
+fn show_words(answer: &str, toolbox: &dyn Toolbox, limits: &Limits) {
+    let Some(words) = model::said_so_far(answer).filter(|w| w.len() <= MAX_SAYING) else {
+        return;
+    };
+    let warns = limits.check_links && crate::links::first_suspicious(&words).is_some();
+    if !warns && !toolbox.stopped() {
+        toolbox.note(&Progress::Saying(words));
+    }
 }
 
 /// Lets a model work on the request; `None` when the model did not keep to the form, also after
@@ -207,19 +243,14 @@ pub(crate) fn with_model(
     limits: &Limits,
 ) -> Option<(Text, Vec<Step>)> {
     let mut work = crate::workshop::Work::new(request, limits, MAX_STEPS);
-    let mut steps = Vec::new();
-    let mut last: Option<(Call, tools::Outcome)> = None;
-    // the markers of this request's data, and whether it read data from outside (P6.7); a
-    // request that itself comes from outside (a paired device, S-05) is so from the start
-    let nonce = untrusted::nonce();
-    let mut tainted = limits.from_outside;
+    let mut turn = Turn::new(limits);
     let mut taken = 0;
     while taken < work.budget {
         taken += 1;
         if toolbox.stopped() {
-            return Some((says("agent.stopped"), steps));
+            return Some((says("agent.stopped"), turn.steps));
         }
-        let Some(next) = next_move(&mut work, thinker) else {
+        let Some(next) = next_move(&mut work, thinker, toolbox, limits) else {
             // the model failed in the middle: what was done stays done and is told, and nothing
             // is done a second time by the smallest help
             let text = says(if toolbox.stopped() {
@@ -227,47 +258,94 @@ pub(crate) fn with_model(
             } else {
                 trouble_key(thinker.trouble())
             });
-            return (!steps.is_empty()).then_some((text, steps));
+            return (!turn.steps.is_empty()).then_some((text, turn.steps));
         };
         match next {
-            Move::Say(text) => return Some((checked(text, limits), steps)),
+            Move::Say(text) => {
+                return Some((sourced(text, limits, &turn.sources), turn.steps));
+            }
             // stopped while the model thought: what it wanted next is not done
-            Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
+            Move::Use(_) if toolbox.stopped() => {
+                return Some((says("agent.stopped"), turn.steps));
+            }
             // the workshop is opened by the work itself, not by a tool of the system
             Move::Use(call) if call.tool == "workshop" => {
                 let told = work.open(limits);
                 work.add(&told);
             }
-            Move::Use(mut call) => {
-                // after data from outside, a change is confirmed by the person first
-                call.tainted = tainted;
-                // A small model asks for the same thing again instead of answering: the
-                // result it already got is the answer, the tool is not used twice.
-                if let Some((_, (outcome, told))) =
-                    last.take_if(|(before, _)| before.same_as(&call))
-                {
-                    return Some((result_text(&call, outcome, told), steps));
+            Move::Use(call) => {
+                if let Some(text) = turn.use_tool(call, toolbox, limits, &mut work) {
+                    return Some((text, turn.steps));
                 }
-                let (outcome, told) = run(&call, toolbox, limits, &mut steps);
-                // some results are the whole answer, in the person's language (a part of
-                // the system that is not on this device): the model is not asked again
-                if let Some(key) = tools::fixed_answer(&told) {
-                    return Some((says(key), steps));
-                }
-                // what the tool told goes back only as data between this request's markers
-                let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
-                tainted |= untrusted::taints(source, &told);
-                let block = format!(
-                    "{source} -> {outcome:?}:\n{}\n{}",
-                    untrusted::wrap(&nonce, source, &told),
-                    work.next_ask()
-                );
-                work.add(&block);
-                last = Some((call, (outcome, told)));
             }
         }
     }
-    Some((says("agent.too_many_steps"), steps))
+    Some((says("agent.too_many_steps"), turn.steps))
+}
+
+/// What a request with a model has done so far.
+struct Turn {
+    /// The number of this request's data markers (P6.7).
+    nonce: String,
+    /// It read data from outside; a request that itself comes from outside (a paired device,
+    /// S-05) is so from the start.
+    tainted: bool,
+    /// The last use of a tool and its result.
+    last: Option<(Call, tools::Outcome)>,
+    /// What was looked at, for the answer's list of sources (5.3c).
+    sources: Sources,
+    steps: Vec<Step>,
+}
+
+impl Turn {
+    fn new(limits: &Limits) -> Self {
+        Self {
+            nonce: untrusted::nonce(),
+            tainted: limits.from_outside,
+            last: None,
+            sources: Sources::default(),
+            steps: Vec::new(),
+        }
+    }
+
+    /// Uses the tool the model asked for and adds what it told to `work`; the answer when the
+    /// request ends with it.
+    fn use_tool(
+        &mut self,
+        mut call: Call,
+        toolbox: &dyn Toolbox,
+        limits: &Limits,
+        work: &mut crate::workshop::Work,
+    ) -> Option<Text> {
+        // after data from outside, a change is confirmed by the person first
+        call.tainted = self.tainted;
+        // A small model asks for the same thing again instead of answering: the result it
+        // already got is the answer, the tool is not used twice.
+        let again = self.last.take_if(|(before, _)| before.same_as(&call));
+        if let Some((_, (outcome, told))) = again {
+            return Some(result_text(&call, outcome, told));
+        }
+        let (outcome, mut told) = run(&call, toolbox, limits, &mut self.steps);
+        if outcome == StepOutcome::Done {
+            told = self.sources.take(&call, told);
+        }
+        // some results are the whole answer, in the person's language (a part of the system
+        // that is not on this device): the model is not asked again
+        if let Some(key) = tools::fixed_answer(&told) {
+            return Some(says(key));
+        }
+        // what the tool told goes back only as data between this request's markers
+        let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
+        self.tainted |= untrusted::taints(source, &told);
+        let block = format!(
+            "{source} -> {outcome:?}:\n{}\n{}",
+            untrusted::wrap(&self.nonce, source, &told),
+            work.next_ask()
+        );
+        work.add(&block);
+        self.last = Some((call, (outcome, told)));
+        None
+    }
 }
 
 /// Answers one request with `brain`; what `limits` closes stays closed.
@@ -305,381 +383,8 @@ pub fn answer(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use std::cell::RefCell;
-    use ultar_bus::messages::agent::Area;
-
-    /// A model that answers from a script; a toolbox that notes what it was asked.
-    struct Script(RefCell<Vec<&'static str>>);
-    impl Thinker for Script {
-        fn think(&self, _: &str, _: &str) -> Option<String> {
-            let mut lines = self.0.borrow_mut();
-            (!lines.is_empty()).then(|| lines.remove(0).to_owned())
-        }
-    }
-    #[derive(Default)]
-    struct Notes(RefCell<Vec<Call>>);
-    impl Toolbox for Notes {
-        fn run(&self, call: &Call) -> tools::Outcome {
-            self.0.borrow_mut().push(call.clone());
-            (StepOutcome::Done, "ok".to_owned())
-        }
-        fn audit(&self, _: &crate::audit::Entry) -> bool {
-            true
-        }
-    }
-
-    fn open() -> Limits {
-        Limits::default()
-    }
-
-    fn script(lines: &[&'static str]) -> Script {
-        Script(RefCell::new(lines.to_vec()))
-    }
-
-    #[test]
-    fn without_a_model_a_fixed_command_works_and_anything_else_gets_the_help_text() {
-        let notes = Notes::default();
-        let a = answer("mute", Brain::Minimal, &script(&[]), &notes, &open());
-        assert_eq!((a.text.key.as_str(), a.steps.len()), ("agent.done", 1));
-        assert_eq!(notes.0.borrow()[0], Call::new("mute", &[("on", "true")]));
-        let b = answer(
-            "tell me a story",
-            Brain::Minimal,
-            &script(&[]),
-            &notes,
-            &open(),
-        );
-        assert_eq!(
-            (b.text.key.as_str(), b.steps.len()),
-            ("agent.minimal.help", 0)
-        );
-    }
-
-    #[test]
-    fn a_model_that_does_not_answer_is_not_called_missing() {
-        // the model is there but silent (still loading): not "there is no language model"
-        let notes = Notes::default();
-        let a = answer(
-            "tell me a story",
-            Brain::Local,
-            &script(&[]),
-            &notes,
-            &open(),
-        );
-        assert_eq!(
-            (a.text.key.as_str(), a.brain),
-            ("agent.model_silent", Brain::Minimal)
-        );
-        // a fixed command still works meanwhile
-        let b = answer("mute", Brain::Local, &script(&[]), &notes, &open());
-        assert_eq!(b.text.key, "agent.done");
-    }
-
-    /// 5.1e: each reason has its own sentence, in every language.
-    #[test]
-    fn why_the_model_did_not_answer_is_told() {
-        struct Broken(Trouble);
-        impl Thinker for Broken {
-            fn think(&self, _: &str, _: &str) -> Option<String> {
-                None
-            }
-            fn trouble(&self) -> Trouble {
-                self.0
-            }
-        }
-        let notes = Notes::default();
-        let mut keys = std::collections::BTreeSet::new();
-        for trouble in [
-            Trouble::Missing,
-            Trouble::Damaged,
-            Trouble::Memory,
-            Trouble::Resting,
-            Trouble::TooLong,
-            Trouble::Slow,
-            Trouble::Gone,
-            Trouble::Other,
-        ] {
-            let model = Broken(trouble);
-            let a = answer("a story", Brain::Local, &model, &notes, &open());
-            assert_eq!(a.brain, Brain::Minimal);
-            for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
-                let line = format!("{} = ", a.text.key);
-                assert!(
-                    catalogue.lines().any(|l| l.starts_with(&line)),
-                    "{lang} {line}"
-                );
-            }
-            keys.insert(a.text.key);
-        }
-        assert_eq!(keys.len(), 8);
-        // a fixed command still works meanwhile
-        let mute = answer(
-            "mute",
-            Brain::Local,
-            &Broken(Trouble::Gone),
-            &notes,
-            &open(),
-        );
-        assert_eq!(mute.text.key, "agent.done");
-    }
-
-    /// The model is gone after a step was done: the step is told, and the fixed command of the
-    /// same words does not run on top of it.
-    #[test]
-    fn a_model_that_fails_in_the_middle_does_nothing_twice() {
-        let notes = Notes::default();
-        let model = script(&["{\"tool\":\"mute\",\"args\":{\"on\":\"true\"}}"]);
-        let a = answer("mute", Brain::Local, &model, &notes, &open());
-        assert_eq!(
-            (a.steps.len(), a.text.key.as_str()),
-            (1, "agent.model_silent")
-        );
-        assert_eq!(notes.0.borrow().len(), 1, "muted once");
-    }
-
-    #[test]
-    fn a_model_uses_tools_step_by_step_and_then_answers() {
-        let notes = Notes::default();
-        let model = script(&[
-            "{\"tool\":\"wifi\",\"args\":{\"on\":true}}",
-            "{\"tool\":\"open_app\",\"args\":{\"app\":\"org.ultar.browser\"}}",
-            "{\"say\":\"Wi-Fi is on and the browser is open.\"}",
-        ]);
-        let a = answer("go online", Brain::Local, &model, &notes, &open());
-        assert_eq!(a.brain, Brain::Local);
-        assert_eq!(a.steps.len(), 2);
-        assert_eq!(a.text.key, "agent.says");
-        assert_eq!(notes.0.borrow().len(), 2);
-    }
-
-    /// An answer that cannot be read is asked for once more (nothing was done for it); a second
-    /// one that cannot be read gives the smallest help, and no tool was used.
-    #[test]
-    fn an_unreadable_answer_is_asked_for_once_more() {
-        let notes = Notes::default();
-        let model = script(&["{\"say\":\"Die Aufgabe ", "{\"say\":\"Erledigt.\"}"]);
-        let a = answer("Milch kaufen", Brain::Local, &model, &notes, &open());
-        assert_eq!((a.brain, a.text.key.as_str()), (Brain::Local, "agent.says"));
-        let model = script(&["nonsense", "still nonsense", "{\"say\":\"too late\"}"]);
-        let b = answer("Milch kaufen", Brain::Local, &model, &notes, &open());
-        assert_ne!(b.brain, Brain::Local);
-        assert!(notes.0.borrow().is_empty());
-    }
-
-    /// A part of the system that is not on this device: the person gets the catalogue's
-    /// text in their language at once, with and without a model.
-    #[test]
-    fn a_missing_office_suite_is_answered_with_a_translated_text() {
-        struct Away;
-        impl Toolbox for Away {
-            fn run(&self, _: &Call) -> tools::Outcome {
-                (StepOutcome::Failed, tools::OFFICE_AWAY.to_owned())
-            }
-            fn audit(&self, _: &crate::audit::Entry) -> bool {
-                true
-            }
-        }
-        let model = script(&[
-            "{\"tool\":\"office_read\",\"args\":{\"tool\":\"docx_get_text\",\"place\":\"files://documents/a.docx\"}}",
-            "{\"say\":\"Something went wrong.\"}",
-        ]);
-        let a = answer("read my letter", Brain::Local, &model, &Away, &open());
-        assert_eq!(a.text.key, "agent.office.unavailable");
-        assert!(a.text.args.is_empty());
-        assert_eq!(a.steps.len(), 1);
-        assert_eq!(a.steps[0].outcome, StepOutcome::Failed);
-        assert_eq!(a.steps[0].area, Area::Documents);
-        assert_eq!(model.0.borrow().len(), 1, "the model is not asked again");
-        // every language has the text
-        for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
-            for key in [
-                "agent.office.unavailable = ",
-                "agent.action.office_change = ",
-            ] {
-                assert!(
-                    catalogue.lines().any(|l| l.starts_with(key)),
-                    "{lang} {key}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn a_tool_the_model_invents_is_never_run() {
-        let notes = Notes::default();
-        let model = script(&[
-            "{\"tool\":\"format_disk\"}",
-            "{\"say\":\"I cannot do that.\"}",
-        ]);
-        let a = answer("wipe it", Brain::Local, &model, &notes, &open());
-        assert_eq!(a.steps[0].outcome, StepOutcome::NotAllowed);
-        assert!(notes.0.borrow().is_empty());
-    }
-
-    #[test]
-    fn a_model_that_fails_leaves_the_smallest_help() {
-        let notes = Notes::default();
-        let a = answer(
-            "mute",
-            Brain::Mesh("desk".into()),
-            &script(&["nonsense"]),
-            &notes,
-            &open(),
-        );
-        assert_eq!(
-            a.brain,
-            Brain::Minimal,
-            "the answer says where it really thought"
-        );
-        assert_eq!(a.text.key, "agent.done");
-        let gone = answer("mute", Brain::Local, &script(&[]), &notes, &open());
-        assert_eq!(gone.brain, Brain::Minimal);
-    }
-
-    #[test]
-    fn an_area_the_person_switched_off_is_closed_with_and_without_a_model() {
-        let notes = Notes::default();
-        let off = Limits {
-            off: vec![Area::Sound],
-            read_only: false,
-            ..Limits::default()
-        };
-        let fixed = answer("mute", Brain::Minimal, &script(&[]), &notes, &off);
-        assert_eq!(fixed.text.key, "agent.not_allowed");
-        let model = script(&[
-            "{\"tool\":\"set_volume\",\"args\":{\"percent\":30}}",
-            "{\"tool\":\"wifi\",\"args\":{\"on\":true}}",
-            "{\"say\":\"ok\"}",
-        ]);
-        let a = answer("quiet and online", Brain::Local, &model, &notes, &off);
-        let seen: Vec<_> = a.steps.iter().map(|s| (s.area, s.outcome)).collect();
-        assert_eq!(
-            seen,
-            [
-                (Area::Sound, StepOutcome::NotAllowed),
-                (Area::Network, StepOutcome::Done)
-            ]
-        );
-        assert_eq!(a.steps[0].detail, "30");
-        assert_eq!(notes.0.borrow().len(), 1, "only the allowed tool ran");
-        assert!(!model::system_prompt(&off).contains("set_volume"));
-        assert!(model::system_prompt(&open()).contains("setting_set"));
-        // "only look": nothing is changed, looking still works
-        let look = Limits {
-            off: Vec::new(),
-            read_only: true,
-            ..Limits::default()
-        };
-        let refused = answer("mute", Brain::Minimal, &script(&[]), &notes, &look);
-        assert_eq!(refused.text.key, "agent.act_off");
-        assert!(!model::system_prompt(&look).contains("- wifi("));
-        assert!(model::system_prompt(&look).contains("- network_status("));
-    }
-
-    #[test]
-    fn suspicious_links_are_warned_about_only_when_checking_is_on() {
-        const LINK: &str = "{\"say\":\"open http://203.0.113.7/login to continue\"}";
-        const GOOD: &str = "{\"say\":\"open https://example.com to continue\"}";
-        let notes = Notes::default();
-        let on = Limits {
-            check_links: true,
-            ..Limits::default()
-        };
-        let a = answer("what next?", Brain::Local, &script(&[LINK]), &notes, &on);
-        assert_eq!(a.text.key, "agent.says_checked");
-        assert_eq!(a.text.args.len(), 2);
-        assert!(matches!(&a.text.args[0], TextArg::Verbatim(t) if t.contains("203.0.113.7")));
-        assert!(matches!(&a.text.args[1], TextArg::Key(k) if k == "agent.link_warning"));
-        // Off (the person switched it): the words as they are.
-        let off = Limits {
-            check_links: false,
-            ..Limits::default()
-        };
-        let b = answer("what next?", Brain::Local, &script(&[LINK]), &notes, &off);
-        assert_eq!(b.text.key, "agent.says");
-        // A harmless link is not warned about.
-        let c = answer("what next?", Brain::Local, &script(&[GOOD]), &notes, &on);
-        assert_eq!(c.text.key, "agent.says");
-    }
-
-    #[test]
-    fn seeing_the_screen_is_closed_until_the_person_allowed_it() {
-        const SEE: &str = "{\"tool\":\"see_screen\"}";
-        const SAY: &str = "{\"say\":\"ok\"}";
-        let notes = Notes::default();
-        let a = answer(
-            "what is on my screen?",
-            Brain::Local,
-            &script(&[SEE, SAY]),
-            &notes,
-            &Limits::default(),
-        );
-        assert_eq!(a.steps[0].outcome, StepOutcome::NotAllowed);
-        assert!(notes.0.borrow().is_empty());
-        let on = Limits {
-            see_screen: true,
-            ..Limits::default()
-        };
-        let b = answer(
-            "what is on my screen?",
-            Brain::Local,
-            &script(&[SEE, SAY]),
-            &notes,
-            &on,
-        );
-        assert_eq!(b.steps[0].outcome, StepOutcome::Done);
-        assert_eq!(notes.0.borrow()[0].tool, "see_screen");
-    }
-
-    /// A toolbox the person stops after its first tool.
-    #[derive(Default)]
-    struct StopsAfterOne(RefCell<Vec<Call>>);
-    impl Toolbox for StopsAfterOne {
-        fn run(&self, call: &Call) -> tools::Outcome {
-            self.0.borrow_mut().push(call.clone());
-            (StepOutcome::Done, "ok".to_owned())
-        }
-        fn stopped(&self) -> bool {
-            !self.0.borrow().is_empty()
-        }
-        fn audit(&self, _: &crate::audit::Entry) -> bool {
-            true
-        }
-    }
-
-    #[test]
-    fn after_stop_no_further_tool_is_used() {
-        let tools = StopsAfterOne::default();
-        let model = script(&["{\"tool\":\"devices\"}"; 5]);
-        let a = answer("go on", Brain::Local, &model, &tools, &open());
-        assert_eq!(a.text.key, "agent.stopped");
-        assert_eq!((a.steps.len(), tools.0.borrow().len()), (1, 1));
-    }
-
-    #[test]
-    fn a_model_that_never_stops_is_stopped() {
-        let notes = Notes::default();
-        let model = script(&["{\"tool\":\"devices\"}", "{\"tool\":\"battery\"}"].repeat(10));
-        let a = answer("loop", Brain::Local, &model, &notes, &open());
-        assert_eq!(a.steps.len(), MAX_STEPS);
-        assert_eq!(a.text.key, "agent.too_many_steps");
-    }
-
-    #[test]
-    fn a_model_that_asks_for_the_same_again_gets_the_result_as_the_answer() {
-        let notes = Notes::default();
-        let model = script(&["{\"tool\":\"wifi\",\"args\":{\"on\":\"true\"}}"; 6]);
-        let a = answer("wifi on", Brain::Local, &model, &notes, &open());
-        assert_eq!((a.steps.len(), a.text.key.as_str()), (1, "agent.done"));
-        assert_eq!(notes.0.borrow().len(), 1);
-        // a tool that reads: what it read is the answer
-        let model = script(&["{\"tool\":\"devices\"}"; 6]);
-        let b = answer("devices", Brain::Local, &model, &Notes::default(), &open());
-        assert_eq!((b.steps.len(), b.text.key.as_str()), (1, "agent.says"));
-    }
-}
+#[path = "session_tests.rs"]
+mod tests;
 
 #[cfg(test)]
 #[path = "session_injection_tests.rs"]

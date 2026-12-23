@@ -37,6 +37,7 @@ bus         = [
     "launcher.list",
     "launcher.start",
     "launcher.install",
+    "launcher.install_cancel", # cancelled while the launcher checks or unpacks
     "launcher.uninstall",
     "launcher.free_items",
     "launcher.free",

@@ -92,6 +92,7 @@ fn serve_launcher(world: &World, seen: &Arc<Seen>, starts: &Starts, installed: b
                 .arg("--token-file")
                 .arg(&token)
                 .env("ULTAR_AREAS", dir.join("areas"))
+                .env("ULTAR_APP_DATA", dir.join("app-data"))
                 .stdin(Stdio::null());
             let daemon = Daemon(command.spawn().unwrap());
             seen.office.lock().unwrap().push(daemon);
@@ -131,6 +132,7 @@ fn bench(tag: &str, installed: bool) -> Bench {
     ];
     let world = World::new(tag, &format!("{SHIPPED}{STAND_IN}"), &ids);
     fill(&world.dir.join("areas/documents"));
+    std::fs::create_dir_all(world.dir.join("app-data")).unwrap();
     std::fs::write(world.dir.join("secret.pdf"), "secret").unwrap();
     let link = world.dir.join("areas/documents/link.pdf");
     std::os::unix::fs::symlink(world.dir.join("secret.pdf"), link).unwrap();
@@ -154,6 +156,7 @@ fn bench(tag: &str, installed: bool) -> Bench {
         "--state",
         kept.to_str().unwrap(),
     ];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     latest::<Reach>(&world.client("app.settings"), |r| r.acts);
     Bench {
@@ -355,4 +358,35 @@ fn without_the_app_the_answer_is_clear_and_nobody_is_asked() {
     let add = [("place", "files://documents/a.xlsx"), ("name", "x")];
     assert_eq!(outcome(&b, "sheet_add", &add), StepOutcome::Failed);
     assert!(asked(&b).is_empty());
+}
+
+/// OFFEN-PLAN 5.3c: a question about "my papers" is answered from all documents, and the answer
+/// ends with the document and the page it comes from – made by the helper, not by the model.
+#[test]
+fn an_answer_from_the_persons_documents_names_its_source() {
+    let b = bench("doc-apps-find", true);
+    let ask_with = |say: &str| {
+        let script = vec![
+            step("find_documents", &[("words", "secret 3")]),
+            serde_json::json!({ "say": say }).to_string(),
+        ];
+        *b.seen.script.lock().unwrap() = script;
+        office_bench::call(&b.shell, &Ask::new("where is the secret?")).unwrap()
+    };
+    // every page has "secret", only the last one the 3: it is the first passage
+    let find = [("words", "secret 3")];
+    assert_eq!(outcome(&b, "find_documents", &find), StepOutcome::Done);
+    assert!(told(&b).contains("three%20pages.pdf · 3"), "{}", told(&b));
+    let answer = ask_with("It is on the last page [1].");
+    assert_eq!(answer.text.key, "agent.says_sources");
+    let words = TextArg::Verbatim("It is on the last page [1].".into());
+    let key = TextArg::Key("agent.sources".into());
+    let source = TextArg::Verbatim("[1] three pages.pdf · 3".into());
+    assert_eq!(answer.text.args, [words, key, source]);
+    // no number, or one that does not exist: what was looked at is said, nothing is invented
+    let vague = ask_with("Somewhere [7].");
+    assert_eq!(vague.text.args[1], TextArg::Key("agent.looked".into()));
+    assert!(asked(&b).is_empty(), "looking asks nobody");
+    let kept = std::fs::read_to_string(b.world.dir.join("app-data/library.json")).unwrap();
+    assert!(!kept.contains("link.pdf") && !kept.contains("Verbatim"));
 }

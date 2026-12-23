@@ -1,11 +1,12 @@
 //! The document: the office library's [`Buffer`] with an index of line starts (the view asks
 //! for single lines), its file, and saving through a temporary file and a rename.
 
-use std::io::Write;
+use crate::colors::Colors;
 use std::path::{Path, PathBuf};
 use ultar_office::code::Buffer;
 use ultar_office::stamp::{self, Stamp};
 use ultar_textview::{Pos, Source};
+use ultar_ui::tokens::ColorRole;
 
 /// Largest file opened (bigger files stay closed with a message).
 pub const MAX_BYTES: u64 = 8 * 1024 * 1024;
@@ -68,6 +69,10 @@ pub struct Doc {
     /// How the file looked when it was read or last saved here (a change from outside is
     /// asked about before saving over it).
     stamp: Option<Stamp>,
+    /// Counts every change of the text (what the recovery copy holds).
+    revision: u64,
+    /// The colours of the text by the file's kind.
+    colors: Colors,
 }
 
 impl Source for Doc {
@@ -83,6 +88,9 @@ impl Source for Doc {
             .get(i + 1)
             .map_or(self.buffer.text.len(), |next| next - 1);
         self.buffer.text.get(start..end).unwrap_or("")
+    }
+    fn colors(&self, i: usize) -> Vec<(usize, usize, ColorRole)> {
+        self.colors.of(self, i)
     }
 }
 
@@ -100,6 +108,8 @@ impl Doc {
             label: None,
             kept: None,
             stamp: None,
+            revision: 0,
+            colors: Colors::default(),
         };
         d.reindex();
         d
@@ -135,11 +145,29 @@ impl Doc {
 
     /// Rebuilds the line index (after every change of the text).
     pub fn reindex(&mut self) {
+        self.revision += 1;
         self.starts.clear();
         self.starts.push(0);
         let text = &self.buffer.text;
         self.starts
             .extend(text.match_indices('\n').map(|(i, _)| i + 1));
+        self.colors.reset(self.name().as_deref(), text.len());
+    }
+
+    /// The state of the text: another number after every change.
+    pub fn revision(&self) -> u64 {
+        self.revision
+    }
+
+    /// Puts the text of a recovery copy into the document, unsaved and as one undo step
+    /// (undo shows the file's own text). `name`: what a document without a path was called.
+    pub fn restore(&mut self, text: &str, name: Option<&str>) {
+        self.buffer.set_text(text);
+        self.buffer.dirty = true;
+        if self.path.is_none() {
+            self.label = name.map(str::to_owned);
+        }
+        self.reindex();
     }
 
     /// The caret as line and byte in the line.
@@ -228,14 +256,15 @@ impl Doc {
         self.label = None;
         self.buffer.dirty = false;
         self.stamp = Stamp::of_path(path);
+        self.named();
         Ok(())
     }
 }
 
 impl Doc {
-    /// `true` when saving needs no question: the document has a file.
+    /// `true` when saving needs no question: the document has a file that can be written.
     pub fn has_place(&self) -> bool {
-        self.path.is_some() || self.kept.is_some()
+        self.path.is_some() || self.kept.as_ref().is_some_and(|k| !k.read_only())
     }
 
     /// Reads a document from the open `file` the person chose in the picker. The editor
@@ -246,6 +275,7 @@ impl Doc {
             .ok_or(DocError::TooBig)?;
         let mut doc = Doc::from_buffer(Buffer::from_bytes(&bytes), None);
         doc.label = Some(name.to_owned());
+        doc.named();
         Ok(doc)
     }
 
@@ -293,7 +323,14 @@ impl Doc {
         self.stamp = Stamp::of_file(kept.file());
         self.kept = Some(kept);
         self.buffer.dirty = false;
+        self.named();
         Ok(())
+    }
+
+    /// The document has another name: its ending says how the text is coloured.
+    fn named(&mut self) {
+        self.colors
+            .reset(self.name().as_deref(), self.buffer.text.len());
     }
 }
 
@@ -304,24 +341,7 @@ impl Default for Doc {
 }
 
 fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), DocError> {
-    let name = path
-        .file_name()
-        .ok_or(DocError::BadName)?
-        .to_string_lossy()
-        .into_owned();
-    let part = path.with_file_name(format!(".{name}.part"));
-    let written = std::fs::File::create(&part).and_then(|mut f| {
-        f.write_all(bytes)?;
-        f.sync_all()
-    });
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&part);
-        return Err(DocError::of(&e));
-    }
-    std::fs::rename(&part, path).map_err(|e| {
-        let _ = std::fs::remove_file(&part);
-        DocError::of(&e)
-    })
+    ultar_office::replace::replace(path, bytes).map_err(|e| DocError::of(&e))
 }
 
 #[cfg(test)]

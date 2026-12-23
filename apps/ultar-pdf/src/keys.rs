@@ -53,7 +53,8 @@ pub enum Effect {
 pub struct Context {
     /// The search bar is open.
     pub searching: bool,
-    /// A text field has the keyboard (the page number, the search): its own keys stay its own.
+    /// A text field (the page number, the search) or a dialog has the keyboard: its own keys
+    /// stay its own.
     pub typing: bool,
 }
 

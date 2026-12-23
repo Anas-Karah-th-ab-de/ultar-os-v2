@@ -8,7 +8,7 @@ use ultar_bus::messages::agent::{Brain, Card, CardState, Progress, StepOutcome};
 use ultar_bus::messages::audio::{AudioOutcome, SetMute, SetVolume};
 use ultar_bus::messages::launcher::{launcher_id, List, Role, Start};
 use ultar_bus::messages::launcher::{FileOfferArm, PickTicket, PICK_CALL_SECONDS};
-use ultar_bus::messages::llm::{Complete, Completion, Trouble};
+use ultar_bus::messages::llm::{Complete, CompleteStream, Completion, Piece, Trouble};
 use ultar_bus::messages::llm_cloud::CloudComplete;
 use ultar_bus::messages::mesh::{HandoffSend, MeshState, SendFile, SendOutcome};
 use ultar_bus::messages::mesh_model::Think;
@@ -16,7 +16,7 @@ use ultar_bus::messages::mesh_remote::Act;
 use ultar_bus::messages::net::{NetOutcome, SetWifi};
 use ultar_bus::messages::power::{ActionOutcome, PowerOff, Restart};
 use ultar_bus::messages::sysdialog::{self, ActionSubject, AuthResult, Authenticate, Grant};
-use ultar_bus::{BusError, Client, ErrorCode, Text, TextArg};
+use ultar_bus::{BusError, Client, ErrorCode, Text, TextArg, TypedSubscription};
 
 pub(crate) const CALL_TIME: Duration = Duration::from_secs(5);
 /// How long another device's helper may take.
@@ -310,6 +310,9 @@ impl BusTools<'_> {
         if let Some(refused) = self.docs_before_dialog(tool.name, call) {
             return Err(refused);
         }
+        if let Some(why) = crate::toolbox_find::refused(tool.name, call) {
+            return Err(done(false, why));
+        }
         if let Some(why) = self.memory_refuses(tool.name, call) {
             return Err(done(false, why));
         }
@@ -383,6 +386,17 @@ impl Toolbox for BusTools<'_> {
     }
 }
 
+/// How long the helper waits for the next words before it looks whether the answer is there.
+const PIECE_WAIT: Duration = Duration::from_millis(40);
+
+/// A number for one answer that no other caller of the model is likely to use.
+fn next_stream() -> u64 {
+    static NEXT: std::sync::OnceLock<std::sync::atomic::AtomicU64> = std::sync::OnceLock::new();
+    let first = || u64::from_str_radix(&crate::untrusted::nonce(), 16).unwrap_or_default();
+    let next = NEXT.get_or_init(|| first().into());
+    next.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+}
+
 /// The model on the bus: this device's, or a paired device's through the mesh.
 pub struct BusThinker<'a> {
     /// The helper's connection.
@@ -391,6 +405,8 @@ pub struct BusThinker<'a> {
     pub brain: Brain,
     /// Why the last answer did not come.
     trouble: std::cell::Cell<Trouble>,
+    /// The words of answers being written (`llm.piece`), followed from the first one on.
+    pieces: std::cell::OnceCell<Option<TypedSubscription<Piece>>>,
 }
 
 impl BusTools<'_> {
@@ -405,7 +421,8 @@ impl BusTools<'_> {
             .or_else(|| self.run_store(name, call))
             .or_else(|| self.run_appbuilder(name, call))
             .or_else(|| self.run_codewerk(name, call))
-            .or_else(|| self.run_docs(name, call));
+            .or_else(|| self.run_docs(name, call))
+            .or_else(|| self.run_find(name, call));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))
     }
 
@@ -451,6 +468,30 @@ impl Thinker for BusThinker<'_> {
         self.ask(system, prompt, WORKSHOP_TOKENS, WORKSHOP_THINK_TIME)
     }
 
+    fn think_shown(
+        &self,
+        system: &str,
+        prompt: &str,
+        long: bool,
+        show: &mut dyn FnMut(&str),
+    ) -> Option<String> {
+        let (max_tokens, wait) = if long {
+            (WORKSHOP_TOKENS, WORKSHOP_THINK_TIME)
+        } else {
+            (MAX_TOKENS, THINK_TIME)
+        };
+        if self.brain != Brain::Local {
+            return self.ask(system, prompt, max_tokens, wait);
+        }
+        let ask = CompleteStream {
+            system: system.to_owned(),
+            prompt: prompt.to_owned(),
+            max_tokens,
+            stream: next_stream(),
+        };
+        self.heard(self.streamed(&ask, wait, show))
+    }
+
     fn trouble(&self) -> Trouble {
         self.trouble.get()
     }
@@ -463,7 +504,50 @@ impl<'a> BusThinker<'a> {
             client,
             brain,
             trouble: Default::default(),
+            pieces: Default::default(),
         }
+    }
+
+    /// Asks this device's model and shows its words while it writes. The answer is the reply of
+    /// the call; a piece that is missing only ends the showing.
+    fn streamed(
+        &self,
+        ask: &CompleteStream,
+        wait: Duration,
+        show: &mut dyn FnMut(&str),
+    ) -> Result<Completion, BusError> {
+        let client = self.client;
+        let pieces = self.pieces.get_or_init(|| client.subscribe().ok());
+        let Some(pieces) = pieces else {
+            return client.call(ask, wait);
+        };
+        std::thread::scope(|scope| {
+            let call = std::thread::Builder::new()
+                .name("think".into())
+                .spawn_scoped(scope, || client.call(ask, wait));
+            let Ok(call) = call else {
+                return client.call(ask, wait);
+            };
+            let (mut words, mut next, mut whole) = (String::new(), 0, true);
+            while !call.is_finished() {
+                match pieces.recv_timeout(PIECE_WAIT) {
+                    Ok(piece) if piece.stream != ask.stream => {}
+                    Ok(piece) if whole && piece.seq == next => {
+                        next += 1;
+                        words.push_str(&piece.text);
+                        show(&words);
+                    }
+                    Err(BusError::Timeout) => {}
+                    // one is missing, or the bus is going
+                    Ok(_) => whole = false,
+                    Err(_) => {
+                        whole = false;
+                        std::thread::sleep(PIECE_WAIT);
+                    }
+                }
+            }
+            call.join().unwrap_or(Err(BusError::Closed))
+        })
     }
 
     /// The model's words, or none – then why is kept for the person.

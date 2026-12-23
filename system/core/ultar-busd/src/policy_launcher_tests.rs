@@ -11,7 +11,7 @@ use ultar_bus::{Identity, Pattern};
 fn only_the_store_frees_through_the_launcher_and_follows_an_installation() {
     let policy = policy();
     let store = id("app.store");
-    for method in ["free_items", "free"] {
+    for method in ["free_items", "free", "install_cancel"] {
         assert!(policy.may_call(&store, "launcher", method), "{method}");
         for other in ["system.shell", "app.settings", "app.files"] {
             assert!(!policy.may_call(&id(other), "launcher", method), "{other}");

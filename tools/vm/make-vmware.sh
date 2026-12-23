@@ -116,6 +116,8 @@ fi
 KERNEL=kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi
 # the kernel of the image and of the system update: never the laboratory's (feature ferntest, OFFEN-PLAN 7.1b)
 [ -n "$TREE_ONLY" ] || FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$KERNEL" || fail "kernel built with ferntest"
+# ... and never the kernel of the test image with its console (feature konsole, OFFEN-PLAN 3.7c)
+[ -n "$TREE_ONLY" ] || bash tools/release/check-kern-konsole.sh "$KERNEL" || fail "kernel built with the console"
 if [ -z "$TREE_ONLY" ] && [ -n "${INSTALLER_IMG:-}" ] && [ "${LABOR:-0}" != 1 ]; then
   VERITY_LABOR=0 bash tools/release/check-kern-verity.sh "$KERNEL" || fail "kernel built with verity-labor"
   # no GPL-2.0 code in a kernel that is given to others (DisplayLink driver, cargo feature displaylink)

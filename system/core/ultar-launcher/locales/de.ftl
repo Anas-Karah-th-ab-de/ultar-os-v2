@@ -1,0 +1,20 @@
+# ultar-launcher: lines for a person at a console (Arabic is the reference)
+ulaunch.usage = Aufruf:
+ulaunch.bad_arguments = Ungültige Angaben.
+ulaunch.bus_failed = Der App-Starter ist nicht erreichbar:
+ulaunch.not_permitted = Das ist dir nicht erlaubt.
+ulaunch.unknown_app = Es ist keine App dieses Namens installiert.
+ulaunch.not_declared = Das Manifest der App gibt das nicht an.
+ulaunch.not_grantable = Dieses Recht kann dieser Art von App nicht gegeben werden.
+ulaunch.not_granted = Ein nötiges Recht ist nicht erteilt.
+ulaunch.package_refused = Das Paket wurde abgelehnt (Signatur, Manifest oder widerrufener Schlüssel).
+ulaunch.platform = Dem Kern fehlt eine Abschottung; die App wurde nicht gestartet.
+ulaunch.limit = Eine Grenze ist erreicht.
+ulaunch.start_failed = Die App konnte nicht gestartet werden.
+ulaunch.busy = Die App wird gerade beendet oder entfernt; später erneut versuchen.
+ulaunch.no_open = Die App läuft und kann noch keine weitere Adresse öffnen.
+ulaunch.no_space = Auf dem Gerät ist nicht genug Platz frei; nichts wurde installiert.
+ulaunch.refused = Abgelehnt:
+ulaunch.done = Erledigt:
+ulaunch.list_header = App	Nutzer	Profil	Version	Rolle	Zustand	PID	Neustarts	letztes Ende
+ulaunch.daemon_failed = Der App-Starter konnte nicht starten:

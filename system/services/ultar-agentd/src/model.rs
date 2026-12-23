@@ -20,6 +20,22 @@ pub trait Thinker {
         self.think(system, prompt)
     }
 
+    /// The same, and `show` gets what the model wrote so far, from its start, each time more of it
+    /// is there (OFFEN-PLAN 5.1b) – where the model tells it; elsewhere `show` is never called.
+    fn think_shown(
+        &self,
+        system: &str,
+        prompt: &str,
+        long: bool,
+        _show: &mut dyn FnMut(&str),
+    ) -> Option<String> {
+        if long {
+            self.think_long(system, prompt)
+        } else {
+            self.think(system, prompt)
+        }
+    }
+
     /// Why the last answer did not come, as far as it is known (5.1e): the person reads a
     /// sentence for it.
     fn trouble(&self) -> Trouble {
@@ -176,6 +192,39 @@ pub fn read(answer: &str) -> Option<Move> {
     short_form(&object).map(Move::Use)
 }
 
+/// What an answer that is still being written says to the person so far: the text of
+/// `{"say":"…` up to where it goes. `None`: it says nothing (yet) – it names a tool, it thinks
+/// aloud, or the form is not to be seen yet. Only for showing; what counts is [`read`].
+pub fn said_so_far(answer: &str) -> Option<String> {
+    let answer = answer.rsplit("</think>").next()?;
+    if answer.contains("<think>") {
+        return None;
+    }
+    let rest = answer[answer.find('{')? + 1..].trim_start();
+    let rest = rest.strip_prefix("\"say\"")?.trim_start();
+    let rest = rest.strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    // up to the closing quote, or as far as whole characters and escapes go
+    let mut end = 0;
+    let mut escape = 0;
+    for (at, c) in rest.char_indices() {
+        match (escape, c) {
+            (0, '"') => break,
+            (0, '\\') => escape = 1,
+            (0, _) => end = at + c.len_utf8(),
+            (1, 'u') => escape = 5,
+            (1 | 2, _) => {
+                escape = 0;
+                end = at + c.len_utf8();
+            }
+            _ => escape -= 1,
+        }
+    }
+    let read = |text: &str| serde_json::from_str::<String>(&format!("\"{text}\"")).ok();
+    // (a surrogate pair of which only the first half is there is left out)
+    let said = read(&rest[..end]).or_else(|| read(rest[..end].rsplit_once("\\u")?.0))?;
+    (!said.trim().is_empty()).then_some(said)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -211,6 +260,35 @@ mod tests {
         let on = read("{\"tool\":\"wifi\",\"args\":{\"on\":true}}").unwrap();
         assert_eq!(on, Move::Use(Call::new("wifi", &[("on", "true")])));
         assert_eq!(read("{\"say\":\"done\"}"), Some(Move::Say("done".into())));
+    }
+
+    /// 5.1b: whatever is there of an answer, the person sees a beginning of what it says – never
+    /// half an escape, never a tool's arguments.
+    #[test]
+    fn the_words_so_far_are_read_from_an_unfinished_answer() {
+        let say = "Zeile\n„مرحبا“ \"x\" \\ 🙂 Ende";
+        let whole = serde_json::json!({ "say": say }).to_string();
+        let escaped = "{ \"say\" : \"a\\u0041\\ud83d\\ude42b\"}";
+        for (answer, says) in [(whole.as_str(), say), (escaped, "aA🙂b")] {
+            let mut last = String::new();
+            for (at, _) in answer.char_indices() {
+                let now = said_so_far(&answer[..at]).unwrap_or_default();
+                assert!(says.starts_with(&now), "{now:?} of {answer:?}");
+                assert!(now.len() >= last.len(), "{now:?} after {last:?}");
+                last = now;
+            }
+            assert_eq!(said_so_far(answer).as_deref(), Some(says));
+        }
+        for none in [
+            "",
+            "{\"sa",
+            "{\"say\":",
+            "{\"say\":\" ",
+            "{\"tool\":\"doc_insert\",\"args\":{\"say\":\"x",
+            "<think>{\"say\":\"no\"",
+        ] {
+            assert_eq!(said_so_far(none), None, "{none}");
+        }
     }
 
     /// Thinking aloud before the answer (a model whose thinking cannot be switched off): only

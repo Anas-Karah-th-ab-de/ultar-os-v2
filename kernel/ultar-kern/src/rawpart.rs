@@ -220,6 +220,11 @@ pub fn boot_disk() -> Option<usize> {
     *BOOT_DISK.lock()
 }
 
+/// Installer mode: `disk` is the medium or one of the disks offered to the installer.
+pub fn offered(disk: usize) -> bool {
+    INSTALLER.lock().as_ref().is_some_and(|(m, t)| *m == disk || t.iter().any(|(_, p)| p.disk == disk))
+}
+
 /// Disk, first sector and size in sectors of the A/B partition `name` (for mounting the slot's system).
 pub fn locate_sized(name: &str) -> Option<(usize, u64, u64)> {
     PARTS.lock().iter().find(|p| p.name == name).map(|p| (p.disk, p.first, p.sectors))

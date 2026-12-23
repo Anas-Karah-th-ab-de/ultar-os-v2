@@ -1,0 +1,20 @@
+# ultar-launcher: lines for a person at a console (Arabic is the reference)
+ulaunch.usage = طريقة الاستخدام:
+ulaunch.bad_arguments = خيارات غير صحيحة.
+ulaunch.bus_failed = تعذّر الوصول إلى مشغّل التطبيقات:
+ulaunch.not_permitted = غير مسموح لك بهذا.
+ulaunch.unknown_app = لا يوجد تطبيق مثبّت بهذا الاسم.
+ulaunch.not_declared = لم يطلب التطبيق هذا في بيانه.
+ulaunch.not_grantable = لا يمكن منح هذه الصلاحية لهذا النوع من التطبيقات.
+ulaunch.not_granted = صلاحية لازمة لم تُمنح بعد.
+ulaunch.package_refused = رُفضت الحزمة (التوقيع أو البيان أو مفتاح ملغى).
+ulaunch.platform = النواة تفتقد ميزة عزل لازمة، فلم يُشغَّل التطبيق.
+ulaunch.limit = تم بلوغ الحد الأقصى.
+ulaunch.start_failed = تعذّر تشغيل التطبيق.
+ulaunch.busy = التطبيق مشغول بالإيقاف أو الإزالة؛ أعد المحاولة لاحقًا.
+ulaunch.no_open = التطبيق يعمل ولا يستطيع بعدُ فتح عنوان جديد.
+ulaunch.no_space = لا توجد مساحة كافية على الجهاز؛ لم يُثبَّت شيء.
+ulaunch.refused = رُفض الطلب:
+ulaunch.done = تم:
+ulaunch.list_header = التطبيق	المستخدم	الملف الشخصي	الإصدار	الدور	الحالة	المعرّف	إعادات التشغيل	آخر نهاية
+ulaunch.daemon_failed = تعذّر بدء مشغّل التطبيقات:

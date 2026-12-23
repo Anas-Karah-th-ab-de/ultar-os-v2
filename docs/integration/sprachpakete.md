@@ -1,6 +1,6 @@
 # Sprachpakete (neue Sprache ohne Neubau)
 
-Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 05.12.2026 · geprüft gegen `main` e1545925 (nur die Form; Inhalt vom 04.12.2026) · Beleg: Linux (Tests von `ultar-i18n`, `test_langs.rs`)
+Stand: 23.12.2026 (Zweig `offen/prod-apps2`: Bedienzeilen, Schrift-Rückfall, Einstellungen; Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 05.12.2026 · geprüft gegen `main` e1545925 (nur die Form; Inhalt vom 04.12.2026) · Beleg: Linux (Tests von `ultar-i18n`, `test_langs.rs`)
 
 ## Zweck
 
@@ -52,9 +52,10 @@ entfernte Pakete): `ultar-settingsd` bietet `region.language` (Typ `ValueType::L
 gerade installierten Sprachen an und prüft geschriebene Werte dagegen. Entfernt man das aktive Paket, fällt
 die Oberfläche auf Englisch, dann Arabisch zurück (`Translator::reload`, `Lang::or_fallback`). Seit 21.12.2026 meldet
 der Starter jedes installierte oder entfernte Paket auf dem Thema `launcher.locales` (`LocalesChanged{tag, installed}`,
-nur `system.launcher` darf es senden, die Hülle `system.shell` hört zu): die Hülle liest dann die Pakete neu
+nur `system.launcher` darf es senden, die Hülle `system.shell` und die Einstellungen `app.settings` hören zu): die Hülle liest dann die Pakete neu
 (`registry::rescan`) und wechselt sofort, wenn das Paket der gezeigten Sprache fort ist – nicht erst beim nächsten
-Lesen der Sprache.
+Lesen der Sprache. Das Fenster der Einstellungen folgt seit 23.12.2026 ebenso (`App::follow_packs`): Liste neu, Englisch
+ohne Paket, und die gespeicherte Sprache wieder, sobald ihr Paket zurück ist.
 
 ### Signatur
 
@@ -71,7 +72,10 @@ Schriftpaket: Ordner `<Wurzel>/<Schrift>/` (ISO 15924, z. B. `Hebr`) mit bis zu 
 statisch) und der Lizenz. Wurzeln: `/data/ultar/fonts` (Store/USB, Paketart `font`, `ultar_pkg::FONT_DIR`),
 `/usr/share/ultar/fonts` (Abbild), in Debug-Bauten `assets/fonts/packs`. Die Sprache nennt nur ihre Schrift
 (`script` in `lang.toml`); das Toolkit lädt beim ersten Text dieser Sprache das Paket
-(`TextEngine::ensure_script`) und hängt seine Schnitte hinten an die Rückfallkette (nächstes Gewicht).
+(`TextEngine::ensure_script`) und hängt seine Schnitte hinten an die Rückfallkette (nächstes Gewicht). Seit 23.12.2026
+lädt auch **Text einer anderen Schrift als der der Sprache** deren installiertes Paket (ein hebräischer Name in einer
+arabischen Liste, `font_packs::scripts_of`: Zeichen → Paketnamen; drei Plätze bleiben für die eigene Sprache frei). Ohne
+Paket steht weiter das Fehlzeichen. Emoji heißen `Zsye` (einfarbig in der Textfarbe); ein solches Paket liegt nicht bei.
 Mitgeliefert im Quellbaum: `assets/fonts/packs/Hebr` (Noto Sans Hebrew 3.001, OFL 1.1, Herkunft in `SOURCES.md`).
 
 ### Store
@@ -105,6 +109,9 @@ weist Herabstufungen ab und entpackt nach `[paths] locales_root`. Die Sprache st
   (`ultar-bus-agent.ftl`), `…::foreign::PART` (`ultar-bus-foreign.ftl`); Ordner `<crate>/locales/<unter>/`
   werden als Teil `<paket>-<unter>` gepackt. Markentexte kommen für Paketsprachen aus `ultar-brand.ftl`
   (nur der Kern baut Deutsch mit dem Feature `de` ein).
+* Bedienzeilen der Kernprogramme (`ultar-busd`, `uinit`, `ulaunch`, `ultar-logd`/`ulog`) sind seit 23.12.2026 Teile wie
+  alle anderen (`ultar-bus-busd`, `ultar-init`, `ultar-launcher`, `ultar-logd`; `ultar_bus::msg::operator_text`, Schlüssel
+  im Aufzählungstyp des Programms): Arabisch und Englisch eingebaut, Deutsch und jede weitere Sprache aus dem Paket.
 * Hülle → Compositor: `Request::ConfigureLook` trägt einen geprüften BCP-47-Tag (`LookLang`, höchstens 35
   Zeichen); der Compositor nimmt die installierte Sprache oder Englisch. Seine Bedienzeilen stehen in
   `platform/ultar-compositor/locales`.
@@ -144,7 +151,7 @@ Menüs, Sperr-/Anmeldebildschirm, Systemdialoge; 1024×640 und 1440×900) laufen
 
 ## Offen
 
-- siehe OFFEN-PLAN 1.10 – Ereignis „Sprachpakete geändert“, eigene Tabellen in `ultar_bus::msg`.
+- siehe OFFEN-PLAN 1.10 (Lauf in QEMU/am Gerät), 1.5 (Emoji-Schriftpaket).
 
 ## Verlauf
 
@@ -153,3 +160,5 @@ Menüs, Sperr-/Anmeldebildschirm, Systemdialoge; 1024×640 und 1440×900) laufen
 - 21.12.2026 (FN-11, Zweig `offen/fn11-apps`): Thema `launcher.locales`, die Hülle folgt ihm (OFFEN-PLAN 1.10); Linux:
   `ultar-launcher` `tests/locale_packs.rs` `a_pack_that_comes_or_goes_is_told_on_the_bus` (Gegenprobe: ein abgelehntes
   Paket meldet nichts), `ultar-desktop` `a_removed_language_pack_falls_back_at_once`.
+- 23.12.2026 (Zweig `offen/prod-apps2`): Bedienzeilen als Katalogteile, Einstellungen folgen `launcher.locales`
+  (`ultar-settings` `tests/locale_packs.rs`), Text jeder Schrift lädt ihr Paket (`ultar-ui` `tests/font_packs.rs`).

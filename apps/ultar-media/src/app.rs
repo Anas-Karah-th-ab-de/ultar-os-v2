@@ -2,7 +2,7 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
-use crate::app_state::{Asking, Listing, Sound};
+use crate::app_state::{Asking, Inside, Listing, Sound};
 use crate::files;
 use crate::frame;
 use std::path::PathBuf;
@@ -107,6 +107,8 @@ pub struct MediaApp {
     /// What can be chosen in the subtitle menu, and what is shown (`None`: off).
     pub(crate) tracks: Vec<crate::files::SubTrack>,
     pub(crate) track: Option<usize>,
+    /// The search for the text tracks inside a Matroska file, while it runs.
+    inside: Option<Inside>,
     /// The play list and the saved lists of the folder.
     pub(crate) listing: Listing,
     /// The volume of the app and full screen.
@@ -152,6 +154,7 @@ impl MediaApp {
             cues: Vec::new(),
             tracks: Vec::new(),
             track: None,
+            inside: None,
             listing: Listing::default(),
             sound: Sound {
                 volume: 1.0,
@@ -182,6 +185,8 @@ impl MediaApp {
         // the old player's threads stop when it is dropped
         (self.player, self.failed) = (None, None);
         self.cues.clear();
+        // the search in the file before ends
+        self.inside = None;
         self.seen = Seen::default();
         match files::open(&self.areas, &place) {
             Ok(files::Opened {
@@ -194,11 +199,19 @@ impl MediaApp {
                 let mime = files::mime_of(&place.name);
                 (self.siblings, self.cues) = (siblings, cues);
                 self.track = (!tracks.is_empty()).then_some(0);
-                (self.tracks, self.listing.saved) = (tracks, lists);
-                // a list followed from another folder ends with the folder
+                self.tracks = tracks;
+                if files::is_matroska_name(&place.name) {
+                    self.inside = Inside::look(source.clone());
+                }
                 let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
-                if moved {
+                // a saved list goes on while its files play, also those of folders below it
+                let entry = self.listing.entry(&place);
+                let follows = entry.is_some_and(|e| self.listing.list.names.contains(&e));
+                if moved && !follows {
                     self.listing.chosen = None;
+                }
+                if self.listing.chosen.is_none() {
+                    self.listing.saved = lists;
                 }
                 // the folder's list is kept while it is the same (the round of random order too)
                 if self.listing.chosen.is_none()
@@ -267,14 +280,15 @@ impl MediaApp {
     /// The file before (`step` < 0) or after this one in the play list.
     fn sibling(&self, step: isize) -> Option<Place> {
         let place = self.place.as_ref()?;
+        let now = self.listing.entry(place)?;
         let name = if step < 0 {
-            self.listing.list.before(&place.name)?
+            self.listing.list.before(&now)?
         } else {
             // a look ahead that does not draw the random order
             let mut list = self.listing.list.clone();
-            list.after(&place.name, false)?
+            list.after(&now, false)?
         };
-        Some(crate::playlist::place_in(place, &name))
+        Some(self.listing.place(place, &name))
     }
 
     fn playable(&self) -> bool {
@@ -390,13 +404,14 @@ impl MediaApp {
         if !sound && !repeat_one {
             return None;
         }
-        let name = self.listing.list.after(&place.name, true)?;
-        Some(crate::playlist::place_in(&place, &name))
+        let now = self.listing.entry(&place)?;
+        let name = self.listing.list.after(&now, true)?;
+        Some(self.listing.place(&place, &name))
     }
 
     /// Takes what the player did since the last call; `true`: the window has to be painted.
     pub fn poll(&mut self) -> Result<bool, UiError> {
-        if self.take_picked()? {
+        if self.take_picked()? || self.take_inside()? {
             return Ok(true);
         }
         let Some(player) = &self.player else {
@@ -436,6 +451,27 @@ impl MediaApp {
         }
         let spoken = self.speak()?;
         Ok(self.tick()? || changed || spoken)
+    }
+
+    /// Takes the text tracks found inside a Matroska file; without a subtitle file beside it
+    /// (and none added meanwhile) the first one is shown.
+    fn take_inside(&mut self) -> Result<bool, UiError> {
+        let Some(search) = &self.inside else {
+            return Ok(false);
+        };
+        let found = match search.take() {
+            Err(std::sync::mpsc::TryRecvError::Empty) => return Ok(false),
+            found => found.unwrap_or_default(),
+        };
+        self.inside = None;
+        if found.is_empty() {
+            return Ok(false);
+        }
+        let first = self.tracks.is_empty();
+        self.tracks.extend(found);
+        let track = if first { Some(0) } else { self.track };
+        self.choose_track(track)?;
+        Ok(true)
     }
 
     /// The subtitle line for the time played, as text (`None`: none is shown now).

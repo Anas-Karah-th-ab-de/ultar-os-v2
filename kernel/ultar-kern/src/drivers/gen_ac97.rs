@@ -185,6 +185,31 @@ impl Driver for Drv {
         *g = Some(Ac97 { nabm, bdl, buf, name, offen: false, last: 0, hw: 0, sw: 0 });
         Ok(())
     }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    fn in_use(&self, d: &PciDev) -> bool {
+        let nabm = io_bar(d, 1);
+        AC97.lock().as_ref().is_some_and(|a| Some(a.nabm) == nabm && a.offen)
+    }
+    /// Teardown: the card leaves the sound output, its bus master stops and is reset (confirmed), its ring goes back.
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let nabm = io_bar(d, 1).ok_or("NABMBAR missing")?;
+        let card = {
+            let mut g = AC97.lock();
+            if g.as_ref().is_some_and(|a| a.nabm == nabm) { g.take() } else { None }
+        };
+        w8(nabm, PO_CR, 0);
+        w8(nabm, PO_CR, CR_RESET);
+        if !wait(|| r8(nabm, PO_CR) & CR_RESET == 0, 100) {
+            return Err("bus master does not stop".into());
+        }
+        if let Some(a) = card {
+            crate::iommu::dma_free(a.bdl, 1);
+            crate::iommu::dma_free(a.buf, RING_PAGES);
+        }
+        Ok(())
+    }
 }
 
 impl Ac97 {
