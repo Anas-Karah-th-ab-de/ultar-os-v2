@@ -179,6 +179,22 @@
       .catch(function () { if (latest) latest.hidden = true; });
   }
 
+  // ---- the newest Android app (the same list the installed app asks)
+  var app = document.querySelector("[data-android=file]");
+  if (app) {
+    fetch("/downloads/ultar-android.json", { cache: "no-store", credentials: "omit" })
+      .then(function (r) { return r.ok ? r.json() : Promise.reject(r.status); })
+      .then(function (j) {
+        var url = safeUrl("/downloads/" + j.file);
+        if (!url || !/^[A-Za-z0-9._-]+\.apk$/.test(j.file) || !/^[0-9a-f]{64}$/.test(j.sha256) || !/^[0-9A-Za-z.-]{1,20}$/.test(j.version)) return;
+        app.href = url; app.setAttribute("download", "");
+        var facts = document.querySelector("[data-android=facts]"), sha = document.querySelector("[data-android=sha]");
+        if (facts) facts.textContent = facts.getAttribute("data-now").replace("{v}", j.version).replace("{s}", size(j.size));
+        if (sha) { sha.querySelector("code").textContent = j.sha256; sha.hidden = false; }
+      })
+      .catch(function () { /* the link of the page leads to a version that updates itself */ });
+  }
+
   // ---- newest system update over the network
   var upd = document.querySelector("[data-update-v]");
   if (upd) {
