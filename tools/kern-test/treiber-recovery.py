@@ -10,7 +10,9 @@ Writes the table class x fault to <work dir>/tabelle.md. Environment: SMP, KEEP=
 import os, re, select, subprocess, sys, time
 
 IMG, WORK = sys.argv[1], sys.argv[2]
-FAULTS = ["toetet", "mitten", "haengt", "unsinn", "dma-weg"]
+# ART=<fault,…>: only these faults (to look for one that shows now and then)
+ALLE = ["toetet", "mitten", "haengt", "unsinn", "dma-weg"]
+FAULTS = [a for a in ALLE if a in os.environ.get("ART", ",".join(ALLE)).split(",")]
 DISK = dict(use=[("platten probe 1", "PLATTEN-PROBE: ALLES OK", 40)], ready="/bin/plattenproz warte", readyok="PLATTENPROZ-WARTE: ALLES OK", disk=True)
 NET = dict(use=[("ping 10.0.2.2", "Antwort von 10.0.2.2 in", 15)], ready="/bin/netzproz warte %s", readyok="NETZPROZ-WARTE: ALLES OK",
            once="ipfest 10.0.2.15/24 10.0.2.2")
@@ -23,17 +25,16 @@ KLASSEN = {
     "ide": dict(DISK, id="8086:7010", start="/bin/ultar-blocktreiber 8086:7010 -- --ide", dev="-device piix3-ide,id=pide -device ide-hd,drive=t,bus=pide.0", ohne_dma=True),
     "xhci": dict(DISK, id="1b36:000d", start="/bin/ultar-usbtreiber 1b36:000d +eingabe", dev="-device qemu-xhci,id=xhci -device usb-kbd,bus=xhci.0 -device usb-storage,bus=xhci.0,drive=t"),
     "virtio-net": dict(NET, id="1af4:1041", start="/bin/ultar-netztreiber 1af4:1041 1af4:1000", dev="-device virtio-net-pci,netdev=n,disable-legacy=on,iommu_platform=on", arg=""),
-    "e1000e": dict(NET, id="8086:10d3", start="/bin/ultar-netztreiber 8086:ffff -- --e1000", dev="-device e1000e,netdev=n", arg="8086:ffff"),
-    "igb": dict(NET, id="8086:10c9", start="/bin/ultar-netztreiber 8086:ffff -- --igb", dev="-device igb,netdev=n", arg="8086:ffff"),
+    "e1000e": dict(NET, id="8086:10d3", start="/bin/ultar-netztreiber 8086:fffc -- --e1000", dev="-device e1000e,netdev=n", arg="8086:fffc"),
+    "igb": dict(NET, id="8086:10c9", start="/bin/ultar-netztreiber 8086:fffb -- --igb", dev="-device igb,netdev=n", arg="8086:fffb"),
     "rtl8139": dict(NET, id="10ec:8139", start="/bin/ultar-netztreiber 10ec:8139 10ec:8138 -- --rtl8139", dev="-device rtl8139,netdev=n", arg="10ec:8139"),
     "vmxnet3": dict(NET, id="15ad:07b0", start="/bin/ultar-netztreiber 15ad:07b0 -- --vmxnet3", dev="-device vmxnet3,netdev=n", arg="15ad:07b0"),
     "hda": dict(id="8086:2668", start="/bin/ultar-tontreiber 8086:fffd", dev="-audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd",
                 ready="/bin/tonproz warte", readyok="TONPROZ-WARTE: ALLES OK", use=[("/bin/pcmtest --output-only", "PCM: ALLES OK", 30)]),
 }
 # only with `alle` (the gate stays under 6 minutes): the code of igb is that of e1000e, a controller without DMA
-# (sdhci, ide) has only the first three faults, the RTL8139 waits like the others but on its line. e1000e: in 1 of 7
-# runs (23.12.2026) no frame came back after the restart that followed dma-weg, cause open (treiber-sicherheit.md)
-MEHR = ("sdhci", "ide", "igb", "rtl8139", "e1000e")
+# (sdhci, ide) has only the first three faults
+MEHR = ("sdhci", "ide", "igb", "e1000e")
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
 BEAT = b"zufallsquelle: runde "
 FREI = b"freigegeben: bus-master aus, meldungen aus"

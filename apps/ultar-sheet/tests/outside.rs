@@ -179,6 +179,7 @@ fn a_workbook_from_the_picker_is_checked_and_its_copy_goes_through_the_picker() 
             .unwrap()
     };
     a.picked_open(file(&path, false), "budget.xlsx").unwrap();
+    picked(&mut a);
     put(&mut a, 0, 0, "2");
     ctrl(&mut a, 's');
     assert!(a.question().is_none(), "nothing changed outside");
@@ -231,4 +232,18 @@ fn a_click_on_an_answer_selects_no_cell_below_it() {
         before,
         "the click answered and selected nothing"
     );
+}
+
+#[test]
+fn a_write_protected_file_is_not_overwritten_and_the_reason_is_said() {
+    use std::os::unix::fs::PermissionsExt;
+    let (_d, path, mut a) = changed_here("protected");
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o440)).unwrap();
+    ctrl(&mut a, 's');
+    let tr = a.ui.translator();
+    let said = a.core.message.as_ref().map(|m| m.resolve(tr).into_owned());
+    let why = tr.t("sheet.reason.denied").into_owned();
+    assert!(said.is_some_and(|s| s.contains(&why)));
+    assert!(a.core.book.dirty(), "nothing is lost");
+    assert_eq!(a1(&path), "1");
 }

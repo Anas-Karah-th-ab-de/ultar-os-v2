@@ -26,7 +26,7 @@
 //!
 //! Never a folder, never a link, never a file the person did not choose.
 
-use super::filepick::Purpose;
+use super::filepick::{Choice, Purpose};
 use super::launcher::SERVICE;
 use crate::message::{Call, Message};
 use serde::{Deserialize, Serialize};
@@ -116,6 +116,25 @@ pub struct PickTicket {
 pub struct PickTicketReply {
     /// The ticket of what was chosen; `None`: cancelled.
     pub chosen: Option<Ticket>,
+}
+
+/// `launcher.pick_place`: asks the person for a file or a folder in the Files window (as
+/// [`Pick`] does) and answers with the **place** – for Settings alone, whose settings name
+/// places the device's services follow (bus policy). Nothing is opened and no descriptor goes
+/// along. Bounds as for [`Pick`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PickPlace {
+    /// [`Purpose::File`] or [`Purpose::Folder`].
+    pub purpose: Purpose,
+    /// Where the window starts (as [`Pick::start`]).
+    pub start: String,
+}
+
+/// Reply to [`PickPlace`].
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct PickPlaceReply {
+    /// What was chosen; `None`: cancelled.
+    pub choice: Option<Choice>,
 }
 
 /// `launcher.file_send`: redeems a ticket. The answer carries the one descriptor
@@ -318,6 +337,7 @@ launcher_call!(FileKeep, "file_keep", FileKeepReply);
 launcher_call!(Pick, "pick", PickReply);
 launcher_call!(FileTicket, "file_ticket", Ticket);
 launcher_call!(PickTicket, "pick_ticket", PickTicketReply);
+launcher_call!(PickPlace, "pick_place", PickPlaceReply);
 launcher_call!(FileOffer, "file_offer", Offer);
 launcher_call!(FileOfferArm, "file_offer_arm", Armed);
 launcher_call!(FileDiscard, "file_discard", Discarded);

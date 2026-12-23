@@ -9,6 +9,9 @@
    "!befehl" geht an den QEMU-Monitor (MONITOR=<unix-socket>, z. B. "!set_link nic0 off"); QARGS braucht dann
    "-monitor unix:<socket>,server,nowait".
    "%<s>" setzt WAIT für die Schritte danach (erst kurz auf eine Kennwortfrage warten, dann lange auf die Arbeit).
+   START=<Text>: am Anfang auf diesen Text statt auf die Eingabeaufforderung warten (Kern ohne Konsole, konsole-zu.sh),
+   höchstens ANFANG s (60).
+   "=text" sendet genau diese Zeichen ohne Enter und wartet nicht (einzelne Tasten; danach "?text" oder "%<s>").
    "?text" sendet nichts und wartet höchstens WAIT s, bis der Text in der Ausgabe steht (Zeile eines Hintergrundprozesses)."""
 import atexit, codecs, os, re, socket, subprocess, sys, tempfile, time, select
 
@@ -52,7 +55,7 @@ def read_until(pat, timeout):
                 return True
     return False
 
-ok = read_until("PROMPT", 60)
+ok = read_until(os.environ.get("START", "PROMPT"), float(os.environ.get("ANFANG", "60")))
 for c in cmds:
     # the output of the step before: a background line may arrive before that step's prompt ("?text")
     prev, buf = buf, b""
@@ -71,6 +74,10 @@ for c in cmds:
             continue
         if not read_until(c[1:], float(os.environ.get("WAIT", "40"))):
             print(f"\n[qtest] nicht erschienen: {c[1:]}", flush=True)
+        continue
+    if c.startswith("="):
+        p.stdin.write(c[1:].encode()); p.stdin.flush()
+        read_until("\0nie", 1.5)  # was darauf kommt, abholen, ohne darauf zu warten
         continue
     if c.startswith("@"):  # Eingabe ohne auf Bereitschaft zu warten
         time.sleep(1.0)

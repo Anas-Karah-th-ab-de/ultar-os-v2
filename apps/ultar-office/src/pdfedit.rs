@@ -7,7 +7,9 @@
 //!
 //! What can change: new annotations – a highlight over text, a note, ink (a handwritten
 //! signature) – each with its own appearance stream, so every viewer draws them as this one
-//! does, and the values of form fields (text fields and check boxes). A digital signature
+//! does, the values of form fields (text, check boxes, radio buttons, single choices), and a
+//! note or highlight taken off its page (the file keeps it in its earlier revision, as every
+//! incremental update does). A digital signature
 //! (PAdES) is its own last update ([`sign`]). Encrypted files are
 //! refused: their strings and streams would have to be encrypted as well.
 //!
@@ -22,14 +24,14 @@ pub mod sign;
 #[cfg(test)]
 mod tests;
 
-pub use form::{marks, FieldKind, FormField, NoteMark, PageMarks};
+pub use form::{marks, FieldKind, FieldOption, FormField, NoteMark, PageMarks};
 
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_syntax::object::{Array, Dict, ObjRef, ObjectIdentifier};
 use hayro::hayro_syntax::reader::{Reader, ReaderExt};
 use hayro::hayro_syntax::Pdf;
 use hayro::kurbo::{Affine, Point};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -70,8 +72,8 @@ pub enum Mark {
 pub enum Change {
     /// A new annotation on page `page` (from 0).
     Mark { page: usize, mark: Mark },
-    /// A text field's new value and its look: content stream operators that draw it in the
-    /// field's box (origin at its lower left, in points; see [`FormField::size`]).
+    /// A text or choice field's new value and its look: content stream operators that draw it
+    /// in the field's box (origin at its lower left, in points; see [`FormField::size`]).
     Text {
         field: FieldId,
         value: String,
@@ -79,6 +81,10 @@ pub enum Change {
     },
     /// A check box ticked or cleared.
     Check { field: FieldId, on: bool },
+    /// A radio button chosen; the others of its group are cleared.
+    Radio { field: FieldId },
+    /// Annotation `id` taken off page `page`, with the pop-up window that belongs to it.
+    Remove { page: usize, id: FieldId },
 }
 
 /// Most points a stroke of ink keeps, most strokes in one annotation.
@@ -98,6 +104,7 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
         written: BTreeMap::new(),
     };
     let mut new_annots: BTreeMap<usize, Vec<u32>> = BTreeMap::new();
+    let mut gone: BTreeMap<usize, Vec<FieldId>> = BTreeMap::new();
     for change in changes {
         match change {
             Change::Mark { page, mark } => {
@@ -111,10 +118,15 @@ pub fn update(bytes: &Arc<Vec<u8>>, changes: &[Change], stamp: &str) -> Result<V
                 form::set_text(&mut sec, &pdf, *field, value, look)?
             }
             Change::Check { field, on } => form::set_check(&mut sec, &pdf, *field, *on)?,
+            Change::Radio { field } => form::set_radio(&mut sec, &pdf, *field)?,
+            Change::Remove { page, id } => gone.entry(*page).or_default().push(*id),
         }
     }
-    for (page, nums) in new_annots {
-        add_annots(&mut sec, &pdf, page, &nums)?;
+    let pages: BTreeSet<usize> = new_annots.keys().chain(gone.keys()).copied().collect();
+    for page in pages {
+        let add = new_annots.remove(&page).unwrap_or_default();
+        let drop = gone.remove(&page).unwrap_or_default();
+        set_annots(&mut sec, &pdf, page, &add, &drop)?;
     }
     let mut out = Vec::with_capacity(bytes.len() + sec.out.len() + 512);
     out.extend_from_slice(bytes);
@@ -133,42 +145,69 @@ pub(crate) fn user(to_user: &Affine, p: (f32, f32)) -> (f64, f64) {
     (q.x, q.y)
 }
 
-/// The page's `/Annots` with `nums` added: the array object rewritten when the page names
-/// one, else the page itself.
-fn add_annots(sec: &mut Section, pdf: &Pdf, page: usize, nums: &[u32]) -> Result<(), EditError> {
-    let p = pdf.pages().get(page).ok_or(EditError::Missing)?;
-    let dict = p.raw();
-    let id = dict.obj_id().ok_or(EditError::Unreadable)?;
-    let mut refs = String::new();
-    for n in nums {
-        let _ = write!(refs, " {n} 0 R");
-    }
-    if let Some(r) = dict.get_ref(b"Annots") {
-        let arr = pdf
-            .xref()
-            .get::<Array<'_>>(r.into())
-            .ok_or(EditError::Unreadable)?;
-        let body = extend_array(arr.data(), &refs).ok_or(EditError::Unreadable)?;
-        sec.object(r, &body);
-        return Ok(());
-    }
-    let array = match raw::value(dict.data(), b"Annots") {
-        Some(old) => extend_array(old, &refs).ok_or(EditError::Unreadable)?,
-        None => format!("[{refs} ]").into_bytes(),
-    };
-    let body =
-        raw::rewrite(dict.data(), &[(b"Annots", &array)], &[]).ok_or(EditError::Unreadable)?;
-    sec.object(id.into(), &body);
-    Ok(())
-}
-
-/// An array's raw text with more elements at its end.
+/// An array's raw text (with or without its brackets: the reader hands an array over without
+/// them) with more elements at its end.
 fn extend_array(old: &[u8], more: &str) -> Option<Vec<u8>> {
-    let end = old.iter().rposition(|&b| b == b']')?;
-    let mut out = old[..end].to_vec();
+    let mut out = b"[".to_vec();
+    for (item, _) in raw::items(old)? {
+        out.push(b' ');
+        out.extend_from_slice(item);
+    }
     out.extend_from_slice(more.as_bytes());
     out.extend_from_slice(b" ]");
     Some(out)
+}
+
+/// The page's `/Annots` without `drop` (and their pop-ups) and with `add` at the end: the
+/// array object rewritten when the page names one, else the page itself.
+fn set_annots(
+    sec: &mut Section,
+    pdf: &Pdf,
+    page: usize,
+    add: &[u32],
+    drop: &[FieldId],
+) -> Result<(), EditError> {
+    let bad = EditError::Unreadable;
+    let p = pdf.pages().get(page).ok_or(EditError::Missing)?;
+    let dict = p.raw();
+    let id = dict.obj_id().ok_or(bad)?;
+    let whole = dict.get_ref(b"Annots");
+    let old: &[u8] = match whole {
+        Some(r) => pdf.xref().get::<Array<'_>>(r.into()).ok_or(bad)?.data(),
+        None => raw::value(dict.data(), b"Annots").unwrap_or(b"[]"),
+    };
+    let mut drop = drop.to_vec();
+    let asked = drop.len();
+    let mut found = 0;
+    for i in 0..asked {
+        let of = ObjectIdentifier::new(drop[i].num, drop[i].gen);
+        let note = pdf.xref().get::<Dict<'_>>(of);
+        drop.extend(note.and_then(|n| n.get_ref(b"Popup")).map(FieldId::from));
+    }
+    let mut array = b"[".to_vec();
+    for (item, r) in raw::items(old).ok_or(bad)? {
+        if let Some(at) = r.and_then(|r| drop.iter().position(|d| *d == FieldId::from(r))) {
+            found += usize::from(at < asked);
+            continue;
+        }
+        array.push(b' ');
+        array.extend_from_slice(item);
+    }
+    if found < asked {
+        return Err(EditError::Missing);
+    }
+    for n in add {
+        let _ = write!(Head(&mut array), " {n} 0 R");
+    }
+    array.extend_from_slice(b" ]");
+    match whole {
+        Some(r) => sec.object(r, &array),
+        None => {
+            let body = raw::rewrite(dict.data(), &[(b"Annots", &array)], &[]).ok_or(bad)?;
+            sec.object(id.into(), &body);
+        }
+    }
+    Ok(())
 }
 
 /// What the end of the file says: where its last cross-reference section starts, whether
@@ -350,6 +389,15 @@ impl From<ObjectIdentifier> for FieldId {
         FieldId {
             num: id.obj_number,
             gen: id.gen_number,
+        }
+    }
+}
+
+impl From<ObjRef> for FieldId {
+    fn from(r: ObjRef) -> FieldId {
+        FieldId {
+            num: r.obj_number,
+            gen: r.gen_number,
         }
     }
 }

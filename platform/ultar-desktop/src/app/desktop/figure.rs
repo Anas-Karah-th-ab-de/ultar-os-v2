@@ -124,7 +124,10 @@ impl DesktopApp {
                     screen(&self.host),
                     self.panels(),
                 );
-                self.shell.d.overview.helper.figure_at = Some((to.0 as i32, to.1 as i32));
+                let to = (to.0 as i32, to.1 as i32);
+                self.shell.d.overview.helper.figure_at = Some(to);
+                // kept beside the shell: it is there again after a restart
+                figure::save(to, self.history_dir.as_deref(), &self.shell.user);
                 Outcome::none()
             }
             _ => Outcome::none(),

@@ -9,7 +9,9 @@
 use crate::state::FreeEntry;
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::time::{Duration, Instant};
-use ultar_bus::messages::launcher::{FreeItem, FreeKind, FreeRef, Install, InstallReply, Progress};
+use ultar_bus::messages::launcher::{
+    FreeItem, FreeKind, FreeRef, Install, InstallCancel, InstallReply, Progress,
+};
 use ultar_bus::{BusError, Client};
 
 /// How often the wait for the launcher's answer looks whether it came.
@@ -83,6 +85,9 @@ impl Default for InstallLimits {
     }
 }
 
+/// Longest wait for the launcher to take a cancel.
+const CANCEL_TIME: Duration = Duration::from_secs(5);
+
 /// `launcher.install` for `package`, telling `on` the launcher's share of the work (0–1)
 /// while it checks and unpacks. Answers the launcher's [`InstallReply`] (the app id and the
 /// permissions the package declares).
@@ -97,10 +102,15 @@ impl Default for InstallLimits {
 /// The call itself waits on a thread of its own (the bus client knows one fixed time per
 /// call), which ends with the answer or after `total` at the latest; the caller – the
 /// Store's worker, never its window – is free as soon as the wait ends.
+///
+/// When `cancel` is set while the launcher works, the launcher is told once
+/// (`launcher.install_cancel`); its answer – cancelled, or installed because it was too
+/// late – is waited for as before.
 pub fn install_followed(
     bus: &Client,
     package: &str,
     limits: InstallLimits,
+    cancel: &std::sync::atomic::AtomicBool,
     on: &mut dyn FnMut(f32),
 ) -> Result<InstallReply, BusError> {
     let call = Install {
@@ -131,7 +141,15 @@ pub fn install_followed(
         }
         alive
     };
+    let mut told = false;
     loop {
+        if !told && cancel.load(std::sync::atomic::Ordering::Relaxed) {
+            told = true;
+            let call = InstallCancel {
+                package: package.to_owned(),
+            };
+            let _ = bus.call(&call, CANCEL_TIME);
+        }
         match answer.recv_timeout(LOOK) {
             Ok(result) => {
                 // steps published before the answer arrived before it

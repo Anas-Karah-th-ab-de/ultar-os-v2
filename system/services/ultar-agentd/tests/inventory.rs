@@ -46,7 +46,7 @@ const APP: &str = "files://documents/Apps/x";
 const EXE: &str = "files://documents/x.exe";
 
 /// Every tool with arguments that are right in form, and how it reaches the system.
-const LINES: [Line; 81] = [
+const LINES: [Line; 83] = [
     ("list_apps", &[], C("launcher.list")),
     ("open_app", &[("app", "files")], C("launcher.start")),
     ("store_show", &[("app", "updates")], C("launcher.start")),
@@ -166,6 +166,7 @@ const LINES: [Line; 81] = [
         C("settings.set"),
     ),
     ("network_status", &[], T("net.state")),
+    ("web_lookup", &[("words", "x")], C("web.lookup")),
     ("wifi", &[("on", "true")], C("net.set_wifi")),
     ("bluetooth", &[("on", "true")], C("bluetooth.set")),
     ("airplane", &[("on", "true")], C("net.set_airplane")),
@@ -209,6 +210,7 @@ const LINES: [Line; 81] = [
         &[("place", PDF), ("words", "x")],
         C("pdf.look"),
     ),
+    ("find_documents", &[("words", "x")], C("pdf.find")),
     (
         "sheet_write",
         &[("place", XLSX), ("range", "A1"), ("values", "[[1]]")],
@@ -478,4 +480,33 @@ fn authenticate_is_the_only_way_to_the_dialog() {
     let helper = Identity::new("system.agentd").unwrap();
     assert!(shipped.may_call(&helper, Authenticate::SERVICE, Authenticate::METHOD));
     assert!(!shipped.may_register(&helper, Authenticate::SERVICE));
+}
+
+/// Media, power, session and notifications answer only callers the shipped rules mark as
+/// part of the system. Without that mark a tool passes the bus and is refused by the
+/// service – which a stand-in never shows.
+#[test]
+fn the_shipped_rules_let_the_services_accept_the_helper() {
+    let start = SHIPPED.find("identity  = \"system.agentd\"").unwrap();
+    let rule = &SHIPPED[start..];
+    let rule = &rule[..rule.find("\n\n").unwrap()];
+    for service in ["media", "power", "session", "notify"] {
+        assert!(rule.contains(&format!("\"{service}.")), "{service} is used");
+        assert!(
+            rule.contains(&format!("\"{service}.system\"")),
+            "{service}.system"
+        );
+    }
+    // and never more than its own narrow list
+    for wide in [
+        "settings.admin",
+        "\"settings.*\"",
+        "account.",
+        "auth.",
+        "init.",
+        "launcher.grant",
+        "notify.invoke",
+    ] {
+        assert!(!rule.contains(wide), "{wide}");
+    }
 }

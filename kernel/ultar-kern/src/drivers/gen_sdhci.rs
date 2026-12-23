@@ -205,7 +205,7 @@ impl Driver for Drv {
         init_card(&mut sd, base_mhz)?;
 
         let mut bl = BLOCK.lock();
-        sd.name = format!("sd{}", bl.len());
+        sd.name = crate::driver::disk_name(format!("sd{}", bl.len()));
         crate::kprintln!(
             "[sdhci] {} : SD{}-Karte {} MB (Controller v{ver}, {base_mhz} MHz)",
             sd.name,
@@ -213,6 +213,19 @@ impl Driver for Drv {
             sd.sectors * 512 >> 20
         );
         bl.push(Box::new(sd));
+        Ok(())
+    }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// Teardown: controller reset (it moves every byte through its data port, no DMA), then the card's power off.
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let m = Mmio { base: d.bars[0].filter(|b| !b.io).ok_or("BAR0 fehlt")?.addr };
+        m.w8(R_SWRESET, 0x01);
+        if !wait(|| m.r8(R_SWRESET) & 0x01 == 0, 100) {
+            return Err("SDHCI: reset hangs".into());
+        }
+        m.w8(R_PWRCTL, 0);
         Ok(())
     }
 }

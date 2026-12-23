@@ -133,6 +133,42 @@ pub fn save_list_as(
     Some(name.to_owned())
 }
 
+/// Whether there is a file at `place` the player may open.
+pub fn is_there(areas: &Path, place: &Place) -> bool {
+    open_folder(areas, &place.folder).is_ok_and(|dir| open_file(&dir, &place.name).is_ok())
+}
+
+/// The saved play lists of `folder`.
+pub fn lists_in(areas: &Path, folder: &[String]) -> Vec<String> {
+    open_folder(areas, folder).map_or_else(|_| Vec::new(), |dir| lists(&dir))
+}
+
+fn lists(folder: &rustix_fd::OwnedFd) -> Vec<String> {
+    names_in(folder, |n| has_ending(n, &[crate::playlist::ENDING]), 64)
+}
+
+fn sub_tracks(tracks: Vec<ultar_playback::text::Track>) -> Vec<SubTrack> {
+    let track = |t: ultar_playback::text::Track| SubTrack {
+        cues: subtitles::of_track(&t.lines),
+        language: Some(t.language),
+        file: None,
+    };
+    let mut tracks: Vec<SubTrack> = tracks.into_iter().map(track).collect();
+    tracks.retain(|t| !t.cues.is_empty());
+    tracks
+}
+
+/// The text tracks inside the Matroska or WebM file `source`: a walk through the whole file
+/// (`stop` ends it), so never on the window's thread.
+pub fn inside(source: &Source, stop: &std::sync::atomic::AtomicBool) -> Vec<SubTrack> {
+    sub_tracks(ultar_playback::mkv::text_tracks(source, stop))
+}
+
+/// Whether the text tracks of a file of this name are looked for with [`inside`].
+pub fn is_matroska_name(name: &str) -> bool {
+    has_ending(name, &["mkv", "webm"])
+}
+
 /// The file at `place`, open for playing, with its folder's media files and its subtitles.
 pub fn open(areas: &Path, place: &Place) -> Result<Opened, OpenError> {
     let folder = open_folder(areas, &place.folder)?;
@@ -145,20 +181,11 @@ pub fn open(areas: &Path, place: &Place) -> Result<Opened, OpenError> {
     };
     // the text tracks inside an MP4 file follow (without a file beside it, the first is shown)
     if mime_of(&place.name) == "video/mp4" {
-        tracks.extend(
-            ultar_playback::text::mp4_tracks(&source)
-                .into_iter()
-                .map(|t| SubTrack {
-                    language: Some(t.language.clone()),
-                    file: None,
-                    cues: subtitles::of_track(&t.lines),
-                })
-                .filter(|t| !t.cues.is_empty()),
-        );
+        tracks.extend(sub_tracks(ultar_playback::text::mp4_tracks(&source)));
     }
     let cues = tracks.first().map(|t| t.cues.clone()).unwrap_or_default();
     let siblings = names_in(&folder, is_media_name, MAX_SIBLINGS);
-    let lists = names_in(&folder, |n| has_ending(n, &[crate::playlist::ENDING]), 64);
+    let lists = lists(&folder);
     Ok(Opened {
         source,
         siblings,

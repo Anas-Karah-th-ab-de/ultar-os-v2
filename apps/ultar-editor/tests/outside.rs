@@ -185,3 +185,16 @@ fn a_file_replaced_under_its_name_counts_as_changed() {
     click(&mut e, "editor.ask.cancel");
     assert_eq!(read(&chosen), "two\n");
 }
+
+#[test]
+fn a_write_protected_file_is_not_overwritten_and_the_reason_is_said() {
+    use std::os::unix::fs::PermissionsExt;
+    let (a, mut e) = changed_here("protected");
+    let file = a.join("documents/a.txt");
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o440)).unwrap();
+    key(&mut e, Key::Char('s'), true);
+    let why = said(&e, "editor.reason.denied");
+    assert!(shown(&mut e).contains(&why), "{}", shown(&mut e));
+    assert!(e.doc.dirty(), "nothing is lost");
+    assert_eq!(read(&file), "eins\n");
+}

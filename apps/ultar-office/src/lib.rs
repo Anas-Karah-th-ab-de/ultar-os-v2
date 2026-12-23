@@ -22,6 +22,7 @@ mod pdf_text;
 pub mod pdfedit;
 pub mod pdfout;
 pub mod pwg;
+pub mod replace;
 pub mod sheet;
 pub mod sheet_edit;
 pub mod sheet_find;

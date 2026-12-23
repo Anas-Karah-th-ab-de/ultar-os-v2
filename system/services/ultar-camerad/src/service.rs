@@ -4,7 +4,9 @@ use crate::engine::{self, Engine, Event, Shared};
 use crate::grants::Grants;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use ultar_bus::messages::camera::{Prepare, PrepareReply, SERVICE};
+use ultar_bus::messages::camera::{
+    Apps, AppsReply, Forget, Forgotten, Prepare, PrepareReply, SERVICE,
+};
 use ultar_bus::messages::foreign::{Cameras, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List};
 use ultar_bus::messages::sensor::CameraUse;
@@ -291,6 +293,15 @@ impl Service for CameraService {
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.method() == Apps::METHOD {
+            let apps = self.grants.always();
+            let _ = request.respond::<Apps>(|_| Ok(AppsReply { apps }));
+            return;
+        }
+        if request.method() == Forget::METHOD {
+            self.forget(request, bus);
+            return;
+        }
         if request.method() != Prepare::METHOD {
             let _ = request.fail(ErrorCode::UnknownMethod);
             return;
@@ -353,6 +364,24 @@ impl Service for CameraService {
 }
 
 impl CameraService {
+    /// `camera.forget`: the person takes the camera back in Settings (OFFEN-PLAN 7.10a);
+    /// pictures the app gets now end with the new list.
+    fn forget(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        let Ok(asked) = request.decode::<Forget>() else {
+            let _ = request.fail(ErrorCode::BadPayload);
+            return;
+        };
+        let ok = self.grants.forget(&asked.app);
+        self.shared.ask();
+        self.refresh(bus);
+        bus.log(
+            Record::new(Level::Info, "camerad.forgotten")
+                .id_or_invalid("app", &asked.app)
+                .flag("ok", ok),
+        );
+        let _ = request.reply(&Forgotten { ok });
+    }
+
     /// Asks the person in the system dialog whether the system app `app` may use the camera
     /// (on a worker: the loop stays free), then answers its `camera.prepare`.
     fn ask_person(&mut self, request: IncomingRequest, app: String, bus: &Bus<'_, Self>) {

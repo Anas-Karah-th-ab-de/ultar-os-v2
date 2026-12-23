@@ -67,6 +67,14 @@ impl Kept {
         &self.file
     }
 
+    /// Whether the file was handed over for reading only: the person chose it to edit, and it
+    /// lies where nothing can be written (a drive, a file without the right). The app shows
+    /// it and saves into a new file ("save as"). What the descriptor itself allows decides.
+    pub fn read_only(&self) -> bool {
+        rustix::fs::fcntl_getfl(&self.file)
+            .is_ok_and(|flags| (flags & rustix::fs::OFlags::ACCMODE) == rustix::fs::OFlags::RDONLY)
+    }
+
     /// Names this very file (device and inode): it changes when the app shows another
     /// file, and after a save, which replaces the file.
     pub fn key(&self) -> Option<String> {
@@ -183,7 +191,8 @@ pub use ultar_bus::messages::filepick::Purpose;
 #[derive(Debug)]
 pub enum Picked {
     /// The chosen file and its name: open for reading ([`Purpose::File`]), or for reading
-    /// and writing ([`Purpose::Edit`]).
+    /// and writing ([`Purpose::Edit`]; for reading only where nothing can be written,
+    /// [`Kept::read_only`]).
     Open(Kept, String),
     /// The new file to save into ([`Purpose::Save`]), open for writing, and its name.
     Save(Kept, String),
@@ -356,11 +365,13 @@ mod tests {
         assert!(rewrite(&file, b"a long first text").is_ok());
         assert!(rewrite(&file, b"short").is_ok());
         assert_eq!(std::fs::read(&path).unwrap_or_default(), b"short");
+        assert!(!Kept::from(file).read_only());
         // a file that was handed over for reading only cannot be saved into
         let Ok(read_only) = File::open(&path) else {
             panic!("open");
         };
         assert!(rewrite(&read_only, b"x").is_err());
+        assert!(Kept::from(read_only).read_only());
         assert_eq!(std::fs::read(&path).unwrap_or_default(), b"short");
     }
 

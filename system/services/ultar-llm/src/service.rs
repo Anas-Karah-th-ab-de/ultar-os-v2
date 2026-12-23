@@ -239,10 +239,12 @@ fn check_file(path: &str) -> Result<(), Fault> {
 
 fn open(c: &Config, m: &ModelFile) -> Result<Box<dyn Session>, Fault> {
     if m.path.starts_with("mock:") {
-        let word_time = Duration::from_millis(if m.path == "mock:slow" { 100 } else { 0 });
+        let slow = |name: &str| Duration::from_millis(if m.path == name { 100 } else { 0 });
         return Ok(Box::new(crate::engine::Mock {
             n_ctx: c.ctx,
-            word_time,
+            word_time: slow("mock:slow") + slow("mock:say"),
+            says: m.path == "mock:say",
+            read_time: slow("mock:read"),
         }));
     }
     check_file(&m.path)?;

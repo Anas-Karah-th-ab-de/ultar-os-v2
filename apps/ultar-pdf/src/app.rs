@@ -482,7 +482,30 @@ impl App {
             }
         }
         let thumbs = self.wanted_thumbs();
-        self.doc.want(renders, texts, thumbs);
+        let tiles = self.wanted_tiles(vis);
+        self.doc.want(renders, tiles, texts, thumbs);
+    }
+
+    /// The sharp parts of the visible pages, as many as are kept.
+    fn wanted_tiles(&mut self, visible: std::ops::Range<usize>) -> Vec<crate::tiles::Tile> {
+        let window = self.view_px();
+        let v = &self.view;
+        let mut all = Vec::new();
+        for page in visible {
+            let (size, row) = (self.doc.sizes.get(page), v.layout.rows.get(page));
+            let (Some(&size), Some(row)) = (size, row) else {
+                continue;
+            };
+            if crate::tiles::needed(size, v.scale) {
+                let at = (
+                    v.layout.origin_x(page, window.0, v.scroll_x),
+                    row.y - v.scroll,
+                );
+                all.extend(crate::tiles::seen(page, size, (v.scale, v.rot), at, window));
+            }
+        }
+        all.truncate(crate::tiles::BUDGET);
+        all
     }
 
     /// The bytes the picture of `page` takes in the cache at the current scale (the worker draws

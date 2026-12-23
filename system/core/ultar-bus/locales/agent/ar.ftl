@@ -8,6 +8,13 @@ agent.act_off = التنفيذ مُطفأ. فعّل «السماح للمساع�
 agent.says = {arg0}
 agent.says_checked = {arg0}
     {arg1}
+agent.says_sources = {arg0}
+    {arg1} {arg2}
+agent.says_checked_sources = {arg0}
+    {arg1}
+    {arg2} {arg3}
+agent.sources = المصادر:
+agent.looked = بُحث في:
 agent.reminder = تذكير: {arg0}
 agent.link_warning = انتبه: يحتوي هذا الجواب على رابط يبدو مشبوهاً. تحقّق منه قبل أن تفتحه.
 agent.too_many_steps = خطوات كثيرة. أعد الطلب بصيغة أقصر.
@@ -28,6 +35,7 @@ agent.action.flow_delete = حذف المهمة التلقائية "{arg0}"
 agent.action.forget = نسيان الملاحظة {arg0} التي يحتفظ بها المساعد لك (all = كل الملاحظات)
 agent.action.task_delete = حذف المهمة {arg0} من قائمتك (all = كل المهام)
 agent.action.close_app = إغلاق التطبيق {arg0}؛ يضيع ما لم يُحفظ فيه
+agent.action.web_lookup = البحث في الإنترنت عن: «{arg0}» – تخرج هذه الكلمات بالضبط، مشفّرة ومجهولة المصدر (Tor)
 agent.action.send_text = إرسال رسالة إلى {arg0}، نصّها بالضبط: «{arg1}»
 agent.action.sign_out = تسجيل الخروج وإغلاق التطبيقات المفتوحة
 agent.action.see_screen = السماح للمساعد برؤية ما تعرضه الشاشة مرة واحدة (تبقى نوافذ النظام ولوحة المفاتيح على الشاشة والإشعارات سوداء، ولا يُحفظ شيء)

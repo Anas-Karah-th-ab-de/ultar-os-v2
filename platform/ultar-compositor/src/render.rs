@@ -420,7 +420,7 @@ fn paint(
     if let Some(w) = window {
         crate::origin_tag::paint(state, o, w, frame, clip);
     }
-    if let Some(w) = window.filter(|w| w.secure && w.decorated()) {
+    if let Some(w) = window.filter(|w| w.framed() && w.decorated()) {
         paint_secure_frame(state, o, (w, mask.radius()), frame, clip);
     }
 }
@@ -527,7 +527,7 @@ pub(crate) fn badge_of(
     state: &State,
     w: &crate::state::Window,
 ) -> Option<crate::decor_marks::Badge> {
-    if w.secure {
+    if w.framed() {
         return None;
     }
     if w.title.helper {
@@ -558,7 +558,7 @@ fn refresh_titles(state: &mut State, o: &Output) {
             pressed: w.title.buttons.pressed,
             maximized: w.state == ultar_surface::proto::WindowState::Maximized,
             unresponsive: w.unresponsive,
-            secure: w.secure,
+            secure: w.framed(),
             badge: badge_of(state, w),
         };
         if w.title.cache.as_ref().is_none_or(|(k, _)| *k != key) {

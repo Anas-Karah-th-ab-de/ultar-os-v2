@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (Zeilenumbruch, Speichern, LibreOffice; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -117,10 +117,14 @@ Es wurde nicht von Word exportiert. Ein echter Austausch mit Word oder LibreOffi
 
 ### Speichern über die Systemauswahl
 
+„Öffnen…“ (Leiste und Strg+O, seit 23.12.2026) fragt nach ungespeicherten Änderungen und dann die Systemauswahl; Strg+S
+geht in die gewählte `.docx`. Ist die Datei keine `.docx`, nur lesbar oder enthält sie Teile, die die App nicht behält,
+führt Speichern über „Speichern unter“ in eine neue Datei. Ohne Bus sagt die Statuszeile, dass es nicht geht.
+
 Mit Bus fragen „Speichern unter“ und das erste Speichern eines neuen Dokuments, „Als PDF exportieren“ und „Bild
 einfügen“ die Systemauswahl (`launcher.pick` über `platform/ultar-pick`): eine neue `.docx` (spätere Strg+S gehen in
 sie), eine neue `.pdf`, das Bild nur lesbar. Ein Name mit anderer Endung wird abgelehnt und die leere Datei wieder
-entfernt. Die App hat keinen Befehl „Öffnen“; geöffnet wird über eine URI aus „Dateien“. Neben einer übergebenen
+entfernt. Neben einer übergebenen
 Datei kann die App keine `<name>.original.docx` ablegen (sie hat dort keinen Ordner). Ohne Bus (Tests) bleibt die
 Namensfrage im Bereich Dokumente. Einzelheiten: `docs/integration/file-picker.md`.
 
@@ -184,8 +188,8 @@ Form `files://<bereich>/<pfad>#b<block>`; `b<block>` ist die Nummer des Blocks a
 - Die Schriftbytes liegen doppelt im Programm (`include_bytes!` in `export.rs`), weil
   `FontId::bytes()` nicht öffentlich ist.
 - Keine Kopf- und Fußzeilen, keine Links, keine Lesezeichen.
-- JPEG wird in die PDF eingebettet, auf dem Bildschirm aber nur als Rahmen gezeigt (kein JPEG-Decoder in der
-  Abhängigkeitsliste; an 4eee87dd ungeprüft).
+- Bilder auf dem Bildschirm: PNG und JPEG (seit 23.12.2026; breitere als 2400 Punkte verkleinert, die Datei behält sie
+  ganz). Andere Formate (GIF, WMF) erscheinen als Rahmen mit ihrem Namen und bleiben in der Datei.
 - Die Pfeiltasten folgen der Richtung des Absatzes, nicht jedem Lauf einer gemischten Zeile
   (kein "visuelles" Wandern über Richtungswechsel innerhalb einer Zeile).
 - ODT wird nicht gelesen.
@@ -218,7 +222,7 @@ Lauf am 10.12.2026 (Linux, Container, Debug-Bau): `cargo test -p ultar-doc` 88 g
 10 Ablauf, 8 Eingabe, 2 Zeit, 6 außen, 4 Auswahl, 4 Fenster), `cargo test -p ultar-office` 92 grün. Gegenprobe:
 ohne den Vergleich vor dem Speichern werden 5 der 6 Tests in `tests/outside.rs` rot. Früher am selben Tag:
 `cargo test -p ultar-launcher --test handover_apps` 7 grün (Speichern über den Starter; in dieser Runde nicht
-erneut gelaufen). Der Release-Lauf von `latency` und ein Austausch mit Word/LibreOffice liefen nicht.
+erneut gelaufen). Der Release-Lauf von `latency` lief nicht.
 
 ### Antwortzeit
 
@@ -246,10 +250,14 @@ Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-T
 `ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
 dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
 
+Austausch mit LibreOffice (23.12.2026, Linux): eine von LibreOffice 24.2 gespeicherte `.docx`
+(`apps/ultar-office/tests/fixtures/libreoffice.docx`) wird gelesen und geschrieben
+(`docx_fixture.rs` `a_file_saved_by_libreoffice_is_read_and_written_again`). Mit Word selbst ist nichts geprüft.
+Zeilenumbruch nach UAX #14, auch über Formatwechsel im Wort: `layout` `lines_end_where_uax_14_allows_it`. Eine
+schreibgeschützte Datei wird nicht überschrieben, eine ausführbare bleibt es (`tests/outside.rs`, OFFEN-PLAN 11.1).
+
 ## Offen
 
-- siehe OFFEN-PLAN 9.2g – kein „Öffnen“ in der App.
-- siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
 - siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

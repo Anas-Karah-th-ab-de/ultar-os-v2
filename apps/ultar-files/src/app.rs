@@ -6,7 +6,7 @@ use crate::action::{Effect, Target};
 use crate::fs::copy::Cancel;
 use crate::fs::{trash, AreaId, Fs, FsError, Loc};
 use crate::jobs::{self, JobMsg, ThumbMsg};
-use crate::model::{Dialog, Drive, Item, Running, State};
+use crate::model::{Dialog, Drive, Item, Offer, Running, State};
 use crate::service::{ForeignPort, LauncherPort, Mounted, PickPort, VolumesPort};
 use crate::update;
 use crate::view::{self, Built};
@@ -155,6 +155,7 @@ impl App {
     /// (`?pick=…&ticket=…`: a window becomes the picker, without trash) or an action of the
     /// desktop's menus (returned; never together with a request).
     fn take_uri(&mut self, uri: &str) -> Option<crate::uri::UriAction> {
+        let (uri, _) = ultar_bus::messages::filepick::split_asker(uri);
         let (uri, pick) = ultar_bus::messages::filepick::split_request(uri);
         if let (Mode::Window, Some((purpose, ticket))) = (self.mode, pick) {
             self.state.places.trash = false;
@@ -325,6 +326,7 @@ impl App {
             _ => None,
         };
         let sheet = self.built.sheet.and_then(|n| self.ui.scroll_offset(n).ok());
+        let menu_open = self.ui.menu_owner().is_some();
         self.builds += 1;
         self.built = match self.mode {
             Mode::Window => {
@@ -353,6 +355,12 @@ impl App {
             let _ = self.ui.set_scroll_offset(scroll, offset);
         }
         self.sync_pick();
+        self.show_notice()?;
+        self.show_offer(menu_open)
+    }
+
+    /// The notice of the state as a toast.
+    fn show_notice(&mut self) -> Result<(), UiError> {
         if let Some(n) = &self.state.notice {
             let label = Label::key_with(n.key, &[("name", &n.name)]);
             let label = match label {
@@ -378,7 +386,7 @@ impl App {
     pub fn actions(&mut self, actions: Vec<Action>, key_input: bool) -> Result<(), UiError> {
         let mut effects = Vec::new();
         let mut rebuild = false;
-        let before = fingerprint(&self.state);
+        let before = self.goes_on(&actions);
         if self.is_space_on_items(&actions, key_input) {
             let effects = self.space_glance(actions);
             return self.finish(effects, true);

@@ -167,13 +167,14 @@ pub(super) const COLUMNS: [&str; 4] = [
     "files.col.kind",
 ];
 
-/// A date as the user's locale writes it, in the person's order of day, month and year.
+/// A date as the user's locale writes it, in the person's time zone and order of day, month
+/// and year.
 pub fn date(
     seconds: i64,
     order: ultar_i18n::datefmt::DateOrder,
     tr: &ultar_i18n::Translator,
 ) -> String {
-    ultar_i18n::calendar::Date::from_unix_seconds(seconds, 0)
+    ultar_i18n::calendar::Date::from_unix_seconds(seconds, ultar_i18n::tz::session_offset(seconds))
         .map(|d| ultar_i18n::datefmt::format_date_ordered(d, order, tr))
         .unwrap_or_default()
 }
@@ -267,7 +268,7 @@ fn more_entries(s: &State, items: &mut Vec<MenuItem>) {
 /// "Send to ▸" (board ExplorerSendTo, B9): the removable drives (the selection is copied
 /// there) and one entry per paired device that keeps files (the selected files and the files
 /// of the selected folders go there; a device not connected now is greyed out) – `None` while there is nowhere to send to, so nothing in the menu does nothing.
-fn send_entry(s: &State) -> Option<MenuItem> {
+pub(crate) fn send_entry(s: &State) -> Option<MenuItem> {
     let mut items: Vec<MenuItem> = crate::update::send_drives(s)
         .into_iter()
         .map(|i| {

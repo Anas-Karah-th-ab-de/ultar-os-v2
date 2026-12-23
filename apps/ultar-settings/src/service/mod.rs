@@ -74,6 +74,10 @@ pub trait SettingsPort {
     fn changed(&mut self) -> bool {
         false
     }
+    /// `true` when a language pack came or went since the last call (`launcher.locales`).
+    fn locales_changed(&mut self) -> bool {
+        false
+    }
     /// The value of one setting, also one the service derives and lists in no panel (the
     /// theme in effect); `None` when the service has none.
     fn get(&mut self, _key: &str) -> PortResult<Option<SettingValue>> {

@@ -197,6 +197,10 @@ fn decode_session(opcode: u16, r: &mut Reader<'_>) -> Result<Request, WireError>
                 _ => return Err(WireError::BadValue),
             },
         },
+        super::PICKER_FRAME => Request::PickerFrame {
+            surface: surface(r)?,
+            ticket: r.str(super::MAX_PICKER_TICKET)?,
+        },
         43 => decode_layouts(r)?,
         59 => Request::BridgeSetSelection {
             mimes: decode_mimes(r)?,

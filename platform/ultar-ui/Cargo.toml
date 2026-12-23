@@ -18,6 +18,8 @@ ultar-i18n = { path = "../../system/core/ultar-i18n" }
 ultar-brand = { path = "../../system/core/ultar-brand", features = ["bitmaps"] }
 rustybuzz = "0.20"
 unicode-bidi = { version = "0.3", default-features = false, features = ["hardcoded-data", "std"] }
+# Where a line may break (UAX #14): tables only, no dependencies.
+unicode-linebreak = "0.1"
 ab_glyph_rasterizer = "0.1"
 png = { version = "0.17", optional = true }
 # QR code encoding (pure Rust, no dependencies): the account and pairing codes.

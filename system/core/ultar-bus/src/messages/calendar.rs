@@ -69,6 +69,15 @@ pub struct Add {
     pub title: String,
 }
 
+/// `calendar.edit` – changes an event; it keeps its id.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct Edit {
+    /// Id of the event.
+    pub id: u64,
+    /// What it is from now on, checked like a new one.
+    pub event: Add,
+}
+
 /// `calendar.remove` – removes an event.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Remove {
@@ -76,7 +85,7 @@ pub struct Remove {
     pub id: u64,
 }
 
-/// How [`Add`] or [`Remove`] went.
+/// How [`Add`], [`Edit`] or [`Remove`] went.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum CalendarOutcome {
     /// Done; the id of the event.
@@ -91,7 +100,7 @@ pub enum CalendarOutcome {
     Unavailable,
 }
 
-/// Answer to [`Add`] and [`Remove`].
+/// Answer to [`Add`], [`Edit`] and [`Remove`].
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub struct CalendarReply {
     /// The result.
@@ -111,6 +120,7 @@ version_one!(
     Day,
     DayReply,
     Add,
+    Edit,
     Remove,
     CalendarReply,
     Changed
@@ -127,6 +137,7 @@ macro_rules! call {
 }
 call!(Day, "day", DayReply);
 call!(Add, "add", CalendarReply);
+call!(Edit, "edit", CalendarReply);
 call!(Remove, "remove", CalendarReply);
 
 impl Topic for Changed {
@@ -151,6 +162,8 @@ mod tests {
             title: "اجتماع".into(),
         };
         assert_eq!(decode::<Add>(&encode(&add).unwrap()).unwrap(), add);
+        let edit = Edit { id: 7, event: add };
+        assert_eq!(decode::<Edit>(&encode(&edit).unwrap()).unwrap(), edit);
         let reply = DayReply {
             events: vec![DayEvent {
                 id: 1,

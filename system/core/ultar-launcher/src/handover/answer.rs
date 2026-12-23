@@ -69,8 +69,8 @@ impl Handover {
     }
 
     /// Answers `file_ticket`, `file_send`, `file_receive`, `file_keep`, `pick`,
-    /// `pick_ticket`, `file_offer`, `file_offer_arm`, `file_discard`, `save_begin` and
-    /// `save_end`.
+    /// `pick_ticket`, `pick_place`, `file_offer`, `file_offer_arm`, `file_discard`,
+    /// `save_begin` and `save_end`.
     pub fn answer(&self, request: IncomingRequest, start_picker: &dyn Fn(&str) -> bool) {
         let _ = match request.method() {
             "file_offer" => Self::respond_fd::<FileOffer>(request, |caller, call, fd| {
@@ -101,7 +101,7 @@ impl Handover {
                         .map_err(Refusal::code)
                 })
             }
-            "pick" | "pick_ticket" => return self.pick(request, start_picker),
+            "pick" | "pick_ticket" | "pick_place" => return self.pick(request, start_picker),
             _ => request.fail(ErrorCode::UnknownMethod),
         };
     }

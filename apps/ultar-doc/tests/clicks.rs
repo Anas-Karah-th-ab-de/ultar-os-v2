@@ -82,7 +82,7 @@ fn every_tool_bar_button_has_an_effect() {
             Cmd::Find => assert_eq!(asked, Some(Ask::Find)),
             Cmd::Color => assert_eq!(asked, Some(Ask::Color)),
             Cmd::Highlight => assert_eq!(asked, Some(Ask::Highlight)),
-            Cmd::New => assert!(matches!(asked, Some(Ask::Unsaved { .. }))),
+            Cmd::New | Cmd::Open => assert!(matches!(asked, Some(Ask::Unsaved { .. }))),
             Cmd::Save | Cmd::SaveAs | Cmd::Pdf | Cmd::Picture => {
                 assert!(matches!(asked, Some(Ask::Name { .. })), "{cmd:?}")
             }

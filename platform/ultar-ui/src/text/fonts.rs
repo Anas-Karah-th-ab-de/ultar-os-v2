@@ -326,6 +326,13 @@ impl Fonts {
         self.face(id).glyph_index(ch).is_some()
     }
 
+    /// `true` when an embedded or loaded face has `ch`.
+    pub(crate) fn any_glyph(&self, ch: char) -> bool {
+        let loaded = self.packs.iter().flatten();
+        let mut faces = self.faces.iter().chain(loaded);
+        faces.any(|f| f.glyph_index(ch).is_some())
+    }
+
     /// Pixels per font unit at `size` pixels per em.
     pub(crate) fn scale(&self, id: FontId, size: f32) -> f32 {
         size / (self.face(id).units_per_em().max(1) as f32)

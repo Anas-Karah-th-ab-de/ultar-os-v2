@@ -46,10 +46,11 @@ pub use outputs::{
     MAX_PROVISIONAL_MS, MAX_SETUP_OUTPUTS,
 };
 pub use request::Request;
+use shell::PICKER_FRAME;
 pub use shell::{
     DisplayModeRequest, ShellWindow, SwipeEdge, WindowAction, ALL_WORKSPACES, MAX_LAYOUTS,
-    MAX_LAYOUT_NAME, MAX_SHELL_WINDOWS, MAX_THUMBNAILS_PER_SECOND, MAX_THUMBNAIL_SIDE,
-    MAX_WORKSPACES,
+    MAX_LAYOUT_NAME, MAX_PICKER_TICKET, MAX_SHELL_WINDOWS, MAX_THUMBNAILS_PER_SECOND,
+    MAX_THUMBNAIL_SIDE, MAX_WORKSPACES,
 };
 pub use types::*;
 pub use visual::{

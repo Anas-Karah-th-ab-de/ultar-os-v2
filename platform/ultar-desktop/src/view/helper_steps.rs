@@ -7,6 +7,7 @@ use super::helper::area_icon;
 use super::{Target, View};
 use crate::model::helper::{verdict, Helper, Live, Turn};
 use ultar_bus::messages::agent::{Step, StepOutcome};
+use ultar_bus::{Text as BusText, TextArg};
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};
@@ -160,6 +161,12 @@ pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Resu
         for s in &turn.steps {
             step(view, list, s, tr)?;
         }
+    }
+    // the words so far stand where the answer will stand, and grow into it
+    if let (Some(words), None, None) = (&turn.saying, &turn.said, &turn.waiting) {
+        let said = BusText::key("agent.says").with(TextArg::Verbatim(words.clone()));
+        view.ui.add(reply, Text::new(label_of(&said, tr)))?;
+        return Ok(());
     }
     match (&turn.said, live_now) {
         (Some(said), _) => {

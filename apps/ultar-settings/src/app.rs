@@ -162,6 +162,21 @@ impl App {
         }
     }
 
+    /// A language pack came or went (`launcher.locales`, OFFEN-PLAN 1.10): the window speaks
+    /// the stored language as soon as its pack is there and English once it is gone, as the
+    /// shell does. `true` when the language changed.
+    fn follow_packs(&mut self) -> bool {
+        let now = self.ui.env().lang;
+        let stored = self.stored_text(LANG_KEY);
+        let stored = stored.as_deref().and_then(ultar_i18n::Lang::parse);
+        let lang = stored.unwrap_or_else(|| now.or_fallback());
+        if lang == now {
+            return false;
+        }
+        self.ui.set_lang(lang);
+        true
+    }
+
     /// Takes the window's look from settingsd (the theme in effect – `auto` is resolved there
     /// –, accent, text size, theme pack): the app's start calls it once, so the window opens
     /// in the stored look.
@@ -370,13 +385,24 @@ impl App {
 
     /// Settings changed elsewhere (quick settings, the helper, a revert): the rows show it.
     fn follow_settings(&mut self) -> Result<(), AppError> {
-        if !self.ports.settings.changed() {
+        let changed = self.ports.settings.changed();
+        // the list of languages follows the packs (settingsd reads them anew when asked)
+        let packs = self.ports.settings.locales_changed();
+        if packs {
+            ultar_i18n::registry::rescan();
+        } else if !changed {
             return Ok(());
         }
         let rows = self.state.panels.clone();
         update::load_panels(&mut self.state, &mut self.ports);
         self.read_effective();
         self.follow_access();
+        if packs && self.follow_packs() {
+            return self.apply(Outcome {
+                rebuild_all: true,
+                ..Outcome::default()
+            });
+        }
         if self.state.panels != rows && self.state.dialog.is_none() {
             self.refresh_rows()?;
         }

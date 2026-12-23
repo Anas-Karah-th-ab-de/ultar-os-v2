@@ -11,7 +11,7 @@ use std::path::Path;
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
-use ultar_bus::messages::camera::Prepare;
+use ultar_bus::messages::camera::{Apps, Forget, Prepare};
 use ultar_bus::messages::foreign::{Cameras, CamerasReply, Changed};
 use ultar_bus::messages::launcher::{AppStatus, List, ListReply};
 use ultar_bus::messages::sensor::CameraUse;
@@ -243,6 +243,10 @@ register = ["sysdialog"]
 [[rule]]
 identity = "app.camera"
 call = ["camera.prepare"]
+
+[[rule]]
+identity = "app.settings"
+call = ["camera.apps", "camera.forget"]
 "#;
 
 /// The launcher and the service for apps from other systems as the camera service asks them:
@@ -309,6 +313,7 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
         "system.foreign",
         "system.sysdialog",
         "app.camera",
+        "app.settings",
     ];
     let world = World::new("camerad-native", NATIVE_POLICY, &ids);
     let (socket, node) = camera_files(&world);
@@ -355,8 +360,31 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
     // allowed: no question any more
     assert!(app.call(&Prepare {}, WAIT).unwrap().present);
     assert_eq!(asked.lock().unwrap().len(), 2);
+    settings_take_the_camera_back(&world, (&socket, &grants), &app);
+    assert_eq!(asked.lock().unwrap().len(), 3, "asked again");
     let _ = service.kill();
     let _ = service.wait();
+}
+
+/// OFFEN-PLAN 7.10a: Settings lists the app and takes the camera back – the stream that runs
+/// ends, the next one is refused, and the app has to ask again. `files`: socket and grants.
+fn settings_take_the_camera_back(world: &World, files: (&Path, &Path), app: &ultar_bus::Client) {
+    let (socket, grants) = files;
+    let (mut stream, status) = connect(socket);
+    assert_eq!(status, Status::Ok);
+    let settings = world.client("app.settings");
+    assert_eq!(settings.call(&Apps {}, WAIT).unwrap().apps, ["camera"]);
+    let forget = Forget {
+        app: "camera".into(),
+    };
+    assert!(settings.call(&forget, WAIT).unwrap().ok);
+    assert!(settings.call(&Apps {}, WAIT).unwrap().apps.is_empty());
+    assert_eq!(std::fs::read_to_string(grants).unwrap(), "");
+    // (what was on its way still arrives, then the connection is closed)
+    let mut rest = Vec::new();
+    let _ = std::io::Read::read_to_end(&mut stream, &mut rest);
+    assert!(wait_until(WAIT, || connect(socket).1 == Status::Denied));
+    assert!(app.call(&Prepare {}, WAIT).unwrap().present);
 }
 
 const SWITCH_POLICY: &str = r#"

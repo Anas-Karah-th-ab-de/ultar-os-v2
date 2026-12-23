@@ -144,7 +144,27 @@ impl Driver for Drv {
             b.start = (b.rd(XRES) as u32, b.rd(YRES) as u32);
         }
         crate::kprintln!("[bochs-vga] DISPI {id:#06x}, Bildspeicher {} MB, Register über {}", fb.size >> 20, if mmio.is_some() { "MMIO" } else { "E/A-Ports" });
+        let mode = if b.start.0 != 0 { b.start } else { (1280, 800) };
         crate::grafik::anmelden(Box::new(b));
+        // bound again at run time: the screen takes over from the picture in memory
+        if crate::grafik::ersatz_zeigt() {
+            crate::grafik::modus(mode.0, mode.1)?;
+        }
+        Ok(())
+    }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// A program draws on the screen (or has its memory mapped).
+    fn in_use(&self, _d: &PciDev) -> bool {
+        crate::grafik::belegt()
+    }
+    /// Teardown: console and `/dev/fb0` go to the picture in memory, then the display mode is off (no DMA in this device).
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let fb = d.bars[0].filter(|b| !b.io).ok_or("BAR0 (Bildspeicher) fehlt")?;
+        crate::grafik::abmelden("gen-bochs-vga", fb.addr, d);
+        let mmio = d.bars[2].filter(|b| !b.io && b.size >= 0x600).map(|b| b.addr);
+        Bochs { fb: fb.addr, fb_size: fb.size, mmio, start: (0, 0) }.wr(ENABLE, 0);
         Ok(())
     }
 }

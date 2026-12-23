@@ -170,7 +170,7 @@ impl Hda {
     }
 
     /// Stops both streams.
-    pub(super) fn pcm_stop(&mut self) {
+    pub(super) fn pcm_stop(&self) {
         self.out.stop();
         if let Some(r) = self.inn.as_ref() {
             r.stop();

@@ -278,7 +278,12 @@ impl Session for InferSession {
         let mut stopword = false;
         let mut cancelled = false;
         let pieces = &self.pieces;
-        let mut on_token = |t: u32| {
+        let mut on_token = |t: Option<u32>| {
+            let Some(t) = t else {
+                // beim Einlesen des Prompts: wartet noch jemand? (wie llama.rs, ein leeres Stück)
+                cancelled = !sink("");
+                return !cancelled;
+            };
             let (txt, stop) = filter.push(&pieces[t as usize]);
             if !txt.is_empty() && !sink(&txt) {
                 cancelled = true;

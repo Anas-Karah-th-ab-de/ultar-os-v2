@@ -5,7 +5,9 @@
 //! An app only brings the two functions that work on its documents ([`Actions`]). They get a
 //! request whose form was checked and the file's path; they never see the areas or the bus.
 
-use crate::messages::doc_actions::{Request, Told, Way, ERROR_ACTION, ERROR_PLACE};
+use crate::messages::doc_actions::{
+    FindDocuments, Request, Told, Way, ERROR_ACTION, ERROR_ARGS, ERROR_PLACE, MAX_ARG,
+};
 use crate::{BusError, Client, ClientOptions, ErrorCode, IncomingRequest, Message};
 use serde::de::DeserializeOwned;
 use std::path::{Path, PathBuf};
@@ -20,6 +22,9 @@ const DRAIN: Duration = Duration::from_millis(150);
 /// One action on the document at a path: what there is to tell, or an `ERROR_…` code.
 pub type Work = fn(&Request, &Path) -> Result<Told, u32>;
 
+/// Looks for words across all documents below the areas.
+pub type Search = fn(&str, &Path) -> Result<Told, u32>;
+
 /// What an app does for the helper.
 #[derive(Clone, Copy)]
 pub struct Actions {
@@ -29,6 +34,8 @@ pub struct Actions {
     pub look: Work,
     /// The actions that write the file (`None`: the app has none).
     pub change: Option<Work>,
+    /// Words across all documents below the areas (`None`: the app does not offer it).
+    pub find: Option<Search>,
 }
 
 /// The file `place` names below `areas`, when it is a plain file and nothing on the way to it
@@ -74,7 +81,7 @@ pub fn act(actions: &Actions, areas: &Path, way: Way, request: &Request) -> Resu
     let work = match way {
         Way::Look => actions.look,
         Way::Change => actions.change.ok_or(ERROR_ACTION)?,
-        Way::Window => return Err(ERROR_ACTION),
+        Way::Window | Way::Find => return Err(ERROR_ACTION),
     };
     work(
         request,
@@ -87,6 +94,17 @@ pub fn act(actions: &Actions, areas: &Path, way: Way, request: &Request) -> Resu
 struct Asked(Request);
 
 fn answer(actions: &Actions, areas: &Path, incoming: IncomingRequest) {
+    if let Some(find) = actions.find.filter(|_| incoming.method() == "find") {
+        let asked = incoming.decode_raw::<FindDocuments>().ok();
+        let asked = asked.filter(|_| incoming.version() == FindDocuments::VERSION);
+        let _ = match asked.map(|a| (a.words.len() <= MAX_ARG).then(|| find(&a.words, areas))) {
+            Some(Some(Ok(told))) => incoming.reply(&told),
+            Some(Some(Err(code))) => incoming.fail(ErrorCode::Service(code)),
+            Some(None) => incoming.fail(ErrorCode::Service(ERROR_ARGS)),
+            None => incoming.fail(ErrorCode::BadPayload),
+        };
+        return;
+    }
     let way = match incoming.method() {
         "look" => Way::Look,
         "change" if actions.change.is_some() => Way::Change,
@@ -169,7 +187,18 @@ pub fn wanted() -> bool {
 /// `$ULTAR_AREAS`, `/areas`), `--token-file FILE` only where the bus knows its clients by token
 /// (tests). `$ULTAR_HELPER_IDLE_S`: seconds of quiet before it leaves (default 120).
 pub fn main(actions: &Actions, args: impl Iterator<Item = String>) -> ExitCode {
-    let name = actions.app;
+    serve(actions.app, args, |areas, request| {
+        answer(actions, areas, request);
+    })
+}
+
+/// The same loop for a service `name` of another app: `answer` gets each request (and where the
+/// areas are).
+pub fn serve(
+    name: &str,
+    args: impl Iterator<Item = String>,
+    mut answer: impl FnMut(&Path, IncomingRequest),
+) -> ExitCode {
     let Some(options) = options(args) else {
         eprintln!("{name} --helper [--bus PATH] [--areas DIR] [--token-file FILE]");
         return ExitCode::from(64);
@@ -198,14 +227,14 @@ pub fn main(actions: &Actions, args: impl Iterator<Item = String>) -> ExitCode {
     let idle = idle();
     loop {
         match endpoint.recv_timeout(idle) {
-            Ok(request) => answer(actions, &options.areas, request),
+            Ok(request) => answer(&options.areas, request),
             Err(BusError::Timeout) => {
                 // give the name back, answer what was already on its way, and end
                 if client.release(name).is_err() {
                     return ExitCode::FAILURE;
                 }
                 while let Ok(request) = endpoint.recv_timeout(DRAIN) {
-                    answer(actions, &options.areas, request);
+                    answer(&options.areas, request);
                 }
                 return ExitCode::SUCCESS;
             }
@@ -232,6 +261,7 @@ mod tests {
         app: PDF,
         look: seen,
         change: None,
+        find: None,
     };
 
     #[test]

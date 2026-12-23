@@ -73,6 +73,11 @@ impl History {
         hits
     }
 
+    /// The pages visited last, newest first.
+    pub fn recent(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().rev()
+    }
+
     /// Number of pages.
     pub fn len(&self) -> usize {
         self.entries.len()

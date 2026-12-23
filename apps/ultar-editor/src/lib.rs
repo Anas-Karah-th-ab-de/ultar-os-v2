@@ -17,8 +17,10 @@
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
 pub mod app;
+mod colors;
 pub mod doc;
 pub mod find;
 pub mod i18n;
 pub mod keys;
 pub mod place;
+pub mod recover;

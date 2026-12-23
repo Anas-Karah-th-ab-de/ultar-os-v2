@@ -19,8 +19,9 @@ sha2 = "0.10"
 # `poll` for the listener gates (system HAL, area 3).
 ultar-sys = { path = "../../hal/ultar-sys" }
 # The texts that come with a contract (`locales/agent`, `locales/foreign`) as catalog parts:
-# Arabic and English built in, every other language from its language pack.
-ultar-i18n = { path = "../ultar-i18n", default-features = false }
+# Arabic and English built in, every other language from its language pack (read at run time,
+# hence `std`); also the operator lines of the core programs (`msg`).
+ultar-i18n = { path = "../ultar-i18n" }
 
 [features]
 # The routing step for the fuzzer (`tools/fuzz`, target `bus`); no program of the system turns it on.

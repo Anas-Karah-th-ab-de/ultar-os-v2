@@ -198,7 +198,11 @@ impl Drawer {
         };
         let inner = Rect::new(rect.x + PAD, rect.y, width, rect.h);
         let prev = p.clip(rect.intersect(&Rect::new(rect.x, rect.y, rect.w - 0.5, rect.h - 0.5)));
-        p.text(&layout, inner, align, color);
+        if style.italic {
+            p.text_slanted(&layout, inner, align, color);
+        } else {
+            p.text(&layout, inner, align, color);
+        }
         p.restore_clip(prev);
     }
 

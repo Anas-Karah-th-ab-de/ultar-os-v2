@@ -20,6 +20,7 @@
 //! launcher's file says (review S-7, defence in depth).
 
 use crate::app_origin::AppOrigins;
+use crate::app_pickers::AppPickers;
 use crate::config::RightsTable;
 use crate::decor_marks::Badge;
 use crate::trusted_file::{Look, TrustedFile};
@@ -53,13 +54,16 @@ pub struct AppRights {
     table: RightsTable,
     state: AppRightsState,
     origins: AppOrigins,
+    pickers: AppPickers,
 }
 
 impl AppRights {
     /// The file at `path` for the ids `first..=last`, written by `owner`; the origins are
-    /// read from [`crate::app_origin::FILE_NAME`] in the same directory.
+    /// read from [`crate::app_origin::FILE_NAME`] in the same directory, the pickers
+    /// ([`crate::app_pickers`]) too.
     pub fn new(path: PathBuf, first: u32, last: u32, owner: u32) -> Self {
         let origins = AppOrigins::beside(&path, first, last, owner);
+        let pickers = AppPickers::beside(&path, first, last, owner);
         Self {
             file: TrustedFile::new(path, owner),
             first,
@@ -67,6 +71,7 @@ impl AppRights {
             table: RightsTable::default(),
             state: AppRightsState::Absent,
             origins,
+            pickers,
         }
     }
 
@@ -109,6 +114,11 @@ impl AppRights {
     /// The origin of the app `uid` as the launcher wrote it (none outside the app range).
     pub fn origin_of(&self, uid: u32) -> Option<Badge> {
         self.origins.origin_of(uid)
+    }
+
+    /// The app a client of `uid` lets the person choose a file for ([`AppPickers::asker`]).
+    pub fn asker_of(&mut self, ticket: &str, uid: u32) -> Option<u32> {
+        self.pickers.asker(ticket, uid)
     }
 }
 

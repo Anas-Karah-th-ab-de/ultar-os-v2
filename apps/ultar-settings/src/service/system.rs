@@ -7,6 +7,7 @@ use super::bus::{call, CALL_TIMEOUT, SLOW_TIMEOUT};
 use super::{PortError, PortResult};
 use ultar_bus::messages::account_local as users;
 use ultar_bus::messages::audio;
+use ultar_bus::messages::camera;
 use ultar_bus::messages::launcher;
 use ultar_bus::messages::volumes;
 use ultar_bus::Client;
@@ -88,6 +89,10 @@ impl std::fmt::Debug for BusSystem {
 /// dialog (the camera's sound of videos, OFFEN-PLAN 4.1c): the sound server keeps it, not the
 /// launcher, so taking it back goes there (`audio.forget_mic`).
 pub const MIC_PERMISSION: &str = "microphone";
+
+/// The same for the camera (OFFEN-PLAN 7.10a): the camera service keeps it (`camera.forget`).
+/// The name is the launcher's own for a camera an app declares, so that there is one row.
+pub const CAMERA_PERMISSION: &str = "camera";
 
 /// Most apps whose permissions are read for the Apps page.
 pub const MAX_APPS_SHOWN: usize = 128;
@@ -220,7 +225,10 @@ impl SystemPort for BusSystem {
         // can be taken back (no sound server: no such rows)
         let mic = call(&self.client, &audio::MicApps {}, CALL_TIMEOUT);
         let allowed = mic.map(|r| r.apps).unwrap_or_default();
-        add_mic_rows(&mut apps, &allowed);
+        add_rows(&mut apps, MIC_PERMISSION, &allowed);
+        let camera = call(&self.client, &camera::Apps {}, CALL_TIMEOUT);
+        let allowed = camera.map(|r| r.apps).unwrap_or_default();
+        add_rows(&mut apps, CAMERA_PERMISSION, &allowed);
         Ok(apps)
     }
 
@@ -239,6 +247,21 @@ impl SystemPort for BusSystem {
             return match reply.outcome {
                 audio::AudioOutcome::Done => Ok(false),
                 _ => Err(PortError::Unavailable),
+            };
+        }
+        // the camera of a system app is kept by the camera service, of any other by the launcher
+        let kept = permission == CAMERA_PERMISSION
+            && call(&self.client, &camera::Apps {}, CALL_TIMEOUT)
+                .is_ok_and(|r| r.apps.iter().any(|a| a == app));
+        if kept {
+            let forget = camera::Forget {
+                app: app.to_owned(),
+            };
+            let reply = call(&self.client, &forget, CALL_TIMEOUT)?;
+            return if reply.ok {
+                Ok(false)
+            } else {
+                Err(PortError::Unavailable)
             };
         }
         let revoke = launcher::Revoke {
@@ -260,14 +283,14 @@ impl SystemPort for BusSystem {
     }
 }
 
-/// Adds the granted microphone row of each app in `allowed` (once; an app the launcher did not
+/// Adds the granted row `permission` of each app in `allowed` (once; an app the launcher did not
 /// list is left out).
-pub fn add_mic_rows(apps: &mut [AppEntry], allowed: &[String]) {
+pub fn add_rows(apps: &mut [AppEntry], permission: &str, allowed: &[String]) {
     for app in apps.iter_mut().filter(|a| allowed.contains(&a.id)) {
-        let row = app.permissions.iter_mut().find(|p| p.0 == MIC_PERMISSION);
+        let row = app.permissions.iter_mut().find(|p| p.0 == permission);
         match row {
             Some(row) => row.1 = true,
-            None => app.permissions.push((MIC_PERMISSION.to_owned(), true)),
+            None => app.permissions.push((permission.to_owned(), true)),
         }
     }
 }

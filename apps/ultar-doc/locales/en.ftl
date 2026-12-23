@@ -6,6 +6,7 @@ doc.text = Document text
 doc.new = New
 doc.save = Save
 doc.saveas = Save as
+doc.open = Open…
 doc.undo = Undo
 doc.redo = Redo
 doc.bold = Bold

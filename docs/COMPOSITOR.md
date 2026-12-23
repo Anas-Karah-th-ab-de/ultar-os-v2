@@ -1,6 +1,6 @@
 # Ultar compositor – design (P5 core)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
 
 Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,
@@ -275,6 +275,9 @@ Guarantees and how they are tested:
 * **Clipboard/drag only on user action**: serials + focus (§7); a drop can be read only by its
   target, once, within 10 s; data flows through the compositor in ≤ 1 MiB chunks, ≤ 16 MiB per
   transfer, one transfer per reader.
+  The shell without the focus gets `TransferCancelled` and keeps its connection (2026-12-23; every other
+  client is refused), and it never gets a confidential selection (a copied password); tests
+  `clipboard_shell.rs`.
 * **Bounded resources**: per client 64 surfaces, 64 buffers, 8 popups per toplevel, 256 MiB pixel
   memory (buffers + committed copies), 8 MiB unsent events (a client that does not read is dropped –
   test `a_client_that_never_reads_is_dropped`), 2 MiB read per loop turn (fairness under flood – test

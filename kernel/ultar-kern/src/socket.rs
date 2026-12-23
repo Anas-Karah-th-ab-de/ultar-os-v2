@@ -645,6 +645,9 @@ fn poll_network() {
     for (tagged, f) in frames {
         // the DHCP client and other kernel listeners see only the host's frames
         let (ns, nic) = (tagged & ((1 << NIC_SHIFT) - 1), ((tagged >> NIC_SHIFT) as usize).checked_sub(1));
+        if let Some(nic) = nic {
+            crate::net::overheard(nic, &f);
+        }
         match nic {
             Some(nic) if crate::net::input(nic, &f) => {}
             _ => handle_on(ns, nic, &f),

@@ -1,6 +1,6 @@
 # Desktop shell, lock screen, system dialogs
 
-Status: 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
+Status: 2026-12-23 (Super+P through the display service; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-11, branch `offen/fn11-apps`, base `main` 93c369e; evidence of the new parts: Linux) / 2026-12-10 · checked against `main` 1b79a82d · Evidence: Linux (host tests of 2026-12-10, see "Verification"; the QEMU run `tools/kern-test/desktop-e2e.sh` was last reported on 2026-12-05 against 4eee87dd and not run again)
 
 ## Purpose
 
@@ -24,7 +24,7 @@ with one compositor right (compositor-rights.toml) and its own bus socket and po
 | `ultar-authd` (system/services/ultar-auth) | 813 authd | – | `system.authd` | offers `auth` (users, verify, set_secret) |
 | `ultar-lock` (platform/ultar-desktop) | 814 lock | `ui.lock-screen` | `system.lock` | offers `lock`; calls `auth.users/verify`; counts `notify.posted` |
 | `ultar-sysdialog` | 815 sysdialog | `ui.system-dialog` | `system.sysdialog` | offers `sysdialog` (permission, authenticate); calls `auth.*`, `settings.confirm/revert` |
-| `ultar-desktop` | 816 desktop | `ui.shell` | `system.shell` | calls `launcher.*`, `settings.get/set/set_displays`, `lock.lock`, `sysdialog.permission` |
+| `ultar-desktop` | 816 desktop | `ui.shell` | `system.shell` | calls `launcher.*`, `settings.get/set`, `display.apply`, `lock.lock`, `sysdialog.permission` |
 
 `ultar-lock` runs with `restart = "essential"` (new in ultar-init, `spec.rs` + `supervisor_exit.rs`,
 test `an_essential_service_is_never_given_up`): a crash loop never ends its restarts, because a

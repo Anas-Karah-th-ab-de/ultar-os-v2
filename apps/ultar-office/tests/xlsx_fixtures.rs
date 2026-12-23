@@ -186,3 +186,35 @@ fn damaged_and_hostile_files_give_errors_not_crashes() {
         let _ = xlsx::read(&good[..n]);
     }
 }
+
+/// Writes `bytes` as `<ULTAR_OFFICE_OUT>/<name>` to be opened by another program.
+fn hand_out(name: &str, bytes: &[u8]) {
+    if let Ok(dir) = std::env::var("ULTAR_OFFICE_OUT") {
+        std::fs::write(std::path::Path::new(&dir).join(name), bytes).unwrap();
+    }
+}
+
+#[test]
+fn a_file_saved_by_libreoffice_is_read_and_written_again() {
+    let wb = xlsx::read(&fixture("libreoffice.xlsx")).unwrap();
+    let again = xlsx::write(&wb).unwrap();
+    hand_out("sheet.xlsx", &again);
+    for wb in [&wb, &xlsx::read(&again).unwrap()] {
+        assert_eq!(wb.sheets.len(), 2);
+        let s = &wb.sheets[0];
+        assert_eq!(s.name, "حساب");
+        assert!(s.rtl, "the sheet runs from the right");
+        assert_eq!(val(wb, 0, "A2"), Value::Text("خبز".into()));
+        assert_eq!(val(wb, 0, "D2"), Value::Num(3.75));
+        assert_eq!(val(wb, 0, "D4"), Value::Num(5.73));
+        assert_eq!(val(wb, 0, "B6"), Value::Text("ja".into()));
+        assert_eq!(val(wb, 0, "B7"), Value::Num(46_379.0));
+        assert_eq!(val(wb, 1, "A1"), Value::Num(11.46));
+        let head = s.style(0, 0);
+        assert!(head.bold && head.italic);
+        assert_eq!(head.fill, Some(0xFFFF00));
+        assert_eq!(format_number(1234.5, &s.style(1, 2).num_fmt), "1,234.50");
+        assert_eq!(s.get(8, 0), "merged");
+        assert_eq!(s.style(8, 0).align, Align::Center);
+    }
+}

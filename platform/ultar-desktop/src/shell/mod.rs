@@ -60,6 +60,8 @@ pub enum Effect {
     Workspace(u8),
     /// Ask for copies of these windows' contents, at most this size in pixels.
     Thumbnails(Vec<u32>, (u16, u16)),
+    /// Read the clipboard's text: the passage the helper is asked about (OFFEN-PLAN 5.2a).
+    ReadPassage,
     /// Call a system service.
     Service(crate::model::services::Call),
     /// Keep the search history beside the shell (save it when `search.history` is on,

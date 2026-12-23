@@ -211,7 +211,7 @@ impl Driver for Drv {
                 }
                 let model = ata_text(&id[27..47]);
                 let mut bl = BLOCK.lock();
-                let name = format!("ide{}", bl.iter().filter(|b| b.name().starts_with("ide")).count());
+                let name = crate::driver::disk_name(format!("ide{}", bl.iter().filter(|b| b.name().starts_with("ide")).count()));
                 crate::kprintln!(
                     "[ide] {name}: {}, {} MB, {} ({:#06x} {})",
                     model.trim(), sectors / 2048, if lba48 { "LBA48" } else { "LBA28" }, k.cmd, if slave { "Slave" } else { "Master" }
@@ -224,6 +224,13 @@ impl Driver for Drv {
         if found == 0 {
             crate::kprintln!("[ide] Controller {}: keine ATA-Laufwerke angeschlossen", d.id());
         }
+        Ok(())
+    }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// Teardown: nothing runs between two calls (every byte goes through the data port, no DMA, interrupts are off).
+    fn remove(&self, _d: &PciDev) -> Result<()> {
         Ok(())
     }
 }

@@ -20,7 +20,8 @@ thread waits on), `pipe.rs` (Unix sockets, `shut` flag per direction), `irqwait.
 
 `ultar_sys::uevent::{UeventSocket, Uevent}`: safe netlink socket (`rustix::net`, feature `net` added; no new crate)
 that joins the kernel's event group, waits with a timeout and parses messages (`libudev` re-broadcasts skipped).
-ultar-devd waits for its bus endpoint and this socket together in one `poll` without a time limit
+ultar-devd waits for its bus endpoint and this socket together in one `poll`, with
+no time limit but the next health check (every 10 minutes, `ultar-devd-daemon.md`)
 (`Daemon::serve`): the endpoint's requests sit in a channel of the bus client, so the endpoint has a bell
 (`ServiceEndpoint::bell`, an eventfd `ultar_sys::Bell`) that the client's reader thread rings after each request it
 puts into the inbox and when the slot goes (connection closed, service released). The daemon quiets the bell, takes
@@ -128,6 +129,15 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
   lines), `geraet_geweckt` / `geraet_ohne` (device events that woke a core / woke none). `apic::IDLE` only feeds the
   idle time of `/proc/stat` now.
 
+### Every core busy (OFFEN-PLAN K-8, 2026-12-23)
+
+Who sleeps until a point in time, or waits for something that happened meanwhile, becomes ready in a wake pass
+(`proc::wake`). Only the scheduler ran one. With a busy thread on every core and nobody ready, the time slice ended without
+a change of threads, no core came through the scheduler, and every sleeper of the machine slept on until one of the busy
+threads blocked. The time slice (`proc::on_timer`, every 20 ms per core) now runs the wake pass and the due interval timers
+before it asks whether somebody is ready. Test: `weckertest`, "Kerne rechnen" (as many busy processes as cores; `nanosleep`,
+`poll` with a limit, `setitimer` of a busy process).
+
 ### Console lines and the hot-plug harness
 
 - Kernel lines were written in pieces, each under the console lock: `kprintln!` wrote the formatted parts and the
@@ -222,12 +232,3 @@ twice on 2026-12-05 (`docs/STAND.md`); a run of `weckertest` on the device is no
 
 * OFFEN-PLAN 3.10 – waiting per object, rest: input-node deadline and recheck; measuring the 2026-12-05 changes on the device.
 * OFFEN-PLAN 3.11 – measure the wake IPI rate on the device.
-
-### Every core busy (K-8, 2026-12-23)
-
-Who sleeps until a point in time, or waits for something that happened meanwhile, becomes ready in a wake pass
-(`proc::wake`). Only the scheduler ran one. With a busy thread on every core and nobody ready, the time slice ended without
-a change of threads, no core came through the scheduler, and every sleeper of the machine slept on until one of the busy
-threads blocked. The time slice (`proc::on_timer`, every 20 ms per core) now runs the wake pass and the due interval timers
-before it asks whether somebody is ready. Test: `weckertest`, "Kerne rechnen" (as many busy processes as cores; `nanosleep`,
-`poll` with a limit, `setitimer` of a busy process).

@@ -49,13 +49,9 @@ impl Work {
         &self.prompt
     }
 
-    /// The model's next answer (long in the workshop).
-    pub fn think(&self, thinker: &dyn Thinker) -> Option<String> {
-        if self.workshop {
-            thinker.think_long(&self.system, &self.prompt)
-        } else {
-            thinker.think(&self.system, &self.prompt)
-        }
+    /// The model's next answer (long in the workshop); `show`: [`Thinker::think_shown`].
+    pub fn think(&self, thinker: &dyn Thinker, show: &mut dyn FnMut(&str)) -> Option<String> {
+        thinker.think_shown(&self.system, &self.prompt, self.workshop, show)
     }
 
     /// Opens the workshop; what to tell the model (the person may have switched it off).

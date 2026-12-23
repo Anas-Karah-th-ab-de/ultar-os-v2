@@ -202,7 +202,7 @@ fn cmos(r: u8) -> u8 {
 pub fn init_clock() {
     match ultar_ringe::uhr::lesen(cmos) {
         Some(t) => EPOCH.store(t.sekunden().saturating_sub(crate::arch::uptime_ms() / 1000), Ordering::Relaxed),
-        None => crate::kprintln!("[zeit] Echtzeituhr ohne gültige Zeit"),
+        None => crate::kprintln!("[zeit] Echtzeituhr ohne gueltige Zeit"),
     }
 }
 
@@ -1399,7 +1399,7 @@ fn control_write(path: &str, data: &[u8]) -> i64 {
     let text = core::str::from_utf8(data).unwrap_or("").trim();
     // the maps of a user namespace (isolation/userns.rs): the process itself, once
     if let Some((pid, file)) = crate::isolation::userns::map_file(path) {
-        return calls::write_map(pid, file, text).map_or_else(|e| e, |()| data.len() as i64);
+        return crate::isolation::idmaps::write_map(pid, file, text).map_or_else(|e| e, |()| data.len() as i64);
     }
     if crate::devices::sysfs::is_control(path) {
         if !calls::holds(crate::devices::sysfs::right_for(path)) {
@@ -1603,7 +1603,7 @@ fn sys_open(dirfd: i64, path: u64, flags: u64, _mode: u64) -> i64 {
     // the maps of a user namespace: only the process itself, only while its own namespace is new
     let map = crate::isolation::userns::map_file(&path).map(|(pid, _)| String::from(pid));
     if let (Some(pid), true) = (&map, acc != 0) {
-        if !calls::may_write_map(pid) {
+        if !crate::isolation::idmaps::may_write_map(pid) {
             return -EACCES;
         }
     } else if let Err(e) = crate::perm::open_gate(&path, acc, trunc, creat) {

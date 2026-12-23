@@ -76,10 +76,13 @@ impl Engine {
         self.listeners.iter().filter_map(with).collect()
     }
 
-    /// Ends the recording of every app whose microphone the person took back.
+    /// Ends the recording of every app whose microphone the person took back, and with the
+    /// master switch off of everybody who only records.
     pub(super) fn end_revoked(&mut self) {
+        let off = self.echo.mic_off;
         for c in &mut self.conns {
             let revoked = matches!(&c.mic, Some((peer, m)) if !holds(m, *peer));
+            let revoked = revoked || (off && !c.voice);
             if revoked && c.records() {
                 if c.voice {
                     self.mix.end(c.id);

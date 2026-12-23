@@ -197,7 +197,7 @@ pub fn open(path: &str) -> Option<Node> {
                 "maps" if p.global == proc::current_group() => file(maps()?),
                 "maps" => file(String::new()),
                 // a user namespace's maps (isolation/userns.rs); the identity map of the initial one
-                "uid_map" | "gid_map" | "setgroups" => file(crate::isolation::calls::map_text(p.global, sub)?),
+                "uid_map" | "gid_map" | "setgroups" => file(crate::isolation::idmaps::map_text(p.global, sub)?),
                 // utime stime cutime cstime in 1/100 s (fields 14–17), threads (20)
                 "stat" => file(format!(
                     "{} ({}) {} {} {} {} 0 0 0 0 0 0 0 {} {} {} {} 20 0 {} 0 0 {} {} 0\n",

@@ -135,6 +135,70 @@ fn the_pdf_is_written_into_and_a_picture_read_from_the_file_handed_over() {
     assert_eq!(std::fs::read(&late).unwrap(), b"");
 }
 
+/// The chosen file as the launcher hands it over to edit.
+fn to_edit(path: &Path) -> File {
+    let open = std::fs::OpenOptions::new().read(true).write(true).open(path);
+    open.unwrap()
+}
+
+#[test]
+fn open_edits_the_chosen_document_and_saves_into_it() {
+    let a = areas("pick-open");
+    let chosen = a.join("brief.docx");
+    let mut made_by = app_text(&a, "dear");
+    made_by.doc.save_as(&chosen).unwrap();
+    let mut app = app(&a);
+    app.set_picker(true);
+    type_text(&mut app, "unsaved");
+    // unsaved changes are asked about first
+    key(&mut app, Key::Char('o'), ctrl());
+    assert!(app.ask.is_some() && !app.take_out().contains(&Out::PickEdit));
+    let discard = app.nodes.discard.unwrap();
+    click(&mut app, discard);
+    assert!(app.take_out().contains(&Out::PickEdit) && app.picks_document());
+    app.picked_doc(to_edit(&chosen), "brief.docx").unwrap();
+    assert_eq!(app.doc.name().as_deref(), Some("brief.docx"));
+    assert!(app.doc.path.is_none() && !app.doc.dirty());
+    type_text(&mut app, "x");
+    key(&mut app, Key::Char('s'), ctrl());
+    assert!(!app.doc.dirty());
+    assert_eq!(saved_text(&chosen), "xdear");
+    // one that is no document: said, the one shown stays
+    press_cmd(&mut app, Cmd::Open);
+    let bad = a.join("bad.docx");
+    std::fs::write(&bad, b"no zip").unwrap();
+    app.picked_doc(to_edit(&bad), "bad.docx").unwrap();
+    assert!(app.message.is_some());
+    assert_eq!(app.doc.name().as_deref(), Some("brief.docx"));
+}
+
+#[test]
+fn a_document_that_cannot_be_written_is_saved_into_a_new_file() {
+    let a = areas("pick-read-only");
+    let chosen = a.join("fest.docx");
+    app_text(&a, "fixed").doc.save_as(&chosen).unwrap();
+    let before = std::fs::read(&chosen).unwrap();
+    let text = a.join("notiz.txt");
+    std::fs::write(&text, "plain").unwrap();
+    // read-only, and a text file (this app writes .docx only): "save as" both times
+    for (file, name) in [
+        (File::open(&chosen).unwrap(), "fest.docx"),
+        (to_edit(&text), "notiz.txt"),
+    ] {
+        let mut app = app(&a);
+        app.set_picker(true);
+        press_cmd(&mut app, Cmd::Open);
+        app.take_out();
+        app.picked_doc(file, name).unwrap();
+        type_text(&mut app, "x");
+        key(&mut app, Key::Char('s'), ctrl());
+        assert!(asked_to_save(&mut app, ".docx"), "{name}");
+        assert!(app.doc.dirty());
+    }
+    assert_eq!(std::fs::read(&chosen).unwrap(), before);
+    assert_eq!(std::fs::read(&text).unwrap(), b"plain");
+}
+
 #[test]
 fn without_a_picker_the_name_question_stays() {
     let a = areas("pick-none");

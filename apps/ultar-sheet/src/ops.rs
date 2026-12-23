@@ -350,7 +350,7 @@ impl Core {
         self.restyle(&|s| s.bold = on);
     }
 
-    /// Italic on or off (kept and saved; the text engine has no italic face yet).
+    /// Italic on or off (drawn slanted: the fonts have no italic face).
     pub fn toggle_italic(&mut self) {
         let on = !self.cur_style().italic;
         self.restyle(&|s| s.italic = on);

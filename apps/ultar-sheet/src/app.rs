@@ -133,6 +133,8 @@ pub(crate) struct Waiting {
     pub picker: bool,
     /// What the picker was asked for and has not answered yet.
     pub picking: Option<crate::ask::Picking>,
+    /// The picked workbook that is being read.
+    pub reading: Option<std::sync::mpsc::Receiver<crate::ask::ReadPick>>,
 }
 
 /// Seconds between two copies for crash recovery.

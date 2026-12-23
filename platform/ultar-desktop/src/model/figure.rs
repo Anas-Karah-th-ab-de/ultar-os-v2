@@ -5,6 +5,7 @@
 
 use super::helper::{Helper, Live};
 use super::Desktop;
+use std::path::Path;
 use ultar_ui::geom::Size;
 use ultar_ui::widgets::{FigureMood, FIGURE_EDGE};
 
@@ -91,6 +92,24 @@ pub fn moved(from: (f32, f32), delta: (f32, f32), screen: Size, panels: Panels) 
     clamp((from.0 + delta.0, from.1 + delta.1), screen, panels)
 }
 
+/// The person's file beside the shell.
+const FILE: &str = "figure.json";
+
+/// Where the person put the figure (`None`: never moved, or the file cannot be read – then it is
+/// in its corner). A place that is off the screen by now is brought back by [`place`].
+pub fn load(dir: Option<&Path>, user: &str) -> Option<(i32, i32)> {
+    let file = super::history::person_file(dir, user, FILE)?;
+    serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()
+}
+
+/// Keeps where the person put it; `false` when it could not be written.
+pub fn save(at: (i32, i32), dir: Option<&Path>, user: &str) -> bool {
+    let Some(file) = super::history::person_file(dir, user, FILE) else {
+        return false;
+    };
+    super::history::write_atomic(&file, &serde_json::to_string(&at).unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +166,23 @@ mod tests {
             place(Some((1200, 700)), small, BAR, false),
             (800.0 - FIGURE_EDGE, 600.0 - 48.0 - FIGURE_EDGE)
         );
+    }
+
+    /// OFFEN-PLAN 5.4: the place outlives the shell, per person; a broken file is none.
+    #[test]
+    fn the_place_is_kept_for_each_person() {
+        let dir = std::env::temp_dir().join(format!("ultar-figure-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(load(Some(&dir), "amal"), None);
+        assert!(save((40, 200), Some(&dir), "amal"));
+        assert_eq!(load(Some(&dir), "amal"), Some((40, 200)));
+        assert_eq!(load(Some(&dir), "badr"), None);
+        assert!(!save((1, 2), None, "amal"));
+        let file = super::super::history::person_file(Some(&dir), "amal", FILE).unwrap();
+        std::fs::write(file, "[1").unwrap();
+        assert_eq!(load(Some(&dir), "amal"), None);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
