@@ -12,7 +12,7 @@
 //! Passt die Liste nicht in [`CAP`] Plätze, meldet die Grafik [`VOLL`], und der Prozessor lässt den vollen Kopf rechnen
 //! ([`GpuModel::full_head`]) – ebenso, wenn jemand alle Logits braucht (Wächter).
 
-use super::{GpuModel, D, MAXN};
+use super::{GpuModel, ModelDesc, Opts, D, MAXN};
 use crate::gguf::Gguf;
 use crate::quant::GgmlType;
 use crate::vk::kernels_seq::KopfAddr;
@@ -87,6 +87,21 @@ fn split(data: &[u8], rows: usize) -> (Vec<u8>, Vec<f32>) {
 }
 
 impl Kopf {
+    /// Nur fuer die Pruefung von Entwuerfen (dort zaehlt allein das Argmax), sonst keiner
+    pub(super) fn for_model(
+        ctx: &Ctx,
+        g: &Gguf,
+        output: &WRef,
+        desc: &ModelDesc,
+        opts: &Opts,
+    ) -> VkResult<Option<Kopf>> {
+        if opts.snapshots && desc.q4.is_none() && !opts.q8 {
+            Kopf::new(ctx, g, output)
+        } else {
+            Ok(None)
+        }
+    }
+
     /// Vorstufe zu `output` anlegen; `None`, wenn das Format nicht passt oder `ULTAR_KOPF=voll` gesetzt ist
     pub fn new(ctx: &Ctx, g: &Gguf, output: &WRef) -> VkResult<Option<Kopf>> {
         let fits = output.ty == GgmlType::Q8_0
@@ -167,7 +182,7 @@ impl GpuModel<'_> {
     /// Voller Kopf für die n Spalten des letzten Prüfblocks (aus den Endzuständen in `hm`): alle Logits und das
     /// Argmax nach `vout`. Ohne zweistufigen Kopf liegen sie schon vor.
     pub fn full_head(&mut self, n: u32) -> VkResult<()> {
-        if self.kopf.is_none() {
+        if self.io.kopf.is_none() {
             return Ok(());
         }
         let mut r = self.ctx.recorder()?;

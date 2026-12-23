@@ -118,6 +118,8 @@ pub struct Io {
     pub(crate) out_norm: WRef,
     /// Qwen4: Hyper-Connections, N-Gramm-Einbettung, Sparse-Attention
     pub(crate) q4: Option<q4::Q4Gpu>,
+    /// zweistufiger Ausgabekopf fuer den Pruefblock der Spekulation
+    kopf: Option<Kopf>,
 }
 
 pub struct GpuModel<'a> {
@@ -128,8 +130,6 @@ pub struct GpuModel<'a> {
     pub(crate) layers: Vec<LayerW>,
     pub io: Io,
     pub output: WRef,
-    /// zweistufiger Ausgabekopf fuer den Pruefblock der Spekulation
-    kopf: Option<Kopf>,
     pub b: Bufs,
     pub opts: Opts,
     pub eps: f32,
@@ -194,16 +194,9 @@ impl<'a> GpuModel<'a> {
         let b = Bufs::new(ctx, &opts, &sizes)?;
         b.mem.rope.write(0, &rope_table(&desc, opts.ctx))?;
         let output = wget(g, w, "output.weight")?;
-        // nur fuer die Pruefung von Entwuerfen (dort zaehlt allein das Argmax)
-        let kopf = if opts.snapshots && desc.q4.is_none() && !opts.q8 {
-            Kopf::new(ctx, g, &output)?
-        } else {
-            None
-        };
         let m = GpuModel {
             ctx,
             g,
-            kopf,
             k: Kernels::new(ctx)?,
             s: {
                 let mut s = SeqKernels::new(ctx)?;
@@ -215,6 +208,7 @@ impl<'a> GpuModel<'a> {
                 out_norm: q4::wr(w, &desc.output_norm)?,
                 emb: wget(g, w, "token_embd.weight")?,
                 q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts)?,
+                kopf: Kopf::for_model(ctx, g, &output, &desc, &opts)?,
             },
             output,
             b,

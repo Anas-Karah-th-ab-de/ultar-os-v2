@@ -4,7 +4,7 @@ Stand: 23.12.2026 · geprüft gegen `main` 3d00280d · Art: Einleitung · Gilt: 
 
 Auftrag des Inhabers vom 23.12.2026: der Helfer soll Aufträge planen, andere Wege suchen und Fragen gründlich beantworten,
 statt pauschal abzulehnen; Rechte werden außerhalb des Modells durchgesetzt. Fachdokument des Dienstes:
-`docs/integration/ultar-agentd.md`. Zweig `offen/helfer-planer`, auf `offen/prod-helfer` (PROD-1) aufgesetzt.
+`docs/integration/ultar-agentd.md`. Zusammengeführt mit dem Zug vom 23.12.2026.
 
 ## 1. Bestand: was schon da war
 

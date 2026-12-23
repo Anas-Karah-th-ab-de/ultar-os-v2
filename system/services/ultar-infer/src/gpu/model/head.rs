@@ -158,7 +158,7 @@ impl GpuModel<'_> {
             Out::None => {}
             Out::Last => self.rec_head(rec, n - 1, 1, dst)?,
             // Pruefblock der Spekulation: nur das Argmax zaehlt, die Endzustaende liegen in hm
-            Out::All => match &self.kopf {
+            Out::All => match &self.io.kopf {
                 Some(kp) if key.adv & (ADV_HM | ADV_VOUT) == ADV_HM | ADV_VOUT => {
                     self.rec_kopf(rec, kp, n, dst)?
                 }

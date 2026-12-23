@@ -3,7 +3,7 @@
 Stand: 23.12.2026 · geprüft gegen `main` 3d00280d · Art: Einleitung · Gilt: teilweise – Abnahme mit fünf Läufen steht aus
 
 Auftrag des Inhabers vom 23.12.2026: über 50 Token/s bei arabischer Erzeugung, gleiches Modell, gleiche Quantisierung,
-gleiche Ausgabe. Zweig `offen/5.1g-arabisch`. Fachdokument des Rechenwegs: `docs/integration/ultar-infer.md`.
+gleiche Ausgabe. Fachdokument des Rechenwegs: `docs/integration/ultar-infer.md`.
 
 ## Ergebnis
 
@@ -96,5 +96,5 @@ vergleicht jede Ausgabe mit der ohne Entwurf. **Ohne `--pause` hängt das Ergebn
   Ultar braucht eine Freigabe.
 - DFlash: der Entwerfer liegt auf server3, die Annahme für Arabisch ist nicht gemessen.
 - Prüfung: 11 Unit-Tests `ultar-infer` (darunter `schranke_haelt`) und 23 von `ultar-llm --features infer` grün, `clippy` ohne
-  Befund (server1). `gcheck` gegen die CPU-Referenz und der Lauf im Dienst `ultar-llm` stehen für diesen Zweig aus.
+  Befund (server1). `gcheck` gegen die CPU-Referenz und der Lauf im Dienst `ultar-llm` stehen aus.
 - Ursache des Bandbreiten-Einbruchs: Kühlung der Speichermodule prüfen.
