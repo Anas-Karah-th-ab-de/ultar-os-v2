@@ -398,3 +398,30 @@ fn a_file_is_replaced_by_a_rename() {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// A new small file with `fsync` costs one transaction: its name, its mode and its bytes go to the
+/// medium together, with two flushes (before and after the commit block; OFFEN-PLAN 7.35 (b)).
+#[test]
+fn a_new_file_with_fsync_costs_two_flushes() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("flushes");
+    let img = mkfs(&dir, &[], "64M", None);
+    set_disk(std::fs::read(&img).unwrap());
+    let fs = Ext4::probe(0, 0).unwrap();
+    assert!(fs.open_rw());
+    // the journal is taken into use with the first change
+    fs.write_file("erste", b"1").unwrap();
+    assert!(fs.sync());
+    *TOLD.lock() = Some(Vec::new());
+    for i in 0..10 {
+        let name = format!("n{i}");
+        fs.write_file(&name, b"").unwrap();
+        fs.set_attr(&name, 0o600, 0, 0).unwrap();
+        fs.write_file(&name, &content(2)).unwrap();
+        assert!(fs.sync());
+    }
+    let told = TOLD.lock().take().unwrap();
+    let flushes = told.iter().filter(|t| matches!(t, Told::Flush)).count();
+    assert_eq!(flushes, 20);
+    let _ = std::fs::remove_dir_all(dir);
+}
