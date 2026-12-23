@@ -30,8 +30,9 @@ with "Mount" where "Eject" was.
 - Design: no gold (nothing here is the one main action), the erase in red, buttons in rows that
   wrap on a phone (the German answers did not fit one line).
 - On the Ultar kernel the kernel mounts drives itself, removable ones writable, built-in ones read-only: eject and
-  "Mount" work through the service (`ultar-volumed/src/kernel_drives.rs`, since 2026-12-23) on a kernel that can
-  unmount them (OFFEN-PLAN 9.10d); format is refused there.
+  "Mount" work through the service (`ultar-volumed/src/kernel_drives.rs`, since 2026-12-23). A stick with an open file
+  is refused ("still in use"), an ejected one that is pulled out leaves the list (`/proc/ultar/ausgeworfen`). Format is
+  refused there (OFFEN-PLAN 9.9d).
 - Every 10 s the window asks the service for the free space again; it is built anew only when
   something changed, and the focused button keeps the focus (before 2026-12-10 the regular look
   took it away, also in the middle of the format question).

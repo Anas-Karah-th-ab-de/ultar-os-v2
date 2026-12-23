@@ -20,9 +20,9 @@ Parts:
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
                publisher and a package that is not the catalogue's are refused
-   dienste     drives and phone with the services behind them: a stick refused while in use, ejected,
-               read from outside; a call
-               rings in the system dialog's band, is answered, the phone app shows it and dials one itself
+   dienste     drives and phone with the services behind them: a stick (FAT, ext4) refused while in use,
+               ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
+               answered, the phone app shows it and dials one itself
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
@@ -1171,7 +1171,8 @@ def eject_stick(m, kind):
     files = sums()
     if len(files) != 2:
         raise Fehler(f"not written: {files}")
-    m.must(f"sh sleep 900 < {at}/gross.bin > /dev/null 2>&1 & echo $! > {WORK_BEHIND}/halter")
+    # (the full path: the shell's own applet would keep the console's pipe open)
+    m.must(f"sh /bin/busybox sleep 900 < {at}/gross.bin > /dev/null 2>&1 & echo $! > {WORK_BEHIND}/halter")
     m.says(f"dienste-{kind}", ["Eject", "Format"], 60)
     m.click_word(f"dienste-{kind}-belegt", "Eject")
     m.says(f"dienste-{kind}-belegt", ["still in use"], 20)
