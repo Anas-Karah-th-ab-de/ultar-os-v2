@@ -104,7 +104,6 @@ impl LayoutSync {
 mod tests {
     use super::*;
     use crate::ports::PortError;
-    use ultar_bus::messages::settings::DisplayDescriptor;
 
     /// A settings service that holds a few values.
     struct Fake(Vec<(&'static str, SettingValue)>);
@@ -123,9 +122,6 @@ mod tests {
             Err(PortError::Refused)
         }
         fn revert(&self, _: &str) -> Result<(), PortError> {
-            Err(PortError::Refused)
-        }
-        fn set_displays(&self, _: &[DisplayDescriptor]) -> Result<Vec<String>, PortError> {
             Err(PortError::Refused)
         }
     }

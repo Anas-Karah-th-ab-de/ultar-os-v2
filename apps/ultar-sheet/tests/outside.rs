@@ -179,6 +179,7 @@ fn a_workbook_from_the_picker_is_checked_and_its_copy_goes_through_the_picker() 
             .unwrap()
     };
     a.picked_open(file(&path, false), "budget.xlsx").unwrap();
+    picked(&mut a);
     put(&mut a, 0, 0, "2");
     ctrl(&mut a, 's');
     assert!(a.question().is_none(), "nothing changed outside");

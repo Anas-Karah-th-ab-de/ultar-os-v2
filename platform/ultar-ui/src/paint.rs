@@ -197,6 +197,9 @@ pub struct Painter<'a> {
     group: f32,
 }
 
+/// Slant of italic text (tangent): the fonts have no italic faces.
+pub const SLANT: f32 = 0.21;
+
 /// A part of the surface drawn as one layer and faded at the end (see [`Painter::begin_group`]).
 #[derive(Debug)]
 pub struct Group {
@@ -529,6 +532,49 @@ impl<'a> Painter<'a> {
             align,
             color.with_alpha(self.opacity),
         );
+    }
+
+    /// Draws a layout as [`Painter::text`] does, slanted: italic for fonts without an italic
+    /// face (none of the system's has one). Every row of a line is moved by its height above
+    /// the line's baseline.
+    pub fn text_slanted(
+        &mut self,
+        layout: &TextLayout,
+        rect: Rect,
+        align: TextAlign,
+        color: Color,
+    ) {
+        let s = self.env.scale;
+        let (w, h) = ((rect.w * s).round(), layout.height.ceil() + 1.0);
+        let lean = (layout.height * SLANT).ceil();
+        let left = (rect.x * s).round() - lean;
+        let top = ((rect.y + rect.h / 2.0) * s - layout.height / 2.0).round();
+        let wide = (w + 2.0 * lean).max(1.0) as u32;
+        let Ok(mut ink) = Canvas::new(wide, h.max(1.0) as u32, crate::canvas::PixelFormat::Bgrx8)
+        else {
+            return;
+        };
+        ink.clear(Color::rgb(255, 255, 255));
+        let area = Rect::new(lean, 0.0, w, layout.height);
+        self.resources
+            .text
+            .draw(&mut ink, layout, area, align, Color::BLACK);
+        let color = color.with_alpha(self.opacity);
+        for (row, pixels) in ink.data().chunks_exact(wide as usize * 4).enumerate() {
+            let y = row as f32;
+            let mut lines = layout.lines.iter();
+            let line = lines.find(|l| y < l.top + l.height).or(layout.lines.last());
+            let base = line.map_or(layout.height, |l| l.baseline);
+            let mask: Vec<u8> = pixels.chunks_exact(4).map(|p| 255 - p[1]).collect();
+            let _ = self.canvas.fill_mask(
+                (left + (base - y) * SLANT).round() as i32,
+                top as i32 + row as i32,
+                wide as usize,
+                1,
+                &mask,
+                color,
+            );
+        }
     }
 
     /// Tells the layout audit where a text was drawn ([`crate::audit`]).

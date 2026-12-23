@@ -25,8 +25,8 @@ pub const INK: Color = Color::rgb(0x1B, 0x1B, 0x1B);
 const CODE_BAND: Color = Color::rgb(0xF3, 0xF4, 0xF6);
 /// Lines of a table.
 const GRID: Color = Color::rgb(0x99, 0x99, 0x99);
-/// Slant of italic text (tangent).
-const SLANT: f32 = 0.21;
+/// Slant of italic text (tangent), the same everywhere.
+const SLANT: f32 = ultar_ui::paint::SLANT;
 
 /// What is marked in the document view.
 #[derive(Default)]

@@ -214,6 +214,7 @@ fn turn(s: &mut Session, size: &mut Size) -> Result<bool, String> {
         while let Ok((path, result)) = s.loaded.try_recv() {
             app.loaded(path, result)?;
         }
+        app.take_picked()?;
         while let Some(picked) = s.picker.take() {
             match picked {
                 Picked::Open(file, name) => app.picked_open(file, &name)?,

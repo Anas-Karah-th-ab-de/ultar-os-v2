@@ -120,3 +120,21 @@ fn the_bluetooth_devices_and_their_battery_are_for_the_shell_and_settings_only()
         assert!(!policy.may_call(&id(who), "sysdialog", "bt_pair"), "{who}");
     }
 }
+
+/// One service tells the settings which displays there are and arranges them; the shell asks
+/// it (Super+P) and reads what it says (OFFEN-PLAN 4.15).
+#[test]
+fn only_the_display_service_reports_displays_and_the_shell_asks_it() {
+    let policy = policy();
+    for who in identities() {
+        let reports = who.as_str() == "system.displayd";
+        let may = policy.may_call(&who, "settings", "set_displays");
+        // an administrator's identity holds the whole of `settings.*`
+        let admin = policy.may_call(&who, "settings", "admin");
+        assert!(may == reports || admin, "{who}");
+    }
+    let shell = id("system.shell");
+    assert!(policy.may_call(&shell, "display", "apply"));
+    let outputs = Pattern::parse("display.outputs").unwrap();
+    assert!(policy.may_subscribe(&shell, &outputs));
+}
