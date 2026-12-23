@@ -47,6 +47,7 @@ impl Editor {
     ) -> Result<(), UiError> {
         match Doc::open_from(file, name) {
             Ok(doc) => {
+                self.recovery.clear();
                 self.doc = doc;
                 self.view.first = 0;
                 self.message = None;
@@ -94,6 +95,7 @@ impl Editor {
     }
 
     pub(super) fn reset_doc(&mut self) -> Result<(), UiError> {
+        self.recovery.clear();
         self.doc = Doc::new();
         self.view.first = 0;
         self.message = None;

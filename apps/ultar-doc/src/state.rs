@@ -563,23 +563,5 @@ fn write_doc(path: &Path, d: &Document) -> Result<(), DocError> {
 
 /// Writes `bytes` to a side file and renames it over `path`: a crash never leaves half a file.
 pub(crate) fn write_replacing(path: &Path, bytes: &[u8]) -> Result<(), DocError> {
-    let name = path
-        .file_name()
-        .ok_or(DocError::BadName)?
-        .to_string_lossy()
-        .into_owned();
-    let part = path.with_file_name(format!(".{name}.part"));
-    let written = std::fs::File::create(&part).and_then(|mut f| {
-        use std::io::Write;
-        f.write_all(bytes)?;
-        f.sync_all()
-    });
-    if let Err(e) = written {
-        let _ = std::fs::remove_file(&part);
-        return Err(DocError::of(&e));
-    }
-    std::fs::rename(&part, path).map_err(|e| {
-        let _ = std::fs::remove_file(&part);
-        DocError::of(&e)
-    })
+    ultar_office::replace::replace(path, bytes).map_err(|e| DocError::of(&e))
 }

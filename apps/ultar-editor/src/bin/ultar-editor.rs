@@ -111,8 +111,13 @@ fn open(o: Options) -> Result<(UiWindow, Editor), String> {
     let (doc, failed) = Editor::open(o.uri.as_deref(), &o.areas);
     let tree = std::mem::replace(window.ui_mut(), ui(o.lang)?);
     let mut editor = Editor::new(tree, doc, o.areas).map_err(|e| e.to_string())?;
+    let copies = ultar_editor::recover::default_dir();
     if let Some(e) = failed {
         editor.open_failed(e).map_err(|e| format!("{e:?}"))?;
+        copies.into_iter().for_each(|dir| editor.keep_copies(dir));
+    } else if let Some(dir) = copies {
+        // unsaved text an earlier window left (a crash, the end of the session)
+        editor.set_recovery(dir).map_err(|e| format!("{e:?}"))?;
     }
     std::mem::swap(window.ui_mut(), &mut editor.ui);
     Ok((window, editor))
@@ -225,9 +230,21 @@ fn run(o: Options) -> Result<(), String> {
     let (mut window, mut editor) = open(o)?;
     let mut size = Size::new(0.0, 0.0);
     let mut shared = (Offering::default(), None);
-    while turn(&mut window, &mut editor, &mut size, &picker)? {
+    let start = std::time::Instant::now();
+    loop {
+        match turn(&mut window, &mut editor, &mut size, &picker) {
+            Ok(true) => {}
+            Ok(false) => break,
+            Err(e) => {
+                // the compositor is gone (the end of the session): the last words too
+                editor.tick(Duration::MAX);
+                return Err(e);
+            }
+        }
         report(&picker, &editor, &mut shared);
+        editor.tick(start.elapsed());
     }
+    editor.closed();
     Ok(())
 }
 
