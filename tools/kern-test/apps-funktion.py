@@ -57,6 +57,32 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
+def wide_words(png, box):
+    """The words of a strip of the screen (as `screen_text.words`), three times as large, English only."""
+    from PIL import Image, ImageOps
+    x0, y0, _, _ = box
+    strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
+    strip.resize((strip.width * 3, strip.height * 3)).save(png + ".row.png")
+    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
+                         capture_output=True, text=True, timeout=120).stdout
+    found = []
+    for f in (line.split("\t") for line in out.splitlines()[1:]):
+        if len(f) == 12 and f[11].strip():
+            x, y, w, h = (int(v) // 3 for v in f[6:10])
+            found.append((f[11].strip(), (x0 + x, y0 + y, x0 + x + w, y0 + y + h), float(f[10])))
+    return found
+
+
+def place_of(found, phrase):
+    """The centre of `phrase` among those words, or None."""
+    want = phrase.lower().split()
+    for i in range(len(found) - len(want) + 1):
+        part = found[i:i + len(want)]
+        if all(w in f[0].lower() for w, f in zip(want, part)):
+            return (part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2
+    return None
+
+
 class Machine(vmin.Vm):
     """The test image with the emulated keyboard and tablet, the serial console as command line."""
 
@@ -159,7 +185,7 @@ class Machine(vmin.Vm):
             missing = [w for w in words if screen_text.norm(w).lower().replace(" ", "") not in low]
             if missing and time.time() > begin + 3:
                 _, png = self.picture(name)
-                missing = [w for w in missing if not self.in_rows(png, lambda b, w=w: screen_text.find(png, w, b))]
+                missing = [w for w in missing if not self.in_rows(png, lambda ws, w=w: place_of(ws, w))]
             if not missing:
                 return text
             if time.time() > end:
@@ -170,7 +196,7 @@ class Machine(vmin.Vm):
         """The strip of the screen around `word`, `None` when it is not there."""
         _, png = self.picture(name)
         at = (screen_text.find(png, word, (0, 0, *self.size))
-              or self.in_rows(png, lambda b: screen_text.find(png, word, b)))
+              or self.in_rows(png, lambda ws: place_of(ws, word)))
         return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
 
     def row(self, name, word, seconds=60):
@@ -185,15 +211,17 @@ class Machine(vmin.Vm):
     def click_text(self, name, phrase, box=None):
         _, png = self.picture(name)
         at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
-              or self.in_rows(png, lambda b: screen_text.find(png, phrase, b)))
+              or self.in_rows(png, lambda ws: place_of(ws, phrase)))
         if at is None:
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
         self.click(*at)
 
     def in_rows(self, png, look):
-        """What `look` finds row by row: tesseract leaves a word out of the whole screen that it reads in its row."""
+        """What `look` finds in the words of one row of the screen after the other: tesseract leaves words out of the
+        whole screen that it reads in their row, large, in one language."""
         w, h = self.size
-        return next((x for x in (look((0, y, w, min(h, y + 90))) for y in range(0, h - 30, 60)) if x), None)
+        rows = (wide_words(png, (0, y, w, min(h, y + 70))) for y in range(0, h - 30, 40))
+        return next((x for x in map(look, rows) if x), None)
 
     def click_word(self, name, word, beside=None):
         """Clicks exactly `word` (a button), the one in the row of the word `beside`."""
@@ -204,7 +232,7 @@ class Machine(vmin.Vm):
             return [b for w, b, _ in found
                     if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
 
-        hits = fits(words) or self.in_rows(png, lambda b: fits(screen_text.words(png, b)))
+        hits = fits(words) or self.in_rows(png, fits)
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
