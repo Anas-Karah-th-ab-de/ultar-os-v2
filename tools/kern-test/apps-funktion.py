@@ -10,8 +10,14 @@ the app's cell through `appstest --konsole` (system/core/ultar-launcher/examples
 
 Parts:
    funktion    every app's work (editor, Files, terminal, pictures, PDF, media, tasks, browser, settings)
+   kaputt      a damaged file of every kind: a message, the app lives
+   voll        the data partition full while something is saved: a message, the old file whole, saved afterwards
+   absturz     every app killed (SIGSEGV, SIGKILL): the compositor lives, nothing is left, the app starts again
+   speicher    memory of every app at rest, and CYCLES × open and close without a leak
+   neustart    the machine restarted over the same data disk: what was saved is still there
+   rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
-Environment: MEM (3072), SMP (4), APPS_ONLY."""
+Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
 import http.server
 import importlib.util
 import os
@@ -22,6 +28,7 @@ import sys
 import tempfile
 import threading
 import time
+import tomllib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..", "..")
@@ -197,6 +204,18 @@ def ls(m, path):
     return m.sh(f"ls -A '{path}' 2>/dev/null")
 
 
+def latin(m):
+    """The first layout of the image is the Arabic one: the other one, as a person switches it."""
+    m.start("terminal")
+    for _ in range(3):
+        m.type("echo abc")
+        if "abc" in m.read("belegung"):
+            m.stop("terminal")
+            return
+        m.key("meta_l+spc")
+    raise Fehler("no Latin keyboard layout")
+
+
 # ---- funktion ----------------------------------------------------------------------------------------------------
 
 def editor(m):
@@ -281,7 +300,7 @@ def terminal(m):
 
 def images(m):
     m.start("images", "files://media-pictures/bild.png")
-    m.says("images-auf", ["BILD 4711"])
+    m.says("images-auf", ["BILD", "bild.png"])
     m.key("pgdn")
     m.says("images-naechstes", ["ZWEITES"])
     return "picture shown, next picture of the folder"
@@ -341,6 +360,225 @@ def browser(m):
 FUNKTION = {"editor": editor, "files": files, "terminal": terminal, "images": images, "pdf": pdf, "media": media,
             "tasks": tasks, "browser": browser, "settings": settings}
 
+# ---- kaputt ------------------------------------------------------------------------------------------------------
+
+DAMAGED = [("images", "kaputt.png", ["cannot be shown"]), ("images", "kaputt.jpg", ["cannot be shown"]),
+           ("pdf", "kaputt.pdf", ["damaged"]), ("media", "kaputt.wav", ["cannot be played"]),
+           ("media", "kaputt.mp4", ["cannot be played"]), ("editor", "kaputt.txt", ["open the file"])]
+
+
+def damaged(m, app, name, words):
+    pid = m.start(app, f"files://documents/{name}")
+    m.says("kaputt-" + name.replace(".", "-"), words)
+    m.pump(1)
+    now = m.state(app)
+    if now["state"] != "running" or int(now["pid"]) != pid:
+        raise Fehler(f"the app did not stay: {now}")
+    return f"{name}: “{words[0]}”, the app lives"
+
+
+# ---- voll --------------------------------------------------------------------------------------------------------
+
+def fill(m):
+    """Nothing free on the data partition any more (bigger pieces first, then single blocks)."""
+    for size in ("1M", "64k", "4k", "1k"):
+        m.ask(f"sh dd if=/dev/zero bs={size} >> /data/fuellung 2>/dev/null; sync", 300)
+
+
+def full(m):
+    file = f"{AREAS}/documents/voll.txt"
+    m.start("editor")
+    m.type("alt")
+    m.key("ctrl+s")
+    m.says("voll-name", ["File name"])
+    m.key("ctrl+a")
+    m.type("voll.txt")
+    m.key("ret")
+    m.wait("the file was not written", lambda: cat(m, file) == "alt")
+    m.type(" und neu")
+    fill(m)
+    m.key("ctrl+s")
+    m.says("voll-editor", ["save", "voll.txt"])
+    if "alt" not in (cat(m, file) or ""):
+        raise Fehler(f"the old file is gone: {cat(m, file)!r}")
+    if (cat(m, file) or "") == "alt und neu":
+        raise Fehler("the partition was not full")
+    m.says("voll-meldung", ["Couldn"])
+    left = [x for x in ls(m, f"{AREAS}/documents") if "voll" in x and x != "voll.txt" or x.startswith(".")]
+    if left:
+        raise Fehler(f"left behind: {left}")
+    m.must("sh cat /dev/null > /data/fuellung")
+    m.key("ctrl+s")
+    m.wait("not saved after room was made", lambda: cat(m, file) == "alt und neu")
+    return "message shown, old file whole, nothing left behind, saved once there was room"
+
+
+def full_copy(m):
+    doc = f"{AREAS}/documents"
+    m.must(f"sh mkdir -p {doc}/ziel; dd if=/dev/zero of={doc}/gross.bin bs=1M count=20 2>/dev/null; "
+           f"chown -R 805:836 {doc}/ziel {doc}/gross.bin; chmod 770 {doc}/ziel; chmod 660 {doc}/gross.bin")
+    fill(m)
+    m.start("files", "files://documents")
+    m.click_text("voll-gross", "gross")
+    m.key("ctrl+c")
+    m.click_text("voll-ziel", "ziel")
+    m.key("ret")
+    m.pump(1)
+    m.key("ctrl+v")
+    m.says("voll-kopie", ["Not enough space"], 20)
+    left = ls(m, doc + "/ziel")
+    if left:
+        raise Fehler(f"half a copy stays: {left}")
+    m.must(f"sh cat /dev/null > /data/fuellung; rm {doc}/gross.bin")
+    return "“Not enough space”, no half copy"
+
+
+# ---- absturz -----------------------------------------------------------------------------------------------------
+
+def traces(m, app, uid):
+    """What is there of an app besides its data: processes of its user, mounts and groups of its cell."""
+    procs = m.sh(f"for p in /proc/[0-9]*; do grep -q '^Uid:[[:space:]]*{uid}[[:space:]]' $p/status 2>/dev/null "
+                 "&& echo ${p#/proc/}; done")
+    mounts = m.sh(f"grep -c 'launcher/cells/{app}[/ ]' /proc/mounts")
+    groups = m.sh(f"cat /sys/fs/cgroup/apps/{app}/cgroup.procs /sys/fs/cgroup/apps/{app}/*/cgroup.procs 2>/dev/null")
+    return [f"process {p}" for p in procs] + [f"{n} mounts" for n in mounts if n != "0"] + \
+           [f"in group: {g}" for g in groups]
+
+
+def crash(m, app, empty):
+    said = []
+    for signal in ("SEGV", "KILL"):
+        m.start(app)
+        now = m.state(app)
+        pid, uid = now["pid"], now["uid"]
+        # Rust's own handler takes the first SIGSEGV that came from outside and stands down
+        m.sh(f"kill -{signal} {pid}; kill -{signal} {pid} 2>/dev/null; true")
+        m.wait(f"{signal}: the launcher still says it runs",
+               lambda: m.state(app)["state"] not in ("running", "starting", "stopping"))
+        said.append(m.state(app).get("signal", "?"))
+        m.wait(f"{signal}: left behind: {traces(m, app, uid)}", lambda: not traces(m, app, uid), 5)
+        m.wait(f"{signal}: its window stays on the screen",
+               lambda: m.change(empty, m.shot("absturz"))[0] < 0.005, 10)
+    m.start(app)
+    m.stop(app)
+    return f"ended by signal {' and '.join(said)}, no process, mount or window left, starts again"
+
+
+# ---- speicher ----------------------------------------------------------------------------------------------------
+
+def group_kib(m, group):
+    lines = m.sh(f"cat /sys/fs/cgroup/{group}/memory.current 2>/dev/null")
+    return int(lines[0]) // 1024 if lines and lines[0].isdigit() else -1
+
+
+def system_kib(m):
+    """(used memory of the machine, the compositor's, the launcher's) in KiB."""
+    info = dict(x.split(":", 1) for x in m.sh("cat /proc/meminfo") if ":" in x)
+    kib = {k: int(v.split()[0]) for k, v in info.items()}
+    rss = [m.sh(f"grep VmRSS /proc/$(pidof {name} | cut -d' ' -f1)/status") for name in
+           ("ultar-compositor", "ultar-launcher")]
+    return (kib["MemTotal"] - kib.get("MemAvailable", kib["MemFree"]),
+            *(int(x[0].split()[1]) if x else -1 for x in rss))
+
+
+def rest(m, app):
+    m.start(app)
+    m.pump(3)
+    groups = m.sh("find /sys/fs/cgroup -type d | grep -E '/(" + app + "|app-" + app + ")(/|$)' | head -3")
+    kib = max([group_kib(m, g.removeprefix("/sys/fs/cgroup/")) for g in groups] or [-1])
+    m.stop(app)
+    if kib <= 0:
+        raise Fehler(f"no measurement (groups {groups})")
+    return f"{kib / 1024:.1f} MiB at rest"
+
+
+def leak(m, apps):
+    cycles = int(os.environ.get("CYCLES", "50"))
+    for app in apps:  # everything loaded once
+        m.must(f"start {app}")
+        m.must(f"stop {app}")
+    m.pump(3)
+    a = system_kib(m)
+    for i in range(cycles):
+        app = apps[i % len(apps)]
+        m.must(f"start {app}")
+        m.pump(0.5)
+        m.must(f"stop {app}")
+    m.pump(3)
+    b = system_kib(m)
+    grown = [y - x for x, y in zip(a, b)]
+    text = ", ".join(f"{n} {x / 1024:.1f} → {y / 1024:.1f} MiB" for n, x, y in
+                     zip(("system", "compositor", "launcher"), a, b))
+    # (a leak of one window's picture, 1280x800x4, would be 4 MiB a cycle)
+    if grown[0] > cycles * 200 or grown[1] > cycles * 40 or grown[2] > cycles * 40:
+        raise Fehler(f"grown over {cycles} cycles: {text}")
+    return f"{cycles} × open and close: {text}"
+
+
+# ---- rechte ------------------------------------------------------------------------------------------------------
+
+def expected(app, manifests):
+    """What the probe must find in the cell of `app`, from its manifest and the shipped policy."""
+    p = manifests[app].get("permissions", {})
+    want = {"rights": "0", "writes-system": "no", "other-processes": "0"}
+    for name in ("home", "documents", "downloads", "media-pictures", "media-music", "media-videos", "desktop",
+                 "trash", "removable"):
+        have = [f for f in p.get("files", []) if f.removesuffix(":rw").removesuffix(":ro").replace(":", "-") == name]
+        want[f"area:{name}"] = "none" if not have else "rw" if any(f.endswith(":rw") for f in have) else "ro"
+    want["net"] = "reached" if p.get("network") == "allowed" else "none"
+    want["bus"] = "yes" if p.get("bus") else "no"
+    with open(os.path.join(ROOT, "rootfs", "etc", "ultar", "bus-policy.toml"), "rb") as f:
+        rules = tomllib.load(f)["rule"]
+    calls = {c for r in rules if r["identity"] in (f"app.{app}", "app.*") for c in r.get("call", [])}
+    for c in ("launcher.list", "launcher.install", "init.status", "log.query", "tasks.snapshot", "settings.get"):
+        want[f"call:{c}"] = "no-bus" if not p.get("bus") else "allowed" if c in calls else "denied"
+    return want
+
+
+def rights(m, app, manifests, uids):
+    m.must(f"start {app}")
+    found = {}
+
+    def done():
+        for line in m.must(f"ausgabe {app}")[1]:
+            if line.startswith("PROBE "):
+                key, _, value = line[6:].partition(" ")
+                found[key] = value
+        return "ende" in found
+
+    m.wait("the probe did not end", done, 40)
+    m.must(f"stop {app}")
+    want = expected(app, manifests)
+    wrong = [f"{k}: {found.get(k)} (declared: {v})" for k, v in want.items()
+             if (found.get(k) or "").split(":")[0] != v]
+    wrong += [f"{k} {v}" for k, v in found.items() if k.startswith("sees:") and v != "no"]
+    uid = found.get("uid", "0:0").split(":")[0]
+    if int(uid) < 20000 or uid in uids:
+        wrong.append(f"user {uid}")
+    uids.add(uid)
+    if wrong:
+        raise Fehler("; ".join(wrong))
+    return f"user {uid}, {len(want)} answers as declared, net {found['net']}, bus {found['bus']}"
+
+
+# ---- neustart ----------------------------------------------------------------------------------------------------
+
+def again(m):
+    latin(m)
+    if not any("light" in x for x in m.sh(f"grep -r 'appearance.theme' {WORK}/data/settings")):
+        raise Fehler("the setting is gone")
+    m.start("editor", "files://documents/notiz.txt")
+    m.says("neustart-editor", [MARK + " plus"])
+    m.stop("editor")
+    m.start("settings", "settings://appearance")
+    s = m.shot("neustart-settings")
+    middle = s.px[(s.h // 2 * s.w + s.w // 2) * 3:][:3]
+    if sum(middle) < 450:
+        raise Fehler(f"Settings is not drawn light after the restart ({middle.hex()})")
+    m.stop("settings")
+    return "the document and the light theme are there after the restart"
+
+
 # ---- the test server on this computer ----------------------------------------------------------------------------
 
 SITE = ""
@@ -370,7 +608,8 @@ class Site(http.server.BaseHTTPRequestHandler):
 def main():
     global SITE
     img, disk, prefix, parts = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4:]
-    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Site)
+    # SITE_PORT: known to the probe's manifests (apps-funktion.sh); any free port otherwise
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", int(os.environ.get("SITE_PORT", "0"))), Site)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     # the browser's own gate reaches only public addresses: the emulated network has one, its host is this computer
     net = "net=11.7.7.0/24,host=11.7.7.2,dns=11.7.7.3,dhcpstart=11.7.7.15"
@@ -387,23 +626,62 @@ def main():
             print(f"FUNKTION {part} {app}: FEHLER {e}", flush=True)
             bad.append(f"{part}/{app}")
 
-    command = f"/bin/appstest --bin /bin --work {WORK} --apps /apptest --group-root /sys/fs/cgroup --konsole"
-    if "funktion" in parts:
-        m = Machine(img, disk, f"{prefix}-funktion", net)
+    def machine(name, work, apps, run):
+        m = Machine(img, disk, f"{prefix}-{name}", net)
         try:
-            m.boot(command)
-            m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-            for app, run in FUNKTION.items():
-                if ONLY and app not in ONLY:
-                    continue
-                verdict("funktion", app, lambda: run(m))
-                m.ask(f"stop {app}")
-                m.pump(0.5)
+            m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole"
+                   + (" --wieder" if name == "neustart" else ""))
+            run(m)
         except Fehler as e:
-            print(f"FUNKTION start: FEHLER {e}")
-            bad.append("funktion/start")
+            print(f"FUNKTION {name}: FEHLER {e}", flush=True)
+            bad.append(name)
         finally:
             m.close()
+
+    def step(m, part, app, run):
+        verdict(part, app, run)
+        m.ask(f"stop {app}")
+        m.pump(0.5)
+
+    apps_dir = os.environ["APPS_DIR"]  # the manifests of the image (apps-funktion.sh)
+    with open(os.path.join(apps_dir, "apps.txt"), encoding="utf-8") as f:
+        ids = f.read().split()
+
+    def first(m):
+        empty = m.shot("leer")
+        latin(m)
+        m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+        for app, run in FUNKTION.items():
+            if "funktion" in parts and (not ONLY or app in ONLY):
+                step(m, "funktion", app, lambda: run(m))
+        for app, name, words in DAMAGED if "kaputt" in parts else []:
+            step(m, "kaputt", app, lambda: damaged(m, app, name, words))
+        if "voll" in parts:
+            step(m, "voll", "editor", lambda: full(m))
+            step(m, "voll", "files", lambda: full_copy(m))
+        for app in ids if "absturz" in parts else []:
+            step(m, "absturz", app, lambda: crash(m, app, empty))
+        if "speicher" in parts:
+            for app in ids:
+                step(m, "speicher", app, lambda: rest(m, app))
+            verdict("speicher", "alle", lambda: leak(m, ids))
+
+    if set(parts) & {"funktion", "kaputt", "voll", "absturz", "speicher"}:
+        machine("funktion", WORK, "/apptest", first)
+    if "neustart" in parts:
+        machine("neustart", WORK, "/apptest", lambda m: verdict("neustart", "editor+settings", lambda: again(m)))
+    if "rechte" in parts:
+        manifests = {}
+        for app in ids:
+            with open(os.path.join(apps_dir, app + ".toml"), "rb") as f:
+                manifests[app] = tomllib.load(f)
+        uids = set()
+
+        def probe(m):
+            for app in ids:
+                step(m, "rechte", app, lambda: rights(m, app, manifests, uids))
+
+        machine("rechte", "/data/probe", "/apptest/probe", probe)
     print(f"APPS-FUNKTION: FEHLER {' '.join(bad)}" if bad or not good else f"APPS-FUNKTION: ALLES OK ({len(good)})")
     return 1 if bad or not good else 0
 

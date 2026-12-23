@@ -43,6 +43,7 @@ bus         = [
     "launcher.history",        # the versions of an installed app (app page, card "Versions")
     "launcher.rollback",       # back to the kept version; the launcher asks an administrator first
     "launcher.store",          # the installer UI (§7.3): new apps, updates with new rights and removals after a question
+    "settings.get",            # updates.auto_apps, updates.metered, updates.window.*, updates.notify
     "foreign.runtime_state",   # which runtime components are installed
     "foreign.runtime_update",  # hand a downloaded component to the service
 ]

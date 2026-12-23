@@ -25,13 +25,19 @@ if [ -z "${APPS_BIN:-}" ]; then
 fi
 WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
 VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-mkdir -p "$WORK/apptest/daten" "$WORK/bin"
+mkdir -p "$WORK/apptest/daten" "$WORK/apptest/probe" "$WORK/bin"
+SITE_PORT=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+export SITE_PORT APPS_DIR="$WORK/apptest"
 for entry in "${app_list[@]}"; do
   id=${entry%%:*}; rest=${entry#*:}; prog=${rest%%:*}; args=${rest#*:}
   system_app_manifest "$id" "$prog" "$args" "$VERSION" /bin >"$WORK/apptest/$id.toml"
   echo "$id" >>"$WORK/apptest/apps.txt"
+  # the same manifest with the probe as its program (part "rechte")
+  sed -e 's|^exec = .*|exec = "/bin/appsprobe"|' -e "s|^args = .*|args = [\"--probe-net\", \"11.7.7.2:$SITE_PORT\"]|" \
+    "$WORK/apptest/$id.toml" >"$WORK/apptest/probe/$id.toml"
   cp "$APPS_BIN/$prog" "$WORK/bin/"
 done
+cp "$WORK/apptest/apps.txt" "$WORK/apptest/probe/"
 for b in $SERVICES examples/appstest examples/appsprobe; do cp "$APPS_BIN/$b" "$WORK/bin/"; done
 strip "$WORK"/bin/* 2>/dev/null || true
 python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
@@ -50,7 +56,7 @@ SHOTS="${SHOTS:-out/apps-funktion/bild}"; mkdir -p "$(dirname "$SHOTS")"
 LOG="${LOG:-$WORK/lauf.log}"
 # shellcheck disable=SC2086
 timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" \
-  ${PARTS:-funktion} 2>&1 | tee "$LOG" || true
+  ${PARTS:-funktion kaputt voll absturz speicher neustart rechte} 2>&1 | tee "$LOG" || true
 if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
 if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
   grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1
