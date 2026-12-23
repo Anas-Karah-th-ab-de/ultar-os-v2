@@ -183,6 +183,10 @@ impl ultar_integritaet::Platte for DevSegment<'_> {
             .write_at(self.base + sektor * 512, buf)
             .map_err(|_| ultar_integritaet::Plattenfehler)
     }
+    /// An interrupted installation is done again from the start: nothing to order here.
+    fn sichern(&mut self) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Ok(())
+    }
 }
 
 /// P3.6: the head of the checksums, then the medium's data through the marks, every chunk read
@@ -210,6 +214,7 @@ fn copy_checked(
     let mut buf = zeroize::Zeroizing::new(vec![0u8; CHUNK]);
     let mut back = zeroize::Zeroizing::new(vec![0u8; CHUNK]);
     let mut scratch = zeroize::Zeroizing::new(vec![0u8; CHUNK]);
+    let mut stand = ultar_integritaet::Stand::neu([]);
     let fail = |_| EngineError::Verify(t.name);
     let mut off = 0u64;
     while off < bytes {
@@ -217,7 +222,7 @@ fn copy_checked(
         src.read_at(range.0 * 512 + off, &mut buf[..n])?;
         let mut seg = DevSegment { dev: dst, base };
         integ
-            .schreiben(&mut seg, &xts, off / 512, &buf[..n], &mut scratch)
+            .schreiben(&mut seg, &xts, off / 512, &buf[..n], &mut scratch, &mut stand)
             .map_err(fail)?;
         integ
             .lesen(&mut seg, &xts, off / 512, &mut back[..n], &mut [])
