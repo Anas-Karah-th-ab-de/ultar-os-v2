@@ -90,7 +90,11 @@ struct Bild {
 }
 
 impl Bild {
+    /// None ohne Bildschirm, auch auf der Ersatzanzeige (3.26): die sieht niemand.
     fn neu() -> Option<Bild> {
+        if crate::grafik::ersatz_zeigt() {
+            return None;
+        }
         let (fb, cv) = leinwand()?;
         crate::drivers::ps2maus::init(cv.w, cv.h);
         Some(Bild { fb, cv, lage: [(0, 0, 0, 0); 2], zeiger: (0, 0) })

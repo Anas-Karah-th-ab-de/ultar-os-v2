@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Unbind and bind of the kernel's drivers through sysfs (OFFEN-PLAN 3.20, docs/integration/kernel-device-interfaces.md):
-# virtio-blk, NVMe, AHCI, HDA sound and the network cards virtio-net, e1000, RTL8139, vmxnet3 are taken off their driver
+# virtio-blk, NVMe, AHCI, HDA sound and the network cards virtio-net, e1000, RTL8139, vmxnet3 and the display virtio-gpu are taken off their driver
 # and given back RUNDEN times (default 40) while the system runs from another disk. Every round the device is quiet
 # (no bus mastering), bound again and healthy (a disk: sector 0 read); at the end no memory stays behind. The boot
 # disk and a disk with a mounted file system are refused with EBUSY. Behind VT-d, so that a device that still wrote into
@@ -21,14 +21,14 @@ D=""
 for d in virtio nvme ahci; do D="$D -drive file=$W/leer-$d.img,if=none,id=l$d,format=raw"; done
 D="$D -drive file=$W/voll.img,if=none,id=voll,format=raw -device virtio-blk-pci,drive=voll,$V"
 D="$D -device virtio-blk-pci,drive=lvirtio,$V -device nvme,drive=lnvme,serial=abbau -device ich9-ahci,id=ab"
-D="$D -device ide-hd,bus=ab.0,drive=lahci -device intel-hda -device hda-duplex"
+D="$D -device ide-hd,bus=ab.0,drive=lahci -device intel-hda -device hda-duplex -device virtio-gpu-pci,$V"
 i=0; for n in "virtio-net-pci,$V" e1000 rtl8139 vmxnet3; do i=$((i + 1)); D="$D -netdev user,id=a$i -device $n,netdev=a$i"; done
 set --
-for t in virtio-blk nvme gen-ahci gen-hda virtio-net gen-intel-eth gen-rtl8139 vmxnet3; do set -- "$@" "/bin/geraetetest --abbau $t $R"; done
+for t in virtio-blk nvme gen-ahci gen-hda virtio-net gen-intel-eth gen-rtl8139 vmxnet3 virtio-gpu; do set -- "$@" "/bin/geraetetest --abbau $t $R"; done
 PREARGS="$Q" DEV="virtio-blk-pci,$V" NIC="virtio-net-pci,$V" QARGS="$D" SMP="${SMP:-2}" MEM=1024 WAIT=240 \
   timeout 2000 python3 tools/kern-test/qtest.py "$W/esp.img" "geraete" "$@" "iommu" "platten" > "$LOG" 2>&1
 fail=0
-for t in virtio-blk nvme gen-ahci gen-hda virtio-net gen-intel-eth gen-rtl8139 vmxnet3; do
+for t in virtio-blk nvme gen-ahci gen-hda virtio-net gen-intel-eth gen-rtl8139 vmxnet3 virtio-gpu; do
   if grep -aq "GERAETETEST-ABBAU $t: ALLES OK" "$LOG"; then
     echo "ok    $t: $(grep -a -- "--     $t: .* Runden" "$LOG" | tr -d '\r' | sed 's/^--  *//')"
   else echo "FAIL  $t"; fail=1; fi

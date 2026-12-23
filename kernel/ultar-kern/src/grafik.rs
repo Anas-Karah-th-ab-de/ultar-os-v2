@@ -110,7 +110,26 @@ impl Anzeige for Ersatz {
 
 /// Nach dem Binden der Treiber: hat weder die Firmware noch ein Treiber ein Bild, die Ersatzanzeige einrichten.
 pub fn ersatz_einrichten() {
-    if crate::console::framebuffer().is_some() {
+    if crate::console::framebuffer().is_none() {
+        ersatz_zeigen();
+    }
+}
+
+/// Die Ersatzanzeige wird die aktive Anzeige, Konsole und `/dev/fb0` gehen auf sie über.
+fn ersatz_zeigen() {
+    // schon einmal eingerichtet: derselbe Speicher (er wird nie freigegeben)
+    let alt = {
+        let mut g = ANZEIGEN.lock();
+        g.iter().position(|a| a.name() == ERSATZ).map(|i| {
+            let a = g.remove(i);
+            g.push(a);
+        })
+    };
+    if alt.is_some() {
+        let base = ERSATZ_BASIS.load(core::sync::atomic::Ordering::SeqCst);
+        let (w, h) = ANZEIGEN.lock().last().and_then(|a| a.modi().first().copied()).unwrap_or(ERSATZ_GROESSEN[0]);
+        crate::console::screen_init(Some(Framebuffer { base, width: w, height: h, stride: w, bgr: true }));
+        crate::kprintln!("[anzeige] kein Bildschirm: Ersatzanzeige {w}x{h} im Speicher (/dev/fb0), bis einer da ist");
         return;
     }
     for (w, h) in ERSATZ_GROESSEN {
@@ -186,6 +205,17 @@ fn bild_wechseln(fb: Framebuffer) {
         let vars = [("DEVNAME", String::from("fb0")), ("MAJOR", String::from("29")), ("MINOR", String::from("0"))];
         crate::devices::events::emit("change", "/devices/virtual/graphics/fb0", "graphics", &vars);
     });
+}
+
+/// Der Treiber `name` wird von seinem Gerät genommen (`devices::unbind`): seine Anzeige geht, und solange `/dev/fb0` auf
+/// seinen Bildspeicher `base` zeigte, gilt die Ersatzanzeige – nicht der Bildspeicher der Firmware, der in einem Fenster
+/// desselben Geräts liegen kann, das gleich zugeht. Vorher ist geprüft, dass kein Programm ihn benutzt ([`belegt`]).
+pub fn abmelden(name: &str, base: u64) {
+    ANZEIGEN.lock().retain(|a| a.name() != name);
+    if crate::console::framebuffer().is_none_or(|f| f.base == base) {
+        ersatz_zeigen();
+    }
+    crate::kprintln!("[anzeige] {name} abgemeldet");
 }
 
 /// Eigener Anzeigetreiber meldet sich an; er übernimmt das Umschalten (die Firmware-Anzeige bleibt als Rückfall)

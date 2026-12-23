@@ -13,10 +13,11 @@ use alloc::vec;
 pub static KENNUNG: [u8; 24] = *b"ULTAR-KENNUNG:KONSOLE=AN";
 
 /// After the start: the console, unless this kernel starts an installed system without developer access on a machine
-/// with a screen - there the two keys follow as in the shipped kernel.
+/// with a screen - there the two keys follow as in the shipped kernel. Not on the picture in memory (3.26): keys that
+/// nobody sees would only take the input away from the serial console.
 pub fn nach_dem_start(boot_rt: *mut crate::efi::RuntimeServices, installiert: bool) -> ! {
     core::hint::black_box(&KENNUNG);
-    if installiert && !console_open() && crate::console::framebuffer().is_some() {
+    if installiert && !console_open() && crate::console::framebuffer().is_some() && !crate::grafik::ersatz_zeigt() {
         crate::startseite::ende(true);
     }
     crate::console::grafik(false);

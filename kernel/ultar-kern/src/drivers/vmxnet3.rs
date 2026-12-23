@@ -5,7 +5,7 @@
 //! MAC); one TX queue and one RX queue (two rings: head and body buffers) in polling mode.
 
 use crate::driver::{Driver, NetDev, Result, NET};
-use crate::iommu::{dma_alloc, DmaDev};
+use crate::iommu::{dma_alloc, dma_free, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
