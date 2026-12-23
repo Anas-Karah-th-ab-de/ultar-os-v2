@@ -269,6 +269,34 @@ fn ranges(mut blocks: Vec<u64>) -> String {
     runs.iter().map(|(a, b)| format!("{a}-{b}\n")).collect()
 }
 
+/// The piece `part` from sector `lba` on, one of whose blocks does not match: each block for itself. Those that do
+/// not match are zeros afterwards; their numbers.
+fn block_by_block(
+    integ: &ultar_integritaet::Integritaet,
+    image: &File,
+    base: u64,
+    xts: &ultar_luks::pruefsumme::Xts<'_>,
+    lba: u64,
+    part: &mut [u8],
+) -> std::io::Result<Vec<u64>> {
+    let first = ultar_integritaet::daten_sektor(lba);
+    let mut bytes = vec![0u8; part.len() / 512 / 16 * 17 * 512];
+    image.read_exact_at(&mut bytes, base + first * 512)?;
+    let mut bad = Vec::new();
+    for (i, block) in part.chunks_mut(4096).enumerate() {
+        let mut seg = Piece {
+            first,
+            bytes: &bytes,
+        };
+        let at = lba + i as u64 * 8;
+        if integ.lesen(&mut seg, xts, at, block, &mut []).is_err() {
+            block.fill(0);
+            bad.push(at / 8);
+        }
+    }
+    Ok(bad)
+}
+
 fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(), String> {
     let text = |e: std::io::Error| e.to_string();
     let base = at.parse::<u64>().map_err(|e| e.to_string())? + ultar_luks::DATA_OFFSET;
@@ -305,23 +333,7 @@ fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(
             match whole {
                 Ok(()) => {}
                 Err(ultar_integritaet::Fehler::Manipuliert(_)) => {
-                    let first = ultar_integritaet::daten_sektor(lba);
-                    let mut raw = vec![0u8; ultar_integritaet::platz_schreiben(lba, PIECE)];
-                    let have = part.len() / 512 / 16 * 17 * 512;
-                    image
-                        .read_exact_at(&mut raw[..have], base + first * 512)
-                        .map_err(text)?;
-                    for (i, block) in part.chunks_mut(4096).enumerate() {
-                        let mut seg = Piece {
-                            first,
-                            bytes: &raw,
-                        };
-                        let at = lba + i as u64 * 8;
-                        if integ.lesen(&mut seg, &xts, at, block, &mut []).is_err() {
-                            block.fill(0);
-                            bad.push(at / 8);
-                        }
-                    }
+                    bad.extend(block_by_block(&integ, &image, base, &xts, lba, part).map_err(text)?);
                 }
                 Err(e) => return Err(format!("sector {lba}: {e:?}")),
             }
