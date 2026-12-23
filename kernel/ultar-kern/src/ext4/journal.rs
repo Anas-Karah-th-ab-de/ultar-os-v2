@@ -188,7 +188,8 @@ impl Ext4 {
     /// wait, those of the changes before this one are made usable (everything goes to its place).
     pub(super) fn make_room(&self, n: u64, free: u64) {
         let held: u64 = self.log.lock().as_ref().map_or(0, |l| l.held().map(|r| r.1).sum());
-        if held > 0 && free < n.saturating_add(held).saturating_add(self.reserved_total()) {
+        let read = self.held_by_readers();
+        if held > 0 && free < n.saturating_add(held).saturating_add(self.reserved_total()).saturating_add(read) {
             let _ = self.commit().and_then(|()| self.checkpoint());
         }
     }

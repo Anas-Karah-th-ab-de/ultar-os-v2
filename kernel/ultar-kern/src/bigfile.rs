@@ -4,8 +4,11 @@
 //! shares these pages – the file is in memory once.
 //!
 //! Applies to files from [`MIN_BYTES`] on that are opened for reading only, on every disk file system:
-//! ext4 by its extents, FAT, exFAT and NTFS by name and offset (OFFEN-PLAN 9.10a; before 23.12.2026 those
-//! were read whole into memory, at most 2 GiB).
+//! ext4 by its extents, a FAT or exFAT that is written by its clusters, one that is not and NTFS by name and
+//! offset (OFFEN-PLAN 9.10a; before 23.12.2026 those were read whole into memory, at most 2 GiB).
+//!
+//! Who has a file open reads what it was when it was opened, also after it was replaced or removed: its
+//! blocks go to nobody else before the last reader is done (`ext4/hold.rs`, `reading.rs` of `ultar-fatw`).
 
 use crate::memfd::MemObj;
 use alloc::collections::BTreeMap;
@@ -45,6 +48,13 @@ fn foreign(mount: usize, rel: &str, first: u64, pages: usize) -> Option<Vec<u8>>
     Some(out)
 }
 
+/// Like [`read`] for a file of a FAT or exFAT that is written.
+fn held_pages(mount: usize, held: &ultar_fatw::Reading, first: u64, pages: usize) -> Option<Vec<u8>> {
+    let mut out = crate::mem::try_vec(pages * PAGE as usize)?;
+    crate::fs::held_read(mount, held, first * PAGE, &mut out)?;
+    Some(out)
+}
+
 /// The memory object for the large file at host path `path`; `None`: not such a file (the
 /// caller opens it the ordinary way).
 pub fn open(path: &str) -> Option<Arc<MemObj>> {
@@ -58,6 +68,10 @@ pub fn open(path: &str) -> Option<Arc<MemObj>> {
         Some((mount, rel)) => {
             let l = crate::fs::with_ext4(mount, |x| x.layout(&rel, MIN_BYTES))??;
             MemObj::from_source(l.size, alloc::boxed::Box::new(move |first, pages| read(mount, (&l.runs, l.block), first, pages)))?
+        }
+        None if crate::fs::rw_target(path).is_some() => {
+            let (mount, held) = crate::fs::held_open(path).filter(|h| h.1.size() >= MIN_BYTES)?;
+            MemObj::from_source(held.size(), alloc::boxed::Box::new(move |first, pages| held_pages(mount, &held, first, pages)))?
         }
         None => {
             let (mount, rel, size) = crate::fs::foreign_file(path).filter(|f| f.2 >= MIN_BYTES)?;
@@ -77,8 +91,14 @@ pub fn open_below(at: &str) -> bool {
     OPEN.lock().iter().any(|(p, o)| o.strong_count() > 0 && p.starts_with(&below))
 }
 
-/// The file at host path `path` got new content on its disk: the next `open` reads its layout
-/// anew (who has it open keeps reading the blocks it had, which stay in place when a file grows).
+/// The file at host path `path` got new content on its disk, or is there no more: the next `open` looks
+/// anew (who has it open keeps reading the blocks it had).
 pub fn forget(path: &str) {
     OPEN.lock().remove(path);
+}
+
+/// The directory at host path `at` was moved or removed: like [`forget`] for every file below it.
+pub fn forget_below(at: &str) {
+    let below = alloc::format!("{at}/");
+    OPEN.lock().retain(|p, _| !p.starts_with(&below));
 }

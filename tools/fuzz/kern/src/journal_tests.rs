@@ -86,7 +86,7 @@ fn work(fs: &Ext4, rounds: usize) -> History {
 }
 
 /// e2fsck: replay the journal (what Linux does at the mount), then a full check that changes nothing.
-fn linux_finds_it_whole(img: &Path) -> Result<(), String> {
+pub(crate) fn linux_finds_it_whole(img: &Path) -> Result<(), String> {
     let run = |args: &[&str]| {
         let o = Command::new("e2fsck").args(args).arg(img).output().expect("e2fsck");
         let text = String::from_utf8_lossy(&o.stdout).into_owned();

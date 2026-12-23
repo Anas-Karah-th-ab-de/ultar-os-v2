@@ -1299,6 +1299,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     // SO_SNDTIMEO of a Unix socket
     let mut limit = 0;
     let r = with(|p| {
+        let who = matches!(p.fd(fd).map(|d| &d.kind), Some(FdKind::UnixConn(..))).then(|| crate::uds::sender(p));
         let Some(d) = p.fd(fd) else { return Out::Res(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
         match &mut d.kind {
@@ -1337,6 +1338,9 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
             }
             FdKind::Pty(rx, tx, end) => pty_write(rx, tx, end, &data, nonblock, &mut tty_signal),
             FdKind::PipeW(pp) | FdKind::UnixConn(_, pp) => {
+                if who.is_some_and(|w| !pp.sent_by(w)) {
+                    return Out::Res(Res::Val(-ENOMEM));
+                }
                 // read before the look at the reader's end and the room: a change right after
                 // still ends the wait
                 let seen = pp.key().seen();
@@ -3729,9 +3733,8 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
         let (mine, theirs) = proc::unix_pair();
         if let FdKind::UnixConn(from_them, to_them) = &mine {
             crate::uds::mark(to_them, from_them, listener);
-            // timeouts set before the connection hold for it
-            from_them.read_timeout_ms.store(own.timeouts[0].load(Ordering::Relaxed), Ordering::Relaxed);
-            to_them.write_timeout_ms.store(own.timeouts[1].load(Ordering::Relaxed), Ordering::Relaxed);
+            // what was set before the connection holds for it
+            crate::uds::inherit(&own, &l, from_them, to_them);
         }
         // Die Zähler von `theirs` gehen auf den Eintrag in der Warteschlange über (FdKind hat kein Drop)
         if let (proc::UnixState::Listening(_, q), FdKind::UnixConn(r, w)) = (&mut *l.lock(), theirs) {
@@ -4174,6 +4177,19 @@ fn route_sender(fd: u64, name: u64, m: u64) {
     }
 }
 
+/// The control data of what a netlink socket received: with `SO_PASSCRED` the kernel as its sender
+/// (libudev takes a device event from nobody else), else none.
+fn kernel_sender(fd: u64, m: u64) {
+    let (ctl, room) = (get(m + 32, 16)).map_or((0, 0), |c| (crate::le::u64_at(&c, 0).unwrap_or(0), crate::le::u64_at(&c, 8).unwrap_or(0)));
+    let (used, flags) = if crate::uds::kernel_cred(fd) {
+        with(|p| crate::scm::put_cred(p, crate::uds::ucred_of(0, 0, 0), ctl, if ctl == 0 { 0 } else { room })).unwrap_or((0, 0))
+    } else {
+        (0, 0)
+    };
+    put(m + 40, &used.to_le_bytes());
+    put(m + 48, &flags.to_le_bytes());
+}
+
 fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
     let Some((name, _, v)) = msghdr(m) else { return Res::Val(-EFAULT) };
     if crate::scm::is_conn(fd) {
@@ -4191,13 +4207,16 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         };
     }
     let Some(id) = sock_id(fd) else {
-        // other descriptors: read into the first buffer, no ancillary data
-        put(m + 40, &0u64.to_le_bytes());
+        // other descriptors: read into the first buffer
         route_sender(fd, name, m);
-        return match v.first() {
+        let r = match v.first() {
             Some(&(b, l)) => sys_read(fd, b, l, None),
             None => Res::Val(0),
         };
+        if matches!(r, Res::Val(n) if n >= 0) {
+            kernel_sender(fd, m);
+        }
+        return r;
     };
     let total: u64 = v.iter().map(|x| x.1).sum();
     // read before the look at the socket (as in `sock_recv`)

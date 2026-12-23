@@ -19,7 +19,7 @@ use crate::proc::{FdKind, UnixState};
 use crate::syscall::with;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use core::sync::atomic::{AtomicU64, Ordering};
+use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -33,7 +33,7 @@ const EADDRINUSE: i64 = 98;
 const ECONNREFUSED: i64 = 111;
 const SOL_SOCKET: u64 = 1;
 /// Size of `struct ucred`.
-const UCRED: usize = 12;
+pub const UCRED: usize = 12;
 
 /// Identity of the process at one end of a connection.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -107,47 +107,96 @@ pub const SO_RCVTIMEO: u64 = 20;
 /// `SO_SNDTIMEO`.
 pub const SO_SNDTIMEO: u64 = 21;
 
+/// `SO_PASSCRED`.
+const SO_PASSCRED: u64 = 16;
+
+/// A Unix or netlink socket.
+enum Socket {
+    /// Connected: the direction it reads, the one it writes.
+    Conn(Arc<Pipe>, Arc<Pipe>),
+    Open(Arc<crate::proc::UnixSocket>),
+    /// The queue of a netlink socket.
+    Queue(Arc<Pipe>),
+}
+
+/// The socket `fd`; `None`: another descriptor.
+fn socket(fd: u64) -> Option<Socket> {
+    let found = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::UnixConn(rx, tx)) => Some(Socket::Conn(rx.clone(), tx.clone())),
+        Some(FdKind::UnixSock(s)) => Some(Socket::Open(s.clone())),
+        Some(FdKind::PipeR(p)) => Some(Socket::Queue(p.clone())),
+        _ => None,
+    })??;
+    // (the reading end of a pipe looks the same)
+    let pipe = matches!(found, Socket::Queue(_)) && !crate::devices::events::is_event_fd(fd) && crate::rtnl::route_fd(fd).is_none();
+    (!pipe).then_some(found)
+}
+
 /// Calls `f` with the timeout (`send`: `SO_SNDTIMEO`, else `SO_RCVTIMEO`; milliseconds, 0 = none) of
 /// the Unix or netlink socket `fd`; `None`: another descriptor.
 fn timeout_of<R>(fd: u64, send: bool, f: impl FnOnce(&AtomicU64) -> R) -> Option<R> {
-    enum At {
-        Read(Arc<Pipe>),
-        Write(Arc<Pipe>),
-        Sock(Arc<crate::proc::UnixSocket>),
-        /// The queue of a netlink socket, or the reading end of a pipe.
-        Queue(Arc<Pipe>),
-    }
-    let at = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::UnixConn(rx, _)) if !send => Some(At::Read(rx.clone())),
-        Some(FdKind::UnixConn(_, tx)) => Some(At::Write(tx.clone())),
-        Some(FdKind::UnixSock(s)) => Some(At::Sock(s.clone())),
-        Some(FdKind::PipeR(p)) => Some(At::Queue(p.clone())),
-        _ => None,
-    })??;
-    Some(match at {
-        At::Read(p) => f(&p.read_timeout_ms),
-        At::Write(p) => f(&p.write_timeout_ms),
-        At::Sock(s) => f(&s.timeouts[usize::from(send)]),
-        At::Queue(_) if !crate::devices::events::is_event_fd(fd) && crate::rtnl::route_fd(fd).is_none() => return None,
+    Some(match (socket(fd)?, send) {
         // (a request to the kernel is answered at once: the time to send never runs)
-        At::Queue(p) => f(if send { &p.write_timeout_ms } else { &p.read_timeout_ms }),
+        (Socket::Conn(rx, _) | Socket::Queue(rx), false) => f(&rx.read_timeout_ms),
+        (Socket::Conn(_, tx) | Socket::Queue(tx), true) => f(&tx.write_timeout_ms),
+        (Socket::Open(s), _) => f(&s.timeouts[usize::from(send)]),
     })
 }
 
-/// `setsockopt` of a timeout on a Unix or netlink socket (a `timeval`, rounded up to whole
-/// milliseconds; 0 = wait without limit): a blocking read, `accept` or write that waited that long
-/// ends with `EAGAIN`, or with what it moved until then, as on Linux – the bus relies on both: its
-/// client greets a broker that may be going away, its broker writes to a client that may not read.
-/// `None`: another option or descriptor.
+/// Calls `f` with `SO_PASSCRED` of the Unix or netlink socket `fd`; `None`: another descriptor.
+fn pass_cred_of<R>(fd: u64, f: impl FnOnce(&AtomicBool) -> R) -> Option<R> {
+    Some(match socket(fd)? {
+        Socket::Conn(rx, _) | Socket::Queue(rx) => f(&rx.pass_cred),
+        Socket::Open(s) => f(&s.pass_cred),
+    })
+}
+
+/// Whether what the netlink socket `fd` receives comes with the credentials of its sender (`recvmsg`).
+pub fn kernel_cred(fd: u64) -> bool {
+    matches!(socket(fd), Some(Socket::Queue(q)) if q.pass_cred.load(Ordering::Relaxed))
+}
+
+/// `setsockopt` of what this module acts on, on a Unix or netlink socket. `None`: another option or
+/// descriptor.
+///
+/// * The timeouts (a `timeval`, rounded up to whole milliseconds; 0 = wait without limit): a blocking
+///   read, `accept` or write that waited that long ends with `EAGAIN`, or with what it moved until then,
+///   as on Linux – the bus relies on both: its client greets a broker that may be going away, its broker
+///   writes to a client that may not read.
+/// * `SO_PASSCRED`: `recvmsg` tells who sent what it gives (`scm.rs`).
 pub fn setsockopt(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
-    if level != SOL_SOCKET || !matches!(opt, SO_RCVTIMEO | SO_SNDTIMEO) {
-        return None;
+    match (level, opt) {
+        (SOL_SOCKET, SO_RCVTIMEO | SO_SNDTIMEO) => match timeval_ms(val, len) {
+            Ok(ms) => timeout_of(fd, opt == SO_SNDTIMEO, |t| t.store(ms, Ordering::Relaxed)).map(|()| 0),
+            Err(e) => timeout_of(fd, false, |_| e),
+        },
+        (SOL_SOCKET, SO_PASSCRED) => {
+            let on = if len < 4 { Err(-EINVAL) } else { crate::syscall::get(val, 4).map(|v| v.iter().any(|b| *b != 0)).ok_or(-EFAULT) };
+            pass_cred_of(fd, |c| match on {
+                Ok(on) => {
+                    c.store(on, Ordering::Relaxed);
+                    0
+                }
+                Err(e) => e,
+            })
+        }
+        _ => None,
     }
-    let set = |ms| timeout_of(fd, opt == SO_SNDTIMEO, |t| t.store(ms, Ordering::Relaxed)).map(|()| 0);
-    match timeval_ms(val, len) {
-        Ok(ms) => set(ms),
-        Err(e) => timeout_of(fd, false, |_| e),
-    }
+}
+
+/// What a connection takes over from the sockets it came from: `own`, that called `connect`, reads
+/// `from_them` and writes `to_them`, which the listener's end reads.
+pub fn inherit(own: &crate::proc::UnixSocket, listener: &crate::proc::UnixSocket, from_them: &Pipe, to_them: &Pipe) {
+    from_them.read_timeout_ms.store(own.timeouts[0].load(Ordering::Relaxed), Ordering::Relaxed);
+    to_them.write_timeout_ms.store(own.timeouts[1].load(Ordering::Relaxed), Ordering::Relaxed);
+    from_them.pass_cred.store(own.pass_cred.load(Ordering::Relaxed), Ordering::Relaxed);
+    to_them.pass_cred.store(listener.pass_cred.load(Ordering::Relaxed), Ordering::Relaxed);
+}
+
+/// Who process `p` is to the reader of what it writes: its real ids, as Linux attaches them.
+pub fn sender(p: &crate::proc::Proc) -> Peer {
+    let c = p.g.iso.outward_cred();
+    Peer { pid: p.tgid, uid: c.uid[0], gid: c.gid[0] }
 }
 
 /// The `timeval` of a socket timeout in milliseconds, rounded up (0 = none; at most some 34 years,
@@ -201,10 +250,19 @@ fn kind_of(fd: u64) -> Option<Kind> {
 /// `struct ucred` of `peer` as the caller sees it: the pid in the caller's pid namespace (0 if the
 /// peer is not visible there); "nobody" (`-1`) for a socket that is not connected.
 fn ucred(peer: Option<Peer>) -> [u8; UCRED] {
-    let (pid, uid, gid) = match peer {
-        Some(p) => (with(|me| me.link.ns().local(p.pid)).flatten().unwrap_or(0) as u32, p.uid, p.gid),
-        None => (0, u32::MAX, u32::MAX),
-    };
+    match peer {
+        Some(p) => with(|me| ucred_for(me, p)).unwrap_or([0; UCRED]),
+        None => ucred_of(0, u32::MAX, u32::MAX),
+    }
+}
+
+/// `struct ucred` of `peer` as process `me` sees it.
+pub fn ucred_for(me: &crate::proc::Proc, peer: Peer) -> [u8; UCRED] {
+    ucred_of(me.link.ns().local(peer.pid).unwrap_or(0) as u32, peer.uid, peer.gid)
+}
+
+/// The three numbers as `struct ucred`.
+pub fn ucred_of(pid: u32, uid: u32, gid: u32) -> [u8; UCRED] {
     let mut out = [0u8; UCRED];
     out[0..4].copy_from_slice(&pid.to_le_bytes());
     out[4..8].copy_from_slice(&uid.to_le_bytes());
@@ -246,9 +304,10 @@ pub fn getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
         (17, _) => return reply(val, lenp, &ucred(None)),
         // SO_TYPE: the type of a pair (stream, datagram, sequenced packets)
         (3, _) => sock_type(fd) as i32,
-        // SO_DOMAIN (AF_UNIX); SO_ERROR, SO_PASSCRED (never on), SO_PROTOCOL (0)
+        // SO_DOMAIN (AF_UNIX); SO_ERROR, SO_PROTOCOL (0)
         (39, _) => 1,
-        (4, _) | (16, _) | (38, _) => 0,
+        (4, _) | (38, _) => 0,
+        (SO_PASSCRED, _) => i32::from(pass_cred_of(fd, |c| c.load(Ordering::Relaxed)).unwrap_or(false)),
         // SO_ACCEPTCONN
         (30, Kind::Listening) => 1,
         (30, _) => 0,

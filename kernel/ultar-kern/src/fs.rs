@@ -1046,6 +1046,17 @@ fn with_rw<R>(i: usize, f: impl FnOnce(&mut fs_rw::Rw) -> R) -> Option<R> {
     }
 }
 
+/// Opens the file at `path` on a removable drive's FAT or exFAT to be read as it is now; the mount.
+pub(crate) fn held_open(path: &str) -> Option<(usize, ultar_fatw::Reading)> {
+    let (i, rel) = rw_target(path)?;
+    Some((i, with_rw(i, |x| x.read_open(&rel))??))
+}
+
+/// Reads it from byte `at` on; the bytes read.
+pub(crate) fn held_read(i: usize, r: &ultar_fatw::Reading, at: u64, buf: &mut [u8]) -> Option<usize> {
+    with_rw(i, |x| x.read_held(r, at, buf)).flatten()
+}
+
 /// The ext4 mount (also a read-only one) that holds `path`, and the path inside it.
 pub(crate) fn ext4_at(path: &str) -> Option<(usize, String)> {
     if tmpfs::is_private(path) || nur_ram(path) {
@@ -1239,6 +1250,7 @@ pub fn store_file_res(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
     let stored = store_file_inner(path, data, true);
     if stored.is_ok() {
         crate::ftime::touch(path);
+        crate::bigfile::forget(path);
     }
     stored
 }
@@ -1249,6 +1261,7 @@ pub fn store_empty(path: &str) -> bool {
     let stored = store_file_inner(path, Arc::new(Vec::new()), false).is_ok();
     if stored {
         crate::ftime::touch(path);
+        crate::bigfile::forget(path);
     }
     stored
 }
@@ -1469,6 +1482,7 @@ pub fn unlink(path: &str) -> bool {
         return false;
     }
     crate::ftime::forget(path);
+    crate::bigfile::forget(path);
     if tmpfs::is_private(path) {
         return tmpfs::unlink(path);
     }
@@ -1503,6 +1517,7 @@ pub fn disk_dir_movable(old: &str, new: &str) -> bool {
 /// Moves a directory with its contents on one writable ext4 file system (`rename`; checked with
 /// [`disk_dir_movable`] first): the error number of a failure.
 pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
+    crate::bigfile::forget_below(old);
     if let (Some((i, rel_old)), Some((_, rel_new))) = (rw_target(old), rw_target(new)) {
         return with_rw(i, |x| x.rename(&rel_old, &rel_new)).unwrap_or(Err(-18));
     }

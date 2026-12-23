@@ -28,7 +28,8 @@ pub enum Family {
 }
 
 /// `SOL_SOCKET`: wishes about buffers, priority, time stamps (63 to 65: their numbers with 64-bit
-/// time), keeping a connection alive or reusing an address. `SO_PASSCRED` is among them: the credentials never come (`getsockopt` says it is off).
+/// time), keeping a connection alive or reusing an address, `SO_PASSCRED` (acted on where credentials
+/// exist, on Unix and netlink sockets: `uds::setsockopt`).
 const SOCKET: [u64; 27] = [1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 29, 32, 33, 35, 37, 40, 45, 46, 47, 49, 63, 64, 65];
 /// `IPPROTO_IP`: type of service, time to live, errors, path MTU, packet information, multicast (its
 /// packets come in without a membership).

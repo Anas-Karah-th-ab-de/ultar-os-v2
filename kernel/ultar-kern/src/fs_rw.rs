@@ -14,7 +14,7 @@ use crate::driver::BLOCK;
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
-use ultar_fatw::{Dev, Error, ExFat, Fat};
+use ultar_fatw::{Dev, Error, ExFat, Fat, Reading};
 
 /// Sectors read or written at once.
 const RUN: u64 = 1024;
@@ -163,6 +163,24 @@ impl Rw {
         match &self.vol {
             Vol::Fat(f) => f.read_at(&mut p, rel, at, buf).ok(),
             Vol::Exfat(x) => x.read_at(&mut p, rel, at, buf).ok(),
+        }
+    }
+
+    /// Opens the file at `rel` to be read as it is now, whatever happens to it (`bigfile.rs`).
+    pub fn read_open(&mut self, rel: &str) -> Option<Reading> {
+        self.run(|v, p| match v {
+            Vol::Fat(f) => f.read_open(p, rel),
+            Vol::Exfat(x) => x.read_open(p, rel),
+        })
+        .ok()
+    }
+
+    /// Reads it from byte `at` on; the bytes read.
+    pub fn read_held(&self, r: &Reading, at: u64, buf: &mut [u8]) -> Option<usize> {
+        let mut p = self.part();
+        match &self.vol {
+            Vol::Fat(f) => f.read_held(&mut p, r, at, buf).ok(),
+            Vol::Exfat(x) => x.read_held(&mut p, r, at, buf).ok(),
         }
     }
 

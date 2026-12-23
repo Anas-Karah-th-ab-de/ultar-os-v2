@@ -33,11 +33,13 @@ mod fat_ops;
 mod fat_repair;
 mod grow;
 mod name;
+mod reading;
 mod table;
 
 pub use common::{Dev, Error};
 pub use exfat::ExFat;
 pub use fat::Fat;
+pub use reading::Reading;
 
 /// Largest table kept in memory (bytes of cluster entries): a volume with a larger table is
 /// mounted read-only by the kernel (a 64 GiB stick with 32 KiB clusters needs 8 MiB).

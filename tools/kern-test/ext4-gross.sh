@@ -51,6 +51,8 @@ from_disk() { # the partition as the hard stop left it; its journal first, as at
 }
 # what rename answers, in memory; on the ext4 the same is part of step 1
 step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
+# a large file removed or replaced while it is read
+step h "/bin/grossdatei held /data" "GROSSDATEI: GEHALTEN OK" "read while it is removed or replaced"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"

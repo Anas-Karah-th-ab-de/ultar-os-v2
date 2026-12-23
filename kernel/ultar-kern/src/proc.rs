@@ -101,11 +101,13 @@ pub struct UnixSocket {
     state: Mutex<UnixState>,
     /// `SO_RCVTIMEO` and `SO_SNDTIMEO` in milliseconds (0 = none).
     pub timeouts: [AtomicU64; 2],
+    /// `SO_PASSCRED`: the connections made or accepted here have it too.
+    pub pass_cred: core::sync::atomic::AtomicBool,
 }
 
 impl UnixSocket {
     pub fn new() -> UnixSocket {
-        UnixSocket { state: Mutex::new(UnixState::Unbound), timeouts: [AtomicU64::new(0), AtomicU64::new(0)] }
+        UnixSocket { state: Mutex::new(UnixState::Unbound), timeouts: [AtomicU64::new(0), AtomicU64::new(0)], pass_cred: core::sync::atomic::AtomicBool::new(false) }
     }
 }
 
