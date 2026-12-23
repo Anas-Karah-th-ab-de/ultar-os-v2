@@ -435,7 +435,8 @@ automatic return, refusal of N−1, two damaged kernels, rescue image, repair an
 inside and on the host, every block checksum, `e2fsck`). `TEIL=fehler` runs the faults above and a repair cut off;
 `TEIL=geraet` the dry run of the next section. Installed with `ultar-install-headless` and `encrypt = labor` (the
 graphical way is `installer-e2e.sh`). `LZ_STOERUNG=daten` is the counter check: the run must fail.
-@ERGEBNIS@
+QEMU 8.2.2 with KVM on server1, 2026-12-23: `LEBENSZYKLUS: ALLES OK (34 checks)` in 13 starts and 116 s (counter check: 2
+checks fail), `INSTALLER-FEHLER: ALLES OK (40 checks)` in 173 s, `GERAET-TROCKEN: ALLES OK (118 checks)` in 18 min.
 
 ### Life cycle on a device
 
@@ -447,7 +448,10 @@ of it is mounted, the running system lies on the Ubuntu disk alone and that disk
 Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends after a
 limit by itself (`ferntest`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
 kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)
-and which is therefore a mandatory argument; the run raises it for good by one. Not run on a device.
+and which is therefore a mandatory argument; the run raises it for good by one. The dry run replaces disks by
+image files, the TPM by swtpm and `efibootmgr` by a log line, and installs with `ultar-install-headless`; `lsblk`,
+`/dev/tpmrm0`, a full medium of `make-vmware.sh` and the spec through `ultar-installer-ui --auto` with `encrypt = labor` or
+`repair` are not covered by it. Not run on a device.
 
 ## Open
 
