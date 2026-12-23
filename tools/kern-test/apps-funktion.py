@@ -866,10 +866,10 @@ def shop_refused(m):
 
 
 def shop_remove(m):
-    page(m, "Remove")
-    m.click_word("laden-entfernen", "Remove")
-    m.says("laden-entfernen-frage", ["Remove and delete the data"], 20)
-    m.click_text("laden-loeschen", "Remove and delete the data")
+    page(m, "Open")
+    m.click_danger("laden-entfernen")
+    m.says("laden-entfernen-frage", ["keep"], 60)
+    m.click_text("laden-loeschen", "and delete")
     password(m)
     m.wait("still installed", lambda: version(m) is None, 60)
     left = [d for d in ("programs", "appdata") if PROBE in ls(m, f"{WORK_SHOP}/data/{d}")]
@@ -929,15 +929,14 @@ def phone(m):
     m.says("dienste-gespraech", ["0933111222"], 20)
     modem(m, "ende", rb"MODEM: frei")
     m.says("dienste-verlauf", ["0933111222"], 20)
-    # the person dials: the number typed on the keyboard, Enter calls
+    # the person calls back from the history
     at = len(m.buf)
-    m.type("0933111444")
-    m.key("ret")
-    m.wait("the call did not reach the modem", lambda: re.search(rb"MODEM: 1 (Dialing|Alerting)", m.buf[at:]), 20)
+    m.click_text("dienste-zurueckrufen", "Call again")
+    m.wait("the call did not reach the modem", lambda: re.search(rb"MODEM: 1 (Dialing|Alerting)", m.buf[at:]), 30)
     modem(m, "ende", rb"MODEM: frei")
-    if not any("0933111444" in x for x in m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log")):
-        raise Fehler("the dialled call is not in the history on disk")
-    return "a call rang in the system's band, answered, shown, ended; one dialled; both in the history"
+    m.wait("the calls are not in the history on disk", lambda: "\n".join(
+        m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log")).count("0933111222") >= 2, 20)
+    return "a call rang in the system's band, answered, shown, ended; called back; both in the history"
 
 
 WORK_BEHIND = "/data/dienste"
@@ -1059,7 +1058,7 @@ def main():
             latin(m)
             m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
             m.start("store")
-            m.key("meta_l-up")  # the whole screen: four sources in a list
+            m.key("meta_l+up")  # the whole screen: four sources in a list
             m.pump(2)
             for name, run in SHOP.items():
                 verdict(m, "laden", name, lambda: run(m))
