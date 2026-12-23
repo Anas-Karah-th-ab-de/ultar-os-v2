@@ -109,10 +109,12 @@ fn a_field_ends_with_the_keyboard_focus() {
     app.wl.send(manager, GET_TEXT_INPUT, &args);
     let win = app.window(&mut h, "Text", (500, 360), BLUE);
     mapped(&mut h, &mut app, BLUE, 500 * 360 * 9 / 10);
+    // it hears of changes from now on
+    let mut other = Peer::connect(&mut h.comp);
+    other.pump(&mut h.comp);
     app.wl.send(input, ENABLE, &[]);
     app.wl.send(input, COMMIT, &[]);
     assert!(app.roundtrip(&mut h));
-    let mut other = Peer::connect(&mut h.comp);
     assert_eq!(told(&mut h, &mut other), Some((true, 0)));
     other.window(&mut h.comp, (120, 80), 0xFF22_AA44);
     assert!(app.until(&mut h, T, |w| w.has(input, LEAVE)));

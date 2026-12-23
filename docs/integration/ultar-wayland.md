@@ -1,6 +1,6 @@
 # ultar-wayland – the Wayland bridge for foreign apps
 
-Status: 2026-12-23 (drag and drop inside a window, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
+Status: 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
 
 ## Purpose
 
@@ -50,6 +50,7 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 | `xdg_wm_base` | 5 | toplevel: title, min/max size, maximize, fullscreen, minimize, interactive move/resize, configure + ack, close; popups with positioner (anchor, gravity, offset; shown as native popups of the window, closed by an outside click when grabbed); window geometry crops the shadow; pings are passed on (a hung app shows as "not responding") |
 | `zxdg_decoration_manager_v1` | 1 | server-side by default; an app may draw its own title bar only with the compositor right `CLIENT_HEADER` |
 | `xdg_activation_v1` | 1 | tokens accepted (focus stays the compositor's decision) |
+| `zwp_text_input_manager_v3` | 1 | the field with the keyboard and its kind reach the compositor (`Request::TextInput`), which shows its on-screen keyboard; that text and the compose key's come as `commit_string` + `done`, editing keys as keys. Hidden or sensitive fields count as passwords. Text around the cursor is not passed on, no preedit |
 | `wl_data_device_manager` | 3 | text clipboard both ways (MIME types "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", ≤ 16 MiB); drag and drop inside a window (below) |
 
 ## Behaviour and limits
@@ -89,7 +90,7 @@ reads such a drop yet.
   (`ui.client-header`, `docs/integration/ultar-foreign.md` "Title bars").
 * No GPU buffers (`zwp_linux_dmabuf`): apps render in software (GTK with `GSK_RENDERER=cairo`,
   Qt/SDL fall back to shm by themselves).
-* No Xwayland (X11-only apps), no text input / IME protocol (the XKB keymap covers ar/en/de),
+* No Xwayland (X11-only apps), no input method of the app's own system (ibus, fcitx),
   no primary selection, no drag and drop between windows, no `wp_viewporter` / fractional scale (integer scale,
   nearest scaling for odd scales).
 * No layer shell, on purpose: cells get no panels.
@@ -106,7 +107,8 @@ reads such a drop yet.
   bridge as its own process and a raw Wayland client: window with its pixels 1:1, click and key
   (incl. layout switch), maximize → bigger configure → bigger window, clipboard both ways with a
   native app, drag and drop (`tests/drag.rs`: a type that is no text dropped and read, nobody takes it, a serial
-  that is over, out of the window, Escape), popup shown/closed by an outside click, Alt+F4 → close → the program's exit code,
+  that is over, out of the window, Escape), text fields (`tests/textinput.rs`: kind told, text and Enter of an
+  on-screen keyboard arrive, nothing without a field, off with the focus and with the window), popup shown/closed by an outside click, Alt+F4 → close → the program's exit code,
   limits, fuzzing. `ULTAR_WAYLAND_SHOTS=<dir>` keeps screenshots.
 * `tools/kern-test/wayland-e2e.sh` – the above plus `tests/real.rs` with installed Ubuntu apps
   (each with `WAYLAND_DEBUG=1`, so its own log proves which events arrived): window, click, key,
