@@ -94,7 +94,7 @@ fn the_wish_is_stored() {
     let root = laptop("store", false);
     let mut n = NetService::new(root.clone(), root.clone());
     assert_eq!(n.set_airplane(true), NetOutcome::Done);
-    store::save(&n.state_file, &n.saved).unwrap();
+    store::save(&n.state_dir.join(SAVED), &n.saved).unwrap();
     let again = NetService::new(root.clone(), root.clone());
     assert!(again.saved.airplane);
     let _ = std::fs::remove_dir_all(&root);
