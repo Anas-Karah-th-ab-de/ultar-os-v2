@@ -708,7 +708,7 @@ def full(m):
     m.start("editor")
     m.type("alt")
     m.key("ctrl+s")
-    m.says("voll-name", ["File name"])
+    m.says("voll-name", ["in Documents"])  # (the field's name; its first letter is misread now and then)
     m.key("ctrl+a")
     m.type("voll.txt")
     m.key("ret")
@@ -978,12 +978,14 @@ def main():
         empty = m.shot("leer")
         latin(m)
         m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
-        for app, run in FUNKTION.items():
-            if "funktion" in parts and (not ONLY or app in ONLY):
-                step(m, "funktion", app, lambda: run(m))
+        # before part funktion: that one leaves the light theme, and the picker's buttons are found in the dark one
         for app, run in AUSWAHL.items() if "auswahl" in parts else []:
             step(m, "auswahl", app, lambda: run(m))
             m.ask("stop files")
+            m.sh(f"cd {AREAS}/documents && rm -rf auswahl.txt auswahl-zwei.txt modelle")
+        for app, run in FUNKTION.items():
+            if "funktion" in parts and (not ONLY or app in ONLY):
+                step(m, "funktion", app, lambda: run(m))
         for app, name, words in DAMAGED if "kaputt" in parts else []:
             step(m, "kaputt", app, lambda: damaged(m, app, name, words))
         if "voll" in parts:
