@@ -376,14 +376,15 @@ def ends_in_order(vm, mark):
 
 
 def click_cancel(vm):
-    """Moves the relative mouse into the lower right corner, then along the footer, clicking, until the dialog is open
+    """Moves the relative mouse into the lower right corner of the 1280x800 screen, up to the footer of the installer's
+    window (768x496 in the middle: 32 above its lower edge) and left along it, clicking, until the dialog is open
     (Arabic: the steps are on the right, Cancel is the first button left of them)."""
     for _ in range(24):
         vm.kombi.mouse(127, 127)
-    for _ in range(8):
+    for _ in range(46):
         vm.kombi.mouse(0, -4)
-    for _ in range(60):
-        for _ in range(4):
+    for _ in range(120):
+        for _ in range(2):
             vm.kombi.mouse(-5, 0)
         vm.kombi.mouse(0, 0, 1)
         vm.kombi.mouse(0, 0, 0)
