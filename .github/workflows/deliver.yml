@@ -356,6 +356,7 @@ jobs:
         run: |
           read -r kind channel < <(python3 -I -c 'import json; m = json.load(open("delivery-in/ultar-build.json")); print(m["kind"], m["channel"])')
           python3 -I tools/release/release-tor.py lieferung "$SHA" "$kind" "$channel"
+          { echo "### Release stage"; echo '```'; python3 -I tools/release/release-tor.py stufe "$SHA" produktion || true; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
           bash tools/release/freigabe.sh wurzel || echo "::warning::the start chain's root is an online key: this delivery is not for production (OFFEN-PLAN 7.26 a, B32)"
       - name: Sign and publish into the private release repository
         env:

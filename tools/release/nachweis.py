@@ -11,6 +11,9 @@ the way the installation media are: SSHSIG of the release key `os` through ULTAR
         as what the delivery was made from
   nachweis.py eintragen <out>
         puts the evidence and its signatures into ultar-delivery.json (paths nachweise/…)
+  nachweis.py release <dist> <tag> <commit>
+        the same statement for the assets of release.yml: <dist>/ultar-provenance-<tag>.json over every other file but
+        SHA256SUMS (made anew afterwards, so it covers the statement). Not signed: that workflow has no key
 """
 import datetime
 import hashlib
@@ -73,24 +76,38 @@ def herkunft(out, bau):
     subjects = [entry(n, os.path.join(out, n)) for n in sorted(os.listdir(out)) if n not in (INDEX, PROVENANCE)]
     if not subjects:
         die("an empty delivery")
+    params = {k: v for k, v in asked.items() if k not in ("commit", "run") and v} | {"kind": doc["kind"]}
+    store(os.path.join(out, PROVENANCE), statement(subjects, "deliver.yml", params, doc["tag"], doc["commit"], inputs, asked.get("run")))
+    print(f"NACHWEIS: {PROVENANCE} ({len(subjects)} Dateien, {len(inputs)} Eingaben)")
+
+
+def statement(subjects, workflow, params, tag, commit, inputs, run):
     env = os.environ
     repo = f"{env.get('GITHUB_SERVER_URL', 'https://github.com')}/{env['GITHUB_REPOSITORY']}" if env.get("GITHUB_REPOSITORY") else "lokal"
-    run = asked.get("run") or env.get("GITHUB_RUN_ID")
-    store(os.path.join(out, PROVENANCE), {
+    run = run or env.get("GITHUB_RUN_ID")
+    return {
         "_type": "https://in-toto.io/Statement/v1",
         "subject": subjects,
         "predicateType": "https://slsa.dev/provenance/v1",
         "predicate": {
             "buildDefinition": {
                 "buildType": BUILD_TYPE,
-                "externalParameters": {k: v for k, v in asked.items() if k not in ("commit", "run") and v} | {"kind": doc["kind"]},
-                "internalParameters": {"tag": doc["tag"]},
-                "resolvedDependencies": [{"uri": f"git+{repo}", "digest": {"gitCommit": doc["commit"]}}] + inputs},
+                "externalParameters": params,
+                "internalParameters": {"tag": tag},
+                "resolvedDependencies": [{"uri": f"git+{repo}", "digest": {"gitCommit": commit}}] + inputs},
             "runDetails": {
-                "builder": {"id": f"{repo}/.github/workflows/deliver.yml"},
+                "builder": {"id": f"{repo}/.github/workflows/{workflow}"},
                 "metadata": {"invocationId": f"{repo}/actions/runs/{run}" if run else "lokal",
-                             "finishedOn": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}}}})
-    print(f"NACHWEIS: {PROVENANCE} ({len(subjects)} Dateien, {len(inputs)} Eingaben)")
+                             "finishedOn": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")}}}}
+
+
+def release(dist, tag, commit):
+    name = f"ultar-provenance-{tag}.json"
+    subjects = [entry(n, os.path.join(dist, n)) for n in sorted(os.listdir(dist)) if n not in (name, "SHA256SUMS")]
+    if not subjects:
+        die("an empty release")
+    store(os.path.join(dist, name), statement(subjects, "release.yml", {"kind": "release"}, tag, commit, [], None))
+    print(f"NACHWEIS: {name} ({len(subjects)} Dateien, ohne Signatur)")
 
 
 def eintragen(out):
@@ -112,6 +129,8 @@ if __name__ == "__main__":
     a = sys.argv[1:]
     if len(a) == 3 and a[0] == "herkunft":
         herkunft(a[1], a[2])
+    elif len(a) == 4 and a[0] == "release":
+        release(*a[1:])
     elif len(a) == 2 and a[0] == "eintragen":
         eintragen(a[1])
     else:
