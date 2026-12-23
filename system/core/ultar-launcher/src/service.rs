@@ -36,7 +36,7 @@ use std::time::Duration;
 use ultar_bus::messages::filepick::Picked;
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Free, FreeItems, History, JobRun, JobStop, JobStopReply, List,
+    Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply, JobRun, JobStop, JobStopReply, List,
     ListReply, Permissions, Resolve, ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall,
     ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE,
     STORE_METHOD,
@@ -177,7 +177,7 @@ impl Admins {
 fn permitted(request: &IncomingRequest, admins: &Admins) -> bool {
     let caller = request.caller();
     match request.method() {
-        "install" | "free_items" | "free" | "rollback" => {
+        "install" | "install_cancel" | "free_items" | "free" | "rollback" => {
             admins.allows(caller) || admins.allows_store(caller)
         }
         "install_foreign" => admins.allows_foreign(caller),
@@ -409,6 +409,10 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "stop" => request.respond::<Stop>(|s| launcher.stop(&s.app, s.role).map_err(code)),
         "permissions" | "grant" | "revoke" => answer_permissions(request, launcher),
         "install" | "install_foreign" => crate::record::install(request, launcher, None),
+        "install_cancel" => request.respond::<InstallCancel>(|c| {
+            let running = launcher.install_cancel(&c.package);
+            Ok(InstallCancelReply { running })
+        }),
         "free_items" => request.respond::<FreeItems>(|_| Ok(launcher.free_items())),
         "free" => request.respond::<Free>(|f| launcher.free(&f.items).map_err(code)),
         "uninstall" => crate::record::uninstall(request, launcher, None),

@@ -227,7 +227,7 @@ call     = ["devices.identity", "modem.imei"]
 # administrator in the system dialog every time the Store does (OFFEN-PLAN 2.13).
 [[rule]]
 identity = "app.store"
-call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.uninstall",
+call     = ["launcher.list", "launcher.start", "launcher.install", "launcher.install_cancel", "launcher.uninstall",
             "launcher.free_items", "launcher.free", "launcher.history", "launcher.rollback",
             "launcher.store", "settings.get", "foreign.runtime_state", "foreign.runtime_update"]
 subscribe = ["settings.changed", "net.state", "foreign.progress", "launcher.progress"]
