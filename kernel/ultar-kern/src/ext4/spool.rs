@@ -146,6 +146,93 @@ impl Ext4 {
         Ok(())
     }
 
+    /// Overwrites the bytes from `pos` on, all of them inside the pieces written so far (or the existing
+    /// file below them), in their blocks. An existing file changes at once, as on Linux: a power cut
+    /// leaves old or new bytes per sector.
+    pub fn spool_overwrite(&self, sp: &Spool, pos: u64, data: &[u8]) -> WResult<()> {
+        // its blocks would belong to someone else when another writer replaced the file
+        if sp.kept > 0 && !self.unchanged(sp) {
+            return Err(EXT4_CHANGED);
+        }
+        // at most 1 MiB of blocks at a time
+        let step = (1usize << 20) - (pos % self.bs) as usize;
+        let mut done = 0;
+        while done < data.len() {
+            let n = (data.len() - done).min(if done == 0 { step } else { 1 << 20 });
+            self.overwrite_piece(sp, pos + done as u64, &data[done..done + n])?;
+            done += n;
+        }
+        Ok(())
+    }
+
+    fn overwrite_piece(&self, sp: &Spool, pos: u64, data: &[u8]) -> WResult<()> {
+        let Some((first, count, skip)) = span(pos, data.len() as u64, self.bs) else { return Ok(()) };
+        let bs = self.bs as usize;
+        let mut blocks = crate::mem::try_vec(count as usize * bs).ok_or(EXT4_READ)?;
+        // the first and the last block keep their other bytes
+        for k in [0, count - 1] {
+            let at = map_blocks(&sp.runs, first + k, 1).and_then(|r| r.first().copied()).ok_or(EXT4_READ)?.0;
+            blocks[k as usize * bs..][..bs].copy_from_slice(&self.read_blocks(at, 1).ok_or(EXT4_READ)?);
+        }
+        blocks[skip as usize..skip as usize + data.len()].copy_from_slice(data);
+        let mut at = 0;
+        for (start, len) in map_blocks(&sp.runs, first, count).ok_or(EXT4_READ)? {
+            let n = len as usize * bs;
+            self.put_data(start, &blocks[at..at + n])?;
+            at += n;
+        }
+        Ok(())
+    }
+
+    /// Cuts the regular file at `path` to `len` bytes (not more than it has); its blocks beyond go.
+    pub fn truncate(&self, path: &str, len: u64) -> WResult<()> {
+        let (ino, node) = self.lookup(path).ok_or(NO_DIR)?;
+        if len > node.size {
+            return Err(EXT4_NOT_DENSE);
+        }
+        let (_, plan) = self.dense(ino)?;
+        let keep = len.div_ceil(self.bs);
+        let kept: Vec<(u64, u64)> = map_blocks(&plan.runs, 0, keep).unwrap_or_default();
+        self.op(|| {
+            let mut raw = self.get_raw(ino)?;
+            let old_tree = self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default();
+            let leaves = self.put_runs(ino, &mut raw, &kept, keep, len)?;
+            if let Err(e) = self.put_inode(ino, &mut raw) {
+                let _ = self.free_runs(&leaves);
+                return Err(e);
+            }
+            // the file is complete: blocks that cannot be given back stay marked used
+            let _ = self.free_runs(&new_runs(&plan.runs, keep));
+            let _ = self.free_runs(&old_tree);
+            Ok(())
+        })?;
+        // the bytes behind the new end in its last block: zero for whoever maps it
+        if len % self.bs != 0 {
+            let sp = Spool { ino, runs: kept, blocks: keep, kept: 0, old_size: 0, tail: None };
+            let zeros = alloc::vec![0u8; (self.bs - len % self.bs) as usize];
+            self.spool_overwrite(&sp, len, &zeros)?;
+        }
+        Ok(())
+    }
+
+    /// The extent tree over `runs` (`blocks` blocks), size, block count and times into the raw inode;
+    /// the blocks of the new tree.
+    fn put_runs(&self, ino: u64, raw: &mut [u8], runs: &[(u64, u64)], blocks: u64, len: u64) -> WResult<Vec<(u64, u64)>> {
+        let (root, leaves) = self.extent_tree(ino, raw, runs)?;
+        raw[40..100].copy_from_slice(&root);
+        let flags = (le32(raw, 32) | 0x80000) & !0x1000;
+        put32(raw, 32, flags);
+        put32(raw, 4, len);
+        put32(raw, 108, len >> 32);
+        let sectors = (blocks + leaves.len() as u64) * self.bs / 512;
+        put32(raw, 0x1C, sectors);
+        put16(raw, 0x74, sectors >> 32);
+        let now = now_secs();
+        put32(raw, 0x0C, now);
+        put32(raw, 0x10, now);
+        Ok(leaves)
+    }
+
     /// Reads `out.len()` bytes from byte `pos` of the pieces written so far (and of the
     /// existing file below them).
     pub fn spool_read(&self, sp: &Spool, pos: u64, out: &mut [u8]) -> WResult<()> {
@@ -180,18 +267,7 @@ impl Ext4 {
         let old = if sp.kept > 0 { self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default() } else { self.inode_blocks(&raw) };
         // the new blocks are taken on the disk now, right before the tree and the inode name them
         self.commit_runs(&new_runs(&sp.runs, sp.kept))?;
-        let (root, leaves) = self.extent_tree(sp.ino, &raw, &sp.runs)?;
-        raw[40..100].copy_from_slice(&root);
-        let flags = (le32(&raw, 32) | 0x80000) & !0x1000;
-        put32(&mut raw, 32, flags);
-        put32(&mut raw, 4, len);
-        put32(&mut raw, 108, len >> 32);
-        let sectors = (sp.blocks + leaves.len() as u64) * self.bs / 512;
-        put32(&mut raw, 0x1C, sectors);
-        put16(&mut raw, 0x74, sectors >> 32);
-        let now = now_secs();
-        put32(&mut raw, 0x0C, now);
-        put32(&mut raw, 0x10, now);
+        let leaves = self.put_runs(sp.ino, &mut raw, &sp.runs, sp.blocks, len)?;
         if let Err(e) = self.put_inode(sp.ino, &mut raw) {
             let _ = self.free_runs(&leaves);
             return Err(e);

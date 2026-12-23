@@ -130,6 +130,22 @@ impl MemObj {
         })
     }
 
+    /// Like [`MemObj::from_source`] for a file open for writing (`filemap.rs`): its pages may be
+    /// changed and it may grow; pages nobody touched stay on the disk.
+    pub fn from_file(size: u64, source: Reader) -> Option<MemObj> {
+        let obj = MemObj::from_source(size, source)?;
+        obj.seals.store(SEAL_SEAL, Ordering::SeqCst);
+        Some(obj)
+    }
+
+    /// The next run of pages with memory from page `from` on: first page and count (at most `max`).
+    pub fn present(&self, from: usize, max: usize) -> Option<(usize, usize)> {
+        let pages = self.pages.lock();
+        let first = (from..pages.len()).find(|k| pages[*k] != HOLE)?;
+        let n = pages[first..].iter().take(max).take_while(|p| **p != HOLE).count();
+        Some((first, n))
+    }
+
     /// An empty GPU buffer: memory in 2 MiB runs where it can; `write_combining` as the field says.
     pub fn new_gpu(write_combining: bool) -> MemObj {
         MemObj {

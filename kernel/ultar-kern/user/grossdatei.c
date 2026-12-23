@@ -12,8 +12,8 @@
 //   grossdatei verify-sync <dir>  reads the file back with the fsynced part
 //   grossdatei offen <dir>    appends without closing, prints "GROSSDATEI: OFFEN" and waits: the
 //                             machine is stopped hard, and the file must be what it was before
-// Also checked: the size while writing, and that writing into the middle, cutting and mapping
-// such a file are refused (ESPIPE, EINVAL, ENOMEM) instead of damaging it.
+// Also checked: the size while writing, and that writing into the middle, past the end, cutting and mapping
+// such a file work (refused before 23.12.2026: ESPIPE, EINVAL, ENOMEM).
 #include <errno.h>
 #include <fcntl.h>
 #include <stdint.h>
@@ -89,20 +89,61 @@ static uint64_t size_of(int fd, const char *path) {
   return st.st_size;
 }
 
-// what such a file refuses: a write into the middle, cutting it, a mapping
-static int refusals(int fd) {
+// what such a file takes besides growing at its end (OFFEN-PLAN 3.9 (a)); it ends as it was: `size` bytes of
+// its content. `rdwr`: the descriptor may read (a mapping needs that)
+static int changes(int fd, uint64_t size, int rdwr) {
+  static unsigned char mine[3 * 4096 + 11];
+  uint64_t at[] = {5, size / 2 - 4097, size - 100000, size - 7};
   int ok = 1;
-  errno = 0;
-  int w = pwrite(fd, "x", 1, 5) < 0 && errno == ESPIPE;
-  printf("GROSSDATEI: %s writing into the middle is refused (errno %d, expected %d)\n", w ? "ok  " : "FAIL", errno, ESPIPE);
-  errno = 0;
-  int t = ftruncate(fd, 10) < 0 && errno == EINVAL;
-  printf("GROSSDATEI: %s cutting the file is refused (errno %d, expected %d)\n", t ? "ok  " : "FAIL", errno, EINVAL);
-  errno = 0;
-  // (a descriptor opened for writing only is refused for its access mode first, as on Linux)
-  int m = mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED && (errno == ENOMEM || errno == EACCES);
-  printf("GROSSDATEI: %s mapping the file is refused (errno %d, expected %d or %d)\n", m ? "ok  " : "FAIL", errno, ENOMEM, EACCES);
-  return ok && w && t && m;
+  memset(mine, 0xa5, sizeof mine);
+  // over the middle, across block boundaries, and over the end
+  for (int i = 0; i < 3; i++) ok = pwrite(fd, mine, sizeof mine, at[i]) == (ssize_t)sizeof mine && ok;
+  ok = line(ok && size_of(fd, 0) == size, "writing into the middle") && ok;
+  if (rdwr) {
+    int r = 1;
+    for (int i = 0; i < 3; i++) r = pread(fd, got, sizeof mine, at[i]) == (ssize_t)sizeof mine && !memcmp(got, mine, sizeof mine) && r;
+    // the bytes beside them stayed
+    r = r && same(fd, at[1] - 300, 300, 0) && same(fd, at[1] + sizeof mine, 5000, 0);
+    ok = line(r, "the new bytes are read, their neighbours stayed") && ok;
+  }
+  for (int i = 0; i < 3; i++) { gen(at[i], want, sizeof mine); ok = pwrite(fd, want, sizeof mine, at[i]) == (ssize_t)sizeof mine && ok; }
+  // cut in the middle of a block, then a write past the end: zeros between
+  uint64_t cut = size - 5 * MB - 123, far = size - 2 * MB + 17;
+  int t = ftruncate(fd, cut) == 0 && size_of(fd, 0) == cut;
+  t = t && pwrite(fd, "x", 1, far) == 1 && size_of(fd, 0) == far + 1;
+  if (t && rdwr) {
+    t = pread(fd, got, 4096, cut) == 4096 && pread(fd, want, 4096, far - 4096) == 4096;
+    for (int i = 0; i < 4096; i++) t = t && got[i] == 0 && want[i] == 0;
+    t = t && same(fd, cut - 5000, 5000, 0);
+  }
+  t = t && ftruncate(fd, size) == 0 && size_of(fd, 0) == size;
+  ok = line(t, "cutting, growing, a write past the end") && ok;
+  off_t was = lseek(fd, 0, SEEK_CUR);
+  ok = lseek(fd, cut, SEEK_SET) == (off_t)cut && put(fd, cut, size - cut) && lseek(fd, was, SEEK_SET) == was && ok;
+  if (rdwr) {
+    // a shared mapping: sees the file, its bytes reach the file with msync, write() reaches the mapping
+    uint64_t off = 64 * (uint64_t)MB;
+    unsigned char *m = mmap(0, MB, PROT_READ | PROT_WRITE, MAP_SHARED, fd, off);
+    int k = m != MAP_FAILED;
+    if (k) {
+      gen(off, want, MB);
+      k = !memcmp(m, want, MB);
+      memset(m + 5000, 0x3c, 9000);
+      k = k && msync(m, MB, MS_SYNC) == 0 && pread(fd, got, 9000, off + 5000) == 9000 && got[0] == 0x3c && got[8999] == 0x3c;
+      k = k && pwrite(fd, want + 5000, 9000, off + 5000) == 9000 && !memcmp(m, want, MB);
+      k = munmap(m, MB) == 0 && k;
+      k = k && same(fd, off, MB, 0);
+    } else printf("GROSSDATEI: mmap: %s\n", strerror(errno));
+    unsigned char *c = mmap(0, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, off + 4096);
+    k = k && c != MAP_FAILED && !memcmp(c, want + 4096, 8192);
+    if (k) c[0] ^= 1;
+    k = k && munmap(c, 8192) == 0 && same(fd, off, 8192, 0);
+    ok = line(k, "mapped shared and private") && ok;
+  } else {
+    errno = 0;
+    ok = line(mmap(0, 4096, PROT_READ, MAP_PRIVATE, fd, 0) == MAP_FAILED && errno == EACCES, "no mapping without the right to read") && ok;
+  }
+  return ok;
 }
 
 // a second descriptor reads what was written so far (on the disk already, and still in memory)
@@ -149,7 +190,7 @@ static int do_write(const char *path) {
     if (mb + 1 == 100) ok = read_while_written(path, (mb + 1) * MB) && ok;
   }
   ok = line(size_of(fd, 0) == BASE, "size while open") && ok;
-  ok = refusals(fd) && ok;
+  ok = changes(fd, BASE, 0) && ok;
   if (close(fd) < 0) return printf("GROSSDATEI: FEHLER close: %s\n", strerror(errno)), 1;
   if (size_of(-1, path) != BASE) return printf("GROSSDATEI: FEHLER size after close: %lld\n", (long long)size_of(-1, path)), 1;
   allocation_line();
@@ -176,7 +217,7 @@ static int do_append(const char *path) {
   ok = line(size_of(fd, 0) == BASE, "the existing file opens for writing with its size") && ok;
   ok = line(same(fd, 0, BASE, 1), "the existing file is read through the writing descriptor") && ok;
   ok = line(same(fd, BASE / 2 - 4097, 3 * 4096 + 5, 0), "pread across block boundaries") && ok;
-  ok = refusals(fd) && ok;
+  ok = changes(fd, BASE, 1) && ok;
   // the position is at the end now: the next bytes are appended
   ok = line(lseek(fd, 0, SEEK_END) == (off_t)BASE && put(fd, BASE, ADD1) && size_of(fd, 0) == BASE + ADD1, "appended at the end") && ok;
   ok = line(same(fd, BASE - 5000, 3 * MB, 0) && same(fd, BASE + ADD1 - 70001, 70001, 0), "old and new bytes read while the file is open") && ok;

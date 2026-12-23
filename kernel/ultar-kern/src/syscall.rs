@@ -2489,9 +2489,6 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     // the file is taken under the process lock and changed after it: `fs::grow` asks the mount table,
     // which a call that waits for a disk behind a driver process may hold (proc::lend needs the lock)
     let file = with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::File { write: true, .. }) if len > max_file_bytes() => Err(-EFBIG),
-        // a file on its way to the disk piece by piece only grows at its end
-        Some(FdKind::File { of, write: true, .. }) if of.spooled() => Err(-EINVAL),
         Some(FdKind::File { of, write: true, path, .. }) => Ok((of.clone(), path.clone())),
         _ => Err(-EINVAL),
     })
@@ -2502,6 +2499,16 @@ fn sys_ftruncate(fd: u64, len: u64) -> i64 {
     };
     if let Err(e) = crate::rlimit::fsize_laenge(of.len(), len) {
         return e;
+    }
+    // a file not held in memory, or too large to be: on its disk (ofile/large.rs)
+    if let Some(done) = of.resize(len, max_file_bytes()) {
+        return match done {
+            Ok(()) => {
+                crate::filemap::truncated(&path, len);
+                0
+            }
+            Err(e) => e,
+        };
     }
     let changed = of.change(|data| {
         if len as usize > data.len() && !fs::grow(&path, len) {
@@ -4285,12 +4292,39 @@ fn mmap_file_shared(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u6
 }
 
 /// Why the file behind `fd` cannot be mapped at all: opened write-only, whatever the protection
-/// (Linux: `EACCES`), or not held in memory (`ofile/large.rs`, `ENOMEM`).
+/// (Linux: `EACCES`).
 fn file_unmappable(fd: i64) -> Option<i64> {
-    if with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false) {
+    with(|p| p.fd(fd as u64).is_some_and(|d| crate::ofile::write_only(d))).unwrap_or(false).then_some(-EACCES)
+}
+
+/// `mmap` of a file that is not held in memory (`ofile/large.rs`; one opened for reading only is a
+/// memory object, `bigfile.rs`): shared, the pages of its object; private, a copy of the range.
+/// `None`: `fd` is no such file.
+fn mmap_file_large(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Option<i64> {
+    let (of, path, writable, no_exec) = crate::ofile::spooled_of(fd as u64)?;
+    if off & 0xfff != 0 {
+        return Some(-EINVAL);
+    }
+    if no_exec && prot & PROT_EXEC != 0 {
+        return Some(-EPERM);
+    }
+    let shared = matches!(flags & 0xf, 1 | 3);
+    let want_write = shared && prot & 2 != 0;
+    if want_write && !writable {
         return Some(-EACCES);
     }
-    crate::ofile::spooled_fd(fd as u64).then_some(-ENOMEM)
+    let live = crate::filemap::live(&path);
+    if !shared {
+        return Some(match live {
+            Some(obj) => crate::shm::copy(addr, len, prot, flags, &obj, off),
+            None => match crate::filemap::large_pages(&of) {
+                Some(obj) => crate::shm::copy(addr, len, prot, flags, &obj, off),
+                None => -ENOMEM,
+            },
+        });
+    }
+    let Some(obj) = crate::filemap::object_large(&path, &of, want_write) else { return Some(-ENOMEM) };
+    Some(crate::shm::map(addr, len, flags, crate::memfd::Backing::of(obj, want_write, off)))
 }
 
 fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i64 {
@@ -4305,6 +4339,9 @@ fn sys_mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> i6
     if flags & 0x20 == 0 {
         if let Some(e) = file_unmappable(fd) {
             return e;
+        }
+        if let Some(r) = mmap_file_large(addr, len, prot, flags, fd, off) {
+            return r;
         }
         // a memory object or the framebuffer: shared pages or a copy
         if let Some(r) = crate::shm::mmap(addr, len, prot, flags, fd, off) {
