@@ -30,6 +30,7 @@
 
 use super::answers::Answers;
 use super::device::{BlockDevice, FileDevice};
+use super::floor::{kernel_version, medium_version, not_below};
 use super::write::Progress;
 use super::{existing, read_gpt, read_source, same_device, DiskInfo, EngineError, Existing};
 use std::path::{Path, PathBuf};
@@ -37,12 +38,9 @@ use ultar_slots::install::{self, Fill, Target};
 use ultar_slots::layout;
 use ultar_slots::table::{SlotTable, TABLE_LEN};
 use ultar_slots::Slot;
-use ultar_verity::{kernsig, pe};
 
 /// Bytes copied per read/write.
 const CHUNK: usize = 1 << 20;
-/// Byte 4 of the start-image signature of a slot kernel (`integration/boot-ab.md`, format `UKS2`).
-const ROLE_KERNEL: u8 = 1;
 
 /// What a repair writes where.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,7 +113,13 @@ fn needed_names() -> Vec<&'static str> {
 }
 
 /// Plans the repair of the Ultar installation on `target` from `source` (both only read).
-pub fn plan(source: &Path, target: &DiskInfo) -> Result<RepairPlan, EngineError> {
+///
+/// `floor`: the loader's rollback floor on this machine (`super::floor::machine`); a medium below it is refused too.
+pub fn plan(
+    source: &Path,
+    target: &DiskInfo,
+    floor: Option<u64>,
+) -> Result<RepairPlan, EngineError> {
     if same_device(source, &target.path) {
         return Err(EngineError::TargetIsSource);
     }
@@ -146,6 +150,10 @@ pub fn plan(source: &Path, target: &DiskInfo) -> Result<RepairPlan, EngineError>
     }
     let mut dst = FileDevice::open_read(&target.path)?;
     not_older(&mut src, &mut dst, &parts)?;
+    not_below(
+        floor,
+        medium_version(&mut src, parts.iter().map(|(t, _)| t)),
+    )?;
     let data =
         by_name(layout::DATA_PART).ok_or(EngineError::Repair("installer.repair.not_ultar"))?;
     // the order of writing: empty slots, system, kernel, start partition, boot control last
@@ -167,24 +175,6 @@ pub fn plan(source: &Path, target: &DiskInfo) -> Result<RepairPlan, EngineError>
     })
 }
 
-/// The version (rollback number) in the start-image signature behind the kernel at byte `at`, at most
-/// `bytes` long; `None` without a kernel or signature there. Only read, not checked: the loader does that.
-fn kernel_version(dev: &mut dyn BlockDevice, at: u64, bytes: u64) -> Option<u64> {
-    let mut head = vec![0u8; pe::HEADER_READ];
-    dev.read_at(at, &mut head).ok()?;
-    let len = pe::image_len(&head, pe::MACHINE).ok()?;
-    if len.checked_add(kernsig::TRAILER_LEN as u64)? > bytes {
-        return None;
-    }
-    let mut t = [0u8; kernsig::TRAILER_LEN];
-    dev.read_at(at + len, &mut t).ok()?;
-    let number = |from: usize| Some(u64::from_le_bytes(t[from..from + 8].try_into().ok()?));
-    if t[..4] != kernsig::MAGIC || t[4] != ROLE_KERNEL || number(8)? != len {
-        return None;
-    }
-    number(16)
-}
-
 /// Refuses a medium older than the newest confirmed kernel on the disk. A slot counts when the slot
 /// table marks it successful (a trial never raised the loader's floor); without a readable table both.
 fn not_older(
@@ -193,10 +183,7 @@ fn not_older(
     parts: &[(Target, Existing)],
 ) -> Result<(), EngineError> {
     let place = |name: &str| parts.iter().find(|(t, _)| t.name == name);
-    let medium = match place(layout::kernel_part(Slot::A)).map(|(t, _)| t.fill) {
-        Some(Fill::Copy((f, l))) => kernel_version(src, f * 512, (l - f + 1) * 512),
-        _ => None,
-    };
+    let medium = medium_version(src, parts.iter().map(|(t, _)| t));
     let table = place(layout::BOOTCTL_PART).and_then(|(_, e)| {
         SlotTable::newest(layout::TABLE_COPY_OFFSETS.map(|o| {
             let mut b = [0u8; TABLE_LEN];

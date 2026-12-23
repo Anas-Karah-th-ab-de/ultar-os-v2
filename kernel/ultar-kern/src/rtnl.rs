@@ -168,7 +168,7 @@ impl Msg {
         self.0.extend_from_slice(&(len as u16).to_le_bytes());
         self.0.extend_from_slice(&typ.to_le_bytes());
         self.0.extend_from_slice(data);
-        while self.0.len() % 4 != 0 {
+        while !self.0.len().is_multiple_of(4) {
             self.0.push(0);
         }
         self

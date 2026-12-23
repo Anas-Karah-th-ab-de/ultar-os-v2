@@ -5,6 +5,7 @@
 use core::ffi::c_void;
 
 mod datei;
+pub mod floor;
 mod text;
 pub use text::print;
 pub use datei::{datei_lesen, datei_schreiben, load_options, sprache_lesen};
@@ -385,10 +386,13 @@ unsafe fn gleiche_platte(st: *mut SystemTable, a: Handle, b: Handle) -> bool {
 /// vom Installationsmedium gestartet (Datei \ultar-installer auf der eigenen Startpartition)
 pub static VOM_INSTALLER: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
 
+/// Started from an installation medium: notes that, reads the loader's rollback floor ([`floor`]) and offers an
+/// installed disk ([`kettenstart`]).
+///
 /// # Safety
 /// As for [`take_over`], but before it: boot services are still valid.
-// SAFETY: (contract) see `# Safety`; the new device path is built on the stack inside its 2 KiB.
-pub unsafe fn kettenstart(image: Handle, st: *mut SystemTable) {
+// SAFETY: (contract) see `# Safety`; the loaded image protocol is checked for null before use.
+pub unsafe fn medium(image: Handle, st: *mut SystemTable) {
     let li = protokoll(st, image, &LOADED_IMAGE_GUID);
     if li.is_null() {
         return;
@@ -399,6 +403,14 @@ pub unsafe fn kettenstart(image: Handle, st: *mut SystemTable) {
         return;
     }
     VOM_INSTALLER.store(true, core::sync::atomic::Ordering::Relaxed);
+    floor::firmware_phase(st);
+    kettenstart(image, st, eigenes);
+}
+
+/// # Safety
+/// As for [`medium`]; `eigenes` is the device this image was started from.
+// SAFETY: (contract) see `# Safety`; the new device path is built on the stack inside its 2 KiB.
+unsafe fn kettenstart(image: Handle, st: *mut SystemTable, eigenes: Handle) {
     let lhb: extern "efiapi" fn(u32, *const Guid, *mut c_void, *mut usize, *mut *mut Handle) -> Status = core::mem::transmute(bs(st, BS_LOCATE_HANDLE_BUFFER));
     let (mut n, mut hs): (usize, *mut Handle) = (0, core::ptr::null_mut());
     if lhb(2, &SIMPLE_FS_GUID, core::ptr::null_mut(), &mut n, &mut hs) != 0 {

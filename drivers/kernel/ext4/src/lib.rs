@@ -30,6 +30,9 @@ extern crate alloc;
 
 use alloc::vec::Vec;
 
+/// Runs of a file: `(first disk block, number of blocks)`, in file order.
+pub type Runs = Vec<(u64, u64)>;
+
 pub mod cache;
 #[cfg(test)]
 mod cache_tests;

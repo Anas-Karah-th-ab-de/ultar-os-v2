@@ -126,7 +126,7 @@ pub mod driver {
         let start = lba.checked_mul(512).and_then(|s| usize::try_from(s).ok());
         let end = start.and_then(|s| s.checked_add(len));
         match (start, end) {
-            (Some(s), Some(e)) if e <= dev.len() && len % 512 == 0 => Ok(s..e),
+            (Some(s), Some(e)) if e <= dev.len() && len.is_multiple_of(512) => Ok(s..e),
             _ => Err(String::from("beyond the device")),
         }
     }

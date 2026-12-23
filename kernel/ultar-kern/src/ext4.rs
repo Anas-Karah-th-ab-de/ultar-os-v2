@@ -5,7 +5,7 @@
 use alloc::string::String;
 use alloc::vec;
 use alloc::vec::Vec;
-use ultar_ext4::{dirent, htree};
+use ultar_ext4::{dirent, htree, Runs};
 
 mod dx;
 mod journal;
@@ -1341,7 +1341,7 @@ impl Ext4 {
     /// Depth 1 alone ended at about 170 GiB (the 193-GiB file of the device report HW-8d7b36cb I3),
     /// depth 2 at 4 index blocks (1 KiB blocks: 28 224 extents). The tree blocks are written (with
     /// checksum) before returning.
-    fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Vec<(u64, u64)>)> {
+    fn extent_tree(&self, ino: u64, raw: &[u8], runs: &[(u64, u64)]) -> WResult<([u8; 60], Runs)> {
         let mut root = [0u8; 60];
         let per = self.leaf_capacity();
         let levels = ultar_ext4::extent_levels(runs.len(), per, 4, EXTENT_DEPTH_MAX as usize, EXTENT_NODES_MAX as usize).ok_or(crate::msg::EXT4_FRAGMENTED)?;
@@ -1413,7 +1413,7 @@ impl Ext4 {
     }
 
     /// Data runs (in file order) and extent tree blocks of an extent inode; `None` for other inodes.
-    fn data_and_tree(&self, raw: &[u8]) -> Option<(Vec<(u64, u64)>, Vec<(u64, u64)>)> {
+    fn data_and_tree(&self, raw: &[u8]) -> Option<(Runs, Runs)> {
         if le32(raw, 32) & 0x80000 == 0 {
             return None;
         }

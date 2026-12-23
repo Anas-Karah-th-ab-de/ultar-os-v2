@@ -181,6 +181,7 @@ impl Wizard {
     /// preselected) when the kernel reports a TPM.
     pub fn new(source: PathBuf, disks: Vec<DiskInfo>) -> Wizard {
         let mut w = Wizard::with_tpm(source, disks, ultar_hal_system::crypt::has_tpm());
+        w.machine.floor = crate::engine::floor::machine();
         // the model packs on the installation stick, measured against the largest disk (the data
         // partition is planned later); signed by a trusted key or not offered
         let free = w.disks.iter().map(|d| d.bytes).max().unwrap_or(0);
@@ -197,7 +198,11 @@ impl Wizard {
     pub fn with_tpm(source: PathBuf, disks: Vec<DiskInfo>, tpm: bool) -> Wizard {
         Wizard {
             encryption: Encryption::offered(tpm)[0],
-            machine: Machine { source, tpm },
+            machine: Machine {
+                source,
+                tpm,
+                floor: None,
+            },
             disks,
             prefs: Prefs {
                 install: true,
@@ -249,6 +254,7 @@ impl Wizard {
             Some(Err(EngineError::NoFreeSpace(..))) => {
                 return Some("installer.reason.no_free_space")
             }
+            Some(Err(e @ EngineError::Older(..))) => return Some(e.key()),
             Some(Err(EngineError::Manual(key))) => return Some(key),
             Some(Err(_)) => return Some("installer.reason.medium"),
             Some(Ok(_)) => {}
@@ -402,7 +408,7 @@ impl Wizard {
                 }
             };
             // room for the LUKS2 metadata; the passphrase itself is taken at confirmation
-            match plan {
+            match plan.and_then(|p| p.above(self.machine.floor)) {
                 Ok(p) if encrypt => p.encrypted(crate::secret::Secret::default()),
                 other => other,
             }

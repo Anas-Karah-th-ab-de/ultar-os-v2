@@ -12,6 +12,8 @@
 # on the medium and on step 1; Ctrl+Alt+Del restarts; started again, Cancel restarts too. No disk is written.
 # ABSTURZ=1 with FERN=1: the installer is killed while it writes. init starts it again, and Cancel must not say that
 # nothing was written.
+# UNTER=1 with FERN=1: the TPM holds a rollback floor above the medium's version. The remote installation and the
+# graphical installer both refuse the medium before anything is written.
 # Verdict line: "INSTALLER: ALLES OK".
 # BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd, ultar-devd-seat, ultar-compositor,
 # ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs.
