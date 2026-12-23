@@ -25,11 +25,24 @@ multi_window = true
 [permissions]
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"
-background  = false
+# launcher.pick: open and save through the system's picker; mesh.set_activity: which document
+# is open; `doc`: the helper's door ([service] below).
+bus         = ["mesh.set_activity", "launcher.pick", "doc"]
+# Needed for the [service] program; it does not stay.
+background  = true
 
 [agent]
 actions     = ["open", "read_text"]
 confirm     = ["insert_text", "replace"]
+
+# The helper's door (OFFEN-PLAN 5.11, contract ultar_bus::messages::doc_actions): the same
+# program with --helper, no window. It starts only when the helper calls, answers from the
+# app's cell and leaves after two minutes without a call.
+[service]
+exec        = "/app/ultar-doc"
+args        = ["--helper"]
+restart     = "never"
+start       = "on-call"
 
 [limits]
 memory_mb   = 160

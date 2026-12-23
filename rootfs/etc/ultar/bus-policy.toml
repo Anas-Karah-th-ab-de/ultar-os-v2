@@ -849,6 +849,27 @@ call     = ["launcher.pick", "launcher.file_offer", "launcher.file_discard", "la
 # print.print: the job's data as the read end of a pipe (the service reads no file)
 pass_fd  = ["launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "print.print"]
 
+# The helper and the document apps (OFFEN-PLAN 5.11, contract `doc_actions`): each app offers the
+# actions of its manifest from its own cell (`--helper`, started on call) as the service of its
+# own name – and the helper, nobody else, calls them. `look` never writes; `change` is a dangerous
+# tool of the helper: the person sees the document and the exact change in the system dialog and
+# confirms first. The PDF reader has no `change`.
+[[rule]]
+identity = "app.pdf"
+register = ["pdf"]
+
+[[rule]]
+identity = "app.sheet"
+register = ["sheet"]
+
+[[rule]]
+identity = "app.doc"
+register = ["doc"]
+
+[[rule]]
+identity = "system.agentd"
+call     = ["pdf.look", "sheet.look", "sheet.change", "doc.look", "doc.change"]
+
 # The broker itself needs no rule: it is not a client of the bus.
 
 # Security made visible (UI plan §3.3, rule R8). Only the service that hands out the camera

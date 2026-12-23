@@ -66,6 +66,7 @@
 //! | `media.update` / `release` / `play_pause` / `next` / `previous` | calls | – | media service |
 //! | `capture.screenshot` / `capture.text` | calls | – | screenshot service (`ultar-captured`) |
 //! | `ocr.read` | call | – | text recognition service (`ultar-ocrd`) |
+//! | `pdf.look`, `sheet.look`, `sheet.change`, `doc.look`, `doc.change` | call | – | the document apps' programs with `--helper`, asked by the helper (see [`doc_actions`]) |
 //! | `docsign.sign_pdf` | call | – | document signing service (`ultar-docsignd`, see [`docsign`]) |
 //! | `sysdialog.doc_sign` | call | – | `ultar-sysdialog`, asked by the document signing service |
 //! | `shell.ask_about` | topic | no | the handbook app (`ultar-manual`); the shell opens the helper with a question about the section ([`shell`]) |
@@ -160,6 +161,7 @@ pub mod contacts;
 pub mod device_service;
 pub mod devices;
 pub mod display_service;
+pub mod doc_actions;
 pub mod docsign;
 pub mod filepick;
 pub mod firewall;
@@ -355,6 +357,11 @@ mod tests {
         check_call::<super::capture::Screenshot>();
         check_call::<super::capture::Text>();
         check_call::<super::ocr::Read>();
+        check_call::<super::doc_actions::PdfLook>();
+        check_call::<super::doc_actions::SheetLook>();
+        check_call::<super::doc_actions::SheetChange>();
+        check_call::<super::doc_actions::DocLook>();
+        check_call::<super::doc_actions::DocChange>();
         check_call::<super::docsign::SignPdf>();
         check_call::<super::docsign::AskDocSign>();
         check_call::<super::print::Printers>();

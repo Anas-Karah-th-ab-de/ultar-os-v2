@@ -45,7 +45,10 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          (Arabic when unsure). You can only act through these tools:\n",
     );
     let open =
-        |t: &&crate::tools::Tool| limits.closes(t).is_none() && crate::tools::listed(t, workshop);
+        |t: &&crate::tools::Tool| {
+        let there = !limits.missing.contains(&t.name);
+        there && limits.closes(t).is_none() && crate::tools::listed(t, workshop)
+    };
     for tool in TOOLS.iter().filter(open) {
         text.push_str(&format!(
             "- {}({}): {}\n",
@@ -71,6 +74,7 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
          Keep what you say short: at most three sentences of plain text, no lists, no Markdown, \
          no emoji.\n",
     );
+    text.push_str(&crate::offer::told(limits));
     text.push_str(EXAMPLES);
     if workshop {
         text.push_str(WORKSHOP_RULES);

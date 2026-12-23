@@ -46,7 +46,14 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 4] = ["see_screen", "office_read", "notifications", "ask_device"];
+pub const FOREIGN_WORDS: [&str; 6] = [
+    "see_screen",
+    "office_read",
+    "file_read",
+    "file_search",
+    "notifications",
+    "ask_device",
+];
 const NOT_KEPT: &str = "what was read in this request (a document, the screen, a notification, \
      another device) is never kept; the person asks for that in a request of its own";
 

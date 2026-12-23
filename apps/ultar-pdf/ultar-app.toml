@@ -26,13 +26,28 @@ multi_window = true
 # The user's places: open PDF files (the cell binds each at /areas/<name>).
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"
-background  = false
+# Without a declared call the launcher gives the cell no bus. launcher.pick: open and save
+# through the system's picker; print.print, docsign.sign_pdf: printing and signing;
+# mesh.set_activity: which document is open; `pdf`: the helper's door ([service] below).
+bus         = ["launcher.pick", "print.print", "docsign.sign_pdf", "mesh.set_activity", "pdf"]
+# Needed for the [service] program; it does not stay.
+background  = true
 
 [limits]
 memory_mb   = 120
 cpu         = "foreground"
 
 [agent]
-# What the helper may do with the app (APP-RULES §9), all free (open, look, search).
+# What the helper may do with the app (APP-RULES §9), all free (open, look, search). open and
+# go_to_page: the launcher opens the document at that page; search and copy_text: `pdf.look`.
 actions     = ["open", "go_to_page", "search", "copy_text"]
 confirm     = []
+
+# The helper's door (OFFEN-PLAN 5.11, contract ultar_bus::messages::doc_actions): the same
+# program with --helper, no window. It starts only when the helper calls, answers from the
+# app's cell and leaves after two minutes without a call.
+[service]
+exec        = "/app/ultar-pdf"
+args        = ["--helper"]
+restart     = "never"
+start       = "on-call"

@@ -307,6 +307,9 @@ impl BusTools<'_> {
         if let Some(refused) = self.appbuilder_before_dialog(tool.name, call) {
             return Err(refused);
         }
+        if let Some(refused) = self.docs_before_dialog(tool.name, call) {
+            return Err(refused);
+        }
         if let Some(why) = self.memory_refuses(tool.name, call) {
             return Err(done(false, why));
         }
@@ -399,7 +402,8 @@ impl BusTools<'_> {
             .or_else(|| self.run_send(name, call))
             .or_else(|| self.run_store(name, call))
             .or_else(|| self.run_appbuilder(name, call))
-            .or_else(|| self.run_codewerk(name, call));
+            .or_else(|| self.run_codewerk(name, call))
+            .or_else(|| self.run_docs(name, call));
         elsewhere.unwrap_or_else(|| self.run_here(name, call))
     }
 
@@ -428,7 +432,10 @@ impl BusTools<'_> {
             "office_tools" => self.office_tools(call.arg("kind")),
             "office_read" => self.office_read(call),
             "office_change" => self.office_change(call),
-            _ => self.power(name),
+            "restart" | "power_off" => self.power(name),
+            // a tool of the list without a line here does nothing (it must never fall through to
+            // the power switch); `tests/inventory.rs` holds every tool against the bus
+            _ => done(false, "this tool is not connected"),
         }
     }
 }
