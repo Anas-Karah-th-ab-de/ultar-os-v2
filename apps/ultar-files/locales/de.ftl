@@ -121,6 +121,7 @@ files.error.no_area = Dieser Ort steht der App nicht zur Verfügung
 files.error.into_itself = Ein Ordner kann nicht in sich selbst
 files.error.too_deep = Der Ordner ist zu tief oder zu groß
 files.error.bad_record = Ein Eintrag des Papierkorbs ist beschädigt
+files.error.bad_archive = Das Archiv ist beschädigt oder von einer Art, die sich nicht lesen lässt
 files.error.busy = Das Element wird benutzt
 files.error.cancelled = Angehalten
 files.error.io = Lesen oder Schreiben fehlgeschlagen

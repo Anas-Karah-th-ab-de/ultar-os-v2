@@ -1,6 +1,6 @@
 # ultar-doc – die Textverarbeitung
 
-Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 („Öffnen…“ über die Systemauswahl, Zweig `offen/prod-datei`, Linux) · 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -117,10 +117,14 @@ Es wurde nicht von Word exportiert. Ein echter Austausch mit Word oder LibreOffi
 
 ### Speichern über die Systemauswahl
 
+„Öffnen…“ (Leiste und Strg+O, seit 23.12.2026) fragt nach ungespeicherten Änderungen und dann die Systemauswahl; Strg+S
+geht in die gewählte `.docx`. Ist die Datei keine `.docx`, nur lesbar oder enthält sie Teile, die die App nicht behält,
+führt Speichern über „Speichern unter“ in eine neue Datei. Ohne Bus sagt die Statuszeile, dass es nicht geht.
+
 Mit Bus fragen „Speichern unter“ und das erste Speichern eines neuen Dokuments, „Als PDF exportieren“ und „Bild
 einfügen“ die Systemauswahl (`launcher.pick` über `platform/ultar-pick`): eine neue `.docx` (spätere Strg+S gehen in
 sie), eine neue `.pdf`, das Bild nur lesbar. Ein Name mit anderer Endung wird abgelehnt und die leere Datei wieder
-entfernt. Die App hat keinen Befehl „Öffnen“; geöffnet wird über eine URI aus „Dateien“. Neben einer übergebenen
+entfernt. Neben einer übergebenen
 Datei kann die App keine `<name>.original.docx` ablegen (sie hat dort keinen Ordner). Ohne Bus (Tests) bleibt die
 Namensfrage im Bereich Dokumente. Einzelheiten: `docs/integration/file-picker.md`.
 
@@ -248,8 +252,6 @@ dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
 
 ## Offen
 
-- siehe OFFEN-PLAN 9.2g – kein „Öffnen“ in der App.
-- siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
 - siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

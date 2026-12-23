@@ -27,6 +27,9 @@ pub enum Out {
     Close,
     /// Ask the person for a file in the system picker (answered by `App::picked_open`).
     PickOpen,
+    /// Ask the person for a document to edit in the system picker (answered by
+    /// `App::picked_doc`).
+    PickEdit,
     /// Ask the person in the system picker where to save, suggesting this name (answered
     /// by `App::picked_save`).
     PickSave(String),

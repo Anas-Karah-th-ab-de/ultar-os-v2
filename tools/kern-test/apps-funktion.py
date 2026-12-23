@@ -14,6 +14,8 @@ Parts:
    voll        the data partition full while something is saved: a message, the old file whole, saved afterwards
    absturz     every app killed (SIGSEGV, SIGKILL): the compositor lives, nothing is left, the app starts again
    speicher    memory of every app at rest, and CYCLES × open and close without a leak
+   auswahl     the real Files window as the picker: an app opens, saves and saves as over `launcher.pick`, a setting
+               gets a folder (OFFEN-PLAN 9.1, 9.2a)
    neustart    the machine restarted over the same data disk: what was saved is still there
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
@@ -42,8 +44,9 @@ vmin.QCODE.update({":": "shift+semicolon", "_": "shift+minus"})
 
 PROMPT = rb"ultar-kern[^\n>]*> "
 WORK = "/data/at"
-AREAS = WORK + "/data/areas"
+AREAS = "/data/ultar/areas"  # as in the image (examples/appstest.rs moves everything else)
 DANGER = vmin._dark("danger")[0]
+PROTECTED = vmin._dark("protected")[0]
 MARK = "Ultar 4711"  # what the test writes
 ONLY = os.environ.get("APPS_ONLY", "").split()
 
@@ -169,7 +172,7 @@ class Machine(vmin.Vm):
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
-        hits = [b for w, b, _ in words if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+        hits = [b for w, b, _ in words if w.strip("|[]()….") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
@@ -188,6 +191,15 @@ class Machine(vmin.Vm):
         rows = [(x, y) for x, y in rows if y > low - 40]
         xs, ys = [x for x, _ in rows], [y for _, y in rows]
         self.click((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
+
+    def scroll(self, notches):
+        """The wheel, over the middle of the screen."""
+        self.move(self.size[0] * 2 // 5, self.size[1] // 2)  # (the side bar is at the right)
+        for _ in range(notches):
+            for down in (True, False):
+                self.events([{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
+            self.pump(0.1)
+        self.pump(0.5)
 
     # the apps
     def start(self, app, uri=""):
@@ -314,6 +326,37 @@ def files(m):
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
 
+def rar(m):
+    """Files' unpacker, a program of its own without rights, started from Files' cell on this kernel (9.8a)."""
+    folder = f"{AREAS}/downloads"
+    m.start("files", "files://downloads")
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("rar-ordner", "alt.rar")
+    m.key("ret")
+    want = {"metin.txt": "b14594733702bf311a0315d07ad6ecac1a09c7e2d970675caf2651723bf0898e",
+            "metin2.txt": "3f06f5f38653d44e00f7ff828f34ccc9959abbf1f87e3e0942f68e09323a82c9"}
+
+    def sums():
+        lines = m.sh(f"cd {folder}/alt 2>/dev/null && sha256sum metin.txt metin2.txt 2>/dev/null")
+        return {x.split()[1]: x.split()[0] for x in lines if len(x.split()) == 2}
+
+    m.wait(f"not unpacked: {ls(m, folder)} {sums()}", lambda: sums() == want, 40)
+    if m.sh("pidof ultar-unrar"):
+        raise Fehler("the unpacker still runs")
+    # damaged: said, nothing left behind
+    m.must(f"sh cd {folder} && head -c 9000 alt.rar > halb.rar && chown 805:836 halb.rar && chmod 660 halb.rar")
+    m.stop("files")
+    m.start("files", "files://downloads")
+    m.click_text("rar-halb", "halb.rar")
+    m.key("ret")
+    m.says("rar-beschaedigt", ["archive is damaged"], 15)
+    # what was whole before the break stays (an empty folder here), never a piece of a file
+    if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
+        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
+    return "a RAR archive unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
+
+
 def terminal(m):
     m.start("terminal")
     m.type("echo antwort-4711")
@@ -423,9 +466,194 @@ def browser(m):
     return "local page shown; a file that is no page: said so (downloads are the full engine's, not in this image)"
 
 
-FUNKTION = {"editor": editor, "files": files, "terminal": terminal, "images": images, "pdf": pdf, "media": media,
-            "tasks": tasks, "manual": manual, "browser": browser, "settings": settings,
+FUNKTION = {"editor": editor, "files": files, "rar": rar, "terminal": terminal, "images": images, "pdf": pdf,
+            "media": media, "tasks": tasks, "manual": manual, "browser": browser, "settings": settings,
             **{app: (lambda m, app=app: without(m, app)) for app in WITHOUT}}
+
+# ---- auswahl -----------------------------------------------------------------------------------------------------
+
+def pickers(m):
+    """The processes of Files (none runs besides a picker in this part)."""
+    return " ".join(m.sh("pidof ultar-files")).split()
+
+
+def framed(m, name):
+    """The window has the compositor's security frame: long lines of the protected colour (tesseract does not read
+    the header's words in it)."""
+    s = m.shot(name)
+    lines = 0
+    for y in range(s.h):
+        row = s.px[y * s.w * 3:(y + 1) * s.w * 3]
+        if sum(all(abs(row[x * 3 + k] - PROTECTED[k]) <= 8 for k in range(3)) for x in range(0, s.w, 4)) > 60:
+            lines += 1
+    return lines >= 2
+
+
+def picker(m, name, words):
+    m.says(name, words, 20)
+    # the window is the system's choice for the app that asked, no app can draw this (9.2b)
+    m.wait("the picker has no security frame", lambda: framed(m, name), 5)
+    m.pump(0.5)
+
+
+def picker_gone(m, what):
+    m.wait(f"{what}: the picker is still there", lambda: not pickers(m), 15)
+    m.pump(0.5)
+
+
+def buttons(s, x0, x1, y0, y1):
+    """The buttons between the edges as (x0, x1, y), from the left: areas 40–220 pixels wide that are not of the
+    ground they lie on (tesseract does not read the words of these small buttons)."""
+    rows = []
+    for y in range(y0, y1, 2):
+        row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
+        ground = max(set(row), key=row.count)
+        runs, start = [], None
+        for x, p in enumerate(row + [ground]):
+            other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
+            if other and start is None:
+                start = x
+            elif not other and start is not None:
+                if 40 <= x - start <= 220:
+                    runs.append((x0 + start, x0 + x, y))
+                start = None
+        rows.append(runs)
+    most = max(map(len, rows), default=0)
+    rows = [r for r in rows if most and len(r) == most]
+    return rows[len(rows) // 2] if rows else []
+
+
+def press(m, name, which):
+    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
+    it (from the bar's end, which is at the left: this session reads from the right)."""
+    s = m.shot(name)
+    green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
+             if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
+    if not green:
+        raise Fehler("the picker has no security frame")
+    (left, right), low = (min(x for x, _ in green), max(x for x, _ in green)), max(y for _, y in green)
+    found = buttons(s, left + 4, right - 4, low - 60, low - 8)
+    if len(found) < 2:
+        raise Fehler(f"no button {which} in the picker's bar: {found}")
+    x0, x1, y = found[min(which, 1)]
+    m.click((x0 + x1) // 2 if which < 2 else x1 + 80, y)
+
+
+def save_as(m, name, file):
+    m.key("ctrl+shift+s")
+    picker(m, name, ["Save a file"])
+    press(m, name, 2)
+    m.key("ctrl+a")
+    m.type(file)
+    m.pump(0.5)
+    press(m, name, 0)
+
+
+def pick_editor(m):
+    if framed(m, "auswahl-ohne"):
+        raise Fehler("a security frame without a picker")
+    doc = f"{AREAS}/documents"
+    m.must(f"sh cd {doc} && printf 'gewaehlt 4711' > auswahl.txt && chown 805:836 auswahl.txt && chmod 660 auswahl.txt")
+    m.start("editor")
+    # cancelled: the window goes, the app stays as it was
+    m.key("ctrl+o")
+    picker(m, "auswahl-abbruch", ["Choose a file in"])
+    asked = pickers(m)
+    if not asked:
+        raise Fehler("the window is no picker of its own")
+    # the editor waits behind it: what is typed does not reach its document (its title would get the mark)
+    m.type("xq")
+    text = m.read("auswahl-getippt")
+    if re.search(r"[•*] ?New document|editor [•*]", text):
+        raise Fehler(f"the waiting app got keys: {text[:80]}")
+    m.click_text("auswahl-gesperrt", "New document")
+    m.pump(1)
+    if pickers(m) != asked or not framed(m, "auswahl-gesperrt"):
+        raise Fehler("a click on the waiting app put the picker away")
+    press(m, "auswahl-abbruch", 1)
+    picker_gone(m, "cancelled")
+    # opened to edit: the chosen file itself, saved whole through the launcher
+    m.key("ctrl+o")
+    picker(m, "auswahl-oeffnen", ["Choose a file in"])
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("auswahl-oeffnen", "auswahl")
+    m.pump(0.5)
+    press(m, "auswahl-gewaehlt", 0)
+    picker_gone(m, "chosen")
+    m.says("auswahl-offen", ["auswahl.txt", "4711"])
+    m.key("ctrl+end")
+    m.type(" neu")
+    m.key("ctrl+s")
+    m.wait(f"not saved into the chosen file: {cat(m, doc + '/auswahl.txt')!r}",
+           lambda: cat(m, doc + "/auswahl.txt") == "gewaehlt 4711 neu")
+    # "save as": a new file where the person says; later saves go into it
+    m.type(" kopie")
+    save_as(m, "auswahl-speichern", "auswahl-zwei.txt")
+    picker_gone(m, "saved as")
+    m.wait("the new file was not written", lambda: cat(m, doc + "/auswahl-zwei.txt") == "gewaehlt 4711 neu kopie")
+    if cat(m, doc + "/auswahl.txt") != "gewaehlt 4711 neu":
+        raise Fehler("“save as” changed the file it came from")
+    # a name that exists: asked first; “Cancel” changes nothing, “Replace” replaces
+    save_as(m, "auswahl-gibt-es", "auswahl.txt")
+    m.says("auswahl-frage", ["already exists"])
+    m.key("esc")
+    m.pump(1)
+    if cat(m, doc + "/auswahl.txt") != "gewaehlt 4711 neu" or not pickers(m):
+        raise Fehler("the question was not cancelled")
+    press(m, "auswahl-nochmal", 0)
+    m.says("auswahl-frage", ["already exists"])
+    m.click_danger("auswahl-frage")
+    picker_gone(m, "replaced")
+    m.wait(f"not replaced: {cat(m, doc + '/auswahl.txt')!r}",
+           lambda: cat(m, doc + "/auswahl.txt") == "gewaehlt 4711 neu kopie")
+    left = [x for x in ls(m, doc) if x.startswith(".ultar-save")]
+    if left:
+        raise Fehler(f"left behind: {left}")
+    rights = m.sh(f"ls -ln {doc}/auswahl.txt {doc}/auswahl-zwei.txt")
+    if any(x.split()[0] != "-rw-rw----" or x.split()[3] != "836" for x in rights):
+        raise Fehler(f"rights: {rights}")
+    return "real Files window: cancelled, opened, saved, saved as, “Replace?” cancelled and confirmed"
+
+
+def pick_setting(m):
+    doc = f"{AREAS}/documents"
+    m.must(f"sh mkdir -p {doc}/modelle && chown 805:836 {doc}/modelle && chmod 770 {doc}/modelle")
+    m.start("settings", "settings://assistant")
+    for _ in range(40):  # the row is far down the page
+        if "location" in m.read("auswahl-ort"):
+            break
+        m.scroll(3)
+    m.says("auswahl-ort", ["Model location", "Nothing"], 15)
+    s, png = m.picture("auswahl-ort")
+    rows = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if "location" in w]
+    if not rows:
+        raise Fehler("the row “Model location” is not read")
+    x0, y0, _, y1 = rows[-1]
+    line = [s.px[((y0 - 11) * s.w + x) * 3:((y0 - 11) * s.w + x) * 3 + 3] for x in range(x0)]
+    card = next((x for x in range(x0 - 1, 0, -1) if line[x] != line[-1]), 0)  # the left edge of the row's card
+    found = buttons(s, card + 4, x0 - 8, y0 - 10, min(s.h, y1 + 34))
+    if not found:
+        raise Fehler("no button in the row “Model location”")
+    m.click((found[0][0] + found[0][1]) // 2, found[0][2])
+    picker(m, "auswahl-ordner", ["Choose the folder"])
+    m.click_text("auswahl-ordner", "Documents")
+    m.pump(1)
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("auswahl-ordner", "modelle")
+    m.key("ret")
+    m.says("auswahl-im-ordner", ["Choose the folder", "modelle", "empty"])
+    press(m, "auswahl-im-ordner", 0)
+    picker_gone(m, "folder chosen")
+    m.wait("the place did not reach the settings", lambda: any("areas/documents/modelle" in x for x in m.sh(
+        f"grep -r 'assistant.model_place' {WORK}/data/settings")))
+    # (tesseract does not read the small name reliably: the row no longer says “Nothing chosen”)
+    m.wait("the row does not show the chosen folder", lambda: "Nothing" not in m.read("auswahl-gesetzt"), 10)
+    return "the row opened Files, the chosen folder is stored and the row shows it"
+
+
+AUSWAHL = {"editor": pick_editor, "settings": pick_setting}
 
 # ---- kaputt ------------------------------------------------------------------------------------------------------
 
@@ -480,7 +708,7 @@ def full(m):
     m.start("editor")
     m.type("alt")
     m.key("ctrl+s")
-    m.says("voll-name", ["File name"])
+    m.says("voll-name", ["in Documents"])  # (the field's name; its first letter is misread now and then)
     m.key("ctrl+a")
     m.type("voll.txt")
     m.key("ret")
@@ -738,7 +966,7 @@ def main():
 
     def step(m, part, app, run):
         verdict(m, part, app, run)
-        m.ask(f"stop {app}")
+        m.ask(f"stop {'files' if app == 'rar' else app}")
         m.ask("stop terminal")  # (part funktion, tasks: the app it ends)
         m.pump(0.5)
 
@@ -750,6 +978,11 @@ def main():
         empty = m.shot("leer")
         latin(m)
         m.must("sh sh /apptest/daten/anlegen.sh " + AREAS)
+        # before part funktion: that one leaves the light theme, and the picker's buttons are found in the dark one
+        for app, run in AUSWAHL.items() if "auswahl" in parts else []:
+            step(m, "auswahl", app, lambda: run(m))
+            m.ask("stop files")
+            m.sh(f"cd {AREAS}/documents && rm -rf auswahl.txt auswahl-zwei.txt modelle")
         for app, run in FUNKTION.items():
             if "funktion" in parts and (not ONLY or app in ONLY):
                 step(m, "funktion", app, lambda: run(m))
@@ -770,7 +1003,7 @@ def main():
         m.must(f"sh cd {AREAS}/documents && echo n > bestand.txt && chown 20004:20004 bestand.txt "
                "&& chmod 600 bestand.txt; sync")
 
-    if set(parts) & {"funktion", "kaputt", "voll", "absturz", "speicher"}:
+    if set(parts) & {"funktion", "auswahl", "kaputt", "voll", "absturz", "speicher"}:
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
         machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))

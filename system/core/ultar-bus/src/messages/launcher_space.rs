@@ -108,6 +108,30 @@ pub struct Progress {
     pub percent: u8,
 }
 
+/// `launcher.install_cancel` – the person cancelled the installation of `package` while the
+/// launcher worked on it. The launcher stops at the next point where nothing has changed yet
+/// (after the check, after the question, after the unpacking) and the waiting
+/// `launcher.install` answers [`super::launcher::ERROR_DECLINED`]. Needs what `install` needs.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
+pub struct InstallCancel {
+    /// The package as it was named in `launcher.install`.
+    pub package: String,
+}
+
+/// Answer to [`InstallCancel`].
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
+pub struct InstallCancelReply {
+    /// Such an installation was running. (It may still be too late: then `install` answers
+    /// that the app is installed.)
+    pub running: bool,
+}
+
+impl Message for InstallCancel {
+    const VERSION: u16 = 1;
+}
+impl Message for InstallCancelReply {
+    const VERSION: u16 = 1;
+}
 impl Message for FreeItems {
     const VERSION: u16 = 1;
 }
@@ -122,6 +146,12 @@ impl Message for FreeReply {
 }
 impl Message for Progress {
     const VERSION: u16 = 1;
+}
+
+impl Call for InstallCancel {
+    const SERVICE: &'static str = SERVICE;
+    const METHOD: &'static str = "install_cancel";
+    type Reply = InstallCancelReply;
 }
 
 impl Call for FreeItems {

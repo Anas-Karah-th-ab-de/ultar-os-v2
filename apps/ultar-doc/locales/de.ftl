@@ -6,6 +6,7 @@ doc.text = Dokumenttext
 doc.new = Neu
 doc.save = Speichern
 doc.saveas = Speichern unter
+doc.open = Öffnen…
 doc.undo = Rückgängig
 doc.redo = Wiederholen
 doc.bold = Fett

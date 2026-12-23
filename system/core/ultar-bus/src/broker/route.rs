@@ -297,6 +297,28 @@ fn request(
     forward(state, rules, conn, service, origin, envelope, fds)
 }
 
+/// Calls that a person answers: the choice of a file or place in the Files window (the launcher
+/// waits up to ten minutes) and the Store's changes, which ask an administrator first and then
+/// check and unpack a package. The broker remembers them for [`BrokerConfig::asking_ttl`]; with
+/// the ordinary time a busy broker dropped the answer of a person who took a minute.
+const ASKING: [&str; 7] = [
+    "pick",
+    "pick_ticket",
+    "pick_place",
+    "install",
+    "install_foreign",
+    "uninstall",
+    "rollback",
+];
+
+fn ttl(config: &BrokerConfig, service: &str, method: &str) -> std::time::Duration {
+    if service == "launcher" && ASKING.contains(&method) {
+        config.asking_ttl
+    } else {
+        config.pending_ttl
+    }
+}
+
 /// Hands a permitted request of `conn` (identity `origin`) to the connection `service`,
 /// together with the descriptors `fds` the caller may pass.
 pub(super) fn forward(
@@ -311,6 +333,7 @@ pub(super) fn forward(
     let broker_id = state.next_request;
     state.next_request = state.next_request.wrapping_add(1).max(1);
     let caller_id = envelope.id;
+    let expires = Instant::now() + ttl(rules.config, &envelope.target, &envelope.method);
     let returns_fds = state.conns.get(&service).is_some_and(|entry| {
         (rules.policy).may_pass_fd(&entry.identity, &envelope.target, &envelope.method)
     });
@@ -329,7 +352,6 @@ pub(super) fn forward(
         Queued::Full => return Err(ErrorCode::ServiceBusy),
         Queued::Gone => return Err(ErrorCode::ServiceGone),
     }
-    let expires = Instant::now() + rules.config.pending_ttl;
     state.remember(
         broker_id,
         Pending {

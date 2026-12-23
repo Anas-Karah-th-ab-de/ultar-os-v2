@@ -36,6 +36,9 @@ pub struct Window {
     /// A system dialog (trusted path): stacked above the panels, modal,
     /// marked with the lock icon in a title bar apps cannot cover.
     pub secure: bool,
+    /// The system's choice of a file for an app (`state/picker.rs`): the security frame, in
+    /// front of the windows of the app that asked.
+    pub picker: Option<super::Picker>,
     /// Focus when mapped, if the grant is still valid then (an activation
     /// token was presented before the window had content).
     pub activate_on_map: Option<super::Grant>,
@@ -100,6 +103,7 @@ impl Window {
             unresponsive: false,
             title: TitleBar::default(),
             secure: false,
+            picker: None,
             activate_on_map: None,
             place: Place {
                 workspace,
@@ -141,6 +145,10 @@ impl Window {
         };
         if !self.floating() {
             let f = self.frame;
+            if self.framed() {
+                let t = crate::decor_marks::FRAME.ceil() as i32;
+                return Rect::new(f.x - t, f.y - t, f.w + 2 * t, f.h + 2 * t);
+            }
             return Rect::new(f.x, f.y - above, f.w, f.h + above);
         }
         let blur = ultar_ui::tokens::shadow::BLUR.ceil() as i32;
@@ -376,20 +384,10 @@ impl State {
         if secure {
             self.damage_all();
         }
-        if secure || token || self.may_take_focus(key.client) {
+        let choice = self.picker_may_focus(key);
+        if secure || token || choice || self.may_take_focus(key.client) {
             self.focus_window(key);
         }
-    }
-
-    /// Raises a window and gives it the keyboard focus.
-    pub fn focus_window(&mut self, key: SurfaceKey) {
-        if let Some(i) = self.window_index(key) {
-            let w = self.windows.remove(i);
-            let area = w.painted_area();
-            self.windows.push(w);
-            self.damage_logical(area);
-        }
-        self.set_focus(Some(key));
     }
 
     /// Moves the keyboard focus (sends focus events, re-renders the title
@@ -397,6 +395,7 @@ impl State {
     /// `keyboard.per_window` the window left keeps its layout and the one
     /// entered gets its own back.
     pub fn set_focus(&mut self, key: Option<SurfaceKey>) {
+        let key = key.map(|k| self.picker_over(k.client).unwrap_or(k));
         if self.focus == key {
             return;
         }
@@ -478,6 +477,9 @@ impl State {
         };
         let (key, old_state, frame) = (w.key, w.state, w.frame);
         if state == WindowState::Minimized {
+            if self.windows[index].picker.is_some() {
+                return; // the app that asked waits behind it
+            }
             let area = w.painted_area();
             self.windows[index].before_minimize = old_state;
             self.windows[index].state = WindowState::Minimized;

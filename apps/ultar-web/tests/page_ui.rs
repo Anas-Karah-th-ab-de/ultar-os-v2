@@ -179,12 +179,17 @@ struct TestPicker {
     saved: Rc<RefCell<Option<Vec<u8>>>>,
     /// The name suggested when the person was asked where to save.
     save_asked: Option<String>,
+    /// Nothing can be written into the chosen file.
+    full: bool,
 }
 
-struct Saved(Rc<RefCell<Option<Vec<u8>>>>);
+struct Saved(Rc<RefCell<Option<Vec<u8>>>>, bool);
 
 impl SaveTarget for Saved {
     fn save(&mut self, bytes: &[u8]) -> std::io::Result<()> {
+        if self.1 {
+            return Err(std::io::ErrorKind::StorageFull.into());
+        }
         *self.0.borrow_mut() = Some(bytes.to_vec());
         Ok(())
     }
@@ -201,7 +206,7 @@ impl FileSource for TestPicker {
     }
     fn take(&mut self) -> Option<FileAnswer> {
         if self.save_asked.take().is_some() {
-            return Some(FileAnswer::SaveTo(Box::new(Saved(self.saved.clone()))));
+            return Some(FileAnswer::SaveTo(Box::new(Saved(self.saved.clone(), self.full))));
         }
         if self.answered == self.asked {
             return None;
@@ -482,6 +487,61 @@ fn save_image_as_writes_the_picture_into_the_file_the_person_named() {
     assert_eq!(saved.borrow().as_deref(), Some(&b"\x89PNG"[..]));
     assert!(!copy.exists(), "no copy left in the downloads folder");
     assert!(b.state().downloads.list().is_empty());
+}
+
+#[test]
+fn save_link_as_writes_the_file_where_the_person_said() {
+    let (b, paths) = browser_with_profile("save-link", Default::default());
+    let picker = TestPicker::default();
+    let saved = picker.saved.clone();
+    let mut b = b.with_files(Box::new(picker));
+    open(&mut b, "ultar.example");
+    let url = "https://ultar.example/files/Bericht.pdf";
+    context_of(&mut b, Some(url), None, 5);
+    b.pump(None).unwrap();
+    let copy = paths.downloads.join("Bericht.pdf");
+    std::fs::write(&copy, b"%PDF").unwrap();
+    let id = ultar_web::engine::DownloadId(6);
+    b.engine_mut().report(EngineEvent::DownloadStarted {
+        download: id,
+        url: url.into(),
+        name: "Bericht.pdf".into(),
+    });
+    let done = |ok| EngineEvent::DownloadFinished { download: id, ok };
+    b.engine_mut().report(done(true));
+    b.pump(None).unwrap();
+    assert_eq!(saved.borrow().as_deref(), Some(&b"%PDF"[..]));
+    assert!(!copy.exists() && b.state().downloads.list().is_empty());
+}
+
+#[test]
+fn a_link_that_could_not_be_written_there_stays_in_the_downloads() {
+    let (b, paths) = browser_with_profile("save-link-kept", Default::default());
+    let picker = TestPicker {
+        full: true,
+        ..TestPicker::default()
+    };
+    let mut b = b.with_files(Box::new(picker));
+    open(&mut b, "ultar.example");
+    let url = "https://ultar.example/files/gross.iso";
+    context_of(&mut b, Some(url), None, 5);
+    b.pump(None).unwrap();
+    let copy = paths.downloads.join("gross.iso");
+    std::fs::write(&copy, b"data").unwrap();
+    let id = ultar_web::engine::DownloadId(7);
+    b.engine_mut().report(EngineEvent::DownloadStarted {
+        download: id,
+        url: url.into(),
+        name: "gross.iso".into(),
+    });
+    let done = EngineEvent::DownloadFinished {
+        download: id,
+        ok: true,
+    };
+    b.engine_mut().report(done);
+    b.pump(None).unwrap();
+    assert_eq!(std::fs::read(&copy).unwrap(), b"data", "nothing is lost");
+    assert_eq!(b.state().downloads.list().len(), 1);
 }
 
 #[test]

@@ -44,7 +44,14 @@ pub fn job_done(
         .unwrap_or_default()
         .to_owned();
     let (key, offers_undo) = notice_of_job(&kind);
-    if n > 0 || matches!(kind, JobKind::Empty) {
+    // an archive that broke off (not one whose bad entries were only left out) is not
+    // "extracted": the dialog below says why; what was whole stays, Undo takes it away
+    let unpacks = matches!(
+        kind,
+        JobKind::Extract(_) | JobKind::Unlock(..) | JobKind::ExtractOne(..)
+    );
+    let broke_off = unpacks && report.failed.iter().any(|(_, e)| *e == FsError::BadRecord);
+    if (n > 0 && !broke_off) || matches!(kind, JobKind::Empty) {
         s.notice = Some(notice(key, n, &first, offers_undo));
     }
     if report.cancelled {
@@ -69,7 +76,8 @@ pub fn job_done(
         report
             .failed
             .first()
-            .map(|(_, e)| Dialog::Failed(*e, report.failed.len()))
+            .map(|(_, e)| if unpacks { e.of_archive() } else { *e })
+            .map(|e| Dialog::Failed(e, report.failed.len()))
     };
     s.selected = report
         .done
@@ -196,5 +204,30 @@ pub(crate) fn notice(key: &'static str, count: usize, name: &str, undo: bool) ->
         count: count as i64,
         name: name.to_owned(),
         undo,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fs::AreaId;
+
+    #[test]
+    fn an_archive_that_broke_off_is_said_to_be_damaged_and_not_extracted() {
+        let root = Loc::root(AreaId::Downloads);
+        let mut s = State::new(vec![AreaId::Downloads], false, root.clone());
+        let archive = root.child("halb.rar").unwrap();
+        let report = Report {
+            // a folder that was whole before the archive broke off
+            done: vec![(archive.clone(), root.child("halb").unwrap())],
+            failed: vec![(archive.clone(), FsError::BadRecord)],
+            ..Report::default()
+        };
+        job_done(&mut s, JobKind::Extract(archive.clone()), &report, None);
+        assert_eq!(s.dialog, Some(Dialog::Failed(FsError::BadArchive, 1)));
+        assert!(s.notice.is_none(), "{:?}", s.notice);
+        // a damaged record of the trash is still called that
+        job_done(&mut s, JobKind::Restore(vec!["halb.rar".into()]), &report, None);
+        assert_eq!(s.dialog, Some(Dialog::Failed(FsError::BadRecord, 1)));
     }
 }

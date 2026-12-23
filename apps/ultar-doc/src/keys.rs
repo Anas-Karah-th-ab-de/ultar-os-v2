@@ -1,7 +1,7 @@
 //! What a key does. Arrow keys are physical: in a right-to-left line the left arrow moves on
 //! to the next letter, in a left-to-right line back. Up and down follow the layout (and keep
 //! their column), Home and End go to the start/end of the line. `Ctrl+B/I/U` toggle the
-//! formats, `Ctrl+S` saves, `Ctrl+N` starts a new document, `Ctrl+A/C/X/V/Z/Y/F` as usual,
+//! formats, `Ctrl+S` saves, `Ctrl+N` starts a new document, `Ctrl+O` opens one, `Ctrl+A/C/X/V/Z/Y/F` as usual,
 //! `Ctrl+Enter` breaks the page, `Ctrl+Plus/Minus` zoom, `Ctrl+Arrow` moves by words.
 
 use crate::action::Out;
@@ -69,6 +69,7 @@ impl App {
         match c {
             's' => self.save(crate::dialogs::Then::Stay),
             'n' => self.new_doc(),
+            'o' => self.open_other(),
             'f' => self.do_cmd(Cmd::Find),
             'a' => {
                 self.doc.select_all();

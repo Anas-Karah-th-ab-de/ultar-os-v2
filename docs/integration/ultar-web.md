@@ -1,6 +1,6 @@
 # ultar-web – the Ultar Browser
 
-Status: 2026-12-21 (Servo removed, WPE the only engine; questions of the page – dialogs, `<select>`, file fields, context menu – OFFEN-PLAN 2.10b; branch `offen/ent1-entscheidungen`, Linux tests) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien`, and FN-11, branch `offen/fn11-apps`, both from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
+Status: 2026-12-23 ("Save link as…", branch `offen/prod-datei`, Linux tests) · 2026-12-21 (Servo removed, WPE the only engine; questions of the page – dialogs, `<select>`, file fields, context menu – OFFEN-PLAN 2.10b; branch `offen/ent1-entscheidungen`, Linux tests) · 2026-12-21 (UI-9, approved boards, branch `offen/ui9-dateien-tafeln`, Linux tests on the builder) · 2026-12-21 (FN-9, branch `offen/fn9-dateien`, and FN-11, branch `offen/fn11-apps`, both from `main` 93c369e, Linux tests) · 2026-12-17 (password vault, GH-1: branch `claude/project-thread-4a93zy`, Linux tests) · 2026-12-15 · checked against branch `offen/2.5c-browser-wpe` (from `main` 0e64e832 with the browser of branch `tv-box` 65da4554) · Evidence: Linux (`cargo test -p ultar-web`: 73 unit tests and the click/conformance/headless tests green, 2026-12-15, G2), Ultar kernel in QEMU/KVM (`/proc/net/tcp` for the gate: `FDTEST: ALLES OK`, `NETZ: ALLES OK`, 2026-12-15); the full engine WPE WebKit on the PC: see `wpe-engine.md` "PC"
 
 ## Purpose
 
@@ -116,7 +116,9 @@ dialog or menu and answers (`src/engine/page_ui.rs` types, `src/ipc/page_ui.rs` 
   somebody pastes; at most 8192 bytes), "Save image as…" (the person names the file in the picker, `Purpose::Save`;
   then the engine downloads the picture – command 19 `Download` – as an ordinary download; when it is complete the
   browser writes it into the chosen file, at most 256 MiB, and removes the copy from the downloads folder and its
-  line; disabled while the picker is busy), cut/copy/paste/select all, back, forward, reload.
+  line; disabled while the picker is busy), "Save link as…" (2026-12-23, OFFEN-PLAN 9.2c: the same way for what the
+  link names; a file that cannot be written there or is larger than 256 MiB stays in Downloads and the toast says so),
+  cut/copy/paste/select all, back, forward, reload.
 - What WebKit itself copies from the page ("Copy"/"Cut" of the context menu, Ctrl+C) comes as event 120 (`Copied`,
   at most 60 000 bytes) and goes the same way to the system's clipboard. The window offers only while it has the
   keyboard and a key or button press lies back at most 8 s (`window.rs` `Clip`; the compositor takes an offer only
@@ -210,8 +212,8 @@ and asks for the master password; while open it lists the logins for the page wi
   load and every reload then fails at once, and the toast says why (`WebEngine::unable`, `Offline::NoTor` →
   `web.offline.no_tor`, `Offline::NoEngine` → `web.offline.no_engine`) – before 2026-12-10 it said "This page
   stopped working. Reload to try again", which a reload never cured.
-- Downloads go to the download folder only; the system's picker (`platform/ultar-pick`) is not used, there is
-  no upload through it. The browser reports no activity to the mesh.
+- An ordinary download goes to the download folder without a question; where a file goes is chosen with "Save link
+  as…" and "Save image as…". The browser reports no activity to the mesh.
 - `scripts/build-ultar-web.sh` is replaced (2026-12-21) by a note that points to `tools/release/web-pc.sh` (PC,
   `wpe-engine.md`, "PC") and `tools/release/web-bundle.sh` (TV box).
 - Not tested: on a real display/compositor session with the WPE engine started by the browser on the PC, on aarch64,
@@ -268,7 +270,6 @@ engine is tested alone; bookmarks, a history page, saving passwords (the KeePass
 ## Open
 
 - see OFFEN-PLAN 2.5c – the WPE engine of the PC in the image and on the device.
-- see OFFEN-PLAN 9.2c – the browser uses the picker for file fields and "Save image as" (2.10b), not for downloads.
 - see OFFEN-PLAN 2.10b – questions of the page on the device; CJK/Thai fonts.
 - see OFFEN-PLAN 6.4 – no activity reported for "continue there".
 - see OFFEN-PLAN Abschnitt D.

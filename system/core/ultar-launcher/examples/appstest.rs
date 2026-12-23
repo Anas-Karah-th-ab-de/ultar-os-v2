@@ -119,6 +119,8 @@ const PROFILE: &str =
     "device_id = \"appstest\"\nform_factor = \"desktop\"\nedition = \"desktop\"\n\
     [capabilities]\nflags = [\"keyboard\", \"pointer\"]\ndisplay_count = 1\nmemory_mb = 3072\n\
     [capabilities.primary_display]\nwidth_px = 1280\nheight_px = 800\n";
+/// The person's areas, where the image has them.
+const AREAS: &str = "/data/ultar/areas";
 /// The shipped run directory: kept, the apps' arguments and defaults name it.
 const RUN: &str = "/run/ultar";
 /// The image's system key is named after its publisher (tools/vm/make-vmware.sh).

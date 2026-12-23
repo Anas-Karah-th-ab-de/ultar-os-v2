@@ -16,7 +16,9 @@ impl Run {
     /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays).
     fn moved(&self, text: &str) -> String {
         let work = self.work.display().to_string();
-        text.replace("/data/ultar/", &format!("{work}/data/"))
+        text.replace(AREAS, "\0areas")
+            .replace("/data/ultar/", &format!("{work}/data/"))
+            .replace("\0areas", AREAS)
             .replace("/etc/ultar/", &format!("{work}/etc/"))
             .replace("/usr/bin/", &format!("{}/", self.bin.display()))
     }
@@ -100,6 +102,7 @@ impl Run {
     pub(super) fn layout(&self) -> Result<PathBuf, String> {
         let services = self.at("etc/services");
         std::fs::create_dir_all(&services).map_err(|e| io("services", e))?;
+        std::fs::create_dir_all("/data/ultar").map_err(|e| io("/data/ultar", e))?;
         std::fs::create_dir_all(self.at("etc/trusted-keys/system")).map_err(|e| io("keys", e))?;
         self.write_services(&services)?;
         std::fs::write(self.at("etc/profile.toml"), PROFILE).map_err(|e| io("profile", e))?;

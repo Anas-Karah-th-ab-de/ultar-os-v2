@@ -149,6 +149,7 @@ files.error.no_area = هذا المكان غير متاح للتطبيق
 files.error.into_itself = لا يمكن وضع مجلد داخل نفسه
 files.error.too_deep = المجلد عميق أو كبير جدًا
 files.error.bad_record = سجل سلة المحذوفات تالف
+files.error.bad_archive = الأرشيف تالف أو من نوع لا يمكن قراءته
 files.error.busy = العنصر قيد الاستخدام
 files.error.cancelled = أُوقفت العملية
 files.error.io = تعذّرت القراءة أو الكتابة

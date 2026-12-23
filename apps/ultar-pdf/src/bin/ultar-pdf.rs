@@ -203,7 +203,7 @@ fn turn(
 fn run(o: Options) -> Result<(), String> {
     let (mut window, mut app, bus) = open(&o)?;
     let picker = Picker::new(bus.clone());
-    app.set_picker(picker.available());
+    app.set_picker(true);
     // the signing service holds the key; the reader only asks it (docsign.sign_pdf)
     let signer = bus
         .clone()

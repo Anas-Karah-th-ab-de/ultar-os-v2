@@ -10141,6 +10141,7 @@ dependencies = [
 name = "ultar-pick"
 version = "0.9.10"
 dependencies = [
+ "rustix 1.1.6",
  "ultar-bus",
 ]
 
