@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -685,6 +685,15 @@ Tests in the tree (not run again on 2026-12-05):
   search – `vmware.md`, OFFEN-PLAN 11.18; green in CI since 2026-12-11, run 48672240331). Since 2026-12-11 the
   driver first checks the revoked keys (section "Revoked keys"; `APPTEST: WIDERRUF OK …`, required by the
   script).
+* The apps used as a person uses them, same image and services plus the settings and the task service and an ext4
+  data disk (`tools/kern-test/apps-funktion.sh`, host `apps-funktion.py`, driver `appstest --konsole`, probe
+  `examples/appsprobe.rs`; in `ci.sh` after `apps-e2e.sh`): emulated USB keyboard and tablet, the screen read with
+  tesseract, every claim checked in the files and processes from outside the cell. Parts: `funktion` (each app's
+  work), `kaputt` (damaged files), `voll` (partition full while saving and copying), `absturz` (SIGSEGV and SIGKILL:
+  no process, mount, group or window left, the app starts again), `speicher` (at rest, and 50 × open and close),
+  `neustart` (second start over the same disk), `rechte` (each app's manifest with the probe as its program:
+  areas, foreign places, network, bus calls, processes, user – against manifest and policy). Not in this run: WebKit's
+  engine (the image has the reader engine only: no downloads), drives, camera, telephony, the mesh, a Store catalogue.
 * Device (Beelink, image `634cfaa4`, 2026-12-05): `tests/jobs.rs` 10 of 10 with `--test-threads=1`, 3 of 10 in
   parallel (`StartFailed` / `Platform(Groups)`, unexplained); `tests/handover.rs` 10 of 16 – two real findings (a
   second save refused; another inode after saving), four tests fail only because `symlink()` in `/tmp` gives

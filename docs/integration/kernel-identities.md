@@ -1,6 +1,6 @@
 # Ultar kernel – identities, file modes, Unix socket nodes, fsync
 
-Status: 2026-12-21 (`/proc` owners and `st_dev`: branch `offen/fn3-kern`, built and host-tested) / 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
+Status: 2026-12-23 (set-group-id folders, branch `offen/prod-apps`, QEMU) · 2026-12-21 (`/proc` owners and `st_dev`: branch `offen/fn3-kern`, built and host-tested) / 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
 
 ## Purpose
 
