@@ -29,6 +29,8 @@ FEHLT=1 with FERN: the spec cannot be carried out (installer-e2e.sh) – the rea
 ways out (Ctrl+Alt+Del, Cancel) are checked instead of an installation."""
 import os, re, select, shutil, socket, subprocess, sys, tempfile, time
 
+from hid_kombi import Kombi
+
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
 WAIT = float(os.environ.get("WAIT", "900"))
@@ -55,7 +57,7 @@ REPORT = re.compile(rb"\[installer-ui\] step=(\w+) focus=(\S+) next=(\S+)\r?\n")
 
 
 class Vm:
-    def __init__(self, disks, log, tpm=None):
+    def __init__(self, disks, log, tpm=None, kombi=False):
         self.dir = tempfile.mkdtemp(prefix="ultar-inst-e2e-")
         self.mon = os.path.join(self.dir, "monitor")
         self.swtpm = None
@@ -70,6 +72,9 @@ class Vm:
                 # loses keys typed through the monitor (open point in docs/integration/installer-boot.md)
                 "-device", "qemu-xhci,id=xh", "-device", "usb-tablet,bus=xh.0",
                 "-monitor", f"unix:{self.mon},server,nowait", "-serial", "stdio"]
+        self.kombi = Kombi(os.path.join(self.dir, "kombi.sock")) if kombi else None
+        if kombi:
+            args += self.kombi.args("xh.0")
         if tpm:
             # a TPM 2.0 (swtpm) whose state `tpm` outlives this start, as the chip of a device
             os.makedirs(tpm, exist_ok=True)
@@ -145,6 +150,8 @@ class Vm:
             pass
 
     def end(self):
+        if self.kombi:
+            self.kombi.close()
         if self.sock:
             self.sock.close()
         if self.p.poll() is None:
@@ -368,12 +375,31 @@ def ends_in_order(vm, mark):
     return None if re.search(rb"halt Reboot", vm.buf[mark:]) else "no ordered restart"
 
 
+def click_cancel(vm):
+    """Moves the relative mouse into the lower right corner, then along the footer, clicking, until the dialog is open
+    (Arabic: the steps are on the right, Cancel is the first button left of them)."""
+    for _ in range(24):
+        vm.kombi.mouse(127, 127)
+    for _ in range(8):
+        vm.kombi.mouse(0, -4)
+    for _ in range(60):
+        for _ in range(4):
+            vm.kombi.mouse(-5, 0)
+        vm.kombi.mouse(0, 0, 1)
+        vm.kombi.mouse(0, 0, 0)
+        vm.rest(0.7)
+        if last_report(vm)[1].startswith("Cancel"):
+            vm.rest(1)
+            return last_report(vm)[1] in ("CancelNo", "CancelYes")
+    return False
+
+
 def refused(medium, target, other, prefix, tpm):
     """FEHLT: nothing is installed, the person learns why and gets out of the installer twice."""
     before = sha(other), sha(target)
     disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")] if G1 else [(medium, "ahci"), (target, "nvme"), (other, "nvme")]
     for log, reason, way in (("install", "no offered disk holds", "Ctrl+Alt+Del"), ("again", "password missing", "Cancel")):
-        vm = Vm(disks, f"{prefix}-{log}.log", tpm)
+        vm = Vm(disks, f"{prefix}-{log}.log", tpm, kombi=way == "Cancel")
         d = Driver(vm)
         try:
             failed = vm.wait_for(re.compile(rb"\[installer-ui\] remote: failed: ([^\n]*)\n"), WAIT)
@@ -385,12 +411,17 @@ def refused(medium, target, other, prefix, tpm):
             vm.monitor(f"screendump {prefix}-{log}.ppm")
             mark = len(vm.buf)
             if way == "Cancel":
-                if not d.focus("Cancel"):
-                    return "Tab does not reach Cancel"
-                d.press("ret", settle=5)
-                if not d.focus("CancelYes"):
-                    return "Tab does not reach the dialog's Cancel"
-                vm.monitor(f"sendkey ret {HOLD_MS}")
+                # with mouse and keys of the combined device (one interface, report ids): click Cancel, then Tab, Enter
+                if not click_cancel(vm):
+                    return "the mouse of the combined device does not reach Cancel"
+                for _ in range(6):
+                    if last_report(vm)[1] == "CancelYes":
+                        break
+                    vm.kombi.key([0x2B])  # Tab
+                    vm.rest(1)
+                else:
+                    return "the keys of the combined device do not reach the dialog's Cancel"
+                vm.kombi.key([0x28])  # Enter
             else:
                 vm.monitor(f"sendkey ctrl-alt-delete {HOLD_MS}")
             err = ends_in_order(vm, mark)

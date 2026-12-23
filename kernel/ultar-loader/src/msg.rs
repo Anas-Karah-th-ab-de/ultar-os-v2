@@ -1,5 +1,19 @@
-//! The loader's messages (firmware console, Arabic first). The firmware console may not draw
-//! Arabic letters; the English and German lines carry the same text.
+//! The loader's messages (firmware console, Arabic first). The firmware console may not have Arabic letters – it then
+//! shows a box for each (device G1, AMI Aptio, 2026-12-23); [`drawable`] leaves such a line out, the English and
+//! German lines carry the same text.
+
+/// Gives `write` the lines of `text` the console can show: ASCII always, any other line only when `can` says that
+/// the font has all its letters (`EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL.TestString`). A text without any line it can show
+/// is written as it is: a box in it is better than no message.
+pub fn drawable(text: &str, can: &dyn Fn(&str) -> bool, write: &mut dyn FnMut(&str)) {
+    let shows = |line: &str| line.is_ascii() || can(line);
+    let none = !text.lines().any(|l| !l.is_empty() && shows(l));
+    for line in text.split_inclusive('\n') {
+        if none || shows(line) {
+            write(line);
+        }
+    }
+}
 
 /// No slot can be started (both damaged, or the table is unreadable).
 pub const NO_SLOT: &str = concat!(
@@ -168,6 +182,30 @@ fn join<'a>(parts: &[&str], out: &'a mut [u8; 512]) -> &'a str {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_the_font_does_not_have_is_left_out() {
+        let shown = |can: &dyn Fn(&str) -> bool| {
+            let mut out = String::new();
+            drawable(LAB, can, &mut |l| out.push_str(l));
+            out
+        };
+        // a font with Arabic letters: everything, unchanged
+        assert_eq!(shown(&|_| true), LAB);
+        // without: the English and German lines whole, nothing the font cannot draw
+        let plain = shown(&|_| false);
+        assert!(plain.is_ascii());
+        assert_eq!(plain.lines().filter(|l| !l.is_empty()).count(), 2);
+        assert!(plain.contains(": LABORATORY LOADER") && plain.ends_with("Release.\r\n"));
+        // one line for all languages (`msg/seal.rs`, `msg/anker.rs`): never left out
+        for only in ["\r\nUltar – PIN: ", "Ultar: kein TPM – Schlüssel nicht versiegelt / no TPM – key not sealed\r\n"] {
+            let mut out = String::new();
+            drawable(only, &|_| false, &mut |l| out.push_str(l));
+            assert_eq!(out, only);
+        }
+        // only lines with letters beyond ASCII are asked about
+        drawable("PIN: ", &|_| panic!("asked"), &mut |l| assert_eq!(l, "PIN: "));
+    }
 
     #[test]
     fn every_line_starts_with_the_product_name_of_the_brand_source() {

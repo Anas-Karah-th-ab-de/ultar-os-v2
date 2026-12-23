@@ -29,6 +29,8 @@ struct Pointer {
     /// 64 ms, of which the first was read: the pointer crawled and clicks were lost.
     len: u32,
     layout: Layout,
+    /// Report id of the keyboard on the same interface ([`attach_both`]); its reports go to the keyboard's node.
+    keys: Option<u8>,
 }
 
 /// The pointing devices of every controller (locked after the controller list).
@@ -39,8 +41,20 @@ pub(super) fn any(hc: usize) -> bool {
     PTRS.lock().iter().any(|p| p.hc == hc)
 }
 
+/// Keyboard and pointer behind one interface and one endpoint, told apart by the report id (the ESP32-S3 of the
+/// device test, KVM switches, some wireless receivers). Such an interface says "boot keyboard" (3/1/1): read
+/// as one, in boot protocol, the keys worked and the pointer did not move – its reports were taken for keys
+/// (device G1, 2026-12-23). `false`: a plain keyboard, the caller reads it in boot protocol.
+pub(super) fn attach_both(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> Result<bool, String> {
+    Ok(attach_as(hc, slot, ctx, d, true)?.is_some())
+}
+
 /// Set up interface `d` of the device in `slot` if it is a pointing device; `Ok(None)`: it is not.
 pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> Result<Option<String>, String> {
+    attach_as(hc, slot, ctx, d, false)
+}
+
+fn attach_as(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc, both: bool) -> Result<Option<String>, String> {
     let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3) else { return Ok(None) };
     let buf = dma_alloc(hc.dma, 1).ok_or("no memory")?;
     // GET_DESCRIPTOR (HID report descriptor) of the interface
@@ -59,6 +73,11 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
         free_dma_page(buf);
         return Ok(None);
     };
+    let keys = if both { hid::keyboard(desc).filter(|id| layout.id != 0 && *id != layout.id) } else { None };
+    if both && keys.is_none() {
+        free_dma_page(buf);
+        return Ok(None);
+    }
     let dci = (addr as u32 & 0xf) * 2 + 1;
     config_ep(hc, slot, ctx.0, ctx.1, ctx.2, &[(dci, 7, mp as u32, interval)])?;
     if d.sub == 1 {
@@ -67,7 +86,7 @@ pub(super) fn attach(hc: &mut Hc, slot: u32, ctx: (u64, u64, u32), d: &Desc) -> 
     hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
     let abs = layout.x.abs;
     let len = u32::from(mp).clamp(1, REPORT);
-    PTRS.lock().push(Pointer { hc: hc.index, slot, dci, buf, len, layout });
+    PTRS.lock().push(Pointer { hc: hc.index, slot, dci, buf, len, layout, keys });
     for i in 0..AHEAD {
         request(hc, slot, dci, buf + i * u64::from(REPORT), len);
     }
@@ -95,6 +114,7 @@ pub(super) static REPORTS: [core::sync::atomic::AtomicU32; 2] = [const { core::s
 /// A transfer of endpoint `(slot, dci)` completed (`code`, `left` bytes not transferred): if it is a
 /// pointer's report, hand it to its input node, ask for the next one and return true.
 pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, left: u32) -> bool {
+    let mut typed = None;
     let (buf, len) = {
         let list = PTRS.lock();
         let Some(p) = list.iter().find(|p| p.hc == hc.index && p.slot == slot && p.dci == dci) else { return false };
@@ -106,6 +126,9 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
             let n = p.len.saturating_sub(left) as usize;
             // SAFETY: `at` is a REPORT-sized part of this pointer's page; the controller wrote `n` <= REPORT bytes into it.
             let data = unsafe { core::slice::from_raw_parts(at as *const u8, n) };
+            if let Some((_, r)) = data.split_first().filter(|(id, _)| Some(**id) == p.keys) {
+                typed = r.first_chunk::<8>().copied();
+            }
             let l = &p.layout;
             let body = if l.id != 0 { data.split_first().filter(|(id, _)| **id == l.id).map(|x| x.1) } else { Some(data) };
             if let Some(body) = body {
@@ -116,6 +139,9 @@ pub(super) fn report(hc: &mut Hc, (slot, dci): (u32, u32), trb: u64, code: u32, 
         }
         (at, p.len)
     };
+    if let (Some(rep), Some(k)) = (typed, hc.kbds.iter().position(|k| k.slot == slot && k.dci == 0)) {
+        hc.kbd_keys(k, rep);
+    }
     request(hc, slot, dci, buf, len);
     true
 }

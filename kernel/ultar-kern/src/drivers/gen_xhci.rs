@@ -406,26 +406,30 @@ impl Hc {
         }
     }
 
+    /// The keys of one boot report of keyboard `k`: to its input node when a program reads it, else to the console.
+    fn kbd_keys(&mut self, k: usize, rep: [u8; 8]) {
+        crate::input::touched();
+        let last = self.kbds[k].last;
+        let (shift, altgr, ctrl) = (rep[0] & 0x22 != 0, rep[0] & 0x40 != 0, rep[0] & 0x11 != 0);
+        let raw = crate::input::usb_report(self.index, self.kbds[k].slot, &rep, crate::eingabe::roh());
+        for &u in rep[2..8].iter().filter(|_| !raw) {
+            if u > 3 && !last[2..8].contains(&u) {
+                for c in hid_chars(u, shift, altgr, ctrl) {
+                    self.keys.push_back(c);
+                }
+            }
+        }
+        self.kbds[k].last = rep;
+    }
+
     fn kbd_report(&mut self, k: usize, code: u32) {
         let (slot, dci, buf) = (self.kbds[k].slot, self.kbds[k].dci, self.kbds[k].buf);
         if matches!(code, 1 | 13) {
-            crate::input::touched();
             let mut rep = [0u8; 8];
             // SAFETY: `buf` is the keyboard's own DMA page (`dma_alloc` in `attach`); the transfer that
             // filled its first 8 bytes has completed (code 1/13), the next is queued only below.
             unsafe { core::ptr::copy_nonoverlapping(buf as *const u8, rep.as_mut_ptr(), 8) };
-            let last = self.kbds[k].last;
-            let (shift, altgr, ctrl) = (rep[0] & 0x22 != 0, rep[0] & 0x40 != 0, rep[0] & 0x11 != 0);
-            // a program reads the keyboard's input node: press and release go there, not to the console
-            let raw = crate::input::usb_report(self.index, slot, &rep, crate::eingabe::roh());
-            for &u in rep[2..8].iter().filter(|_| !raw) {
-                if u > 3 && !last[2..8].contains(&u) {
-                    for c in hid_chars(u, shift, altgr, ctrl) {
-                        self.keys.push_back(c);
-                    }
-                }
-            }
-            self.kbds[k].last = rep;
+            self.kbd_keys(k, rep);
         }
         // nächsten Bericht anfordern
         let Some(ring) = self.ring(slot, dci) else { return };
@@ -729,6 +733,10 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             }
             what = format!("Hub mit {nports} Anschlüssen {what}");
             hub = Some((nports, pwr, ss));
+        } else if d.class == 3 && d.sub == 1 && d.proto == 1 && pointer::attach_both(hc, slot, (inp, out, speed), d)? {
+            // keyboard and pointer on one interface: its reports arrive in pointer.rs (no endpoint of its own, dci 0)
+            hc.kbds.push(Kbd { slot, dci: 0, buf: 0, last: [0; 8] });
+            what = format!("Tastatur mit Maus {what}");
         } else if d.class == 3 && d.sub == 1 && d.proto == 1 {
             // Boot-Tastatur
             let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3) else { continue };
