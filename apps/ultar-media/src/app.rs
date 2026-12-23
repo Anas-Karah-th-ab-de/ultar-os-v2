@@ -2,7 +2,7 @@
 //! play and pause, moving in the file. The playing itself runs on the threads of
 //! `ultar-playback`; the window asks it where it stands ([`MediaApp::poll`]).
 
-use crate::app_state::{Asking, Inside, Listing, Sound};
+use crate::app_state::{Asking, Inside, Listing, Sound, Subs};
 use crate::files;
 use crate::frame;
 use std::path::PathBuf;
@@ -84,13 +84,13 @@ pub(crate) struct Nodes {
 
 /// What the window last showed of the player (a difference is a reason to paint).
 #[derive(Default)]
-struct Seen {
+pub(crate) struct Seen {
     status: Option<Status>,
     serial: u64,
     has_picture: bool,
     second: Option<u64>,
     /// Start of the subtitle line shown (`None`: none).
-    cue: Option<Duration>,
+    pub(crate) cue: Option<Duration>,
 }
 
 /// The media player's window.
@@ -102,19 +102,14 @@ pub struct MediaApp {
     pub(crate) siblings: Vec<String>,
     pub(crate) player: Option<Player>,
     failed: Option<OpenError>,
-    /// The lines of the video's subtitle file.
-    pub(crate) cues: Vec<crate::subtitles::Cue>,
-    /// What can be chosen in the subtitle menu, and what is shown (`None`: off).
-    pub(crate) tracks: Vec<crate::files::SubTrack>,
-    pub(crate) track: Option<usize>,
-    /// The search for the text tracks inside a Matroska file, while it runs.
-    inside: Option<Inside>,
+    /// The subtitles of the video.
+    pub(crate) subs: Subs,
     /// The play list and the saved lists of the folder.
     pub(crate) listing: Listing,
     /// The volume of the app and full screen.
     pub(crate) sound: Sound,
     pub(crate) nodes: Nodes,
-    seen: Seen,
+    pub(crate) seen: Seen,
     /// Another sound card node than the system's (tests).
     pub pcm: Option<String>,
     /// Asks the person for a subtitle file (`launcher.pick`).
@@ -151,10 +146,7 @@ impl MediaApp {
             siblings: Vec::new(),
             player: None,
             failed: None,
-            cues: Vec::new(),
-            tracks: Vec::new(),
-            track: None,
-            inside: None,
+            subs: Subs::default(),
             listing: Listing::default(),
             sound: Sound {
                 volume: 1.0,
@@ -184,9 +176,9 @@ impl MediaApp {
     fn open(&mut self, place: Place) {
         // the old player's threads stop when it is dropped
         (self.player, self.failed) = (None, None);
-        self.cues.clear();
+        self.subs.cues.clear();
         // the search in the file before ends
-        self.inside = None;
+        self.subs.inside = None;
         self.seen = Seen::default();
         match files::open(&self.areas, &place) {
             Ok(files::Opened {
@@ -197,11 +189,11 @@ impl MediaApp {
                 lists,
             }) => {
                 let mime = files::mime_of(&place.name);
-                (self.siblings, self.cues) = (siblings, cues);
-                self.track = (!tracks.is_empty()).then_some(0);
-                self.tracks = tracks;
+                (self.siblings, self.subs.cues) = (siblings, cues);
+                self.subs.track = (!tracks.is_empty()).then_some(0);
+                self.subs.tracks = tracks;
                 if files::is_matroska_name(&place.name) {
-                    self.inside = Inside::look(source.clone());
+                    self.subs.inside = Inside::look(source.clone());
                 }
                 let moved = self.place.as_ref().map(|p| &p.folder) != Some(&place.folder);
                 // a saved list goes on while its files play, also those of folders below it
@@ -451,50 +443,6 @@ impl MediaApp {
         }
         let spoken = self.speak()?;
         Ok(self.tick()? || changed || spoken)
-    }
-
-    /// Takes the text tracks found inside a Matroska file; without a subtitle file beside it
-    /// (and none added meanwhile) the first one is shown.
-    fn take_inside(&mut self) -> Result<bool, UiError> {
-        let Some(search) = &self.inside else {
-            return Ok(false);
-        };
-        let found = match search.take() {
-            Err(std::sync::mpsc::TryRecvError::Empty) => return Ok(false),
-            found => found.unwrap_or_default(),
-        };
-        self.inside = None;
-        if found.is_empty() {
-            return Ok(false);
-        }
-        let first = self.tracks.is_empty();
-        self.tracks.extend(found);
-        let track = if first { Some(0) } else { self.track };
-        self.choose_track(track)?;
-        Ok(true)
-    }
-
-    /// The subtitle line for the time played, as text (`None`: none is shown now).
-    pub fn subtitle(&self) -> Option<&str> {
-        let (now, _) = self.time()?;
-        crate::subtitles::at(&self.cues, now).map(|c| c.text.as_str())
-    }
-
-    /// Puts the subtitle line of this moment below the picture when it changed.
-    fn speak(&mut self) -> Result<bool, UiError> {
-        let Some(node) = self.nodes.subtitle else {
-            return Ok(false);
-        };
-        let now = self.time().map_or(Duration::ZERO, |t| t.0);
-        let cue = crate::subtitles::at(&self.cues, now);
-        let start = cue.map(|c| c.from);
-        if start == self.seen.cue {
-            return Ok(false);
-        }
-        self.seen.cue = start;
-        let text = cue.map_or("", |c| c.text.as_str()).to_owned();
-        self.ui.set_label(node, Label::data(&text))?;
-        Ok(true)
     }
 
     /// Whether pictures are coming (the window then asks more often).

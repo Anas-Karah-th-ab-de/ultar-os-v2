@@ -142,10 +142,10 @@ fn read(path: &Path, kind: &str) -> Vec<Passage> {
             }
         }
     }
-    let mut left = MAX_TEXT;
+    let mut room = MAX_TEXT;
     out.retain(|p| {
-        let fits = p.text.len() <= left;
-        left -= if fits { p.text.len() } else { left };
+        let fits = p.text.len() <= room;
+        room -= if fits { p.text.len() } else { room };
         fits
     });
     out
@@ -228,13 +228,13 @@ impl Library {
         let mut changed = self.documents.len() != before;
         let size = |d: &Document| d.passages.iter().map(|p| p.text.len()).sum::<usize>();
         let mut all: usize = self.documents.values().map(size).sum();
-        let mut left = 0;
+        let mut rest = 0;
         for (uri, path, kind, stamp) in &files {
             if self.documents.get(uri).is_some_and(|d| d.stamp == *stamp) {
                 continue;
             }
             if Instant::now() >= until || all >= MAX_ALL {
-                left += 1;
+                rest += 1;
                 continue;
             }
             // a damaged document must not end the service
@@ -247,7 +247,7 @@ impl Library {
             self.documents.insert(uri.clone(), document);
             changed = true;
         }
-        (files.len(), left, changed)
+        (files.len(), rest, changed)
     }
 
     /// The passages that fit `words` best, best first.
@@ -335,7 +335,7 @@ pub fn find(words: &str, areas: &Path, data: &Path, read_for: Duration) -> Resul
         return Err(ERROR_ARGS);
     }
     let mut library = Library::load(data);
-    let (files, left, changed) = library.refresh(areas, Instant::now() + read_for);
+    let (files, rest, changed) = library.refresh(areas, Instant::now() + read_for);
     if changed {
         library.save(data);
     }
@@ -343,7 +343,7 @@ pub fn find(words: &str, areas: &Path, data: &Path, read_for: Duration) -> Resul
     let mut text = match best.len() {
         0 => format!(
             "nothing about this in the {} documents read\n",
-            files - left
+            files - rest
         ),
         n => format!("{n} passages:\n"),
     };
@@ -355,8 +355,8 @@ pub fn find(words: &str, areas: &Path, data: &Path, read_for: Duration) -> Resul
             passage.at
         ));
     }
-    if left > 0 {
-        text.push_str(&format!("({left} documents are not read yet; ask again)\n"));
+    if rest > 0 {
+        text.push_str(&format!("({rest} documents are not read yet; ask again)\n"));
     }
     Ok(Told::done(&text))
 }

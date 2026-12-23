@@ -26,6 +26,7 @@ pub mod action;
 pub mod app;
 mod app_open;
 mod app_search;
+mod app_wants;
 pub mod build;
 pub mod cache;
 pub mod doc;

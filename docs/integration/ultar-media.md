@@ -43,6 +43,7 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
   100 ms, 15 ms while pictures come). A sound file that ended is followed by the next file.
 - `app_bar.rs`: name and count above; below, in thumb reach, time + slider, then the commands,
   centred, play/pause as the one main action (gold), the rest quiet (DESKTOP-SPEC §3/§4).
+- `app_subs.rs`: the subtitle tracks found inside a Matroska file and the line shown now.
 - `frame.rs`: the video picture fitted into the window (letterbox, nearest pixel).
 - `files.rs`: which endings the app takes (what the launcher sends as music/video).
 - `subtitles.rs`: the `.srt` file beside the video.
