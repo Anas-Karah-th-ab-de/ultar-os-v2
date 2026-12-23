@@ -163,7 +163,8 @@ an ihre Stelle: keine Eingabezeile, kein Befehl, nur die zwei Tasten, auch mit E
 
 Tor: `tools/release/check-kern-konsole.sh` liest die Kerndatei (Kennung `ULTAR-KENNUNG:KONSOLE=AN/AUS` und Texte der Konsole;
 `KONSOLE_TEST=1` ist die Gegenprobe am Testkern). Es läuft in `build-kern.sh`, `make-vmware.sh` und `ci.sh`;
-`release-guard.sh` lehnt jede Veröffentlichung mit einem Testkern ab. Verhalten: `konsole-zu.sh` startet beide Kerne.
+`release-guard.sh` lehnt jede Veröffentlichung mit einem Testkern ab. Verhalten: `konsole-zu.sh` startet beide Kerne
+(QEMU 23.12.2026: 50 Prüfungen, ALLES OK; ohne das Merken von PID 1 im Kern sind alle Prüfungen „session ends“ rot).
 
 **Folge am Gerät:** Auch mit Entwicklerzugang gibt es keine Kern-Konsole mehr. Rettung: SSH, die zwei Tasten, das
 Installationsmedium. Kern-Befehle in Testanleitungen brauchen einen Testkern.

@@ -1,6 +1,6 @@
 # ultar-devd – the device daemon as a running service
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (`ultar-devd-seat` as uid 848 with only the kernel right `device_nodes`, Beelink, 2026-12-05; the daemon runs in the booted image); QEMU (`tools/kern-test/devd-qemu.sh`, a step of `ci.sh`)
+Status: 2026-12-23 (health re-check: Linux, `cargo test -p ultar-devd`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (`ultar-devd-seat` as uid 848 with only the kernel right `device_nodes`, Beelink, 2026-12-05; the daemon runs in the booted image); QEMU (`tools/kern-test/devd-qemu.sh`, a step of `ci.sh`)
 
 ## Purpose
 
