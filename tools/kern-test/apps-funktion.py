@@ -14,6 +14,8 @@ Parts:
    voll        the data partition full while something is saved: a message, the old file whole, saved afterwards
    absturz     every app killed (SIGSEGV, SIGKILL): the compositor lives, nothing is left, the app starts again
    speicher    memory of every app at rest, and CYCLES × open and close without a leak
+   auswahl     the real Files window as the picker: an app opens, saves and saves as over `launcher.pick`, a setting
+               gets a folder (OFFEN-PLAN 9.1, 9.2a)
    neustart    the machine restarted over the same data disk: what was saved is still there
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
@@ -427,6 +429,123 @@ FUNKTION = {"editor": editor, "files": files, "terminal": terminal, "images": im
             "tasks": tasks, "manual": manual, "browser": browser, "settings": settings,
             **{app: (lambda m, app=app: without(m, app)) for app in WITHOUT}}
 
+# ---- auswahl -----------------------------------------------------------------------------------------------------
+
+def pickers(m):
+    """Processes of Files that wait for a choice (started with a request in their URI)."""
+    return m.sh("for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ultar-files.*pick=' "
+                "&& echo ${p#/proc/}; done")
+
+
+def picker(m, name, words):
+    m.says(name, words, 20)
+    m.pump(0.5)
+
+
+def picker_gone(m, what):
+    m.wait(f"{what}: the picker is still there", lambda: not pickers(m), 15)
+    m.pump(0.5)
+
+
+def press(m, name, word):
+    """The button `word` of the picker's bar (the rightmost of that word: the sentence has it too)."""
+    _, png = m.picture(name)
+    hits = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if w.strip("|[]()“”.,") == word]
+    if not hits:
+        raise Fehler(f"no button “{word}” (read: {m.read(name)[:300]})")
+    x0, y0, x1, y1 = max(hits)
+    m.click((x0 + x1) // 2, (y0 + y1) // 2)
+
+
+def save_as(m, name, file):
+    m.key("ctrl+shift+s")
+    picker(m, name, ["Save in", "File name"])
+    m.click_text(name, "File name")
+    m.key("ctrl+a")
+    m.type(file)
+    m.pump(0.5)
+    press(m, name, "Save")
+
+
+def pick_editor(m):
+    doc = f"{AREAS}/documents"
+    m.must(f"sh cd {doc} && printf 'gewaehlt 4711' > auswahl.txt && chown 805:836 auswahl.txt && chmod 660 auswahl.txt")
+    m.start("editor")
+    # cancelled: the window goes, the app stays as it was
+    m.key("ctrl+o")
+    picker(m, "auswahl-abbruch", ["Choose a file in"])
+    if not pickers(m):
+        raise Fehler("the window is no picker of its own")
+    press(m, "auswahl-abbruch", "Cancel")
+    picker_gone(m, "cancelled")
+    # opened to edit: the chosen file itself, saved whole through the launcher
+    m.key("ctrl+o")
+    picker(m, "auswahl-oeffnen", ["Choose a file in"])
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("auswahl-oeffnen", "auswahl")
+    m.pump(0.5)
+    press(m, "auswahl-gewaehlt", "Choose")
+    picker_gone(m, "chosen")
+    m.says("auswahl-offen", ["gewaehlt"])
+    m.key("ctrl+end")
+    m.type(" neu")
+    m.key("ctrl+s")
+    m.wait(f"not saved into the chosen file: {cat(m, doc + '/auswahl.txt')!r}",
+           lambda: cat(m, doc + "/auswahl.txt") == "gewaehlt 4711 neu")
+    # "save as": a new file where the person says; later saves go into it
+    m.type(" kopie")
+    save_as(m, "auswahl-speichern", "auswahl-zwei.txt")
+    picker_gone(m, "saved as")
+    m.wait("the new file was not written", lambda: cat(m, doc + "/auswahl-zwei.txt") == "gewaehlt 4711 neu kopie")
+    if cat(m, doc + "/auswahl.txt") != "gewaehlt 4711 neu":
+        raise Fehler("“save as” changed the file it came from")
+    # a name that exists: asked first; “Cancel” changes nothing, “Replace” replaces
+    save_as(m, "auswahl-gibt-es", "auswahl.txt")
+    m.says("auswahl-frage", ["already exists", "Replace"])
+    m.key("esc")
+    m.pump(1)
+    if cat(m, doc + "/auswahl.txt") != "gewaehlt 4711 neu" or not pickers(m):
+        raise Fehler("the question was not cancelled")
+    press(m, "auswahl-nochmal", "Save")
+    m.says("auswahl-frage", ["already exists", "Replace"])
+    m.click_danger("auswahl-frage")
+    picker_gone(m, "replaced")
+    m.wait(f"not replaced: {cat(m, doc + '/auswahl.txt')!r}",
+           lambda: cat(m, doc + "/auswahl.txt") == "gewaehlt 4711 neu kopie")
+    left = [x for x in ls(m, doc) if x.startswith(".ultar-save")]
+    if left:
+        raise Fehler(f"left behind: {left}")
+    rights = m.sh(f"ls -ln {doc}/auswahl.txt {doc}/auswahl-zwei.txt")
+    if any(x.split()[0] != "-rw-rw----" or x.split()[3] != "836" for x in rights):
+        raise Fehler(f"rights: {rights}")
+    return "real Files window: cancelled, opened, saved, saved as, “Replace?” cancelled and confirmed"
+
+
+def pick_setting(m):
+    doc = f"{AREAS}/documents"
+    m.must(f"sh mkdir -p {doc}/modelle && chown 805:836 {doc}/modelle && chmod 770 {doc}/modelle")
+    m.start("settings", "settings://assistant")
+    m.says("auswahl-ort", ["Model location"], 15)
+    m.click_word("auswahl-ort", "Choose…", beside="location")
+    picker(m, "auswahl-ordner", ["Choose the folder"])
+    m.click_text("auswahl-ordner", "Documents")
+    m.pump(1)
+    m.key("ctrl+2")
+    m.pump(0.5)
+    m.click_text("auswahl-ordner", "modelle")
+    m.key("ret")
+    m.says("auswahl-im-ordner", ["Choose the folder", "modelle", "empty"])
+    press(m, "auswahl-im-ordner", "Choose")
+    picker_gone(m, "folder chosen")
+    m.wait("the place did not reach the settings", lambda: any("areas/documents/modelle" in x for x in m.sh(
+        f"grep -r 'assistant.model_place' {WORK}/data/settings")))
+    m.says("auswahl-gesetzt", ["modelle"])
+    return "the row opened Files, the chosen folder is stored and shown by name"
+
+
+AUSWAHL = {"editor": pick_editor, "settings": pick_setting}
+
 # ---- kaputt ------------------------------------------------------------------------------------------------------
 
 DAMAGED = [("images", "kaputt.png", ["cannot be shown"]), ("images", "kaputt.jpg", ["cannot be shown"]),
@@ -753,6 +872,9 @@ def main():
         for app, run in FUNKTION.items():
             if "funktion" in parts and (not ONLY or app in ONLY):
                 step(m, "funktion", app, lambda: run(m))
+        for app, run in AUSWAHL.items() if "auswahl" in parts else []:
+            step(m, "auswahl", app, lambda: run(m))
+            m.ask("stop files")
         for app, name, words in DAMAGED if "kaputt" in parts else []:
             step(m, "kaputt", app, lambda: damaged(m, app, name, words))
         if "voll" in parts:
@@ -770,7 +892,7 @@ def main():
         m.must(f"sh cd {AREAS}/documents && echo n > bestand.txt && chown 20004:20004 bestand.txt "
                "&& chmod 600 bestand.txt; sync")
 
-    if set(parts) & {"funktion", "kaputt", "voll", "absturz", "speicher"}:
+    if set(parts) & {"funktion", "auswahl", "kaputt", "voll", "absturz", "speicher"}:
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
         machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))
