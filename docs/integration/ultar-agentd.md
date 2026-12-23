@@ -64,7 +64,7 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 | Gedächtnis und Aufgaben (Bereich Hilfe) | `remember`, `recall`, `forget`★, `task_add`, `tasks`, weitere (siehe unten) |
 | System | `updates`, `update_check`, `drivers`, `processes`, `services` (`src/toolbox_update.rs`, `toolbox_system.rs`, `toolbox_tasks.rs`) |
 
-Stand 23.12.2026: zusammen 83 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
+Stand 23.12.2026: zusammen 85 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
 
 `store_show app` (`src/toolbox_store.rs`, seit 21.12.2026, OFFEN-PLAN 5.5a) öffnet den Store über dessen eigenen
 Tiefenlink (`launcher.start store` mit `store://app/<id>` bzw. `store://updates`, wie „Details im Store“ der Hülle);
@@ -702,7 +702,7 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 Zweite Welle (23.12.2026): `tests/streaming.rs` (echter Helfer, `ultar-llm-bus` und `ultar-llm` mit Test-Engine: die
 Antwort wächst; nach „Stopp“ kommt nichts mehr), `tests/memory.rs` `each_person_has_notes_and_a_list_of_their_own`,
 `tests/doc_apps.rs` `an_answer_from_the_persons_documents_names_its_source` (echter PDF-Leser), `tests/inventory.rs` mit
-83 Werkzeugen. **QEMU, Ultar-Kern:** `tools/kern-test/helfer-e2e.sh` (in `ci.sh` Teil 4): die ausgelieferten Dienste logd, Bus,
+85 Werkzeugen. **QEMU, Ultar-Kern:** `tools/kern-test/helfer-e2e.sh` (in `ci.sh` Teil 4): die ausgelieferten Dienste logd, Bus,
 Starter und Helfer; pdf, sheet und doc als signierte Pakete in ihren Zellen; Lesen fragt niemanden, geändert wird nur
 nach „Ja“, ein Weg nach oben aus den Orten wird abgelehnt, der Dienst endet nach 120 s und kommt wieder (`HELFER: ALLES OK`).
 Gegenprobe: ohne `bus` im Manifest rot. Ersatz sind dort Modell, Einstellungen und Systemdialog.

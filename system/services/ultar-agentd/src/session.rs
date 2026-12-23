@@ -290,12 +290,28 @@ pub(crate) fn with_model(
     }
     // no steps left: one more answer, without tools, tells the person what there is
     work.add(planner::CLOSE);
-    if !toolbox.stopped() {
-        if let Some(Move::Say(text)) = work.think(thinker).as_deref().and_then(model::read) {
-            return Some((checked(text, limits), turn.steps));
-        }
+    let text = last_words(&mut work, thinker, toolbox, limits).map_or_else(
+        || says("agent.too_many_steps"),
+        |words| sourced(words, limits, &turn.sources),
+    );
+    Some((text, turn.steps))
+}
+
+/// The one answer after the last step; `None` when there is none or the person stopped.
+fn last_words(
+    work: &mut crate::workshop::Work,
+    thinker: &dyn Thinker,
+    toolbox: &dyn Toolbox,
+    limits: &Limits,
+) -> Option<String> {
+    if toolbox.stopped() {
+        return None;
     }
-    Some((says("agent.too_many_steps"), turn.steps))
+    let mut show = |answer: &str| show_words(answer, toolbox, limits);
+    match model::read(&work.think(thinker, &mut show)?)? {
+        Move::Say(text) => Some(text),
+        _ => None,
+    }
 }
 
 /// What a request with a model has done so far.

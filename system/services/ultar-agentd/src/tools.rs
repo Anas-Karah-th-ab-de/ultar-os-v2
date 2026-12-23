@@ -38,7 +38,7 @@ use Area::{
 use Risk::{Changes, Dangerous, Reads};
 
 /// Every tool of the helper.
-pub const TOOLS: [Tool; 83] = [
+pub const TOOLS: [Tool; 85] = [
     tool("list_apps", Apps, Reads, &[], "lists the ids of the installed apps"),
     tool("open_app", Apps, Changes, &["app"], "opens the app with this id"),
     tool("store_show", Apps, Changes, &["app"], "opens the Store at the page of the app with this id (to install, update or remove it there, which the person does), or at the updates when app is updates"),
