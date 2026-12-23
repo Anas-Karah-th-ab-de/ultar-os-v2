@@ -150,6 +150,7 @@ impl Tool<'_> {
             number(args, "--created")?,
             &keys,
             &key,
+            args.switch("--wurzel"),
         )?;
         let out = args.required("--out")?;
         write_atomic(Path::new(out), &signed)?;
@@ -189,7 +190,7 @@ impl Tool<'_> {
 
 /// Runs `uupdate-sign` with `words`; returns the exit code (0 ok, 1 failed, 2 usage).
 pub fn run(words: &[String], tr: &Translator, out: &mut dyn Write) -> u8 {
-    let parsed = Args::parse(words, &["--critical"]);
+    let parsed = Args::parse(words, &["--critical", "--wurzel"]);
     let mut tool = Tool { tr, out };
     let result = parsed.and_then(|args| {
         let command = args.positional.first().map(String::as_str);
