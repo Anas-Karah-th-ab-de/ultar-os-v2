@@ -168,7 +168,7 @@ class Machine(vmin.Vm):
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
-        hits = [b for w, b, _ in words if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 12)]
+        hits = [b for w, b, _ in words if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
@@ -278,21 +278,21 @@ def files(m):
     m.key("f2")
     m.pump(0.5)
     m.key("ctrl+a")
-    m.type("zweite.txt")
+    m.type("kopie.txt")
     m.key("ret")
-    m.wait("the copy was not renamed", lambda: ls(m, doc + "/projekt") == ["zweite.txt"])
+    m.wait("the copy was not renamed", lambda: ls(m, doc + "/projekt") == ["kopie.txt"])
     m.pump(0.5)
-    m.click_text("files-zweite", "zweite")
+    m.click_text("files-zweite", "kopie")
     m.key("delete")
     m.wait("not in the trash", lambda: ls(m, doc + "/projekt") == [])
     m.key("ctrl+z")
-    m.wait("not taken back", lambda: ls(m, doc + "/projekt") == ["zweite.txt"])
+    m.wait("not taken back", lambda: ls(m, doc + "/projekt") == ["kopie.txt"])
     # search from the folder above
     m.key("alt+up")
     m.pump(1)
     m.key("ctrl+f")
-    m.type("zweite")
-    m.says("files-suche", ["zweite.txt"])
+    m.type("kopie")
+    m.says("files-suche", ["kopie.txt"])
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
 
@@ -380,6 +380,9 @@ def without(m, app):
 def settings(m):
     m.start("settings", "settings://appearance")
     m.says("settings-seite", ["Appearance", "Light"], 15)
+    # the choice of the row "Theme" (its hint ends with "interface:"), then the light one in its list
+    m.click_word("settings-wahl", "Dark", beside="interface:")
+    m.says("settings-liste", ["Light"])
     m.click_text("settings-hell", "Light")
     m.wait("the setting did not reach the store",
            lambda: any("light" in x for x in m.sh(f"grep -r 'appearance.theme' {WORK}/data/settings")))
@@ -424,16 +427,32 @@ def damaged(m, app, name, words):
 # ---- voll --------------------------------------------------------------------------------------------------------
 
 def fill(m):
-    """Nothing free on the data partition any more (bigger pieces first, then single blocks)."""
-    for size in ("1M", "64k", "4k", "1k"):
-        m.ask(f"sh dd if=/dev/zero bs={size} of=/data/fuellung-{size} 2>&1; sync", 300)
-    free = m.sh("df -k /data")
-    if not free or free[-1].split()[3] != "0":
-        raise Fehler(f"the partition is not full: {free} {m.sh('ls -l /data')}")
+    """Nothing free on the data partition any more: whole files, smaller and smaller (a file that does not fit
+    is empty after its close)."""
+    m.ask("sh mkdir -p /data/fuellung; i=0; for s in 32M 4M 512k 64k 4k; do while f=/data/fuellung/$i; i=$((i+1)); "
+          "dd if=/dev/zero of=$f bs=$s count=1 2>/dev/null; [ -s $f ]; do :; done; done; sync", 300)
+    if free_kib(m) > 8:
+        raise Fehler(f"the partition is not full: {free_kib(m)} KiB free")
+
+
+def free_kib(m):
+    return int(m.sh("df -k /data")[-1].split()[3])
+
+
+def no_room_lost(m):
+    """A large write that does not fit fails, and the room it had taken is there again."""
+    before = free_kib(m)
+    said = m.sh("dd if=/dev/zero of=/data/zu-gross bs=1M 2>&1; sync; rm /data/zu-gross")
+    if not any("No space" in x for x in said):
+        raise Fehler(f"no error for a write beyond the partition: {said}")
+    after = free_kib(m)
+    if after < before - 1024:
+        raise Fehler(f"{before} KiB free before a write that did not fit, {after} KiB after it")
+    return f"a write that does not fit fails and takes no room ({before} and {after} KiB free)"
 
 
 def room(m):
-    m.must("sh rm /data/fuellung-*; sync")
+    m.must("sh rm -r /data/fuellung; sync")
 
 
 def full(m):
@@ -715,6 +734,7 @@ def main():
         for app, name, words in DAMAGED if "kaputt" in parts else []:
             step(m, "kaputt", app, lambda: damaged(m, app, name, words))
         if "voll" in parts:
+            verdict(m, "voll", "kern", lambda: no_room_lost(m))
             step(m, "voll", "editor", lambda: full(m))
             step(m, "voll", "files", lambda: full_copy(m))
         for app in ids if "absturz" in parts else []:
