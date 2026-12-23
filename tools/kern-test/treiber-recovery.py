@@ -12,7 +12,7 @@ import os, re, select, subprocess, sys, time
 IMG, WORK = sys.argv[1], sys.argv[2]
 FAULTS = ["toetet", "mitten", "haengt", "unsinn", "dma-weg"]
 DISK = dict(use=[("platten probe 1", "PLATTEN-PROBE: ALLES OK", 40)], ready="/bin/plattenproz warte", readyok="PLATTENPROZ-WARTE: ALLES OK", disk=True)
-NET = dict(use=[("ping 10.0.2.2", "Antwort von 10.0.2.2", 15)], ready="/bin/netzproz warte %s", readyok="NETZPROZ-WARTE: ALLES OK",
+NET = dict(use=[("ping 10.0.2.2", "Antwort von 10.0.2.2 in", 15)], ready="/bin/netzproz warte %s", readyok="NETZPROZ-WARTE: ALLES OK",
            once="ipfest 10.0.2.15/24 10.0.2.2")
 # id: the device for the console; start: what follows `treiberprozess`; dev: QEMU's device (t: its disk image)
 KLASSEN = {
@@ -32,6 +32,7 @@ KLASSEN = {
 }
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
 BEAT = b"zufallsquelle: runde "
+FREI = b"freigegeben: bus-master aus, meldungen aus"
 
 
 class Vm:
@@ -123,7 +124,12 @@ class Klasse:
         if "[testfehler]" not in vm.run(f"testfehler geraet {self.k['id']} {art}"):
             return self.fail(f"{art}: der kern nimmt die bestellung nicht an")
         meanwhile = self.use() if art != "toetet" else None
-        gone = vm.wait(b"freigegeben: bus-master aus, meldungen aus", 15 if art != "unsinn" else 6, at)
+        # a driver sees that its device is broken only in use: used again and again until one of the two is clear
+        end = time.time() + 30
+        while not (gone := vm.wait(FREI, 1, at)) and time.time() < end:
+            if art not in ("toetet", "mitten") and self.use():
+                gone = vm.wait(FREI, 1, at)
+                break
         seen = vm.log[at:].decode("utf-8", "replace")
         if art == "haengt" and "haengt (" not in seen:
             self.fail(f"{art}: der kern hat den haengenden treiber nicht beendet")
@@ -136,11 +142,8 @@ class Klasse:
             self.fail(f"{art}: der treiber laeuft, das geraet arbeitet nicht (waehrenddessen {'ok' if meanwhile else 'fehler'})")
         if not gone:
             vm.run(f"testfehler geraet {self.k['id']} toetet")
-            if not vm.wait(b"freigegeben: bus-master aus, meldungen aus", 15, at):
+            if not vm.wait(FREI, 15, at):
                 self.fail(f"{art}: das geraet wird nicht frei")
-        if art == "dma-weg" and not self.k.get("ohne_dma"):
-            n = len(re.findall(r"\[iommu\] fault \d+: device", vm.log[at:].decode("utf-8", "replace")))
-            how += f", {n} DMA-Fehler im Protokoll" + (" (Sturm)" if "fault storm" in vm.log[at:].decode("utf-8", "replace") else "")
         if not self.start():
             return self.fail(f"{art}: der neu gestartete treiber wird nicht bereit")
         if not self.use(tries=2):
@@ -148,6 +151,12 @@ class Klasse:
         vm.wait(BEAT, 5)
         if self.beats() <= beats:
             self.fail(f"{art}: der zweite treiberprozess steht")
+        if art == "dma-weg":
+            text = vm.log[at:].decode("utf-8", "replace")
+            faults = len(re.findall(r"\[iommu\] fault \d+: device", text))
+            how += f", {faults} DMA-Fehler im Protokoll" + (" (Sturm)" if "fault storm" in text else "")
+            if not faults:
+                self.fail(f"{art}: die iommu hat keinen fehler gemeldet")
         self.cells[art] = how
         print(f"ok    {self.name}: {art} -> {how}, danach neu gebunden und benutzt", flush=True)
 
@@ -168,7 +177,7 @@ class Klasse:
     def cycle(self):
         at = len(self.vm.log)
         self.vm.run(f"testfehler geraet {self.k['id']} toetet")
-        return bool(self.vm.wait(b"freigegeben: bus-master aus, meldungen aus", 15, at)) and self.start()
+        return bool(self.vm.wait(FREI, 15, at)) and self.start()
 
     def leaks(self, runs=6):
         if not self.cycle():

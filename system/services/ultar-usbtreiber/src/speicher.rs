@@ -277,6 +277,8 @@ impl Usb<'_> {
             if let Some((i, st)) = held {
                 if st.dead {
                     ultar_hal_pci::meldung!("usbtreiber: speicher: transport gestoert, das medium ruht bis zum neuen einstecken");
+                    let devs = &self.devs;
+                    self.c.probe(&|s, d| known(devs, s, d));
                 }
                 self.devs[i].store = Some(st);
             }

@@ -10,6 +10,7 @@ use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::e610::{self, Rx, RxCheck, BUF, LINK_LEN, RING};
 use ultar_netztreiber::sendable;
+use ultar_netztreiber::sendewache::{finished, SendWatch};
 
 const CTRL: usize = 0x00000;
 const STATUS: usize = 0x00008;
@@ -102,6 +103,7 @@ pub struct Card<'a> {
     link_asked: Instant,
     pub frames_in: u64,
     pub frames_out: u64,
+    watch: SendWatch,
     pub kind: Kind,
 }
 
@@ -146,6 +148,7 @@ impl<'a> Card<'a> {
             link_asked: Instant::now(),
             frames_in: 0,
             frames_out: 0,
+            watch: SendWatch::default(),
             kind: Kind::Links,
         };
         if card.r(STATUS) == u32::MAX {
@@ -435,6 +438,9 @@ impl<'a> Card<'a> {
             }
             if mask & (NET_PENDING | 1) != 0 {
                 self.send()?;
+                let sent = self.frames_out;
+                let done = |n| finished(n, sent, RING, |i| self.tx_ring.read8(i * 16 + 12).unwrap_or(0) & 1 != 0);
+                self.watch.look(self.link.0, sent, done, Instant::now())?;
             }
         }
     }
