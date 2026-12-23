@@ -225,7 +225,9 @@ fn a_radio_button_and_a_list_are_filled_in() {
     let list = at(&mut app, 2);
     click_at(&mut app, list);
     assert!(app.edit_asking(), "a list asks for the choice");
-    press(&mut app, Key::ArrowDown);
+    for key in [Key::Space, Key::ArrowDown, Key::Enter] {
+        press(&mut app, key);
+    }
     click(&mut app, "pdf.edit.apply");
     written(&mut app);
     let kept = |a: &App| a.doc.marks.fields[2].value == "x2";

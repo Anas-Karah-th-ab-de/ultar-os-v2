@@ -82,15 +82,20 @@ impl View {
         self.zoom = Zoom::Factor(next.unwrap_or(STEPS[0]));
     }
 
-    /// Shows the picture at `factor` (within the steps' range) with the point under the window
-    /// pixel `at` of the area staying where it is (two fingers).
-    pub fn zoom_at(&mut self, factor: f32, at: (f32, f32), size: (u32, u32), area: (u32, u32)) {
+    /// The zoom `factor` with the shown point `point` ([`View::under`]) at window pixel `at` of
+    /// the area: a pinch keeps what was between the fingers between them, also when both
+    /// move on.
+    pub fn zoom_at(
+        &mut self,
+        factor: f32,
+        point: (f32, f32),
+        at: (f32, f32),
+        size: (u32, u32),
+        area: (u32, u32),
+    ) {
         if !factor.is_finite() {
             return;
         }
-        let s = self.scale(size, area);
-        let (ox, oy) = self.origin(size, area);
-        let point = (ox + at.0 / s, oy + at.1 / s);
         let f = factor.clamp(STEPS[0], STEPS[STEPS.len() - 1]);
         self.zoom = Zoom::Factor(f);
         self.centre = (
@@ -163,13 +168,18 @@ impl View {
         ((u - ox) * s, (v - oy) * s)
     }
 
+    /// The point of the picture as it is shown (turned) at window pixel `at` of the area.
+    pub fn under(&self, size: (u32, u32), area: (u32, u32), at: (f32, f32)) -> (f32, f32) {
+        let s = self.scale(size, area);
+        let (ox, oy) = self.origin(size, area);
+        (ox + at.0 / s, oy + at.1 / s)
+    }
+
     /// The point of the (unturned) picture under a window pixel of the area (it may lie
     /// outside the picture).
     pub fn point_at(&self, size: (u32, u32), area: (u32, u32), at: (f32, f32)) -> (f32, f32) {
         let (w, h) = (size.0 as f32, size.1 as f32);
-        let s = self.scale(size, area);
-        let (ox, oy) = self.origin(size, area);
-        let (u, v) = (ox + at.0 / s, oy + at.1 / s);
+        let (u, v) = self.under(size, area, at);
         match self.turn % 4 {
             0 => (u, v),
             1 => (v, h - u),

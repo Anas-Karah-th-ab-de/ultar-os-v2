@@ -17,7 +17,8 @@ use crate::worker::{self, Source};
 use std::path::Path;
 use std::sync::mpsc::{channel, Receiver};
 use std::sync::Arc;
-use ultar_office::pdfedit::{self, Change, EditError, FieldKind, Mark};
+use ultar_office::pdf::PdfDoc;
+use ultar_office::pdfedit::{self, Change, EditError, FieldId, FieldKind, Mark, NoteMark};
 use ultar_office::stamp::Stamp;
 use ultar_ui::text::TextEngine;
 use ultar_ui::ui::UiError;
@@ -291,34 +292,24 @@ impl App {
         };
         let boxes = text.line_boxes(sel.first, sel.last);
         self.pick.selection = None;
-        if let Some(id) = self.highlight_over(sel.page, &boxes) {
-            let page = sel.page;
-            self.commit(vec![Change::Remove { page, id }], Some(page));
-            return self.rebuild();
-        }
-        let mark = Mark::Highlight(boxes);
-        self.commit(
-            vec![Change::Mark {
-                page: sel.page,
-                mark,
-            }],
-            Some(sel.page),
-        );
+        let page = sel.page;
+        let stamp = now();
+        // decided on the bytes that are changed: what the window knows of the document's
+        // marks may still be from before the last change
+        let work: ChangeWork = Box::new(move |b| {
+            let doc = PdfDoc::open(b.to_vec()).map_err(|_| error_key(EditError::Unreadable))?;
+            let change = match highlight_over(&doc.marks().highlights, page, &boxes) {
+                Some(id) => Change::Remove { page, id },
+                None => Change::Mark {
+                    page,
+                    mark: Mark::Highlight(boxes),
+                },
+            };
+            pdfedit::update(&b, &[change], &stamp).map_err(error_key)
+        });
+        let say = ("pdf.edit.working", "pdf.edit.unsaved");
+        self.run_change(work, Some(page), say);
         self.rebuild()
-    }
-
-    /// The highlight that holds the middle of every one of `boxes`.
-    fn highlight_over(&self, page: usize, boxes: &[[f32; 4]]) -> Option<pdfedit::FieldId> {
-        let holds = |r: &[f32; 4]| {
-            let mid = |b: &[f32; 4]| ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
-            boxes
-                .iter()
-                .map(mid)
-                .all(|(x, y)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3])
-        };
-        let marks = self.doc.marks.highlights.iter().rev();
-        let mut over = marks.filter(|h| h.page == page && holds(&h.rect));
-        over.find_map(|h| h.id).filter(|_| !boxes.is_empty())
     }
 
     /// Takes the note that is shown off its page.
@@ -516,6 +507,20 @@ impl App {
         );
         self.rebuild()
     }
+}
+
+/// The highlight on `page` that holds the middle of every one of `boxes`.
+fn highlight_over(marks: &[NoteMark], page: usize, boxes: &[[f32; 4]]) -> Option<FieldId> {
+    let mid = |b: &[f32; 4]| ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+    let holds = |r: &[f32; 4]| {
+        boxes
+            .iter()
+            .map(mid)
+            .all(|(x, y)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3])
+    };
+    let mut over = marks.iter().rev().filter(|h| h.page == page);
+    over.find(|h| h.id.is_some() && !boxes.is_empty() && holds(&h.rect))
+        .and_then(|h| h.id)
 }
 
 /// File below `app:data` that keeps night mode.

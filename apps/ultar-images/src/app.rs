@@ -120,7 +120,8 @@ pub struct ImagesApp {
     playing: Option<Playing>,
     /// The fingers on the picture, and the zoom when the second one came down.
     touches: Touches,
-    pinch: Option<f32>,
+    /// The zoom when the pinch began and the picture's point between the fingers.
+    pinch: Option<(f32, (f32, f32))>,
     load: Option<Receiver<Loaded>>,
     pub(crate) serial: u64,
     /// The picture area's size in pixels at the last painting (the zoom shown in the bar).
@@ -388,16 +389,19 @@ impl ImagesApp {
             Gesture::PinchStart => {
                 // the finger that moved the picture is part of the pinch now
                 (self.drag, self.text.pressed) = (None, None);
-                self.pinch = Some(self.view.scale(size, area));
+                let at = self.touches.middle().unwrap_or_default();
+                let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
+                let point = self.view.under(size, area, at);
+                self.pinch = Some((self.view.scale(size, area), point));
                 Ok(())
             }
             Gesture::PinchMove { start, dist } => {
-                let (Some(zoom), Some(at)) = (self.pinch, self.touches.middle()) else {
+                let (Some((zoom, point)), Some(at)) = (self.pinch, self.touches.middle()) else {
                     return Ok(());
                 };
                 let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
                 let factor = zoom * dist / start.max(1.0);
-                self.view.zoom_at(factor, at, size, area);
+                self.view.zoom_at(factor, point, at, size, area);
                 self.redraw()
             }
             Gesture::PinchEnd => {

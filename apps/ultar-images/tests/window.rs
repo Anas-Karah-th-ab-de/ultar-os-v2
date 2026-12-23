@@ -310,14 +310,14 @@ fn a_picture_read_in_the_background_arrives() {
     assert_eq!(size_of(&app), (400, 200));
 }
 
-/// An animated GIF of `n` pictures of 8×4, each redder, 50 ms apart, playing `repeat` times.
+/// An animated GIF of `n` pictures of 8×4, each redder, 5 s apart, playing `repeat` times.
 fn animation(n: u8, repeat: image::codecs::gif::Repeat) -> Vec<u8> {
     let mut out = Vec::new();
     let mut e = image::codecs::gif::GifEncoder::new(&mut out);
     e.set_repeat(repeat).unwrap();
     for i in 0..n {
         let px = image::RgbaImage::from_pixel(8, 4, image::Rgba([20 + i * 60, 0, 0, 255]));
-        let delay = image::Delay::from_numer_denom_ms(50, 1);
+        let delay = image::Delay::from_numer_denom_ms(5000, 1);
         let frame = image::Frame::from_parts(px, 0, 0, delay);
         e.encode_frame(frame).unwrap();
     }
@@ -347,7 +347,7 @@ fn an_animation_plays_and_stands_still_when_asked_to() {
     assert!(!app.play(start), "its time is not over");
     let mut seen = vec![first];
     for step in 1..=20 {
-        if app.play(at(step * 52)) {
+        if app.play(at(step * 5200)) {
             seen.push(redness(&app));
         }
     }
@@ -359,7 +359,7 @@ fn an_animation_plays_and_stands_still_when_asked_to() {
     let mut still = ui(Lang::En, WIDE);
     still.set_reduce_motion(true);
     let mut app = ImagesApp::with(still, root.0.clone(), Some(gif), true).unwrap();
-    assert!(!app.play(Instant::now() + Duration::from_secs(5)));
+    assert!(!app.play(Instant::now() + Duration::from_secs(60)));
     assert_eq!(redness(&app), first);
 }
 

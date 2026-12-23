@@ -113,6 +113,8 @@ struct Mp4Video {
     next: u32,
     count: u32,
     timescale: u32,
+    /// What the edit list adds to every time ([`shift`]).
+    shift: i64,
     /// Runs of samples of one length (`stts`): how many, and how long each.
     runs: Vec<(u32, u32)>,
     /// The key pictures (`stss`), ascending; `None`: every sample is one.
@@ -165,6 +167,7 @@ impl Mp4Video {
         let size = (u32::from(track.width()), u32::from(track.height()));
         let (runs, keys) = tables(track);
         let duration = track.duration();
+        let shift = shift(track, reader.timescale());
         let decoder = H264::new(header, length)?;
         Ok(Mp4Video {
             reader,
@@ -172,6 +175,7 @@ impl Mp4Video {
             next: 1,
             count,
             timescale,
+            shift,
             runs,
             keys,
             duration,
@@ -225,7 +229,8 @@ impl Mp4Video {
             let Ok(Some(sample)) = self.reader.read_sample(self.track, id) else {
                 continue;
             };
-            let shown = sample.start_time as i64 + i64::from(sample.rendering_offset);
+            let shown =
+                sample.start_time as i64 + i64::from(sample.rendering_offset) + self.shift;
             let at = Duration::from_secs_f64(shown.max(0) as f64 / f64::from(self.timescale));
             if let Some(ready) = self.decoder.feed(at, &sample.bytes) {
                 return Some(ready);
@@ -236,6 +241,24 @@ impl Mp4Video {
 }
 
 /// The track's runs of samples of one length (`stts`) and its key pictures (`stss`).
+/// What the track's edit list adds to the times of its pictures, in the track's units: a file
+/// with B pictures starts its first picture later and takes that away again here; an empty
+/// edit in front lets the track begin later. `movie`: units a second of the whole file.
+fn shift(track: &mp4::Mp4Track, movie: u32) -> i64 {
+    let list = track.trak.edts.as_ref().and_then(|e| e.elst.as_ref());
+    let mut wait = 0;
+    for e in list.map_or(&[][..], |l| &l.entries[..]) {
+        // -1 in the version's width: an empty edit
+        if e.media_time == u64::MAX || e.media_time == u64::from(u32::MAX) {
+            let units = u128::from(e.segment_duration) * u128::from(track.timescale());
+            wait += i64::try_from(units / u128::from(movie.max(1))).unwrap_or(0);
+        } else {
+            return wait - i64::try_from(e.media_time).unwrap_or(0);
+        }
+    }
+    wait
+}
+
 fn tables(track: &mp4::Mp4Track) -> (Vec<(u32, u32)>, Option<Vec<u32>>) {
     let table = &track.trak.mdia.minf.stbl;
     let runs = table
