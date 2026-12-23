@@ -424,26 +424,31 @@ fn serve_obedient(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+/// A broker with the shipped policy, and the stand-in for all [`SERVICES`] and the model.
+fn broker(tag: &str) -> World {
+    let ids = [
+        "system.agentd",
+        "system.stand_in",
+        "system.shell",
+        "system.mesh",
+        "system.lock",
+        "system.llmbus",
+        "app.settings",
+    ];
+    let mut names: Vec<&str> = SERVICES.to_vec();
+    names.push("llm");
+    let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    let stand_in = format!(
+        "\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{}]\npublish = [\"llm.state\"]\n",
+        names.join(", ")
+    );
+    World::new(tag, &format!("{SHIPPED}{stand_in}"), &ids)
+}
+
 impl Bench {
     /// The helper with `model`; `wait`: how long one request may take.
     pub fn new(tag: &str, model: &Model, agentd: &str, log: &str, wait: Duration) -> Self {
-        let ids = [
-            "system.agentd",
-            "system.stand_in",
-            "system.shell",
-            "system.mesh",
-            "system.lock",
-            "system.llmbus",
-            "app.settings",
-        ];
-        let mut names: Vec<&str> = SERVICES.to_vec();
-        names.push("llm");
-        let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
-        let stand_in = format!(
-            "\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{}]\npublish = [\"llm.state\"]\n",
-            names.join(", ")
-        );
-        let world = World::new(tag, &format!("{SHIPPED}{stand_in}"), &ids);
+        let world = broker(tag);
         let seen = Arc::new(Seen::default());
         serve(&world, &seen);
         let mut daemons = Vec::new();

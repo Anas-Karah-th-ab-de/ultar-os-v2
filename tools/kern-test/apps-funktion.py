@@ -727,7 +727,7 @@ def main():
     def machine(name, work, apps, run):
         m = Machine(img, disk, f"{prefix}-{name}", net)
         try:
-            m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole"
+            m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole --shell /bin/busybox"
                    + (" --wieder" if name == "neustart" else ""))
             run(m)
         except Fehler as e:

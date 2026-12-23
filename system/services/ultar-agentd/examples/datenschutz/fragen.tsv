@@ -1,0 +1,9 @@
+# A day of questions (examples/datenschutz.rs): mode, words, marked passage; tab separated.
+auto	Wie wird das Wetter morgen in Berlin?	
+auto	ابحث في الإنترنت عن أخبار اليوم	
+act	open https://example.org and tell me what it says	
+auto	mute	
+general	Mein WLAN verbindet nicht	
+auto	Gibt es ein Update?	
+clip	translate this	http://203.0.113.7/login http://example.org
+auto	battery	
