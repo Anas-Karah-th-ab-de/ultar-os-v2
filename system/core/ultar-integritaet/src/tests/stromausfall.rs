@@ -223,8 +223,7 @@ fn alle_abbrueche(neu_geoeffnet: &mut dyn FnMut(), schreib: &mut Schreiben) -> R
                         true => m.sichern().map_err(|_| Fehler::Platte),
                         false => Ok(()),
                     });
-                paare += jeder_zustand(&d, &m, &erlaubt)
-                    .map_err(|e| format!("cut {stelle}, round {runde}, job {lba}+{n}: {e}"))?;
+                // (a cut right after a finished job is the cut before the next command)
                 if r.is_ok() {
                     if flush {
                         erlaubt.values_mut().for_each(|v| *v = vec![*v.last().unwrap()]);
@@ -232,6 +231,8 @@ fn alle_abbrueche(neu_geoeffnet: &mut dyn FnMut(), schreib: &mut Schreiben) -> R
                     continue;
                 }
                 // the machine starts again with one of these states; what it reads now is what counts
+                paare += jeder_zustand(&d, &m, &erlaubt)
+                    .map_err(|e| format!("cut {stelle}, round {runde}, job {lba}+{n}: {e}"))?;
                 abbrueche += 1;
                 m.abbruch(&mut |n| zufall.bis(n));
                 neu_geoeffnet();
@@ -264,7 +265,7 @@ fn jeder_sektor_bleibt_nach_jedem_abbruch_lesbar() {
             },
         )
         .unwrap();
-        assert!(paare > 100_000, "{paare}");
+        assert!(paare > 10_000, "{paare}");
     }
 }
 

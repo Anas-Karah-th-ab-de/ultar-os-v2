@@ -288,11 +288,8 @@ impl Integritaet {
         laeufe(p, erster, b, |i| {
             let (gi, j) = (i / je, i % je);
             if j < JE {
-                return match (gefragt(gi, j), war_neu(gi, j)) {
-                    (false, _) => Tun::Lassen,
-                    (true, true) => Tun::Darf,
-                    (true, false) => Tun::Muss,
-                };
+                // frische Daten stehen schon dort; noch einmal kostete mehr als ein Befehl je Markensektor
+                return if gefragt(gi, j) && !war_neu(gi, j) { Tun::Muss } else { Tun::Lassen };
             }
             if frisch && (0..JE).any(|j| war_neu(gi, j)) {
                 Tun::Muss
