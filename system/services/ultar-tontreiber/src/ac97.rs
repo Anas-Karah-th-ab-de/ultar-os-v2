@@ -15,7 +15,7 @@ use std::io;
 use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer};
 use ultar_tontreiber::{
-    ac97_last, ac97_position, pieces, Pos, AC97_ENTRIES, AC97_PART, LEAD, RING, RING_PAGES,
+    ac97_last, ac97_look, pieces, Pos, AC97_ENTRIES, AC97_PART, LEAD, RING, RING_PAGES,
 };
 
 // codec registers (NAMBAR)
@@ -153,8 +153,10 @@ impl<'a> Ac97<'a> {
 
     /// Where the bus master is in the ring.
     fn position(&self) -> u32 {
-        let picb = self.dev.inw(self.nabm + PO_PICB).unwrap_or(0);
-        ac97_position(self.r8(PO_CIV), picb)
+        ac97_look(
+            || self.r8(PO_CIV),
+            || self.dev.inw(self.nabm + PO_PICB).unwrap_or(0),
+        )
     }
 }
 

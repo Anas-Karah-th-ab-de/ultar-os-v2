@@ -103,3 +103,31 @@ fn ac97_position_and_last_entry() {
     assert_eq!(ac97_last(5), 4);
     assert_eq!(ac97_last(37), 4);
 }
+
+#[test]
+fn ac97_change_of_entry_between_the_two_registers() {
+    use crate::{ac97_look, AC97_PART};
+    use std::cell::Cell;
+    let full = (AC97_PART / 2) as u16;
+    // entry 3 is played to the end; the controller goes on to entry 4 after `at` register reads
+    for at in 0..6 {
+        let reads = Cell::new(0);
+        let next = || {
+            reads.set(reads.get() + 1);
+            reads.get() > at
+        };
+        let seen = ac97_look(
+            || if next() { 4 } else { 3 },
+            || if next() { full } else { 0 },
+        );
+        // both looks mean the same place: the end of entry 3 is the start of entry 4
+        assert_eq!(seen, (4 * AC97_PART) as u32, "change after {at} reads");
+    }
+    // registers that never agree: still inside the ring
+    let n = Cell::new(0u8);
+    let civ = || {
+        n.set(n.get().wrapping_add(1));
+        n.get()
+    };
+    assert!(ac97_look(civ, || full) < crate::RING as u32);
+}

@@ -196,6 +196,12 @@ echo "ok    kernel without GPL code (mark DISPLAYLINK=AUS)"
 # the three checks of the built kernel above stop at once, for nothing after them would mean anything.
 GATES_FAILED=0
 gate_failed() { GATES_FAILED=$((GATES_FAILED + 1)); echo "ci:   gate failed ($GATES_FAILED so far), the run goes on"; }
+# KERN_TEIL=1..5 runs only that share of the gates (the CI runs the five side by side, about 20 minutes each instead of
+# 95 in a row, 23.12.2026); empty: all of them. Every gate below stands in exactly one share.
+KERN_TEIL="${KERN_TEIL:-}"
+case "$KERN_TEIL" in "" | [1-5]) ;; *) echo "FAIL  ci.sh: KERN_TEIL=$KERN_TEIL (1 to 5 or empty)"; exit 1 ;; esac
+teil() { [ -z "$KERN_TEIL" ] || [ "$KERN_TEIL" = "$1" ]; }
+if teil 1; then # start chain, sealing, unit tests, the base boots, IOMMU, driver handle, network drivers
 # start-image signature (P3.2/P3.5/P3.7): the loader starts only signed kernels and a signed RESCUE.EFI, falls back
 # to the other slot and to the rescue image (startbild-signatur.sh, STARTBILD: ALLES OK; 6 starts, about 2 minutes
 # under TCG; the kernel just built is used). STARTBILD=0 skips it.
@@ -416,6 +422,8 @@ for KARTE_LINE in e1000 rtl8139 vmxnet3 igb; do
     echo "FAIL  NETZ-TREIBER ($KARTE_LINE)"; tail -40 "$SUM" || true; gate_failed
   fi
 done
+fi # teil 1
+if teil 2; then # drivers as processes, console, VMware-like hardware, network, SSH
 # The USB host controller driven by a process (ultar-usbtreiber): keyboard and mouse as virtual input devices,
 # unplug and plug, crash and restart, and the counter-check without VT-d (tools/kern-test/usb-treiber.sh).
 if IMG=out/ultar-kern-esp.img bash tools/kern-test/usb-treiber.sh > "${USB_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/usb-treiber.txt"}" 2>&1; then
@@ -515,6 +523,8 @@ else
     echo "FAIL  SSH"; tail -50 "$SLOG" || true; gate_failed
   fi
 fi
+fi # teil 2
+if teil 3; then # cells, attacks, programs of other systems, USB devices (and the kernel stop at the end)
 # Network isolation of cells (zell-netz-e2e.sh): network namespaces with their own loopback, the "internet
 # only" barrier (no host loopback, device address, LAN, broadcast; DNS only to the leased server), PDEATHSIG.
 if [ "${ZELL_NETZ:-1}" = 0 ]; then
@@ -614,6 +624,8 @@ else
 fi
 # ultar-devd on the kernel: reads the device tree and binds a driver through it (DEVD=/UDRV= prebuilt)
 bash tools/kern-test/devd-qemu.sh || gate_failed
+fi # teil 3
+if teil 4; then # file systems, encryption, limits, fuzzing, services and apps
 if command -v mke2fs >/dev/null; then
   bash tools/kern-test/zell-ext4.sh || gate_failed
 else
@@ -755,6 +767,8 @@ else
 fi
 # Bluetooth: USB controller node, ultar-btd on it as its own user, virtual input devices.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/bt-e2e.sh || gate_failed
+fi # teil 4
+if teil 5; then # A/B updates
 # A/B start chain (installer, loader, slot table, raw partitions, the real updater, fallback, power loss):
 # its own installation and about 25 starts. AB_TEST=0 skips it.
 if [ "${AB_TEST:-1}" = 0 ]; then
@@ -770,6 +784,8 @@ elif command -v mke2fs >/dev/null && command -v mkfs.vfat >/dev/null && command 
 else
   echo "FAIL  AB-TEST (e2fsprogs, dosfstools or mtools missing)"; gate_failed
 fi
+fi # teil 5
+if teil 3; then # the kernel stop
 # The kernel stop (K-08) and the stack/watchdog protections (K-09): panik-test.sh builds its own test kernel
 # (ULTAR_TEST_FEHLER, faults on order) and puts the shipped kernel back afterwards; about 10 minutes under TCG.
 # PANIK_TEST=0 skips it.
@@ -783,8 +799,9 @@ else
     echo "FAIL  PANIK-TEST"; { grep -E "^(FAIL|PANIK-TEST)" "$PLOG"; } || true; tail -40 "$PLOG" || true; gate_failed
   fi
 fi
+fi # teil 3, the kernel stop
 if [ -s "${ULTAR_KVM_NOTE:-/nonexistent}" ]; then
   echo "ci: KVM lost during the run – ACL set again $(grep -c restored "$ULTAR_KVM_NOTE" || true)x, VMs with TCG instead $(grep -c lost "$ULTAR_KVM_NOTE" || true)x (lasting: sudo usermod -aG kvm $(id -un), restart the runner)"
 fi
 if [ "$GATES_FAILED" != 0 ]; then echo "FAIL  ci.sh: $GATES_FAILED gate(s) failed (every FAIL line above)"; exit 1; fi
-echo "CI-KERN: ALLES OK (every gate ran)"
+if [ -n "$KERN_TEIL" ]; then echo "CI-KERN-TEIL $KERN_TEIL: ALLES OK (every gate of this share ran)"; else echo "CI-KERN: ALLES OK (every gate ran)"; fi

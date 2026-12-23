@@ -50,7 +50,7 @@ RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible"}) | Q
 # members in Cargo.toml. Who reads what was checked against the code on 2026-12-10 (docs/integration/ci.md).
 AREAS = (
     # the selection itself and what every build reads
-    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py", "tools/ci/bestanden.sh",
+    ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py", "tools/ci/bestanden.sh", "tools/ci/zug_bestanden.py",
                   "tools/ci/letzter_erfolg.py"], EVERY),
     ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
                "tools/release/VERSION"], EVERY),

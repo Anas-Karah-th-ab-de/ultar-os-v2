@@ -73,12 +73,20 @@ def enrol_record(pin, offset, key):
     return bytes(b)
 
 
+def auto_shutdown_off():
+    """swtpm from 0.8 on sends TPM2_Shutdown itself when its client goes away. That hides a cut-off start: check 7
+    then saw the counter unchanged whenever swtpm was faster than our kill (CI 23.12.2026, server-2, 0.10.1).
+    A real TPM loses power without it, so switch it off where the version knows the flag."""
+    out = subprocess.run(["swtpm", "socket", "--tpm2", "--print-capabilities"], capture_output=True, text=True).stdout
+    return ",disable-auto-shutdown" if "flags-opt-disable-auto-shutdown" in out else ""
+
+
 def swtpm(st):
     sock = os.path.join(st, "sock")
     if os.path.exists(sock):
         os.unlink(sock)
     sw = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={st}", "--ctrl",
-                           f"type=unixio,path={sock}", "--flags", "startup-clear", "--terminate"],
+                           f"type=unixio,path={sock}", "--flags", "startup-clear" + auto_shutdown_off(), "--terminate"],
                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     for _ in range(300):
         if os.path.exists(sock):
@@ -181,6 +189,8 @@ def start(img, vars_, st, until, keys=(), timeout=240, aus=False):
             time.sleep(0.1)
     p.kill()
     p.wait()
+    if not aus:
+        time.sleep(1)  # let swtpm notice the cut: it must not make an orderly end of it (auto_shutdown_off)
     sw.kill()
     sw.wait()
     text = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", log.decode("utf-8", "replace"))

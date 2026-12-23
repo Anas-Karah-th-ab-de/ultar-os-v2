@@ -97,7 +97,7 @@ jobs:
         run: python3 -I tools/release/versionen.py --selbsttest && python3 -I tools/release/versionen.py
 
       - name: Release gate of release.yml and deliver.yml, change log (P4.10, P7.11)
-        run: python3 -I tools/release/release-tor.py --selbsttest
+        run: python3 -I tools/release/release-tor.py --selbsttest && python3 -I tools/ci/zug_bestanden.py --selbsttest
 
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         run: python3 -I tools/ci/binaerdateien.py
@@ -609,6 +609,10 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Free disk space
+        # the restored cache filled the runner's disk (23.12.2026), as in the QEMU jobs on hosted runners
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
+
       - name: Rust toolchain
         run: |
           rustup toolchain install 1.97.0 --profile minimal
@@ -719,8 +723,10 @@ jobs:
   # their build directories between runs). runner-prep.sh clears the leftovers of the last run at the start
   # (out/ stays after a failed run for reading), installs only missing packages and stops with a clear
   # message when a tool or KVM is missing. Cancelling older runs of a branch: the workflow's concurrency above.
-  kernel:
-    name: Ultar kernel in QEMU (drivers, ring 3, bus)
+  # the gates of tools/kern-test/ci.sh in five shares side by side (KERN_TEIL; 95 minutes in a row before 23.12.2026,
+  # with the machines nearly idle); the job `kernel` below sums them up under the name the other tools look for
+  kernel-teile:
+    name: Kernel gates in QEMU (part ${{ matrix.teil }} of 5)
     needs: changes
     if: needs.changes.outputs.kernel != 'false'
     runs-on: ${{ fromJSON(vars.ULTAR_QEMU_RUNNER || '"ubuntu-24.04"') }}
@@ -730,7 +736,11 @@ jobs:
     # with KVM about 35 minutes on the owner's runner. A hosted runner has had 2 processors since 12.12.2026 and
     # builds cold: 101 min on 13.12. (3d8324a0), and after TR-1/VS-1 (PCI-GRIFF, NETZ-TREIBER, sealing) the run
     # reached PANIK-TEST, the last step, at the 120-minute limit
-    timeout-minutes: 170
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4, 5]
     env:
       TMPDIR: ${{ github.workspace }}/out/tmp
     steps:
@@ -741,7 +751,7 @@ jobs:
         id: bestanden
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/ci/bestanden.sh pruefen kernel${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+        run: bash tools/ci/bestanden.sh pruefen kernel-${{ matrix.teil }}${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -760,6 +770,7 @@ jobs:
         # the whole chain in one job passed the 120 minutes of a hosted runner
         # fast lane (pull request): without the long chains; main and the nightly run run every test
         env:
+          KERN_TEIL: ${{ matrix.teil }}
           AB_TEST: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           PANIK_TEST: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
           SECUREBOOT: ${{ needs.changes.outputs.tiefe != 'voll' && '0' || '1' }}
@@ -778,10 +789,6 @@ jobs:
           set -o pipefail
           mkdir -p out
           PATH=/usr/lib/rust-1.97/bin:$PATH INSTALLER_E2E=0 VMWARE_INPUT=0 APPS_E2E=0 tools/kern-test/ci.sh 2>&1 | tee out/ci-kern.log
-      - name: Every PASS of the readiness table backed by its gate in this run (OFFEN-PLAN 7.30 a)
-        if: (always()) && steps.bestanden.outputs.treffer != 'true' && needs.changes.outputs.tiefe == 'voll'
-        run: python3 -I tools/ci/nachweise.py --lauf out/ci-kern.log
-
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
       # each cut to its last 4 MiB, no images)
       - name: Collect the protocols
@@ -797,13 +804,50 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: (always()) && steps.bestanden.outputs.treffer != 'true'
         with:
-          name: kernel-logs
+          name: kernel-logs-${{ matrix.teil }}
           path: out/ci-logs
           retention-days: 14
           if-no-files-found: ignore
       - name: Remember the pass for this tree and these tools (tools/ci/bestanden.sh)
         if: success() && steps.bestanden.outputs.treffer != 'true'
-        run: bash tools/ci/bestanden.sh merken kernel${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+        run: bash tools/ci/bestanden.sh merken kernel-${{ matrix.teil }}${{ needs.changes.outputs.tiefe != 'voll' && '-schnell' || '' }}
+
+  kernel:
+    name: Ultar kernel in QEMU (drivers, ring 3, bus)
+    needs: [changes, kernel-teile]
+    if: always() && needs.changes.outputs.kernel != 'false' && needs.changes.result == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Every share passed
+        env:
+          ERGEBNIS: ${{ needs.kernel-teile.result }}
+        run: |
+          [ "$ERGEBNIS" = success ] || { echo "::error::the shares of the kernel gates ended with $ERGEBNIS"; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Every PASS of the readiness table backed by its gate in this run (OFFEN-PLAN 7.30 a)
+        # only with the protocols of all five shares: a share taken from the result cache leaves none
+        if: needs.changes.outputs.tiefe == 'voll'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p teile
+          gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -p 'kernel-logs-*' -D teile || true
+          n=0; : > ci-kern.log
+          for t in 1 2 3 4 5; do
+            f=$(find "teile/kernel-logs-$t" -name ci-kern.log 2>/dev/null | head -1)
+            [ -n "$f" ] || continue
+            cat "$f" >> ci-kern.log; n=$((n + 1))
+          done
+          if [ "$n" = 5 ]; then
+            for t in 1 2 3 4 5; do grep -q "^CI-KERN-TEIL $t: ALLES OK" ci-kern.log || { echo "::error::share $t without its verdict"; exit 1; }; done
+            python3 -I tools/ci/nachweise.py --lauf ci-kern.log
+          else
+            echo "protocols of $n of 5 shares: the others were taken from the result cache, checked in their own run"
+          fi
+    permissions:
+      contents: read
+      actions: read   # the shares' protocols
 
   installer:
     name: Graphical installation on the Ultar kernel (QEMU, A to Z)
