@@ -22,6 +22,9 @@ const DRAIN: Duration = Duration::from_millis(150);
 /// One action on the document at a path: what there is to tell, or an `ERROR_…` code.
 pub type Work = fn(&Request, &Path) -> Result<Told, u32>;
 
+/// Looks for words across all documents below the areas.
+pub type Search = fn(&str, &Path) -> Result<Told, u32>;
+
 /// What an app does for the helper.
 #[derive(Clone, Copy)]
 pub struct Actions {
@@ -32,7 +35,7 @@ pub struct Actions {
     /// The actions that write the file (`None`: the app has none).
     pub change: Option<Work>,
     /// Words across all documents below the areas (`None`: the app does not offer it).
-    pub find: Option<fn(&str, &Path) -> Result<Told, u32>>,
+    pub find: Option<Search>,
 }
 
 /// The file `place` names below `areas`, when it is a plain file and nothing on the way to it
