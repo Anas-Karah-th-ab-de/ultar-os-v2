@@ -342,7 +342,7 @@ All in QEMU, none on a device:
 * `tools/kern-test/installer-e2e.sh` (`INSTALLER: ALLES OK`; in `ci.sh`, `INSTALLER_E2E=0` skips it; GitHub job
   `installer`) – the whole installation driven by keys, restart, first start with the account; expects 9 stored
   values. When the job fails, the serial logs are an artifact of the run (`installer-logs`; the job `kernel`:
-  `kernel-logs`).
+  `kernel-logs-1` to `kernel-logs-5`).
 * `tools/kern-test/installer-disk.sh` + `kernel/ultar-kern/user/installtest.c` (`INSTALLER-DISK: ALLES OK`, in
   `ci.sh`) – the nodes of installer mode and who may open them.
 * `tools/kern-test/ab-test.sh` – installs with `ultar-install-headless` (see `boot-ab.md`).
