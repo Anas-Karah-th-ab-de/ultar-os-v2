@@ -57,11 +57,6 @@ impl Ntfs {
         Some(Ntfs { volume, disk, start, bytes, label, last: spin::Mutex::new(None) })
     }
 
-    /// The disk it lies on.
-    pub fn disk(&self) -> usize {
-        self.disk
-    }
-
     fn part(&self) -> Sized {
         Sized(Part { disk: self.disk, start: self.start }, self.bytes)
     }

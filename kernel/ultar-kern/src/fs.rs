@@ -1015,6 +1015,7 @@ pub fn mounted(disk: usize) -> bool {
         Mnt::Ntfs(x) => x.disk(),
         Mnt::Ext4(x, _) => x.disk,
         Mnt::Rw(x) => x.disk(),
+        Mnt::Gone => usize::MAX,
     })
 }
 

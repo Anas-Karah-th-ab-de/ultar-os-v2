@@ -98,11 +98,6 @@ impl Rw {
         Some((Rw { vol: Vol::Exfat(x), disk, start }, "exFAT", repaired))
     }
 
-    /// The disk it lies on.
-    pub fn disk(&self) -> usize {
-        self.disk
-    }
-
     fn part(&self) -> Part {
         Part { disk: self.disk, start: self.start }
     }
