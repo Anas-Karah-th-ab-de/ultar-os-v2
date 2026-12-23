@@ -1170,7 +1170,10 @@ def eject_stick(m, kind):
     place = plug(m, kind)
     at = "/media/" + place
     if kind == "fat":  # (a new ext4 stick belongs to root, as on Linux)
-        m.start("files", f"files://removable/{place}")
+        m.start("files")
+        m.says("dienste-dateien", [place], 20)  # (the drive service tells of it a moment after the kernel)
+        m.click_text("dienste-dateien", place)
+        m.pump(1)
         m.key("ctrl+shift+n")
         m.wait("the person cannot write to the stick in Files", lambda: "New folder" in ls(m, at), 20)
         m.pump(0.5)
