@@ -132,7 +132,7 @@ window); `browser.newtab` (Ctrl+T; caret in the start page's field); Ctrl+Shift+
 `browser.back`/`forward` (Alt+Left/Right, disabled without history); `browser.reload` (F5; while
 loading the same place is "Stop loading", Esc stops too; on the start page it empties the start page's field and
 puts the caret there); `browser.address` (both fields: Enter
-opens or searches, refused input is the field's error message, Ctrl+L, Down opens history
+opens or searches, refused input is the field's error message, Ctrl+L (marks the address, so that typing replaces it; since 2026-12-23), Down opens history
 suggestions); `browser.shield` (page panel: blocked count when the engine counts, "Protection for
 this site" – switching reloads the page –, camera/microphone/location/notifications Ask/Allow/Block,
 connection state; opening switches nothing; without a site – start page, a file – it opens the settings with the

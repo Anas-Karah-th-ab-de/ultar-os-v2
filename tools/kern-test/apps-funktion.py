@@ -254,6 +254,7 @@ def editor(m):
 def files(m):
     doc = f"{AREAS}/documents"
     m.start("files", "files://documents")
+    m.key("ctrl+2")  # the list: names in rows, plain to read
     m.says("files-ordner", ["notiz"])
     m.key("ctrl+shift+n")
     m.wait("no new folder", lambda: "New folder" in ls(m, doc))
