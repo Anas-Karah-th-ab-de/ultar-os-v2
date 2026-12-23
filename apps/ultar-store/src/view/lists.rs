@@ -5,6 +5,7 @@
 
 use super::{app_name, chrome, loc_label, muted, rows, size_text, spacer, HitMap};
 use crate::action::StoreAction;
+use crate::error::StoreError;
 use crate::state::{Area, Store};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
@@ -337,14 +338,16 @@ pub(crate) fn offline_sources_page(
         Sizing::grow(1),
     )?;
     for source in &store.catalog.sources {
+        let refused = source.refused.clone().map(|e| StoreError::Source(e).message_key());
+        let reason = refused.map(|key| Label::key(key).resolve(ui.translator()).into_owned());
+        let said = match &reason {
+            Some(reason) => Label::key_with("store.offline.sign-bad", &[("reason", reason)]),
+            None => Label::key("store.offline.sign-ok"),
+        };
         let item = ui.add(
             list,
             ListItem::new(Label::data(&source.name))
-                .sublabel(Label::key(if source.has_catalog {
-                    "store.offline.sign-ok"
-                } else {
-                    "store.offline.usb"
-                }))
+                .sublabel(said)
                 .icon(IconId::Usb),
         )?;
         if source.has_catalog {

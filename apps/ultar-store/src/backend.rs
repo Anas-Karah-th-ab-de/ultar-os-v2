@@ -372,7 +372,7 @@ impl SystemBackend {
                 None => io_error(send),
             },
             Command::DiscoverSources => {
-                let found = find_sources(&self.media_dir);
+                let found = find_sources(&self.media_dir, &self.trusted_dir);
                 send(StoreEvent::Sources(found));
             }
             // The removal question is a dialog; cancel and a missing package

@@ -47,14 +47,14 @@ sha256 = "$(sha256sum "$dir/probe.tool-$2.uap" | cut -d' ' -f1)"
 file_types = []
 requires = []
 [app.name]
-ar = "Prueftool"
-en = "Prueftool"
+ar = "Sample Book"
+en = "Sample Book"
 [app.summary]
-ar = "An app of the test."
-en = "An app of the test."
+ar = "Shows one page of text"
+en = "Shows one page of text"
 [app.description]
-ar = "An app of the test."
-en = "An app of the test."
+ar = "Shows one page of text"
+en = "Shows one page of text"
 CATALOGUE
   "$tools/examples/catalog-sign" "$dir/ultar-catalog.toml" "$3"
 }

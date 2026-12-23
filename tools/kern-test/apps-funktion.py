@@ -169,6 +169,15 @@ class Machine(vmin.Vm):
               or self.in_rows(png, lambda b: screen_text.find(png, word, b)))
         return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
 
+    def row(self, name, word, seconds=20):
+        """[`row_of`], as soon as the word is there."""
+        end = time.time() + seconds
+        while not (row := self.row_of(name, word)):
+            if time.time() > end:
+                raise Fehler(f"“{word}” is not on the screen (read: {self.read(name)[:300]})")
+            self.pump(1)
+        return row
+
     def click_text(self, name, phrase, box=None):
         _, png = self.picture(name)
         at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
@@ -729,12 +738,7 @@ def stick(m, name):
     """The stick `name` is plugged in beside those before; the Store takes the catalogue on it."""
     place = plug(m, name)
     m.click_text("laden-bereich", "Offline sources")
-    m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 20)
-    end = time.time() + 20
-    while not (row := m.row_of("laden-quelle-" + name, place)):
-        if time.time() > end:
-            raise Fehler(f"the source {place} is not on the screen")
-        m.pump(1)
+    row = m.row("laden-quelle-" + name, place)
     m.click_text("laden-nimm", "Use this source", row)
 
 
@@ -753,8 +757,8 @@ def password(m):
 def page(m, button):
     """The app's page, and its button."""
     m.click_text("laden-bereich", "Discover")
-    m.says("laden-entdecken", ["Prueftool"], 20)
-    m.click_text("laden-karte", "Prueftool")
+    m.row("laden-entdecken", "Sample Book")
+    m.click_text("laden-karte", "Sample Book")
     m.says("laden-seite", [button], 20)
 
 
@@ -793,8 +797,11 @@ def shop_update(m):
 
 
 def shop_refused(m):
-    stick(m, "fremd")
-    m.says("laden-fremd", ["not signed by a key trusted"], 20)
+    place = plug(m, "fremd")
+    m.click_text("laden-bereich", "Offline sources")
+    m.says("laden-fremd", ["Signature check failed"], 20)
+    if screen_text.find(m.picture("laden-fremd")[1], "Use this source", m.row("laden-fremd", place)):
+        raise Fehler("a catalogue nobody trusts can be used")
     stick(m, "falsch")
     m.click_text("laden-bereich", "Updates")
     m.says("laden-updates", ["1.2.0"], 20)
