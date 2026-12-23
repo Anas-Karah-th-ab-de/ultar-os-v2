@@ -86,6 +86,7 @@ static void strom(unsigned long r) {
     size_t n = 1 + (r * 7919) % sizeof out;
     for (size_t i = 0; i < n; i++) out[i] = (char)(i * 31 + r);
     pid_t k = fork();
+    if (k < 0) { bad("fork"); close(s); return; }
     if (k == 0) {
         int p = accept(s, 0, 0);
         if (r % 16 == 9) { if (write(p, out, n < 4096 ? n : 4096) < 0) _exit(1); _exit(0); }
@@ -149,7 +150,12 @@ static void start(unsigned long r) {
         close(p[i][0]);
     }
     close(e);
-    if (waitpid(k, &st, 0) != k || st) bad("prctl values after execve");
+    if (k < 0) bad("fork");
+    else if (waitpid(k, &st, 0) != k || st) {
+        char what[80];
+        snprintf(what, sizeof what, "the program after execve ended with status %#x (0x100: prctl values, 0x200: no execve)", st);
+        bad(what);
+    }
 }
 
 static void datei(unsigned long r) {
@@ -159,16 +165,18 @@ static void datei(unsigned long r) {
     memset(b, (int)r, n);
     snprintf(f, sizeof f, "/tmp/last-%lu", r % 7), snprintf(g, sizeof g, "/tmp/last-neu");
     int fd = open(f, O_RDWR | O_CREAT | O_TRUNC, 0600);
-    if (fd < 0 || write(fd, b, n) != (ssize_t)n || close(fd) || rename(f, g)) bad("write and rename");
+    int whole = fd >= 0 && write(fd, b, n) == (ssize_t)n;
+    if (fd >= 0) close(fd);
+    if (!whole || rename(f, g)) { bad("write and rename"); unlink(f); return; }
     fd = open(g, O_RDONLY);
     if (fd < 0 || read(fd, c, sizeof c) != (ssize_t)n || memcmp(b, c, n)) bad("read back");
-    close(fd);
+    if (fd >= 0) close(fd);
     if (unlink(g)) bad("unlink");
     int m = memfd_create("last", 0);
     char *a = m >= 0 && !ftruncate(m, 1 << 20) ? mmap(0, 1 << 20, PROT_READ | PROT_WRITE, MAP_SHARED, m, 0) : MAP_FAILED;
     if (a == MAP_FAILED) bad("shared memory");
     else { memset(a, 1, 1 << 20); munmap(a, 1 << 20); }
-    close(m);
+    if (m >= 0) close(m);
 }
 
 struct look { long mem; int tcp, closed, waiting, procs, fds; };
