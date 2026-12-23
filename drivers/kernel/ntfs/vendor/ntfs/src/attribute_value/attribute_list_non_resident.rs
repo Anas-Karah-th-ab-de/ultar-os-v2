@@ -8,7 +8,7 @@
 
 use binrw::io::{Read, Seek, SeekFrom};
 
-use super::{DataRunsState, NtfsDataRuns, StreamState};
+use super::{DataRunsState, NtfsDataRun, NtfsDataRuns, StreamState};
 use crate::attribute::NtfsAttribute;
 use crate::error::{NtfsError, Result};
 use crate::file::NtfsFile;
@@ -166,6 +166,37 @@ impl<'n, 'f> NtfsAttributeListNonResidentAttributeValue<'n, 'f> {
             data_runs_state,
         });
 
+        Ok(true)
+    }
+
+    /// Ultar: calls `f` with every Data Run of the value, in order, until it returns `false`;
+    /// whether it never did.
+    pub fn each_data_run<T>(
+        &self,
+        fs: &mut T,
+        f: &mut dyn FnMut(NtfsDataRun) -> bool,
+    ) -> Result<bool>
+    where
+        T: Read + Seek,
+    {
+        let mut entries =
+            AttributeListConnectedEntries::new(self.initial_attribute_list_entries.clone());
+        while let Some(entry) = entries.next(fs) {
+            let entry = entry?;
+            let file = entry.to_file(self.ntfs, fs)?;
+            let attribute = entry.to_attribute(&file)?;
+            if attribute.is_resident() {
+                return Err(NtfsError::UnexpectedResidentAttribute {
+                    position: attribute.position(),
+                });
+            }
+            let (data, position) = attribute.non_resident_value_data_and_position()?;
+            for run in NtfsDataRuns::new(self.ntfs, data, position) {
+                if !f(run?) {
+                    return Ok(false);
+                }
+            }
+        }
         Ok(true)
     }
 

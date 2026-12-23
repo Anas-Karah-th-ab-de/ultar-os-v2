@@ -7,7 +7,7 @@
 use super::fs_exfat::Part;
 use alloc::string::String;
 use alloc::vec::Vec;
-use ultar_ntfs::{Disk, Volume};
+use ultar_ntfs::{Disk, Layout, Volume};
 
 /// Largest file read whole (the same bound as for ext4).
 const MAX_FILE: u64 = 1 << 31;
@@ -33,6 +33,9 @@ pub struct Ntfs {
     bytes: u64,
     /// The volume's name (for the boot log).
     pub label: String,
+    /// The large file read last and where its bytes lie: found once, not again for every piece (the
+    /// volume is never written).
+    last: spin::Mutex<Option<(String, Layout)>>,
 }
 
 impl Ntfs {
@@ -47,7 +50,7 @@ impl Ntfs {
         let mut part = Sized(Part { disk, start }, bytes);
         let volume = Volume::open(&mut part).ok()?;
         let label = volume.label(&mut part).unwrap_or_default();
-        Some(Ntfs { volume, disk, start, bytes, label })
+        Some(Ntfs { volume, disk, start, bytes, label, last: spin::Mutex::new(None) })
     }
 
     /// The disk it lies on.
@@ -72,7 +75,15 @@ impl Ntfs {
 
     /// Reads the file at `rel` from byte `at` on; the bytes read.
     pub fn read_at(&self, rel: &str, at: u64, buf: &mut [u8]) -> Option<usize> {
-        self.volume.read(&mut self.part(), rel, at, buf).ok()
+        let mut last = self.last.lock();
+        if last.as_ref().is_none_or(|l| l.0 != rel) {
+            // it outlives the reader: the kernel's
+            *last = crate::heap::kernel(|| {
+                let layout = self.volume.layout(&mut self.part(), rel).ok()?;
+                Some((String::from(rel), layout))
+            });
+        }
+        last.as_ref()?.1.read(&mut self.part(), at, buf).ok()
     }
 
     /// The whole file at `rel` (one from `bigfile::MIN_BYTES` on is opened piece by piece instead).

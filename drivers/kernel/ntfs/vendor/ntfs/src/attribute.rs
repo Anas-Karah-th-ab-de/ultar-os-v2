@@ -317,6 +317,15 @@ impl<'n, 'f> NtfsAttribute<'n, 'f> {
         Ok((data, position))
     }
 
+    /// Ultar: bytes of a non-resident value that were ever written; what lies behind reads as zeros.
+    pub fn initialized_size(&self) -> u64 {
+        if self.is_resident() {
+            return self.value_length();
+        }
+        let start = self.offset + offset_of!(NtfsNonResidentAttributeHeader, initialized_size);
+        LittleEndian::read_u64(&self.file.record_data()[start..])
+    }
+
     fn non_resident_value_data_size(&self) -> u64 {
         debug_assert!(!self.is_resident());
         let start = self.offset + offset_of!(NtfsNonResidentAttributeHeader, data_size);

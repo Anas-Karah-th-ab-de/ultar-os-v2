@@ -284,6 +284,28 @@ fn a_file_in_many_pieces_is_read_whole() {
     }
 }
 
+/// What Windows reserved but never wrote reads as zeros, not as what the clusters held before.
+#[test]
+fn bytes_behind_the_written_part_are_zeros() {
+    let mut disk = Image(include_bytes!("../testdata/stuecke").to_vec());
+    let size = 1000u64 * 1024 + 77;
+    // size and written size stand one behind the other in the attribute's head
+    let both = [size.to_le_bytes(), size.to_le_bytes()].concat();
+    let places: Vec<usize> = (0..disk.0.len() - 16)
+        .step_by(8)
+        .filter(|&i| disk.0[i..i + 16] == both[..])
+        .collect();
+    assert!(!places.is_empty());
+    for i in places {
+        disk.0[i + 8..i + 16].copy_from_slice(&5000u64.to_le_bytes());
+    }
+    let fs = Volume::open(&mut disk).unwrap();
+    let all = read_all(&fs, &mut disk, "stuecke.bin", 3000);
+    assert_eq!(all.len() as u64, size);
+    assert!(all[4096..4608].iter().any(|b| *b != 0));
+    assert!(all[5000..].iter().all(|b| *b == 0));
+}
+
 #[test]
 fn lznt1_reads_stored_and_packed_chunks_and_refuses_bad_references() {
     // a stored chunk: header 0x3000 | (len - 1) without bit 15

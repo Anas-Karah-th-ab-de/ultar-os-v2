@@ -18,7 +18,8 @@ that fixes for hostile volumes can be carried, each marked "Ultar:":
   `src/attribute_value/attribute_list_non_resident.rs` – a value stretched over several File Records (a
   strongly fragmented file) is put together by type, name and first cluster; it was matched by the
   instance number, which is unique only within one record: such a file read as empty, without an error
-  (found 2026-12-23 with a 2.2-GiB file, OFFEN 9.10a).
+  (found 2026-12-23 with a 2.2-GiB file, OFFEN 9.10a); `each_data_run` and `initialized_size` are
+  additions: the runs of such a value at once, and where its written part ends.
 
 Everything else is unchanged, except one `allow` at the top of `src/lib.rs` for a lint of newer
 compilers and the manifest without its example and development dependencies. The fixes should go
