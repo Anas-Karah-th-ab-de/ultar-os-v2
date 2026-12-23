@@ -229,20 +229,19 @@ class Machine(vmin.Vm):
         return next((x for x in map(look, rows) if x), None)
 
     def click_word(self, name, word, beside=None):
-        """Clicks exactly `word` (a button), the one in the row of the word `beside`."""
+        """Clicks exactly `word` (a button; a regular expression for one with the focus ring, which tesseract
+        misreads), the one in the row of the word `beside`."""
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
         def fits(found):
             return [b for w, b, _ in found
-                    if w.strip("|[]()….") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+                    if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
 
         hits = fits(words) or self.in_rows(png, fits)
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
-        at = (hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2
-        self.click(*at)
-        return at
+        self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
 
     def click_filled(self, name, colour):
         """The widest area filled with `colour`: a main button (tesseract does not always read its dark word)."""
@@ -1160,6 +1159,9 @@ def outside(kind, files):
                     raise Fehler(f"{name} on the {kind} stick is not what was written")
 
 
+EJECT, MOUNT = "E[a-z]{2,4}t", "Mo[a-z]{1,2}t"  # (the buttons' words, also as read in the focus ring)
+
+
 def eject_stick(m, kind):
     """Written, refused while in use, ejected, mounted again, ejected and pulled, read from outside."""
     place = plug(m, kind)
@@ -1176,27 +1178,27 @@ def eject_stick(m, kind):
     # (the full path: the shell's own applet would keep the console's pipe open)
     m.must(f"sh /bin/busybox sleep 900 < {at}/gross.bin > /dev/null 2>&1 & echo $! > {WORK_BEHIND}/halter")
     m.says(f"dienste-{kind}", ["Eject", "Format"], 60)
-    button = m.click_word(f"dienste-{kind}-belegt", "Eject")
+    m.click_word(f"dienste-{kind}-belegt", EJECT)
     m.says(f"dienste-{kind}-belegt", ["still in use"], 20)
     if place not in ls(m, "/media"):
         raise Fehler("a stick in use was unmounted")
     m.must(f"sh kill $(cat {WORK_BEHIND}/halter)")
-    # (the button keeps its place and has the focus now: tesseract does not read its word in the ring)
-    m.click(*button)
+    m.click_word(f"dienste-{kind}-auswerfen", EJECT)
     m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
     if place in ls(m, "/media"):
         raise Fehler("“can be pulled out” is said of a stick that is still mounted")
-    button = m.click_word(f"dienste-{kind}-einhaengen", "Mount")
+    m.click_word(f"dienste-{kind}-einhaengen", MOUNT)
     m.says(f"dienste-{kind}-wieder", ["mounted again"], 20)
     if sums() != files:
         raise Fehler(f"after mounting again: {sums()}, written {files}")
-    m.click(*button)
+    m.click_word(f"dienste-{kind}-auswerfen", EJECT)
     m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
     m.command("device_del", id="stick-" + kind)
     m.pump(3)
     outside(kind, files)
     # pulled out: the app no longer offers to mount it
-    m.wait("the pulled stick is still shown", lambda: "Mount" not in m.read(f"dienste-{kind}-weg").split(), 20)
+    m.wait("the pulled stick is still shown", lambda: not re.search(
+        f"{MOUNT}|ejected|{place}", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
 
 
 def drives(m):
