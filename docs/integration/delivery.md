@@ -283,7 +283,7 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   changed file never reaches the stick. Qwen4 cut with `tools/llm-modelpack.sh` (manifest
   `tools/release/models/qwen4-35b-a3b-ud-q4_k_xl.modelpack.toml`).
 
-* Evidence (**Linux**, server3, 2026-12-23, throw-away keys): `test-deliver.sh` `ALLES OK` with 13 new checks (changed package, SBOM or
+* Evidence (**Linux**, server3, 2026-12-23, throw-away keys): `test-deliver.sh` `ALLES OK` with 12 new refusals (changed package, SBOM or
   provenance, missing signature, added or missing file, provenance of another delivery, foreign key, fingerprint or commit, delivery
   without SBOM, build of another commit: all refused); `CHAIN=delivery sign-chain-staging.sh` `ALLES OK` (update and media);
   `test-models.sh` `OK`; `quellen.py bauen os --office` against the real sources: 112 files, 140 MB, one open point (our crates).
