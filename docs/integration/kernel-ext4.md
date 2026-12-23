@@ -192,7 +192,9 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
   Nachholen (selbst einmal abgebrochen) ebenso, jede Datei mit einem geschriebenen Inhalt, nie älter als das letzte
   `sync`. Gegenprobe: eine Platte, die Flushes nicht beachtet, fällt auf. Eine neue kleine Datei mit `fsync` kostet zwei
   Flushes (`a_new_file_with_fsync_costs_two_flushes`).
-- QEMU/KVM (server1, 23.12.2026): @@QEMU@@
+- QEMU/KVM (server1, 23.12.2026): `stromausfall.sh` 60 Zustände, 0 unlesbar, 0 mit e2fsck-Befund, 59 mit offenem Journal (vorher 47 mit
+  Befund); `ext4-durable.sh` mit 1 und 4 KiB, `ext4-gross.sh`, `ext4-grow.sh`, `rechte-ext4.sh`, `zell-ext4.sh`,
+  `start-platte.sh`, `lebenszyklus.sh` (34 Punkte) und `apps-funktion.sh` ALLES OK. Zeiten: `installer-boot.md`. Gerät: offen.
 
 ## Offen
 

@@ -252,7 +252,9 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      on the medium. Since 2026-12-23 it writes them through the journal (`kernel-ext4.md`), in one piece and one flush.
      `stromausfall.sh` over 60 states each: before 7.34 c, 41 with an unreadable sector; then none, but 47 with leftovers for
      `e2fsck`; with the journal none of either.
-     @@TEMPO@@
+     Kernel before and after in turns, three rounds each under other load of the build server (medians, without / with marks): new
+     file of 4 KiB with `fsync` 12.3 / 46.3 ms before, 11.4 / 15.6 ms after; 4 KiB at a random place 55.6 / 62.3 ms before,
+     40.4 / 55.2 ms after; the 64-MiB file written over 15 / 13 MiB/s before, 18 / 14 MiB/s after. Not measured on a device.
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
