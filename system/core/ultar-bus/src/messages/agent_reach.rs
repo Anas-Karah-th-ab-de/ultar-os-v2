@@ -182,12 +182,24 @@ pub enum Progress {
     Step(Step),
     /// This tool waits for the person's confirmation in the system dialog.
     Waiting(String),
+    /// The answer so far, while the model still writes it (OFFEN-PLAN 5.1b): the whole text from
+    /// its start, at most [`MAX_SAYING`] bytes. The answer itself comes as before; this only
+    /// shows it earlier.
+    Saying(String),
 }
+
+/// Longest text of [`Progress::Saying`], in bytes; a longer answer is shown when it is there.
+pub const MAX_SAYING: usize = 4096;
 
 macro_rules! version_one {
     ($($t:ty),*) => { $( impl Message for $t { const VERSION: u16 = 1; } )* };
 }
-version_one!(Reach, ClearActivity, Cleared, Progress);
+version_one!(Reach, ClearActivity, Cleared);
+
+// Version 2: the words of an answer being written.
+impl Message for Progress {
+    const VERSION: u16 = 2;
+}
 
 // Version 2: an entry says whether its request came in by voice.
 impl Message for Activity {

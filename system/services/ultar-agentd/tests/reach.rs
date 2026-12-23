@@ -11,7 +11,7 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{Activity, Answer, Area, Ask, ClearActivity, Reach, StepOutcome};
 use ultar_bus::messages::agent::{Progress, ACT_KEY};
 use ultar_bus::messages::call::{Done as CallDone, SendText, Way};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{
     Changed, Get, GetReply, ItemInfo, ItemKind, ListReply, ListRequest, PanelInfo, RiskInfo,
     ScopeInfo, Set, SetReply, SettingValue,
@@ -159,7 +159,7 @@ fn serve_call(world: &World, seen: &Arc<Seen>) {
 fn serve_model(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if request.decode::<Complete>().is_ok() {
+        if ultar_svckit::testkit::completion_asked(&request).is_ok() {
             let mut script = s.script.lock().unwrap();
             let text = if script.is_empty() {
                 String::new()

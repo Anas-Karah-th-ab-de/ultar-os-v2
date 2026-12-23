@@ -24,6 +24,8 @@ pub struct Turn {
     pub steps: Vec<Step>,
     /// The tool that waits for the person's confirmation in the system dialog.
     pub waiting: Option<String>,
+    /// What the helper says so far, while its model still writes (OFFEN-PLAN 5.1b).
+    pub saying: Option<String>,
     /// The answer (`None`: the helper is still at it).
     pub said: Option<Text>,
     /// Where the helper thought for it.
@@ -243,9 +245,11 @@ impl Helper {
         match progress {
             Progress::Step(step) => {
                 turn.waiting = None;
+                turn.saying = None;
                 turn.steps.push(step);
             }
             Progress::Waiting(tool) => turn.waiting = Some(tool),
+            Progress::Saying(words) => turn.saying = Some(words),
         }
         true
     }
@@ -258,6 +262,7 @@ impl Helper {
         };
         turn.steps = answer.steps;
         turn.waiting = None;
+        turn.saying = None;
         turn.brain = Some(answer.brain);
         turn.said = Some(answer.text);
         true
@@ -269,6 +274,7 @@ impl Helper {
             return false;
         };
         turn.waiting = None;
+        turn.saying = None;
         turn.said = Some(Text::key("desk.helper.failed"));
         true
     }
@@ -305,6 +311,7 @@ impl Helper {
             return false;
         };
         turn.waiting = None;
+        turn.saying = None;
         turn.said = Some(Text::key("desk.helper.stopped"));
         true
     }
@@ -344,11 +351,19 @@ mod tests {
         };
         assert!(h.answer("restart", answer));
         assert!(!h.busy() && !h.progress(Progress::Waiting("x".into())));
+        // the words so far (5.1b): the last ones count, a step or the answer ends them
+        h.ask("a story");
+        h.progress(Progress::Saying("Once".into()));
+        h.progress(Progress::Saying("Once upon".into()));
+        assert_eq!(h.turns[1].saying.as_deref(), Some("Once upon"));
+        assert!(h.answer("a story", Answer::default()));
+        assert_eq!(h.turns[1].saying, None);
+        assert!(!h.progress(Progress::Saying("late".into())));
         // stopping: the late answer is not taken
         h.ask("again");
         assert!(h.stop() && !h.stop());
         assert!(!h.answer("again", Answer::default()));
-        assert_eq!(h.turns[1].said.as_ref().unwrap().key, "desk.helper.stopped");
+        assert_eq!(h.turns[2].said.as_ref().unwrap().key, "desk.helper.stopped");
         for i in 0..30 {
             h.ask(&format!("q{i}"));
             h.failed(&format!("q{i}"));

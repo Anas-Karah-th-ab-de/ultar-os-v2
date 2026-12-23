@@ -295,6 +295,8 @@ pub struct Mock {
     /// So lange braucht das Einlesen eines Prompt-Worts (`mock:read`: 100 ms); davor fragt es wie die
     /// echten Rechenkerne mit einem leeren Stück, ob noch jemand wartet (OFFEN-PLAN 7.35 c)
     pub read_time: std::time::Duration,
+    /// JSON-Antworten als `{"say":…}` (`mock:say`, 100 ms je Wort): der Helfer am echten Dienst
+    pub says: bool,
 }
 
 impl Session for Mock {
@@ -365,7 +367,10 @@ impl Session for Mock {
             .unwrap_or(prompt)
             .trim()
             .to_string();
-        let text = if p.grammar.is_some() {
+        let text = if p.grammar.is_some() && self.says {
+            // die Form, in der ein Modell dem Helfer antwortet
+            serde_json::json!({"say": format!("echo: {user}")}).to_string()
+        } else if p.grammar.is_some() {
             serde_json::json!({"answer": format!("echo: {user}")}).to_string()
         } else {
             format!("echo: {user}")
@@ -495,6 +500,7 @@ mod tests {
             n_ctx: 512,
             word_time: std::time::Duration::ZERO,
             read_time: std::time::Duration::ZERO,
+            says: false,
         };
         let pr = m
             .chat_prompt(

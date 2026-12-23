@@ -12,7 +12,7 @@ use ultar_bus::messages::agent::{
 };
 use ultar_bus::messages::audio::{AudioOutcome, AudioReply, SetMute};
 use ultar_bus::messages::launcher::{AppStatus, InstanceState, List, ListReply, Start, StartReply};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::mesh_model::{Lender, ModelList, Models, Think, Thought};
 use ultar_bus::messages::mesh_remote::{Act, Acted};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
@@ -223,7 +223,7 @@ pub fn serve_models(world: &World, seen: &Arc<Seen>, lender: Option<ModelClass>)
     });
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if request.decode::<Complete>().is_ok() {
+        if ultar_svckit::testkit::completion_asked(&request).is_ok() {
             s.asked_local.store(true, Ordering::SeqCst);
             let text = next(&s);
             let _ = request.reply(&Completion {

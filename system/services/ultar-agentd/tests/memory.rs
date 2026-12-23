@@ -13,7 +13,7 @@ use ultar_bus::messages::agent::{
     Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, StepOutcome,
     ACT_KEY, INCOGNITO_KEY,
 };
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::settings::{Changed, Get, GetReply, Set, SetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
@@ -71,7 +71,7 @@ struct Bench {
 fn serve(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if let Ok(ask) = request.decode::<Complete>() {
+        if let Ok(ask) = ultar_svckit::testkit::completion_asked(&request) {
             s.prompts.lock().unwrap().push(ask.prompt);
             let mut script = s.script.lock().unwrap();
             let text = if script.is_empty() {

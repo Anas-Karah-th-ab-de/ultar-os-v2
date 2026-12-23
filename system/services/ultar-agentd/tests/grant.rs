@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Ask, Brain, StepOutcome, ACT_KEY};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::mesh_model::{ModelList, Models};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
@@ -75,7 +75,7 @@ fn serve(world: &World, seen: &Arc<Seen>) {
     });
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if request.decode::<Complete>().is_ok() {
+        if ultar_svckit::testkit::completion_asked(&request).is_ok() {
             let mut script = s.script.lock().unwrap();
             let text = if script.is_empty() {
                 String::new()

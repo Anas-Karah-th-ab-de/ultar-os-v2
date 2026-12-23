@@ -224,3 +224,20 @@ pub fn dialog_answer(
         .map_or(0, |d| u64::try_from(d.as_millis()).unwrap_or(u64::MAX));
     ultar_bus::messages::sysdialog::AuthenticateReply::to(ask, result, nonce, issued_ms)
 }
+
+/// What a stand-in for the model is asked, whole (`llm.complete`) or piece by piece
+/// (`llm.complete_stream`, as the helper asks this device's model): a stand-in that sends no
+/// pieces answers both alike.
+pub fn completion_asked(
+    request: &IncomingRequest,
+) -> Result<ultar_bus::messages::llm::Complete, ultar_bus::BusError> {
+    use ultar_bus::messages::llm::{Complete, CompleteStream};
+    request.decode::<Complete>().or_else(|_| {
+        let ask = request.decode::<CompleteStream>()?;
+        Ok(Complete {
+            system: ask.system,
+            prompt: ask.prompt,
+            max_tokens: ask.max_tokens,
+        })
+    })
+}

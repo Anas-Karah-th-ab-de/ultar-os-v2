@@ -182,3 +182,23 @@ fn while_acting_is_off_the_sheet_says_the_helper_only_explains() {
     h.apply(Outcome::surfaces());
     assert!(!shown(&h).contains("desk.helper.acts.off"));
 }
+
+/// OFFEN-PLAN 5.1b: while the model writes, its words stand where the answer will stand.
+#[test]
+fn the_answer_grows_while_the_model_writes() {
+    let mut h = open(Lang::En, Brain::Local);
+    h.shell.d.overview.helper.ask("a story");
+    h.apply(Outcome::surfaces());
+    assert!(shown(&h).contains("desk.helper.step.running"));
+    let say = |words: &str| Progress::Saying(words.to_owned());
+    assert!(h.shell.d.overview.helper.progress(say("Once upon")));
+    h.apply(Outcome::surfaces());
+    let text = shown(&h);
+    assert!(text.contains("Once upon") && !text.contains("desk.helper.step.running"));
+    // it can still be stopped, and what waits for the person comes before the words
+    assert!(!disabled(&h, Target::HelperStop));
+    let waits = Progress::Waiting("restart".into());
+    assert!(h.shell.d.overview.helper.progress(waits));
+    h.apply(Outcome::surfaces());
+    assert!(!shown(&h).contains("Once upon"));
+}

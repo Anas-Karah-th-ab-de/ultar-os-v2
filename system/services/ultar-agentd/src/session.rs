@@ -7,7 +7,7 @@ use crate::model::{self, Move, Thinker};
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
-use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
+use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome, MAX_SAYING};
 use ultar_bus::messages::llm::Trouble;
 use ultar_bus::{Text, TextArg};
 
@@ -190,12 +190,30 @@ fn trouble_key(trouble: Trouble) -> &'static str {
 
 /// What the model asks for next; one more try (with [`RETRY`]) when its answer cannot be read.
 /// Nothing was done for an unreadable answer, so asking again changes nothing on the device.
-fn next_move(work: &mut crate::workshop::Work, thinker: &dyn Thinker) -> Option<Move> {
-    if let Some(m) = model::read(&work.think(thinker)?) {
+fn next_move(
+    work: &mut crate::workshop::Work,
+    thinker: &dyn Thinker,
+    toolbox: &dyn Toolbox,
+    limits: &Limits,
+) -> Option<Move> {
+    let mut show = |answer: &str| show_words(answer, toolbox, limits);
+    if let Some(m) = model::read(&work.think(thinker, &mut show)?) {
         return Some(m);
     }
     work.add(RETRY);
-    model::read(&work.think(thinker)?)
+    model::read(&work.think(thinker, &mut show)?)
+}
+
+/// Shows the person what the model says so far (5.1b): only words meant for them, nothing after
+/// they stopped, and nothing with a link the warning belongs to – that comes with the answer.
+fn show_words(answer: &str, toolbox: &dyn Toolbox, limits: &Limits) {
+    let Some(words) = model::said_so_far(answer).filter(|w| w.len() <= MAX_SAYING) else {
+        return;
+    };
+    let warns = limits.check_links && crate::links::first_suspicious(&words).is_some();
+    if !warns && !toolbox.stopped() {
+        toolbox.note(&Progress::Saying(words));
+    }
 }
 
 /// Lets a model work on the request; `None` when the model did not keep to the form, also after
@@ -219,7 +237,7 @@ pub(crate) fn with_model(
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));
         }
-        let Some(next) = next_move(&mut work, thinker) else {
+        let Some(next) = next_move(&mut work, thinker, toolbox, limits) else {
             // the model failed in the middle: what was done stays done and is told, and nothing
             // is done a second time by the smallest help
             let text = says(if toolbox.stopped() {

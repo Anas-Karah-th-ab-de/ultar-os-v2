@@ -161,6 +161,12 @@ pub fn turn(view: &mut View, card: NodeId, turn: &Turn, tr: &Translator) -> Resu
             step(view, list, s, tr)?;
         }
     }
+    // the words so far stand where the answer will stand, and grow into it
+    if let (Some(words), None, None) = (&turn.saying, &turn.said, &turn.waiting) {
+        let said = BusText::key("agent.says").with(TextArg::Verbatim(words.clone()));
+        view.ui.add(reply, Text::new(label_of(&said, tr)))?;
+        return Ok(());
+    }
     match (&turn.said, live_now) {
         (Some(said), _) => {
             view.ui.add(reply, Text::new(label_of(said, tr)))?;

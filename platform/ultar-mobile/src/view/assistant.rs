@@ -88,6 +88,10 @@ fn question(b: &mut Builder<'_>, sheet: NodeId, q: &Question) -> Result<(), UiEr
                 .icon(IconId::Spark);
             b.click(sheet, send, wide, Click::AskSend)?;
         }
+        (None, true) if q.saying.is_some() => {
+            let so_far = Label::data(q.saying.as_deref().unwrap_or_default());
+            b.add(sheet, Text::new(so_far).spec(words), Sizing::AUTO)?;
+        }
         (None, true) => {
             b.add(
                 sheet,

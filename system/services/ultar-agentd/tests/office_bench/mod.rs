@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Answer, Ask, Reach, ACT_KEY};
 use ultar_bus::messages::launcher::{InstanceState, Role, Start, StartReply};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
 use ultar_bus::{BusError, Call, Client, ErrorCode, TextArg, Topic};
@@ -124,7 +124,7 @@ pub fn start_office(dir: &Path, socket: &Path, idle_s: u64, time_ms: u64) -> Dae
 pub fn serve_model(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if let Ok(ask) = request.decode::<Complete>() {
+        if let Ok(ask) = ultar_svckit::testkit::completion_asked(&request) {
             s.prompts.lock().unwrap().push(ask.prompt);
             let mut script = s.script.lock().unwrap();
             let text = if script.is_empty() {

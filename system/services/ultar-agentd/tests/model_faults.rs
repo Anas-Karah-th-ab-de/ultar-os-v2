@@ -11,7 +11,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use ultar_bus::messages::agent::{AgentState, Answer, Ask, Brain, Cancel, Reach};
 use ultar_bus::messages::llm::{
-    AnswersCancelled, CancelAnswers, Complete, Completion, LlmState, ModelClass, Trouble,
+    AnswersCancelled, CancelAnswers, Completion, LlmState, ModelClass, Trouble,
 };
 use ultar_bus::{Call, Client, IncomingRequest};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -66,7 +66,7 @@ fn bench(tag: &str) -> Bench {
                 let _ = waiting.reply(&Completion::of(Err(Trouble::Stopped)));
             }
             let _ = request.reply(&AnswersCancelled { stopped: 1 });
-        } else if request.decode::<Complete>().is_ok() {
+        } else if ultar_svckit::testkit::completion_asked(&request).is_ok() {
             match n.lock().unwrap().clone() {
                 Next::Says(text) => {
                     let _ = request.reply(&Completion::of(Ok(text.to_owned())));
@@ -183,7 +183,7 @@ publish = ["llm.state", "net.state"]
     let rules = Arc::new(Mutex::new(String::new()));
     let kept = rules.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if let Ok(ask) = request.decode::<Complete>() {
+        if let Ok(ask) = ultar_svckit::testkit::completion_asked(&request) {
             *kept.lock().unwrap() = ask.system;
             let _ = request.reply(&Completion::of(Ok("{\"say\":\"ok\"}".to_owned())));
         }
