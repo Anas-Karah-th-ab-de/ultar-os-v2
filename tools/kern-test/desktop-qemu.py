@@ -12,6 +12,9 @@ dialogs and the desktop shell from the shipped service files. When the driver pr
   2. presses Super+L through the virtual USB keyboard (QEMU monitor `sendkey`): the compositor
      locks, the lock screen covers everything (no bar; the mark of the sign-in heading shows),
   3. presses Space (the cover opens the sign-in), types a wrong password and Enter: still locked,
+  3b. lets the phone ring twice through the stand-in modem (console line `modem klingeln <number>`): the call band
+     of the system dialogs lies over the top of the lock screen; "Decline" ends the first call, "Answer" makes the
+     second one active, the band goes each time and the session is still locked,
   4. types the test password and Enter: authd checks it (Argon2id), the lock screen unlocks, and the
      desktop's bar is back,
 and prints one verdict line, `DESKTOP: ALLES OK` or `DESKTOP: FEHLER <step>`.
@@ -41,7 +44,7 @@ args = ["qemu-system-x86_64", "-machine", os.environ.get("MACHINE", "q35"), "-m"
         "-drive", f"file={img},if=none,id=b,format=raw", "-device", os.environ.get("DEV", "virtio-blk-pci") + ",drive=b",
         "-netdev", "user,id=n", "-device", os.environ.get("NIC", "virtio-net-pci") + ",netdev=n",
         "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
-        "-monitor", f"unix:{mon},server,nowait", "-serial", "stdio"]
+        "-monitor", f"unix:{mon},server,nowait", "-qmp", f"unix:{mon}.qmp,server,nowait", "-serial", "stdio"]
 p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
 log = b""
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
@@ -55,6 +58,7 @@ def _dark(*names):
 
 
 BAR, MARK, GROUND = _dark("bar", "accent_text", "ground")
+RAISED, ACCENT, DANGER = _dark("raised", "accent", "danger")
 
 
 def read_until(pattern, timeout):
@@ -159,6 +163,72 @@ def wait_screen(name, test, seconds):
     return False, f
 
 
+def spots(screen, colour, tol=0):
+    """Places (every second pixel) of `colour` in the band's part of the screen: 30 % from the top."""
+    width, height, px = screen
+    return [(x, y) for y in range(0, height * 3 // 10, 2) for x in range(0, width, 2)
+            if all(abs(px[(y * width + x) * 3 + k] - colour[k]) <= tol for k in range(3))]
+
+
+def click(x, y, size):
+    """A click through the emulated tablet (QMP: absolute places)."""
+    import json
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.connect(mon + ".qmp")
+    f = s.makefile("rw")
+    f.readline()
+
+    def say(**order):
+        f.write(json.dumps(order) + "\n")
+        f.flush()
+        while not any(k in f.readline() for k in ('"return"', '"error"')):
+            pass
+
+    say(execute="qmp_capabilities")
+    place = [{"type": "abs", "data": {"axis": a, "value": v * 0x7fff // n}} for a, v, n in (("x", x, size[0]), ("y", y, size[1]))]
+    for events in (place, place, [{"type": "btn", "data": {"down": True, "button": "left"}}],
+                   [{"type": "btn", "data": {"down": False, "button": "left"}}]):
+        say(execute="input-send-event", arguments={"events": events})
+        time.sleep(0.2)
+    s.close()
+
+
+def ring(name, number, colour, answer):
+    """A call comes in while the session is locked; the button of `colour` in the band is clicked. Returns what is
+    wrong (None: the band came, the modem said `answer`, the band went and the session is still locked)."""
+    begin = len(log)
+
+    def said(pattern, seconds):
+        until = time.time() + seconds
+        while not re.search(pattern, log[begin:]):
+            if time.time() > until:
+                return False
+            read_until(rb"(?!)", 0.3)
+        return True
+
+    p.stdin.write(f"modem klingeln {number}\r".encode())
+    p.stdin.flush()
+    if not said(rb"MODEM: 1 Incoming", 30):
+        return "the stand-in modem does not ring"
+    end, s, button = time.time() + 60, None, []
+    while time.time() < end:
+        s = shot(name)
+        # the band: its ground over the top of the lock screen, with the button in its colour
+        if s and len(spots(s, RAISED)) > s[0] * s[1] * 3 // 10 // 4 // 2:
+            button = spots(s, colour, 6)
+            if len(button) > 40:
+                break
+    if len(button) <= 40:
+        return "no call band over the lock screen"
+    xs, ys = sorted(x for x, _ in button), sorted(y for _, y in button)
+    print(f"screen {name}: band, button at {xs[len(xs) // 2]},{ys[len(ys) // 2]}")
+    click((xs[0] + xs[-1]) // 2, (ys[0] + ys[-1]) // 2, s)
+    if not said(answer, 30):
+        return f"the button does not reach the modem ({answer.decode()})"
+    ok, f = wait_screen(name + "-danach", locked, 60)
+    return None if ok else f"not the lock screen after the call {f}"
+
+
 ACK = re.compile(rb"EINGABE: (\d+)")
 
 
@@ -238,8 +308,15 @@ try:
                     s = shot("wrong")
                     f = facts(s) if s else None
                     print(f"screen 3 (wrong password): {f}")
+                    wrong = None
                     if not f or not locked(f):
-                        verdict = f"DESKTOP: FEHLER a wrong password unlocked {f}"
+                        wrong = f"a wrong password unlocked {f}"
+                    # VGA=none: the stand-in picture shows the screen, but no pointer is needed twice
+                    elif not stand_in:
+                        wrong = (ring("anruf-ablehnen", "0933111222", DANGER, rb"MODEM: frei")
+                                 or ring("anruf-annehmen", "0933111333", ACCENT, rb"MODEM: 1 Active"))
+                    if wrong:
+                        verdict = f"DESKTOP: FEHLER {wrong}"
                     else:
                         time.sleep(5)  # the wait after one failure (1 s, doubling)
                         keys(["ctrl-a", "backspace"] + list(PASSWORD) + ["ret"])
@@ -254,7 +331,7 @@ try:
             verdict = "DESKTOP: FEHLER kernel panic"
 finally:
     p.kill()
-    for f in (mon, vars_):
+    for f in (mon, mon + ".qmp", vars_):
         if os.path.exists(f):
             os.remove(f)
 print()

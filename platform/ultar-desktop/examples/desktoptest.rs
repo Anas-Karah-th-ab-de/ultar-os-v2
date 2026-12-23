@@ -6,7 +6,9 @@
 //! `ultar-authd passwd` on standard input. The run checks that every service runs as its own
 //! user, then prints `DESKTOP-TREIBER: BEREIT` and keeps the session up for `--hold` seconds:
 //! the host (`tools/kern-test/desktop-qemu.py`) locks with Super+L, types the password through
-//! the virtual keyboard and judges screenshots. Last line `DESKTOP-TREIBER: ENDE` or
+//! the virtual keyboard and judges screenshots. The call service runs with a stand-in modem
+//! (`modemdoppel`, tools/phone-e2e): console lines `modem <command>` go to it, so that the host can
+//! let the phone ring while the session is locked. Last line `DESKTOP-TREIBER: ENDE` or
 //! `DESKTOP-TREIBER: FEHLER <what>`.
 //!
 //! ```text
@@ -24,7 +26,7 @@ use ultar_bus::{Client, ClientOptions};
 use ultar_hal_system::seat_nodes;
 
 /// The services of the session and the user each must run as (rootfs/etc/ultar/ids.toml).
-const SERVICES: [(&str, &str, u32); 8] = [
+const SERVICES: [(&str, &str, u32); 9] = [
     (
         "logd",
         include_str!("../../../rootfs/etc/ultar/services/logd.toml"),
@@ -64,6 +66,11 @@ const SERVICES: [(&str, &str, u32); 8] = [
         "desktop",
         include_str!("../../../rootfs/etc/ultar/services/desktop.toml"),
         816,
+    ),
+    (
+        "call",
+        include_str!("../../../rootfs/etc/ultar/services/call.toml"),
+        829,
     ),
 ];
 /// Configuration files the services read, by their name below `/etc/ultar/`.
@@ -316,6 +323,26 @@ fn relay_acks(path: PathBuf) {
         });
 }
 
+/// The stand-in modem on the bus; the console's lines `modem <command>` are its commands.
+fn modem(run: &Run) -> Result<Child, String> {
+    let mut child = Command::new(run.bin.join("modemdoppel"))
+        .arg("--bus")
+        .arg(run.at("run/bus/ril.sock"))
+        .stdin(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("modemdoppel {e}"))?;
+    let mut commands = child.stdin.take().ok_or("modemdoppel without stdin")?;
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lines().map_while(Result::ok) {
+            let told = line.split_once("modem ").map(|(_, c)| c.trim().to_owned());
+            if told.is_some_and(|c| writeln!(commands, "{c}").is_err()) {
+                return;
+            }
+        }
+    });
+    Ok(child)
+}
+
 /// Ends the session: init and, with it, its services (the host has its verdict by now).
 fn stop_init(mut init: Child) -> Result<(), String> {
     init.kill().map_err(|e| e.to_string())?;
@@ -336,6 +363,8 @@ fn test(run: &Run, hold: Duration, password: &str) -> Result<(), String> {
     let init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")
         .arg(config)
+        // the console's lines are the driver's
+        .stdin(Stdio::null())
         .spawn()
         .map_err(|e| format!("init {e}"))?;
     let options = ClientOptions {
@@ -347,6 +376,7 @@ fn test(run: &Run, hold: Duration, password: &str) -> Result<(), String> {
         .and_then(|admin| {
             wait_running(&admin)?;
             seat_nodes(run)?;
+            let mut modem = modem(run)?;
             println!("DESKTOP-TREIBER: BEREIT");
             relay_acks(run.ack());
             let end = Instant::now() + hold;
@@ -367,6 +397,8 @@ fn test(run: &Run, hold: Duration, password: &str) -> Result<(), String> {
                 }
                 println!("desktoptest: alive");
             }
+            let _ = modem.kill();
+            let _ = modem.wait();
             Ok(())
         });
     let stopped = stop_init(init);
