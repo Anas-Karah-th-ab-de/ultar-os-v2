@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-21 (JIT rule test: branch `offen/fn3-kern`, built) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 (Android component built and delivered: Actions run 50640540844 of 2026-12-20, checked in its log, branch `offen/fn2-store`) · 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
+Status: 2026-12-23 (sources behind the barrier, barrier with the local network, MSI and old icons, heap below 2 GiB, JIT rule; branch `offen/prod-fremd`: Linux tests; QEMU/KVM `foreign-e2e.sh` with the Linux area `FOREIGN: ALLES OK`, `fremd-kern.sh`, `schutztest`) · 2026-12-21 (JIT rule test: branch `offen/fn3-kern`, built) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 (Android component built and delivered: Actions run 50640540844 of 2026-12-20, checked in its log, branch `offen/fn2-store`) · 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
 
 ## Purpose
 
@@ -989,7 +989,7 @@ the barrier of stage P0).
   the line did not appear in the run that passed, and that run also set `HOME` and made `dalvik-cache`
   (the earlier small-heap run had stopped at `create code heap: Permission denied`). Since 2026-12-21 the rule
   has a test of its own in `schutztest` (in `ci.sh`): own memfd mapped read-only becomes `RX` and its code runs,
-  `RWX` is `EACCES`, the child that inherited the object gets `EACCES` (OFFEN-PLAN 3.22; QEMU not run yet).
+  `RWX` is `EACCES`, the child that inherited the object gets `EACCES` (QEMU/KVM 2026-12-23, `SCHUTZTEST: ALLES OK`).
 * The check's whole run ended before its verdict line (time limit while `package-install` worked on the
   large Android area); every line up to `package-fields` was `ok`.
 
@@ -1005,7 +1005,6 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
 - see OFFEN-PLAN 3.1 – Android: a real app on the Ultar kernel.
 - see OFFEN-PLAN 2.1a – publishing (components are not published).
 - see OFFEN-PLAN 9.6d – the picker for apps of other systems.
-- see OFFEN-PLAN 2.17.
 - see OFFEN-PLAN 2.18.
 - see OFFEN-PLAN 2.19.
 - see OFFEN-PLAN 2.20.
