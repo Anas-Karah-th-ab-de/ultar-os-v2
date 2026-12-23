@@ -92,7 +92,7 @@ stand_in = None
 def shot_stand_in(name):
     base, width, height, line = stand_in
     raw = f"{prefix}-{name}.raw"
-    monitor(f"pmemsave {base:#x} {line * height} {raw}")
+    monitor(f"pmemsave {base:#x} {line * height} \"{raw}\"")
     time.sleep(2)
     data = open(raw, "rb").read() if os.path.exists(raw) else b""
     if len(data) < line * height:
@@ -191,7 +191,8 @@ try:
     if ready and os.environ.get("VGA") == "none":
         p.stdin.write(b"/bin/ersatzbild adresse\r")
         p.stdin.flush()
-        m = read_until(rb"ERSATZBILD-ADRESSE 0x([0-9a-f]+) (\d+) (\d+) (\d+)", 30)
+        m = read_until(rb"ERSATZBILD-ADRESSE 0x([0-9a-f]+) (\d+) (\d+) (\d+)\r?\n", 30)
+        log = log[m.end():] if m else log  # only a prompt behind the answer counts
         ready = m is not None and read_until(PROMPT, 30) is not None
         stand_in = m and (int(m[1], 16), int(m[2]), int(m[3]), int(m[4]))
         print(f"\nno screen: stand-in {stand_in}")
