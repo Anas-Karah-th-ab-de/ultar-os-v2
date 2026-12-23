@@ -45,12 +45,15 @@ pub const TEST_SECRET: [u8; 32] = [0x42; 32];
 
 #[cfg(test)]
 mod regressions {
+    /// A target's name (its folder of inputs) and its entry.
+    type Target = (&'static str, fn(&[u8]));
+
     /// Every input in `tools/fuzz/regressions/<target>/` was a finding, fixed since: it runs
     /// through its target without a panic (`run.sh` replays them as well, with the memory limit).
     #[test]
     fn the_inputs_of_fixed_findings_run_clean() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("regressions");
-        let targets: [(&str, fn(&[u8])); 12] = [
+        let targets: [Target; 12] = [
             ("ext4", crate::ext4::run),
             ("exfat", crate::exfat::run),
             ("ntfs", crate::ntfs::run),
