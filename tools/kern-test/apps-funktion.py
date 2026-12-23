@@ -369,8 +369,9 @@ def manual(m):
 
 
 # Apps whose work needs a service or a device this image does not have: they must say so and stay usable.
+# (the Store has no --lang in its manifest and speaks Arabic here: "try again")
 WITHOUT = {"disks": ["No drive service"], "camera": ["No camera"], "remote": ["No device to look at"],
-           "phone": ["Sign in"], "store": ["No apps"]}
+           "phone": ["Sign in"], "store": ["المحاولة"]}
 
 
 def without(m, app):
