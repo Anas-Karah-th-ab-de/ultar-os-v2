@@ -54,12 +54,11 @@ and in `release.yml`; `versionen.py --set X.Y.Z` raises the version everywhere a
   subkey whose certificate chains to a root built into the loader (`system/core/ultar-secure/keys/boot-root.ed25519`);
   format and policy in `docs/integration/boot-ab.md` ("Start-image signature", "Certificate"). The release loader
   trusts only those roots (`ULTAR-KENNUNG:LADER=PFLICHT`, `tools/release/check-loader.sh`); `make-vmware.sh` with
-  `INSTALLER_IMG` refuses a laboratory loader. **For now the root is the update key itself**, which also signs
-  directly (it certifies itself): until the ceremony below is done, taking over the release server still gives
-  valid start images (SECURITY-AUDIT B-01 open).
+  `INSTALLER_IMG` refuses a laboratory loader. Since 2026-12-23 the only root is the owner's offline
+  root ("Chain of trust" below); loaders built before know the update key as their root.
 * In the GitHub delivery all online keys (store, system, os, update, the two start-image subkeys, Secure Boot db)
-  are secrets of the protected environment `ultar-release` (AWS KMS optional); the roots are meant to stay offline, but until
-  the owner's ceremony the root of the start chain is the online update key itself (OFFEN-PLAN 7.26, B32) (`delivery.md`, "Keys"; ceremony `tools/release/key-ceremony.sh`).
+  are secrets of the protected environment `ultar-release` (AWS KMS optional); the roots stay offline
+  (start chain: since the owner's ceremony of 2026-12-23, OFFEN-PLAN 7.26, B32; `delivery.md`, "Keys"; `tools/release/key-ceremony.sh`, `wurzel-tresor.sh`).
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).

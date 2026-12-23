@@ -235,7 +235,23 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      build server: block 12946 refused and counted; 32 MiB written with `fsync` 6.90 s with / 5.66 s without (+22 %),
      read cold 4.30 s / 3.52 s (+22 %), one run each, not measured on a device; runs under KVM
      on 2026-12-22, 32 MiB, before the reads in one piece: written 1.22 s / 0.65 s (+88 %), read 0.94 s / 0.69 s
-     (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely; not measured since).
+     (+36 %); CI run 51166161994: 12.56 s / 1.32 s and 1.14 s / 0.91 s – single runs scatter widely).
+     **Cost (OFFEN-PLAN 7.34 d), `tools/kern-test/schreibtempo.sh`,** QEMU/KVM on the build server 2026-12-23, NVMe device,
+     `cache=none` (a flush is a real one of the host's SSD, about 2 ms), median of 3 runs, not measured on a device:
+
+     | Work on `/data` | without marks | marks, no flush (before 7.34 c) | marks with flush (now) |
+     |---|---|---|---|
+     | 64 MiB new, written and `fsync` | 37 MiB/s | 26 MiB/s | 23 MiB/s |
+     | the same file written over | 21–23 MiB/s | 16 MiB/s | 14 MiB/s |
+     | new file of 4 KiB with `fsync` | 7.6 ms | 10.7 ms | 33.5 ms |
+     | 4 KiB at a random place of a 1-MiB file, `fsync` | 26.5 ms | 44.6 ms | 51.4 ms |
+     | 64 MiB read cold | 39 MiB/s | 43 MiB/s | 39 MiB/s |
+
+     The small file pays one flush per metadata block (bitmap, descriptor, superblock, inode, directory …). Collecting them under
+     one flush would bring it back to about 11 ms and is deliberately **not** done: the kernel writes ext4 without a journal,
+     and the flush per write is what keeps those blocks in order on the medium. `stromausfall.sh` over 60 states each: before,
+     41 with an unreadable sector; now none, only leftovers `e2fsck` clears (blocks taken without an owner,
+     counters), or a superblock cut between its two sectors, which the kernel opens as it is.
    - **Sealed data key (VS-1, V-05).** The graphical installer always encrypts `ultar-data`; only the
      headless installer (test and developer images) stays plain. Choices: *device chip* (default, only
      offered when the machine has a TPM 2.0, read from `/sys/kernel/ultar/seal`) or *passphrase*.
