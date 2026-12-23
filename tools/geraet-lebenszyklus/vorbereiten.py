@@ -12,6 +12,9 @@
           reparieren    Paket N+1 auf den Stick, System neu, Daten bleiben
           abschluss
         Ohne --neustart wird nur vorbereitet (BootNext gesetzt), dann selbst neu starten.
+  vorbereiten.py wiederherstellen
+        nur nach einem abgebrochenen Lauf von „installieren“ (Partitionstabelle der Zielplatte genullt, sonst nichts):
+        schreibt eine Tabelle mit ULTAR-EFI und ultar-data; danach installieren noch einmal.
   vorbereiten.py aufraeumen
         Starteintrag, Prüfdateien und Schlüsselabschrift weg.
 
@@ -215,6 +218,13 @@ def aufraeumen():
     protokoll("AUFGERAEUMT (protokoll.txt und die Ergebnisse bleiben)")
 
 
+def wiederherstellen():
+    z = g.lade()
+    if z["erledigt"] or z.get("vorbereitet") != "installieren":
+        raise Abbruch("nur nach einer abgebrochenen Phase installieren")
+    g.tabelle_wiederherstellen(z)
+
+
 def main():
     if len(sys.argv) > 1 and sys.argv[1] == "pruefen":
         p = argparse.ArgumentParser(prog="vorbereiten.py pruefen")
@@ -223,9 +233,11 @@ def main():
         p.add_argument("--untergrenze", required=True, type=int)
         return pruefen(p.parse_args(sys.argv[2:]))
     p = argparse.ArgumentParser(usage=__doc__)
-    p.add_argument("phase", choices=g.PHASEN + ["aufraeumen"])
+    p.add_argument("phase", choices=g.PHASEN + ["wiederherstellen", "aufraeumen"])
     p.add_argument("--neustart", action="store_true")
     a = p.parse_args()
+    if a.phase == "wiederherstellen":
+        return wiederherstellen()
     return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart)
 
 

@@ -126,9 +126,10 @@ def gpt(pfad):
     return out
 
 
-def waechter(z, stick=False):
+def waechter(z, stick=False, abgebrochen=False):
     """Vor JEDEM Schreiben: die Zielplatte ist genau die freigegebene, die Ubuntu-Platte eine andere und unverändert.
-    Liefert (Zielpfad, Stickpfad oder None)."""
+    Liefert (Zielpfad, Stickpfad oder None). `abgebrochen`: statt der Partitionsnamen muss die Zielplatte den Rest einer
+    abgebrochenen Installation tragen (nur für vorbereiten.py wiederherstellen)."""
     if not TROCKEN and os.geteuid() != 0:
         raise Abbruch("als root ausführen")
     if len({z["ziel"], z["ubuntu"], z["stick"]}) != 3:
@@ -143,7 +144,10 @@ def waechter(z, stick=False):
     if ziel in benutzt:
         raise Abbruch(f"auf der Zielplatte {ziel} ist etwas eingehängt oder in Benutzung")
     namen = gpt(ziel)
-    if len(namen.get("ULTAR-EFI", [])) != 1 or len(namen.get("ultar-data", [])) != 1:
+    if abgebrochen:
+        if not datenanfang(ziel):
+            raise Abbruch(f"Zielplatte {ziel} trägt nicht den Rest einer abgebrochenen Ultar-Installation")
+    elif len(namen.get("ULTAR-EFI", [])) != 1 or len(namen.get("ultar-data", [])) != 1:
         raise Abbruch(f"Zielplatte {ziel} trägt nicht genau je eine Partition ULTAR-EFI und ultar-data")
     fremd = [n for n in namen if n not in TEILE]
     if fremd:
@@ -165,6 +169,28 @@ def waechter(z, stick=False):
     return ziel, stickpfad
 
 
+def datenanfang(pfad):
+    """Rest einer abgebrochenen Installation: der Installer nullt zuerst die Partitionstabelle und schreibt sie zuletzt
+    (platform/ultar-installer-ui, engine/write.rs). Vorn und hinten nur Nullen, Startpartition bei 1 MiB, unser Kern
+    dahinter, dann der LUKS2-Kopf: dessen Byte-Anfang. Sonst None."""
+    with open(pfad, "rb") as f:
+        ende = f.seek(0, 2)
+        f.seek(0)
+        if any(f.read(34 * 512)) or f.seek(ende - 33 * 512) and any(f.read(33 * 512)):
+            return None
+        f.seek((1 << 20) + 3)
+        if f.read(8) != b"mkfs.fat":
+            return None
+        kern = False
+        for at in range(65 << 20, 16 << 30, 1 << 20):
+            f.seek(at)
+            k = f.read(8)
+            kern |= k[:2] == b"MZ"
+            if k[:8] == b"LUKS\xba\xbe\x00\x02":
+                return at if kern else None
+    return None
+
+
 def anfang(pfad):
     """SHA-256 der ersten MiB (MBR, GPT) einer Platte."""
     with open(pfad, "rb") as f:
@@ -179,6 +205,41 @@ def zum_schreiben(pfad):
         raise Abbruch(f"{pfad} ist keine Platte")
     fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     return os.fdopen(fd, "r+b", buffering=0)
+
+
+def tabelle_wiederherstellen(z):
+    """Nach einer abgebrochenen Installation: eine Tabelle mit ULTAR-EFI und ultar-data, damit der nächste Lauf die
+    Platte als die freigegebene erkennt. Der Installer ersetzt sie wieder ganz."""
+    ziel, _ = waechter(z, stick=True, abgebrochen=True)
+    daten = datenanfang(ziel) // 512
+    with open(ziel, "rb") as f:
+        lbas = f.seek(0, 2) // 512
+    art_efi = bytes.fromhex("28732ac11ff8d211ba4b00a0c93ec93b")
+    art_daten = bytes.fromhex("af3dc60f838472478e793d69d8477de4")
+    e = bytearray(128 * 128)
+    for i, (art, a, b, name) in enumerate(((art_efi, 2048, 2048 + (64 << 11) - 1, "ULTAR-EFI"),
+                                           (art_daten, daten, (lbas - 34) // 2048 * 2048 - 1, "ultar-data"))):
+        e[i * 128:(i + 1) * 128] = art + os.urandom(16) + struct.pack("<QQQ", a, b, 0) + name.encode("utf-16-le").ljust(72, b"\0")
+    kennung = os.urandom(16)
+
+    def kopf(hier, dort, tabelle):
+        h = bytearray(struct.pack("<8sIIIIQQQQ16sQIII", b"EFI PART", 0x10000, 92, 0, 0, hier, dort, 34, lbas - 34, kennung,
+                                  tabelle, 128, 128, zlib.crc32(e)))
+        struct.pack_into("<I", h, 16, zlib.crc32(h))
+        return bytes(h).ljust(512, b"\0")
+    mbr = bytearray(512)
+    mbr[446:462] = struct.pack("<8BII", 0, 0, 2, 0, 0xEE, 255, 255, 255, 1, min(lbas - 1, 0xFFFFFFFF))
+    mbr[510:] = b"\x55\xaa"
+    with zum_schreiben(ziel) as f:
+        for at, was in (((lbas - 33) * 512, bytes(e) + kopf(lbas - 1, 1, lbas - 33)), (0, bytes(mbr) + kopf(1, lbas - 1, 2) + bytes(e))):
+            f.seek(at)
+            f.write(was)
+        os.fsync(f.fileno())
+    if not TROCKEN:
+        lauf("blockdev", "--rereadpt", ziel, ok=False)
+        lauf("udevadm", "settle", ok=False)
+    waechter(z, stick=True)
+    protokoll(f"TABELLE nach abgebrochener Installation neu geschrieben: {ziel}, ultar-data ab {daten * 512 >> 20} MiB")
 
 
 def schreibe_teil(z, name, versatz, daten):
