@@ -780,7 +780,14 @@ def shop_install(m):
     try:
         m.says("laden-frage", ["Administrator permission", PROBE], 60)
     except Fehler as e:
-        raise Fehler(f"{e}; the Store wrote: {m.ask('ausgabe store')[2][-4:]}")
+        # what the launcher and the dialog service did meanwhile
+        m.ask("stand " + PROBE)
+        for look in (f"grep -aohE '(launcher|sysdialog|authd|sessiond|bus)[.].{{0,160}}' -r {WORK_SHOP}/data/log"
+                     " | tail -n 20",
+                     "for p in /proc/[0-9]*; do echo $p $(cat $p/comm) $(cat $p/wchan $p/syscall 2>/dev/null); done",
+                     "ls -l /media /media/* /run/ultar/session"):
+            m.ask("sh " + look, 60)
+        raise e
     m.key("esc")
     m.says("laden-abgelehnt", ["Nobody confirmed"], 60)
     if version(m) is not None:
