@@ -1421,6 +1421,9 @@ pub fn vordergrund_laeuft() -> bool {
 /// PID 1 ended (`end_group`) while [`run_all`] ran the session: without it no service is watched, started or
 /// stopped, so the rest of the session ends too and the caller starts a new one (`start::sitzung`).
 static INIT_WEG: AtomicBool = AtomicBool::new(false);
+/// When core 0 last turned its loop (ms since start), and how long it may stay away from it in a program.
+static TURN: AtomicU64 = AtomicU64::new(0);
+const TURN_MS: u64 = 500;
 
 pub fn run_all() {
     INTERRUPT.store(false, Ordering::Relaxed);
@@ -1428,6 +1431,7 @@ pub fn run_all() {
     VORDERGRUND_LAEUFT.store(true, Ordering::Relaxed);
     let mut gemeldet = false;
     loop {
+        TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
         reap_orphans();
         let ran = match run_one() {
             None => break,
@@ -2005,6 +2009,12 @@ pub fn on_timer(f: &mut TrapFrame) {
     }
     crate::syscall::poll_input();
     if INTERRUPT.load(Ordering::Relaxed) {
+        switch_out(f, None);
+    }
+    // core 0 turns its loop (`run_all`: end of the session, `waechter`, the switches) also while one computing
+    // thread has the core to itself; found with a session whose PID 1 died beside such a thread
+    if cpu == 0 && (INIT_WEG.load(Ordering::Relaxed) || crate::arch::uptime_ms().saturating_sub(TURN.load(Ordering::Relaxed)) >= TURN_MS) {
+        TURN.store(crate::arch::uptime_ms(), Ordering::Relaxed);
         switch_out(f, None);
     }
     if others > 0 {
