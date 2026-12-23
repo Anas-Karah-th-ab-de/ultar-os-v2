@@ -1007,14 +1007,20 @@ impl UsbDisk {
         Err(last)
     }
 
-    /// REQUEST SENSE: (sense key, additional sense code); (0xff, 0xff) when the device gives none.
+    /// REQUEST SENSE: (sense key, additional sense code); (0xff, 0xff) when the device gives none. The data
+    /// part of the buffer is as before afterwards: a refused write is tried again from it.
     fn sense(&mut self, hc: &mut Hc) -> (u8, u8) {
-        if !self.scsi_once(hc, &[3, 0, 0, 0, 18, 0], 18, true).is_ok_and(|n| n >= 14) {
-            return (0xff, 0xff);
+        let mut kept = [0u8; 18];
+        // SAFETY: the first 18 bytes of the disk's own 68-KiB DMA buffer; no transfer is under way.
+        unsafe { core::ptr::copy_nonoverlapping(self.buf as *const u8, kept.as_mut_ptr(), kept.len()) };
+        let r = self.scsi_once(hc, &[3, 0, 0, 0, 18, 0], 18, true);
+        let mut reply = [0u8; 18];
+        // SAFETY: as above; the transfer has ended.
+        unsafe {
+            core::ptr::copy_nonoverlapping(self.buf as *const u8, reply.as_mut_ptr(), reply.len());
+            core::ptr::copy_nonoverlapping(kept.as_ptr(), self.buf as *mut u8, kept.len());
         }
-        // SAFETY: at least 14 bytes of the reply lie at the start of the disk's own DMA buffer.
-        let b = unsafe { core::slice::from_raw_parts(self.buf as *const u8, 14) };
-        (b[2] & 15, b[12])
+        if r.is_ok_and(|n| n >= 14) { (reply[2] & 15, reply[12]) } else { (0xff, 0xff) }
     }
 
     /// One SCSI command: CBW → Daten (im Puffer) → CSW
