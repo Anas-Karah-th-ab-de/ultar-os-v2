@@ -92,13 +92,13 @@ fn say(line: &str) {
 
 fn failure(lang: Lang, error: &BusError) -> ExitCode {
     match error {
-        BusError::Remote(ErrorCode::PermissionDenied) => say(text(lang, Msg::NotPermitted)),
+        BusError::Remote(ErrorCode::PermissionDenied) => say(&text(lang, Msg::NotPermitted)),
         BusError::Remote(ErrorCode::Service(ERROR_UNKNOWN_SERVICE)) => {
-            say(text(lang, Msg::UnknownService))
+            say(&text(lang, Msg::UnknownService))
         }
-        BusError::Remote(ErrorCode::Service(ERROR_ALREADY)) => say(text(lang, Msg::Already)),
+        BusError::Remote(ErrorCode::Service(ERROR_ALREADY)) => say(&text(lang, Msg::Already)),
         BusError::Remote(ErrorCode::Service(ERROR_SHUTTING_DOWN)) => {
-            say(text(lang, Msg::ShuttingDown))
+            say(&text(lang, Msg::ShuttingDown))
         }
         other => say(&format!("{} {other}", text(lang, Msg::BusFailed))),
     }
@@ -167,7 +167,7 @@ fn main() -> ExitCode {
     match parse(&words) {
         Some(args) => run(&args, lang),
         None => {
-            say(text(lang, Msg::BadArguments));
+            say(&text(lang, Msg::BadArguments));
             say(&format!("{}\n  {UINIT_SYNOPSIS}", text(lang, Msg::Usage)));
             ExitCode::from(2)
         }

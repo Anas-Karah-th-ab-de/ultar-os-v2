@@ -20,6 +20,7 @@ use ultar_bus::messages::net::NetState;
 use ultar_bus::messages::settings::{
     Changed, Get, ListRequest, PanelInfo, PendingResolved, Set, SettingValue,
 };
+use ultar_bus::messages::launcher::LocalesChanged;
 use ultar_bus::{BusError, Call, Client, ErrorCode, TypedSubscription};
 
 /// How long a call may take before the app reports it failed.
@@ -65,6 +66,7 @@ pub struct BusSettings {
     client: Client,
     changed: Option<TypedSubscription<Changed>>,
     resolved: Option<TypedSubscription<PendingResolved>>,
+    locales: Option<TypedSubscription<LocalesChanged>>,
     security: Retained<ultar_bus::messages::security::SecurityFacts>,
 }
 
@@ -80,6 +82,7 @@ impl BusSettings {
         BusSettings {
             changed: client.subscribe::<Changed>().ok(),
             resolved: client.subscribe::<PendingResolved>().ok(),
+            locales: client.subscribe::<LocalesChanged>().ok(),
             security: Retained::new(&client),
             client,
         }
@@ -95,6 +98,16 @@ impl SettingsPort for BusSettings {
             }
         }
         if let Some(sub) = &self.resolved {
+            while let Ok(Some(_)) = sub.try_recv() {
+                any = true;
+            }
+        }
+        any
+    }
+
+    fn locales_changed(&mut self) -> bool {
+        let mut any = false;
+        if let Some(sub) = &self.locales {
             while let Ok(Some(_)) = sub.try_recv() {
                 any = true;
             }
