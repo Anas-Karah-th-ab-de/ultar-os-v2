@@ -6,14 +6,14 @@
 # RTL8169 by its line interrupt). When the process ends the kernel resets the card and init starts it again.
 # QEMU has no model of this card: proven by host tests only, not on a card yet.
 #
-# Its own user (871), the one right device_handle, only Realtek network cards (10ec:ffff = every network
-# controller of the vendor the kernel leaves to user mode); no bus, no folder, no socket.
+# Its own user (871), the one right device_handle, only the cards of its family (10ec:fff8 = RTL8168/8111,
+# RTL8169, RTL8101, svcdev/pci/familien.rs) and of these only what the kernel leaves to user mode; no bus, no folder, no socket.
 exec = "/usr/bin/ultar-netztreiber"
 args = ["--rtl8168"]
 user = 871
 # right device_handle: binds one card of its window through /dev/ultar/pci (svcdev/pci.rs)
 rights = ["device_handle"]
-geraete = ["10ec:ffff"]
+geraete = ["10ec:fff8"]
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)

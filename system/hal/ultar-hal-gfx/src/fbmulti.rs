@@ -136,10 +136,13 @@ impl Display for FbMulti {
         self.with(id, |s| s.set_rotation(OWN, rotation))
     }
 
-    /// The screens after `fb0` that came, went or changed size since the last call.
+    /// The screens that came, went or changed size since the last call (`fb0` never goes).
     fn poll_events(&self) -> HalResult<Vec<DisplayEvent>> {
         let mut g = self.screens.lock().map_err(|_| HalError::Busy)?;
         let mut events = Vec::new();
+        if let Some(Some(first)) = g.first() {
+            events.extend(change(0, true, true, !first.refresh()));
+        }
         for (i, slot) in g.iter_mut().enumerate().skip(1) {
             events.extend(Self::look(slot, i));
         }

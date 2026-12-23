@@ -20,7 +20,8 @@ and prints one verdict line, `DESKTOP: ALLES OK` or `DESKTOP: FEHLER <step>`.
 
 Environment: SMP (2), MEM (1536), WAIT (seconds for the driver, 600), COMMAND (driver line),
 AFTER (text the driver line prints when the machine may stop; AFTER_WAIT seconds, 600),
-MACHINE (q35), DEV (virtio-blk-pci), NIC (virtio-net-pci), VGA (std).
+MACHINE (q35), DEV (virtio-blk-pci), NIC (virtio-net-pci), VGA (std; none: a computer without a screen - the
+screenshots are then the kernel's stand-in behind /dev/fb0, read from the guest's memory).
 Screenshots: <shot-prefix>-desktop.ppm, -locked.ppm, -wrong.ppm, -unlocked.ppm."""
 import os, re, select, socket, subprocess, sys, time
 
@@ -84,7 +85,30 @@ def monitor(command):
     s.close()
 
 
+# VGA=none: where the stand-in picture lies in the guest's memory (address, width, height, bytes per line)
+stand_in = None
+
+
+def shot_stand_in(name):
+    base, width, height, line = stand_in
+    raw = f"{prefix}-{name}.raw"
+    monitor(f"pmemsave {base:#x} {line * height} {raw}")
+    time.sleep(2)
+    data = open(raw, "rb").read() if os.path.exists(raw) else b""
+    if len(data) < line * height:
+        return None
+    os.remove(raw)
+    rgb = bytearray(width * height * 3)
+    pixels = b"".join(data[y * line:y * line + width * 4] for y in range(height))
+    rgb[0::3], rgb[1::3], rgb[2::3] = pixels[2::4], pixels[1::4], pixels[0::4]
+    with open(f"{prefix}-{name}.ppm", "wb") as f:
+        f.write(b"P6\n%d %d\n255\n" % (width, height) + rgb)
+    return width, height, bytes(rgb)
+
+
 def shot(name):
+    if stand_in:
+        return shot_stand_in(name)
     path = f"{prefix}-{name}.ppm"
     monitor(f"screendump {path}")
     time.sleep(2)
@@ -163,7 +187,15 @@ def keys(names):
 
 verdict = "DESKTOP: FEHLER no shell prompt"
 try:
-    if read_until(PROMPT, 120) is not None:
+    ready = read_until(PROMPT, 120) is not None
+    if ready and os.environ.get("VGA") == "none":
+        p.stdin.write(b"/bin/ersatzbild adresse\r")
+        p.stdin.flush()
+        m = read_until(rb"ERSATZBILD-ADRESSE 0x([0-9a-f]+) (\d+) (\d+) (\d+)", 30)
+        ready = m is not None and read_until(PROMPT, 30) is not None
+        stand_in = m and (int(m[1], 16), int(m[2]), int(m[3]), int(m[4]))
+        print(f"\nno screen: stand-in {stand_in}")
+    if ready:
         log = b""
         command = os.environ.get("COMMAND", "/bin/desktoptest --bin /bin --work /tmp/dt --group-root /sys/fs/cgroup --hold 900")
         p.stdin.write(command.encode() + b"\r")

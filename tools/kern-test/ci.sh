@@ -715,6 +715,8 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/launcher-e2e.sh || gate_failed
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users;
 # locked with Super+L and unlocked with the test password through the virtual keyboard (DESKTOP: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh || gate_failed
+# a computer without a screen: the kernel's stand-in, a screen that comes later, the whole session (3.26)
+SITZUNG=1 IMG=out/ultar-kern-esp.img bash tools/kern-test/ohne-bildschirm.sh || gate_failed
 # Every system app of the image through the launcher onto the screen (APPS: ALLES OK); APPS_E2E=0 skips it.
 if [ "${APPS_E2E:-1}" = 0 ]; then
   echo "skip  APPS (APPS_E2E=0)"

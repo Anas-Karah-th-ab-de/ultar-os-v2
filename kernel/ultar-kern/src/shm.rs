@@ -82,6 +82,9 @@ pub fn mmap(addr: u64, len: u64, prot: u64, flags: u64, fd: i64, off: u64) -> Op
         },
         Source::Fb(..) if !shared => return Some(-ENODEV),
         Source::Fb(false, _) if write => return Some(-EACCES),
+        // the stand-in for a missing screen gives way to the first real one; a mapping would hold it.
+        // Programs write into the descriptor then, as where the GPU cannot copy
+        Source::Fb(_, 0) if crate::grafik::ersatz_zeigt() => return Some(-ENODEV),
         Source::Fb(_, i) => Backing::framebuffer(i, off),
     };
     // a read-only, executable mapping of the process's own memory object (a JIT's code heap): the

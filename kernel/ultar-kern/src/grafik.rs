@@ -2,7 +2,7 @@
 //!
 //! | Geräteart            | Anzeige-Treiber                                                              |
 //! |----------------------|------------------------------------------------------------------------------|
-//! | PC, Laptop, Server   | `gop` (Bildspeicher der UEFI-Firmware, immer da) · `gen-bochs-vga` (VMs, Modi umschaltbar) · `virtio-gpu` (VMs, Modi umschaltbar) · Intel-Xe-Anzeige (Bauplan) |
+//! | PC, Laptop, Server   | `gop` (Bildspeicher der UEFI-Firmware) · `ohne-bildschirm` (Ersatz im Speicher, wenn nichts angeschlossen ist) · `gen-bochs-vga` (VMs, Modi umschaltbar) · `virtio-gpu` (VMs, Modi umschaltbar) · Intel-Xe-Anzeige (Bauplan) |
 //! | Handy, Tablet (K8)   | Anzeige-Controller des Herstellers (Exynos DECON, Qualcomm MDSS …) – gleiche Schnittstelle |
 //!
 //! Konsole, Startseite und `/dev/fb0` lesen den Bildspeicher über `console::framebuffer()`; wechselt die
@@ -76,6 +76,118 @@ pub fn init_gop(fb: Option<Framebuffer>) {
     }
 }
 
+/// Name der Ersatzanzeige.
+pub const ERSATZ: &str = "ohne-bildschirm";
+/// Ihre Größe (die nächste, wenn der Speicher für die davor nicht reicht).
+const ERSATZ_GROESSEN: [(u32, u32); 3] = [(1920, 1080), (1280, 800), (1024, 768)];
+/// Ihr Bildspeicher (0: keine). Er wird nie freigegeben: ein Bildschirmfoto kann ihn beim Umschalten noch lesen.
+static ERSATZ_BASIS: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+
+/// Ersatzanzeige (OFFEN-PLAN 3.26): ein Bildspeicher fester Größe im Arbeitsspeicher, wenn beim Start kein
+/// Bildschirm da ist. Ohne ihn gab es kein `/dev/fb0`, der Compositor endete und mit ihm jede App.
+struct Ersatz {
+    fb: Framebuffer,
+}
+
+impl Anzeige for Ersatz {
+    fn name(&self) -> &'static str {
+        ERSATZ
+    }
+    fn herkunft(&self) -> &'static str {
+        "hand"
+    }
+    fn modi(&self) -> Vec<(u32, u32)> {
+        alloc::vec![(self.fb.width, self.fb.height)]
+    }
+    fn setzen(&mut self, w: u32, h: u32) -> Result<Framebuffer, String> {
+        if (w, h) == (self.fb.width, self.fb.height) {
+            Ok(self.fb)
+        } else {
+            Err(format!("kein Bildschirm angeschlossen: die Ersatzanzeige hat nur {}x{}", self.fb.width, self.fb.height))
+        }
+    }
+}
+
+/// Nach dem Binden der Treiber: hat weder die Firmware noch ein Treiber ein Bild, die Ersatzanzeige einrichten.
+pub fn ersatz_einrichten() {
+    if crate::console::framebuffer().is_some() {
+        return;
+    }
+    for (w, h) in ERSATZ_GROESSEN {
+        let bytes = w as usize * h as usize * 4;
+        let Some(base) = crate::mem::alloc_pages(bytes.div_ceil(4096)) else { continue };
+        let fb = Framebuffer { base, width: w, height: h, stride: w, bgr: true };
+        ERSATZ_BASIS.store(base, core::sync::atomic::Ordering::SeqCst);
+        ANZEIGEN.lock().push(Box::new(Ersatz { fb }));
+        crate::console::screen_init(Some(fb));
+        crate::kprintln!("[anzeige] kein Bildschirm: Ersatzanzeige {w}x{h} im Speicher (/dev/fb0), bis einer da ist");
+        return;
+    }
+    crate::kprintln!("[anzeige] kein Bildschirm und kein Speicher fuer die Ersatzanzeige");
+}
+
+/// Zeigt `/dev/fb0` gerade auf die Ersatzanzeige?
+pub fn ersatz_zeigt() -> bool {
+    let base = ERSATZ_BASIS.load(core::sync::atomic::Ordering::SeqCst);
+    base != 0 && crate::console::framebuffer().is_some_and(|f| f.base == base)
+}
+
+/// Darf ein Treiber, der jetzt einen Bildschirm bekommt, `/dev/fb0` nicht übernehmen? Nicht unter einem Programm, das
+/// auf den bisherigen Bildschirm zeichnet; die Ersatzanzeige sieht niemand, sie weicht (`umschalten`).
+pub fn belegt() -> bool {
+    crate::memfd::fb_mapped(0) || crate::eingabe::fb_offen() && !ersatz_zeigt()
+}
+
+/// Mit welcher Größe ein Treiber mit den Auflösungen `modi` beginnt: mit der der Ersatzanzeige, solange die
+/// gilt und der Bildschirm sie kann – dann merken Programme vom Wechsel nichts –, sonst mit `wunsch`.
+pub fn erste_groesse(modi: &[(u32, u32)], wunsch: (u32, u32)) -> (u32, u32) {
+    match crate::console::framebuffer() {
+        Some(f) if ersatz_zeigt() && modi.contains(&(f.width, f.height)) => (f.width, f.height),
+        _ => wunsch,
+    }
+}
+
+/// Der Treiber `name` hat einen Bildschirm selbst eingeschaltet (`fb`), während die Ersatzanzeige galt: er wird
+/// die aktive Anzeige, Konsole und `/dev/fb0` gehen auf ihn über. `false`: ein Programm hat den Speicher abgebildet.
+pub fn ersatz_abloesen(name: &str, fb: Framebuffer) -> bool {
+    if !ersatz_zeigt() || crate::memfd::fb_mapped(0) {
+        return false;
+    }
+    {
+        let mut g = ANZEIGEN.lock();
+        if let Some(i) = g.iter().position(|a| a.name() == name) {
+            let a = g.remove(i);
+            g.push(a);
+        }
+    }
+    bild_wechseln(fb);
+    true
+}
+
+/// Konsole und `/dev/fb0` auf `fb` umstellen. Kommt das Bild von der Ersatzanzeige, zeichnet meist ein
+/// Programm: bei gleicher Größe geht sein Bild mit, und ein Ereignis sagt ihm, dass es nachsehen soll.
+fn bild_wechseln(fb: Framebuffer) {
+    let vorher = crate::console::framebuffer().filter(|_| ersatz_zeigt());
+    crate::console::screen_init(Some(fb));
+    let Some(alt) = vorher else { return };
+    if crate::eingabe::fb_offen() && (alt.width, alt.height) == (fb.width, fb.height) && alt.bgr == fb.bgr {
+        for y in 0..alt.height as usize {
+            // SAFETY: both are framebuffers of the display layer (identity-mapped, `stride * height` pixels of
+            // four bytes); row `y` < height and `width` <= stride of each, and they are different memory.
+            unsafe {
+                let from = (alt.base as *const u32).add(y * alt.stride as usize);
+                let to = (fb.base as *mut u32).add(y * fb.stride as usize);
+                core::ptr::copy_nonoverlapping(from, to, alt.width as usize);
+            }
+        }
+    }
+    crate::kprintln!("[anzeige] Bildschirm da: {}x{} loest die Ersatzanzeige ab", fb.width, fb.height);
+    crate::heap::kernel(|| {
+        let vars = [("DEVNAME", String::from("fb0")), ("MAJOR", String::from("29")), ("MINOR", String::from("0"))];
+        crate::devices::events::emit("change", "/devices/virtual/graphics/fb0", "graphics", &vars);
+    });
+}
+
 /// Eigener Anzeigetreiber meldet sich an; er übernimmt das Umschalten (die Firmware-Anzeige bleibt als Rückfall)
 pub fn anmelden(a: Box<dyn Anzeige>) {
     crate::kprintln!("[anzeige] {} ({}): {} Auflösungen", a.name(), a.herkunft(), a.modi().len());
@@ -89,7 +201,7 @@ pub fn aktiv() -> Option<&'static str> {
 
 /// Auflösung wechseln (über den aktiven Treiber), Konsole neu aufbauen
 pub fn modus(w: u32, h: u32) -> Result<Framebuffer, String> {
-    if crate::eingabe::fb_offen() {
+    if crate::eingabe::fb_offen() && !ersatz_zeigt() {
         return Err("eine Oberfläche benutzt gerade den Bildschirm".into());
     }
     umschalten(w, h, 0)
@@ -111,7 +223,7 @@ fn umschalten(w: u32, h: u32, mhz: u32) -> Result<Framebuffer, String> {
     if crate::console::framebuffer().is_some_and(|f| f.base == fb.base && f.width == fb.width) {
         return Ok(fb);
     }
-    crate::console::screen_init(Some(fb));
+    bild_wechseln(fb);
     if let Some(a) = ANZEIGEN.lock().last_mut() {
         a.umgeschaltet();
     }

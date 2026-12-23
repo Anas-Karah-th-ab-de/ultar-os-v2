@@ -9,6 +9,9 @@
   angriff.py synrst  <ziel> <iface> N <port>  N halboffene Verbindungen der eigenen Adresse, je mit RST beendet
   angriff.py halbfin <ziel> <iface> N <port>  N halboffene Verbindungen, je Daten und FIN mit falscher Bestätigung
   angriff.py absender <ziel> <iface> <port>   Datagramme mit unmöglichem Absender und Bruchstücke an einen UDP-Port
+  angriff.py summen  <ziel> <iface> <tcp> <udp>  SYN und Datagramme mit richtiger, falscher und ohne Prüfsumme
+  angriff.py stau    <ziel> <iface> <port>  20 Verbindungen und 10 halboffene an einen Dienst, der nie annimmt und schließt
+  angriff.py verbund <ziel>             Verbindung an TCP 47801 und Datagramme an UDP 47800 (Ports des alten Verbunds)
   angriff.py hallo   <ziel> <port>      echter Verbindungsversuch (erwartet „hallo“)
 Ausgabe als eine JSON-Zeile."""
 import json, os, random, select, socket, struct, sys, time
@@ -209,6 +212,67 @@ def absender(ziel, iface, port):
                 s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, 17, len(seg), frag=frag) + seg); n += 1
     return {"gesendet": n}
 
+def summen(ziel, iface, tport, uport):
+    # Prüfsummen (OFFEN-PLAN 7.33 b): auf ein SYN mit falscher Summe darf keine SYN-ACK kommen, auf dasselbe mit
+    # richtiger schon; Datagramme nennen im Inhalt, ob sie ankommen dürfen – der Gast schreibt, was ankam
+    s = roh(iface); me = mac_von(iface); zm = ziel_mac(ziel); src = eigene_ip(iface)
+    def senden(proto, seg):
+        s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, proto, len(seg)) + seg)
+    # (der Sendesocket hat kein Protokoll und empfängt nichts)
+    e = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)); e.bind((iface, 3))
+    def syn_ack(sp, dauer):
+        ende = time.time() + dauer
+        while time.time() < ende:
+            if select.select([e], [], [], 0.1)[0]:
+                f = e.recv(2048)
+                if f[12:14] == b"\x08\x00" and f[23] == 6 and f[26:30] == socket.inet_aton(ziel) and struct.unpack("!HH", f[34:38]) == (tport, sp) and f[47] == 0x12:
+                    return True
+        return False
+    def dgram(text, summe=None, laenge=None):
+        d = struct.pack("!HHHH", 30000, uport, laenge or 8 + len(text), 0) + text
+        c = csum(socket.inet_aton(src) + socket.inet_aton(ziel) + struct.pack("!BBH", 0, 17, len(d)) + d) or 0xFFFF
+        return d[:6] + struct.pack("!H", c if summe is None else summe(c)) + d[8:]
+    erg = {}
+    for i, (name, dreh) in enumerate((("falsch", 0x0100), ("null", None), ("richtig", 0))):
+        seg = tcp_seg(src, ziel, 31000 + i, tport, random.getrandbits(32), 0, 0x02)
+        alt = struct.unpack("!H", seg[16:18])[0]
+        senden(6, seg[:16] + struct.pack("!H", 0 if dreh is None else alt ^ dreh) + seg[18:])
+        erg["syn_" + name] = syn_ack(31000 + i, 2)
+    senden(17, dgram(b"falsch-summe", lambda c: c ^ 0x0100))
+    senden(17, dgram(b"falsch-ffff", lambda c: 0xFFFF if c != 0xFFFF else 1))
+    senden(17, dgram(b"falsch-laenge", lambda c: 0, 300))
+    kaputt = bytearray(dgram(b"falsch-inhaXt")); kaputt[-2] ^= 0x20   # unterwegs verändert
+    senden(17, bytes(kaputt))
+    senden(17, dgram(b"richtig"))
+    senden(17, dgram(b"ohne", lambda c: 0))
+    return erg
+
+def stau(ziel, iface, port):
+    # der Dienst nimmt nichts an und schließt seinen Lauscher (OFFEN-PLAN 7.33 c): jede wartende Verbindung muss
+    # mit RST enden, statt bis zum Zeitablauf der Gegenstelle offen zu bleiben
+    cs = [socket.create_connection((ziel, port), timeout=5) for _ in range(20)]
+    s = roh(iface); me = mac_von(iface); zm = ziel_mac(ziel); netz = ".".join(ziel.split(".")[:3])
+    for k in range(10):
+        src = "%s.%d" % (netz, 100 + k)
+        seg = tcp_seg(src, ziel, 33000 + k, port, random.getrandbits(32), 0, 0x02)
+        s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, 6, len(seg)) + seg)
+    ende, zurueck = time.time() + 15, 0
+    for c in cs:
+        c.settimeout(max(0.1, ende - time.time()))
+        try:
+            c.recv(1)
+        except ConnectionResetError:
+            zurueck += 1
+        except OSError:
+            pass
+    return {"verbunden": len(cs), "zurueckgesetzt": zurueck}
+
+def verbund(ziel):
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for _ in range(3):
+        u.sendto(b"probe", (ziel, 47800)); time.sleep(0.1)
+    return hallo(ziel, 47801)
+
 def hallo(ziel, port, versuche=1):
     t = time.time(); letzt = ""
     for _ in range(versuche):
@@ -243,5 +307,7 @@ if __name__ == "__main__":
          "synflut": lambda: synflut(a[1], a[2], int(a[3]), int(a[4])), "hallo": lambda: hallo(a[1], int(a[2]), int(a[3]) if len(a) > 3 else 1),
          "rstflut": lambda: rstflut(a[1], a[2], int(a[3]), int(a[4])),
          "halbfin": lambda: halbfin(a[1], a[2], int(a[3]), int(a[4])), "absender": lambda: absender(a[1], a[2], int(a[3])),
+         "summen": lambda: summen(a[1], a[2], int(a[3]), int(a[4])),
+         "verbund": lambda: verbund(a[1]), "stau": lambda: stau(a[1], a[2], int(a[3])),
          "synrst": lambda: synrst(a[1], a[2], int(a[3]), int(a[4]))}[a[0]]
     print(json.dumps(f()))
