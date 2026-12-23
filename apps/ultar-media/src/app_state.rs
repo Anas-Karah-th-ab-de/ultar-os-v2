@@ -1,6 +1,13 @@
 //! Parts of the window's state of the boards MediaVideo and MediaMusic: the play list, the
 //! system's picker for a subtitle file, the volume and full screen.
 
+use crate::files::SubTrack;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{channel, Receiver, TryRecvError};
+use std::sync::Arc;
+use ultar_place::Place;
+use ultar_playback::source::Source;
+
 /// The play list the window follows (board MediaMusic).
 #[derive(Default)]
 pub(crate) struct Listing {
@@ -10,10 +17,68 @@ pub(crate) struct Listing {
     pub(crate) saved: Vec<String>,
     /// The saved list followed (`None`: the folder).
     pub(crate) chosen: Option<String>,
+    /// The folder the saved list lies in: its entries are read from there, also while a file
+    /// of a folder below it plays.
+    pub(crate) base: Vec<String>,
     /// The list is shown beside the player.
     pub(crate) shown: bool,
     /// The name of the list to save, while it is asked for.
     pub(crate) naming: Option<String>,
+}
+
+impl Listing {
+    /// The entry of the list `place` is: its name, for a saved list with the folders below
+    /// the list's own (`None`: it lies elsewhere).
+    pub(crate) fn entry(&self, place: &Place) -> Option<String> {
+        let below = match &self.chosen {
+            Some(_) => place.folder.strip_prefix(self.base.as_slice())?,
+            None => &[],
+        };
+        let mut parts = below.to_vec();
+        parts.push(place.name.clone());
+        Some(parts.join("/"))
+    }
+
+    /// The place of the entry `name` while `now` plays.
+    pub(crate) fn place(&self, now: &Place, name: &str) -> Place {
+        let folder = match &self.chosen {
+            Some(_) => &self.base,
+            None => &now.folder,
+        };
+        crate::playlist::place_in(folder, name)
+    }
+}
+
+/// The walk through a film for its text tracks, off the window's thread.
+pub(crate) struct Inside {
+    found: Receiver<Vec<SubTrack>>,
+    stop: Arc<AtomicBool>,
+}
+
+impl Inside {
+    /// Looks for the text tracks of the Matroska file `source`.
+    pub(crate) fn look(source: Source) -> Option<Inside> {
+        let (tx, found) = channel();
+        let stop = Arc::new(AtomicBool::new(false));
+        let stopped = stop.clone();
+        let walk = move || {
+            let _ = tx.send(crate::files::inside(&source, &stopped));
+        };
+        let name = "media-subtitles".to_owned();
+        let started = std::thread::Builder::new().name(name).spawn(walk);
+        started.ok().map(|_| Inside { found, stop })
+    }
+
+    /// The tracks once they are there; `Err`: the walk is over without an answer.
+    pub(crate) fn take(&self) -> Result<Vec<SubTrack>, TryRecvError> {
+        self.found.try_recv()
+    }
+}
+
+impl Drop for Inside {
+    fn drop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+    }
 }
 
 /// The system's picker for a subtitle file (`None`: no bus) and whether the last file could

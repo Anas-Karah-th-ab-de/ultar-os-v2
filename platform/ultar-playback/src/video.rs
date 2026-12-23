@@ -1,21 +1,20 @@
-//! The pictures of a video file: H.264 in MP4 – samples read with the `mp4` crate (pure
-//! Rust), turned into an Annex B stream (start codes, SPS/PPS in front) and decoded by
-//! OpenH264 – or Motion JPEG in AVI, as the camera records ([`crate::avi`]). Each picture as
-//! `0xXXRRGGBB` rows, larger ones reduced to [`MAX_WIDTH`].
+//! The pictures of a video file: H.264 in MP4 (samples read with the `mp4` crate, pure Rust) or
+//! in Matroska/WebM ([`crate::mkv`]), decoded by OpenH264 ([`crate::h264`]), or Motion JPEG in
+//! AVI, as the camera records ([`crate::avi`]). Each picture as `0xXXRRGGBB` rows, larger ones
+//! reduced to [`MAX_WIDTH`].
 
 use crate::avi::{is_avi, AviVideo};
+use crate::h264::{H264, START};
+use crate::mkv::{is_mkv, MkvVideo};
 use crate::source::{Reader, Source};
 use crate::Picture;
 use mp4::{MediaType, Mp4Reader, TrackType};
-use openh264::decoder::Decoder;
 use openh264::formats::YUVSource;
 use std::io::BufReader;
 use std::time::Duration;
 
 /// Widest picture kept (a wider video is reduced; the page shows it smaller anyway).
 pub const MAX_WIDTH: usize = 1280;
-/// The Annex B start code.
-const START: [u8; 4] = [0, 0, 0, 1];
 
 /// Why the pictures cannot be shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -30,7 +29,7 @@ pub enum VideoError {
     Damaged,
 }
 
-/// The pictures of a video: H.264 of an MP4 file or Motion JPEG of an AVI file.
+/// The pictures of a video: H.264 of an MP4 or Matroska file or Motion JPEG of an AVI file.
 pub struct VideoStream {
     inner: Inner,
     /// Width and height of the video.
@@ -39,11 +38,12 @@ pub struct VideoStream {
 
 enum Inner {
     Mp4(Box<Mp4Video>),
+    Mkv(Box<MkvVideo>),
     Avi(AviVideo),
 }
 
 impl VideoStream {
-    /// The video of the file in `source`: an AVI file by its head, an MP4 file otherwise.
+    /// The video of the file in `source`: AVI and Matroska by their heads, MP4 otherwise.
     pub fn open(source: impl Into<Source>) -> Result<VideoStream, VideoError> {
         let source = source.into();
         if is_avi(&source) {
@@ -51,6 +51,13 @@ impl VideoStream {
             return Ok(VideoStream {
                 size: avi.size,
                 inner: Inner::Avi(avi),
+            });
+        }
+        if is_mkv(&source) {
+            let mkv = MkvVideo::open(&source)?;
+            return Ok(VideoStream {
+                size: mkv.size(),
+                inner: Inner::Mkv(Box::new(mkv)),
             });
         }
         let mp4 = Mp4Video::open(source)?;
@@ -64,6 +71,7 @@ impl VideoStream {
     pub fn duration(&self) -> Option<Duration> {
         match &self.inner {
             Inner::Mp4(v) => v.duration(),
+            Inner::Mkv(v) => v.duration(),
             Inner::Avi(v) => Some(v.duration()).filter(|d| !d.is_zero()),
         }
     }
@@ -73,6 +81,7 @@ impl VideoStream {
     pub(crate) fn sample_at(&self, at: Duration) -> u32 {
         match &self.inner {
             Inner::Mp4(v) => v.sample_at(at),
+            Inner::Mkv(_) => 0,
             Inner::Avi(v) => u32::try_from(v.picture_at(at) + 1).unwrap_or(u32::MAX),
         }
     }
@@ -82,6 +91,7 @@ impl VideoStream {
     pub fn seek(&mut self, to: Duration) {
         match &mut self.inner {
             Inner::Mp4(v) => v.seek(to),
+            Inner::Mkv(v) => v.seek(to),
             Inner::Avi(v) => v.seek(to),
         }
     }
@@ -90,6 +100,7 @@ impl VideoStream {
     pub fn next_picture(&mut self) -> Option<(Duration, Picture)> {
         match &mut self.inner {
             Inner::Mp4(v) => v.next_picture(),
+            Inner::Mkv(v) => v.next_picture(),
             Inner::Avi(v) => v.next_picture(),
         }
     }
@@ -106,12 +117,8 @@ struct Mp4Video {
     runs: Vec<(u32, u32)>,
     /// The key pictures (`stss`), ascending; `None`: every sample is one.
     keys: Option<Vec<u32>>,
-    /// `false` until the decoder got the parameter sets.
-    primed: bool,
     duration: Duration,
-    length: usize,
-    header: Vec<u8>,
-    decoder: Decoder,
+    decoder: H264,
     /// Width and height of the video.
     size: (u32, u32),
 }
@@ -158,7 +165,7 @@ impl Mp4Video {
         let size = (u32::from(track.width()), u32::from(track.height()));
         let (runs, keys) = tables(track);
         let duration = track.duration();
-        let decoder = Decoder::new().map_err(|_| VideoError::Decoder)?;
+        let decoder = H264::new(header, length)?;
         Ok(Mp4Video {
             reader,
             track: id,
@@ -167,10 +174,7 @@ impl Mp4Video {
             timescale,
             runs,
             keys,
-            primed: false,
             duration,
-            length,
-            header,
             decoder,
             size,
         })
@@ -209,6 +213,7 @@ impl Mp4Video {
             }
         };
         self.next = key.max(1);
+        self.decoder.restart();
     }
 
     /// The next picture and when it is shown; `None` at the end. Samples the decoder cannot
@@ -222,18 +227,11 @@ impl Mp4Video {
             };
             let shown = sample.start_time as i64 + i64::from(sample.rendering_offset);
             let at = Duration::from_secs_f64(shown.max(0) as f64 / f64::from(self.timescale));
-            let mut annex_b = if self.primed {
-                Vec::new()
-            } else {
-                self.header.clone()
-            };
-            self.primed = true;
-            annex_b.extend(to_annex_b(&sample.bytes, self.length));
-            if let Ok(Some(yuv)) = self.decoder.decode(&annex_b) {
-                return Some((at, picture(&yuv)));
+            if let Some(ready) = self.decoder.feed(at, &sample.bytes) {
+                return Some(ready);
             }
         }
-        None
+        self.decoder.end()
     }
 }
 
@@ -249,25 +247,8 @@ fn tables(track: &mp4::Mp4Track) -> (Vec<(u32, u32)>, Option<Vec<u32>>) {
     (runs, table.stss.as_ref().map(|s| s.entries.clone()))
 }
 
-/// Length-prefixed NAL units (MP4) as an Annex B stream.
-fn to_annex_b(sample: &[u8], length: usize) -> Vec<u8> {
-    let mut out = Vec::with_capacity(sample.len() + 16);
-    let mut rest = sample;
-    while rest.len() > length {
-        let n = rest[..length]
-            .iter()
-            .fold(0usize, |a, b| (a << 8) | usize::from(*b));
-        rest = &rest[length..];
-        let take = n.min(rest.len());
-        out.extend_from_slice(&START);
-        out.extend_from_slice(&rest[..take]);
-        rest = &rest[take..];
-    }
-    out
-}
-
 /// A decoded picture as `0xXXRRGGBB` rows, at most [`MAX_WIDTH`] wide.
-fn picture(yuv: &impl YUVSource) -> Picture {
+pub(crate) fn picture(yuv: &impl YUVSource) -> Picture {
     let (w, h) = yuv.dimensions();
     let mut rgb = vec![0u8; w * h * 3];
     yuv_to_rgb(yuv, &mut rgb, w, h);

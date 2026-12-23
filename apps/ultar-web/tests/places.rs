@@ -7,7 +7,7 @@ mod common;
 use common::*;
 use ultar_ui::event::PointerButton;
 use ultar_ui::tokens::ThemeKind;
-use ultar_ui::ui::A11yNode;
+use ultar_ui::ui::{A11yNode, Role};
 use ultar_ui::widgets::Label;
 use ultar_ui::Lang;
 use ultar_web::app::{Browser, Paths};
@@ -22,7 +22,9 @@ const CTRL_SHIFT: u8 = 3;
 fn rows(b: &mut Browser<TestEngine>) -> Vec<(String, A11yNode)> {
     let tree = b.ui_mut().a11y_tree();
     let tr = b.ui().translator();
-    let parts = tree.into_iter().filter(|n| n.part.is_some());
+    // the rows, not the menu around them
+    let row = |n: &A11yNode| n.part.is_some() && n.role == Role::MenuItem;
+    let parts = tree.into_iter().filter(row);
     parts
         .filter_map(|n| Some((n.name.clone()?.resolve(tr).into_owned(), n)))
         .collect()

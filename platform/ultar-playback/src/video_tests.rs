@@ -1,6 +1,7 @@
 #![allow(clippy::unwrap_used)]
 use super::*;
 use crate::fixtures::mp4_file;
+use crate::h264::to_annex_b;
 use crate::source::Bytes;
 use std::sync::Arc;
 
@@ -49,4 +50,31 @@ fn the_pictures_go_on_where_they_are_moved_to() {
     assert_eq!(times.last(), Some(&Duration::from_millis(760)));
     assert_eq!(v.sample_at(Duration::from_millis(480)), 13);
     assert_eq!(v.sample_at(Duration::from_secs(99)), 20);
+}
+
+/// An MP4 file of x264 with three B pictures in a row and a key picture every 20 (`ffmpeg`,
+/// 50 pictures of 64×48 at 25 a second, each four steps brighter than the one before).
+#[test]
+fn pictures_that_refer_to_later_ones_come_in_the_order_of_showing() {
+    let file = include_bytes!("testdata/bframes.mp4").to_vec();
+    let mut v = VideoStream::open(Bytes(Arc::new(file))).unwrap();
+    let shown: Vec<_> = std::iter::from_fn(|| v.next_picture()).collect();
+    brighter_each(&shown, 0);
+    assert_eq!(shown.len(), 50, "none is lost at the end");
+    // moved: from the key picture before it on
+    v.seek(Duration::from_millis(1000));
+    let shown: Vec<_> = std::iter::from_fn(|| v.next_picture()).collect();
+    brighter_each(&shown, 20);
+    assert_eq!(shown.len(), 30);
+}
+
+/// The pictures of the test files from number `first` on: 40 ms apart, each brighter.
+pub(crate) fn brighter_each(shown: &[(Duration, Picture)], first: u32) {
+    for (i, (at, p)) in (first..).zip(shown) {
+        assert_eq!(at.as_millis(), u128::from(i) * 40, "picture {i}");
+        // luma 20 + 4 n in limited range
+        let want = (f64::from(4 + 4 * i) * 1.164) as i32;
+        let got = i32::from(p.xrgb[(24 * p.width as usize + 32) * 4]);
+        assert!((got - want).abs() <= 6, "picture {i}: {got}, not {want}");
+    }
 }
