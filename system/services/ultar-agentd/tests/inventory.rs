@@ -4,6 +4,8 @@
 //! connected, or whose call the policy refuses, fails here – and a new tool without a line in
 //! [`LINES`] too. Which answers the services give is the matter of the tools' own tests.
 
+mod log_sink;
+
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -250,6 +252,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
     serve(&world, &seen);
     let client = world.client("system.agentd");
     let dir = world.subdir("kept");
+    let log = log_sink::LogSink::new(&world.dir);
     let tools = BusTools {
         client: &client,
         reach: "all".to_owned(),
@@ -260,7 +263,7 @@ fn with_tools(tag: &str, check: impl Fn(&BusTools<'_>, &Seen)) {
         flows: Some(ultar_agentd::flows::Store::open(&dir)),
         memory: Some(ultar_agentd::memory::Book::open(&dir)),
         stop: Arc::new(AtomicBool::new(false)),
-        audit: ultar_agentd::audit::Audit::missing(),
+        audit: ultar_agentd::audit::Audit::to_logd(&log.path),
         undo: None,
     };
     check(&tools, &seen);

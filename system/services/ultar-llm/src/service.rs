@@ -57,6 +57,7 @@ impl Fault {
         }
     }
 
+    #[cfg(any(feature = "llama", feature = "infer"))]
     /// Was beim Laden schiefging: kein Platz für den Kontext, sonst taugt die Datei nicht.
     fn of_load(msg: String) -> Self {
         let reason = if msg.starts_with("Kontext anlegen") {

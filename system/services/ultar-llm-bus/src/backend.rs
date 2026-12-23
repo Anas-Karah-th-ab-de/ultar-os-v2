@@ -251,6 +251,12 @@ fn reason_of(reply: &Value) -> Trouble {
     Trouble::of_word(word)
 }
 
+/// The words of a whole (not streamed) answer; empty when there are none.
+fn content_of(reply: &Value) -> &str {
+    let text = reply["choices"][0]["message"]["content"].as_str();
+    text.unwrap_or_default()
+}
+
 /// Reads the events of an answer until `[DONE]`; `words` gets each piece. An answer that
 /// failed or ended without `[DONE]` is none.
 fn read_events(reply: &mut Reply, words: &mut dyn FnMut(&str)) -> Result<String, Trouble> {
@@ -404,8 +410,15 @@ impl Backend {
         if status == 200 && events {
             return read_events(&mut reply, words);
         }
-        // a refusal comes as JSON before anything was written
-        reply.json(status).and(Err(Trouble::Other))
+        // a refusal comes as JSON before anything was written; a model service that sends no
+        // streams answers with the whole text
+        let whole = reply.json(status)?;
+        let text = cut(content_of(&whole), MAX_ANSWER);
+        if text.is_empty() {
+            return Err(Trouble::Other);
+        }
+        words(text);
+        Ok(text.to_owned())
     }
 
     /// Lets an installed model that sees pictures answer about `jpeg`; `None` when there is
@@ -424,8 +437,7 @@ impl Backend {
         let body = see_body(&model, system, prompt, jpeg, max_tokens);
         let path = "/v1/chat/completions";
         let reply = self.request("POST", path, &body.to_string(), until)?;
-        let text = reply["choices"][0]["message"]["content"].as_str();
-        let text = cut(text.unwrap_or_default(), MAX_ANSWER);
+        let text = cut(content_of(&reply), MAX_ANSWER);
         (!text.is_empty())
             .then(|| text.to_owned())
             .ok_or(Trouble::Other)

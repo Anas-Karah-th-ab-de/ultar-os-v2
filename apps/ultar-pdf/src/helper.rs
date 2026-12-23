@@ -90,7 +90,7 @@ fn span(span: &str, pages: usize) -> Option<(usize, usize)> {
     let (first, last) = span.split_once('-').unwrap_or((&span, &span));
     let first: usize = first.trim().parse().ok()?;
     let last: usize = last.trim().parse().ok()?;
-    (first >= 1 && first <= last && last <= pages).then_some((first - 1, last - 1))
+    (first >= 1 && first <= last && last <= pages).then(|| (first - 1, last - 1))
 }
 
 fn copy_text(doc: &PdfDoc, wanted: &str) -> Told {
