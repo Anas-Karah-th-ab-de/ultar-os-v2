@@ -115,7 +115,12 @@ const ASKING: [(&str, &str); 2] = [
 ];
 /// The services behind the apps that show nothing without them (`--dienste`): the drives and the phone
 /// (its modem is `modemdoppel`, tools/phone-e2e).
-const BEHIND: [(&str, &str); 2] = [
+const BEHIND: [(&str, &str); 3] = [
+    // who is in front: the drives are that person's
+    (
+        "sessiond",
+        include_str!("../../../../rootfs/etc/ultar/services/sessiond.toml"),
+    ),
     (
         "volumed",
         include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
@@ -130,6 +135,7 @@ const BEHIND: [(&str, &str); 2] = [
 const ADMIN: (&str, &str) = ("tester", "739104826153");
 /// The user the authentication service runs as.
 const AUTHD_UID: u32 = 813;
+const SESSIOND_UID: u32 = 820;
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (
@@ -333,6 +339,20 @@ impl Run {
             return Err(format!("authd passwd ended {status}"));
         }
         own_tree(&dir, AUTHD_UID).map_err(|e| format!("auth {e}"))
+    }
+
+    /// The session service finds the administrator signed in, as after a restart of the service
+    /// (this run has no lock screen that reports a sign-in).
+    fn signed_in(&self) -> Result<(), String> {
+        let dir = Path::new(RUN).join("session");
+        std::fs::create_dir_all(&dir).map_err(|e| format!("session {e}"))?;
+        let mut sessions = ultar_sessiond::sessions::Sessions::default();
+        sessions
+            .sign_in(ADMIN.0)
+            .map_err(|e| format!("session {e}"))?;
+        ultar_svckit::store::save(&dir.join("sessions"), &sessions)
+            .map_err(|e| format!("session {e}"))?;
+        own_tree(&dir, SESSIOND_UID).map_err(|e| format!("session {e}"))
     }
 
     /// The ids of `apps.txt`, in order.
@@ -636,6 +656,9 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
     }
     if run.asks() {
         run.administrator()?;
+    }
+    if run.behind {
+        run.signed_in()?;
     }
     let init = Command::new(run.bin.join("ultar-init"))
         .arg("--config")

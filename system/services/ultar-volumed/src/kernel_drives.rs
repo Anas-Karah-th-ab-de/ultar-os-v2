@@ -1,0 +1,128 @@
+//! The drives the Ultar kernel mounts itself below `/media` (`docs/integration/kernel-fat-schreiben.md`):
+//! ejecting one takes the mount away (everything is on the medium, `Busy` while a file on it is
+//! open), `volumes.mount` brings it back while it is still put in (OFFEN-PLAN 9.9d). Only the drives
+//! the kernel writes – sticks and cards; the disks of other systems beside this one stay.
+
+use crate::service::VolumeService;
+use crate::state::KERN;
+use ultar_bus::messages::volumes::{EjectOutcome, Ejected, MountOutcome};
+use ultar_hal::HalError;
+
+/// A drive of the kernel's that a person ejected.
+pub(crate) struct Taken {
+    /// Who ejected it.
+    owner: String,
+    /// The drive as the state shows it.
+    shown: Ejected,
+}
+
+impl VolumeService {
+    /// `volumes.eject` for a drive of the kernel's; `None`: the id is none of those.
+    pub(crate) fn eject_kernel(&mut self, id: &str) -> Option<EjectOutcome> {
+        let name = id.strip_prefix(KERN)?;
+        let owner = self.user.clone();
+        let shown = self.state().mounted.into_iter().find(|m| m.id == id);
+        let (Some(owner), Some(m)) = (owner, shown.filter(|m| !m.internal)) else {
+            return Some(EjectOutcome::Unknown);
+        };
+        let at = self.root.join("media").join(name);
+        let outcome = match self.drives.unmount(&at) {
+            // a kernel that knows no such call answers without doing it: never "can be pulled out"
+            Ok(()) if self.drives.kernel_mounts().iter().any(|n| n == name) => EjectOutcome::Failed,
+            Ok(()) => {
+                let shown = Ejected {
+                    id: m.id,
+                    name: m.name,
+                    internal: false,
+                    kind: m.kind,
+                };
+                self.taken.insert(name.to_owned(), Taken { owner, shown });
+                EjectOutcome::Done
+            }
+            Err(HalError::Busy) => EjectOutcome::Busy,
+            Err(_) => EjectOutcome::Failed,
+        };
+        Some(outcome)
+    }
+
+    /// `volumes.mount` for a drive of the kernel's; `None`: the id is none of those.
+    pub(crate) fn mount_kernel(&mut self, id: &str) -> Option<MountOutcome> {
+        let name = id.strip_prefix(KERN)?;
+        let mine = self.taken.get(name).map(|t| Some(&t.owner)) == Some(self.user.as_ref());
+        if !mine {
+            return Some(MountOutcome::Unknown);
+        }
+        Some(match self.drives.mount_by_kernel(name) {
+            Ok(()) => {
+                self.taken.remove(name);
+                MountOutcome::Done
+            }
+            // pulled out meanwhile
+            Err(HalError::NotSupported) => {
+                self.taken.remove(name);
+                MountOutcome::Unknown
+            }
+            Err(_) => MountOutcome::Failed,
+        })
+    }
+
+    /// The kernel's drives the person in front ejected.
+    pub(crate) fn taken_drives(&self) -> impl Iterator<Item = Ejected> + '_ {
+        let mine = |t: &&Taken| Some(&t.owner) == self.user.as_ref();
+        self.taken.values().filter(mine).map(|t| t.shown.clone())
+    }
+
+    /// Drives that are mounted again without this service are no longer ejected.
+    pub(crate) fn look_at_taken(&mut self, mounted: &[String]) {
+        self.taken.retain(|name, _| !mounted.contains(name));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ultar_bus::messages::volumes::DriveKind;
+
+    #[test]
+    fn only_the_persons_sticks_are_ejected_and_only_what_was_ejected_is_shown_for_it() {
+        let root = std::env::temp_dir().join(format!("volumed-taken-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("proc")).unwrap();
+        std::fs::create_dir_all(root.join("media/usb0-0")).unwrap();
+        let table = "ultar /media/usb0-0 vfat rw 0 0\nultar /media/nvme0-2048 ntfs ro 0 0\n";
+        std::fs::write(root.join("proc/mounts"), table).unwrap();
+        let mut s = VolumeService::new(root.clone(), "/run/ultar/media".into());
+        assert_eq!(s.eject_kernel("sdz1"), None, "not the kernel's");
+        assert_eq!(s.eject_kernel("kern:usb0-0"), Some(EjectOutcome::Unknown), "nobody");
+        s.user = Some("amal".into());
+        for id in ["kern:nvme0-2048", "kern:usb9-0", "kern:../usb0-0", "kern:"] {
+            assert_eq!(s.eject_kernel(id), Some(EjectOutcome::Unknown), "{id}");
+            assert_eq!(s.mount_kernel(id), Some(MountOutcome::Unknown), "{id}");
+        }
+        // nothing is mounted at that place here: refused, and never said to be ejected
+        assert_eq!(s.eject_kernel("kern:usb0-0"), Some(EjectOutcome::Failed));
+        let state = s.state();
+        assert_eq!((state.mounted.len(), state.ejected.len()), (2, 0));
+
+        // as after an ejection
+        std::fs::write(root.join("proc/mounts"), "").unwrap();
+        let shown = Ejected {
+            id: "kern:usb0-0".into(),
+            name: "usb0-0".into(),
+            internal: false,
+            kind: DriveKind::Usb,
+        };
+        let taken = Taken {
+            owner: "amal".into(),
+            shown: shown.clone(),
+        };
+        s.taken.insert("usb0-0".into(), taken);
+        assert_eq!(s.state().ejected, [shown]);
+        s.user = Some("omar".into());
+        assert!(s.state().ejected.is_empty(), "another person");
+        assert_eq!(s.mount_kernel("kern:usb0-0"), Some(MountOutcome::Unknown));
+        s.look_at_taken(&["usb0-0".to_owned()]);
+        s.user = Some("amal".into());
+        assert!(s.state().ejected.is_empty(), "mounted again");
+        std::fs::remove_dir_all(&root).unwrap();
+    }
+}

@@ -10,8 +10,11 @@ use crate::service::{space_of, VolumeService};
 
 /// The id of a drive the Ultar kernel mounted itself as `/media/<name>`.
 pub(crate) fn kern_id(name: &str) -> String {
-    format!("kern:{name}")
+    format!("{KERN}{name}")
 }
+
+/// What such an id begins with.
+pub(crate) const KERN: &str = "kern:";
 
 impl VolumeService {
     /// The drives mounted for the person in front.
@@ -87,6 +90,7 @@ impl VolumeService {
                 internal: m.volume.fixed,
                 kind: kind(Medium::of_linux(&m.volume.device, m.volume.fixed)),
             })
+            .chain(self.taken_drives())
             .collect()
     }
 }

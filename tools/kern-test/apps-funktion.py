@@ -48,7 +48,7 @@ vmin.QCODE.update({":": "shift+semicolon", "_": "shift+minus"})
 PROMPT = rb"ultar-kern[^\n>]*> "
 WORK = "/data/at"
 AREAS = WORK + "/data/areas"
-DANGER = vmin._dark("danger")[0]
+DANGER, ACCENT = vmin._dark("danger", "accent")
 MARK = "Ultar 4711"  # what the test writes
 ONLY = os.environ.get("APPS_ONLY", "").split()
 
@@ -188,6 +188,21 @@ class Machine(vmin.Vm):
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
+
+    def click_filled(self, name, colour):
+        """The widest area filled with `colour`: a main button (tesseract does not always read its dark word)."""
+        s, best = self.shot(name), (0, 0, 0)
+        for y in range(0, s.h, 2):
+            row, begin = s.px[y * s.w * 3:(y + 1) * s.w * 3], None
+            for x in range(0, s.w + 2, 2):
+                fits = x < s.w and all(abs(row[x * 3 + k] - colour[k]) <= 8 for k in range(3))
+                if fits and begin is None:
+                    begin = x
+                elif not fits and begin is not None:
+                    best, begin = max(best, (x - begin, begin, y)), None
+        if best[0] < 60:
+            raise Fehler("no filled button")
+        self.click(best[1] + best[0] // 2, best[2] - 10)
 
     def click_danger(self, name):
         """The lowest button in the colour of danger (tesseract does not read its red word)."""
@@ -836,9 +851,9 @@ def phone(m):
     m.start("phone")
     m.says("dienste-telefon", ["Call history"], 20)
     modem(m, "klingeln 0933111222", rb"MODEM: 1 Incoming")
-    m.says("dienste-klingelt", ["Incoming call", "Answer", "Decline"], 20)
+    m.says("dienste-klingelt", ["Incoming call", "Decline"], 20)
     at = len(m.buf)
-    m.click_word("dienste-annehmen", "Answer")
+    m.click_filled("dienste-annehmen", ACCENT)
     m.wait("answering did not reach the modem", lambda: re.search(rb"MODEM: 1 Active", m.buf[at:]), 20)
     m.says("dienste-gespraech", ["0933111222"], 20)
     modem(m, "ende", rb"MODEM: frei")

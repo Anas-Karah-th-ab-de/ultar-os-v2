@@ -5,7 +5,7 @@
 # can be tried. Verdict line: "APPS-FUNKTION: ALLES OK" (one line "FUNKTION <part> <app>: OK …" per app).
 # IMG, APPS_BIN, APPS_ONLY, SHOTS as in apps-e2e.sh (APPS_BIN also holds ultar-settingsd, ultar-taskd and
 # examples/appsprobe, for the parts "laden" and "dienste" also ultar-authd, ultar-sysdialog,
-# ultar-volumed, ultar-calld, upkg-keygen, upkg-sign, examples/catalog-sign and examples/modemdoppel); PARTS: which parts (see apps-funktion.py).
+# ultar-volumed, ultar-calld, ultar-sessiond, upkg-keygen, upkg-sign, examples/catalog-sign and examples/modemdoppel); PARTS: which parts (see apps-funktion.py).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 source tools/vm/system-apps.sh
@@ -14,13 +14,13 @@ IFS='|' read -r -a app_list <<<"$SYSTEM_APPS"
 programs=""
 for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%:*}"; done
 SERVICES="ultar-init ultar-busd ultar-logd ultar-devd-seat ultar-compositor ultar-launcher ultar-settingsd ultar-taskd \
-  ultar-authd ultar-sysdialog ultar-volumed ultar-calld"
+  ultar-authd ultar-sysdialog ultar-volumed ultar-calld ultar-sessiond"
 IMG="${IMG:-}"
 if [ -z "$IMG" ]; then env -u CARGO_TARGET_DIR IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
 if [ -z "${APPS_BIN:-}" ]; then
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-init -p ultar-busd -p ultar-logd -p ultar-devd -p ultar-compositor -p ultar-launcher -p ultar-settingsd \
-    -p ultar-taskd -p ultar-auth -p ultar-desktop -p ultar-pkg -p ultar-volumed -p ultar-call $(for p in $programs; do printf -- '-p %s ' "$p"; done) --features ultar-store/gui --bins
+    -p ultar-taskd -p ultar-auth -p ultar-desktop -p ultar-pkg -p ultar-volumed -p ultar-call -p ultar-sessiond $(for p in $programs; do printf -- '-p %s ' "$p"; done) --features ultar-store/gui --bins
   RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
     -p ultar-launcher -p ultar-catalog -p phone-e2e --example appstest --example appsprobe --example catalog-sign \
     --example modemdoppel

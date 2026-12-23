@@ -52,6 +52,8 @@ pub struct VolumeService {
     /// Drives the person ejected, as they were mounted: not mounted again by a scan until
     /// they are pulled, only by `volumes.mount` ([`crate::remount`]).
     pub(crate) ejected: BTreeMap<String, Mount>,
+    /// The kernel's own drives the person ejected, by the name of their folder below `/media`.
+    pub(crate) taken: BTreeMap<String, crate::kernel_drives::Taken>,
     /// Drives offered with a "Mount" button while automount is off.
     pub(crate) offered: BTreeMap<String, Offer>,
     pub(crate) last: Option<VolumesState>,
@@ -110,6 +112,7 @@ impl VolumeService {
             mounts: BTreeMap::new(),
             failed: Vec::new(),
             ejected: BTreeMap::new(),
+            taken: BTreeMap::new(),
             offered: BTreeMap::new(),
             last: None,
             present: Present::default(),
@@ -233,6 +236,7 @@ impl VolumeService {
         let mut present = self.drives.volumes();
         present.extend(self.drives.fixed_volumes_beside(Some(&self.media)));
         let kernel = self.drives.kernel_mounts();
+        self.look_at_taken(&kernel);
         let ids = present.iter().map(|v| v.device.clone());
         self.present
             .look(ids.chain(kernel.iter().map(|name| kern_id(name))));
@@ -264,6 +268,9 @@ impl VolumeService {
     }
 
     pub(crate) fn eject(&mut self, id: &str) -> EjectOutcome {
+        if let Some(outcome) = self.eject_kernel(id) {
+            return outcome;
+        }
         let Some(m) = self.mounts.get(id) else {
             return EjectOutcome::Unknown;
         };
@@ -330,7 +337,8 @@ impl Service for VolumeService {
         if request.method() == MountCall::METHOD {
             let _ = match request.decode::<MountCall>() {
                 Ok(m) => {
-                    let outcome = self.mount_again(&m.id, bus);
+                    let kernel = self.mount_kernel(&m.id);
+                    let outcome = kernel.unwrap_or_else(|| self.mount_again(&m.id, bus));
                     let sent = request.reply(&MountReply { outcome });
                     self.publish(bus);
                     sent
