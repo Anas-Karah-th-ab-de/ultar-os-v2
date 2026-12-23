@@ -14,7 +14,9 @@ use ultar_desktop::model::desk_files::DeskFile;
 use ultar_desktop::model::places::DeskItem;
 use ultar_desktop::model::services::Call;
 use ultar_desktop::model::Open;
-use ultar_desktop::shell::{icon_item, shortcut_item, Effect, Opening, Outcome, HOME_URI};
+use ultar_desktop::shell::{
+    icon_item, open_menu, shortcut_item, Effect, Opening, Outcome, HOME_URI,
+};
 use ultar_desktop::view::Target;
 use ultar_i18n::Lang;
 use ultar_ui::event::{Event, PointerButton};
