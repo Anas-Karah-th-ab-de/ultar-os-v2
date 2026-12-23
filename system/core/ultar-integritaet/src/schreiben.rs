@@ -353,8 +353,15 @@ impl Integritaet {
             for (j, ct) in ziel.chunks_exact(SEKTOR).enumerate() {
                 let e = &mut marken[(von + j) * EINTRAG..][..EINTRAG];
                 if !leer(e) {
+                    let m = self.k.marke(nr + (von + j) as u64, ct);
                     e.copy_within(..MARKE, MARKE);
-                    e[..MARKE].copy_from_slice(&self.k.marke(nr + (von + j) as u64, ct));
+                    // Rest einer früheren Nutzung der Platte, dessen erste Hälfte leer ist: eine leere vorige
+                    // Marke hieße „nie geschrieben“ ([`Auftrag::war_neu`]), und der zweite Durchgang ließe die
+                    // Daten weg. Eine gültige vorige Fassung gab es hier nicht.
+                    if leer(&e[MARKE..]) {
+                        e[MARKE..].copy_from_slice(&m);
+                    }
+                    e[..MARKE].copy_from_slice(&m);
                 }
             }
         }
