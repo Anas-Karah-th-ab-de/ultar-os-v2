@@ -8,6 +8,8 @@ use crate::{
 };
 
 const JE: usize = JE_GRUPPE as usize;
+/// Sektoren je Gruppe auf der Platte (Daten und Markensektor).
+const JE_ABBILD: usize = GRUPPE as usize;
 /// Gruppen je Fach.
 const JE_FACH: u64 = 512;
 
@@ -127,6 +129,111 @@ const fn leer(e: &[u8]) -> bool {
     true
 }
 
+/// Stelle des Markeneintrags von Sektor `j` der Gruppe `gi` im Fenster.
+const fn eintrag(gi: usize, j: usize) -> usize {
+    (gi * JE_ABBILD + JE) * SEKTOR + j * EINTRAG
+}
+
+/// Was ein Fenster schreibt: die logischen Sektoren `l..bis`; es beginnt mit der Gruppe `g0`.
+#[derive(Clone, Copy)]
+struct Auftrag {
+    l: u64,
+    bis: u64,
+    g0: u64,
+}
+
+impl Auftrag {
+    /// Erster Sektor des Fensters auf der Platte.
+    fn erster(self) -> u64 {
+        1 + self.g0 * GRUPPE
+    }
+
+    /// Gehört Sektor `j` der Gruppe `gi` zu diesem Auftrag?
+    fn gefragt(self, gi: usize, j: usize) -> bool {
+        let s = (self.g0 + gi as u64) * JE_GRUPPE + j as u64;
+        (self.l..self.bis).contains(&s)
+    }
+
+    /// Ein gefragter Sektor ohne Marke: nie geschrieben.
+    fn neu(self, b: &[u8], gi: usize, j: usize) -> bool {
+        self.gefragt(gi, j) && leer(&b[eintrag(gi, j)..][..EINTRAG])
+    }
+
+    /// Nach [`Integritaet::frische_marken`]: frische Sektoren sind die ohne vorige Marke.
+    fn war_neu(self, b: &[u8], gi: usize, j: usize) -> bool {
+        self.gefragt(gi, j) && leer(&b[eintrag(gi, j) + MARKE..][..MARKE])
+    }
+
+    /// Holt das Fenster von der Platte; von einer einzelnen geprüften Gruppe nur den Markensektor.
+    fn lesen<F: AsMut<[Fach]>>(
+        self,
+        p: &mut dyn Platte,
+        buf: &mut [u8],
+        stand: &mut Stand<F>,
+    ) -> Result<(), Fehler> {
+        if buf.len() / (JE_ABBILD * SEKTOR) == 1 && stand.bekannt(self.g0) {
+            return p
+                .lesen(marken_sektor(self.l), &mut buf[JE * SEKTOR..])
+                .map_err(|_| Fehler::Platte);
+        }
+        let am_stueck = (GRUPPEN_AM_STUECK * GRUPPE) as usize * SEKTOR;
+        for (i, b) in buf.chunks_mut(am_stueck).enumerate() {
+            p.lesen(self.erster() + i as u64 * GRUPPEN_AM_STUECK * GRUPPE, b)
+                .map_err(|_| Fehler::Platte)?;
+        }
+        Ok(())
+    }
+
+    /// 1. Durchgang: Marken der überschriebenen, Daten der nie geschriebenen Sektoren.
+    fn erster_durchgang(
+        self,
+        p: &mut dyn Platte,
+        b: &[u8],
+        berichtigt: bool,
+    ) -> Result<bool, Fehler> {
+        laeufe(p, self.erster(), b, |i| {
+            let (gi, j) = (i / JE_ABBILD, i % JE_ABBILD);
+            if j < JE {
+                return if self.neu(b, gi, j) {
+                    Tun::Muss
+                } else {
+                    Tun::Lassen
+                };
+            }
+            if berichtigt || (0..JE).any(|j| self.gefragt(gi, j) && !self.neu(b, gi, j)) {
+                Tun::Muss
+            } else {
+                Tun::Darf
+            }
+        })
+    }
+
+    /// 2. Durchgang: Daten der überschriebenen, Marken der nie geschriebenen Sektoren.
+    fn zweiter_durchgang(
+        self,
+        p: &mut dyn Platte,
+        b: &[u8],
+        frisch: bool,
+    ) -> Result<bool, Fehler> {
+        laeufe(p, self.erster(), b, |i| {
+            let (gi, j) = (i / JE_ABBILD, i % JE_ABBILD);
+            if j < JE {
+                // frische Daten stehen schon dort; noch einmal kostete mehr als ein Befehl je Markensektor
+                return if self.gefragt(gi, j) && !self.war_neu(b, gi, j) {
+                    Tun::Muss
+                } else {
+                    Tun::Lassen
+                };
+            }
+            if frisch && (0..JE).any(|j| self.war_neu(b, gi, j)) {
+                Tun::Muss
+            } else {
+                Tun::Darf
+            }
+        })
+    }
+}
+
 impl Integritaet {
     /// Schreibt `data` ab dem logischen Sektor `lba`. Nach `Ok` ist es gelesen wie geschrieben, fest ist es
     /// erst nach dem nächsten Flush (wie bei jeder Platte). `zwischen` mit [`crate::platz_schreiben`] Bytes
@@ -176,36 +283,50 @@ impl Integritaet {
         buf: &mut [u8],
         stand: &mut Stand<F>,
     ) -> Result<(), Fehler> {
-        let g0 = l / JE_GRUPPE;
-        let g = buf.len() / (GRUPPE as usize * SEKTOR);
-        let erster = 1 + g0 * GRUPPE;
-        let bis = l + (data.len() / SEKTOR) as u64;
-        let platte = |_| Fehler::Platte;
-        if g == 1 && stand.bekannt(g0) {
-            p.lesen(marken_sektor(l), &mut buf[JE * SEKTOR..])
-                .map_err(platte)?;
-        } else {
-            let am_stueck = (GRUPPEN_AM_STUECK * GRUPPE) as usize * SEKTOR;
-            for (i, b) in buf.chunks_mut(am_stueck).enumerate() {
-                p.lesen(erster + i as u64 * GRUPPEN_AM_STUECK * GRUPPE, b)
-                    .map_err(platte)?;
-            }
-        }
-        // gehört Sektor `j` der Gruppe `gi` zu diesem Auftrag?
-        let gefragt = |gi: usize, j: usize| {
-            let s = (g0 + gi as u64) * JE_GRUPPE + j as u64;
-            (l..bis).contains(&s)
+        let a = Auftrag {
+            l,
+            bis: l + (data.len() / SEKTOR) as u64,
+            g0: l / JE_GRUPPE,
         };
+        a.lesen(p, buf, stand)?;
+        let (ueberschrieben, berichtigt) = self.berichtigen(a, buf, stand);
+        // was jetzt als vorige Marke gilt, muss die einzige Fassung sein, die auf der Platte stehen kann
+        let (von_offen, bis_offen) = stand.offen;
+        let trifft = von_offen < a.bis && l < bis_offen;
+        if (berichtigt && bis_offen != 0) || (ueberschrieben && trifft) {
+            p.sichern().map_err(|_| Fehler::Platte)?;
+            stand.gesichert();
+        }
+        self.eintragen(c, a, data, buf);
+        a.erster_durchgang(p, buf, berichtigt)?;
+        p.sichern().map_err(|_| Fehler::Platte)?;
+        stand.gesichert();
+        let frisch = self.frische_marken(a, buf);
+        a.zweiter_durchgang(p, buf, frisch)?;
+        if ueberschrieben {
+            stand.offen = (l, a.bis);
+        }
+        Ok(())
+    }
+
+    /// Setzt in `buf` die vorige Marke als geltende ein, wo nur sie zu den Daten passt. Liefert, ob der
+    /// Auftrag schon Geschriebenes überschreibt und ob etwas berichtigt wurde.
+    fn berichtigen<F: AsMut<[Fach]>>(
+        &self,
+        a: Auftrag,
+        buf: &mut [u8],
+        stand: &mut Stand<F>,
+    ) -> (bool, bool) {
         let (mut ueberschrieben, mut berichtigt) = (false, false);
-        for (gi, gruppe) in buf.chunks_exact_mut(GRUPPE as usize * SEKTOR).enumerate() {
-            let nr = g0 + gi as u64;
+        for (gi, gruppe) in buf.chunks_exact_mut(JE_ABBILD * SEKTOR).enumerate() {
+            let nr = a.g0 + gi as u64;
             let (daten, marken) = gruppe.split_at_mut(JE * SEKTOR);
             let geprueft = stand.bekannt(nr);
             for (j, e) in marken.chunks_exact_mut(EINTRAG).enumerate() {
                 if leer(e) {
                     continue;
                 }
-                ueberschrieben |= gefragt(gi, j);
+                ueberschrieben |= a.gefragt(gi, j);
                 if geprueft {
                     continue;
                 }
@@ -219,19 +340,16 @@ impl Integritaet {
                 }
             }
         }
-        // was jetzt als vorige Marke gilt, muss die einzige Fassung sein, die auf der Platte stehen kann
-        let (von_offen, bis_offen) = stand.offen;
-        let trifft = von_offen < bis && l < bis_offen;
-        if (berichtigt && bis_offen != 0) || (ueberschrieben && trifft) {
-            p.sichern().map_err(platte)?;
-            stand.gesichert();
-        }
-        // die neuen Daten an ihren Platz, die neuen Marken der überschriebenen Sektoren dazu
+        (ueberschrieben, berichtigt)
+    }
+
+    /// Die neuen Daten an ihren Platz in `buf`, die neuen Marken der überschriebenen Sektoren dazu.
+    fn eintragen(&self, c: &dyn Chiffre, a: Auftrag, data: &[u8], buf: &mut [u8]) {
         let mut quelle = 0;
-        for (gi, gruppe) in buf.chunks_exact_mut(GRUPPE as usize * SEKTOR).enumerate() {
-            let nr = (g0 + gi as u64) * JE_GRUPPE;
-            let von = (l.max(nr) - nr) as usize;
-            let n = (bis.min(nr + JE_GRUPPE) - nr) as usize - von;
+        for (gi, gruppe) in buf.chunks_exact_mut(JE_ABBILD * SEKTOR).enumerate() {
+            let nr = (a.g0 + gi as u64) * JE_GRUPPE;
+            let von = (a.l.max(nr) - nr) as usize;
+            let n = (a.bis.min(nr + JE_GRUPPE) - nr) as usize - von;
             let (daten, marken) = gruppe.split_at_mut(JE * SEKTOR);
             let ziel = &mut daten[von * SEKTOR..(von + n) * SEKTOR];
             ziel.copy_from_slice(&data[quelle..quelle + n * SEKTOR]);
@@ -245,70 +363,24 @@ impl Integritaet {
                 }
             }
         }
-        let neu = |b: &[u8], gi: usize, j: usize| {
-            gefragt(gi, j)
-                && leer(&b[((gi * GRUPPE as usize + JE) * SEKTOR + j * EINTRAG)..][..EINTRAG])
-        };
-        // 1. Durchgang: Marken der überschriebenen, Daten der nie geschriebenen Sektoren
-        let je = GRUPPE as usize;
-        let b = &*buf;
-        laeufe(p, erster, b, |i| {
-            let (gi, j) = (i / je, i % je);
-            if j < JE {
-                return if neu(b, gi, j) {
-                    Tun::Muss
-                } else {
-                    Tun::Lassen
-                };
-            }
-            if berichtigt || (0..JE).any(|j| gefragt(gi, j) && !neu(b, gi, j)) {
-                Tun::Muss
-            } else {
-                Tun::Darf
-            }
-        })?;
-        p.sichern().map_err(platte)?;
-        stand.gesichert();
-        // 2. Durchgang: Daten der überschriebenen, Marken der nie geschriebenen Sektoren
+    }
+
+    /// Die Marken der nie geschriebenen Sektoren in `buf` (deren Daten schon fest sind); ob es welche gab.
+    fn frische_marken(&self, a: Auftrag, buf: &mut [u8]) -> bool {
         let mut frisch = false;
-        for gi in 0..g {
+        for gi in 0..buf.len() / (JE_ABBILD * SEKTOR) {
             for j in 0..JE {
-                if !neu(buf, gi, j) {
+                if !a.neu(buf, gi, j) {
                     continue;
                 }
-                let s = (g0 + gi as u64) * JE_GRUPPE + j as u64;
-                let at = (gi * je + j) * SEKTOR;
+                let s = (a.g0 + gi as u64) * JE_GRUPPE + j as u64;
+                let at = (gi * JE_ABBILD + j) * SEKTOR;
                 let m = self.k.marke(s, &buf[at..at + SEKTOR]);
-                let e = (gi * je + JE) * SEKTOR + j * EINTRAG;
+                let e = eintrag(gi, j);
                 buf[e..e + MARKE].copy_from_slice(&m);
                 frisch = true;
             }
         }
-        let b = &*buf;
-        // frische Sektoren sind die ohne vorige Marke
-        let war_neu = |gi: usize, j: usize| {
-            let e = (gi * je + JE) * SEKTOR + j * EINTRAG + MARKE;
-            gefragt(gi, j) && leer(&b[e..e + MARKE])
-        };
-        laeufe(p, erster, b, |i| {
-            let (gi, j) = (i / je, i % je);
-            if j < JE {
-                // frische Daten stehen schon dort; noch einmal kostete mehr als ein Befehl je Markensektor
-                return if gefragt(gi, j) && !war_neu(gi, j) {
-                    Tun::Muss
-                } else {
-                    Tun::Lassen
-                };
-            }
-            if frisch && (0..JE).any(|j| war_neu(gi, j)) {
-                Tun::Muss
-            } else {
-                Tun::Darf
-            }
-        })?;
-        if ueberschrieben {
-            stand.offen = (l, bis);
-        }
-        Ok(())
+        frisch
     }
 }
