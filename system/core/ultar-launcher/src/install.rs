@@ -10,6 +10,8 @@
 //!   possibly its data kept) is only ever given to a package of the same
 //!   signer, and never in a lower version than the one installed last.
 
+mod staging;
+
 use crate::appid::AppId;
 use crate::config::Config;
 use crate::datadir;
@@ -21,9 +23,10 @@ use crate::profile::ProfileName;
 use crate::programs::{self, Staged};
 use crate::store::Entry;
 use crate::version::order as version_order;
+use staging::{unpack, usable};
 use std::path::Path;
 use ultar_bus::messages::launcher::{HistoryKind, InstallReply};
-use ultar_pkg::{PayloadLimits, SignedManifest, StreamLimits, StreamedPackage};
+use ultar_pkg::{SignedManifest, StreamLimits, StreamedPackage};
 
 /// Largest package file the launcher takes: 1 GiB, the most the store downloads and the
 /// most a payload may hold unpacked ([`ultar_pkg::PayloadLimits::APP`]). The package is read
@@ -154,30 +157,6 @@ fn admitted(signed: &SignedManifest, profile_name: ProfileName) -> Result<Manife
     Ok(manifest)
 }
 
-/// The second pass: the payload of `streamed` unpacked from the file for `id` – after the
-/// device was asked for room – and only kept if these were the bytes the signature covers.
-/// `None`: the launcher keeps no programs.
-fn unpack(
-    config: &Config,
-    id: &AppId,
-    streamed: &mut StreamedPackage,
-    report: &mut crate::progress::Report,
-) -> Result<Option<Staged>, PackageError> {
-    let Some(root) = &config.paths.apps.programs_root else {
-        return Ok(None);
-    };
-    let unpacked = streamed
-        .unpacked_hint()
-        .unwrap_or_else(|| streamed.payload_len());
-    crate::space::room(root, unpacked, config.install_reserve)?;
-    programs::stage_with(root, id, |dest| {
-        streamed.unpack_payload_watched(dest, PayloadLimits::APP, &mut |done, of| {
-            report.unpacked(done, of)
-        })
-    })
-    .map(Some)
-}
-
 impl Launcher {
     /// Verifies the package at `package`, unpacks its payload as the app's program
     /// directory ([`crate::programs`]) and registers it. A device without room for it
@@ -248,18 +227,7 @@ impl Launcher {
         report.app(&manifest.id);
         let staged = unpack(&config, &manifest.id, &mut streamed, &mut report)
             .map_err(LaunchError::Package)?;
-        if !programs::programs_present(&manifest, staged.as_ref()) {
-            if let Some(staged) = staged {
-                staged.discard();
-            }
-            return Err(LaunchError::Package(PackageError::Program));
-        }
-        if let Err(cancelled) = mark.go_on() {
-            if let Some(staged) = staged {
-                staged.discard();
-            }
-            return Err(cancelled);
-        }
+        let staged = usable(&manifest, staged, &mark)?;
         let _finishing = report.finishing();
         self.register(&manifest, &signed, profile_name, staged)
             .map_err(crate::space::of_install)

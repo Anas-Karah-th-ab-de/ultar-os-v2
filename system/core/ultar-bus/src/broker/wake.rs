@@ -11,7 +11,7 @@
 //!
 //! * Only permitted calls wake: the right to call is checked before anything is kept.
 //! * The broker asks with its own identity ([`BROKER_IDENTITY`]) – no connection has it.
-//! * Bounded: at most `max_held` calls and `max_held_bytes` wait; the service manager is
+//! * Bounded: at most `max_held.calls` calls and `max_held.bytes` wait; the service manager is
 //!   asked about one name at most once per [`ASK_PAUSE`]; a name nobody is woken by is
 //!   remembered for [`NOBODY_FOR`] so that a caller of an absent service is answered at once.
 
@@ -168,8 +168,8 @@ pub(super) fn hold(
     let config = rules.config;
     let known_absent = (state.wake.nobody.get(&service))
         .is_some_and(|since| now.duration_since(*since) < NOBODY_FOR);
-    let room = state.wake.held.len() < config.max_held
-        && state.wake.bytes.saturating_add(envelope.payload.len()) <= config.max_held_bytes
+    let room = state.wake.held.len() < config.max_held.calls
+        && state.wake.bytes.saturating_add(envelope.payload.len()) <= config.max_held.bytes
         && state.wake.held.iter().map(|h| h.fds.len()).sum::<usize>() + fds.len() <= MAX_HELD_FDS;
     if config.wake_wait.is_zero() || service == INIT || known_absent || !room {
         return Err(ErrorCode::UnknownService);
