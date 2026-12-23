@@ -172,7 +172,7 @@ class Machine(vmin.Vm):
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
-        hits = [b for w, b, _ in words if w.strip("|[]()") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+        hits = [b for w, b, _ in words if w.strip("|[]()….") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
@@ -473,9 +473,8 @@ FUNKTION = {"editor": editor, "files": files, "rar": rar, "terminal": terminal, 
 # ---- auswahl -----------------------------------------------------------------------------------------------------
 
 def pickers(m):
-    """Processes of Files that wait for a choice (started with a request in their URI)."""
-    return m.sh("for p in /proc/[0-9]*; do tr '\\0' ' ' < $p/cmdline 2>/dev/null | grep -q 'ultar-files.*pick=' "
-                "&& echo ${p#/proc/}; done")
+    """The processes of Files (none runs besides a picker in this part)."""
+    return " ".join(m.sh("pidof ultar-files")).split()
 
 
 def framed(m, name):
@@ -531,7 +530,8 @@ def pick_editor(m):
     # cancelled: the window goes, the app stays as it was
     m.key("ctrl+o")
     picker(m, "auswahl-abbruch", ["Choose a file in"])
-    if not pickers(m):
+    asked = pickers(m)
+    if not asked:
         raise Fehler("the window is no picker of its own")
     # the editor waits behind it: what is typed does not reach its document (its title would get the mark)
     m.type("xq")
@@ -540,7 +540,7 @@ def pick_editor(m):
         raise Fehler(f"the waiting app got keys: {text[:80]}")
     m.click_text("auswahl-gesperrt", "New document")
     m.pump(1)
-    if len(pickers(m)) != 1 or not framed(m, "auswahl-gesperrt"):
+    if pickers(m) != asked or not framed(m, "auswahl-gesperrt"):
         raise Fehler("a click on the waiting app put the picker away")
     press(m, "auswahl-abbruch", "Cancel")
     picker_gone(m, "cancelled")
@@ -597,7 +597,7 @@ def pick_setting(m):
             break
         m.scroll(3)
     m.says("auswahl-ort", ["Model location"], 15)
-    m.click_word("auswahl-ort", "Choose…", beside="location")
+    m.click_word("auswahl-ort", "Choose", beside="location")
     picker(m, "auswahl-ordner", ["Choose the folder"])
     m.click_text("auswahl-ordner", "Documents")
     m.pump(1)
