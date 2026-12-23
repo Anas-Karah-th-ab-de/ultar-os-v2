@@ -198,9 +198,17 @@ fn check_filters() -> Result<(), String> {
         };
         let filters: Vec<&str> = rows
             .iter()
-            .filter(|f| f[6] == program)
+            .filter(|f| f[7] == program)
             .map(|f| f[5])
             .collect();
+        // the network lock of its file (OFFEN-PLAN 7.33 a)
+        let locked = text.lines().any(|l| l == "netz = \"aus\"");
+        if let Some(f) = rows
+            .iter()
+            .find(|f| f[7] == program && (f[6] == "aus") != locked)
+        {
+            return Err(format!("{program}: netz {}, wanted off: {locked}", f[6]));
+        }
         if filters.is_empty() || filters.iter().any(|f| (*f != "-") != wanted) {
             return Err(format!(
                 "{program}: filter {filters:?}, wanted filtered: {wanted}"
