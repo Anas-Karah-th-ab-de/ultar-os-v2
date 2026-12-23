@@ -77,8 +77,9 @@ pub enum FdKind {
     Ns(crate::isolation::NsRef),
     /// Raw A/B partition `/dev/ultar/part/*` (rawpart.rs)
     RawPart(Arc<crate::rawpart::RawFd>),
-    /// Anonymous memory object (`memfd_create`) and the descriptor's position.
-    Mem(Arc<crate::memfd::MemObj>, u64),
+    /// Anonymous memory object (`memfd_create`) or large file of a disk (bigfile.rs), and the position, shared by
+    /// `dup` and `fork` like a file's (until 23.12.2026 every copy had its own: `(head -c 5; cat) < file` read from 0)
+    Mem(Arc<crate::memfd::MemObj>, Arc<AtomicU64>),
     /// Raw HCI node of a Bluetooth controller `/dev/ultar/hciN` (svcdev/hci.rs)
     Hci(Arc<crate::svcdev::hci::HciFd>),
     /// Virtual input devices `/dev/ultar/uinput` (svcdev/uinput.rs)
@@ -204,7 +205,7 @@ impl Fd {
             FdKind::Fb(f) => FdKind::Fb(f.clone()),
             FdKind::Eingabe(e) => FdKind::Eingabe(e.clone()),
             FdKind::Ns(n) => FdKind::Ns(n.clone()),
-            FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), *pos),
+            FdKind::Mem(m, pos) => FdKind::Mem(m.clone(), pos.clone()),
             FdKind::Hci(h) => FdKind::Hci(h.clone()),
             FdKind::Pci(h) => FdKind::Pci(h.clone()),
             FdKind::Uinput(u) => FdKind::Uinput(u.clone()),
