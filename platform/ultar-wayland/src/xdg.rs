@@ -419,6 +419,7 @@ impl Dispatch<XdgToplevel, WlSurface> for State {
             state.native_result(r);
         }
         state.seat.forget(&surface.id());
+        crate::textinput::lost(state);
     }
 }
 

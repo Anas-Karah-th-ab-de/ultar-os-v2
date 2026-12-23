@@ -73,11 +73,19 @@ impl Peer {
 
     /// A window of `color`, `size` pixels (inline pixels).
     pub fn window(&mut self, comp: &mut Compositor, size: (u32, u32), color: u32) -> SurfaceId {
+        self.surface(comp, Role::Toplevel, size, color)
+    }
+
+    /// The same for a surface of `role`.
+    pub fn surface(
+        &mut self,
+        comp: &mut Compositor,
+        role: Role,
+        size: (u32, u32),
+        color: u32,
+    ) -> SurfaceId {
         let s = SurfaceId(1);
-        self.send(&Request::CreateSurface {
-            surface: s,
-            role: Role::Toplevel,
-        });
+        self.send(&Request::CreateSurface { surface: s, role });
         self.pump(comp);
         let serial = self
             .events

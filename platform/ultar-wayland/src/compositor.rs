@@ -400,6 +400,7 @@ fn remove_surface(state: &mut State, client: &ClientId, id: &ObjectId) {
         }
     }
     state.seat.forget(id);
+    crate::textinput::lost(state);
     let counts = state.counts(client);
     counts.surfaces = counts.surfaces.saturating_sub(1);
 }

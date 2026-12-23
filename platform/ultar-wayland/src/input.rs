@@ -248,6 +248,7 @@ fn move_keyboard(state: &mut State, to: Option<ObjectId>) {
             for k in of_client(&state.seat.keyboards, &wl) {
                 k.leave(serial, &wl);
             }
+            crate::textinput::leave(state, &wl);
         }
     }
     let Some(new) = to else {
@@ -261,6 +262,7 @@ fn move_keyboard(state: &mut State, to: Option<ObjectId>) {
         enter(state, &k, &wl);
     }
     state.seat.key_focus = Some(new);
+    crate::textinput::enter(state, &wl);
 }
 
 fn enter(state: &mut State, k: &WlKeyboard, wl: &WlSurface) {
