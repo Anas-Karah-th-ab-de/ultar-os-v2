@@ -124,6 +124,17 @@ pub fn taken_out(path: &str) -> bool {
     path.starts_with("/media/") && LOST.lock().iter().any(|p| path == p || path.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')))
 }
 
+/// The group of the person's files (`userfiles`, rootfs/etc/ultar/ids.toml): the apps that show them.
+pub const FILES_GROUP: u32 = 836;
+
+/// Whether `path` lies on a removable drive without owners of its own (FAT, exFAT) that the kernel writes:
+/// it belongs to root and the files group, which writes there (`perm::of`). Before 23.12.2026 only root
+/// did, and no app of the person could store anything on a stick.
+pub fn persons_drive(path: &str) -> bool {
+    let below = |p: &str| path.strip_prefix(p).is_some_and(|r| r.is_empty() || r.starts_with('/'));
+    path.starts_with("/media/") && MOUNTS.lock().iter().any(|(p, m)| matches!(m, Mnt::Rw(_)) && below(p))
+}
+
 /// Mounts `m` at `at`.
 fn put(at: String, m: Mnt) {
     LOST.lock().retain(|p| *p != at);
@@ -178,6 +189,19 @@ pub fn mount_again(at: &str) -> Result<(), i64> {
     put(String::from(at), m);
     crate::kprintln!("[fs] {kind} als {at} ({how}, wieder eingehaengt)");
     Ok(())
+}
+
+/// `/proc/ultar/ausgeworfen`: the places below `/media` that were ejected and whose drive is still put in
+/// ([`mount_again`] brings them back), one name a line. `volumed` learns from it that a drive was pulled out.
+pub fn ejected_text() -> String {
+    let lost: Vec<String> = LOST.lock().clone();
+    let bl = BLOCK.lock();
+    let put_in = |at: &str| {
+        let disk = at.strip_prefix("/media/").and_then(|n| n.rsplit_once('-')).map(|(d, _)| d)?;
+        bl.iter().any(|d| d.name().replace([' ', ':', '.'], "-") == disk && !d.gone()).then_some(())
+    };
+    let names = lost.iter().filter(|at| put_in(at).is_some()).filter_map(|at| at.strip_prefix("/media/"));
+    names.fold(String::new(), |all, n| all + n + "\n")
 }
 
 /// Disks that were pulled out so far (`driver::LEFT`) when last looked at.

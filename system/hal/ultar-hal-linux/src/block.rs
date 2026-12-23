@@ -160,6 +160,13 @@ impl Drives {
         names
     }
 
+    /// The kernel's own drives that were unmounted and are still put in, by the names of
+    /// [`Drives::kernel_mounts`]; `None`: a kernel that does not say so.
+    pub fn kernel_ejected(&self) -> Option<Vec<String>> {
+        let text = std::fs::read_to_string(self.root.join("proc/ultar/ausgeworfen")).ok()?;
+        Some(text.lines().map(str::to_owned).collect())
+    }
+
     /// [`Block::kernel_mounts`] with whether the kernel mounted each writable (`rw` in its
     /// mount table: a removable drive under the Ultar kernel, OFFEN-PLAN 9.9d).
     pub fn kernel_mount_modes(&self) -> Vec<(String, bool)> {

@@ -3,7 +3,7 @@
 # app of a test publisher, signed with keys made here and thrown away.
 #   laden-sticks.sh <tools> <program> <out>    tools: directory with upkg-keygen, upkg-sign, examples/catalog-sign;
 #                                              program: a static window program, the app's payload
-# <out>/probe.ed25519 (the publisher's public key) and <out>/{gut,neu,fremd,falsch}.img:
+# <out>/{fat,ext}.img (empty), <out>/probe.ed25519 (the publisher's public key) and <out>/{gut,neu,fremd,falsch}.img:
 #   gut     probe.tool 1.0.0            neu     probe.tool 1.1.0, the same rights
 #   fremd   signed by another key       falsch  1.2.0, one byte of the package changed after signing
 set -euo pipefail
@@ -75,3 +75,7 @@ with open(sys.argv[1], "r+b") as f:
     f.write(bytes([byte[0] ^ 1]))
 PY
 image falsch
+# two empty sticks that the part "dienste" writes, ejects and reads from outside
+truncate -s 128M "$out/fat.img" "$out/ext.img"
+mkfs.vfat -F 32 -n FATSTICK "$out/fat.img" >/dev/null
+mkfs.ext4 -q -F -L EXTSTICK "$out/ext.img"

@@ -20,11 +20,13 @@ Parts:
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
                publisher and a package that is not the catalogue's are refused
-   dienste     drives and phone with the services behind them: a stick shown, ejected, mounted, formatted; a call
-               rings in the system dialog's band, is answered, the phone app shows it and dials one itself
+   dienste     drives and phone with the services behind them: a stick (FAT, ext4) refused while in use,
+               ejected, mounted, pulled and read from outside; a call rings in the system dialog's band, is
+               answered, the phone app shows it and dials one itself
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
+import hashlib
 import http.server
 import importlib.util
 import os
@@ -226,18 +228,21 @@ class Machine(vmin.Vm):
         rows = (wide_words(png, (0, y, w, min(h, y + 70))) for y in range(0, h - 30, 40))
         return next((x for x in map(look, rows) if x), None)
 
-    def click_word(self, name, word, beside=None):
-        """Clicks exactly `word` (a button), the one in the row of the word `beside`."""
+    def click_word(self, name, word, beside=None, first=None):
+        """Clicks exactly `word` (a button; a regular expression for one with the focus ring, which tesseract
+        misreads), the one in the row of the word `beside`; `first` runs right before the click."""
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
         def fits(found):
             return [b for w, b, _ in found
-                    if w.strip("|[]()….") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+                    if re.fullmatch(word, w.strip("|[]()….")) and (not beside or row and abs(b[1] - row[-1]) < 24)]
 
         hits = fits(words) or self.in_rows(png, fits)
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
+        if first:
+            first()
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
 
     def click_filled(self, name, colour):
@@ -1137,22 +1142,85 @@ def plug(m, name):
     return (set(ls(m, "/media")) - set(before)).pop()
 
 
-def drives(m):
-    place = plug(m, "gut")
+def outside(kind, files):
+    """The pulled stick's image read on this computer: nothing to repair, and the files as they were."""
+    image = os.path.join(os.environ["APPS_DIR"], "..", "sticks", kind + ".img")
+    check = ["fsck.fat", "-n", image] if kind == "fat" else ["e2fsck", "-fn", image]
+    done = subprocess.run(check, capture_output=True, text=True)
+    said = done.stdout + done.stderr
+    if done.returncode or re.search("dirty bit|recover|not cleanly|errors", said, re.I):
+        raise Fehler(f"{check[0]} finds something: {said[-400:]}")
+    with tempfile.TemporaryDirectory() as folder:
+        for name, want in files.items():
+            to = os.path.join(folder, name)
+            copy = ["mcopy", "-i", image, "::/" + name, to] if kind == "fat" else [
+                "debugfs", "-R", f"dump /{name} {to}", image]
+            subprocess.run(copy, capture_output=True)
+            with open(to, "rb") as f:
+                if hashlib.sha256(f.read()).hexdigest() != want:
+                    raise Fehler(f"{name} on the {kind} stick is not what was written")
+
+
+EJECT, MOUNT = "(?!Format)[EF][a-z]{2,4}t", "Mo[a-z]{1,2}t"  # (the buttons' words, also as read in the focus ring)
+
+
+def eject_stick(m, kind):
+    """Written, refused while in use, ejected, mounted again, ejected and pulled, read from outside."""
+    place = plug(m, kind)
+    at = "/media/" + place
+    if kind == "fat":  # (a new ext4 stick belongs to root, as on Linux)
+        m.start("files", f"files://removable/{place}")
+        m.key("ctrl+shift+n")
+        m.wait("the person cannot write to the stick in Files", lambda: "New folder" in ls(m, at), 20)
+        m.pump(0.5)
+        m.key("esc")
+        m.stop("files")
     m.start("disks")
-    m.says("dienste-laufwerke", ["Eject", "Format"], 60)
-    m.click_word("dienste-auswerfen", "Eject")
-    m.pump(3)
+    m.must(f"sh head -c 3000000 /dev/urandom > {at}/gross.bin && echo auswurf-{kind} > {at}/notiz.txt")
+
+    def sums():
+        return {x.split()[1]: x.split()[0] for x in m.sh(f"cd {at} && sha256sum gross.bin notiz.txt")
+                if len(x.split()) == 2}
+
+    files = sums()
+    if len(files) != 2:
+        raise Fehler(f"not written: {files}")
+    # (the full path: the shell's own applet would keep the console's pipe open)
+    m.must(f"sh /bin/busybox sleep 900 < {at}/gross.bin > /dev/null 2>&1 & echo $! > {WORK_BEHIND}/halter")
+    m.says(f"dienste-{kind}", ["Eject", "Format"], 60)
+    m.click_word(f"dienste-{kind}-belegt", EJECT)
+    m.says(f"dienste-{kind}-belegt", ["still in use"], 20)
+    if place not in ls(m, "/media"):
+        raise Fehler("a stick in use was unmounted")
+    m.must(f"sh kill $(cat {WORK_BEHIND}/halter)")
+    m.click_word(f"dienste-{kind}-auswerfen", EJECT)
+    m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
     if place in ls(m, "/media"):
-        # a kernel that cannot unmount it (before OFFEN-PLAN 9.10d): never "can be pulled out"
-        m.says("dienste-nicht-ausgeworfen", ["cannot be ejected"], 20)
-        return "a stick shown; this kernel does not unmount it, and the app says so"
-    m.says("dienste-ausgeworfen", ["can be pulled out"], 20)
-    m.click_word("dienste-einhaengen", "Mount")
-    m.wait("not mounted again", lambda: place in ls(m, "/media"), 20)
-    if "ultar-catalog.toml" not in ls(m, f"/media/{place}"):
-        raise Fehler("the files are not there after mounting again")
-    return "a stick shown, ejected (gone below /media), mounted again with its files"
+        raise Fehler("“can be pulled out” is said of a stick that is still mounted")
+    m.click_word(f"dienste-{kind}-einhaengen", MOUNT)
+    m.says(f"dienste-{kind}-wieder", ["mounted again"], 20)
+    if sums() != files:
+        raise Fehler(f"after mounting again: {sums()}, written {files}")
+    # stored in the moment before: only the ejection itself can have brought it onto the medium in order
+    late = "eben noch geschrieben\n"
+    files["spaet.txt"] = hashlib.sha256(late.encode()).hexdigest()
+    m.click_word(f"dienste-{kind}-auswerfen", EJECT,
+                 first=lambda: m.must(f"sh echo '{late.strip()}' > {at}/spaet.txt"))
+    m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
+    m.command("device_del", id="stick-" + kind)
+    m.pump(3)
+    outside(kind, files)
+    # pulled out: the app no longer offers to mount it
+    m.wait("the pulled stick is still shown", lambda: not re.search(
+        f"{MOUNT}|ejected|{place}", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
+    m.stop("disks")
+
+
+def drives(m):
+    for kind in ("fat", "ext"):
+        eject_stick(m, kind)
+    return ("FAT and ext4 stick: written in Files (FAT), refused while a file is open, ejected, mounted again, "
+            "ejected and pulled; fsck finds nothing, the files are the same")
 
 
 def modem(m, command, answer):
@@ -1296,11 +1364,13 @@ def main():
         def behind(m):
             m.must("setze region.language en")
             latin(m)
-            m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
+            m.must("sh mkdir -p /media && chmod 755 /media")  # as in the image: the drive service looks into it
             for app, run in BEHIND.items():
                 step(m, "dienste", app, lambda: run(m))
 
-        machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", sticks)
+        written = [x for n in ("fat", "ext") for x in (
+            "-drive", f"if=none,id=stick-{n},format=raw,file={apps_dir}/../sticks/{n}.img")]
+        machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", written)
     if "laden" in parts:
         def shop(m):
             m.must("setze region.language en")

@@ -334,7 +334,12 @@ pub fn sys_umount(target: u64, flags: u64) -> i64 {
         return -EPERM;
     }
     if iso.mnt.is_initial() {
-        if let Ok(at) = dir_in_ns(&iso, target, flags & UMOUNT_NOFOLLOW == 0) {
+        let named = dir_in_ns(&iso, target, flags & UMOUNT_NOFOLLOW == 0);
+        // (never "done" for a drive the caller does not reach: its stick would be pulled out mounted)
+        if let (Err(e), Some(true)) = (&named, ustr(target).map(|t| t.starts_with("/media/"))) {
+            return *e;
+        }
+        if let Ok(at) = named {
             crate::isolation::mount::initial_proc(&at, false);
             // a drive below /media: ejected (fs_late.rs)
             if at.starts_with("/media/") {

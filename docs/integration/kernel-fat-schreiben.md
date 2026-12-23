@@ -64,10 +64,14 @@ solche, die inzwischen einer anderen gehörten).
 
 **Kommen und Gehen (9.10d, `fs_late.rs`).** Ein Stick, der im Betrieb eingesteckt wird, wird beim nächsten Umlauf der
 Netz- und Geräteabfrage eingehängt. `umount /media/<name>` (Recht MOUNT) schreibt alles fest und nimmt ihn weg – `EBUSY`,
-solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder. Wird er gezogen (kerneigener
+solange eine Datei darauf offen oder abgebildet ist –, `mount` mit demselben Ort bringt ihn wieder; bis dahin nennt ihn `/proc/ultar/ausgeworfen`, solange er steckt. Wird er gezogen (kerneigener
 xHCI-Treiber, `BlockDev::gone`), verschwinden seine Einhängungen; Schreiben an den alten Ort ist `EIO` statt einer Datei
 im Arbeitsspeicher. Ein Stick hinter einem Treiberprozess (`ultar-usbtreiber`) wird beim Einstecken eingehängt, sein Abziehen
 meldet der Kern noch nicht.
+
+**Rechte.** FAT und exFAT kennen keine Besitzer: auf einem beschreibbaren Wechseldatenträger gehört alles root und der
+Dateigruppe 836, die dort schreibt (`fs::persons_drive`, `perm::of`; seit 23.12.2026, vorher nur root). ext4 behält seine Besitzer.
+`umount` eines Datenträgers, den der Aufrufer nicht erreicht, ist ein Fehler, nicht mehr „erledigt“.
 
 Grenzen: FAT höchstens 4 GiB − 1 je Datei;
 FAT12 wird nicht geschrieben; Umbenennen auf einen vorhandenen Namen lehnt der Treiber ab (der Kern entfernt das
@@ -100,9 +104,9 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 - QEMU/KVM 23.12.2026: `stick-schreiben.sh` (drei Sticks, dabei je eine Datei von 150 MiB und
   eine von 72 MiB, die beim Lesen gelöscht und ersetzt wird, harter Stopp), `stick-wechsel.sh`
   (einstecken, `umount`, `mount`, abziehen, wieder einstecken; FAT und ext4) und `fremd-platten.sh` (je eine Datei von 2,2 GiB
-  auf exFAT und zerstückelt auf NTFS, MD5 gleich) ALLES OK. Gerät: offen.
+  auf exFAT und zerstückelt auf NTFS, MD5 gleich) ALLES OK; Auswerfen in der App siehe `ultar-disks.md`. Gerät: offen.
 
 ## Offen
 
-- siehe OFFEN-PLAN 9.9d – Auswerfen und Formatieren unter dem Ultar-Kern über `volumed`; am Gerät belegen.
+- siehe OFFEN-PLAN 9.9d – Formatieren unter dem Ultar-Kern über `volumed`; am Gerät belegen.
 - siehe OFFEN-PLAN 9.10d – Abziehen hinter einem Treiberprozess; am Gerät.

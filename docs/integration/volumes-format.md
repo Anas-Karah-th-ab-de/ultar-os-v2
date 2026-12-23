@@ -84,5 +84,5 @@ mount by the Linux kernel with a file written and read (`tests/format_fs.rs`).
 
 - see OFFEN-PLAN 9.9a – ATA Secure Erase / NVMe Sanitize.
 - see OFFEN-PLAN 9.9b – encryption with a destroyed key.
-- see OFFEN-PLAN 9.9d – evidence on the device (waits for 9.10c/d).
+- see OFFEN-PLAN 9.9d – formatting on the Ultar kernel: a raw node for removable drives only, for this service.
 - see OFFEN-PLAN 9.13 – partitioning.
