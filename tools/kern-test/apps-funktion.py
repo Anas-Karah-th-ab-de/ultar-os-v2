@@ -785,7 +785,8 @@ def shop_install(m):
         for look in (f"grep -aohE '(launcher|sysdialog|authd|sessiond|bus)[.].{{0,160}}' -r {WORK_SHOP}/data/log"
                      " | tail -n 20",
                      "for p in /proc/[0-9]*; do echo $p $(cat $p/comm) $(cat $p/wchan $p/syscall 2>/dev/null); done",
-                     "ls -l /media /media/* /run/ultar/session"):
+                     "time md5sum /media/*/*.uap", "ls -l /media/* /run/ultar/session",
+                     "cat /proc/ultar/gruppen | tail -n 30"):
             m.ask("sh " + look, 60)
         raise e
     m.key("esc")
