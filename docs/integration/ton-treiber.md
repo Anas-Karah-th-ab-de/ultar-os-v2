@@ -1,6 +1,6 @@
 # Ton-Controller als Prozess (`ultar-tontreiber`)
 
-Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 23.12.2026 (stillstehende Ausgabe, Zweig `offen/prod-treiber`, QEMU/KVM) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-03egpq` (TR-7) auf `main` d2ea4c8b, AC'97 gegen Zweig `claude/project-thread-cb11up` (18.12.) · Beleg: **QEMU/TCG lokal** 17./18.12.2026 (`tools/kern-test/ton-treiber.sh`: `TON-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 

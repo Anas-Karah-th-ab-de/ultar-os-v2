@@ -1,6 +1,6 @@
 # Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, RTL8168, ixgbe, vmxnet3, igb, USB4)
 
-Stand: 19.12.2026 (HW-12: Recovery am Gerät G1, Zweig `offen/hw12-recovery-geraet`) / 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
+Stand: 23.12.2026 (Hänger-Wache, Fehlerinjektor, Zweig `offen/prod-treiber`, QEMU/KVM) / 19.12.2026 (HW-12: Recovery am Gerät G1, Zweig `offen/hw12-recovery-geraet`) / 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
 
 ## Zweck
 
@@ -340,7 +340,10 @@ schaltet Bus-Master deshalb erst nach dem Anhalten der Ströme, CORB/RIRB, DPLBA
 IOMMU-Fehler an der alten Adresse, kein Treiber nach dem Neustart); (2) `ultar-netztreiber` überspringt einen Port mit
 `EIO` (gestoppt) und nimmt den nächsten (vorher endete er am gestoppten Port, `eth0` blieb ohne Treiber).
 
-@@TOR@@
+`bash tools/kern-test/treiber-recovery.sh [<Klasse> … | alle]` (Kern-CI, Block 2; 23.12.2026): der Injektor oben gegen jede
+Treiberklasse, je Klasse eine VM. Ohne Angabe acht Klassen (virtio-blk, NVMe, AHCI, xHCI, virtio-net, e1000e, vmxnet3, HDA),
+mit `alle` dazu SDHCI, IDE, igb und RTL8139. Ergebnisse: `treiber-sicherheit.md`, Tabelle „Fehler je Treiberklasse“; am Gerät nicht gelaufen.
+
 ## Offen
 
 `OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I225/RTL8111/8168/ixgbe und WLAN als Prozess, vmxnet3 in echtem VMware, igb an echter Karte, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.
