@@ -368,10 +368,10 @@ def ends_in_order(vm, mark):
     end = time.time() + WAIT
     while time.time() < end and vm.p.poll() is None:
         vm.pump(0.5)
-    while vm.pump(0.1):
-        pass
     if vm.p.poll() is None:
         return "the machine did not restart"
+    while vm.pump(0.1):
+        pass
     return None if re.search(rb"halt Reboot", vm.buf[mark:]) else "no ordered restart"
 
 
