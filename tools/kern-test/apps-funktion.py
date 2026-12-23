@@ -455,8 +455,8 @@ def browser(m):
     return "local page shown; a file that is no page: said so (downloads are the full engine's, not in this image)"
 
 
-FUNKTION = {"editor": editor, "files": files, "rar": rar, "terminal": terminal, "images": images, "pdf": pdf, "media": media,
-            "tasks": tasks, "manual": manual, "browser": browser, "settings": settings,
+FUNKTION = {"editor": editor, "files": files, "rar": rar, "terminal": terminal, "images": images, "pdf": pdf,
+            "media": media, "tasks": tasks, "manual": manual, "browser": browser, "settings": settings,
             **{app: (lambda m, app=app: without(m, app)) for app in WITHOUT}}
 
 # ---- auswahl -----------------------------------------------------------------------------------------------------
