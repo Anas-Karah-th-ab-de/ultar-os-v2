@@ -146,7 +146,7 @@ impl IdWindow {
         IdWindow { lo: self.lo.max(lo), hi: self.hi.min(hi), ..self }
     }
 
-    /// A window for a process the kernel starts with the ids `base` (shell.rs: the SSH listener).
+    /// A window for a process the kernel starts with the ids `base` (start.rs: the SSH listener).
     pub fn new(lo: u32, hi: u32, base: Cred) -> IdWindow {
         IdWindow { lo, hi, base, root_in_cell: false, files: true }
     }
