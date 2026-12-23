@@ -111,7 +111,7 @@ impl Bluetooth {
                 ep.stream.reset();
                 ep.arm_all(c, slot);
             } else if ep.errors == ERRORS_MAX + 1 {
-                eprintln!(
+                ultar_hal_pci::meldung!(
                     "usbtreiber: bluetooth endpunkt {}: {ERRORS_MAX} fehler in folge, ruht",
                     ep.dci
                 );
@@ -239,7 +239,7 @@ impl Usb<'_> {
             Some(Out::Command(p)) => {
                 self.c.a.write(d.buf, p);
                 if self.control(d, (0x20, 0, 0, 0, p.len() as u16)).is_none() {
-                    eprintln!(
+                    ultar_hal_pci::meldung!(
                         "usbtreiber: bluetooth: befehl {:02x}{:02x} nicht angenommen",
                         p[1], p[0]
                     );
@@ -267,7 +267,7 @@ impl Usb<'_> {
     pub(crate) fn bt_gone(&self, d: &UsbDevice) {
         if let Some(bt) = d.bt.as_ref() {
             let _ = self.c.dev.hci_detach();
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "usbtreiber: bluetooth weg: {} hoch, {} runter, {} abgelehnt, {} zerbrochen",
                 bt.moved.0,
                 bt.moved.1,

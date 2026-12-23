@@ -28,7 +28,7 @@ use ultar_hal_pci::Device;
 const XHCI: u32 = 0x0c_0330;
 
 fn say(text: &str) {
-    eprintln!("usbtreiber: {text}");
+    ultar_hal_pci::meldung!("usbtreiber: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {

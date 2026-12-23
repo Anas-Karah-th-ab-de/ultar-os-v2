@@ -191,7 +191,7 @@ impl<'a> Card<'a> {
         self.cur = 0;
         self.restarts += 1;
         if self.restarts.is_power_of_two() {
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "netztreiber: rtl8139 empfang neu gestartet ({}x, unbrauchbarer kopf)",
                 self.restarts
             );
@@ -287,7 +287,7 @@ impl<'a> Card<'a> {
         if now != self.link {
             self.link = now;
             self.dev.net_link(now.0, now.1)?;
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "netztreiber: verbindung {}",
                 if now.0 {
                     format!("da ({} Mbit/s)", now.1)

@@ -21,7 +21,7 @@ const IDLE_US: u64 = 500;
 const RX_BATCH: usize = 64;
 
 fn say(s: &str) {
-    eprintln!("ultar-wlantreiber: {s}");
+    ultar_hal_pci::meldung!("ultar-wlantreiber: {s}");
 }
 
 /// The card as the driver's platform: its registers, its DMA buffers by device address.

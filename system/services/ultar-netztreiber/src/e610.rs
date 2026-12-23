@@ -419,7 +419,7 @@ impl<'a> Card<'a> {
                 let before = self.link;
                 if self.ask_link() != before {
                     self.dev.net_link(self.link.0, self.link.1)?;
-                    eprintln!(
+                    ultar_hal_pci::meldung!(
                         "netztreiber: verbindung {}",
                         if self.link.0 {
                             format!("da ({} Mbit/s)", self.link.1)

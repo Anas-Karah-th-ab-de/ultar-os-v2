@@ -337,7 +337,7 @@ impl<'a> Card<'a> {
         if now != self.link {
             self.link = now;
             self.dev.net_link(now.0, now.1)?;
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "netztreiber: rtl8168 verbindung {}",
                 if now.0 {
                     format!("da ({} Mbit/s)", now.1)

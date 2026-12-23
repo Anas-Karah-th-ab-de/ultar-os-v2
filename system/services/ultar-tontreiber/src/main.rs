@@ -60,7 +60,7 @@ impl Card for hda::Controller<'_> {
 }
 
 fn say(text: &str) {
-    eprintln!("tontreiber: {text}");
+    ultar_hal_pci::meldung!("tontreiber: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {

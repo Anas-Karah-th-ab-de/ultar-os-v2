@@ -27,7 +27,7 @@ const ENTRY_QUEUES: u16 = 0;
 const ENTRY_CONFIG: u16 = 1;
 
 fn say(text: &str) {
-    eprintln!("netztreiber: {text}");
+    ultar_hal_pci::meldung!("netztreiber: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {
