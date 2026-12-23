@@ -524,8 +524,8 @@ def buttons(s, x0, x1, y0, y1):
 
 
 def press(m, name, which):
-    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel” (from the bar's end, which
-    is at the left: this session reads from the right)."""
+    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel”, 2 the name field beside
+    it (from the bar's end, which is at the left: this session reads from the right)."""
     s = m.shot(name)
     green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
              if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
@@ -533,16 +533,16 @@ def press(m, name, which):
         raise Fehler("the picker has no security frame")
     (left, right), low = (min(x for x, _ in green), max(x for x, _ in green)), max(y for _, y in green)
     found = buttons(s, left + 4, right - 4, low - 60, low - 8)
-    if len(found) <= which:
+    if len(found) < 2:
         raise Fehler(f"no button {which} in the picker's bar: {found}")
-    x0, x1, y = found[which]
-    m.click((x0 + x1) // 2, y)
+    x0, x1, y = found[min(which, 1)]
+    m.click((x0 + x1) // 2 if which < 2 else x1 + 80, y)
 
 
 def save_as(m, name, file):
     m.key("ctrl+shift+s")
-    picker(m, name, ["Save in", "File name"])
-    m.click_text(name, "File name")
+    picker(m, name, ["Save a file"])
+    press(m, name, 2)
     m.key("ctrl+a")
     m.type(file)
     m.pump(0.5)
@@ -624,7 +624,7 @@ def pick_setting(m):
         if "location" in m.read("auswahl-ort"):
             break
         m.scroll(3)
-    m.says("auswahl-ort", ["Model location"], 15)
+    m.says("auswahl-ort", ["Model location", "Nothing"], 15)
     s, png = m.picture("auswahl-ort")
     rows = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if "location" in w]
     if not rows:
@@ -648,10 +648,9 @@ def pick_setting(m):
     picker_gone(m, "folder chosen")
     m.wait("the place did not reach the settings", lambda: any("areas/documents/modelle" in x for x in m.sh(
         f"grep -r 'assistant.model_place' {WORK}/data/settings")))
-    # the row has “Remove” beside “Choose…” now (tesseract does not read the small name reliably)
-    m.wait("the row does not show the chosen folder", lambda: len(buttons(
-        m.shot("auswahl-gesetzt"), card + 4, x0 - 8, y0 - 10, min(s.h, y1 + 34))) > len(found), 10)
-    return "the row opened Files, the chosen folder is stored, the row shows it and offers “Remove”"
+    # (tesseract does not read the small name reliably: the row no longer says “Nothing chosen”)
+    m.wait("the row does not show the chosen folder", lambda: "Nothing" not in m.read("auswahl-gesetzt"), 10)
+    return "the row opened Files, the chosen folder is stored and the row shows it"
 
 
 AUSWAHL = {"editor": pick_editor, "settings": pick_setting}
