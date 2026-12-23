@@ -20,7 +20,7 @@ use crate::launcher::{lock, states, Launcher};
 use crate::manifest::{normalised_absolute, Manifest};
 use crate::perm::{Permission, PermissionSet};
 use crate::profile::ProfileName;
-use crate::programs::{self, Staged};
+use crate::programs::Staged;
 use crate::store::Entry;
 use crate::version::order as version_order;
 use staging::{unpack, usable};
