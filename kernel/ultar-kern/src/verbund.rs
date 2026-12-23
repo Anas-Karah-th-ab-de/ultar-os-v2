@@ -3,6 +3,7 @@
 //! * Schalter: `/proc/ultar/verbund` (lesen: an/aus + Geräte; schreiben: „an“ / „aus“) und Konsole `verbund an|aus`.
 //! * AUS ist hart: der Kern verwirft dann alle Pakete der Verbund-Ports (UDP 47800 Meldungen, TCP 47801 Kanal),
 //!   ein- wie ausgehend – das Gerät ist für andere unsichtbar, egal was ein Programm versucht.
+//! * AN öffnet die Ports von außen nur für Sockets des Dienstes selbst (`ultar_firewall::verbund_offen`, Benutzer 852).
 //! * Geräte im Netz: Meldungen auf UDP 47800 werden auch ohne laufenden Dienst gelesen (`verbund` in der Konsole).
 //! Die eigentliche Arbeit (Noise-Verschlüsselung, Kopplung, Aufgaben) macht der Dienst `ultar-verbund`.
 
@@ -12,8 +13,7 @@ use alloc::vec::Vec;
 use core::sync::atomic::{AtomicBool, Ordering};
 use spin::Mutex;
 
-pub const UDP_PORT: u16 = 47800;
-pub const TCP_PORT: u16 = 47801;
+pub use ultar_firewall::{VERBUND_TCP as TCP_PORT, VERBUND_UDP as UDP_PORT};
 
 /// Whether `port` is one of the two ports above (never handed out as a free local port).
 pub fn reserviert(port: u16) -> bool {

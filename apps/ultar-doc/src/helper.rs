@@ -116,7 +116,11 @@ mod tests {
         assert!(read.text.contains("the price is 10."), "{}", read.text);
         let none = [("find", "price of gold"), ("with", "x")];
         assert!(!change(&ask("replace", &none), &path).unwrap().ok);
-        assert!(!change(&ask("insert_text", &[("text", " ")]), &path).unwrap().ok);
+        assert!(
+            !change(&ask("insert_text", &[("text", " ")]), &path)
+                .unwrap()
+                .ok
+        );
         assert_eq!(std::fs::read(&path).unwrap(), before, "nothing was written");
         let price = [("find", "10"), ("with", "12")];
         let told = change(&ask("replace", &price), &path).unwrap();
@@ -124,7 +128,10 @@ mod tests {
         let add = ask("insert_text", &[("text", "Regards\nSami")]);
         assert!(change(&add, &path).unwrap().ok);
         let now = look(&ask("read_text", &[]), &path).unwrap().text;
-        assert!(now.contains("the price is 12.") && now.contains("Regards\nSami"), "{now}");
+        assert!(
+            now.contains("the price is 12.") && now.contains("Regards\nSami"),
+            "{now}"
+        );
         std::fs::remove_file(&path).unwrap();
         assert_eq!(look(&ask("read_text", &[]), &path), Err(ERROR_PLACE));
     }

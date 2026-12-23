@@ -25,6 +25,8 @@ args = [
 user = 829
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Netz: braucht es (tests/shipped_services.rs, NETWORK_FACING)
+netz = "an"
 dirs = ["/data/ultar/calls"]
 after = ["bus"]
 restart = "on-failure"

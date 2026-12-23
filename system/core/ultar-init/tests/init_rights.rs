@@ -193,7 +193,8 @@ fn set_id_and_kill_any_go_only_with_an_id_window() {
             let (lo, hi) = spec
                 .confinement
                 .id_window
-                .unwrap_or_else(|| panic!("{} keeps set_id/kill_any without id_window", spec.name));
+                .unwrap_or_else(|| panic!("{} keeps set_id/kill_any without id_window", spec.name))
+                .ids;
             // the window itself never holds root: root only through id_window_cell_root
             assert!(lo > 0, "{}: id_window {lo}-{hi} reaches root", spec.name);
         }
@@ -202,5 +203,5 @@ fn set_id_and_kill_any_go_only_with_an_id_window() {
         .into_iter()
         .find(|s| s.name == "foreign")
         .expect("foreign.toml");
-    assert!(foreign.confinement.id_window_cell_root);
+    assert!(foreign.confinement.id_window.is_some_and(|w| w.cell_root));
 }

@@ -1,6 +1,6 @@
 # Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, RTL8168, ixgbe, vmxnet3, igb, USB4)
 
-Stand: 19.12.2026 (HW-12: Recovery am Gerät G1, Zweig `offen/hw12-recovery-geraet`) / 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
+Stand: 23.12.2026 (Gerätefenster je Familie; Hänger-Wache, Fehlerinjektor: QEMU/KVM) / 19.12.2026 (HW-12: Recovery am Gerät G1, Zweig `offen/hw12-recovery-geraet`) / 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
 
 ## Zweck
 
@@ -39,6 +39,25 @@ Leitung hat (Konfigurationsraum 0x3d = 0), bekommt `EINVAL`. Das Gerät erreicht
 eigenen Konfigurationsraum: kein Vektor, keine geteilte Leitung, kein Sturm im Kern; seine Meldungen bleiben wie bei
 jedem Handle von der Remapping-Tabelle gesperrt. Zähler `leitungsmeldungen:` in `/proc/ultar/pci-griffe`. Die
 Wartezeit ist die der Kern-Abfrage (wie bei den Kerntreibern dieser Karten, die ohnehin abfragen).
+
+**Hänger-Wache** (`svcdev/pci/haenger.rs`, Regel `ultar_iommu::hang`, 23.12.2026, OFFEN-PLAN 7.27 b): ein
+Treiberprozess, für den etwas ansteht (Unterbrechung seines Geräts, Auftrag einer Brücke) und der 30 s lang keinen Aufruf an
+seinem Handle macht, wird vom Kern beendet („treiberprozess N haengt“); der Abbau setzt das Gerät zurück,
+`ultar-init` startet neu. Vorher blieb ein Treiber in einer Endlosschleife oder Verklemmung für immer Halter, und
+init sah einen laufenden Dienst. Ein Treiber, auf den nichts wartet, darf beliebig lange schlafen. Nicht beobachtet
+werden der Halter der NPU-Brücke (ein Auftrag kann Minuten rechnen; er hat eigene Fristen) und Treiber ohne
+Unterbrechung und ohne Brückenauftrag (Anzeige, USB4: sie fragen ab). Zähler `haenger-beendet:` in
+`/proc/ultar/pci-griffe`. Nachgesehen wird alle 500 ms im Planer von Kern 0 (`proc::waechter`), auch wenn dort ein
+Programm rechnet; dort wertet der Kern seitdem auch die DMA-Fehler aus (vorher nur im Leerlauf von Kern 0: ein rechnendes
+Programm konnte den Stopp eines Geräts im Fehlersturm aufhalten).
+
+**Fehlerinjektor** (`svcdev/pci/einspeisen.rs`, 23.12.2026, OFFEN-PLAN 7.27 b, 7.31 a–c): nur in einem Testkern
+(`ULTAR_TEST_FEHLER=1`, Kennung `TESTFEHLER=AN`, vom Release-Tor abgelehnt). Er sitzt am Handle, durch das jeder
+Treiber geht; die Treiber laufen unverändert. Konsole `testfehler geraet <vvvv:dddd> <art>`: `toetet` (SIGKILL), `mitten`
+(SIGKILL direkt nach dem nächsten Aufruf, mit Auftrag oder Rahmen in der Hand), `haengt` (sein Warten kehrt nie zurück),
+`unsinn` (jeder DMA-Puffer mit Zufallswörtern überschrieben, dann geweckt), `dma-weg` (Puffer aus der Seitentabelle des
+Geräts: der nächste Zugriff ist ein echter DMA-Fehler); `testfehler stand` nennt freien Speicher, Vektoren, Handles,
+Prozesse und Fehlfreigaben auf einer Zeile.
 
 **Rahmenbrücke** (`svcdev/pci/netz.rs`): der Treiber einer Netzkarte läuft als Prozess, der Netzstapel bleibt im Kern.
 
@@ -103,14 +122,18 @@ Schalter `\ultar\treiberprozess` hält den Kerntreiber überall. `ultar-netztrei
 Kerntreiber, MAC aus RAL/RAH oder NVM-Wörtern 0–2, Ringe zu 256 Deskriptoren, **eine MSI** für Empfang und
 Verbindungswechsel (`UPCI_IRQ` mit `IRQ_MSI`, auch wo die Karte MSI-X hat – ein Unterbrechungsweg für die ganze
 Familie, die PCH-Karten haben kein MSI-X), ICR gelesen und zurückgeschrieben, kurze Rahmen mit Nullen aufgefüllt.
-Dienst `netztreiber-e1000.toml` (uid 861), Fenster `8086:ffff`: der Geräteteil `ffff` steht im Gerätefenster für jeden
-Netz-Controller (Klasse 02) des Herstellers – die Familie passt in keine zwei Plätze; gebunden wird trotzdem nur,
-was der Kern dem Benutzermodus überlässt. Nicht in der Liste: 8254x (unten, nur mit Schalter), I210/I211 (igb, unten,
+Dienst `netztreiber-e1000.toml` (uid 861), Fenster `8086:fffc`. **Fenster je Familie (seit 23.12.2026,
+`svcdev/pci/familien.rs`):** eine Familie passt in keine zwei Plätze, darum stehen fünf Geräteteile für genau die Karten, die
+ihr Treiberprozess kennt – `8086:fffc` 8254x und e1000e, `8086:fffb` igb, `8086:fffa` ixgbe ohne E610, `8086:fff9`
+Intel-WLAN, `10ec:fff8` RTL8168/8169/8101. Vorher stand `ffff` für **jeden** Netz-Controller des Herstellers: der Prozess
+für eine alte LAN-Karte hätte auch die WLAN-Karte oder den 10-GbE-Anschluss binden können; `ffff` bezeichnet jetzt nichts mehr.
+Gebunden wird weiter nur, was der Kern dem Benutzermodus überlässt. `ultar-netztreiber/tests/fenster.rs` vergleicht die
+Listen mit den Treibern und die Fenster der Dienste mit dem Kern. Nicht in der Liste: 8254x (unten, nur mit Schalter), I210/I211 (igb, unten,
 nur mit Schalter) und I225/I226 (anderer Registersatz, in QEMU nicht belegbar). Der Konsolenbefehl `treiberprozess` reicht, was auf `--`
 folgt, an das Programm weiter.
 
 **Intel 8254x (TR-8, 17.12.2026):** 82540–82547 (13 Kennungen, `lib.rs` `e1000::DEVICES_8254X`; QEMU `e1000` = 82540EM
-`8086:100e`) treibt derselbe Prozess `--e1000` (Dienst `netztreiber-e1000`, Fenster `8086:ffff` umfasst sie) mit der
+`8086:100e`) treibt derselbe Prozess `--e1000` (Dienst `netztreiber-e1000`, Fenster `8086:fffc` umfasst sie) mit der
 **Leitungsunterbrechung** statt der MSI und dem älteren NVM-Lesen (`EERD` Adresse ab Bit 8, fertig = Bit 4). Der Kern gibt
 eine 8254x **nur ab, wenn der Schalter `\ultar\treiberprozess` sie nennt** (selbst entschieden: viele Kern-Prüfungen –
 `pci-griff.sh`, `iommu-fehler.sh`, `devd-qemu.sh`, `angriff-test.sh` – nutzen QEMUs e1000 als Gerät des Kerntreibers;
@@ -143,7 +166,7 @@ igb-Schritten: PHY-Neuverhandlung über `MDIC` nach dem Rücksetzen (ohne sie me
 Pufferlänge und erweiterte Ein-Puffer-Deskriptoren in `SRRCTL` (QEMUs 82576 kennt keine Legacy-Deskriptoren),
 Schlange 0 in `RXDCTL`/`TXDCTL` eingeschaltet und abgewartet, bevor das Ende des Empfangsrings vorrückt; Status,
 Fehlerbyte und Länge des zurückgeschriebenen Empfangsdeskriptors stehen an anderen Stellen (8, 11, 12) und gehen durch
-dieselbe Prüfung `e610::RxCheck`. Eine MSI. Dienst `netztreiber-igb.toml` (uid 869), Fenster `8086:ffff`; im Abbild
+dieselbe Prüfung `e610::RxCheck`. Eine MSI. Dienst `netztreiber-igb.toml` (uid 869), Fenster `8086:fffb`; im Abbild
 (`make-vmware.sh`), endet ohne Karte mit 0.
 
 **Realtek RTL8168/8111, RTL8169, RTL8101 (18.12.2026):** nur wo der Schalter die Karte nennt **und** der Kern sie
@@ -151,14 +174,14 @@ abschotten kann, sonst `gen-rtl8168`. `ultar-netztreiber --rtl8168` (`src/rtl816
 (Rücksetzen, MAC, je ein Ring zu 128 Deskriptoren mit 2-KiB-Puffern, C+-Modus, Autonegotiation), geweckt von der MSI
 (RTL8169 nur PCI: Leitung); jeder Empfangsdeskriptor geht durch dieselbe Prüfung wie im Kern (`ultar_ringe::rtl8169`,
 dafür nimmt der Netztreiber `drivers/kernel/ringe` als Abhängigkeit, `tools/check-layers.toml`). Puffer über 4 GiB
-lehnt er für die RTL8101-Reihe ab. Dienst `netztreiber-rtl8168.toml` (uid 871), Fenster `10ec:ffff`. **QEMU hat kein
+lehnt er für die RTL8101-Reihe ab. Dienst `netztreiber-rtl8168.toml` (uid 871), Fenster `10ec:fff8`. **QEMU hat kein
 Modell dieser Karte:** belegt nur mit Rechner-Tests der Regeln, an einer Karte offen.
 
 **Intel 82599, X540, X550/X550EM, X552, X553 (ixgbe ohne E610, 18.12.2026):** nur wo der Schalter die Karte nennt
 **und** der Kern sie abschotten kann, sonst `gen-ixgbe`. `ultar-netztreiber --ixgbe` nutzt dieselbe Folge wie der
 E610-Prozess (`src/e610.rs`: Rücksetzen, MAC aus Empfangsadresse 0, Legacy-Ringe, MSI-X-Eintrag 0); nur die Verbindung
 kommt aus dem Register LINKS statt über ACI (`e610::links`, Geräteliste `e610::DEVICES_LINKS` = Liste von `gen-ixgbe`).
-Dienst `netztreiber-ixgbe.toml` (uid 872), Fenster `8086:ffff`. **QEMU hat kein Modell dieser Karten:** belegt nur mit
+Dienst `netztreiber-ixgbe.toml` (uid 872), Fenster `8086:fffa`. **QEMU hat kein Modell dieser Karten:** belegt nur mit
 Rechner-Tests, an einer Karte offen.
 
 **Abgabe einer Netzkarte nur abgeschottet (18.12.2026):** Klasse 02 steht jetzt wie Platten, Ton, USB und Anzeige unter
@@ -288,7 +311,7 @@ absturz` (`SIGKILL`: Schnittstelle bleibt ohne Verbindung und Treiber, Karte fre
 noch einmal. Lokal 13.12.2026 unter TCG grün.
 
 `KARTE=e1000e bash tools/kern-test/netz-treiber.sh` (Schritt der Kern-CI danach): dieselbe Folge über eine Intel
-82574L (QEMU `e1000e`) ohne Schalterdatei – Kernmeldung `8086:10d3 -> benutzermodus`, Treiber mit Fenster `8086:ffff`
+82574L (QEMU `e1000e`) ohne Schalterdatei – Kernmeldung `8086:10d3 -> benutzermodus`, Treiber mit Fenster `8086:ffff` (heute `8086:fffc`)
 und `--e1000`; dazu zwei Gegenproben: ohne IOMMU bindet `gen-intel-eth`, der Prozess endet mit „behaelt der kern“,
 `nettest gen-intel-eth` grün; mit IOMMU und Schalterwort `kern` ebenso. Lokal 17.12.2026 unter TCG grün (Lauf mit
 `netz-treiber.sh` virtio und `pci-griff.sh` auf demselben Kern: grün). Echte Karte (I219 eines Notebooks): nicht geprüft.
@@ -320,6 +343,10 @@ dabei, behoben: (1) ein HDA-Controller ohne Reset läuft nach dem Ende des Proze
 schaltet Bus-Master deshalb erst nach dem Anhalten der Ströme, CORB/RIRB, DPLBASE und dem Controller-Reset ein (vorher
 IOMMU-Fehler an der alten Adresse, kein Treiber nach dem Neustart); (2) `ultar-netztreiber` überspringt einen Port mit
 `EIO` (gestoppt) und nimmt den nächsten (vorher endete er am gestoppten Port, `eth0` blieb ohne Treiber).
+
+`bash tools/kern-test/treiber-recovery.sh [<Klasse> … | alle]` (Kern-CI, Block 2; 23.12.2026): der Injektor oben gegen jede
+Treiberklasse, je Klasse eine VM. Ohne Angabe sieben Klassen (virtio-blk, NVMe, AHCI, xHCI, virtio-net, vmxnet3, HDA),
+mit `alle` dazu SDHCI, IDE, e1000e, igb und RTL8139. Ergebnisse: `treiber-sicherheit.md`, Tabelle „Fehler je Treiberklasse“; am Gerät nicht gelaufen.
 
 ## Offen
 

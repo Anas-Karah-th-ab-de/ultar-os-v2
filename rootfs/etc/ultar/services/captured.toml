@@ -13,6 +13,8 @@ args = [
 user = 825
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 # right file_admin: writing into a person's home (0700) and handing the
 # picture to the person (chown); nothing else this service does needs it.
 rights = ["file_admin"]

@@ -140,6 +140,10 @@ if [ "$CHAIN" = delivery ]; then
   "$ULTAR_TOOLS/ultar-sb-sign" cert --cn "Ultar OS db (staging)" --key ext:sb-db --usage signing --days 30 \
     --out "$KEYS/sb-db.crt" >/dev/null
   "$T/bin/ultar-signd" ssh-signers ext: >"$KEYS/ultar-allowed-signers"
+  # what the build job hands over (nachweis.py)
+  export ULTAR_BEILAGEN=$T/beilagen; mkdir -p "$ULTAR_BEILAGEN"
+  printf '{"kind": "update", "channel": "beta", "commit": "%s"}\n' "${GITHUB_SHA:-$(git rev-parse HEAD)}" >"$ULTAR_BEILAGEN/ultar-build.json"
+  printf '{"bomFormat": "CycloneDX"}\n' >"$ULTAR_BEILAGEN/ultar-sbom.cdx.json"
   export SB_DB_KEY=ext:sb-db SB_DB_CERT=$KEYS/sb-db.crt ULTAR_SB_SIGN=$ULTAR_TOOLS/ultar-sb-sign
   UPD_SECRET=ext:update
   ok "offline root ${ROOT_PUB:0:16}…, online keys update ${UPD_PUB:0:16}…, os, boot-kernel/boot-rescue (certificates $RBI..$((RBI + 3))), sb-db – behind ${ULTAR_SIGNER##*/}"

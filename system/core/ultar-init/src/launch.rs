@@ -8,7 +8,8 @@
 //! 3. takes the console as controlling terminal (console services only),
 //! 4. switches to the service's groups and ids (needs `set_id`; read back),
 //! 5. forbids new privileges, drops every kernel right the service does
-//!    not keep (only after 1 and 4, which need rights), and narrows the
+//!    not keep (only after 1 and 4, which need rights), gives up the network
+//!    (`netz = "aus"`), and narrows the
 //!    system call filter to the service's profile (`syscalls`, last of all),
 //! 6. unblocks the signals init blocked (the mask survives `execve`),
 //! 7. changes to the working directory and executes the program.
@@ -46,6 +47,8 @@ pub struct Plan {
     pub devices: Option<[u32; 2]>,
     /// System call filter profile; `None`: no filter (or the kernel has none).
     pub syscalls: Option<ultar_sys::sysfilter::Profil>,
+    /// No internet sockets for the service and its children (`netz = "aus"`).
+    pub net_off: bool,
     /// Memory group to move into.
     pub group_dir: Option<PathBuf>,
     /// Working directory.
@@ -132,6 +135,9 @@ pub fn command(launcher: &Path, plan: &Plan) -> Command {
     if let Some([a, b]) = plan.devices {
         command.args(["--geraete", &format!("{a:x},{b:x}")]);
     }
+    if plan.net_off {
+        command.args(["--netz", "aus"]);
+    }
     if let Some(profile) = plan.syscalls {
         command.args(["--syscalls", profile.wort()]);
     }
@@ -191,6 +197,7 @@ pub fn parse(words: &[String]) -> Option<Plan> {
                             u32::from_str_radix(b, 16).ok()?,
                         ]);
                     }
+                    "--netz" => plan.net_off = value == "aus",
                     "--syscalls" => {
                         plan.syscalls = Some(ultar_sys::sysfilter::Profil::aus_wort(value)?)
                     }
@@ -282,6 +289,13 @@ fn confine(plan: &Plan) -> Result<(), LaunchFailure> {
             return Err(LaunchFailure::Rights);
         }
     }
+    // read back: an older kernel answers 0 to an option it does not know; without the lock nothing starts
+    if plan.net_off {
+        ultar_sys::ultar_net_off().map_err(|_| LaunchFailure::Rights)?;
+        if ultar_sys::ultar_net_is_off() != Ok(true) {
+            return Err(LaunchFailure::Rights);
+        }
+    }
     if let Some(profile) = plan.syscalls {
         ultar_sys::ultar_syscall_profile(profile).map_err(|_| LaunchFailure::Rights)?;
         if !matches!(ultar_sys::ultar_syscalls_filtered(), Ok(true)) {
@@ -339,6 +353,7 @@ mod tests {
             id_window_files: true,
             devices: Some([0x1af4_1044, 0]),
             syscalls: Some(ultar_sys::sysfilter::Profil::App),
+            net_off: true,
             group_dir: Some("/sys/fs/cgroup/system/logd".into()),
             workdir: Some("/".into()),
             console: true,

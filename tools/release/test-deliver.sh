@@ -65,6 +65,11 @@ pub store >"$TRUST/trusted-keys/km-code-craft.ed25519"; pub system >"$TRUST/trus
 pub update >"$TRUST/update-keys/km-code-craft.ed25519"
 export ULTAR_TRUST=$TRUST ULTAR_KEYS=$T/keys
 mkdir -p "$ULTAR_KEYS"
+"$ULTAR_TOOLS/ultar-signd" ssh-signers ext: >"$ULTAR_KEYS/ultar-allowed-signers" || fail "the os key"
+# what the build job hands over besides the upload: what was asked for, the SBOM, the source package
+export ULTAR_BEILAGEN=$T/beilagen; mkdir -p "$ULTAR_BEILAGEN"
+printf '{"kind": "apps", "channel": "beta", "commit": "%s", "run": "1"}\n' "${GITHUB_SHA:-$(git rev-parse HEAD)}" >"$ULTAR_BEILAGEN/ultar-build.json"
+printf '{"bomFormat": "CycloneDX"}\n' >"$ULTAR_BEILAGEN/ultar-sbom.cdx.json"; printf 'q' >"$ULTAR_BEILAGEN/ultar-quellen.tar"
 ok "store $(pub store | cut -c1-16)…, system, os, update, start subkeys, sb-db (RSA) – through kms-signer.sh"
 
 echo "== stand-in GitHub"
@@ -249,6 +254,34 @@ PY
 ok "$(ls "$T/device" | wc -l) files: catalogue signature with this run's store key, every pin"
 refused "the catalogue against another store key" "" \
   "$ULTAR_TOOLS/catalog-check" "$T/device/ultar-catalog.toml" "$REPO/rootfs/etc/ultar/trusted-keys"
+
+echo "== evidence: provenance and SBOM, checked with the recipient's tool"
+PRUEF=(python3 -I "$R/pruefe-lieferung.py") SIGNERS=$ULTAR_KEYS/ultar-allowed-signers
+FP=$(ssh-keygen -lf <(cut -d' ' -f3- "$SIGNERS") | cut -d' ' -f2)
+"${PRUEF[@]}" "$T/s4" --signierer "$SIGNERS" --fingerabdruck "$FP" >"$T/pruef.log" || { cat "$T/pruef.log"; fail "pruefe-lieferung.py"; }
+grep -q '^LIEFERUNG: ALLES OK' "$T/pruef.log" || fail "pruefe-lieferung.py without its verdict"
+for f in provenance.json provenance.json.sig sbom.cdx.json sbom.cdx.json.sig quellen.tar; do
+  [ "$(idx "$T/s4/ultar-delivery.json" "'release' in d['files']['nachweise/ultar-$f']")" = False ] || fail "evidence $f of release 4 is not its own"
+done
+ok "release 4: provenance, SBOM and source package, signed with the release key"
+fall() { rm -rf "$T/e"; cp -r "$T/s4" "$T/e"; }   # a copy to spoil
+PROV=nachweise--ultar-provenance.json BOM=nachweise--ultar-sbom.cdx.json
+fall; printf x >>"$T/e/editor-1.1.0.uap"; refused "evidence: a changed package" "editor-1.1.0.uap: veraendert" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
+fall; sed -i 's/CycloneDX/Cyclone_X/' "$T/e/$BOM"; refused "evidence: a changed SBOM" "$BOM: veraendert" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
+fall; sed -i 's/"channel": "beta"/"channel": "lts"/' "$T/e/$PROV"; refused "evidence: a changed provenance" "Unterschrift gilt nicht" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
+fall; rm "$T/e/$PROV.sig"; refused "evidence: a provenance without signature" "keine Unterschrift" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
+fall; printf x >"$T/e/mehr.uap"; refused "evidence: an added file" "gehoert nicht zur Lieferung" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
+fall; rm "$T/e/editor-1.1.0.uap"; refused "evidence: a missing file" "fehlt: editor" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
+"${PRUEF[@]}" "$T/e" --signierer "$SIGNERS" --teil >/dev/null || fail "--teil with a missing file"
+fall; cp "$T/s2/$PROV" "$T/s2/$PROV.sig" "$T/e/"; refused "evidence: the provenance of another delivery" "LIEFERUNG: FEHLER" "${PRUEF[@]}" "$T/e" --signierer "$SIGNERS"
+refused "evidence: another release key" "Unterschrift gilt nicht" "${PRUEF[@]}" "$T/s4" --signierer "$REPO/tools/release/keys/ultar-allowed-signers"
+refused "evidence: another fingerprint" "Fingerabdruck" "${PRUEF[@]}" "$T/s4" --signierer "$SIGNERS" --fingerabdruck SHA256:x
+refused "evidence: another commit" "erwartet" "${PRUEF[@]}" "$T/s4" --signierer "$SIGNERS" --commit 0000
+mkdir -p "$T/ohne"; cp "$ULTAR_BEILAGEN/ultar-build.json" "$T/ohne/"
+apps_zip "$T/a5.zip" files:1.3.0
+refused "a delivery without SBOM" "ultar-sbom.cdx.json missing" env ULTAR_BEILAGEN="$T/ohne" ULTAR_STORE_CURRENT= bash "$R/deliver.sh" apps "$T/a5.zip" "$T/x6"
+sed 's/"commit": "[0-9a-f]*"/"commit": "0000"/' "$ULTAR_BEILAGEN/ultar-build.json" >"$T/ohne/ultar-build.json"; cp "$ULTAR_BEILAGEN/ultar-sbom.cdx.json" "$T/ohne/"
+refused "a build of another commit" "the build is of commit" env ULTAR_BEILAGEN="$T/ohne" ULTAR_STORE_CURRENT= bash "$R/deliver.sh" apps "$T/a5.zip" "$T/x7"
 
 echo "== refusals"
 apps_zip "$T/a4.zip" files:1.2.0

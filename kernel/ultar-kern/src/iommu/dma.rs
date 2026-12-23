@@ -547,6 +547,26 @@ pub(super) fn holds(did: u16) -> bool {
     crate::apic::without_interrupts(|| QUARANTINE.lock().holds(did))
 }
 
+/// Runs `f(address, pages)` over the DMA buffers of `dev`; none of them can be freed meanwhile (faults on
+/// order, `svcdev/pci/einspeisen.rs`).
+pub fn each_buffer(dev: DmaDev, mut f: impl FnMut(u64, u64)) {
+    crate::apic::without_interrupts(|| ALLOCS.lock().iter().filter(|a| a.dev == dev).for_each(|a| f(a.addr, a.pages)));
+}
+
+/// Takes the DMA buffers of `dev` out of its page table and leaves the bookkeeping as it is: its next access
+/// faults, its teardown frees them as always (faults on order, as above). The pages taken out.
+pub fn hide_buffers(dev: DmaDev) -> u64 {
+    let mut runs: Vec<(u64, u64)> = Vec::new();
+    each_buffer(dev, |addr, n| runs.push((addr >> 12, (addr >> 12) + n - 1)));
+    let levels = LEVELS.load(Ordering::Relaxed);
+    with_domain(dev, |(did, slpt, _)| {
+        let mut m = mem();
+        let gone = runs.iter().map(|&(f, l)| table::unmap_run(&mut m, slpt, levels, f, l)).sum();
+        let _ = invalidate_iotlb(did);
+        gone
+    })
+}
+
 /// Takes the buffer `addr` (`pages` pages) out of the bookkeeping without touching the domain or
 /// giving the memory back: a hung device may still reach it (`stopp::keep`).
 pub(super) fn forget(addr: u64, pages: u64) {

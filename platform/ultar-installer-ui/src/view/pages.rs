@@ -293,6 +293,9 @@ fn progress(cx: &mut Cx<'_>, content: NodeId, step: Step) -> Result<(), UiError>
         let bar = InfoBar::new(Tone::Danger, k("installer.failed"))
             .message(crate::i18n::label(failure, cx.tr));
         cx.ui.add(card, bar)?;
+        // the way out: the same restart as on the last page (started from the medium, it installs again)
+        let restart = Button::new(k("installer.restart")).variant(ButtonVariant::Primary);
+        cx.act(card, restart, Act::Restart)?;
         return Ok(());
     }
     // The company logo while the system is written and on the last page.

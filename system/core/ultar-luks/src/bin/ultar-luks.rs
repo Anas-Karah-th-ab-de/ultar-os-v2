@@ -99,6 +99,10 @@ impl ultar_integritaet::Platte for Segment<'_> {
             .write_all_at(buf, DATA_OFFSET + sektor * SECTOR)
             .map_err(|_| ultar_integritaet::Plattenfehler)
     }
+    /// An interrupted `format` is done again from the start: nothing to order here.
+    fn sichern(&mut self) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Ok(())
+    }
 }
 
 /// `format --pruefsumme`: head, then the plain image through `ultar-integritaet` (marks per sector,
@@ -140,6 +144,7 @@ fn format_checked(
                 off / SECTOR,
                 &buf[..n],
                 &mut scratch,
+                &mut ultar_integritaet::Stand::neu([]),
             )
             .map_err(|e| format!("{e:?}"))?;
         off += n as u64;

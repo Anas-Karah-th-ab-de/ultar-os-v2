@@ -29,6 +29,8 @@
 #   ULTAR_STORE_CURRENT   (apps, components) the current store release: its ultar-catalog.toml and ultar-delivery.json
 #                         (tools/release/gh-deliver.py current); empty for the very first store release
 #   ULTAR_REVOKED_LIST    (apps) the list of revoked keys, signed into the set (server/ultar-signd/SIGNING.md §5)
+#   ULTAR_BEILAGEN        the folder the build job handed over (ultar-build.json, ultar-sbom.cdx.json, ultar-quellen.tar):
+#                         SBOM and source package go into the delivery, the rest is named in its provenance (required)
 #   GITHUB_SHA            the commit named in ultar-delivery.json
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/../.." && pwd)
@@ -57,6 +59,7 @@ fi
 TOOLS=${ULTAR_TOOLS:?ULTAR_TOOLS: the programs of deliver.sh tools}
 KEYS=${ULTAR_KEYS:-$REPO/tools/release/keys}
 TRUST=${ULTAR_TRUST:-$REPO/rootfs/etc/ultar}
+[ -f "${ULTAR_BEILAGEN:-}/ultar-build.json" ] || fail "ULTAR_BEILAGEN: the folder of the build job (ultar-build.json, SBOM)"
 [ -n "${ULTAR_SIGNER:-}" ] && [ -x "$ULTAR_SIGNER" ] || fail "ULTAR_SIGNER is not a program: ${ULTAR_SIGNER:-}"
 for p in uverity-mk uverity-sign uupdate-sign ultar-sb-sign ultar-signd catalog-check ultar-modelpack; do
   [ -x "$TOOLS/$p" ] || fail "$TOOLS/$p missing (deliver.sh tools)"
@@ -98,6 +101,21 @@ store_set() {
   python3 -I "$GH" index store "$set" "$out" --commit "$COMMIT" --catalog-tool "$V/component-catalog.py" "${prev[@]}"
 }
 
+# evidence <release directory>: provenance (and SBOM) signed with the release key, entered in ultar-delivery.json; checked at
+# once with the recipient's own tool (OFFEN-PLAN 7.34 e, docs/integration/delivery.md "Evidence of a delivery")
+evidence() {
+  local out=$1 f signers=$KEYS/ultar-allowed-signers
+  [ -f "$signers" ] || fail "$signers missing (the release key's public half)"
+  python3 -I "$REPO/tools/release/nachweis.py" herkunft "$out" "$ULTAR_BEILAGEN" || fail "provenance"
+  for f in "$out"/nachweise--*.json; do
+    "$TOOLS/ultar-signd" sign-release ext: "$f" >/dev/null || fail "signing $(basename "$f")"
+  done
+  python3 -I "$REPO/tools/release/nachweis.py" eintragen "$out" || fail "evidence"
+  python3 -I "$REPO/tools/release/pruefe-lieferung.py" "$out" --signierer "$signers" --commit "$COMMIT" \
+    >"$T/evidence.log" || { cat "$T/evidence.log" >&2; fail "the recipient's check refuses the delivery"; }
+  tail -1 "$T/evidence.log"
+}
+
 case "$KIND" in
 apps)
   [ -z "${ULTAR_REVOKED_LIST:-}" ] || [ -f "$ULTAR_REVOKED_LIST" ] || fail "no file $ULTAR_REVOKED_LIST"
@@ -136,4 +154,5 @@ models)
   python3 -I "$GH" index models "$T/m" "$OUT" --commit "$COMMIT" ;;
 *) sed -n '9,14p' "$0"; exit 2 ;;
 esac
+evidence "${OUT:-$3}"
 echo "DELIVER: OK ($KIND -> $(ls "${OUT:-$3}" | wc -l) files, ultar-delivery.json)"

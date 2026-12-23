@@ -13,6 +13,10 @@ use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 
 #[path = "raw_nr.rs"]
 mod nr;
+#[path = "raw_ucred.rs"]
+mod ucred;
+use ucred::parse_ucred;
+pub use ucred::Ucred;
 
 /// Issues one system call with up to five arguments.
 ///
@@ -183,17 +187,6 @@ pub fn signal_fd(mask: u64) -> Result<OwnedFd, Errno> {
     Ok(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
-/// Credentials of the process on the other end of a Unix socket.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct Ucred {
-    /// Process id.
-    pub pid: u32,
-    /// Effective user id at `connect` time.
-    pub uid: u32,
-    /// Effective group id at `connect` time.
-    pub gid: u32,
-}
-
 /// `SOL_SOCKET`.
 const SOL_SOCKET: usize = 1;
 /// `SO_PEERCRED`.
@@ -228,20 +221,6 @@ pub fn peer_credentials(socket: BorrowedFd<'_>) -> Result<Ucred, Errno> {
     };
     check(ret)?;
     parse_ucred(cred, len)
-}
-
-/// Judges the kernel's answer to `SO_PEERCRED`: twelve bytes, and a user id that is not the
-/// "nobody" of a socket that is not connected. A process id of 0 is a real answer (the peer
-/// lives in another pid namespace), not a sign of a missing option.
-fn parse_ucred(cred: [u32; 3], len: u32) -> Result<Ucred, Errno> {
-    if len != 12 || cred[1] == u32::MAX {
-        return Err(Errno::ENOPROTOOPT);
-    }
-    Ok(Ucred {
-        pid: cred[0],
-        uid: cred[1],
-        gid: cred[2],
-    })
 }
 
 /// `F_GETFD`.
@@ -415,6 +394,28 @@ pub fn ultar_net_guard() -> Result<(), Errno> {
 pub fn ultar_net_guarded() -> Result<bool, Errno> {
     // SAFETY: the option takes no argument and only returns an integer.
     check(unsafe { raw(nr::PRCTL, [PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0]) }).map(|v| v == 1)
+}
+
+/// `prctl` option of the Ultar kernel: no internet sockets any more (one way, inherited).
+const PR_ULTAR_NET_OFF: usize = 0x554c_5210;
+/// `prctl` option of the Ultar kernel: whether the process has no network.
+const PR_ULTAR_NET_OFF_GET: usize = 0x554c_5211;
+
+/// Takes the network from this process and every later child on the Ultar
+/// kernel: opening an internet socket fails with `EACCES` from now on (the
+/// loopback included); Unix sockets stay. There is no way back.
+///
+/// An older Ultar kernel answers 0 to an option it does not know: ask
+/// [`ultar_net_is_off`] afterwards.
+pub fn ultar_net_off() -> Result<(), Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_NET_OFF, 0, 0, 0, 0]) }).map(|_| ())
+}
+
+/// Whether this process has no network ([`ultar_net_off`]).
+pub fn ultar_net_is_off() -> Result<bool, Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_NET_OFF_GET, 0, 0, 0, 0]) }).map(|v| v == 1)
 }
 
 /// Narrows this process's system call filter on the Ultar kernel to the

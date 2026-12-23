@@ -20,6 +20,10 @@
 # update (or a partition at a byte offset). `installer`: the same for the partition ultar-compat of an installation
 # medium (publish-release.sh calls it for the installer .img.xz and its VMware .zip). The bytes of the file change:
 # the update manifest's digest must be made afterwards (publish-update.sh does that).
+# Under the offline root (OFFEN-PLAN 7.34 b): with VERITY_KEY=<secret|ext:name> VERITY_CERT=<verity.cert> the verity
+# area of `image` and `installer` is signed by that subkey with its certificate (form UVR2) instead of by the update key.
+# Off by default: only kernels from 23.12.2026 on read it, so the image must come with its own kernel (a full
+# system update or a medium; never a system partition alone).
 # Start images (docs/integration/boot-ab.md, "Start-image signature"): the A/B loader starts a slot's kernel and
 # \EFI\ULTAR\RESCUE.EFI only with a valid start-image signature (uverity-mk kern-sign: a 256-byte trailer UKS2
 # behind the PE image, signed by a subkey whose certificate chains to a root built into the loader). `kernel` signs
@@ -63,6 +67,14 @@ guard() { sh "$(dirname "$0")/release-guard.sh" "$@" >/dev/null || fail "release
 sign_area() {
   AREA=$1; shift
   [ -w "$AREA" ] || fail "cannot write $AREA"
+  if [ -n "${VERITY_CERT:-}" ]; then
+    [ -r "$VERITY_CERT" ] || fail "no certificate $VERITY_CERT"
+    key_ok "${VERITY_KEY:?VERITY_CERT needs VERITY_KEY}" || fail "no verity key $VERITY_KEY"
+    "$MK" sign --image "$AREA" "$@" --key "$VERITY_KEY" --cert "$VERITY_CERT" >/dev/null || fail "signing with the certificate $VERITY_CERT"
+    "$MK" check --image "$AREA" "$@" >"$T/check" || { cat "$T/check" >&2; fail "$AREA does not pass the release kernel's check"; }
+    echo "SIGN-VERITY: OK ($AREA: $(cat "$T/check"), certificate)"
+    return 0
+  fi
   "$MK" conf --image "$AREA" "$@" --out "$T/verity.conf" || fail "$AREA has no verity area (tools/release/mkverity.sh)"
   "$TOOL" sign --conf "$T/verity.conf" --key "$SECRET" --out "$T/verity.sig" >/dev/null || fail "signing failed"
   "$TOOL" verify --conf "$T/verity.conf" --sig "$T/verity.sig" >/dev/null || fail "the signature does not verify with the built-in release key"

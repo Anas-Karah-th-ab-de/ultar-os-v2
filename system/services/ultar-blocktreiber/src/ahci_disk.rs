@@ -1,7 +1,7 @@
 //! The SATA disk behind the bridge: the first ATA drive of an AHCI controller, command slot 0,
 //! one command at a time. The rules are in `ultar_blocktreiber::ahci`.
 
-use crate::{fail, untrusted, Backend};
+use crate::{fail, untrusted, Backend, Reply};
 use std::io;
 use std::time::{Duration, Instant};
 use ultar_blocktreiber::ahci::{self, Ata, State, DATA, LIST, PAGES, RECEIVED, TABLE};
@@ -159,13 +159,14 @@ impl<'a> Disk<'a> {
         self.reg.write32(ahci::HBA_IS, 1 << self.nr);
         std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
         self.w(ahci::P_CI, 1);
+        let reply = Reply::expected();
         let ok = loop {
             let (ci, is, tfd) = (self.r(ahci::P_CI), self.r(ahci::P_IS), self.r(ahci::P_TFD));
             let moved = self.mem.read32(LIST + 4).unwrap_or(0);
             if let State::Done { ok } = ahci::state(ci, is, tfd, moved, ata.len()) {
                 break ok;
             }
-            self.dev.wait().map_err(|e| fail("warten", e))?;
+            reply.wait(self.dev)?;
         };
         self.w(ahci::P_IS, self.r(ahci::P_IS));
         self.reg.write32(ahci::HBA_IS, 1 << self.nr);

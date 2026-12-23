@@ -88,7 +88,7 @@ impl Usb<'_> {
         net.link.1 = false;
         let Some((up, mbit)) = now else { return };
         if net.link.0 != up {
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "usbtreiber: netzadapter: verbindung {}",
                 if up { "da" } else { "weg" }
             );

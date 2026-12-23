@@ -10,8 +10,15 @@
 //!
 //! Regeln wie beim Installieren: nur [`execute_on`] schreibt, und nur mit einer
 //! [`RepairConfirmation`] für genau diese Platte und Größe; die Tabelle auf der Platte muss noch
-//! die geplante sein ([`EngineError::TargetChanged`] sonst). Reihenfolge: leere Slots B nullen, dann
-//! System A, Kern A, Startpartition, zuletzt `ULTAR-BOOTCTL` (Werkszustand: Slot A).
+//! die geplante sein ([`EngineError::TargetChanged`] sonst). Reihenfolge: `ULTAR-BOOTCTL` nullen (keine
+//! gültige Slot-Tabelle: der Lader startet keinen Slot mehr, nur noch die Rettung), leere Slots B nullen,
+//! System A, Kern A, Startpartition, zuletzt `ULTAR-BOOTCTL` (Werkszustand: Slot A) – dazwischen je ein
+//! Flush. Nach einem Stromausfall startet so nie ein halb geschriebenes System; die Reparatur läuft
+//! einfach noch einmal (`tests/stromausfall.rs`).
+//!
+//! Ein Medium, das älter ist als das bestätigte System auf der Platte, wird vor dem ersten Schreiben
+//! abgelehnt ([`EngineError::Older`]): der Lader nähme es wegen der Untergrenze nicht an, das Gerät
+//! startete danach nur noch die Rettung.
 //!
 //! Was nicht neu wird: der im TPM versiegelte Datenschlüssel (NV-Index, an PCR 0/2/4/7 gebunden, nicht
 //! an den Kern) öffnet `/data` weiter; die Untergrenze gegen ältere Fassungen (UEFI-Variable und TPM)
@@ -28,9 +35,14 @@ use super::{existing, read_gpt, read_source, same_device, DiskInfo, EngineError,
 use std::path::{Path, PathBuf};
 use ultar_slots::install::{self, Fill, Target};
 use ultar_slots::layout;
+use ultar_slots::table::{SlotTable, TABLE_LEN};
+use ultar_slots::Slot;
+use ultar_verity::{kernsig, pe};
 
 /// Bytes copied per read/write.
 const CHUNK: usize = 1 << 20;
+/// Byte 4 of the start-image signature of a slot kernel (`integration/boot-ab.md`, format `UKS2`).
+const ROLE_KERNEL: u8 = 1;
 
 /// What a repair writes where.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -132,6 +144,8 @@ pub fn plan(source: &Path, target: &DiskInfo) -> Result<RepairPlan, EngineError>
         }
         parts.push((*t, e));
     }
+    let mut dst = FileDevice::open_read(&target.path)?;
+    not_older(&mut src, &mut dst, &parts)?;
     let data =
         by_name(layout::DATA_PART).ok_or(EngineError::Repair("installer.repair.not_ultar"))?;
     // the order of writing: empty slots, system, kernel, start partition, boot control last
@@ -151,6 +165,57 @@ pub fn plan(source: &Path, target: &DiskInfo) -> Result<RepairPlan, EngineError>
         data,
         table,
     })
+}
+
+/// The version (rollback number) in the start-image signature behind the kernel at byte `at`, at most
+/// `bytes` long; `None` without a kernel or signature there. Only read, not checked: the loader does that.
+fn kernel_version(dev: &mut dyn BlockDevice, at: u64, bytes: u64) -> Option<u64> {
+    let mut head = vec![0u8; pe::HEADER_READ];
+    dev.read_at(at, &mut head).ok()?;
+    let len = pe::image_len(&head, pe::MACHINE).ok()?;
+    if len.checked_add(kernsig::TRAILER_LEN as u64)? > bytes {
+        return None;
+    }
+    let mut t = [0u8; kernsig::TRAILER_LEN];
+    dev.read_at(at + len, &mut t).ok()?;
+    let number = |from: usize| Some(u64::from_le_bytes(t[from..from + 8].try_into().ok()?));
+    if t[..4] != kernsig::MAGIC || t[4] != ROLE_KERNEL || number(8)? != len {
+        return None;
+    }
+    number(16)
+}
+
+/// Refuses a medium older than the newest confirmed kernel on the disk. A slot counts when the slot
+/// table marks it successful (a trial never raised the loader's floor); without a readable table both.
+fn not_older(
+    src: &mut dyn BlockDevice,
+    dst: &mut dyn BlockDevice,
+    parts: &[(Target, Existing)],
+) -> Result<(), EngineError> {
+    let place = |name: &str| parts.iter().find(|(t, _)| t.name == name);
+    let medium = match place(layout::kernel_part(Slot::A)).map(|(t, _)| t.fill) {
+        Some(Fill::Copy((f, l))) => kernel_version(src, f * 512, (l - f + 1) * 512),
+        _ => None,
+    };
+    let table = place(layout::BOOTCTL_PART).and_then(|(_, e)| {
+        SlotTable::newest(layout::TABLE_COPY_OFFSETS.map(|o| {
+            let mut b = [0u8; TABLE_LEN];
+            dst.read_at(e.first * 512 + o, &mut b).ok()?;
+            SlotTable::decode(&b).ok()
+        }))
+    });
+    let installed = [Slot::A, Slot::B]
+        .into_iter()
+        .filter(|s| table.as_ref().is_none_or(|t| t.slot(*s).successful))
+        .filter_map(|s| {
+            let (_, e) = place(layout::kernel_part(s))?;
+            kernel_version(dst, e.first * 512, e.bytes())
+        })
+        .max();
+    match (medium, installed) {
+        (Some(m), Some(i)) if m < i => Err(EngineError::Older(m, i)),
+        _ => Ok(()),
+    }
 }
 
 fn verified(
@@ -190,7 +255,16 @@ pub fn execute_on(
     }
     let total = plan.copy_bytes().max(1);
     let mut done = 0u64;
+    // from here to the last step no slot table is valid: nothing half written is started
+    for (_, e) in plan.parts.iter().filter(|(t, _)| t.fill == Fill::BootCtl) {
+        let n = layout::BOOTCTL_INSTALL_BYTES.min(e.bytes()) as usize;
+        verified(dst, e.first * 512, &vec![0u8; n], layout::BOOTCTL_PART)?;
+    }
+    dst.flush()?;
     for (t, e) in &plan.parts {
+        if t.fill == Fill::BootCtl {
+            dst.flush()?;
+        }
         write_part(t, e, src, dst, (&mut done, total), progress)?;
     }
     dst.flush()?;
@@ -215,7 +289,8 @@ fn write_part(
             let mut off = 0u64;
             while off < bytes {
                 let n = (bytes - off).min(CHUNK as u64) as usize;
-                src.read_at(f * 512 + off, &mut buf[..n])?;
+                src.read_at(f * 512 + off, &mut buf[..n])
+                    .map_err(EngineError::of_medium)?;
                 verified(dst, at + off, &buf[..n], t.name)?;
                 off += n as u64;
                 *count.0 += n as u64;

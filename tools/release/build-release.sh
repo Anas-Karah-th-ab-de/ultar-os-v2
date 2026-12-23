@@ -68,6 +68,12 @@ DISPLAYLINK_LABOR=0 bash tools/release/check-kern-gpl.sh "$UPD/kernel.efi" || { 
 MK=${CARGO_TARGET_DIR:-target}/release/uverity-mk
 ROOT=$("$MK" root --image "$UPD/system.ext4") || { echo "BUILD-RELEASE: FEHLER (system.ext4 without verity area)"; exit 1; }
 [[ "$ROOT" =~ ^[0-9a-f]{64}$ ]] || { echo "BUILD-RELEASE: FEHLER (verity root $ROOT)"; exit 1; }
+# the licence texts of every part of others are in the finished image (OFFEN-PLAN 7.34 f), read back from its file system
+if [ "${LICENCE_TEXTS:-1}" = 1 ]; then
+  TREE=$(mktemp -d); /usr/sbin/debugfs -R "rdump / $TREE" "$UPD/system.ext4" >/dev/null 2>&1 || true
+  python3 -I tools/ci/lieferkette.py --pruefe-abbild "$TREE" || { rm -rf "$TREE"; echo "BUILD-RELEASE: FEHLER (licence texts in system.ext4)"; exit 1; }
+  rm -rf "$TREE"
+fi
 IFS=. read -r V_MAJ V_MIN V_PAT <<<"$VER"
 # validity of the manifest from the commit time, not the build time (the release server signs it with its own times)
 NOW=$SOURCE_DATE_EPOCH

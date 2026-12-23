@@ -304,7 +304,11 @@ mod tests {
                 Way::Look => Risk::Reads,
                 Way::Change => Risk::Dangerous,
             };
-            assert_eq!((tool.area, tool.risk), (Area::Documents, risk), "{action:?}");
+            assert_eq!(
+                (tool.area, tool.risk),
+                (Area::Documents, risk),
+                "{action:?}"
+            );
         }
     }
 
@@ -343,9 +347,18 @@ mod tests {
     #[test]
     fn only_a_document_of_the_persons_places_is_read() {
         let read = |place: &str| read_of(place, "2").map(|(app, r)| (app, r.action));
-        assert_eq!(read("files://documents/a.pdf"), Ok((PDF, "copy_text".into())));
-        assert_eq!(read("files://downloads/a.CSV"), Ok((SHEET, "read_range".into())));
-        assert_eq!(read("files://desktop/a.docx"), Ok((DOC, "read_text".into())));
+        assert_eq!(
+            read("files://documents/a.pdf"),
+            Ok((PDF, "copy_text".into()))
+        );
+        assert_eq!(
+            read("files://downloads/a.CSV"),
+            Ok((SHEET, "read_range".into()))
+        );
+        assert_eq!(
+            read("files://desktop/a.docx"),
+            Ok((DOC, "read_text".into()))
+        );
         assert_eq!(read("files://documents/a.exe"), Err(NO_KIND));
         for bad in ["", "/etc/passwd", "a.pdf", "files://documents/../a.pdf"] {
             assert_eq!(read(bad), Err(NO_PLACE), "{bad}");

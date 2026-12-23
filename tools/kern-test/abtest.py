@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """A/B gate in QEMU (called by ab-test.sh): abtest.py <work dir with medium.img, target.img, stick.img>.
    Every check prints "ok    …" or "FAIL  …"; the last line is the verdict (see ab-test.sh)."""
-import os, re, select, shutil, struct, subprocess, sys, time, zlib
+import os, random, re, select, shutil, struct, subprocess, sys, time, zlib
 
 W = sys.argv[1]
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
@@ -32,7 +32,7 @@ def check(name, ok, detail=""):
 
 
 class Vm:
-    def __init__(self, disks, install=False):
+    def __init__(self, disks, install=False, protokoll=None):
         # fresh firmware variables per start: the firmware then finds the disk's start partition itself
         shutil.copy("/usr/share/OVMF/OVMF_VARS_4M.fd", VARS)
         args = ["qemu-system-x86_64", "-machine", "q35", "-m", "1024", "-smp", os.environ.get("SMP", "2"), "-cpu", "max",
@@ -42,6 +42,11 @@ class Vm:
                 "-drive", f"if=pflash,format=raw,readonly=on,file={CODE}", "-drive", f"if=pflash,format=raw,file={VARS}"]
         args += ["-netdev", "user,id=n", "-device", "virtio-net-pci,netdev=n"] if install else ["-nic", "none"]
         for i, (f, dev) in enumerate(disks):
+            if protokoll and f == TARGET:
+                # every write and every flush of the installed disk also goes into the log (dm-log-writes format)
+                args += ["-blockdev", f"driver=blklogwrites,node-name=d{i},file.driver=file,file.filename={f},log.driver=file,"
+                         f"log.filename={protokoll},log-sector-size=512", "-device", f"{dev},drive=d{i},serial=ultar"]
+                continue
             args += ["-drive", f"file={f},if=none,id=d{i},format=raw", "-device", f"{dev},drive=d{i}" + (",serial=ultar" if dev == "nvme" else "")]
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.buf = b""
@@ -93,9 +98,9 @@ class Vm:
         return ok
 
 
-def table():
+def table(path=None):
     """Newest valid slot table copy on the target disk (host side), or None."""
-    with open(TARGET, "rb") as f:
+    with open(path or TARGET, "rb") as f:
         f.seek(512)
         h = f.read(512)
         f.seek(struct.unpack_from("<Q", h, 72)[0] * 512)
@@ -167,10 +172,10 @@ def verity(vm, slot, version):
                  and f"[verity] Slot {slot} geprueft" in vm.log.decode("utf-8", "replace"), out[-300:])
 
 
-def boot(expect_slot=None, trial=None, stick=True, timeout=180):
+def boot(expect_slot=None, trial=None, stick=True, timeout=180, protokoll=None):
     """Starts the installed disk; returns (vm, slot line) once the console is there (vm None if QEMU ended)."""
     disks = ([(STICK, "virtio-blk-pci")] if stick else []) + [(TARGET, "nvme")]
-    vm = Vm(disks)
+    vm = Vm(disks, protokoll=protokoll)
     got = vm.read_until(PROMPT_OR_PAGE, timeout)
     if got is True and START_PAGE in vm.buf:
         # an installed system may open the start page first: tile 1 is the terminal
@@ -194,6 +199,119 @@ def boot(expect_slot=None, trial=None, stick=True, timeout=180):
 def agent(vm, *groups, timeout=900):
     line = AGENT + " " + " -- ".join(groups)
     return vm.cmd(line, timeout)
+
+
+def eintraege(pfad):
+    """The write log of a run: [(flush, force, sector, data)] (dm-log-writes format, QEMU blklogwrites)."""
+    aus = []
+    with open(pfad, "rb") as f:
+        magic, _, n, ss = struct.unpack("<QQQI", f.read(28))
+        assert magic == 0x6A736677736872
+        f.seek(ss)
+        for _ in range(n):
+            sektor, sektoren, flags, _ = struct.unpack("<QQQQ", f.read(ss)[:32])
+            daten = b"" if flags & (4 | 8) else f.read(sektoren * ss)
+            aus.append((bool(flags & 1), bool(flags & 2), sektor * ss // 512, daten))
+    return aus
+
+
+class Zustaende:
+    """States a power cut can leave: `basis` plus the log up to a place – what the last flush covered is on the
+    disk, of every sector written since then one of its versions, picked with a fixed seed."""
+
+    def __init__(self, basis, protokoll, fest):
+        self.log, self.i, self.offen, self.fest = eintraege(protokoll), 0, {}, fest
+        subprocess.run(["cp", "--sparse=always", basis, fest], check=True)
+        self.rnd = random.Random(7)
+
+    def bis(self, stelle, ziel):
+        with open(self.fest, "r+b", buffering=0) as f:
+            while self.i < stelle:
+                flush, force, sektor, daten = self.log[self.i]
+                if flush:
+                    for s, v in self.offen.items():
+                        f.seek(s * 512)
+                        f.write(v[-1])
+                    self.offen = {}
+                for k in range(0, len(daten), 512):
+                    self.offen.setdefault(sektor + k // 512, []).append(daten[k:k + 512])
+                if force:
+                    for k in range(0, len(daten), 512):
+                        f.seek((sektor + k // 512) * 512)
+                        f.write(self.offen.pop(sektor + k // 512)[-1])
+                self.i += 1
+        subprocess.run(["cp", "--sparse=always", self.fest, ziel], check=True)
+        with open(ziel, "r+b", buffering=0) as f:
+            for s, v in self.offen.items():
+                w = self.rnd.randrange(len(v) + 1)
+                if w:
+                    f.seek(s * 512)
+                    f.write(v[w - 1])
+
+
+def bestaetigung_abgebrochen(neu, alt):
+    """I (OFFEN-PLAN 7.26 d): power loss in the trial start, while it is confirmed and while the floor is raised.
+    `neu`/`alt`: slot of the pending release (0.14.0, index 8) and of the running one. The confirming start runs once with
+    every write logged; then the disk is put together as a cut would leave it, at every write to the slot table, at
+    the floor files and at places in between, and started again."""
+    basis, log = f"{W}/i-basis.img", f"{W}/i-log.img"
+    subprocess.run(["cp", "--sparse=always", TARGET, basis], check=True)
+    open(log, "wb").close()
+    vm, _ = boot(neu, trial=True, protokoll=log)
+    if vm is None:
+        return check("I starts", False)
+    out = agent(vm, "status")
+    check("I confirmed", f"Running version: 0.14.0 (slot {neu})" in out, out[-300:])
+    vm.kill()
+    fertig = table()
+    check("I: slot table after the confirmation", fertig is not None and fertig["default"] == neu and fertig["trial"] is None, str(fertig))
+    ab, laenge = part("ULTAR-BOOTCTL")
+    z = Zustaende(basis, log, f"{W}/i-fest.img")
+    # before and after every write to the slot table, before and after the two floor files (their text holds the new
+    # index with its digest), and six places spread over the rest
+    boden = b"8 2c624232cdd221771294dfbb310aca000a0df6ac8b66b696d90ef06fdefb64a3\n"
+    tab, flr = [], []
+    for i, (_, _, sektor, daten) in enumerate(z.log):
+        if daten and ab <= sektor * 512 < ab + laenge:
+            tab.append(i)
+        # the data partition is not encrypted here: the text is in the block as written
+        if boden in daten:
+            flr.append(i)
+    check("I: the log shows the slot table and the floor being written", len(tab) >= 2 and len(flr) >= 1, f"{len(tab)} {len(flr)}")
+    stellen = {i + d for i in tab + flr for d in (0, 1)}
+    stellen |= {len(z.log) * k // 7 for k in range(1, 7)}
+    alle = range(1, len(z.log) + 1)
+    schlecht = []
+    starts = 0
+    for stelle in sorted(stellen | set(z.rnd.sample(alle, min(40, len(alle))))):
+        z.bis(stelle, TARGET)
+        t = table()
+        if t is None or not (t["default"] == alt or (t["default"] == neu and t["trial"] is None)):
+            schlecht.append((stelle, t))
+        if stelle not in stellen:
+            continue
+        starts += 1
+        vm, m = boot(timeout=240)
+        if vm is None or m is None:
+            check(f"I: cut before write {stelle} of {len(z.log)}: the device starts", False, str(t))
+            continue
+        slot = m.group(1).decode()
+        floor = vm.cmd("zeige /data/ultar/update/state/rollback.a").replace("\r", "") + vm.cmd("zeige /data/ultar/update/state/rollback.b").replace("\r", "")
+        erhoeht = boden.decode() in floor
+        out = agent(vm, "status")
+        version = "0.14.0" if slot == neu else "0.11.0" if alt == "a" else "0.12.0"
+        check(f"I: cut before write {stelle} of {len(z.log)}: slot {slot} runs and says so, "
+              f"floor {'raised after the confirmation' if erhoeht else 'not raised'}",
+              slot == neu and f"Running version: {version} (slot {slot})" in out and "Verity verweigert" not in vm.log.decode("utf-8", "replace")
+              # the floor never runs ahead: raised only once the table calls the new slot confirmed
+              and (not erhoeht or (t is not None and t["default"] == neu and t["trial"] is None)), f"{t} {out[-200:]}")
+        vm.kill()
+        t = table()
+        check(f"I: … and is confirmed afterwards", t is not None and t["default"] == neu and t["trial"] is None, str(t))
+    check(f"I: a valid slot table in every state ({starts} started, 40 more looked at)", not schlecht, str(schlecht[:3]))
+    z.bis(len(z.log), TARGET)
+    for f in (basis, log, z.fest):
+        os.remove(f)
 
 
 def run():
@@ -395,7 +513,12 @@ def run():
         check(f"H: bundle {what} refused, nothing applied", "AGENT EXIT apply 0" not in out and "AGENT EXIT" in out,
               out[-400:])
     check("H: slot table unchanged after the refused bundles", before is not None and table() == before, f"{before} {table()}")
+    # --- I (OFFEN-PLAN 7.26 d): power loss in the trial start, while confirming and while raising the floor
+    out = agent(vm, f"offline {BUNDLE}/i.uup", "apply")
+    ok = check("I applied to the other slot", "AGENT EXIT apply 0" in out, out[-400:])
     vm.reboot()
+    if ok:
+        bestaetigung_abgebrochen("a" if running == "b" else "b", running)
     # QEMU without KVM on a shared host: single starts vary a lot; the median is the loader's cost
     times = sorted(loader_us)
     median = times[len(times) // 2] if times else None

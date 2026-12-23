@@ -14,6 +14,7 @@ use crate::syscall::{locate, ustr, with};
 use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use ultar_sysfilter::prctl::Linux;
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -49,11 +50,6 @@ const MS_SHARED: u64 = 1 << 20;
 const MNT_DETACH: u64 = 2;
 const UMOUNT_NOFOLLOW: u64 = 8;
 
-const PR_SET_PDEATHSIG: u64 = 1;
-const PR_GET_PDEATHSIG: u64 = 2;
-const PR_CAPBSET_READ: u64 = 23;
-const PR_CAPBSET_DROP: u64 = 24;
-const PR_GET_AUXV: u64 = 0x4155_5856;
 /// `prctl` option: return the rights of the caller as a bit mask.
 pub const PR_ULTAR_RIGHTS_GET: u64 = 0x554c_5200;
 /// `prctl` option: drop the rights named by the bit mask in the second argument.
@@ -89,30 +85,24 @@ pub fn gate(nr: u64) -> Option<i64> {
     (!holds(right)).then_some(-EPERM)
 }
 
-/// `prctl`: rights (Linux bounding-set options and the Ultar options); everything else as before.
-pub fn sys_prctl(option: u64, arg: u64) -> i64 {
+/// `prctl`: the options of the Ultar kernel, then those of Linux it knows (`ultar_sysfilter::prctl`);
+/// everything else is `EINVAL`. `a`: the arguments after the option.
+pub fn sys_prctl(option: u64, a: [u64; 4]) -> i64 {
+    let arg = a[0];
     if let Some(r) = super::sysfilter::prctl(option, arg).or_else(|| crate::schutzprobe::prctl(option, arg)) {
         return r;
     }
     match option {
-        // PR_GET_AUXV (Linux 6.4+) is not provided: EINVAL makes glibc/Rust take their fallback
-        PR_GET_AUXV => -EINVAL,
-        PR_CAPBSET_READ => Rights::from_linux_cap(arg).map(|r| holds(r) as i64).unwrap_or(0),
-        PR_CAPBSET_DROP => {
-            if let Some(r) = Rights::from_linux_cap(arg) {
-                // giving up CAP_CHOWN gives up the narrow chown of a cell and of device nodes as well
-                let extra = if arg == 0 { Rights::CELL_CHOWN.bits() | Rights::DEVICE_NODES.bits() } else { 0 };
-                with(|p| p.g.iso.rights.drop_mask(r.bits() | extra));
-            }
-            0
-        }
-        PR_SET_PDEATHSIG => set_parent_death_signal(arg),
-        PR_GET_PDEATHSIG => get_parent_death_signal(arg),
         net::PR_ULTAR_NET_GUARD => {
             // a one-way switch: nothing turns it off, every later child inherits it
             with(|p| p.g.iso.net.guard = true);
             0
         }
+        net::PR_ULTAR_NET_OFF => {
+            // a one-way switch like the barrier
+            with(|p| p.g.iso.netz_aus = true).map_or(-EPERM, |_| 0)
+        }
+        net::PR_ULTAR_NET_OFF_GET => with(|p| p.g.iso.netz_aus as i64).unwrap_or(0),
         crate::cred::PR_ULTAR_ID_WINDOW => crate::cred::set_window(arg),
         crate::cred::PR_ULTAR_ID_WINDOW_GET => crate::cred::get_window(),
         crate::cred::PR_ULTAR_ID_WINDOW_CELL_ROOT => crate::cred::set_window_cell_root(arg),
@@ -127,17 +117,92 @@ pub fn sys_prctl(option: u64, arg: u64) -> i64 {
             with(|p| p.g.iso.rights.drop_mask(arg));
             0
         }
-        _ => 0,
+        _ => match ultar_sysfilter::prctl::lesen(option, a) {
+            Ok(known) => linux_prctl(known),
+            Err(e) => {
+                if !ultar_sysfilter::prctl::bekannt(option) {
+                    unknown_option(option);
+                }
+                e
+            }
+        },
     }
 }
 
-/// `PR_SET_PDEATHSIG`: the signal this thread gets when its parent process ends (0 = none).
-fn set_parent_death_signal(sig: u64) -> i64 {
-    if sig > 64 {
-        return -EINVAL;
+/// The options of Linux.
+fn linux_prctl(option: Linux) -> i64 {
+    let set = |f: &dyn Fn(&mut ultar_sysfilter::prctl::Gemerkt)| {
+        with(|p| f(&mut p.prctl));
+        0
+    };
+    let kept = || with(|p| p.prctl).unwrap_or_default();
+    match option {
+        Linux::CapRead(cap) => Rights::from_linux_cap(cap).map(|r| holds(r) as i64).unwrap_or(0),
+        Linux::CapDrop(cap) => {
+            if let Some(r) = Rights::from_linux_cap(cap) {
+                // giving up CAP_CHOWN gives up the narrow chown of a cell and of device nodes as well
+                let extra = if cap == 0 { Rights::CELL_CHOWN.bits() | Rights::DEVICE_NODES.bits() } else { 0 };
+                with(|p| p.g.iso.rights.drop_mask(r.bits() | extra));
+            }
+            0
+        }
+        Linux::SetPdeathsig(sig) => {
+            with(|p| p.pdeathsig = sig);
+            0
+        }
+        Linux::GetPdeathsig(at) => get_parent_death_signal(at),
+        Linux::SetDumpable(on) => set(&|k| k.abzug = on),
+        Linux::GetDumpable => kept().abzug as i64,
+        Linux::SetKeepcaps(on) => set(&|k| k.rechte_behalten = on),
+        Linux::GetKeepcaps => kept().rechte_behalten as i64,
+        Linux::SetNoNewPrivs => set(&|k| k.keine_neuen_rechte = true),
+        Linux::GetNoNewPrivs => kept().keine_neuen_rechte as i64,
+        Linux::SetName(at) => match thread_name_at(at) {
+            Some(name) => set(&|k| k.benennen(&name)),
+            None => -EFAULT,
+        },
+        Linux::GetName(at) => {
+            let name = with(|p| p.prctl.genannt(p.name.rsplit('/').next().unwrap_or(""))).unwrap_or_default();
+            if crate::syscall::put(at, &name) {
+                0
+            } else {
+                -EFAULT
+            }
+        }
     }
-    with(|p| p.pdeathsig = sig as u8);
-    0
+}
+
+/// The name a program passes to `PR_SET_NAME`: byte by byte up to its end – it may lie at the very end
+/// of a mapping, nothing behind the zero is read.
+fn thread_name_at(at: u64) -> Option<[u8; ultar_sysfilter::prctl::NAME]> {
+    let mut name = [0; ultar_sysfilter::prctl::NAME];
+    for (i, b) in name.iter_mut().take(ultar_sysfilter::prctl::NAME - 1).enumerate() {
+        *b = *crate::syscall::get(at.checked_add(i as u64)?, 1)?.first()?;
+        if *b == 0 {
+            break;
+        }
+    }
+    Some(name)
+}
+
+/// Says once per option that a program asked for one this kernel does not have (at most as many as fit):
+/// what a runtime misses stands in the log instead of being guessed.
+fn unknown_option(option: u64) {
+    static SEEN: spin::Mutex<([u64; 16], usize)> = spin::Mutex::new(([0; 16], 0));
+    let fresh = {
+        let mut seen = SEEN.lock();
+        let n = seen.1;
+        let fresh = n < seen.0.len() && !seen.0[..n].contains(&option);
+        if fresh {
+            seen.0[n] = option;
+            seen.1 += 1;
+        }
+        fresh
+    };
+    if fresh {
+        let name = with(|p| p.name.clone()).unwrap_or_default();
+        crate::kprintln!("[prctl] option {option:#x} is not provided: EINVAL (first asked by {name})");
+    }
 }
 
 /// `PR_GET_PDEATHSIG`: write the signal as an `int` to the caller's pointer.
@@ -389,68 +454,6 @@ pub fn sys_unshare(flags: u64) -> i64 {
 
 /// `CLONE_NEWUSER`.
 pub const CLONE_NEWUSER: u64 = 0x1000_0000;
-
-/// Whether the caller may open `/proc/<pid>/uid_map|gid_map|setgroups` for writing: its own process
-/// (`pid` as its pid namespace counts, or `self`) in a user namespace of its own.
-pub fn may_write_map(pid: &str) -> bool {
-    let own = proc::current_group();
-    let mine = pid == "self" || proc::infos().into_iter().any(|i| i.global == own && pid.parse() == Ok(i.pid));
-    mine && with(|p| p.g.iso.userns.is_some()).unwrap_or(false)
-}
-
-/// A write to the caller's `uid_map`, `gid_map` or `setgroups` (`userns.rs`).
-pub fn write_map(pid: &str, file: &str, text: &str) -> Result<(), i64> {
-    use super::userns;
-    if !may_write_map(pid) {
-        return Err(-EPERM);
-    }
-    with(|p| {
-        let iso = &mut p.g.iso;
-        let Some(ns) = iso.userns.as_mut() else { return Err(-EPERM) };
-        if file == "setgroups" {
-            return match text.trim() {
-                "deny" => {
-                    ns.setgroups_deny = true;
-                    Ok(())
-                }
-                "allow" if !ns.setgroups_deny => Ok(()),
-                _ => Err(-EPERM),
-            };
-        }
-        let users = file == "uid_map";
-        if (users && ns.uid.is_some()) || (!users && ns.gid.is_some()) {
-            return Err(-EPERM);
-        }
-        let map = userns::parse(text)?;
-        let cred = iso.cred;
-        let own: Vec<u32> = if users { cred.uid.to_vec() } else { cred.gid.iter().copied().chain(cred.groups().iter().copied()).collect() };
-        let (lo, hi, root) = userns::check(&map, &own, iso.ids.map(|w| (w.lo, w.hi)))?;
-        iso.ids = Some(match iso.ids {
-            // only narrower; root_in_cell only where the window had it already (unshare checked it)
-            Some(w) => w.narrowed(lo, hi),
-            None => crate::cred::IdWindow::for_userns(lo, hi, cred, root),
-        });
-        if users {
-            ns.uid = Some(map);
-        } else {
-            ns.gid = Some(map);
-        }
-        Ok(())
-    })
-    .unwrap_or(Err(-ESRCH))
-}
-
-/// The text of `/proc/<pid>/uid_map|gid_map|setgroups` of the group `global`.
-pub fn map_text(global: u64, file: &str) -> Option<String> {
-    let ps = PROCS.lock();
-    let p = ps.iter().find(|p| p.pid == global)?;
-    let ns = p.g.iso.userns.as_ref();
-    Some(match file {
-        "uid_map" => super::userns::text(ns.and_then(|n| n.uid.as_deref())),
-        "gid_map" => super::userns::text(ns.and_then(|n| n.gid.as_deref())),
-        _ => String::from(if ns.is_some_and(|n| n.setgroups_deny) { "deny\n" } else { "allow\n" }),
-    })
-}
 
 /// `setns(fd, nstype)` with a descriptor of `/proc/<pid>/ns/mnt` or `/proc/<pid>/ns/pid`.
 pub fn sys_setns(fd: u64, nstype: u64) -> i64 {

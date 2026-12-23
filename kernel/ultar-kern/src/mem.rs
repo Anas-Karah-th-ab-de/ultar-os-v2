@@ -15,7 +15,7 @@
 //!   reserve below [`reserve_bytes`] exists so that this does not happen while the kernel handles
 //!   a shortage.
 
-use crate::buddy::{Buddy, Meta, CACHE, FREE_PAGES, MAX_ORDER, ST_HEAP, ST_SLAB, ST_USED};
+use crate::buddy::{Buddy, Meta, CACHE, FREE_PAGES, MAX_ORDER, ST_FREE, ST_HEAP, ST_SLAB, ST_USED};
 use crate::efi::Boot;
 use crate::groups::{self, Denied};
 use core::sync::atomic::{AtomicU64, Ordering};
@@ -50,6 +50,46 @@ pub fn bad_free_text() -> alloc::string::String {
     for &(addr, pages, kind, line, file) in BAD_FREE_AT.lock().iter().filter(|e| e.3 != 0) {
         s.push_str(&alloc::format!(" {kind}:{file}:{line}:{addr:#x}+{pages}"));
     }
+    s
+}
+
+/// Refused requests per size (power of two pages, the last entry takes all larger ones), and for the
+/// last one: pages asked for, free pages at that moment. A refusal with plenty of free memory means
+/// that the memory is in pieces, not that it is used up (OFFEN-PLAN K-5).
+static REFUSED: [AtomicU64; MAX_ORDER + 1] = [const { AtomicU64::new(0) }; MAX_ORDER + 1];
+static REFUSED_LAST: [AtomicU64; 2] = [AtomicU64::new(0), AtomicU64::new(0)];
+
+/// Counts a refused request of `pages` pages (policy or no run of that length).
+pub(crate) fn note_refused(pages: u64) {
+    let order = pages.max(1).next_power_of_two().trailing_zeros() as usize;
+    REFUSED[order.min(MAX_ORDER)].fetch_add(1, Ordering::Relaxed);
+    REFUSED_LAST[0].store(pages, Ordering::Relaxed);
+    REFUSED_LAST[1].store(FREE_PAGES.load(Ordering::Relaxed), Ordering::Relaxed);
+}
+
+/// Lines `freie-bloecke` (free blocks per size 1, 2, 4 ... pages) and
+/// `abgelehnt` (refused requests per size; the last one) of `/proc/ultar/gruppen`.
+pub fn pieces_text() -> alloc::string::String {
+    // read without the allocator's lock (like `each_slab_page`): a report may be a little stale, and
+    // whoever reads it again and again must not hold up every allocation of the machine
+    let (meta, pages) = (META[0].load(Ordering::Relaxed) as *const Meta, META[2].load(Ordering::Relaxed));
+    let mut blocks = [0u64; MAX_ORDER + 1];
+    for i in 0..if meta.is_null() { 0 } else { pages } {
+        // SAFETY: `i` is below the array's size; a racing change only makes the report stale.
+        let m = unsafe { meta.add(i as usize).read() };
+        if m.state == ST_FREE {
+            blocks[(m.order as usize).min(MAX_ORDER)] += 1;
+        }
+    }
+    let mut s = alloc::string::String::from("freie-bloecke");
+    for n in blocks {
+        s.push_str(&alloc::format!(" {n}"));
+    }
+    s.push_str("\nabgelehnt");
+    for n in &REFUSED {
+        s.push_str(&alloc::format!(" {}", n.load(Ordering::Relaxed)));
+    }
+    s.push_str(&alloc::format!(" zuletzt {} seiten bei {} frei\n", REFUSED_LAST[0].load(Ordering::Relaxed), REFUSED_LAST[1].load(Ordering::Relaxed)));
     s
 }
 /// Page records for readers without the lock: (address of the array, first address covered, pages).
@@ -214,11 +254,13 @@ pub fn alloc_page() -> Option<u64> {
     }
     if let Err(d) = groups::try_charge(g, PAGE) {
         crate::heap::note_denial(d);
+        note_refused(1);
         return None;
     }
     let Some(a) = BUDDY.lock().take(1, reserve_pages(), false, ST_USED, g) else {
         groups::uncharge(g, PAGE);
         crate::heap::note_denial(Denied::Reserve);
+        note_refused(1);
         return None;
     };
     // SAFETY: as in `alloc_pages`.

@@ -76,7 +76,10 @@ pub fn act(actions: &Actions, areas: &Path, way: Way, request: &Request) -> Resu
         Way::Change => actions.change.ok_or(ERROR_ACTION)?,
         Way::Window => return Err(ERROR_ACTION),
     };
-    work(request, &document(areas, &request.place).ok_or(ERROR_PLACE)?)
+    work(
+        request,
+        &document(areas, &request.place).ok_or(ERROR_PLACE)?,
+    )
 }
 
 /// A request on the wire: the calls of the contract are all one [`Request`].
@@ -218,7 +221,11 @@ mod tests {
 
     fn seen(request: &Request, path: &Path) -> Result<Told, u32> {
         let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
-        Ok(Told::done(&format!("{} {}", request.action, name.unwrap_or_default())))
+        Ok(Told::done(&format!(
+            "{} {}",
+            request.action,
+            name.unwrap_or_default()
+        )))
     }
 
     const READER: Actions = Actions {

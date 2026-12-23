@@ -62,8 +62,20 @@ fn a_certificate_for_another_role_is_refused() {
         check(&region, Role::Kernel, roots().as_slice()),
         Err(KernSigError::CertRole)
     );
-    // a role mask with an unknown bit or no bit is no certificate
-    for roles in [0, 4, 0x83] {
+    // the subkey of the system partition's signature (role `system`, `sign`) signs no kernel either
+    let region = chained(
+        Role::Kernel,
+        &ROOT,
+        crate::kerncert::ROLE_SYSTEM,
+        0,
+        u64::MAX,
+    );
+    assert_eq!(
+        check(&region, Role::Kernel, roots().as_slice()),
+        Err(KernSigError::CertRole)
+    );
+    // a role mask with an unknown bit, no bit, or `system` beside another role is no certificate
+    for roles in [0, 5, 6, 7, 8, 0x83] {
         let region = chained(Role::Kernel, &ROOT, roles, 0, u64::MAX);
         assert_eq!(
             check(&region, Role::Kernel, roots().as_slice()),

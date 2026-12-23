@@ -13,3 +13,8 @@ ultar-init = { path = "../../../system/core/ultar-init" }
 ultar-sys = { path = "../../../system/hal/ultar-sys" }
 # The kernel's rights table, to report what the daemon runs with.
 ultar-hal-system = { path = "../../../system/hal/ultar-hal-system" }
+# lebenslauf (tools/kern-test/lebenszyklus.sh): sums of the person's files, and on the build computer the plain
+# view of the encrypted data partition for e2fsck.
+sha2 = "0.10"
+ultar-luks = { path = "../../../system/core/ultar-luks" }
+ultar-integritaet = { path = "../../../system/core/ultar-integritaet" }

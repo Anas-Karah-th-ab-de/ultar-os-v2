@@ -319,6 +319,8 @@ pub struct Brk {
 #[derive(Clone, Copy)]
 pub struct Places {
     pub mmap_next: u64,
+    /// lowest address of the mmap area: where the search starts again once its upper end is reached
+    pub mmap_base: u64,
     pub stack_top: u64,
     /// room the main stack may grow into below `stack_top`, set from `RLIMIT_STACK` at `execve`
     /// (`rlimit::regel::stapel_raum`; the first program: [`STACK_MAX`])
@@ -437,6 +439,8 @@ pub struct Proc {
     /// `PR_SET_SPECULATION_CTRL`: SSBD/STIBP für diesen Faden (`cpuschutz::spek_anwenden`); ein Kind
     /// erbt sie, `execve` nimmt nur `PR_SPEC_DISABLE_NOEXEC` zurück.
     pub spek: ultar_cpu_schutz::spek::Wahl,
+    /// What the thread set with the `prctl` options of Linux (name, no_new_privs …); a child inherits it.
+    pub prctl: ultar_sysfilter::prctl::Gemerkt,
 }
 
 impl Proc {
@@ -1005,6 +1009,7 @@ pub fn spawn_treiber(path: &str, argv: Vec<String>, envp: Vec<String>, window: c
     let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_in(path, argv, envp, Some(new_pid()), crate::groups::SYSTEM, rights));
     let mut p = made?;
     p.g.iso.devices = Some(window);
+    p.g.iso.netz_aus = true; // as `netz = "aus"` in the service files of the drivers
     let pid = p.pid;
     PROCS.lock().push(p);
     crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
@@ -1017,6 +1022,7 @@ pub fn spawn_treiber_image(data: &[u8], name: &str, argv: Vec<String>, window: c
     let made = crate::heap::scope(crate::groups::SYSTEM, || spawn_data(data, name, argv, Vec::new(), Some(new_pid()), crate::groups::SYSTEM, Rights::DEVICE_HANDLE));
     let mut p = made?;
     p.g.iso.devices = Some(window);
+    p.g.iso.netz_aus = true; // as `netz = "aus"` in the service files of the drivers
     let pid = p.pid;
     PROCS.lock().push(p);
     crate::heap::kernel(|| HINTERGRUND.lock().push(pid));
@@ -1060,12 +1066,23 @@ fn hat_hintergrund() -> bool {
     !HINTERGRUND.lock().is_empty()
 }
 
+/// Watches over the devices once per turn of core 0's scheduler, whether the core has other work or not (a
+/// program that computes on core 0 kept a device in a fault storm running until the core was idle again): the
+/// IOMMU's faults, driver processes that hang. Cheap when there is nothing; never under a lock.
+fn waechter() {
+    if crate::percpu::id() == 0 {
+        crate::iommu::idle();
+        crate::svcdev::pci::watch();
+    }
+}
+
 /// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf der Kern-Konsole, Startseite)
 pub fn hintergrund_schritt() {
     if !hat_hintergrund() || PROCS.lock().is_empty() {
         return;
     }
     reap_orphans();
+    waechter();
     for _ in 0..8 {
         if run_one() != Some(true) {
             break;
@@ -1121,7 +1138,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
+        vm: Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),
@@ -1167,6 +1184,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         pdeathsig: 0,
         sysfilter: None, sysfilter_args: false, zuteilfehler: false,
         spek: Default::default(),
+        prctl: Default::default(),
     };
     Ok(Box::new(p))
 }
@@ -1419,6 +1437,7 @@ pub fn run_all() {
         crate::socket::poll();
         crate::ferntest::tick();
         crate::selftest::tick();
+        waechter();
         crate::shell::entwickler_nachsehen();
         if INTERRUPT.swap(false, Ordering::Relaxed) {
             crate::kprintln!("^C");
@@ -1444,8 +1463,6 @@ fn idle() {
     if crate::percpu::id() == 0 {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
-        // DMA faults the IOMMU's fault event took: log, count, stop a device in a storm
-        crate::iommu::idle();
     }
     let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
     // a thread waits for the GPU or the NPU and no interrupt of it will come: the fast timer wakes it
@@ -1919,14 +1936,10 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
     k
 }
 
-/// Zeitgeber aus einem Benutzerprogramm: anderen Prozessen Rechenzeit geben
-/// The 10-ms window in which each core last looked at its time slice.
-static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::MAXCPU];
-
-pub fn on_timer(f: &mut TrapFrame) {
-    let me = current();
+/// Books the time since the last tick on `me`: the end it was told, and whether its group is held.
+fn book_lap(me: u64) -> (Option<i32>, bool) {
     let (ran, in_kernel) = crate::acct::lap();
-    let (killed, held) = PROCS
+    PROCS
         .lock()
         .iter_mut()
         .find(|p| p.pid == me)
@@ -1936,7 +1949,16 @@ pub fn on_timer(f: &mut TrapFrame) {
             crate::rlimit::cpu_pruefen(p);
             (p.killed, crate::groups::freeze::held(p.g.res))
         })
-        .unwrap_or((None, false));
+        .unwrap_or((None, false))
+}
+
+/// The 10-ms window in which each core last looked at its time slice.
+static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::MAXCPU];
+
+/// Zeitgeber aus einem Benutzerprogramm: anderen Prozessen Rechenzeit geben
+pub fn on_timer(f: &mut TrapFrame) {
+    let me = current();
+    let (killed, held) = book_lap(me);
     if let Some(st) = killed {
         exit_thread(st, true);
     }
@@ -1960,7 +1982,15 @@ pub fn on_timer(f: &mut TrapFrame) {
         return;
     }
     let (others, sig) = {
-        let ps = PROCS.lock();
+        let mut ps = PROCS.lock();
+        // Who sleeps until a point in time, and who waits for something that happened meanwhile, becomes
+        // ready in a wake pass, and only the scheduler ran one: with a busy thread on every core and
+        // nobody ready no core ever came through the scheduler, and every sleeper of the machine slept
+        // on until one of the busy threads blocked (OFFEN-PLAN K-8). The same for due interval timers.
+        crate::heap::kernel(|| {
+            wake(&mut ps);
+            crate::itimer::fire(&mut ps);
+        });
         let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::freeze::held(p.g.res)).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)

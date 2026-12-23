@@ -15,34 +15,24 @@ use std::time::Duration;
 use ultar_bus::messages::agent::{AgentState, Ask, AskMode};
 use ultar_bus::messages::llm_cloud::{CloudState, Configure, SetKey};
 use ultar_bus::Client;
+use ultar_hal_linux::net_counters::{self, Attempts};
 use ultar_svckit::testkit::{Daemon, World, WAIT};
 
 const SHIPPED: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml");
+/// A day of questions: answered by the small model, the handbook, a fixed command, a look.
+const QUESTIONS: &str = include_str!("datenschutz/fragen.tsv");
 
-/// TCP connections opened and UDP packets sent in this network so far (IPv4 and IPv6; the kernel
-/// counts TCP for both together).
-fn attempts() -> (u64, u64) {
-    let read = |file: &str| std::fs::read_to_string(file).unwrap_or_default();
-    let snmp = read("/proc/self/net/snmp");
-    let of = |group: &str, name: &str| -> u64 {
-        let mut lines = snmp.lines().filter(|l| l.starts_with(&format!("{group}: ")));
-        let (Some(names), Some(values)) = (lines.next(), lines.next()) else {
-            panic!("no counters for {group}");
-        };
-        let at = names.split_whitespace().position(|n| n == name);
-        let value = at.and_then(|i| values.split_whitespace().nth(i));
-        value.and_then(|v| v.parse().ok()).unwrap()
-    };
-    let six = read("/proc/self/net/snmp6");
-    let six = six
-        .lines()
-        .find_map(|l| l.strip_prefix("Udp6OutDatagrams"))
-        .and_then(|v| v.trim().parse::<u64>().ok())
-        .unwrap_or(0);
-    (of("Tcp", "ActiveOpens"), of("Udp", "OutDatagrams") + six)
+/// What this network has sent out so far.
+fn attempts() -> Result<Attempts, String> {
+    net_counters::attempts().ok_or_else(|| "the kernel has no counters".to_owned())
 }
 
-fn start(world: &World, programs: &Path) -> Vec<Daemon> {
+fn text(path: &Path) -> Result<String, String> {
+    let text = path.to_str().map(str::to_owned);
+    text.ok_or_else(|| format!("{}: not a readable path", path.display()))
+}
+
+fn start(world: &World, programs: &Path) -> Result<Vec<Daemon>, String> {
     let at = |name: &str| -> PathBuf { programs.join(name) };
     let (state, seal) = (world.subdir("cloud"), world.subdir("seal"));
     let kept = world.subdir("agent");
@@ -51,59 +41,83 @@ fn start(world: &World, programs: &Path) -> Vec<Daemon> {
     if at("ultar-llm").exists() {
         let mut model = std::process::Command::new(at("ultar-llm"));
         model.args(["serve", "--model", "mock:", "--listen", "", "--socket"]);
-        daemons.push(Daemon(model.arg(&socket).spawn().unwrap()));
+        let model = model.arg(&socket).spawn();
+        daemons.push(Daemon(model.map_err(|e| format!("ultar-llm: {e}"))?));
     } else {
-        println!("ultar-llm fehlt: ohne Modell-Dienst geprüft");
+        println!("ultar-llm fehlt: Lauf ohne Modell-Dienst");
     }
-    let path = |p: &Path| p.to_str().unwrap().to_owned();
-    let bus = [String::from("--socket"), path(&socket)];
+    let bus = [String::from("--socket"), text(&socket)?];
     let cloud = [
         String::from("--state"),
-        path(&state),
+        text(&state)?,
         String::from("--seal"),
-        path(&seal),
+        text(&seal)?,
     ];
-    let agent = [String::from("--state"), path(&kept)];
+    let agent = [String::from("--state"), text(&kept)?];
     for (program, identity, args) in [
         ("ultar-llm-bus", "system.llmbus", &bus[..]),
         ("ultar-llm-cloud", "system.llmcloud", &cloud[..]),
         ("ultar-agentd", "system.agentd", &agent[..]),
     ] {
         let args: Vec<&str> = args.iter().map(String::as_str).collect();
-        daemons.push(world.spawn(&path(&at(program)), identity, &args));
+        daemons.push(world.spawn(&text(&at(program))?, identity, &args));
     }
-    daemons
+    Ok(daemons)
 }
 
-/// A day of questions: answered by the small model, the handbook, a fixed command, a look.
-fn use_it(shell: &Client) -> usize {
-    let mut answered = 0;
-    for (words, mode) in [
-        ("Wie wird das Wetter morgen in Berlin?", AskMode::Auto),
-        ("ابحث في الإنترنت عن أخبار اليوم", AskMode::Auto),
-        ("open https://example.org and tell me what it says", AskMode::Act),
-        ("mute", AskMode::Auto),
-        ("Mein WLAN verbindet nicht", AskMode::General),
-        ("Gibt es ein Update?", AskMode::Auto),
-        ("translate this", AskMode::Clip),
-        ("battery", AskMode::Auto),
-    ] {
-        let mut ask = Ask::new(words);
-        ask.mode = mode;
-        if mode == AskMode::Clip {
-            ask.attach = "http://203.0.113.7/login http://example.org".to_owned();
-        }
+/// One line of [`QUESTIONS`].
+fn question(line: &str) -> Result<Ask, String> {
+    let mut part = line.split('\t');
+    let (Some(mode), Some(words)) = (part.next(), part.next()) else {
+        return Err(format!("fragen.tsv: {line}"));
+    };
+    let mut ask = Ask::new(words);
+    ask.mode = match mode {
+        "auto" => AskMode::Auto,
+        "act" => AskMode::Act,
+        "general" => AskMode::General,
+        "clip" => AskMode::Clip,
+        _ => return Err(format!("fragen.tsv: mode {mode}")),
+    };
+    ask.attach = part.next().unwrap_or_default().to_owned();
+    Ok(ask)
+}
+
+/// Asks everything; how many questions there were, and how many got an answer.
+fn use_it(shell: &Client) -> Result<(usize, usize), String> {
+    let (mut asked, mut answered) = (0, 0);
+    for line in QUESTIONS.lines().filter(|l| !l.starts_with('#')) {
+        let ask = question(line)?;
+        asked += 1;
         match shell.call(&ask, Duration::from_secs(60)) {
             Ok(_) => answered += 1,
-            Err(error) => println!("ohne Antwort: {words} | {error}"),
+            Err(error) => println!("ohne Antwort: {} | {error}", ask.text),
         }
     }
-    answered
+    Ok((asked, answered))
 }
 
-fn main() -> ExitCode {
-    let own = std::env::current_exe().unwrap();
-    let programs = own.parent().and_then(|p| p.parent()).unwrap().to_owned();
+/// The person sets up a cloud model; checking the key goes out (and fails here).
+fn set_up_cloud(settings: &Client, state: &CloudState) {
+    let provider = state.providers.iter().find(|p| p.needs_endpoint);
+    let own_server = Configure {
+        provider: provider.map_or("openai-compatible".to_owned(), |p| p.id.clone()),
+        endpoint: "https://192.0.2.1".to_owned(),
+        model: "x".to_owned(),
+    };
+    let wait = Duration::from_secs(40);
+    let _ = settings.call(&own_server, wait);
+    // a made-up key for a made-up server (documentation address, never reached)
+    let key = "not-a-key-0000000000".to_owned();
+    let _ = settings.call(&SetKey { key }, wait);
+}
+
+/// The whole check; `true` when nothing left without a cloud model and the counter-check saw
+/// something.
+fn check() -> Result<bool, String> {
+    let own = std::env::current_exe().map_err(|e| e.to_string())?;
+    let programs = own.parent().and_then(Path::parent);
+    let programs = programs.ok_or("no folder with the programs")?;
     let ids = [
         "system.agentd",
         "system.llmbus",
@@ -111,52 +125,52 @@ fn main() -> ExitCode {
         "system.shell",
         "app.settings",
     ];
-    let before = attempts();
+    let before = attempts()?;
     let world = World::new("datenschutz", SHIPPED, &ids);
-    let _daemons = start(&world, &programs);
+    let _daemons = start(&world, programs)?;
     let shell = world.client("system.shell");
     let settings = world.client("app.settings");
-    let states = settings.subscribe::<CloudState>().unwrap();
-    let state = states.recv_timeout(WAIT).unwrap();
+    let states = settings.subscribe::<CloudState>();
+    let states = states.map_err(|e| format!("llmcloud.state: {e}"))?;
+    let state = states.recv_timeout(WAIT);
+    let state = state.map_err(|e| format!("llmcloud.state: {e}"))?;
     assert!(!state.configured, "a fresh device has no cloud model");
     // the helper is on the bus (it takes calls once it told where it thinks)
-    let helper = shell.subscribe::<AgentState>().unwrap();
-    helper.recv_timeout(WAIT).unwrap();
-    let answered = use_it(&shell);
+    let helper = shell.subscribe::<AgentState>();
+    let helper = helper.map_err(|e| format!("agent.state: {e}"))?;
+    let there = helper.recv_timeout(WAIT);
+    there.map_err(|e| format!("agent.state: {e}"))?;
+    let (asked, answered) = use_it(&shell)?;
     // the services' own regular work (they look around every 5 and 10 s)
     std::thread::sleep(Duration::from_secs(25));
-    let quiet = attempts();
+    let quiet = attempts()?;
+    let (tcp, udp) = (quiet.tcp - before.tcp, quiet.udp - before.udp);
     println!(
-        "DATENSCHUTZ ohne Cloud: {answered} Fragen beantwortet, TCP-Verbindungsversuche {}, UDP-Pakete {}",
-        quiet.0 - before.0,
-        quiet.1 - before.1
+        "DATENSCHUTZ ohne Cloud: {answered} von {asked} Fragen beantwortet, \
+         TCP-Verbindungsversuche {tcp}, UDP-Pakete {udp}"
     );
-    // the counter-check: a cloud model is set up; checking the key goes out (and fails here)
-    let own_server = Configure {
-        provider: "openai-compatible".to_owned(),
-        endpoint: "https://192.0.2.1".to_owned(),
-        model: "x".to_owned(),
-    };
-    let provider = state.providers.iter().find(|p| p.needs_endpoint);
-    let own_server = Configure {
-        provider: provider.map_or(own_server.provider.clone(), |p| p.id.clone()),
-        ..own_server
-    };
-    let wait = Duration::from_secs(40);
-    let _ = settings.call(&own_server, wait);
-    // a made-up key for a made-up server (documentation address, never reached)
-    let _ = settings.call(&SetKey { key: "not-a-key-0000000000".to_owned() }, wait);
-    let after = attempts();
-    let seen = (after.0 - quiet.0) + (after.1 - quiet.1);
-    println!("DATENSCHUTZ Gegenprobe mit eingetragener Cloud: {seen} Versuche gezählt");
-    let dense = quiet == before && answered == 8;
+    set_up_cloud(&settings, &state);
+    let after = attempts()?;
+    let seen = (after.tcp - quiet.tcp) + (after.udp - quiet.udp);
+    println!("DATENSCHUTZ Gegenprobe mit eingetragener Cloud: {seen} Versuche");
+    let dense = quiet == before && asked == 8 && answered == asked;
     println!(
         "DATENSCHUTZ: {}",
         match (dense, seen > 0) {
             (true, true) => "ALLES OK",
             (false, _) => "VERBINDUNG ODER FEHLENDE ANTWORT OHNE CLOUD",
-            (true, false) => "GEGENPROBE SAH NICHTS (Prüfung wertlos)",
+            (true, false) => "GEGENPROBE SAH NICHTS (Nachweis wertlos)",
         }
     );
-    ExitCode::from(u8::from(!(dense && seen > 0)))
+    Ok(dense && seen > 0)
+}
+
+fn main() -> ExitCode {
+    match check() {
+        Ok(held) => ExitCode::from(u8::from(!held)),
+        Err(error) => {
+            println!("DATENSCHUTZ: FEHLER {error}");
+            ExitCode::FAILURE
+        }
+    }
 }

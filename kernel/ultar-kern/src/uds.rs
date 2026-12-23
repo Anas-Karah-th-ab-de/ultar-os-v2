@@ -102,7 +102,9 @@ pub fn connect_node(loc: &Loc, abstract_name: bool) -> Result<(), i64> {
 }
 
 /// `SO_RCVTIMEO`.
-const SO_RCVTIMEO: u64 = 20;
+pub const SO_RCVTIMEO: u64 = 20;
+/// `SO_SNDTIMEO`.
+pub const SO_SNDTIMEO: u64 = 21;
 
 /// The direction a connected Unix socket descriptor reads from.
 fn read_pipe(fd: u64) -> Option<Arc<Pipe>> {
@@ -122,18 +124,33 @@ pub fn setsockopt(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i
         return None;
     }
     let rx = read_pipe(fd)?;
+    Some(timeval_ms(val, len).map_or_else(|e| e, |ms| {
+        rx.read_timeout_ms.store(ms, core::sync::atomic::Ordering::Relaxed);
+        0
+    }))
+}
+
+/// The `timeval` of a socket timeout in milliseconds, rounded up (0 = none; at most some 34 years,
+/// so that a deadline never overflows).
+pub fn timeval_ms(val: u64, len: u64) -> Result<u64, i64> {
     if len < 16 {
-        return Some(-EINVAL);
+        return Err(-EINVAL);
     }
-    let Some(tv) = crate::syscall::get(val, 16) else { return Some(-EFAULT) };
+    let tv = crate::syscall::get(val, 16).ok_or(-EFAULT)?;
     let sec = i64::from_le_bytes(tv[0..8].try_into().unwrap_or([0; 8]));
     let usec = i64::from_le_bytes(tv[8..16].try_into().unwrap_or([0; 8]));
     if sec < 0 || !(0..1_000_000).contains(&usec) {
-        return Some(-33); // EDOM, as Linux
+        return Err(-33); // EDOM, as Linux
     }
-    let ms = (sec as u64).saturating_mul(1000).saturating_add((usec as u64).div_ceil(1000));
-    rx.read_timeout_ms.store(ms, core::sync::atomic::Ordering::Relaxed);
-    Some(0)
+    Ok((sec as u64).saturating_mul(1000).saturating_add((usec as u64).div_ceil(1000)).min(1 << 40))
+}
+
+/// `getsockopt` of a socket timeout of `ms` milliseconds.
+pub fn reply_timeval(val: u64, lenp: u64, ms: u64) -> i64 {
+    let mut tv = [0u8; 16];
+    tv[0..8].copy_from_slice(&(ms / 1000).to_le_bytes());
+    tv[8..16].copy_from_slice(&((ms % 1000) * 1000).to_le_bytes());
+    reply(val, lenp, &tv)
 }
 
 /// What `getsockopt` can tell about a Unix socket descriptor.
@@ -201,10 +218,7 @@ pub fn getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     }
     if opt == SO_RCVTIMEO {
         let ms = read_pipe(fd).map_or(0, |r| r.read_timeout_ms.load(core::sync::atomic::Ordering::Relaxed));
-        let mut tv = [0u8; 16];
-        tv[0..8].copy_from_slice(&(ms / 1000).to_le_bytes());
-        tv[8..16].copy_from_slice(&((ms % 1000) * 1000).to_le_bytes());
-        return reply(val, lenp, &tv);
+        return reply_timeval(val, lenp, ms);
     }
     let number: i32 = match (opt, &kind) {
         // SO_PEERCRED

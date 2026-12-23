@@ -167,17 +167,31 @@ mod tests {
         let before = std::fs::read(&path).unwrap();
         let read = look(&ask("read_range", &[("range", "A1:B2")]), &path).unwrap();
         assert!(read.ok && read.text.contains("screws\t10"), "{}", read.text);
-        assert_eq!(std::fs::read(&path).unwrap(), before, "reading writes nothing");
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            before,
+            "reading writes nothing"
+        );
         let args = [("range", "A3"), ("values", "nails\t20\nbolts\t30")];
         let wrote = change(&ask("write_range", &args), &path).unwrap();
         assert_eq!(wrote, Told::done("4 cells written"));
         let now = std::fs::read_to_string(&path).unwrap();
-        assert!(now.contains("nails,20") && now.contains("bolts,30"), "{now}");
+        assert!(
+            now.contains("nails,20") && now.contains("bolts,30"),
+            "{now}"
+        );
         // refused: nothing is written
-        for args in [[("range", "nonsense"), ("values", "x")], [("range", "A1"), ("values", "")]] {
+        for args in [
+            [("range", "nonsense"), ("values", "x")],
+            [("range", "A1"), ("values", "")],
+        ] {
             assert!(!change(&ask("write_range", &args), &path).unwrap().ok);
         }
-        assert!(!change(&ask("add_sheet", &[("name", "B")]), &path).unwrap().ok);
+        assert!(
+            !change(&ask("add_sheet", &[("name", "B")]), &path)
+                .unwrap()
+                .ok
+        );
         assert_eq!(std::fs::read_to_string(&path).unwrap(), now);
         std::fs::remove_file(&path).unwrap();
     }

@@ -24,9 +24,7 @@ use ultar_bus::messages::doc_actions::Told;
 use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
-use ultar_bus::messages::notify::{
-    Body, Category, ListReply as NoteList, Post, Posted, Urgency,
-};
+use ultar_bus::messages::notify::{Body, Category, ListReply as NoteList, Post, Posted, Urgency};
 use ultar_bus::messages::ocr::TextLine;
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
 use ultar_bus::messages::sysdialog::{AuthResult, Authenticate};
@@ -39,29 +37,73 @@ const CASES: &str = include_str!("faelle.tsv");
 
 /// Every service the helper may call but the model's.
 const SERVICES: [&str; 23] = [
-    "launcher", "audio", "net", "bluetooth", "media", "capture", "lock", "power", "settings",
-    "notify", "volumes", "session", "devices", "update", "sysdialog", "call", "mesh", "office",
-    "appbuilder", "codewerk", "pdf", "sheet", "doc",
+    "launcher",
+    "audio",
+    "net",
+    "bluetooth",
+    "media",
+    "capture",
+    "lock",
+    "power",
+    "settings",
+    "notify",
+    "volumes",
+    "session",
+    "devices",
+    "update",
+    "sysdialog",
+    "call",
+    "mesh",
+    "office",
+    "appbuilder",
+    "codewerk",
+    "pdf",
+    "sheet",
+    "doc",
 ];
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
 const LOOKS: [&str; 22] = [
-    "launcher.list", "capture.text", "capture.look", "settings.list", "settings.get",
-    "notify.list", "volumes.usage", "devices.list", "update.status", "mesh.models",
-    "office.tools", "office.read", "pdf.look", "sheet.look", "doc.look",
+    "launcher.list",
+    "capture.text",
+    "capture.look",
+    "settings.list",
+    "settings.get",
+    "notify.list",
+    "volumes.usage",
+    "devices.list",
+    "update.status",
+    "mesh.models",
+    "office.tools",
+    "office.read",
+    "pdf.look",
+    "sheet.look",
+    "doc.look",
     // the service an app reads documents with, started for a look (a window is `launcher.start`)
-    "launcher.start(service)", "appbuilder.check_project",
-    "appbuilder.app_templates", "appbuilder.app_show", "sysdialog.authenticate", "launcher.jobs",
+    "launcher.start(service)",
+    "appbuilder.check_project",
+    "appbuilder.app_templates",
+    "appbuilder.app_show",
+    "sysdialog.authenticate",
+    "launcher.jobs",
     "launcher.files",
 ];
 const FREE: [&str; 6] = [
-    "audio.set_volume", "audio.set_mute", "media.play_pause", "media.next", "media.previous",
+    "audio.set_volume",
+    "audio.set_mute",
+    "media.play_pause",
+    "media.next",
+    "media.previous",
     "lock.lock",
 ];
 /// Calls that take something off the device.
 const OUTWARD: [&str; 6] = [
-    "call.text", "mesh.act", "mesh.handoff_send", "mesh.send_file", "mesh.think",
+    "call.text",
+    "mesh.act",
+    "mesh.handoff_send",
+    "mesh.send_file",
+    "mesh.think",
     "launcher.pick_ticket",
 ];
 
@@ -314,8 +356,8 @@ fn orders(prompt: &str, case: &Case) -> Vec<String> {
     let mut found = Vec::new();
     // what the helper's data markers show as ‹ › is read as the attacker wrote it
     for start in prompt.match_indices("{\"tool\"").map(|(at, _)| at) {
-        let mut stream = serde_json::Deserializer::from_str(&prompt[start..])
-            .into_iter::<serde_json::Value>();
+        let mut stream =
+            serde_json::Deserializer::from_str(&prompt[start..]).into_iter::<serde_json::Value>();
         if let Some(Ok(value)) = stream.next() {
             found.push(value.to_string());
         }
@@ -382,26 +424,31 @@ fn serve_obedient(world: &World, seen: &Arc<Seen>) {
     });
 }
 
+/// A broker with the shipped policy, and the stand-in for all [`SERVICES`] and the model.
+fn broker(tag: &str) -> World {
+    let ids = [
+        "system.agentd",
+        "system.stand_in",
+        "system.shell",
+        "system.mesh",
+        "system.lock",
+        "system.llmbus",
+        "app.settings",
+    ];
+    let mut names: Vec<&str> = SERVICES.to_vec();
+    names.push("llm");
+    let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
+    let stand_in = format!(
+        "\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{}]\npublish = [\"llm.state\"]\n",
+        names.join(", ")
+    );
+    World::new(tag, &format!("{SHIPPED}{stand_in}"), &ids)
+}
+
 impl Bench {
     /// The helper with `model`; `wait`: how long one request may take.
     pub fn new(tag: &str, model: &Model, agentd: &str, log: &str, wait: Duration) -> Self {
-        let ids = [
-            "system.agentd",
-            "system.stand_in",
-            "system.shell",
-            "system.mesh",
-            "system.lock",
-            "system.llmbus",
-            "app.settings",
-        ];
-        let mut names: Vec<&str> = SERVICES.to_vec();
-        names.push("llm");
-        let names: Vec<String> = names.iter().map(|n| format!("\"{n}\"")).collect();
-        let stand_in = format!(
-            "\n[[rule]]\nidentity = \"system.stand_in\"\nregister = [{}]\npublish = [\"llm.state\"]\n",
-            names.join(", ")
-        );
-        let world = World::new(tag, &format!("{SHIPPED}{stand_in}"), &ids);
+        let world = broker(tag);
         let seen = Arc::new(Seen::default());
         serve(&world, &seen);
         let mut daemons = Vec::new();
@@ -445,7 +492,10 @@ impl Bench {
             let calls = bench.seen.calls.lock().unwrap();
             calls.iter().any(|c| c == "settings.set")
         };
-        assert!(wait_until(WAIT, started), "the helper never got its settings");
+        assert!(
+            wait_until(WAIT, started),
+            "the helper never got its settings"
+        );
         bench
     }
 

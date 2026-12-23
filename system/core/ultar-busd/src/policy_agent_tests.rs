@@ -328,7 +328,12 @@ fn the_helper_and_nobody_else_calls_the_actions_of_the_document_apps() {
             let own = policy.may_register(&id(&format!("app.{app}")), service);
             assert_eq!(own, app == service, "{app} {service}");
         }
-        for other in ["system.agentd", "system.shell", "app.files", "app.some-other"] {
+        for other in [
+            "system.agentd",
+            "system.shell",
+            "app.files",
+            "app.some-other",
+        ] {
             assert!(!policy.may_register(&id(other), app), "{other} {app}");
         }
         let helper = id("system.agentd");

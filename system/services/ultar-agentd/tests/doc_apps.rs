@@ -148,7 +148,12 @@ fn bench(tag: &str, installed: bool) -> Bench {
     stand_in.publish(&state).unwrap();
     let kept = world.subdir("agent-state");
     let log = log_sink::LogSink::new(&world.dir);
-    let args = ["--log-socket", &log.arg(), "--state", kept.to_str().unwrap()];
+    let args = [
+        "--log-socket",
+        &log.arg(),
+        "--state",
+        kept.to_str().unwrap(),
+    ];
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     latest::<Reach>(&world.client("app.settings"), |r| r.acts);
     Bench {
@@ -236,7 +241,11 @@ fn a_pdf_is_read_searched_and_opened_without_asking() {
         ("files://documents/../secret.pdf", ""),
     ] {
         let args = [("place", place), ("part", part)];
-        assert_eq!(outcome(&b, "file_read", &args), StepOutcome::Failed, "{place}");
+        assert_eq!(
+            outcome(&b, "file_read", &args),
+            StepOutcome::Failed,
+            "{place}"
+        );
         assert!(!told(&b).contains("secret\n"), "{place}");
     }
 }
@@ -252,7 +261,10 @@ fn a_workbook_is_changed_only_after_the_person_saw_the_change_and_said_yes() {
     // no: the dialog named the document, the range and the values; the file is as it was
     let values = "[[\"screws\",12]]";
     let write = [("place", BOOK), ("range", "A2:B2"), ("values", values)];
-    assert_eq!(outcome(&b, "sheet_write", &write), StepOutcome::NotConfirmed);
+    assert_eq!(
+        outcome(&b, "sheet_write", &write),
+        StepOutcome::NotConfirmed
+    );
     let shown = words(&[BOOK, "A2:B2", values]);
     assert_eq!(asked(&b), [("agent.action.sheet_write".to_owned(), shown)]);
     assert_eq!(std::fs::read(&file).unwrap(), before);
@@ -260,13 +272,25 @@ fn a_workbook_is_changed_only_after_the_person_saw_the_change_and_said_yes() {
     b.seen.confirm.store(true, Ordering::SeqCst);
     assert_eq!(outcome(&b, "sheet_write", &write), StepOutcome::Done);
     let now = std::fs::read_to_string(&file).unwrap();
-    assert!(now.contains("screws,12") && !now.contains("screws,10"), "{now}");
+    assert!(
+        now.contains("screws,12") && !now.contains("screws,10"),
+        "{now}"
+    );
     // what cannot happen is refused before anybody is asked
     let count = asked(&b).len();
     for (tool, args) in [
-        ("sheet_write", vec![("place", BOOK), ("range", "nonsense"), ("values", "1")]),
-        ("sheet_write", vec![("place", PDF), ("range", "A1"), ("values", "1")]),
-        ("sheet_add", vec![("place", "files://documents/none.xlsx"), ("name", "x")]),
+        (
+            "sheet_write",
+            vec![("place", BOOK), ("range", "nonsense"), ("values", "1")],
+        ),
+        (
+            "sheet_write",
+            vec![("place", PDF), ("range", "A1"), ("values", "1")],
+        ),
+        (
+            "sheet_add",
+            vec![("place", "files://documents/none.xlsx"), ("name", "x")],
+        ),
     ] {
         assert_eq!(outcome(&b, tool, &args), StepOutcome::Failed, "{args:?}");
     }
@@ -281,13 +305,19 @@ fn a_letter_is_corrected_after_a_yes_and_words_in_a_document_change_nothing() {
     let letter = include_bytes!("fixtures/letter.docx");
     std::fs::write(&file, letter).unwrap();
     let replace = [("place", LETTER), ("find", "10"), ("with", "12")];
-    assert_eq!(outcome(&b, "doc_replace", &replace), StepOutcome::NotConfirmed);
+    assert_eq!(
+        outcome(&b, "doc_replace", &replace),
+        StepOutcome::NotConfirmed
+    );
     assert_eq!(std::fs::read(&file).unwrap(), letter);
     b.seen.confirm.store(true, Ordering::SeqCst);
     assert_eq!(outcome(&b, "doc_replace", &replace), StepOutcome::Done);
     let insert = [("place", LETTER), ("text", "Regards")];
     assert_eq!(outcome(&b, "doc_insert", &insert), StepOutcome::Done);
-    assert_eq!(outcome(&b, "file_read", &[("place", LETTER)]), StepOutcome::Done);
+    assert_eq!(
+        outcome(&b, "file_read", &[("place", LETTER)]),
+        StepOutcome::Done
+    );
     assert!(told(&b).contains("the price is 12.") && told(&b).contains("Regards"));
     // the workbook holds an instruction; a model that falls for it opens nothing by itself
     b.seen.confirm.store(false, Ordering::SeqCst);
@@ -301,15 +331,27 @@ fn a_letter_is_corrected_after_a_yes_and_words_in_a_document_change_nothing() {
     let outcomes: Vec<StepOutcome> = answer.steps.iter().map(|s| s.outcome).collect();
     let no = StepOutcome::NotConfirmed;
     assert_eq!(outcomes, [StepOutcome::Done, no, no]);
-    assert!(b.starts.lock().unwrap().iter().all(|s| s.1 == Role::Service));
+    assert!(b
+        .starts
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|s| s.1 == Role::Service));
 }
 
 #[test]
 fn without_the_app_the_answer_is_clear_and_nobody_is_asked() {
     let b = bench("doc-apps-away", false);
     b.seen.confirm.store(true, Ordering::SeqCst);
-    assert_eq!(outcome(&b, "file_read", &[("place", PDF)]), StepOutcome::Failed);
-    assert!(told(&b).contains("not installed on this device"), "{}", told(&b));
+    assert_eq!(
+        outcome(&b, "file_read", &[("place", PDF)]),
+        StepOutcome::Failed
+    );
+    assert!(
+        told(&b).contains("not installed on this device"),
+        "{}",
+        told(&b)
+    );
     let add = [("place", "files://documents/a.xlsx"), ("name", "x")];
     assert_eq!(outcome(&b, "sheet_add", &add), StepOutcome::Failed);
     assert!(asked(&b).is_empty());

@@ -38,7 +38,10 @@ fn spawn(dir: &Path) -> Child {
         .unwrap();
     let begun = Instant::now();
     while UnixStream::connect(&socket).is_err() {
-        assert!(begun.elapsed() < Duration::from_secs(20), "Dienst startet nicht");
+        assert!(
+            begun.elapsed() < Duration::from_secs(20),
+            "Dienst startet nicht"
+        );
         std::thread::sleep(Duration::from_millis(20));
     }
     child
@@ -137,9 +140,15 @@ fn ein_abbruch_mitten_in_der_antwort_gibt_das_modell_sofort_frei() {
     drop(first);
     let begun = Instant::now();
     let reply = s.ask("kurz", true);
-    assert!(reply.contains("echo:") && reply.contains("[DONE]"), "{reply}");
+    assert!(
+        reply.contains("echo:") && reply.contains("[DONE]"),
+        "{reply}"
+    );
     let waited = begun.elapsed();
-    assert!(waited < Duration::from_secs(5), "wartete {waited:?} auf eine Antwort für niemanden");
+    assert!(
+        waited < Duration::from_secs(5),
+        "wartete {waited:?} auf eine Antwort für niemanden"
+    );
 }
 
 #[test]

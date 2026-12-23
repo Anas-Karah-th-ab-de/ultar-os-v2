@@ -101,6 +101,8 @@ struct FbState {
     geometry: FbGeometry,
     /// Refresh rate in mHz (0: not known).
     refresh_mhz: u32,
+    /// Where the picture memory lies (`smem_start`): another one means another screen.
+    memory: [u8; 8],
 }
 
 /// The screen number of a device path (`/dev/fb1` = 1; 0 when there is none).
@@ -184,6 +186,7 @@ fn read_state(file: &File) -> Result<FbState, GfxError> {
     Ok(FbState {
         geometry: FbGeometry::from_screeninfo(&var, line_length(&fix))?,
         refresh_mhz: var[REFRESH_WORD],
+        memory: fix[16..24].try_into().unwrap_or_default(),
     })
 }
 
@@ -301,6 +304,28 @@ impl FbDev {
         } else {
             Err(HalError::NotFound)
         }
+    }
+
+    /// Whether the kernel shows another picture memory layout than the one in use: the screen that
+    /// was plugged into a computer started without one took the place of the kernel's stand-in.
+    /// The new one is in use afterwards.
+    pub fn refresh(&self) -> bool {
+        let Ok(now) = read_state(&self.file) else {
+            return false;
+        };
+        let Ok(mut s) = self.state.lock() else {
+            return false;
+        };
+        let (resized, moved) = (s.geometry != now.geometry, s.memory != now.memory);
+        *s = now;
+        drop(s);
+        if moved {
+            // the copy engine was refused on the stand-in or works on the old memory: try again
+            if let Ok(mut g) = self.gpu.lock() {
+                g.reset();
+            }
+        }
+        resized
     }
 
     /// Asks the kernel for `mode` and takes the geometry it answers with.

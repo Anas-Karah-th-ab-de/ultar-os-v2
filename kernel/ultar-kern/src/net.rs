@@ -2,6 +2,7 @@
 //! Erneuerung und festen Adressen steht in `dhcp.rs`.
 
 use crate::driver::NET;
+pub use ultar_tcp::checksum::of as csum;
 use alloc::vec;
 use alloc::vec::Vec;
 use alloc::string::String;
@@ -97,17 +98,6 @@ pub fn dev_text(ns: u64) -> String {
     out
 }
 
-pub fn csum(data: &[u8]) -> u16 {
-    let mut s: u32 = 0;
-    for c in data.chunks(2) {
-        s += u16::from_be_bytes([c[0], *c.get(1).unwrap_or(&0)]) as u32;
-    }
-    while s >> 16 != 0 {
-        s = (s & 0xffff) + (s >> 16);
-    }
-    !(s as u16)
-}
-
 pub fn eth(dst: [u8; 6], src: [u8; 6], typ: u16, payload: &[u8]) -> Vec<u8> {
     let mut f = Vec::with_capacity(14 + payload.len());
     f.extend_from_slice(&dst);
@@ -154,6 +144,8 @@ fn wait_frame(n: usize, ms: u64, mut f: impl FnMut(&[u8]) -> bool) -> bool {
                 return true;
             }
         } else {
+            // a card without MSI behind a driver process reports only where its line is looked at
+            crate::svcdev::pci::poll_lines();
             crate::arch::pause();
         }
     }

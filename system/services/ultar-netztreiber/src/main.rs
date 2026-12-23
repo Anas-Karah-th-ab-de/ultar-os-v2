@@ -15,8 +15,10 @@ mod vmxnet3;
 
 use std::io;
 use std::process::ExitCode;
+use std::time::Instant;
 use ultar_hal_pci::virtio::{status, Queue, Transport};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
+use ultar_netztreiber::sendewache::RingWatch;
 use ultar_netztreiber::{frame_in, own_address, sendable, Free, BUF, F_MAC, F_STATUS, HDR, QUEUE};
 
 const VENDOR: u16 = 0x1af4;
@@ -27,7 +29,7 @@ const ENTRY_QUEUES: u16 = 0;
 const ENTRY_CONFIG: u16 = 1;
 
 fn say(text: &str) {
-    eprintln!("netztreiber: {text}");
+    ultar_hal_pci::meldung!("netztreiber: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {
@@ -51,6 +53,7 @@ struct Card<'a> {
     tx_free: Free,
     frames_in: u64,
     frames_out: u64,
+    watch: RingWatch,
 }
 
 impl<'a> Card<'a> {
@@ -91,6 +94,7 @@ impl<'a> Card<'a> {
             tx_free,
             frames_in: 0,
             frames_out: 0,
+            watch: RingWatch::sending(),
         })
     }
 
@@ -217,6 +221,9 @@ impl<'a> Card<'a> {
             }
             if mask & (NET_PENDING | 1 << ENTRY_QUEUES) != 0 {
                 self.send()?;
+                let (sent, busy) = (self.frames_out, self.tx_free.taken());
+                self.watch
+                    .look(link, sent, |n| n < sent - busy, Instant::now())?;
             }
         }
     }
@@ -305,7 +312,7 @@ fn drive_ixgbe(
     let r = card.run();
     say(&format!(
         "ende nach {} empfangenen und {} gesendeten rahmen",
-        card.frames_in, card.frames_out
+        card.traffic.received, card.traffic.sent
     ));
     card.stop();
     r
@@ -340,7 +347,7 @@ fn drive_e1000(dev: &Device, at: ultar_hal_pci::Address, what: &str) -> io::Resu
     let r = card.run();
     say(&format!(
         "ende nach {} empfangenen und {} gesendeten rahmen",
-        card.frames_in, card.frames_out
+        card.traffic.received, card.traffic.sent
     ));
     card.stop();
     r

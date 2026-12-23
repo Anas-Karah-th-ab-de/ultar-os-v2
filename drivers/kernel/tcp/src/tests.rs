@@ -1,3 +1,4 @@
+use crate::checksum;
 use crate::congestion::{Act, Congestion, INITIAL};
 use crate::window::{mss_option, scale_option, send_mss, syn_options, Scale, DEFAULT_MSS, MAX_SHIFT, MIN_MSS};
 use crate::{before, MSS};
@@ -237,4 +238,89 @@ fn only_the_acknowledgement_of_our_syn_ends_the_handshake() {
         assert!(!crate::completes_handshake(true, ack, 1001), "{ack}");
     }
     assert!(!crate::completes_handshake(false, 1001, 1001), "no ACK bit");
+}
+
+/// The checksum as RFC 1071 describes it, word by word: what [`checksum`] must agree with.
+fn slow_sum(bytes: &[u8]) -> u16 {
+    let mut s = 0u32;
+    for w in bytes.chunks(2) {
+        s += u32::from(w[0]) << 8 | u32::from(*w.get(1).unwrap_or(&0));
+        s = (s & 0xffff) + (s >> 16);
+    }
+    !(s as u16)
+}
+
+const A: [u8; 4] = [192, 0, 2, 1];
+const B: [u8; 4] = [198, 51, 100, 7];
+
+fn pseudo(proto: u8, seg: &[u8]) -> Vec<u8> {
+    [&A[..], &B, &[0, proto], &(seg.len() as u16).to_be_bytes(), seg].concat()
+}
+
+fn datagram(data: &[u8], sum: Option<u16>) -> Vec<u8> {
+    let mut d = [&[0x12, 0x34, 0, 53][..], &(8 + data.len() as u16).to_be_bytes(), &[0, 0], data].concat();
+    let c = sum.unwrap_or_else(|| slow_sum(&pseudo(17, &d)));
+    d[6..8].copy_from_slice(&c.to_be_bytes());
+    d
+}
+
+#[test]
+fn checksum_agrees_with_the_rfc_for_every_length() {
+    // the example of RFC 1071 §3
+    assert_eq!(checksum::of(&[0, 1, 0xf2, 3, 0xf4, 0xf5, 0xf6, 0xf7]), !0xddf2);
+    let all: Vec<u8> = (0..1500u32).map(|i| (i * 37 + 11) as u8).collect();
+    for n in 0..all.len() {
+        assert_eq!(checksum::of(&all[..n]), slow_sum(&all[..n]), "{n}");
+        assert_eq!(checksum::tcp(A, B, &all[..n]), slow_sum(&pseudo(6, &all[..n])), "{n}");
+    }
+    assert_eq!(checksum::of(&[0xff; 65535]), slow_sum(&[0xff; 65535]), "carries of the largest packet");
+}
+
+#[test]
+fn a_damaged_tcp_segment_is_found() {
+    let mut seg = [&[0u8; 20][..], b"GET / HTTP/1.1\r\n\r\nx"].concat();
+    seg[12] = 5 << 4;
+    assert!(!checksum::tcp_ok(A, B, &seg), "a zero field is no \"unchecked\" for TCP");
+    let c = checksum::tcp(A, B, &seg);
+    seg[16..18].copy_from_slice(&c.to_be_bytes());
+    assert!(checksum::tcp_ok(A, B, &seg));
+    for i in 0..seg.len() * 8 {
+        seg[i / 8] ^= 1 << (i % 8);
+        assert!(!checksum::tcp_ok(A, B, &seg), "bit {i}");
+        seg[i / 8] ^= 1 << (i % 8);
+    }
+    // delivered to another address, cut off
+    assert!(!checksum::tcp_ok(A, [198, 51, 100, 8], &seg));
+    assert!(!checksum::tcp_ok(A, B, &seg[..seg.len() - 1]));
+}
+
+#[test]
+fn udp_with_right_no_and_wrong_checksum() {
+    let good = datagram(b"hello", None);
+    assert_eq!(checksum::udp(A, B, &good), Some(&good[..]));
+    // bytes behind the datagram (its length field ends before the packet) are not part of it
+    let padded = [&good[..], &[9; 7]].concat();
+    assert_eq!(checksum::udp(A, B, &padded), Some(&good[..]));
+    let none = datagram(b"hello", Some(0));
+    assert_eq!(checksum::udp(A, B, &none), Some(&none[..]), "RFC 768: zero means none was made");
+    let sum = u16::from_be_bytes([good[6], good[7]]);
+    for wrong in [1, 0xffff, sum ^ 1, sum.swap_bytes()] {
+        assert_eq!(checksum::udp(A, B, &datagram(b"hello", Some(wrong))), None, "{wrong:04x}");
+    }
+    // a sum that comes out as zero is sent as ffff (RFC 768) and is right
+    let filler = (0..=u16::MAX)
+        .find(|f| slow_sum(&pseudo(17, &datagram(&f.to_be_bytes(), Some(0)))) == 0)
+        .map(|f| datagram(&f.to_be_bytes(), Some(0xffff)));
+    assert!(filler.is_some_and(|d| checksum::udp(A, B, &d).is_some()));
+}
+
+#[test]
+fn udp_length_field_that_does_not_fit() {
+    for len in [0u16, 7, 14, 65535] {
+        let mut d = datagram(b"hello", Some(0));
+        d[4..6].copy_from_slice(&len.to_be_bytes());
+        assert_eq!(checksum::udp(A, B, &d), None, "{len}");
+    }
+    assert_eq!(checksum::udp(A, B, &[0; 7]), None);
+    assert!(checksum::udp(A, B, &datagram(b"", None)).is_some(), "an empty datagram is one");
 }

@@ -115,7 +115,10 @@ fn what_the_policy_gives_an_app_its_manifest_declares() {
             }
         }
     }
-    assert!(seen > 100, "only {seen} calls found: policy or manifests moved");
+    assert!(
+        seen > 100,
+        "only {seen} calls found: policy or manifests moved"
+    );
     assert!(
         missing.is_empty(),
         "in bus-policy.toml, not in the manifest: {missing:#?}"

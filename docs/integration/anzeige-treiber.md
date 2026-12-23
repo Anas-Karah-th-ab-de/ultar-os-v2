@@ -1,6 +1,6 @@
 # Bildschirm als Prozess (`ultar-anzeigetreiber`)
 
-Stand: 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (PR #174) · Beleg: **QEMU/TCG lokal** 18.12.2026
+Stand: 23.12.2026 (Ersatzanzeige ohne Bildschirm, Zweig `offen/prod-kern`) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (PR #174) · Beleg: **QEMU/TCG lokal** 18.12.2026
 (`tools/kern-test/anzeige-treiber.sh`: `ANZEIGE-TREIBER: ALLES OK`); CI-Lauf, VMware/Cloud-Wirt und Gerät offen.
 
 ## Zweck
@@ -21,7 +21,8 @@ ab. Ginge er mit dem Prozess, zeigte jede Abbildung nach einem Absturz auf freig
   ihn ab wie einen seiner DMA-Puffer (`mmap` bei `DMA_TAG | adresse`), kann ihn aber nicht freigeben (`EBUSY`).
 * **Modi:** Der Prozess meldet die Modi (Wunsch des Wirts zuerst) und die EDID mit `UPCI_FB_MODES`. Der erste Aufruf
   setzt die Konsole auf den Bildspeicher (Anzeige `treiberprozess` in `grafik.rs`); solange ein Programm den
-  Bildschirm benutzt, gibt er `EBUSY` und der Prozess fragt jede Sekunde neu (wie die Sperre des Kerntreibers).
+  Bildschirm benutzt, gibt er `EBUSY` und der Prozess fragt jede Sekunde neu (wie die Sperre des Kerntreibers) –
+  außer der bisherige „Bildschirm“ ist die Ersatzanzeige (unten): die weicht sofort.
   Spätere Aufrufe melden eine geänderte Anzeige (`change` von fb0 für den Anzeigedienst).
 * **Moduswechsel ohne Warten auf den Prozess:** `anzeige 1024x768` oder der Anzeigedienst rufen wie bisher
   `grafik::modus`; die Brücke löscht den Bildspeicher, merkt sich den Wunsch mit Seriennummer und gibt sofort den
@@ -63,6 +64,28 @@ ab. Ginge er mit dem Prozess, zeigte jede Abbildung nach einem Absturz auf freig
 | `UPCI_FB_WANT` | `0x5550_4321` | Modus der Konsole: `breite \| höhe << 16 \| seriennummer << 32` (0: noch keiner) |
 | `UPCI_FB_SHOWN` | `0x5550_4322` | Bericht `breite \| höhe << 16 \| bilder << 32` |
 
+### Ohne Bildschirm: die Ersatzanzeige
+
+Gilt für jeden Rechner, nicht nur für den Treiberprozess (`grafik.rs` `ersatz_einrichten`, OFFEN-PLAN 3.26). Hat nach dem
+Binden der Treiber weder die Firmware noch ein Treiber ein Bild (kein Monitor am Gerät, `-vga none`), richtet der Kern im
+Arbeitsspeicher einen Bildspeicher fester Größe ein: 1920x1080, bei knappem Speicher 1280x800 oder 1024x768, Anzeige
+`ohne-bildschirm` in `/proc/ultar/anzeige`. Damit gibt es `/dev/fb0` und die Eingabeknoten `event0`/`event1`; Compositor,
+Anmeldung, Apps und Fernzugriff laufen wie mit Bildschirm, Bildschirmfotos liest man wie sonst aus `/dev/fb0`. Vorher
+endete der Compositor ohne `/dev/fb0` und mit ihm jede App.
+
+* **Ein Bildschirm kommt später:** der Treiber, der ihn einschaltet, übernimmt `/dev/fb0`, auch während ein Programm ihn
+  offen hält. Kann er die Größe der Ersatzanzeige, nimmt er sie (`erste_groesse`) und der Kern kopiert das stehende Bild
+  hinüber: Programme merken nichts. Kann er sie nicht, gilt seine bevorzugte Größe; das `change`-Ereignis von fb0
+  lässt den Compositor die Größe neu lesen (`ultar-hal-gfx` `FbDev::refresh`) und den Ausgang neu anlegen.
+* **Nicht abbildbar:** `mmap` der Ersatzanzeige ist `ENODEV` – eine Abbildung zeigte nach dem Wechsel auf den alten
+  Speicher. Der Compositor schreibt dann mit `pwrite` statt mit dem Kopierwerk der GPU und versucht es nach dem
+  Wechsel neu.
+* **Wege:** virtio-gpu im Kern und im Prozess (QEMU belegt); Intel (`intel_display/second.rs` `light_first`): war beim
+  Start keine Pipe aktiv, schaltet der Blick auf die Anschlüsse (alle 500 ms) den ersten Monitor ein, der antwortet,
+  unter dem Startwächter. **Nur gebaut, am Gerät unbelegt.**
+* Wird der Bildschirm im Betrieb gezogen, bleibt `/dev/fb0` auf seinem Bildspeicher (wie bisher); zurück zur
+  Ersatzanzeige geht es nicht. Ihr Speicher (8 MiB) bleibt nach der Ablösung belegt.
+
 ## Verhalten und Grenzen
 
 * Der Prozess sieht den ganzen Bildschirm – wie jeder Anzeigetreiber. Er kann ihn nicht verlassen: DMA nur in die
@@ -87,6 +110,10 @@ Goldlinie und Titelleiste der Konsole.
 | Standard-VGA (`-device VGA`, Kopie nach BAR 0) | dieselbe Folge grün: Foto 1280×800, 1024×768 nach Wechsel und nach Neustart |
 | Gegenprobe ohne IOMMU, Schalter gesetzt (virtio-gpu und Standard-VGA) | `virtio-gpu` und `gen-bochs-vga` im Kern behalten die Geräte, Prozess endet mit „nichts zu tun“, keine Brücke |
 | Rechner-Tests | `cargo test -p ultar-anzeigetreiber` (4), `-p ultar-hal-pci` (7), clippy `-D warnings` |
+
+Ohne Bildschirm: `tools/kern-test/ohne-bildschirm.sh` (`OHNE-BILDSCHIRM: ALLES OK`): `-vga none` (Ersatzanzeige, `ersatzbild`),
+ein Bildschirm kommt, während ein Programm `/dev/fb0` hält (virtio-gpu im Prozess, Bild von außen fotografiert), Gegenprobe
+mit `-vga std`; `SITZUNG=1`: die ganze Desktop-Sitzung ohne Bildschirm (`desktop-e2e.sh` mit `DESK_VGA=none`).
 
 ## Offen
 

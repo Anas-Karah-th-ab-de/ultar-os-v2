@@ -284,7 +284,10 @@ mod tests {
         assert_eq!(args(&[("words", "x")]), None);
         assert_eq!(args(&[("word", "x")]), Some(ERROR_ARGS));
         assert_eq!(args(&[("words", "x"), ("words", "y")]), Some(ERROR_ARGS));
-        assert_eq!(args(&[("words", &"x".repeat(MAX_ARG + 1))]), Some(ERROR_ARGS));
+        assert_eq!(
+            args(&[("words", &"x".repeat(MAX_ARG + 1))]),
+            Some(ERROR_ARGS)
+        );
         for bad in [
             "",
             "/areas/documents/a.pdf",
@@ -305,7 +308,12 @@ mod tests {
         assert_eq!(app_of("files://documents/Rechnung.PDF"), Some(PDF));
         assert_eq!(app_of("files://documents/a/b.xlsx"), Some(SHEET));
         assert_eq!(app_of("files://documents/brief.docx"), Some(DOC));
-        for none in ["files://documents/.pdf", "files://documents/a", "files://a.pdf/b", ""] {
+        for none in [
+            "files://documents/.pdf",
+            "files://documents/a",
+            "files://a.pdf/b",
+            "",
+        ] {
             assert_eq!(app_of(none), None, "{none}");
         }
     }
@@ -314,6 +322,12 @@ mod tests {
     fn a_long_answer_is_cut_at_a_character() {
         let told = Told::done(&"ب".repeat(MAX_TEXT));
         assert!(told.ok && told.text.len() <= MAX_TEXT && told.text.ends_with('ب'));
-        assert_eq!(Told::no("why"), Told { ok: false, text: "why".into() });
+        assert_eq!(
+            Told::no("why"),
+            Told {
+                ok: false,
+                text: "why".into()
+            }
+        );
     }
 }

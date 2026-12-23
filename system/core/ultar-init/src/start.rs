@@ -225,13 +225,18 @@ pub fn start(spec: &ServiceSpec, env: &Environment, now: Instant) -> Result<Run,
             .kernel_rights
             .then_some(!(confinement.rights & ALL_RIGHTS)),
         // the id window exists on the Ultar kernel only, like the rights it bounds
-        id_window: confinement.id_window.filter(|_| env.kernel_rights),
-        id_window_cell_root: confinement.id_window_cell_root,
-        id_window_files: confinement.id_window_files && env.kernel_rights,
+        id_window: confinement
+            .id_window
+            .filter(|_| env.kernel_rights)
+            .map(|w| w.ids),
+        id_window_cell_root: confinement.id_window.is_some_and(|w| w.cell_root),
+        id_window_files: confinement.id_window.is_some_and(|w| w.files) && env.kernel_rights,
         // the device window as well (Ultar kernel, `svcdev/pci.rs`)
         devices: confinement.devices.filter(|_| env.kernel_rights),
         // the system call filter exists on the Ultar kernel only (the kernel with rights)
         syscalls: confinement.syscalls.filter(|_| env.kernel_rights),
+        // the network lock too: Ultar kernel only
+        net_off: env.kernel_rights && confinement.netz == Some(crate::spec::Netz::Aus),
         group_dir: group.as_ref().map(|prepared| prepared.dir.clone()),
         workdir: spec.program.workdir.clone(),
         console: spec.program.console,

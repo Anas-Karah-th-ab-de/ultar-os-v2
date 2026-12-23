@@ -272,7 +272,15 @@ mod tests {
         ] {
             assert!(!rules.contains(&format!("- {gone}(")), "{gone}");
         }
-        for there in ["file_read", "file_search", "store_show", "flows", "devices", "bluetooth", "mute"] {
+        for there in [
+            "file_read",
+            "file_search",
+            "store_show",
+            "flows",
+            "devices",
+            "bluetooth",
+            "mute",
+        ] {
             assert!(rules.contains(&format!("- {there}(")), "{there}");
         }
         assert!(rules.contains("Ultar Office"), "{rules}");

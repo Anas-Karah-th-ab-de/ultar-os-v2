@@ -6,8 +6,6 @@ use crate::pci::PciDev;
 use crate::syscall::with;
 
 const ENODATA: i64 = 61;
-/// Device part of a window id that names every network controller of the vendor.
-pub const ANY_NETWORK: u32 = 0xffff;
 /// Device part of a window id that names every USB host controller of the vendor.
 pub const ANY_USB: u32 = 0xfffe;
 /// Device part of a window id that names every HDA sound controller of the vendor.
@@ -16,10 +14,9 @@ pub const ANY_SOUND: u32 = 0xfffd;
 /// The devices a process may bind (`DEVICE_HANDLE`). Set once, then only narrowed; inherited by
 /// children and kept across `execve` like the id window (`cred::IdWindow`).
 ///
-/// An id with the device part [`ANY_NETWORK`] stands for every network controller (class 02) of
-/// that vendor: a driver for a family of sixty ids fits no two slots. It widens nothing by itself –
-/// a bind still needs the device to be one the kernel leaves to user mode. [`ANY_USB`] does the
-/// same for the vendor's USB host controllers (class 0c, subclass 03), [`ANY_SOUND`] for its HDA
+/// A driver for a family of sixty network cards fits no two slots: an id of `familien.rs` stands for
+/// exactly the cards (class 02) of that family. It widens nothing by itself – a bind still needs the
+/// device to be one the kernel leaves to user mode. [`ANY_USB`] stands for every one of the vendor's USB host controllers (class 0c, subclass 03), [`ANY_SOUND`] for its HDA
 /// sound controllers (class 04, subclass 03) and AC'97 controllers (class 04, subclass 01).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct DeviceWindow {
@@ -37,7 +34,7 @@ impl DeviceWindow {
         let family = |part: u32| d.vendor != 0 && self.ids.contains(&((d.vendor as u32) << 16 | part));
         let usb = d.class == 0x0c && d.subclass == 0x03;
         let sound = d.class == 0x04 && matches!(d.subclass, 0x01 | 0x03);
-        id != 0 && (self.ids.contains(&id) || d.class == 0x02 && family(ANY_NETWORK) || usb && family(ANY_USB) || sound && family(ANY_SOUND))
+        id != 0 && (self.ids.contains(&id) || d.class == 0x02 && self.ids.iter().any(|w| super::familien::covers(*w, d.vendor, d.device)) || usb && family(ANY_USB) || sound && family(ANY_SOUND))
     }
 
     fn packed(&self) -> u64 {

@@ -225,10 +225,10 @@ fn the_cloud_model_is_used_only_while_no_model_is_on_the_persons_devices() {
                 // an empty line of the script: the provider could not be reached
                 let ok = !text.is_empty();
                 let _ = request.reply(&Completion {
-                ok,
-                text,
-                ..Completion::default()
-            });
+                    ok,
+                    text,
+                    ..Completion::default()
+                });
             }
         });
     // the person entered a key: the provider's model is the last way
