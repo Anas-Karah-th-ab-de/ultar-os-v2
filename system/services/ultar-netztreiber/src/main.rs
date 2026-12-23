@@ -312,7 +312,7 @@ fn drive_ixgbe(
     let r = card.run();
     say(&format!(
         "ende nach {} empfangenen und {} gesendeten rahmen",
-        card.frames_in, card.frames_out
+        card.traffic.received, card.traffic.sent
     ));
     card.stop();
     r
@@ -347,7 +347,7 @@ fn drive_e1000(dev: &Device, at: ultar_hal_pci::Address, what: &str) -> io::Resu
     let r = card.run();
     say(&format!(
         "ende nach {} empfangenen und {} gesendeten rahmen",
-        card.frames_in, card.frames_out
+        card.traffic.received, card.traffic.sent
     ));
     card.stop();
     r
