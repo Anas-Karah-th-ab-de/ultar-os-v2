@@ -386,8 +386,7 @@ impl App {
     pub fn actions(&mut self, actions: Vec<Action>, key_input: bool) -> Result<(), UiError> {
         let mut effects = Vec::new();
         let mut rebuild = false;
-        let before = fingerprint(&self.state);
-        self.drop_offer(&actions);
+        let before = self.goes_on(&actions);
         if self.is_space_on_items(&actions, key_input) {
             let effects = self.space_glance(actions);
             return self.finish(effects, true);

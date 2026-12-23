@@ -368,7 +368,7 @@ fn a_system_app_gets_pictures_only_after_the_person_allowed_it() {
 
 /// OFFEN-PLAN 7.10a: Settings lists the app and takes the camera back – the stream that runs
 /// ends, the next one is refused, and the app has to ask again. `files`: socket and grants.
-fn settings_take_the_camera_back(world: &World, files: (&Path, &Path), app: &Client) {
+fn settings_take_the_camera_back(world: &World, files: (&Path, &Path), app: &ultar_bus::Client) {
     let (socket, grants) = files;
     let (mut stream, status) = connect(socket);
     assert_eq!(status, Status::Ok);

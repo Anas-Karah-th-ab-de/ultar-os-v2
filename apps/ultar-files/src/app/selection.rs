@@ -93,10 +93,12 @@ impl App {
     }
 
     /// The person goes on: a "Send to ▸" menu that did not open yet does not come any more.
-    pub(super) fn drop_offer(&mut self, actions: &[Action]) {
+    /// The state before their actions ([`fingerprint`]).
+    pub(super) fn goes_on(&mut self, actions: &[Action]) -> String {
         if !actions.is_empty() {
             self.state.outside.offer = Offer::No;
         }
+        fingerprint(&self.state)
     }
 
     pub(crate) fn read_selection(&mut self) {
