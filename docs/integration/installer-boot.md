@@ -96,16 +96,18 @@ partition names, the steps, the reason – go at once into `ultar-fern.log` besi
 (`installer.remote.*`, ar/en/de). The kernel writes a file of `ULTAR-INSTALL` only at its own length, so
 `fern-stick.sh put` and `tools/geraet-lebenszyklus/vorbereiten.py` put 4 KiB of spaces there first; without that file
 there is no log. Each start of the medium adds its lines: a medium started twice is refused the second time (its
-password line is blackened), and only the first start's lines tell why. Never a value of `password`. Read it with
+password line is blackened), and only the first start's lines tell why. Never a value of `password` (`remote_log::Log`). Read it with
 `fern-stick.sh log <stick>`; `auswerten.py` copies it. Test: `FEHLT=1 G1=1 FERN=1 tools/kern-test/installer-e2e.sh`
-(not in `ci.sh`).
+(CI job `installer`).
 
 **Leaving the installer**: the medium's session holds nothing but the installer, so "Cancel installation" restarts the
 machine (`init.power`), closing the window asks the same question, and Ctrl+Alt+Del restarts in order from PID 1
 (`ultar-init` `cad.rs`, only in the profile `installer`; also while the disk is being written – the target is then
 incomplete, as after a power cut); when the service manager itself no longer answers, the machine restarts after 60 s
 anyway. An installer that ends by a fault (its own, the compositor gone, the restart refused) is started again
-(`restart = "on-failure"`); after a crash loop Ctrl+Alt+Del is left. Before, Cancel left an empty screen and only the power switch helped (G1, 2026-12-23).
+(`restart = "on-failure"`); after a crash loop Ctrl+Alt+Del is left. Before the
+first byte the installer sets the mark `/run/ultar/installer/writing` (memory, `remote_log::Begun`): started again after
+a fault, its Cancel says that the target is partly written, not that nothing was (`ABSTURZ=1 FERN=1`). Before, Cancel left an empty screen and only the power switch helped (G1, 2026-12-23).
 
 Guard against the wrong disk: the remote installation needs `require = <partition name>` – the target must hold a
 partition of that name now; `disk = *` with `erase = *` picks the one offered disk that holds it (none or several:

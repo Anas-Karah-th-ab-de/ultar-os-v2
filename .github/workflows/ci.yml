@@ -974,6 +974,15 @@ jobs:
           PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs \
             bash tools/kern-test/installer-e2e.sh | tee out/installer.log
           grep -q "^INSTALLER: ALLES OK" out/installer.log
+      # a remote installation that cannot be carried out: reason on console, medium and step 1; Ctrl+Alt+Del and Cancel
+      # (mouse and keys of a combined USB device) restart; no disk written. About 75 s with KVM, everything is built
+      - name: A spec that cannot be carried out, and the ways out of the installer
+        if: steps.bestanden.outputs.treffer != 'true'
+        run: |
+          mkdir -p out/installer-logs/fehlt
+          PATH=$PWD/tools/kern-test/kvm-shim:/usr/lib/rust-1.97/bin:$PATH KEEP_LOG=out/installer-logs/fehlt \
+            FEHLT=1 FERN=1 G1=1 bash tools/kern-test/installer-e2e.sh | tee out/installer-fehlt.log
+          grep -q "^INSTALLER: ALLES OK" out/installer-fehlt.log
 
       # The protocols for reading, kept for every run (PRE-PRODUCTION-READY P4.10; text files only,
       # each cut to its last 4 MiB, no images)

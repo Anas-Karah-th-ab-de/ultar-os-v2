@@ -31,6 +31,7 @@ mod hid;
 mod hotplug;
 mod hub;
 pub mod irq;
+mod kbd;
 
 /// Whether a started controller gets its interrupt (see the note in `Drv::probe`).
 pub(crate) const USE_INTERRUPT: bool = false;
@@ -405,37 +406,6 @@ impl Hc {
             let _ = self.control(slot, 0x02, 0x01, 0, addr, 0, 0); // CLEAR_FEATURE(ENDPOINT_HALT)
         }
     }
-
-    /// The keys of one boot report of keyboard `k`: to its input node when a program reads it, else to the console.
-    fn kbd_keys(&mut self, k: usize, rep: [u8; 8]) {
-        crate::input::touched();
-        let last = self.kbds[k].last;
-        let (shift, altgr, ctrl) = (rep[0] & 0x22 != 0, rep[0] & 0x40 != 0, rep[0] & 0x11 != 0);
-        let raw = crate::input::usb_report(self.index, self.kbds[k].slot, &rep, crate::eingabe::roh());
-        for &u in rep[2..8].iter().filter(|_| !raw) {
-            if u > 3 && !last[2..8].contains(&u) {
-                for c in hid_chars(u, shift, altgr, ctrl) {
-                    self.keys.push_back(c);
-                }
-            }
-        }
-        self.kbds[k].last = rep;
-    }
-
-    fn kbd_report(&mut self, k: usize, code: u32) {
-        let (slot, dci, buf) = (self.kbds[k].slot, self.kbds[k].dci, self.kbds[k].buf);
-        if matches!(code, 1 | 13) {
-            let mut rep = [0u8; 8];
-            // SAFETY: `buf` is the keyboard's own DMA page (`dma_alloc` in `attach`); the transfer that
-            // filled its first 8 bytes has completed (code 1/13), the next is queued only below.
-            unsafe { core::ptr::copy_nonoverlapping(buf as *const u8, rep.as_mut_ptr(), 8) };
-            self.kbd_keys(k, rep);
-        }
-        // nächsten Bericht anfordern
-        let Some(ring) = self.ring(slot, dci) else { return };
-        ring.push(buf, 8, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
-        w32(self.db + slot as u64 * 4, dci);
-    }
 }
 
 /// HID-Verwendung → Zeichen (deutsch/US wie die PS/2-Tastatur)
@@ -733,23 +703,10 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             }
             what = format!("Hub mit {nports} Anschlüssen {what}");
             hub = Some((nports, pwr, ss));
-        } else if d.class == 3 && d.sub == 1 && d.proto == 1 && pointer::attach_both(hc, slot, (inp, out, speed), d)? {
-            // keyboard and pointer on one interface: its reports arrive in pointer.rs (no endpoint of its own, dci 0)
-            hc.kbds.push(Kbd { slot, dci: 0, buf: 0, last: [0; 8] });
-            what = format!("Tastatur mit Maus {what}");
         } else if d.class == 3 && d.sub == 1 && d.proto == 1 {
-            // Boot-Tastatur
-            let Some(&(addr, _, mp, interval)) = d.eps.iter().find(|e| e.0 & 0x80 != 0 && e.1 & 3 == 3) else { continue };
-            let dci = (addr as u32 & 0xf) * 2 + 1;
-            config_ep(hc, slot, inp, out, speed, &[(dci, 7, mp as u32, interval)])?;
-            hc.control(slot, 0x21, 0x0B, 0, d.iface as u16, 0, 0); // SET_PROTOCOL: Boot
-            hc.control(slot, 0x21, 0x0A, 0, d.iface as u16, 0, 0); // SET_IDLE
-            let kb = dma_alloc(hc.dma, 1).ok_or("kein Speicher")?;
-            hc.kbds.push(Kbd { slot, dci, buf: kb, last: [0; 8] });
-            let ring = hc.ring(slot, dci).ok_or("Endpunkt ohne Ring")?;
-            ring.push(kb, 8, (TRB_NORMAL << 10) | (1 << 5) | (1 << 2));
-            w32(hc.db + slot as u64 * 4, dci);
-            what = format!("Tastatur {what}");
+            if let Some(kind) = kbd::attach(hc, slot, (inp, out, speed), d)? {
+                what = format!("{kind} {what}");
+            }
         } else if d.class == 3 {
             // mouse or tablet (report descriptor with X and Y)
             if let Some(kind) = pointer::attach(hc, slot, (inp, out, speed), d)? {

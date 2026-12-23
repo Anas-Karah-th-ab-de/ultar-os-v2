@@ -16,10 +16,13 @@ args = [
     "--disks-dir", "/dev/ultar/disk",
     "--plans", "/tmp",
     "--report",
+    # the mark "writing has begun", for an installer started again after a fault
+    "--state", "/run/ultar/installer",
     # remote installation: a spec ultar-fern.conf on the medium's start partition installs without a
     # screen and restarts (docs/integration/installer-boot.md, "Remote installation")
     "--auto", "ultar-fern.conf",
 ]
+dirs = ["/run/ultar/installer"]
 console = true
 after = ["compositor", "bus"]
 # Identity and rights: its own user and group (840), nothing else.

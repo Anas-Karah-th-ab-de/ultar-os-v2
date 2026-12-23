@@ -111,7 +111,7 @@ pub fn run(
     let confirm = plan
         .confirm(&disk.name, &disk.name)
         .ok_or("the disk has no name")?;
-    say(crate::headless::WRITING.to_owned());
+    say(crate::remote_log::WRITING.to_owned());
     let mut tenth = 0;
     let mut progress = |done: u64, total: u64| {
         let now = done.saturating_mul(10) / total.max(1);

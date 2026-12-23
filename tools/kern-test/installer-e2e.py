@@ -26,7 +26,9 @@ pressed; the installer installs onto the target (which holds an old ultar-data) 
 (a second, foreign disk) stays unchanged. Its data is not encrypted (the spec installs plain), so the first start
 does not check the TPM sealing.
 FEHLT=1 with FERN: the spec cannot be carried out (installer-e2e.sh) – the reason, the log on the medium and the two
-ways out (Ctrl+Alt+Del, Cancel) are checked instead of an installation."""
+ways out (Ctrl+Alt+Del, Cancel) are checked instead of an installation.
+ABSTURZ=1 with FERN: the installer is killed while it writes (service absturz of the test tree) – it opens again and
+cancelling says that the target is partly written."""
 import os, re, select, shutil, socket, subprocess, sys, tempfile, time
 
 from hid_kombi import Kombi
@@ -400,6 +402,45 @@ def click_cancel(vm):
     return False
 
 
+def cancel_by_kombi(vm):
+    """Cancel with mouse and keys of the combined device (one interface, report ids): click it, then Tab, Enter."""
+    if not click_cancel(vm):
+        return "the mouse of the combined device does not reach Cancel"
+    for _ in range(6):
+        if last_report(vm)[1] == "CancelYes":
+            vm.kombi.key([0x28])  # Enter
+            return None
+        vm.kombi.key([0x2B])  # Tab
+        vm.rest(1)
+    return "the keys of the combined device do not reach the dialog's Cancel"
+
+
+def crashed(medium, target, other, prefix, tpm):
+    """ABSTURZ: killed while writing, started again, cancelled."""
+    before = sha(other)
+    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")]
+    vm = Vm(disks, prefix + "-install.log", tpm, kombi=True)
+    try:
+        killed = vm.wait_for(re.compile(rb"\[absturz\] killed"), WAIT)
+        if not killed or not re.search(rb"remote: writing\r?\n", vm.buf):
+            return "the installer was not killed while writing"
+        if re.search(rb"remote: installed", vm.buf):
+            return "the installation was finished before the kill"
+        if not vm.wait_for(REPORT, WAIT, killed.end()):
+            return "the installer did not open again after the crash"
+        vm.rest(3)
+        mark = len(vm.buf)
+        err = cancel_by_kombi(vm) or ends_in_order(vm, mark)
+        if err:
+            return err
+        said = re.search(rb"\[installer-ui\] cancelled \(([^)]*)\)", vm.buf[mark:])
+        if not said or said.group(1) != b"the target disk is partly written":
+            return f"cancelled after a crash while writing, but it says: {said and said.group(1)}"
+    finally:
+        vm.end()
+    return None if sha(other) == before else "the other disk was changed"
+
+
 def refused(medium, target, other, prefix, tpm):
     """FEHLT: nothing is installed, the person learns why and gets out of the installer twice."""
     before = sha(other), sha(target)
@@ -417,22 +458,16 @@ def refused(medium, target, other, prefix, tpm):
             vm.monitor(f"screendump {prefix}-{log}.ppm")
             mark = len(vm.buf)
             if way == "Cancel":
-                # with mouse and keys of the combined device (one interface, report ids): click Cancel, then Tab, Enter
-                if not click_cancel(vm):
-                    return "the mouse of the combined device does not reach Cancel"
-                for _ in range(6):
-                    if last_report(vm)[1] == "CancelYes":
-                        break
-                    vm.kombi.key([0x2B])  # Tab
-                    vm.rest(1)
-                else:
-                    return "the keys of the combined device do not reach the dialog's Cancel"
-                vm.kombi.key([0x28])  # Enter
+                err = cancel_by_kombi(vm)
+                if err:
+                    return err
             else:
                 vm.monitor(f"sendkey ctrl-alt-delete {HOLD_MS}")
             err = ends_in_order(vm, mark)
             if err:
                 return f"{way}: {err}"
+            if way == "Cancel" and b"cancelled (nothing written)" not in vm.buf[mark:]:
+                return "cancelled without writing, but it does not say so"
         finally:
             vm.end()
         text = fern_log(medium)
@@ -514,6 +549,11 @@ def main():
     tpm = tempfile.mkdtemp(prefix="ultar-inst-tpm-")
     t0 = time.time()
     fern = os.environ.get("FERN")
+    if fern and os.environ.get("ABSTURZ") == "1":
+        err = crashed(medium, target, fern, prefix, tpm)
+        print(f"INSTALLER-E2E: FEHLER ({err})" if err else f"INSTALLER-E2E: OK (killed while writing: started again, Cancel "
+              f"says the target is partly written, {time.time() - t0:.0f} s)")
+        return 1 if err else 0
     if fern and os.environ.get("FEHLT") == "1":
         err = refused(medium, target, fern, prefix, tpm)
         print(f"INSTALLER-E2E: FEHLER ({err})" if err else f"INSTALLER-E2E: OK (refused spec: reason on console and medium, "

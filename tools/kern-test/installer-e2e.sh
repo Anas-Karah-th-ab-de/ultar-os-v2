@@ -10,6 +10,8 @@
 # the medium a USB stick with a further FAT partition) with the spec of the device check: data encrypted, TPM.
 # FEHLT=1 with FERN=1: the spec asks for a partition no disk has. The installer says so on the console, in ultar-fern.log
 # on the medium and on step 1; Ctrl+Alt+Del restarts; started again, Cancel restarts too. No disk is written.
+# ABSTURZ=1 with FERN=1: the installer is killed while it writes. init starts it again, and Cancel must not say that
+# nothing was written.
 # Verdict line: "INSTALLER: ALLES OK".
 # BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd, ultar-devd-seat, ultar-compositor,
 # ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs.
@@ -73,6 +75,19 @@ after = ["firstboot"]
 # directory init made for firstboot; root without a right may not read it)
 rights = ["file_admin"]
 EOF
+if [ "${ABSTURZ:-0}" = 1 ]; then # test only: kills the installer once, half a second after its first byte
+  BB=$(bash scripts/static-busybox.sh); [ -n "$BB" ] || fail "static busybox missing"
+  cp "$BB" "$R/bin/busybox"
+  cat >"$R/etc/ultar/services/absturz.toml" <<'EOF'
+exec = "/bin/busybox"
+args = ["sh", "-c", "B=/bin/busybox; while ! [ -e /run/ultar/installer/writing ]; do $B usleep 50000; done; $B usleep 500000; $B kill -9 $($B pidof ultar-installer-ui); echo '[absturz] killed'"]
+oneshot = true
+console = true
+rights = ["file_admin", "kill_any"]
+[profiles]
+installer = "start"
+EOF
+fi
 printf 'desktop\n' >"$R/etc/ultar/edition"
 printf 'init\n' >"$R/etc/ultar/session"
 printf 'en\n' >"$R/etc/ultar/sprache"
