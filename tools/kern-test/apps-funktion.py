@@ -1003,6 +1003,7 @@ def stick(m, name):
     plug(m, name)
     m.click_text("laden-bereich", "Offline sources")
     m.pump(12)  # the page lists what the kernel mounted; the newest stick stands last
+    m.scroll(10)
     m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 60)
     _, png = m.picture("laden-nimm")
     w, h = m.size
