@@ -239,6 +239,8 @@ def host_view(dev, key):
     r = subprocess.run([tool, "entschluesseln", dev.disk, str(off), str(size), key, plain], capture_output=True, text=True)
     if r.returncode:
         return 99, r.stderr.strip(), None
+    # its journal first, as at every mount (7.35 a)
+    subprocess.run(["e2fsck", "-y", "-E", "journal_only", plain], capture_output=True)
     f = subprocess.run(["e2fsck", "-fn", plain], capture_output=True, text=True)
     out = tempfile.mkdtemp(prefix="daten.", dir=dev.dir)
     subprocess.run(["debugfs", "-R", f"rdump /lebenslauf {out}", plain], capture_output=True)

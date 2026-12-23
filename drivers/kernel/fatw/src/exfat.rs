@@ -1,14 +1,15 @@
 //! exFAT: the volume, its allocation bitmap and dirty flag, and the changes a person makes.
 
 use crate::common::{
-    dos_time, flush, le16, le32, le64, read_bytes, split, write_bytes, Dev, Error, R,
+    dos_time, flush, le16, le32, le64, read_bytes, read_chain, split, write_bytes, write_chain, Dev,
+    Error, R,
 };
 use crate::exfat_dir::{entry_set, set_stream, Stream, XEnt, XListing, BITMAP, MAX_SLOTS, UPCASE};
+use crate::grow::Growing;
 use crate::name;
 use crate::table::Table;
 use alloc::collections::BTreeSet;
 use alloc::string::String;
-use alloc::vec;
 use alloc::vec::Vec;
 
 /// Where an exFAT volume's parts lie (bytes from the start of the partition).
@@ -82,6 +83,8 @@ pub struct ExFat {
     pub(crate) upcase: Vec<u16>,
     pub(crate) marked: bool,
     pub(crate) hint: u32,
+    /// Files that are being written piece by piece (`grow.rs`).
+    pub(crate) growing: Vec<Growing>,
 }
 
 fn geometry(b: &[u8]) -> R<(XGeo, u32)> {
@@ -131,6 +134,7 @@ impl ExFat {
             upcase: Vec::new(),
             marked: le16(&boot, 106) & 2 != 0,
             hint: 2,
+            growing: Vec::new(),
         };
         if !x.table.valid(x.g.root) {
             return Err(Error::Damaged);
@@ -358,6 +362,24 @@ impl ExFat {
         Ok(out)
     }
 
+    /// Reads the file at `path` from byte `at` on into `buf`; the bytes read (0 at or behind the end).
+    pub fn read_at(&self, dev: &mut impl Dev, path: &str, at: u64, buf: &mut [u8]) -> R<usize> {
+        let e = self.entry(dev, path)?.2.ok_or(Error::NotFound)?;
+        if e.dir() {
+            return Err(Error::WrongKind);
+        }
+        let want = e.size.saturating_sub(at).min(buf.len() as u64) as usize;
+        let written = e.valid.saturating_sub(at).min(want as u64) as usize;
+        if written > 0 {
+            let chain = self.clusters_of(e.first, e.size, e.contiguous)?;
+            let place = |c| self.offset(c);
+            read_chain(dev, (&chain, self.g.cluster), place, at, &mut buf[..written])?;
+        }
+        // allocated, not written yet: zeros
+        buf[written..want].fill(0);
+        Ok(want)
+    }
+
     fn set_flag(&self, dev: &mut impl Dev, dirty: bool) -> R<()> {
         let mut b = read_bytes(dev, 0, 512)?;
         let flags = le16(&b, 106);
@@ -383,6 +405,10 @@ impl ExFat {
     pub(crate) fn end(&mut self, dev: &mut impl Dev) -> R<()> {
         self.store(dev)?;
         flush(dev)?;
+        // clusters of a file being written have no name yet: the volume stays marked
+        if !self.growing.is_empty() {
+            return Ok(());
+        }
         self.set_flag(dev, false)?;
         flush(dev)?;
         self.marked = false;
@@ -408,7 +434,7 @@ impl ExFat {
         match f(self, dev) {
             Ok(()) => self.end(dev),
             Err(e) => {
-                let _ = self.repair(dev);
+                let _ = self.repair(dev).and_then(|_| self.hold_growing(dev));
                 Err(e)
             }
         }
@@ -445,15 +471,7 @@ impl ExFat {
     }
 
     fn write_data(&self, dev: &mut impl Dev, chain: &[u32], data: &[u8]) -> R<()> {
-        let cs = self.g.cluster as usize;
-        for (k, c) in chain.iter().enumerate() {
-            let mut buf = vec![0u8; cs];
-            let from = (k * cs).min(data.len());
-            let to = ((k + 1) * cs).min(data.len());
-            buf[..to - from].copy_from_slice(&data[from..to]);
-            write_bytes(dev, self.offset(*c), &buf)?;
-        }
-        Ok(())
+        write_chain(dev, (chain, self.g.cluster), |c| self.offset(c), data)
     }
 
     /// Stores the whole file `data` at `path` (made or replaced). `now`: seconds since 1970.
@@ -486,6 +504,47 @@ impl ExFat {
                 }
             },
             need,
+        )
+    }
+
+    /// The entry of a file whose `size` bytes start at cluster `first` (0: none): the one at `path`
+    /// changed (its old clusters go when `replaced`), or a new one; then `named` runs.
+    pub(crate) fn name_file(
+        &mut self,
+        dev: &mut impl Dev,
+        path: &str,
+        (first, size, replaced): (u32, u64, bool),
+        now: u64,
+        named: impl FnOnce(&mut ExFat),
+    ) -> R<()> {
+        let (place, l, old) = self.entry(dev, path)?;
+        if old.as_ref().is_some_and(XEnt::dir) {
+            return Err(Error::WrongKind);
+        }
+        let (_, n) = split(path)?;
+        let units = name::long(n)?;
+        let st = Stream {
+            first,
+            size,
+            valid: size,
+        };
+        self.change(
+            dev,
+            |x, dev| {
+                x.store(dev)?;
+                match old {
+                    Some(e) => {
+                        x.rewrite(dev, &l, &e, &st)?;
+                        if replaced {
+                            x.release(e.first, e.size, e.contiguous);
+                        }
+                    }
+                    None => x.add(dev, place, &units, 0x20, &st, now)?,
+                }
+                named(x);
+                Ok(())
+            },
+            0,
         )
     }
 

@@ -421,3 +421,160 @@ fn damaged_volumes_give_an_answer_never_a_panic() {
         }
     }
 }
+
+macro_rules! both {
+    ($s:expr, $v:ident => $e:expr) => {
+        match $s {
+            Any::Fat($v) => $e,
+            Any::X($v) => $e,
+        }
+    };
+}
+
+/// Reading from any place, across clusters that do not lie side by side and past the end.
+#[test]
+fn a_file_is_read_from_any_byte() {
+    for kind in ["fat32", "fat16", "exfat"] {
+        let p = volume(&format!("at-{kind}"), kind, 64);
+        let mut d = Img::open(&p);
+        let data = big(300_001, 7);
+        let (mut v, _) = on_again(kind, &mut d);
+        // the file goes into the holes of the removed ones
+        for i in 0..40 {
+            v.write(&mut d, &format!("k{i}"), &big(5000, i));
+        }
+        for i in (0..40).step_by(2) {
+            both!(&mut v, v => v.remove(&mut d, &format!("k{i}"))).unwrap();
+        }
+        let (mut v, _) = on_again(kind, &mut d);
+        v.write(&mut d, "f", &data);
+        for (at, n) in [
+            (0u64, 10),
+            (4095, 9000),
+            (299_000, 5000),
+            (300_001, 7),
+            (150_000, 100_000),
+        ] {
+            let mut buf = vec![9u8; n];
+            let got = v.read_at(&mut d, "f", at, &mut buf);
+            let end = data.len().min(at as usize + n);
+            let from = (at as usize).min(end);
+            assert_eq!(got, end - from, "{kind} {at}");
+            assert!(buf[..got] == data[from..end], "{kind} {at}");
+        }
+        clean(&p, kind);
+    }
+}
+
+/// Either volume, mounted anew.
+enum Any {
+    Fat(Fat),
+    X(ExFat),
+}
+fn on_again(kind: &str, d: &mut Img) -> (Any, bool) {
+    if kind == "exfat" {
+        let (v, r) = ExFat::mount(d).unwrap();
+        (Any::X(v), r)
+    } else {
+        let (v, r) = Fat::mount(d).unwrap();
+        (Any::Fat(v), r)
+    }
+}
+impl Any {
+    fn write(&mut self, d: &mut Img, path: &str, data: &[u8]) {
+        both!(self, v => v.write_file(d, path, data, NOW)).unwrap()
+    }
+    fn read(&self, d: &mut Img, path: &str) -> Vec<u8> {
+        both!(self, v => v.read_file(d, path)).unwrap()
+    }
+    fn read_at(&self, d: &mut Img, path: &str, at: u64, buf: &mut [u8]) -> usize {
+        both!(self, v => v.read_at(d, path, at, buf)).unwrap()
+    }
+}
+
+/// A file written piece by piece while others change; replaced, cut, overwritten, given up, grown again.
+#[test]
+fn a_file_grows_piece_by_piece() {
+    for kind in ["fat32", "fat16", "exfat"] {
+        let p = volume(&format!("grow-{kind}"), kind, 64);
+        let mut d = Img::open(&p);
+        let (mut v, _) = on_again(kind, &mut d);
+        let mut all = big(3_000_123, 3);
+        v.write(&mut d, "film.bin", b"alt");
+        let id = both!(&mut v, v => v.grow_begin(&mut d)).unwrap();
+        for (i, piece) in all.chunks(700_001).enumerate() {
+            both!(&mut v, v => v.grow_add(&mut d, id, piece)).unwrap();
+            v.write(&mut d, &format!("neben{i}"), &big(9000, i as u8));
+        }
+        assert_eq!(v.read(&mut d, "film.bin"), b"alt", "{kind}: the old content until the end");
+        both!(&mut v, v => v.grow_over(&mut d, id, 1_000_000, &big(70_000, 99))).unwrap();
+        all[1_000_000..1_070_000].copy_from_slice(&big(70_000, 99));
+        let mut back = vec![0u8; 80_000];
+        assert_eq!(both!(&v, v => v.grow_read(&mut d, id, 990_000, &mut back)), Ok(80_000));
+        assert!(back == all[990_000..1_070_000]);
+        // a change that fails makes the repair run: the growing file keeps its clusters
+        let too_big = vec![0u8; 70 << 20];
+        assert!(both!(&mut v, v => v.write_file(&mut d, "voll", &too_big, NOW)).is_err());
+        both!(&mut v, v => v.grow_end(&mut d, id, "film.bin", NOW)).unwrap();
+        clean(&p, kind);
+        assert!(v.read(&mut d, "film.bin") == all, "{kind}");
+        // the existing file: grown, cut, then once given up
+        let (id, size) = both!(&mut v, v => v.grow_open(&mut d, "film.bin")).unwrap();
+        assert_eq!(size, all.len() as u64);
+        both!(&mut v, v => v.grow_add(&mut d, id, &big(50_000, 5))).unwrap();
+        both!(&mut v, v => v.grow_cut(&mut d, id, 2_000_001)).unwrap();
+        both!(&mut v, v => v.grow_add(&mut d, id, &big(10_000, 6))).unwrap();
+        both!(&mut v, v => v.grow_end(&mut d, id, "film.bin", NOW)).unwrap();
+        all.truncate(2_000_001);
+        all.extend(big(10_000, 6));
+        clean(&p, kind);
+        assert!(v.read(&mut d, "film.bin") == all, "{kind}: grown and cut");
+        let (id, _) = both!(&mut v, v => v.grow_open(&mut d, "film.bin")).unwrap();
+        both!(&mut v, v => v.grow_add(&mut d, id, &big(90_000, 8))).unwrap();
+        both!(&mut v, v => v.grow_drop(&mut d, id)).unwrap();
+        clean(&p, kind);
+        let (v, repaired) = on_again(kind, &mut d);
+        assert!(!repaired && v.read(&mut d, "film.bin") == all, "{kind}: given up");
+        assert!((0..5).all(|i| v.read(&mut d, &format!("neben{i}")) == big(9000, i)));
+    }
+}
+
+/// A hard stop while a file grows: the next mount frees its clusters, a file that was to be replaced (or to
+/// grow) is as it was or as it became.
+#[test]
+fn a_hard_stop_while_a_file_grows_is_put_right() {
+    for kind in ["fat32", "exfat"] {
+        let base = volume(&format!("growstop-{kind}"), kind, 64);
+        let mut d = Img::open(&base);
+        let (mut v, _) = on_again(kind, &mut d);
+        let (old, new) = (big(200_000, 1), big(400_000, 2));
+        v.write(&mut d, "film.bin", &old);
+        drop(v);
+        for existing in [false, true] {
+            for stop in 0..40u64 {
+                let p = tmp(&format!("growstop-{kind}-now"));
+                std::fs::copy(&base, &p).unwrap();
+                let mut d = Img::stopping(&p, stop * 47);
+                let _ = (|| -> Result<(), Error> {
+                    let mut v = on_again(kind, &mut d).0;
+                    let id = if existing {
+                        both!(&mut v, v => v.grow_open(&mut d, "film.bin"))?.0
+                    } else {
+                        both!(&mut v, v => v.grow_begin(&mut d))?
+                    };
+                    for piece in new.chunks(150_000) {
+                        both!(&mut v, v => v.grow_add(&mut d, id, piece))?;
+                    }
+                    both!(&mut v, v => v.grow_end(&mut d, id, "film.bin", NOW))
+                })();
+                let mut d = Img::open(&p);
+                let v = on_again(kind, &mut d).0;
+                clean(&p, kind);
+                let now = v.read(&mut d, "film.bin");
+                let grown = [old.as_slice(), new.as_slice()].concat();
+                let after = if existing { &grown } else { &new };
+                assert!(now == old || now == *after, "{kind} {existing} {stop}: {}", now.len());
+            }
+        }
+    }
+}

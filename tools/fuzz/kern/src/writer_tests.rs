@@ -7,16 +7,16 @@ use std::process::Command;
 use std::sync::Mutex;
 
 /// The kernel code keeps its disk in a global: one test at a time.
-static ONE: Mutex<()> = Mutex::new(());
+pub(crate) static ONE: Mutex<()> = Mutex::new(());
 
-fn scratch(tag: &str) -> PathBuf {
+pub(crate) fn scratch(tag: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("ultar-ext4-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&d);
     std::fs::create_dir_all(&d).unwrap();
     d
 }
 
-fn run(cmd: &mut Command) -> String {
+pub(crate) fn run(cmd: &mut Command) -> String {
     let out = cmd
         .output()
         .unwrap_or_else(|e| panic!("{cmd:?}: {e} (e2fsprogs installed?)"));
@@ -27,7 +27,7 @@ fn run(cmd: &mut Command) -> String {
 }
 
 /// A volume of `size` made by `mke2fs -t ext4` with `opts`, with the tree `src` in it.
-fn mkfs(dir: &Path, opts: &[&str], size: &str, src: Option<&Path>) -> PathBuf {
+pub(crate) fn mkfs(dir: &Path, opts: &[&str], size: &str, src: Option<&Path>) -> PathBuf {
     let img = dir.join("img");
     let mut c = Command::new("mke2fs");
     c.args(["-q", "-F", "-t", "ext4"]).args(opts);
@@ -38,7 +38,7 @@ fn mkfs(dir: &Path, opts: &[&str], size: &str, src: Option<&Path>) -> PathBuf {
     img
 }
 
-fn e2fsck(img: &Path, args: &[&str]) -> String {
+pub(crate) fn e2fsck(img: &Path, args: &[&str]) -> String {
     let out = Command::new("e2fsck")
         .args(args)
         .arg(img)
@@ -55,7 +55,7 @@ fn e2fsck(img: &Path, args: &[&str]) -> String {
     text
 }
 
-fn debugfs(img: &Path, cmds: &str, write: bool) -> String {
+pub(crate) fn debugfs(img: &Path, cmds: &str, write: bool) -> String {
     let f = img.with_extension("cmds");
     std::fs::write(&f, cmds).unwrap();
     let mut c = Command::new("debugfs");
@@ -69,8 +69,10 @@ fn debugfs(img: &Path, cmds: &str, write: bool) -> String {
 fn on_disk<R>(img: &Path, f: impl FnOnce(&Ext4) -> R) -> R {
     set_disk(std::fs::read(img).unwrap());
     let fs = Ext4::probe(0, 0).expect("probe");
-    assert!(fs.writable());
+    // changes go through the journal, as in the kernel (none on an image without one)
+    assert!(fs.open_rw() && fs.writable());
     let r = f(&fs);
+    assert!(fs.settle());
     std::fs::write(img, disk()).unwrap();
     r
 }

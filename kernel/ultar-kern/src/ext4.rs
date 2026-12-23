@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use ultar_ext4::{dirent, htree};
 
 mod dx;
+mod journal;
 mod spool;
 pub use spool::Spool;
 
@@ -40,6 +41,9 @@ pub struct Ext4 {
     /// 180 GiB read the bitmaps of 1440 full groups before every 32-MiB piece (device report 2026-12-11
     /// I3: 80 MB/s and falling). Blocks given back lower it ([`Ext4::give_back`], [`Ext4::set_runs`]).
     alloc_from: core::sync::atomic::AtomicU64,
+    /// The journal every change goes through once the file system is opened for writing
+    /// ([`Ext4::open_rw`], `ext4/journal.rs`).
+    log: spin::Mutex<Option<journal::Log>>,
 }
 
 /// At most this many descriptor blocks stay cached (256 × 4 KiB = 1 MiB, 16384 groups at 64 bytes).
@@ -106,6 +110,8 @@ pub struct Layout {
     pub size: u64,
     /// Runs of blocks, sorted: first block in the file, first block on the disk, number of blocks.
     pub runs: Vec<(u64, u64, u64)>,
+    /// Bytes of a block (1024 to 4096: a page holds whole blocks).
+    pub block: u64,
 }
 
 pub struct Inode {
@@ -234,7 +240,7 @@ impl Ext4 {
             backups: (le32(&sb, 92) & 0x200 != 0).then(|| [le32(&sb, 0x24C), le32(&sb, 0x250)]),
             first_meta_bg: (incompat & 0x10 != 0).then(|| le32(&sb, 0x104)),
         };
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), log: spin::Mutex::new(None), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -248,7 +254,9 @@ impl Ext4 {
     }
 
     fn read_blocks(&self, b: u64, n: u64) -> Option<Vec<u8>> {
-        rd(self.disk, self.lba(b, n)?, usize::try_from(n.checked_mul(self.bs)?).ok()?)
+        let mut out = rd(self.disk, self.lba(b, n)?, usize::try_from(n.checked_mul(self.bs)?).ok()?)?;
+        self.overlay(b, &mut out);
+        Some(out)
     }
 
     /// `n` metadata blocks from disk block `b` on, through [`CACHE`]: from there when all of
@@ -266,6 +274,8 @@ impl Ext4 {
             let mut c = CACHE.lock();
             let all = (0..n).all(|k| c.get(key(k), |d| out[k as usize * bs..][..bs].copy_from_slice(d)).is_some());
             if all {
+                drop(c);
+                self.overlay(b, &mut out);
                 return Some(out);
             }
         }
@@ -289,6 +299,7 @@ impl Ext4 {
             });
         }
         drop(bl);
+        self.overlay(b, &mut buf);
         Some(buf)
     }
 
@@ -323,19 +334,19 @@ impl Ext4 {
     }
 
     /// Where the regular file at `path` lies on the disk, if it has at least `min` bytes and this
-    /// file system has 4 KiB blocks and keeps the file in extents – so that parts of it can be
+    /// file system has blocks of a page at most and keeps the file in extents – so that parts of it can be
     /// read without reading all of it.
     pub fn layout(&self, path: &str, min: u64) -> Option<Layout> {
         let (_, ino) = self.lookup(path)?;
         let regular = ino.mode & 0xf000 == 0x8000;
-        if !regular || ino.size < min || self.bs != 4096 || ino.flags & 0x80000 == 0 || ino.flags & 0x1000_0000 != 0 {
+        if !regular || ino.size < min || self.bs > 4096 || ino.flags & 0x80000 == 0 || ino.flags & 0x1000_0000 != 0 {
             return None;
         }
         let mut found = Vec::new();
         self.extents(&ino.block, &mut found);
         let mut runs: Vec<(u64, u64, u64)> = found.into_iter().filter(|e| !e.3).map(|e| (e.0, e.1, e.2)).collect();
         runs.sort_unstable();
-        Some(Layout { size: ino.size, runs })
+        Some(Layout { size: ino.size, runs, block: self.bs })
     }
 
     pub fn inode(&self, ino: u64) -> Option<Inode> {
@@ -631,6 +642,13 @@ pub const NO_SPACE: &str = crate::msg::EXT4_NO_SPACE;
 pub const NO_DIR: &str = crate::msg::EXT4_NO_DIR;
 /// The parent of a new entry is not a directory.
 pub const NOT_DIR: &str = crate::msg::EXT4_NOT_DIR;
+/// The entry a change is about is not there (`ENOENT`), or one it would make is (`EEXIST`); a
+/// directory where a file is meant (`EISDIR`); a directory with entries (`ENOTEMPTY`). The callers
+/// tell them apart: a program that moves away what may not be there counts on `ENOENT`.
+pub const NOT_FOUND: &str = crate::msg::EXT4_NOT_FOUND;
+pub const EXISTS: &str = crate::msg::EXT4_EXISTS;
+pub const IS_DIR: &str = crate::msg::EXT4_IS_DIR;
+pub const NOT_EMPTY: &str = crate::msg::EXT4_NOT_EMPTY;
 /// A directory that a change must read could not be read (an I/O error or refused memory): the change
 /// is not made – deciding on an empty listing instead added names twice or dropped whole directories.
 pub const READ_FAILED: &str = crate::msg::EXT4_READ;
@@ -639,14 +657,22 @@ pub const BAD_NAME: &str = crate::msg::EXT4_BAD_NAME;
 
 impl Ext4 {
     fn sb(&self) -> Option<Vec<u8>> {
-        rd(self.disk, self.part + 2, 1024)
-    }
-    fn write_sb(&self, sb: &mut [u8]) -> Option<()> {
-        if self.csum(sb) {
-            let c = crc32c(!0, &sb[..0x3FC]);
-            put32(sb, 0x3FC, c as u64);
+        let (b, o) = self.sb_place();
+        match self.newer(b) {
+            Some(blk) => Some(blk.get(o..o + 1024)?.to_vec()),
+            None => rd(self.disk, self.part + 2, 1024),
         }
-        wr(self.disk, self.part + 2, sb)
+    }
+    /// Writes the superblock `sb`, changed in its first 512 bytes only ([`Ext4::seal_sb`]).
+    fn write_sb(&self, sb: &mut [u8]) -> Option<()> {
+        self.seal_sb(sb);
+        if !self.in_op() {
+            return wr(self.disk, self.part + 2, sb);
+        }
+        let (b, o) = self.sb_place();
+        let mut blk = self.block(b).ok()?;
+        blk[o..o + 1024].copy_from_slice(sb);
+        self.journal_put(b, &blk).ok().map(|_| ())
     }
     fn csum(&self, sb: &[u8]) -> bool {
         le32(sb, 100) & 0x400 != 0
@@ -659,11 +685,16 @@ impl Ext4 {
         }
     }
     fn block(&self, b: u64) -> WResult<Vec<u8>> {
-        self.read_blocks(b, 1).ok_or("Lesefehler")
+        match self.newer(b) {
+            Some(blk) => Ok(blk),
+            None => self.read_blocks(b, 1).ok_or("Lesefehler"),
+        }
     }
     fn put_block(&self, b: u64, data: &[u8]) -> WResult<()> {
         let lba = self.lba(b, (data.len() as u64).div_ceil(self.bs)).ok_or("Schreibfehler")?;
-        wr(self.disk, lba, data).ok_or("Schreibfehler")?;
+        if !self.journal_put(b, data)? {
+            wr(self.disk, lba, data).ok_or("Schreibfehler")?;
+        }
         self.gd_written(b, data);
         Ok(())
     }
@@ -753,21 +784,18 @@ impl Ext4 {
         self.alloc_blocks_mode(n, true)
     }
 
-    /// Reserved runs inside blocks `start..start + len` (relative to `start`).
+    /// Runs inside blocks `start..start + len` (relative to `start`) that are reserved, or given back by
+    /// a change that is not durable yet ([`Ext4::held_in`]).
     fn reserved_in(&self, start: u64, len: u64) -> Vec<(u64, u64)> {
         let end = start + len;
-        self.reserved
-            .lock()
-            .iter()
-            .filter(|r| r.0 < end && r.0 + r.1 > start)
-            .map(|r| (r.0.max(start) - start, (r.0 + r.1).min(end) - r.0.max(start)))
-            .collect()
+        let mut out = self.held_in(start, len);
+        out.extend(self.reserved.lock().iter().filter(|r| r.0 < end && r.0 + r.1 > start).map(|r| (r.0.max(start) - start, (r.0 + r.1).min(end) - r.0.max(start))));
+        out
     }
 
     /// How many of the blocks `start..start + len` are held in memory.
     fn reserved_count(&self, start: u64, len: u64) -> u64 {
-        let end = start + len;
-        self.reserved.lock().iter().filter(|r| r.0 < end && r.0 + r.1 > start).map(|r| (r.0 + r.1).min(end) - r.0.max(start)).sum()
+        self.reserved_in(start, len).iter().map(|r| r.1).sum()
     }
 
     /// Reserved `runs` that are not needed after all: out of the reservation, and the search for free
@@ -824,6 +852,7 @@ impl Ext4 {
     /// never handed out twice.
     fn alloc_blocks_mode(&self, mut n: u64, mark: bool) -> WResult<Vec<(u64, u64)>> {
         let mut sb = self.sb().ok_or("Lesefehler")?;
+        self.make_room(n, le32(&sb, 12) | le32(&sb, 0x158) << 32);
         let (bpg, first) = self.bpg_first(&sb)?;
         let wide = self.dsize >= 64;
         let mut runs: Vec<(u64, u64)> = Vec::new();
@@ -929,7 +958,7 @@ impl Ext4 {
             put32(&mut sb, 12, nf);
             put32(&mut sb, 0x158, nf >> 32);
             let _ = self.write_sb(&mut sb);
-            let _ = self.free_runs(&runs);
+            let _ = self.free_new(&runs);
             return Err(NO_SPACE);
         }
         let fb = le32(&sb, 12) | le32(&sb, 0x158) << 32;
@@ -940,7 +969,14 @@ impl Ext4 {
         Ok(runs)
     }
 
+    /// Frees the blocks of `runs`. With a journal they are not used again before the change is durable.
     fn free_runs(&self, runs: &[(u64, u64)]) -> WResult<()> {
+        self.note_freed(runs);
+        self.set_runs(runs, false)
+    }
+
+    /// Frees blocks this same change took: nothing on the disk names them, they may be used at once.
+    fn free_new(&self, runs: &[(u64, u64)]) -> WResult<()> {
         self.set_runs(runs, false)
     }
 
@@ -1018,6 +1054,7 @@ impl Ext4 {
                 self.gd_csum(&sb, g, &mut dblk, o);
                 self.put_block(db, &dblk)?;
                 freed += k;
+                self.step()?;
             }
         }
         let fb = ((le32(&sb, 12) | le32(&sb, 0x158) << 32) + freed).saturating_sub(taken_all);
@@ -1325,8 +1362,8 @@ impl Ext4 {
             level.push((leaf, logical));
             let blk = self.tree_block(&sb, ino, raw, chunk, logical, 0);
             logical += chunk.iter().map(|r| r.1).sum::<u64>();
-            if let Err(e) = self.put_block(leaf, &blk) {
-                let _ = self.free_runs(&taken);
+            if let Err(e) = self.put_data(leaf, &blk) {
+                let _ = self.free_new(&taken);
                 return Err(e);
             }
         }
@@ -1335,8 +1372,8 @@ impl Ext4 {
             for chunk in level.chunks(per) {
                 let node = free.next().ok_or(NO_SPACE)?;
                 upper.push((node, chunk[0].1));
-                if let Err(e) = self.put_block(node, &self.tree_block(&sb, ino, raw, chunk, 0, depth)) {
-                    let _ = self.free_runs(&taken);
+                if let Err(e) = self.put_data(node, &self.tree_block(&sb, ino, raw, chunk, 0, depth)) {
+                    let _ = self.free_new(&taken);
                     return Err(e);
                 }
             }
@@ -1364,7 +1401,7 @@ impl Ext4 {
             chunk.resize((len * self.bs) as usize, 0);
             if let Err(e) = self.put_block_n(start, &chunk) {
                 if mark {
-                    let _ = self.free_runs(&runs);
+                    let _ = self.free_new(&runs);
                 } else {
                     self.give_back(&runs);
                 }
@@ -1411,6 +1448,7 @@ impl Ext4 {
     /// otherwise never be changed again: `ENOSPC` on a half-empty disk).
     fn set_data_in_place(&self, ino: u64, raw: &mut [u8], data: &[u8]) -> WResult<()> {
         let Some((old, tree)) = self.data_and_tree(raw) else { return Err(NO_SPACE) };
+        let dir = le16(raw, 0) & 0xF000 == 0x4000;
         let need = (data.len() as u64).div_ceil(self.bs);
         let have: u64 = old.iter().map(|r| r.1).sum();
         // growth first: without room for it nothing has changed yet
@@ -1434,13 +1472,18 @@ impl Ext4 {
             let e = (((logical + len) * self.bs) as usize).min(data.len());
             let mut chunk = data[s..e].to_vec();
             chunk.resize((len * self.bs) as usize, 0);
-            self.put_block_n(start, &chunk)?;
+            if dir {
+                // a directory in use: with the change, never half of it
+                self.put_block(start, &chunk)?;
+            } else {
+                self.put_block_n(start, &chunk)?;
+            }
             logical += len;
         }
         let (root, leaves) = match self.extent_tree(ino, raw, &runs) {
             Ok(t) => t,
             Err(e) => {
-                let _ = self.free_runs(&extra);
+                let _ = self.free_new(&extra);
                 return Err(e);
             }
         };
@@ -1494,7 +1537,7 @@ impl Ext4 {
         let (root, leaves) = match self.extent_tree(ino, &raw, &runs) {
             Ok(t) => t,
             Err(e) => {
-                let _ = self.free_runs(&runs);
+                let _ = self.free_new(&runs);
                 return Err(e);
             }
         };
@@ -1526,7 +1569,7 @@ impl Ext4 {
     fn put_block_n(&self, b: u64, data: &[u8]) -> WResult<()> {
         for (i, c) in data.chunks((1 << 20) as usize).enumerate() {
             let blk = b + (i as u64) * ((1 << 20) / self.bs);
-            self.put_block(blk, c)?;
+            self.put_data(blk, c)?;
         }
         Ok(())
     }
@@ -1686,7 +1729,7 @@ impl Ext4 {
                 return Ok(u64::from(f.ino));
             }
         }
-        Err("nicht gefunden")
+        Err(NOT_FOUND)
     }
 
     fn split(path: &str) -> (&str, &str) {
@@ -1699,6 +1742,10 @@ impl Ext4 {
 
     /// Datei anlegen oder ersetzen
     pub fn write_file(&self, path: &str, data: &[u8]) -> WResult<()> {
+        self.op(|| self.write_file_now(path, data))
+    }
+
+    fn write_file_now(&self, path: &str, data: &[u8]) -> WResult<()> {
         let (parent, name) = Self::split(path);
         if name.is_empty() || name.len() > 255 {
             return Err(BAD_NAME);
@@ -1711,7 +1758,7 @@ impl Ext4 {
         let ino = match existing {
             Some(i) => {
                 if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) {
-                    return Err("ist ein Verzeichnis");
+                    return Err(IS_DIR);
                 }
                 i
             }
@@ -1731,6 +1778,10 @@ impl Ext4 {
     /// Symbolic link at `path` to `target` (stored as is, not checked): a fast link (target in
     /// i_block, no block) below 60 bytes, else one data block like a file's.
     pub fn symlink(&self, path: &str, target: &str) -> WResult<()> {
+        self.op(|| self.symlink_now(path, target))
+    }
+
+    fn symlink_now(&self, path: &str, target: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
         if name.is_empty() || name.len() > 255 || target.is_empty() || target.len() >= self.bs as usize {
             return Err(BAD_NAME);
@@ -1740,7 +1791,7 @@ impl Ext4 {
             return Err(NOT_DIR);
         }
         if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(dino)?;
         let ino = self.new_inode(0o120777, false)?;
@@ -1766,6 +1817,10 @@ impl Ext4 {
     }
 
     pub fn mkdir(&self, path: &str) -> WResult<()> {
+        self.op(|| self.mkdir_now(path))
+    }
+
+    fn mkdir_now(&self, path: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
         // checked before the inode is taken (a name of 4089 bytes and more was copied past the new
         // directory block – a kernel stop; 256 and more wrote a wrong name length, K-07)
@@ -1774,7 +1829,7 @@ impl Ext4 {
         }
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(dino)?;
         let ino = self.new_inode(0o040755, true)?;
@@ -1827,15 +1882,19 @@ impl Ext4 {
     }
 
     pub fn unlink(&self, path: &str) -> WResult<()> {
+        self.op(|| self.unlink_now(path))
+    }
+
+    fn unlink_now(&self, path: &str) -> WResult<()> {
         let (parent, name) = Self::split(path);
         let (dino, dnode) = self.lookup(parent).ok_or(NO_DIR)?;
         // the entry itself, never what a link at the name points to (a link is removed as a link,
         // also when its target is a directory or missing)
-        let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or("nicht gefunden")?;
+        let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or(NOT_FOUND)?;
         let node = self.inode(ino).ok_or("Lesefehler")?;
         let dir = node.is_dir();
         if dir && !self.entries(&node).ok_or(READ_FAILED)?.is_empty() {
-            return Err("Verzeichnis nicht leer");
+            return Err(NOT_EMPTY);
         }
         let _ = ino;
         let ino = self.dir_remove(dino, name)?;
@@ -1873,6 +1932,10 @@ impl Ext4 {
     /// system: its entry goes from one parent to the other, its `..` names the new parent and the
     /// parents' link counts follow (the inode, its contents and attributes stay as they are).
     pub fn rename_dir(&self, old: &str, new: &str) -> WResult<()> {
+        self.op(|| self.rename_dir_now(old, new))
+    }
+
+    fn rename_dir_now(&self, old: &str, new: &str) -> WResult<()> {
         let ((op, oname), (np, nname)) = (Self::split(old), Self::split(new));
         if nname.is_empty() || nname.len() > 255 {
             return Err(NO_DIR);
@@ -1882,12 +1945,12 @@ impl Ext4 {
         if !nnode.is_dir() {
             return Err(NOT_DIR);
         }
-        let ino = self.list(&onode).into_iter().find(|e| e.0 == oname).map(|e| e.1).ok_or("nicht gefunden")?;
+        let ino = self.list(&onode).into_iter().find(|e| e.0 == oname).map(|e| e.1).ok_or(NOT_FOUND)?;
         if !self.inode(ino).ok_or("Lesefehler")?.is_dir() {
             return Err(NOT_DIR);
         }
         if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(ndino)?;
         self.dir_add(ndino, nname, ino, 2)?;
@@ -1910,11 +1973,15 @@ impl Ext4 {
 
     /// A hard link: `new` (a free name) names the regular file at `old` too; its link count grows.
     pub fn link(&self, old: &str, new: &str) -> WResult<()> {
+        self.op(|| self.link_now(old, new))
+    }
+
+    fn link_now(&self, old: &str, new: &str) -> WResult<()> {
         let (np, nname) = Self::split(new);
         if nname.is_empty() || nname.len() > 255 {
             return Err(NO_DIR);
         }
-        let (ino, node) = self.lookup(old).ok_or("nicht gefunden")?;
+        let (ino, node) = self.lookup(old).ok_or(NOT_FOUND)?;
         if node.is_dir() || node.is_link() {
             return Err(NOT_DIR);
         }
@@ -1923,7 +1990,7 @@ impl Ext4 {
             return Err(NOT_DIR);
         }
         if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(ndino)?;
         self.dir_add(ndino, nname, ino, 1)?;
@@ -1965,7 +2032,11 @@ impl Ext4 {
     /// Set permission bits (the file type is kept), owner and group of the inode at `path`, and its
     /// change time. Written through like every change of this driver.
     pub fn set_attr(&self, path: &str, perm: u16, uid: u32, gid: u32) -> WResult<()> {
-        let (ino, _) = self.lookup(path).ok_or("not found")?;
+        self.op(|| self.set_attr_now(path, perm, uid, gid))
+    }
+
+    fn set_attr_now(&self, path: &str, perm: u16, uid: u32, gid: u32) -> WResult<()> {
+        let (ino, _) = self.lookup(path).ok_or(NOT_FOUND)?;
         let mut raw = self.get_raw(ino)?;
         let kind = le16(&raw, 0) & 0xF000;
         put16(&mut raw, 0, kind | (perm as u64 & 0o7777));
@@ -1977,13 +2048,50 @@ impl Ext4 {
         self.put_inode(ino, &mut raw)
     }
 
-    /// Schreiben möglich? (Prüfsummen-Art bekannt, kein offenes Journal)
+    /// Moves the regular file (or link) at `old` to the name `new` on this file system, in place of a
+    /// file there: its blocks stay where they are, whatever its size, and a power cut leaves the old
+    /// or the new state. Only with a journal (`None`: the caller copies): without one there would be a
+    /// moment with neither name.
+    pub fn rename_file(&self, old: &str, new: &str) -> Option<WResult<()>> {
+        self.journaled().then(|| self.op(|| self.rename_file_now(old, new)))
+    }
+
+    fn rename_file_now(&self, old: &str, new: &str) -> WResult<()> {
+        let ((op, oname), (np, nname)) = (Self::split(old), Self::split(new));
+        if nname.is_empty() || nname.len() > 255 {
+            return Err(BAD_NAME);
+        }
+        let ((odino, onode), (ndino, nnode)) = (self.lookup(op).ok_or(NO_DIR)?, self.lookup(np).ok_or(NO_DIR)?);
+        if !nnode.is_dir() {
+            return Err(NOT_DIR);
+        }
+        let find = |dir: &Inode, name: &str| Ok::<_, &'static str>(self.entries(dir).ok_or(READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1));
+        let ino = find(&onode, oname)?.ok_or(NOT_FOUND)?;
+        let kind = match self.inode(ino).ok_or("Lesefehler")? {
+            n if n.is_dir() => return Err(IS_DIR),
+            n if n.is_link() => 7,
+            _ => 1,
+        };
+        match find(&nnode, nname)? {
+            // two names of one file: nothing to do (POSIX)
+            Some(there) if there == ino => return Ok(()),
+            Some(there) if self.inode(there).ok_or("Lesefehler")?.is_dir() => return Err(IS_DIR),
+            Some(_) => self.unlink_now(new)?,
+            None => {}
+        }
+        self.can_add(ndino)?;
+        self.dir_add(ndino, nname, ino, kind)?;
+        self.dir_remove(odino, oname)?;
+        Ok(())
+    }
+
+    /// Schreiben möglich? (Prüfsummen-Art bekannt, kein offenes Journal eines anderen)
     pub fn writable(&self) -> bool {
         let Some(sb) = self.sb() else { return false };
         let ro = le32(&sb, 100);
         let incompat = le32(&sb, 96);
         // gdt_csum ohne metadata_csum (crc16) und Journal mit offener Wiederherstellung: nicht schreiben
-        !(ro & 0x10 != 0 && ro & 0x400 == 0) && incompat & 0x4 == 0
+        !(ro & 0x10 != 0 && ro & 0x400 == 0) && (incompat & 0x4 == 0 || self.journaling())
     }
 }
 

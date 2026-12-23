@@ -79,6 +79,62 @@ pub(crate) fn read_bytes(dev: &mut impl Dev, at: u64, len: usize) -> R<Vec<u8>> 
     Ok(buf[from..from + len].to_vec())
 }
 
+/// Fills `buf` from byte `at` on of the data in the clusters `chain` (of `cluster` bytes, at `place`):
+/// neighbours in one request.
+pub(crate) fn read_chain(
+    dev: &mut impl Dev,
+    (chain, cluster): (&[u32], u64),
+    place: impl Fn(u32) -> u64,
+    at: u64,
+    buf: &mut [u8],
+) -> R<()> {
+    let (mut k, mut within) = ((at / cluster) as usize, at % cluster);
+    let mut done = 0;
+    while done < buf.len() {
+        let first = *chain.get(k).ok_or(Error::Damaged)?;
+        let mut n = 1;
+        while (n as u64) * cluster - within < (buf.len() - done) as u64
+            && chain.get(k + n) == Some(&(first + n as u32))
+        {
+            n += 1;
+        }
+        let take = (n as u64 * cluster - within).min((buf.len() - done) as u64) as usize;
+        let part = read_bytes(dev, place(first) + within, take)?;
+        buf[done..done + take].copy_from_slice(&part);
+        done += take;
+        k += n;
+        within = 0;
+    }
+    Ok(())
+}
+
+/// Writes `data` into the clusters `chain` (of `cluster` bytes, at `place`), the tail of the last one zero;
+/// neighbours in one request.
+pub(crate) fn write_chain(
+    dev: &mut impl Dev,
+    (chain, cluster): (&[u32], u64),
+    place: impl Fn(u32) -> u64,
+    data: &[u8],
+) -> R<()> {
+    let cs = cluster as usize;
+    // at most 1 MiB at once (one cluster at least)
+    let most = ((1 << 20) / cs).max(1);
+    let mut i = 0;
+    while i < chain.len() {
+        let mut j = i + 1;
+        while j < chain.len() && chain[j] == chain[j - 1] + 1 && j - i < most {
+            j += 1;
+        }
+        let from = (i * cs).min(data.len());
+        let to = (j * cs).min(data.len());
+        let mut buf = vec![0u8; (j - i) * cs];
+        buf[..to - from].copy_from_slice(&data[from..to]);
+        write_bytes(dev, place(chain[i]), &buf)?;
+        i = j;
+    }
+    Ok(())
+}
+
 /// Writes `data` at `at` (any alignment): the sectors around it are read and written whole.
 pub(crate) fn write_bytes(dev: &mut impl Dev, at: u64, data: &[u8]) -> R<()> {
     let start = at / 512 * 512;

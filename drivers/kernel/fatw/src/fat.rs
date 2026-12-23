@@ -1,9 +1,11 @@
 //! FAT16 and FAT32: the volume, its dirty bit, and the changes a person makes on a stick.
 
 use crate::common::{
-    dos_time, flush, le16, le32, put32, read_bytes, split, write_bytes, Dev, Error, R,
+    dos_time, flush, le16, le32, put32, read_bytes, read_chain, split, write_bytes, write_chain,
+    Dev, Error, R,
 };
 use crate::fat_dir::{long_entries, set_first, short_entry, Ent, Listing, DIR, FREE, MAX_SLOTS};
+use crate::grow::Growing;
 use crate::name;
 use crate::table::Table;
 use alloc::string::String;
@@ -38,6 +40,8 @@ pub struct Fat {
     /// closed cleanly).
     pub(crate) marked: bool,
     pub(crate) hint: u32,
+    /// Files that are being written piece by piece (`grow.rs`).
+    pub(crate) growing: Vec<Growing>,
 }
 
 fn geometry(b: &[u8]) -> R<(Geo, u32)> {
@@ -109,6 +113,7 @@ impl Fat {
             marked: flag || table.raw(1) & clean_bit == 0,
             table,
             hint: 2,
+            growing: Vec::new(),
             geo,
         };
         if fat.geo.fat32 && !fat.table.valid(fat.geo.root) {
@@ -254,6 +259,21 @@ impl Fat {
         Ok(out)
     }
 
+    /// Reads the file at `path` from byte `at` on into `buf`; the bytes read (0 at or behind the end).
+    pub fn read_at(&self, dev: &mut impl Dev, path: &str, at: u64, buf: &mut [u8]) -> R<usize> {
+        let e = self.entry(dev, path)?.2.ok_or(Error::NotFound)?;
+        if e.dir() {
+            return Err(Error::WrongKind);
+        }
+        let want = u64::from(e.size).saturating_sub(at).min(buf.len() as u64) as usize;
+        if want > 0 {
+            let chain = self.table.chain(e.first)?;
+            let place = |c| self.offset(c);
+            read_chain(dev, (&chain, self.geo.cluster), place, at, &mut buf[..want])?;
+        }
+        Ok(want)
+    }
+
     /// Marks the volume dirty on the disk before the first write of a change.
     pub(crate) fn begin(&mut self, dev: &mut impl Dev) -> R<()> {
         if !self.marked {
@@ -270,6 +290,10 @@ impl Fat {
         self.table.store(dev, &copies)?;
         self.write_fsinfo(dev)?;
         flush(dev)?;
+        // clusters of a file being written have no name yet: the volume stays marked
+        if !self.growing.is_empty() {
+            return Ok(());
+        }
         self.set_flag(dev, false)?;
         flush(dev)?;
         self.marked = false;
@@ -313,21 +337,7 @@ impl Fat {
 
     /// Writes `data` into the clusters `chain` (the tail of the last one is zero).
     pub(crate) fn write_data(&self, dev: &mut impl Dev, chain: &[u32], data: &[u8]) -> R<()> {
-        let cs = self.geo.cluster as usize;
-        let mut i = 0;
-        while i < chain.len() {
-            let mut j = i + 1;
-            while j < chain.len() && chain[j] == chain[j - 1] + 1 && j - i < 256 {
-                j += 1;
-            }
-            let from = (i * cs).min(data.len());
-            let to = (j * cs).min(data.len());
-            let mut buf = vec![0u8; (j - i) * cs];
-            buf[..to - from].copy_from_slice(&data[from..to]);
-            write_bytes(dev, self.offset(chain[i]), &buf)?;
-            i = j;
-        }
-        Ok(())
+        write_chain(dev, (chain, self.geo.cluster), |c| self.offset(c), data)
     }
 
     /// Stores the whole file `data` at `path` (made, or replaced: the old content stays until
@@ -360,9 +370,24 @@ impl Fat {
         let need = data.len().div_ceil(self.geo.cluster as usize);
         let chain = self.alloc(need)?;
         self.write_data(dev, &chain, data)?;
+        let first = chain.first().copied().unwrap_or(0);
+        let ext = (first, size, true);
+        self.name_file(dev, (place, l, old), (n, units), ext, now)
+    }
+
+    /// The entry of a file whose `size` bytes start at cluster `first` (0: none): the one at its name
+    /// changed (its old clusters go when `replaced`), or a new one.
+    pub(crate) fn name_file(
+        &mut self,
+        dev: &mut impl Dev,
+        (place, l, old): (Place, &Listing, Option<Ent>),
+        (n, units): (&str, &[u16]),
+        (first, size, replaced): (u32, u32, bool),
+        now: u64,
+    ) -> R<()> {
+        // the chain is on the disk before a name points at it
         let copies = self.geo.fats.clone();
         self.table.store(dev, &copies)?;
-        let first = chain.first().copied().unwrap_or(0);
         match old {
             Some(e) => {
                 let mut s = read_bytes(dev, l.at[e.slot], 32)?;
@@ -372,7 +397,9 @@ impl Fat {
                 s[22..24].copy_from_slice(&time.to_le_bytes());
                 s[24..26].copy_from_slice(&date.to_le_bytes());
                 write_bytes(dev, l.at[e.slot], &s)?;
-                self.release(e.first);
+                if replaced {
+                    self.release(e.first);
+                }
             }
             None => self.add(dev, place, (n, units), 0x20, (first, size), now)?,
         }
@@ -395,7 +422,7 @@ impl Fat {
         match f(self, dev) {
             Ok(()) => self.end(dev),
             Err(e) => {
-                let _ = self.repair(dev);
+                let _ = self.repair(dev).and_then(|_| self.hold_growing(dev));
                 Err(e)
             }
         }

@@ -17,7 +17,7 @@ IMG="${IMG:-out/ultar-kern-esp.img}"
 LOG="${STICK_LOG:-out/stick-schreiben.log}"
 T="$(mktemp -d)"; mkdir -p "$T/m"; trap 'umount "$T/m" 2>/dev/null; rm -rf "$T"' EXIT
 mkdir -p "$(dirname "$LOG")"
-truncate -s 64M "$T/fat.img" "$T/exfat.img" "$T/ext4.img"
+truncate -s 400M "$T/fat.img" "$T/exfat.img" "$T/ext4.img"
 mkfs.fat -F 32 -n FATSTICK "$T/fat.img" >/dev/null
 mkfs.exfat -L EXSTICK "$T/exfat.img" >/dev/null
 mkfs.ext4 -q -F -O ^metadata_csum_seed,^orphan_file -L EXTSTICK "$T/ext4.img"
@@ -33,7 +33,7 @@ boot() { # log, until (empty: to the end), command
       "cat /proc/mounts" "$3" > "$1" 2>&1 || true
   fi
 }
-SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
+SH1='for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do echo "ORT $d"; echo "hallo von $d" > "$d/hallo.txt" && mkdir -p "$d/ordner/tief" && echo tief > "$d/ordner/tief/datei.txt" && dd if=/dev/urandom of="$d/gross.bin" bs=65536 count=48 2>/dev/null && echo "SUMME $(md5sum < "$d/gross.bin" | cut -c1-32)" && mv "$d/hallo.txt" "$d/umbenannt.txt" && mv "$d/ordner" "$d/verschoben" && echo weg > "$d/weg.txt" && rm "$d/weg.txt" && dd if=/dev/urandom of="$d/film.bin" bs=1M count=150 2>/dev/null && echo "FILM $(md5sum < "$d/film.bin" | cut -c1-32)" && echo angehaengt >> "$d/film.bin" && ls "$d" && echo "GESCHRIEBEN $d"; done; echo FERTIG'
 boot "$LOG.1" "" "/bin/busybox sh -c '$SH1'"
 fail=0
 check() { grep -aq -- "$1" "$3" || { echo "FAIL  $2"; fail=1; }; }
@@ -43,10 +43,13 @@ fstype() { case $1 in fat) echo vfat ;; *) echo "$1" ;; esac; }
 fsck_all() { # what
   fsck.fat -n "$T/fat.img" > "$T/f1" 2>&1 && echo "ok    fsck.fat -n $1" || { echo "FAIL  fsck.fat -n $1"; tail -8 "$T/f1"; fail=1; }
   fsck.exfat -n "$T/exfat.img" > "$T/f2" 2>&1 && echo "ok    fsck.exfat -n $1" || { echo "FAIL  fsck.exfat -n $1"; tail -8 "$T/f2"; fail=1; }
+  e2fsck -y -E journal_only "$T/ext4.img" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
   e2fsck -fn "$T/ext4.img" > "$T/f3" 2>&1 && echo "ok    e2fsck -fn $1" || { echo "FAIL  e2fsck -fn $1"; tail -8 "$T/f3"; fail=1; }
 }
 fsck_all "after writing"
 sums="$(grep -a '^SUMME ' "$LOG.1" | cut -d' ' -f2)"
+# 150 MiB: more than the kernel holds of a file in memory here (64 MiB) - written piece by piece, then grown
+films="$(grep -a '^FILM ' "$LOG.1" | cut -d' ' -f2)"
 for k in fat exfat ext4; do
   mount -t "$(fstype $k)" -o loop,ro "$T/$k.img" "$T/m" || { echo "FAIL  mount $k on the host"; fail=1; continue; }
   ok=1
@@ -54,8 +57,10 @@ for k in fat exfat ext4; do
   [ "$(cat "$T/m/verschoben/tief/datei.txt" 2>/dev/null)" = tief ] || ok=0
   [ ! -e "$T/m/hallo.txt" ] && [ ! -e "$T/m/weg.txt" ] && [ ! -e "$T/m/ordner" ] || ok=0
   echo "$sums" | grep -q "$(md5sum < "$T/m/gross.bin" | cut -c1-32)" || ok=0
+  echo "$films" | grep -q "$(head -c 157286400 "$T/m/film.bin" | md5sum | cut -c1-32)" || ok=0
+  [ "$(tail -c +157286401 "$T/m/film.bin")" = angehaengt ] || ok=0
   umount "$T/m"
-  [ $ok = 1 ] && echo "ok    $k: files, folders, renames, removal and the 3 MiB file read back on the host" || { echo "FAIL  $k: content on the host"; fail=1; }
+  [ $ok = 1 ] && echo "ok    $k: files, folders, renames, removal, the 3 MiB file and the 150 MiB one read back on the host" || { echo "FAIL  $k: content on the host"; fail=1; }
 done
 # the hard stop in the middle of writing
 SH2='i=0; while :; do for d in /media/usb1-0 /media/usb2-0 /media/usb3-0; do dd if=/dev/urandom of="$d/stop-$i.bin" bs=65536 count=64 2>/dev/null; done; echo "RUNDE $i"; i=$((i+1)); done'

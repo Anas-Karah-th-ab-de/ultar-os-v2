@@ -257,6 +257,55 @@ fn compressed_files_of_a_windows_volume_are_unpacked() {
     assert_eq!(&buf[..5], b"hallo");
 }
 
+/// `testdata/stuecke`: a file of 1000 written pieces with holes between them – its list of runs lies in
+/// several file records ($ATTRIBUTE_LIST), the first part in the file's own one. It read as empty.
+#[test]
+fn a_file_in_many_pieces_is_read_whole() {
+    let mut disk = Image(include_bytes!("../testdata/stuecke").to_vec());
+    let fs = Volume::open(&mut disk).unwrap();
+    let mut want = vec![0u8; 1000 * 1024 + 77];
+    for k in 0..1000usize {
+        for i in 0..512 {
+            want[k * 1024 + i] = (k * 7 + i) as u8;
+        }
+    }
+    let size = want.len() as u64;
+    assert_eq!(fs.stat(&mut disk, "stuecke.bin"), Ok((false, size)));
+    for step in [1 << 20, 65_536, 5000] {
+        let all = read_all(&fs, &mut disk, "stuecke.bin", step);
+        assert!(all == want, "{step}: {} bytes", all.len());
+    }
+    // from any place, also in the last part
+    for at in [0, 511, 700_001, size - 78, size - 5] {
+        let mut buf = [1u8; 1000];
+        let n = fs.read(&mut disk, "stuecke.bin", at, &mut buf).unwrap();
+        let end = (at as usize + 1000).min(want.len());
+        assert_eq!(&buf[..n], &want[at as usize..end], "at {at}");
+    }
+}
+
+/// What Windows reserved but never wrote reads as zeros, not as what the clusters held before.
+#[test]
+fn bytes_behind_the_written_part_are_zeros() {
+    let mut disk = Image(include_bytes!("../testdata/stuecke").to_vec());
+    let size = 1000u64 * 1024 + 77;
+    // in the attribute's head the written size (999 pieces and a half) follows the size
+    let both = [size.to_le_bytes(), (999 * 1024 + 512u64).to_le_bytes()].concat();
+    let places: Vec<usize> = (0..disk.0.len() - 16)
+        .step_by(8)
+        .filter(|&i| disk.0[i..i + 16] == both[..])
+        .collect();
+    assert!(!places.is_empty());
+    for i in places {
+        disk.0[i + 8..i + 16].copy_from_slice(&5000u64.to_le_bytes());
+    }
+    let fs = Volume::open(&mut disk).unwrap();
+    let all = read_all(&fs, &mut disk, "stuecke.bin", 3000);
+    assert_eq!(all.len() as u64, size);
+    assert!(all[4096..4608].iter().any(|b| *b != 0));
+    assert!(all[5000..].iter().all(|b| *b == 0));
+}
+
 #[test]
 fn lznt1_reads_stored_and_packed_chunks_and_refuses_bad_references() {
     // a stored chunk: header 0x3000 | (len - 1) without bit 15

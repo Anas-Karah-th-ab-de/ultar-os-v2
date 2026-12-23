@@ -4,7 +4,8 @@
 //!
 //! Leaving: the device slots of the device and of everything behind it (hubs) are disabled and
 //! their transfer rings dropped; a keyboard stops delivering keys. A USB disk's block device
-//! entry stays and fails every access (the file systems hold it by index).
+//! entry stays and fails every access (the file systems hold it by index); its mounts go
+//! (`fs_late.rs`).
 
 use super::{attach, enable_port, r32, w32, w64, Desc, Hc, Lage, HC};
 use crate::devices::usb::{Iface, UsbDev};
@@ -66,6 +67,7 @@ fn detach(hc: &mut Hc, port: u32) {
 pub(super) fn detach_at(hc: &mut Hc, path: &str) -> usize {
     let gone = crate::devices::usb::removed(hc.index, path);
     for &slot in &gone {
+        super::disk_left(hc.index, slot);
         hc.hubs.retain(|h| h.slot != slot);
         hc.kbds.retain(|k| k.slot != slot);
         super::pointer::remove(hc, slot);

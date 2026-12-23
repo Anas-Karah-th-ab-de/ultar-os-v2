@@ -1,12 +1,12 @@
-# Ultar kernel – AVX state (XSAVE), Unix listener teardown, SO_RCVTIMEO
+# Ultar kernel – AVX state (XSAVE), Unix listener teardown, socket timeouts
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`avxtest`, `weckertest` in `ci.sh`; a run of `avxtest` on a device is not recorded)
+Status: 2026-12-23 (timeouts; the rest 2026-12-05, `main` 4eee87dd) · Evidence: QEMU (`kerntest`, `avxtest`, `weckertest` in `ci.sh`; a run of `avxtest` on a device is not recorded)
 
 ## Purpose
 
 Three parts of the kernel that programs built for Linux rely on: the processor's AVX state is saved and restored
 per thread (XSAVE), so programs may use AVX/AVX2; a listening Unix socket that goes away ends the connections
-still queued at it; and `SO_RCVTIMEO` limits a blocking receive on Unix stream sockets.
+still queued at it; and `SO_RCVTIMEO`/`SO_SNDTIMEO` limit blocking calls on Unix sockets.
 
 ## Structure
 
@@ -42,15 +42,21 @@ writes get `EPIPE`. Before, the queue's pipe ends were dropped without releasing
 a client that had connected just before the server ended waited forever. Linux reports `ECONNRESET` there;
 both end the wait.
 
-### SO_RCVTIMEO
+### SO_RCVTIMEO and SO_SNDTIMEO
 
-`setsockopt(SOL_SOCKET, SO_RCVTIMEO, timeval)` on a connected Unix stream socket stores the limit (rounded
-up to milliseconds) in the direction it reads (`Pipe::read_timeout_ms`; dup'ed descriptors share it);
-`getsockopt` reports it. A blocking `read`, `recvfrom` or `recvmsg` that would wait waits at most that long
-(the deadline is kept across the repeated call like poll's, `p.poll_dl`) and then fails with `EAGAIN`; a
-receive that delivers ends the kept deadline. The bus client (`ultar-bus`, `establish`) sets a read limit
-while it greets the broker; without it a greeting to a broker that was going away blocked the reader thread
-forever – that is what kept `ultar-init` from restarting the machine after the installer's Restart.
+`setsockopt(SOL_SOCKET, …, timeval)` stores the limit (rounded up to milliseconds; 0 = none) with the direction of
+the connection it holds for (`Pipe::read_timeout_ms`, `Pipe::write_timeout_ms`; dup'ed descriptors share it);
+`getsockopt` reports it. Set before `connect` it holds for the connection made (`proc::UnixSocket::timeouts`), on a
+listener `SO_RCVTIMEO` limits `accept`; both also work on netlink sockets (route, generic, device events). A
+blocking `read`, `recvfrom`, `recvmsg` or `accept` that would wait waits at most that long (the deadline is kept
+across the repeated call like poll's, `p.poll_dl`) and then fails with `EAGAIN`. A blocking `write`, `writev`,
+`send` or `sendmsg` into a full socket waits for room at most that long over the whole call; then it returns what it
+delivered, or `EAGAIN` when that is nothing. A call that delivers ends the kept deadline. `send` with `MSG_DONTWAIT`
+does not wait on a blocking socket. The bus relies on both: its client (`ultar-bus`, `establish`) sets a read
+limit while it greets the broker – without it a greeting to a broker that was going away blocked the reader thread
+forever, which kept `ultar-init` from restarting the machine after the installer's Restart –, and its broker a write
+limit, so that a client that does not read cannot hold it. Until 23.12.2026 `SO_SNDTIMEO` was accepted without
+effect: such a client held the broker's thread for as long as it wanted.
 
 ### Limits
 
@@ -63,12 +69,13 @@ forever – that is what kept `ultar-init` from restarting the machine after the
    build was not tried
    (`GGML_AVX2=ON`, measure against the SSE4.2 build on the Beelink). Graviola TLS (store, updater) can be tried
    on the Ultar kernel again (it refused because AVX was not usable).
-3. `SO_SNDTIMEO` is accepted without effect, as of 2026-11-26 – not re-checked against current `main` (a blocking write waits until there is room or the peer
-   closes). `SO_RCVTIMEO` holds for Unix stream sockets only (not TCP/UDP).
+3. TCP and UDP timeouts: `kernel-tcp.md`.
 4. The signal frame carries the whole XSAVE area, but without Linux' `FP_XSTATE_MAGIC` markers: programs
    that parse `uc_mcontext.fpregs` beyond the 512-byte FXSAVE part see no extended-state header. glibc does not.
 
 ## Verification
+
+@@FRIST@@
 
 ### Runs of 2026-11-26 (build machine: 2 cores, QEMU TCG)
 

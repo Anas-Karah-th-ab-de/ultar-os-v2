@@ -107,6 +107,7 @@ mod selftest;
 mod signal;
 mod slab;
 mod socket;
+mod sockopt;
 mod syscall;
 mod testfehler;
 mod trap;

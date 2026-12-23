@@ -110,7 +110,7 @@ pub fn setsockopt(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i
     const SOL_NETLINK: u64 = 270;
     let p = route_fd(fd)?;
     if level != SOL_NETLINK || !matches!(opt, 1 | 2) {
-        return Some(0);
+        return Some(crate::sockopt::ignored(crate::sockopt::Family::Kernel, level, opt).map_or_else(|e| e, |()| 0));
     }
     if len < 4 {
         return Some(-22);

@@ -131,7 +131,7 @@ pub(crate) fn map(addr: u64, len: u64, flags: u64, what: Backing) -> i64 {
 }
 
 /// `MAP_PRIVATE` of a memory object: own pages holding a copy of its bytes.
-fn copy(addr: u64, len: u64, prot: u64, flags: u64, m: &MemObj, off: u64) -> i64 {
+pub(crate) fn copy(addr: u64, len: u64, prot: u64, flags: u64, m: &MemObj, off: u64) -> i64 {
     let want = len.min(m.size().saturating_sub(off)) as usize;
     // the copy is whole or the mapping fails: no zeros in place of what could not be read
     let bytes = match m.read(off, want) {

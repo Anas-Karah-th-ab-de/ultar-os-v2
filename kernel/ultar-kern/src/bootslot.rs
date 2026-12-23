@@ -80,6 +80,11 @@ pub fn trial() -> bool {
     TRIAL.load(Ordering::Relaxed)
 }
 
+/// Whether this start is an attempt that was not confirmed yet: the slot before it may take over.
+pub fn unconfirmed() -> bool {
+    trial() && !CONFIRMED.load(Ordering::Relaxed)
+}
+
 /// Whether the loader's options were malformed (no system partition is mounted then).
 pub fn refused() -> bool {
     REFUSED.load(Ordering::Relaxed)
