@@ -216,11 +216,13 @@ def summen(ziel, iface, tport, uport):
     s = roh(iface); me = mac_von(iface); zm = ziel_mac(ziel); src = eigene_ip(iface)
     def senden(proto, seg):
         s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, proto, len(seg)) + seg)
+    # (der Sendesocket hat kein Protokoll und empfängt nichts)
+    e = socket.socket(socket.AF_PACKET, socket.SOCK_RAW, socket.htons(3)); e.bind((iface, 3))
     def syn_ack(sp, dauer):
         ende = time.time() + dauer
         while time.time() < ende:
-            if select.select([s], [], [], 0.1)[0]:
-                f = s.recv(2048)
+            if select.select([e], [], [], 0.1)[0]:
+                f = e.recv(2048)
                 if f[12:14] == b"\x08\x00" and f[23] == 6 and f[26:30] == socket.inet_aton(ziel) and struct.unpack("!HH", f[34:38]) == (tport, sp) and f[47] == 0x12:
                     return True
         return False
