@@ -195,6 +195,7 @@ if [ "${FERN:-0}" = 1 ]; then
   fi
   export FERN="$W/other.raw"
 fi
+[ -z "${KEEP_LOG:-}" ] || mkdir -p "$KEEP_LOG"
 PREFIX="${KEEP_LOG:-$W}/installer-e2e"
 # a refused system call of a filtered service (installer, first start; plan 5.6) fails the run
 LOGS=("$PREFIX-install.log" "$PREFIX-first.log" "$PREFIX-again.log")
