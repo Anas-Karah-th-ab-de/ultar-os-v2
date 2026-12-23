@@ -15,6 +15,7 @@ use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::e1000::{self, CAUSES, LSC};
 use ultar_netztreiber::e610::{Rx, RxCheck, BUF, RING};
 use ultar_netztreiber::sendable;
+use ultar_netztreiber::sendewache::{finished, RingWatch};
 
 const CTRL: usize = 0x0000;
 const STATUS: usize = 0x0008;
@@ -71,6 +72,10 @@ pub struct Card<'a> {
     link: (bool, u32),
     pub frames_in: u64,
     pub frames_out: u64,
+    watch: RingWatch,
+    rx_watch: RingWatch,
+    /// Receive descriptors taken so far.
+    rx_taken: u64,
 }
 
 impl<'a> Card<'a> {
@@ -117,6 +122,9 @@ impl<'a> Card<'a> {
             link: (false, 0),
             frames_in: 0,
             frames_out: 0,
+            watch: RingWatch::sending(),
+            rx_watch: RingWatch::receiving(),
+            rx_taken: 0,
         };
         if card.r(STATUS) == u32::MAX {
             return Err(io::Error::other(
@@ -277,6 +285,7 @@ impl<'a> Card<'a> {
             self.rx_ring.write64(d + 8, 0);
             last = Some(self.rx_next);
             self.rx_next = (self.rx_next + 1) % RING;
+            self.rx_taken += 1;
         }
         if let Some(i) = last {
             self.w(RDT, i as u32);
@@ -348,7 +357,7 @@ impl<'a> Card<'a> {
             if causes & LSC != 0 || now != self.link {
                 self.link = now;
                 self.dev.net_link(now.0, now.1)?;
-                eprintln!(
+                ultar_hal_pci::meldung!(
                     "netztreiber: verbindung {}",
                     if now.0 {
                         format!("da ({} Mbit/s)", now.1)
@@ -362,6 +371,14 @@ impl<'a> Card<'a> {
             }
             if mask & (NET_PENDING | 1) != 0 {
                 self.send()?;
+                let sent = self.frames_out;
+                let slot = |i: usize| self.tx_ring.read8(i * 16 + 12).unwrap_or(0) & 1 != 0;
+                let done = |n| finished(n, sent, RING, slot);
+                self.watch.look(self.link.0, sent, done, Instant::now())?;
+                // (also woken by a frame to send: a card out of step may raise no message any more)
+                let ahead = self.r(RDH) as usize % RING != self.rx_next;
+                self.rx_watch
+                    .received(ahead, self.rx_taken, Instant::now())?;
             }
         }
     }

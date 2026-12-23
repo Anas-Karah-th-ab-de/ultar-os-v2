@@ -17,6 +17,7 @@ pub fn text() -> alloc::string::String {
     let _ = writeln!(s, "unterbrechungen:{}", FIRED.iter().map(|f| f.load(Ordering::Relaxed)).sum::<u64>());
     let _ = writeln!(s, "leitungsmeldungen:{}", leitung::reports());
     let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
+    let _ = writeln!(s, "haenger-beendet:{}", super::haenger::ended());
     netz::text(&mut s);
     ton::text(&mut s);
     super::kamera::text(&mut s);

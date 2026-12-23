@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::rtl8139::{self, Head, RX_PAGES, TX_BUF, TX_SLOTS};
 use ultar_netztreiber::sendable;
+use ultar_netztreiber::sendewache::{finished, RingWatch};
 
 const IDR0: usize = 0x00;
 const MAR0: usize = 0x08;
@@ -53,6 +54,7 @@ pub struct Card<'a> {
     pub restarts: u64,
     pub frames_in: u64,
     pub frames_out: u64,
+    watch: RingWatch,
 }
 
 /// The card's memory BAR: 256 bytes (a page of its own), or a larger one where a clone has it.
@@ -128,6 +130,7 @@ impl<'a> Card<'a> {
             restarts: 0,
             frames_in: 0,
             frames_out: 0,
+            watch: RingWatch::sending(),
         };
         if card.r32(IDR0) == u32::MAX && card.r32(TCR) == u32::MAX {
             return Err(io::Error::other(
@@ -191,7 +194,7 @@ impl<'a> Card<'a> {
         self.cur = 0;
         self.restarts += 1;
         if self.restarts.is_power_of_two() {
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "netztreiber: rtl8139 empfang neu gestartet ({}x, unbrauchbarer kopf)",
                 self.restarts
             );
@@ -278,6 +281,11 @@ impl<'a> Card<'a> {
             }
             if mask & (NET_PENDING | 1) != 0 {
                 self.send()?;
+                let sent = self.frames_out;
+                let free: [bool; TX_SLOTS] =
+                    std::array::from_fn(|i| rtl8139::tx_done(self.r32(TSD0 + i * 4)));
+                let done = |n| finished(n, sent, TX_SLOTS, |i| free[i]);
+                self.watch.look(self.link.0, sent, done, Instant::now())?;
             }
         }
     }
@@ -287,7 +295,7 @@ impl<'a> Card<'a> {
         if now != self.link {
             self.link = now;
             self.dev.net_link(now.0, now.1)?;
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "netztreiber: verbindung {}",
                 if now.0 {
                     format!("da ({} Mbit/s)", now.1)

@@ -1,6 +1,6 @@
 # USB-Controller als Prozess (`ultar-usbtreiber`)
 
-Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
+Stand: 23.12.2026 (Controller ohne Antwort, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`: AX88179/RTL8153, NCM-Bündeln, Ton 24/32 Bit mit Rückmeldung; Linux) / 21.12.2026 (CDC-NCM und USB-Audio-Klasse 2.0 im Prozess, Zweig `offen/fn4-treiber`, Linux: Rechner-Tests, clippy; nicht in QEMU) / 18.12.2026 · geprüft gegen Zweig `claude/project-thread-cb11up` (TR-6; USB-Speicher TR-9; USB-Ton, Kamera und Bluetooth 18.12.) auf `main` 77fe1061 · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/usb-treiber.sh`: `USB-TREIBER: ALLES OK`); CI-Lauf und Gerät offen.
 
 ## Zweck
 
@@ -132,6 +132,12 @@ beim nächsten Anmelden wieder übernommen.
   als `device_handle`, aber der Kern nimmt eine Schnittstelle nur von einem Netz- oder USB-Host-Controller an.
 * Was der Prozess vom Gerät liest, bleibt in ihm: Ereignisse, die nicht zu Slot/Anschluss passen, werden verworfen
   und gezählt; ein Endpunkt mit acht Fehlern in Folge ruht.
+
+* **Controller ohne Antwort** (23.12.2026): ein laufender xHCI beantwortet jeden Befehl, auch mit einem Fehler. Bleiben zwei
+  Befehle hintereinander ganz ohne Ereignis, gilt er als tot und der Treiber endet (Neustart mit Controller-Reset). Nach
+  einer Plattenübertragung ohne Antwort fragt der Treiber mit `No Op`-Befehlen nach, ob das Gerät oder der Controller
+  schuld ist. Vorher blieb der Prozess mit zerstörtem Ereignisring stehen, alle Geräte dahinter waren tot. Ohne Speicher am
+  Controller fällt es erst beim nächsten Befehl auf (Einstecken, Abziehen).
 
 ## Prüfung
 

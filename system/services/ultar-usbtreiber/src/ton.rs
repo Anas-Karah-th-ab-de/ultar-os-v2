@@ -417,7 +417,7 @@ impl Usb<'_> {
         };
         let mut start = |ch: &Option<Choice>, what: &str| {
             let dir = self.sound_dir(d, ch.as_ref()?);
-            dir.map_err(|e| eprintln!("usbtreiber: tonkarte: {what}: {e}"))
+            dir.map_err(|e| ultar_hal_pci::meldung!("usbtreiber: tonkarte: {what}: {e}"))
                 .ok()
         };
         let mut play = start(&layout.play, "ausgabe");
@@ -441,7 +441,7 @@ impl Usb<'_> {
             }
         }
         let rate = |x: &Option<Dir>| x.as_ref().map_or(0, |x| x.choice.rate);
-        eprintln!(
+        ultar_hal_pci::meldung!(
             "usbtreiber: tonkarte laeuft: ausgabe {} hz, eingabe {} hz (0: keine)",
             rate(&play),
             rate(&record)
@@ -511,7 +511,7 @@ impl Usb<'_> {
             .flatten()
             .collect();
         for dir in dirs {
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "usbtreiber: tonkarte endpunkt {} steht: {} uebertragungen, {} verloren oder mit fehler, {} mit stille",
                 dir.dci, dir.seen[0], dir.seen[1], dir.seen[2]
             );
@@ -561,7 +561,7 @@ impl Usb<'_> {
         self.endpoint_context(d, (dci, ring.page, iv, mps as u32, 5), None);
         let done = self.command(self.c.a.addr(d.inp), trb::CONFIG_EP << 10 | d.slot << 24);
         if done.is_none() {
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "usbtreiber: tonkarte: rueckmeldung nicht eingerichtet, ausgabe mit nennrate"
             );
             self.c.a.release(ring.page);

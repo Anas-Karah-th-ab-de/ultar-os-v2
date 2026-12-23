@@ -276,6 +276,16 @@ pub fn fresh(entry: &[u32; 4], phase: bool) -> bool {
     (entry[3] >> 16 & 1 == 1) == phase
 }
 
+/// Takes the entry at the head of a completion queue if it is new; `word` reads its word 0..4 from
+/// the live ring. The word with the phase bit comes first: the controller writes it last (NVMe base
+/// 2.0 §4.2.4), so what is read after a new phase belongs to it. Read in ascending order, an
+/// entry that arrives between two reads mixes the queue and head of the entry before it with the
+/// new phase - the driver then took a good answer for an impossible one and ended.
+pub fn take(mut word: impl FnMut(usize) -> u32, phase: bool) -> Option<[u32; 4]> {
+    let last = word(3);
+    fresh(&[0, 0, 0, last], phase).then(|| [word(0), word(1), word(2), last])
+}
+
 /// Judges a new completion entry against the one command under way: `cid` in submission queue
 /// `qid`.
 pub fn verdict(entry: &[u32; 4], cid: u16, qid: u16) -> Verdict {
@@ -426,6 +436,47 @@ mod tests {
         assert_eq!(verdict(&e(1, 1, 4, 0, 1), 5, 1), Verdict::Wrong);
         assert_eq!(verdict(&e(0, 1, 5, 0, 1), 5, 1), Verdict::Wrong);
         assert_eq!(verdict(&e(1, 64, 5, 0, 1), 5, 1), Verdict::Wrong);
+    }
+
+    #[test]
+    fn an_entry_that_arrives_while_it_is_read_is_never_mixed() {
+        use std::cell::Cell;
+        // the slot holds the completion of the round before (or zeros in the first round), the new
+        // one arrives after `at` word reads
+        let new = [0, 0, 1 << 16 | 9, 1 << 16 | 70];
+        for old in [[0; 4], [0, 0, 1 << 16 | 8, 6]] {
+            for at in 0..6 {
+                let reads = Cell::new(0);
+                let look = || {
+                    take(
+                        |i| {
+                            reads.set(reads.get() + 1);
+                            if reads.get() > at {
+                                new[i]
+                            } else {
+                                old[i]
+                            }
+                        },
+                        true,
+                    )
+                };
+                // seen now or at the next look, and then whole
+                let seen = look().or_else(look);
+                let seen = seen.or_else(look).or_else(look).or_else(look).or_else(look);
+                assert_eq!(seen, Some(new), "arrived after {at} reads");
+                assert_eq!(
+                    verdict(&seen.unwrap(), 70, 1),
+                    Verdict::Mine { ok: true },
+                    "arrived after {at} reads"
+                );
+            }
+        }
+        assert_eq!(take(|_| 0, true), None);
+        // counter-check: read in ascending order, the entry arriving before the last word is the
+        // answer of a device that is not to be trusted
+        let mixed = [0, 0, 0, new[3]];
+        assert!(fresh(&mixed, true));
+        assert_eq!(verdict(&mixed, 70, 1), Verdict::Wrong);
     }
 
     #[test]

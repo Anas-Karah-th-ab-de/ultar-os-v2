@@ -212,7 +212,7 @@ impl Net {
         self.errors += 1;
         if self.errors > ERRORS_MAX {
             if self.errors == ERRORS_MAX + 1 {
-                eprintln!(
+                ultar_hal_pci::meldung!(
                     "usbtreiber: netzadapter slot {slot}: {ERRORS_MAX} fehler in folge, ruht"
                 );
                 let _ = c.dev.net_link(false, 0);
@@ -316,7 +316,7 @@ impl Net {
         }
         match ecm::notice(self.control, b) {
             Some(Notice::Link(up)) => {
-                eprintln!(
+                ultar_hal_pci::meldung!(
                     "usbtreiber: netzadapter: verbindung {}",
                     if up { "da" } else { "weg" }
                 );

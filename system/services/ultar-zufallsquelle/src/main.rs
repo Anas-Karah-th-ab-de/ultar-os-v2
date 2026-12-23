@@ -20,7 +20,7 @@ const DEVICE: u16 = 0x1044;
 const QUEUE: u16 = 8;
 
 fn say(text: &str) {
-    eprintln!("zufallsquelle: {text}");
+    ultar_hal_pci::meldung!("zufallsquelle: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {

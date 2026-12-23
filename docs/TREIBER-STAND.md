@@ -1,6 +1,6 @@
 # Treiber – geprüfter Stand
 
-Stand: 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`, Linux: USB-Ton 24/32 Bit und Rückmeldung, NCM-Bündeln/NTB32, AX88179/RTL8153 im Prozess; Gerätetest entfällt, Entscheidung 21.12.2026) / 21.12.2026 (FN-4, Zweig `offen/fn4-treiber`, Linux: USB-Ton Klasse 2.0, CDC-NCM, xHCI-Unterbrechung zweiter Entwurf, HDA-Zähler) / 19.12.2026 (Abschnitt 0: Treiber-Matrix, HW-11, Zweig `offen/hw11-treiber-recovery`) / 16.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2a: Zweig `offen/4.22-treiber-weitere-geraete` auf `main` ff46699, QEMU 16.12.; Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends mit PR #87, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
+Stand: 23.12.2026 (PROD-1, Zweig `offen/prod-treiber`: Abschnitt 0a Inventar des Referenzrechners, Stufe 4 der Matrix aus `treiber-recovery.sh`, QEMU/KVM) / 22.12.2026 (HWX-1, Zweig `offen/hwx1-ohne-geraet`, Linux: USB-Ton 24/32 Bit und Rückmeldung, NCM-Bündeln/NTB32, AX88179/RTL8153 im Prozess; Gerätetest entfällt, Entscheidung 21.12.2026) / 21.12.2026 (FN-4, Zweig `offen/fn4-treiber`, Linux: USB-Ton Klasse 2.0, CDC-NCM, xHCI-Unterbrechung zweiter Entwurf, HDA-Zähler) / 19.12.2026 (Abschnitt 0: Treiber-Matrix, HW-11, Zweig `offen/hw11-treiber-recovery`) / 16.12.2026 · geprüft gegen `main` a74941cb0 (Abschnitt 2a: Zweig `offen/4.22-treiber-weitere-geraete` auf `main` ff46699, QEMU 16.12.; Abschnitt „Fehlerpfade“; B14: Gerät 10.12., `main` cdedb26a; Zeile WLAN: Gerät 10.12. abends mit PR #87, Zweig `claude/project-thread-sommgv`; übrige Zeilen wie 06.12., `main` 8faa4d00) · Art: Stand · Gilt: ja
 
 **Am Gerät gelesen am 05.12.2026** (Beelink .70, Abbild 0.9.0 `634cfaa4`; Code `main` 5f80fbb1 – Prüfung der Abschnitte 4
 und 8 von `OFFEN-PLAN.md`): belegt sind der Start, NVMe mit MSI-X samt Startwächter (114
@@ -60,9 +60,42 @@ Absturzes je Treiber: Matrix in `integration/treiber-sicherheit.md`. Stufe 3/5 �
 Transaktionen, FLR oder PM-Reset, Prüfung der Rückmeldung, Puffer eines hängenden Geräts behalten, DMA-Stopp mit
 Grund, `EIO` an den Prozess, Aufheben nur eines Sturms nach vollständigem Reset (`integration/pci-griff.md`). Belegt
 in QEMU mit virtio-rng (FLR hinter einem Wurzelport, ohne Reset am Wurzelbus); die anderen Prozess-Treiber laufen mit
-demselben Abbau ihre bisherigen Prüfungen grün (G2 19.12.: `netz-treiber.sh` mit virtio, e1000e, e1000, rtl8139, igb, vmxnet3; `usb-treiber.sh`, `ton-treiber.sh`, `anzeige-treiber.sh`, `platten-treiber.sh`, `iommu-fehler.sh`, `pci-griff.sh` auch mit AMD-Vi; `STAND.md` 1.1g). **Nicht belegt:** ein echtes Gerät, das nach dem Reset
+demselben Abbau ihre bisherigen Prüfungen grün (G2 19.12.: `netz-treiber.sh` mit virtio, e1000e, e1000, rtl8139, igb, vmxnet3; `usb-treiber.sh`, `ton-treiber.sh`, `anzeige-treiber.sh`, `platten-treiber.sh`, `iommu-fehler.sh`, `pci-griff.sh` auch mit AMD-Vi; `STAND.md` 1.1g). Seit 23.12.2026 fährt
+`treiber-recovery.sh` (Kern-CI, Block 2) dieselben Fehler für jede Klasse aus einem Injektor im Testkern: SIGKILL im Leerlauf
+und mitten in der Arbeit, Hänger, Unsinn in allen DMA-Puffern, echte DMA-Fehler, Absturzschleife mit Leckprüfung (Tabelle in
+`integration/treiber-sicherheit.md`; QEMU/KVM, server3). **Nicht belegt:** ein echtes Gerät, das nach dem Reset
 nicht antwortet oder Transaktionen aussteht (in QEMU nicht nachzubilden); PM-Reset an echter Hardware; ein echter
 Fehlersturm am Gerät.
+
+## 0a. Inventar des Referenzrechners (Beelink GTi15, 23.12.2026)
+
+Gelesen am 23.12.2026 unter Ubuntu mit `lspci -nnk`, `lspci -vv`, `lsusb`, `dmidecode`, `/sys` (nur gelesen, kein Gerät
+angesprochen): Platine GTi15, BIOS GTi15T203 vom 16.09.2025, Core Ultra 9 285H. „Ab Werk“ = was das ausgelieferte Abbild ohne
+Schalterdatei tut. FLR/PM: ob die Funktion sich zurücksetzen lässt (`FLReset+`, `NoSoftRst-`). Belege gelten für das Abbild ihres
+Datums, auf dem heutigen Stand ist am Gerät nichts gelaufen. Recovery-Spalte: was nach einem Absturz des Treibers geschieht.
+
+| Gerät | Kennung, Ort | Ab Werk | Rücksetzen | Recovery | Belegstufe, Datum | Was fehlt |
+|---|---|---|---|---|---|---|
+| Intel-Grafik, rechnen (Arc 140T) | `8086:7d51` `00:02.0`, MSI | Kern (`intel-gt`) | FLR | Kernstopp; ein Auftrag über 5 s hält nur seine Warteschlange an | Gerät 14.–19.12. (`ultar-infer`, Vulkan) | Prozess, Abbau und Reset zur Laufzeit (7.24 e, 7.31 d) |
+| Anzeige (dieselbe Funktion) | `00:02.0`: DP-1..3, HDMI-A-1/2; belegt war DP-3 | Kern (`intel-display`), Startwächter | FLR | Kernstopp; nach einem unfertigen Start nur Firmware-Bild | Gerät 30.11. (Übernahme, Modi); 20.12. lief der G1 mit „not driven, read only“ (Wächter, Ursache nicht untersucht) | **HDMI, zweiter Bildschirm, Hotplug: kein Beleg**; Ton über HDMI/DP nicht gebaut |
+| NPU | `8086:7d1d` `00:0b.0`, MSI | Kern (`intel-npu`); Prozess `ultar-npu-treiber` nur mit Schalter | FLR | Kern: Neustart der Firmware; Prozess: Absturz nicht getestet | Gerät 14.12. (Inferenz, Kern); Prozess VFIO 19.12. | Prozessende mit offenem Kontext, Unterbrechung an den Prozess (7.31 e) |
+| LAN 2 × 10GBASE-T E610 | `8086:57b0` `ad:00.0/1`, MSI-X, AER | **Prozess** `ultar-netztreiber --e610`, je Port ein Dienst | FLR | Prozessende → FLR → Neustart, anderer Port läuft weiter | Gerät 19./21.12. (`kill -9`, `sturm`, `fest`) | Dauerlauf 24 h; Durchsatz bei 10 Gbit/s ohne Messwert; Sendewache und Hänger-Wache (23.12.) nur Linux/QEMU |
+| WLAN BE200 | `8086:272b` `ac:00.0`, MSI-X, AER | Kern (`gen-iwl`); Prozess `ultar-wlantreiber` nur mit Schalter | FLR | Kern: Firmware-Neustart; Prozess: FLR, Wiederbeitritt | Gerät 18./19./21.12. (Prozess, WPA2 5 GHz, Dauerlauf 2 h) | WPA3/gemischt und eingehende Verbindungen über den Prozess (7.31 H4) |
+| Bluetooth BE200 | USB `8087:0036` an `00:14.0` Anschluss 10 | `ultar-btd` über den Kern-xHCI | mit dem xHCI | Dienst startet neu; Port-Reset | Gerät 05.12. (Firmware, eine Kopplung), 21.12. (`hci0` nach Neustart des USB-Prozesses) | Tastatur/Maus über Funk; Ton (SCO/A2DP) nicht gebaut |
+| USB (xHCI, 12 + 2 Anschlüsse) | `8086:777d` `00:14.0`, MSI | Kern (`gen-xhci`, Abfrage: `USE_INTERRUPT = false`); Prozess nur mit Schalter | **weder FLR noch PM** | Kern: keine; Prozess: Neustart ohne Reset, der Treiber setzt den Controller selbst zurück | Gerät 18./19./21.12. (Prozess, Dauerlauf 2 h; `kill -9`) | Kern-Unterbrechung nur Kurzlauf (21.12.); Ursache „8 fehler in folge“ (7.31 H1) |
+| USB (Type-C-xHCI) | `8086:7ec0` `00:0d.0`, MSI, IOMMU-Gruppe mit USB4 | wie oben | weder FLR noch PM | wie oben | Gerät 18./19./21.12. (Stick, `kill -9`) | wie oben |
+| USB4/Thunderbolt | `8086:7ec2`, `7ec3` `00:0d.2/3`, MSI-X; Wurzelports `7ec4–7ec7` | Kern (`usb4`); Prozess nur mit Schalter | weder FLR noch PM | nicht getestet | VFIO auf .8 (Router gelesen, Doku) | **Dock, Tunnel, Hotplug: kein Beleg** |
+| USB-C/Dock | über xHCI, USB4 und Anzeige | – | – | – | Gerät 30.11./02.12.: USB-Hubs eines Docks, DisplayLink-Bilder (Laborkern) | Bild über Type-C-Dock (DP-Alt-Mode mit Dock, Thunderbolt) |
+| Ton HDA | `8086:7728` `00:1f.3`, MSI | Kern (`gen-hda`); Prozess `ultar-tontreiber` nur mit Schalter | **weder FLR noch PM** | Prozess: Neustart ohne Reset; nach `sturm` bis zum Neustart des Rechners gesperrt | Gerät 02.12. (Wiedergabe, Kern), 18./19./21.12. (Aufnahme und `kill -9`, Prozess) | Wiedergabe über den Prozess nicht hörbar geprüft; Kopfhörer-Erkennung |
+| NVMe 2 × Crucial E100 | `c0a9:560b` `01:00.0`, `02:00.0`, MSI-X, AER | Kern (`nvme`), Startplatte und zweite Platte | FLR | Kern: E/A-Fehler, kein Reset | Gerät 02./05./15.12. (Schreiben, MSI-X, 1000 MB/s) | Prozess am Gerät nie (beide Platten belegt: Ultar und Ubuntu) |
+| SATA | **kein Controller vorhanden** | – (`gen-ahci` für andere Rechner) | – | – | QEMU (CI) | am Gerät nicht prüfbar |
+| SD-Kartenleser O2 Micro | `1217:9863` `ab:00.0`, MSI, AER | Kern (`gen-sdhci`, ohne DMA); Prozess nur mit Schalter | weder FLR noch PM | Prozess: Neustart (QEMU) | Gerät: nur Hochfahren ohne Karte (Doku) | **Lesen und Schreiben mit Karte: kein Beleg** |
+| PCIe-Wurzelports | `7eca`, `7ecb`, `7738`, `773b`, `773c`, `7ec4–7ec7` | Kern (`bruecke`, nur Durchreichen) | PM | – | Gerät (Aufzählung) | AER wird nicht ausgewertet, kein Hotplug (7.31 g) |
+| TPM 2.0 (ACPI `TPM2`) | Firmware-TPM der Plattform | Lader über die Firmware; Kern nur `TPM2_Shutdown` (`tpm.rs`, TIS und CRB) | – | ohne TPM Passphrase statt PIN | QEMU mit swtpm (CI); am Gerät Untergrenze im TPM-Anker 21.12. (`STAND.md` 1.1m) | versiegelter Datenschlüssel am echten TPM |
+| VT-d | 2 Einheiten, 24 IOMMU-Gruppen unter Linux | Kern | – | Fehlersturm → Bus-Master aus | Gerät 10./19./21.12. | – |
+| SMBus | `8086:7722` `00:1f.4` | Kern (`gen_smbus`: SPD lesen) | – | – | Code | Sensoren, Lüfter |
+| USB intern: Fingerabdruck `1c7a:0577` | `00:14.0` Anschluss 3 | **kein Treiber** | – | – | Gerät 21.12. (aufgezählt) | Treiber |
+| MEI, PMT, UART, SPI-Flash, SRAM, eSPI | `7770`, `7d0d`, `7725`, `7723`, `777f`, `7702` | **kein Treiber** | – | – | – | nicht nötig für den Betrieb |
 
 ## Fehlerpfade und `unsafe` in den Kern-Treibern (09.12.2026)
 
@@ -149,7 +182,7 @@ jede Meldung des Geräts über `ultar-ringe` geprüft. Belege: **QEMU 16.12.** =
 | Touch/Touchpad über I2C (HID over I2C) | Laptops mit I2C-Touchpad nicht bedienbar |
 | ACPI-AML, EC | Akku, Deckel, Helligkeits-/Lautstärketasten, Thermik, Lüfter |
 | Energie (C-Zustände, Schlafen S3/s2idle, RAPL) | kein Stromsparen, kein Ruhezustand |
-| TPM 2.0 im Kern | kein Kerntreiber. Der Lader nutzt das TPM über die Firmware (`EFI_TCG2_PROTOCOL`): Messung in PCR 9 und NV-Zähler für die Untergrenze der Kerne (QEMU-CI mit swtpm, 09.12.; `integration/secure-boot.md`). Datenträgerschlüssel nicht an das TPM gebunden – Verschlüsselung nur mit Passwort (OFFEN-PLAN P3.1); Hardware-TPM nie |
+| TPM 2.0 im Kern | nur `TPM2_Shutdown` beim Ausschalten (`tpm.rs`), kein Treiber für Programme. Der Lader nutzt das TPM über die Firmware (`EFI_TCG2_PROTOCOL`): Messung in PCR 9 und NV-Zähler für die Untergrenze der Kerne (QEMU-CI mit swtpm, 09.12.; `integration/secure-boot.md`). Datenträgerschlüssel seit 13.12.2026 im TPM versiegelt (VS-1, `SEAL-E2E` mit swtpm); am Hardware-TPM nicht belegt |
 | USB-Netz-Vendor-Treiber (AX88179, RTL8153) | viele USB-C-Netz-Dongles gehen nicht |
 | Realtek RTL8125/8126 (2,5/5 GbE), VMware SVGA II, Broadcom/Marvell-Netz | neuere Mini-PCs mit 2,5 GbE ohne Kabelnetz; in VMware nur das Firmware-Bild |
 | Mobilfunk/Handy-Hardware auf dem Ultar-Kern | A30 nie gestartet (ARM64 nur gebaut) |

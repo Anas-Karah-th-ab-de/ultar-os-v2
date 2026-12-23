@@ -76,6 +76,11 @@ impl Free {
         }
     }
 
+    /// Descriptors the device holds.
+    pub fn taken(&self) -> u64 {
+        (self.out.len() - self.free.len()) as u64
+    }
+
     /// Whether none is free.
     pub fn is_empty(&self) -> bool {
         self.free.is_empty()
@@ -229,6 +234,8 @@ pub mod e610 {
 
 #[path = "e1000_regeln.rs"]
 pub mod e1000;
+
+pub mod sendewache;
 
 #[path = "vmxnet3_regeln.rs"]
 pub mod vmxnet3;

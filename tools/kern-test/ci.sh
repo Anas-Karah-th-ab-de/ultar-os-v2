@@ -98,6 +98,8 @@
 #       second virtio disk behind VT-d over the block bridge; the kernel path waits in place and lends its
 #       processor to the driver (proc::lend) – probe from the console, ext4 mounted and read by a program,
 #       SIGKILL and restart, with one processor and with two; without VT-d the kernel driver keeps the disk,
+#   5o8b. recovery of every driver class that runs as a process (treiber-recovery.sh, TREIBER-RECOVERY: ALLES OK): one
+#       fault injector in a test kernel - killed, hanging, garbage in the DMA buffers, DMA faults, crash loop, leaks,
 #   5o9. the boot disk driven by a process (start-platte.sh, START-PLATTE: ALLES OK): a second kernel image built
 #       with KERN_FEATURES=startplatte carries ultar-blocktreiber; the system starts from virtio-blk, NVMe and
 #       AHCI behind VT-d through the block bridge, the driver is killed while a program writes and the process
@@ -453,6 +455,15 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/platten-treiber.sh > "${PLATT
   echo "ok    $(tail -1 "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}")"
 else
   echo "FAIL  PLATTEN-TREIBER"; grep -aE "^FAIL|FEHLER" "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" | head -80 || true; gate_failed
+fi
+# Faults of every driver class that runs as a process, from one injector at the device handle of a test kernel:
+# killed, hanging, garbage in its DMA buffers, real DMA faults, a crash loop - the device works again after each,
+# nothing leaks (treiber-recovery.sh, OFFEN-PLAN 7.27; table in out/treiber-recovery/tabelle.md). TREIBER_RECOVERY=0 skips it.
+if [ "${TREIBER_RECOVERY:-1}" = 0 ]; then echo "skip  TREIBER-RECOVERY (TREIBER_RECOVERY=0)"
+elif IMG=out/ultar-kern-esp.img bash tools/kern-test/treiber-recovery.sh > "${TMPDIR:-/tmp}/treiber-recovery.txt" 2>&1; then
+  echo "ok    $(tail -1 "${TMPDIR:-/tmp}/treiber-recovery.txt")"
+else
+  echo "FAIL  TREIBER-RECOVERY"; grep -aE "^FAIL|FEHLER" "${TMPDIR:-/tmp}/treiber-recovery.txt" | head -40 || true; gate_failed
 fi
 # The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
 # block driver inside the image); the script builds it under its own name, the image of the other gates stays

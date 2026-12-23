@@ -25,6 +25,17 @@ pub(super) fn bound(slot: usize, tgid: u64, bdf: (u8, u8, u8)) {
     ADDR[slot].store(key(bdf), Ordering::Release);
 }
 
+/// The process group that holds `slot` (0: free).
+pub(super) fn holder(slot: usize) -> u64 {
+    HOLDER[slot].load(Ordering::Acquire)
+}
+
+/// The slot of the device `bus:dev.func` and the process group that holds it.
+pub(super) fn slot_of(bdf: (u8, u8, u8)) -> Option<(usize, u64)> {
+    let slot = (0..SLOTS).find(|&s| ADDR[s].load(Ordering::Acquire) == key(bdf))?;
+    Some((slot, holder(slot))).filter(|h| h.1 != 0)
+}
+
 /// The handle's teardown: the slot is free (the stop itself is the teardown's: `abbau.rs`).
 pub(super) fn released(slot: usize) {
     HOLDER[slot].store(0, Ordering::Release);
@@ -41,14 +52,9 @@ pub fn dma_stopped(bus: u8, dev: u8, func: u8) {
 }
 
 /// The IOMMU stopped the device `bus:dev.func` for a fault storm: the driver process holding it ends.
-/// Called by the fault evaluation outside interrupts (`iommu::idle` on core 0 of the scheduler, console `iommu`), never under the process table's lock.
+/// Called by the fault evaluation outside interrupts (`proc::waechter` on core 0 of the scheduler, console `iommu`), never under the process table's lock.
 pub fn dma_sturm(bus: u8, dev: u8, func: u8) {
-    let k = key((bus, dev, func));
-    let Some(slot) = (0..SLOTS).find(|&s| ADDR[s].load(Ordering::Acquire) == k) else { return };
-    let tgid = HOLDER[slot].load(Ordering::Acquire);
-    if tgid == 0 {
-        return;
-    }
+    let Some((_, tgid)) = slot_of((bus, dev, func)) else { return };
     crate::kprintln!("[pci-griff] {bus:02x}:{dev:02x}.{func}: dma-fehlersturm - treiberprozess {tgid} wird beendet");
     crate::proc::kill_group(&mut crate::proc::PROCS.lock(), tgid, 9);
 }

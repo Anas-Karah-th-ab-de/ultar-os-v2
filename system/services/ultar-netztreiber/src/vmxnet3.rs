@@ -6,8 +6,10 @@
 //! buffer is touched with it.
 
 use std::io;
+use std::time::Instant;
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::sendable;
+use ultar_netztreiber::sendewache::RingWatch;
 use ultar_netztreiber::vmxnet3::*;
 
 // BAR0 (pass-through registers)
@@ -68,6 +70,7 @@ pub struct Card<'a> {
     tx: Pos,
     tx_comp: Pos,
     tx_busy: usize,
+    watch: RingWatch,
     rx: [Pos; 2],
     rx_comp: Pos,
     link: (bool, u32),
@@ -124,6 +127,7 @@ impl<'a> Card<'a> {
             tx: Pos::new(TXN),
             tx_comp: Pos::new(TXN),
             tx_busy: 0,
+            watch: RingWatch::sending(),
             rx: [Pos::new(RXN), Pos::new(RXN)],
             rx_comp: Pos::new(RX_COMP),
             link: (false, 0),
@@ -321,7 +325,7 @@ impl<'a> Card<'a> {
         if now != self.link {
             self.link = now;
             self.dev.net_link(now.0, now.1)?;
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "netztreiber: verbindung {}",
                 if now.0 {
                     format!("da ({} Mbit/s)", now.1)
@@ -348,6 +352,10 @@ impl<'a> Card<'a> {
             }
             if mask & (NET_PENDING | 1) != 0 {
                 self.send()?;
+                // completions come in the order of the frames
+                let (sent, busy) = (self.frames.sent, self.tx_busy as u64);
+                self.watch
+                    .look(self.link.0, sent, |n| n < sent - busy, Instant::now())?;
             }
         }
     }

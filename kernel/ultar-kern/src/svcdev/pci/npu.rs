@@ -172,7 +172,12 @@ fn done(s: &Shared, arg: u64) -> i64 {
 /// Whether the handle `b` serves the NPU bridge (it may wait in `read` for requests without
 /// interrupts of its own).
 pub fn holds(b: &Bound) -> bool {
-    BRIDGE.lock().as_ref().is_some_and(|s| s.holder.load(Ordering::Acquire) == b.slot + 1)
+    holds_slot(b.slot)
+}
+
+/// Whether the handle in `slot` drives the NPU.
+pub(super) fn holds_slot(slot: usize) -> bool {
+    BRIDGE.lock().as_ref().is_some_and(|s| s.holder.load(Ordering::Acquire) == slot + 1)
 }
 
 /// The bridge's `ioctl`s of a bound handle; `None` for any other request.
