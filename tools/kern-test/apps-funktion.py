@@ -501,14 +501,42 @@ def picker_gone(m, what):
     m.pump(0.5)
 
 
-def press(m, name, word):
-    """The button `word` of the picker's bar (the rightmost of that word: the sentence has it too)."""
-    _, png = m.picture(name)
-    hits = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if w.strip("|[]()“”.,") == word]
-    if not hits:
-        raise Fehler(f"no button “{word}” (read: {m.read(name)[:300]})")
-    x0, y0, x1, y1 = max(hits)
-    m.click((x0 + x1) // 2, (y0 + y1) // 2)
+def buttons(s, x0, x1, y0, y1):
+    """The buttons between the edges as (x0, x1, y), from the left: areas 40–220 pixels wide that are not of the
+    ground they lie on (tesseract does not read the words of these small buttons)."""
+    rows = []
+    for y in range(y0, y1, 2):
+        row = [s.px[(y * s.w + x) * 3:(y * s.w + x) * 3 + 3] for x in range(x0, x1)]
+        ground = max(set(row), key=row.count)
+        runs, start = [], None
+        for x, p in enumerate(row + [ground]):
+            other = any(abs(p[k] - ground[k]) > 3 for k in range(3))
+            if other and start is None:
+                start = x
+            elif not other and start is not None:
+                if 40 <= x - start <= 220:
+                    runs.append((x0 + start, x0 + x, y))
+                start = None
+        rows.append(runs)
+    most = max(map(len, rows), default=0)
+    rows = [r for r in rows if most and len(r) == most]
+    return rows[len(rows) // 2] if rows else []
+
+
+def press(m, name, which):
+    """A button of the picker's bar at the lower edge: 0 the one that chooses, 1 “Cancel” (from the bar's end, which
+    is at the left: this session reads from the right)."""
+    s = m.shot(name)
+    green = [(x, y) for y in range(s.h // 2, s.h, 2) for x in range(0, s.w, 2)
+             if all(abs(s.px[(y * s.w + x) * 3 + k] - PROTECTED[k]) <= 8 for k in range(3))]
+    if not green:
+        raise Fehler("the picker has no security frame")
+    (left, right), low = (min(x for x, _ in green), max(x for x, _ in green)), max(y for _, y in green)
+    found = buttons(s, left + 4, right - 4, low - 60, low - 8)
+    if len(found) <= which:
+        raise Fehler(f"no button {which} in the picker's bar: {found}")
+    x0, x1, y = found[which]
+    m.click((x0 + x1) // 2, y)
 
 
 def save_as(m, name, file):
@@ -518,7 +546,7 @@ def save_as(m, name, file):
     m.key("ctrl+a")
     m.type(file)
     m.pump(0.5)
-    press(m, name, "Save")
+    press(m, name, 0)
 
 
 def pick_editor(m):
@@ -542,7 +570,7 @@ def pick_editor(m):
     m.pump(1)
     if pickers(m) != asked or not framed(m, "auswahl-gesperrt"):
         raise Fehler("a click on the waiting app put the picker away")
-    press(m, "auswahl-abbruch", "Cancel")
+    press(m, "auswahl-abbruch", 1)
     picker_gone(m, "cancelled")
     # opened to edit: the chosen file itself, saved whole through the launcher
     m.key("ctrl+o")
@@ -551,7 +579,7 @@ def pick_editor(m):
     m.pump(0.5)
     m.click_text("auswahl-oeffnen", "auswahl")
     m.pump(0.5)
-    press(m, "auswahl-gewaehlt", "Choose")
+    press(m, "auswahl-gewaehlt", 0)
     picker_gone(m, "chosen")
     m.says("auswahl-offen", ["gewaehlt"])
     m.key("ctrl+end")
@@ -573,7 +601,7 @@ def pick_editor(m):
     m.pump(1)
     if cat(m, doc + "/auswahl.txt") != "gewaehlt 4711 neu" or not pickers(m):
         raise Fehler("the question was not cancelled")
-    press(m, "auswahl-nochmal", "Save")
+    press(m, "auswahl-nochmal", 0)
     m.says("auswahl-frage", ["already exists", "Replace"])
     m.click_danger("auswahl-frage")
     picker_gone(m, "replaced")
@@ -597,7 +625,14 @@ def pick_setting(m):
             break
         m.scroll(3)
     m.says("auswahl-ort", ["Model location"], 15)
-    m.click_word("auswahl-ort", "Choose", beside="location")
+    s, png = m.picture("auswahl-ort")
+    rows = [b for w, b, _ in screen_text.words(png, (0, 0, *m.size)) if "location" in w]
+    if not rows:
+        raise Fehler("the row “Model location” is not read")
+    found = buttons(s, 0, rows[-1][0] - 8, max(0, rows[-1][1] - 12), min(s.h, rows[-1][3] + 30))
+    if not found:
+        raise Fehler("no button in the row “Model location”")
+    m.click((found[0][0] + found[0][1]) // 2, found[0][2])
     picker(m, "auswahl-ordner", ["Choose the folder"])
     m.click_text("auswahl-ordner", "Documents")
     m.pump(1)
@@ -606,7 +641,7 @@ def pick_setting(m):
     m.click_text("auswahl-ordner", "modelle")
     m.key("ret")
     m.says("auswahl-im-ordner", ["Choose the folder", "modelle", "empty"])
-    press(m, "auswahl-im-ordner", "Choose")
+    press(m, "auswahl-im-ordner", 0)
     picker_gone(m, "folder chosen")
     m.wait("the place did not reach the settings", lambda: any("areas/documents/modelle" in x for x in m.sh(
         f"grep -r 'assistant.model_place' {WORK}/data/settings")))

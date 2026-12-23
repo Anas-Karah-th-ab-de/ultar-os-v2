@@ -44,13 +44,13 @@ pub fn job_done(
         .unwrap_or_default()
         .to_owned();
     let (key, offers_undo) = notice_of_job(&kind);
-    // an archive that broke off is not "extracted": the dialog below says why (what was whole
-    // stays, and Undo takes it away)
+    // an archive that broke off (not one whose bad entries were only left out) is not
+    // "extracted": the dialog below says why; what was whole stays, Undo takes it away
     let unpacks = matches!(
         kind,
         JobKind::Extract(_) | JobKind::Unlock(..) | JobKind::ExtractOne(..)
     );
-    let broke_off = unpacks && !report.failed.is_empty();
+    let broke_off = unpacks && report.failed.iter().any(|(_, e)| *e == FsError::BadRecord);
     if (n > 0 && !broke_off) || matches!(kind, JobKind::Empty) {
         s.notice = Some(notice(key, n, &first, offers_undo));
     }

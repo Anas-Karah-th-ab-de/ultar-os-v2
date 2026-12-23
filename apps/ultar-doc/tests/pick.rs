@@ -147,8 +147,9 @@ fn open_edits_the_chosen_document_and_saves_into_it() {
     let chosen = a.join("brief.docx");
     let mut made_by = app_text(&a, "dear");
     made_by.doc.save_as(&chosen).unwrap();
-    let mut app = app_text(&a, "unsaved");
+    let mut app = app(&a);
     app.set_picker(true);
+    type_text(&mut app, "unsaved");
     // unsaved changes are asked about first
     key(&mut app, Key::Char('o'), ctrl());
     assert!(app.ask.is_some() && !app.take_out().contains(&Out::PickEdit));
