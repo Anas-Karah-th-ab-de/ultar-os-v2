@@ -238,10 +238,13 @@ fn an_app_proves_its_file_by_descriptor_and_only_the_shell_and_the_helper_let_it
     // the browser saves a picture into the file the person chose ("Save image as…": without
     // these calls every such save failed), and offers nothing
     let browser = id("app.browser");
-    for call in ["file_discard", "save_begin", "save_end"] {
+    for call in ["save_begin", "save_end"] {
         assert!(policy.may_call(&browser, "launcher", call), "{call}");
     }
-    assert!(!policy.may_call(&browser, "launcher", "file_offer"));
+    assert!(policy.may_pass_fd(&browser, "launcher", "save_begin"));
+    for call in ["file_offer", "file_discard"] {
+        assert!(!policy.may_call(&browser, "launcher", call), "{call}");
+    }
     assert!(!policy.may_pass_fd(&browser, "launcher", "save_end"));
     for other in [
         "system.mesh",
