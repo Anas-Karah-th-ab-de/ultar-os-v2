@@ -213,6 +213,15 @@ impl NtfsAttributeListEntry {
         self.header.instance
     }
 
+    /// Ultar: whether this entry continues the attribute that `first` starts (the same type and name,
+    /// a later part of its value). The instance number says nothing about that: it is only unique
+    /// within one File Record, and the parts lie in several.
+    pub(crate) fn continues(&self, first: &NtfsAttributeListEntry) -> bool {
+        self.header.ty == first.header.ty
+            && self.name == first.name
+            && self.lowest_vcn().value() != 0
+    }
+
     /// Returns the length of this attribute list entry, in bytes.
     pub fn list_entry_length(&self) -> u16 {
         self.header.list_entry_length

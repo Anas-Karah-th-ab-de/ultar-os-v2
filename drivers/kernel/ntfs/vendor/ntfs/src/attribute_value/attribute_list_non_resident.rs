@@ -9,7 +9,7 @@
 use binrw::io::{Read, Seek, SeekFrom};
 
 use super::{DataRunsState, NtfsDataRuns, StreamState};
-use crate::attribute::{NtfsAttribute, NtfsAttributeType};
+use crate::attribute::{NtfsAttribute};
 use crate::error::{NtfsError, Result};
 use crate::file::NtfsFile;
 use crate::ntfs::Ntfs;
@@ -43,15 +43,13 @@ impl<'n, 'f> NtfsAttributeListNonResidentAttributeValue<'n, 'f> {
         ntfs: &'n Ntfs,
         fs: &mut T,
         attribute_list_entries: NtfsAttributeListEntries<'n, 'f>,
-        instance: u16,
-        ty: NtfsAttributeType,
         data_size: u64,
     ) -> Result<Self>
     where
         T: Read + Seek,
     {
         let connected_entries =
-            AttributeListConnectedEntries::new(attribute_list_entries.clone(), instance, ty);
+            AttributeListConnectedEntries::new(attribute_list_entries.clone());
         let stream_state = StreamState::new(data_size);
 
         let mut value = Self {
@@ -183,6 +181,7 @@ impl<'n, 'f> NtfsAttributeListNonResidentAttributeValue<'n, 'f> {
     {
         self.connected_entries.attribute_list_entries =
             Some(self.initial_attribute_list_entries.clone());
+        self.connected_entries.first = None;
         self.stream_state = StreamState::new(self.len());
         self.next_attribute(fs)?;
 
@@ -284,20 +283,15 @@ impl<'n, 'f> NtfsReadSeek for NtfsAttributeListNonResidentAttributeValue<'n, 'f>
 #[derive(Clone, Debug)]
 struct AttributeListConnectedEntries<'n, 'f> {
     attribute_list_entries: Option<NtfsAttributeListEntries<'n, 'f>>,
-    instance: u16,
-    ty: NtfsAttributeType,
+    /// Ultar: the first entry, which the others continue.
+    first: Option<NtfsAttributeListEntry>,
 }
 
 impl<'n, 'f> AttributeListConnectedEntries<'n, 'f> {
-    fn new(
-        attribute_list_entries: NtfsAttributeListEntries<'n, 'f>,
-        instance: u16,
-        ty: NtfsAttributeType,
-    ) -> Self {
+    fn new(attribute_list_entries: NtfsAttributeListEntries<'n, 'f>) -> Self {
         Self {
             attribute_list_entries: Some(attribute_list_entries),
-            instance,
-            ty,
+            first: None,
         }
     }
 
@@ -308,11 +302,17 @@ impl<'n, 'f> AttributeListConnectedEntries<'n, 'f> {
         let attribute_list_entries = self.attribute_list_entries.as_mut()?;
 
         let entry = iter_try!(attribute_list_entries.next(fs)?);
-        if entry.instance() == self.instance && iter_try!(entry.ty()) == self.ty {
-            Some(Ok(entry))
-        } else {
-            self.attribute_list_entries = None;
-            None
+        // Ultar: matched by type, name and position instead of the instance number.
+        match &self.first {
+            None => {
+                self.first = Some(entry.clone());
+                Some(Ok(entry))
+            }
+            Some(first) if entry.continues(first) => Some(Ok(entry)),
+            Some(_) => {
+                self.attribute_list_entries = None;
+                None
+            }
         }
     }
 }

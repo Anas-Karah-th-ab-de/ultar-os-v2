@@ -257,6 +257,33 @@ fn compressed_files_of_a_windows_volume_are_unpacked() {
     assert_eq!(&buf[..5], b"hallo");
 }
 
+/// `testdata/stuecke`: a file of 1000 written pieces with holes between them – its list of runs lies in
+/// several file records ($ATTRIBUTE_LIST), the first part in the file's own one. It read as empty.
+#[test]
+fn a_file_in_many_pieces_is_read_whole() {
+    let mut disk = Image(include_bytes!("../testdata/stuecke").to_vec());
+    let fs = Volume::open(&mut disk).unwrap();
+    let mut want = vec![0u8; 1000 * 1024 + 77];
+    for k in 0..1000usize {
+        for i in 0..512 {
+            want[k * 1024 + i] = (k * 7 + i) as u8;
+        }
+    }
+    let size = want.len() as u64;
+    assert_eq!(fs.stat(&mut disk, "stuecke.bin"), Ok((false, size)));
+    for step in [1 << 20, 65_536, 5000] {
+        let all = read_all(&fs, &mut disk, "stuecke.bin", step);
+        assert!(all == want, "{step}: {} bytes", all.len());
+    }
+    // from any place, also in the last part
+    for at in [0, 511, 700_001, size - 78, size - 5] {
+        let mut buf = [1u8; 1000];
+        let n = fs.read(&mut disk, "stuecke.bin", at, &mut buf).unwrap();
+        let end = (at as usize + 1000).min(want.len());
+        assert_eq!(&buf[..n], &want[at as usize..end], "at {at}");
+    }
+}
+
 #[test]
 fn lznt1_reads_stored_and_packed_chunks_and_refuses_bad_references() {
     // a stored chunk: header 0x3000 | (len - 1) without bit 15

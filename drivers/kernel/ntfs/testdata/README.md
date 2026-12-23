@@ -6,3 +6,5 @@ by its `create-testfs1.sh` (`empty-file`, `file-with-12345`, `1000-bytes-file`, 
 (`system.ntfs_attrib_be` 0x810): `text.txt` (4000 lines `Zeile NNNNNN: das ist gut zu packen`),
 `gemischt.bin` (70 000 bytes of that text, 70 000 random bytes of Python's `random.seed(1)`,
 140 000 zeros, 33 333 bytes of the text) and `klein.txt` (`hallo`, resident).
+`stuecke` (2 MiB, 23.12.2026) was made with `mkntfs -c 512 -L STUECKE` and one file through ntfs-3g, `stuecke.bin`
+(1 024 077 bytes): 512 bytes `(k * 7 + i) & 255` at every `k * 1024` for k below 1000, holes between.
