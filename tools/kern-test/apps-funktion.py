@@ -581,7 +581,7 @@ def pick_editor(m):
     m.pump(0.5)
     press(m, "auswahl-gewaehlt", 0)
     picker_gone(m, "chosen")
-    m.says("auswahl-offen", ["gewaehlt"])
+    m.says("auswahl-offen", ["auswahl.txt", "4711"])
     m.key("ctrl+end")
     m.type(" neu")
     m.key("ctrl+s")
