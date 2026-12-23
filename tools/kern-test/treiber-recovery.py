@@ -152,10 +152,18 @@ class Klasse:
         print(f"ok    {self.name}: {art} -> {how}, danach neu gebunden und benutzt", flush=True)
 
     def stand(self):
-        m = re.search(r"stand: frei (\d+) KiB, vektoren (\d+), griffe (\d+), prozesse (\d+), fehlfreigaben (\d+)", self.vm.run("testfehler stand"))
-        if m:
-            print(f"      {self.name}: {m.group(0)}", flush=True)
-        return tuple(map(int, m.groups())) if m else (0, -1, -1, -1, -1)
+        """The kernel's line, once two in a row agree in what is counted (an ended program may still be cleared away)."""
+        last = None
+        for _ in range(8):
+            text = self.vm.run("testfehler stand")
+            m = re.search(r"stand: frei (\d+) KiB, vektoren (\d+), griffe (\d+), prozesse (\d+), fehlfreigaben (\d+)", text)
+            now = tuple(map(int, m.groups())) if m else (0, -1, -1, -1, -1)
+            if last and now[1:] == last[1:]:
+                break
+            last = now
+            time.sleep(0.3)
+        print(f"      {self.name}: frei {now[0]} KiB, vektoren {now[1]}, griffe {now[2]}, prozesse {now[3]}, fehlfreigaben {now[4]}", flush=True)
+        return now
 
     def cycle(self):
         at = len(self.vm.log)
