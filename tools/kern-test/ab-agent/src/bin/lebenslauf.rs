@@ -1,13 +1,15 @@
 //! `lebenslauf` – the person and the administrator of the life cycle test (`tools/kern-test/lebenszyklus.sh`).
 //!
 //! ```text
-//! lebenslauf ORDERS                                   in the machine, a oneshot service of ultar-init (root)
+//! lebenslauf --stick                                  in the machine, a oneshot service of ultar-init (root)
 //! lebenslauf entschluesseln IMAGE BYTE-OFFSET BYTES KEY-FILE OUT    on the build computer
 //! ```
-//! ORDERS is a file on the test's stick, one order per line (`#` and empty lines skipped):
+//! The orders stand in `auftrag.txt` on the test's stick (a drive below `/media`), one per line (`#` and empty
+//! lines skipped):
 //! - `schreiben` – the person's data: files of several sizes below [`DATA`], synced; `LEBEN SUMME <sha-256>`;
 //! - `pruefen` – reads them back: `LEBEN SUMME <sha-256> <files>`;
-//! - `update <words …>` – `uupdate <words …>` over the system's own bus, as an administrator's tool;
+//! - `update <words …>` – `uupdate <words …>` over the system's own bus, as an administrator's tool
+//!   (`stick:NAME` is that file on the stick);
 //! - `warten <text>` – `uupdate status` until it says `<text>` (at most 240 s);
 //! - `warten-bestaetigt` – a trial start until it is confirmed (at most 240 s);
 //! - `neustart` – ends every service in order and restarts (`init.power`).
@@ -98,9 +100,16 @@ fn say_sum() -> bool {
     true
 }
 
-fn update(words: &[&str]) -> bool {
+fn update(stick: &Path, words: &[&str]) -> bool {
+    let words: Vec<String> = words
+        .iter()
+        .map(|w| match w.strip_prefix("stick:") {
+            Some(name) => stick.join(name).display().to_string(),
+            None => (*w).to_owned(),
+        })
+        .collect();
     let status = Command::new(UPDATE)
-        .args(words)
+        .args(&words)
         .args(["--socket", BUS, "--lang", "en"])
         .status();
     let code = status.map_or(-1, |s| s.code().unwrap_or(-1));
@@ -159,7 +168,15 @@ fn restart() -> bool {
     true
 }
 
-fn orders(text: &str) -> bool {
+/// The stick: the drive below `/media` with the orders.
+fn stick() -> Option<PathBuf> {
+    let drives = std::fs::read_dir("/media").ok()?;
+    drives
+        .filter_map(|d| Some(d.ok()?.path()))
+        .find(|d| d.join("auftrag.txt").is_file())
+}
+
+fn orders(stick: &Path, text: &str) -> bool {
     let mut ok = true;
     for line in text.lines().map(str::trim) {
         let words: Vec<&str> = line.split_whitespace().collect();
@@ -174,7 +191,7 @@ fn orders(text: &str) -> bool {
                 }
             },
             ["pruefen"] => say_sum(),
-            ["update", rest @ ..] => update(rest),
+            ["update", rest @ ..] => update(stick, rest),
             ["warten", ..] => status_says(line.trim_start_matches("warten").trim()),
             ["warten-bestaetigt"] => confirmed(),
             ["neustart"] => restart(),
@@ -252,11 +269,12 @@ fn main() -> ExitCode {
         ["summe", dir] => sum(Path::new(dir))
             .inspect(|(hex, n)| println!("{hex} {n}"))
             .is_ok(),
-        [file] => match std::fs::read_to_string(file) {
-            Ok(text) => orders(&text),
+        ["--stick"] => match stick() {
+            Some(dir) => std::fs::read_to_string(dir.join("auftrag.txt"))
+                .is_ok_and(|text| orders(&dir, &text)),
             // no stick in this start: nothing to do
-            Err(e) => {
-                println!("LEBEN KEIN AUFTRAG {}", e.kind());
+            None => {
+                println!("LEBEN KEIN AUFTRAG");
                 true
             }
         },

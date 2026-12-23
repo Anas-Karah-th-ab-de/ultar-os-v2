@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""Geräteprüfung „Lebenszyklus“, Teil 1: bereitet EINE Phase vor (auf dem Prüfgerät unter Ubuntu, als root).
+
+  vorbereiten.py pruefen --ziel SERIE --ubuntu SERIE --stick SERIE --paket ORDNER --untergrenze N
+        legt den Lauf an; liest nur. --untergrenze: die Untergrenze des Laders auf diesem Gerät (docs/STAND.md; sie steht
+        in einer Firmware-Variablen, die Linux nicht lesen kann) – das Paket muss mindestens diese Fassung haben.
+  vorbereiten.py PHASE [--neustart]
+        Phasen in dieser Reihenfolge, nach jeder auswerten.py PHASE:
+          installieren  Paket N auf den Stick, Zielplatte GANZ neu (alles darauf ist weg), startet vom Stick
+          erststart  update  probe  defekt  defekt-1  defekt-2  defekt-3  rueckkehr
+          rettung       ein Byte in jedem der zwei Kerne geändert
+          reparieren    Paket N+1 auf den Stick, System neu, Daten bleiben
+          abschluss
+        Ohne --neustart wird nur vorbereitet (BootNext gesetzt), dann selbst neu starten.
+  vorbereiten.py aufraeumen
+        Starteintrag, Prüfdateien und Schlüsselabschrift weg.
+
+Der Wächter (gemeinsam.py, waechter) läuft vor jedem Schreiben und bricht ab, wenn die Zielplatte nicht genau die
+freigegebene Seriennummer hat, etwas von ihr eingehängt ist, sie fremde Partitionen trägt, das laufende System nicht
+allein auf der Ubuntu-Platte liegt oder deren Partitionstabelle sich geändert hat. Die Ubuntu-Platte wird nie zum
+Schreiben geöffnet. Jeder Ultar-Start ist einmalig (BootNext) und endet nach einer Frist von selbst mit einem
+Kaltstart (Laborkern mit `ferntest`), auch wenn nichts antwortet; BootOrder bleibt, Ubuntu zuerst."""
+import argparse, hashlib, json, os, re, shutil, sys, tempfile
+
+import gemeinsam as g
+from gemeinsam import Abbruch, protokoll
+
+# Sekunden bis zum Kaltstart (ultar/ferntest); Update-Phasen lesen das Bündel vom Stick
+FRIST = {"erststart": 420, "update": 1800, "probe": 600, "defekt": 1800, "rueckkehr": 900, "rettung": 120, "abschluss": 600}
+SPEC = ("disk = *\nerase = *\nrequire = ultar-data\nuser = pruefer\nfull_name = Pruefer\npassword = {pw}\nlang = de\n"
+        "keyboard = de\ntimezone = UTC\ndevice = ultar-pruef\nencrypt = labor\n")
+REPARATUR = "disk = *\nrepair = *\nrequire = ultar-data\n"
+
+
+def paket_lesen(ordner):
+    with open(os.path.join(ordner, "paket.json")) as f:
+        p = json.load(f)
+    for name, soll in p["sha256"].items():
+        h = hashlib.sha256()
+        with open(os.path.join(ordner, name), "rb") as f:
+            for b in iter(lambda: f.read(1 << 22), b""):
+                h.update(b)
+        if h.hexdigest() != soll:
+            raise Abbruch(f"Paket: {name} hat eine andere Prüfsumme")
+    return p
+
+
+def pruefen(a):
+    if os.path.exists(os.path.join(g.ABLAGE, "lauf.json")):
+        raise Abbruch(f"in {g.ABLAGE} liegt schon ein Lauf: vorher vorbereiten.py aufraeumen")
+    if not g.TROCKEN:
+        for w in ("mcopy", "mdel", "mmd", "efibootmgr", "lsblk", "findmnt", "e2fsck", "debugfs"):
+            if not shutil.which(w):
+                raise Abbruch(f"Werkzeug fehlt: {w}")
+    p = paket_lesen(a.paket)
+    z = {"ziel": a.ziel, "ubuntu": a.ubuntu, "stick": a.stick, "paket": os.path.abspath(a.paket), "fassung": p["fassung"],
+         "commit": p["commit"], "erledigt": []}
+    ziel, stick = g.waechter(z, stick=True)
+    tpm = g.tpm_lesen()
+    # Rollback-Falle (docs/STAND.md 1.1m): ein Paket unter der Untergrenze startet nach dem Löschen nie
+    grenzen = [a.untergrenze, tpm["untergrenze"] or 0, g.kernfassung(ziel, "ultar-kernel-a") or 0 if
+               (g.slottabelle(ziel) or {}).get("a") == 3 and g.gpt(ziel).get("ultar-kernel-a") else 0]
+    if g.gpt(ziel).get("ultar-kernel-b") and (g.slottabelle(ziel) or {}).get("b") == 3:
+        grenzen.append(g.kernfassung(ziel, "ultar-kernel-b") or 0)
+    if p["fassung"] < max(grenzen):
+        raise Abbruch(f"Paket hat Fassung {p['fassung']}, das Gerät verlangt mindestens {max(grenzen)} "
+                      "(Untergrenze des Laders): es würde nach der Installation nicht starten")
+    if not tpm["sperre_ab"] and not g.TROCKEN:
+        raise Abbruch(f"TPM nicht lesbar: {tpm}")
+    platzbedarf = os.path.getsize(os.path.join(a.paket, "stick-n.img"))
+    with open(stick, "rb") as f:
+        if f.seek(0, 2) < platzbedarf:
+            raise Abbruch("der Stick ist zu klein")
+    z["ubuntu_gpt"] = g.anfang(g.platte(a.ubuntu)[0])
+    if not g.TROCKEN:
+        text = g.lauf("efibootmgr")
+        z["bootorder"] = re.search(r"^BootOrder: (\S+)", text, re.M).group(1)
+        if z["bootorder"].split(",")[0] != re.search(r"^BootCurrent: (\S+)", text, re.M).group(1):
+            raise Abbruch("Ubuntu (der laufende Eintrag) steht nicht an erster Stelle der BootOrder")
+    protokoll(f"LAUF angelegt: Paket {p['fassung']} aus {p['commit']}, Kern {p['sha256']['kern-n.efi'][:16]}…, "
+              f"Stickabbild {p['sha256']['stick-n.img'][:16]}…; Untergrenze danach dauerhaft {p['fassung'] + 1}")
+    protokoll("ZUSTAND " + json.dumps(g.zustand(z)))
+    protokoll(f"ZIEL {ziel} ({a.ziel}) · UBUNTU {g.platte(a.ubuntu)[0]} ({a.ubuntu}) · STICK {stick} ({a.stick})")
+    g.sichere(z)
+
+
+def stick_schreiben(z, abbild, spec):
+    """Das Stickabbild, dann die Spec auf ULTAR-INSTALL; zurückgelesen. Zerstört den Inhalt des Sticks."""
+    _, stick = g.waechter(z, stick=True)
+    quelle = os.path.join(z["paket"], abbild)
+    n, h, zurueck = os.path.getsize(quelle), hashlib.sha256(), hashlib.sha256()
+    with open(quelle, "rb") as q, g.zum_schreiben(stick) as f:
+        for b in iter(lambda: q.read(1 << 22), b""):
+            h.update(b)
+            sicht = memoryview(b)
+            while sicht:
+                sicht = sicht[f.write(sicht):]
+        os.fsync(f.fileno())
+        if not g.TROCKEN:
+            os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+        f.seek(0)
+        rest = n
+        while rest:
+            b = f.read(min(rest, 1 << 22))
+            zurueck.update(b)
+            rest -= len(b)
+    if h.digest() != zurueck.digest():
+        raise Abbruch("der Stick liest sich anders zurück, als er geschrieben wurde")
+    if not g.TROCKEN:
+        g.lauf("blockdev", "--rereadpt", stick, ok=False)
+        g.lauf("udevadm", "settle", ok=False)
+    kopieren(z, spec, "::/ultar-fern.conf", stick="ULTAR-INSTALL")
+    protokoll(f"STICK {abbild} geschrieben und zurückgelesen ({h.hexdigest()[:16]}…)")
+    g.eintrag_setzen(z, stick, g.gpt(stick)["ULTAR-INSTALL"][0][2])
+
+
+def kopieren(z, text, nach, stick=False):
+    """Eine Textdatei auf eine FAT-Partition; die Zwischendatei nur für root."""
+    with tempfile.NamedTemporaryFile("w", dir=g.ABLAGE) as t:
+        t.write(text)
+        t.flush()
+        g.fat(z, "mcopy", "-o", t.name, nach, stick=stick)
+
+
+def pruefdateien_weg(z):
+    """Ohne sie läuft keine Frist: eine Reparatur darf nicht mitten im Schreiben neu gestartet werden."""
+    for name in ("ferntest", "pruefung.sh", "kernlog.txt"):
+        try:
+            g.fat(z, "mdel", f"::/ultar/{name}")
+        except Abbruch:
+            pass
+    if re.search(r"(?i)ferntest", g.fat(z, "mdir", "-b", "::/ultar")):
+        raise Abbruch("ultar/ferntest liegt noch auf der Startpartition")
+
+
+def ultar_start(z, phase):
+    """Ein Start des installierten Ultar: Frist, Prüfauftrag, leeres Protokoll auf ULTAR-EFI, BootNext."""
+    auftrag = ""
+    if phase in FRIST and phase != "rettung":
+        with open(os.path.join(g.HIER, "auftrag.sh")) as f:
+            auftrag = f"PHASE={phase}\n" + f.read()
+        if len(auftrag.encode()) > 16 * 1024:
+            raise Abbruch("auftrag.sh ist länger als 16 KiB")
+    pruefdateien_weg(z)
+    if phase == "erststart":
+        # der Laborlader gibt die bekannte Labor-PIN selbst ein (ultar_slots::seal::LAB_PIN)
+        kopieren(z, "labor\n", "::/ultar/labor-pin")
+    if auftrag:
+        kopieren(z, auftrag, "::/ultar/pruefung.sh")
+    kopieren(z, " " * (256 * 1024), "::/ultar/kernlog.txt")
+    kopieren(z, f"{FRIST.get(phase, 300)} kalt\n", "::/ultar/ferntest")
+    ziel, _ = g.waechter(z)
+    g.eintrag_setzen(z, ziel, g.gpt(ziel)["ULTAR-EFI"][0][2])
+
+
+def kerne_beschaedigen(z):
+    for s in "ab":
+        ziel, _ = g.waechter(z)
+        alt = g.lies_teil(ziel, f"ultar-kernel-{s}", (1 << 20) + 17, 1)
+        g.schreibe_teil(z, f"ultar-kernel-{s}", (1 << 20) + 17, bytes([alt[0] ^ 0x5A]))
+
+
+def phase(name, neustart):
+    z = g.lade()
+    soll = g.PHASEN[len(z["erledigt"])] if len(z["erledigt"]) < len(g.PHASEN) else None
+    if name != soll:
+        raise Abbruch(f"als Nächstes ist {soll!r} dran, nicht {name!r} (vorher auswerten.py)")
+    tpm = g.tpm_lesen()
+    if tpm["sperre_ab"] and tpm["sperrzaehler"] is not None and tpm["sperrzaehler"] + 1 >= tpm["sperre_ab"]:
+        raise Abbruch(f"TPM kurz vor der Sperre ({tpm['sperrzaehler']} von {tpm['sperre_ab']}): warten oder zurücksetzen")
+    protokoll(f"PHASE {name}: vorbereiten; " + json.dumps(g.zustand(z)))
+    if name == "installieren":
+        stick_schreiben(z, "stick-n.img", SPEC.format(pw="p" + os.urandom(9).hex() + "-Zx"))
+    elif name == "reparieren":
+        pruefdateien_weg(z)
+        stick_schreiben(z, "stick-n1.img", REPARATUR)
+    else:
+        if name == "rettung":
+            kerne_beschaedigen(z)
+        ultar_start(z, name)
+    z["vorbereitet"] = name
+    g.sichere(z)
+    protokoll(f"PHASE {name}: bereit")
+    if neustart and not g.TROCKEN:
+        os.sync()
+        g.lauf("systemctl", "reboot")
+
+
+def aufraeumen():
+    z = g.lade()
+    g.eintrag_loeschen()
+    try:
+        pruefdateien_weg(z)
+    except Abbruch as e:
+        protokoll(f"Prüfdateien: {e}")
+    for name in ("schluessel", "lauf.json"):
+        pfad = os.path.join(g.ABLAGE, name)
+        if os.path.exists(pfad):
+            os.unlink(pfad)
+    protokoll("AUFGERAEUMT (protokoll.txt und die Ergebnisse bleiben)")
+
+
+def main():
+    if len(sys.argv) > 1 and sys.argv[1] == "pruefen":
+        p = argparse.ArgumentParser(prog="vorbereiten.py pruefen")
+        for x in ("ziel", "ubuntu", "stick", "paket"):
+            p.add_argument(f"--{x}", required=True)
+        p.add_argument("--untergrenze", required=True, type=int)
+        return pruefen(p.parse_args(sys.argv[2:]))
+    p = argparse.ArgumentParser(usage=__doc__)
+    p.add_argument("phase", choices=g.PHASEN + ["aufraeumen"])
+    p.add_argument("--neustart", action="store_true")
+    a = p.parse_args()
+    return aufraeumen() if a.phase == "aufraeumen" else phase(a.phase, a.neustart)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (Abbruch, OSError) as e:
+        protokoll(f"ABBRUCH: {e}")
+        sys.exit(1)

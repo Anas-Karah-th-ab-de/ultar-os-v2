@@ -8,7 +8,8 @@
 # The services are the shipped ones (ultar-init, logd, bus, settingsd, devd, firstboot, updated); the person and the
 # administrator are the test program lebenslauf (tools/kern-test/ab-agent) with the orders of each start on a stick.
 # TEIL=fehler runs the faults of the installation instead (installer-fehler.py: power cuts, failing and too small
-# disks, a pulled medium, a repair cut off); TEIL=alles both.
+# disks, a pulled medium, a repair cut off); TEIL=alles both. TEIL=geraet: the dry run of the device check
+# (tools/geraet-lebenszyklus) – its package, its two scripts and its check script against image files and QEMU.
 # Verdict lines: "ok / FAIL" per step, then "LEBENSZYKLUS: ALLES OK (<n> checks)", "INSTALLER-FEHLER: ALLES OK (...)".
 # Needs: rustc/cargo 1.97 (+ rust-src), qemu-system-x86, ovmf, swtpm, mtools, dosfstools, e2fsprogs, python3, openssl,
 # sbsigntool, python3-virt-firmware. With a usable /dev/kvm the machines run with KVM (LZ_KVM=0: pure emulation).
@@ -24,6 +25,7 @@ export CARGO_INCREMENTAL=0
 for tool in qemu-system-x86_64 swtpm mkfs.vfat mcopy mmd mke2fs debugfs e2fsck python3 cargo openssl sbsign virt-fw-vars; do
   command -v "$tool" >/dev/null || fail "tool missing: $tool"
 done
+BB=$(bash scripts/static-busybox.sh); [ -n "$BB" ] || fail "static busybox missing"
 for f in /usr/share/OVMF/OVMF_CODE_4M.secboot.fd /usr/share/OVMF/OVMF_VARS_4M.fd; do [ -f "$f" ] || fail "firmware missing: $f"; done
 mkdir -p "${LZ_WORK:-${TMPDIR:-/tmp}}"
 W=$(mktemp -d "${LZ_WORK:-${TMPDIR:-/tmp}}/lebenszyklus.XXXXXX")
@@ -73,6 +75,8 @@ tree() { # version index
   mkdir -p "$R"/{bin,sbin,usr/bin,etc/ultar/services,etc/ultar/update-keys,data,tmp,run,root,home,var,proc,sys,dev,media,usr/lib/ultar/drivers}
   for p in $PROGRAMS; do cp "$BIN/$p" "$R/usr/bin/"; strip "$R/usr/bin/$p" 2>/dev/null || true; done
   mv "$R/usr/bin/ultar-init" "$R/sbin/"
+  # the shell of the image: the device dry run's check script needs it (TEIL=geraet)
+  cp "$BB" "$R/bin/busybox"; "$BB" --list >"$R/bin/.applets"
   for s in init.toml ids.toml bus-policy.toml; do cp "rootfs/etc/ultar/$s" "$R/etc/ultar/"; done
   cp -r rootfs/etc/ultar/trusted-keys "$R/etc/ultar/"
   cp "$W/release.ed25519" "$R/etc/ultar/update-keys/"
@@ -93,7 +97,7 @@ installer = "start"
 SERVICE
   cat >"$R/etc/ultar/services/lebenslauf.toml" <<'SERVICE'
 exec = "/usr/bin/lebenslauf"
-args = ["/media/vda-0/auftrag.txt"]
+args = ["--stick"]
 oneshot = true
 console = true
 after = ["firstboot", "updated"]
@@ -180,4 +184,6 @@ T1=$SECONDS; rc=0
 case "${TEIL:-zyklus}" in zyklus | alles) python3 tools/kern-test/lebenszyklus.py "$W" "$MK" || rc=1; echo "note  life cycle: $((SECONDS - T1)) s" ;; esac
 T1=$SECONDS
 case "${TEIL:-zyklus}" in fehler | alles) python3 tools/kern-test/installer-fehler.py "$W" "$MK" || rc=1; echo "note  faults: $((SECONDS - T1)) s" ;; esac
+T1=$SECONDS
+case "${TEIL:-zyklus}" in geraet) python3 tools/geraet-lebenszyklus/trockenlauf.py "$W" "$MK" "$BIN" || rc=1; echo "note  device dry run: $((SECONDS - T1)) s" ;; esac
 exit $rc

@@ -1,0 +1,42 @@
+# Läuft in Ultar als root (Laborkern mit `ferntest`, ultar/pruefung.sh auf der Startpartition der Zielplatte);
+# geschrieben von vorbereiten.py, das die Zeile PHASE=… davorsetzt. Nur busybox. Ergebnis auf dem Stick
+# (Partition ULTAR-PRUEF, ultar-pruef/ergebnis-<phase>.txt) und in /data/lebenslauf-protokoll/.
+BUS=/run/ultar/bus/system.sock; D=/data/lebenslauf; L=/data/lebenslauf-protokoll
+umask 022; mkdir -p $L; E=$L/$PHASE.txt; : > $E; P=
+for i in $(seq 90); do
+  for d in /media/*/ultar-pruef; do [ -f "$d/kennung" ] && P=$d; done
+  [ -n "$P" ] && break; sleep 1
+done
+sag() { echo "$*" >> $E; }
+ablegen() { sync; [ -n "$P" ] && cp $E "$P/ergebnis-$PHASE.txt"; sync; }
+[ -n "$P" ] || sag "FEHLER kein Stick"
+if [ -n "$P" ] && grep -q "^FERTIG" "$P/ergebnis-$PHASE.txt" 2>/dev/null; then exit 0; fi
+summe() { sag "SUMME $(cd $D && find . -type f | sort | while read -r f; do sha256sum "$f"; done | sha256sum | cut -c1-64) $(find $D -type f | wc -l)"; }
+upd() { uupdate "$@" --socket $BUS --lang en >> $E 2>&1; sag "ENDE $1 $?"; }
+warte() { # Text in `uupdate status`, höchstens 300 s
+  for i in $(seq 150); do
+    if uupdate status --socket $BUS --lang en 2>/dev/null | grep -qF "$1"; then sag "ERREICHT $1"; return 0; fi
+    sleep 2
+  done
+  uupdate status --socket $BUS --lang en >> $E 2>&1; sag "NICHT $1"; return 1
+}
+sag "PHASE $PHASE"; sag "SLOT $(cat /proc/ultar/boot_slot)"; sag "VERSUCH $(cat /proc/ultar/boot_trial)"
+sag "VERITY $(grep -E 'zustand|fassung' /proc/ultar/verity | tr '\n' ' ')"; sag "KERN $(cat /proc/version 2>/dev/null)"
+sag "DATEN $(cat /sys/kernel/ultar/crypt) $(cat /sys/kernel/ultar/seal | tr '\n' ' ')"
+warte "Running version:"
+case $PHASE in
+  erststart)
+    mkdir -p $D/tief/ordner
+    for n in 0 1 4095 65536 262147 1500001 33554432; do head -c $n /dev/urandom > $D/datei-$n; cp $D/datei-$n $D/tief/ordner/; done
+    sync; summe ;;
+  update) summe; upd offline "$P/n1.uup"; upd apply; upd status ;;
+  probe)
+    summe
+    for i in $(seq 150); do [ "$(cat /proc/ultar/boot_trial)" = bestaetigt ] && break; sleep 2; done
+    sag "BESTAETIGT $(cat /proc/ultar/boot_trial)"; upd status ;;
+  defekt) summe; upd offline "$P/defekt.uup"; upd apply; upd status ;;
+  rueckkehr) summe; upd status; upd history 1; upd offline "$P/n0.uup"; upd apply ;;
+  abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)" ;;
+esac
+sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"
+sag FERTIG; ablegen

@@ -67,19 +67,21 @@ class Device:
         self.name, self.n = name, 0
 
     def start(self, what, until=None, medium=None, orders=None, pin=True, cut=1.0, target=None, act=None,
-              timeout=None):
+              timeout=None, zweit=None):
         """One start; returns (serial log, True when the machine ended by itself).
         `until`: stop (cut the power) `cut` seconds after this pattern was seen; without it wait for the end.
         `medium`: installation medium on USB, first in the boot order. `orders`: lines for lebenslauf.
-        `target`: other -blockdev options of the target disk. `act`: (pattern, monitor command), once."""
+        `target`: other -blockdev options of the target disk. `act`: (pattern, monitor command), once.
+        `zweit`: a USB stick that is not started from."""
         for _ in range(4):
-            log, ended, silent = self._once(what, until, medium, orders, pin, cut, target, act, timeout or WAIT)
+            log, ended, silent = self._once(what, until, medium, orders, pin, cut, target, act, timeout or WAIT,
+                                           zweit)
             if not silent:
                 break
             print(f"note  {what}: the firmware stayed silent or reset before its boot option, started again", flush=True)
         return log, ended
 
-    def _args(self, sock, mon, medium, orders, target):
+    def _args(self, sock, mon, medium, orders, target, zweit):
         disk = target or f"driver=raw,node-name=ziel,file.driver=file,file.filename={self.disk}"
         args = ["qemu-system-x86_64", "-machine", "q35,smm=on", "-m", "1536", "-smp", os.environ.get("LZ_SMP", "2"),
                 "-cpu", "max", "-display", "none", "-vga", "none", "-no-reboot", "-serial", "stdio", "-nic", "none",
@@ -95,6 +97,9 @@ class Device:
         if medium:
             args += ["-drive", f"file={medium},if=none,id=med,format=raw",
                      "-device", "usb-storage,id=stick,bus=xh.0,drive=med,bootindex=1"]
+        if zweit:
+            args += ["-drive", f"file={zweit},if=none,id=zw,format=raw",
+                     "-device", "usb-storage,bus=xh.0,drive=zw,bootindex=3"]
         if orders is not None:
             stick = os.path.join(W, "stick.img")
             path = os.path.join(self.dir, "auftrag.txt")
@@ -104,21 +109,25 @@ class Device:
             args += ["-drive", f"file={stick},if=none,id=upd,format=raw", "-device", "virtio-blk-pci,drive=upd"]
         return args
 
-    def _once(self, what, until, medium, orders, pin, cut, target, act, timeout):
+    def _once(self, what, until, medium, orders, pin, cut, target, act, timeout, zweit):
         self.n += 1
         sw, sock = seal.swtpm(self.tpm)
         mon = os.path.join(tempfile.mkdtemp(prefix="lzmon."), "mon")  # short: a unix socket's path is limited
-        args = self._args(sock, mon, medium, orders, target)
+        args = self._args(sock, mon, medium, orders, target, zweit)
         env = dict(os.environ, ULTAR_KVM="0")  # not through the wrapper of ci.sh: KVM is chosen above
         p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=env)
         os.set_blocking(p.stdout.fileno(), False)
         log, begin, pins = b"", time.time(), 0
         stop = re.compile(until.encode()) if until else None
         ended, silent = False, False
+        raw = open(os.path.join(W, "log", f"{self.name}-{self.n:02d}.log"), "wb")
+        raw.write(f"== {what}\n".encode())
         while time.time() - begin < timeout:
             chunk = p.stdout.read(65536)
             if chunk:
                 log += chunk
+                raw.write(chunk)
+                raw.flush()
                 if pin and log.count(b"PIN: ") > pins:
                     pins += 1
                     time.sleep(0.3)
@@ -131,7 +140,9 @@ class Device:
                     act = None
                 if stop and stop.search(log):
                     time.sleep(cut)
-                    log += p.stdout.read(1 << 20) or b""
+                    rest = p.stdout.read(1 << 20) or b""
+                    log += rest
+                    raw.write(rest)
                     break
             elif p.poll() is not None:
                 ended = True
@@ -150,8 +161,7 @@ class Device:
         shutil.rmtree(os.path.dirname(mon), ignore_errors=True)
         text = re.sub(r"\x1b\[[0-9;?=]*[A-Za-z]", "", log.decode("utf-8", "replace")).replace("\r", "")
         silent = silent or (ended and not text.strip())
-        with open(os.path.join(W, "log", f"{self.name}-{self.n:02d}.log"), "w") as f:
-            f.write(f"== {what}\n{text}")
+        raw.close()
         return text, ended, silent
 
     def table(self):
@@ -263,7 +273,7 @@ def begin_life(dev):
 
 def updates(dev, want):
     """Steps 3 to 7: update, trial, floor, broken update, return, older release."""
-    log, _ = dev.start("3 update", orders=["pruefen", "update offline /media/vda-0/2.uup", "update apply", "neustart"])
+    log, _ = dev.start("3 update", orders=["pruefen", "update offline stick:2.uup", "update apply", "neustart"])
     check("3 second start: the PIN opens /data, the files are unchanged", "PIN: " in log and sums(log) == [want],
           tail(log))
     t = dev.table()
@@ -278,7 +288,7 @@ def updates(dev, want):
           and t["trial"] is None and t["b"] == 3, f"{t} {tail(log)}")
     check("4 the files are unchanged", sums(log) == [want], tail(log))
 
-    log, _ = dev.start("5 broken update", orders=["pruefen", "update offline /media/vda-0/3.uup", "update apply",
+    log, _ = dev.start("5 broken update", orders=["pruefen", "update offline stick:3.uup", "update apply",
                                                   "neustart"])
     check("5 N+1 is the ordinary start, the loader's floor rises to 2", slot(log) == "b"
           and "rollback floor raised to 2" in log, tail(log))
@@ -295,7 +305,7 @@ def updates(dev, want):
     check("6 the failed trials cost no try of the PIN (TPM dictionary counter 0)", strikes == 0, f"counter {strikes}")
 
     log, _ = dev.start("7 return", orders=["pruefen", "warten Running version: 0.8.0 (slot b)", "update history 1",
-                                           "update offline /media/vda-0/1.uup", "update apply", "neustart"])
+                                           "update offline stick:1.uup", "update apply", "neustart"])
     check("7 the device returned to N+1 by itself, history says so", slot(log) == "b"
           and "returned to the previous version" in log, tail(log))
     codes = dict(re.findall(r"LEBEN ENDE (offline|apply)[^\n]* (-?\d+)\n", log))
