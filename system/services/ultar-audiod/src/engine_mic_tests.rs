@@ -402,7 +402,7 @@ fn the_master_switch_ends_recordings_and_a_call_sends_silence() {
         ..mic_rights()
     };
     let who = [("system.voiced", mic_rights()), ("system.calld", rights)];
-    let mut r = Rig::new("switch", &who);
+    let mut r = Rig::new("master-switch", &who);
     let mut rec = r.connect("system.voiced", capture(16_000, 1)).unwrap();
     let duplex = Hello::new(Class::Call, Direction::Duplex, 48_000, 1);
     let mut call = r.connect("system.calld", duplex).unwrap();
