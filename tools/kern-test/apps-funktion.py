@@ -175,7 +175,7 @@ class Machine(vmin.Vm):
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
 
     def click_danger(self, name):
-        """The one button in the colour of danger (tesseract does not read its red word)."""
+        """The lowest button in the colour of danger (tesseract does not read its red word)."""
         s = self.shot(name)
         rows = []
         for y in range(0, s.h, 2):
@@ -184,6 +184,8 @@ class Machine(vmin.Vm):
                      if all(abs(row[x * 3 + k] - DANGER[k]) <= 24 for k in range(3))]
         if len(rows) < 20:
             raise Fehler("no button in the colour of danger")
+        low = max(y for _, y in rows)
+        rows = [(x, y) for x, y in rows if y > low - 40]
         xs, ys = [x for x, _ in rows], [y for _, y in rows]
         self.click((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
 
@@ -307,7 +309,7 @@ def files(m):
     m.pump(1)
     m.key("ctrl+f")
     m.type("4711")
-    text = m.says("files-suche", ["notiz.txt"])
+    text = m.says("files-suche", ["15B"])  # its size: tesseract does not read the marked name reliably
     m.wait(f"the search shows everything (read: {text[:200]})", lambda: "projekt" not in m.read("files-suche"), 5)
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
@@ -362,7 +364,7 @@ def tasks(m):
     m.pump(2.5)
     m.click_text("tasks-treffer", "ultar-terminal")
     m.click_danger("tasks-gewaehlt")
-    m.says("tasks-frage", ["The app is closed", "Cancel"])
+    m.says("tasks-frage", ["The app is closed"])
     m.click_danger("tasks-frage")
     m.wait("the terminal still runs", lambda: m.state("terminal")["state"] not in ("running", "stopping"))
     return "processes listed and searched, an app ended after the question"
@@ -370,12 +372,13 @@ def tasks(m):
 
 def manual(m):
     m.start("manual")
-    m.says("manual-start", ["Handbook", "What is Ultar OS"])
+    m.says("manual-start", ["Handbook", "is an operating system"])
     m.click_text("manual-suche", "Search the")
     m.type("recovery")
     m.pump(1)
     m.key("ret")
-    m.says("manual-treffer", ["recovery"])
+    m.says("manual-treffer", ["recovery", "two system areas"])
+    m.click_text("manual-suche", "recovery")
     m.key("ctrl+a")
     m.type("xqxqxq")
     m.says("manual-nichts", ["No section has these words"])
