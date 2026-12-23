@@ -240,9 +240,14 @@ fn signature_rules() {
     let p = make(20, 5, Some(dev_secret()));
     // release build: the development key is not trusted
     let keys = sign::trusted_keys(false);
+    let none = if cfg!(feature = "nur-wurzel") {
+        SignError::NoTrustedKeys
+    } else {
+        SignError::UnknownKey
+    };
     assert_eq!(
         decide(&facts(&p, false, &keys)),
-        Decision::Refused(Refusal::Sign(SignError::UnknownKey))
+        Decision::Refused(Refusal::Sign(none))
     );
     // a changed configuration under the old signature
     let mut q = Part {
@@ -507,7 +512,7 @@ fn ext4_superblock_locator() {
 fn built_in_keys() {
     let release = sign::trusted_keys(false);
     let lab = sign::trusted_keys(true);
-    assert!(!release.is_empty());
+    assert_eq!(release.is_empty(), cfg!(feature = "nur-wurzel"));
     assert_eq!(lab.len(), release.len() + 1);
     assert!(lab.contains(&sign::public_of(&dev_secret())));
     assert!(!release.contains(&sign::public_of(&dev_secret())));
