@@ -195,6 +195,13 @@ impl Hc {
         self.rings.iter_mut().find(|r| r.0 == slot && r.1 == dci).map(|r| &mut r.2)
     }
 
+    /// Whether the device in `slot` has left: its rings are dropped, or its root port shows no connection
+    /// (seen before `hotplug` could take the lock a failing transfer holds). Nothing to wait for or to reset.
+    fn gone(&mut self, slot: u32) -> bool {
+        self.ring(slot, 1).is_none()
+            || crate::devices::usb::root_port(self.index, slot).is_some_and(|p| r32(self.op + 0x400 + (p as u64 - 1) * 0x10) & 1 == 0)
+    }
+
     /// nächstes Ereignis vom Ereignisring holen
     fn next_event(&mut self) -> Option<Event> {
         let a = self.ev_base + self.ev_idx as u64 * 16;
@@ -363,7 +370,9 @@ impl Hc {
         w32(self.db + slot as u64 * 4, dci);
         let ours = |e: &Event| e.typ() == EV_TRANSFER && e.slot() == slot && e.ep() == dci && trbs.iter().any(|t| t.0 == e.param);
         let Some(e) = self.wait_for(ours, ms) else {
-            self.recover(slot, dci);
+            if !self.gone(slot) {
+                self.recover(slot, dci);
+            }
             return None;
         };
         if !matches!(e.code(), 1 | 13) {
@@ -970,12 +979,20 @@ impl UsbDisk {
     fn scsi(&mut self, hc: &mut Hc, cb: &[u8], len: usize, input: bool) -> core::result::Result<usize, String> {
         let mut last = String::new();
         for _ in 0..3 {
+            // a stick that was pulled out fails at once: each try cost its time-outs (10 s) under the
+            // controller's lock, and the installer never got to say that its medium is gone
+            if hc.gone(self.slot) {
+                return Err("Gerät abgezogen".into());
+            }
             let t0 = crate::arch::uptime_ms();
             let r = self.scsi_once(hc, cb, len, input);
             msc_stat(len, crate::arch::uptime_ms() - t0, r.is_err());
             match r {
                 Ok(n) => return Ok(n),
                 Err(e) => last = e,
+            }
+            if hc.gone(self.slot) {
+                return Err("Gerät abgezogen".into());
             }
             let _ = hc.control(self.slot, 0x21, 0xFF, 0, self.iface, 0, 0);
             hc.recover(self.slot, self.din);

@@ -88,6 +88,11 @@ pub fn present(hc: usize, port: u32) -> bool {
     DEVS.lock().iter().any(|d| d.hc == hc && d.port == p)
 }
 
+/// The root port behind which the device in `slot` of controller `hc` hangs; `None`: not registered (yet).
+pub fn root_port(hc: usize, slot: u32) -> Option<u32> {
+    DEVS.lock().iter().find(|d| d.hc == hc && d.slot == slot)?.port.split('.').next()?.parse().ok()
+}
+
 fn vars(d: &UsbDev) -> Vec<(&'static str, String)> {
     alloc::vec![
         ("DEVTYPE", String::from("usb_device")),
