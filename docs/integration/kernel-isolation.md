@@ -97,7 +97,7 @@ What is allowed, exactly (read from the code 2026-12-22, `firewall.rs`, `socket.
 | in, new | uid 833 (`ultar-mesh`) | TCP and UDP 47810, only while it listens |
 | in, new | uid 854 (`ultar-printd`) | UDP 5353, only during a search |
 | in, new | uid 850 (`ultar-sshd`) | the developer access's port, only when it is switched on |
-| in, new | any user | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on – not bound to a uid |
+| in, new | uid 852 (`ultar-verbund` v1, test disk only) | TCP 47801 and UDP 47800, only while the older device group (`/proc/ultar/verbund`) is on and only to that user's sockets (since 2026-12-23, `ultar_firewall::verbund_offen`; before, any program that held the port) |
 | in | – | ping is not answered (`ping aus`); closed ports stay silent (no reset, no ICMP) |
 | out | every process in the host's network namespace – **services included, whatever right they hold** | everything but `sperre …` (shipped: `169.254.169.254`, all protocols, since 2026-12-22 ping too) |
 | out | cell with the `network` right | internet and the configured DNS servers on port 53; no private or link-local range, not this device |

@@ -6,7 +6,7 @@
 //!   – der Port ist geöffnet (`/proc/ultar/firewall`: `offen 22`, `zu 22`; beim Start aus `/etc/ultar/firewall`),
 //!     mit `nutzer <uid>` nur für einen Socket dieses Benutzers (`socket::Sock::uid`),
 //!   – es ist die Antwort auf eine eigene Verbindung (bestehende TCP-Verbindung, UDP-Gegenstelle, an die gesendet wurde),
-//!   – es sind die Verbund-Ports und der Verbund ist AN.
+//!   – es sind die Ports des alten Verbunds, er ist AN, und der Socket gehört seinem Dienst (`VERBUND_NUTZER`).
 //! * Ausgehend ist alles erlaubt, was nicht gesperrt ist (`sperre tcp 25`, `sperre ziel 169.254.169.254`):
 //!   `connect` und `sendto` eines Programms an ein gesperrtes Ziel enden mit `EPERM`.
 //! * Ping-Antworten nur, wenn `ping an`.
@@ -18,7 +18,7 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 pub use ultar_firewall::Ziel;
 pub use ultar_firewall::{gebunden_fuer, ipv4, ICMP};
-use ultar_firewall::{Regeln, TCP, UDP};
+use ultar_firewall::Regeln;
 
 static REGELN: Mutex<Regeln> = Mutex::new(Regeln::new());
 pub static PING: AtomicBool = AtomicBool::new(false);
@@ -30,7 +30,7 @@ pub static GESPERRT: AtomicU64 = AtomicU64::new(0);
 
 /// darf ein eingehendes Paket an diesen lokalen Port? `ziel`: was es hier träfe
 pub fn eingehend_erlaubt(proto: u8, src: [u8; 4], dport: u16, ziel: Ziel) -> bool {
-    if crate::verbund::aktiv() && ((proto == UDP && dport == crate::verbund::UDP_PORT) || (proto == TCP && dport == crate::verbund::TCP_PORT)) {
+    if crate::verbund::aktiv() && ultar_firewall::verbund_offen(proto, dport, ziel) {
         return true;
     }
     if REGELN.lock().eingehend(proto, src, dport, ziel) {
@@ -86,7 +86,7 @@ pub fn befehl(z: &str) -> Result<String, String> {
 pub fn text() -> String {
     let mut s = REGELN.lock().text();
     if crate::verbund::aktiv() {
-        s += &alloc::format!("offen verbund udp {} tcp {}\n", crate::verbund::UDP_PORT, crate::verbund::TCP_PORT);
+        s += &alloc::format!("offen verbund udp {} tcp {} nutzer {}\n", crate::verbund::UDP_PORT, crate::verbund::TCP_PORT, ultar_firewall::VERBUND_NUTZER);
     }
     s += &alloc::format!("verworfen {}\ngesperrt {}\nbeschaedigt {}\n", VERWORFEN.load(Ordering::Relaxed), GESPERRT.load(Ordering::Relaxed), BESCHAEDIGT.load(Ordering::Relaxed));
     s

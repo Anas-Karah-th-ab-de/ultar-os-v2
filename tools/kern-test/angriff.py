@@ -11,6 +11,7 @@
   angriff.py absender <ziel> <iface> <port>   Datagramme mit unmöglichem Absender und Bruchstücke an einen UDP-Port
   angriff.py summen  <ziel> <iface> <tcp> <udp>  SYN und Datagramme mit richtiger, falscher und ohne Prüfsumme
   angriff.py stau    <ziel> <iface> <port>  20 Verbindungen und 10 halboffene an einen Dienst, der nie annimmt und schließt
+  angriff.py verbund <ziel>             Verbindung an TCP 47801 und Datagramme an UDP 47800 (Ports des alten Verbunds)
   angriff.py hallo   <ziel> <port>      echter Verbindungsversuch (erwartet „hallo“)
 Ausgabe als eine JSON-Zeile."""
 import json, os, random, select, socket, struct, sys, time
@@ -266,6 +267,12 @@ def stau(ziel, iface, port):
             pass
     return {"verbunden": len(cs), "zurueckgesetzt": zurueck}
 
+def verbund(ziel):
+    u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    for _ in range(3):
+        u.sendto(b"probe", (ziel, 47800)); time.sleep(0.1)
+    return hallo(ziel, 47801)
+
 def hallo(ziel, port, versuche=1):
     t = time.time(); letzt = ""
     for _ in range(versuche):
@@ -301,6 +308,6 @@ if __name__ == "__main__":
          "rstflut": lambda: rstflut(a[1], a[2], int(a[3]), int(a[4])),
          "halbfin": lambda: halbfin(a[1], a[2], int(a[3]), int(a[4])), "absender": lambda: absender(a[1], a[2], int(a[3])),
          "summen": lambda: summen(a[1], a[2], int(a[3]), int(a[4])),
-         "stau": lambda: stau(a[1], a[2], int(a[3])),
+         "verbund": lambda: verbund(a[1]), "stau": lambda: stau(a[1], a[2], int(a[3])),
          "synrst": lambda: synrst(a[1], a[2], int(a[3]), int(a[4]))}[a[0]]
     print(json.dumps(f()))

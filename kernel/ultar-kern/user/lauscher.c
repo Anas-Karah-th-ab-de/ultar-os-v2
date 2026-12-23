@@ -87,12 +87,40 @@ static void stau(int want) {
   printf("STAU-VORHER %d\nSTAU-NACHHER %d\n", before, on_port(8083)); fflush(stdout);
 }
 
-// a rule for the firewall: the file is written as a whole and applied when it is closed
-static void rule(const char *r) {
-  int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
-  if (fd < 0 || write(fd, r, strlen(r)) != (ssize_t)strlen(r)) printf("FEHLER Brandmauer: %s", r);
+// a line for a file of the kernel that takes commands
+static void order(const char *path, const char *line) {
+  int fd = open(path, O_WRONLY | O_TRUNC);
+  if (fd < 0 || write(fd, line, strlen(line)) != (ssize_t)strlen(line)) printf("FEHLER %s: %s", path, line);
   if (fd >= 0) close(fd);
 }
+
+// the ports of the older device group (UDP 47800, TCP 47801) while it is on, held by user `uid` for `secs` seconds;
+// says what arrives: "VERBUND-<uid> udp|tcp"
+static void verbund(int uid, int secs) {
+  pid_t k = fork();
+  if (k == 0) {
+    if (uid && setuid(uid)) { perror("setuid"); _exit(1); }
+    int t = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a = {AF_INET, htons(47801), {0}};
+    if (bind(t, (void *)&a, sizeof a) || listen(t, 4)) { perror("tcp 47801"); _exit(1); }
+    a.sin_port = htons(47800);
+    if (bind(u, (void *)&a, sizeof a)) { perror("udp 47800"); _exit(1); }
+    printf("VERBUND-BEREIT-%d\n", uid); fflush(stdout);
+    struct pollfd p[2] = {{t, POLLIN, 0}, {u, POLLIN, 0}};
+    for (int i = 0; i < secs * 10; i++) {
+      if (poll(p, 2, 100) <= 0) continue;
+      char b[64];
+      if (p[0].revents & POLLIN) { int c = accept(t, 0, 0); if (c >= 0) { printf("VERBUND-%d tcp\n", uid); if (write(c, "hallo\n", 6) != 6) perror("write"); close(c); } }
+      if (p[1].revents & POLLIN && recv(u, b, sizeof b, 0) >= 0) printf("VERBUND-%d udp\n", uid);
+      fflush(stdout);
+    }
+    _exit(0);
+  }
+  waitpid(k, 0, 0);
+}
+
+// a rule for the firewall: the file is written as a whole and applied when it is closed
+static void rule(const char *r) { order("/proc/ultar/firewall", r); }
 
 int main(int argc, char **argv) {
   if (argc < 3) return serve();
@@ -107,7 +135,14 @@ int main(int argc, char **argv) {
   printf("PHASE2\n"); fflush(stdout);
   pid_t s = fork();
   if (s == 0) { stau(30); _exit(0); }
-  sleep(p2);
+  // the older device group on: held by root the ports stay invisible, held by its own service (852) they are open
+  order("/proc/ultar/verbund", "an");
+  show("/proc/ultar/firewall", -1);
+  verbund(0, 14);
+  verbund(852, 14);
+  order("/proc/ultar/verbund", "aus");
+  printf("VERBUND-ENDE\n"); fflush(stdout);
+  sleep(p2 > 28 ? p2 - 28 : 0);
   show("/proc/meminfo", 2);
   show("/proc/ultar/sicherheit", -1);
   show("/proc/ultar/firewall", -1);
