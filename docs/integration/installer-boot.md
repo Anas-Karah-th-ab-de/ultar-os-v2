@@ -480,10 +480,10 @@ the laboratory's, the kernel log goes to `ultar/kernlog.txt` on `ULTAR-INSTALL`)
 kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)
 and which is therefore a mandatory argument; the run raises it for good by one. The dry run replaces disks by
 image files, the TPM by swtpm and `efibootmgr` by a log line, and installs with `ultar-install-headless`; `lsblk`,
-`/dev/tpmrm0` and `ultar-installer-ui --auto` are not covered by it. **First run on G1 (2026-12-23):** the phase
-`installieren` stopped on step 1 of the graphical installer, nothing was written; cause open. The same stick (full medium
-of `make-vmware.sh`, 9014, this spec, `encrypt = labor`) installs in QEMU from USB with a foreign NVMe first and an old or
-an installed encrypted Ultar second (swtpm). The next stick carries `ultar-fern.log` and the kernel log.
+`/dev/tpmrm0` and `ultar-installer-ui --auto` are not covered by it. **Runs on G1 (2026-12-23):** the first two
+ended in `installieren`: everything was written, but the check after it met block marks of an earlier use of the disk
+(`ultar-integritaet`, OFFEN-PLAN 7.35 i; in QEMU only with a used disk, `USED=1 installer-e2e.sh`). The third (package of
+fefe7f11e) passed `installieren` and `erststart` (6 checks each) and failed in `update` after 84 MiB of the bundle (7.35 m).
 
 ## Open
 

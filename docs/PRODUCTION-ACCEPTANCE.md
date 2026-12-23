@@ -8,7 +8,7 @@ Abschlussbericht zum Auftrag PROD-1 des Inhabers. Aufgaben und Sperren stehen in
 ## A. Gesamtstatus
 
 **`NOT PRODUCTION READY`** (Abschnitt F). Der Code ist in QEMU und unter Linux weit geprüft. Auf dem Referenzgerät ist der heutige Stand
-nicht belegt: der einzige Lauf blieb vor der Installation stehen. Einen Release-Kandidaten gibt es nicht.
+nur zum Teil belegt: Installation und erster Start bestanden, das Update vom Stick nicht (Abschnitt D). Einen Release-Kandidaten gibt es nicht.
 
 ## B. Erledigt (23.12.2026)
 
@@ -33,8 +33,7 @@ nicht belegt: der einzige Lauf blieb vor der Installation stehen. Einen Release-
 
 | Punkt | Priorität | Risiko und Auswirkung | Ursache | Abhängig von | Maßnahme |
 |---|---|---|---|---|---|
-| Installation am G1 | kritisch | kein Kunde könnte installieren | unbekannt; in QEMU nicht nachstellbar | Zugang zum Gerät | neues Medium, Protokoll auf dem Stick auswerten |
-| Update, Rückfall, Rettung am G1 | kritisch | Gerät könnte nach Update ausfallen | nie gelaufen | Installation am G1 | zwölf Phasen mit `tools/geraet-lebenszyklus/` |
+| Update, Rückfall, Rettung am G1 | kritisch | Gerät könnte nach Update ausfallen | Update brach nach 84 MiB ab, behoben (7.35 m) | neuer Lauf | zwölf Phasen mit `tools/geraet-lebenszyklus/` |
 | Release-Kandidat | kritisch | Abnahme gilt nur für ausgelieferte Dateien | kein Tag, keine Produktionssignatur | Inhaber | Tag setzen, Abnahme darauf wiederholen |
 | Lizenz | kritisch | Verstoß bei Auslieferung | AGPL-Office in eigenen Teilen, keine Projektlizenz | Inhaber, Anwalt | entscheiden: Quelltext, Lizenz kaufen oder trennen |
 | Secure Boot und TPM am G1 | hoch | Schutz der Daten nur nachgebildet belegt | am Gerät ausgeschaltet | Installation am G1 | eigener Lauf mit Wiederherstellungsplan |
@@ -61,9 +60,17 @@ Server3 und G1 sind dasselbe Gerät (Beelink GTi15 Ultra); es gibt keinen zweite
 | Abbild | Laborfassung 9014 aus 13842d1df, Stick 7df083bb0fd2a1b8…, Kern ed1b6fa46861e6ce… |
 | Schritte | Stick starten, Installation ohne Bedienung abwarten, danach Bedienung über USB-Tastatur |
 | Soll | Installation auf die Ultar-Platte, Rückkehr zu Ubuntu |
-| Ist | Lader und Installer starten, Anzeige und Tastatur gehen; die Installation begann nicht, nach „Abbrechen“ blieb der Bildschirm leer |
-| Wiederholung | keine |
+| Ist | Kern und System richtig geschrieben, die Prüfung danach scheiterte an Prüfmarken einer früheren Nutzung (7.35 i); nach „Abbrechen“ blieb der Bildschirm leer |
+| Wiederholung | zweiter Lauf (9014 aus 36d4ca06e, Stick 6168a13c08b781a9…): derselbe Fehler; Hinweis und Neustart gehen |
 | Entscheidung | **nicht bestanden** |
+
+Dritter Lauf, dasselbe Gerät, Paket 9014 aus fefe7f11e, Stick 1ee79cb5ae75ae7a…, Kern 209256d3a70bcc72…, Beginn 23.12.2026 21:35 UTC:
+
+| Phase | Ist | Entscheidung |
+|---|---|---|
+| installieren | sieben Partitionen, Slot a, `/data` verschlüsselt, Satz für das TPM; 6 Prüfungen | **bestanden** |
+| erststart | Verity geprüft, `/data` mit dem TPM geöffnet, Daten geschrieben; 6 Prüfungen | **bestanden** |
+| update | Lesefehler nach 84 MiB des Bündels: Speichergrenze des Dienstes (7.35 m); Daten unverändert, `e2fsck` nach dem Journal ohne Befund | **nicht bestanden** |
 
 Ältere Geräteläufe (0.9.8, 0.9.9, bis 21.12.) stehen in `STAND.md`; für den heutigen Stand zählen sie nicht.
 

@@ -115,7 +115,7 @@ def ohne(viele, weg):
 def unlesbar_benutzt(klar):
     """Blöcke, deren Prüfsumme nicht stimmt (lebenslauf, <klar>.unlesbar) und die einer Datei gehören. Auf einer gebrauchten
     Platte sind alle nie geschriebenen Blöcke so; freie Blöcke, Bitmaps und Inode-Tabellen (die liest e2fsck, soweit sie
-    gelten) und das Journal (Inode 8: nie benutzter Teil) zählen nicht."""
+    gelten), Sicherungen des Superblocks und das Journal (Inode 8: nie benutzter Teil) zählen nicht."""
     with open(klar + ".unlesbar") as f:
         schlecht = bereiche(f.read())
     text = subprocess.run(["dumpe2fs", klar], capture_output=True, text=True).stdout
@@ -126,7 +126,7 @@ def unlesbar_benutzt(klar):
     treffer = []
     for i in range(0, len(rest), 2000):
         aus = subprocess.run(["debugfs", "-R", "icheck " + " ".join(rest[i:i + 2000]), klar], capture_output=True, text=True).stdout
-        treffer += [z.split() for z in aus.splitlines()[1:] if not z.endswith("\t8")]
+        treffer += [z.split() for z in aus.splitlines()[1:] if not z.endswith(("\t8", "<block not found>"))]
     return len(schlecht), treffer
 
 

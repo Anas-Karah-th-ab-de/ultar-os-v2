@@ -31,8 +31,9 @@ Am Gerät lief bisher nur ein abgebrochener Installationsversuch (letzter Punkt 
 - **Store und Fremd-Apps:** Installieren, Aktualisieren, Entfernen aus dem Store mit signiertem Katalog; `.deb` mit Abhängigkeiten (2.17, 11.18).
 - **Kern ohne Konsole:** der ausgelieferte Kern hat keine Konsole und keine Startseite mehr (3.7).
 - **Dateiauswahl:** Öffnen, Speichern unter, „Ersetzen?“ mit dem echten Dateifenster und Sicherheitsrahmen (`apps-funktion.sh` Teil `auswahl`; 9.2).
-- **Gerät (G1, 23.12.2026, Laborabbild 9014 aus 13842d1df):** Lader und grafischer Installer starten, Anzeige und Tastatur gehen. Die Installation ohne
-  Bedienung griff nicht, nach „Abbrechen“ blieb ein leerer Bildschirm; auf die Platte wurde nichts geschrieben (7.35 i). Behebung in Arbeit.
+- **Gerät (G1, 23.12.2026, Laborabbild 9014 aus fefe7f11e):** Installation ohne Bedienung vom Stick (6 Prüfungen) und erster Start (6 Prüfungen: Verity,
+  `/data` mit dem TPM geöffnet, Daten geschrieben) bestanden. Zwei frühere Läufe scheiterten: die Installation war geschrieben, die Prüfung danach fand
+  Prüfmarken einer früheren Nutzung der Platte (7.35 i). Update vom Stick scheiterte nach 84 MiB (7.35 m), WLAN startete nicht (7.35 n).
 - **Helfer (Linux):** 84 Fälle mit eingeschleusten Anweisungen gegen Qwen3.6-35B, keine bestätigungspflichtige Handlung ohne Ja; ohne Cloud 0 Verbindungsversuche.
 
 ### 1.1o Zweig `doku/web-android-app`, 23.12.2026 – Webseite: Ultar als App für Android (WEB-10)
