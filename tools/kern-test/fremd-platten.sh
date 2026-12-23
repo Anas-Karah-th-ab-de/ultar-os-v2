@@ -62,9 +62,9 @@ gpt "$T/ntfs.img" "$T/ntfs.disk" windaten; gpt "$T/exfat.img" "$T/exfat.disk" st
 SH='for d in /media/vdb-2048 /media/vdc-2048; do echo "ORT $d"; ls "$d"; echo "TEXT $(cat "$d/hallo.txt")"; echo "TIEF $(cat "$d/صور/tief/datei.txt")"; echo "GROSS $(wc -c < "$d/gross.bin") $(md5sum < "$d/gross.bin")"; echo "RIESIG $(wc -c < "$d/riesig.bin") $(md5sum < "$d/riesig.bin")"; echo "ENDE $(tail -c 23 "$d/riesig.bin" | cut -c1-12)"; rm -f /tmp/x; done; echo FERTIG'
 # the same file read by a group of 64 MiB, less than a quarter of the free memory: as the update service reads a bundle off
 # a stick (device G1, 23.12.2026: it ended with a storage error after 84 MiB, the pages read were never given back). Read on from byte 547, as behind the bundle's header:
-# every read starts in a page the one before has fetched; 64 KiB at a time (smaller reads got through by short reads)
+# every read starts in a page the one before has fetched; 64 KiB at a time
 G=/sys/fs/cgroup/apps/knapp
-SH2="mkdir $G; echo 64M > $G/memory.max; for d in /media/vdb-2048 /media/vdc-2048; do echo \"KNAPP \$(/bin/busybox sh -c \"echo 0 > $G/cgroup.procs; (dd bs=547 count=1 of=/dev/null; dd bs=65536) 2>/dev/null < \$d/riesig.bin | md5sum\")\"; done; echo \"GRENZE \$(cat $G/memory.max)\"; echo FERTIG"
+SH2="mkdir $G; echo 64M > $G/memory.max; for d in /media/vdb-2048 /media/vdc-2048; do echo \"KNAPP \$(/bin/busybox sh -c \"echo 0 > $G/cgroup.procs; (dd bs=547 count=1 of=/dev/null; dd bs=65536) 2>/dev/null < \$d/riesig.bin | md5sum\")\"; done; echo \"GRENZE \$(cat $G/memory.max)\"; echo \"SPITZE \$(cat $G/memory.peak)\"; echo FERTIG"
 QARGS="-drive file=$T/ntfs.disk,if=none,id=c,format=raw -device virtio-blk-pci,drive=c -drive file=$T/exfat.disk,if=none,id=e,format=raw -device virtio-blk-pci,drive=e" \
   SMP="${SMP:-2}" WAIT="${WAIT:-400}" timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img \
   "cat /proc/mounts" "/bin/busybox sh -c '$SH'" "/bin/busybox sh -c '$SH2'" > "$LOG" 2>&1 || true
@@ -82,6 +82,10 @@ check "TEXT Hallo von exFAT" "a small file on exFAT"
 [ "$(grep -ac "ENDE ganz am ende" "$LOG")" -ge 2 ] || { echo "FAIL  the end of the 2.2 GiB file (both disks)"; fail=1; }
 check "GRENZE 67108864" "the group of 64 MiB was not made"
 [ "$(grep -ac "KNAPP $AB547" "$LOG")" -ge 2 ] || { echo "FAIL  a reader with 64 MiB does not get through the 2.2 GiB file (both disks)"; grep -a "KNAPP" "$LOG"; fail=1; }
+# and leaves the group room for what it does with the bytes: the update service filled its 96 MiB with pages read and could
+# not write any more, although the reading itself went on
+PEAK="$(grep -ao '^SPITZE [0-9]*' "$LOG" | tail -1 | cut -d' ' -f2)"
+[ "${PEAK:-67108864}" -lt 50331648 ] || { echo "FAIL  the reader fills its group of 64 MiB (peak ${PEAK:-unknown})"; fail=1; }
 if grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
 [ $fail = 0 ] && echo "FREMD-PLATTEN: ALLES OK" || { echo "--- log (end) ---"; tail -40 "$LOG"; }
 exit $fail
