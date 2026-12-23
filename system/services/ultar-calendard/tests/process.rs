@@ -1,7 +1,7 @@
 //! The real `ultar-calendard`: events per person, following who is in front.
 
 use std::time::Duration;
-use ultar_bus::messages::calendar::{Add, CalendarOutcome, Changed, Date, Day, Remove};
+use ultar_bus::messages::calendar::{Add, CalendarOutcome, Changed, Date, Day, Edit, Remove};
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{BusError, Call, Client, ErrorCode};
 use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
@@ -24,7 +24,7 @@ subscribe = ["calendar.changed"]
 
 [[rule]]
 identity = "app.calendar"
-call = ["calendar.day", "calendar.add", "calendar.remove"]
+call = ["calendar.day", "calendar.add", "calendar.edit", "calendar.remove"]
 
 [[rule]]
 identity = "app.other"
@@ -162,6 +162,19 @@ fn switch_people_and_refusals(world: &World, app: &Client, shell: &Client) {
         .events
         .len()
         == 2));
+    // changed under its id, and only by the calendar app
+    let edit = Edit {
+        id: 2,
+        event: add("نادي", 660),
+    };
+    assert!(matches!(
+        shell.call(&edit, WAIT),
+        Err(BusError::Remote(ErrorCode::PermissionDenied))
+    ));
+    let done = call(app, &edit).unwrap().outcome;
+    assert_eq!(done, CalendarOutcome::Done(2));
+    let day = call(shell, &Day { date: TODAY }).unwrap();
+    assert_eq!((day.events[1].id, day.events[1].start_minute), (2, 660));
     assert_eq!(
         call(app, &Remove { id: 1 }).unwrap().outcome,
         CalendarOutcome::Done(1)

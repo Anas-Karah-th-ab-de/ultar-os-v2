@@ -233,18 +233,24 @@ fn lines_like(d: &Document, probe: &str) -> Vec<String> {
 
 #[test]
 fn lines_end_where_uax_14_allows_it() {
-    let one = |t| doc_of(&[(t, Dir::Ltr)]);
-    assert_eq!(lines_like(&one("well-known"), "well-kn"), ["well-", "known"]);
-    let nbsp = "abcd 10\u{A0}km";
-    assert_eq!(lines_like(&one(nbsp), "abcd 10\u{A0}"), ["abcd", "10\u{A0}km"]);
+    // long enough for the narrowest view
+    const LONG: &str = "abcdefghijklmnopqrstuvwxyzabcdefghijklmnopqrstuvwxyz";
+    let one = |t: &str| doc_of(&[(t, Dir::Ltr)]);
+    let hyphen = one(&format!("{LONG}-known"));
+    let lines = lines_like(&hyphen, &format!("{LONG}ikno"));
+    assert_eq!(lines, [format!("{LONG}-").as_str(), "known"]);
+    let nbsp = one(&format!("{LONG} 10\u{A0}km"));
+    let lines = lines_like(&nbsp, &format!("{LONG}n10\u{A0}k"));
+    assert_eq!(lines, [LONG, "10\u{A0}km"]);
     // a word whose end is bold is one word: it moves to the next line as a whole
-    let mut d = one("abcd whole");
+    let mut d = one(&format!("{LONG} whole"));
     if let Block::Para(p) = &mut d.blocks[0] {
         let mut bold = p.runs[0].clone();
-        p.runs[0].text = "abcd wh".into();
+        p.runs[0].text = format!("{LONG} wh");
         bold.text = "ole".into();
         bold.bold = true;
         p.runs.push(bold);
     }
-    assert_eq!(lines_like(&d, "abcd who"), ["abcd", "whole"]);
+    let lines = lines_like(&d, &format!("{LONG}nwho"));
+    assert_eq!(lines, [LONG, "whole"]);
 }

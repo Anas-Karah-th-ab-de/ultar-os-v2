@@ -29,6 +29,16 @@ pub fn valid_date(date: Date) -> bool {
         && date.day <= days_in_month(date.year, date.month)
 }
 
+/// Whether every field of an event is in range.
+fn valid_event(e: &Add) -> bool {
+    valid_date(e.date)
+        && e.start_minute < DAY_MINUTES
+        && e.duration_minutes <= DAY_MINUTES
+        && !e.title.trim().is_empty()
+        && e.title.len() <= MAX_TITLE
+        && !e.title.chars().any(char::is_control)
+}
+
 /// One stored event.
 #[derive(Serialize, Deserialize, Clone, PartialEq, Eq, Debug)]
 pub struct Event {
@@ -82,14 +92,7 @@ impl Book {
 
     /// Adds an event (checked).
     pub fn add(&mut self, add: Add) -> CalendarOutcome {
-        let title_ok = !add.title.trim().is_empty()
-            && add.title.len() <= MAX_TITLE
-            && !add.title.chars().any(char::is_control);
-        if !valid_date(add.date)
-            || add.start_minute >= DAY_MINUTES
-            || add.duration_minutes > DAY_MINUTES
-            || !title_ok
-        {
+        if !valid_event(&add) {
             return CalendarOutcome::Invalid;
         }
         if self.events.len() >= MAX_EVENTS {
@@ -104,6 +107,24 @@ impl Book {
             title: add.title,
         });
         CalendarOutcome::Done(self.next_id)
+    }
+
+    /// Changes an event (checked); a refused change leaves it as it was.
+    pub fn edit(&mut self, id: u64, to: Add) -> CalendarOutcome {
+        if !valid_event(&to) {
+            return CalendarOutcome::Invalid;
+        }
+        let Some(event) = self.events.iter_mut().find(|e| e.id == id) else {
+            return CalendarOutcome::Unknown;
+        };
+        *event = Event {
+            id,
+            date: to.date,
+            start_minute: to.start_minute,
+            duration_minutes: to.duration_minutes,
+            title: to.title,
+        };
+        CalendarOutcome::Done(id)
     }
 
     /// Removes an event.
@@ -173,6 +194,25 @@ mod tests {
         assert_eq!(b.add(long), CalendarOutcome::Invalid);
         assert_eq!(b.remove(1), CalendarOutcome::Done(1));
         assert_eq!(b.remove(1), CalendarOutcome::Unknown);
+        assert!(b.is_valid());
+    }
+
+    #[test]
+    fn a_change_keeps_the_id_and_a_wrong_one_changes_nothing() {
+        let mut b = Book::default();
+        let (d, next) = (date(2026, 11, 24), date(2026, 11, 25));
+        b.add(add(d, 600, "a"));
+        b.add(add(d, 660, "b"));
+        let before = b.clone();
+        assert_eq!(b.edit(9, add(d, 0, "x")), CalendarOutcome::Unknown);
+        assert_eq!(b.edit(1, add(d, 1440, "x")), CalendarOutcome::Invalid);
+        assert_eq!(b.edit(1, add(d, 0, " ")), CalendarOutcome::Invalid);
+        assert_eq!(b, before);
+        // moved to the next day under the same id
+        assert_eq!(b.edit(1, add(next, 540, "c")), CalendarOutcome::Done(1));
+        assert_eq!(b.day(d).events.len(), 1);
+        let moved = &b.day(next).events[0];
+        assert_eq!((moved.id, moved.title.as_str()), (1, "c"));
         assert!(b.is_valid());
     }
 

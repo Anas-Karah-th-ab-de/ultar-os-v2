@@ -483,7 +483,7 @@ call      = ["tasks.snapshot", "tasks.services", "tasks.end", "tasks.service", "
 # The calendar app: its owner's events.
 [[rule]]
 identity  = "app.calendar"
-call      = ["calendar.day", "calendar.add", "calendar.remove"]
+call      = ["calendar.day", "calendar.add", "calendar.edit", "calendar.remove"]
 subscribe = ["calendar.changed"]
 
 # Audio service (823): offers `audio`, publishes its state. `audio.level` (the microphone's
