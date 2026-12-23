@@ -351,6 +351,7 @@ pub fn find(words: &str, areas: &Path, data: &Path, read_for: Duration) -> Resul
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 

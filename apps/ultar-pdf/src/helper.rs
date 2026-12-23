@@ -123,6 +123,7 @@ fn copy_text(doc: &PdfDoc, wanted: &str) -> Told {
 }
 
 #[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::expect_used)]
 mod tests {
     use super::*;
 
