@@ -90,11 +90,14 @@ right); whether media controls should rather stay left-to-right is the owner's c
 
 ### Why VP9, AV1 and H.265 are missing
 
-- **AV1**: `rav1d` (the Rust port of dav1d) is the candidate, but it offers a C interface (unsafe
-  calls, which this workspace forbids in apps and platform crates); the forks with a safe interface
-  are young and unreviewed. Needs: a reviewed safe wrapper, a WebM demuxer (`matroska-demuxer`), a
-  build with its assembly (nasm) in the image builders. The WebM reader exists since 2026-12-23 (`mkv.rs`).
-- **VP9**: no established decoder in Rust; the ones on crates.io are new and unreviewed.
+- **AV1**: `rav1d` (the Rust port of dav1d, BSD-2-Clause) offers a C interface (unsafe calls, which this
+  workspace forbids in apps and platform crates). The fork with a safe interface, `rav1d-safe` (0.5.7, looked at on
+  2026-12-23: `forbid(unsafe_code)`, 784 of 803 dav1d vectors), is AGPL-3.0 or commercial for what it adds: not a
+  licence this system takes. Needs: a wrapper of our own around `rav1d` in a crate where unsafe is allowed and
+  reviewed, its assembly (nasm) in the image builders, tests with the dav1d vectors and damaged files. The WebM reader
+  exists since 2026-12-23 (`mkv.rs`).
+- **VP9**: no decoder in Rust that gives pictures (`oximedia-codec` 0.1.7, looked at on 2026-12-23, only takes the stream
+  apart); the others wrap libvpx (BSD-3-Clause, C). Needs the owner's yes to a C decoder, best in a cell of its own.
 - **H.265**: no permissively licensed decoder in Rust, and the codec carries patent licences – the
   owner's decision.
 A decoder parses hostile input inside the app's cell; an unreviewed one is not put into the system.
