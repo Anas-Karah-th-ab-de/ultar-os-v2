@@ -33,8 +33,7 @@ KLASSEN = {
                 ready="/bin/tonproz warte", readyok="TONPROZ-WARTE: ALLES OK", use=[("/bin/pcmtest --output-only", "PCM: ALLES OK", 30)]),
 }
 # only with `alle` (the gate stays under 6 minutes): the code of igb is that of e1000e, a controller without DMA
-# (sdhci, ide) has only the first three faults. e1000e: in 1 of 7
-# runs (23.12.2026) no frame came back after the restart that followed dma-weg, cause open (treiber-sicherheit.md)
+# (sdhci, ide) has only the first three faults
 MEHR = ("sdhci", "ide", "igb", "e1000e")
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
 BEAT = b"zufallsquelle: runde "

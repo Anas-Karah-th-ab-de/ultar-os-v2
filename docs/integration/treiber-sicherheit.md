@@ -111,9 +111,11 @@ jedem Fall: Gerät neu gebunden und benutzt, zweiter Treiberprozess (virtio-rng)
 scheitert. Der Kern beendet deshalb den Prozess selbst, wenn die DMA-Fehler seines Geräts anhalten (`ultar_iommu::persist`:
 nicht ein einzelner Stoß; vergessen nach einer Minute Ruhe; `svcdev/pci/sturm.rs::dma_fehler`), gezählt als
 `dma-fehler-beendet:` in `/proc/ultar/pci-griffe`. Der Fehlersturm (32 je Sekunde) stoppt weiter zusätzlich den Bus-Master.
-**e1000e unstet:** in einem von sieben Läufen der Endfassung kam nach
-`dma-weg` und Neustart kein Rahmen mehr zurück, auch nicht nach weiteren Neustarts; Ursache offen (OFFEN-PLAN 7.27), die Klasse
-läuft deshalb nur mit `alle`. In der CI laufen die übrigen sieben Klassen. Vektoren, Handles, Prozesse und Fehlfreigaben waren in jeder Klasse vor und nach den sechs Neustarts gleich (Grenze für Speicher
+**e1000e „1 von 7 ohne Netz“: Ursache gefunden (23.12.2026), es war nicht die Karte.** Der Ausfall kam auch vor jedem Fehler vor.
+Der `ping` des Kerns wartete selbst an der Karte auf die Antwort; läuft gleichzeitig ein Programm auf einem anderen Kern
+(der Treiberprozess, der seine Rahmen übergibt), holte `socket::poll` die Antwort vorher ab und warf sie weg. Je nach Zeit traf es
+jede Netzkarte (RTL8139 nach „unsinn“: 14 von 21 Pings ohne Antwort, Karte in Ordnung). Seitdem bekommt jeder wartende Ping
+auch, was `socket::poll` holt (`net.rs` `overheard`). Ohne `alle` (CI) laufen acht Klassen; e1000e, igb, SDHCI und IDE nur mit `alle` (Laufzeit). Vektoren, Handles, Prozesse und Fehlfreigaben waren in jeder Klasse vor und nach den sechs Neustarts gleich (Grenze für Speicher
 192 KiB, ein Treiber hält 200 KiB bis 2 MiB). Die Obergrenze einer Absturzschleife setzt `ultar-init` (zehn kurze Läufe,
 `cargo test -p ultar-init`); im Tor läuft sie nicht. Nicht in der Tabelle: Anzeige, AC'97, Zufallsquelle (eigene Tore), E610, BE200, NPU,
 RTL8168 (QEMU hat kein Modell).
