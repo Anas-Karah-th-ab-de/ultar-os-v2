@@ -146,6 +146,16 @@ pub fn wipe(bytes: &mut [u8]) {
     }
 }
 
+/// The buffer between the file system and the disk for one read or write. Charged to the kernel, not to
+/// the process: the writer of a file may stand right below its group's `memory.max` with the file itself
+/// (the update service, 96 MiB, with a 64 MiB piece of a bundle), and a refused buffer was an `EIO` for a
+/// disk with room – no update could be downloaded on an encrypted device (life cycle test 2026-12-23,
+/// docs/integration/kernel-memory-groups.md). Bounded: the block device list is locked for the whole
+/// access, so there is one at a time, of the size of one transfer of the file system.
+fn buffer(len: usize) -> Option<Vec<u8>> {
+    crate::heap::kernel(|| crate::mem::try_vec(len))
+}
+
 impl Mapping {
     fn place(&self, lba: u64, len: usize) -> Result<u64> {
         let n = len as u64 / SECTOR;
@@ -161,7 +171,7 @@ impl Mapping {
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
             // room to read data and marks in one piece; refused memory only costs more commands
-            let mut scratch = crate::mem::try_vec(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
+            let mut scratch = buffer(ultar_integritaet::platz_lesen(lba, buf.len() as u64 / SECTOR)).unwrap_or_default();
             return integ.lesen(&mut Segment { dev: dev.as_mut(), first: self.first }, &XtsChiffre(xts), lba, buf, &mut scratch).map_err(integ_error);
         }
         let at = self.place(lba, buf.len())?;
@@ -175,7 +185,7 @@ impl Mapping {
     pub fn write(&self, bl: &mut [Box<dyn BlockDev>], lba: u64, data: &[u8]) -> Result<()> {
         if let Some(integ) = &self.integ {
             let room = ultar_integritaet::platz_schreiben(lba, data.len() as u64 / SECTOR).max(data.len());
-            let mut scratch = crate::mem::try_vec(room).or_else(|| crate::mem::try_vec(data.len())).ok_or_else(|| String::from("no memory"))?;
+            let mut scratch = buffer(room).or_else(|| buffer(data.len())).ok_or_else(|| String::from("no memory"))?;
             let dev = bl.get_mut(self.inner).ok_or_else(|| String::from("device gone"))?;
             let xts = self.xts.lock();
             let xts = xts.as_ref().ok_or_else(|| String::from("keys wiped"))?;
@@ -184,7 +194,7 @@ impl Mapping {
             return r.map_err(integ_error);
         }
         let at = self.place(lba, data.len())?;
-        let mut sealed = crate::mem::try_vec(data.len()).ok_or_else(|| String::from("no memory"))?;
+        let mut sealed = buffer(data.len()).ok_or_else(|| String::from("no memory"))?;
         sealed.copy_from_slice(data);
         {
             let xts = self.xts.lock();
