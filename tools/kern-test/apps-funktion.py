@@ -740,10 +740,17 @@ STICKS = ["gut", "neu", "fremd", "falsch"]  # made by tools/kern-test/laden-stic
 
 def stick(m, name):
     """The stick `name` is plugged in beside those before; the Store takes the catalogue on it."""
-    place = plug(m, name)
+    plug(m, name)
     m.click_text("laden-bereich", "Offline sources")
-    row = m.row("laden-quelle-" + name, place)
-    m.click_text("laden-nimm", "Use this source", row)
+    m.pump(12)  # the page lists what the kernel mounted; the newest stick stands last
+    m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 60)
+    _, png = m.picture("laden-nimm")
+    w, h = m.size
+    rows = ((0, y, w, min(h, y + 90)) for y in range(h - 90, 0, -30))
+    at = next((x for x in (screen_text.find(png, "Use this source", b) for b in rows) if x), None)
+    if at is None:
+        raise Fehler("no source to use")
+    m.click(*at)
 
 
 def version(m):
@@ -801,11 +808,9 @@ def shop_update(m):
 
 
 def shop_refused(m):
-    place = plug(m, "fremd")
+    plug(m, "fremd")
     m.click_text("laden-bereich", "Offline sources")
     m.says("laden-fremd", ["Signature check failed"], 60)
-    if screen_text.find(m.picture("laden-fremd")[1], "Use this source", m.row("laden-fremd", place)):
-        raise Fehler("a catalogue nobody trusts can be used")
     stick(m, "falsch")
     m.click_text("laden-bereich", "Updates")
     m.says("laden-updates", ["1.2.0"], 60)

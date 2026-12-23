@@ -136,3 +136,22 @@ fn the_stores_own_packages_are_a_line_of_the_free_list_in_every_language() {
         assert_eq!(cmds, [free]);
     }
 }
+
+/// The board's four cards in a row need the board's width: in the window a 1280-point screen opens
+/// (some 770 points) four left "…" of every name.
+#[test]
+fn a_card_keeps_room_for_the_name_in_a_narrower_window() {
+    let open = |s: &Scene| -> Vec<ultar_ui::Rect> {
+        let nodes = s.hits.nodes_for_id("store.open");
+        nodes.iter().filter_map(|n| s.ui.rect(*n)).collect()
+    };
+    for (width, in_a_row) in [(1280.0, 4), (1000.0, 3), (770.0, 2)] {
+        let size = ultar_ui::Size::new(width, 700.0);
+        let s = Scene::new(common::ready_store(), Lang::En, common::dark(), size);
+        let cards = open(&s);
+        let first = cards.first().expect("cards");
+        let row = cards.iter().filter(|r| (r.y - first.y).abs() < 1.0);
+        assert_eq!(row.count(), in_a_row, "{width}");
+        assert!(first.w >= 190.0, "{width}: {}", first.w);
+    }
+}

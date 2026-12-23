@@ -234,7 +234,12 @@ fn event_loop(
     auto: &mut AutoUpdate,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut dirty = true;
+    let mut shape = view::shape(win.ui_mut());
     loop {
+        let now = view::shape(win.ui_mut());
+        if std::mem::replace(&mut shape, now) != now {
+            dirty = true;
+        }
         while let Ok(ev) = wires.event_rx.try_recv() {
             wires.send(store.event(ev));
             dirty = true;

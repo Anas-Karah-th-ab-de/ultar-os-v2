@@ -250,6 +250,21 @@ pub fn is_compact(ui: &Ui) -> bool {
     ui.size_class() == ultar_ui::tokens::SizeClass::Compact
 }
 
+/// Columns of the card grid: the board's four in a window as wide as the board; fewer in a
+/// narrower one, where four left room for "…" instead of an app's name.
+pub(crate) fn grid_columns(ui: &Ui) -> usize {
+    // beside the cards: the sidebar and the page's edges
+    const BESIDE: f32 = 240.0;
+    const CARD: f32 = 250.0;
+    let fits = ((ui.size().w - BESIDE) / CARD).floor();
+    [2.0, 3.0, 4.0].iter().filter(|n| fits >= **n).count() + 1
+}
+
+/// What the tree was built for: a window that changes it is built anew.
+pub fn shape(ui: &Ui) -> (ultar_ui::tokens::SizeClass, usize) {
+    (ui.size_class(), grid_columns(ui))
+}
+
 /// The em-dash every board uses for "value comes at run time".
 pub(crate) const DASH: &str = "—";
 
