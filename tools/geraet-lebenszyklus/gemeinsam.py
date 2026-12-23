@@ -326,15 +326,35 @@ def slottabelle(pfad):
     return beste
 
 
+def eigene_eintraege(text):
+    """(ganze Startreihenfolge, davon die nicht von der Firmware angelegten) aus `efibootmgr -v`. Die Firmware (AMI) hängt an
+    ihre automatischen Einträge die Kennung 0000424f; sie kommen und gehen mit jeder startbaren Partition."""
+    folge = re.search(r"^BootOrder: (\S+)", text, re.M).group(1)
+    auto = set(re.findall(r"^Boot([0-9A-F]{4})\*? .*0000424f$", text, re.M))
+    return folge, ",".join(e for e in folge.split(",") if e not in auto)
+
+
+def pruefe_startfolge(z, text):
+    """Ubuntu zuerst, von Hand gesetzte Einträge unverändert; nur Einträge der Firmware dürfen dazukommen oder fehlen."""
+    folge, eigene = eigene_eintraege(text)
+    if "eigene" in z:
+        soll = z["eigene"]
+    else:  # Lauf von vor dieser Prüfung: was fehlt, lässt sich nicht mehr einordnen, also gilt es als von Hand gesetzt
+        firmware = set(folge.split(",")) - set(eigene.split(","))
+        soll = ",".join(e for e in z["bootorder"].split(",") if e not in firmware)
+    if folge.split(",")[0] != z["bootorder"].split(",")[0] or eigene != soll:
+        raise Abbruch(f"BootOrder ist {folge} (eigene Einträge {eigene}), am Anfang war sie {z['bootorder']} (eigene {soll})")
+    z["eigene"] = soll
+    return folge
+
+
 def eintrag_setzen(z, pfad, nummer):
     """Einmaliger Start (BootNext) der Partition `nummer` von `pfad`; die Startreihenfolge bleibt, Ubuntu zuerst."""
     if TROCKEN:
         protokoll(f"TROCKEN BootNext -> {os.path.basename(pfad)} Partition {nummer}")
         return
     eintrag_loeschen()
-    folge = re.search(r"^BootOrder: (\S+)", lauf("efibootmgr"), re.M).group(1)
-    if folge != z["bootorder"]:
-        raise Abbruch(f"BootOrder ist {folge}, am Anfang war sie {z['bootorder']}")
+    folge = pruefe_startfolge(z, lauf("efibootmgr", "-v"))
     lauf("efibootmgr", "-q", "-c", "-d", pfad, "-p", str(nummer), "-L", EINTRAG, "-l", "\\EFI\\BOOT\\BOOTX64.EFI")
     lauf("efibootmgr", "-q", "-o", folge)
     text = lauf("efibootmgr")

@@ -474,7 +474,7 @@ server) makes two sticks and the update bundles from one laboratory medium; `vor
 PHASE` run on the machine under Ubuntu as root, in the fixed order of twelve phases. Before every write a guard stops the
 run unless the target has exactly the approved serial number, is a fixed NVMe disk with only Ultar partitions, nothing
 of it is mounted, the running system lies on the Ubuntu disk alone and that disk's partition table is unchanged; the
-Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends in
+Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays (Ubuntu first, entries set by hand unchanged; entries the firmware makes itself, marked `0000424f`, may come and go); every start ends in
 order when its check script is done, else after a limit by itself (`ferntest`, a cold restart) – since 2026-12-23 also the installing and repairing stick (20 min; its own start kernel is
 the laboratory's, the kernel log goes to `ultar/kernlog.txt` on `ULTAR-INSTALL`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
 kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)

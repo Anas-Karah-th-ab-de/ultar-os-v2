@@ -78,7 +78,7 @@ def pruefen(a):
     z["ubuntu_gpt"] = g.anfang(g.platte(a.ubuntu)[0])
     if not g.TROCKEN:
         text = g.lauf("efibootmgr")
-        z["bootorder"] = re.search(r"^BootOrder: (\S+)", text, re.M).group(1)
+        z["bootorder"], z["eigene"] = g.eigene_eintraege(g.lauf("efibootmgr", "-v"))
         if z["bootorder"].split(",")[0] != re.search(r"^BootCurrent: (\S+)", text, re.M).group(1):
             raise Abbruch("Ubuntu (der laufende Eintrag) steht nicht an erster Stelle der BootOrder")
     protokoll(f"LAUF angelegt: Paket {p['fassung']} aus {p['commit']}, Kern {p['sha256']['kern-n.efi'][:16]}…, "

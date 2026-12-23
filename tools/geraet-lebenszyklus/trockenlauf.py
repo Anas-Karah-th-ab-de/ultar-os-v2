@@ -125,6 +125,30 @@ def waechter_faelle(dev, stick, ubuntu, paket):
     return vorher[ubuntu]
 
 
+def startfolge_faelle():
+    """Einträge der Firmware dürfen kommen und gehen (G1, 23.12.2026: „UEFI OS“ nach der Installation), alle anderen nicht."""
+    sys.path.insert(0, HIER)
+    import gemeinsam
+
+    def text(folge):
+        return (f"BootCurrent: 0003\nBootOrder: {folge}\nBoot0002* andere\tHD(1)/a.efi\nBoot0003* Ubuntu\tHD(1)/shimx64.efi\n"
+                "      dp: 04 01\nBoot0098* UEFI: USB\tUSB(1,0)0000424f\n    data: 00 00 42 4f\n"
+                "Boot009B* UEFI OS\tHD(1)/BOOTX64.EFI0000424f\n")
+    anfang = {"bootorder": "0003,0098", "eigene": "0003"}
+    faelle = [("neuer Eintrag der Firmware", anfang, "0003,009B,0098", True), ("Eintrag der Firmware weg", anfang, "0003", True),
+              ("Lauf ohne Angabe, alles noch da", {"bootorder": "0003,0098"}, "0003,009B,0098", True),
+              ("Lauf ohne Angabe, einer fehlt", {"bootorder": "0003,0098"}, "0003", False),
+              ("Firmware vor Ubuntu", anfang, "009B,0003", False), ("fremder Eintrag dazu", anfang, "0003,0002,0098", False),
+              ("Ubuntu fehlt", anfang, "0098", False),
+              ("eigener Eintrag weg", {"bootorder": "0003,0002", "eigene": "0003,0002"}, "0003", False)]
+    for name, z, folge, gut in faelle:
+        try:
+            ist = gemeinsam.pruefe_startfolge(dict(z), text(folge)) == folge
+        except gemeinsam.Abbruch:
+            ist = False
+        check(f"Startreihenfolge: {name} -> {'weiter' if gut else 'Abbruch'}", ist == gut)
+
+
 def ablauf(dev, stick):
     start = {"installieren": r"\[install-headless\] (installed|failed)[^\n]*\n",
              "reparieren": r"\[install-headless\] (repaired|failed)[^\n]*\n"}
@@ -177,6 +201,7 @@ def main():
     with open(stick, "wb") as f:
         f.truncate(os.path.getsize(os.path.join(paket, "stick-n.img")) + (64 << 20))
     gpt(ubuntu, 256, "EFI System", "ubuntu")
+    startfolge_faelle()
     ubuntu_vorher = waechter_faelle(dev, stick, ubuntu, paket)
     if all(lz.sb.RESULTS):
         check("der ganze Ablauf mit den Skripten des Geräts", ablauf(dev, stick))
