@@ -100,6 +100,14 @@ password line is blackened), and only the first start's lines tell why. Never a 
 `fern-stick.sh log <stick>`; `auswerten.py` copies it. Test: `FEHLT=1 G1=1 FERN=1 tools/kern-test/installer-e2e.sh`
 (CI job `installer`).
 
+**Medium below the rollback floor** (since 2026-12-23): the loader would refuse the installed kernel, after the disk had
+been erased. The medium's kernel reads the floor in force with the loader's own rules (`ultar_loader::{floor, anchor,
+tpm}`: UEFI variable and TPM, nothing is written) before ExitBootServices and shows it at `/sys/kernel/ultar/floor`; the
+installer compares it with the version in the medium's slot kernel while planning (`engine/floor.rs`) – installing,
+repairing and the remote path alike: `installer.repair.older`, no confirmation possible. No floor or no version on
+the medium: as before; nor does it stop when the loader's floor is unreadable. Test: `UNTER=1 FERN=1`
+`tools/kern-test/installer-e2e.sh` (not in CI), `tests/repair.rs`.
+
 **Leaving the installer**: the medium's session holds nothing but the installer, so "Cancel installation" restarts the
 machine (`init.power`), closing the window asks the same question, and Ctrl+Alt+Del restarts in order from PID 1
 (`ultar-init` `cad.rs`, only in the profile `installer`; also while the disk is being written – the target is then

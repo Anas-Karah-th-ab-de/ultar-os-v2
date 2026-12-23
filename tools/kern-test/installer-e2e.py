@@ -28,194 +28,13 @@ does not check the TPM sealing.
 FEHLT=1 with FERN: the spec cannot be carried out (installer-e2e.sh) – the reason, the log on the medium and the two
 ways out (Ctrl+Alt+Del, Cancel) are checked instead of an installation.
 ABSTURZ=1 with FERN: the installer is killed while it writes (service absturz of the test tree) – it opens again and
-cancelling says that the target is partly written."""
-import os, re, select, shutil, socket, subprocess, sys, tempfile, time
+cancelling says that the target is partly written.
+UNTER=1 with FERN: the TPM's rollback floor is 2, the medium's version 1 – refused before writing, remotely and on the
+disk step."""
+import os, re, shutil, sys, tempfile, time
 
-from hid_kombi import Kombi
-
-CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
-VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
-WAIT = float(os.environ.get("WAIT", "900"))
-# Values the first start stores from the installer defaults (language, 2x keyboard, 2x time zone,
-# 2x accessibility, device name, chosen components: firstboot_settings.rs)
-SETTINGS_STORED = 9
-USER = os.environ.get("USER_NAME", "anas")
-# G1=1 with FERN: disks and spec of the device check (tools/geraet-lebenszyklus) - installer-e2e.sh
-G1 = os.environ.get("G1") == "1"
-FULL = "Anas Kara"
-# the password of this run (installer-e2e.sh makes one); run alone: one of its own
-PASSWORD = os.environ.get("INSTALL_PW") or "k" + os.urandom(6).hex() + "-Zx"
-# the PC's public SSH key typed on the account step; the first start puts it into the developer access
-SSH_KEY = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pc"
-# the device chip's PIN typed on the encryption step (VS-1)
-PIN = "482915"
-# The kernel polls the USB keyboard (no interrupts): a key is held long enough to be seen down and up.
-HOLD_MS = int(os.environ.get("HOLD_MS", "300"))
-# Pause after each typed character: under TCG one frame of the installer takes long, and the kernel polls the
-# keyboard (no interrupts) - characters typed faster than the frames are lost (open point, installer-boot.md).
-TYPE_GAP = float(os.environ.get("TYPE_GAP", "2.5"))
-# whole lines only: a line read half ("next=of") is not a report yet
-REPORT = re.compile(rb"\[installer-ui\] step=(\w+) focus=(\S+) next=(\S+)\r?\n")
-
-
-class Vm:
-    def __init__(self, disks, log, tpm=None, kombi=False):
-        self.dir = tempfile.mkdtemp(prefix="ultar-inst-e2e-")
-        self.mon = os.path.join(self.dir, "monitor")
-        self.swtpm = None
-        shutil.copy(VARS, os.path.join(self.dir, "vars.fd"))
-        args = ["qemu-system-x86_64", "-machine", "q35", "-accel", "tcg", "-cpu", "max",
-                "-m", os.environ.get("MEM", "1024"), "-smp", os.environ.get("SMP", "2"),
-                "-display", "none", "-no-reboot", "-vga", "std",
-                "-drive", f"if=pflash,format=raw,readonly=on,file={CODE}",
-                "-drive", f"if=pflash,format=raw,file={self.dir}/vars.fd",
-                "-netdev", "user,id=n", "-device", "e1000e,netdev=n",
-                # keys through the i8042 (PS/2) keyboard, which a VMware machine has too; the USB keyboard path
-                # loses keys typed through the monitor (open point in docs/integration/installer-boot.md)
-                "-device", "qemu-xhci,id=xh", "-device", "usb-tablet,bus=xh.0",
-                "-monitor", f"unix:{self.mon},server,nowait", "-serial", "stdio"]
-        self.kombi = Kombi(os.path.join(self.dir, "kombi.sock")) if kombi else None
-        if kombi:
-            args += self.kombi.args("xh.0")
-        if tpm:
-            # a TPM 2.0 (swtpm) whose state `tpm` outlives this start, as the chip of a device
-            os.makedirs(tpm, exist_ok=True)
-            sock = os.path.join(self.dir, "tpm.sock")
-            self.swtpm = subprocess.Popen(["swtpm", "socket", "--tpm2", "--tpmstate", f"dir={tpm}", "--ctrl",
-                                           f"type=unixio,path={sock}", "--flags", "startup-clear", "--terminate"],
-                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-            for _ in range(300):
-                if os.path.exists(sock):
-                    break
-                time.sleep(0.1)
-            args += ["-chardev", f"socket,id=chrtpm,path={sock}", "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-                     "-device", "tpm-tis,tpmdev=tpm0"]
-        for i, (path, controller) in enumerate(disks):
-            args += ["-drive", f"file={path},if=none,id=d{i},format=raw"]
-            args += ["-device", {"nvme": f"nvme,serial=ultar{i},drive=d{i}", "ahci": f"ide-hd,bus=ide.{i},drive=d{i}",
-                                 "usb": f"usb-storage,bus=xh.0,drive=d{i},bootindex=0"}[controller]]
-        self.p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-        self.buf = b""
-        self.log = open(log, "wb")
-        self.sock = None
-
-    def pump(self, timeout):
-        """Reads output for at most `timeout` seconds; False when QEMU ended."""
-        ready, _, _ = select.select([self.p.stdout], [], [], timeout)
-        if ready:
-            data = os.read(self.p.stdout.fileno(), 65536)
-            if not data:
-                return False
-            self.buf += data
-            self.log.write(data)
-            self.log.flush()
-        return self.p.poll() is None or bool(ready)
-
-    def rest(self, seconds):
-        """Reads output for the whole time (`pump` returns with the first output: keys sent after
-        it would overlap the one still held)."""
-        end = time.time() + seconds
-        while time.time() < end and self.pump(max(0.01, end - time.time())):
-            pass
-
-    def wait_for(self, pattern, timeout, start=0):
-        end = time.time() + timeout
-        while time.time() < end:
-            m = pattern.search(self.buf, start)
-            if m:
-                return m
-            if not self.pump(0.2):
-                return pattern.search(self.buf, start)
-        return None
-
-    def monitor(self, command):
-        if self.sock is None:
-            for _ in range(50):
-                try:
-                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-                    s.connect(self.mon)
-                    break
-                except OSError:
-                    time.sleep(0.2)
-            s.settimeout(5)
-            self.sock = s
-            time.sleep(0.3)
-            try:
-                s.recv(65536)
-            except OSError:
-                pass
-        self.sock.sendall(command.encode() + b"\n")
-        time.sleep(0.15)
-        try:
-            self.sock.recv(65536)
-        except OSError:
-            pass
-
-    def end(self):
-        if self.kombi:
-            self.kombi.close()
-        if self.sock:
-            self.sock.close()
-        if self.p.poll() is None:
-            self.p.kill()
-        self.p.wait()
-        if self.swtpm:
-            if self.swtpm.poll() is None:
-                self.swtpm.kill()
-            self.swtpm.wait()
-        self.log.close()
-        shutil.rmtree(self.dir, ignore_errors=True)
-
-
-def last_report(vm):
-    found = list(REPORT.finditer(vm.buf))
-    if not found:
-        return None
-    m = found[-1]
-    return m.group(1).decode(), m.group(2).decode(), m.group(3).decode(), len(found)
-
-
-KEYS = {" ": "spc", "-": "minus", ".": "dot", "_": "shift-minus"}
-
-
-def keyname(c):
-    if c.isdigit() or ("a" <= c <= "z"):
-        return c
-    if "A" <= c <= "Z":
-        return "shift-" + c.lower()
-    return KEYS[c]
-
-
-class Driver:
-    def __init__(self, vm):
-        self.vm = vm
-
-    def press(self, key, settle=1.5):
-        """Sends a key and waits until the installer reported something new (or `settle` passed)."""
-        before = len(REPORT.findall(self.vm.buf))
-        self.vm.monitor(f"sendkey {key} {HOLD_MS}")
-        end = time.time() + settle
-        while time.time() < end:
-            if len(REPORT.findall(self.vm.buf)) > before:
-                # a burst of reports can follow one key: let it finish
-                self.vm.pump(0.3)
-                return
-            self.vm.pump(0.1)
-
-    def focus(self, want, guard=120):
-        for _ in range(guard):
-            r = last_report(self.vm)
-            if r and r[1] == want:
-                return True
-            self.press("tab")
-        r = last_report(self.vm)
-        return bool(r and r[1] == want)
-
-    def type(self, text):
-        for c in text:
-            self.vm.monitor(f"sendkey {keyname(c)} {HOLD_MS}")
-            self.vm.rest(TYPE_GAP)
-        self.vm.rest(1.0)
+from installer_fern import below_floor, crashed, refused
+from installer_vm import Driver, FULL, G1, HOLD_MS, PASSWORD, PIN, REPORT, SETTINGS_STORED, SSH_KEY, TYPE_GAP, USER, Vm, WAIT, fern_log, last_report, sha
 
 
 def install(medium, target, prefix, tpm):
@@ -360,127 +179,6 @@ def remote(medium, target, other, prefix, tpm):
     return spec_left(medium)
 
 
-def fern_log(medium):
-    """ultar-fern.log on the medium's first partition, without the spaces it is filled up with."""
-    first = 0
-    with open(medium, "rb") as f:
-        f.seek(1024)
-        first = int.from_bytes(f.read(128)[32:40], "little")
-    r = subprocess.run(["mtype", "-i", f"{medium}@@{first * 512}", "::/ultar-fern.log"], capture_output=True)
-    return "\n".join(x.rstrip() for x in r.stdout.decode(errors="replace").splitlines() if x.strip()) + "\n"
-
-
-def ends_in_order(vm, mark):
-    """The machine restarts through the service manager (QEMU: -no-reboot)."""
-    end = time.time() + WAIT
-    while time.time() < end and vm.p.poll() is None:
-        vm.pump(0.5)
-    if vm.p.poll() is None:
-        return "the machine did not restart"
-    while vm.pump(0.1):
-        pass
-    return None if re.search(rb"halt Reboot", vm.buf[mark:]) else "no ordered restart"
-
-
-def click_cancel(vm):
-    """Moves the relative mouse into the lower right corner of the 1280x800 screen, up to the footer of the installer's
-    window (768x496 in the middle: 32 above its lower edge) and left along it, clicking, until the dialog is open
-    (Arabic: the steps are on the right, Cancel is the first button left of them)."""
-    for _ in range(24):
-        vm.kombi.mouse(127, 127)
-    for _ in range(46):
-        vm.kombi.mouse(0, -4)
-    for _ in range(120):
-        for _ in range(2):
-            vm.kombi.mouse(-5, 0)
-        vm.kombi.mouse(0, 0, 1)
-        vm.kombi.mouse(0, 0, 0)
-        vm.rest(0.7)
-        if last_report(vm)[1].startswith("Cancel"):
-            vm.rest(1)
-            return last_report(vm)[1] in ("CancelNo", "CancelYes")
-    return False
-
-
-def cancel_by_kombi(vm):
-    """Cancel with mouse and keys of the combined device (one interface, report ids): click it, then Tab, Enter."""
-    if not click_cancel(vm):
-        return "the mouse of the combined device does not reach Cancel"
-    for _ in range(6):
-        if last_report(vm)[1] == "CancelYes":
-            vm.kombi.key([0x28])  # Enter
-            return None
-        vm.kombi.key([0x2B])  # Tab
-        vm.rest(1)
-    return "the keys of the combined device do not reach the dialog's Cancel"
-
-
-def crashed(medium, target, other, prefix, tpm):
-    """ABSTURZ: killed while writing, started again, cancelled."""
-    before = sha(other)
-    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")]
-    vm = Vm(disks, prefix + "-install.log", tpm, kombi=True)
-    try:
-        killed = vm.wait_for(re.compile(rb"\[absturz\] killed"), WAIT)
-        if not killed or not re.search(rb"remote: writing\r?\n", vm.buf):
-            return "the installer was not killed while writing"
-        if re.search(rb"remote: installed", vm.buf):
-            return "the installation was finished before the kill"
-        if not vm.wait_for(REPORT, WAIT, killed.end()):
-            return "the installer did not open again after the crash"
-        vm.rest(3)
-        mark = len(vm.buf)
-        err = cancel_by_kombi(vm) or ends_in_order(vm, mark)
-        if err:
-            return err
-        said = re.search(rb"\[installer-ui\] cancelled \(([^)]*)\)", vm.buf[mark:])
-        if not said or said.group(1) != b"the target disk is partly written":
-            return f"cancelled after a crash while writing, but it says: {said and said.group(1)}"
-    finally:
-        vm.end()
-    return None if sha(other) == before else "the other disk was changed"
-
-
-def refused(medium, target, other, prefix, tpm):
-    """FEHLT: nothing is installed, the person learns why and gets out of the installer twice."""
-    before = sha(other), sha(target)
-    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")] if G1 else [(medium, "ahci"), (target, "nvme"), (other, "nvme")]
-    for log, reason, way in (("install", "no offered disk holds", "Ctrl+Alt+Del"), ("again", "password missing", "Cancel")):
-        vm = Vm(disks, f"{prefix}-{log}.log", tpm, kombi=way == "Cancel")
-        d = Driver(vm)
-        try:
-            failed = vm.wait_for(re.compile(rb"\[installer-ui\] remote: failed: ([^\n]*)\n"), WAIT)
-            if not failed or reason.encode() not in failed.group(1):
-                return f"{way}: not the expected reason: {failed and failed.group(1)}"
-            if not vm.wait_for(REPORT, WAIT):
-                return "the graphical installer did not open after the failure"
-            vm.rest(5)
-            vm.monitor(f"screendump {prefix}-{log}.ppm")
-            mark = len(vm.buf)
-            if way == "Cancel":
-                err = cancel_by_kombi(vm)
-                if err:
-                    return err
-            else:
-                vm.monitor(f"sendkey ctrl-alt-delete {HOLD_MS}")
-            err = ends_in_order(vm, mark)
-            if err:
-                return f"{way}: {err}"
-            if way == "Cancel" and b"cancelled (nothing written)" not in vm.buf[mark:]:
-                return "cancelled without writing, but it does not say so"
-        finally:
-            vm.end()
-        text = fern_log(medium)
-        if reason not in text:
-            return f"ultar-fern.log does not give the reason ({reason}): {text[-300:]!r}"
-    if text.count("--- start") != 2:
-        return "ultar-fern.log does not hold both starts"
-    if (sha(other), sha(target)) != before:
-        return "a disk was changed"
-    with open(medium, "rb") as f:
-        return "the password of the spec is still on the medium (N-16)" if PASSWORD.encode() in f.read() else None
-
-
 def spec_left(medium):
     """Register N-16: the password of the spec is gone from the medium (anywhere on it), its line is a comment of the
     same length and the rest of the spec is still there. The value is never printed."""
@@ -492,15 +190,6 @@ def spec_left(medium):
     if at < 0 or b"\n#" + b" " * (len("password = " + PASSWORD) - 1) + b"\n" not in data[at:at + 512]:
         return "the spec on the medium was not blackened in place (N-16)"
     return None
-
-
-def sha(path):
-    import hashlib
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for block in iter(lambda: f.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
 
 
 def first_start(target, prefix, tpm):
@@ -553,6 +242,11 @@ def main():
         err = crashed(medium, target, fern, prefix, tpm)
         print(f"INSTALLER-E2E: FEHLER ({err})" if err else f"INSTALLER-E2E: OK (killed while writing: started again, Cancel "
               f"says the target is partly written, {time.time() - t0:.0f} s)")
+        return 1 if err else 0
+    if fern and os.environ.get("UNTER") == "1":
+        err = below_floor(medium, target, fern, prefix, tpm)
+        print(f"INSTALLER-E2E: FEHLER ({err})" if err else f"INSTALLER-E2E: OK (medium below the rollback floor refused remotely "
+              f"and on the disk step, disks unchanged, {time.time() - t0:.0f} s)")
         return 1 if err else 0
     if fern and os.environ.get("FEHLT") == "1":
         err = refused(medium, target, fern, prefix, tpm)

@@ -13,10 +13,10 @@ use ultar_loader::rescue;
 
 /// Vendor GUID of the loader's variables (`UltarKernelFloor`, `UltarRescueFloor`).
 pub const VENDOR: Guid = Guid(
-    0x62e253e5,
-    0x4fb7,
-    0x4346,
-    [0x9a, 0x54, 0x50, 0xa1, 0x50, 0x0e, 0x19, 0xd2],
+    floor::VENDOR.0,
+    floor::VENDOR.1,
+    floor::VENDOR.2,
+    floor::VENDOR.3,
 );
 
 const RT_GET_VARIABLE: usize = 6;

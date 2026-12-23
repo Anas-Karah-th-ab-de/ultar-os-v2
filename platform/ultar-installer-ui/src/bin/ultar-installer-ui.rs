@@ -428,6 +428,9 @@ fn from_spec(
         Ok(n) => format!("password line(s) overwritten on the medium: {n}"),
         Err(e) => format!("password not overwritten on the medium: {}", e.kind()),
     });
+    if let Some(floor) = ultar_installer_ui::engine::floor::machine() {
+        hear(format!("rollback floor of this machine: {floor}"));
+    }
     if let Some(spec) = RepairSpec::parse(&text) {
         let spec = spec.map_err(|e| format!("spec: {e}"))?;
         let parts = headless_repair::run(&spec, source, disks, hear)?;

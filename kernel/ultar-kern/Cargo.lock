@@ -591,6 +591,7 @@ dependencies = [
  "ultar-iommu",
  "ultar-iwl",
  "ultar-iwl-pcie",
+ "ultar-loader",
  "ultar-lvm",
  "ultar-ntfs",
  "ultar-ringe",
@@ -604,6 +605,16 @@ dependencies = [
  "ultar-zeiger",
  "ultar-zufall",
  "xts-mode",
+]
+
+[[package]]
+name = "ultar-loader"
+version = "0.9.8"
+dependencies = [
+ "sha2",
+ "ultar-brand",
+ "ultar-slots",
+ "ultar-verity",
 ]
 
 [[package]]

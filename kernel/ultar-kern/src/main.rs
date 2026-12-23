@@ -213,7 +213,7 @@ pub extern "efiapi" fn efi_main(image: efi::Handle, st: *mut efi::SystemTable) -
     unsafe { efi::print(st, concat!(ultar_brand::product!(), " ...\n")) };
     // Installationsmedium neben einer installierten Platte: die Installation startet; Taste S in 3 s startet die installierte Platte
     // SAFETY: firmware phase; `image`/`st` are what the firmware passed.
-    unsafe { efi::kettenstart(image, st) };
+    unsafe { efi::medium(image, st) };
     // the firmware's memory attributes table (W^X of its runtime code), while its memory is still its own
     // SAFETY: firmware phase; `st` is what the firmware passed.
     unsafe { paging::wx::firmware::read_mat(st) };

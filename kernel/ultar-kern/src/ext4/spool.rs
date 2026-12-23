@@ -207,7 +207,7 @@ impl Ext4 {
             Ok(())
         })?;
         // the bytes behind the new end in its last block: zero for whoever maps it
-        if len % self.bs != 0 {
+        if !len.is_multiple_of(self.bs) {
             let sp = Spool { ino, runs: kept, blocks: keep, kept: 0, old_size: 0, tail: None };
             let zeros = alloc::vec![0u8; (self.bs - len % self.bs) as usize];
             self.spool_overwrite(&sp, len, &zeros)?;

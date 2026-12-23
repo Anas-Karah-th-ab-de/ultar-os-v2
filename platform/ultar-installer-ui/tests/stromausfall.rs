@@ -297,7 +297,7 @@ fn a_repair_cut_off_leaves_no_slot_to_start() {
     let dir = scratch("strom-reparatur");
     let src = medium(&dir);
     let tgt = installed(&dir, &src, 300 * MIB);
-    let plan = repair::plan(&src, &disk_info(&tgt, "Disk")).unwrap();
+    let plan = repair::plan(&src, &disk_info(&tgt, "Disk"), None).unwrap();
     // damage in every copied part, so that "old" and "new" differ
     let f = std::fs::OpenOptions::new().write(true).open(&tgt).unwrap();
     for (t, e) in &plan.parts {

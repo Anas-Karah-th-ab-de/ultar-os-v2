@@ -106,7 +106,7 @@ pub fn run(
 ) -> Result<usize, String> {
     let disks = crate::headless::offered(disks, say);
     let disk = target(&disks, spec)?;
-    let plan = repair::plan(source, disk).map_err(|e| e.to_string())?;
+    let plan = repair::plan(source, disk, crate::engine::floor::machine()).map_err(|e| e.to_string())?;
     // the spec named the disk twice (`parse`): the typed confirmation of the board
     let confirm = plan
         .confirm(&disk.name, &disk.name)

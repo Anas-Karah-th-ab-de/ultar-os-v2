@@ -14,6 +14,8 @@ pub struct Machine {
     pub source: PathBuf,
     /// It has a TPM the loader can seal with (`ultar_hal_system::crypt::has_tpm`, VS-1).
     pub tpm: bool,
+    /// The loader's rollback floor ([`crate::engine::floor::machine`]); `None`: none is known.
+    pub floor: Option<u64>,
 }
 
 /// Why a call did not do what was asked.

@@ -127,7 +127,7 @@ fn decide(image: &[u8], header: Option<&[u8]>) -> Decision {
         data_bytes,
         part_bytes,
         header: area::parse(&region),
-        record_root: Some(base().conf.root).filter(|_| header.is_none()),
+        record_root: header.is_none().then(|| base().conf.root),
         floor: Ok(0),
         keys: &keys,
         roots: &keys,
