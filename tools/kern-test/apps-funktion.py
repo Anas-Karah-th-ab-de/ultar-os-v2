@@ -44,7 +44,7 @@ vmin.QCODE.update({":": "shift+semicolon", "_": "shift+minus"})
 
 PROMPT = rb"ultar-kern[^\n>]*> "
 WORK = "/data/at"
-AREAS = WORK + "/data/areas"
+AREAS = "/data/ultar/areas"  # as in the image (examples/appstest.rs moves everything else)
 DANGER = vmin._dark("danger")[0]
 PROTECTED = vmin._dark("protected")[0]
 MARK = "Ultar 4711"  # what the test writes

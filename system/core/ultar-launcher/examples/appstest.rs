@@ -117,6 +117,8 @@ const PROFILE: &str =
     "device_id = \"appstest\"\nform_factor = \"desktop\"\nedition = \"desktop\"\n\
     [capabilities]\nflags = [\"keyboard\", \"pointer\"]\ndisplay_count = 1\nmemory_mb = 3072\n\
     [capabilities.primary_display]\nwidth_px = 1280\nheight_px = 800\n";
+/// The person's areas, where the image has them.
+const AREAS: &str = "/data/ultar/areas";
 /// The shipped run directory: kept, the apps' arguments and defaults name it.
 const RUN: &str = "/run/ultar";
 /// The image's system key is named after its publisher (tools/vm/make-vmware.sh).
@@ -140,10 +142,14 @@ impl Run {
         self.work.join(path)
     }
 
-    /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays).
+    /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays, and so
+    /// do the person's areas: their path is part of what Files, Settings and the launcher say to
+    /// each other, `files.picked`).
     fn moved(&self, text: &str) -> String {
         let work = self.work.display().to_string();
-        text.replace("/data/ultar/", &format!("{work}/data/"))
+        text.replace(AREAS, "\0areas")
+            .replace("/data/ultar/", &format!("{work}/data/"))
+            .replace("\0areas", AREAS)
             .replace("/etc/ultar/", &format!("{work}/etc/"))
             .replace("/usr/bin/", &format!("{}/", self.bin.display()))
     }
@@ -194,6 +200,7 @@ impl Run {
         let services = self.at("etc/services");
         let io = |what: &str, e: std::io::Error| format!("layout {what}: {e}");
         std::fs::create_dir_all(&services).map_err(|e| io("services", e))?;
+        std::fs::create_dir_all("/data/ultar").map_err(|e| io("/data/ultar", e))?;
         std::fs::create_dir_all(self.at("etc/trusted-keys/system")).map_err(|e| io("keys", e))?;
         for (name, text, _) in SERVICES {
             let mut service = self.service(text);
