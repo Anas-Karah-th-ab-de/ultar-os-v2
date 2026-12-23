@@ -326,11 +326,15 @@ mod tests {
         assert_eq!(read("big.bin")[1000], (1000 % 253) as u8);
         assert_eq!(read("old.txt").len(), 12 * BS + 100);
         assert_eq!(read("inline"), b"inline data, inside the inode");
-        assert_eq!(
-            fs.layout("big.bin", 0).map(|l| l.runs.len()),
-            None,
-            "1 KiB blocks have no layout"
-        );
+        let l = fs.layout("big.bin", 0).expect("1 KiB blocks have a layout too");
+        assert_eq!((l.size, l.block), (4096, BS as u64));
+        assert_eq!(l.runs.iter().map(|r| r.2).sum::<u64>(), 4);
+        let at = |b: usize| {
+            let r = l.runs.iter().find(|r| (r.0..r.0 + r.2).contains(&(b as u64)));
+            r.map(|r| (r.1 as usize + b - r.0 as usize) * BS).unwrap()
+        };
+        let whole = (0..4).flat_map(|b| base()[at(b)..at(b) + BS].to_vec());
+        assert_eq!(whole.collect::<Vec<u8>>(), read("big.bin"));
         fs.write_file("new.txt", b"written").unwrap();
         fs.mkdir("made").unwrap();
         assert_eq!(read("new.txt"), b"written");

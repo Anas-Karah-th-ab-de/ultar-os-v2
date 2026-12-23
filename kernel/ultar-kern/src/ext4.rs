@@ -216,7 +216,7 @@ fn rd(disk: usize, lba: u64, bytes: usize) -> Option<Vec<u8>> {
 impl Ext4 {
     pub fn probe(disk: usize, part: u64) -> Option<Ext4> {
         let sb = rd(disk, part + 2, 1024)?;
-        if le16(&sb, 56) != 0xEF53 {
+        if !journal::is_sb(&sb) {
             return None;
         }
         let incompat = le32(&sb, 96);
@@ -664,10 +664,12 @@ pub const BAD_NAME: &str = crate::msg::EXT4_BAD_NAME;
 impl Ext4 {
     fn sb(&self) -> Option<Vec<u8>> {
         let (b, o) = self.sb_place();
-        match self.newer(b) {
-            Some(blk) => Some(blk.get(o..o + 1024)?.to_vec()),
-            None => rd(self.disk, self.part + 2, 1024),
-        }
+        let sb = match self.newer(b) {
+            Some(blk) => blk.get(o..o + 1024)?.to_vec(),
+            None => rd(self.disk, self.part + 2, 1024)?,
+        };
+        // damaged since the mount: no change is built on it
+        journal::is_sb(&sb).then_some(sb)
     }
     /// Writes the superblock `sb`, changed in its first 512 bytes only ([`Ext4::seal_sb`]).
     fn write_sb(&self, sb: &mut [u8]) -> Option<()> {

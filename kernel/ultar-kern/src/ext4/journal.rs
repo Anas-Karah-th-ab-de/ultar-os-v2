@@ -116,6 +116,11 @@ impl Log {
     }
 }
 
+/// Whether `sb` is an ext4 superblock.
+pub(super) fn is_sb(sb: &[u8]) -> bool {
+    le16(sb, 56) == 0xEF53
+}
+
 impl Ext4 {
     fn flush_disk(&self) -> WResult<()> {
         crate::driver::flush_dev(&mut crate::driver::BLOCK.lock(), self.disk).map_err(|_| WRITE_FAILED)
@@ -124,14 +129,20 @@ impl Ext4 {
     /// Sets or clears the superblock's mark "journal in use" on the disk (one sector, `write_sb`).
     fn mark_recover(&self, on: bool) -> WResult<()> {
         let mut sb = super::rd(self.disk, self.part + 2, 1024).ok_or(READ_FAILED)?;
-        self.set_recover(&mut sb, on);
+        self.set_recover(&mut sb, on)?;
         wr(self.disk, self.part + 2, &sb).ok_or(WRITE_FAILED)
     }
 
-    fn set_recover(&self, sb: &mut [u8], on: bool) {
+    /// An error when `sb` is no superblock any more (a damaged file system gave its block away): nothing
+    /// is written then.
+    fn set_recover(&self, sb: &mut [u8], on: bool) -> WResult<()> {
+        if !is_sb(sb) {
+            return Err(READ_FAILED);
+        }
         let bits = le32(sb, 96);
         put32(sb, 96, if on { bits | RECOVER } else { bits & !RECOVER });
         self.seal_sb(sb);
+        Ok(())
     }
 
     /// Whether the journal is in use (the mark on the disk is this kernel's own).
@@ -365,7 +376,7 @@ impl Ext4 {
             // the copy of the superblock carries the mark too: it goes to its place while the journal
             // is in use
             if let Some(b) = t.blocks.get_mut(&sbb) {
-                self.set_recover(&mut b[sbo..sbo + 1024], true);
+                self.set_recover(&mut b[sbo..sbo + 1024], true)?;
             }
             let list: Vec<(u64, &[u8])> = t.blocks.iter().map(|(b, d)| (*b, d.as_slice())).collect();
             // the commit block's place is emptied with the body: only its first sector is written later,
@@ -580,6 +591,5 @@ impl Ext4 {
             let four = ultar_ext4::journal::keep_crc(&sb[..0x3FC], 0x184, want, crc32c);
             sb[0x184..0x188].copy_from_slice(&four);
         }
-        debug_assert_eq!(le16(sb, 56), 0xEF53);
     }
 }
