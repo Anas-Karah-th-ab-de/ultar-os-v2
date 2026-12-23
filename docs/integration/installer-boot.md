@@ -215,9 +215,9 @@ preset account) runs `ultar-install-headless` on the build computer, straight in
      ext4 grows into it with `system/core/ultar-ext4grow` (offline like resize2fs: new groups
      BLOCK_UNINIT/INODE_UNINIT, reserved descriptor blocks, resize inode, backups) – plain or through the
      decrypted view of the LUKS2 segment. The kernel's ext4 writer also takes inodes of
-     INODE_UNINIT groups. Growth is bounded by the reserved descriptor blocks (1024 times the medium's
-     data file system with mke2fs defaults, 512 GiB for the 512 MiB image); a layout it does not know is
-     left as it is.
+     INODE_UNINIT groups. Growth is bounded by the reserved descriptor blocks: 8 TiB (`resize=` in
+     `make-vmware.sh`; until 23.12.2026 mke2fs' default, 512 GiB, so a 930-GiB disk was used by half); a
+     layout it does not know is left as it is.
    - Tests: unit tests of ultar-luks; `tools/kern-test/luks-interop.sh` (cryptsetup 2.7 and dm-crypt read
      what ultar-luks writes and the reverse); `tools/kern-test/crypt-data.sh` (the kernel decrypts what
      dm-crypt encrypted and the reverse, e2fsck clean, no plain text on the disk; `ultar-luks unlock` on

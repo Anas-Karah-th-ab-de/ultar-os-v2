@@ -31,4 +31,7 @@ new; check "intel: text of the firmware tree" code 0 env FIRMWARE_DOC="$T/nodoc"
 check "intel: it is in the tree" cmp -s "$T/fw/LICENSE.i915" "$T/root/lib/firmware/LICENSE.i915"
 new; check "bt: text of the firmware tree" code 0 env FIRMWARE_DOC="$T/nodoc" bash tools/vm/bt-firmware.sh "$T/fw" "$T/root"
 check "bt: it is in the tree" cmp -s "$T/fw/LICENCE.ibt_firmware" "$T/root/lib/firmware/LICENCE.ibt_firmware"
+mv "$T/fw/iwlwifi-gl-c0-fm-c0-c107.ucode" "$T/other"; echo x >"$T/fw/iwlwifi-gl-c0-fm-c0-c103.ucode"
+new; check "wlan: a core the driver does not speak is not taken, a pinned file with another sum neither" code 3 env FIRMWARE_DOC="$T/doc" IWL_CACHE="$T/cache" IWL_PIN_URL="file://$T/other" bash tools/vm/intel-firmware.sh "$T/fw" "$T/root"
+check "wlan: nothing of it is in the tree" test -z "$(find "$T/root" "$T/cache" -name 'iwlwifi-gl*')"
 [ "$bad" = 0 ] && echo "TEST-FIRMWARE: ALLES OK" || { echo "TEST-FIRMWARE: FEHLER"; exit 1; }

@@ -53,6 +53,23 @@ done
 # up to the newest core the driver is built and checked against (IWL_CORE_MAX, docs/integration/wlan.md):
 # the Beelink's BE200 crashed with -101 (fw-error lmac 0x71, 10.12.2026), its driver speaks c107.
 IWL_CORE_MAX=107
+# For the reference card exactly that core, whatever the build computer's package has: Ubuntu 24.04 ends at c103, whose
+# MAC_CONFIG (version 3, c107: 4) and STA_CONFIG (2, c107: 3) differ from what the driver sends – no WLAN in any image
+# built there (G1, 23.12.2026, fw-error lmac 0x71). Not in the tree: taken once from linux-firmware, by its SHA-256.
+IWL_PIN=iwlwifi-gl-c0-fm-c0-c107.ucode
+IWL_PIN_SHA256=cb33a383c65f3bc3bb19db319f50eedcae07c2ea2e53bfb4c88173d0b51144ed
+IWL_PIN_URL=${IWL_PIN_URL:-https://git.kernel.org/pub/scm/linux/kernel/git/firmware/linux-firmware.git/plain/intel/iwlwifi/$IWL_PIN?h=20260910}
+IWL_CACHE=${IWL_CACHE:-${XDG_CACHE_HOME:-${HOME:-/tmp}/.cache}/ultar-firmware}
+pinned() { # prints the path of the pinned file; status 1: not to be had
+  local f=$IWL_CACHE/$IWL_PIN
+  if ! echo "$IWL_PIN_SHA256  $f" | sha256sum -c --status 2>/dev/null; then
+    mkdir -p "$IWL_CACHE"
+    curl -fsSL --retry 3 --max-time 180 -o "$f.new" "$IWL_PIN_URL" || return 1
+    echo "$IWL_PIN_SHA256  $f.new" | sha256sum -c --status || { rm -f "$f.new"; echo "INTEL-FIRMWARE: $IWL_PIN has another SHA-256" >&2; return 1; }
+    mv "$f.new" "$f"
+  fi
+  echo "$f"
+}
 iwl_rank() { # <api part of the name> -> rank, empty: not usable
   local v="$1"
   if [[ "$v" =~ ^c([0-9]+)$ ]]; then
@@ -71,8 +88,11 @@ for prefix in iwlwifi-gl- iwlwifi-ty-a0-gf-a0- iwlwifi-cc-a0- iwlwifi-so-a0-gf-a
     [ -n "$rank" ] || continue
     if [ "$rank" -gt "$best_api" ]; then best=$f; best_api=$rank; fi
   done
+  if [ "$prefix" = iwlwifi-gl- ] && [ "$best_api" != $((IWL_CORE_MAX + 1000)) ]; then
+    best=$(pinned) || best=
+  fi
   if [ -z "$best" ]; then
-    if [ "$prefix" = iwlwifi-gl- ]; then missing+=("${prefix}*.ucode"); fi
+    if [ "$prefix" = iwlwifi-gl- ]; then missing+=("$IWL_PIN"); fi
     continue
   fi
   name=${best##*/}; name=${name%.zst}; name=${name%.xz}
