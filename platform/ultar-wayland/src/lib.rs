@@ -9,6 +9,7 @@
 pub mod args;
 pub mod compositor;
 pub mod data;
+pub mod drag;
 pub mod events;
 pub mod extras;
 pub mod globals;

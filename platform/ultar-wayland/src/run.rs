@@ -105,6 +105,7 @@ fn setup(
         seat: Seat::new(keymap),
         outputs: Default::default(),
         clipboard: Default::default(),
+        drags: Default::default(),
         serials: Serials::default(),
         start: Instant::now(),
         native_failed: false,

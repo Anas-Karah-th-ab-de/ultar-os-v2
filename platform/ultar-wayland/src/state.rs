@@ -327,6 +327,8 @@ pub struct State {
     pub outputs: Outputs,
     /// Clipboard.
     pub clipboard: Clipboard,
+    /// Drag and drop inside a window.
+    pub drags: crate::drag::Drags,
     /// Serials.
     pub serials: Serials,
     /// Start of the clock sent with input events.
