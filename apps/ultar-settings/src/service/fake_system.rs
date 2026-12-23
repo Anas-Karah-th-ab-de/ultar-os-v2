@@ -133,6 +133,8 @@ impl SystemPort for Fake {
     fn app_revoke(&mut self, app: &str, permission: &str) -> PortResult<bool> {
         if permission == super::super::system::MIC_PERMISSION {
             self.call(format!("audio.forget_mic {app}"))?;
+        } else if permission == super::super::system::CAMERA_PERMISSION {
+            self.call(format!("camera.forget {app}"))?;
         } else {
             self.call(format!("launcher.revoke {app} {permission}"))?;
         }

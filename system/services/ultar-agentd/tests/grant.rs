@@ -165,6 +165,12 @@ fn a_confirmation_counts_only_for_the_action_shown_and_only_once() {
         }),
         "the helper never thought with its own model"
     );
+    // … and until it knows what the person in front allows, it only looks
+    let reach = shell
+        .subscribe::<ultar_bus::messages::agent::Reach>()
+        .unwrap();
+    let acts = || matches!(reach.try_recv(), Ok(Some(r)) if r.acts);
+    assert!(wait_until(WAIT, acts), "acting is switched on");
     let switch_off = |forge: Forge| {
         *seen.forge.lock().unwrap() = forge;
         *seen.script.lock().unwrap() = vec!["{\"tool\":\"power_off\"}", "{\"say\":\"ok\"}"];

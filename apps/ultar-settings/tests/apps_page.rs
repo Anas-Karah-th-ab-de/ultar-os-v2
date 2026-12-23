@@ -113,7 +113,7 @@ fn the_cameras_microphone_is_taken_back_at_the_sound_server() {
         version: "0.2.0".into(),
         permissions: vec![("network".into(), true)],
     }];
-    ultar_settings::service::system::add_mic_rows(&mut apps, &["camera".into(), "gone".into()]);
+    ultar_settings::service::system::add_rows(&mut apps, "microphone", &["camera".into(), "gone".into()]);
     assert_eq!(
         apps.len(),
         1,
@@ -121,7 +121,7 @@ fn the_cameras_microphone_is_taken_back_at_the_sound_server() {
     );
     assert_eq!(apps[0].permissions[1], ("microphone".into(), true));
     // twice is still one row
-    ultar_settings::service::system::add_mic_rows(&mut apps, &["camera".into()]);
+    ultar_settings::service::system::add_rows(&mut apps, "microphone", &["camera".into()]);
     assert_eq!(apps[0].permissions.len(), 2);
     world.borrow_mut().system.apps = Some(apps);
     let mut app = wide(&world, Lang::En, "apps");
@@ -145,4 +145,24 @@ fn the_cameras_microphone_is_taken_back_at_the_sound_server() {
         log(&world).last().expect("a call"),
         "launcher.revoke camera network"
     );
+}
+
+/// OFFEN-PLAN 7.10a: "Allow always" for the camera is a granted row under Apps and is taken
+/// back at the camera service.
+#[test]
+fn the_camera_is_taken_back_at_the_camera_service() {
+    let world = board_world(3, true);
+    let mut apps = vec![AppEntry {
+        id: "camera".into(),
+        version: "0.2.0".into(),
+        permissions: Vec::new(),
+    }];
+    ultar_settings::service::system::add_rows(&mut apps, "camera", &["camera".into()]);
+    assert_eq!(apps[0].permissions, [("camera".to_owned(), true)]);
+    world.borrow_mut().system.apps = Some(apps);
+    let mut app = wide(&world, Lang::De, "apps");
+    let row = app.view.node(Act::AppRevoke(0, 0)).expect("camera switch");
+    click(&mut app, row);
+    assert_eq!(log(&world).last().expect("a call"), "camera.forget camera");
+    assert!(!app.state.more.apps[0].permissions[0].1);
 }
