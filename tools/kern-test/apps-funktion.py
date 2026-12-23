@@ -151,11 +151,15 @@ class Machine(vmin.Vm):
 
     def says(self, name, words, seconds=10):
         """Until every one of `words` is on the screen."""
-        end = time.time() + seconds
+        begin = time.time()
+        end = begin + seconds
         while True:
             text = screen_text.norm(self.read(name))
             low = text.lower().replace(" ", "")
             missing = [w for w in words if screen_text.norm(w).lower().replace(" ", "") not in low]
+            if missing and time.time() > begin + 3:
+                _, png = self.picture(name)
+                missing = [w for w in missing if not self.in_rows(png, lambda b, w=w: screen_text.find(png, w, b))]
             if not missing:
                 return text
             if time.time() > end:
@@ -218,7 +222,7 @@ class Machine(vmin.Vm):
                     best, begin = max(best, (x - begin, begin, y)), None
         if best[0] < 60:
             raise Fehler("no filled button")
-        self.click(best[1] + best[0] // 2, best[2] - 10)
+        self.click(best[1] + best[0] // 2, best[2] - 2)
 
     def click_danger(self, name):
         """The lowest button in the colour of danger (tesseract does not read its red word)."""
