@@ -345,7 +345,8 @@ def tasks(m):
     m.click_text("tasks-feld", "Search processes")
     m.type("terminal")
     m.pump(2.5)
-    m.click_word("tasks-treffer", "End")
+    m.click_text("tasks-treffer", "ultar-terminal")
+    m.click_word("tasks-gewaehlt", "End")
     m.says("tasks-frage", ["The app is closed", "Cancel"])
     m.click_word("tasks-frage", "End", beside="Cancel")
     m.wait("the terminal still runs", lambda: m.state("terminal")["state"] not in ("running", "stopping"))
@@ -719,6 +720,7 @@ def main():
     def step(m, part, app, run):
         verdict(m, part, app, run)
         m.ask(f"stop {app}")
+        m.ask("stop terminal")  # (part funktion, tasks: the app it ends)
         m.pump(0.5)
 
     apps_dir = os.environ["APPS_DIR"]  # the manifests of the image (apps-funktion.sh)
