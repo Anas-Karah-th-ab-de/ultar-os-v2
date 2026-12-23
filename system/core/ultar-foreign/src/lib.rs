@@ -26,6 +26,7 @@ pub mod desktop;
 pub mod detect;
 pub mod devices;
 pub mod harvest;
+pub mod ico;
 pub mod jobs;
 pub mod layout;
 pub mod msi;

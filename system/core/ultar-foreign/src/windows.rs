@@ -68,7 +68,7 @@ pub struct Described {
     pub publisher: String,
     /// How it is installed.
     pub setup: Setup,
-    /// Its PNG icon (programs only).
+    /// Its icon as a PNG.
     pub icon: Option<Vec<u8>>,
 }
 
@@ -89,7 +89,7 @@ pub fn describe(opened: &Opened, path: &Path) -> Result<Described, Failure> {
                 version: info.version,
                 publisher: info.manufacturer,
                 setup: Setup::Msi,
-                icon: None,
+                icon: info.icon,
             })
         }
         Source::Exe => {
