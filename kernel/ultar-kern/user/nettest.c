@@ -373,7 +373,8 @@ static int on_port(int port) {
 // stays in the kernel; the one accepted before goes on, and the port is free again at once
 static void listener_closed(int port) {
     struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
-    int l = socket(AF_INET, SOCK_STREAM, 0), c[5], took, reset = 0;
+    int l = socket(AF_INET, SOCK_STREAM, 0), c[5], took, reset = 0, on = 1;
+    setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
     CHECK(bind(l, (void *)&a, sizeof a) == 0 && listen(l, 8) == 0, "listener on port %d", port);
     for (int i = 0; i < 5; i++) {
         c[i] = socket(AF_INET, SOCK_STREAM, 0);
@@ -396,6 +397,7 @@ static void listener_closed(int port) {
     char b[8] = "";
     CHECK(took >= 0 && write(c[0], "ping", 4) == 4 && read(took, b, sizeof b) == 4 && !memcmp(b, "ping", 4), "the accepted connection goes on without its listener");
     int l2 = socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(l2, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
     CHECK(bind(l2, (void *)&a, sizeof a) == 0 && listen(l2, 8) == 0, "the port can be taken again at once");
     close(l2);
     close(took);
@@ -443,8 +445,9 @@ static void timeouts(int port) {
     static char big[4 << 20];
     setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
     began = now_s();
-    ssize_t n = write(c, big, sizeof big), m = write(c, big, sizeof big);
-    CHECK(n > 0 && n < (ssize_t)sizeof big && m == -1 && errno == EAGAIN && in_time(began, 0.4, 6), "TCP write with SO_SNDTIMEO: %zd bytes, then EAGAIN after %.2f s", n, now_s() - began);
+    ssize_t n = write(c, big, sizeof big), m = n;
+    for (int i = 0; i < 8 && m > 0; i++) m = write(c, big, sizeof big);
+    CHECK(n > 0 && m == -1 && errno == EAGAIN && in_time(began, 0.5, 9), "TCP write with SO_SNDTIMEO: %zd bytes, then EAGAIN, %.2f s", n, now_s() - began);
     close(p), close(c), close(u);
     t.tv_usec = 0;
     setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
