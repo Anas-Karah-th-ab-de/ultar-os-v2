@@ -101,8 +101,8 @@ args = ["--stick"]
 oneshot = true
 console = true
 after = ["firstboot", "updated"]
-# Identity: root without a right (test only) - the administrator's bus socket is root's
-rights = []
+# Identity: root with the right file_admin (test only): the administrator's bus socket is busd's (0600)
+rights = ["file_admin"]
 restart = "never"
 SERVICE
   cat >"$R/etc/ultar/services/kontoliste.toml" <<'SERVICE'
