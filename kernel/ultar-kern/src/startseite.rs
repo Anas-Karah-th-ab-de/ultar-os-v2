@@ -341,6 +341,10 @@ impl Seite {
 
 /// Startseite zeigen, bis „Terminal“ gewählt wird
 pub fn run() {
+    // Ersatzanzeige (3.26): eine Startseite, die niemand sieht, nähme nur der seriellen Konsole die Eingabe weg
+    if crate::grafik::ersatz_zeigt() {
+        return;
+    }
     let Some((fb, cv)) = leinwand() else { return };
     crate::drivers::ps2maus::init(cv.w, cv.h);
     crate::console::grafik(true);
