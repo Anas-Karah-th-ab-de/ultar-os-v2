@@ -258,8 +258,9 @@ def begin_life(dev):
           and dev.read("ultar-data", 0, 6) == b"LUKS\xba\xbe")
     if not key:
         return None
+    # the installation stick stays plugged in, as people do: its own plain ultar-data must not count
     log, end = dev.start("2 first start", orders=["schreiben", "warten Running version: 0.7.0 (slot a)", "neustart"],
-                         pin=False)
+                         pin=False, zweit=os.path.join(W, "m1.img"))
     check("2 first start: slot a verified", slot(log) == "a" and "[verity] Slot a geprueft" in log, tail(log))
     check("2 the account of the installer is there", re.search(r"\[firstboot\] account anas created", log) is not None
           and re.search(r"\[firstboot\] account anas\n", log) is not None, tail(log))
