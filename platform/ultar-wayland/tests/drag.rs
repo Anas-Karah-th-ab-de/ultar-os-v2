@@ -74,6 +74,7 @@ impl Lab {
         self.primary(true);
         let ptr = self.app.pointer;
         assert!(self.app.until(&mut self.h, T, |w| w.has(ptr, 3)));
+        self.app.wl.take(ptr, 0);
         Args::of(self.app.wl.take(ptr, 3).last().unwrap()).u()
     }
 
@@ -155,7 +156,6 @@ fn a_tab_is_dragged_within_the_window() {
     l.wait(source, FINISHED);
 
     // the pointer is the window's again
-    l.app.wl.take(pointer, 0);
     l.moved(0.0, 0.0);
     assert!(l.has(pointer, 0));
     assert!(l.app.wl.error().is_none());

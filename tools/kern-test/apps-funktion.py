@@ -817,8 +817,9 @@ def modem(m, command, answer):
 
 
 def phone(m):
+    modem(m, "ende", rb"MODEM: BEREIT")  # the modem is there before the app, as on a device with one
     m.start("phone")
-    m.says("dienste-telefon", ["Dial pad"], 20)
+    m.says("dienste-telefon", ["Call history"], 20)
     modem(m, "klingeln 0933111222", rb"MODEM: 1 Incoming")
     m.says("dienste-klingelt", ["Incoming call", "Answer", "Decline"], 20)
     at = len(m.buf)
