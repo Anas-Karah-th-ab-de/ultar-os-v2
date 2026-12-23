@@ -40,7 +40,7 @@ jobs:
       - name: Werkzeuge installieren
         run: |
           sudo rm -f /etc/apt/sources.list.d/microsoft-prod.* && sudo apt-get update
-          sudo apt-get install -y zip mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil libmono-system-io-compression4.0-cil libmono-system-io-compression-filesystem4.0-cil mono-devel wixl cmake
+          sudo apt-get install -y zip mono-mcs libmono-system-windows-forms4.0-cil libmono-system-web-extensions4.0-cil libmono-system-io-compression4.0-cil libmono-system-io-compression-filesystem4.0-cil mono-devel wixl cmake lz4
       - name: Version bestimmen (Tag v<Version> oder v<Version>-rcN)
         run: |
           TAG="v$(grep -m1 '^version' Cargo.toml | cut -d'"' -f2)"
@@ -108,16 +108,20 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          VORAB=()
+          # GitHub nimmt höchstens 125 000 Zeichen Text; ohne früheren Tag nennt das Protokoll jeden Commit (23.12.2026: 290 KB)
+          N=$RUNNER_TEMP/notes.md VORAB=()
           if [ "$PRODUKTION" != ja ]; then
-            { echo "**Nicht für den Produktivbetrieb:**"; echo; sed -n 's/^OFFEN /- /p' "$RUNNER_TEMP/stufe.txt"; echo; cat "dist/CHANGELOG-$TAG.md"; } > "$RUNNER_TEMP/notes.md"
-            VORAB=(--prerelease --notes-file "$RUNNER_TEMP/notes.md")
+            { echo "**Nicht für den Produktivbetrieb:**"; echo; sed -n 's/^OFFEN /- /p' "$RUNNER_TEMP/stufe.txt"; echo; } > "$N"
+            VORAB=(--prerelease)
+          else : > "$N"; fi
+          if [ "$(stat -c %s "dist/CHANGELOG-$TAG.md")" -le 100000 ]; then cat "dist/CHANGELOG-$TAG.md" >> "$N"
+          else
+            head -c 100000 "dist/CHANGELOG-$TAG.md" | sed '$d' >> "$N"
+            printf '\n… gekürzt, vollständig in `CHANGELOG-%s.md`\n' "$TAG" >> "$N"
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/* --clobber
             [ "$PRODUKTION" = ja ] || gh release edit "$TAG" --prerelease
-          elif [ "$PRODUKTION" = ja ]; then
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" --notes-file "dist/CHANGELOG-$TAG.md"
           else
-            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" "${VORAB[@]}"
+            gh release create "$TAG" dist/* --target "$GITHUB_SHA" --title "Ultar OS $TAG" --notes-file "$N" "${VORAB[@]}"
           fi
