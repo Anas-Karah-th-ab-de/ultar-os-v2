@@ -451,7 +451,11 @@ jobs:
             cargo deny --locked check advisories bans sources; exit 1; }
           cargo deny --locked check advisories bans sources
       - name: Licences and SBOM
-        run: python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json | tee out/supply-chain/licences.txt
+        # pipefail: without it `tee` hid a failed run (an outdated Cargo.lock of external/wpe-host, 23.12.2026)
+        run: |
+          set -o pipefail
+          python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json | tee out/supply-chain/licences.txt
+          grep -q "^LIEFERKETTE: ALLES OK" out/supply-chain/licences.txt
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
