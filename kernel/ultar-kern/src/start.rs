@@ -22,9 +22,8 @@ pub fn leerlauf() {
     let t = arch::uptime_ms();
     if t.wrapping_sub(LETZTES_NETZ.load(core::sync::atomic::Ordering::Relaxed)) >= 20 {
         LETZTES_NETZ.store(t, core::sync::atomic::Ordering::Relaxed);
-        if crate::net::CONFIG.lock().is_some() {
-            crate::socket::poll();
-        }
+        // also without an address: the lease, a drive just put in and the journals wait for this look
+        crate::socket::poll();
         crate::proc::hintergrund_schritt();
         crate::ferntest::tick();
         entwickler_nachsehen();
