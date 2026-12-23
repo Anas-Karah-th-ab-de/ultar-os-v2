@@ -5,7 +5,8 @@
 # time, default route), a DNS answer through the leased server, a TCP connection to a listener on the
 # host, ping through ICMP echo sockets (ping socket for every user, raw socket for root, router and
 # loopback), one write of 512 KiB on a blocking TCP socket delivered whole, 3 MiB to a reader that starts
-# a second late (the 1-MiB receive window closes and opens again), SIGALRM from setitimer/alarm,
+# a second late (the 1-MiB receive window closes and opens again), a listener closed with connections nobody
+# accepted (they are reset and gone), SIGALRM from setitimer/alarm,
 # outgoing blocks of the firewall (sperre tcp <port> / sperre ziel <host>: EPERM, lifted: through again),
 # renewing the lease, a static address (and a bad one refused), DHCP again; then the cable is
 # pulled and put back through the QEMU monitor (set_link): carrier 0, then 1 and a lease again.

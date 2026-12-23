@@ -60,6 +60,7 @@ for i in $(seq 300); do grep -aq "^PHASE2" $T/qemu.txt && break; sleep 1; done
 sleep 1
 A hallo 10.79.0.2 8080 8 > $T/hallo2.json
 A summen 10.79.0.2 e0 8080 8082 > $T/summen.json
+A stau 10.79.0.2 e0 8083 > $T/stau.json
 # before the SYN flood: its half-open connections (from senders that never answer) fill the 64 places per port for
 # minutes, and then the kernel answers statelessly (cookie) – the half-open connections ended by RST need the places
 A synrst 10.79.0.2 e0 3000 8080 > $T/synrst.json
@@ -93,6 +94,8 @@ c "unmögliche Absender (0.0.0.0:0, Rundruf, das Ziel selbst) und Bruchstücke e
 c "TCP mit falscher Prüfsumme (auch 0) bleibt ohne Antwort, mit richtiger kommt die SYN-ACK" "[ \"\$(j $T/summen.json 'd[\"syn_falsch\"],d[\"syn_null\"],d[\"syn_richtig\"]')\" = 'False False True' ]"
 c "UDP mit falscher Prüfsumme oder Länge verworfen, mit richtiger und ohne (0) angekommen" "[ \"\$(grep -a '^SUMMEN-ANGEKOMMEN' $T/qemu.txt | tr -d '\r' | awk '{print \$2}' | sort | xargs)\" = 'ohne richtig' ]"
 c "beschädigte Pakete werden gezählt" "[ \"\$(grep -a '^beschaedigt' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -ge 6 ]"
+zahl() { grep -a "^$1" $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print $2}'; }
+c "Lauscher schließt mit 20 nicht angenommenen und 10 halboffenen Verbindungen: alle zurückgesetzt, keine bleibt" "[ \"\$(j $T/stau.json 'd[\"zurueckgesetzt\"]')\" = 20 ] && [ \"\$(zahl STAU-VORHER)\" = 31 ] && [ \"\$(zahl STAU-NACHHER)\" = 0 ]"
 c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]')\" = '[8080]' ]"
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"

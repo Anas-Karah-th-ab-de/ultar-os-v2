@@ -63,6 +63,30 @@ static void closed_count(void) {
   printf("TCP-GESCHLOSSEN %d\nTCP-WARTEND %d\n", n, w); fflush(stdout);
 }
 
+// how many TCP sockets with local port `port` the kernel holds
+static int on_port(unsigned port) {
+  char b[256];
+  int n = 0;
+  unsigned p;
+  FILE *f = fopen("/proc/net/tcp", "r");
+  while (f && fgets(b, sizeof b, f)) n += sscanf(b, " %*d: %*8x:%x", &p) == 1 && p == port;
+  if (f) fclose(f);
+  return n;
+}
+
+// a service that never accepts and ends (angriff.py stau): waits on port 8083 until `want` connections wait, closes the
+// listener and says how many sockets on the port were left before and after
+static void stau(int want) {
+  int t = socket(AF_INET, SOCK_STREAM, 0), before = 0;
+  struct sockaddr_in a = {AF_INET, htons(8083), {0}};
+  if (bind(t, (void *)&a, sizeof a) || listen(t, 64)) { perror("tcp 8083"); return; }
+  for (int i = 0; i < 300 && (before = on_port(8083)) < want + 1; i++) usleep(100000);
+  sleep(1);
+  before = on_port(8083);
+  close(t);
+  printf("STAU-VORHER %d\nSTAU-NACHHER %d\n", before, on_port(8083)); fflush(stdout);
+}
+
 // a rule for the firewall: the file is written as a whole and applied when it is closed
 static void rule(const char *r) {
   int fd = open("/proc/ultar/firewall", O_WRONLY | O_TRUNC);
@@ -79,13 +103,16 @@ int main(int argc, char **argv) {
   pid_t d = fork();
   if (d == 0) _exit(serve());
   sleep(p1);
-  rule("offen 8080\noffen udp 8082\n");
+  rule("offen 8080\noffen udp 8082\noffen 8083\n");
   printf("PHASE2\n"); fflush(stdout);
+  pid_t s = fork();
+  if (s == 0) { stau(30); _exit(0); }
   sleep(p2);
   show("/proc/meminfo", 2);
   show("/proc/ultar/sicherheit", -1);
   show("/proc/ultar/firewall", -1);
   closed_count();
+  waitpid(s, 0, 0);
   kill(d, SIGKILL);
   waitpid(d, 0, 0);
   printf("KERN-%d-LEBT\n", 6 * 7); fflush(stdout);

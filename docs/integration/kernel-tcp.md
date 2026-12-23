@@ -1,6 +1,6 @@
 # TCP im Ultar-Kern: Fenster, Staukontrolle, Sendeweg
 
-Stand: 22.12.2026 (Handschlag und Bruchstücke, Zweig `offen/inv-kern`) / 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 15 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
+Stand: 23.12.2026 (Prüfsummen beim Empfang, Ende eines Lauschers, Zweig `offen/prod-kern`) / 22.12.2026 (Handschlag und Bruchstücke, Zweig `offen/inv-kern`) / 17.12.2026 (Pfad-MTU-Schwarzloch, Gerät G1, Zweig `fix/auto-login-wait`) / 13.12.2026 · Segmentgröße aus der MSS der Gegenstelle und Zeitablauf aus der Umlaufzeit: `main` 5ba7aa657 (Gerätebericht HW-9), Gerät G1 13.12. (Laborkern) · davor: geprüft gegen `main` 50e07367 + Zweig `claude/project-thread-sommgv`; `poll`-Fehlermeldung gegen `main` fac2087d + Zweig `claude/project-thread-gqbaia` · Beleg: Linux (Host-Tests `ultar-tcp`, 15 Tests) und QEMU/TCG (12.12.2026: `zell-netz-e2e.sh`, `launcher-e2e.sh`; 10.12.2026: `netz-e2e.sh` virtio, `tcp-tap.sh` mit Linux als Gegenstelle); Gerät unbelegt
 
 ## Zweck
 
@@ -14,7 +14,8 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 * `drivers/kernel/tcp` (Crate `ultar-tcp`, reine Logik, `no_std`, Host-Tests in `ci.sh`):
   `window` – Option „window scale“ im SYN lesen und schreiben, Fensterfeld in beide Richtungen umrechnen
   (RFC 7323 §2); `congestion` – Slow Start und Congestion Avoidance mit Byte-Zählung (RFC 5681, RFC 3465),
-  schnelle Wiederholung nach drei doppelten Bestätigungen, NewReno-Erholung (RFC 6582).
+  schnelle Wiederholung nach drei doppelten Bestätigungen, NewReno-Erholung (RFC 6582);
+  `checksum` – Prüfsumme von TCP und UDP über den IPv4-Pseudokopf (RFC 1071), schreiben und prüfen.
 * `kernel/ultar-kern/src/socket.rs`: Zustand je Verbindung (`Sock`: `scale`, `cong`, `ack_due`), Empfangspuffer
   und Vorauseilendes (`accept`, `drain_ooo`), Senden (`send`, `send_room`), Bestätigungen (`Sock::acked`,
   `ACK_DUE`, `send_due_acks`), Wiederholung (`retransmit`, `resend_first`), Sendewarteschlange (`flush_queue`).
@@ -53,7 +54,21 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
   verworfen (RFC 9293 §3.10.7.4, `ultar_tcp::completes_handshake`, seit 22.12.2026). Vorher nahm der Kern sie an; die
   Verbindung stand dann in CLOSE-WAIT, ohne je in die Annahme-Warteschlange zu kommen.
 * **IP-Bruchstücke** werden verworfen (seit 22.12.2026): der Kern setzt nicht zusammen. Vorher kam das erste Stück als
-  gekürztes Datagramm an. Prüfsummen von TCP und UDP prüft der Empfang nicht (nur die der Echo-Antworten).
+  gekürztes Datagramm an.
+* **Prüfsummen beim Empfang** (seit 23.12.2026): jedes TCP-Segment und jedes UDP-Datagramm von einer Netzkarte wird
+  nachgerechnet, bevor Verbund, Brandmauer und Sockets es sehen; ein falsches wird still verworfen und in
+  `/proc/ultar/firewall` als `beschaedigt <n>` gezählt. UDP mit dem Feld 0 gilt als „ohne Prüfsumme“ (RFC 768), TCP mit
+  0 nicht. Ein UDP-Längenfeld, das nicht in das Paket passt, ist ebenso beschädigt (vorher wurde es passend gemacht).
+  Die DHCP-Antwort geht denselben Weg. Gerechnet wird immer in Software: **kein Treiber verlangt Entlastung beim
+  Empfang** (virtio-net handelt `GUEST_CSUM` nicht aus, der Wirt muss also vollständige Summen liefern; vmxnet3 bekommt
+  keine `uptFeatures`; e1000/e1000e/igb/ixgbe/E610, rtl und USB-Netz: Meldungen der Karte werden nicht gelesen), und
+  dem Kennzeichen eines Treiberprozesses könnte der Kern nicht trauen. Rahmen der Loopback verlassen den Speicher nicht und
+  werden bei TCP nicht geprüft.
+* **Ende eines Lauschers** (seit 23.12.2026): schließt ein Programm seinen lauschenden Socket (oder endet es), werden
+  alle Verbindungen, die niemand mit `accept` genommen hat – fertige in der Warteschlange und halboffene – mit RST beendet
+  und vergessen. Vorher blieben sie bis zum nächsten Start in der Tabelle: unerreichbar, mit ihren Puffern, auf
+  die Zahl der Gruppe angerechnet, die Gegenstelle ohne Antwort. Angenommene Verbindungen laufen weiter. Läuft eine
+  angenommene ab, liest das Programm `ETIMEDOUT` (vorher verschwand sie unter seinem Griff: `EBADF`).
 * **Bestätigen:** Daten in Reihenfolge bestätigt eine Bestätigung am Ende jeder Runde der Netzabfrage
   (`poll_network`, bis 64 Rahmen je Karte) – wie ein Empfänger, der Segmente zusammenfasst; ein Segment
   nach einer Lücke, eine Wiederholung, das Schließen einer Lücke und FIN sofort (RFC 5681 §4.2). Öffnet ein
@@ -73,8 +88,9 @@ Verbindungsaufbau, Namensräume und Brandmauer stehen in `kernel/ultar-kern/src/
 ## Prüfung
 
 ```bash
-cargo test --manifest-path drivers/kernel/tcp/Cargo.toml          # 15 Tests (Optionen, Umrechnung, Staukontrolle, Handschlag)
-NETZ_NICS=virtio bash tools/kern-test/netz-e2e.sh                  # u. a. 512 KiB in einem write, 3 MiB an einen späten Leser
+cargo test --manifest-path drivers/kernel/tcp/Cargo.toml          # 19 Tests (Optionen, Umrechnung, Staukontrolle, Handschlag, Prüfsummen)
+NETZ_NICS=virtio bash tools/kern-test/netz-e2e.sh                  # u. a. 512 KiB in einem write, 3 MiB an einen späten Leser, Ende eines Lauschers
+bash tools/kern-test/angriff-test.sh                               # u. a. falsche Prüfsummen, Lauscher schließt mit 30 wartenden Verbindungen
 IMG=out/ultar-kern-esp.img TAG=a [LOSS=1] [BUF_US=5000] bash tools/kern-test/tcp-tap.sh   # Linux als Gegenstelle, root
 ```
 

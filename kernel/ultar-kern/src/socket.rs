@@ -71,6 +71,9 @@ pub struct Sock {
     pub err: i64,
     pub backlog: VecDeque<usize>,
     parent: Option<usize>,
+    /// a connection of a listener that a program took with `accept`: from then on it is that program's
+    /// alone. Before, nobody but the listener knows it, and it ends with the listener ([`close`]).
+    taken: bool,
     pub nonblock: bool,
     peer_win: u32,
     /// UDP: Gegenstellen, an die dieses Socket gesendet hat (deren Antworten dürfen herein)
@@ -124,6 +127,7 @@ impl Sock {
             err: 0,
             backlog: VecDeque::new(),
             parent: None,
+            taken: false,
             nonblock: false,
             peer_win: 65535,
             peers: Vec::new(),
@@ -1157,7 +1161,9 @@ fn retransmit() {
             s.st = Tcp::Closed;
             s.fin_rcvd = true;
             key(*id).changed(crate::kernspeed::Src::TcpTimeout);
-            if s.parent.is_some() {
+            // nobody holds it: it goes. One a program took stays until that program closes it – it
+            // reads ETIMEDOUT there (gone from the table, its descriptor answered EBADF)
+            if s.parent.is_some() && !s.taken {
                 dead.push(*id);
             }
             continue;
@@ -1283,7 +1289,29 @@ pub fn connect(id: usize, ip: [u8; 4], port: u16) -> Result<bool, i64> {
 }
 
 pub fn accept(id: usize) -> Option<usize> {
-    SOCKS.lock().get_mut(&id)?.backlog.pop_front()
+    let mut ss = SOCKS.lock();
+    loop {
+        let child = ss.get_mut(&id)?.backlog.pop_front()?;
+        // one that timed out while it waited in the queue is gone (`retransmit`): the next one
+        if let Some(c) = ss.get_mut(&child) {
+            c.taken = true;
+            return Some(child);
+        }
+    }
+}
+
+/// The listener `id` is gone: its connections that nobody accepted (complete ones in the queue,
+/// half-open ones) are reset and forgotten. Kept, no program could ever reach or close them, the
+/// peer waited for an answer until it gave up, and their buffers and places in the table (counted
+/// against the owner's group) stayed until the next start.
+fn end_unaccepted(ss: &mut BTreeMap<usize, Sock>, id: usize) {
+    ss.retain(|_, c| {
+        let unaccepted = c.parent == Some(id) && !c.taken;
+        if unaccepted && c.st != Tcp::Closed {
+            tcp_out(c, c.snd_nxt, RST | ACK, &[]);
+        }
+        !unaccepted
+    });
 }
 
 /// Daten senden; Anzahl oder Fehler
@@ -1465,7 +1493,12 @@ pub fn close(id: usize) {
         None => false,
     };
     if gone {
-        ss.remove(&id);
+        let listened = ss.remove(&id).is_some_and(|s| !s.udp && s.st == Tcp::Listen);
+        if listened {
+            end_unaccepted(&mut ss, id);
+            drop(ss);
+            flush();
+        }
     } else if let Some(s) = ss.get_mut(&id) {
         // wird nach FIN-Austausch/Zeitablauf entfernt
         s.parent = Some(usize::MAX);

@@ -10,6 +10,7 @@
   angriff.py halbfin <ziel> <iface> N <port>  N halboffene Verbindungen, je Daten und FIN mit falscher Bestätigung
   angriff.py absender <ziel> <iface> <port>   Datagramme mit unmöglichem Absender und Bruchstücke an einen UDP-Port
   angriff.py summen  <ziel> <iface> <tcp> <udp>  SYN und Datagramme mit richtiger, falscher und ohne Prüfsumme
+  angriff.py stau    <ziel> <iface> <port>  20 Verbindungen und 10 halboffene an einen Dienst, der nie annimmt und schließt
   angriff.py hallo   <ziel> <port>      echter Verbindungsversuch (erwartet „hallo“)
 Ausgabe als eine JSON-Zeile."""
 import json, os, random, select, socket, struct, sys, time
@@ -245,6 +246,26 @@ def summen(ziel, iface, tport, uport):
     senden(17, dgram(b"ohne", lambda c: 0))
     return erg
 
+def stau(ziel, iface, port):
+    # der Dienst nimmt nichts an und schließt seinen Lauscher (OFFEN-PLAN 7.33 c): jede wartende Verbindung muss
+    # mit RST enden, statt bis zum Zeitablauf der Gegenstelle offen zu bleiben
+    cs = [socket.create_connection((ziel, port), timeout=5) for _ in range(20)]
+    s = roh(iface); me = mac_von(iface); zm = ziel_mac(ziel); netz = ".".join(ziel.split(".")[:3])
+    for k in range(10):
+        src = "%s.%d" % (netz, 100 + k)
+        seg = tcp_seg(src, ziel, 33000 + k, port, random.getrandbits(32), 0, 0x02)
+        s.send(zm + me + b"\x08\x00" + ip_hdr(src, ziel, 6, len(seg)) + seg)
+    ende, zurueck = time.time() + 15, 0
+    for c in cs:
+        c.settimeout(max(0.1, ende - time.time()))
+        try:
+            c.recv(1)
+        except ConnectionResetError:
+            zurueck += 1
+        except OSError:
+            pass
+    return {"verbunden": len(cs), "zurueckgesetzt": zurueck}
+
 def hallo(ziel, port, versuche=1):
     t = time.time(); letzt = ""
     for _ in range(versuche):
@@ -280,5 +301,6 @@ if __name__ == "__main__":
          "rstflut": lambda: rstflut(a[1], a[2], int(a[3]), int(a[4])),
          "halbfin": lambda: halbfin(a[1], a[2], int(a[3]), int(a[4])), "absender": lambda: absender(a[1], a[2], int(a[3])),
          "summen": lambda: summen(a[1], a[2], int(a[3]), int(a[4])),
+         "stau": lambda: stau(a[1], a[2], int(a[3])),
          "synrst": lambda: synrst(a[1], a[2], int(a[3]), int(a[4]))}[a[0]]
     print(json.dumps(f()))

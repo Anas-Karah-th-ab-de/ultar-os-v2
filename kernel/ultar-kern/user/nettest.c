@@ -356,6 +356,52 @@ static int send_whole(int n, int pause_ms, int port) {
     return w == n && WIFEXITED(st) && WEXITSTATUS(st) == 0;
 }
 
+// how many TCP sockets /proc/net/tcp lists with this local port
+static int on_port(int port) {
+    char l[256];
+    int n = 0;
+    FILE *f = fopen("/proc/net/tcp", "r");
+    while (f && fgets(l, sizeof l, f)) {
+        unsigned p;
+        if (sscanf(l, " %*d: %*8x:%x", &p) == 1 && p == (unsigned)port) n++;
+    }
+    if (f) fclose(f);
+    return n;
+}
+
+// a listener that is closed with connections nobody accepted: their peers read ECONNRESET and nothing of them
+// stays in the kernel; the one accepted before goes on, and the port is free again at once
+static void listener_closed(int port) {
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int l = socket(AF_INET, SOCK_STREAM, 0), c[5], took, reset = 0;
+    CHECK(bind(l, (void *)&a, sizeof a) == 0 && listen(l, 8) == 0, "listener on port %d", port);
+    for (int i = 0; i < 5; i++) {
+        c[i] = socket(AF_INET, SOCK_STREAM, 0);
+        if (connect(c[i], (void *)&a, sizeof a) != 0) perror("connect");
+    }
+    took = accept(l, NULL, NULL);
+    // a waiting connection may already hold data
+    if (write(c[4], "unread", 6) != 6) perror("write");
+    int before = on_port(port);
+    close(l);
+    for (int i = 1; i < 5; i++) {
+        char b[8];
+        struct timeval t = {3, 0};
+        setsockopt(c[i], SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
+        errno = 0;
+        if (read(c[i], b, sizeof b) == -1 && errno == ECONNRESET) reset++;
+    }
+    int after = on_port(port);
+    CHECK(before == 6 && reset == 4 && after == 1, "listener closed: %d of 4 connections nobody accepted are reset, sockets on its port %d -> %d", reset, before, after);
+    char b[8] = "";
+    CHECK(took >= 0 && write(c[0], "ping", 4) == 4 && read(took, b, sizeof b) == 4 && !memcmp(b, "ping", 4), "the accepted connection goes on without its listener");
+    int l2 = socket(AF_INET, SOCK_STREAM, 0);
+    CHECK(bind(l2, (void *)&a, sizeof a) == 0 && listen(l2, 8) == 0, "the port can be taken again at once");
+    close(l2);
+    close(took);
+    for (int i = 0; i < 5; i++) close(c[i]);
+}
+
 static volatile sig_atomic_t alarms;
 static void on_alarm(int sig) { (void)sig; alarms++; }
 
@@ -579,6 +625,7 @@ int main(int argc, char **argv) {
     // 4c. a large blocking send goes out whole; the interval timer fires (ping needs both)
     CHECK(send_whole(512 << 10, 0, 47019), "TCP: one write of 512 KiB on a blocking socket delivers everything");
     CHECK(send_whole(3 << 20, 1000, 47020), "TCP: 3 MiB to a reader that waits 1 s (window closes and opens again)");
+    listener_closed(47021);
     CHECK(timer_ticks(), "setitimer/alarm: SIGALRM every 50 ms, the time left is reported");
 
     // 5. renew: the lease is asked for again and stays
