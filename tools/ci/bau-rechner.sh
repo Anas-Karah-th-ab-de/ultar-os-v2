@@ -7,7 +7,7 @@
 # On a hosted runner: installs the missing packages.
 # Exit 1 with one "::error::" line per problem.
 set -uo pipefail
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../.." || exit 1
 fail() { echo "::error::bau-rechner: $*"; exit 1; }
 
 if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
