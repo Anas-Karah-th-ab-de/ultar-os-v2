@@ -85,4 +85,17 @@ cp "$W/gut" "$ROOTS"
 mkdir "$W/fremd"; "$MK" kern-keygen --out "$W/fremd/boot-root.secret" >/dev/null
 refused "Zertifikate einer fremden Wurzel" "do not fit" zeremonie zertifikate "$W/fremd" 5 7
 ok "danach gelten die Zertifikate der eigenen Wurzel weiter" wurzel
+# the same in one go with the secret encrypted (wurzel-tresor.sh); without WURZEL_MIT_NETZ: it cuts the network itself
+echo "$UPDATE" >"$ROOTS"
+tresor() { local kw=$1; shift; printf '%b' "$kw" | env -u WURZEL_MIT_NETZ WURZEL_TRESOR_TEST=1 bash "$B/tools/release/wurzel-tresor.sh" "$@"; }
+G='nur-fuer-den-test-1234'
+refused "Tresor: kurzes Kennwort" "zu kurz" tresor 'kurz\nkurz\n' neu 5 7 "$W/t.gpg"
+refused "Tresor: Kennwörter verschieden" "verschieden" tresor "$G\\nanders-als-das-erste\\n" neu 5 7 "$W/t.gpg"
+[ ! -e "$W/t.gpg" ] && grep -q "$UPDATE" "$ROOTS" && echo "ok    Tresor: danach nichts geändert" || { echo "FAIL  Tresor: Rest nach Abbruch"; fail=1; }
+ok "Tresor: neue Wurzel verschlüsselt, Zertifikate" tresor "$G\\n$G\\n" neu 5 7 "$W/t.gpg"
+ok "Tresor: Tor danach offen" wurzel
+refused "Tresor: überschreibt nichts" "gibt es schon" tresor "$G\\n$G\\n" neu 5 7 "$W/t.gpg"
+refused "Tresor: falsches Kennwort" "Kennwort falsch" tresor "falsches-kennwort-0000\\n" zertifikate "$W/t.gpg" 8 9
+ok "Tresor: später neu zertifizieren" tresor "$G\\n" zertifikate "$W/t.gpg" 8 9
+{ [ ! -s "$W/t.gpg" ] || grep -qaE "boot-root|secret" "$W/t.gpg"; } && { echo "FAIL  Tresor: Klartext in der Datei"; fail=1; } || echo "ok    Tresor: kein Klartext in der Datei"
 [ "$fail" = 0 ] && echo "WURZEL-TEST: ALLES OK" || { echo "WURZEL-TEST: FEHLER"; exit 1; }

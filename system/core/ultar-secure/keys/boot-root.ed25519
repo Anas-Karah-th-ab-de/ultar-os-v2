@@ -5,4 +5,4 @@
 # "Key setup" Lauf 48988633458, PR #117, 12.12.2026; Wert 0ac52a6d...cb74, SA-3 N-08).
 # Er wird durch die Offline-Wurzel ersetzt, sobald der Inhaber die Schluesselzeremonie macht
 # (docs/integration/secure-boot.md, "Key ceremony"); erst dann ist SECURITY-AUDIT B-01 geschlossen.
-0ac52a6dce5b50f915566520890a89d63a534114175e5adc51a6d85d16afcb74
+2aaf28ad3c09d128e197abc5d5c17823e50e010824ac7f684d83ccb56a774b30
