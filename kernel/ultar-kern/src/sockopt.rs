@@ -8,6 +8,12 @@
 //! its VPN's interface (`SO_BINDTODEVICE`) sends around it; one that filters what it receives
 //! (`SO_ATTACH_FILTER`) sees everything. Those are refused with `ENOPROTOOPT`, as a Linux built without
 //! them does, and programs take their other way.
+//!
+//! The two timeouts (`SO_RCVTIMEO`, `SO_SNDTIMEO`) are not in these lists: the kernel acts on them, on
+//! every kind of socket (`uds::setsockopt`, `socket::set_timeout`), and a call that gets here with one of
+//! them is refused rather than told a limit that does not hold. A list that says no to something programs
+//! of the system need stops the whole system (23.12.2026: every connection to the bus sets both), so what
+//! they and the libraries below them set stands in `sockopt_tests.rs`, name by name.
 
 const ENOPROTOOPT: i64 = 92;
 
@@ -21,9 +27,9 @@ pub enum Family {
     Kernel,
 }
 
-/// `SOL_SOCKET`: wishes about buffers, priority, time stamps, keeping a connection alive or reusing an
-/// address. `SO_PASSCRED` is among them: the credentials never come (`getsockopt` says it is off).
-const SOCKET: [u64; 24] = [1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 29, 32, 33, 35, 37, 40, 45, 46, 47, 49];
+/// `SOL_SOCKET`: wishes about buffers, priority, time stamps (63 to 65: their numbers with 64-bit
+/// time), keeping a connection alive or reusing an address. `SO_PASSCRED` is among them: the credentials never come (`getsockopt` says it is off).
+const SOCKET: [u64; 27] = [1, 2, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 18, 29, 32, 33, 35, 37, 40, 45, 46, 47, 49, 63, 64, 65];
 /// `IPPROTO_IP`: type of service, time to live, errors, path MTU, packet information, multicast (its
 /// packets come in without a membership).
 const IP: [u64; 16] = [1, 2, 6, 7, 8, 10, 11, 12, 13, 15, 24, 32, 33, 34, 35, 36];

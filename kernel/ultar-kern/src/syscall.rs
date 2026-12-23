@@ -681,7 +681,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
+        54 => Res::Val(crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -1289,6 +1289,8 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     }
     // a key of a terminal's line discipline that signals its foreground group (^C …)
     let mut tty_signal: Option<(u64, u64)> = None;
+    // SO_SNDTIMEO of a Unix socket
+    let mut limit = 0;
     let r = with(|p| {
         let Some(d) = p.fd(fd) else { return Out::Res(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
@@ -1331,6 +1333,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
                 // read before the look at the reader's end and the room: a change right after
                 // still ends the wait
                 let seen = pp.key().seen();
+                limit = pp.write_timeout_ms.load(Ordering::Relaxed);
                 // a blocking write that was continued (see `Res::Partial`) reports everything it
                 // delivered, also when the rest fails
                 if pp.read_closed() {
@@ -1359,6 +1362,20 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         // the terminal signals its foreground group (a missing group: nothing to signal)
         let _ = sys_kill(-(group as i64), sig);
     }
+    // the socket waits for room at most `limit` over all repeats of the call, then it reports what it
+    // delivered (`continued` adds the earlier rounds), or EAGAIN
+    let r = match r {
+        r if limit == 0 => r,
+        Out::Res(Res::Partial(k, Wait::Net(seen))) => match timed(limit, seen) {
+            Res::Block(w) => Out::Res(Res::Partial(k, w)),
+            _ => Out::Done(k as usize),
+        },
+        Out::Res(Res::Block(Wait::Net(seen))) => Out::Res(timed(limit, seen)),
+        r => {
+            poll_done();
+            r
+        }
+    };
     Res::Val(match r {
         Out::Echo => {
             // the console's own buffers belong to the kernel, not to the writer
@@ -3561,7 +3578,7 @@ fn sys_signalfd(fd: i64, mask: u64, flags: u64) -> i64 {
 
 fn sys_socket(domain: u64, typ: u64, proto: u64) -> i64 {
     if domain == 1 {
-        let st = Arc::new(spin::Mutex::new(proc::UnixState::Unbound));
+        let st = Arc::new(proc::UnixSocket::new());
         return with(|p| p.add_fd(Fd { kind: FdKind::UnixSock(st), cloexec: typ & 0x80000 != 0, flags: 2 | (typ as u32 & 0x800) }, 0)).unwrap_or(-EBADF);
     }
     if domain == crate::devices::events::AF_NETLINK {
@@ -3619,13 +3636,13 @@ fn unix_key(host: String, abstract_name: bool) -> String {
 }
 
 /// A listening Unix socket as the list sees it: weak, so the list never keeps a closed listener alive.
-type Listener = alloc::sync::Weak<spin::Mutex<proc::UnixState>>;
+type Listener = alloc::sync::Weak<proc::UnixSocket>;
 
 /// Listening Unix sockets: host path, the socket, and who bound it (what a connector sees as its peer).
 static UNIX_LISTEN: spin::Mutex<Vec<(String, Listener, crate::uds::Peer)>> = spin::Mutex::new(Vec::new());
 
 /// The listening socket `sock` closed (its path may meanwhile belong to a newer listener).
-pub fn unix_unlisten(sock: &Arc<spin::Mutex<proc::UnixState>>) {
+pub fn unix_unlisten(sock: &Arc<proc::UnixSocket>) {
     // the path is copied first: the list is always locked before a socket, never inside one
     let path = match &*sock.lock() {
         proc::UnixState::Listening(p, _) => p.clone(),
@@ -3634,7 +3651,7 @@ pub fn unix_unlisten(sock: &Arc<spin::Mutex<proc::UnixState>>) {
     UNIX_LISTEN.lock().retain(|(p, s, _)| s.strong_count() > 0 && !(*p == path && core::ptr::eq(s.as_ptr(), Arc::as_ptr(sock))));
 }
 
-fn unix_sock(fd: u64) -> Option<Arc<spin::Mutex<proc::UnixState>>> {
+fn unix_sock(fd: u64) -> Option<Arc<proc::UnixSocket>> {
     with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::UnixSock(s)) => Some(s.clone()),
         _ => None,
@@ -3669,7 +3686,7 @@ fn sys_socketpair(domain: u64, _typ: u64, sv: u64) -> i64 {
 }
 
 fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
-    if unix_sock(fd).is_some() {
+    if let Some(own) = unix_sock(fd) {
         let Some((path, abstract_name)) = unix_path(addr, len) else { return Res::Val(-22) };
         // socket paths live in the caller's view like every other path; the node decides who may connect
         let path = match locate(-100, &path, true).and_then(|l| crate::uds::connect_node(&l, abstract_name).map(|_| l.host)) {
@@ -3681,6 +3698,9 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
         let (mine, theirs) = proc::unix_pair();
         if let FdKind::UnixConn(from_them, to_them) = &mine {
             crate::uds::mark(to_them, from_them, listener);
+            // timeouts set before the connection hold for it
+            from_them.read_timeout_ms.store(own.timeouts[0].load(Ordering::Relaxed), Ordering::Relaxed);
+            to_them.write_timeout_ms.store(own.timeouts[1].load(Ordering::Relaxed), Ordering::Relaxed);
         }
         // Die Zähler von `theirs` gehen auf den Eintrag in der Warteschlange über (FdKind hat kein Drop)
         if let (proc::UnixState::Listening(_, q), FdKind::UnixConn(r, w)) = (&mut *l.lock(), theirs) {
@@ -3730,6 +3750,7 @@ fn sock_ignored(fd: u64, level: u64, opt: u64) -> i64 {
     let family = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::Sock(h)) => Ok(Some(h.0)),
         Some(FdKind::UnixConn(..) | FdKind::UnixSock(_)) => Ok(None),
+        // (the queue of a device event socket, see below)
         Some(_) => Err(-ENOTSOCK),
         None => Err(-EBADF),
     })
@@ -3737,9 +3758,19 @@ fn sock_ignored(fd: u64, level: u64, opt: u64) -> i64 {
     match family {
         Ok(Some(id)) => crate::sockopt::ignored(Family::Inet { stream: crate::socket::kind(id).0 }, level, opt),
         Ok(None) => crate::sockopt::ignored(Family::Unix, level, opt),
+        Err(_) if crate::devices::events::is_event_fd(fd) => crate::sockopt::ignored(Family::Kernel, level, opt),
         Err(e) => Err(e),
     }
     .map_or_else(|e| e, |()| 0)
+}
+
+/// A blocking call that finds nothing to do waits for what comes after `seen`, at most `ms`
+/// milliseconds over all its repeats; then it answers `EAGAIN`.
+fn timed(ms: u64, seen: crate::waitkey::Seen) -> Res {
+    match poll_wait(ms as i64, 0, seen) {
+        Res::Val(_) => Res::Val(-11),
+        wait => wait,
+    }
 }
 
 /// A blocking call on socket `id` finds nothing to do and waits for what comes after `seen` – with a
@@ -3819,6 +3850,10 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
             proc::UnixState::Listening(_, q) => q.pop_front(),
             _ => return Res::Val(-22),
         };
+        let limit = us.timeouts[0].load(Ordering::Relaxed);
+        if limit != 0 && got.is_some() {
+            poll_done();
+        }
         return match got {
             Some((r, w)) => {
                 // unbenannter Gegenüber: nur die Adressfamilie AF_UNIX
@@ -3832,6 +3867,8 @@ fn sys_accept(fd: u64, addr: u64, lenp: u64, flags: u64) -> Res {
                 let nb = with(|p| p.fd(fd).map(|d| d.flags & 0x800 != 0)).flatten().unwrap_or(false);
                 if nb {
                     Res::Val(-11)
+                } else if limit != 0 {
+                    timed(limit, seen)
                 } else {
                     Res::Block(Wait::Poll(seen, 0))
                 }
@@ -3890,6 +3927,11 @@ fn sys_sendto(fd: u64, buf: u64, len: u64, flags: u64, addr: u64, alen: u64) -> 
     if let Some(p) = crate::rtnl::route_fd(fd) {
         let Some(data) = get(buf, len.min(1 << 16) as usize) else { return Res::Val(-EFAULT) };
         return Res::Val(crate::rtnl::request(&p, &data));
+    }
+    // (a blocking socket, but this call must not wait: `write_res` knows only the descriptor's flag)
+    if flags & crate::scm::MSG_DONTWAIT != 0 && crate::scm::is_conn(fd) {
+        let Some(data) = get(buf, len.min(1 << 20) as usize) else { return Res::Val(-EFAULT) };
+        return scm_res(crate::scm::send(fd, &data, &[], flags));
     }
     let Some(id) = sock_id(fd) else { return write_res(fd, buf, len) };
     let Some(data) = get(buf, (len as usize).min(SOCK_PIECE)) else { return Res::Val(-EFAULT) };
@@ -3982,10 +4024,7 @@ fn msghdr(m: u64) -> Option<(u64, u64, Vec<(u64, u64)>)> {
 /// A receive on a Unix socket that would wait: with `SO_RCVTIMEO` at most that long (then `EAGAIN`).
 fn scm_recv_res(fd: u64, s: crate::scm::Step) -> Res {
     match (s, unix_read_timeout(fd)) {
-        (crate::scm::Step::Wait(seen), ms) if ms != 0 => match poll_wait(ms as i64, 0, seen) {
-            Res::Val(_) => Res::Val(-11),
-            r => r,
-        },
+        (crate::scm::Step::Wait(seen), ms) if ms != 0 => timed(ms, seen),
         (s, _) => scm_res(s),
     }
 }
@@ -4003,6 +4042,24 @@ fn unix_read_timeout(fd: u64) -> u64 {
 fn recv_ends_wait(fd: u64) {
     if unix_read_timeout(fd) != 0 {
         with(|p| p.poll_dl = None);
+    }
+}
+
+/// The end of a `sendmsg` on a Unix socket, or its wait: with `SO_SNDTIMEO` at most that long.
+fn scm_send_res(fd: u64, s: crate::scm::Step) -> Res {
+    let ms = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::UnixConn(_, tx)) => tx.write_timeout_ms.load(Ordering::Relaxed),
+        _ => 0,
+    })
+    .unwrap_or(0);
+    match s {
+        crate::scm::Step::Wait(seen) if ms != 0 => timed(ms, seen),
+        s => {
+            if ms != 0 {
+                poll_done();
+            }
+            scm_res(s)
+        }
     }
 }
 
@@ -4040,7 +4097,7 @@ fn sys_sendmsg(fd: u64, m: u64, flags: u64) -> Res {
     }
     if crate::scm::is_conn(fd) {
         let Some(ctl) = msg_control(m) else { return Res::Val(-EFAULT) };
-        return scm_res(crate::scm::send(fd, &data, &ctl, flags));
+        return scm_send_res(fd, crate::scm::send(fd, &data, &ctl, flags));
     }
     if let Some(p) = crate::rtnl::route_fd(fd) {
         return Res::Val(crate::rtnl::request(&p, &data));
