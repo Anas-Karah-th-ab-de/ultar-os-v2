@@ -326,6 +326,14 @@ impl World {
         caller.join().unwrap()
     }
 
+    /// The launcher's five apps and the torch of the power service are on the screen.
+    fn until_the_services_are_known(&mut self) {
+        self.until("the launcher's apps and the torch", |w| {
+            let seen = w.seen.lock().unwrap();
+            seen.apps == 5 && seen.torch
+        });
+    }
+
     fn screen(&self) -> Option<Screen> {
         self.seen.lock().unwrap().screen
     }
@@ -370,6 +378,8 @@ fn the_shell_shows_its_bars_and_home_and_every_tap_works() {
             && r.contains(&Role::Background)
     });
     w.until("home", |w| w.screen() == Some(Screen::Home));
+    // their answers move what is on the screen: no tap before
+    w.until_the_services_are_known();
     // Status bar → quick settings as a sheet between the bars.
     w.tap(&Click::Status, false);
     w.until("quick settings", |w| w.screen() == Some(Screen::Quick));
@@ -409,10 +419,7 @@ fn services_that_start_after_the_shell_are_asked_again() {
     w.until("home", |w| w.screen() == Some(Screen::Home));
     assert!(!w.seen.lock().unwrap().torch);
     services(&w.bus, &w.stop, &w.starts);
-    w.until("the launcher's apps and the torch", |w| {
-        let seen = w.seen.lock().unwrap();
-        seen.apps == 5 && seen.torch
-    });
+    w.until_the_services_are_known();
 }
 
 /// An app's window: it shows in the recent apps; home puts it away; its icon brings it back.
