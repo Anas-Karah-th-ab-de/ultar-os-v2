@@ -294,7 +294,7 @@ pub fn owner(path: &str) -> Option<(u32, u32)> {
 /// id), `UltarRights:`, the kernel rights the process holds (hexadecimal mask, `isolation/rights.rs`),
 /// and `Seccomp:` as Linux shows it (0 = no system call filter, 2 = a filter).
 fn status_ids(global: u64) -> String {
-    let Some((c, rights, filter)) = identity(global) else { return String::new() };
+    let Some((c, rights, filter, _)) = identity(global) else { return String::new() };
     format!(
         "Uid:\t{}\t{}\t{}\t{}\nGid:\t{}\t{}\t{}\t{}\nUltarRights:\t{rights:05x}\nSeccomp:\t{}\n",
         c.uid[0], c.uid[1], c.uid[2], c.uid[1], c.gid[0], c.gid[1], c.gid[2], c.gid[1],
