@@ -1159,13 +1159,21 @@ def outside(kind, files):
                     raise Fehler(f"{name} on the {kind} stick is not what was written")
 
 
-EJECT, MOUNT = "E[a-z]{2,4}t", "Mo[a-z]{1,2}t"  # (the buttons' words, also as read in the focus ring)
+EJECT, MOUNT = "(?!Format)[EF][a-z]{2,4}t", "Mo[a-z]{1,2}t"  # (the buttons' words, also as read in the focus ring)
 
 
 def eject_stick(m, kind):
     """Written, refused while in use, ejected, mounted again, ejected and pulled, read from outside."""
     place = plug(m, kind)
     at = "/media/" + place
+    if kind == "fat":  # (a new ext4 stick belongs to root, as on Linux)
+        m.start("files", f"files://removable/{place}")
+        m.key("ctrl+shift+n")
+        m.wait("the person cannot write to the stick in Files", lambda: "New folder" in ls(m, at), 20)
+        m.pump(0.5)
+        m.key("esc")
+        m.stop("files")
+    m.start("disks")
     m.must(f"sh head -c 3000000 /dev/urandom > {at}/gross.bin && echo auswurf-{kind} > {at}/notiz.txt")
 
     def sums():
@@ -1199,14 +1207,14 @@ def eject_stick(m, kind):
     # pulled out: the app no longer offers to mount it
     m.wait("the pulled stick is still shown", lambda: not re.search(
         f"{MOUNT}|ejected|{place}", m.read(f"dienste-{kind}-weg").split("can be")[0]), 20)
+    m.stop("disks")
 
 
 def drives(m):
-    m.start("disks")
     for kind in ("fat", "ext"):
         eject_stick(m, kind)
-    return ("FAT and ext4 stick: refused while a file is open, ejected, mounted again, ejected and pulled; "
-            "fsck finds nothing, the files are the same")
+    return ("FAT and ext4 stick: written in Files (FAT), refused while a file is open, ejected, mounted again, "
+            "ejected and pulled; fsck finds nothing, the files are the same")
 
 
 def modem(m, command, answer):
