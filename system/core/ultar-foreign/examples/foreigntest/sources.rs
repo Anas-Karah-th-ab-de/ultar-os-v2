@@ -47,7 +47,9 @@ pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report
         report.line("sources-list", Err(e));
         return;
     }
+    // (there from the checks of a `.deb` already, unless they were left out: no cell without it)
     let inbox = std::env::temp_dir().join("ft-inbox");
+    let _ = std::fs::create_dir_all(&inbox);
     let apt = Apt {
         helper,
         area,
