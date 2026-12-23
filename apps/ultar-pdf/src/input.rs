@@ -28,7 +28,7 @@ impl App {
                     || focus == self.nodes.bar.page_field
                     || focus == self.nodes.dialogs.open_field
                     || focus == self.nodes.dialogs.password_field
-                    || focus == self.nodes.edit.field);
+                    || focus == self.nodes.edit.ask.field);
         Context {
             searching: self.find.open,
             typing,

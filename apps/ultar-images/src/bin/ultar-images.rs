@@ -114,7 +114,9 @@ fn run(o: Options) -> Result<(), String> {
     std::mem::swap(window.ui_mut(), &mut app.ui);
     let mut size = Size::new(0.0, 0.0);
     loop {
-        let actions = window.dispatch(Some(app.wait(POLL))).map_err(|e| e.to_string())?;
+        let actions = window
+            .dispatch(Some(app.wait(POLL)))
+            .map_err(|e| e.to_string())?;
         if window.window().close_requested() {
             return Ok(());
         }

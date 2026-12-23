@@ -159,7 +159,11 @@ fn the_helpers_words_grow_in_the_sheet() {
     assert!(!m.status.assistant.question.progress(say("not asked yet")));
     m.status.assistant.question.sent = true;
     assert!(m.status.assistant.question.progress(say("Look at")));
-    assert!(m.status.assistant.question.progress(say("Look at the volume")));
+    assert!(m
+        .status
+        .assistant
+        .question
+        .progress(say("Look at the volume")));
     let mut a = app(Lang::En, ThemeKind::Dark, m.clone());
     let ui = &*a.ui();
     let (mut shown, mut stack) = (String::new(), vec![ui.root()]);

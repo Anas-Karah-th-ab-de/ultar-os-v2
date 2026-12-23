@@ -13,6 +13,7 @@ mod app_bar;
 mod app_list;
 mod app_more;
 mod app_state;
+mod app_subs;
 pub mod files;
 pub mod frame;
 pub mod i18n;

@@ -353,14 +353,21 @@ fn a_saved_list_plays_through_several_folders() {
     for next in ["b.wav", "x.wav"] {
         app.command(Command::Next).unwrap();
         assert_eq!(app.position().unwrap().0, next);
-        assert_eq!(app.saved_lists().1, Some("all.m3u8"), "the list is followed");
+        assert_eq!(
+            app.saved_lists().1,
+            Some("all.m3u8"),
+            "the list is followed"
+        );
     }
     assert!(!app.enabled(Command::Next), "the last one");
     app.command(Command::Prev).unwrap();
     assert_eq!(app.position().unwrap().0, "b.wav");
     // by itself: b ends, the file of the other folder follows and the list stays
     assert!(until(&mut app, |a| a.position().unwrap().0 == "x.wav"));
-    assert_eq!(app.saved_lists(), (&["all.m3u8".to_owned()][..], Some("all.m3u8")));
+    assert_eq!(
+        app.saved_lists(),
+        (&["all.m3u8".to_owned()][..], Some("all.m3u8"))
+    );
     // "This folder" now means the folder of the file that plays
     let lists = app.lists_node().unwrap();
     choose(&mut app, lists, 0);

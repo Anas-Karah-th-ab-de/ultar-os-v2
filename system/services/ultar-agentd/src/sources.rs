@@ -118,11 +118,16 @@ mod tests {
         assert_eq!(told, FOUND, "the first search keeps its numbers");
         let web = "[1] https://example.org/a?b · Gold\n    text\n".to_owned();
         let told = s.take(&Call::new("web_lookup", &[]), web);
-        assert!(told.starts_with("[3] https://example.org/a?b · Gold\n"), "{told}");
+        assert!(
+            told.starts_with("[3] https://example.org/a?b · Gold\n"),
+            "{told}"
+        );
         // the same passage again keeps its number
         let again = s.take(&Call::new("find_documents", &[]), FOUND.to_owned());
         assert_eq!(again, FOUND);
-        let (key, list) = s.named_in("640 euros [1], gold is dear [3], and [9].").unwrap();
+        let (key, list) = s
+            .named_in("640 euros [1], gold is dear [3], and [9].")
+            .unwrap();
         assert_eq!(key, "agent.sources");
         assert_eq!(list, "[1] miete.pdf · 3; [3] example.org – Gold");
         let (key, list) = s.named_in("I do not know.").unwrap();
@@ -137,7 +142,10 @@ mod tests {
         let told = s.take(&Call::new("file_read", &read), "text".to_owned());
         assert_eq!(told, "(source [1])\ntext");
         assert_eq!(s.named_in("x").unwrap().1, "[1] a b.pdf · 2");
-        let battery = s.take(&Call::new("battery", &[]), "[2] https://a.b/ · x".to_owned());
+        let battery = s.take(
+            &Call::new("battery", &[]),
+            "[2] https://a.b/ · x".to_owned(),
+        );
         assert_eq!(battery, "[2] https://a.b/ · x");
         assert_eq!(s.list.len(), 1);
     }

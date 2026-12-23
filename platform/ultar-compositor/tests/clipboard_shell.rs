@@ -96,7 +96,10 @@ fn the_shell_reads_what_was_copied_but_never_a_password() {
     focus(&mut comp, shell_window);
     let s = serial(&mut shell, &mut comp);
     read(&mut shell, &mut comp, s);
-    assert!(asked(&mut app, &mut comp), "the owner is asked for the text");
+    assert!(
+        asked(&mut app, &mut comp),
+        "the owner is asked for the text"
+    );
 
     focus(&mut comp, app_window);
     copy(&mut app, &mut comp, true);
@@ -106,7 +109,10 @@ fn the_shell_reads_what_was_copied_but_never_a_password() {
     shell.take();
     read(&mut shell, &mut comp, s);
     assert!(cancelled(&mut shell));
-    assert!(!asked(&mut app, &mut comp), "the password's owner is not asked");
+    assert!(
+        !asked(&mut app, &mut comp),
+        "the password's owner is not asked"
+    );
 }
 
 #[test]

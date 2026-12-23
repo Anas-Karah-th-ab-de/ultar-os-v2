@@ -212,7 +212,7 @@ fn the_device_code_is_copied() {
         .node(ultar_settings::action::Act::AboutCopy)
         .expect("copy button shown");
     click(&mut page, node);
-    let copied = world.borrow().clipboard.clone();
+    let copied = world.borrow().out.clipboard.clone();
     assert_eq!(copied.as_deref(), Some("UGK-W12W-8MBM-5BK7-W"));
 }
 
@@ -228,6 +228,6 @@ fn the_imei_is_copied() {
         .node(ultar_settings::action::Act::AboutCopyImei)
         .expect("copy button of the IMEI");
     click(&mut page, node);
-    let copied = world.borrow().clipboard.clone();
+    let copied = world.borrow().out.clipboard.clone();
     assert_eq!(copied.as_deref(), Some("490154203237518"));
 }

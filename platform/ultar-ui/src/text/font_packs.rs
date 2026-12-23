@@ -107,10 +107,13 @@ pub fn scripts_of(ch: char) -> &'static [&'static str] {
         0x2D30..=0x2D7F => &["Tfng"],
         0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97C | 0xAC00..=0xD7FB => &["Kore"],
         0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D => &["Jpan"],
-        0x2E80..=0x303F | 0x3100..=0x312F | 0x3190..=0x31EF | 0x3200..=0x9FFF
-        | 0xF900..=0xFAFF | 0xFF00..=0xFF65 | 0x20000..=0x323AF => {
-            &["Hans", "Hant", "Jpan", "Kore"]
-        }
+        0x2E80..=0x303F
+        | 0x3100..=0x312F
+        | 0x3190..=0x31EF
+        | 0x3200..=0x9FFF
+        | 0xF900..=0xFAFF
+        | 0xFF00..=0xFF65
+        | 0x20000..=0x323AF => &["Hans", "Hant", "Jpan", "Kore"],
         0x2190..=0x27BF | 0x2900..=0x2BFF | 0x1F000..=0x1FAFF => &["Zsye", "Zsym"],
         _ => &[],
     }
@@ -233,7 +236,9 @@ mod tests {
             ('😀', &["Zsye", "Zsym"]),
         ] {
             assert_eq!(scripts_of(ch), scripts, "{ch}");
-            assert!(scripts_of(ch).iter().all(|s| valid_script(s) && !built_in(s)));
+            assert!(scripts_of(ch)
+                .iter()
+                .all(|s| valid_script(s) && !built_in(s)));
         }
     }
 }

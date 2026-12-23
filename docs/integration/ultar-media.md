@@ -43,6 +43,7 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
   100 ms, 15 ms while pictures come). A sound file that ended is followed by the next file.
 - `app_bar.rs`: name and count above; below, in thumb reach, time + slider, then the commands,
   centred, play/pause as the one main action (gold), the rest quiet (DESKTOP-SPEC §3/§4).
+- `app_subs.rs`: the subtitle tracks found inside a Matroska file and the line shown now.
 - `frame.rs`: the video picture fitted into the window (letterbox, nearest pixel).
 - `files.rs`: which endings the app takes (what the launcher sends as music/video).
 - `subtitles.rs`: the `.srt` file beside the video.
@@ -68,7 +69,7 @@ The player lives in **`platform/ultar-playback`**; the media app and the browser
 - **Subtitles**: `<video name>.srt` beside the video is read (at most 2 MiB, 20 000 lines, 300
   characters a line; markup taken out; a link is not followed) and its line shown below the picture
   (`subtitles.rs`). Also `.vtt`, `.ass`/`.ssa` and the text tracks inside MP4 and Matroska/WebM (S_TEXT/UTF8,
-  ASS/SSA, WebVTT; `mkv.rs`), found on a thread of its own; choosing among them: see the boards below.
+  ASS/SSA, WebVTT; `mkv/lines.rs`), found on a thread of its own; choosing among them: see the boards below.
 - **Playlist**: the media files of the folder in name order are the list (previous/next, a song is
   followed by the next file). Saved lists, random order and repeat: see the boards below.
 

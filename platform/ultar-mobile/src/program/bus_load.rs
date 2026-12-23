@@ -73,8 +73,9 @@ impl Link {
                 self.start.missing.push(part);
             }
         }
-        let left = !self.start.missing.is_empty();
-        self.start.again = left.then(|| (Instant::now() + pause, (pause * 2).min(LONGEST_PAUSE)));
+        let remaining = !self.start.missing.is_empty();
+        let next = (Instant::now() + pause, (pause * 2).min(LONGEST_PAUSE));
+        self.start.again = remaining.then_some(next);
         self.start.missing.len() < asked
     }
 

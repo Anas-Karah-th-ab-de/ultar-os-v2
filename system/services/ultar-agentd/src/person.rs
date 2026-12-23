@@ -16,7 +16,9 @@ const BEFORE: [&str; 4] = ["memory", "tasks", "flows", "activity.json"];
 /// folder name, never a path.
 pub fn is_account(name: &str) -> bool {
     let plain = |c: char| c.is_ascii_lowercase() || c.is_ascii_digit() || "-_.".contains(c);
-    name.len() <= 32 && name.starts_with(|c: char| c.is_ascii_lowercase()) && name.chars().all(plain)
+    name.len() <= 32
+        && name.starts_with(|c: char| c.is_ascii_lowercase())
+        && name.chars().all(plain)
 }
 
 fn folder(dir: &Path) -> bool {
@@ -55,7 +57,17 @@ mod tests {
         for good in ["amal", "a.b-c_1"] {
             assert!(is_account(good), "{good}");
         }
-        for bad in ["", ".", "..", "../x", "a/b", "Amal", "1a", "a b", &"x".repeat(33)] {
+        for bad in [
+            "",
+            ".",
+            "..",
+            "../x",
+            "a/b",
+            "Amal",
+            "1a",
+            "a b",
+            &"x".repeat(33),
+        ] {
             assert!(!is_account(bad), "{bad}");
         }
     }

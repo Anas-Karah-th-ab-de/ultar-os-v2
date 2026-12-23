@@ -100,11 +100,16 @@ pub struct Card<'a> {
     link: (bool, u32),
     pub frames_in: u64,
     pub frames_out: u64,
-    watch: RingWatch,
-    full_watch: RingWatch,
+    watch: SendWatch,
+    pub dropped: u64,
+}
+
+/// What tells that the card stopped sending.
+struct SendWatch {
+    sending: RingWatch,
+    full: RingWatch,
     /// The last look at the send ring found the next descriptor in the card's hands.
     blocked: bool,
-    pub dropped: u64,
 }
 
 /// The card's register window: the first memory BAR of at least 256 bytes.
@@ -175,9 +180,11 @@ impl<'a> Card<'a> {
             link: (false, 0),
             frames_in: 0,
             frames_out: 0,
-            watch: RingWatch::sending(),
-            full_watch: RingWatch::full(),
-            blocked: false,
+            watch: SendWatch {
+                sending: RingWatch::sending(),
+                full: RingWatch::full(),
+                blocked: false,
+            },
             dropped: 0,
         };
         if card.r32(IDR0) == u32::MAX && card.r32(TCR) == u32::MAX {
@@ -305,11 +312,11 @@ impl<'a> Card<'a> {
     fn send(&mut self) -> io::Result<()> {
         let mut frame = [0u8; BUF];
         let mut sent = false;
-        self.blocked = false;
+        self.watch.blocked = false;
         loop {
             let i = self.tx_next;
             if self.tx_ring.read32(i * 16).unwrap_or(OWN) & OWN != 0 {
-                self.blocked = true;
+                self.watch.blocked = true;
                 break; // the card still owns it
             }
             let Some(n) = self.dev.net_fetch(&mut frame)? else {
@@ -380,9 +387,10 @@ impl<'a> Card<'a> {
                 let sent = self.frames_out;
                 let slot = |i: usize| self.tx_ring.read32(i * 16).unwrap_or(OWN) & OWN == 0;
                 let done = |n| finished(n, sent, N, slot);
-                self.watch.look(self.link.0, sent, done, Instant::now())?;
-                self.full_watch
-                    .blocked(self.link.0 && self.blocked, sent, Instant::now())?;
+                let up = self.link.0;
+                self.watch.sending.look(up, sent, done, Instant::now())?;
+                let blocked = up && self.watch.blocked;
+                self.watch.full.blocked(blocked, sent, Instant::now())?;
             }
         }
     }

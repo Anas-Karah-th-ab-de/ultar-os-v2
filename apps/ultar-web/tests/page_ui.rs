@@ -206,7 +206,10 @@ impl FileSource for TestPicker {
     }
     fn take(&mut self) -> Option<FileAnswer> {
         if self.save_asked.take().is_some() {
-            return Some(FileAnswer::SaveTo(Box::new(Saved(self.saved.clone(), self.full))));
+            return Some(FileAnswer::SaveTo(Box::new(Saved(
+                self.saved.clone(),
+                self.full,
+            ))));
         }
         if self.answered == self.asked {
             return None;

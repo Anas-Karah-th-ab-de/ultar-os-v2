@@ -320,9 +320,15 @@ fn main() {
         words.get(index + 1).map(PathBuf::from)
     };
     let helper = value("--helfer");
-    let title = if helper.is_some() { "HELFER" } else { "LAUNCHER" };
+    let title = if helper.is_some() {
+        "HELFER"
+    } else {
+        "LAUNCHER"
+    };
     let (Some(bin), Some(work)) = (value("--bin"), value("--work")) else {
-        println!("{title}: FEHLER usage: launchtest --bin DIR --work DIR [--groups] [--helfer DIR]");
+        println!(
+            "{title}: FEHLER usage: launchtest --bin DIR --work DIR [--groups] [--helfer DIR]"
+        );
         return;
     };
     let groups = words.iter().any(|word| word == "--groups");

@@ -15,6 +15,7 @@
 
 pub mod app;
 mod app_bar;
+mod app_input;
 pub mod app_text;
 pub mod decode;
 pub mod i18n;

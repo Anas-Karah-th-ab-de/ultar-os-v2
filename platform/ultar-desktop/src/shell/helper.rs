@@ -37,12 +37,7 @@ fn ask(s: &mut Shell, text: &str) -> Outcome {
     ask_as(s, text, mode, false)
 }
 
-fn ask_as(
-    s: &mut Shell,
-    text: &str,
-    mode: AskMode,
-    keep: bool,
-) -> Outcome {
+fn ask_as(s: &mut Shell, text: &str, mode: AskMode, keep: bool) -> Outcome {
     if !s.d.overview.sources.helper {
         return Outcome::none();
     }
@@ -80,12 +75,7 @@ pub(super) fn look(s: &mut Shell) -> Outcome {
         (typed, false)
     };
     s.d.open = Open::Helper;
-    let mut out = ask_as(
-        s,
-        &question,
-        AskMode::Screen,
-        keep,
-    );
+    let mut out = ask_as(s, &question, AskMode::Screen, keep);
     out.popup = true;
     out
 }

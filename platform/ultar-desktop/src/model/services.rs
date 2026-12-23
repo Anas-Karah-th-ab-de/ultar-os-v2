@@ -62,7 +62,7 @@ pub enum Call {
     Day(u16, u8, u8),
     /// `volumes.eject {id}`.
     Eject(String),
-    /// `bluetooth.devices` (fills [`Services::bt_devices`]).
+    /// `bluetooth.devices` (fills [`Services::bt_found`]).
     BtDevices,
     /// `bluetooth.scan {on}`.
     BtScan(bool),
@@ -170,10 +170,8 @@ pub struct Services {
     /// The appointments of the day the calendar shows: ((year, month, day), events); `None`:
     /// the calendar service did not answer.
     pub day: Option<((u16, u8, u8), Vec<DayEvent>)>,
-    /// Bluetooth devices from the last `bluetooth.devices` (at most [`MAX_BT_DEVICES`]).
-    pub bt_devices: Vec<ultar_bus::messages::bluetooth::Device>,
-    /// A Bluetooth scan ran since the desktop started (`bluetooth.state` said `scanning`).
-    pub bt_searched: bool,
+    /// The Bluetooth devices known and found.
+    pub bt_found: BtFound,
     /// `display.outputs`: the connected displays, once the display service told them.
     pub displays: Vec<ultar_bus::messages::display_service::Output>,
     /// Settings id of the main display (`display.<id>.*`) when its brightness can be set.
@@ -188,6 +186,15 @@ pub struct Services {
     pub signs: super::signs::Signs,
     /// The sound outputs, the microphone's level, the person's name, the hidden network.
     pub more: MoreReports,
+}
+
+/// What the Bluetooth service knows of and found.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct BtFound {
+    /// Bluetooth devices from the last `bluetooth.devices` (at most [`MAX_BT_DEVICES`]).
+    pub devices: Vec<ultar_bus::messages::bluetooth::Device>,
+    /// A Bluetooth scan ran since the desktop started (`bluetooth.state` said `scanning`).
+    pub searched: bool,
 }
 
 /// Further answers the shell keeps (the sound page, the start surface, the hidden network).
@@ -243,7 +250,12 @@ impl Services {
     /// Keeps the Bluetooth devices, at most [`MAX_BT_DEVICES`].
     pub fn set_bt_devices(&mut self, mut devices: Vec<ultar_bus::messages::bluetooth::Device>) {
         devices.truncate(MAX_BT_DEVICES);
-        self.bt_devices = devices;
+        self.bt_found.devices = devices;
+    }
+
+    /// The Bluetooth device `id`, when it is known.
+    pub fn bt_device(&self, id: &str) -> Option<&ultar_bus::messages::bluetooth::Device> {
+        self.bt_found.devices.iter().find(|d| d.id == id)
     }
 
     /// Keeps the outputs, at most [`MAX_OUTPUTS`].
@@ -375,7 +387,10 @@ mod tests {
         };
         let mut svc = Services::default();
         assert_eq!(svc.brightness_of("eDP-1"), None);
-        svc.displays = vec![output("BOE-1", "edp-1", true), output("DEL-2", "dp-1", false)];
+        svc.displays = vec![
+            output("BOE-1", "edp-1", true),
+            output("DEL-2", "dp-1", false),
+        ];
         assert_eq!(svc.brightness_of("eDP-1").as_deref(), Some("BOE-1"));
         assert_eq!(svc.brightness_of("DP-1"), None);
     }

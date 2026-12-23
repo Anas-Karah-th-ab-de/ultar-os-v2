@@ -231,9 +231,7 @@ impl Handover {
             // chosen to edit where nothing can be written: for reading only, the app saves
             // into a new file (`Kept::read_only`)
             Purpose::Edit if place.drive => existing(OFlags::RDONLY),
-            Purpose::Edit => {
-                existing(OFlags::RDWR).or_else(|_| existing(OFlags::RDONLY))
-            }
+            Purpose::Edit => existing(OFlags::RDWR).or_else(|_| existing(OFlags::RDONLY)),
             Purpose::Save => match self.create(place) {
                 Err(Refusal::Invalid) if replace => existing(OFlags::WRONLY),
                 made => made.map(|file| (file, true)),

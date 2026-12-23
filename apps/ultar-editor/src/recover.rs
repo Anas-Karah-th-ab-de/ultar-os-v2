@@ -218,7 +218,11 @@ impl Recovery {
 /// The folder of the copies: the app's own data (`$XDG_DATA_HOME`, else `~/.local/share`);
 /// `None` when the app has none.
 pub fn default_dir() -> Option<PathBuf> {
-    let var = |k| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+    let var = |k| {
+        std::env::var_os(k)
+            .filter(|v| !v.is_empty())
+            .map(PathBuf::from)
+    };
     let base = var("XDG_DATA_HOME").or_else(|| var("HOME").map(|h| h.join(".local/share")))?;
     Some(base.join("ultar-editor").join("recover"))
 }
