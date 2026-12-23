@@ -461,7 +461,7 @@ impl Driver for Drv {
             return Err("one virtio-gpu is driven already".into());
         }
         // taking the scanout replaces the firmware's picture (virtio-vga): not under a program
-        if crate::eingabe::fb_offen() || crate::memfd::fb_mapped(0) {
+        if crate::grafik::belegt() {
             return Err("a program uses the screen; bound at the next start".into());
         }
         let transport = Transport::new(d)?;
@@ -481,6 +481,7 @@ impl Driver for Drv {
         *GPU.lock() = Some(gpu);
         ACTIVE.store(true, Ordering::Release);
         crate::kprintln!("[virtio-gpu] scanout {scanout} of {scanouts}: {}x{}, picture memory {memory} MB, EDID {edid} bytes", mode.0, mode.1);
+        let mode = crate::grafik::erste_groesse(&Screen.modi(), mode);
         crate::grafik::anmelden(Box::new(Screen));
         match crate::grafik::modus(mode.0, mode.1) {
             Ok(_) if !had_screen => {

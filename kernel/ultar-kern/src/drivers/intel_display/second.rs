@@ -147,6 +147,30 @@ fn light_free(dev: &mut Device) -> Result<Option<Second>, String> {
     Ok(Some(s))
 }
 
+/// The computer started without a monitor (`grafik::ersatz_einrichten`): the first one that answers now
+/// is lit on the first pipe – in the size of the stand-in where it has it – and takes `/dev/fb0`
+/// over. `None`: no monitor, or not needed.
+fn light_first(dev: &mut Device) -> Option<Result<Framebuffer, String>> {
+    if !crate::grafik::ersatz_zeigt() || !dev.plat.can_modeset() || dev.pipes.iter().any(|r| r.active) {
+        return None;
+    }
+    let (o, link) = free_output(dev)?;
+    let mut sink = dev.read_sink(o, None);
+    sink.modes.retain(|t| link.carries(t));
+    let Some(first) = sink.modes.first().copied() else {
+        return Some(Err(String::from("the monitor has no usable mode")));
+    };
+    let size = |t: &Timing| (u32::from(t.hdisplay), u32::from(t.vdisplay));
+    let sizes: alloc::vec::Vec<(u32, u32)> = sink.modes.iter().map(size).collect();
+    let (w, h) = crate::grafik::erste_groesse(&sizes, size(&first));
+    let t = modelist::pick(&sink.modes, w, h, 0).unwrap_or(first);
+    let fb = super::guard::around_switch(|| light(dev, 0, o, t, link));
+    if fb.is_ok() {
+        dev.sink = sink;
+    }
+    Some(fb)
+}
+
 /// Turns the second monitor off (unplugged): `/dev/fb1` gone, pipe off, buffer released.
 fn turn_off(dev: &mut Device) {
     let Some(s) = dev.second.take() else {
@@ -263,6 +287,21 @@ pub fn hotplug_poll() {
     if PULLED.load(Ordering::Relaxed) {
         replugged(dev);
         return;
+    }
+    match light_first(dev) {
+        Some(Ok(fb)) => {
+            // (the display layer asks this driver for its modes: not under the device's lock)
+            drop(g);
+            if !crate::grafik::ersatz_abloesen("intel-display", fb) {
+                crate::kprintln!("[intel-display] first monitor lit, /dev/fb0 stays: a program maps it");
+            }
+            return;
+        }
+        Some(Err(e)) => {
+            crate::kprintln!("[intel-display] first monitor not lit: {e}");
+            return;
+        }
+        None => {}
     }
     match light_free(dev) {
         Ok(Some(s)) => {
