@@ -1,6 +1,6 @@
 //! The virtio-blk disk (virtio 1.2 §5.2) behind the bridge: one queue, one chain at a time.
 
-use crate::{fail, untrusted, Backend};
+use crate::{fail, untrusted, Answer, Backend};
 use std::io;
 use ultar_blocktreiber::{
     chain, finished, header, status_at, Job, Op, DATA, F_FLUSH, F_RO, HDR, PAGES,
@@ -101,6 +101,7 @@ impl Backend for Disk<'_> {
         let (a, b) = (part(0, a), part(1, b));
         self.queue.offer_pair(a, b);
         self.queue.kick();
+        let answer = Answer::expected();
         let used = loop {
             if let Some((id, len)) = self.queue.next_used(BLK_MAX as u32 + 1)? {
                 if id != 0 {
@@ -108,7 +109,7 @@ impl Backend for Disk<'_> {
                 }
                 break len;
             }
-            self.dev.wait().map_err(|e| fail("warten", e))?;
+            answer.wait(self.dev)?;
             if self.transport.status() & status::NEEDS_RESET != 0 {
                 return Err(untrusted("verlangt einen neustart"));
             }

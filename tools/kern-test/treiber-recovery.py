@@ -105,7 +105,8 @@ class Klasse:
     def start(self):
         self.vm.run(f"treiberprozess {self.k['start']}")
         ready = self.k["ready"] % self.k["arg"] if "%s" in self.k["ready"] else self.k["ready"]
-        return self.k["readyok"] in self.vm.run(ready, 40)
+        # (twice: a line of the other process may stand in the middle of the verdict)
+        return any(self.k["readyok"] in self.vm.run(ready, 40) for _ in range(2))
 
     def use(self, tries=1):
         for _ in range(tries):
@@ -179,7 +180,7 @@ class Klasse:
         print(f"ok    {self.name}: {runs} abstuerze und neustarts ohne leck ({lost:+d} KiB)", flush=True)
 
     def lauf(self):
-        self.vm.run("treiberprozess /bin/ultar-zufallsquelle 1af4:1044 -- --runden 0 --pause-ms 400")
+        self.vm.run("treiberprozess /bin/ultar-zufallsquelle 1af4:1044 -- --runden 0 --pause-ms 1000")
         if not self.start():
             self.fail("der treiber wird nicht bereit")
         else:

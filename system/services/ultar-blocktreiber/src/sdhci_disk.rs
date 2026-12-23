@@ -2,7 +2,7 @@
 //! a time, the data word by word through the controller's buffer register (no DMA: the
 //! controller is given no memory). The rules are in `ultar_blocktreiber::sdhci`.
 
-use crate::{fail, untrusted, Backend};
+use crate::{fail, untrusted, Answer, Backend};
 use std::io;
 use std::time::{Duration, Instant};
 use ultar_blocktreiber::sdhci::{self as sd, Answer, Piece, State};
@@ -119,6 +119,7 @@ impl<'a> Disk<'a> {
     /// Waits for one of the events `want` and takes it from the status register. `Ok(false)`:
     /// the controller reports an error instead.
     fn event(&self, want: u16) -> io::Result<bool> {
+        let answer = Answer::expected();
         for _ in 0..WAKEUPS {
             let (status, errors) = self.status();
             match sd::state(status, errors, want) {
@@ -128,7 +129,7 @@ impl<'a> Disk<'a> {
                 }
                 State::Failed => return Ok(false),
                 State::Wait => {
-                    self.dev.wait().map_err(|e| fail("warten", e))?;
+                    answer.wait(self.dev)?;
                 }
             }
         }

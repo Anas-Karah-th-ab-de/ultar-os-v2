@@ -1,7 +1,7 @@
 //! The NVMe disk behind the bridge: the admin queue and one I/O queue pair, one command at a
 //! time, namespace 1. The rules are in `ultar_blocktreiber::nvme`.
 
-use crate::{fail, untrusted, Backend};
+use crate::{fail, untrusted, Answer, Backend};
 use std::io;
 use std::time::{Duration, Instant};
 use ultar_blocktreiber::nvme::{
@@ -165,13 +165,14 @@ impl<'a> Disk<'a> {
         ring.tail = (ring.tail + 1) % QUEUE;
         std::sync::atomic::fence(std::sync::atomic::Ordering::SeqCst);
         reg.write32(nvme::doorbell(caps, ring.qid, false), ring.tail as u32);
+        let answer = Answer::expected();
         let entry = loop {
             let at = ring.cq + ring.head as usize * CQE;
             let word = |i: usize| mem.read32(at + i * 4).unwrap_or(0);
             if let Some(e) = nvme::take(word, ring.phase) {
                 break e;
             }
-            self.dev.wait().map_err(|e| fail("warten", e))?;
+            answer.wait(self.dev)?;
             if reg.read32(nvme::REG_CSTS).unwrap_or(nvme::CSTS_FATAL) & nvme::CSTS_FATAL != 0 {
                 return Err(untrusted("meldet einen schweren fehler"));
             }

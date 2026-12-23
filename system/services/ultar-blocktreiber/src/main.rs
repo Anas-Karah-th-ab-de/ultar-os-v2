@@ -47,6 +47,29 @@ fn untrusted(what: &str) -> io::Error {
     io::Error::other(format!("geraet nicht vertrauenswuerdig: {what}"))
 }
 
+/// The wait for the device's answer to one command. A device that never answers ends the driver (the
+/// kernel resets it, the next driver starts from there); without this limit the driver waited for the
+/// lost completion for good, and every later request to the disk ran out of its time.
+struct Answer(std::time::Instant);
+
+impl Answer {
+    /// Less than the kernel gives a whole request (10 s): its waiting processor wakes this driver again
+    /// and again meanwhile, so the limit is seen while the request still waits.
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(8);
+
+    fn expected() -> Answer {
+        Answer(std::time::Instant::now())
+    }
+
+    /// Waits for the next message of the device or of the kernel.
+    fn wait(&self, dev: &Device) -> io::Result<()> {
+        if self.0.elapsed() > Answer::LIMIT {
+            return Err(io::Error::other("geraet antwortet nicht"));
+        }
+        dev.wait().map(|_| ()).map_err(|e| fail("warten", e))
+    }
+}
+
 /// A disk behind the bridge.
 trait Backend {
     /// Sectors of 512 bytes.
