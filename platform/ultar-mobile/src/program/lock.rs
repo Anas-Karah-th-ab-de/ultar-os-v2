@@ -13,7 +13,7 @@ use crate::model::apps;
 use crate::model::Mobile;
 use crate::view::{self, lock::Cover, Built};
 use std::sync::mpsc::{channel, Receiver};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_bus::messages::auth::{Outcome, Secret};
 use ultar_bus::messages::lock::LockReply;
 use ultar_bus::IncomingRequest;
@@ -29,6 +29,9 @@ use ultar_ui::ui::{NodeId, Ui};
 
 /// Application id of the phone's lock screen.
 pub const APP_ID: &str = "org.ultar.mobile-lock";
+
+/// How long until the lock asks again after the authentication service did not answer.
+const ASK_AGAIN: Duration = Duration::from_secs(2);
 
 /// The running lock screen.
 pub struct LockProgram {
@@ -48,8 +51,8 @@ pub struct LockProgram {
     minute: u64,
     /// What the cover offers and says beyond the clock.
     cover: CoverFacts,
-    /// This lock already asked whether the phone has any account.
-    accounts_checked: bool,
+    /// When this lock asks whether the phone has any account (`None`: answered).
+    accounts_ask: Option<Instant>,
     /// The person's look (`ultar-look`), not the start flag.
     look: super::look::Follow,
 }
@@ -111,7 +114,7 @@ impl LockProgram {
             wait_shown: false,
             minute: 0,
             cover: CoverFacts::default(),
-            accounts_checked: false,
+            accounts_ask: Some(Instant::now()),
             look,
         })
     }
@@ -299,26 +302,23 @@ impl LockProgram {
 
     /// A phone set up without any account (the A30 image has no installer) has nobody to sign
     /// in: the authentication service answers with an empty list – not an error, not a damaged
-    /// store – and the lock opens. Any account, or no answer, keeps it closed.
+    /// store – and the lock opens. Any account, or no answer, keeps it closed; without an answer
+    /// (the service is still starting) it asks again.
     fn open_without_accounts(&mut self) -> Result<(), ProgramError> {
         if self.state.stage == Stage::Hidden {
-            self.accounts_checked = false;
+            self.accounts_ask = Some(Instant::now());
             return Ok(());
         }
         let drawn = self
             .surface
             .and_then(|id| self.host.surface(id))
             .is_some_and(|s| s.window.configure().is_some());
-        if self.accounts_checked || !drawn {
+        if !drawn || self.accounts_ask.is_none_or(|at| Instant::now() < at) {
             return Ok(());
         }
-        self.accounts_checked = true;
-        let none = self
-            .link
-            .as_ref()
-            .and_then(LockLink::users)
-            .is_some_and(|users| users.is_empty());
-        if none {
+        let users = self.link.as_ref().and_then(LockLink::users);
+        self.accounts_ask = users.is_none().then(|| Instant::now() + ASK_AGAIN);
+        if users.is_some_and(|users| users.is_empty()) {
             self.effect(Some(LockEffect::Unlock))?;
             return self.show();
         }

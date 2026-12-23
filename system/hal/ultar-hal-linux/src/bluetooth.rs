@@ -296,7 +296,9 @@ mod tests {
     #[test]
     fn a_wake_ends_the_wait_and_a_packet_wins() {
         use std::time::Instant;
-        let (hci_read, hci_write) = rustix::pipe::pipe().unwrap();
+        // a pair of sockets: `shutdown` ends the stream even while a program that another test
+        // is just starting still holds a copy of the descriptor (a pipe would stay open)
+        let (hci_read, hci_write) = std::os::unix::net::UnixStream::pair().unwrap();
         let waker = Waker::new().unwrap();
         // nothing: the wait runs its time
         let t = Instant::now();
@@ -310,13 +312,16 @@ mod tests {
         let other = std::thread::spawn(move || {
             std::thread::sleep(Duration::from_millis(30));
             h.wake();
-            h.wake();
         });
         let t = Instant::now();
         assert_eq!(read_or_wake(&hci_read, &waker, None).unwrap(), Wait::Woken);
         assert!(t.elapsed() < Duration::from_secs(2));
         other.join().unwrap();
-        // both wakes were taken together
+        assert!(!waker.take());
+        // two wakes before the look are taken together
+        waker.handle().wake();
+        waker.handle().wake();
+        assert_eq!(read_or_wake(&hci_read, &waker, None).unwrap(), Wait::Woken);
         assert!(!waker.take());
         // a packet and a wake: the packet first, the wake stays
         rustix::io::write(&hci_write, &[4, 0x0e, 1, 0]).unwrap();
@@ -327,7 +332,7 @@ mod tests {
         );
         assert!(waker.wait(Some(Duration::ZERO)).unwrap());
         // the other end gone: an error, not a loop
-        drop(hci_write);
+        hci_write.shutdown(std::net::Shutdown::Write).unwrap();
         assert!(read_or_wake(&hci_read, &waker, Some(Duration::ZERO)).is_err());
     }
 
