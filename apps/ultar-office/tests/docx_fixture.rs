@@ -149,3 +149,27 @@ fn a_page_break_inside_text_moves_the_rest_to_the_next_page() {
         ]
     );
 }
+
+#[test]
+fn a_file_saved_by_libreoffice_is_read_and_written_again() {
+    let file = include_bytes!("fixtures/libreoffice.docx");
+    let d = docx::read(file).expect("reads");
+    let again = docx::write(&d).expect("writes");
+    if let Ok(dir) = std::env::var("ULTAR_OFFICE_OUT") {
+        std::fs::write(std::path::Path::new(&dir).join("text.docx"), &again).expect("write");
+    }
+    for d in [&d, &docx::read(&again).expect("reads again")] {
+        let p = paras(d);
+        assert_eq!(
+            (p[0].style, p[0].text().as_str()),
+            (Style::H1, "Bericht تقرير")
+        );
+        let runs = &p[1].runs;
+        assert!(runs.iter().any(|r| r.bold && r.text == "bold"));
+        assert!(runs.iter().any(|r| r.italic && r.text == "italic"));
+        assert_eq!(p[2].text(), "مرحبا بالعالم");
+        assert_eq!((p[3].style, p[4].style), (Style::Bullet, Style::Bullet));
+        let tables = d.blocks.iter().filter(|b| matches!(b, Block::Table(_)));
+        assert_eq!(tables.count(), 1);
+    }
+}
