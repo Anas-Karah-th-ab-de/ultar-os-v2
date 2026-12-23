@@ -325,8 +325,9 @@ impl MemObj {
 
     /// Before a read of a disk file at page `at`: a small read takes the pages behind it along, and a file
     /// that only passes through (a film, a copy; nothing maps it) does not stay in memory whole – when its
-    /// pages hold more than a quarter of the free memory ([`PASSING`] at least), they go again. Before
-    /// 23.12.2026 a file read once took its whole size until it was closed.
+    /// pages hold more than a quarter of the free memory ([`PASSING`] at least), or more than the reader's
+    /// group has left below its `memory.max`, they go again. Without the second bound the update service
+    /// (96 MiB) got no bundle of real size off a stick on a machine with 96 GiB (device G1, 23.12.2026).
     fn make_room(&self, pages: &mut [u64], at: usize) {
         if pages.get(at) != Some(&HOLE) {
             return;
@@ -334,7 +335,7 @@ impl MemObj {
         // only what the disk still has: never the pages of a file open for writing. A mapping counts itself
         // before it asks for pages (`Backing::of`), and that waits for the lock held here
         let clean = self.seals() & SEAL_WRITE != 0 && self.maps.load(Ordering::SeqCst) == 0;
-        let most = PASSING.max(crate::mem::free_bytes() / 4) / 4096;
+        let most = PASSING.max(crate::mem::free_bytes() / 4).min(crate::groups::room(crate::heap::context())) / 4096;
         if clean && self.read_ahead.load(Ordering::Relaxed) > most {
             for p in pages.iter_mut().filter(|p| **p != HOLE) {
                 crate::mem::free_page(core::mem::replace(p, HOLE));
