@@ -240,7 +240,9 @@ class Machine(vmin.Vm):
         hits = fits(words) or self.in_rows(png, fits)
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
-        self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
+        at = (hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2
+        self.click(*at)
+        return at
 
     def click_filled(self, name, colour):
         """The widest area filled with `colour`: a main button (tesseract does not always read its dark word)."""
@@ -1174,20 +1176,21 @@ def eject_stick(m, kind):
     # (the full path: the shell's own applet would keep the console's pipe open)
     m.must(f"sh /bin/busybox sleep 900 < {at}/gross.bin > /dev/null 2>&1 & echo $! > {WORK_BEHIND}/halter")
     m.says(f"dienste-{kind}", ["Eject", "Format"], 60)
-    m.click_word(f"dienste-{kind}-belegt", "Eject")
+    button = m.click_word(f"dienste-{kind}-belegt", "Eject")
     m.says(f"dienste-{kind}-belegt", ["still in use"], 20)
     if place not in ls(m, "/media"):
         raise Fehler("a stick in use was unmounted")
     m.must(f"sh kill $(cat {WORK_BEHIND}/halter)")
-    m.click_word(f"dienste-{kind}-auswerfen", "Eject")
+    # (the button keeps its place and has the focus now: tesseract does not read its word in the ring)
+    m.click(*button)
     m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
     if place in ls(m, "/media"):
         raise Fehler("“can be pulled out” is said of a stick that is still mounted")
-    m.click_word(f"dienste-{kind}-einhaengen", "Mount")
+    button = m.click_word(f"dienste-{kind}-einhaengen", "Mount")
     m.says(f"dienste-{kind}-wieder", ["mounted again"], 20)
     if sums() != files:
         raise Fehler(f"after mounting again: {sums()}, written {files}")
-    m.click_word(f"dienste-{kind}-auswerfen", "Eject")
+    m.click(*button)
     m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
     m.command("device_del", id="stick-" + kind)
     m.pump(3)
