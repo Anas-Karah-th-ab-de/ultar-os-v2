@@ -1,12 +1,12 @@
 //! FAT16 and FAT32: the volume, its dirty bit, and the changes a person makes on a stick.
 
 use crate::common::{
-    dos_time, flush, le16, le32, put32, read_bytes, read_chain, split, write_bytes, write_chain,
-    Dev, Error, R,
+    dos_time, flush, le16, le32, put32, read_bytes, split, write_bytes, write_chain, Dev, Error, R,
 };
 use crate::fat_dir::{long_entries, set_first, short_entry, Ent, Listing, DIR, FREE, MAX_SLOTS};
 use crate::grow::Growing;
 use crate::name;
+use crate::reading::Held;
 use crate::table::Table;
 use alloc::string::String;
 use alloc::vec;
@@ -42,6 +42,8 @@ pub struct Fat {
     pub(crate) hint: u32,
     /// Files that are being written piece by piece (`grow.rs`).
     pub(crate) growing: Vec<Growing>,
+    /// Clusters nobody gets while somebody reads them (`reading.rs`).
+    pub(crate) held: Held,
 }
 
 fn geometry(b: &[u8]) -> R<(Geo, u32)> {
@@ -114,6 +116,7 @@ impl Fat {
             table,
             hint: 2,
             growing: Vec::new(),
+            held: Held::default(),
             geo,
         };
         if fat.geo.fat32 && !fat.table.valid(fat.geo.root) {
@@ -259,21 +262,6 @@ impl Fat {
         Ok(out)
     }
 
-    /// Reads the file at `path` from byte `at` on into `buf`; the bytes read (0 at or behind the end).
-    pub fn read_at(&self, dev: &mut impl Dev, path: &str, at: u64, buf: &mut [u8]) -> R<usize> {
-        let e = self.entry(dev, path)?.2.ok_or(Error::NotFound)?;
-        if e.dir() {
-            return Err(Error::WrongKind);
-        }
-        let want = u64::from(e.size).saturating_sub(at).min(buf.len() as u64) as usize;
-        if want > 0 {
-            let chain = self.table.chain(e.first)?;
-            let place = |c| self.offset(c);
-            read_chain(dev, (&chain, self.geo.cluster), place, at, &mut buf[..want])?;
-        }
-        Ok(want)
-    }
-
     /// Marks the volume dirty on the disk before the first write of a change.
     pub(crate) fn begin(&mut self, dev: &mut impl Dev) -> R<()> {
         if !self.marked {
@@ -325,8 +313,10 @@ impl Fat {
         if n == 0 {
             return Ok(Vec::new());
         }
+        self.held.tidy();
+        let held = &self.held;
         let t = &self.table;
-        let got = t.free_from(self.hint, n, |c| t.get(c) != 0);
+        let got = t.free_from(self.hint, n, |c| t.get(c) != 0 || held.has(c));
         if got.len() < n {
             return Err(Error::NoSpace);
         }

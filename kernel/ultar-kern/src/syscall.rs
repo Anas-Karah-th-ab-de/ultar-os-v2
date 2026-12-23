@@ -1299,8 +1299,12 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     // SO_SNDTIMEO of a Unix socket
     let mut limit = 0;
     let r = with(|p| {
+        let noted = crate::uds::note_writer(p, fd);
         let Some(d) = p.fd(fd) else { return Out::Res(Res::Val(-EBADF)) };
         let nonblock = d.flags & 0x800 != 0;
+        if !noted {
+            return Out::Res(Res::Val(-ENOMEM));
+        }
         match &mut d.kind {
             FdKind::Console => Out::Echo,
             FdKind::Null | FdKind::Zero | FdKind::Random => Out::Done(data.len()),
@@ -1405,15 +1409,7 @@ fn write_res(fd: u64, buf: u64, n: u64) -> Res {
         }
         Out::Sock(id) => return sock_send(id, buf, data, want, None, false),
         Out::Fb(i) => crate::eingabe::fb_schreiben(i, 0, &data),
-        Out::Group(path) => {
-            let r = control_write(&path, &data);
-            // the data key passed through this copy: it does not stay in freed memory
-            if path == crate::crypt::CONTROL {
-                let mut data = data;
-                crate::crypt::wipe(&mut data);
-            }
-            r
-        }
+        Out::Group(path) => control_write(&path, data),
         Out::Res(r) => return r,
     })
 }
@@ -1423,7 +1419,16 @@ const PIPE_MAX_FILE: &str = "/proc/sys/fs/pipe-max-size";
 
 /// A write to a kernel control file takes effect at once and reports its error (the data is not
 /// kept in the descriptor): the group tree and `/proc/sys/fs/pipe-max-size`.
-fn control_write(path: &str, data: &[u8]) -> i64 {
+fn control_write(path: &str, mut data: Vec<u8>) -> i64 {
+    let r = control(path, &data);
+    // the data key passed through this copy: it does not stay in freed memory
+    if path == crate::crypt::CONTROL {
+        crate::crypt::wipe(&mut data);
+    }
+    r
+}
+
+fn control(path: &str, data: &[u8]) -> i64 {
     let text = core::str::from_utf8(data).unwrap_or("").trim();
     // the maps of a user namespace (isolation/userns.rs): the process itself, once
     if let Some((pid, file)) = crate::isolation::userns::map_file(path) {
@@ -3729,9 +3734,8 @@ fn sys_connect(fd: u64, addr: u64, len: u64) -> Res {
         let (mine, theirs) = proc::unix_pair();
         if let FdKind::UnixConn(from_them, to_them) = &mine {
             crate::uds::mark(to_them, from_them, listener);
-            // timeouts set before the connection hold for it
-            from_them.read_timeout_ms.store(own.timeouts[0].load(Ordering::Relaxed), Ordering::Relaxed);
-            to_them.write_timeout_ms.store(own.timeouts[1].load(Ordering::Relaxed), Ordering::Relaxed);
+            // what was set before the connection holds for it
+            crate::uds::inherit(&own, &l, from_them, to_them);
         }
         // Die Zähler von `theirs` gehen auf den Eintrag in der Warteschlange über (FdKind hat kein Drop)
         if let (proc::UnixState::Listening(_, q), FdKind::UnixConn(r, w)) = (&mut *l.lock(), theirs) {
@@ -4164,16 +4168,6 @@ fn sys_sendmmsg(fd: u64, vec: u64, n: u64) -> Res {
     Res::Val(done)
 }
 
-/// A route socket names the kernel as the sender of what `recvmsg` gets (busybox `ip` checks the length).
-fn route_sender(fd: u64, name: u64, m: u64) {
-    if crate::rtnl::route_fd(fd).is_some() {
-        if name != 0 {
-            put(name, &crate::rtnl::kernel_addr());
-        }
-        put(m + 8, &12u32.to_le_bytes());
-    }
-}
-
 fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
     let Some((name, _, v)) = msghdr(m) else { return Res::Val(-EFAULT) };
     if crate::scm::is_conn(fd) {
@@ -4191,13 +4185,15 @@ fn sys_recvmsg(fd: u64, m: u64, flags: u64) -> Res {
         };
     }
     let Some(id) = sock_id(fd) else {
-        // other descriptors: read into the first buffer, no ancillary data
-        put(m + 40, &0u64.to_le_bytes());
-        route_sender(fd, name, m);
-        return match v.first() {
+        // other descriptors: read into the first buffer
+        let r = match v.first() {
             Some(&(b, l)) => sys_read(fd, b, l, None),
             None => Res::Val(0),
         };
+        if matches!(r, Res::Val(n) if n >= 0) {
+            crate::scm::received(fd, name, m);
+        }
+        return r;
     };
     let total: u64 = v.iter().map(|x| x.1).sum();
     // read before the look at the socket (as in `sock_recv`)

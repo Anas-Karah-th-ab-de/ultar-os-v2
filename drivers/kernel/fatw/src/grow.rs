@@ -11,6 +11,7 @@ use crate::common::{read_chain, write_bytes, write_chain, Dev, Error, R};
 use crate::fat_dir::Ent;
 use crate::{name, ExFat, Fat};
 use alloc::string::String;
+use alloc::sync::Arc;
 use alloc::vec::Vec;
 
 /// A file that is being written: its clusters in order, and its bytes so far.
@@ -23,6 +24,9 @@ pub(crate) struct Growing {
     /// clusters are its own.
     pub(crate) named: Option<(String, u64, u32)>,
     pub(crate) kept: usize,
+    /// Holds the clusters of an existing file: when it is removed meanwhile nobody gets them while it is
+    /// read and written here.
+    pub(crate) hold: Option<Arc<()>>,
 }
 
 /// What a file is on the disk: size, first cluster, all its clusters.
@@ -56,8 +60,10 @@ macro_rules! growing {
                 let id = self.grow_begin(dev)?;
                 // (an exFAT file may lie without a chain in the table)
                 self.table.link(&chain);
+                let hold = self.held.hold(&chain);
                 if let Some(g) = self.growing.last_mut() {
                     g.kept = chain.len();
+                    g.hold = Some(hold);
                     g.chain = chain;
                     g.size = size;
                     g.named = Some((path.into(), size, first));
@@ -111,6 +117,9 @@ macro_rules! growing {
                 let have = self.growing[k].chain.len() as u64;
                 // room first: a refused piece changes nothing
                 let more = self.alloc((end.div_ceil(cluster) - have) as usize)?;
+                if let Some(hold) = &self.growing[k].hold {
+                    self.held.more(hold, &more);
+                }
                 let written = self.append_to(dev, k, &more, data);
                 if written.is_err() {
                     let last = self.growing[k].chain.last().copied();
@@ -189,9 +198,13 @@ macro_rules! growing {
             /// It is given up: its clusters are free again (those of an existing file stay).
             pub fn grow_drop(&mut self, dev: &mut impl Dev, id: u32) -> R<()> {
                 let k = self.grown(id)?;
+                let own = self.unchanged(dev, k).is_ok();
                 let g = self.growing.remove(k);
                 self.give_back(&g.chain[g.kept..]);
-                self.table.link(g.chain[..g.kept].last().copied().as_slice());
+                // (the clusters of a file that was removed meanwhile are free already)
+                if own {
+                    self.table.link(g.chain[..g.kept].last().copied().as_slice());
+                }
                 self.end(dev)
             }
 
@@ -201,9 +214,12 @@ macro_rules! growing {
                 if self.growing.is_empty() {
                     return Ok(());
                 }
-                let chains: Vec<Vec<u32>> = self.growing.iter().map(|g| g.chain.clone()).collect();
-                for c in chains {
-                    self.take(&c);
+                for k in 0..self.growing.len() {
+                    // (those of a file that was removed meanwhile are only held)
+                    if self.unchanged(dev, k).is_ok() {
+                        let chain = self.growing[k].chain.clone();
+                        self.take(&chain);
+                    }
                 }
                 self.begin(dev)
             }

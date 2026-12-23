@@ -8,6 +8,7 @@ use alloc::vec::Vec;
 use ultar_ext4::{dirent, htree, Runs};
 
 mod dx;
+mod hold;
 mod journal;
 mod spool;
 pub use spool::Spool;
@@ -44,6 +45,8 @@ pub struct Ext4 {
     /// The journal every change goes through once the file system is opened for writing
     /// ([`Ext4::open_rw`], `ext4/journal.rs`).
     log: spin::Mutex<Option<journal::Log>>,
+    /// Blocks nobody gets while somebody reads them (`ext4/hold.rs`).
+    held: hold::Held,
 }
 
 /// At most this many descriptor blocks stay cached (256 × 4 KiB = 1 MiB, 16384 groups at 64 bytes).
@@ -112,6 +115,8 @@ pub struct Layout {
     pub runs: Vec<(u64, u64, u64)>,
     /// Bytes of a block (1024 to 4096: a page holds whole blocks).
     pub block: u64,
+    /// Its blocks stay its reader's while this lives.
+    pub hold: hold::Hold,
 }
 
 pub struct Inode {
@@ -211,7 +216,7 @@ fn rd(disk: usize, lba: u64, bytes: usize) -> Option<Vec<u8>> {
 impl Ext4 {
     pub fn probe(disk: usize, part: u64) -> Option<Ext4> {
         let sb = rd(disk, part + 2, 1024)?;
-        if le16(&sb, 56) != 0xEF53 {
+        if !journal::is_sb(&sb) {
             return None;
         }
         let incompat = le32(&sb, 96);
@@ -240,7 +245,7 @@ impl Ext4 {
             backups: (le32(&sb, 92) & 0x200 != 0).then(|| [le32(&sb, 0x24C), le32(&sb, 0x250)]),
             first_meta_bg: (incompat & 0x10 != 0).then(|| le32(&sb, 0x104)),
         };
-        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), log: spin::Mutex::new(None), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
+        Some(Ext4 { disk, part, bs, ipg: le32(&sb, 40), isize, dsize, geo, blocks, gd_cache: spin::Mutex::new(Vec::new()), reserved: spin::Mutex::new(Vec::new()), alloc_from: core::sync::atomic::AtomicU64::new(0), log: spin::Mutex::new(None), held: hold::Held::default(), id: NEXT_ID.fetch_add(1, core::sync::atomic::Ordering::Relaxed) })
     }
 
     /// The first sector of blocks `b..b + n`, `None` when they do not all lie inside the file
@@ -346,7 +351,8 @@ impl Ext4 {
         self.extents(&ino.block, &mut found);
         let mut runs: Vec<(u64, u64, u64)> = found.into_iter().filter(|e| !e.3).map(|e| (e.0, e.1, e.2)).collect();
         runs.sort_unstable();
-        Some(Layout { size: ino.size, runs, block: self.bs })
+        let hold = self.hold(runs.iter().map(|r| (r.1, r.2)));
+        Some(Layout { size: ino.size, runs, block: self.bs, hold })
     }
 
     pub fn inode(&self, ino: u64) -> Option<Inode> {
@@ -658,10 +664,12 @@ pub const BAD_NAME: &str = crate::msg::EXT4_BAD_NAME;
 impl Ext4 {
     fn sb(&self) -> Option<Vec<u8>> {
         let (b, o) = self.sb_place();
-        match self.newer(b) {
-            Some(blk) => Some(blk.get(o..o + 1024)?.to_vec()),
-            None => rd(self.disk, self.part + 2, 1024),
-        }
+        let sb = match self.newer(b) {
+            Some(blk) => blk.get(o..o + 1024)?.to_vec(),
+            None => rd(self.disk, self.part + 2, 1024)?,
+        };
+        // damaged since the mount: no change is built on it
+        journal::is_sb(&sb).then_some(sb)
     }
     /// Writes the superblock `sb`, changed in its first 512 bytes only ([`Ext4::seal_sb`]).
     fn write_sb(&self, sb: &mut [u8]) -> Option<()> {
@@ -896,6 +904,7 @@ impl Ext4 {
                     scan[(i / 8) as usize] |= 1 << (i % 8);
                 }
             }
+            self.mark_held(first + g * bpg, &mut scan);
             let mut taken = 0u64;
             let mut i = 0u64;
             while i < bpg && n > 0 {

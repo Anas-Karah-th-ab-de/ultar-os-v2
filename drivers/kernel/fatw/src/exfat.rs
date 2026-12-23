@@ -1,12 +1,12 @@
 //! exFAT: the volume, its allocation bitmap and dirty flag, and the changes a person makes.
 
 use crate::common::{
-    dos_time, flush, le16, le32, le64, read_bytes, read_chain, split, write_bytes, write_chain, Dev,
-    Error, R,
+    dos_time, flush, le16, le32, le64, read_bytes, split, write_bytes, write_chain, Dev, Error, R,
 };
 use crate::exfat_dir::{entry_set, set_stream, Stream, XEnt, XListing, BITMAP, MAX_SLOTS, UPCASE};
 use crate::grow::Growing;
 use crate::name;
+use crate::reading::Held;
 use crate::table::Table;
 use alloc::collections::BTreeSet;
 use alloc::string::String;
@@ -85,6 +85,8 @@ pub struct ExFat {
     pub(crate) hint: u32,
     /// Files that are being written piece by piece (`grow.rs`).
     pub(crate) growing: Vec<Growing>,
+    /// Clusters nobody gets while somebody reads them (`reading.rs`).
+    pub(crate) held: Held,
 }
 
 fn geometry(b: &[u8]) -> R<(XGeo, u32)> {
@@ -135,6 +137,7 @@ impl ExFat {
             marked: le16(&boot, 106) & 2 != 0,
             hint: 2,
             growing: Vec::new(),
+            held: Held::default(),
         };
         if !x.table.valid(x.g.root) {
             return Err(Error::Damaged);
@@ -362,24 +365,6 @@ impl ExFat {
         Ok(out)
     }
 
-    /// Reads the file at `path` from byte `at` on into `buf`; the bytes read (0 at or behind the end).
-    pub fn read_at(&self, dev: &mut impl Dev, path: &str, at: u64, buf: &mut [u8]) -> R<usize> {
-        let e = self.entry(dev, path)?.2.ok_or(Error::NotFound)?;
-        if e.dir() {
-            return Err(Error::WrongKind);
-        }
-        let want = e.size.saturating_sub(at).min(buf.len() as u64) as usize;
-        let written = e.valid.saturating_sub(at).min(want as u64) as usize;
-        if written > 0 {
-            let chain = self.clusters_of(e.first, e.size, e.contiguous)?;
-            let place = |c| self.offset(c);
-            read_chain(dev, (&chain, self.g.cluster), place, at, &mut buf[..written])?;
-        }
-        // allocated, not written yet: zeros
-        buf[written..want].fill(0);
-        Ok(want)
-    }
-
     fn set_flag(&self, dev: &mut impl Dev, dirty: bool) -> R<()> {
         let mut b = read_bytes(dev, 0, 512)?;
         let flags = le16(&b, 106);
@@ -445,8 +430,10 @@ impl ExFat {
         if n == 0 {
             return Ok(Vec::new());
         }
+        self.held.tidy();
+        let held = &self.held;
         let bm = &self.bitmap;
-        let got = self.table.free_from(self.hint, n, |c| bm.used(c));
+        let got = self.table.free_from(self.hint, n, |c| bm.used(c) || held.has(c));
         if got.len() < n {
             return Err(Error::NoSpace);
         }

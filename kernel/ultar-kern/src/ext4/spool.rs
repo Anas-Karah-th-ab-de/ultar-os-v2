@@ -31,6 +31,8 @@ pub struct Spool {
     /// Its partly filled last block: the next piece starts with that block's bytes and fills
     /// it in place.
     tail: Option<u64>,
+    /// Keeps the blocks of that file from others when it is removed meanwhile.
+    _hold: Option<super::hold::Hold>,
 }
 
 /// An existing file opened to be read and to grow at its end.
@@ -73,7 +75,7 @@ impl Ext4 {
         if le32(&self.get_raw(ino)?, 32) & 0x1000_0000 != 0 {
             return Err(EXT4_INLINE);
         }
-        Ok(Spool { ino, runs: Vec::new(), blocks: 0, kept: 0, old_size: 0, tail: None })
+        Ok(Spool { ino, runs: Vec::new(), blocks: 0, kept: 0, old_size: 0, tail: None, _hold: None })
     }
 
     /// The runs of the regular file with inode `ino` when it covers exactly its blocks, all of
@@ -105,7 +107,8 @@ impl Ext4 {
             }
             None => Vec::new(),
         };
-        Ok(Grown { spool: Spool { ino, runs: plan.runs, blocks: plan.blocks, kept: plan.blocks, old_size: size, tail: plan.tail_block }, size, tail })
+        let hold = self.hold(plan.runs.iter().copied());
+        Ok(Grown { spool: Spool { ino, runs: plan.runs, blocks: plan.blocks, kept: plan.blocks, old_size: size, tail: plan.tail_block, _hold: Some(hold) }, size, tail })
     }
 
     /// Whether the existing file of `sp` is still what [`Ext4::spool_open`] found: no other
@@ -208,7 +211,7 @@ impl Ext4 {
         })?;
         // the bytes behind the new end in its last block: zero for whoever maps it
         if !len.is_multiple_of(self.bs) {
-            let sp = Spool { ino, runs: kept, blocks: keep, kept: 0, old_size: 0, tail: None };
+            let sp = Spool { ino, runs: kept, blocks: keep, kept: 0, old_size: 0, tail: None, _hold: None };
             let zeros = alloc::vec![0u8; (self.bs - len % self.bs) as usize];
             self.spool_overwrite(&sp, len, &zeros)?;
         }

@@ -290,11 +290,46 @@ static int do_names(const char *dir) {
   return ok;
 }
 
+// A large file that is only read: what was opened stays what is read, also when the file is removed or
+// replaced meanwhile and another one is written (it gets the freed blocks first)
+#define HELD ((uint64_t)72 * MB)
+static int fill_with(const char *path, int c) {
+  static char b[1 << 20];
+  memset(b, c, sizeof b);
+  int fd = open(path, O_CREAT | O_TRUNC | O_WRONLY, 0644), ok = fd >= 0;
+  for (uint64_t n = 0; ok && n < HELD; n += sizeof b) ok = write(fd, b, sizeof b) == (ssize_t)sizeof b;
+  return ok && fsync(fd) == 0 && close(fd) == 0;
+}
+static int all_is(int fd, int c) {
+  static unsigned char b[1 << 20];
+  for (uint64_t n = 0; n < HELD; n += sizeof b) {
+    if (pread(fd, b, sizeof b, (off_t)n) != (ssize_t)sizeof b) return 0;
+    for (size_t i = 0; i < sizeof b; i++) if (b[i] != c) return 0;
+  }
+  return 1;
+}
+static int do_held(const char *dir) {
+  char a[512], b[512];
+  snprintf(a, sizeof a, "%s/gelesen", dir);
+  snprintf(b, sizeof b, "%s/anderes", dir);
+  int ok = line(fill_with(a, 0x11), "a large file");
+  int fd = open(a, O_RDONLY);
+  ok = line(fd >= 0 && unlink(a) == 0 && fill_with(b, 0xEE) && all_is(fd, 0x11), "removed while it is read, another one written: the reader sees its own") && ok;
+  close(fd);
+  fd = open(b, O_RDONLY);
+  ok = line(fd >= 0 && fill_with(a, 0x22) && rename(a, b) == 0 && fill_with(a, 0x33) && all_is(fd, 0xEE), "replaced while it is read: the reader sees the old one") && ok;
+  int now = open(b, O_RDONLY);
+  ok = line(now >= 0 && all_is(now, 0x22), "who opens it now sees the new one") && ok;
+  close(fd), close(now), unlink(a), unlink(b);
+  return ok ? printf("GROSSDATEI: GEHALTEN OK\n"), 0 : 1;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei names|write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|held|write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
   if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
+  if (strcmp(argv[1], "held") == 0) return do_held(argv[2]);
   if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);

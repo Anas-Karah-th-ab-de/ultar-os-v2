@@ -86,7 +86,7 @@ fn work(fs: &Ext4, rounds: usize) -> History {
 }
 
 /// e2fsck: replay the journal (what Linux does at the mount), then a full check that changes nothing.
-fn linux_finds_it_whole(img: &Path) -> Result<(), String> {
+pub(crate) fn linux_finds_it_whole(img: &Path) -> Result<(), String> {
     let run = |args: &[&str]| {
         let o = Command::new("e2fsck").args(args).arg(img).output().expect("e2fsck");
         let text = String::from_utf8_lossy(&o.stdout).into_owned();
@@ -457,4 +457,29 @@ fn a_new_file_with_fsync_costs_two_flushes() {
     let flushes = told.iter().filter(|t| matches!(t, Told::Flush)).count();
     assert_eq!(flushes, 20);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+/// A superblock that is gone while the file system is in use: every change is refused, and what stands
+/// there is not made to look right again – with the change waiting in memory, and with none.
+#[test]
+fn a_lost_superblock_ends_writing() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    for waiting in [false, true] {
+        let dir = scratch("sb-lost");
+        let img = mkfs(&dir, &["-b", "1024"], "16M", None);
+        set_disk(std::fs::read(&img).unwrap());
+        let fs = Ext4::probe(0, 0).unwrap();
+        assert!(fs.open_rw());
+        if waiting {
+            fs.mkdir("vorher").unwrap();
+        }
+        let mut damaged = disk();
+        damaged[1024 + 56..1024 + 58].fill(0);
+        set_disk(damaged.clone());
+        assert_eq!(fs.mkdir("eins").is_ok(), waiting);
+        assert!(!waiting || !fs.sync());
+        assert!(fs.mkdir("zwei").is_err() || !fs.sync());
+        assert!(disk()[1024..2048] == damaged[1024..2048], "{waiting}");
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

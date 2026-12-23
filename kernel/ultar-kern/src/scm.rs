@@ -3,8 +3,10 @@
 //!
 //! `SCM_CREDENTIALS` a sender attaches are checked as on Linux – its own process id (as its pid
 //! namespace numbers it) and one of its own user and group ids, other values only with the right
-//! `SET_ID` – else `EPERM`; they are not passed on (receivers learn who is at the other end from
-//! `SO_PEERCRED`, which the kernel fills itself).
+//! `SET_ID` – else `EPERM`. A receiver that asked for it (`SO_PASSCRED`) gets with every `recvmsg` who sent
+//! the bytes: what the sender attached, else its process id and real ids, noted by the kernel at every
+//! write (`pipe/senders.rs`) – also for bytes sent before it asked, for which Linux names nobody. Bytes
+//! of two senders never arrive together then.
 //!
 //! The descriptors of one `sendmsg` travel with its first byte. A `recvmsg` that reads that byte gets
 //! them as new descriptors; it never reads past the next byte that carries descriptors, so the
@@ -125,6 +127,15 @@ fn copies(p: &mut Proc, nums: &[i32], into: &alloc::sync::Arc<crate::proc::Pipe>
     Ok(out)
 }
 
+/// Who sends: the credentials it attached (checked by [`may_claim`]), else its own.
+fn sender(p: &Proc, claimed: &[(i32, u32, u32)]) -> crate::uds::Peer {
+    let own = crate::uds::sender(p);
+    match claimed.last() {
+        Some(&(pid, uid, gid)) => crate::uds::Peer { pid: p.link.ns().global(pid as u64).unwrap_or(own.pid), uid, gid },
+        None => own,
+    }
+}
+
 /// `sendmsg`/`sendto` on a connected Unix socket: `data` and the control buffer `ctl`.
 pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
     let nums = match rights_in(ctl) {
@@ -151,6 +162,9 @@ pub fn send(fd: u64, data: &[u8], ctl: &[u8], flags: u64) -> Step {
                 p.pending |= 1 << (crate::signal::SIGPIPE - 1);
             }
             return Step::Val(-EPIPE);
+        }
+        if !tx.sent_by(sender(p, &claimed)) {
+            return Step::Val(-ENOMEM);
         }
         let r = if fds.is_empty() { tx.push(data).map_err(|e| (e, fds)) } else { tx.push_with_rights(data, fds) };
         match r {
@@ -190,12 +204,17 @@ pub fn recv(fd: u64, iov: &[(u64, u64)], ctl: u64, ctl_room: u64, flags: u64) ->
         if b.is_empty() {
             return Err(if nonblock { Step::Val(-EAGAIN) } else { Step::Wait(seen) });
         }
-        let Some((data, fds)) = rx.take_with_rights(&mut b, total) else { return Err(Step::Val(-ENOMEM)) };
+        let Some(crate::pipe::Taken { data, fds, sender }) = rx.take_with_rights(&mut b, total) else { return Err(Step::Val(-ENOMEM)) };
         drop(b);
         if !scatter(p, iov, &data) {
             return Err(Step::Val(-EFAULT));
         }
-        let (ctl_len, msg_flags) = deliver(p, fds, ctl, ctl_room, flags & MSG_CMSG_CLOEXEC != 0);
+        let (used, cut) = match sender {
+            Some(who) => put_cred(p, who.map_or(NOBODY, |w| crate::uds::ucred_for(p, w)), ctl, ctl_room),
+            None => (0, 0),
+        };
+        let (ctl_len, msg_flags) = deliver(p, fds, ctl + used, ctl_room - used, flags & MSG_CMSG_CLOEXEC != 0);
+        let (ctl_len, msg_flags) = (used + ctl_len, cut | msg_flags);
         Ok(Received { len: data.len() as i64, ctl_len, msg_flags })
     })
     .unwrap_or(Err(Step::Val(-EBADF)))
@@ -215,6 +234,46 @@ fn scatter(p: &mut Proc, iov: &[(u64, u64)], data: &[u8]) -> bool {
         off += k;
     }
     true
+}
+
+/// `struct ucred` of a sender that is not known (as Linux: no process, `nobody`).
+const NOBODY: [u8; crate::uds::UCRED] = [0, 0, 0, 0, 0xfe, 0xff, 0, 0, 0xfe, 0xff, 0, 0];
+
+/// Writes `cred` as one `SCM_CREDENTIALS` message to the control buffer at `ctl` (room `room`): (bytes
+/// used, message flags – `MSG_CTRUNC` when it does not fit).
+pub fn put_cred(p: &mut Proc, cred: [u8; crate::uds::UCRED], ctl: u64, room: u64) -> (u64, u32) {
+    let len = 16 + cred.len() as u64;
+    let mut msg = [0u8; 32];
+    msg[0..8].copy_from_slice(&len.to_le_bytes());
+    msg[8..12].copy_from_slice(&SOL_SOCKET.to_le_bytes());
+    msg[12..16].copy_from_slice(&SCM_CREDENTIALS.to_le_bytes());
+    msg[16..16 + cred.len()].copy_from_slice(&cred);
+    let used = room.min(msg.len() as u64);
+    if room < len || !crate::proc::write_user(p.space(), ctl, &msg[..used as usize]) {
+        return (0, MSG_CTRUNC);
+    }
+    (used, 0)
+}
+
+/// Fills the `msghdr` at `m` after `recvmsg` read from `fd`, no internet or Unix socket: a route socket
+/// names the kernel as the sender (busybox `ip` checks the length); a netlink socket with `SO_PASSCRED` gets
+/// its credentials (libudev takes a device event from nobody else), others no control data.
+pub fn received(fd: u64, name: u64, m: u64) {
+    use crate::syscall::{get, put};
+    if crate::rtnl::route_fd(fd).is_some() {
+        if name != 0 {
+            put(name, &crate::rtnl::kernel_addr());
+        }
+        put(m + 8, &12u32.to_le_bytes());
+    }
+    let cred = || {
+        let c = get(m + 32, 16)?;
+        let (ctl, room) = (crate::le::u64_at(&c, 0)?, crate::le::u64_at(&c, 8)?);
+        crate::syscall::with(|p| put_cred(p, crate::uds::ucred_of(0, 0, 0), ctl, if ctl == 0 { 0 } else { room }))
+    };
+    let (used, flags) = if crate::uds::kernel_cred(fd) { cred().unwrap_or((0, 0)) } else { (0, 0) };
+    put(m + 40, &used.to_le_bytes());
+    put(m + 48, &flags.to_le_bytes());
 }
 
 /// Install the received descriptors and write one `SCM_RIGHTS` message for those that fit into the

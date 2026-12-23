@@ -37,6 +37,8 @@ pub use kern::ext4::{Ext4, Inode, Spool};
 mod writer_tests;
 /// Its journal: every state a power cut can leave (7.35 a).
 #[cfg(test)]
+mod hold_tests;
+#[cfg(test)]
 mod journal_tests;
 
 /// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
