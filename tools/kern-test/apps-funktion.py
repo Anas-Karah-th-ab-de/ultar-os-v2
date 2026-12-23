@@ -228,9 +228,9 @@ class Machine(vmin.Vm):
         rows = (wide_words(png, (0, y, w, min(h, y + 70))) for y in range(0, h - 30, 40))
         return next((x for x in map(look, rows) if x), None)
 
-    def click_word(self, name, word, beside=None):
+    def click_word(self, name, word, beside=None, first=None):
         """Clicks exactly `word` (a button; a regular expression for one with the focus ring, which tesseract
-        misreads), the one in the row of the word `beside`."""
+        misreads), the one in the row of the word `beside`; `first` runs right before the click."""
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
@@ -241,6 +241,8 @@ class Machine(vmin.Vm):
         hits = fits(words) or self.in_rows(png, fits)
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
+        if first:
+            first()
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
 
     def click_filled(self, name, colour):
@@ -1199,7 +1201,11 @@ def eject_stick(m, kind):
     m.says(f"dienste-{kind}-wieder", ["mounted again"], 20)
     if sums() != files:
         raise Fehler(f"after mounting again: {sums()}, written {files}")
-    m.click_word(f"dienste-{kind}-auswerfen", EJECT)
+    # stored in the moment before: only the ejection itself can have brought it onto the medium in order
+    late = "eben noch geschrieben\n"
+    files["spaet.txt"] = hashlib.sha256(late.encode()).hexdigest()
+    m.click_word(f"dienste-{kind}-auswerfen", EJECT,
+                 first=lambda: m.must(f"sh echo '{late.strip()}' > {at}/spaet.txt"))
     m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
     m.command("device_del", id="stick-" + kind)
     m.pump(3)
