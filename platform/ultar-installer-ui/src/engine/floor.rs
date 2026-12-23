@@ -5,12 +5,11 @@
 
 use super::device::{BlockDevice, FileDevice};
 use super::{EngineError, Plan};
+use ultar_hal_system::crypt::FLOOR;
 use ultar_slots::install::{Fill, Target};
 use ultar_slots::{layout, Slot};
 use ultar_verity::{kernsig, pe};
 
-/// Where the kernel says what the firmware and the TPM hold (`kernel/ultar-kern/src/efi/floor.rs`).
-const FLOOR: &str = "/sys/kernel/ultar/floor";
 /// Byte 4 of the start-image signature of a slot kernel (`integration/boot-ab.md`, format `UKS2`).
 const ROLE_KERNEL: u8 = 1;
 

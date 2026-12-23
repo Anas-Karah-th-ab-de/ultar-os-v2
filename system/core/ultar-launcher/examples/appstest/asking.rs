@@ -65,10 +65,9 @@ impl Run {
     fn signed_in(&self) -> Result<(), String> {
         let dir = Path::new(RUN).join("session");
         std::fs::create_dir_all(&dir).map_err(|e| format!("session {e}"))?;
-        let mut sessions = ultar_sessiond::sessions::Sessions::default();
-        sessions
-            .sign_in(ADMIN.0)
-            .map_err(|e| format!("session {e}"))?;
+        // who is signed in and who is in front, as `ultar_sessiond::sessions::Sessions` stores it
+        // (a service is a layer above this crate)
+        let sessions = (vec![ADMIN.0.to_owned()], Some(ADMIN.0.to_owned()));
         ultar_svckit::store::save(&dir.join("sessions"), &sessions)
             .map_err(|e| format!("session {e}"))?;
         own_tree(&dir, SESSIOND_UID).map_err(|e| format!("session {e}"))

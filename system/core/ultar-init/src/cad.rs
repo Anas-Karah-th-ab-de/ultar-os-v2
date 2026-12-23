@@ -126,7 +126,7 @@ fn watch() {
 
 /// The event nodes with a Del key.
 fn keyboards() -> Vec<File> {
-    let Ok(dir) = std::fs::read_dir("/dev/input") else {
+    let Ok(dir) = std::fs::read_dir(ultar_hal_system::seat_nodes::INPUT_DIR) else {
         return Vec::new();
     };
     dir.flatten()

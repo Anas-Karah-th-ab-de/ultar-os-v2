@@ -5,7 +5,7 @@
 #![cfg(test)]
 
 use super::*;
-#[path = "core_frames.rs"]
+#[path = "core_frames_tests.rs"]
 mod frames;
 use crate::wifi::driver::{IpLayer, WifiDriver};
 use std::collections::VecDeque;

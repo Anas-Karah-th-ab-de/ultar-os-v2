@@ -90,7 +90,7 @@ fn modem(command: &str) -> Result<String, String> {
     let mut input = INPUT.lock().map_err(|e| e.to_string())?;
     if input.is_none() {
         // (ends with the machine; its console lines are the host's)
-        *input = Command::new("/bin/modemdoppel")
+        *input = Command::new(Path::new("/bin").join("modemdoppel"))
             .stdin(Stdio::piped())
             .spawn()
             .map_err(|e| format!("modemdoppel {e}"))?
