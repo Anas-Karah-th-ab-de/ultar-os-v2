@@ -48,8 +48,8 @@ mcopy -o -i "$W/esp.img" "$W/arbeit.sh" "$W/lesen.sh" ::/bin/
 fail=0
 rm -f "$W/log.img"; truncate -s 0 "$W/log.img"
 QARGS="-blockdev driver=blklogwrites,node-name=c,file.driver=file,file.filename=$W/disk.img,log.driver=file,log.filename=$W/log.img,log-sector-size=512 -device nvme,drive=c,serial=strom" \
-  SMP=2 MEM=1024 WAIT=${WAIT:-200} timeout 900 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" \
-  "/bin/cat /proc/ultar/integritaet" "/bin/busybox sh /bin/arbeit.sh" > "$W/log1" 2>&1 || true
+  SMP=2 MEM=1024 WAIT=10 timeout 900 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" \
+  "%${WAIT:-600}" "/bin/cat /proc/ultar/integritaet" "/bin/busybox sh /bin/arbeit.sh" > "$W/log1" 2>&1 || true
 grep -aq "pruefsumme an" "$W/log1" && grep -aq "^ARBEIT-FERTIG" "$W/log1" || { echo "FAIL  the work on /data did not finish"; tail -30 "$W/log1"; exit 1; }
 SEG=1048576
 OFF=$(echo "$PASS" | "$TOOL" check "$W/luks.img" | sed -n 's/^ok offset=//p')
@@ -59,8 +59,8 @@ BEHALTEN="$W/wieder.img" python3 tools/kern-test/stromausfall.py "$W/vorher.img"
   "${ZUSTAENDE:-60}" || { echo "FAIL  STROMAUSFALL: a sector of /data is unreadable after a power cut"; exit 1; }
 # the machine starts again on such a state, twice
 for n in 1 2; do
-  QARGS="-drive file=$W/wieder.img,if=none,id=c,format=raw -device nvme,drive=c,serial=strom" SMP=2 MEM=1024 WAIT=60 \
-    timeout 400 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" "/bin/busybox sh /bin/lesen.sh" > "$W/log2" 2>&1 || true
+  QARGS="-drive file=$W/wieder.img,if=none,id=c,format=raw -device nvme,drive=c,serial=strom" SMP=2 MEM=1024 WAIT=10 \
+    timeout 400 python3 tools/kern-test/qtest.py "$W/esp.img" "/bin/ultar-luks unlock" "@$PASS" "%120" "/bin/busybox sh /bin/lesen.sh" > "$W/log2" 2>&1 || true
   grep -aq "^manipuliert 0" "$W/log2" && grep -aq "^DANACH-GESCHRIEBEN" "$W/log2" && ! grep -aq "^NICHT LESBAR" "$W/log2" \
     || { echo "FAIL  start $n after the power cut"; tail -20 "$W/log2"; fail=1; }
 done
