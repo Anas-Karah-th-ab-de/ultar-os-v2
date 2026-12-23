@@ -167,8 +167,8 @@ impl<'a> Disk<'a> {
         reg.write32(nvme::doorbell(caps, ring.qid, false), ring.tail as u32);
         let entry = loop {
             let at = ring.cq + ring.head as usize * CQE;
-            let e = [0, 4, 8, 12].map(|o| mem.read32(at + o).unwrap_or(0));
-            if nvme::fresh(&e, ring.phase) {
+            let word = |i: usize| mem.read32(at + i * 4).unwrap_or(0);
+            if let Some(e) = nvme::take(word, ring.phase) {
                 break e;
             }
             self.dev.wait().map_err(|e| fail("warten", e))?;
