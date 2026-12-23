@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-23 · life cycle test, power cuts and faults, repair without a screen, device scripts, branch `offen/prod-installer` (Linux, QEMU/KVM) · 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-23 · reason of a failed remote installation on the medium and on step 1, Cancel and Ctrl+Alt+Del restart (QEMU/KVM) · life cycle test, power cuts and faults, repair without a screen, device scripts, branch `offen/prod-installer` (Linux, QEMU/KVM) · 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -90,6 +90,20 @@ with the headless path (`headless::install`, the same wizard and writing engine;
 `ultar-install-headless`) and restarts over the bus (`init.power`). Without the file the graphical installer opens as
 before; a spec that is refused or a failed installation (nothing is written before the wizard confirmed) is logged
 and the graphical installer opens.
+
+**When it does not install** (since 2026-12-23): the same lines as on the console – spec found, TPM, every disk with its
+partition names, the steps, the reason – go into `ultar-fern.log` beside the spec, and step 1 shows the reason
+(`installer.remote.*`, ar/en/de). The kernel writes a file of `ULTAR-INSTALL` only at its own length, so
+`fern-stick.sh put` and `tools/geraet-lebenszyklus/vorbereiten.py` put 4 KiB of spaces there first; without that file
+there is no log. Each start of the medium adds its lines: a medium started twice is refused the second time (its
+password line is blackened), and only the first start's lines tell why. Never a value of `password`. Read it with
+`fern-stick.sh log <stick>`; `auswerten.py` copies it. Test: `FEHLT=1 G1=1 FERN=1 tools/kern-test/installer-e2e.sh`
+(not in `ci.sh`).
+
+**Leaving the installer**: the medium's session holds nothing but the installer, so "Cancel installation" restarts the
+machine (`init.power`), closing the window asks the same question, and Ctrl+Alt+Del restarts in order from PID 1
+(`ultar-init` `cad.rs`, only in the profile `installer`; also while the disk is being written – the target is then
+incomplete, as after a power cut). Before, Cancel left an empty screen and only the power switch helped (G1, 2026-12-23).
 
 Guard against the wrong disk: the remote installation needs `require = <partition name>` – the target must hold a
 partition of that name now; `disk = *` with `erase = *` picks the one offered disk that holds it (none or several:

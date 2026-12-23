@@ -612,7 +612,7 @@ Diese Festlegungen gelten verbindlich; die vollständige Klickliste aller Tafeln
 45. `account.create` [§12.1] – Opens the page "Create account" (user name, password twice, optional e-mail for recovery).
 46. `account.delete` [§12.1] – Deletes the account after a dialog that names what is lost and asks for the password.
 47. `installer.step` [§6] – Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to.
-48. `installer.cancel` [§6] – Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15.
+48. `installer.cancel` [§6] – Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15.
 49. `installer.prev` [§6] – Goes to the previous step; entries of the current step stay.
 50. `installer.next` [§6] – Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15.
 51. `installer.component` [§6] – Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, assistant, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.
