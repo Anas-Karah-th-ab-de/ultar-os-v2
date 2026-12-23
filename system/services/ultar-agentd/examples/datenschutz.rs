@@ -12,10 +12,10 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
-use ultar_bus::messages::agent::{Ask, AskMode};
+use ultar_bus::messages::agent::{AgentState, Ask, AskMode};
 use ultar_bus::messages::llm_cloud::{CloudState, Configure, SetKey};
 use ultar_bus::Client;
-use ultar_svckit::testkit::{wait_until, Daemon, World, WAIT};
+use ultar_svckit::testkit::{Daemon, World, WAIT};
 
 const SHIPPED: &str = include_str!("../../../../rootfs/etc/ultar/bus-policy.toml");
 
@@ -93,7 +93,10 @@ fn use_it(shell: &Client) -> usize {
         if mode == AskMode::Clip {
             ask.attach = "http://203.0.113.7/login http://example.org".to_owned();
         }
-        answered += usize::from(shell.call(&ask, Duration::from_secs(60)).is_ok());
+        match shell.call(&ask, Duration::from_secs(60)) {
+            Ok(_) => answered += 1,
+            Err(error) => println!("ohne Antwort: {words} | {error}"),
+        }
     }
     answered
 }
@@ -116,11 +119,10 @@ fn main() -> ExitCode {
     let states = settings.subscribe::<CloudState>().unwrap();
     let state = states.recv_timeout(WAIT).unwrap();
     assert!(!state.configured, "a fresh device has no cloud model");
-    let mut answered = 0;
-    assert!(wait_until(WAIT, || {
-        answered = use_it(&shell);
-        answered > 0
-    }));
+    // the helper is on the bus (it takes calls once it told where it thinks)
+    let helper = shell.subscribe::<AgentState>().unwrap();
+    helper.recv_timeout(WAIT).unwrap();
+    let answered = use_it(&shell);
     // the services' own regular work (they look around every 5 and 10 s)
     std::thread::sleep(Duration::from_secs(25));
     let quiet = attempts();
