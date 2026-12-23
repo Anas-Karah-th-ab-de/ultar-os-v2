@@ -252,8 +252,8 @@ Branch `tv-box`, 2026-12-11 (Linux): `cargo test -p ultar-web` green with `tests
 protocol tests; `cargo test -p web-e2e` (2) runs the real window loop in a real compositor with an input method
 (`docs/integration/tv-box-rk3128.md`, Prüfung).
 
-The choice of engine in `bin/ultar-web` (WPE host → reader engine → offline engine) is checked in its source only
-(`tests/engine_choice.rs`, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); the
+The choice of engine (`engine/choice.rs`: WPE host → reader engine → no pages; with Tor wanted nothing goes out beside it,
+also when Tor's address cannot be read) is tested with stand-ins (`tests/engine_choice.rs`, 2026-12-23; in the source, 2026-12-21: one host is started, no page cell, the Servo host and its tools are gone); the
 questions of a page (2026-12-21, Linux, server 192.168.10.163): `tests/page_ui.rs` against the test engine (dialogs
 answered, `<select>` offers only what can be chosen, a file field gets the picked file as a copy, several files one after
 the other, closing the "more files" question hands none, context menu opens links and edits, "Copy link address"

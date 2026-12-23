@@ -17,7 +17,7 @@ fn a_projection_reaches_the_display_service_and_nobody_else_is_an_error() {
     std::fs::create_dir_all(&dir).unwrap();
     let bus = dir.join("bus.sock");
     let identity = Arc::new(FixedIdentity::new(Identity::new("ui.test").unwrap()));
-    let _broker = Broker::builder(Policy::allow_all())
+    let broker = Broker::builder(Policy::allow_all())
         .listen(&bus, identity)
         .start()
         .unwrap();
@@ -38,5 +38,7 @@ fn a_projection_reaches_the_display_service_and_nobody_else_is_an_error() {
         asked.join().unwrap(),
         Change::Projection(Projection::SecondOnly)
     );
+    // the broker wakes its gate through its socket: it ends before the folder goes
+    drop(broker);
     std::fs::remove_dir_all(&dir).unwrap();
 }
