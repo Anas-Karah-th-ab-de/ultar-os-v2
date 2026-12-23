@@ -255,6 +255,27 @@ pub fn put_cred(p: &mut Proc, cred: [u8; crate::uds::UCRED], ctl: u64, room: u64
     (used, 0)
 }
 
+/// Fills the `msghdr` at `m` after `recvmsg` read from `fd`, no internet or Unix socket: a route socket
+/// names the kernel as the sender (busybox `ip` checks the length); a netlink socket with `SO_PASSCRED` gets
+/// its credentials (libudev takes a device event from nobody else), others no control data.
+pub fn received(fd: u64, name: u64, m: u64) {
+    use crate::syscall::{get, put};
+    if crate::rtnl::route_fd(fd).is_some() {
+        if name != 0 {
+            put(name, &crate::rtnl::kernel_addr());
+        }
+        put(m + 8, &12u32.to_le_bytes());
+    }
+    let cred = || {
+        let c = get(m + 32, 16)?;
+        let (ctl, room) = (crate::le::u64_at(&c, 0)?, crate::le::u64_at(&c, 8)?);
+        crate::syscall::with(|p| put_cred(p, crate::uds::ucred_of(0, 0, 0), ctl, if ctl == 0 { 0 } else { room }))
+    };
+    let (used, flags) = if crate::uds::kernel_cred(fd) { cred().unwrap_or((0, 0)) } else { (0, 0) };
+    put(m + 40, &used.to_le_bytes());
+    put(m + 48, &flags.to_le_bytes());
+}
+
 /// Install the received descriptors and write one `SCM_RIGHTS` message for those that fit into the
 /// control buffer; the rest are closed (`MSG_CTRUNC`). Returns (bytes used, message flags).
 fn deliver(p: &mut Proc, fds: Vec<Fd>, ctl: u64, room: u64, cloexec: bool) -> (u64, u32) {

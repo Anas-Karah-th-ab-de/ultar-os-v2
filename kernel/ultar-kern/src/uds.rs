@@ -199,6 +199,15 @@ pub fn sender(p: &crate::proc::Proc) -> Peer {
     Peer { pid: p.tgid, uid: c.uid[0], gid: c.gid[0] }
 }
 
+/// Process `p` is about to write to `fd`: a Unix socket notes it. `false`: no memory for that.
+pub fn note_writer(p: &mut crate::proc::Proc, fd: u64) -> bool {
+    let who = sender(p);
+    match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::UnixConn(_, tx)) => tx.sent_by(who),
+        _ => true,
+    }
+}
+
 /// The `timeval` of a socket timeout in milliseconds, rounded up (0 = none; at most some 34 years,
 /// so that a deadline never overflows).
 pub fn timeval_ms(val: u64, len: u64) -> Result<u64, i64> {
