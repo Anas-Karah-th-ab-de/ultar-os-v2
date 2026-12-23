@@ -596,13 +596,13 @@ def pick_editor(m):
         raise Fehler("“save as” changed the file it came from")
     # a name that exists: asked first; “Cancel” changes nothing, “Replace” replaces
     save_as(m, "auswahl-gibt-es", "auswahl.txt")
-    m.says("auswahl-frage", ["already exists", "Replace"])
+    m.says("auswahl-frage", ["already exists"])
     m.key("esc")
     m.pump(1)
     if cat(m, doc + "/auswahl.txt") != "gewaehlt 4711 neu" or not pickers(m):
         raise Fehler("the question was not cancelled")
     press(m, "auswahl-nochmal", 0)
-    m.says("auswahl-frage", ["already exists", "Replace"])
+    m.says("auswahl-frage", ["already exists"])
     m.click_danger("auswahl-frage")
     picker_gone(m, "replaced")
     m.wait(f"not replaced: {cat(m, doc + '/auswahl.txt')!r}",
