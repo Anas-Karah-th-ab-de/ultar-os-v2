@@ -16,7 +16,9 @@ use super::ctx::{Ctx, Dev, VkResult};
 use super::pipeline::Kernel;
 use super::verr;
 
+mod kopf;
 mod mvf;
+pub use kopf::KopfAddr;
 
 type Key = (&'static str, u32, u32, Vec<u32>);
 

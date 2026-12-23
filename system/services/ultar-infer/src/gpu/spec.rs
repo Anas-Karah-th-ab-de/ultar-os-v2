@@ -24,12 +24,15 @@ use std::time::Instant;
 use super::cli::{self, Res};
 use super::model::{
     GpuModel, Key, LayerW, Out, Q4Mtp, ADV_HM, ADV_POS, ADV_SKIP, ADV_SNAP, ADV_VOUT, MAXN, SNAPN,
+    VOLL,
 };
 use crate::tokenizer::Tokenizer;
 use crate::vk::{Buffer, CopyRegion, MemKind, Recorder, VkError, VkResult, WRef, Weights};
 
+mod arbench;
 mod serve;
 mod tool;
+pub use arbench::arbench_cli;
 pub use tool::{cli, vocab_cli};
 
 const D: u32 = 2048;
@@ -45,6 +48,8 @@ pub struct SpecStats {
     /// Grafikzeit Pruefbloecke / MTP-Befehlspuffer (ms, Summe)
     pub ms_verify: f64,
     pub ms_mtp: f64,
+    /// Pruefbloecke, bei denen der zweistufige Kopf nicht reichte (voller Kopf nachgerechnet)
+    pub full_heads: u64,
     /// Profil der Pruefbloecke (ms je Abschnitt, Summe; nur mit --profile)
     pub prof: Vec<(&'static str, f64)>,
 }
@@ -75,7 +80,27 @@ pub struct Mtp {
     sub: Option<(Buffer, Buffer, WRef)>,
     /// k je Runde anpassen (1..=k), Start 2
     pub adaptive: bool,
+    /// Entwurfslaenge nach der Sicherheit der Entwuerfe (0..=k) statt nach dem gleitenden Mittel; nur mit `adaptive`
+    pub gate: Option<Gate>,
+    /// Sicherheit je Entwurf der laufenden Runde (f32)
+    conf: Buffer,
 }
+
+/// Schwellen fuer das Produkt der Entwurfs-Sicherheiten (geschaetzte Wahrscheinlichkeit, dass alle Entwuerfe bis
+/// hier angenommen werden). Verlustfrei: sie aendern nur, wie viele Entwuerfe geprueft werden.
+#[derive(Clone, Copy, Debug)]
+pub struct Gate {
+    /// weiter entwerfen, solange das Produkt mindestens so gross ist
+    pub draft: f32,
+    /// einen vorhandenen Entwurf pruefen lassen, wenn das Produkt mindestens so gross ist
+    pub verify: f32,
+}
+
+/// Schwellen im Dienst (gemessen 23.12.2026, GTi15 Ultra, sieben arabische Texte; `arbench`)
+pub const GATE: Gate = Gate {
+    draft: 0.45,
+    verify: 0.3,
+};
 
 /// Teilvokabular-Datei (u32 LE Token-IDs) lesen
 pub fn read_subset(path: &str) -> std::io::Result<Vec<u32>> {
@@ -116,6 +141,8 @@ impl Mtp {
             recs: HashMap::new(),
             sub: None,
             adaptive: false,
+            gate: None,
+            conf: m.ctx.buffer(MAXN as u64 * 4, MemKind::Device)?,
         })
     }
 
@@ -330,15 +357,11 @@ impl Mtp {
                 }
                 let tok = m.b.io.tok.addr;
                 self.rec_block(m, &mut r, self.mtok.addr, m.b.act.hm.addr, n, tok + 4)?;
+                if self.gate.is_some() {
+                    self.rec_conf(m, &mut r, 0)?;
+                }
                 for j in 1..=ndraft {
-                    self.rec_block(
-                        m,
-                        &mut r,
-                        tok + 4 * j as u64,
-                        m.b.io.hmtp.addr,
-                        1,
-                        tok + 4 * (j as u64 + 1),
-                    )?;
+                    self.rec_step(m, &mut r, j)?;
                 }
                 r.timestamp();
                 r.end()?;
@@ -348,6 +371,82 @@ impl Mtp {
         let res = m.submit_wait(&mut rec);
         self.recs.insert(key, rec);
         res
+    }
+
+    /// Einzelschritt des MTP-Blocks: Entwurf j (tok[j]) → Entwurf j+1
+    fn rec_step(&self, m: &GpuModel, rec: &mut Recorder, j: u32) -> VkResult<()> {
+        let t = m.b.io.tok.addr + 4 * j as u64;
+        self.rec_block(m, rec, t, m.b.io.hmtp.addr, 1, t + 4)?;
+        if self.gate.is_some() {
+            self.rec_conf(m, rec, j)?;
+        }
+        Ok(())
+    }
+
+    /// Sicherheit des letzten Entwurfs (Logits des Entwurfskopfs liegen noch in `logits`) → conf[j]
+    fn rec_conf(&self, m: &GpuModel, rec: &mut Recorder, j: u32) -> VkResult<()> {
+        let rows = match &self.sub {
+            Some((_, _, w)) => w.ne[1] as u32,
+            None => self.head_rows,
+        };
+        let io = &m.b.io;
+        let dst = self.conf.addr + 4 * j as u64;
+        m.k.confidence(rec, io.logits.addr, rows, io.scratch.addr, dst)?;
+        rec.barrier();
+        Ok(())
+    }
+
+    /// Entwurf j+1 als eigener Befehlspuffer (Schluessel n = 0)
+    fn run_step(&mut self, m: &mut GpuModel, j: u32) -> VkResult<()> {
+        let key = (0, j, None);
+        let mut rec = match self.recs.remove(&key) {
+            Some(r) => r,
+            None => {
+                let mut r = m.ctx.recorder()?;
+                r.begin()?;
+                r.timestamp();
+                self.rec_step(m, &mut r, j)?;
+                r.timestamp();
+                r.end()?;
+                r
+            }
+        };
+        let res = m.submit_wait(&mut rec);
+        self.recs.insert(key, rec);
+        res
+    }
+
+    /// Nach einer Pruefrunde: Ruecksprung, MTP-Block ueber die n behaltenen Spalten und neue Entwuerfe. Liefert die
+    /// Zahl der Entwuerfe fuer die naechste Runde und die Grafikzeit (ms).
+    fn next_drafts(
+        &mut self,
+        m: &mut GpuModel,
+        n: u32,
+        rb: Option<u32>,
+        (k, ema): (u32, &mut f64),
+    ) -> VkResult<(u32, f64)> {
+        let Some(g) = self.gate.filter(|_| self.adaptive) else {
+            let knext = self.next_k(k, n - 1, ema);
+            self.run(m, n, knext - 1, rb)?;
+            return Ok((knext, m.last_gpu_ms));
+        };
+        self.run(m, n, 0, rb)?;
+        let mut ms = m.last_gpu_ms;
+        let mut p = self.conf.read::<f32>(0, 1)?[0];
+        let mut keep = 0;
+        for j in 1..=self.k {
+            if p < g.verify {
+                break;
+            }
+            keep = j;
+            if j == self.k || p < g.draft {
+                break;
+            }
+            self.run_step(m, j)?;
+            ms += m.last_gpu_ms;
+            p *= self.conf.read::<f32>(j as usize * 4, 1)?[0];
+        }
+        Ok((keep, ms))
     }
 
     /// Greedy erzeugen mit Entwurf: Prompt → n Token (inkl. erstem), Zeiten (Prompt s, Erzeugen s)
@@ -392,10 +491,9 @@ impl Mtp {
             } else {
                 None
             };
-            let knext = self.next_k(k, acc as u32, &mut ema);
-            self.run(m, acc as u32 + 1, knext - 1, rb)?;
+            let (knext, ms) = self.next_drafts(m, acc as u32 + 1, rb, (k, &mut ema))?;
             k = knext;
-            st.ms_mtp += m.last_gpu_ms;
+            st.ms_mtp += ms;
         }
         let tg = t1.elapsed().as_secs_f64();
         if let Some(p) = out.iter().position(|t| eos.contains(t)) {
@@ -460,8 +558,16 @@ impl Mtp {
                 None => st.prof.push((l, *t)),
             }
         }
-        let drafts: Vec<u32> = m.b.io.tok.read(4, k as usize)?;
-        let ver: Vec<u32> = m.b.io.vout.read(0, k as usize + 1)?;
+        let drafts: Vec<u32> = match k {
+            0 => vec![],
+            _ => m.b.io.tok.read(4, k as usize)?,
+        };
+        let mut ver: Vec<u32> = m.b.io.vout.read(0, k as usize + 1)?;
+        if ver.contains(&VOLL) {
+            st.full_heads += 1;
+            m.full_head(k + 1)?;
+            ver = m.b.io.vout.read(0, k as usize + 1)?;
+        }
         let mut acc = 0usize;
         while acc < k as usize && drafts[acc] == ver[acc] {
             acc += 1;

@@ -94,6 +94,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 | Datei | Inhalt |
 |---|---|
 | `DATEIEN-EXPLORER-PLAN.md` | Explorer, Systemauswahl, Teilen zwischen Bereichen (OFFEN-PLAN 9) |
+| `ARABIC-INFERENCE-PERFORMANCE.md` | Tempo der arabischen Erzeugung mit `ultar-infer` am GTi15 Ultra (OFFEN-PLAN 5.1g) |
 | `HELFER-AYO-PLAN.md` | Helfer, Stufen P1–P6 (OFFEN-PLAN 5) |
 | `WERKSTATT-PLAN.md` | Werkstatt: der Helfer baut Apps, Abläufe, Treiber; W5 App-Nachbau mit Dauerlauf (Abschnitt 12) |
 | `FREMD-APPS.md` | Apps aus Linux, Windows, Android: Sicherheit, Aufbau, Stufen P0–P7 |
