@@ -239,6 +239,9 @@ def host_view(dev, key):
     r = subprocess.run([tool, "entschluesseln", dev.disk, str(off), str(size), key, plain], capture_output=True, text=True)
     if r.returncode:
         return 99, r.stderr.strip(), None
+    with open(plain + ".unlesbar") as f:  # the test's disk was empty: every block was either written or is zero
+        if bad := f.read().strip():
+            return 99, "blocks whose checksum does not match: " + bad[:200], None
     # its journal first, as at every mount (7.35 a)
     subprocess.run(["e2fsck", "-y", "-E", "journal_only", plain], capture_output=True)
     f = subprocess.run(["e2fsck", "-fn", plain], capture_output=True, text=True)
