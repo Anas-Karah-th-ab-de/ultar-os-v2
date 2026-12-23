@@ -39,10 +39,11 @@ impl<'a> Disk<'a> {
         let config = transport
             .device_config(8)
             .map_err(|e| fail("geraetekonfiguration", e))?;
-        let capacity = match (config.read32(0), config.read32(4)) {
+        // two halves of one value: read again when the disk was resized in between
+        let capacity = transport.config(|| match (config.read32(0), config.read32(4)) {
             (Some(lo), Some(hi)) => (hi as u64) << 32 | lo as u64,
             _ => 0,
-        };
+        });
         if capacity == 0 {
             return Err(untrusted("datentraeger ohne groesse"));
         }

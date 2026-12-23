@@ -197,24 +197,13 @@ fn cmos(r: u8) -> u8 {
     }
 }
 
-/// Uhrzeit aus der Echtzeituhr (CMOS) lesen – einmal beim Start
+/// Uhrzeit aus der Echtzeituhr (CMOS) lesen – einmal beim Start (`ultar_ringe::uhr`: nie ein Stand, den die Uhr
+/// zwischen zwei Registern weitergestellt hat). Ohne gültige Uhr bleibt es bei 1970, bis jemand die Zeit stellt.
 pub fn init_clock() {
-    let mut n = 0;
-    while cmos(0x0A) & 0x80 != 0 && n < 100_000 {
-        n += 1;
+    match ultar_ringe::uhr::lesen(cmos) {
+        Some(t) => EPOCH.store(t.sekunden().saturating_sub(crate::arch::uptime_ms() / 1000), Ordering::Relaxed),
+        None => crate::kprintln!("[zeit] Echtzeituhr ohne gültige Zeit"),
     }
-    let b = cmos(0x0B);
-    let bcd = |v: u8| if b & 4 == 0 { (v & 0x0f) + (v >> 4) * 10 } else { v };
-    let (s, mi, h, d, mo, y) = (bcd(cmos(0)) as u64, bcd(cmos(2)) as u64, bcd(cmos(4) & 0x7f) as u64, bcd(cmos(7)) as u64, bcd(cmos(8)) as u64, bcd(cmos(9)) as u64 + 2000);
-    // Tage seit 1970 (Algorithmus nach Howard Hinnant)
-    let (y2, m2) = if mo <= 2 { (y - 1, mo + 9) } else { (y, mo - 3) };
-    let era = y2 / 400;
-    let yoe = y2 - era * 400;
-    let doy = (153 * m2 + 2) / 5 + d - 1;
-    let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    let days = era * 146097 + doe - 719468;
-    let now = days * 86400 + h * 3600 + mi * 60 + s;
-    EPOCH.store(now.saturating_sub(crate::arch::uptime_ms() / 1000), Ordering::Relaxed);
 }
 
 pub fn epoch_secs() -> u64 {

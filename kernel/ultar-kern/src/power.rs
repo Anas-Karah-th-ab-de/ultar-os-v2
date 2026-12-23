@@ -258,26 +258,13 @@ pub fn aus_mit_wecker(secs: u32) -> ! {
 // block named by the FADT.
 unsafe fn wecker(secs: u32) {
     let Some((f, len)) = fadt() else { return };
-    for _ in 0..100_000 {
-        if cmos_r(0x0a) & 0x80 == 0 {
-            break;
-        }
-    }
+    let Some(jetzt) = ultar_ringe::uhr::lesen(|i| cmos_r(i)) else { return };
     let b = cmos_r(0x0b);
     let bin = b & 4 != 0;
     let h24 = b & 2 != 0;
-    let dec = |v: u8| if bin { v } else { (v & 0xf) + (v >> 4) * 10 };
     let enc = |v: u8| if bin { v } else { ((v / 10) << 4) | (v % 10) };
-    let sek = dec(cmos_r(0x00)) as u32;
-    let min = dec(cmos_r(0x02)) as u32;
-    let roh = cmos_r(0x04);
-    let mut std = dec(roh & 0x7f) as u32;
-    if !h24 {
-        std = std % 12 + if roh & 0x80 != 0 { 12 } else { 0 };
-    }
-    let tag = dec(cmos_r(0x07));
-    let monat = dec(cmos_r(0x08));
-    let t = std * 3600 + min * 60 + sek + secs;
+    let (tag, monat) = (jetzt.tag, jetzt.monat);
+    let t = jetzt.stunde as u32 * 3600 + jetzt.minute as u32 * 60 + jetzt.sekunde as u32 + secs;
     let morgen = t >= 86_400;
     let t = t % 86_400;
     let (ah, am, asek) = ((t / 3600) as u8, ((t / 60) % 60) as u8, (t % 60) as u8);
