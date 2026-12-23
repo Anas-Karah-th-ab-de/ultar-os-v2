@@ -221,6 +221,9 @@ impl ultar_integritaet::Platte for Segment<'_> {
     fn schreiben(&mut self, _: u64, _: &[u8]) -> Result<(), ultar_integritaet::Plattenfehler> {
         Err(ultar_integritaet::Plattenfehler)
     }
+    fn sichern(&mut self) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Ok(()) // only read
+    }
 }
 
 fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(), String> {
