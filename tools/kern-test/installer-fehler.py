@@ -116,9 +116,14 @@ def repair_cut():
     data = dev.read("ultar-data", 0, 1 << 20)
     for point in ("disks offered: 1", "written 10 %", "written 50 %", "written 90 %"):
         installs(dev, f"repair cut at '{point}'", REPAIR, until=lz.re.escape(point), cut=0)
-        log, _ = dev.start(f"after the cut at '{point}'", until=r"\[boot\] rescue mode|" + STARTED.replace(
-            "|LABORATORY LOADER", ""), cut=1, pin=False, timeout=90)
-        check(f"repair cut at '{point}': no half written system starts", slot(log) == "-", tail(log, 300))
+        # the loader asks for the PIN before it looks at the slots; without a slot table the rescue image follows, or
+        # with the start partition half written nothing at all
+        log, _ = dev.start(f"after the cut at '{point}'", until=r"\[boot\] rescue mode|\[boot\] slot [ab]|" + NOTHING, cut=1,
+                           timeout=90)
+        check(f"repair cut at '{point}': no half written system starts, the rescue image or nothing does", slot(log) == "-"
+              and lz.re.search(r"\[boot\] rescue mode|" + NOTHING, log), tail(log, 300))
+        # this start was cut off after the PIN, which the TPM counts as a failed try: cleared as the owner would
+        lz.seal.da_reset(dev.tpm)
         check(f"repair cut at '{point}': the data partition's head is untouched", dev.read("ultar-data", 0, 1 << 20) == data)
     log, _ = installs(dev, "repair to the end", REPAIR)
     check("repair: the next run goes through", "] repaired: " in log, tail(log))
