@@ -1,5 +1,5 @@
-//! The open page "Offline sources" follows what is plugged in and pulled out: before 23.12.2026 a stick
-//! put in while the page was open appeared only after leaving the page and coming back.
+//! The open page "Offline sources" follows what is plugged in and pulled out: before 23.12.2026
+//! a stick put in while the page was open appeared only after opening the page again.
 
 use crate::action::Command;
 use crate::source::CATALOG_FILE;
