@@ -36,6 +36,8 @@ export UVERITY_MK=$MK WURZEL_MIT_NETZ=1
 wurzel() { bash "$B/tools/release/freigabe.sh" wurzel; }
 zeremonie() { bash "$B/tools/release/key-ceremony.sh" "$@"; }
 
+VERITY=$(keygen verity); echo "$VERITY" >"$K/verity.ed25519"
+
 refused "Wurzel = Update-Schlüssel" "Online-Schlüssel" wurzel
 ok "erste Hälfte: neue Wurzel" zeremonie wurzel "$W/offline"
 refused "nur die erste Hälfte: Zertifikate der alten Wurzel" "stammt nicht von der Wurzel" wurzel
@@ -46,6 +48,31 @@ for r in "kernel $KERNEL" "rescue $RESCUE"; do
   set -- $r
   [ "$(od -An -v -tx1 -j24 -N32 "$K/boot-$1.cert" | tr -d ' \n')" = "$2" ] && echo "ok    Unterschlüssel $1 unverändert" || { echo "FAIL  Unterschlüssel $1"; fail=1; }
 done
+# the system partition under the root (OFFEN-PLAN 7.34 b): a small image signed by the certified subkey
+R=$(cat "$ROOTS" | grep -xE '[0-9a-f]{64}')
+abbild() { # <file> <version>
+  mke2fs -q -t ext4 -O ^has_journal -b 4096 "$1" 4M >/dev/null 2>&1 && "$MK" format --image "$1" --rollback-index "$2" --salt "$(printf '%064d' 7)" >/dev/null 2>&1
+}
+abbild "$W/s6" 6; abbild "$W/s9" 9
+ok "Systemabbild mit dem zertifizierten Unterschlüssel signiert" "$MK" sign --image "$W/s6" --key "$W/verity.secret" --cert "$K/verity.cert"
+ok "der Kern nimmt es unter dieser Wurzel" "$MK" check --image "$W/s6" --root "$R"
+refused "unter einer anderen Wurzel nicht" "unknown-root" "$MK" check --image "$W/s6" --root "$UPDATE"
+refused "älter als die Untergrenze nicht" "aelter" "$MK" check --image "$W/s6" --root "$R" --floor 7
+refused "eine Fassung außerhalb des Zertifikats wird nicht signiert" "cert-range" "$MK" sign --image "$W/s9" --key "$W/verity.secret" --cert "$K/verity.cert"
+refused "der Kern-Unterschlüssel signiert kein Systemabbild" "cert-role" "$MK" sign --image "$W/s6" --key "$W/boot-kernel.secret" --cert "$K/boot-kernel.cert"
+"$MK" sign --image "$W/s6" --key "$W/update.secret" >/dev/null
+refused "ein fremder Schlüssel ohne Zertifikat gilt nicht" "unbekannten Signierer" "$MK" check --image "$W/s6" --root "$R"
+[ "$(cat "$B/rootfs/etc/ultar/update-keys/wurzel/ultar.ed25519")" = "$R" ] && echo "ok    der Updater kennt die Wurzel" || { echo "FAIL  update-keys/wurzel"; fail=1; }
+US=${UUPDATE_SIGN:-${ULTAR_TOOLS:+$ULTAR_TOOLS/uupdate-sign}}
+if [ -z "$US" ] || [ ! -x "$US" ]; then cargo build -q --release --locked -p ultar-update --bin uupdate-sign; US=$PWD/target/release/uupdate-sign; fi
+export UUPDATE_SIGN=$US
+NEU=$(keygen update-neu); echo "$NEU" >"$W/update-neu.ed25519"
+ok "die Wurzel ersetzt den Update-Schlüssel" zeremonie rotation-wurzel "$W/offline" 1 "$W/update-neu.ed25519"
+grep -aq "key=$NEU" "$K/update-rotation-1.wurzel.uuk" && echo "ok    das Dokument nennt den neuen Schlüssel" || { echo "FAIL  Rotationsdokument"; fail=1; }
+[ "$(printf '%s\n' update-rotation-1.wurzel.uuk update-rotation-1.uuk | sort | head -1)" = update-rotation-1.uuk ] && echo "ok    im Bündel steht das Dokument der alten Geräte zuerst" || { echo "FAIL  Reihenfolge"; fail=1; }
+echo "$UPDATE" >"$B/rootfs/etc/ultar/update-keys/wurzel/ultar.ed25519"
+refused "der Updater nennt eine andere Wurzel" "andere Wurzel" wurzel
+echo "$R" >"$B/rootfs/etc/ultar/update-keys/wurzel/ultar.ed25519"
 cp "$ROOTS" "$W/gut"
 refused "fresh über einer Offline-Wurzel" "offline key" zeremonie fresh "$W/keine" 1 2
 cmp -s "$ROOTS" "$W/gut" && echo "ok    die Wurzel blieb stehen" || { echo "FAIL  fresh hat die Wurzel ersetzt"; fail=1; }
@@ -71,4 +98,22 @@ refused "Tresor: überschreibt nichts" "gibt es schon" tresor "$G\\n$G\\n" neu 5
 refused "Tresor: falsches Kennwort" "Kennwort falsch" tresor "falsches-kennwort-0000\\n" zertifikate "$W/t.gpg" 8 9
 ok "Tresor: später neu zertifizieren" tresor "$G\\n" zertifikate "$W/t.gpg" 8 9
 { [ ! -s "$W/t.gpg" ] || grep -qaE "boot-root|secret" "$W/t.gpg"; } && { echo "FAIL  Tresor: Klartext in der Datei"; fail=1; } || echo "ok    Tresor: kein Klartext in der Datei"
+TR=$(grep -xE '[0-9a-f]{64}' "$ROOTS")
+[ "$(cat "$B/rootfs/etc/ultar/update-keys/wurzel/ultar.ed25519")" = "$TR" ] && echo "ok    Tresor: der Updater kennt die neue Wurzel" || { echo "FAIL  Tresor: update-keys/wurzel"; fail=1; }
+abbild "$W/s8" 8
+ok "Tresor: verity.cert gilt für den Verity-Unterschlüssel" "$MK" sign --image "$W/s8" --key "$W/verity.secret" --cert "$K/verity.cert"
+ok "Tresor: der Kern nimmt das Systemabbild unter dieser Wurzel" "$MK" check --image "$W/s8" --root "$TR"
+# without a verity subkey in the tree no certificate for one appears
+rm "$K/verity.ed25519" "$K/verity.cert"
+ok "Tresor: zertifizieren ohne Verity-Unterschlüssel" tresor "$G\\n" zertifikate "$W/t.gpg" 8 9
+[ ! -e "$K/verity.cert" ] && echo "ok    Tresor: dann kein verity.cert" || { echo "FAIL  Tresor: verity.cert ohne Unterschlüssel"; fail=1; }
+refused "Tresor: Rotation mit falschem Kennwort" "Kennwort falsch" tresor "falsches-kennwort-0000\\n" rotation-wurzel "$W/t.gpg" 2 "$W/update-neu.ed25519"
+[ ! -e "$K/update-rotation-2.wurzel.uuk" ] && echo "ok    Tresor: dann kein Rotationsdokument" || { echo "FAIL  Tresor: Rotation trotz falschem Kennwort"; fail=1; }
+ok "Tresor: Rotation der Update-Schlüssel durch die Wurzel" tresor "$G\\n" rotation-wurzel "$W/t.gpg" 2 "$W/update-neu.ed25519"
+grep -aq "key=$NEU" "$K/update-rotation-2.wurzel.uuk" && echo "ok    Tresor: das Dokument nennt den neuen Schlüssel" || { echo "FAIL  Tresor: Rotationsdokument"; fail=1; }
+# the throw-away root's secret itself: nowhere on the disk, neither in the tree nor in what the runs left behind
+GEHEIM=$(printf '%s' "$G" | gpg --batch --quiet --decrypt --pinentry-mode loopback --passphrase-fd 0 "$W/t.gpg" 2>/dev/null | grep -xE '[0-9a-f]{64}')
+if [ -z "$GEHEIM" ]; then echo "FAIL  Tresor: nicht lesbar für die Gegenprobe"; fail=1
+elif grep -rqF "$GEHEIM" "$W" "${TMPDIR:-/tmp}"/tmp.* 2>/dev/null; then echo "FAIL  Tresor: das Geheimnis liegt auf der Platte"; fail=1
+else echo "ok    Tresor: das Geheimnis liegt nirgends auf der Platte"; fi
 [ "$fail" = 0 ] && echo "WURZEL-TEST: ALLES OK" || { echo "WURZEL-TEST: FEHLER"; exit 1; }

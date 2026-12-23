@@ -1,6 +1,6 @@
 //! On the Ultar kernel: `/proc/ultar/rechte` against the shipped definitions (SECURITY-AUDIT S-09,
 //! plan 5.6). Root only for the test and the service manager it starts; every running service with
-//! the user, the kernel rights and the system call filter its file names (`-` = none).
+//! the user, the kernel rights, the system call filter (`-` = none) and the network lock its file names.
 
 use crate::setup::SERVICES;
 use std::time::{Duration, Instant};
@@ -11,12 +11,13 @@ use ultar_init::spec::ServiceSpec;
 /// launcher, until that becomes the service under the service's own user).
 const ROOT_ALLOWED: [&str; 2] = ["dienstetest", "ultar-init"];
 
-/// One line of the table (`pid uid gid rechte gruppe filter name`).
+/// One line of the table (`pid uid gid rechte gruppe filter netz name`).
 struct Row<'a> {
     pid: u32,
     uid: u32,
     rights: u64,
     filter: &'a str,
+    netz: &'a str,
     name: &'a str,
 }
 
@@ -26,7 +27,7 @@ fn rows(table: &str) -> Vec<Row<'_>> {
         .skip(1)
         .filter_map(|line| {
             let f: Vec<&str> = line.split_whitespace().collect();
-            if f.len() != 7 {
+            if f.len() != 8 {
                 return None;
             }
             Some(Row {
@@ -34,7 +35,8 @@ fn rows(table: &str) -> Vec<Row<'_>> {
                 uid: f[1].parse().ok()?,
                 rights: u64::from_str_radix(f[3], 16).ok()?,
                 filter: f[5],
-                name: f[6],
+                netz: f[6],
+                name: f[7],
             })
         })
         .collect()
@@ -70,6 +72,13 @@ fn check_once(table: &str, services: &[(String, u32, u32)]) -> Result<(), String
                 row.uid, row.rights, row.filter, file.0, file.1
             ));
         }
+        let netz = match spec.confinement.netz {
+            Some(ultar_init::spec::Netz::Aus) => "aus",
+            _ => "an",
+        };
+        if row.netz != netz {
+            return Err(format!("{name}: netz {}, its file {netz}", row.netz));
+        }
     }
     Ok(())
 }
@@ -104,15 +113,15 @@ pub fn check(admin: &Client) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    const TABLE: &str = "     pid    uid    gid rechte gruppe filter name\n\
-        7 0 0 1ffff 2 - dienstetest\n\
-        8 0 0 1ffff 2 - ultar-init\n\
-        9 802 802 0 2 330 ultar-logd\n";
+    const TABLE: &str = "     pid    uid    gid rechte gruppe filter netz name\n\
+        7 0 0 1ffff 2 - an dienstetest\n\
+        8 0 0 1ffff 2 - an ultar-init\n\
+        9 802 802 0 2 330 aus ultar-logd\n";
 
     #[test]
     fn root_beyond_the_list_fails() {
         assert!(check_once(TABLE, &[]).is_ok());
-        let more = format!("{TABLE}10 0 0 0 2 - ultar-netd\n");
+        let more = format!("{TABLE}10 0 0 0 2 - an ultar-netd\n");
         assert!(check_once(&more, &[]).unwrap_err().contains("ultar-netd"));
     }
 }

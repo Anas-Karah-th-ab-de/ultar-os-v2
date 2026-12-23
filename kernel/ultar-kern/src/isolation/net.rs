@@ -26,6 +26,13 @@ pub const PR_ULTAR_NET_GUARD_GET: u64 = 0x554c_5203;
 /// `prctl` option: the caller's network namespace number (0 = the host's).
 pub const PR_ULTAR_NET_NS_GET: u64 = 0x554c_5204;
 
+/// `prctl` option: no network at all for the caller (and so for every later child): `socket(AF_INET)` is
+/// `EACCES` from now on, loopback included; Unix sockets stay. There is no way to clear it. Returns 0.
+/// (Service files: `netz = "aus"`, OFFEN-PLAN 7.33 a.)
+pub const PR_ULTAR_NET_OFF: u64 = 0x554c_5210;
+/// `prctl` option: 1 if the caller has no network, else 0.
+pub const PR_ULTAR_NET_OFF_GET: u64 = 0x554c_5211;
+
 /// The host's network namespace.
 pub const HOST: u64 = 0;
 
@@ -34,6 +41,17 @@ const ENETUNREACH: i64 = 101;
 const DNS_PORT: u16 = 53;
 
 static NEXT_NS: AtomicU64 = AtomicU64::new(1);
+
+/// May the calling process open an internet socket? Asked by `socket()`, the only place where one comes
+/// into being for a process without a listener. A socket another process hands over
+/// (`SCM_RIGHTS`) or leaves open across `execve` keeps working: its maker had the network and gave
+/// it away on purpose.
+pub fn may_open() -> Result<(), i64> {
+    match crate::syscall::with(|p| p.g.iso.netz_aus) {
+        Some(true) => Err(-EACCES),
+        _ => Ok(()),
+    }
+}
 
 /// Number of a new, empty network namespace.
 pub fn new_namespace() -> u64 {

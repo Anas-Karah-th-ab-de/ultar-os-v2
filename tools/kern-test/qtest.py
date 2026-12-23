@@ -8,6 +8,7 @@
    hart beendet, während das Programm noch läuft (harter Stopp mitten in der Arbeit, tools/kern-test/ext4-gross.sh).
    "!befehl" geht an den QEMU-Monitor (MONITOR=<unix-socket>, z. B. "!set_link nic0 off"); QARGS braucht dann
    "-monitor unix:<socket>,server,nowait".
+   "%<s>" setzt WAIT für die Schritte danach (erst kurz auf eine Kennwortfrage warten, dann lange auf die Arbeit).
    "?text" sendet nichts und wartet höchstens WAIT s, bis der Text in der Ausgabe steht (Zeile eines Hintergrundprozesses)."""
 import atexit, codecs, os, re, socket, subprocess, sys, tempfile, time, select
 
@@ -55,6 +56,10 @@ ok = read_until("PROMPT", 60)
 for c in cmds:
     # the output of the step before: a background line may arrive before that step's prompt ("?text")
     prev, buf = buf, b""
+    if re.fullmatch(r"%\d+", c):
+        os.environ["WAIT"] = c[1:]
+        buf = prev
+        continue
     if c.startswith("!"):  # QEMU-Monitor (Kabel ziehen/stecken, Geräte)
         m = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         m.connect(os.environ["MONITOR"]); m.sendall(c[1:].encode() + b"\n"); time.sleep(0.5); m.close()

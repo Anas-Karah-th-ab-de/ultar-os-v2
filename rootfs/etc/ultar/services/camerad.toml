@@ -40,6 +40,8 @@ rights = ["camera"]
 user = 846
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 # the person's answers for the system's own apps (one launcher id per line)
 dirs = ["/data/ultar/camerad"]
 # app.foreign: the directory of the one socket (the launcher binds exactly this directory into

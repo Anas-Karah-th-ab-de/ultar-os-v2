@@ -31,6 +31,8 @@
 #define PR_ULTAR_NET_GUARD 0x554c5202UL
 #define PR_ULTAR_NET_GUARD_GET 0x554c5203UL
 #define PR_ULTAR_NET_NS_GET 0x554c5204UL
+#define PR_ULTAR_NET_OFF 0x554c5210UL
+#define PR_ULTAR_NET_OFF_GET 0x554c5211UL
 #define RIGHT_MOUNT 1UL
 #define HOST_TCP 7001   // a service on the host's loopback
 #define HOST_UDP 7002
@@ -348,6 +350,74 @@ static void barrier_stays(void) {
     CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "a child after fork and execve still carries it");
 }
 
+// a descriptor over a Unix socket (SCM_RIGHTS)
+static int give(int over, int fd) {
+    char b = 'x', c[CMSG_SPACE(sizeof(int))] = {0};
+    struct iovec io = {&b, 1};
+    struct msghdr m = {.msg_iov = &io, .msg_iovlen = 1, .msg_control = c, .msg_controllen = sizeof c};
+    struct cmsghdr *h = CMSG_FIRSTHDR(&m);
+    h->cmsg_level = SOL_SOCKET, h->cmsg_type = SCM_RIGHTS, h->cmsg_len = CMSG_LEN(sizeof(int));
+    memcpy(CMSG_DATA(h), &fd, sizeof fd);
+    return sendmsg(over, &m, 0) == 1 ? 0 : -1;
+}
+static int take(int over) {
+    char b, c[CMSG_SPACE(sizeof(int))] = {0};
+    struct iovec io = {&b, 1};
+    struct msghdr m = {.msg_iov = &io, .msg_iovlen = 1, .msg_control = c, .msg_controllen = sizeof c};
+    int fd = -1;
+    if (recvmsg(over, &m, 0) != 1 || !CMSG_FIRSTHDR(&m)) return -1;
+    memcpy(&fd, CMSG_DATA(CMSG_FIRSTHDR(&m)), sizeof fd);
+    return fd;
+}
+
+// every way to an internet socket of its own; 0: all refused with EACCES
+static int no_internet_socket(void) {
+    const int kinds[][2] = {{SOCK_STREAM, 0}, {SOCK_DGRAM, 0}, {SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, IPPROTO_TCP}, {SOCK_DGRAM, IPPROTO_ICMP}, {SOCK_RAW, IPPROTO_ICMP}};
+    for (unsigned i = 0; i < sizeof kinds / sizeof *kinds; i++) {
+        errno = 0;
+        int s = socket(AF_INET, kinds[i][0], kinds[i][1]);
+        if (s >= 0 || errno != EACCES) return 1 + i;
+    }
+    return 0;
+}
+
+// `netz = "aus"` (OFFEN-PLAN 7.33 a): no internet socket for the process and its children, Unix sockets stay
+static void network_off(void) {
+    int pair[2];
+    CHECK(prctl(PR_ULTAR_NET_OFF_GET, 0, 0, 0, 0) == 0 && tcp_to("127.0.0.1", HOST_TCP, NULL) == 0, "before the lock: the network is there");
+    CHECK(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0, "socketpair");
+    fflush(stdout);
+    pid_t c = fork();
+    if (c == 0) {
+        close(pair[0]);
+        if (prctl(PR_ULTAR_NET_OFF, 0, 0, 0, 0) || prctl(PR_ULTAR_NET_OFF_GET, 0, 0, 0, 0) != 1) _exit(50);
+        int r = no_internet_socket();
+        if (r) _exit(r);
+        // no argument takes it back, a new network namespace does not either
+        prctl(PR_ULTAR_NET_OFF, 1, 0, 0, 0), prctl(PR_ULTAR_NET_OFF_GET, 1, 0, 0, 0);
+        if (unshare(CLONE_NEWNET) || no_internet_socket()) _exit(51);
+        int u = socket(AF_UNIX, SOCK_STREAM, 0);
+        if (u < 0) _exit(52);
+        pid_t k = fork();
+        if (k == 0) execl("/bin/zellnetz", "zellnetz", "--netz-aus", (char *)NULL), _exit(99);
+        int st = 0;
+        waitpid(k, &st, 0);
+        if (!WIFEXITED(st) || WEXITSTATUS(st)) _exit(53);
+        // what another process hands over on purpose works: the lock is about opening one
+        int given = take(pair[1]), type = 0;
+        socklen_t n = sizeof type;
+        _exit(given >= 0 && getsockopt(given, SOL_SOCKET, SO_TYPE, &type, &n) == 0 && type == SOCK_STREAM ? 0 : 54);
+    }
+    close(pair[1]);
+    int s = socket(AF_INET, SOCK_STREAM, 0);
+    give(pair[0], s);
+    int st = 0;
+    waitpid(c, &st, 0);
+    CHECK(WIFEXITED(st) && WEXITSTATUS(st) == 0, "netz aus: TCP, UDP and ICMP sockets EACCES, for a child after execve too, not taken back; Unix sockets stay (code %d)", WEXITSTATUS(st));
+    CHECK(prctl(PR_ULTAR_NET_OFF_GET, 0, 0, 0, 0) == 0 && tcp_to("127.0.0.1", HOST_TCP, NULL) == 0, "the parent keeps the network");
+    close(s), close(pair[0]);
+}
+
 // creating a namespace needs the MOUNT right; clone(CLONE_NEWNET) gives the child its own
 static void namespace_rules(void) {
     long host_ns = prctl(PR_ULTAR_NET_NS_GET, 0, 0, 0, 0);
@@ -422,6 +492,7 @@ static void parent_death_signal(void) {
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--guard-check")) return prctl(PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0) == 1 ? 0 : 1;
+    if (argc > 1 && !strcmp(argv[1], "--netz-aus")) return prctl(PR_ULTAR_NET_OFF_GET, 0, 0, 0, 0) == 1 ? no_internet_socket() : 1;
     setvbuf(stdout, NULL, _IOLBF, 0);
     CHECK(lease(), "DHCP lease: device %s, DNS %s", own_ip, dns_ip);
     int host_tcp = serve(SOCK_STREAM, "127.0.0.1", HOST_TCP);
@@ -437,6 +508,7 @@ int main(int argc, char **argv) {
     in_child(host_with_barrier);
     in_child(barrier_stays);
     CHECK(prctl(PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0) == 0, "the host itself never got the barrier");
+    in_child(network_off);
     in_child(namespace_rules);
     in_child(parent_death_signal);
     // nothing from a cell arrived at the host's UDP service

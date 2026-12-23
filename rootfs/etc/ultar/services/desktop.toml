@@ -14,6 +14,8 @@ args = [
 user = 816
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 # Its own folder: the per-person search history (search.history) and desktop shortcuts.
 dirs = ["/data/ultar/desktop"]
 # The user's files group (ids.toml userfiles): it reads the file area `desktop` to show its

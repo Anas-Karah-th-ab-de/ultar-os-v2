@@ -42,6 +42,8 @@ notify = true
 # System call filter of the Ultar kernel (S4): profile cell – app and the four calls that
 # builds the app cells: unshare, pivot_root, mount, umount2 (OFFEN-PLAN 7.13); every cell narrows it to app.
 syscalls = "cell"
+# Netz: die Apps, die er startet, erben seinen Stand
+netz = "an"
 restart = "always"
 
 [cgroup]
