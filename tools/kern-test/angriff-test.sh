@@ -18,10 +18,15 @@ if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null || exit 1; IM
 T=$(mktemp -d "${TMPDIR:-/tmp}/angriff.XXXXXX")
 A0="$S ip netns exec uvk1 python3 -I $R/tools/kern-test/angriff.py"
 A() { local t=$(date +%s); $A0 "$@"; echo "$(( $(date +%s) - t )) s  $*" >> $T/zeiten.txt; }
-ab() { $S ip netns pids uvk1 2>/dev/null | xargs -r $S kill -9; $S ip netns del uvk1 2>/dev/null; $S ip link del v-uvk1 2>/dev/null; $S ip link del uvkbr 2>/dev/null; $S ip link del uvktap 2>/dev/null; true; }
+# Docker on the same machine loads br_netfilter and sets the policy of FORWARD to DROP: IP frames on any bridge are
+# thrown away then (ARP passes), and the attack never arrives (runner pc-wsl, 23.12.2026). Only this bridge is let
+# through, only while the test runs.
+frei() { [ "$(cat /proc/sys/net/bridge/bridge-nf-call-iptables 2>/dev/null)" = 1 ] || return 0; $S iptables "$1" FORWARD -i uvkbr -o uvkbr -j ACCEPT 2>/dev/null; }
+ab() { $S ip netns pids uvk1 2>/dev/null | xargs -r $S kill -9; $S ip netns del uvk1 2>/dev/null; $S ip link del v-uvk1 2>/dev/null; frei -D; $S ip link del uvkbr 2>/dev/null; $S ip link del uvktap 2>/dev/null; true; }
 ende() { ab; [ -n "${Q:-}" ] && kill "$Q" 2>/dev/null; rm -rf "$T"; }
 ab; trap ende EXIT
 $S ip link add uvkbr type bridge && $S ip link set uvkbr up || { echo "ANGRIFF: FEHLER (keine Brücke – root oder sudo -n nötig)"; exit 1; }
+frei -I || { echo "ANGRIFF: FEHLER (bridge-nf-call-iptables an, Freigabe der Brücke uvkbr ging nicht)"; exit 1; }
 # the tap belongs to the caller: QEMU needs no root
 $S ip tuntap add uvktap mode tap user "$(id -u)"; $S ip link set uvktap master uvkbr up
 $S ip netns add uvk1; $S ip link add v-uvk1 type veth peer name e0 netns uvk1; $S ip link set v-uvk1 master uvkbr up
@@ -48,6 +53,7 @@ A fuzz 10.79.0.2 e0 15000 > $T/fuzz.json
 A arpflut 10.79.0.2 e0 10000 > $T/arp.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn1.json
 A hallo 10.79.0.2 8080 > $T/hallo1.json
+A absender 10.79.0.2 e0 8081 > $T/absender.json
 grep -aq "^PHASE2" $T/qemu.txt && echo "WARNUNG: Phase 1 dauerte zu lange" > $T/zeit.txt
 # Phase 2: der Kern öffnet nach 150 s Port 8080 (von außen gibt es keinen Weg hinein – auch nicht für den Test)
 for i in $(seq 300); do grep -aq "^PHASE2" $T/qemu.txt && break; sleep 1; done
@@ -57,6 +63,7 @@ A hallo 10.79.0.2 8080 8 > $T/hallo2.json
 # minutes, and then the kernel answers statelessly (cookie) – the half-open connections ended by RST need the places
 A synrst 10.79.0.2 e0 3000 8080 > $T/synrst.json
 A hallo 10.79.0.2 8080 8 > $T/hallo4.json
+A halbfin 10.79.0.2 e0 300 8080 > $T/halbfin.json
 A synflut 10.79.0.2 e0 10000 8080 > $T/syn2.json
 A hallo 10.79.0.2 8080 8 > $T/hallo3.json
 A rstflut 10.79.0.2 e0 3000 8080 > $T/rst.json
@@ -65,6 +72,8 @@ wait $Q
 
 echo "== Ergebnisse"
 # `sicherheit` lists what is on before the first ";" (cpuschutz::kurz, lower case), gaps after it
+# without this every "nothing is reachable" below also passes when no frame ever got to the kernel
+c "der Angriff kam beim Kern an (mindestens 10 000 Pakete verworfen)" "[ \"\$(grep -a '^verworfen' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -ge 10000 ]"
 c "Prozessor-Schutz SMEP/SMAP/UMIP aktiv" "grep -aqE '^prozessor ([^;]* )?smep ([^;]* )?smap ([^;]* )?umip([[:space:];]|\$)' $T/qemu.txt"
 c "Brandmauer: 8080 nur für Benutzer 4242 offen" "grep -aq 'offen tcp 8080 nutzer 4242' $T/qemu.txt"
 c "Portscan (65535 TCP): nichts offen, keine Antwort (gefiltert)" "[ \"\$(j $T/scan1.json 'len(d[\"tcp_offen\"]),d[\"tcp_geschlossen_rst\"]')\" = '0 0' ]"
@@ -78,6 +87,8 @@ c "3000 blind eingeschleuste RST trennen die Verbindung nicht" "grep -q '\"hallo
 # The serial log ends its lines with CR LF: without `tr -d '\r'` the count read "0\r", which `[ -lt ]` refuses
 # (mawk and gawk keep the CR in $2, busybox awk drops it - so the check failed on some runners only, 21.12.2026)
 c "3000 halboffene Verbindungen mit RST (wie nmap -sS): keine bleibt zurück, Dienst erreichbar" "grep -q '\"hallo\"' $T/hallo4.json && [ \"\$(grep -a '^TCP-GESCHLOSSEN' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -lt 16 ]"
+c "300 halboffene Verbindungen mit Daten, FIN und falscher Bestätigung: keine bleibt in CLOSE-WAIT" "grep -q gesendet $T/halbfin.json && [ \"\$(grep -a '^TCP-WARTEND' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -lt 16 ]"
+c "unmögliche Absender (0.0.0.0:0, Rundruf, das Ziel selbst) und Bruchstücke erreichen den geschlossenen UDP-Port nicht" "grep -q gesendet $T/absender.json && ! grep -aq UDP-ANGEKOMMEN $T/qemu.txt"
 c "nach dem Öffnen nur 8080 sichtbar" "[ \"\$(j $T/scan2.json 'd[\"tcp_offen\"]')\" = '[8080]' ]"
 M1=$(grep -a MemFree $T/qemu.txt | head -1 | awk '{print $2}'); M2=$(grep -a MemFree $T/qemu.txt | tail -1 | awk '{print $2}')
 c "Speicher stabil nach allen Angriffen (${M1} → ${M2} kB frei)" "[ -n '$M1' ] && [ -n '$M2' ] && [ \$(( $M1 - $M2 )) -lt 20000 ]"

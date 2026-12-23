@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-12 · checked against `main` fac2087 (delivery through GitHub and the portal: branch `claude/project-thread-jorqdj`, `delivery.md`); before: 2026-12-10 against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-22 · "Chain of trust", ceremony step `zertifikate` and the release gate: branch `offen/inv-boot` on `main` 7801fe52d, evidence Linux (`test-wurzel.sh`, `release-tor.py --selbsttest`) · before: 2026-12-12 · checked against `main` fac2087 (delivery through GitHub and the portal: branch `claude/project-thread-jorqdj`, `delivery.md`); before: 2026-12-10 against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -58,14 +58,50 @@ and in `release.yml`; `versionen.py --set X.Y.Z` raises the version everywhere a
   directly (it certifies itself): until the ceremony below is done, taking over the release server still gives
   valid start images (SECURITY-AUDIT B-01 open).
 * In the GitHub delivery all online keys (store, system, os, update, the two start-image subkeys, Secure Boot db)
-  are secrets of the protected environment `ultar-release` (AWS KMS optional) and the roots stay offline (`delivery.md`, "Keys"; ceremony `tools/release/key-ceremony.sh`).
+  are secrets of the protected environment `ultar-release` (AWS KMS optional); the roots are meant to stay offline, but until
+  the owner's ceremony the root of the start chain is the online update key itself (OFFEN-PLAN 7.26, B32) (`delivery.md`, "Keys"; ceremony `tools/release/key-ceremony.sh`).
 * The update key is not in `ultar-signd`: the service has no operation for update manifests (`UUM1`,
   `server/ultar-signd/SIGNING.md`); the release server signs them with its installed `uupdate-sign`
   (`/var/lib/ultar-sign/update/update.secret`, root, 0400).
 
+### Chain of trust
+
+Checked at the code on 2026-12-22. "Service" = the owner's signing service with the online keys (`delivery.md`).
+
+| Link | Checks | With which key, held where | If that key is lost to somebody else |
+|---|---|---|---|
+| Firmware (Secure Boot) | loader, slot kernel, `RESCUE.EFI`, installation medium (Authenticode) | `db`: Ultar's (service) and, on G1, Microsoft's UEFI CAs; PK/KEK offline | boot programs start on enrolled devices until `dbx`/a new `db` signed by KEK |
+| Loader | slot kernel and `RESCUE.EFI` (`UKS2`): subkey, its certificate, version range, revocation list, rollback floor | root `boot-root.ed25519`, built into the loader; subkeys `boot-kernel`, `boot-rescue` (service) | subkey: kernels within the certificate's versions; root: any kernel. A new root or revocation needs a new loader |
+| Kernel | `verity.conf` of the system partition, then every block | update key, built into the kernel (`ultar-verity`) | any system partition, together with a genuine kernel |
+| Updater | bundle manifest (`UUM1`), payload digests, rollback index, key rotation (`UUK1`) | update key set of the image, replaced by a rotation that a key in force signed | any system update, and the key set of a device can be replaced |
+| Launcher, Store | packages, catalogue, list of revoked keys | system and store key (service) | packages of that kind until the key is on a signed revocation list |
+| Data (`/data`) | LUKS2 passphrase or TPM (PCR 0/2/4/7 and PIN), then a mark per sector | the device's own | – |
+
+**Today the root of the start chain is the update key** (SECURITY-AUDIT B-01): whoever has it signs kernels, system
+partitions and updates. The ceremony below takes the kernel and the loader's trust out of its reach. It does **not** make
+the update key harmless: that key still signs the system partition and the bundle, and the start subkeys sit in the same
+service. What bounds a takeover of the service after the ceremony is the version range of the certificates, the
+Secure Boot KEK and a new loader from the offline root; devices are then set up again from a medium.
+
 ### Key ceremony of the start chain
 
-Done by the owner on an offline machine (no network; the root's secret never leaves it except to an offline
+**With the GitHub delivery** (`delivery.md`), in this order; every step is the owner's:
+
+1. Preparation, online: clone the release commit onto the offline machine's stick together with `uverity-mk` built from
+   it (below) and pick the range of release numbers `N..M` (`rollback_index`; today's certificates: 9005..9999).
+2. Offline machine, no network (the scripts refuse otherwise): `tools/release/key-ceremony.sh wurzel <offline-dir>` –
+   the secret `<offline-dir>/boot-root.secret` on an encrypted stick, a second copy kept elsewhere.
+3. Same machine: `tools/release/key-ceremony.sh zertifikate <offline-dir> <N> <M>` – the root certifies the start subkeys
+   in use (public halves from `tools/release/keys/boot-*.cert`; no online key is needed). It ends with
+   `freigabe.sh wurzel`: no root is an online key, both certificates come from the root.
+4. Only `boot-root.ed25519` and `boot-kernel.cert`, `boot-rescue.cert` go back online: commit, pull request, green CI.
+5. Delivery `os`; **installed devices are installed again from that medium**: their loader knows only the old root and
+   refuses kernels of the new one (`unknown-root`), so an update alone falls back to the old slot. Secure Boot keys stay.
+6. "Key setup" is not run again (`key-ceremony.sh fresh` refuses while the root is an offline key).
+
+Rehearsed with throw-away keys only: `tools/release/test-wurzel.sh`.
+
+**With the release server:** done by the owner on an offline machine (no network; the root's secret never leaves it except to an offline
 backup). Tools: `uverity-mk` built from the release commit (`cargo build --release -p ultar-verity --features
 werkzeug --bin uverity-mk`).
 
@@ -229,10 +265,21 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
   ignored with a written reason each (RUSTSEC-2023-0071 `rsa` via `tor`, no fix upstream;
   RUSTSEC-2026-0620 `curve25519-dalek` 4.x, AVX-512 path only on nightly; RUSTSEC-2026-0206
   `rustybuzz` unmaintained). Remove an entry as soon as a fixed version can be used.
-* `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate against the allowed
-  list (our own crates carry no licence field and are skipped) and writes a CycloneDX 1.5 SBOM
-  (`out/supply-chain/ultar-os.cdx.json`). The kernel and the loader are workspaces of their own: every crate of
-  their default build is checked too, ours included, so no GPL crate can be linked in.
+* `tools/ci/lieferkette.py`: checks the SPDX licence of every third-party crate of the workspace, the kernel, the
+  loader and the browser's engine host against the allowed list (our own crates are skipped, except that the kernel
+  and the loader refuse a GPL crate of ours too) and writes a CycloneDX 1.5 SBOM (`out/supply-chain/ultar-os.cdx.json`).
+  Since 2026-12-22 the SBOM also names what is not a crate: fonts, firmware, models, dictionaries, BusyBox, the C
+  library, ibisOffice, WebKit (`tools/ci/fremdbestandteile.toml`: licence, source, where it is used, digests of the
+  files in the repository) and the shipped parts of `tools/ultar-paketbau/pakete/*`. `--katalog` (CI job gate) fails
+  for a font, model, firmware or data file without an entry; `--selbsttest` runs the rules on fixed cases.
+* Licence texts in the image: `make-vmware.sh` calls `lieferkette.py --lizenztexte` for `/usr/share/ultar/lizenzen`
+  (`rust-kisten.txt`: every crate and every distinct text; `UEBERSICHT.txt` and `teile/`: the catalogue; `glibc/`,
+  `busybox/`: from the build computer's packages). The firmware scripts put Intel's texts into `/lib/firmware`, from
+  the firmware tree or the distribution's package documentation, and refuse without one (`tools/vm/test-firmware.sh`).
+  `LICENCE_TEXTS=1` (release builds) stops the build when a text is missing.
+* Limits of the SBOM: it is made from lock files and the catalogue, not from the finished image; packages of the
+  Buildroot run (WebKit bundle) and of the Ubuntu area are one entry each; versions of the build computer's glibc,
+  BusyBox and firmware are not in it; crates include development and other platforms' dependencies.
 * `tools/release/check-kern-gpl.sh`: the shipped kernel carries the mark `ULTAR-KENNUNG:DISPLAYLINK=AUS`. The
   DisplayLink driver (`drivers/kernel/dl3`, GPL-2.0-only) is compiled only with the cargo feature `displaylink`,
   for a laboratory kernel that is not given to others (`KERN_FEATURES=displaylink scripts/build-kern.sh`).
@@ -242,7 +289,8 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
 
 Local run: `cargo deny check advisories bans sources` (cargo-deny 0.22.3) and
 `python3 tools/ci/lieferkette.py --sbom out/supply-chain/ultar-os.cdx.json`. Verified locally on
-2026-12-06: advisories, bans, sources ok; 825 third-party crates, 0 with a licence not allowed.
+2026-12-06: advisories, bans, sources ok; 825 third-party crates, 0 with a licence not allowed. `lieferkette.py` again on
+2026-12-22 (Linux): 903 third-party crates, 0 not allowed, 1117 components in the SBOM; no image built with it yet.
 
 Release workflow (`.github/workflows/release.yml`, tag `v*`; plan 2.3, S-02, S-11):
 
@@ -347,6 +395,12 @@ their own, offline after the download:
 
 **Release, in this order** (each step's gate must pass, nothing is skipped):
 
+0. **Gate on the commit** (`tools/release/release-tor.py lieferung`, asked by `release.yml` before the build and by the job
+   `sign` of `deliver.yml` before anything is signed): the CI run of exactly this commit on `main` is finished and
+   green; for `os` and `update` the kernel chain really ran in it; for the channels `stable` and `lts` three green `main`
+   runs in a row up to this commit (cancelled runs and runs without the kernel chain count neither way). `beta` and
+   `preview` need the one green run. Three is the measure of the remediation plan (0.1), enough to catch a gate that
+   just happened to pass; it is no proof for production – that stays 20 runs in a row and 14 nights (OFFEN-PLAN 7.28).
 1. `python3 tools/release/versionen.py --set X.Y.Z`, commit, pull request; merged only with a green `CI result`.
 2. On the commit: `tools/release/freigabe.sh tore` (every gate, also `wurzel-offline`) on the offline release
    computer; two people approve the file list (`freigabe.sh liste/zeichnen/pruefen`).
@@ -363,7 +417,7 @@ their own, offline after the download:
 |---|---|---|
 | fault in the update only | withdraw the bundle from the portal and `releases.json`; publish X.Y.Z+1 with a higher rollback index | devices take the fix; the floor keeps them from going back to the faulty version once the fix is confirmed |
 | unsafe version already installed | publish X.Y.Z+1 with the rollback index above the faulty one; the device's floor (TPM NV + UEFI variable, `boot-ab.md`) refuses the faulty version after the confirmed start of the fix | the faulty version can no longer start, not even from the other slot |
-| start subkey leaked | subkey id into `system/core/ultar-secure/keys/boot-revoked.keyids`, new subkey certified by the offline root (`key-ceremony.sh files`), new loader | only with the new loader (the list is built into it; the updater does not replace the loader, `boot-ab.md`) |
+| start subkey leaked | subkey id into `system/core/ultar-secure/keys/boot-revoked.keyids`, new subkey certified by the offline root (`uverity-mk kern-cert`), new loader | only with the new loader (the list is built into it; the updater does not replace the loader, `boot-ab.md`) |
 | loader faulty or Secure Boot db key leaked | dbx update signed by KEK with the loader's hash (`hash-to-efi-sig-list`, `sign-efi-sig-list -k KEK`), new db key: first re-sign loader **and every start image** with the new db key, ship them, then remove the old db certificate – a kernel still signed by the old key is refused afterwards (`secureboot.sh` part `sb_lebenszyklus`, 19.12.2026) | the firmware refuses the old loader; devices need the owner's KEK-signed updates |
 | release key (SSHSIG) leaked | new key in `ultar-allowed-signers` through a signed rotation document (`key-ceremony.sh rotation`), old files re-signed | recipients compare the new fingerprint out of band (step 1 above) |
 
@@ -429,6 +483,10 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
 * Website: generated by `tools/release/site-src/sitegen.py`, deployed with `deploy-web.sh`; rolled out again on
   2026-12-05 according to the owner (not checked from the repository).
 
+* Release gate against the real history of `main` (GitHub API, 2026-12-22): refuses 080c5b53f (red), dc3df2843 (cancelled),
+  fcbb7918e (green, a red run before it). `test-wurzel.sh`: `WURZEL-TEST: ALLES OK`; with the former `freigabe.sh` six of
+  its checks are red. The gate has not run inside the workflows yet.
+
 ## Open
 
 * see OFFEN-PLAN P7.1 – reproducible builds: system key of the release image, comparison with a published release.
@@ -449,6 +507,7 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
 * 2026-12-06: supply-chain job (cargo-deny, licences, SBOM) and protocols kept for every CI run.
 * 2026-12-06: start-image signature of the kernel and `RESCUE.EFI` signed on the release server
   (`sign-verity.sh kernel|installer`); not yet run on the release server.
+* 2026-12-22: SBOM with the parts that are no crates, licence texts in the image and with the firmware.
 * 2026-12-07: reproducible builds (P7.1): kernel, loader, programs and system image bit for bit from any
   directory; check `tools/ci/reproduzierbar.sh` and CI job `reproducible`.
 * 2026-12-08: start chain root → subkey for start images, key ceremony described (not yet done by the owner).

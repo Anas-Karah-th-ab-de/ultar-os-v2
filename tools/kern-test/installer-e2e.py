@@ -269,6 +269,9 @@ def install(medium, target, prefix, tpm):
                 break
         # step 8 with the component Assistant: the size of the model, then its source (installer-e2e.sh puts a
         # signed pack on a stick below /media)
+        # every report counts, not only the ones the loop above looked at: with a key still on its way it can
+        # press Next twice and pass a page between two looks
+        seen |= {m.group(1).decode() for m in REPORT.finditer(vm.buf)}
         pages = {"ComponentsTier", "ComponentsSource"}
         if not pages <= seen:
             return "the assistant's pages were not shown: " + ", ".join(sorted(pages - seen))

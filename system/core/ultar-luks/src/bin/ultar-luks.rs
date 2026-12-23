@@ -177,6 +177,7 @@ fn decrypt(image: &str, out: &str, bytes: u64) -> Result<(), String> {
                     &ultar_luks::pruefsumme::Xts(&s),
                     off / SECTOR,
                     &mut buf[..n],
+                    &mut [],
                 )
                 .map_err(|e| format!("{e:?}"))?;
             let keep = ((bytes - off) as usize).min(n);

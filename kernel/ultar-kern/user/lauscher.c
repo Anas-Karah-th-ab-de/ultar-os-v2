@@ -31,7 +31,7 @@ static int serve(void) {
     if (poll(p, 2, -1) <= 0) continue;
     if (p[0].revents & POLLIN) { int c = accept(t, 0, 0); if (c >= 0) { if (fork() == 0) { sleep(2); write(c, "hallo\n", 6); _exit(0); } close(c); n++; } }
     if (p[1].revents & POLLIN) { char b[512]; struct sockaddr_in v; socklen_t l = sizeof v;
-      int k = recvfrom(u, b, sizeof b, 0, (void *)&v, &l); if (k >= 0) sendto(u, "hallo\n", 6, 0, (void *)&v, l); }
+      int k = recvfrom(u, b, sizeof b, 0, (void *)&v, &l); if (k >= 0) { printf("UDP-ANGEKOMMEN %d\n", k); fflush(stdout); } if (k >= 0) sendto(u, "hallo\n", 6, 0, (void *)&v, l); }
   }
 }
 
@@ -44,17 +44,19 @@ static void show(const char *path, int lines) {
   fflush(stdout);
 }
 
-// how many TCP connections the kernel keeps in state CLOSE (07): those nobody owns any more must go (N-12)
+// how many TCP connections the kernel keeps in state CLOSE (07): those nobody owns any more must go (N-12); and in
+// CLOSE-WAIT (08): a half-open connection must not get there (angriff.py halbfin)
 static void closed_count(void) {
   char b[256];
-  int n = 0;
+  int n = 0, w = 0;
   FILE *f = fopen("/proc/net/tcp", "r");
   while (f && fgets(b, sizeof b, f)) {
     unsigned st;
-    if (sscanf(b, "%*s %*s %*s %x", &st) == 1 && st == 7) n++;
+    if (sscanf(b, "%*s %*s %*s %x", &st) != 1) continue;
+    n += st == 7, w += st == 8;
   }
   if (f) fclose(f);
-  printf("TCP-GESCHLOSSEN %d\n", n); fflush(stdout);
+  printf("TCP-GESCHLOSSEN %d\nTCP-WARTEND %d\n", n, w); fflush(stdout);
 }
 
 // a rule for the firewall: the file is written as a whole and applied when it is closed

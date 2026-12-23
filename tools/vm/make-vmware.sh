@@ -39,6 +39,7 @@
 # BIN=<programs of another target> and TOOL_BIN=<host programs> (upkg-keygen, upkg-sign run here); it served the
 # Galaxy A30 build (tools/release/build-a30.sh, removed 14.12.2026) and stays for the next device on a Linux kernel.
 # Environment: FIRMWARE_DIR (/lib/firmware: a linux-firmware tree, source of the Intel Bluetooth firmware),
+# LICENCE_TEXTS (1: a missing licence text of a part of others stops the build),
 # BT_FIRMWARE (0 leaves it out, 1 fails without it), BT_FIRMWARE_GLOB ("ibt-*"), INTEL_FIRMWARE (GuC, NPU, WLAN; same values),
 # WEB_BUNDLE (the browser's full engine, see step 2), OFFICE_STAGING (Ultar Office, see step 2), DISK_MIB (4096), LANG_CODE (ar | de | en), KEEP=1 keeps out/vmware/work, SYSTEM_KEY and
 # SYSTEM_KEY_PUB (the system signing key, hex files; default: a key made for this build only); for the QEMU runs
@@ -275,6 +276,22 @@ bash tools/rechtschreibung/hole-woerterbuecher.sh "$R/usr/share/ultar/rechtschre
 sh scripts/locale-packs.sh "$R/usr/share/ultar/locales" || fail "locale packs"
 # names of hardware for the device list (ultar-devd reads usr/share/misc/pci.ids and usb.ids)
 mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/misc/usb.ids "$R/usr/share/misc/"
+# the licence texts of the parts of others (crates, fonts, models …): their licences want them in every copy.
+# LICENCE_TEXTS=1 (release builds) makes a failure stop the build; by default it is said aloud.
+if ! python3 tools/ci/lieferkette.py --lizenztexte "$R/usr/share/ultar/lizenzen" >"$W/lizenztexte.log" 2>&1; then
+  tail -5 "$W/lizenztexte.log"
+  [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence texts (tools/ci/lieferkette.py --lizenztexte)"
+  echo "MAKE-VMWARE: WARNUNG: Lizenztexte der fremden Bestandteile fehlen im Abbild"
+fi
+# the programs link the build computer's C library statically (LGPL)
+host_licence() { # <name> <package> <common licence>: the package's copyright file and the licence it names
+  mkdir -p "$R/usr/share/ultar/lizenzen/$1"
+  cp -L "/usr/share/doc/$2/copyright" "$R/usr/share/ultar/lizenzen/$1/copyright" 2>/dev/null \
+    && cp -L "/usr/share/common-licenses/$3" "$R/usr/share/ultar/lizenzen/$1/$3" 2>/dev/null && return 0
+  [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence text of $1 (/usr/share/doc/$2, /usr/share/common-licenses/$3)"
+  echo "MAKE-VMWARE: WARNUNG: Lizenztext von $1 fehlt im Abbild"
+}
+host_licence glibc libc6 LGPL-2.1
 for s in $SERVICES_UP; do cp "rootfs/etc/ultar/services/$s.toml" "$R/etc/ultar/services/"; done
 # The launcher as shipped, but accepting a missing network namespace. The Ultar kernel has them now
 # (docs/integration/zell-netz.md) – the probe finds them and apps without `network` get their own
@@ -464,6 +481,7 @@ fi
 BB=$(bash scripts/static-busybox.sh)
 if [ -n "$BB" ]; then
   cp "$BB" "$R/bin/busybox"; "$BB" --list >"$R/bin/.applets"
+  host_licence busybox busybox-static GPL-2
 fi
 # Intel Bluetooth firmware (tools/vm/bt-firmware.sh): ultar-btd and the kernel's loader read
 # /lib/firmware/intel/ibt-<cnvi>-<cnvr>.sfi and .ddc uncompressed. Not in a TREE_ONLY tree (the Galaxy A30 has

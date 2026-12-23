@@ -264,7 +264,7 @@ jobs:
     environment: ultar-release
     permissions:
       contents: read
-      actions: read         # the artifact of the build run
+      actions: read         # the artifact of the build run, the CI runs on main (release gate)
       id-token: write       # only for the optional AWS KMS way (OIDC token for the role ultar-release-signer)
     env:
       BUILD_RUN: ${{ inputs.build_run || github.run_id }}
@@ -321,6 +321,16 @@ jobs:
           grep -q "^commit $(git rev-parse HEAD)$" "$F/freigabe.txt" || { echo "::error::the approval is for another commit"; exit 1; }
           K=$(python3 -c 'import json; print(json.load(open("delivery-in/ultar-build.json"))["kind"])')
           [ "$K" = "${{ inputs.kind }}" ] || { echo "::error::kind ${{ inputs.kind }} – the build was $K"; exit 1; }
+      - name: Release gate – CI of this commit green on main, for stable the series (release-tor.py)
+        # what devices get is signed only from a commit whose CI run on main is finished and green; CI still running:
+        # "Re-run failed jobs" when it is done (the build's artifact is kept)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.build.outputs.sha }}
+        run: |
+          read -r kind channel < <(python3 -I -c 'import json; m = json.load(open("delivery-in/ultar-build.json")); print(m["kind"], m["channel"])')
+          python3 -I tools/release/release-tor.py lieferung "$SHA" "$kind" "$channel"
+          bash tools/release/freigabe.sh wurzel || echo "::warning::the start chain's root is an online key: this delivery is not for production (OFFEN-PLAN 7.26 a, B32)"
       - name: Sign and publish into the private release repository
         env:
           ULTAR_RELEASE_TOKEN: ${{ secrets.ULTAR_RELEASE_TOKEN }}

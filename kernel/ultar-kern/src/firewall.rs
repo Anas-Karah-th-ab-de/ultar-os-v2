@@ -10,12 +10,14 @@
 //! * Ausgehend ist alles erlaubt, was nicht gesperrt ist (`sperre tcp 25`, `sperre ziel 169.254.169.254`):
 //!   `connect` und `sendto` eines Programms an ein gesperrtes Ziel enden mit `EPERM`.
 //! * Ping-Antworten nur, wenn `ping an`.
-//! * Loopback (127.0.0.0/8) ist immer erlaubt; ein Rahmen von der Netzkarte mit einer Loopback-Adresse nie.
+//! * Loopback (127.0.0.0/8) ist immer erlaubt; ein Rahmen von der Netzkarte mit einer Loopback-Adresse nie, auch keiner
+//!   mit der eigenen Adresse oder einer, die niemand haben kann (0.0.0.0, Gruppe, Rundruf), als Absender.
 
 use alloc::string::String;
 use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 pub use ultar_firewall::Ziel;
+pub use ultar_firewall::{gebunden_fuer, ipv4, ICMP};
 use ultar_firewall::{Regeln, TCP, UDP};
 
 static REGELN: Mutex<Regeln> = Mutex::new(Regeln::new());
@@ -36,9 +38,10 @@ pub fn eingehend_erlaubt(proto: u8, src: [u8; 4], dport: u16, ziel: Ziel) -> boo
     false
 }
 
-/// darf ein Rahmen, der über eine Netzkarte kam, angesehen werden? (nie mit Loopback-Absender oder -Empfänger)
+/// darf ein Rahmen, der über eine Netzkarte kam, angesehen werden? (nie mit Loopback-Absender oder
+/// -Empfänger, nie mit einem Absender, den es nicht gibt oder der dieses Gerät selbst ist)
 pub fn von_karte(src: [u8; 4], dst: [u8; 4]) -> bool {
-    if ultar_firewall::von_karte_gueltig(src, dst) {
+    if ultar_firewall::von_karte_gueltig(src, dst) && !crate::route::own(src) {
         return true;
     }
     VERWORFEN.fetch_add(1, Ordering::Relaxed);

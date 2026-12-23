@@ -181,7 +181,7 @@ mehrere Sekunden; `make-vmware.sh` scheiterte daran mit `ready_timeout` (setting
   dasselbe mit Recht, `PR_GET/SET_SPECULATION_CTRL` (steuerbar: abschalten, erzwingen, vererbt; sonst `ENXIO`) und den
   Zähler `/proc/ultar/sysfilter`; in der zweiten Runde SEC-7 (21.12.2026) dazu 32 MiB Stapeltiefe mit
   `RLIMIT_STACK` = 64 MiB vor `execve` (läuft) und mit der Vorgabe 8 MiB (`SIGSEGV`, Gegenprobe), `RLIMIT_DATA` (`sbrk` über die Grenze `ENOMEM`, darunter möglich)
-  und `FSIZE` bei `sendfile` in eine Datei (gekürzt, darüber `EFBIG`; mit `offset`-Zeiger – diese Prüfung fand N-16).
+  und `FSIZE` bei `sendfile` in eine Datei (gekürzt, darüber `EFBIG`; mit `offset`-Zeiger – diese Prüfung fand N-19).
   QEMU/KVM 21.12.2026 auf dem Bauserver: `SCHUTZTEST: ALLES OK` mit dem Kern ohne Retpoline; Kern mit Retpoline siehe
   OFFEN-PLAN 7.16.
 - `cargo test --manifest-path drivers/kernel/cpu-schutz/Cargo.toml` (seit 21.12.2026 24 Tests, davon 5 für `spek`) und

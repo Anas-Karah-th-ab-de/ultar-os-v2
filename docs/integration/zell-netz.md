@@ -1,6 +1,6 @@
 # Network isolation of cells
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
+Status: 2026-12-22 (pointer to the firewall table, branch `offen/inv-kern`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
 
 ## Purpose
 
@@ -84,6 +84,8 @@ a namespace's loopback has no traffic counters.
 * A namespace cannot be entered by another process (`setns` knows only mount and pid namespaces).
 * LAN access for an app that needs it (printer, NAS) is a later, explicit per-app switch (`docs/FREMD-APPS.md`
   §5); system apps keep the host network until then.
+* Services have no barrier: started by `ultar-init` they live in the host's namespace and reach everything the
+  firewall does not block (table in `kernel-isolation.md`, "Firewall").
 
 ## Verification
 

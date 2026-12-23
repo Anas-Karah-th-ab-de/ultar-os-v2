@@ -1,6 +1,6 @@
 # Ultar OS
 
-Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja
+Stand: 22.12.2026 · geprüft gegen `main` 7801fe52 · Art: Regel · Gilt: ja
 
 <div dir="rtl">
 
@@ -18,6 +18,46 @@ Ultar OS is an independent operating system by **KM Code Craft** with its own ke
 > belegt ist, steht nur in [docs/STAND.md](docs/STAND.md), alles Offene nur in [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md);
 > Einstieg in alle Dokumente: [docs/README.md](docs/README.md). Einzelne Teile der alten Oberfläche
 > (`platform/ultar-shell`) bestehen noch.
+
+## Produkt und Grenzen
+
+Ausgeliefert ist Release 1 als Version 0.9.9 (Kanal stable, 20.12.2026); `main` trägt 0.9.10. Belegstufen wie in
+[docs/STAND.md](docs/STAND.md): **Gerät** (Referenzgerät, auf dem dort genannten Abbild), **QEMU** (CI oder Bau-Rechner),
+**Linux** (nur Tests), **gebaut** (kein Lauf). Kein Eintrag „Gerät“ gilt für den heutigen `main`.
+
+| Punkt | Festlegung | Beleg |
+|---|---|---|
+| Zielplattform | PC mit x86-64 und UEFI, Ausgabe Desktop. Handy und ARM64 gehören nicht dazu: die Oberfläche ist im Baum, einen Kern dafür gibt es nicht | Gerät, QEMU |
+| Referenzgerät | Beelink GTi15 Ultra („G1“, Core Ultra 9 285H, [Einzelheiten](devices/beelink-gti15/hardware.md)). Andere Hardware ist nicht freigegeben, auch das ThinkPad P1 Gen 3 nicht | Gerät |
+| Voraussetzungen im Code | UEFI, Prozessor mit NX; Intel VT-d oder AMD-Vi – ohne IOMMU bleiben DMA-Geräte auf echter Hardware gesperrt. TPM 2.0 empfohlen (Versiegelung, Untergrenze), sonst Passphrase | Gerät (VT-d), QEMU (AMD-Vi, TPM) |
+| Mindestspeicher, Mindestplatte | nicht festgelegt und nicht vermessen. Kleinste geprüfte Umgebung: 1 GiB RAM und 2 GiB Zielplatte für die Installation, 3 GiB RAM für die 15 System-Apps; der Browser darf allein bis 4 GiB nehmen. USB-Stick ab 8 GB | QEMU |
+| Installation | vom USB-Stick mit Assistent, Daten immer verschlüsselt. Am G1 ohne Person über eine Vorgabedatei gelaufen. Einen Ablauf zum Entfernen gibt es nicht: die Platte wird neu beschrieben | Gerät, QEMU |
+| Update | signiert, in den zweiten Slot, Probestart, Rückfall nach drei Fehlstarts, ältere Fassungen abgelehnt | QEMU; am Gerät nie gelaufen |
+| Wiederherstellung | voriger Slot, sonst signiertes Rettungssystem; Datenschlüssel über den 48-stelligen Wiederherstellungsschlüssel. Am G1 startete das Rettungssystem, dort aber ohne Netz und USB-Eingabe. „Reparieren“ ohne Datenverlust ist gebaut, aber noch nicht im Assistenten | QEMU, Gerät (Start), Linux (Reparieren) |
+
+| Funktion | Beleg |
+|---|---|
+| Desktop, Sperre, Einstellungen, 15 System-Apps | QEMU; Gerät (Start aller Apps 11.12.2026, einzelne bedient) |
+| Kabelnetz (E610), WLAN (BE200, WPA2), USB, Ton, Kamera, NVMe, Intel-Anzeige am ersten Bildschirm | Gerät |
+| Eigener Kern mit Zellen, Systemaufruf-Filter, W^X, ASLR/KASLR, DMA-Schutz | QEMU; Gerät |
+| Treiber als eigene Prozesse | als Vorgabe nur E610 und abgeschottete LAN-Karten (Gerät bzw. QEMU); USB, Ton, WLAN, Platten, NPU nur mit Schalter; Intel-Grafik und NVIDIA im Kern |
+| Linux-Programme (`.deb`) | QEMU; am Gerät nur der Baustein installiert |
+| Windows-Programme (Wine) | QEMU, einzelne Programme |
+| Android-Programme | Laufzeit in QEMU gestartet, keine echte App belegt |
+| Helfer mit lokalem Sprachmodell | Gerät (antwortet), Werkzeuge überwiegend Linux |
+| Verbund zwischen Geräten | Linux; zwischen zwei Geräten nicht belegt |
+
+**Nicht unterstützt:** Bereitschaft und Ruhezustand (S3/s2idle), Akku und Thermik über ACPI, IPv6, VPN, Ton über Bluetooth,
+NVIDIA-Grafik, HDMI mit 4K60, Fingerabdruck, Netzlaufwerke, PCIe-Hotplug. Am Gerät
+unbelegt sind außerdem Drucken und USB4-Docks.
+
+**Geeignet** für Vorführung, technische Bewertung und Pilotversuche auf dem Referenzgerät mit Daten, die anderswo gesichert
+sind. **Nicht geeignet** für unersetzliche Daten, Dauerbetrieb ohne Aufsicht oder Umgebungen, die eine Zertifizierung oder eine
+Prüfung von außen verlangen – beides gibt es nicht.
+
+**Bekannte Grenzen:** Die Wurzel der Startkette ist noch der Online-Update-Schlüssel (OFFEN-PLAN 7.26). Nach außen ist
+Netzverkehr erlaubt, solange ihn keine Regel sperrt; von außen ist alles zu außer dem Verbund-Port, solange der Verbund an ist, und kurzen Antworten bei der Druckersuche. Die Versiegelung im TPM des Geräts
+ist nicht belegt. Alles Weitere: [docs/OFFEN-PLAN.md](docs/OFFEN-PLAN.md).
 
 ## Aufbau – sieben Bereiche
 
@@ -72,7 +112,8 @@ Der Kern-Test braucht `rustc-1.97 cargo-1.97 rust-1.97-src qemu-system-x86 ovmf 
 
 ## Geräte
 
-- Testrechner: Lenovo ThinkPad P1 Gen 3 und Beelink GTi15 Ultra – [docs/DRIVER-TARGETS.md](docs/DRIVER-TARGETS.md)
+- Referenzgerät: Beelink GTi15 Ultra. Das Lenovo ThinkPad P1 Gen 3 ist zurückgestellt (`docs/OFFEN-PLAN.md`, Abschnitt D). Ziele je Rechner:
+  [docs/DRIVER-TARGETS.md](docs/DRIVER-TARGETS.md)
 
 ## Weitere Dokumente
 

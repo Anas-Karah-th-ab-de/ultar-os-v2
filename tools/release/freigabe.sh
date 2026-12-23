@@ -12,8 +12,9 @@
 #                                             digests and at least two approvals of different people in
 #                                             FREIGABE_SIGNERS verify
 #   freigabe.sh offline                       exit 0 only without a network: no interface but lo up, no route
-#   freigabe.sh wurzel                        exit 0 only if the start chain's root is no online key (OFFEN-PLAN 7.26 a;
-#                                             the Release workflow marks a release "not for production" otherwise)
+#   freigabe.sh wurzel                        exit 0 only if no root of the start chain is an online key and the start
+#                                             subkeys are certified by such a root (OFFEN-PLAN 7.26 a; the Release
+#                                             workflow marks a release "not for production" otherwise)
 #
 # FREIGABE_SIGNERS (default tools/release/keys/freigabe-signers): who may approve, OpenSSH allowed-signers format
 # ("<name> namespaces=\"ultar-freigabe\" <key>"); the owner keeps it, each line one person.
@@ -89,16 +90,53 @@ offline() {
   echo "FREIGABE: ohne Netz"
 }
 
-# The root of the start chain differs from every online key the devices trust (update anchors, store, os).
+# No root of the start chain is a key a server or a job signs with (update, store, system, os, start subkeys), and the
+# certificates of the start subkeys come from one of the roots: after the ceremony's first half alone the delivery would
+# still carry certificates of the old root.
 wurzel_getrennt() {
-  local root k
-  root=$(grep -v '^#' system/core/ultar-secure/keys/boot-root.ed25519 | tr -d ' \n')
-  [ ${#root} = 64 ] || { echo "keine Wurzel"; return 1; }
-  for k in rootfs/etc/ultar/update-keys/*.ed25519 rootfs/etc/ultar/trusted-keys/*; do
-    [ -f "$k" ] || continue
-    if grep -v '^#' "$k" | tr -d ' \n' | grep -qi "$root"; then echo "Wurzel = Online-Schlüssel $k"; return 1; fi
-  done
-  echo "Wurzel $root ist kein Online-Schlüssel"
+  python3 -I - <<'PY'
+import base64, hashlib, pathlib, re, sys
+
+HEX = re.compile(r"[0-9a-fA-F]{64}")
+
+
+def keys(path):
+    lines = [l.strip() for l in path.read_text(encoding="utf-8", errors="replace").splitlines()]
+    return [l.lower() for l in lines if HEX.fullmatch(l)]
+
+
+def key_id(key):
+    return hashlib.sha256(bytes.fromhex(key)).digest()[:8]
+
+
+root_file = pathlib.Path("system/core/ultar-secure/keys/boot-root.ed25519")
+entries = [l.strip() for l in root_file.read_text(encoding="utf-8").splitlines() if l.strip() and l.strip()[0] != "#"]
+roots = keys(root_file)
+if not roots or len(roots) != len(entries):
+    sys.exit("keine Wurzel oder unlesbare Zeile in boot-root.ed25519")
+online = {}
+for d in ("rootfs/etc/ultar/update-keys", "rootfs/etc/ultar/trusted-keys", "tools/release/keys"):
+    for f in sorted(pathlib.Path(d).rglob("*")):
+        if f.is_file():
+            online.update((k, f) for k in keys(f))
+release = pathlib.Path("tools/release/keys")
+signers = release / "ultar-allowed-signers"
+for m in re.finditer(r"ssh-ed25519 ([A-Za-z0-9+/=]+)", signers.read_text(encoding="utf-8")):
+    online[base64.b64decode(m[1])[-32:].hex()] = signers
+certs = [release / "boot-kernel.cert", release / "boot-rescue.cert"]
+for c in certs:
+    data = c.read_bytes()
+    if len(data) != 128 or data[:4] != b"UKC1":
+        sys.exit(f"kein Zertifikat: {c}")
+    online[data[24:56].hex()] = c
+for r in roots:
+    if r in online:
+        sys.exit(f"Wurzel = Online-Schlüssel {online[r]}")
+for c in certs:
+    if c.read_bytes()[56:64] not in [key_id(r) for r in roots]:
+        sys.exit(f"{c} stammt nicht von der Wurzel (key-ceremony.sh zertifikate)")
+print("Wurzel", " ".join(roots), "ist kein Online-Schlüssel, Unterschlüssel von ihr zertifiziert")
+PY
 }
 
 # Every gate a release commit must pass (docs/security/SECURITY-CI-REQUIREMENTS.md), run here instead of in GitHub.
@@ -130,5 +168,5 @@ case "${1:-}" in
   pruefen) [ $# = 3 ] || fail "pruefen <freigabe.txt> <dir>"; pruefen "$2" "$3" ;;
   offline) offline ;;
   wurzel) cd "$ROOT" && wurzel_getrennt ;;
-  *) sed -n '2,20p' "$0"; exit 2 ;;
+  *) sed -n '2,21p' "$0"; exit 2 ;;
 esac

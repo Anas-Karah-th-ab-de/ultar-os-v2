@@ -1,6 +1,6 @@
 # Ultar OS – Introduction to the system
 
-Status: 2026-12-19 · checked against `main` 31a11e150 · Kind: introduction · In force: yes
+Status: 2026-12-22 (maturity and delivery in sections 1 and 8 against `main` 7801fe52; the rest 2026-12-19) · checked against `main` 31a11e150 · Kind: introduction · In force: yes
 
 This introduction explains Ultar OS from the ground up: what it is, how it is built, how it starts, how to use it
 and where the important files are. It is meant for everybody who is new – users, testers and developers, people
@@ -50,11 +50,13 @@ The principles (from [`README.md`](../README.md)):
 | Security before features | every app in its own cell, everything shipped is signed, anything dangerous is confirmed by the person in the system’s own window |
 | Proven, not claimed | every “runs” names its evidence level (device, QEMU, Linux, built, unproven) |
 
-**Maturity.** The workspace version is 0.9.8 (`Cargo.toml`, `[workspace.package]`); on the device it is shown
-under Settings › About. Ultar OS is a pre-release: the owner’s first goal is *PRE-PRODUCTION-READY* (all software
+**Maturity.** The workspace version is 0.9.10 (`Cargo.toml`, `[workspace.package]`); on the device it is shown
+under Settings › About. Release 1 was delivered as 0.9.9 (2026-12-20). What the product covers, on which
+hardware it is proven and what it cannot do is in [`README.md`](../README.md), “Produkt und Grenzen” (German). It is not
+released for production use: the owner’s first goal is *PRE-PRODUCTION-READY* (all software
 requirements, tested automatically), then the hardware validation, and only then *PRODUCTION-READY*
-([`OFFEN-PLAN.md`](OFFEN-PLAN.md), section “Meilenstein PRE-PRODUCTION-READY”). The test machines are the Beelink
-GTi15 Ultra and the Lenovo ThinkPad P1 Gen 3 ([`DRIVER-TARGETS.md`](DRIVER-TARGETS.md)).
+([`OFFEN-PLAN.md`](OFFEN-PLAN.md), section “Meilenstein PRE-PRODUCTION-READY”). The reference device is the
+Beelink GTi15 Ultra; the Lenovo ThinkPad P1 Gen 3 is postponed ([`DRIVER-TARGETS.md`](DRIVER-TARGETS.md)).
 
 **Evidence levels**, as used in every document:
 
@@ -404,7 +406,8 @@ stateDiagram-v2
   hanging trial start is restarted by the hardware watchdog.
 - **Rescue:** if both slots are unusable, the signed rescue system `\EFI\ULTAR\RESCUE.EFI` starts.
 - **Apps:** in the Ultar Store under “Updates”; **drivers:** Settings › Drivers and hardware, “Restore previous”.
-- **Delivery:** the CI builds and signs images and packages through GitHub Actions with AWS KMS
+- **Delivery:** the CI builds and signs images and packages through GitHub Actions; the online keys are
+  kept in a protected environment, AWS KMS is only an option
   ([`integration/delivery.md`](integration/delivery.md), [`integration/release.md`](integration/release.md)).
 
 ## 9. Important files and paths

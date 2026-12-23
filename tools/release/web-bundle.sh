@@ -108,7 +108,7 @@ ca=$rt/etc/ssl/certs/ca-certificates.crt
 mkdir -p "$root/etc/ssl/certs" && install -m 0644 "$ca" "$root/etc/ssl/certs/ca-certificates.crt"
 mkdir -p "$root/share/fonts/noto" "$root/share/licenses"
 cp "$here"/assets/fonts/*.ttf "$root/share/fonts/noto/"
-cp "$here/assets/fonts/OFL.txt" "$here/assets/fonts/LIZENZ.txt" "$root/share/licenses/" 2>/dev/null || true
+cp "$here/assets/fonts/OFL.txt" "$here/assets/fonts/LIZENZ.txt" "$here/assets/fonts/LICENSE-DejaVu.txt" "$root/share/licenses/" 2>/dev/null || true
 # Chinese, Japanese, Korean and Thai for pages (assets/fonts/web/SOURCES.md): only the engine has them
 mkdir -p "$root/share/fonts/web"
 cp "$here"/assets/fonts/web/*.ttf "$root/share/fonts/web/"

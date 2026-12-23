@@ -68,7 +68,10 @@ AREAS = (
     # ultar-check: gate, its own tests and the size budgets of the static job; no crate depends on it
     ("rules", ["tools/ultar-check/", "tools/check-baseline.toml", "tools/check-layers.toml", "tools/budgets.toml"],
      frozenset({"test", "static"})),
-    ("supply-chain", ["deny.toml", "tools/ci/lieferkette.py"], frozenset({"supply_chain"})),
+    ("supply-chain", ["deny.toml"], frozenset({"supply_chain"})),
+    # also writes the licence texts of the image (tools/vm/make-vmware.sh)
+    ("licence texts", ["tools/ci/lieferkette.py", "tools/ci/fremdbestandteile.toml"],
+     frozenset({"supply_chain", "vmware"}) | REPRO_IMAGE),
     ("reproducible", ["tools/ci/reproduzierbar.sh"], frozenset({"reproducible"}) | REPRO_IMAGE),
     ("design-tools", ["tools/design-conformance/"], frozenset({"design"})),
     ("signd", ["server/ultar-signd/"], frozenset({"sign_chain"})),
@@ -312,6 +315,7 @@ CASES = (
     ("this workflow", [".github/workflows/ci.yml"], EVERY),
     ("this script", ["tools/ci/betroffen.py"], EVERY),
     ("supply-chain rules", ["deny.toml"], {"supply_chain"}),
+    ("licence texts of the image", ["tools/ci/fremdbestandteile.toml"], {"supply_chain", "vmware", "repro_image"}),
     ("reproducibility check", ["tools/ci/reproduzierbar.sh"], {"reproducible", "repro_image"}),
     ("partition table of the images", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain", "repro_image"}),
     ("signing service", ["server/ultar-signd/src/main.rs"], {"sign_chain"}),

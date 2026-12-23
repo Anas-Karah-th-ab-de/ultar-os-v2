@@ -31,7 +31,8 @@ können. `gate` (Format, `ultar-check all`, `doku-check`, Veröffentlichungssper
 | Design | übriges `design/` (Tokens, Tafeln) | alle außer `repro_image` |
 | Doku | `docs/`, jede `*.md`, `tools/release/site/`, `tools/release/site-src/`, `tools/doku-check.py`, `.gitignore`, `.github/dependabot.yml`, andere Workflows | keiner |
 | Regeln | `tools/ultar-check/`, `tools/check-baseline.toml`, `tools/check-layers.toml`, `tools/budgets.toml` | test, static |
-| Lieferkette | `deny.toml`, `tools/ci/lieferkette.py` | supply-chain |
+| Lieferkette | `deny.toml` | supply-chain |
+| Lizenztexte | `tools/ci/lieferkette.py`, `tools/ci/fremdbestandteile.toml` | supply-chain, vmware, reproducible-image |
 | Reproduzierbar | `tools/ci/reproduzierbar.sh` | reproducible, repro_image |
 | Abbild-Werkzeug | `tools/kern-test/gptimg.py` | QEMU-Gruppe, sign-chain-staging, repro_image |
 | Fuzzing | `tools/fuzz/` (eigener Workspace) | fuzz |

@@ -27,7 +27,7 @@ pub fn anlegen(key: &Key, segment_bytes: u64) -> ([u8; SEKTOR], Integritaet) {
 /// Der Zugriff, wenn `head` (Sektor 0 des Segments) ein gültiger Kopf zu `key` ist.
 pub fn oeffnen(key: &Key, head: &[u8; SEKTOR]) -> Option<Integritaet> {
     let k = Schluessel::ableiten(&key[..]);
-    ultar_integritaet::kopf_pruefen(&k, head).map(|n| Integritaet::neu(k, n))
+    ultar_integritaet::kopf_pruefen(&k, head).map(|h| Integritaet::oeffnen(k, h))
 }
 
 /// Bytes, die ein Segment mit Prüfsummen für `daten_bytes` nutzbare Bytes braucht (Kopf, je 16
