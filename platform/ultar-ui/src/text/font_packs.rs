@@ -8,6 +8,10 @@
 //! engine loads the script's pack the first time it lays out text of such a language, and its
 //! faces join the end of the fallback chain for every character the embedded faces lack.
 //!
+//! Text of another script than the language's (a Hebrew name in an Arabic list) loads that
+//! script's pack too, if it is installed ([`scripts_of`]); without a pack the character shows
+//! as "missing". Emoji are the pack `Zsye`, drawn in the colour of the text.
+//!
 //! Packs are installed like language packs (signed package, kind `font`, unpacked by the package
 //! system into [`DATA_DIR`]); this module never reads anything the package system did not put
 //! there. Every file is read once per process and kept (the faces borrow it for the program's
@@ -61,6 +65,55 @@ pub fn folders(script: &str) -> Vec<PathBuf> {
         roots.push(PathBuf::from(DEV_DIR));
     }
     roots.into_iter().map(|root| root.join(script)).collect()
+}
+
+/// Slots kept free for the pack of the person's own language.
+const RESERVED: usize = 3;
+
+/// `true` while text of another script may load a pack.
+pub(super) fn room_for_others() -> bool {
+    let used = LOADED.lock().unwrap_or_else(PoisonError::into_inner).len();
+    used + RESERVED < super::FontId::PACK_SLOTS
+}
+
+/// The packs that may hold `ch`, in the order to look (empty: a character of the embedded
+/// scripts, or of a script no pack is named for).
+pub fn scripts_of(ch: char) -> &'static [&'static str] {
+    match u32::from(ch) {
+        0..=0x052F | 0x0600..=0x06FF | 0x0750..=0x077F | 0x0870..=0x08FF => &[],
+        0x0531..=0x058F | 0xFB13..=0xFB17 => &["Armn"],
+        0x0591..=0x05F4 | 0xFB1D..=0xFB4F => &["Hebr"],
+        0x0700..=0x074F | 0x0860..=0x086A => &["Syrc"],
+        0x0780..=0x07B1 => &["Thaa"],
+        0x07C0..=0x07FF => &["Nkoo"],
+        0x0900..=0x097F | 0xA8E0..=0xA8FF => &["Deva"],
+        0x0980..=0x09FE => &["Beng"],
+        0x0A01..=0x0A76 => &["Guru"],
+        0x0A81..=0x0AFF => &["Gujr"],
+        0x0B01..=0x0B77 => &["Orya"],
+        0x0B82..=0x0BFA => &["Taml"],
+        0x0C00..=0x0C7F => &["Telu"],
+        0x0C80..=0x0CF3 => &["Knda"],
+        0x0D00..=0x0D7F => &["Mlym"],
+        0x0D81..=0x0DF4 => &["Sinh"],
+        0x0E01..=0x0E5B => &["Thai"],
+        0x0E81..=0x0EDF => &["Laoo"],
+        0x0F00..=0x0FDA => &["Tibt"],
+        0x1000..=0x109F | 0xA9E0..=0xA9FE | 0xAA60..=0xAA7F => &["Mymr"],
+        0x10A0..=0x10FF | 0x1C90..=0x1CBF | 0x2D00..=0x2D2D => &["Geor"],
+        0x1200..=0x139F | 0x2D80..=0x2DDE | 0xAB01..=0xAB2E => &["Ethi"],
+        0x1780..=0x17F9 | 0x19E0..=0x19FF => &["Khmr"],
+        0x1800..=0x18AA => &["Mong"],
+        0x2D30..=0x2D7F => &["Tfng"],
+        0x1100..=0x11FF | 0x3130..=0x318F | 0xA960..=0xA97C | 0xAC00..=0xD7FB => &["Kore"],
+        0x3040..=0x30FF | 0x31F0..=0x31FF | 0xFF66..=0xFF9D => &["Jpan"],
+        0x2E80..=0x303F | 0x3100..=0x312F | 0x3190..=0x31EF | 0x3200..=0x9FFF
+        | 0xF900..=0xFAFF | 0xFF00..=0xFF65 | 0x20000..=0x323AF => {
+            &["Hans", "Hant", "Jpan", "Kore"]
+        }
+        0x2190..=0x27BF | 0x2900..=0x2BFF | 0x1F000..=0x1FAFF => &["Zsye", "Zsym"],
+        _ => &[],
+    }
 }
 
 fn font_files(dir: &Path) -> Vec<PathBuf> {
@@ -163,5 +216,24 @@ mod tests {
         let folders = folders("Hebr");
         assert!(folders[0].ends_with("fonts/Hebr"));
         assert!(folders[0].starts_with(DATA_DIR), "the person's packs win");
+    }
+
+    #[test]
+    fn each_script_names_packs_and_the_embedded_ones_none() {
+        for (ch, scripts) in [
+            ('a', &[][..]),
+            ('ع', &[]),
+            ('ж', &[]),
+            ('ω', &[]),
+            ('ש', &["Hebr"]),
+            ('न', &["Deva"]),
+            ('한', &["Kore"]),
+            ('か', &["Jpan"]),
+            ('中', &["Hans", "Hant", "Jpan", "Kore"]),
+            ('😀', &["Zsye", "Zsym"]),
+        ] {
+            assert_eq!(scripts_of(ch), scripts, "{ch}");
+            assert!(scripts_of(ch).iter().all(|s| valid_script(s) && !built_in(s)));
+        }
     }
 }

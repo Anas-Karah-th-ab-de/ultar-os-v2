@@ -9448,6 +9448,7 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
+ "unicode-linebreak",
 ]
 
 [[package]]
@@ -10566,6 +10567,7 @@ dependencies = [
  "ultar-brand",
  "ultar-i18n",
  "unicode-bidi",
+ "unicode-linebreak",
 ]
 
 [[package]]

@@ -6,6 +6,7 @@ use super::{Overflow, TextAlign, TextStyle, Weight};
 use rustybuzz::UnicodeBuffer;
 use std::ops::Range;
 use unicode_bidi::{BidiInfo, Level, ParagraphInfo};
+use unicode_linebreak::{linebreaks, BreakOpportunity};
 
 /// The character that marks cut-off text.
 pub const ELLIPSIS: char = '…';
@@ -252,8 +253,10 @@ fn build(
     (out, shaped)
 }
 
-/// Greedy line breaking at whitespace; words wider than the line break at cluster boundaries.
-/// Lines ended by a break lose their trailing whitespace.
+/// Greedy line breaking where UAX #14 allows it: after spaces, hyphens and dashes, between
+/// ideographs, never before closing punctuation or at a no-break space; a stretch without such
+/// a place that is wider than the line breaks at cluster boundaries. Lines ended by a break
+/// lose their trailing whitespace; a line separator (U+2028) always ends the line.
 fn break_lines(
     shaped: &Shaped,
     text: &str,
@@ -266,15 +269,21 @@ fn break_lines(
     let mut lines = Vec::new();
     let mut start = range.start;
     let mut last_break: Option<usize> = None;
-    let mut previous_space = false;
-    for (offset, ch) in text[range.clone()].char_indices() {
+    let content = &text[range.clone()];
+    let mut allowed = linebreaks(content).peekable();
+    for (offset, ch) in content.char_indices() {
         let i = range.start + offset;
-        let space = ch.is_whitespace();
-        if previous_space && !space {
-            last_break = Some(i);
+        while let Some((at, kind)) = allowed.next_if(|(at, _)| *at <= offset) {
+            let at = range.start + at;
+            if kind == BreakOpportunity::Mandatory {
+                lines.push(start..start + text[start..at].trim_end().len());
+                start = at;
+                last_break = None;
+            } else {
+                last_break = Some(at);
+            }
         }
-        previous_space = space;
-        if space {
+        if ch.is_whitespace() {
             continue;
         }
         let end = i + ch.len_utf8();

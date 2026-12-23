@@ -204,3 +204,47 @@ fn a_table_has_boxes_and_its_cells_have_lines() {
     assert_eq!(l.tables[0].col_x.len(), 2);
     assert!(l.placed.iter().filter(|p| p.cell.is_some()).count() >= 4);
 }
+
+/// The text of each line of `d` in a view as wide as `probe` and the margins.
+fn lines_like(d: &Document, probe: &str) -> Vec<String> {
+    let wide = lay(&doc_of(&[(probe, Dir::Ltr)]), geo(false, 2000.0));
+    let line = wide.placed[0].line();
+    let text_w: f32 = line.pieces.iter().map(|p| p.w).sum();
+    // the narrowest view that shows `probe` in one line
+    let (mut lo, mut hi) = (text_w, 2000.0_f32);
+    while hi - lo > 0.25 {
+        let mid = (lo + hi) / 2.0;
+        let probe = lay(&doc_of(&[(probe, Dir::Ltr)]), geo(false, mid));
+        if probe.placed.len() == 1 {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    let l = lay(d, geo(false, hi + 0.5));
+    let text = |i: usize| -> String {
+        let mut p: Vec<_> = l.placed[i].line().pieces.iter().collect();
+        p.sort_by_key(|p| p.start);
+        let whole: String = p.iter().map(|p| p.text.as_str()).collect();
+        whole.trim_end().to_owned()
+    };
+    (0..l.placed.len()).map(text).collect()
+}
+
+#[test]
+fn lines_end_where_uax_14_allows_it() {
+    let one = |t| doc_of(&[(t, Dir::Ltr)]);
+    assert_eq!(lines_like(&one("well-known"), "well-kn"), ["well-", "known"]);
+    let nbsp = "abcd 10\u{A0}km";
+    assert_eq!(lines_like(&one(nbsp), "abcd 10\u{A0}"), ["abcd", "10\u{A0}km"]);
+    // a word whose end is bold is one word: it moves to the next line as a whole
+    let mut d = one("abcd whole");
+    if let Block::Para(p) = &mut d.blocks[0] {
+        let mut bold = p.runs[0].clone();
+        p.runs[0].text = "abcd wh".into();
+        bold.text = "ole".into();
+        bold.bold = true;
+        p.runs.push(bold);
+    }
+    assert_eq!(lines_like(&d, "abcd who"), ["abcd", "whole"]);
+}

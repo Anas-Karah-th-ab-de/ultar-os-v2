@@ -271,7 +271,7 @@ mod tests {
         let mut d = doc("a=1\nbb=22\nقيمة=3");
         let mut f = find(r"^(\w+)=(\d+)$", "$2:$1", false);
         f.run(&d);
-        assert!(f.hits.is_empty(), "not asked as an expression: taken literally");
+        assert!(f.hits.is_empty(), "not asked as one: taken literally");
         f.regex = true;
         f.run(&d);
         assert_eq!(f.hits.len(), 3);

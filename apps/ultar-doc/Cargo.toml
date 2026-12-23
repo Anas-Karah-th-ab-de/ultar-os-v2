@@ -26,6 +26,8 @@ ultar-office = { path = "../ultar-office" }
 # Mixed Arabic/Latin lines: the reordering of the pieces of a line (the engine of ultar-ui
 # uses the same crate; already in the lock file).
 unicode-bidi = "0.3"
+# Where a line may end (UAX #14), as the text engine.
+unicode-linebreak = "0.1"
 # PNG pictures of a document (also used by ultar-office; already in the lock file).
 png = "0.17"
 # Compressed streams of the PDF export (the deflate of the zip crate; already in the lock).
