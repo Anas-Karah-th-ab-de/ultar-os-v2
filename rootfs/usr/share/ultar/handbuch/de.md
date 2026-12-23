@@ -534,7 +534,9 @@ Unter Einstellungen › Assistent legst du fest, was der Helfer erreicht. Der He
 ## helper-flows · Abläufe, Notizen und Aufgaben des Helfers
 <!-- such: ablauf, automatisierung, routine, jeden tag, zeitplan, merk dir, notiz, erinnern, aufgabe, aufgabenliste, to do -->
 
-Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „jeden Tag um 7:30 Lautstärke 20 und WLAN an“. Auslöser: von Hand, alle N Minuten oder Stunden (mindestens 5 Minuten) täglich zu einer Uhrzeit, oder wenn eine Nachricht, eine Datei oder ein Gerät ankommt. Ein Ablauf kann nur, was der Helfer kann; Gefährliches fragt bei jedem Lauf. Jeder Lauf zeigt eine Karte und steht in der Liste dessen, was der Helfer getan hat.
+Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „jeden Tag um 7:30 Lautstärke 20 und WLAN an“. Auslöser: von Hand, alle N Minuten oder Stunden (mindestens 5 Minuten) täglich zu einer Uhrzeit, oder wenn eine Nachricht, eine Datei oder ein Gerät ankommt. Ein Ablauf kann nur, was der Helfer kann; Gefährliches fragt bei jedem Lauf.
+
+Jeder Lauf zeigt eine Karte und steht in der Liste dessen, was der Helfer getan hat.
 
 Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst, und jede Person des Geräts hat ihre eigenen. Lesen, ändern und löschen kannst du sie auch unter Einstellungen › Assistent. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
 

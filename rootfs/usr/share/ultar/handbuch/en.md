@@ -534,7 +534,9 @@ Under Settings › Assistant you decide what the helper reaches. The helper itse
 ## helper-flows · Routines, notes and tasks of the helper
 <!-- such: routine, flow, automation, every day, schedule, remember, note, remind, task, task list, to do -->
 
-What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes) daily at a time, or when a message, a file or a device arrives. A routine can only do what the helper can; dangerous steps ask at every run. Every run shows a card and is in the list of what the helper did.
+What you need again and again the helper keeps as a routine, for example "every day at 7:30 volume 20 and Wi-Fi on". Triggers: by hand, every N minutes or hours (at least 5 minutes) daily at a time, or when a message, a file or a device arrives. A routine can only do what the helper can; dangerous steps ask at every run.
+
+Every run shows a card and is in the list of what the helper did.
 
 Notes and tasks: "Remember …" stores a short note, "my notes" and "my tasks" list them. It remembers nothing by itself, and every person of the device has their own. You can also read, change and delete them under Settings › Assistant. You confirm deleting in the system window. In incognito and while the screen is locked, notes and tasks are closed.
 
