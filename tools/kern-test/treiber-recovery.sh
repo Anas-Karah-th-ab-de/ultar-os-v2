@@ -2,15 +2,16 @@
 # Recovery of every driver class that runs as a process (OFFEN-PLAN 7.27 (b)-(d), 7.31 "Offen, Software" (a)-(c)):
 # one fault injector for all of them, at the device handle of a test kernel (svcdev/pci/einspeisen.rs) - the
 # drivers are the shipped ones. Classes: virtio-blk, NVMe, AHCI, xHCI (with a stick), virtio-net,
-# e1000e, vmxnet3, HDA; with `alle` also SDHCI, IDE, igb, RTL8139. Faults per class: SIGKILL while idle and in the middle of its work, a driver
+# vmxnet3, HDA; with `alle` also SDHCI, IDE, e1000e, igb, RTL8139. Faults per class: SIGKILL while idle and in the middle of its work, a driver
 # that hangs (the kernel ends it), garbage in every DMA buffer, buffers gone from the device's page table (real
 # DMA faults), and seven kills and restarts in a row (memory, vectors, handles as before). After each: the
 # device bound again and used, a second driver process untouched, no kernel stop.
+# Unsteady with `alle`: e1000e / dma-weg (1 of 7 runs without network after the restart, cause open).
 # Known red with `alle`: RTL8139 / dma-weg - the card reports its frames as sent although it could not read them, the
 # driver has nothing to notice (docs/integration/treiber-sicherheit.md).
 # Not here: the cap of a crash loop (ultar-init: cargo test -p ultar-init), virtio-gpu (no wait on its handle;
 # anzeige-treiber.sh), AC'97 (ton-treiber.sh), E610, BE200, NPU (no QEMU model).
-#   treiber-recovery.sh [<class> ... | alle]   (without: the eight classes of the CI, under 6 minutes)
+#   treiber-recovery.sh [<class> ... | alle]   (without: the seven classes of the CI, under 6 minutes)
 # Result: TREIBER-RECOVERY: ALLES OK; the table class x fault in out/treiber-recovery/tabelle.md.
 set -u
 cd "$(dirname "$0")/../.."

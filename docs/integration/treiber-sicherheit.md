@@ -107,7 +107,9 @@ jedem Fall: Gerät neu gebunden und benutzt, zweiter Treiberprozess (virtio-rng)
 | vmxnet3 | ok | ok | Kern | Treiber | Treiber | +12 KiB |
 | HDA | ok | ok | Kern | heilt | Treiber | +32 KiB |
 
-`alle` ist deshalb wegen des einen Falls RTL8139 rot, die acht Klassen der CI nicht. Vektoren, Handles, Prozesse und Fehlfreigaben waren in jeder Klasse vor und nach den sechs Neustarts gleich (Grenze für Speicher
+`alle` ist deshalb wegen des einen Falls RTL8139 rot. **e1000e unstet:** in einem von sieben Läufen der Endfassung kam nach
+`dma-weg` und Neustart kein Rahmen mehr zurück, auch nicht nach weiteren Neustarts; Ursache offen (OFFEN-PLAN 7.27), die Klasse
+läuft deshalb nur mit `alle`. In der CI laufen die übrigen sieben Klassen. Vektoren, Handles, Prozesse und Fehlfreigaben waren in jeder Klasse vor und nach den sechs Neustarts gleich (Grenze für Speicher
 192 KiB, ein Treiber hält 200 KiB bis 2 MiB). Die Obergrenze einer Absturzschleife setzt `ultar-init` (zehn kurze Läufe,
 `cargo test -p ultar-init`); im Tor läuft sie nicht. Nicht in der Tabelle: Anzeige, AC'97, Zufallsquelle (eigene Tore), E610, BE200, NPU,
 RTL8168 (QEMU hat kein Modell).
