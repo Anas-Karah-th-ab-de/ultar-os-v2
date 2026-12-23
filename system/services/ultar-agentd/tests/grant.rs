@@ -21,7 +21,7 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
 call = ["mesh.models", "llm.complete", "sysdialog.authenticate", "power.off", "settings.get"]
 
@@ -34,6 +34,10 @@ publish = ["llm.state"]
 identity = "system.shell"
 call = ["agent.ask"]
 subscribe = ["agent.state", "agent.reach"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 /// A grant that must not let anything run.
@@ -149,6 +153,7 @@ fn a_confirmation_counts_only_for_the_action_shown_and_only_once() {
     stand_in.publish(&state).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let args = ["--log-socket", &log.arg()];
+    world.person_in_front(Some("amal"));
     let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let shell = world.client("system.shell");
     let states = shell

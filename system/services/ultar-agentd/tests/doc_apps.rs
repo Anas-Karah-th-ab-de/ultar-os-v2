@@ -154,6 +154,7 @@ fn bench(tag: &str, installed: bool) -> Bench {
         "--state",
         kept.to_str().unwrap(),
     ];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     latest::<Reach>(&world.client("app.settings"), |r| r.acts);
     Bench {

@@ -119,6 +119,24 @@ fn pieces(from: usize, to: usize) -> impl Iterator<Item = (usize, usize)> {
         .map(move |a| (a, (a + ASK_EVERY).min(to)))
 }
 
+/// `feed` für jedes Stück von `from..to`, solange vor jedem noch jemand wartet; das Ergebnis des
+/// letzten (`none`: es gab keins), `None`: niemand wartet mehr, das Stück davor war das letzte
+fn in_pieces<T, E>(
+    (from, to): (usize, usize),
+    none: T,
+    wanted: &mut dyn FnMut() -> bool,
+    mut feed: impl FnMut(usize, usize) -> Result<T, E>,
+) -> Result<Option<T>, E> {
+    let mut last = none;
+    for (a, b) in pieces(from, to) {
+        if !wanted() {
+            return Ok(None);
+        }
+        last = feed(a, b)?;
+    }
+    Ok(Some(last))
+}
+
 /// Ein geladenes Modell für viele Anfragen
 pub struct Session<'a> {
     pub m: GpuModel<'a>,
@@ -322,16 +340,12 @@ impl<'a> Session<'a> {
         keep: &dyn Fn(u32) -> bool,
         wanted: &mut dyn FnMut() -> bool,
     ) -> VkResult<Option<Read>> {
-        let mut read = (0, None);
-        for (a, b) in pieces(from, to) {
-            if !wanted() {
-                return Ok(None);
-            }
-            read = self.prefill_piece(prompt, (a, b), keep)?;
+        in_pieces((from, to), (0, None), wanted, |a, b| {
+            let read = self.prefill_piece(prompt, (a, b), keep)?;
             self.seq.truncate(a);
             self.seq.extend_from_slice(&prompt[a..b]);
-        }
-        Ok(Some(read))
+            Ok(read)
+        })
     }
 
     fn prefill_piece(
@@ -585,5 +599,29 @@ mod tests {
         let e = ASK_EVERY;
         assert_eq!(all, [(5, 5 + e), (5 + e, 5 + 2 * e), (5 + 2 * e, 6 + 2 * e)]);
         assert_eq!(pieces(7, 7).count(), 0);
+    }
+
+    /// OFFEN-PLAN 7.35 (c), ohne Grafikgerät: gefragt wird vor jedem Stück, nach einem Nein wird
+    /// nichts mehr eingelesen, ein Fehler kommt durch.
+    #[test]
+    fn wer_nicht_mehr_wartet_beendet_das_einlesen_vor_dem_naechsten_stueck() {
+        let mut fed = vec![];
+        let mut asked = 0;
+        let mut twice = || {
+            asked += 1;
+            asked <= 2
+        };
+        let end = 5 * ASK_EVERY;
+        let run: Result<_, ()> = in_pieces((0, end), 0, &mut twice, |a, b| {
+            fed.push((a, b));
+            Ok(b)
+        });
+        assert_eq!(run, Ok(None));
+        assert_eq!(fed, [(0, ASK_EVERY), (ASK_EVERY, 2 * ASK_EVERY)]);
+        assert_eq!(asked, 3);
+        let all: Result<_, ()> = in_pieces((0, end), 0, &mut || true, |_, b| Ok(b));
+        assert_eq!(all, Ok(Some(end)));
+        let bad: Result<Option<usize>, _> = in_pieces((0, end), 0, &mut || true, |_, _| Err("x"));
+        assert_eq!(bad, Err("x"));
     }
 }

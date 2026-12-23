@@ -468,6 +468,7 @@ impl Bench {
         lock.publish(&LockStatus { locked: false }).unwrap();
         let state = world.subdir("agent-state");
         let args = ["--log-socket", log, "--state", state.to_str().unwrap()];
+        world.person_in_front(Some("amal"));
         daemons.push(world.spawn(agentd, "system.agentd", &args));
         let bench = Bench {
             shell: world.client("system.shell"),
@@ -476,7 +477,7 @@ impl Bench {
             world,
             _daemons: daemons,
             seen,
-            state,
+            state: state.join("people/amal"),
             wait,
         };
         bench.latest::<Reach>(&bench.settings, |r| r.acts);

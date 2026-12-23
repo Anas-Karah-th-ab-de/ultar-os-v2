@@ -7,6 +7,7 @@ use super::helper::area_icon;
 use super::{Target, View};
 use crate::model::helper::{verdict, Helper, Live, Turn};
 use ultar_bus::messages::agent::{Step, StepOutcome};
+use ultar_bus::{Text as BusText, TextArg};
 use ultar_i18n::Translator;
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Padding, Sizing};

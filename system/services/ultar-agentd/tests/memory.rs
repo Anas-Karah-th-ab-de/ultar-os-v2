@@ -25,7 +25,7 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
 call = ["llm.complete", "settings.get", "settings.set", "sysdialog.authenticate"]
 
@@ -46,6 +46,10 @@ publish = ["lock.state"]
 [[rule]]
 identity = "app.settings"
 call = ["agent.memory", "agent.memory_forget", "agent.memory_edit"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 #[derive(Default)]
@@ -141,6 +145,7 @@ fn bench(tag: &str) -> Bench {
         "--state",
         state.to_str().unwrap(),
     ];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     Bench {
         shell: world.client("system.shell"),
@@ -148,7 +153,7 @@ fn bench(tag: &str) -> Bench {
         _daemon: daemon,
         stand_in,
         seen,
-        state,
+        state: state.join("people/amal"),
     }
 }
 
@@ -407,4 +412,54 @@ fn a_due_task_shows_as_a_card_once_and_not_while_locked() {
     let seen = reminders(Duration::from_secs(12));
     let words = ultar_bus::TextArg::Verbatim("water the plants".into());
     assert_eq!(seen, [[words]]);
+}
+
+/// OFFEN-PLAN 5.3a: notes, tasks and the list of what was done belong to the person in front.
+/// Another person sees none of them, nobody at the sign-in screen does, and what the first one
+/// had running is stopped.
+#[test]
+fn each_person_has_notes_and_a_list_of_their_own() {
+    let b = bench("agent-memory-people");
+    let mine = "the door code is 4711";
+    ask(&b, &tool("remember", "text", mine), StepOutcome::Done);
+    let notes = |wanted: usize| {
+        wait_until(WAIT, || {
+            call(&b.settings, &Memory {}).is_ok_and(|m| m.notes.len() == wanted && !m.kept_nowhere)
+        })
+    };
+    let log = b.settings.subscribe::<Activity>().unwrap();
+    let mut last = Activity::default();
+    let mut listed = |holds: bool| {
+        wait_until(WAIT, || {
+            while let Ok(Some(now)) = log.try_recv() {
+                last = now;
+            }
+            holds != last.entries.is_empty()
+        })
+    };
+    assert!(notes(1) && listed(true));
+    // the next person: nothing of it, neither on the page nor for a model
+    b.world.person_in_front(Some("omar"));
+    assert!(notes(0) && listed(false));
+    b.seen.prompts.lock().unwrap().clear();
+    ask(&b, &tool("recall", "about", ""), StepOutcome::Done);
+    ask(&b, &tool("remember", "text", "omars note"), StepOutcome::Done);
+    let told = |words: &str| {
+        let prompts = b.seen.prompts.lock().unwrap();
+        prompts.iter().any(|p| p.contains(words))
+    };
+    assert!(!told("4711"));
+    let other = b.state.with_file_name("omar");
+    assert!(other.join("memory/1.note").exists());
+    // nobody in front: nothing is kept or shown
+    b.world.person_in_front(None);
+    assert!(wait_until(WAIT, || {
+        call(&b.settings, &Memory {}).is_ok_and(|m| m.kept_nowhere && m.notes.is_empty())
+    }));
+    assert!(listed(false));
+    // back again: the first person's own
+    b.world.person_in_front(Some("amal"));
+    assert!(notes(1) && listed(true));
+    ask(&b, &tool("recall", "about", ""), StepOutcome::Done);
+    assert!(told("4711"));
 }

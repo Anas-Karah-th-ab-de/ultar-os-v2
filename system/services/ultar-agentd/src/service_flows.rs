@@ -45,6 +45,12 @@ pub(super) struct Triggers {
 }
 
 impl Triggers {
+    /// Another person is in front: the flows that wait are not theirs.
+    pub(super) fn forget_flows(&mut self) {
+        self.waiting.clear();
+        self.fired.clear();
+    }
+
     /// `next` against what was seen before: `true` when something new is in it (the first
     /// state seen only sets what is there).
     fn arrived(seen: &mut Option<BTreeSet<String>>, next: BTreeSet<String>) -> bool {

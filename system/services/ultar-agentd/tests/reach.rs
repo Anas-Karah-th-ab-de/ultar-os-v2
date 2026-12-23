@@ -25,7 +25,7 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state", "notify.posted", "volumes.state", "folders.added"]
 call = ["llm.complete", "settings.list", "settings.get", "settings.set", "sysdialog.authenticate", "capture.screenshot", "capture.text", "capture.look", "llm.see", "call.text"]
 
 [[rule]]
@@ -42,6 +42,10 @@ subscribe = ["agent.progress"]
 identity = "app.settings"
 call = ["agent.clear_activity"]
 subscribe = ["agent.reach", "agent.activity"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 #[derive(Default)]
@@ -221,6 +225,7 @@ fn bench_with(tag: &str, acts: bool) -> Bench {
         "--state",
         state_dir.to_str().unwrap(),
     ];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     Bench {
         shell: world.client("system.shell"),

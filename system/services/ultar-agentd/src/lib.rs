@@ -38,6 +38,7 @@ pub mod model;
 mod msg;
 pub mod offer;
 pub mod origin;
+pub mod person;
 pub mod service;
 pub mod session;
 mod session_screen;

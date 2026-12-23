@@ -89,6 +89,7 @@ fn bench(tag: &str) -> Bench {
     world.client("system.stand_in").publish(&state).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let args = ["--log-socket", &log.arg()];
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     latest::<Reach>(&world.client("app.settings"), |r| r.acts);
     let shell = world.client("system.shell");
@@ -197,6 +198,7 @@ publish = ["llm.state", "net.state"]
     stand_in.publish(&state).unwrap();
     // a computer with a cable and no Wi-Fi radio
     stand_in.publish(&NetState::default()).unwrap();
+    world.person_in_front(Some("amal"));
     let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &[]);
     latest::<Reach>(&world.client("app.settings"), |r| r.acts);
     let shell = world.client("system.shell");

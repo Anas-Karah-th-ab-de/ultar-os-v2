@@ -26,7 +26,7 @@ pub const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "audio.state", "net.state", "notify.posted", "volumes.state", "folders.added"]
 call = ["launcher.list", "launcher.start", "audio.set_volume", "audio.set_mute", "net.set_wifi",
         "mesh.models", "mesh.think", "mesh.handoff_send", "mesh.send_file", "mesh.act",
@@ -55,6 +55,10 @@ publish = ["lock.state"]
 [[rule]]
 identity = "app.settings"
 call = ["agent.flows", "agent.flow_put", "agent.flow_switch", "agent.flow_delete"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 /// Who is on the bench's bus: the helper, the stand-ins, the shell, a paired device's
@@ -283,6 +287,7 @@ fn bench_at(
         args.extend(["--state".to_owned(), dir.to_string_lossy().into_owned()]);
     }
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    world.person_in_front(Some("amal"));
     let daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let shell = world.client("system.shell");
     let reach = shell.subscribe::<Reach>().unwrap();
@@ -293,7 +298,7 @@ fn bench_at(
     );
     Bench {
         world,
-        state,
+        state: state.map(|dir| dir.join("people/amal")),
         log,
         _daemon: daemon,
         shell,
