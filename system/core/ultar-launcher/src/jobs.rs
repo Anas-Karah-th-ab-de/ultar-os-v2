@@ -259,7 +259,7 @@ fn plan(
             net: true,
             ipc: platform.ipc,
         },
-        net_guard: false,
+        net_guard: None,
         root,
         data,
         view: config.system_view.clone(),

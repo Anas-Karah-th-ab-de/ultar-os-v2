@@ -411,6 +411,27 @@ pub fn ultar_net_guard() -> Result<(), Errno> {
     check(unsafe { raw(nr::PRCTL, [PR_ULTAR_NET_GUARD, 0, 0, 0, 0]) }).map(|_| ())
 }
 
+/// `prctl` option of the Ultar kernel: the barrier in its form "internet and the local network".
+const PR_ULTAR_NET_GUARD_LAN: usize = 0x554c_5212;
+
+/// Sets the Ultar kernel's barrier on this process and every later child in its wider form: the
+/// internet and the private and link-local addresses of the local network (a printer, a NAS), but
+/// nothing of this device, no broadcast, no multicast. A process behind the narrow barrier gets
+/// `EPERM`; the way back to it ([`ultar_net_guard`]) stays open, the one to no barrier does not exist.
+///
+/// An older Ultar kernel answers 0 to an option it does not know: ask [`ultar_net_guarded_lan`]
+/// afterwards.
+pub fn ultar_net_guard_lan() -> Result<(), Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_NET_GUARD_LAN, 0, 0, 0, 0]) }).map(|_| ())
+}
+
+/// Whether this process carries the barrier "internet and the local network".
+pub fn ultar_net_guarded_lan() -> Result<bool, Errno> {
+    // SAFETY: the option takes no argument and only returns an integer.
+    check(unsafe { raw(nr::PRCTL, [PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0]) }).map(|v| v == 2)
+}
+
 /// Whether this process carries the "internet only" barrier.
 pub fn ultar_net_guarded() -> Result<bool, Errno> {
     // SAFETY: the option takes no argument and only returns an integer.

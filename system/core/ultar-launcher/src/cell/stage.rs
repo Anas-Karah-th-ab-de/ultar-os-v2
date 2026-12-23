@@ -16,7 +16,7 @@
 //! comes early waits instead of ending a stage half way. Each stage dies
 //! with its parent where the kernel offers that (`PR_SET_PDEATHSIG`).
 
-use super::{view, CellFailure, CellPlan, StatusLine, CELL_INIT_ARG, STATUS_ENV};
+use super::{view, CellFailure, CellPlan, NetGuard, StatusLine, CELL_INIT_ARG, STATUS_ENV};
 use crate::platform::{
     PROBE_BASE, PROBE_CELL, PROBE_FILE_BIND, PROBE_IPC, PROBE_NET, PROBE_NET_GUARD,
 };
@@ -115,17 +115,27 @@ fn enter(plan: &CellPlan) -> Result<(), CellFailure> {
     if plan.namespaces.mount && sys_cell::make_mounts_private().is_err() {
         return Err(CellFailure::Mounts);
     }
-    // the "internet only" barrier: set in stage 1, so stage 2 and the app inherit it and cannot drop it
-    if plan.net_guard && !matches!(set_net_guard(), Ok(true)) {
-        return Err(CellFailure::Namespaces);
+    // the barrier: set in stage 1, so stage 2 and the app inherit it and cannot drop it
+    if let Some(guard) = plan.net_guard {
+        if !matches!(set_net_guard(guard), Ok(true)) {
+            return Err(CellFailure::Namespaces);
+        }
     }
     Ok(())
 }
 
 /// Sets the barrier and reads it back.
-fn set_net_guard() -> Result<bool, Errno> {
-    ultar_sys::ultar_net_guard()?;
-    ultar_sys::ultar_net_guarded()
+fn set_net_guard(guard: NetGuard) -> Result<bool, Errno> {
+    match guard {
+        NetGuard::Internet => {
+            ultar_sys::ultar_net_guard()?;
+            ultar_sys::ultar_net_guarded()
+        }
+        NetGuard::Lan => {
+            ultar_sys::ultar_net_guard_lan()?;
+            ultar_sys::ultar_net_guarded_lan()
+        }
+    }
 }
 
 /// Stage 1: group, namespaces, stage 2, then pass signals on until stage 2
@@ -330,7 +340,7 @@ pub fn probe(scratch: &Path) -> i32 {
     {
         bits |= PROBE_NET;
         // the probe is a throwaway process: setting the one-way barrier here costs nothing
-        if matches!(set_net_guard(), Ok(true)) {
+        if matches!(set_net_guard(NetGuard::Internet), Ok(true)) {
             bits |= PROBE_NET_GUARD;
         }
     }

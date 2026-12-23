@@ -11,6 +11,11 @@
 //!   network – except the DNS servers the kernel's network configuration names, on port 53. In a
 //!   namespace of its own the barrier opens the way out (filtered as above); in the host namespace it
 //!   also forbids listening and binding a fixed port, so the process can never offer a service there.
+//! * The barrier has a wider form for an app the person gave the local network (a printer, a NAS):
+//!   [`PR_ULTAR_NET_GUARD_LAN`] lets the private and link-local ranges through as well. This device –
+//!   its loopback, every address of its cards – broadcast, multicast and the shared range stay closed.
+//!   It can only be chosen by a process without a barrier; from there the way leads to the narrow form,
+//!   never back.
 //!
 //! The host (namespace 0) without the barrier behaves as before.
 
@@ -21,7 +26,10 @@ pub const CLONE_NEWNET: u64 = 0x4000_0000;
 /// `prctl` option: set the "internet only" barrier on the caller (and so on every later child). There
 /// is no way to clear it. Returns 0.
 pub const PR_ULTAR_NET_GUARD: u64 = 0x554c_5202;
-/// `prctl` option: 1 if the caller carries the barrier, else 0.
+/// `prctl` option: set the barrier in its form "internet and the local network" ([`Guard::Lan`]). `EPERM` for
+/// a caller that carries the narrow one already: nothing widens it. Returns 0.
+pub const PR_ULTAR_NET_GUARD_LAN: u64 = 0x554c_5212;
+/// `prctl` option: the caller's barrier: 0 none, 1 "internet only", 2 "internet and the local network".
 pub const PR_ULTAR_NET_GUARD_GET: u64 = 0x554c_5203;
 /// `prctl` option: the caller's network namespace number (0 = the host's).
 pub const PR_ULTAR_NET_NS_GET: u64 = 0x554c_5204;
@@ -36,6 +44,7 @@ pub const PR_ULTAR_NET_OFF_GET: u64 = 0x554c_5211;
 /// The host's network namespace.
 pub const HOST: u64 = 0;
 
+const EPERM: i64 = 1;
 const EACCES: i64 = 13;
 const ENETUNREACH: i64 = 101;
 const DNS_PORT: u16 = 53;
@@ -58,18 +67,59 @@ pub fn new_namespace() -> u64 {
     NEXT_NS.fetch_add(1, Ordering::Relaxed)
 }
 
+/// The barrier, from open to narrow: of two that meet (a socket's maker and its user) the later one counts.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub enum Guard {
+    /// None.
+    Open,
+    /// The internet and the local network, nothing of this device.
+    Lan,
+    /// The internet only.
+    Internet,
+}
+
+impl Guard {
+    /// The answer to [`PR_ULTAR_NET_GUARD_GET`] (1 is the older, narrow form: programs that only know
+    /// it take the wide one for "not the barrier I asked for").
+    pub fn number(self) -> i64 {
+        match self {
+            Guard::Open => 0,
+            Guard::Internet => 1,
+            Guard::Lan => 2,
+        }
+    }
+
+    /// Whether there is a barrier at all.
+    pub fn on(self) -> bool {
+        self != Guard::Open
+    }
+}
+
+/// The caller's barrier becomes `to`: only ever narrower (`EPERM` otherwise).
+pub fn set_guard(to: Guard) -> i64 {
+    crate::syscall::with(|p| {
+        let now = &mut p.g.iso.net.guard;
+        if *now > to {
+            return -EPERM;
+        }
+        *now = to;
+        0
+    })
+    .unwrap_or(-EPERM)
+}
+
 /// The network side of a process: its namespace and whether it carries the barrier.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct NetView {
     /// Network namespace (0 = host).
     pub ns: u64,
-    /// "Internet only" barrier.
-    pub guard: bool,
+    /// The barrier.
+    pub guard: Guard,
 }
 
 impl NetView {
     /// The view of programs the kernel starts.
-    pub const HOST: NetView = NetView { ns: HOST, guard: false };
+    pub const HOST: NetView = NetView { ns: HOST, guard: Guard::Open };
 
     /// The calling process's view (the host's if there is no process).
     pub fn current() -> NetView {
@@ -80,15 +130,17 @@ impl NetView {
     pub fn may_reach(self, ip: [u8; 4], port: u16, dev: &Device) -> Result<(), i64> {
         if is_loopback(ip) {
             // the loopback of a namespace is its own; the host's is closed to the barrier
-            return if self.ns == HOST && self.guard { Err(-EACCES) } else { Ok(()) };
+            return if self.ns == HOST && self.guard.on() { Err(-EACCES) } else { Ok(()) };
         }
-        if !self.guard {
+        if !self.guard.on() {
             return if self.ns == HOST { Ok(()) } else { Err(-ENETUNREACH) };
         }
         if port == DNS_PORT && ip != [0; 4] && dev.dns.contains(&ip) {
             return Ok(());
         }
-        if ip == dev.ip || ip == dev.broadcast || is_local_network(ip) {
+        // every card's address and network, not only those of the first one
+        let own = ip == dev.ip || ip == dev.broadcast || crate::route::own(ip) || crate::route::broadcast(ip);
+        if own || is_local_network(ip) && !(self.guard == Guard::Lan && is_lan(ip)) {
             return Err(-EACCES);
         }
         Ok(())
@@ -97,7 +149,7 @@ impl NetView {
     /// May this view bind `ip:port`? Inside a namespace every address is its own; on the host the
     /// barrier allows only the wildcard address with a port the kernel chooses (an outgoing socket).
     pub fn may_bind(self, ip: [u8; 4], port: u16) -> Result<(), i64> {
-        if self.ns == HOST && self.guard && (ip != [0; 4] || port != 0) {
+        if self.ns == HOST && self.guard.on() && (ip != [0; 4] || port != 0) {
             return Err(-EACCES);
         }
         Ok(())
@@ -105,7 +157,7 @@ impl NetView {
 
     /// May this view listen? Not on the host with the barrier (no service on the device's addresses).
     pub fn may_listen(self) -> Result<(), i64> {
-        if self.ns == HOST && self.guard {
+        if self.ns == HOST && self.guard.on() {
             return Err(-EACCES);
         }
         Ok(())
@@ -139,4 +191,10 @@ fn is_local_network(ip: [u8; 4]) -> bool {
         || a == 169 && b == 254
         || a == 100 && (64..128).contains(&b)
         || a >= 224
+}
+
+/// The part of [`is_local_network`] where a home's or an office's devices are: private and link-local
+/// addresses. The shared range (CGNAT, private networks laid over the internet) is none of it.
+fn is_lan(ip: [u8; 4]) -> bool {
+    matches!(ip, [10, ..] | [172, 16..=31, ..] | [192, 168, ..] | [169, 254, ..])
 }

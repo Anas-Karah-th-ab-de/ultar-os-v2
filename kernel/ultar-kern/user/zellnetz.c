@@ -1,11 +1,13 @@
 // zellnetz – network isolation of cells on the Ultar kernel (docs/integration/zell-netz.md).
 //
 //   zellnetz                 every check; verdict line "ZELLNETZ: ALLES OK"
+//   zellnetz lan             the barrier's wider form on a machine in a private network; verdict "ZELLNETZ-LAN: ALLES OK"
 //   zellnetz --guard-check   (internal) exits 0 if the caller carries the barrier – run after execve
 //
 // QEMU user network with a public test range (tools/kern-test/zell-netz-e2e.sh):
 //   net=198.51.100.0/24 (device .15, router .2, DNS .3), guestfwd 198.51.100.100:8080 -> "INTERNET-OK"
 // so "the internet" is an address the barrier lets through, without leaving the test machine.
+// For `lan`: net=192.168.77.0/24, guestfwd 192.168.77.100:8080 -> "LAN-OK" (a printer, a NAS).
 #define _GNU_SOURCE
 #include <arpa/inet.h>
 #include <dirent.h>
@@ -30,6 +32,7 @@
 #define PR_ULTAR_RIGHTS_DROP 0x554c5201UL
 #define PR_ULTAR_NET_GUARD 0x554c5202UL
 #define PR_ULTAR_NET_GUARD_GET 0x554c5203UL
+#define PR_ULTAR_NET_GUARD_LAN 0x554c5212UL
 #define PR_ULTAR_NET_NS_GET 0x554c5204UL
 #define PR_ULTAR_NET_OFF 0x554c5210UL
 #define PR_ULTAR_NET_OFF_GET 0x554c5211UL
@@ -39,6 +42,7 @@
 #define CELL_TCP 7003   // a service inside a cell
 #define NET_IP "198.51.100.100"
 #define NET_PORT 8080
+#define LAN_IP "192.168.77.100"
 #define ABSTRACT "zellnetz-host"
 
 static int fails;
@@ -140,14 +144,17 @@ static const char *err(int e) {
     return e ? strerror(e) : "ok";
 }
 
-// the internet test service answers "INTERNET-OK"
-static int reach_internet(void) {
+// a test service answers with its word
+static int answers(const char *ip, const char *word) {
     int s = -1;
-    if (tcp_to(NET_IP, NET_PORT, &s) != 0) return 0;
+    if (tcp_to(ip, NET_PORT, &s) != 0) return 0;
     char b[64];
     int k = read_line(s, b, sizeof b, 5000);
     close(s);
-    return k > 0 && strstr(b, "INTERNET-OK") != NULL;
+    return k > 0 && strstr(b, word) != NULL;
+}
+static int reach_internet(void) {
+    return answers(NET_IP, "INTERNET-OK");
 }
 
 // an abstract Unix name: 0 on connect, else the errno
@@ -488,12 +495,67 @@ static void parent_death_signal(void) {
     close(p[0]);
 }
 
+// ------------------------------------------------------------------ the local network
+
+// the wider barrier: the devices of the local network, still nothing of this device
+static void cell_with_lan(void) {
+    CHECK(unshare(CLONE_NEWNET) == 0 && prctl(PR_ULTAR_NET_GUARD_LAN, 0, 0, 0, 0) == 0, "own namespace and the barrier with the local network");
+    CHECK(prctl(PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0) == 2, "the barrier says which it is");
+    CHECK(answers(LAN_IP, "LAN-OK"), "a device of the local network answers (%s:%d)", LAN_IP, NET_PORT);
+    int r = tcp_to("127.0.0.1", HOST_TCP, NULL);
+    CHECK(r == ECONNREFUSED, "127.0.0.1 is the cell's own loopback, not the host's (%s)", err(r));
+    r = tcp_to(own_ip, HOST_TCP, NULL);
+    CHECK(r == EACCES, "the device's own address %s is refused (%s)", own_ip, err(r));
+    r = udp_to(own_ip, HOST_UDP);
+    CHECK(r == EACCES, "also for a datagram (%s)", err(r));
+    const char *closed[] = {"192.168.77.255", "255.255.255.255", "224.0.0.251", "100.64.0.1", "0.0.0.0"};
+    for (unsigned i = 0; i < sizeof closed / sizeof *closed; i++) {
+        r = udp_to(closed[i], 5353);
+        CHECK(r == EACCES, "broadcast, multicast, shared range: %s is refused (%s)", closed[i], err(r));
+    }
+    // narrower is possible, wider never: also not for a socket made before
+    int s = socket(AF_INET, SOCK_DGRAM, 0);
+    struct sockaddr_in a = in4(LAN_IP, 9);
+    CHECK(sendto(s, "x", 1, 0, (void *)&a, sizeof a) == 1, "a socket reaches the local network");
+    CHECK(prctl(PR_ULTAR_NET_GUARD, 0, 0, 0, 0) == 0 && prctl(PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0) == 1, "the narrow barrier over it");
+    r = sendto(s, "x", 1, 0, (void *)&a, sizeof a) == 1 ? 0 : errno;
+    CHECK(r == EACCES, "the same socket no longer does (%s)", err(r));
+    close(s);
+    r = tcp_to(LAN_IP, NET_PORT, NULL);
+    CHECK(r == EACCES, "nor a new one (%s)", err(r));
+    r = prctl(PR_ULTAR_NET_GUARD_LAN, 0, 0, 0, 0) == 0 ? 0 : errno;
+    CHECK(r == EPERM && prctl(PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0) == 1, "nothing widens it again (%s)", err(r));
+}
+
+// the same service behind the narrow barrier: refused (the wider form is what opens it)
+static void cell_lan_refused(void) {
+    CHECK(unshare(CLONE_NEWNET) == 0 && prctl(PR_ULTAR_NET_GUARD, 0, 0, 0, 0) == 0, "own namespace and the narrow barrier");
+    int r = tcp_to(LAN_IP, NET_PORT, NULL);
+    CHECK(r == EACCES, "the device of the local network is refused (%s)", err(r));
+}
+
+static int lan(void) {
+    CHECK(lease(), "DHCP lease: device %s", own_ip);
+    int host_tcp = serve(SOCK_STREAM, "0.0.0.0", HOST_TCP);
+    int host_udp = serve(SOCK_DGRAM, "0.0.0.0", HOST_UDP);
+    CHECK(host_tcp >= 0 && host_udp >= 0, "host services on every address");
+    CHECK(answers(LAN_IP, "LAN-OK"), "the host reaches the device of the local network");
+    in_child(cell_with_lan);
+    in_child(cell_lan_refused);
+    CHECK(prctl(PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0) == 0, "the host itself never got the barrier");
+    char b[8];
+    CHECK(recv(host_udp, b, sizeof b, MSG_DONTWAIT) == -1 && errno == EAGAIN, "no datagram from a cell reached the host's UDP service");
+    printf(fails ? "ZELLNETZ-LAN: FEHLER (%d)\n" : "ZELLNETZ-LAN: ALLES OK\n", fails);
+    return fails != 0;
+}
+
 // ------------------------------------------------------------------ main
 
 int main(int argc, char **argv) {
     if (argc > 1 && !strcmp(argv[1], "--guard-check")) return prctl(PR_ULTAR_NET_GUARD_GET, 0, 0, 0, 0) == 1 ? 0 : 1;
     if (argc > 1 && !strcmp(argv[1], "--netz-aus")) return prctl(PR_ULTAR_NET_OFF_GET, 0, 0, 0, 0) == 1 ? no_internet_socket() : 1;
     setvbuf(stdout, NULL, _IOLBF, 0);
+    if (argc > 1 && !strcmp(argv[1], "lan")) return lan();
     CHECK(lease(), "DHCP lease: device %s, DNS %s", own_ip, dns_ip);
     int host_tcp = serve(SOCK_STREAM, "127.0.0.1", HOST_TCP);
     int host_udp = serve(SOCK_DGRAM, "127.0.0.1", HOST_UDP);

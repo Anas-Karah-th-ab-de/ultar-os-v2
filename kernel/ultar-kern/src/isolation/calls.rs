@@ -95,9 +95,9 @@ pub fn sys_prctl(option: u64, a: [u64; 4]) -> i64 {
     match option {
         net::PR_ULTAR_NET_GUARD => {
             // a one-way switch: nothing turns it off, every later child inherits it
-            with(|p| p.g.iso.net.guard = true);
-            0
+            net::set_guard(net::Guard::Internet)
         }
+        net::PR_ULTAR_NET_GUARD_LAN => net::set_guard(net::Guard::Lan),
         net::PR_ULTAR_NET_OFF => {
             // a one-way switch like the barrier
             with(|p| p.g.iso.netz_aus = true).map_or(-EPERM, |_| 0)
@@ -110,7 +110,7 @@ pub fn sys_prctl(option: u64, a: [u64; 4]) -> i64 {
         crate::cred::PR_ULTAR_ID_WINDOW_FILES => crate::cred::set_window_files(),
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW => crate::svcdev::pci::set_window(arg),
         crate::svcdev::pci::PR_ULTAR_DEVICE_WINDOW_GET => crate::svcdev::pci::get_window(),
-        net::PR_ULTAR_NET_GUARD_GET => with(|p| p.g.iso.net.guard as i64).unwrap_or(0),
+        net::PR_ULTAR_NET_GUARD_GET => with(|p| p.g.iso.net.guard.number()).unwrap_or(0),
         net::PR_ULTAR_NET_NS_GET => with(|p| p.g.iso.net.ns as i64).unwrap_or(0),
         PR_ULTAR_RIGHTS_GET => with(|p| p.g.iso.rights.bits() as i64).unwrap_or(0),
         PR_ULTAR_RIGHTS_DROP => {
