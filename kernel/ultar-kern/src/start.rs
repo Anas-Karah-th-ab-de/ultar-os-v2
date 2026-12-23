@@ -35,8 +35,11 @@ pub fn leerlauf() {
 /// `/data/ultar/entwickler/an` (`…/aus` schaltet ab); Port aus `/data/ultar/entwickler/port` (Standard 2222). Öffnet nur diesen Port.
 /// The program runs as root with `Rights::DEVELOPER` only; it starts every session as a user of its own
 /// without any right (SECURITY-AUDIT S-03, `system/services/ultar-sshd/src/sitzung.rs`).
-/// Whether the kernel started the SSH listener in this boot (once per boot).
-static SSH_GESTARTET: core::sync::atomic::AtomicBool = core::sync::atomic::AtomicBool::new(false);
+/// The SSH listener the kernel started (its process, 0: none) and when (ms since start).
+static SSH_PID: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+static SSH_SEIT: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
+/// Shortest time between two starts of the listener (one that ends at once does not start in a loop).
+const SSH_PAUSE_MS: u64 = 10_000;
 /// When the switch was last looked at (ms since start).
 static SSH_BLICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64::new(0);
 
@@ -44,17 +47,22 @@ static SSH_BLICK: core::sync::atomic::AtomicU64 = core::sync::atomic::AtomicU64:
 /// installer's answers only after the kernel looked at boot; `ultar-sshd an`; the switch in Settings),
 /// the listener starts now instead of after the next start (OFFEN-PLAN 7.6a; G1 15.12.2026: after every
 /// installation SSH stayed closed until a second start). The same switch, the same sealed folder and
-/// the same rights as at boot; a look every 2 s, three file lookups, nothing once started.
+/// the same rights as at boot; a look every 2 s, three file lookups. The listener ends when the switch goes
+/// off (`ultar-sshd`, `EXIT_ZU`); switched on again it starts again, as after a crash.
 pub fn entwickler_nachsehen() {
     use core::sync::atomic::Ordering;
-    if SSH_GESTARTET.load(Ordering::Relaxed) {
-        return;
-    }
     let t = arch::uptime_ms();
     if t.wrapping_sub(SSH_BLICK.load(Ordering::Relaxed)) < 2000 {
         return;
     }
     SSH_BLICK.store(t, Ordering::Relaxed);
+    let pid = SSH_PID.load(Ordering::Relaxed);
+    if pid != 0 {
+        if crate::proc::laeuft(pid) || t.saturating_sub(SSH_SEIT.load(Ordering::Relaxed)) < SSH_PAUSE_MS {
+            return;
+        }
+        SSH_PID.store(0, Ordering::Relaxed);
+    }
     if crate::fs::developer() {
         // a process's table may be loaded here (process loop); the start builds a new one from the kernel's
         arch::kernel_cr3();
@@ -63,7 +71,7 @@ pub fn entwickler_nachsehen() {
 }
 
 pub fn entwickler_starten() {
-    if SSH_GESTARTET.load(core::sync::atomic::Ordering::Relaxed) {
+    if SSH_PID.load(core::sync::atomic::Ordering::Relaxed) != 0 {
         return;
     }
     let an = crate::fs::developer();
@@ -97,7 +105,8 @@ pub fn entwickler_starten() {
     }
     match crate::proc::spawn_hintergrund_als(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER), LAUSCHER) {
         Ok(pid) => {
-            SSH_GESTARTET.store(true, core::sync::atomic::Ordering::Relaxed);
+            SSH_PID.store(pid as u64, core::sync::atomic::Ordering::Relaxed);
+            SSH_SEIT.store(arch::uptime_ms(), core::sync::atomic::Ordering::Relaxed);
             kprintln!("{}", crate::msg::ssh_open(port, pid as u64, LAUSCHER, FENSTER));
         }
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),

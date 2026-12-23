@@ -281,6 +281,10 @@ Eine vom Schalter genannte Platte (Klasse 01) wird nur abgegeben, wenn der Kern 
   gestoppt (`abgelehnt: dma gestoppt (…) - kein neues binden bis zum neustart`, `EIO`). Sichtbar in
   `/proc/ultar/iommu` (`dma gestoppt (bus-master aus): bb:dd.f (grund)`, `behalten (haengende geraete)`). Prüfbefehl
   der Konsole: `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`.
+* **Anhaltende DMA-Fehler unter der Sturmgrenze (7.27, 23.12.2026):** `sturm.rs::dma_fehler` beendet den Treiberprozess, wenn
+  sein Gerät länger als 500 ms nach dem ersten Fehler weiter Fehler macht (`ultar_iommu::persist`; eine Minute Ruhe vergisst
+  sie). Eine RTL8139 meldet jeden Rahmen als gesendet und merkt es selbst nicht. Zähler `dma-fehler-beendet:` in
+  `/proc/ultar/pci-griffe`.
 
 ## Prüfung
 

@@ -1060,6 +1060,11 @@ fn vordergrund_aktiv() -> bool {
     ps.iter().any(|p| !matches!(p.state, State::Dead | State::Zombie(_)) && !ist_hintergrund(&ps, p, &bg))
 }
 
+/// Whether process `pid` (a thread group) still runs.
+pub fn laeuft(pid: u64) -> bool {
+    PROCS.lock().iter().any(|p| p.pid == pid && !matches!(p.state, State::Dead | State::Zombie(_)))
+}
+
 fn hat_hintergrund() -> bool {
     !HINTERGRUND.lock().is_empty()
 }

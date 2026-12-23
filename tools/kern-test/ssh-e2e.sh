@@ -18,7 +18,8 @@
 #   j) the switch decides: a disk with program and key but no switch starts nothing, opens no firewall port and
 #      answers on no port (what a shipped system is); a disk switched on like a device (/data/ultar/entwickler/an
 #      in the folder of 850, key in authorized_keys there) is reachable, as user 851;
-#   m) the first of these disks, switched on while it runs (`ultar-sshd an`), is reachable without a restart (7.6a).
+#   m) the first of these disks, switched on while it runs (`ultar-sshd an`), is reachable without a restart, also after
+#      off and on again (7.6a).
 # KERNPASSTHROUGH=1 / VIRTIO=0 / SHUTDOWN=0 as in other e2e tests. Verdict line: "SSH: ALLES OK".
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -325,6 +326,12 @@ boot() { # disk, log [console socket]: the same machine and port forward as abov
     "${serial[@]}" -monitor none -daemonize -pidfile "$WORK/qemu.pid"
   QEMU=$(cat "$WORK/qemu.pid")
 }
+konsole() { # socket, line: typed at the test kernel's serial console
+  python3 -c 'import socket,sys,time
+s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); time.sleep(1)
+for c in sys.argv[2].encode()+b"\r": s.send(bytes([c])); time.sleep(0.02)
+time.sleep(2)' "$1" "$2" || true
+}
 up() { # log: the kernel finished its start (the access would have been started before this line)
   for _ in $(seq 1 300); do
     if grep -aq '\[kern\] bereit nach' "$1" 2>/dev/null; then return 0; fi
@@ -364,10 +371,7 @@ if up "$WORK/ohne.log"; then
     bad "no switch: the port answers ($b)"
   fi
   # m) switched on while the system runs (OFFEN-PLAN 7.6a): the kernel looks every 2 s, no restart
-  python3 -c 'import socket,sys,time
-s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); time.sleep(1)
-for c in b"/usr/bin/ultar-sshd an\r": s.send(bytes([c])); time.sleep(0.02)
-time.sleep(2)' "$WORK/ohne.sock" || true
+  konsole "$WORK/ohne.sock" "/usr/bin/ultar-sshd an"
   reached=0
   for _ in $(seq 1 20); do
     if "${SSH[@]}" -o ConnectTimeout=3 'id -u' 2>/dev/null | grep -qx 851; then reached=1; break; fi
@@ -378,6 +382,17 @@ time.sleep(2)' "$WORK/ohne.sock" || true
   else
     bad "switched on at run time: not reachable"; tail -15 "$WORK/ohne.log"
   fi
+  # and off and on again: the listener ends when the switch goes off, the kernel starts a new one
+  "${SSH[@]}" 'ultar-sshd aus' >/dev/null 2>&1 || true
+  zu=0; for _ in $(seq 1 15); do sleep 1; [ -z "$(banner)" ] && { zu=1; break; }; done
+  konsole "$WORK/ohne.sock" "/usr/bin/ultar-sshd an"
+  reached=0
+  for _ in $(seq 1 30); do
+    if "${SSH[@]}" -o ConnectTimeout=3 'id -u' 2>/dev/null | grep -qx 851; then reached=1; break; fi
+    sleep 1
+  done
+  if [ "$zu$reached" = 11 ]; then ok "switched off and on again at run time: closed, then reachable without a restart"
+  else bad "switched off and on again at run time (closed: $zu, reachable again: $reached)"; tail -15 "$WORK/ohne.log"; fi
 else
   bad "no switch: the kernel did not come up"; tail -20 "$WORK/ohne.log"
 fi
