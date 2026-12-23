@@ -51,7 +51,7 @@ done
 # the system partition under the root (OFFEN-PLAN 7.34 b): a small image signed by the certified subkey
 R=$(cat "$ROOTS" | grep -xE '[0-9a-f]{64}')
 abbild() { # <file> <version>
-  mke2fs -q -t ext4 -b 4096 "$1" 4M && "$MK" format --image "$1" --rollback-index "$2" --salt "$(printf '%064d' 7)" >/dev/null
+  mke2fs -q -t ext4 -O ^has_journal -b 4096 "$1" 4M >/dev/null 2>&1 && "$MK" format --image "$1" --rollback-index "$2" --salt "$(printf '%064d' 7)" >/dev/null 2>&1
 }
 abbild "$W/s6" 6; abbild "$W/s9" 9
 ok "Systemabbild mit dem zertifizierten Unterschlüssel signiert" "$MK" sign --image "$W/s6" --key "$W/verity.secret" --cert "$K/verity.cert"
