@@ -82,9 +82,13 @@ impl VolumeService {
         self.ejected.kernel.values().filter(mine).map(|t| t.shown.clone())
     }
 
-    /// Drives that are mounted again without this service are no longer ejected.
+    /// Drives that are mounted again without this service, or were pulled out, are no longer
+    /// ejected.
     pub(crate) fn look_at_taken(&mut self, mounted: &[String]) {
-        self.ejected.kernel.retain(|name, _| !mounted.contains(name));
+        let put_in = self.drives.kernel_ejected();
+        self.ejected.kernel.retain(|name, _| {
+            !mounted.contains(name) && put_in.as_ref().is_none_or(|names| names.contains(name))
+        });
     }
 }
 
@@ -130,8 +134,24 @@ mod tests {
         s.user = Some("omar".into());
         assert!(s.state().ejected.is_empty(), "another person");
         assert_eq!(s.mount_kernel("kern:usb0-0"), Some(MountOutcome::Unknown));
-        s.look_at_taken(&["usb0-0".to_owned()]);
         s.user = Some("amal".into());
+        std::fs::create_dir_all(root.join("proc/ultar")).unwrap();
+        std::fs::write(root.join("proc/ultar/ausgeworfen"), "usb0-0\n").unwrap();
+        s.look_at_taken(&[]);
+        assert_eq!(s.state().ejected.len(), 1, "still put in");
+        std::fs::write(root.join("proc/ultar/ausgeworfen"), "usb1-0\n").unwrap();
+        s.look_at_taken(&[]);
+        assert!(s.state().ejected.is_empty(), "pulled out");
+        std::fs::remove_file(root.join("proc/ultar/ausgeworfen")).unwrap();
+        let owner = "amal".into();
+        let shown = Ejected {
+            id: "kern:usb0-0".into(),
+            name: "usb0-0".into(),
+            internal: false,
+            kind: DriveKind::Usb,
+        };
+        s.ejected.kernel.insert("usb0-0".into(), Taken { owner, shown });
+        s.look_at_taken(&["usb0-0".to_owned()]);
         assert!(s.state().ejected.is_empty(), "mounted again");
         std::fs::remove_dir_all(&root).unwrap();
     }

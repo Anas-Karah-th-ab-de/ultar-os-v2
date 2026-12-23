@@ -20,11 +20,13 @@ Parts:
    laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
                administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
                publisher and a package that is not the catalogue's are refused
-   dienste     drives and phone with the services behind them: a stick shown, ejected, mounted, formatted; a call
+   dienste     drives and phone with the services behind them: a stick refused while in use, ejected,
+               read from outside; a call
                rings in the system dialog's band, is answered, the phone app shows it and dials one itself
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
+import hashlib
 import http.server
 import importlib.util
 import os
@@ -1137,22 +1139,68 @@ def plug(m, name):
     return (set(ls(m, "/media")) - set(before)).pop()
 
 
-def drives(m):
-    place = plug(m, "gut")
-    m.start("disks")
-    m.says("dienste-laufwerke", ["Eject", "Format"], 60)
-    m.click_word("dienste-auswerfen", "Eject")
-    m.pump(3)
+def outside(kind, files):
+    """The pulled stick's image read on this computer: nothing to repair, and the files as they were."""
+    image = os.path.join(os.environ["APPS_DIR"], "..", "sticks", kind + ".img")
+    check = ["fsck.fat", "-n", image] if kind == "fat" else ["e2fsck", "-fn", image]
+    done = subprocess.run(check, capture_output=True, text=True)
+    said = done.stdout + done.stderr
+    if done.returncode or re.search("dirty bit|recover|not cleanly|errors", said, re.I):
+        raise Fehler(f"{check[0]} finds something: {said[-400:]}")
+    with tempfile.TemporaryDirectory() as folder:
+        for name, want in files.items():
+            to = os.path.join(folder, name)
+            copy = ["mcopy", "-i", image, "::/" + name, to] if kind == "fat" else [
+                "debugfs", "-R", f"dump /{name} {to}", image]
+            subprocess.run(copy, capture_output=True)
+            with open(to, "rb") as f:
+                if hashlib.sha256(f.read()).hexdigest() != want:
+                    raise Fehler(f"{name} on the {kind} stick is not what was written")
+
+
+def eject_stick(m, kind):
+    """Written, refused while in use, ejected, mounted again, ejected and pulled, read from outside."""
+    place = plug(m, kind)
+    at = "/media/" + place
+    m.must(f"sh head -c 3000000 /dev/urandom > {at}/gross.bin && echo auswurf-{kind} > {at}/notiz.txt")
+
+    def sums():
+        return {x.split()[1]: x.split()[0] for x in m.sh(f"cd {at} && sha256sum gross.bin notiz.txt")
+                if len(x.split()) == 2}
+
+    files = sums()
+    if len(files) != 2:
+        raise Fehler(f"not written: {files}")
+    m.must(f"sh sleep 900 < {at}/gross.bin > /dev/null 2>&1 & echo $! > {WORK_BEHIND}/halter")
+    m.says(f"dienste-{kind}", ["Eject", "Format"], 60)
+    m.click_word(f"dienste-{kind}-belegt", "Eject")
+    m.says(f"dienste-{kind}-belegt", ["still in use"], 20)
+    if place not in ls(m, "/media"):
+        raise Fehler("a stick in use was unmounted")
+    m.must(f"sh kill $(cat {WORK_BEHIND}/halter)")
+    m.click_word(f"dienste-{kind}-auswerfen", "Eject")
+    m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
     if place in ls(m, "/media"):
-        # a kernel that cannot unmount it (before OFFEN-PLAN 9.10d): never "can be pulled out"
-        m.says("dienste-nicht-ausgeworfen", ["cannot be ejected"], 20)
-        return "a stick shown; this kernel does not unmount it, and the app says so"
-    m.says("dienste-ausgeworfen", ["can be pulled out"], 20)
-    m.click_word("dienste-einhaengen", "Mount")
-    m.wait("not mounted again", lambda: place in ls(m, "/media"), 20)
-    if "ultar-catalog.toml" not in ls(m, f"/media/{place}"):
-        raise Fehler("the files are not there after mounting again")
-    return "a stick shown, ejected (gone below /media), mounted again with its files"
+        raise Fehler("“can be pulled out” is said of a stick that is still mounted")
+    m.click_word(f"dienste-{kind}-einhaengen", "Mount")
+    m.says(f"dienste-{kind}-wieder", ["mounted again"], 20)
+    if sums() != files:
+        raise Fehler(f"after mounting again: {sums()}, written {files}")
+    m.click_word(f"dienste-{kind}-auswerfen", "Eject")
+    m.says(f"dienste-{kind}-ausgeworfen", ["can be pulled out"], 20)
+    m.command("device_del", id="stick-" + kind)
+    m.pump(3)
+    outside(kind, files)
+    # pulled out: the app no longer offers to mount it
+    m.wait("the pulled stick is still shown", lambda: "Mount" not in m.read(f"dienste-{kind}-weg").split(), 20)
+
+
+def drives(m):
+    m.start("disks")
+    for kind in ("fat", "ext"):
+        eject_stick(m, kind)
+    return ("FAT and ext4 stick: refused while a file is open, ejected, mounted again, ejected and pulled; "
+            "fsck finds nothing, the files are the same")
 
 
 def modem(m, command, answer):
@@ -1300,7 +1348,9 @@ def main():
             for app, run in BEHIND.items():
                 step(m, "dienste", app, lambda: run(m))
 
-        machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", sticks)
+        written = [x for n in ("fat", "ext") for x in (
+            "-drive", f"if=none,id=stick-{n},format=raw,file={apps_dir}/../sticks/{n}.img")]
+        machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", written)
     if "laden" in parts:
         def shop(m):
             m.must("setze region.language en")
