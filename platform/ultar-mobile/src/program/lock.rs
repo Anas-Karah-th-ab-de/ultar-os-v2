@@ -7,6 +7,7 @@
 //! lock screen); this program only wires them to the compositor, the bus and the views.
 
 use super::lock_bus::LockLink;
+use super::shown::Shown;
 use super::{local_now, now_ms, screen_size, zone_offset, Options, ProgramError};
 use crate::click::Click;
 use crate::model::apps;
@@ -35,7 +36,7 @@ const ASK_AGAIN: Duration = Duration::from_secs(2);
 
 /// The running lock screen.
 pub struct LockProgram {
-    host: Host<Ui>,
+    host: Host<Shown>,
     /// The shared lock state (tests).
     pub state: LockState,
     env: PaintEnv,
@@ -409,6 +410,7 @@ impl LockProgram {
             ..Mobile::default()
         };
         self.built = view::build_lock(&mut ui, &self.state, &cover, &status, now_ms())?;
+        let ui = Shown::new(ui, &self.built);
         match self.surface {
             Some(id) => self.host.replace(id, ui, None),
             None => {
