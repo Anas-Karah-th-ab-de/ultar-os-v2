@@ -693,6 +693,7 @@ if [ "$(id -u)" = 0 ] && command -v mkfs.fat >/dev/null && command -v mkfs.exfat
 else
   echo "skip  STICK-SCHREIBEN (needs root, mkfs.fat, mkfs.exfat and fsck.exfat)"
 fi
+{ command -v fsck.fat && command -v debugfs; } >/dev/null && { bash tools/kern-test/stick-wechsel.sh || gate_failed; } # put in, ejected, pulled out, 9.10d
 # Allocation failure injection (OFFEN-PLAN P4.5): refused memory in one program's system calls is ENOMEM,
 # never a stop, a leak, wrong data or an inconsistent ext4 (zuteilfehler.sh, about 20 s under TCG).
 ZLOG="${ZUTEIL_LOG:-$(mktemp)}"

@@ -264,3 +264,32 @@ fn a_disk_that_ignores_flushes_is_found_out() {
     assert!(found.linux > 0 && found.own > 0, "{found:?}");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A file larger than the free space is changed in its own blocks, as without a journal: what the first
+/// attempt took and gave back is there for its tree. And blocks that wait for a durable change are had
+/// again when nothing else is left.
+#[test]
+fn a_nearly_full_disk_goes_on() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let dir = scratch("full");
+    let img = mkfs(&dir, &["-b", "1024"], "32M", None);
+    set_disk(std::fs::read(&img).unwrap());
+    let fs = Ext4::probe(0, 0).unwrap();
+    assert!(fs.open_rw());
+    let big = |n: usize| (0..17 << 20).map(|i| (i * n) as u8).collect::<Vec<u8>>();
+    fs.write_file("gross", &big(3)).unwrap();
+    for n in [5, 7, 9] {
+        fs.write_file("gross", &big(n)).unwrap();
+        assert!(fs.read(&fs.lookup("gross").unwrap().1, 64 << 20) == big(n));
+    }
+    fs.unlink("gross").unwrap();
+    // its blocks wait; the next file needs them
+    fs.write_file("neu", &big(11)).unwrap();
+    assert!(fs.write_file("zuviel", &vec![1; 20 << 20]).is_err());
+    assert!(fs.lookup("zuviel").is_none(), "a refused change leaves nothing");
+    fs.write_file("klein", b"geht noch").unwrap();
+    assert!(fs.settle());
+    std::fs::write(&img, disk()).unwrap();
+    linux_finds_it_whole(&img).unwrap();
+    let _ = std::fs::remove_dir_all(dir);
+}

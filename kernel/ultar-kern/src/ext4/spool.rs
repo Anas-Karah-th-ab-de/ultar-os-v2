@@ -198,7 +198,7 @@ impl Ext4 {
             let old_tree = self.data_and_tree(&raw).map(|t| t.1).unwrap_or_default();
             let leaves = self.put_runs(ino, &mut raw, &kept, keep, len)?;
             if let Err(e) = self.put_inode(ino, &mut raw) {
-                let _ = self.free_runs(&leaves);
+                let _ = self.free_new(&leaves);
                 return Err(e);
             }
             // the file is complete: blocks that cannot be given back stay marked used
@@ -269,7 +269,7 @@ impl Ext4 {
         self.commit_runs(&new_runs(&sp.runs, sp.kept))?;
         let leaves = self.put_runs(sp.ino, &mut raw, &sp.runs, sp.blocks, len)?;
         if let Err(e) = self.put_inode(sp.ino, &mut raw) {
-            let _ = self.free_runs(&leaves);
+            let _ = self.free_new(&leaves);
             return Err(e);
         }
         Ok(old)

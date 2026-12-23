@@ -951,7 +951,7 @@ impl Ext4 {
             put32(&mut sb, 12, nf);
             put32(&mut sb, 0x158, nf >> 32);
             let _ = self.write_sb(&mut sb);
-            let _ = self.free_runs(&runs);
+            let _ = self.free_new(&runs);
             return Err(NO_SPACE);
         }
         let fb = le32(&sb, 12) | le32(&sb, 0x158) << 32;
@@ -962,7 +962,14 @@ impl Ext4 {
         Ok(runs)
     }
 
+    /// Frees the blocks of `runs`. With a journal they are not used again before the change is durable.
     fn free_runs(&self, runs: &[(u64, u64)]) -> WResult<()> {
+        self.note_freed(runs);
+        self.set_runs(runs, false)
+    }
+
+    /// Frees blocks this same change took: nothing on the disk names them, they may be used at once.
+    fn free_new(&self, runs: &[(u64, u64)]) -> WResult<()> {
         self.set_runs(runs, false)
     }
 
@@ -1042,9 +1049,6 @@ impl Ext4 {
                 freed += k;
                 self.step()?;
             }
-        }
-        if !used {
-            self.note_freed(runs);
         }
         let fb = ((le32(&sb, 12) | le32(&sb, 0x158) << 32) + freed).saturating_sub(taken_all);
         put32(&mut sb, 12, fb);
@@ -1352,7 +1356,7 @@ impl Ext4 {
             let blk = self.tree_block(&sb, ino, raw, chunk, logical, 0);
             logical += chunk.iter().map(|r| r.1).sum::<u64>();
             if let Err(e) = self.put_data(leaf, &blk) {
-                let _ = self.free_runs(&taken);
+                let _ = self.free_new(&taken);
                 return Err(e);
             }
         }
@@ -1362,7 +1366,7 @@ impl Ext4 {
                 let node = free.next().ok_or(NO_SPACE)?;
                 upper.push((node, chunk[0].1));
                 if let Err(e) = self.put_data(node, &self.tree_block(&sb, ino, raw, chunk, 0, depth)) {
-                    let _ = self.free_runs(&taken);
+                    let _ = self.free_new(&taken);
                     return Err(e);
                 }
             }
@@ -1390,7 +1394,7 @@ impl Ext4 {
             chunk.resize((len * self.bs) as usize, 0);
             if let Err(e) = self.put_block_n(start, &chunk) {
                 if mark {
-                    let _ = self.free_runs(&runs);
+                    let _ = self.free_new(&runs);
                 } else {
                     self.give_back(&runs);
                 }
@@ -1472,7 +1476,7 @@ impl Ext4 {
         let (root, leaves) = match self.extent_tree(ino, raw, &runs) {
             Ok(t) => t,
             Err(e) => {
-                let _ = self.free_runs(&extra);
+                let _ = self.free_new(&extra);
                 return Err(e);
             }
         };
@@ -1526,7 +1530,7 @@ impl Ext4 {
         let (root, leaves) = match self.extent_tree(ino, &raw, &runs) {
             Ok(t) => t,
             Err(e) => {
-                let _ = self.free_runs(&runs);
+                let _ = self.free_new(&runs);
                 return Err(e);
             }
         };
