@@ -319,6 +319,8 @@ pub struct Brk {
 #[derive(Clone, Copy)]
 pub struct Places {
     pub mmap_next: u64,
+    /// lowest address of the mmap area: where the search starts again once its upper end is reached
+    pub mmap_base: u64,
     pub stack_top: u64,
     /// room the main stack may grow into below `stack_top`, set from `RLIMIT_STACK` at `execve`
     /// (`rlimit::regel::stapel_raum`; the first program: [`STACK_MAX`])
@@ -1136,7 +1138,7 @@ fn spawn_data(data: &[u8], path: &str, argv: Vec<String>, envp: Vec<String>, wan
         fds: console_fds(),
         cwd: shell_cwd(),
         brk: Brk { start: img.brk, end: img.brk, limit: img.brk_limit },
-        vm: Places { mmap_next: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
+        vm: Places { mmap_next: img.mmap_base, mmap_base: img.mmap_base, stack_top: img.stack_top, stack_room: STACK_MAX },
         umask: 0o22,
         exe: String::from(path),
         acct: Default::default(),
@@ -1980,7 +1982,15 @@ pub fn on_timer(f: &mut TrapFrame) {
         return;
     }
     let (others, sig) = {
-        let ps = PROCS.lock();
+        let mut ps = PROCS.lock();
+        // Who sleeps until a point in time, and who waits for something that happened meanwhile, becomes
+        // ready in a wake pass, and only the scheduler ran one: with a busy thread on every core and
+        // nobody ready no core ever came through the scheduler, and every sleeper of the machine slept
+        // on until one of the busy threads blocked (OFFEN-PLAN K-8). The same for due interval timers.
+        crate::heap::kernel(|| {
+            wake(&mut ps);
+            crate::itimer::fire(&mut ps);
+        });
         let o = ps.iter().filter(|p| p.state == State::Ready && !p.on_cpu && !crate::groups::freeze::held(p.g.res)).count();
         let s = ps.iter().find(|p| p.pid == me).map(|p| p.pending & !p.sigmask != 0).unwrap_or(false);
         (o, s)

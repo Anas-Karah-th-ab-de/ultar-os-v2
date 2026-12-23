@@ -222,3 +222,12 @@ twice on 2026-12-05 (`docs/STAND.md`); a run of `weckertest` on the device is no
 
 * OFFEN-PLAN 3.10 – waiting per object, rest: input-node deadline and recheck; measuring the 2026-12-05 changes on the device.
 * OFFEN-PLAN 3.11 – measure the wake IPI rate on the device.
+
+### Every core busy (K-8, 2026-12-23)
+
+Who sleeps until a point in time, or waits for something that happened meanwhile, becomes ready in a wake pass
+(`proc::wake`). Only the scheduler ran one. With a busy thread on every core and nobody ready, the time slice ended without
+a change of threads, no core came through the scheduler, and every sleeper of the machine slept on until one of the busy
+threads blocked. The time slice (`proc::on_timer`, every 20 ms per core) now runs the wake pass and the due interval timers
+before it asks whether somebody is ready. Test: `weckertest`, "Kerne rechnen" (as many busy processes as cores; `nanosleep`,
+`poll` with a limit, `setitimer` of a busy process).
