@@ -15,7 +15,7 @@ use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::e1000::{self, CAUSES, LSC};
 use ultar_netztreiber::e610::{Rx, RxCheck, BUF, RING};
 use ultar_netztreiber::sendable;
-use ultar_netztreiber::sendewache::{finished, SendWatch};
+use ultar_netztreiber::sendewache::{finished, RingWatch};
 
 const CTRL: usize = 0x0000;
 const STATUS: usize = 0x0008;
@@ -72,7 +72,10 @@ pub struct Card<'a> {
     link: (bool, u32),
     pub frames_in: u64,
     pub frames_out: u64,
-    watch: SendWatch,
+    watch: RingWatch,
+    rx_watch: RingWatch,
+    /// Receive descriptors taken so far.
+    rx_taken: u64,
 }
 
 impl<'a> Card<'a> {
@@ -119,7 +122,9 @@ impl<'a> Card<'a> {
             link: (false, 0),
             frames_in: 0,
             frames_out: 0,
-            watch: SendWatch::default(),
+            watch: RingWatch::sending(),
+            rx_watch: RingWatch::receiving(),
+            rx_taken: 0,
         };
         if card.r(STATUS) == u32::MAX {
             return Err(io::Error::other(
@@ -280,10 +285,14 @@ impl<'a> Card<'a> {
             self.rx_ring.write64(d + 8, 0);
             last = Some(self.rx_next);
             self.rx_next = (self.rx_next + 1) % RING;
+            self.rx_taken += 1;
         }
         if let Some(i) = last {
             self.w(RDT, i as u32);
         }
+        let ahead = self.r(RDH) as usize % RING != self.rx_next;
+        self.rx_watch
+            .received(ahead, self.rx_taken, Instant::now())?;
         let count = frames.len();
         for (i, f) in frames.iter().enumerate() {
             self.dev.net_deliver(f, i + 1 != count)?;

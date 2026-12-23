@@ -30,6 +30,9 @@ KLASSEN = {
     "hda": dict(id="8086:2668", start="/bin/ultar-tontreiber 8086:fffd", dev="-audiodev none,id=snd -device intel-hda -device hda-duplex,audiodev=snd",
                 ready="/bin/tonproz warte", readyok="TONPROZ-WARTE: ALLES OK", use=[("/bin/pcmtest --output-only", "PCM: ALLES OK", 30)]),
 }
+# only with `alle` (the gate stays under 6 minutes): the code of igb is that of e1000e, a controller without DMA
+# (sdhci, ide) has only the first three faults, the RTL8139 waits like the others but on its line
+MEHR = ("sdhci", "ide", "igb", "rtl8139")
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
 BEAT = b"zufallsquelle: runde "
 FREI = b"freigegeben: bus-master aus, meldungen aus"
@@ -120,7 +123,7 @@ class Klasse:
         return self.vm.log.count(BEAT)
 
     def fault(self, art):
-        vm, at, beats = self.vm, len(self.vm.log), self.beats()
+        vm, at, beats, bad = self.vm, len(self.vm.log), self.beats(), len(self.bad)
         if "[testfehler]" not in vm.run(f"testfehler geraet {self.k['id']} {art}"):
             return self.fail(f"{art}: der kern nimmt die bestellung nicht an")
         meanwhile = self.use() if art != "toetet" else None
@@ -157,6 +160,8 @@ class Klasse:
             how += f", {faults} DMA-Fehler im Protokoll" + (" (Sturm)" if "fault storm" in text else "")
             if not faults:
                 self.fail(f"{art}: die iommu hat keinen fehler gemeldet")
+        if len(self.bad) > bad:
+            return None
         self.cells[art] = how
         print(f"ok    {self.name}: {art} -> {how}, danach neu gebunden und benutzt", flush=True)
 
@@ -197,7 +202,7 @@ class Klasse:
         print(f"ok    {self.name}: {runs} abstuerze und neustarts ohne leck ({lost:+d} KiB)", flush=True)
 
     def lauf(self):
-        self.vm.run("treiberprozess /bin/ultar-zufallsquelle 1af4:1044 -- --runden 0 --pause-ms 1000")
+        self.vm.run("treiberprozess /bin/ultar-zufallsquelle 1af4:1044 -- --runden 0 --pause-ms 300")
         if not self.start():
             self.fail("der treiber wird nicht bereit")
         else:
@@ -229,7 +234,9 @@ class Klasse:
 LEAK_KIB = 32
 
 if __name__ == "__main__":
-    names = sys.argv[3:] or list(KLASSEN)
+    names = sys.argv[3:] or [k for k in KLASSEN if k not in MEHR]
+    if names == ["alle"]:
+        names = list(KLASSEN)
     rows, good = [], True
     for name in names:
         t = time.time()

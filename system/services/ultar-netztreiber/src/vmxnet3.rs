@@ -9,7 +9,7 @@ use std::io;
 use std::time::Instant;
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::sendable;
-use ultar_netztreiber::sendewache::SendWatch;
+use ultar_netztreiber::sendewache::RingWatch;
 use ultar_netztreiber::vmxnet3::*;
 
 // BAR0 (pass-through registers)
@@ -70,7 +70,7 @@ pub struct Card<'a> {
     tx: Pos,
     tx_comp: Pos,
     tx_busy: usize,
-    watch: SendWatch,
+    watch: RingWatch,
     rx: [Pos; 2],
     rx_comp: Pos,
     link: (bool, u32),
@@ -127,7 +127,7 @@ impl<'a> Card<'a> {
             tx: Pos::new(TXN),
             tx_comp: Pos::new(TXN),
             tx_busy: 0,
-            watch: SendWatch::default(),
+            watch: RingWatch::sending(),
             rx: [Pos::new(RXN), Pos::new(RXN)],
             rx_comp: Pos::new(RX_COMP),
             link: (false, 0),

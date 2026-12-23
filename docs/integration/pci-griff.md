@@ -40,6 +40,25 @@ eigenen Konfigurationsraum: kein Vektor, keine geteilte Leitung, kein Sturm im K
 jedem Handle von der Remapping-Tabelle gesperrt. Zähler `leitungsmeldungen:` in `/proc/ultar/pci-griffe`. Die
 Wartezeit ist die der Kern-Abfrage (wie bei den Kerntreibern dieser Karten, die ohnehin abfragen).
 
+**Hänger-Wache** (`svcdev/pci/haenger.rs`, Regel `ultar_iommu::hang`, 23.12.2026, OFFEN-PLAN 7.27 b): ein
+Treiberprozess, für den etwas ansteht (Unterbrechung seines Geräts, Auftrag einer Brücke) und der 30 s lang keinen Aufruf an
+seinem Handle macht, wird vom Kern beendet („treiberprozess N haengt“); der Abbau setzt das Gerät zurück,
+`ultar-init` startet neu. Vorher blieb ein Treiber in einer Endlosschleife oder Verklemmung für immer Halter, und
+init sah einen laufenden Dienst. Ein Treiber, auf den nichts wartet, darf beliebig lange schlafen. Nicht beobachtet
+werden der Halter der NPU-Brücke (ein Auftrag kann Minuten rechnen; er hat eigene Fristen) und Treiber ohne
+Unterbrechung und ohne Brückenauftrag (Anzeige, USB4: sie fragen ab). Zähler `haenger-beendet:` in
+`/proc/ultar/pci-griffe`. Nachgesehen wird alle 500 ms im Planer von Kern 0 (`proc::waechter`), auch wenn dort ein
+Programm rechnet; dort wertet der Kern seitdem auch die DMA-Fehler aus (vorher nur im Leerlauf von Kern 0: ein rechnendes
+Programm konnte den Stopp eines Geräts im Fehlersturm aufhalten).
+
+**Fehlerinjektor** (`svcdev/pci/einspeisen.rs`, 23.12.2026, OFFEN-PLAN 7.27 b, 7.31 a–c): nur in einem Testkern
+(`ULTAR_TEST_FEHLER=1`, Kennung `TESTFEHLER=AN`, vom Release-Tor abgelehnt). Er sitzt am Handle, durch das jeder
+Treiber geht; die Treiber laufen unverändert. Konsole `testfehler geraet <vvvv:dddd> <art>`: `toetet` (SIGKILL), `mitten`
+(SIGKILL direkt nach dem nächsten Aufruf, mit Auftrag oder Rahmen in der Hand), `haengt` (sein Warten kehrt nie zurück),
+`unsinn` (jeder DMA-Puffer mit Zufallswörtern überschrieben, dann geweckt), `dma-weg` (Puffer aus der Seitentabelle des
+Geräts: der nächste Zugriff ist ein echter DMA-Fehler); `testfehler stand` nennt freien Speicher, Vektoren, Handles,
+Prozesse und Fehlfreigaben auf einer Zeile.
+
 **Rahmenbrücke** (`svcdev/pci/netz.rs`): der Treiber einer Netzkarte läuft als Prozess, der Netzstapel bleibt im Kern.
 
 | Was | Wie |
@@ -321,6 +340,7 @@ schaltet Bus-Master deshalb erst nach dem Anhalten der Ströme, CORB/RIRB, DPLBA
 IOMMU-Fehler an der alten Adresse, kein Treiber nach dem Neustart); (2) `ultar-netztreiber` überspringt einen Port mit
 `EIO` (gestoppt) und nimmt den nächsten (vorher endete er am gestoppten Port, `eth0` blieb ohne Treiber).
 
+@@TOR@@
 ## Offen
 
 `OFFEN-PLAN.md` 7.24 (E610 als Dienst unter init im Abbild am Gerät, e1000e-Familie an echter Karte, I225/RTL8111/8168/ixgbe und WLAN als Prozess, vmxnet3 in echtem VMware, igb an echter Karte, 8254x/RTL8139 an echter Karte über die Rahmenbrücke, USB-Klassentreiber, NVMe/AHCI über eine Blockbrücke, Gerätelauf); ADR-Abschnitt „Offen“.

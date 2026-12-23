@@ -18,7 +18,7 @@ use std::process::ExitCode;
 use std::time::Instant;
 use ultar_hal_pci::virtio::{status, Queue, Transport};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
-use ultar_netztreiber::sendewache::SendWatch;
+use ultar_netztreiber::sendewache::RingWatch;
 use ultar_netztreiber::{frame_in, own_address, sendable, Free, BUF, F_MAC, F_STATUS, HDR, QUEUE};
 
 const VENDOR: u16 = 0x1af4;
@@ -53,7 +53,7 @@ struct Card<'a> {
     tx_free: Free,
     frames_in: u64,
     frames_out: u64,
-    watch: SendWatch,
+    watch: RingWatch,
 }
 
 impl<'a> Card<'a> {
@@ -94,7 +94,7 @@ impl<'a> Card<'a> {
             tx_free,
             frames_in: 0,
             frames_out: 0,
-            watch: SendWatch::default(),
+            watch: RingWatch::sending(),
         })
     }
 

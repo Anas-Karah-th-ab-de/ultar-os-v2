@@ -154,6 +154,8 @@ fn wait_frame(n: usize, ms: u64, mut f: impl FnMut(&[u8]) -> bool) -> bool {
                 return true;
             }
         } else {
+            // a card without MSI behind a driver process reports only where its line is looked at
+            crate::svcdev::pci::poll_lines();
             crate::arch::pause();
         }
     }

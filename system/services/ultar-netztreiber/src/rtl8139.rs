@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::rtl8139::{self, Head, RX_PAGES, TX_BUF, TX_SLOTS};
 use ultar_netztreiber::sendable;
-use ultar_netztreiber::sendewache::{finished, SendWatch};
+use ultar_netztreiber::sendewache::{finished, RingWatch};
 
 const IDR0: usize = 0x00;
 const MAR0: usize = 0x08;
@@ -54,7 +54,7 @@ pub struct Card<'a> {
     pub restarts: u64,
     pub frames_in: u64,
     pub frames_out: u64,
-    watch: SendWatch,
+    watch: RingWatch,
 }
 
 /// The card's memory BAR: 256 bytes (a page of its own), or a larger one where a clone has it.
@@ -130,7 +130,7 @@ impl<'a> Card<'a> {
             restarts: 0,
             frames_in: 0,
             frames_out: 0,
-            watch: SendWatch::default(),
+            watch: RingWatch::sending(),
         };
         if card.r32(IDR0) == u32::MAX && card.r32(TCR) == u32::MAX {
             return Err(io::Error::other(

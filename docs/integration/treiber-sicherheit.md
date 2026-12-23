@@ -1,6 +1,6 @@
 # Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
 
-Stand: 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
+Stand: 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
 
 ## Zweck
 
@@ -35,6 +35,11 @@ Regeln für **jeden** PCI-Treiber des Kerns (Schnittstelle `driver.rs` `Driver`)
    das Gerät dem nächsten Treiber zurück; ohne FLR bleibt es gesperrt.
    Ohne VT-d bindet auf echter Hardware kein PCI-Treiber (fail-closed, Ausnahme bewusst über
    `\ultar\dma-schutz`; `iommu.md`, „Ohne VT-d“).
+   **Hänger** eines Treiberprozesses: 30 s ohne Aufruf am Handle, während etwas auf ihn wartet → der Kern beendet
+   ihn (`svcdev/pci/haenger.rs`, `pci-griff.md`). **Geräte, die nicht mehr antworten**, erkennt der Treiber selbst und
+   endet, damit der Kern zurücksetzt (seit 23.12.2026): Platten nach 8 s je Befehl, Netzkarten, wenn ein Rahmen bei
+   bestehender Verbindung 10 s unfertig bleibt (`sendewache.rs`), xHCI nach zwei Befehlen ohne Antwort, Ton, wenn die
+   laufende Ausgabe 1 s stillsteht. Vorher liefen diese Treiber weiter und das Gerät war bis zum Neustart des Rechners tot.
 4. **Abschalten:** ein Treiber mit `can_remove`/`remove` setzt das Gerät zurück, danach schaltet die Geräteschicht
    Bus-Master und Dekodierung ab (`devices/mod.rs` `unbind`). Ein Treiber ohne diesen Weg wird nie gelöst. Beim
    Ausschalten und Neustart meldet der Kern den NVMe-Platten das Abschalten (`nvme::herunterfahren`); jeder Neustart
@@ -83,6 +88,7 @@ ein Fenster „jede Netzkarte des Herstellers“ lässt einen Netztreiber auch e
 Herstellers binden, die der Kern dem Benutzermodus überlässt (nie eine gehaltene, nie eine des Kerns); ein
 Treiberprozess kann wie jeder Dienst Internet-Sockets öffnen (`kernel-isolation.md`, „Firewall“).
 
+@@TABELLE@@
 ### Kerntreiber im Einzelnen
 
 Stand je Treiber (Code-Durchsicht 06.12.2026; „Fehlerfälle“ = Host-Tests, deren Name einen Fehler, eine

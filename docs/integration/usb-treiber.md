@@ -133,6 +133,12 @@ beim nächsten Anmelden wieder übernommen.
 * Was der Prozess vom Gerät liest, bleibt in ihm: Ereignisse, die nicht zu Slot/Anschluss passen, werden verworfen
   und gezählt; ein Endpunkt mit acht Fehlern in Folge ruht.
 
+* **Controller ohne Antwort** (23.12.2026): ein laufender xHCI beantwortet jeden Befehl, auch mit einem Fehler. Bleiben zwei
+  Befehle hintereinander ganz ohne Ereignis, gilt er als tot und der Treiber endet (Neustart mit Controller-Reset). Nach
+  einer Plattenübertragung ohne Antwort fragt der Treiber mit `No Op`-Befehlen nach, ob das Gerät oder der Controller
+  schuld ist. Vorher blieb der Prozess mit zerstörtem Ereignisring stehen, alle Geräte dahinter waren tot. Ohne Speicher am
+  Controller fällt es erst beim nächsten Befehl auf (Einstecken, Abziehen).
+
 ## Prüfung
 
 `IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/usb-treiber.sh` (in `tools/kern-test/ci.sh` als 5o6):

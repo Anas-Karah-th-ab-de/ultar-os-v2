@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 use ultar_hal_pci::{Device, DmaBuffer, Registers, NET_PENDING};
 use ultar_netztreiber::e610::{self, Rx, RxCheck, BUF, LINK_LEN, RING};
 use ultar_netztreiber::sendable;
-use ultar_netztreiber::sendewache::{finished, SendWatch};
+use ultar_netztreiber::sendewache::{finished, RingWatch};
 
 const CTRL: usize = 0x00000;
 const STATUS: usize = 0x00008;
@@ -103,7 +103,10 @@ pub struct Card<'a> {
     link_asked: Instant,
     pub frames_in: u64,
     pub frames_out: u64,
-    watch: SendWatch,
+    watch: RingWatch,
+    rx_watch: RingWatch,
+    /// Receive descriptors taken so far.
+    rx_taken: u64,
     pub kind: Kind,
 }
 
@@ -148,7 +151,9 @@ impl<'a> Card<'a> {
             link_asked: Instant::now(),
             frames_in: 0,
             frames_out: 0,
-            watch: SendWatch::default(),
+            watch: RingWatch::sending(),
+            rx_watch: RingWatch::receiving(),
+            rx_taken: 0,
             kind: Kind::Links,
         };
         if card.r(STATUS) == u32::MAX {
@@ -364,10 +369,14 @@ impl<'a> Card<'a> {
             self.rx_ring.write64(d + 8, 0);
             last = Some(self.rx_next);
             self.rx_next = (self.rx_next + 1) % RING;
+            self.rx_taken += 1;
         }
         if let Some(i) = last {
             self.w(RDT, i as u32);
         }
+        let ahead = self.r(RDH) as usize % RING != self.rx_next;
+        self.rx_watch
+            .received(ahead, self.rx_taken, Instant::now())?;
         let count = frames.len();
         for (i, f) in frames.iter().enumerate() {
             self.dev.net_deliver(f, i + 1 != count)?;
