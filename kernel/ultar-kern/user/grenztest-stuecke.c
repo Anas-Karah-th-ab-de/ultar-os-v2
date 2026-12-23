@@ -1,8 +1,11 @@
 /* grenztest, section "stuecke" (OFFEN-PLAN K-5): memory a long-running program gives back must come back whole.
  * 1. mmap/munmap again and again leaves no page tables behind while the program lives.
  * 2. Free memory lying in pieces is used up for single pages before large blocks are broken: afterwards the
- *    kernel still finds long runs (kernel stacks of 33 pages, file buffers). */
+ *    kernel still finds long runs (kernel stacks of 33 pages, file buffers).
+ * 3. Threads on several cores map, fill, check and unmap at the same time: a page table given back is never
+ *    reached by another core, nothing of a neighbour's mapping changes. */
 #include "grenztest.h"
+#include <pthread.h>
 #include <sys/eventfd.h>
 
 #define PAGES_PER_HOLE 32
@@ -48,6 +51,38 @@ static void page_tables(void) {
     after = group_mem("/session");
     say("       (1024-mal mit mremap verschoben: session vorher %ld, jetzt %ld Bytes)\n", before, after);
     check("Stücke: mremap hinterlässt keine Seitentabellen, Inhalt stimmt", ok && after - before < 256 * 1024);
+}
+
+static volatile int threads_stop;
+static volatile long threads_rounds;
+
+static void *thread_work(void *arg) {
+    unsigned long me = (unsigned long)arg, bad = 0;
+    /* 3 MiB: always reaches into tables that the other threads fill or empty at the same time */
+    for (unsigned long r = 1; !threads_stop && !bad; r++) {
+        size_t len = (1 + (r + me) % 3) * MB;
+        unsigned long *a = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        if (a == MAP_FAILED) return (void *)1;
+        for (size_t i = 0; i < len / 8; i += 512 * 7) bad += a[i] != 0, a[i] = me << 56 ^ r << 24 ^ i;
+        for (size_t i = 0; i < len / 8; i += 512 * 7) bad += a[i] != (me << 56 ^ r << 24 ^ i);
+        bad += munmap(a, len) != 0;
+        __sync_fetch_and_add(&threads_rounds, 1);
+    }
+    return (void *)bad;
+}
+
+static void several_cores(void) {
+    pthread_t t[4];
+    int made = 0;
+    unsigned long bad = 0;
+    long before = group_mem("/session");
+    for (; made < 4; made++) if (pthread_create(&t[made], NULL, thread_work, (void *)(made + 1UL))) break;
+    nap_ms(5000);
+    threads_stop = 1;
+    for (int i = 0; i < made; i++) { void *r = (void *)1; pthread_join(t[i], &r); bad += (unsigned long)r; }
+    say("       (%ld Runden, session vorher %ld, jetzt %ld Bytes)\n", threads_rounds, before, group_mem("/session"));
+    check("Stücke: vier Fäden belegen und geben gleichzeitig zurück, jeder findet nur sein Muster", made == 4 && bad == 0 && threads_rounds > 100);
+    check("Stücke: auch danach keine Seitentabellen übrig", group_mem("/session") - before < 512 * 1024);
 }
 
 /* takes 60 % of the free memory, gives all but every 32nd page back, then takes half of the free memory as
@@ -103,5 +138,6 @@ void piece_tests(void) {
     say("== Speicher in Stücken\n");
     mkdir("/tmp", 0755);
     page_tables();
+    several_cores();
     long_runs();
 }

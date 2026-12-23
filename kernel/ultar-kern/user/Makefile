@@ -19,7 +19,7 @@ lauscher: lauscher.c
 zelltest: zelltest.c zelltest-zelle.c zelltest.h
 	gcc -O2 -Wall -Wextra -static -o $@ zelltest.c zelltest-zelle.c
 grenztest: grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest-stuecke.c grenztest.h
-	gcc -O2 -Wall -Wextra -static -o $@ grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest-stuecke.c
+	gcc -O2 -Wall -Wextra -static -pthread -o $@ grenztest.c grenztest-grenzen.c grenztest-angriff.c grenztest-stuecke.c
 # the security reviewer's attack program (its --dos modes are run by grenztest)
 ausbruch: ../../../tools/kern-test/attacks/ausbruch.c
 	gcc -O2 -static -pthread -Wno-unused-result -o $@ $<
