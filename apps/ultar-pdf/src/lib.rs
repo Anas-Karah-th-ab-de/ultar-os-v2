@@ -48,5 +48,6 @@ pub mod search;
 pub mod service;
 pub mod state;
 pub mod text;
+pub mod tiles;
 pub mod touch;
 pub mod worker;

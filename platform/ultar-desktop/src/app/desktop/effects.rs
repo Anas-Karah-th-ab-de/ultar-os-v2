@@ -11,7 +11,6 @@ use crate::ports::{DisplayPort, LauncherPort, LockPort, PortError, SettingsPort}
 const SHELL: &str = "org.ultar.shell";
 use crate::shell::{build_bar, build_popup, Effect, Outcome};
 use ultar_bus::messages::display_service::Projection;
-use ultar_bus::messages::settings::SettingValue;
 use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Request, Role, SurfaceId};
 

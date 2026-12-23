@@ -195,7 +195,9 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 
 ### Grenzen
 
-- Kein Kachel-Rendern: Bei sehr starkem Zoom wird das 4-Megapixel-Bild gedehnt.
+- Starker Zoom: ein Seitenbild hat höchstens 4 Megapixel und wird darüber gedehnt; der sichtbare Teil kommt danach
+  scharf in Kacheln von 1024 Pixeln (`tiles.rs`, höchstens 9 zugleich = 36 MB, die Mitte zuerst; seit 23.12.2026). Auf
+  einem 4K-Bildschirm reichen 9 Kacheln nicht für das ganze Fenster: der Rand bleibt gedehnt.
 - Auswahl nur innerhalb einer Seite, wortweise.
 - Bearbeiten: keine Kennwort-, Datei- und Signaturfelder, keine Listen mit Mehrfachauswahl (sie werden gezählt, aber
   nicht angeboten). Vorhandene Notizen und Markierungen lassen sich entfernen, nicht verschieben; Tinte und andere

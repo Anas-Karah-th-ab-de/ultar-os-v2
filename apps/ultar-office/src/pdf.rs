@@ -140,6 +140,44 @@ impl PdfDoc {
         Some(PageImage { w, h, rgba })
     }
 
+    /// The part `(x, y, w, h)` (pixels from the upper left, at most 4096 each way) of page `i`
+    /// drawn at `scale`: what a strong zoom shows of it.
+    pub fn render_part(
+        &self,
+        i: usize,
+        scale: f32,
+        (x, y, w, h): (u32, u32, u32, u32),
+    ) -> Option<PageImage> {
+        use hayro::kurbo::Affine;
+        use hayro::vello_cpu::{RasterizerSettings, RenderContext, Resources, TargetInit};
+        const MOST: u32 = 4096;
+        let page = self.pdf.pages().get(i)?;
+        if w == 0 || h == 0 || w > MOST || h > MOST || !(0.02..=64.0).contains(&scale) {
+            return None;
+        }
+        let mut ctx = RenderContext::new(w as u16, h as u16);
+        let place = Affine::translate((-f64::from(x), -f64::from(y)))
+            * Affine::scale(f64::from(scale))
+            * page.initial_transform(true).to_kurbo();
+        hayro::render_into(
+            page,
+            &RenderCache::new(),
+            &InterpreterSettings::default(),
+            &RenderSettings::default(),
+            &mut ctx,
+            place,
+        );
+        ctx.flush();
+        let mut pm = hayro::vello_cpu::Pixmap::new(w as u16, h as u16);
+        let settings = RasterizerSettings {
+            target_init: TargetInit::Clear(WHITE),
+            ..Default::default()
+        };
+        ctx.render_with(&mut pm, &mut Resources::default(), settings);
+        let rgba = pm.data().iter().flat_map(|p| [p.r, p.g, p.b, 255]).collect();
+        Some(PageImage { w, h, rgba })
+    }
+
     fn pixmap(page: &hayro::hayro_syntax::page::Page<'_>, scale: f32) -> hayro::vello_cpu::Pixmap {
         let cache = RenderCache::new();
         render(
