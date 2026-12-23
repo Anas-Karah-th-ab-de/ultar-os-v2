@@ -227,6 +227,7 @@ enum Kind {
     Connected(Option<Peer>),
     Listening,
     Unbound,
+    Netlink,
 }
 
 /// The type of a Unix socket (`SOCK_STREAM` unless it is a datagram or sequenced-packet pair).
@@ -245,6 +246,7 @@ fn kind_of(fd: u64) -> Option<Kind> {
         _ => None,
     })
     .flatten()
+    .or_else(|| matches!(socket(fd), Some(Socket::Queue(_))).then_some(Kind::Netlink))
 }
 
 /// `struct ucred` of `peer` as the caller sees it: the pid in the caller's pid namespace (0 if the
@@ -288,7 +290,7 @@ fn reply(val: u64, lenp: u64, data: &[u8]) -> i64 {
     }
 }
 
-/// `getsockopt` on a Unix socket: `SO_PEERCRED`, and the few integer options programs ask for.
+/// `getsockopt` on a Unix or netlink socket: `SO_PEERCRED`, and the few integer options programs ask for.
 pub fn getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     let Some(kind) = kind_of(fd) else { return -ENOTSOCK };
     if level != SOL_SOCKET {
@@ -299,6 +301,9 @@ pub fn getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
         return reply_timeval(val, lenp, ms);
     }
     let number: i32 = match (opt, &kind) {
+        // AF_NETLINK; its protocol and type are not kept
+        (39, Kind::Netlink) => 16,
+        (3 | 7 | 8 | 17 | 30 | 38, Kind::Netlink) => return -ENOPROTOOPT,
         // SO_PEERCRED
         (17, Kind::Connected(peer)) => return reply(val, lenp, &ucred(*peer)),
         (17, _) => return reply(val, lenp, &ucred(None)),

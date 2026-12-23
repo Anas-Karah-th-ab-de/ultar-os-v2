@@ -67,7 +67,13 @@ pub fn open(path: &str) -> Option<Arc<MemObj>> {
     let obj = Arc::new(match crate::fs::ext4_at(path) {
         Some((mount, rel)) => {
             let l = crate::fs::with_ext4(mount, |x| x.layout(&rel, MIN_BYTES))??;
-            MemObj::from_source(l.size, alloc::boxed::Box::new(move |first, pages| read(mount, (&l.runs, l.block), first, pages)))?
+            let size = l.size;
+            let pages_of = move |first, pages| {
+                // (all of the layout moves in: its hold lives as long as the object)
+                let l = &l;
+                read(mount, (&l.runs, l.block), first, pages)
+            };
+            MemObj::from_source(size, alloc::boxed::Box::new(pages_of))?
         }
         None if crate::fs::rw_target(path).is_some() => {
             let (mount, held) = crate::fs::held_open(path).filter(|h| h.1.size() >= MIN_BYTES)?;
