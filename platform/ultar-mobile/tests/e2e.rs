@@ -171,13 +171,16 @@ impl World {
         self.threads.push(std::thread::spawn(move || {
             let mut app = LockProgram::start(&options).unwrap();
             while !stop.load(Ordering::SeqCst) {
-                // over before the turn: then the turn has shown the open field
-                let over = app.state.wait_ms(now_ms()) == 0;
+                // over before the turn, and no new wait in it: the turn has shown the open field
+                let (over, wait) = (app.state.wait_ms(now_ms()) == 0, app.state.retry_until_ms);
                 if app.turn().is_err() {
                     break;
                 }
                 let mut s = seen.lock().unwrap();
-                s.ready = over && app.state.stage == Stage::SignIn && app.state.user.is_some();
+                s.ready = over
+                    && wait == app.state.retry_until_ms
+                    && app.state.stage == Stage::SignIn
+                    && app.state.user.is_some();
                 s.typed = app.typed();
                 s.lock = [Click::Unlock, Click::Submit]
                     .iter()
@@ -206,11 +209,28 @@ impl World {
         while !done(self) {
             assert!(
                 start.elapsed() < Duration::from_secs(20),
-                "timed out waiting for: {what}"
+                "timed out waiting for: {what}; {}",
+                self.what_is_there()
             );
             self.comp.dispatch(Some(Duration::from_millis(10))).unwrap();
         }
         self.pump(60);
+    }
+
+    /// The screen, the surfaces and the windows, for a test that waited in vain.
+    fn what_is_there(&self) -> String {
+        let windows = self.comp.state.windows.iter().map(|w| (w.state, w.visible()));
+        let seen = self.seen.lock().unwrap();
+        format!(
+            "{:?}, layers {:?}, windows {:?}, places {:?}, recents {:?}, lock {} typed {}",
+            seen.screen,
+            self.roles(),
+            windows.collect::<Vec<_>>(),
+            seen.shell,
+            seen.recents,
+            seen.lock_state,
+            seen.typed
+        )
     }
 
     fn input(&mut self, kind: InputEventKind) {
