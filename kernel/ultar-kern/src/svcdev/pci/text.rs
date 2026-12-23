@@ -18,6 +18,7 @@ pub fn text() -> alloc::string::String {
     let _ = writeln!(s, "leitungsmeldungen:{}", leitung::reports());
     let _ = writeln!(s, "zufall-von-programmen:{}", crate::zufall::VON_PROGRAMM.load(Ordering::Relaxed));
     let _ = writeln!(s, "haenger-beendet:{}", super::haenger::ended());
+    let _ = writeln!(s, "dma-fehler-beendet:{}", super::sturm::ended());
     netz::text(&mut s);
     ton::text(&mut s);
     super::kamera::text(&mut s);

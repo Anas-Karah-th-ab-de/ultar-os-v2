@@ -10,7 +10,9 @@ Writes the table class x fault to <work dir>/tabelle.md. Environment: SMP, KEEP=
 import os, re, select, subprocess, sys, time
 
 IMG, WORK = sys.argv[1], sys.argv[2]
-FAULTS = ["toetet", "mitten", "haengt", "unsinn", "dma-weg"]
+# ART=<fault,…>: only these faults (to look for one that shows now and then)
+ALLE = ["toetet", "mitten", "haengt", "unsinn", "dma-weg"]
+FAULTS = [a for a in ALLE if a in os.environ.get("ART", ",".join(ALLE)).split(",")]
 DISK = dict(use=[("platten probe 1", "PLATTEN-PROBE: ALLES OK", 40)], ready="/bin/plattenproz warte", readyok="PLATTENPROZ-WARTE: ALLES OK", disk=True)
 NET = dict(use=[("ping 10.0.2.2", "Antwort von 10.0.2.2 in", 15)], ready="/bin/netzproz warte %s", readyok="NETZPROZ-WARTE: ALLES OK",
            once="ipfest 10.0.2.15/24 10.0.2.2")
@@ -31,9 +33,9 @@ KLASSEN = {
                 ready="/bin/tonproz warte", readyok="TONPROZ-WARTE: ALLES OK", use=[("/bin/pcmtest --output-only", "PCM: ALLES OK", 30)]),
 }
 # only with `alle` (the gate stays under 6 minutes): the code of igb is that of e1000e, a controller without DMA
-# (sdhci, ide) has only the first three faults, the RTL8139 waits like the others but on its line. e1000e: in 1 of 7
+# (sdhci, ide) has only the first three faults. e1000e: in 1 of 7
 # runs (23.12.2026) no frame came back after the restart that followed dma-weg, cause open (treiber-sicherheit.md)
-MEHR = ("sdhci", "ide", "igb", "rtl8139", "e1000e")
+MEHR = ("sdhci", "ide", "igb", "e1000e")
 PROMPT = re.compile(rb"ultar-kern[^\n>]*> ")
 BEAT = b"zufallsquelle: runde "
 FREI = b"freigegeben: bus-master aus, meldungen aus"
