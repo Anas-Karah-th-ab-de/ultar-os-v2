@@ -30,7 +30,8 @@ enum Needs {
 fn needs(tool: &str) -> Needs {
     match tool {
         "office_tools" | "office_read" | "office_change" => Needs::App(&[office::APP]),
-        "file_open" | "file_read" => Needs::App(&[PDF, SHEET, DOC]),
+        "file_open" => Needs::App(&[PDF, SHEET, DOC, office::APP]),
+        "file_read" => Needs::App(&[PDF, SHEET, DOC]),
         "file_search" => Needs::App(&[PDF]),
         "sheet_write" | "sheet_add" => Needs::App(&[SHEET]),
         "doc_insert" | "doc_replace" => Needs::App(&[DOC]),

@@ -2,7 +2,7 @@
 
 Stand: 05.12.2026 · geprüft gegen `main` 4eee87dd · Art: Regel · Gilt: ja
 
-Wortlaut unverändert. Geprüft am 05.12.2026: `platform/app-api`, `docs/adr/` und `tests/shots/` gibt es unter diesen
+Wortlaut unverändert bis auf §9 (Weg der Aktionen über den Bus, 23.12.2026). Geprüft am 05.12.2026: `platform/app-api`, `docs/adr/` und `tests/shots/` gibt es unter diesen
 Namen im Repository nicht; Entscheidungen liegen in `docs/architecture/` und
 `docs/ARCHITECTURE-DECISION-SECURITY.md`. Verweise der Form `claude/…` meinen die Projektablage des Inhabers.
 
@@ -191,6 +191,10 @@ cpu         = "foreground"            # foreground | background | frozen-when-hi
 ## 9. Schnittstelle zum Agenten/Helfer
 
 - Jede App, die der Agent bedienen darf, meldet ihre **Aktionen** (aus `action.rs`) mit Name, Parametern und arabischer/englischer Beschreibung über den Bus an.
+- Weg (seit 23.12.2026, OFFEN-PLAN 5.11): die App bietet ihre Aktionen als Dienst aus ihrer eigenen Zelle an (`[service]` mit
+  `start = "on-call"`), lesende und schreibende als **getrennte Methoden**, damit die Bus-Regel sie trennen kann; nur
+  `system.agentd` darf rufen. Muster: `ultar_bus::messages::doc_actions` mit `ultar_bus::doc_service` (pdf, sheet, doc).
+  Schreibende Aktionen sind im Helfer gefährliche Werkzeuge: der Systemdialog nennt Dokument und Änderung.
 - Drei Stufen: **frei** (öffnen, anzeigen, suchen) · **bestätigen** (senden, anrufen, löschen, kaufen, Einstellungen ändern) · **nie** (Kennwörter, Schlüssel, Zahlungsdaten).
 - Der Agent bekommt nur, was die App über die Aktion herausgibt – keinen Zugriff auf `app:data`.
 - Jede vom Agenten ausgelöste Aktion ist für den Nutzer sichtbar (Hinweis + Verlauf).
