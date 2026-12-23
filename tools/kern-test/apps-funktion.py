@@ -621,6 +621,9 @@ def again(m):
     latin(m)
     if not any("light" in x for x in m.sh(f"grep -r 'appearance.theme' {WORK}/data/settings")):
         raise Fehler("the setting is gone")
+    m.wait("a file an older version closed is not opened for the files group: "
+           + str(m.sh(f"ls -ln {AREAS}/documents/bestand.txt")),
+           lambda: (m.sh(f"ls -ln {AREAS}/documents/bestand.txt") or [""])[0].split()[:4:3] == ["-rw-rw----", "836"])
     m.start("editor", "files://documents/notiz.txt")
     m.says("neustart-editor", [MARK.split()[1] + " plus"])
     m.stop("editor")
@@ -630,7 +633,7 @@ def again(m):
     if sum(middle) < 450:
         raise Fehler(f"Settings is not drawn light after the restart ({middle.hex()})")
     m.stop("settings")
-    return "the document and the light theme are there after the restart"
+    return "the document and the light theme are there; a file an older version closed is open for the files group"
 
 
 # ---- the test server on this computer ----------------------------------------------------------------------------
@@ -720,6 +723,10 @@ def main():
             for app in ids:
                 step(m, "speicher", app, lambda: rest(m, app))
             verdict(m, "speicher", "alle", lambda: leak(m, ids))
+
+        # a file as an app left it before 23.12.2026: its own group, closed for the others (part neustart)
+        m.must(f"sh cd {AREAS}/documents && echo n > bestand.txt && chown 20004:20004 bestand.txt "
+               "&& chmod 600 bestand.txt; sync")
 
     if set(parts) & {"funktion", "kaputt", "voll", "absturz", "speicher"}:
         machine("funktion", WORK, "/apptest", first)
