@@ -447,7 +447,7 @@ impl Daemon {
             self.log_health("devd.health_suspect", address);
         }
         for report in &result.changed {
-            self.log_health("devd.health_lost", &report.device);
+            self.log_health("devd.health_lost", &report.address);
         }
         result.next()
     }
