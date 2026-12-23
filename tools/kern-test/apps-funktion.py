@@ -46,6 +46,7 @@ PROMPT = rb"ultar-kern[^\n>]*> "
 WORK = "/data/at"
 AREAS = WORK + "/data/areas"
 DANGER = vmin._dark("danger")[0]
+PROTECTED = vmin._dark("protected")[0]
 MARK = "Ultar 4711"  # what the test writes
 ONLY = os.environ.get("APPS_ONLY", "").split()
 
@@ -190,6 +191,15 @@ class Machine(vmin.Vm):
         rows = [(x, y) for x, y in rows if y > low - 40]
         xs, ys = [x for x, _ in rows], [y for _, y in rows]
         self.click((min(xs) + max(xs)) // 2, (min(ys) + max(ys)) // 2)
+
+    def scroll(self, notches):
+        """The wheel, over the middle of the screen."""
+        self.move(self.size[0] * 2 // 3, self.size[1] // 2)
+        for _ in range(notches):
+            for down in (True, False):
+                self.events([{"type": "btn", "data": {"down": down, "button": "wheel-down"}}])
+            self.pump(0.1)
+        self.pump(0.5)
 
     # the apps
     def start(self, app, uri=""):
@@ -467,9 +477,22 @@ def pickers(m):
                 "&& echo ${p#/proc/}; done")
 
 
+def framed(m, name):
+    """The window has the compositor's security frame: long lines of the protected colour (tesseract does not read
+    the header's words in it)."""
+    s = m.shot(name)
+    lines = 0
+    for y in range(s.h):
+        row = s.px[y * s.w * 3:(y + 1) * s.w * 3]
+        if sum(all(abs(row[x * 3 + k] - PROTECTED[k]) <= 8 for k in range(3)) for x in range(0, s.w, 4)) > 60:
+            lines += 1
+    return lines >= 2
+
+
 def picker(m, name, words):
-    # the compositor's own header: the window is the system's choice for the app that asked (9.2b)
-    m.says(name, ["Ultar asks", *words], 20)
+    m.says(name, words, 20)
+    # the window is the system's choice for the app that asked, no app can draw this (9.2b)
+    m.wait("the picker has no security frame", lambda: framed(m, name), 5)
     m.pump(0.5)
 
 
@@ -499,6 +522,8 @@ def save_as(m, name, file):
 
 
 def pick_editor(m):
+    if framed(m, "auswahl-ohne"):
+        raise Fehler("a security frame without a picker")
     doc = f"{AREAS}/documents"
     m.must(f"sh cd {doc} && printf 'gewaehlt 4711' > auswahl.txt && chown 805:836 auswahl.txt && chmod 660 auswahl.txt")
     m.start("editor")
@@ -562,6 +587,10 @@ def pick_setting(m):
     doc = f"{AREAS}/documents"
     m.must(f"sh mkdir -p {doc}/modelle && chown 805:836 {doc}/modelle && chmod 770 {doc}/modelle")
     m.start("settings", "settings://assistant")
+    for _ in range(40):  # the row is far down the page
+        if "location" in m.read("auswahl-ort"):
+            break
+        m.scroll(3)
     m.says("auswahl-ort", ["Model location"], 15)
     m.click_word("auswahl-ort", "Choose…", beside="location")
     picker(m, "auswahl-ordner", ["Choose the folder"])
