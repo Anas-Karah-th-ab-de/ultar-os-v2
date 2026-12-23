@@ -94,7 +94,7 @@ fn say_detail(lang: Lang, msg: Msg, detail: &dyn std::fmt::Display) {
 }
 
 fn usage_error(lang: Lang, error: ArgError) -> ExitCode {
-    say(text(
+    say(&text(
         lang,
         match error {
             ArgError::NoPolicy => Msg::PolicyRequired,
@@ -119,7 +119,7 @@ fn start_runtime(args: &DaemonArgs, lang: Lang) -> Result<Runtime, ExitCode> {
     Runtime::start(spec).map_err(|error| {
         match error {
             StartError::Hardening(HardeningError::RunningAsRoot) => {
-                say(text(lang, Msg::RootRefused))
+                say(&text(lang, Msg::RootRefused))
             }
             other => say_detail(lang, Msg::HardeningFailed, &other),
         }
@@ -193,7 +193,7 @@ fn load(args: &DaemonArgs, lang: Lang, runtime: &Runtime) -> Option<Loaded> {
     let map = match &args.uid_map {
         Some(path) if args.listeners.iter().any(|l| l.name.is_none() && !l.output) => {
             if !peercred::probe() {
-                say(text(lang, Msg::CredentialsUnsupported));
+                say(&text(lang, Msg::CredentialsUnsupported));
                 return None;
             }
             match UidMap::load(path) {
@@ -237,7 +237,7 @@ fn open_storage(args: &DaemonArgs, lang: Lang) -> (Box<dyn Storage>, bool) {
     match DirStorage::open(&args.dir) {
         Ok(storage) => (Box::new(storage), true),
         Err(_) => {
-            say(text(lang, Msg::DirectoryUnusable));
+            say(&text(lang, Msg::DirectoryUnusable));
             (Box::new(MemStorage::with_capacity(0)), false)
         }
     }
@@ -457,7 +457,7 @@ fn run(args: DaemonArgs, lang: Lang, runtime: &Runtime) -> i32 {
         let _ = thread.join();
     }
     running.stop();
-    say(text(lang, Msg::Stopped));
+    say(&text(lang, Msg::Stopped));
     exit::OK
 }
 

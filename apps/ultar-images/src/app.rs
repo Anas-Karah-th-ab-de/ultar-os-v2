@@ -2,18 +2,20 @@
 //! and the commands; the picture; on a phone the zoom commands in a second bar below it.
 //! The picture is read and decoded on its own thread; the window stays usable meanwhile.
 
-use crate::decode::{self, Picture};
+use crate::decode::{self, Film, Picture};
 use crate::place::{self, Place, ReadError};
 use crate::text::Reader;
 use crate::view::{self, View, Zoom};
 use std::path::PathBuf;
 use std::sync::mpsc::{channel, Receiver, TryRecvError};
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 use ultar_ui::canvas::Canvas;
 use ultar_ui::event::{Action, ActionKind, Event, Key, PointerButton};
 use ultar_ui::icon::IconId;
 use ultar_ui::layout::{CrossAlign, Flex, Sizing};
 use ultar_ui::tokens::ColorRole;
+use ultar_ui::touch::{Gesture, Touches};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{EmptyState, Label, PixelArea};
 use ultar_ui::Point;
@@ -79,7 +81,25 @@ impl Command {
     }
 }
 
-type Loaded = (u64, Result<Picture, ReadError>);
+type Loaded = (u64, Result<Read, ReadError>);
+
+/// A picture file read: its (first) picture, and the animation if it is one.
+pub struct Read {
+    /// The picture.
+    pub picture: Picture,
+    /// Its animation.
+    pub film: Option<Film>,
+}
+
+/// The animation that plays.
+struct Playing {
+    film: Film,
+    /// The picture shown, and until when.
+    at: usize,
+    until: Instant,
+    /// Rounds that are left (`None`: no end).
+    left: Option<u32>,
+}
 
 /// A window narrower than this cannot hold every command in one bar: it gets the phone's
 /// two bars below the picture.
@@ -97,6 +117,11 @@ pub struct ImagesApp {
     pub(crate) buttons: Vec<(NodeId, Command)>,
     pub(crate) picture: Option<NodeId>,
     pub(crate) drag: Option<Point>,
+    playing: Option<Playing>,
+    /// The fingers on the picture, and the zoom when the second one came down.
+    touches: Touches,
+    /// The zoom when the pinch began and the picture's point between the fingers.
+    pinch: Option<(f32, (f32, f32))>,
     load: Option<Receiver<Loaded>>,
     pub(crate) serial: u64,
     /// The picture area's size in pixels at the last painting (the zoom shown in the bar).
@@ -109,10 +134,13 @@ pub struct ImagesApp {
 
 /// Reads and decodes the picture at `place` (every name opened from its folder, no link
 /// followed).
-pub fn read(areas: &std::path::Path, place: &Place) -> Result<Picture, ReadError> {
+pub fn read(areas: &std::path::Path, place: &Place) -> Result<Read, ReadError> {
     let folder = place::open_folder(areas, &place.folder)?;
     let file = place::open_file(&folder, &place.name)?;
-    decode::decode(&decode::read_file(file)?)
+    let bytes = decode::read_file(file)?;
+    let picture = decode::decode(&bytes)?;
+    let film = decode::film(&bytes);
+    Ok(Read { picture, film })
 }
 
 impl ImagesApp {
@@ -144,6 +172,9 @@ impl ImagesApp {
             buttons: Vec::new(),
             picture: None,
             drag: None,
+            playing: None,
+            touches: Touches::default(),
+            pinch: None,
             load: None,
             serial: 0,
             area_seen: None,
@@ -209,6 +240,7 @@ impl ImagesApp {
         self.text.reset();
         self.serial += 1;
         self.shown = Shown::Loading;
+        self.playing = None;
         self.drag = None;
         if self.inline_work {
             let result = read(&self.areas, &place);
@@ -230,9 +262,18 @@ impl ImagesApp {
             return;
         }
         self.shown = match result {
-            Ok(picture) => {
+            Ok(Read { picture, film }) => {
                 self.view = View::of((picture.width, picture.height));
-                Shown::Picture(Arc::new(picture))
+                let start = |film: Film| Playing {
+                    at: 0,
+                    until: Instant::now() + film.frames[0].1,
+                    left: film.times,
+                    film,
+                };
+                let first = film.as_ref().map(|f| f.frames[0].0.clone());
+                // "less motion": an animation stands still
+                self.playing = film.filter(|_| !self.ui.reduce_motion()).map(start);
+                Shown::Picture(first.unwrap_or_else(|| Arc::new(picture)))
             }
             Err(e) => Shown::Failed(e),
         };
@@ -242,6 +283,10 @@ impl ImagesApp {
     pub fn poll(&mut self) -> Result<bool, UiError> {
         if self.poll_text() {
             self.rebuild()?;
+            return Ok(true);
+        }
+        if self.play(Instant::now()) {
+            self.redraw()?;
             return Ok(true);
         }
         let Some(rx) = self.load.take() else {
@@ -261,6 +306,108 @@ impl ImagesApp {
                 self.shown = Shown::Failed(ReadError::Damaged);
                 self.rebuild()?;
                 Ok(true)
+            }
+        }
+    }
+
+    /// Moves an animation on to the picture of the moment `now`; `true` when another one is
+    /// shown. While the text of the picture is read or marked it stands still.
+    pub fn play(&mut self, now: Instant) -> bool {
+        if self.text.busy() {
+            return false;
+        }
+        let Some(p) = &mut self.playing else {
+            return false;
+        };
+        let before = p.at;
+        while now >= p.until {
+            if p.at + 1 == p.film.frames.len() {
+                if let Some(left) = &mut p.left {
+                    *left = left.saturating_sub(1);
+                    if *left == 0 {
+                        // the last picture stays
+                        break;
+                    }
+                }
+                p.at = 0;
+            } else {
+                p.at += 1;
+            }
+            let shown_for = p.film.frames[p.at].1;
+            // after a pause (window hidden, a slow machine) it goes on, it does not race
+            p.until = (p.until + shown_for).max(now);
+            if p.until == now {
+                p.until += shown_for;
+                break;
+            }
+        }
+        if p.at != before {
+            self.shown = Shown::Picture(p.film.frames[p.at].0.clone());
+        }
+        p.at != before
+    }
+
+    /// How long the window may wait before it asks again: until the next picture of an
+    /// animation, at most `most`.
+    pub fn wait(&self, most: Duration) -> Duration {
+        let next = self.playing.as_ref().filter(|p| p.left != Some(0));
+        next.map_or(most, |p| {
+            let left = p.until.saturating_duration_since(Instant::now());
+            left.clamp(Duration::from_millis(5), most)
+        })
+    }
+
+    /// A touch on the picture: one finger moves it, two zoom it around the point between them.
+    pub fn touch(&mut self, event: Event) -> Result<(), UiError> {
+        if let Event::TouchDown { pos, .. } = event {
+            let r = self.rect();
+            let inside = r.is_some_and(|r| {
+                pos.x >= r.0 && pos.y >= r.1 && pos.x < r.0 + r.2 && pos.y < r.1 + r.3
+            });
+            if !inside {
+                return Ok(());
+            }
+            self.text.pressed = Some(pos);
+        }
+        let single = self.pinch.is_none();
+        let Some(gesture) = self.touches.handle(&event) else {
+            return match event {
+                // a tap on a line of text copies it, as a click does
+                Event::TouchUp { pos, .. } if single => self.text_click(pos),
+                _ => Ok(()),
+            };
+        };
+        let (Some(size), Some(area), Some(rect)) = (self.size(), self.area(), self.rect()) else {
+            return Ok(());
+        };
+        let s = self.ui.env().scale;
+        match gesture {
+            Gesture::Pan { dx, dy } => {
+                self.view.move_by(dx * s, dy * s, size, area);
+                self.redraw()
+            }
+            Gesture::PinchStart => {
+                // the finger that moved the picture is part of the pinch now
+                (self.drag, self.text.pressed) = (None, None);
+                let at = self.touches.middle().unwrap_or_default();
+                let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
+                let point = self.view.under(size, area, at);
+                self.pinch = Some((self.view.scale(size, area), point));
+                Ok(())
+            }
+            Gesture::PinchMove { start, dist } => {
+                let (Some((zoom, point)), Some(at)) = (self.pinch, self.touches.middle()) else {
+                    return Ok(());
+                };
+                let at = ((at.x - rect.0) * s, (at.y - rect.1) * s);
+                let factor = zoom * dist / start.max(1.0);
+                self.view.zoom_at(factor, point, at, size, area);
+                self.redraw()
+            }
+            Gesture::PinchEnd => {
+                self.pinch = None;
+                // the bar names the zoom
+                self.rebuild()
             }
         }
     }

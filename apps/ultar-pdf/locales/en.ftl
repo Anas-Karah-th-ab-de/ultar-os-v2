@@ -61,6 +61,7 @@ pdf.edit.cancel = Cancel
 pdf.edit.add = Add
 pdf.edit.apply = Apply
 pdf.edit.close = Close
+pdf.edit.remove = Delete
 pdf.edit.drop = Don't save
 pdf.edit.field = Fill in field
 pdf.edit.field_text = Content

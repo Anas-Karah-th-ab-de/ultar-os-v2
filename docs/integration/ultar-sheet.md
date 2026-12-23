@@ -1,6 +1,6 @@
 # ultar-sheet – die Tabellenkalkulation
 
-Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (Kursiv, Lesen im Hintergrund, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -104,7 +104,7 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
 
 ### Grenzen
 
-- **Kursiv** wird gespeichert und in xlsx geschrieben, aber nicht gezeichnet (keine kursive Schrift).
+- **Kursiv** wird schräg gezeichnet (die Schriften haben keinen kursiven Schnitt; `Painter::text_slanted`).
 - **Rückgängig** deckt Zellen, Formate, Zeilen/Spalten, Sortieren, Blätter sowie Spaltenbreite,
    Zeilenhöhe, Fixierung und RTL-Umschaltung ab; ein ganzes Ziehen an einer Spalten- oder
    Zeilenkante ist ein Schritt.
@@ -115,7 +115,8 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
 - Die xlsx-Prüfdateien sind `openpyxl-sample.xlsx` (Fremdschreiber) und `excel-like.xlsx` (von Hand
    nach Excel-Aufbau gebaut, `gen_fixtures.py`); keine mit echtem Excel/LibreOffice gespeicherte Datei.
 - Leistung nur im Debug-Build gemessen (Kopfzeile des Tests), kein Lauf auf echtem Gerät.
-- Eine gewählte Arbeitsmappe wird im Faden des Fensters gelesen (eine URI im Hintergrund).
+- Jede Arbeitsmappe wird in einem eigenen Faden gelesen, auch die aus der Systemauswahl (`take_picked`).
+- `HEUTE()` und `JETZT()` rechnen in der Zeitzone der Person (`ULTAR_ZONE` vom Starter), gelesen beim Start.
 
 ## Prüfung
 
@@ -148,6 +149,11 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
 Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-Tests in `src/helper.rs` (lesen schreibt nichts, schreiben, Ablehnung ohne Schreiben, fremde Änderung bleibt stehen, Manifest gleich Vertrag);
 `ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
 dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
+
+23.12.2026 (Zweig `offen/prod-apps2`, Linux): `tests/window.rs` `italic_cells_are_drawn_slanted`,
+`tests/pick.rs` (Lesen im Hintergrund), `ultar-office` `xlsx_fixtures.rs`
+`a_file_saved_by_libreoffice_is_read_and_written_again` (eine von LibreOffice 24.2 gespeicherte Mappe). Mit Excel selbst
+ist nichts geprüft.
 
 ## Offen
 

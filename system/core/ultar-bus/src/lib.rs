@@ -82,6 +82,8 @@ pub use broker::{
     Broker, BrokerBuilder, BrokerConfig, BrokerEvent, BrokerObserver, BrokerStats, Needs,
     Operation, SocketAccess,
 };
+/// The catalogs, for the parts of the operator lines ([`msg::operator_text`]).
+pub use ultar_i18n as i18n;
 pub use client::{
     Client, ClientOptions, IncomingRequest, Kept, RawEvent, ServiceEndpoint, Subscription,
     TypedSubscription,

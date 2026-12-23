@@ -1,6 +1,7 @@
 //! The browser's state without any drawing: tabs, history, downloads, site permissions,
 //! settings and the file format they are kept in.
 
+pub mod bookmarks;
 pub mod downloads;
 pub mod history;
 pub mod permissions;

@@ -1,12 +1,14 @@
-//! Pictures of a document: PNG decoding to the pixel order of the canvas and a small cache.
-//! Other picture formats (JPEG, GIF) are kept in the file and saved again unchanged but shown
-//! as a frame with their name.
+//! Pictures of a document: PNG and JPEG decoding to the pixel order of the canvas and a small
+//! cache. Other picture formats (GIF, WMF) are kept in the file and saved again unchanged but
+//! shown as a frame with their name.
 
 use std::collections::HashMap;
 use std::rc::Rc;
 
 /// Most pixels a picture may have (guards memory).
 const MAX_PIXELS: u64 = 40_000_000;
+/// Widest a photo is kept for the screen; the file keeps it whole.
+const MAX_SHOWN: usize = 2400;
 
 /// A decoded picture: BGRX pixels over a white ground.
 pub struct Decoded {
@@ -98,6 +100,45 @@ pub fn decode_png(bytes: &[u8]) -> Option<Decoded> {
     })
 }
 
+/// Decodes a JPEG into BGRX, every nth pixel of one wider than [`MAX_SHOWN`].
+pub fn decode_jpeg(bytes: &[u8]) -> Option<Decoded> {
+    use zune_jpeg::zune_core::{bytestream::ZCursor, colorspace::ColorSpace, options};
+    let (w, h) = jpeg_size(bytes)?;
+    if u64::from(w) * u64::from(h) > MAX_PIXELS {
+        return None;
+    }
+    let options = options::DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::RGB);
+    let mut d = zune_jpeg::JpegDecoder::new_with_options(ZCursor::new(bytes), options);
+    let rgb = d.decode().ok()?;
+    let (w, h) = d.dimensions()?;
+    if w == 0 || h == 0 || rgb.len() != w * h * 3 {
+        return None;
+    }
+    let step = w.div_ceil(MAX_SHOWN);
+    let (out_w, out_h) = ((w / step).max(1), (h / step).max(1));
+    let mut xrgb = Vec::with_capacity(out_w * out_h * 4);
+    for y in 0..out_h {
+        for x in 0..out_w {
+            let p = rgb.get((y * step * w + x * step) * 3..)?;
+            xrgb.extend_from_slice(&[*p.get(2)?, *p.get(1)?, *p.first()?, 255]);
+        }
+    }
+    Some(Decoded {
+        w: u32::try_from(out_w).ok()?,
+        h: u32::try_from(out_h).ok()?,
+        xrgb,
+    })
+}
+
+/// A picture the window can show.
+fn decode(bytes: &[u8]) -> Option<Decoded> {
+    if is_jpeg(bytes) {
+        decode_jpeg(bytes)
+    } else {
+        decode_png(bytes)
+    }
+}
+
 /// Decoded pictures by the identity of their bytes (address and length: the bytes live in
 /// the document and do not move while it is open).
 #[derive(Default)]
@@ -113,7 +154,7 @@ impl PictureCache {
         }
         self.map
             .entry(key)
-            .or_insert_with(|| decode_png(bytes).map(Rc::new))
+            .or_insert_with(|| decode(bytes).map(Rc::new))
             .clone()
     }
 }
@@ -150,5 +191,24 @@ mod tests {
         );
         assert!(decode_png(b"not a png").is_none());
         assert!(PictureCache::default().get(&bytes).is_some());
+    }
+
+    #[test]
+    fn a_photo_is_shown_and_a_wide_one_smaller() {
+        for (w, h, shown) in [(40u16, 20u16, (40, 20)), (5000, 10, (1666, 3))] {
+            let red = [200u8, 30, 20].repeat(usize::from(w) * usize::from(h));
+            let mut jpeg = Vec::new();
+            jpeg_encoder::Encoder::new(&mut jpeg, 95)
+                .encode(&red, w, h, jpeg_encoder::ColorType::Rgb)
+                .expect("encodes");
+            let d = PictureCache::default().get(&jpeg).expect("decodes");
+            assert_eq!((d.w, d.h), shown);
+            let p = &d.xrgb[..4];
+            let near = |a: u8, b: u8| a.abs_diff(b) < 8;
+            assert!(near(p[0], 20) && near(p[1], 30) && near(p[2], 200), "{p:?}");
+            // cut in the middle: a frame or what is there, never a panic
+            let _ = decode_jpeg(&jpeg[..jpeg.len() / 2]);
+            assert!(decode_jpeg(&jpeg[..30]).is_none());
+        }
     }
 }

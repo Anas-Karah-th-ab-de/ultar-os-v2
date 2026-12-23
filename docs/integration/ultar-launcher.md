@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -173,7 +173,10 @@ a stage 1 that ends without a word is a lost helper, `Setup(117)`).
 App environment (nothing else of the launcher's): `PATH=/usr/bin:/bin`, `HOME=/data`, `TMPDIR=/tmp`,
 `ULTAR_APP_ID`, `ULTAR_APP_DEVICE_ID` (its per-app id from the installation secret, `src/ident.rs`,
 docs/DEVICE-IDENTITY.md §12; left out without a usable secret) and `ULTAR_ACTIVATION_TOKEN` (window role,
-first start only).
+first start only); the person's look (`src/look.rs`): `ULTAR_LANG` (`ar`, `en` or the tag of a language pack),
+`ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE`, `ULTAR_DATE_ORDER`, `ULTAR_ZONE` (`datetime.timezone.name`, e.g.
+`Europe/Berlin`; read by `ultar_i18n::tz::session_offset`; never `TZ`, so a program that must hide its zone still
+does) and `ULTAR_THEME_PACK`. They are those of the moment the app starts.
 
 Platform (detected at start by `--probe`, never assumed; record `launcher.platform`): `ids` (root on Linux,
 `set_id` on Ultar), `cell`, `net`, `groups`, file binds, Ultar rights. A missing `ids|cell|groups|net` refuses

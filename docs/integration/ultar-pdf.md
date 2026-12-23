@@ -1,6 +1,6 @@
 # ultar-pdf – der PDF-Leser
 
-Stand: 23.12.2026 (OFFEN-PLAN 5.3c: Suche in allen Dokumenten; 5.11: Dienst in der Zelle unter dem echten Starter, QEMU; Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (Optionsfelder, Listen, Entfernen, 11.3; Zweig `offen/prod-apps2`, Linux) · 23.12.2026 (OFFEN-PLAN 5.3c: Suche in allen Dokumenten; 5.11: Dienst in der Zelle unter dem echten Starter, QEMU; Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 10.12.2026 · geprüft gegen `main` e65fb01f mit Zweig `claude/project-thread-6cyy4s` (Bearbeiten, Nachtmodus, digitale Signatur, Drucken) · Beleg: Linux (Unit-, Ablauf-, Klick-, Bearbeitungs-, Druck-, Fenster- und Zeittests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -147,6 +147,10 @@ ausgelieferten Zelle keinen Bus (am Code gelesen, nicht am Gerät nachgestellt).
 | Unterschreiben | „Unterschreiben“, mit Zeiger oder Finger zeichnen (bis 64 Striche, 4096 Punkte), „Fertig“ | Anmerkung `/Ink` je Seite, runde Strichenden; „Verwerfen“ nimmt die Striche zurück |
 | Textfeld | Klick oder Tippen auf das Feld, Wert eingeben (`/MaxLen` oder 500 Zeichen) | `/V` am Feld (oder an seinem Elternfeld) und ein neues Erscheinungsbild |
 | Kontrollkästchen | Klick oder Tippen | `/V` und `/AS` (An-Zustand aus `/AP /N`) |
+| Optionsfeld | Klick oder Tippen | `/AS` an jedem Knopf der Gruppe, `/V` an der Gruppe |
+| Auswahlliste, Kombinationsfeld | Klick oder Tippen, im Fenster wählen, „Übernehmen“ | `/V` mit dem Wert der Option (nicht ihrer Beschriftung), neues Erscheinungsbild, alter Index `/I` entfällt |
+| Notiz löschen | Notiz anklicken, „Löschen“ | der Eintrag und sein Aufklappfenster verschwinden aus `/Annots`; gesperrte Notizen bleiben |
+| Markierung entfernen | markierten Text auswählen, wieder „Markieren“ | der Eintrag verschwindet aus `/Annots` |
 | Digital signieren | „Digital signieren“ (nur mit Bus), dann Ja im Systemdialog | unsichtbares Signaturfeld auf der gezeigten Seite, `/Sig` mit `/SubFilter /ETSI.CAdES.detached`, `/ByteRange` über die ganze Datei, CMS-Signatur (ECDSA P-256) in `/Contents` |
 
 Entscheidungen (selbst getroffen nach Sicherheit und Leistung, Auftrag des Inhabers vom 10.12.2026):
@@ -196,12 +200,15 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
 
 ### Grenzen
 
-- Kein Kachel-Rendern: Bei sehr starkem Zoom wird das 4-Megapixel-Bild gedehnt.
+- Starker Zoom: ein Seitenbild hat höchstens 4 Megapixel und wird darüber gedehnt; der sichtbare Teil kommt danach
+  scharf in Kacheln von 1024 Pixeln (`tiles.rs`, höchstens 9 zugleich = 36 MB, die Mitte zuerst; seit 23.12.2026). Auf
+  einem 4K-Bildschirm reichen 9 Kacheln nicht für das ganze Fenster: der Rand bleibt gedehnt.
 - Auswahl nur innerhalb einer Seite, wortweise.
-- Bearbeiten: nur Textfelder (nicht Kennwort, nicht Datei) und Kontrollkästchen; Options-, Auswahl- und
-  Signaturfelder werden gezählt, aber nicht angeboten. Vorhandene Anmerkungen lassen sich nicht löschen
-  oder verschieben (Rückgängig nur für eigene, noch nicht gespeicherte Änderungen). Höchstens 2000
-  Felder und Notizen je Dokument werden gelesen.
+- Bearbeiten: keine Kennwort-, Datei- und Signaturfelder, keine Listen mit Mehrfachauswahl (sie werden gezählt, aber
+  nicht angeboten). Vorhandene Notizen und Markierungen lassen sich entfernen, nicht verschieben; Tinte und andere
+  Anmerkungen bleiben. Entferntes ist nicht mehr zu sehen, steht aber weiter in der früheren Fassung in der Datei
+  (nur Anhängen, siehe oben) – das Entfernen ist kein Schwärzen. Höchstens 2000 Felder, Notizen und Markierungen je
+  Dokument werden gelesen.
 - Drucken: kein Seitenbereich, kein beidseitiger Druck, keine Papierwahl (OFFEN-PLAN 11.20).
 - Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
   umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
@@ -249,6 +256,11 @@ Nicht gelaufen: am Gerät oder auf dem Ultar-Kern (kein Beleg in `docs/STAND.md`
 Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-Tests in `src/helper.rs` (Seitenspanne, Manifest gleich Vertrag);
 `ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
 dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
+
+23.12.2026 (Zweig `offen/prod-apps2`, Linux, server1): `ultar-office` `pdfedit` (`a_radio_group_keeps_one_button_and_a_list_one_of_its_options`,
+`a_note_and_a_highlight_are_taken_off_the_page_again`, `a_signature_joins_a_form_whose_field_list_is_an_object_of_its_own`),
+`tests/edit.rs` (dasselbe mit Klicks). Behoben: Dateien, deren `/Annots` oder `/Fields` ein eigenes Objekt ist (so schreiben
+es viele Programme), ließen sich nicht ändern oder signieren („Aufbau nicht lesbar“).
 
 ## Offen
 

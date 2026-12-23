@@ -77,3 +77,43 @@ fn scrolling_stays_in_the_text_and_reveals() {
 fn control_characters_keep_their_byte_length() {
     assert_eq!(shown_text("a\tb").len(), 3);
 }
+
+struct Coloured(Vec<String>, Vec<(usize, usize, ColorRole)>);
+
+impl Source for Coloured {
+    fn lines(&self) -> usize {
+        self.0.len()
+    }
+    fn line(&self, i: usize) -> &str {
+        &self.0[i]
+    }
+    fn colors(&self, _: usize) -> Vec<(usize, usize, ColorRole)> {
+        self.1.clone()
+    }
+}
+
+#[test]
+fn a_piece_is_drawn_in_its_colour_and_the_letters_keep_their_places() {
+    let mut v = view(Lang::En);
+    let text = lines(&["let سلام = 1"]);
+    let marks = Marks::default();
+    let plain = v.render(300, 40, &text, &marks).unwrap();
+    // a change of colour in the middle of a joined Arabic word
+    let pieces = vec![(0, 3, ColorRole::Danger), (4, 8, ColorRole::Success)];
+    let c = Coloured(text, pieces);
+    let coloured = v.render(300, 40, &c, &marks).unwrap();
+    let ground = v.ground();
+    let mut seen = [false; 2];
+    for y in 0..40 {
+        for x in 0..300 {
+            let (a, b) = (plain.pixel(x, y), coloured.pixel(x, y));
+            assert_eq!(a == Some(ground), b == Some(ground), "ink moved at {x},{y}");
+            // thin letters: the ink is mixed with the ground, its hue tells the role
+            let Some(c) = b else { continue };
+            let (r, g) = (i16::from(c.r), i16::from(c.g));
+            seen[0] |= r > g + 20;
+            seen[1] |= g > r + 20;
+        }
+    }
+    assert_eq!(seen, [true, true], "both colours are drawn");
+}

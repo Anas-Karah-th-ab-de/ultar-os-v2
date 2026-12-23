@@ -211,3 +211,38 @@ fn the_states_differ_from_each_other_on_screen() {
     let (i1, i2) = (shot(&mut none), shot(&mut bad));
     assert_ne!(i1.rgba, i2.rgba, "no-file and damaged look the same");
 }
+
+/// At a strong zoom the page's picture is stretched; the part in the window is drawn again
+/// in tiles, so a thin line has hard edges – in every turn of the page.
+#[test]
+fn a_strong_zoom_is_sharp_in_the_window() {
+    let a = areas("sharp", &["mixed.pdf"]);
+    let mut app = reader(Some(DOC), &a, Lang::En, ThemeKind::Light, WIDE);
+    open_and_show(&mut app);
+    app.set_fit(ultar_pdf::state::Fit::Zoom(400)).expect("zoom");
+    for _ in 0..4 {
+        let scale = app.ui.env().scale * 4.0;
+        let size = app.doc.sizes[0];
+        assert!(ultar_pdf::tiles::needed(size, scale), "{size:?} {scale}");
+        assert!(pump_until(&mut app, Duration::from_secs(60), |a| !a.busy()));
+        let tiles: Vec<_> = app.doc.tiles(0, scale).cloned().collect();
+        assert!(!tiles.is_empty(), "sharp parts arrived");
+        // each is what the whole page drawn at that size shows there
+        let file = std::fs::read(a.join("documents/mixed.pdf")).expect("file");
+        let doc = ultar_office::pdf::PdfDoc::open(file).expect("opens");
+        let whole = doc.render_at(0, scale).expect("drawn whole");
+        for (tile, img) in &tiles {
+            let (x, y, w, h) = tile.area(size);
+            assert_eq!((img.w, img.h), (w, h));
+            let mut off = 0usize;
+            for row in 0..h.min(whole.h - y) {
+                let (n, from) = (w.min(whole.w - x) as usize * 4, (row * w * 4) as usize);
+                let at = ((y + row) * whole.w + x) as usize * 4;
+                let pair = img.rgba[from..from + n].iter().zip(&whole.rgba[at..at + n]);
+                off += pair.filter(|(a, b)| a.abs_diff(**b) > 60).count();
+            }
+            assert!(off < (w * h / 500) as usize, "{tile:?}: {off} differ");
+        }
+        app.rotate().expect("turned");
+    }
+}

@@ -9440,6 +9440,7 @@ dependencies = [
 name = "ultar-doc"
 version = "0.9.10"
 dependencies = [
+ "jpeg-encoder",
  "miniz_oxide 0.9.1",
  "png 0.17.16",
  "ultar-bus",
@@ -9449,6 +9450,8 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
+ "unicode-linebreak",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -10177,6 +10180,7 @@ name = "ultar-playback"
 version = "0.9.10"
 dependencies = [
  "jpeg-encoder",
+ "miniz_oxide 0.9.1",
  "mp4",
  "openh264",
  "opus-decoder",
@@ -10571,6 +10575,7 @@ dependencies = [
  "ultar-brand",
  "ultar-i18n",
  "unicode-bidi",
+ "unicode-linebreak",
 ]
 
 [[package]]

@@ -125,12 +125,14 @@ fn rows_file(dir: &Path, table: &str) -> PathBuf {
     dir.join(format!("rows-{table}.json"))
 }
 
-/// Today as (year, month, day), from the clock (UTC).
+/// Today as (year, month, day) in the person's zone (`ULTAR_ZONE` of the app launcher).
 pub fn today() -> (i32, u32, u32) {
     let secs = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_secs());
-    civil(i64::try_from(secs / 86_400).unwrap_or(0))
+    let unix = i64::try_from(secs).unwrap_or(0);
+    let local = unix + i64::from(ultar_i18n::tz::session_offset(unix));
+    civil(local.div_euclid(86_400))
 }
 
 /// The day `days` after 1970-01-01 (H. Hinnant's civil-from-days).

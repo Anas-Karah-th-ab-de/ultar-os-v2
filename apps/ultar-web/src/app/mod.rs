@@ -14,6 +14,7 @@ mod overlay;
 mod page;
 pub mod page_context;
 pub mod page_ui;
+mod places;
 mod text;
 mod vault;
 
@@ -25,6 +26,7 @@ pub use page_ui::{FileAnswer, FileSource, NoFiles, SaveTarget};
 use crate::chrome::{Chrome, TabView, View};
 use crate::engine::{EngineError, PermissionKind, RequestId, TabId, WebEngine};
 use crate::model::downloads::Downloads;
+use crate::model::bookmarks::Bookmarks;
 use crate::model::history::History;
 use crate::model::permissions::SitePermissions;
 use crate::model::settings::Settings;
@@ -55,6 +57,9 @@ impl Paths {
     }
     fn history(&self) -> PathBuf {
         self.profile.join("history.tsv")
+    }
+    fn bookmarks(&self) -> PathBuf {
+        self.profile.join("bookmarks.tsv")
     }
     fn permissions(&self) -> PathBuf {
         self.profile.join("permissions.tsv")
@@ -124,6 +129,8 @@ pub struct State {
     pub settings: Settings,
     /// History (never of private tabs).
     pub history: History,
+    /// The pages the person keeps.
+    pub bookmarks: Bookmarks,
     /// Remembered site permissions.
     pub permissions: SitePermissions,
     /// Answers given in private tabs (forgotten with the window).
@@ -168,6 +175,8 @@ pub struct Browser<E: WebEngine> {
     text: text::PageText,
     /// The password vault (`vault.rs`).
     vault: vault::Passwords,
+    /// The addresses the open menu offers, as they were when it opened (`places.rs`).
+    offered: Vec<String>,
 }
 
 impl<E: WebEngine> fmt::Debug for Browser<E> {
@@ -192,6 +201,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(p) = &paths {
             state.settings = Settings::load(&p.settings())?;
             state.history = History::load(&p.history())?;
+            state.bookmarks = Bookmarks::load(&p.bookmarks())?;
             state.permissions = SitePermissions::load(&p.permissions())?;
         }
         let empty = View {
@@ -232,6 +242,7 @@ impl<E: WebEngine> Browser<E> {
             asking: None,
             text: text::PageText::default(),
             vault: passwords,
+            offered: Vec::new(),
         };
         browser.new_tab(false)?;
         Ok(browser)
@@ -412,6 +423,7 @@ impl<E: WebEngine> Browser<E> {
         if let Some(p) = &self.paths {
             self.state.settings.save(&p.settings())?;
             self.state.history.save(&p.history())?;
+            self.state.bookmarks.save(&p.bookmarks())?;
             self.state.permissions.save(&p.permissions())?;
             self.state.unsaved_visits = 0;
         }

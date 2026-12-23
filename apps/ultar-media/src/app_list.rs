@@ -122,8 +122,12 @@ impl MediaApp {
         let Some(place) = self.place.clone() else {
             return Ok(());
         };
-        let saved =
-            crate::files::save_list_as(&self.areas, &place.folder, &file, &self.listing.list);
+        if self.listing.chosen.is_none() {
+            self.listing.base = place.folder;
+        }
+        // beside the list it came from: its entries are named from there
+        let (base, list) = (&self.listing.base, &self.listing.list);
+        let saved = crate::files::save_list_as(&self.areas, base, &file, list);
         let Some(name) = saved else {
             return self
                 .ui

@@ -3,7 +3,7 @@
 //! written out. Values that are not touched are copied byte for byte (references stay
 //! references, nested dictionaries keep their spelling).
 
-use hayro::hayro_syntax::object::{MaybeRef, Name, Object};
+use hayro::hayro_syntax::object::{MaybeRef, Name, ObjRef, Object};
 use hayro::hayro_syntax::reader::{Reader, ReaderExt};
 use std::fmt::Write as _;
 
@@ -26,6 +26,27 @@ pub(crate) fn entries(raw: &[u8]) -> Option<Vec<(Vec<u8>, &[u8])>> {
         r.skip_white_spaces_and_comments();
         let value = r.skip::<MaybeRef<Object<'_>>>(false)?;
         out.push((key.to_vec(), value));
+    }
+}
+
+/// The items of an array's raw text (with or without its brackets) in order: each one's raw
+/// text, and the reference it is, if it is one.
+pub(crate) fn items(raw: &[u8]) -> Option<Vec<(&[u8], Option<ObjRef>)>> {
+    let raw = raw.trim_ascii();
+    let inner = match raw.strip_prefix(b"[") {
+        Some(rest) => rest.strip_suffix(b"]")?,
+        None => raw,
+    };
+    let mut r = Reader::new(inner);
+    let mut out = Vec::new();
+    loop {
+        r.skip_white_spaces_and_comments();
+        if r.at_end() {
+            return Some(out);
+        }
+        let item = r.skip::<MaybeRef<Object<'_>>>(false)?;
+        let mut one = Reader::new(item);
+        out.push((item, one.read_without_context::<ObjRef>()));
     }
 }
 

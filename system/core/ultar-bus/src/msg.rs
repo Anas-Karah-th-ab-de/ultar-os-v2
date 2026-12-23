@@ -1,46 +1,38 @@
 //! Message tables for the command line output of `ultar-busd`.
 //!
 //! Operator-facing lines of the broker (and of `ultar-init`, `ultar-launcher`, `ultar-logd`,
-//! which share [`Lang`]) live here: keys in the logic, text in the tables, Arabic first. The
+//! which share [`language`] and [`operator_text`]) live here: keys in the logic, text in the
+//! catalogs (`locales/busd`), Arabic first, German and every further language from its pack. The
 //! texts that come with a contract and reach the surfaces are catalog parts instead
 //! (`messages::agent::PART`, `messages::foreign::PART`).
 
-/// Languages the tables cover.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Lang {
-    /// Arabic – the first language of the system.
-    #[default]
-    Arabic,
-    /// English.
-    English,
-    /// German.
-    German,
+use ultar_i18n::{Part, Translator};
+
+pub use ultar_i18n::Lang;
+
+/// The language of the operator lines for a locale tag such as `de_DE.UTF-8` or `en`: any
+/// language that is built in or installed; anything else is Arabic, the reference.
+pub fn lang_of(tag: &str) -> Lang {
+    Lang::parse(tag).unwrap_or_default()
 }
 
-impl Lang {
-    /// All languages, Arabic first.
-    pub const ALL: [Lang; 3] = [Lang::Arabic, Lang::English, Lang::German];
+/// `--lang` wherever it stands on the command line (also when the rest cannot be parsed),
+/// else the environment (`ULTAR_LANG`, `LC_ALL`, `LC_MESSAGES`, `LANG`).
+pub fn language(words: &[String]) -> Lang {
+    words
+        .iter()
+        .position(|word| word == "--lang")
+        .and_then(|index| words.get(index + 1))
+        .map_or_else(Lang::from_env, |tag| lang_of(tag))
+}
 
-    /// Picks the language from a locale tag such as `de_DE.UTF-8` or `en`;
-    /// anything unknown is Arabic.
-    pub fn from_tag(tag: &str) -> Self {
-        let lower = tag.to_ascii_lowercase();
-        if lower.starts_with("en") {
-            Self::English
-        } else if lower.starts_with("de") {
-            Self::German
-        } else {
-            Self::Arabic
-        }
-    }
-
-    /// Picks the language from `ULTAR_LANG`, then `LANG`; Arabic otherwise.
-    pub fn from_env() -> Self {
-        std::env::var("ULTAR_LANG")
-            .or_else(|_| std::env::var("LANG"))
-            .map(|tag| Self::from_tag(&tag))
-            .unwrap_or_default()
-    }
+/// The text `key` of `part` in `lang`; a text the language's pack lacks is English. Read anew
+/// each time: a program says a handful of such lines in its life.
+pub fn operator_text(part: &Part, lang: Lang, key: &str) -> String {
+    let mut translator = Translator::empty(lang);
+    // the built-in catalogs are checked by the tests
+    let _ = translator.add_part(part);
+    translator.t(key).into_owned()
 }
 
 /// Everything `ultar-busd` can say.
@@ -110,94 +102,37 @@ const USAGE_SYNOPSIS: &str =
      [--token-file FILE | --token-fd N] [--policy FILE | --allow-all] [--log-socket PATH] \
      [--allow-root] [PATH]";
 
-fn arabic(key: MsgKey) -> &'static str {
-    match key {
-        MsgKey::Usage => "طريقة الاستخدام:",
-        MsgKey::Listening => "ناقل النظام يستمع على:",
-        MsgKey::BadArguments => "خيارات غير صحيحة.",
-        MsgKey::PolicyRequired => "يجب تحديد ملف الصلاحيات (‎--policy‎) أو ‎--allow-all‎.",
-        MsgKey::PolicyRejected => "ملف الصلاحيات مرفوض:",
-        MsgKey::StartFailed => "تعذّر تشغيل ناقل النظام:",
-        MsgKey::AllowAllWarning => "تحذير: كل عميل مسموح له بكل شيء (للتطوير فقط).",
-        MsgKey::PolicyConflict => "لا يجوز الجمع بين ‎--policy‎ و‎--allow-all‎.",
-        MsgKey::CredentialsUnsupported => {
-            "النواة لا تُبلّغ عن هوية الطرف المتصل؛ استخدم مقبسًا بهوية ثابتة أو رمزًا سريًا."
-        }
-        MsgKey::UidMapRejected => "ملف ربط المستخدمين بالهويات مرفوض:",
-        MsgKey::TokenFileRejected => "ملف الرموز السرية مرفوض:",
-        MsgKey::RootRefused => "لن يعمل ناقل النظام بصلاحيات الجذر دون ‎--allow-root‎.",
-        MsgKey::HardeningFailed => "تعذّر تطبيق قيود الحماية الذاتية:",
-        MsgKey::PathNotSocket => "مسار المقبس مشغول بملف ليس مقبسًا؛ لن يُحذف.",
-        MsgKey::Stopped => "توقّف ناقل النظام.",
-        MsgKey::LimitsTooSmall => {
-            "حدود الاتصالات تتطلب واصفات ملفات أو خيوطًا أكثر مما يُسمح للعملية؛ قلّل ‎--max-connections‎:"
-        }
-    }
-}
-
-fn english(key: MsgKey) -> &'static str {
-    match key {
-        MsgKey::Usage => "Usage:",
-        MsgKey::Listening => "System bus listening on:",
-        MsgKey::BadArguments => "Invalid arguments.",
-        MsgKey::PolicyRequired => "A policy file (--policy) or --allow-all is required.",
-        MsgKey::PolicyRejected => "Policy file rejected:",
-        MsgKey::StartFailed => "The system bus could not start:",
-        MsgKey::AllowAllWarning => "Warning: every client may do everything (development only).",
-        MsgKey::PolicyConflict => "--policy and --allow-all cannot be combined.",
-        MsgKey::CredentialsUnsupported => {
-            "The kernel does not report peer credentials; use a fixed-identity socket or a token."
-        }
-        MsgKey::UidMapRejected => "User-to-identity map rejected:",
-        MsgKey::TokenFileRejected => "Token file rejected:",
-        MsgKey::RootRefused => "The system bus does not run as root without --allow-root.",
-        MsgKey::HardeningFailed => "The self-limits could not be applied:",
-        MsgKey::PathNotSocket => {
-            "The socket path is occupied by something that is not a socket; it is left alone."
-        }
-        MsgKey::Stopped => "The system bus stopped.",
-        MsgKey::LimitsTooSmall => {
-            "The connection bounds need more descriptors or threads than the process may have; \
-             lower --max-connections:"
+impl MsgKey {
+    /// The key of the text in the catalog.
+    pub const fn key(self) -> &'static str {
+        match self {
+            MsgKey::Usage => "busd.usage",
+            MsgKey::Listening => "busd.listening",
+            MsgKey::BadArguments => "busd.bad_arguments",
+            MsgKey::PolicyRequired => "busd.policy_required",
+            MsgKey::PolicyRejected => "busd.policy_rejected",
+            MsgKey::StartFailed => "busd.start_failed",
+            MsgKey::AllowAllWarning => "busd.allow_all_warning",
+            MsgKey::PolicyConflict => "busd.policy_conflict",
+            MsgKey::CredentialsUnsupported => "busd.credentials_unsupported",
+            MsgKey::UidMapRejected => "busd.uid_map_rejected",
+            MsgKey::TokenFileRejected => "busd.token_file_rejected",
+            MsgKey::RootRefused => "busd.root_refused",
+            MsgKey::HardeningFailed => "busd.hardening_failed",
+            MsgKey::PathNotSocket => "busd.path_not_socket",
+            MsgKey::Stopped => "busd.stopped",
+            MsgKey::LimitsTooSmall => "busd.limits_too_small",
         }
     }
 }
 
-fn german(key: MsgKey) -> &'static str {
-    match key {
-        MsgKey::Usage => "Aufruf:",
-        MsgKey::Listening => "Systembus lauscht auf:",
-        MsgKey::BadArguments => "Ungültige Argumente.",
-        MsgKey::PolicyRequired => "Eine Rechtedatei (--policy) oder --allow-all ist nötig.",
-        MsgKey::PolicyRejected => "Rechtedatei abgelehnt:",
-        MsgKey::StartFailed => "Der Systembus konnte nicht starten:",
-        MsgKey::AllowAllWarning => "Warnung: jeder Client darf alles (nur für die Entwicklung).",
-        MsgKey::PolicyConflict => "--policy und --allow-all schließen sich aus.",
-        MsgKey::CredentialsUnsupported => {
-            "Der Kern meldet keine Kennung des Gegenübers; festen Sockel oder Token verwenden."
-        }
-        MsgKey::UidMapRejected => "Zuordnung Benutzer → Kennung abgelehnt:",
-        MsgKey::TokenFileRejected => "Token-Datei abgelehnt:",
-        MsgKey::RootRefused => "Der Systembus läuft ohne --allow-root nicht als root.",
-        MsgKey::HardeningFailed => "Die Selbstbeschränkung ließ sich nicht anwenden:",
-        MsgKey::PathNotSocket => {
-            "Am Sockel-Pfad liegt etwas, das kein Sockel ist; es wird nicht gelöscht."
-        }
-        MsgKey::Stopped => "Der Systembus wurde beendet.",
-        MsgKey::LimitsTooSmall => {
-            "Die Verbindungsgrenzen brauchen mehr Deskriptoren oder Threads, als der Prozess \
-             haben darf; --max-connections senken:"
-        }
-    }
-}
+/// The texts as a catalog part: Arabic and English built in, every other language (German too)
+/// from the part `ultar-bus-busd` of its language pack.
+pub const PART: Part = ultar_i18n::part!("ultar-bus-busd", "locales/busd");
 
 /// The text of `key` in `lang`.
-pub fn text(lang: Lang, key: MsgKey) -> &'static str {
-    match lang {
-        Lang::Arabic => arabic(key),
-        Lang::English => english(key),
-        Lang::German => german(key),
-    }
+pub fn text(lang: Lang, key: MsgKey) -> String {
+    operator_text(&PART, lang, key.key())
 }
 
 /// The language-independent synopsis printed after [`MsgKey::Usage`].
@@ -210,31 +145,28 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_key_has_text_in_every_language() {
-        for lang in Lang::ALL {
-            for key in MsgKey::ALL {
-                assert!(!text(lang, key).is_empty(), "{lang:?} {key:?}");
-            }
+    fn every_message_exists_and_differs_in_all_languages() {
+        let de = lang_of("de");
+        assert_eq!(de.code(), "de", "German is a pack");
+        for msg in MsgKey::ALL {
+            let texts = [Lang::Ar, Lang::En, de].map(|lang| text(lang, msg));
+            assert!(texts.iter().all(|t| !t.is_empty() && *t != msg.key()));
+            assert_ne!(texts[0], texts[1], "{msg:?}");
+            assert_ne!(texts[1], texts[2], "{msg:?}");
         }
         assert!(synopsis().starts_with("ultar-busd"));
     }
 
     #[test]
-    fn translations_differ_between_languages() {
-        for key in MsgKey::ALL {
-            assert_ne!(text(Lang::Arabic, key), text(Lang::English, key));
-            assert_ne!(text(Lang::English, key), text(Lang::German, key));
+    fn arabic_is_the_reference() {
+        assert_eq!(lang_of("ar_SY.UTF-8"), Lang::Ar);
+        assert_eq!(lang_of("en_US.UTF-8"), Lang::En);
+        assert_eq!(lang_of("DE").code(), "de");
+        for unknown in ["C", "", "xq"] {
+            assert_eq!(lang_of(unknown), Lang::Ar, "{unknown}");
         }
-    }
-
-    #[test]
-    fn arabic_is_first_and_default() {
-        assert_eq!(Lang::ALL[0], Lang::Arabic);
-        assert_eq!(Lang::default(), Lang::Arabic);
-        assert_eq!(Lang::from_tag("ar_SY.UTF-8"), Lang::Arabic);
-        assert_eq!(Lang::from_tag("en_US.UTF-8"), Lang::English);
-        assert_eq!(Lang::from_tag("DE"), Lang::German);
-        assert_eq!(Lang::from_tag("C"), Lang::Arabic);
-        assert_eq!(Lang::from_tag(""), Lang::Arabic);
+        let words = |list: &[&str]| list.iter().map(|w| (*w).to_owned()).collect::<Vec<_>>();
+        assert_eq!(language(&words(&["--bogus", "--lang", "en"])), Lang::En);
+        assert_eq!(language(&words(&["x", "--lang", "ar"])), Lang::Ar);
     }
 }

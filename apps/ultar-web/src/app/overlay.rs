@@ -274,8 +274,7 @@ impl<E: WebEngine> Browser<E> {
                 self.notify("web.settings.tor-restart");
             }
             ActionKind::Activated if action.node == d.clear => {
-                self.state.history.clear();
-                self.notify("web.settings.clear");
+                return self.clear_history().map(|()| true);
             }
             ActionKind::Activated if action.node == d.close => {
                 self.close_overlay()?;

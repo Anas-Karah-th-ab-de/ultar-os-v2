@@ -1,0 +1,20 @@
+# ultar-launcher: lines for a person at a console (Arabic is the reference)
+ulaunch.usage = Usage:
+ulaunch.bad_arguments = Invalid arguments.
+ulaunch.bus_failed = The app launcher could not be reached:
+ulaunch.not_permitted = You are not permitted to do this.
+ulaunch.unknown_app = There is no installed app of that name.
+ulaunch.not_declared = The app's manifest does not declare this.
+ulaunch.not_grantable = This permission cannot be granted to this kind of app.
+ulaunch.not_granted = A permission it needs is not granted.
+ulaunch.package_refused = The package was refused (signature, manifest or revoked key).
+ulaunch.platform = The kernel lacks an isolation feature; the app was not started.
+ulaunch.limit = A limit was reached.
+ulaunch.start_failed = The app could not be started.
+ulaunch.busy = The app is being stopped or removed; try again later.
+ulaunch.no_open = The app is running and cannot open another address yet.
+ulaunch.no_space = Not enough free space on the device; nothing was installed.
+ulaunch.refused = Refused:
+ulaunch.done = Done:
+ulaunch.list_header = app	user	profile	version	role	state	pid	restarts	last end
+ulaunch.daemon_failed = The app launcher could not start:

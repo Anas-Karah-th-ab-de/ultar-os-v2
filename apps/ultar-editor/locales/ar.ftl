@@ -51,5 +51,13 @@ editor.outside.message = كتب برنامج آخر هذا الملف بعد أ�
 editor.outside.overwrite = استبدال الملف
 editor.outside.copy = حفظ نسخة
 editor.outside.copied = حُفظت نسخة باسم «{name}»، وبقي الملف المتغيّر كما هو
+editor.save_as = حفظ باسم
+editor.find.regex = تعبير نمطي
+editor.find.invalid = التعبير غير صالح
+editor.recover.title = استعادة تغييرات غير محفوظة؟
+editor.recover.message = وُجدت نسخة فيها تغييرات لم تُحفظ، ربما بسبب إغلاق غير متوقع. يبقى الملف نفسه كما هو إلى أن تحفظ.
+editor.recover.ok = استعادة
+editor.recover.discard = تجاهل النسخة
+editor.recover.done = استُعيدت التغييرات غير المحفوظة
 
 # The menu of the text (secondary click); another device's entry (OFFEN-PLAN 6.10)

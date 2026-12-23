@@ -10,6 +10,7 @@ use ultar_i18n::Direction;
 use ultar_office::doc::{Align, Para, Run, Style};
 use ultar_ui::text::{FontRole, Overflow, TextEngine, TextLayout, TextStyle, Weight};
 use unicode_bidi::{BidiInfo, Level};
+use unicode_linebreak::linebreaks;
 
 /// Points of a tab stop.
 const TAB_PT: f32 = 36.0;
@@ -32,6 +33,8 @@ struct Tok {
     kind: Kind,
     run: usize,
     level: Level,
+    /// A line may end before this token (UAX #14).
+    may: bool,
     text: String,
     w: f32,
     layout: Option<Rc<TextLayout>>,
@@ -173,13 +176,16 @@ fn split_tokens(p: &Para) -> Vec<Tok> {
     for (ri, r) in p.runs.iter().enumerate() {
         run_of.extend(std::iter::repeat_n(ri, r.text.chars().count()));
     }
+    let mut allowed = linebreaks(&text).map(|(at, _)| at).peekable();
     let mut toks: Vec<Tok> = Vec::new();
     for (i, (byte, c)) in text.char_indices().enumerate() {
         let (kind, run) = (kind_of(c), run_of.get(i).copied().unwrap_or(0));
         let level = bidi.levels.get(byte).copied().unwrap_or_else(Level::ltr);
+        let may = std::iter::from_fn(|| allowed.next_if(|at| *at <= byte)).last() == Some(byte);
         match toks.last_mut() {
             Some(t)
-                if t.kind == kind
+                if !(may && kind == Kind::Word)
+                    && t.kind == kind
                     && t.run == run
                     && t.level == level
                     && matches!(kind, Kind::Word | Kind::Space) =>
@@ -193,6 +199,7 @@ fn split_tokens(p: &Para) -> Vec<Tok> {
                 kind,
                 run,
                 level,
+                may,
                 text: c.to_string(),
                 w: 0.0,
                 layout: None,
@@ -215,7 +222,8 @@ fn tokens(eng: &mut TextEngine, p: &Para, k: f32, avail: f32) -> Vec<Tok> {
                 let arabic = t.text.chars().any(is_arabic);
                 let l = eng.layout(&t.text, &text_style(&ps, t.level.is_rtl(), arabic), None);
                 if t.kind == Kind::Word && l.width > avail && avail > 8.0 {
-                    for (s, e, text) in split_wide(eng, &t, avail, &ps) {
+                    for (n, (s, e, text)) in split_wide(eng, &t, avail, &ps).into_iter().enumerate()
+                    {
                         let arabic = text.chars().any(is_arabic);
                         let l = eng.layout(&text, &text_style(&ps, t.level.is_rtl(), arabic), None);
                         let w = l.width;
@@ -225,6 +233,7 @@ fn tokens(eng: &mut TextEngine, p: &Para, k: f32, avail: f32) -> Vec<Tok> {
                             kind: Kind::Word,
                             run: t.run,
                             level: t.level,
+                            may: t.may || n > 0,
                             text,
                             w,
                             layout: Some(l),
@@ -242,7 +251,8 @@ fn tokens(eng: &mut TextEngine, p: &Para, k: f32, avail: f32) -> Vec<Tok> {
 }
 
 /// Cuts the tokens into lines: indexes of the tokens of each line and whether the line ends
-/// with a line feed.
+/// with a line feed. A word that does not fit takes with it what may not be parted from it (a
+/// word of two formats, a number before a no-break space).
 fn fill(toks: &[Tok], avail: f32) -> Vec<(Vec<usize>, bool)> {
     let mut lines: Vec<(Vec<usize>, bool)> = Vec::new();
     let (mut cur, mut w) = (Vec::new(), 0.0_f32);
@@ -252,9 +262,13 @@ fn fill(toks: &[Tok], avail: f32) -> Vec<(Vec<usize>, bool)> {
             w = 0.0;
             continue;
         }
-        if t.kind == Kind::Word && !cur.is_empty() && w + t.w > avail + 0.5 {
-            lines.push((std::mem::take(&mut cur), false));
-            w = 0.0;
+        while t.kind == Kind::Word && !cur.is_empty() && w + t.w > avail + 0.5 {
+            let parted = |j: &usize| toks[*j].may && toks[*j].kind == Kind::Word;
+            let back = if t.may { None } else { cur.iter().rposition(parted) };
+            let keep = back.filter(|at| *at > 0).unwrap_or(cur.len());
+            let next = cur.split_off(keep);
+            w = next.iter().map(|&j| toks[j].w).sum();
+            lines.push((std::mem::replace(&mut cur, next), false));
         }
         cur.push(i);
         w += t.w;

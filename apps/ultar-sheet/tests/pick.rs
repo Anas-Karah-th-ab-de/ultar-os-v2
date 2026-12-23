@@ -67,6 +67,9 @@ fn a_workbook_from_the_picker_is_edited_in_place() {
     assert!(a.question().is_none(), "no name question");
     assert!(outs(&mut a).contains(&Out::PickOpen));
     a.picked_open(chosen(&path), "budget.xlsx").unwrap();
+    // the window goes on while a thread of its own reads
+    assert_eq!(*a.state(), State::Loading("budget.xlsx".into()));
+    picked(&mut a);
     assert_eq!(*a.state(), State::Ready);
     assert_eq!(a.core.book.shown(1, 0).text, "14");
     assert!(a.core.book.path.is_none(), "the app has no path to it");
@@ -129,6 +132,7 @@ fn save_as_goes_into_the_file_handed_over_and_later_saves_into_it_again() {
     let stray = d.areas.join("../stray.xlsx");
     a.picked_save(made(&stray), "stray.xlsx").unwrap();
     a.picked_open(chosen(&target), "totals.xlsx").unwrap();
+    picked(&mut a);
     assert!(a.title().starts_with("totals.csv"));
     assert_eq!(std::fs::read(&stray).unwrap(), b"");
     // the picker could not hand anything over: said, nothing waits any more
@@ -145,6 +149,7 @@ fn what_is_no_workbook_is_said_and_without_a_picker_the_name_question_stays() {
     std::fs::write(&path, b"not a workbook").unwrap();
     a.run(Cmd::Open).unwrap();
     a.picked_open(chosen(&path), "broken.xlsx").unwrap();
+    picked(&mut a);
     assert!(matches!(a.state(), State::Damaged(_)));
     assert_eq!(std::fs::read(&path).unwrap(), b"not a workbook");
     let mut plain_app = app(&d, Lang::En, ThemeKind::Dark, (1280.0, 800.0));

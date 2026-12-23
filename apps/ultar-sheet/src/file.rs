@@ -2,8 +2,7 @@
 //! others). A save goes through a temporary file and a rename, so a crash never leaves half a
 //! file behind.
 
-use std::io::Write;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use ultar_office::code::{self, Enc, Eol};
 use ultar_office::sheet::{self, Workbook};
 use ultar_office::xlsx;
@@ -270,20 +269,7 @@ pub fn write_bytes(
 
 /// Writes `bytes` to `path` through a temporary file in the same folder and a rename.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> Result<(), DocError> {
-    let dir = path.parent().ok_or(DocError::BadName)?;
-    let name = path.file_name().ok_or(DocError::BadName)?.to_string_lossy();
-    let tmp: PathBuf = dir.join(format!(".{name}.tmp{}", std::process::id()));
-    let result = (|| {
-        let mut f = std::fs::File::create(&tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        std::fs::rename(&tmp, path)
-    })();
-    if let Err(e) = result {
-        let _ = std::fs::remove_file(&tmp);
-        return Err(DocError::of(&e));
-    }
-    Ok(())
+    ultar_office::replace::replace(path, bytes).map_err(|e| DocError::of(&e))
 }
 
 /// Saves `wb` to `path`.
@@ -296,6 +282,7 @@ pub fn save(path: &Path, wb: &Workbook, format: Format, active: usize) -> Result
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
     fn tmp(name: &str) -> PathBuf {
         let d =
