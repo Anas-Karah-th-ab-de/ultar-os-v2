@@ -240,7 +240,7 @@ pub(crate) mod tests {
         let png = of_file(&file(&[&short, &small(24)])).unwrap();
         assert_eq!(pixels(&png).len(), 16);
         assert_eq!(of_file(&file(&[&short])), None);
-        assert_eq!(of_file(b"\0\0\1\0"), None);
+        assert_eq!(of_file(b"\0\0\x01\0"), None);
         assert_eq!(of_file(b"no icon at all"), None);
     }
 
