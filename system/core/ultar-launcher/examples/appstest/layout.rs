@@ -1,7 +1,7 @@
 //! The run's own copy of the system's configuration below its work directory: the shipped service
 //! files and policies with their paths moved there, the launcher's and init's settings.
 
-use super::{Run, ETC, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES};
+use super::{Run, AREAS, ETC, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES};
 use std::path::{Path, PathBuf};
 
 fn io(what: &str, e: std::io::Error) -> String {
@@ -13,7 +13,8 @@ impl Run {
         self.work.join(path)
     }
 
-    /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays).
+    /// A shipped file with its data, configuration and programs moved (`/run/ultar` stays, and so do the
+    /// person's areas: their path is part of what Files, Settings and the launcher say, `files.picked`).
     fn moved(&self, text: &str) -> String {
         let work = self.work.display().to_string();
         text.replace(AREAS, "\0areas")
