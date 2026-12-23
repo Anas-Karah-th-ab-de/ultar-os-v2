@@ -20,14 +20,15 @@ fn own_sources_back(list: &str) -> String {
     )
 }
 
-/// `package` is installed in the version `want` (`None`: not at all).
-fn is_version(apt: &Apt, package: &str, want: Option<&str>) -> Result<(), String> {
-    let is = apt.version(package);
-    if is.as_deref() == want {
-        Ok(())
-    } else {
-        Err(format!("{package}: {is:?}, expected {want:?}"))
-    }
+/// The probe's `.deb` through the inbox; its dependency only the sources have.
+fn from_inbox(apt: &Apt, inbox: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(inbox)
+        .and_then(|()| std::fs::copy("/data/foreign/probe-datei.deb", inbox.join("package.deb")))
+        .map_err(|e| e.to_string())?;
+    let target = format!("{INBOX_IN_CELL}/package.deb");
+    apt.with_sources(&install_args(&target), false, &|_: u8| {})
+        .map(|_| ())
+        .map_err(|e| format!("{e:?}"))
 }
 
 /// The area's sources behind the barrier "internet only" (`src/sources.rs`): the list, a package by
@@ -47,7 +48,14 @@ pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report
         area,
         inbox: Some(&inbox),
     };
-    let version = |package: &str, want| is_version(&apt, package, want);
+    let version = |package: &str, want: Option<&str>| {
+        let is = apt.version(package);
+        if is.as_deref() == want {
+            Ok(())
+        } else {
+            Err(format!("{package}: {is:?}, expected {want:?}"))
+        }
+    };
     let quiet = |_: u8| {};
     let failed = |e| format!("{e:?}");
     let guard = apt.has_network().then_some(()).ok_or("no cell".to_owned());
@@ -66,14 +74,7 @@ pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report
         other => Err(format!("{other:?}")),
     };
     report.line("sources-unknown-package-refused", unknown);
-    let deb = std::fs::create_dir_all(&inbox)
-        .and_then(|()| std::fs::copy("/data/foreign/probe-datei.deb", inbox.join("package.deb")))
-        .map_err(|e| e.to_string())
-        .and_then(|_| {
-            let target = format!("{INBOX_IN_CELL}/package.deb");
-            apt.with_sources(&install_args(&target), false, &quiet)
-                .map_err(failed)
-        })
+    let deb = from_inbox(&apt, &inbox)
         .and_then(|_| version("probe-datei", Some("1.0")))
         .and_then(|()| version("probe-mehr", Some("1.0")));
     report.line("sources-dependency-of-a-file", deb);
