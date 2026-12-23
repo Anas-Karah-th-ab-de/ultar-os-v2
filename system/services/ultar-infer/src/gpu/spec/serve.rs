@@ -74,6 +74,8 @@ impl Mtp {
             if pol.allows_after(&emit[..i], emit[i]) {
                 continue;
             }
+            // der zweistufige Kopf laesst nur Naeherungen zurueck
+            m.full_head(k + 1)?;
             // Spalte i hat die Logits für die Stelle von emit[i]
             let logits = m.logits(i as u32)?;
             emit.truncate(i);
@@ -90,19 +92,20 @@ impl Mtp {
 
     /// Nach einer Runde mit `kept` behaltenen Token (Spalten 0..kept eingespeist, das letzte ausgegebene noch
     /// nicht): Zustände auf Spalte kept-1 zurück, MTP-Block über die behaltenen Positionen und neue Entwürfe.
+    /// Liefert die Zahl der Entwürfe für die nächste Runde.
     pub(crate) fn advance(
         &mut self,
         m: &mut GpuModel,
         emit: &[u32],
         p_old: u32,
         k: u32,
-        knext: u32,
-    ) -> VkResult<()> {
+        ema: &mut f64,
+    ) -> VkResult<u32> {
         let acc = emit.len() as u32 - 1;
         self.mtok.write(0, emit)?;
         m.b.io.st.write(8, &[p_old + 1])?;
         let rb = (acc < k).then_some(acc);
-        self.run(m, acc + 1, knext - 1, rb)
+        Ok(self.next_drafts(m, acc + 1, rb, (k, ema))?.0)
     }
 
     /// Nur zurückspringen (Ende der Erzeugung mitten in einer Runde): Zustände auf Spalte `c`
@@ -111,10 +114,5 @@ impl Mtp {
         r.begin()?;
         self.rec_rollback(m, &mut r, c)?;
         r.run()
-    }
-
-    /// anpassbares k (siehe `next_k`), für den Dienst
-    pub(crate) fn next_draft(&self, k: u32, acc: u32, ema: &mut f64) -> u32 {
-        self.next_k(k, acc, ema)
     }
 }

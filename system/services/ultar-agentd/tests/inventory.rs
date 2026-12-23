@@ -181,6 +181,8 @@ const LINES: [Line; 83] = [
     ("dismiss_notification", &[("id", "1")], C("notify.dismiss")),
     ("storage", &[], C("volumes.usage")),
     ("drivers", &[], C("devices.list")),
+    ("processes", &[], C("tasks.snapshot")),
+    ("services", &[], C("tasks.services")),
     ("updates", &[], C("update.status")),
     ("update_check", &[], C("update.check")),
     ("eject", &[("drive", "usb1")], C("volumes.eject")),

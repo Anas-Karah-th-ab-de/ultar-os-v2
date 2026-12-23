@@ -174,6 +174,8 @@ impl<'a> Session<'a> {
             let kmax = if g.arch() == "qwen4exp" { 1 } else { 7 };
             let mut t = Mtp::new(&m, w, so.draft.min(kmax), m.n_vocab)?;
             t.adaptive = true;
+            // gemessen nur fuer Qwen3.6; bei Qwen4 bleibt es bei hoechstens einem Entwurf
+            t.gate = (g.arch() == "qwen35moe").then_some(super::spec::GATE);
             Some(t)
         } else {
             None
@@ -557,9 +559,7 @@ impl<'a> Session<'a> {
                 return Ok(());
             }
             let emit = &r.emit[..cols as usize];
-            let knext = t.next_draft(k, cols - 1, &mut ema);
-            t.advance(&mut self.m, emit, pos, k, knext)?;
-            k = knext;
+            k = t.advance(&mut self.m, emit, pos, k, &mut ema)?;
             a = emit[emit.len() - 1];
         }
     }

@@ -17,6 +17,7 @@ use crate::vk::kernels_seq::{SeqKernels, ATTN_CHUNK};
 
 mod bufs;
 mod head;
+mod kopf;
 mod layer;
 mod moe;
 mod q4;
@@ -26,6 +27,7 @@ use crate::vk::{
 };
 use bufs::Sizes;
 pub use bufs::{ActBufs, Bufs, IoBufs, MoeBufs, StateBufs};
+pub use kopf::{Kopf, VOLL};
 pub(crate) use layer::LayerW;
 use layer::{load_layers, Mix};
 pub(crate) use q4::Q4Mtp;
@@ -116,6 +118,8 @@ pub struct Io {
     pub(crate) out_norm: WRef,
     /// Qwen4: Hyper-Connections, N-Gramm-Einbettung, Sparse-Attention
     pub(crate) q4: Option<q4::Q4Gpu>,
+    /// zweistufiger Ausgabekopf fuer den Pruefblock der Spekulation
+    kopf: Option<Kopf>,
 }
 
 pub struct GpuModel<'a> {
@@ -189,6 +193,7 @@ impl<'a> GpuModel<'a> {
         };
         let b = Bufs::new(ctx, &opts, &sizes)?;
         b.mem.rope.write(0, &rope_table(&desc, opts.ctx))?;
+        let output = wget(g, w, "output.weight")?;
         let m = GpuModel {
             ctx,
             g,
@@ -203,8 +208,9 @@ impl<'a> GpuModel<'a> {
                 out_norm: q4::wr(w, &desc.output_norm)?,
                 emb: wget(g, w, "token_embd.weight")?,
                 q4: q4::Q4Gpu::for_model(ctx, g, w, &desc, &opts)?,
+                kopf: Kopf::for_model(ctx, g, &output, &desc, &opts)?,
             },
-            output: wget(g, w, "output.weight")?,
+            output,
             b,
             opts,
             eps: desc.rms_eps,
