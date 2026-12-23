@@ -1,5 +1,6 @@
 //! Changing the document (DESKTOP-SPEC §9, OFFEN-PLAN 11.3): highlight the selected text,
-//! leave a note, sign by hand (ink drawn with the pointer or a finger), fill in form fields.
+//! leave a note, sign by hand (ink drawn with the pointer or a finger), fill in form fields,
+//! take a note or a highlight away again.
 //!
 //! Every change is one incremental update appended to the document's bytes
 //! (`ultar_office::pdfedit`), made on a thread of its own; the window shows the document
@@ -280,7 +281,7 @@ impl App {
         self.rebuild()
     }
 
-    /// Highlights the selected text.
+    /// Highlights the selected text; text that lies in a highlight already loses it.
     pub(crate) fn highlight(&mut self) -> Result<(), UiError> {
         let Some(sel) = self.pick.selection else {
             return Ok(());
@@ -290,6 +291,11 @@ impl App {
         };
         let boxes = text.line_boxes(sel.first, sel.last);
         self.pick.selection = None;
+        if let Some(id) = self.highlight_over(sel.page, &boxes) {
+            let page = sel.page;
+            self.commit(vec![Change::Remove { page, id }], Some(page));
+            return self.rebuild();
+        }
         let mark = Mark::Highlight(boxes);
         self.commit(
             vec![Change::Mark {
@@ -298,6 +304,31 @@ impl App {
             }],
             Some(sel.page),
         );
+        self.rebuild()
+    }
+
+    /// The highlight that holds the middle of every one of `boxes`.
+    fn highlight_over(&self, page: usize, boxes: &[[f32; 4]]) -> Option<pdfedit::FieldId> {
+        let holds = |r: &[f32; 4]| {
+            let mid = |b: &[f32; 4]| ((b[0] + b[2]) / 2.0, (b[1] + b[3]) / 2.0);
+            boxes
+                .iter()
+                .map(mid)
+                .all(|(x, y)| x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3])
+        };
+        let marks = self.doc.marks.highlights.iter().rev();
+        let mut over = marks.filter(|h| h.page == page && holds(&h.rect));
+        over.find_map(|h| h.id).filter(|_| !boxes.is_empty())
+    }
+
+    /// Takes the note that is shown off its page.
+    pub(crate) fn remove_note(&mut self) -> Result<(), UiError> {
+        if let Some(EditAsk::ShowNote(i)) = self.edit.ask.take() {
+            let note = self.doc.marks.notes.get(i);
+            if let Some((page, id)) = note.and_then(|n| Some((n.page, n.id?))) {
+                self.commit(vec![Change::Remove { page, id }], Some(page));
+            }
+        }
         self.rebuild()
     }
 
@@ -393,7 +424,8 @@ impl App {
         }
     }
 
-    /// A click on a field: a check box changes at once, a text field asks for its text.
+    /// A click on a field: a check box or radio button changes at once, a text field asks for
+    /// its text, a list for its choice.
     pub(crate) fn field_click(&mut self, i: usize) -> Result<(), UiError> {
         let Some(f) = self.doc.marks.fields.get(i) else {
             return Ok(());
@@ -412,7 +444,15 @@ impl App {
                 self.commit(vec![change], Some(page));
                 self.rebuild()
             }
-            FieldKind::Text => {
+            FieldKind::Radio => {
+                if !f.on {
+                    let (change, page) = (Change::Radio { field: f.id }, f.page);
+                    self.commit(vec![change], Some(page));
+                }
+                self.rebuild()
+            }
+            FieldKind::Choice if f.options.is_empty() => Ok(()),
+            FieldKind::Text | FieldKind::Choice => {
                 self.edit.ask = Some(EditAsk::Field(i));
                 self.rebuild()
             }
@@ -432,12 +472,30 @@ impl App {
         if !f.multiline {
             value = value.replace(['\n', '\r'], " ");
         }
+        self.write_field(&f, value.clone(), &value);
+        self.rebuild()
+    }
+
+    /// The option chosen in a list.
+    pub(crate) fn choose_option(&mut self, option: usize) -> Result<(), UiError> {
+        if let Some(EditAsk::Field(i)) = self.edit.ask.take() {
+            if let Some(f) = self.doc.marks.fields.get(i).cloned() {
+                if let Some(o) = f.options.get(option) {
+                    self.write_field(&f, o.value.clone(), &o.shown);
+                }
+            }
+        }
+        self.rebuild()
+    }
+
+    /// Writes `value` into field `f`, drawn as `shown` (nothing when it is the same).
+    fn write_field(&mut self, f: &pdfedit::FormField, value: String, shown: &str) {
         if value != f.value {
             if self.edit.engine.is_none() {
                 self.edit.engine = TextEngine::new().ok();
             }
             let look = match self.edit.engine.as_mut() {
-                Some(engine) => crate::look::look(engine, &value, f.size, f.multiline),
+                Some(engine) => crate::look::look(engine, shown, f.size, f.multiline),
                 None => Vec::new(),
             };
             let change = Change::Text {
@@ -447,7 +505,6 @@ impl App {
             };
             self.commit(vec![change], Some(f.page));
         }
-        self.rebuild()
     }
 
     /// Night mode on or off (kept for the next start).
