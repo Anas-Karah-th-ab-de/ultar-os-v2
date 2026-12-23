@@ -103,7 +103,7 @@ mod tests {
     use super::*;
     use crate::model::Mobile;
     use crate::view::{self, metrics, Part};
-    use ultar_ui::event::{ActionKind, PointerButton, UiEvent};
+    use ultar_ui::event::{ActionKind, Event, PointerButton};
     use ultar_ui::geom::{Point, Size};
     use ultar_ui::paint::PaintEnv;
     use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -130,7 +130,7 @@ mod tests {
     fn a_tap_during_which_the_tree_is_built_again_stays_a_tap() {
         let (mut old, _, pos) = bar(80);
         let button = PointerButton::Primary;
-        old.handle(UiEvent::PointerDown { pos, button });
+        old.handle(Event::PointerDown { pos, button });
         let (mut new, node, pos) = bar(79);
         let held = old.held_nodes();
         assert!(!held.is_empty(), "the finger holds the status part");
@@ -138,7 +138,7 @@ mod tests {
         new.carry_input(&old, |id| {
             pairs.iter().find(|(o, _)| *o == id).and_then(|(_, n)| *n)
         });
-        let actions = new.handle(UiEvent::PointerUp { pos, button }).actions;
+        let actions = new.handle(Event::PointerUp { pos, button }).actions;
         assert!(actions
             .iter()
             .any(|a| a.node == node && a.kind == ActionKind::Activated));

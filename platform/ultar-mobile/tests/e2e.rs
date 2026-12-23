@@ -264,7 +264,8 @@ impl World {
             Click::Unlock | Click::Submit => role == Role::Lock,
             Click::App(_) | Click::Search => role == Role::Background,
             Click::Toggle(_) => matches!(role, Role::Popup { .. }),
-            _ => matches!(role, Role::Panel { .. }),
+            // the bars; an open sheet has its own way home and back
+            _ => matches!(role, Role::Panel { .. } | Role::Popup { .. }),
         }
     }
 
