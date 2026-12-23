@@ -4,7 +4,6 @@
 
 use crate::bild::{self, Canvas, BAR, BG, CARD, DARK, GOLD, GOLD2, LINE, MUTED, TEXT};
 use alloc::vec;
-use alloc::vec::Vec;
 
 mod msg;
 use msg::s;

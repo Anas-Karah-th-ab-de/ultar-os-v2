@@ -46,6 +46,7 @@ pub mod manager;
 pub mod msg;
 mod ops;
 mod probe;
+pub mod recheck;
 pub mod runner;
 pub mod seat;
 pub mod service;
