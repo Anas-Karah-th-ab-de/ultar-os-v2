@@ -247,7 +247,7 @@ APP-1 vom 10.12.2026, Beschriftungen aus den `.ftl`-Katalogen).
 | Punkt | Stand |
 |---|---|
 | H3 Bildschirm | Super+Umschalt+H oder „Was ist auf dem Bildschirm?“ im Blatt fragen im Reiter Bildschirm; der Text im Feld ist die Frage, sonst eine feste übersetzte Frage (`desk.helper.question`) |
-| H2 Schnellfrage | Das Blatt des Helfers öffnet mit Super+H und – wo Super+Leertaste nicht der Wechsel der Tastaturbelegung ist – mit Super+Leertaste. Reiter „Automatisch · Nur antworten · Zum Bildschirm · Erledigen · Zur Markierung“ gehen als `Ask.mode` mit. „Zur Markierung“ (seit 23.12.2026, OFFEN-PLAN 5.2a) liest beim Wählen den kopierten Text, zeigt ihn im Blatt und schickt ihn als Daten mit; geheime Inhalte (Passwort-Kopie) gibt der Compositor der Hülle nicht (`docs/COMPOSITOR.md`) |
+| H2 Schnellfrage | Das Blatt des Helfers öffnet mit Super+H und – wo Super+Leertaste nicht der Wechsel der Tastaturbelegung ist – mit Super+Leertaste. Reiter „Auto · Antworten · Bildschirm · Markierung · Erledigen“ gehen als `Ask.mode` mit. „Markierung“ (seit 23.12.2026, OFFEN-PLAN 5.2a) liest beim Wählen den kopierten Text, zeigt ihn im Blatt und schickt ihn als Daten mit; geheime Inhalte (Passwort-Kopie) gibt der Compositor der Hülle nicht (`docs/COMPOSITOR.md`) |
 | Stopp | „Stopp“ und Esc rufen `agent.cancel`; das erste Esc hält nur an, das zweite schließt das Blatt |
 | H13 Inkognito | Schalter im Blatt und Super+Umschalt+P setzen `assistant.incognito`; das Blatt sagt, dass nichts gespeichert und der Bildschirm nicht gesehen wird. Die Zeile in Einstellungen › Assistent ist freigeschaltet. Läuft der Helfer-Dienst nicht, ist der Schalter ausgegraut wie „Stopp“ (seit 10.12.2026; vorher bedienbar, ein Druck tat nichts) |
 | H1 Karten | Die Hülle folgt `agent.card`. Die Karte der hier gestellten Anfrage ist das Blatt selbst; eine anderswo gestellte (Sprache, anderes Programm) wird zur Mitteilung der Hülle: „Der Helfer wartet auf dich“ bzw. die Antwort |
@@ -661,7 +661,7 @@ die Daten der App (`backups`, die 20 neuesten bleiben).
 - **Store:** nur `store_show` (die Seite einer App oder die Aktualisierungen öffnen); suchen, installieren und
   entfernen kann der Helfer nicht – dafür gibt es keinen Vertrag des Stores am Bus (OFFEN-PLAN 5.5a).
 - **Konten, Benutzer, WLAN-Netz mit Passwort beitreten, VPN**: bewusst nicht – Geheimnisse gehen nicht durch ein Modell.
-- Sprache: über `ultar-voiced` (`docs/integration/ultar-voiced.md`). Zwischenablage: nur über den Reiter „Zur Markierung“, den die Person wählt.
+- Sprache: über `ultar-voiced` (`docs/integration/ultar-voiced.md`). Zwischenablage: nur über den Reiter „Markierung“, den die Person wählt.
 - Ohne Modell sagt der Helfer Zustände (Akku, Speicher, Geräte) als rohe englische Zeile.
 - Blatt des Helfers: Anfragen als einfache Zeilen statt Sprechblasen; das Feld ist das Suchfeld;
   keine eigene Gestalt der Karten (Randleuchten), auf dem Handy kein Blatt für freie Fragen (Tafeln fehlen, 5.4).
@@ -907,8 +907,8 @@ ohne diese Änderung scheitern (Programm des Office-Prüfstands fehlt im Bau auf
 
 ## Verlauf
 
-- 23.12.2026: PROD-1, zweite Welle – wachsende Antwort (5.1b), alles Gemerkte je Person (5.3a), Reiter „Zur
-  Markierung“ (5.2a), `find_documents`, `web_lookup` und Quellen unter der Antwort (5.3c), Platz der Figur (5.4),
+- 23.12.2026: PROD-1, zweite Welle – wachsende Antwort (5.1b), alles Gemerkte je Person (5.3a), Reiter „Markierung“
+  (5.2a), `find_documents`, `web_lookup` und Quellen unter der Antwort (5.3c), Platz der Figur (5.4),
   Dokument-Apps unter dem echten Starter in QEMU (5.11).
 - 23.12.2026: PROD-1 – Werkzeug-Inventar, nur Mögliches wird angeboten, Dokument-Apps (5.11), Gründe ohne
   Modell-Antwort und Abbruch bis in den Modell-Dienst (5.1e), Injektions- und Datenschutz-Prüfung.

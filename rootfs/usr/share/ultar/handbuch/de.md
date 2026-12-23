@@ -497,7 +497,7 @@ Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tip
 - Ein PDF liest und durchsucht er, ohne es zu öffnen („Worum geht es in files://documents/angebot.pdf?“), und öffnet es an einer Seite.
 - Er sucht in allen deinen Dokumenten („Was steht in meinem Mietvertrag zur Kündigung?“) und nennt unter der Antwort die Quellen mit Seite. Der Index bleibt auf dem Gerät.
 - Im Internet schlägt er nur nach, wenn du im Systemfenster zustimmst – jedes Mal, und du siehst dort genau die Worte, die hinausgehen. Gesucht wird anonym über Tor.
-- Reiter: „Automatisch“, „Nur antworten“, „Zum Bildschirm“, „Erledigen“ und „Zur Markierung“ – für den letzten kopierst du zuerst einen Text (Strg+C), dann fragst du dazu. Kopierte Passwörter bekommt er nicht.
+- Reiter: „Auto“, „Antworten“, „Bildschirm“, „Erledigen“ und „Markierung“ – für den letzten kopierst du zuerst einen Text (Strg+C), dann fragst du dazu. Kopierte Passwörter bekommt er nicht.
 - Gefährliches (Neustart, Ausschalten, Abmelden, Löschen, ein Dokument ändern) bestätigst du vorher im Systemfenster.
 - Antwortet das Sprachmodell nicht, sagt er dir den Grund: Datei fehlt oder beschädigt, zu wenig Speicher, Akku fast leer, ausgefallen (dann startet es von selbst neu).
 - Er denkt mit dem Sprachmodell dieses Geräts, mit dem Modell eines gekoppelten Geräts oder mit einem Cloud-Modell, wenn du es einrichtest. Ohne Modell versteht er feste Befehle (eine App öffnen, Lautstärke, stumm, WLAN an/aus, Bildschirmfoto, sperren, meine Geräte) und beantwortet Fragen aus diesem Handbuch.

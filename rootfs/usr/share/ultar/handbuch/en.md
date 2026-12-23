@@ -497,7 +497,7 @@ The helper is the built-in assistant. Super+H opens its sheet: type a request, E
 - It reads and searches a PDF without opening it ("What is files://documents/offer.pdf about?") and opens it at a page.
 - It searches all your documents ("What does my lease say about notice?") and names the sources with their page below the answer. The index stays on the device.
 - It looks something up on the internet only when you agree in the system window – every time, and there you see the exact words that leave the device. The search is anonymous, through Tor.
-- Tabs: "Automatic", "Answer only", "About the screen", "Do it" and "About the selection" – for the last one copy a text first (Ctrl+C), then ask about it. It never gets copied passwords.
+- Tabs: "Automatic", "Answer", "Screen", "Do it" and "Selection" – for the last one copy a text first (Ctrl+C), then ask about it. It never gets copied passwords.
 - Dangerous things (restart, power off, sign out, deleting, changing a document) you confirm first in the system window.
 - When the language model does not answer, it tells you why: file missing or damaged, too little memory, battery low, stopped (then it starts again by itself).
 - It thinks with the language model of this device, with the model of a paired device, or with a cloud model if you set one up. Without a model it understands fixed commands (open an app, volume, mute, Wi-Fi on/off, screenshot, lock, my devices) and answers questions from this handbook.
