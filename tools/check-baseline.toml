@@ -516,7 +516,7 @@ count = 7
 [[entry]]
 rule = "text"
 path = "kernel/ultar-kern/src/shell.rs"
-count = 119
+count = 114
 
 [[entry]]
 rule = "text"
@@ -1000,11 +1000,6 @@ count = 4
 
 [[entry]]
 rule = "size"
-path = "kernel/ultar-kern/src/startseite.rs"
-count = 2
-
-[[entry]]
-rule = "size"
 path = "kernel/ultar-kern/src/syscall.rs"
 count = 9
 
@@ -1386,11 +1381,6 @@ count = 3
 [[entry]]
 rule = "size"
 path = "system/core/ultar-init/src/rescue.rs"
-count = 1
-
-[[entry]]
-rule = "size"
-path = "system/core/ultar-init/src/spec.rs"
 count = 1
 
 [[entry]]
@@ -1806,7 +1796,7 @@ count = 1
 [[entry]]
 rule = "unwrap"
 path = "system/services/ultar-verbund/src/dienst.rs"
-count = 37
+count = 36
 
 [[entry]]
 rule = "unwrap"
