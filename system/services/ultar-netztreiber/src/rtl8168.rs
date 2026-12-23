@@ -371,7 +371,8 @@ impl<'a> Card<'a> {
             if mask & (NET_PENDING | 1) != 0 {
                 self.send()?;
                 let sent = self.frames_out;
-                let done = |n| finished(n, sent, N, |i| self.tx_ring.read32(i * 16).unwrap_or(OWN) & OWN == 0);
+                let slot = |i: usize| self.tx_ring.read32(i * 16).unwrap_or(OWN) & OWN == 0;
+                let done = |n| finished(n, sent, N, slot);
                 self.watch.look(self.link.0, sent, done, Instant::now())?;
             }
         }

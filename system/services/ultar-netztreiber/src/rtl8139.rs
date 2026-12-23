@@ -282,7 +282,9 @@ impl<'a> Card<'a> {
             if mask & (NET_PENDING | 1) != 0 {
                 self.send()?;
                 let sent = self.frames_out;
-                let done = |n| finished(n, sent, TX_SLOTS, |i| rtl8139::tx_done(self.r32(TSD0 + i * 4)));
+                let free: [bool; TX_SLOTS] =
+                    std::array::from_fn(|i| rtl8139::tx_done(self.r32(TSD0 + i * 4)));
+                let done = |n| finished(n, sent, TX_SLOTS, |i| free[i]);
                 self.watch.look(self.link.0, sent, done, Instant::now())?;
             }
         }
