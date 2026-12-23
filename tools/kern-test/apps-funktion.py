@@ -527,7 +527,8 @@ def without(m, app):
         m.must("setze region.language en")
         m.pump(2)  # the launcher hears of the change a moment later
     m.start(app)
-    m.says("ohne-" + app, WITHOUT[app], 20)
+    # (the Store asks its server first and gives up after 20 s, apps/ultar-store/src/online_https.rs)
+    m.says("ohne-" + app, WITHOUT[app], 40 if app == "store" else 20)
     if app == "store":
         m.must("setze region.language ar")
     return f"without its service or device it says “{WITHOUT[app][0]}”"
