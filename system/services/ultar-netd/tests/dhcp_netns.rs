@@ -81,6 +81,16 @@ fn lab(veth_c: &str, veth_s: &str) -> Lab {
         veth_s,
     ]);
     ip(&["-n", &lab.server_ns, "link", "set", veth_s, "up"]);
+    // a new network namespace takes over the host's rp_filter (Ubuntu: 2): the answer comes from an
+    // address the client has no route to yet and would be dropped before any socket sees it
+    ip(&[
+        "netns",
+        "exec",
+        &lab.client_ns,
+        "sh",
+        "-c",
+        "for f in /proc/sys/net/ipv4/conf/*/rp_filter; do echo 0 > $f; done",
+    ]);
     ip(&["-n", &lab.client_ns, "link", "set", veth_c, "up"]);
     lab.dnsmasq = Some(dnsmasq(&lab, veth_s));
     lab
