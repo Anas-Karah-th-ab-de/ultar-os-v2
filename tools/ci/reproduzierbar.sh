@@ -287,6 +287,9 @@ ext4_eintragen() { # name datei: das Abbild, Dateisystem und Verity-Bereich, jed
   done < <(cd "$baum" && find . -type f -print0 | LC_ALL=C sort -z)
   pfade_pruefen "$1.baum" "$baum"
   mkdir -p "$DIAGNOSE"
+  # die Lizenztexte aller fremden Teile liegen im gebauten Abbild (OFFEN-PLAN 7.34 f)
+  python3 -I "$SRC/tools/ci/lieferkette.py" --pruefe-abbild "$baum" | tee "$DIAGNOSE/lizenztexte.txt" ||
+    { echo "REPRODUZIERBAR: FEHLER (Lizenztexte in $1)"; exit 1; }
   LC_ALL=C TZ=UTC dumpe2fs "$2" >"$DIAGNOSE/${1##*/}.dumpe2fs.txt" 2>/dev/null || true
   (cd "$baum" && find . -type d | LC_ALL=C sort | sed 's|^\.||; s|^$|/|; s|^|ls -p |') >"$BASE/ls.cmds"
   LC_ALL=C TZ=UTC debugfs -f "$BASE/ls.cmds" "$2" >"$DIAGNOSE/${1##*/}.inodes.txt" 2>/dev/null || true

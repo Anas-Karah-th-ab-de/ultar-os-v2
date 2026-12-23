@@ -11,6 +11,11 @@ tools/ultar-paketbau and tools/ci/fremdbestandteile.toml (fonts, firmware, model
   * writes the licence texts that travel with the image (--lizenztexte).
 
 Usage: python3 tools/ci/lieferkette.py [--sbom out/supply-chain/ultar-os.cdx.json]
+       … --sbom F [--lieferung ultar-build.json] [--baurechner] [--bereich <tree>]… [--android <SOURCES>]… [--buildroot <manifest.csv>]…
+                                                                 the SBOM of one delivery: besides, the single packages
+                                                                 of the build computer that go into the image and of
+                                                                 every runtime area (tools/ci/laufzeit_sbom.py)
+       python3 -I tools/ci/lieferkette.py --pruefe-abbild <tree>    the licence texts in a finished system tree (no cargo)
        python3 tools/ci/lieferkette.py --lizenztexte <folder>    the texts for /usr/share/ultar/lizenzen
        python3 -I tools/ci/lieferkette.py --katalog              the catalogue only (no cargo)
        python3 -I tools/ci/lieferkette.py --selbsttest           the rules on fixed cases (no cargo)
@@ -22,8 +27,12 @@ import json
 import re
 import subprocess
 import sys
+import tempfile
 import tomllib
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # python3 -I leaves the script's folder out
+import laufzeit_sbom  # noqa: E402
 
 # Licences a third-party crate may carry (permissive or weak copyleft per file); anything else needs a
 # decision of the owner first.
@@ -260,6 +269,74 @@ def write_texts(to, seen, parts):
     return len(third)
 
 
+# parts of the image: (pattern below the tree, the texts that must lie in it; "a|b": one of them) - only when it is there
+BEDINGT = (
+    ("bin/busybox", ("usr/share/ultar/lizenzen/busybox/copyright", "usr/share/ultar/lizenzen/busybox/GPL-2")),
+    ("lib/firmware/i915/*", ("lib/firmware/LICENSE.i915|lib/firmware/LICENSE.linux-firmware*",)),
+    ("lib/firmware/intel/vpu/*", ("lib/firmware/LICENSE.intel_vpu|lib/firmware/LICENSE.linux-firmware*",)),
+    ("lib/firmware/iwlwifi-*", ("lib/firmware/LICENCE.iwlwifi_firmware|lib/firmware/LICENSE.linux-firmware*",)),
+    ("lib/firmware/intel/ibt-*", ("lib/firmware/LICENCE.ibt_firmware",)),
+    ("usr/share/ultar/rechtschreibung/ar.dic", ("usr/share/ultar/rechtschreibung/README_ar.txt",)),
+    ("usr/share/ultar/rechtschreibung/de_DE.dic", ("usr/share/ultar/rechtschreibung/README_de_DE_frami.txt",)),
+    ("usr/share/ultar/rechtschreibung/en_US.dic", ("usr/share/ultar/rechtschreibung/README_en_US.txt",)),
+)
+
+
+def image_findings(tree, parts, lock_names):
+    """What is missing of the licence texts in the finished system tree: of every part of the catalogue that lies in the
+    image, of every crate of others (<lock_names>: "name version"), of what the build computer added."""
+    base, bad = tree / "usr/share/ultar/lizenzen", []
+
+    def text(path):
+        return path.is_file() and path.stat().st_size > 0
+
+    crates_file = base / "rust-kisten.txt"
+    if text(crates_file):
+        listed = {l.split(" | ")[0] for l in crates_file.read_text(encoding="utf-8").splitlines() if " | " in l}
+        bad += [f"rust-kisten.txt: {n} fehlt" for n in sorted(lock_names - listed)]
+    else:
+        bad.append("usr/share/ultar/lizenzen/rust-kisten.txt fehlt")
+    view = (base / "UEBERSICHT.txt").read_text(encoding="utf-8") if text(base / "UEBERSICHT.txt") else ""
+    for t in parts:
+        if t["ort"] != "abbild":
+            continue
+        if t["name"] not in view:
+            bad.append(f"UEBERSICHT.txt: {t['name']} fehlt")
+        bad += [f"{t['name']}: teile/{f.replace('/', '_')} fehlt" for f in t.get("texte", [])
+                if not text(base / "teile" / f.replace("/", "_"))]
+    bad += [f"glibc/{f} fehlt" for f in ("copyright", "LGPL-2.1") if not text(base / "glibc" / f)]
+    for what, texts in BEDINGT:
+        if any(tree.glob(what)):
+            bad += [f"{what} ist im Abbild, {x} nicht" for x in texts
+                    if not any(text(p) for one in x.split("|") for p in tree.glob(one))]
+    return bad
+
+
+def shipped_crates():
+    """"name version" of every crate from a registry or a git address in the lock files."""
+    return {f"{p['name']} {p['version']}" for _, manifest in BAUTEN
+            for p in tomllib.loads((ROOT / manifest).with_name("Cargo.lock").read_text()).get("package", []) if p.get("source")}
+
+
+def image_selftest(tmp):
+    tree = Path(tmp)
+    base = tree / "usr/share/ultar/lizenzen"
+    part = {"name": "F", "ort": "abbild", "texte": ["a/OFL.txt"]}
+    for f, content in (("rust-kisten.txt", "x 1 | MIT | q\n"), ("UEBERSICHT.txt", "F 1\n"), ("teile/a_OFL.txt", "t"),
+                       ("glibc/copyright", "t"), ("glibc/LGPL-2.1", "t")):
+        (base / f).parent.mkdir(parents=True, exist_ok=True)
+        (base / f).write_text(content)
+    good = image_findings(tree, [part, {"name": "G", "ort": "komponente"}], {"x 1"})
+    crate = image_findings(tree, [part], {"x 1", "y 2"})
+    (tree / "bin").mkdir()
+    (tree / "bin/busybox").write_text("x")
+    busybox = image_findings(tree, [part], {"x 1"})
+    (base / "teile/a_OFL.txt").write_text("")
+    return [("texts of the image complete", good, []), ("crate without an entry in the image", crate, ["rust-kisten.txt: y 2 fehlt"]),
+            ("BusyBox without its texts", len(busybox), 2),
+            ("empty text of a part", [b for b in image_findings(tree, [part], set()) if "teile" in b], ["F: teile/a_OFL.txt fehlt"])]
+
+
 def selftest():
     own = {"name": "a", "version": "1", "source": None, "manifest_path": "/r/a/Cargo.toml"}
     gpl = own | {"license": "GPL-2.0-only"}
@@ -285,6 +362,10 @@ def selftest():
         ("unsettled licence, source tree only",
          catalogue_findings([part | {"lizenz": "NOASSERTION", "ort": "quellbaum"}], files), []),
     ]
+    with tempfile.TemporaryDirectory() as t:
+        cases += laufzeit_sbom.selftest(t)
+    with tempfile.TemporaryDirectory() as t:
+        cases += image_selftest(t)
     wrong = [f"{n}: {got!r} statt {want!r}" for n, got, want in cases if got != want]
     for w in wrong:
         print(f"FAIL  {w}")
@@ -292,7 +373,24 @@ def selftest():
     return 1 if wrong else 0
 
 
-def write_sbom(path, components):
+def runtime_components():
+    """(components, findings) of the single packages named on the command line."""
+    out, bad = [], []
+    if "--baurechner" in sys.argv:
+        comps, missing, found = laufzeit_sbom.debian_components("/", "baurechner", laufzeit_sbom.BAURECHNER)
+        out, bad = out + comps, bad + missing
+        bad += [f"baurechner: {n} nicht installiert" for n in ("libc6-dev", "busybox-static") if n not in found]
+    for tree in arguments("--bereich"):
+        comps, missing, _ = laufzeit_sbom.debian_components(tree, tree.name)
+        out, bad = out + comps, bad + missing
+    for path in arguments("--android"):
+        out += laufzeit_sbom.sources_components(path, "android")
+    for path in arguments("--buildroot"):
+        out += laufzeit_sbom.buildroot_components(path, "browser")
+    return out, bad
+
+
+def write_sbom(path, components, delivery=None):
     path.parent.mkdir(parents=True, exist_ok=True)
     version = (ROOT / "tools/release/VERSION").read_text().strip()
     sbom = {
@@ -300,25 +398,42 @@ def write_sbom(path, components):
         "metadata": {"component": {"type": "operating-system", "name": "ultar-os", "version": version}},
         "components": components,
     }
+    if delivery:   # which delivery it describes; the files themselves are the subjects of the signed provenance
+        asked = json.loads(delivery.read_text(encoding="utf-8"))
+        sbom["metadata"]["properties"] = [{"name": f"ultar:{k}", "value": str(v)} for k, v in sorted(asked.items()) if v]
     path.write_text(json.dumps(sbom, indent=1, sort_keys=True) + "\n")
     print(f"sbom: {path} ({len(components)} Bestandteile)")
 
 
+def arguments(name):
+    return [Path(sys.argv[i + 1]) for i, a in enumerate(sys.argv) if a == name]
+
+
 def argument(name):
-    return Path(sys.argv[sys.argv.index(name) + 1]) if name in sys.argv else None
+    return (arguments(name) or [None])[0]
 
 
 def main():
     if "--selbsttest" in sys.argv:
         return selftest()
-    parts, files = catalogue(), tracked()
+    parts = catalogue()
+    if argument("--pruefe-abbild"):
+        bad = image_findings(argument("--pruefe-abbild"), parts, shipped_crates())
+        for b in bad:
+            print(f"FAIL  {b}")
+        print("LIZENZTEXTE IM ABBILD: ALLES OK" if not bad else f"LIZENZTEXTE IM ABBILD: FEHLER ({len(bad)})")
+        return 1 if bad else 0
+    files = tracked()
     bad = [f"Katalog {b}" for b in catalogue_findings(parts, files)]
     if "--katalog" not in sys.argv:
         components, crate_bad, seen = crates()
         bad += [f"Lizenz {b}" for b in crate_bad]
         extra = catalogue_components(parts, files) + recipe_components()
         if argument("--sbom"):
-            write_sbom(argument("--sbom"), components + extra)
+            single, missing = runtime_components()
+            bad += missing
+            write_sbom(argument("--sbom"), components + extra + single, argument("--lieferung"))
+            print(f"Einzelpakete der Laufzeiten und des Baurechners: {len(single)}")
         if argument("--lizenztexte"):
             write_texts(argument("--lizenztexte"), seen, parts)
         third = sum(1 for c in components if c["type"] == "library")

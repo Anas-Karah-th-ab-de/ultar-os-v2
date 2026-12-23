@@ -102,7 +102,7 @@ jobs:
         run: python3 -I tools/release/versionen.py --selbsttest && python3 -I tools/release/versionen.py
 
       - name: Release gate of release.yml and deliver.yml, change log (P4.10, P7.11)
-        run: python3 -I tools/release/release-tor.py --selbsttest && python3 -I tools/ci/zug_bestanden.py --selbsttest
+        run: python3 -I tools/release/release-tor.py --selbsttest && python3 -I tools/ci/zug_bestanden.py --selbsttest && python3 -I tools/release/quellen.py --selbsttest
 
       - name: Programs without source, workflow form (SA-3 N-07, V-10)
         run: python3 -I tools/ci/binaerdateien.py

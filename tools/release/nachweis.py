@@ -4,9 +4,9 @@
 GitHub's own attestations need GitHub Enterprise Cloud for a private repository, so the evidence is made here and signed
 the way the installation media are: SSHSIG of the release key `os` through ULTAR_SIGNER (deliver.sh).
 
-  nachweis.py herkunft <out> [--bau <delivery-in>]
+  nachweis.py herkunft <out> <delivery-in>
         writes <out>/nachweise--ultar-provenance.json: an in-toto statement with the SLSA provenance (v1) of every file the
-        delivery adds (all of <out> but ultar-delivery.json). --bau: the folder the build job handed over; its SBOM
+        delivery adds (all of <out> but ultar-delivery.json). <delivery-in>: the folder the build job handed over; its SBOM
         (ultar-sbom.cdx.json) and source package (ultar-quellen.tar) go into the delivery, its other files are named
         as what the delivery was made from
   nachweis.py eintragen <out>
@@ -58,19 +58,18 @@ def entry(name, path):
 
 def herkunft(out, bau):
     doc = load(os.path.join(out, INDEX))
-    asked, inputs = {}, []
-    if bau:
-        asked = load(os.path.join(bau, "ultar-build.json"))
-        if asked.get("commit") != doc["commit"]:
-            die(f"the build is of commit {asked.get('commit')}, the delivery of {doc['commit']}")
-        have = sorted(os.listdir(bau))
-        if SBOM not in have and doc["kind"] != "models":
-            die(f"{SBOM} missing in the build")
-        for name in have:
-            if name in (SBOM, SOURCES):
-                shutil.copyfile(os.path.join(bau, name), os.path.join(out, PREFIX + name))
-            else:
-                inputs.append(entry(name, os.path.join(bau, name)))
+    asked = load(os.path.join(bau, "ultar-build.json"))
+    if asked.get("commit") != doc["commit"]:
+        die(f"the build is of commit {asked.get('commit')}, the delivery of {doc['commit']}")
+    have = sorted(os.listdir(bau))
+    if SBOM not in have and doc["kind"] != "models":
+        die(f"{SBOM} missing in the build")
+    inputs = []
+    for name in have:
+        if name in (SBOM, SOURCES):
+            shutil.copyfile(os.path.join(bau, name), os.path.join(out, PREFIX + name))
+        else:
+            inputs.append(entry(name, os.path.join(bau, name)))
     subjects = [entry(n, os.path.join(out, n)) for n in sorted(os.listdir(out)) if n not in (INDEX, PROVENANCE)]
     if not subjects:
         die("an empty delivery")
@@ -111,8 +110,8 @@ def eintragen(out):
 
 if __name__ == "__main__":
     a = sys.argv[1:]
-    if len(a) in (2, 4) and a[0] == "herkunft" and a[2:3] in ([], ["--bau"]):
-        herkunft(a[1], a[3] if len(a) == 4 else None)
+    if len(a) == 3 and a[0] == "herkunft":
+        herkunft(a[1], a[2])
     elif len(a) == 2 and a[0] == "eintragen":
         eintragen(a[1])
     else:
