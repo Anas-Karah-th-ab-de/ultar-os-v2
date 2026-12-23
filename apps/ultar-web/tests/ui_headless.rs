@@ -153,5 +153,8 @@ fn the_mesh_hears_the_page_in_front_but_no_private_one() {
     // told again when its title is known; then the private tab takes it back
     let (last, before) = heard.split_last().unwrap();
     assert_eq!(*last, None, "{heard:?}");
-    assert!(!before.is_empty() && before.iter().all(|p| *p == page), "{heard:?}");
+    assert!(
+        !before.is_empty() && before.iter().all(|p| *p == page),
+        "{heard:?}"
+    );
 }

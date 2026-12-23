@@ -226,7 +226,12 @@ impl World {
 
     /// The screen, the surfaces and the windows, for a test that waited in vain.
     fn what_is_there(&self) -> String {
-        let windows = self.comp.state.windows.iter().map(|w| (w.state, w.visible()));
+        let windows = self
+            .comp
+            .state
+            .windows
+            .iter()
+            .map(|w| (w.state, w.visible()));
         let seen = self.seen.lock().unwrap();
         format!(
             "{:?}, layers {:?}, windows {:?}, places {:?}, recents {:?}, lock {} typed {}",

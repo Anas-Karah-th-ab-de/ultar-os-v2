@@ -81,6 +81,14 @@ EXTRACT_JS = r"""
 """
 
 
+FONTS_JS = """async () => {
+  const faces = [...document.fonts].filter(f => f.status !== 'loaded');
+  await Promise.all(faces.map(f => f.load().catch(() => null)));
+  await document.fonts.ready;
+  return [...document.fonts].filter(f => f.status !== 'loaded').map(f => `${f.family} ${f.weight}`);
+}"""
+
+
 def font_css(repo: pathlib.Path) -> str:
     """@font-face rules for the repo's own Noto fonts so the render needs no network."""
     rules = []
@@ -126,6 +134,11 @@ def main() -> int:
             pg.goto(f.as_uri())
             if css:
                 pg.add_style_tag(content=css)
+                # a fixed pause is not enough on a busy computer: a face that arrives late leaves the
+                # fallback's widths and line breaks in the inventory (Account, 23.12.2026)
+                missing = pg.evaluate(FONTS_JS)
+                if missing:
+                    sys.exit(f"{board}: fonts not loaded: {', '.join(missing)}")
             pg.wait_for_timeout(300)
             data = pg.evaluate(EXTRACT_JS)
             data["file"] = str(f.relative_to(repo))

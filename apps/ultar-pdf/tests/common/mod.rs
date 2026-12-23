@@ -188,3 +188,27 @@ pub fn long_pdf(pages: usize) -> Vec<u8> {
     );
     out
 }
+
+/// A file of these objects, numbered from 1.
+pub fn pdf_of(objects: &[&str]) -> Vec<u8> {
+    let mut out = b"%PDF-1.7\n".to_vec();
+    let mut offsets = Vec::new();
+    for (i, body) in objects.iter().enumerate() {
+        offsets.push(out.len());
+        out.extend_from_slice(format!("{} 0 obj\n{body}\nendobj\n", i + 1).as_bytes());
+    }
+    let at = out.len();
+    let mut x = format!("xref\n0 {}\n0000000000 65535 f\r\n", objects.len() + 1);
+    for o in offsets {
+        x.push_str(&format!("{o:010} 00000 n\r\n"));
+    }
+    out.extend_from_slice(x.as_bytes());
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{at}\n%%EOF\n",
+            objects.len() + 1
+        )
+        .as_bytes(),
+    );
+    out
+}

@@ -33,6 +33,13 @@ pub(crate) struct EditNodes {
     pub done: Option<NodeId>,
     /// "Discard" / "Cancel" of the sign and note modes.
     pub discard: Option<NodeId>,
+    /// The open question.
+    pub ask: AskNodes,
+}
+
+/// The nodes of the editing's question.
+#[derive(Default)]
+pub(crate) struct AskNodes {
     pub dialog: Option<NodeId>,
     pub field: Option<NodeId>,
     /// The options of a list field.
@@ -149,7 +156,7 @@ impl App {
             EditAsk::Leave => Label::key("pdf.edit.leave"),
         };
         let dialog = self.ui.add(root, Dialog::new(title))?;
-        self.nodes.edit.dialog = Some(dialog);
+        self.nodes.edit.ask.dialog = Some(dialog);
         let focus = self.dialog_body(dialog, &ask)?;
         let row = self.ui.add(
             dialog,
@@ -162,19 +169,19 @@ impl App {
             EditAsk::Field(_) => (Some("pdf.edit.cancel"), "pdf.edit.apply"),
         };
         if let Some(c) = cancel {
-            self.nodes.edit.cancel = Some(self.ui.add(row, plain(c))?);
+            self.nodes.edit.ask.cancel = Some(self.ui.add(row, plain(c))?);
         }
         if ask == EditAsk::Leave {
-            self.nodes.edit.drop = Some(self.ui.add(row, plain("pdf.edit.drop"))?);
+            self.nodes.edit.ask.drop = Some(self.ui.add(row, plain("pdf.edit.drop"))?);
         }
         if let EditAsk::ShowNote(i) = ask {
             let kept = self.doc.marks.notes.get(i).is_none_or(|n| n.id.is_none());
             let remove = self.ui.add(row, plain("pdf.edit.remove"))?;
             self.ui.set_disabled(remove, kept || self.edit.busy())?;
-            self.nodes.edit.remove = Some(remove);
+            self.nodes.edit.ask.remove = Some(remove);
         }
         let ok = self.ui.add(row, Button::new(Label::key(ok)))?;
-        self.nodes.edit.ok = Some(ok);
+        self.nodes.edit.ask.ok = Some(ok);
         self.ui.set_default_action(dialog, Some(ok))?;
         self.ui.open_dialog(dialog)?;
         self.ui.focus(focus.unwrap_or(ok))
@@ -191,7 +198,7 @@ impl App {
                     let select = Select::new(Label::key("pdf.edit.field_text"), names)
                         .selected(now.unwrap_or(0));
                     let select = self.ui.add(dialog, select)?;
-                    self.nodes.edit.choice = Some(select);
+                    self.nodes.edit.ask.choice = Some(select);
                     return Ok(Some(select));
                 }
                 let most = f
@@ -226,14 +233,14 @@ impl App {
             .max_len(most)
             .text(&text);
         let field = self.ui.add(dialog, field)?;
-        self.nodes.edit.field = Some(field);
+        self.nodes.edit.ask.field = Some(field);
         Ok(Some(field))
     }
 
     /// A click of the editing's widgets; `false`: not one of them.
     pub(crate) fn edit_action(&mut self, a: &Action) -> Result<bool, UiError> {
         let node = Some(a.node);
-        let n = &self.nodes.edit;
+        let n = &self.nodes.edit.ask;
         let clicked = matches!(a.kind, ActionKind::Activated);
         if node == n.dialog && matches!(a.kind, ActionKind::Closed) || clicked && node == n.cancel {
             self.edit.ask = None;

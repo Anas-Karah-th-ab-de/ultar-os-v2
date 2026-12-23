@@ -57,7 +57,7 @@ impl State {
             self.windows[i].state != WindowState::Normal || self.windows[i].snap.is_some();
         if restored {
             // Dragging a maximised or snapped window restores it under the pointer.
-            let restore = self.windows[i].restore;
+            let restore = self.windows[i].back.frame;
             let frame = self.windows[i].frame;
             let share = (self.pointer.x - f64::from(frame.x)) / f64::from(frame.w.max(1));
             let x = self.pointer.x - share * f64::from(restore.w);
@@ -67,7 +67,7 @@ impl State {
                 restore.w,
                 restore.h,
             );
-            self.windows[i].restore = target;
+            self.windows[i].back.frame = target;
             self.set_window_state(i, WindowState::Normal, None);
         }
         let f = self.windows[i]
@@ -219,7 +219,7 @@ impl State {
                 None => {}
             }
         } else {
-            self.windows[i].restore = self.windows[i].frame;
+            self.windows[i].back.frame = self.windows[i].frame;
         }
     }
 

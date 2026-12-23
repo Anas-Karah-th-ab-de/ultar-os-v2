@@ -15,7 +15,7 @@ system's text recognition.
   shell) with `png`, `jpeg`, `gif`, `bmp`, `webp`, `ico`. The window is built from `ultar-ui`
   (`PixelArea`, as the camera and the browser do).
 - `src/decode.rs`, `src/view.rs`, `src/place.rs`, `src/app.rs`: decoding, the view (fit, zoom, turn),
-  the way to the file, the window.
+  the way to the file, the window. `src/app_input.rs`: its fingers, keys and pointer.
 - `src/text.rs`: the picture is scaled to at most `MAX_SIDE` on its longer edge and coded as JPEG
   below `MAX_PICTURE`; the factor is kept so that the lines land on the picture as it is shown.
 - `src/app_text.rs`: the state (`Off`, `Reading`, `Lines`, `Failed`), the text bar, the outlines

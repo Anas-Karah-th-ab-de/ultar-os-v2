@@ -26,8 +26,7 @@ const PDF: &str = "files://documents/three%20pages.pdf";
 const BOOK: &str = "files://documents/stock.csv";
 const LETTER: &str = "files://documents/letter.docx";
 const PAGES: &[u8] = include_bytes!("../../../../../apps/ultar-pdf/tests/fixtures/plain3.pdf");
-const DOCX: &[u8] =
-    include_bytes!("../../../../services/ultar-agentd/tests/fixtures/letter.docx");
+const DOCX: &[u8] = include_bytes!("../../../../services/ultar-agentd/tests/fixtures/letter.docx");
 const STOCK: &str = "article,count\nscrews,10\n";
 /// The services leave after 120 s without a call (`ultar_bus::doc_service`).
 const REST: Duration = Duration::from_secs(150);
@@ -70,7 +69,9 @@ fn stand_in(
             model: "script".into(),
             class: ModelClass::Small,
         };
-        client.publish(&state).map_err(|e| format!("llm.state {e}"))?;
+        client
+            .publish(&state)
+            .map_err(|e| format!("llm.state {e}"))?;
     }
     std::thread::spawn(move || {
         let _keep = client;
@@ -150,7 +151,11 @@ impl Bench<'_> {
             .iter()
             .map(|(k, v)| format!("{}:{}", quoted(k), quoted(v)))
             .collect();
-        let step = format!("{{\"tool\":{},\"args\":{{{}}}}}", quoted(tool), pairs.join(","));
+        let step = format!(
+            "{{\"tool\":{},\"args\":{{{}}}}}",
+            quoted(tool),
+            pairs.join(",")
+        );
         let deadline = Instant::now() + WAIT;
         loop {
             *held(&self.seen.script) = vec![step.clone(), "{\"say\":\"ok\"}".into()];
@@ -177,7 +182,9 @@ impl Bench<'_> {
         if got != outcome || !prompt.contains(told) {
             let end: String = prompt.chars().rev().take(700).collect();
             let end: String = end.chars().rev().collect();
-            return Err(format!("{tool} {args:?}: {got:?}, wanted {told:?} in …{end}"));
+            return Err(format!(
+                "{tool} {args:?}: {got:?}, wanted {told:?} in …{end}"
+            ));
         }
         println!("HELFER: {tool} {got:?}");
         Ok(())
@@ -250,15 +257,28 @@ fn reading(b: &Bench, uid: u32) -> Result<(), String> {
             return Err("pdf: its service ran before anybody asked".into());
         }
     }
-    b.wants("file_read", &[("place", PDF), ("part", "2")], done, "page 2 of 3")?;
+    b.wants(
+        "file_read",
+        &[("place", PDF), ("part", "2")],
+        done,
+        "page 2 of 3",
+    )?;
     let first = b.service("pdf")?;
     own_user(first.pid, uid)?;
-    b.wants("file_search", &[("place", PDF), ("words", "secret")], done, "page 3:")?;
+    b.wants(
+        "file_search",
+        &[("place", PDF), ("words", "secret")],
+        done,
+        "page 3:",
+    )?;
     let second = b.service("pdf")?;
     if first.pid != second.pid {
         return Err(format!("pdf: two services: {first:?} {second:?}"));
     }
-    println!("HELFER: pdf service pid={} uid={uid} in its cell", first.pid);
+    println!(
+        "HELFER: pdf service pid={} uid={uid} in its cell",
+        first.pid
+    );
     // neither a link nor a step upwards leads out of the person's places
     for out in ["link.pdf", "..%2F..%2Fsecret.pdf"] {
         let place = format!("files://documents/{out}");
@@ -295,7 +315,9 @@ fn changing(
     }
     let meta = std::fs::metadata(b.documents.join(file)).map_err(|e| e.to_string())?;
     if meta.gid() != FILES_GROUP || meta.mode() & 0o060 != 0o060 {
-        return Err(format!("{file}: other apps cannot work on it any more: {meta:?}"));
+        return Err(format!(
+            "{file}: other apps cannot work on it any more: {meta:?}"
+        ));
     }
     let read = [("place", args[0].1), ("part", "")];
     let part = [("place", args[0].1), ("part", "A1:B2")];
@@ -355,7 +377,13 @@ pub fn all(run: &Run, packages: &Packages, admin: &Client, dir: &Path) -> Result
     ];
     changing(&b, "sheet_write", &write, "stock.csv", "screws\t12")?;
     let replace = [("place", LETTER), ("find", "10"), ("with", "12")];
-    changing(&b, "doc_replace", &replace, "letter.docx", "the price is 12.")?;
+    changing(
+        &b,
+        "doc_replace",
+        &replace,
+        "letter.docx",
+        "the price is 12.",
+    )?;
     let insert = [("place", LETTER), ("text", "Regards")];
     changing(&b, "doc_insert", &insert, "letter.docx", "Regards")?;
     rest(&b, "pdf")?;

@@ -4,7 +4,7 @@
 
 use std::f64::consts::PI;
 use std::path::Path;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use ultar_audio_stream::{Class, ConnectError, Direction, Hello, Status, Stream};
 use ultar_bus::messages::audio::MicState;
 use ultar_bus::messages::voice::{AudioDone, Capture, MicChunk};
@@ -90,6 +90,13 @@ fn tone(freq: f64, amp: f64, rate: u32, channels: usize, phase: &mut usize) -> V
         *phase += 1;
     }
     out
+}
+
+/// Waits until block `n` (20 ms each) after `start` is due. A fixed pause per block adds up on a busy
+/// computer: the test then plays slower than the card and hears its own gaps.
+fn due(start: Instant, n: u32) {
+    let at = start + Duration::from_millis(20) * n;
+    std::thread::sleep(at.saturating_duration_since(Instant::now()));
 }
 
 fn connect(
@@ -265,10 +272,11 @@ fn a_call_the_player_and_voice_control_share_one_card_each_with_its_own_right() 
     // the player alone
     let mut media = b.open("system.mediad", Class::Media, Direction::Play, 48_000, 2);
     let mut media_phase = 0;
-    for _ in 0..50 {
+    let start = Instant::now();
+    for n in 1..=50 {
         let t = tone(440.0, 0.5, 48_000, 2, &mut media_phase);
         media.push(&t).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
+        due(start, n);
     }
     let end_alone = size(&b.play);
     let alone = amplitude(
@@ -289,14 +297,15 @@ fn a_call_the_player_and_voice_control_share_one_card_each_with_its_own_right() 
     std::thread::sleep(Duration::from_millis(200));
     b.speak_into_the_microphone();
     let (mut call_phase, mut heard) = (0, Vec::new());
-    for _ in 0..75 {
+    let start = Instant::now();
+    for n in 1..=75 {
         call.push(&tone(1_000.0, 0.5, 16_000, 1, &mut call_phase))
             .unwrap();
         media
             .push(&tone(440.0, 0.5, 48_000, 2, &mut media_phase))
             .unwrap();
         call.pull(&mut heard).unwrap();
-        std::thread::sleep(Duration::from_millis(20));
+        due(start, n);
     }
     let end_call = size(&b.play);
     let window = left(&b.play, end_call.saturating_sub(48_000 * 3), end_call);

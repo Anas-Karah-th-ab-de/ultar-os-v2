@@ -62,23 +62,7 @@ pub fn job_done(
             offers_undo && n > 0,
         ));
     }
-    s.dialog = if let Some(again) = ask_again(report, &kind) {
-        Some(again)
-    } else if let Some((_, to)) = report.conflicts.first() {
-        let sources = report.conflicts.iter().map(|(f, _)| f.clone()).collect();
-        let job = match kind {
-            JobKind::Copy(_, dest, _) => JobKind::Copy(sources, dest, Policy::Ask),
-            JobKind::Move(_, dest, _) => JobKind::Move(sources, dest, Policy::Ask),
-            other => other,
-        };
-        Some(Dialog::Conflict(Box::new(job), to.clone()))
-    } else {
-        report
-            .failed
-            .first()
-            .map(|(_, e)| if unpacks { e.of_archive() } else { *e })
-            .map(|e| Dialog::Failed(e, report.failed.len()))
-    };
+    s.dialog = question_after(report, kind, unpacks);
     s.selected = report
         .done
         .iter()
@@ -86,6 +70,28 @@ pub fn job_done(
         .filter_map(|(_, to)| to.name().map(str::to_owned))
         .collect();
     vec![Effect::Reload]
+}
+
+/// What a finished job still has to say or ask: the password again, what to do with the names
+/// that are taken, or why something failed.
+fn question_after(report: &Report, kind: JobKind, unpacks: bool) -> Option<Dialog> {
+    if let Some(again) = ask_again(report, &kind) {
+        return Some(again);
+    }
+    if let Some((_, to)) = report.conflicts.first() {
+        let sources = report.conflicts.iter().map(|(f, _)| f.clone()).collect();
+        let job = match kind {
+            JobKind::Copy(_, dest, _) => JobKind::Copy(sources, dest, Policy::Ask),
+            JobKind::Move(_, dest, _) => JobKind::Move(sources, dest, Policy::Ask),
+            other => other,
+        };
+        return Some(Dialog::Conflict(Box::new(job), to.clone()));
+    }
+    report
+        .failed
+        .first()
+        .map(|(_, e)| if unpacks { e.of_archive() } else { *e })
+        .map(|e| Dialog::Failed(e, report.failed.len()))
 }
 
 /// A wrong password: the same question again, "Wrong password" under the field (board
@@ -227,7 +233,12 @@ mod tests {
         assert_eq!(s.dialog, Some(Dialog::Failed(FsError::BadArchive, 1)));
         assert!(s.notice.is_none(), "{:?}", s.notice);
         // a damaged record of the trash is still called that
-        job_done(&mut s, JobKind::Restore(vec!["halb.rar".into()]), &report, None);
+        job_done(
+            &mut s,
+            JobKind::Restore(vec!["halb.rar".into()]),
+            &report,
+            None,
+        );
         assert_eq!(s.dialog, Some(Dialog::Failed(FsError::BadRecord, 1)));
     }
 }

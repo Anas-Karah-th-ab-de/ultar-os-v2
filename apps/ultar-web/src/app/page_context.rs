@@ -239,8 +239,9 @@ impl<E: WebEngine> Browser<E> {
             self.state.page.saving,
             Some(Saving::Downloading { download: Some(d), .. }) if d == id
         );
-        let Some(Saving::Downloading { thing, mut target, .. }) =
-            ours.then(|| self.state.page.saving.take()).flatten()
+        let Some(Saving::Downloading {
+            thing, mut target, ..
+        }) = ours.then(|| self.state.page.saving.take()).flatten()
         else {
             return false;
         };
@@ -344,7 +345,10 @@ mod tests {
         assert_eq!(picture_name("https://a.example/"), "image");
         assert_eq!(picture_name("data:image/png;base64,AAAA"), "image");
         assert_eq!(picture_name("https://a.example/..%2F.png"), "%2F.png");
-        assert_eq!(link_name("https://a.example/x/Bericht.pdf#s2"), "Bericht.pdf");
+        assert_eq!(
+            link_name("https://a.example/x/Bericht.pdf#s2"),
+            "Bericht.pdf"
+        );
         assert_eq!(link_name("https://a.example/"), "download");
     }
 }

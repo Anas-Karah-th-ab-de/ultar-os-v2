@@ -49,6 +49,18 @@ impl Listing {
     }
 }
 
+/// The subtitles of the video.
+#[derive(Default)]
+pub(crate) struct Subs {
+    /// The lines of the track shown.
+    pub(crate) cues: Vec<crate::subtitles::Cue>,
+    /// What can be chosen in the subtitle menu, and what is shown (`None`: off).
+    pub(crate) tracks: Vec<SubTrack>,
+    pub(crate) track: Option<usize>,
+    /// The search for the text tracks inside a Matroska file, while it runs.
+    pub(crate) inside: Option<Inside>,
+}
+
 /// The walk through a film for its text tracks, off the window's thread.
 pub(crate) struct Inside {
     found: Receiver<Vec<SubTrack>>,

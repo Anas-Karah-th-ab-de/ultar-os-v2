@@ -137,7 +137,10 @@ fn the_pdf_is_written_into_and_a_picture_read_from_the_file_handed_over() {
 
 /// The chosen file as the launcher hands it over to edit.
 fn to_edit(path: &Path) -> File {
-    let open = std::fs::OpenOptions::new().read(true).write(true).open(path);
+    let open = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path);
     open.unwrap()
 }
 

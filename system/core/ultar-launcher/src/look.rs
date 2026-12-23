@@ -158,7 +158,12 @@ mod tests {
         assert!(has(&look, "ULTAR_LANG", "fa"), "the language of a pack");
         assert!(look.on_changed("datetime.timezone.name", &text("Europe/Berlin")));
         assert!(has(&look, "ULTAR_ZONE", "Europe/Berlin"));
-        for bad in ["", "../../etc/passwd", "Asia/Damascus\nLD_PRELOAD=/x", "/etc/passwd"] {
+        for bad in [
+            "",
+            "../../etc/passwd",
+            "Asia/Damascus\nLD_PRELOAD=/x",
+            "/etc/passwd",
+        ] {
             look.on_changed("datetime.timezone.name", &text(bad));
             look.on_changed("region.language", &text(bad));
             assert!(look.env().is_empty(), "{bad:?}");

@@ -1868,6 +1868,11 @@ fn end_group(ps: &mut Vec<Box<Proc>>, tgid: u64, status: i32) {
     }
     end_pid_namespace(ps, tgid);
     vfork_parent_gone(tgid);
+    tell_parent(ps, tgid);
+}
+
+/// SIGCHLD to the parent of the group that just ended, once its leader has left its stack.
+fn tell_parent(ps: &mut Vec<Box<Proc>>, tgid: u64) {
     // Elternprozess benachrichtigen (SIGCHLD); vfork-Eltern und wait4-Wartende weckt der Planer.
     // A leader that ends itself still stands on its kernel stack (`on_cpu`): `wait4` does not take
     // it yet. Told now, a parent on another core could look, find nothing to take and wait for a
