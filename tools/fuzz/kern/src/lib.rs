@@ -35,6 +35,9 @@ pub use kern::ext4::{Ext4, Inode, Spool};
 /// The writer on volumes of `mke2fs`, checked by `e2fsck` (needs e2fsprogs).
 #[cfg(test)]
 mod writer_tests;
+/// Its journal: every state a power cut can leave (7.35 a).
+#[cfg(test)]
+mod journal_tests;
 
 /// The kernel's netlink: route sockets (`rtnl.rs`) and Generic Netlink with nl80211 (`genl.rs`),
 /// unchanged – every byte a process writes to such a socket is hostile.
@@ -89,6 +92,34 @@ pub mod driver {
     /// The disks (index = device number).
     pub static BLOCK: spin::Mutex<Vec<Vec<u8>>> = spin::Mutex::new(Vec::new());
 
+    /// What a disk with a volatile write cache was told, in order.
+    pub enum Told {
+        /// Sectors from this one on were written.
+        Write(u64, Vec<u8>),
+        /// Everything before is on the medium.
+        Flush,
+        /// The test's own mark.
+        Mark(usize),
+    }
+
+    /// The record of what disk 0 was told, while a test wants one.
+    pub static TOLD: spin::Mutex<Option<Vec<Told>>> = spin::Mutex::new(None);
+
+    /// Puts a mark in the record.
+    pub fn mark(n: usize) {
+        if let Some(t) = TOLD.lock().as_mut() {
+            t.push(Told::Mark(n));
+        }
+    }
+
+    /// Empties the write cache.
+    pub fn flush_dev(_bl: &mut [Vec<u8>], _disk: usize) -> Result<()> {
+        if let Some(t) = TOLD.lock().as_mut() {
+            t.push(Told::Flush);
+        }
+        Ok(())
+    }
+
     fn range(dev: &[u8], lba: u64, len: usize) -> Result<core::ops::Range<usize>> {
         let start = lba.checked_mul(512).and_then(|s| usize::try_from(s).ok());
         let end = start.and_then(|s| s.checked_add(len));
@@ -114,7 +145,25 @@ pub mod driver {
         let r = range(dev, lba, data.len())?;
         crate::kern::ext4::disk_written(disk, lba, data.len(), 512);
         dev[r].copy_from_slice(data);
+        if let Some(t) = TOLD.lock().as_mut() {
+            t.push(Told::Write(lba, data.to_vec()));
+        }
         Ok(())
+    }
+}
+
+/// The clock and the slot of the kernel: a system that is not on trial, time stands still.
+pub mod arch {
+    /// Milliseconds since the start.
+    pub fn uptime_ms() -> u64 {
+        0
+    }
+}
+/// See [`arch`].
+pub mod bootslot {
+    /// Whether this start is an attempt that was not confirmed yet.
+    pub fn unconfirmed() -> bool {
+        false
     }
 }
 
@@ -170,6 +219,19 @@ pub mod msg {
     pub const EXT4_CHANGED: &str = "changed";
     pub const EXT4_READ: &str = "read error";
     pub const EXT4_ENCRYPTED: &str = "encrypted directory";
+
+    /// The journal cannot be used.
+    pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
+        alloc::format!("journal {disk}: {why}")
+    }
+    /// The journal was replayed.
+    pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
+        alloc::format!("journal {disk}: {blocks} blocks")
+    }
+    /// The journal could not be written.
+    pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {
+        alloc::format!("journal {disk}: broken")
+    }
 
     /// A refused write.
     pub fn ext4_device_write(

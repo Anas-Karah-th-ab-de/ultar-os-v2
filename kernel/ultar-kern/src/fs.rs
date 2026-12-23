@@ -19,6 +19,10 @@ mod fs_exfat;
 #[path = "fs_late.rs"]
 mod fs_late;
 pub use fs_late::{mount_late, poll as late_poll, seen_at_start};
+
+#[path = "fs_sync.rs"]
+mod fs_sync;
+pub use fs_sync::{journal_poll, settle_all, sync_all, sync_path};
 #[path = "fs_ntfs.rs"]
 mod fs_ntfs;
 #[path = "fs_rw.rs"]
@@ -264,6 +268,13 @@ pub fn mount() {
     }
     // A/B start: only the running slot's system (read only) and the data partition of the boot disk;
     // the slots' partitions are never mounted otherwise (raw access only, rawpart.rs)
+    // the data partition's journal first: what is read from it below (the rollback floor) and later is
+    // the state after the last change, not one from the middle (7.35 a)
+    if !crate::efi::VOM_INSTALLER.load(core::sync::atomic::Ordering::Relaxed) {
+        if let Some(e) = exts.iter().find(|e| e.0 == ultar_slots::layout::DATA_PART) {
+            e.1.open_rw();
+        }
+    }
     let floor = if crate::bootslot::slot().is_some() { floor_files(&exts) } else { [None, None] };
     let slot_root = crate::bootslot::slot().map(|s| take_slot_root(&mut exts, s, floor));
     exts.retain(|e| !crate::rawpart::is_ab_name(&e.0));
@@ -294,6 +305,9 @@ pub fn mount() {
         root_platte = alloc::format!("{}:", w.split(':').next().unwrap_or(""));
         // a system image with a verity area stays unchanged (the installer copies it into slot A)
         let rw = name.starts_with("ultar-") && !crate::verity::has_area(x.disk, x.part);
+        if rw {
+            x.open_rw();
+        }
         crate::kprintln!("[fs] ext4 auf {w} als /{}", if rw { "" } else { " (nur lesen)" });
         m.push((String::from("/"), Mnt::Ext4(x, rw)));
         root_taken = true;
@@ -312,7 +326,7 @@ pub fn mount() {
     for (name, x, w) in exts {
         let at = alloc::format!("/media/{}", w.replace(':', "-"));
         // a removable drive's ext4 is written (the person's stick); other systems' disks never
-        let rw = fs_rw::removable(x.disk) && x.writable();
+        let rw = fs_rw::removable(x.disk) && x.open_rw();
         crate::kprintln!("[fs] ext4 auf {w} als {at}{}", if rw { "" } else { " (nur lesen)" });
         let _ = name;
         m.push((at, Mnt::Ext4(x, rw)));
@@ -381,6 +395,7 @@ pub fn mount() {
 
 /// The opened encrypted data partition (crypt.rs) becomes `/data`.
 pub fn attach_data(x: crate::ext4::Ext4) {
+    x.open_rw();
     crate::kprintln!("[fs] ext4 on ultar-data-crypt as /data");
     MOUNTS.lock().push((String::from("/data"), Mnt::Ext4(x, true)));
 }
@@ -999,10 +1014,7 @@ pub(crate) fn spool_append(mount: usize, sp: &mut crate::ext4::Spool, data: &[u8
 
 /// Ends a spooled file with `len` bytes and empties the disk's write cache.
 pub(crate) fn spool_finish(mount: usize, sp: crate::ext4::Spool, len: u64) -> bool {
-    match with_ext4(mount, |x| x.spool_finish(sp, len).map(|()| x.disk)) {
-        Some(Ok(disk)) => crate::driver::flush_dev(&mut BLOCK.lock(), disk).is_ok(),
-        _ => false,
-    }
+    with_ext4(mount, |x| x.spool_finish(sp, len).is_ok() && x.sync()).unwrap_or(false)
 }
 
 /// Drops a spooled file that was not finished.
@@ -1216,11 +1228,10 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>) -> Result<(), i64> {
         return if written { Ok(()) } else { Err(-EIO) };
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
-    match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| x.disk)) {
-        Some(Ok(disk)) => {
+    match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| x.sync())) {
+        Some(Ok(durable)) => {
             tmpfs::discard(path);
-            let flushed = crate::driver::flush_dev(&mut BLOCK.lock(), disk).is_ok();
-            if flushed { Ok(()) } else { Err(-EIO) }
+            if durable { Ok(()) } else { Err(-EIO) }
         }
         Some(Err(e)) => {
             let mut w = WARNED.lock();
@@ -1415,6 +1426,23 @@ pub fn rename_disk_dir(old: &str, new: &str) -> Result<(), i64> {
         }
         None => Err(-18),
     }
+}
+
+/// Moves a file within one writable ext4 file system by its name alone (`rename`): `None` when that is
+/// not possible there – another file system, no journal, the memory layer holds it – the caller copies.
+pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
+    let ((i, rel_old), (j, rel_new)) = (ext4_target(old)?, ext4_target(new)?);
+    if i != j || RAM.lock().contains_key(old) {
+        return None;
+    }
+    let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
+    if done.is_ok() {
+        crate::ftime::renamed(old, new);
+        tmpfs::discard(new);
+        crate::bigfile::forget(old);
+        crate::bigfile::forget(new);
+    }
+    Some(done.map_err(ext4_errno))
 }
 
 /// A hard link on one writable ext4 file system (`link`): `None` when not possible there (another

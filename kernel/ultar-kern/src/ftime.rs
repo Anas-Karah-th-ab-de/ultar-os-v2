@@ -36,6 +36,19 @@ pub fn forget(path: &str) {
     TIMES.lock().remove(path);
 }
 
+/// The file at `from` has the name `to` now: it keeps its time (the remembered one, else its inode's).
+pub fn renamed(from: &str, to: &str) {
+    let mut t = TIMES.lock();
+    match t.remove(from) {
+        Some(ns) => {
+            crate::heap::kernel(|| t.insert(String::from(to), ns));
+        }
+        None => {
+            t.remove(to);
+        }
+    }
+}
+
 /// The modification time of `path` in ns of the wall clock.
 pub fn of(path: &str) -> u64 {
     if let Some(t) = TIMES.lock().get(path) {

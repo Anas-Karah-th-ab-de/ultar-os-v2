@@ -79,7 +79,7 @@ pub fn mount_late() -> Vec<String> {
             let at = alloc::format!("/media/{dname}-{p}");
             // (mount, type, how): a removable drive's file systems are written (fs_rw::removable)
             let (m, kind, how) = if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
-                let rw = super::fs_rw::removable(disk) && x.writable();
+                let rw = super::fs_rw::removable(disk) && x.open_rw();
                 (Mnt::Ext4(x, rw), "ext4", if rw { "writable" } else { "nur lesen" })
             } else if let Some((x, kind, repaired)) = super::fs_rw::Rw::probe(disk, p) {
                 (Mnt::Rw(x), kind, if repaired { "writable, repaired" } else { "writable" })

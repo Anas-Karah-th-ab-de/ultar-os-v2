@@ -610,8 +610,12 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // PR_GET/SET_SPECULATION_CTRL take five arguments (cpuschutz.rs)
         157 if a[0] == 52 || a[0] == 53 => Res::Val(crate::cpuschutz::spek_prctl(a[0], a[1], a[2], a[3], a[4])),
         157 => Res::Val(calls::sys_prctl(a[0], [a[1], a[2], a[3], a[4]])),
-        // sync, syncfs: nothing is ever held back – every write to a disk is done when its call returns
-        170 | 171 | 203 | 221 | 162 | 306 => Res::Val(0),
+        170 | 171 | 203 | 221 => Res::Val(0),
+        // sync, syncfs: the changes are in the journals, the devices' write caches still to be emptied
+        162 | 306 => {
+            fs::sync_all();
+            Res::Val(0)
+        }
         // utimensat/utimes/utime: times are not kept, but a missing file is ENOENT – `touch` creates
         // the file only after this fails (a plain 0 made `touch new` create nothing)
         280 if a[1] == 0 => Res::Val(0),
@@ -1789,6 +1793,16 @@ fn sys_fsync(fd: u64) -> i64 {
             _ => 0,
         };
     }
+    // a directory: the names in it are durable with the file system's journal (the disk is written
+    // without the process table held)
+    let dir = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::Dir { path, .. }) => Some(path.clone()),
+        _ => None,
+    })
+    .flatten();
+    if let Some(path) = dir {
+        return if fs::sync_path(&path) { 0 } else { -EIO };
+    }
     let job = with(|p| match p.fd(fd).map(|d| &d.kind) {
         Some(FdKind::File { of, .. }) => Ok(of.take_written().map(|(path, bytes)| (path, bytes, of.clone()))),
         Some(FdKind::Dir { .. }) => Ok(None),
@@ -2264,6 +2278,19 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     // a link at the new name is replaced, not written through
     let replaced_link = link_at(&nl).is_some();
     let (o, n) = (ol.host, nl.host);
+    if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
+        return -EISDIR;
+    }
+    // on one ext4 only the name moves: a file of any size at once, and a power cut leaves the old or
+    // the new state (3.9, 7.35 a)
+    if let Some(done) = fs::rename_disk_file(&o, &n) {
+        if let Err(e) = done {
+            return e;
+        }
+        crate::perm::moved(&o, &n);
+        crate::ofile::renamed(&o, &n);
+        return 0;
+    }
     let Some(data) = fs::read_all(&o) else { return -ENOENT };
     if replaced_link {
         fs::unlink(&n);

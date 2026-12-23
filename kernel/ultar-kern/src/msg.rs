@@ -21,6 +21,18 @@ pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
 pub const EXT4_READ: &str = "Lesefehler";
 /// A new name in an encrypted directory (the writer does not encrypt names).
 pub const EXT4_ENCRYPTED: &str = "verschlüsseltes Verzeichnis";
+/// The journal of an ext4 cannot be used and holds changes: the file system stays read-only.
+pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nicht verwendbar ({why}) – nur lesen")
+}
+/// After a power cut: the committed changes were brought to their places.
+pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nachgeholt ({blocks} Blöcke)")
+}
+/// A write to the journal failed: no change is made any more.
+pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nicht schreibbar – ab jetzt nur lesen")
+}
 /// Boot line: the second low window belongs to processes.
 pub const WINDOW_OPEN: &str = "[speicher] Fenster 0x7c000000-0x80000000 für feste Adressen (Wine, Windows-Programme): frei";
 /// Boot line: firmware data, the framebuffer or device memory keeps the window closed.

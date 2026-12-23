@@ -45,6 +45,10 @@ impl Ext4 {
     /// Starts writing the file at `path` piece by piece (it is created when missing; its old
     /// content stays until [`Ext4::spool_finish`]).
     pub fn spool_begin(&self, path: &str) -> WResult<Spool> {
+        self.op(|| self.spool_begin_now(path))
+    }
+
+    fn spool_begin_now(&self, path: &str) -> WResult<Spool> {
         let (parent, name) = Self::split(path);
         if name.is_empty() || name.len() > 255 {
             return Err(crate::msg::EXT4_BAD_NAME);
@@ -129,7 +133,7 @@ impl Ext4 {
         if let Some(block) = sp.tail {
             let mut first = data[..head].to_vec();
             first.resize(self.bs as usize, 0);
-            if let Err(e) = self.put_block(block, &first) {
+            if let Err(e) = self.put_data(block, &first) {
                 self.give_back(&added);
                 return Err(e);
             }
@@ -199,17 +203,21 @@ impl Ext4 {
     /// the file no longer needs go. On an error the new pieces are given back and the old
     /// content stays.
     pub fn spool_finish(&self, sp: Spool, len: u64) -> WResult<()> {
-        match self.spool_inode(&sp, len) {
-            Ok(old) => {
-                // the file is complete: blocks that cannot be given back stay marked used
-                let _ = self.free_runs(&old);
-                Ok(())
-            }
+        let done = self.op(|| {
+            let old = self.spool_inode(&sp, len)?;
+            // the file is complete: blocks that cannot be given back stay marked used
+            let _ = self.free_runs(&old);
+            Ok(())
+        });
+        match done {
+            Ok(()) => Ok(()),
             Err(e) => {
-                // taken on the disk already (the error came after `commit_runs`) or still only
-                // reserved: both given back
+                // taken on the disk already (the error came after `commit_runs`; with a journal that is
+                // undone with the change) or still only reserved: both given back
                 let added = new_runs(&sp.runs, sp.kept);
-                let _ = self.free_runs(&added);
+                if !self.journaled() {
+                    let _ = self.free_runs(&added);
+                }
                 self.give_back(&added);
                 Err(e)
             }
