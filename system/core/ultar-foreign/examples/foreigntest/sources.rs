@@ -20,6 +20,16 @@ fn own_sources_back(list: &str) -> String {
     )
 }
 
+/// `package` is installed in the version `want` (`None`: not at all).
+fn is_version(apt: &Apt, package: &str, want: Option<&str>) -> Result<(), String> {
+    let is = apt.version(package);
+    if is.as_deref() == want {
+        Ok(())
+    } else {
+        Err(format!("{package}: {is:?}, expected {want:?}"))
+    }
+}
+
 /// The area's sources behind the barrier "internet only" (`src/sources.rs`): the list, a package by
 /// its name with a dependency, a `.deb` in the inbox whose dependency only the sources have, an
 /// update of the area – from the archive at `base` (a public address of the emulated network,
@@ -37,14 +47,7 @@ pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report
         area,
         inbox: Some(&inbox),
     };
-    let version = |package: &str, want: Option<&str>| {
-        let is = apt.version(package);
-        if is.as_deref() == want {
-            Ok(())
-        } else {
-            Err(format!("{package}: {is:?}, expected {want:?}"))
-        }
-    };
+    let version = |package: &str, want| is_version(&apt, package, want);
     let quiet = |_: u8| {};
     let failed = |e| format!("{e:?}");
     let guard = apt.has_network().then_some(()).ok_or("no cell".to_owned());
