@@ -277,7 +277,7 @@ fn decrypt(image: &str, at: &str, bytes: &str, key: &str, out: &str) -> Result<(
         readers
             .into_iter()
             .map(|r| r.join().unwrap_or_else(|_| Err("reader ended".to_owned())))
-            .collect()
+            .fold(Ok(()), Result::and)
     })
 }
 
