@@ -5,7 +5,6 @@ use crate::audit::{self, Audit};
 use crate::brain;
 use crate::flows::{self, Store};
 use crate::memory::Book;
-use crate::origin::Origin;
 use crate::tools::{self, Limits};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,7 +13,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use std::time::{SystemTime, UNIX_EPOCH};
 use ultar_bus::messages::agent::{
-    AgentState, Answer, Area, Ask, AskMode, AskVoice, Brain, Cancel, Cancelled, Card, CardState,
+    AgentState, Answer, Area, Ask, AskVoice, Brain, Cancel, Cancelled, Card, CardState,
     ClearActivity, Cleared, Reach, Undo, ACT_KEY, INCOGNITO_KEY, MAX_ATTACH, MAX_REQUEST, SERVICE,
 };
 use ultar_bus::messages::folder_watch::FolderAdded;
