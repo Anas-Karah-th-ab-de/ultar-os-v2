@@ -550,6 +550,8 @@ else
     echo "FAIL  ZELL-NETZ"; tail -40 "$ZLOG.out" || true; gate_failed
   fi
 fi
+# DHCP: an address another device has is declined, the next one taken (8.5)
+IMG=out/ultar-kern-esp.img bash tools/kern-test/dhcp-konflikt.sh || gate_failed
 # Attacks over the network on the firewall (angriff-test.sh, ANGRIFF: ALLES OK; SECURITY-AUDIT S-10): an attacker in
 # a Linux network namespace on a tap bridge scans all 65535 ports, sends 15 000 broken frames, ARP and SYN floods
 # and blind RSTs - nothing is reachable while closed (also not a port open only for another user), the opened port

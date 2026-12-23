@@ -1,6 +1,6 @@
 # Network isolation of cells
 
-Status: 2026-12-22 (pointer to the firewall table, branch `offen/inv-kern`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
+Status: 2026-12-23 (barrier with the local network, branch `offen/prod-fremd`, QEMU/KVM) / 2026-12-22 (pointer to the firewall table, branch `offen/inv-kern`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`zell-netz-e2e.sh` in `ci.sh`; `fdtest` in a namespace)
 
 ## Purpose
 
@@ -24,6 +24,7 @@ Unix names), `proc.rs` (`PR_SET_PDEATHSIG`). HAL: `system/hal/ultar-sys`. Launch
 |---|---|
 | **Network namespace** – `unshare(CLONE_NEWNET)`, `clone(CLONE_NEWNET)` | needs the `MOUNT` right (like the other namespaces); a group with more than one thread gets `EINVAL`. The namespace has only **its own loopback**: its `127.0.0.0/8` ports are its own (a cell may listen on the same port as a host service), abstract Unix names are its own, nothing reaches the host's loopback (`ECONNREFUSED`, there is no listener in the namespace) and nothing leaves (`ENETUNREACH`, also DNS). A listening socket in a namespace is never reachable from the host or the network. |
 | **"Internet only" barrier** – `prctl(PR_ULTAR_NET_GUARD = 0x554c5202)` | a per-process mark like `no_new_privs`: inherited by every child, kept across `execve`, never cleared (there is no option to clear it). Read it with `PR_ULTAR_NET_GUARD_GET (0x554c5203)` → 1/0. A marked process may send to the internet only: `127.0.0.0/8` of the host, the device's own address, the own network's broadcast, `0/8`, `10/8`, `172.16/12`, `192.168/16`, `169.254/16`, `100.64/10` and `224/4`–`255/8` are refused with `EACCES`. **DNS:** the DNS servers of the kernel's network configuration (DHCP lease or static, `/sys/class/net/<if>/ultar_ipv4`) are reachable on port 53 (UDP and TCP), also when they are on the LAN (a home router) – nothing else on those addresses. |
+| **Barrier with the local network** – `prctl(PR_ULTAR_NET_GUARD_LAN = 0x554c5212)` | the same barrier for an app the person gave the local network (a printer, a NAS): `10/8`, `172.16/12`, `192.168/16` and `169.254/16` are open as well. Closed as before: the host's loopback, **every** address of the device's cards, the broadcast addresses of their networks, `0/8`, the shared range `100.64/10` and `224/4`–`255/8` (so no mDNS or SSDP search: a device is reached by its address or name). `PR_ULTAR_NET_GUARD_GET` answers 2. Only a process without a barrier can choose it; from there the narrow form is possible, never the other way (`EPERM`), and a socket used across the two follows the narrower. |
 | barrier **in a namespace of its own** | the namespace's own loopback, plus the way out under the rules above; answers from the network (TCP of its own connections, UDP from peers it sent to) come back in; no new connection from outside. This is what the launcher gives a network app outside the system profile. |
 | barrier **in the host namespace** | additionally: no `listen` and no `bind` other than `0.0.0.0:0` (an outgoing socket) – the process can never offer a service on the device's addresses. |
 | **Sockets keep both** | a socket belongs to the namespace of its creator and remembers its creator's barrier: passing it to another process (`SCM_RIGHTS`) does not lift the rules. |
@@ -47,12 +48,13 @@ to). ARP, the kernel's DHCP client and the mesh listener see only the host's fra
   |---|---|
   | without the `network` permission | own namespace, nothing out (needs `net`, as before) |
   | with it, profile `app.system` (signed by KM Code Craft, e.g. a browser that must open a router's page) | host network, as before |
-  | with it, any other profile (`app.standard`, later `app.foreign`) | own namespace **with the barrier** (needs `net` and `net-guard`); stage 1 sets it after `unshare` and reads it back, else the start fails with the namespace error |
+  | with it, profile `app.foreign`, and the person also allowed the local network (`[foreign] lan`) | own namespace with the barrier **with the local network**; a kernel that does not know it starts no such cell |
+  | with it, any other profile (`app.standard`, `app.foreign`) | own namespace **with the barrier** (needs `net` and `net-guard`); stage 1 sets it after `unshare` and reads it back, else the start fails with the namespace error |
 
   A kernel without the barrier stops such a start (`ERROR_PLATFORM`, feature `net-guard`) unless the operator
   lists `net-guard` in `accept_missing` (shipped: empty). Linux has no barrier: there the launcher tests accept
   it explicitly (`tests/cell.rs`), and `a_granted_store_app_needs_the_barrier` checks the refusal.
-* `CellPlan` has `net_guard` (`--net-guard internet` on the helper's command line).
+* `CellPlan` has `net_guard` (`--net-guard internet` or `lan` on the helper's command line).
 
 ### What a namespace sees of the interfaces
 
@@ -82,8 +84,8 @@ a namespace's loopback has no traffic counters.
 * The host answers a connection to its own non-loopback address on a closed port silently (no reset): a cell's
   listener is not reached, the connector waits for its timeout (old behaviour, unchanged).
 * A namespace cannot be entered by another process (`setns` knows only mount and pid namespaces).
-* LAN access for an app that needs it (printer, NAS) is a later, explicit per-app switch (`docs/FREMD-APPS.md`
-  §5); system apps keep the host network until then.
+* LAN access exists for apps from other systems (the switch "local network"); store apps (`app.standard`) have no
+  such permission, system apps keep the host network.
 * Services have no barrier: started by `ultar-init` they live in the host's namespace and reach everything the
   firewall does not block (table in `kernel-isolation.md`, "Firewall").
 
@@ -99,6 +101,11 @@ multicast and subnet broadcast refused, DNS server on 53 allowed and its answer 
 (host loopback, own address, fixed port, listen refused; `0.0.0.0:0` and the internet allowed); the barrier
 survives fork + `execve`; the host never got it; `clone(CLONE_NEWNET)`; `CLONE_NEWNET` without `MOUNT` →
 `EPERM`; `PR_SET_PDEATHSIG` ends an orphan with its parent, without it the orphan lives on.
+
+`zellnetz lan` (second start of `zell-netz-e2e.sh`, the machine in `192.168.77.0/24`, a device at
+`192.168.77.100:8080`): behind the wider barrier the device answers, the machine's own address, broadcast,
+multicast, the shared range and `0.0.0.0` are refused; a socket that reached it no longer does once the narrow
+barrier is over it, and nothing widens it again; behind the narrow barrier the same device is refused.
 
 Found along the way (a kernel bug older than this stage): a blocking `connect` could wait for good when the
 answer was handled inside the call – a local RST (closed port on a loopback) or SYN-ACK came back within the

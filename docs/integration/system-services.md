@@ -381,10 +381,13 @@ Network:
   DHCP on the wired link is built (`ultar-netd/src/wired.rs`). What runs on the device: `docs/integration/wlan.md`.
 - Hidden networks are built (`net.join_hidden`, the name is probed for in each scan;
   `ultar-netd/src/wifi/hidden_tests.rs` 3 and `calls_saved` 1 – Linux, 2026-12-21).
-- Not built (checked against the code 2026-12-21): enterprise (802.1X), WEP/WPA1 (refused), PTK rekeying inside a
-  connection (`wpa/handshake.rs` takes message 1 after the handshake as no rekey), IPv6 on Wi-Fi, the ARP check of
-  an offered address (RFC 5227; the DHCP client works over UDP only – a probe needs a link-layer socket the
-  service does not have).
+- The access point may renew the pairwise key inside a connection (since 2026-12-23, `Supplicant::receive_linked`):
+  message 1 starts a second handshake with a fresh nonce, the keys in use stay until message 3 proves the new one,
+  a key in use is never installed again (Linux tests; no access point that does it was at hand).
+- A new DHCP address is looked for in the network before use (since 2026-12-23, kernel DHCP client `dhcp.rs`, RFC 5227:
+  three ARP questions, 200 ms apart); another device's address is declined (`DHCPDECLINE`) and asked for anew after
+  10 s. State word `checking`. On a Linux base the service's own client (`ultar-netproto`) does not check.
+- Not built: enterprise (802.1X), WEP/WPA1 (refused), IPv6.
   Drivers without `CONTROL_PORT_OVER_NL80211` cannot run the handshake: join answers `Failed`.
 - VPN: one peer per tunnel, no kill switch, server names are resolved once at switch-on, no live reconfiguration.
   Without a TUN device `vpn.state` says `available = false, NoTun`; the Ultar kernel has no TUN device (no
