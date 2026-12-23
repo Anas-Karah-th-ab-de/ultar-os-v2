@@ -83,7 +83,11 @@ fn serve(world: &World, seen: &Arc<Seen>) {
                 script.remove(0).to_owned()
             };
             let ok = !text.is_empty();
-            let _ = request.reply(&Completion { ok, text });
+            let _ = request.reply(&Completion {
+                ok,
+                text,
+                ..Completion::default()
+            });
         }
     });
     let s = seen.clone();
@@ -94,6 +98,11 @@ fn serve(world: &World, seen: &Arc<Seen>) {
         let outcome = ActionOutcome::Done;
         let _ = request.reply(&ActionReply { outcome });
     });
+    serve_dialog(world, seen);
+}
+
+/// The system dialog: always a yes, its grant as `forge` wants it.
+fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
         let Ok(asked) = request.decode::<Authenticate>() else {

@@ -356,6 +356,115 @@ static int send_whole(int n, int pause_ms, int port) {
     return w == n && WIFEXITED(st) && WEXITSTATUS(st) == 0;
 }
 
+// how many TCP sockets /proc/net/tcp lists with this local port
+static int on_port(int port) {
+    char l[256];
+    int n = 0;
+    FILE *f = fopen("/proc/net/tcp", "r");
+    while (f && fgets(l, sizeof l, f)) {
+        unsigned p;
+        if (sscanf(l, " %*d: %*8x:%x", &p) == 1 && p == (unsigned)port) n++;
+    }
+    if (f) fclose(f);
+    return n;
+}
+
+// a listener that is closed with connections nobody accepted: their peers read ECONNRESET and nothing of them
+// stays in the kernel; the one accepted before goes on, and the port is free again at once
+static void listener_closed(int port) {
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    int l = socket(AF_INET, SOCK_STREAM, 0), c[5], took, reset = 0, on = 1;
+    setsockopt(l, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+    CHECK(bind(l, (void *)&a, sizeof a) == 0 && listen(l, 8) == 0, "listener on port %d", port);
+    for (int i = 0; i < 5; i++) {
+        c[i] = socket(AF_INET, SOCK_STREAM, 0);
+        if (connect(c[i], (void *)&a, sizeof a) != 0) perror("connect");
+    }
+    took = accept(l, NULL, NULL);
+    // a waiting connection may already hold data
+    if (write(c[4], "unread", 6) != 6) perror("write");
+    int before = on_port(port);
+    close(l);
+    for (int i = 1; i < 5; i++) {
+        char b[8];
+        struct timeval t = {3, 0};
+        setsockopt(c[i], SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
+        errno = 0;
+        if (read(c[i], b, sizeof b) == -1 && errno == ECONNRESET) reset++;
+    }
+    int after = on_port(port);
+    CHECK(before == 6 && reset == 4 && after == 1, "listener closed: %d of 4 connections nobody accepted are reset, sockets on its port %d -> %d", reset, before, after);
+    char b[8] = "";
+    CHECK(took >= 0 && write(c[0], "ping", 4) == 4 && read(took, b, sizeof b) == 4 && !memcmp(b, "ping", 4), "the accepted connection goes on without its listener");
+    int l2 = socket(AF_INET, SOCK_STREAM, 0);
+    setsockopt(l2, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
+    CHECK(bind(l2, (void *)&a, sizeof a) == 0 && listen(l2, 8) == 0, "the port can be taken again at once");
+    close(l2);
+    close(took);
+    for (int i = 0; i < 5; i++) close(c[i]);
+}
+
+// SO_RCVTIMEO and SO_SNDTIMEO end a blocking call in time; SO_TYPE, SO_ACCEPTCONN, accept on what does not listen, and
+// a thread waiting in accept wakes up when the listener is shut down - all as on Linux
+static int in_time(double began, double least, double most) { double d = now_s() - began; return d >= least && d <= most; }
+
+static int opt_int(int s, int opt) {
+    int v = -1;
+    socklen_t l = sizeof v;
+    return getsockopt(s, SOL_SOCKET, opt, &v, &l) == 0 ? v : -1;
+}
+
+static void timeouts(int port) {
+    struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = htons(port), .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    struct timeval t = {0, 300000}, back = {9, 9};
+    socklen_t l = sizeof back;
+    char b[8];
+    int s = socket(AF_INET, SOCK_STREAM, 0), c = socket(AF_INET, SOCK_STREAM, 0), u = socket(AF_INET, SOCK_DGRAM, 0);
+    bind(s, (void *)&a, sizeof a);
+    CHECK(accept(s, NULL, NULL) == -1 && errno == EINVAL, "accept on a socket that does not listen: EINVAL");
+    listen(s, 4);
+    CHECK(opt_int(u, SO_TYPE) == SOCK_DGRAM && opt_int(c, SO_TYPE) == SOCK_STREAM && opt_int(s, SO_ACCEPTCONN) == 1 && opt_int(c, SO_ACCEPTCONN) == 0,
+          "SO_TYPE tells UDP from TCP, SO_ACCEPTCONN a listener");
+    int set = setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t) == 0 && setsockopt(u, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t) == 0;
+    CHECK(set && getsockopt(u, SOL_SOCKET, SO_RCVTIMEO, &back, &l) == 0 && back.tv_sec == 0 && back.tv_usec == 300000, "SO_RCVTIMEO is kept");
+    double began = now_s();
+    CHECK(accept(s, NULL, NULL) == -1 && errno == EAGAIN && in_time(began, 0.25, 3), "accept with SO_RCVTIMEO 300 ms: EAGAIN after %.2f s", now_s() - began);
+    began = now_s();
+    CHECK(recv(u, b, sizeof b, 0) == -1 && errno == EAGAIN && in_time(began, 0.25, 3), "UDP receive with SO_RCVTIMEO: EAGAIN after %.2f s", now_s() - began);
+    connect(c, (void *)&a, sizeof a);
+    int p = accept(s, NULL, NULL);
+    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
+    int right = 1;
+    for (int i = 0; i < 3; i++) { // data in between: each read has its full time
+        began = now_s();
+        right &= read(c, b, sizeof b) == -1 && errno == EAGAIN && in_time(began, 0.25, 3);
+        right &= write(p, "x", 1) == 1 && read(c, b, sizeof b) == 1;
+    }
+    CHECK(right, "TCP read with SO_RCVTIMEO: EAGAIN each time, data in between arrives");
+    // the peer reads nothing: its window closes
+    static char big[4 << 20];
+    setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &t, sizeof t);
+    began = now_s();
+    ssize_t n = write(c, big, sizeof big), m = n;
+    for (int i = 0; i < 8 && m > 0; i++) m = write(c, big, sizeof big);
+    CHECK(n > 0 && m == -1 && errno == EAGAIN && in_time(began, 0.5, 9), "TCP write with SO_SNDTIMEO: %zd bytes, then EAGAIN, %.2f s", n, now_s() - began);
+    close(p), close(c), close(u);
+    t.tv_usec = 0;
+    setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, &t, sizeof t);
+    pid_t k = fork();
+    if (k == 0) {
+        usleep(300000);
+        shutdown(s, SHUT_RDWR);
+        _exit(0);
+    }
+    alarm(10); // (without the wake-up the call would never return)
+    began = now_s();
+    CHECK(accept(s, NULL, NULL) == -1 && errno == EINVAL && in_time(began, 0.2, 5), "shutdown of a listener wakes accept: EINVAL");
+    alarm(0);
+    waitpid(k, NULL, 0);
+    close(s);
+}
+
 static volatile sig_atomic_t alarms;
 static void on_alarm(int sig) { (void)sig; alarms++; }
 
@@ -579,6 +688,8 @@ int main(int argc, char **argv) {
     // 4c. a large blocking send goes out whole; the interval timer fires (ping needs both)
     CHECK(send_whole(512 << 10, 0, 47019), "TCP: one write of 512 KiB on a blocking socket delivers everything");
     CHECK(send_whole(3 << 20, 1000, 47020), "TCP: 3 MiB to a reader that waits 1 s (window closes and opens again)");
+    listener_closed(47021);
+    timeouts(47022);
     CHECK(timer_ticks(), "setitimer/alarm: SIGALRM every 50 ms, the time left is reported");
 
     // 5. renew: the lease is asked for again and stays

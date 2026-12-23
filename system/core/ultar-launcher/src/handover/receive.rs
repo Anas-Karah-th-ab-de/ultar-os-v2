@@ -213,14 +213,26 @@ impl Handover {
         Err(Refusal::Limit)
     }
 
-    /// What the person's choice at `place` gives an app that asked with `purpose`.
-    pub(super) fn open_for(&self, purpose: Purpose, place: &Place) -> Result<File, Refusal> {
+    /// What the person's choice at `place` gives an app that asked with `purpose`, and whether
+    /// the file was made here (then the app may discard it while it is empty). `replace`: the
+    /// person said in the Files window that the file there is to be replaced; its contents stay
+    /// until the app has saved whole ([`Self::save_begin`]).
+    pub(super) fn open_for(
+        &self,
+        purpose: Purpose,
+        place: &Place,
+        replace: bool,
+    ) -> Result<(File, bool), Refusal> {
+        let existing = |access| self.existing(place, access).map(|(file, _)| (file, false));
         match purpose {
             // a drive's file is only read (9.2f): not edited, nothing made there
             _ if place.drive && purpose != Purpose::File => Err(Refusal::Invalid),
-            Purpose::File => self.existing(place, OFlags::RDONLY).map(|(file, _)| file),
-            Purpose::Edit => self.existing(place, OFlags::RDWR).map(|(file, _)| file),
-            Purpose::Save => self.create(place),
+            Purpose::File => existing(OFlags::RDONLY),
+            Purpose::Edit => existing(OFlags::RDWR),
+            Purpose::Save => match self.create(place) {
+                Err(Refusal::Invalid) if replace => existing(OFlags::WRONLY),
+                made => made.map(|file| (file, true)),
+            },
             Purpose::Folder => Err(Refusal::Invalid),
         }
     }

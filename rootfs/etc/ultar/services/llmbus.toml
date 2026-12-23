@@ -14,6 +14,8 @@ user = 835
 groups = [810]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 # Its own directory (mode 0755): the checked model place (assistant.model_place) for the
 # model service to read; nothing else is written there.
 public_dirs = ["/run/ultar/llmbus"]

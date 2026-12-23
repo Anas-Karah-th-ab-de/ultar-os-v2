@@ -1,6 +1,6 @@
 # Ultar kernel – identities, file modes, Unix socket nodes, fsync
 
-Status: 2026-12-21 (`/proc` owners and `st_dev`: branch `offen/fn3-kern`, built and host-tested) / 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
+Status: 2026-12-23 (set-group-id folders, branch `offen/prod-apps`, QEMU) · 2026-12-21 (`/proc` owners and `st_dev`: branch `offen/fn3-kern`, built and host-tested) / 2026-12-14 · checked against `main` 4eee87dd, id window against branch `claude/project-thread-5tco68` (SA-2), own mounts and bounded `file_admin` against branch `fix/sa6-offene-befunde` on `main` 6ff9dd4a (SA-6) · Evidence: QEMU (`rechtetest`, `rechte-ext4.sh` in `ci.sh`; id window 13.12.2026 QEMU/TCG, `launcher-e2e.sh` with the shipped launcher definition); device: services under their own users (e.g. `ultar-devd-seat` uid 848, 2026-12-05), id window not on a device
 
 ## Purpose
 
@@ -89,7 +89,9 @@ permission on `connect`, `chmod`/`chown` without effect, `bind` created no file,
 | device nodes below `/dev` (`fb0`, `input/event*`, `null`, …) | kernel table `perm::ATTRS`; defaults root `0600` (`fb0`, input nodes) / `0666` (others); `chmod`/`chown` only with `FILE_ADMIN` (`kernel-compositor-gaps.md`, Device nodes) | no (`ultar-devd-seat` sets them at every start) |
 | FAT files without an entry in the table | reported as before: root, `0755` | – |
 
-* New entries: type | (`mode & ~umask`), owner = effective uid/gid of the creator (links `0777`). Entries made
+* New entries: type | (`mode & ~umask`), owner = effective uid/gid of the creator (links `0777`). Below a
+  folder with the set-group-id bit the entry gets that folder's group, and a new folder carries the bit on (as on
+  Linux, since 2026-12-23: the person's file areas); a cell inherits the bit although it can set none itself. Entries made
   by `bind` are sockets (`S_IFSOCK`).
 * `/tmp` (`1777`) and `/run` (`0755`) are created in memory at boot if the disk has none. Their entries always live in
   memory, so their mode is the kernel's even where the disk has the directory (since 10.12.2026: a `mkdir`-made `0755`

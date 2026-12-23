@@ -74,7 +74,17 @@ impl<E: WebEngine> Browser<E> {
             (x, code::N) if x == CTRL | SHIFT => self.new_tab(true)?,
             (CTRL, code::W) => self.close_tab(index)?,
             (CTRL, code::L) => {
-                let _ = self.ui.focus(self.chrome.address);
+                // the address is marked: what is typed takes its place (before, it was put in
+                // front of the open page's address)
+                if self.ui.focus(self.chrome.address).is_ok() {
+                    self.ui.handle(Event::Key {
+                        key: Key::Char('a'),
+                        modifiers: ultar_ui::event::Modifiers {
+                            ctrl: true,
+                            ..Default::default()
+                        },
+                    });
+                }
             }
             (CTRL, code::TAB) => {
                 let next = (index + 1) % self.state.tabs.len().max(1);

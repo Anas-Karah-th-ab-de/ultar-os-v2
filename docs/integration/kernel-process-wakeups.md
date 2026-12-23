@@ -128,6 +128,15 @@ second when idle. Now there are two targeted paths, and no broadcast is left:
   lines), `geraet_geweckt` / `geraet_ohne` (device events that woke a core / woke none). `apic::IDLE` only feeds the
   idle time of `/proc/stat` now.
 
+### Every core busy (OFFEN-PLAN K-8, 2026-12-23)
+
+Who sleeps until a point in time, or waits for something that happened meanwhile, becomes ready in a wake pass
+(`proc::wake`). Only the scheduler ran one. With a busy thread on every core and nobody ready, the time slice ended without
+a change of threads, no core came through the scheduler, and every sleeper of the machine slept on until one of the busy
+threads blocked. The time slice (`proc::on_timer`, every 20 ms per core) now runs the wake pass and the due interval timers
+before it asks whether somebody is ready. Test: `weckertest`, "Kerne rechnen" (as many busy processes as cores; `nanosleep`,
+`poll` with a limit, `setitimer` of a busy process).
+
 ### Console lines and the hot-plug harness
 
 - Kernel lines were written in pieces, each under the console lock: `kprintln!` wrote the formatted parts and the

@@ -360,6 +360,12 @@ pub fn input(n: usize, f: &[u8]) -> bool {
     if f.len() < 14 + ihl + 4 || f[14 + ihl + 2..14 + ihl + 4] != [0, 68] {
         return false;
     }
+    // the answer sets address, router and name server: a damaged one is dropped like any datagram
+    let whole = crate::firewall::ipv4(&f[14..]).is_some_and(|k| ultar_tcp::checksum::udp(k.quelle, k.ziel, &f[14 + k.inhalt..14 + k.ende]).is_some());
+    if !whole {
+        crate::firewall::beschaedigt();
+        return true;
+    }
     let xid = with_if(n, |s| s.xid);
     let Some(r) = parse_dhcp(f, xid) else { return true };
     let now = crate::arch::uptime_ms();

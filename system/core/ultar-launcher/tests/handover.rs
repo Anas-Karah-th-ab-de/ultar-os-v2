@@ -260,6 +260,7 @@ fn an_app_gets_what_the_person_chose_for_reading_only() {
         vec![Picked {
             ticket: ticket.to_owned(),
             choice: None,
+            replace: false,
         }]
     };
     let (reply, fds) = w.pick(Purpose::File, "", cancelled).unwrap();
@@ -285,6 +286,40 @@ fn save_as_hands_over_a_new_file_and_never_an_existing_one() {
     let taken = w.pick(Purpose::Save, start, |t| vec![World::chose(t, &existing)]);
     assert!(refused(taken, ERROR_INVALID));
     assert_eq!(std::fs::read(&existing).unwrap(), b"keep me");
+}
+
+/// "Replace" in the Files window (OFFEN-PLAN 9.2e): the file that is there is handed over for
+/// writing, whole until the app has saved whole; a folder or a link is never replaced, and an
+/// app that gives up does not remove the file.
+#[test]
+fn save_as_replaces_a_file_only_after_the_person_said_so() {
+    let w = world("replace", PASS);
+    let existing = w.write("documents/old.txt", b"keep me");
+    let start = "files://documents/old.txt";
+    let replacing = |t: &str, path: &std::path::Path| {
+        vec![Picked {
+            replace: true,
+            ..World::chose(t, path)
+        }]
+    };
+    let (reply, mut fds) = w
+        .pick(Purpose::Save, start, |t| replacing(t, &existing))
+        .unwrap();
+    assert_eq!(reply.name.as_deref(), Some("old.txt"));
+    let mut file = File::from(fds.remove(0));
+    assert!(read(&mut file).is_err(), "write-only");
+    assert_eq!(std::fs::read(&existing).unwrap(), b"keep me");
+    let folder = w.areas.join("documents/sub");
+    std::fs::create_dir_all(&folder).unwrap();
+    let secret = w.dir.join("secret.txt");
+    std::fs::write(&secret, b"s").unwrap();
+    let planted = w.areas.join("documents/link.txt");
+    link(&secret, &planted);
+    for bad in [&folder, &planted] {
+        let asked = w.pick(Purpose::Save, start, |t| replacing(t, bad));
+        assert!(refused(asked, ERROR_INVALID), "{}", bad.display());
+    }
+    assert_eq!(std::fs::read(&secret).unwrap(), b"s");
 }
 
 #[test]
@@ -400,6 +435,7 @@ fn a_choice_in_the_picker_gives_a_ticket_for_the_sender_and_no_file_to_the_asker
         vec![Picked {
             ticket: ticket.to_owned(),
             choice: None,
+            replace: false,
         }]
     };
     let (reply, _) = w.ask(call(), Purpose::File, cancelled).unwrap();

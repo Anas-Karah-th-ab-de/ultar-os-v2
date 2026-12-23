@@ -8,7 +8,9 @@ adds it here. The job `gate` (format, ultar-check, doku-check) runs for every ch
   betroffen.py --basis <rev>          jobs for the change <rev>..HEAD (pull request: HEAD^1 of the merge commit)
   betroffen.py --basis <rev> --basen <json>   per job against its own base ({job: sha}, tools/ci/letzter_erfolg.py;
                                       a job missing there: <rev>) - push to main
-  betroffen.py --nur <job> <reason>   only <job> (nightly run on an unchanged main: advisories only)
+  betroffen.py … --bestanden <json>   without the jobs named there ({job: address}, tools/ci/zug_bestanden.py --jobs):
+                                      they passed for exactly this tree in the train this push merged
+  betroffen.py --nur <job>[,<job>] <reason>   only these (nightly run on an unchanged main: advisories only)
   betroffen.py --basis <rev> --grob   coarse: only documentation changed -> no job, otherwise every job
   betroffen.py --alles <reason>       every job (nightly run, manual run)
   betroffen.py --dateien <path>...    jobs for these paths (trying out a rule)
@@ -51,7 +53,7 @@ RUST = frozenset({"test", "design", "static", "sign_chain", "reproducible"}) | Q
 AREAS = (
     # the selection itself and what every build reads
     ("workflow", [".github/workflows/ci.yml", "tools/ci/betroffen.py", "tools/ci/bestanden.sh", "tools/ci/zug_bestanden.py",
-                  "tools/ci/letzter_erfolg.py"], EVERY),
+                  "tools/ci/letzter_erfolg.py", "tools/ci/bau-rechner.sh"], EVERY),
     ("cargo", ["Cargo.toml", "Cargo.lock", "rust-toolchain.toml", ".cargo/", ".gitattributes",
                "tools/release/VERSION"], EVERY),
     # copied into the image and read by crates (include_str!) - also its README files
@@ -72,7 +74,7 @@ AREAS = (
     # also writes the licence texts of the image (tools/vm/make-vmware.sh)
     ("licence texts", ["tools/ci/lieferkette.py", "tools/ci/fremdbestandteile.toml"],
      frozenset({"supply_chain", "vmware"}) | REPRO_IMAGE),
-    ("reproducible", ["tools/ci/reproduzierbar.sh"], frozenset({"reproducible"}) | REPRO_IMAGE),
+    ("reproducible", ["tools/ci/reproduzierbar.sh", "tools/ci/bau-wurzel.sh"], frozenset({"reproducible"}) | REPRO_IMAGE),
     ("design-tools", ["tools/design-conformance/"], frozenset({"design"})),
     ("signd", ["server/ultar-signd/"], frozenset({"sign_chain"})),
     # Cargo.toml of a crate also changes what cargo-deny and the licence list see
@@ -316,6 +318,7 @@ CASES = (
     ("this script", ["tools/ci/betroffen.py"], EVERY),
     ("supply-chain rules", ["deny.toml"], {"supply_chain"}),
     ("licence texts of the image", ["tools/ci/fremdbestandteile.toml"], {"supply_chain", "vmware", "repro_image"}),
+    ("build root of the image", ["tools/ci/bau-wurzel.sh"], {"reproducible", "repro_image"}),
     ("reproducibility check", ["tools/ci/reproduzierbar.sh"], {"reproducible", "repro_image"}),
     ("partition table of the images", ["tools/kern-test/gptimg.py"], QEMU | {"sign_chain", "repro_image"}),
     ("signing service", ["server/ultar-signd/src/main.rs"], {"sign_chain"}),
@@ -377,6 +380,16 @@ def selftest(crates, fuzzed):
             print(f"FAIL  {name}: missing {sorted(set(want) - got)}, extra {sorted(got - set(want))}")
         else:
             print(f"ok    {name}: {', '.join(j for j in JOBS if j in got) or 'gate only'}")
+    left = set(without_passed(everything("t"), {"fuzz": "U", "test": "U"}))
+    if left != EVERY - {"fuzz", "test"}:
+        bad += 1
+        print(f"FAIL  jobs passed in the train: {sorted(left)}")
+    try:
+        without_passed({}, {"nonsense": "U"})
+        bad += 1
+        print("FAIL  an unknown job in --bestanden is taken")
+    except ValueError:
+        print("ok    jobs passed in the train are left out, unknown names refused")
     for c in crates:                              # every member folder exists and is not swallowed by an earlier area
         if not (ROOT / c / "Cargo.toml").is_file():
             bad += 1
@@ -393,6 +406,15 @@ def selftest(crates, fuzzed):
     return 1 if bad else 0
 
 
+def without_passed(why, passed):
+    """<why> without the jobs of <passed> ({job: address of the train's run}); a name nobody knows is an error."""
+    if not set(passed) <= set(JOBS):
+        raise ValueError(f"--bestanden: no such job {sorted(set(passed) - set(JOBS))}")
+    for job in sorted(set(passed) & set(why)):
+        print(f"betroffen.py: {job} passed for this tree in the train: {passed[job]}")
+    return {job: reasons for job, reasons in why.items() if job not in passed}
+
+
 def main(argv):
     crates, fuzzed = crate_dirs(), fuzzed_dirs()
     if "--selbsttest" in argv:
@@ -403,16 +425,17 @@ def main(argv):
         return 0
     if "--nur" in argv:
         rest = argv[argv.index("--nur") + 1:]
-        job, reason = rest[0], " ".join(rest[1:]) or "requested"
-        if job not in JOBS:
-            raise ValueError(f"--nur {job}: no such job")
-        report({job: [reason]}, f"Only {job} ({reason})")
+        jobs, reason = rest[0].split(","), " ".join(rest[1:]) or "requested"
+        if not set(jobs) <= set(JOBS):
+            raise ValueError(f"--nur {rest[0]}: no such job")
+        report({job: [reason] for job in jobs}, f"Only {', '.join(jobs)} ({reason})")
         return 0
     if "--dateien" in argv:
         paths = argv[argv.index("--dateien") + 1:]
         report(choose(paths, crates, fuzzed), f"{len(paths)} path(s)")
         return 0
     base = argv[argv.index("--basis") + 1]
+    passed = json.loads(Path(argv[argv.index("--bestanden") + 1]).read_text()) if "--bestanden" in argv else {}
     try:
         partial = partial_closures(crates)
     except Exception as e:                        # fail open: the partial QEMU jobs run like the others
@@ -430,7 +453,7 @@ def main(argv):
                     seen[b] = everything(f"no diff against {b[:12]} ({type(e).__name__})")
             if job in seen[b]:
                 why[job] = seen[b][job] + [f"since {b[:7]}" + (" (its last pass)" if bases.get(job) else "")]
-        report(why, f"Per job since its last pass on main ({len(bases)} of {len(JOBS)} jobs known; else {base[:12]})")
+        report(without_passed(why, passed), f"Per job since its last pass on main ({len(bases)} of {len(JOBS)} jobs known; else {base[:12]})")
         return 0
     try:
         why, headline = selection(base, crates, fuzzed, partial)
@@ -439,7 +462,7 @@ def main(argv):
         return 0
     if "--grob" in argv and why:
         why = everything(f"main: not only documentation")
-    report(why, headline)
+    report(without_passed(why, passed), headline)
     return 0
 
 

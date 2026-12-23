@@ -177,7 +177,10 @@ pub fn stage_one(words: &[String]) -> i32 {
 
 /// Ids, limits, rights and signals of stage 2 (after the view is built).
 fn confine(plan: &CellPlan) -> Result<(), CellFailure> {
-    ultar_sys::set_umask(0o077);
+    // An app with file areas (the files group is its only supplementary group) makes what belongs to
+    // the person: every app with the area works on it. Its own group has no other member, its data
+    // directory is 0700 and its /tmp private, so nothing else opens with 007.
+    ultar_sys::set_umask(if plan.groups.is_empty() { 0o077 } else { 0o007 });
     ultar_sys::set_limit(Resource::Core, 0, 0).map_err(|_| CellFailure::Setup)?;
     // The limit counts every process and thread of the user. An app gets a user of its own
     // and with it this limit; a cell that stays the launcher's own user (a build under

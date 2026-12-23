@@ -130,3 +130,39 @@ fn choosing_another_disk_clears_the_tick() {
     assert!(!w.erase_confirmed, "a new disk needs a new confirmation");
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn every_failure_is_said_in_every_language_with_a_way_out() {
+    use std::io::ErrorKind::Other;
+    use ultar_installer_ui::engine::EngineError as E;
+    let dir = scratch("fehler");
+    let src = medium(&dir);
+    let tgt = target(&dir, 300 * MIB);
+    for lang in [Lang::Ar, Lang::En, Lang::De] {
+        let tr = ultar_installer_ui::i18n::translator(lang);
+        let mut said = std::collections::BTreeSet::new();
+        for e in [
+            E::Io("write", Other),
+            E::Medium(Other),
+            E::TooSmall(2, 1),
+            E::TargetChanged,
+            E::Verify("ULTAR-EFI"),
+            E::Gpt,
+            E::NoSource("GPT"),
+            E::Older(1, 2),
+        ] {
+            assert!(tr.has(e.key()), "{lang:?} {}", e.key());
+            said.insert(tr.t(e.key()).into_owned());
+            let world = world();
+            let w = wizard_at(&src, vec![disk_info(&tgt, "Disk")], Step::Install);
+            let mut app = app_with(&world, w, lang, ThemeKind::Dark, size());
+            app.finished(Err(e)).unwrap();
+            assert!(app.model.failure.is_some());
+            let restart = app.view.registry.node(Act::Restart).unwrap();
+            click(&mut app, restart);
+            assert_eq!(app.exit(), Some(Exit::Restart));
+        }
+        assert_eq!(said.len(), 8, "{lang:?}: each failure has its own words");
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}

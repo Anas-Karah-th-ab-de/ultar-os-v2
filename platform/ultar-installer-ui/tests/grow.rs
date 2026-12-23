@@ -68,6 +68,9 @@ impl ultar_integritaet::Platte for Mem<'_> {
     fn schreiben(&mut self, _: u64, _: &[u8]) -> Result<(), ultar_integritaet::Plattenfehler> {
         Err(ultar_integritaet::Plattenfehler)
     }
+    fn sichern(&mut self) -> Result<(), ultar_integritaet::Plattenfehler> {
+        Ok(())
+    }
 }
 
 /// The data file system as an image file (decrypted when `pass` is given).

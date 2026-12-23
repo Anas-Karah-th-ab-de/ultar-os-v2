@@ -34,7 +34,7 @@ const BUSY_OFF: Duration = Duration::from_secs(150);
 const IDLE_LOOK_MS: i32 = 1000;
 
 fn say(s: &str) {
-    eprintln!("ultar-npu-treiber: {s}");
+    ultar_hal_pci::meldung!("ultar-npu-treiber: {s}");
 }
 
 /// The NPU: registers, memory, facts and the running firmware.

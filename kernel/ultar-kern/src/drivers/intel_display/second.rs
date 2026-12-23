@@ -147,6 +147,30 @@ fn light_free(dev: &mut Device) -> Result<Option<Second>, String> {
     Ok(Some(s))
 }
 
+/// The computer started without a monitor (`grafik::ersatz_einrichten`): the first one that answers now
+/// is lit on the first pipe – in the size of the stand-in where it has it – and takes `/dev/fb0`
+/// over. `None`: no monitor, or not needed.
+fn light_first(dev: &mut Device) -> Option<Result<Framebuffer, String>> {
+    if !crate::grafik::ersatz_zeigt() || !dev.plat.can_modeset() || dev.pipes.iter().any(|r| r.active) {
+        return None;
+    }
+    let (o, link) = free_output(dev)?;
+    let mut sink = dev.read_sink(o, None);
+    sink.modes.retain(|t| link.carries(t));
+    let Some(first) = sink.modes.first().copied() else {
+        return Some(Err(String::from("the monitor has no usable mode")));
+    };
+    let size = |t: &Timing| (u32::from(t.hdisplay), u32::from(t.vdisplay));
+    let sizes: alloc::vec::Vec<(u32, u32)> = sink.modes.iter().map(size).collect();
+    let (w, h) = crate::grafik::erste_groesse(&sizes, size(&first));
+    let t = modelist::pick(&sink.modes, w, h, 0).unwrap_or(first);
+    let fb = super::guard::around_switch(|| light(dev, 0, o, t, link));
+    if fb.is_ok() {
+        dev.sink = sink;
+    }
+    Some(fb)
+}
+
 /// Turns the second monitor off (unplugged): `/dev/fb1` gone, pipe off, buffer released.
 fn turn_off(dev: &mut Device) {
     let Some(s) = dev.second.take() else {
@@ -220,6 +244,52 @@ fn replugged(dev: &mut Device) {
 /// Earliest uptime (ms) of the next look at the connectors.
 static NEXT_POLL: AtomicU64 = AtomicU64::new(0);
 
+/// What became of the second monitor that is lit; `true`: the look at the connectors ends here.
+fn lit_changed(dev: &mut Device) -> bool {
+    // a second monitor switched off is not looked at (its port is disconnected on purpose)
+    let lit = dev
+        .second
+        .as_ref()
+        .map(|s| s.port)
+        .filter(|_| !super::sleep::is_asleep(1));
+    if let Some(p) = lit {
+        let wiring = dev.wiring_of(p);
+        match tc::lit_fate(&mut dev.mmio, p, wiring) {
+            tc::Fate::Keep => {}
+            tc::Fate::Gone => {
+                pulled(dev);
+                return true;
+            }
+            tc::Fate::Rerouted => {
+                // a dock took the place of the monitor on this socket (or the reverse): the link
+                // is taken down and built again on the other route
+                pulled(dev);
+                replugged(dev);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Lights a second monitor that was plugged in.
+fn light_plugged(dev: &mut Device) {
+    match light_free(dev) {
+        Ok(Some(s)) => {
+            crate::kprintln!(
+                "[intel-display] monitor plugged in: pipe {} port {} {}x{}",
+                s.pipe,
+                s.port,
+                s.fb.width,
+                s.fb.height
+            );
+            uevent("add");
+        }
+        Ok(None) => {}
+        Err(e) => crate::kprintln!("[intel-display] plugged-in monitor not lit: {e}"),
+    }
+}
+
 /// Hot-plug at run time, from the kernel's polling path: a second monitor that was plugged in is
 /// lit, one that was pulled is turned off. Never waits for a running mode set.
 pub fn hotplug_poll() {
@@ -237,47 +307,29 @@ pub fn hotplug_poll() {
     if dev.poll_hotplug() == 0 {
         return;
     }
-    // a second monitor switched off is not looked at (its port is disconnected on purpose)
-    let lit = dev
-        .second
-        .as_ref()
-        .map(|s| s.port)
-        .filter(|_| !super::sleep::is_asleep(1));
-    if let Some(p) = lit {
-        let wiring = dev.wiring_of(p);
-        match tc::lit_fate(&mut dev.mmio, p, wiring) {
-            tc::Fate::Keep => {}
-            tc::Fate::Gone => {
-                pulled(dev);
-                return;
-            }
-            tc::Fate::Rerouted => {
-                // a dock took the place of the monitor on this socket (or the reverse): the link
-                // is taken down and built again on the other route
-                pulled(dev);
-                replugged(dev);
-                return;
-            }
-        }
+    if lit_changed(dev) {
+        return;
     }
     if PULLED.load(Ordering::Relaxed) {
         replugged(dev);
         return;
     }
-    match light_free(dev) {
-        Ok(Some(s)) => {
-            crate::kprintln!(
-                "[intel-display] monitor plugged in: pipe {} port {} {}x{}",
-                s.pipe,
-                s.port,
-                s.fb.width,
-                s.fb.height
-            );
-            uevent("add");
+    match light_first(dev) {
+        Some(Ok(fb)) => {
+            // (the display layer asks this driver for its modes: not under the device's lock)
+            drop(g);
+            if !crate::grafik::ersatz_abloesen("intel-display", fb) {
+                crate::kprintln!("[intel-display] first monitor lit, /dev/fb0 stays: a program maps it");
+            }
+            return;
         }
-        Ok(None) => {}
-        Err(e) => crate::kprintln!("[intel-display] plugged-in monitor not lit: {e}"),
+        Some(Err(e)) => {
+            crate::kprintln!("[intel-display] first monitor not lit: {e}");
+            return;
+        }
+        None => {}
     }
+    light_plugged(dev);
 }
 
 /// `anzeige zweiter`: looks for a second monitor again.

@@ -9,13 +9,16 @@
 //! * [`congestion`]: congestion control (RFC 5681 slow start and congestion avoidance, counting
 //!   acknowledged bytes as in RFC 3465) with fast retransmit after three duplicate
 //!   acknowledgements and NewReno recovery (RFC 6582): every partial acknowledgement sends the next
-//!   hole at once instead of waiting for a timeout.
+//!   hole at once instead of waiting for a timeout;
+//! * [`checksum`]: the checksum of TCP and UDP (RFC 1071), made for what is sent and checked on what
+//!   a network card delivered.
 //!
 //! Everything is `no_std` without allocation and without `unsafe`; the tests are in `tests.rs`.
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
+pub mod checksum;
 pub mod congestion;
 pub mod window;
 

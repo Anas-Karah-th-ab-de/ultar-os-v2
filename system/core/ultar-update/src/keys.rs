@@ -3,11 +3,23 @@
 //! The update keys are separate from the app-package keys. A rotation replaces the whole set and
 //! must be signed by a key of the set in force; its serial only grows (see
 //! `docs/SYSTEM-UPDATE.md` §2.3).
+//!
+//! **Offline root (OFFEN-PLAN 7.34 b).** An image may name the root of the start chain in the directory
+//! [`ROOT_DIR`] beside its update keys. A rotation is then also accepted from that root (own domain,
+//! [`sign::KEYS_ROOT_DOMAIN`], same document): it replaces an update key that was lost or stolen. With the file
+//! [`ROOT_ONLY`] in it, *only* the root rotates – whoever has the update key can no longer replace
+//! the set. Neither exists in an image before the owner's ceremony; the second one is a decision of its own.
+//!
+//! What older images on the same device see stays as they wrote it: links from the first one of the root on
+//! are kept in files of their own (`trust/chain-wurzel`, `state/keyserial-wurzel`), so an updater that knows no
+//! root (a fall-back to 0.9.9) still opens its `trust/chain` and works with the set it knew. In a bundle for
+//! both, the link signed by the old update key comes first and the root's, with the same serial, second:
+//! old devices take the first and pass over the second (its serial is not newer).
 
 use crate::error::{Malformed, UpdateError};
 use crate::fsutil::{read_bounded, write_atomic};
 use crate::monotonic::MonotonicStore;
-use crate::sign::{self, PublicKey, KEYS_DOMAIN, KEYS_MAGIC};
+use crate::sign::{self, key_id, Envelope, PublicKey, KEYS_DOMAIN, KEYS_MAGIC, KEYS_ROOT_DOMAIN};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
@@ -24,6 +36,11 @@ const MAX_KEY_FILE: u64 = 4096;
 const HEADER: &str = "ultar-update-keys 1";
 /// File-name ending of public key files in the burned-in directory.
 pub const KEY_FILE_SUFFIX: &str = ".ed25519";
+
+/// Directory below the burned-in key directory with the public key(s) of the offline root.
+pub const ROOT_DIR: &str = "wurzel";
+/// File in [`ROOT_DIR`]: only the root rotates the update keys.
+pub const ROOT_ONLY: &str = "pflicht";
 
 /// A set of trusted public keys with its serial.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -102,6 +119,11 @@ impl Rotation {
         Ok(rotation)
     }
 
+    /// Signs the rotation as the offline root (`uupdate-sign rotate --wurzel`).
+    pub fn sign_as_root(&self, key: &ultar_signer::Ed25519Key) -> Result<Vec<u8>, UpdateError> {
+        self.sealed(KEYS_ROOT_DOMAIN, key)
+    }
+
     /// Signs the rotation with `secret` (which must belong to the set in force on the devices).
     pub fn sign(&self, secret: &[u8; 32]) -> Result<Vec<u8>, Malformed> {
         sign::seal(&KEYS_MAGIC, KEYS_DOMAIN, &self.encode()?, secret).ok_or(Malformed::Length)
@@ -109,13 +131,17 @@ impl Rotation {
 
     /// [`Rotation::sign`] by a key the signer program holds (`ext:<name>`, docs/integration/delivery.md).
     pub fn sign_with(&self, key: &ultar_signer::Ed25519Key) -> Result<Vec<u8>, UpdateError> {
-        sign::seal_with(
-            &KEYS_MAGIC,
-            KEYS_DOMAIN,
-            &self.encode()?,
-            &key.public(),
-            |m| key.sign(m),
-        )
+        self.sealed(KEYS_DOMAIN, key)
+    }
+
+    fn sealed(
+        &self,
+        domain: &[u8],
+        key: &ultar_signer::Ed25519Key,
+    ) -> Result<Vec<u8>, UpdateError> {
+        sign::seal_with(&KEYS_MAGIC, domain, &self.encode()?, &key.public(), |m| {
+            key.sign(m)
+        })
         .map_err(|e| UpdateError::Io(std::io::Error::other(e.to_string())))?
         .ok_or(UpdateError::Malformed(Malformed::Length))
     }
@@ -182,12 +208,83 @@ fn link_serial(link: &[u8]) -> Option<u64> {
     Some(Rotation::parse(envelope.body).ok()?.set.serial)
 }
 
+/// Accepted rotations in a file, with the serial they must at least reach.
+#[derive(Debug)]
+struct Chain {
+    path: PathBuf,
+    serial: MonotonicStore,
+    links: Vec<Vec<u8>>,
+}
+
+impl Chain {
+    /// `trust/<chain>` and `state/<serial>.a|b` below `state_dir`, unread.
+    fn new(state_dir: &Path, chain: &str, serial: &str) -> Self {
+        Self {
+            path: state_dir.join("trust").join(chain),
+            serial: MonotonicStore::new(&state_dir.join("state"), serial),
+            links: Vec::new(),
+        }
+    }
+
+    /// Reads the stored links and applies them to `current`, each checked by `verify`; a chain that is
+    /// damaged or shorter than its serial is [`UpdateError::StateCorrupt`].
+    fn replay(
+        &mut self,
+        current: &mut KeySet,
+        verify: impl Fn(&Envelope<'_>, &KeySet) -> Result<(), UpdateError>,
+    ) -> Result<(), UpdateError> {
+        let stored = read_bounded(&self.path, MAX_CHAIN_BYTES)
+            .map_err(|_| UpdateError::StateCorrupt)?
+            .unwrap_or_default();
+        let mut rest = stored.as_slice();
+        while !rest.is_empty() {
+            let envelope = sign::open(&KEYS_MAGIC, rest, MAX_ROTATION)
+                .map_err(|_| UpdateError::StateCorrupt)?;
+            let rotation = Rotation::parse(envelope.body).map_err(|_| UpdateError::StateCorrupt)?;
+            if rotation.set.serial > current.serial {
+                verify(&envelope, current).map_err(|_| UpdateError::StateCorrupt)?;
+                *current = rotation.set;
+            }
+            self.links.push(rest[..envelope.len].to_vec());
+            rest = &rest[envelope.len..];
+        }
+        if current.serial < self.serial.get()? {
+            return Err(UpdateError::StateCorrupt);
+        }
+        Ok(())
+    }
+
+    /// Stores one more link, then raises the serial.
+    fn push(&mut self, signed: &[u8], serial: u64, burned: u64) -> Result<(), UpdateError> {
+        let mut links = self.links.clone();
+        if links.len() >= MAX_CHAIN {
+            // Full: links the running image's own key set makes unnecessary can go. (They
+            // are kept as long as there is room, so that a fall-back to an older image with
+            // an older burned-in set still finds its way through the chain.)
+            links.retain(|link| link_serial(link).is_some_and(|serial| serial > burned));
+        }
+        if links.len() >= MAX_CHAIN {
+            return Err(UpdateError::RotationRefused);
+        }
+        links.push(signed.to_vec());
+        write_atomic(&self.path, &links.concat())?;
+        self.serial.raise(serial)?;
+        self.links = links;
+        Ok(())
+    }
+}
+
 /// The trust state of the device: burned-in keys plus the verified chain of rotations.
 #[derive(Debug)]
 pub struct TrustStore {
-    chain_path: PathBuf,
-    serial: MonotonicStore,
-    chain: Vec<Vec<u8>>,
+    /// Signed by a key in force; the only chain an updater without a root knows.
+    chain: Chain,
+    /// From the first link of the offline root on.
+    root_chain: Chain,
+    /// Public keys of the offline root (empty: this image names none).
+    roots: Vec<PublicKey>,
+    /// Only the root rotates.
+    root_only: bool,
     current: KeySet,
     burned_serial: u64,
 }
@@ -198,35 +295,36 @@ impl TrustStore {
     /// a chain that is damaged or shorter than the stored serial is
     /// [`UpdateError::StateCorrupt`].
     pub fn open(burned_dir: &Path, state_dir: &Path) -> Result<Self, UpdateError> {
-        let chain_path = state_dir.join("trust").join("chain");
-        let serial = MonotonicStore::new(&state_dir.join("state"), "keyserial");
         let mut current = load_burned(burned_dir)?;
         let burned_serial = current.serial;
-        let stored = read_bounded(&chain_path, MAX_CHAIN_BYTES)
-            .map_err(|_| UpdateError::StateCorrupt)?
-            .unwrap_or_default();
-        let mut chain = Vec::new();
-        let mut rest = stored.as_slice();
-        while !rest.is_empty() {
-            let envelope = sign::open(&KEYS_MAGIC, rest, MAX_ROTATION)
-                .map_err(|_| UpdateError::StateCorrupt)?;
-            let rotation = Rotation::parse(envelope.body).map_err(|_| UpdateError::StateCorrupt)?;
-            if rotation.set.serial > current.serial {
-                envelope
-                    .verify(KEYS_DOMAIN, &current.keys)
-                    .map_err(|_| UpdateError::StateCorrupt)?;
-                current = rotation.set;
-            }
-            chain.push(rest[..envelope.len].to_vec());
-            rest = &rest[envelope.len..];
+        let root_dir = burned_dir.join(ROOT_DIR);
+        let roots = load_burned(&root_dir)?.keys;
+        let root_only = root_dir.join(ROOT_ONLY).exists();
+        if root_only && roots.is_empty() {
+            // "only the root" without a root would mean "nobody": a damaged image, not a policy
+            return Err(Malformed::Field.into());
         }
-        if current.serial < serial.get()? {
-            return Err(UpdateError::StateCorrupt);
+        let mut chain = Chain::new(state_dir, "chain", "keyserial");
+        chain.replay(&mut current, |link, set| {
+            link.verify(KEYS_DOMAIN, &set.keys)
+        })?;
+        let mut root_chain = Chain::new(state_dir, "chain-wurzel", "keyserial-wurzel");
+        if !roots.is_empty() {
+            // The first link here is the root's: it replaces the whole set, whatever `chain` says – also
+            // what an older image without the root took from a stolen update key after a fall-back.
+            let mut by_root = load_burned(burned_dir)?;
+            root_chain.replay(&mut by_root, |link, set| {
+                check(link, &roots, set).map(|_| ())
+            })?;
+            if !root_chain.links.is_empty() {
+                current = by_root;
+            }
         }
         Ok(Self {
-            chain_path,
-            serial,
             chain,
+            root_chain,
+            roots,
+            root_only,
             current,
             burned_serial,
         })
@@ -244,32 +342,39 @@ impl TrustStore {
 
     /// Offers a signed rotation. `Ok(true)`: verified, stored and in force. `Ok(false)`: its
     /// serial is not newer than the set in force, nothing changed (old rotations inside a
-    /// bundle are normal). Errors: not signed by the set in force, malformed, chain full.
+    /// bundle are normal) – or it is signed by a key in force while only the root may rotate (the link
+    /// older devices of the same bundle need). Errors: not signed by the set in force or the root,
+    /// malformed, chain full.
     pub fn accept(&mut self, signed: &[u8]) -> Result<bool, UpdateError> {
         let envelope = sign::open_exact(&KEYS_MAGIC, signed, MAX_ROTATION)?;
         let rotation = Rotation::parse(envelope.body)?;
         if rotation.set.serial <= self.current.serial {
             return Ok(false);
         }
-        envelope.verify(KEYS_DOMAIN, &self.current.keys)?;
-        let mut chain = self.chain.clone();
-        if chain.len() >= MAX_CHAIN {
-            // Full: links the running image's own key set makes unnecessary can go. (They
-            // are kept as long as there is room, so that a fall-back to an older image with
-            // an older burned-in set still finds its way through the chain.)
-            let burned = self.burned_serial;
-            chain.retain(|link| link_serial(link).is_some_and(|serial| serial > burned));
+        let by_root = check(&envelope, &self.roots, &self.current)?;
+        if self.root_only && !by_root {
+            return Ok(false);
         }
-        if chain.len() >= MAX_CHAIN {
-            return Err(UpdateError::RotationRefused);
-        }
-        chain.push(signed.to_vec());
-        write_atomic(&self.chain_path, &chain.concat())?;
-        self.serial.raise(rotation.set.serial)?;
-        self.chain = chain;
+        let to = if by_root || !self.root_chain.links.is_empty() {
+            &mut self.root_chain
+        } else {
+            &mut self.chain
+        };
+        to.push(signed, rotation.set.serial, self.burned_serial)?;
         self.current = rotation.set;
         Ok(true)
     }
+}
+
+/// Whether the offline root signed the link; else a key of `set` must have. The key identifier says which,
+/// the domain keeps the two apart (a key that is both never signs one as the other).
+fn check(link: &Envelope<'_>, roots: &[PublicKey], set: &KeySet) -> Result<bool, UpdateError> {
+    if roots.iter().any(|root| key_id(root) == link.key_id)
+        && link.verify(KEYS_ROOT_DOMAIN, roots).is_ok()
+    {
+        return Ok(true);
+    }
+    link.verify(KEYS_DOMAIN, &set.keys).map(|()| false)
 }
 
 #[cfg(test)]

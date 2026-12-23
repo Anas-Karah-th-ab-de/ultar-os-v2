@@ -16,6 +16,8 @@ pub const MANIFEST_DOMAIN: &[u8] = b"ultar-update-v1\n";
 pub const KEYS_MAGIC: [u8; 4] = *b"UUK1";
 /// Domain of a rotation signature.
 pub const KEYS_DOMAIN: &[u8] = b"ultar-update-keys-v1\n";
+/// Domain of a rotation signed by the offline root ([`crate::keys`], "Offline root").
+pub const KEYS_ROOT_DOMAIN: &[u8] = b"ultar-update-keys-root-v1\n";
 /// Bytes around the body: magic, length, key id, signature.
 pub const ENVELOPE_OVERHEAD: usize = 4 + 2 + 8 + 64;
 

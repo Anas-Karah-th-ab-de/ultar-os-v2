@@ -24,6 +24,8 @@ rights = ["raw_device"]
 # System call filter of the Ultar kernel (S4): profile app – HTTPS, files and the raw partitions
 # need nothing it refuses (no mount, no clock, no restart: it never restarts the device itself).
 syscalls = "app"
+# Netz: braucht es (tests/shipped_services.rs, NETWORK_FACING)
+netz = "an"
 dirs = ["/data/ultar/update"]
 notify = true
 after = ["bus", "settingsd", "devd"]

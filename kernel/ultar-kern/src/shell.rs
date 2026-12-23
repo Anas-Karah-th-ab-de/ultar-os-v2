@@ -193,19 +193,20 @@ fn treiberprozess(args: &[&str]) {
     }
 }
 
+/// The device `bb:dd.f`, or the first one with the id `vvvv:dddd`.
+pub(crate) fn geraet_adresse(text: &str) -> Option<(u8, u8, u8)> {
+    let (a, rest) = text.split_once(':')?;
+    if let Some((dev, func)) = rest.split_once('.') {
+        return Some((u8::from_str_radix(a, 16).ok()?, u8::from_str_radix(dev, 16).ok()?, func.parse::<u8>().ok()?));
+    }
+    let (v, d) = (u16::from_str_radix(a, 16).ok()?, u16::from_str_radix(rest, 16).ok()?);
+    crate::driver::DEVICES.lock().iter().find(|b| b.dev.vendor == v && b.dev.device == d).map(|b| (b.dev.bus, b.dev.dev, b.dev.func))
+}
+
 /// `iommu stopp <bb:dd.f|vvvv:dddd> [sturm|fest]`: stops the DMA of a device as the kernel does after a fault
 /// storm or an unconfirmed invalidation (a check of the paths that follow, not a repair).
 pub(crate) fn iommu_stopp(bdf: &str, why: &str) {
-    // bb:dd.f, or vvvv:dddd for the first device with that id
-    let parse = || {
-        let (a, rest) = bdf.split_once(':')?;
-        if let Some((dev, func)) = rest.split_once('.') {
-            return Some((u8::from_str_radix(a, 16).ok()?, u8::from_str_radix(dev, 16).ok()?, func.parse::<u8>().ok()?));
-        }
-        let (v, d) = (u16::from_str_radix(a, 16).ok()?, u16::from_str_radix(rest, 16).ok()?);
-        crate::driver::DEVICES.lock().iter().find(|b| b.dev.vendor == v && b.dev.device == d).map(|b| (b.dev.bus, b.dev.dev, b.dev.func))
-    };
-    let (Some((bus, dev, func)), Some(why)) = (parse(), match why {
+    let (Some((bus, dev, func)), Some(why)) = (geraet_adresse(bdf), match why {
         "sturm" => Some(crate::iommu::Why::Storm),
         "fest" => Some(crate::iommu::Why::Unconfirmed),
         _ => None,
@@ -671,8 +672,8 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         "absturz" => kprint!("{}", crate::panik::text()),
         // test kernels only (ULTAR_TEST_FEHLER, testfehler.rs): faults on purpose
         "testfehler" if crate::testfehler::AN => {
-            if !crate::testfehler::ausloesen(args.first().copied().unwrap_or("")) {
-                kprintln!("testfehler panik|kstapel|wachhund");
+            if !crate::testfehler::geraet(&args) && !crate::testfehler::ausloesen(args.first().copied().unwrap_or("")) {
+                kprintln!("testfehler panik|kstapel|wachhund|stand|geraet <vvvv:dddd> toetet|mitten|haengt|unsinn|dma-weg");
             }
         }
         "neustart" | "reboot" => {

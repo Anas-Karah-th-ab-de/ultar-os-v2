@@ -11,6 +11,7 @@
 //! | Battery, chargers, temperatures, sleep | `sys/class/power_supply`, `sys/class/thermal`, `sys/power/state` | [`power`] |
 //! | Sound cards: volume and mute of the playback controls | `dev/snd/controlC*` (ALSA control ioctls) | [`sound`] |
 //! | Network interfaces: wired link, speed, Wi-Fi interfaces | `sys/class/net` | [`net`] |
+//! | Connections opened and packets sent so far | `/proc/self/net/snmp`, `snmp6` | [`net_counters`] |
 //! | Removable drives: partitions, file system, label, mounting | `sys/block`, `dev/<name>` (superblocks), `mount(2)` | [`block`] |
 //! | Kind of drive: USB, memory card or built in | `sys/block/*/removable`, the Ultar kernel's `/media` names | [`medium`] |
 //! | Radio switches: Wi-Fi, Bluetooth, mobile, airplane mode | `sys/class/rfkill` (state), `dev/rfkill` (changes) | [`rfkill`] |
@@ -45,6 +46,7 @@ pub mod kernel;
 pub mod medium;
 pub mod modem_v1;
 pub mod net;
+pub mod net_counters;
 pub mod netif;
 pub mod power;
 pub mod process;

@@ -22,6 +22,8 @@ user = 842
 rights = ["compute"]
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Netz: spricht mit seinem Whisper-Server auf 127.0.0.1
+netz = "an"
 dirs = ["/data/ultar/voice"]
 notify = true
 after = ["bus"]

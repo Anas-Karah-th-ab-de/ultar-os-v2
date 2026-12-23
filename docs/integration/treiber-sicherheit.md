@@ -1,6 +1,6 @@
 # Treiber-Sicherheitsmodell – DMA-Rechte, Zeitgrenzen, Abschalten, Wiederanlauf
 
-Stand: 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
+Stand: 23.12.2026 (Fehlertabelle je Treiberklasse, Hänger-Wache, Zweig `offen/prod-treiber`, QEMU/KVM) / 22.12.2026 (Matrix je Treiber, Abgleich mit dem Code, Zweig `offen/inv-kern`) / 19.12.2026 (Fehlersturm eines Treiberprozesses, Zweig `claude/project-thread-8vaxn1`); 06.12.2026 · geprüft gegen `main` 8faa4d00 (Zweig `claude/project-thread-nf9tvo`) · Beleg: Code-Durchsicht 06.12.2026 (alle Kerntreiber unter `kernel/ultar-kern/src/drivers/`); QEMU 06.12.2026 (`tools/kern-test/iommu-fehler.sh`); Host-Tests der Treiber-Crates; am Gerät: Absturz und Neustart von sechs Prozess-Treibern (G1 19.12.2026, `STAND.md` 1.1h), VT-d und Umleitung an (10.12.2026)
 
 ## Zweck
 
@@ -35,6 +35,11 @@ Regeln für **jeden** PCI-Treiber des Kerns (Schnittstelle `driver.rs` `Driver`)
    das Gerät dem nächsten Treiber zurück; ohne FLR bleibt es gesperrt.
    Ohne VT-d bindet auf echter Hardware kein PCI-Treiber (fail-closed, Ausnahme bewusst über
    `\ultar\dma-schutz`; `iommu.md`, „Ohne VT-d“).
+   **Hänger** eines Treiberprozesses: 30 s ohne Aufruf am Handle, während etwas auf ihn wartet → der Kern beendet
+   ihn (`svcdev/pci/haenger.rs`, `pci-griff.md`). **Geräte, die nicht mehr antworten**, erkennt der Treiber selbst und
+   endet, damit der Kern zurücksetzt (seit 23.12.2026): Platten nach 8 s je Befehl, Netzkarten, wenn ein Rahmen bei
+   bestehender Verbindung 10 s unfertig bleibt (`sendewache.rs`), xHCI nach zwei Befehlen ohne Antwort, Ton, wenn die
+   laufende Ausgabe 1 s stillsteht. Vorher liefen diese Treiber weiter und das Gerät war bis zum Neustart des Rechners tot.
 4. **Abschalten:** ein Treiber mit `can_remove`/`remove` setzt das Gerät zurück, danach schaltet die Geräteschicht
    Bus-Master und Dekodierung ab (`devices/mod.rs` `unbind`). Ein Treiber ohne diesen Weg wird nie gelöst. Beim
    Ausschalten und Neustart meldet der Kern den NVMe-Platten das Abschalten (`nvme::herunterfahren`); jeder Neustart
@@ -82,6 +87,32 @@ alle Läufe sind älter als der heutige `main`, die QEMU-Läufe wiederholt die C
 ein Fenster „jede Netzkarte des Herstellers“ lässt einen Netztreiber auch eine **freie** andere Netzkarte desselben
 Herstellers binden, die der Kern dem Benutzermodus überlässt (nie eine gehaltene, nie eine des Kerns); ein
 Treiberprozess kann wie jeder Dienst Internet-Sockets öffnen (`kernel-isolation.md`, „Firewall“).
+
+### Fehler je Treiberklasse (23.12.2026, QEMU/KVM auf server3)
+
+`tools/kern-test/treiber-recovery.sh alle`, Fehler vom Injektor im Testkern (`pci-griff.md`), Treiber wie ausgeliefert. Nach
+jedem Fall: Gerät neu gebunden und benutzt, zweiter Treiberprozess (virtio-rng) lief ohne Neustart weiter, kein Kernstopp.
+„Treiber“ = er erkannte das kaputte Gerät und endete, „Kern“ = die Hänger-Wache beendete ihn, „heilt“ = Gerät arbeitete weiter.
+
+| Klasse | SIGKILL im Leerlauf | SIGKILL mitten in der Arbeit | Hänger | Unsinn in allen DMA-Puffern | Puffer nicht abgebildet (echte DMA-Fehler) | 6 Abstürze: Speicher |
+|---|---|---|---|---|---|---|
+| virtio-blk | ok | ok | Kern | Treiber | Treiber | +12 KiB |
+| NVMe | ok | ok | Kern | Treiber | Treiber | +8 KiB |
+| AHCI | ok | ok | Kern | heilt | Treiber | +20 KiB |
+| SDHCI, IDE (ohne DMA) | ok | ok | Kern | – | – | −8, 0 KiB |
+| xHCI mit Stick | ok | ok | Kern | Treiber | Treiber | +40 KiB |
+| virtio-net | ok | ok | Kern | Treiber | Treiber | +8 KiB |
+| e1000e, igb | ok | ok | Kern | Treiber | Treiber | 0, +12 KiB |
+| RTL8139 | ok | ok | Kern | heilt | **nicht erkannt**: die Karte meldet Rahmen als gesendet, der Treiber läuft ohne Netz weiter | +4 KiB |
+| vmxnet3 | ok | ok | Kern | Treiber | Treiber | +12 KiB |
+| HDA | ok | ok | Kern | heilt | Treiber | +32 KiB |
+
+`alle` ist deshalb wegen des einen Falls RTL8139 rot. **e1000e unstet:** in einem von sieben Läufen der Endfassung kam nach
+`dma-weg` und Neustart kein Rahmen mehr zurück, auch nicht nach weiteren Neustarts; Ursache offen (OFFEN-PLAN 7.27), die Klasse
+läuft deshalb nur mit `alle`. In der CI laufen die übrigen sieben Klassen. Vektoren, Handles, Prozesse und Fehlfreigaben waren in jeder Klasse vor und nach den sechs Neustarts gleich (Grenze für Speicher
+192 KiB, ein Treiber hält 200 KiB bis 2 MiB). Die Obergrenze einer Absturzschleife setzt `ultar-init` (zehn kurze Läufe,
+`cargo test -p ultar-init`); im Tor läuft sie nicht. Nicht in der Tabelle: Anzeige, AC'97, Zufallsquelle (eigene Tore), E610, BE200, NPU,
+RTL8168 (QEMU hat kein Modell).
 
 ### Kerntreiber im Einzelnen
 

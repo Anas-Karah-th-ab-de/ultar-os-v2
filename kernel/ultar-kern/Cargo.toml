@@ -87,6 +87,10 @@ ferntest = []
 # unverified ("ungeprueft" in the log and /proc/ultar/verity), and the open development key is trusted.
 # Never in a shipped kernel: tools/release/check-kern-verity.sh refuses it (mark ULTAR-KENNUNG:VERITY=…).
 verity-labor = []
+# The system partition's signature only through a certificate of the offline root (OFFEN-PLAN 7.34 b,
+# docs/integration/verity-start.md): the update key alone no longer makes a system partition this kernel mounts.
+# Off: switched on only once every delivery signs with UVR2 (tools/release/key-ceremony.sh, VERITY_CERT).
+verity-nur-wurzel = ["ultar-verity/nur-wurzel"]
 # The kernel carries the block driver program (`ultar-blocktreiber`, a static program whose path
 # the build passes in `ULTAR_BLOCKTREIBER`) and starts it itself for a disk controller that is
 # handed to a driver process - before the file systems are mounted, so the boot disk can be such

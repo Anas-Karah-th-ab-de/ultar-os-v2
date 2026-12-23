@@ -53,7 +53,9 @@ pub struct LlamaSession {
     cache: Vec<LlamaToken>,
     info: ModelInfo,
     batch: usize,
-    is_qwen3: bool,
+    /// Bauart und Chat-Vorlage der Modelldatei: ob und wie das Modell laut denkt (5.1e)
+    arch: String,
+    template: String,
 }
 
 pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String> {
@@ -78,6 +80,9 @@ pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String
     }
     let arch = model
         .meta_val_str("general.architecture")
+        .unwrap_or_default();
+    let template = model
+        .meta_val_str("tokenizer.chat_template")
         .unwrap_or_default();
     let info = ModelInfo {
         id: id.to_string(),
@@ -115,7 +120,8 @@ pub fn open(c: &Config, id: &str, path: &str) -> Result<Box<dyn Session>, String
         cache: Vec::new(),
         info,
         batch: c.batch as usize,
-        is_qwen3: arch.starts_with("qwen3"),
+        arch,
+        template,
     };
     s.info.load_ms = t0.elapsed().as_secs_f64() * 1000.0;
     Ok(Box::new(s))
@@ -128,7 +134,7 @@ impl Session for LlamaSession {
 
     fn chat_prompt(&self, msgs: &[Msg], json_only: bool) -> Result<String, String> {
         let m = self.loaded.borrow_owner();
-        let mut p = match m.chat_template(None) {
+        let p = match m.chat_template(None) {
             Ok(t) => {
                 let chat: Result<Vec<LlamaChatMessage>, _> = msgs
                     .iter()
@@ -140,13 +146,17 @@ impl Session for LlamaSession {
             }
             Err(_) => chatml(msgs),
         };
-        // Qwen3 ohne Denkphase: leeren <think>-Block vorgeben (wie enable_thinking=false), sonst
-        // würde die JSON-Grammatik das Denken abwürgen bzw. /no_think wäre nur ein Hinweis.
+        // ohne Denkphase: leeren Denk-Block vorgeben (wie enable_thinking=false), sonst würde die
+        // JSON-Grammatik das Denken abwürgen bzw. /no_think wäre nur ein Hinweis
         let no_think = json_only || msgs.iter().any(|x| x.content.contains("/no_think"));
-        if self.is_qwen3 && no_think && p.ends_with("<|im_start|>assistant\n") {
-            p.push_str("<think>\n\n</think>\n\n");
+        if !no_think {
+            return Ok(p);
         }
-        Ok(p)
+        Ok(crate::engine::without_thinking(
+            p,
+            &self.template,
+            &self.arch,
+        ))
     }
 
     fn generate(
@@ -302,8 +312,13 @@ fn generate_text(
         }
         ctx.decode(&mut batch).map_err(|e| format!("decode: {e}"))?;
         pos += chunk.len();
+        cache.extend_from_slice(chunk);
+        // der Fragende ist weg: das Einlesen eines langen Prompts nicht zu Ende rechnen
+        if pos < tokens.len() && !sink("") {
+            st.finish = "cancelled".into();
+            return Ok(st);
+        }
     }
-    cache.extend_from_slice(rest);
     st.prompt_ms = t0.elapsed().as_secs_f64() * 1000.0;
 
     let idx = batch.n_tokens() - 1;

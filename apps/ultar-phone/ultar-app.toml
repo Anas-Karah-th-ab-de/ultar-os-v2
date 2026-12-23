@@ -21,7 +21,9 @@ optional    = ["modem"]
 # call.*: dial, answer, end, the call state (the call service; numbers and names: no other app).
 # launcher.start: "Phone settings" opens the Settings app.
 # contacts.*: the person's contacts, listed and edited here (the contacts service; no other app).
-bus         = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove"]
+# devices.identity, modem.imei: the device code, serial number and IMEI behind *#06#.
+bus         = ["call.*", "launcher.start", "contacts.list", "contacts.get", "contacts.add", "contacts.update", "contacts.remove",
+               "devices.identity", "modem.imei"]
 # The phone draws its own window header.
 ui          = ["ui.client-header"]
 network     = "none"

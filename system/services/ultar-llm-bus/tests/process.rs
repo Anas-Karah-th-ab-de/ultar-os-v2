@@ -29,7 +29,7 @@ register = ["init"]
 
 [[rule]]
 identity = "system.agentd"
-call = ["llm.complete", "llm.complete_stream"]
+call = ["llm.complete", "llm.complete_stream", "llm.cancel"]
 subscribe = ["llm.state", "llm.piece"]
 "#;
 
@@ -51,51 +51,64 @@ fn reply(path: &str, request: &str, seen_model: &std::sync::Mutex<Option<String>
             {"id":"big","meta":{"bytes":20000000000}}]}"#
             .to_owned(),
         _ if request.contains("\"stream\":true") => {
-            // An event stream: the user's words in capitals, one character a line; "fail" in
-            // the words breaks the stream in the middle.
-            let json: serde_json::Value =
-                serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-            let said = json["messages"][1]["content"]
-                .as_str()
-                .unwrap()
-                .to_uppercase();
-            let mut events = String::from(
-                "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n\n",
-            );
-            for c in said.chars() {
-                let line =
-                    serde_json::json!({"choices":[{"index":0,"delta":{"content": c.to_string()}}]});
-                events.push_str(&format!("data: {line}\n\n"));
-            }
-            if said.contains("FAIL") {
-                events.push_str(
-                    "data: {\"error\":{\"message\":\"gone\",\"code\":500}}\n\ndata: [DONE]\n\n",
-                );
-            } else {
-                events.push_str(
-                    "data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n",
-                );
-            }
-            return format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{events}"
-            );
+            return stream_reply(&words_of(request, seen_model));
         }
         _ => {
             // Answers with the user's words in capitals, so the test sees they arrived.
-            let json: serde_json::Value =
-                serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-            let said = json["messages"][1]["content"]
-                .as_str()
-                .unwrap()
-                .to_uppercase();
-            // The model the bridge asked for (the person's choice), for the test to read.
-            *seen_model.lock().unwrap() = json["model"].as_str().map(str::to_owned);
+            let said = words_of(request, seen_model);
             serde_json::json!({"choices":[{"message":{"content": said}}]}).to_string()
         }
     };
     format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
+    )
+}
+
+/// The user's words in `request`, in capitals; the model the bridge asked for (the person's
+/// choice) is kept in `seen_model`, for the test to read.
+fn words_of(request: &str, seen_model: &std::sync::Mutex<Option<String>>) -> String {
+    let json: serde_json::Value =
+        serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    *seen_model.lock().unwrap() = json["model"].as_str().map(str::to_owned);
+    json["messages"][1]["content"]
+        .as_str()
+        .unwrap()
+        .to_uppercase()
+}
+
+/// An event stream: the user's words in capitals, one character a line; "fail" in the words
+/// breaks the stream in the middle.
+fn stream_reply(said: &str) -> String {
+    // a refusal with its reason, before anything was written
+    if let Some(reason) = said.strip_prefix("REFUSE ") {
+        let reason = reason.to_lowercase();
+        let body = serde_json::json!({"error": {"message": "x", "reason": reason}});
+        let body = body.to_string();
+        let length = body.len();
+        return format!(
+            "HTTP/1.1 503 Service Unavailable\r\nContent-Length: {length}\r\n\r\n{body}"
+        );
+    }
+    let mut events = String::from(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n\n",
+    );
+    for c in said.chars() {
+        let line = serde_json::json!({"choices":[{"index":0,"delta":{"content": c.to_string()}}]});
+        events.push_str(&format!("data: {line}\n\n"));
+    }
+    if said.contains("CRASH") {
+        // the model service ends in the middle: the connection just closes
+    } else if said.contains("FAIL") {
+        events.push_str(
+            "data: {\"error\":{\"message\":\"gone\",\"reason\":\"memory\"}}\n\ndata: [DONE]\n\n",
+        );
+    } else {
+        events
+            .push_str("data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n");
+    }
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{events}"
     )
 }
 
@@ -133,9 +146,108 @@ fn model_service(socket: &Path, seen_model: std::sync::Arc<std::sync::Mutex<Opti
             let request = whole_request(&mut stream);
             let path = request.split_whitespace().nth(1).unwrap_or("");
             let answer = reply(path, &request, &seen_model);
-            stream.write_all(answer.as_bytes()).unwrap();
+            // "wait": the model takes its time; the thread looks whether anybody still listens
+            if answer.contains("\"W\"") && request.contains("wait for me") {
+                let head = answer.split("data: ").next().unwrap();
+                stream.write_all(head.as_bytes()).unwrap();
+                std::thread::spawn(move || {
+                    while stream.write_all(b": \n\n").is_ok() {
+                        std::thread::sleep(Duration::from_millis(20));
+                    }
+                    LEFT.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                });
+                continue;
+            }
+            let _ = stream.write_all(answer.as_bytes());
         }
     });
+}
+
+/// How many answers the stand-in stopped because nobody listened any more.
+static LEFT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// OFFEN-PLAN 5.1e: why there is no answer reaches the caller – named by the model service, or
+/// seen by the bridge when the connection ends in the middle – and the next call works.
+#[test]
+fn why_there_is_no_answer_is_told_and_the_next_one_comes() {
+    use ultar_bus::messages::llm::Trouble;
+    let world = World::new("llmbus-trouble", POLICY, &["system.llm", "system.agentd"]);
+    let socket = world.subdir("llm").join("llm.sock");
+    model_service(&socket, Default::default());
+    let args = ["--socket", socket.to_str().unwrap()];
+    let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-llm-bus"), "system.llm", &args);
+    let helper = world.client("system.agentd");
+    state_of(&helper, true);
+    let ask = |prompt: &str| {
+        let ask = Complete {
+            system: "rules".into(),
+            prompt: prompt.into(),
+            max_tokens: 16,
+        };
+        call(&helper, &ask).unwrap()
+    };
+    for (prompt, trouble) in [
+        ("refuse missing", Trouble::Missing),
+        ("refuse damaged", Trouble::Damaged),
+        ("refuse memory", Trouble::Memory),
+        ("refuse resting", Trouble::Resting),
+        ("refuse too_long", Trouble::TooLong),
+        ("refuse something", Trouble::Other),
+        ("fail in the middle", Trouble::Memory),
+        ("crash in the middle", Trouble::Gone),
+    ] {
+        let answer = ask(prompt);
+        assert!(!answer.ok && answer.text.is_empty(), "{prompt}");
+        assert_eq!(answer.trouble, trouble, "{prompt}");
+        assert_eq!(ask("hello").text, "HELLO", "after {prompt}");
+    }
+    // the model service is gone altogether: told at once
+    std::fs::remove_file(&socket).unwrap();
+    let begun = std::time::Instant::now();
+    assert_eq!(ask("hello").trouble, Trouble::Gone);
+    assert!(begun.elapsed() < Duration::from_secs(5));
+}
+
+/// `llm.cancel` ends the caller's answers at once – the call comes back, and the model
+/// service's connection is closed, so it stops computing.
+#[test]
+fn a_stopped_answer_comes_back_at_once_and_is_no_longer_computed() {
+    use ultar_bus::messages::llm::{CancelAnswers, Trouble};
+    let world = World::new("llmbus-cancel", POLICY, &["system.llm", "system.agentd"]);
+    let socket = world.subdir("llm").join("llm.sock");
+    model_service(&socket, Default::default());
+    let args = ["--socket", socket.to_str().unwrap()];
+    let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-llm-bus"), "system.llm", &args);
+    let helper = world.client("system.agentd");
+    state_of(&helper, true);
+    let waiting = {
+        let helper = world.client("system.agentd");
+        std::thread::spawn(move || {
+            let ask = Complete {
+                system: "rules".into(),
+                prompt: "wait for me".into(),
+                max_tokens: 16,
+            };
+            call(&helper, &ask).unwrap()
+        })
+    };
+    let mut stopped = 0;
+    assert!(wait_until(WAIT, || {
+        stopped = call(&helper, &CancelAnswers {}).unwrap().stopped;
+        stopped > 0
+    }));
+    let begun = std::time::Instant::now();
+    let answer = waiting.join().unwrap();
+    assert!(begun.elapsed() < Duration::from_secs(2));
+    assert_eq!(
+        (stopped, answer.ok, answer.trouble),
+        (1, false, Trouble::Stopped)
+    );
+    assert!(wait_until(WAIT, || {
+        LEFT.load(std::sync::atomic::Ordering::SeqCst) == 1
+    }));
+    // nobody waits any more
+    assert_eq!(call(&helper, &CancelAnswers {}).unwrap().stopped, 0);
 }
 
 fn state_of(client: &Client, ready: bool) -> LlmState {

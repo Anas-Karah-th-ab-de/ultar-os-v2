@@ -184,7 +184,7 @@ impl Usb<'_> {
         }
         if let Some(pic) = cam.frames.ready.take() {
             if let Err(e) = self.c.dev.cam_deliver(&pic) {
-                eprintln!("usbtreiber: kamera: bild abgelehnt: {e}");
+                ultar_hal_pci::meldung!("usbtreiber: kamera: bild abgelehnt: {e}");
             }
         }
     }
@@ -205,7 +205,7 @@ impl Usb<'_> {
                     s.arm(&self.c, i);
                 }
                 self.c.doorbell(d.slot, s.dci);
-                eprintln!(
+                ultar_hal_pci::meldung!(
                     "usbtreiber: kamera laeuft: {}x{} mjpeg, einstellung {} ({} byte je intervall)",
                     l.frame.1,
                     l.frame.2,
@@ -215,7 +215,7 @@ impl Usb<'_> {
                 cam.stream = Some(s);
             }
             Err(e) => {
-                eprintln!("usbtreiber: kamera: {e}");
+                ultar_hal_pci::meldung!("usbtreiber: kamera: {e}");
                 cam.refused = Some(want);
             }
         }
@@ -296,7 +296,7 @@ impl Usb<'_> {
         let Some(s) = cam.stream.take() else { return };
         let k = cam.frames.counts;
         cam.frames.reset();
-        eprintln!(
+        ultar_hal_pci::meldung!(
             "usbtreiber: kamera steht: {} uebertragungen, {} verloren oder mit fehler; {} byte, {} bilder, {} verworfen",
             s.seen[0], s.seen[1], k[0], k[1], k[2]
         );

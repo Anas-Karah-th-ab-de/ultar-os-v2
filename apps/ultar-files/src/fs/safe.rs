@@ -169,10 +169,11 @@ impl Fs {
         Ok(File::from(fd))
     }
 
-    /// Creates the folder `loc`.
+    /// Creates the folder `loc` (the umask decides what is left of the mode: in the app's cell the
+    /// files group keeps writing, so that every app with the area works in it).
     pub fn mkdir(&self, loc: &Loc) -> R<()> {
         let (dir, name) = self.parent(loc)?;
-        rustix::fs::mkdirat(&dir, name.as_str(), Mode::from_raw_mode(0o755)).map_err(errno)
+        rustix::fs::mkdirat(&dir, name.as_str(), Mode::from_raw_mode(0o775)).map_err(errno)
     }
 
     /// Renames `from` to `to` inside one file system; an existing `to` is never replaced

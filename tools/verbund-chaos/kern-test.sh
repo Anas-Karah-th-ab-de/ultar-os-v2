@@ -49,6 +49,7 @@ NETDEV="tap,id=n,ifname=uvktap,script=no,downscript=no" NIC=e1000 SMP=4 MEM=2048
 python3 tools/kern-test/qtest.py out/ultar-kern-disk.img \
   "ipfest 10.79.0.2/24 10.79.0.1" \
   "verbund an" \
+  "firewall offen udp 47800 nutzer 0" "firewall offen 47801 nutzer 0" \
   "netz" \
   "@" "@" "@" \
   "verbund" \

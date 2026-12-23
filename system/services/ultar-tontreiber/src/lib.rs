@@ -137,6 +137,36 @@ impl Pos {
     }
 }
 
+/// Longest time the position of a running output stream may stand still: the card walks round its
+/// ring whether there is sound in it or not.
+pub const STILL: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Watches a running output: a card that cannot read its buffer list (or lost its clock) keeps its
+/// registers but never moves again; every program then waited for good to get its sound out.
+#[derive(Clone, Copy, Debug)]
+pub struct Progress {
+    played: u64,
+    since: std::time::Instant,
+}
+
+impl Progress {
+    /// The stream starts now.
+    pub fn started(now: std::time::Instant) -> Progress {
+        Progress {
+            played: 0,
+            since: now,
+        }
+    }
+
+    /// One look: the card passed `played` bytes in all. `false`: it has stood still for [`STILL`].
+    pub fn look(&mut self, played: u64, now: std::time::Instant) -> bool {
+        if played != self.played {
+            *self = Progress { played, since: now };
+        }
+        now.duration_since(self.since) < STILL
+    }
+}
+
 /// AC'97 (Intel "I/O Controller Hub AC '97 Programmer's Reference Manual"): entries of the bus
 /// master's buffer list (fixed) and bytes per entry; the ring is [`RING`] like an HDA stream's.
 pub const AC97_ENTRIES: usize = 32;

@@ -18,6 +18,7 @@ pub mod edit;
 pub mod export;
 pub mod files;
 pub mod format;
+pub mod helper;
 pub mod history;
 pub mod i18n;
 pub mod keys;

@@ -109,7 +109,7 @@ and the hardware self test) and the USB part of `geraetetest --hotplug` (`geraet
 
 ### Framebuffer (K6)
 
-`mmap(MAP_SHARED)` of `/dev/fb0` maps the firmware framebuffer (`MAP_PRIVATE`: `ENODEV`; opened read-only:
+`mmap(MAP_SHARED)` of `/dev/fb0` maps the firmware framebuffer (`MAP_PRIVATE`: `ENODEV`; the stand-in of a computer without a screen, `anzeige-treiber.md`: `ENODEV`; opened read-only:
 read-only mappings only). The firmware gives no blank interrupt and no second buffer, so `FBIO_WAITFORVSYNC`
 waits for the next point of a 60 Hz grid (an interruptible sleep) and `FBIOPAN_DISPLAY` stays a no-op: tearing
 is reduced by pacing, not prevented.

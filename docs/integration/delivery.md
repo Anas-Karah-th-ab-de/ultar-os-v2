@@ -1,6 +1,6 @@
 # Delivery through GitHub and the portal
 
-Status: 2026-12-22 (release gate in the job `sign`: branch `offen/inv-boot`, Linux; not run in the workflow) · 2026-12-22 (real deliveries: `deliver.yml` runs 50626293452, 50640540844, 50669708563 of 2026-12-20 passed, checked through the GitHub API; the online keys are the environment's secrets) · 2026-12-21 (input `remove` – an app taken out of the store: branch `offen/fn2-store`, evidence Linux with the stand-in signer; the runs 50640540844 and 50669708563 of 20.12. checked in the Actions log) · 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS), GitHub Actions (real secrets and release repo, 2026-12-20); the AWS KMS way never run
+Status: 2026-12-23 (evidence of a delivery, private repository: branch `offen/prod-ci` on `main` 3d00280d3, Linux with throw-away keys; not run in the workflow) · 2026-12-22 (release gate in the job `sign`: branch `offen/inv-boot`, Linux; not run in the workflow) · 2026-12-22 (real deliveries: `deliver.yml` runs 50626293452, 50640540844, 50669708563 of 2026-12-20 passed, checked through the GitHub API; the online keys are the environment's secrets) · 2026-12-21 (input `remove` – an app taken out of the store: branch `offen/fn2-store`, evidence Linux with the stand-in signer; the runs 50640540844 and 50669708563 of 20.12. checked in the Actions log) · 2026-12-17 (Ultar Office: job `office`, branch `claude/project-thread-fg4me2`, evidence: built/Linux, the job itself not run) · 2026-12-15 (model packs: branch `offen/5.1g-modelle-liefern`) · 2026-12-13 (production path: branch `claude/project-thread-5tco68`) · 2026-12-12 checked against `main` ce40e11 (keys as GitHub secrets: branch `fix/kms-ohne-tag`; before: `main` fac2087, branch `claude/project-thread-jorqdj`; portal: `codecraft-platform` branch of the same name) · Evidence: Linux (every step with stand-ins for GitHub and AWS KMS), GitHub Actions (real secrets and release repo, 2026-12-20); the AWS KMS way never run
 
 ## Purpose
 
@@ -101,6 +101,36 @@ its release as pre-release on GitHub; the portal then serves the one before (wit
 `api.github.com` – any signer other than `kms-signer.sh`. It creates a draft, uploads the files and the index last,
 then publishes; on any error it deletes the draft. It follows GitHub's redirects by hand and never sends the token
 to the storage host.
+
+### Evidence of a delivery (OFFEN-PLAN 7.34 e, 2026-12-23)
+
+Independent of GitHub (its attestations need Enterprise Cloud for a private repository). Every delivery carries, as assets
+and under `nachweise/…` in `ultar-delivery.json`:
+
+| Asset | What | Made by |
+|---|---|---|
+| `nachweise--ultar-sbom.cdx.json` + `.sig` | CycloneDX SBOM of this delivery (`release.md`, "Supply chain"); not for `models` | job `build` |
+| `nachweise--ultar-quellen.tar` | sources of the copyleft parts (`release.md`, "Source package"); not for `models` | job `build` |
+| `nachweise--ultar-provenance.json` + `.sig` | in-toto statement with SLSA provenance v1: SHA-256 of **every** file of the delivery (SBOM and sources too), commit, inputs of the run, digests of what the job `build` handed over, the run | job `sign` |
+
+`deliver.sh` makes the provenance after everything else (`nachweis.py herkunft`), signs it and the SBOM through the same signer
+as the installation media (SSHSIG of the release key `os`, namespace `ultar-release`; no new key), enters them in the
+index and checks the result with the recipient's tool `pruefe-lieferung.py` before anything is published. Without `ULTAR_BEILAGEN`
+(what `build` handed over), without an SBOM or with a build of another commit it stops. SBOM and sources lie in `delivery-in` and are
+thereby covered by the owner's approval. The index itself stays unsigned; the tool compares it with the signed provenance. Files
+carried over from an earlier store release have their evidence there; the tool names those releases.
+
+### Private repository (2026-12-23)
+
+`ultar-os-v2` has been private since 2026-12-23. By GitHub's documentation a private repository on the plan GitHub Free has **no
+environments**: protection rules and environment secrets are ignored after the change ("Managing environments for
+deployment"), nor protected branches. The job `sign` takes `ULTAR_RELEASE_TOKEN` and `ULTAR_RELEASE_REPO` from the environment
+`ultar-release`; there it would stop with "ULTAR_RELEASE_TOKEN is not set" before signing anything. GitHub Pro has
+environments and protected branches for private repositories, but no required reviewer. Which plan the account has is for the owner to see
+(`main`'s protection was still readable through the API on 2026-12-23). The keys do not depend on it: they are in the signing service.
+With no enforced review of `main` and `SIGN_MIN=0`, whoever can push to `main` can have a delivery signed; `SIGN_MIN=1` closes that.
+
+The artifacts between the jobs (`office-teile`, `delivery-in`) count towards 500 MB of storage on GitHub Free.
 
 ### Device anchors and moving to the delivery's keys
 
@@ -204,7 +234,9 @@ release (only `test-freigabe.sh`).
   floor and the store's version check limit that), not forge one. A job outside `ultar-release` gets no key.
   With the environment's approval, a workflow change merged on `main` could sign anything — the required review of
   `main` is the guard (OFFEN-PLAN P7.3, S-01).
-* `ultar-os-v2` itself is public; the release repo must be private (`publish` checks it).
+* The release repo must be private (`publish` checks it).
+* The portal (codecraft-platform) has not been checked with the new entries `nachweise/…` in `files`: before the first delivery with
+  them, its reader must accept an `update` index whose `files` names more than the bundle.
 
 ## Verification
 
@@ -251,6 +283,11 @@ Linux, 2026-12-12 (local container, Rust 1.97/1.98):
   changed file never reaches the stick. Qwen4 cut with `tools/llm-modelpack.sh` (manifest
   `tools/release/models/qwen4-35b-a3b-ud-q4_k_xl.modelpack.toml`).
 
+* Evidence (**Linux**, server3, 2026-12-23, throw-away keys): `test-deliver.sh` `ALLES OK` with 12 new refusals (changed package, SBOM or
+  provenance, missing signature, added or missing file, provenance of another delivery, foreign key, fingerprint or commit, delivery
+  without SBOM, build of another commit: all refused); `CHAIN=delivery sign-chain-staging.sh` `ALLES OK` (update and media);
+  `test-models.sh` `OK`; `quellen.py bauen os --office` against the real sources: 112 files, 140 MB, one open point (our crates).
+
 Not run: the workflow itself (also not kind `models`), real GitHub secrets, AWS, a real release repo, the portal on the VPS, a device
 taking a delivery through it, the OVMF boot of a start image signed this way (CI kernel job).
 
@@ -260,6 +297,7 @@ OFFEN-PLAN 2.21, B31; P3.1, P3.4, P7.2, 2.15, 2.16 (state there).
 
 ## History
 
+* 2026-12-23: evidence of a delivery (SBOM, sources, signed provenance) and `pruefe-lieferung.py`.
 * 2026-12-17: job `office` – Ultar Office (ibisOffice) in the desktop image and the store; before, no delivery
   built it (`build-apps.sh` left the package out without `ULTAR_OFFICE_BIN`) and the image had only the small apps
   doc and sheet.

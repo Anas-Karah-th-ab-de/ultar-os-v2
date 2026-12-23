@@ -18,6 +18,8 @@ args = ["serve", "--socket", "/run/ultar/llm/llm.sock"]
 user = 810
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Netz: braucht es (tests/shipped_services.rs, NETWORK_FACING)
+netz = "an"
 public_dirs = ["/run/ultar/llm"]
 # right compute: the build for the graphics unit (/usr/lib/ultar/llm-gpu, where the package
 # grafik-laufzeit is installed) computes through /dev/dri/renderD128; the right opens that node only

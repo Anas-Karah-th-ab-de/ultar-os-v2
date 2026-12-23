@@ -1,6 +1,6 @@
 # Platte als Prozess: Blockbrücke und geliehener Prozessor (`ultar-blocktreiber`)
 
-Stand: 21.12.2026 (Punkt 3: `dup2`/`execve`, Zweig `offen/fn3-kern`, gebaut) / 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
+Stand: 23.12.2026 (Punkt 8: NVMe-Abschlusseintrag; Frist je Befehl; Zweig `offen/prod-treiber`, QEMU/KVM) / 21.12.2026 (Punkt 3: `dup2`/`execve`, Zweig `offen/fn3-kern`, gebaut) / 18.12.2026 · geprüft gegen `main` 43627e1b und Zweig `claude/project-thread-cb11up` (Wiederholung beim Treiberwechsel) · Beleg: **QEMU/TCG lokal** 18.12.2026 (`tools/kern-test/platten-treiber.sh`: `PLATTEN-TREIBER: ALLES OK`, `tools/kern-test/start-platte.sh`: `START-PLATTE: ALLES OK`); **CI unter KVM** 18.12.2026: Platten-Tor grün (Lauf 50178591091 und 50189830374), Startplatte in fünf von sechs Läufen grün (Lauf 50189830374, Ursachen danach behoben, neuer KVM-Lauf offen); Gerät offen.
 
 ## Zweck
 
@@ -267,6 +267,23 @@ Auftrag dauerte 1 s bis zum Nachsehen des Schedulers) – deshalb `sti; hlt; cli
    am 22.12. abgebrochen, Gegenbeleg steht aus (normal und verschärft: beide Kerne sehen bei jedem Takt nach).
    Als Netz bleibt: `ask_once` lehnt einen Auftrag des eigenen Treibers sofort ab und protokolliert ihn
    (`[blockbruecke] … aus dem treiber selbst`), `lend::until` schreibt bei Fristablauf den Zustand (`[leihen] …`).
+
+8. *NVMe: der Abschlusseintrag wurde in der falschen Reihenfolge gelesen (23.12.2026, `nvme-stuecke`, nachts 4 von 5;
+   „meldet einen befehl, der nicht unterwegs war“).* `nvme_disk.rs` las die vier Wörter des Eintrags aufsteigend und
+   prüfte danach das Phasenbit in Wort 3. Kam der Eintrag zwischen Wort 2 und Wort 3 an, standen Warteschlange und Kopf
+   des alten Inhalts (beim ersten Umlauf Nullen, also Warteschlange 0) neben der neuen Phase: der Treiber hielt eine
+   gute Antwort für unmöglich und beendete sich, die Platte war ohne Treiber. Der Fall trifft `nvme-stuecke`, weil dort
+   jeder Auftrag in viele Befehle zerfällt. Jetzt liest `nvme::take` zuerst das Wort mit der Phase und den Rest nur,
+   wenn sie neu ist (der Controller schreibt sie zuletzt); der Kerntreiber `nvme.rs` tat das schon. Belege: Rechner-Test
+   `an_entry_that_arrives_while_it_is_read_is_never_mixed` (Ankunft an jeder Stelle); zwei Fäden auf server3, 20 Mio.
+   Einträge: alte Reihenfolge 53 gemischt, neue 0. In der VM trat der Fehler von selbst nicht auf (15 Läufe und
+   rund 385 000 Befehle mit 14 rechnenden Prozessen daneben); mit einer Pause von 200 `pause` zwischen den Wörtern bricht der alte
+   Treiber in 2 von 5 Läufen mit genau dieser Meldung ab, der neue mit derselben Pause in keinem (Zahlen unter „Prüfung“).
+   Keine Frist wurde geändert.
+9. *Ein Gerät, das nicht mehr antwortet, hielt den Treiber für immer fest (23.12.2026).* NVMe, AHCI, virtio-blk und SDHCI
+   warteten ohne Frist auf ihren Abschluss. Ging er verloren, scheiterte der Auftrag im Kern nach 10 s, der Treiber
+   wartete weiter, und jeder folgende Auftrag lief ebenso ab. Jetzt endet der Treiber nach 8 s ohne Antwort
+   (`main.rs` `Reply`, „geraet antwortet nicht“); der Kern setzt das Gerät zurück, der nächste Treiber übernimmt.
 
 Lauf 50215954279 (8c1c5848, KVM), erster Versuch: `PLATTEN-TREIBER`, `START-PLATTE`, Ton, AMD-Vi, USB grün.
 

@@ -13,7 +13,7 @@ pub fn operated_app(tool: &str) -> Option<&'static str> {
         "check_project" | "build_package" | "install_package" | "app_start" | "app_change"
         | "app_templates" | "app_show" => Some(appbuilder::APP),
         name if crate::tools::WORKSHOP.contains(&name) => Some(codewerk::APP),
-        _ => None,
+        name => crate::toolbox_docs::app_for(name),
     }
 }
 

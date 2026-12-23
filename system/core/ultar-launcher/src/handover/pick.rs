@@ -110,10 +110,10 @@ impl Handover {
             return;
         };
         let _ = match want {
-            Want::Descriptor(purpose) => match self.open_for(purpose, &place) {
-                Ok(file) => {
+            Want::Descriptor(purpose) => match self.open_for(purpose, &place, picked.replace) {
+                Ok((file, made)) => {
                     // what was handed over is what this app may offer or save into
-                    self.remember(&caller, &place, purpose == Purpose::Save);
+                    self.remember(&caller, &place, made);
                     let name = Some(place.name);
                     request.reply_with_fds(&PickReply { name }, &[file.as_fd()])
                 }

@@ -13,6 +13,8 @@
 //     filter forbids must come back EPERM, and the kernel must stay up,
 //  7. the service profiles (plan 5.6): "time" is app and clock_settime, "mount" app and mount/umount2 –
 //     nothing else of what app forbids; one over the other only narrows (clock_settime goes, mount stays out).
+//  9. prctl: options the kernel does not have are EINVAL (not a silent 0), those it knows keep what was set:
+//     name, no_new_privs, dumpable, keepcaps, each as Linux over fork and execve.
 // Verdict line: "FILTERTEST: ALLES OK".
 #define _GNU_SOURCE
 #include <errno.h>
@@ -359,12 +361,66 @@ static int fuzz_cell(void) {
     return wrong ? 1 : 0;
 }
 
+// 9. what `execve` leaves of the values below: only no_new_privs
+static int prctl_after_exec(void) {
+    char n[17] = "";
+    return prctl(PR_GET_NAME, n, 0, 0, 0) == 0 && !strcmp(n, "filtertest") && prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1 &&
+           prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 1 && prctl(PR_GET_KEEPCAPS, 0, 0, 0, 0) == 0;
+}
+
+static int einval(int option, unsigned long a, unsigned long b, unsigned long c) {
+    errno = 0;
+    return syscall(SYS_prctl, option, a, b, c, 0) == -1 && errno == EINVAL;
+}
+
+static void prctl_options(char *self) {
+    // PR_SET_SECCOMP, PR_GET_SECCOMP, PR_SET_SECUREBITS, PR_SET_TIMERSLACK, PR_SET_CHILD_SUBREAPER, PR_CAP_AMBIENT,
+    // PR_SET_SYSCALL_USER_DISPATCH, PR_SET_MDWE, PR_SET_VMA, PR_SET_PTRACER, PR_GET_AUXV, one nobody assigned
+    int unknown[][2] = {{22, 2}, {21, 0}, {28, 0x2f}, {29, 1}, {36, 1}, {47, 4}, {59, 1}, {65, 1}, {0x53564d41, 0}, {0x59616d61, 1}, {0x41555856, 0}, {9999, 0}};
+    int left = 0;
+    for (unsigned i = 0; i < sizeof unknown / sizeof *unknown; i++)
+        if (!einval(unknown[i][0], unknown[i][1], 0, 0)) printf("       prctl %#x: kein EINVAL\n", unknown[i][0]), left++;
+    check(left == 0, "prctl: unbekannte Optionen sind EINVAL");
+    check(einval(PR_SET_NO_NEW_PRIVS, 0, 0, 0) && einval(PR_SET_NO_NEW_PRIVS, 1, 1, 0) && einval(PR_SET_DUMPABLE, 2, 0, 0) &&
+          einval(PR_CAPBSET_READ, 41, 0, 0), "prctl: falsche Argumente bekannter Optionen sind EINVAL");
+    pid_t c = fork();
+    if (c == 0) {
+        char n[17];
+        memset(n, 'x', sizeof n);
+        // a name of its own, at the very end of a mapping
+        char *m = mmap(0, 8192, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+        munmap(m + 4096, 4096);
+        memcpy(m + 4092, "abc", 4);
+        if (prctl(PR_GET_NAME, n, 0, 0, 0) || strcmp(n, "filtertest")) _exit(2);
+        if (prctl(PR_SET_NAME, m + 4092, 0, 0, 0) || prctl(PR_GET_NAME, n, 0, 0, 0) || strcmp(n, "abc")) _exit(3);
+        if (prctl(PR_SET_NAME, "a name that is too long", 0, 0, 0) || prctl(PR_GET_NAME, n, 0, 0, 0) || strcmp(n, "a name that is ")) _exit(4);
+        if (syscall(SYS_prctl, PR_SET_NAME, m + 4096, 0, 0, 0) != -1 || errno != EFAULT) _exit(5);
+        FILE *f = fopen("/proc/self/comm", "r");
+        if (!f || !fgets(n, sizeof n, f) || strcmp(n, "a name that is \n")) _exit(6);
+        fclose(f);
+        if (prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 0 || prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1) _exit(7);
+        if (prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) != 1 || prctl(PR_SET_DUMPABLE, 0, 0, 0, 0) || prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) != 0) _exit(8);
+        if (prctl(PR_SET_KEEPCAPS, 1, 0, 0, 0) || prctl(PR_GET_KEEPCAPS, 0, 0, 0, 0) != 1) _exit(9);
+        pid_t k = fork();
+        if (k == 0) _exit(prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 1 && prctl(PR_GET_DUMPABLE, 0, 0, 0, 0) == 0 && prctl(PR_GET_KEEPCAPS, 0, 0, 0, 0) == 1 &&
+                          prctl(PR_GET_NAME, n, 0, 0, 0) == 0 && !strcmp(n, "a name that is ") ? 0 : 1);
+        if (k < 0 || child_code(k) != 0) _exit(10);
+        execl(self, self, "--prctl-nach-exec", (char *)0);
+        _exit(11);
+    }
+    int code = c > 0 ? child_code(c) : -1;
+    if (code) printf("       prctl_options: %d\n", code);
+    check(code == 0, "prctl: Name, no_new_privs, dumpable, keepcaps gesetzt, gelesen, vererbt; nach execve bleibt nur no_new_privs");
+    check(prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) == 0, "prctl: Eltern unberührt");
+}
+
 int main(int argc, char **argv) {
     unsigned char b[BYTES];
     setvbuf(stdout, 0, _IOLBF, 0);
     if (argc > 1 && strcmp(argv[1], "--nach-exec") == 0) {
         return get_filter(b) == 1 && !bit(b, SYS_mount) && refused(SYS_mount) && refused(SYS_reboot) && app_calls_work() ? 0 : 1;
     }
+    if (argc > 1 && strcmp(argv[1], "--prctl-nach-exec") == 0) return prctl_after_exec() ? 0 : 1;
     // 1. without a filter
     check(get_filter(b) == 0 && seccomp_line() == 0, "ohne Filter: GET 0, /proc/self/status: Seccomp 0");
     // 2-4 in a child
@@ -379,6 +435,8 @@ int main(int argc, char **argv) {
     // 8. profile cell and the argument rules
     cell_profile_and_args();
     check(get_filter(b) == 0 && syscall(SYS_prctl, PR_ULTAR_SYSCALLS_ARGS, 0, 0, 0, 0) == 0, "Eltern ohne Filter und ohne Argumentregeln");
+    // 9. the options of Linux
+    prctl_options(argv[0]);
     // 6. fuzzing in a pid namespace of its own
     if (unshare(CLONE_NEWPID) != 0) {
         check(0, "unshare(CLONE_NEWPID) für den Fuzz");

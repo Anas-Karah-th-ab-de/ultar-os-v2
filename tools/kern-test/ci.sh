@@ -98,6 +98,8 @@
 #       second virtio disk behind VT-d over the block bridge; the kernel path waits in place and lends its
 #       processor to the driver (proc::lend) – probe from the console, ext4 mounted and read by a program,
 #       SIGKILL and restart, with one processor and with two; without VT-d the kernel driver keeps the disk,
+#   5o8b. recovery of every driver class that runs as a process (treiber-recovery.sh, TREIBER-RECOVERY: ALLES OK): one
+#       fault injector in a test kernel - killed, hanging, garbage in the DMA buffers, DMA faults, crash loop, leaks,
 #   5o9. the boot disk driven by a process (start-platte.sh, START-PLATTE: ALLES OK): a second kernel image built
 #       with KERN_FEATURES=startplatte carries ultar-blocktreiber; the system starts from virtio-blk, NVMe and
 #       AHCI behind VT-d through the block bridge, the driver is killed while a program writes and the process
@@ -124,6 +126,8 @@
 #       DESKTOP: ALLES OK; the same on VMware-like hardware in vmware-like.sh),
 #   7d2. every system app of the image starts through the launcher and shows a window with content that stays
 #       (apps-e2e.sh, APPS: ALLES OK; APPS_E2E=0 skips it – the CI runs it in its own job apps-kern),
+#   7d3. the everyday apps used through the emulated keyboard and pointer: files, crashes, a full partition,
+#       a restart, memory and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
 #   7a. the app launcher runs apps as their own users in their cells, a malicious app stays in its cell
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
 #   7b. the display and account services under the service manager (svc-e2e.sh, SVC: ALLES OK),
@@ -454,6 +458,15 @@ if IMG=out/ultar-kern-esp.img bash tools/kern-test/platten-treiber.sh > "${PLATT
 else
   echo "FAIL  PLATTEN-TREIBER"; grep -aE "^FAIL|FEHLER" "${PLATTEN_TREIBER_SUMMARY:-"${TMPDIR:-/tmp}/platten-treiber.txt"}" | head -80 || true; gate_failed
 fi
+# Faults of every driver class that runs as a process, from one injector at the device handle of a test kernel:
+# killed, hanging, garbage in its DMA buffers, real DMA faults, a crash loop - the device works again after each,
+# nothing leaks (treiber-recovery.sh, OFFEN-PLAN 7.27; table in out/treiber-recovery/tabelle.md). TREIBER_RECOVERY=0 skips it.
+if [ "${TREIBER_RECOVERY:-1}" = 0 ]; then echo "skip  TREIBER-RECOVERY (TREIBER_RECOVERY=0)"
+elif IMG=out/ultar-kern-esp.img bash tools/kern-test/treiber-recovery.sh > "${TMPDIR:-/tmp}/treiber-recovery.txt" 2>&1; then
+  echo "ok    $(tail -1 "${TMPDIR:-/tmp}/treiber-recovery.txt")"
+else
+  echo "FAIL  TREIBER-RECOVERY"; grep -aE "^FAIL|FEHLER" "${TMPDIR:-/tmp}/treiber-recovery.txt" | head -40 || true; gate_failed
+fi
 # The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
 # block driver inside the image); the script builds it under its own name, the image of the other gates stays
 # as it is (tools/kern-test/start-platte.sh).
@@ -654,6 +667,7 @@ fi
 if command -v cryptsetup >/dev/null && command -v debugfs >/dev/null && sudo -n true 2>/dev/null; then
   bash tools/kern-test/luks-interop.sh | tail -1 || { echo "FAIL  LUKS2-Interop (luks-interop.sh)"; gate_failed; }
   bash tools/kern-test/crypt-data.sh || { echo "FAIL  CRYPTTEST (crypt-data.sh ended with rc $?)"; gate_failed; }
+  bash tools/kern-test/stromausfall.sh || { echo "FAIL  STROMAUSFALL (stromausfall.sh ended with rc $?)"; gate_failed; } # power cut on /data, 7.34 c
 else
   echo "skip  CRYPTTEST (cryptsetup or sudo missing)"
 fi
@@ -714,11 +728,15 @@ IMG=out/ultar-kern-esp.img bash tools/kern-test/launcher-e2e.sh || gate_failed
 # The desktop session: compositor, authd, lock screen, system dialogs and the shell as their own users;
 # locked with Super+L and unlocked with the test password through the virtual keyboard (DESKTOP: ALLES OK).
 IMG=out/ultar-kern-esp.img bash tools/kern-test/desktop-e2e.sh || gate_failed
+# a computer without a screen: the kernel's stand-in, a screen that comes later, the whole session (3.26)
+SITZUNG=1 IMG=out/ultar-kern-esp.img bash tools/kern-test/ohne-bildschirm.sh || gate_failed
 # Every system app of the image through the launcher onto the screen (APPS: ALLES OK); APPS_E2E=0 skips it.
 if [ "${APPS_E2E:-1}" = 0 ]; then
   echo "skip  APPS (APPS_E2E=0)"
 else
   IMG=out/ultar-kern-esp.img bash tools/kern-test/apps-e2e.sh || gate_failed
+  # …and used with keyboard and pointer, crashed, with a full disk, restarted, measured (APPS-FUNKTION: ALLES OK)
+  IMG=out/ultar-kern-esp.img bash tools/kern-test/apps-funktion.sh || gate_failed
 fi
 # The display and account services: keep-or-revert across service crashes, accounts as their own ids.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/svc-e2e.sh || gate_failed

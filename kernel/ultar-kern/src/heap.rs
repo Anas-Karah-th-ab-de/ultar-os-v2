@@ -301,6 +301,7 @@ fn alloc_small(layout: Layout, owner: u16, policy: bool) -> *mut u8 {
     if policy {
         if let Err(d) = groups::try_charge(owner, bytes) {
             note_denial(d);
+            crate::mem::note_refused(1);
             return core::ptr::null_mut();
         }
     } else {
@@ -322,6 +323,7 @@ fn alloc_small(layout: Layout, owner: u16, policy: bool) -> *mut u8 {
             groups::uncharge(owner, bytes);
             if policy {
                 note_denial(Denied::Reserve);
+                crate::mem::note_refused(1);
             }
             core::ptr::null_mut()
         }
@@ -350,10 +352,12 @@ fn alloc_large(layout: Layout, owner: u16, policy: bool) -> *mut u8 {
         Ok(a) => a as *mut u8,
         Err(d) if policy => {
             note_denial(d);
+            crate::mem::note_refused(run_pages(layout));
             core::ptr::null_mut()
         }
         Err(_) => {
             // forced and no run of that size left: last resort is the emergency heap
+            crate::mem::note_refused(run_pages(layout));
             let Some((inner, off)) = with_header(layout) else { return core::ptr::null_mut() };
             let bytes = inner.size() as u64;
             match emergency(inner) {

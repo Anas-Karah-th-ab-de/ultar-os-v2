@@ -28,7 +28,14 @@ multi_window = true
 # volumes.eject: the eject buttons; volumes.state: the drives in the sidebar.
 # notify.post: "the drive may be removed".
 # files.picked: as a picker, the answer of what the person chose.
-bus         = ["launcher.start", "launcher.list", "volumes.eject", "volumes.state", "notify.post", "files.picked"]
+# launcher.resolve: which app opens the file; volumes.format: erase a removable drive.
+# foreign.inspect/install: programs of other systems; launcher.places, place_*, share_*: the separated areas
+# and what is shared from them; launcher.file_ticket, choice, mesh.send_file: "Send to device";
+# mesh.peer_*: a paired device as a place.
+bus         = ["launcher.start", "launcher.list", "launcher.resolve", "volumes.eject", "volumes.format", "volumes.state", "notify.post", "files.picked",
+               "foreign.inspect", "foreign.install", "launcher.file_ticket", "launcher.choice", "mesh.send_file",
+               "launcher.places", "launcher.place_areas", "launcher.place_list", "launcher.place_open", "launcher.place_unlock", "launcher.place_lock",
+               "launcher.share_add", "launcher.share_list", "launcher.share_remove", "mesh.peer_list", "mesh.peer_fetch"]
 # The user's places; the cell binds each granted area at /areas/<name> (':' becomes '-').
 files       = ["home:rw", "documents:rw", "downloads:rw", "media:pictures:rw", "media:music:rw", "media:videos:rw", "desktop:rw", "trash:rw", "removable:rw"]
 network     = "none"

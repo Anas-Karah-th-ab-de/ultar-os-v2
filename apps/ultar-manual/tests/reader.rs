@@ -184,3 +184,31 @@ fn every_text_exists_in_all_three_languages() {
     assert_eq!(keys(&read("ar")), en);
     assert_eq!(keys(&read("de")), en);
 }
+
+/// Seen in QEMU on 23.12.2026: the window showed the search field and nothing else – the list and
+/// the text were in the tree, but had no height.
+#[test]
+fn the_list_and_the_text_have_room_in_the_window() {
+    for size in [WIDE, Size::new(768.0, 456.0)] {
+        let (_, mut app) = reader(Lang::En, size);
+        app.ui.layout();
+        for target in [Target::Section(0), Target::Language, Target::Ask] {
+            let node = app.node(target).unwrap();
+            let at = app.ui.rect(node).unwrap();
+            assert!(at.x >= 0.0 && at.x + at.w <= size.w, "{target:?} at {at:?}");
+            let mut scroll = app.ui.parent(node);
+            while let Some(n) = scroll {
+                let r = app.ui.rect(n).unwrap();
+                assert!(r.h >= 200.0 || !is_scroll(&app, n), "{target:?} in {r:?}");
+                scroll = app.ui.parent(n);
+            }
+        }
+    }
+}
+
+fn is_scroll(app: &ManualApp, node: ultar_ui::ui::NodeId) -> bool {
+    matches!(
+        app.ui.widget(node),
+        Some(ultar_ui::widgets::Widget::Scroll(_))
+    )
+}

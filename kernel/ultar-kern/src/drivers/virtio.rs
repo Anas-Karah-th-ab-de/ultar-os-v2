@@ -189,6 +189,19 @@ impl Transport {
     pub fn dev_r32(&self, off: u64) -> u32 {
         r32(self.device + off)
     }
+    /// A 64-bit field of the device configuration: two reads that belong together only while the
+    /// configuration generation (common + 21) stays the same (virtio 1.2 §2.5.1).
+    pub fn dev_r64(&self, off: u64) -> u64 {
+        let mut v = 0;
+        for _ in 0..100 {
+            let vorher = r8(self.common + 21);
+            v = self.dev_r32(off) as u64 | (self.dev_r32(off + 4) as u64) << 32;
+            if r8(self.common + 21) == vorher {
+                break;
+            }
+        }
+        v
+    }
 }
 
 /// Geteilte Warteschlange (split virtqueue)
