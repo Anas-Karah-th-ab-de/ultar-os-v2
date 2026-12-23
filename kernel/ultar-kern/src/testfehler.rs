@@ -10,6 +10,9 @@
 //!                         fault, "Kernel-Stapel übergelaufen"), nothing below is written
 //! `testfehler wachhund` – this core hangs with interrupts off: the TCO hardware watchdog restarts the
 //!                         machine (`wachhund.rs`)
+//! `testfehler geraet <vvvv:dddd|bb:dd.f> <kind>` – a fault of a device held by a driver process, or of that
+//!                         process (`svcdev/pci/einspeisen.rs`)
+//! `testfehler stand`    – what driver processes may leak, on one line (memory, vectors, handles, processes)
 
 /// Whether this kernel is a test kernel with the commands above.
 pub const AN: bool = option_env!("ULTAR_TEST_FEHLER").is_some();
@@ -28,6 +31,26 @@ pub fn ausloesen(art: &str) -> bool {
         "panik" => crate::stop(format_args!("panicked at testfehler: Kernel-Panik auf Bestellung")),
         "kstapel" => kstapel(),
         "wachhund" => wachhund(),
+        _ => false,
+    }
+}
+
+/// `testfehler geraet …` and `testfehler stand`; `false` as for [`ausloesen`].
+pub fn geraet(args: &[&str]) -> bool {
+    match args {
+        _ if !AN => false,
+        ["stand"] => {
+            crate::kprintln!(
+                "[testfehler] stand: frei {} KiB, vektoren {}, griffe {}, prozesse {}, fehlfreigaben {}",
+                crate::mem::free_bytes() >> 10,
+                crate::msi::in_use(),
+                crate::svcdev::pci::held(),
+                crate::proc::PROCS.lock().len(),
+                crate::mem::bad_frees()
+            );
+            true
+        }
+        ["geraet", id, art] => crate::shell::geraet_adresse(id).is_some_and(|bdf| crate::svcdev::pci::einspeisen::ausloesen(bdf, art)),
         _ => false,
     }
 }
