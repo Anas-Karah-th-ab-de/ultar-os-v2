@@ -72,8 +72,8 @@ pub enum Mark {
 pub enum Change {
     /// A new annotation on page `page` (from 0).
     Mark { page: usize, mark: Mark },
-    /// A text or choice field's new value and its look: content stream operators that draw it in the
-    /// field's box (origin at its lower left, in points; see [`FormField::size`]).
+    /// A text or choice field's new value and its look: content stream operators that draw it
+    /// in the field's box (origin at its lower left, in points; see [`FormField::size`]).
     Text {
         field: FieldId,
         value: String,

@@ -1,8 +1,9 @@
 //! A picture file as pixels. The file is hostile input: its size, the picture's size and the
 //! memory the decoder may take are bounded before anything is decoded, and a damaged file
 //! gives an error, never a panic. Decoders: the `image` crate (PNG, JPEG, GIF, WebP, BMP, ICO);
-//! the pictures of an animation (GIF, WebP, animated PNG) come from [`film`]. A camera's picture is turned upright by the
-//! orientation its EXIF data names (JPEG, PNG `eXIf`, WebP); the file itself is not changed.
+//! the pictures of an animation (GIF, WebP, animated PNG) come from [`film`]. A camera's
+//! picture is turned upright by the orientation its EXIF data names (JPEG, PNG `eXIf`, WebP);
+//! the file itself is not changed.
 
 use crate::place::ReadError;
 use std::io::{Cursor, Read};
