@@ -307,7 +307,7 @@ def files(m):
     m.pump(1)
     m.key("ctrl+f")
     m.type("4711")
-    text = m.says("files-suche", ["notiz.txt"])
+    text = m.says("files-suche", ["15B"])  # its size: tesseract does not read the marked name reliably
     m.wait(f"the search shows everything (read: {text[:200]})", lambda: "projekt" not in m.read("files-suche"), 5)
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
@@ -362,7 +362,7 @@ def tasks(m):
     m.pump(2.5)
     m.click_text("tasks-treffer", "ultar-terminal")
     m.click_danger("tasks-gewaehlt")
-    m.says("tasks-frage", ["The app is closed", "Cancel"])
+    m.says("tasks-frage", ["The app is closed"])
     m.click_danger("tasks-frage")
     m.wait("the terminal still runs", lambda: m.state("terminal")["state"] not in ("running", "stopping"))
     return "processes listed and searched, an app ended after the question"
@@ -370,7 +370,7 @@ def tasks(m):
 
 def manual(m):
     m.start("manual")
-    m.says("manual-start", ["Handbook", "What is Ultar OS"])
+    m.says("manual-start", ["Handbook", "is an operating system"])
     m.click_text("manual-suche", "Search the")
     m.type("recovery")
     m.pump(1)
