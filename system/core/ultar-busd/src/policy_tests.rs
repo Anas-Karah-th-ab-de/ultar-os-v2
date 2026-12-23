@@ -134,15 +134,18 @@ fn each_app_gets_what_its_pages_need() {
     let files = id("app.files");
     assert!(policy.may_call(&files, "launcher", "start"));
     assert!(policy.may_subscribe(&files, &topic("volumes.state")));
-    // a place is chosen in Files, never typed: Settings starts the picker and hears the
-    // answer, which only Files may give (docs/integration/file-picker.md)
+    // a place is chosen in Files, never typed: Settings asks the launcher, which
+    // alone hears what Files says (docs/integration/file-picker.md)
     assert!(policy.may_call(&settings, "launcher", "start"));
-    assert!(policy.may_subscribe(&settings, &topic("files.picked")));
+    assert!(policy.may_call(&settings, "launcher", "pick_place"));
+    assert!(!policy.may_subscribe(&settings, &topic("files.picked")));
     assert!(policy.may_publish(&files, "files.picked"));
     assert!(!policy.may_publish(&settings, "files.picked"));
     let stranger = id("app.some-store-app");
     assert!(policy.may_call(&stranger, "notify", "post"));
     assert!(!policy.may_publish(&stranger, "files.picked"));
+    assert!(!policy.may_call(&stranger, "launcher", "pick_place"));
+    assert!(!policy.may_call(&files, "launcher", "pick_place"));
     // the picture viewer reads the text of its picture; nobody else among the apps does
     assert!(policy.may_call(&id("app.images"), "ocr", "read"));
     // the drives app may format and mount an ejected drive again; an app that only looks at

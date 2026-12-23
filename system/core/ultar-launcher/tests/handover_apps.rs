@@ -52,6 +52,32 @@ fn to_edit_an_app_gets_exactly_the_chosen_existing_file_for_reading_and_writing(
     assert_eq!(std::fs::read(&secret).unwrap(), b"secret");
 }
 
+/// Settings gets the place, by its answer alone: nothing is opened, a new file is never asked.
+#[test]
+fn a_setting_gets_the_chosen_place_and_no_descriptor() {
+    use ultar_bus::messages::launcher::PickPlace;
+    let w = world("place", PASS);
+    let folder = w.areas.join("documents/sub");
+    let ask = |purpose, choose: &dyn Fn(&str) -> Vec<Picked>| {
+        let start = "files://home/".to_owned();
+        w.ask(PickPlace { purpose, start }, purpose, |t| choose(t))
+    };
+    let (reply, fds) = ask(Purpose::Folder, &|t| vec![World::chose(t, &folder)]).unwrap();
+    assert_eq!(reply.choice.unwrap().path, folder.display().to_string());
+    assert!(fds.is_empty());
+    let cancelled = |ticket: &str| {
+        vec![Picked {
+            ticket: ticket.to_owned(),
+            choice: None,
+            replace: false,
+        }]
+    };
+    assert_eq!(ask(Purpose::File, &cancelled).unwrap().0.choice, None);
+    for purpose in [Purpose::Save, Purpose::Edit] {
+        assert!(refused(ask(purpose, &|_| Vec::new()), ERROR_INVALID));
+    }
+}
+
 #[test]
 fn a_file_that_cannot_be_written_is_handed_over_to_edit_for_reading_only() {
     use std::os::unix::fs::PermissionsExt;

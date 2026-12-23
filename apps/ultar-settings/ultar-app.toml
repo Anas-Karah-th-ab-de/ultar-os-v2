@@ -32,13 +32,13 @@ schemes      = ["settings"]
 # launcher.*: the Apps page (installed apps, their permissions, taking one back).
 # volumes.*: how full the storage and the mounted drives are (Storage page).
 # modem.summary: SIM, network, signal and data of the mobile line (never call data).
-# files.picked: the place the person chose in Files for a setting (never typed).
+# launcher.pick_place (in launcher.*): the place the person chose in Files for a setting (never typed).
 # files: documents; read-only the person's pictures, downloads, desktop and home folder, where a
 # user's picture is chosen in Files (Users page: opened without following a link, checked and
 # made small before it goes to the account service).
 # agent.*, sysdialog.memory_forget, folders.*, llmcloud.*, model.*, voice.*: the helper's pages (memory, flows,
 # watched folders, models, voice); mesh.*: paired devices; ssh.*: developer access; foreign.*: apps from
 # other systems; modem.imei: the About page.
-bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "power.*", "launcher.*", "volumes.*", "files.picked", "modem.summary", "modem.imei",
+bus         = ["settings.*", "devices.*", "display.*", "update.*", "account.*", "net.*", "vpn.*", "bluetooth.*", "audio.*", "power.*", "launcher.*", "volumes.*", "modem.summary", "modem.imei",
                "agent.*", "sysdialog.memory_forget", "folders.*", "llmcloud.*", "model.*", "voice.*", "mesh.*", "ssh.*", "foreign.*"]
 files       = ["documents", "home", "downloads", "media:pictures", "desktop"]

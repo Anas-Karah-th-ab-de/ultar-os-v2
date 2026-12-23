@@ -17,7 +17,7 @@
 //! one open file of the person's areas, [`crate::handover`]). `file_ticket` – "the person
 //! chose this file to be sent" – needs `launcher.choice` (the Files window), and like
 //! `pick_ticket` it is only answered for a service that holds `launcher.files` and is
-//! not the caller. `pick` and `pick_ticket` need no pseudo method: the person chooses in
+//! not the caller. `pick`, `pick_place` and `pick_ticket` need no pseudo method: the person chooses in
 //! the Files window what the caller gets. `file_offer`, `file_discard` and `save_begin`
 //! need none either: the caller proves with an open descriptor that it means a file the
 //! person chose for it (`file_offer` is also only answered for a service that holds
@@ -384,7 +384,7 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
-        | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
+        | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
             let caller = request.caller().to_owned();
             if method == "pick" && !launcher.may_pick(&caller) {
                 launcher.refused(&caller);
