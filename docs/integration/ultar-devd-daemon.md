@@ -126,7 +126,7 @@ done when the kernel reports a teardown path (`ultar_unbind = supported`) – an
 | kernel health of the device (`ultar_health`): `probe` not `ok` or `media=failed` | health check fails (`SelfTestFailed`) |
 | kernel runs the device with a driver that has no package (`bruecke`, `gen-smbus`, virtio) | `NoDriver`, reason `devd.reason.kernel-only` |
 | **switch / rollback** to a package for the **same** bound kernel driver (other version, machine-tuned variant) | **works** (no kernel call needed) |
-| **switch** to a package for another kernel driver | works when the current driver can be unbound (gen-intel-eth, virtio-net); otherwise **`Unsupported`**, refused before anything is touched |
+| **switch** to a package for another kernel driver | works when the current driver can be unbound (`ultar_unbind = supported`; list: `kernel-device-interfaces.md`); otherwise **`Unsupported`**, refused before anything is touched |
 
 `unload` unbinds the package's kernel driver when it can be unbound safely. `ListReply::kernel_switch_supported` is
 `true` when the kernel has the bind/unbind files. Between requests the daemon looks at `/sys/kernel/uevent_seqnum`
@@ -163,10 +163,12 @@ user, still root), no bus; it reads `/sys` and `/etc/ultar/devd-seat.toml`, writ
 
 ### Limits
 
-- Switching between kernel drivers works only where the current driver has a teardown path (today gen-intel-eth,
-  virtio-net); enabling/disabling drivers (`ultar_enabled`) is not used by the daemon.
-- Hot-plug: the daemon polls the kernel's event counter once per second (no netlink socket: the crate has no `unsafe`
-  and no libc); no periodic health re-check; devices already active are not re-validated on `rescan`.
+- Switching between kernel drivers works only where the current driver has a teardown path
+  (`kernel-device-interfaces.md`); enabling/disabling drivers (`ultar_enabled`) is not used by the daemon.
+- Health re-check (`src/recheck.rs`, OFFEN-PLAN 4.17): every active device is checked again every 10 minutes; a failed
+  check is repeated after 30 s, and the second failure in a row quarantines the package and starts the next driver, as at the
+  first start. The daemon still sleeps in one `poll`: it ends at the next check. A device that hangs without the kernel
+  noticing (`ultar_health` stays `ok`) is not found.
 - Health check = binding + the kernel's `ultar_health` (`probe`, `media`) + display path; link state is not judged.
 - USB on the Ultar kernel: only the xHCI log lines, one controller counter, class mostly unknown; never checked on hardware.
 - `DriverPhase::Loading` is never published (loading is synchronous inside one request).

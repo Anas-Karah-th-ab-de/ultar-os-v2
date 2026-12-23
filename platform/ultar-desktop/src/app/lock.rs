@@ -38,7 +38,7 @@ pub struct LockApp {
     pub(super) host: Host,
     /// The state (tests).
     pub state: LockState,
-    look: Look,
+    pub(super) look: Look,
     pub(super) surface: Option<SurfaceId>,
     pub(super) ports: Option<BusPorts>,
     endpoint: Option<ServiceEndpoint>,

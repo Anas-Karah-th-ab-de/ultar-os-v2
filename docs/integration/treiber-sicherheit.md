@@ -103,11 +103,15 @@ jedem Fall: Gerät neu gebunden und benutzt, zweiter Treiberprozess (virtio-rng)
 | xHCI mit Stick | ok | ok | Kern | Treiber | Treiber | +40 KiB |
 | virtio-net | ok | ok | Kern | Treiber | Treiber | +8 KiB |
 | e1000e, igb | ok | ok | Kern | Treiber | Treiber | 0, +12 KiB |
-| RTL8139 | ok | ok | Kern | heilt | **nicht erkannt**: die Karte meldet Rahmen als gesendet, der Treiber läuft ohne Netz weiter | +4 KiB |
+| RTL8139 | ok | ok | Kern | heilt | Kern (`dma_fehler`, siehe unten) | +4 KiB |
 | vmxnet3 | ok | ok | Kern | Treiber | Treiber | +12 KiB |
 | HDA | ok | ok | Kern | heilt | Treiber | +32 KiB |
 
-`alle` ist deshalb wegen des einen Falls RTL8139 rot. **e1000e unstet:** in einem von sieben Läufen der Endfassung kam nach
+**DMA-Fehler, die der Treiber nicht merkt (7.27):** die RTL8139 meldet Rahmen als gesendet, auch wenn ihr Zugriff an der IOMMU
+scheitert. Der Kern beendet deshalb den Prozess selbst, wenn die DMA-Fehler seines Geräts anhalten (`ultar_iommu::persist`:
+nicht ein einzelner Stoß; vergessen nach einer Minute Ruhe; `svcdev/pci/sturm.rs::dma_fehler`), gezählt als
+`dma-fehler-beendet:` in `/proc/ultar/pci-griffe`. Der Fehlersturm (32 je Sekunde) stoppt weiter zusätzlich den Bus-Master.
+**e1000e unstet:** in einem von sieben Läufen der Endfassung kam nach
 `dma-weg` und Neustart kein Rahmen mehr zurück, auch nicht nach weiteren Neustarts; Ursache offen (OFFEN-PLAN 7.27), die Klasse
 läuft deshalb nur mit `alle`. In der CI laufen die übrigen sieben Klassen. Vektoren, Handles, Prozesse und Fehlfreigaben waren in jeder Klasse vor und nach den sechs Neustarts gleich (Grenze für Speicher
 192 KiB, ein Treiber hält 200 KiB bis 2 MiB). Die Obergrenze einer Absturzschleife setzt `ultar-init` (zehn kurze Läufe,
@@ -160,7 +164,7 @@ Zeitüberschreitung oder eine Ablehnung prüft):
   ein über mehrere Deskriptoren geteilter Rahmen wird ganz verworfen. Nicht geprüft: Deskriptoren aus
   USB-Steuerübertragungen, AHCI, vmxnet3, WLAN, virtio-gpu. Plan für Treiber im Benutzermodus:
   `architecture/adr-treiber-benutzermodus.md`.
-* **Abschalten zur Laufzeit** (Kerntreiber) gibt es nur für virtio-net, e1000/e1000e, vmxnet3, RTL8139 und RTL8168
+* **Abschalten zur Laufzeit** (Kerntreiber) gibt es für die Treiber in `kernel-device-interfaces.md` (Teardown): Netz, virtio-blk, NVMe, AHCI, HDA, virtio-gpu
   (und für USB-Geräte hinter dem xHCI). Alle anderen Kerntreiber werden nie gelöst; ihr Gerät bleibt bis zum Ausschalten in Betrieb.
 * **Reset zur Laufzeit** im Kerntreiber (Gerät hängt, Treiber setzt es zurück und richtet es neu ein) gibt es nur für WLAN-Firmware,
   NPU-Firmware und GPU-Warteschlangen. NVMe, AHCI, HDA, Netz und xHCI melden Fehler, setzen aber nicht zurück.
