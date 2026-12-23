@@ -51,9 +51,7 @@ pub struct VolumeService {
     pub(crate) failed: Vec<String>,
     /// Drives the person ejected, as they were mounted: not mounted again by a scan until
     /// they are pulled, only by `volumes.mount` ([`crate::remount`]).
-    pub(crate) ejected: BTreeMap<String, Mount>,
-    /// The kernel's own drives the person ejected, by the name of their folder below `/media`.
-    pub(crate) taken: BTreeMap<String, crate::kernel_drives::Taken>,
+    pub(crate) ejected: crate::kernel_drives::Gone,
     /// Drives offered with a "Mount" button while automount is off.
     pub(crate) offered: BTreeMap<String, Offer>,
     pub(crate) last: Option<VolumesState>,
@@ -111,8 +109,7 @@ impl VolumeService {
             uids: BTreeMap::new(),
             mounts: BTreeMap::new(),
             failed: Vec::new(),
-            ejected: BTreeMap::new(),
-            taken: BTreeMap::new(),
+            ejected: crate::kernel_drives::Gone::default(),
             offered: BTreeMap::new(),
             last: None,
             present: Present::default(),
@@ -216,7 +213,7 @@ impl VolumeService {
             let id = &volume.device;
             if self.mounts.contains_key(id)
                 || self.failed.contains(id)
-                || self.ejected.contains_key(id)
+                || self.ejected.own.contains_key(id)
                 || self.offered.contains_key(id)
             {
                 continue;
@@ -262,6 +259,7 @@ impl VolumeService {
             .retain(|id| present.iter().any(|v| &v.device == id));
         // an ejected drive that was pulled is mounted by itself again when it is put back
         self.ejected
+            .own
             .retain(|id, _| present.iter().any(|v| &v.device == id));
         self.mount_new(&present, bus);
         self.publish(bus);
@@ -283,7 +281,7 @@ impl VolumeService {
                 // Not mounted again by a scan until it is pulled and put back; the person
                 // can mount it again (`volumes.mount`).
                 if let Some(m) = self.mounts.remove(id) {
-                    self.ejected.insert(id.to_owned(), m);
+                    self.ejected.own.insert(id.to_owned(), m);
                 }
                 EjectOutcome::Done
             }

@@ -189,7 +189,7 @@ fn inside(state: &State, window: &ObjectId, x: f64, y: f64) -> bool {
     let Some(s) = state.objects.surfaces.get(window) else {
         return false;
     };
-    let (left, top, w, h) = match (&s.xdg.geometry, &s.content) {
+    let (x0, y0, w, h) = match (&s.xdg.geometry, &s.content) {
         (Some(g), _) => (g.x, g.y, g.width, g.height),
         (None, Some(c)) => {
             let scale = c.scale.max(1) as u32;
@@ -197,7 +197,7 @@ fn inside(state: &State, window: &ObjectId, x: f64, y: f64) -> bool {
         }
         (None, None) => return false,
     };
-    let (dx, dy) = (x - f64::from(left), y - f64::from(top));
+    let (dx, dy) = (x - f64::from(x0), y - f64::from(y0));
     dx >= 0.0 && dy >= 0.0 && dx < f64::from(w) && dy < f64::from(h)
 }
 

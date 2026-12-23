@@ -31,6 +31,10 @@ const WIFI_PRESENT: ultar_bus::messages::net::WifiLink = ultar_bus::messages::ne
 
 /// How often the links and switches are read again.
 pub const TICK: Duration = Duration::from_secs(3);
+/// The files of the state directory.
+const SAVED: &str = "net";
+const FIXED: &str = "ipv4";
+const RULES: &str = "rules";
 const RADIOS: [RadioKind; 3] = [RadioKind::Wlan, RadioKind::Bluetooth, RadioKind::Wwan];
 
 /// What is kept across restarts.
@@ -55,12 +59,12 @@ impl Default for Saved {
 pub struct NetService {
     interfaces: Interfaces,
     rfkill: Rfkill,
-    state_file: PathBuf,
+    /// Where the wishes, the fixed configurations and the rules are kept.
+    state_dir: PathBuf,
     saved: Saved,
     last: Option<NetState>,
     pub(crate) wifi: crate::calls::WifiSide,
     fixed: Fixed,
-    fixed_file: PathBuf,
     target: Target,
     prober: Option<Prober>,
     /// Which interface carries the internet (calm switching).
@@ -74,7 +78,6 @@ pub struct NetService {
     barrier: crate::firewall::Barrier,
     /// The person's rules for networks (`net.set_rule`).
     rules: Rules,
-    rules_file: PathBuf,
 }
 
 /// How long a failed internet check counts against an interface before it gets another chance.
@@ -91,20 +94,15 @@ fn outcome(result: Result<(), HalError>) -> NetOutcome {
 impl NetService {
     /// A service reading the kernel below `root`, keeping its wishes below `state_dir`.
     pub fn new(root: PathBuf, state_dir: PathBuf) -> Self {
-        let state_file = state_dir.join("net");
-        let fixed_file = state_dir.join("ipv4");
-        let rules_file = state_dir.join("rules");
         Self {
             interfaces: Interfaces::new(&root),
             barrier: crate::firewall::Barrier::new(&root),
             rfkill: Rfkill::new(&root),
-            saved: store::load(&state_file).unwrap_or_default(),
+            saved: store::load(&state_dir.join(SAVED)).unwrap_or_default(),
             wifi: crate::calls::WifiSide::new(state_dir.join("wifi"), None)
                 .on_kernel(root == std::path::Path::new("/")),
-            state_file,
             last: None,
-            fixed: store::load(&fixed_file).unwrap_or_default(),
-            fixed_file,
+            fixed: store::load(&state_dir.join(FIXED)).unwrap_or_default(),
             target: Target::parse(internet::DEFAULT_TARGET).unwrap_or(Target {
                 host: "ultar.code-craft.tech".into(),
                 port: 443,
@@ -114,8 +112,8 @@ impl NetService {
             no_internet: Vec::new(),
             started: Instant::now(),
             trial: trial::Trials::default(),
-            rules: store::load(&rules_file).unwrap_or_default(),
-            rules_file,
+            rules: store::load(&state_dir.join(RULES)).unwrap_or_default(),
+            state_dir,
         }
     }
 
@@ -243,7 +241,7 @@ impl NetService {
     /// Keeps `rule` for its network (`net.set_rule`).
     pub fn set_rule(&mut self, rule: NetworkRule) -> NetOutcome {
         let mut rules = self.rules.clone();
-        if !rules.set(rule) || store::save(&self.rules_file, &rules).is_err() {
+        if !rules.set(rule) || store::save(&self.state_dir.join(RULES), &rules).is_err() {
             return NetOutcome::Failed;
         }
         self.rules = rules;
@@ -253,9 +251,29 @@ impl NetService {
     /// A Wi-Fi network is forgotten: its rule too.
     fn forget_rule(&mut self, ssid: String) {
         let mut rules = self.rules.clone();
-        if rules.drop_of(&NetworkId::Wifi(ssid)) && store::save(&self.rules_file, &rules).is_ok() {
+        if rules.drop_of(&NetworkId::Wifi(ssid))
+            && store::save(&self.state_dir.join(RULES), &rules).is_ok()
+        {
             self.rules = rules;
         }
+    }
+
+    /// The calls that answer by themselves: the rules, and all of the Wi-Fi side.
+    fn other_request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
+        if request.method() == ultar_bus::messages::net::Rules::METHOD {
+            let _ = request.respond::<ultar_bus::messages::net::Rules>(|_| {
+                Ok(RulesReply {
+                    rules: self.rules.all(),
+                })
+            });
+            return;
+        }
+        if request.method() == Forget::METHOD {
+            if let Ok(f) = request.decode::<Forget>() {
+                self.forget_rule(f.ssid);
+            }
+        }
+        crate::calls::wifi_request(self, request, bus);
     }
 
     /// The state as the kernel shows it now.
@@ -387,7 +405,7 @@ impl NetService {
     }
 
     fn save(&self, bus: &Bus<'_, Self>) {
-        if store::save(&self.state_file, &self.saved).is_err() {
+        if store::save(&self.state_dir.join(SAVED), &self.saved).is_err() {
             bus.log(Record::new(Level::Warn, "netd.not_saved"));
         }
     }
@@ -522,23 +540,7 @@ impl Service for NetService {
             m if m == SetRule::METHOD => {
                 request.decode::<SetRule>().map(|c| self.set_rule(c.rule))
             }
-            m if m == ultar_bus::messages::net::Rules::METHOD => {
-                let _ = request.respond::<ultar_bus::messages::net::Rules>(|_| {
-                    Ok(RulesReply {
-                        rules: self.rules.all(),
-                    })
-                });
-                return;
-            }
-            m => {
-                if m == Forget::METHOD {
-                    if let Ok(f) = request.decode::<Forget>() {
-                        self.forget_rule(f.ssid);
-                    }
-                }
-                crate::calls::wifi_request(self, request, bus);
-                return;
-            }
+            _ => return self.other_request(request, bus),
         };
         match result {
             Ok(outcome) => {
@@ -569,118 +571,5 @@ impl Service for NetService {
 mod trial;
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn put(root: &std::path::Path, path: &str, value: &str) {
-        let p = root.join(path);
-        std::fs::create_dir_all(p.parent().unwrap()).unwrap();
-        std::fs::write(p, value).unwrap();
-    }
-
-    fn laptop(tag: &str, hard: bool) -> PathBuf {
-        let root = std::env::temp_dir().join(format!("netd-{tag}-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&root);
-        put(&root, "sys/class/net/eth0/type", "1");
-        put(&root, "sys/class/net/eth0/operstate", "up");
-        put(&root, "sys/class/net/eth0/carrier", "1");
-        put(&root, "sys/class/net/eth0/speed", "100");
-        put(&root, "sys/class/net/wlan0/type", "1");
-        std::fs::create_dir_all(root.join("sys/class/net/wlan0/wireless")).unwrap();
-        put(&root, "sys/class/rfkill/rfkill0/type", "wlan");
-        put(&root, "sys/class/rfkill/rfkill0/soft", "0");
-        put(
-            &root,
-            "sys/class/rfkill/rfkill0/hard",
-            if hard { "1" } else { "0" },
-        );
-        put(&root, "sys/class/rfkill/rfkill1/type", "bluetooth");
-        put(&root, "sys/class/rfkill/rfkill1/soft", "0");
-        put(&root, "dev/rfkill", "");
-        root
-    }
-
-    /// `net.set_rule`: the network in use is metered, the choice counts it dearer, both after a
-    /// restart too; a forgotten Wi-Fi network takes its rule along.
-    #[test]
-    fn a_rule_of_the_person_meters_the_network_in_use() {
-        let root = laptop("rule", false);
-        let mut n = NetService::new(root.clone(), root.clone());
-        assert!(!n.read().metered);
-        let rule = |network, metered, metric| NetworkRule {
-            network,
-            metered,
-            metric,
-        };
-        let cable = || NetworkId::Wired("eth0".into());
-        let phone = || NetworkId::Wifi("Telefon".into());
-        assert_eq!(n.set_rule(rule(phone(), true, None)), NetOutcome::Done);
-        assert!(!n.read().metered, "the cable carries the internet");
-        assert_eq!(n.set_rule(rule(cable(), true, Some(7))), NetOutcome::Done);
-        assert!(n.read().metered);
-        assert_eq!(n.set_rule(rule(cable(), true, Some(0))), NetOutcome::Failed);
-        let mut again = NetService::new(root.clone(), root.clone());
-        assert!(again.read().metered, "kept");
-        assert_eq!(again.rules.all().len(), 2);
-        again.forget_rule("Telefon".into());
-        assert_eq!(again.set_rule(rule(cable(), false, None)), NetOutcome::Done);
-        assert!(!again.read().metered && again.rules.all().is_empty());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn state_and_switches() {
-        let root = laptop("sw", false);
-        let mut n = NetService::new(root.clone(), root.clone());
-        let s = n.read();
-        assert!(
-            s.wifi_present
-                && s.wifi_on
-                && !s.airplane
-                && s.airplane_possible
-                && !s.networks_supported,
-            "no Wi-Fi worker in a unit test: networks not supported"
-        );
-        assert_eq!(
-            s.wired,
-            Some(Wired {
-                speed_mbit: Some(100)
-            })
-        );
-        assert_eq!(n.set_wifi(false), NetOutcome::Done);
-        assert!(!n.saved.wifi_on);
-        assert_eq!(n.set_airplane(true), NetOutcome::Done);
-        // Two radio types switched: wlan and bluetooth, both blocked.
-        let written = std::fs::read(root.join("dev/rfkill")).unwrap();
-        assert_eq!(written.len(), 8 * 3);
-        assert_eq!(&written[16..24], &[0, 0, 0, 0, 2, 3, 1, 0]);
-        assert_eq!(n.set_wifi(true), NetOutcome::Done);
-        assert!(!n.saved.airplane, "Wi-Fi on leaves airplane mode");
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn the_wish_is_stored() {
-        let root = laptop("store", false);
-        let mut n = NetService::new(root.clone(), root.clone());
-        assert_eq!(n.set_airplane(true), NetOutcome::Done);
-        store::save(&n.state_file, &n.saved).unwrap();
-        let again = NetService::new(root.clone(), root.clone());
-        assert!(again.saved.airplane);
-        let _ = std::fs::remove_dir_all(&root);
-    }
-
-    #[test]
-    fn hardware_switch_and_no_radios() {
-        let root = laptop("hard", true);
-        let mut n = NetService::new(root.clone(), root.clone());
-        assert!(n.read().wifi_switch_off && !n.read().wifi_on);
-        assert_eq!(n.set_wifi(true), NetOutcome::SwitchOff);
-        let none = std::env::temp_dir().join(format!("netd-none-{}", std::process::id()));
-        let mut empty = NetService::new(none.clone(), none);
-        assert_eq!(empty.set_wifi(true), NetOutcome::NoDevice);
-        assert_eq!(empty.set_airplane(true), NetOutcome::NoDevice);
-        assert_eq!(empty.read(), NetState::default());
-        let _ = std::fs::remove_dir_all(&root);
-    }
-}
+#[path = "service_tests.rs"]
+mod tests;

@@ -3,8 +3,9 @@
 //! open), `volumes.mount` brings it back while it is still put in (OFFEN-PLAN 9.9d). Only the drives
 //! the kernel writes – sticks and cards; the disks of other systems beside this one stay.
 
-use crate::service::VolumeService;
+use crate::service::{Mount, VolumeService};
 use crate::state::KERN;
+use std::collections::BTreeMap;
 use ultar_bus::messages::volumes::{EjectOutcome, Ejected, MountOutcome};
 use ultar_hal::HalError;
 
@@ -14,6 +15,15 @@ pub(crate) struct Taken {
     owner: String,
     /// The drive as the state shows it.
     shown: Ejected,
+}
+
+/// The drives the person ejected.
+#[derive(Default)]
+pub(crate) struct Gone {
+    /// As this service had mounted them.
+    pub(crate) own: BTreeMap<String, Mount>,
+    /// The kernel's own drives, by the name of their folder below `/media`.
+    pub(crate) kernel: BTreeMap<String, Taken>,
 }
 
 impl VolumeService {
@@ -36,7 +46,7 @@ impl VolumeService {
                     internal: false,
                     kind: m.kind,
                 };
-                self.taken.insert(name.to_owned(), Taken { owner, shown });
+                self.ejected.kernel.insert(name.to_owned(), Taken { owner, shown });
                 EjectOutcome::Done
             }
             Err(HalError::Busy) => EjectOutcome::Busy,
@@ -48,18 +58,18 @@ impl VolumeService {
     /// `volumes.mount` for a drive of the kernel's; `None`: the id is none of those.
     pub(crate) fn mount_kernel(&mut self, id: &str) -> Option<MountOutcome> {
         let name = id.strip_prefix(KERN)?;
-        let mine = self.taken.get(name).map(|t| Some(&t.owner)) == Some(self.user.as_ref());
+        let mine = self.ejected.kernel.get(name).map(|t| Some(&t.owner)) == Some(self.user.as_ref());
         if !mine {
             return Some(MountOutcome::Unknown);
         }
         Some(match self.drives.mount_by_kernel(name) {
             Ok(()) => {
-                self.taken.remove(name);
+                self.ejected.kernel.remove(name);
                 MountOutcome::Done
             }
             // pulled out meanwhile
             Err(HalError::NotSupported) => {
-                self.taken.remove(name);
+                self.ejected.kernel.remove(name);
                 MountOutcome::Unknown
             }
             Err(_) => MountOutcome::Failed,
@@ -69,12 +79,12 @@ impl VolumeService {
     /// The kernel's drives the person in front ejected.
     pub(crate) fn taken_drives(&self) -> impl Iterator<Item = Ejected> + '_ {
         let mine = |t: &&Taken| Some(&t.owner) == self.user.as_ref();
-        self.taken.values().filter(mine).map(|t| t.shown.clone())
+        self.ejected.kernel.values().filter(mine).map(|t| t.shown.clone())
     }
 
     /// Drives that are mounted again without this service are no longer ejected.
     pub(crate) fn look_at_taken(&mut self, mounted: &[String]) {
-        self.taken.retain(|name, _| !mounted.contains(name));
+        self.ejected.kernel.retain(|name, _| !mounted.contains(name));
     }
 }
 
@@ -115,7 +125,7 @@ mod tests {
             owner: "amal".into(),
             shown: shown.clone(),
         };
-        s.taken.insert("usb0-0".into(), taken);
+        s.ejected.kernel.insert("usb0-0".into(), taken);
         assert_eq!(s.state().ejected, [shown]);
         s.user = Some("omar".into());
         assert!(s.state().ejected.is_empty(), "another person");

@@ -78,6 +78,7 @@ impl VolumeService {
     /// The drives the person in front ejected that are still put in.
     fn ejected_drives(&self) -> Vec<Ejected> {
         self.ejected
+            .own
             .iter()
             .filter(|(_, m)| Some(&m.owner) == self.user.as_ref())
             .map(|(id, m)| Ejected {

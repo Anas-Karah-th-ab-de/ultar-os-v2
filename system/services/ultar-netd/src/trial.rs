@@ -5,7 +5,7 @@
 //! brings the previous configuration back as well. `net.ipv4_trial` (retained) says which
 //! interface waits and whether the last trial was taken back.
 
-use super::NetService;
+use super::{NetService, FIXED};
 use crate::wired::Fixed;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{Ipv4Config, Ipv4Trial, NetOutcome, SetIpv4, IPV4_TRIAL_SECS};
@@ -133,7 +133,7 @@ impl NetService {
 
     /// Stores the wishes (without a trial) and tells `net.ipv4_trial` when it changed.
     pub(crate) fn store_fixed(&mut self, bus: &Bus<'_, Self>) {
-        if store::save(&self.fixed_file, &self.fixed_to_store()).is_err() {
+        if store::save(&self.state_dir.join(FIXED), &self.fixed_to_store()).is_err() {
             bus.log(Record::new(Level::Warn, "netd.not_saved"));
         }
         let now = self.trial_state();
