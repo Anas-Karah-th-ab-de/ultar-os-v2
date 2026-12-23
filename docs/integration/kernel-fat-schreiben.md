@@ -91,7 +91,9 @@ Ziel vorher, wie bei ext4); Groß-/Kleinschreibung zählt bei Namen nicht.
 - Linux 23.12.2026: 8 Tests, neu `a_file_is_read_from_any_byte`, `a_file_grows_piece_by_piece` (während andere Dateien
   entstehen und eine Änderung scheitert), `a_hard_stop_while_a_file_grows_is_put_right` (40 Abbrüche je Art, `fsck`
   ohne Befund, alter oder neuer Inhalt).
-- QEMU/KVM 23.12.2026: @@STICK@@
+- QEMU/KVM 23.12.2026: `stick-schreiben.sh` (drei Sticks, dabei je eine Datei von 150 MiB, harter Stopp), `stick-wechsel.sh`
+  (einstecken, `umount`, `mount`, abziehen, wieder einstecken; FAT und ext4) und `fremd-platten.sh` (je eine Datei von 2,2 GiB
+  auf exFAT und zerstückelt auf NTFS, MD5 gleich) ALLES OK. Gerät: offen.
 
 ## Offen
 

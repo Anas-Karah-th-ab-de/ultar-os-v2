@@ -75,7 +75,8 @@ effect: such a client held the broker's thread for as long as it wanted.
 
 ## Verification
 
-@@FRIST@@
+Socket timeouts, QEMU/KVM 2026-12-23: `kerntest`, line "Unix-Fristen" (partial write, `EAGAIN` from `write` and `sendmsg`,
+a slow reader, set before `connect`, `accept`, netlink) OK; the same program passes on Linux.
 
 ### Runs of 2026-11-26 (build machine: 2 cores, QEMU TCG)
 
