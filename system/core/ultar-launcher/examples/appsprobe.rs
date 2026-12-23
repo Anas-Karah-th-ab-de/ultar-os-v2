@@ -95,13 +95,23 @@ fn main() {
         std::fs::write(file, b"x").is_ok()
     });
     say("writes-system", if system { "yes" } else { "no" });
-    let others = std::fs::read_dir("/proc").map_or(0, |d| {
-        d.flatten()
-            .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
-            .filter(|pid| *pid != std::process::id())
-            .count()
-    });
-    say("other-processes", &others.to_string());
+    // the cell's own first process may show, nothing of another user or outside the cell
+    let own = format!("Uid:\t{}\t", ultar_sys::uid());
+    let others: Vec<String> = std::fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
+        .filter(|pid| {
+            let status = std::fs::read_to_string(format!("/proc/{pid}/status"));
+            !status.is_ok_and(|s| s.contains(&own))
+        })
+        .map(|pid| {
+            let name = std::fs::read_to_string(format!("/proc/{pid}/comm"));
+            format!("{pid}={}", name.unwrap_or_default().trim())
+        })
+        .collect();
+    say("other-processes", &format!("{} {}", others.len(), others.join(" ")));
     // the test server on the host (tools/kern-test/apps-funktion.py), by its address
     let net = std::env::args()
         .skip_while(|a| a != "--probe-net")

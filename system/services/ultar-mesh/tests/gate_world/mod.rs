@@ -193,6 +193,7 @@ impl Launcher {
         let answer = Picked {
             ticket: request.unwrap().1.to_owned(),
             choice: Some(choice),
+            replace: false,
         };
         self.files.publish(&answer).unwrap();
         let (_, mut fds) = asking.join().unwrap().unwrap();

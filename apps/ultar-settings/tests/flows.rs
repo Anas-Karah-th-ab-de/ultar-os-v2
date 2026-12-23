@@ -91,6 +91,7 @@ fn choose_folder(app: &mut App, world: &Shared, path: &str, name: &str) {
             path: path.into(),
             name: name.into(),
         }),
+        replace: false,
     }];
     app.poll().unwrap();
 }

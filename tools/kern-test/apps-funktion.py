@@ -209,11 +209,14 @@ def latin(m):
     m.start("terminal")
     for _ in range(3):
         m.type("echo abc")
-        if "abc" in m.read("belegung"):
+        m.key("ret")
+        text = m.read("belegung")
+        if "abc" in text:
             m.stop("terminal")
             return
         m.key("meta_l+spc")
-    raise Fehler("no Latin keyboard layout")
+        m.pump(0.5)
+    raise Fehler(f"no Latin keyboard layout ({text})")
 
 
 # ---- funktion ----------------------------------------------------------------------------------------------------
@@ -550,7 +553,7 @@ def rights(m, app, manifests, uids):
     m.must(f"stop {app}")
     want = expected(app, manifests)
     wrong = [f"{k}: {found.get(k)} (declared: {v})" for k, v in want.items()
-             if (found.get(k) or "").split(":")[0] != v]
+             if re.split("[: ]", found.get(k) or "")[0] != v]
     wrong += [f"{k} {v}" for k, v in found.items() if k.startswith("sees:") and v != "no"]
     uid = found.get("uid", "0:0").split(":")[0]
     if int(uid) < 20000 or uid in uids:
@@ -678,6 +681,8 @@ def main():
         uids = set()
 
         def probe(m):
+            # a drive, as the kernel mounts one below /media (launcher.toml drives_root)
+            m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
             for app in ids:
                 step(m, "rechte", app, lambda: rights(m, app, manifests, uids))
 

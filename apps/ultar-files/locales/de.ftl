@@ -213,6 +213,7 @@ files.pick.cancel = Abbrechen
 files.pick.save = In „{place}“ speichern als
 files.pick.name = Dateiname
 files.pick.save_here = Speichern
+files.pick.replace = Die neue Datei tritt an die Stelle der vorhandenen; deren Inhalt geht verloren.
 files.pick.title.save = Datei speichern
 files.cmd.extract = Hier entpacken
 files.cmd.compress = Als zip packen

@@ -133,6 +133,8 @@ pub enum Dialog {
     Properties(Loc),
     /// Names taken: the job and the first source/target.
     Conflict(Box<JobKind>, Loc),
+    /// "Save as" onto a file that is there: replace it?
+    Replace(Loc),
     /// The drive is in use (eject refused).
     DriveBusy(String),
     /// Something failed: the message key and how many items.

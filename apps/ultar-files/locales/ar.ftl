@@ -241,6 +241,7 @@ files.pick.cancel = إلغاء
 files.pick.save = حفظ في «{place}» باسم
 files.pick.name = اسم الملف
 files.pick.save_here = حفظ
+files.pick.replace = سيحل الملف الجديد محل الملف الموجود، ويُفقد محتواه الحالي.
 files.pick.title.save = حفظ ملف
 files.cmd.extract = فكّ الضغط هنا
 files.cmd.compress = ضغط في ملف zip

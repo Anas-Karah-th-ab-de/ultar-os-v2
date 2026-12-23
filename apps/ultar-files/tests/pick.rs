@@ -21,6 +21,7 @@ fn root() -> Root {
     root.write("documents/عقود/a.pdf", b"%PDF");
     root.write("documents/setup.deb", b"!<arch>");
     root.write("documents/b.txt", b"b");
+    root.write("documents/عقود/sub/x.txt", b"x");
     root
 }
 
@@ -200,11 +201,11 @@ fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
     );
     let folder = node(&app, &Target::Item("عقود".into()));
     double_click(&mut app, folder);
-    // a name that is taken, one with a slash, an empty one: "Save here" is off and nothing is
+    // a name a folder has, one with a slash, an empty one: "Save here" is off and nothing is
     // handed over; the field says why (before, the button only went grey without a word)
     let field = node(&app, &Target::PickName);
     for (bad, why) in [
-        ("a.pdf", Some("files.error.exists")),
+        ("sub", Some("files.error.exists")),
         ("x/y.docx", Some("files.error.bad_name")),
         ("  ", None),
         ("..", Some("files.error.bad_name")),
@@ -236,11 +237,46 @@ fn save_as_hands_over_a_new_name_in_the_folder_the_person_walked_to() {
     assert_eq!(choice.name, "Vertrag neu.docx");
     // Files itself wrote nothing: the requester saves
     assert!(!exists(&root.path("documents/عقود/Vertrag neu.docx")));
-    // a suggested name that is taken where the picker starts: said at once, "Save here" off
-    let uri = request("files://documents/b.txt", Purpose::Save);
+    assert!(!picked_replace(&fake));
+    // a suggested name a folder has where the picker starts: said at once, "Save here" off
+    let uri = request("files://documents/%D8%B9%D9%82%D9%88%D8%AF", Purpose::Save);
     let (start, _) = common::app(&root, Mode::Window, Lang::De, Some(&uri));
     let field = node(&start, &Target::PickName);
     let taken = ultar_ui::widgets::Label::key("files.error.exists");
     assert_eq!(start.ui.error(field), Some(&taken));
     assert!(start.ui.is_disabled(node(&start, &Target::PickOk)));
+}
+
+fn picked_replace(fake: &std::rc::Rc<std::cell::RefCell<Fake>>) -> bool {
+    fake.borrow().picked[0].replace
+}
+
+/// OFFEN-PLAN 9.2e: "Save here" onto a file that is there asks first; "Cancel" goes back to
+/// the picker with nothing handed over, "Replace" hands the file over marked as such.
+#[test]
+fn save_as_onto_a_file_asks_before_it_replaces() {
+    for lang in [Lang::Ar, Lang::De, Lang::En] {
+        let root = root();
+        let uri = request("files://documents/b.txt", Purpose::Save);
+        let (mut app, fake) = app(&root, Mode::Window, lang, Some(&uri));
+        let field = node(&app, &Target::PickName);
+        assert_eq!(app.ui.error(field), None, "taken by a file: no error");
+        let ok = node(&app, &Target::PickOk);
+        click(&mut app, ok);
+        assert!(fake.borrow().picked.is_empty() && !app.is_done(), "asked");
+        assert!(app.state.dialog.is_some());
+        let cancel = node(&app, &Target::DialogCancel);
+        click(&mut app, cancel);
+        assert!(app.state.dialog.is_none() && fake.borrow().picked.is_empty());
+        assert!(!app.is_done());
+        let ok = node(&app, &Target::PickOk);
+        click(&mut app, ok);
+        let replace = node(&app, &Target::DialogOk);
+        click(&mut app, replace);
+        assert!(app.is_done() && picked_replace(&fake));
+        let choice = fake.borrow().picked[0].choice.clone().unwrap();
+        assert_eq!(choice.path, "/data/ultar/areas/documents/b.txt");
+        // Files itself changed nothing: the requester saves
+        assert_eq!(std::fs::read(root.path("documents/b.txt")).unwrap(), b"b");
+    }
 }

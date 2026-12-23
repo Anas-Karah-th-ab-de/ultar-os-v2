@@ -63,11 +63,13 @@ pub fn target(s: &State) -> Option<Loc> {
     }
     match pick.purpose {
         Purpose::Folder => Some(s.folder.clone()),
-        // a new file: a name Files would make itself, and nothing of that name is there
+        // a name Files would make itself; nothing of that name is there, or a plain file (then
+        // the person is asked first, [`replaces`])
         Purpose::Save => {
             let name = pick.name.trim();
-            let free = crate::fs::check_name(name).is_ok() && s.item(name).is_none();
-            free.then(|| s.folder.child(name).ok()).flatten()
+            let usable = crate::fs::check_name(name).is_ok()
+                && s.item(name).is_none_or(|i| i.entry.kind == Kind::File);
+            usable.then(|| s.folder.child(name).ok()).flatten()
         }
         Purpose::File | Purpose::Edit => match s.selected.as_slice() {
             [name] if s.item(name).is_some_and(|i| i.entry.kind == Kind::File) => {
@@ -75,6 +77,25 @@ pub fn target(s: &State) -> Option<Loc> {
             }
             _ => None,
         },
+    }
+}
+
+/// Whether handing over `loc` would replace a file that is there ("Save as").
+pub fn replaces(s: &State, loc: &Loc) -> bool {
+    let save = matches!(&s.outside.pick, Some(p) if p.purpose == Purpose::Save);
+    save && loc.name().is_some_and(|name| s.item(name).is_some())
+}
+
+/// "Choose" / "Save here": the choice goes out, or first the question whether the file there is
+/// to be replaced.
+pub fn confirm(s: &mut State) -> Vec<Effect> {
+    match target(s) {
+        Some(loc) if replaces(s, &loc) => {
+            s.dialog = Some(crate::model::Dialog::Replace(loc));
+            Vec::new()
+        }
+        Some(loc) => vec![Effect::Picked(Some(loc))],
+        None => Vec::new(),
     }
 }
 
