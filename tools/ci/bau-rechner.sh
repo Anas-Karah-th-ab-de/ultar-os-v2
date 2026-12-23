@@ -24,7 +24,7 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
     fi
   fi
   # what the steps of these jobs call and a hosted runner has anyway
-  for c in git gh jq curl unzip python3 gcc rustup; do command -v "$c" >/dev/null || fail "command $c missing on $(hostname) (docs/integration/ci.md)"; done
+  for c in git gh curl unzip python3 gcc rustup; do command -v "$c" >/dev/null || fail "command $c missing on $(hostname) (docs/integration/ci.md)"; done
 fi
 
 missing=()

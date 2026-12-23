@@ -10,6 +10,7 @@
 #    (accepted findings: design/conformance/known-static.txt).
 # 3. Toolkit, compositor and phone app against the boards: sizes, colours, focus rings, clicks
 #    (accepted differences: design/conformance/known-differences.txt – the list only shrinks).
+# BOARDS_REQUIRED=1 (CI): a missing renderer fails instead of skipping step 1.
 # With out-dir it also writes the toolkit renders and side-by-side pictures there.
 set -eu
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
@@ -38,6 +39,9 @@ if [ -n "$CHROME" ] && python3 -c "import playwright, PIL" 2>/dev/null; then
     fi
     # The browser window's board boxes (apps/ultar-web/tests/fixtures/browser-board.tsv).
     python3 -I "$TOOLS/browser_boxes.py" "$ROOT" "$OUT/inventory.json" --check
+elif [ "${BOARDS_REQUIRED:-0}" = 1 ]; then
+    echo "design conformance: no Chrome or playwright, and BOARDS_REQUIRED=1 (CI)" >&2
+    exit 1
 else
     echo "notice: no Chrome/playwright – board rendering and board-side checks skipped" >&2
 fi

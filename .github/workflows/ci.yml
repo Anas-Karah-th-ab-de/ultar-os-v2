@@ -701,7 +701,7 @@ jobs:
         # user's packages, and an own runner's system packages stay as they are
         run: |
           python3 -m venv "$RUNNER_TEMP/tafeln"
-          "$RUNNER_TEMP/tafeln/bin/pip" install -q playwright==1.49.1 pillow
+          "$RUNNER_TEMP/tafeln/bin/pip" install -q playwright==1.66.1 pillow
           chrome=$(command -v google-chrome || true)
           if [ -z "$chrome" ]; then
             "$RUNNER_TEMP/tafeln/bin/playwright" install chromium
@@ -711,6 +711,8 @@ jobs:
           echo "$RUNNER_TEMP/tafeln/bin" >> "$GITHUB_PATH"
 
       - name: Boards against toolkit, compositor and click list
+        env:
+          BOARDS_REQUIRED: "1"   # without a renderer the board checks would be skipped with a notice only
         run: sh tools/design-conformance/run.sh "$RUNNER_TEMP/design-conformance"
 
       - name: Side-by-side pictures
@@ -1231,7 +1233,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
-          echo "$NEEDS" | jq -r 'to_entries[] | "\(.value.result)\t\(.key)"' | sort
-          bad=$(echo "$NEEDS" | jq -r '[to_entries[] | select(.value.result != "success" and .value.result != "skipped") | .key] | join(" ")')
+          python3 -I -c 'import json, os; n = json.loads(os.environ["NEEDS"]); print("\n".join(sorted(v["result"] + "\t" + k for k, v in n.items())))'
+          bad=$(python3 -I -c 'import json, os; print(*(k for k, v in json.loads(os.environ["NEEDS"]).items() if v["result"] not in ("success", "skipped")))')
           if [ -n "$bad" ]; then echo "::error::did not pass: $bad"; exit 1; fi
           echo "CI result: every job that had to run passed"
