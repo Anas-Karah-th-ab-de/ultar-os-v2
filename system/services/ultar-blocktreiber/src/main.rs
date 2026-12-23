@@ -36,7 +36,7 @@ const CLASS_IDE: u16 = 0x01_01;
 const CLASS_SDHCI: [u32; 3] = [0x08_05_00, 0x08_05_01, 0x08_05_02];
 
 fn say(text: &str) {
-    eprintln!("blocktreiber: {text}");
+    ultar_hal_pci::meldung!("blocktreiber: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {
@@ -45,6 +45,29 @@ fn fail(what: &str, e: io::Error) -> io::Error {
 
 fn untrusted(what: &str) -> io::Error {
     io::Error::other(format!("geraet nicht vertrauenswuerdig: {what}"))
+}
+
+/// The wait for the device's answer to one command. A device that never answers ends the driver (the
+/// kernel resets it, the next driver starts from there); without this limit the driver waited for the
+/// lost completion for good, and every later request to the disk ran out of its time.
+struct Reply(std::time::Instant);
+
+impl Reply {
+    /// Less than the kernel gives a whole request (10 s): its waiting processor wakes this driver again
+    /// and again meanwhile, so the limit is seen while the request still waits.
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(8);
+
+    fn expected() -> Reply {
+        Reply(std::time::Instant::now())
+    }
+
+    /// Waits for the next message of the device or of the kernel.
+    fn wait(&self, dev: &Device) -> io::Result<()> {
+        if self.0.elapsed() > Reply::LIMIT {
+            return Err(io::Error::other("geraet antwortet nicht"));
+        }
+        dev.wait().map(|_| ()).map_err(|e| fail("warten", e))
+    }
 }
 
 /// A disk behind the bridge.

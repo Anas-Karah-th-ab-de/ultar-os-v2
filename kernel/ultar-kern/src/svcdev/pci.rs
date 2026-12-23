@@ -119,6 +119,9 @@ mod abbau;
 mod reset;
 mod sturm;
 pub use sturm::{dma_stopped, dma_sturm};
+mod haenger;
+pub use haenger::watch;
+pub mod einspeisen;
 pub mod anzeige;
 pub mod hci;
 pub mod kamera;
@@ -236,6 +239,11 @@ fn stopped(b: &Bound) -> bool {
 
 /// Devices bound to a handle now (bus, device, function).
 static HELD: Mutex<Vec<(u8, u8, u8)>> = Mutex::new(Vec::new());
+
+/// Number of devices bound to a handle now.
+pub fn held() -> usize {
+    HELD.lock().len()
+}
 
 /// An open node: unbound until `UPCI_BIND`.
 pub struct PciFd {
@@ -368,6 +376,8 @@ fn bind(h: &PciFd, bdf: u64) -> i64 {
         // bus mastering stays off until the driver asks for it
         let cmd = d.r32(0x04) & 0xffff;
         d.w32(0x04, cmd & !(1 << 2));
+        haenger::sign(slot);
+        einspeisen::bound(slot);
         sturm::bound(slot, tgid, (bus, dev, func));
         crate::kprintln!("[pci-griff] {} -> prozess {tgid} (slot {slot})", d.id());
         *slot_lock = Some(Arc::new(Bound { dev: d, slot, inner: Mutex::new(Inner::default()) }));
@@ -517,7 +527,8 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
     if stopped(&b) && req != UPCI_INFO && req != UPCI_CFG_READ {
         return Some(-EIO);
     }
-    Some(match req {
+    haenger::sign(b.slot);
+    let r = Some(match req {
         UPCI_INFO => {
             let v = info(&b);
             if with(|p| proc::write_user(p.space(), arg, &v)).unwrap_or(false) {
@@ -532,7 +543,9 @@ pub fn sys_ioctl(fd: u64, req: u64, arg: u64) -> Option<i64> {
         UPCI_DMA_FREE => dma_free(&b, arg),
         UPCI_IRQ => irq(&b, arg),
         _ => ton::ioctl(&b, req, arg).or_else(|| kamera::ioctl(&b, req, arg)).or_else(|| hci::ioctl(&b, req, arg)).or_else(|| wlan::ioctl(&b, req, arg)).or_else(|| npu::ioctl(&b, req, arg)).or_else(|| reg::ioctl(&b, req, arg)).or_else(|| anzeige::ioctl(&b, req, arg)).or_else(|| block::ioctl(&b, req, arg)).or_else(|| port::ioctl(&b, req, arg)).unwrap_or_else(|| netz::ioctl(&b, req, arg)),
-    })
+    });
+    einspeisen::after_call(b.slot, req);
+    r
 }
 
 /// What a `read` on the node needs from the system call.
@@ -556,6 +569,10 @@ pub fn sys_read(fd: u64, buf: u64, n: u64) -> Option<Io> {
     if stopped(&b) {
         return Some(Io::Val(-EIO));
     }
+    if einspeisen::frozen(b.slot) {
+        return Some(Io::Block(key(b.slot).seen()));
+    }
+    haenger::sign(b.slot);
     // the holder looks again: its line too (it took the last cause from its device)
     leitung::rearm(b.slot);
     // the key before the look: an interrupt between the look and the wait moves it

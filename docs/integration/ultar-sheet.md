@@ -1,6 +1,6 @@
 # ultar-sheet – die Tabellenkalkulation
 
-Stand: 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
+Stand: 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -17,10 +17,10 @@ Bearbeitung, Dateien, Wiederherstellung und den Agenten-Zugang.
 ### Manifest, Bus und „Öffnen mit“
 
 `ultar-app.toml`: `[open] schemes = ["files"]`, `multi_window = true`; Rechte `home/documents/
-downloads/desktop/removable` lesen+schreiben, `bus = ["mesh.set_activity"]`, kein Netz.
+downloads/desktop/removable` lesen+schreiben, `bus = ["mesh.set_activity", "launcher.pick", "sheet"]`, `[service]` für den Helfer, kein Netz.
 Start: `ultar-sheet [URI]`; Optionen `--compositor --bus --areas --recover --lang --light --touch`.
 Bus-Regel `app.sheet` (`rootfs/etc/ultar/bus-policy.toml`): `launcher.pick`, `launcher.file_offer`,
-`launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` für `file_offer`, `file_discard`, `save_begin`); im Manifest `bus = ["mesh.set_activity"]`.
+`launcher.file_discard`, `launcher.save_begin`, `launcher.save_end` (`pass_fd` für `file_offer`, `file_discard`, `save_begin`); für den Helfer bietet die App `sheet` an.
 Der Starter bindet die Dateibereiche unter `/areas/<name>`. Aus „Dateien“ geöffnet wird `.xlsx`/`.csv` über die
 System-App des Dateityps (`system_app_of_uri` in `ultar-bus`: → `sheet`), solange die Person für die Art `documents`
 keine installierte App gewählt hat.
@@ -30,7 +30,17 @@ keine installierte App gewählt hat.
 Im Manifest `[agent]`: `open`, `read_range` ohne Rückfrage; `write_range` und `add_sheet` nur nach
 Bestätigung des Nutzers (Dialog mit Bereich/Anzahl bzw. Blattname), jede Änderung ist **ein**
 Rückgängig-Schritt. In der Bibliothek als typisierte Schnittstelle (`agent.rs`: `Request`/`Reply`).
-Einen Bus-Vertrag für App-Aktionen gibt es nicht; `agent.rs` ist die typisierte Schnittstelle plus Manifest.
+`agent.rs` ist die Schnittstelle im Fenster.
+
+**Über den Bus (seit 23.12.2026, OFFEN-PLAN 5.11, `src/helper.rs`):** dasselbe Programm mit `--helper` öffnet kein Fenster,
+sondern bietet dem Helfer den Dienst `sheet` an: `sheet.look` (`read_range`; leerer Bereich: Namen der Blätter) und `sheet.change` (`write_range`, `add_sheet`). Vertrag `ultar_bus::messages::doc_actions`,
+Dienstschleife `ultar_bus::doc_service`. Der Starter startet es nur auf Anfrage in der Zelle der App (`[service]`,
+`start = "on-call"`), nach 120 s Ruhe endet es. Jede Anfrage nennt das Dokument als `files://<bereich>/<pfad>`; das
+Programm öffnet es selbst und folgt keinem Verweis. `open` läuft über den Starter (Fenster mit der Adresse).
+Geschrieben wird erst, nachdem die Person im **Systemdialog** des Helfers Dokument, Bereich und Werte gesehen und
+bestätigt hat; ganz oder gar nicht, nicht über eine Datei, die ein anderes Programm inzwischen schrieb
+(`ERROR_BUSY`), und mit einer Kopie `<name>.original.xlsx`, wenn die Mappe Teile enthält, die das Modell nicht hält
+(Diagramme, Bilder, Pivot, Makros). Ein offenes Fenster merkt die neue Datei wie jede Änderung von außen.
 
 ### Verbund
 
@@ -135,9 +145,13 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
   wird wieder gezeigt, nichts wird verworfen (`tests/window_input.rs`
   `unsaved_changes_survive_a_crash_and_are_offered_back`).
 
+Handlungen des Helfers über den Bus (23.12.2026, Linux, server3, grün): Unit-Tests in `src/helper.rs` (lesen schreibt nichts, schreiben, Ablehnung ohne Schreiben, fremde Änderung bleibt stehen, Manifest gleich Vertrag);
+`ultar-agentd` `tests/doc_apps.rs` mit dem echten Programm, echtem Broker und den ausgelieferten Bus-Regeln. Nicht unter
+dem echten Starter in einer Zelle, nicht in QEMU, nicht am Gerät.
+
 ## Offen
 
 - siehe OFFEN-PLAN 9.2a – `launcher.pick` mit echtem „Dateien“-Fenster.
 - siehe OFFEN-PLAN 6.4 – „Dort weitermachen“.
-- siehe OFFEN-PLAN 5.11 – Bus-Vertrag für App-Aktionen des Helfers fehlt.
+- siehe OFFEN-PLAN 5.11 – Handlungen des Helfers: Lauf unter dem echten Starter und am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.

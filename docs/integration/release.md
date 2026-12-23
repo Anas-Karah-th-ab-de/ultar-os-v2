@@ -1,6 +1,6 @@
 # Release and distribution
 
-Status: 2026-12-22 · "Chain of trust", ceremony step `zertifikate` and the release gate: branch `offen/inv-boot` on `main` 7801fe52d, evidence Linux (`test-wurzel.sh`, `release-tor.py --selbsttest`) · before: 2026-12-12 · checked against `main` fac2087 (delivery through GitHub and the portal: branch `claude/project-thread-jorqdj`, `delivery.md`); before: 2026-12-10 against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
+Status: 2026-12-23 · stages, source package, licence check of the image, `release.yml` in a private repository: branch `offen/prod-ci` on `main` 3d00280d3, evidence Linux (steps of `release.yml` run one by one on server3 without a tag) · 2026-12-22 · "Chain of trust", ceremony step `zertifikate` and the release gate: branch `offen/inv-boot` on `main` 7801fe52d, evidence Linux (`test-wurzel.sh`, `release-tor.py --selbsttest`) · before: 2026-12-12 · checked against `main` fac2087 (delivery through GitHub and the portal: branch `claude/project-thread-jorqdj`, `delivery.md`); before: 2026-12-10 against `main` 1b79a82d ("Reproducible builds": branch `claude/project-thread-xyrk2o`, remediation plan 6.2 – double build with stand-in programs 223/223 equal on Linux 2026-12-10, the two-builder jobs pending their first CI run) (the App-Builder's tests and its second program; the rest against be7a33507, branch `offen/p2-signier-staging`) · Evidence: Linux (on the real release server: store, system update 0.9.0 and components published 2026-12-02/03, `docs/integration/portal-publish.md`; reproducible builds: `tools/ci/reproduzierbar.sh` on a Linux builder, 2026-12-07; staging run of the signing chain with throw-away keys: `tools/release/sign-chain-staging.sh` in a Linux container, 2026-12-08); installation of a release image on the device: see `docs/STAND.md`
 
 ## Purpose
 
@@ -279,9 +279,27 @@ The CI job `supply-chain` (`.github/workflows/ci.yml`) checks every push and pul
   `busybox/`: from the build computer's packages). The firmware scripts put Intel's texts into `/lib/firmware`, from
   the firmware tree or the distribution's package documentation, and refuse without one (`tools/vm/test-firmware.sh`).
   `LICENCE_TEXTS=1` (release builds) stops the build when a text is missing.
-* Limits of the SBOM: it is made from lock files and the catalogue, not from the finished image; packages of the
-  Buildroot run (WebKit bundle) and of the Ubuntu area are one entry each; versions of the build computer's glibc,
-  BusyBox and firmware are not in it; crates include development and other platforms' dependencies.
+* The SBOM of a delivery (`deliver.yml`) also names the single packages: of the build computer what goes into the image
+  (glibc, BusyBox, firmware, compiler: `--baurechner`), every Ubuntu package of a runtime area with its source package and the
+  licences of its copyright file (`--bereich <tree>`), the pinned sources of the Android runtime (`--android <SOURCES>`);
+  `--buildroot <manifest.csv>` takes `make legal-info` of the WebKit bundle, which no delivery carries yet
+  (`tools/ci/laufzeit_sbom.py`, 2026-12-23).
+* `lieferkette.py --pruefe-abbild <tree>` checks the **finished** image, read back from `system.ext4`: every crate of the lock
+  files in `rust-kisten.txt`, every part of the catalogue with its texts, glibc, and BusyBox, firmware and dictionaries when
+  they are inside. `build-release.sh` and `reproduzierbar.sh abbild` stop when something is missing.
+* Since 2026-12-23 the workspace counts with all its features: 46 crates that only a feature brings in were neither checked nor in
+  the SBOM nor in the licence texts; the check of the finished image found them.
+* Limits of the SBOM: it is made from lock files, the catalogue and package lists, not from the bytes of the image; crates
+  include development and other platforms' dependencies.
+
+**Source package** (`tools/release/quellen.py bauen <kind> <out.tar>`, a step of `deliver.yml`): the sources of the copyleft parts
+beside every delivery – glibc and BusyBox in the build computer's exact version (Ubuntu source packages from Launchpad), the
+MPL crates, the dictionaries with their script, for Ultar Office ibisOffice at its commit with our patches and the runtime's
+glibc, for the Android runtime its pinned repositories. Each download is compared with a digest known before; the tar is
+sorted and without times and carries `SHA256SUMS`. Two things it names as missing instead of packing them: for the Ubuntu
+packages of a runtime area it holds only the list with addresses; and **the seven crates of ours that are linked into
+ibisOffice (AGPL-3.0)**, which belong to that program's source: they go in only with the variable
+`ULTAR_QUELLEN_EIGENE=ja` (the owner's decision; while the repository was public they were published anyway).
 * `tools/release/check-kern-gpl.sh`: the shipped kernel carries the mark `ULTAR-KENNUNG:DISPLAYLINK=AUS`. The
   DisplayLink driver (`drivers/kernel/dl3`, GPL-2.0-only) is compiled only with the cargo feature `displaylink`,
   for a laboratory kernel that is not given to others (`KERN_FEATURES=displaylink scripts/build-kern.sh`).
@@ -298,9 +316,12 @@ Release workflow (`.github/workflows/release.yml`, tag `v*`; plan 2.3, S-02, S-1
 
 * every step must succeed (no `continue-on-error`); `uapp`/`ultar-admin` are built with `--locked`;
 * the SBOM `ultar-os-<tag>.cdx.json` is an asset of the release, listed in `SHA256SUMS`;
-* every file in `dist/` gets a SLSA build provenance attestation signed through Sigstore
-  (`actions/attest-build-provenance`); check a download with
-  `gh attestation verify <file> --repo Anas-Karah-th-ab-de/ultar-os-v2`;
+* the asset `ultar-provenance-<tag>.json` is the SLSA provenance of every file (`tools/release/nachweis.py release`), listed
+  in `SHA256SUMS`, **not signed**: this workflow holds no key. GitHub's signed attestations
+  (`actions/attest-build-provenance`) exist for a private repository only with GitHub Enterprise Cloud
+  (docs.github.com, "Using artifact attestations to establish provenance for builds"); until 2026-12-23 that step would
+  have failed after the build and nothing would have been published. It runs only while the repository is public; without it
+  the release is a pre-release. What devices get carries signed evidence (`delivery.md`, "Evidence of a delivery");
 * the workflow runs with `contents: read`; only the release job holds `contents: write`, `id-token: write`
   and `attestations: write`;
 * every action in `.github/workflows/` is pinned to a commit SHA (version in a comment);
@@ -308,7 +329,13 @@ Release workflow (`.github/workflows/release.yml`, tag `v*`; plan 2.3, S-02, S-1
   security updates are switched on by the owner (repository settings, Code security).
 
 The OS images are not built by this workflow; the release server signs them (SSHSIG, `publish-release.sh`).
-Not yet verified: a tag run with an attestation (needs a tag, set by the owner).
+**Why the tag way failed and what was repaired (2026-12-23).** The only run (v0.9.8, 2026-12-18, 50344713044) stopped at "Ultar
+Flash bauen": two version numbers (repaired 2026-12-19, `versionen.py`). Behind it lay four more stops, found by running each step on
+server3 in an Ubuntu 24.04 tree with the packages the workflow installs: a candidate tag `v0.9.10-rc1` was refused because
+only `v<version>` was accepted, although the gate and the plan expect `-rcN`; `lz4` was not installed and 23 of the 79 checks
+of Ultar Flash failed (89 of 89 with it); the attestation (above); the change log without an earlier tag has 290 KB, GitHub
+takes 125 000 characters as a release's text (now cut, the asset stays complete). Not run: the gate's step inside
+the workflow, the attestation, `gh release create` against GitHub (only against a stand-in).
 
 ### Reproducible builds
 
@@ -349,6 +376,10 @@ the packages of `PROGRAMME` as `make-vmware.sh` does (static, trim-paths) and pa
 system key (installation image, its VMware zip, `kernel.efi` and `system.ext4` of the update).
 The CI job `reproducible` runs `kern lader programme` on every push and pull request (about 6 minutes on 4 CPUs).
 
+**Since 2026-12-23** builders a and b build in the same pinned Ubuntu 24.04 tree (`tools/ci/bau-wurzel.sh`) on two computers of the
+owner, on Sundays b and c on GitHub's (`docs/integration/ci.md`, "Bauwurzel"); what follows describes the comparison, the
+runner names in it are those of the public repository.
+
 **On two builders (since 2026-12-10, remediation plan 6.2, SECURITY-AUDIT S-14).** The CI job `reproducible-image`
 builds the release once on each of two separate `ubuntu-24.04` runners (builders a and b, the two variants of
 `reproduzierbar.sh`: other directory, umask, time zone, language, `CARGO_HOME` path):
@@ -382,8 +413,10 @@ their own, offline after the download:
    `ssh-keygen -Y verify -f ultar-allowed-signers -I release@ultar.code-craft.tech -n ultar-release -s <file>.sig < <file>`
    must print `Good "ultar-release" signature`.
 3. **Digests:** `sha256sum -c SHA256SUMS` in the download directory: every line `OK`, no file missing or extra.
-4. **Origin of the GitHub assets** (Ultar Flash, programs, SBOM): `gh attestation verify <file> --repo
-   Anas-Karah-th-ab-de/ultar-os-v2` – the SLSA provenance names the workflow `release.yml`, the tag and the commit.
+4. **Origin:** `python3 pruefe-lieferung.py <folder> --signierer ultar-allowed-signers --fingerabdruck SHA256:…` (one file,
+   `tools/release/pruefe-lieferung.py`, no network) checks steps 1–3 and the signed SLSA provenance and SBOM in one go: every file
+   is the one that was built from the named commit, nothing was added (`--teil` when only the image was downloaded). The
+   assets of `release.yml` (Ultar Flash, programs) have an unsigned provenance only (above).
    A release marked as pre-release with the note "not for production" (`freigabe.sh wurzel` failed: the start
    chain's root is still an online key, 7.26 a) is not installed on a production device.
 5. **Version:** the tag, `VERSION`, `Cargo.toml` and Ultar Flash name one number (`tools/release/versionen.py`, a gate
@@ -402,7 +435,7 @@ their own, offline after the download:
    green; for `os` and `update` the kernel chain really ran in it; for the channels `stable` and `lts` three green `main`
    runs in a row up to this commit (cancelled runs and runs without the kernel chain count neither way). `beta` and
    `preview` need the one green run. Three is the measure of the remediation plan (0.1), enough to catch a gate that
-   just happened to pass; it is no proof for production – that stays 20 runs in a row and 14 nights (OFFEN-PLAN 7.28).
+   just happened to pass; it is no proof for production – that is the stage `produktion` below.
 1. `python3 tools/release/versionen.py --set X.Y.Z`, commit, pull request; merged only with a green `CI result`.
 2. On the commit: `tools/release/freigabe.sh tore` (every gate, also `wurzel-offline`) on the offline release
    computer; two people approve the file list (`freigabe.sh liste/zeichnen/pruefen`).
@@ -412,6 +445,20 @@ their own, offline after the download:
    `release-guard.sh`), the update bundle published through the portal.
 5. Acceptance against the published files themselves: the integrity check above, then installation and update in
    QEMU with Secure Boot and swtpm from those files (OFFEN-PLAN 7.29 d).
+
+**Stages** (2026-12-23). The plan asks for 20 green `main` runs and 14 nights (OFFEN-PLAN 7.26–7.30), the gate for three runs: both
+hold, for different things. `release-tor.py stufe <commit> <stage>` checks, each stage with everything of the one before:
+
+| Stage | Asks for | Used by |
+|---|---|---|
+| `vorab` | the commit's `main` run green, kernel chain run | channels `beta`, `preview`, tags `-rcN` |
+| `stable` | three such runs in a row | channels `stable`, `lts` (unchanged) |
+| `produktion` | 20 in a row, each green at the **first** attempt; 14 nights of `stabilitaet.yml` in a row, all five runs of each green, the last at most 36 h old; the root of the start chain offline | `release.yml`: without it only a pre-release that lists the open points; `deliver.yml` prints it in the run's summary |
+
+Not counted as green: a cancelled run (neither way in the series; red when a job in it had failed), a run whose kernel chain
+was skipped, a night that is missing, cancelled, skipped, repeated or incomplete (ends the nights), nights that are too
+old. `release-tor.py stand` prints the counters: on 2026-12-23, 07:36 UTC, for 3d00280d3: 1 of 20 runs, 0 of 14 nights, root
+online – no stage reached (the newest commit changed documents only and has no kernel chain).
 
 **Recall of a release** (a fault in a published version), from the mildest to the strongest step:
 
@@ -509,6 +556,8 @@ Each recall is an entry under History here and a line in `STAND.md` with the ver
 * 2026-12-06: supply-chain job (cargo-deny, licences, SBOM) and protocols kept for every CI run.
 * 2026-12-06: start-image signature of the kernel and `RESCUE.EFI` signed on the release server
   (`sign-verity.sh kernel|installer`); not yet run on the release server.
+* 2026-12-23: stages of a release and their counter, source package, licence texts checked in the finished image, `release.yml`
+  made to run in a private repository.
 * 2026-12-22: SBOM with the parts that are no crates, licence texts in the image and with the firmware.
 * 2026-12-07: reproducible builds (P7.1): kernel, loader, programs and system image bit for bit from any
   directory; check `tools/ci/reproduzierbar.sh` and CI job `reproducible`.

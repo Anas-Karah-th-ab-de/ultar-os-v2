@@ -319,6 +319,21 @@ impl Device {
     }
 }
 
+/// One line of a driver process on its error output, in a single write: `eprintln!` writes the pieces of
+/// its format one by one, and what another program or the console prints meanwhile stood in the middle of
+/// the line (a gate that waits for a driver's line then missed it). Used by [`meldung!`].
+pub fn write_line(mut text: String) {
+    use std::io::Write;
+    text.push('\n');
+    let _ = io::stderr().write_all(text.as_bytes());
+}
+
+/// `eprintln!` for driver processes: the whole line in one write ([`write_line`]).
+#[macro_export]
+macro_rules! meldung {
+    ($($arg:tt)*) => { $crate::write_line(format!($($arg)*)) };
+}
+
 /// Register pages of a BAR.
 pub struct Registers {
     base: *mut u8,

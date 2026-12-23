@@ -236,6 +236,32 @@ jobs:
           esac
           # what was asked for and the commit: part of what the owner approves, the job `sign` takes it from here
           python3 -c 'import json,os; json.dump({k: os.environ[k.upper()] for k in ("kind","apps","model","runtime","edition","channel")} | {"commit": os.environ["GITHUB_SHA"], "run": os.environ["GITHUB_RUN_ID"]}, open("delivery-in/ultar-build.json","w"), indent=1)'
+      # OFFEN-PLAN 7.34 e/f: which parts are inside (with the single packages of the runtime areas and of this computer) and
+      # the sources of the copyleft parts. Both are covered by the approval and named in the signed provenance (job sign)
+      - name: SBOM and source package of this delivery
+        env:
+          # the crates of ours linked into ibisOffice (AGPL) go into the source package only with the owner's yes
+          EIGENE: ${{ vars.ULTAR_QUELLEN_EIGENE }}
+          OFFICE: ${{ needs.office.result }}
+        run: |
+          export PATH=/usr/lib/rust-1.97/bin:$PATH
+          sbom=(--sbom delivery-in/ultar-sbom.cdx.json --lieferung delivery-in/ultar-build.json) quellen=()
+          case "$KIND" in
+          models) exit 0 ;;   # a signed list of hashes: no program, no sources
+          components)
+            case "$RUNTIME" in linux|windows) D=out/foreign-$RUNTIME ;; android) D=out/foreign-android ;; esac
+            sbom+=(--bereich "$D/linux"); quellen+=(--bereich "$D/linux")
+            [ "$RUNTIME" != android ] || { sbom+=(--android "$D/SOURCES"); quellen+=(--android "$D/SOURCES"); } ;;
+          *) sbom+=(--baurechner) ;;
+          esac
+          [ "$OFFICE" != success ] || quellen+=(--office)
+          [ "$EIGENE" != ja ] || quellen+=(--mit-eigenen)
+          python3 -I tools/ci/lieferkette.py "${sbom[@]}"
+          set -o pipefail
+          python3 -I tools/release/quellen.py bauen "$KIND" delivery-in/ultar-quellen.tar "${quellen[@]}" | tee quellen.log
+          sed -n 's/^OFFEN /::warning::source package: /p' quellen.log
+      - name: What was built
+        run: |
           (cd delivery-in && sha256sum -- * | tee SHA256SUMS)
           { echo "### Built"; echo "Signed in this run (test phase). With the owner's approval required:"; echo '```'
             echo "bash tools/release/freigabe-geben.sh $GITHUB_RUN_ID"; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
@@ -330,6 +356,7 @@ jobs:
         run: |
           read -r kind channel < <(python3 -I -c 'import json; m = json.load(open("delivery-in/ultar-build.json")); print(m["kind"], m["channel"])')
           python3 -I tools/release/release-tor.py lieferung "$SHA" "$kind" "$channel"
+          { echo "### Release stage"; echo '```'; python3 -I tools/release/release-tor.py stufe "$SHA" produktion || true; echo '```'; } >>"$GITHUB_STEP_SUMMARY"
           bash tools/release/freigabe.sh wurzel || echo "::warning::the start chain's root is an online key: this delivery is not for production (OFFEN-PLAN 7.26 a, B32)"
       - name: Sign and publish into the private release repository
         env:
@@ -367,7 +394,7 @@ jobs:
               export FREIGABE_LISTE=$RUNNER_TEMP/freigabe/freigabe.txt FREIGABE_DIR=$PWD/delivery-in
             fi
           fi
-          export ULTAR_TOOLS=$RUNNER_TEMP/tools
+          export ULTAR_TOOLS=$RUNNER_TEMP/tools ULTAR_BEILAGEN=$PWD/delivery-in   # SBOM, sources, what was asked for
           OUT=$RUNNER_TEMP/out
           case "$KIND" in
           apps|components)

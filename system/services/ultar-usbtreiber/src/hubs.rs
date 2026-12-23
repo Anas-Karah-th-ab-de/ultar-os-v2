@@ -37,7 +37,7 @@ impl Usb<'_> {
             return Ok(None);
         };
         if d.place.depth >= hub::MAX_DEPTH {
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "usbtreiber: anschluss {}: hub zu tief geschachtelt",
                 d.place.name()
             );
@@ -166,7 +166,7 @@ impl Usb<'_> {
         self.hub_acknowledge(h, p);
         let status = self.hub_port(h.slot, p).map_or(0, |x| x.0);
         if !enabled || status & hub::CONNECTED == 0 {
-            return eprintln!(
+            return ultar_hal_pci::meldung!(
                 "usbtreiber: anschluss {}: ruecksetzen am hub fehlgeschlagen",
                 place.name()
             );

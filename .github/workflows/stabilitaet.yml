@@ -3,8 +3,9 @@
 # counts, per gate, how many of the five runs it passed (tools/ci/stabilitaet.py) and puts the table, and
 # the same table over the last 14 nights, into the run's summary. A gate that passes only sometimes
 # ("wackelt") turns this workflow red, even when the main run happened to be green.
-# Hosted runners by default (vars.ULTAR_STABIL_RUNNER overrides): the owner's runners stay free for main and
-# the pull requests.
+# On the owner's runners (ULTAR_STABIL_RUNNER, else ULTAR_BAU_RUNNER). Never by schedule on hosted ones: five runs take
+# about 600 minutes a night, the private repository's month has 2000 (measured 21.-23.12.2026, docs/integration/ci.md).
+# Without an own runner the night counts as missing and the workflow is red; "Run workflow" still runs it hosted.
 name: Stabilitaet
 
 on:
@@ -22,7 +23,8 @@ concurrency:
 jobs:
   lauf:
     name: Kernel chain, run ${{ matrix.lauf }}
-    runs-on: ${{ fromJSON(vars.ULTAR_STABIL_RUNNER || '"ubuntu-24.04"') }}
+    if: github.event_name == 'workflow_dispatch' || vars.ULTAR_STABIL_RUNNER || vars.ULTAR_BAU_RUNNER
+    runs-on: ${{ fromJSON(vars.ULTAR_STABIL_RUNNER || vars.ULTAR_BAU_RUNNER || '"ubuntu-24.04"') }}
     timeout-minutes: 175
     strategy:
       fail-fast: false
@@ -34,6 +36,9 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+          clean: false   # target/ stays on the owner's runner
+      - name: Not on the signing computer; leftovers of the last run
+        run: bash tools/ci/bau-rechner.sh
       - name: Room on a hosted runner (preinstalled SDKs the tests do not use)
         if: runner.environment == 'github-hosted'
         run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL && df -h "$GITHUB_WORKSPACE"
@@ -61,7 +66,7 @@ jobs:
     name: Pass rate per gate
     needs: lauf
     if: always()
-    runs-on: ubuntu-24.04
+    runs-on: ${{ fromJSON(vars.ULTAR_BAU_RUNNER || vars.ULTAR_STABIL_RUNNER || '"ubuntu-24.04"') }}
     permissions:
       contents: read
       actions: read   # the tables of the last nights
@@ -69,6 +74,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
+      - name: Did the runs start?
+        if: needs.lauf.result == 'skipped'
+        run: |
+          echo "::error::no own runner (ULTAR_STABIL_RUNNER or ULTAR_BAU_RUNNER): this night was not measured"
+          exit 1
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: stabilitaet-lauf-*
@@ -91,7 +101,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          mkdir -p frueher
+          rm -rf frueher; mkdir -p frueher
           gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/stabilitaet.yml/runs?per_page=15&status=completed" \
             --jq '.workflow_runs[] | select(.id != '"$GITHUB_RUN_ID"') | .id' | head -13 | while read -r id; do
             gh api "repos/${GITHUB_REPOSITORY}/actions/runs/$id/artifacts?per_page=100" \

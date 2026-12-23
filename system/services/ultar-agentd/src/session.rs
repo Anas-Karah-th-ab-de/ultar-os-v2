@@ -8,6 +8,7 @@ use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
 use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
+use ultar_bus::messages::llm::Trouble;
 use ultar_bus::{Text, TextArg};
 
 /// Tools one request may use in a row.
@@ -46,7 +47,14 @@ fn detail(call: &Call) -> String {
 
 /// Tools that bring words in from somewhere else: a document, the screen, a notification,
 /// another device.
-pub const FOREIGN_WORDS: [&str; 4] = ["see_screen", "office_read", "notifications", "ask_device"];
+pub const FOREIGN_WORDS: [&str; 6] = [
+    "see_screen",
+    "office_read",
+    "file_read",
+    "file_search",
+    "notifications",
+    "ask_device",
+];
 const NOT_KEPT: &str = "what was read in this request (a document, the screen, a notification, \
      another device) is never kept; the person asks for that in a request of its own";
 
@@ -165,6 +173,21 @@ pub(crate) fn result_text(call: &Call, outcome: StepOutcome, told: String) -> Te
 /// what follows can no longer be read.
 pub const RETRY: &str = "Your last answer was not one valid JSON object. Answer again with exactly one JSON object; inside a text write a quotation mark as \\\" or use „ “ or « » instead.";
 
+/// The sentence that tells the person why the model did not answer (5.1e).
+fn trouble_key(trouble: Trouble) -> &'static str {
+    match trouble {
+        Trouble::Missing => "agent.model.missing",
+        Trouble::Damaged => "agent.model.damaged",
+        Trouble::Memory => "agent.model.memory",
+        Trouble::Resting => "agent.model.resting",
+        Trouble::TooLong => "agent.model.too_long",
+        Trouble::Slow => "agent.model.slow",
+        Trouble::Gone => "agent.model.gone",
+        // still loading after a start, busy, or not known more closely
+        Trouble::Other | Trouble::Stopped => "agent.model_silent",
+    }
+}
+
 /// What the model asks for next; one more try (with [`RETRY`]) when its answer cannot be read.
 /// Nothing was done for an unreadable answer, so asking again changes nothing on the device.
 fn next_move(work: &mut crate::workshop::Work, thinker: &dyn Thinker) -> Option<Move> {
@@ -196,7 +219,17 @@ pub(crate) fn with_model(
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));
         }
-        match next_move(&mut work, thinker)? {
+        let Some(next) = next_move(&mut work, thinker) else {
+            // the model failed in the middle: what was done stays done and is told, and nothing
+            // is done a second time by the smallest help
+            let text = says(if toolbox.stopped() {
+                "agent.stopped"
+            } else {
+                trouble_key(thinker.trouble())
+            });
+            return (!steps.is_empty()).then_some((text, steps));
+        };
+        match next {
             Move::Say(text) => return Some((checked(text, limits), steps)),
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
@@ -260,7 +293,7 @@ pub fn answer(
             // "there is no language model" would be wrong – the person may simply ask again
             // (G1 15.12.2026: the first question after the start got the no-model text).
             if !matches!(brain, Brain::Minimal) && text.key == "agent.minimal.help" {
-                text = says("agent.model_silent");
+                text = says(trouble_key(thinker.trouble()));
             }
             Answer {
                 text,
@@ -342,6 +375,56 @@ mod tests {
         // a fixed command still works meanwhile
         let b = answer("mute", Brain::Local, &script(&[]), &notes, &open());
         assert_eq!(b.text.key, "agent.done");
+    }
+
+    /// 5.1e: each reason has its own sentence, in every language.
+    #[test]
+    fn why_the_model_did_not_answer_is_told() {
+        struct Broken(Trouble);
+        impl Thinker for Broken {
+            fn think(&self, _: &str, _: &str) -> Option<String> {
+                None
+            }
+            fn trouble(&self) -> Trouble {
+                self.0
+            }
+        }
+        let notes = Notes::default();
+        let mut keys = std::collections::BTreeSet::new();
+        for trouble in [
+            Trouble::Missing,
+            Trouble::Damaged,
+            Trouble::Memory,
+            Trouble::Resting,
+            Trouble::TooLong,
+            Trouble::Slow,
+            Trouble::Gone,
+            Trouble::Other,
+        ] {
+            let model = Broken(trouble);
+            let a = answer("a story", Brain::Local, &model, &notes, &open());
+            assert_eq!(a.brain, Brain::Minimal);
+            for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
+                let line = format!("{} = ", a.text.key);
+                assert!(catalogue.lines().any(|l| l.starts_with(&line)), "{lang} {line}");
+            }
+            keys.insert(a.text.key);
+        }
+        assert_eq!(keys.len(), 8);
+        // a fixed command still works meanwhile
+        let mute = answer("mute", Brain::Local, &Broken(Trouble::Gone), &notes, &open());
+        assert_eq!(mute.text.key, "agent.done");
+    }
+
+    /// The model is gone after a step was done: the step is told, and the fixed command of the
+    /// same words does not run on top of it.
+    #[test]
+    fn a_model_that_fails_in_the_middle_does_nothing_twice() {
+        let notes = Notes::default();
+        let model = script(&["{\"tool\":\"mute\",\"args\":{\"on\":\"true\"}}"]);
+        let a = answer("mute", Brain::Local, &model, &notes, &open());
+        assert_eq!((a.steps.len(), a.text.key.as_str()), (1, "agent.model_silent"));
+        assert_eq!(notes.0.borrow().len(), 1, "muted once");
     }
 
     #[test]

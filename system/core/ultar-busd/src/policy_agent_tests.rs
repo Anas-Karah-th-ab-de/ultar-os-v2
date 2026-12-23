@@ -315,3 +315,38 @@ fn only_the_mesh_asks_for_a_channel_proof() {
         );
     }
 }
+
+/// The actions of the document apps (OFFEN-PLAN 5.11): each app offers only the service of its
+/// own name, the helper alone calls it, and only the methods of the contract – no `change` at the
+/// PDF reader.
+#[test]
+fn the_helper_and_nobody_else_calls_the_actions_of_the_document_apps() {
+    let policy = policy();
+    let apps = ["pdf", "sheet", "doc"];
+    for app in apps {
+        for service in apps {
+            let own = policy.may_register(&id(&format!("app.{app}")), service);
+            assert_eq!(own, app == service, "{app} {service}");
+        }
+        for other in ["system.agentd", "system.shell", "app.files", "app.some-other"] {
+            assert!(!policy.may_register(&id(other), app), "{other} {app}");
+        }
+        let helper = id("system.agentd");
+        assert!(policy.may_call(&helper, app, "look"));
+        assert_eq!(policy.may_call(&helper, app, "change"), app != "pdf");
+        assert!(!policy.may_call(&helper, app, "anything"));
+        for other in [
+            "system.mesh",
+            "system.shell",
+            "system.voiced",
+            "app.settings",
+            "app.pdf",
+            "app.sheet",
+            "app.some-other",
+        ] {
+            for method in ["look", "change"] {
+                assert!(!policy.may_call(&id(other), app, method), "{other} {app}");
+            }
+        }
+    }
+}

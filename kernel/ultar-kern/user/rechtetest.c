@@ -483,6 +483,44 @@ static int tmpfs_modes(void) {
     return fails;
 }
 
+/* what a member of the group makes in a folder with the set-group-id bit belongs to that group (the person's
+ * file areas: every app with the area works on it); a folder made there carries the bit on */
+static const char *shared_dir;
+
+static int in_shared_folder(void) {
+    char file[128], sub[128], deep[160];
+    snprintf(file, sizeof file, "%s/notiz", shared_dir);
+    snprintf(sub, sizeof sub, "%s/projekt", shared_dir);
+    snprintf(deep, sizeof deep, "%s/projekt/tief", shared_dir);
+    umask(007);
+    check("Set-GID-Ordner: neue Datei gehört der Gruppe des Ordners (0660)", put_file(file, "n", 0666) == 0 && mode_is(file, S_IFREG | 0660, ALICE, 836));
+    check("Set-GID-Ordner: neuer Ordner trägt Gruppe und Bit weiter (02770)", mkdir(sub, 0775) == 0 && mode_is(sub, S_IFDIR | 02770, ALICE, 836));
+    check("Set-GID-Ordner: auch eine Datei darunter gehört der Gruppe", put_file(deep, "t", 0666) == 0 && mode_is(deep, S_IFREG | 0660, ALICE, 836));
+    return fails;
+}
+
+static int in_shared_folder_other(void) {
+    char deep[160];
+    snprintf(deep, sizeof deep, "%s/projekt/tief", shared_dir);
+    check("Set-GID-Ordner: ein anderes Mitglied der Gruppe liest und schreibt sie", file_is(deep, "t") && put_file(deep, "u", 0666) == 0);
+    return fails;
+}
+
+static int outside_shared_folder(void) {
+    char deep[160];
+    snprintf(deep, sizeof deep, "%s/projekt/tief", shared_dir);
+    denied("Set-GID-Ordner: wer nicht in der Gruppe ist, bleibt draußen", open(deep, O_RDONLY), EACCES);
+    return fails;
+}
+
+static void shared_folder(const char *dir) {
+    shared_dir = dir;
+    check("Vorbereitung: Ordner 02770 der Gruppe 836", mkdir(dir, 0755) == 0 && chown(dir, 0, 836) == 0 && chmod(dir, 02770) == 0 && mode_is(dir, S_IFDIR | 02770, 0, 836));
+    as(ALICE, STAFF, 836, in_shared_folder);
+    as(BOB, OTHERS, 836, in_shared_folder_other);
+    as(CAROL, 300, 0, outside_shared_folder);
+}
+
 static void mode_tests(void) {
     say("== Modus und Besitzer von Dateien\n");
     mkdir("/tmp", 0755);
@@ -490,6 +528,7 @@ static void mode_tests(void) {
     as(ALICE, STAFF, 0, alice_files);
     as(BOB, OTHERS, 0, bob_is_kept_out);
     as(CAROL, 300, STAFF, carol_in_group);
+    shared_folder(D "/gemeinsam");
     check("root mit FILE_ADMIN: liest jede Datei, auch im Verzeichnis 0700", file_is(D "/geheim", "geheim") && file_is(D "/privat/drin", "drin"));
     check("root mit FILE_ADMIN: Programm ohne jedes x-Bit startet trotzdem nicht", chmod(D "/prog", 0644) == 0 && runs(D "/prog") == 77 && chmod(D "/prog", 0750) == 0);
     int fd = open(D "/gruppe", O_RDONLY);
@@ -706,19 +745,24 @@ static int ext4_part(const char *dir) {
     ext4_dir = dir;
     check("ext4: Verzeichnis 0700 für 1000:100", mkdir(own, 0700) == 0 && chown(own, ALICE, STAFF) == 0);
     as(ALICE, STAFF, 0, ext4_private);
+    char shared[128];
+    snprintf(shared, sizeof shared, "%s/rt-gemeinsam", dir);
+    shared_folder(shared);
     say("RECHTETEST-EXT4: %s\n", fails == 0 ? "GESCHRIEBEN" : "SIEHE OBEN");
     for (;;) pause();
     return 0;
 }
 
 static void cleanup(void) {
-    static const char *f[] = {"/geheim", "/privat/drin", "/gruppe", "/prog", "/sync", "/meins"};
+    static const char *f[] = {"/geheim", "/privat/drin", "/gruppe", "/prog", "/sync", "/meins", "/gemeinsam/notiz", "/gemeinsam/projekt/tief"};
     for (unsigned i = 0; i < sizeof f / sizeof *f; i++) {
         char b[96];
         snprintf(b, sizeof b, D "%s", f[i]);
         unlink(b);
     }
     rmdir(D "/privat");
+    rmdir(D "/gemeinsam/projekt");
+    rmdir(D "/gemeinsam");
     rmdir(D);
 }
 

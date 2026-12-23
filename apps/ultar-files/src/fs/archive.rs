@@ -235,7 +235,7 @@ impl Unpack<'_, '_> {
             None => self.folder(folders)?.child(name)?,
         };
         let (dir, name) = self.fs.parent(&loc)?;
-        let mut output = Fs::create_in(&dir, &name, 0o644)?;
+        let mut output = Fs::create_in(&dir, &name, 0o664)?;
         let result = self.pump(input, &mut output);
         match (&result, &mut self.only) {
             (Err(e), only) => {

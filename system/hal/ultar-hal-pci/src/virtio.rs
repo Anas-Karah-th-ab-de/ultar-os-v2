@@ -27,6 +27,7 @@ mod common {
     pub const DRIVER_FEATURE: usize = 0x0c;
     pub const MSIX_CONFIG: usize = 0x10;
     pub const STATUS: usize = 0x14;
+    pub const CONFIG_GENERATION: usize = 0x15;
     pub const QUEUE_SELECT: usize = 0x16;
     pub const QUEUE_SIZE: usize = 0x18;
     pub const QUEUE_MSIX: usize = 0x1a;
@@ -51,6 +52,21 @@ pub const MAX_QUEUE: u16 = 256;
 /// taken when offered, of the rest only what the driver `wanted`.
 pub fn choose_features(offered: u64, wanted: u64) -> Option<u64> {
     (offered & VERSION_1 != 0).then_some(offered & (VERSION_1 | ACCESS_PLATFORM | wanted))
+}
+
+/// Looks at a configuration the device may change at any moment until its `generation` was the same
+/// before and after `read`; a device whose generation never rests gets its last value.
+pub fn settled<T>(mut generation: impl FnMut() -> u8, mut read: impl FnMut() -> T) -> T {
+    let mut before = generation();
+    for _ in 0..100 {
+        let value = read();
+        let after = generation();
+        if after == before {
+            return value;
+        }
+        before = after;
+    }
+    read()
 }
 
 /// A virtio structure a vendor capability points at.
@@ -372,6 +388,15 @@ impl<'a> Transport<'a> {
         false
     }
 
+    /// Reads fields of the device-specific configuration that belong together with `read`: a value
+    /// wider than 32 bits, or several fields (§2.5.1, [`settled`]).
+    pub fn config<T>(&self, read: impl FnMut() -> T) -> T {
+        settled(
+            || self.common.read8(common::CONFIG_GENERATION).unwrap_or(0),
+            read,
+        )
+    }
+
     /// Maps the device-specific configuration (`len` bytes of it).
     pub fn device_config(&self, len: usize) -> io::Result<Registers> {
         let cap = self
@@ -387,6 +412,35 @@ impl<'a> Transport<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_change_between_two_halves_is_read_again() {
+        use std::cell::Cell;
+        let (old, new) = (0x0000_0000_ffff_fff0u64, 0x0000_0001_0000_0000u64);
+        for at in 0..8 {
+            let reads = Cell::new(0);
+            let value = || {
+                reads.set(reads.get() + 1);
+                if reads.get() > at {
+                    (1, new)
+                } else {
+                    (0, old)
+                }
+            };
+            let seen = settled(
+                || value().0,
+                || value().1 & 0xffff_ffff | value().1 >> 32 << 32,
+            );
+            assert!(seen == old || seen == new, "changed after {at} reads: {seen:#x}");
+        }
+        // a generation that never rests: an answer all the same
+        let n = Cell::new(0u8);
+        let generation = || {
+            n.set(n.get().wrapping_add(1));
+            n.get()
+        };
+        assert_eq!(settled(generation, || 7), 7);
+    }
 
     #[test]
     fn features_need_version_1_and_keep_only_what_the_driver_wants() {

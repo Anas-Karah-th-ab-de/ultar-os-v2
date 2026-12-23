@@ -1064,12 +1064,23 @@ fn hat_hintergrund() -> bool {
     !HINTERGRUND.lock().is_empty()
 }
 
+/// Watches over the devices once per turn of core 0's scheduler, whether the core has other work or not (a
+/// program that computes on core 0 kept a device in a fault storm running until the core was idle again): the
+/// IOMMU's faults, driver processes that hang. Cheap when there is nothing; never under a lock.
+fn waechter() {
+    if crate::percpu::id() == 0 {
+        crate::iommu::idle();
+        crate::svcdev::pci::watch();
+    }
+}
+
 /// Hintergrund-Dienste ein Stück weiterlaufen lassen (Leerlauf der Kern-Konsole, Startseite)
 pub fn hintergrund_schritt() {
     if !hat_hintergrund() || PROCS.lock().is_empty() {
         return;
     }
     reap_orphans();
+    waechter();
     for _ in 0..8 {
         if run_one() != Some(true) {
             break;
@@ -1424,6 +1435,7 @@ pub fn run_all() {
         crate::socket::poll();
         crate::ferntest::tick();
         crate::selftest::tick();
+        waechter();
         crate::shell::entwickler_nachsehen();
         if INTERRUPT.swap(false, Ordering::Relaxed) {
             crate::kprintln!("^C");
@@ -1449,8 +1461,6 @@ fn idle() {
     if crate::percpu::id() == 0 {
         // an NPU without jobs for a while is powered down (cheap check while it is off)
         crate::drivers::intel_npu::run::idle_tick();
-        // DMA faults the IOMMU's fault event took: log, count, stop a device in a storm
-        crate::iommu::idle();
     }
     let pictures = crate::percpu::id() != 0 && crate::drivers::gen_xhci::dl3::pictures_move();
     // a thread waits for the GPU or the NPU and no interrupt of it will come: the fast timer wakes it

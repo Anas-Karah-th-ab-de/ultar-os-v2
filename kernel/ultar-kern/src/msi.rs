@@ -59,6 +59,11 @@ pub fn free(vector: u8) {
     }
 }
 
+/// Vectors given out now.
+pub fn in_use() -> usize {
+    HANDLERS.lock().iter().filter(|h| h.is_some()).count()
+}
+
 /// Index of a pool vector in tables of [`POOL_LEN`] entries.
 pub fn pool_index(vector: u8) -> Option<usize> {
     in_pool(vector).then(|| (vector - POOL_FIRST) as usize)

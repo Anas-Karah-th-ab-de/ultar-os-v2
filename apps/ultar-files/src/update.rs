@@ -118,10 +118,7 @@ pub fn action(s: &mut State, target: &Target, kind: &ActionKind, key_input: bool
         (Target::TrashPlace, ActionKind::Activated) if s.places.trash => {
             go(s, Loc::root(AreaId::Trash))
         }
-        (Target::PickOk, ActionKind::Activated) => match crate::pick::target(s) {
-            Some(loc) => vec![Effect::Picked(Some(loc))],
-            None => Vec::new(),
-        },
+        (Target::PickOk, ActionKind::Activated) => crate::pick::confirm(s),
         (Target::PickCancel, ActionKind::Activated) => vec![Effect::Picked(None)],
         (Target::NewFolder, ActionKind::Activated) => command(s, Command::NewFolder),
         (Target::EmptyTrash, ActionKind::Activated) => command(s, Command::EmptyTrash),
@@ -483,6 +480,7 @@ fn dialog_ok(s: &mut State, policy: Policy) -> Vec<Effect> {
             JobKind::Move(items, to, _) => vec![Effect::Job(JobKind::Move(items, to, policy))],
             _ => Vec::new(),
         },
+        Some(Dialog::Replace(loc)) => vec![Effect::Picked(Some(loc))],
         Some(Dialog::DriveBusy(id)) => vec![Effect::Eject(id)],
         // "Extract all" of the archive's contents (`files.peek.extract_all`)
         Some(Dialog::Contents(archive, _)) => vec![Effect::Unpack(archive)],

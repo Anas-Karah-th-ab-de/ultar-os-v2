@@ -78,7 +78,7 @@ impl Hw for Regs {
             (None, bar) => self.dev.reg_write32(bar, off as u64, val).is_ok(),
         };
         if !ok {
-            eprintln!("ultar-npu-treiber: schreiben auf {reg} abgelehnt");
+            ultar_hal_pci::meldung!("ultar-npu-treiber: schreiben auf {reg} abgelehnt");
         }
     }
 
@@ -125,7 +125,7 @@ impl Mem for Card {
         let b = self
             .dev
             .dma(pages)
-            .map_err(|e| eprintln!("ultar-npu-treiber: dma {pages} seiten: {e}"))
+            .map_err(|e| ultar_hal_pci::meldung!("ultar-npu-treiber: dma {pages} seiten: {e}"))
             .ok()?;
         // zeroed through the cache; the NPU reads memory directly
         b.flush(0, b.len());
@@ -145,7 +145,7 @@ impl Mem for Card {
                 b.write_bytes(off, data);
                 b.flush(off, data.len());
             }
-            None => eprintln!(
+            None => ultar_hal_pci::meldung!(
                 "ultar-npu-treiber: schreiben ausserhalb der puffer ({} bytes)",
                 data.len()
             ),

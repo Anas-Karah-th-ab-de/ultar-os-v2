@@ -8,7 +8,7 @@ use crate::provider::{
 };
 use std::sync::Arc;
 use ultar_bus::messages::account_service::{AccountFeatures, HelperTicket};
-use ultar_bus::messages::llm::{Completion, MAX_PROMPT};
+use ultar_bus::messages::llm::{Completion, Trouble, MAX_PROMPT};
 use ultar_bus::messages::llm_cloud::{
     ClearKey, CloudComplete, CloudState, Configure, ModelInfo, ProviderInfo, Refusal, Saved,
     SetKey, SERVICE,
@@ -142,11 +142,7 @@ impl LlmCloud {
             Box::new(move |service: &mut Self, _bus: &Bus<'_, Self>| {
                 service.ticket = ticket;
                 if let Some(request) = service.take(id) {
-                    let text = said.ok();
-                    let _ = request.reply(&Completion {
-                        ok: text.is_some(),
-                        text: text.unwrap_or_default(),
-                    });
+                    let _ = request.reply(&Completion::of(said.map_err(|_| Trouble::Other)));
                 }
             })
         });
@@ -329,11 +325,7 @@ impl LlmCloud {
                     }
                 }
                 if let Some(request) = service.take(id) {
-                    let text = said.ok();
-                    let _ = request.reply(&Completion {
-                        ok: text.is_some(),
-                        text: text.unwrap_or_default(),
-                    });
+                    let _ = request.reply(&Completion::of(said.map_err(|_| Trouble::Other)));
                 }
             })
         });

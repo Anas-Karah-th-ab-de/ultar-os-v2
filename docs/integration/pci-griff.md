@@ -1,6 +1,6 @@
 # Geräte-Handle `/dev/ultar/pci` – Treiber als Prozess (`ultar-zufallsquelle`, `ultar-netztreiber`, E610, e1000e, 8254x, RTL8139, RTL8168, ixgbe, vmxnet3, igb, USB4)
 
-Stand: 23.12.2026 (Gerätefenster je Familie, Zweig `offen/prod-kern`) / 19.12.2026 (HW-12: Recovery am Gerät G1, Zweig `offen/hw12-recovery-geraet`) / 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
+Stand: 23.12.2026 (Gerätefenster je Familie; Hänger-Wache, Fehlerinjektor: QEMU/KVM) / 19.12.2026 (HW-12: Recovery am Gerät G1, Zweig `offen/hw12-recovery-geraet`) / 13.12.2026 · geprüft gegen Zweig `fix/sa4-nachweis` (SA-4) auf `main` 709e1bd5e · Beleg: **Gerät** (Beelink G1, Laborkern, 13.12.2026): E610-Port `ad:00.1` vom Treiberprozess – Verbindung, DHCP, 100 MB in ~10 s über die Rahmenbrücke, 65 535 TCP-Ports von außen gefiltert, Abbau mit FLR und Neustart mehrmals mit je 100 MB, zwei Ports von zwei Prozessen (Läufe 54/56/59, Logs G1 `/root/hw52/logs/`); QEMU/TCG lokal 13.12.2026 (`tools/kern-test/pci-griff.sh`: `PCI-GRIFF: ALLES OK`, `netz-treiber.sh`: `NETZ-TREIBER: ALLES OK`); Host-Tests `ultar-init`, `ultar-sys`, `ultar-hal-pci`, `ultar-netztreiber` (G2, 13.12.2026); Leitungsunterbrechung, 8254x und RTL8139 (TR-8): QEMU/TCG lokal 17.12.2026 gegen `main` d2ea4c8b (`netz-treiber.sh` mit `KARTE=e1000` und `KARTE=rtl8139` grün, Gegenproben eingeschlossen), echte Karte und CI offen; vmxnet3 und igb (82576) als Prozess: QEMU/TCG lokal 18.12.2026 gegen `main` 77fe1061 (`KARTE=vmxnet3` und `KARTE=igb netz-treiber.sh` grün mit Gegenproben), echtes VMware, echte igb-Karte und CI offen; CI offen
 
 ## Zweck
 
@@ -39,6 +39,25 @@ Leitung hat (Konfigurationsraum 0x3d = 0), bekommt `EINVAL`. Das Gerät erreicht
 eigenen Konfigurationsraum: kein Vektor, keine geteilte Leitung, kein Sturm im Kern; seine Meldungen bleiben wie bei
 jedem Handle von der Remapping-Tabelle gesperrt. Zähler `leitungsmeldungen:` in `/proc/ultar/pci-griffe`. Die
 Wartezeit ist die der Kern-Abfrage (wie bei den Kerntreibern dieser Karten, die ohnehin abfragen).
+
+**Hänger-Wache** (`svcdev/pci/haenger.rs`, Regel `ultar_iommu::hang`, 23.12.2026, OFFEN-PLAN 7.27 b): ein
+Treiberprozess, für den etwas ansteht (Unterbrechung seines Geräts, Auftrag einer Brücke) und der 30 s lang keinen Aufruf an
+seinem Handle macht, wird vom Kern beendet („treiberprozess N haengt“); der Abbau setzt das Gerät zurück,
+`ultar-init` startet neu. Vorher blieb ein Treiber in einer Endlosschleife oder Verklemmung für immer Halter, und
+init sah einen laufenden Dienst. Ein Treiber, auf den nichts wartet, darf beliebig lange schlafen. Nicht beobachtet
+werden der Halter der NPU-Brücke (ein Auftrag kann Minuten rechnen; er hat eigene Fristen) und Treiber ohne
+Unterbrechung und ohne Brückenauftrag (Anzeige, USB4: sie fragen ab). Zähler `haenger-beendet:` in
+`/proc/ultar/pci-griffe`. Nachgesehen wird alle 500 ms im Planer von Kern 0 (`proc::waechter`), auch wenn dort ein
+Programm rechnet; dort wertet der Kern seitdem auch die DMA-Fehler aus (vorher nur im Leerlauf von Kern 0: ein rechnendes
+Programm konnte den Stopp eines Geräts im Fehlersturm aufhalten).
+
+**Fehlerinjektor** (`svcdev/pci/einspeisen.rs`, 23.12.2026, OFFEN-PLAN 7.27 b, 7.31 a–c): nur in einem Testkern
+(`ULTAR_TEST_FEHLER=1`, Kennung `TESTFEHLER=AN`, vom Release-Tor abgelehnt). Er sitzt am Handle, durch das jeder
+Treiber geht; die Treiber laufen unverändert. Konsole `testfehler geraet <vvvv:dddd> <art>`: `toetet` (SIGKILL), `mitten`
+(SIGKILL direkt nach dem nächsten Aufruf, mit Auftrag oder Rahmen in der Hand), `haengt` (sein Warten kehrt nie zurück),
+`unsinn` (jeder DMA-Puffer mit Zufallswörtern überschrieben, dann geweckt), `dma-weg` (Puffer aus der Seitentabelle des
+Geräts: der nächste Zugriff ist ein echter DMA-Fehler); `testfehler stand` nennt freien Speicher, Vektoren, Handles,
+Prozesse und Fehlfreigaben auf einer Zeile.
 
 **Rahmenbrücke** (`svcdev/pci/netz.rs`): der Treiber einer Netzkarte läuft als Prozess, der Netzstapel bleibt im Kern.
 
@@ -324,6 +343,10 @@ dabei, behoben: (1) ein HDA-Controller ohne Reset läuft nach dem Ende des Proze
 schaltet Bus-Master deshalb erst nach dem Anhalten der Ströme, CORB/RIRB, DPLBASE und dem Controller-Reset ein (vorher
 IOMMU-Fehler an der alten Adresse, kein Treiber nach dem Neustart); (2) `ultar-netztreiber` überspringt einen Port mit
 `EIO` (gestoppt) und nimmt den nächsten (vorher endete er am gestoppten Port, `eth0` blieb ohne Treiber).
+
+`bash tools/kern-test/treiber-recovery.sh [<Klasse> … | alle]` (Kern-CI, Block 2; 23.12.2026): der Injektor oben gegen jede
+Treiberklasse, je Klasse eine VM. Ohne Angabe sieben Klassen (virtio-blk, NVMe, AHCI, xHCI, virtio-net, vmxnet3, HDA),
+mit `alle` dazu SDHCI, IDE, e1000e, igb und RTL8139. Ergebnisse: `treiber-sicherheit.md`, Tabelle „Fehler je Treiberklasse“; am Gerät nicht gelaufen.
 
 ## Offen
 

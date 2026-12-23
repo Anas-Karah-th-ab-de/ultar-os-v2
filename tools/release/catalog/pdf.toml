@@ -29,6 +29,12 @@ ar = "يفتح ملفاتك ويحفظها في الأماكن التي سمحت
 en = "Opens and saves your files in the places you allowed"
 de = "Öffnet und speichert Ihre Dateien an den freigegebenen Orten"
 [[app.permissions]]
+id = "background"
+[app.permissions.reason]
+ar = "يشغّل خدمة صغيرة فقط عندما يستدعيها المساعد، وتتوقف تلقائيًا بعد دقيقتين دون طلب"
+en = "Starts a small service only when the helper calls it; it ends by itself after two minutes without a call"
+de = "Startet einen kleinen Dienst nur, wenn der Helfer ihn ruft; er beendet sich nach zwei Minuten ohne Anfrage selbst"
+[[app.permissions]]
 id = "network.none"
 [app.permissions.reason]
 ar = "لا يتّصل بالإنترنت"

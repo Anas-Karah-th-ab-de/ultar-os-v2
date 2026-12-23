@@ -1,6 +1,6 @@
 # Installer boot mode – installation medium, installer session, first start
 
-Status: 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
+Status: 2026-12-23 · life cycle test, power cuts and faults, repair without a screen, device scripts, branch `offen/prod-installer` (Linux, QEMU/KVM) · 2026-12-22 · checksum per block: head version 2, reads in one piece, branch `offen/inv-boot` (Linux, QEMU/TCG) · 2026-12-21 · `LAB_ROLLBACK_INDEX`, spec password scrubbed after reading (N-16), branch `offen/hw13-geraet-teil2` · 2026-12-19 · `TPM2_Shutdown` at power-off (OFFEN-PLAN 7.25): branch `claude/project-thread-8vaxn1` · 2026-12-14 · simpler installation medium (one boot entry, no key, /data in memory, USB read windows): branch `fix/installer-usb` · seal-e2e step 6 and the TPM lockout of killed starts: branch `claude/project-thread-s50cfd` on `main` 6b2548963 · 2026-12-13 seal-e2e without KVM: branch `fix/hw9-befunde` on `main` 023af35f9 · before: 2026-12-05 · checked against `integration/produktionsreife-1` fafa9ead (installer-e2e QEMU/TCG ALLES OK 2026-12-05) · Evidence: QEMU (`installer-e2e.sh`, `installer-disk.sh`, `ab-test.sh`; not run on a device)
 
 ## Purpose
 
@@ -394,6 +394,60 @@ target and size (the disk name typed again), and only if the table on the disk i
 data key (TPM NV index, PCR 0/2/4/7) and the rollback floor are not touched. Tests: `tests/repair.rs` (data and table
 bit for bit, system rewritten, other disks, the medium and changed tables refused). The wizard offers the mode once the
 owner has approved the board `design/entwuerfe` `InstallerRepair` (draft, approval open).
+
+**Without a screen** (2026-12-23): a spec with `disk`, `repair` (the same name again, or `*` for both: the one disk that
+holds a complete installation) and optionally `require` repairs instead of installing – in `ultar-install-headless` and
+in the remote installation (`ultar-fern.conf`); any other key, above all `erase`, is refused (`headless_repair`).
+`ULTAR-BOOTCTL` is zeroed first and flushed, so a repair that is cut off leaves no slot to start (rescue image, or
+nothing while the start partition is half written) and simply runs again. A medium older than the newest confirmed kernel
+on the disk is refused before anything is written (`installer.repair.older`): the loader's rollback floor would refuse
+it and the machine would only start the rescue image. The version is read from the start-image signature, it is not
+checked there; a kernel whose headers are destroyed has none and does not count.
+
+### Power cut and faults while installing (2026-12-23)
+
+Whole disk: the old partition table is zeroed and flushed before the first copy, the new table is written after a flush
+of everything else, the backup first. So a cut leaves the old system untouched (before the first write), no table at all
+(the firmware starts nothing, the medium installs again) or the complete system. Beside another system its table stays
+valid until the end; partitions the user removes in the manual layout leave the table first, or an old Ultar reused in
+place could half start. Before 2026-12-23 no flush stood between these steps: a disk with a volatile write cache could
+have kept the old table over new content.
+
+| Fault | What happens |
+|---|---|
+| disk too small | refused on the disk step (`installer.reason.space`), nothing written |
+| disk reports an error or reads back something else | `installer.error.io` / `installer.error.verify`, the disk starts nothing |
+| medium pulled out | `installer.error.medium` ("can no longer be read …"); a pulled USB stick now fails at once (`gen_xhci.rs`, `gone`), before each access waited 30 s and the installer seemed to hang |
+| full start partition | cannot happen: the installer copies the partition as a whole and never adds files; a start partition that is too small is refused (repair: `installer.error.too_small`, manual layout: `installer.manual.too_small`) |
+
+The installation stick may stay plugged in at the first start. Until 2026-12-23 its plain `ultar-data` kept the
+installed disk's encrypted one closed (`fs.rs`): `/data` was in memory and the account made there was gone after the
+next restart. Now only the boot disk's data partition counts; step 2 of the life cycle test keeps the stick plugged in.
+
+After a failure the graphical installer shows the message with the button "Restart" (before: no way out but the power
+button).
+
+### Life cycle test
+
+`tools/kern-test/lebenszyklus.sh`: one disk, one variable store with Secure Boot on (laboratory keys) and one swtpm go
+through installation, first start (account, sealed key), update N → N+1, confirmation, floor, a broken release with
+automatic return, refusal of N−1, two damaged kernels, rescue image, repair and the check of the person's files (SHA-256
+inside and on the host, every block checksum, `e2fsck`). `TEIL=fehler` runs the faults above and a repair cut off;
+`TEIL=geraet` the dry run of the next section. Installed with `ultar-install-headless` and `encrypt = labor` (the
+graphical way is `installer-e2e.sh`). `LZ_STOERUNG=daten` is the counter check: the run must fail.
+@ERGEBNIS@
+
+### Life cycle on a device
+
+`tools/geraet-lebenszyklus/`: the same steps on a real machine that has Ubuntu on a disk of its own. `paket.sh` (build
+server) makes two sticks and the update bundles from one laboratory medium; `vorbereiten.py PHASE` and `auswerten.py
+PHASE` run on the machine under Ubuntu as root, in the fixed order of twelve phases. Before every write a guard stops the
+run unless the target has exactly the approved serial number, is a fixed NVMe disk with only Ultar partitions, nothing
+of it is mounted, the running system lies on the Ubuntu disk alone and that disk's partition table is unchanged; the
+Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends after a
+limit by itself (`ferntest`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
+kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)
+and which is therefore a mandatory argument; the run raises it for good by one. Not run on a device.
 
 ## Open
 

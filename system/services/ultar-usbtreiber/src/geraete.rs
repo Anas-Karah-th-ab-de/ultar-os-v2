@@ -197,7 +197,7 @@ impl<'a> Usb<'a> {
                 (false, true) => self.detach_under(&Place::root(p)),
                 (true, false) => match self.enable_port(p) {
                     Some(speed) => self.attach(Place::root(p), speed),
-                    None => eprintln!("usbtreiber: anschluss {p}: geraet meldet sich nicht"),
+                    None => ultar_hal_pci::meldung!("usbtreiber: anschluss {p}: geraet meldet sich nicht"),
                 },
                 _ => {}
             }
@@ -207,8 +207,8 @@ impl<'a> Usb<'a> {
     /// Attaches the device at `place` and says in the log what it is.
     pub(crate) fn attach(&mut self, place: Place, speed: u32) {
         match self.attach_at(place, speed) {
-            Ok(what) => eprintln!("usbtreiber: anschluss {}: {what}", place.name()),
-            Err(e) => eprintln!("usbtreiber: anschluss {}: {e}", place.name()),
+            Ok(what) => ultar_hal_pci::meldung!("usbtreiber: anschluss {}: {what}", place.name()),
+            Err(e) => ultar_hal_pci::meldung!("usbtreiber: anschluss {}: {e}", place.name()),
         }
     }
 
@@ -538,7 +538,7 @@ impl<'a> Usb<'a> {
             } else {
                 ep.errors += 1;
                 if ep.errors > ERRORS_MAX {
-                    eprintln!(
+                    ultar_hal_pci::meldung!(
                         "usbtreiber: slot {slot} endpunkt {}: {ERRORS_MAX} fehler in folge, ruht",
                         ep.dci
                     );
@@ -557,7 +557,7 @@ impl<'a> Usb<'a> {
     pub(crate) fn detach_under(&mut self, place: &Place) {
         while let Some(i) = self.devs.iter().position(|d| d.place.below(place)) {
             let d = self.devs.swap_remove(i);
-            eprintln!(
+            ultar_hal_pci::meldung!(
                 "usbtreiber: anschluss {}: geraet weg (slot {})",
                 d.place.name(),
                 d.slot

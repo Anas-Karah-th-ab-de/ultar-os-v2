@@ -50,6 +50,7 @@ const INIT_KEYS: [&str; 34] = [
     "switch",
     "root_on_linux",
     "syscalls",
+    "netz",
 ];
 
 struct Service {

@@ -39,6 +39,13 @@ pub fn build(ui: &mut Ui, b: &mut Built, s: &State, fs: &Fs) -> Result<(), UiErr
             ),
             true,
         ),
+        D::Replace(loc) => (
+            Label::key_with(
+                "files.conflict.title",
+                &[("name", loc.name().unwrap_or_default())],
+            ),
+            true,
+        ),
         D::DriveBusy(_) => (Label::key("files.busy.title"), true),
         D::Failed(e, n) => (Label::key_count(e.key(), "count", *n as i64), true),
         D::Foreign(sheet) => (super::foreign::title(sheet), false),
@@ -104,6 +111,9 @@ fn body(ui: &mut Ui, b: &mut Built, id: NodeId, s: &State, d: &D, fs: &Fs) -> Re
         }
         D::Conflict(..) => {
             text(ui, id, Label::key("files.conflict.message"))?;
+        }
+        D::Replace(_) => {
+            text(ui, id, Label::key("files.pick.replace"))?;
         }
         D::DriveBusy(_) => {
             text(ui, id, Label::key("files.busy.message"))?;
@@ -297,6 +307,12 @@ fn answers(d: &D) -> Answers {
         D::Conflict(..) => (
             Some("files.conflict.skip"),
             Some("files.conflict.keep_both"),
+            Some("files.conflict.replace"),
+            true,
+        ),
+        D::Replace(_) => (
+            Some("files.cancel"),
+            None,
             Some("files.conflict.replace"),
             true,
         ),

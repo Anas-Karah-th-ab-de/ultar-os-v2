@@ -25,7 +25,7 @@ const RETRY: Duration = Duration::from_secs(1);
 const EBUSY: i32 = 16;
 
 fn say(text: &str) {
-    eprintln!("anzeigetreiber: {text}");
+    ultar_hal_pci::meldung!("anzeigetreiber: {text}");
 }
 
 fn fail(what: &str, e: io::Error) -> io::Error {

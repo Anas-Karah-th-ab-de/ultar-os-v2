@@ -105,6 +105,25 @@ fn ac97_position_and_last_entry() {
 }
 
 #[test]
+fn a_stream_that_stands_still_is_noticed() {
+    use crate::{Progress, STILL};
+    use std::time::{Duration, Instant};
+    let t = Instant::now();
+    let ms = |n| t + Duration::from_millis(n);
+    let mut p = Progress::started(t);
+    // looked at once a part (85 ms), then not at all for a while, then again with progress
+    for i in 1..20u64 {
+        assert!(p.look(i * 16384, ms(i * 85)));
+    }
+    assert!(p.look(40 * 16384, ms(9_000)));
+    assert!(p.look(40 * 16384, ms(9_999)));
+    assert!(!p.look(40 * 16384, t + Duration::from_millis(9_000) + STILL));
+    // from its start on without a single byte
+    let mut p = Progress::started(t);
+    assert!(p.look(0, ms(500)) && !p.look(0, ms(1_000)));
+}
+
+#[test]
 fn ac97_change_of_entry_between_the_two_registers() {
     use crate::{ac97_look, AC97_PART};
     use std::cell::Cell;
