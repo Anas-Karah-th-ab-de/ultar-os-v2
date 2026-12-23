@@ -124,6 +124,8 @@
 #       DESKTOP: ALLES OK; the same on VMware-like hardware in vmware-like.sh),
 #   7d2. every system app of the image starts through the launcher and shows a window with content that stays
 #       (apps-e2e.sh, APPS: ALLES OK; APPS_E2E=0 skips it – the CI runs it in its own job apps-kern),
+#   7d3. the everyday apps used through the emulated keyboard and pointer: files, crashes, a full partition,
+#       a restart, memory and the rights of each cell (apps-funktion.sh, APPS-FUNKTION: ALLES OK; APPS_E2E=0 too),
 #   7a. the app launcher runs apps as their own users in their cells, a malicious app stays in its cell
 #       (launcher-e2e.sh, LAUNCHER: ALLES OK),
 #   7b. the display and account services under the service manager (svc-e2e.sh, SVC: ALLES OK),
@@ -719,6 +721,8 @@ if [ "${APPS_E2E:-1}" = 0 ]; then
   echo "skip  APPS (APPS_E2E=0)"
 else
   IMG=out/ultar-kern-esp.img bash tools/kern-test/apps-e2e.sh || gate_failed
+  # …and used with keyboard and pointer, crashed, with a full disk, restarted, measured (APPS-FUNKTION: ALLES OK)
+  IMG=out/ultar-kern-esp.img bash tools/kern-test/apps-funktion.sh || gate_failed
 fi
 # The display and account services: keep-or-revert across service crashes, accounts as their own ids.
 IMG=out/ultar-kern-esp.img bash tools/kern-test/svc-e2e.sh || gate_failed

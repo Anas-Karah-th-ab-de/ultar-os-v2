@@ -798,7 +798,10 @@ subscribe = ["mesh.state", "mesh.view"]
 identity  = "app.browser"
 # launcher.pick: the file of a page's file field, chosen in the Files window, handed over open
 # (OFFEN-PLAN 2.10b); the browser copies it into the engine's folder
-call      = ["audio.play", "sysdialog.permission", "launcher.pick"]
+# launcher.save_*: "Save image as…" writes the picture into the file the person chose there,
+# whole or not at all, with the open file as the proof (as the editor below)
+call      = ["audio.play", "sysdialog.permission", "launcher.pick", "launcher.save_begin", "launcher.save_end"]
+pass_fd   = ["launcher.save_begin"]
 
 # Every app may say what the person is doing in it (what a handoff continues).
 [[rule]]

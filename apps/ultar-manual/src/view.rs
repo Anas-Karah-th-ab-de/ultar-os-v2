@@ -215,7 +215,13 @@ fn article(b: &mut B<'_>, parent: NodeId, s: &Shown<'_>, open: usize) -> Result<
 }
 
 fn wide(b: &mut B<'_>, root: NodeId, s: &Shown<'_>) -> Result<(), UiError> {
-    let row = b.ui.add_sized(root, Flex::row(), Sizing::grow(1))?;
+    // both sides as high as the window: a scroll container takes the room it is given, not the
+    // room of what it holds (without it the list and the text had no height at all)
+    let row = b.ui.add_sized(
+        root,
+        Flex::row().cross(CrossAlign::Stretch),
+        Sizing::grow(1),
+    )?;
     let side = Card::rule(ultar_ui::widgets::BarEdge::End).flex(
         Flex::column()
             .padding(Padding::all(Space::S12))
@@ -238,10 +244,12 @@ fn wide(b: &mut B<'_>, root: NodeId, s: &Shown<'_>) -> Result<(), UiError> {
     back(b, top, s)?;
     b.ui.add_sized(top, Flex::row(), Sizing::grow(1))?;
     language(b, top, s)?;
+    // in a window narrower than the board the text ends at its edge, not beyond it
+    let room = b.ui.size().w - SIDE_WIDTH - 2.0 * Space::S32.points();
     let text = b.ui.add_sized(
         main,
         Flex::column().gap(Space::S16),
-        Sizing::width(TEXT_WIDTH),
+        Sizing::width(TEXT_WIDTH.min(room)),
     )?;
     if let Some(open) = s.open {
         article(b, text, s, open)?;

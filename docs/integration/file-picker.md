@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
+Status: 2026-12-23 ("Replace?", OFFEN-PLAN 9.2e, branch `offen/prod-apps`, Linux tests) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -24,10 +24,10 @@ the launcher) and never a path.
 `Purpose::Save` (`?pick=save&ticket=…`): the request's URI names the folder to start in and, as its
 last part, the name to suggest (`files://documents/Bericht.docx`). The picker's bar shows a name
 field and "Save"; the person walks to a folder and may change the name. The answer (`Picked`) names
-a file that **does not exist yet**: a name Files would make itself, in the folder shown. For a name that
-is taken, empty or has a `/` "Save" is off (no replacing through the picker); for a taken or a not
-allowed name the field says why ("taken", "not allowed"), already when the suggested name is taken at the
-start. Files writes nothing – the requester saves at the place it was given.
+a name Files would make itself, in the folder shown. A name that is empty, has a `/` or belongs to a folder or
+a link keeps "Save" off, and the field says why. A name a **file** has (OFFEN-PLAN 9.2e, 2026-12-23): "Save"
+asks "“…” already exists" with "Cancel" and "Replace"; only "Replace" answers, with `Picked { replace: true }`
+(version 2 of the message). Files writes nothing – the requester saves at the place it was given.
 
 ### `launcher.pick`: the chosen file as an open descriptor
 
@@ -43,7 +43,9 @@ An app that has no file area cannot open a path. It asks the launcher, and gets 
    (not the trash), every folder opened one name at a time with `O_NOFOLLOW`, the last name a regular file.
 4. The call is answered with the file's name and **one descriptor**: `O_RDONLY` for `File`; for `Save` a
    file the launcher makes at that moment (`O_CREAT | O_EXCL | O_NOFOLLOW`, mode 0660, the person's files
-   group), `O_WRONLY`. A name that exists is refused – nothing is replaced. Cancelled or closed: the answer
+   group), `O_WRONLY`. A name that exists is refused unless Files said `replace`: then the
+   regular file there is handed over `O_WRONLY`, its contents whole until the app has saved whole (`save_begin`,
+   `save_end`); it does not count as made for the app, so `file_discard` never removes it. Cancelled or closed: the answer
    has no name and no descriptor. No path and no URI goes to the app.
 
 **`Purpose::Edit`** (`filepick.rs`, `launcher_files.rs`): `launcher.pick { purpose: Edit }` hands over exactly

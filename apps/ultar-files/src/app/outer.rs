@@ -48,7 +48,7 @@ fn entry_of(l: Listed) -> Entry {
 fn make_folder(target: &std::os::fd::OwnedFd, name: &str) -> Result<std::os::fd::OwnedFd, FsError> {
     use rustix::fs::{mkdirat, openat, Mode, OFlags};
     crate::fs::check_name(name)?;
-    mkdirat(target, name, Mode::from_raw_mode(0o755)).map_err(|_| FsError::Exists)?;
+    mkdirat(target, name, Mode::from_raw_mode(0o775)).map_err(|_| FsError::Exists)?;
     let flags = OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     openat(target, name, flags, Mode::empty()).map_err(|_| FsError::Io)
 }
@@ -219,7 +219,7 @@ impl App {
                     .places
                     .open(&t.app, folders, name, t.all)
                     .map_err(|_| FsError::Permission)?;
-                let into = Fs::create_in(target, as_name, 0o644)?;
+                let into = Fs::create_in(target, as_name, 0o664)?;
                 t.pairs.push((from, into));
                 Ok(())
             }

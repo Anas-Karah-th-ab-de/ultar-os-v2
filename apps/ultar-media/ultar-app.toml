@@ -24,7 +24,8 @@ schemes      = ["files"]
 multi_window = true
 
 [permissions]
-bus         = []
+# launcher.pick: "Add a subtitle file…" is chosen in the Files window.
+bus         = ["launcher.pick"]
 # The user's places, to look only (the cell binds each at /areas/<name>).
 files       = ["home", "documents", "downloads", "media:music", "media:videos", "desktop", "removable"]
 network     = "none"

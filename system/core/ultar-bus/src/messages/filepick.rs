@@ -79,10 +79,13 @@ pub struct Picked {
     pub ticket: String,
     /// What was chosen.
     pub choice: Option<Choice>,
+    /// "Save as" onto a file that is there: the person said "Replace" in the Files window.
+    /// Without it an existing file is never handed over for saving. (Version 2)
+    pub replace: bool,
 }
 
 impl Message for Picked {
-    const VERSION: u16 = 1;
+    const VERSION: u16 = 2;
 }
 
 impl Topic for Picked {
@@ -144,6 +147,7 @@ mod tests {
             let picked = Picked {
                 ticket: TICKET.into(),
                 choice,
+                replace: true,
             };
             assert_eq!(decode::<Picked>(&encode(&picked).unwrap()).unwrap(), picked);
         }

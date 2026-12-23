@@ -68,3 +68,56 @@ fn the_office_suite_declares_its_service_for_the_helper() {
     assert!(!manifest.network_allowed);
     assert_eq!(manifest.kernel_rights, 0);
 }
+
+/// Whether a declared entry (`launcher.pick`, `settings.*`) names `call`.
+fn names(declared: &str, call: &str) -> bool {
+    match declared.strip_suffix('*') {
+        Some(start) => call.starts_with(start),
+        None => declared == call,
+    }
+}
+
+/// An app reaches the bus only when its signed manifest declares it, and may call only what the
+/// shipped policy says. Both are written by hand: every call the policy gives a system app is
+/// declared in its manifest. (Until 23.12.2026 the editor, the PDF reader, the document app and
+/// the media player declared nothing: their cells had no bus socket, so "Open", "Save as",
+/// printing, signing and "Add a subtitle file" did nothing on the device, although the policy
+/// allowed them.)
+#[test]
+fn what_the_policy_gives_an_app_its_manifest_declares() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let policy = std::fs::read_to_string(root.join("rootfs/etc/ultar/bus-policy.toml")).unwrap();
+    let policy: toml::Value = toml::from_str(&policy).unwrap();
+    let strings = |table: &toml::Value, key: &str| -> Vec<String> {
+        let list = table.get(key).and_then(toml::Value::as_array);
+        let words = list.into_iter().flatten().filter_map(toml::Value::as_str);
+        words.map(str::to_owned).collect()
+    };
+    let mut missing = Vec::new();
+    let mut seen = 0;
+    for entry in std::fs::read_dir(root.join("apps")).unwrap() {
+        let file = entry.unwrap().path().join("ultar-app.toml");
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            continue;
+        };
+        let manifest: toml::Value = toml::from_str(&text).unwrap();
+        let identity = format!("app.{}", manifest["id"].as_str().unwrap());
+        let declared = strings(&manifest["permissions"], "bus");
+        for rule in policy["rule"].as_array().unwrap() {
+            if rule["identity"].as_str() != Some(&identity) {
+                continue;
+            }
+            for call in strings(rule, "call") {
+                seen += 1;
+                if !declared.iter().any(|d| names(d, &call)) {
+                    missing.push(format!("{identity}: {call}"));
+                }
+            }
+        }
+    }
+    assert!(seen > 100, "only {seen} calls found: policy or manifests moved");
+    assert!(
+        missing.is_empty(),
+        "in bus-policy.toml, not in the manifest: {missing:#?}"
+    );
+}

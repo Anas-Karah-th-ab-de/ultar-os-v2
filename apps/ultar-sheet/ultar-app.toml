@@ -26,8 +26,10 @@ multi_window = true
 [permissions]
 # The user's places: open and save workbooks (the cell binds each at /areas/<name>).
 # mesh.set_activity: tells the device mesh which workbook, sheet and cell is open.
-# launcher.pick: the system's picker; `sheet`: the helper's door ([service] below).
-bus         = ["mesh.set_activity", "launcher.pick", "sheet"]
+# launcher.pick: "Open" and "Save as" in the Files window; save_*, file_*: what the app does with the file
+# the person chose there (bus-policy.toml, rule app.sheet). Without a bus entry the cell has no bus at all.
+# `sheet`: the helper's door ([service] below).
+bus         = ["mesh.set_activity", "launcher.pick", "launcher.file_offer", "launcher.file_discard", "launcher.save_begin", "launcher.save_end", "sheet"]
 files       = ["home:rw", "documents:rw", "downloads:rw", "desktop:rw", "removable:rw"]
 network     = "none"
 # Needed for the [service] program; it does not stay.
