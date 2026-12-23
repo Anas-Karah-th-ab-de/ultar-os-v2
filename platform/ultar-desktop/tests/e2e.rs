@@ -349,6 +349,53 @@ fn locked_session_keeps_input_from_apps_and_only_the_password_unlocks() {
     w.stop.store(true, Ordering::SeqCst);
 }
 
+/// A settings service that starts after the lock screen: large text off, high contrast on.
+fn late_settings(bus: &std::path::Path, stop: &AtomicBool, asked: &AtomicBool) {
+    use ultar_bus::messages::settings::{
+        Accessibility, AccessibilityReply, Get, GetReply, SettingValue, SERVICE,
+    };
+    let client = Client::connect(bus, ClientOptions::named("settingsd")).unwrap();
+    let endpoint = client.register(SERVICE).unwrap();
+    while !stop.load(Ordering::SeqCst) {
+        let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) else {
+            continue;
+        };
+        if request.decode::<Accessibility>().is_ok() {
+            let value = |on| SettingValue::Flag(on);
+            let _ = request.reply(&AccessibilityReply {
+                values: vec![
+                    ("accessibility.high_contrast".into(), value(true)),
+                    ("accessibility.large_text".into(), value(false)),
+                ],
+            });
+            asked.store(true, Ordering::SeqCst);
+        } else if request.decode::<Get>().is_ok() {
+            let _ = request.reply(&GetReply { value: None });
+        }
+    }
+}
+
+/// OFFEN-PLAN 1.1b: high contrast is on the lock screen also when the settings service answers only
+/// after the first frame (a race at the start: "high contrast did not survive a restart").
+#[test]
+fn high_contrast_of_a_late_settings_service_reaches_the_lock_screen() {
+    let mut w = world("contrast");
+    let lock_stop = Arc::new(AtomicBool::new(false));
+    let lock = spawn_lock(&w, lock_stop.clone());
+    w.until("the first frame", |c| {
+        lock_client(c) && c.state.lock_surface().is_some()
+    });
+    let asked = Arc::new(AtomicBool::new(false));
+    let (bus, stop, seen) = (w.bus.clone(), w.stop.clone(), asked.clone());
+    std::thread::spawn(move || late_settings(&bus, &stop, &seen));
+    w.until("the settings are read", |_| asked.load(Ordering::SeqCst));
+    w.pump(500);
+    lock_stop.store(true, Ordering::SeqCst);
+    let debug = w.join(lock);
+    assert!(debug.contains("high_contrast: true"), "{debug}");
+    w.stop.store(true, Ordering::SeqCst);
+}
+
 /// The same lock screen takes the right password once the wait after a wrong one is over
 /// (found on the Ultar kernel: the field and the button stayed disabled after the wait).
 #[test]

@@ -502,12 +502,15 @@ impl LockApp {
         self.state.prefs.offset_s(now_ms, self.clock.offset_s())
     }
 
-    /// The accessibility values (the button is disabled without the settings service).
+    /// The accessibility values (the button is disabled without the settings service), at once on the
+    /// screen: a settings service that answers only after the first frame, or a switch changed in the
+    /// session, showed high contrast on the lock screen only after the next start (OFFEN-PLAN 1.1b).
     fn refresh_access(&mut self) {
         match self.ports.as_ref().map(BusPorts::accessibility) {
             Some(Ok(values)) => self.state.access.reported(&values),
             _ => self.state.access.values = None,
         }
+        self.apply_access();
     }
 
     pub(super) fn refresh_user(&mut self) {
@@ -586,7 +589,6 @@ pub fn run(
     let mut app = LockApp::start(options, user, Arc::new(SystemClock::default()))?;
     // What the accessibility switches say from the first frame on (they survive a restart).
     app.refresh_access();
-    app.apply_access();
     // The user the account service marks signs in at a fresh start without a password.
     app.try_auto_login();
     app.run(stop)
