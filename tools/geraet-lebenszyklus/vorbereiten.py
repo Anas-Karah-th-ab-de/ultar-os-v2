@@ -151,6 +151,12 @@ def ultar_start(z, phase):
         if len(auftrag.encode()) > 16 * 1024:
             raise Abbruch("auftrag.sh ist länger als 16 KiB")
     pruefdateien_weg(z)
+    # vom Installationslauf: der Kern nähme sonst das Protokoll des steckenden Sticks statt das der Startpartition
+    for name in ("ferntest", "kernlog.txt"):
+        try:
+            g.fat(z, "mdel", f"::/ultar/{name}", stick="ULTAR-INSTALL")
+        except Abbruch:
+            pass
     # der Laborlader gibt die bekannte Labor-PIN selbst ein (ultar_slots::seal::LAB_PIN); jedes Mal, denn die
     # Reparatur schreibt die Startpartition neu
     kopieren(z, "labor\n", "::/ultar/labor-pin")
