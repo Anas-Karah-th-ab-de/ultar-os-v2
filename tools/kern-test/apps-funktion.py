@@ -350,10 +350,11 @@ def rar(m):
     m.start("files", "files://downloads")
     m.click_text("rar-halb", "halb.rar")
     m.key("ret")
-    m.pump(4)
-    if "halb" in ls(m, folder) or m.state("files")["state"] != "running":
-        raise Fehler(f"a damaged archive left something: {ls(m, folder)}")
-    return "a RAR archive unpacked byte for byte, a damaged one leaves nothing"
+    m.says("rar-beschaedigt", ["archive is damaged"], 15)
+    # what was whole before the break stays (an empty folder here), never a piece of a file
+    if any("metin" in x for x in ls(m, folder + "/halb")) or m.state("files")["state"] != "running":
+        raise Fehler(f"a damaged archive left a piece of a file: {ls(m, folder + '/halb')}")
+    return "a RAR archive unpacked byte for byte, a damaged one is said to be damaged and leaves no piece of a file"
 
 
 def terminal(m):
@@ -532,11 +533,14 @@ def pick_editor(m):
     picker(m, "auswahl-abbruch", ["Choose a file in"])
     if not pickers(m):
         raise Fehler("the window is no picker of its own")
-    # the editor waits behind it: what is typed does not reach its document
+    # the editor waits behind it: what is typed does not reach its document (its title would get the mark)
     m.type("xq")
-    m.click_word("auswahl-gesperrt", "Open")
-    if len(pickers(m)) != 1:
-        raise Fehler("a click into the waiting app asked again")
+    if "New document •" in m.read("auswahl-getippt") or "editor *" in m.read("auswahl-getippt"):
+        raise Fehler(f"the waiting app got keys: {m.read('auswahl-getippt')[:80]}")
+    m.click_text("auswahl-gesperrt", "New document")
+    m.pump(1)
+    if len(pickers(m)) != 1 or not framed(m, "auswahl-gesperrt"):
+        raise Fehler("a click on the waiting app put the picker away")
     press(m, "auswahl-abbruch", "Cancel")
     picker_gone(m, "cancelled")
     # opened to edit: the chosen file itself, saved whole through the launcher
