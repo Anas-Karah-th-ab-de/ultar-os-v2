@@ -75,6 +75,21 @@ int main(void) {
     n = recv(u1, ub, sizeof ub - 1, 0);
     printf("UDP 127.0.0.1:7778: %s %s\n", ub, !strcmp(ub, "udp-hallo") ? "OK" : "FEHLER");
     ok &= !strcmp(ub, "udp-hallo");
+    // setsockopt: a wish is taken, what a program relies on and the kernel does not do is refused (7.33, K-4):
+    // told "done" for TCP_ULP a program would send its TLS records in the clear
+    errno = 0;
+    int o1 = setsockopt(u2, SOL_SOCKET, SO_SNDBUF, &one, sizeof one) == 0 && setsockopt(ls, IPPROTO_TCP, 1 /* TCP_NODELAY */, &one, sizeof one) == 0;
+    int o2 = setsockopt(ls, IPPROTO_TCP, 31 /* TCP_ULP */, "tls", 3) < 0 && errno == ENOPROTOOPT;
+    int o3 = setsockopt(u2, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3) < 0 && errno == ENOPROTOOPT;
+    int o4 = setsockopt(u2, SOL_SOCKET, 9999, &one, sizeof one) < 0 && errno == ENOPROTOOPT;
+    int fz = open("/dev/zero", O_RDONLY);
+    int o5 = setsockopt(fz, SOL_SOCKET, SO_SNDBUF, &one, sizeof one) < 0 && errno == ENOTSOCK;
+    close(fz);
+    int o6 = setsockopt(999, SOL_SOCKET, SO_SNDBUF, &one, sizeof one) < 0 && errno == EBADF;
+    printf("setsockopt: Wünsche angenommen, Unbekanntes abgelehnt %s", o1 && o2 && o3 && o4 && o5 && o6 ? "OK" : "FEHLER");
+    if (!(o1 && o2 && o3 && o4 && o5 && o6)) printf(" (%d%d%d%d%d%d)", o1, o2, o3, o4, o5, o6);
+    printf("\n");
+    ok &= o1 && o2 && o3 && o4 && o5 && o6;
     // Terminal: TCGETS and TCGETS2 (`struct termios2`, asked by glibc 2.42+) read the same flags,
     // TCSETS2 switches the echo off (a password prompt), and what was read restores it (echo, line mode)
     unsigned char t1[36] = {0}, t2[44] = {0}, t3[36] = {0}, t4[36] = {0};

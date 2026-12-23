@@ -681,7 +681,7 @@ pub fn dispatch(f: &mut TrapFrame, allowed: bool) {
         // call 52 used to stand in the "does nothing" list above and hid this line.
         52 => Res::Val(if sock_id(a[0]).is_some() { sys_sockname(a[0], a[1], a[2], true) } else { 0 }),
         53 => Res::Val(sys_socketpair(a[0], a[1], a[3])),
-        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or(0)),
+        54 => Res::Val(crate::rtnl::setsockopt(a[0], a[1], a[2], a[3], a[4]).or_else(|| crate::uds::setsockopt(a[0], a[1], a[2], a[3], a[4])).or_else(|| sock_timeout(a[0], a[1], a[2], a[3], a[4])).unwrap_or_else(|| sock_ignored(a[0], a[1], a[2]))),
         55 => Res::Val(sys_getsockopt(a[0], a[1], a[2], a[3], a[4])),
         137 | 138 => Res::Val(sys_statfs(nr == 138, a[0], a[1])),
         334 | 332 | 435 | 326 | 425 | 426 | 427 => Res::Val(-ENOSYS),
@@ -3721,6 +3721,25 @@ fn sock_timeout(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64
         crate::socket::set_timeout(id, opt == SO_SNDTIMEO, ms);
         0
     }))
+}
+
+/// `setsockopt` with an option nothing acts on: taken when it is only a wish, else refused (sockopt.rs).
+fn sock_ignored(fd: u64, level: u64, opt: u64) -> i64 {
+    use crate::sockopt::Family;
+    const ENOTSOCK: i64 = 88;
+    let family = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::Sock(h)) => Ok(Some(h.0)),
+        Some(FdKind::UnixConn(..) | FdKind::UnixSock(_)) => Ok(None),
+        Some(_) => Err(-ENOTSOCK),
+        None => Err(-EBADF),
+    })
+    .unwrap_or(Err(-EBADF));
+    match family {
+        Ok(Some(id)) => crate::sockopt::ignored(Family::Inet { stream: crate::socket::kind(id).0 }, level, opt),
+        Ok(None) => crate::sockopt::ignored(Family::Unix, level, opt),
+        Err(e) => Err(e),
+    }
+    .map_or_else(|e| e, |()| 0)
 }
 
 /// A blocking call on socket `id` finds nothing to do and waits for what comes after `seen` – with a

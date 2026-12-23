@@ -265,6 +265,14 @@ pub mod rlimit_regel;
 #[cfg(test)]
 mod rlimit_tests;
 
+/// Which `setsockopt` options the kernel takes without effect, unchanged (`sockopt_tests.rs`).
+#[path = "../../../../kernel/ultar-kern/src/sockopt.rs"]
+#[rustfmt::skip]
+pub mod sockopt;
+
+#[cfg(test)]
+mod sockopt_tests;
+
 /// The kernel's user namespace rules (`kernel/ultar-kern/src/isolation/userns.rs`), unchanged: the maps a
 /// process writes are hostile input; tested here (`userns_tests.rs`).
 #[path = "../../../../kernel/ultar-kern/src/isolation/userns.rs"]
