@@ -31,6 +31,7 @@ mod fat;
 mod fat_dir;
 mod fat_ops;
 mod fat_repair;
+mod grow;
 mod name;
 mod table;
 

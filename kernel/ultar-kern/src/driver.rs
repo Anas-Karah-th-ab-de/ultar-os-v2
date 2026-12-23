@@ -64,6 +64,11 @@ pub trait BlockDev: Send {
     fn verity(&self) -> Option<alloc::sync::Arc<crate::verity::Mapping>> {
         None
     }
+    /// Whether the device was pulled out for good (a USB stick): the file systems on it go
+    /// (`fs_late.rs`). It answers nothing any more; its place in the list stays.
+    fn gone(&self) -> bool {
+        false
+    }
     /// Serial number the device reported at its start (NVMe Identify Controller, ATA IDENTIFY);
     /// `None` where the driver does not know one (`/proc/ultar/ident`).
     fn serial(&self) -> Option<String> {
@@ -147,6 +152,8 @@ pub trait NetDev: Send {
 }
 
 pub static BLOCK: Mutex<Vec<Box<dyn BlockDev>>> = Mutex::new(Vec::new());
+/// How many disks were pulled out since the start ([`BlockDev::gone`]).
+pub static LEFT: core::sync::atomic::AtomicUsize = core::sync::atomic::AtomicUsize::new(0);
 pub static NET: Mutex<Vec<Box<dyn NetDev>>> = Mutex::new(Vec::new());
 
 /// Platzhalter einer Netzkarte, deren Gerät abgezogen wurde: nichts geht mehr rein oder raus. Er

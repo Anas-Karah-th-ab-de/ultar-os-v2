@@ -148,6 +148,12 @@ pub fn live(path: &str) -> Option<Arc<MemObj>> {
     FILES.lock().iter().find(|e| e.path == path).map(|e| e.obj.clone())
 }
 
+/// Whether a file below the directory `at` is mapped.
+pub fn mapped_below(at: &str) -> bool {
+    let below = alloc::format!("{at}/");
+    FILES.lock().iter().any(|e| e.path.starts_with(&below))
+}
+
 /// The path of a file object (`None`: `obj` is a memory object of `memfd_create`, not a file).
 fn path_of(obj: &Arc<MemObj>) -> Option<(String, Option<Arc<OpenFile>>)> {
     FILES.lock().iter().find(|e| Arc::ptr_eq(&e.obj, obj)).map(|e| (e.path.clone(), e.large.clone()))

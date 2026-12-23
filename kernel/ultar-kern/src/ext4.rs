@@ -110,6 +110,8 @@ pub struct Layout {
     pub size: u64,
     /// Runs of blocks, sorted: first block in the file, first block on the disk, number of blocks.
     pub runs: Vec<(u64, u64, u64)>,
+    /// Bytes of a block (1024 to 4096: a page holds whole blocks).
+    pub block: u64,
 }
 
 pub struct Inode {
@@ -332,19 +334,19 @@ impl Ext4 {
     }
 
     /// Where the regular file at `path` lies on the disk, if it has at least `min` bytes and this
-    /// file system has 4 KiB blocks and keeps the file in extents – so that parts of it can be
+    /// file system has blocks of a page at most and keeps the file in extents – so that parts of it can be
     /// read without reading all of it.
     pub fn layout(&self, path: &str, min: u64) -> Option<Layout> {
         let (_, ino) = self.lookup(path)?;
         let regular = ino.mode & 0xf000 == 0x8000;
-        if !regular || ino.size < min || self.bs != 4096 || ino.flags & 0x80000 == 0 || ino.flags & 0x1000_0000 != 0 {
+        if !regular || ino.size < min || self.bs > 4096 || ino.flags & 0x80000 == 0 || ino.flags & 0x1000_0000 != 0 {
             return None;
         }
         let mut found = Vec::new();
         self.extents(&ino.block, &mut found);
         let mut runs: Vec<(u64, u64, u64)> = found.into_iter().filter(|e| !e.3).map(|e| (e.0, e.1, e.2)).collect();
         runs.sort_unstable();
-        Some(Layout { size: ino.size, runs })
+        Some(Layout { size: ino.size, runs, block: self.bs })
     }
 
     pub fn inode(&self, ino: u64) -> Option<Inode> {

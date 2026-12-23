@@ -12,6 +12,7 @@
 //! (`filemap.rs`). Before 23.12.2026 all of these were refused (`ESPIPE`, `EINVAL`, `ENOMEM`).
 
 use super::{Content, OpenFile, Spooled, ENOMEM, ENOSPC, OPEN};
+use crate::fs::piece;
 use crate::proc::FdKind;
 use alloc::string::String;
 use alloc::sync::Arc;
@@ -40,7 +41,7 @@ impl Content {
         let on_disk = (sp.base.min(end).saturating_sub(pos)) as usize;
         if on_disk > 0 {
             let Some(disk) = sp.disk.as_ref() else { return Some(Err(-EIO)) };
-            if !matches!(crate::fs::with_ext4(sp.mount, |x| x.spool_read(disk, pos, &mut out[..on_disk])), Some(Ok(()))) {
+            if !piece::read(sp.mount, disk, pos, &mut out[..on_disk]) {
                 return Some(Err(-EIO));
             }
         }
@@ -66,15 +67,19 @@ fn open_content(path: &str) -> Option<Option<Arc<Mutex<Content>>>> {
     Some(spooled.then_some(found))
 }
 
-/// The existing file at `path` when it lies on a writable ext4, is not covered by the RAM
+/// The existing file at `path` when it lies on a writable ext4 or a removable drive's FAT, is not covered by the RAM
 /// layer and has more than `limit` bytes: opened on its disk (`Err`: it cannot grow piece by
 /// piece – `EFBIG` – or could not be read – `EIO`). `None`: not such a file.
 fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
     if crate::fs::ram_has(path) {
         return None;
     }
-    let (mount, rel) = crate::fs::ext4_target(path)?;
-    let size = crate::fs::with_ext4(mount, |x| x.lookup(&rel).filter(|(_, i)| i.mode & 0xF000 == 0x8000).map(|(_, i)| i.size))??;
+    let (mount, rel) = piece::target(path)?;
+    let on_ext4 = crate::fs::with_ext4(mount, |x| x.lookup(&rel).filter(|(_, i)| i.mode & 0xF000 == 0x8000).map(|(_, i)| i.size));
+    let size = match on_ext4 {
+        Some(size) => size?,
+        None => crate::fs::foreign_file(path)?.2,
+    };
     if size <= limit {
         return None;
     }
@@ -84,17 +89,10 @@ fn existing(path: &str, limit: u64) -> Option<Result<Content, i64>> {
     }
 }
 
-/// The file `rel` on the ext4 mount `mount` opened to grow at its end: its spool and the bytes of
+/// The file `rel` on the mount `mount` opened to grow at its end: its spool and the bytes of
 /// its partly filled last block (`Err`: `EIO` unreadable, `EFBIG` it cannot grow piece by piece).
 fn grow(mount: usize, rel: &str) -> Option<Result<(Spooled, Vec<u8>), i64>> {
-    match crate::fs::with_ext4(mount, |x| x.spool_open(rel).map(|g| (g, x.block_size())))? {
-        Ok((grown, block)) => {
-            let base = grown.size - grown.tail.len() as u64;
-            Some(Ok((Spooled { mount, disk: Some(grown.spool), base, block }, grown.tail)))
-        }
-        Err(e) if e == crate::msg::EXT4_READ => Some(Err(-EIO)),
-        Err(_) => Some(Err(-EFBIG)),
-    }
+    Some(piece::open(mount, rel)?.map(|o| (Spooled { mount, disk: Some(o.piece), base: o.base, block: o.block }, o.tail)))
 }
 
 impl Content {
@@ -112,7 +110,7 @@ impl Content {
         if !self.finish() {
             return Some(false);
         }
-        let Some((_, rel)) = crate::fs::ext4_target(&path) else { return Some(false) };
+        let Some((_, rel)) = piece::target(&path) else { return Some(false) };
         match grow(mount, &rel) {
             Some(Ok((spool, tail))) => {
                 self.spool = Some(spool);
@@ -136,7 +134,7 @@ impl Content {
         let on_disk = (sp.base.saturating_sub(pos) as usize).min(data.len());
         if on_disk > 0 {
             let disk = sp.disk.as_ref().ok_or(-EIO)?;
-            if !matches!(crate::fs::with_ext4(sp.mount, |x| x.spool_overwrite(disk, pos, &data[..on_disk])), Some(Ok(()))) {
+            if !piece::overwrite(sp.mount, disk, pos, &data[..on_disk]) {
                 return Err(-EIO);
             }
         }
@@ -153,8 +151,7 @@ impl Content {
     /// Appends `n` zeros; `ENOSPC` before the first one when the disk has no room for them.
     pub(super) fn append_zeros(&mut self, n: u64) -> Result<(), i64> {
         let mount = self.spool.as_ref().ok_or(-EIO)?.mount;
-        let room = crate::fs::with_ext4(mount, |x| x.space().map(|s| s.0.saturating_mul(s.2))).flatten();
-        if room.is_none_or(|r| r < n) {
+        if piece::room(mount).is_none_or(|r| r < n) {
             return Err(-ENOSPC);
         }
         let zeros = crate::mem::try_vec(ZEROS.min(n as usize)).ok_or(-ENOMEM)?;
@@ -172,7 +169,16 @@ impl Content {
     fn cut(&mut self, len: u64) -> Result<(), i64> {
         // a removed file has no name to be stored under
         let path = self.path.clone().ok_or(-EINVAL)?;
-        let mount = self.spool.as_ref().ok_or(-EIO)?.mount;
+        let sp = self.spool.as_mut().ok_or(-EIO)?;
+        let mount = sp.mount;
+        // on a FAT the pieces are cut as they are
+        if let Some(done) = piece::cut(mount, sp.disk.as_ref().ok_or(-EIO)?, len.min(sp.base)) {
+            let tail = len.saturating_sub(sp.base) as usize;
+            sp.base = sp.base.min(len);
+            self.tail(0)?.truncate(tail);
+            self.dirty = true;
+            return if done { Ok(()) } else { Err(-EIO) };
+        }
         if self.dirty && !self.finish() {
             return Err(-EIO);
         }
@@ -206,7 +212,7 @@ impl OpenFile {
             if len <= limit {
                 return None;
             }
-            let Some((mount, disk, block)) = c.path.as_deref().and_then(crate::fs::spool_begin) else { return Some(Err(-EFBIG)) };
+            let Some((mount, disk, block)) = c.path.as_deref().and_then(piece::begin) else { return Some(Err(-EFBIG)) };
             c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
         }
         let now = c.size();

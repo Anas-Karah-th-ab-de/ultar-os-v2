@@ -821,6 +821,7 @@ fn attach(hc: &mut Hc, lage: Lage, speed: u32) -> core::result::Result<String, S
             let _ = d.config;
             let disk = UsbDisk::new(hc, slot, din, dout, d.iface as u16)?;
             what = format!("Datenträger {} {} MB ({what})", disk.name, disk.sectors * disk.bsize as u64 >> 20);
+            USB_DISKS.lock().push((hc.index, slot, disk.left.clone()));
             BLOCK.lock().push(Box::new(disk));
         }
     }
@@ -939,6 +940,24 @@ struct UsbDisk {
     /// file systems read a stick in 4-KiB pieces, one SCSI command (~3.6 ms on G1) each: ~0.5 MB/s,
     /// the installer session from the stick took minutes to start (G1, 14.12.2026).
     fenster: Vec<(u64, Vec<u8>)>,
+    /// Set when the device left its port ([`disk_left`]); its slot may belong to another device then.
+    left: alloc::sync::Arc<core::sync::atomic::AtomicBool>,
+}
+
+/// The attached USB disks: controller, slot, their `left`.
+type Attached = (usize, u32, alloc::sync::Arc<core::sync::atomic::AtomicBool>);
+static USB_DISKS: Mutex<Vec<Attached>> = Mutex::new(Vec::new());
+
+/// The device in `slot` of controller `hc` left: its disk, if it was one, answers nothing any more.
+fn disk_left(hc: usize, slot: u32) {
+    USB_DISKS.lock().retain(|(h, s, left)| {
+        let it = (*h, *s) == (hc, slot);
+        if it {
+            left.store(true, core::sync::atomic::Ordering::Release);
+            crate::driver::LEFT.fetch_add(1, core::sync::atomic::Ordering::AcqRel);
+        }
+        !it
+    });
 }
 
 /// Sectors of one read-ahead window (32 KiB, one Bulk-Only data phase as before).
@@ -950,7 +969,7 @@ impl UsbDisk {
     fn new(hc: &mut Hc, slot: u32, din: u32, dout: u32, iface: u16) -> core::result::Result<UsbDisk, String> {
         let buf = dma_alloc(hc.dma, 17).ok_or("kein Speicher")?;
         let n = BLOCK.lock().len();
-        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new() };
+        let mut d = UsbDisk { iface, name: format!("usb{n}"), hc: hc.index, slot, din, dout, sectors: 0, bsize: 512, buf, tag: 1, fenster: Vec::new(), left: Default::default() };
         // Gerät bereit? (TEST UNIT READY, ggf. mehrfach)
         for _ in 0..10 {
             if d.scsi_once(hc, &[0u8; 6], 0, false).is_ok() {
@@ -981,7 +1000,7 @@ impl UsbDisk {
         for _ in 0..3 {
             // a stick that was pulled out fails at once: each try cost its time-outs (10 s) under the
             // controller's lock, and the installer never got to say that its medium is gone
-            if hc.gone(self.slot) {
+            if self.gone() || hc.gone(self.slot) {
                 return Err("Gerät abgezogen".into());
             }
             let t0 = crate::arch::uptime_ms();
@@ -1129,6 +1148,9 @@ impl BlockDev for UsbDisk {
         let end = lba + (buf.len() / 512) as u64;
         self.fenster.retain(|(b, _)| *b + FENSTER <= lba || *b >= end);
         Ok(())
+    }
+    fn gone(&self) -> bool {
+        self.left.load(core::sync::atomic::Ordering::Acquire)
     }
     /// SYNCHRONIZE CACHE (10): what the stick holds in its cache goes to its memory (a writable
     /// FAT/exFAT/ext4 of a removable drive, `fs_rw.rs`). A stick that refuses the command (SCSI

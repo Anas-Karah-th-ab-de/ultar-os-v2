@@ -294,6 +294,12 @@ pub fn sys_mount(source: u64, target: u64, fstype: u64, flags: u64, data: u64) -
                 Err(e) => return e,
             }
         }
+        // a drive that was ejected and is still put in (fs_late.rs): `mount none /media/<name>`
+        if flags & (MS_BIND | MS_REMOUNT) == 0 {
+            if let Some(at) = ustr(target).filter(|t| t.starts_with("/media/") && !t.contains("..")) {
+                return crate::fs::mount_again(&at).map_or_else(|e| e, |()| 0);
+            }
+        }
         return 0;
     }
     // a single file may be a mount point too (a bind of a device node, a socket, a file)
@@ -330,6 +336,10 @@ pub fn sys_umount(target: u64, flags: u64) -> i64 {
     if iso.mnt.is_initial() {
         if let Ok(at) = dir_in_ns(&iso, target, flags & UMOUNT_NOFOLLOW == 0) {
             crate::isolation::mount::initial_proc(&at, false);
+            // a drive below /media: ejected (fs_late.rs)
+            if at.starts_with("/media/") {
+                return crate::fs::unmount(&at).map_or_else(|e| e, |()| 0);
+            }
         }
         return 0;
     }

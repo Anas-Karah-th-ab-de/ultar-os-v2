@@ -1,14 +1,15 @@
 //! NTFS partitions (Windows' own), read-only, below `/media`. The reading is the `ultar-ntfs`
 //! crate (the `ntfs` crate behind a small interface, tested on the development machine on a
 //! real volume and on damaged ones); this file gives it the disk and turns its answers into the
-//! kernel's nodes. A file is read whole when it is opened, as the other readers do.
+//! kernel's nodes. A small file is read whole when it is opened, a large one page by page
+//! ([`Ntfs::read_at`], `bigfile.rs`).
 
 use super::fs_exfat::Part;
 use alloc::string::String;
 use alloc::vec::Vec;
 use ultar_ntfs::{Disk, Volume};
 
-/// Largest file opened (the same bound as for ext4).
+/// Largest file read whole (the same bound as for ext4).
 const MAX_FILE: u64 = 1 << 31;
 
 /// A partition and its length.
@@ -49,6 +50,11 @@ impl Ntfs {
         Some(Ntfs { volume, disk, start, bytes, label })
     }
 
+    /// The disk it lies on.
+    pub fn disk(&self) -> usize {
+        self.disk
+    }
+
     fn part(&self) -> Sized {
         Sized(Part { disk: self.disk, start: self.start }, self.bytes)
     }
@@ -64,7 +70,12 @@ impl Ntfs {
         Some(entries.into_iter().map(|e| (e.name, e.dir, e.size)).collect())
     }
 
-    /// The whole file at `rel`.
+    /// Reads the file at `rel` from byte `at` on; the bytes read.
+    pub fn read_at(&self, rel: &str, at: u64, buf: &mut [u8]) -> Option<usize> {
+        self.volume.read(&mut self.part(), rel, at, buf).ok()
+    }
+
+    /// The whole file at `rel` (one from `bigfile::MIN_BYTES` on is opened piece by piece instead).
     pub fn read(&self, rel: &str) -> Option<Vec<u8>> {
         let (dir, size) = self.lookup(rel)?;
         if dir || size > MAX_FILE {

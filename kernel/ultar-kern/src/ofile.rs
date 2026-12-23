@@ -12,6 +12,7 @@
 mod large;
 pub use large::{read_fd, spooled_of};
 
+use crate::fs::piece;
 use crate::proc::{Fd, FdKind};
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
@@ -38,7 +39,7 @@ pub struct Content {
 /// existing large file opened for writing starts like this, with its bytes as the base.
 struct Spooled {
     mount: usize,
-    disk: Option<crate::ext4::Spool>,
+    disk: Option<piece::Piece>,
     /// Bytes on the disk already.
     base: u64,
     block: u64,
@@ -47,7 +48,7 @@ struct Spooled {
 impl Drop for Spooled {
     fn drop(&mut self) {
         if let Some(sp) = self.disk.take() {
-            crate::fs::spool_abort(self.mount, sp);
+            piece::drop_piece(self.mount, sp);
         }
     }
 }
@@ -80,7 +81,7 @@ impl Content {
         if n == 0 {
             return true;
         }
-        if !crate::fs::spool_append(sp.mount, disk, &self.data[..n]) {
+        if !piece::append(sp.mount, disk, &self.data[..n]) {
             return false;
         }
         sp.base += n as u64;
@@ -135,7 +136,7 @@ impl Content {
         // not flushed (no room): the pieces stay in `sp`, whose drop gives their blocks back. Taken out here
         // they were dropped without that – after one large write that did not fit, the room it had taken
         // was gone until the next start (23.12.2026: 510 of 512 MiB)
-        let done = flushed && sp.disk.take().is_some_and(|disk| crate::fs::spool_finish(sp.mount, disk, sp.base));
+        let done = flushed && sp.disk.take().is_some_and(|disk| piece::finish(sp.mount, disk, &path, sp.base));
         if done {
             crate::bigfile::forget(&path);
         }
@@ -218,7 +219,7 @@ impl OpenFile {
             if end <= limit {
                 return None;
             }
-            let (mount, disk, block) = crate::fs::spool_begin(c.path.as_deref()?)?;
+            let (mount, disk, block) = piece::begin(c.path.as_deref()?)?;
             c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
         }
         // a position past the end: zeros up to it
@@ -355,6 +356,12 @@ pub fn renamed(old: &str, new: &str) {
             });
         }
     }
+}
+
+/// Whether a file below the directory `at` is open.
+pub fn open_below(at: &str) -> bool {
+    let below = alloc::format!("{at}/");
+    OPEN.lock().iter().any(|(p, w)| w.strong_count() > 0 && p.starts_with(&below))
 }
 
 /// The directory `old` was moved to `new` with its contents: open files below it store at their
