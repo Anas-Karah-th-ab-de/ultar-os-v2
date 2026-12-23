@@ -19,6 +19,7 @@ disks.confirm.full = محو كامل
 disks.notice.formatting = تجري تهيئة «{name}». سيظهر من جديد عند الانتهاء.
 disks.notice.refused = لا يمكن تهيئة «{name}» الآن (قيد الاستخدام أو ليس قرصًا قابلًا للإزالة).
 disks.notice.ejected = يمكن الآن إخراج «{name}».
+disks.notice.eject_refused = لا يمكن إخراج «{name}» الآن. تلزم المحاولة مجدداً أو إيقاف تشغيل الجهاز قبل فصلها.
 disks.notice.busy = «{name}» ما زال قيد الاستخدام. أغلق ملفاته وحاول من جديد.
 disks.notice.mounted = ضُمّ «{name}» من جديد، ويمكن فتح ملفاته.
 disks.notice.mount_failed = تعذّر ضمّ «{name}» الآن. انزعه ثم أعد توصيله.

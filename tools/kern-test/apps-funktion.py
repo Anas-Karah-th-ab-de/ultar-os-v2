@@ -842,7 +842,7 @@ def drives(m):
     m.pump(3)
     if place in ls(m, "/media"):
         # a kernel that cannot unmount it (before OFFEN-PLAN 9.10d): never "can be pulled out"
-        m.says("dienste-nicht-ausgeworfen", ["still in use"], 20)
+        m.says("dienste-nicht-ausgeworfen", ["cannot be ejected"], 20)
         return "a stick shown; this kernel does not unmount it, and the app says so"
     m.says("dienste-ausgeworfen", ["can be pulled out"], 20)
     m.click_word("dienste-einhaengen", "Mount")
