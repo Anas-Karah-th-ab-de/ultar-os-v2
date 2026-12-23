@@ -91,6 +91,12 @@ impl SystemSource {
         self.read("proc/ultar/rechte")
     }
 
+    /// Whether the running start is on trial (`/proc/ultar/boot_trial`: `bestaetigt` once it is
+    /// confirmed); `None` when the file is missing.
+    pub fn boot_trial(&self) -> Option<String> {
+        self.read("proc/ultar/boot_trial")
+    }
+
     fn has_battery(&self) -> bool {
         let Ok(entries) = fs::read_dir(self.root.join("sys/class/power_supply")) else {
             return false;
