@@ -104,7 +104,7 @@ survives fork + `execve`; the host never got it; `clone(CLONE_NEWNET)`; `CLONE_N
 
 `zellnetz lan` (second start of `zell-netz-e2e.sh`, the machine in `192.168.77.0/24`, a device at
 `192.168.77.100:8080`): behind the wider barrier the device answers, the machine's own address, broadcast,
-multicast, the shared range and `0.0.0.0` are refused; a socket that reached it no longer does once the narrow
+multicast, the shared range and `0.0.0.1` are refused, `0.0.0.0` is the cell's own loopback; a socket that reached it no longer does once the narrow
 barrier is over it, and nothing widens it again; behind the narrow barrier the same device is refused.
 
 Found along the way (a kernel bug older than this stage): a blocking `connect` could wait for good when the

@@ -508,11 +508,14 @@ static void cell_with_lan(void) {
     CHECK(r == EACCES, "the device's own address %s is refused (%s)", own_ip, err(r));
     r = udp_to(own_ip, HOST_UDP);
     CHECK(r == EACCES, "also for a datagram (%s)", err(r));
-    const char *closed[] = {"192.168.77.255", "255.255.255.255", "224.0.0.251", "100.64.0.1", "0.0.0.0"};
+    const char *closed[] = {"192.168.77.255", "255.255.255.255", "224.0.0.251", "100.64.0.1", "0.0.0.1"};
     for (unsigned i = 0; i < sizeof closed / sizeof *closed; i++) {
         r = udp_to(closed[i], 5353);
         CHECK(r == EACCES, "broadcast, multicast, shared range: %s is refused (%s)", closed[i], err(r));
     }
+    // 0.0.0.0 means the own loopback, as on Linux: the cell's – the host's service must not get this one
+    r = udp_to("0.0.0.0", HOST_UDP);
+    CHECK(r == 0 || r == ECONNREFUSED, "0.0.0.0 is the cell's own loopback (%s)", err(r));
     // narrower is possible, wider never: also not for a socket made before
     int s = socket(AF_INET, SOCK_DGRAM, 0);
     struct sockaddr_in a = in4(LAN_IP, 9);
