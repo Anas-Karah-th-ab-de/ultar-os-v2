@@ -6,14 +6,14 @@
 # The e1000 register sequence of `--e1000` with the igb steps (queue 0 enabled, buffer size in SRRCTL), woken
 # by the card's MSI. When the process ends the kernel resets the card and init starts it again.
 #
-# Its own user (869), the one right device_handle, only Intel network cards (8086:ffff = every network
-# controller of the vendor the kernel leaves to user mode); no bus, no folder, no socket.
+# Its own user (869), the one right device_handle, only the cards of its family (8086:fffb = 82576, I350, I210, I211,
+# svcdev/pci/familien.rs) and of these only what the kernel leaves to user mode; no bus, no folder, no socket.
 exec = "/usr/bin/ultar-netztreiber"
 args = ["--igb"]
 user = 869
 # right device_handle: binds one card of its window through /dev/ultar/pci (svcdev/pci.rs)
 rights = ["device_handle"]
-geraete = ["8086:ffff"]
+geraete = ["8086:fffb"]
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
 syscalls = "app"
 restart = "on-failure"

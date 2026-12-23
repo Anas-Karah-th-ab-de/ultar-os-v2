@@ -6,14 +6,14 @@
 # in the card's domain and the card's MSI come through /dev/ultar/pci. When the process ends the
 # kernel resets the card and init starts it again.
 #
-# Its own user (861), the one right device_handle, only Intel network cards (8086:ffff = every
-# network controller of the vendor the kernel leaves to user mode); no bus, no folder, no socket.
+# Its own user (861), the one right device_handle, only the cards of its family (8086:fffc = the 8254x and the e1000e family,
+# svcdev/pci/familien.rs) and of these only what the kernel leaves to user mode; no bus, no folder, no socket.
 exec = "/usr/bin/ultar-netztreiber"
 args = ["--e1000"]
 user = 861
 # right device_handle: binds one card of its window through /dev/ultar/pci (svcdev/pci.rs)
 rights = ["device_handle"]
-geraete = ["8086:ffff"]
+geraete = ["8086:fffc"]
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
 syscalls = "app"
 restart = "on-failure"
