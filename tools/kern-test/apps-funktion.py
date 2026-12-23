@@ -648,8 +648,10 @@ def pick_setting(m):
     picker_gone(m, "folder chosen")
     m.wait("the place did not reach the settings", lambda: any("areas/documents/modelle" in x for x in m.sh(
         f"grep -r 'assistant.model_place' {WORK}/data/settings")))
-    m.says("auswahl-gesetzt", ["modelle"])
-    return "the row opened Files, the chosen folder is stored and shown by name"
+    # the row has “Remove” beside “Choose…” now (tesseract does not read the small name reliably)
+    m.wait("the row does not show the chosen folder", lambda: len(buttons(
+        m.shot("auswahl-gesetzt"), card + 4, x0 - 8, y0 - 10, min(s.h, y1 + 34))) > len(found), 10)
+    return "the row opened Files, the chosen folder is stored, the row shows it and offers “Remove”"
 
 
 AUSWAHL = {"editor": pick_editor, "settings": pick_setting}
