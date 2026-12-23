@@ -60,6 +60,8 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         "join_hidden",
         "saved",
         "set_auto_connect",
+        "rules",
+        "set_rule",
         "try_ipv4",
         "keep_ipv4",
         "revert_ipv4",

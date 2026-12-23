@@ -84,6 +84,7 @@
 //! | `net.wifi` | topic | yes | network service (Wi-Fi connection) |
 //! | `net.networks` / `join` / `disconnect` / `forget` / `known` | calls | – | network service |
 //! | `net.join_hidden` / `saved` / `set_auto_connect` / `try_ipv4` / `keep_ipv4` / `revert_ipv4` | calls | – | network service |
+//! | `net.rules` / `set_rule` | calls | – | network service (a network metered or with a fixed metric) |
 //! | `net.ipv4_trial` | topic | yes | network service (fixed address waiting for "keep") |
 //! | `vpn.state` | topic | yes | VPN service (`ultar-vpnd`) |
 //! | `vpn.import` / `set` / `remove` | calls | – | VPN service |

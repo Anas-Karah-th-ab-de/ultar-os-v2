@@ -2,13 +2,15 @@
 
 use crate::internet::{self, Prober, Target};
 use crate::metric::{self, Candidate, Chooser, Mode};
+use crate::rules::Rules;
 use crate::wired::{self, Fixed};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
-    Internet, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, RevertIpv4,
-    SetAirplane, SetIpv4, SetWifi, TryIpv4, WifiRadio, Wired, SERVICE,
+    Forget, Internet, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, NetworkId,
+    NetworkRule, RevertIpv4, RulesReply, SetAirplane, SetIpv4, SetRule, SetWifi, TryIpv4,
+    WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
 use ultar_hal::HalError;
@@ -70,6 +72,9 @@ pub struct NetService {
     trial: trial::Trials,
     /// The kernel's barrier (`net.firewall`).
     barrier: crate::firewall::Barrier,
+    /// The person's rules for networks (`net.set_rule`).
+    rules: Rules,
+    rules_file: PathBuf,
 }
 
 /// How long a failed internet check counts against an interface before it gets another chance.
@@ -88,6 +93,7 @@ impl NetService {
     pub fn new(root: PathBuf, state_dir: PathBuf) -> Self {
         let state_file = state_dir.join("net");
         let fixed_file = state_dir.join("ipv4");
+        let rules_file = state_dir.join("rules");
         Self {
             interfaces: Interfaces::new(&root),
             barrier: crate::firewall::Barrier::new(&root),
@@ -108,6 +114,8 @@ impl NetService {
             no_internet: Vec::new(),
             started: Instant::now(),
             trial: trial::Trials::default(),
+            rules: store::load(&rules_file).unwrap_or_default(),
+            rules_file,
         }
     }
 
@@ -118,7 +126,11 @@ impl NetService {
             .into_iter()
             .filter_map(|i| {
                 let v = i.ipv4?;
+                let ssid = self.wifi.link.ssid.as_deref();
+                let rule = self.rules.of(&i.name, i.wireless, ssid);
                 Some(Candidate {
+                    metered: rule.is_some_and(|r| r.metered),
+                    fixed: rule.and_then(|r| r.metric),
                     usable: i.up && v.address.is_some() && v.gateway.is_some(),
                     no_internet: self.no_internet.iter().any(|(n, _)| n == &i.name),
                     name: i.name,
@@ -214,6 +226,38 @@ impl NetService {
         }
     }
 
+    /// Whether the network that carries the internet is metered by the person's rule: the chosen
+    /// interface, before a choice the first one that is up.
+    fn metered(&self, list: &[ultar_hal_linux::net::Interface]) -> bool {
+        let chosen = self.chooser.current();
+        list.iter()
+            .find(|i| Some(i.name.as_str()) == chosen)
+            .or_else(|| list.iter().find(|i| i.up))
+            .and_then(|i| {
+                let ssid = self.wifi.link.ssid.as_deref();
+                self.rules.of(&i.name, i.wireless, ssid)
+            })
+            .is_some_and(|r| r.metered)
+    }
+
+    /// Keeps `rule` for its network (`net.set_rule`).
+    pub fn set_rule(&mut self, rule: NetworkRule) -> NetOutcome {
+        let mut rules = self.rules.clone();
+        if !rules.set(rule) || store::save(&self.rules_file, &rules).is_err() {
+            return NetOutcome::Failed;
+        }
+        self.rules = rules;
+        NetOutcome::Done
+    }
+
+    /// A Wi-Fi network is forgotten: its rule too.
+    fn forget_rule(&mut self, ssid: String) {
+        let mut rules = self.rules.clone();
+        if rules.drop_of(&NetworkId::Wifi(ssid)) && store::save(&self.rules_file, &rules).is_ok() {
+            self.rules = rules;
+        }
+    }
+
     /// The state as the kernel shows it now.
     pub fn read(&self) -> NetState {
         let list = self.interfaces.list();
@@ -254,7 +298,7 @@ impl NetService {
             wired,
             airplane: !radios.is_empty() && radios.iter().all(|r| r.soft || r.hard),
             airplane_possible: !radios.is_empty(),
-            metered: false,
+            metered: self.metered(&list),
             networks_supported: self.wifi.present(),
             ethernet,
             wifi_link,
@@ -475,7 +519,23 @@ impl Service for NetService {
                 self.store_fixed(bus);
                 outcome
             }),
-            _ => {
+            m if m == SetRule::METHOD => {
+                request.decode::<SetRule>().map(|c| self.set_rule(c.rule))
+            }
+            m if m == ultar_bus::messages::net::Rules::METHOD => {
+                let _ = request.respond::<ultar_bus::messages::net::Rules>(|_| {
+                    Ok(RulesReply {
+                        rules: self.rules.all(),
+                    })
+                });
+                return;
+            }
+            m => {
+                if m == Forget::METHOD {
+                    if let Ok(f) = request.decode::<Forget>() {
+                        self.forget_rule(f.ssid);
+                    }
+                }
                 crate::calls::wifi_request(self, request, bus);
                 return;
             }
@@ -538,6 +598,34 @@ mod tests {
         put(&root, "sys/class/rfkill/rfkill1/soft", "0");
         put(&root, "dev/rfkill", "");
         root
+    }
+
+    /// `net.set_rule`: the network in use is metered, the choice counts it dearer, both after a
+    /// restart too; a forgotten Wi-Fi network takes its rule along.
+    #[test]
+    fn a_rule_of_the_person_meters_the_network_in_use() {
+        let root = laptop("rule", false);
+        let mut n = NetService::new(root.clone(), root.clone());
+        assert!(!n.read().metered);
+        let rule = |network, metered, metric| NetworkRule {
+            network,
+            metered,
+            metric,
+        };
+        let cable = || NetworkId::Wired("eth0".into());
+        let phone = || NetworkId::Wifi("Telefon".into());
+        assert_eq!(n.set_rule(rule(phone(), true, None)), NetOutcome::Done);
+        assert!(!n.read().metered, "the cable carries the internet");
+        assert_eq!(n.set_rule(rule(cable(), true, Some(7))), NetOutcome::Done);
+        assert!(n.read().metered);
+        assert_eq!(n.set_rule(rule(cable(), true, Some(0))), NetOutcome::Failed);
+        let mut again = NetService::new(root.clone(), root.clone());
+        assert!(again.read().metered, "kept");
+        assert_eq!(again.rules.all().len(), 2);
+        again.forget_rule("Telefon".into());
+        assert_eq!(again.set_rule(rule(cable(), false, None)), NetOutcome::Done);
+        assert!(!again.read().metered && again.rules.all().is_empty());
+        let _ = std::fs::remove_dir_all(&root);
     }
 
     #[test]
