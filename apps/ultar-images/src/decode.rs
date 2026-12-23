@@ -1,11 +1,13 @@
 //! A picture file as pixels. The file is hostile input: its size, the picture's size and the
 //! memory the decoder may take are bounded before anything is decoded, and a damaged file
-//! gives an error, never a panic. Decoders: the `image` crate (PNG, JPEG, GIF – the first
-//! picture of an animation –, WebP, BMP, ICO). A camera's picture is turned upright by the
+//! gives an error, never a panic. Decoders: the `image` crate (PNG, JPEG, GIF, WebP, BMP, ICO);
+//! the pictures of an animation (GIF, WebP, animated PNG) come from [`film`]. A camera's picture is turned upright by the
 //! orientation its EXIF data names (JPEG, PNG `eXIf`, WebP); the file itself is not changed.
 
 use crate::place::ReadError;
 use std::io::{Cursor, Read};
+use std::sync::Arc;
+use std::time::Duration;
 
 /// Largest picture file read.
 pub const MAX_FILE: u64 = 96 << 20;
@@ -91,6 +93,84 @@ pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
     let rgba = decoded.into_rgba8();
     let (width, height) = rgba.dimensions();
     Picture::new(width, height, rgba.into_raw()).ok_or(ReadError::Damaged)
+}
+
+/// Most bytes the pictures of an animation take together (as RGBA); a larger one stands still.
+pub const MAX_FILM: u64 = 128 << 20;
+/// Most pictures of an animation.
+pub const MAX_FRAMES: usize = 2000;
+/// Shortest time a picture of an animation is shown (as the browsers do: a file that names
+/// none, or less than two hundredths, means a tenth of a second).
+const MIN_DELAY: Duration = Duration::from_millis(20);
+const DEFAULT_DELAY: Duration = Duration::from_millis(100);
+
+/// The pictures of an animation and how often it plays.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Film {
+    /// The pictures, each with the time it is shown.
+    pub frames: Vec<(Arc<Picture>, Duration)>,
+    /// Plays so many times (`None`: on and on).
+    pub times: Option<u32>,
+}
+
+/// The animation in a file; `None`: a still picture, a damaged one, or one larger than
+/// [`MAX_FILM`] or [`MAX_FRAMES`] (its first picture is shown then).
+pub fn film(bytes: &[u8]) -> Option<Film> {
+    use image::codecs::{gif::GifDecoder, png::PngDecoder, webp::WebPDecoder};
+    use image::{AnimationDecoder, ImageDecoder, ImageFormat};
+    let mut limits = image::Limits::default();
+    limits.max_image_width = Some(MAX_EDGE);
+    limits.max_image_height = Some(MAX_EDGE);
+    limits.max_alloc = Some(MAX_FILM);
+    let input = Cursor::new(bytes);
+    let (frames, count) = match image::guess_format(bytes).ok()? {
+        ImageFormat::Gif => {
+            let mut d = GifDecoder::new(input).ok()?;
+            d.set_limits(limits).ok()?;
+            let count = d.loop_count();
+            (d.into_frames(), count)
+        }
+        ImageFormat::WebP => {
+            let mut d = WebPDecoder::new(input).ok()?;
+            d.set_limits(limits).ok()?;
+            if !d.has_animation() {
+                return None;
+            }
+            let count = d.loop_count();
+            (d.into_frames(), count)
+        }
+        ImageFormat::Png => {
+            let d = PngDecoder::with_limits(input, limits).ok()?;
+            if !d.is_apng().ok()? {
+                return None;
+            }
+            let d = d.apng().ok()?;
+            let count = d.loop_count();
+            (d.into_frames(), count)
+        }
+        _ => return None,
+    };
+    let mut out = Vec::new();
+    let mut size = 0;
+    for frame in frames {
+        // a file cut in the middle plays what is there
+        let Ok(frame) = frame else { break };
+        let delay = Duration::from(frame.delay());
+        let delay = if delay < MIN_DELAY { DEFAULT_DELAY } else { delay };
+        let rgba = frame.into_buffer();
+        let (width, height) = rgba.dimensions();
+        let picture = Picture::new(width, height, rgba.into_raw())?;
+        size += picture.rgba.len() as u64;
+        if size > MAX_FILM || out.len() >= MAX_FRAMES {
+            return None;
+        }
+        out.push((Arc::new(picture), delay));
+    }
+    let times = match count {
+        image::metadata::LoopCount::Infinite => None,
+        image::metadata::LoopCount::Finite(n) => Some(n.get()),
+    };
+    (out.len() > 1).then_some(Film { frames: out, times })
 }
 
 fn error_of(e: &image::ImageError) -> ReadError {
@@ -226,5 +306,40 @@ mod tests {
             read_file(std::io::repeat(0).take(MAX_FILE + 10)),
             Err(ReadError::TooLarge)
         );
+    }
+
+    fn gif(frames: u8, repeat: image::codecs::gif::Repeat) -> Vec<u8> {
+        let mut out = Vec::new();
+        let mut e = image::codecs::gif::GifEncoder::new(&mut out);
+        e.set_repeat(repeat).unwrap();
+        for i in 0..frames {
+            let px = image::RgbaImage::from_pixel(8, 4, image::Rgba([i * 40, 0, 0, 255]));
+            let delay = image::Delay::from_numer_denom_ms(u32::from(i) * 50, 1);
+            e.encode_frame(image::Frame::from_parts(px, 0, 0, delay))
+                .unwrap();
+        }
+        drop(e);
+        out
+    }
+
+    #[test]
+    fn an_animation_gives_its_pictures_with_their_times() {
+        use image::codecs::gif::Repeat;
+        let f = film(&gif(3, Repeat::Infinite)).unwrap();
+        let times: Vec<_> = f.frames.iter().map(|f| f.1.as_millis()).collect();
+        assert_eq!(times, [100, 50, 100], "no time named: a tenth of a second");
+        assert_eq!(f.times, None);
+        assert!(f.frames[2].0.rgba[0] > f.frames[1].0.rgba[0]);
+        assert_eq!(film(&gif(2, Repeat::Finite(3))).unwrap().times, Some(3));
+        // still pictures are no film; a damaged one neither
+        assert_eq!(film(&gif(1, Repeat::Infinite)), None);
+        assert_eq!(film(&png(4, 4)), None);
+        assert_eq!(film(b"GIF89a"), None);
+        let whole = gif(5, Repeat::Infinite);
+        for cut in 0..whole.len() {
+            if let Some(f) = film(&whole[..cut]) {
+                assert!(f.frames.len() <= 5);
+            }
+        }
     }
 }
