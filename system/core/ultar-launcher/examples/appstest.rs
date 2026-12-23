@@ -28,12 +28,20 @@
 //!
 //! ```text
 //! appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait SECONDS]
+//!          [--konsole] [--wieder]
 //! ```
+//!
+//! `--konsole`: the host drives with commands (`appstest/konsole.rs`,
+//! `tools/kern-test/apps-funktion.sh`); the settings and the task service run too.
+//! `--wieder`: a second start over the same work directory (the machine was restarted): nothing
+//! is installed again.
 //!
 //! `--apps DIR`: `apps.txt` (the ids in order) and `<id>.toml` for each. Runs as root on the
 //! Ultar kernel (`tools/kern-test/apps-e2e.sh`); it writes below `/run/ultar`, so it refuses to
 //! run where a bus already lives there.
 
+#[path = "appstest/konsole.rs"]
+mod konsole;
 #[path = "appstest/widerruf.rs"]
 mod widerruf;
 
@@ -77,6 +85,17 @@ const SERVICES: [(&str, &str, u32); 5] = [
         805,
     ),
 ];
+/// The services only the function test needs (`--konsole`); the task service starts when it is called.
+const MORE_SERVICES: [(&str, &str); 2] = [
+    (
+        "settingsd",
+        include_str!("../../../../rootfs/etc/ultar/services/settingsd.toml"),
+    ),
+    (
+        "taskd",
+        include_str!("../../../../rootfs/etc/ultar/services/taskd.toml"),
+    ),
+];
 /// Configuration files the services read, by their name below `/etc/ultar/`.
 const ETC: [(&str, &str); 3] = [
     (
@@ -105,6 +124,10 @@ struct Run {
     work: PathBuf,
     apps: PathBuf,
     groups: Option<PathBuf>,
+    /// The host drives with commands (`konsole.rs`).
+    console: bool,
+    /// A second start over the same work directory: the apps are installed.
+    again: bool,
 }
 
 impl Run {
@@ -182,6 +205,10 @@ impl Run {
                 }
             }
             std::fs::write(services.join(format!("{name}.toml")), service)
+                .map_err(|e| io(name, e))?;
+        }
+        for (name, text) in MORE_SERVICES.iter().filter(|_| self.console) {
+            std::fs::write(services.join(format!("{name}.toml")), self.moved(text))
                 .map_err(|e| io(name, e))?;
         }
         for (name, text) in ETC {
@@ -503,7 +530,12 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .stdin(Stdio::null())
         .spawn()
         .map_err(|e| format!("init {e}"))?;
-    let host = answers();
+    // the commands and the answers share the one console: only one of them reads it
+    let host = if run.console {
+        std::sync::mpsc::channel().1
+    } else {
+        answers()
+    };
     let options = ClientOptions {
         connect_retry_for: WAIT,
         ..ClientOptions::named("appstest")
@@ -512,6 +544,12 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
         .map_err(|e| format!("bus {e}"))
         .and_then(|admin| {
             wait_running(&admin)?;
+            if run.console {
+                if !run.again {
+                    install_all(run, &admin, &ids)?;
+                }
+                return konsole::run(&admin);
+            }
             let system = install_all(run, &admin, &ids)?;
             let revoked = widerruf::check(run, &admin, &ids[0], &system)
                 .map_err(|e| format!("widerruf {e}"))?;
@@ -543,7 +581,7 @@ fn main() {
     let (Some(bin), Some(work), Some(apps)) = (value("--bin"), value("--work"), value("--apps"))
     else {
         println!(
-            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S]"
+            "APPTEST: FEHLER usage: appstest --bin DIR --work DIR --apps DIR [--group-root DIR] [--answer-wait S] [--konsole] [--wieder]"
         );
         return;
     };
@@ -555,6 +593,8 @@ fn main() {
         work: PathBuf::from(work),
         apps: PathBuf::from(apps),
         groups: value("--group-root").map(PathBuf::from),
+        console: words.iter().any(|w| w == "--konsole"),
+        again: words.iter().any(|w| w == "--wieder"),
     };
     match test(&run, answer_wait) {
         Ok(()) => println!("APPTEST: ALLES OK"),
