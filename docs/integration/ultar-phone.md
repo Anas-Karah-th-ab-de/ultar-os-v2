@@ -1,6 +1,6 @@
 # ultar-phone – the phone app, the call contract, the call screen
 
-Status: 2026-12-13 · modem line ignores released calls until the modem drops them: branch `fix/hw9-befunde` on `main` d31cb1b54 (TELEFON on the Ultar kernel 60/60, before 39/40) · before: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`; vibration: `main` e65fb01f with that branch) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
+Status: 2026-12-23 (the band over the lock screen with the real call service, branch `offen/prod-fremd`, QEMU/KVM) · 2026-12-13 · modem line ignores released calls until the modem drops them: branch `fix/hw9-befunde` on `main` d31cb1b54 (TELEFON on the Ultar kernel 60/60, before 39/40) · before: 2026-12-10 · checked against `main` 66d11fd0 (phone settings and ringtone: `main` bccfa3bb with branch `claude/project-thread-6cyy4s`; vibration: `main` e65fb01f with that branch) · Evidence: Linux (`cargo test -p ultar-phone`, `-p ultar-call`, `-p phone-e2e`, `telefontest` on the host, 2026-12-10); QEMU (`tools/kern-test/telefon-e2e.sh`, `pcm-e2e.sh`, `kamera-e2e.sh`, called from `ci.sh`; last recorded runs 2026-11-24/25); on a device: not run
 
 ## Purpose
 
@@ -215,13 +215,17 @@ the release server's TURN relay); `tools/kern-test/pcm-e2e.sh` (in `ci.sh`: `PCM
 reaches QEMU's speaker, input recorded at the card's pace).
 - `tools/kern-test/telefon-e2e.sh` on the Ultar kernel (QEMU, 2 CPUs, OVMF): `TELEFON: ALLES OK` in 4 of 4
   runs (2026-11-24); it uses a test-double modem and does not show the band above the lock screen.
+- `tools/kern-test/desktop-e2e.sh` (in `ci.sh`): while the session is locked a call comes in at the real
+  `ultar-calld --modem` (stand-in modem `modemdoppel`, commands over the console). The band shows over the lock
+  screen; Decline reaches the modem (`MODEM: frei`), a second call is answered (`MODEM: 1 Active`), and the session
+  is still locked after both (QEMU/KVM, 2026-12-23, `DESKTOP: ALLES OK`).
 - Camera:
 `tools/kern-test/kamera-e2e.sh` (in `ci.sh` without a camera: the node is absent; with
 `KAMERA_USB=046d:08e5` a real camera passed into QEMU). Real run 2026-11-25: Logitech C920 through
 usbipd → WSL → QEMU `usb-host` (`KAMERA_HOSTOPTS=isobufs=32,isobsize=64`): 12 whole pictures in 8 s,
 none broken, no transfer errors; the low rate is the usbip path (whole frames lost on the way), not
 the driver.
-- Not run: on a device; with a real modem; the call band against the real call service.
+- Not run: on a device; with a real modem.
 - 2026-12-10, Linux (`main` 66d11fd0): `cargo test -p ultar-phone` 73 tests green (unit 25, `clicks.rs` 20,
   `contacts.rs` 9, `states.rs` 13, `window_size.rs` 4, `render.rs` 1, `design_conformance.rs` 1); `cargo test -p
   phone-e2e` 3 green (`e2e.rs` incoming → answer → hold → end over a real broker and call service, `window.rs` in a
@@ -248,7 +252,6 @@ the driver.
 
 ## Open
 
-- see OFFEN-PLAN 7.4 – the call screen against the real call service (QEMU or device).
 - see OFFEN-PLAN 1.2b – things to look at on the device.
 - see OFFEN-PLAN 4.18.
 - see OFFEN-PLAN 4.19.
