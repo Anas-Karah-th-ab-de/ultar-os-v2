@@ -246,7 +246,12 @@ fn event_loop(
             wires.send(store.event(ev));
             dirty = true;
         }
-        wires.send(sticks.look(store.area, Instant::now()).into_iter().collect());
+        wires.send(
+            sticks
+                .look(store.area, Instant::now())
+                .into_iter()
+                .collect(),
+        );
         // Automatic app updates (updates.auto_apps), gated on the window and the connection.
         if run_auto_update(store, wires, auto) {
             dirty = true;

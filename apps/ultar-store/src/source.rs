@@ -284,7 +284,11 @@ mod tests {
         std::fs::write(stick.join(CATALOG_FILE), body).unwrap();
         let key = ed25519_dalek::SigningKey::from_bytes(&[4u8; 32]);
         let sig = sign_catalog(body.as_bytes(), &key);
-        std::fs::write(stick.join(format!("{CATALOG_FILE}{CATALOG_SIG_SUFFIX}")), sig).unwrap();
+        std::fs::write(
+            stick.join(format!("{CATALOG_FILE}{CATALOG_SIG_SUFFIX}")),
+            sig,
+        )
+        .unwrap();
         let trusted = media.join("keys");
         std::fs::create_dir_all(&trusted).unwrap();
         std::fs::write(stick.join("tool.uap"), "z").unwrap();

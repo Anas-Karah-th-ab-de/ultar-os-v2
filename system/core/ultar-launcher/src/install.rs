@@ -204,10 +204,9 @@ impl Launcher {
         let programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
         let mut report = crate::progress::Report::new(self, package);
-        let (mut streamed, profile_name) = verify(&config, file, &mut |done, of| {
-            report.checked(done, of)
-        })
-        .map_err(LaunchError::Package)?;
+        let (mut streamed, profile_name) =
+            verify(&config, file, &mut |done, of| report.checked(done, of))
+                .map_err(LaunchError::Package)?;
         mark.go_on()?;
         let signed = streamed.manifest.clone();
         let locale = crate::locale::package_of(&signed.bytes);

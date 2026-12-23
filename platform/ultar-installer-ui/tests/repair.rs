@@ -160,12 +160,18 @@ fn a_medium_older_than_the_confirmed_system_is_refused_before_writing() {
     put_kernel(&tgt, b.first * 512, 9);
     assert!(repair::plan(&src, &disk, None).is_ok());
     put_kernel(&tgt, a.first * 512, 6);
-    assert_eq!(repair::plan(&src, &disk, None), Err(EngineError::Older(5, 6)));
+    assert_eq!(
+        repair::plan(&src, &disk, None),
+        Err(EngineError::Older(5, 6))
+    );
     // no readable slot table: both slots count
     let ctl = part(&tgt, "ULTAR-BOOTCTL").first * 512;
     poke(&tgt, ctl, &[0; 64]);
     poke(&tgt, ctl + 32 * 1024, &[0; 64]);
-    assert_eq!(repair::plan(&src, &disk, None), Err(EngineError::Older(5, 9)));
+    assert_eq!(
+        repair::plan(&src, &disk, None),
+        Err(EngineError::Older(5, 9))
+    );
     std::fs::remove_dir_all(dir).unwrap();
 }
 

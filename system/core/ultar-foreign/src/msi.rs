@@ -97,7 +97,12 @@ fn symbol(cfb: &Cfb<'_>, entries: &[Entry], named: &str) -> Option<Vec<u8>> {
     let own = entries.iter().filter(small).find(|e| e.name == wanted);
     // ("Icon." and the first character of its key share a unit: four letters are two units)
     let table = pack("Icon");
-    let others = || entries.iter().filter(small).filter(|e| e.name.starts_with(&table));
+    let others = || {
+        entries
+            .iter()
+            .filter(small)
+            .filter(|e| e.name.starts_with(&table))
+    };
     own.and_then(of)
         .or_else(|| others().take(MAX_ICONS).find_map(of))
 }

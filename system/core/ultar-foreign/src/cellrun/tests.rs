@@ -14,8 +14,7 @@ fn mount_points_are_open_to_the_cell_whatever_the_umask() {
     let root = std::env::temp_dir().join(format!("ultar-mp-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
     std::fs::create_dir_all(root.join("tmp")).unwrap();
-    std::fs::set_permissions(root.join("tmp"), std::fs::Permissions::from_mode(0o1777))
-        .unwrap();
+    std::fs::set_permissions(root.join("tmp"), std::fs::Permissions::from_mode(0o1777)).unwrap();
     // the service's strict umask
     let old = rustix::process::umask(rustix::fs::Mode::from_raw_mode(0o077));
     let inbox = mount_point(&root, INBOX_IN_CELL);

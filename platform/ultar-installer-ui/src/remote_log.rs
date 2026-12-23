@@ -166,7 +166,10 @@ mod tests {
         write(&["failed: spec: password missing".to_owned()]).unwrap();
         let text = std::fs::read_to_string(&path).unwrap();
         assert_eq!(text.len(), 4096);
-        assert!(text.find("step=1") < text.find("password missing"), "{text}");
+        assert!(
+            text.find("step=1") < text.find("password missing"),
+            "{text}"
+        );
         assert_eq!(text.matches("--- start").count(), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }

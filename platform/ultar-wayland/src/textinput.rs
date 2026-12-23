@@ -10,7 +10,8 @@ use crate::limits::MAX_INPUT_OBJECTS;
 use crate::state::State;
 use ultar_surface::proto::{Request, SurfaceId};
 use wayland_protocols::wp::text_input::zv3::server::{
-    zwp_text_input_manager_v3, zwp_text_input_manager_v3::ZwpTextInputManagerV3,
+    zwp_text_input_manager_v3,
+    zwp_text_input_manager_v3::ZwpTextInputManagerV3,
     zwp_text_input_v3,
     zwp_text_input_v3::{ContentHint, ContentPurpose, ZwpTextInputV3},
 };
@@ -209,7 +210,12 @@ fn tell(state: &mut State) {
 
 /// The keyboard leaves `wl`: its fields are off until the app enables one again.
 pub fn leave(state: &mut State, wl: &WlSurface) {
-    for i in state.texts.list.iter_mut().filter(|i| same_client(&i.res, wl)) {
+    for i in state
+        .texts
+        .list
+        .iter_mut()
+        .filter(|i| same_client(&i.res, wl))
+    {
         i.res.leave(wl);
         i.enabled = false;
     }
@@ -259,10 +265,19 @@ mod tests {
         let none = ContentHint::empty();
         assert_eq!(v(none, ContentPurpose::Normal), kind::TEXT);
         assert_eq!(v(none, ContentPurpose::Password), kind::PASSWORD);
-        assert_eq!(v(ContentHint::HiddenText, ContentPurpose::Normal), kind::PASSWORD);
-        assert_eq!(v(ContentHint::SensitiveData, ContentPurpose::Url), kind::PASSWORD);
+        assert_eq!(
+            v(ContentHint::HiddenText, ContentPurpose::Normal),
+            kind::PASSWORD
+        );
+        assert_eq!(
+            v(ContentHint::SensitiveData, ContentPurpose::Url),
+            kind::PASSWORD
+        );
         assert_eq!(v(ContentHint::HiddenText, ContentPurpose::Pin), kind::PIN);
-        assert_eq!(v(ContentHint::Multiline, ContentPurpose::Normal), kind::MULTILINE);
+        assert_eq!(
+            v(ContentHint::Multiline, ContentPurpose::Normal),
+            kind::MULTILINE
+        );
         assert_eq!(kind_of(WEnum::Unknown(1), WEnum::Unknown(99)), kind::TEXT);
     }
 }

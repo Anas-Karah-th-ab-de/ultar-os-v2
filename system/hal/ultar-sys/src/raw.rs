@@ -11,10 +11,10 @@
 use crate::Errno;
 use std::os::fd::{AsRawFd, BorrowedFd, FromRawFd, OwnedFd};
 
-#[path = "raw_nr.rs"]
-mod nr;
 #[path = "raw_netguard.rs"]
 mod netguard;
+#[path = "raw_nr.rs"]
+mod nr;
 #[path = "raw_ucred.rs"]
 mod ucred;
 pub use netguard::*;

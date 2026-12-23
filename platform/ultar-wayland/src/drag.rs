@@ -237,12 +237,22 @@ fn allowed(state: &State, source: &WlDataSource) -> DndAction {
     if source.version() < 3 {
         return DndAction::Copy;
     }
-    state.drags.allowed.get(&source.id()).copied().unwrap_or(DndAction::empty())
+    state
+        .drags
+        .allowed
+        .get(&source.id())
+        .copied()
+        .unwrap_or(DndAction::empty())
 }
 
 /// A button went up: `true` when it ended the drag.
 pub fn released(state: &mut State, button: u16) -> bool {
-    if state.drags.press.as_ref().is_some_and(|p| p.button == button) {
+    if state
+        .drags
+        .press
+        .as_ref()
+        .is_some_and(|p| p.button == button)
+    {
         state.drags.press = None;
     }
     let Some(mut drag) = state.drags.active.take_if(|d| d.button == button) else {
@@ -293,8 +303,15 @@ pub fn offer(
         }
         return None;
     }
-    let slot = if active { &state.drags.active } else { &state.drags.dropped };
-    let source = slot.as_ref().and_then(|d| d.source.clone()).filter(Resource::is_alive)?;
+    let slot = if active {
+        &state.drags.active
+    } else {
+        &state.drags.dropped
+    };
+    let source = slot
+        .as_ref()
+        .and_then(|d| d.source.clone())
+        .filter(Resource::is_alive)?;
     let types = state.clipboard.sources.get(&source.id());
     let has = |t: &String| types.is_some_and(|l| l.contains(t));
     match request {
@@ -308,12 +325,19 @@ pub fn offer(
         wl_data_offer::Request::Receive { mime_type, fd } if has(&mime_type) => {
             hand_over(&source, mime_type, fd);
         }
-        wl_data_offer::Request::SetActions { dnd_actions, preferred_action } => {
+        wl_data_offer::Request::SetActions {
+            dnd_actions,
+            preferred_action,
+        } => {
             let (WEnum::Value(wanted), WEnum::Value(best)) = (dnd_actions, preferred_action) else {
                 return None;
             };
             let from = allowed(state, &source);
-            let slot = if active { &mut state.drags.active } else { &mut state.drags.dropped };
+            let slot = if active {
+                &mut state.drags.active
+            } else {
+                &mut state.drags.dropped
+            };
             if let Some(d) = slot {
                 d.agree(from, wanted, best);
             }
@@ -329,7 +353,11 @@ fn hand_over(source: &WlDataSource, mime: String, fd: OwnedFd) {
 
 /// An offer is gone: a drop its reader did not finish is over.
 pub fn offer_gone(state: &mut State, offer: &ObjectId) {
-    let of = |d: &mut Drag| d.over.iter().any(|(_, o)| o.as_ref().is_some_and(|o| &o.id() == offer));
+    let of = |d: &mut Drag| {
+        d.over
+            .iter()
+            .any(|(_, o)| o.as_ref().is_some_and(|o| &o.id() == offer))
+    };
     if let Some(d) = state.drags.dropped.take_if(of) {
         // before version 3 there is no `finish`: the end of the offer is the end of the reading
         let old = d.source.as_ref().is_some_and(|s| s.version() < 3);

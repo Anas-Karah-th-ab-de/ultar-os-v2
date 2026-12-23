@@ -13,7 +13,6 @@ use ultar_verity::{kernsig, pe};
 /// Byte 4 of the start-image signature of a slot kernel (`integration/boot-ab.md`, format `UKS2`).
 const ROLE_KERNEL: u8 = 1;
 
-
 /// This machine's floor; `None`: there is none, or it is not known.
 pub fn machine() -> Option<u64> {
     parse(&std::fs::read_to_string(FLOOR).ok()?)

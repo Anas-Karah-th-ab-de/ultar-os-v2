@@ -43,13 +43,8 @@ pub fn largest<'a>(pictures: impl Iterator<Item = &'a [u8]>) -> Option<Vec<u8>> 
         .collect();
     all.sort_by_key(|(side, png, _)| std::cmp::Reverse((*side, *png)));
     // (a damaged one gives way to the next)
-    all.into_iter().find_map(|(_, png, p)| {
-        if png {
-            Some(p.to_vec())
-        } else {
-            bitmap(p)
-        }
-    })
+    all.into_iter()
+        .find_map(|(_, png, p)| if png { Some(p.to_vec()) } else { bitmap(p) })
 }
 
 /// The width of a picture without reading it whole.
@@ -57,9 +52,7 @@ fn side(p: &[u8]) -> Option<usize> {
     if p.starts_with(PNG) {
         let s = p.get(16..20);
         // a PNG too short to say so is still the program's: the smallest
-        return Some(s.map_or(0, |s| {
-            u32::from_be_bytes([s[0], s[1], s[2], s[3]]) as usize
-        }));
+        return Some(s.map_or(0, |s| u32::from_be_bytes([s[0], s[1], s[2], s[3]]) as usize));
     }
     let width = le32(p, 4)?;
     (le32(p, 0)? >= 40 && (1..=MAX_SIDE).contains(&width)).then_some(width)

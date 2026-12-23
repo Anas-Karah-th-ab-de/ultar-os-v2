@@ -36,7 +36,15 @@ fn is_version(apt: &Apt, package: &str, want: Option<&str>) -> Result<(), String
 /// `foreign-e2e.sh`), and that the packages' scripts had no network.
 pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report) {
     let list = "/etc/apt/sources.list.d/ultar-probe.list";
-    let shell = |script: &str| cell(helper, Mode::Install, area, None, &["/bin/sh", "-c", script]);
+    let shell = |script: &str| {
+        cell(
+            helper,
+            Mode::Install,
+            area,
+            None,
+            &["/bin/sh", "-c", script],
+        )
+    };
     if let Err(e) = shell(&only_the_probe(base, list)) {
         report.line("sources-list", Err(e));
         return;
@@ -82,12 +90,13 @@ pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report
         .and_then(|_| version("probe-eins", Some("2.0")));
     report.line("sources-update-of-the-area", update);
     // an address the archive does not answer at: an error, and nothing changes
-    let dead = shell(&format!("echo 'deb [trusted=yes] {base}/weg ./' > {list}")).and_then(|_| {
-        match apt.with_sources(&UPGRADE, true, &quiet) {
+    let dead =
+        shell(&format!("echo 'deb [trusted=yes] {base}/weg ./' > {list}")).and_then(|_| match apt
+            .with_sources(&UPGRADE, true, &quiet)
+        {
             Err(Failure::Network) => version("probe-eins", Some("2.0")),
             other => Err(format!("{other:?}")),
-        }
-    });
+        });
     report.line("sources-gone-is-an-error", dead);
     let _ = shell(&own_sources_back(list));
 }

@@ -46,7 +46,9 @@ impl VolumeService {
                     internal: false,
                     kind: m.kind,
                 };
-                self.ejected.kernel.insert(name.to_owned(), Taken { owner, shown });
+                self.ejected
+                    .kernel
+                    .insert(name.to_owned(), Taken { owner, shown });
                 EjectOutcome::Done
             }
             Err(HalError::Busy) => EjectOutcome::Busy,
@@ -58,7 +60,8 @@ impl VolumeService {
     /// `volumes.mount` for a drive of the kernel's; `None`: the id is none of those.
     pub(crate) fn mount_kernel(&mut self, id: &str) -> Option<MountOutcome> {
         let name = id.strip_prefix(KERN)?;
-        let mine = self.ejected.kernel.get(name).map(|t| Some(&t.owner)) == Some(self.user.as_ref());
+        let mine =
+            self.ejected.kernel.get(name).map(|t| Some(&t.owner)) == Some(self.user.as_ref());
         if !mine {
             return Some(MountOutcome::Unknown);
         }
@@ -79,7 +82,11 @@ impl VolumeService {
     /// The kernel's drives the person in front ejected.
     pub(crate) fn taken_drives(&self) -> impl Iterator<Item = Ejected> + '_ {
         let mine = |t: &&Taken| Some(&t.owner) == self.user.as_ref();
-        self.ejected.kernel.values().filter(mine).map(|t| t.shown.clone())
+        self.ejected
+            .kernel
+            .values()
+            .filter(mine)
+            .map(|t| t.shown.clone())
     }
 
     /// Drives that are mounted again without this service, or were pulled out, are no longer
@@ -106,7 +113,11 @@ mod tests {
         std::fs::write(root.join("proc/mounts"), table).unwrap();
         let mut s = VolumeService::new(root.clone(), "/run/ultar/media".into());
         assert_eq!(s.eject_kernel("sdz1"), None, "not the kernel's");
-        assert_eq!(s.eject_kernel("kern:usb0-0"), Some(EjectOutcome::Unknown), "nobody");
+        assert_eq!(
+            s.eject_kernel("kern:usb0-0"),
+            Some(EjectOutcome::Unknown),
+            "nobody"
+        );
         s.user = Some("amal".into());
         for id in ["kern:nvme0-2048", "kern:usb9-0", "kern:../usb0-0", "kern:"] {
             assert_eq!(s.eject_kernel(id), Some(EjectOutcome::Unknown), "{id}");
@@ -150,7 +161,9 @@ mod tests {
             internal: false,
             kind: DriveKind::Usb,
         };
-        s.ejected.kernel.insert("usb0-0".into(), Taken { owner, shown });
+        s.ejected
+            .kernel
+            .insert("usb0-0".into(), Taken { owner, shown });
         s.look_at_taken(&["usb0-0".to_owned()]);
         assert!(s.state().ejected.is_empty(), "mounted again");
         std::fs::remove_dir_all(&root).unwrap();

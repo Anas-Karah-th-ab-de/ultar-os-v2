@@ -41,7 +41,9 @@ impl Held {
             KEY_RIGHTCTRL => self.ctrl[1] = down,
             KEY_LEFTALT => self.alt[0] = down,
             KEY_RIGHTALT => self.alt[1] = down,
-            KEY_DELETE => return value == 1 && self.ctrl.contains(&true) && self.alt.contains(&true),
+            KEY_DELETE => {
+                return value == 1 && self.ctrl.contains(&true) && self.alt.contains(&true)
+            }
             _ => {}
         }
         false
@@ -71,10 +73,8 @@ pub fn start() {
             watch();
             crate::log("Ctrl+Alt+Del: restart");
             // as from outside: the service manager ends every service in order, then the machine restarts
-            let _ = nix::sys::signal::kill(
-                nix::unistd::Pid::this(),
-                nix::sys::signal::Signal::SIGINT,
-            );
+            let _ =
+                nix::sys::signal::kill(nix::unistd::Pid::this(), nix::sys::signal::Signal::SIGINT);
             // the service manager itself stopped (its panic hook only waits): the machine restarts all the same
             std::thread::sleep(ORDERED);
             crate::log("Ctrl+Alt+Del: no ordered end, restart now");

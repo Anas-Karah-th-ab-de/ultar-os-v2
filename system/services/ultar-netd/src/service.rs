@@ -537,9 +537,7 @@ impl Service for NetService {
                 self.store_fixed(bus);
                 outcome
             }),
-            m if m == SetRule::METHOD => {
-                request.decode::<SetRule>().map(|c| self.set_rule(c.rule))
-            }
+            m if m == SetRule::METHOD => request.decode::<SetRule>().map(|c| self.set_rule(c.rule)),
             _ => return self.other_request(request, bus),
         };
         match result {

@@ -9,8 +9,8 @@ use crate::layout::{size_of, Layout};
 use crate::state::{AppRecord, State};
 use std::path::PathBuf;
 use ultar_bus::messages::foreign::{
-    Cameras, Changed, Choices, Failure, Inspect, InspectReply, Install, InstallFrom, InstallOutcome,
-    InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
+    Cameras, Changed, Choices, Failure, Inspect, InspectReply, Install, InstallFrom,
+    InstallOutcome, InstallReply, List, Microphones, Outcome, OutcomeReply, Remove, RuntimeState,
     RuntimeStateReply, RuntimeUpdate, SetChoices, Source, Step, SERVICE,
 };
 use ultar_bus::{Call, Client, ErrorCode, IncomingRequest};

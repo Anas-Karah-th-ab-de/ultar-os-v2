@@ -60,7 +60,11 @@ fn the_on_screen_keyboard_types_into_the_field_of_the_app() {
     let kind = [Arg::U(0), Arg::U(EMAIL.0)];
     app.wl.send(input, CONTENT_TYPE, &kind);
     assert!(app.roundtrip(&mut h));
-    assert_ne!(told(&mut h, &mut osk).map(|t| t.0), Some(true), "before commit");
+    assert_ne!(
+        told(&mut h, &mut osk).map(|t| t.0),
+        Some(true),
+        "before commit"
+    );
     app.wl.send(input, COMMIT, &[]);
     assert!(app.roundtrip(&mut h));
     assert_eq!(told(&mut h, &mut osk), Some((true, EMAIL.1)));
@@ -77,7 +81,10 @@ fn the_on_screen_keyboard_types_into_the_field_of_the_app() {
     let done = app.wl.take(input, DONE);
     assert_eq!(Args::of(&done[0]).u(), 1, "the app's commits");
     let keyboard = app.keyboard;
-    assert!(app.until(&mut h, T, |w| w.has(keyboard, 3)), "Enter is a key");
+    assert!(
+        app.until(&mut h, T, |w| w.has(keyboard, 3)),
+        "Enter is a key"
+    );
 
     // a hidden field is a password, whatever purpose it names
     let kind = [Arg::U(HIDDEN.0), Arg::U(EMAIL.0)];

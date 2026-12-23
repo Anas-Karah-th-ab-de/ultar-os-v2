@@ -143,7 +143,9 @@ fn a_tab_is_dragged_within_the_window() {
     assert!(l.has(source, DROPPED) && !l.has(source, CANCELLED));
     let (r, w) = rustix::pipe::pipe().unwrap();
     let args = [Arg::S(TAB)];
-    l.app.wl.send_fd(offer, op::OFFER_RECEIVE, &args, Some(w.as_fd()));
+    l.app
+        .wl
+        .send_fd(offer, op::OFFER_RECEIVE, &args, Some(w.as_fd()));
     drop(w);
     l.wait(source, SEND);
     let send = l.app.wl.take(source, SEND);

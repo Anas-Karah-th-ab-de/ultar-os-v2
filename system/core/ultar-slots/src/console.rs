@@ -34,12 +34,17 @@ mod tests {
         assert_eq!(plain.lines().filter(|l| !l.is_empty()).count(), 2);
         assert!(plain.contains("starts in 3 s") && plain.ends_with("in 3 s.\n"));
         // one line for all languages (`msg/seal.rs`, `msg/anker.rs`): never left out
-        for only in ["\r\nUltar – PIN: ", "Ultar: kein TPM – Schlüssel nicht versiegelt / no TPM – key not sealed\r\n"] {
+        for only in [
+            "\r\nUltar – PIN: ",
+            "Ultar: kein TPM – Schlüssel nicht versiegelt / no TPM – key not sealed\r\n",
+        ] {
             let mut out = String::new();
             drawable(only, &|_| false, &mut |l| out.push_str(l));
             assert_eq!(out, only);
         }
         // only lines with letters beyond ASCII are asked about
-        drawable("PIN: ", &|_| panic!("asked"), &mut |l| assert_eq!(l, "PIN: "));
+        drawable("PIN: ", &|_| panic!("asked"), &mut |l| {
+            assert_eq!(l, "PIN: ")
+        });
     }
 }

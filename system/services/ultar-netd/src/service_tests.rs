@@ -64,11 +64,7 @@ fn state_and_switches() {
     let mut n = NetService::new(root.clone(), root.clone());
     let s = n.read();
     assert!(
-        s.wifi_present
-            && s.wifi_on
-            && !s.airplane
-            && s.airplane_possible
-            && !s.networks_supported,
+        s.wifi_present && s.wifi_on && !s.airplane && s.airplane_possible && !s.networks_supported,
         "no Wi-Fi worker in a unit test: networks not supported"
     );
     assert_eq!(

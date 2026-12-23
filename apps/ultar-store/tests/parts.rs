@@ -181,5 +181,9 @@ fn a_refused_update_is_said_on_the_updates_page() {
         result: Err(StoreError::from(BackendError::PackageRefused)),
     });
     assert_eq!(s.store.area, Area::Updates);
-    assert!(shows(&mut s, "The package was refused"), "{:?}", s.a11y_texts());
+    assert!(
+        shows(&mut s, "The package was refused"),
+        "{:?}",
+        s.a11y_texts()
+    );
 }

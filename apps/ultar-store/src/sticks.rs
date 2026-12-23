@@ -37,7 +37,10 @@ impl Sticks {
             self.last = None;
             return None;
         }
-        if self.last.is_some_and(|last| now.duration_since(last) < EVERY) {
+        if self
+            .last
+            .is_some_and(|last| now.duration_since(last) < EVERY)
+        {
             return None;
         }
         self.last = Some(now);
@@ -90,7 +93,11 @@ mod tests {
         assert_eq!(look(Area::Discover), None);
         assert_eq!(look(Area::OfflineSources), None, "opening asks by itself");
         std::fs::remove_dir_all(&dir).unwrap();
-        assert_eq!(look(Area::OfflineSources), None, "an unreadable folder is an empty one");
+        assert_eq!(
+            look(Area::OfflineSources),
+            None,
+            "an unreadable folder is an empty one"
+        );
     }
 
     #[test]

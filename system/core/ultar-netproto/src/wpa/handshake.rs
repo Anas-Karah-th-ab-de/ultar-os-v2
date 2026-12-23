@@ -240,9 +240,7 @@ impl Supplicant {
         // fits the message 3 that follows
         let begun = self.renewal.as_ref().filter(|r| r.anonce == f.nonce);
         let snonce = begun.map_or(snonce, |r| *r.snonce);
-        let ptk = Ptk::derive_for(
-            self.mgmt, &self.pmk, &self.aa, &self.spa, &f.nonce, &snonce,
-        );
+        let ptk = Ptk::derive_for(self.mgmt, &self.pmk, &self.aa, &self.spa, &f.nonce, &snonce);
         let reply = KeyFrame {
             version: f.version,
             info: info::MIC | info::PAIRWISE | (f.info & info::SECURE) | self.version(),

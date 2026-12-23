@@ -442,7 +442,11 @@ fn from_spec(
     }
     hear(format!(
         "device chip (TPM): {}",
-        if ultar_hal_system::crypt::has_tpm() { "yes" } else { "no" }
+        if ultar_hal_system::crypt::has_tpm() {
+            "yes"
+        } else {
+            "no"
+        }
     ));
     let parts = headless::install(&spec, source.to_owned(), disks, hear)?;
     Ok(format!(
