@@ -92,7 +92,7 @@ stand_in = None
 def shot_stand_in(name):
     base, width, height, line = stand_in
     raw = f"{prefix}-{name}.raw"
-    monitor(f"pmemsave {base:#x} {line * height} {raw}")
+    monitor(f"pmemsave {base:#x} {line * height} \"{raw}\"")
     time.sleep(2)
     data = open(raw, "rb").read() if os.path.exists(raw) else b""
     if len(data) < line * height:
