@@ -8,6 +8,7 @@ use crate::launcher::{lock, Launcher};
 use crate::rightsfile::bus_identity;
 use std::sync::Mutex;
 use ultar_bus::messages::filepick::{split_asker, split_request, with_asker};
+use ultar_bus::messages::launcher::Role;
 
 /// Name of the pickers file, beside the compositor's rights file.
 pub const PICKERS_FILE: &str = "app-pickers.toml";
@@ -42,6 +43,25 @@ impl Launcher {
         let mut apps = core.store.state.apps().filter(|(_, e)| e.installed);
         apps.find(|(id, _)| bus_identity(id.as_str()) == caller)
             .map(|(id, e)| (id.to_string(), e.uid))
+    }
+
+    /// Whether the app `caller` may ask the person for a file (`launcher.pick`): its signed
+    /// manifest declares the call and it has a window running – no app in the background puts
+    /// a choice on the screen. The bus policy says besides which apps reach the call at all.
+    pub(crate) fn may_pick(&self, caller: &str) -> bool {
+        let Some((id, _)) = self.app_of(caller) else {
+            return false;
+        };
+        let Ok(id) = crate::launcher::app_id(&id) else {
+            return false;
+        };
+        let core = lock(&self.core);
+        let declared = core
+            .manifest(&id)
+            .is_ok_and(|m| (m.bus.iter()).any(|c| c == "launcher.pick" || c == "launcher.*"));
+        let window = (core.instances.iter())
+            .any(|((app, role), i)| *app == id && *role == Role::Ui && i.state.is_active());
+        declared && window
     }
 
     /// `uri` starts Files (`files`) for `caller`: a request to choose a file or folder is

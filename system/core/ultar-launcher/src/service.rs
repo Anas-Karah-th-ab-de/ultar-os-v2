@@ -386,6 +386,11 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
         | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
             let caller = request.caller().to_owned();
+            if method == "pick" && !launcher.may_pick(&caller) {
+                launcher.refused(&caller);
+                let _ = request.fail(ErrorCode::PermissionDenied);
+                return;
+            }
             return launcher
                 .handover
                 .answer(request, &|uri| start_picker(launcher, &caller, uri));

@@ -438,7 +438,8 @@ def pickers(m):
 
 
 def picker(m, name, words):
-    m.says(name, words, 20)
+    # the compositor's own header: the window is the system's choice for the app that asked (9.2b)
+    m.says(name, ["Ultar asks", *words], 20)
     m.pump(0.5)
 
 
@@ -476,6 +477,11 @@ def pick_editor(m):
     picker(m, "auswahl-abbruch", ["Choose a file in"])
     if not pickers(m):
         raise Fehler("the window is no picker of its own")
+    # the editor waits behind it: what is typed does not reach its document
+    m.type("xq")
+    m.click_word("auswahl-gesperrt", "Open")
+    if len(pickers(m)) != 1:
+        raise Fehler("a click into the waiting app asked again")
     press(m, "auswahl-abbruch", "Cancel")
     picker_gone(m, "cancelled")
     # opened to edit: the chosen file itself, saved whole through the launcher
