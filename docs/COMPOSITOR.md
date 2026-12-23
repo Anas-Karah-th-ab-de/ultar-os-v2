@@ -1,6 +1,6 @@
 # Ultar compositor – design (P5 core)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
+Status: 2026-12-23 (clipboard rule of the shell, §8) / 2026-12-05 · checked against `main` 4eee87dd · Kind: rule · In force: yes
 
 Implemented as `platform/ultar-compositor` (service + library), `platform/ultar-surface`
 (client library, protocol, `ultar-ui` bridge) and `system/hal/ultar-hal-gfx` (display, input,

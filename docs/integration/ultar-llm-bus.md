@@ -1,6 +1,6 @@
 # ultar-llm-bus – das Sprachmodell am Systembus
 
-Stand: 23.12.2026 (Gründe statt Schweigen, `llm.cancel`, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 · geprüft gegen `main` 93c369e (Antwort Stück für Stück, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
+Stand: 23.12.2026 (Abbruch beim Einlesen auch im Rechenkern `infer`, Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d) / 23.12.2026 (Gründe statt Schweigen, `llm.cancel`, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 · geprüft gegen `main` 93c369e (Antwort Stück für Stück, Zweig `offen/fn5-helfer`, Linux 21.12.2026); davor 13.12.2026 `main` 66d11fd0 (Wartezeit je Token und 32 KiB: Zweig `claude/project-thread-3zg0mr` auf `main` 2c01804, Linux 13.12.2026) · Beleg: Linux (10.12.2026: 10 Unit-Tests und 5 Tests als echter Prozess am Testbus gegen einen Ersatz des Modell-Dienstes grün); gegen den echten Modell-Dienst und am Gerät nicht gelaufen
 
 ## Zweck
 

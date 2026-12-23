@@ -1,6 +1,6 @@
 # Kamera-App (`apps/ultar-camera`)
 
-Stand: 22.12.2026 (Ton im Video: Schreiber aus `offen/fn4-treiber` und Systemfrage aus `offen/ent1-entscheidungen` zusammengeführt, Linux) / 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux; Tafeln CameraMic/CompactCameraMic, Medien-App spielt den Ton, Zurücknehmen in den Einstellungen) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
+Stand: 23.12.2026 („Immer“ zurücknehmen, 7.10a; Durchsatz gemessen, 7.10b; Zweig `offen/prod-hlf2` auf `main`-Schnitt 5b958fc7d, Linux) / 22.12.2026 (Ton im Video: Schreiber aus `offen/fn4-treiber` und Systemfrage aus `offen/ent1-entscheidungen` zusammengeführt, Linux) / 21.12.2026 (Ton im Video nach Ja im Systemdialog, 4.1c, Zweig `offen/ent1-entscheidungen`; Linux; Tafeln CameraMic/CompactCameraMic, Medien-App spielt den Ton, Zurücknehmen in den Einstellungen) / 17.12.2026 (Livebild am Gerät, Zweig `fix/auto-login-wait`) / 11.12.2026 · geprüft gegen `main` 5f70e717 (Kopplungscode des Verbunds; der Rest gegen 1b79a82d) · Beleg: Gerät (02.12.2026, server3 mit Logitech C920: Kern-Knoten und Start der App; die Oberfläche am Bildschirm hat noch niemand angesehen); Linux (05.12.2026: Weg über `ultar-camerad` mit Nachfrage; 10.12.2026: `cargo test -p ultar-camera`, 35 Tests mit Galerie, Zweig `claude/project-thread-6cyy4s` nach Merge von `main` bccfa3bb; 11.12.2026: 37 Tests mit dem Kopplungscode)
 
 ## Zweck
 
@@ -101,7 +101,7 @@ Bekannte Grenzen:
   bleiben in „Bilder“ und „Medien“ – die Kamera bekommt dafür keine weiteren Rechte, nur `launcher.start`.
 * Bildstrom: `ultar-camerad` liest jedes Bild einmal vom Kern-Knoten und reicht dasselbe JPEG an alle Leser gleicher
   Größe weiter (Kamera-App, Videoanruf, Android-Apps); je Leser wird das komprimierte JPEG in den Stromsockel kopiert
-  (bei 720p grob 1 MB/s je Leser) – kein geteilter Speicher und keine Deskriptor-Weitergabe. Für JPEG genügt das;
+  (bei 720p grob 1 MB/s je Leser; gemessen 23.12.2026, Linux, `ultar-camerad` `tests/throughput.rs`: 30 Bilder/s ohne Verlust, Verzögerung im Median 0,12 ms, ungebremst 191 Bilder/s und 35 MB/s) – kein geteilter Speicher und keine Deskriptor-Weitergabe. Für JPEG genügt das;
   für Rohbilder (YUV) wäre ein Ring in geteiltem Speicher (`memfd` über `SCM_RIGHTS`) nötig (OFFEN-PLAN 7.10b).
 
 ### Ton im Video (4.1c, 21.12.2026)
