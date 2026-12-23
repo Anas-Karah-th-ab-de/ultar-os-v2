@@ -391,14 +391,19 @@ def manual(m):
 
 
 # Apps whose work needs a service or a device this image does not have: they must say so and stay usable.
-# (the Store has no --lang in its manifest and speaks Arabic here: "try again")
+# (the Store has no --lang in its manifest: it speaks the system's language, set to English for it; with the
+# publisher's key of the part laden in the image and no stick its page says that it has no catalogue yet)
 WITHOUT = {"disks": ["No drive service"], "camera": ["No camera"], "remote": ["No device to look at"],
-           "phone": ["Sign in"], "store": ["المحاولة"]}
+           "phone": ["Sign in"], "store": ["No apps from this source yet"]}
 
 
 def without(m, app):
+    if app == "store":
+        m.must("setze region.language en")
     m.start(app)
     m.says("ohne-" + app, WITHOUT[app], 20)
+    if app == "store":
+        m.must("setze region.language ar")
     return f"without its service or device it says “{WITHOUT[app][0]}”"
 
 

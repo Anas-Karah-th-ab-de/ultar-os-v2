@@ -207,6 +207,13 @@ static void heap_below_2g(void) {
         else ((char *)at[i])[0] = (char)(i + 1), ((char *)at[i])[want[i] - 1] = (char)(i + 7);
     }
     for (int i = 0; i < 3 && fits; i++) fits = ((char *)at[i])[0] == i + 1 && ((char *)at[i])[want[i] - 1] == i + 7;
+    if (!fits) {
+        printf("       placed at %p %p %p\n", at[0], at[1], at[2]);
+        FILE *maps = fopen("/proc/self/maps", "r");
+        char line[256];
+        while (maps && fgets(line, sizeof line, maps)) printf("       %s", line);
+        if (maps) fclose(maps);
+    }
     for (int i = 0; i < 3; i++)
         if (at[i] != MAP_FAILED) munmap(at[i], want[i]);
     char what[120];
