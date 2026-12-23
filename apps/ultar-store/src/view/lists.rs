@@ -186,6 +186,14 @@ pub(crate) fn updates_page(
         body,
         Text::new(Label::key("store.updates.keep-data")).color(ColorRole::TextMuted),
     )?;
+    // (an update started here that failed: until 23.12.2026 only the app's own page said so)
+    let failed = |a: &&crate::catalog::CatalogApp| super::app_page::failed_reason(store, &a.id);
+    if let Some(reason) = updates.iter().find_map(failed) {
+        ui.add(
+            body,
+            Text::new(Label::key(reason)).color(ColorRole::Danger),
+        )?;
+    }
     let list = ui.add_sized(
         body,
         List::new().name(Label::key("store.updates.apps")),

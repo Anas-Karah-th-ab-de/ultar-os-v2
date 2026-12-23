@@ -1007,13 +1007,21 @@ def stick(m, name, page_open=False):
     m.pump(12)  # the page lists what the kernel mounted; the newest stick stands last
     m.scroll(10)
     m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 60)
+    use_source(m)
+
+
+def use_source(m, before_last=0):
+    """The last source of the open page is taken, or the one so many before it."""
     _, png = m.picture("laden-nimm")
     w, h = m.size
-    rows = ((0, y, w, min(h, y + 90)) for y in range(h - 90, 0, -30))
-    at = next((x for x in (screen_text.find(png, "Use this source", b) for b in rows) if x), None)
-    if at is None:
-        raise Fehler("no source to use")
-    m.click(*at)
+    found = []
+    for y in range(h - 90, 0, -30):
+        at = screen_text.find(png, "Use this source", (0, y, w, min(h, y + 90)))
+        if at and all(abs(at[1] - o[1]) > 20 for o in found):
+            found.append(at)
+    if len(found) <= before_last:
+        raise Fehler(f"no source to use: {found}")
+    m.click(*found[before_last])
 
 
 def version(m):
@@ -1097,6 +1105,11 @@ def shop_refused(m):
 
 
 def shop_remove(m):
+    # with a waiting update the app's page offers only that: back to the source without one
+    m.click_text("laden-bereich", "Offline sources")
+    m.pump(12)
+    m.scroll(10)
+    use_source(m, 1)
     page(m, "Open")
     m.click_danger("laden-entfernen")
     m.says("laden-entfernen-frage", ["keep"], 60)

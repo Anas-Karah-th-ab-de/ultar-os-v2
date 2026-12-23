@@ -176,6 +176,7 @@ Behaviour notes:
   signature was checked against the device's keys (`find_sources`); otherwise "Signature check failed" with the reason
   and no button. Before, every folder with a `.sig` file was called trusted (nothing untrusted was ever loaded).
   The open page looks every 2 s whether a drive came or went (`src/sticks.rs`, since 2026-12-23).
+- **A failed update** started on the updates page is said there too (since 2026-12-23; before, only on the app's page).
 - **`store.offline`** opens Offline sources; `store.source.use` switches the
   active signed catalogue (USB stick / folder).
 

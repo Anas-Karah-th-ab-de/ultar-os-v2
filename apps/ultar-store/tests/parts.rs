@@ -8,7 +8,8 @@ mod common;
 use common::{no_space_store, Scene};
 use ultar_store::action::{StoreAction, StoreEvent};
 use ultar_store::component::OpPhase;
-use ultar_store::state::{Area, FreeEntry, OpState};
+use ultar_store::error::{BackendError, StoreError};
+use ultar_store::state::{Area, FreeEntry, InstalledApp, OpState};
 use ultar_ui::Lang;
 
 /// The two labels per language, as they read at 37 percent.
@@ -154,4 +155,30 @@ fn a_card_keeps_room_for_the_name_in_a_narrower_window() {
         assert_eq!(row.count(), in_a_row, "{width}");
         assert!(first.w >= 190.0, "{width}: {}", first.w);
     }
+}
+
+/// An update started on the updates page that the launcher refuses is said there, not only on the
+/// app's own page.
+#[test]
+fn a_refused_update_is_said_on_the_updates_page() {
+    let mut s = Scene::ready(Lang::En, common::dark(), true);
+    let mut installed = s.store.installed.clone();
+    installed.retain(|a| a.id != "media");
+    installed.push(InstalledApp {
+        id: "media".into(),
+        version: "0.0.1".into(),
+        size: None,
+        last_used_ms: None,
+    });
+    let _ = s.answer(StoreEvent::Installed(installed));
+    s.store.act(StoreAction::Area(Area::Updates));
+    s.rebuild();
+    assert!(!shows(&mut s, "The package was refused"));
+    let _ = s.click(&StoreAction::Install("media".into()));
+    let _ = s.answer(StoreEvent::OperationDone {
+        app: "media".into(),
+        result: Err(StoreError::from(BackendError::PackageRefused)),
+    });
+    assert_eq!(s.store.area, Area::Updates);
+    assert!(shows(&mut s, "The package was refused"), "{:?}", s.a11y_texts());
 }
