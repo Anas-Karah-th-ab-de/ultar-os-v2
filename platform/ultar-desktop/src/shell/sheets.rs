@@ -70,10 +70,12 @@ fn bluetooth(s: &Shell, target: &Target, kind: &ActionKind) -> Outcome {
     let call = match (target, kind) {
         (Target::BtScan, ActionKind::Toggled(on)) => Some(Call::BtScan(*on)),
         (Target::BtDevice(id), ActionKind::Activated) => {
-            s.d.svc.bt_device(id).map(|d| match (d.paired, d.connected) {
-                (false, _) => Call::BtPair(d.id.clone()),
-                (true, connected) => Call::BtConnect(d.id.clone(), !connected),
-            })
+            s.d.svc
+                .bt_device(id)
+                .map(|d| match (d.paired, d.connected) {
+                    (false, _) => Call::BtPair(d.id.clone()),
+                    (true, connected) => Call::BtConnect(d.id.clone(), !connected),
+                })
         }
         (Target::BtForget(id), ActionKind::Activated) => Some(Call::BtForget(id.clone())),
         _ => None,

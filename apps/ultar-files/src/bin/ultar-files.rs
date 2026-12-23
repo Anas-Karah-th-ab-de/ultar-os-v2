@@ -176,6 +176,12 @@ fn bus_ports(bus: Bus) -> Ports {
     }
 }
 
+/// A tree without content; the window or the app fills it.
+fn empty_ui(env: PaintEnv, lang: Lang) -> Result<Ui, String> {
+    let tr = ultar_files::i18n::translator(lang);
+    Ui::new(env, InputMode::Pointer, Size::new(1.0, 1.0), tr).map_err(|e| e.to_string())
+}
+
 fn run(o: Options) -> Result<(), String> {
     let socket = o.compositor.ok_or("compositor")?;
     let bus = Bus::connect(&o.bus.ok_or("bus")?, ClientOptions::named(APP_ID))
@@ -189,8 +195,7 @@ fn run(o: Options) -> Result<(), String> {
     let env = PaintEnv::new(o.lang, theme).with_session(o.light);
     let tr = ultar_files::i18n::translator(o.lang);
     let title = window_title(&tr, o.uri.as_deref().filter(|_| !o.desktop));
-    let ui =
-        Ui::new(env, InputMode::Pointer, Size::new(1.0, 1.0), tr).map_err(|e| e.to_string())?;
+    let ui = empty_ui(env, o.lang)?;
     let ticket = (o.uri.as_deref())
         .filter(|_| !o.desktop)
         .and_then(|u| split_request(split_asker(u).0).1)
@@ -199,14 +204,7 @@ fn run(o: Options) -> Result<(), String> {
     let mesh = bus.clone();
     let ports = bus_ports(bus);
     let mode = if o.desktop { Mode::Desk } else { Mode::Window };
-    let placeholder = Ui::new(
-        env,
-        InputMode::Pointer,
-        Size::new(1.0, 1.0),
-        ultar_files::i18n::translator(o.lang),
-    )
-    .map_err(|e| e.to_string())?;
-    let ui = std::mem::replace(window.ui_mut(), placeholder);
+    let ui = std::mem::replace(window.ui_mut(), empty_ui(env, o.lang)?);
     let fs = Fs::open(&o.areas);
     let mut app = start_app(ui, fs, o.areas, ports, (mode, o.uri.as_deref()))?;
     std::mem::swap(window.ui_mut(), &mut app.ui);

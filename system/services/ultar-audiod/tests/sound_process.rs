@@ -312,10 +312,7 @@ fn a_call_the_player_and_voice_control_share_one_card_each_with_its_own_right() 
     let (under_call, call_level) = (amplitude(&window, 440.0), amplitude(&window, 1_000.0));
     let ducked_db = 20.0 * (under_call / alone).log10();
     println!("media under the call: {ducked_db:.1} dB; call tone {call_level:.2}");
-    assert!(
-        call_level > 0.3,
-        "the call is heard at full level: {call_level}"
-    );
+    assert!(call_level > 0.3, "the call at full level: {call_level}");
     assert!(
         (-19.0..=-11.0).contains(&ducked_db),
         "media ducked by {ducked_db} dB"
