@@ -289,8 +289,8 @@ fn a_file_in_many_pieces_is_read_whole() {
 fn bytes_behind_the_written_part_are_zeros() {
     let mut disk = Image(include_bytes!("../testdata/stuecke").to_vec());
     let size = 1000u64 * 1024 + 77;
-    // size and written size stand one behind the other in the attribute's head
-    let both = [size.to_le_bytes(), size.to_le_bytes()].concat();
+    // in the attribute's head the written size (999 pieces and a half) follows the size
+    let both = [size.to_le_bytes(), (999 * 1024 + 512u64).to_le_bytes()].concat();
     let places: Vec<usize> = (0..disk.0.len() - 16)
         .step_by(8)
         .filter(|&i| disk.0[i..i + 16] == both[..])
