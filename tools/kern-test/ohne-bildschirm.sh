@@ -21,7 +21,7 @@ want() { # <log> <text> <what>
 }
 q() { SMP="${SMP:-2}" WAIT="${WAIT:-90}" timeout 600 python3 tools/kern-test/qtest.py "$@"; }
 
-QARGS="-vga none" q "$IMG" "/bin/ersatzbild start 1" "zeige /proc/ultar/anzeige" "anzeige" > "$LOG.1" 2>&1 || true
+QARGS="-vga none" q "$IMG" "/bin/ersatzbild start" "zeige /proc/ultar/anzeige" "anzeige" > "$LOG.1" 2>&1 || true
 want "$LOG.1" "[anzeige] kein Bildschirm: Ersatzanzeige 1920x1080" "no graphics card: the stand-in is set up"
 want "$LOG.1" "ERSATZBILD-START: ALLES OK" "no graphics card: /dev/fb0 works"
 
@@ -34,8 +34,8 @@ mcopy -o -i "$WORK/esp.img" "${ANZEIGE_TREIBER_TARGET:-$WORK/target}/x86_64-unkn
 MACHINE="q35,kernel-irqchip=split" PREARGS="-device intel-iommu,intremap=on,eim=off,caching-mode=on" \
   DEV="virtio-blk-pci,disable-legacy=on,iommu_platform=on" MONITOR="$WORK/mon" \
   QARGS="-vga none -device virtio-gpu-pci,iommu_platform=on -monitor unix:$WORK/mon,server,nowait" \
-  q "$WORK/esp.img" "/bin/ersatzbild start 300" "treiberprozess /bin/ultar-anzeigetreiber 1af4:1050" "/bin/ersatzbild da treiberprozess" \
-  "zeige /proc/ultar/anzeige" "!info version" "!info version" "!screendump $WORK/da.ppm" "!info version" > "$LOG.2" 2>&1 || true
+  q "$WORK/esp.img" "@/bin/ersatzbild wechsel 1af4:1050 /bin/ultar-anzeigetreiber" "?ERSATZBILD-DA: " \
+  "!info version" "!info version" "!screendump $WORK/da.ppm" "!info version" > "$LOG.2" 2>&1 || true
 want "$LOG.2" "ERSATZBILD-START: ALLES OK" "a screen comes: starts on the stand-in"
 want "$LOG.2" "loest die Ersatzanzeige ab" "a screen comes: it takes /dev/fb0 over"
 want "$LOG.2" "ERSATZBILD-DA: ALLES OK" "a screen comes: same size, the picture went along, change event"
