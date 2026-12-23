@@ -535,8 +535,9 @@ def pick_editor(m):
         raise Fehler("the window is no picker of its own")
     # the editor waits behind it: what is typed does not reach its document (its title would get the mark)
     m.type("xq")
-    if "New document •" in m.read("auswahl-getippt") or "editor *" in m.read("auswahl-getippt"):
-        raise Fehler(f"the waiting app got keys: {m.read('auswahl-getippt')[:80]}")
+    text = m.read("auswahl-getippt")
+    if re.search(r"[•*] ?New document|editor [•*]", text):
+        raise Fehler(f"the waiting app got keys: {text[:80]}")
     m.click_text("auswahl-gesperrt", "New document")
     m.pump(1)
     if len(pickers(m)) != 1 or not framed(m, "auswahl-gesperrt"):

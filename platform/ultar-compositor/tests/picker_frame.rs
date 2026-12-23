@@ -93,6 +93,28 @@ fn only_the_launchers_picker_gets_the_frame() {
     assert!(protected_pixels(&comp) > 4 * 200, "ring and header");
 }
 
+/// Files draws its first picture before it names the ticket (seen in QEMU): the window has the
+/// keys from the moment it is the picker.
+#[test]
+fn a_picker_that_names_its_ticket_late_gets_the_focus_too() {
+    let mut comp = world("picker-late");
+    let mut app = Peer::hello_as(&mut comp, APP);
+    app.window(&mut comp, 1, 0xff0000);
+    let mut files = Peer::hello_as(&mut comp, FILES);
+    let f = files.window(&mut comp, 1, 0x203040);
+    app.pump(&mut comp);
+    app.take();
+    files.send(&Request::PickerFrame {
+        surface: f,
+        ticket: TICKET.into(),
+    });
+    files.pump(&mut comp);
+    key(&mut comp, KEY_A, true);
+    key(&mut comp, KEY_A, false);
+    assert!(!got_key(&mut app, &mut comp), "the app waits");
+    assert!(got_key(&mut files, &mut comp));
+}
+
 #[test]
 fn the_asking_app_waits_behind_its_picker_and_other_apps_do_not() {
     let mut comp = world("picker-waits");

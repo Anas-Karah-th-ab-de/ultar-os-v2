@@ -62,12 +62,18 @@ impl State {
         let (Some(asker), false, false) = (asker, taken, self.windows[index].secure) else {
             return Ok(());
         };
+        let mapped = self.windows[index].mapped;
         let w = &mut self.windows[index];
         w.picker = Some(Picker { ticket, asker });
         w.title.client_drawn = false;
         w.title.cache = None;
         let area = w.painted_area();
         self.damage_logical(area);
+        // a client may name the ticket after its first picture: the window is shown already
+        // and did not get the focus then
+        if mapped && self.picker_may_focus(key) {
+            self.focus_window(key);
+        }
         Ok(())
     }
 
