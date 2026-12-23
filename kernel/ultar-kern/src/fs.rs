@@ -1489,6 +1489,9 @@ pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
         return None;
     }
     let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
+    if let Err(e) = &done {
+        crate::kprintln!("[fs] {old} -> {new}: {e}");
+    }
     if done.is_ok() {
         crate::ftime::renamed(old, new);
         tmpfs::discard(new);

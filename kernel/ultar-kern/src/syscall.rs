@@ -439,12 +439,19 @@ fn trace_error(nr: u64, a: &[u64; 6], v: i64) {
         return;
     }
     let named = match nr {
-        2 | 4 | 6 | 21 | 59 | 85 | 87 | 89 => Some(a[0]),
-        257 | 262 | 263 | 267 | 269 | 332 | 439 => Some(a[1]),
+        2 | 4 | 6 | 21 | 59 | 82..=90 | 92 => Some(a[0]),
+        257 | 258 | 262..=265 | 267..=269 | 316 | 332 | 439 => Some(a[1]),
         _ => None,
     };
     let file = named.and_then(ustr).unwrap_or_default();
-    crate::kprintln!("[spur-fehler {} {name}] {nr}({:#x}, {:#x}, {:#x}, {:#x}) = {v} {file}", proc::current(), a[0], a[1], a[2], a[3]);
+    // the second name of a call that takes two
+    let second = match nr {
+        82 | 86 | 88 => Some(a[1]),
+        264 | 265 | 316 => Some(a[3]),
+        _ => None,
+    };
+    let second = second.and_then(ustr).unwrap_or_default();
+    crate::kprintln!("[spur-fehler {} {name}] {nr}({:#x}, {:#x}, {:#x}, {:#x}) = {v} {file} {second}", proc::current(), a[0], a[1], a[2], a[3]);
 }
 
 /// Carry out the system call in `f`. `allowed`: what the caller's system call filter says

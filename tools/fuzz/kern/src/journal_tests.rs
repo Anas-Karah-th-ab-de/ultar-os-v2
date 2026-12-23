@@ -347,3 +347,45 @@ fn a_damaged_journal_never_stops_the_kernel() {
     }
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// How every program of the system replaces a file (`atomic::write`: a new name, its mode, the bytes,
+/// `fsync`, the rename, `fsync` of the directory), on file systems as the system and its tests make them.
+#[test]
+fn a_file_is_replaced_by_a_rename() {
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let kinds: [&[&str]; 3] = [
+        &["-O", "^metadata_csum,^uninit_bg", "-m", "0"],
+        &[],
+        &["-b", "1024"],
+    ];
+    for (k, opts) in kinds.iter().enumerate() {
+        let dir = scratch(&format!("umbenennen{k}"));
+        let img = mkfs(&dir, opts, "64M", None);
+        set_disk(std::fs::read(&img).unwrap());
+        let fs = Ext4::probe(0, 0).unwrap();
+        assert!(fs.open_rw());
+        fs.mkdir("state").unwrap();
+        fs.set_attr("state", 0o700, 0, 0).unwrap();
+        fs.mkdir("state/manifests").unwrap();
+        for i in 0..40 {
+            let (new, old) = (
+                format!("state/manifests/.app{}.toml.new", i % 5),
+                format!("state/manifests/app{}.toml", i % 5),
+            );
+            fs.write_file(&new, b"").unwrap();
+            fs.set_attr(&new, 0o600, 836, 836).unwrap();
+            fs.write_file(&new, &content(i)).unwrap();
+            assert!(fs.sync());
+            fs.rename_file(&new, &old).expect("journal").unwrap();
+            assert!(fs.sync());
+            let (_, inode) = fs.lookup(&old).unwrap();
+            assert_eq!((inode.mode & 0o7777, inode.uid, inode.gid), (0o600, 836, 836));
+            assert!(fs.read(&inode, 1 << 20) == content(i));
+            assert!(fs.lookup(&new).is_none());
+        }
+        assert!(fs.settle());
+        std::fs::write(&img, disk()).unwrap();
+        linux_finds_it_whole(&img).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
