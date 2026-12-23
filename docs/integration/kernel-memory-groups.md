@@ -559,6 +559,11 @@ A file of 32 MiB or more written at its end while the group has less than 32 MiB
 (`ROOM_KEEP`, `syscall.rs::write_file`), not only once the group is full: otherwise the file took the last of the
 group and the writer's next read failed with `ENOMEM`. Found on G1 18.12.2026: the Store downloaded the Windows
 component (659 MB) in 8-MiB pieces at 2.3–3.3 MB/s and failed joining them with „file not readable/writable“.
+The buffer that encrypts a write to `ultar-data` (`crypt.rs`, `buffer`) is charged to the kernel, one at a time and as
+large as one transfer. Until 2026-12-23 it was the writer's: `ultar-updated` (`memory.max` 96 MiB) held a 64 MiB piece
+of the bundle, was refused 1 to 2 MiB more and got `EIO` (`[ext4] … no memory`): on an encrypted device no update could
+be staged. Found by the life cycle test (QEMU 2026-12-23, `tools/kern-test/lebenszyklus.sh`); `ab-test.sh` has plain
+data and no group limit and did not see it.
 
 ## Open
 

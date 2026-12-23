@@ -1,0 +1,166 @@
+#!/usr/bin/env python3
+"""Geräteprüfung „Lebenszyklus“, Teil 2: wertet die eben gelaufene Phase aus (unter Ubuntu, als root):
+
+  auswerten.py PHASE           „ok“/„FAIL“ je Prüfung; nur ohne FAIL gibt vorbereiten.py die nächste Phase frei
+  auswerten.py bericht         alle Ergebnisse des Laufs
+
+Liest die Zielplatte nur. Ergebnisse, Kernprotokoll (ultar/kernlog.txt) und Zustand liegen unter GL_ABLAGE
+(/root/ultar-lebenszyklus). „abschluss“ entschlüsselt die Datenpartition in eine Lochdatei (Platz: was Ultar belegt)
+und prüft sie mit e2fsck; der Schlüssel dazu wird nach „installieren“ aus dem Einschreibe-Satz abgeschrieben, bevor
+der erste Start ihn löscht (nur mit der Labor-PIN möglich und nur für dieses Prüfsystem)."""
+import json, os, re, struct, subprocess, sys, tempfile, zlib
+
+import gemeinsam as g
+from gemeinsam import Abbruch, protokoll
+
+ERGEBNIS = []
+
+
+def pruefe(name, ok, einzelheit=""):
+    ERGEBNIS.append(bool(ok))
+    protokoll(("ok    " if ok else "FAIL  ") + name + ("" if ok or not einzelheit else f"  [{einzelheit}]"))
+
+
+def hole(z, phase):
+    """(Ergebnisdatei vom Stick, Kernprotokoll der Startpartition) – leer, wenn nicht da."""
+    out = []
+    for name, quelle, stick in ((f"ergebnis-{phase}.txt", f"::/ultar-pruef/ergebnis-{phase}.txt", "ULTAR-PRUEF"),
+                                (f"kernlog-{phase}.txt", "::/ultar/kernlog.txt", False)):
+        ziel = os.path.join(g.ABLAGE, name)
+        try:
+            g.fat(z, "mcopy", "-n", "-o", quelle, ziel, stick=stick)
+            with open(ziel, encoding="utf-8", errors="replace") as f:
+                out.append(f.read().replace("\0", "").replace("\r", ""))
+        except Abbruch:
+            out.append("")
+    return out
+
+
+def installiert(z, neu):
+    ziel, _ = g.waechter(z)
+    t = g.gpt(ziel)
+    pruefe("alle sieben Partitionen je einmal", all(len(t.get(n, [])) == 1 for n in g.TEILE), str(sorted(t)))
+    soll = z["fassung"] + (0 if neu else 1)
+    ist = g.kernfassung(ziel, "ultar-kernel-a") if "ultar-kernel-a" in t else None
+    pruefe(f"Kern in Slot a hat Fassung {soll}", ist == soll, str(ist))
+    tab = g.slottabelle(ziel)
+    pruefe("Slot-Tabelle im Werkszustand (a)", tab and tab["standard"] == "a" and tab["a"] == 3 and not tab["b"], str(tab))
+    pruefe("Datenpartition verschlüsselt (LUKS2)", g.lies_teil(ziel, "ultar-data", 0, 6) == b"LUKS\xba\xbe")
+    if not neu:
+        kopf = g.lies_teil(ziel, "ultar-data", 0, 1 << 20)
+        pruefe("Kopf der Datenpartition unverändert", zlib.crc32(kopf) == z.get("datenkopf"))
+        return
+    satz = g.lies_teil(ziel, "ULTAR-BOOTCTL", 160 << 10, 512)
+    gut = satz[:8] == b"USEAL\0\0\x01" and zlib.crc32(satz[:97]) == struct.unpack_from("<I", satz, 97)[0]
+    pruefe("Einschreibe-Satz für das TPM liegt bereit", gut)
+    if gut:
+        pfad = os.path.join(g.ABLAGE, "schluessel")
+        with open(os.open(pfad, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600), "wb") as f:
+            f.write(satz[33:97])
+    z["datenkopf"] = zlib.crc32(g.lies_teil(ziel, "ultar-data", 0, 1 << 20))
+
+
+def lief(z, text, slot, fassung):
+    pruefe("Prüfauftrag lief zu Ende", re.search(r"^FERTIG", text, re.M), text[-300:])
+    pruefe(f"Slot {slot}, geprüfter Start, Fassung {fassung}", f"SLOT {slot}\n" in text
+           and re.search(rf"^VERITY .*geprueft.*\b{fassung}\b", text, re.M), text[:400])
+    pruefe("Daten mit dem TPM-Schlüssel geöffnet", re.search(r"^DATEN open", text, re.M), text[:400])
+    summe = re.search(r"^SUMME ([0-9a-f]{64} \d+)", text, re.M)
+    if z.get("summe"):
+        pruefe("Nutzdaten unverändert (SHA-256)", summe and summe.group(1) == z["summe"], str(summe and summe.group(1)))
+    return summe
+
+
+def code(text, wort):
+    m = re.search(rf"^ENDE {wort} (-?\d+)", text, re.M)
+    return m and m.group(1)
+
+
+def daten_pruefen(z):
+    ziel, _ = g.waechter(z)
+    (at, n, _), = g.gpt(ziel)["ultar-data"]
+    werkzeug = os.path.join(z["paket"], "lebenslauf")
+    with tempfile.TemporaryDirectory(dir=os.environ.get("GL_PLATZ", g.ABLAGE)) as d:
+        klar = os.path.join(d, "daten.ext4")
+        r = subprocess.run([werkzeug, "entschluesseln", ziel, str(at), str(n), os.path.join(g.ABLAGE, "schluessel"), klar],
+                           capture_output=True, text=True)
+        pruefe("jede Blockprüfsumme der Datenpartition stimmt", r.returncode == 0, r.stderr[-300:])
+        if r.returncode:
+            return
+        f = subprocess.run(["e2fsck", "-fn", klar], capture_output=True, text=True)
+        pruefe("e2fsck ohne Befund", f.returncode == 0, (f.stdout + f.stderr)[-400:])
+        subprocess.run(["debugfs", "-R", f"rdump /lebenslauf {d}", klar], capture_output=True)
+        baum = os.path.join(d, "lebenslauf")
+        if not os.path.isdir(baum):
+            return pruefe("Nutzdaten von außen lesbar", False)
+        s = subprocess.run("find . -type f | LC_ALL=C sort | while read -r f; do sha256sum \"$f\"; done | sha256sum | "
+                           "cut -c1-64; find . -type f | wc -l", shell=True, text=True, capture_output=True, cwd=baum)
+        ist = " ".join(s.stdout.split())
+        pruefe("Nutzdaten von außen gelesen unverändert", ist == z["summe"], f"{ist} / {z['summe']}")
+
+
+def werte(name):
+    z = g.lade()
+    if z.get("vorbereitet") != name:
+        raise Abbruch(f"vorbereitet ist {z.get('vorbereitet')!r}, nicht {name!r}")
+    protokoll(f"PHASE {name}: auswerten; " + json.dumps(g.zustand(z)))
+    ziel, _ = g.waechter(z)
+    n, tab = z["fassung"], g.slottabelle(ziel)
+    text, kern = hole(z, name)
+    if name in ("installieren", "reparieren"):
+        installiert(z, name == "installieren")
+    elif name == "erststart":
+        s = lief(z, text, "a", n)
+        pruefe("Nutzdaten geschrieben", s)
+        z["summe"] = s and s.group(1)
+        pruefe("Einschreibe-Satz gelöscht", g.lies_teil(ziel, "ULTAR-BOOTCTL", 160 << 10, 512) == bytes(512))
+    elif name in ("update", "defekt"):
+        lief(z, text, *(("a", n) if name == "update" else ("b", n + 1)))
+        slot = "b" if name == "update" else "a"
+        pruefe("Update angewandt, Probestart steht an", code(text, "apply") == "0" and tab and tab["probe"] == [slot, 3],
+               f"{tab} {text[-300:]}")
+    elif name == "probe":
+        lief(z, text, "b", n + 1)
+        pruefe("Probestart bestätigt", "BESTAETIGT bestaetigt" in text and tab and not tab["probe"] and tab["b"] == 3, str(tab))
+    elif name.startswith("defekt-"):
+        rest = 3 - int(name[-1])
+        pruefe(f"Versuch verbraucht, {rest} übrig, Gerät kam von selbst zurück", tab and tab["probe"] == ["a", rest], str(tab))
+        pruefe("das defekte System lief nicht", "FERTIG" not in text, text[:200])
+    elif name == "rueckkehr":
+        lief(z, text, "b", n + 1)
+        pruefe("Rückkehr steht in der Geschichte", "returned to the previous version" in text, text[-400:])
+        pruefe("ältere Fassung abgelehnt", code(text, "apply") not in (None, "0") and tab and not tab["probe"], text[-400:])
+    elif name == "rettung":
+        pruefe("Rettungsabbild gestartet, kein Slot", "rescue mode" in kern and "[boot] slot" not in kern, kern[:400])
+    elif name == "abschluss":
+        lief(z, text, "a", n + 1)
+        pruefe("Konto noch da", "KONTO 1" in text)
+        daten_pruefen(z)
+    tpm = g.tpm_lesen()
+    pruefe("TPM zählt keinen Fehlversuch dazu", tpm["sperrzaehler"] in (None, 0), str(tpm))
+    g.eintrag_loeschen()
+    gut = all(ERGEBNIS)
+    if gut:
+        z["erledigt"].append(name)
+    z["vorbereitet"] = None if gut else name
+    g.sichere(z)
+    fertig = gut and z["erledigt"] == g.PHASEN
+    protokoll(f"PHASE {name}: " + (f"ok ({len(ERGEBNIS)} Prüfungen)" if gut else f"FEHLER ({ERGEBNIS.count(False)} von {len(ERGEBNIS)})"))
+    if fertig:
+        protokoll("GERAET-LEBENSZYKLUS: ALLES OK")
+    return 0 if gut else 1
+
+
+if __name__ == "__main__":
+    try:
+        if sys.argv[1:] == ["bericht"]:
+            with open(os.path.join(g.ABLAGE, "protokoll.txt")) as f:
+                sys.stdout.writelines(x for x in f if re.search(r"Z (ok|FAIL|PHASE|LAUF|ZIEL|GERAET|ABBRUCH)", x))
+            sys.exit(0)
+        if len(sys.argv) != 2 or sys.argv[1] not in g.PHASEN:
+            print(__doc__)
+            sys.exit(2)
+        sys.exit(werte(sys.argv[1]))
+    except (Abbruch, OSError, KeyError, ValueError) as e:
+        protokoll(f"ABBRUCH: {e}")
+        sys.exit(1)
