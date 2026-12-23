@@ -189,6 +189,31 @@ static void terminals(void) {
     close(m);
 }
 
+// The Android runtime keeps its heap twice below 2 GiB, plus 64 MiB that never move; ultar-apk-run gives it 256 MiB
+// when /proc/ultar_low_mb says at least 1024, else 64 (OFFEN-PLAN 3.22). What it is given must really fit.
+static void heap_below_2g(void) {
+    FILE *f = fopen("/proc/ultar_low_mb", "r");
+    long room = 0;
+    int read_ok = f && fscanf(f, "%ld", &room) == 1;
+    if (f) fclose(f);
+    size_t heap = (size_t)(room >= 1024 ? 256 : 64) << 20;
+    const size_t want[] = {heap, heap, (size_t)64 << 20};
+    void *at[3] = {MAP_FAILED, MAP_FAILED, MAP_FAILED};
+    int fits = read_ok;
+    for (int i = 0; i < 3; i++) {
+        at[i] = mmap(NULL, want[i], PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_32BIT, -1, 0);
+        if (at[i] == MAP_FAILED || (unsigned long)at[i] + want[i] > 0x80000000UL) fits = 0;
+        // both ends hold what is written there
+        else ((char *)at[i])[0] = (char)(i + 1), ((char *)at[i])[want[i] - 1] = (char)(i + 7);
+    }
+    for (int i = 0; i < 3 && fits; i++) fits = ((char *)at[i])[0] == i + 1 && ((char *)at[i])[want[i] - 1] == i + 7;
+    for (int i = 0; i < 3; i++)
+        if (at[i] != MAP_FAILED) munmap(at[i], want[i]);
+    char what[120];
+    snprintf(what, sizeof what, "heap of the Android runtime below 2 GiB: 2 x %zu MiB and 64 MiB (room %ld MiB)", heap >> 20, room);
+    check(fits, what);
+}
+
 int main(int argc, char **argv) {
     if (argc > 1 && strcmp(argv[1], "--raise-usr1") == 0) return child_raise(SIGUSR1);
     if (argc > 1 && strcmp(argv[1], "--raise-usr2") == 0) return child_raise(SIGUSR2);
@@ -198,6 +223,7 @@ int main(int argc, char **argv) {
     if (access("/data", W_OK) == 0) remove_kinds("/data");
     descriptors();
     terminals();
+    heap_below_2g();
     if (failures == 0)
         printf("FREMDTEST: ALLES OK\n");
     else
