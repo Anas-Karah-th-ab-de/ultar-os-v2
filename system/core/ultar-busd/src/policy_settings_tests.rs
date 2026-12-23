@@ -132,6 +132,7 @@ fn only_settings_takes_the_camera_back() {
             assert!(!policy.may_call(&id(other), "camera", method), "{other}");
         }
     }
+}
 
 /// One service tells the settings which displays there are and arranges them; the shell asks
 /// it (Super+P) and reads what it says (OFFEN-PLAN 4.15).

@@ -103,7 +103,7 @@ fn the_daemon_sees_a_disk_that_no_longer_reads() {
     rig.standard_depot();
     let (mut daemon, _bus) = rig.start();
     let phase = |daemon: &ultar_devd::daemon::Daemon| {
-        rig::row(&daemon.list(), "pci:01:00.0").phase.clone()
+        rig::row(&daemon.list(), "pci:01:00.0").phase
     };
     assert_eq!(phase(&daemon), DevicePhase::Active);
     assert_eq!(daemon.recheck(), HEALTH_INTERVAL);
