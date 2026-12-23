@@ -486,7 +486,7 @@ serial log incrementally since then (a UTF-8 character split across two reads ha
 ### User namespaces (OFFEN-PLAN 3.18, built 2026-12-21 as drafted)
 
 The id window (`cred.rs`) made general, not a new privilege path (`src/isolation/userns.rs`, rules pure and tested on
-the host in `tools/fuzz/kern`, `userns_tests.rs`; glue in `isolation/calls.rs`):
+the host in `tools/fuzz/kern`, `userns_tests.rs`; glue in `isolation/calls.rs`, `isolation/idmaps.rs`):
 
 1. `unshare(CLONE_NEWUSER)` only with the right `set_id`, only single-threaded, once per process (no nesting), and
    only if the id window allows id 0 inside (no window, or one with `root_in_cell`); otherwise `EPERM`/`EINVAL`.
