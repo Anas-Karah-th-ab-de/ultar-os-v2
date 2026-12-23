@@ -842,7 +842,7 @@ def shop_update(m):
     m.must(f"sh echo da > {note}")
     stick(m, "neu")
     m.click_text("laden-bereich", "Updates")
-    m.says("laden-updates", ["From 1.0.0 to 1.1.0"], 60)
+    m.says("laden-updates", ["From 1.0.0 to", "1.1.0"], 60)
     m.click_word("laden-aktualisieren", "Update")
     m.wait("not updated", lambda: version(m) == "1.1.0", 60)
     if cat(m, note) != "da":
@@ -1059,6 +1059,8 @@ def main():
             latin(m)
             m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
             m.start("store")
+            m.key("meta_l-up")  # the whole screen: four sources in a list
+            m.pump(2)
             for name, run in SHOP.items():
                 verdict(m, "laden", name, lambda: run(m))
 
