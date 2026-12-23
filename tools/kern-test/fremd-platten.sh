@@ -24,6 +24,7 @@ with open(sys.argv[1], "wb") as f:
     f.seek(size + 100); f.write(b"ganz am ende")
 PY
 RIESIG="$(md5sum < "$T/riesig.bin" | cut -d' ' -f1)"
+AB547="$(tail -c +548 "$T/riesig.bin" | md5sum | cut -d' ' -f1)"
 fill() { # <image> <mount type> <text>
   mount -t "$2" -o loop "$1" "$T/m"
   printf '%s\n' "$3" > "$T/m/hallo.txt"
@@ -60,9 +61,10 @@ PY
 gpt "$T/ntfs.img" "$T/ntfs.disk" windaten; gpt "$T/exfat.img" "$T/exfat.disk" stick
 SH='for d in /media/vdb-2048 /media/vdc-2048; do echo "ORT $d"; ls "$d"; echo "TEXT $(cat "$d/hallo.txt")"; echo "TIEF $(cat "$d/صور/tief/datei.txt")"; echo "GROSS $(wc -c < "$d/gross.bin") $(md5sum < "$d/gross.bin")"; echo "RIESIG $(wc -c < "$d/riesig.bin") $(md5sum < "$d/riesig.bin")"; echo "ENDE $(tail -c 23 "$d/riesig.bin" | cut -c1-12)"; rm -f /tmp/x; done; echo FERTIG'
 # the same file read by a group of 64 MiB, less than a quarter of the free memory: as the update service reads a bundle off
-# a stick (device G1, 23.12.2026: it ended with a storage error after 84 MiB, the pages read were never given back)
+# a stick (device G1, 23.12.2026: it ended with a storage error after 84 MiB, the pages read were never given back). Read on from byte 547, as behind the bundle's header:
+# every read starts in a page the one before has fetched
 G=/sys/fs/cgroup/apps/knapp
-SH2="mkdir $G; echo 64M > $G/memory.max; for d in /media/vdb-2048 /media/vdc-2048; do echo \"KNAPP \$(/bin/busybox sh -c \"echo 0 > $G/cgroup.procs; md5sum < \$d/riesig.bin\")\"; done; echo \"GRENZE \$(cat $G/memory.max)\"; echo FERTIG"
+SH2="mkdir $G; echo 64M > $G/memory.max; for d in /media/vdb-2048 /media/vdc-2048; do echo \"KNAPP \$(/bin/busybox sh -c \"echo 0 > $G/cgroup.procs; (dd bs=547 count=1 of=/dev/null 2>/dev/null; md5sum) < \$d/riesig.bin\")\"; done; echo \"GRENZE \$(cat $G/memory.max)\"; echo FERTIG"
 QARGS="-drive file=$T/ntfs.disk,if=none,id=c,format=raw -device virtio-blk-pci,drive=c -drive file=$T/exfat.disk,if=none,id=e,format=raw -device virtio-blk-pci,drive=e" \
   SMP="${SMP:-2}" WAIT="${WAIT:-400}" timeout 900 python3 tools/kern-test/qtest.py out/ultar-kern-esp.img \
   "cat /proc/mounts" "/bin/busybox sh -c '$SH'" "/bin/busybox sh -c '$SH2'" > "$LOG" 2>&1 || true
@@ -79,7 +81,7 @@ check "TEXT Hallo von exFAT" "a small file on exFAT"
 [ "$(grep -ac "RIESIG 2361393275 $RIESIG" "$LOG")" -ge 2 ] || { echo "FAIL  the 2.2 GiB file does not read back byte for byte (both disks)"; grep -a "RIESIG" "$LOG"; fail=1; }
 [ "$(grep -ac "ENDE ganz am ende" "$LOG")" -ge 2 ] || { echo "FAIL  the end of the 2.2 GiB file (both disks)"; fail=1; }
 check "GRENZE 67108864" "the group of 64 MiB was not made"
-[ "$(grep -ac "KNAPP $RIESIG" "$LOG")" -ge 2 ] || { echo "FAIL  a reader with 64 MiB does not get through the 2.2 GiB file (both disks)"; grep -a "KNAPP" "$LOG"; fail=1; }
+[ "$(grep -ac "KNAPP $AB547" "$LOG")" -ge 2 ] || { echo "FAIL  a reader with 64 MiB does not get through the 2.2 GiB file (both disks)"; grep -a "KNAPP" "$LOG"; fail=1; }
 if grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
 [ $fail = 0 ] && echo "FREMD-PLATTEN: ALLES OK" || { echo "--- log (end) ---"; tail -40 "$LOG"; }
 exit $fail

@@ -323,15 +323,14 @@ impl MemObj {
         Ok(())
     }
 
-    /// Before a read of a disk file at page `at`: a small read takes the pages behind it along, and a file
+    /// Before a read of the pages `first..last` of a disk file: a small read takes the pages behind it along, and a file
     /// that only passes through (a film, a copy; nothing maps it) does not stay in memory whole – when its
     /// pages hold more than a quarter of the free memory ([`PASSING`] at least), or more than the reader's
     /// group has left below its `memory.max`, they go again. Without the second bound the update service
     /// (96 MiB) got no bundle of real size off a stick on a machine with 96 GiB (device G1, 23.12.2026).
-    fn make_room(&self, pages: &mut [u64], at: usize) {
-        if pages.get(at) != Some(&HOLE) {
-            return;
-        }
+    /// Any hole counts, not only the first page: whoever reads on from the middle of a page finds that one there.
+    fn make_room(&self, pages: &mut [u64], first: usize, last: usize) {
+        let Some(at) = (first..last.min(pages.len())).find(|k| pages[*k] == HOLE) else { return };
         // only what the disk still has: never the pages of a file open for writing. A mapping counts itself
         // before it asks for pages (`Backing::of`), and that waits for the lock held here
         let clean = self.seals() & SEAL_WRITE != 0 && self.maps.load(Ordering::SeqCst) == 0;
@@ -363,8 +362,8 @@ impl MemObj {
         let mut pages = self.pages.lock();
         if self.source.is_some() {
             // what a disk file holds is read now
-            self.make_room(&mut pages, (pos / 4096) as usize);
             let (first, last) = ((pos / 4096) as usize, (end.div_ceil(4096) as usize).min(pages.len()));
+            self.make_room(&mut pages, first, last);
             if first < last {
                 if let Err(e) = self.fill(&mut pages, first, last - first) {
                     // the pages before the first one left empty were read
