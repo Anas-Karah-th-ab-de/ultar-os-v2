@@ -14,6 +14,9 @@ use wayland_server::protocol::{
 };
 use wayland_server::Resource;
 
+/// Key code of Escape.
+const ESCAPE: u16 = 1;
+
 /// The wl_surface of a native surface and its geometry origin (logical).
 fn target(state: &State, native: SurfaceId) -> Option<(ObjectId, WlSurface, (f64, f64))> {
     let id = state.objects.by_native.get(&native)?.clone();
@@ -34,6 +37,11 @@ pub fn pointer_enter(state: &mut State, native: SurfaceId, x: i32, y: i32) {
     let Some((id, wl, o)) = target(state, native) else {
         return;
     };
+    if crate::drag::holds(state, &id) {
+        crate::drag::motion(state, &wl, pos(x, o.0), pos(y, o.1));
+        return;
+    }
+    state.drags.press = None;
     pointer_leave_current(state);
     let serial = state.serials.next(0);
     for p in of_client(&state.seat.pointers, &wl) {
@@ -43,7 +51,8 @@ pub fn pointer_enter(state: &mut State, native: SurfaceId, x: i32, y: i32) {
     state.seat.pointer_focus = Some(id);
 }
 
-fn pointer_leave_current(state: &mut State) {
+/// The surface under the pointer loses it (a drag takes the pointer).
+pub fn pointer_leave_current(state: &mut State) {
     let Some(old) = state.seat.pointer_focus.take() else {
         return;
     };
@@ -59,6 +68,9 @@ fn pointer_leave_current(state: &mut State) {
 
 /// The pointer left a window.
 pub fn pointer_leave(state: &mut State, native: SurfaceId) {
+    // the button is no longer held there: taken by the compositor (locked session)
+    crate::drag::cancel(state);
+    state.drags.press = None;
     if target(state, native).map(|t| t.0) == state.seat.pointer_focus {
         pointer_leave_current(state);
     }
@@ -69,7 +81,8 @@ pub fn motion(state: &mut State, native: SurfaceId, x: i32, y: i32) {
     let Some((id, wl, o)) = target(state, native) else {
         return;
     };
-    if state.seat.pointer_focus.as_ref() != Some(&id) {
+    let dragging = crate::drag::holds(state, &id);
+    if dragging || state.seat.pointer_focus.as_ref() != Some(&id) {
         pointer_enter(state, native, x, y);
         return;
     }
@@ -91,6 +104,9 @@ pub fn button(
     let Some((id, wl, _)) = target(state, native) else {
         return;
     };
+    if !pressed && crate::drag::released(state, button) {
+        return;
+    }
     if pressed && dismiss_popups(state, &id) {
         return;
     }
@@ -99,6 +115,13 @@ pub fn button(
     } else {
         state.serials.next(native_serial)
     };
+    if pressed && state.drags.press.is_none() {
+        state.drags.press = Some(crate::drag::Press {
+            window: id,
+            serial,
+            button,
+        });
+    }
     let time = state.now_ms();
     let st = if pressed {
         wl_pointer::ButtonState::Pressed
@@ -225,6 +248,7 @@ fn move_keyboard(state: &mut State, to: Option<ObjectId>) {
             for k in of_client(&state.seat.keyboards, &wl) {
                 k.leave(serial, &wl);
             }
+            crate::textinput::leave(state, &wl);
         }
     }
     let Some(new) = to else {
@@ -238,6 +262,7 @@ fn move_keyboard(state: &mut State, to: Option<ObjectId>) {
         enter(state, &k, &wl);
     }
     state.seat.key_focus = Some(new);
+    crate::textinput::enter(state, &wl);
 }
 
 fn enter(state: &mut State, k: &WlKeyboard, wl: &WlSurface) {
@@ -269,6 +294,10 @@ pub fn key(
     character: u32,
     native_serial: u32,
 ) {
+    // Escape ends a drag and is not the app's
+    if code == ESCAPE && key_state == 1 && crate::drag::cancel(state) {
+        return;
+    }
     let Some(focus) = state.seat.key_focus.clone() else {
         return;
     };

@@ -88,11 +88,9 @@ pub(crate) fn install(
         })
     } else {
         request.respond::<Install>(|i| {
-            let reply = match ask {
-                Some(ask) => launcher.install_asking(&i.package, ask),
-                None => launcher.install(&i.package),
-            }
-            .map_err(code)?;
+            let reply = launcher
+                .install_for(&by, &i.package, ask)
+                .map_err(code)?;
             // a service that runs the version before is renewed – not the caller's own (the
             // Store's service waits for this answer; it ends by itself after its update)
             let own = crate::rightsfile::bus_identity(&reply.app) == by;

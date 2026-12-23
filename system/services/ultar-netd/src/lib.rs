@@ -38,6 +38,7 @@ pub mod dns;
 pub mod firewall;
 pub mod internet;
 pub mod metric;
+pub mod rules;
 pub mod service;
 pub mod time;
 pub mod wifi;

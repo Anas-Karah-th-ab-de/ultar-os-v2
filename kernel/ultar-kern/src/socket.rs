@@ -85,7 +85,7 @@ pub struct Sock {
     /// Network namespace of the creator (0 = host)
     pub ns: u64,
     /// The creator carried the "internet only" barrier: it stays with the socket wherever it is passed
-    guard: bool,
+    guard: netns::Guard,
     /// Effective user id of the creator: a firewall rule `offen <port> nutzer <uid>` opens the port to it only
     uid: u32,
     /// ICMP-Echo-Socket für `ping` (`socket/icmp.rs`); `No` bei UDP und TCP
@@ -136,7 +136,7 @@ impl Sock {
             peers: Vec::new(),
             owner: crate::heap::context(),
             ns: netns::HOST,
-            guard: false,
+            guard: netns::Guard::Open,
             uid: 0,
             icmp: Icmp::No,
             scale: Scale::default(),
@@ -156,14 +156,14 @@ impl Sock {
 
     /// What this socket may reach: its namespace, and the barrier of its creator or of `caller`.
     fn view(&self, caller: NetView) -> NetView {
-        NetView { ns: self.ns, guard: self.guard || caller.guard }
+        NetView { ns: self.ns, guard: self.guard.max(caller.guard) }
     }
 
     /// Whether a frame received in namespace `frame` from `src` may reach this socket: a socket sees the
     /// frames of its own namespace; a socket of another namespace that went out through the barrier gets
     /// the answers from the network (never the host's loopback, never a new connection – see `tcp_in`).
     fn sees(&self, frame: u64, src: [u8; 4]) -> bool {
-        self.ns == frame || frame == netns::HOST && self.guard && !netns::is_loopback(src)
+        self.ns == frame || frame == netns::HOST && self.guard.on() && !netns::is_loopback(src)
     }
 
     /// Whether the address this socket is bound to takes a packet from `src` to `dst`: one bound to the

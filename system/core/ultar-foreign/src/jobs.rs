@@ -9,8 +9,11 @@
 //!    the file says it is (unverified), that it comes from another system, and what the
 //!    app will get. Without "authorized" nothing is installed.
 //! 3. **Install** – `apt-get install` of the copy in the installation cell (writable
-//!    Linux area, no kernel rights, no network until the kernel's barrier exists).
+//!    Linux area, no kernel rights, no network); what it needs besides is loaded from the area's
+//!    signed sources before ([`crate::sources`]).
 //! 4. **Register** – its visible programs become `app.foreign` apps in the launcher.
+//!
+//! A package of the sources by its name ([`install_archive`]) goes the same way without step 1.
 //!
 //! A failing step leaves nothing behind: the package is purged again, registered apps
 //! are removed, the copy is deleted.
@@ -20,6 +23,7 @@ use crate::desktop;
 use crate::detect;
 use crate::harvest;
 use crate::layout::Layout;
+use crate::sources::{install_args, Apt};
 use crate::state::{AppRecord, State};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -32,8 +36,6 @@ use ultar_bus::{Client, Text, TextArg};
 
 /// Longest wait for reading a package's fields.
 const INSPECT_LIMIT: Duration = Duration::from_secs(60);
-/// Longest wait for the package manager.
-const INSTALL_LIMIT: Duration = Duration::from_secs(30 * 60);
 /// Longest wait for the launcher.
 const LAUNCHER_WAIT: Duration = Duration::from_secs(20);
 
@@ -105,6 +107,7 @@ fn read_deb(ctx: &Ctx, mut opened: detect::Opened, job: u64) -> Result<Copied, F
         mode: Mode::Inspect,
         runtime: ctx.layout.runtime(),
         inbox: Some(dir.clone()),
+        net: false,
         program: [
             "/usr/bin/dpkg-deb",
             "--field",
@@ -273,28 +276,6 @@ pub(crate) fn confirm(client: &Client, caller: &str, text: Text) -> Result<bool,
     }
 }
 
-/// Runs the package manager in the installation cell.
-fn apt(ctx: &Ctx, inbox: Option<PathBuf>, args: &[&str]) -> Result<(), Failure> {
-    // the cell is apt's sandbox: no switch to `_apt` (no set-id in the cell)
-    let mut program = vec![
-        "/usr/bin/apt-get".to_owned(),
-        "-o".to_owned(),
-        "APT::Sandbox::User=root".to_owned(),
-    ];
-    program.extend(args.iter().map(|a| (*a).to_owned()));
-    let cell = CellJob {
-        mode: Mode::Install,
-        runtime: ctx.layout.runtime(),
-        inbox,
-        program,
-    };
-    match cellrun::run(&ctx.helper, &cell, INSTALL_LIMIT) {
-        Ok(r) if r.code == Some(0) => Ok(()),
-        Ok(_) => Err(Failure::Refused),
-        Err(_) => Err(Failure::Internal),
-    }
-}
-
 /// Takes what `record`'s package put into the Linux area out again (the package
 /// manager for Linux packages, the APK reader's helper for Android apps).
 pub fn take_out(ctx: &Ctx, record: &AppRecord) -> Result<(), Failure> {
@@ -310,7 +291,8 @@ pub fn purge(ctx: &Ctx, package: &str) -> Result<(), Failure> {
     if !desktop::package_name_ok(package) {
         return Err(Failure::Internal);
     }
-    apt(ctx, None, &["remove", "--purge", "-y", package])
+    let area = ctx.layout.runtime();
+    Apt::of(ctx, &area, None).offline(&["remove", "--purge", package])
 }
 
 /// The apps a package's programs become; registered with the launcher one by one.
@@ -418,7 +400,7 @@ pub struct Request {
     pub job: u64,
     /// Who asked (for the dialog).
     pub caller: String,
-    /// The file.
+    /// The file; for [`install_archive`] the package's name.
     pub path: String,
     /// What the person grants.
     pub choices: Choices,
@@ -450,29 +432,62 @@ pub fn install_file(
     if !confirm(client, &req.caller, text)? {
         return Ok(None);
     }
-    step(client, req.job, Step::Install, 30, Vec::new());
     let target = format!("{INBOX_IN_CELL}/{}", copied.file);
-    apt(
-        ctx,
-        Some(copied.dir.clone()),
-        &["install", "-y", "--no-install-recommends", &target],
-    )?;
-    step(client, req.job, Step::Register, 85, Vec::new());
+    let area = ctx.layout.runtime();
+    let apt = Apt::of(ctx, &area, Some(&copied.dir));
     let package = copied.control.package.clone();
-    match register(
-        ctx,
-        client,
-        state,
-        &package,
-        &copied.control.version,
-        &req.choices,
-    ) {
-        Ok(apps) => Ok(Some(apps)),
-        Err(failure) => {
-            let _ = purge(ctx, &package);
-            Err(failure)
-        }
+    put_in(ctx, client, state, req, &apt, &package, &target).map(Some)
+}
+
+/// Installs the package `req.path` of the area's signed sources by its name. Returns the new apps
+/// or why it failed (`Ok(None)`: not confirmed).
+pub fn install_archive(
+    ctx: &Ctx,
+    client: &Client,
+    state: &State,
+    req: &Request,
+) -> Result<Option<Vec<AppRecord>>, Failure> {
+    step(client, req.job, Step::Prepare, 5, Vec::new());
+    let area = ctx.layout.runtime();
+    let apt = Apt::of(ctx, &area, None);
+    // nobody is asked for what cannot be done here
+    if !desktop::package_name_ok(&req.path) || !apt.has_network() {
+        return Err(Failure::Network);
     }
+    step(client, req.job, Step::Confirm, 15, Vec::new());
+    let text = question(&req.path, Source::Deb, &req.choices, true);
+    if !confirm(client, &req.caller, text)? {
+        return Ok(None);
+    }
+    put_in(ctx, client, state, req, &apt, &req.path, &req.path).map(Some)
+}
+
+/// Installs `target` (the package `package`: its file in the inbox or its name) and registers its
+/// programs. When that fails the package goes again – unless it was there before: a part of the
+/// area itself or of another app is never taken out.
+fn put_in(
+    ctx: &Ctx,
+    client: &Client,
+    state: &State,
+    req: &Request,
+    apt: &Apt<'_>,
+    package: &str,
+    target: &str,
+) -> Result<Vec<AppRecord>, Failure> {
+    let there = apt.version(package).is_some();
+    step(client, req.job, Step::Install, 30, Vec::new());
+    let percent = |p| step(client, req.job, Step::Install, p, Vec::new());
+    let done = apt
+        .with_sources(&install_args(target), false, &percent)
+        .and_then(|_| apt.version(package).ok_or(Failure::Refused))
+        .and_then(|version| {
+            step(client, req.job, Step::Register, 85, Vec::new());
+            register(ctx, client, state, package, &version, &req.choices)
+        });
+    if done.is_err() && !there {
+        let _ = purge(ctx, package);
+    }
+    done
 }
 
 #[cfg(test)]

@@ -19,6 +19,7 @@ disks.confirm.full = Erase completely
 disks.notice.formatting = “{name}” is being formatted. It appears again when it is done.
 disks.notice.refused = “{name}” cannot be formatted now (in use, or not a removable drive).
 disks.notice.ejected = “{name}” can be pulled out now.
+disks.notice.eject_refused = “{name}” cannot be ejected now. Try again, or shut the device down before you pull it out.
 disks.notice.busy = “{name}” is still in use. Close its files and try again.
 disks.notice.mounted = “{name}” is mounted again. Its files can be opened.
 disks.notice.mount_failed = “{name}” cannot be mounted now. Pull it out and put it in again.

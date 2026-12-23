@@ -247,7 +247,8 @@ VMware SVGA II): `examples/desktoptest` sets a test account with `ultar-authd pa
 desktop (paths moved, `manual`/`editions` dropped), checks every one runs as its user (801/802/0/813/
 811/814/815/816); `tools/kern-test/desktop-qemu.py` then judges screenshots: the session starts locked
 (`--start-locked-in system`, docs/integration/vmware.md, "Behaviour and limits") → Space + the test password → desktop bar with the mark →
-Super+L (virtual USB keyboard, `sendkey`) → lock cover → Space, a wrong password (still locked) →
+Super+L (virtual USB keyboard, `sendkey`) → lock cover → Space, a wrong password (still locked) → two incoming
+calls in the band, one declined, one answered (still locked, since 2026-12-23) →
 the test password → the bar is back: `DESKTOP: ALLES OK`. The VMware image
 (`tools/vm/make-vmware.sh`) runs this session; its account's
 password comes from `VM_PASSWORD_FILE` or is random (`out/vmware/UltarOS-v2.password`).

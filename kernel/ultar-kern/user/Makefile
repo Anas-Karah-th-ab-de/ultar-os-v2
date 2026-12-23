@@ -96,8 +96,9 @@ zellbind: zellbind.c
 	gcc -O2 -Wall -Wextra -static -o $@ $<
 
 # what programs of other systems need: exec signal reset, rmdir/unlink, close_range, fchdir, pseudo-terminals (tools/kern-test/fremd-kern.sh)
+# position independent as the Android runtime: a fixed program keeps the first low window for its break (heap check)
 fremdtest: fremdtest.c
-	gcc -O2 -Wall -Wextra -static -o $@ $<
+	gcc -O2 -Wall -Wextra -static-pie -fPIE -o $@ $<
 
 # what Wine and other programs need: mmap placement, waitid, GS base, sigaltstack, fault siginfo, MAP_SHARED files (tools/kern-test/wine-kern.sh)
 winetest: winetest.c

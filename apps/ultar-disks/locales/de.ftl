@@ -19,6 +19,7 @@ disks.confirm.full = Vollständig löschen
 disks.notice.formatting = „{name}“ wird formatiert. Es erscheint wieder, wenn es fertig ist.
 disks.notice.refused = „{name}“ kann jetzt nicht formatiert werden (in Benutzung oder kein Wechsellaufwerk).
 disks.notice.ejected = „{name}“ kann jetzt herausgezogen werden.
+disks.notice.eject_refused = „{name}“ lässt sich gerade nicht auswerfen. Erneut versuchen oder das Gerät vor dem Abziehen herunterfahren.
 disks.notice.busy = „{name}“ wird noch benutzt. Dateien schließen und noch einmal versuchen.
 disks.notice.mounted = „{name}“ ist wieder eingehängt. Seine Dateien lassen sich öffnen.
 disks.notice.mount_failed = „{name}“ lässt sich gerade nicht einhängen. Abziehen und wieder anstecken.

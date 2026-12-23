@@ -1,6 +1,6 @@
 # ultar-wayland – the Wayland bridge for foreign apps
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
+Status: 2026-12-23 (drag and drop inside a window, text fields, branch `offen/prod-fremd`, Linux) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (static bridge on the Ultar kernel, 2026-11-28); Linux (six real Ubuntu apps, 2026-11-28)
 
 ## Purpose
 
@@ -50,7 +50,8 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
 | `xdg_wm_base` | 5 | toplevel: title, min/max size, maximize, fullscreen, minimize, interactive move/resize, configure + ack, close; popups with positioner (anchor, gravity, offset; shown as native popups of the window, closed by an outside click when grabbed); window geometry crops the shadow; pings are passed on (a hung app shows as "not responding") |
 | `zxdg_decoration_manager_v1` | 1 | server-side by default; an app may draw its own title bar only with the compositor right `CLIENT_HEADER` |
 | `xdg_activation_v1` | 1 | tokens accepted (focus stays the compositor's decision) |
-| `wl_data_device_manager` | 3 | text clipboard both ways (MIME types "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", ≤ 16 MiB); drag and drop is refused (cancelled at once) |
+| `zwp_text_input_manager_v3` | 1 | the field with the keyboard and its kind reach the compositor (`Request::TextInput`), which shows its on-screen keyboard; that text and the compose key's come as `commit_string` + `done`, editing keys as keys. Hidden or sensitive fields count as passwords. Text around the cursor is not passed on, no preedit |
+| `wl_data_device_manager` | 3 | text clipboard both ways (MIME types "text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", ≤ 16 MiB); drag and drop inside a window (below) |
 
 ## Behaviour and limits
 
@@ -71,15 +72,26 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
   8 s; the compositor allows 10 s). Without them the copy is cancelled and the paste returns
   nothing – the compositor is never asked for something it would refuse.
 
+### Drag and drop (`src/drag.rs`, since 2026-12-23)
+
+Inside **one window** of the app (tabs, files in a list, a piece of text), any type: the button is held on that
+window, so the compositor keeps sending the pointer's way to it, and the bridge makes `enter`, `motion`, `leave` and
+`drop` of it. The data goes through a pipe from the app's source to the app's reader and never leaves the cell.
+A drag starts only from a press still held (its serial); it ends without a drop when nobody takes the type or no
+action is agreed, outside the window, with Escape (the app does not get that key) and when the compositor takes the
+pointer. The app's drag picture is not shown. Between two windows and to other apps nothing is dragged: the
+compositor's protocol tells a target only about the finished drop and the source nothing at all, and no system app
+reads such a drop yet.
+
 ### Not supported
 
 * GTK 4 draws its own header bar and does not negotiate xdg-decoration: without the compositor
-  right `CLIENT_HEADER` for the app cell the window shows two title bars. Whether that right is granted to
-  foreign-app cells is a policy decision of the rights table (stage P2/P3; unchecked here).
+  right `CLIENT_HEADER` the window would show two title bars. Every `app.foreign` app gets that right
+  (`ui.client-header`, `docs/integration/ultar-foreign.md` "Title bars").
 * No GPU buffers (`zwp_linux_dmabuf`): apps render in software (GTK with `GSK_RENDERER=cairo`,
   Qt/SDL fall back to shm by themselves).
-* No Xwayland (X11-only apps), no text input / IME protocol (the XKB keymap covers ar/en/de),
-  no primary selection, no drag and drop, no `wp_viewporter` / fractional scale (integer scale,
+* No Xwayland (X11-only apps), no input method of the app's own system (ibus, fcitx),
+  no primary selection, no drag and drop between windows, no `wp_viewporter` / fractional scale (integer scale,
   nearest scaling for odd scales).
 * No layer shell, on purpose: cells get no panels.
 * Popups: shown as native popups of their window, at most 8 per window, nested popups are placed
@@ -94,7 +106,9 @@ ultar-wayland [--compositor <socket>] [--runtime-dir <dir>] [--app-id <id>] -- <
   pixels, popup placement) and end-to-end tests: the real compositor (headless, in-process), the
   bridge as its own process and a raw Wayland client: window with its pixels 1:1, click and key
   (incl. layout switch), maximize → bigger configure → bigger window, clipboard both ways with a
-  native app, popup shown/closed by an outside click, Alt+F4 → close → the program's exit code,
+  native app, drag and drop (`tests/drag.rs`: a type that is no text dropped and read, nobody takes it, a serial
+  that is over, out of the window, Escape), text fields (`tests/textinput.rs`: kind told, text and Enter of an
+  on-screen keyboard arrive, nothing without a field, off with the focus and with the window), popup shown/closed by an outside click, Alt+F4 → close → the program's exit code,
   limits, fuzzing. `ULTAR_WAYLAND_SHOTS=<dir>` keeps screenshots.
 * `tools/kern-test/wayland-e2e.sh` – the above plus `tests/real.rs` with installed Ubuntu apps
   (each with `WAYLAND_DEBUG=1`, so its own log proves which events arrived): window, click, key,

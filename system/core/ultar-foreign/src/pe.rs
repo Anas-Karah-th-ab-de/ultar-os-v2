@@ -161,15 +161,11 @@ pub fn read(file: &dyn ReadAt) -> Option<PeInfo> {
     Some(info)
 }
 
-/// The largest PNG among the program's icons (modern programs keep their big icon as
-/// PNG), at most [`MAX_ICON`] bytes.
+/// The largest of the program's icons as a PNG ([`crate::ico`]), from a picture of at most
+/// [`MAX_ICON`] bytes.
 pub fn png_icon(file: &dyn ReadAt) -> Option<Vec<u8>> {
-    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
-    Image::open(file)?
-        .resources(file, 3, MAX_ICON)
-        .into_iter()
-        .filter(|d| d.starts_with(PNG))
-        .max_by_key(Vec::len)
+    let icons = Image::open(file)?.resources(file, 3, MAX_ICON);
+    crate::ico::largest(icons.iter().map(Vec::as_slice))
 }
 
 fn sections(file: &dyn ReadAt, table: u64, count: usize) -> Option<Vec<Section>> {

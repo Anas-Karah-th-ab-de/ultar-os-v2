@@ -17,6 +17,11 @@ Parts:
    auswahl     the real Files window as the picker: an app opens, saves and saves as over `launcher.pick`, a setting
                gets a folder (OFFEN-PLAN 9.1, 9.2a)
    neustart    the machine restarted over the same data disk: what was saved is still there
+   laden       the Store with signed catalogues on USB sticks: an app installed (declined, then confirmed with the
+               administrator's password in the system dialog), opened, updated, removed; a stick of an unknown
+               publisher and a package that is not the catalogue's are refused
+   dienste     drives and phone with the services behind them: a stick shown, ejected, mounted, formatted; a call
+               rings in the system dialog's band, is answered, the phone app shows it and dials one itself
    rechte      every app's cell measured from inside (examples/appsprobe.rs) against its manifest and the policy
 One line `FUNKTION <part> <app>: OK …` / `FEHLER …` per app and part, last line `APPS-FUNKTION: ALLES OK (…)`.
 Environment: MEM (3072), SMP (4), CYCLES (50), APPS_ONLY (part funktion only)."""
@@ -45,7 +50,7 @@ vmin.QCODE.update({":": "shift+semicolon", "_": "shift+minus"})
 PROMPT = rb"ultar-kern[^\n>]*> "
 WORK = "/data/at"
 AREAS = "/data/ultar/areas"  # as in the image (examples/appstest.rs moves everything else)
-DANGER = vmin._dark("danger")[0]
+DANGER, ACCENT = vmin._dark("danger", "accent")
 PROTECTED = vmin._dark("protected")[0]
 MARK = "Ultar 4711"  # what the test writes
 ONLY = os.environ.get("APPS_ONLY", "").split()
@@ -55,10 +60,36 @@ class Fehler(Exception):
     """A step did not do what it should."""
 
 
+def wide_words(png, box):
+    """The words of a strip of the screen (as `screen_text.words`), three times as large, English only."""
+    from PIL import Image, ImageOps
+    x0, y0, _, _ = box
+    strip = ImageOps.autocontrast(Image.open(png).convert("L").crop(box))
+    strip.resize((strip.width * 3, strip.height * 3)).save(png + ".row.png")
+    out = subprocess.run(["tesseract", png + ".row.png", "-", "-l", "eng", "--psm", "6", "tsv"],
+                         capture_output=True, text=True, timeout=120).stdout
+    found = []
+    for f in (line.split("\t") for line in out.splitlines()[1:]):
+        if len(f) == 12 and f[11].strip():
+            x, y, w, h = (int(v) // 3 for v in f[6:10])
+            found.append((f[11].strip(), (x0 + x, y0 + y, x0 + x + w, y0 + y + h), float(f[10])))
+    return found
+
+
+def place_of(found, phrase):
+    """The centre of `phrase` among those words, or None."""
+    want = phrase.lower().split()
+    for i in range(len(found) - len(want) + 1):
+        part = found[i:i + len(want)]
+        if all(w in f[0].lower() for w, f in zip(want, part)):
+            return (part[0][1][0] + part[-1][1][2]) // 2, (part[0][1][1] + part[0][1][3]) // 2
+    return None
+
+
 class Machine(vmin.Vm):
     """The test image with the emulated keyboard and tablet, the serial console as command line."""
 
-    def __init__(self, img, disk, prefix, net):
+    def __init__(self, img, disk, prefix, net, extra=()):
         self.dir = tempfile.mkdtemp(prefix="ultar-apps-fn-")
         self.qmp_path = os.path.join(self.dir, "qmp")
         shutil.copy(vmin.VARS, os.path.join(self.dir, "vars.fd"))
@@ -72,7 +103,7 @@ class Machine(vmin.Vm):
                 "-drive", f"file={disk},if=none,id=c,format=raw", "-device", "virtio-blk-pci,drive=c",
                 "-netdev", f"user,id=n,{net}", "-device", "virtio-net-pci,netdev=n",
                 "-device", "qemu-xhci,id=xh", "-device", "usb-kbd,bus=xh.0", "-device", "usb-tablet,bus=xh.0",
-                "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio"]
+                "-qmp", f"unix:{self.qmp_path},server,nowait", "-serial", "stdio", *extra]
         self.p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                   env=dict(os.environ, TMPDIR=self.dir))
         self.buf, self.qmp, self.size, self.bt = b"", None, (0, 0), None
@@ -149,33 +180,84 @@ class Machine(vmin.Vm):
 
     def says(self, name, words, seconds=10):
         """Until every one of `words` is on the screen."""
-        end = time.time() + seconds
+        begin = time.time()
+        end = begin + seconds
         while True:
             text = screen_text.norm(self.read(name))
             low = text.lower().replace(" ", "")
             missing = [w for w in words if screen_text.norm(w).lower().replace(" ", "") not in low]
+            if missing and time.time() > begin + 3:
+                _, png = self.picture(name)
+                missing = [w for w in missing if not self.in_rows(png, lambda ws, w=w: place_of(ws, w))]
             if not missing:
                 return text
             if time.time() > end:
                 raise Fehler(f"not on the screen: {missing} (read: {text[:300]})")
             self.pump(0.5)
 
-    def click_text(self, name, phrase):
+    def row_of(self, name, word):
+        """The strip of the screen around `word`, `None` when it is not there."""
         _, png = self.picture(name)
-        at = screen_text.find(png, phrase, (0, 0, *self.size))
+        at = (screen_text.find(png, word, (0, 0, *self.size))
+              or self.in_rows(png, lambda ws: place_of(ws, word)))
+        return at and (0, max(0, at[1] - 24), self.size[0], min(self.size[1], at[1] + 48))
+
+    def row(self, name, word, seconds=60):
+        """[`row_of`], as soon as the word is there."""
+        end = time.time() + seconds
+        while not (row := self.row_of(name, word)):
+            if time.time() > end:
+                raise Fehler(f"“{word}” is not on the screen (read: {self.read(name)[:300]})")
+            self.pump(1)
+        return row
+
+    def click_text(self, name, phrase, box=None):
+        _, png = self.picture(name)
+        at = (screen_text.find(png, phrase, box or (0, 0, *self.size))
+              or self.in_rows(png, lambda ws: place_of(ws, phrase)))
         if at is None:
             raise Fehler(f"“{phrase}” is not on the screen (read: {self.read(name)[:300]})")
         self.click(*at)
+
+    def in_rows(self, png, look):
+        """What `look` finds in the words of one row of the screen after the other: tesseract leaves words out of the
+        whole screen that it reads in their row, large, in one language."""
+        w, h = self.size
+        rows = (wide_words(png, (0, y, w, min(h, y + 70))) for y in range(0, h - 30, 40))
+        return next((x for x in map(look, rows) if x), None)
 
     def click_word(self, name, word, beside=None):
         """Clicks exactly `word` (a button), the one in the row of the word `beside`."""
         _, png = self.picture(name)
         words = screen_text.words(png, (0, 0, *self.size))
         row = [b[1] for w, b, _ in words if beside and beside in w]
-        hits = [b for w, b, _ in words if w.strip("|[]()….") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+        def fits(found):
+            return [b for w, b, _ in found
+                    if w.strip("|[]()….") == word and (not beside or row and abs(b[1] - row[-1]) < 24)]
+
+        hits = fits(words) or self.in_rows(png, fits)
         if not hits:
             raise Fehler(f"no button “{word}” (read: {' '.join(w for w, _, _ in words)[:300]})")
         self.click((hits[-1][0] + hits[-1][2]) // 2, (hits[-1][1] + hits[-1][3]) // 2)
+
+    def click_filled(self, name, colour):
+        """The widest area filled with `colour`: a main button (tesseract does not always read its dark word)."""
+        s, runs = self.shot(name), []
+        for y in range(0, s.h, 2):
+            row, begin = s.px[y * s.w * 3:(y + 1) * s.w * 3], None
+            for x in range(0, s.w + 2, 2):
+                fits = x < s.w and all(abs(row[x * 3 + k] - colour[k]) <= 8 for k in range(3))
+                if fits and begin is None:
+                    begin = x
+                elif not fits and begin is not None:
+                    runs.append((x - begin, begin, y))
+                    begin = None
+        wide, left, _ = max(runs, default=(0, 0, 0))
+        if wide < 60:
+            raise Fehler("no filled button")
+        # its first and last line (between them it may be shaded): the click goes to the middle
+        ys = [y for w, x, y in runs if abs(x - left) < 16 and abs(w - wide) < 32]
+        self.click(left + wide // 2, (min(ys) + max(ys)) // 2)
 
     def click_danger(self, name):
         """The lowest button in the colour of danger (tesseract does not read its red word)."""
@@ -429,14 +511,20 @@ def manual(m):
 
 
 # Apps whose work needs a service or a device this image does not have: they must say so and stay usable.
-# (the Store has no --lang in its manifest and speaks Arabic here: "try again")
+# (the Store has no --lang in its manifest: it speaks the system's language, set to English for it; with the
+# publisher's key of the part laden in the image and no stick its page says that it has no catalogue yet)
 WITHOUT = {"disks": ["No drive service"], "camera": ["No camera"], "remote": ["No device to look at"],
-           "phone": ["Sign in"], "store": ["المحاولة"]}
+           "phone": ["Sign in"], "store": ["No apps from this source yet"]}
 
 
 def without(m, app):
+    if app == "store":
+        m.must("setze region.language en")
+        m.pump(2)  # the launcher hears of the change a moment later
     m.start(app)
     m.says("ohne-" + app, WITHOUT[app], 20)
+    if app == "store":
+        m.must("setze region.language ar")
     return f"without its service or device it says “{WITHOUT[app][0]}”"
 
 
@@ -904,6 +992,201 @@ def again(m):
     return "the document and the light theme are there; a file an older version closed is open for the files group"
 
 
+# ---- laden -------------------------------------------------------------------------------------------------------
+
+PASSWORD = "739104826153"  # the administrator of the test (examples/appstest.rs ADMIN)
+PROBE = "probe.tool"
+STICKS = ["gut", "neu", "fremd", "falsch"]  # made by tools/kern-test/laden-sticks.sh
+
+
+def stick(m, name, page_open=False):
+    """The stick `name` is plugged in beside those before; the Store takes the catalogue on it."""
+    plug(m, name)
+    if not page_open:  # (an open page notices the stick by itself)
+        m.click_text("laden-bereich", "Offline sources")
+    m.pump(12)  # the page lists what the kernel mounted; the newest stick stands last
+    m.scroll(10)
+    m.says("laden-quelle-" + name, ["Catalogue signed and trusted"], 60)
+    use_source(m)
+
+
+def use_source(m, before_last=0):
+    """The last source of the open page is taken, or the one so many before it."""
+    _, png = m.picture("laden-nimm")
+    w, h = m.size
+    found = []
+    for y in range(h - 90, 0, -30):
+        at = screen_text.find(png, "Use this source", (0, y, w, min(h, y + 90)))
+        if at and all(abs(at[1] - o[1]) > 20 for o in found):
+            found.append(at)
+    if len(found) <= before_last:
+        raise Fehler(f"no source to use: {found}")
+    m.click(*found[before_last])
+
+
+def version(m):
+    ok, text, _ = m.ask(f"stand {PROBE}")
+    return dict(p.split("=", 1) for p in text.split() if "=" in p)["version"] if ok else None
+
+
+def password(m):
+    """The question of the system dialog is there; the administrator's password and Enter."""
+    m.says("laden-frage", ["Administrator permission", PROBE], 60)
+    m.type(PASSWORD)
+    m.key("ret")
+
+
+def page(m, button):
+    """The app's page, and its button."""
+    m.click_text("laden-bereich", "Discover")
+    m.row("laden-entdecken", "Sample Book")
+    m.click_text("laden-karte", "Sample Book")
+    m.says("laden-seite", [button], 60)
+
+
+def shop_install(m):
+    stick(m, "gut")
+    page(m, "Install")
+    m.click_filled("laden-installieren", ACCENT)  # "Install" is also in the sidebar
+    try:
+        m.says("laden-frage", ["Administrator permission", PROBE], 60)
+    except Fehler as e:
+        # what the launcher and the dialog service did meanwhile
+        m.ask("stand " + PROBE)
+        for look in (f"grep -aohE '(launcher|sysdialog|authd|sessiond|bus)[.].{{0,160}}' -r {WORK_SHOP}/data/log"
+                     " | tail -n 20",
+                     "for p in /proc/[0-9]*; do echo $p $(cat $p/comm) $(cat $p/wchan $p/syscall 2>/dev/null); done",
+                     "time md5sum /media/*/*.uap", "ls -l /media/* /run/ultar/session",
+                     "cat /proc/ultar/gruppen | tail -n 30"):
+            m.ask("sh " + look, 60)
+        raise e
+    m.key("esc")
+    m.says("laden-abgelehnt", ["Nobody confirmed"], 60)
+    if version(m) is not None:
+        raise Fehler("installed although nobody confirmed")
+    m.click_filled("laden-installieren", ACCENT)  # "Install" is also in the sidebar
+    password(m)
+    m.wait("not installed", lambda: version(m) == "1.0.0", 60)
+    m.says("laden-fertig", ["Open"], 60)
+    before = m.shot("laden-vor-dem-oeffnen")
+    m.click_word("laden-oeffnen", "Open")
+    m.wait("the installed app does not run", lambda: m.state(PROBE)["state"] == "running", 20)
+    m.wait("the installed app has no window", lambda: m.change(before, m.shot("laden-app"))[0] > 0.03, 20)
+    m.must(f"stop {PROBE}")
+    return "from a stick: declined – nothing installed; confirmed with the password – 1.0.0 installed, opened"
+
+
+def shop_update(m):
+    note = f"{WORK_SHOP}/data/appdata/{PROBE}/notiz"
+    m.must(f"sh echo da > {note}")
+    stick(m, "neu")
+    m.click_text("laden-bereich", "Updates")
+    m.says("laden-updates", ["From 1.0.0 to", "1.1.0"], 60)
+    m.click_word("laden-aktualisieren", "Update")
+    m.wait("not updated", lambda: version(m) == "1.1.0", 60)
+    if cat(m, note) != "da":
+        raise Fehler("the app's data are gone after the update")
+    return "1.0.0 → 1.1.0 from the next stick without a question (no new rights), the data stay"
+
+
+def shop_refused(m):
+    plug(m, "fremd")
+    m.click_text("laden-bereich", "Offline sources")
+    m.says("laden-fremd", ["Signature check failed"], 60)
+    stick(m, "falsch", page_open=True)
+    m.click_text("laden-bereich", "Updates")
+    m.says("laden-updates", ["1.2.0"], 60)
+    m.click_word("laden-aktualisieren", "Update")
+    m.pump(8)
+    m.says("laden-falsch", ["refused"], 20)
+    if version(m) != "1.1.0":
+        raise Fehler(f"a package nobody signed was installed: {version(m)}")
+    return "a catalogue of an unknown publisher and a package with a changed byte: refused, 1.1.0 stays"
+
+
+def shop_remove(m):
+    # with a waiting update the app's page offers only that: back to the source without one
+    m.click_text("laden-bereich", "Offline sources")
+    m.pump(12)
+    m.scroll(10)
+    use_source(m, 1)
+    page(m, "Open")
+    m.click_danger("laden-entfernen")
+    m.says("laden-entfernen-frage", ["keep"], 60)
+    m.click_text("laden-loeschen", "and delete")
+    password(m)
+    m.wait("still installed", lambda: version(m) is None, 60)
+    left = [d for d in ("programs", "appdata") if PROBE in ls(m, f"{WORK_SHOP}/data/{d}")]
+    if left:
+        raise Fehler(f"left behind in {left}")
+    return "asked, confirmed with the password; program and data gone"
+
+
+WORK_SHOP = "/data/laden"
+SHOP = {"installieren": shop_install, "aktualisieren": shop_update, "abweisen": shop_refused,
+        "entfernen": shop_remove}
+
+
+# ---- dienste -----------------------------------------------------------------------------------------------------
+
+def plug(m, name):
+    """The stick `name` is put in; the folder below /media where the kernel shows it."""
+    before = ls(m, "/media")
+    m.command("device_add", driver="usb-storage", bus="xh.0", drive="stick-" + name, id="stick-" + name)
+    m.wait("the kernel does not mount the stick", lambda: set(ls(m, "/media")) - set(before), 20)
+    return (set(ls(m, "/media")) - set(before)).pop()
+
+
+def drives(m):
+    place = plug(m, "gut")
+    m.start("disks")
+    m.says("dienste-laufwerke", ["Eject", "Format"], 60)
+    m.click_word("dienste-auswerfen", "Eject")
+    m.pump(3)
+    if place in ls(m, "/media"):
+        # a kernel that cannot unmount it (before OFFEN-PLAN 9.10d): never "can be pulled out"
+        m.says("dienste-nicht-ausgeworfen", ["cannot be ejected"], 20)
+        return "a stick shown; this kernel does not unmount it, and the app says so"
+    m.says("dienste-ausgeworfen", ["can be pulled out"], 20)
+    m.click_word("dienste-einhaengen", "Mount")
+    m.wait("not mounted again", lambda: place in ls(m, "/media"), 20)
+    if "ultar-catalog.toml" not in ls(m, f"/media/{place}"):
+        raise Fehler("the files are not there after mounting again")
+    return "a stick shown, ejected (gone below /media), mounted again with its files"
+
+
+def modem(m, command, answer):
+    at = len(m.buf)
+    m.must("modem " + command)
+    m.wait(f"the modem does not say {answer!r}", lambda: re.search(answer, m.buf[at:]), 30)
+
+
+def phone(m):
+    modem(m, "ende", rb"MODEM: BEREIT")  # the modem is there before the app, as on a device with one
+    m.start("phone")
+    m.says("dienste-telefon", ["Call history"], 20)
+    modem(m, "klingeln 0933111222", rb"MODEM: 1 Incoming")
+    m.says("dienste-klingelt", ["Incoming call", "Decline"], 20)
+    at = len(m.buf)
+    m.click_filled("dienste-annehmen", ACCENT)
+    m.wait("answering did not reach the modem", lambda: re.search(rb"MODEM: 1 Active", m.buf[at:]), 20)
+    m.says("dienste-gespraech", ["0933111222"], 20)
+    modem(m, "ende", rb"MODEM: frei")
+    m.says("dienste-verlauf", ["0933111222"], 20)
+    # the person calls back from the history
+    at = len(m.buf)
+    m.click_text("dienste-zurueckrufen", "Call again")
+    m.wait("the call did not reach the modem", lambda: re.search(rb"MODEM: 1 (Dialing|Alerting)", m.buf[at:]), 30)
+    modem(m, "ende", rb"MODEM: frei")
+    m.wait("the calls are not in the history on disk", lambda: "\n".join(
+        m.sh(f"cat {WORK_BEHIND}/data/calls/calls.log")).count("0933111222") >= 2, 20)
+    return "a call rang in the system's band, answered, shown, ended; called back; both in the history"
+
+
+WORK_BEHIND = "/data/dienste"
+BEHIND = {"disks": drives, "phone": phone}
+
+
 # ---- the test server on this computer ----------------------------------------------------------------------------
 
 SITE = ""
@@ -952,11 +1235,11 @@ def main():
             print(f"FUNKTION {part} {app}: FEHLER {e}{seen}", flush=True)
             bad.append(f"{part}/{app}")
 
-    def machine(name, work, apps, run):
-        m = Machine(img, disk, f"{prefix}-{name}", net)
+    def machine(name, work, apps, run, options="", extra=()):
+        m = Machine(img, disk, f"{prefix}-{name}", net, extra)
         try:
-            m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole --shell /bin/busybox"
-                   + (" --wieder" if name == "neustart" else ""))
+            m.boot(f"/bin/appstest --bin /bin --work {work} --apps {apps} --group-root /sys/fs/cgroup --konsole"
+                   + " --shell /bin/busybox" + (" --wieder" if name == "neustart" else "") + options)
             run(m)
         except Fehler as e:
             print(f"FUNKTION {name}: FEHLER {e}", flush=True)
@@ -1007,6 +1290,29 @@ def main():
         machine("funktion", WORK, "/apptest", first)
     if "neustart" in parts:
         machine("neustart", WORK, "/apptest", lambda m: verdict(m, "neustart", "editor+settings", lambda: again(m)))
+    sticks = [x for n in STICKS for x in (
+        "-drive", f"if=none,id=stick-{n},format=raw,snapshot=on,file={apps_dir}/../sticks/{n}.img")]
+    if "dienste" in parts:
+        def behind(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
+            for app, run in BEHIND.items():
+                step(m, "dienste", app, lambda: run(m))
+
+        machine("dienste", WORK_BEHIND, "/apptest", behind, " --dienste", sticks)
+    if "laden" in parts:
+        def shop(m):
+            m.must("setze region.language en")
+            latin(m)
+            m.must("sh mkdir -p /media && chown 0:836 /media && chmod 770 /media")
+            m.start("store")
+            m.key("meta_l+up")  # the whole screen: four sources in a list
+            m.pump(2)
+            for name, run in SHOP.items():
+                verdict(m, "laden", name, lambda: run(m))
+
+        machine("laden", WORK_SHOP, "/apptest", shop, " --laden /apptest/laden/probe.ed25519", sticks)
     if "rechte" in parts:
         manifests = {}
         for app in ids:

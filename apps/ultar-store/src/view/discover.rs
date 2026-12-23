@@ -13,9 +13,6 @@ use ultar_ui::widgets::{
     Button, ButtonVariant, EmptyState, InfoBar, Label, List, Scroll, Text, Tone, Widget,
 };
 
-/// Cards per row on the desktop board (grid: `repeat(4, 1fr)`).
-const GRID_COLUMNS: usize = 4;
-
 pub(crate) fn discover_page(
     ui: &mut Ui,
     parent: NodeId,
@@ -117,13 +114,14 @@ fn components_grid(
     store: &Store,
     hits: &mut HitMap,
 ) -> Result<(), UiError> {
-    for chunk in store.apps().chunks(GRID_COLUMNS) {
+    let columns = super::grid_columns(ui);
+    for chunk in store.apps().chunks(columns) {
         let line = ui.add(body, Flex::row().gap(Space::S12).cross(CrossAlign::Stretch))?;
         for app in chunk {
             rows::card_of(ui, hits, line, store, app)?;
         }
         // Keep the grid even when the last row is short.
-        for _ in chunk.len()..GRID_COLUMNS {
+        for _ in chunk.len()..columns {
             ui.add_sized(line, Widget::Flex(Flex::column()), Sizing::grow(1))?;
         }
     }

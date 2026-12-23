@@ -53,7 +53,7 @@ payload into its program tree and the app runs from `/app` in its cell
 | `ULTAR_STORE_CATALOG` | directory with `ultar-catalog.toml` + `.sig` (stick/folder); unset → the image catalogue |
 | `ULTAR_TRUSTED` | trusted-keys directory (default `/etc/ultar/trusted-keys`, same as `upkg`) |
 | `ULTAR_STORE_DATA` | the app's data area (error reports) |
-| `ULTAR_MEDIA_DIR` | where sticks are looked for (default `/media`) |
+| `ULTAR_MEDIA_DIR` | where sticks are looked for (default `$ULTAR_AREAS/removable`: the drives as the cell shows them) |
 
 The online source (`ULTAR_STORE_URL`, `ULTAR_STORE_OFFLINE`, cache): `docs/integration/release.md`, "Store server".
 
@@ -172,6 +172,11 @@ Behaviour notes:
 - **`store.log`** writes `store-error-report.txt` into `ULTAR_STORE_DATA` and
   reports the path; a failure is shown, not swallowed.
 - **`store.retry`** reloads the catalogue (offline and error surfaces).
+- **What the page says of a stick** (since 2026-12-23): "Catalogue signed and trusted" and the button only after the
+  signature was checked against the device's keys (`find_sources`); otherwise "Signature check failed" with the reason
+  and no button. Before, every folder with a `.sig` file was called trusted (nothing untrusted was ever loaded).
+  The open page looks every 2 s whether a drive came or went (`src/sticks.rs`, since 2026-12-23).
+- **A failed update** started on the updates page is said there too (since 2026-12-23; before, only on the app's page).
 - **`store.offline`** opens Offline sources; `store.source.use` switches the
   active signed catalogue (USB stick / folder).
 

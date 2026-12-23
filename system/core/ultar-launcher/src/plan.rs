@@ -3,7 +3,7 @@
 //! profile and the grants, never by the app.
 
 use crate::appid::AppId;
-use crate::cell::{view, CellLimits, CellPlan, DevMode, ForeignBinds};
+use crate::cell::{view, CellLimits, CellPlan, DevMode, ForeignBinds, NetGuard};
 use crate::datadir;
 use crate::error::{LaunchError, PackageError};
 use crate::launcher::Core;
@@ -175,15 +175,15 @@ fn network(
     platform: &crate::platform::Platform,
     accepted: &[Feature],
     entry: &Entry,
-) -> Result<(bool, bool), LaunchError> {
+) -> Result<(bool, Option<NetGuard>), LaunchError> {
     if !entry.granted.has(Permission::Network) {
         let own = platform
             .require(Feature::Net, accepted)
             .map_err(LaunchError::Platform)?;
-        return Ok((own, false));
+        return Ok((own, None));
     }
     if entry.profile == crate::profile::ProfileName::System {
-        return Ok((false, false));
+        return Ok((false, None));
     }
     let own = platform
         .require(Feature::Net, accepted)
@@ -191,20 +191,20 @@ fn network(
     let guard = platform
         .require(Feature::NetGuard, accepted)
         .map_err(LaunchError::Platform)?;
-    Ok((own && guard, own && guard))
+    let both = own && guard;
+    Ok((both, both.then_some(NetGuard::Internet)))
 }
 
 /// An app from another system (`foreign.rs`): every isolation feature is required –
 /// `accept_missing` never counts. The network is a namespace of its own: empty without the
 /// permission, with it behind the kernel's "internet only" barrier (`network` above, but
-/// strictly). Returns `(own network namespace, barrier)`.
-///
-/// The barrier has no mode for the local network yet: an app the person allowed the local
-/// network still gets the internet only (never more than granted; `docs/integration/ultar-foreign.md`).
+/// strictly) – in its wider form when the person allowed the local network (`lan`): a kernel that
+/// does not know it starts no such cell. Returns `(own network namespace, barrier)`.
 fn foreign_isolation(
     platform: &crate::platform::Platform,
     entry: &Entry,
-) -> Result<(bool, bool), LaunchError> {
+    lan: bool,
+) -> Result<(bool, Option<NetGuard>), LaunchError> {
     for feature in [
         Feature::Ids,
         Feature::Cell,
@@ -220,9 +220,14 @@ fn foreign_isolation(
         platform
             .require_strictly(Feature::NetGuard)
             .map_err(LaunchError::Platform)?;
-        Ok((true, true))
+        let guard = if lan {
+            NetGuard::Lan
+        } else {
+            NetGuard::Internet
+        };
+        Ok((true, Some(guard)))
     } else {
-        Ok((true, false))
+        Ok((true, None))
     }
 }
 
@@ -333,7 +338,7 @@ pub(crate) fn prepare(
         return Err(LaunchError::NotDeclared);
     }
     let foreign_net = if foreign {
-        Some(foreign_isolation(platform, &entry)?)
+        Some(foreign_isolation(platform, &entry, manifest.lan)?)
     } else {
         None
     };

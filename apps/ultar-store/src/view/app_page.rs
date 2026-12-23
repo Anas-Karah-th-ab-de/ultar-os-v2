@@ -96,7 +96,8 @@ fn page_header(
     Ok(())
 }
 
-fn failed_reason(store: &Store, id: &str) -> Option<&'static str> {
+/// Why the last operation on this app failed; the app page and the updates page say it.
+pub(super) fn failed_reason(store: &Store, id: &str) -> Option<&'static str> {
     use crate::state::OpState;
     match store.operation.as_ref().and_then(|o| o.state(id)) {
         Some(OpState::Failed) => store.last_error.as_ref().map(|e| e.message_key()),

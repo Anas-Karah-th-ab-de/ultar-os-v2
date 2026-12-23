@@ -1,6 +1,6 @@
 # Mehrere Netzkarten und Tonausgaben
 
-Stand: 21.12.2026 (N3 Energiesparen, N7 DHCP-Server: Zweig `offen/fn6-verbund-netz`, Linux) / 11.12.2026 · geprüft gegen `main` 5f25456e (21.12.: `main` 93c369e mit dem Zweig) · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`, `zwei-netze-tap.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
+Stand: 23.12.2026 (N4 Regel je Netz im Netzdienst, Zweig `offen/prod-fremd`, Linux) / 21.12.2026 (N3 Energiesparen, N7 DHCP-Server: Zweig `offen/fn6-verbund-netz`, Linux) / 11.12.2026 · geprüft gegen `main` 5f25456e (21.12.: `main` 93c369e mit dem Zweig) · Beleg: QEMU (Netz N1/N2: `netz-zwei.sh`, `zwei-netze-tap.sh`); Gerät nur für USB-Tonkarten (02.12.2026) – N1–N3 mit zwei Netzen am Gerät unbelegt
 
 ## Zweck
 
@@ -36,11 +36,17 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 * N3: die Regel kennt „getaktet“, Energiesparen, Datenlimit, Roaming und einen festen Wert des Nutzers. Angebunden
   ist seit 21.12.2026 Energiesparen: `ultar-netd` abonniert `power.state` (Regel in `bus-policy.toml`); im Profil
   „Sparen“ (von der Person oder vom Sparmodus bei schwacher Batterie gesetzt) bekommt WLAN den Aufschlag
-  (`Mode::of_power`, `metric.rs`). Für „getaktet“ und den festen Wert gibt es keine Einstellung je Netz (N4);
-  `service.rs` setzt `metered: false` fest. Die
+  (`Mode::of_power`, `metric.rs`). „Getaktet“ und der feste Wert kommen seit 23.12.2026 aus der Regel des Netzes
+  (N4, unten). Die
   Internet-Rate wird nicht gemessen (nur erreichbar / nicht erreichbar). Mehrere WLAN-Karten im Dienst: nicht gebaut.
-* N4 (Einstellungen je Netz: Rolle, Metrik, getaktet), N5 (Regeln je Zelle, Split-DNS), N6 (Brandmauer je
-  Schnittstelle): nicht gebaut.
+* N4, Dienstseite gebaut (23.12.2026, `ultar-netd/src/rules.rs`): `net.set_rule` hält je Netz „getaktet“ und eine
+  feste Metrik (1–999), `net.rules` nennt sie. Ein WLAN gilt nach seinem Namen (der Hotspot des Telefons bleibt
+  getaktet, gleich über welche Karte), ein Kabel nach seiner Schnittstelle; „nicht getaktet, automatisch“ ist kein
+  Eintrag, `net.forget` nimmt die Regel des WLANs mit, höchstens 128. Wirkung: `net.state.metered` sagt es für das Netz,
+  das das Internet trägt (Updates und der Store warten damit), die Wahl der Karte rechnet +100 bzw. den festen Wert.
+  Aufrufen darf es die Einstellungen-App; **eine Bedienung dafür gibt es nicht** (keine Tafel). Eine „Rolle“ je Netz ist
+  nicht gebaut.
+* N5 (Regeln je Zelle, Split-DNS) und N6 (Brandmauer je Schnittstelle): nicht gebaut.
 * N7 (Hotspot/Router-Modus, Bündel): gebaut ist seit 21.12.2026 nur der DHCP-Server als Protokoll ohne Sockets
   (`ultar-netproto` `dhcp::server`: ein Netz, ein Bereich, das Gerät als Router und Namensserver; Angebot 60 s,
   abgelehntes Angebot bei Wahl eines anderen Servers, NAK für fremde oder besetzte Adressen, Schweigen für
@@ -69,7 +75,7 @@ Repositories; von dort stammen die Schrittnamen N1–N7 und T1–T2.
 
 ## Offen
 
-* siehe OFFEN-PLAN 8.2a – N3-Rest (Quellen für getaktet und festen Wert, Rate, mehrere WLAN-Karten).
+* siehe OFFEN-PLAN 8.2a – N3-Rest (Rate, mehrere WLAN-Karten).
 * siehe OFFEN-PLAN 8.2b – N4–N6.
 * siehe OFFEN-PLAN 8.1 – Hotspot (N7), nicht begonnen.
 * siehe OFFEN-PLAN 8.2c – Ton T2 und folgende.

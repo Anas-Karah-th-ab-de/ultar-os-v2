@@ -1,7 +1,9 @@
 //! The run's own copy of the system's configuration below its work directory: the shipped service
 //! files and policies with their paths moved there, the launcher's and init's settings.
 
-use super::{Run, AREAS, ETC, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES};
+use super::{
+    Run, AREAS, ASKING, BEHIND, ETC, LAUNCHER, MORE_SERVICES, PROFILE, RUN, SERVICES, TRUSTED,
+};
 use std::path::{Path, PathBuf};
 
 fn io(what: &str, e: std::io::Error) -> String {
@@ -45,6 +47,10 @@ impl Run {
     /// accepted, tools/vm/make-vmware.sh), its system view this machine's.
     fn launcher_config(&self) -> String {
         let mut view = vec!["\"/bin\"".to_owned(), "\"/usr\"".to_owned()];
+        // the Store checks catalogues against the keys at their shipped place
+        if self.publisher.is_some() {
+            view.push(format!("\"{TRUSTED}\""));
+        }
         let bin = format!("\"{}\"", self.bin.display());
         if !view.contains(&bin) {
             view.push(bin);
@@ -96,6 +102,11 @@ impl Run {
                 text = text.replacen("args = [", &profile, 1);
             }
             std::fs::write(services.join(format!("{name}.toml")), text).map_err(|e| io(name, e))?;
+        }
+        let asking = ASKING.iter().filter(|_| self.asks());
+        for (name, text) in asking.chain(BEHIND.iter().filter(|_| self.behind)) {
+            std::fs::write(services.join(format!("{name}.toml")), self.service(text))
+                .map_err(|e| io(name, e))?;
         }
         Ok(())
     }

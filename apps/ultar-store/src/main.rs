@@ -29,11 +29,12 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use ultar_store::action::{Command, StoreAction, StoreEvent};
-use ultar_store::backend::{Backend, SystemBackend};
+use ultar_store::backend::{media_dir, Backend, SystemBackend};
 use ultar_store::follow::{SharedMetered, SharedSettings};
 use ultar_store::i18n;
 use ultar_store::settings::AppUpdateSettings;
 use ultar_store::state::{Area, Store};
+use ultar_store::sticks::Sticks;
 use ultar_store::view::{self, HitMap};
 use ultar_surface::client::{Client, WindowConfig};
 use ultar_surface::ui::UiWindow;
@@ -234,11 +235,18 @@ fn event_loop(
     auto: &mut AutoUpdate,
 ) -> Result<(), Box<dyn std::error::Error>> {
     let mut dirty = true;
+    let mut shape = view::shape(win.ui_mut());
+    let mut sticks = Sticks::new(media_dir());
     loop {
+        let now = view::shape(win.ui_mut());
+        if std::mem::replace(&mut shape, now) != now {
+            dirty = true;
+        }
         while let Ok(ev) = wires.event_rx.try_recv() {
             wires.send(store.event(ev));
             dirty = true;
         }
+        wires.send(sticks.look(store.area, Instant::now()).into_iter().collect());
         // Automatic app updates (updates.auto_apps), gated on the window and the connection.
         if run_auto_update(store, wires, auto) {
             dirty = true;

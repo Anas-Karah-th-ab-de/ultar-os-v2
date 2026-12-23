@@ -1,6 +1,6 @@
 # ultar-foreign – apps from other systems (Linux, Windows, Android)
 
-Status: 2026-12-21 (JIT rule test: branch `offen/fn3-kern`, built) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 (Android component built and delivered: Actions run 50640540844 of 2026-12-20, checked in its log, branch `offen/fn2-store`) · 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
+Status: 2026-12-23 (sources behind the barrier, barrier with the local network, MSI and old icons, heap below 2 GiB, JIT rule; branch `offen/prod-fremd`: Linux tests; QEMU/KVM `foreign-e2e.sh` with the Linux area `FOREIGN: ALLES OK`, `fremd-kern.sh`, `schutztest`) · 2026-12-21 (JIT rule test: branch `offen/fn3-kern`, built) · 2026-12-21 (FN-11, branch `offen/fn11-apps`, Linux) / 2026-12-21 (Android component built and delivered: Actions run 50640540844 of 2026-12-20, checked in its log, branch `offen/fn2-store`) · 2026-12-10 · checked against `main` 66d11fd0 (branch `app-pruefung/helfer`; `uapp` against `main` 1b79a82d) · Evidence: Linux (2026-12-10: `ultar-foreign` 81 tests, `ultar-apps` 5, Files `tests/foreign.rs` 8, Settings `tests/foreign.rs` 7 green; root end to end not run then); QEMU (2026-12-10: `tools/kern-test/fremd-kern.sh` `FREMD-KERN: ALLES OK`, 37 of 37; `tools/kern-test/foreign-e2e.sh`: service, cells, Wine, check `android-art`, 2026-12-02; `foreign-app-kern.sh` in `ci.sh`, in CI red up to 6c58334 before the run: the area build stopped at „run as root“); device: none · 2026-12-15 (G2, `main` 3fe4984c7, KVM): area with Wine built (`make-linux-runtime.sh COMPONENTS=windows`), `linux-e2e.sh` FOREIGN-LINUX-E2E: ALLES OK, `windows-e2e.sh` FOREIGN-WINDOWS-E2E: ALLES OK (Notepad++ `.exe`, 7-Zip `.msi`), `fremd-kern.sh` FREMD-KERN: ALLES OK, `foreign-e2e.sh` (Linux area, `.deb`) FOREIGN: ALLES OK; Wine on the kernel stops as on 2026-11-28 (`int $0x80`, `kern-wine.md`); Android not built there (gitlab.com answers 403)
 
 ## Purpose
 
@@ -63,7 +63,8 @@ code `140 + n` names the failed step (`cellrun::SetupStep`).
 | Cell | Area | Identity | Capabilities (Linux) | Runs |
 |---|---|---|---|---|
 | inspection | read-only | nobody | none | `dpkg-deb --field` |
-| installation | writable, nosuid, nodev | root of the cell; Ultar: right `cell_chown` only | bounding set CHOWN, DAC_OVERRIDE, FOWNER, FSETID (no set-id: apt does not switch to `_apt`) | `apt-get install/remove`, `dpkg --purge` |
+| loading (`sources.rs`) | as the installation cell, but **behind the barrier "internet only"** instead of without a network | the same | the same | `apt-get update`, `apt-get --download-only …`: nothing is unpacked, no script of a package runs |
+| installation | writable, nosuid, nodev, **no network** | root of the cell; Ultar: right `cell_chown` only | bounding set CHOWN, DAC_OVERRIDE, FOWNER, FSETID (no set-id: apt does not switch to `_apt`) | `apt-get install/remove`, `dpkg --purge` |
 
 ### Who may do what (bus policy, `rootfs/etc/ultar/bus-policy.toml`)
 
@@ -90,8 +91,9 @@ single device binds (`device-binds`: the probe bit that gives every cell its sin
 P0). Without the network permission the cell has its own empty network namespace; **with** it the cell
 gets its own namespace behind the kernel's barrier "internet only" (`Feature::NetGuard`,
 `ultar_sys::ultar_net_guard`, `docs/integration/zell-netz.md`) – a kernel without the barrier (Linux)
-refuses the start, there is no unsafe mode. The barrier has no mode for the local network yet: an app the
-person allowed the local network gets the internet only (never more than granted).
+refuses the start, there is no unsafe mode. An app the person also allowed the local network gets the
+barrier's wider form (`cell::NetGuard::Lan`, `ultar_net_guard_lan`): printers and a NAS are reachable, the
+device's own addresses, broadcast and multicast stay closed.
 
 **Title bars.** Every `app.foreign` app gets the compositor right `ui.client-header` (declared by
 `foreign::parse`, granted with the profile): programs that draw their own title bar (GTK 3 and 4 never
@@ -792,10 +794,11 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 
 * Camera: `camera2` is not there; no run on a device with a camera yet (see "Not checked" under "Camera").
 
-* The installation cell has no network: archive installs (`InstallFrom::Archive`) answer
-  `Failure::Network`, and so does `runtime_update` when no component is on a drive or in the areas;
-  updating the packages of an area that holds the person's programs needs the network too (a component
-  never replaces such an area) – with stage P0 the cell can get its own namespace behind the barrier.
+* Installing from the area's sources (`InstallFrom::Archive`) and updating the packages of an area
+  (`runtime_update` without a component, or where the area holds the person's programs) need the barrier: on
+  Linux they answer `Failure::Network`. On the Ultar kernel (since 2026-12-23) the packages are loaded in the
+  loading cell and installed in a second one without any network, so a package's script never reaches the net.
+  The check runs against an archive of its own; Ubuntu's own servers were not asked.
 * Components are not published: the release (`tools/release/build-apps.sh`,
   `vps/publish-store.sh`) must build them, fill the `[[component]]` entries, sign the catalogue and put
   both files next to it – until then the Store shows no component. The Store's side (above) is built
@@ -803,24 +806,18 @@ takes some seconds longer. Shipping a precompiled boot image in the read-only ar
 * „Android-Apps“ as a two-file component: built and delivered 2026-12-20 (above), but with a failed ART self-test;
   not installed on a device yet. A person who wants Windows programs **and** Android apps needs one component with both (the
   Android runtime built on the area with Wine); the catalogue entry says so with `provides`.
-* The Store does not check the free space before a download (the service checks before unpacking); a
-  full disk ends the download with the file error.
 * The catalogue built into the image (`apps/ultar-store/assets/ultar-catalog.toml`) no longer lists
   „Linux programs“, „Windows programs“, „Android apps“ (02.12.2026): they exist only as `[[component]]`
   tables of a signed catalogue. The installation's choices (`apps.install_selection`) name the real
-  ids (`foreign.linux-programs` …), so a chosen one is marked once a catalogue offers it. Its nine
-  remaining entries (`km-office`, `coder`, `media`, `communication`, `mesh`, `assistant`, `firefox`,
-  `containers-server`, `remote-access`) are still board data without packages – not installable from
-  it („Not available from this source yet“), decision open.
+  ids (`foreign.linux-programs` …), so a chosen one is marked once a catalogue offers it. It lists no app
+  without a package any more.
 * The release key must be in `/etc/ultar/trusted-keys` of the image for a published component (the
   test uses its own key).
-* A mode of the barrier for the local network (printers, NAS); until then LAN means internet only.
 * Linux hosts: without a seccomp filter a cell can create a user namespace (all app cells, not only these;
   reported by the end to end). The Ultar kernel has no user namespaces.
 * Windows: each app's prefix is about 1.2 GB (a shared read-only prefix template would save it); the
   Wayland driver is the default but the end to end shows windows through X11 in the cell (Xvfb) – the
-  run with the real bridge `ultar-wayland` (P1) is still to be done; icons of MSI packages (their `Icon`
-  table) are not read; a program with several start-menu entries becomes one app (the main one); installers that need the network (web installers) fail without
+  run with the real bridge `ultar-wayland` (P1) is still to be done; a program with several start-menu entries becomes one app (the main one); installers that need the network (web installers) fail without
   the network permission; the installer copy stays as the app's own (repair/reinstall) until removal.
 * Folders (`files` areas) for foreign apps are wired through the launcher but not covered by the end to end.
 * P3: the surfaces ran in the click and picture tests only, not on the Ultar kernel (settings-e2e and
@@ -858,8 +855,7 @@ Run on 2026-12-10 (Linux, without root): `cargo test --locked -p ultar-foreign` 
 until then the context menu of a package selected by a click kept the selection of the last build and lacked
 "Install", "Extract" and "Show contents"); `ultar-settings` `tests/foreign.rs` 7. QEMU on the same day: `fremd-kern.sh` with an image of the kernel at
 `main` 66d11fd0 → `FREMD-KERN: ALLES OK` (37 lines `ok`, none `FEHLER`). Not run then: the root end to end
-scripts, the area build, `foreign-e2e.sh` and `foreign-app-kern.sh` (install, start and removal on the kernel). The service's handling of the calls (`src/service.rs`) has no unit test of
-its own; only the root end to end covers it. `uapp` (v1, `system/core/ultar-apps`): a policy file that is not
+scripts, the area build, `foreign-e2e.sh` and `foreign-app-kern.sh` (install, start and removal on the kernel). The service's handling of the calls has its own tests since 2026-12-21 (`tests/dispatch.rs`). `uapp` (v1, `system/core/ultar-apps`): a policy file that is not
 valid TOML or cannot be read counts as strict since 2026-12-10 (`allow_foreign = false`, `wine_isolate = true`;
 before, it fell back to the open default); test `policy_and_ids`, red with the old loading. `uapp --allow-foreign`
 ("admin only") is refused since 2026-12-10 for every caller but root (effective user id 0, as for starting cells in
@@ -938,6 +934,7 @@ after anything that changes the area.
 |---|---|---|
 | readers, service, launcher | `cargo test -p ultar-foreign -p ultar-launcher -p ultar-bus` | `test result: ok` |
 | Windows end to end (root, real cells) | `tools/foreign/windows-e2e.sh [OUT]` | `FOREIGN-WINDOWS-E2E: ALLES OK` |
+| the installation from the area's sources behind the barrier (QEMU) | part of `foreign-e2e.sh` (`foreign-quelle.sh` makes a small archive, `foreigntest --sources`; `QUELLEN=0` skips) | `FOREIGN: sources-… ok` |
 | Wine on the Ultar kernel (QEMU) | `AREA=OUT DEB= tools/kern-test/foreign-e2e.sh` | `FOREIGN: windows-programs ok` (today: `FEHLT`, see below) |
 
 The end to end builds the area with `COMPONENTS=windows` and, for the test only, `TEST_EXTRA="xvfb
@@ -950,6 +947,9 @@ window shows (screenshot with content, `OUT/shots/*.png`), removal through Setti
 or icon and the area's packages unchanged.
 
 ### The Ultar kernel and Wine (QEMU, 28.11.2026)
+
+Superseded: the table below is the finding of 28.11.2026. What the kernel offers now and how far Wine gets is in
+`docs/integration/kern-wine.md`; since 2026-12-15 `cmd`, `msiexec` and 32-bit installers run there.
 
 `AREA=<area with COMPONENTS=windows> DEB= tools/kern-test/foreign-e2e.sh` also runs `windows-programs`
 (foreigntest: the area as root in a private mount namespace with its own `/proc`, `/tmp` and device nodes –
@@ -974,10 +974,13 @@ the barrier of stage P0).
 **ART runs on the Ultar kernel with a capped heap (QEMU, since 2026-12-02):** `FOREIGN: android-art ok`
 (QEMU/KVM on .12, `hello.dex`, `dalvikvm -Xms4m -Xmx64m`, JIT on). What changed:
 
-* `ultar-apk-run` starts ATL with `-X -Xmx64m` when `uname -r` names the Ultar kernel. ART reserves its
+* `ultar-apk-run` starts ATL with `-X -Xmx64m` when `uname -r` names the Ultar kernel and the low window is
+  small (since the 1 GiB window at `0x10000000` exists: `/proc/ultar_low_mb` below 1024, machines under 4 GiB);
+  otherwise ART's usual 256 MiB. ART reserves its
   heap twice below 2 GiB plus 64 MiB that never move: 128 MiB did not fit (`main_mem_map_2` failed), 64 MiB
-  does. **This is a small heap – large apps will run out of memory** until the kernel's direct map moves to
-  the upper half and the room below 2 GiB is free.
+  does. **On a machine with less than 4 GiB this stays a small heap – large apps will run out of memory there**
+  until the kernel's direct map moves to the upper half. `fremdtest` reserves what ART reserves for 256 MiB
+  (`heap_below_2g`) in the second run of `fremd-kern.sh` (`MEM=6144`).
 * Kernel, `sys_mprotect` (owner's decision: speed, with rules): a **read-only** mapping of a memory object
   the process made **itself** with `memfd_create` may become executable (a JIT's code heap). Never writable
   and executable at once, never an object that came from another process, never a file, the framebuffer or
@@ -986,7 +989,7 @@ the barrier of stage P0).
   the line did not appear in the run that passed, and that run also set `HOME` and made `dalvik-cache`
   (the earlier small-heap run had stopped at `create code heap: Permission denied`). Since 2026-12-21 the rule
   has a test of its own in `schutztest` (in `ci.sh`): own memfd mapped read-only becomes `RX` and its code runs,
-  `RWX` is `EACCES`, the child that inherited the object gets `EACCES` (OFFEN-PLAN 3.22; QEMU not run yet).
+  `RWX` is `EACCES`, the child that inherited the object gets `EACCES` (QEMU/KVM 2026-12-23, `SCHUTZTEST: ALLES OK`).
 * The check's whole run ended before its verdict line (time limit while `package-install` worked on the
   large Android area); every line up to `package-fields` was `ok`.
 
@@ -1002,7 +1005,6 @@ kernel; on Linux `tools/foreign/android-e2e.sh` installs and starts test apps.
 - see OFFEN-PLAN 3.1 – Android: a real app on the Ultar kernel.
 - see OFFEN-PLAN 2.1a – publishing (components are not published).
 - see OFFEN-PLAN 9.6d – the picker for apps of other systems.
-- see OFFEN-PLAN 2.17.
 - see OFFEN-PLAN 2.18.
 - see OFFEN-PLAN 2.19.
 - see OFFEN-PLAN 2.20.

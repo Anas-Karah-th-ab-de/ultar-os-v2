@@ -246,6 +246,23 @@ impl Drives {
         })
     }
 
+    /// Asks the Ultar kernel to mount its own drive `/media/<name>` again after it was unmounted
+    /// (`mount none /media/<name>`: place, type and options are the kernel's). `NotSupported`: no
+    /// such drive is put in.
+    pub fn mount_by_kernel(&self, name: &str) -> HalResult<()> {
+        use rustix::mount::{mount, MountFlags};
+        if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+            return Err(HalError::InvalidArgument);
+        }
+        let target = self.root.join("media").join(name);
+        mount(c"none", &target, c"none", MountFlags::empty(), c"").map_err(|e| match e {
+            rustix::io::Errno::NODEV | rustix::io::Errno::NOENT => HalError::NotSupported,
+            rustix::io::Errno::PERM => HalError::PermissionDenied,
+            rustix::io::Errno::BUSY => HalError::Busy,
+            other => HalError::Io(other.raw_os_error()),
+        })
+    }
+
     /// Unmounts `target` (fails with `Busy` while files are open on it).
     pub fn unmount(&self, target: &Path) -> HalResult<()> {
         rustix::mount::unmount(target, rustix::mount::UnmountFlags::empty()).map_err(|e| match e {

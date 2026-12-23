@@ -128,6 +128,30 @@ impl DevMode {
     }
 }
 
+/// The Ultar kernel's network barrier (`docs/integration/zell-netz.md`).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum NetGuard {
+    /// The internet, nothing of the device or the local network.
+    Internet,
+    /// The internet and the devices of the local network, nothing of this device.
+    Lan,
+}
+
+impl NetGuard {
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Internet => "internet",
+            Self::Lan => "lan",
+        }
+    }
+
+    fn from_word(word: &str) -> Option<Self> {
+        [Self::Internet, Self::Lan]
+            .into_iter()
+            .find(|g| g.word() == word)
+    }
+}
+
 /// Everything the two stages do for one start.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct CellPlan {
@@ -137,9 +161,10 @@ pub struct CellPlan {
     pub group_dir: Option<PathBuf>,
     /// Namespaces to create (none: no cell).
     pub namespaces: Namespaces,
-    /// Set the Ultar kernel's "internet only" barrier after the namespaces (a network app outside
-    /// the system profile: its own loopback, the internet, nothing of the device or the LAN).
-    pub net_guard: bool,
+    /// Set the Ultar kernel's barrier after the namespaces (a network app outside the system
+    /// profile: its own loopback, the internet, nothing of the device; the local network only for
+    /// an app from another system the person gave it).
+    pub net_guard: Option<NetGuard>,
     /// Mount point of the cell's root (a directory of the launcher).
     pub root: PathBuf,
     /// The app's data directory on the host.
@@ -377,8 +402,8 @@ impl CellPlan {
             args.extend(["--group-dir".into(), text(dir)]);
         }
         args.extend(["--ns".into(), flags_word(self.namespaces)]);
-        if self.net_guard {
-            args.extend(["--net-guard".into(), "internet".into()]);
+        if let Some(guard) = self.net_guard {
+            args.extend(["--net-guard".into(), guard.word().into()]);
         }
         args.extend([
             "--root".into(),
@@ -415,7 +440,7 @@ impl CellPlan {
             identity: None,
             group_dir: None,
             namespaces: Namespaces::default(),
-            net_guard: false,
+            net_guard: None,
             root: PathBuf::new(),
             data: PathBuf::new(),
             view: Vec::new(),
@@ -445,7 +470,7 @@ impl CellPlan {
                 "--gid" => gid = Some(value.parse::<u32>().ok()?),
                 "--group-dir" => plan.group_dir = Some(path()?),
                 "--ns" => plan.namespaces = parse_flags(value)?,
-                "--net-guard" if value == "internet" => plan.net_guard = true,
+                "--net-guard" => plan.net_guard = Some(NetGuard::from_word(value)?),
                 "--user-db" if value == "app" => plan.own.user_db = true,
                 "--root" => plan.root = path()?,
                 "--data" => plan.data = path()?,

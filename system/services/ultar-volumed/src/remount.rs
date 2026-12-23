@@ -14,7 +14,7 @@ impl VolumeService {
     /// pulled out since; `None` for every other id (a drive that is mounted, another person's,
     /// one that failed or is offered, the kernel's own mounts, one that is gone).
     pub(crate) fn ejected_volume(&self, id: &str) -> Option<Volume> {
-        let ejected = self.ejected.get(id)?;
+        let ejected = self.ejected.own.get(id)?;
         if Some(&ejected.owner) != self.user.as_ref() {
             return None;
         }
@@ -32,7 +32,7 @@ impl VolumeService {
             return MountOutcome::Unknown;
         };
         if self.mount_one(&volume, bus) {
-            self.ejected.remove(id);
+            self.ejected.own.remove(id);
             MountOutcome::Done
         } else {
             // it stays in the list and can be tried again; a scan does not take it up
@@ -77,7 +77,7 @@ mod tests {
             volume,
             owner: owner.into(),
         };
-        s.ejected.insert("sdz1".into(), mount);
+        s.ejected.own.insert("sdz1".into(), mount);
     }
 
     #[test]

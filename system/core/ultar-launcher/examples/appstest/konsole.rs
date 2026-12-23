@@ -6,8 +6,10 @@
 //! ```text
 //! @<n> start <id> [uri]    launcher.start, as the shell does for a tile or a double click
 //! @<n> stop <id>           launcher.stop, waits until the instance has ended
-//! @<n> stand <id>          state, pid, restarts and last exit of the instance
+//! @<n> stand <id>          version, state, pid, restarts and last exit of the instance
+//! @<n> setze <key> <text>  settings.set as the administrator (a text setting)
 //! @<n> ausgabe <id>        the last lines the app wrote (log service)
+//! @<n> modem <command>     to the stand-in modem (`modemdoppel`, started with the first one)
 //! @<n> sh <command>        a shell line as root (the busybox of `--shell`); its output line by line
 //! @<n> ende                stops everything
 //! ```
@@ -16,11 +18,13 @@
 //! the number keeps answers apart from the kernel's and the services' own lines on the console.
 
 use super::{app, exit_word, output, ui, CALL, WAIT};
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::{ChildStdin, Command, Stdio};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::launcher::{Role, Start, Stop};
+use ultar_bus::messages::settings::{Set, SettingValue};
 use ultar_bus::Client;
 
 fn start(admin: &Client, id: &str, uri: Option<&str>) -> Result<String, String> {
@@ -55,15 +59,46 @@ fn state(admin: &Client, id: &str) -> Result<String, String> {
     let status = app(admin, id)?;
     Ok(match ui(&status) {
         Some(i) => format!(
-            "state={} pid={} uid={} restarts={} {}",
+            "version={} state={} pid={} uid={} restarts={} {}",
+            status.version,
             i.state.word(),
             i.pid,
             status.uid,
             i.restarts,
             exit_word(i.last_exit)
         ),
-        None => format!("state=none pid=0 uid={}", status.uid),
+        None => format!(
+            "version={} state=none pid=0 uid={}",
+            status.version, status.uid
+        ),
     })
+}
+
+/// A text setting, as the administrator's tool sets it.
+fn set(admin: &Client, key: &str, value: &str) -> Result<String, String> {
+    let request = Set {
+        key: key.into(),
+        value: SettingValue::Text(value.into()),
+    };
+    let reply = admin.call(&request, CALL).map_err(|e| e.to_string())?;
+    Ok(format!("changed={}", reply.changed))
+}
+
+/// A command to the stand-in modem on the bus; its answers appear on the console (`MODEM: …`).
+fn modem(command: &str) -> Result<String, String> {
+    static INPUT: Mutex<Option<ChildStdin>> = Mutex::new(None);
+    let mut input = INPUT.lock().map_err(|e| e.to_string())?;
+    if input.is_none() {
+        // (ends with the machine; its console lines are the host's)
+        *input = Command::new("/bin/modemdoppel")
+            .stdin(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("modemdoppel {e}"))?
+            .stdin;
+    }
+    let pipe = input.as_mut().ok_or("modemdoppel without stdin")?;
+    writeln!(pipe, "{command}").map_err(|e| e.to_string())?;
+    Ok(String::new())
 }
 
 /// A shell line as root, outside every cell.
@@ -92,6 +127,7 @@ fn answer(admin: &Client, sh: Option<&Path>, n: &str, line: &str) -> Result<Stri
         "start" => start(admin, id, Some(more).filter(|u| !u.is_empty())),
         "stop" => stop(admin, id),
         "stand" => state(admin, id),
+        "setze" => set(admin, id, more),
         "ausgabe" => {
             let lines = output(admin, id)?;
             for line in lines.iter().rev().take(200).rev() {
@@ -99,6 +135,7 @@ fn answer(admin: &Client, sh: Option<&Path>, n: &str, line: &str) -> Result<Stri
             }
             Ok(lines.len().to_string())
         }
+        "modem" => modem(rest),
         "sh" => shell(sh, n, rest),
         _ => Err("unknown command".into()),
     }

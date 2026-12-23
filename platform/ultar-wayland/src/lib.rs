@@ -9,6 +9,7 @@
 pub mod args;
 pub mod compositor;
 pub mod data;
+pub mod drag;
 pub mod events;
 pub mod extras;
 pub mod globals;
@@ -25,4 +26,5 @@ pub mod seat;
 pub mod shm;
 pub mod state;
 pub mod subsurface;
+pub mod textinput;
 pub mod xdg;

@@ -31,12 +31,15 @@
 //!    when no app of it runs any more), the new one takes its place.
 //!
 //! An area that holds the person's programs is not replaced (they would be gone): its
-//! packages are updated from its sources, which needs the network barrier (open).
+//! packages are updated from its signed sources ([`upgrade`], [`crate::sources`]) – as is one
+//! for which no newer component is at hand. A component the caller names (the Store) is
+//! never exchanged for that: it is taken or refused.
 
 use crate::cellrun::{self, CellJob, Mode, INBOX_IN_CELL};
 use crate::detect;
 use crate::jobs::{self, Ctx};
 use crate::layout::{area_ok, field_in};
+use crate::sources::{Apt, UPGRADE};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -61,8 +64,6 @@ const SPARE: u64 = 256 << 20;
 const UNPACK_LIMIT: Duration = Duration::from_secs(90 * 60);
 /// Longest wait for the cell that empties an area.
 const CLEAR_LIMIT: Duration = Duration::from_secs(30 * 60);
-/// Top directories of an area whose insides a cell mounts itself.
-const MOUNTED: [&str; 5] = ["proc", "sys", "dev", "run", "tmp"];
 
 /// The signed manifest of a component.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
@@ -331,6 +332,7 @@ pub fn clear(ctx: &Ctx, area: &Path) -> Result<(), Failure> {
         mode: Mode::Clear,
         runtime: area.to_owned(),
         inbox: None,
+        net: false,
         program: vec!["/".into()],
     };
     match cellrun::run(&ctx.helper, &cell, CLEAR_LIMIT) {
@@ -400,16 +402,25 @@ fn update_in(
 ) -> Result<Updated, Failure> {
     let layout = &ctx.layout;
     let (caller, holds_apps) = (req.caller.as_str(), req.holds_apps);
-    // no component on a drive or in the areas: it comes from the Store (network)
-    let found = newest_named(ctx, dir, &req.package).ok_or(Failure::Network)?;
     let installed = layout.runtime_installed();
+    let from_sources = installed && req.package.is_empty();
+    let found = match newest_named(ctx, dir, &req.package) {
+        Some(found) => found,
+        None if from_sources => return upgrade(ctx, client, job, caller),
+        // no component on a drive or in the areas: it comes from the Store (network)
+        None => return Err(Failure::Network),
+    };
     let area = installed.then(|| choose::Area {
         version: layout.runtime_version(),
         windows: layout.windows_installed(),
         android: layout.android_installed(),
     });
     match choose::decide(area.as_ref(), &found.manifest, !req.package.is_empty()) {
+        choose::Decision::Install if installed && holds_apps && from_sources => {
+            return upgrade(ctx, client, job, caller);
+        }
         choose::Decision::Install => {}
+        choose::Decision::Unchanged if from_sources => return upgrade(ctx, client, job, caller),
         choose::Decision::Unchanged => return Ok(Updated::Unchanged),
         // a part of the area the person uses would be gone
         choose::Decision::Loses => return Err(Failure::Refused),
@@ -431,6 +442,33 @@ fn update_in(
     }
     let progress = |step, percent| jobs::step(client, job, step, percent, Vec::new());
     put_in_place(ctx, &found, dir, &progress).map(Updated::Installed)
+}
+
+/// The packages of the installed area from its signed sources, after an administrator confirmed.
+fn upgrade(ctx: &Ctx, client: &Client, job: u64, caller: &str) -> Result<Updated, Failure> {
+    let area = ctx.layout.runtime();
+    let apt = Apt::of(ctx, &area, None);
+    // nobody is asked for what cannot be done here
+    if !apt.has_network() {
+        return Err(Failure::Network);
+    }
+    if free(&ctx.layout.root) < SPARE {
+        return Err(Failure::Space);
+    }
+    jobs::step(client, job, Step::Confirm, 5, Vec::new());
+    let text = Text {
+        key: "foreign.confirm.update".into(),
+        args: Vec::new(),
+    };
+    if !jobs::confirm(client, caller, text)? {
+        return Ok(Updated::Cancelled);
+    }
+    jobs::step(client, job, Step::Install, 20, Vec::new());
+    let percent = |p| jobs::step(client, job, Step::Install, p, Vec::new());
+    Ok(match apt.with_sources(&UPGRADE, true, &percent)? {
+        0 => Updated::Unchanged,
+        _ => Updated::Installed(ctx.layout.runtime_version()),
+    })
 }
 
 /// Copies, checks and unpacks the archive of `found` (the administrator confirmed) and puts
@@ -463,6 +501,7 @@ pub fn put_in_place(
         mode: Mode::Unpack,
         runtime: new.clone(),
         inbox: Some(dir.to_owned()),
+        net: false,
         program: vec![format!("{INBOX_IN_CELL}/runtime.tar.gz")],
     };
     let unpacked = cellrun::run(&ctx.helper, &cell, UNPACK_LIMIT);
@@ -510,82 +549,6 @@ fn refused(unpacked: &std::io::Result<cellrun::Ran>, fresh: bool, new: &Path) {
     );
 }
 
-/// Whether `path` (an entry of an archive) is unpacked: relative, normal, not the
-/// root itself, not inside a directory a cell mounts.
-pub fn entry_ok(path: &Path) -> bool {
-    use std::path::Component;
-    let mut parts = Vec::new();
-    for c in path.components() {
-        match c {
-            Component::CurDir => {}
-            Component::Normal(p) => parts.push(p.to_string_lossy().into_owned()),
-            _ => return false,
-        }
-    }
-    match parts.as_slice() {
-        [] => false,
-        [first, _, ..] if MOUNTED.contains(&first.as_str()) => false,
-        _ => true,
-    }
-}
-
-/// Unpacks the gzip'ed tar `archive` into `into` (in the unpacking cell: `/`). Owners are
-/// kept when `owners` (root of the cell with `cell_chown`); device nodes, fifos and
-/// sockets are left out; set-id bits are taken away.
-pub fn unpack(archive: &Path, into: &Path, owners: bool) -> std::io::Result<()> {
-    use std::os::unix::fs::PermissionsExt;
-    let file = std::fs::File::open(archive)?;
-    let gz = flate2::read::GzDecoder::new(std::io::BufReader::with_capacity(1 << 20, file));
-    let mut ar = tar::Archive::new(gz);
-    ar.set_preserve_permissions(true);
-    ar.set_preserve_ownerships(owners);
-    ar.set_preserve_mtime(true);
-    ar.set_unpack_xattrs(false);
-    if owners {
-        // the area's root belongs to root, as every directory in it
-        rustix::fs::chown(
-            into,
-            Some(rustix::fs::Uid::ROOT),
-            Some(rustix::fs::Gid::ROOT),
-        )?;
-    }
-    for entry in ar.entries()? {
-        let mut e = entry?;
-        let kind = e.header().entry_type();
-        if !(kind.is_file() || kind.is_dir() || kind.is_symlink() || kind.is_hard_link()) {
-            continue;
-        }
-        let path = e.path()?.into_owned();
-        if !entry_ok(&path) {
-            continue;
-        }
-        if !e.unpack_in(into)? {
-            return Err(std::io::Error::from(std::io::ErrorKind::InvalidData));
-        }
-        if kind.is_file() {
-            let at = into.join(&path);
-            let mode = std::fs::symlink_metadata(&at)?.permissions().mode();
-            if mode & 0o6000 != 0 {
-                std::fs::set_permissions(&at, std::fs::Permissions::from_mode(mode & 0o1777))?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Empties `dir` (in the cell that clears an area: `/`).
-pub fn empty(dir: &Path) -> std::io::Result<()> {
-    for e in std::fs::read_dir(dir)? {
-        let e = e?;
-        if e.file_type()?.is_dir() {
-            std::fs::remove_dir_all(e.path())?;
-        } else {
-            std::fs::remove_file(e.path())?;
-        }
-    }
-    Ok(())
-}
-
 /// Removes what an earlier replacement left aside (at the service's start, before an app
 /// of the old area can run).
 pub fn tidy(ctx: &Ctx) {
@@ -594,6 +557,8 @@ pub fn tidy(ctx: &Ctx) {
     }
 }
 
+mod archive;
 pub mod choose;
+pub use archive::{empty, entry_ok, unpack};
 #[cfg(test)]
 mod tests;

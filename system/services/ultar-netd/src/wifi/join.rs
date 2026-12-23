@@ -486,7 +486,7 @@ impl WifiCore {
                 j.stage = Stage::WaitScan;
                 self.handshake_done(j, bss, sup, pmk, done, now);
             }
-            step @ (Ok(Step::Rekey { .. }) | Err(_)) => {
+            step @ (Ok(Step::Rekey { .. } | Step::Renewed { .. }) | Err(_)) => {
                 if let Err(e) = step {
                     // The check a dropped frame failed (never key material): a handshake
                     // that then ends is explained in the service's log.

@@ -850,10 +850,7 @@ pub fn open(path: &str) -> Option<Node> {
     match (fs_open(path), ramd) {
         (Some(Node::Dir(mut v)), r) => {
             // Einhängepunkte und /dev, /proc in der Liste zeigen
-            let mut extra: Vec<String> = MOUNTS.lock().iter().filter_map(|(p, _)| {
-                let parent = normalize(p, "..");
-                (p != "/" && parent == path).then(|| String::from(p.rsplit('/').next().unwrap_or("")))
-            }).collect();
+            let mut extra = mounted_in(path);
             if path == "/" {
                 extra.push("dev".into());
                 extra.push("proc".into());
@@ -875,14 +872,19 @@ pub fn open(path: &str) -> Option<Node> {
             Some(Node::Dir(v))
         }
         (Some(n), _) => Some(n),
-        (None, Some(r)) => Some(Node::Dir(r)),
+        // a folder in memory (`mkdir /media`) shows what is mounted in it as well
+        (None, Some(mut r)) => {
+            let more = mounted_in(path).into_iter().filter(|e| !r.iter().any(|x| x.name == *e)).collect::<Vec<_>>();
+            r.extend(more.into_iter().map(|name| DirEnt { name, dir: true, size: 0 }));
+            Some(Node::Dir(r))
+        }
         (None, None) => {
             if path == "/" {
                 return Some(Node::Dir(vec![DirEnt { name: "dev".into(), dir: true, size: 0 }, DirEnt { name: "proc".into(), dir: true, size: 0 }, DirEnt { name: "sys".into(), dir: true, size: 0 }]));
             }
             // Zwischenverzeichnis eines Einhängepunkts (z. B. /boot für /boot/efi)
             if MOUNTS.lock().iter().any(|(p, _)| p.starts_with(&alloc::format!("{path}/"))) {
-                return Some(Node::Dir(Vec::new()));
+                return Some(Node::Dir(mounted_in(path).into_iter().map(|name| DirEnt { name, dir: true, size: 0 }).collect()));
             }
             // busybox-Programm unter /bin/<name>
             for d in ["/bin/", "/usr/bin/", "/sbin/", "/usr/sbin/"] {
@@ -899,6 +901,12 @@ pub fn open(path: &str) -> Option<Node> {
             None
         }
     }
+}
+
+/// The names of the mount points that lie directly in the folder `path`.
+fn mounted_in(path: &str) -> Vec<String> {
+    let name = |p: &String| (p != "/" && normalize(p, "..") == path).then(|| String::from(p.rsplit('/').next().unwrap_or("")));
+    MOUNTS.lock().iter().filter_map(|(p, _)| name(p)).collect()
 }
 
 /// Developer access is on: switched on (`/etc/ultar/entwickler` of a developer image, or

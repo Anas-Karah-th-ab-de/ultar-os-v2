@@ -69,7 +69,7 @@ user's file areas for system apps (§8).
 | `uninstall {app, keep_data}` | admin (+ `launcher.admin`); store (+ `launcher.store`, asks first) | `{stopped}` |
 | `free_items {}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{items: [{kind: Staging\|OldVersion, app, bytes}], available, reserve}` (≤ 256) – see "Room on the device" |
 | `free {items: [{kind, app}]}` | store (+ `launcher.store`), admin (+ `launcher.admin`) | `{freed, removed}` – exactly the named items |
-| `history {app}` | whom the policy names (shipped: nobody yet) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
+| `history {app}` | whom the policy names (shipped: the Store) | `{entries: [{at, kind: Installed\|Updated\|RolledBack\|Removed, version}], rollback}` (≤ 32, oldest first) – see "The version before an update" |
 | `rollback {app}` | admin (+ `launcher.admin`); store (+ `launcher.store`, **always** asks first) | `{app, version}` – back to the kept version before the last update |
 | `resolve {uri}` | shell, files, admin | `{app: Option<id>}` – the default app for the URI (below); the caller starts it |
 | `job_run {job, program, args}` / `job_stop {job}` | mesh (+ `launcher.jobs`) | `{end: Exited\|Killed\|TimedOut\|Stopped, code, output}` / `{stopped}` – a computing job of a paired device in a short-lived cell of its own; an error means it did not run ("Computing jobs" below) |
@@ -191,6 +191,12 @@ service's memory group is 64 MiB (`rootfs/etc/ultar/services/launcher.toml`). `u
 verify`) read in pieces too since 2026-12-21; `ultar_pkg::open_signed` / `install_at` (`upkg install`) still read a
 package whole – `install_at` once only (before, it read the file a second time after the check).
 
+**What an app means by a path** (`src/callerpath.rs`, since 2026-12-23). The Store runs in a cell and names a
+package as the cell shows it (`/data/…`, `/areas/removable/…`). For a caller that is an installed app in a cell the
+launcher turns the name into the place on the host: only the caller's own data, the areas its manifest declares and
+the drives; a link on the way, `..` or any other path is `11 invalid`. Until then every installation from the
+Store in its cell was refused, because the path does not exist outside.
+
 **The last step.** After the unpacking the launcher moves the program into place and writes its state; it reports
 that part as a step of its own on `launcher.progress` (percent 100 again) and repeats it every 5 s until it answers
 (`progress.rs` `Report::finishing`), so a follower such as the Store sees that the launcher is still at work (OFFEN-PLAN
@@ -227,8 +233,8 @@ those who may `install` (`tests/free_space.rs` `a_cancelled_installation_leaves_
   update while running, freed, revoked key, changed record or manifest), `tests/store_confirm.rs`
   `the_store_goes_back_to_the_version_before_only_after_a_question`, `src/previous.rs` (4).
 - Limits: a crash between moving the new program into place and writing the state leaves the state of the version
-  before with the new program – as for every update; the container then belongs to the update before. The Store has
-  no page for it yet (no board).
+  before with the new program – as for every update; the container then belongs to the update before. The Store's app
+  page shows it as the card "Versions" (`ultar-store.md`).
 
 ### Revoked keys (`src/revoked.rs`, B-06)
 
@@ -716,7 +722,6 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device (3 of 10).
 - see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`; `install_at` in pieces.
-- see OFFEN-PLAN 2.13 – the Store's page for history and rollback (no board).
 - see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app; store paths and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
 - see OFFEN-PLAN 9.2 – `launcher.pick`: Store apps, Ultar Office, the device.

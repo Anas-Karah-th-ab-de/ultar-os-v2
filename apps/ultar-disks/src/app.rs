@@ -310,7 +310,7 @@ impl DisksApp {
                         Some(("disks.notice.ejected", name))
                     }
                     Some(false) => Some(("disks.notice.busy", name)),
-                    None => Some(("disks.notice.refused", name)),
+                    None => Some(("disks.notice.eject_refused", name)),
                 };
             }
             Target::Mount(id) => {

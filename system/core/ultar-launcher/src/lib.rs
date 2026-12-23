@@ -38,6 +38,7 @@
 pub mod appid;
 pub mod areas;
 pub mod atomic;
+mod callerpath;
 mod cancel;
 pub mod cell;
 pub mod clean;

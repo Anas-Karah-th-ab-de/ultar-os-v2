@@ -1,7 +1,8 @@
 //! The clipboard between the app and the compositor (text only):
 //! `wl_data_device_manager`, `wl_data_source`, `wl_data_device`,
 //! `wl_data_offer`. Data flows through pipes that the event loop drains in
-//! chunks, never blocking on the app. Drag and drop is not offered.
+//! chunks, never blocking on the app. The same objects carry drag and drop
+//! (`drag.rs`).
 
 use crate::limits::{MAX_CLIPBOARD, MAX_INPUT_OBJECTS, MAX_MIME_LEN, MAX_READS, MAX_SOURCE_MIMES};
 use crate::seat::of_client;
@@ -15,7 +16,9 @@ use wayland_server::protocol::{
     wl_data_device_manager::WlDataDeviceManager, wl_data_offer, wl_data_offer::WlDataOffer,
     wl_data_source, wl_data_source::WlDataSource, wl_surface::WlSurface,
 };
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use wayland_server::{
+    Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource, WEnum,
+};
 
 /// Version of `wl_data_device_manager` offered.
 pub const VERSION: u32 = 3;
@@ -126,18 +129,27 @@ impl Dispatch<WlDataSource, ()> for State {
         _: &DisplayHandle,
         _: &mut DataInit<'_, State>,
     ) {
-        if let wl_data_source::Request::Offer { mime_type } = request {
-            let Some(list) = state.clipboard.sources.get_mut(&source.id()) else {
-                return;
-            };
-            if list.len() < MAX_SOURCE_MIMES && mime_type.len() <= MAX_MIME_LEN {
-                list.push(mime_type);
+        match request {
+            wl_data_source::Request::Offer { mime_type } => {
+                let Some(list) = state.clipboard.sources.get_mut(&source.id()) else {
+                    return;
+                };
+                if list.len() < MAX_SOURCE_MIMES && mime_type.len() <= MAX_MIME_LEN {
+                    list.push(mime_type);
+                }
             }
+            wl_data_source::Request::SetActions {
+                dnd_actions: WEnum::Value(actions),
+            } => {
+                state.drags.allowed.insert(source.id(), actions);
+            }
+            _ => {}
         }
     }
 
     fn destroyed(state: &mut State, _: ClientId, resource: &WlDataSource, _: &()) {
         state.clipboard.sources.remove(&resource.id());
+        crate::drag::source_gone(state, &resource.id());
         if state.clipboard.selection.as_ref().map(Resource::id) == Some(resource.id()) {
             state.clipboard.selection = None;
         }
@@ -156,10 +168,12 @@ impl Dispatch<WlDataDevice, ()> for State {
     ) {
         match request {
             wl_data_device::Request::SetSelection { source, .. } => set_selection(state, source),
-            // Drag and drop is not offered: the drag ends at once.
             wl_data_device::Request::StartDrag {
-                source: Some(s), ..
-            } => s.cancelled(),
+                source,
+                origin,
+                icon,
+                serial,
+            } => crate::drag::start(state, source, &origin, icon, serial),
             _ => {}
         }
     }
@@ -206,15 +220,20 @@ impl Dispatch<WlDataOffer, ()> for State {
     fn request(
         state: &mut State,
         _: &Client,
-        _: &WlDataOffer,
+        offer: &WlDataOffer,
         request: wl_data_offer::Request,
         _: &(),
         _: &DisplayHandle,
         _: &mut DataInit<'_, State>,
     ) {
-        if let wl_data_offer::Request::Receive { mime_type, fd } = request {
+        let request = crate::drag::offer(state, offer, request);
+        if let Some(wl_data_offer::Request::Receive { mime_type, fd }) = request {
             receive(state, &mime_type, fd);
         }
+    }
+
+    fn destroyed(state: &mut State, _: ClientId, offer: &WlDataOffer, _: &()) {
+        crate::drag::offer_gone(state, &offer.id());
     }
 }
 

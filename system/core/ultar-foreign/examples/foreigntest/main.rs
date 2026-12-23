@@ -3,7 +3,7 @@
 //! root it should say `FOREIGN: ALLES OK`).
 //!
 //! ```text
-//! foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux [--deb FILE] [--dex FILE]
+//! foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux [--deb FILE] [--dex FILE] [--sources URL]
 //! ```
 //!
 //! With the area's component „Windows programs“ (`components=windows`) it also runs Wine
@@ -23,6 +23,7 @@ use ultar_sys::cell::{self as sys_cell, BindMode, Namespaces};
 // ART of the component "Android apps" (check android-art)
 mod art;
 mod sound;
+mod sources;
 mod wine;
 
 /// The raw checks, each in a child (`--check NAME`): name and what it needs.
@@ -256,6 +257,7 @@ fn cell(
         mode,
         runtime: area.to_path_buf(),
         inbox,
+        net: false,
         program: program.iter().map(|w| (*w).to_owned()).collect(),
     };
     let ran = cellrun::run(helper, &job, Duration::from_secs(900)).map_err(|e| e.to_string())?;
@@ -488,6 +490,9 @@ fn main() {
     cell_checks(&helper, &area, &mut report);
     if let Some(deb) = arg(&words, "--deb") {
         package_checks(&helper, &area, &deb, &mut report);
+    }
+    if let Some(base) = arg(&words, "--sources") {
+        sources::source_checks(&helper, &area, &base, &mut report);
     }
     if report.missing.is_empty() {
         println!("FOREIGN: ALLES OK");

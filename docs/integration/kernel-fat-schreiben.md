@@ -28,6 +28,11 @@ Startpartition bleiben nur lesbar.
 - `ultar-volumed` zeigt eine beschreibbare Einhängung des Kerns als Laufwerk der Person (`internal: false`, eine
   hinter einem Treiberprozess als USB), `ultar-hal-linux` `Block::kernel_mount_modes`; der Starter bindet
   `/media` für eine System-App mit `removable:rw` beschreibbar (`areas::drives_writable`), sonst nur lesend.
+- Auswerfen (seit 23.12.2026, `ultar-volumed/src/kernel_drives.rs`): `volumes.eject` hängt `/media/<name>` aus
+  (`umount2`; `Busy`, solange eine Datei offen ist), `volumes.mount` lässt den Kern es wieder einhängen, solange es
+  steckt. Nur beschreibbare Laufwerke und nur für die Person, die es ausgeworfen hat. Ein Kern, der das Aushängen nur
+  bestätigt und nicht tut, ergibt „fehlgeschlagen“, nie „kann abgezogen werden“. Ein ausgeworfenes und dann
+  abgezogenes Laufwerk bleibt in der Liste, bis „Einhängen“ gedrückt wird.
 
 ## Verhalten und Grenzen
 
