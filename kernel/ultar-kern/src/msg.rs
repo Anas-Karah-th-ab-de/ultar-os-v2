@@ -7,6 +7,14 @@ pub const EXT4_NO_SPACE: &str = "Datenträger voll";
 pub const EXT4_NO_DIR: &str = "Verzeichnis fehlt";
 /// The place a new entry belongs to is not a directory (the caller maps it to `ENOTDIR`).
 pub const EXT4_NOT_DIR: &str = "kein Verzeichnis";
+/// ext4: the entry is not there.
+pub const EXT4_NOT_FOUND: &str = "nicht gefunden";
+/// ext4: the entry exists.
+pub const EXT4_EXISTS: &str = "existiert";
+/// ext4: a directory where a file is meant.
+pub const EXT4_IS_DIR: &str = "ist ein Verzeichnis";
+/// ext4: a directory with entries.
+pub const EXT4_NOT_EMPTY: &str = "Verzeichnis nicht leer";
 /// A file whose blocks need more extent leaves than the writer builds.
 pub const EXT4_FRAGMENTED: &str = "Datei zu zerstückelt";
 /// Inline data (EXT4_INLINE_DATA_FL) is read, never written.

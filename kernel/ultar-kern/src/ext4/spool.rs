@@ -58,7 +58,7 @@ impl Ext4 {
             return Err(NOT_DIR);
         }
         let ino = match self.entries(&d).ok_or(super::READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1) {
-            Some(i) if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) => return Err("ist ein Verzeichnis"),
+            Some(i) if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) => return Err(super::IS_DIR),
             Some(i) => i,
             None => {
                 self.can_add(dino)?;

@@ -263,11 +263,39 @@ static int do_sync(const char *path) {
   for (;;) sleep(1000);
 }
 
+// What rename says about names (a program that moves away what may not be there counts on ENOENT: the
+// launcher could not install an app while this was EIO, 23.12.2026)
+static int do_names(const char *dir) {
+  char a[512], b[512], d[512], x[512];
+  snprintf(a, sizeof a, "%s/name-a", dir);
+  snprintf(b, sizeof b, "%s/name-b", dir);
+  snprintf(d, sizeof d, "%s/name-ordner", dir);
+  snprintf(x, sizeof x, "%s/fehlt/x", dir);
+  unlink(a), unlink(b), rmdir(d);
+  int ok = line(rename(a, b) < 0 && errno == ENOENT, "rename of a name that is not there: ENOENT");
+  int fd = open(a, O_CREAT | O_WRONLY, 0640);
+  ok = line(fd >= 0 && write(fd, "eins", 4) == 4 && close(fd) == 0, "a small file") && ok;
+  ok = line(rename(a, x) < 0 && errno == ENOENT, "into a folder that is not there: ENOENT") && ok;
+  ok = line(mkdir(d, 0755) == 0 && rename(a, d) < 0 && errno == EISDIR, "onto a folder: EISDIR") && ok;
+  ok = line(rename(d, a) < 0 && errno == ENOTDIR, "a folder onto a file: ENOTDIR") && ok;
+  ok = line(rename(a, a) == 0 && size_of(-1, a) == 4, "onto itself: nothing changes") && ok;
+  struct stat s;
+  ok = line(rename(a, b) == 0 && stat(b, &s) == 0 && s.st_size == 4 && (s.st_mode & 07777) == 0640,
+            "moved with its bytes and mode") && ok;
+  ok = line(stat(a, &s) < 0 && errno == ENOENT, "the old name is gone") && ok;
+  fd = open(a, O_CREAT | O_WRONLY, 0600);
+  ok = line(fd >= 0 && write(fd, "zweite", 6) == 6 && rename(a, b) == 0 && write(fd, "!", 1) == 1 && close(fd) == 0
+            && size_of(-1, b) == 7, "over a file, written on through the open descriptor") && ok;
+  unlink(b), rmdir(d);
+  return ok;
+}
+
 int main(int argc, char **argv) {
-  if (argc < 3) return printf("usage: grossdatei write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
+  if (argc < 3) return printf("usage: grossdatei names|write|verify|append|verify-append|offen|sync|verify-sync <dir>\n"), 2;
   char path[512];
   snprintf(path, sizeof path, "%s/gross", argv[2]);
-  if (strcmp(argv[1], "write") == 0) return do_write(path);
+  if (strcmp(argv[1], "names") == 0) return do_names(argv[2]) ? printf("GROSSDATEI: NAMEN OK\n"), 0 : 1;
+  if (strcmp(argv[1], "write") == 0) return do_names(argv[2]) ? do_write(path) : 1;
   if (strcmp(argv[1], "append") == 0) return do_append(path);
   if (strcmp(argv[1], "offen") == 0) return do_open(path);
   if (strcmp(argv[1], "sync") == 0) return do_sync(path);

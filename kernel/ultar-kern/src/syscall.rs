@@ -2302,6 +2302,13 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     // a link at the new name is replaced, not written through
     let replaced_link = link_at(&nl).is_some();
     let (o, n) = (ol.host, nl.host);
+    if fs::stat(&o).is_none() {
+        return -ENOENT;
+    }
+    // onto itself: nothing to do (the copy below removed the file; open descriptions lost its name)
+    if o == n {
+        return 0;
+    }
     if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
         return -EISDIR;
     }
@@ -2310,6 +2317,10 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     if let Some(done) = fs::rename_disk_file(&o, &n) {
         if let Err(e) = done {
             return e;
+        }
+        // two names of one file: both stay (POSIX)
+        if fs::stat(&o).is_some() {
+            return 0;
         }
         crate::perm::moved(&o, &n);
         crate::ofile::renamed(&o, &n);

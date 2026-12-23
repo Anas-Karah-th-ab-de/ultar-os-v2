@@ -383,6 +383,15 @@ fn a_file_is_replaced_by_a_rename() {
             assert!(fs.read(&inode, 1 << 20) == content(i));
             assert!(fs.lookup(&new).is_none());
         }
+        // what may not be there is moved away before (the launcher's program folders): "not there" is
+        // an answer of its own, not a failure of the disk, and it changes nothing
+        let missing = fs.rename_file("state/fehlt", "state/manifests/app1.toml");
+        assert_eq!(missing, Some(Err(crate::msg::EXT4_NOT_FOUND)));
+        let no_folder = fs.rename_file("state/manifests/app1.toml", "gibtsnicht/x");
+        assert_eq!(no_folder, Some(Err(crate::msg::EXT4_NO_DIR)));
+        let onto = fs.rename_file("state/manifests/app1.toml", "state/manifests");
+        assert_eq!(onto, Some(Err(crate::msg::EXT4_IS_DIR)));
+        assert!(fs.lookup("state/manifests/app1.toml").is_some());
         assert!(fs.settle());
         std::fs::write(&img, disk()).unwrap();
         linux_finds_it_whole(&img).unwrap();

@@ -212,6 +212,10 @@ pub mod msg {
     pub const EXT4_NO_SPACE: &str = "no space";
     pub const EXT4_NO_DIR: &str = "no directory";
     pub const EXT4_NOT_DIR: &str = "not a directory";
+    pub const EXT4_NOT_FOUND: &str = "not found";
+    pub const EXT4_EXISTS: &str = "exists";
+    pub const EXT4_IS_DIR: &str = "is a directory";
+    pub const EXT4_NOT_EMPTY: &str = "directory not empty";
     pub const EXT4_FRAGMENTED: &str = "fragmented";
     pub const EXT4_INLINE: &str = "inline data";
     pub const EXT4_BAD_NAME: &str = "bad name";

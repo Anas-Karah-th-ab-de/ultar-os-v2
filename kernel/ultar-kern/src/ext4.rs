@@ -642,6 +642,13 @@ pub const NO_SPACE: &str = crate::msg::EXT4_NO_SPACE;
 pub const NO_DIR: &str = crate::msg::EXT4_NO_DIR;
 /// The parent of a new entry is not a directory.
 pub const NOT_DIR: &str = crate::msg::EXT4_NOT_DIR;
+/// The entry a change is about is not there (`ENOENT`), or one it would make is (`EEXIST`); a
+/// directory where a file is meant (`EISDIR`); a directory with entries (`ENOTEMPTY`). The callers
+/// tell them apart: a program that moves away what may not be there counts on `ENOENT`.
+pub const NOT_FOUND: &str = crate::msg::EXT4_NOT_FOUND;
+pub const EXISTS: &str = crate::msg::EXT4_EXISTS;
+pub const IS_DIR: &str = crate::msg::EXT4_IS_DIR;
+pub const NOT_EMPTY: &str = crate::msg::EXT4_NOT_EMPTY;
 /// A directory that a change must read could not be read (an I/O error or refused memory): the change
 /// is not made – deciding on an empty listing instead added names twice or dropped whole directories.
 pub const READ_FAILED: &str = crate::msg::EXT4_READ;
@@ -1722,7 +1729,7 @@ impl Ext4 {
                 return Ok(u64::from(f.ino));
             }
         }
-        Err("nicht gefunden")
+        Err(NOT_FOUND)
     }
 
     fn split(path: &str) -> (&str, &str) {
@@ -1751,7 +1758,7 @@ impl Ext4 {
         let ino = match existing {
             Some(i) => {
                 if self.inode(i).map(|n| n.is_dir()).unwrap_or(false) {
-                    return Err("ist ein Verzeichnis");
+                    return Err(IS_DIR);
                 }
                 i
             }
@@ -1784,7 +1791,7 @@ impl Ext4 {
             return Err(NOT_DIR);
         }
         if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(dino)?;
         let ino = self.new_inode(0o120777, false)?;
@@ -1822,7 +1829,7 @@ impl Ext4 {
         }
         let (dino, d) = self.lookup(parent).ok_or(NO_DIR)?;
         if self.entries(&d).ok_or(READ_FAILED)?.iter().any(|e| e.0 == name) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(dino)?;
         let ino = self.new_inode(0o040755, true)?;
@@ -1883,11 +1890,11 @@ impl Ext4 {
         let (dino, dnode) = self.lookup(parent).ok_or(NO_DIR)?;
         // the entry itself, never what a link at the name points to (a link is removed as a link,
         // also when its target is a directory or missing)
-        let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or("nicht gefunden")?;
+        let ino = self.list(&dnode).into_iter().find(|e| e.0 == name).map(|e| e.1).ok_or(NOT_FOUND)?;
         let node = self.inode(ino).ok_or("Lesefehler")?;
         let dir = node.is_dir();
         if dir && !self.entries(&node).ok_or(READ_FAILED)?.is_empty() {
-            return Err("Verzeichnis nicht leer");
+            return Err(NOT_EMPTY);
         }
         let _ = ino;
         let ino = self.dir_remove(dino, name)?;
@@ -1938,12 +1945,12 @@ impl Ext4 {
         if !nnode.is_dir() {
             return Err(NOT_DIR);
         }
-        let ino = self.list(&onode).into_iter().find(|e| e.0 == oname).map(|e| e.1).ok_or("nicht gefunden")?;
+        let ino = self.list(&onode).into_iter().find(|e| e.0 == oname).map(|e| e.1).ok_or(NOT_FOUND)?;
         if !self.inode(ino).ok_or("Lesefehler")?.is_dir() {
             return Err(NOT_DIR);
         }
         if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(ndino)?;
         self.dir_add(ndino, nname, ino, 2)?;
@@ -1974,7 +1981,7 @@ impl Ext4 {
         if nname.is_empty() || nname.len() > 255 {
             return Err(NO_DIR);
         }
-        let (ino, node) = self.lookup(old).ok_or("nicht gefunden")?;
+        let (ino, node) = self.lookup(old).ok_or(NOT_FOUND)?;
         if node.is_dir() || node.is_link() {
             return Err(NOT_DIR);
         }
@@ -1983,7 +1990,7 @@ impl Ext4 {
             return Err(NOT_DIR);
         }
         if self.entries(&nnode).ok_or(READ_FAILED)?.iter().any(|e| e.0 == nname) {
-            return Err("existiert");
+            return Err(EXISTS);
         }
         self.can_add(ndino)?;
         self.dir_add(ndino, nname, ino, 1)?;
@@ -2029,7 +2036,7 @@ impl Ext4 {
     }
 
     fn set_attr_now(&self, path: &str, perm: u16, uid: u32, gid: u32) -> WResult<()> {
-        let (ino, _) = self.lookup(path).ok_or("not found")?;
+        let (ino, _) = self.lookup(path).ok_or(NOT_FOUND)?;
         let mut raw = self.get_raw(ino)?;
         let kind = le16(&raw, 0) & 0xF000;
         put16(&mut raw, 0, kind | (perm as u64 & 0o7777));
@@ -2059,16 +2066,16 @@ impl Ext4 {
             return Err(NOT_DIR);
         }
         let find = |dir: &Inode, name: &str| Ok::<_, &'static str>(self.entries(dir).ok_or(READ_FAILED)?.into_iter().find(|e| e.0 == name).map(|e| e.1));
-        let ino = find(&onode, oname)?.ok_or("nicht gefunden")?;
+        let ino = find(&onode, oname)?.ok_or(NOT_FOUND)?;
         let kind = match self.inode(ino).ok_or("Lesefehler")? {
-            n if n.is_dir() => return Err("ist ein Verzeichnis"),
+            n if n.is_dir() => return Err(IS_DIR),
             n if n.is_link() => 7,
             _ => 1,
         };
         match find(&nnode, nname)? {
             // two names of one file: nothing to do (POSIX)
             Some(there) if there == ino => return Ok(()),
-            Some(there) if self.inode(there).ok_or("Lesefehler")?.is_dir() => return Err("ist ein Verzeichnis"),
+            Some(there) if self.inode(there).ok_or("Lesefehler")?.is_dir() => return Err(IS_DIR),
             Some(_) => self.unlink_now(new)?,
             None => {}
         }

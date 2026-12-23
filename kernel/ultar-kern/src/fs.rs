@@ -1359,13 +1359,19 @@ pub fn mounts() -> Vec<(String, &'static str, bool)> {
 fn ext4_errno(e: &str) -> i64 {
     if e == crate::ext4::NO_SPACE {
         -28
-    } else if e == crate::ext4::NO_DIR {
+    } else if e == crate::ext4::NO_DIR || e == crate::ext4::NOT_FOUND {
         -2
     } else if e == crate::ext4::NOT_DIR {
         -20
     } else if e == crate::ext4::BAD_NAME {
         // ENAMETOOLONG: a name the directory cannot hold
         -36
+    } else if e == crate::ext4::EXISTS {
+        -17
+    } else if e == crate::ext4::IS_DIR {
+        -21
+    } else if e == crate::ext4::NOT_EMPTY {
+        -39
     } else {
         -5
     }
@@ -1489,7 +1495,7 @@ pub fn rename_disk_file(old: &str, new: &str) -> Option<Result<(), i64>> {
         return None;
     }
     let done = with_ext4(i, |x| x.rename_file(&rel_old, &rel_new))??;
-    if let Err(e) = &done {
+    if let Some(e) = done.as_ref().err().filter(|e| ext4_errno(e) == -5) {
         crate::kprintln!("[fs] {old} -> {new}: {e}");
     }
     if done.is_ok() {
