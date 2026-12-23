@@ -777,7 +777,10 @@ def shop_install(m):
     stick(m, "gut")
     page(m, "Install")
     m.click_filled("laden-installieren", ACCENT)  # "Install" is also in the sidebar
-    m.says("laden-frage", ["Administrator permission", PROBE], 60)
+    try:
+        m.says("laden-frage", ["Administrator permission", PROBE], 60)
+    except Fehler as e:
+        raise Fehler(f"{e}; the Store wrote: {m.ask('ausgabe store')[2][-4:]}")
     m.key("esc")
     m.says("laden-abgelehnt", ["Nobody confirmed"], 60)
     if version(m) is not None:

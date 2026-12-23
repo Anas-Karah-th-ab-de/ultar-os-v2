@@ -103,7 +103,12 @@ const MORE_SERVICES: [(&str, &str); 2] = [
 ];
 /// The services the parts `--laden` and `--dienste` need besides: the launcher asks an administrator in the
 /// system dialog before it installs or removes for the Store.
-const ASKING: [(&str, &str); 2] = [
+const ASKING: [(&str, &str); 3] = [
+    // who is in front: the question is that person's, and so are the drives
+    (
+        "sessiond",
+        include_str!("../../../../rootfs/etc/ultar/services/sessiond.toml"),
+    ),
     (
         "authd",
         include_str!("../../../../rootfs/etc/ultar/services/authd.toml"),
@@ -115,12 +120,7 @@ const ASKING: [(&str, &str); 2] = [
 ];
 /// The services behind the apps that show nothing without them (`--dienste`): the drives and the phone
 /// (its modem is `modemdoppel`, tools/phone-e2e).
-const BEHIND: [(&str, &str); 3] = [
-    // who is in front: the drives are that person's
-    (
-        "sessiond",
-        include_str!("../../../../rootfs/etc/ultar/services/sessiond.toml"),
-    ),
+const BEHIND: [(&str, &str); 2] = [
     (
         "volumed",
         include_str!("../../../../rootfs/etc/ultar/services/volumed.toml"),
@@ -656,8 +656,6 @@ fn test(run: &Run, answer_wait: Duration) -> Result<(), String> {
     }
     if run.asks() {
         run.administrator()?;
-    }
-    if run.behind {
         run.signed_in()?;
     }
     let init = Command::new(run.bin.join("ultar-init"))
