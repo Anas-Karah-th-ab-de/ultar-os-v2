@@ -25,6 +25,13 @@ if [ "${RUNNER_ENVIRONMENT:-self-hosted}" != github-hosted ]; then
   fi
   # what the steps of these jobs call and a hosted runner has anyway
   for c in git gh curl unzip python3 gcc rustup; do command -v "$c" >/dev/null || fail "command $c missing on $(hostname) (docs/integration/ci.md)"; done
+  # cargo and rustc of rustup (it has the pinned version and the extra targets), not another one earlier in PATH
+  # (server1: /usr/local/bin has Ubuntu's, "can't find crate for core" in the aarch64 build)
+  if [ -n "${GITHUB_PATH:-}" ]; then
+    d=$HOME/.cache/ultar-rustup-bin; mkdir -p "$d"
+    for c in cargo rustc rustdoc rustfmt cargo-fmt cargo-clippy clippy-driver; do ln -sfn "$(command -v rustup)" "$d/$c"; done
+    echo "$d" >> "$GITHUB_PATH"
+  fi
 fi
 
 missing=()
