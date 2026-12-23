@@ -104,6 +104,9 @@ class Klasse:
 
     def fail(self, what):
         self.bad.append(what)
+        # for the log: what the kernel holds at this moment
+        for cmd in ("netz", "zeige /proc/ultar/pci-griffe", "zeige /proc/ultar/iommu"):
+            self.vm.run(cmd, 5)
         print(f"FAIL  {self.name}: {what}", flush=True)
 
     def start(self):
