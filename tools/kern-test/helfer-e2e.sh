@@ -6,7 +6,7 @@
 # system dialog). Verdict line: "HELFER: ALLES OK".
 # IMG=<esp image> to use a built kernel image (else scripts/build-kern.sh builds one);
 # HELFER_BIN=<dir> with static builds of the programs and examples/launchtest (else built here);
-# HELFER_MANIFEST_SED=<sed script> changes the manifests (counter-proof: 's/, "pdf"]/]/' must fail).
+# HELFER_MANIFEST_SED=<sed script> changes the manifests (counter-proof: '/^bus /d', a cell without the bus, must fail).
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 IMG="${IMG:-}"

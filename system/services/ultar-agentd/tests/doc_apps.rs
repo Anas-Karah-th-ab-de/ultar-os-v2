@@ -367,14 +367,14 @@ fn an_answer_from_the_persons_documents_names_its_source() {
     let b = bench("doc-apps-find", true);
     let ask_with = |say: &str| {
         let script = vec![
-            step("find_documents", &[("words", "secret")]),
+            step("find_documents", &[("words", "secret 3")]),
             serde_json::json!({ "say": say }).to_string(),
         ];
         *b.seen.script.lock().unwrap() = script;
         office_bench::call(&b.shell, &Ask::new("where is the secret?")).unwrap()
     };
-    // (the helper is up and thinks with the model)
-    let find = [("words", "secret")];
+    // every page has "secret", only the last one the 3: it is the first passage
+    let find = [("words", "secret 3")];
     assert_eq!(outcome(&b, "find_documents", &find), StepOutcome::Done);
     assert!(told(&b).contains("three%20pages.pdf · 3"), "{}", told(&b));
     let answer = ask_with("It is on the last page [1].");

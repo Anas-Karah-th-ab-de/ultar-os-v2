@@ -425,6 +425,7 @@ mod tests {
                 "flow_delete",
                 "build_package",
                 "install_package",
+                "web_lookup",
                 "office_change",
                 "sheet_write",
                 "sheet_add",
@@ -522,7 +523,7 @@ mod tests {
             .map(|t| t.name.as_str())
             .collect();
         assert_eq!(names[..3], ["office_tools", "office_read", "office_change"]);
-        assert_eq!(names.len(), 10);
+        assert_eq!(names.len(), 11);
         assert_eq!(
             Area::Documents.setting().as_deref(),
             Some("assistant.reach.documents")

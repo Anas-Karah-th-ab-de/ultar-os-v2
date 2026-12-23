@@ -210,6 +210,7 @@ mod tests {
             SHEET,
             DOC,
             "store",
+            web_lookup::APP,
         ];
         Here {
             apps: Some(apps.iter().map(|a| (*a).to_owned()).collect()),

@@ -7,6 +7,7 @@ mod common;
 
 use common::*;
 use ultar_compositor::config::RightsTable;
+use ultar_compositor::state::SurfaceKey;
 use ultar_compositor::{Compositor, Config};
 use ultar_surface::proto::{ErrorCode, Event, Request};
 
@@ -23,9 +24,9 @@ fn config() -> Config {
     }
 }
 
-fn focus(comp: &mut Compositor, window: usize) {
-    let key = comp.state.windows[window].key;
-    comp.state.focus_window(key);
+/// (By its key: the order of the windows changes with the focus.)
+fn focus(comp: &mut Compositor, window: SurfaceKey) {
+    comp.state.focus_window(window);
 }
 
 fn serial(peer: &mut Peer, comp: &mut Compositor) -> u32 {
@@ -47,9 +48,9 @@ fn read(peer: &mut Peer, comp: &mut Compositor, serial: u32) {
     peer.pump(comp);
 }
 
-/// `app` (window 0, focused) copies; `password`: from a password field.
+/// `app` (its window is focused) copies; `password`: from a password field.
 fn copy(app: &mut Peer, comp: &mut Compositor, password: bool) {
-    let surface = comp.state.windows[0].key.surface;
+    let surface = comp.state.focus.expect("a window is focused").surface;
     app.send(&Request::TextInput {
         surface,
         enabled: password,
@@ -74,29 +75,33 @@ fn cancelled(peer: &mut Peer) -> bool {
     events.iter().any(gone) && !events.iter().any(|e| matches!(e, Event::Error { .. }))
 }
 
-fn both(comp: &mut Compositor) -> (Peer, Peer) {
+/// An app and the shell with a window each: the peers and their windows.
+fn both(comp: &mut Compositor) -> ((Peer, SurfaceKey), (Peer, SurfaceKey)) {
     let mut app = Peer::hello(comp);
     app.window(comp, 1, 0x0000ff);
+    let of_app = comp.state.windows[0].key;
     let mut shell = Peer::hello_as(comp, SHELL);
     shell.window(comp, 1, 0x00ff00);
-    (app, shell)
+    let other = comp.state.windows.iter().find(|w| w.key != of_app);
+    let of_shell = other.expect("the shell's window").key;
+    ((app, of_app), (shell, of_shell))
 }
 
 #[test]
 fn the_shell_reads_what_was_copied_but_never_a_password() {
     let mut comp = compositor(config(), &[(320, 200)]);
-    let (mut app, mut shell) = both(&mut comp);
-    focus(&mut comp, 0);
+    let ((mut app, app_window), (mut shell, shell_window)) = both(&mut comp);
+    focus(&mut comp, app_window);
     copy(&mut app, &mut comp, false);
-    focus(&mut comp, 1);
+    focus(&mut comp, shell_window);
     let s = serial(&mut shell, &mut comp);
     read(&mut shell, &mut comp, s);
     assert!(asked(&mut app, &mut comp), "the owner is asked for the text");
 
-    focus(&mut comp, 0);
+    focus(&mut comp, app_window);
     copy(&mut app, &mut comp, true);
     app.take();
-    focus(&mut comp, 1);
+    focus(&mut comp, shell_window);
     let s = serial(&mut shell, &mut comp);
     shell.take();
     read(&mut shell, &mut comp, s);
@@ -107,17 +112,17 @@ fn the_shell_reads_what_was_copied_but_never_a_password() {
 #[test]
 fn without_the_focus_the_shell_gets_nothing_and_an_app_is_refused() {
     let mut comp = compositor(config(), &[(320, 200)]);
-    let (mut app, mut shell) = both(&mut comp);
-    focus(&mut comp, 1);
+    let ((mut app, app_window), (mut shell, shell_window)) = both(&mut comp);
+    focus(&mut comp, shell_window);
     let s = serial(&mut shell, &mut comp);
-    focus(&mut comp, 0);
+    focus(&mut comp, app_window);
     read(&mut shell, &mut comp, s);
     assert!(cancelled(&mut shell));
     let clients = comp.state.clients.len();
     assert_eq!(clients, 2, "the shell is still connected");
 
     let s = serial(&mut app, &mut comp);
-    focus(&mut comp, 1);
+    focus(&mut comp, shell_window);
     read(&mut app, &mut comp, s);
     assert_eq!(app.error(), Some(ErrorCode::Permission));
 }
