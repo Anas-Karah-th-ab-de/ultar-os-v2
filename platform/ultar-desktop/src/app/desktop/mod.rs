@@ -444,6 +444,7 @@ impl DesktopApp {
             }
             HostEvent::Resized(id, _) if id == self.bar => self.resized()?,
             HostEvent::Compositor(e) => self.compositor(e)?,
+            HostEvent::Clipboard(text) => self.shell.on_passage(&text),
             _ => Outcome::none(),
         };
         self.shell.opened_at(before, control);

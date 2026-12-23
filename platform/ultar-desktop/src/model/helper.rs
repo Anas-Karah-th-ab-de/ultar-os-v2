@@ -3,7 +3,7 @@
 //! shell runs; the lasting list is the helper's own (Settings › Assistant).
 
 use ultar_bus::messages::agent::{
-    Answer, AskMode, Brain, Card, CardState, Progress, Step, StepOutcome,
+    Answer, AskMode, Brain, Card, CardState, Progress, Step, StepOutcome, MAX_ATTACH,
 };
 use ultar_bus::Text;
 
@@ -47,6 +47,9 @@ pub struct Helper {
     pub acts: Option<bool>,
     /// The tab of the quick question (how the next request is meant).
     pub mode: AskMode,
+    /// The passage the next request is about (the tab [`AskMode::Clip`]): what the person had
+    /// copied when they chose the tab. Data, never part of the request.
+    pub passage: String,
     /// Incognito (`assistant.incognito`): nothing of the requests is kept.
     pub incognito: bool,
     /// The card of the request asked here (`agent.card`), while it runs.
@@ -141,11 +144,12 @@ impl Helper {
 }
 
 /// The tabs of the quick question, in the order shown. "On the screen" looks once, after the
-/// system dialog (HL-1); "the marked passage" follows with the helper's sight (plan P2).
-pub const MODES: [AskMode; 4] = [
+/// system dialog (HL-1); "about the selection" is about the text the person copied (5.2a).
+pub const MODES: [AskMode; 5] = [
     AskMode::Auto,
     AskMode::General,
     AskMode::Screen,
+    AskMode::Clip,
     AskMode::Act,
 ];
 
@@ -277,6 +281,15 @@ impl Helper {
         turn.saying = None;
         turn.said = Some(Text::key("desk.helper.failed"));
         true
+    }
+
+    /// Takes the passage the next request is about (as much of it as the helper takes).
+    pub fn take_passage(&mut self, text: &str) {
+        let text = text.trim();
+        let end = (0..=text.len().min(MAX_ATTACH))
+            .rev()
+            .find(|i| text.is_char_boundary(*i));
+        self.passage = text[..end.unwrap_or(0)].to_owned();
     }
 
     /// The tab `index` of [`MODES`]; `false` when it is the one in use or none.
