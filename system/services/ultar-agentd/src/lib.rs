@@ -14,6 +14,9 @@
 //! model of a paired device that lends it (the mesh), or – when there is neither – with
 //! the smallest help ([`minimal`]): fixed commands understood without any model.
 //!
+//! A request with several steps is led by the planner ([`planner`]): it keeps the plan, names
+//! another way when a tool fails, and does not let a bare no be the answer.
+//!
 //! What the person wants done again and again is kept as a flow ([`flows`]): a description of
 //! when to use which of the helper's tools – nothing is compiled, nothing new is reached.
 //!
@@ -38,6 +41,7 @@ pub mod model;
 mod msg;
 pub mod offer;
 pub mod origin;
+pub mod planner;
 pub mod service;
 pub mod session;
 mod session_screen;
@@ -54,6 +58,7 @@ pub mod toolbox_office;
 pub mod toolbox_send;
 pub mod toolbox_store;
 pub mod toolbox_system;
+mod toolbox_tasks;
 mod toolbox_undo;
 pub mod toolbox_update;
 pub mod tools;

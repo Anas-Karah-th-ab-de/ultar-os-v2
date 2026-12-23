@@ -4,6 +4,7 @@
 use crate::audit::Entry;
 use crate::minimal;
 use crate::model::{self, Move, Thinker};
+use crate::planner::{self, Planner};
 use crate::toolbox_memory::KEEPING;
 use crate::tools::{self, Call, Limits, Toolbox};
 use crate::untrusted;
@@ -11,8 +12,8 @@ use ultar_bus::messages::agent::{Answer, Brain, Progress, Step, StepOutcome};
 use ultar_bus::messages::llm::Trouble;
 use ultar_bus::{Text, TextArg};
 
-/// Tools one request may use in a row.
-pub const MAX_STEPS: usize = 6;
+/// Steps one request starts with; what works earns more ([`crate::planner`]).
+pub const MAX_STEPS: usize = planner::START_STEPS;
 /// Longest note of what a step was used on, in bytes.
 const MAX_DETAIL: usize = 96;
 
@@ -214,12 +215,24 @@ pub(crate) fn with_model(
     let nonce = untrusted::nonce();
     let mut tainted = limits.from_outside;
     let mut taken = 0;
-    while taken < work.budget {
+    let mut planner = Planner::default();
+    // an answer the planner sent back once
+    let mut said: Option<String> = None;
+    // a part of the system that is not here, while no other way has worked: its translated
+    // sentence is the answer, whatever a model would say
+    let mut away: Option<&'static str> = None;
+    while taken < work.budget && !planner.stuck() {
         taken += 1;
         if toolbox.stopped() {
             return Some((says("agent.stopped"), steps));
         }
         let Some(next) = next_move(&mut work, thinker) else {
+            if let Some(key) = away.filter(|_| !toolbox.stopped()) {
+                return Some((says(key), steps));
+            }
+            if let Some(text) = said.filter(|_| !toolbox.stopped()) {
+                return Some((checked(text, limits), steps));
+            }
             // the model failed in the middle: what was done stays done and is told, and nothing
             // is done a second time by the smallest help
             let text = says(if toolbox.stopped() {
@@ -230,7 +243,19 @@ pub(crate) fn with_model(
             return (!steps.is_empty()).then_some((text, steps));
         };
         match next {
-            Move::Say(text) => return Some((checked(text, limits), steps)),
+            Move::Say(_) if away.is_some() => return away.map(|key| (says(key), steps)),
+            Move::Say(text) => match planner.object(&text) {
+                // the model's next answer stands; if none comes, this one does
+                Some(why) => {
+                    said = Some(text);
+                    work.add(&why);
+                }
+                None => return Some((checked(text, limits), steps)),
+            },
+            Move::Plan(plan) => {
+                planner.keep(plan);
+                work.add(planner::GO);
+            }
             // stopped while the model thought: what it wanted next is not done
             Move::Use(_) if toolbox.stopped() => return Some((says("agent.stopped"), steps)),
             // the workshop is opened by the work itself, not by a tool of the system
@@ -243,28 +268,51 @@ pub(crate) fn with_model(
                 call.tainted = tainted;
                 // A small model asks for the same thing again instead of answering: the
                 // result it already got is the answer, the tool is not used twice.
-                if let Some((_, (outcome, told))) =
-                    last.take_if(|(before, _)| before.same_as(&call))
-                {
+                // What failed is no answer: the model goes on with another way.
+                let again = |(before, (outcome, _)): &mut (Call, tools::Outcome)| {
+                    before.same_as(&call) && *outcome != StepOutcome::Failed
+                };
+                if let Some((_, (outcome, told))) = last.take_if(again) {
                     return Some((result_text(&call, outcome, told), steps));
                 }
                 let (outcome, told) = run(&call, toolbox, limits, &mut steps);
                 // some results are the whole answer, in the person's language (a part of
                 // the system that is not on this device): the model is not asked again
-                if let Some(key) = tools::fixed_answer(&told) {
+                // – unless another tool here reaches the same: then the work goes on with that
+                // (a document has three readers; the App-Builder and the workshop have no second)
+                let another = told == tools::OFFICE_AWAY
+                    && !planner::others(&call.tool, limits, work.workshop).is_empty();
+                if let Some(key) = tools::fixed_answer(&told).filter(|_| !another) {
                     return Some((says(key), steps));
                 }
+                away = match outcome {
+                    StepOutcome::Done => None,
+                    _ => away.or(another.then(|| tools::fixed_answer(&told)).flatten()),
+                };
+                if planner.note(&call, outcome) && !work.workshop {
+                    work.budget = (work.budget + 1).min(planner::MOST_STEPS);
+                }
+                let result = (outcome, told);
+                let advice = planner.advice(&call, &result, limits, work.workshop);
+                let (outcome, told) = result;
                 // what the tool told goes back only as data between this request's markers
                 let source = tools::find(&call.tool).map_or("unknown", |t| t.name);
                 tainted |= untrusted::taints(source, &told);
                 let block = format!(
-                    "{source} -> {outcome:?}:\n{}\n{}",
+                    "{source} -> {outcome:?}:\n{}\n{advice}{}",
                     untrusted::wrap(&nonce, source, &told),
                     work.next_ask()
                 );
                 work.add(&block);
                 last = Some((call, (outcome, told)));
             }
+        }
+    }
+    // no steps left: one more answer, without tools, tells the person what there is
+    work.add(planner::CLOSE);
+    if !toolbox.stopped() {
+        if let Some(Move::Say(text)) = work.think(thinker).as_deref().and_then(model::read) {
+            return Some((checked(text, limits), steps));
         }
     }
     Some((says("agent.too_many_steps"), steps))
@@ -406,13 +454,22 @@ mod tests {
             assert_eq!(a.brain, Brain::Minimal);
             for (lang, catalogue) in ultar_bus::messages::agent::LOCALES {
                 let line = format!("{} = ", a.text.key);
-                assert!(catalogue.lines().any(|l| l.starts_with(&line)), "{lang} {line}");
+                assert!(
+                    catalogue.lines().any(|l| l.starts_with(&line)),
+                    "{lang} {line}"
+                );
             }
             keys.insert(a.text.key);
         }
         assert_eq!(keys.len(), 8);
         // a fixed command still works meanwhile
-        let mute = answer("mute", Brain::Local, &Broken(Trouble::Gone), &notes, &open());
+        let mute = answer(
+            "mute",
+            Brain::Local,
+            &Broken(Trouble::Gone),
+            &notes,
+            &open(),
+        );
         assert_eq!(mute.text.key, "agent.done");
     }
 
@@ -423,7 +480,10 @@ mod tests {
         let notes = Notes::default();
         let model = script(&["{\"tool\":\"mute\",\"args\":{\"on\":\"true\"}}"]);
         let a = answer("mute", Brain::Local, &model, &notes, &open());
-        assert_eq!((a.steps.len(), a.text.key.as_str()), (1, "agent.model_silent"));
+        assert_eq!(
+            (a.steps.len(), a.text.key.as_str()),
+            (1, "agent.model_silent")
+        );
         assert_eq!(notes.0.borrow().len(), 1, "muted once");
     }
 
@@ -469,11 +529,16 @@ mod tests {
                 true
             }
         }
+        // no other tool of this device reads the document
+        let alone = Limits {
+            missing: vec!["file_read", "file_search", "file_open"],
+            ..open()
+        };
         let model = script(&[
             "{\"tool\":\"office_read\",\"args\":{\"tool\":\"docx_get_text\",\"place\":\"files://documents/a.docx\"}}",
             "{\"say\":\"Something went wrong.\"}",
         ]);
-        let a = answer("read my letter", Brain::Local, &model, &Away, &open());
+        let a = answer("read my letter", Brain::Local, &model, &Away, &alone);
         assert_eq!(a.text.key, "agent.office.unavailable");
         assert!(a.text.args.is_empty());
         assert_eq!(a.steps.len(), 1);
@@ -649,9 +714,10 @@ mod tests {
     #[test]
     fn a_model_that_never_stops_is_stopped() {
         let notes = Notes::default();
-        let model = script(&["{\"tool\":\"devices\"}", "{\"tool\":\"battery\"}"].repeat(10));
+        let model = script(&["{\"tool\":\"devices\"}", "{\"tool\":\"battery\"}"].repeat(20));
         let a = answer("loop", Brain::Local, &model, &notes, &open());
-        assert_eq!(a.steps.len(), MAX_STEPS);
+        // the two new things earned one step each, the repetitions nothing
+        assert_eq!(a.steps.len(), MAX_STEPS + 2);
         assert_eq!(a.text.key, "agent.too_many_steps");
     }
 

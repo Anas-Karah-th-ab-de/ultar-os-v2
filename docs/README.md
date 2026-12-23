@@ -95,6 +95,7 @@ Fachdokumente, Berichts-Dateinamen, Nummern in `OFFEN-PLAN.md`, Zeilen in „In 
 |---|---|
 | `DATEIEN-EXPLORER-PLAN.md` | Explorer, Systemauswahl, Teilen zwischen Bereichen (OFFEN-PLAN 9) |
 | `HELFER-AYO-PLAN.md` | Helfer, Stufen P1–P6 (OFFEN-PLAN 5) |
+| `HELPER-AGENT-ARCHITECTURE.md` | Helfer als Agent: Planer, Ursachen der Ablehnungen, Prüfung der Fremdprojekte (Auftrag 23.12.2026) |
 | `WERKSTATT-PLAN.md` | Werkstatt: der Helfer baut Apps, Abläufe, Treiber; W5 App-Nachbau mit Dauerlauf (Abschnitt 12) |
 | `FREMD-APPS.md` | Apps aus Linux, Windows, Android: Sicherheit, Aufbau, Stufen P0–P7 |
 | `ROADMAP-SECURITY.md` | Sicherheits-Fahrplan S1–S8, „Stand 7.2“ (Dienste als root, mit Begründung) |

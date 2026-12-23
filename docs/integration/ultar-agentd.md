@@ -62,9 +62,9 @@ Jedes Werkzeug gehört zu einem Bereich (`ultar_bus::messages::agent::Area`).
 | Dokumente | `office_tools`, `office_read`, `office_change`★ (Ultar Office); `file_open`, `file_read`, `file_search`, `sheet_write`★, `sheet_add`★, `doc_insert`★, `doc_replace`★ (Apps des Systems, seit 23.12.2026) |
 | Abläufe | `flows`, `flow_save`, `flow_run`, `flow_delete`★ |
 | Gedächtnis und Aufgaben (Bereich Hilfe) | `remember`, `recall`, `forget`★, `task_add`, `tasks`, weitere (siehe unten) |
-| System | `updates`, `update_check`, `drivers` (`src/toolbox_update.rs`, `toolbox_system.rs`) |
+| System | `updates`, `update_check`, `drivers`, `processes`, `services` (`src/toolbox_update.rs`, `toolbox_system.rs`, `toolbox_tasks.rs`) |
 
-Stand 23.12.2026: zusammen 81 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
+Stand 23.12.2026: zusammen 83 Werkzeuge (`TOOLS` in `src/tools.rs`); Weg, Bestätigung und Bedingung je Werkzeug: „Werkzeug-Inventar“.
 
 `store_show app` (`src/toolbox_store.rs`, seit 21.12.2026, OFFEN-PLAN 5.5a) öffnet den Store über dessen eigenen
 Tiefenlink (`launcher.start store` mit `store://app/<id>` bzw. `store://updates`, wie „Details im Store“ der Hülle);
@@ -137,6 +137,8 @@ der Dienst lehnt dann nach der Bestätigung ab.
 | `dismiss_notification` | `notify.dismiss` | nach Daten von außen | – |
 | `storage` | `volumes.usage` | keine | – |
 | `drivers` | `devices.list` | keine | – |
+| `processes` | `tasks.snapshot` | keine | bei gesperrtem Bildschirm zu |
+| `services` | `tasks.services` | keine | bei gesperrtem Bildschirm zu |
 | `updates` | `update.status` | keine | – |
 | `update_check` | `update.check` | nach Daten von außen | – |
 | `eject` | `volumes.eject` | nach Daten von außen | – |

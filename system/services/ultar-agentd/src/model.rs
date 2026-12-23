@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use ultar_bus::messages::llm::Trouble;
 
 /// Longest answer of the model in tokens.
-pub const MAX_TOKENS: u32 = 256;
+pub const MAX_TOKENS: u32 = 1024;
 /// Longest answer in the workshop: a whole source file is one answer.
 pub const WORKSHOP_TOKENS: u32 = 4096;
 
@@ -34,6 +34,8 @@ pub enum Move {
     Use(Call),
     /// Say this to the person and stop.
     Say(String),
+    /// The steps it means to take ([`crate::planner`]); nothing is done yet.
+    Plan(Vec<String>),
 }
 
 /// The rules for the model: who it is, the tools the person left open, and the one form its answers have.
@@ -51,8 +53,7 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
         "You are the helper of this device. You answer in the language the person wrote in \
          (Arabic when unsure). You can only act through these tools:\n",
     );
-    let open =
-        |t: &&crate::tools::Tool| {
+    let open = |t: &&crate::tools::Tool| {
         let there = !limits.missing.contains(&t.name);
         there && limits.closes(t).is_none() && crate::tools::listed(t, workshop)
     };
@@ -67,19 +68,26 @@ fn prompt_for(limits: &Limits, workshop: bool) -> String {
     text.push_str(
         "Answer with exactly one JSON object and nothing else: \
          {\"tool\":\"name\",\"args\":{\"key\":\"value\"}} to use a tool, or \
-         {\"say\":\"text\"} to answer the person. After a tool you are told its result; \
+         {\"say\":\"text\"} to answer the person. A task of several steps may start with \
+         {\"plan\":[\"step\",\"step\"]}, one step for each thing asked for; then take them one by one. After a tool you are told its result; \
          then tell the person with {\"say\":\"text\"}. \
          To do or change something on this device, use the tool that changes it right away; \
          reading the state first does not do it. \
          Never state anything about this device (battery, storage, network, sound, apps, \
          notifications) from memory: use the tool that reads it. \
          Never work out a number yourself: use calculate and say its result. \
-         Never invent a tool. If you cannot help, say so. \
+         Never invent a tool. When a tool fails, read why, correct the arguments or use another \
+         tool; when only a part can be done, do that part and name exactly what stands in the way \
+         and the next step. Never answer only that you cannot help. What the person did not \
+         confirm or has closed stays so: do not reach it another way. \
          A question how to use this system or about a problem with it: use help with the \
          person's words, answer from the section it returns and name that section; what it \
          marks as planned is not available yet. \
-         Keep what you say short: at most three sentences of plain text, no lists, no Markdown, \
-         no emoji.\n",
+         After you did or read something on this device, tell it in at most three sentences. A \
+         question of knowledge - science, programming, security, mathematics, any field - you \
+         answer yourself and thoroughly: the reasons, how it works, concrete details or an \
+         example, the limits, and what you are not sure of; explaining a subject is not doing it. \
+         Plain text, no Markdown, no emoji.\n",
     );
     text.push_str(&crate::offer::told(limits));
     text.push_str(EXAMPLES);
@@ -138,6 +146,62 @@ fn short_form(object: &Object) -> Option<Call> {
     })
 }
 
+/// Everything between `"say":"` and the end of the object as one text, quotation marks inside
+/// taken as they stand. Only words are read this way.
+fn unquoted(answer: &str) -> Option<String> {
+    let from = answer.find("\"say\"")? + 5;
+    let rest = answer[from..].trim_start().strip_prefix(':')?.trim_start();
+    let words = rest.strip_prefix('"')?;
+    let words = words[..words.rfind('}')?].trim_end().strip_suffix('"')?;
+    let mut fixed = String::with_capacity(words.len());
+    let mut escaped = false;
+    for c in words.chars() {
+        if c == '"' && !escaped {
+            fixed.push('\\');
+        }
+        escaped = c == '\\' && !escaped;
+        fixed.push(c);
+    }
+    serde_json::from_str(&format!("\"{fixed}\"")).ok()
+}
+
+/// Shortest cut-off answer that is worth reading, in characters.
+const CUT_OFF: usize = 400;
+
+/// The words of a long `{"say":"…` that ended with the room for the answer ([`MAX_TOKENS`]): what
+/// is there up to the last whole sentence, marked as cut. Only words – a tool call that is not
+/// complete is never guessed.
+fn cut_off(answer: &str) -> Option<String> {
+    let rest = answer.strip_prefix('{')?.trim_start();
+    let rest = rest.strip_prefix("\"say\"")?.trim_start();
+    let words = rest.strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    // the text must reach the end: a quotation mark inside means a broken object, not a cut one
+    let mut escaped = false;
+    let mut whole = words.len();
+    for (i, c) in words.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' => {
+                escaped = true;
+                whole = i;
+            }
+            '"' => return None,
+            _ => whole = i + c.len_utf8(),
+        }
+    }
+    let text: String = serde_json::from_str(&format!("\"{}\"", &words[..whole])).ok()?;
+    if text.chars().count() < CUT_OFF {
+        return None;
+    }
+    let end = text
+        .rfind(['.', '!', '?', '؟', '\n'])
+        .filter(|&i| i * 2 > text.len())
+        .map_or(text.len(), |i| {
+            i + text[i..].chars().next().map_or(0, char::len_utf8)
+        });
+    Some(format!("{} …", text[..end].trim_end()))
+}
+
 /// What the model's answer means; `None` when it kept to no form.
 pub fn read(answer: &str) -> Option<Move> {
     // a model that thinks aloud all the same: what it thought is no answer, and a tool named
@@ -147,8 +211,12 @@ pub fn read(answer: &str) -> Option<Move> {
         return None;
     }
     let start = answer.find('{')?;
-    let end = answer.rfind('}')?;
-    let object: Object = serde_json::from_str(answer.get(start..=end)?).ok()?;
+    let whole = answer
+        .rfind('}')
+        .and_then(|end| serde_json::from_str::<Object>(answer.get(start..=end)?).ok());
+    let Some(object) = whole else {
+        return cut_off(&answer[start..]).map(Move::Say);
+    };
     let text = |key: &str| {
         object
             .get(key)
@@ -172,7 +240,20 @@ pub fn read(answer: &str) -> Option<Move> {
         }));
     }
     if let Some(say) = text("say") {
+        // a quotation mark the model did not escape ends the text early, and the rest of it
+        // became other keys (real model, Arabic, 23.12.2026): read the words as one text
+        let known = |k: &String| ["say", "plan", "tool", "args"].contains(&k.as_str());
+        if let Some(all) = (!object.keys().all(known))
+            .then(|| unquoted(answer))
+            .flatten()
+        {
+            return Some(Move::Say(all));
+        }
         return Some(Move::Say(say.to_owned()));
+    }
+    if let Some(serde_json::Value::Array(steps)) = object.get("plan") {
+        let steps: Vec<String> = steps.iter().map(plain).collect();
+        return (!steps.is_empty()).then_some(Move::Plan(steps));
     }
     short_form(&object).map(Move::Use)
 }
@@ -246,6 +327,46 @@ mod tests {
         // not a tool of the list, or two arguments in one value: not guessed
         assert_eq!(read("{\"format_disk\":true}"), None);
         assert_eq!(read("{\"setting_set\":\"dark\"}"), None);
+    }
+
+    #[test]
+    fn a_long_answer_that_was_cut_off_is_told_as_far_as_it_goes() {
+        let long = r#"Ein Satz über \"TCP\".\n"#.repeat(30);
+        let cut = format!(r#"{{"say": "{long}Und noch ein hal"#);
+        let Some(Move::Say(text)) = read(&cut) else {
+            panic!("not read")
+        };
+        assert!(text.contains("Satz über \"TCP\".") && text.ends_with(" …"));
+        assert!(!text.contains("hal"));
+        // in the middle of an escape
+        assert!(read(&format!(r#"{{"say":"{long}x\"#)).is_some());
+        // short: asked for again; a tool call or a broken object: never guessed
+        assert_eq!(read(r#"{"say":"Die Aufgabe "#), None);
+        let tool = format!(r#"{{"tool":"remember","args":{{"text":"{long}"#);
+        assert_eq!(read(&tool), None);
+        assert_eq!(read(&format!(r#"{{"say":"{long}" oops"#)), None);
+    }
+
+    #[test]
+    fn a_quotation_mark_in_the_words_does_not_swallow_the_rest() {
+        let answer =
+            r#"{"say":"TCP is a protocol ",", which connects first.\nUDP does not: \"fast\"."}"#;
+        let want = "TCP is a protocol \",\", which connects first.\nUDP does not: \"fast\".";
+        // as the model wrote it the object is broken or has odd keys; both are read as words
+        let odd = r#"{"say":"TCP is a protocol ",", which":"connects."}"#;
+        assert_eq!(
+            read(odd),
+            Some(Move::Say(
+                r#"TCP is a protocol ",", which":"connects."#.into()
+            ))
+        );
+        assert_eq!(unquoted(answer).as_deref(), Some(want));
+        // a tool beside it is still a tool, and a plain answer is untouched
+        assert_eq!(
+            read(r#"{"say":"x","tool":"battery","args":{}}"#),
+            Some(Move::Use(Call::new("battery", &[])))
+        );
+        assert_eq!(read(r#"{"say":"a"}"#), Some(Move::Say("a".into())));
     }
 
     #[test]
