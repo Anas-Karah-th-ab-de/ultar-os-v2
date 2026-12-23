@@ -87,9 +87,7 @@ pub(super) fn profile_table(
         Some(table) if table.is_empty() || table.len() > MAX_PROFILES => {
             return Err(SpecError::Bound("profiles"))
         }
-        Some(table) if table.keys().any(|name| !valid_name(name)) => {
-            return Err(SpecError::Name)
-        }
+        Some(table) if table.keys().any(|name| !valid_name(name)) => return Err(SpecError::Name),
         Some(table) => table,
         None => {
             let start = if manual {
@@ -105,9 +103,7 @@ pub(super) fn profile_table(
 /// A description for the log: not empty, not too long, no control characters.
 pub(super) fn description(text: Option<String>) -> Result<Option<String>, SpecError> {
     match text {
-        Some(d)
-            if d.is_empty() || d.len() > MAX_DESCRIPTION || d.chars().any(char::is_control) =>
-        {
+        Some(d) if d.is_empty() || d.len() > MAX_DESCRIPTION || d.chars().any(char::is_control) => {
             Err(SpecError::Bound("description"))
         }
         d => Ok(d),

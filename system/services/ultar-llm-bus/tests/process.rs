@@ -104,9 +104,8 @@ fn stream_reply(said: &str) -> String {
             "data: {\"error\":{\"message\":\"gone\",\"reason\":\"memory\"}}\n\ndata: [DONE]\n\n",
         );
     } else {
-        events.push_str(
-            "data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n",
-        );
+        events
+            .push_str("data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n");
     }
     format!(
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{events}"

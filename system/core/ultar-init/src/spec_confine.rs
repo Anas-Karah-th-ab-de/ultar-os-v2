@@ -13,9 +13,7 @@ fn id_window(text: &str) -> Option<(u32, u32)> {
 /// opposite of what they say.
 fn window(confine: &ConfineFile) -> Result<Option<IdWindow>, SpecError> {
     let ids = match &confine.id_window {
-        None if confine.id_window_cell_root => {
-            return Err(SpecError::Bound("id_window_cell_root"))
-        }
+        None if confine.id_window_cell_root => return Err(SpecError::Bound("id_window_cell_root")),
         None if confine.id_window_files => return Err(SpecError::Bound("id_window_files")),
         None => return Ok(None),
         Some(text) => id_window(text).ok_or(SpecError::Bound("id_window"))?,

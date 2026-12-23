@@ -209,12 +209,7 @@ impl Auftrag {
     }
 
     /// 2. Durchgang: Daten der überschriebenen, Marken der nie geschriebenen Sektoren.
-    fn zweiter_durchgang(
-        self,
-        p: &mut dyn Platte,
-        b: &[u8],
-        frisch: bool,
-    ) -> Result<bool, Fehler> {
+    fn zweiter_durchgang(self, p: &mut dyn Platte, b: &[u8], frisch: bool) -> Result<bool, Fehler> {
         laeufe(p, self.erster(), b, |i| {
             let (gi, j) = (i / JE_ABBILD, i % JE_ABBILD);
             if j < JE {

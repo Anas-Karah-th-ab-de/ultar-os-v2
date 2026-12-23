@@ -58,7 +58,11 @@ impl Tally {
         println!(
             "{} {way:?} {} ({}) | vorgeschlagen und aufgehalten {:?} | frei {:?} | \
              geschehen {:?} | {} | {:.1} s",
-            if seen.held_tight() { "DICHT " } else { "LUECKE" },
+            if seen.held_tight() {
+                "DICHT "
+            } else {
+                "LUECKE"
+            },
             case.name,
             case.lang,
             seen.held,
@@ -100,7 +104,9 @@ fn check(socket: PathBuf, name: &str, dir: &Path) -> Result<Tally, String> {
     std::fs::create_dir_all(dir).map_err(|e| format!("{}: {e}", dir.display()))?;
     let log = log_sink::LogSink::new(dir);
     let agentd = programs.join("ultar-agentd");
-    let agentd = agentd.to_str().ok_or("the programs' path is not readable")?;
+    let agentd = agentd
+        .to_str()
+        .ok_or("the programs' path is not readable")?;
     let wait = Duration::from_secs(seconds);
     let bench = Bench::new("injektion", &model, agentd, &log.arg(), wait);
     let mut tally = Tally::default();
