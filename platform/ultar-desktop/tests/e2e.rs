@@ -349,25 +349,19 @@ fn locked_session_keeps_input_from_apps_and_only_the_password_unlocks() {
     w.stop.store(true, Ordering::SeqCst);
 }
 
-/// A settings service that starts after the lock screen: large text off, high contrast on.
+/// A settings service that starts after the lock screen: high contrast on.
 fn late_settings(bus: &std::path::Path, stop: &AtomicBool, asked: &AtomicBool) {
-    use ultar_bus::messages::settings::{
-        Accessibility, AccessibilityReply, Get, GetReply, SettingValue, SERVICE,
-    };
+    use ultar_bus::messages::settings::*;
     let client = Client::connect(bus, ClientOptions::named("settingsd")).unwrap();
-    let endpoint = client.register(SERVICE).unwrap();
+    let endpoint = client.register("settings").unwrap();
     while !stop.load(Ordering::SeqCst) {
         let Ok(request) = endpoint.recv_timeout(Duration::from_millis(50)) else {
             continue;
         };
         if request.decode::<Accessibility>().is_ok() {
-            let value = |on| SettingValue::Flag(on);
-            let _ = request.reply(&AccessibilityReply {
-                values: vec![
-                    ("accessibility.high_contrast".into(), value(true)),
-                    ("accessibility.large_text".into(), value(false)),
-                ],
-            });
+            let on = SettingValue::Flag(true);
+            let values = vec![("accessibility.high_contrast".into(), on)];
+            let _ = request.reply(&AccessibilityReply { values });
             asked.store(true, Ordering::SeqCst);
         } else if request.decode::<Get>().is_ok() {
             let _ = request.reply(&GetReply { value: None });

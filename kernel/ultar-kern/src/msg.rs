@@ -136,3 +136,10 @@ pub fn probe_caught(what: &str, addr: u64, err: u64) -> alloc::string::String {
 pub fn probe_missing(what: &str) -> alloc::string::String {
     alloc::format!("[schutz] {what} UNGESCHUETZT: der kern erreichte eine benutzerseite ohne fehler")
 }
+
+/// The developer access is up: port, process, its user and the ids its rights reach (`ssh-e2e.sh` reads this line).
+pub fn ssh_open(port: u16, pid: u64, user: u32, window: (u32, u32)) -> alloc::string::String {
+    alloc::format!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid} als Nutzer {user}, Kennungsfenster {}-{}", window.0, window.1)
+}
+/// No network card has a driver.
+pub const NO_NIC: &str = "[netz] kein Netzwerkgerät mit Treiber";

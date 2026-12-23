@@ -98,7 +98,7 @@ pub fn entwickler_starten() {
     match crate::proc::spawn_hintergrund_als(prog, alloc::vec![String::from("ultar-sshd")], envp, crate::isolation::rights::Rights::DEVELOPER, Some(FENSTER), LAUSCHER) {
         Ok(pid) => {
             SSH_GESTARTET.store(true, core::sync::atomic::Ordering::Relaxed);
-            kprintln!("[entwickler] SSH-Zugang: Port {port} offen (nur Schlüssel), Prozess {pid} als Nutzer {LAUSCHER}, Kennungsfenster {}-{}", FENSTER.0, FENSTER.1);
+            kprintln!("{}", crate::msg::ssh_open(port, pid as u64, LAUSCHER, FENSTER));
         }
         Err(e) => kprintln!("[entwickler] SSH-Zugang startet nicht: {e}"),
     }
@@ -259,7 +259,7 @@ pub fn info() {
 
 pub fn dhcp() {
     if NET.lock().is_empty() {
-        return kprintln!("[netz] kein Netzwerkgerät mit Treiber");
+        return kprintln!("{}", crate::msg::NO_NIC);
     }
     match crate::net::dhcp_all() {
         Some((n, c)) => {
