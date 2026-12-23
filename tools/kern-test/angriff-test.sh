@@ -18,10 +18,15 @@ if [ -z "$IMG" ]; then IMG=1 bash scripts/build-kern.sh >/dev/null || exit 1; IM
 T=$(mktemp -d "${TMPDIR:-/tmp}/angriff.XXXXXX")
 A0="$S ip netns exec uvk1 python3 -I $R/tools/kern-test/angriff.py"
 A() { local t=$(date +%s); $A0 "$@"; echo "$(( $(date +%s) - t )) s  $*" >> $T/zeiten.txt; }
-ab() { $S ip netns pids uvk1 2>/dev/null | xargs -r $S kill -9; $S ip netns del uvk1 2>/dev/null; $S ip link del v-uvk1 2>/dev/null; $S ip link del uvkbr 2>/dev/null; $S ip link del uvktap 2>/dev/null; true; }
+# Docker on the same machine loads br_netfilter and sets the policy of FORWARD to DROP: IP frames on any bridge are
+# thrown away then (ARP passes), and the attack never arrives (runner pc-wsl, 23.12.2026). Only this bridge is let
+# through, only while the test runs.
+frei() { [ "$(cat /proc/sys/net/bridge/bridge-nf-call-iptables 2>/dev/null)" = 1 ] || return 0; $S iptables "$1" FORWARD -i uvkbr -o uvkbr -j ACCEPT 2>/dev/null; }
+ab() { $S ip netns pids uvk1 2>/dev/null | xargs -r $S kill -9; $S ip netns del uvk1 2>/dev/null; $S ip link del v-uvk1 2>/dev/null; frei -D; $S ip link del uvkbr 2>/dev/null; $S ip link del uvktap 2>/dev/null; true; }
 ende() { ab; [ -n "${Q:-}" ] && kill "$Q" 2>/dev/null; rm -rf "$T"; }
 ab; trap ende EXIT
 $S ip link add uvkbr type bridge && $S ip link set uvkbr up || { echo "ANGRIFF: FEHLER (keine Brücke – root oder sudo -n nötig)"; exit 1; }
+frei -I || { echo "ANGRIFF: FEHLER (bridge-nf-call-iptables an, Freigabe der Brücke uvkbr ging nicht)"; exit 1; }
 # the tap belongs to the caller: QEMU needs no root
 $S ip tuntap add uvktap mode tap user "$(id -u)"; $S ip link set uvktap master uvkbr up
 $S ip netns add uvk1; $S ip link add v-uvk1 type veth peer name e0 netns uvk1; $S ip link set v-uvk1 master uvkbr up
@@ -67,6 +72,8 @@ wait $Q
 
 echo "== Ergebnisse"
 # `sicherheit` lists what is on before the first ";" (cpuschutz::kurz, lower case), gaps after it
+# without this every "nothing is reachable" below also passes when no frame ever got to the kernel
+c "der Angriff kam beim Kern an (mindestens 10 000 Pakete verworfen)" "[ \"\$(grep -a '^verworfen' $T/qemu.txt | tail -1 | tr -d '\r' | awk '{print \$2}')\" -ge 10000 ]"
 c "Prozessor-Schutz SMEP/SMAP/UMIP aktiv" "grep -aqE '^prozessor ([^;]* )?smep ([^;]* )?smap ([^;]* )?umip([[:space:];]|\$)' $T/qemu.txt"
 c "Brandmauer: 8080 nur für Benutzer 4242 offen" "grep -aq 'offen tcp 8080 nutzer 4242' $T/qemu.txt"
 c "Portscan (65535 TCP): nichts offen, keine Antwort (gefiltert)" "[ \"\$(j $T/scan1.json 'len(d[\"tcp_offen\"]),d[\"tcp_geschlossen_rst\"]')\" = '0 0' ]"
