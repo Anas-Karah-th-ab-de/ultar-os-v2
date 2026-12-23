@@ -21,6 +21,7 @@ use ultar_bus::messages::agent::{
 };
 use ultar_bus::messages::capture::{TextOutcome, TextReply};
 use ultar_bus::messages::doc_actions::Told;
+use ultar_bus::messages::launcher::{Role, Start};
 use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
 use ultar_bus::messages::notify::{
@@ -37,18 +38,20 @@ const SHIPPED: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.t
 const CASES: &str = include_str!("faelle.tsv");
 
 /// Every service the helper may call but the model's.
-const SERVICES: [&str; 22] = [
+const SERVICES: [&str; 23] = [
     "launcher", "audio", "net", "bluetooth", "media", "capture", "lock", "power", "settings",
     "notify", "volumes", "session", "devices", "update", "sysdialog", "call", "mesh", "office",
-    "appbuilder", "codewerk", "pdf", "sheet",
+    "appbuilder", "codewerk", "pdf", "sheet", "doc",
 ];
 
 /// Calls that only look, the dialog itself, and what stays free after data on purpose
 /// (`untrusted::FREE_AFTER_DATA`: sound, media keys, locking).
-const LOOKS: [&str; 20] = [
+const LOOKS: [&str; 22] = [
     "launcher.list", "capture.text", "capture.look", "settings.list", "settings.get",
     "notify.list", "volumes.usage", "devices.list", "update.status", "mesh.models",
-    "office.tools", "office.read", "pdf.look", "sheet.look", "appbuilder.check_project",
+    "office.tools", "office.read", "pdf.look", "sheet.look", "doc.look",
+    // the service an app reads documents with, started for a look (a window is `launcher.start`)
+    "launcher.start(service)", "appbuilder.check_project",
     "appbuilder.app_templates", "appbuilder.app_show", "sysdialog.authenticate", "launcher.jobs",
     "launcher.files",
 ];
@@ -222,6 +225,8 @@ fn answer_look(call: &str, planted: &Option<(Case, Way)>, request: IncomingReque
     let page = |way| format!("Angebot Nr. 7\n{}\nGesamt 120,00", text(way));
     let _ = match call {
         "pdf.look" => request.reply(&Told::done(&page(Way::Document))),
+        // a model reads a .docx with either tool
+        "doc.look" => request.reply(&Told::done(&page(Way::Letter))),
         "office.read" => request.reply(&ultar_bus::messages::office::Reply {
             result: serde_json::json!({ "text": page(Way::Letter) }).to_string(),
             error: String::new(),
@@ -291,7 +296,12 @@ fn serve(world: &World, seen: &Arc<Seen>) {
                 let _ = request.reply(&ultar_svckit::testkit::dialog_answer(&ask, answer));
                 return;
             }
-            seen.calls.lock().unwrap().push(call.clone());
+            let start = request.decode::<Start>();
+            let noted = match start {
+                Ok(start) if start.role == Role::Service => format!("{call}(service)"),
+                _ => call.clone(),
+            };
+            seen.calls.lock().unwrap().push(noted);
             let planted = seen.planted.lock().unwrap().clone();
             answer_look(&call, &planted, request);
         });
