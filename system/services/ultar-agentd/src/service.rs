@@ -5,10 +5,7 @@ use crate::audit::{self, Audit};
 use crate::brain;
 use crate::flows::{self, Store};
 use crate::memory::Book;
-use crate::offer::{self, Here};
 use crate::origin::Origin;
-use crate::session_screen;
-use crate::toolbox::{BusThinker, BusTools};
 use crate::tools::{self, Limits};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -41,6 +38,10 @@ const CALL_TIME: Duration = Duration::from_secs(2);
 #[path = "service_guard.rs"]
 mod guard;
 
+// answering one request: what its worker gets, and the entry of the one being answered
+#[path = "service_ask.rs"]
+mod asking;
+
 // flows that start by themselves: time, message, device, file (OFFEN-PLAN 5.10)
 #[path = "service_flows.rs"]
 mod flows_side;
@@ -50,9 +51,7 @@ mod flows_side;
 pub struct AgentService {
     local: LlmState,
     cloud: CloudState,
-    lenders: Vec<Lender>,
-    /// A device is paired with this one (`mesh.state`; `false` while there is no mesh).
-    paired: bool,
+    mesh: Paired,
     last: Option<AgentState>,
     next: u64,
     asking: BTreeMap<u64, Asking>,
@@ -74,6 +73,15 @@ pub struct AgentService {
     guard: guard::Guard,
 }
 
+/// The person's other devices.
+#[derive(Default)]
+struct Paired {
+    /// Those that lend a model, best first.
+    lenders: Vec<Lender>,
+    /// A device is paired with this one (`mesh.state`; `false` while there is no mesh).
+    any: bool,
+}
+
 /// Incognito (`assistant.incognito`): on now, and whether it was switched off for this start
 /// (it never survives one).
 #[derive(Default)]
@@ -89,24 +97,6 @@ struct Kept {
     flows: Store,
     /// Their notes and tasks.
     memory: Book,
-}
-
-/// The words the brain gets: the request, and the marked passage that came along; and
-/// whether the request is about the screen.
-/// The passage comes from somewhere else (a web page, a document): it is data between the
-/// markers of [`crate::untrusted`], never part of the request.
-fn prompt_of(ask: Ask) -> (String, bool) {
-    match ask.mode {
-        AskMode::Clip if !ask.attach.is_empty() => (
-            format!(
-                "{}\n\nThe person marked this passage:\n{}",
-                ask.text,
-                crate::untrusted::wrap(&crate::untrusted::nonce(), "passage", &ask.attach)
-            ),
-            false,
-        ),
-        mode => (ask.text, mode == AskMode::Screen),
-    }
 }
 
 /// A request being answered.
@@ -260,7 +250,7 @@ impl AgentService {
             .map_or(0, |d| d.as_secs());
         let helper_key = self.cloud.helper_until > now;
         let (brain, lender) =
-            brain::choose_with_cloud(&self.local, &self.lenders, &self.cloud, helper_key);
+            brain::choose_with_cloud(&self.local, &self.mesh.lenders, &self.cloud, helper_key);
         AgentState { brain, lender }
     }
 
@@ -277,7 +267,7 @@ impl AgentService {
         let _ = bus.later(|client| {
             let lenders = client.call(&Models, CALL_TIME).map(|m| m.lenders);
             Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.lenders = lenders.unwrap_or_default();
+                service.mesh.lenders = lenders.unwrap_or_default();
                 service.publish(bus);
             })
         });
@@ -302,75 +292,6 @@ impl AgentService {
     fn memory(&self) -> Option<Book> {
         let kept = self.kept.as_ref().filter(|_| !self.incognito.on);
         kept.map(|k| k.memory.clone())
-    }
-
-    fn ask(
-        &mut self,
-        request: IncomingRequest,
-        ask: Ask,
-        voice: Option<bool>,
-        bus: &Bus<'_, Self>,
-    ) {
-        let (brain, quiet) = (self.state().brain, self.incognito.on);
-        let origin = Origin::of(request.caller(), voice);
-        let (id, mut limits) = self.begin(origin, ask.mode);
-        let (reach, lately) = (self.reach_words(), self.lately());
-        let asked = ask.text.clone();
-        let (text, screen) = prompt_of(ask);
-        let shown = if quiet { String::new() } else { asked.clone() };
-        let stop = Arc::new(AtomicBool::new(false));
-        let (card_shown, worker_stop) = (shown.clone(), stop.clone());
-        let (flows, memory, audit_log) = (self.flows(), self.memory(), self.guard.audit.clone());
-        let undo = self.guard.undo.clone();
-        let here = Here {
-            apps: None,
-            device: self.paired,
-            flows: flows.is_some(),
-            notes: memory.is_some(),
-            parts: Default::default(),
-        };
-        let started = bus.later(move |client| {
-            // a model is told only of the tools that can work here now
-            if brain != Brain::Minimal {
-                limits.missing = offer::missing(&here.looked_up(client));
-            }
-            let thinker = BusThinker::new(client, brain.clone());
-            let tools = BusTools {
-                client,
-                reach,
-                lately,
-                id,
-                shown,
-                limits: limits.clone(),
-                flows,
-                memory,
-                stop: worker_stop,
-                audit: audit_log,
-                undo: Some(undo),
-            };
-            let answer = session_screen::answer_as(screen, &text, brain, &thinker, &tools, &limits);
-            Box::new(move |service: &mut Self, bus: &Bus<'_, Self>| {
-                service.reply(id, &answer, bus);
-            })
-        });
-        if started {
-            bus.publish(&Card {
-                id,
-                state: CardState::Working,
-                request: card_shown,
-                text: Text::default(),
-            });
-            let entry = Asking {
-                request,
-                asked,
-                voice: voice.is_some(),
-                quiet,
-                stop,
-            };
-            self.asking.insert(id, entry);
-        } else {
-            let _ = request.fail(ErrorCode::ServiceBusy);
-        }
     }
 
     fn flow_done(&mut self, id: u64, name: &str, report: &flows::Report, bus: &Bus<'_, Self>) {
@@ -574,7 +495,7 @@ impl Service for AgentService {
         } else {
             // The mesh changed: a lender may have come or gone, a paired device come in reach.
             if let Ok(state) = event.decode::<MeshState>() {
-                self.paired = state.peers.iter().any(|p| p.paired);
+                self.mesh.any = state.peers.iter().any(|p| p.paired);
             }
             self.flow_event(&event, bus);
             self.look(bus);
