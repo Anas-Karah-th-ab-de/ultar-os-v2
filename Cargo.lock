@@ -9717,6 +9717,7 @@ dependencies = [
  "ultar-slots",
  "ultar-surface",
  "ultar-ui",
+ "ultar-verity",
  "zeroize",
  "zxcvbn",
 ]

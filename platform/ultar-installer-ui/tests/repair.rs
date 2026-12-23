@@ -126,3 +126,45 @@ fn repair_refuses_other_disks_changed_tables_and_the_medium() {
     );
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// Puts a kernel image with a start-image signature of `version` (form only, as the installer reads it)
+/// at byte `at` of `path`.
+fn put_kernel(path: &Path, at: u64, version: u64) {
+    let mut img = vec![0u8; 0x400];
+    img[..2].copy_from_slice(b"MZ");
+    img[0x3C] = 0x40;
+    img[0x40..0x44].copy_from_slice(b"PE\0\0");
+    img[0x44..0x46].copy_from_slice(&0x8664u16.to_le_bytes());
+    img[0x54..0x56].copy_from_slice(&0x70u16.to_le_bytes()); // optional header, no directories
+    img[0x58..0x5A].copy_from_slice(&0x20Bu16.to_le_bytes());
+    img[0x58 + 60..0x58 + 64].copy_from_slice(&0x400u32.to_le_bytes()); // size of headers
+    let mut trailer = [0u8; 256];
+    trailer[..4].copy_from_slice(b"UKS2");
+    trailer[4] = 1;
+    trailer[8..16].copy_from_slice(&0x400u64.to_le_bytes());
+    trailer[16..24].copy_from_slice(&version.to_le_bytes());
+    img.extend_from_slice(&trailer);
+    poke(path, at, &img);
+}
+
+#[test]
+fn a_medium_older_than_the_confirmed_system_is_refused_before_writing() {
+    let dir = scratch("repair-old");
+    let (src, tgt) = installed(&dir);
+    let kernel = part(&src, "ultar-kernel").first * 512;
+    let (a, b) = (part(&tgt, "ultar-kernel-a"), part(&tgt, "ultar-kernel-b"));
+    put_kernel(&src, kernel, 5);
+    let disk = disk_info(&tgt, "Disk");
+    // the same version, and a newer one in slot B that was never confirmed (factory table: only A)
+    put_kernel(&tgt, a.first * 512, 5);
+    put_kernel(&tgt, b.first * 512, 9);
+    assert!(repair::plan(&src, &disk).is_ok());
+    put_kernel(&tgt, a.first * 512, 6);
+    assert_eq!(repair::plan(&src, &disk), Err(EngineError::Older(5, 6)));
+    // no readable slot table: both slots count
+    let ctl = part(&tgt, "ULTAR-BOOTCTL").first * 512;
+    poke(&tgt, ctl, &[0; 64]);
+    poke(&tgt, ctl + 32 * 1024, &[0; 64]);
+    assert_eq!(repair::plan(&src, &disk), Err(EngineError::Older(5, 9)));
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -10,7 +10,8 @@
 //! the medium's FAT partitions), the installer installs from it without a screen
 //! (`ultar_installer_ui::headless`; the spec must name a partition under `require` that the target
 //! holds now) and restarts; without the file the graphical installer opens as before. Lines:
-//! `[installer-ui] remote: …`.
+//! `[installer-ui] remote: …`. A spec with the line `repair` (`headless_repair`) writes the system of an installed
+//! disk anew and keeps its data.
 //! The live session's launcher passes the installation medium and the disks it offers. On the
 //! Ultar kernel's installation medium (profile `installer`) these are the kernel's whole-disk
 //! nodes: `--source /dev/ultar/medium --disks-dir /dev/ultar/disk` (every entry of the
@@ -31,6 +32,7 @@ use std::time::Duration;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_installer_ui::engine::{inspect, write};
+use ultar_installer_ui::headless_repair::{self, RepairSpec};
 use ultar_installer_ui::ports::{BusDevices, FolderStore};
 use ultar_installer_ui::wizard::{Step, Wizard};
 use ultar_installer_ui::{Exit, InstallerApp};
@@ -338,21 +340,26 @@ fn remote(o: &Options) -> Option<bool> {
             }
         })
         .and_then(|text| {
-            ultar_installer_ui::headless::Spec::parse(&text).map_err(|e| format!("spec: {e}"))
-        })
-        .and_then(|spec| {
+            let mut hear = |line: String| say(&format!("[installer-ui] remote: {line}"));
+            if let Some(spec) = RepairSpec::parse(&text) {
+                let spec = spec.map_err(|e| format!("spec: {e}"))?;
+                let parts = headless_repair::run(&spec, &source, &o.disks, &mut hear)?;
+                return Ok(format!("repaired: {parts} partitions, data kept"));
+            }
+            let spec = ultar_installer_ui::headless::Spec::parse(&text)
+                .map_err(|e| format!("spec: {e}"))?;
             if spec.require.is_none() {
                 return Err("spec: require missing (the remote installation needs it)".to_owned());
             }
-            ultar_installer_ui::headless::install(&spec, source, &o.disks, &mut |line| {
-                say(&format!("[installer-ui] remote: {line}"))
-            })
+            let parts =
+                ultar_installer_ui::headless::install(&spec, source.clone(), &o.disks, &mut hear)?;
+            Ok(format!(
+                "installed: A/B layout, {parts} partitions, slot A active"
+            ))
         });
     match result {
-        Ok(parts) => {
-            say(&format!(
-                "[installer-ui] remote: installed: A/B layout, {parts} partitions, slot A active"
-            ));
+        Ok(done) => {
+            say(&format!("[installer-ui] remote: {done}"));
             Some(true)
         }
         Err(e) => {

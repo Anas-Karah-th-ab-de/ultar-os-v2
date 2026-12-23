@@ -2,9 +2,14 @@
 //!
 //! Order (an interrupted installation must never look valid): whole disk – old partition
 //! table zeroed first; beside / manual – the table on the disk is checked against the one the
-//! user confirmed and stays valid until the end (other systems survive an interruption);
+//! user confirmed and stays valid until the end (other systems survive an interruption), only
+//! partitions the user removes leave it first ([`drop_removed`]);
 //! partitions copied and read back; empty slots zeroed; boot control + answers; backup GPT,
 //! then primary GPT (kept entries bit for bit); flush; primary header read back.
+//!
+//! A disk with a volatile write cache may store writes in any order until it is flushed: between
+//! the steps above stands a flush each (table gone → partitions → backup GPT → primary GPT), so that a
+//! power cut finds either no table of the new system or a complete one (`tests/stromausfall.rs`).
 
 use super::answers::{self, Answers};
 use super::device::{BlockDevice, FileDevice};
@@ -77,7 +82,8 @@ fn copy(
     let mut off = 0u64;
     while off < bytes {
         let n = (bytes - off).min(CHUNK as u64) as usize;
-        src.read_at(range.0 * 512 + off, &mut buf[..n])?;
+        src.read_at(range.0 * 512 + off, &mut buf[..n])
+            .map_err(EngineError::of_medium)?;
         let target = t.first * 512 + off;
         dst.write_at(target, &buf[..n])?;
         dst.read_at(target, &mut back[..n])?;
@@ -137,7 +143,8 @@ fn copy_encrypted(
     let mut off = 0u64;
     while off < bytes {
         let n = (bytes - off).min(CHUNK as u64) as usize;
-        src.read_at(range.0 * 512 + off, &mut buf[..n])?;
+        src.read_at(range.0 * 512 + off, &mut buf[..n])
+            .map_err(EngineError::of_medium)?;
         sectors.encrypt(off / 512, &mut buf[..n]);
         dst.write_at(base + off, &buf[..n])?;
         dst.read_at(base + off, &mut back[..n])?;
@@ -214,7 +221,8 @@ fn copy_checked(
     let mut off = 0u64;
     while off < bytes {
         let n = (bytes - off).min(CHUNK as u64) as usize;
-        src.read_at(range.0 * 512 + off, &mut buf[..n])?;
+        src.read_at(range.0 * 512 + off, &mut buf[..n])
+            .map_err(EngineError::of_medium)?;
         let mut seg = DevSegment { dev: dst, base };
         integ
             .schreiben(&mut seg, &xts, off / 512, &buf[..n], &mut scratch)
@@ -359,6 +367,27 @@ fn write_enrol(
     write_verified(dst, ctl.first * 512 + ENROL_OFFSET, &rec[..], ctl.name)
 }
 
+/// Manual layout: the partitions the user removed leave the table before anything is written into their
+/// place. Else a power cut would leave a table that still names them over half-written content – an old
+/// Ultar installation reused in place would half start.
+fn drop_removed(
+    dst: &mut dyn BlockDevice,
+    kept: &[[u8; ENTRY_SIZE]; ENTRY_COUNT],
+    disk: [u8; 16],
+    sectors: u64,
+) -> Result<(), EngineError> {
+    let mut entries = Box::new([0u8; ENTRY_COUNT * ENTRY_SIZE]);
+    for (to, from) in entries.chunks_exact_mut(ENTRY_SIZE).zip(kept) {
+        to.copy_from_slice(from);
+    }
+    let (mut front, mut back) = (Box::new([0u8; FRONT_BYTES]), Box::new([0u8; BACK_BYTES]));
+    install::tables(&entries, sectors, disk, &mut front, &mut back);
+    write_verified(dst, 0, &front[..], "GPT")?;
+    dst.flush()?;
+    write_verified(dst, (sectors - 33) * 512, &back[..], "GPT")?;
+    dst.flush()
+}
+
 /// Writes `plan` from `src` onto `dst`. Needs the user's [`EraseConfirmation`] for exactly
 /// this target and size.
 pub fn execute_on(
@@ -389,9 +418,17 @@ pub fn execute_on(
         None => {
             write_verified(dst, 0, &[0u8; FRONT_BYTES], "GPT")?;
             write_verified(dst, (sectors - 33) * 512, &[0u8; BACK_BYTES], "GPT")?;
+            dst.flush()?;
             None
         }
     };
+    // nothing kept: a table of another kind (MBR) on the disk goes first as well
+    let nothing_kept = plan.keep.as_ref().is_some_and(Vec::is_empty);
+    if let Some((entries, disk)) = &kept {
+        if nothing_kept || !plan.removed.is_empty() {
+            drop_removed(dst, entries, *disk, sectors)?;
+        }
+    }
     let master = write_parts(plan, src, dst, progress)?;
     write_enrol(plan, dst, master)?;
     let (guids, disk) = random_guids()?;
@@ -409,7 +446,9 @@ pub fn execute_on(
         None => install::gpt(&plan.layout, sectors, &guids, disk, &mut front, &mut back),
     }
     .ok_or(EngineError::Gpt)?;
+    dst.flush()?;
     write_verified(dst, back_lba * 512, &back[..], "GPT")?;
+    dst.flush()?;
     write_verified(dst, 0, &front[..], "GPT")?;
     dst.flush()?;
     let total = plan.copy_bytes().max(1);
