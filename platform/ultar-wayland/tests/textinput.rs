@@ -117,6 +117,7 @@ fn a_field_ends_with_the_keyboard_focus() {
     assert!(app.roundtrip(&mut h));
     assert_eq!(told(&mut h, &mut other), Some((true, 0)));
     other.window(&mut h.comp, (120, 80), 0xFF22_AA44);
+    alt_tab(&mut h);
     assert!(app.until(&mut h, T, |w| w.has(input, LEAVE)));
     assert_eq!(told(&mut h, &mut other).map(|t| t.0), Some(false));
     // back: the app has to say it again

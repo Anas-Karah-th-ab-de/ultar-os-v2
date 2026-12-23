@@ -7,8 +7,8 @@
 //! 1. **load** – `apt-get update` and `apt-get --download-only …` in the installation cell **with**
 //!    the kernel's barrier "internet only" ([`CellJob::net`]): apt fetches and checks the signatures
 //!    of the lists; no package is unpacked, no script of one runs.
-//! 2. **install** – `apt-get --no-download …` in the installation cell **without** any network: here
-//!    the packages' scripts run, from what apt has checked.
+//! 2. **install** – `apt-get …` in the installation cell **without** any network: here the packages'
+//!    scripts run, from what apt has checked and kept in its cache.
 //!
 //! A kernel without the barrier (Linux) builds no cell with a network: [`Failure::Network`].
 
@@ -156,7 +156,8 @@ impl<'a> Apt<'a> {
             self.online(&[&["--download-only"], args].concat())?;
         }
         step(65);
-        let done = self.offline(&[&["--no-download"], args].concat());
+        // (not with `--no-download`: apt then takes the person's file in the inbox by a wrong name)
+        let done = self.offline(args);
         // what was loaded is in place (or useless): the area does not keep it
         let _ = self.offline(&["clean"]);
         done.map(|()| files)
