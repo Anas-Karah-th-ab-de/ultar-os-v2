@@ -73,6 +73,35 @@ impl RingWatch {
     }
 }
 
+/// Frames through a card so far and the watches over its two rings.
+#[derive(Debug)]
+pub struct Traffic {
+    pub received: u64,
+    pub sent: u64,
+    /// Receive descriptors taken so far (a refused frame counts as well).
+    pub taken: u64,
+    pub sending: RingWatch,
+    pub receiving: RingWatch,
+}
+
+impl Traffic {
+    pub fn new() -> Traffic {
+        Traffic {
+            received: 0,
+            sent: 0,
+            taken: 0,
+            sending: RingWatch::sending(),
+            receiving: RingWatch::receiving(),
+        }
+    }
+}
+
+impl Default for Traffic {
+    fn default() -> Traffic {
+        Traffic::new()
+    }
+}
+
 /// Whether frame `n` of `sent` left a ring of `ring` descriptors that are used in turn: its slot was
 /// taken again since (that needs it finished), or the slot says so (`slot(index)`).
 pub fn finished(n: u64, sent: u64, ring: usize, slot: impl Fn(usize) -> bool) -> bool {

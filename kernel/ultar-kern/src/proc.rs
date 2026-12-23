@@ -1936,14 +1936,10 @@ pub fn futex_wake_locked(ps: &mut [Box<Proc>], pa: u64, n: u64) -> u64 {
     k
 }
 
-/// Zeitgeber aus einem Benutzerprogramm: anderen Prozessen Rechenzeit geben
-/// The 10-ms window in which each core last looked at its time slice.
-static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::MAXCPU];
-
-pub fn on_timer(f: &mut TrapFrame) {
-    let me = current();
+/// Books the time since the last tick on `me`: the end it was told, and whether its group is held.
+fn book_lap(me: u64) -> (Option<i32>, bool) {
     let (ran, in_kernel) = crate::acct::lap();
-    let (killed, held) = PROCS
+    PROCS
         .lock()
         .iter_mut()
         .find(|p| p.pid == me)
@@ -1953,7 +1949,16 @@ pub fn on_timer(f: &mut TrapFrame) {
             crate::rlimit::cpu_pruefen(p);
             (p.killed, crate::groups::freeze::held(p.g.res))
         })
-        .unwrap_or((None, false));
+        .unwrap_or((None, false))
+}
+
+/// The 10-ms window in which each core last looked at its time slice.
+static SLICE: [core::sync::atomic::AtomicU64; crate::arch::MAXCPU] = [const { core::sync::atomic::AtomicU64::new(0) }; crate::arch::MAXCPU];
+
+/// Zeitgeber aus einem Benutzerprogramm: anderen Prozessen Rechenzeit geben
+pub fn on_timer(f: &mut TrapFrame) {
+    let me = current();
+    let (killed, held) = book_lap(me);
     if let Some(st) = killed {
         exit_thread(st, true);
     }

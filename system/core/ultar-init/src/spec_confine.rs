@@ -1,6 +1,6 @@
 //! The confinement of a service file (part of [`super`]): ids, rights, windows, limits.
 
-use super::{paths, rights_mask, ConfineFile, Confinement, SpecError};
+use super::{paths, rights_mask, ConfineFile, Confinement, IdWindow, SpecError};
 
 /// `"lo-hi"` with `lo <= hi < 2^31` (the kernel reports the window as one positive number).
 fn id_window(text: &str) -> Option<(u32, u32)> {
@@ -9,27 +9,35 @@ fn id_window(text: &str) -> Option<(u32, u32)> {
     (lo <= hi && hi < 1 << 31).then_some((lo, hi))
 }
 
+/// The id window and the two keys that go only beside it: alone they would mean "every id", the
+/// opposite of what they say.
+fn window(confine: &ConfineFile) -> Result<Option<IdWindow>, SpecError> {
+    let ids = match &confine.id_window {
+        None if confine.id_window_cell_root => {
+            return Err(SpecError::Bound("id_window_cell_root"))
+        }
+        None if confine.id_window_files => return Err(SpecError::Bound("id_window_files")),
+        None => return Ok(None),
+        Some(text) => id_window(text).ok_or(SpecError::Bound("id_window"))?,
+    };
+    Ok(Some(IdWindow {
+        ids,
+        cell_root: confine.id_window_cell_root,
+        files: confine.id_window_files,
+    }))
+}
+
 /// Checks the confinement keys of a file and builds what the launcher applies.
 pub(super) fn confinement(confine: ConfineFile) -> Result<Confinement, SpecError> {
+    let rights = rights_mask(&confine.rights)?;
+    let id_window = window(&confine)?;
     Ok(Confinement {
         uid: confine.user,
         gid: confine.group.or(confine.user),
         groups: confine.groups,
-        rights: rights_mask(&confine.rights)?,
+        rights,
         all_rights: confine.rights.iter().any(|name| name == "all"),
-        id_window: match &confine.id_window {
-            None => None,
-            Some(text) => Some(id_window(text).ok_or(SpecError::Bound("id_window"))?),
-        },
-        // only beside a window: alone it would mean "every id", the opposite of what it says
-        id_window_cell_root: match (confine.id_window_cell_root, &confine.id_window) {
-            (true, None) => return Err(SpecError::Bound("id_window_cell_root")),
-            (on, _) => on,
-        },
-        id_window_files: match (confine.id_window_files, &confine.id_window) {
-            (true, None) => return Err(SpecError::Bound("id_window_files")),
-            (on, _) => on,
-        },
+        id_window,
         devices: crate::spec_devices::window(&confine.geraete)?,
         slice: confine.slice,
         limits: confine.cgroup,
