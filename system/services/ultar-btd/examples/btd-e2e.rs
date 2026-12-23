@@ -254,7 +254,13 @@ fn page_shows(state: BluetoothState, devices: Vec<Device>) -> Result<(), String>
         .into_iter()
         .map(bluetooth::shown_name)
         .collect();
-    let ids: Vec<String> = d.svc.bt_found.devices.iter().map(|x| x.id.clone()).collect();
+    let ids: Vec<String> = d
+        .svc
+        .bt_found
+        .devices
+        .iter()
+        .map(|x| x.id.clone())
+        .collect();
     let shell = ultar_desktop::shell::Shell::new(d, std::sync::Arc::new(Fixed), "e2e");
     let look = Look::new(ultar_i18n::Lang::En, ultar_ui::tokens::ThemeKind::Dark);
     let popup =
