@@ -190,7 +190,8 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
   Revoke, beschädigter Block, Superblock); `ultar-fuzz-kern` `journal_tests`: je 250 Stromausfälle mit 1 KiB, 4 KiB und ohne
   Prüfsummen, jeder Sektor seit dem letzten Flush in zufälliger Fassung – e2fsck nach dem Nachholen ohne Befund, das eigene
   Nachholen (selbst einmal abgebrochen) ebenso, jede Datei mit einem geschriebenen Inhalt, nie älter als das letzte
-  `sync`. Gegenprobe: eine Platte, die Flushes nicht beachtet, fällt auf.
+  `sync`. Gegenprobe: eine Platte, die Flushes nicht beachtet, fällt auf. Eine neue kleine Datei mit `fsync` kostet zwei
+  Flushes (`a_new_file_with_fsync_costs_two_flushes`).
 - QEMU/KVM (server1, 23.12.2026): @@QEMU@@
 
 ## Offen
@@ -199,7 +200,7 @@ prüft beides; G1 17.12.2026: mit dem Profil auf ext4 lädt YouTube (ohne Zelle,
 
 ## Verlauf
 
-- 23.12.2026: Journal, Nachholen beim Einhängen, Superblock in einem Sektor (7.35 (a)); Umbenennen ohne Kopie, Schreiben in
+- 23.12.2026: Journal, Nachholen beim Einhängen, Superblock in einem Sektor (7.35 (a)); Änderungen bis zum nächsten `fsync` in einer Transaktion (7.35 (b)); Umbenennen ohne Kopie, Schreiben in
   die Mitte, Kürzen und Abbilden großer Dateien (3.9 (a)).
 - 05.12.2026: Zwischenspeicher für Metadaten-Blöcke (`CACHE`) und Zähler `/proc/ultar/ext4`; Dokument angelegt.
 - 11.12.2026: Spool-Blöcke nur reserviert, erst beim Abschluss markiert (HW-3 I2).

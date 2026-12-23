@@ -49,6 +49,8 @@ from_disk() { # the partition as the hard stop left it; its journal first, as at
   dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
   e2fsck -y -E journal_only "$D" >/dev/null 2>&1 || true
 }
+# what rename answers, in memory; on the ext4 the same is part of step 1
+step 0 "/bin/grossdatei names /tmp" "GROSSDATEI: NAMEN OK" "names in memory"
 step 1 "/bin/grossdatei write /data" "GROSSDATEI: GESCHRIEBEN" "write"
 step 2 "/bin/grossdatei verify /data" "GROSSDATEI: ALLES OK" "verify after the hard stop"
 step 3 "/bin/grossdatei append /data" "GROSSDATEI: ANGEHAENGT" "read and append to the existing file"

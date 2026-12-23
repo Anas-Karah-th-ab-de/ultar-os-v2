@@ -2311,6 +2311,13 @@ fn sys_rename(od: i64, op: u64, nd: i64, np: u64) -> i64 {
     if o == n {
         return 0;
     }
+    // the folder of the new name must be there (in memory a file was put below a missing one, where
+    // nobody lists it)
+    match fs::stat(&fs::normalize(&n, "..")) {
+        Some((1, _)) => {}
+        Some(_) => return -ENOTDIR,
+        None => return -ENOENT,
+    }
     if matches!(fs::stat(&n), Some((1, _))) && !replaced_link {
         return -EISDIR;
     }
