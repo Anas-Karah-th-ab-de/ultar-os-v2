@@ -17,7 +17,8 @@ check = lz.check
 BASIS = 3000  # Fassung N des Pakets; die alte Installation auf der Zielplatte ist darunter
 TR = os.path.join(W, "trocken")
 ABLAGE = os.path.join(W, "ablage")
-UMGEBUNG = dict(os.environ, GL_TROCKEN=TR, GL_ABLAGE=ABLAGE, PYTHONDONTWRITEBYTECODE="1")
+UMGEBUNG = dict(os.environ, GL_TROCKEN=TR, GL_ABLAGE=ABLAGE, PYTHONDONTWRITEBYTECODE="1",
+                GL_FRIST="150" if lz.KVM else "3600")
 
 
 def rufe(skript, *args):

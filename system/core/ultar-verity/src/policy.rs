@@ -64,6 +64,7 @@ impl Refusal {
             Self::Sign(SignError::ConfChanged) => "verity.conf ist nicht die signierte Fassung",
             Self::Sign(SignError::NoTrustedKeys) => "kein Signierer eingebaut",
             Self::Sign(SignError::Malformed) => "verity.sig defekt",
+            Self::Sign(SignError::Cert(e)) => e.text(),
             Self::Conf => "verity.conf unbrauchbar",
             Self::Geometry => "Groessen in verity.conf passen nicht zur Partition",
             Self::RecordMismatch => "Wurzel passt nicht zum Slot-Datensatz",
@@ -100,6 +101,9 @@ pub struct Facts<'a> {
     pub floor: Result<u64, Corrupt>,
     /// Trusted keys ([`sign::trusted_keys`]).
     pub keys: &'a [[u8; 32]],
+    /// Roots of the start chain ([`crate::kernsig::Keys::builtin`]): their certificates for the role
+    /// `system` count as well.
+    pub roots: &'a [[u8; 32]],
 }
 
 /// Decides how the system partition is mounted.
@@ -122,7 +126,7 @@ pub fn decide(f: &Facts<'_>) -> Decision {
             (None, false) => Decision::Refused(Refusal::Unsigned),
         };
     };
-    if let Err(e) = sign::verify(header.conf, sig, f.keys) {
+    if let Err(e) = sign::verify_any(header.conf, sig, f.keys, f.roots) {
         return Decision::Refused(Refusal::Sign(e));
     }
     let Some(c) = conf::parse(header.conf) else {

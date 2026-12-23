@@ -61,6 +61,8 @@ pub struct Isolation {
     pub cred: crate::cred::Cred,
     /// Network namespace and the "internet only" barrier.
     pub net: net::NetView,
+    /// No internet sockets at all (`net::PR_ULTAR_NET_OFF`): inherited, never cleared.
+    pub netz_aus: bool,
     /// Which ids the rights `SET_ID` and `KILL_ANY` still reach (`None`: all, crate::cred::IdWindow).
     pub ids: Option<crate::cred::IdWindow>,
     /// Which PCI devices the right `DEVICE_HANDLE` reaches (`None`: none, crate::svcdev::pci::DeviceWindow).
@@ -72,7 +74,7 @@ pub struct Isolation {
 impl Isolation {
     /// State of a program started by the kernel: the host tree, the initial pid namespace, every right.
     pub fn host() -> Isolation {
-        Isolation { mnt: MountNs::initial(), root: String::from("/"), root_id: 0, pid_ns_children: PidNs::initial(), rights: Rights::ALL, cred: crate::cred::Cred::ROOT, net: net::NetView::HOST, ids: None, devices: None, userns: None }
+        Isolation { mnt: MountNs::initial(), root: String::from("/"), root_id: 0, pid_ns_children: PidNs::initial(), rights: Rights::ALL, cred: crate::cred::Cred::ROOT, net: net::NetView::HOST, netz_aus: false, ids: None, devices: None, userns: None }
     }
 
     /// Whether the view is narrower than the host tree (anything but the initial namespace with root `/`).

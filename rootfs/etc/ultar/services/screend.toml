@@ -14,6 +14,8 @@ args = [
 user = 843
 # Systemaufruf-Filter des Ultar-Kerns (S4, PRE-PRODUCTION-READY P1.3): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 # right input_inject: virtual pointer and keyboard (Linux: /dev/uinput; Ultar:
 # /dev/ultar/uinput); nothing else this service does needs a right.
 rights = ["input_inject"]

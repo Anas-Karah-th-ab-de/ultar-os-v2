@@ -113,6 +113,11 @@ pub fn sys_prctl(option: u64, arg: u64) -> i64 {
             with(|p| p.g.iso.net.guard = true);
             0
         }
+        net::PR_ULTAR_NET_OFF => {
+            // a one-way switch like the barrier
+            with(|p| p.g.iso.netz_aus = true).map_or(-EPERM, |_| 0)
+        }
+        net::PR_ULTAR_NET_OFF_GET => with(|p| p.g.iso.netz_aus as i64).unwrap_or(0),
         crate::cred::PR_ULTAR_ID_WINDOW => crate::cred::set_window(arg),
         crate::cred::PR_ULTAR_ID_WINDOW_GET => crate::cred::get_window(),
         crate::cred::PR_ULTAR_ID_WINDOW_CELL_ROOT => crate::cred::set_window_cell_root(arg),

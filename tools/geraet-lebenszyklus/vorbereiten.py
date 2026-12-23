@@ -27,6 +27,7 @@ from gemeinsam import Abbruch, protokoll
 
 # Sekunden bis zum Kaltstart (ultar/ferntest); Update-Phasen lesen das Bündel vom Stick
 FRIST = {"erststart": 420, "update": 1800, "probe": 600, "defekt": 1800, "rueckkehr": 900, "rettung": 120, "abschluss": 600}
+HOECHSTENS = int(os.environ.get("GL_FRIST", "3600"))  # der Trockenlauf wartet nicht so lange
 SPEC = ("disk = *\nerase = *\nrequire = ultar-data\nuser = pruefer\nfull_name = Pruefer\npassword = {pw}\nlang = de\n"
         "keyboard = de\ntimezone = UTC\ndevice = ultar-pruef\nencrypt = labor\n")
 REPARATUR = "disk = *\nrepair = *\nrequire = ultar-data\n"
@@ -147,7 +148,7 @@ def ultar_start(z, phase):
     if auftrag:
         kopieren(z, auftrag, "::/ultar/pruefung.sh")
     kopieren(z, " " * (256 * 1024), "::/ultar/kernlog.txt")
-    kopieren(z, f"{FRIST.get(phase, 300)} kalt\n", "::/ultar/ferntest")
+    kopieren(z, f"{min(FRIST.get(phase, 300), HOECHSTENS)} kalt\n", "::/ultar/ferntest")
     ziel, _ = g.waechter(z)
     g.eintrag_setzen(z, ziel, g.gpt(ziel)["ULTAR-EFI"][0][2])
 

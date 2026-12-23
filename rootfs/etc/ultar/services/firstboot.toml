@@ -34,6 +34,8 @@ rights = ["raw_device", "file_admin"]
 # System call filter of the Ultar kernel (S4): profile app – reading and wiping the record, writing and
 # handing files over (chown) need nothing it refuses.
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 dirs = ["/data/ultar/auth"]
 
 [cgroup]

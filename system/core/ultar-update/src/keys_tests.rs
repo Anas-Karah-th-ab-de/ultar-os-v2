@@ -201,3 +201,138 @@ fn secret_file_reading() {
     assert!(read_secret_file(&path).is_err());
     assert!(read_secret_file(&dir.path().join("none")).is_err());
 }
+
+const ROOT: [u8; 32] = [77; 32];
+
+/// `burned` names the offline root; `only`: nobody else rotates.
+fn with_root(burned: &Path, only: bool) {
+    let dir = burned.join(ROOT_DIR);
+    fs::create_dir_all(&dir).unwrap();
+    let text = format!("{}\n", hex::encode(public_of(&ROOT)));
+    fs::write(dir.join("ultar.ed25519"), text).unwrap();
+    if only {
+        fs::write(dir.join(ROOT_ONLY), "").unwrap();
+    }
+}
+
+fn root_rotation(serial: u64, secrets: &[[u8; 32]], signer: &[u8; 32]) -> Vec<u8> {
+    let r = Rotation {
+        set: set(serial, secrets),
+        created: 1_795_000_000 + serial,
+    };
+    sign::seal(&KEYS_MAGIC, KEYS_ROOT_DOMAIN, &r.encode().unwrap(), signer).unwrap()
+}
+
+/// The update key is lost: the offline root puts a new one in force; a restart and further rotations
+/// of both kinds work on.
+#[test]
+fn the_offline_root_replaces_a_lost_update_key() {
+    let (_dir, burned, state) = device(&[K1]);
+    with_root(&burned, false);
+    let mut trust = TrustStore::open(&burned, &state).unwrap();
+    assert_eq!(trust.keys(), set(0, &[K1]).keys.as_slice(), "the root is no update key");
+    assert!(trust.accept(&rotation(1, &[K1, K2], &K1)).unwrap());
+    assert!(trust.accept(&root_rotation(2, &[K3], &ROOT)).unwrap());
+    let mut trust = TrustStore::open(&burned, &state).unwrap();
+    assert_eq!(trust.keys(), set(2, &[K3]).keys.as_slice());
+    // the retired key changes nothing any more
+    assert!(matches!(
+        trust.accept(&rotation(3, &[K1], &K1)),
+        Err(UpdateError::UnknownKey)
+    ));
+    assert!(trust.accept(&rotation(3, &[K2], &K3)).unwrap());
+    assert!(trust.accept(&root_rotation(4, &[K1], &ROOT)).unwrap());
+    let trust = TrustStore::open(&burned, &state).unwrap();
+    assert_eq!((trust.serial(), trust.keys()), (4, &set(4, &[K1]).keys[..]));
+}
+
+/// Only the root's own signature for this purpose counts, and only where the image names the root.
+#[test]
+fn a_root_link_is_refused_without_the_root_or_in_another_domain() {
+    let (_dir, burned, state) = device(&[K1]);
+    let mut trust = TrustStore::open(&burned, &state).unwrap();
+    assert!(trust.accept(&root_rotation(1, &[K2], &ROOT)).is_err());
+    with_root(&burned, false);
+    let mut trust = TrustStore::open(&burned, &state).unwrap();
+    // the root's key in the ordinary domain, an update key in the root's domain, a stranger
+    assert!(trust.accept(&rotation(1, &[K2], &ROOT)).is_err());
+    assert!(trust.accept(&root_rotation(1, &[K2], &K1)).is_err());
+    assert!(trust.accept(&root_rotation(1, &[K2], &K3)).is_err());
+    let good = root_rotation(1, &[K2], &ROOT);
+    for at in 0..good.len() {
+        let mut bad = good.clone();
+        bad[at] ^= 1;
+        // (a serial turned into 0 is merely "not newer")
+        assert!(!matches!(trust.accept(&bad), Ok(true)), "byte {at}");
+    }
+    assert_eq!(trust.serial(), 0);
+    assert!(trust.accept(&good).unwrap());
+}
+
+/// `wurzel/pflicht`: a thief of the update key can no longer replace the set. A bundle for old and new devices
+/// carries both links; each kind of device ends with the same set.
+#[test]
+fn one_bundle_for_old_devices_and_for_those_that_ask_for_the_root() {
+    let links = [rotation(1, &[K2], &K1), root_rotation(1, &[K2], &ROOT)];
+    let (_a, old, old_state) = device(&[K1]);
+    let (_b, new, new_state) = device(&[K1]);
+    let (_c, only, only_state) = device(&[K1]);
+    with_root(&new, false);
+    with_root(&only, true);
+    for (burned, state, first) in [
+        (&old, &old_state, true),
+        (&new, &new_state, true),
+        (&only, &only_state, false),
+    ] {
+        let mut trust = TrustStore::open(burned, state).unwrap();
+        assert_eq!(trust.accept(&links[0]).unwrap(), first);
+        assert_eq!(trust.accept(&links[1]).unwrap(), !first);
+        assert_eq!(trust.keys(), set(1, &[K2]).keys.as_slice());
+        let again = TrustStore::open(burned, state).unwrap();
+        assert_eq!(again.keys(), set(1, &[K2]).keys.as_slice());
+    }
+    // a stolen update key alone moves nothing on the strict device
+    let mut trust = TrustStore::open(&only, &only_state).unwrap();
+    assert!(!trust.accept(&rotation(2, &[K3], &K2)).unwrap());
+    assert_eq!(trust.keys(), set(1, &[K2]).keys.as_slice());
+}
+
+/// After a rotation by the root the slot falls back to an image that names no root (0.9.9): its updater opens
+/// the state and works with the set it knew; forward again the root's set is in force.
+#[test]
+fn a_fall_back_to_an_image_without_the_root_finds_its_state_whole() {
+    let (_dir, burned, state) = device(&[K1]);
+    let (_old, older, _) = device(&[K1]);
+    with_root(&burned, false);
+    let mut trust = TrustStore::open(&burned, &state).unwrap();
+    assert!(trust.accept(&rotation(1, &[K1, K2], &K1)).unwrap());
+    assert!(trust.accept(&root_rotation(2, &[K3], &ROOT)).unwrap());
+    assert!(trust.accept(&rotation(3, &[K3, K2], &K3)).unwrap());
+    let back = TrustStore::open(&older, &state).unwrap();
+    assert_eq!(back.keys(), set(1, &[K1, K2]).keys.as_slice());
+    // the file the old updater reads holds nothing it cannot check
+    let old_chain = fs::read(state.join("trust/chain")).unwrap();
+    assert_eq!(old_chain, rotation(1, &[K1, K2], &K1));
+    // in the old image a thief of the lost key rotates with higher serials: the root's set stays in force
+    let mut back = back;
+    assert!(back.accept(&rotation(7, &[K1], &K1)).unwrap());
+    let forward = TrustStore::open(&burned, &state).unwrap();
+    assert_eq!(forward.keys(), set(3, &[K2, K3]).keys.as_slice());
+}
+
+#[test]
+fn a_shortened_root_chain_and_a_policy_without_root_are_refused() {
+    let (_dir, burned, state) = device(&[K1]);
+    with_root(&burned, false);
+    let mut trust = TrustStore::open(&burned, &state).unwrap();
+    assert!(trust.accept(&root_rotation(1, &[K2], &ROOT)).unwrap());
+    fs::write(state.join("trust/chain-wurzel"), b"").unwrap();
+    assert!(matches!(
+        TrustStore::open(&burned, &state),
+        Err(UpdateError::StateCorrupt)
+    ));
+    let (_d, burned, state) = device(&[K1]);
+    fs::create_dir_all(burned.join(ROOT_DIR)).unwrap();
+    fs::write(burned.join(ROOT_DIR).join(ROOT_ONLY), "").unwrap();
+    assert!(TrustStore::open(&burned, &state).is_err());
+}

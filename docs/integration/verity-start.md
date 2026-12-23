@@ -105,6 +105,23 @@ although the same key signs both (tested).
   and a separate system sub-key, put that public key into the file above (or point `RELEASE_KEYS` in
   `signed.rs` at its own file) – several keys, one per line, are accepted.
 
+### Under the offline root (OFFEN-PLAN 7.34 b, since 2026-12-23; built, not switched on)
+
+Second form of the envelope: `"UVR2"` · u16 length (LE) · `verity.conf` · certificate `UKC1` (128) · signature (64).
+The subkey signs `"ultar-verity-v2\n"` + certificate + `verity.conf`; the certificate is one of the start chain
+(`boot-ab.md`, "Certificate") with the role `system` (bit 2, only alone: a subkey for system partitions never signs
+kernels). Checked: the root is one of `boot-root.ed25519`, the role, `rollback_index` within the certificate's versions, the
+start chain's revocation list, the signature. A kernel from 2026-12-23 on takes both forms.
+
+* **Installed devices:** nothing changes for them. A kernel before that date refuses `UVR2` as damaged; it never meets one as
+  long as a system partition comes with its own kernel (every update writes both into the same slot, the old slot keeps
+  its pair). So the first delivery with `UVR2` must be a full system update or a medium.
+* **Switching on** (the owner's steps, in this order): a verity subkey in the signing service and its public half as
+  `tools/release/keys/verity.ed25519`; `wurzel-tresor.sh zertifikate` writes `verity.cert`; the delivery sets
+  `VERITY_KEY`/`VERITY_CERT` (`sign-verity.sh`). Only when that runs: kernels with the feature `verity-nur-wurzel`, which no
+  longer take the update key's own signature. Before that step the update key can still sign a system partition.
+* Tests: `ultar-verity` (`unter_der_wurzel`), `tools/release/test-wurzel.sh`.
+
 ### `stage0`: signing (release server)
 
 ```text

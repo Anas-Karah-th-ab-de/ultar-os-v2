@@ -16,6 +16,8 @@ rights = ["device_handle"]
 geraete = ["10ec:ffff"]
 # Systemaufruf-Filter des Ultar-Kerns (S4): Profil app
 syscalls = "app"
+# Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
+netz = "aus"
 restart = "on-failure"
 
 [cgroup]

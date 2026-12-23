@@ -186,6 +186,11 @@ impl Supervisor {
                     }
                     _ => format!("start {name} pid={}", run.pid),
                 };
+                // the default for a file without the key is the network: say so (OFFEN-PLAN 7.33 a)
+                let line = match unit.spec.confinement.netz {
+                    None => format!("{line} netz=ohne-angabe"),
+                    Some(_) => line,
+                };
                 unit.state = if unit.spec.life.notify {
                     UnitState::Starting {
                         deadline: started + Duration::from_millis(unit.spec.life.start_timeout_ms),

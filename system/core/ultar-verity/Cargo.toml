@@ -31,5 +31,8 @@ default = ["alloc"]
 # everything but `kernsig`, `kerncert`, `pe` and `hex` needs a heap; the A/B loader (kernel/ultar-loader) has none and
 # builds this crate without default features
 alloc = []
+# only the certificate form of the verity signature (`UVR2`, subkey under the offline root): the update key no
+# longer signs a system partition. Off until the ceremony is done and deliveries carry UVR2 (OFFEN-PLAN 7.34 b)
+nur-wurzel = []
 # the build tool uverity-mk (std; never part of the kernel)
 werkzeug = ["alloc", "dep:getrandom", "dep:ultar-signer"]

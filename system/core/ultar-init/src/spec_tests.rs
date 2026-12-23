@@ -405,3 +405,16 @@ fn the_id_window_bounds_set_id_and_is_checked() {
     let (lo, hi) = launcher.confinement.id_window.unwrap();
     assert!(lo >= 20000 && hi <= 50015, "{lo}-{hi}");
 }
+
+#[test]
+fn the_network_is_named_an_or_aus_and_nothing_else() {
+    let file = |line: &str| ServiceSpec::parse(&format!("exec = \"/usr/bin/a\"\n{line}"), "a");
+    assert_eq!(file("").unwrap().confinement.netz, None);
+    let read = |word: &str| file(&format!("netz = \"{word}\"\n"));
+    assert_eq!(read("aus").unwrap().confinement.netz, Some(Netz::Aus));
+    assert_eq!(read("an").unwrap().confinement.netz, Some(Netz::An));
+    for wrong in ["Aus", "", "off", "nein", "lokal"] {
+        assert!(read(wrong).is_err(), "{wrong}");
+    }
+    assert!(file("netz = false\n").is_err());
+}

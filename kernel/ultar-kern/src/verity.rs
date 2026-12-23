@@ -243,8 +243,9 @@ fn decide(disk: usize, first: u64, sectors: u64, slot: ultar_slots::Slot, floor_
         }
     }
     let keys = ultar_verity::sign::trusted_keys(LABOR);
+    let roots = ultar_verity::kernsig::Keys::builtin(LABOR);
     let t0 = crate::arch::rdtsc();
-    let decision = policy::decide(&Facts { lab: LABOR, data_bytes, part_bytes, header: area::parse(&region), record_root, floor, keys: &keys });
+    let decision = policy::decide(&Facts { lab: LABOR, data_bytes, part_bytes, header: area::parse(&region), record_root, floor, keys: &keys, roots: roots.as_slice() });
     let us = crate::arch::rdtsc().wrapping_sub(t0).saturating_mul(1000) / crate::arch::tsc_khz().max(1);
     let c = match decision {
         Decision::Refused(r) => return Root::Refused(r.text()),
