@@ -31,6 +31,7 @@ pub mod layout;
 pub mod msi;
 pub mod pe;
 pub mod service;
+pub mod sources;
 pub mod state;
 pub mod windows;
 pub mod winread;

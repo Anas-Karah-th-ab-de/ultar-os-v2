@@ -3,7 +3,7 @@
 //! root it should say `FOREIGN: ALLES OK`).
 //!
 //! ```text
-//! foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux [--deb FILE] [--dex FILE]
+//! foreigntest --helper /bin/ultar-foreign --area /data/foreign/linux [--deb FILE] [--dex FILE] [--sources URL]
 //! ```
 //!
 //! With the area's component „Windows programs“ (`components=windows`) it also runs Wine
@@ -17,7 +17,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
+use ultar_bus::messages::foreign::Failure;
 use ultar_foreign::cellrun::{self, CellJob, Mode, SetupStep, INBOX_IN_CELL};
+use ultar_foreign::sources::{install_args, Apt, UPGRADE};
 use ultar_sys::cell::{self as sys_cell, BindMode, Namespaces};
 
 // ART of the component "Android apps" (check android-art)
@@ -256,6 +258,7 @@ fn cell(
         mode,
         runtime: area.to_path_buf(),
         inbox,
+        net: false,
         program: program.iter().map(|w| (*w).to_owned()).collect(),
     };
     let ran = cellrun::run(helper, &job, Duration::from_secs(900)).map_err(|e| e.to_string())?;
@@ -447,6 +450,84 @@ fn package_checks(helper: &Path, area: &Path, deb: &str, report: &mut Report) {
     let _ = cell(helper, Mode::Install, area, None, &purge);
 }
 
+/// The area's sources behind the barrier "internet only" (`src/sources.rs`): the list, a package by
+/// its name with a dependency, a `.deb` in the inbox whose dependency only the sources have, an
+/// update of the area – from the archive at `base` (a public address of the emulated network,
+/// `foreign-e2e.sh`), and that the packages' scripts had no network.
+fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report) {
+    let list = "/etc/apt/sources.list.d/ultar-probe.list";
+    // the area's own sources rest meanwhile: the emulated network has only the probe's archive
+    let set = format!(
+        "mkdir -p /etc/apt/ultar-aside && for f in /etc/apt/sources.list /etc/apt/sources.list.d/*; do \
+         [ -e $f ] && mv $f /etc/apt/ultar-aside/; done; echo 'deb [trusted=yes] {base}/eins ./' > {list}"
+    );
+    let shell = |script: &str| cell(helper, Mode::Install, area, None, &["/bin/sh", "-c", script]);
+    if let Err(e) = shell(&set) {
+        report.line("sources-list", Err(e));
+        return;
+    }
+    let inbox = std::env::temp_dir().join("ft-inbox");
+    let apt = Apt {
+        helper,
+        area,
+        inbox: Some(&inbox),
+    };
+    let version = |package: &str, want: Option<&str>| {
+        let is = apt.version(package);
+        if is.as_deref() == want {
+            Ok(())
+        } else {
+            Err(format!("{package}: {is:?}, expected {want:?}"))
+        }
+    };
+    let quiet = |_: u8| {};
+    let failed = |e| format!("{e:?}");
+    let guard = apt.has_network().then_some(()).ok_or("no cell".to_owned());
+    report.line("sources-cell-with-barrier", guard);
+    let by_name = apt
+        .with_sources(&install_args("probe-eins"), false, &quiet)
+        .map_err(failed)
+        .and_then(|_| version("probe-eins", Some("1.0")))
+        .and_then(|()| version("probe-teil", Some("1.0")));
+    report.line("sources-package-by-name", by_name);
+    // its script tried to reach the archive's address and must have failed
+    let alone = shell("cat /var/lib/probe-eins.netz").and_then(|o| shows(o, "kein netz"));
+    report.line("sources-scripts-without-network", alone);
+    let unknown = match apt.with_sources(&install_args("probe-gibtesnicht"), false, &quiet) {
+        Err(Failure::Refused) => Ok(()),
+        other => Err(format!("{other:?}")),
+    };
+    report.line("sources-unknown-package-refused", unknown);
+    let deb = std::fs::create_dir_all(&inbox)
+        .and_then(|()| std::fs::copy("/data/foreign/probe-datei.deb", inbox.join("package.deb")))
+        .map_err(|e| e.to_string())
+        .and_then(|_| {
+            let target = format!("{INBOX_IN_CELL}/package.deb");
+            apt.with_sources(&install_args(&target), false, &quiet)
+                .map_err(failed)
+        })
+        .and_then(|_| version("probe-datei", Some("1.0")))
+        .and_then(|()| version("probe-mehr", Some("1.0")));
+    report.line("sources-dependency-of-a-file", deb);
+    let update = shell(&format!("echo 'deb [trusted=yes] {base}/zwei ./' > {list}"))
+        .and_then(|_| apt.with_sources(&UPGRADE, true, &quiet).map_err(failed))
+        .and_then(|_| version("probe-eins", Some("2.0")));
+    report.line("sources-update-of-the-area", update);
+    // an address the archive does not answer at: an error, and nothing changes
+    let dead = shell(&format!("echo 'deb [trusted=yes] {base}/weg ./' > {list}")).and_then(|_| {
+        match apt.with_sources(&UPGRADE, true, &quiet) {
+            Err(Failure::Network) => version("probe-eins", Some("2.0")),
+            other => Err(format!("{other:?}")),
+        }
+    });
+    report.line("sources-gone-is-an-error", dead);
+    let back = format!(
+        "rm -f {list}; for f in /etc/apt/ultar-aside/*; do case $f in */sources.list) mv $f /etc/apt/;; \
+         *) mv $f /etc/apt/sources.list.d/;; esac; done; rmdir /etc/apt/ultar-aside"
+    );
+    let _ = shell(&back);
+}
+
 fn main() {
     let words: Vec<String> = std::env::args().skip(1).collect();
     let area = PathBuf::from(arg(&words, "--area").unwrap_or_else(|| "/data/foreign/linux".into()));
@@ -488,6 +569,9 @@ fn main() {
     cell_checks(&helper, &area, &mut report);
     if let Some(deb) = arg(&words, "--deb") {
         package_checks(&helper, &area, &deb, &mut report);
+    }
+    if let Some(base) = arg(&words, "--sources") {
+        source_checks(&helper, &area, &base, &mut report);
     }
     if report.missing.is_empty() {
         println!("FOREIGN: ALLES OK");

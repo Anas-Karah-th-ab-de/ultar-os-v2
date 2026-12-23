@@ -31,12 +31,15 @@
 //!    when no app of it runs any more), the new one takes its place.
 //!
 //! An area that holds the person's programs is not replaced (they would be gone): its
-//! packages are updated from its sources, which needs the network barrier (open).
+//! packages are updated from its signed sources ([`upgrade`], [`crate::sources`]) – as is one
+//! for which no newer component is at hand. A component the caller names (the Store) is
+//! never exchanged for that: it is taken or refused.
 
 use crate::cellrun::{self, CellJob, Mode, INBOX_IN_CELL};
 use crate::detect;
 use crate::jobs::{self, Ctx};
 use crate::layout::{area_ok, field_in};
+use crate::sources::{Apt, UPGRADE};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
@@ -331,6 +334,7 @@ pub fn clear(ctx: &Ctx, area: &Path) -> Result<(), Failure> {
         mode: Mode::Clear,
         runtime: area.to_owned(),
         inbox: None,
+        net: false,
         program: vec!["/".into()],
     };
     match cellrun::run(&ctx.helper, &cell, CLEAR_LIMIT) {
@@ -400,16 +404,25 @@ fn update_in(
 ) -> Result<Updated, Failure> {
     let layout = &ctx.layout;
     let (caller, holds_apps) = (req.caller.as_str(), req.holds_apps);
-    // no component on a drive or in the areas: it comes from the Store (network)
-    let found = newest_named(ctx, dir, &req.package).ok_or(Failure::Network)?;
     let installed = layout.runtime_installed();
+    let from_sources = installed && req.package.is_empty();
+    let found = match newest_named(ctx, dir, &req.package) {
+        Some(found) => found,
+        None if from_sources => return upgrade(ctx, client, job, caller),
+        // no component on a drive or in the areas: it comes from the Store (network)
+        None => return Err(Failure::Network),
+    };
     let area = installed.then(|| choose::Area {
         version: layout.runtime_version(),
         windows: layout.windows_installed(),
         android: layout.android_installed(),
     });
     match choose::decide(area.as_ref(), &found.manifest, !req.package.is_empty()) {
+        choose::Decision::Install if installed && holds_apps && from_sources => {
+            return upgrade(ctx, client, job, caller);
+        }
         choose::Decision::Install => {}
+        choose::Decision::Unchanged if from_sources => return upgrade(ctx, client, job, caller),
         choose::Decision::Unchanged => return Ok(Updated::Unchanged),
         // a part of the area the person uses would be gone
         choose::Decision::Loses => return Err(Failure::Refused),
@@ -431,6 +444,33 @@ fn update_in(
     }
     let progress = |step, percent| jobs::step(client, job, step, percent, Vec::new());
     put_in_place(ctx, &found, dir, &progress).map(Updated::Installed)
+}
+
+/// The packages of the installed area from its signed sources, after an administrator confirmed.
+fn upgrade(ctx: &Ctx, client: &Client, job: u64, caller: &str) -> Result<Updated, Failure> {
+    let area = ctx.layout.runtime();
+    let apt = Apt::of(ctx, &area, None);
+    // nobody is asked for what cannot be done here
+    if !apt.has_network() {
+        return Err(Failure::Network);
+    }
+    if free(&ctx.layout.root) < SPARE {
+        return Err(Failure::Space);
+    }
+    jobs::step(client, job, Step::Confirm, 5, Vec::new());
+    let text = Text {
+        key: "foreign.confirm.update".into(),
+        args: Vec::new(),
+    };
+    if !jobs::confirm(client, caller, text)? {
+        return Ok(Updated::Cancelled);
+    }
+    jobs::step(client, job, Step::Install, 20, Vec::new());
+    let percent = |p| jobs::step(client, job, Step::Install, p, Vec::new());
+    Ok(match apt.with_sources(&UPGRADE, true, &percent)? {
+        0 => Updated::Unchanged,
+        _ => Updated::Installed(ctx.layout.runtime_version()),
+    })
 }
 
 /// Copies, checks and unpacks the archive of `found` (the administrator confirmed) and puts
@@ -463,6 +503,7 @@ pub fn put_in_place(
         mode: Mode::Unpack,
         runtime: new.clone(),
         inbox: Some(dir.to_owned()),
+        net: false,
         program: vec![format!("{INBOX_IN_CELL}/runtime.tar.gz")],
     };
     let unpacked = cellrun::run(&ctx.helper, &cell, UNPACK_LIMIT);
