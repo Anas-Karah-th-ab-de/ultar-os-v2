@@ -290,9 +290,6 @@ impl<'a> Card<'a> {
         if let Some(i) = last {
             self.w(RDT, i as u32);
         }
-        let ahead = self.r(RDH) as usize % RING != self.rx_next;
-        self.rx_watch
-            .received(ahead, self.rx_taken, Instant::now())?;
         let count = frames.len();
         for (i, f) in frames.iter().enumerate() {
             self.dev.net_deliver(f, i + 1 != count)?;
@@ -378,6 +375,10 @@ impl<'a> Card<'a> {
                 let slot = |i: usize| self.tx_ring.read8(i * 16 + 12).unwrap_or(0) & 1 != 0;
                 let done = |n| finished(n, sent, RING, slot);
                 self.watch.look(self.link.0, sent, done, Instant::now())?;
+                // (also woken by a frame to send: a card out of step may raise no message any more)
+                let ahead = self.r(RDH) as usize % RING != self.rx_next;
+                self.rx_watch
+                    .received(ahead, self.rx_taken, Instant::now())?;
             }
         }
     }
