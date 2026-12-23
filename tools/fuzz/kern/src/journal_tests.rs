@@ -211,6 +211,21 @@ impl<'a> Medium<'a> {
     }
 }
 
+/// Runs [`work`] on the disk `before`: everything that went to the disk, and what the files held when.
+/// Without a cut the result is whole.
+fn record(img: &Path, before: Vec<u8>, rounds: usize) -> (Vec<Told>, History) {
+    set_disk(before);
+    *TOLD.lock() = Some(Vec::new());
+    let fs = Ext4::probe(0, 0).unwrap();
+    assert!(fs.open_rw());
+    let h = work(&fs, rounds);
+    let told = TOLD.lock().take().unwrap();
+    drop(fs);
+    std::fs::write(img, disk()).unwrap();
+    linux_finds_it_whole(img).expect("without a cut");
+    (told, h)
+}
+
 /// `states` cuts at random places of the record of `rounds` rounds on `img`.
 fn cuts(
     dir: &Path,
@@ -222,15 +237,7 @@ fn cuts(
 ) -> Found {
     let img = mkfs(dir, opts, "24M", None);
     let before = std::fs::read(&img).unwrap();
-    set_disk(before.clone());
-    *TOLD.lock() = Some(Vec::new());
-    let fs = Ext4::probe(0, 0).unwrap();
-    assert!(fs.open_rw());
-    let h = work(&fs, rounds);
-    let told = TOLD.lock().take().unwrap();
-    drop(fs);
-    std::fs::write(&img, disk()).unwrap();
-    linux_finds_it_whole(&img).expect("without a cut");
+    let (told, h) = record(&img, before.clone(), rounds);
     let mut dice = Dice(seed);
     let mut at: Vec<usize> = (0..states).map(|_| 1 + dice.below(told.len())).collect();
     at.sort_unstable();

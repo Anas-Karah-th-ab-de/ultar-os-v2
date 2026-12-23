@@ -1,7 +1,6 @@
 //! Taking the journal into use at the mount: what it holds goes to its places first.
 
-use super::{le32, wr, Ext4, Log, Txn, WResult, JOURNAL_MAX, PIECE, READ_FAILED, RECOVER, WRITE_FAILED};
-use crate::ext4::crc32c;
+use super::{crc32c, le32, wr, Ext4, Log, Txn, WResult, JOURNAL_MAX, PIECE, READ_FAILED, RECOVER, WRITE_FAILED};
 use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 use ultar_ext4::journal::{replay, Super, SUPER_BYTES};

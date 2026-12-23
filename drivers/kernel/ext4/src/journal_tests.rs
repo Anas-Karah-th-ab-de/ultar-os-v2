@@ -79,7 +79,8 @@ fn committed_transactions_come_back_and_others_do_not() {
         let at = write(&s, &mut log, at, 8, &list, true);
         write(&s, &mut log, at, 9, &[(3, &block(9))], false);
         let (r, home) = run(&s, &log);
-        assert_eq!(r, Ok((9, 6)), "{incompat:#x}");
+        // block 3 came twice and is written once
+        assert_eq!(r, Ok((9, 5)), "{incompat:#x}");
         let mut want: BTreeMap<u64, Vec<u8>> = (3..).zip(second).collect();
         want.insert(far, magic);
         assert!(home == want, "{incompat:#x}");
