@@ -78,6 +78,8 @@ impl Ap {
 #[derive(Default)]
 pub struct Air {
     pub aps: Vec<Ap>,
+    /// The nonce of a renewal of the pairwise key ([`Air::renew`]); before: [`ANONCE`].
+    pub anonce: Option<[u8; 32]>,
     pub events: VecDeque<WifiEvent>,
     pub keys: Vec<(Option<[u8; 6]>, u8, Vec<u8>)>,
     pub authorized: Vec<[u8; 6]>,
@@ -256,7 +258,8 @@ impl Air {
         };
         if !f.has(info::SECURE) {
             self.rsn_sent.push(f.data.clone());
-            let ptk = Ptk::derive_for(mgmt, &pmk, &to, &STA, &ANONCE, &f.nonce);
+            let anonce = self.anonce.unwrap_or(ANONCE);
+            let ptk = Ptk::derive_for(mgmt, &pmk, &to, &STA, &anonce, &f.nonce);
             if !f.mic_ok_for(mgmt, ptk.kck()) {
                 // Wrong password: the access point gives up.
                 self.events.push_back(WifiEvent::Disconnected {
@@ -280,7 +283,7 @@ impl Air {
                     | info::SECURE
                     | info::ENCRYPTED,
                 ap.replay,
-                ANONCE,
+                anonce,
                 wrap(ptk.kek(), data),
             )
             .sign_for(mgmt, ptk.kck());
@@ -297,6 +300,21 @@ impl Air {
             assert!(f.mic_ok_for(mgmt, ap.ptk.as_ref().unwrap().kck()));
             self.done = true;
         }
+    }
+
+    /// The access point renews the pairwise key: message 1 with a new nonce.
+    pub fn renew(&mut self, anonce: [u8; 32]) {
+        self.anonce = Some(anonce);
+        self.done = false;
+        let ap = &mut self.aps[0];
+        ap.replay += 1;
+        let bits = info::ACK | info::PAIRWISE;
+        let frame = frame_of(ap.mgmt(), bits, ap.replay, anonce, vec![]).to_bytes();
+        self.events.push_back(WifiEvent::Eapol {
+            ifindex: 3,
+            from: ap.bss.bssid,
+            frame,
+        });
     }
 
     pub fn rekey(&mut self, key: &[u8]) {

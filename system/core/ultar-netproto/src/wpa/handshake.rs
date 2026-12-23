@@ -7,6 +7,11 @@
 //! element (downgrade); a key already installed is never installed again
 //! (key reinstallation, "KRACK"): a repeated message 3 or group message is
 //! answered, its keys are not handed out a second time.
+//!
+//! An access point may renew the pairwise key inside a connection (12.7.6.1): its message 1 comes
+//! after the handshake and starts another one beside the keys in use ([`Supplicant::receive_linked`]).
+//! That message carries no proof, so nothing changes before a message 3 proves the new key; the own
+//! nonce is a fresh one each time, so a repeated message 1 never leads back to a key in use.
 
 use super::eapol::{info, received_mic_ok, KeyFrame};
 use super::keys::{Pmk, Ptk};
@@ -59,6 +64,17 @@ pub enum Step {
         /// network gave one.
         igtk: Option<GroupKey>,
     },
+    /// The pairwise key was renewed: send message 4 (still under the old key), then install.
+    Renewed {
+        /// Message 4.
+        reply: Vec<u8>,
+        /// The new temporal key.
+        tk: Zeroizing<Vec<u8>>,
+        /// The group key, when it is not the one in use.
+        group: Option<GroupKey>,
+        /// A new integrity group key, if the message carried one.
+        igtk: Option<GroupKey>,
+    },
     /// Send the group message 2, then install the new group key.
     Rekey {
         /// Group message 2.
@@ -75,6 +91,13 @@ enum Phase {
     WaitMsg1,
     WaitMsg3,
     Done,
+}
+
+/// A renewal of the pairwise key that waits for its message 3.
+struct Renewal {
+    anonce: [u8; 32],
+    snonce: Zeroizing<[u8; 32]>,
+    ptk: Ptk,
 }
 
 /// One handshake with one access point.
@@ -94,6 +117,7 @@ pub struct Supplicant {
     gtk_len: usize,
     mgmt: KeyMgmt,
     phase: Phase,
+    renewal: Option<Renewal>,
 }
 
 impl Drop for Supplicant {
@@ -140,6 +164,7 @@ impl Supplicant {
             gtk_len,
             mgmt: KeyMgmt::Psk,
             phase: Phase::WaitMsg1,
+            renewal: None,
         }
     }
     /// The same handshake with the key management `mgmt` (SAE: the PMK of the SAE exchange,
@@ -183,6 +208,103 @@ impl Supplicant {
         }
     }
 
+    /// Handles one EAPOL frame on a link whose handshake is done: like [`Self::receive`], and a
+    /// message 1 begins a renewal of the pairwise key with `snonce`, 32 fresh random bytes (a new
+    /// value for every frame; it is used only then).
+    pub fn receive_linked(&mut self, bytes: &[u8], snonce: [u8; 32]) -> Result<Step, WpaError> {
+        let f = KeyFrame::parse(bytes)?;
+        let first = f.has(info::ACK | info::PAIRWISE) && !f.has(info::MIC);
+        let fits = f.info & info::VERSION == self.version();
+        if self.phase == Phase::Done && first && fits {
+            return self.renew(&f, snonce);
+        }
+        let ours = self
+            .renewal
+            .as_ref()
+            .is_some_and(|r| r.anonce == f.nonce && Some(f.nonce) != self.anonce);
+        if fits && ours && f.has(info::ACK | info::PAIRWISE | info::MIC) {
+            return self.renewed(&f, bytes);
+        }
+        self.receive(bytes)
+    }
+
+    /// Message 1 of a renewal: message 2 under the key to come; the keys in use stay.
+    fn renew(&mut self, f: &KeyFrame, snonce: [u8; 32]) -> Result<Step, WpaError> {
+        if f.has(info::INSTALL) || f.has(info::ENCRYPTED) {
+            return Err(WpaError::Unexpected);
+        }
+        if self.replay.is_some_and(|r| f.replay <= r) {
+            return Err(WpaError::Replay);
+        }
+        // message 1 again, because message 2 was lost or late: the same answer, so that either copy
+        // fits the message 3 that follows
+        let begun = self.renewal.as_ref().filter(|r| r.anonce == f.nonce);
+        let snonce = begun.map_or(snonce, |r| *r.snonce);
+        let ptk = Ptk::derive_for(
+            self.mgmt, &self.pmk, &self.aa, &self.spa, &f.nonce, &snonce,
+        );
+        let reply = KeyFrame {
+            version: f.version,
+            info: info::MIC | info::PAIRWISE | (f.info & info::SECURE) | self.version(),
+            key_len: 0,
+            replay: f.replay,
+            nonce: snonce,
+            rsc: [0; 8],
+            mic: [0; 16],
+            data: self.own_rsn.clone(),
+        };
+        let reply = reply.sign_for(self.mgmt, ptk.kck());
+        self.renewal = Some(Renewal {
+            anonce: f.nonce,
+            snonce: Zeroizing::new(snonce),
+            ptk,
+        });
+        Ok(Step::Send(reply))
+    }
+
+    /// Message 3 of a renewal: it proves the new key, which takes the place of the old one.
+    fn renewed(&mut self, f: &KeyFrame, bytes: &[u8]) -> Result<Step, WpaError> {
+        if !f.has(info::INSTALL | info::ENCRYPTED | info::SECURE) {
+            return Err(WpaError::Unexpected);
+        }
+        let new = self.renewal.as_ref().ok_or(WpaError::Unexpected)?;
+        self.check_with(&new.ptk, f, bytes)?;
+        let plain = unwrap(new.ptk.kek(), &f.data)?;
+        let ap_rsn = ie::find_raw(&plain, ie::RSN).ok_or(WpaError::RsnMismatch)?;
+        if ap_rsn != self.ap_rsn {
+            return Err(WpaError::RsnMismatch);
+        }
+        let (index, key) = gtk_kde(&plain, self.gtk_len)?;
+        let new = self.renewal.take().ok_or(WpaError::Unexpected)?;
+        let tk = Zeroizing::new(new.ptk.tk().to_vec());
+        self.ptk = Some(new.ptk);
+        self.anonce = Some(new.anonce);
+        self.replay = Some(f.replay);
+        let reply = self.sign(KeyFrame {
+            version: f.version,
+            info: info::MIC | info::SECURE | info::PAIRWISE | self.version(),
+            key_len: 0,
+            replay: f.replay,
+            nonce: [0; 32],
+            rsc: [0; 8],
+            mic: [0; 16],
+            data: Vec::new(),
+        })?;
+        let group = (key != self.gtk).then(|| GroupKey {
+            index,
+            key: key.clone(),
+            rsc: f.rsc,
+        });
+        self.gtk = key;
+        let igtk = self.new_igtk(&plain);
+        Ok(Step::Renewed {
+            reply,
+            tk,
+            group,
+            igtk,
+        })
+    }
+
     fn message_1(&mut self, f: &KeyFrame) -> Result<Step, WpaError> {
         if f.has(info::INSTALL) || f.has(info::ENCRYPTED) {
             return Err(WpaError::Unexpected);
@@ -220,13 +342,19 @@ impl Supplicant {
     /// which access points fill in message 3).
     fn check(&self, f: &KeyFrame, bytes: &[u8]) -> Result<&Ptk, WpaError> {
         let ptk = self.ptk.as_ref().ok_or(WpaError::Unexpected)?;
+        self.check_with(ptk, f, bytes)?;
+        Ok(ptk)
+    }
+
+    /// The same with the key `ptk`.
+    fn check_with(&self, ptk: &Ptk, f: &KeyFrame, bytes: &[u8]) -> Result<(), WpaError> {
         if self.replay.is_some_and(|r| f.replay <= r) {
             return Err(WpaError::Replay);
         }
         if !received_mic_ok(self.mgmt, ptk.kck(), bytes) {
             return Err(WpaError::BadMic);
         }
-        Ok(ptk)
+        Ok(())
     }
 
     fn message_3(&mut self, f: &KeyFrame, bytes: &[u8]) -> Result<Step, WpaError> {
