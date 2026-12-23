@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# The everyday system apps used as a person uses them, on the Ultar kernel in QEMU (tools/kern-test/apps-funktion.py;
+# apps-e2e.sh shows only that each starts with a window). The same image, services, manifests and launcher as there,
+# plus the settings and the task service and a data disk of its own (ext4), so that a restart and a full partition
+# can be tried. Verdict line: "APPS-FUNKTION: ALLES OK" (one line "FUNKTION <part> <app>: OK …" per app).
+# IMG, APPS_BIN, APPS_ONLY, SHOTS as in apps-e2e.sh (APPS_BIN also holds ultar-settingsd, ultar-taskd and
+# examples/appsprobe); PARTS: which parts (see apps-funktion.py).
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+source tools/vm/system-apps.sh
+system_apps "${LANG_CODE:-en}"  # what the screen says is read with tesseract
+IFS='|' read -r -a app_list <<<"$SYSTEM_APPS"
+programs=""
+for entry in "${app_list[@]}"; do rest=${entry#*:}; programs="$programs ${rest%%:*}"; done
+SERVICES="ultar-init ultar-busd ultar-logd ultar-devd-seat ultar-compositor ultar-launcher ultar-settingsd ultar-taskd"
+IMG="${IMG:-}"
+if [ -z "$IMG" ]; then env -u CARGO_TARGET_DIR IMG=1 bash scripts/build-kern.sh >/dev/null; IMG=out/ultar-kern-esp.img; fi
+if [ -z "${APPS_BIN:-}" ]; then
+  RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
+    -p ultar-init -p ultar-busd -p ultar-logd -p ultar-devd -p ultar-compositor -p ultar-launcher -p ultar-settingsd \
+    -p ultar-taskd $(for p in $programs; do printf -- '-p %s ' "$p"; done) --features ultar-store/gui --bins
+  RUSTFLAGS="-C target-feature=+crt-static" cargo build -q --locked --release --target x86_64-unknown-linux-gnu \
+    -p ultar-launcher --example appstest --example appsprobe
+  APPS_BIN="${CARGO_TARGET_DIR:-target}/x86_64-unknown-linux-gnu/release"
+fi
+WORK=$(mktemp -d); trap 'rm -rf "${WORK:?}"' EXIT
+VERSION=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+mkdir -p "$WORK/apptest/daten" "$WORK/bin"
+for entry in "${app_list[@]}"; do
+  id=${entry%%:*}; rest=${entry#*:}; prog=${rest%%:*}; args=${rest#*:}
+  system_app_manifest "$id" "$prog" "$args" "$VERSION" /bin >"$WORK/apptest/$id.toml"
+  echo "$id" >>"$WORK/apptest/apps.txt"
+  cp "$APPS_BIN/$prog" "$WORK/bin/"
+done
+for b in $SERVICES examples/appstest examples/appsprobe; do cp "$APPS_BIN/$b" "$WORK/bin/"; done
+strip "$WORK"/bin/* 2>/dev/null || true
+python3 tools/kern-test/apps-funktion-daten.py "$WORK/apptest/daten"
+cp apps/ultar-pdf/tests/fixtures/plain3.pdf "$WORK/apptest/daten/documents/"
+size=$(( $(du -sm "$WORK/bin" | cut -f1) + 256 ))
+truncate -s "${size}M" "$WORK/esp.img"; mkfs.vfat -F 32 -n ULTAR-KERN "$WORK/esp.img" >/dev/null
+mkdir -p "$WORK/content"; mcopy -s -n -i "$IMG" "::/*" "$WORK/content/"
+mcopy -s -i "$WORK/esp.img" "$WORK/content"/* ::/
+mcopy -o -i "$WORK/esp.img" "$WORK"/bin/* ::/bin/
+mcopy -s -i "$WORK/esp.img" "$WORK/apptest" ::/
+# the data disk: empty, small enough to be filled in a moment
+truncate -s 512M "$WORK/data.ext4"
+mke2fs -q -t ext4 -O ^metadata_csum,^uninit_bg -m 0 -E root_owner=0:0 "$WORK/data.ext4"
+python3 tools/kern-test/gptimg.py "$WORK/disk.img" "ultar-data:linux:$WORK/data.ext4"
+SHOTS="${SHOTS:-out/apps-funktion/bild}"; mkdir -p "$(dirname "$SHOTS")"
+LOG="${LOG:-$WORK/lauf.log}"
+# shellcheck disable=SC2086
+timeout "${LIMIT:-1500}" python3 tools/kern-test/apps-funktion.py "$WORK/esp.img" "$WORK/disk.img" "$SHOTS" \
+  ${PARTS:-funktion} 2>&1 | tee "$LOG" || true
+if grep -aqiE "kernel panic|PANIK" "$SHOTS"-*.log; then echo "FAIL  APPS-FUNKTION (kernel panic)"; exit 1; fi
+if grep -aq "\[filter\].*verweigert" "$SHOTS"-*.log; then
+  grep -a "\[filter\].*verweigert" "$SHOTS"-*.log | head -5; echo "FAIL  APPS-FUNKTION (Systemaufruf verweigert)"; exit 1
+fi
+if grep -aq "^APPS-FUNKTION: ALLES OK" "$LOG"; then echo "ok    $(grep -a '^APPS-FUNKTION: ALLES OK' "$LOG")"
+else echo "FAIL  APPS-FUNKTION"; exit 1; fi
