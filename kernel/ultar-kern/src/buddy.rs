@@ -14,7 +14,7 @@ pub(crate) const MAX_ORDER: usize = 16;
 const DMA_LIMIT: u64 = 1 << 32;
 
 const ST_NONE: u8 = 0;
-const ST_FREE: u8 = 1;
+pub(crate) const ST_FREE: u8 = 1;
 pub(crate) const ST_USED: u8 = 2;
 pub(crate) const ST_HEAP: u8 = 3;
 pub(crate) const ST_SLAB: u8 = 4;

@@ -179,6 +179,17 @@ static void datei(unsigned long r) {
     if (m >= 0) close(m);
 }
 
+// the kernel's view, one line each: free blocks per size, refused requests, the groups' bytes, the kernel heap
+static void kernel_view(void) {
+    static const char *const want[] = {"freie-bloecke", "abgelehnt", "notvorrat", "stapeltabellen", "/session ", "/ ", "heap "};
+    char b[1024];
+    FILE *f = fopen("/proc/ultar/gruppen", "r");
+    while (f && fgets(b, sizeof b, f))
+        for (unsigned i = 0; i < sizeof want / sizeof *want; i++)
+            if (!strncmp(b, want[i], strlen(want[i]))) printf("KERN %s", b);
+    if (f) fclose(f);
+}
+
 struct look { long mem; int tcp, closed, waiting, procs, fds; };
 
 static struct look look(void) {
@@ -228,6 +239,7 @@ int main(int argc, char **argv) {
         l = look();
         if (!warmed && now_s() >= warm_at) warm = l, warmed = 1;
         printf("DAUERLAST %.0f %ld %d %d %d %d %d | %lu %lu %lu %lu\n", now_s() - begin, l.mem, l.tcp, l.closed, l.waiting, l.procs, l.fds, S->rounds[0], S->rounds[1], S->rounds[2], S->rounds[3]);
+        kernel_view();
     }
     S->stop = 1;
     int ended = 0, st;
@@ -235,6 +247,7 @@ int main(int argc, char **argv) {
     sleep(12); // connections in their last exchange end within ten seconds
     l = look();
     printf("DAUERLAST ende: frei %ld kB (Anfang %ld, warm %ld), tcp %d (%d), prozesse %d (%d), griffe %d\n", l.mem, before.mem, warm.mem, l.tcp, before.tcp, l.procs, before.procs, l.fds);
+    kernel_view();
     unsigned long errors = S->errors[0] + S->errors[1] + S->errors[2] + S->errors[3];
     int ok = 1;
 #define NEED(c, what) do { int y = (c); printf("%s %s\n", y ? "ok    " : "FEHLER", what); ok &= y; } while (0)
