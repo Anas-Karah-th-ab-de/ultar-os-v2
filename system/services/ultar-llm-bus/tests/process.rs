@@ -150,6 +150,7 @@ fn model_service(socket: &Path, seen_model: std::sync::Arc<std::sync::Mutex<Opti
             if answer.contains("\"W\"") && request.contains("wait for me") {
                 let head = answer.split("data: ").next().unwrap();
                 stream.write_all(head.as_bytes()).unwrap();
+                THINKING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 std::thread::spawn(move || {
                     while stream.write_all(b": \n\n").is_ok() {
                         std::thread::sleep(Duration::from_millis(20));
@@ -162,6 +163,9 @@ fn model_service(socket: &Path, seen_model: std::sync::Arc<std::sync::Mutex<Opti
         }
     });
 }
+
+/// How many answers the stand-in has begun that take their time.
+static THINKING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// How many answers the stand-in stopped because nobody listened any more.
 static LEFT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -231,11 +235,12 @@ fn a_stopped_answer_comes_back_at_once_and_is_no_longer_computed() {
             call(&helper, &ask).unwrap()
         })
     };
-    let mut stopped = 0;
+    // only a model that is already computing can stop: before that the bridge may end the
+    // answer without the model service ever seeing the whole request
     assert!(wait_until(WAIT, || {
-        stopped = call(&helper, &CancelAnswers {}).unwrap().stopped;
-        stopped > 0
+        THINKING.load(std::sync::atomic::Ordering::SeqCst) == 1
     }));
+    let stopped = call(&helper, &CancelAnswers {}).unwrap().stopped;
     let begun = std::time::Instant::now();
     let answer = waiting.join().unwrap();
     assert!(begun.elapsed() < Duration::from_secs(2));

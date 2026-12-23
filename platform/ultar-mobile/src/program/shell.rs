@@ -4,6 +4,7 @@
 //! windows between the bars; the bars stay.
 
 use super::bus::Link;
+use super::shown::Shown;
 use super::{local_now, ms_to_minute, screen_size, zone_offset, Options, ProgramError};
 use crate::app::{apply_click, apply_swipe, Effect};
 use crate::app_home::HomeAction;
@@ -43,7 +44,7 @@ struct Surfaces {
 
 /// The running phone shell.
 pub struct ShellProgram {
-    host: Host<Ui>,
+    host: Host<Shown>,
     /// The state (tests, diagnosis).
     pub model: Mobile,
     env: PaintEnv,
@@ -71,7 +72,7 @@ impl std::fmt::Debug for ShellProgram {
 impl ShellProgram {
     /// Connects to the compositor and the bus and shows the bars and the home screen.
     pub fn start(options: &Options) -> Result<ShellProgram, ProgramError> {
-        let mut host: Host<Ui> = Host::connect(&options.compositor, APP_ID)?;
+        let mut host: Host<Shown> = Host::connect(&options.compositor, APP_ID)?;
         let theme = if options.light {
             ThemeKind::Light
         } else {
@@ -84,18 +85,13 @@ impl ShellProgram {
         let mut link = options.bus.as_deref().and_then(Link::connect);
         if let Some(link) = link.as_mut() {
             link.start_theme(theme);
-            link.load(&mut model, &tr);
-            link.report_display(&mut model, host.client.outputs());
+            link.load(&mut model, &tr, host.client.outputs());
         }
         let offset = zone_offset(link.as_ref().map_or(super::tz::DEFAULT, Link::zone));
         model.now = local_now(offset);
-        let blank = || -> Result<Ui, ProgramError> {
-            Ok(Ui::new(
-                env,
-                InputMode::Touch,
-                Size::new(1.0, 1.0),
-                tr.clone(),
-            )?)
+        let blank = || -> Result<Shown, ProgramError> {
+            let ui = Ui::new(env, InputMode::Touch, Size::new(1.0, 1.0), tr.clone())?;
+            Ok(Shown::new(ui, &Built::default()))
         };
         let panel = |edge, size| WindowConfig::with_role(Role::Panel { edge, size }, "", false);
         let status = host.open(&panel(Edge::Top, metrics::status() as u32), blank()?, None)?;
@@ -520,6 +516,7 @@ impl ShellProgram {
         match (open, self.s.sheet) {
             (true, sheet) => {
                 let (ui, b) = self.new_tree(size, Part::Body)?;
+                let ui = Shown::new(ui, &b);
                 let id = match sheet {
                     Some(id) => {
                         self.host.replace(id, ui, Some(size));
@@ -549,7 +546,7 @@ impl ShellProgram {
     }
 
     fn put(&mut self, id: SurfaceId, ui: Ui, built: Built) {
-        self.host.replace(id, ui, None);
+        self.host.replace(id, Shown::new(ui, &built), None);
         self.built.insert(id, built);
     }
 }

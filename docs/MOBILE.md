@@ -23,7 +23,7 @@ Das Layout folgt dem Handy des ersten Ultar OS („Ultar Noir“, Repo `ultar-os
 | Programm | Rolle / Benutzer | Dienstdatei | Aufgabe |
 |---|---|---|---|
 | `ultar-mobile` | `ui.shell`, 816 | `mobile.toml` | Statusleiste und Navigationsleiste als Panels, Startbildschirm als Hintergrund, Schnelleinstellungen / Zuletzt verwendet / Suche als Blatt zwischen den Leisten; Apps öffnen dazwischen |
-| `ultar-mobile-lock` | `ui.lock-screen`, 814 | `mobile-lock.toml` | Sperrbildschirm: Abdeckung und Anmeldung (Kennwort oder PIN); bietet `lock.lock`; entsperrt nur nach `auth.verify` und wenn der gemeinsame Sperrzustand zustimmt |
+| `ultar-mobile-lock` | `ui.lock-screen`, 814 | `mobile-lock.toml` | Sperrbildschirm: Abdeckung und Anmeldung (Kennwort oder PIN); bietet `lock.lock`; entsperrt nur nach `auth.verify` und wenn der gemeinsame Sperrzustand zustimmt; ein Handy ohne Konto öffnet sich nur auf die leere Liste des Anmelde-Dienstes hin – bis er antwortet, fragt die Sperre alle 2 s |
 | `ultar-mobile-dialog` | `ui.system-dialog`, 815 | `mobile-dialog.toml` | Systemdialoge als Blatt vom unteren Rand: Berechtigung, Verwalter-Kennwort, Bluetooth-Kopplung, Angebot eines anderen Geräts, „Anzeige behalten?“; bietet `sysdialog` wie `ultar-sysdialog` |
 
 Alle drei gehören zur Ausgabe `phone` (`editions = ["phone"]`); `desktop.toml`, `lock.toml` und
@@ -120,8 +120,9 @@ auf der sicheren Antwort. Texte unter `mobile.dialog.*` (gleicher Wortlaut wie `
 |---|---|---|
 | Modell | `src/model/` | Zustand ohne Zeichnen: Apps und Seiten, Schnelleinstellungen, Zeit, Mitteilungen |
 | Ansicht | `src/view/` | ein Baum je Bildschirm, in Teilen (Statusleiste, Navigationsleiste, Inhalt); nur `ultar-ui`; Punktmatrix-Uhr in `clock.rs` |
+| Flächen | `src/program/shown.rs` | Baum und Bedeutung seiner Knoten: ein Tippen, während dessen der Baum neu gebaut wird, geht auf dasselbe Bedienelement über |
 | Klicks | `src/click.rs`, `src/app.rs` | was jeder Knoten bedeutet; Eingabe → Modell → Wirkungen (`Effect`) |
-| Programme | `src/program/` | Compositor und Bus: `shell.rs`, `lock.rs`, `dialog.rs`, `bus.rs`, `bus_map.rs`, `lock_bus.rs`, `dialog_bus.rs` |
+| Programme | `src/program/` | Compositor und Bus: `shell.rs`, `lock.rs`, `dialog.rs`, `bus.rs`, `bus_load.rs` (Fragen beim Start; ein Dienst, der noch fehlt, wird erneut gefragt), `bus_map.rs`, `lock_bus.rs`, `dialog_bus.rs` |
 | Systemdialoge | `src/dialog/` | Blatt (`sheet.rs`), Angebot eines anderen Geräts (`handoff.rs`), übrige Fragen (`questions.rs`); `choose` = was ein Tipp für den gemeinsamen Dialogzustand bedeutet |
 
 ## Prüfung
