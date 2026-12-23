@@ -11,6 +11,7 @@
 //! * [`meta`] – the per-slot record (verity root hash) written by the updater;
 //! * [`install`] – the installer's target layout, boot control image and partition table;
 //! * [`seal`] – the data key sealed in the TPM: enrolment record and loader → kernel handoff (VS-1);
+//! * [`console`] – which lines of a message the firmware's console can show;
 //! * [`gpt`] – a strict, allocation-free reader of GUID partition tables;
 //! * [`park`] – the parked start partition of an installation medium.
 //!
@@ -22,6 +23,7 @@
 #![cfg_attr(test, allow(clippy::unwrap_used, clippy::expect_used))]
 #![warn(missing_docs)]
 
+pub mod console;
 pub mod crc;
 pub mod gpt;
 pub mod install;

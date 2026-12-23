@@ -23,6 +23,7 @@ pub struct TableHeader {
 pub struct SimpleTextOutput {
     pub reset: usize,
     pub output_string: extern "efiapi" fn(*mut SimpleTextOutput, *const u16) -> Status,
+    pub test_string: extern "efiapi" fn(*mut SimpleTextOutput, *const u16) -> Status,
 }
 
 #[repr(C)]
@@ -166,12 +167,24 @@ impl Boot {
 ///
 /// # Safety
 /// `st` is the system table the firmware gave, before ExitBootServices (ConOut is valid then).
-// SAFETY: (contract) see `# Safety`; `buf` stays NUL-terminated and `i < buf.len() - 1` on each write.
+// SAFETY: (contract) see `# Safety`; `pieces` hands out NUL-terminated strings.
 pub unsafe fn print(st: *mut SystemTable, s: &str) {
     let out = (*st).con_out;
     if out.is_null() {
         return;
     }
+    // a line whose letters the firmware's font does not have (Arabic on the Beelink: a row of boxes) is left out
+    let can = |line: &str| pieces(line, |p| ((*out).test_string)(out, p) == 0);
+    ultar_slots::console::drawable(s, &can, &mut |line| {
+        pieces(line, |p| {
+            ((*out).output_string)(out, p);
+            true
+        });
+    });
+}
+
+/// `s` as NUL-terminated UTF-16 pieces (line end: CR LF) for `each`, until one returns `false`.
+fn pieces(s: &str, each: impl Fn(*const u16) -> bool) -> bool {
     let mut buf = [0u16; 128];
     let mut i = 0;
     for c in s.encode_utf16() {
@@ -183,12 +196,14 @@ pub unsafe fn print(st: *mut SystemTable, s: &str) {
         i += 1;
         if i >= buf.len() - 3 {
             buf[i] = 0;
-            ((*out).output_string)(out, buf.as_ptr());
+            if !each(buf.as_ptr()) {
+                return false;
+            }
             i = 0;
         }
     }
     buf[i] = 0;
-    ((*out).output_string)(out, buf.as_ptr());
+    i == 0 || each(buf.as_ptr())
 }
 
 /// Entry `idx` of the boot services table (a function address).

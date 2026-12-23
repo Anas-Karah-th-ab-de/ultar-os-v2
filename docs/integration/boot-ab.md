@@ -317,8 +317,8 @@ loader's two shared functions, for tests and VMs without the loader).
   restart and ends with the next history entry (`tests/r4_boot_notice.rs`).
 
 * **Messages on the firmware console** come in Arabic, English and German. A line whose letters the firmware's font does
-  not have is left out (`msg::drawable`, asks `TestString`); a text without any line the font can show is written as it
-  is. On G1 (AMI) the Arabic line was a row of boxes (2026-12-23); whether that firmware answers `TestString` correctly
+  not have is left out (`ultar_slots::console::drawable`, asks `TestString`; loader and kernel, the "installer starts in 3 s" of a medium too); a text without any line the font can show is written as it
+  is. On G1 (AMI) the Arabic line of the medium's kernel was a row of boxes (2026-12-23); whether that firmware answers `TestString` correctly
   is not checked on the device. Unit test `a_line_the_font_does_not_have_is_left_out`.
 
 ## Verification

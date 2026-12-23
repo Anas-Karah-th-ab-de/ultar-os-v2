@@ -31,7 +31,9 @@ rights = ["raw_device"]
 syscalls = "app"
 # Kein Internet-Socket für den Dienst und seine Kinder, vom Kern erzwungen (OFFEN-PLAN 7.33 a)
 netz = "aus"
-restart = "never"
+# ended by a fault (its own, the compositor gone, the restart refused): again, never an empty screen. After a crash
+# loop Ctrl+Alt+Del is left (ultar-init cad.rs).
+restart = "on-failure"
 
 [profiles]
 installer = "start"

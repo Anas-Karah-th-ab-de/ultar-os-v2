@@ -20,6 +20,8 @@ const KEY_RIGHTALT: u16 = 100;
 const KEY_DELETE: u16 = 111;
 /// The keyboards are looked for again this often (one plugged in later counts too).
 const SCAN: Duration = Duration::from_secs(3);
+/// So long the ordered end may take (services get `shutdown_grace_ms` each wave).
+const ORDERED: Duration = Duration::from_secs(60);
 const EV_KEY: u16 = 1;
 const EVENT: usize = 24;
 
@@ -73,6 +75,11 @@ pub fn start() {
                 nix::unistd::Pid::this(),
                 nix::sys::signal::Signal::SIGINT,
             );
+            // the service manager itself stopped (its panic hook only waits): the machine restarts all the same
+            std::thread::sleep(ORDERED);
+            crate::log("Ctrl+Alt+Del: no ordered end, restart now");
+            nix::unistd::sync();
+            let _ = nix::sys::reboot::reboot(nix::sys::reboot::RebootMode::RB_AUTOBOOT);
         });
 }
 

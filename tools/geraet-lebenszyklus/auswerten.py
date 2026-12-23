@@ -25,7 +25,8 @@ def hole(z, phase):
     """(Ergebnisdatei vom Stick, Kernprotokoll der Startpartition) – leer, wenn nicht da."""
     out = []
     for name, quelle, stick in ((f"ergebnis-{phase}.txt", f"::/ultar-pruef/ergebnis-{phase}.txt", "ULTAR-PRUEF"),
-                                (f"kernlog-{phase}.txt", "::/ultar/kernlog.txt", False)):
+                                (f"kernlog-{phase}.txt", "::/ultar/kernlog.txt",
+                                 "ULTAR-INSTALL" if phase in ("installieren", "reparieren") else False)):
         ziel = os.path.join(g.ABLAGE, name)
         try:
             g.fat(z, "mcopy", "-n", "-o", quelle, ziel, stick=stick)

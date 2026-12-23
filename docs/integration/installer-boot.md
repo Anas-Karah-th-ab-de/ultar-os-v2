@@ -92,7 +92,7 @@ before; a spec that is refused or a failed installation (nothing is written befo
 and the graphical installer opens.
 
 **When it does not install** (since 2026-12-23): the same lines as on the console – spec found, TPM, every disk with its
-partition names, the steps, the reason – go into `ultar-fern.log` beside the spec, and step 1 shows the reason
+partition names, the steps, the reason – go at once into `ultar-fern.log` beside the spec, and step 1 shows the reason
 (`installer.remote.*`, ar/en/de). The kernel writes a file of `ULTAR-INSTALL` only at its own length, so
 `fern-stick.sh put` and `tools/geraet-lebenszyklus/vorbereiten.py` put 4 KiB of spaces there first; without that file
 there is no log. Each start of the medium adds its lines: a medium started twice is refused the second time (its
@@ -103,7 +103,9 @@ password line is blackened), and only the first start's lines tell why. Never a 
 **Leaving the installer**: the medium's session holds nothing but the installer, so "Cancel installation" restarts the
 machine (`init.power`), closing the window asks the same question, and Ctrl+Alt+Del restarts in order from PID 1
 (`ultar-init` `cad.rs`, only in the profile `installer`; also while the disk is being written – the target is then
-incomplete, as after a power cut). Before, Cancel left an empty screen and only the power switch helped (G1, 2026-12-23).
+incomplete, as after a power cut); when the service manager itself no longer answers, the machine restarts after 60 s
+anyway. An installer that ends by a fault (its own, the compositor gone, the restart refused) is started again
+(`restart = "on-failure"`); after a crash loop Ctrl+Alt+Del is left. Before, Cancel left an empty screen and only the power switch helped (G1, 2026-12-23).
 
 Guard against the wrong disk: the remote installation needs `require = <partition name>` – the target must hold a
 partition of that name now; `disk = *` with `erase = *` picks the one offered disk that holds it (none or several:
@@ -460,7 +462,8 @@ PHASE` run on the machine under Ubuntu as root, in the fixed order of twelve pha
 run unless the target has exactly the approved serial number, is a fixed NVMe disk with only Ultar partitions, nothing
 of it is mounted, the running system lies on the Ubuntu disk alone and that disk's partition table is unchanged; the
 Ubuntu disk is never opened for writing. Ultar starts by `BootNext` only, `BootOrder` stays; every start ends after a
-limit by itself (`ferntest`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
+limit by itself (`ferntest`) – since 2026-12-23 also the installing and repairing stick (20 min; its own start kernel is
+the laboratory's, the kernel log goes to `ultar/kernlog.txt` on `ULTAR-INSTALL`). The first phase installs from scratch. **Rollback numbers** (`boot-ab.md`, "Laboratory
 kernels and the floor"): the package must have at least the machine's floor, which Linux cannot read (firmware variable)
 and which is therefore a mandatory argument; the run raises it for good by one. The dry run replaces disks by
 image files, the TPM by swtpm and `efibootmgr` by a log line, and installs with `ultar-install-headless`; `lsblk`,

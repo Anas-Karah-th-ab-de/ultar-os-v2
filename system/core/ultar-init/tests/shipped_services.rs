@@ -616,3 +616,17 @@ fn every_shipped_service_says_whether_it_has_the_network() {
         }
     }
 }
+
+/// The installation medium's session has no program but the installer: ended by a fault it starts again,
+/// otherwise the screen stays empty (device G1, 2026-12-23).
+#[test]
+fn the_installers_session_does_not_end_in_an_empty_screen() {
+    use ultar_init::spec::Restart;
+    for name in ["installer", "compositor", "seat", "devd", "bus"] {
+        let (path, _, spec) = shipped()
+            .into_iter()
+            .find(|(_, _, s)| s.name == name)
+            .expect("shipped");
+        assert_ne!(spec.life.restart, Restart::Never, "{path:?}");
+    }
+}
