@@ -226,7 +226,7 @@ fn an_item_offers_send_to_while_there_is_somewhere_to_send() {
         (phone(vec![Capability::Files], false), false),
         (phone(Vec::new(), true), false),
     ] {
-        h.shell.d.mesh.state = Some(state);
+        h.shell.d.svc.mesh.state = Some(state);
         assert_eq!(offered(&mut h), wanted);
     }
 }

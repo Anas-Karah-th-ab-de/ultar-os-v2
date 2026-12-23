@@ -74,7 +74,7 @@ pub(super) fn menu(s: &Shell, it: DeskItem) -> Menu {
 /// nowhere to send to there is no entry).
 fn somewhere_to_send(s: &Shell) -> bool {
     let drive = s.d.svc.drives.as_ref().is_some_and(|d| !d.is_empty());
-    let mesh = s.d.mesh.state.as_ref().filter(|m| m.enabled);
+    let mesh = s.d.svc.mesh.state.as_ref().filter(|m| m.enabled);
     drive
         || mesh.is_some_and(|m| {
             m.peers
