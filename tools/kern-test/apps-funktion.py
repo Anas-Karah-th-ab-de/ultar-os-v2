@@ -520,6 +520,7 @@ WITHOUT = {"disks": ["No drive service"], "camera": ["No camera"], "remote": ["N
 def without(m, app):
     if app == "store":
         m.must("setze region.language en")
+        m.pump(2)  # the launcher hears of the change a moment later
     m.start(app)
     m.says("ohne-" + app, WITHOUT[app], 20)
     if app == "store":
