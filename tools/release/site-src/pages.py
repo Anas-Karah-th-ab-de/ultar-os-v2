@@ -1753,6 +1753,19 @@ page("download/server", "download", L("تنزيل Ultar Server", "Download Ultar
 page("download/phone", "download", L("تنزيل إصدار الهاتف", "Download the phone release", "Handy-Ausgabe herunterladen"),
      lead=L("إصدار تجريبي لمن يريد التجربة على جهاز اختبار.", "An experimental release for anyone who wants to try it on a test device.", "Eine experimentelle Ausgabe zum Ausprobieren auf einem Testgerät."),
      blocks=[
+    # The APK is a file in downloads/ on the VPS (kept by deploy-web.sh), not part of a signed Ultar delivery.
+    ("sec", {"id": "android", "h": L("Ultar كتطبيق لأندرويد", "Ultar as an app for Android", "Ultar als App für Android"), "body": [
+        ("p", L("يعمل Ultar كتطبيق على هاتفك بنظام أندرويد دون تثبيت نظام جديد.", "Ultar runs as an app on your Android phone, without installing a new system.", "Ultar läuft als App auf Ihrem Android-Handy, ohne ein neues System zu installieren.")),
+        ("btns", [(L("تنزيل ملف APK", "Download APK", "APK herunterladen"), "/downloads/ultar-android-0.2.0-test.apk", "primary")]),
+        ("p", L("نسخة اختبار 0.2.0 · أندرويد 11 أو أحدث · ARM بمعمارية 64 بت · 10.2 ميغابايت", "Test version 0.2.0 · Android 11 or newer · 64-bit ARM · 10.2 MB", "Testversion 0.2.0 · Android 11 oder neuer · 64-Bit-ARM · 10,2 MB")),
+        ("steps", [
+            {"h": L("نزّل ملف APK على الهاتف وافتحه", "Download the APK on your phone and open it", "APK auf dem Handy herunterladen und öffnen")},
+            {"h": L("اسمح لمتصفحك مرة واحدة بتثبيت التطبيقات", "Allow your browser once to install apps", "Dem Browser einmalig erlauben, Apps zu installieren")},
+            {"h": L("افتح Ultar واختر من «التولّي» ما الذي يتحكم به", "Open Ultar and choose under “Takeover” what it may control", "Ultar öffnen und unter „Übernahme“ freigeben, was es steuern soll"),
+             "p": L("يمكنك التراجع عن كل خطوة.", "You can undo every step.", "Jeder Schritt lässt sich zurücknehmen.")}]),
+        ("note", L("نسخة اختبار: ليست مخصصة للمكالمات المهمة ولا كحماية وحيدة للرسائل السرية. نزّلها من هذه الصفحة فقط.", "Test version: not meant for important calls or as the only protection for confidential messages. Download it only from this page.", "Testversion: nicht für wichtige Anrufe und nicht als einziger Schutz für vertrauliche Nachrichten gedacht. Nur von dieser Seite laden.")),
+        ("p", "SHA\u2011256:"),
+        ("code", "21927320b49db3fd47552b8e0f44f3e3a37713db5697881c06f24d6dcd004658")]}),
     ("sec", {"body": [("rel", "phone"),
         ("note", L("حزمة Galaxy A30 لم تُجرَّب بعد على هاتف حقيقي. اكتبها فقط على هاتف اختبار وبعد نسخة احتياطية كاملة.", "The Galaxy A30 package has not been started on a real phone yet. Write it only to a test phone and after a full backup.", "Das Galaxy-A30-Paket lief noch auf keinem echten Handy. Nur auf ein Testhandy und nach einer Vollsicherung schreiben."))]}),
     ("sec", {"alt": True, "body": [("btns", [(L("دليل الهاتف", "Phone guide", "Anleitung Handy"), "/install/phone/", "primary"), (L("Ultar للهاتف", "Ultar Phone", "Ultar Handy"), "/phone/", "")])]}),
