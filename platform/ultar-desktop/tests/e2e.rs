@@ -364,7 +364,8 @@ fn late_settings(bus: &std::path::Path, stop: &AtomicBool, asked: &AtomicBool) {
             let _ = request.reply(&AccessibilityReply { values });
             asked.store(true, Ordering::SeqCst);
         } else if request.decode::<Get>().is_ok() {
-            let _ = request.reply(&GetReply { value: None });
+            let value = Some(SettingValue::Flag(false));
+            let _ = request.reply(&GetReply { value });
         }
     }
 }
@@ -376,7 +377,6 @@ fn high_contrast_of_a_late_settings_service_reaches_the_lock_screen() {
     let lock_stop = Arc::new(AtomicBool::new(false));
     let lock = spawn_lock(&w, lock_stop.clone());
     w.until("lock client", lock_client);
-    w.pump(300);
     let asked = Arc::new(AtomicBool::new(false));
     let (bus, stop, seen) = (w.bus.clone(), w.stop.clone(), asked.clone());
     std::thread::spawn(move || late_settings(&bus, &stop, &seen));

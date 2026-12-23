@@ -36,5 +36,6 @@ done
 n=$(grep -ac "gehaltene Platte wird mit EBUSY abgelehnt" "$LOG")
 [ "$n" -ge 2 ] && echo "ok    held disks refused ($n: boot disk, mounted FAT)" || { echo "FAIL  held disks refused ($n of 2)"; fail=1; }
 grep -aqiE "kernel panic|PANIK|AUSNAHME" "$LOG" && { echo "FAIL  kernel stop"; fail=1; }
-if grep -aqE "\[iommu\].*(fehler|fault)" "$LOG"; then echo "FAIL  DMA fault"; grep -aE "\[iommu\].*(fehler|fault)" "$LOG" | head -5; fail=1; fi
+if grep -aqE "\[iommu\] fault [0-9]+: device|dma gestoppt" "$LOG"; then echo "FAIL  DMA fault"; grep -aE "\[iommu\] fault [0-9]+:|dma gestoppt" "$LOG" | head -5; fail=1; fi
+grep -aq "^dma-schutz: an" "$LOG" && grep -aq "^dma-fehler: 0 " "$LOG" && echo "ok    no DMA fault behind VT-d" || { echo "FAIL  VT-d was not on or counted a fault"; fail=1; }
 if [ "$fail" = 0 ]; then echo "TREIBER-ABBAU: ALLES OK"; else grep -a "FEHLER" "$LOG" | head -20; echo "TREIBER-ABBAU: FEHLER"; exit 1; fi

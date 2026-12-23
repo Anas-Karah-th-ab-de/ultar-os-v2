@@ -7,8 +7,8 @@
 # DMA faults), and seven kills and restarts in a row (memory, vectors, handles as before). After each: the
 # device bound again and used, a second driver process untouched, no kernel stop.
 # Unsteady with `alle`: e1000e / dma-weg (1 of 7 runs without network after the restart, cause open).
-# Known red with `alle`: RTL8139 / dma-weg - the card reports its frames as sent although it could not read them, the
-# driver has nothing to notice (docs/integration/treiber-sicherheit.md).
+# RTL8139 / dma-weg: the card reports its frames as sent although it could not read them, the driver has nothing to
+# notice - the kernel ends it when the faults go on (svcdev/pci/sturm.rs, docs/integration/treiber-sicherheit.md).
 # Not here: the cap of a crash loop (ultar-init: cargo test -p ultar-init), virtio-gpu (no wait on its handle;
 # anzeige-treiber.sh), AC'97 (ton-treiber.sh), E610, BE200, NPU (no QEMU model).
 #   treiber-recovery.sh [<class> ... | alle]   (without: the seven classes of the CI, under 6 minutes)

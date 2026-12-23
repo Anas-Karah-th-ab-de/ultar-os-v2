@@ -100,6 +100,8 @@
 #       SIGKILL and restart, with one processor and with two; without VT-d the kernel driver keeps the disk,
 #   5o8b. recovery of every driver class that runs as a process (treiber-recovery.sh, TREIBER-RECOVERY: ALLES OK): one
 #       fault injector in a test kernel - killed, hanging, garbage in the DMA buffers, DMA faults, crash loop, leaks,
+#   5o8c. kernel drivers unbound and bound again 40 times: disks, sound, network, virtio-gpu (treiber-abbau.sh,
+#       TREIBER-ABBAU: ALLES OK): quiet, healthy, no memory left behind, no DMA fault; a disk in use is refused,
 #   5o9. the boot disk driven by a process (start-platte.sh, START-PLATTE: ALLES OK): a second kernel image built
 #       with KERN_FEATURES=startplatte carries ultar-blocktreiber; the system starts from virtio-blk, NVMe and
 #       AHCI behind VT-d through the block bridge, the driver is killed while a program writes and the process
@@ -471,6 +473,8 @@ elif IMG=out/ultar-kern-esp.img bash tools/kern-test/treiber-recovery.sh > "${TM
 else
   echo "FAIL  TREIBER-RECOVERY"; grep -aE "^FAIL|FEHLER" "${TMPDIR:-/tmp}/treiber-recovery.txt" | head -40 || true; gate_failed
 fi
+# Drivers of the kernel taken off their devices and given back 40 times through sysfs (treiber-abbau.sh, OFFEN-PLAN 3.20).
+if bash tools/kern-test/treiber-abbau.sh > "${TMPDIR:-/tmp}/treiber-abbau.txt" 2>&1; then echo "ok    $(tail -1 "${TMPDIR:-/tmp}/treiber-abbau.txt")"; else echo "FAIL  TREIBER-ABBAU"; tail -30 "${TMPDIR:-/tmp}/treiber-abbau.txt"; gate_failed; fi
 # The boot disk driven by a process: the kernel image of this gate is a second one (feature startplatte, the
 # block driver inside the image); the script builds it under its own name, the image of the other gates stays
 # as it is (tools/kern-test/start-platte.sh).
