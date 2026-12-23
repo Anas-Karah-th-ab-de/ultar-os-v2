@@ -30,8 +30,12 @@ unicode-bidi = "0.3"
 unicode-linebreak = "0.1"
 # PNG pictures of a document (also used by ultar-office; already in the lock file).
 png = "0.17"
+# JPEG pictures of a document (the JPEG decoder of the other apps, pure Rust; already in the lock file).
+zune-jpeg = "0.5"
 # Compressed streams of the PDF export (the deflate of the zip crate; already in the lock).
 miniz_oxide = "0.9"
 
 [dev-dependencies]
+# makes the photo of the picture test (already in the lock file)
+jpeg-encoder = "0.6"
 ultar-ui = { path = "../../platform/ultar-ui" }

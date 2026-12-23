@@ -184,8 +184,8 @@ Form `files://<bereich>/<pfad>#b<block>`; `b<block>` ist die Nummer des Blocks a
 - Die Schriftbytes liegen doppelt im Programm (`include_bytes!` in `export.rs`), weil
   `FontId::bytes()` nicht öffentlich ist.
 - Keine Kopf- und Fußzeilen, keine Links, keine Lesezeichen.
-- JPEG wird in die PDF eingebettet, auf dem Bildschirm aber nur als Rahmen gezeigt (kein JPEG-Decoder in der
-  Abhängigkeitsliste; an 4eee87dd ungeprüft).
+- Bilder auf dem Bildschirm: PNG und JPEG (seit 23.12.2026; breitere als 2400 Punkte verkleinert, die Datei behält sie
+  ganz). Andere Formate (GIF, WMF) erscheinen als Rahmen mit ihrem Namen und bleiben in der Datei.
 - Die Pfeiltasten folgen der Richtung des Absatzes, nicht jedem Lauf einer gemischten Zeile
   (kein "visuelles" Wandern über Richtungswechsel innerhalb einer Zeile).
 - ODT wird nicht gelesen.
