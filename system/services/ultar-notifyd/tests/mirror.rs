@@ -234,6 +234,14 @@ fn locked_screen_hides_it_again(
 ) {
     let lock = world.client("system.lock");
     lock.publish(&LockStatus { locked: true }).unwrap();
+    // the lock's state and the notes come over two connections, the first note may overtake it
+    // (seen on a busy computer): the checks begin once a note without a secret comes locked
+    assert!(wait_until(WAIT, || {
+        let probe = remote(false, "Samer", "probe");
+        from_mesh.publish(&probe).unwrap();
+        let next = posted.recv_timeout(Duration::from_millis(300));
+        next.is_ok_and(|p| p.post.title.key == "desk.note.mirror.locked")
+    }));
     let mut seen = None;
     wait_until(WAIT, || {
         from_mesh
