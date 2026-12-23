@@ -292,6 +292,9 @@ pub struct Mock {
     pub n_ctx: u32,
     /// So lange braucht ein Wort (`mock:slow`: 100 ms – Abbruch und Absturz mitten in der Antwort)
     pub word_time: std::time::Duration,
+    /// So lange braucht das Einlesen eines Prompt-Worts (`mock:read`: 100 ms); davor fragt es wie die
+    /// echten Rechenkerne mit einem leeren Stück, ob noch jemand wartet (OFFEN-PLAN 7.35 c)
+    pub read_time: std::time::Duration,
 }
 
 impl Session for Mock {
@@ -372,6 +375,15 @@ impl Session for Mock {
             prompt_tokens: prompt.split_whitespace().count() as u32,
             ..Default::default()
         };
+        for _ in 0..st.prompt_tokens {
+            if !self.read_time.is_zero() {
+                if !sink("") {
+                    st.finish = "cancelled".into();
+                    return Ok(st);
+                }
+                std::thread::sleep(self.read_time);
+            }
+        }
         st.finish = "length".into();
         for (i, ch) in text.split_inclusive(' ').enumerate() {
             if i as u32 >= p.max_tokens {
@@ -482,6 +494,7 @@ mod tests {
         let mut m = Mock {
             n_ctx: 512,
             word_time: std::time::Duration::ZERO,
+            read_time: std::time::Duration::ZERO,
         };
         let pr = m
             .chat_prompt(
