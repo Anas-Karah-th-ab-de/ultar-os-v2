@@ -288,12 +288,13 @@ def files(m):
     m.wait("not in the trash", lambda: ls(m, doc + "/projekt") == [])
     m.key("ctrl+z")
     m.wait("not taken back", lambda: ls(m, doc + "/projekt") == ["kopie.txt"])
-    # search from the folder above
+    # search in the folder above: the note is found by what is written in it, the folder is not
     m.key("alt+up")
     m.pump(1)
     m.key("ctrl+f")
-    m.type("kopie")
-    m.says("files-suche", ["kopie.txt"])
+    m.type("4711")
+    text = m.says("files-suche", ["notiz.txt"])
+    m.wait(f"the search shows everything (read: {text[:200]})", lambda: "projekt" not in m.read("files-suche"), 5)
     return "folder made, renamed, copied, renamed, trashed, taken back, searched"
 
 
