@@ -1,6 +1,6 @@
 # virtio-gpu – the kernel's display driver for virtual machines
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/virtio-gpu.sh`, 2026-12-04; QEMU is the only host it ran on)
+Status: 2026-12-23 (unbinding: QEMU, `treiber-abbau.sh`) / 2026-12-05 · checked against `main` 4eee87dd · Evidence: QEMU (`tools/kern-test/virtio-gpu.sh`, 2026-12-04; QEMU is the only host it ran on)
 
 ## Purpose
 
