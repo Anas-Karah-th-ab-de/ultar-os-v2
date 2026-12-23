@@ -20,6 +20,17 @@ fn own_sources_back(list: &str) -> String {
     )
 }
 
+/// The probe's `.deb` through the inbox; its dependency only the sources have.
+fn from_inbox(apt: &Apt, inbox: &Path) -> Result<(), String> {
+    std::fs::create_dir_all(inbox)
+        .and_then(|()| std::fs::copy("/data/foreign/probe-datei.deb", inbox.join("package.deb")))
+        .map_err(|e| e.to_string())?;
+    let target = format!("{INBOX_IN_CELL}/package.deb");
+    apt.with_sources(&install_args(&target), false, &|_: u8| {})
+        .map(|_| ())
+        .map_err(|e| format!("{e:?}"))
+}
+
 /// The area's sources behind the barrier "internet only" (`src/sources.rs`): the list, a package by
 /// its name with a dependency, a `.deb` in the inbox whose dependency only the sources have, an
 /// update of the area – from the archive at `base` (a public address of the emulated network,
@@ -63,14 +74,7 @@ pub fn source_checks(helper: &Path, area: &Path, base: &str, report: &mut Report
         other => Err(format!("{other:?}")),
     };
     report.line("sources-unknown-package-refused", unknown);
-    let deb = std::fs::create_dir_all(&inbox)
-        .and_then(|()| std::fs::copy("/data/foreign/probe-datei.deb", inbox.join("package.deb")))
-        .map_err(|e| e.to_string())
-        .and_then(|_| {
-            let target = format!("{INBOX_IN_CELL}/package.deb");
-            apt.with_sources(&install_args(&target), false, &quiet)
-                .map_err(failed)
-        })
+    let deb = from_inbox(&apt, &inbox)
         .and_then(|_| version("probe-datei", Some("1.0")))
         .and_then(|()| version("probe-mehr", Some("1.0")));
     report.line("sources-dependency-of-a-file", deb);
