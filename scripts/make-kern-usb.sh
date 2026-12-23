@@ -28,7 +28,7 @@ Ultar-Kern – Selbsttest auf echter Hardware (KM Code Craft)
    Lenovo ThinkPad: beim Start F1 > Security > Secure Boot > Disabled.
 3. Neu starten und vom Stick starten. ThinkPad: beim Start F12 > USB-Stick wählen.
 4. Der Selbsttest läuft von selbst (ca. 10–30 s). Nichts wird auf der Festplatte geändert.
-   Am Ende steht "Protokoll geschrieben". Mit dem Befehl  aus  ausschalten (oder Netzschalter).
+   Am Ende steht "Protokoll geschrieben". Mit der Taste  2  ausschalten (oder Netzschalter).
 5. Windows starten, den Stick einstecken und die Datei  ultar-kern\selbsttest.txt  schicken.
 
 Optional: eine leere Datei  ultar-kern\auto-aus  anlegen – dann schaltet der Rechner nach dem Test

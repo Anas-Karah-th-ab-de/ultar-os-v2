@@ -166,6 +166,8 @@ impl AudioService {
         let app = app_of_caller(request.caller()).map(str::to_owned);
         // only an app whose socket records with the person's word (bus policy app.<id>.mic)
         let app = app.filter(|a| self.sound.as_ref().is_some_and(|s| s.has_app_mic(a)));
+        // with the master switch off no answer of the person would help: nobody is asked
+        let app = app.filter(|_| self.sound.as_ref().is_some_and(|s| s.mic_on));
         let Some(app) = app else {
             let _ = request.reply(&MicAllowed { allowed: false });
             return;

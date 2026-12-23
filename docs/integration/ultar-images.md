@@ -1,6 +1,6 @@
 # ultar-images – the picture viewer (app id `images`)
 
-Status: 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
+Status: 2026-12-23 (animations, pinch; branch `offen/prod-apps2`, Linux) / 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: Linux (2026-12-10: 24 unit and window tests green, text recognition with a stand-in)
 
 ## Purpose
 
@@ -32,8 +32,10 @@ buttons in thumb reach (before: four buttons in one bar, the German words were c
 
 ## Behaviour and limits
 
-- Opens the picture Files hands over (`files://<area>/<path>`, `ULTAR_OPEN_URI`): PNG, JPEG, GIF (the
-  first picture of an animation), WebP, BMP, ICO.
+- Opens the picture Files hands over (`files://<area>/<path>`, `ULTAR_OPEN_URI`): PNG, JPEG, GIF, WebP, BMP, ICO.
+- Animations (GIF, WebP, APNG) play as often as the file says (`decode::film`; at most 128 MiB of pictures and 2000 of
+  them, else the first picture stands); with "less motion" (`accessibility.reduce_motion`) they stand still.
+- Touch: one finger moves the picture, two pinch it; the point between the fingers stays between them.
 - Steps through the other pictures of the same folder (sorted without regard to case; hidden files
   and links are not offered): buttons, Left/Right, Page Up/Down.
 - Zoom: fitted (never larger than its own pixels), steps from 5 % to 800 %, 100 %; `+`, `-`, `0`, `1`,
@@ -62,8 +64,7 @@ bar copies everything, or everything as a table (`ReadOutcome::plain()` / `table
 
 ### Not there
 
-Animations, SVG, TIFF, HEIC/AVIF, EXIF orientation, printing, "set as background", editing (crop,
-turn the file), a slide show, pinch zoom on touch.
+SVG, TIFF, HEIC/AVIF, printing, "set as background", editing (crop, turn the file), a slide show.
 
 ## Verification
 
@@ -78,6 +79,10 @@ Pictures: `ULTAR_IMAGES_SHOTS=<dir>`.
 - Not run: against the real `ultar-ocrd` and its models (the tests answer with a stand-in); the image
   build with the app; the app on the Ultar kernel or a device; the start from Files through the real
   launcher.
+
+- 2026-12-23 (branch `offen/prod-apps2`, Linux, server1): `tests/window.rs`
+  `an_animation_plays_and_stands_still_when_asked_to`, `two_fingers_zoom_around_the_point_between_them_and_one_moves`,
+  `decode.rs` (limits, damaged files). Not on a touch screen.
 
 ## Open
 

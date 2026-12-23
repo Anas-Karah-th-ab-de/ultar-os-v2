@@ -9013,6 +9013,7 @@ dependencies = [
  "serde_json",
  "ultar-bus",
  "ultar-catalog",
+ "ultar-hal-linux",
  "ultar-i18n",
  "ultar-launcher",
  "ultar-service",
@@ -9439,6 +9440,7 @@ dependencies = [
 name = "ultar-doc"
 version = "0.9.10"
 dependencies = [
+ "jpeg-encoder",
  "miniz_oxide 0.9.1",
  "png 0.17.16",
  "ultar-bus",
@@ -9448,6 +9450,8 @@ dependencies = [
  "ultar-surface",
  "ultar-ui",
  "unicode-bidi",
+ "unicode-linebreak",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -10118,6 +10122,8 @@ dependencies = [
 name = "ultar-pdf"
 version = "0.9.10"
 dependencies = [
+ "serde",
+ "serde_json",
  "ultar-bus",
  "ultar-i18n",
  "ultar-office",
@@ -10142,6 +10148,7 @@ dependencies = [
 name = "ultar-pick"
 version = "0.9.10"
 dependencies = [
+ "rustix 1.1.6",
  "ultar-bus",
 ]
 
@@ -10174,6 +10181,7 @@ name = "ultar-playback"
 version = "0.9.10"
 dependencies = [
  "jpeg-encoder",
+ "miniz_oxide 0.9.1",
  "mp4",
  "openh264",
  "opus-decoder",
@@ -10568,6 +10576,7 @@ dependencies = [
  "ultar-brand",
  "ultar-i18n",
  "unicode-bidi",
+ "unicode-linebreak",
 ]
 
 [[package]]

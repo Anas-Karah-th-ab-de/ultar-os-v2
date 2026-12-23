@@ -10,5 +10,5 @@ IMG="${IMG:-out/ultar-kern-esp.img}" MINUTEN="${MINUTEN:-30}"
 LOG="${DAUERLAST_LOG:-out/dauerlast.log}"; mkdir -p "$(dirname "$LOG")"
 SMP="${SMP:-4}" MEM="${MEM:-1024}" WAIT=$((MINUTEN * 60 + 240)) timeout $((MINUTEN * 60 + 420)) \
   python3 tools/kern-test/qtest.py "$IMG" "/bin/dauerlast $MINUTEN ${SCHRITT:-60}" > "$LOG" 2>&1 || true
-grep -aE "^(DAUERLAST|ok |FEHLER)" "$LOG" | tr -d '\r'
+grep -aE "^(DAUERLAST|KERN|ok |FEHLER|\[mem\])" "$LOG" | tr -d '\r'
 grep -aq "^DAUERLAST: ALLES OK" "$LOG" && ! grep -aqiE "kernel panic|PANIK" "$LOG" || { echo "FAIL  DAUERLAST (log: $LOG)"; exit 1; }

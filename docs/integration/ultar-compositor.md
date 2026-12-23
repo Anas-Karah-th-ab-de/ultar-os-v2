@@ -1,6 +1,6 @@
 # ultar-compositor – the compositor (crates, wiring, protocol additions)
 
-Status: 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (the desktop session of the Beelink runs on it, `docs/STAND.md`); QEMU (`tools/kern-test/compositor-qemu.py`, desktop session and UI regress steps of `ci.sh`); Linux (crate tests)
+Status: 2026-12-23 (the picker's frame, branch `offen/prod-datei`, Linux tests) · 2026-12-05 · checked against `main` 4eee87dd · Evidence: device (the desktop session of the Beelink runs on it, `docs/STAND.md`); QEMU (`tools/kern-test/compositor-qemu.py`, desktop session and UI regress steps of `ci.sh`); Linux (crate tests)
 
 ## Purpose
 
@@ -127,6 +127,18 @@ bar (`Window::client_header`, `decorated()` false) and sends a configure for the
 Refused (`Permission`) without the right and for system dialogs. Move/resize/snap, Alt+F4 and the
 "not responding" handling stay with the compositor. Tests: `tests/call_screen.rs`.
 
+### The system's choice of a file (`Request::PickerFrame`, OFFEN-PLAN 9.2b)
+
+Request `PickerFrame { surface, ticket }` (opcode 69; ticket at most 32 bytes): the toplevel lets the person choose a
+file for another app. The launcher's file `app-pickers.toml` beside the app rights file (`src/app_pickers.rs`, trusted
+like that file) names per ticket the uid of Files and of the asking app; for any other client, an unknown ticket or one
+used already nothing happens. `state/picker.rs`: the window gets the security frame and header (`Window::framed`), not
+the scrim of a system dialog; it takes the focus when the person works with the asking app (or nothing) – also when it
+names the ticket after its first picture –, comes to the front with that app's windows, cannot be minimised, and holds
+those windows back (`picker_over`: no keys, no pointer, a press raises both). It is an ordinary window of the stack:
+other apps go over it and work on. Phone mode: held back, no frame (windows have no title bar there).
+Design in [file-picker.md](file-picker.md), tests `tests/picker_frame.rs`.
+
 ### A panel hidden in place (`bar.autohide`)
 
 Request `SetPanelHidden { surface, hidden }` (opcode 63; body: surface `u32`, a strict bool) with
@@ -241,7 +253,7 @@ shows only 3 132 pixels of the lower one) and prints how their frames arrived:
 ## Open
 
 - see OFFEN-PLAN 4.5a – measure the GPU copy for the compositor.
-- see OFFEN-PLAN 9.2b – a trusted frame for the file choice (no code in the compositor).
+- see OFFEN-PLAN 9.2b – the frame of the file choice in phone mode.
 - see OFFEN-PLAN 7.4 – the call screen against the real call service.
 - see OFFEN-PLAN, section D – phone sheets with a gesture: no swipe gestures in the compositor.
 - see OFFEN-PLAN 4.16.

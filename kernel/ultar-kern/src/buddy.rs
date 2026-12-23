@@ -14,7 +14,7 @@ pub(crate) const MAX_ORDER: usize = 16;
 const DMA_LIMIT: u64 = 1 << 32;
 
 const ST_NONE: u8 = 0;
-const ST_FREE: u8 = 1;
+pub(crate) const ST_FREE: u8 = 1;
 pub(crate) const ST_USED: u8 = 2;
 pub(crate) const ST_HEAP: u8 = 3;
 pub(crate) const ST_SLAB: u8 = 4;
@@ -33,7 +33,7 @@ pub(crate) struct Meta {
 /// Single pages kept ready in front of the buddy lists (taking and returning one page is the
 /// common case and needs no splitting or merging this way).
 pub(crate) const CACHE: usize = 512;
-/// An empty cache is refilled with one block of 2^5 = 32 pages.
+/// An empty cache is refilled with 2^5 = 32 pages: from the smaller free blocks first ([`Buddy::refill`]).
 const REFILL_ORDER: usize = 5;
 
 pub(crate) struct Buddy {
@@ -166,6 +166,46 @@ impl Buddy {
         None
     }
 
+    /// Fills the empty cache with about 32 pages, the smallest free blocks of a zone first; only a zone
+    /// without blocks below 2^5 pages gives a larger one. `false`: no free page at all.
+    ///
+    /// Single pages used to come from a fresh 32-page block every time. One long-lived page among them
+    /// (a page table) kept its block in pieces, the pieces were never used for single pages, and the next
+    /// refill broke the next large block: after 20 s of load 5900 used pages held 700 MB in pieces of at
+    /// most 16 pages, and every kernel stack (33 pages) and file buffer was refused (OFFEN-PLAN K-5).
+    fn refill(&mut self) -> bool {
+        for z in [1, 0] {
+            while self.cached < 1 << REFILL_ORDER {
+                let Some(k) = (0..REFILL_ORDER).find(|&k| self.head[z][k] != 0) else { break };
+                let addr = self.head[z][k];
+                self.unlink(addr, k);
+                self.cache_block(addr, k);
+            }
+            if self.cached > 0 {
+                return true;
+            }
+            if let Some(k) = (REFILL_ORDER..=MAX_ORDER).find(|&k| self.head[z][k] != 0) {
+                let addr = self.head[z][k];
+                self.unlink(addr, k);
+                for k in (REFILL_ORDER..k).rev() {
+                    self.push(addr + (PAGE << k), k);
+                }
+                self.cache_block(addr, REFILL_ORDER);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The pages of a block just unlinked go into the cache, the lowest address on top. They stay
+    /// counted as free.
+    fn cache_block(&mut self, addr: u64, order: usize) {
+        for i in (0..1u64 << order).rev() {
+            self.cache[self.cached] = addr + i * PAGE;
+            self.cached += 1;
+        }
+    }
+
     /// Put the cached pages back into the buddy lists (so that they can merge into larger blocks).
     fn flush_cache(&mut self) {
         while self.cached > 0 {
@@ -182,20 +222,12 @@ impl Buddy {
         if pages == 0 || self.free < pages + keep {
             return None;
         }
-        // one page for a process: from the cache; an empty cache is refilled with a whole block
+        // one page for a process: from the cache
         if pages == 1 && state == ST_USED && !low_first {
-            let addr = if self.cached > 0 {
+            let addr = if self.cached > 0 || self.refill() {
                 self.cached -= 1;
                 self.free -= 1;
                 Some(self.cache[self.cached])
-            } else if let Some(block) = self.take_block(REFILL_ORDER, false) {
-                // `take_block` took all of them off the count; all but the first stay free (cached)
-                for i in 1..1u64 << REFILL_ORDER {
-                    self.cache[self.cached] = block + i * PAGE;
-                    self.cached += 1;
-                }
-                self.free += (1 << REFILL_ORDER) - 1;
-                Some(block)
             } else {
                 None
             };

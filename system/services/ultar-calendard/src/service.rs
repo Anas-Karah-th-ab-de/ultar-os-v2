@@ -3,7 +3,7 @@
 use crate::book::Book;
 use std::path::PathBuf;
 use ultar_bus::messages::calendar::{
-    Add, CalendarOutcome, CalendarReply, Changed, Day, DayReply, Remove, SERVICE,
+    Add, CalendarOutcome, CalendarReply, Changed, Day, DayReply, Edit, Remove, SERVICE,
 };
 use ultar_bus::messages::session::SessionState;
 use ultar_bus::{Call, ErrorCode, IncomingRequest, RawEvent, Topic};
@@ -118,6 +118,15 @@ impl Service for CalendarService {
             m if m == Add::METHOD => match request.decode::<Add>() {
                 Ok(add) => {
                     let outcome = self.change(bus, |b| b.add(add));
+                    let _ = request.reply(&CalendarReply { outcome });
+                }
+                Err(_) => {
+                    let _ = request.fail(ErrorCode::BadPayload);
+                }
+            },
+            m if m == Edit::METHOD => match request.decode::<Edit>() {
+                Ok(edit) => {
+                    let outcome = self.change(bus, |b| b.edit(edit.id, edit.event));
                     let _ = request.reply(&CalendarReply { outcome });
                 }
                 Err(_) => {

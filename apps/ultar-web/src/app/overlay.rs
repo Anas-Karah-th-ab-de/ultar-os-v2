@@ -115,7 +115,7 @@ impl<E: WebEngine> Browser<E> {
             let Some(pending) = self.state.prompts.pop_front() else {
                 return Ok(());
             };
-            if self.asker.start(&pending.host, pending.kind) {
+            if self.outside.asker.start(&pending.host, pending.kind) {
                 self.asking = Some(pending);
             } else {
                 self.engine.answer_permission(pending.request, false)?;
@@ -131,7 +131,7 @@ impl<E: WebEngine> Browser<E> {
         if self.asking.is_none() {
             return Ok(());
         }
-        let Some(answer) = self.asker.poll() else {
+        let Some(answer) = self.outside.asker.poll() else {
             return Ok(());
         };
         let Some(pending) = self.asking.take() else {
@@ -274,8 +274,7 @@ impl<E: WebEngine> Browser<E> {
                 self.notify("web.settings.tor-restart");
             }
             ActionKind::Activated if action.node == d.clear => {
-                self.state.history.clear();
-                self.notify("web.settings.clear");
+                return self.clear_history().map(|()| true);
             }
             ActionKind::Activated if action.node == d.close => {
                 self.close_overlay()?;

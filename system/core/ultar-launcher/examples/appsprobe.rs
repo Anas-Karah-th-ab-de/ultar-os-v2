@@ -79,10 +79,8 @@ fn bus() -> Option<Client> {
     Client::connect(Path::new(&socket), options).ok()
 }
 
-fn main() {
-    say("uid", &format!("{}:{}", ultar_sys::uid(), ultar_sys::gid()));
-    let rights = ultar_sys::ultar_rights().map_or("none".to_owned(), |r| format!("{r:x}"));
-    say("rights", &rights);
+/// Which places of the person and of the system the cell lets it reach.
+fn places() {
     for name in AREAS {
         say(
             &format!("area:{name}"),
@@ -98,27 +96,22 @@ fn main() {
         std::fs::write(file, b"x").is_ok()
     });
     say("writes-system", if system { "yes" } else { "no" });
-    // the cell's own first process may show, nothing of another user or outside the cell
-    let own = format!("Uid:\t{}\t", ultar_sys::uid());
-    let others: Vec<String> = std::fs::read_dir("/proc")
+}
+
+/// The cell's own first process may show, nothing of another user or outside the cell.
+fn processes() {
+    let others: Vec<String> = ultar_sys::procs::not_of(ultar_sys::uid())
         .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| e.file_name().to_str()?.parse::<u32>().ok())
-        .filter(|pid| {
-            let status = std::fs::read_to_string(format!("/proc/{pid}/status"));
-            !status.is_ok_and(|s| s.contains(&own))
-        })
-        .map(|pid| {
-            let name = std::fs::read_to_string(format!("/proc/{pid}/comm"));
-            format!("{pid}={}", name.unwrap_or_default().trim())
-        })
+        .map(|(pid, name)| format!("{pid}={name}"))
         .collect();
     say(
         "other-processes",
         &format!("{} {}", others.len(), others.join(" ")),
     );
-    // the test server on the host (tools/kern-test/apps-funktion.py), by its address
+}
+
+/// The test server on the host (tools/kern-test/apps-funktion.py), by its address.
+fn network() {
     let net = std::env::args()
         .skip_while(|a| a != "--probe-net")
         .nth(1)
@@ -130,6 +123,10 @@ fn main() {
         None => "not-asked".to_owned(),
     };
     say("net", &word);
+}
+
+/// The bus, and one call to each service an app might try.
+fn calls() {
     let bus = bus();
     let b = bus.as_ref();
     say("bus", if b.is_some() { "yes" } else { "no" });
@@ -145,6 +142,16 @@ fn main() {
         key: "ui.language".into(),
     };
     say("call:settings.get", call(b, &get));
+}
+
+fn main() {
+    say("uid", &format!("{}:{}", ultar_sys::uid(), ultar_sys::gid()));
+    let rights = ultar_sys::ultar_rights().map_or("none".to_owned(), |r| format!("{r:x}"));
+    say("rights", &rights);
+    places();
+    processes();
+    network();
+    calls();
     say("ende", "");
     // the host reads the lines while the instance still runs
     std::thread::sleep(Duration::from_secs(600));

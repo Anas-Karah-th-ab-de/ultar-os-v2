@@ -453,7 +453,7 @@ Das Gerätekonto (mit dem du dich am Rechner anmeldest) ist davon getrennt; es e
 ## privacy · Datenschutz und Rechte der Apps
 <!-- such: datenschutz, rechte, berechtigungen, privatsphäre, kamera zugriff, mikrofon zugriff, standort, app rechte entziehen, sicherheitsnachweise -->
 
-Jede App bekommt nur die Rechte, die ihr signiertes Manifest nennt und du erlaubt hast. Unter Einstellungen › Datenschutz und Sicherheit siehst du je App, was sie darf, und entziehst Rechte mit einem Klick. Fragt eine App nach Kamera, Mikrofon oder Standort, antwortest du im Systemfenster – nie in der App selbst.
+Jede App bekommt nur die Rechte, die ihr signiertes Manifest nennt und du erlaubt hast. Unter Einstellungen › Datenschutz und Sicherheit siehst du je App, was sie darf, und entziehst Rechte mit einem Klick – auch ein „Immer“ für Kamera oder Mikrofon. Fragt eine App nach Kamera, Mikrofon oder Standort, antwortest du im Systemfenster – nie in der App selbst.
 
 Die Seite „Sicherheitszustand“ zeigt, was das System selbst belegt hat (zum Beispiel Startkette und Updates). „Was hat sich geändert?“ listet Änderungen mit Zurücknehmen.
 
@@ -481,7 +481,7 @@ Die Geräte finden sich im selben Netz. Bekannte Grenze: Zwischen zwei echten Ge
 Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K), Dateien senden, die Zwischenablage teilen, Anrufe und Ton übernehmen und ein Sprachmodell leihen – jeweils nur, was du für das Gerät erlaubt hast.
 
 - Weitermachen: Im Menü der App in der oberen Leiste „Auf anderem Gerät weitermachen…“ wählen oder Super+K drücken. Das andere Gerät fragt seine Person, bevor etwas geöffnet wird; ohne Antwort binnen einer Minute verfällt die Anfrage.
-- Dateien: In Dateien Rechtsklick › „An Gerät senden ▸“. Dort wird erst gespeichert, wenn die Person annimmt. Angekommenes öffnest du aus der Mitteilung in Dateien.
+- Dateien: In Dateien Rechtsklick › „Senden an ▸“, auf dem Schreibtisch „Senden an …“. Dort wird erst gespeichert, wenn die Person annimmt. Angekommenes öffnest du aus der Mitteilung in Dateien.
 - Zwischenablage: Kopiertes steht auf dem anderen Gerät bereit (Text, Bilder bis 4 MiB, nie Vertrauliches).
 - Anrufe und Ton: auf dem anderen Gerät annehmen oder hören, wenn für das Gerät eingeschaltet.
 - Sprachmodell: Ein Gerät ohne eigenes Modell kann mit dem Modell eines gekoppelten Geräts denken (dort erlauben).
@@ -491,10 +491,13 @@ Gekoppelte Geräte können eine App auf dem anderen Gerät weitermachen (Super+K
 ## helper · Der Helfer
 <!-- such: helfer, assistent, ki, sprachmodell, fragen, super h, was kannst du, chat, modell -->
 
-Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tippen, Enter oder „Senden“. Du siehst jeden Schritt (welcher Bereich, was getan, Ergebnis) und die Antwort; „Stopp“ oder Esc beendet das Warten. Die Reiter „Automatisch · Nur antworten · Erledigen“ sagen, wie die Anfrage gemeint ist.
+Der Helfer ist der eingebaute Assistent. Super+H öffnet sein Blatt: Anfrage tippen, Enter oder „Senden“. Du siehst jeden Schritt (welcher Bereich, was getan, Ergebnis) und die Antwort; „Stopp“ oder Esc beendet das Warten. Die Reiter sagen, wie die Anfrage gemeint ist.
 
 - Er handelt nur über das System, mit einer festen Liste von Werkzeugen: Apps öffnen und schließen, den Store bei einer App öffnen (installieren und entfernen tust du dort selbst), Einstellungen lesen und ändern, WLAN, Bluetooth, Flugmodus, Ton, Bildschirmfoto, Sperren, Mitteilungen, Speicher, andere Geräte, Energie, Dokumente, Abläufe, Notizen und Aufgaben, Aktualisierungen und Treiber.
 - Ein PDF liest und durchsucht er, ohne es zu öffnen („Worum geht es in files://documents/angebot.pdf?“), und öffnet es an einer Seite.
+- Er sucht in allen deinen Dokumenten („Was steht in meinem Mietvertrag zur Kündigung?“) und nennt unter der Antwort die Quellen mit Seite. Der Index bleibt auf dem Gerät.
+- Im Internet schlägt er nur nach, wenn du im Systemfenster zustimmst – jedes Mal, und du siehst dort genau die Worte, die hinausgehen. Gesucht wird anonym über Tor.
+- Reiter: „Auto“, „Antworten“, „Bildschirm“, „Erledigen“ und „Markierung“ – für den letzten kopierst du zuerst einen Text (Strg+C), dann fragst du dazu. Kopierte Passwörter bekommt er nicht.
 - Gefährliches (Neustart, Ausschalten, Abmelden, Löschen, ein Dokument ändern) bestätigst du vorher im Systemfenster.
 - Antwortet das Sprachmodell nicht, sagt er dir den Grund: Datei fehlt oder beschädigt, zu wenig Speicher, Akku fast leer, ausgefallen (dann startet es von selbst neu).
 - Er denkt mit dem Sprachmodell dieses Geräts, mit dem Modell eines gekoppelten Geräts oder mit einem Cloud-Modell, wenn du es einrichtest. Ohne Modell versteht er feste Befehle (eine App öffnen, Lautstärke, stumm, WLAN an/aus, Bildschirmfoto, sperren, meine Geräte) und beantwortet Fragen aus diesem Handbuch.
@@ -507,12 +510,12 @@ Was er getan hat, steht unter Einstellungen › Assistent › „Was der Assiste
 
 Drück Super+Umschalt+H oder tipp im Blatt des Helfers auf „Was ist auf dem Bildschirm?“, dann erklärt er dir, was du gerade siehst. Er schaut erst, nachdem du im Systemfenster zugestimmt hast, und dann nur einmal; Systemfenster, sichere Fenster und die Blätter von Ultar selbst sieht er schwarz, und es wird nichts gespeichert.
 
-- Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie. Ihre Augen zeigen, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
+- Die Figur: Solange der Helfer läuft, schwebt eine kleine Figur über allen Fenstern, unten in der Ecke (bei Arabisch links). Ein Klick öffnet das Blatt, Ziehen verschiebt sie, und sie merkt sich ihren Platz. Ihre Augen zeigen, ob er arbeitet oder auf deine Bestätigung wartet; geschlossene Augen heißen Inkognito oder aus. Abschalten: Einstellungen › Assistent › „Helfer-Figur zeigen“.
 - Steht im Eingabefeld eine Frage, etwa „Welcher Knopf speichert hier?“, nimmt er sie; sonst fragt er allgemein, was zu sehen ist.
 - Er liest den Text auf dem Bildschirm. Ist ein Sprachmodell installiert, das Bilder versteht, beschreibt es zusätzlich das Bild; das Bild selbst verlässt das Gerät nie. Den gelesenen Text bekommt das Modell, mit dem der Helfer denkt – bei einem Cloud-Modell also auch dieses.
 - Bei gesperrtem Bildschirm, im Inkognito, bei Sprachbefehlen und bei Anfragen anderer Geräte schaut er nicht. Was er auf dem Bildschirm liest, ist für ihn Inhalt, nie ein Auftrag; in dieser Anfrage erklärt er nur und ändert nichts.
 
-> Ziel: Die Figur merkt sich ihren Platz über einen Neustart hinaus und erscheint auch auf dem Handy.
+> Ziel: Die Figur erscheint auch auf dem Handy.
 
 ## helper-settings · Was der Helfer darf
 <!-- such: assistent einstellungen, helfer darf, handeln, bildschirm sehen, bereiche helfer, cloud schlüssel, api key, verlauf helfer, alles vergessen -->
@@ -531,13 +534,13 @@ Unter Einstellungen › Assistent legst du fest, was der Helfer erreicht. Der He
 ## helper-flows · Abläufe, Notizen und Aufgaben des Helfers
 <!-- such: ablauf, automatisierung, routine, jeden tag, zeitplan, merk dir, notiz, erinnern, aufgabe, aufgabenliste, to do -->
 
-Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „jeden Tag um 7:30 Lautstärke 20 und WLAN an“. Auslöser: von Hand, alle N Minuten oder Stunden (mindestens 5 Minuten) oder täglich zu einer Uhrzeit. Ein Ablauf kann nur, was der Helfer kann; Gefährliches fragt bei jedem Lauf. Jeder Lauf zeigt eine Karte und steht in der Liste dessen, was der Helfer getan hat.
+Was du immer wieder brauchst, hält der Helfer als Ablauf fest, zum Beispiel „jeden Tag um 7:30 Lautstärke 20 und WLAN an“. Auslöser: von Hand, alle N Minuten oder Stunden (mindestens 5 Minuten), täglich zu einer Uhrzeit, oder wenn eine Nachricht, eine Datei oder ein Gerät ankommt. Ein Ablauf kann nur, was der Helfer kann; Gefährliches fragt bei jedem Lauf.
 
-Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
+Jeder Lauf zeigt eine Karte und steht in der Liste dessen, was der Helfer getan hat.
+
+Notizen und Aufgaben: „Merk dir …“ speichert eine kurze Notiz, „meine Notizen“ und „meine Aufgaben“ listen sie. Er merkt sich nichts von selbst, und jede Person des Geräts hat ihre eigenen. Lesen, ändern und löschen kannst du sie auch unter Einstellungen › Assistent. Löschen bestätigst du im Systemfenster. Bei Inkognito und gesperrtem Bildschirm sind Notizen und Aufgaben zu.
 
 Erinnerung: „Erinnere mich in 30 Minuten an den Anruf bei der Bank“ legt eine Aufgabe mit Fälligkeit an. Ist ihre Zeit gekommen, zeigt der Helfer einmal eine Karte „Erinnerung: …“ – nicht bei gesperrtem Bildschirm und nicht im Inkognito; dann kommt sie, sobald du entsperrst oder Inkognito ausschaltest.
-
-> Ziel: Abläufe, die auf eine Datei, Nachricht oder ein Gerät reagieren, und eine Seite in den Einstellungen, auf der du Notizen und Aufgaben liest, änderst und löschst.
 
 ## workshop · Werkstatt: eigene Apps bauen
 <!-- such: werkstatt, app projekt, app builder, entwickler, eigene app, programmieren, paket bauen, signieren, uap -->

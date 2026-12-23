@@ -1,6 +1,6 @@
 # ultar-launcher – every app as its own user in its own cell
 
-Status: 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
+Status: 2026-12-23 (`ULTAR_ZONE`, languages of packs, operator lines; branch `offen/prod-apps2`, Linux) · 2026-12-23 (`pick_place`, `install_cancel`, picker frame, branch `offen/prod-datei`, Linux tests) · 2026-12-23 (shared file areas, manifest bus lists, branch `offen/prod-apps`: QEMU/KVM `apps-funktion.sh`, Linux tests) · 2026-12-22 (the file broker `src/places/`, branch `offen/ui10-bereiche`, Linux: `tests/places.rs` and unit tests in the cloud container) · 2026-12-21 · checked against branch `offen/fn2-store` (base `main` 93c369e: version before an update and rollback, the last step of an installation, renewed services – Linux, 2026-12-21; revoked keys on the Ultar kernel; the folder of a received file against 1b79a82d, the rest against 66d11fd0) · Evidence: device (Beelink, image `634cfaa4`, 2026-12-05: `tests/jobs.rs` 10 of 10 one after another, 3 of 10 in parallel; `tests/handover.rs` 10 of 16); QEMU (`tools/kern-test/launcher-e2e.sh`, `LAUNCHER: ALLES OK`; `tools/kern-test/apps-e2e.sh`, all 15 system apps, `APPS: ALLES OK`, TCG, 2026-12-10; revoked keys at installation and start, `APPTEST: WIDERRUF OK`, TCG, 2026-12-11); Linux (the Store's changes, `tests/store_confirm.rs`, 2026-12-05)
 
 ## Purpose
 
@@ -173,7 +173,10 @@ a stage 1 that ends without a word is a lost helper, `Setup(117)`).
 App environment (nothing else of the launcher's): `PATH=/usr/bin:/bin`, `HOME=/data`, `TMPDIR=/tmp`,
 `ULTAR_APP_ID`, `ULTAR_APP_DEVICE_ID` (its per-app id from the installation secret, `src/ident.rs`,
 docs/DEVICE-IDENTITY.md §12; left out without a usable secret) and `ULTAR_ACTIVATION_TOKEN` (window role,
-first start only).
+first start only); the person's look (`src/look.rs`): `ULTAR_LANG` (`ar`, `en` or the tag of a language pack),
+`ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE`, `ULTAR_DATE_ORDER`, `ULTAR_ZONE` (`datetime.timezone.name`, e.g.
+`Europe/Berlin`; read by `ultar_i18n::tz::session_offset`; never `TZ`, so a program that must hide its zone still
+does) and `ULTAR_THEME_PACK`. They are those of the moment the app starts.
 
 Platform (detected at start by `--probe`, never assumed; record `launcher.platform`): `ids` (root on Linux,
 `set_id` on Ultar), `cell`, `net`, `groups`, file binds, Ultar rights. A missing `ids|cell|groups|net` refuses
@@ -198,6 +201,13 @@ Store in its cell was refused, because the path does not exist outside.
 that part as a step of its own on `launcher.progress` (percent 100 again) and repeats it every 5 s until it answers
 (`progress.rs` `Report::finishing`), so a follower such as the Store sees that the launcher is still at work (OFFEN-PLAN
 2.6a (2); `tests/free_space.rs`, counter-check: without the step the test fails).
+
+**Cancelled by the person** (`launcher.install_cancel { package }`, `src/cancel.rs`, 2026-12-23, OFFEN-PLAN 2.6a (3)):
+the installation looks at its mark after the check of the package, after the question to an administrator and after the
+unpacking; there nothing has changed yet, what was unpacked is removed, and the waiting `launcher.install` answers
+`ERROR_DECLINED`. Once the program is being moved into place it is too late, and `install` answers that the app is
+installed. Within one pass over the package nothing stops, so the end of a large package's pass is waited for. Callers:
+those who may `install` (`tests/free_space.rs` `a_cancelled_installation_leaves_nothing_…`).
 
 ### The version before an update (`src/previous.rs`, OFFEN-PLAN 2.13)
 
@@ -426,7 +436,8 @@ right:
 - saving: `save_begin` gives a new hidden copy beside a file the person chose for the caller, `save_end` moves it
   onto the file – whole or not at all.
 
-The choice itself is an ordinary Files window (`pick`, answered through `picked`). Contracts, callers and rules:
+The choice itself is a Files window (`pick`, `pick_ticket`, `pick_place`, answered through `picked`) that the
+compositor frames as the system's (`src/picker_frame.rs` writes `app-pickers.toml`). Contracts, callers and rules:
 [file-picker.md](file-picker.md), [ultar-bus.md](ultar-bus.md), [ultar-mesh.md](ultar-mesh.md) ("Files through the
 launcher"). The shared client helper is `platform/ultar-pick`.
 
@@ -711,10 +722,9 @@ Tests in the tree (not run again on 2026-12-05):
 - see OFFEN-PLAN 6.1b and 3.13 – link checks did not run on the device (`symlink()` in `/tmp` gives `EPERM`).
 - see OFFEN-PLAN 6.5a – `tests/jobs.rs` in parallel on the device (3 of 10).
 - see OFFEN-PLAN 2.4 – large packages: peak memory on the device under `memory.max = 64M`; `install_at` in pieces.
-- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app, the launcher's part cannot be cancelled, the broker's 60 s
-  for an answer after a question; store paths and the question untested on the device.
+- see OFFEN-PLAN 2.6a, 2.6b – no cache folder per app; store paths and the question untested on the device.
 - see OFFEN-PLAN 3.2 – light sleep is shipped switched off; what is missing before it is switched on.
-- see OFFEN-PLAN 9.2a–g – `launcher.pick`: run with the real Files window, trusted frame, drives, "replace?".
+- see OFFEN-PLAN 9.2 – `launcher.pick`: Store apps, Ultar Office, the device.
 - see OFFEN-PLAN 6.1c, 6.5b – launcher and mesh together as real services.
 - see OFFEN-PLAN 2.7.
 - see OFFEN-PLAN P3.4 – apps of a key revoked while they run keep running until they end.

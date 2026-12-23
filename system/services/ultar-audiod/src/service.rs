@@ -25,7 +25,10 @@ pub const TICK: Duration = Duration::from_secs(5);
 /// The setting that puts both channels into every speaker.
 const MONO_KEY: &str = "accessibility.mono_audio";
 
-fn mono_of(value: &SettingValue) -> Option<bool> {
+/// The master switch of the Privacy page: off, no app hears the microphone (OFFEN-PLAN 11.12).
+pub const MIC_KEY: &str = "privacy.microphone";
+
+fn flag_of(value: &SettingValue) -> Option<bool> {
     match value {
         SettingValue::Flag(on) => Some(*on),
         _ => None,
@@ -35,6 +38,8 @@ fn mono_of(value: &SettingValue) -> Option<bool> {
 /// The audio service.
 pub struct AudioService {
     mono_known: bool,
+    /// The settings service said whether the microphone is on.
+    mic_known: bool,
     mixer: Mixer,
     state_file: PathBuf,
     last: Option<AudioState>,
@@ -61,6 +66,7 @@ impl AudioService {
         let saved = Saved::load(&state_file);
         Self {
             mono_known: false,
+            mic_known: false,
             mixer: Mixer::new(hal, saved),
             state_file,
             last: None,
@@ -139,6 +145,39 @@ impl AudioService {
         }
         self.sound = Some(sound);
         self
+    }
+
+    /// The master switch `privacy.microphone` as the settings have it (`None`: no flag).
+    fn set_mic_on(&mut self, on: Option<bool>, bus: &Bus<'_, Self>) {
+        let (Some(on), Some(sound)) = (on, self.sound.as_mut()) else {
+            return;
+        };
+        self.mic_known = true;
+        if sound.mic_on != on {
+            sound.set_mic_on(on);
+            bus.log(Record::new(Level::Info, "audiod.mic_switch").flag("on", on));
+        }
+    }
+
+    /// Asks for the switch until the settings service has answered once; later changes come
+    /// as `settings.changed`. Asked on a helper thread: the settings may be starting.
+    fn learn_mic_switch(&mut self, bus: &Bus<'_, Self>) {
+        if self.mic_known || self.sound.is_none() {
+            return;
+        }
+        bus.later(|client: &ultar_bus::Client| {
+            let get = Get {
+                key: MIC_KEY.to_owned(),
+            };
+            let reply = client.call(&get, Duration::from_secs(2)).ok();
+            Box::new(move |s: &mut AudioService, bus: &Bus<'_, AudioService>| {
+                // a change that came meanwhile is newer than this answer
+                if let Some(reply) = reply.filter(|_| !s.mic_known) {
+                    s.set_mic_on(reply.value.as_ref().and_then(flag_of), bus);
+                    s.mic_known = true;
+                }
+            })
+        });
     }
 
     /// An event of the engine thread (runs on the service loop).
@@ -273,6 +312,8 @@ impl Service for AudioService {
             bus.log(Record::new(Level::Info, "audiod.no_device"));
         }
         self.publish(bus);
+        // the switch as stored, before anybody records
+        self.learn_mic_switch(bus);
     }
 
     fn request(&mut self, request: IncomingRequest, bus: &Bus<'_, Self>) {
@@ -338,16 +379,18 @@ impl Service for AudioService {
         vec![Changed::TOPIC]
     }
 
-    fn event(&mut self, event: RawEvent, _bus: &Bus<'_, Self>) {
+    fn event(&mut self, event: RawEvent, bus: &Bus<'_, Self>) {
         if event.topic != Changed::TOPIC {
             return;
         }
         if let Ok(c) = event.decode::<Changed>() {
             if c.key == MONO_KEY {
-                if let (Some(on), Some(s)) = (mono_of(&c.value), self.sound.as_mut()) {
+                if let (Some(on), Some(s)) = (flag_of(&c.value), self.sound.as_mut()) {
                     s.set_mono(on);
                 }
                 self.mono_known = true;
+            } else if c.key == MIC_KEY {
+                self.set_mic_on(flag_of(&c.value), bus);
             }
         }
     }
@@ -374,6 +417,7 @@ impl Service for AudioService {
             }
             // no answer (the launcher is not up yet): asked again at the next tick
         }
+        self.learn_mic_switch(bus);
         if !self.mono_known && self.sound.is_some() {
             // until the settings service answers, mono is off
             let get = Get {
@@ -382,7 +426,7 @@ impl Service for AudioService {
             if let Ok(reply) = bus.call(&get, Duration::from_millis(200)) {
                 self.mono_known = true;
                 if let (Some(on), Some(s)) =
-                    (reply.value.as_ref().and_then(mono_of), self.sound.as_mut())
+                    (reply.value.as_ref().and_then(flag_of), self.sound.as_mut())
                 {
                     s.set_mono(on);
                 }

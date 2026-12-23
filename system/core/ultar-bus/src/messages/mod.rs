@@ -217,6 +217,7 @@ pub mod update;
 pub mod voice;
 pub mod volumes;
 pub mod vpn;
+pub mod web_lookup;
 
 #[cfg(test)]
 mod tests {
@@ -386,6 +387,10 @@ mod tests {
         check_call::<super::mesh_received::Inbox>();
         check_call::<super::mesh_received::SetInbox>();
         check_call::<super::camera::Prepare>();
+    }
+
+    #[test]
+    fn sound_service_contract_names_are_valid() {
         check_topic::<super::media::MediaState>();
         check_topic::<super::media::Command>();
         check_call::<super::media::Update>();

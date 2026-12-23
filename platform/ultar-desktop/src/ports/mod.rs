@@ -12,7 +12,8 @@ pub use bus_services::LockCall;
 use crate::shell::Opening;
 use std::fmt;
 use ultar_bus::messages::auth::{Method, Outcome as AuthOutcome, Secret, UserInfo};
-use ultar_bus::messages::settings::{DisplayDescriptor, SettingValue};
+use ultar_bus::messages::display_service::Projection;
+use ultar_bus::messages::settings::SettingValue;
 
 /// Why a service call did not work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,8 +49,13 @@ pub trait SettingsPort: Send + Sync {
     fn confirm(&self, key: &str) -> Result<(), PortError>;
     /// Takes a pending value back.
     fn revert(&self, key: &str) -> Result<(), PortError>;
-    /// Reports the connected displays; returns their settings ids in the same order.
-    fn set_displays(&self, displays: &[DisplayDescriptor]) -> Result<Vec<String>, PortError>;
+}
+
+/// The display service (`display.*`, docs/integration/system-services.md): it alone tells
+/// the settings which displays are connected and gives the compositor their arrangement.
+pub trait DisplayPort: Send + Sync {
+    /// Super+P: how the displays are used (provisional, "keep?" follows).
+    fn project(&self, how: Projection) -> Result<(), PortError>;
 }
 
 /// The app launcher (`launcher.*`, docs/integration/ultar-launcher.md).

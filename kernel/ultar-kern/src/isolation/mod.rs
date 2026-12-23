@@ -7,6 +7,7 @@
 //! Design and the escape argument: `DESIGN-isolation.md`.
 
 pub mod calls;
+pub mod idmaps;
 pub mod mount;
 pub mod net;
 pub mod path;

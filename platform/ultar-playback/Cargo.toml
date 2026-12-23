@@ -24,6 +24,8 @@ openh264 = { version = "0.9", default-features = false, features = ["source"] }
 # ones, each picture is decoded by zune-jpeg (pure Rust, already the JPEG decoder of the apps).
 ultar-mjpeg = { path = "../../system/core/ultar-mjpeg" }
 zune-jpeg = "0.5"
+# Text tracks of older Matroska files are packed with zlib (pure Rust, already in the lock file).
+miniz_oxide = "0.9"
 # The camera's AVI for the tests (`fixtures`): its pictures encoded as JPEG.
 jpeg-encoder = { version = "0.6", optional = true }
 

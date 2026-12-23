@@ -121,3 +121,32 @@ fn the_open_and_find_buttons_work_without_a_keyboard() {
         "Enter in the field finds the next"
     );
 }
+
+#[test]
+fn a_regular_expression_is_searched_when_ticked_and_a_wrong_one_is_said() {
+    let mut e = with_text("regex", "x1 y22 z");
+    key(&mut e, Key::Char('h'), true);
+    click(&mut e, "editor.find.field");
+    type_text(&mut e, r"([a-z])(\d+)");
+    let none = said_n(&e, "editor.find.count", 0);
+    assert!(shown(&mut e).contains(&none), "taken literally at first");
+    click(&mut e, "editor.find.regex");
+    let two = said_n(&e, "editor.find.count", 2);
+    assert!(shown(&mut e).contains(&two), "{}", shown(&mut e));
+    click(&mut e, "editor.replace.field");
+    type_text(&mut e, "$2$1");
+    click(&mut e, "editor.find.replace_all");
+    assert_eq!(e.doc.buffer.text, "1x 22y z");
+    click(&mut e, "editor.find.field");
+    key(&mut e, Key::End, false);
+    type_text(&mut e, "(");
+    let wrong = said(&e, "editor.find.invalid");
+    assert!(shown(&mut e).contains(&wrong), "{}", shown(&mut e));
+}
+
+#[test]
+fn the_save_as_button_asks_for_a_place_as_its_key_does() {
+    let mut e = with_text("saveas", "text");
+    click(&mut e, "editor.save_as");
+    assert!(e.take_out().contains(&Out::PickSave("t.txt".into())));
+}

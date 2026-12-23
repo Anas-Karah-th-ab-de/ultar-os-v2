@@ -29,9 +29,9 @@ with "Mount" where "Eject" was.
   limit on flash drives (`docs/integration/volumes-format.md`).
 - Design: no gold (nothing here is the one main action), the erase in red, buttons in rows that
   wrap on a phone (the German answers did not fit one line).
-- On the Ultar kernel the kernel mounts drives itself, sticks and cards writable: eject and "Mount" work through the
-  service (`ultar-volumed/src/kernel_drives.rs`, since 2026-12-23) on a kernel that can unmount them (OFFEN-PLAN
-  9.10d); format is refused there.
+- On the Ultar kernel the kernel mounts drives itself, removable ones writable, built-in ones read-only: eject and
+  "Mount" work through the service (`ultar-volumed/src/kernel_drives.rs`, since 2026-12-23) on a kernel that can
+  unmount them (OFFEN-PLAN 9.10d); format is refused there.
 - Every 10 s the window asks the service for the free space again; it is built anew only when
   something changed, and the focused button keeps the focus (before 2026-12-10 the regular look
   took it away, also in the middle of the format question).

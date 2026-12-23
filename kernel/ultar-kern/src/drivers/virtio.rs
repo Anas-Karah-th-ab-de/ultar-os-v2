@@ -227,6 +227,13 @@ pub struct Buf {
 }
 
 impl Queue {
+    /// Gives the ring pages back. Only after the device was reset (it no longer uses the queue) and when the
+    /// queue is not used again: from the `Drop` of the driver's device.
+    pub fn free(&self) {
+        for page in [self.desc, self.avail, self.used] {
+            crate::iommu::dma_free(page, 1);
+        }
+    }
     /// Kette von Puffern einstellen; liefert den Kopf-Index
     pub fn submit(&mut self, bufs: &[Buf]) -> u16 {
         let head = self.free_head;

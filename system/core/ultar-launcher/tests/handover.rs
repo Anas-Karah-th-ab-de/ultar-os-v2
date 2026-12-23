@@ -457,9 +457,11 @@ fn a_file_on_a_drive_is_handed_over_for_reading_only() {
     let mut file = File::from(fds.remove(0));
     assert_eq!(read(&mut file).unwrap(), b"from the stick");
     assert!(file.write_all(b"x").is_err(), "read-only");
-    // no edit, no "save as", and no save into it through a copy beside it
+    // chosen to edit: for reading only too; no "save as", no save through a copy beside it
     let edit = w.pick(Purpose::Edit, "", |t| vec![World::chose(t, &on_stick)]);
-    assert!(refused(edit, ERROR_INVALID));
+    let mut to_edit = File::from(edit.unwrap().1.remove(0));
+    assert_eq!(read(&mut to_edit).unwrap(), b"from the stick");
+    assert!(to_edit.write_all(b"x").is_err(), "read-only");
     let new = w.dir.join("drives/stick/new.txt");
     let save = w.pick(Purpose::Save, "", |t| vec![World::chose(t, &new)]);
     assert!(refused(save, ERROR_INVALID));

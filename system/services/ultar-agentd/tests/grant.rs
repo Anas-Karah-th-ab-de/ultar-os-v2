@@ -8,7 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{Ask, Brain, StepOutcome, ACT_KEY};
-use ultar_bus::messages::llm::{Complete, Completion, LlmState, ModelClass};
+use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::mesh_model::{ModelList, Models};
 use ultar_bus::messages::power::{ActionOutcome, ActionReply, PowerOff};
 use ultar_bus::messages::settings::{Get, GetReply, SettingValue};
@@ -21,9 +21,9 @@ const POLICY: &str = r#"
 identity = "system.agentd"
 register = ["agent"]
 publish = ["agent.state", "agent.reach", "agent.activity", "agent.progress", "agent.card"]
-subscribe = ["llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
+subscribe = ["session.state", "llm.state", "mesh.state", "llmcloud.state", "settings.changed", "lock.state",
              "notify.posted", "volumes.state", "folders.added"]
-call = ["mesh.models", "llm.complete", "sysdialog.authenticate", "power.off", "settings.get"]
+call = ["mesh.models", "llm.complete", "llm.complete_stream", "sysdialog.authenticate", "power.off", "settings.get"]
 
 [[rule]]
 identity = "system.stand_in"
@@ -34,6 +34,10 @@ publish = ["llm.state"]
 identity = "system.shell"
 call = ["agent.ask"]
 subscribe = ["agent.state", "agent.reach"]
+
+[[rule]]
+identity = "system.sessiond"
+publish = ["session.state"]
 "#;
 
 /// A grant that must not let anything run.
@@ -75,7 +79,7 @@ fn serve(world: &World, seen: &Arc<Seen>) {
     });
     let s = seen.clone();
     world.serve("system.stand_in", "llm", move |request| {
-        if request.decode::<Complete>().is_ok() {
+        if ultar_svckit::testkit::completion_asked(&request).is_ok() {
             let mut script = s.script.lock().unwrap();
             let text = if script.is_empty() {
                 String::new()
@@ -98,6 +102,11 @@ fn serve(world: &World, seen: &Arc<Seen>) {
         let outcome = ActionOutcome::Done;
         let _ = request.reply(&ActionReply { outcome });
     });
+    serve_dialog(world, seen);
+}
+
+/// The system dialog: always a yes, its grant as `forge` wants it.
+fn serve_dialog(world: &World, seen: &Arc<Seen>) {
     let s = seen.clone();
     world.serve("system.stand_in", "sysdialog", move |request| {
         let Ok(asked) = request.decode::<Authenticate>() else {
@@ -149,6 +158,7 @@ fn a_confirmation_counts_only_for_the_action_shown_and_only_once() {
     stand_in.publish(&state).unwrap();
     let log = log_sink::LogSink::new(&world.dir);
     let args = ["--log-socket", &log.arg()];
+    world.person_in_front(Some("amal"));
     let _daemon = world.spawn(env!("CARGO_BIN_EXE_ultar-agentd"), "system.agentd", &args);
     let shell = world.client("system.shell");
     let states = shell
@@ -160,6 +170,12 @@ fn a_confirmation_counts_only_for_the_action_shown_and_only_once() {
         }),
         "the helper never thought with its own model"
     );
+    // … and until it knows what the person in front allows, it only looks
+    let reach = shell
+        .subscribe::<ultar_bus::messages::agent::Reach>()
+        .unwrap();
+    let acts = || matches!(reach.try_recv(), Ok(Some(r)) if r.acts);
+    assert!(wait_until(WAIT, acts), "acting is switched on");
     let switch_off = |forge: Forge| {
         *seen.forge.lock().unwrap() = forge;
         *seen.script.lock().unwrap() = vec!["{\"tool\":\"power_off\"}", "{\"say\":\"ok\"}"];

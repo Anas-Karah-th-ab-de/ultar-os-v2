@@ -101,6 +101,9 @@ pub struct Card<'a> {
     pub frames_in: u64,
     pub frames_out: u64,
     watch: RingWatch,
+    full_watch: RingWatch,
+    /// The last look at the send ring found the next descriptor in the card's hands.
+    blocked: bool,
     pub dropped: u64,
 }
 
@@ -173,6 +176,8 @@ impl<'a> Card<'a> {
             frames_in: 0,
             frames_out: 0,
             watch: RingWatch::sending(),
+            full_watch: RingWatch::full(),
+            blocked: false,
             dropped: 0,
         };
         if card.r32(IDR0) == u32::MAX && card.r32(TCR) == u32::MAX {
@@ -300,9 +305,11 @@ impl<'a> Card<'a> {
     fn send(&mut self) -> io::Result<()> {
         let mut frame = [0u8; BUF];
         let mut sent = false;
+        self.blocked = false;
         loop {
             let i = self.tx_next;
             if self.tx_ring.read32(i * 16).unwrap_or(OWN) & OWN != 0 {
+                self.blocked = true;
                 break; // the card still owns it
             }
             let Some(n) = self.dev.net_fetch(&mut frame)? else {
@@ -374,6 +381,8 @@ impl<'a> Card<'a> {
                 let slot = |i: usize| self.tx_ring.read32(i * 16).unwrap_or(OWN) & OWN == 0;
                 let done = |n| finished(n, sent, N, slot);
                 self.watch.look(self.link.0, sent, done, Instant::now())?;
+                self.full_watch
+                    .blocked(self.link.0 && self.blocked, sent, Instant::now())?;
             }
         }
     }

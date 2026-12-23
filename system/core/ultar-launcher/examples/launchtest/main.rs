@@ -11,8 +11,12 @@
 //! `LAUNCHER: ALLES OK` or `LAUNCHER: FEHLER <what>`.
 //!
 //! ```text
-//! launchtest --bin DIR --work DIR [--groups]
+//! launchtest --bin DIR --work DIR [--groups] [--helfer DIR]
 //! ```
+//!
+//! `--helfer DIR`: instead of the test app, the shipped helper (`agentd.toml`) and the document
+//! apps with their own manifests from DIR (`helper.rs`, OFFEN-PLAN 5.11). Last line
+//! `HELFER: ALLES OK` or `HELFER: FEHLER <what>`.
 //!
 //! Runs as root. On the Ultar kernel (`tools/kern-test/launcher-e2e.sh`,
 //! `--groups`: the kernel's group tree) and on Linux.
@@ -38,6 +42,11 @@ const SERVICES: [(&str, &str); 3] = [
         include_str!("../../../../../rootfs/etc/ultar/services/launcher.toml"),
     ),
 ];
+/// Only with `--helfer`.
+const HELPER: (&str, &str) = (
+    "agentd",
+    include_str!("../../../../../rootfs/etc/ultar/services/agentd.toml"),
+);
 const POLICY: &str = include_str!("../../../../../rootfs/etc/ultar/bus-policy.toml");
 const CONFIG: &str = include_str!("../../../../../rootfs/etc/ultar/launcher.toml");
 const WAIT: Duration = Duration::from_secs(120);
@@ -48,6 +57,8 @@ struct Run {
     bin: PathBuf,
     work: PathBuf,
     groups: bool,
+    /// Where the document apps and their manifests are (`--helfer`).
+    helper: Option<PathBuf>,
 }
 
 impl Run {
@@ -103,7 +114,8 @@ impl Run {
         let services = self.at("etc/services");
         std::fs::create_dir_all(&services)?;
         std::fs::create_dir_all(self.at("keys/system"))?;
-        for (name, text) in SERVICES {
+        let helper = self.helper.iter().map(|_| HELPER);
+        for (name, text) in SERVICES.into_iter().chain(helper) {
             let mut text = self.moved(text);
             if name == "launcher" && ultar_sys::ultar_rights().is_err() {
                 // Linux: ids and namespaces need root (its rights list is not
@@ -261,6 +273,7 @@ fn start(admin: &Client, app: &str) -> Result<u32, String> {
 }
 
 mod checks;
+mod helper;
 mod own;
 
 fn stop_init(mut init: Child) -> Result<(), String> {
@@ -292,7 +305,10 @@ fn test(run: &Run) -> Result<(), String> {
     };
     let checked = Client::connect(&run.at("run/bus/system.sock"), options)
         .map_err(|e| format!("bus {e}"))
-        .and_then(|admin| checks::all(run, &packages, &admin));
+        .and_then(|admin| match &run.helper {
+            Some(apps) => helper::all(run, &packages, &admin, apps),
+            None => checks::all(run, &packages, &admin),
+        });
     let stopped = stop_init(init);
     checked.and(stopped)
 }
@@ -303,13 +319,20 @@ fn main() {
         let index = words.iter().position(|word| word == name)?;
         words.get(index + 1).map(PathBuf::from)
     };
+    let helper = value("--helfer");
+    let title = if helper.is_some() { "HELFER" } else { "LAUNCHER" };
     let (Some(bin), Some(work)) = (value("--bin"), value("--work")) else {
-        println!("LAUNCHER: FEHLER usage: launchtest --bin DIR --work DIR [--groups]");
+        println!("{title}: FEHLER usage: launchtest --bin DIR --work DIR [--groups] [--helfer DIR]");
         return;
     };
     let groups = words.iter().any(|word| word == "--groups");
-    match test(&Run { bin, work, groups }) {
-        Ok(()) => println!("LAUNCHER: ALLES OK"),
-        Err(what) => println!("LAUNCHER: FEHLER {what}"),
+    match test(&Run {
+        bin,
+        work,
+        groups,
+        helper,
+    }) {
+        Ok(()) => println!("{title}: ALLES OK"),
+        Err(what) => println!("{title}: FEHLER {what}"),
     }
 }

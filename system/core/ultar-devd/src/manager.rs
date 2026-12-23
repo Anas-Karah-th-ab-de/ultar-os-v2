@@ -50,6 +50,8 @@ pub struct DeviceManager<L, H, S, K> {
     pub(crate) config: Config,
     pub(crate) devices: BTreeMap<String, Record>,
     pub(crate) state: StoredState,
+    /// Bad health answers in a row per device address (`recheck.rs`).
+    pub(crate) strikes: BTreeMap<String, u32>,
     saved: StoredState,
     store_error: Option<StoreError>,
 }
@@ -79,6 +81,7 @@ impl<L: DriverLoader, H: HealthCheck, S: ChoiceStore, K: CapabilitySink> DeviceM
             index,
             config,
             devices: BTreeMap::new(),
+            strikes: BTreeMap::new(),
             saved: state.clone(),
             state,
             store_error,
@@ -187,6 +190,7 @@ impl<L: DriverLoader, H: HealthCheck, S: ChoiceStore, K: CapabilitySink> DeviceM
         self.step(address, Signal::Unplugged, report)?;
         self.deactivate(address);
         self.devices.remove(address);
+        self.strikes.remove(address);
         Ok(())
     }
 

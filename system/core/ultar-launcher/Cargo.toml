@@ -45,11 +45,13 @@ name = "foreignapp"
 path = "examples/foreignapp/main.rs"
 
 [dev-dependencies]
+# The stand-in system dialog of the helper's run in QEMU (examples/launchtest/helper.rs), the
+# session service's stored state (examples/appstest).
+ultar-svckit = { path = "../ultar-svckit", features = ["testkit"] }
 # The apps' side of saving into a handed-over file, against the real hand-over code.
 ultar-pick = { path = "../../../platform/ultar-pick" }
 # examples/appstest: the session service finds the test's administrator signed in.
 ultar-sessiond = { path = "../../services/ultar-sessiond" }
-ultar-svckit = { path = "../ultar-svckit" }
 # The clean-up tests ask for the person's own id (and, as root, another owner's).
 rustix = { version = "1", default-features = false, features = ["std", "process"] }
 

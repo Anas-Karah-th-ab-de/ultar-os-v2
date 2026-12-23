@@ -7,6 +7,7 @@ use ultar_bus::messages::agent_marks::Operating;
 use ultar_bus::messages::audio::{AudioState, InputLevel, MicState};
 use ultar_bus::messages::bluetooth::BluetoothState;
 use ultar_bus::messages::calendar::Changed as CalendarChanged;
+use ultar_bus::messages::display_service::Outputs;
 use ultar_bus::messages::media::MediaState;
 use ultar_bus::messages::mesh::{HandoffProgress, MeshState};
 use ultar_bus::messages::mesh_calls::{CallIncoming, CallProgress, MeshCallState};
@@ -37,6 +38,7 @@ pub struct ServiceTopics {
     net: Option<TypedSubscription<NetState>>,
     bluetooth: Option<TypedSubscription<BluetoothState>>,
     volumes: Option<TypedSubscription<VolumesState>>,
+    displays: Option<TypedSubscription<Outputs>>,
     media: Option<TypedSubscription<MediaState>>,
     dismissed: Option<TypedSubscription<Dismissed>>,
     again: AgainTopics,
@@ -123,6 +125,7 @@ impl ServiceTopics {
             net: client.subscribe().ok(),
             bluetooth: client.subscribe().ok(),
             volumes: client.subscribe().ok(),
+            displays: client.subscribe().ok(),
             media: client.subscribe().ok(),
             dismissed: client.subscribe().ok(),
             again: AgainTopics {
@@ -175,6 +178,7 @@ impl ServiceTopics {
             svc.bluetooth = Some(m);
         });
         any |= drain(&self.volumes, |m| svc.set_drives(m.mounted));
+        any |= drain(&self.displays, |m| svc.displays = m.outputs);
         any |= drain(&self.media, |m| svc.media = m.now);
         any |= drain(&self.wifi, |m| svc.wifi.link = Some(m));
         any |= drain(&self.vpn, |m| svc.vpn = Some(m));

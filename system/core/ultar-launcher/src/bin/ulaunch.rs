@@ -122,7 +122,7 @@ fn done(lang: Lang, detail: &str) -> ExitCode {
 
 fn failure(lang: Lang, error: &BusError) -> ExitCode {
     let line = match error {
-        BusError::Remote(ErrorCode::PermissionDenied) => text(lang, Msg::NotPermitted).to_owned(),
+        BusError::Remote(ErrorCode::PermissionDenied) => text(lang, Msg::NotPermitted),
         BusError::Remote(ErrorCode::Service(code)) => {
             format!("{} ({code})", text(lang, for_code(*code)))
         }

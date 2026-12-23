@@ -1,14 +1,12 @@
-//! Oberfläche des installierten Ultar OS auf dem Ultar-Kern: ruhiges Startbild beim Hochfahren und danach die
-//! Startseite – alles in der Systemsprache (Arabisch von rechts nach links). Das Startprotokoll läuft weiter über die
-//! serielle Schnittstelle und `protokoll`; die Konsole ist eine Kachel („Terminal“), `oberflaeche` führt zurück.
+//! Die Bilder des Kerns, in der Systemsprache (Arabisch von rechts nach links): das ruhige Startbild beim Hochfahren
+//! (`startbild`) und das Bild, wenn keine Sitzung läuft (`ende`): zwei Tasten, neu starten und ausschalten, kein Menü
+//! (docs/architecture/kern-altlast-3.7.md, S5). Das Startprotokoll läuft weiter über die serielle Schnittstelle.
 
-use crate::bild::{self, Canvas, BAR, BG, CARD, DARK, GOLD, GOLD2, GREEN, LINE, MUTED, RED, TEXT};
-use alloc::string::String;
+use crate::bild::{self, Canvas, BAR, BG, CARD, DARK, GOLD, GOLD2, LINE, MUTED, TEXT};
 use alloc::vec;
-use alloc::vec::Vec;
 
 mod msg;
-use msg::{s, t};
+use msg::s;
 
 fn lang() -> Lang {
     match crate::sprache::get() {
@@ -72,355 +70,145 @@ pub fn startbild(prozent: u32, schritt: &str) {
     bild::blit(&fb, &cv);
 }
 
-// ------------------------------------------------------------------ Startseite
+// ------------------------------------------------------------------ keine Sitzung: zwei Tasten
 
 #[derive(Clone, Copy, PartialEq)]
 enum Aktion {
-    Terminal,
-    Geraete,
-    Netz,
-    Sprache,
     Neustart,
     Aus,
-    Zurueck,
-    Seite(i32),
 }
 
-struct Knopf {
-    x: i32,
-    y: i32,
-    w: i32,
-    h: i32,
-    a: Aktion,
-}
+/// Die zwei Tasten: Textschlüssel und Aktion, Ziffer 1 und 2.
+const TASTEN: [(&str, Aktion); 2] = [("neustart", Aktion::Neustart), ("aus", Aktion::Aus)];
 
-struct Seite {
+struct Bild {
     fb: crate::efi::Framebuffer,
     cv: Canvas,
-    knoepfe: Vec<Knopf>,
-    fokus: usize,
-    /// Geräteliste offen (Seite)
-    geraete: Option<usize>,
-    netz: String,
-    internet: Option<bool>,
+    /// Lage der Tasten (x, y, w, h), in der Reihenfolge von [`TASTEN`].
+    lage: [(i32, i32, i32, i32); 2],
     zeiger: (i32, i32),
 }
 
-impl Seite {
-    fn rtl(&self) -> bool {
-        lang() == Lang::Ar
+impl Bild {
+    /// None ohne Bildschirm, auch auf der Ersatzanzeige (3.26): die sieht niemand.
+    fn neu() -> Option<Bild> {
+        if crate::grafik::ersatz_zeigt() {
+            return None;
+        }
+        let (fb, cv) = leinwand()?;
+        crate::drivers::ps2maus::init(cv.w, cv.h);
+        Some(Bild { fb, cv, lage: [(0, 0, 0, 0); 2], zeiger: (0, 0) })
     }
 
-    fn netz_pruefen(&mut self, verbinden: bool) {
-        let l = lang();
-        if crate::driver::NET.lock().is_empty() {
-            self.netz = String::from(t(l, "net_dev_no"));
-            self.internet = Some(false);
-            return;
-        }
-        if verbinden || crate::net::CONFIG.lock().is_none() {
-            crate::shell::dhcp();
-        }
-        let cfg = *crate::net::CONFIG.lock();
-        match cfg {
-            Some(c) => {
-                let nic = crate::net::active_nic();
-                let ping = crate::net::ping(nic, [1, 1, 1, 1]).or_else(|| crate::net::ping(nic, c.gw));
-                self.internet = Some(ping.is_some());
-                self.netz = alloc::format!(
-                    "IP {}  ·  {}{}",
-                    ip_text(c.ip),
-                    t(l, if ping.is_some() { "inet_ok" } else { "inet_no" }),
-                    ping.map(|ms| alloc::format!(" ({ms} ms)")).unwrap_or_default()
-                );
-            }
-            None => {
-                self.netz = String::from(t(l, "net_no"));
-                self.internet = Some(false);
-            }
-        }
+    /// Der Bildschirm ist ein anderer oder hat eine andere Größe (angesteckt, umgestellt).
+    fn veraltet(&self) -> bool {
+        crate::console::framebuffer().is_some_and(|f| f.base != self.fb.base || f.width != self.fb.width || f.height != self.fb.height)
     }
 
-    /// Kachel: gerahmte Fläche mit Titel und Untertitel (primär = Gold)
-    fn kachel(&mut self, x: i32, y: i32, w: i32, h: i32, titel: &str, unter: &str, a: Aktion, primaer: bool) {
-        let fokus = self.knoepfe.len() == self.fokus;
-        if primaer {
-            self.cv.rrect(x, y, w, h, 16, if fokus { GOLD2 } else { GOLD });
-        } else {
-            self.cv.frame(x, y, w, h, 16, if fokus { GOLD2 } else { LINE }, CARD, if fokus { 2 } else { 1 });
-        }
-        let (c1, c2) = if primaer { (DARK, 0x3A3010) } else { (TEXT, MUTED) };
-        let sc = Canvas::passend(titel, 2, w - 28);
-        let ty = if unter.is_empty() { y + h / 2 - 14 } else { y + h / 2 - 26 };
-        self.cv.text_c(x + w / 2, ty, titel, sc, c1);
-        if !unter.is_empty() {
-            let sc2 = Canvas::passend(unter, 1, w - 24);
-            self.cv.text_c(x + w / 2, ty + 36, unter, sc2, c2);
-        }
-        self.knoepfe.push(Knopf { x, y, w, h, a });
-    }
-
-    /// Zeile in einer Karte, bei Arabisch rechtsbündig
-    fn zeile(&mut self, kx: i32, kw: i32, y: i32, t: &str, scale: i32, col: u32) {
-        let sc = Canvas::passend(t, scale, kw - 64);
-        let tw = Canvas::text_w(t, sc);
-        let x = if self.rtl() { kx + kw - 32 - tw } else { kx + 32 };
-        self.cv.text(x, y, t, sc, col);
-    }
-
-    fn zeichnen(&mut self) {
-        self.cv.rtl = self.rtl();
-        self.knoepfe.clear();
+    fn zeichnen(&mut self, fokus: usize) {
         let (w, h) = (self.cv.w as i32, self.cv.h as i32);
         self.cv.rect(0, 0, w, h, BG);
         kopf(&mut self.cv);
-        let l = lang();
-        let kw = (w - 60).min(980);
-        let kx = (w - kw) / 2;
-        if let Some(seite) = self.geraete {
-            self.zeichne_geraete(kx, kw, seite);
-            return;
-        }
-        // Begrüßung und Zustand
-        let ky = 84;
-        self.cv.frame(kx, ky, kw, 214, 18, LINE, CARD, 1);
-        let gruss = t(l, "welcome");
-        let sc = Canvas::passend(gruss, 3, kw - 64);
-        self.zeile(kx, kw, ky + 22, gruss, sc, TEXT);
-        let mut nb = [0u8; 48];
-        let (total, _, _, _) = crate::mem::stats();
-        let (on, _) = crate::apic::cpu_count();
-        let cpu = alloc::format!("{}: {} · {on} {}", s("prozessor"), crate::arch::cpu_name(&mut nb).trim(), s("kerne"));
-        self.zeile(kx, kw, ky + 86, &cpu, 1, MUTED);
-        let mut lw = String::new();
-        for (name, mb) in platten() {
-            if !lw.is_empty() {
-                lw.push_str("  ·  ");
-            }
-            lw.push_str(&alloc::format!("{} {} GB", name, (mb + 512) / 1024));
-        }
-        let mem = alloc::format!("{}: {} MB {}  ·  {}: {}", s("speicher"), total >> 20, s("frei"), s("laufwerke"), lw);
-        self.zeile(kx, kw, ky + 116, &mem, 1, MUTED);
-        let netz = alloc::format!("{}: {}", s("netz"), self.netz);
-        let farbe = match self.internet {
-            Some(true) => GREEN,
-            Some(false) => RED,
-            None => MUTED,
-        };
-        let netz_c = netz.clone();
-        self.zeile(kx, kw, ky + 146, &netz_c, 1, farbe);
-        let wlan = geraete_gruppen().iter().any(|g| g.0 == "cat_wlan" && g.2 < g.1);
-        if wlan {
-            self.zeile(kx, kw, ky + 176, s("wlan"), 1, GOLD);
-        }
-        // Kacheln 3×2 (bei Arabisch von rechts)
-        let ty = ky + 214 + 24;
+        let my = h / 2 - 110;
+        let titel = s("ende_titel");
+        self.cv.text_c(w / 2, my, titel, Canvas::passend(titel, 3, w - 60), TEXT);
+        let hinweis = s("ende_hinweis");
+        self.cv.text_c(w / 2, my + 64, hinweis, Canvas::passend(hinweis, 1, w - 60), MUTED);
         let gap = 18;
-        let spalten = if kw >= 640 { 3 } else { 2 };
-        let tw = (kw - gap * (spalten - 1)) / spalten;
-        let th = ((h - ty - 30 - gap) / 2).clamp(80, 130);
-        let ip = self.netz.clone();
-        let kacheln: [(&str, String, Aktion, bool); 6] = [
-            (s("terminal"), String::new(), Aktion::Terminal, true),
-            (s("geraete"), alloc::format!("{}", crate::driver::DEVICES.lock().len()), Aktion::Geraete, false),
-            (s("netz"), ip, Aktion::Netz, false),
-            (s("sprache"), String::new(), Aktion::Sprache, false),
-            (s("neustart"), String::new(), Aktion::Neustart, false),
-            (s("aus"), String::new(), Aktion::Aus, false),
-        ];
-        // the console tile only where the console is open (installed system: developer access)
-        let terminal = crate::shell::console_open();
-        for (i, (titel, unter, a, primaer)) in kacheln.iter().filter(|k| terminal || k.2 != Aktion::Terminal).enumerate() {
-            let (sp, ze) = ((i as i32) % spalten, (i as i32) / spalten);
-            let sp_vis = if self.rtl() { spalten - 1 - sp } else { sp };
-            let x = kx + sp_vis * (tw + gap);
-            let y = ty + ze * (th + gap);
-            self.kachel(x, y, tw, th, titel, unter, *a, *primaer);
+        let tw = ((w - 60 - gap) / 2).min(300);
+        let x0 = (w - 2 * tw - gap) / 2;
+        for (i, (text, _)) in TASTEN.iter().enumerate() {
+            // bei Arabisch steht die erste Taste rechts
+            let spalte = if self.cv.rtl { 1 - i as i32 } else { i as i32 };
+            let (x, y, th) = (x0 + spalte * (tw + gap), my + 120, 96);
+            let gewaehlt = i == fokus;
+            if i == 0 {
+                self.cv.rrect(x, y, tw, th, 16, if gewaehlt { GOLD2 } else { GOLD });
+            } else {
+                self.cv.frame(x, y, tw, th, 16, if gewaehlt { GOLD2 } else { LINE }, CARD, if gewaehlt { 2 } else { 1 });
+            }
+            let farbe = if i == 0 { DARK } else { TEXT };
+            self.cv.text_c(x + tw / 2, y + th / 2 - 14, s(text), Canvas::passend(s(text), 2, tw - 28), farbe);
+            self.lage[i] = (x, y, tw, th);
         }
-    }
-
-    fn zeichne_geraete(&mut self, kx: i32, kw: i32, seite: usize) {
-        let l = lang();
-        let h = self.cv.h as i32;
-        let ky = 84;
-        let kh = h - ky - 24;
-        self.cv.frame(kx, ky, kw, kh, 18, LINE, CARD, 1);
-        // Gruppen
-        let mut y = ky + 20;
-        for (k, n, mit, _) in geraete_gruppen() {
-            let t = alloc::format!("{}:  {mit}/{n} {}", t(l, k), s("mit_treiber"));
-            self.zeile(kx, kw, y, &t, 1, if mit == n { TEXT } else { GOLD });
-            y += 28;
-        }
-        y += 8;
-        self.cv.rect(kx + 24, y, kw - 48, 1, LINE);
-        y += 12;
-        // alle Geräte, seitenweise
-        let liste: Vec<(String, bool, String)> = crate::driver::DEVICES
-            .lock()
-            .iter()
-            .map(|b| {
-                let d = &b.dev;
-                // Geräteart in der Systemsprache (Gruppe), Kennungen und Treiber unverändert
-                let art = if l == Lang::De { String::from(d.class_name()) } else { String::from(t(l, kategorie(d.class, d.subclass))) };
-                (alloc::format!("{}  {:04x}:{:04x}  ·  {}", d.id(), d.vendor, d.device, b.driver.unwrap_or("–")), b.driver.is_some(), art)
-            })
-            .collect();
-        let unten = ky + kh - 52 - 20;
-        let je = (((unten - 16 - y) / 26).max(1)) as usize;
-        let seiten = liste.len().div_ceil(je).max(1);
-        let seite = if seite >= seiten { 0 } else { seite };
-        self.geraete = Some(seite);
-        for (t, ok, art) in liste.iter().skip(seite * je).take(je) {
-            let col = if *ok { TEXT } else { MUTED };
-            // Art in der Sprache (Spalte am Rand), Kennungen immer von links
-            let aw = Canvas::text_w(art, 1);
-            let (ax, ix) = if self.rtl() { (kx + kw - 32 - aw, kx + 32) } else { (kx + 32, kx + 260) };
-            self.cv.text(ax, y, art, 1, col);
-            self.cv.rtl = false;
-            let iw = if self.rtl() { kw - 64 - aw - 20 } else { kw - 260 - 32 };
-            let sc = Canvas::passend(t, 1, iw);
-            self.cv.text(ix, y, t, sc, col);
-            self.cv.rtl = lang() == Lang::Ar;
-            y += 26;
-        }
-        // Knöpfe: Zurück, Seite weiter
-        let bw = 190;
-        let seite_t = alloc::format!("{} {}/{}", s("seite"), seite + 1, seiten);
-        let (zx, wx) = if self.rtl() { (kx + kw - 24 - bw, kx + 24) } else { (kx + 24, kx + kw - 24 - bw) };
-        self.kachel(zx, unten, bw, 52, s("zurueck"), "", Aktion::Zurueck, false);
-        if seiten > 1 {
-            self.kachel(wx, unten, bw, 52, s("weiter"), "", Aktion::Seite(1), true);
-        }
-        self.cv.text_c(kx + kw / 2, unten + 16, &seite_t, 1, MUTED);
+        bild::blit(&self.fb, &self.cv);
+        bild::zeiger_malen(&self.fb, self.zeiger.0, self.zeiger.1);
     }
 
     fn treffer(&self, x: i32, y: i32) -> Option<usize> {
-        self.knoepfe.iter().position(|k| x >= k.x && x < k.x + k.w && y >= k.y && y < k.y + k.h)
+        self.lage.iter().position(|l| x >= l.0 && x < l.0 + l.2 && y >= l.1 && y < l.1 + l.3)
     }
 
-    /// Aktion ausführen; true = Startseite verlassen (Terminal)
-    fn ausfuehren(&mut self, a: Aktion) -> bool {
-        match a {
-            Aktion::Terminal if crate::shell::console_open() => return true,
-            Aktion::Terminal => {}
-            Aktion::Geraete => {
-                self.geraete = Some(0);
-                self.fokus = 0;
-            }
-            Aktion::Zurueck => {
-                self.geraete = None;
-                self.fokus = 1;
-            }
-            Aktion::Seite(d) => {
-                // zeichne_geraete() beginnt nach der letzten Seite wieder von vorn
-                self.geraete = Some((self.geraete.unwrap_or(0) as i32 + d).max(0) as usize);
-            }
-            Aktion::Netz => {
-                self.netz = String::from("…");
-                self.zeichnen();
-                bild::blit(&self.fb, &self.cv);
-                self.netz_pruefen(true);
-            }
-            Aktion::Sprache => {
-                let neu = match crate::sprache::get() {
-                    crate::sprache::AR => crate::sprache::DE,
-                    crate::sprache::DE => crate::sprache::EN,
-                    _ => crate::sprache::AR,
-                };
-                crate::sprache::set(neu);
-                crate::sprache::speichern();
-                self.netz_pruefen(false);
-            }
-            Aktion::Neustart => crate::power::neustart(),
-            Aktion::Aus => crate::power::aus(),
-        }
-        false
+    fn zeiger_auf(&mut self, x: i32, y: i32) {
+        let (ox, oy) = self.zeiger;
+        bild::blit_rect(&self.fb, &self.cv, ox - 2, oy - 2, 20, 23);
+        bild::zeiger_malen(&self.fb, x, y);
+        self.zeiger = (x, y);
     }
 }
 
-/// Startseite zeigen, bis „Terminal“ gewählt wird
-pub fn run() {
-    let Some((fb, cv)) = leinwand() else { return };
-    crate::drivers::ps2maus::init(cv.w, cv.h);
-    crate::console::grafik(true);
-    let mut sei = Seite { fb, cv, knoepfe: Vec::new(), fokus: 0, geraete: None, netz: String::new(), internet: None, zeiger: (0, 0) };
-    sei.netz_pruefen(false);
-    sei.zeichnen();
-    bild::blit(&sei.fb, &sei.cv);
-    crate::kprintln!("[oberflaeche] Startseite ({})", crate::sprache::code());
+/// Keine Sitzung (sie endete zu oft, fehlt oder startet nicht): neu starten oder ausschalten, mit Tastatur, Maus oder
+/// über die serielle Leitung (1 und 2, Tab, Pfeile, Enter). Netz und Hintergrund-Dienste laufen weiter, auch ohne
+/// Bildschirm. `zeigen` = false lässt den Text auf dem Bildschirm stehen (nach dem Selbsttest).
+pub fn ende(zeigen: bool) -> ! {
+    crate::kprintln!("{}", crate::msg::SESSION_END_KEYS);
+    crate::console::grafik(zeigen);
+    let mut fokus = 0;
+    let mut sicht = if zeigen { Bild::neu() } else { None };
+    if let Some(b) = &mut sicht {
+        b.zeichnen(fokus);
+    }
     let mut ein = Eingabe { esc: 0 };
     let mut letzte = crate::drivers::ps2maus::zustand();
     let mut taste_war = false;
+    let mut geschaut = crate::arch::uptime_ms();
     loop {
-        let mut neu = false;
-        let mut aktion = None;
-        if let Some(k) = ein.lesen() {
-            neu = true;
-            let n = sei.knoepfe.len().max(1);
-            let rtl = sei.rtl();
-            match k {
-                Taste::Tab | Taste::Runter => sei.fokus = (sei.fokus + 1) % n,
-                Taste::Hoch => sei.fokus = (sei.fokus + n - 1) % n,
-                Taste::Rechts => sei.fokus = if rtl { (sei.fokus + n - 1) % n } else { (sei.fokus + 1) % n },
-                Taste::Links => sei.fokus = if rtl { (sei.fokus + 1) % n } else { (sei.fokus + n - 1) % n },
-                Taste::Enter => aktion = sei.knoepfe.get(sei.fokus).map(|k| k.a),
-                Taste::Esc => aktion = sei.geraete.map(|_| Aktion::Zurueck),
-                Taste::Zeichen(c) => {
-                    if let Some(d) = c.to_digit(10) {
-                        if d >= 1 && (d as usize) <= sei.knoepfe.len() {
-                            sei.fokus = d as usize - 1;
-                            aktion = sei.knoepfe.get(sei.fokus).map(|k| k.a);
-                        }
-                    }
-                }
-            }
+        let mut wahl = None;
+        let vorher = fokus;
+        match ein.lesen() {
+            Some(Taste::Wechsel) => fokus = 1 - fokus,
+            Some(Taste::Enter) => wahl = Some(fokus),
+            Some(Taste::Zeichen(c)) => wahl = "12".find(c),
+            None => {}
         }
         crate::drivers::ps2maus::abfragen();
-        crate::ferntest::tick();
         let m = crate::drivers::ps2maus::zustand();
-        if m.3 != letzte.3 {
-            if let Some(i) = sei.treffer(m.0, m.1).filter(|&i| i != sei.fokus) {
-                sei.fokus = i;
-                neu = true;
-            } else if (m.0, m.1) != sei.zeiger {
-                let (ox, oy) = sei.zeiger;
-                bild::blit_rect(&sei.fb, &sei.cv, ox - 2, oy - 2, 20, 23);
-                bild::zeiger_malen(&sei.fb, m.0, m.1);
-                sei.zeiger = (m.0, m.1);
-            }
+        if let Some(b) = sicht.as_mut().filter(|_| m.3 != letzte.3) {
+            let auf = b.treffer(m.0, m.1);
+            fokus = auf.unwrap_or(fokus);
+            b.zeiger_auf(m.0, m.1);
             if taste_war && !m.2 {
-                if let Some(i) = sei.treffer(m.0, m.1) {
-                    aktion = sei.knoepfe.get(i).map(|k| k.a);
-                }
+                wahl = auf;
             }
             taste_war = m.2;
             letzte = m;
         }
-        if let Some(a) = aktion {
-            if sei.ausfuehren(a) {
-                break;
-            }
-            neu = true;
+        match wahl.map(|i| TASTEN[i].1) {
+            Some(Aktion::Neustart) => crate::power::neustart(),
+            Some(Aktion::Aus) => crate::power::aus(),
+            None => {}
         }
-        if neu {
-            sei.zeichnen();
-            bild::blit(&sei.fb, &sei.cv);
-            bild::zeiger_malen(&sei.fb, sei.zeiger.0, sei.zeiger.1);
-        } else {
-            crate::shell::leerlauf();
-            for _ in 0..64 {
-                crate::arch::pause();
+        // ein Bildschirm, der erst jetzt kommt oder die Größe wechselt
+        let t = crate::arch::uptime_ms();
+        let mut neu = fokus != vorher;
+        if zeigen && t.wrapping_sub(geschaut) >= 1000 {
+            geschaut = t;
+            if sicht.as_ref().is_none_or(Bild::veraltet) {
+                sicht = Bild::neu();
+                neu = true;
             }
+        }
+        if let Some(b) = sicht.as_mut().filter(|_| neu) {
+            b.zeichnen(fokus);
+        }
+        crate::start::leerlauf();
+        for _ in 0..64 {
+            crate::arch::pause();
         }
     }
-    crate::console::grafik(false);
-    crate::kprint!("\x1b[2J\x1b[H");
-    crate::kprintln!(concat!(ultar_brand::product!(), " · {}"), s("unter"));
-    crate::kprintln!("{}", s("term_hinweis"));
 }
 
-// ------------------------------------------------------------------ Sprache, Eingabe, Geräte
+// ------------------------------------------------------------------ Sprache, Eingabe
 
 #[derive(Clone, Copy, PartialEq)]
 enum Lang {
@@ -431,13 +219,9 @@ enum Lang {
 
 #[derive(Clone, Copy, PartialEq)]
 enum Taste {
-    Hoch,
-    Runter,
-    Links,
-    Rechts,
-    Tab,
+    /// Pfeil oder Tab: die andere der zwei Tasten.
+    Wechsel,
     Enter,
-    Esc,
     Zeichen(char),
 }
 
@@ -447,88 +231,25 @@ struct Eingabe {
 
 impl Eingabe {
     fn lesen(&mut self) -> Option<Taste> {
-        // serielle Konsole (Fernsteuerung/Tests): Enter, Tab, Pfeile als ESC [ A..D, Ziffern
+        // serielle Leitung: Enter, Tab, Pfeile als ESC [ A..D, Ziffern
         if let Some(b) = crate::console::serial_get() {
-            match (self.esc, b) {
+            let esc = core::mem::replace(&mut self.esc, 0);
+            match (esc, b) {
                 (0, 0x1b) => self.esc = 1,
                 (1, b'[') => self.esc = 2,
-                (2, b'A') => { self.esc = 0; return Some(Taste::Hoch); }
-                (2, b'B') => { self.esc = 0; return Some(Taste::Runter); }
-                (2, b'C') => { self.esc = 0; return Some(Taste::Rechts); }
-                (2, b'D') => { self.esc = 0; return Some(Taste::Links); }
-                (1, _) => { self.esc = 0; return Some(Taste::Esc); }
-                (_, b'\r') | (_, b'\n') => { self.esc = 0; return Some(Taste::Enter); }
-                (_, b'\t') => { self.esc = 0; return Some(Taste::Tab); }
-                (_, c) => { self.esc = 0; return Some(Taste::Zeichen(c as char)); }
+                (2, b'A'..=b'D') | (0, b'\t') => return Some(Taste::Wechsel),
+                (0, b'\r' | b'\n') => return Some(Taste::Enter),
+                (0, c) => return Some(Taste::Zeichen(c as char)),
+                // eine andere Folge nach ESC wählt nichts
+                _ => {}
             }
             return None;
         }
-        let c = crate::drivers::ps2kbd::poll()?;
-        Some(match c {
-            crate::drivers::ps2kbd::HOCH => Taste::Hoch,
-            crate::drivers::ps2kbd::RUNTER => Taste::Runter,
-            crate::drivers::ps2kbd::LINKS => Taste::Links,
-            crate::drivers::ps2kbd::RECHTS => Taste::Rechts,
-            '\t' => Taste::Tab,
+        use crate::drivers::ps2kbd::{HOCH, LINKS, RECHTS, RUNTER};
+        Some(match crate::drivers::ps2kbd::poll()? {
+            HOCH | RUNTER | LINKS | RECHTS | '\t' => Taste::Wechsel,
             '\n' | '\r' => Taste::Enter,
-            '\x1b' => Taste::Esc,
             c => Taste::Zeichen(c),
         })
     }
-}
-
-/// Gruppe eines PCI-Geräts (Schlüssel für t())
-fn kategorie(class: u8, subclass: u8) -> &'static str {
-    match (class, subclass) {
-        (0x02, 0x80) | (0x0d, _) => "cat_wlan",
-        (0x02, _) => "cat_net",
-        (0x01, _) => "cat_disk",
-        (0x0c, 0x03) => "cat_usb",
-        (0x03, _) => "cat_gpu",
-        (0x04, _) => "cat_audio",
-        (0x06, _) => "cat_bridge",
-        _ => "cat_other",
-    }
-}
-
-/// Gerätegruppen für die Übersicht: (Schlüssel, Anzahl, mit Treiber, Beschreibung)
-fn geraete_gruppen() -> Vec<(&'static str, usize, usize, String)> {
-    let mut g: Vec<(&'static str, usize, usize, String)> = Vec::new();
-    for b in crate::driver::DEVICES.lock().iter() {
-        let d = &b.dev;
-        let k = kategorie(d.class, d.subclass);
-        let txt = alloc::format!("{:04x}:{:04x}{}", d.vendor, d.device, b.driver.map(|n| alloc::format!(" {n}")).unwrap_or_default());
-        match g.iter_mut().find(|e| e.0 == k) {
-            Some(e) => {
-                e.1 += 1;
-                e.2 += b.driver.is_some() as usize;
-                if e.3.len() < 60 {
-                    e.3.push_str(" · ");
-                    e.3.push_str(&txt);
-                }
-            }
-            None => g.push((k, 1, b.driver.is_some() as usize, txt)),
-        }
-    }
-    let ordnung = ["cat_net", "cat_wlan", "cat_disk", "cat_usb", "cat_gpu", "cat_audio", "cat_bridge", "cat_other"];
-    g.sort_by_key(|e| ordnung.iter().position(|o| *o == e.0).unwrap_or(9));
-    g
-}
-
-fn ip_text(a: [u8; 4]) -> String {
-    alloc::format!("{}.{}.{}.{}", a[0], a[1], a[2], a[3])
-}
-
-/// Laufwerke für die Übersicht: (Name, Größe in MiB). A logical volume shown read only (lvm.rs) is no disk.
-fn platten() -> Vec<(String, u64)> {
-    let n = crate::driver::BLOCK.lock().len();
-    let mut v = Vec::new();
-    for idx in 0..n {
-        let b = crate::driver::BLOCK.lock();
-        let d = &b[idx];
-        if d.runs().is_none() {
-            v.push((d.name(), (d.sectors() * d.sector_size() as u64) >> 20));
-        }
-    }
-    v
 }

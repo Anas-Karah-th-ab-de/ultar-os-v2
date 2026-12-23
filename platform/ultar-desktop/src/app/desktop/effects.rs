@@ -2,18 +2,17 @@
 
 use super::{screen, DesktopApp, PopupSurface, TOKEN_WAIT_MS};
 use crate::app::AppError;
-use crate::app::{internal, mode_outputs};
 use crate::model::services::Call;
 use crate::model::Open;
 use crate::ports::services::{Answer, ServicesPort};
-use crate::ports::{LauncherPort, LockPort, PortError, SettingsPort};
+use crate::ports::{DisplayPort, LauncherPort, LockPort, PortError, SettingsPort};
 
 /// Sender of the shell's own notices.
 const SHELL: &str = "org.ultar.shell";
 use crate::shell::{build_bar, build_popup, Effect, Outcome};
-use ultar_bus::messages::settings::{DisplayDescriptor, SettingValue};
+use ultar_bus::messages::display_service::Projection;
 use ultar_surface::client::WindowConfig;
-use ultar_surface::proto::{DisplayModeRequest, Request, Role, SurfaceId};
+use ultar_surface::proto::{Request, Role, SurfaceId};
 
 /// A rebuilt join dialog keeps what was typed: the text moves from the old field (emptied,
 /// its buffer wiped) into the new one.
@@ -66,6 +65,12 @@ impl DesktopApp {
         self.rebuild(outcome)
     }
 
+    /// Asks for the clipboard's text for the helper's tab "Selection" (OFFEN-PLAN 5.2a).
+    fn read_passage(&mut self) -> Result<(), AppError> {
+        self.host.read_clipboard()?;
+        Ok(())
+    }
+
     fn run_effect(&mut self, effect: &Effect) -> Result<(), AppError> {
         match effect {
             Effect::Launch { app, open } => {
@@ -113,6 +118,7 @@ impl DesktopApp {
                     })?;
                 }
             }
+            Effect::ReadPassage => self.read_passage()?,
             Effect::Service(call) => self.service(call),
             Effect::Layout(index) => {
                 self.host
@@ -219,10 +225,7 @@ impl DesktopApp {
             Ok(Answer::Helper(answer)) => {
                 // asked in the helper's sheet: the answer goes there, and into a
                 // notification only when the sheet was closed meanwhile
-                let asked = match call {
-                    Call::AskHelper(text, _) => text.as_str(),
-                    _ => "",
-                };
+                let asked = call.asked().unwrap_or_default();
                 let taken = d.overview.helper.answer(asked, answer.clone());
                 if taken && d.open == Open::Helper {
                     return;
@@ -236,11 +239,8 @@ impl DesktopApp {
                 };
                 d.notes.post_said(SHELL, title, answer.text, now);
             }
-            Ok(Answer::NotDone) | Err(_) if matches!(call, Call::AskHelper(..)) => {
-                let asked = match call {
-                    Call::AskHelper(text, _) => text.as_str(),
-                    _ => "",
-                };
+            Ok(Answer::NotDone) | Err(_) if call.asked().is_some() => {
+                let asked = call.asked().unwrap_or_default();
                 if d.overview.helper.failed(asked) && d.open == Open::Helper {
                     return;
                 }
@@ -339,96 +339,37 @@ impl DesktopApp {
         Ok(())
     }
 
-    /// Super+P chose a mode: through the settings service ("keep?" follows from there);
-    /// the compositor gets it when the service announces the change.
+    /// Super+P chose a mode: the display service takes it ("keep?" follows from there) and
+    /// gives the compositor the arrangement – the shell itself never does.
     fn choose_display_mode(&mut self, mode: usize) {
-        let Some(link) = &self.link else {
-            return;
+        let how = match mode {
+            0 => Projection::ThisDeviceOnly,
+            1 => Projection::Mirror,
+            3 => Projection::SecondOnly,
+            _ => Projection::Extend,
         };
-        let (first, second) = mode_outputs(&self.shell.d.outputs);
-        let id_of = |o: Option<ultar_surface::proto::OutputId>| {
-            o.and_then(|o| {
-                self.displays
-                    .iter()
-                    .find(|(id, _)| *id == o)
-                    .map(|(_, s)| s.clone())
-            })
-        };
-        let (word, single) = match mode {
-            0 => ("single", id_of(first)),
-            1 => ("mirror", None),
-            3 => ("single", id_of(second)),
-            _ => ("extend", None),
-        };
-        if word == "single" {
-            let Some(single) = single else {
-                return;
-            };
-            let _ = link
-                .ports
-                .set("display.single_display", SettingValue::Text(single));
-        }
-        let _ = link
-            .ports
-            .set("display.mode", SettingValue::Text(word.into()));
-    }
-
-    /// The settings service announced the display mode: the compositor follows.
-    pub(super) fn apply_display_mode(&mut self) {
-        let Some(link) = &self.link else {
-            return;
-        };
-        let word = match link.ports.get("display.mode") {
-            Ok(SettingValue::Text(t)) => t,
-            _ => return,
-        };
-        let mode = match word.as_str() {
-            "mirror" => DisplayModeRequest::Mirror,
-            "single" => {
-                let single = match link.ports.get("display.single_display") {
-                    Ok(SettingValue::Text(t)) => t,
-                    _ => String::new(),
-                };
-                match self.displays.iter().find(|(_, s)| *s == single) {
-                    Some((o, _)) => DisplayModeRequest::Single(*o),
-                    None => return,
-                }
+        if let Some(link) = &self.link {
+            if let Err(e) = link.ports.project(how) {
+                eprintln!("ultar-desktop: display mode not changed: {e:?}");
             }
-            _ => DisplayModeRequest::Extend,
-        };
-        let _ = self.host.client.send(&Request::SetDisplayMode { mode });
+        }
     }
 
-    /// Tells the settings service which displays are connected (the shell is the bridge
-    /// between the compositor's outputs and `display.<id>.*`).
-    pub(super) fn report_displays(&mut self) {
-        let Some(link) = &self.link else {
+    /// The displays changed (`display.outputs`, or an output of the compositor): the quick
+    /// settings show the brightness of the main display when it has one that can be set.
+    pub(super) fn follow_displays(&mut self) {
+        let main = super::primary(&self.shell.d.outputs).map(|o| o.name.clone());
+        let svc = &mut self.shell.d.svc;
+        let id = main.and_then(|name| svc.brightness_of(&name));
+        if svc.main_display == id {
             return;
-        };
-        let outputs = self.shell.d.outputs.clone();
-        let descriptors: Vec<DisplayDescriptor> = outputs
-            .iter()
-            .map(|o| DisplayDescriptor {
-                connector: o.name.to_ascii_lowercase(),
-                internal: internal(o),
-                width_px: o.width,
-                height_px: o.height,
-                refresh_mhz: o.refresh_millihertz,
-                ..DisplayDescriptor::default()
-            })
-            .collect();
-        if let Ok(ids) = link.ports.set_displays(&descriptors) {
-            self.displays = outputs.iter().map(|o| o.id).zip(ids).collect();
-            let main = super::primary(&outputs).map(|o| o.id);
-            self.shell.d.svc.main_display = self
-                .displays
-                .iter()
-                .find(|(id, _)| Some(*id) == main)
-                .map(|(_, s)| s.clone());
-            if let Some(key) = super::link::brightness_key(&self.shell.d) {
-                if let Ok(value) = link.ports.get(&key) {
-                    super::link::apply_setting(&mut self.shell.d, &key, &value);
-                }
+        }
+        svc.main_display = id;
+        self.shell.d.values.brightness = None;
+        let key = super::link::brightness_key(&self.shell.d);
+        if let (Some(link), Some(key)) = (&self.link, key) {
+            if let Ok(value) = link.ports.get(&key) {
+                super::link::apply_setting(&mut self.shell.d, &key, &value);
             }
         }
     }

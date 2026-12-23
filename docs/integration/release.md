@@ -167,6 +167,8 @@ against stand-ins, `delivery.md`, "Verification"); the CI job runs both.
   key of the run.
 * **Publication lock:** the files carry no laboratory mark; `release-guard.sh` runs as on the server and lets them
   pass. A counter-check gives `sign-verity.sh` a kernel with `ULTAR-KENNUNG:VERITY=LABOR` and expects the refusal.
+  The lock also refuses a kernel with the console (`ULTAR-KENNUNG:KONSOLE=AN`, a test kernel; 2026-12-23): the publishing
+  machine needs the new `release-guard.sh`, the old one does not know the mark.
 * **Independent checks afterwards:** `uupdate-sign verify` (the device's bundle check) on the served `.uup`; its
   payloads (cut from the bundle in the signed manifest's order, digests compared) with `uverity-mk check
   --record-root --floor` and `kern-check`; both media (raw from `.img.xz`, and from the zip's `.vmdk`): system

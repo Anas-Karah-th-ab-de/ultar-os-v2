@@ -17,8 +17,9 @@ impl SystemBackend {
     /// ERROR_PACKAGE_REFUSED and nothing is written; a device without room for it answers
     /// ERROR_NO_SPACE. Each part names itself before its percent ([`StoreEvent::Phase`]:
     /// the download when it really loads, then the launcher's check and unpacking), which
-    /// also takes the number of the part before back. After a cancel nothing is installed
-    /// and nothing is reported (the model already took the operation away).
+    /// also takes the number of the part before back. After a cancel – during the download or
+    /// the launcher's part – nothing is installed and nothing is reported (the model already
+    /// took the operation away); one that came too late reports the installed app.
     ///
     /// The launcher's answer names the permissions the package declares. A package installed
     /// from the catalogue may declare none its signed entry does not show (the person agreed
@@ -80,6 +81,11 @@ impl SystemBackend {
             Err(e) => Err(StoreError::Source(e)),
         };
         self.settle_package(Path::new(&path), &result);
+        // cancelled in the launcher's part: nothing was installed, nothing to report
+        let declined = matches!(result, Err(StoreError::Backend(BackendError::Declined)));
+        if declined && self.cancel.load(Ordering::Relaxed) {
+            return;
+        }
         send(StoreEvent::OperationDone { app, result });
     }
 
@@ -99,8 +105,14 @@ impl SystemBackend {
                 percent: Some(share),
             });
         };
-        let reply = crate::space::install_followed(bus, package, self.install_limits, &mut step)
-            .map_err(bus_error)?;
+        let reply = crate::space::install_followed(
+            bus,
+            package,
+            self.install_limits,
+            &self.cancel,
+            &mut step,
+        )
+        .map_err(bus_error)?;
         let Some(allowed) = catalog_permissions else {
             return Ok(());
         };

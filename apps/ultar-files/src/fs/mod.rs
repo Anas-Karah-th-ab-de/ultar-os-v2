@@ -163,6 +163,8 @@ pub enum FsError {
     Io,
     /// The password of a locked archive is wrong.
     WrongPassword,
+    /// An archive is damaged or of a kind Files cannot read.
+    BadArchive,
 }
 
 impl FsError {
@@ -185,6 +187,16 @@ impl FsError {
             FsError::Cancelled => "files.error.cancelled",
             FsError::Io => "files.error.io",
             FsError::WrongPassword => "files.error.wrong_password",
+            FsError::BadArchive => "files.error.bad_archive",
+        }
+    }
+
+    /// The error as said about an archive: a record that cannot be read is the archive's, not
+    /// the trash's.
+    pub fn of_archive(self) -> FsError {
+        match self {
+            FsError::BadRecord => FsError::BadArchive,
+            other => other,
         }
     }
 

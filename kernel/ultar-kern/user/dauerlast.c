@@ -179,6 +179,31 @@ static void datei(unsigned long r) {
     if (m >= 0) close(m);
 }
 
+// the kernel's view, one line each: free blocks per size, refused requests, the groups' bytes, the kernel heap
+static void kernel_view(void) {
+    static const char *const want[] = {"freie-bloecke", "abgelehnt", "notvorrat", "stapeltabellen", "/session ", "/ ", "heap "};
+    char b[1024];
+    FILE *f = fopen("/proc/ultar/gruppen", "r");
+    while (f && fgets(b, sizeof b, f))
+        for (unsigned i = 0; i < sizeof want / sizeof *want; i++)
+            if (!strncmp(b, want[i], strlen(want[i]))) printf("KERN %s", b);
+    if (f) fclose(f);
+}
+
+// requests for memory the kernel refused since its start (line `abgelehnt`: one number per size); -1: not told
+static long refused(void) {
+    char b[1024];
+    long n = -1;
+    FILE *f = fopen("/proc/ultar/gruppen", "r");
+    while (f && fgets(b, sizeof b, f))
+        if (!strncmp(b, "abgelehnt ", 10)) {
+            char *p = b + 10, *e;
+            for (n = 0;; p = e) { long v = strtol(p, &e, 10); if (e == p) break; n += v; }
+        }
+    if (f) fclose(f);
+    return n;
+}
+
 struct look { long mem; int tcp, closed, waiting, procs, fds; };
 
 static struct look look(void) {
@@ -209,7 +234,8 @@ int main(int argc, char **argv) {
     signal(SIGPIPE, SIG_IGN);
     setvbuf(stdout, 0, _IOLBF, 0);
     S = mmap(0, sizeof *S, PROT_READ | PROT_WRITE, MAP_SHARED | MAP_ANONYMOUS, -1, 0);
-    struct look before = look(), warm = before, l;
+    struct look before = look(), warm = before, running = before, l;
+    long refused_before = refused();
     for (me = 0; me < 4; me++)
         if ((k[me] = fork()) == 0) {
             for (unsigned long r = 0; !S->stop; r++) {
@@ -228,19 +254,24 @@ int main(int argc, char **argv) {
         l = look();
         if (!warmed && now_s() >= warm_at) warm = l, warmed = 1;
         printf("DAUERLAST %.0f %ld %d %d %d %d %d | %lu %lu %lu %lu\n", now_s() - begin, l.mem, l.tcp, l.closed, l.waiting, l.procs, l.fds, S->rounds[0], S->rounds[1], S->rounds[2], S->rounds[3]);
+        kernel_view();
     }
+    running = look();
     S->stop = 1;
     int ended = 0, st;
     for (int i = 0; i < 4; i++) ended += waitpid(k[i], &st, 0) == k[i] && st == 0;
     sleep(12); // connections in their last exchange end within ten seconds
     l = look();
     printf("DAUERLAST ende: frei %ld kB (Anfang %ld, warm %ld), tcp %d (%d), prozesse %d (%d), griffe %d\n", l.mem, before.mem, warm.mem, l.tcp, before.tcp, l.procs, before.procs, l.fds);
+    kernel_view();
     unsigned long errors = S->errors[0] + S->errors[1] + S->errors[2] + S->errors[3];
     int ok = 1;
 #define NEED(c, what) do { int y = (c); printf("%s %s\n", y ? "ok    " : "FEHLER", what); ok &= y; } while (0)
     NEED(ended == 4 && errors == 0, "every worker ran to the end without an error");
     for (int i = 0; i < 4; i++) if (S->rounds[i] < 10) ok = 0, printf("FEHLER %s: only %lu rounds\n", NAMES[i], S->rounds[i]);
     NEED(warmed && warm.mem - l.mem < 4096, "memory: less than 4 MiB lost since the warm-up");
+    NEED(warmed && warm.mem - running.mem < 16384, "memory: less than 16 MiB lost while the workers ran");
+    NEED(refused() == refused_before, "the kernel refused no request for memory");
     NEED(l.tcp <= before.tcp && l.waiting <= before.waiting, "no TCP socket is left");
     NEED(l.procs <= before.procs, "no process is left");
     NEED(l.fds <= 4 * 8, "no descriptor piled up in a worker");

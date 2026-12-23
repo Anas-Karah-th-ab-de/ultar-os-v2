@@ -34,7 +34,7 @@ use std::time::{Duration, Instant};
 use ultar_bus::messages::filepick::{self, Picked, Purpose};
 use ultar_bus::messages::launcher::{
     file_name_ok, FileKeep, FileKeepReply, FileReceive, FileReceiveReply, FileSend, FileSendReply,
-    FileTicket, Pick, PickReply, PickTicket, PickTicketReply, Ticket, ERROR_INVALID, ERROR_LIMIT,
+    FileTicket, Pick, PickPlace, PickPlaceReply, PickReply, PickTicket, PickTicketReply, Ticket, ERROR_INVALID, ERROR_LIMIT,
     ERROR_START_FAILED, ERROR_STORAGE, FILE_KEEP_ALL, MAX_FILE_BYTES, MAX_PICKS, MAX_PLACE,
     MAX_RECEIVING, MAX_TICKETS, PICK_SECONDS, RECEIVE_AREA, TICKET_SECONDS,
 };
@@ -117,13 +117,15 @@ enum Want {
     Descriptor(Purpose),
     /// A ticket with which the named service sends it ([`PickTicket`]).
     Ticket(String),
+    /// The place itself, for a setting ([`PickPlace`]).
+    Place(Purpose),
 }
 
 impl Want {
     /// What the Files window is asked to let the person choose.
     fn shown(&self) -> Purpose {
         match self {
-            Self::Descriptor(purpose) => *purpose,
+            Self::Descriptor(purpose) | Self::Place(purpose) => *purpose,
             Self::Ticket(_) => Purpose::File,
         }
     }
@@ -144,6 +146,7 @@ impl Waiting {
         let _ = match self.want {
             Want::Descriptor(_) => self.request.reply(&PickReply { name: None }),
             Want::Ticket(_) => self.request.reply(&PickTicketReply { chosen: None }),
+            Want::Place(_) => self.request.reply(&PickPlaceReply { choice: None }),
         };
     }
 }

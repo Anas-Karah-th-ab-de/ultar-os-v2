@@ -51,65 +51,64 @@ fn reply(path: &str, request: &str, seen_model: &std::sync::Mutex<Option<String>
             {"id":"big","meta":{"bytes":20000000000}}]}"#
             .to_owned(),
         _ if request.contains("\"stream\":true") => {
-            // An event stream: the user's words in capitals, one character a line; "fail" in
-            // the words breaks the stream in the middle.
-            let json: serde_json::Value =
-                serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-            let said = json["messages"][1]["content"]
-                .as_str()
-                .unwrap()
-                .to_uppercase();
-            // The model the bridge asked for (the person's choice), for the test to read.
-            *seen_model.lock().unwrap() = json["model"].as_str().map(str::to_owned);
-            // a refusal with its reason, before anything was written
-            if let Some(reason) = said.strip_prefix("REFUSE ") {
-                let reason = reason.to_lowercase();
-                let body = serde_json::json!({"error": {"message": "x", "reason": reason}});
-                let body = body.to_string();
-                let length = body.len();
-                return format!(
-                    "HTTP/1.1 503 Service Unavailable\r\nContent-Length: {length}\r\n\r\n{body}"
-                );
-            }
-            let mut events = String::from(
-                "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n\n",
-            );
-            for c in said.chars() {
-                let line =
-                    serde_json::json!({"choices":[{"index":0,"delta":{"content": c.to_string()}}]});
-                events.push_str(&format!("data: {line}\n\n"));
-            }
-            if said.contains("CRASH") {
-                // the model service ends in the middle: the connection just closes
-            } else if said.contains("FAIL") {
-                events.push_str(
-                    "data: {\"error\":{\"message\":\"gone\",\"reason\":\"memory\"}}\n\ndata: [DONE]\n\n",
-                );
-            } else {
-                events.push_str(
-                    "data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n",
-                );
-            }
-            return format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{events}"
-            );
+            return stream_reply(&words_of(request, seen_model));
         }
         _ => {
             // Answers with the user's words in capitals, so the test sees they arrived.
-            let json: serde_json::Value =
-                serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
-            let said = json["messages"][1]["content"]
-                .as_str()
-                .unwrap()
-                .to_uppercase();
-            // The model the bridge asked for (the person's choice), for the test to read.
-            *seen_model.lock().unwrap() = json["model"].as_str().map(str::to_owned);
+            let said = words_of(request, seen_model);
             serde_json::json!({"choices":[{"message":{"content": said}}]}).to_string()
         }
     };
     format!(
         "HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n{body}",
         body.len()
+    )
+}
+
+/// The user's words in `request`, in capitals; the model the bridge asked for (the person's
+/// choice) is kept in `seen_model`, for the test to read.
+fn words_of(request: &str, seen_model: &std::sync::Mutex<Option<String>>) -> String {
+    let json: serde_json::Value =
+        serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
+    *seen_model.lock().unwrap() = json["model"].as_str().map(str::to_owned);
+    json["messages"][1]["content"]
+        .as_str()
+        .unwrap()
+        .to_uppercase()
+}
+
+/// An event stream: the user's words in capitals, one character a line; "fail" in the words
+/// breaks the stream in the middle.
+fn stream_reply(said: &str) -> String {
+    // a refusal with its reason, before anything was written
+    if let Some(reason) = said.strip_prefix("REFUSE ") {
+        let reason = reason.to_lowercase();
+        let body = serde_json::json!({"error": {"message": "x", "reason": reason}});
+        let body = body.to_string();
+        let length = body.len();
+        return format!(
+            "HTTP/1.1 503 Service Unavailable\r\nContent-Length: {length}\r\n\r\n{body}"
+        );
+    }
+    let mut events = String::from(
+        "data: {\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"content\":\"\"}}]}\n\n",
+    );
+    for c in said.chars() {
+        let line = serde_json::json!({"choices":[{"index":0,"delta":{"content": c.to_string()}}]});
+        events.push_str(&format!("data: {line}\n\n"));
+    }
+    if said.contains("CRASH") {
+        // the model service ends in the middle: the connection just closes
+    } else if said.contains("FAIL") {
+        events.push_str(
+            "data: {\"error\":{\"message\":\"gone\",\"reason\":\"memory\"}}\n\ndata: [DONE]\n\n",
+        );
+    } else {
+        events
+            .push_str("data: {\"choices\":[],\"usage\":{\"total_tokens\":1}}\n\ndata: [DONE]\n\n");
+    }
+    format!(
+        "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nConnection: close\r\n\r\n{events}"
     )
 }
 
@@ -151,6 +150,7 @@ fn model_service(socket: &Path, seen_model: std::sync::Arc<std::sync::Mutex<Opti
             if answer.contains("\"W\"") && request.contains("wait for me") {
                 let head = answer.split("data: ").next().unwrap();
                 stream.write_all(head.as_bytes()).unwrap();
+                THINKING.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
                 std::thread::spawn(move || {
                     while stream.write_all(b": \n\n").is_ok() {
                         std::thread::sleep(Duration::from_millis(20));
@@ -163,6 +163,9 @@ fn model_service(socket: &Path, seen_model: std::sync::Arc<std::sync::Mutex<Opti
         }
     });
 }
+
+/// How many answers the stand-in has begun that take their time.
+static THINKING: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
 /// How many answers the stand-in stopped because nobody listened any more.
 static LEFT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
@@ -232,11 +235,12 @@ fn a_stopped_answer_comes_back_at_once_and_is_no_longer_computed() {
             call(&helper, &ask).unwrap()
         })
     };
-    let mut stopped = 0;
+    // only a model that is already computing can stop: before that the bridge may end the
+    // answer without the model service ever seeing the whole request
     assert!(wait_until(WAIT, || {
-        stopped = call(&helper, &CancelAnswers {}).unwrap().stopped;
-        stopped > 0
+        THINKING.load(std::sync::atomic::Ordering::SeqCst) == 1
     }));
+    let stopped = call(&helper, &CancelAnswers {}).unwrap().stopped;
     let begun = std::time::Instant::now();
     let answer = waiting.join().unwrap();
     assert!(begun.elapsed() < Duration::from_secs(2));

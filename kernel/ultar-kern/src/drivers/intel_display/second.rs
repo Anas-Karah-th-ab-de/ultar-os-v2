@@ -244,6 +244,52 @@ fn replugged(dev: &mut Device) {
 /// Earliest uptime (ms) of the next look at the connectors.
 static NEXT_POLL: AtomicU64 = AtomicU64::new(0);
 
+/// What became of the second monitor that is lit; `true`: the look at the connectors ends here.
+fn lit_changed(dev: &mut Device) -> bool {
+    // a second monitor switched off is not looked at (its port is disconnected on purpose)
+    let lit = dev
+        .second
+        .as_ref()
+        .map(|s| s.port)
+        .filter(|_| !super::sleep::is_asleep(1));
+    if let Some(p) = lit {
+        let wiring = dev.wiring_of(p);
+        match tc::lit_fate(&mut dev.mmio, p, wiring) {
+            tc::Fate::Keep => {}
+            tc::Fate::Gone => {
+                pulled(dev);
+                return true;
+            }
+            tc::Fate::Rerouted => {
+                // a dock took the place of the monitor on this socket (or the reverse): the link
+                // is taken down and built again on the other route
+                pulled(dev);
+                replugged(dev);
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// Lights a second monitor that was plugged in.
+fn light_plugged(dev: &mut Device) {
+    match light_free(dev) {
+        Ok(Some(s)) => {
+            crate::kprintln!(
+                "[intel-display] monitor plugged in: pipe {} port {} {}x{}",
+                s.pipe,
+                s.port,
+                s.fb.width,
+                s.fb.height
+            );
+            uevent("add");
+        }
+        Ok(None) => {}
+        Err(e) => crate::kprintln!("[intel-display] plugged-in monitor not lit: {e}"),
+    }
+}
+
 /// Hot-plug at run time, from the kernel's polling path: a second monitor that was plugged in is
 /// lit, one that was pulled is turned off. Never waits for a running mode set.
 pub fn hotplug_poll() {
@@ -261,28 +307,8 @@ pub fn hotplug_poll() {
     if dev.poll_hotplug() == 0 {
         return;
     }
-    // a second monitor switched off is not looked at (its port is disconnected on purpose)
-    let lit = dev
-        .second
-        .as_ref()
-        .map(|s| s.port)
-        .filter(|_| !super::sleep::is_asleep(1));
-    if let Some(p) = lit {
-        let wiring = dev.wiring_of(p);
-        match tc::lit_fate(&mut dev.mmio, p, wiring) {
-            tc::Fate::Keep => {}
-            tc::Fate::Gone => {
-                pulled(dev);
-                return;
-            }
-            tc::Fate::Rerouted => {
-                // a dock took the place of the monitor on this socket (or the reverse): the link
-                // is taken down and built again on the other route
-                pulled(dev);
-                replugged(dev);
-                return;
-            }
-        }
+    if lit_changed(dev) {
+        return;
     }
     if PULLED.load(Ordering::Relaxed) {
         replugged(dev);
@@ -303,20 +329,7 @@ pub fn hotplug_poll() {
         }
         None => {}
     }
-    match light_free(dev) {
-        Ok(Some(s)) => {
-            crate::kprintln!(
-                "[intel-display] monitor plugged in: pipe {} port {} {}x{}",
-                s.pipe,
-                s.port,
-                s.fb.width,
-                s.fb.height
-            );
-            uevent("add");
-        }
-        Ok(None) => {}
-        Err(e) => crate::kprintln!("[intel-display] plugged-in monitor not lit: {e}"),
-    }
+    light_plugged(dev);
 }
 
 /// `anzeige zweiter`: looks for a second monitor again.

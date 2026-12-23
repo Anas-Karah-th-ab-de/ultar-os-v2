@@ -21,6 +21,9 @@ mod code {
     pub const L: u16 = 38;
     pub const N: u16 = 49;
     pub const F: u16 = 33;
+    pub const H: u16 = 35;
+    pub const J: u16 = 36;
+    pub const O: u16 = 24;
     pub const ZERO: u16 = 11;
     pub const MINUS: u16 = 12;
     pub const EQUAL: u16 = 13;
@@ -94,6 +97,10 @@ impl<E: WebEngine> Browser<E> {
             (ALT, code::LEFT) => self.history_step(true)?, // physical arrow key
             (ALT, code::RIGHT) => self.history_step(false)?, // physical arrow key
             (0, code::F10) | (0, code::MENU) | (ALT, code::F) => self.open_menu()?,
+            // the lists of the browser menu on their own (board BrowserMenu)
+            (CTRL, code::H) => self.open_history()?,
+            (x, code::O) if x == CTRL | SHIFT => self.open_bookmarks()?,
+            (CTRL, code::J) => self.open_downloads()?,
             // Ctrl+− / Ctrl++ (also Ctrl+Shift+= and the number block), Ctrl+0
             (CTRL, code::MINUS | code::KP_MINUS) => self.zoom(Some(false))?,
             (CTRL, code::EQUAL | code::KP_PLUS) => self.zoom(Some(true))?,

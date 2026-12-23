@@ -22,11 +22,14 @@ pub enum Then {
     Close,
     /// A new, empty document ("New" with unsaved changes).
     New,
+    /// The picker for another document ("Open" with unsaved changes).
+    Open,
 }
 
 /// What a file-name question is for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Purpose {
+    Open,
     Save,
     Pdf,
     Picture,
@@ -142,7 +145,7 @@ impl App {
             Ask::Unsaved { .. } => Label::key_with("doc.ask.title", &[("name", &name)]),
             Ask::Outside { .. } => Label::key_with("doc.outside.title", &[("name", &name)]),
             Ask::Name {
-                purpose: Purpose::Save,
+                purpose: Purpose::Save | Purpose::Open,
                 ..
             } => Label::key("doc.name.title"),
             Ask::Name {
@@ -499,6 +502,9 @@ impl App {
                 if then == Then::Close {
                     self.io.out.push(crate::action::Out::Close);
                     return Ok(());
+                }
+                if then == Then::Open {
+                    return self.ask_open();
                 }
                 self.reset_doc()
             }

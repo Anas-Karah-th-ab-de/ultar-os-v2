@@ -26,7 +26,8 @@ hasnt() { if grep -aqF -- "$2" "$1"; then echo 1; else echo 0; fi; }
 count() { grep -acF -- "$2" "$1"; }
 q() { timeout 900 python3 tools/kern-test/qtest.py "$@"; }
 
-# --- 1. the shipped kernel
+# --- 1. the kernel of the test image: the shipped sources without the faults on order (its console is the only
+# difference to the shipped kernel, konsole-zu.sh)
 mcopy -o -i "$IMG" kernel/ultar-kern/user/stapeltest ::/bin/stapeltest 2>/dev/null || true
 SMP=${SMP:-2} WAIT=120 q "$IMG" "testfehler panik" "absturz" "/bin/stapeltest" > "$W/aus.log" 2>&1
 check "shipped kernel: testfehler is an unknown command" "$(has "$W/aus.log" ": testfehler (")"
@@ -37,7 +38,7 @@ check "shipped kernel: no stop" "$(hasnt "$W/aus.log" "[panik]")"
 
 # --- the test kernel: the same source with the faults on order, a short restart wait and watchdog
 ( cd kernel/ultar-kern && source ../../scripts/baupfad.sh && ULTAR_TEST_FEHLER=1 ULTAR_PANIK_S=3 ULTAR_WDT_S=10 \
-  RUSTC_BOOTSTRAP=1 baupfad_cargo kernel/ultar-kern build --locked --release ) > "$W/build.log" 2>&1 \
+  RUSTC_BOOTSTRAP=1 baupfad_cargo kernel/ultar-kern build --locked --release --features konsole ) > "$W/build.log" 2>&1 \
   || { tail -20 "$W/build.log"; echo "PANIK-TEST: FEHLER (test kernel build)"; exit 1; }
 cp kernel/ultar-kern/target/x86_64-unknown-uefi/release/ultar-kern.efi "$W/test.efi"
 check "the release gate refuses the test kernel" "$(FERNTEST_LABOR=0 bash tools/release/check-kern-ferntest.sh "$W/test.efi" >/dev/null 2>&1 && echo 1 || echo 0)"

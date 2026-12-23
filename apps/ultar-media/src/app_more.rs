@@ -90,12 +90,13 @@ impl MediaApp {
     /// The file before or after this one (`step` < 0: before), drawing the random order.
     pub(crate) fn step(&mut self, step: isize) -> Option<Place> {
         let place = self.place.clone()?;
+        let now = self.listing.entry(&place)?;
         let name = if step < 0 {
-            self.listing.list.before(&place.name)?
+            self.listing.list.before(&now)?
         } else {
-            self.listing.list.after(&place.name, false)?
+            self.listing.list.after(&now, false)?
         };
-        Some(crate::playlist::place_in(&place, &name))
+        Some(self.listing.place(&place, &name))
     }
 
     /// The commands of the boards MediaVideo/MediaMusic; `true` when `command` was one.
@@ -189,7 +190,7 @@ impl MediaApp {
                     return Ok(false);
                 };
                 if let Some(place) = self.place.clone() {
-                    self.open_place(crate::playlist::place_in(&place, &name))?;
+                    self.open_place(self.listing.place(&place, &name))?;
                 }
                 Ok(true)
             }
@@ -203,43 +204,50 @@ impl MediaApp {
             return Ok(());
         };
         let (shuffle, repeat) = (self.listing.list.shuffle, self.listing.list.repeat);
+        if self.listing.chosen.is_none() {
+            // the saved lists shown are those of the folder that plays
+            self.listing.base.clone_from(&place.folder);
+        }
         let names = match i
             .checked_sub(1)
             .and_then(|k| self.listing.saved.get(k))
             .cloned()
         {
             Some(list) => {
-                let names =
-                    crate::files::read_list(&self.areas, &place.folder, &list).unwrap_or_default();
+                let base = &self.listing.base;
+                let names = crate::files::read_list(&self.areas, base, &list).unwrap_or_default();
                 // only files that are there
-                let names: Vec<String> = names
-                    .into_iter()
-                    .filter(|n| self.siblings.contains(n))
-                    .collect();
+                let there = |n: &String| {
+                    let place = crate::playlist::place_in(base, n);
+                    crate::files::is_there(&self.areas, &place)
+                };
+                let names: Vec<String> = names.into_iter().filter(there).collect();
                 self.listing.chosen = Some(list);
                 names
             }
             None => {
                 self.listing.chosen = None;
+                self.listing.saved = crate::files::lists_in(&self.areas, &place.folder);
                 self.siblings.clone()
             }
         };
         self.listing.list = crate::playlist::PlayList::of(names);
         (self.listing.list.shuffle, self.listing.list.repeat) = (shuffle, repeat);
+        let now = self.listing.entry(&place);
+        let inside = now.is_some_and(|n| self.listing.list.names.contains(&n));
         match self.listing.list.names.first().cloned() {
-            Some(first) if !self.listing.list.names.contains(&place.name) => {
-                self.open_place(crate::playlist::place_in(&place, &first))
-            }
+            Some(first) if !inside => self.open_place(self.listing.place(&place, &first)),
             _ => self.rebuild(),
         }
     }
 
     fn open_place(&mut self, place: Place) -> Result<(), UiError> {
-        let chosen = self.listing.chosen.clone();
+        let (chosen, saved) = (self.listing.chosen.clone(), self.listing.saved.clone());
         let list = self.listing.list.clone();
         self.reopen(place);
         // opening a file of the list keeps the list
         (self.listing.chosen, self.listing.list) = (chosen, list);
+        self.listing.saved = saved;
         self.rebuild()
     }
 
@@ -335,7 +343,7 @@ impl MediaApp {
         let list = self
             .ui
             .add(pane, List::navigation().name(Label::key("media.list")))?;
-        let now = self.place.as_ref().map(|p| p.name.clone());
+        let now = self.place.as_ref().and_then(|p| self.listing.entry(p));
         for name in self.listing.list.names.clone().iter().take(MAX_SHOWN) {
             let mut item = ListItem::new(Label::data(name));
             if Some(name) == now.as_ref() {

@@ -37,25 +37,41 @@ struct Started {
     why: &'static str,
 }
 
-const KERNEL_STARTED: [Started; 7] = [
+const KERNEL_STARTED: [Started; 9] = [
+    Started {
+        file: "start.rs",
+        call: "spawn_init",
+        times: 1,
+        program: "ultar-init as PID 1",
+        when: "an installed system whose /etc/ultar/session says init (init_starten, also after an installation), and again when it ended, at most three times in a row (start::sitzung)",
+        why: "the service manager: it gives every service the user and the rights of its service file and drops the rest, so it holds every right a service keeps and the ones it needs itself (Rights::INIT, tests/init_rights.rs) - not load_driver",
+    },
+    Started {
+        file: "start.rs",
+        call: "spawn",
+        times: 1,
+        program: "ultar-shell (desktop_starten)",
+        when: "only when no service manager started and a screen is there",
+        why: "the session of an image without the service manager; a release image carries no ultar-shell",
+    },
     Started {
         file: "shell.rs",
         call: "spawn_init",
-        times: 2,
-        program: "ultar-init as PID 1",
-        when: "an installed system whose /etc/ultar/session says init (init_starten, also after an installation), or the console command init while the console is open",
-        why: "the service manager: it gives every service the user and the rights of its service file and drops the rest, so it holds every right a service keeps and the ones it needs itself (Rights::INIT, tests/init_rights.rs) - not load_driver",
+        times: 1,
+        program: "a program as PID 1 (the console command init of a test kernel)",
+        when: "test kernel only (cargo feature konsole; the shipped kernel compiles konsole_aus.rs instead), typed at its console while that is open (console_open)",
+        why: "the kernel tests check what PID 1 may do and start the service manager on a test image; the shipped kernel does not contain this code (tools/release/check-kern-konsole.sh)",
     },
     Started {
         file: "shell.rs",
         call: "spawn",
-        times: 3,
-        program: "ultar-shell (desktop_starten), any program typed at the kernel console (run_program) and the console command zuteilfehler (a program run with refused memory requests, a test of the kernel)",
-        when: "ultar-shell only when no service manager started and a screen is there; the console only while it is open: test image, installation medium, or developer access on (console_open)",
-        why: "test and installation media are in the hands of whoever started them; a release image carries no ultar-shell and its console is closed without developer access",
+        times: 2,
+        program: "any program typed at the kernel console (run_program) and the console command zuteilfehler (a program run with refused memory requests, a test of the kernel)",
+        when: "test kernel only (cargo feature konsole), while its console is open: test image, installation medium, or developer access on (console_open)",
+        why: "the kernel tests run their programs this way; the shipped kernel does not contain this code (tools/release/check-kern-konsole.sh)",
     },
     Started {
-        file: "shell.rs",
+        file: "start.rs",
         call: "spawn_hintergrund_als",
         times: 1,
         program: "ultar-sshd, the developer access (port 2222, keys only)",
@@ -67,7 +83,7 @@ const KERNEL_STARTED: [Started; 7] = [
         call: "spawn_treiber",
         times: 1,
         program: "a driver in user mode named at the kernel console (console command treiberprozess, e.g. ultar-netztreiber on a kernel without init)",
-        when: "only while the console is open (test image, installation medium, or developer access on: console_open), typed there with the program and one or two PCI ids (and `+eingabe` for a driver of keyboards and mice)",
+        when: "test kernel only (cargo feature konsole), while its console is open (console_open), typed there with the program and one or two PCI ids (and `+eingabe` for a driver of keyboards and mice)",
         why: "the opposite of every right: it starts with the one right device_handle (with `+eingabe` also input_inject, as the service usbtreiber has it) and a device window of the ids named, as init gives a service with geraete (docs/integration/pci-griff.md); the console command start beside it already runs any program with every right, so this adds no way in",
     },
     Started {
@@ -190,11 +206,11 @@ fn the_kernel_has_no_other_way_to_start_a_program() {
 
 #[test]
 fn the_developer_access_starts_only_behind_its_switch() {
-    let shell = read("shell.rs");
-    let start = shell
+    let helpers = read("start.rs");
+    let start = helpers
         .find("pub fn entwickler_starten()")
-        .unwrap_or_else(|| panic!("entwickler_starten is gone from shell.rs"));
-    let body = &shell[start..];
+        .unwrap_or_else(|| panic!("entwickler_starten is gone from start.rs"));
+    let body = &helpers[start..];
     let end = body.find("\n}\n").unwrap_or(body.len());
     let body = &body[..end];
     let switch = body.find("let an = crate::fs::developer();");
@@ -237,4 +253,34 @@ fn the_developer_access_starts_only_behind_its_switch() {
     assert!(main.contains(
         "#[cfg(not(feature = \"ferntest\"))]\n#[path = \"ferntest_off.rs\"]\nmod ferntest;"
     ));
+}
+
+/// The kernel console starts programs with every right and without a login: it is compiled only with the cargo
+/// feature `konsole` (OFFEN-PLAN 3.7c), which is off by default and which no delivery build names.
+#[test]
+fn the_shipped_kernel_has_no_console() {
+    let main = read("main.rs");
+    assert!(main.contains("#[cfg(feature = \"konsole\")]\nmod shell;\n"));
+    assert!(main.contains(
+        "#[cfg(not(feature = \"konsole\"))]\n#[path = \"konsole_aus.rs\"]\nmod shell;\n"
+    ));
+    assert_eq!(main.matches("mod shell;").count(), 2);
+    let manifest = fs::read_to_string(kernel_src().join("../Cargo.toml")).unwrap_or_default();
+    assert!(manifest.contains("\nkonsole = []\n"));
+    assert!(!manifest.contains("\ndefault ="), "no default features");
+    let off = read("konsole_aus.rs");
+    for call in START_CALLS {
+        assert!(!off.contains(call), "{call}");
+    }
+    assert!(!off.contains("serial_get"));
+    let root = kernel_src().join("../../..");
+    for build in [
+        "tools/vm/make-vmware.sh",
+        "tools/release/build-release.sh",
+        "tools/ci/reproduzierbar.sh",
+    ] {
+        let text = fs::read_to_string(root.join(build)).unwrap_or_default();
+        assert!(!text.is_empty(), "{build}");
+        assert!(!text.contains("KERN_KONSOLE"), "{build}");
+    }
 }

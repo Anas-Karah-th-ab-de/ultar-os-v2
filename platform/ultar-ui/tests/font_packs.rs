@@ -29,11 +29,26 @@ fn layout(engine: &mut TextEngine, lang: Lang) -> Vec<(FontId, u16)> {
 }
 
 #[test]
-fn hebrew_letters_have_no_glyph_without_the_pack() {
+fn a_script_without_a_pack_has_no_glyphs() {
     let mut engine = TextEngine::new().unwrap();
-    let glyphs = layout(&mut engine, Lang::En);
-    // the embedded faces have no Hebrew: the letters are the "missing" glyph 0
-    assert!(glyphs.iter().any(|(_, id)| *id == 0), "{glyphs:?}");
+    let style = TextStyle::new(16.0, Lang::En);
+    // no pack for Thai is installed: the letters are the "missing" glyph 0
+    let thai = engine.layout("ไทย", &style, None);
+    assert!(thai.glyphs.iter().all(|g| g.id == 0), "{:?}", thai.glyphs);
+}
+
+#[test]
+fn text_of_another_script_loads_its_pack_whatever_the_language_is() {
+    let mut engine = TextEngine::new().unwrap();
+    // a Hebrew name in an Arabic sentence; nobody called `ensure_script`
+    let style = TextStyle::new(16.0, Lang::Ar);
+    let mixed = format!("ملف {SHALOM} 1");
+    let l = engine.layout(&mixed, &style, None);
+    assert!(l.glyphs.iter().all(|g| g.id != 0), "{:?}", l.glyphs);
+    let hebrew = l.glyphs.iter().filter(|g| g.font.pack_slot().is_some());
+    assert!(hebrew.count() >= 8);
+    let arabic = l.glyphs.iter().filter(|g| g.font == FontId::Arabic);
+    assert!(arabic.count() >= 3, "Arabic keeps its own face");
 }
 
 #[test]

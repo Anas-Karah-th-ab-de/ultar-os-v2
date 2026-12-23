@@ -1,20 +1,22 @@
-//! The person's look for every app (`region.language`, `region.format.date` and the look of
-//! `ultar-look`: the theme in effect, accent colour, text size, theme pack): the launcher
-//! reads it at start and follows `settings.changed` ([`crate::follow`]), and hands it to each
-//! app it starts as `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE`,
-//! `ULTAR_DATE_ORDER` and `ULTAR_THEME_PACK`. An app started after the person changed the
-//! language or the theme opens in it – nothing waits for a new start of the system. The theme
-//! is the one in effect (`auto` is resolved by the settings service), never the choice. Only
-//! known words and numbers in range pass; anything else keeps the schema's default (the value
-//! is the person's, but an app's environment takes no free text).
+//! The person's look for every app (`region.language`, `region.format.date`, the time zone and
+//! the look of `ultar-look`: the theme in effect, accent colour, text size, theme pack): the
+//! launcher reads it at start and follows `settings.changed` ([`crate::follow`]), and hands it
+//! to each app it starts as `ULTAR_LANG`, `ULTAR_THEME`, `ULTAR_ACCENT`, `ULTAR_FONT_SIZE`,
+//! `ULTAR_DATE_ORDER`, `ULTAR_ZONE` (`datetime.timezone.name`) and `ULTAR_THEME_PACK`. An app
+//! started after the person changed the language or the theme opens in it – nothing waits for a
+//! new start of the system. The theme is the one in effect (`auto` is resolved by the settings
+//! service), never the choice. Only known words, tags, zone names and numbers in range pass;
+//! anything else keeps the schema's default (the value is the person's, but an app's
+//! environment takes no free text).
 
 use ultar_bus::messages::settings::SettingValue;
 use ultar_look::keys;
 
 /// The settings that make the look.
-pub const KEYS: [&str; 6] = [
+pub const KEYS: [&str; 7] = [
     "region.language",
     "region.format.date",
+    "datetime.timezone.name",
     keys::THEME_EFFECTIVE,
     keys::ACCENT,
     keys::FONT_SIZE,
@@ -42,16 +44,22 @@ pub fn pack_file(id: &str, dirs: &[&str]) -> Option<String> {
         .and_then(|p| p.to_str().map(str::to_owned))
 }
 
-/// Languages of the schema.
-const LANGS: [&str; 3] = ["ar", "en", "de"];
+/// Whether `tag` may be handed over as the language: a built-in one or the tag of a language
+/// pack (letters, digits and `-` in the fixed form of a tag, never free text). An app that
+/// does not find the pack falls back by itself.
+fn is_language(tag: &str) -> bool {
+    ["ar", "en"].contains(&tag) || ultar_i18n::langinfo::valid_tag(tag)
+}
+
 /// Orders of a numeric date of the schema (`ultar_i18n::datefmt::DateOrder`).
 const DATE_ORDERS: [&str; 3] = ["dmy", "mdy", "ymd"];
 
 /// The look in effect (`None`: the schema's default, nothing is handed over).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Look {
-    lang: Option<&'static str>,
+    lang: Option<String>,
     date_order: Option<&'static str>,
+    zone: Option<String>,
     /// Theme, accent, text size and pack, once the settings service told one of them.
     look: Option<ultar_look::Look>,
 }
@@ -64,7 +72,12 @@ impl Look {
     /// Takes a changed setting; `true` when it was one of [`KEYS`].
     pub fn on_changed(&mut self, key: &str, value: &SettingValue) -> bool {
         match (key, value) {
-            ("region.language", SettingValue::Text(t)) => self.lang = known(&LANGS, t),
+            ("region.language", SettingValue::Text(t)) => {
+                self.lang = Some(t.trim().to_owned()).filter(|t| is_language(t));
+            }
+            ("datetime.timezone.name", SettingValue::Text(t)) => {
+                self.zone = Some(t.clone()).filter(|t| ultar_i18n::tz::valid(t));
+            }
             ("region.format.date", SettingValue::Text(t)) => {
                 self.date_order = known(&DATE_ORDERS, t);
             }
@@ -80,7 +93,7 @@ impl Look {
     pub fn env(&self) -> Vec<(String, String)> {
         let mut env = Vec::new();
         let mut push = |k: &str, v: &str| env.push((k.to_owned(), v.to_owned()));
-        if let Some(lang) = self.lang {
+        if let Some(lang) = &self.lang {
             push("ULTAR_LANG", lang);
         }
         if let Some(look) = &self.look {
@@ -93,6 +106,9 @@ impl Look {
         }
         if let Some(order) = self.date_order {
             push("ULTAR_DATE_ORDER", order);
+        }
+        if let Some(zone) = &self.zone {
+            push(ultar_i18n::tz::SESSION_ZONE, zone);
         }
         env
     }
@@ -131,6 +147,23 @@ mod tests {
             env.contains(&("ULTAR_THEME".into(), "light".into())),
             "kept"
         );
+    }
+
+    #[test]
+    fn a_pack_language_and_the_zone_reach_an_app_and_free_text_does_not() {
+        let mut look = Look::default();
+        let text = |t: &str| SettingValue::Text(t.into());
+        let has = |look: &Look, k: &str, v: &str| look.env().contains(&(k.into(), v.into()));
+        assert!(look.on_changed("region.language", &text("fa")));
+        assert!(has(&look, "ULTAR_LANG", "fa"), "the language of a pack");
+        assert!(look.on_changed("datetime.timezone.name", &text("Europe/Berlin")));
+        assert!(has(&look, "ULTAR_ZONE", "Europe/Berlin"));
+        for bad in ["", "../../etc/passwd", "Asia/Damascus\nLD_PRELOAD=/x", "/etc/passwd"] {
+            look.on_changed("datetime.timezone.name", &text(bad));
+            look.on_changed("region.language", &text(bad));
+            assert!(look.env().is_empty(), "{bad:?}");
+        }
+        assert!(!look.env().iter().any(|(k, _)| k == "TZ"), "never TZ");
     }
 
     #[test]

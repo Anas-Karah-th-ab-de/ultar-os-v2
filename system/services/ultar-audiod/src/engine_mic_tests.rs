@@ -393,3 +393,46 @@ fn playing_keeps_its_speed_while_somebody_records() {
         "alone {alone}, beside a recorder {beside}"
     );
 }
+
+#[test]
+fn the_master_switch_ends_recordings_and_a_call_sends_silence() {
+    let rights = Rights {
+        call: true,
+        play: true,
+        ..mic_rights()
+    };
+    let who = [("system.voiced", mic_rights()), ("system.calld", rights)];
+    let mut r = Rig::new("master-switch", &who);
+    let mut rec = r.connect("system.voiced", capture(16_000, 1)).unwrap();
+    let duplex = Hello::new(Class::Call, Direction::Duplex, 48_000, 1);
+    let mut call = r.connect("system.calld", duplex).unwrap();
+    r.eng.set_bus_capture(vec!["system.voiced".into()]);
+    r.eng.set_mic_on(false);
+    r.events.clear();
+    let (mut heard, mut ended, mut n) = (Vec::new(), false, 0u64);
+    for _ in 0..200 {
+        r.mic(&tone(&mut n, 240));
+        r.step();
+        ended |= rec.pull(&mut Vec::new()).is_err();
+        call.pull(&mut heard).unwrap();
+    }
+    assert!(ended, "a recording ends");
+    assert!(heard.len() > 40_000, "the call goes on: {}", heard.len());
+    assert!(heard.iter().all(|s| *s == 0), "and sends silence");
+    let chunk = |e: &Event| matches!(e, Event::Chunk(_));
+    assert!(!r.events.iter().any(chunk), "nothing for the bus");
+    let nobody = |e: &Event| matches!(e, Event::Mic(u) if u.is_empty());
+    assert!(r.events.iter().any(nobody), "the mark goes out");
+    let again = r.connect("system.voiced", capture(16_000, 1)).err();
+    let denied = matches!(again, Some(ConnectError::Refused(Status::Denied)));
+    assert!(denied, "{again:?}");
+    // on again: the call has the microphone, without what was said meanwhile
+    r.eng.set_mic_on(true);
+    heard.clear();
+    for _ in 0..200 {
+        r.mic(&tone(&mut n, 240));
+        r.step();
+        call.pull(&mut heard).unwrap();
+    }
+    assert!(rms(&volts(&heard)) > 0.2, "{}", rms(&volts(&heard)));
+}

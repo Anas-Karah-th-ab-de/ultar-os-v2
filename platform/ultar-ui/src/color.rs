@@ -21,6 +21,8 @@ impl Color {
     pub const TRANSPARENT: Color = Color::rgba(0, 0, 0, 0);
     /// Shadow base colour; its opacity comes from the shadow tokens.
     pub const BLACK: Color = Color::rgb(0, 0, 0);
+    /// Opaque white (the ground of a coverage mask, like black no design value).
+    pub const WHITE: Color = Color::rgb(255, 255, 255);
 
     /// An opaque colour.
     pub const fn rgb(r: u8, g: u8, b: u8) -> Color {

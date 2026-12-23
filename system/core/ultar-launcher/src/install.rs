@@ -211,6 +211,7 @@ impl Launcher {
         if !normalised_absolute(package) {
             return Err(LaunchError::Invalid);
         }
+        let mark = self.running.begin(package);
         // one installation at a time, and nothing is freed while it unpacks
         let programs = lock(&self.programs);
         let config = lock(&self.core).config.clone();
@@ -219,6 +220,7 @@ impl Launcher {
             report.checked(done, of)
         })
         .map_err(LaunchError::Package)?;
+        mark.go_on()?;
         let signed = streamed.manifest.clone();
         let locale = crate::locale::package_of(&signed.bytes);
         let manifest = match &locale {
@@ -240,6 +242,7 @@ impl Launcher {
             }
             _ => programs,
         };
+        mark.go_on()?;
         if let Some(pack) = locale {
             return self.install_locale(&config, &pack, &mut streamed, profile_name);
         }
@@ -254,6 +257,12 @@ impl Launcher {
                 staged.discard();
             }
             return Err(LaunchError::Package(PackageError::Program));
+        }
+        if let Err(cancelled) = mark.go_on() {
+            if let Some(staged) = staged {
+                staged.discard();
+            }
+            return Err(cancelled);
         }
         let _finishing = report.finishing();
         self.register(&manifest, &signed, profile_name, staged)

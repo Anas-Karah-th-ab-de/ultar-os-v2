@@ -36,17 +36,44 @@ pub const MENU_ZOOM_RESET: u32 = 8;
 /// Menu item: the page larger (`browser.zoom`).
 pub const MENU_ZOOM_IN: u32 = 9;
 
+/// Menu item: the pages visited last (a submenu).
+pub const MENU_HISTORY: u32 = 11;
+/// Menu item: the bookmarks (a submenu).
+pub const MENU_BOOKMARKS: u32 = 12;
+/// Menu item: clear the history.
+pub const MENU_HISTORY_CLEAR: u32 = 13;
+/// Menu item: keep the shown page, or stop keeping it.
+pub const MENU_BOOKMARK: u32 = 14;
+
+/// The submenus of the browser menu that list pages.
+pub struct Places {
+    /// The pages visited last.
+    pub history: Menu,
+    /// The bookmarks.
+    pub bookmarks: Menu,
+}
+
 /// The browser menu (keyboard: Menu key, Alt+F or F10; pointer: secondary click on the
 /// tab strip or the toolbar).
-pub fn menu(on_page: bool, zoom: u16) -> Menu {
+pub fn menu(on_page: bool, zoom: u16, places: Places) -> Menu {
     let mut site = MenuItem::new(MENU_SITE, Label::key("web.menu.site")).icon(IconId::Shield);
     if !on_page {
         site = site.disabled();
     }
+    let keys = |k: &str| Label::data(k);
     Menu::new(vec![
         MenuItem::new(MENU_NEW_TAB, Label::key("web.menu.newtab")).icon(IconId::Plus),
         MenuItem::new(MENU_PRIVATE, Label::key("web.menu.private")).icon(IconId::Eye),
-        MenuItem::new(MENU_DOWNLOADS, Label::key("web.menu.downloads")).icon(IconId::Download),
+        MenuItem::new(MENU_HISTORY, Label::key("web.menu.history"))
+            .icon(IconId::Clock)
+            .submenu(places.history)
+            .separated(),
+        MenuItem::new(MENU_BOOKMARKS, Label::key("web.menu.bookmarks"))
+            .icon(IconId::PlaceDocuments)
+            .submenu(places.bookmarks),
+        MenuItem::new(MENU_DOWNLOADS, Label::key("web.menu.downloads"))
+            .icon(IconId::Download)
+            .shortcut(keys("Ctrl+J")),
         zoom_row(on_page, zoom).separated(),
         site.separated(),
         MenuItem::new(MENU_PASSWORDS, Label::key("web.menu.passwords")).icon(IconId::Lock),

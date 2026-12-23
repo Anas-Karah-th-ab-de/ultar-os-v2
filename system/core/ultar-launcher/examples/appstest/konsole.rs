@@ -10,7 +10,7 @@
 //! @<n> setze <key> <text>  settings.set as the administrator (a text setting)
 //! @<n> ausgabe <id>        the last lines the app wrote (log service)
 //! @<n> modem <command>     to the stand-in modem (`modemdoppel`, started with the first one)
-//! @<n> sh <command>        a busybox shell line as root; its output line by line
+//! @<n> sh <command>        a shell line as root (the busybox of `--shell`); its output line by line
 //! @<n> ende                stops everything
 //! ```
 //!
@@ -19,6 +19,7 @@
 
 use super::{app, exit_word, output, ui, CALL, WAIT};
 use std::io::{BufRead, Write};
+use std::path::Path;
 use std::process::{ChildStdin, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -101,8 +102,9 @@ fn modem(command: &str) -> Result<String, String> {
 }
 
 /// A shell line as root, outside every cell.
-fn shell(n: &str, line: &str) -> Result<String, String> {
-    let out = Command::new("/bin/busybox")
+fn shell(program: Option<&Path>, n: &str, line: &str) -> Result<String, String> {
+    let program = program.ok_or("no --shell given")?;
+    let out = Command::new(program)
         .args(["sh", "-c", line])
         .stdin(Stdio::null())
         .output()
@@ -118,7 +120,7 @@ fn shell(n: &str, line: &str) -> Result<String, String> {
     }
 }
 
-fn answer(admin: &Client, n: &str, line: &str) -> Result<String, String> {
+fn answer(admin: &Client, sh: Option<&Path>, n: &str, line: &str) -> Result<String, String> {
     let (word, rest) = line.split_once(' ').unwrap_or((line, ""));
     let (id, more) = rest.split_once(' ').unwrap_or((rest, ""));
     match word {
@@ -134,13 +136,13 @@ fn answer(admin: &Client, n: &str, line: &str) -> Result<String, String> {
             Ok(lines.len().to_string())
         }
         "modem" => modem(rest),
-        "sh" => shell(n, rest),
+        "sh" => shell(sh, n, rest),
         _ => Err("unknown command".into()),
     }
 }
 
 /// Reads commands until `ende` (or the end of the console).
-pub fn run(admin: &Client) -> Result<(), String> {
+pub fn run(admin: &Client, sh: Option<&Path>) -> Result<(), String> {
     println!("APPTEST: KONSOLE");
     for line in std::io::stdin().lock().lines() {
         let line = line.map_err(|e| format!("console {e}"))?;
@@ -153,7 +155,7 @@ pub fn run(admin: &Client) -> Result<(), String> {
             println!("K{n}= ok");
             return Ok(());
         }
-        match answer(admin, n, command) {
+        match answer(admin, sh, n, command) {
             Ok(text) => println!("K{n}= ok {text}"),
             Err(what) => println!("K{n}= fehler {what}"),
         }

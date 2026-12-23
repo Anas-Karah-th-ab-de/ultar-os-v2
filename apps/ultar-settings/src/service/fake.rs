@@ -52,6 +52,8 @@ pub struct World {
     pub clipboard: Option<String>,
     /// settings changed elsewhere since the last poll.
     pub changed: bool,
+    /// A language pack came or went since the last poll.
+    pub locales_changed: bool,
 }
 
 /// About: the os-release file and the device identity.
@@ -115,6 +117,10 @@ impl SettingsPort for Fake {
 
     fn changed(&mut self) -> bool {
         std::mem::take(&mut self.0.borrow_mut().changed)
+    }
+
+    fn locales_changed(&mut self) -> bool {
+        std::mem::take(&mut self.0.borrow_mut().locales_changed)
     }
 
     /// As settingsd: a listed value, or the theme in effect derived from the listed choice.

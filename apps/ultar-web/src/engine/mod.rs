@@ -4,6 +4,7 @@
 //! [`offline::OfflineEngine`] (no engine installed: the window works, pages fail) and
 //! [`test_engine::TestEngine`] (headless tests).
 
+pub mod choice;
 pub mod offline;
 pub mod page_ui;
 pub mod reader;

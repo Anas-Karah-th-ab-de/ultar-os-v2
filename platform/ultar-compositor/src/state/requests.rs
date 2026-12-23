@@ -211,6 +211,7 @@ impl State {
                 Ok(())
             }
             Request::ClientHeader { surface, on } => self.client_header(client, surface, on),
+            Request::PickerFrame { surface, ticket } => self.picker_frame(client, surface, ticket),
             Request::SetCursorShape { surface, shape } => {
                 self.set_cursor_shape(client, surface, shape)
             }
@@ -527,7 +528,7 @@ impl State {
         }
         let key = self.own_surface(client, surface)?;
         let index = self.window_index(key).ok_or(ErrorCode::UnknownObject)?;
-        if self.windows[index].secure {
+        if self.windows[index].framed() {
             return Err(ErrorCode::Permission);
         }
         if self.windows[index].title.client_drawn == on {

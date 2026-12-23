@@ -110,8 +110,28 @@ everything keeps running well – no fixed small caps that break normal programs
 `mem.rs`, `buddy.rs` – **page allocator.** All usable memory of the firmware map is managed by a buddy allocator (blocks of
 2^0 … 2^16 pages, merged on free), two zones (below/above 4 GiB: drivers get DMA memory from below first,
 processes from above first). A per-page record (4 bytes) holds the state and the owner. In front of the buddy
-lists sits a cache of up to 512 single pages, refilled 32 at a time, so the common case – one page for a process –
-costs a few instructions.
+lists sits a cache of up to 512 single pages, refilled about 32 at a time, so the common case – one page for a process –
+costs a few instructions. The refill takes the smallest free blocks first and breaks a block of 32 pages or more only when
+no smaller one is left (`Buddy::refill`, 23.12.2026).
+
+**Memory in pieces (OFFEN-PLAN K-5, 23.12.2026).** After 15 to 30 s of `dauerlast.sh` `fork`, `execve` and writes to `/tmp`
+failed with `ENOMEM` although 700 MB were free. No limit was reached and nothing was charged twice; two causes together:
+
+* `munmap` gave the pages back but not the page tables, and new mappings always go upwards: a program that maps and unmaps
+  kept one page per 2 MiB of address space it had ever used, until it ended. `AddrSpace::prune` now gives back empty page
+  tables and directories of the upper user area after `munmap` and `mremap` (this core flushes first, the other cores
+  before the page is reused, like any page). The table where the next mapping goes stays. `MADV_DONTNEED` keeps the tables.
+* the cache was refilled with a fresh block of 32 pages each time. One such long-lived page kept its block in pieces of
+  1, 2, 4, 8 and 16 pages, and these were not used while a larger block was left: 5 900 pages in use broke up all of the
+  700 MB. A kernel stack needs 33 pages in one run, a file buffer up to its size.
+
+**Addresses are used again (K-7, 23.12.2026).** `mmap` without a wish only ever went upwards, and the mmap area ends 1 to 2 TiB
+above its start (ASLR draws the start): after that much mapping and unmapping in total every `mmap` failed with `ENOMEM` for
+the rest of the program's life. At the end of the area the search now starts again at its bottom (`AddrSpace::gap`).
+
+`/proc/ultar/gruppen` shows the pieces: `freie-bloecke` (free blocks of 1, 2, 4 … pages), `abgelehnt` (refused requests by size; the
+last one with the free pages at that moment). What is left: the kernel does not move pages, so long runs can still
+become scarce when long-lived single pages are spread over all memory; a large file buffer then gets `ENOMEM`.
 
 `slab.rs`, `heap.rs` – **kernel heap on top of the page allocator**, no fixed size any more:
 
@@ -396,7 +416,7 @@ through a per-core hint (`proc::my_index`) instead of a linear search of the pro
 
 ## Verification
 
-### What the tests cover (`grenztest`, sections `positiv | grenzen | angriffe | dynamik`)
+### What the tests cover (`grenztest`, sections `positiv | stuecke | grenzen | angriffe | dynamik`)
 
 * **Normal work is not disturbed**: 40 % of free memory (≤ 512 MiB) allocated, checked, freed, and free again;
   200 processes in sequence, 3 × 40 at once; pipe rules (64 KiB, `EAGAIN`, atomic ≤ 4096, short counts,
@@ -505,9 +525,9 @@ are in `tools/kern-test/attacks/`. The gate of the stage ran in QEMU (TCG) with 
   xorshift sequence from `seed`. Forced requests and page faults are never touched (the kernel promises them).
   After the program the console prints `[zuteilfehler] 1/<n> Saat <seed>: <k> von <m> Anfragen verweigert; frei
   vorher … nachher … Seiten; …; Fehlfreigaben …`.
-* **Who can switch it on.** Only the kernel console, which an installed system offers only with developer
-  access (`shell::console_open`); it is in the shipped kernel (no build feature), but no ring-3 code can reach
-  it, and it only makes the marked processes' own calls fail.
+* **Who can switch it on.** Only the console of the test kernel (cargo feature `konsole`, since 23.12.2026); the shipped
+  kernel has neither the console nor the command, no ring-3 code can reach it, and it only makes the marked
+  processes' own calls fail.
 * **The test** (`tools/kern-test/zuteilfehler.sh`, step 5p of `ci.sh`, QEMU TCG 2026-12-06, about 20 s):
   `zuteiltest` (mmap with `MAP_POPULATE`, `mremap`, fork, posix_spawn, execve with 64 KiB of arguments, pipe, Unix
   stream and datagram pairs, UDP and TCP on the loopback, a 256 KiB file, memfd + shared mapping, a thread, epoll
