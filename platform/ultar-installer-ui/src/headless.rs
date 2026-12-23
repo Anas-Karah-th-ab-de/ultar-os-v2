@@ -414,6 +414,27 @@ pub fn scrub_password_lines(bytes: &[u8]) -> (Vec<u8>, usize) {
     (out, n)
 }
 
+/// Reads every offered disk and says one line for each: size and partition names, or why it cannot be
+/// read (such a disk is not a target).
+pub fn offered(disks: &[(PathBuf, String)], say: &mut dyn FnMut(String)) -> Vec<DiskInfo> {
+    let mut found = Vec::new();
+    for (path, name) in disks {
+        match crate::engine::inspect(path, name) {
+            Ok(d) => {
+                say(format!(
+                    "disk {name}: {} MiB, partitions {:?}",
+                    d.bytes >> 20,
+                    d.partitions
+                ));
+                found.push(d);
+            }
+            Err(e) => say(format!("disk {name}: not readable: {e}")),
+        }
+    }
+    say(format!("disks offered: {}", found.len()));
+    found
+}
+
 /// Installs what `spec` says from `source` onto one of `disks` (path, name): confirms through the
 /// wizard, then writes. `say` hears one line per step, per tenth written and the disks offered.
 /// Returns the number of partitions written.
@@ -423,17 +444,14 @@ pub fn install(
     disks: &[(PathBuf, String)],
     say: &mut dyn FnMut(String),
 ) -> Result<usize, String> {
-    let disks: Vec<DiskInfo> = disks
-        .iter()
-        .filter_map(|(path, name)| crate::engine::inspect(path, name).ok())
-        .collect();
-    say(format!("disks offered: {}", disks.len()));
+    let disks = offered(disks, say);
     let mut steps = Vec::new();
     let confirmed = confirm(spec, source, disks, &mut |step| steps.push(step));
     for step in steps {
         say(format!("step={step:?}"));
     }
     let (confirmation, plan) = confirmed.map_err(|e| e.to_string())?;
+    say(crate::remote_log::WRITING.to_owned());
     let mut tenth = 0;
     let mut progress = |done: u64, total: u64| {
         let now = done.saturating_mul(10) / total.max(1);

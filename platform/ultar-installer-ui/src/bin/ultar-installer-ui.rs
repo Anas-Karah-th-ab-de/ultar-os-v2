@@ -3,37 +3,42 @@
 //! ```text
 //! ultar-installer-ui --source PATH (--disk PATH=NAME [--disk …] | --disks-dir DIR) [--plans DIR]
 //!                    [--compositor PATH] [--bus PATH] [--lang ar|en|de] [--light] [--report]
-//!                    [--auto NAME]
+//!                    [--auto NAME] [--state DIR]
 //! ```
+//! `--state DIR` – where the mark "writing has begun" is kept for an installer started again after a fault
+//! (`remote_log::Begun`): cancelling it then says that the target is partly written.
 //! `--auto NAME` – remote installation: when the medium's start partition carries a spec file of
 //! this name (looked for as `/boot/efi/NAME`, `/NAME` and `/media/*/NAME`, where the kernel mounts
 //! the medium's FAT partitions), the installer installs from it without a screen
 //! (`ultar_installer_ui::headless`; the spec must name a partition under `require` that the target
 //! holds now) and restarts; without the file the graphical installer opens as before. Lines:
-//! `[installer-ui] remote: …`. A spec with the line `repair` (`headless_repair`) writes the system of an installed
+//! `[installer-ui] remote: …`, each also in `ultar-fern.log` beside the spec, when one was prepared
+//! there; a failure is shown on step 1 of the graphical installer. A spec with the line `repair` (`headless_repair`) writes the system of an installed
 //! disk anew and keeps its data.
 //! The live session's launcher passes the installation medium and the disks it offers. On the
 //! Ultar kernel's installation medium (profile `installer`) these are the kernel's whole-disk
 //! nodes: `--source /dev/ultar/medium --disks-dir /dev/ultar/disk` (every entry of the
 //! directory is one disk, the boot disk is never among them; only the installer's user opens
-//! them). `--report` writes one line per change of step, focus or the Next button's state to
+//! them). "Cancel" restarts the machine too: the medium's session has no other program. `--report` writes one line per change of step, focus or the Next button's state to
 //! standard error (`[installer-ui] step=… focus=… next=…`; never typed text) – the session's
 //! console and the end-to-end test follow it. "Restart" on the last step asks the service manager
 //! over the bus to end every service in order and restart the machine (`init.power`); when that
-//! call is refused or the bus is gone, the installer only ends (status 0) and says why. Exit
-//! status: 0 installed (restart), 3 cancelled (nothing written), 1 failure, 2 usage.
+//! call is refused or the bus is gone, the installer says why and ends with 1 (init starts it again). Exit
+//! status: 0 installed (restart), 3 cancelled (nothing written, restart), 1 failure, 2 usage.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used)]
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::mpsc;
 use std::time::Duration;
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_i18n::Lang;
 use ultar_installer_ui::engine::{inspect, write};
+use ultar_installer_ui::headless;
 use ultar_installer_ui::headless_repair::{self, RepairSpec};
 use ultar_installer_ui::ports::{BusDevices, FolderStore};
+use ultar_installer_ui::remote_log::{self, Begun};
 use ultar_installer_ui::wizard::{Step, Wizard};
 use ultar_installer_ui::{Exit, InstallerApp};
 use ultar_surface::client::{Client, WindowConfig};
@@ -56,6 +61,7 @@ struct Options {
     plans: PathBuf,
     report: bool,
     auto: Option<String>,
+    begun: Begun,
 }
 
 /// Most disks taken from a `--disks-dir` directory.
@@ -85,6 +91,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
         plans: PathBuf::from("."),
         report: false,
         auto: None,
+        begun: Begun::default(),
     };
     let mut args = args.peekable();
     while let Some(arg) = args.next() {
@@ -96,6 +103,7 @@ fn parse(args: impl Iterator<Item = String>) -> Option<Options> {
             "--source" => o.source = Some(args.next()?.into()),
             "--plans" => o.plans = args.next()?.into(),
             "--report" => o.report = true,
+            "--state" => o.begun = Begun::new(Some(Path::new(&args.next()?))),
             "--auto" => o.auto = Some(args.next()?).filter(|n| !n.contains('/') && !n.is_empty()),
             "--disks-dir" => o
                 .disks
@@ -174,9 +182,17 @@ fn release_version(path: &std::path::Path) -> Option<String> {
     ultar_brand::release::field(&text, "VERSION_ID").map(str::to_owned)
 }
 
+/// Remembers that a disk is being written to; a mark that cannot be set only costs the exact text later.
+fn mark(begun: &Begun) {
+    if let Err(e) = begun.set() {
+        say(&format!("[installer-ui] mark not set: {}", e.kind()));
+    }
+}
+
 /// Starts writing the confirmed plan on its own thread.
-fn start(app: &mut InstallerApp) -> Option<mpsc::Receiver<Report>> {
+fn start(app: &mut InstallerApp, begun: &Begun) -> Option<mpsc::Receiver<Report>> {
     let (confirm, plan) = app.take_install()?;
+    mark(begun);
     let (tx, rx) = mpsc::channel();
     std::thread::spawn(move || {
         let progress_tx = tx.clone();
@@ -231,43 +247,64 @@ fn report_line(app: &InstallerApp) -> String {
     )
 }
 
-fn run(o: Options) -> Run {
-    let report = o.report;
+/// Takes what the writing thread said since the last look; `false`: the window could not be changed.
+fn hear_worker(app: &mut InstallerApp, rx: &mpsc::Receiver<Report>, report: bool) -> bool {
+    let mut ok = true;
+    while let Ok(msg) = rx.try_recv() {
+        ok &= match msg {
+            Ok((d, t)) => app.progress(d, t).is_ok(),
+            Err(result) => {
+                if report {
+                    match &result {
+                        Ok(()) => say("[installer-ui] installation written"),
+                        Err(e) => say(&format!("[installer-ui] installation failed: {e}")),
+                    }
+                }
+                app.finished(result).is_ok()
+            }
+        };
+    }
+    ok
+}
+
+fn run(o: Options, remote_failure: Option<String>) -> Run {
+    let (report, begun) = (o.report, o.begun.clone());
     let Some((mut window, mut app)) = open(o) else {
         if report {
             say("[installer-ui] cannot start (compositor, bus, medium or disks missing)");
         }
         return Run::Failed;
     };
+    app.model.written = begun.is_set();
+    if let Some(reason) = remote_failure {
+        app.model.remote_failure = Some(ultar_bus::Text::key(remote_log::reason_key(&reason)));
+        std::mem::swap(window.ui_mut(), &mut app.ui);
+        let shown = app.rebuild();
+        std::mem::swap(window.ui_mut(), &mut app.ui);
+        if shown.is_err() {
+            return Run::Failed;
+        }
+    }
     let mut worker: Option<mpsc::Receiver<Report>> = None;
     let mut last = String::new();
     loop {
         let Ok(actions) = window.dispatch(Some(TICK)) else {
             return Run::Failed;
         };
-        if window.window().close_requested() && worker.is_none() {
-            return Run::Exit(Exit::Cancelled);
+        let close = window.window().close_requested();
+        if close {
+            window.keep_open();
         }
         std::mem::swap(window.ui_mut(), &mut app.ui);
         let mut ok = app.actions(actions).is_ok();
-        if let Some(rx) = start(&mut app) {
+        if close {
+            ok &= app.ask_cancel().is_ok();
+        }
+        if let Some(rx) = start(&mut app, &begun) {
             worker = Some(rx);
         }
         if let Some(rx) = &worker {
-            while let Ok(msg) = rx.try_recv() {
-                ok &= match msg {
-                    Ok((d, t)) => app.progress(d, t).is_ok(),
-                    Err(result) => {
-                        if report {
-                            match &result {
-                                Ok(()) => say("[installer-ui] installation written"),
-                                Err(e) => say(&format!("[installer-ui] installation failed: {e}")),
-                            }
-                        }
-                        app.finished(result).is_ok()
-                    }
-                };
-            }
+            ok &= hear_worker(&mut app, rx, report);
         }
         if report {
             let line = report_line(&app);
@@ -321,91 +358,131 @@ fn auto_spec(name: &str) -> Option<PathBuf> {
     places.into_iter().find(|p| p.is_file())
 }
 
-/// The remote installation from a spec on the medium; `None` when there is none.
-fn remote(o: &Options) -> Option<bool> {
-    let path = auto_spec(o.auto.as_deref()?)?;
-    let source = o.source.clone()?;
-    say(&format!("[installer-ui] remote: spec {}", path.display()));
-    let result = ultar_installer_ui::headless::read_spec(&path)
-        .inspect(|_| {
-            // the clear-text password leaves the medium as soon as it is in memory (register N-16)
-            match ultar_installer_ui::headless::scrub_spec(&path) {
-                Ok(n) => say(&format!(
-                    "[installer-ui] remote: password line(s) overwritten on the medium: {n}"
-                )),
-                Err(e) => say(&format!(
-                    "[installer-ui] remote: password not overwritten on the medium: {}",
-                    e.kind()
-                )),
-            }
-        })
-        .and_then(|text| {
-            let mut hear = |line: String| say(&format!("[installer-ui] remote: {line}"));
-            if let Some(spec) = RepairSpec::parse(&text) {
-                let spec = spec.map_err(|e| format!("spec: {e}"))?;
-                let parts = headless_repair::run(&spec, &source, &o.disks, &mut hear)?;
-                return Ok(format!("repaired: {parts} partitions, data kept"));
-            }
-            let spec = ultar_installer_ui::headless::Spec::parse(&text)
-                .map_err(|e| format!("spec: {e}"))?;
-            if spec.require.is_none() {
-                return Err("spec: require missing (the remote installation needs it)".to_owned());
-            }
-            let parts =
-                ultar_installer_ui::headless::install(&spec, source.clone(), &o.disks, &mut hear)?;
-            Ok(format!(
-                "installed: A/B layout, {parts} partitions, slot A active"
-            ))
-        });
-    match result {
-        Ok(done) => {
-            say(&format!("[installer-ui] remote: {done}"));
-            Some(true)
-        }
-        Err(e) => {
-            say(&format!("[installer-ui] remote: failed: {e}"));
-            Some(false)
-        }
+/// What became of the remote installation.
+enum Remote {
+    /// No spec on the medium: the graphical installer as always.
+    None,
+    /// Installed or repaired: restart.
+    Done,
+    /// Why not.
+    Failed(String),
+}
+
+/// The remote installation from a spec on the medium. Every line goes to the console and at once into the
+/// prepared log beside the spec ([`remote_log::LOG_NAME`]) – a machine without a serial console shows only the
+/// graphical installer, and nobody saw why (device G1, 2026-12-23).
+fn remote(o: &Options) -> Remote {
+    let (Some(name), Some(source)) = (o.auto.as_deref(), o.source.as_deref()) else {
+        return Remote::None;
+    };
+    let spec = auto_spec(name);
+    let place = spec.as_ref().map_or_else(
+        || auto_spec(remote_log::LOG_NAME),
+        |p| Some(p.with_file_name(remote_log::LOG_NAME)),
+    );
+    if spec.is_none() && place.is_none() {
+        return Remote::None;
     }
+    let no_log = |e: std::io::Error| {
+        say(&format!(
+            "[installer-ui] remote: no log on the medium: {}",
+            e.kind()
+        ));
+    };
+    let mut log = place.and_then(|p| remote_log::Log::open(&p).map_err(no_log).ok());
+    let mut hear = |line: String| {
+        say(&format!("[installer-ui] remote: {line}"));
+        if line == remote_log::WRITING {
+            mark(&o.begun);
+        }
+        if let Some(Err(e)) = log.as_mut().map(|l| l.add(&line)) {
+            no_log(e);
+            log = None;
+        }
+    };
+    let result = match &spec {
+        Some(path) => from_spec(path, source, &o.disks, &mut hear),
+        None => Err(format!("spec: no {name} on the medium")),
+    };
+    hear(match &result {
+        Ok(done) => done.clone(),
+        Err(e) => format!("failed: {e}"),
+    });
+    match result {
+        Ok(_) => Remote::Done,
+        Err(e) => Remote::Failed(e),
+    }
+}
+
+/// Reads the spec at `path`, blackens its password and does what it says; the closing line.
+fn from_spec(
+    path: &Path,
+    source: &Path,
+    disks: &[(PathBuf, String)],
+    hear: &mut dyn FnMut(String),
+) -> Result<String, String> {
+    hear(format!("spec {}", path.display()));
+    let text = headless::read_spec(path)?;
+    // the clear-text password leaves the medium as soon as it is in memory (register N-16)
+    hear(match headless::scrub_spec(path) {
+        Ok(n) => format!("password line(s) overwritten on the medium: {n}"),
+        Err(e) => format!("password not overwritten on the medium: {}", e.kind()),
+    });
+    if let Some(spec) = RepairSpec::parse(&text) {
+        let spec = spec.map_err(|e| format!("spec: {e}"))?;
+        let parts = headless_repair::run(&spec, source, disks, hear)?;
+        return Ok(format!("repaired: {parts} partitions, data kept"));
+    }
+    let spec = headless::Spec::parse(&text).map_err(|e| format!("spec: {e}"))?;
+    if spec.require.is_none() {
+        return Err("spec: require missing (the remote installation needs it)".to_owned());
+    }
+    hear(format!(
+        "device chip (TPM): {}",
+        if ultar_hal_system::crypt::has_tpm() { "yes" } else { "no" }
+    ));
+    let parts = headless::install(&spec, source.to_owned(), disks, hear)?;
+    Ok(format!(
+        "installed: A/B layout, {parts} partitions, slot A active"
+    ))
 }
 
 fn main() -> ExitCode {
     let Some(options) = parse(std::env::args().skip(1)) else {
         return ExitCode::from(2);
     };
-    let (bus, report) = (options.bus.clone(), options.report);
-    if let Some(installed) = remote(&options) {
-        if !installed {
-            // nothing was written before the wizard confirmed; the graphical installer stays possible
-            return match run(options) {
-                Run::Exit(Exit::Cancelled) => ExitCode::from(3),
-                Run::Exit(Exit::Restart) => {
-                    let _ = restart(bus.as_deref());
-                    ExitCode::SUCCESS
-                }
-                Run::Failed => ExitCode::FAILURE,
-            };
+    let (bus, begun) = (options.bus.clone(), options.begun.clone());
+    let failed = match remote(&options) {
+        Remote::None => None,
+        Remote::Failed(reason) => Some(reason),
+        Remote::Done => return leave(bus.as_deref(), 0),
+    };
+    match run(options, failed) {
+        Run::Exit(Exit::Restart) => leave(bus.as_deref(), 0),
+        // the medium's session holds nothing but the installer: ending it alone left an empty screen
+        // with the power switch as the only way out (device G1, 2026-12-23)
+        Run::Exit(Exit::Cancelled) => {
+            say(if begun.is_set() {
+                "[installer-ui] cancelled (the target disk is partly written)"
+            } else {
+                "[installer-ui] cancelled (nothing written)"
+            });
+            leave(bus.as_deref(), 3)
         }
-        say("[installer-ui] restart requested");
-        if let Err(e) = restart(bus.as_deref()) {
-            say(&format!("[installer-ui] restart not possible: {e}"));
-        }
-        return ExitCode::SUCCESS;
-    }
-    match run(options) {
-        Run::Exit(Exit::Restart) => {
-            // said before the call: the service manager may end this process before the answer arrives
-            if report {
-                say("[installer-ui] restart requested");
-            }
-            if let Err(e) = restart(bus.as_deref()) {
-                if report {
-                    say(&format!("[installer-ui] restart not possible: {e}"));
-                }
-            }
-            ExitCode::SUCCESS
-        }
-        Run::Exit(Exit::Cancelled) => ExitCode::from(3),
+        // the service manager starts it again (`restart = "on-failure"`)
         Run::Failed => ExitCode::FAILURE,
+    }
+}
+
+/// Restarts the machine and ends with `code`; said before the call: the service manager may end this process before
+/// the answer. A refused restart is a failure: the installer opens again instead of leaving an empty screen.
+fn leave(bus: Option<&Path>, code: u8) -> ExitCode {
+    say("[installer-ui] restart requested");
+    match restart(bus) {
+        Ok(()) => ExitCode::from(code),
+        Err(e) => {
+            say(&format!("[installer-ui] restart not possible: {e}"));
+            ExitCode::FAILURE
+        }
     }
 }

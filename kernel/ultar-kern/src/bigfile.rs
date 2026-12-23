@@ -3,7 +3,9 @@
 //! of the whole file being read into kernel memory at `open`. A program that maps such a file
 //! shares these pages – the file is in memory once.
 //!
-//! Applies to regular ext4 files from [`MIN_BYTES`] on that are opened for reading only.
+//! Applies to files from [`MIN_BYTES`] on that are opened for reading only, on every disk file system:
+//! ext4 by its extents, FAT, exFAT and NTFS by name and offset (OFFEN-PLAN 9.10a; before 23.12.2026 those
+//! were read whole into memory, at most 2 GiB).
 
 use crate::memfd::MemObj;
 use alloc::collections::BTreeMap;
@@ -19,17 +21,27 @@ const PAGE: u64 = 4096;
 /// The open large files by host path: a second `open` shares the pages already read.
 static OPEN: Mutex<BTreeMap<String, Weak<MemObj>>> = Mutex::new(BTreeMap::new());
 
-/// Reads `pages` file pages from page `first` on; parts the file has no blocks for are zero.
-fn read(mount: usize, runs: &[(u64, u64, u64)], first: u64, pages: usize) -> Option<Vec<u8>> {
+/// Reads `pages` file pages from page `first` on; parts the file has no blocks for are zero. `block`: bytes
+/// of a block, a part of a page.
+fn read(mount: usize, (runs, block): (&[(u64, u64, u64)], u64), first: u64, pages: usize) -> Option<Vec<u8>> {
     let mut out = crate::mem::try_vec(pages * PAGE as usize)?;
-    let end = first + pages as u64;
+    let per = PAGE / block;
+    let (first, end) = (first * per, (first + pages as u64) * per);
     for &(file_block, disk_block, len) in runs.iter().filter(|r| r.0 < end && r.0 + r.2 > first) {
         let (from, to) = (file_block.max(first), (file_block + len).min(end));
         let data = crate::fs::with_ext4(mount, |x| x.blocks(disk_block + (from - file_block), to - from))??;
-        let at = ((from - first) * PAGE) as usize;
+        let at = ((from - first) * block) as usize;
         let n = data.len().min(out.len() - at);
         out[at..at + n].copy_from_slice(&data[..n]);
     }
+    Some(out)
+}
+
+/// Like [`read`] for the file `rel` of a FAT, exFAT or NTFS mount.
+fn foreign(mount: usize, rel: &str, first: u64, pages: usize) -> Option<Vec<u8>> {
+    let mut out = crate::mem::try_vec(pages * PAGE as usize)?;
+    // (bytes behind the end stay zero)
+    crate::fs::foreign_read(mount, rel, first * PAGE, &mut out)?;
     Some(out)
 }
 
@@ -42,15 +54,27 @@ pub fn open(path: &str) -> Option<Arc<MemObj>> {
     if let Some(obj) = OPEN.lock().get(path).and_then(Weak::upgrade) {
         return Some(obj);
     }
-    let (mount, rel) = crate::fs::ext4_at(path)?;
-    let layout = crate::fs::with_ext4(mount, |x| x.layout(&rel, MIN_BYTES))??;
-    let runs = layout.runs;
-    let obj = Arc::new(MemObj::from_source(layout.size, alloc::boxed::Box::new(move |first, pages| read(mount, &runs, first, pages)))?);
+    let obj = Arc::new(match crate::fs::ext4_at(path) {
+        Some((mount, rel)) => {
+            let l = crate::fs::with_ext4(mount, |x| x.layout(&rel, MIN_BYTES))??;
+            MemObj::from_source(l.size, alloc::boxed::Box::new(move |first, pages| read(mount, (&l.runs, l.block), first, pages)))?
+        }
+        None => {
+            let (mount, rel, size) = crate::fs::foreign_file(path).filter(|f| f.2 >= MIN_BYTES)?;
+            MemObj::from_source(size, alloc::boxed::Box::new(move |first, pages| foreign(mount, &rel, first, pages)))?
+        }
+    });
     let mut open = OPEN.lock();
     open.retain(|_, o| o.strong_count() > 0);
     // shared table: its nodes belong to the kernel, not to the caller's group (OFFEN-PLAN 3.24)
     crate::heap::kernel(|| open.insert(String::from(path), Arc::downgrade(&obj)));
     Some(obj)
+}
+
+/// Whether a large file below the directory `at` is open or mapped.
+pub fn open_below(at: &str) -> bool {
+    let below = alloc::format!("{at}/");
+    OPEN.lock().iter().any(|(p, o)| o.strong_count() > 0 && p.starts_with(&below))
 }
 
 /// The file at host path `path` got new content on its disk: the next `open` reads its layout

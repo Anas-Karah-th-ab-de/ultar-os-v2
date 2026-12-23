@@ -11,7 +11,11 @@
 #include <sys/stat.h>
 #include <fcntl.h>
 #include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/uio.h>
+#include <sys/un.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
@@ -75,6 +79,108 @@ int main(void) {
     n = recv(u1, ub, sizeof ub - 1, 0);
     printf("UDP 127.0.0.1:7778: %s %s\n", ub, !strcmp(ub, "udp-hallo") ? "OK" : "FEHLER");
     ok &= !strcmp(ub, "udp-hallo");
+    // setsockopt: a wish is taken, what a program relies on and the kernel does not do is refused (7.33, K-4):
+    // told "done" for TCP_ULP a program would send its TLS records in the clear
+    errno = 0;
+    int o1 = setsockopt(u2, SOL_SOCKET, SO_SNDBUF, &one, sizeof one) == 0 && setsockopt(ls, IPPROTO_TCP, 1 /* TCP_NODELAY */, &one, sizeof one) == 0;
+    int o2 = setsockopt(ls, IPPROTO_TCP, 31 /* TCP_ULP */, "tls", 3) < 0 && errno == ENOPROTOOPT;
+    int o3 = setsockopt(u2, SOL_SOCKET, SO_BINDTODEVICE, "lo", 3) < 0 && errno == ENOPROTOOPT;
+    int o4 = setsockopt(u2, SOL_SOCKET, 9999, &one, sizeof one) < 0 && errno == ENOPROTOOPT;
+    int fz = open("/dev/zero", O_RDONLY);
+    int o5 = setsockopt(fz, SOL_SOCKET, SO_SNDBUF, &one, sizeof one) < 0 && errno == ENOTSOCK;
+    close(fz);
+    int o6 = setsockopt(999, SOL_SOCKET, SO_SNDBUF, &one, sizeof one) < 0 && errno == EBADF;
+    printf("setsockopt: Wünsche angenommen, Unbekanntes abgelehnt %s", o1 && o2 && o3 && o4 && o5 && o6 ? "OK" : "FEHLER");
+    if (!(o1 && o2 && o3 && o4 && o5 && o6)) printf(" (%d%d%d%d%d%d)", o1, o2, o3, o4, o5, o6);
+    printf("\n");
+    ok &= o1 && o2 && o3 && o4 && o5 && o6;
+    // Unix-Sockets: Fristen wirken (der Bus setzt beide). Ein Schreiben in einen vollen Socket endet nach der
+    // Frist mit EAGAIN oder dem, was ging; ein Leser, der Platz macht, lässt es weiterlaufen; gelesen werden sie auch
+    {
+        struct timeval fr = {0, 200000}, gel = {0};
+        socklen_t gl = sizeof gel;
+        static char gross[1 << 20];
+        struct sigaction pipe_alt, pipe_weg = {0};
+        pipe_weg.sa_handler = SIG_IGN; sigaction(SIGPIPE, &pipe_weg, &pipe_alt);
+        int sv[2], w1 = 0, w2 = 0, w3 = 0, w4 = 0, w5 = 0, w6 = 0, w7 = 0, w8 = 0, w9 = 0;
+        if (!socketpair(AF_UNIX, SOCK_STREAM, 0, sv)) {
+            w1 = !setsockopt(sv[0], SOL_SOCKET, SO_SNDTIMEO, &fr, sizeof fr) && !setsockopt(sv[0], SOL_SOCKET, SO_RCVTIMEO, &fr, sizeof fr)
+                && !getsockopt(sv[0], SOL_SOCKET, SO_SNDTIMEO, &gel, &gl) && gel.tv_sec == 0 && gel.tv_usec == 200000;
+            struct timespec z0, z1, z2, z3;
+            clock_gettime(CLOCK_MONOTONIC, &z0);
+            ssize_t k = write(sv[0], gross, sizeof gross); // mehr als hineinpasst: der Teil, nach der Frist
+            clock_gettime(CLOCK_MONOTONIC, &z1);
+            errno = 0;
+            ssize_t v = write(sv[0], gross, 4096); // voll: EAGAIN nach der Frist
+            int ve = errno;
+            clock_gettime(CLOCK_MONOTONIC, &z2);
+            struct iovec io = {gross, 4096};
+            struct msghdr mh = {.msg_iov = &io, .msg_iovlen = 1};
+            errno = 0;
+            ssize_t sm = sendmsg(sv[0], &mh, 0); // derselbe Weg über sendmsg
+            int se = errno;
+            clock_gettime(CLOCK_MONOTONIC, &z3);
+#define MS(a, b) ((b.tv_sec - a.tv_sec) * 1000 + (b.tv_nsec - a.tv_nsec) / 1000000)
+            w2 = k > 0 && k < (ssize_t)sizeof gross && MS(z0, z1) >= 190 && MS(z0, z1) < 5000;
+            w3 = v < 0 && ve == EAGAIN && MS(z1, z2) >= 190 && MS(z1, z2) < 5000;
+            w4 = sm < 0 && se == EAGAIN && MS(z2, z3) >= 190 && MS(z2, z3) < 5000;
+            errno = 0;
+            struct timeval nie = {0, 0};
+            setsockopt(sv[0], SOL_SOCKET, SO_SNDTIMEO, &nie, sizeof nie);
+            w5 = send(sv[0], gross, 4096, MSG_DONTWAIT) < 0 && errno == EAGAIN; // ohne Frist, aber ohne Warten
+            struct timeval lang = {20, 0};
+            setsockopt(sv[0], SOL_SOCKET, SO_SNDTIMEO, &lang, sizeof lang);
+            pid_t kind = fork();
+            if (kind == 0) { // liest langsam alles: das Schreiben läuft weiter und wird ganz
+                static char lb[65536];
+                size_t da = 0;
+                close(sv[0]);
+                usleep(100000);
+                for (ssize_t r; (r = read(sv[1], lb, sizeof lb)) > 0;) da += r;
+                _exit(da == (size_t)k + sizeof gross ? 0 : 1);
+            }
+            close(sv[1]);
+            ssize_t ganz = write(sv[0], gross, sizeof gross);
+            close(sv[0]);
+            int ks = -1;
+            while (waitpid(kind, &ks, 0) < 0 && errno == EINTR) {}
+            w6 = ganz == (ssize_t)sizeof gross && WIFEXITED(ks) && WEXITSTATUS(ks) == 0;
+        }
+        // vor dem Verbinden gesetzt gelten sie für die Verbindung (GStreamer-Senke, C-Programme); accept hat eine
+        struct sockaddr_un un = {.sun_family = AF_UNIX, .sun_path = "\0kerntest-frist"};
+        int ul = socket(AF_UNIX, SOCK_STREAM, 0), uc = socket(AF_UNIX, SOCK_STREAM, 0);
+        w7 = !setsockopt(uc, SOL_SOCKET, SO_SNDTIMEO, &fr, sizeof fr) && !setsockopt(uc, SOL_SOCKET, SO_RCVTIMEO, &fr, sizeof fr)
+            && !setsockopt(ul, SOL_SOCKET, SO_RCVTIMEO, &fr, sizeof fr) && !bind(ul, (void *)&un, sizeof un) && !listen(ul, 2);
+        if (w7) {
+            char eins;
+            errno = 0;
+            w8 = accept(ul, 0, 0) < 0 && errno == EAGAIN;
+            errno = 0;
+            w9 = !connect(uc, (void *)&un, sizeof un) && read(uc, &eins, 1) < 0 && errno == EAGAIN
+                && write(uc, gross, sizeof gross) < (ssize_t)sizeof gross;
+        }
+        close(ul);
+        close(uc);
+        // Ereignis-Socket der Geräte und Route-Socket: libudev und iproute setzen dies
+        int nu = socket(AF_NETLINK, SOCK_RAW, 15), nr = socket(AF_NETLINK, SOCK_RAW, 0);
+        int w10 = nu >= 0 && nr >= 0;
+        for (int i = 0; w10 && i < 2; i++) {
+            int nf = i ? nr : nu;
+            char eins[64];
+            w10 = !setsockopt(nf, SOL_SOCKET, SO_PASSCRED, &one, sizeof one) && !setsockopt(nf, SOL_SOCKET, SO_RCVBUF, &one, sizeof one)
+                && !setsockopt(nf, SOL_SOCKET, SO_RCVTIMEO, &fr, sizeof fr) && !setsockopt(nf, SOL_SOCKET, SO_SNDTIMEO, &fr, sizeof fr);
+            errno = 0;
+            w10 = w10 && (i == 0 || (recv(nf, eins, sizeof eins, 0) < 0 && errno == EAGAIN));
+        }
+        close(nu);
+        close(nr);
+        sigaction(SIGPIPE, &pipe_alt, 0);
+        int alle = w1 && w2 && w3 && w4 && w5 && w6 && w7 && w8 && w9 && w10;
+        printf("Unix-Fristen: SO_SNDTIMEO/SO_RCVTIMEO wirken %s", alle ? "OK" : "FEHLER");
+        if (!alle) printf(" (%d%d%d%d%d%d%d%d%d%d)", w1, w2, w3, w4, w5, w6, w7, w8, w9, w10);
+        printf("\n");
+        ok &= alle;
+    }
     // Terminal: TCGETS and TCGETS2 (`struct termios2`, asked by glibc 2.42+) read the same flags,
     // TCSETS2 switches the echo off (a password prompt), and what was read restores it (echo, line mode)
     unsigned char t1[36] = {0}, t2[44] = {0}, t3[36] = {0}, t4[36] = {0};

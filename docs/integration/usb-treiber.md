@@ -139,6 +139,13 @@ beim nächsten Anmelden wieder übernommen.
   schuld ist. Vorher blieb der Prozess mit zerstörtem Ereignisring stehen, alle Geräte dahinter waren tot. Ohne Speicher am
   Controller fällt es erst beim nächsten Befehl auf (Einstecken, Abziehen).
 
+* **Tastatur und Zeiger hinter einer Schnittstelle** (Klasse 3/1/1, ein Endpunkt, unterschieden durch die Berichtsnummer:
+  ESP32-S3 der Geräteprüfung, manche KVM-Umschalter und Funkempfänger): der Treiber **im Kern** liest sie seit 23.12.2026
+  im Berichtsprotokoll und legt beide Eingabegeräte an (`gen_xhci/pointer.rs` `attach_both`, `hid.rs` `keyboard`), wenn
+  der Tastaturbericht wie der Boot-Bericht aufgebaut ist; sonst bleibt es beim Boot-Protokoll. Der Treiberprozess liest
+  dort weiter nur die Tastatur. Prüfung: `tools/kern-test/hid_kombi.py` (QEMU, usb-redir) in `installer-e2e.sh`
+  mit `FEHLT=1 FERN=1`; am Gerät noch nicht geprüft.
+
 ## Prüfung
 
 `IMG=1 bash scripts/build-kern.sh`, dann `bash tools/kern-test/usb-treiber.sh` (in `tools/kern-test/ci.sh` als 5o6):

@@ -7,6 +7,14 @@ pub const EXT4_NO_SPACE: &str = "Datenträger voll";
 pub const EXT4_NO_DIR: &str = "Verzeichnis fehlt";
 /// The place a new entry belongs to is not a directory (the caller maps it to `ENOTDIR`).
 pub const EXT4_NOT_DIR: &str = "kein Verzeichnis";
+/// ext4: the entry is not there.
+pub const EXT4_NOT_FOUND: &str = "nicht gefunden";
+/// ext4: the entry exists.
+pub const EXT4_EXISTS: &str = "existiert";
+/// ext4: a directory where a file is meant.
+pub const EXT4_IS_DIR: &str = "ist ein Verzeichnis";
+/// ext4: a directory with entries.
+pub const EXT4_NOT_EMPTY: &str = "Verzeichnis nicht leer";
 /// A file whose blocks need more extent leaves than the writer builds.
 pub const EXT4_FRAGMENTED: &str = "Datei zu zerstückelt";
 /// Inline data (EXT4_INLINE_DATA_FL) is read, never written.
@@ -21,6 +29,18 @@ pub const EXT4_CHANGED: &str = "Datei wurde inzwischen ersetzt";
 pub const EXT4_READ: &str = "Lesefehler";
 /// A new name in an encrypted directory (the writer does not encrypt names).
 pub const EXT4_ENCRYPTED: &str = "verschlüsseltes Verzeichnis";
+/// The journal of an ext4 cannot be used and holds changes: the file system stays read-only.
+pub fn ext4_journal_refused(disk: usize, why: &str) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nicht verwendbar ({why}) – nur lesen")
+}
+/// After a power cut: the committed changes were brought to their places.
+pub fn ext4_journal_replayed(disk: usize, blocks: u64) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nachgeholt ({blocks} Blöcke)")
+}
+/// A write to the journal failed: no change is made any more.
+pub fn ext4_journal_broken(disk: usize) -> alloc::string::String {
+    alloc::format!("Datenträger {disk}: Journal nicht schreibbar – ab jetzt nur lesen")
+}
 /// The session is not running: what the keys do (also on the serial line, `startseite::ende`).
 pub const SESSION_END_KEYS: &str = "[sitzung] keine Sitzung: 1 = neu starten, 2 = ausschalten";
 /// PID 1 ended while its services still ran: they are ended too, the session starts again.

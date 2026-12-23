@@ -211,13 +211,22 @@ pub fn footer_state(ui: &mut Ui, model: &Model, view: &View) -> Result<(), UiErr
     Ok(())
 }
 
+/// What cancelling leaves behind: nothing, or a target written in part.
+fn cancel_text(model: &Model) -> &'static str {
+    if model.written {
+        "installer.cancel.text.written"
+    } else {
+        "installer.cancel.text"
+    }
+}
+
 fn cancel_dialog(cx: &mut Cx<'_>, root: NodeId) -> Result<(), UiError> {
     let dialog = cx.ui.add(
         root,
         Dialog::new(k("installer.cancel.title")).flex(Flex::column().gap(Space::S16)),
     )?;
     cx.view.dialog = Some(dialog);
-    muted(cx.ui, dialog, k("installer.cancel.text"))?;
+    muted(cx.ui, dialog, k(cancel_text(cx.model)))?;
     let row = cx.ui.add(
         dialog,
         Flex::row()
@@ -231,4 +240,19 @@ fn cancel_dialog(cx: &mut Cx<'_>, root: NodeId) -> Result<(), UiError> {
     cx.ui.set_cancel_action(dialog, Some(no))?;
     let _ = yes;
     cx.ui.open_dialog(dialog)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cancelling_after_writing_began_does_not_say_nothing_was_written() {
+        let mut model = Model::default();
+        assert_eq!(cancel_text(&model), "installer.cancel.text");
+        model.written = true;
+        assert_eq!(cancel_text(&model), "installer.cancel.text.written");
+        let tr = crate::i18n::translator(ultar_i18n::Lang::Ar);
+        assert!(tr.has(cancel_text(&model)));
+    }
 }

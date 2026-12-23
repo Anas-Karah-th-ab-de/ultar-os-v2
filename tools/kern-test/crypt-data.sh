@@ -32,6 +32,7 @@ grep -aq "CRYPTTEST: ALLES OK" "$W/log" || { echo "FAIL  CRYPTTEST"; grep -a "FE
 grep -aqiE "kernel panic|PANIK" "$W/log" && { echo "FAIL  kernel panic"; fail=1; }
 dd if="$W/disk.img" of="$W/luks.img" bs=512 skip=2048 count=$(( $(stat -c %s "$W/luks.img") / 512 )) conv=notrunc status=none
 printf '%s' "$PASS" | sudo -n cryptsetup open --key-file=- "$W/luks.img" ultar-crypt-t
+sudo -n e2fsck -y -E journal_only /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
 sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t >/dev/null 2>&1 || { echo "FAIL  e2fsck in the volume"; sudo -n e2fsck -fn /dev/mapper/ultar-crypt-t 2>&1 | tail -8; fail=1; }
 sudo -n debugfs -R "cat /neu.txt" /dev/mapper/ultar-crypt-t 2>/dev/null | grep -q "verschluesselt" || { echo "FAIL  the kernel's file is not in the volume"; fail=1; }
 sudo -n cryptsetup close ultar-crypt-t
@@ -58,6 +59,7 @@ grep -aq "Falsches Passwort" "$W/log2" || { echo "FAIL  wrong passphrase not rep
 grep -aq "Daten entsperrt" "$W/log2" || { echo "FAIL  ultar-luks unlock did not open the data"; fail=1; }
 grep -aq "ultar luks probe" "$W/log2" || { echo "FAIL  /data not readable after unlock"; fail=1; }
 grep -aq "$PASS" "$W/log2" && { echo "FAIL  the passphrase was echoed"; fail=1; }
+grep -aq "/media/ultar-data-crypt" "$W/log2" && { echo "FAIL  the opened data partition is mounted a second time"; fail=1; }
 [ "$fail" = 0 ] || { tail -30 "$W/log2"; exit 1; }
 echo "ok    ultar-luks unlock: wrong passphrase refused, right one opens /data in the kernel"
 

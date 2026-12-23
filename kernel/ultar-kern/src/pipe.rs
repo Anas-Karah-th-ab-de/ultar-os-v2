@@ -78,6 +78,8 @@ pub struct Pipe {
     pub sock_type: AtomicU64,
     /// Unix socket: `SO_RCVTIMEO` of the end that reads this direction, in milliseconds (0 = none).
     pub read_timeout_ms: AtomicU64,
+    /// Unix socket: `SO_SNDTIMEO` of the end that writes this direction, in milliseconds (0 = none).
+    pub write_timeout_ms: AtomicU64,
 }
 
 impl Pipe {
@@ -88,7 +90,7 @@ impl Pipe {
 
     /// Empty pipe with the given capacity and no open ends.
     pub fn with_capacity(cap: u64) -> Arc<Pipe> {
-        Arc::new(Pipe { buf: Mutex::new(VecDeque::new()), readers: AtomicU64::new(0), writers: AtomicU64::new(0), cap: AtomicU64::new(cap), writer: [AtomicU64::new(0), AtomicU64::new(0)], shut: core::sync::atomic::AtomicBool::new(false), lens: Mutex::new(None), rights: Mutex::new(VecDeque::new()), taken: AtomicU64::new(0), sock_type: AtomicU64::new(1), read_timeout_ms: AtomicU64::new(0) })
+        Arc::new(Pipe { buf: Mutex::new(VecDeque::new()), readers: AtomicU64::new(0), writers: AtomicU64::new(0), cap: AtomicU64::new(cap), writer: [AtomicU64::new(0), AtomicU64::new(0)], shut: core::sync::atomic::AtomicBool::new(false), lens: Mutex::new(None), rights: Mutex::new(VecDeque::new()), taken: AtomicU64::new(0), sock_type: AtomicU64::new(1), read_timeout_ms: AtomicU64::new(0), write_timeout_ms: AtomicU64::new(0) })
     }
 
     /// Empty pipe in packet mode: every [`Pipe::push_packet`] is read back as one message.

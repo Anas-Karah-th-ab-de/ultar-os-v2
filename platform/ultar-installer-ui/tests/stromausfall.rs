@@ -130,7 +130,7 @@ fn cuts(path: &Path, log: &[Event], mut judge: impl FnMut(&mut Disk, &str)) {
                     0 => false,
                     1 => newest,
                     2 => true,
-                    _ => dice.next() % 2 == 0,
+                    _ => dice.next().is_multiple_of(2),
                 };
                 let sectors = data.len() / SECTOR;
                 let upto = if kind > 2 && newest {

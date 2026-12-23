@@ -2,14 +2,14 @@
 //! `/media`. The file system logic is the `ultar-exfat` crate (pure, tested on the development
 //! machine); this file gives it the disk and turns its answers into the kernel's nodes.
 //!
-//! A file is read whole when it is opened, as the FAT and ext4 readers do; one that does not
-//! fit into the memory that may be asked for is refused, never cut short.
+//! A small file is read whole when it is opened, as the FAT and ext4 readers do; a large one page by
+//! page ([`Exfat::read_at`], `bigfile.rs`), whatever its size.
 
 use alloc::string::String;
 use alloc::vec::Vec;
 use ultar_exfat::{Disk, ExFat, Node};
 
-/// Largest file opened (the same bound as for ext4).
+/// Largest file read whole (the same bound as for ext4).
 const MAX_FILE: u64 = 1 << 31;
 /// Sectors read at once.
 const RUN: u64 = 128;
@@ -20,8 +20,31 @@ pub(super) struct Part {
     pub(super) start: u64,
 }
 
+/// The last 4 KiB of a cluster table read (disk, first sector, bytes): following the chain of a large file
+/// asks for one entry of 4 bytes after the other. The partitions read here are never written.
+static TABLE: spin::Mutex<(usize, u64, Vec<u8>)> = spin::Mutex::new((usize::MAX, 0, Vec::new()));
+
+impl Part {
+    /// The 4 bytes at `offset` out of [`TABLE`].
+    fn entry(&self, offset: u64) -> Option<[u8; 4]> {
+        let first = self.start.checked_add(offset / 4096 * 8)?;
+        let at = (offset % 4096) as usize;
+        let mut t = TABLE.lock();
+        if (t.0, t.1) != (self.disk, first) || t.2.is_empty() {
+            // it outlives the reader: the kernel's
+            let b = crate::heap::kernel(|| super::rd(self.disk, first, 8))?;
+            *t = (self.disk, first, b);
+        }
+        t.2.get(at..at + 4)?.try_into().ok()
+    }
+}
+
 impl Disk for Part {
     fn read(&mut self, offset: u64, buf: &mut [u8]) -> bool {
+        if let (4, Some(e)) = (buf.len(), self.entry(offset).filter(|_| offset % 4 == 0)) {
+            buf.copy_from_slice(&e);
+            return true;
+        }
         let Some(end) = offset.checked_add(buf.len() as u64) else {
             return false;
         };
@@ -69,6 +92,11 @@ impl Exfat {
         Some(Exfat { fs, disk, start, label })
     }
 
+    /// The disk it lies on.
+    pub fn disk(&self) -> usize {
+        self.disk
+    }
+
     fn part(&self) -> Part {
         Part { disk: self.disk, start: self.start }
     }
@@ -90,7 +118,13 @@ impl Exfat {
         Some(nodes.into_iter().map(|n| (n.name, n.dir, if n.dir { 0 } else { n.size })).collect())
     }
 
-    /// The whole file at `rel`.
+    /// Reads the file at `rel` from byte `at` on; the bytes read.
+    pub fn read_at(&self, rel: &str, at: u64, buf: &mut [u8]) -> Option<usize> {
+        let file = self.node(rel).filter(|n| !n.dir)?;
+        self.fs.read(&mut self.part(), &file, at, buf).ok()
+    }
+
+    /// The whole file at `rel` (one from `bigfile::MIN_BYTES` on is opened piece by piece instead).
     pub fn read(&self, rel: &str) -> Option<Vec<u8>> {
         let file = self.node(rel).filter(|n| !n.dir && n.size <= MAX_FILE)?;
         let mut data = crate::mem::try_vec(file.size as usize)?;

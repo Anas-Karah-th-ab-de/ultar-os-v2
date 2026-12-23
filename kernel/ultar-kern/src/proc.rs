@@ -62,7 +62,7 @@ pub enum FdKind {
     /// Pseudo-terminal end (pty.rs): reads from rx, writes into tx through the line discipline
     Pty(Arc<Pipe>, Arc<Pipe>, Arc<crate::pty::End>),
     /// Unix-Socket ohne Verbindung (ungebunden oder lauschend)
-    UnixSock(Arc<Mutex<UnixState>>),
+    UnixSock(Arc<UnixSocket>),
     /// epoll: beobachtete (fd, Ereignisse, Daten)
     Epoll(Arc<Mutex<Vec<(i32, u32, u64)>>>),
     /// eventfd: Zähler, Semaphor-Modus
@@ -93,6 +93,27 @@ pub enum FdKind {
     Kamera(Arc<crate::svcdev::kamera::KameraFd>),
     /// Device handle `/dev/ultar/pci` of a driver process (svcdev/pci.rs)
     Pci(Arc<crate::svcdev::pci::PciFd>),
+}
+
+/// A Unix socket that is not connected (yet): its state, and the timeouts set on it – a connection it
+/// makes takes them over, `accept` waits at most the first one.
+pub struct UnixSocket {
+    state: Mutex<UnixState>,
+    /// `SO_RCVTIMEO` and `SO_SNDTIMEO` in milliseconds (0 = none).
+    pub timeouts: [AtomicU64; 2],
+}
+
+impl UnixSocket {
+    pub fn new() -> UnixSocket {
+        UnixSocket { state: Mutex::new(UnixState::Unbound), timeouts: [AtomicU64::new(0), AtomicU64::new(0)] }
+    }
+}
+
+impl core::ops::Deref for UnixSocket {
+    type Target = Mutex<UnixState>;
+    fn deref(&self) -> &Mutex<UnixState> {
+        &self.state
+    }
 }
 
 pub enum UnixState {

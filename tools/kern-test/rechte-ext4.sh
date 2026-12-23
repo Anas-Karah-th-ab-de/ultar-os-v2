@@ -35,6 +35,7 @@ grep -aq "RECHTETEST-EXT4: GESCHRIEBEN" "$LOG" || { echo "FAIL  RECHTETEST-EXT4 
 if grep -aqiE "kernel panic|PANIK" "$LOG"; then echo "FAIL  kernel panic"; fail=1; fi
 # what the disk holds after the hard stop
 dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
+e2fsck -y -E journal_only "$D" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
 st() { debugfs -R "stat $1" "$D" 2>/dev/null | tr '\n' ' '; }
 f="$(st /rt-dauer)"; s="$(st /rt-ordner)"; k="$(st /rt-eigen/schluessel)"
 # a private file written as .name.new (0600) and renamed keeps mode and owner (here 0400 after its owner's chmod)

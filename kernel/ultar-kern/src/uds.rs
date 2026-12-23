@@ -19,6 +19,7 @@ use crate::proc::{FdKind, UnixState};
 use crate::syscall::with;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
+use core::sync::atomic::{AtomicU64, Ordering};
 
 const EPERM: i64 = 1;
 const ENOENT: i64 = 2;
@@ -106,28 +107,47 @@ pub const SO_RCVTIMEO: u64 = 20;
 /// `SO_SNDTIMEO`.
 pub const SO_SNDTIMEO: u64 = 21;
 
-/// The direction a connected Unix socket descriptor reads from.
-fn read_pipe(fd: u64) -> Option<Arc<Pipe>> {
-    with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::UnixConn(rx, _)) => Some(rx.clone()),
+/// Calls `f` with the timeout (`send`: `SO_SNDTIMEO`, else `SO_RCVTIMEO`; milliseconds, 0 = none) of
+/// the Unix or netlink socket `fd`; `None`: another descriptor.
+fn timeout_of<R>(fd: u64, send: bool, f: impl FnOnce(&AtomicU64) -> R) -> Option<R> {
+    enum At {
+        Read(Arc<Pipe>),
+        Write(Arc<Pipe>),
+        Sock(Arc<crate::proc::UnixSocket>),
+        /// The queue of a netlink socket, or the reading end of a pipe.
+        Queue(Arc<Pipe>),
+    }
+    let at = with(|p| match p.fd(fd).map(|d| &d.kind) {
+        Some(FdKind::UnixConn(rx, _)) if !send => Some(At::Read(rx.clone())),
+        Some(FdKind::UnixConn(_, tx)) => Some(At::Write(tx.clone())),
+        Some(FdKind::UnixSock(s)) => Some(At::Sock(s.clone())),
+        Some(FdKind::PipeR(p)) => Some(At::Queue(p.clone())),
         _ => None,
+    })??;
+    Some(match at {
+        At::Read(p) => f(&p.read_timeout_ms),
+        At::Write(p) => f(&p.write_timeout_ms),
+        At::Sock(s) => f(&s.timeouts[usize::from(send)]),
+        At::Queue(_) if !crate::devices::events::is_event_fd(fd) && crate::rtnl::route_fd(fd).is_none() => return None,
+        // (a request to the kernel is answered at once: the time to send never runs)
+        At::Queue(p) => f(if send { &p.write_timeout_ms } else { &p.read_timeout_ms }),
     })
-    .flatten()
 }
 
-/// `setsockopt` on a connected Unix socket. `SO_RCVTIMEO` (a `timeval`, rounded up to whole
-/// milliseconds; 0 = wait without limit): a blocking read that waited that long ends with `EAGAIN`,
-/// as on Linux – the bus client relies on it while it greets a broker that may be going away.
-/// `None`: not handled here (the call keeps its old answer, success without effect).
+/// `setsockopt` of a timeout on a Unix or netlink socket (a `timeval`, rounded up to whole
+/// milliseconds; 0 = wait without limit): a blocking read, `accept` or write that waited that long
+/// ends with `EAGAIN`, or with what it moved until then, as on Linux – the bus relies on both: its
+/// client greets a broker that may be going away, its broker writes to a client that may not read.
+/// `None`: another option or descriptor.
 pub fn setsockopt(fd: u64, level: u64, opt: u64, val: u64, len: u64) -> Option<i64> {
-    if level != SOL_SOCKET || opt != SO_RCVTIMEO {
+    if level != SOL_SOCKET || !matches!(opt, SO_RCVTIMEO | SO_SNDTIMEO) {
         return None;
     }
-    let rx = read_pipe(fd)?;
-    Some(timeval_ms(val, len).map_or_else(|e| e, |ms| {
-        rx.read_timeout_ms.store(ms, core::sync::atomic::Ordering::Relaxed);
-        0
-    }))
+    let set = |ms| timeout_of(fd, opt == SO_SNDTIMEO, |t| t.store(ms, Ordering::Relaxed)).map(|()| 0);
+    match timeval_ms(val, len) {
+        Ok(ms) => set(ms),
+        Err(e) => timeout_of(fd, false, |_| e),
+    }
 }
 
 /// The `timeval` of a socket timeout in milliseconds, rounded up (0 = none; at most some 34 years,
@@ -163,7 +183,7 @@ enum Kind {
 /// The type of a Unix socket (`SOCK_STREAM` unless it is a datagram or sequenced-packet pair).
 fn sock_type(fd: u64) -> u64 {
     with(|p| match p.fd(fd).map(|d| &d.kind) {
-        Some(FdKind::UnixConn(rx, _)) => rx.sock_type.load(core::sync::atomic::Ordering::Relaxed),
+        Some(FdKind::UnixConn(rx, _)) => rx.sock_type.load(Ordering::Relaxed),
         _ => 1,
     })
     .unwrap_or(1)
@@ -216,8 +236,8 @@ pub fn getsockopt(fd: u64, level: u64, opt: u64, val: u64, lenp: u64) -> i64 {
     if level != SOL_SOCKET {
         return -ENOPROTOOPT;
     }
-    if opt == SO_RCVTIMEO {
-        let ms = read_pipe(fd).map_or(0, |r| r.read_timeout_ms.load(core::sync::atomic::Ordering::Relaxed));
+    if matches!(opt, SO_RCVTIMEO | SO_SNDTIMEO) {
+        let ms = timeout_of(fd, opt == SO_SNDTIMEO, |t| t.load(Ordering::Relaxed)).unwrap_or(0);
         return reply_timeval(val, lenp, ms);
     }
     let number: i32 = match (opt, &kind) {

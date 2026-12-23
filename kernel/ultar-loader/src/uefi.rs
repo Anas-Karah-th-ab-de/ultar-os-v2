@@ -212,6 +212,7 @@ struct TableHeader {
 struct TextOut {
     reset: usize,
     output_string: extern "efiapi" fn(*mut TextOut, *const u16) -> Status,
+    test_string: extern "efiapi" fn(*mut TextOut, *const u16) -> Status,
 }
 
 /// `EFI_SYSTEM_TABLE` (the fields the loader reads).
@@ -272,7 +273,8 @@ pub fn runtime_fn(index: usize) -> usize {
     unsafe { (*(*st).runtime).f[index] }
 }
 
-/// Writes `text` on the firmware console (best effort).
+/// Writes `text` on the firmware console (best effort); a line whose letters the firmware's font does not have is
+/// left out (`msg::drawable`).
 pub fn print(text: &str) {
     let st = SYSTEM.load(Ordering::Relaxed);
     // SAFETY: see `boot_fn`; ConOut may be null on headless firmware, which is checked.
@@ -280,6 +282,19 @@ pub fn print(text: &str) {
     if out.is_null() {
         return;
     }
+    // SAFETY: `out` is the firmware's text output protocol; `chunks` passes 0-terminated strings.
+    let can = |line: &str| chunks(line, |s| unsafe { ((*out).test_string)(out, s) } == 0);
+    ultar_loader::msg::drawable(text, &can, &mut |line| {
+        // SAFETY: as above.
+        chunks(line, |s| {
+            unsafe { ((*out).output_string)(out, s) };
+            true
+        });
+    });
+}
+
+/// `text` as 0-terminated UTF-16 pieces for `each`, until one returns `false`.
+fn chunks(text: &str, each: impl Fn(*const u16) -> bool) -> bool {
     let mut buf = [0u16; 128];
     let mut n = 0;
     for unit in text.encode_utf16() {
@@ -287,14 +302,14 @@ pub fn print(text: &str) {
         n += 1;
         if n == buf.len() - 1 {
             buf[n] = 0;
-            // SAFETY: `out` is the firmware's text output protocol, `buf` is 0-terminated.
-            unsafe { ((*out).output_string)(out, buf.as_ptr()) };
+            if !each(buf.as_ptr()) {
+                return false;
+            }
             n = 0;
         }
     }
     buf[n] = 0;
-    // SAFETY: as above.
-    unsafe { ((*out).output_string)(out, buf.as_ptr()) };
+    n == 0 || each(buf.as_ptr())
 }
 
 /// `EFI_SIMPLE_TEXT_INPUT_PROTOCOL`.

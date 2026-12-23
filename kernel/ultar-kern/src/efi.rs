@@ -5,6 +5,8 @@
 use core::ffi::c_void;
 
 mod datei;
+mod text;
+pub use text::print;
 pub use datei::{datei_lesen, datei_schreiben, load_options, sprache_lesen};
 
 pub type Handle = *mut c_void;
@@ -23,6 +25,7 @@ pub struct TableHeader {
 pub struct SimpleTextOutput {
     pub reset: usize,
     pub output_string: extern "efiapi" fn(*mut SimpleTextOutput, *const u16) -> Status,
+    pub test_string: extern "efiapi" fn(*mut SimpleTextOutput, *const u16) -> Status,
 }
 
 #[repr(C)]
@@ -160,35 +163,6 @@ impl Boot {
         // wrote (loader data, kept after ExitBootServices); read unaligned, `MemDesc` is plain data.
         whole.map(|c| unsafe { core::ptr::read_unaligned(c.as_ptr() as *const MemDesc) })
     }
-}
-
-/// Text on the firmware's console.
-///
-/// # Safety
-/// `st` is the system table the firmware gave, before ExitBootServices (ConOut is valid then).
-// SAFETY: (contract) see `# Safety`; `buf` stays NUL-terminated and `i < buf.len() - 1` on each write.
-pub unsafe fn print(st: *mut SystemTable, s: &str) {
-    let out = (*st).con_out;
-    if out.is_null() {
-        return;
-    }
-    let mut buf = [0u16; 128];
-    let mut i = 0;
-    for c in s.encode_utf16() {
-        if c == b'\n' as u16 {
-            buf[i] = b'\r' as u16;
-            i += 1;
-        }
-        buf[i] = c;
-        i += 1;
-        if i >= buf.len() - 3 {
-            buf[i] = 0;
-            ((*out).output_string)(out, buf.as_ptr());
-            i = 0;
-        }
-    }
-    buf[i] = 0;
-    ((*out).output_string)(out, buf.as_ptr());
 }
 
 /// Entry `idx` of the boot services table (a function address).

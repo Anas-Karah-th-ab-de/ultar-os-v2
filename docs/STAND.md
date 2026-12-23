@@ -27,6 +27,8 @@ Am Gerät lief bisher nur ein abgebrochener Installationsversuch (letzter Punkt 
 - **Installation und Update:** ganzer Ablauf auf einer Platte (`lebenszyklus.sh`; 7.29 d). Update auf verschlüsselten Geräten scheiterte vorher an der Speichergrenze von `ultar-updated` (behoben).
 - **Apps:** `apps-funktion.sh` 71 Prüfungen ohne Fehler (11.18). Dateien in einem Bereich der Person sind für alle Apps mit diesem Bereich les- und schreibbar.
 - **Dauerlast:** 30 min mit Programmstarts, Dateien und Netz ohne abgelehnte Anforderung, freier Speicher am Ende wie nach 1 min (`dauerlast.sh`; 7.35 d).
+- **Dateisystem:** ext4 über das Journal, 60 Stromausfälle ohne Befund; große Dateien ohne Kopie; Sticks im Betrieb einhängen und abziehen (3.9, 7.35 a, 9.10).
+- **Store und Fremd-Apps:** Installieren, Aktualisieren, Entfernen aus dem Store mit signiertem Katalog; `.deb` mit Abhängigkeiten (2.17, 11.18).
 - **Kern ohne Konsole:** der ausgelieferte Kern hat keine Konsole und keine Startseite mehr (3.7).
 - **Dateiauswahl:** Öffnen, Speichern unter, „Ersetzen?“ mit dem echten Dateifenster und Sicherheitsrahmen (`apps-funktion.sh` Teil `auswahl`; 9.2).
 - **Gerät (G1, 23.12.2026, Laborabbild 9014 aus 13842d1df):** Lader und grafischer Installer starten, Anzeige und Tastatur gehen. Die Installation ohne

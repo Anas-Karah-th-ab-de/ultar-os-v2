@@ -12,8 +12,7 @@
 //! unpacked here one compression unit at a time ([`lznt1`]).
 //!
 //! Not read: encrypted files (EFS: they give [`Error::Unsupported`]; without the user's key
-//! they stay unreadable), compressed files whose data runs are split over several attributes
-//! (an attribute list), other data streams than the unnamed one, links (reparse points are
+//! they stay unreadable), other data streams than the unnamed one, links (reparse points are
 //! listed as what they are, not followed).
 #![cfg_attr(not(test), no_std)]
 #![forbid(unsafe_code)]
@@ -24,6 +23,7 @@ extern crate alloc;
 use alloc::string::String;
 use alloc::vec::Vec;
 use binrw::io::{Read, Seek, SeekFrom};
+use ntfs::attribute_value::NtfsAttributeValue;
 use ntfs::indexes::NtfsFileNameIndex;
 use ntfs::structured_values::NtfsFileNamespace;
 use ntfs::{Ntfs, NtfsFile, NtfsReadSeek};
@@ -220,7 +220,8 @@ impl Volume {
         Ok(out)
     }
 
-    /// Reads from the file at `path` from `offset`; gives the bytes read (0 at the end).
+    /// Reads from the file at `path` from `offset`; gives the bytes read (0 at the end). For a file
+    /// read in many pieces: [`Volume::layout`] once, then [`Layout::read`].
     pub fn read(
         &self,
         disk: &mut impl Disk,
@@ -228,13 +229,22 @@ impl Volume {
         offset: u64,
         buf: &mut [u8],
     ) -> Result<usize, Error> {
+        self.layout(disk, path)?.read(disk, offset, buf)
+    }
+
+    /// Where the bytes of the file at `path` lie.
+    pub fn layout(&self, disk: &mut impl Disk, path: &str) -> Result<Layout, Error> {
         let mut stream = Stream { disk, at: 0 };
         let file = self.file(&mut stream, path)?;
         if file.is_directory() {
             return Err(Error::WrongKind);
         }
         let Some(item) = file.data(&mut stream, "") else {
-            return Ok(0);
+            return Ok(Layout {
+                size: 0,
+                valid: 0,
+                data: Data::Small(Vec::new()),
+            });
         };
         let item = item.map_err(|_| Error::Damaged)?;
         let attribute = item.to_attribute().map_err(|_| Error::Damaged)?;
@@ -245,29 +255,157 @@ impl Volume {
             return Err(Error::Unsupported);
         }
         let mut value = attribute.value(&mut stream).map_err(|_| Error::Damaged)?;
+        let size = value.len();
         // a small file stays in its record: kept as it is, whatever the flag says
-        if flags & 0x00FF == FLAG_LZNT1 && !attribute.is_resident() {
-            let exponent = attribute.compression_unit_exponent();
-            let cluster = u64::from(self.ntfs.cluster_size());
-            return compressed(&mut stream, value, cluster, exponent, offset, buf);
+        if attribute.is_resident() {
+            let mut small = alloc::vec![0u8; size as usize];
+            let n = value
+                .read(&mut stream, &mut small)
+                .map_err(|_| Error::Damaged)?;
+            small.truncate(n);
+            return Ok(Layout {
+                size,
+                valid: size,
+                data: Data::Small(small),
+            });
         }
-        if offset >= value.len() {
+        let runs = Runs::of(&value, &mut stream)?;
+        let data = if flags & 0x00FF == FLAG_LZNT1 {
+            let unit = u64::from(self.ntfs.cluster_size())
+                .checked_shl(u32::from(attribute.compression_unit_exponent()))
+                .filter(|u| attribute.compression_unit_exponent() > 0 && *u <= MAX_UNIT)
+                .ok_or(Error::Unsupported)?;
+            Data::Packed(runs, unit)
+        } else {
+            Data::Plain(runs)
+        };
+        // what was never written behind this mark is zeros, whatever its clusters hold
+        let valid = attribute.initialized_size().min(size);
+        Ok(Layout { size, valid, data })
+    }
+}
+
+/// Where the bytes of a file lie ([`Volume::layout`]); right as long as nobody writes the volume.
+pub struct Layout {
+    size: u64,
+    valid: u64,
+    data: Data,
+}
+
+enum Data {
+    /// In its file record.
+    Small(Vec<u8>),
+    Plain(Runs),
+    /// LZNT1 in compression units of this many bytes.
+    Packed(Runs, u64),
+}
+
+/// The data runs in the order of the file: offset in the file, place on the disk (`None`: a
+/// hole), length.
+#[derive(Default)]
+struct Runs(Vec<(u64, Option<u64>, u64)>);
+
+impl Runs {
+    /// All runs of `value`, also when they lie in several file records.
+    fn of<D: Disk>(value: &NtfsAttributeValue, stream: &mut Stream<'_, D>) -> Result<Runs, Error> {
+        let mut runs = Runs::default();
+        let mut add = |run: ntfs::attribute_value::NtfsDataRun| {
+            let at = run.data_position().value().map(|p| p.get());
+            runs.push(at, run.allocated_size())
+        };
+        match value {
+            NtfsAttributeValue::NonResident(v) => {
+                for run in v.data_runs() {
+                    if !add(run.map_err(|_| Error::Damaged)?) {
+                        return Err(Error::Unsupported);
+                    }
+                }
+            }
+            // a strongly fragmented file: its runs lie in several file records
+            NtfsAttributeValue::AttributeListNonResident(v) => {
+                if !v
+                    .each_data_run(stream, &mut add)
+                    .map_err(|_| Error::Damaged)?
+                {
+                    return Err(Error::Unsupported);
+                }
+            }
+            NtfsAttributeValue::Resident(_) => return Err(Error::Damaged),
+        }
+        Ok(runs)
+    }
+
+    /// Adds a run; `false`: too many.
+    fn push(&mut self, disk: Option<u64>, length: u64) -> bool {
+        let at = self.0.last().map_or(0, |r| r.0.saturating_add(r.2));
+        self.0.push((at, disk, length));
+        self.0.len() <= MAX_RUNS
+    }
+
+    /// The runs from the one that holds byte `at` on.
+    fn from(&self, at: u64) -> &[(u64, Option<u64>, u64)] {
+        &self.0[self.0.partition_point(|r| r.0.saturating_add(r.2) <= at)..]
+    }
+}
+
+impl Layout {
+    /// Bytes of the file.
+    pub fn size(&self) -> u64 {
+        self.size
+    }
+
+    /// Reads from byte `offset` on; gives the bytes read (0 at the end).
+    pub fn read(
+        &self,
+        disk: &mut impl Disk,
+        offset: u64,
+        buf: &mut [u8],
+    ) -> Result<usize, Error> {
+        let want = self.size.saturating_sub(offset).min(buf.len() as u64) as usize;
+        let buf = &mut buf[..want];
+        if want == 0 {
             return Ok(0);
         }
-        value
-            .seek(&mut stream, SeekFrom::Start(offset))
-            .map_err(|_| Error::Damaged)?;
-        let mut done = 0;
-        while done < buf.len() {
-            let n = value
-                .read(&mut stream, &mut buf[done..])
-                .map_err(|_| Error::Damaged)?;
-            if n == 0 {
-                break;
+        match &self.data {
+            Data::Small(bytes) => {
+                let from = bytes.get(offset as usize..).ok_or(Error::Damaged)?;
+                buf.copy_from_slice(from.get(..want).ok_or(Error::Damaged)?);
             }
-            done += n;
+            Data::Plain(runs) => {
+                buf.fill(0);
+                let end = offset + want as u64;
+                for &(at, place, length) in runs.from(offset) {
+                    let (lo, hi) = (at.max(offset), at.saturating_add(length).min(end));
+                    if lo >= hi {
+                        break;
+                    }
+                    let part = &mut buf[(lo - offset) as usize..(hi - offset) as usize];
+                    let read = match place {
+                        Some(place) => disk.read(place.saturating_add(lo - at), part),
+                        None => true,
+                    };
+                    if !read {
+                        return Err(Error::Damaged);
+                    }
+                }
+            }
+            Data::Packed(runs, unit) => {
+                let mut whole = alloc::vec![0u8; *unit as usize];
+                let mut done = 0;
+                while done < want {
+                    let at = offset + done as u64;
+                    let first = at - at % unit;
+                    unit_bytes(disk, runs, first, &mut whole)?;
+                    let from = (at - first) as usize;
+                    let n = (want - done).min(whole.len() - from);
+                    buf[done..done + n].copy_from_slice(&whole[from..from + n]);
+                    done += n;
+                }
+            }
         }
-        Ok(done)
+        let written = self.valid.saturating_sub(offset).min(want as u64) as usize;
+        buf[written..].fill(0);
+        Ok(want)
     }
 }
 
@@ -277,69 +415,15 @@ const FLAG_LZNT1: u16 = 0x0001;
 const FLAG_ENCRYPTED: u16 = 0x4000;
 /// Largest compression unit unpacked (Windows writes 16 clusters of at most 4 KiB: 64 KiB).
 pub const MAX_UNIT: u64 = 1 << 20;
-/// Most data runs of a compressed file followed.
-pub const MAX_RUNS: usize = 1 << 16;
+/// Most data runs of a file followed (a file of 1 TiB in pieces of 1 MiB).
+pub const MAX_RUNS: usize = 1 << 20;
 
-/// Reads `buf` from `offset` of the LZNT1-compressed `value`. Its data runs are taken apart
-/// into compression units of `cluster << exponent` bytes: a unit whose clusters are all on the
-/// disk is stored as it is, one without any is zeros, and one whose clusters run out inside it
-/// holds the packed form of the unit in its first clusters.
-fn compressed<D: Disk>(
-    stream: &mut Stream<'_, D>,
-    value: ntfs::attribute_value::NtfsAttributeValue<'_, '_>,
-    cluster: u64,
-    exponent: u8,
-    offset: u64,
-    buf: &mut [u8],
-) -> Result<usize, Error> {
-    use ntfs::attribute_value::NtfsAttributeValue;
-    let unit = cluster
-        .checked_shl(u32::from(exponent))
-        .filter(|u| exponent > 0 && *u <= MAX_UNIT)
-        .ok_or(Error::Unsupported)?;
-    let NtfsAttributeValue::NonResident(value) = value else {
-        // a value split over several attributes (an attribute list) is not read here
-        return Err(Error::Unsupported);
-    };
-    let len = value.len();
-    if offset >= len {
-        return Ok(0);
-    }
-    // the runs as (start on the disk or `None` for a hole, length), in the order of the file
-    let mut runs: Vec<(Option<u64>, u64)> = Vec::new();
-    for run in value.data_runs() {
-        let run = run.map_err(|_| Error::Damaged)?;
-        if runs.len() >= MAX_RUNS {
-            return Err(Error::Unsupported);
-        }
-        runs.push((
-            run.data_position().value().map(|p| p.get()),
-            run.allocated_size(),
-        ));
-    }
-    let mut done = 0;
-    let mut whole = alloc::vec![0u8; unit as usize];
-    while done < buf.len() {
-        let at = offset + done as u64;
-        if at >= len {
-            break;
-        }
-        let first = at - at % unit;
-        unit_bytes(stream, &runs, first, &mut whole)?;
-        let from = (at - first) as usize;
-        let n = (buf.len() - done)
-            .min(whole.len() - from)
-            .min((len - at) as usize);
-        buf[done..done + n].copy_from_slice(&whole[from..from + n]);
-        done += n;
-    }
-    Ok(done)
-}
-
-/// The `whole.len()` bytes of the compression unit that starts at `first` in the file.
-fn unit_bytes<D: Disk>(
-    stream: &mut Stream<'_, D>,
-    runs: &[(Option<u64>, u64)],
+/// The `whole.len()` bytes of the compression unit that starts at `first` in the file. A unit whose
+/// clusters are all on the disk is stored as it is, one without any is zeros, and one whose
+/// clusters run out inside it holds the packed form of the unit in its first clusters.
+fn unit_bytes(
+    disk: &mut impl Disk,
+    runs: &Runs,
     first: u64,
     whole: &mut [u8],
 ) -> Result<(), Error> {
@@ -347,18 +431,16 @@ fn unit_bytes<D: Disk>(
     // the pieces of the unit on the disk, in order, and whether a hole is inside it
     let mut stored: Vec<(u64, u64)> = Vec::new();
     let mut hole = false;
-    let mut start = 0u64;
-    for &(disk, length) in runs {
+    for &(start, place, length) in runs.from(first) {
         let end = start.saturating_add(length);
         let (lo, hi) = (start.max(first), end.min(first + unit));
         if lo < hi {
-            match disk {
-                Some(disk) => stored.push((disk + (lo - start), hi - lo)),
+            match place {
+                Some(place) => stored.push((place.saturating_add(lo - start), hi - lo)),
                 None => hole = true,
             }
         }
-        start = end;
-        if start >= first + unit {
+        if end >= first + unit {
             break;
         }
     }
@@ -366,9 +448,9 @@ fn unit_bytes<D: Disk>(
     if !hole && on_disk == unit {
         // stored as it is
         let mut at = 0usize;
-        for (disk, length) in stored {
+        for (place, length) in stored {
             let piece = &mut whole[at..at + length as usize];
-            if !stream.disk.read(disk, piece) {
+            if !disk.read(place, piece) {
                 return Err(Error::Damaged);
             }
             at += length as usize;
@@ -382,11 +464,8 @@ fn unit_bytes<D: Disk>(
     }
     let mut packed = alloc::vec![0u8; on_disk as usize];
     let mut at = 0usize;
-    for (disk, length) in stored {
-        if !stream
-            .disk
-            .read(disk, &mut packed[at..at + length as usize])
-        {
+    for (place, length) in stored {
+        if !disk.read(place, &mut packed[at..at + length as usize]) {
             return Err(Error::Damaged);
         }
         at += length as usize;

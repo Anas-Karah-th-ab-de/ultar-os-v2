@@ -147,6 +147,17 @@ impl Bild {
     }
 }
 
+impl Aktion {
+    /// Erst die Journale der Dateisysteme leeren (`ext4/journal.rs`), dann neu starten oder ausschalten.
+    fn tun(self) -> ! {
+        crate::fs::settle_all();
+        match self {
+            Aktion::Neustart => crate::power::neustart(),
+            Aktion::Aus => crate::power::aus(),
+        }
+    }
+}
+
 /// Keine Sitzung (sie endete zu oft, fehlt oder startet nicht): neu starten oder ausschalten, mit Tastatur, Maus oder
 /// über die serielle Leitung (1 und 2, Tab, Pfeile, Enter). Netz und Hintergrund-Dienste laufen weiter, auch ohne
 /// Bildschirm. `zeigen` = false lässt den Text auf dem Bildschirm stehen (nach dem Selbsttest).
@@ -184,8 +195,7 @@ pub fn ende(zeigen: bool) -> ! {
             letzte = m;
         }
         match wahl.map(|i| TASTEN[i].1) {
-            Some(Aktion::Neustart) => crate::power::neustart(),
-            Some(Aktion::Aus) => crate::power::aus(),
+            Some(a) => a.tun(),
             None => {}
         }
         // ein Bildschirm, der erst jetzt kommt oder die Größe wechselt

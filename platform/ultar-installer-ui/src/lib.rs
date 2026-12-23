@@ -23,6 +23,7 @@ pub mod headless_repair;
 pub mod i18n;
 pub mod model;
 pub mod ports;
+pub mod remote_log;
 pub mod secret;
 pub mod ssh_key;
 pub mod step;

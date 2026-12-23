@@ -24,8 +24,14 @@ Environment: SMP (2), MEM (1024), WAIT (seconds per phase, 900), USER_NAME (anas
 FERN=<other disk>: remote installation – the medium carries ultar-fern.conf (installer-e2e.sh writes it), no key is
 pressed; the installer installs onto the target (which holds an old ultar-data) by itself and restarts; <other disk>
 (a second, foreign disk) stays unchanged. Its data is not encrypted (the spec installs plain), so the first start
-does not check the TPM sealing."""
+does not check the TPM sealing.
+FEHLT=1 with FERN: the spec cannot be carried out (installer-e2e.sh) – the reason, the log on the medium and the two
+ways out (Ctrl+Alt+Del, Cancel) are checked instead of an installation.
+ABSTURZ=1 with FERN: the installer is killed while it writes (service absturz of the test tree) – it opens again and
+cancelling says that the target is partly written."""
 import os, re, select, shutil, socket, subprocess, sys, tempfile, time
+
+from hid_kombi import Kombi
 
 CODE = "/usr/share/OVMF/OVMF_CODE_4M.fd"
 VARS = "/usr/share/OVMF/OVMF_VARS_4M.fd"
@@ -34,6 +40,8 @@ WAIT = float(os.environ.get("WAIT", "900"))
 # 2x accessibility, device name, chosen components: firstboot_settings.rs)
 SETTINGS_STORED = 9
 USER = os.environ.get("USER_NAME", "anas")
+# G1=1 with FERN: disks and spec of the device check (tools/geraet-lebenszyklus) - installer-e2e.sh
+G1 = os.environ.get("G1") == "1"
 FULL = "Anas Kara"
 # the password of this run (installer-e2e.sh makes one); run alone: one of its own
 PASSWORD = os.environ.get("INSTALL_PW") or "k" + os.urandom(6).hex() + "-Zx"
@@ -51,7 +59,7 @@ REPORT = re.compile(rb"\[installer-ui\] step=(\w+) focus=(\S+) next=(\S+)\r?\n")
 
 
 class Vm:
-    def __init__(self, disks, log, tpm=None):
+    def __init__(self, disks, log, tpm=None, kombi=False):
         self.dir = tempfile.mkdtemp(prefix="ultar-inst-e2e-")
         self.mon = os.path.join(self.dir, "monitor")
         self.swtpm = None
@@ -66,6 +74,9 @@ class Vm:
                 # loses keys typed through the monitor (open point in docs/integration/installer-boot.md)
                 "-device", "qemu-xhci,id=xh", "-device", "usb-tablet,bus=xh.0",
                 "-monitor", f"unix:{self.mon},server,nowait", "-serial", "stdio"]
+        self.kombi = Kombi(os.path.join(self.dir, "kombi.sock")) if kombi else None
+        if kombi:
+            args += self.kombi.args("xh.0")
         if tpm:
             # a TPM 2.0 (swtpm) whose state `tpm` outlives this start, as the chip of a device
             os.makedirs(tpm, exist_ok=True)
@@ -81,7 +92,8 @@ class Vm:
                      "-device", "tpm-tis,tpmdev=tpm0"]
         for i, (path, controller) in enumerate(disks):
             args += ["-drive", f"file={path},if=none,id=d{i},format=raw"]
-            args += ["-device", f"nvme,serial=ultar{i},drive=d{i}" if controller == "nvme" else f"ide-hd,bus=ide.{i},drive=d{i}"]
+            args += ["-device", {"nvme": f"nvme,serial=ultar{i},drive=d{i}", "ahci": f"ide-hd,bus=ide.{i},drive=d{i}",
+                                 "usb": f"usb-storage,bus=xh.0,drive=d{i},bootindex=0"}[controller]]
         self.p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         self.buf = b""
         self.log = open(log, "wb")
@@ -140,6 +152,8 @@ class Vm:
             pass
 
     def end(self):
+        if self.kombi:
+            self.kombi.close()
         if self.sock:
             self.sock.close()
         if self.p.poll() is None:
@@ -318,7 +332,9 @@ def install(medium, target, prefix, tpm):
 def remote(medium, target, other, prefix, tpm):
     """FERN: nothing typed – the installer finds the spec on the medium, installs and restarts."""
     before = sha(other)
-    vm = Vm([(medium, "ahci"), (target, "nvme"), (other, "nvme")], prefix + "-install.log", tpm)
+    # G1: the disks as on the test device - the other system's disk first, the medium a USB stick
+    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")] if G1 else [(medium, "ahci"), (target, "nvme"), (other, "nvme")]
+    vm = Vm(disks, prefix + "-install.log", tpm)
     try:
         done = vm.wait_for(re.compile(rb"\[installer-ui\] remote: (installed[^\n]*|failed[^\n]*)"), WAIT)
         if not done:
@@ -338,7 +354,131 @@ def remote(medium, target, other, prefix, tpm):
         vm.end()
     if sha(other) != before:
         return "the other disk was changed"
+    text = fern_log(medium)
+    if "\ninstalled: " not in text or "\nwriting\n" not in text:
+        return "ultar-fern.log on the medium does not tell of the installation: " + repr(text[-300:])
     return spec_left(medium)
+
+
+def fern_log(medium):
+    """ultar-fern.log on the medium's first partition, without the spaces it is filled up with."""
+    first = 0
+    with open(medium, "rb") as f:
+        f.seek(1024)
+        first = int.from_bytes(f.read(128)[32:40], "little")
+    r = subprocess.run(["mtype", "-i", f"{medium}@@{first * 512}", "::/ultar-fern.log"], capture_output=True)
+    return "\n".join(x.rstrip() for x in r.stdout.decode(errors="replace").splitlines() if x.strip()) + "\n"
+
+
+def ends_in_order(vm, mark):
+    """The machine restarts through the service manager (QEMU: -no-reboot)."""
+    end = time.time() + WAIT
+    while time.time() < end and vm.p.poll() is None:
+        vm.pump(0.5)
+    if vm.p.poll() is None:
+        return "the machine did not restart"
+    while vm.pump(0.1):
+        pass
+    return None if re.search(rb"halt Reboot", vm.buf[mark:]) else "no ordered restart"
+
+
+def click_cancel(vm):
+    """Moves the relative mouse into the lower right corner of the 1280x800 screen, up to the footer of the installer's
+    window (768x496 in the middle: 32 above its lower edge) and left along it, clicking, until the dialog is open
+    (Arabic: the steps are on the right, Cancel is the first button left of them)."""
+    for _ in range(24):
+        vm.kombi.mouse(127, 127)
+    for _ in range(46):
+        vm.kombi.mouse(0, -4)
+    for _ in range(120):
+        for _ in range(2):
+            vm.kombi.mouse(-5, 0)
+        vm.kombi.mouse(0, 0, 1)
+        vm.kombi.mouse(0, 0, 0)
+        vm.rest(0.7)
+        if last_report(vm)[1].startswith("Cancel"):
+            vm.rest(1)
+            return last_report(vm)[1] in ("CancelNo", "CancelYes")
+    return False
+
+
+def cancel_by_kombi(vm):
+    """Cancel with mouse and keys of the combined device (one interface, report ids): click it, then Tab, Enter."""
+    if not click_cancel(vm):
+        return "the mouse of the combined device does not reach Cancel"
+    for _ in range(6):
+        if last_report(vm)[1] == "CancelYes":
+            vm.kombi.key([0x28])  # Enter
+            return None
+        vm.kombi.key([0x2B])  # Tab
+        vm.rest(1)
+    return "the keys of the combined device do not reach the dialog's Cancel"
+
+
+def crashed(medium, target, other, prefix, tpm):
+    """ABSTURZ: killed while writing, started again, cancelled."""
+    before = sha(other)
+    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")]
+    vm = Vm(disks, prefix + "-install.log", tpm, kombi=True)
+    try:
+        killed = vm.wait_for(re.compile(rb"\[absturz\] killed"), WAIT)
+        if not killed or not re.search(rb"remote: writing\r?\n", vm.buf):
+            return "the installer was not killed while writing"
+        if re.search(rb"remote: installed", vm.buf):
+            return "the installation was finished before the kill"
+        if not vm.wait_for(REPORT, WAIT, killed.end()):
+            return "the installer did not open again after the crash"
+        vm.rest(3)
+        mark = len(vm.buf)
+        err = cancel_by_kombi(vm) or ends_in_order(vm, mark)
+        if err:
+            return err
+        said = re.search(rb"\[installer-ui\] cancelled \(([^)]*)\)", vm.buf[mark:])
+        if not said or said.group(1) != b"the target disk is partly written":
+            return f"cancelled after a crash while writing, but it says: {said and said.group(1)}"
+    finally:
+        vm.end()
+    return None if sha(other) == before else "the other disk was changed"
+
+
+def refused(medium, target, other, prefix, tpm):
+    """FEHLT: nothing is installed, the person learns why and gets out of the installer twice."""
+    before = sha(other), sha(target)
+    disks = [(other, "nvme"), (target, "nvme"), (medium, "usb")] if G1 else [(medium, "ahci"), (target, "nvme"), (other, "nvme")]
+    for log, reason, way in (("install", "no offered disk holds", "Ctrl+Alt+Del"), ("again", "password missing", "Cancel")):
+        vm = Vm(disks, f"{prefix}-{log}.log", tpm, kombi=way == "Cancel")
+        d = Driver(vm)
+        try:
+            failed = vm.wait_for(re.compile(rb"\[installer-ui\] remote: failed: ([^\n]*)\n"), WAIT)
+            if not failed or reason.encode() not in failed.group(1):
+                return f"{way}: not the expected reason: {failed and failed.group(1)}"
+            if not vm.wait_for(REPORT, WAIT):
+                return "the graphical installer did not open after the failure"
+            vm.rest(5)
+            vm.monitor(f"screendump {prefix}-{log}.ppm")
+            mark = len(vm.buf)
+            if way == "Cancel":
+                err = cancel_by_kombi(vm)
+                if err:
+                    return err
+            else:
+                vm.monitor(f"sendkey ctrl-alt-delete {HOLD_MS}")
+            err = ends_in_order(vm, mark)
+            if err:
+                return f"{way}: {err}"
+            if way == "Cancel" and b"cancelled (nothing written)" not in vm.buf[mark:]:
+                return "cancelled without writing, but it does not say so"
+        finally:
+            vm.end()
+        text = fern_log(medium)
+        if reason not in text:
+            return f"ultar-fern.log does not give the reason ({reason}): {text[-300:]!r}"
+    if text.count("--- start") != 2:
+        return "ultar-fern.log does not hold both starts"
+    if (sha(other), sha(target)) != before:
+        return "a disk was changed"
+    with open(medium, "rb") as f:
+        return "the password of the spec is still on the medium (N-16)" if PASSWORD.encode() in f.read() else None
 
 
 def spec_left(medium):
@@ -379,11 +519,11 @@ def first_start(target, prefix, tpm):
             problems.append("the first start did not report the settings")
         elif int(settings.group(1)) < SETTINGS_STORED or settings.group(2) or settings.group(3) or settings.group(4) != b"true":
             problems.append("settings not applied: " + settings.group(0).decode(errors="replace"))
-        elif settings.group(5) != b"Added":
+        elif settings.group(5) != b"Added" and not G1:
             problems.append("the SSH key of the installer was not added: " + settings.group(0).decode(errors="replace"))
-        elif os.environ.get("FERN") and not re.search(rb"\[firstboot\] settings .*ssh_on=true", vm.buf):
+        elif os.environ.get("FERN") and not G1 and not re.search(rb"\[firstboot\] settings .*ssh_on=true", vm.buf):
             problems.append("the remote installation's ssh = on did not switch the developer access on")
-        if os.environ.get("FERN"):
+        if os.environ.get("FERN") and not G1:
             pass  # the spec installs plain data: nothing sealed
         elif not re.search(rb"data key sealed in the TPM", vm.buf):
             problems.append("the loader did not seal the data key in the TPM")
@@ -409,6 +549,16 @@ def main():
     tpm = tempfile.mkdtemp(prefix="ultar-inst-tpm-")
     t0 = time.time()
     fern = os.environ.get("FERN")
+    if fern and os.environ.get("ABSTURZ") == "1":
+        err = crashed(medium, target, fern, prefix, tpm)
+        print(f"INSTALLER-E2E: FEHLER ({err})" if err else f"INSTALLER-E2E: OK (killed while writing: started again, Cancel "
+              f"says the target is partly written, {time.time() - t0:.0f} s)")
+        return 1 if err else 0
+    if fern and os.environ.get("FEHLT") == "1":
+        err = refused(medium, target, fern, prefix, tpm)
+        print(f"INSTALLER-E2E: FEHLER ({err})" if err else f"INSTALLER-E2E: OK (refused spec: reason on console and medium, "
+              f"Ctrl+Alt+Del and Cancel restart, disks unchanged, {time.time() - t0:.0f} s)")
+        return 1 if err else 0
     err = remote(medium, target, fern, prefix, tpm) if fern else install(medium, target, prefix, tpm)
     if err:
         print(f"INSTALLER-E2E: FEHLER (installation: {err}; log {prefix}-install.log)")

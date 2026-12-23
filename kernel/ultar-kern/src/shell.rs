@@ -576,10 +576,12 @@ fn exec(cmd: &str, rt: *mut crate::efi::RuntimeServices) {
         }
         "neustart" | "reboot" => {
             kprintln!("{}", crate::sprache::t("neustart"));
+            crate::fs::settle_all();
             crate::power::neustart()
         }
         "aus" | "poweroff" => {
             kprintln!("{}", crate::sprache::t("aus"));
+            crate::fs::settle_all();
             crate::power::aus()
         }
         "sprache" | "language" => {

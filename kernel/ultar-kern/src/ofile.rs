@@ -10,8 +10,9 @@
 //! file came out empty: the shell's empty copy replaced what its child had written).
 
 mod large;
-pub use large::{read_fd, spooled_fd};
+pub use large::{read_fd, spooled_of};
 
+use crate::fs::piece;
 use crate::proc::{Fd, FdKind};
 use alloc::string::String;
 use alloc::sync::{Arc, Weak};
@@ -38,7 +39,7 @@ pub struct Content {
 /// existing large file opened for writing starts like this, with its bytes as the base.
 struct Spooled {
     mount: usize,
-    disk: Option<crate::ext4::Spool>,
+    disk: Option<piece::Piece>,
     /// Bytes on the disk already.
     base: u64,
     block: u64,
@@ -47,7 +48,7 @@ struct Spooled {
 impl Drop for Spooled {
     fn drop(&mut self) {
         if let Some(sp) = self.disk.take() {
-            crate::fs::spool_abort(self.mount, sp);
+            piece::drop_piece(self.mount, sp);
         }
     }
 }
@@ -64,7 +65,6 @@ fn spool_chunk() -> usize {
     let room = crate::groups::room(crate::heap::context()) / 4;
     SPOOL_CHUNK.min(usize::try_from(room).unwrap_or(usize::MAX)).max(SPOOL_CHUNK_MIN)
 }
-const ESPIPE: i64 = 29;
 const ENOSPC: i64 = 28;
 const ENOMEM: i64 = 12;
 
@@ -81,13 +81,45 @@ impl Content {
         if n == 0 {
             return true;
         }
-        if !crate::fs::spool_append(sp.mount, disk, &self.data[..n]) {
+        if !piece::append(sp.mount, disk, &self.data[..n]) {
             return false;
         }
         sp.base += n as u64;
         let rest = self.data[n..].to_vec();
         self.data = Arc::new(rest);
         true
+    }
+
+    /// Appends `data` to a spooled file.
+    fn append(&mut self, data: &[u8]) -> Result<(), i64> {
+        // whole blocks of the tail go to the disk *before* it grows past the chunk: at the switch the
+        // tail is the whole in-memory file (up to `limit`, 256 MiB on large machines), and growing a
+        // vector that size doubles its room – more than the largest piece the page allocator hands
+        // out, so every file stopped at 256 MiB with ENOMEM (OFFEN-PLAN 3.23, Beelink 10.12.2026)
+        // in a resource group with little room left the pieces are smaller (`spool_chunk`)
+        let chunk = spool_chunk();
+        if self.data.len().saturating_add(data.len()) > chunk && !self.spool_out(false) {
+            return Err(-ENOSPC);
+        }
+        let tail = self.tail(data.len())?;
+        tail.extend_from_slice(data);
+        self.dirty = true;
+        if self.data.len() >= chunk && !self.spool_out(false) {
+            return Err(-ENOSPC);
+        }
+        Ok(())
+    }
+
+    /// The part in memory, to be changed, with room for `more` bytes: a copy only when a reader still
+    /// holds the old bytes.
+    fn tail(&mut self, more: usize) -> Result<&mut Vec<u8>, i64> {
+        if Arc::get_mut(&mut self.data).is_none() {
+            let mut own = crate::mem::try_with_capacity::<u8>(self.data.len() + more).ok_or(-ENOMEM)?;
+            own.extend_from_slice(&self.data);
+            self.data = Arc::new(own);
+        }
+        let tail = Arc::get_mut(&mut self.data).ok_or(-ENOMEM)?;
+        if crate::mem::try_reserve(tail, more) { Ok(tail) } else { Err(-ENOMEM) }
     }
 
     /// Ends a spooled file: the rest goes to the disk and the pieces become the file. `false`:
@@ -104,7 +136,7 @@ impl Content {
         // not flushed (no room): the pieces stay in `sp`, whose drop gives their blocks back. Taken out here
         // they were dropped without that – after one large write that did not fit, the room it had taken
         // was gone until the next start (23.12.2026: 510 of 512 MiB)
-        let done = flushed && sp.disk.take().is_some_and(|disk| crate::fs::spool_finish(sp.mount, disk, sp.base));
+        let done = flushed && sp.disk.take().is_some_and(|disk| piece::finish(sp.mount, disk, &path, sp.base));
         if done {
             crate::bigfile::forget(&path);
         }
@@ -184,42 +216,26 @@ impl OpenFile {
         let pos = if append { total } else { self.pos() };
         let end = pos.checked_add(data.len() as u64)?;
         if c.spool.is_none() {
-            if end <= limit || pos != total {
+            if end <= limit {
                 return None;
             }
-            let (mount, disk, block) = crate::fs::spool_begin(c.path.as_deref()?)?;
+            let (mount, disk, block) = piece::begin(c.path.as_deref()?)?;
             c.spool = Some(Spooled { mount, disk: Some(disk), base: 0, block });
         }
-        if pos != total {
-            return Some(Err(-ESPIPE));
+        // a position past the end: zeros up to it
+        if pos > total {
+            if let Err(e) = c.append_zeros(pos - total) {
+                return Some(Err(e));
+            }
         }
-        // whole blocks of the tail go to the disk *before* it grows past the chunk: at the switch the
-        // tail is the whole in-memory file (up to `limit`, 256 MiB on large machines), and growing a
-        // vector that size doubles its room – more than the largest piece the page allocator hands
-        // out, so every file stopped at 256 MiB with ENOMEM (OFFEN-PLAN 3.23, Beelink 10.12.2026)
-        // in a resource group with little room left the pieces are smaller (`spool_chunk`)
-        let chunk = spool_chunk();
-        if c.data.len().saturating_add(data.len()) > chunk && !c.spool_out(false) {
-            return Some(Err(-ENOSPC));
+        // the part inside the file goes over what is there, the rest to its end
+        let inside = (total.saturating_sub(pos) as usize).min(data.len());
+        if inside > 0 {
+            if let Err(e) = c.overwrite(pos, &data[..inside]) {
+                return Some(Err(e));
+            }
         }
-        // the tail grows in place; a copy only when a reader still holds the old bytes
-        if Arc::get_mut(&mut c.data).is_none() {
-            let Some(mut own) = crate::mem::try_with_capacity::<u8>(c.data.len() + data.len()) else {
-                return Some(Err(-ENOMEM));
-            };
-            own.extend_from_slice(&c.data);
-            c.data = Arc::new(own);
-        }
-        let Some(tail) = Arc::get_mut(&mut c.data) else { return Some(Err(-ENOMEM)) };
-        if !crate::mem::try_reserve(tail, data.len()) {
-            return Some(Err(-ENOMEM));
-        }
-        tail.extend_from_slice(data);
-        c.dirty = true;
-        if c.data.len() >= chunk && !c.spool_out(false) {
-            return Some(Err(-ENOSPC));
-        }
-        Some(Ok((pos, end)))
+        Some(c.append(&data[inside..]).map(|()| (pos, end)))
     }
 
     /// The last description of a spooled file closes: the rest goes to the disk and the pieces
@@ -256,6 +272,16 @@ impl OpenFile {
         }
         c.dirty = false;
         Some((c.path.clone()?, c.data.clone()))
+    }
+
+    /// Where the file is now (`None`: it was removed).
+    pub fn path(&self) -> Option<String> {
+        self.content.lock().path.clone()
+    }
+
+    /// Whether something was written that is not stored yet.
+    pub fn written(&self) -> bool {
+        self.content.lock().dirty
     }
 
     /// Storing what [`OpenFile::take_written`] gave failed: it counts as written again.
@@ -340,6 +366,12 @@ pub fn renamed(old: &str, new: &str) {
             });
         }
     }
+}
+
+/// Whether a file below the directory `at` is open.
+pub fn open_below(at: &str) -> bool {
+    let below = alloc::format!("{at}/");
+    OPEN.lock().iter().any(|(p, w)| w.strong_count() > 0 && p.starts_with(&below))
 }
 
 /// The directory `old` was moved to `new` with its contents: open files below it store at their

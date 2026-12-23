@@ -227,12 +227,15 @@ impl Mapping {
     }
 }
 
-/// The mapped device in the block device list (`ultar-data-crypt`).
+/// The name of the mapped device in the block device list.
+pub const NAME: &str = "ultar-data-crypt";
+
+/// The mapped device in the block device list ([`NAME`]).
 struct CryptDev(Arc<Mapping>);
 
 impl BlockDev for CryptDev {
     fn name(&self) -> String {
-        String::from("ultar-data-crypt")
+        String::from(NAME)
     }
     fn sectors(&self) -> u64 {
         self.0.sectors

@@ -14,6 +14,7 @@
 //! machine and ends after the shutdown.
 
 mod boot;
+mod cad;
 mod config;
 mod diag;
 mod fwhelper;
@@ -77,6 +78,9 @@ fn boot_after_config(config: &config::InitConfig) {
         boot::sprache_von_startpartition();
     }
     diag::start();
+    if config::cmdline_profile() == cad::PROFILE {
+        cad::start();
+    }
     // Only phones: the largest eMMC partition as /data, in the background.
     if is_phone() {
         boot::mount_userdata_bg();

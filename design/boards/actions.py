@@ -184,7 +184,7 @@ ACTIONS = {
  'account.device.remove': ('Removes that device from the account after a confirmation.', '§12.1'),
  # installer
  'installer.step': ('Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to.', N),
- 'installer.cancel': ('Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15.', N),
+ 'installer.cancel': ('Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15.', N),
  'installer.prev': ('Goes to the previous step; entries of the current step stay.', N),
  'installer.next': ('Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15.', N),
  'installer.scope': ('Chooses Base, Extended or Custom selection; Extended and Custom fill the component list.', '§6 no. 8'),

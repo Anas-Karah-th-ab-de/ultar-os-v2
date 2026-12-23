@@ -574,7 +574,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 20 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 21 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 22 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 23 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 23 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15. | NEW |
 | 24 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
 | 25 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 
@@ -605,7 +605,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 21 | الخطوة 4: الشبكة | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 22 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 23 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 24 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 24 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15. | NEW |
 | 25 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
 | 26 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 
@@ -632,7 +632,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 17 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 18 | الخطوة 8: المكوّنات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 19 | الخطوة 9: إضافات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 20 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 20 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15. | NEW |
 | 21 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
 | 22 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 
@@ -660,7 +660,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 18 | الخطوة 11: التشفير | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 19 | الخطوة 12: الحساب | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 20 | الخطوة 13: المنطقة الزمنية | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 21 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 21 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15. | NEW |
 | 22 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
 | 23 | تثبيت | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 
@@ -2452,7 +2452,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 9 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 10 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 11 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 12 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 12 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15. | NEW |
 | 13 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
 | 14 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 ## InstallerModelSource (13)
@@ -2466,7 +2466,7 @@ Total: **1163 clickable elements on 38 boards**, 207 distinct actions, 80 of the
 | 8 | الخطوة 5: تجربة أو تثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 9 | الخطوة 6: نوع التثبيت | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
 | 10 | الخطوة 7: العتاد والتعريفات | `installer.step` | Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to. | NEW |
-| 11 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15. | NEW |
+| 11 | إلغاء التثبيت | `installer.cancel` | Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15. | NEW |
 | 12 | السابق | `installer.prev` | Goes to the previous step; entries of the current step stay. | NEW |
 | 13 | التالي | `installer.next` | Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15. | NEW |
 ## CompactHelperModel (6)
@@ -3077,7 +3077,7 @@ Behaviour the specification does not define yet. Each line is the definition the
 45. `account.portal` [§12.1, docs/PORTAL-KONTO.md] – Signs in with the KM account (company portal): code and QR code until the customer confirmed it in the portal; `account.portal.cancel` stops the wait. An older Ultar account (name and password) is taken over once.
 46. `account.delete` [§12.1] – Deletes the account after a dialog that names what is lost and asks for the password.
 47. `installer.step` [§6] – Jumps back to a finished step; everything entered stays. Later steps cannot be jumped to.
-48. `installer.cancel` [§6] – Asks "Cancel the installation?" and returns to the live session; nothing has been written before step 15.
+48. `installer.cancel` [§6] – Asks "Cancel the installation?" and restarts the computer; nothing has been written before step 15.
 49. `installer.prev` [§6] – Goes to the previous step; entries of the current step stay.
 50. `installer.next` [§6] – Goes to the next step. Disabled while the step is not valid (not enough space, passphrases differ, erase not confirmed); the reason stands next to it. On the summary it is called "Install" and starts step 15.
 51. `installer.component` [§6] – Selects or deselects the component; the sum changes. Only components with a package in the Store are shown (communication, mesh, Firefox and containers have none yet and are left out, OFFEN-PLAN 2.2); the assistant has no Store package but a model pack the model-pack service sets up from the choice of step 8 › Assistant (OFFEN-PLAN 5.14c). Selecting Firefox selects Linux programs too; deselecting Linux programs deselects Firefox after a hint. A component that does not suit the device is disabled with the reason.

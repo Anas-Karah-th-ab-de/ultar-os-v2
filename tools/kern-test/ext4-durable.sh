@@ -28,6 +28,7 @@ run "$L2" "/bin/ext4test verify /data"
 grep -aq "EXT4TEST: ALLES OK" "$L2" || { echo "FAIL  EXT4TEST (verify after the hard stop)"; grep -a "FEHLER\|ok  " "$L2" | tail -6; fail=1; }
 cat "$L1" "$L2" | grep -aqiE "kernel panic|PANIK" && { echo "FAIL  kernel panic"; fail=1; }
 dd if="$DISK" of="$D" bs=512 skip=2048 count=$(( $(stat -c %s "$D") / 512 )) conv=notrunc status=none
+e2fsck -y -E journal_only "$D" >/dev/null 2>&1 || true   # its journal first, as at every mount (7.35 a)
 e2fsck -fn "$D" >/dev/null 2>&1 || { echo "FAIL  e2fsck after the hard stop"; e2fsck -fn "$D" 2>&1 | tail -12; fail=1; }
 depth=$(debugfs -R "stat /big64" "$D" 2>/dev/null | grep -c "(ETB" || true)
 [ "$depth" -ge 1 ] || { echo "FAIL  /big64 has no extent tree (depth 0)"; fail=1; }

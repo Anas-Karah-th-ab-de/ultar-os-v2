@@ -1,7 +1,9 @@
 //! File systems of disks that appear after the start: a disk behind a driver process
 //! (`svcdev/pci/block.rs`) is announced when its driver runs, long after [`super::mount`] looked
 //! at the disks. Its file systems are mounted below `/media`, read only like those of any disk
-//! that is not the system's own – writable on a removable drive (`fs_rw`). Never called from the driver's own thread: the probing reads the
+//! that is not the system's own – writable on a removable drive (`fs_rw`). A stick that is pulled out goes
+//! from the list ([`poll`]), `umount` takes one away before ([`unmount`]), `mount` brings it back
+//! ([`mount_again`]; OFFEN-PLAN 9.10d). Never called from the driver's own thread: the probing reads the
 //! disk, and those reads wait for the driver.
 
 use super::{fs_exfat, fs_ntfs, gpt_entry_size_ok, le32, rd, try_fat, Mnt, MOUNTS};
@@ -57,12 +59,152 @@ pub fn mbr_entries(table: &[u8]) -> Vec<(u64, u64)> {
 /// (a USB stick behind `ultar-usbtreiber`) – not on a thread of such a driver, whose own read would
 /// wait for itself. Lines go to the kernel log.
 pub fn poll() {
+    drop_pulled();
     let n = BLOCK.try_lock().map(|b| b.len());
     let seen = SEEN.load(Ordering::Relaxed);
     if seen == usize::MAX || n.is_none_or(|n| n <= seen) || crate::svcdev::pci::block::on_driver() {
         return;
     }
     for l in mount_late() {
+        crate::kprintln!("{l}");
+    }
+}
+
+/// The file system at sector `p` of `disk`: the mount, its type and how it is mounted. A removable drive's
+/// is written (`fs_rw::removable`).
+fn probe(disk: usize, p: u64, sectors: u64) -> Option<(Mnt, &'static str, &'static str)> {
+    if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
+        let rw = super::fs_rw::removable(disk) && x.open_rw();
+        return Some((Mnt::Ext4(x, rw), "ext4", if rw { "writable" } else { "nur lesen" }));
+    }
+    if let Some((x, kind, repaired)) = super::fs_rw::Rw::probe(disk, p) {
+        return Some((Mnt::Rw(x), kind, if repaired { "writable, repaired" } else { "writable" }));
+    }
+    if let Some(f) = try_fat(disk, p) {
+        return Some((Mnt::Fat(f), "FAT", "nur lesen"));
+    }
+    if let Some(x) = fs_exfat::Exfat::probe(disk, p) {
+        return Some((Mnt::Exfat(x), "exFAT", "nur lesen"));
+    }
+    fs_ntfs::Ntfs::probe(disk, p, sectors).map(|x| (Mnt::Ntfs(x), "NTFS", "nur lesen"))
+}
+
+/// The name of `disk` as the mount places use it.
+fn place_name(disk: usize) -> Option<String> {
+    BLOCK.lock().get(disk).map(|d| d.name().replace([' ', ':', '.'], "-"))
+}
+
+/// The disk a mount lies on.
+fn disk_of(m: &Mnt) -> Option<usize> {
+    match m {
+        Mnt::Fat(f) => Some(f.disk),
+        Mnt::Ext4(x, _) => Some(x.disk),
+        Mnt::Exfat(x) => Some(x.disk()),
+        Mnt::Ntfs(x) => Some(x.disk()),
+        Mnt::Rw(x) => Some(x.disk()),
+        Mnt::Gone => None,
+    }
+}
+
+/// Places whose drive was taken out: nothing may be stored below them (it would land in memory and look
+/// stored) until a drive is there again.
+static LOST: spin::Mutex<Vec<String>> = spin::Mutex::new(Vec::new());
+
+fn lost(at: &str) {
+    crate::heap::kernel(|| {
+        let mut l = LOST.lock();
+        if !l.iter().any(|p| p == at) {
+            l.push(String::from(at));
+        }
+    });
+}
+
+/// Whether `path` lies on a drive that was taken out ([`LOST`]).
+pub fn taken_out(path: &str) -> bool {
+    path.starts_with("/media/") && LOST.lock().iter().any(|p| path == p || path.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')))
+}
+
+/// Mounts `m` at `at`.
+fn put(at: String, m: Mnt) {
+    LOST.lock().retain(|p| *p != at);
+    MOUNTS.lock().push((at, m));
+}
+
+/// A name no path has: what is left of a mount in the list.
+const NOWHERE: &str = "\0";
+
+/// `umount` of a drive below `/media` ("eject"): everything on it is on the medium, then it is no longer
+/// mounted. `EBUSY` while a file on it is open, `EINVAL` for any other place.
+pub fn unmount(at: &str) -> Result<(), i64> {
+    const EINVAL: i64 = 22;
+    const EBUSY: i64 = 16;
+    const EIO: i64 = 5;
+    if !at.starts_with("/media/") {
+        return Err(-EINVAL);
+    }
+    if crate::ofile::open_below(at) || crate::bigfile::open_below(at) || crate::filemap::mapped_below(at) {
+        return Err(-EBUSY);
+    }
+    let gone = {
+        let mut m = MOUNTS.lock();
+        let e = m.iter_mut().find(|(p, _)| p == at).ok_or(-EINVAL)?;
+        // (FAT and exFAT are written through with every change)
+        if matches!(&e.1, Mnt::Ext4(x, true) if !x.settle()) {
+            return Err(-EIO);
+        }
+        e.0 = String::from(NOWHERE);
+        core::mem::replace(&mut e.1, Mnt::Gone)
+    };
+    drop(gone);
+    lost(at);
+    crate::kprintln!("[fs] {at}: ausgehaengt");
+    Ok(())
+}
+
+/// `mount` of a drive that was ejected and is still put in: `/media/<disk>-<sector>`, as it was.
+pub fn mount_again(at: &str) -> Result<(), i64> {
+    const EBUSY: i64 = 16;
+    const ENODEV: i64 = 19;
+    let (name, start) = at.strip_prefix("/media/").and_then(|n| n.rsplit_once('-')).ok_or(-ENODEV)?;
+    let start: u64 = start.parse().map_err(|_| -ENODEV)?;
+    if MOUNTS.lock().iter().any(|(p, _)| p == at) {
+        return Err(-EBUSY);
+    }
+    let disks = BLOCK.lock().len();
+    let disk = (0..disks).find(|d| place_name(*d).as_deref() == Some(name)).ok_or(-ENODEV)?;
+    // only what the drive's own table names
+    let (p, sectors) = starts(disk).into_iter().find(|s| s.0 == start).ok_or(-ENODEV)?;
+    let (m, kind, how) = probe(disk, p, sectors).ok_or(-ENODEV)?;
+    put(String::from(at), m);
+    crate::kprintln!("[fs] {kind} als {at} ({how}, wieder eingehaengt)");
+    Ok(())
+}
+
+/// Disks that were pulled out so far (`driver::LEFT`) when last looked at.
+static PULLED: AtomicUsize = AtomicUsize::new(0);
+
+/// The mounts of disks that were pulled out go: nothing can be read or written there any more.
+fn drop_pulled() {
+    let left = crate::driver::LEFT.load(Ordering::Acquire);
+    if left == PULLED.load(Ordering::Relaxed) {
+        return;
+    }
+    let (Some(mut m), Some(mut bl)) = (MOUNTS.try_lock(), BLOCK.try_lock()) else { return };
+    PULLED.store(left, Ordering::Relaxed);
+    let mut said = Vec::new();
+    let mut gone = Vec::new();
+    for (p, mnt) in m.iter_mut() {
+        if disk_of(mnt).is_some_and(|d| bl.get_mut(d).is_some_and(|d| d.gone())) {
+            said.push(alloc::format!("[fs] {p}: datentraeger abgezogen - ausgehaengt"));
+            gone.push(core::mem::replace(mnt, Mnt::Gone));
+            lost(p);
+            *p = String::from(NOWHERE);
+        }
+    }
+    drop(bl);
+    drop(m);
+    drop(gone);
+    for l in said {
         crate::kprintln!("{l}");
     }
 }
@@ -74,26 +216,17 @@ pub fn mount_late() -> Vec<String> {
     let from = SEEN.swap(n, Ordering::Relaxed).min(n);
     for disk in from..n {
         let dname = BLOCK.lock()[disk].name().replace([' ', ':', '.'], "-");
+        // the opened data partition is `/data` (`attach_data`) and nothing else: a second mount of it showed
+        // everything a second time, and as its blocks lay before the changes still in the journal
+        if dname == crate::crypt::NAME {
+            continue;
+        }
         let mut found = 0;
         for (p, sectors) in starts(disk) {
             let at = alloc::format!("/media/{dname}-{p}");
-            // (mount, type, how): a removable drive's file systems are written (fs_rw::removable)
-            let (m, kind, how) = if let Some(x) = crate::ext4::Ext4::probe(disk, p) {
-                let rw = super::fs_rw::removable(disk) && x.writable();
-                (Mnt::Ext4(x, rw), "ext4", if rw { "writable" } else { "nur lesen" })
-            } else if let Some((x, kind, repaired)) = super::fs_rw::Rw::probe(disk, p) {
-                (Mnt::Rw(x), kind, if repaired { "writable, repaired" } else { "writable" })
-            } else if let Some(f) = try_fat(disk, p) {
-                (Mnt::Fat(f), "FAT", "nur lesen")
-            } else if let Some(x) = fs_exfat::Exfat::probe(disk, p) {
-                (Mnt::Exfat(x), "exFAT", "nur lesen")
-            } else if let Some(x) = fs_ntfs::Ntfs::probe(disk, p, sectors) {
-                (Mnt::Ntfs(x), "NTFS", "nur lesen")
-            } else {
-                continue;
-            };
+            let Some((m, kind, how)) = probe(disk, p, sectors) else { continue };
             said.push(alloc::format!("[fs] {kind} auf {dname}:{p} als {at} ({how}, nachtraeglich)"));
-            MOUNTS.lock().push((at, m));
+            put(at, m);
             found += 1;
         }
         if found == 0 {

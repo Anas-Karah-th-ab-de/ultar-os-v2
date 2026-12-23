@@ -6,6 +6,12 @@
 # and its first start creates the account the installer was given (ultar-firstboot).
 # FERN=1: the remote installation instead (installer.toml --auto: a spec ultar-fern.conf on the medium, no key pressed,
 # the target found by its old ultar-data, a second foreign disk untouched).
+# G1=1 with FERN=1: the same on the disks of the test device (another system's NVMe first, the old Ultar NVMe second,
+# the medium a USB stick with a further FAT partition) with the spec of the device check: data encrypted, TPM.
+# FEHLT=1 with FERN=1: the spec asks for a partition no disk has. The installer says so on the console, in ultar-fern.log
+# on the medium and on step 1; Ctrl+Alt+Del restarts; started again, Cancel restarts too. No disk is written.
+# ABSTURZ=1 with FERN=1: the installer is killed while it writes. init starts it again, and Cancel must not say that
+# nothing was written.
 # Verdict line: "INSTALLER: ALLES OK".
 # BIN=<dir> with static ultar-init, ultar-busd, ultar-logd, ultar-devd, ultar-devd-seat, ultar-compositor,
 # ultar-installer-ui and ultar-firstboot (else they are built here); KEEP_LOG=<dir> keeps the serial logs.
@@ -69,6 +75,19 @@ after = ["firstboot"]
 # directory init made for firstboot; root without a right may not read it)
 rights = ["file_admin"]
 EOF
+if [ "${ABSTURZ:-0}" = 1 ]; then # test only: kills the installer once, half a second after its first byte
+  BB=$(bash scripts/static-busybox.sh); [ -n "$BB" ] || fail "static busybox missing"
+  cp "$BB" "$R/bin/busybox"
+  cat >"$R/etc/ultar/services/absturz.toml" <<'EOF'
+exec = "/bin/busybox"
+args = ["sh", "-c", "B=/bin/busybox; while ! [ -e /run/ultar/installer/writing ]; do $B usleep 50000; done; $B usleep 500000; $B kill -9 $($B pidof ultar-installer-ui); echo '[absturz] killed'"]
+oneshot = true
+console = true
+rights = ["file_admin", "kill_any"]
+[profiles]
+installer = "start"
+EOF
+fi
 printf 'desktop\n' >"$R/etc/ultar/edition"
 printf 'init\n' >"$R/etc/ultar/session"
 printf 'en\n' >"$R/etc/ultar/sprache"
@@ -136,15 +155,28 @@ device = fern-test
 ssh_key = ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl pc
 ssh = on
 SPEC
+  # G1=1: the spec of the device check (encrypt = labor), whose first run on G1 stayed on step 1 (2026-12-23)
+  if [ "${G1:-0}" = 1 ]; then
+    python3 -c 'import re, sys
+s = open("tools/geraet-lebenszyklus/vorbereiten.py").read()
+print(eval(re.search(r"^SPEC = (\(.*?\))$", s, re.M | re.S).group(1)).format(pw=sys.argv[1]).replace("user = pruefer", "user = anas"), end="")' "$INSTALL_PW" >"$W/fern.conf"
+  fi
+  [ "${FEHLT:-0}" = 1 ] && sed -i 's/^require = .*/require = gibt-es-nicht/' "$W/fern.conf"
   mcopy -i "$W/install.fat" "$W/fern.conf" ::/ultar-fern.conf
+  printf '%4096s' '' | mcopy -i "$W/install.fat" - ::/ultar-fern.log
 fi
 truncate -s 64M "$W/esp.fat"; mkfs.vfat -F 32 -n ULTAR-EFI "$W/esp.fat" >/dev/null
 mmd -i "$W/esp.fat" ::/EFI ::/EFI/BOOT ::/EFI/ULTAR ::/ultar; mcopy -i "$W/esp.fat" "$LOADER" ::/EFI/BOOT/BOOTX64.EFI
 mcopy -i "$W/esp.fat" "$W/rescue.efi" ::/EFI/ULTAR/RESCUE.EFI
 printf 'Ultar OS\n' >"$W/inst"; mcopy -i "$W/esp.fat" "$W/inst" ::/ultar/installiert
 printf 'en\n' >"$W/lang"; mcopy -i "$W/esp.fat" "$W/lang" ::/ultar/sprache
+MORE=()
+if [ "${G1:-0}" = 1 ]; then # the device check's stick has a FAT partition for bundles and results
+  truncate -s 300M "$W/pruef.fat"; mkfs.vfat -F 32 -n ULTAR-PRUEF "$W/pruef.fat" >/dev/null; mmd -i "$W/pruef.fat" ::/ultar-pruef
+  MORE=("ULTAR-PRUEF:linux:$W/pruef.fat")
+fi
 python3 tools/kern-test/gptimg.py "$W/medium.img" "ULTAR-INSTALL:esp:$W/install.fat" "ULTAR-EFI:linux:$W/esp.fat" \
-  "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" >/dev/null
+  "ultar-kernel:raw:$W/kernel-slot.efi" "ultar-compat:linux:$W/system.ext4" "ultar-data:linux:$W/data.ext4" "${MORE[@]}" >/dev/null
 # the payload start partition parked: the firmware boot menu offers only the installer (tools/release/esp-park.py)
 python3 tools/release/esp-park.py "$W/medium.img" hide >/dev/null
 rm -rf "$R" "$W/data-root" "$W"/*.fat "$W"/*.ext4
@@ -155,11 +187,18 @@ if [ "${FERN:-0}" = 1 ]; then
   python3 tools/kern-test/gptimg.py "$W/target.raw" --size "${DISK_MIB:-2048}" "ULTAR-EFI:esp:$W/part.bin" "ultar-data:linux:$W/part.bin" >/dev/null
   python3 tools/kern-test/gptimg.py "$W/other.raw" --size 1024 "EFI system:esp:$W/part.bin" "root:linux:$W/part.bin" >/dev/null
   head -c 4M /dev/urandom | dd of="$W/other.raw" bs=1M seek=8 conv=notrunc status=none
+  if [ "${G1:-0}" = 1 ]; then # Ubuntu as on G1: start partition, ext4 /boot, an LVM physical volume
+    truncate -s 64M "$W/u-esp"; mkfs.vfat -F 32 "$W/u-esp" >/dev/null; mmd -i "$W/u-esp" ::/EFI ::/EFI/ubuntu
+    truncate -s 64M "$W/u-boot"; mke2fs -q -t ext4 "$W/u-boot"
+    truncate -s 256M "$W/u-lvm"; printf 'LABELONE\001\000\000\000\000\000\000\000\000\000\000\000\040\000\000\000LVM2 001' | dd of="$W/u-lvm" bs=512 seek=1 conv=notrunc status=none
+    python3 tools/kern-test/gptimg.py "$W/other.raw" --size 1024 "EFI System Partition:esp:$W/u-esp" ":linux:$W/u-boot" ":linux:$W/u-lvm" >/dev/null
+  fi
   export FERN="$W/other.raw"
 fi
+[ -z "${KEEP_LOG:-}" ] || mkdir -p "$KEEP_LOG"
 PREFIX="${KEEP_LOG:-$W}/installer-e2e"
 # a refused system call of a filtered service (installer, first start; plan 5.6) fails the run
-LOGS=("$PREFIX-install.log" "$PREFIX-first.log")
+LOGS=("$PREFIX-install.log" "$PREFIX-first.log" "$PREFIX-again.log")
 if out=$(SMP="${SMP:-2}" timeout 3600 python3 tools/kern-test/installer-e2e.py "$W/medium.img" "$W/target.raw" "$PREFIX") \
   && ! grep -aqs "\[filter\].*verweigert" "${LOGS[@]}"; then
   echo "$out"; echo "INSTALLER: ALLES OK"
