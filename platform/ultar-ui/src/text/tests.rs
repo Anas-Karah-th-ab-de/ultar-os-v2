@@ -417,9 +417,15 @@ fn wrapped<'a>(text: &'a str, probe: &str) -> Vec<&'a str> {
 fn lines_break_where_uax_14_allows_it() {
     // after a hyphen and a dash, not only at spaces
     assert_eq!(wrapped("well-known", "well-kn"), ["well-", "known"]);
-    assert_eq!(wrapped("one\u{2013}two", "one\u{2013}t"), ["one\u{2013}", "two"]);
+    assert_eq!(
+        wrapped("one\u{2013}two", "one\u{2013}t"),
+        ["one\u{2013}", "two"]
+    );
     // never at a no-break space, nor between a number and its sign
-    assert_eq!(wrapped("ab 10\u{A0}km", "ab 10\u{A0}k"), ["ab", "10\u{A0}km"]);
+    assert_eq!(
+        wrapped("ab 10\u{A0}km", "ab 10\u{A0}k"),
+        ["ab", "10\u{A0}km"]
+    );
     assert_eq!(wrapped("ab (100%)", "ab (100%"), ["ab", "(100%)"]);
     // a line separator ends the line, the rest is wrapped as before
     assert_eq!(wrapped("a\u{2028}b c", "b c"), ["a", "b c"]);

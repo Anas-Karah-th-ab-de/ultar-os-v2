@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use ultar_bus::messages::agent::{
-    Activity, Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind, StepOutcome,
-    ACT_KEY, INCOGNITO_KEY,
+    Activity, Answer, Ask, Card, Memory, MemoryEdit, MemoryEdited, MemoryForget, MemoryKind,
+    StepOutcome, ACT_KEY, INCOGNITO_KEY,
 };
 use ultar_bus::messages::llm::{Completion, LlmState, ModelClass};
 use ultar_bus::messages::lock::LockStatus;
@@ -445,7 +445,11 @@ fn each_person_has_notes_and_a_list_of_their_own() {
     assert!(notes(0) && listed(false));
     b.seen.prompts.lock().unwrap().clear();
     ask(&b, &tool("recall", "about", ""), StepOutcome::Done);
-    ask(&b, &tool("remember", "text", "omars note"), StepOutcome::Done);
+    ask(
+        &b,
+        &tool("remember", "text", "omars note"),
+        StepOutcome::Done,
+    );
     let told = |words: &str| {
         let prompts = b.seen.prompts.lock().unwrap();
         prompts.iter().any(|p| p.contains(words))

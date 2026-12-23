@@ -192,7 +192,10 @@ mod tests {
     fn the_asking_app_is_split_off_a_request_only() {
         let uri = request_uri("files://home/", Purpose::Edit, TICKET).unwrap();
         let full = with_asker(&uri, "org.example.notes-2");
-        assert_eq!(split_asker(&full), (uri.as_str(), Some("org.example.notes-2")));
+        assert_eq!(
+            split_asker(&full),
+            (uri.as_str(), Some("org.example.notes-2"))
+        );
         assert_eq!(split_asker(&uri), (uri.as_str(), None));
         // an id that is none is dropped, a file name that looks like one stays
         assert_eq!(split_asker(&with_asker(&uri, "A B")), (uri.as_str(), None));

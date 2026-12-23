@@ -4,7 +4,7 @@
 use super::{bus_error, SystemBackend};
 use crate::action::StoreEvent;
 use crate::component::OpPhase;
-use crate::error::{BackendError, StoreError};
+use crate::error::{BackendError, SourceError, StoreError};
 use crate::source::PackageWatch;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -43,37 +43,16 @@ impl SystemBackend {
             });
             return;
         }
-        let phase = |phase| StoreEvent::Phase {
-            app: app.clone(),
-            phase,
-        };
-        let (fetched, disk_full) = {
-            let mut loading = false;
-            let mut progress = |share: f32| {
-                if !std::mem::replace(&mut loading, true) {
-                    send(phase(OpPhase::Download));
-                }
-                send(StoreEvent::Progress {
-                    app: app.clone(),
-                    percent: Some(share),
-                });
-            };
-            let mut watch = PackageWatch {
-                cancel: Some(&self.cancel),
-                progress: Some(&mut progress),
-                disk_full: false,
-            };
-            let fetched = self
-                .source_now()
-                .ensure_package(Path::new(&path), &mut watch);
-            (fetched, watch.disk_full)
-        };
+        let (fetched, disk_full) = self.fetch_package(&app, Path::new(&path), send);
         if self.cancel.load(Ordering::Relaxed) {
             return;
         }
         let result = match fetched {
             Ok(()) => {
-                send(phase(OpPhase::Unpack));
+                send(StoreEvent::Phase {
+                    app: app.clone(),
+                    phase: OpPhase::Unpack,
+                });
                 self.install_package(&app, &path, catalog_permissions.as_deref(), send)
                     .map_err(StoreError::Backend)
             }
@@ -87,6 +66,36 @@ impl SystemBackend {
             return;
         }
         send(StoreEvent::OperationDone { app, result });
+    }
+
+    /// The source's part of an installation: loads the package when it is not there yet and
+    /// reports the loaded share; also answers whether the disk ran full meanwhile.
+    fn fetch_package(
+        &self,
+        app: &str,
+        path: &Path,
+        send: &mut dyn FnMut(StoreEvent),
+    ) -> (Result<(), SourceError>, bool) {
+        let mut loading = false;
+        let mut progress = |share: f32| {
+            if !std::mem::replace(&mut loading, true) {
+                send(StoreEvent::Phase {
+                    app: app.to_owned(),
+                    phase: OpPhase::Download,
+                });
+            }
+            send(StoreEvent::Progress {
+                app: app.to_owned(),
+                percent: Some(share),
+            });
+        };
+        let mut watch = PackageWatch {
+            cancel: Some(&self.cancel),
+            progress: Some(&mut progress),
+            disk_full: false,
+        };
+        let fetched = self.source_now().ensure_package(path, &mut watch);
+        (fetched, watch.disk_full)
     }
 
     /// The launcher's part of an installation, with its share of the work as the percent,

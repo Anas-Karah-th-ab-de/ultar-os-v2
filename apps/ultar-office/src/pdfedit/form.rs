@@ -127,10 +127,7 @@ pub fn marks(pdf: &Pdf) -> PageMarks {
             ];
             let size = ((r.x1 - r.x0).abs() as f32, (r.y1 - r.y0).abs() as f32);
             let note = |text| NoteMark {
-                id: a
-                    .obj_id()
-                    .filter(|_| flags & LOCKED == 0)
-                    .map(Into::into),
+                id: a.obj_id().filter(|_| flags & LOCKED == 0).map(Into::into),
                 page,
                 rect,
                 text,
@@ -270,7 +267,9 @@ pub(super) fn set_radio(sec: &mut Section, pdf: &Pdf, field: FieldId) -> Result<
         .ok_or(EditError::Unreadable)?;
     let unison = inherited(&group, |d| d.get::<u32>(b"Ff")).unwrap_or(0) & UNISON != 0;
     let chosen = on_name(&w);
-    let kids = group.get::<Array<'_>>(b"Kids").ok_or(EditError::Unreadable)?;
+    let kids = group
+        .get::<Array<'_>>(b"Kids")
+        .ok_or(EditError::Unreadable)?;
     for kid in kids.raw_iter().take(MAX_MARKS) {
         let MaybeRef::Ref(r) = kid else {
             return Err(EditError::Unreadable);

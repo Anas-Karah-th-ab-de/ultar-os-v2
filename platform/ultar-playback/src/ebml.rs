@@ -151,7 +151,9 @@ pub(crate) fn vint(b: &[u8]) -> Option<(Option<u64>, usize)> {
     let n = first.leading_zeros() as usize + 1;
     let bytes = b.get(..n).filter(|_| n <= 8)?;
     let start = u64::from(first) & ((1u64 << (8 - n)) - 1);
-    let value = bytes[1..].iter().fold(start, |v, b| (v << 8) | u64::from(*b));
+    let value = bytes[1..]
+        .iter()
+        .fold(start, |v, b| (v << 8) | u64::from(*b));
     let unknown = value == (1u64 << (7 * n)) - 1;
     Some(((!unknown).then_some(value), n))
 }

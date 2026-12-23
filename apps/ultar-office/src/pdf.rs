@@ -174,7 +174,11 @@ impl PdfDoc {
             ..Default::default()
         };
         ctx.render_with(&mut pm, &mut Resources::default(), settings);
-        let rgba = pm.data().iter().flat_map(|p| [p.r, p.g, p.b, 255]).collect();
+        let rgba = pm
+            .data()
+            .iter()
+            .flat_map(|p| [p.r, p.g, p.b, 255])
+            .collect();
         Some(PageImage { w, h, rgba })
     }
 

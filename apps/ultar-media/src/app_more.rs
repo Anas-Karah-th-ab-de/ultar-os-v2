@@ -24,12 +24,13 @@ const VOLUME_STEP: f32 = 5.0;
 impl MediaApp {
     /// The subtitle track shown: `None` off.
     pub fn track(&self) -> Option<usize> {
-        self.track
+        self.subs.track
     }
 
     /// The subtitle tracks: (language inside the file, file beside it).
     pub fn tracks(&self) -> Vec<(Option<&str>, Option<&str>)> {
-        self.tracks
+        self.subs
+            .tracks
             .iter()
             .map(|t| (t.language.as_deref(), t.file.as_deref()))
             .collect()
@@ -37,9 +38,9 @@ impl MediaApp {
 
     /// Shows subtitle track `index` (`None`: none).
     pub fn choose_track(&mut self, index: Option<usize>) -> Result<(), UiError> {
-        let index = index.filter(|i| *i < self.tracks.len());
-        self.track = index;
-        self.cues = index.map_or_else(Vec::new, |i| self.tracks[i].cues.clone());
+        let index = index.filter(|i| *i < self.subs.tracks.len());
+        self.subs.track = index;
+        self.subs.cues = index.map_or_else(Vec::new, |i| self.subs.tracks[i].cues.clone());
         self.rebuild()
     }
 
@@ -113,8 +114,8 @@ impl MediaApp {
                     return Ok(true);
                 };
                 let mut items = vec![MenuItem::new(OFF, Label::key("media.subtitles.off"))
-                    .checked(self.track.is_none())];
-                for (i, t) in self.tracks.iter().enumerate() {
+                    .checked(self.subs.track.is_none())];
+                for (i, t) in self.subs.tracks.iter().enumerate() {
                     let label = match (&t.language, &t.file) {
                         (_, Some(file)) => {
                             Label::key_with("media.subtitles.beside", &[("name", file.as_str())])
@@ -126,7 +127,7 @@ impl MediaApp {
                         (None, None) => Label::key("media.subtitles.inside_plain"),
                     };
                     items.push(
-                        MenuItem::new(TRACK + i as u32, label).checked(self.track == Some(i)),
+                        MenuItem::new(TRACK + i as u32, label).checked(self.subs.track == Some(i)),
                     );
                 }
                 items.push(

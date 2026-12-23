@@ -229,8 +229,7 @@ impl Mp4Video {
             let Ok(Some(sample)) = self.reader.read_sample(self.track, id) else {
                 continue;
             };
-            let shown =
-                sample.start_time as i64 + i64::from(sample.rendering_offset) + self.shift;
+            let shown = sample.start_time as i64 + i64::from(sample.rendering_offset) + self.shift;
             let at = Duration::from_secs_f64(shown.max(0) as f64 / f64::from(self.timescale));
             if let Some(ready) = self.decoder.feed(at, &sample.bytes) {
                 return Some(ready);

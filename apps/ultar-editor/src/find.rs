@@ -8,8 +8,8 @@
 //! an expression means what it says); `$1` in the replacement is the first group.
 
 use crate::doc::Doc;
-use ultar_office::code::{self, FindOpt};
 use ultar_i18n::arabic::{fold_letter, is_ignorable, is_tashkeel};
+use ultar_office::code::{self, FindOpt};
 
 /// The state of the find question: what is searched, what replaces it, the hits.
 #[derive(Debug, Clone, Default)]

@@ -114,6 +114,16 @@ pub struct Film {
     pub times: Option<u32>,
 }
 
+/// How long a picture that names `delay` is shown.
+fn shown_for(delay: image::Delay) -> Duration {
+    let delay = Duration::from(delay);
+    if delay < MIN_DELAY {
+        DEFAULT_DELAY
+    } else {
+        delay
+    }
+}
+
 /// The animation in a file; `None`: a still picture, a damaged one, or one larger than
 /// [`MAX_FILM`] or [`MAX_FRAMES`] (its first picture is shown then).
 pub fn film(bytes: &[u8]) -> Option<Film> {
@@ -156,8 +166,7 @@ pub fn film(bytes: &[u8]) -> Option<Film> {
     for frame in frames {
         // a file cut in the middle plays what is there
         let Ok(frame) = frame else { break };
-        let delay = Duration::from(frame.delay());
-        let delay = if delay < MIN_DELAY { DEFAULT_DELAY } else { delay };
+        let delay = shown_for(frame.delay());
         let rgba = frame.into_buffer();
         let (width, height) = rgba.dimensions();
         let picture = Picture::new(width, height, rgba.into_raw())?;

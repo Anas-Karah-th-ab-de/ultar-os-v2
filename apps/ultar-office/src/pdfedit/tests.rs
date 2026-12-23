@@ -469,7 +469,10 @@ fn a_signature_joins_a_form_whose_field_list_is_an_object_of_its_own() {
     let tail = String::from_utf8_lossy(&signed[base.len()..]).into_owned();
     for list in ["\n5 0 obj\n[ ", "\n6 0 obj\n[ "] {
         let at = tail.find(list).expect("the list again") + list.len();
-        assert!(tail[at..].starts_with(|c: char| c.is_ascii_digit()), "{tail}");
+        assert!(
+            tail[at..].starts_with(|c: char| c.is_ascii_digit()),
+            "{tail}"
+        );
     }
     assert!(PdfDoc::open(signed).is_ok());
 }

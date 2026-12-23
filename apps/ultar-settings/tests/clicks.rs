@@ -219,7 +219,7 @@ fn drivers_clicks() {
     let plan = node(&app, Act::DriverPlan(7));
     click(&mut app, plan);
     assert_eq!(last(&world), "files.save hardware-plan-usb-1-7.toml");
-    let saved = String::from_utf8(world.borrow().files[0].1.clone()).unwrap();
+    let saved = String::from_utf8(world.borrow().out.files[0].1.clone()).unwrap();
     assert!(saved.contains("hardware_id = \"usb:27c6:5395\""));
     let check = node(&app, Act::FirmwareCheck);
     click(&mut app, check);

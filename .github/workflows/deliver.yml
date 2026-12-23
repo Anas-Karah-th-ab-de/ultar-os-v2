@@ -225,6 +225,7 @@ jobs:
             [ -f "tools/release/models/$MODEL.modelpack.toml" ] || { echo "::error::no tools/release/models/$MODEL.modelpack.toml"; exit 1; }
             cp "tools/release/models/$MODEL.modelpack.toml" delivery-in/ ;;
           update|os)
+            set -o pipefail   # a failed build must not go on behind tee
             EDITION=$EDITION UPDATE_CHANNEL=$CHANNEL bash tools/release/build-release.sh | tee build.log
             if [ "$KIND" = update ]; then
               bash tools/release/pack-upload.sh update "out/release/update-$EDITION"
@@ -413,5 +414,6 @@ jobs:
           *) echo "::error::kind $KIND"; exit 1 ;;
           esac
           unset AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN
+          set -o pipefail   # a failed publication must not end green behind tee
           python3 -I tools/release/gh-deliver.py publish "$OUT" | tee "$RUNNER_TEMP/publish.log"
           tail -1 "$RUNNER_TEMP/publish.log" >>"$GITHUB_STEP_SUMMARY"

@@ -96,6 +96,12 @@ pub struct Doc {
     tiles: Tiles,
     texts: Texts,
     failed: HashSet<usize>,
+    link: Link,
+}
+
+/// The window's end of the render worker.
+struct Link {
+    /// What the worker was last asked for.
     asked: Want,
     /// The channels to and from the worker.
     chan: Option<(Sender<Cmd>, Receiver<Evt>)>,
@@ -123,8 +129,10 @@ impl Doc {
             tiles: Tiles::default(),
             texts: Texts::default(),
             failed: HashSet::new(),
-            asked: Want::default(),
-            chan: channels,
+            link: Link {
+                asked: Want::default(),
+                chan: channels,
+            },
         }
     }
 
@@ -231,7 +239,7 @@ impl Doc {
     }
 
     fn send(&self, cmd: Cmd) {
-        if let Some((tx, _)) = &self.chan {
+        if let Some((tx, _)) = &self.link.chan {
             let _ = tx.send(cmd);
         }
     }
@@ -239,7 +247,7 @@ impl Doc {
     /// Takes what the worker sent since the last call and applies it.
     pub fn poll(&mut self) -> Vec<Change> {
         let mut events = Vec::new();
-        if let Some((_, rx)) = &self.chan {
+        if let Some((_, rx)) = &self.link.chan {
             while let Ok(evt) = rx.try_recv() {
                 events.push(evt);
             }
@@ -332,8 +340,8 @@ impl Doc {
                 .filter(|&(p, s)| !self.thumbs.has(Key::new(p, s)) && !self.failed.contains(&p))
                 .collect(),
         };
-        if want != self.asked {
-            self.asked = want.clone();
+        if want != self.link.asked {
+            self.link.asked = want.clone();
             self.send(Cmd::Want(want));
         }
     }
@@ -348,7 +356,7 @@ impl Doc {
         if self.state == DocState::Opening {
             return true;
         }
-        let a = &self.asked;
+        let a = &self.link.asked;
         a.renders
             .iter()
             .any(|&(p, s)| !self.pages.has(Key::new(p, s)) && !self.failed.contains(&p))
@@ -361,7 +369,7 @@ impl Doc {
 
     /// What is still missing, for the logs and the tests: (pictures, texts, thumbnails).
     pub fn missing(&self) -> Missing {
-        let a = &self.asked;
+        let a = &self.link.asked;
         let pictures = a
             .renders
             .iter()

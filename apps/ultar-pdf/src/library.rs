@@ -142,10 +142,10 @@ fn read(path: &Path, kind: &str) -> Vec<Passage> {
             }
         }
     }
-    let mut left = MAX_TEXT;
+    let mut room = MAX_TEXT;
     out.retain(|p| {
-        let fits = p.text.len() <= left;
-        left -= if fits { p.text.len() } else { left };
+        let fits = p.text.len() <= room;
+        room -= if fits { p.text.len() } else { room };
         fits
     });
     out
@@ -206,7 +206,11 @@ impl Library {
         let _ = std::fs::remove_file(&part);
         let write = || -> std::io::Result<()> {
             let mut options = std::fs::OpenOptions::new();
-            let mut file = options.write(true).create_new(true).mode(0o600).open(&part)?;
+            let mut file = options
+                .write(true)
+                .create_new(true)
+                .mode(0o600)
+                .open(&part)?;
             file.write_all(&serde_json::to_vec(self)?)?;
             std::fs::rename(&part, data.join(FILE))
         };
@@ -224,13 +228,13 @@ impl Library {
         let mut changed = self.documents.len() != before;
         let size = |d: &Document| d.passages.iter().map(|p| p.text.len()).sum::<usize>();
         let mut all: usize = self.documents.values().map(size).sum();
-        let mut left = 0;
+        let mut rest = 0;
         for (uri, path, kind, stamp) in &files {
             if self.documents.get(uri).is_some_and(|d| d.stamp == *stamp) {
                 continue;
             }
             if Instant::now() >= until || all >= MAX_ALL {
-                left += 1;
+                rest += 1;
                 continue;
             }
             // a damaged document must not end the service
@@ -243,7 +247,7 @@ impl Library {
             self.documents.insert(uri.clone(), document);
             changed = true;
         }
-        (files.len(), left, changed)
+        (files.len(), rest, changed)
     }
 
     /// The passages that fit `words` best, best first.
@@ -331,21 +335,28 @@ pub fn find(words: &str, areas: &Path, data: &Path, read_for: Duration) -> Resul
         return Err(ERROR_ARGS);
     }
     let mut library = Library::load(data);
-    let (files, left, changed) = library.refresh(areas, Instant::now() + read_for);
+    let (files, rest, changed) = library.refresh(areas, Instant::now() + read_for);
     if changed {
         library.save(data);
     }
     let best = library.best(words);
     let mut text = match best.len() {
-        0 => format!("nothing about this in the {} documents read\n", files - left),
+        0 => format!(
+            "nothing about this in the {} documents read\n",
+            files - rest
+        ),
         n => format!("{n} passages:\n"),
     };
     for (n, (uri, passage)) in best.iter().enumerate() {
         let shown = excerpt(&passage.text, words);
-        text.push_str(&format!("[{}] {uri} · {}\n    {shown}\n", n + 1, passage.at));
+        text.push_str(&format!(
+            "[{}] {uri} · {}\n    {shown}\n",
+            n + 1,
+            passage.at
+        ));
     }
-    if left > 0 {
-        text.push_str(&format!("({left} documents are not read yet; ask again)\n"));
+    if rest > 0 {
+        text.push_str(&format!("({rest} documents are not read yet; ask again)\n"));
     }
     Ok(Told::done(&text))
 }
@@ -398,7 +409,10 @@ mod tests {
         assert!(rent.contains("    Die Kaltmiete beträgt 640 Euro."));
         // the third page of the PDF, by a word on it
         let page = ask("SECRET", &w);
-        assert!(page.contains("files://documents/three%20pages.pdf · 3"), "{page}");
+        assert!(
+            page.contains("files://documents/three%20pages.pdf · 3"),
+            "{page}"
+        );
         // a line of a document that looks like a source is only a passage
         assert_eq!(sources(&ask("files documents mietvertrag", &w)).len(), 2);
         assert!(ask("zebra", &w).starts_with("nothing about this in the 3 documents"));
@@ -433,7 +447,10 @@ mod tests {
     fn what_was_not_read_in_time_is_said_and_read_the_next_time() {
         let w = world("time");
         let none = find("kaltmiete", &w.0, &w.1, Duration::ZERO).unwrap().text;
-        assert!(none.contains("(3 documents are not read yet; ask again)"), "{none}");
+        assert!(
+            none.contains("(3 documents are not read yet; ask again)"),
+            "{none}"
+        );
         assert!(ask("kaltmiete", &w).contains("miete.txt"));
     }
 

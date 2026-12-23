@@ -279,6 +279,11 @@ def install(medium, target, prefix, tpm):
             d.press("ret", settle=5)
             if step == "Summary":
                 break
+            # on a busy computer the next page takes longer than that; a second Enter would wait in the
+            # queue and pass that page before it is drawn once (ComponentsTier, 23.12.2026)
+            end = time.time() + 60
+            while last_report(vm)[0] == step and time.time() < end:
+                vm.pump(0.2)
         # step 8 with the component Assistant: the size of the model, then its source (installer-e2e.sh puts a
         # signed pack on a stick below /media)
         # every report counts, not only the ones the loop above looked at: with a key still on its way it can

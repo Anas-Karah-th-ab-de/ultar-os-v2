@@ -66,7 +66,8 @@ impl Shown {
     /// in the grid).
     fn nodes<'a>(&'a self, control: &'a Control) -> impl Iterator<Item = NodeId> + 'a {
         let all = self.controls.iter();
-        all.filter(move |(_, c)| c == control).map(|(node, _)| *node)
+        all.filter(move |(_, c)| c == control)
+            .map(|(node, _)| *node)
     }
 }
 
@@ -134,7 +135,10 @@ mod tests {
         let (mut new, node, pos) = bar(79);
         let held = old.held_nodes();
         assert!(!held.is_empty(), "the finger holds the status part");
-        let pairs: Vec<_> = held.iter().map(|id| (*id, new.same_node(&old, *id))).collect();
+        let pairs: Vec<_> = held
+            .iter()
+            .map(|id| (*id, new.same_node(&old, *id)))
+            .collect();
         new.carry_input(&old, |id| {
             pairs.iter().find(|(o, _)| *o == id).and_then(|(_, n)| *n)
         });

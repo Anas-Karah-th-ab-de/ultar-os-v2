@@ -21,7 +21,7 @@ Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten d
 | `state`, `layout` | reine Logik: Zoom (50 bis 400 %), Einpassen, Drehen, Seitengeometrie, Lesestelle |
 | `text`, `search` | Wörter einer Seite mit Rahmen, Suche seitenweise, Treffer „n von m“ |
 | `doc`, `worker`, `cache` | das Dokument, sein Render-Thread und der Bildspeicher mit Byte-Grenze |
-| `app`, `app_open`, `app_search` | Zustand des Fensters: Ansicht, Öffnen, Suche |
+| `app`, `app_open`, `app_search`, `app_wants` | Zustand des Fensters: Ansicht, Öffnen, Suche, Wünsche an den Worker |
 | `build`, `paint`, `raster` | Widget-Baum, Seitenbild (BGRX in `PixelArea`), Hervorhebungen |
 | `input`, `keys`, `touch` | Tasten, Zeiger, Wischen und Zwei-Finger-Zoom |
 | `action` | die Handlungen des Helfers (APP-RULES §9) |

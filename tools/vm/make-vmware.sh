@@ -281,7 +281,7 @@ mkdir -p "$R/usr/share/misc"; cp rootfs/usr/share/misc/pci.ids rootfs/usr/share/
 # the licence texts of the parts of others (crates, fonts, models …): their licences want them in every copy.
 # LICENCE_TEXTS=1 (release builds) makes a failure stop the build; by default it is said aloud.
 if ! python3 tools/ci/lieferkette.py --lizenztexte "$R/usr/share/ultar/lizenzen" >"$W/lizenztexte.log" 2>&1; then
-  tail -5 "$W/lizenztexte.log"
+  tail -20 "$W/lizenztexte.log"
   [ "${LICENCE_TEXTS:-auto}" != 1 ] || fail "licence texts (tools/ci/lieferkette.py --lizenztexte)"
   echo "MAKE-VMWARE: WARNUNG: Lizenztexte der fremden Bestandteile fehlen im Abbild"
 fi

@@ -36,10 +36,10 @@ use std::time::Duration;
 use ultar_bus::messages::filepick::Picked;
 use ultar_bus::messages::launcher::Role;
 use ultar_bus::messages::launcher::{
-    Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply, JobRun, JobStop, JobStopReply, List,
-    ListReply, Permissions, Resolve, ResolveReply, Start, StartReplyV1, StartV1, Stop, Uninstall,
-    ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD, FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE,
-    STORE_METHOD,
+    Candidates, CandidatesReply, Free, FreeItems, History, InstallCancel, InstallCancelReply,
+    JobRun, JobStop, JobStopReply, List, ListReply, Permissions, Resolve, ResolveReply, Start,
+    StartReplyV1, StartV1, Stop, Uninstall, ADMIN_METHOD, CHOICE_METHOD, FILES_METHOD,
+    FOREIGN_METHOD, JOBS_METHOD, PLACES_METHOD, SERVICE, STORE_METHOD,
 };
 use ultar_bus::Message;
 use ultar_bus::{Client, ErrorCode, Identity, IncomingRequest, Policy};
@@ -384,7 +384,8 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "start" => start(request, launcher),
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
-        | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
+        | "pick_place" | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin"
+        | "save_end" => {
             let caller = request.caller().to_owned();
             if method == "pick" && !launcher.may_pick(&caller) {
                 launcher.refused(&caller);

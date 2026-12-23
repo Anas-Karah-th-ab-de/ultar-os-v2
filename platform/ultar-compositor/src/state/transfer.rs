@@ -12,9 +12,7 @@ use super::input::PointerGrab;
 use super::{ClientId, State, SurfaceKey};
 use crate::decor::Part;
 use std::collections::{HashMap, VecDeque};
-use ultar_surface::proto::{
-    ErrorCode, Event, Request, Rights, SurfaceId, TransferId, MAX_MIME,
-};
+use ultar_surface::proto::{ErrorCode, Event, Request, Rights, SurfaceId, TransferId, MAX_MIME};
 
 /// One transfer in flight. Flow control is per transfer: the source is
 /// asked for each next chunk (`SendRequest`) only when the reader has

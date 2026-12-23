@@ -141,12 +141,12 @@ impl State {
         self.damage_logical(area);
         let w = &mut self.windows[i];
         w.frame = moved(frame);
-        w.restore = moved(w.restore);
+        w.back.frame = moved(w.back.frame);
         let area = w.painted_area();
         self.damage_logical(area);
         if state == WindowState::Normal && snap.is_none() {
             let frame = self.windows[i].frame;
-            self.windows[i].restore = frame;
+            self.windows[i].back.frame = frame;
             self.configure_window(i, frame);
         } else {
             // Maximised, full screen or snapped: the same on the new display.

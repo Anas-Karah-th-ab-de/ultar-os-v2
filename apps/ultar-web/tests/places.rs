@@ -65,7 +65,11 @@ fn the_history_lists_the_last_pages_and_opens_one() {
     shortcut(&mut b, H, CTRL);
     let names = rows(&mut b);
     assert!(names.len() <= 16, "a menu holds 16 rows: {}", names.len());
-    assert!(names[0].0.contains("site20"), "newest first: {}", names[0].0);
+    assert!(
+        names[0].0.contains("site20"),
+        "newest first: {}",
+        names[0].0
+    );
     // a page that goes on loading behind the menu moves the history: the row opens what it says
     choose(&mut b, "site18");
     assert_eq!(shown(&b), "https://site18.example/");
@@ -119,6 +123,11 @@ fn the_browser_menu_holds_both_lists_as_the_board_shows() {
         let name = said(&b, key);
         names.iter().position(|n| *n == name).expect("a row")
     };
-    let order = ["web.menu.history", "web.menu.bookmarks", "web.menu.downloads"].map(at);
+    let order = [
+        "web.menu.history",
+        "web.menu.bookmarks",
+        "web.menu.downloads",
+    ]
+    .map(at);
     assert!(order.is_sorted(), "{names:?}");
 }

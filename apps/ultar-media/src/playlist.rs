@@ -201,7 +201,11 @@ pub fn place_in(folder: &[String], name: &str) -> Place {
     let (below, name) = name.rsplit_once('/').unwrap_or(("", name));
     let below = below.split('/').filter(|p| !p.is_empty());
     Place {
-        folder: folder.iter().cloned().chain(below.map(str::to_owned)).collect(),
+        folder: folder
+            .iter()
+            .cloned()
+            .chain(below.map(str::to_owned))
+            .collect(),
         name: name.to_owned(),
     }
 }

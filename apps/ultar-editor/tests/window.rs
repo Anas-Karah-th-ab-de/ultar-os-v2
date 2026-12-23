@@ -174,7 +174,10 @@ fn code_is_coloured_by_the_files_kind_and_a_comment_goes_on_over_lines() {
     assert_eq!(e.doc.colors(0), vec![comment(7)]);
     let second = e.doc.colors(1);
     assert_eq!(second[0], comment(7));
-    assert!(second.contains(&(8, 10, ColorRole::AccentText)), "{second:?}");
+    assert!(
+        second.contains(&(8, 10, ColorRole::AccentText)),
+        "{second:?}"
+    );
     // the start of the comment is deleted: the next line is no comment any more
     key(&mut e, Key::Delete, false);
     assert!(!e.doc.colors(1).contains(&comment(7)));

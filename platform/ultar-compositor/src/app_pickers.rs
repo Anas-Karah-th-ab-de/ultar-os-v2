@@ -81,7 +81,11 @@ mod tests {
 
     #[test]
     fn lines_are_checked() {
-        let ok = parse("# launcher\nab01 = \"20001 20003\"\ncd = \"20001 0\"\n", 20000, 20009);
+        let ok = parse(
+            "# launcher\nab01 = \"20001 20003\"\ncd = \"20001 0\"\n",
+            20000,
+            20009,
+        );
         let ok = ok.unwrap();
         assert_eq!(ok.get("ab01"), Some(&(20001, 20003)));
         assert_eq!(ok.get("cd"), Some(&(20001, 0)));
