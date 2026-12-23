@@ -16,7 +16,7 @@ pub mod sysfs;
 mod sysfs_char;
 pub mod usb;
 
-use crate::driver::{Driver, NetDev, Result as DrvResult, BLOCK, DEVICES, NET};
+use crate::driver::{BlockDev, Driver, NetDev, Result as DrvResult, BLOCK, DEVICES, NET};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -50,6 +50,21 @@ pub static CONTROL: Mutex<()> = Mutex::new(());
 
 /// Drivers turned off through `ultar_enabled`: they bind nothing until turned on again.
 static OFF: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
+
+/// The place of a block device whose driver was unbound: every access fails.
+struct DetachedDisk(String);
+
+impl BlockDev for DetachedDisk {
+    fn name(&self) -> String {
+        self.0.clone()
+    }
+    fn sectors(&self) -> u64 {
+        0
+    }
+    fn read(&mut self, _lba: u64, _buf: &mut [u8]) -> DrvResult<()> {
+        Err(String::from("device detached"))
+    }
+}
 
 /// The place of a network interface whose driver was unbound: nothing goes in or out.
 struct Detached(String);
@@ -105,8 +120,8 @@ pub fn unbind_refusal(drv: &dyn Driver, slots: &Slots) -> Option<&'static str> {
     if let Err(why) = drv.can_remove() {
         return Some(why);
     }
-    // block devices are held by the file systems by their index; nothing tells them to let go
-    (!slots.block.is_empty()).then_some("block device held by the file system layer")
+    // file systems and mappings hold a block device by its index; nothing tells them to let go
+    slots.block.iter().find_map(|&k| crate::driver::block_holder(k))
 }
 
 /// State word of a PCI function: `bound`, `unbound`, `failed` or `disabled`.
@@ -127,18 +142,21 @@ fn find(name: &str) -> Option<usize> {
 /// Put the entries a new probe appended (`fresh`) into the places the device had before
 /// (`reserved`), so indices stay stable; returns the device's slots.
 fn settle(fresh: Slots, reserved: &Slots) -> Slots {
-    let mut nl = NET.lock();
-    let k = fresh.net.len().min(reserved.net.len());
+    Slots { net: settle_in(&mut NET.lock(), &fresh.net, &reserved.net), block: settle_in(&mut BLOCK.lock(), &fresh.block, &reserved.block) }
+}
+
+fn settle_in<T>(list: &mut Vec<T>, fresh: &[usize], reserved: &[usize]) -> Vec<usize> {
+    let k = fresh.len().min(reserved.len());
     for i in 0..k {
-        nl.swap(reserved.net[i], fresh.net[i]);
+        list.swap(reserved[i], fresh[i]);
     }
     // the placeholders now sit where the fresh entries were: at the end of the list
-    if let Some(&first) = fresh.net.first() {
-        nl.drain(first..first + k);
+    if let Some(&first) = fresh.first() {
+        list.drain(first..first + k);
     }
-    let mut net: Vec<usize> = reserved.net[..k].to_vec();
-    net.extend(fresh.net.iter().skip(k).map(|i| i - k));
-    Slots { net, block: fresh.block }
+    let mut at: Vec<usize> = reserved[..k].to_vec();
+    at.extend(fresh.iter().skip(k).map(|i| i - k));
+    at
 }
 
 /// Bind `driver` to the PCI function `name` (`/sys/bus/pci/drivers/<driver>/bind`).
@@ -209,9 +227,22 @@ fn detach(slots: &Slots) -> Vec<Box<dyn NetDev>> {
     gone
 }
 
+/// The same for the block devices of a device ([`crate::driver::block_holder`] said that nothing holds them).
+fn detach_disks(slots: &Slots) -> Vec<Box<dyn BlockDev>> {
+    let mut bl = BLOCK.lock();
+    let mut gone: Vec<Box<dyn BlockDev>> = Vec::new();
+    for &s in &slots.block {
+        if let Some(e) = bl.get_mut(s) {
+            let name = e.name();
+            gone.push(core::mem::replace(e, Box::new(DetachedDisk(name))));
+        }
+    }
+    gone
+}
+
 /// Unbind the driver of the PCI function `name`. The device is quiesced by its driver (DMA
 /// stopped, device reset), then bus mastering and decoding are turned off. A driver without a
-/// teardown path is not touched: `EOPNOTSUPP`; a device held by the file systems: `EBUSY`.
+/// teardown path is not touched: `EOPNOTSUPP`; a disk that something holds or a device a program uses: `EBUSY`.
 pub fn unbind(name: &str) -> Result<(), i64> {
     let _g = CONTROL.lock();
     unbind_locked(name)
@@ -222,20 +253,27 @@ fn unbind_locked(name: &str) -> Result<(), i64> {
     let (dev, drv, slots) = {
         let devs = DEVICES.lock();
         let b = &devs[i];
-        let drv = b.driver.and_then(driver).ok_or(-ENODEV)?;
-        match unbind_refusal(drv, &b.slots) {
-            Some(why) if why.starts_with("block") => return Err(-EBUSY),
-            Some(_) => return Err(-EOPNOTSUPP),
-            None => {}
-        }
-        (b.dev.clone(), drv, b.slots.clone())
+        (b.dev.clone(), b.driver.and_then(driver).ok_or(-ENODEV)?, b.slots.clone())
     };
-    let gone = crate::heap::kernel(|| detach(&slots));
+    // (without the list's lock: the look at the disks takes the locks of the file systems)
+    match unbind_refusal(drv, &slots) {
+        Some(why) if why.starts_with("block") => return Err(-EBUSY),
+        Some(_) => return Err(-EOPNOTSUPP),
+        None if drv.in_use(&dev) => return Err(-EBUSY),
+        None => {}
+    }
+    let gone = crate::heap::kernel(|| (detach(&slots), detach_disks(&slots)));
     let r = drv.remove(&dev);
-    drop(gone);
     // no more DMA, no more register decoding, whatever state the device is in
     let cmd = dev.r32(0x04);
     dev.w32(0x04, cmd & !0x7);
+    crate::irqwait::unbind(&dev);
+    if r.is_ok() {
+        drop(gone);
+    } else {
+        // the device did not confirm that it stopped: its buffers are not given to anybody else
+        core::mem::forget(gone);
+    }
     {
         let mut devs = DEVICES.lock();
         let b = &mut devs[i];
@@ -277,16 +315,12 @@ pub fn set_driver_enabled(drv_name: &str, on: bool) -> Result<(), i64> {
         OFF.lock().retain(|n| *n != drv_name);
         return Ok(());
     }
-    let mine: Vec<String> = {
-        let devs = DEVICES.lock();
-        for b in devs.iter().filter(|b| b.driver == Some(drv.name())) {
-            if unbind_refusal(drv, &b.slots).is_some() {
-                return Err(-EOPNOTSUPP);
-            }
-        }
-        devs.iter().filter(|b| b.driver == Some(drv.name())).map(|b| pci_name(&b.dev)).collect()
-    };
-    for name in mine {
+    let mine: Vec<(String, PciDev, Slots)> =
+        DEVICES.lock().iter().filter(|b| b.driver == Some(drv.name())).map(|b| (pci_name(&b.dev), b.dev.clone(), b.slots.clone())).collect();
+    if mine.iter().any(|(_, dev, slots)| unbind_refusal(drv, slots).is_some() || drv.in_use(dev)) {
+        return Err(-EOPNOTSUPP);
+    }
+    for (name, _, _) in mine {
         unbind_locked(&name)?;
     }
     let mut off = OFF.lock();

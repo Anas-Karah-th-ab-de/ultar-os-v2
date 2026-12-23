@@ -4,7 +4,7 @@
 //! ohne Linux-Code. SATA-Festplatten/SSDs an jedem AHCI-Controller (PCs, Laptops, Server).
 
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::iommu::{dma_alloc, DmaDev};
+use crate::iommu::{dma_alloc, dma_free, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -297,6 +297,39 @@ impl Driver for Drv {
             crate::kprintln!("[ahci] Controller {}: keine SATA-Laufwerke angeschlossen", d.id());
         }
         Ok(())
+    }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// Teardown: interrupts off, every port stopped (no command list, no received FIS: the port's DMA is
+    /// over, AHCI 1.3.1 section 10.1.2), then the controller reset.
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let abar = d.bars[5].filter(|b| !b.io).ok_or("ABAR (BAR5) missing")?.addr;
+        w(abar + GHC, r(abar + GHC) & !(1 << 1));
+        let ports = r(abar + PI);
+        let mut stopped = true;
+        for p in (0..32u64).filter(|i| ports & 1 << i != 0).map(|i| abar + 0x100 + i * 0x80) {
+            w(p + P_IE, 0);
+            w(p + P_CMD, r(p + P_CMD) & !CMD_ST);
+            stopped &= wait(|| r(p + P_CMD) & CMD_CR == 0, 500);
+            w(p + P_CMD, r(p + P_CMD) & !CMD_FRE);
+            stopped &= wait(|| r(p + P_CMD) & CMD_FR == 0, 500);
+        }
+        w(abar + GHC, r(abar + GHC) | 1);
+        if wait(|| r(abar + GHC) & 1 == 0, 1000) && stopped {
+            Ok(())
+        } else {
+            Err("a port or the controller does not stop".into())
+        }
+    }
+}
+
+/// Command list, table and buffer go back (only after `remove` stopped the ports).
+impl Drop for Disk {
+    fn drop(&mut self) {
+        dma_free(self.clb, 1);
+        dma_free(self.ctba, 1);
+        dma_free(self.data, MAXB / 4096);
     }
 }
 

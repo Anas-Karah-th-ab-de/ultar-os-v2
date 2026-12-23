@@ -2,7 +2,7 @@
 //! Admin-Warteschlange, Identify, eine E/A-Warteschlange, Lesen über PRP-Listen.
 
 use crate::driver::{BlockDev, Driver, Result, BLOCK};
-use crate::iommu::{dma_alloc, DmaDev};
+use crate::iommu::{dma_alloc, dma_free, DmaDev};
 use crate::pci::PciDev;
 use alloc::boxed::Box;
 use alloc::format;
@@ -377,6 +377,42 @@ impl Driver for Drv {
         crate::kprintln!("[nvme] {name}: {model}, {} MB, Block {lba_size} B", nsze * lba_size as u64 / (1 << 20));
         bl.push(Box::new(Nvme { name, admin, io, nsid: 1, lba_size, sectors: nsze, data, prp, big, big_prp, slot_bytes, cid: 10, serial }));
         Ok(())
+    }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// Teardown: normal shutdown (the drive writes back its cache, NVMe 2.0 §3.6), then the controller off
+    /// (CC.EN = 0, confirmed by CSTS.RDY = 0: no more access to queues or buffers).
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let bar = d.bars[0].filter(|b| !b.io).ok_or("BAR0 missing")?.addr;
+        if let Some(slot) = IN_USE.iter().find(|s| s.load(Ordering::Relaxed) == bar) {
+            slot.store(0, Ordering::Relaxed);
+        }
+        let timeout = ((r64(bar) >> 24) & 0xff) * 500 + 1000;
+        w32(bar + 0x14, (r32(bar + 0x14) & !(3 << 14)) | (1 << 14));
+        poll(crate::arch::uptime_ms() + 3000, || (r32(bar + 0x1c) >> 2) & 3 == 2);
+        w32(bar + 0x14, r32(bar + 0x14) & !1);
+        if poll(crate::arch::uptime_ms() + timeout, || r32(bar + 0x1c) & 1 == 0) {
+            Ok(())
+        } else {
+            Err("controller does not switch off".into())
+        }
+    }
+}
+
+/// Queues and buffers go back (only after `remove` switched the controller off).
+impl Drop for Nvme {
+    fn drop(&mut self) {
+        for q in [&self.admin, &self.io] {
+            dma_free(q.sq, 1);
+            dma_free(q.cq, 1);
+        }
+        dma_free(self.data, 17);
+        dma_free(self.prp, 1);
+        if self.big != 0 {
+            dma_free(self.big, SLOTS * SLOT_PAGES);
+            dma_free(self.big_prp, PRP_PAGES);
+        }
     }
 }
 

@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Unbind and bind of the kernel's drivers through sysfs (OFFEN-PLAN 3.20, docs/integration/kernel-device-interfaces.md):
+# virtio-blk, NVMe, AHCI, HDA sound and the network cards virtio-net, e1000, RTL8139, vmxnet3 are taken off their driver
+# and given back RUNDEN times (default 40) while the system runs from another disk. Every round the device is quiet
+# (no bus mastering), bound again and healthy (a disk: sector 0 read); at the end no memory stays behind. The boot
+# disk and a disk with a mounted file system are refused with EBUSY. Behind VT-d, so that a device that still wrote into
+# a buffer given back would show as a DMA fault.
+# IMG=<start image> (default out/ultar-kern-esp.img, IMG=1 scripts/build-kern.sh), OUT=<log>. Verdict line: TREIBER-ABBAU: ALLES OK.
+set -uo pipefail
+cd "$(dirname "$0")/../.."
+SRC="${IMG:-out/ultar-kern-esp.img}"; R=${RUNDEN:-40}
+W=$(mktemp -d "${TMPDIR:-/tmp}/treiber-abbau.XXXXXX"); trap 'rm -rf "$W"' EXIT
+LOG="${OUT:-out/treiber-abbau.log}"; mkdir -p "$(dirname "$LOG")"
+cp "$SRC" "$W/esp.img"
+for d in virtio nvme ahci; do truncate -s 32M "$W/leer-$d.img"; done
+truncate -s 32M "$W/voll.img"; mkfs.vfat "$W/voll.img" >/dev/null
+Q="-device intel-iommu,intremap=on,caching-mode=on,device-iotlb=on"
+V="disable-legacy=on,iommu_platform=on,ats=on"
+D=""
+for d in virtio nvme ahci; do D="$D -drive file=$W/leer-$d.img,if=none,id=l$d,format=raw"; done
+D="$D -drive file=$W/voll.img,if=none,id=voll,format=raw -device virtio-blk-pci,drive=voll,$V"
+D="$D -device virtio-blk-pci,drive=lvirtio,$V -device nvme,drive=lnvme,serial=abbau -device ich9-ahci,id=ab"
+D="$D -device ide-hd,bus=ab.0,drive=lahci -device intel-hda -device hda-duplex"
+i=0; for n in "virtio-net-pci,$V" e1000 rtl8139 vmxnet3; do i=$((i + 1)); D="$D -netdev user,id=a$i -device $n,netdev=a$i"; done
+set --
+for t in virtio-blk nvme gen-ahci gen-hda virtio-net gen-intel-eth gen-rtl8139 vmxnet3; do set -- "$@" "/bin/geraetetest --abbau $t $R"; done
+MACHINE=q35,kernel-irqchip=split PREARGS="$Q" DEV="virtio-blk-pci,$V" NIC="virtio-net-pci,$V" QARGS="$D" SMP="${SMP:-2}" MEM=1024 WAIT=240 \
+  timeout 2000 python3 tools/kern-test/qtest.py "$W/esp.img" "geraete" "$@" "iommu" "platten" > "$LOG" 2>&1
+fail=0
+for t in virtio-blk nvme gen-ahci gen-hda virtio-net gen-intel-eth gen-rtl8139 vmxnet3; do
+  if grep -aq "GERAETETEST-ABBAU $t: ALLES OK" "$LOG"; then
+    echo "ok    $t: $(grep -a -- "--     $t: .* Runden" "$LOG" | tr -d '\r' | sed 's/^--  *//')"
+  else echo "FAIL  $t"; fail=1; fi
+done
+n=$(grep -ac "gehaltene Platte wird mit EBUSY abgelehnt" "$LOG")
+[ "$n" -ge 2 ] && echo "ok    held disks refused ($n: boot disk, mounted FAT)" || { echo "FAIL  held disks refused ($n of 2)"; fail=1; }
+grep -aqiE "kernel panic|PANIK|AUSNAHME" "$LOG" && { echo "FAIL  kernel stop"; fail=1; }
+if grep -aqE "\[iommu\].*(fehler|fault)" "$LOG"; then echo "FAIL  DMA fault"; grep -aE "\[iommu\].*(fehler|fault)" "$LOG" | head -5; fail=1; fi
+if [ "$fail" = 0 ]; then echo "TREIBER-ABBAU: ALLES OK"; else grep -a "FEHLER" "$LOG" | head -20; echo "TREIBER-ABBAU: FEHLER"; exit 1; fi

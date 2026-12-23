@@ -90,6 +90,23 @@ struct Nic {
     rx: [Ring; 2],
     rx_bufs: [u64; 2],
     rx_comp: Ring,
+    /// Queue descriptors (1 page), data ring and the area shared with the device (1 page): only for `Drop`.
+    qd: u64,
+    tx_data: u64,
+    shared: u64,
+}
+
+/// Rings and buffers go back (only after `remove` stopped and reset the device).
+impl Drop for Nic {
+    fn drop(&mut self) {
+        let ring = |r: &Ring| dma_free(r.base, (r.size * 16).div_ceil(4096));
+        [&self.tx, &self.tx_comp, &self.rx[0], &self.rx[1], &self.rx_comp].map(ring);
+        dma_free(self.tx_bufs, TXN * BUF / 4096);
+        self.rx_bufs.map(|b| dma_free(b, RXN * BUF / 4096));
+        dma_free(self.tx_data, (TXN * DATA_DESC).div_ceil(4096));
+        dma_free(self.qd, 1);
+        dma_free(self.shared, 1);
+    }
 }
 
 // SAFETY (all register and memory helpers below): `b`/`a` are addresses in the device's
@@ -234,7 +251,7 @@ impl Driver for Drv {
         let q = Queues::new(dma).ok_or("no memory")?;
         let shared = dma_alloc(dma, 1).ok_or("no memory")?;
         q.describe(shared);
-        let Queues { qd: _, tx, tx_comp, tx_data: _, tx_bufs, rx, rx_bufs, rx_comp } = q;
+        let Queues { qd, tx, tx_comp, tx_data, tx_bufs, rx, rx_bufs, rx_comp } = q;
         // RX rings: all slots but one posted (an empty slot tells full from empty)
         for (k, ring) in rx.iter().enumerate() {
             for slot in 0..RXN - 1 {
@@ -264,7 +281,7 @@ impl Driver for Drv {
             "[vmxnet3] {name}: MAC {:02x}:{:02x}:{:02x}:{:02x}:{:02x}:{:02x} Verbindung {} ({} Mbit/s)",
             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5], if link & 1 != 0 { "steht" } else { "fehlt" }, link >> 16
         );
-        nl.push(Box::new(Nic { name, pt, vd, mac, tx, tx_comp, tx_bufs, tx_busy: 0, rx, rx_bufs, rx_comp }));
+        nl.push(Box::new(Nic { name, pt, vd, mac, tx, tx_comp, tx_bufs, tx_busy: 0, rx, rx_bufs, rx_comp, qd, tx_data, shared }));
         Ok(())
     }
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
@@ -275,6 +292,8 @@ impl Driver for Drv {
         let vd = d.bars[1].filter(|b| !b.io).ok_or("BAR1 missing")?.addr;
         w(vd, VD_CMD, CMD_QUIESCE);
         w(vd, VD_CMD, CMD_RESET);
+        // the read reaches the device after both commands: it is done with the rings
+        r(vd, VD_CMD);
         Ok(())
     }
 }

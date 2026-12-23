@@ -78,6 +78,10 @@ pub struct Runs {
 }
 
 impl Runs {
+    /// The device the volume lies on.
+    pub fn disk(&self) -> usize {
+        self.disk
+    }
     /// Reads sectors of the volume from the device beneath, run by run.
     pub fn read(&self, bl: &mut [Box<dyn BlockDev>], mut lba: u64, mut buf: &mut [u8]) -> Result<()> {
         while !buf.is_empty() {

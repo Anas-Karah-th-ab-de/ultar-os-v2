@@ -8,7 +8,7 @@
 //! Auftrag: werkstatt/auftraege/hda.md · Status: ausgeschrieben, in QEMU (ich9-intel-hda + hda-duplex) geprüft.
 
 use crate::driver::{Driver, Result};
-use crate::iommu::{dma_alloc, DmaDev};
+use crate::iommu::{dma_alloc, dma_free, DmaDev};
 use crate::pci::PciDev;
 use alloc::format;
 use alloc::string::String;
@@ -372,6 +372,41 @@ impl Driver for Drv {
         let out = Ring::new(sd, bdl, buf);
         let h = Hda { m, corb, rirb, n_corb, n_rirb, rp: 0, codec: 0, dac: 0, pin: 0, name: String::new(), out, inn, adc: None, offen: false };
         h.codec_suchen(codecs, iss, oss)
+    }
+    fn can_remove(&self) -> core::result::Result<(), &'static str> {
+        Ok(())
+    }
+    /// A program holds `/dev/ultar/pcm` of this card.
+    fn in_use(&self, d: &PciDev) -> bool {
+        let m = d.bars[0].map_or(0, |b| b.addr);
+        HDA.lock().as_ref().is_some_and(|h| h.m == m && h.offen)
+    }
+    /// Teardown: the card leaves the sound output first, then its interrupt and streams stop and the controller goes
+    /// into reset (4.2.2: CRST = 0, confirmed: no DMA of streams or command rings), then its buffers go back.
+    fn remove(&self, d: &PciDev) -> Result<()> {
+        let m = d.bars[0].filter(|b| !b.io).ok_or("BAR0 missing")?.addr;
+        let card = {
+            let mut g = HDA.lock();
+            if g.as_ref().is_some_and(|h| h.m == m) { g.take() } else { None }
+        };
+        irq::release(m);
+        if let Some(h) = &card {
+            h.pcm_stop();
+        }
+        w8(m + CORBCTL, 0);
+        w8(m + RIRBCTL, 0);
+        w32(m + GCTL, r32(m + GCTL) & !1);
+        if !wait(|| r32(m + GCTL) & 1 == 0, 100) {
+            return Err("controller does not enter reset".into());
+        }
+        if let Some(h) = card {
+            dma_free(h.corb, 1);
+            for (r, pages) in core::iter::once((&h.out, BUF_SEITEN)).chain(h.inn.iter().map(|r| (r, strom::RING_PAGES))) {
+                dma_free(r.bdl, 1);
+                dma_free(r.buf, pages);
+            }
+        }
+        Ok(())
     }
 }
 

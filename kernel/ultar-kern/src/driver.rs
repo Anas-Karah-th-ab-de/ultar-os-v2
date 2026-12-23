@@ -25,6 +25,10 @@ pub trait Driver: Sync {
     fn can_remove(&self) -> core::result::Result<(), &'static str> {
         Err("no teardown path in this driver")
     }
+    /// Whether a program uses the device right now (an open sound card): it is not unbound then.
+    fn in_use(&self, _d: &PciDev) -> bool {
+        false
+    }
     /// Quiesce the device after its class entries were detached: stop DMA and every activity of
     /// the hardware (reset it). The device layer then turns off bus mastering and decoding.
     fn remove(&self, _d: &PciDev) -> Result<()> {
@@ -34,6 +38,10 @@ pub trait Driver: Sync {
 
 pub trait BlockDev: Send {
     fn name(&self) -> String;
+    /// The block device beneath this one (an encrypted, joined or checked view of it), by its number.
+    fn beneath(&self) -> Option<usize> {
+        self.mapping().map(|m| m.disk()).or_else(|| self.runs().map(|r| r.disk())).or_else(|| self.verity().map(|v| v.disk()))
+    }
     fn sectors(&self) -> u64;
     fn sector_size(&self) -> usize {
         512
@@ -69,6 +77,18 @@ pub trait BlockDev: Send {
     fn serial(&self) -> Option<String> {
         None
     }
+}
+
+/// Why block device `disk` cannot leave now: a file system of it is mounted, another block device lies on it, or its
+/// partitions are the running system's; `None`: nothing holds it.
+pub fn block_holder(disk: usize) -> Option<&'static str> {
+    if crate::rawpart::boot_disk() == Some(disk) || crate::rawpart::offered(disk) {
+        return Some("block device of the running system");
+    }
+    if crate::fs::mounted(disk) {
+        return Some("block device with a mounted file system");
+    }
+    BLOCK.lock().iter().any(|b| b.beneath() == Some(disk)).then_some("block device beneath another one")
 }
 
 /// Reads sectors of device `disk` (a mapped device decrypts from the device beneath).
