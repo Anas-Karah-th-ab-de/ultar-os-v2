@@ -62,6 +62,7 @@ pub mod manifest;
 pub mod msg;
 pub mod open;
 pub mod perm;
+mod picker_frame;
 pub mod places;
 pub mod plan;
 pub mod platform;

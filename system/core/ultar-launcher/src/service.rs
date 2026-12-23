@@ -232,17 +232,23 @@ fn start(request: IncomingRequest, launcher: &Arc<Launcher>) -> Result<(), ultar
             Err(error) => request.fail(code(error)),
         };
     }
+    let caller = request.caller().to_owned();
     request.respond::<Start>(|s| {
+        // a request to choose a file, started by the app itself (Settings): framed as one
+        let app = ultar_bus::messages::launcher::launcher_id(&s.app);
+        let uri = s.uri.map(|uri| match app {
+            PICKER_APP => launcher.announce_picker(&caller, PICKER_APP, &uri),
+            _ => uri,
+        });
         let opening = Opening {
             token: s.activation_token,
-            uri: s.uri,
+            uri,
             new_window: s.new_window,
         };
         let started = launcher.start_opening(&s.app, s.role, &opening);
         // a file the app is started to open is one the person chose for it: the app may
         // offer exactly that file for handing over (`launcher.file_offer`)
         if let (Ok(_), Some(uri)) = (&started, &opening.uri) {
-            let app = ultar_bus::messages::launcher::launcher_id(&s.app);
             let identity = crate::rightsfile::bus_identity(app);
             launcher.handover.opened_with(&identity, uri);
         }
@@ -284,11 +290,11 @@ fn job_run(request: IncomingRequest, launcher: &Arc<Launcher>) {
         .spawn(work);
 }
 
-/// Starts the Files window as the picker for the request in `uri` (`launcher.pick`).
-fn start_picker(launcher: &Arc<Launcher>, uri: &str) -> bool {
+/// Starts the Files window as the picker for the request in `uri` of `caller` (`launcher.pick`).
+fn start_picker(launcher: &Arc<Launcher>, caller: &str, uri: &str) -> bool {
     let opening = Opening {
         token: None,
-        uri: Some(uri.to_owned()),
+        uri: Some(launcher.announce_picker(caller, PICKER_APP, uri)),
         new_window: true,
     };
     let started = launcher.start_opening(PICKER_APP, Role::Ui, &opening);
@@ -305,7 +311,10 @@ fn follow_picks(client: &Client, launcher: &Arc<Launcher>) {
     let launcher = Arc::clone(launcher);
     let work = move || loop {
         match picks.recv() {
-            Ok(picked) => launcher.handover.picked(&picked),
+            Ok(picked) => {
+                launcher.picker_done(&picked.ticket);
+                launcher.handover.picked(&picked);
+            }
             Err(ultar_bus::BusError::Lagged(_) | ultar_bus::BusError::Malformed) => {}
             Err(_) => return,
         }
@@ -376,9 +385,10 @@ pub fn answer(request: IncomingRequest, launcher: &Arc<Launcher>, admins: &Mutex
         "job_run" => return job_run(request, launcher),
         "file_send" | "file_receive" | "file_keep" | "pick" | "file_ticket" | "pick_ticket"
         | "file_offer" | "file_offer_arm" | "file_discard" | "save_begin" | "save_end" => {
+            let caller = request.caller().to_owned();
             return launcher
                 .handover
-                .answer(request, &|uri| start_picker(launcher, uri));
+                .answer(request, &|uri| start_picker(launcher, &caller, uri));
         }
         "place_areas" | "place_list" | "place_open" | "place_unlock" | "place_lock"
         | "share_add" | "share_list" | "share_remove" | "peer_list" | "peer_ticket" => {

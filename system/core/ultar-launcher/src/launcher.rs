@@ -66,6 +66,8 @@ pub struct Launcher {
     /// The open files handed to the device mesh and to apps that ask the person for a
     /// file ([`crate::handover`]).
     pub(crate) handover: crate::handover::Handover,
+    /// The Files windows the compositor shows as choices of a file ([`crate::picker_frame`]).
+    pub(crate) frames: crate::picker_frame::Frames,
     /// The file broker: the apps' separated areas and the person's shares ([`crate::places`]).
     pub(crate) places: crate::places::Places,
 }
@@ -320,6 +322,7 @@ impl Launcher {
             programs: Mutex::new(()),
             jobs: Mutex::default(),
             handover,
+            frames: crate::picker_frame::Frames::default(),
             places,
         }))
     }

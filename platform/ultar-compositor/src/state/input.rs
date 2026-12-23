@@ -244,7 +244,11 @@ impl State {
                 let resizable = (w.floating() || w.snap.is_some()) && !w.secure;
                 let part = decor::hit(f.w, f.h, px - f.x, py - f.y, w.decorated(), resizable, rtl);
                 let part = match part {
-                    Some(Part::Button(b)) if w.secure && b != Button::Close => Some(Part::Title),
+                    Some(Part::Button(b)) if w.framed() && b != Button::Close => Some(Part::Title),
+                    // behind the file choice its app waits for: a press only raises both
+                    Some(Part::Content) if self.picker_over(w.key.client).is_some() => {
+                        Some(Part::Title)
+                    }
                     other => other,
                 };
                 if let Some(part) = part {
@@ -255,7 +259,10 @@ impl State {
                 if w.secure {
                     return None;
                 }
-            } else if placed.content.contains(px, py) && self.solid_at(placed, x, y) {
+            } else if placed.content.contains(px, py)
+                && self.solid_at(placed, x, y)
+                && self.picker_over(placed.key.client).is_none()
+            {
                 // the edge line of a hidden panel stands for the whole panel
                 let whole = self
                     .hidden_edge(placed.key)

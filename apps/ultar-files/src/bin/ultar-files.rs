@@ -14,13 +14,14 @@
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::Duration;
+use ultar_bus::messages::filepick::{split_asker, split_request, Purpose};
 use ultar_bus::{Client as Bus, ClientOptions};
 use ultar_files::fs::Fs;
 use ultar_files::service::bus::{BusForeign, BusLauncher, BusPick, BusVolumes};
 use ultar_files::{App, Mode, Ports};
 use ultar_i18n::Lang;
 use ultar_surface::client::{Client, WindowConfig};
-use ultar_surface::proto::Role;
+use ultar_surface::proto::{Request, Role};
 use ultar_surface::ui::UiWindow;
 use ultar_ui::paint::PaintEnv;
 use ultar_ui::tokens::{InputMode, ThemeKind};
@@ -94,7 +95,7 @@ fn open_window(
     socket: &std::path::Path,
     desktop: bool,
     title: &str,
-    ui: Ui,
+    (ui, ticket): (Ui, Option<&str>),
 ) -> Result<UiWindow, String> {
     let config = if desktop {
         WindowConfig {
@@ -106,6 +107,15 @@ fn open_window(
     };
     let client = Client::connect(socket, APP_ID).map_err(|e| e.to_string())?;
     let mut window = UiWindow::new(client, &config, ui).map_err(|e| e.to_string())?;
+    if let Some(ticket) = ticket {
+        // the system's choice of a file: the compositor frames the window and keeps it in
+        // front of the app that asked (it answers only for the launcher's own ticket)
+        let frame = Request::PickerFrame {
+            surface: window.window().surface(),
+            ticket: ticket.to_owned(),
+        };
+        window.client_mut().send(&frame).map_err(|e| e.to_string())?;
+    }
     window.set_shortcuts(Some(ultar_files::update::is_shortcut));
     Ok(window)
 }
@@ -132,16 +142,23 @@ fn report_folder(bus: &Bus, app: &App, title: &str, reported: &mut Option<String
     *reported = Some(uri);
 }
 
-/// The window's title: the app's name, or what a picker asks for (a request in `uri`).
+/// The window's title: the app's name, or what a picker asks for (a request in `uri`) and the
+/// app it asks for.
 fn window_title(tr: &ultar_i18n::Translator, uri: Option<&str>) -> String {
-    use ultar_bus::messages::filepick::{split_request, Purpose};
+    let (uri, asker) = uri.map_or((None, None), |u| {
+        let (uri, asker) = split_asker(u);
+        (Some(uri), asker)
+    });
     let key = match uri.and_then(|u| split_request(u).1) {
         Some((Purpose::File | Purpose::Edit, _)) => "files.pick.title.file",
         Some((Purpose::Folder, _)) => "files.pick.title.folder",
         Some((Purpose::Save, _)) => "files.pick.title.save",
         None => "app.files.name",
     };
-    tr.t(key).into_owned()
+    match asker {
+        Some(app) => format!("{} – {}", tr.t(key), ultar_files::outer::app_name(app)),
+        None => tr.t(key).into_owned(),
+    }
 }
 
 /// The app's services on the bus.
@@ -171,7 +188,11 @@ fn run(o: Options) -> Result<(), String> {
     let title = window_title(&tr, o.uri.as_deref().filter(|_| !o.desktop));
     let ui =
         Ui::new(env, InputMode::Pointer, Size::new(1.0, 1.0), tr).map_err(|e| e.to_string())?;
-    let mut window = open_window(&socket, o.desktop, &title, ui)?;
+    let ticket = (o.uri.as_deref())
+        .filter(|_| !o.desktop)
+        .and_then(|u| split_request(split_asker(u).0).1)
+        .map(|(_, ticket)| ticket);
+    let mut window = open_window(&socket, o.desktop, &title, (ui, ticket))?;
     let mesh = bus.clone();
     let ports = bus_ports(bus);
     let mode = if o.desktop { Mode::Desk } else { Mode::Window };
