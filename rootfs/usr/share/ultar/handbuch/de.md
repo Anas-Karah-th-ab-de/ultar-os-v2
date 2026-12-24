@@ -134,6 +134,19 @@ Mit dem Verbund teilen gekoppelte Geräte die Zwischenablage (Text und Bilder bi
 
 > Ziel: Verlauf der Zwischenablage mit Super+V.
 
+## print · Drucken
+<!-- such: drucken, drucker, drucker hinzufügen, drucker einrichten, ausdrucken, beidseitig, schwarzweiß, exemplare, seiten auswählen, netzwerkdrucker, ipp -->
+
+Drucken geht mit Strg+P oder dem Knopf „Drucken“ in PDF-Leser, Textverarbeitung, Tabellenkalkulation und Texteditor, in Bilder unter „Mehr“. Gedruckt wird, was du gerade siehst, auch ohne vorher zu speichern.
+
+1. Drucker wählen. Ist noch keiner da, sucht Ultar OS im Heimnetz; tippe auf einen Fund oder gib die Adresse des Druckers ein (etwa 192.168.1.20). Das System fragt dich, bevor ein Drucker hinzukommt.
+2. Exemplare, Seiten (alle, diese Seite oder eine Auswahl wie 1-3, 5), beidseitig und Farbe einstellen. Was der Drucker nicht kann, ist grau mit Grund.
+3. „Drucken“, dann im Systemfenster bestätigen. Ohne dein Ja geht nichts an den Drucker.
+
+Der Weg zum Drucker ist verschlüsselt, wenn der Drucker das kann; kann er es nicht, steht „Unverschlüsselt“ im Dialog. Weist sich ein Drucker plötzlich anders aus als bisher, fragt das System: Nach einem Zurücksetzen oder Austausch ist das normal, sonst brich ab.
+
+Bekannte Grenzen: nur Netzwerkdrucker mit IPP (fast alle der letzten Jahre), kein USB; geprüft mit einem nachgebauten Drucker, an einem echten noch nicht.
+
 ## mobile · Ultar auf dem Handy
 <!-- such: handy, telefon oberfläche, smartphone, startbildschirm, wischen, dock, zuletzt verwendet, mobil, apps ordnen, apps verschieben, ziehen, ordner, langdruck, lange drücken, alle apps, favoriten -->
 
@@ -277,7 +290,7 @@ Der PDF-Leser öffnet PDFs aus Dateien, mit Strg+O, aus der Liste „Zuletzt“ 
 - Suchen (Strg+F) in lateinischer und arabischer Schrift, mit oder ohne Vokalzeichen, mit „n von m“.
 - Text markieren und mit Strg+C kopieren.
 - Ein geschütztes PDF fragt nach dem Passwort; beschädigte oder fehlende Dateien nennen den Grund.
-- Drucken (Strg+P): Drucker und Exemplare wählen, „Drucken“. Einen Drucker fügst du mit seiner Adresse im Heimnetz hinzu (etwa 192.168.1.20); das System fragt dich vorher und vor jedem Auftrag.
+- Drucken mit Strg+P: siehe „Drucken“.
 
 Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
@@ -292,7 +305,7 @@ Bearbeiten (Knopf „Bearbeiten“ in der Leiste):
 
 Die gezeichnete Unterschrift beweist nichts, die digitale schon: andere Programme zeigen sie als gültig, den Aussteller aber als unbekannt. Verschlüsselte PDFs lassen sich nur lesen und drucken.
 
-> Ziel: Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen, Drucker im Netz von selbst finden, beidseitig drucken und ein Zeitstempel für die Signatur.
+> Ziel: Auswahllisten und Optionsfelder in Formularen, Anmerkungen löschen und ein Zeitstempel für die Signatur.
 
 ## app-editor · Texteditor
 <!-- such: texteditor, editor, notizen, txt, textdatei, kodierung, zeilenende, quelltext, reiter, tabs, sitzung, suchen, ersetzen, rechtschreibung -->

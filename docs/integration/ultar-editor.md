@@ -14,6 +14,7 @@ Reiter; mehrere Fenster zugleich sind erlaubt.
 | `doc` | das Dokument: Laden (Zeichensatz, Zeilenenden), Speichern, Änderung von außen (`ultar_office::stamp`) |
 | `app`, `app/files`, `app/dialog`, `app/menu`, `app/spell`, `app/recovery` | das Fenster: Leiste, Öffnen/Speichern über die Systemauswahl, Fragen, Kontextmenü, Rechtschreibung, was beim Start zurückkommt |
 | `app/tabs`, `app/strip` | die Dokumente des Fensters: das gezeigte lebt im Fenster, die anderen ruhen mit Text, Rückgängig-Schritten, Stelle, laufendem Speichern und Kopie (`Tab`); die Reiterleiste |
+| `app/print` | Drucken (Strg+P, „Drucken“): der Text wie im Fenster als A4-Seiten; Dialog und Grenzen: `ultar-print.md` |
 | `find` | Suchen und Ersetzen, auch mit regulären Ausdrücken |
 | `colors` | Hervorhebung nach der Endung des Namens (`ultar_office::code`) |
 | `recover`, `session`, `slot` | Kopien ungesicherten Textes; welche Dateien offen waren und wo die Schreibmarke stand; ein Platz je laufendem Fenster (Dateisperre) |

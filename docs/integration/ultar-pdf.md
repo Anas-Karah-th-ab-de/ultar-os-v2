@@ -28,7 +28,7 @@ Compositor-Client (`UiWindow`) in einer Zelle, liest nur Dateien aus den Orten d
 | `place`, `service`, `probe` | Orte und Zuletzt-Liste, Mesh-Meldung, Zugriffe für Tests |
 | `edit`, `edit_build`, `edit_save` | Bearbeiten: Werkzeuge (Auswahl, Notiz, Unterschreiben), Änderung auf eigenem Thread, Rückgängig, Bearbeiten-Leiste und Fragen, Speichern |
 | `edit_sign` | digitale Signatur: Update vorbereiten, Hash an `docsign.sign_pdf`, Signatur einsetzen |
-| `print`, `print_build` | Drucken: Drucker des Dienstes, Hinzufügen, Kopien, Auftrag als PDF oder PWG-Raster über eine Pipe; Druckdialog |
+| `print` | Drucken: Knopf und Strg+P, das Dokument wie gezeigt für den gemeinsamen Druckdialog (`apps/ultar-printing`, `ultar-print.md`) |
 | `look` | Erscheinungsbild eines Feldwerts: der Text mit `TextEngine` gesetzt und als Glyphen-Umrisse (`m l c h f`) geschrieben; die Umrisse liefert `TextEngine::glyph_outline` (`ultar-ui`), der Leser hängt nicht selbst an einem Schrift-Parser |
 | `ultar-office` `pdfedit` (`raw`, `annot`, `form`) | schreibt jede Änderung als inkrementelles Update (PDF 32000-1 §7.5.6); liest Felder und Notizen einer Datei (`PdfDoc::marks`) |
 
@@ -212,7 +212,7 @@ Ohne offenes Dokument (kein Datei, beschädigt, Passwort) wird nichts gemeldet.
   Anmerkungen bleiben. Entferntes ist nicht mehr zu sehen, steht aber weiter in der früheren Fassung in der Datei
   (nur Anhängen, siehe oben) – das Entfernen ist kein Schwärzen. Höchstens 2000 Felder, Notizen und Markierungen je
   Dokument werden gelesen.
-- Drucken: kein Seitenbereich, kein beidseitiger Druck, keine Papierwahl (OFFEN-PLAN 11.20).
+- Drucken: keine Papierwahl; die Seiten gehen in ihrer eigenen Größe an den Drucker (`ultar-print.md`).
 - Der Zustand „nicht unterstützt“ ist als Fall der Fehlerkennung im Code und in der Oberfläche
   umgesetzt, aber ohne eigenes Fixture getestet (hayro öffnet RC4 und AES; ein nicht lesbares
   Verfahren ließ sich ohne Fremdwerkzeug nicht in unter 50 kB erzeugen).
@@ -273,4 +273,4 @@ es viele Programme), ließen sich nicht ändern oder signieren („Aufbau nicht 
 - siehe OFFEN-PLAN 5.11, 5.3c – Handlungen des Helfers und die Suche: Lauf am Gerät.
 - siehe OFFEN-PLAN 9.14 – Büro-Apps: Reste.
 - siehe OFFEN-PLAN 11.3 – Bearbeiten: Reste (weitere Feldarten, Anmerkungen löschen, Zeitstempel und Zertifizierungsstelle der Signatur).
-- siehe OFFEN-PLAN 11.20 – Drucken: Reste (Suche im Netz, IPPS, beidseitig, weitere Apps, Beleg am Drucker).
+- siehe OFFEN-PLAN 11.20 – Drucken: Beleg an einem echten Drucker.

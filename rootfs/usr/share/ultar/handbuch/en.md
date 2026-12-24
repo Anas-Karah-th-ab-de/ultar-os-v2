@@ -134,6 +134,19 @@ With the mesh, paired devices share the clipboard (text and pictures up to 4 MiB
 
 > Planned: clipboard history with Super+V.
 
+## print · Printing
+<!-- such: print, printing, printer, add printer, set up printer, both sides, duplex, black and white, copies, choose pages, network printer, ipp -->
+
+Print with Ctrl+P or the "Print" button in the PDF reader, the word processor, the spreadsheet and the text editor, in Pictures under "More". What you see is printed, also without saving first.
+
+1. Choose the printer. If there is none yet, Ultar OS looks for printers on the home network; tap one it found or enter the address of the printer (for example 192.168.1.20). The system asks you before a printer is added.
+2. Set copies, pages (all, this page, or a selection such as 1-3, 5), both sides and colour. What the printer cannot do is greyed out with the reason.
+3. "Print", then confirm in the system window. Without your yes nothing goes to the printer.
+
+The way to the printer is encrypted when the printer can do that; if it cannot, the dialog says "Not encrypted". If a printer suddenly identifies itself differently than before, the system asks: after a reset or a replacement that is normal, otherwise cancel.
+
+Known limits: only network printers with IPP (nearly all of the last years), no USB; tested with a rebuilt printer, not yet with a real one.
+
 ## mobile · Ultar on the phone
 <!-- such: phone interface, smartphone, home screen, swipe, dock, recents, recent apps, mobile, arrange apps, move apps, drag, folder, long press, all apps, favourites -->
 
@@ -277,7 +290,7 @@ The PDF reader opens PDFs from Files, with Ctrl+O, from the "Recent" list or thr
 - Search (Ctrl+F) in Latin and Arabic script, with or without vowel marks, with "n of m".
 - Select text and copy it with Ctrl+C.
 - A protected PDF asks for the password; damaged or missing files name the reason.
-- Print (Ctrl+P): choose the printer and copies, then "Print". You add a printer by its address on the home network (for example 192.168.1.20); the system asks you first and before every job.
+- Print with Ctrl+P: see "Printing".
 
 Editing (the "Edit" button in the bar):
 
@@ -292,7 +305,7 @@ Editing (the "Edit" button in the bar):
 
 A drawn signature proves nothing, the digital one does: other programs show it as valid, its issuer as unknown. Encrypted PDFs can be read and printed but not changed.
 
-> Planned: choice lists and option buttons in forms, deleting annotations, finding printers on the network by themselves, printing on both sides and a time stamp for the signature.
+> Planned: choice lists and option buttons in forms, deleting annotations and a time stamp for the signature.
 
 ## app-editor · Text editor
 <!-- such: text editor, editor, notes, txt, text file, encoding, line ending, source code, tabs, session, find, replace, spelling -->
