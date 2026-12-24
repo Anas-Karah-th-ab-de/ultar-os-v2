@@ -101,6 +101,22 @@ pub fn seal(src: V6, dst: V6, m: &mut [u8]) {
     }
 }
 
+/// A datagram with its checksum in a packet; `ports`: from, to.
+pub fn udp(src: V6, dst: V6, hops: u8, ports: (u16, u16), data: &[u8]) -> Vec<u8> {
+    let mut u = Vec::with_capacity(8 + data.len());
+    for w in [ports.0, ports.1, (8 + data.len()) as u16, 0] {
+        u.extend_from_slice(&w.to_be_bytes());
+    }
+    u.extend_from_slice(data);
+    // 0 stands for "none", which IPv6 does not allow (RFC 8200 §8.1)
+    let c = match !sum(src, dst, 17, &u) {
+        0 => 0xffff,
+        c => c,
+    };
+    u[6..8].copy_from_slice(&c.to_be_bytes());
+    build(src, dst, 17, hops, &u)
+}
+
 /// "Packet too big" (ICMPv6 type 2) or "fragmentation needed" (ICMP type 3, code 4): the MTU of the way and what the packet it is about was.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct TooBig {

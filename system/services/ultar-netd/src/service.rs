@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 use ultar_bus::messages::net::{
     Forget, Internet, KeepIpv4, LinkState, NetLink, NetOutcome, NetReply, NetState, NetworkId,
-    NetworkRule, RevertIpv4, RulesReply, SetAirplane, SetIpv4, SetRule, SetWifi, TryIpv4,
+    NetworkRule, RevertIpv4, RulesReply, SetAirplane, SetIpv4, SetIpv6, SetRule, SetWifi, TryIpv4,
     WifiRadio, Wired, SERVICE,
 };
 use ultar_bus::{Call, ErrorCode, IncomingRequest, Topic};
@@ -34,6 +34,7 @@ pub const TICK: Duration = Duration::from_secs(3);
 /// The files of the state directory.
 const SAVED: &str = "net";
 const FIXED: &str = "ipv4";
+const FIXED6: &str = "ipv6";
 const RULES: &str = "rules";
 const RADIOS: [RadioKind; 3] = [RadioKind::Wlan, RadioKind::Bluetooth, RadioKind::Wwan];
 
@@ -78,6 +79,10 @@ pub struct NetService {
     barrier: crate::firewall::Barrier,
     /// The person's rules for networks (`net.set_rule`).
     rules: Rules,
+    ipv6: crate::ipv6::Ipv6Side,
+    fixed6: crate::ipv6::Fixed,
+    /// When the settings service may be asked again (`None`: at once).
+    ask_settings: Option<Instant>,
 }
 
 /// How long a failed internet check counts against an interface before it gets another chance.
@@ -97,6 +102,9 @@ impl NetService {
         Self {
             interfaces: Interfaces::new(&root),
             barrier: crate::firewall::Barrier::new(&root),
+            ipv6: crate::ipv6::Ipv6Side::new(&root),
+            fixed6: store::load(&state_dir.join(FIXED6)).unwrap_or_default(),
+            ask_settings: None,
             rfkill: Rfkill::new(&root),
             saved: store::load(&state_dir.join(SAVED)).unwrap_or_default(),
             wifi: crate::calls::WifiSide::new(state_dir.join("wifi"), None)
@@ -383,6 +391,7 @@ impl NetService {
 
     pub(crate) fn publish(&mut self, bus: &Bus<'_, Self>) {
         let now = self.read();
+        let dns6 = self.publish_ipv6(bus);
         self.wifi.radio(now.wifi_on);
         let chosen = self.steer();
         if let Some(p) = &self.prober {
@@ -393,6 +402,7 @@ impl NetService {
             .iter()
             .filter(|l| l.state == LinkState::Connected)
             .flat_map(|l| l.dns.iter().cloned())
+            .chain(dns6)
             .collect();
         self.wifi.wired_dns(wired_dns, bus);
         if self.last.as_ref() != Some(&now) {
@@ -477,7 +487,7 @@ impl Service for NetService {
         self.keep_fixed();
         self.store_fixed(bus);
         self.prober = Some(Prober::start(self.target.clone()));
-        crate::time::read_setting(bus);
+        self.read_settings(bus);
         self.publish(bus);
     }
 
@@ -492,7 +502,7 @@ impl Service for NetService {
     fn event(&mut self, event: ultar_bus::RawEvent, bus: &Bus<'_, Self>) {
         if event.topic == ultar_bus::messages::settings::Changed::TOPIC {
             if let Ok(c) = event.decode::<ultar_bus::messages::settings::Changed>() {
-                crate::time::on_setting(&c.key, &c.value);
+                self.on_setting(&c.key, &c.value, bus);
             }
             return;
         }
@@ -538,6 +548,7 @@ impl Service for NetService {
                 outcome
             }),
             m if m == SetRule::METHOD => request.decode::<SetRule>().map(|c| self.set_rule(c.rule)),
+            m if m == SetIpv6::METHOD => request.decode::<SetIpv6>().map(|c| self.set_ipv6(&c)),
             _ => return self.other_request(request, bus),
         };
         match result {
@@ -555,18 +566,22 @@ impl Service for NetService {
 
     fn tick(&mut self, bus: &Bus<'_, Self>) {
         // the settings service may have come after this one
-        crate::time::read_setting(bus);
+        self.read_settings(bus);
+        self.follow_ipv6(bus);
         if self.trial_due(Instant::now()) {
             bus.log(Record::new(Level::Info, "netd.ipv4_taken_back"));
             self.store_fixed(bus);
         }
         self.keep_fixed();
+        self.keep_fixed6(&self.interfaces.list());
         self.publish(bus);
     }
 }
 
 #[path = "trial.rs"]
 mod trial;
+#[path = "service_more.rs"]
+mod more;
 
 #[cfg(test)]
 #[path = "service_tests.rs"]

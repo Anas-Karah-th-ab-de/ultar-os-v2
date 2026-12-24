@@ -3,8 +3,10 @@
 //! The Ultar kernel adds `ultar_ipv4` per interface: the IPv4 state (DHCP lease or fixed
 //! address, router, DNS) as `key=value` lines, and the place to switch it (`dhcp`, `renew`,
 //! `static <a.b.c.d>/<nn> [router|-] [dns[,dns2]]`). Linux has no such file: there the
-//! address state is `None` and switching it answers [`HalError::NotSupported`].
+//! address state is `None` and switching it answers [`HalError::NotSupported`]. The IPv6 side
+//! (`ultar_ipv6`) is [`crate::net_ipv6`].
 
+use crate::net_ipv6::{Ipv6Request, Ipv6State};
 use crate::sysfs::{entries, number, text};
 use std::net::Ipv4Addr;
 use std::path::PathBuf;
@@ -84,6 +86,8 @@ pub struct Interface {
     pub driver: Option<String>,
     /// The IPv4 state (Ultar kernel only).
     pub ipv4: Option<Ipv4State>,
+    /// The IPv6 state (Ultar kernel only).
+    pub ipv6: Option<Ipv6State>,
 }
 
 /// The interfaces below a root directory.
@@ -208,6 +212,7 @@ impl Interfaces {
                         Some(link.file_name()?.to_str()?.to_owned())
                     });
                 let ipv4 = text(&p.join("ultar_ipv4")).map(|t| Ipv4State::parse(&t));
+                let ipv6 = text(&p.join("ultar_ipv6")).map(|t| Ipv6State::parse(&t));
                 Some(Interface {
                     name,
                     wireless,
@@ -216,6 +221,7 @@ impl Interfaces {
                     mac,
                     driver,
                     ipv4,
+                    ipv6,
                 })
             })
             .collect()
@@ -224,7 +230,13 @@ impl Interfaces {
     /// Switches the IPv4 configuration of interface `name` (Ultar kernel; needs the
     /// network right).
     pub fn set_ipv4(&self, name: &str, request: &Ipv4Request) -> Result<(), HalError> {
-        self.command(name, &request.command())
+        self.command(name, "ultar_ipv4", &request.command())
+    }
+
+    /// Switches the IPv6 configuration of interface `name` (Ultar kernel; needs the network
+    /// right). Kept by the kernel until its next start, also while IPv6 is off.
+    pub fn set_ipv6(&self, name: &str, request: &Ipv6Request) -> Result<(), HalError> {
+        self.command(name, "ultar_ipv6", &request.command())
     }
 
     /// Sets the metric of interface `name` (`None`: by the link speed again). The interface
@@ -234,7 +246,7 @@ impl Interfaces {
             Some(m) => format!("metric {m}"),
             None => "metric auto".to_owned(),
         };
-        self.command(name, &text)
+        self.command(name, "ultar_ipv4", &text)
     }
 
     /// Adds (`Some(metric)`) or removes a route to `destination` (`a.b.c.d/nn`) through
@@ -253,10 +265,10 @@ impl Interfaces {
             ),
             None => format!("route del {destination}"),
         };
-        self.command(name, &text)
+        self.command(name, "ultar_ipv4", &text)
     }
 
-    fn command(&self, name: &str, text: &str) -> Result<(), HalError> {
+    fn command(&self, name: &str, file: &str, text: &str) -> Result<(), HalError> {
         if name.is_empty() || name.contains('/') || name.starts_with('.') {
             return Err(HalError::InvalidArgument);
         }
@@ -264,7 +276,7 @@ impl Interfaces {
         if !iface.exists() {
             return Err(HalError::NotFound);
         }
-        let file = iface.join("ultar_ipv4");
+        let file = iface.join(file);
         if !file.exists() {
             return Err(HalError::NotSupported);
         }
@@ -351,6 +363,7 @@ mod tests {
                     lease_secs: Some(86400),
                     ..Default::default()
                 }),
+                ipv6: None,
             }
         );
         assert!(list[1].wireless && !list[1].up && list[1].speed_mbit.is_none());

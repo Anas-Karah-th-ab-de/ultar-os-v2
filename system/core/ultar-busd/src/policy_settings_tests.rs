@@ -48,6 +48,7 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         &["app.settings", "system.shell"],
     );
     only(&policy, "net.ipv4_trial", "system.netd", &["app.settings"]);
+    only(&policy, "net.ipv6", "system.netd", &["app.settings"]);
     let settings = id("app.settings");
     assert!(!policy.may_subscribe(&settings, &Pattern::parse("modem.state").unwrap()));
     assert!(!policy.may_subscribe(&settings, &Pattern::parse("call.state").unwrap()));
@@ -65,6 +66,7 @@ fn the_level_and_the_mobile_summary_reach_settings_and_the_shell_only() {
         "try_ipv4",
         "keep_ipv4",
         "revert_ipv4",
+        "set_ipv6",
     ] {
         assert!(policy.may_call(&settings, "net", m), "{m}");
         assert!(!policy.may_call(&id("app.acme.notes"), "net", m), "{m}");

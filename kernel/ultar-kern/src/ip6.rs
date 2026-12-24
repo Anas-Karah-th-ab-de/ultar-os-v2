@@ -1,6 +1,6 @@
 //! IPv6 of the kernel (OFFEN-PLAN 3.18, `docs/integration/ipv6.md`): one `ultar_ip6::iface::Iface` per
-//! network card, driven here with frames, time and random numbers; which card and which address a
-//! packet takes; ICMPv6. Sockets are the same as for IPv4 (`socket.rs`, `socket/family.rs`).
+//! network card, driven here with frames, time and random numbers – autoconfiguration, the DHCPv6 client, a fixed
+//! address; which card and which address a packet takes; ICMPv6. Sockets are the same as for IPv4 (`socket.rs`, `socket/family.rs`).
 //!
 //! **Off unless the firewall file says `ipv6 an`**: no socket (`EAFNOSUPPORT`), no address, no frame is
 //! looked at. On, the rules are those of IPv4 – namespaces, barrier, service without network, firewall – each
@@ -17,7 +17,8 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use spin::Mutex;
 use ultar_firewall::Ip;
 use ultar_ip6::addr::{self, V6};
-use ultar_ip6::iface::{Iface, Way};
+use ultar_ip6::dhcp6::{CLIENT_PORT, SERVER_PORT};
+use ultar_ip6::iface::{self, Iface, Way};
 use ultar_ip6::packet::{self, Head};
 pub use ultar_ip6::ETHERTYPE;
 use ultar_ip6::{HEADER, ICMP6, MIN_MTU};
@@ -72,23 +73,36 @@ pub fn tick() {
     }
     let cards: Vec<(bool, [u8; 6])> = NET.lock().iter().map(|d| (d.link().unwrap_or(true) && !d.detached() && !d.tunnel(), d.mac())).collect();
     for (n, (link, mac)) in cards.into_iter().enumerate() {
-        let out = {
-            let mut ifs = IFS.lock();
-            while ifs.len() <= n {
-                ifs.push(Iface::default());
-            }
-            let i = &mut ifs[n];
+        let out = with(n, |i| {
             if i.running() && (!link || !i.has_mac(mac)) {
                 i.stop();
             }
             if link && !i.running() {
                 i.start(mac, now, &mut random);
             }
-            i.tick(now);
+            i.tick(now, &mut random);
             i.take_out()
-        };
+        });
         say(n, mac, out);
     }
+}
+
+/// Runs `f` on interface `n`, which begins its life here.
+fn with<R>(n: usize, f: impl FnOnce(&mut Iface) -> R) -> R {
+    let mut ifs = IFS.lock();
+    while ifs.len() <= n {
+        ifs.push(Iface::default());
+    }
+    f(&mut ifs[n])
+}
+
+/// A write to `/sys/class/net/<if>/ultar_ipv6` (`iface::setting`): a fixed address, or what the network says. Kept while
+/// IPv6 is off and when the cable is out; the network service sets it again after a start.
+pub fn control(n: usize, line: &str) -> Result<(), ()> {
+    let fixed = iface::setting(line).ok_or(())?;
+    crate::heap::kernel(|| with(n, |i| i.set_fixed(fixed, now(), &mut random)));
+    tick();
+    Ok(())
 }
 
 /// One received frame of type [`ETHERTYPE`]; `nic`: the card it came from (`None`: the loopback of
@@ -101,6 +115,10 @@ pub fn input(ns: u64, nic: Option<usize>, f: &[u8]) {
     if h.proto == ICMP6 && matches!(body.first(), Some(130..=137)) {
         return discovery(n, &h, body, f);
     }
+    // an answer to the kernel's own DHCPv6 client: like the one of IPv4 before the firewall is asked
+    if h.proto == 17 && body.get(..4) == Some(&PORTS[..]) {
+        return served(n, &h, body);
+    }
     let h = Head { src: addr::zoned(h.src, n), dst: addr::zoned(h.dst, n), ..h };
     // a program hears a group only over UDP (mDNS); a segment or an echo to one is no use to anybody
     let for_me = own(h.dst) || addr::is_multicast(h.dst) && h.proto == 17;
@@ -108,6 +126,17 @@ pub fn input(ns: u64, nic: Option<usize>, f: &[u8]) {
         return;
     }
     deliver(ns, nic, &h, body);
+}
+
+/// From a DHCPv6 server to the client.
+const PORTS: [u8; 4] = [(SERVER_PORT >> 8) as u8, SERVER_PORT as u8, (CLIENT_PORT >> 8) as u8, CLIENT_PORT as u8];
+
+/// A datagram for the DHCPv6 client of card `n`.
+fn served(n: usize, h: &Head, body: &[u8]) {
+    match ultar_tcp::checksum::udp6(h.src, h.dst, body) {
+        Some(u) => with(n, |i| i.served(h, &u[8..], now(), &mut random)),
+        None => crate::firewall::beschaedigt(),
+    }
 }
 
 /// Neighbour discovery and multicast queries on card `n`.
@@ -233,7 +262,7 @@ pub fn near(ip: V6) -> bool {
     addr::is_link_local(ip) || addr::is_ula(ip) || IFS.lock().iter().any(|i| i.on_link(ip))
 }
 
-/// Whether `ip` is one of the name servers the routers named.
+/// Whether `ip` is one of the name servers the network or the person named.
 pub fn is_dns(ip: V6) -> bool {
     IFS.lock().iter().enumerate().any(|(n, i)| i.dns().any(|d| addr::zoned(d, n) == ip))
 }
@@ -253,7 +282,7 @@ pub fn room(dst: V6) -> usize {
 
 /// The addresses of card `n` for `ip addr` (with their prefix length and whether they are link-local).
 pub fn addresses(n: usize) -> Vec<(V6, u8, bool)> {
-    IFS.lock().get(n).map(|i| i.own().into_iter().map(|a| (a, 64, addr::is_link_local(a))).collect()).unwrap_or_default()
+    IFS.lock().get(n).map(|i| i.listed().into_iter().map(|(a, len)| (a, len, addr::is_link_local(a))).collect()).unwrap_or_default()
 }
 
 /// The routes: destination, length, router (`::`: on the link), card.

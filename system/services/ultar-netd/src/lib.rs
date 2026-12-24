@@ -25,6 +25,9 @@
 //! after the VPN's and Wi-Fi's. A change from Settings comes on trial (`net.try_ipv4`): it is
 //! taken back after 15 s unless kept (`net.keep_ipv4`), see `net.ipv4_trial`.
 //!
+//! IPv6 ([`ipv6`]): the kernel is switched by the setting `network.ipv6` (off by default); fixed
+//! addresses (`net.set_ipv6`), its name servers in `resolv.conf`, its state as `net.ipv6`.
+//!
 //! Hidden networks are joined by name (`net.join_hidden`: the scan probes for the name) and
 //! each saved network can be left out of the automatic reconnection (`net.set_auto_connect`,
 //! `net.saved`).
@@ -37,6 +40,7 @@ mod calls_saved;
 pub mod dns;
 pub mod firewall;
 pub mod internet;
+pub mod ipv6;
 pub mod metric;
 pub mod rules;
 pub mod service;

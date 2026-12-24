@@ -13,7 +13,7 @@ const ROUTER_MAC: [u8; 6] = [2, 0, 0, 0, 0, 0xfe];
 pub(super) struct Link {
     pub iface: Iface,
     pub now: u64,
-    random: Box<dyn FnMut() -> u64>,
+    pub random: Box<dyn FnMut() -> u64>,
 }
 
 /// A prefix option: flags 0xc0 on-link and autoconfiguration.
@@ -42,7 +42,7 @@ impl Link {
 
     pub fn wait(&mut self, ms: u64) {
         self.now += ms;
-        self.iface.tick(self.now);
+        self.iface.tick(self.now, &mut self.random);
     }
 
     pub fn put(&mut self, p: &[u8], from: [u8; 6]) {
@@ -61,7 +61,7 @@ impl Link {
         self.put(&p, ROUTER_MAC);
     }
 
-    fn public(&self) -> Vec<V6> {
+    pub fn public(&self) -> Vec<V6> {
         self.iface.own().into_iter().filter(|a| !addr::is_link_local(*a)).collect()
     }
 }
@@ -106,7 +106,7 @@ fn a_router_gives_address_way_and_name_server() {
     assert_eq!(l.iface.way(ip, a("2606::1"), l.now), Way::To(ROUTER_MAC));
     assert_eq!(l.iface.way(ip, a("2001:db8:1:2::99"), l.now), Way::Wait, "next door: asked for");
     let t = l.iface.text(l.now);
-    assert!(t.contains("/64 preferred\n") && t.contains("gateway=fe80::fe\n"), "{t}");
+    assert!(t.contains("/64 preferred auto\n") && t.contains("gateway=fe80::fe\n"), "{t}");
     assert!(t.contains("prefix=2001:db8:1:2::/64\n") && t.contains("dns=2001:db8:1:2::53\n"), "{t}");
     // "I am no router any more"
     l.advert("fe80::fe", 0, 0, &[]);
