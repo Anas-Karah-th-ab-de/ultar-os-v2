@@ -12,12 +12,13 @@
 #                                                eigenem /tmp, mit CARGO_HOME und RUSTUP_HOME des Rechners
 #   bau-wurzel.sh kennung                        die Kennung (Zeitpunkt, Pakete)
 # In eigenen Namensräumen (unshare): nach dem Befehl bleibt keine Einhängung zurück.
+# ULTAR_BAU_ZUSATZ="paket …": weitere Pakete, Teil der Kennung (tools/release/trockenlauf.py: die des Release-Ablaufs)
 # Umgebung, die weitergegeben wird: EINMAL VARIANTE OUT JOBS PROGRAMME TEILE DATEI_MAX RECHNER (OUT: Pfad im Checkout).
 set -euo pipefail
 ZEITPUNKT=20261201T000000Z
 SPIEGEL=${ULTAR_BAU_SPIEGEL:-https://snapshot.ubuntu.com/ubuntu/$ZEITPUNKT}
 PAKETE="build-essential binutils-dev cmake clang libclang-dev pkg-config git python3 file openssl ca-certificates curl xz-utils zip unzip
- cpio bc mtools dosfstools qemu-utils e2fsprogs busybox-static locales util-linux"
+ cpio bc mtools dosfstools qemu-utils e2fsprogs busybox-static locales util-linux${ULTAR_BAU_ZUSATZ:+ $ULTAR_BAU_ZUSATZ}"
 SRC=$(cd "$(dirname "$0")/../.." && pwd -P)
 kennung() { printf 'noble %s %s\n' "$ZEITPUNKT" "$(echo $PAKETE | tr ' ' ',')"; }
 fail() { echo "BAU-WURZEL: FEHLER ($*)" >&2; exit 1; }
@@ -105,5 +106,5 @@ case "${1:-}" in
   bauen) [ $# = 2 ] || [ $# = 3 ] || fail "bauen <wurzel> [<archiv>]"; bauen "$2" "${3:-}" ;;
   starten) [ $# -ge 3 ] || fail "starten <wurzel> <befehl>"; shift; mkdir -p "$SRC/out"; starten "$@" ;;
   kennung) kennung ;;
-  *) sed -n '2,17p' "$0"; exit 2 ;;
+  *) sed -n '2,18p' "$0"; exit 2 ;;
 esac
