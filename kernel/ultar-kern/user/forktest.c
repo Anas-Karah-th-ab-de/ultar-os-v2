@@ -481,10 +481,11 @@ static int druck_kind(struct paar *k, void *arg) {
         if (waitpid(c, &st, 0) != c || !WIFSIGNALED(st) || WTERMSIG(st) != 9) r |= 1; /* ended for its memory */
         c = fork();
         if (c == 0) {
-            /* the same through the kernel's own writes: an error, not an end */
-            int fd = open("/dev/zero", O_RDONLY), n = 0;
-            while (n < 14 && read(fd, p + n * MB, MB) == MB) n++;
-            _exit(n < 14 && errno == ENOMEM ? 0 : 1);
+            /* the same through the kernel's own writes: what fits (a short count), then an error, not an end */
+            int fd = open("/dev/zero", O_RDONLY);
+            long da = 0, n = 0;
+            while (da < 14 * MB && (n = read(fd, p + da, MB)) > 0) da += n;
+            _exit(da < 14 * MB && n == -1 && errno == ENOMEM ? 0 : 1);
         }
         if (waitpid(c, &st, 0) != c || st != 0) r |= 2;
         c = fork();
