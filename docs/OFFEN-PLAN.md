@@ -24,6 +24,7 @@ Zusammenführen wird sie wieder entfernt. Steht ein Punkt hier, fängt ihn niema
 
 | Nr | Was | Wer | Zweig | seit |
 |---|---|---|---|---|
+| DOKU-2 | Dokumentation neu: alle bisherigen Dokumente nach `docs/archiv/`, schlanker neuer Satz für Übergabe, Investoren und Entwicklung; bis dahin bitte keine Dokumente umbauen | DOKU-2 24.12. (Claude-Sitzung, Auftrag des Inhabers) | `doku/neuaufbau` | 24.12.2026 |
 | TV-1 | Minimal-Abbild ohne KI für TV-Box MXQ Pro 4K 5G (RK3128A, ARMv7, Board ZQ01F) auf dem Android-Kernel 3.10 | TV-Box 11.12. (claude.ai/code/session_01NBpLe9NqL7SJqVTurbSm3o) | `tv-box` | 11.12.2026 |
 | DEMO-1 | Demo-Gerät G1 (server3) für Kundenübergabe: neue OS-Lieferung aus `main`, alle Store-Apps, Bausteine Linux/Windows/Android, Gerätetest .deb/.exe/.apk | DEMO-1 19.12. (Claude-Sitzung, Auftrag des Inhabers) | – (Gerät/Lieferung) | 19.12.2026 |
 | HW-13 | Volle Geräteprüfung am Beelink G1 (Laborabbild aus `main`, Angriffstest, Treiber-Recovery, Secure Boot/TPM, Dauerlauf) über SSH, Kamera und ESP32; G1 vom Inhaber freigegeben (DEMO-1 unterbrochen) | HW-13 20.12. (Claude-Sitzung, Auftrag des Inhabers) | `offen/hw13-geraetepruefung`, `offen/hw13-geraet-teil2` (beide gemergt, Gerätearbeit läuft) | 20.12.2026 |
