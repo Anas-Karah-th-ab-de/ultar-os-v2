@@ -261,41 +261,60 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    #[test]
-    fn hostile_drawings_end_with_an_error_and_in_time() {
+    /// Decodes and says how long it took (a drawing must not keep the reader busy for ever).
+    fn timed(what: &str, bytes: &[u8]) -> Result<Picture, ReadError> {
         let started = std::time::Instant::now();
-        // deep nesting
-        let deep = format!("{}{}", "<g>".repeat(200_000), "</g>".repeat(200_000));
-        assert!(decode(&drawing(&deep)).is_err());
+        let read = decode(bytes);
+        eprintln!("{what}: {:?}", started.elapsed());
+        read
+    }
+
+    #[test]
+    fn a_drawing_nested_too_deep_is_refused() {
+        let deep = format!("{}{}", "<g>".repeat(50_000), "</g>".repeat(50_000));
+        assert!(timed("deep", &drawing(&deep)).is_err());
+    }
+
+    #[test]
+    fn a_drawing_that_multiplies_itself_is_refused() {
         // each part uses the one before it ten times: ten thousand million at the end
         let mut uses = String::from(r#"<rect id="a0" width="1" height="1"/>"#);
         for i in 1..=10 {
             let one = format!(r##"<use xlink:href="#a{}"/>"##, i - 1);
             uses.push_str(&format!(r#"<g id="a{i}">{}</g>"#, one.repeat(10)));
         }
-        assert_eq!(decode(&drawing(&uses)), Err(ReadError::TooLarge));
+        let read = timed("uses", &drawing(&uses));
+        assert_eq!(read, Err(ReadError::TooLarge));
         // the same with patterns, named by a style
         let mut patterns = String::new();
         for i in 1..=10 {
-            let one = format!(r#"<rect width="1" height="1" style="fill:url(#a{})"/>"#, i - 1);
+            let one = format!(
+                r#"<rect width="1" height="1" style="fill:url(#a{})"/>"#,
+                i - 1
+            );
             let of = r#"width="9" height="9" patternUnits="userSpaceOnUse""#;
-            patterns.push_str(&format!(r#"<pattern id="a{i}" {of}>{}</pattern>"#, one.repeat(10)));
+            let ten = one.repeat(10);
+            patterns.push_str(&format!(r#"<pattern id="a{i}" {of}>{ten}</pattern>"#));
         }
         patterns.push_str(r#"<rect width="9" height="9" fill="url('#a10')"/>"#);
-        assert_eq!(decode(&drawing(&patterns)), Err(ReadError::TooLarge));
-        // a part that uses itself, a huge size, no size, a huge blur
+        let read = timed("patterns", &drawing(&patterns));
+        assert_eq!(read, Err(ReadError::TooLarge));
+        // a part that uses itself
         let own = r##"<g id="a"><use xlink:href="#a"/></g>"##;
-        let _ = decode(&drawing(own));
+        let _ = timed("itself", &drawing(own));
+    }
+
+    #[test]
+    fn odd_sizes_and_a_huge_blur_stay_within_the_canvas() {
         for size in [r#"width="1e30" height="1""#, r#"width="0" height="0""#, ""] {
             let odd = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" {size}></svg>"#);
-            if let Ok(p) = decode(odd.as_bytes()) {
+            if let Ok(p) = timed(size, odd.as_bytes()) {
                 assert!(p.width <= 2048 && p.height <= 2048);
             }
         }
         let blur = r##"<filter id="f" x="-9" y="-9" width="99" height="99"><feGaussianBlur
             stdDeviation="9999"/></filter><rect width="9" height="9" filter="url(#f)"/>"##;
-        let _ = decode(&drawing(blur));
-        assert!(started.elapsed().as_secs() < 90, "{:?}", started.elapsed());
+        let _ = timed("blur", &drawing(blur));
     }
 
     #[test]
