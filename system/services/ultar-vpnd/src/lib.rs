@@ -13,8 +13,10 @@
 //! ([`tunnel`]). The tunnel's DNS servers go to `vpn.state`; the network
 //! service writes them first into `resolv.conf`.
 //!
-//! Where the kernel has no TUN device (the Ultar kernel today) `vpn.state`
-//! says `available: false, unavailable: NoTun` and every call answers
+//! On the Ultar kernel the interface is set up through its own files, and a
+//! full tunnel locks every way around it ([`ultar`]).
+//!
+//! Where the kernel has no TUN device `vpn.state` says `available: false, unavailable: NoTun` and every call answers
 //! `Unavailable`.
 #![forbid(unsafe_code)]
 #![deny(clippy::unwrap_used, clippy::expect_used, missing_docs)]
@@ -23,5 +25,6 @@
 pub mod conf;
 pub mod service;
 pub mod tunnel;
+pub mod ultar;
 
 pub use service::VpnService;

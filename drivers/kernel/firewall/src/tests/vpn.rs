@@ -1,0 +1,68 @@
+//! Die VPN-Sperre: was an einem Tunnel vorbei darf.
+
+use crate::vpn::{Vpn, Weg};
+use crate::*;
+
+const SERVER: [u8; 4] = [198, 51, 100, 7];
+
+fn v(z: &str) -> Vpn {
+    Vpn::lesen(z).unwrap_or_else(|e| panic!("{z}: {e:?}"))
+}
+
+fn darf(s: &str, weg: Weg, proto: u8, an: &str, port: u16) -> bool {
+    v(s).erlaubt(weg, proto, Ip::parse(an).unwrap(), port)
+}
+
+#[test]
+fn am_tunnel_vorbei_geht_nur_der_tunnel_selbst() {
+    let nur = "nur 198.51.100.7 51820";
+    assert!(darf(nur, Weg::Tunnel, TCP, "93.184.216.34", 443));
+    assert!(!darf(nur, Weg::Fern, TCP, "93.184.216.34", 443));
+    assert!(!darf(nur, Weg::Fern, UDP, "9.9.9.9", 53));
+    assert!(!darf(nur, Weg::Fern, ICMP, "9.9.9.9", 0));
+    assert!(!darf(nur, Weg::Fern, TCP, "2606:4700::1111", 443), "IPv6 ist kein Umweg");
+    assert!(darf(nur, Weg::Fern, UDP, "198.51.100.7", 51820));
+    assert!(!darf(nur, Weg::Fern, TCP, "198.51.100.7", 51820), "nur sein Protokoll");
+    assert!(!darf(nur, Weg::Fern, UDP, "198.51.100.7", 53), "nur sein Port");
+}
+
+#[test]
+fn das_eigene_netz_bleibt_ohne_namensfragen() {
+    for s in ["nur 198.51.100.7 51820", "nur 192.168.1.2 51820"] {
+        assert!(darf(s, Weg::Nah, TCP, "192.168.1.20", 631), "Drucker");
+        assert!(darf(s, Weg::Nah, UDP, "224.0.0.251", 5353));
+        assert!(!darf(s, Weg::Nah, UDP, "192.168.1.1", 53), "der Router erfaehrt keine Namen");
+        assert!(!darf(s, Weg::Nah, TCP, "192.168.1.1", 853));
+        assert!(!darf(s, Weg::Nah, UDP, "fe80::1", 53));
+    }
+    // der Tunnel nennt keinen Namensserver: der des eigenen Netzes, aber keiner dahinter
+    let namen = "nur 198.51.100.7 51820 namen";
+    assert!(darf(namen, Weg::Nah, UDP, "192.168.1.1", 53) && !darf(namen, Weg::Fern, UDP, "9.9.9.9", 53));
+}
+
+#[test]
+fn waehrend_der_name_gesucht_wird_gehen_nur_namensfragen() {
+    assert!(darf("dns", Weg::Nah, UDP, "192.168.1.1", 53) && darf("dns", Weg::Fern, UDP, "9.9.9.9", 53));
+    assert!(!darf("dns", Weg::Fern, TCP, "93.184.216.34", 443));
+    assert!(darf("dns", Weg::Nah, TCP, "192.168.1.20", 631));
+}
+
+#[test]
+fn ohne_sperre_ist_alles_erlaubt_und_der_server_bekannt() {
+    for s in ["aus", "weg 198.51.100.7 51820"] {
+        assert!(!v(s).sperrt() && darf(s, Weg::Fern, TCP, "93.184.216.34", 443));
+    }
+    assert_eq!((v("aus").server(), v("weg 198.51.100.7 1").server()), (None, Some(SERVER)));
+    assert_eq!(Vpn::AUS, v("aus"));
+}
+
+#[test]
+fn zeilen() {
+    for z in ["aus", "dns", "weg 198.51.100.7 51820", "nur 198.51.100.7 51820", "nur 198.51.100.7 51820 namen"] {
+        assert_eq!(v(z).text(), z);
+    }
+    for z in ["", "an", "nur", "nur 198.51.100.7", "nur 198.51.100.7 0", "nur 198.51.100.7 70000", "nur 127.0.0.1 5",
+              "nur 0.0.0.0 5", "nur 255.255.255.255 5", "nur a 5", "aus jetzt", "nur ::1 5"] {
+        assert!(Vpn::lesen(z).is_err(), "{z}");
+    }
+}

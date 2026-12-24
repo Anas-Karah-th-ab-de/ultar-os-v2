@@ -39,6 +39,8 @@ pub const ECONNRESET: i64 = 104;
 pub const EADDRINUSE: i64 = 98;
 /// a firewall rule blocks the destination (as Linux answers for a packet its filter drops on the way out)
 const EPERM: i64 = 1;
+/// the VPN lock: nothing goes around the tunnel
+const ENETUNREACH: i64 = 101;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Tcp {
@@ -414,7 +416,7 @@ fn is_local(ns: u64, ip: Ip) -> bool {
 }
 
 /// Whether `ip` is an address of this device's cards.
-fn own(ip: Ip) -> bool {
+pub fn own(ip: Ip) -> bool {
     match ip {
         Ip::V4(a) => crate::route::own(a),
         Ip::V6(a) => ip6::own(a),
@@ -507,6 +509,10 @@ fn flush_queue() {
         }
         if ns != netns::HOST && own(to) {
             continue; // a namespace never reaches the host through the device's address
+        }
+        // connections from before the lock, and what the kernel answers by itself
+        if !crate::vpn::allows_packet(to, &pkt) {
+            continue;
         }
         let Ip::V4(dst) = to else {
             if ip6::send(&pkt, now.saturating_sub(t), &mut full) {
@@ -604,7 +610,7 @@ fn tcp_out(s: &Sock, seq: u32, flags: u8, data: &[u8]) {
     if syn {
         // MSS 1460; window scale in our SYN always, in a SYN-ACK only when the peer's SYN offered it
         let offer = if flags & ACK == 0 { Some(RCV_SHIFT) } else { (s.scale != Scale::default()).then_some(s.scale.rcv) };
-        let (o, n) = tcpwin::syn_options_for(offer, if s.rip.is_v6() { ip6::MSS } else { MSS });
+        let (o, n) = tcpwin::syn_options_for(offer, family::own_mss(s.rip));
         t.extend_from_slice(&o[..n]);
     }
     t[12] = ((t.len() / 4) as u8) << 4;
@@ -1303,6 +1309,9 @@ pub fn connect(id: usize, ip: Ip, port: u16) -> Result<bool, i64> {
     if !crate::firewall::ausgehend_erlaubt(6, ip, port) {
         return Err(-EPERM);
     }
+    if !crate::vpn::allows(6, ip, port) {
+        return Err(-ENETUNREACH);
+    }
     s.rip = ip;
     s.rport = port;
     let iss = crate::arch::zufall() as u32;
@@ -1376,6 +1385,9 @@ fn udp_datagram(s: &mut Sock, data: &[u8], to: Option<(Ip, u16)>, view: NetView,
     }
     if !crate::firewall::ausgehend_erlaubt(17, ip, port) {
         return Err(-EPERM);
+    }
+    if !crate::vpn::allows(17, ip, port) {
+        return Err(-ENETUNREACH);
     }
     if !s.peers.contains(&(ip, port)) {
         if s.peers.len() >= 16 {

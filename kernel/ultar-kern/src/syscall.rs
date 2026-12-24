@@ -837,6 +837,11 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
     if let Some(r) = crate::rawpart::sys_read(fd, buf, n, at) {
         return Res::Val(r);
     }
+    match crate::svcdev::tun::sys_read(fd, buf, n) {
+        Some(crate::svcdev::pci::Io::Val(v)) => return Res::Val(v),
+        Some(crate::svcdev::pci::Io::Block(seen)) => return Res::Block(Wait::Poll(seen, crate::arch::uptime_ms() + 1000)),
+        None => {}
+    }
     match crate::svcdev::hci::sys_read(fd, buf, n) {
         Some(crate::svcdev::hci::Io::Val(v)) => return Res::Val(v),
         // the driver polls: look again in 8 ms or when something happens
@@ -973,7 +978,7 @@ fn sys_read(fd: u64, buf: u64, n: u64, at: Option<u64>) -> Res {
             FdKind::Console => Src::Console,
             FdKind::Null => Src::Data(Vec::new()),
             // handled above (copied straight into the caller's memory)
-            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) | FdKind::Pci(_) => Src::Err(-EBADF),
+            FdKind::Zero | FdKind::Random | FdKind::File { .. } | FdKind::RawPart(_) | FdKind::Mem(..) | FdKind::Hci(_) | FdKind::Tun(_) | FdKind::Uinput(_) | FdKind::Dri(_) | FdKind::Accel(_) | FdKind::Pcm(_) | FdKind::Kamera(_) | FdKind::Pci(_) => Src::Err(-EBADF),
             FdKind::Dir { .. } => Src::Err(-EISDIR),
             FdKind::Ns(_) => Src::Err(-EINVAL),
             FdKind::Fb(f) => match at {
@@ -1243,6 +1248,9 @@ fn pty_write(rx: &Pipe, tx: &Pipe, end: &crate::pty::End, data: &[u8], nonblock:
 /// `write`: the result can be "wait and repeat" (full pipe) – see [`Res::Partial`].
 fn write_res(fd: u64, buf: u64, n: u64) -> Res {
     if let Some(r) = crate::rawpart::sys_write(fd, buf, n, None) {
+        return Res::Val(r);
+    }
+    if let Some(r) = crate::svcdev::tun::sys_write(fd, buf, n) {
         return Res::Val(r);
     }
     if let Some(r) = crate::svcdev::hci::sys_write(fd, buf, n) {
@@ -1936,6 +1944,7 @@ fn sys_fstat(fd: u64, buf: u64) -> i64 {
             FdKind::Eingabe(e) => Err((alloc::format!("/dev/input/event{}", e.0), 0o020600, 0)),
             FdKind::Ns(_) => Ok(stat_buf(0o100444, 0, 12, 0)),
             FdKind::RawPart(r) => Ok(stat_buf(0o060600, r.size(), 13, 0)),
+            FdKind::Tun(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::tun::NODE).unwrap_or(0))),
             FdKind::Hci(_) | FdKind::Uinput(_) => Ok(stat_buf(0o020600, 0, 14, 0)),
             FdKind::Pci(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pci::NODE).unwrap_or(0))),
             FdKind::Pcm(_) => Ok(stat_buf(0o020600, 0, 14, crate::svcdev::rdev(crate::svcdev::pcm::NODE).unwrap_or(0))),
@@ -2928,6 +2937,9 @@ fn sys_ioctl(fd: u64, req: u64, arg: u64) -> i64 {
         }
         _ => {}
     }
+    if let Some(r) = crate::svcdev::tun::sys_ioctl(fd, req, arg) {
+        return r;
+    }
     if let Some(r) = crate::svcdev::uinput::sys_ioctl(fd, req, arg) {
         return r;
     }
@@ -3097,6 +3109,7 @@ fn fd_events(p: &mut Proc, fd: i64, ev: u32, inp: bool, pending: u64) -> u32 {
         FdKind::Epoll(_) => 0,
         FdKind::Eingabe(e) => r(crate::eingabe::bereit(e.0, e.2)),
         FdKind::Hci(h) => r(crate::svcdev::hci::ready(h)) | w(true),
+        FdKind::Tun(t) => r(t.ready()) | w(true),
         FdKind::Pci(h) => r(crate::svcdev::pci::ready(h)),
         FdKind::Uinput(_) => w(true),
         FdKind::Pcm(f) => {

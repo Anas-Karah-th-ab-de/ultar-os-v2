@@ -70,7 +70,7 @@ pub fn tick() {
     if !on() || now.saturating_sub(last) < 100 || LAST_TICK.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
         return;
     }
-    let cards: Vec<(bool, [u8; 6])> = NET.lock().iter().map(|d| (d.link().unwrap_or(true) && !d.detached(), d.mac())).collect();
+    let cards: Vec<(bool, [u8; 6])> = NET.lock().iter().map(|d| (d.link().unwrap_or(true) && !d.detached() && !d.tunnel(), d.mac())).collect();
     for (n, (link, mac)) in cards.into_iter().enumerate() {
         let out = {
             let mut ifs = IFS.lock();

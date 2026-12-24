@@ -771,6 +771,7 @@ fn raw_node(d: &str) -> Option<Node> {
             }
             Some(Node::Dir(v))
         }
+        "net" => Some(Node::Dir(alloc::vec![DirEnt { name: "tun".into(), dir: false, size: 0 }])),
         "dri" if crate::svcdev::dri::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "renderD128".into(), dir: false, size: 0 }])),
         "accel" if crate::svcdev::accel::present() => Some(Node::Dir(alloc::vec![DirEnt { name: "accel0".into(), dir: false, size: 0 }])),
         "ultar/part" if !names.is_empty() => Some(Node::Dir(names.into_iter().map(|name| DirEnt { name, dir: false, size: 0 }).collect())),

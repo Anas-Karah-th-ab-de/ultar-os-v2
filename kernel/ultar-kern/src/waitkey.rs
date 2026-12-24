@@ -196,6 +196,7 @@ pub fn keys_of(kind: &FdKind, mut add: impl FnMut(Key)) {
         FdKind::SigFd(_) => add(Key::SIGNAL),
         FdKind::Eingabe(_) => add(Key::INPUT_NODES),
         FdKind::Hci(_) => add(Key::BLUETOOTH),
+        FdKind::Tun(t) => add(Key::of(t)),
         FdKind::Pci(h) => {
             if let Some(k) = crate::svcdev::pci::wait_key(h) {
                 add(k)

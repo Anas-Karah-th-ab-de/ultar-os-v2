@@ -205,9 +205,17 @@ pub(super) fn answer_from(dst: Ip) -> Ip {
 pub(super) fn segment(ip: Ip, opts: &[u8]) -> u32 {
     let mss = tcpwin::send_mss(opts);
     match ip {
-        Ip::V4(_) => path_mss(ip, mss),
+        Ip::V4(a) => path_mss(ip, mss.min(crate::route::mtu(a) - 40)),
         Ip::V6(_) if ip.is_loopback() => mss.min(MSS),
         Ip::V6(a) => path_mss(ip, mss.min(ip6::mtu(a) - ip6::TCP_HEADERS)),
+    }
+}
+
+/// The segment size our SYN announces to `ip`.
+pub(super) fn own_mss(ip: Ip) -> u32 {
+    match ip {
+        Ip::V4(a) => crate::route::mtu(a) - 40,
+        Ip::V6(_) => ip6::MSS,
     }
 }
 

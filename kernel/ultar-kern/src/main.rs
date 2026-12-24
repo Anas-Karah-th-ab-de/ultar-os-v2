@@ -93,6 +93,7 @@ mod pty;
 mod procfs;
 mod rawpart;
 mod verity;
+mod vpn;
 mod route;
 mod rtnl;
 mod genl;

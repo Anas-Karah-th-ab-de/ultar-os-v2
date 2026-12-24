@@ -63,6 +63,9 @@ fn echo_request(s: &mut Sock, data: &[u8], to: Option<Ip>, view: NetView) -> Res
     if !crate::firewall::ausgehend_erlaubt(crate::firewall::ICMP, ip, 0) {
         return Err(-super::EPERM);
     }
+    if !crate::vpn::allows(crate::firewall::ICMP, ip, 0) {
+        return Err(-super::ENETUNREACH);
+    }
     let mut m = Vec::new();
     if crate::heap::fallible(|| m.try_reserve_exact(data.len())).is_err() {
         return Err(-105); // ENOBUFS

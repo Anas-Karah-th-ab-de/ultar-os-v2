@@ -35,6 +35,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 
 mod kopf;
+pub mod vpn;
 mod zeile;
 pub use kopf::{ipv4, Kopf};
 use ultar_ip6::addr::{self, V6};

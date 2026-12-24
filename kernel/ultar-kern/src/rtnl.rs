@@ -217,7 +217,7 @@ fn dump_links(seq: u32, out: &mut Vec<u8>) {
         body[2..4].copy_from_slice(&(if lo { 772u16 } else { 1 }).to_le_bytes());
         body[4..8].copy_from_slice(&index.to_le_bytes());
         body[8..12].copy_from_slice(&flags.to_le_bytes());
-        let mtu: u32 = if lo { 65536 } else { 1500 };
+        let mtu: u32 = if lo { 65536 } else { crate::net::mtu(index as usize - 2) };
         let oper: u8 = if up { 6 } else { 2 };
         Msg::new(RTM_NEWLINK, NLM_F_MULTI, seq, &body)
             .attr(3, &cstr(&name))
