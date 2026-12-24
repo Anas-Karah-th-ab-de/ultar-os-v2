@@ -1312,6 +1312,7 @@ fn medium_overwrite(path: &str, data: &[u8]) -> Option<bool> {
 fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(), i64> {
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
+    const EROFS: i64 = 30;
     let ok = |stored: bool| if stored { Ok(()) } else { Err(-ENOSPC) };
     if path == "/proc/ultar/verbund" {
         crate::verbund::proc_schreiben(&data);
@@ -1347,6 +1348,9 @@ fn store_file_inner(path: &str, data: Arc<Vec<u8>>, durable: bool) -> Result<(),
     // a stick that was pulled out while a program wrote to it: an error, not a file in memory
     if taken_out(path) {
         return Err(-EIO);
+    }
+    if fs_late::only_read(path) {
+        return Err(-EROFS);
     }
     let Some((i, rel)) = ext4_target(path) else { return ok(tmpfs::store(path, data)) };
     match with_ext4(i, |x| x.write_file(&rel, &data).map(|()| !durable || x.sync())) {
@@ -1459,6 +1463,7 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     const EEXIST: i64 = 17;
     const EIO: i64 = 5;
     const ENOSPC: i64 = 28;
+    const EROFS: i64 = 30;
     let ok = |done: bool| if done { Ok(()) } else { Err(-EEXIST) };
     if crate::devices::sysfs::is_tree(path) {
         return Err(-EEXIST);
@@ -1489,6 +1494,9 @@ pub fn mkdir_res(path: &str) -> Result<(), i64> {
     }
     if taken_out(path) {
         return Err(-EIO);
+    }
+    if fs_late::only_read(path) {
+        return Err(-EROFS);
     }
     if tmpfs::store(&alloc::format!("{path}/"), Arc::new(Vec::new())) {
         Ok(())

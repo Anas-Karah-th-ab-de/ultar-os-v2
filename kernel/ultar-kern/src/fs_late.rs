@@ -147,6 +147,14 @@ pub fn taken_out(path: &str) -> bool {
     path.starts_with("/media/") && LOST.lock().iter().any(|p| path == p || path.strip_prefix(p.as_str()).is_some_and(|r| r.starts_with('/')))
 }
 
+/// Whether `path` lies on a drive below `/media` that is only read (another system's on a built-in disk, NTFS): nothing
+/// is stored there – before 24.12.2026 a program with the right to write got "stored" for a file in memory.
+pub fn only_read(path: &str) -> bool {
+    let below = |p: &str| path.strip_prefix(p).is_some_and(|r| r.starts_with('/'));
+    let written = |m: &Mnt| matches!(m, Mnt::Rw(_) | Mnt::Ext4(_, true) | Mnt::Gone);
+    path.starts_with("/media/") && MOUNTS.lock().iter().any(|(p, m)| below(p) && !written(m))
+}
+
 /// The group of the person's files (`userfiles`, rootfs/etc/ultar/ids.toml): the apps that show them.
 pub const FILES_GROUP: u32 = 836;
 
