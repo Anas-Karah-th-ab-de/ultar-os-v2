@@ -543,6 +543,17 @@ pass their `errno` on yet (the status line carries the step only).
   instance's `renew` mark; also with `restart = "never"`), except the caller's own app (the Store's service ends by
   itself after its own update). Before, it kept the version before until it ended. `tests/service_update.rs`.
 
+### For whom an app runs (`src/owners.rs`, OFFEN-PLAN 1.6 (b), 2026-12-24)
+
+- The launcher notes with every start for whom the app runs: the person in front (`session.state`), or the person whose
+  window it is once one is on the screen (`shell.windows`: only the front person's windows are shown there). The retained topic `launcher.owners`
+  (`Owners { apps: [{app, person}] }`) tells the settings service – no other peer may hear it (busd test
+  `only_the_settings_service_hears_whom_an_app_runs_for`) – so that a background app keeps the values of its own person.
+- **Signing out ends the person's apps.** The contract of `session.state` said so since the start, but nothing did it
+  (found 2026-12-24): windows get `SIGTERM` and the grace of `stop`; a background service goes over to somebody who is
+  still signed in and ends only when nobody is. The shell closes the windows before (`desktop-shell.md`, "Leaving the
+  session"), so nothing unsaved is lost. Tests `tests/owners.rs` (Linux; counter-test red).
+
 ### Light sleep (`src/sleep/`, decision record `architecture/adr-wecken-und-ruhe.md` §5)
 
 The launcher can hold the cell of a program that is not looked at and let it go on when it is needed

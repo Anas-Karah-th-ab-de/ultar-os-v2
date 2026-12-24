@@ -42,7 +42,9 @@ Der Store muss nur diesen Ordner anlegen und die Einstellung setzen – kein Neu
 * Einstellung `appearance.theme_pack` (Kennung; `ultar` = Aussehen des Systems).
 * Der Starter gibt jeder App den Pfad als `ULTAR_THEME_PACK` mit (wie `ULTAR_THEME`); das Toolkit lädt und prüft das
   Paket beim Start der App (`PaintEnv::with_session`). Eine laufende App behält ihr Aussehen bis zum nächsten Start.
-* Die Desktop-Hülle, Systemdialoge und die Bildschirmtastatur folgen der Einstellung sofort.
+* Die Desktop-Hülle, Systemdialoge, die Bildschirmtastatur und (seit 24.12.2026) der Sperrbildschirm folgen der
+  Einstellung sofort (`app/look_follow.rs` `use_pack`; der Sperrbildschirm liest sie wie Schriftgröße und Kontrast,
+  `ultar-lock-core` `prefs.rs`).
 * Im Toolkit holt genau eine Stelle die Palette (`ultar_ui::pack::palette`); Apps nennen weiter nur Rollen.
 
 ### Auswahl
@@ -77,18 +79,19 @@ gültige installierte Paket mit seinem Namen in der Sprache des Geräts (`pack_o
 * Eckenradien, Schriften, Hintergrundbild und Symbole sind nicht im Format.
 * Es gibt keinen Store-Eintrag „Themen“ (Paketart im Katalog, Signatur wie bei Apps, Installation nach
   `/data/ultar/themes`) und keine Vorschau in den Einstellungen.
-* Die Handy-Hülle folgt dem Paket (Farben) sofort, dem Wechsel hell/dunkel nur beim Start; der Sperrbildschirm folgt
-  dem Paket nicht.
+* Die Handy-Hülle folgt dem Paket (Farben) sofort, dem Wechsel hell/dunkel nur beim Start.
 * Ob eine App in ihrer Zelle die Paketdatei lesen darf (`ULTAR_THEME_PACK` zeigt nach `/data/ultar/themes` bzw.
   `/usr/share/ultar/themes`): ungeprüft, nur am Gerät prüfbar.
 
 ## Prüfung
 
 `platform/ultar-ui/tests/pack.rs` (Format, Ablehnung, Lesbarkeit). Am 05.12.2026 nicht neu ausgeführt. Kein Lauf an
-einem Gerät oder Bildschirm.
+einem Gerät oder Bildschirm. `platform/ultar-desktop/tests/look_live.rs`
+`the_lock_screen_shows_the_theme_pack_in_use` (Linux, 24.12.2026: echter Compositor und Bus, der laufende
+Sperrbildschirm wechselt den Grund; Gegenprobe ohne `use_pack` rot).
 
 ## Offen
 
 - siehe OFFEN-PLAN, Abschnitt D „Themenpakete-Rest“ – `mobile_nav`, `density`, weitere Formatteile, Store-Eintrag,
-  Vorschau, Sperrbildschirm (zurückgestellt).
+  Vorschau (zurückgestellt).
 - siehe OFFEN-PLAN 1.2b – Themenpaket am Gerät prüfen.
