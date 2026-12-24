@@ -17,8 +17,12 @@ use ultar_bus::messages::sysdialog::{
     AskPermission, AuthResult, Authenticate, AuthenticateReply, Decision, ANSWER_WITHIN_MS,
     MAX_QUEUED,
 };
+use ultar_bus::messages::volumes_crypt::AskDrivePassword;
 
 mod bt;
+mod drive;
+
+pub use drive::{DriveProblem, DRIVE_SERVICE};
 
 /// Seconds the "keep?" dialog waits (settingsd's `CONFIRM_SECONDS`).
 pub const KEEP_SECONDS: u32 = 15;
@@ -42,6 +46,9 @@ pub enum Question {
     /// Forget what the helper keeps – one entry or all? (`sysdialog.memory_forget`, asked by
     /// Settings, boards HelperMemory and CompactHelperMemory.)
     Forget(AskForget),
+    /// The password of an encrypted drive, or a new one's? (`sysdialog.drive_password`, asked
+    /// by the drive service.)
+    DrivePassword(AskDrivePassword),
     /// Keep the new display settings?
     Keep {
         /// Setting key.
@@ -73,6 +80,8 @@ pub enum Answer {
     Print(bool),
     /// Forget (true) or keep (false).
     Forget(bool),
+    /// What was typed for a drive; `None`: cancelled.
+    DrivePassword(Option<Secret>),
 }
 
 /// Something the dialog service asks of the world.
@@ -117,6 +126,8 @@ pub struct Dialogs {
     pub checking: bool,
     /// Wrong password: shown and retry not before this time.
     pub wrong_until: Option<u64>,
+    /// Why the new password of a drive was not taken, and how often.
+    pub drive_problem: Option<(DriveProblem, u32)>,
 }
 
 fn safe(question: &Question) -> Answer {
@@ -131,6 +142,7 @@ fn safe(question: &Question) -> Answer {
         Question::DocSign(_) => Answer::DocSign(false),
         Question::Print(_) => Answer::Print(false),
         Question::Forget(_) => Answer::Forget(false),
+        Question::DrivePassword(_) => Answer::DrivePassword(None),
     }
 }
 
@@ -239,6 +251,7 @@ impl Dialogs {
         }
         let entry = self.queue.remove(0);
         self.wrong_until = None;
+        self.drive_problem = None;
         self.finish_with(entry.id, answer, &entry.question)
     }
 
@@ -274,6 +287,9 @@ impl Dialogs {
             .any(|e| matches!(e.question, Question::Authenticate(_)))
         {
             self.checking = false;
+        }
+        if !late.is_empty() {
+            self.drive_problem = None;
         }
         late.iter()
             .flat_map(|e| self.finish_with(e.id, safe(&e.question), &e.question))

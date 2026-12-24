@@ -726,6 +726,17 @@ dialog.forget.one.text = «{ $entry }» — يُحذف من هذا الجهاز.
 dialog.forget.all = نسيان كل الملاحظات والمهامّ؟
 dialog.forget.all.text = تُحذف كل ما يعرفه المساعد من هذا الجهاز. لا يمكن التراجع عن ذلك.
 dialog.forget.yes = نسيان
+dialog.drive.open = فتح قفل «{drive}»
+dialog.drive.open.text = هذه الذاكرة مشفّرة، وتُفتح بكلمة مرورها.
+dialog.drive.password = كلمة مرور الذاكرة
+dialog.drive.unlock = فتح القفل
+dialog.drive.new = تعيين كلمة مرور لـ«{drive}»
+dialog.drive.new.text = سيُشفَّر كل ما على الذاكرة. بدون كلمة المرور لا يستطيع أحد قراءته، ولا أنت.
+dialog.drive.new_password = كلمة المرور الجديدة
+dialog.drive.repeat = أعد كتابة كلمة المرور
+dialog.drive.encrypt = تشفير
+dialog.drive.short = {count} أحرف على الأقل
+dialog.drive.different = كلمتا المرور مختلفتان
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = اشرح لي قسم الدليل «{ $section }»

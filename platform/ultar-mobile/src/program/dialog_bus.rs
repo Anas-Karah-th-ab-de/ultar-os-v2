@@ -17,6 +17,7 @@ use ultar_bus::messages::settings::{
 use ultar_bus::messages::sysdialog::{
     AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
+use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DrivePassword};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_dialog_core::{Answer, Question};
 
@@ -162,6 +163,9 @@ fn decode(request: &IncomingRequest) -> Option<Question> {
     } else if let Ok(p) = request.decode::<AskForget>() {
         // only Settings asks this (bus policy); anyone else is refused here as well
         ultar_dialog_core::may_ask_forget(caller).then_some(Question::Forget(p))
+    } else if let Ok(p) = request.decode::<AskDrivePassword>() {
+        // the same for a drive's password: the drive service alone
+        (caller == ultar_dialog_core::DRIVE_SERVICE).then_some(Question::DrivePassword(p))
     } else if let Ok(a) = request.decode::<Authenticate>() {
         Some(Question::Authenticate(
             ultar_dialog_core::authenticate_from(a, caller),
@@ -191,5 +195,6 @@ pub fn reply(call: IncomingRequest, answer: Answer) {
         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
         Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
+        Answer::DrivePassword(password) => call.reply(&DrivePassword { password }),
     };
 }

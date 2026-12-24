@@ -81,11 +81,6 @@ pub struct View {
 }
 
 impl View {
-    /// The block device this one lies on.
-    pub fn disk(&self) -> usize {
-        self.inner
-    }
-
     /// Whether the volume may be written (it lies on a drive that can be pulled).
     pub fn writable(&self) -> bool {
         self.write

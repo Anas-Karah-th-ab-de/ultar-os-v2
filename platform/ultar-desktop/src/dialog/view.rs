@@ -64,7 +64,8 @@ pub fn frame_title(d: &Dialogs, tr: &Translator) -> String {
             Question::Keep { .. }
             | Question::BtPair(_)
             | Question::Handoff(_)
-            | Question::Forget(_),
+            | Question::Forget(_)
+            | Question::DrivePassword(_),
         )
         | None => tr.t("dialog.system").into_owned(),
     }
@@ -391,6 +392,7 @@ pub fn build(
         Question::Forget(a) => forget(&mut view, root, a)?,
         Question::Handoff(p) => super::handoff::handoff(&mut view, root, p, tr)?,
         Question::Authenticate(a) => auth(&mut view, d, a, now_ms, tr)?,
+        Question::DrivePassword(a) => super::drive::ask(&mut view, d, a)?,
         Question::Keep { value, .. } => keep(
             &mut view,
             value,

@@ -195,6 +195,8 @@ pub enum Target {
     PowerCancel,
     /// Lock, dialogs: the password field.
     Password,
+    /// The repetition of a new password (the system dialog for a new encrypted drive).
+    PasswordAgain,
     /// Lock/login: a user card (index into the users).
     User(usize),
     /// Lock: password ↔ PIN.

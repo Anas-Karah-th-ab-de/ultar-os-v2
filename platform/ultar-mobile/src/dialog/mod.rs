@@ -7,6 +7,7 @@
 //! [`build`] makes the tree, [`choose`] says what a tap means for the dialog state (no
 //! drawing, no bus).
 
+pub mod drive;
 pub mod handoff;
 pub mod questions;
 pub mod sheet;
@@ -40,8 +41,10 @@ pub enum DialogClick {
 pub struct DialogBuilt {
     /// Operable nodes and what they mean.
     pub clicks: Vec<(NodeId, DialogClick)>,
-    /// The password field (authentication).
+    /// The password field (authentication, a drive's password).
     pub password: Option<NodeId>,
+    /// The repetition of a new password (a new encrypted drive).
+    pub again: Option<NodeId>,
     /// The node with the focus when the dialog opens (the safe answer, or the field).
     pub focus: Option<NodeId>,
 }
@@ -70,7 +73,7 @@ pub enum Choice {
     /// Run these effects.
     Effects(Vec<DialogEffect>),
     /// Take the password out of the field and check it (or the number typed for a Bluetooth
-    /// device: `Dialogs::passkey_wanted`).
+    /// device: `Dialogs::passkey_wanted`, or a drive's password: `drive_password_wanted`).
     Submit,
 }
 
@@ -94,9 +97,10 @@ pub fn choose(d: &mut Dialogs, click: DialogClick, now_ms: u64) -> Choice {
         (DialogClick::MoreTime, Some(Question::Keep { .. })) => {
             return Choice::Effects(d.more_time(now_ms))
         }
-        (DialogClick::Authenticate, Some(Question::Authenticate(_) | Question::BtPair(_))) => {
-            return Choice::Submit
-        }
+        (
+            DialogClick::Authenticate,
+            Some(Question::Authenticate(_) | Question::BtPair(_) | Question::DrivePassword(_)),
+        ) => return Choice::Submit,
         _ => return Choice::Effects(Vec::new()),
     };
     Choice::Effects(d.answer(answer))
@@ -129,6 +133,7 @@ pub fn build(ui: &mut Ui, d: &Dialogs, now_ms: u64) -> Result<Option<DialogBuilt
         Question::DocSign(a) => questions::doc_sign(&mut b, a)?,
         Question::Print(a) => questions::print(&mut b, a)?,
         Question::Forget(a) => questions::forget(&mut b, a)?,
+        Question::DrivePassword(a) => drive::ask(&mut b, d, a)?,
         Question::Authenticate(a) => questions::auth(&mut b, body, d, a, now_ms)?,
         Question::Keep { value, .. } => {
             let remaining = entry.deadline_ms.saturating_sub(now_ms);

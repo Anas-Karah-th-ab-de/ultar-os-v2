@@ -722,6 +722,17 @@ dialog.forget.one.text = „{ $entry }“ wird von diesem Gerät gelöscht. Das 
 dialog.forget.all = Alle Notizen und Aufgaben vergessen?
 dialog.forget.all.text = Alles, was der Assistent weiß, wird von diesem Gerät gelöscht. Das lässt sich nicht rückgängig machen.
 dialog.forget.yes = Vergessen
+dialog.drive.open = „{drive}“ entsperren
+dialog.drive.open.text = Dieses Laufwerk ist verschlüsselt. Sein Kennwort öffnet es.
+dialog.drive.password = Kennwort des Laufwerks
+dialog.drive.unlock = Entsperren
+dialog.drive.new = Kennwort für „{drive}“ festlegen
+dialog.drive.new.text = Alles auf dem Laufwerk wird verschlüsselt. Ohne das Kennwort kann es niemand lesen, auch du nicht.
+dialog.drive.new_password = Neues Kennwort
+dialog.drive.repeat = Kennwort wiederholen
+dialog.drive.encrypt = Verschlüsseln
+dialog.drive.short = Mindestens {count} Zeichen
+dialog.drive.different = Die beiden Kennwörter sind verschieden
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Erkläre mir den Handbuch-Abschnitt „{ $section }“

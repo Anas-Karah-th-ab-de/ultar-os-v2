@@ -1,6 +1,7 @@
 //! Contract of the removable-drive service: mounted drives of the person in front, ejecting
 //! them and mounting an ejected one again.
 
+use super::volumes_crypt::Encrypted;
 use crate::message::{Call, Message, Topic};
 use serde::{Deserialize, Serialize};
 
@@ -115,6 +116,8 @@ pub struct VolumesState {
     pub ejected: Vec<Ejected>,
     /// Drives being formatted for the person in front, with how far it is.
     pub formatting: Vec<Formatting>,
+    /// The encrypted drives and partitions that are put in, open or closed ([`Encrypted`]).
+    pub encrypted: Vec<Encrypted>,
 }
 
 /// `volumes.eject` – unmount a drive so it can be pulled out.
@@ -162,6 +165,8 @@ pub enum MountOutcome {
     Unknown,
     /// The kernel refused.
     Failed,
+    /// It is encrypted: the person is being asked for its password.
+    Asked,
 }
 
 /// Answer to [`Mount`].
@@ -185,12 +190,16 @@ pub struct Format {
     pub wipe: bool,
     /// The new file system.
     pub fs: FileSystem,
+    /// The drive gets a password: the service asks for it in the system dialog before anything
+    /// is erased, and everything on the drive is encrypted from then on. (Version 3)
+    pub encrypt: bool,
 }
 
 /// How a [`Format`] request was taken.
 #[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum FormatOutcome {
-    /// Started; a notification says when it is done (the drive is mounted again then).
+    /// Started (with [`Format::encrypt`]: the person is being asked for the password first); a
+    /// notification says when it is done (the drive is mounted again then).
     Started,
     /// No such mounted drive of the person in front.
     Unknown,
@@ -245,16 +254,21 @@ macro_rules! version_one {
 }
 // Version 2 since `Mounted::internal` (03.12.2026), version 3 since `kind`, `label`,
 // `size_bytes` and `plugged` (04.12.2026), `VolumesState` version 4 since `ejected`
-// (10.12.2026), version 5 since `formatting` (21.12.2026); `Format` version 2 since `fs`
-// (21.12.2026): the layout on the wire changed, so a program built before that refuses the
-// message instead of misreading it (message.rs).
+// (10.12.2026), version 5 since `formatting` (21.12.2026), version 6 since `encrypted`
+// (24.12.2026); `Format` version 2 since `fs` (21.12.2026), version 3 since `encrypt`,
+// `MountReply` version 2 since `MountOutcome::Asked` (24.12.2026): the layout on the wire
+// changed, so a program built before that refuses the message instead of misreading it
+// (message.rs).
 impl Message for Mounted {
     const VERSION: u16 = 3;
 }
 impl Message for VolumesState {
-    const VERSION: u16 = 5;
+    const VERSION: u16 = 6;
 }
 impl Message for Format {
+    const VERSION: u16 = 3;
+}
+impl Message for MountReply {
     const VERSION: u16 = 2;
 }
 version_one!(
@@ -262,7 +276,6 @@ version_one!(
     Eject,
     EjectReply,
     Mount,
-    MountReply,
     Usage,
     Space,
     UsageReply,

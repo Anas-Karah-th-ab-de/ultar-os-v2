@@ -722,6 +722,17 @@ dialog.forget.one.text = "{ $entry }" is deleted from this device. This cannot b
 dialog.forget.all = Forget all notes and tasks?
 dialog.forget.all.text = Everything the assistant knows is deleted from this device. This cannot be undone.
 dialog.forget.yes = Forget
+dialog.drive.open = Unlock “{drive}”
+dialog.drive.open.text = This drive is encrypted. Its password opens it.
+dialog.drive.password = Password of the drive
+dialog.drive.unlock = Unlock
+dialog.drive.new = Set a password for “{drive}”
+dialog.drive.new.text = Everything on the drive will be encrypted. Without the password nobody can read it, not even you.
+dialog.drive.new_password = New password
+dialog.drive.repeat = Repeat the password
+dialog.drive.encrypt = Encrypt
+dialog.drive.short = At least {count} characters
+dialog.drive.different = The two passwords are different
 
 # The handbook asks about a section (shell.ask_about, board ManualReader)
 desk.helper.ask_about = Explain the handbook section "{ $section }" to me

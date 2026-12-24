@@ -26,6 +26,7 @@ use ultar_bus::messages::settings::{Changed, PendingConfirmation, PendingResolve
 use ultar_bus::messages::sysdialog::{
     AskPermission, Authenticate, Decision, PermissionReply, SERVICE,
 };
+use ultar_bus::messages::volumes_crypt::{AskDrivePassword, DrivePassword};
 use ultar_bus::{Client, ClientOptions, IncomingRequest, ServiceEndpoint, TypedSubscription};
 use ultar_surface::client::WindowConfig;
 use ultar_surface::proto::{Role, SurfaceId};
@@ -181,6 +182,9 @@ impl DialogApp {
                 self.ask(Question::Print(p), Some(request));
             } else if let Ok(p) = request.decode::<AskForget>() {
                 self.ask_forget(p, request, &caller);
+            } else if let Ok(p) = request.decode::<AskDrivePassword>() {
+                let own = caller == ultar_dialog_core::DRIVE_SERVICE;
+                self.ask_if(own, Question::DrivePassword(p), request);
             } else if let Ok(a) = request.decode::<Authenticate>() {
                 self.refresh_admin();
                 let a = ultar_dialog_core::authenticate_from(a, &caller);
@@ -217,8 +221,14 @@ impl DialogApp {
     /// `sysdialog.memory_forget`: only Settings asks this (bus policy); anyone else is refused
     /// here as well.
     fn ask_forget(&mut self, p: AskForget, request: IncomingRequest, caller: &str) {
-        if ultar_dialog_core::may_ask_forget(caller) {
-            self.ask(Question::Forget(p), Some(request));
+        let may = ultar_dialog_core::may_ask_forget(caller);
+        self.ask_if(may, Question::Forget(p), request);
+    }
+
+    /// Asks when the caller `may`; refuses it otherwise (the bus policy does so before).
+    fn ask_if(&mut self, may: bool, question: Question, request: IncomingRequest) {
+        if may {
+            self.ask(question, Some(request));
         } else {
             let _ = request.fail(ultar_bus::ErrorCode::PermissionDenied);
         }
@@ -259,6 +269,7 @@ impl DialogApp {
                         Answer::DocSign(accept) => call.reply(&DocSignReply { accept }),
                         Answer::Print(accept) => call.reply(&PrintAnswer { accept }),
                         Answer::Forget(forget) => call.reply(&ForgetReply { forget }),
+                        Answer::DrivePassword(password) => call.reply(&DrivePassword { password }),
                     };
                 }
             }
@@ -311,12 +322,19 @@ impl DialogApp {
         let now = self.clock.now_ms();
         let yes = accept(self.dialogs.current().map(|e| &e.question));
         let typing = self.dialogs.passkey_wanted();
+        let drive = self.dialogs.drive_password_wanted().is_some();
         match (target, kind) {
             (Some(Target::Confirm), ActionKind::Activated)
             | (Some(Target::Password), ActionKind::Submitted)
                 if typing =>
             {
                 self.submit_passkey(id)
+            }
+            (Some(Target::Confirm), ActionKind::Activated)
+            | (Some(Target::Password | Target::PasswordAgain), ActionKind::Submitted)
+                if drive =>
+            {
+                self.submit_drive_password(id)
             }
             (Some(Target::AllowOnce), ActionKind::Activated) => self.dialogs.answer(yes),
             (Some(Target::AllowAlways), ActionKind::Activated) => self
@@ -347,6 +365,21 @@ impl DialogApp {
         self.dialogs.submit_passkey(&text).unwrap_or_default()
     }
 
+    /// Takes what was typed for a drive out of the fields (wiped).
+    fn submit_drive_password(&mut self, id: SurfaceId) -> Vec<DialogEffect> {
+        let Some(view) = self.host.view_mut(id) else {
+            return Vec::new();
+        };
+        let mut take = |target: Target| {
+            let field = view.node(&target);
+            let text = field.and_then(|f| view.ui.text(f).map(str::to_owned));
+            field.map(|f| view.ui.set_text(f, ""));
+            Secret::new(text.unwrap_or_default())
+        };
+        let (first, second) = (take(Target::Password), take(Target::PasswordAgain));
+        self.dialogs.submit_drive_password(first, &second)
+    }
+
     /// Takes the password out of the field (wiped) for `auth.verify`.
     fn submit(&mut self, id: SurfaceId, now: u64) -> Vec<DialogEffect> {
         let Some(view) = self.host.view_mut(id) else {
@@ -375,6 +408,7 @@ impl DialogApp {
                 .dialogs
                 .wrong_until
                 .map_or(0, |t| t.saturating_sub(now).div_ceil(1000) + 1);
+            let wrong = wrong + u64::from(self.dialogs.drive_problem.map_or(0, |p| p.1));
             (e.id, remaining, self.dialogs.checking, wrong)
         });
         if signature.is_some() && signature == self.shown_as {
