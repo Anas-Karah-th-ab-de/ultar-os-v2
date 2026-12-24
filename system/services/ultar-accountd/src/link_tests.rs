@@ -163,6 +163,9 @@ impl Server for Fake {
         w.removed.push(device.to_owned());
         Ok(())
     }
+    fn end_session(&self, _: &str, token: &str) {
+        self.0.borrow_mut().tokens.remove(token);
+    }
     fn features(&self, _: &str, token: &str) -> Result<Vec<(String, u64)>, LinkError> {
         self.user_of(token)?;
         Ok(self.0.borrow().features.clone())
@@ -299,8 +302,12 @@ fn creating_an_account_signs_in_registers_the_device_and_hands_the_relay_its_tok
     let st = again.state(now);
     assert_eq!((st.phase, st.user.as_str()), (Phase::SignedIn, "anas"));
     // signing out forgets the token and the relay's token
+    let valid = || t.fake.0.borrow().tokens.len();
+    let before = valid();
     let st = again.call(LinkCall::SignOut, now).outcome.unwrap();
     assert_eq!((st.phase, st.user.as_str()), (Phase::SignedOut, ""));
+    // …and the server takes it no longer either: a copy of it is worth nothing
+    assert_eq!(valid(), before - 1);
     assert!(!t.relay().exists());
     assert_eq!(t.link().state(now).phase, Phase::SignedOut);
 }
