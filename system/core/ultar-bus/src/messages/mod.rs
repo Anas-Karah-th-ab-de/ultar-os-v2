@@ -128,6 +128,9 @@
 //! | `agent.undo` | call | – | local helper: take back the changes of one request (the shell and Settings only, see [`agent_undo`]) |
 //! | `agent.memory` / `memory_forget` / `memory_edit` | calls | – | local helper: the person reads, changes and removes the notes and tasks it keeps (Settings only, see [`agent_memory`]) |
 //! | `agent.flows` / `flow_put` / `flow_switch` / `flow_delete` | calls | – | local helper: the person's routines – list, keep (agreed to in the system dialog), on/off, delete (Settings only, see [`agent_flows`]) |
+//! | `net.join_sign_in` / `set_wired_sign_in` | calls | – | network service: networks that ask for a sign-in (802.1X, see [`net::SignIn`]) |
+//! | `net.wired_sign_in` | topic | yes | network service: the sign-in at a cable |
+//! | `eap.begin` / `packet` / `end` | calls | – | sign-in service (`ultar-eapd`, the network service only, see [`eap`]) |
 //! | `folders.watch` / `unwatch` | calls | – | folder watch (`ultar-folderwatch`): watch a folder the person chose (Settings only, see [`folder_watch`]) |
 //! | `folders.added` | topic | no | folder watch: something new in a watched folder – its id only (the helper only) |
 //! | `voice.state` | topic | yes | voice control service (`ultar-voiced`, see [`voice`]) |
@@ -168,6 +171,7 @@ pub mod devices;
 pub mod display_service;
 pub mod doc_actions;
 pub mod docsign;
+pub mod eap;
 pub mod filepick;
 pub mod firewall;
 pub mod folder_watch;
@@ -251,6 +255,12 @@ mod tests {
         check_call::<super::agent_flows::FlowPut>();
         check_call::<super::agent_flows::FlowSwitch>();
         check_call::<super::agent_flows::FlowDelete>();
+        check_call::<super::net::JoinSignIn>();
+        check_call::<super::net::SetWiredSignIn>();
+        check_topic::<super::net::WiredSignIn>();
+        check_call::<super::eap::Begin>();
+        check_call::<super::eap::Packet>();
+        check_call::<super::eap::End>();
         check_call::<super::folder_watch::Watch>();
         check_call::<super::folder_watch::Unwatch>();
         check_topic::<super::folder_watch::FolderAdded>();

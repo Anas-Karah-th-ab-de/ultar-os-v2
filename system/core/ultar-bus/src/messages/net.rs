@@ -321,6 +321,10 @@ pub use more::*;
 mod ipv6;
 pub use ipv6::*;
 
+#[path = "net_signin.rs"]
+mod signin;
+pub use signin::*;
+
 #[cfg(test)]
 mod tests {
     use super::*;

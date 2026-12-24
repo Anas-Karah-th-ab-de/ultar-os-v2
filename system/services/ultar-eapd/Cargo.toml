@@ -1,0 +1,23 @@
+[package]
+name = "ultar-eapd"
+version = "0.9.10"
+edition = "2021"
+license = "Proprietary"
+authors = ["KM Code Craft <https://code-craft.tech>"]
+description = "Sign-in service of Ultar OS for networks with 802.1X: EAP and TLS towards a server nobody has checked yet, in a process without rights and without a network (system services, area 4)"
+
+[lib]
+name = "ultar_eapd"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ultar-eapd"
+path = "src/bin/ultar-eapd.rs"
+
+[dependencies]
+ultar-bus = { path = "../../core/ultar-bus" }
+ultar-eap = { path = "../../core/ultar-eap" }
+ultar-service = { path = "../../core/ultar-service" }
+ultar-svckit = { path = "../../core/ultar-svckit" }
+getrandom = "0.2"
+zeroize = "1"
