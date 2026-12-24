@@ -66,7 +66,7 @@ pub fn found(answer: &Answer, local: impl Fn(IpAddr) -> bool) -> Option<Found> {
         .filter(|t| !t.trim().is_empty())
         .unwrap_or(instance);
     Some(Found {
-        name: crate::service::shown(name, MAX_NAME),
+        name: crate::describe::shown(name, MAX_NAME),
         address: target.uri(),
     })
 }

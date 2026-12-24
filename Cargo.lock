@@ -10381,7 +10381,10 @@ name = "ultar-print"
 version = "0.9.10"
 dependencies = [
  "mdns-sd",
+ "rustls",
+ "rustls-graviola",
  "serde",
+ "sha2 0.11.1",
  "ultar-bus",
  "ultar-service",
  "ultar-svckit",

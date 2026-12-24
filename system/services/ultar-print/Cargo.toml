@@ -21,6 +21,10 @@ ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
 # Finding printers in the home network (mDNS/DNS-SD, only asking, never announcing; MIT OR Apache-2.0, github.com/keepsimple1/mdns-sd)
 mdns-sd = { version = "=0.23.0", default-features = false }
+# IPPS (tls.rs): pure Rust as in the updater (system/core/ultar-update), no C code
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12"] }
+rustls-graviola = "0.4"
+sha2 = "0.11"
 
 [dev-dependencies]
 ultar-svckit = { path = "../../core/ultar-svckit", features = ["testkit"] }
