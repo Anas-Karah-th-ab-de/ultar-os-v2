@@ -487,7 +487,9 @@ impl CellPlan {
                 "--publish" | "--app" => plan.own.set(option, path()?)?,
                 "--groups" => plan.groups.push(value.parse::<u32>().ok()?),
                 "--dev" => plan.dev = DevMode::from_word(value)?,
-                "--tmp" | "--drop" | "--nproc" | "--syscalls" => plan.limits.set(option, value)?,
+                "--tmp" | "--drop" | "--nproc" | "--syscalls" | "--more" => {
+                    plan.limits.set(option, value)?;
+                }
                 o if ForeignBinds::OPTIONS.contains(&o) => plan.foreign.set(option, path()?)?,
                 _ => return None,
             }
