@@ -173,6 +173,11 @@ static void locked(int tun) {
     int r = begin("203.0.113.9", 443, &early);
     CHECK(r == EINPROGRESS, "before the lock: an attempt over the card (%s)", err(r));
     CHECK(!lock("dns"), "lock while the server is looked for");
+    // its SYN goes out again after 0.4 s, without any call of the program
+    long before = held();
+    usleep(900000);
+    CHECK(before >= 0 && held() > before, "the attempt from before the lock is held back (%ld, %ld)", before, held());
+    close(early);
     r = begin("203.0.113.9", 443, NULL);
     CHECK(r == ENETUNREACH, "nothing else leaves (%s)", err(r));
     r = send_to("10.0.2.3", 53);
@@ -196,11 +201,14 @@ static void locked(int tun) {
     char b[20] = "";
     CHECK(connect(c, (void *)&lan, sizeof lan) == 0 && read(c, b, sizeof b - 1) > 0 && strstr(b, "LAN-OK"), "the own network stays reachable");
     close(c);
-    // (the attempt repeats itself after 0.4, 0.8, 1.6 … s)
-    long before = held();
-    for (int i = 0; i < 160 && held() == before; i++) usleep(100000);
-    CHECK(held() > before && before >= 0, "the attempt from before the lock is held back (%ld, %ld)", before, held());
-    close(early);
+    // a connection keeps the card of its address: it would go around the tunnel
+    c = socket(AF_INET, SOCK_STREAM | SOCK_NONBLOCK, 0);
+    struct sockaddr_in card = in4("10.0.2.15", 0), far = in4(FAR, 443);
+    before = held();
+    r = bind(c, (void *)&card, sizeof card) == 0 ? 0 : errno;
+    if (r == 0) connect(c, (void *)&far, sizeof far);
+    CHECK(r == 0 && held() > before && next(tun, p, FAR, 200) == 0, "one bound to the card's address is held back (%ld, %ld)", before, held());
+    close(c);
 }
 
 static void broken(void) {
