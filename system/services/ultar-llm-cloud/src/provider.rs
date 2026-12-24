@@ -335,7 +335,8 @@ mod tests {
 
     #[test]
     fn the_tokens_are_those_the_provider_states() {
-        let claude = json!({"usage":{"input_tokens":7,"cache_read_input_tokens":3,"output_tokens":5}});
+        let claude = json!({"usage":
+            {"input_tokens":7,"cache_read_input_tokens":3,"output_tokens":5}});
         let of = |reply: &Value| tokens_of(reply, &CLAUDE_INPUT, "output_tokens");
         let want = |input, output| Tokens { input, output };
         assert_eq!(of(&claude), want(10, 5));

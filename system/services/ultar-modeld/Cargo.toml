@@ -18,7 +18,7 @@ path = "src/bin/ultar-modeld.rs"
 ultar-bus = { path = "../../core/ultar-bus" }
 ultar-service = { path = "../../core/ultar-service" }
 ultar-svckit = { path = "../../core/ultar-svckit" }
-ultar-modelpack = { path = "../../core/ultar-modelpack" }
+ultar-modelpack = { path = "../../core/ultar-modelpack", features = ["net"] }
 ultar-hal-system = { path = "../../hal/ultar-hal-system" }
 rustix = { version = "1", features = ["fs"] }
 

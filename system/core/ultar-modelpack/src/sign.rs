@@ -61,13 +61,20 @@ pub fn load(path: &Path, trusted: &Path) -> Result<(Manifest, String), Error> {
     }
     let mut sig_path = path.as_os_str().to_owned();
     sig_path.push(".sig");
-    let mut blob = String::new();
+    let mut blob = Vec::new();
     std::fs::File::open(Path::new(&sig_path))
         .map_err(|_| Error::BadSignature)?
         .take(4096)
-        .read_to_string(&mut blob)
+        .read_to_end(&mut blob)
         .map_err(|_| Error::BadSignature)?;
-    let signer = verify(&body, &blob, trusted)?;
-    let text = std::str::from_utf8(&body).map_err(|_| Error::BadManifest("not UTF-8".into()))?;
+    check(&body, &blob, trusted)
+}
+
+/// The manifest of `body` when `blob` is a signature of a trusted key over exactly these bytes,
+/// and that key's id. Nothing of the body is read before the signature holds.
+pub fn check(body: &[u8], blob: &[u8], trusted: &Path) -> Result<(Manifest, String), Error> {
+    let blob = std::str::from_utf8(blob).map_err(|_| Error::BadSignature)?;
+    let signer = verify(body, blob, trusted)?;
+    let text = std::str::from_utf8(body).map_err(|_| Error::BadManifest("not UTF-8".into()))?;
     Ok((Manifest::parse(text)?, signer))
 }

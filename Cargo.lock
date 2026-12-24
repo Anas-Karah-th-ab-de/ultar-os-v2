@@ -9977,6 +9977,7 @@ dependencies = [
  "tempfile",
  "toml 0.8.23",
  "ultar-catalog",
+ "ureq 2.12.1",
 ]
 
 [[package]]

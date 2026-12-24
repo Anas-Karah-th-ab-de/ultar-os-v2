@@ -27,6 +27,8 @@
 
 pub mod choose;
 pub mod manifest;
+#[cfg(feature = "net")]
+pub mod net;
 pub mod selection;
 pub mod sign;
 pub mod source;
