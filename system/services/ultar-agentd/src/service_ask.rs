@@ -1,10 +1,11 @@
 //! Taking a request of the person: what its worker gets, and what is kept while it answers.
 
 use super::{AgentService, Asking};
+use crate::bus_thinker::BusThinker;
 use crate::offer::{self, Here};
 use crate::origin::Origin;
 use crate::session_screen;
-use crate::toolbox::{BusThinker, BusTools};
+use crate::toolbox::BusTools;
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use ultar_bus::messages::agent::{Ask, AskMode, Brain, Card, CardState};

@@ -3,3 +3,4 @@ voice.say.not_standard_user = Du bist nicht der Standardnutzer.
 voice.say.confirm_owner = Wenn sich deine Stimme verändert hat, bestätige mit Fingerabdruck oder Gesicht.
 voice.say.not_understood = Das habe ich nicht verstanden.
 voice.say.helper_failed = Der Helfer antwortet gerade nicht.
+voice.say.still_thinking = Einen Moment, ich denke noch nach.

@@ -8,9 +8,12 @@ use ultar_modelpack::{Device, Gpu};
 /// starts only where it lies, `ultar-llm/src/gpubuild.rs`).
 pub const VULKAN_LOADER: &str = "/pkg/grafik-laufzeit/lib/libvulkan.so.1";
 
-/// Free bytes for an unprivileged writer below `dir` (0 when it cannot be read).
+/// Free bytes for an unprivileged writer below `dir`, which may not be there yet: the closest
+/// folder above it that is there says how much the drive has left (0 when it cannot be read).
 pub fn free_bytes(dir: &Path) -> u64 {
-    rustix::fs::statvfs(dir).map_or(0, |s| s.f_bavail.saturating_mul(s.f_frsize))
+    let there = dir.ancestors().find(|d| d.is_dir());
+    let stat = there.and_then(|d| rustix::fs::statvfs(d).ok());
+    stat.map_or(0, |s| s.f_bavail.saturating_mul(s.f_frsize))
 }
 
 /// The device as it is now; `data` is the folder the packs go to.
@@ -36,6 +39,13 @@ mod tests {
     fn free_space_of_a_real_folder_is_known() {
         let dir = tempfile::tempdir().unwrap();
         assert!(free_bytes(dir.path()) > 0);
-        assert_eq!(free_bytes(Path::new("/no/such/folder")), 0);
+        assert_eq!(free_bytes(Path::new("")), 0);
+    }
+
+    /// Without the folder of the packs every pack was said not to fit (found in wave 3).
+    #[test]
+    fn a_folder_that_is_not_there_yet_has_the_space_of_its_drive() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(free_bytes(&dir.path().join("data/ultar/models")) > 0);
     }
 }

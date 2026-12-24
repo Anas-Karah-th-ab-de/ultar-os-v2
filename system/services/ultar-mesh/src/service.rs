@@ -53,7 +53,7 @@ pub struct MeshService {
     pub(crate) runtime: Runtime,
     /// Calls waiting for another device: `mesh.think` and `mesh.peer_list`.
     pub(crate) waiting: crate::lending::Waiting,
-    pub(crate) acting: BTreeMap<u64, (IncomingRequest, Instant)>,
+    pub(crate) acting: BTreeMap<u64, crate::lending::Awaited>,
     inbox: Option<mpsc::Receiver<NetEvent>>,
     events: mpsc::Sender<NetEvent>,
     keys: Keys,

@@ -13,8 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use ultar_bus::messages::init::{Switch, ERROR_UNKNOWN_SERVICE};
 use ultar_bus::messages::llm::{
-    AnswersCancelled, CancelAnswers, Complete, CompleteStream, Completion, LlmState, ModelClass,
-    Piece, See, Trouble, MAX_PIECE, MAX_PROMPT, PIECE_EVERY_MS, SERVICE,
+    think_time, AnswersCancelled, CancelAnswers, Complete, CompleteStream, Completion, LlmState,
+    ModelClass, Piece, See, Trouble, MAX_PIECE, MAX_PROMPT, PIECE_EVERY_MS, SERVICE,
 };
 use ultar_bus::messages::settings::{Changed, Get, SettingValue};
 use ultar_bus::Topic;
@@ -25,16 +25,6 @@ use ultar_svckit::{Bus, Service};
 pub const TICK: Duration = Duration::from_secs(10);
 /// How long after switching the model service on its first answer is waited for.
 const UP_TIME: Duration = Duration::from_secs(10);
-/// How long the model may take for one short answer, once it is loaded (loading:
-/// `ultar_bus::messages::llm::LOAD_TIME`).
-pub const THINK_TIME: Duration = Duration::from_secs(110);
-
-/// How long the model may take for an answer of `max_tokens`: [`THINK_TIME`], longer for a long
-/// answer (a source file in the workshop) at a tenth of a second per token (the device makes
-/// 14–17 tokens/s with the 35B model).
-pub fn think_time(max_tokens: u32) -> Duration {
-    THINK_TIME.max(Duration::from_millis(u64::from(max_tokens) * 100))
-}
 
 /// The setting the model service follows: the person switched the assistant on.
 pub const ENABLED_KEY: &str = "assistant.enabled";

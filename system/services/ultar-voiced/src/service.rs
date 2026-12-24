@@ -254,6 +254,7 @@ impl VoiceService {
                 client,
                 stt: stt.as_ref(),
                 tts: tts.as_ref(),
+                patience: job::PATIENCE,
             };
             let answering = || {
                 let _ = poster.post(Box::new(|service: &mut Self, bus: &Bus<'_, Self>| {

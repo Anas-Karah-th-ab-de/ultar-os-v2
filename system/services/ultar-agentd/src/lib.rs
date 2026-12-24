@@ -29,6 +29,7 @@
 pub mod activity;
 pub mod audit;
 pub mod brain;
+pub mod bus_thinker;
 pub mod calc;
 pub mod flows;
 pub mod grant;
