@@ -403,6 +403,7 @@ impl Supervisor {
             PipeNews::Lines(lines) => {
                 for line in lines {
                     self.forwarder.push(name, stream, &line);
+                    run.last_line = Some(line);
                 }
             }
             PipeNews::Closed => {

@@ -37,9 +37,8 @@ fn exit_word(exit: Exit) -> String {
 }
 
 impl Supervisor {
-    /// Reads what the pipes of `run` still hold, without waiting; the last line of it.
-    fn drain(&mut self, name: &str, run: &mut Run) -> Option<String> {
-        let mut last = None;
+    /// Reads what the pipes of `run` still hold, without waiting.
+    fn drain(&mut self, name: &str, run: &mut Run) {
         for _ in 0..DRAIN_READS {
             let fds: Vec<_> = run
                 .outputs
@@ -47,20 +46,20 @@ impl Supervisor {
                 .map(|pipe| pipe.reader().as_fd())
                 .collect();
             let Ok(ready) = ultar_sys::poll_readable(&fds, Some(Duration::ZERO)) else {
-                return last;
+                return;
             };
             let Some(index) = ready.iter().position(|readable| *readable) else {
-                return last;
+                return;
             };
             let Some(pipe) = run.outputs.get_mut(index) else {
-                return last;
+                return;
             };
             let stream = pipe.stream;
             match pipe.read() {
                 PipeNews::Lines(lines) => {
                     for line in lines {
                         self.forwarder.push(name, stream, &line);
-                        last = Some(line);
+                        run.last_line = Some(line);
                     }
                 }
                 _ => {
@@ -68,7 +67,6 @@ impl Supervisor {
                 }
             }
         }
-        last
     }
 
     /// A process ended (from `waitpid`). Processes that are not a
@@ -85,7 +83,7 @@ impl Supervisor {
         let Some(mut run) = self.units.get_mut(&name).and_then(|unit| unit.run.take()) else {
             return;
         };
-        let last = self.drain(&name, &mut run);
+        self.drain(&name, &mut run);
         // Whatever the service left behind in its group or session ends too.
         signal_leftovers(pid, Signal::SIGKILL);
         if let Some(group) = &run.group {
@@ -110,7 +108,7 @@ impl Supervisor {
             ran.as_millis()
         ));
         // why a step failed: its journal lies on the device, this line is on every console log
-        if let (false, true, Some(last)) = (exit == Exit::Code(0), !step.is_empty(), last) {
+        if let (true, false, Some(last)) = (exit != Exit::Code(0), step.is_empty(), run.last_line) {
             self.note(&format!("output {name}: {last}"));
         }
         self.decide(&name, exit, ran, now);
