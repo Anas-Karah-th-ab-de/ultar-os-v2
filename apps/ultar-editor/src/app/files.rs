@@ -3,11 +3,15 @@
 //! ([`Doc::changed_outside`]); then it asks instead of overwriting silently.
 
 use super::*;
+use ultar_pick::Next;
 
 impl Editor {
     /// Ctrl+O: unsaved changes are asked about first (as for a new document); otherwise
     /// the window asks the person for a file.
     pub(super) fn ask_open(&mut self) -> Result<(), UiError> {
+        if self.flow.saves.covers(self.doc.revision(), Then::Open) {
+            return Ok(());
+        }
         if self.doc.dirty() {
             self.ask = Some(Ask::Unsaved(Then::Open));
             return self.rebuild();
@@ -17,7 +21,7 @@ impl Editor {
     }
 
     /// Goes on with what the person asked for once the document is saved.
-    fn go_on(&mut self, then: Then) -> Result<(), UiError> {
+    pub(super) fn go_on(&mut self, then: Then) -> Result<(), UiError> {
         match then {
             Then::Stay => {}
             Then::Close => self.out.push(Out::Close),
@@ -47,6 +51,7 @@ impl Editor {
     ) -> Result<(), UiError> {
         match Doc::open_from(file, name) {
             Ok(doc) => {
+                self.flow.saves.forget();
                 self.recovery.clear();
                 self.doc = doc;
                 self.view.first = 0;
@@ -65,28 +70,26 @@ impl Editor {
         file: impl Into<ultar_pick::Kept>,
         name: &str,
     ) -> Result<(), UiError> {
-        let then = self.pick_then.take();
-        match self.doc.save_into(file, name) {
-            Ok(()) => {
-                self.message = Some(Label::key_with("editor.saved", &[("name", name)]));
-                let title = self.title();
-                self.out.push(Out::Title(title));
-                self.rebuild()?;
-                // a copy saved after the question about a change from outside
-                return then.map_or(Ok(()), |then| self.go_on(then));
-            }
-            Err(e) => self.message = Some(self.reason("editor.save_failed", name, e)),
-        }
-        self.rebuild()
+        // `then`: a copy saved after the question about a change from outside
+        let then = self.flow.pick_then.take().unwrap_or(Then::Stay);
+        let next = Next {
+            kept: file.into(),
+            name: name.to_owned(),
+            then,
+        };
+        self.save_new(next)
     }
 
     /// The picker handed nothing over though it was asked (no bus, no right).
     pub fn pick_failed(&mut self) -> Result<(), UiError> {
-        self.pick_then = None;
+        self.flow.pick_then = None;
         self.open_failed(DocError::Denied)
     }
 
     pub(super) fn new_doc(&mut self) -> Result<(), UiError> {
+        if self.flow.saves.covers(self.doc.revision(), Then::New) {
+            return Ok(());
+        }
         if self.doc.dirty() {
             self.ask = Some(Ask::Unsaved(Then::New));
             return self.rebuild();
@@ -95,6 +98,7 @@ impl Editor {
     }
 
     pub(super) fn reset_doc(&mut self) -> Result<(), UiError> {
+        self.flow.saves.forget();
         self.recovery.clear();
         self.doc = Doc::new();
         self.view.first = 0;
@@ -105,6 +109,9 @@ impl Editor {
     }
 
     pub(super) fn save(&mut self, then: Then) -> Result<(), UiError> {
+        if self.flow.saves.again(self.doc.revision(), then) {
+            return Ok(());
+        }
         if !self.doc.has_place() {
             self.ask = Some(Ask::Name(then));
             return self.rebuild();
@@ -119,6 +126,9 @@ impl Editor {
     /// Saves into the document's file as it is now ("Overwrite" after the question about a
     /// change from outside).
     pub(super) fn save_over(&mut self, then: Then) -> Result<(), UiError> {
+        if self.doc.path.is_none() {
+            return self.save_kept(then);
+        }
         let name = self.doc.name().unwrap_or_default();
         match self.doc.save() {
             Ok(()) => {
@@ -141,7 +151,7 @@ impl Editor {
     pub(super) fn save_copy(&mut self, then: Then) -> Result<(), UiError> {
         let name = self.doc.name().unwrap_or_default();
         if self.doc.path.is_none() {
-            self.pick_then = Some(then);
+            self.flow.pick_then = Some(then);
             let suggested = ultar_office::stamp::copy_name(&name, 2);
             self.out.push(Out::PickSave(suggested));
             return Ok(());

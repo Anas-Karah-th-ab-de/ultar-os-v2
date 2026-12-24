@@ -1,6 +1,6 @@
 # The picker of files and folders (stage D1 of `docs/DATEIEN-EXPLORER-PLAN.md`)
 
-Status: 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
+Status: 2026-12-24 (saving on a thread of its own, 9.15, branch `offen/w3-datei`, Linux) · 2026-12-24 (6.1a: the kernel, QEMU; branch `offen/w3-verbund`) · 2026-12-23 (trusted frame 9.2b, `launcher.pick_place`, read-only hand-over, "Open" in `doc`, branch `offen/prod-datei`; "Replace?" 9.2e, branch `offen/prod-apps`; evidence in Verification) · 2026-12-21 (FN-9, branch `offen/fn9-dateien` from `main` 93c369e, Linux tests) · 2026-12-10 · checked against `main` 66d11fd0 · Evidence: device (2026-12-05, image `634cfaa4`: `handover` 10 of 16, see Verification); QEMU (`handover` 7 of 7, 2026-12-04); the Files window as the picker for an app and `ultar-pick`: Linux only (2026-12-10)
 
 ## Purpose
 
@@ -132,6 +132,13 @@ from and saving into a file that was handed over).
 `platform/ultar-pick`: `Kept` (the handed file; `save` = begin, write, sync, end – on any failure the file is
 as it was; `discard`), `offer`/`Offering` (ask again only when the app shows another file), `report`. Without
 a launcher (tests, no bus) `Kept::save` still writes in place.
+`Saves` (`apart.rs`, since 2026-12-24): one save at a time on a thread of its own. The window gives the bytes as they
+are and goes on; `ended` says how it went, with the handle of the new file. The document counts as unsaved until then;
+what is typed meanwhile stays unsaved. `covers`: closing, "New" or "Open" while a save holds everything follow it
+without a question (asked a second time the question comes); `again`: "Save" pressed while one runs saves the newer
+state afterwards; `wait`: a new file chosen meanwhile takes its turn. `editor`, `doc` (also its PDF export), `sheet`
+and `pdf` save this way. When the launcher's last answer is lost after it moved the copy, the save counts as failed,
+but the handle of the moved copy is kept, so the next save finds its place.
 
 ### The apps
 
@@ -210,18 +217,16 @@ the same answers on Linux and on the kernel, part of the first boot of `tools/ke
   has a window of its own and works on paths in the granted areas (9.2d).
 * A file on a drive is handed over for reading only. A folder is never handed over by `launcher.pick`.
 * A file opened with `Purpose::File` is read-only.
-* `Kept::save` waits for
-  the launcher on the window's thread (two calls, 5 s each at most).
+* A save waits at most 20 s for each of the launcher's two answers, on its own thread. There is no "is being saved" on
+  the screen (no board); the dot of unsaved changes stays until the save has ended.
 * A file the app saved under a name in its own Documents area (the old name question) is not "chosen for
   it" and cannot be offered.
 * Settings still gets paths, as its services need them.
-* Of the seven settings only `assistant.model_place` is followed by a service today; the rows of the
-  others say "not yet available" and are disabled as before.
-  (Unchecked at 4eee87dd.)
+* Of the settings that name a place only `assistant.model_place` and the desktop's picture are followed today. The rows of
+  the others are not shown (`ultar-settings/src/wired.rs`, checked 2026-12-24; `settings-wiring.md`).
 * The `doc` app cannot keep `<name>.original.docx` beside
   such a file (it has no folder).
-* `sheet` reads a picked workbook on the window's thread (a URI is still read in the background);
-  crash-recovery copies of a workbook or document without a path are filed under "new document".
+* Crash-recovery copies of a workbook or document without a path are filed under "new document".
 
 ## Verification
 

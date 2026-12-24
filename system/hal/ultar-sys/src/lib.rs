@@ -196,6 +196,13 @@ pub fn own_descriptor_path(fd: u32) -> String {
     format!("/proc/self/fd/{fd}")
 }
 
+/// Makes the open folder `dir` this process's working folder: for a library that only opens
+/// files by path, given a folder it has no path to. (The names below `/proc/self/fd/<fd>` can
+/// be reached on Linux only, not on the Ultar kernel.)
+pub fn enter_folder(dir: std::os::fd::BorrowedFd<'_>) -> Result<(), Errno> {
+    rustix::process::fchdir(dir).map_err(Errno::from)
+}
+
 /// Forbids this process and its children to gain privileges through
 /// `execve` (`PR_SET_NO_NEW_PRIVS`).
 pub fn set_no_new_privileges() -> Result<(), Errno> {

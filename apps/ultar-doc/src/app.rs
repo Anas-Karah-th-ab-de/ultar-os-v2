@@ -54,6 +54,10 @@ pub(crate) struct Io {
     /// What the picker was asked for and not yet answered: the purpose, and what follows
     /// after saving.
     pub(crate) picking: Option<(crate::dialogs::Purpose, Then)>,
+    /// The save into a handed-over file that is under way (`crate::saving`).
+    pub(crate) saves: ultar_pick::Saves<Then>,
+    /// The PDF that is being written into one.
+    pub(crate) exports: ultar_pick::Saves<Then>,
     pub(crate) timer: Timer,
     pub(crate) out: Vec<Out>,
     pub(crate) agent_results: Vec<AgentResult>,
@@ -495,6 +499,7 @@ impl App {
     /// Puts `doc` in the window (a new document, or one the assistant opened).
     pub(crate) fn install(&mut self, doc: Doc, uri: Option<String>) -> Result<(), UiError> {
         recovery::remove(self.doc.path.as_deref(), &self.areas);
+        self.io.saves.forget();
         self.doc = doc;
         self.open_uri = uri;
         self.io.timer.reset();
@@ -508,6 +513,9 @@ impl App {
     }
 
     pub(crate) fn new_doc(&mut self) -> Result<(), UiError> {
+        if self.io.saves.covers(self.doc.revision(), Then::New) {
+            return Ok(());
+        }
         if self.doc.dirty() {
             return self.ask_for(Ask::Unsaved { then: Then::New });
         }
@@ -527,7 +535,10 @@ impl App {
     pub fn close_requested(&mut self) -> Result<(), UiError> {
         if !self.doc.dirty() {
             recovery::remove(self.doc.path.as_deref(), &self.areas);
-            self.io.out.push(Out::Close);
+            self.close_window();
+            return Ok(());
+        }
+        if self.ask.is_none() && self.io.saves.covers(self.doc.revision(), Then::Close) {
             return Ok(());
         }
         if !matches!(self.ask, Some(Ask::Unsaved { .. })) {

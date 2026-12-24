@@ -9,14 +9,17 @@ use crate::recover::{Found, Recovery};
 use std::path::PathBuf;
 use ultar_ui::event::{Action, ActionKind};
 use ultar_ui::layout::{Flex, MainAlign, Sizing};
-use ultar_ui::tokens::{ColorRole, Space};
+use ultar_ui::paint::TextSpec;
+use ultar_ui::text::Overflow;
+use ultar_ui::tokens::{ColorRole, Space, TypeSize};
 use ultar_ui::ui::UiError;
 use ultar_ui::widgets::{Button, ButtonVariant, Dialog, Label, Text, TextField};
 
 /// What happens after a question is answered and the workbook is saved or given up.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub enum Then {
     /// Nothing.
+    #[default]
     Nothing,
     /// The window closes.
     Close,
@@ -60,6 +63,8 @@ pub enum Ask {
     Rename(usize),
     /// A copy of unsaved changes of an earlier run.
     Recover(Found),
+    /// The file holds parts a save here loses.
+    Lossy,
     /// The assistant wants to change the workbook: what it wants.
     Agent(String),
 }
@@ -123,6 +128,12 @@ impl SheetApp {
                 field: None,
                 message: Some(Label::key("sheet.recover.message")),
             },
+            Ask::Lossy => DialogParts {
+                title: Label::key("sheet.lossy.title"),
+                ok_key: "sheet.lossy.ok",
+                field: None,
+                message: Some(self.lossy_message(&name)),
+            },
             Ask::Agent(what) => DialogParts {
                 title: Label::key("sheet.agent.title"),
                 ok_key: "sheet.agent.allow",
@@ -140,8 +151,9 @@ impl SheetApp {
         let root = self.ui.root();
         let dialog = self.ui.add(root, Dialog::new(parts.title))?;
         if let Some(m) = parts.message {
-            self.ui
-                .add(dialog, Text::new(m).color(ColorRole::TextMuted))?;
+            let long = TextSpec::new(TypeSize::S15).overflow(Overflow::Wrap);
+            let text = Text::new(m).color(ColorRole::TextMuted).spec(long);
+            self.ui.add(dialog, text)?;
         }
         if let Some((key, text)) = parts.field {
             let f = TextField::new(Label::key(key)).labelled().text(&text);
@@ -155,11 +167,11 @@ impl SheetApp {
             Ask::Agent(_) => "sheet.agent.deny",
             _ => "sheet.ask.cancel",
         };
-        let cancel = self.ui.add(
-            row,
-            Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain),
-        )?;
-        self.nodes.dialog_cancel = Some(cancel);
+        // (a notice has only "OK")
+        if ask != Ask::Lossy {
+            let cancel = Button::new(Label::key(cancel_key)).variant(ButtonVariant::Plain);
+            self.nodes.dialog_cancel = Some(self.ui.add(row, cancel)?);
+        }
         let discard = match ask {
             Ask::Unsaved(_) => Some("sheet.ask.discard"),
             Ask::Outside(_) => Some("sheet.outside.overwrite"),
@@ -177,7 +189,8 @@ impl SheetApp {
         self.ui.set_default_action(dialog, Some(ok))?;
         if !matches!(ask, Ask::Recover(_)) {
             // Escape is the neutral answer – never "discard the recovery copy"
-            self.ui.set_cancel_action(dialog, Some(cancel))?;
+            let neutral = self.nodes.dialog_cancel.or(self.nodes.dialog_ok);
+            self.ui.set_cancel_action(dialog, neutral)?;
         }
         self.ui.open_dialog(dialog)?;
         if let Some(f) = self.nodes.dialog_field {
@@ -193,8 +206,7 @@ impl SheetApp {
             self.ask = Some(Ask::Name(then));
             return self.rebuild();
         }
-        let untitled = || format!("{}.xlsx", self.t("sheet.untitled"));
-        let name = self.core.book.name().unwrap_or_else(untitled);
+        let name = self.suggested_name();
         self.waiting.picking = Some(Picking::Save(then));
         self.ask = None;
         self.out.push(Out::PickSave(name));
@@ -206,6 +218,8 @@ impl SheetApp {
     pub(crate) fn ask_open(&mut self) -> Result<(), UiError> {
         if !self.waiting.picker {
             self.ask = Some(Ask::Open);
+        } else if self.covered(Then::Pick) {
+            return Ok(());
         } else if self.core.book.dirty() && self.state == State::Ready {
             self.ask = Some(Ask::Unsaved(Then::Pick));
         } else {
@@ -330,10 +344,14 @@ impl SheetApp {
                 let mut book = crate::book::Book::of(opened.book, None, opened.format);
                 book.keep(read.file, &read.name);
                 book.stamp = read.seen;
+                self.waiting.saves.forget();
+                self.upkeep.recovery.clear();
                 self.core = crate::core::Core::new(book);
                 self.upkeep.recovery = Recovery::new(&self.recovery_path(), None);
+                self.core.book.lossy = opened.lossy;
                 self.state = State::Ready;
                 self.ask = None;
+                self.warn_lossy();
             }
             Err(DocError::TooBig) => self.state = State::TooBig,
             Err(e) => self.state = State::Damaged(e),
@@ -353,23 +371,11 @@ impl SheetApp {
             return Ok(());
         };
         self.finish_edit();
-        let format = self.format_for(std::path::Path::new(name));
-        let mut kept = file.into();
-        if !file::storable(name) {
-            // not a name this app writes: the new file does not stay behind empty
-            kept.discard();
-            self.say_failed(name, DocError::BadName);
-            return self.rebuild();
-        }
-        let book = &self.core.book;
-        match file::save_into(&mut kept, &book.wb, format, book.active) {
-            Ok(saved) => {
-                self.core.book.keep(kept, name);
-                self.was_saved(name, format, &saved, None, then)?;
-            }
-            Err(e) => self.say_failed(name, e),
-        }
-        self.rebuild()
+        self.save_new(ultar_pick::Next {
+            kept: file.into(),
+            name: name.to_owned(),
+            then,
+        })
     }
 
     /// The picker handed nothing over though it was asked (no bus, no right).
@@ -399,6 +405,9 @@ impl SheetApp {
             return self.refresh();
         };
         self.waiting.spot = Some(spot);
+        if self.covered(Then::Load(path.clone())) {
+            return Ok(());
+        }
         if self.core.book.dirty() && self.state == State::Ready {
             self.ask = Some(Ask::Unsaved(Then::Load(path)));
             return self.rebuild();
@@ -467,6 +476,7 @@ impl SheetApp {
                 }
                 Err(e) => self.say_failed(&self.t("sheet.recover.title"), e),
             },
+            Ask::Lossy => {}
             Ask::Agent(_) => {
                 let reply = self.core.agent_answer(true);
                 self.waiting.agent_reply = Some(reply);
@@ -493,6 +503,12 @@ impl SheetApp {
             }
             _ => Then::Nothing,
         };
+        if then == Then::Pick {
+            // the changes are given up only when another workbook comes: a cancelled picker
+            // leaves them here, still unsaved
+            self.after(then)?;
+            return self.rebuild();
+        }
         self.core.book.mark_saved();
         self.upkeep.recovery.clear();
         match then {
@@ -540,6 +556,7 @@ impl SheetApp {
                 ActionKind::Closed if matches!(self.ask, Some(Ask::Recover(_))) => {
                     self.rebuild()?;
                 }
+                ActionKind::Closed if self.ask == Some(Ask::Lossy) => self.answer_ok()?,
                 ActionKind::Closed if self.tools_open => {
                     self.tools_open = false;
                     self.rebuild()?;

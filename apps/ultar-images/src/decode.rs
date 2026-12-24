@@ -1,6 +1,7 @@
 //! A picture file as pixels. The file is hostile input: its size, the picture's size and the
 //! memory the decoder may take are bounded before anything is decoded, and a damaged file
-//! gives an error, never a panic. Decoders: the `image` crate (PNG, JPEG, GIF, WebP, BMP, ICO);
+//! gives an error, never a panic. Decoders: the `image` crate (PNG, JPEG, GIF, WebP, BMP, ICO,
+//! TIFF – its first page), drawings (SVG) in [`crate::svg`];
 //! the pictures of an animation (GIF, WebP, animated PNG) come from [`film`]. A camera's
 //! picture is turned upright by the orientation its EXIF data names (JPEG, PNG `eXIf`, WebP);
 //! the file itself is not changed.
@@ -67,6 +68,9 @@ pub fn decode(bytes: &[u8]) -> Result<Picture, ReadError> {
             .map_err(|_| ReadError::Damaged)
     };
     if reader()?.format().is_none() {
+        if crate::svg::is_drawing(bytes) {
+            return crate::svg::decode(bytes);
+        }
         return Err(ReadError::Unsupported);
     }
     // the size first: nothing is allocated for a picture that is too large
@@ -212,7 +216,11 @@ mod tests {
         let p = decode(&png(7, 3)).unwrap();
         assert_eq!((p.width, p.height, p.rgba.len()), (7, 3, 84));
         assert_eq!(&p.rgba[4..8], &[1, 40, 200, 255]);
-        for format in [image::ImageFormat::Jpeg, image::ImageFormat::Bmp] {
+        for format in [
+            image::ImageFormat::Jpeg,
+            image::ImageFormat::Bmp,
+            image::ImageFormat::Tiff,
+        ] {
             let mut out = Vec::new();
             image::RgbImage::from_pixel(16, 8, image::Rgb([200, 30, 30]))
                 .write_to(&mut Cursor::new(&mut out), format)
@@ -286,6 +294,35 @@ mod tests {
         // a value outside 1..=8 is shown as stored
         let odd = decode(&jpeg_held(99)).unwrap();
         assert_eq!((odd.width, odd.height), (16, 8));
+    }
+
+    #[test]
+    fn damaged_tiff_files_give_errors() {
+        let mut good = Vec::new();
+        image::RgbImage::from_fn(40, 30, |x, y| image::Rgb([x as u8, y as u8, 90]))
+            .write_to(&mut Cursor::new(&mut good), image::ImageFormat::Tiff)
+            .unwrap();
+        assert!(decode(&good).is_ok());
+        for cut in (0..good.len()).step_by(61) {
+            assert!(decode(&good[..cut]).is_err(), "cut at {cut}");
+        }
+        // the header and the directory behind the pixels are where a file lies
+        let (mut seed, len) = (0x2545_f491_u32, good.len());
+        for round in 0..600 {
+            let mut bad = good.clone();
+            for _ in 0..3 {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                let place = (seed >> 8) as usize;
+                let at = match round % 3 {
+                    0 => place % 8,
+                    _ => len - 1 - place % (len - 3600).max(1),
+                };
+                bad[at] = (seed >> 24) as u8;
+            }
+            if let Ok(p) = decode(&bad) {
+                assert!(u64::from(p.width) * u64::from(p.height) <= MAX_PIXELS);
+            }
+        }
     }
 
     #[test]

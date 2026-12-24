@@ -1,17 +1,11 @@
 //! The cell styles of `xl/styles.xml`: number formats, fonts, fills and the `cellXfs` table.
 
+use super::theme::Theme;
 use super::{attr, local, read_zip_entry};
 use crate::style::{Align, CellStyle};
 use quick_xml::events::{BytesStart, Event};
 use quick_xml::Reader;
 use std::collections::HashMap;
-
-/// `"FFRRGGBB"`/`"RRGGBB"` → 0xRRGGBB (the alpha byte is ignored).
-fn parse_rgb(s: &str) -> Option<u32> {
-    let t = s.trim().trim_start_matches('#');
-    let hex = if t.len() >= 6 { &t[t.len() - 6..] } else { t };
-    u32::from_str_radix(hex, 16).ok()
-}
 
 /// The custom number formats of `styles.xml` (id → code).
 fn styles_num_fmts(x: &[u8]) -> HashMap<u32, String> {
@@ -38,8 +32,13 @@ fn styles_num_fmts(x: &[u8]) -> HashMap<u32, String> {
     map
 }
 
+/// Whether a switch like `<b/>` is on: without a value it is, `val="0"` turns it off.
+fn set(e: &BytesStart) -> bool {
+    !matches!(attr(e, b"val").as_deref(), Some("0") | Some("false"))
+}
+
 /// The fonts of `styles.xml`: (bold, italic, text colour 0xRRGGBB).
-fn styles_fonts(x: &[u8]) -> Vec<(bool, bool, Option<u32>)> {
+fn styles_fonts(x: &[u8], theme: &Theme) -> Vec<(bool, bool, Option<u32>)> {
     let mut r = Reader::from_reader(x);
     let mut buf = Vec::new();
     let mut fonts: Vec<(bool, bool, Option<u32>)> = vec![(false, false, None)];
@@ -57,9 +56,9 @@ fn styles_fonts(x: &[u8]) -> Vec<(bool, bool, Option<u32>)> {
                     cur = (false, false, None);
                     fresh = true;
                 }
-                b"b" if in_fonts => cur.0 = true,
-                b"i" if in_fonts => cur.1 = true,
-                b"color" if in_fonts => cur.2 = attr(e, b"rgb").and_then(|v| parse_rgb(&v)),
+                b"b" if in_fonts => cur.0 = set(e),
+                b"i" if in_fonts => cur.1 = set(e),
+                b"color" if in_fonts => cur.2 = theme.ink(e),
                 _ => {}
             },
             Ok(Event::Empty(ref e)) => match local(e.name().as_ref()) {
@@ -68,9 +67,9 @@ fn styles_fonts(x: &[u8]) -> Vec<(bool, bool, Option<u32>)> {
                     cur = (false, false, None);
                     fresh = false;
                 }
-                b"b" if in_fonts => cur.0 = true,
-                b"i" if in_fonts => cur.1 = true,
-                b"color" if in_fonts => cur.2 = attr(e, b"rgb").and_then(|v| parse_rgb(&v)),
+                b"b" if in_fonts => cur.0 = set(e),
+                b"i" if in_fonts => cur.1 = set(e),
+                b"color" if in_fonts => cur.2 = theme.ink(e),
                 _ => {}
             },
             Ok(Event::End(ref e)) => match local(e.name().as_ref()) {
@@ -90,7 +89,7 @@ fn styles_fonts(x: &[u8]) -> Vec<(bool, bool, Option<u32>)> {
 }
 
 /// The solid fills of `styles.xml` (index → 0xRRGGBB; 0 = none, 1 = gray125 placeholder).
-fn styles_fills(x: &[u8]) -> Vec<Option<u32>> {
+fn styles_fills(x: &[u8], theme: &Theme) -> Vec<Option<u32>> {
     let mut r = Reader::from_reader(x);
     let mut buf = Vec::new();
     let mut fills: Vec<Option<u32>> = vec![];
@@ -108,9 +107,10 @@ fn styles_fills(x: &[u8]) -> Vec<Option<u32>> {
                     cur = None;
                     fresh = true;
                 }
-                b"fgColor" | b"bgColor" if in_fills => {
-                    cur = attr(e, b"rgb").and_then(|v| parse_rgb(&v)).or(cur);
-                }
+                // a solid fill shows the front colour; the back one is only what LibreOffice
+                // and older files write besides
+                b"fgColor" if in_fills => cur = theme.color(e).or(cur),
+                b"bgColor" if in_fills => cur = cur.or_else(|| theme.color(e)),
                 _ => {}
             },
             Ok(Event::Empty(ref e)) => match local(e.name().as_ref()) {
@@ -119,9 +119,10 @@ fn styles_fills(x: &[u8]) -> Vec<Option<u32>> {
                     cur = None;
                     fresh = false;
                 }
-                b"fgColor" | b"bgColor" if in_fills => {
-                    cur = attr(e, b"rgb").and_then(|v| parse_rgb(&v)).or(cur);
-                }
+                // a solid fill shows the front colour; the back one is only what LibreOffice
+                // and older files write besides
+                b"fgColor" if in_fills => cur = theme.color(e).or(cur),
+                b"bgColor" if in_fills => cur = cur.or_else(|| theme.color(e)),
                 _ => {}
             },
             Ok(Event::End(ref e)) => match local(e.name().as_ref()) {
@@ -150,8 +151,26 @@ fn num_fmt_code(id: u32, custom: &HashMap<u32, String>) -> String {
         4 => "#,##0.00".into(),
         9 => "0%".into(),
         10 => "0.00%".into(),
+        11 => "0.00E+00".into(),
+        12 => "# ?/?".into(),
+        13 => "# ??/??".into(),
         14 => "dd.mm.yyyy".into(),
-        22 => "yyyy-mm-dd".into(),
+        15 => "d-mmm-yy".into(),
+        16 => "d-mmm".into(),
+        17 => "mmm-yy".into(),
+        18 => "h:mm AM/PM".into(),
+        19 => "h:mm:ss AM/PM".into(),
+        20 => "h:mm".into(),
+        21 => "h:mm:ss".into(),
+        22 => "dd.mm.yyyy h:mm".into(),
+        // the symbol of the currency is the reader's: the amount without one
+        5 | 6 | 37 | 38 | 41 | 42 => "#,##0".into(),
+        7 | 8 | 39 | 40 | 43 | 44 => "#,##0.00".into(),
+        45 => "mm:ss".into(),
+        46 => "[h]:mm:ss".into(),
+        47 => "mm:ss.0".into(),
+        48 => "0.0E+0".into(),
+        49 => "@".into(),
         _ => String::new(),
     }
 }
@@ -245,7 +264,8 @@ pub(super) fn read_styles(bytes: &[u8]) -> Vec<CellStyle> {
         return vec![CellStyle::default()];
     };
     let num_fmts = styles_num_fmts(&x);
-    let fonts = styles_fonts(&x);
-    let fills = styles_fills(&x);
+    let theme = Theme::read(bytes);
+    let fonts = styles_fonts(&x, &theme);
+    let fills = styles_fills(&x, &theme);
     styles_cell_xfs(&x, &num_fmts, &fonts, &fills)
 }

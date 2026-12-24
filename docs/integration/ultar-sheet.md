@@ -1,6 +1,6 @@
 # ultar-sheet – die Tabellenkalkulation
 
-Stand: 23.12.2026 (Kursiv, Lesen im Hintergrund, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
+Stand: 24.12.2026 (Verluste nennen und Original behalten, gemeinsame Formeln, Farben des Designs, Speichern im Hintergrund; Zweig `offen/w3-datei`, Linux) / 23.12.2026 (Kursiv, Lesen im Hintergrund, LibreOffice; Zweig `offen/prod-apps2`, Linux) / 23.12.2026 (OFFEN-PLAN 5.11: Dienst `--helper` für den Helfer, Zweig `offen/prod-helfer` auf `main` e344c63c, Linux) / 21.12.2026 (FN-11, Zweig `offen/fn11-apps`, Basis `main` 93c369e; Beleg der neuen Teile: Linux) / 10.12.2026 · geprüft gegen `main` 1b79a82d · Beleg: Linux (Modul-, Ablauf-, Klick- und Fenstertests, gelaufen am 10.12.2026 im Container)
 
 ## Zweck
 
@@ -92,7 +92,28 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
   Abbrechen). Die Kopie heißt `<name> (2).xlsx` (erste freie Nummer) und liegt neben der Datei, die App arbeitet in ihr
   weiter; bei einer über die Auswahl geöffneten Mappe geht die Kopie über die Systemauswahl. Ohne Änderung wird nichts
   gefragt. Grenzen: eine gelöschte Datei fragt nicht; gleiche Größe in derselben Zeitmarke bleibt auf groben
-  Dateisystemen unbemerkt; das Speichern über den Starter mit echtem Bus ist für die Frage nicht eigens geprüft.
+  Dateisystemen unbemerkt.
+
+### Was eine Excel-Datei hat und die App nicht behält
+
+Das Modell hat Zellen mit Inhalt und einfachem Format, Breiten, Höhen, Fixierung und Richtung. Beim Öffnen nennt
+`ultar_office::xlsx::lossy_features`, was darüber hinausgeht (22 Schlüssel in `xlsx/lossy.rs`: Diagramme, Bilder, Kommentare,
+Makros, Pivot, verbundene Zellen, bedingte Formatierung, Rahmen, Schriften, Namen …), und die App sagt es einmal
+(`Ask::Lossy`, Aufbau wie die gleiche Meldung von `doc`). Vor dem ersten Überschreiben bleibt das Original als
+`<name>.original.xlsx` daneben; lässt es sich nicht ablegen, wird nicht gespeichert. Eine übergebene Datei hat hier keinen
+Ordner: Speichern fragt dann nach einer neuen Datei. `.xlsm` wird gelesen, aber nie überschrieben (vorgeschlagen wird
+`.xlsx`). Bis zum 24.12.2026 überschrieb das Fenster solche Dateien ohne Hinweis. Nicht genannt werden Papierformat und
+Ränder.
+
+Eine über viele Zellen ausgefüllte Formel steht in einer Excel-Datei nur einmal (`<f t="shared">`); jede Zelle bekommt sie
+umgerechnet. Bis zum 24.12.2026 wurden die übrigen Zellen zu festen Zahlen. Farben kommen auch aus dem Design und der alten
+Palette (`xlsx/theme.rs`), Excels eingebaute Zahlenformate 5–49 sind vollständig (Zeiten, Monate, Text, Buchhaltung ohne
+Währungszeichen).
+
+### Speichern in eine übergebene Datei
+
+Läuft auf einem eigenen Faden (`ultar_pick::Saves`, `file-picker.md`): was währenddessen eingegeben wird, bleibt ungespeichert;
+Schließen wartet auf das Speichern. „Nicht speichern“ vor „Öffnen“ gibt die Änderungen erst auf, wenn eine andere Mappe kommt.
 
 ### Sicherheit (Zelle)
 
@@ -112,8 +133,9 @@ Arbeitsbereich-Mitglied `apps/ultar-sheet`; `tools/release/apps.list`, `tools/vm
 - Touch: Bereichsauswahl über den umschaltbaren Knopf „Erweitern“ (Tippen wählt, Ziehen scrollt,
    zweites Tippen bearbeitet).
 - Textfarbe und Füllung sind feste Farbfolgen, keine Farbwähler. Blattnamen dürfen kein `'` enthalten.
-- Die xlsx-Prüfdateien sind `openpyxl-sample.xlsx` (Fremdschreiber) und `excel-like.xlsx` (von Hand
-   nach Excel-Aufbau gebaut, `gen_fixtures.py`); keine mit echtem Excel/LibreOffice gespeicherte Datei.
+- xlsx-Prüfdateien: von LibreOffice 24.2 gespeichert (`libreoffice.xlsx`, `libreoffice-rich.xlsx`), von openpyxl und
+   xlsxwriter geschrieben, von Hand nach Excels Aufbau (`excel-like.xlsx`, `excel-shared.xlsx`; `gen_fixtures.py`,
+   `make_rich.py`). Keine wurde von Excel selbst gespeichert.
 - Leistung nur im Debug-Build gemessen (Kopfzeile des Tests), kein Lauf auf echtem Gerät.
 - Jede Arbeitsmappe wird in einem eigenen Faden gelesen, auch die aus der Systemauswahl (`take_picked`).
 - `HEUTE()` und `JETZT()` rechnen in der Zeitzone der Person (`ULTAR_ZONE` vom Starter), gelesen beim Start.

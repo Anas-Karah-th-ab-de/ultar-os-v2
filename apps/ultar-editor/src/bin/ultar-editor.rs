@@ -32,6 +32,8 @@ use ultar_ui::Size;
 const APP_ID: &str = "org.ultar.editor";
 /// Longest wait for an event.
 const POLL: Duration = Duration::from_millis(250);
+/// The same while a save is under way (its end comes from another thread).
+const POLL_SAVING: Duration = Duration::from_millis(30);
 
 /// The text has the keyboard: every key but Tab goes to the editor before the widgets
 /// (they would move the focus with the arrows).
@@ -130,7 +132,8 @@ fn turn(
     size: &mut Size,
     picker: &Picker,
 ) -> Result<bool, String> {
-    let actions = window.dispatch(Some(POLL)).map_err(|e| e.to_string())?;
+    let poll = if editor.saving() { POLL_SAVING } else { POLL };
+    let actions = window.dispatch(Some(poll)).map_err(|e| e.to_string())?;
     let closing = window.window().close_requested();
     let keys = window.take_unhandled_keys();
     let pointer = window.take_pointer_events();
@@ -154,6 +157,7 @@ fn turn(
                 editor.show_caret()?;
             }
         }
+        editor.poll_save()?;
         deliver(picker, editor)?;
         editor.set_paste_from(from)?;
         // the text sees the pointer first: a click that answers a question must not also

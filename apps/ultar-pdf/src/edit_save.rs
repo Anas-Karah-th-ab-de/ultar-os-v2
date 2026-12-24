@@ -4,9 +4,11 @@
 //! reading only – into a new file the person chooses ("save as"), which later saves use too.
 
 use crate::app::{App, Out};
+use crate::edit::{EditAsk, Leaving};
 use crate::worker::Source;
 use std::path::{Path, PathBuf};
 use ultar_office::stamp::{self, Stamp};
+use ultar_pick::{Kept, Next};
 use ultar_ui::ui::UiError;
 
 /// Where "save" writes.
@@ -34,9 +36,22 @@ impl Origin {
 impl App {
     /// Saves the changes (Ctrl+S).
     pub(crate) fn save(&mut self) -> Result<(), UiError> {
-        let Some(bytes) = self.edit.bytes.clone().filter(|_| self.edit.dirty()) else {
+        if self.edit.writing.saves.again(self.edit.steps.now, ()) {
             return Ok(());
+        }
+        // a wish to leave from an earlier, cancelled "save as" does not count any more
+        self.edit.leave = Leaving::Stay;
+        self.save_now()
+    }
+
+    /// Saves the changes, then goes where the person wanted ([`crate::edit::Edit::leave`]).
+    pub(crate) fn save_now(&mut self) -> Result<(), UiError> {
+        let Some(bytes) = self.edit.bytes.clone().filter(|_| self.edit.dirty()) else {
+            return self.rebuild();
         };
+        if self.edit.writing.saves.again(self.edit.steps.now, ()) {
+            return self.rebuild();
+        }
         match self.edit.origin.take() {
             Some(Origin::Path(path, known)) => match save_path(&path, &bytes, known) {
                 Ok((target, copy)) => {
@@ -47,20 +62,19 @@ impl App {
                     } else {
                         "pdf.edit.saved"
                     };
-                    self.saved_up_to(bytes.len(), status);
+                    return self.saved_state(self.edit.steps.now, status);
                 }
                 Err(_) => {
                     self.edit.origin = Some(Origin::Path(path, known));
-                    self.edit.status = Some("pdf.edit.error.save");
+                    self.not_saved();
                 }
             },
-            Some(Origin::Kept(mut kept)) => {
-                let saved = kept.save(&bytes).is_ok();
+            Some(Origin::Kept(kept)) => {
+                let twin = kept.twin();
                 self.edit.origin = Some(Origin::Kept(kept));
-                if saved {
-                    self.saved_up_to(bytes.len(), "pdf.edit.saved");
-                } else {
-                    self.edit.status = Some("pdf.edit.error.save");
+                match twin {
+                    Ok(kept) => return self.start_save(kept, "", &bytes, false),
+                    Err(_) => self.not_saved(),
                 }
             }
             other => {
@@ -70,41 +84,110 @@ impl App {
                     self.out.push(Out::PickSave(name));
                     self.edit.status = Some("pdf.edit.save_as");
                 } else {
-                    self.edit.status = Some("pdf.edit.error.save");
+                    self.not_saved();
                 }
             }
         }
         self.rebuild()
     }
 
-    /// The bytes up to `len` are in the file now.
-    fn saved_up_to(&mut self, len: usize, status: &'static str) {
-        self.edit.saved = len;
+    /// The person has to see that nothing was saved: the window stays.
+    fn not_saved(&mut self) {
+        self.edit.status = Some("pdf.edit.error.save");
+        self.edit.leave = Leaving::Stay;
+    }
+
+    /// The state number `state` is in the file now; goes where the person wanted.
+    fn saved_state(&mut self, state: u64, status: &'static str) -> Result<(), UiError> {
+        self.edit.steps.saved = state;
         self.edit.status = Some(status);
-        if self.edit.close_after_save {
-            self.out.push(Out::Close);
+        self.save_shown()?;
+        match std::mem::take(&mut self.edit.leave) {
+            Leaving::Stay => Ok(()),
+            // (changed since: the question comes)
+            to => {
+                if self.edit.ask == Some(EditAsk::Leave) && !self.edit.dirty() {
+                    self.edit.ask = None;
+                    self.rebuild()?;
+                }
+                self.leave_doc(to)
+            }
+        }
+    }
+
+    /// Shows how the save ended; a question that is open keeps what was typed into it.
+    fn save_shown(&mut self) -> Result<(), UiError> {
+        match self.edit.ask {
+            None | Some(EditAsk::Leave) => self.rebuild(),
+            Some(_) => Ok(()),
         }
     }
 
     /// The picker handed over the new file the person chose for "save as"; later saves go
     /// into it as well.
-    pub fn picked_save(&mut self, mut kept: ultar_pick::Kept, name: &str) -> Result<(), UiError> {
+    pub fn picked_save(&mut self, kept: Kept, name: &str) -> Result<(), UiError> {
         let Some(bytes) = self.edit.bytes.clone() else {
-            kept.discard();
+            kept.discard_apart();
             return Ok(());
         };
-        if kept.save(&bytes).is_ok() {
-            self.edit.origin = Some(Origin::Kept(kept));
-            self.doc.label = Some(name.to_owned());
-            self.saved_up_to(bytes.len(), "pdf.edit.saved");
-        } else {
+        self.start_save(kept, name, &bytes, true)
+    }
+
+    /// Saves on a thread of its own ([`ultar_pick::Saves`]): the launcher and the storage may
+    /// take their time, the window stays live.
+    fn start_save(
+        &mut self,
+        kept: Kept,
+        name: &str,
+        bytes: &[u8],
+        new: bool,
+    ) -> Result<(), UiError> {
+        let name = name.to_owned();
+        let to = Next {
+            kept,
+            name,
+            then: (),
+        };
+        let saves = &mut self.edit.writing.saves;
+        if saves.running() {
+            saves.wait(to);
+            return Ok(());
+        }
+        saves.start(to, bytes.to_vec(), self.edit.steps.now, new);
+        // without a launcher it is done already
+        self.save_poll()
+    }
+
+    /// Takes the end of the save under way, if it has ended.
+    pub(crate) fn save_poll(&mut self) -> Result<(), UiError> {
+        let Some(ended) = self.edit.writing.saves.ended() else {
+            return Ok(());
+        };
+        let saved = ended.result.is_ok();
+        match ended.kept {
+            Some(kept) if saved || !ended.new => self.edit.origin = Some(Origin::Kept(kept)),
             // the new file stays empty: the launcher removes it again
-            kept.discard();
-            self.edit.status = Some("pdf.edit.error.save");
+            Some(kept) => kept.discard_apart(),
+            None => {}
+        }
+        if saved && ended.new {
+            self.doc.label = Some(ended.name);
+        }
+        if saved {
+            self.saved_state(ended.revision, "pdf.edit.saved")?;
+        } else {
+            self.not_saved();
+            self.save_shown()?;
         }
         let title = self.title();
         self.out.push(Out::Title(title));
-        self.rebuild()
+        if let Some(next) = self.edit.writing.saves.waited() {
+            return self.picked_save(next.kept, &next.name);
+        }
+        if saved && ended.again && self.edit.dirty() {
+            return self.save_now();
+        }
+        Ok(())
     }
 }
 

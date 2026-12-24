@@ -1,6 +1,6 @@
 # ultar-editor – der Texteditor
 
-Stand: 23.12.2026 · geprüft gegen `main` 5b958fc7d mit Zweig `offen/prod-apps2` · Beleg: Linux (`cargo test -p ultar-editor`, server1, 23.12.2026)
+Stand: 24.12.2026 · geprüft gegen `main` 2fa720c9e mit Zweig `offen/w3-datei` · Beleg: Linux (`cargo test -p ultar-editor`, server1, 23.12.2026)
 
 ## Zweck
 
@@ -32,6 +32,9 @@ Dokument; mehrere Fenster zugleich sind erlaubt.
   fragt das Fenster: Wiederherstellen, Verwerfen, Abbrechen (die Kopie bleibt). Die Datei selbst ändert erst das Speichern.
 - **Speichern:** Rechte der Datei bleiben (ein Skript bleibt ausführbar), eine schreibgeschützte Datei wird nicht überschrieben,
   der Grund steht im Fenster.
+- **Speichern in eine übergebene Datei** läuft auf einem eigenen Faden (`app/saving.rs`, `ultar_pick::Saves`): das Fenster bleibt
+  bedienbar, was währenddessen getippt wird, bleibt ungespeichert, Schließen wartet auf das Speichern (erst beim zweiten
+  Mal kommt die Frage).
 - **Änderung von außen:** verglichen werden Zeitmarke, Größe und bis 256 MiB eine Prüfsumme des Inhalts. Grenze: eine
   Datei, die nur zum Schreiben übergeben wurde, lässt sich nicht lesen; dort zählen nur Zeit und Größe.
 - **Nicht vorhanden:** Reiter und eine Sitzung über mehrere Dateien (keine freigegebene Tafel).
@@ -42,6 +45,8 @@ Dokument; mehrere Fenster zugleich sind erlaubt.
 |---|---|
 | `tests/recovery.rs` | Kopie nach einem Absturz, zwei Fenster derselben Datei, Verwerfen, Speichern entfernt die Kopie |
 | `tests/find.rs` | Suchen, Ersetzen, Gruppen, ungültiger Ausdruck |
+| `tests/slow_save.rs` | Speichern über einen langsamen Starter am echten Vermittler: Weitertippen, Schließen, Fehlschlag |
+| `ultar-launcher/tests/handover_apps.rs` | der Bearbeiter über den echten Starter: eigenes Speichern fragt nicht, eine Änderung von außen schon |
 | `tests/outside.rs` | Änderung von außen (auch gleiche Größe in derselben Zeitmarke), Schreibschutz, Rechte |
 | `tests/window.rs`, `tests/clicks.rs` | Fenster in ar/en, Hervorhebung, jeder Knopf mit dem Zeiger |
 | `tests/spell.rs`, `tests/paste_from.rs` | Rechtschreibung, Einfügen von einem anderen Gerät |

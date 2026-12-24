@@ -14,9 +14,10 @@ use ultar_ui::ui::{NodeId, UiError};
 use ultar_ui::widgets::{Button, ButtonVariant, Checkbox, Dialog, Label, Text, TextField};
 
 /// What follows once the document is saved.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Then {
     /// The document stays open.
+    #[default]
     Stay,
     /// The window closes.
     Close,
@@ -497,14 +498,16 @@ impl App {
         match self.ask.clone() {
             Some(Ask::Unsaved { then }) => {
                 self.ask = None;
+                if then == Then::Open {
+                    // the changes are given up only when another document comes: a
+                    // cancelled picker leaves them here, still unsaved
+                    return self.ask_open();
+                }
                 self.doc.dirty = false;
                 crate::recovery::remove(self.doc.path.as_deref(), &self.areas);
                 if then == Then::Close {
                     self.io.out.push(crate::action::Out::Close);
                     return Ok(());
-                }
-                if then == Then::Open {
-                    return self.ask_open();
                 }
                 self.reset_doc()
             }

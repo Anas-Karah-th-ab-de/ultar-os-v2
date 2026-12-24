@@ -2,7 +2,7 @@
 //! preview pane (boards ExplorerStart, ExplorerDevice, CompactExplorer; `crate::overview`).
 
 use super::{items, Built};
-use crate::action::Target;
+use crate::action::{Target, SHOW_IN_FOLDER};
 use crate::fs::{AreaId, Loc};
 use crate::model::{file_kind, FileKind, State};
 use crate::overview::Page;
@@ -14,7 +14,7 @@ use ultar_ui::tokens::{typography, ColorRole, Space};
 use ultar_ui::ui::{NodeId, Ui, UiError};
 use ultar_ui::widgets::{
     BarEdge, Button, ButtonVariant, Card, EmptyState, Icon, IconButton, Label, List, ListItem,
-    Progress, Row, Scroll, Text,
+    Menu, MenuItem, Progress, Row, Scroll, Text,
 };
 
 /// Width of a storage tile (boards ExplorerDevice: 3 in a row).
@@ -133,6 +133,8 @@ fn start(
                 .icon(loc_icon(loc, false))
                 .sublabel(Label::data(&sub));
             let id = ui.add(list, item)?;
+            let show = MenuItem::new(SHOW_IN_FOLDER, Label::key("files.start.show"));
+            ui.set_context_menu(id, Some(Menu::new(vec![show])))?;
             b.mark(id, Target::Recent(i));
         }
     }

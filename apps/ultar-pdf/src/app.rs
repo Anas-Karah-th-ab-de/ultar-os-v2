@@ -301,20 +301,16 @@ impl App {
         std::mem::take(&mut self.out)
     }
 
-    /// The window was asked to close: a reader has nothing to save.
+    /// The window was asked to close: at once, or after the question about unsaved changes.
     pub fn close_requested(&mut self) -> Result<(), UiError> {
-        if self.edit.dirty() {
-            self.edit.ask = Some(crate::edit::EditAsk::Leave);
-            return self.rebuild();
-        }
-        self.out.push(Out::Close);
-        Ok(())
+        self.leave_doc(crate::edit::Leaving::Close)
     }
 
     /// The window wants to know whether to poll quickly (work is under way).
     pub fn busy(&self) -> bool {
         self.doc.pending()
             || self.edit.busy()
+            || self.edit.writing.saves.running()
             || (self.find.open && self.find.hits.active() && !self.find.hits.done())
     }
 
@@ -509,6 +505,7 @@ impl App {
     /// Takes what the worker sent and updates the view; call it every turn of the loop.
     pub fn poll(&mut self) -> Result<(), UiError> {
         self.edit_poll()?;
+        self.save_poll()?;
         self.print_poll()?;
         let mut redraw = false;
         for change in self.doc.poll() {

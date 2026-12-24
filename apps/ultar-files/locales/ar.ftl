@@ -305,6 +305,7 @@ files.contents.beside = اختر عنصراً لاستخراجه وحده، أو
 files.start = البداية
 files.start.pinned = مثبَّتة
 files.start.recent = المستعملة مؤخراً
+files.start.show = إظهار في المجلد
 files.start.none = تظهر هنا الملفات التي تفتحها.
 files.start.hint = البداية هي الصفحة الأولى في النافذة. لا يُكتب مسار في أي مكان: المسار أزرار، و Ctrl+L يحوّله إلى حقل عند الحاجة فقط.
 files.device = هذا الجهاز
