@@ -155,7 +155,7 @@ def ablauf(dev, stick):
              "reparieren": r"\[install-headless\] (repaired|failed)[^\n]*\n"}
     sys.path.insert(0, HIER)
     import gemeinsam
-    for phase in gemeinsam.PHASEN + gemeinsam.WEITERE:
+    for phase in gemeinsam.PHASEN + ["dauer"]:  # „geraet“ misst echte Hardware
         rc, out = rufe("vorbereiten.py", phase, *(["--stunden", "0.05"] if phase == "dauer" else []))
         check(f"{phase}: vorbereitet", rc == 0, out[-600:])
         if rc:

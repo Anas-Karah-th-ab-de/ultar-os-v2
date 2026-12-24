@@ -13,6 +13,7 @@
           abschluss
         danach auf Verlangen, beliebig oft:
           dauer --stunden H   Dauerlauf unter Last (dauerlast, höchstens 78 h), alle 10 min ein Stand auf dem Stick
+          geraet              Messungen am Gerät (GERAETESKRIPTE): Kern, Schutz, Netz, Modell; rund 6 min
         Ohne --neustart wird nur vorbereitet (BootNext gesetzt), dann selbst neu starten.
   vorbereiten.py wiederherstellen
         nur nach einem abgebrochenen Lauf von „installieren“ (Partitionstabelle der Zielplatte genullt, sonst nichts):
@@ -32,7 +33,9 @@ from gemeinsam import Abbruch, protokoll
 
 # Sekunden bis zum Kaltstart (ultar/ferntest); Update-Phasen lesen das Bündel vom Stick
 FRIST = {"installieren": 1200, "reparieren": 1200,
-         "erststart": 420, "update": 1800, "probe": 600, "defekt": 1800, "rueckkehr": 900, "rettung": 120, "abschluss": 600}
+         "erststart": 420, "update": 1800, "probe": 600, "defekt": 1800, "rueckkehr": 900, "rettung": 120, "abschluss": 600, "geraet": 1500}
+# laufen in Ultar von der Startpartition (auftrag.sh, „geraet“)
+GERAETESKRIPTE = ["../kern-test/geraet-kern.sh", "../geraet-netz/netz-geraet.sh", "../helfer/geraet-modell.sh"]
 HOECHSTENS = int(os.environ.get("GL_FRIST", "3600"))  # der Trockenlauf wartet nicht so lange
 SPEC = ("disk = *\nerase = *\nrequire = ultar-data\nuser = pruefer\nfull_name = Pruefer\npassword = {pw}\nlang = de\n"
         "keyboard = de\ntimezone = UTC\ndevice = ultar-pruef\nencrypt = labor\n")
@@ -194,6 +197,23 @@ def dauer_vorbereiten(z, stunden):
     z["dauer_minuten"] = minuten
 
 
+def geraet_vorbereiten(z):
+    """Skripte und, wenn das Paket sie hat (Ordner proben), die Messprogramme auf die Startpartition."""
+    proben = os.path.join(z["paket"], "proben")
+    dateien = [os.path.join(g.HIER, x) for x in GERAETESKRIPTE]
+    dateien += [os.path.join(proben, x) for x in sorted(os.listdir(proben))] if os.path.isdir(proben) else []
+    try:
+        g.fat(z, "mmd", "::/ultar/geraet")
+    except Abbruch:
+        pass  # vom vorigen Mal
+    for d in dateien:
+        g.fat(z, "mcopy", "-o", d, f"::/ultar/geraet/{os.path.basename(d)}")
+    try:
+        g.fat(z, "mdel", "::/ultar-pruef/ergebnis-geraet.txt", stick="ULTAR-PRUEF")
+    except Abbruch:
+        pass
+
+
 def phase(name, neustart, stunden=0):
     z = g.lade()
     fertig = z["erledigt"][:len(g.PHASEN)] == g.PHASEN
@@ -214,6 +234,8 @@ def phase(name, neustart, stunden=0):
             kerne_beschaedigen(z)
         if name == "dauer":
             dauer_vorbereiten(z, stunden)
+        if name == "geraet":
+            geraet_vorbereiten(z)
         ultar_start(z, name)
     z["vorbereitet"] = name
     g.sichere(z)

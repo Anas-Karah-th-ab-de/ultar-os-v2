@@ -47,7 +47,7 @@ sb() { # <efi>: Authenticode, wenn verlangt
 if [ -n "${SB_DB:-}" ]; then
   openssl x509 -in "$SB_DB/db.crt" -noout -subject | grep -qi laborator || fail "SB_DB: nur ein Prüfschlüssel (Name mit „laboratory“)"
 fi
-make -s -C kernel/ultar-kern/user dauerlast || fail "dauerlast"
+make -s -C kernel/ultar-kern/user dauerlast weckziel eigentmp avxtest grossdatei || fail "dauerlast und Messprogramme"
 
 # 1) Das Medium zerlegen
 python3 - "$MEDIUM" "$T" "$N" <<'PY' || fail "Medium"
@@ -151,6 +151,7 @@ for i in 0 1; do
   python3 tools/release/esp-park.py "$OUT/$NAME" hide >/dev/null || fail "$NAME parken"
 done
 cp "$T/kernel-0.efi" "$OUT/kern-n.efi"; cp "$BIN/lebenslauf" kernel/ultar-kern/user/dauerlast "$OUT/"
+mkdir -p "$OUT/proben"; (cd kernel/ultar-kern/user && cp weckziel eigentmp avxtest grossdatei "$OUT/proben/")
 rm -r "${OUT:?}/teile"
 python3 - "$OUT" "$N" "$(git rev-parse HEAD 2>/dev/null || echo unbekannt)" <<'PY'
 import hashlib, json, os, sys

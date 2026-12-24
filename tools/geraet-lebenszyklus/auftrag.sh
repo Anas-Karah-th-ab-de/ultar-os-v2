@@ -55,6 +55,18 @@ case $PHASE in
     done
     wait $pid; sag "ENDE dauerlast $?"; cat $L/dauerlast.txt | grep -v "^KERN" | tail -14 >> $E; cp $L/dauerlast.txt "$P/dauerlast.txt"
     summe; upd status ;;
+  geraet)
+    G=/boot/efi/ultar/geraet; summe
+    # was der Kern über sich sagt (geraet-ablesen.sh --datei wertet es aus)
+    sag "ABLESEN"; uname -a >> $E
+    for f in cpu-schutz kpti sysfilter verity rechte firewall boot_slot; do sag "=== $f"; cat /proc/ultar/$f >> $E 2>&1; done
+    sag "=== ende"
+    for f in geraet iommu protokoll; do sag "--- $f"; tail -c 6000 /proc/ultar/$f >> $E 2>&1; sag; done
+    for t in "geraet-kern.sh $G" "netz-geraet.sh lesen" "netz-geraet.sh ipv6" "netz-geraet.sh sperre 192.0.2.1" "geraet-modell.sh"; do
+      sag "SKRIPT $t"; sh $G/$t >> $E 2>&1; sag; sag "ENDE ${t%% *} $?"; cp $E "$P/ergebnis-$PHASE.txt"
+    done
+    [ -x $G/avxtest ] && { sag "SKRIPT avxtest"; $G/avxtest 2>&1 | tail -n 3 >> $E; sag "ENDE avxtest"; }
+    [ -x $G/grossdatei ] && { sag "SKRIPT grossdatei"; $G/grossdatei names /data 2>&1 | tail -n 5 >> $E; sag "ENDE grossdatei"; } ;;
   abschluss) summe; upd status; sag "KONTO $(ls -l /data/ultar/auth | grep -c users)" ;;
 esac
 sag "INTEGRITAET $(cat /proc/ultar/integritaet | tr '\n' ' ')"

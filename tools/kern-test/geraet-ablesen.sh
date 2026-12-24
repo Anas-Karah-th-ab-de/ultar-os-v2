@@ -2,13 +2,14 @@
 # Read-only look at a running Ultar device over the developer access (OFFEN-PLAN 7.13, 7.14, 7.16, 7.23, 7.3a): what the
 # kernel says about its own protections, judged. Changes nothing, starts nothing but `cat` and `uname`; about 10 seconds.
 #   tools/kern-test/geraet-ablesen.sh <ssh target> [ssh options …]     e.g. root@192.0.2.7 -p 2222
+#   tools/kern-test/geraet-ablesen.sh --datei <file>    the same answers written down on the device (tools/geraet-lebenszyklus)
 # Needs the access to be on and this computer's key on its list. Verdict line: "GERAET-ABLESEN: ALLES OK".
 set -uo pipefail
-[ $# -ge 1 ] || { sed -n '2,6p' "$0"; exit 2; }
-ziel=$1; shift
+[ $# -ge 1 ] || { sed -n '2,7p' "$0"; exit 2; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+if [ "$1" = --datei ]; then sed -n '/^ABLESEN/,/^=== ende/p' "$2" | sed 1d > "$T/alles"; ziel=; else ziel=$1; shift; fi
 SSH=(ssh -o ConnectTimeout=10 -o BatchMode=yes "$@" "$ziel")
-"${SSH[@]}" 'uname -a; for f in cpu-schutz kpti sysfilter verity rechte firewall boot_slot; do echo "=== $f"; cat /proc/ultar/$f 2>&1; done; echo "=== ende"' \
+[ -z "$ziel" ] || "${SSH[@]}" 'uname -a; for f in cpu-schutz kpti sysfilter verity rechte firewall boot_slot; do echo "=== $f"; cat /proc/ultar/$f 2>&1; done; echo "=== ende"' \
   >"$T/alles" 2>"$T/err" || { echo "FAIL  no answer: $(head -1 "$T/err")"; exit 1; }
 rot=0
 teil() { awk -v t="=== $1" '$0 == t {an = 1; next} /^=== / {an = 0} an' "$T/alles" | tr -d '\r'; }
@@ -31,6 +32,8 @@ teil verity | grep -qw ungeprueft && nein "7.3a: the system partition runs unche
 mit=$(teil rechte | grep -cE '^ *[0-9]+ +851 +851 +0+ .* ultar-sshd$')
 if [ "$mit" -ge 1 ] && [ "$(teil rechte | grep -cE '^ *[0-9]+ +850 .* ultar-sshd$')" -ge 1 ]; then
   ok "7.23 (V-15): the SSH connection runs as 851 without a right, the listener as 850"
+elif [ -z "$ziel" ] && ! teil rechte | grep -q " ultar-sshd"; then
+  echo "note  7.23 (V-15): developer access is off, not checked"
 else
   nein "7.23 (V-15): $(teil rechte | grep ' ultar-sshd' | head -3 | tr -s ' ' | tr '\n' ';')"
 fi

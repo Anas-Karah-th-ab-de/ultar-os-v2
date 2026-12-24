@@ -2,6 +2,7 @@
 """Geräteprüfung „Lebenszyklus“, Teil 2: wertet die eben gelaufene Phase aus (unter Ubuntu, als root):
 
   auswerten.py PHASE           „ok“/„FAIL“ je Prüfung; nur ohne FAIL gibt vorbereiten.py die nächste Phase frei
+  auswerten.py geraet          die Messungen am Gerät (vorbereiten.py geraet)
   auswerten.py dauer           der Dauerlauf (vorbereiten.py dauer)
   auswerten.py bericht         alle Ergebnisse des Laufs
 
@@ -198,6 +199,28 @@ def dauer_pruefen(z, text, kern):
     pruefe("Nutzdaten in jeder Stunde gleich", summen == {z["summe"]}, str(summen))
 
 
+def geraet_pruefen(text, kern):
+    """Die Skripte liefen; ihre Fehler zählen, Werte außerhalb der Erwartung („??“) stehen im Protokoll."""
+    pfad = os.path.join(g.ABLAGE, "ergebnis-geraet.txt")
+    r = subprocess.run(["bash", os.path.join(g.HIER, "..", "kern-test", "geraet-ablesen.sh"), "--datei", pfad],
+                       capture_output=True, text=True)
+    for zeile in r.stdout.splitlines():
+        if zeile[:4] in ("ok  ", "FAIL"):
+            pruefe(zeile[6:], zeile.startswith("ok"))
+    pruefe("Schutz des Kerns abgelesen", "GERAET-ABLESEN" in r.stdout, r.stderr[-300:])
+    pruefe("Kernmessung zu Ende", "GERAET-KERN: FERTIG" in text)
+    for teil in ("lesen", "ipv6", "sperre"):
+        pruefe(f"Netz: {teil} zu Ende", f"netz-geraet: FERTIG {teil}" in text)
+    for zeile in re.findall(r"^(?:\?\?|UNGEPRUEFT|OK  |   3\.|netz-geraet:).*$", text, re.M):
+        protokoll(f"note  {zeile.strip()}")
+    for zeile in re.findall(r"^FEHLER +.*$|^netz-geraet:.* FEHLER$", text, re.M):
+        pruefe(zeile, False)
+    for name, gut in (("avxtest", "AVXTEST: ALLES OK"), ("grossdatei", "GROSSDATEI: NAMEN OK")):
+        if f"SKRIPT {name}" in text:
+            pruefe(gut, gut in text)
+    pruefe("Kern ohne Halt", kern and not re.search(r"(?i)kernel panic|kernel stop|PANIK", kern), kern[-300:])
+
+
 def werte(name):
     z = g.lade()
     if z.get("vorbereitet") != name:
@@ -240,6 +263,9 @@ def werte(name):
         lief(z, text, "a", n + 1)
         dauer_pruefen(z, text, kern)
         daten_pruefen(z)
+    elif name == "geraet":
+        lief(z, text, "a", n + 1)
+        geraet_pruefen(text, kern)
     tpm = g.tpm_lesen()
     pruefe("TPM zählt keinen Fehlversuch dazu", tpm["sperrzaehler"] in (None, 0), str(tpm))
     g.eintrag_loeschen()
