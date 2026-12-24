@@ -29,7 +29,7 @@ fn parts(data: &[u8]) -> Vec<Vec<u8>> {
     parts_of(data, 64 * 1024)
 }
 
-fn parts_of(data: &[u8], size: u64) -> Vec<Vec<u8>> {
+fn parts_of(data: &[u8], size: usize) -> Vec<Vec<u8>> {
     let mut b = rars::Builder::new(rars::version::ArchiveVersion::Rar50)
         .store(true)
         .volume_size(Some(size));
@@ -76,9 +76,9 @@ fn a_set_of_parts_unpacks_whole_from_any_part() {
 /// checked in, and made anew into `ULTAR_RAR_OUT`.
 #[test]
 fn the_set_of_the_kernel_run_is_whole() {
-    let data = noise(20 * 1024);
+    let data = noise(6 * 1024);
     if let Ok(dir) = std::env::var("ULTAR_RAR_OUT") {
-        for (i, part) in parts_of(&data, 8 * 1024).iter().enumerate() {
+        for (i, part) in parts_of(&data, 2560).iter().enumerate() {
             let name = format!("satz.part{}.rar", i + 1);
             std::fs::write(std::path::Path::new(&dir).join(name), part).unwrap();
         }

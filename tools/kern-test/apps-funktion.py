@@ -436,7 +436,7 @@ def rar(m):
     m.start("files", "files://downloads")
     m.click_text("rar-satz", "satz.part1")
     m.key("ret")
-    whole = "9c4ca77d27ae73a48bd63f77c90ce8059bf56c7cea7686b2247eb8b810077f53"
+    whole = "8d180c5fa72cb8c157cf4bc812b5034cb56de753554ec294e1aa4ee0460b8c90"
     m.wait(f"the set was not unpacked: {ls(m, folder)}",
            lambda: whole in " ".join(m.sh(f"sha256sum {folder}/satz/big.bin 2>/dev/null")), 40)
     # damaged: said, nothing left behind
